@@ -5,13 +5,20 @@
 
 from importlib import import_module
 from typing import TYPE_CHECKING, Protocol, cast
+lazy import csv
 lazy import json
+lazy import os
+lazy import zlib
+
+lazy from zipfile import ZipFile
 
 import pytest
+lazy import yaml
 
 lazy from click.testing import CliRunner
 
 lazy from frit.core.formats.sega.sms import SMSModern
+lazy from frit.core.rom.hash import LibRetroCRC
 lazy from frit.dat.diskcache import DiskCache
 lazy from frit.dat.libretro import LibretroFetchError
 lazy from frit.frontend.cli.core import CLI
@@ -122,6 +129,83 @@ def test_lookup_worker_pool(workers: int, lr_config: Path, get_test_data: Callab
     assert [match['entry'] for match in data['matches']] == ['Synthetic Game']
     assert data['errors'] == []
     assert DiskCache(cache_home / 'dats').stat().entries == 2
+
+
+@pytest.mark.parametrize(('report_format', 'workers', 'override'), (('csv', 0, False), ('json', 2, True), ('yaml', 0, True)))
+def test_report(
+    report_format: str,
+    workers: int,
+    override: bool,
+    lr_config: Path,
+    get_test_data: Callable[[str], Path],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''The report MUST include every match and keep ROMs with no match or no ID.'''
+    tmp = lr_config.parent
+    monkeypatch.chdir(tmp)
+    config = json.loads(lr_config.read_text())
+    config['concurrency'] = {'workers': workers}
+    lr_config.write_text(json.dumps(config), encoding='utf-8')
+    roms = tmp / 'roms'
+    (roms / 'nested').mkdir(parents=True)
+    data = get_test_data('synthetic.sms').read_bytes()
+    with ZipFile(roms / 'archive.zip', 'w') as archive:
+        archive.writestr('game.sms', data)
+    other = bytes([data[0] ^ 1]) + data[1:]
+    (roms / 'nested' / 'other.sms').write_bytes(other)
+    (roms / 'readme.txt').write_text('not a ROM', encoding='utf-8')
+    databases = tmp / ('alternate' if override else 'lr_db')
+    (databases / 'nested').mkdir(parents=True)
+    crc = zlib.crc32(data).to_bytes(4, 'big')
+    (databases / 'Master System.rdb').write_bytes(_make_rdb((
+        {'name': 'Game', 'rom_name': 'original.sms', 'crc': crc, 'size': len(data)},
+        {'rom_name': 'alternate.sms', 'crc': crc, 'size': len(data)},
+    )))
+    (databases / 'nested' / 'Other.rdb').write_bytes(_make_rdb(({'name': 'Name only', 'crc': crc, 'size': len(data)},)))
+
+    if report_format == 'yaml':
+        monkeypatch.setattr(LibRetroCRC, 'value', property(lambda self: 'Not Supported'))
+
+    args = ('-c', str(lr_config), '--output-format', 'json', 'lr', 'report', '--report-format', report_format)
+    alternate = ('--database-path', str(databases)) if override else ()
+    runner = CliRunner()
+    result = runner.invoke(CLI, (*args, *alternate, str(roms)))
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout) == {'reported': 2, 'matched': 1, 'ignored': 1, 'errors': 0}
+
+    output = tmp / f'frit-lr-report.{report_format}'
+    archive_path = os.path.join('archive.zip', 'game.sms')
+    identifier = None if report_format == 'yaml' else f'{crc.hex()}|crc'
+    other_id = None if report_format == 'yaml' else f'{zlib.crc32(other):08x}|crc'
+    columns = ['path', 'libretro_id', 'database', 'name', 'rom_name']
+    expected = [
+        [archive_path, identifier, 'Master System', 'Game', 'original.sms'],
+        [archive_path, identifier, 'Master System', None, 'alternate.sms'],
+        [archive_path, identifier, 'Other', 'Name only', None],
+        [os.path.join('nested', 'other.sms'), other_id, None, None, None],
+    ]
+    if report_format == 'csv':
+        with output.open(encoding='utf-8', newline='') as stream:
+            assert list(csv.reader(stream)) == [columns, *[['' if value is None else value for value in row] for row in expected]]
+    else:
+        decode = json.loads if report_format == 'json' else yaml.safe_load
+        rows = decode(output.read_text(encoding='utf-8'))
+        assert all(list(row) == columns for row in rows)
+        assert [list(row.values()) for row in rows] == expected
+
+    duplicate = runner.invoke(CLI, (*args, *alternate, str(roms)))
+    assert duplicate.exit_code != 0
+    assert 'Output already exists' in duplicate.output
+
+
+def test_report_missing_database(lr_config: Path) -> None:
+    '''An absent default database directory MUST fail without creating the report.'''
+    tmp = lr_config.parent
+    output = tmp / 'report.csv'
+    result = CliRunner().invoke(CLI, ('-c', str(lr_config), 'lr', 'report', str(tmp), str(output)))
+    assert result.exit_code != 0
+    assert 'Local libretro database directory does not exist' in result.output
+    assert not output.exists()
 
 
 def test_fetch(lr_config: Path, monkeypatch: pytest.MonkeyPatch) -> None:

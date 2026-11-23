@@ -21,6 +21,7 @@ LR: Final = Group(
         **({
             'fetch': 'frit.frontend.cli.lr.fetch.fetch',
             'lookup': 'frit.frontend.cli.lr.lookup.lookup',
+            'report': 'frit.frontend.cli.lr.report.report',
         } if importlib.util.find_spec('frit.dat') is not None else {}),
     }),
 )

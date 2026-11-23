@@ -8,13 +8,14 @@ import zipfile
 
 from importlib import import_module
 from typing import TYPE_CHECKING, Protocol, cast
+lazy import json
 
 import pytest
 
 lazy from frit.core.formats.sega.sms import SMSModern
 lazy from frit.dat import libretro
-lazy from frit.dat.diskcache import DiskCache
-lazy from frit.dat.libretro import LibretroFetchError, fetch_database, lookup_database
+lazy from frit.dat.diskcache import INDEX_FILE, DiskCache
+lazy from frit.dat.libretro import LibretroFetchError, fetch_database, load_database, lookup_database
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -213,6 +214,30 @@ def test_lookup_database_executor(tmp_path: Path, get_test_data: Callable[[str],
     assert errors == ()
     assert cache.stat().entries == 2
     assert [match.entry.name for match in lookup_database(rom, local_db=db_dir, disk_cache=cache)[0]] == ['Synthetic SMS']
+
+
+def test_database_cache_revision(tmp_path: Path) -> None:
+    '''RDB caches from before the raw name fields were preserved MUST be rebuilt.'''
+    db_dir = tmp_path / 'db'
+    db_dir.mkdir()
+    rdb = db_dir / 'Test.rdb'
+    rdb.write_bytes(_make_rdb(({'name': 'Game', 'crc': bytes.fromhex('01234567')},)))
+    cache = DiskCache(tmp_path / 'cache')
+
+    load_database(local_db=db_dir, disk_cache=cache)
+    old_header = cache.lookup(rdb, 'libretro-rdb')
+    assert old_header is not None
+    index = cache.directory / INDEX_FILE
+    data = json.loads(index.read_text(encoding='utf-8'))
+    del data['entries'][0]['format_revision']
+    index.write_text(json.dumps(data), encoding='utf-8')
+
+    assert not cache.is_cached(rdb, 'libretro-rdb')
+    load_database(local_db=db_dir, disk_cache=cache)
+    assert cache.is_cached(rdb, 'libretro-rdb')
+    assert not old_header.exists()
+    collection = load_database(local_db=db_dir, disk_cache=cache)
+    assert collection[0][0].extra['rom_name'] is None
 
 
 def test_fetch_database_concurrent_atomic(tmp_path: Path) -> None:

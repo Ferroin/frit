@@ -203,6 +203,7 @@ Arguments in capitals are values you supply; options are omitted here for readab
 | `cache prune` | Remove outdated and excess cache entries and report how many were removed and how many bytes were freed (when `frit.dat` is installed). |
 | `lr crc ROMFILE` | Print the libretro ID. |
 | `lr lookup ROMFILE` | Match a ROM against the local libretro database (when `frit.dat` is installed). |
+| `lr report DIRECTORY [REPORTFILE]` | Report libretro database matches for the ROMs under a directory (when `frit.dat` is installed). |
 | `lr fetch [PATH]` | Download libretro database files to the local database directory (when `frit.dat` is installed). |
 
 Detection commands accept repeatable `--format FORMAT_ID`, `--all` to show all detection statuses,
@@ -313,20 +314,32 @@ and an absent database directory or invalid snapshot produces an error.
 
 ## Libretro
 
-Install the `dat` extra (`frit-frontend-cli[dat]`) with `frit-dat[libretro]` to enable `lr lookup` and `lr fetch` (for RDB
-parsing). `lr crc ROMFILE` prints the libretro CRC of a ROM and is available without the extra.
+Install the `dat` extra (`frit-frontend-cli[dat]`) to enable `lr lookup`, `lr report`, and `lr fetch`. RDB parsing
+for lookup and reporting requires `frit-dat[libretro]`. `lr crc ROMFILE` prints the libretro ID of a ROM and is
+available without the extra.
 
 ```sh
 frit lr crc game.nes
 frit lr fetch
 frit lr fetch --force /path/to/lr_db
 frit lr lookup game.nes
+frit lr report --database-path /path/to/lr_db /path/to/roms
 ```
 
 `lr lookup` accepts all ROM loading, softpatching, and format exclusion options of `rom info`. It scans
 `libretro.local-db` for `libretro-rdb` databases using the DAT disk cache, parsing and caching the databases that are
 not cached yet in parallel with [`concurrency.workers`](../CONFIG.md#concurrency) worker processes, and returns the
 `dat match` structure: `matched`, `matches`, and `errors`.
+
+`lr report DIRECTORY [REPORTFILE]` uses the ROM detection, archive handling, and softpatching options of `rom report`
+and the database matching of `lr lookup`. It uses the configured `libretro.local-db` unless `--database-path` is given.
+The columns are `path` relative to DIRECTORY, `libretro_id`, `database`, `name`, and `rom_name`, in that order.
+Each match gets a row. If no match is found, the last three fields are empty. An unavailable ID or an absent
+record field is also empty.
+
+Use `--report-format` to select CSV (the default), YAML, or JSON. Empty fields are null in YAML and JSON.
+If REPORTFILE is omitted, the command writes `frit-lr-report` with the selected format as its extension in the
+current directory. It prints counts of ROMs reported, ROMs with matches, paths ignored, and errors.
 
 `lr fetch [PATH]` downloads the database archive from `libretro.db-source` and extracts it into `PATH` (or
 `libretro.local-db` when `PATH` is omitted). If files already exist in the target directory, it prompts before updating

@@ -1,0 +1,159 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Libretro report command for frit CLI.'''
+
+from functools import lru_cache
+from pathlib import Path
+from typing import TYPE_CHECKING, cast
+lazy from functools import partial
+
+import click
+
+from frit.core.types.format import FormatMatch
+lazy from frit.core.types.exceptions import FRITException
+lazy from frit.dat.diskcache import DiskCache
+lazy from frit.dat.libretro import load_database
+lazy from frit.dat.match import MatchSubject
+
+from .._report import REPORT_FORMAT_OPTION, ScanOptions, load_rom, report_output, run_scan, scan_path, write_report
+from ..container.util import EXCLUDE_CONTAINER_FORMATS
+from ..dat.util import dat_disk_cache
+from ..patch.util import EXCLUDE_PATCH_FORMATS
+from ..rom.util import EXCLUDE_ROM_FORMATS
+from ..util import autopatch_option, dump_yaml, emit_output, get_config, get_executor
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+    from typing import Final
+
+    from frit.core.rom.base import ROM
+    from frit.dat.collection import DatabaseCollection
+
+    from .._report import Row
+
+COLUMNS: Final = ('path', 'libretro_id', 'database', 'name', 'rom_name')
+DEFAULT_REPORT_NAME: Final = 'frit-lr-report'
+_MATCH_LEVEL_TYPE: Final = click.Choice(tuple(m.name for m in FormatMatch if m is not FormatMatch.UNDETECTABLE), case_sensitive=False)
+
+type _DatabaseOptions = tuple[Path, tuple[str, ...], int, Path, int]
+
+
+@lru_cache(maxsize=1)
+def _worker_collection(settings: _DatabaseOptions) -> DatabaseCollection:
+    '''Load the libretro databases once in each scan worker of the current invocation.'''
+    local_db, skip_containers, mem_entries, cache_dir, cache_entries = settings
+    return load_database(
+        local_db=local_db,
+        skip_container_formats=skip_containers,
+        mem_entries=mem_entries,
+        disk_cache=DiskCache(cache_dir, max_entries=cache_entries) if cache_entries else None,
+    )
+
+
+def _describe(
+    path: Path,
+    _level: FormatMatch,
+    formats: tuple[type[ROM], ...],
+    options: ScanOptions,
+    settings: _DatabaseOptions,
+    collection: DatabaseCollection | None,
+) -> tuple[Row, ...]:
+    '''Return one row per match, or a row with empty database fields.'''
+    if collection is None:
+        collection = _worker_collection(settings)
+
+    subject = MatchSubject(load_rom(path, formats, options))
+    relative = str(path.relative_to(options.root))
+    identifier = subject.identifier('libretro_crc')
+    matches = collection.match_subject(subject)
+
+    if not matches:
+        return ((relative, identifier, None, None, None),)
+
+    return tuple(
+        (
+            relative, identifier, match.database.name,
+            cast('str | None', match.entry.extra.get('name', match.entry.name)),
+            cast('str | None', match.entry.extra.get('rom_name', match.entry.items[0].name if match.entry.items else None)),
+        )
+        for match in matches
+    )
+
+
+@click.command()
+@REPORT_FORMAT_OPTION
+@click.option(
+    '--min-match', default=FormatMatch.POSSIBLE_MATCH.name, type=_MATCH_LEVEL_TYPE,
+    help='Minimum match level of the best matching format for a file to be listed in the report.',
+)
+@autopatch_option()
+@EXCLUDE_ROM_FORMATS
+@EXCLUDE_PATCH_FORMATS
+@EXCLUDE_CONTAINER_FORMATS
+@click.option(
+    '--database-path', type=click.Path(exists=True, file_okay=False, readable=True, path_type=Path),
+    help='Directory of libretro databases. Defaults to the configured libretro.local-db.',
+)
+@click.argument('DIRECTORY', type=click.Path(exists=True, file_okay=False, readable=True, path_type=Path))
+@click.argument('REPORTFILE', required=False, type=click.Path(dir_okay=False, path_type=Path))
+def report(
+    directory: Path,
+    reportfile: Path | None = None,
+    report_format: str = 'csv',
+    min_match: str = FormatMatch.POSSIBLE_MATCH.name,
+    autopatch: bool = True,
+    exclude_rom_formats: Sequence[str] = (),
+    exclude_patch_formats: Sequence[str] = (),
+    exclude_container_formats: Sequence[str] = (),
+    database_path: Path | None = None,
+) -> None:
+    '''Report libretro database matches for the ROMs found by recursively scanning DIRECTORY.
+
+       Scans files and archive members as rom report does. Each row
+       lists the ROM's relative path and libretro ID, the database name,
+       and the matched record's name and rom_name. Multiple matches
+       get one row each. Unavailable IDs and unmatched database fields
+       are left empty.
+
+       The report is written to REPORTFILE, which must not exist, or to
+       frit-lr-report in the current directory with the selected format
+       as its extension. The command prints the counts of ROMs reported,
+       ROMs matched, paths ignored, and errors.'''
+    report_format = report_format.lower()
+    output = report_output(reportfile, DEFAULT_REPORT_NAME, report_format)
+    config = get_config()
+    local_db = config.libretro.local_db if database_path is None else database_path
+    options = ScanOptions(
+        root=directory,
+        autopatch=autopatch,
+        skip_formats=tuple(exclude_rom_formats),
+        skip_patch_formats=tuple(exclude_patch_formats),
+        skip_container_formats=tuple(exclude_container_formats),
+        patch_limits=config.limits.patch.to_patch_limits(),
+    )
+    cache = dat_disk_cache()
+    executor = get_executor()
+    mem_entries = config.cache.dat.mem_entries
+
+    try:
+        collection = load_database(
+            local_db=local_db,
+            skip_container_formats=options.skip_container_formats,
+            mem_entries=mem_entries,
+            disk_cache=cache if cache.max_entries else None,
+            executor=executor,
+        )
+        settings = (local_db, options.skip_container_formats, mem_entries, cache.directory, cache.max_entries)
+        describe = partial(_describe, options=options, settings=settings, collection=collection if executor is None else None)
+        scan = partial(scan_path, options=options, minimum=FormatMatch[min_match.upper()], describe=describe)
+        result = run_scan(directory, scan, executor)
+    except (FRITException, OSError, ValueError) as exc:
+        raise click.ClickException(f'Libretro report failed: {exc}') from exc
+
+    rows = sorted(result.items, key=lambda row: str(row[0]))
+    paths = {row[0] for row in rows}
+    matched = {row[0] for row in rows if row[2] is not None}
+    write_report(output, report_format, COLUMNS, rows)
+    summary = {'reported': len(paths), 'matched': len(matched), 'ignored': result.ignored, 'errors': result.errors + len(collection.errors)}
+    emit_output(summary, lambda: dump_yaml(summary))

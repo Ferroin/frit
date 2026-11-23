@@ -83,13 +83,22 @@ def _entry(record: object) -> DatabaseEntry:
     serial = _text(record.get('serial'))
     size = record.get('size')
     rom_name = _text(record.get('rom_name'))
-    name = _text(record.get('name')) or rom_name or ''
+    record_name = _text(record.get('name'))
+    name = record_name or rom_name or ''
+    item_name = rom_name or name
     extra: dict[str, InfoProp] = {
         key: value for key, value in record.items()
         if key not in _ITEM_FIELDS and key not in ('name', 'description') and isinstance(value, (str, int, bytes))
     }
+
+    # Keep the original fields when the names used for generic matching differ.
+    if record_name != name:
+        extra['name'] = record_name
+    if rom_name != item_name:
+        extra['rom_name'] = rom_name
+
     item = EntryItem(
-        name=rom_name or name,
+        name=item_name,
         size=size if isinstance(size, int) and not isinstance(size, bool) else None,
         hashes=normalize_hashes(hashes),
         serial=serial,
@@ -118,7 +127,9 @@ class LibretroRDB(
        records it for ROMs identified by CRC32. The serial number of the
        record is recorded for both the entry and the file. Other string,
        integer, and binary fields are kept in the `extra` data of the
-       entry.
+       entry. If a record's `name` or `rom_name` differs from the
+       corresponding entry or file name, its original value is kept in
+       the extra data as well.
 
        RDB files have no name in their metadata, so they are named after
        the file, as libretro-database names them after the system. The

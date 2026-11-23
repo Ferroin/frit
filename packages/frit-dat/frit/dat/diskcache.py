@@ -20,6 +20,8 @@
      loaded from, or of the archive holding it, in nanoseconds since the
      epoch, as reported by the filesystem when the cache was written.
      Entries written by older versions lack it, and are treated as outdated.
+   - `format_revision`: Revision of the parsed data for the source format.
+     A missing revision is treated as zero.
 
    The index may also have `pending`, a list of the names of subdirectories
    that are no longer used, but that could not be deleted yet, as they were
@@ -29,6 +31,7 @@
    filesystem reports for the file the database was loaded from, or the
    archive holding it, is the one recorded in `source_mtime`. Otherwise
    the entry is removed and the database is loaded from its file again.
+   The same applies if the parsed data revision has changed.
    Comparing the recorded time instead of the time the entry was written
    keeps clock differences and lagging timestamps from hiding changes,
    but changes that leave the modification time as it was are not
@@ -80,6 +83,9 @@ if TYPE_CHECKING:
 
 _LOGGER: Final = logging.getLogger(__name__)
 
+# Libretro RDB caches written before revision 1 may substitute a missing name or ROM name.
+_FORMAT_REVISIONS: Final = frozendict({'libretro-rdb': 1})
+
 INDEX_FILE: Final = 'index.json'
 '''The name of the index of a disk cache.'''
 
@@ -103,6 +109,7 @@ class _Entry(TypedDict):
     modified: float
     read: float
     source_mtime: NotRequired[int]
+    format_revision: NotRequired[int]
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
@@ -152,8 +159,17 @@ def _valid_entry(value: object) -> bool:
     times = all(type(value.get(k)) in (int, float) for k in ('modified', 'read'))
     # Entries without the modification time of their file are kept, so that they are removed as outdated with their directories.
     times = times and type(value.get('source_mtime', 0)) is int
+    revision = type(value.get('format_revision', 0)) is int
     # Directories are deleted when their entries are removed, so names that lead out of the cache are rejected.
-    return strings and times and _valid_dir_name(value['dir'])
+    return strings and times and revision and _valid_dir_name(value['dir'])
+
+
+def _current(entry: _Entry, source: Path) -> bool:
+    '''Return whether an entry reflects the current source file and parser revision.'''
+    return (
+        source.stat().st_mtime_ns == entry.get('source_mtime')
+        and entry.get('format_revision', 0) == _FORMAT_REVISIONS.get(entry['format'], 0)
+    )
 
 
 def _tree_size(path: Path) -> int:
@@ -419,7 +435,7 @@ class DiskCache:
                     continue
 
                 directory = self.__directory / entry['dir']
-                return source.stat().st_mtime_ns == entry.get('source_mtime') and _complete(directory)
+                return _current(entry, source) and _complete(directory)
 
         return False
 
@@ -472,7 +488,7 @@ class DiskCache:
                     # Caches without an index file were written in an older layout, or damaged, and cannot be matched against.
                     complete = (directory / HEADER).is_file() and (directory / INDEX).is_file()
 
-                    if source.stat().st_mtime_ns != entry.get('source_mtime') or not complete:
+                    if not _current(entry, source) or not complete:
                         _LOGGER.info(f'Discarding outdated DAT cache entry for {entry["path"]}')
                         outdated.append(n)
                         continue
@@ -572,6 +588,7 @@ class DiskCache:
             prune = self.__prune(index, 1, verify=verify)
             index.entries.append({
                 'path': key[0], 'format': key[1], 'dir': name, 'modified': started, 'read': started, 'source_mtime': source_mtime,
+                'format_revision': _FORMAT_REVISIONS.get(key[1], 0),
             })
 
         return StoreResult(header=header, updated=bool(existing), prune=prune)

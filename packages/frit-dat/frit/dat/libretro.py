@@ -130,6 +130,35 @@ def fetch_database(
         raise LibretroFetchError(f'Invalid zip archive from {source_url}: {exc}') from exc
 
 
+def load_database(
+    *,
+    local_db: Path,
+    skip_container_formats: Collection[str] = (),
+    mem_entries: int | None = None,
+    disk_cache: DiskCache | None = None,
+    executor: Executor | None = None,
+) -> DatabaseCollection:
+    '''Load a collection of RDB files from the local libretro database directory.
+
+       `mem_entries`, `disk_cache`, and `executor` are passed on to
+       frit.dat.collection.DatabaseCollection.scan(), so with a disk cache,
+       the databases that are not cached yet are parsed and cached in
+       parallel as tasks of `executor`.'''
+    if not LIBRETRO_RDB_AVAILABLE:
+        raise LibretroFetchError('The libretro RDB format requires the msgpack package from the `libretro` extra.')
+    if not local_db.is_dir():
+        raise ValueError(f'Local libretro database directory does not exist: {local_db}')
+    return DatabaseCollection.scan(
+        local_db,
+        recursive=True,
+        formats=('libretro-rdb',),
+        skip_container_formats=skip_container_formats,
+        mem_entries=mem_entries,
+        disk_cache=disk_cache,
+        executor=executor,
+    )
+
+
 def lookup_database(
     rom: ROM,
     /,
@@ -140,20 +169,9 @@ def lookup_database(
     disk_cache: DiskCache | None = None,
     executor: Executor | None = None,
 ) -> tuple[tuple[DatabaseMatch, ...], tuple[ScanError, ...]]:
-    '''Match a ROM against the local libretro RDB database directory.
-
-       `mem_entries`, `disk_cache`, and `executor` are passed on to
-       frit.dat.collection.DatabaseCollection.scan(), so with a disk cache,
-       the databases that are not cached yet are parsed and cached in
-       parallel as tasks of `executor`.'''
-    if not LIBRETRO_RDB_AVAILABLE:
-        raise LibretroFetchError('The libretro RDB format requires the msgpack package from the `libretro` extra.')
-    if not local_db.is_dir():
-        raise ValueError(f'Local libretro database directory does not exist: {local_db}')
-    collection = DatabaseCollection.scan(
-        local_db,
-        recursive=True,
-        formats=('libretro-rdb',),
+    '''Match a ROM against the local libretro RDB collection loaded by load_database().'''
+    collection = load_database(
+        local_db=local_db,
         skip_container_formats=skip_container_formats,
         mem_entries=mem_entries,
         disk_cache=disk_cache,
@@ -162,4 +180,4 @@ def lookup_database(
     return collection.match(rom), collection.errors
 
 
-__all__: Final = ('DEFAULT_TIMEOUT', 'LibretroFetchError', 'fetch_database', 'lookup_database')
+__all__: Final = ('DEFAULT_TIMEOUT', 'LibretroFetchError', 'fetch_database', 'load_database', 'lookup_database')
