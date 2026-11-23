@@ -8,6 +8,7 @@ lazy from zipfile import ZipFile
 
 import pytest
 
+from tests.helpers import requires_native
 lazy from frit.core.file.container.zip import Zip
 lazy from frit.core.file.node import File
 
@@ -22,6 +23,7 @@ if TYPE_CHECKING:
     (('alpha.bin', b'first'), ('nested/beta.bin', b'second')),
     (('r', b'literal r'), ('other.bin', b'other contents')),
 ))
+@requires_native('zip')
 def test_copy_archive(members: tuple[tuple[str, bytes], ...], tmp_path: Path) -> None:
     '''Copying an archive MUST retain each member name and its own contents.'''
     source_path = tmp_path / 'source.zip'

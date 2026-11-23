@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from tests.helpers import requires_native
 lazy import frit.core.file.container.lha as lha_module
 
 lazy from frit.core.file.container.lha import LibArchiveLHA
@@ -77,6 +78,7 @@ def make_archive(tmp_path: Path, name: str = 'archive.lzh') -> Path:
     return path
 
 
+@requires_native('archive')
 @pytest.mark.parametrize('name', ('archive.lzh', 'archive.LHA'))
 def test_detection(name: str, tmp_path: Path) -> None:
     '''LHA archives MUST be detected by their structure and either extension.'''
@@ -86,6 +88,7 @@ def test_detection(name: str, tmp_path: Path) -> None:
     assert LibArchiveLHA.check_structure(path)
 
 
+@requires_native('archive')
 def test_structure_mismatch(tmp_path: Path) -> None:
     '''Files that are not LHA archives MUST NOT match.'''
     path = tmp_path / 'other.lzh'
@@ -93,6 +96,7 @@ def test_structure_mismatch(tmp_path: Path) -> None:
     assert not LibArchiveLHA.check_structure(path)
 
 
+@requires_native('archive')
 def test_open_member_contents(tmp_path: Path) -> None:
     '''Each member MUST return only its own contents, in any order.'''
     archive = LibArchiveLHA(make_archive(tmp_path))
@@ -106,6 +110,7 @@ def test_open_member_contents(tmp_path: Path) -> None:
         assert member.read() == b''
 
 
+@requires_native('archive')
 def test_extract_all_and_nodes(tmp_path: Path) -> None:
     '''Extraction MUST write each member's data, and entries MUST map to the matching member nodes.'''
     path = make_archive(tmp_path)

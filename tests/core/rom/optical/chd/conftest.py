@@ -10,6 +10,7 @@ import pytest
 lazy import frit.core.rom.optical.chd._native as native_module
 
 lazy from frit.core.rom.optical.chd.file import _MAP_CACHE
+lazy from tests.helpers import native_available
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -26,6 +27,9 @@ def chd_backend(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch)
        shared between tests, so that each backend decodes them itself.'''
     if request.param == 'python':
         monkeypatch.setattr(native_module, '_load', lambda: None)
+    elif not native_available('chd'):
+        # Without frit.native.chd, hunks would silently be decompressed by the Python implementation instead.
+        pytest.skip('frit.native.chd is not installed')
 
     _MAP_CACHE.clear()
     yield str(request.param)

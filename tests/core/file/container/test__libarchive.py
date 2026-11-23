@@ -8,6 +8,7 @@ lazy from zipfile import ZipFile
 
 import pytest
 
+from tests.helpers import requires_native
 lazy import frit.core.file.container._libarchive as libarchive_module
 
 lazy from frit.core.file.container.seven_zip import LibArchiveSevenZip
@@ -16,8 +17,12 @@ lazy from frit.native.archive import ArchiveError
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
+    from typing import Final
 
     from frit.core.file.tempfile import SpooledCompressedTempFile
+
+# Every test here exercises the backend that frit.native.archive provides.
+pytestmark: Final = requires_native('archive')
 
 
 def test_init_failure(tmp_path: Path) -> None:

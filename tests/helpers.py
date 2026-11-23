@@ -6,7 +6,10 @@
 from contextlib import contextmanager
 from io import BytesIO
 from typing import TYPE_CHECKING, Final
+lazy from importlib import import_module
 lazy from zipfile import ZipFile
+
+import pytest
 
 lazy from frit.core.formats import FRIT_PLUGINS
 lazy from frit.core.plugin import PluginKind, PluginManager
@@ -18,7 +21,22 @@ if TYPE_CHECKING:
     from pathlib import Path
     from typing import Self
 
-    import pytest
+
+def native_available(name: str) -> bool:
+    '''Return whether the frit.native package `name`, such as `archive`, can be imported.'''
+    try:
+        import_module(f'frit.native.{name}')
+    except ImportError:
+        return False
+
+    return True
+
+
+def requires_native(name: str) -> pytest.MarkDecorator:
+    '''Mark a test that exercises the frit.native package `name` itself to be skipped when it is not installed.
+
+       Tests of the behavior without the package MUST NOT use this, and MUST make it unavailable instead.'''
+    return pytest.mark.skipif(not native_available(name), reason=f'frit.native.{name} is not installed')
 
 
 class ShortStream(BytesIO):

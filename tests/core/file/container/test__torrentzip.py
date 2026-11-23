@@ -27,6 +27,7 @@ lazy from zipfile import ZipFile
 import pytest
 
 from frit.core.file.container._torrentzip import RVZSTD, TORRENTZIP, TorrentZipWriter, Variant
+from tests.helpers import requires_native
 lazy import frit.core.file.container._torrentzip as torrentzip
 
 lazy from frit.core.file.container.zip import Zip
@@ -233,6 +234,7 @@ MEMBERS: Final = (
 )
 
 
+@requires_native('zip')
 @pytest.mark.parametrize('kind', ('torrentzip', 'rvzstd'))
 def test_structure(kind: str, tmp_path: Path) -> None:
     '''Archives MUST follow the specification, with members sorted by lowercase name.'''
@@ -250,6 +252,7 @@ def test_structure(kind: str, tmp_path: Path) -> None:
         assert archive.testzip() is None
 
 
+@requires_native('zip')
 @pytest.mark.parametrize('kind', ('torrentzip', 'rvzstd'))
 def test_empty(kind: str, tmp_path: Path) -> None:
     '''An archive without members MUST consist of the end of central directory record with the checksum of no data.'''
@@ -259,6 +262,7 @@ def test_empty(kind: str, tmp_path: Path) -> None:
     assert data.endswith(SPEC[kind].prefix + b'00000000')
 
 
+@requires_native('zip')
 @pytest.mark.parametrize('kind', ('torrentzip', 'rvzstd'))
 def test_deterministic(kind: str, tmp_path: Path) -> None:
     '''The archive MUST NOT depend on the order in which members are added, or on how their data is read.'''
@@ -268,6 +272,7 @@ def test_deterministic(kind: str, tmp_path: Path) -> None:
     assert first == second
 
 
+@requires_native('zip')
 @pytest.mark.parametrize('kind', ('torrentzip', 'rvzstd'))
 def test_case_order(kind: str, tmp_path: Path) -> None:
     '''Names that differ only in case MUST be ordered after other names by lowercase name, and among themselves deterministically.'''
@@ -279,6 +284,7 @@ def test_case_order(kind: str, tmp_path: Path) -> None:
     assert [x.name for x in first] == [x.name for x in second] == [b'_', b'a', b'B', b'b', b'C']
 
 
+@requires_native('zip')
 @pytest.mark.parametrize('kind', ('torrentzip', 'rvzstd'))
 def test_utf16_order(kind: str, tmp_path: Path) -> None:
     '''Names MUST be compared by UTF-16 code units, which sorts characters outside of the BMP before the end of the BMP.'''
@@ -288,6 +294,7 @@ def test_utf16_order(kind: str, tmp_path: Path) -> None:
     assert [x.name for x in parsed] == ['\U0001F600'.encode('utf-8'), '￠'.encode('utf-8')]
 
 
+@requires_native('zip')
 @pytest.mark.parametrize('kind', ('torrentzip', 'rvzstd'))
 def test_directories(kind: str, tmp_path: Path) -> None:
     '''Directories MUST only have entries when nothing else implies them, which MUST be empty, and `\\` MUST be replaced by `/`.'''
@@ -300,6 +307,7 @@ def test_directories(kind: str, tmp_path: Path) -> None:
         check_member(member, kind, name, contents)
 
 
+@requires_native('zip')
 @pytest.mark.parametrize('kind', ('torrentzip', 'rvzstd'))
 @pytest.mark.parametrize('position', (0, 1))
 def test_zip64(kind: str, position: int, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -330,6 +338,7 @@ def test_zip64(kind: str, position: int, tmp_path: Path, monkeypatch: pytest.Mon
         check_member(member, kind, name, contents)
 
 
+@requires_native('zip')
 @pytest.mark.parametrize('kind', ('torrentzip', 'rvzstd'))
 def test_zip64_compressed_size(kind: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''A member whose compressed size alone reaches the limit MUST have both sizes masked in its local header without a Zip64 record.'''
@@ -343,6 +352,7 @@ def test_zip64_compressed_size(kind: str, tmp_path: Path, monkeypatch: pytest.Mo
     assert struct.unpack_from('<II', data, 18) == (LIMIT_32, LIMIT_32)
 
 
+@requires_native('zip')
 @pytest.mark.parametrize('name', ('', '/', '//'))
 def test_invalid_name(name: str, tmp_path: Path) -> None:
     '''Members without a name MUST be rejected, and the archive MUST NOT be written.'''
@@ -355,6 +365,7 @@ def test_invalid_name(name: str, tmp_path: Path) -> None:
     assert (tmp_path / 'test.zip').read_bytes() == b''
 
 
+@requires_native('zip')
 def test_duplicate_name(tmp_path: Path) -> None:
     '''Duplicate names, including after replacing `\\`, MUST be rejected.'''
     writer = TorrentZipWriter(tmp_path / 'test.zip', TORRENTZIP)
@@ -367,6 +378,7 @@ def test_duplicate_name(tmp_path: Path) -> None:
     assert (tmp_path / 'test.zip').read_bytes() == b''
 
 
+@requires_native('zip')
 def test_directory_contents(tmp_path: Path) -> None:
     '''Directory members MUST NOT have contents.'''
     writer = TorrentZipWriter(tmp_path / 'test.zip', RVZSTD)
@@ -377,6 +389,7 @@ def test_directory_contents(tmp_path: Path) -> None:
     writer.close()
 
 
+@requires_native('zip')
 def test_add_after_close(tmp_path: Path) -> None:
     '''Members MUST NOT be added once the archive is closed, and closing it again MUST do nothing.'''
     writer = TorrentZipWriter(tmp_path / 'test.zip', TORRENTZIP)
@@ -390,6 +403,7 @@ def test_add_after_close(tmp_path: Path) -> None:
     assert (tmp_path / 'test.zip').read_bytes() == data
 
 
+@requires_native('zip')
 def test_source_failure(tmp_path: Path) -> None:
     '''Errors from the source of a member MUST propagate, and the archive MUST NOT be written.'''
     class Failing(BytesIO):
@@ -407,6 +421,7 @@ def test_source_failure(tmp_path: Path) -> None:
     assert (tmp_path / 'test.zip').read_bytes() == b''
 
 
+@requires_native('zip')
 def test_truncated_spool(tmp_path: Path) -> None:
     '''Losing spooled data MUST raise an error instead of writing a corrupt archive.'''
     writer = TorrentZipWriter(tmp_path / 'test.zip', TORRENTZIP)
@@ -417,6 +432,7 @@ def test_truncated_spool(tmp_path: Path) -> None:
         writer.close()
 
 
+@requires_native('zip')
 def test_existing_target(tmp_path: Path) -> None:
     '''The target MUST be created exclusively.'''
     target = tmp_path / 'test.zip'
@@ -501,6 +517,7 @@ def test_zstd_compressor_creation_failure_releases_workers() -> None:
         set_max_threads(None)
 
 
+@requires_native('zip')
 @pytest.mark.parametrize('kind', ('torrentzip', 'rvzstd'))
 def test_zip_create(kind: str, tmp_path: Path) -> None:
     '''Zip.create() MUST write archives of the type selected by its flags.'''
@@ -521,6 +538,7 @@ def test_zip_create(kind: str, tmp_path: Path) -> None:
         check_member(member, kind, name, contents)
 
 
+@requires_native('zip')
 def test_zip_create_default(tmp_path: Path) -> None:
     '''Zip.create() MUST write TorrentZip archives when no type is given.'''
     source = tmp_path / 'source.bin'
@@ -533,6 +551,7 @@ def test_zip_create_default(tmp_path: Path) -> None:
     check_member(member, 'torrentzip', 'source.bin', b'source')
 
 
+@requires_native('zip')
 def test_zip_create_failure(tmp_path: Path) -> None:
     '''A member that cannot be added MUST remove the partial archive.'''
     source_path = tmp_path / 'source.zip'
@@ -577,6 +596,7 @@ def without_native(monkeypatch: pytest.MonkeyPatch) -> Generator[None, None, Non
     torrentzip._native.cache_clear()
 
 
+@requires_native('zip')
 def test_available() -> None:
     '''The deterministic types MUST be reported as available when frit.native.zip is installed.'''
     assert torrentzip.available()

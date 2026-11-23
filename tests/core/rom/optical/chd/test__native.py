@@ -12,6 +12,7 @@ lazy from io import BytesIO
 
 import pytest
 
+from tests.helpers import requires_native
 lazy import frit.core.rom.optical.chd._native as native_module
 
 lazy from frit.core.rom.optical.chd._native import NativeHunks, decode_map_v5, extract_frames
@@ -79,6 +80,7 @@ def test_unavailable(chd_fixture: Callable[[str], BinaryIO], monkeypatch: pytest
         native_module._load.cache_clear()
 
 
+@requires_native('chd')
 def test_open(chd_fixture: Callable[[str], BinaryIO]) -> None:
     '''Files MUST only be opened when libchdr can read them and agrees with the parsed header.'''
     assert open_native(chd_fixture('dvd-zlib')) is not None
@@ -86,6 +88,7 @@ def test_open(chd_fixture: Callable[[str], BinaryIO]) -> None:
     assert open_native(BytesIO(bytes(0x1000))) is None
 
 
+@requires_native('chd')
 def test_parent(chd_fixture: Callable[[str], BinaryIO]) -> None:
     '''A CHD with a parent MUST only be opened along with its parent, and a parent MUST be ignored otherwise.'''
     parent = open_native(chd_fixture('dvd-parent'))
@@ -99,6 +102,7 @@ def test_parent(chd_fixture: Callable[[str], BinaryIO]) -> None:
     assert child._native is not None
 
 
+@requires_native('chd')
 def test_undecodable_hunk(chd_fixture: Callable[[str], BinaryIO]) -> None:
     '''A hunk libchdr cannot decode MUST be left to the Python codecs, which report the error.'''
     data = bytearray(chd_fixture('dvd-zlib').read())
@@ -115,6 +119,7 @@ def test_undecodable_hunk(chd_fixture: Callable[[str], BinaryIO]) -> None:
         chd.read_hunk(index)
 
 
+@requires_native('chd')
 def test_unverified_hunk(chd_fixture: Callable[[str], BinaryIO], monkeypatch: pytest.MonkeyPatch) -> None:
     '''Data from libchdr that fails verification MUST be discarded in favor of the Python codecs.'''
     reference = CHDFile(chd_fixture('dvd-zlib'))
@@ -133,6 +138,7 @@ def test_unverified_hunk(chd_fixture: Callable[[str], BinaryIO], monkeypatch: py
     assert calls == [index]
 
 
+@requires_native('chd')
 @pytest.mark.parametrize('name', ('cd', 'cd-cdzs', 'dvd-huff', 'dvd-lzma', 'dvd-zlib', 'dvd-child', 'raw-cdzl'))
 def test_map(chd_fixture: Callable[[str], BinaryIO], monkeypatch: pytest.MonkeyPatch, name: str) -> None:
     '''Compressed version 5 maps MUST be decoded natively, to the same entries as by the Python decoder.'''
@@ -219,6 +225,7 @@ def test_map_unavailable(monkeypatch: pytest.MonkeyPatch) -> None:
     assert extract_frames(data, frame_size=6, offset=1, size=2) == native == bytes((1, 2, 7, 8))
 
 
+@requires_native('chd')
 def test_batch(threads: Callable[[int], None], spy: list[tuple[list[int], list[int | None], int]]) -> None:
     '''Reads MUST decode the hunks they need together, with the checksums from the map, and read ahead to use every thread.'''
     threads(4)
@@ -235,6 +242,7 @@ def test_batch(threads: Callable[[int], None], spy: list[tuple[list[int], list[i
     assert len(spy) == 2
 
 
+@requires_native('chd')
 def test_batch_shares_reserved_threads(threads: Callable[[int], None], spy: list[tuple[list[int], list[int | None], int]]) -> None:
     '''Batch reads MUST only use the threads that other callers have not reserved, and return them afterwards.'''
     threads(4)
@@ -251,6 +259,7 @@ def test_batch_shares_reserved_threads(threads: Callable[[int], None], spy: list
         assert reservation.count == 3
 
 
+@requires_native('chd')
 def test_batch_single(threads: Callable[[int], None], spy: list[tuple[list[int], list[int | None], int]]) -> None:
     '''A single hunk MUST be read on its own when no other hunks are to be decoded with it, and only compressed hunks read ahead.'''
     threads(1)
@@ -268,6 +277,7 @@ def test_batch_single(threads: Callable[[int], None], spy: list[tuple[list[int],
     assert spy[0][0] == [0, 2]
 
 
+@requires_native('chd')
 def test_batch_references(threads: Callable[[int], None], spy: list[tuple[list[int], list[int | None], int]]) -> None:
     '''Hunks referring to compressed hunks MUST be decoded with them, and invalid references MUST be left to read_hunk().'''
     threads(2)
@@ -285,6 +295,7 @@ def test_batch_references(threads: Callable[[int], None], spy: list[tuple[list[i
         loop.read_logical(2 * HUNK, HUNK)
 
 
+@requires_native('chd')
 @pytest.mark.parametrize('version', (3, 4))
 def test_batch_crc32(threads: Callable[[int], None], monkeypatch: pytest.MonkeyPatch, version: int) -> None:
     '''Hunks with CRC-32 checksums MUST be verified after they are decoded, and those failing verification read again.'''

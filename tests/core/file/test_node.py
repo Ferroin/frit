@@ -16,9 +16,11 @@ lazy from zipfile import ZipFile
 
 import pytest
 
-from frit.core.file.container.seven_zip import LibArchiveSevenZip, SevenZip
+from frit.core.file.container.seven_zip import SevenZip
 from frit.core.file.container.zip import Zip
 from frit.core.file.container.zstd import Zstd
+from tests.helpers import requires_native
+lazy import frit.core.file.container.seven_zip as seven_zip_module
 lazy import frit.core.file.node as node_module
 
 lazy from frit.core.file import open_file
@@ -274,10 +276,21 @@ def test_get_node_wrong_type(tmp_path: Path) -> None:
 
 
 ARCHIVE_BACKENDS: Final = (
-    (Zip, 'case1.zip'),
-    (LibArchiveSevenZip, 'case1.7z'),
-    (SevenZip, 'case1.7z'),
+    ('Zip', 'case1.zip'),
+    pytest.param('LibArchiveSevenZip', 'case1.7z', marks=requires_native('archive')),
+    ('SevenZip', 'case1.7z'),
 )
+
+
+def archive_backend(name: str) -> type[Archive]:
+    '''Return the archive backend class named `name`.
+
+       LibArchiveSevenZip only exists with frit.native.archive, so it is
+       looked up when a test uses it rather than when tests are collected.'''
+    if name == 'LibArchiveSevenZip':
+        return seven_zip_module.LibArchiveSevenZip
+
+    return {'SevenZip': SevenZip, 'Zip': Zip}[name]
 
 
 def fill_handle_pool(path: Path) -> None:
@@ -321,10 +334,10 @@ def test_archive_handles_bounded(archive_copy: Callable[[str], Path], monkeypatc
 
 
 @pytest.mark.parametrize('backend, name', ARCHIVE_BACKENDS)
-def test_archive_handle_reopened(backend: type[Archive], name: str, archive_copy: Callable[[str], Path]) -> None:
+def test_archive_handle_reopened(backend: str, name: str, archive_copy: Callable[[str], Path]) -> None:
     '''An archive whose handle was evicted MUST reopen it on demand.'''
     path = archive_copy(name)
-    archive = backend(path)
+    archive = archive_backend(backend)(path)
 
     with archive.open_member('test.dat') as member:
         expected = member.read()
@@ -336,10 +349,10 @@ def test_archive_handle_reopened(backend: type[Archive], name: str, archive_copy
 
 
 @pytest.mark.parametrize('backend, name', ARCHIVE_BACKENDS)
-def test_member_survives_eviction(backend: type[Archive], name: str, archive_copy: Callable[[str], Path]) -> None:
+def test_member_survives_eviction(backend: str, name: str, archive_copy: Callable[[str], Path]) -> None:
     '''A member stream opened before its handle is evicted MUST remain readable.'''
     path = archive_copy(name)
-    archive = backend(path)
+    archive = archive_backend(backend)(path)
 
     with Zip(archive_copy('case1.zip')).open_member('test.dat') as member:
         expected = member.read()
@@ -377,9 +390,10 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from zipfile import ZipFile
 
-from frit.core.file.container.seven_zip import LibArchiveSevenZip, SevenZip
+import frit.core.file.container.seven_zip
 
-backend = {'LibArchiveSevenZip': LibArchiveSevenZip, 'SevenZip': SevenZip}[sys.argv[1]]
+# LibArchiveSevenZip only exists with frit.native.archive.
+backend = getattr(frit.core.file.container.seven_zip, sys.argv[1])
 archive = backend(Path(sys.argv[2]))
 
 with ZipFile(sys.argv[3]) as reference:
@@ -396,7 +410,7 @@ with ThreadPoolExecutor(max_workers=8) as executor:
 
 
 @pytest.mark.parametrize('backend, name', (
-    ('LibArchiveSevenZip', 'case2.7z'),
+    pytest.param('LibArchiveSevenZip', 'case2.7z', marks=requires_native('archive')),
     ('SevenZip', 'case2.7z'),
 ))
 def test_concurrent_member_reads(backend: str, name: str, get_test_data: Callable[[str], Path]) -> None:
@@ -415,13 +429,13 @@ def test_concurrent_member_reads(backend: str, name: str, get_test_data: Callabl
 
 
 @pytest.mark.parametrize('backend, name, exclusive', (
-    (LibArchiveSevenZip, 'case1.7z', True),
-    (SevenZip, 'case1.7z', True),
-    (Zip, 'case1.zip', False),
+    pytest.param('LibArchiveSevenZip', 'case1.7z', True, marks=requires_native('archive')),
+    ('SevenZip', 'case1.7z', True),
+    ('Zip', 'case1.zip', False),
 ))
-def test_handle_exclusive(backend: type[Archive], name: str, exclusive: bool, archive_copy: Callable[[str], Path]) -> None:
+def test_handle_exclusive(backend: str, name: str, exclusive: bool, archive_copy: Callable[[str], Path]) -> None:
     '''Handles of backends that are not thread-safe MUST be used by one thread at a time.'''
-    archive = backend(archive_copy(name))
+    archive = archive_backend(backend)(archive_copy(name))
     entered = Event()
 
     def other() -> None:
@@ -438,9 +452,10 @@ def test_handle_exclusive(backend: type[Archive], name: str, exclusive: bool, ar
     thread.join(5)
 
 
+@requires_native('archive')
 def test_evicted_handle_stays_exclusive(archive_copy: Callable[[str], Path]) -> None:
     '''Evicting a handle in use MUST NOT let another thread use it, and it MUST close once released.'''
-    archive = LibArchiveSevenZip(archive_copy('case1.7z'))
+    archive = seven_zip_module.LibArchiveSevenZip(archive_copy('case1.7z'))
     entered = Event()
     used: list[object] = []
 
@@ -513,8 +528,11 @@ def test_archive_is_not_a_file(tmp_path: Path) -> None:
         open_file(archive.path)
 
 
+@requires_native('zip')
 def test_check_flags_defaults() -> None:
-    '''Flags that are not given MUST take their declared defaults.'''
+    '''Flags that are not given MUST take their declared defaults.
+
+       Without frit.native.zip, ZIP archives are not TorrentZip by default.'''
     assert Zip.check_flags({}) == {'type': 'torrentzip'}
     assert Zip.check_flags({'type': 'zip'}) == {'type': 'zip'}
     assert Zstd.check_flags({}) == {}
