@@ -124,8 +124,8 @@ def test_dataclass_options_unresolved(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_model_option_docs() -> None:
     '''Options of configuration models MUST be described, with the model of sections describing them if they are not.'''
     by_key = {x.key: x for x in document.options(Config)}
-    assert by_key['dats'].description.startswith('Default location to load DAT files from')
-    assert by_key['logging'].description == 'Logging configuration, corresponding to the `--log-file` and `--log-level` CLI options.'
+    assert by_key['dats'].description.startswith('DAT file or directory of DAT files to match against')
+    assert by_key['logging'].description == 'Where log messages are written, and which are shown.'
     assert {x.key: x for x in document.options(_Model)}['value'].description == 'Documented with a description.'
     assert {x.key: x for x in document.options(RetroAchievementsConfig)}['api-key'].secret
 

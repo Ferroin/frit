@@ -3,12 +3,12 @@
 
 '''Tests for the configuration models.'''
 
-
+from typing import get_args
 lazy from pathlib import Path
 
 import pytest
 
-lazy from pydantic import ValidationError
+lazy from pydantic import BaseModel, ValidationError
 
 lazy import frit.config.model as model
 
@@ -577,3 +577,21 @@ def test_plugins_dump() -> None:
 
     assert data['plugins'] == {'mod': {'a': {'x': 1}, 'b': False}, 'off': False}
     assert Config.model_validate(data) == config
+
+
+def _models(root: type[BaseModel]) -> list[type[BaseModel]]:
+    '''Return `root` and the models of all of its sections, recursively.'''
+    found = [root]
+    for info in root.model_fields.values():
+        for section in (info.annotation, *get_args(info.annotation)):
+            if isinstance(section, type) and issubclass(section, BaseModel):
+                found.extend(_models(section))
+    return found
+
+
+def test_descriptions() -> None:
+    '''Every option MUST have a description for users, which MUST NOT use Python names for configuration values.'''
+    for cls in _models(Config):
+        for name, info in cls.model_fields.items():
+            assert info.description, f'{cls.__name__}.{name}'
+            assert '`None`' not in info.description, f'{cls.__name__}.{name}'

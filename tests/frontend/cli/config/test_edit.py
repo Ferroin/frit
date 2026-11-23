@@ -300,7 +300,7 @@ def test_edit_options(tmp_path: Path) -> None:
     )
     assert result.exit_code == 0, result.output
     assert f'Editing {path} (new file)' in result.output
-    assert '\nlogging.level\n  Lowest level of log messages to emit' in result.output
+    assert '\nlogging.level\n  Lowest level of log messages to show' in result.output
     assert 'Enter one of DEBUG, INFO' in result.output
     assert 'concurrency.workers: Input should be a valid integer' in result.output
     assert f'Saved {path}' in result.output

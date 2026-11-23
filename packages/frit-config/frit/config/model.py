@@ -4,6 +4,9 @@
 '''Pydantic models describing the structure of frit configuration files.
 
 Pydantic models do not use `__slots__`, as Pydantic stores field values in the instance `__dict__`.
+
+Every option is documented with the `description` of its field, which frontends show to users configuring FRIT, so it
+describes the option as it is written in configuration files, such as `null` and `-1` rather than `None`.
 '''
 
 import re
@@ -50,6 +53,9 @@ DAT_MEM_ENTRIES: Final = 16
 #: Default source URL for downloading libretro database files, matching RetroArch.
 LIBRETRO_DB_SOURCE: Final = 'https://buildbot.libretro.com/assets/frontend/database-rdb.zip'
 
+#: Description of the values accepted by byte size options, shared by their descriptions.
+_SIZE_DESCRIPTION: Final = 'A byte count or a size string such as `64MiB`'
+
 #: Key in the Pydantic validation context holding the directory that relative paths are resolved against.
 BASE_DIR_KEY: Final = 'base_dir'
 
@@ -71,11 +77,14 @@ def _resolve_path(value: Path | None, info: ValidationInfo) -> Path | None:
 class LoggingConfig(_Model):
     '''Logging configuration, corresponding to the `--log-file` and `--log-level` CLI options.'''
 
-    #: File to write log messages to, or `None` to only log to the console.
-    #: Relative paths are resolved against the directory containing the configuration file.
-    file: Path | None = None
-    #: Lowest level of log messages to emit, or `NONE` to disable logging. Matched case-insensitively.
-    level: LogLevel = 'NONE'
+    file: Path | None = Field(default=None, description=(
+        'File to write log messages to, in addition to the console, or `null` to only log to the console. Missing '
+        'directories leading to it are created. Relative paths are relative to the directory of the configuration file.'
+    ))
+    level: LogLevel = Field(default='NONE', description=(
+        'Lowest level of log messages to show: `DEBUG`, `INFO`, `WARNING`, `ERROR`, or `CRITICAL`, or `NONE` to disable '
+        'logging. Matched ignoring case.'
+    ))
 
     @field_validator('file', mode='after')
     @classmethod
@@ -97,14 +106,18 @@ class ExcludeFormatsConfig(_Model):
     formats.
     '''
 
-    #: ROM format IDs to exclude, corresponding to the `--exclude-rom-formats` CLI option.
-    rom: tuple[str, ...] = ()
-    #: Patch format IDs to exclude, corresponding to the `--exclude-patch-formats` CLI option.
-    patch: tuple[str, ...] = ()
-    #: Container format IDs to exclude, corresponding to the `--exclude-container-formats` CLI option.
-    container: tuple[str, ...] = ()
-    #: DAT format IDs to exclude, corresponding to the `--exclude-dat-formats` CLI option.
-    dat: tuple[str, ...] = ()
+    rom: tuple[str, ...] = Field(default=(), description=(
+        'IDs or aliases of ROM formats never to detect. The default for the `--exclude-rom-formats` option.'
+    ))
+    patch: tuple[str, ...] = Field(default=(), description=(
+        'IDs or aliases of patch formats never to use. The default for the `--exclude-patch-formats` option.'
+    ))
+    container: tuple[str, ...] = Field(default=(), description=(
+        'IDs or aliases of container formats never to use. The default for the `--exclude-container-formats` option.'
+    ))
+    dat: tuple[str, ...] = Field(default=(), description=(
+        'IDs or aliases of DAT formats never to use. The default for the `--exclude-dat-formats` option.'
+    ))
 
 
 #: Configuration of a single plugin: a mapping of options passed to the plugin, `true` to enable it without options, or
@@ -177,18 +190,28 @@ class PatchLimitsConfig(_Model):
 
     model_config = ConfigDict(extra='forbid', frozen=True, populate_by_name=True, serialize_by_alias=True)
 
-    #: Maximum allowed patch file size in bytes, or `None` (`-1` in config) for no limit.
-    max_patch_size: int | None = Field(default=DEFAULT_LIMITS.max_patch_size, alias='max-patch-size')
-    #: Maximum allowed decoded payload size in bytes, or `None` (`-1` in config) for no limit.
-    max_decoded_size: int | None = Field(default=DEFAULT_LIMITS.max_decoded_size, alias='max-decoded-size')
-    #: Maximum allowed output file size in bytes, or `None` (`-1` in config) for no limit.
-    max_output_size: int | None = Field(default=DEFAULT_LIMITS.max_output_size, alias='max-output-size')
-    #: Maximum allowed ROM normalization input size in bytes, or `None` (`-1` in config) for no limit.
-    max_normalization_size: int | None = Field(default=DEFAULT_LIMITS.max_normalization_size, alias='max-normalization-size')
-    #: Maximum allowed record/entry/window count, or `None` (`-1` in config) for no limit.
-    max_records: int | None = Field(default=DEFAULT_LIMITS.max_records, alias='max-records')
-    #: Maximum allowed metadata field size in bytes, or `None` (`-1` in config) for no limit.
-    max_metadata_size: int | None = Field(default=DEFAULT_LIMITS.max_metadata_size, alias='max-metadata-size')
+    # Limits are `None` when there is no limit, which is written as `-1` or `null` in configuration files.
+    max_patch_size: int | None = Field(default=DEFAULT_LIMITS.max_patch_size, alias='max-patch-size', description=(
+        f'Largest size of a patch file. {_SIZE_DESCRIPTION}, or `-1` for no limit.'
+    ))
+    max_decoded_size: int | None = Field(default=DEFAULT_LIMITS.max_decoded_size, alias='max-decoded-size', description=(
+        f'Largest size of a decoded patch payload. {_SIZE_DESCRIPTION}, or `-1` for no limit.'
+    ))
+    max_output_size: int | None = Field(default=DEFAULT_LIMITS.max_output_size, alias='max-output-size', description=(
+        f'Largest size of a patched output file. {_SIZE_DESCRIPTION}, or `-1` for no limit.'
+    ))
+    max_normalization_size: int | None = Field(
+        default=DEFAULT_LIMITS.max_normalization_size,
+        alias='max-normalization-size',
+        description=f'Largest size of a ROM that is normalized before patching. {_SIZE_DESCRIPTION}, or `-1` for no limit.',
+    )
+    max_records: int | None = Field(default=DEFAULT_LIMITS.max_records, alias='max-records', description=(
+        'Largest number of records, entries, or windows in a patch, or `-1` for no limit. Only an integer is accepted, not '
+        'a size string.'
+    ))
+    max_metadata_size: int | None = Field(default=DEFAULT_LIMITS.max_metadata_size, alias='max-metadata-size', description=(
+        f'Largest size of a metadata field in a patch. {_SIZE_DESCRIPTION}, or `-1` for no limit.'
+    ))
 
     @field_validator('max_patch_size', 'max_decoded_size', 'max_output_size', 'max_normalization_size', 'max_metadata_size', mode='before')
     @classmethod
@@ -233,12 +256,15 @@ class ConcurrencyConfig(_Model):
     the process that requested it, while positive values allow handing it off.
     '''
 
-    #: Largest number of threads used for parallel read operations, such as decompressing CHD hunks, counting the thread
-    #: that started them, or `-1` for the default. `0` and `1` both keep the work on the thread that started it.
-    readers: StrictInt = Field(default=-1, ge=-1)
-    #: Largest number of worker processes used to process requests and files in parallel, or `-1` for the default. `0`
-    #: processes them in the requesting process instead of in worker processes.
-    workers: StrictInt = Field(default=-1, ge=-1)
+    readers: StrictInt = Field(default=-1, ge=-1, description=(
+        'Largest number of threads used for parallel read operations, such as decompressing CHD hunks, counting the thread '
+        'that started them. `-1` uses half the number of CPUs, but at least 2 and at most 8, and `0` and `1` both keep the '
+        'work on the thread that started it.'
+    ))
+    workers: StrictInt = Field(default=-1, ge=-1, description=(
+        'Largest number of worker processes used to process files and requests in parallel. `-1` uses the number of CPUs, '
+        'but at most 4, and `0` does the work in the FRIT process itself.'
+    ))
 
     @property
     def reader_threads(self: Self) -> int:
@@ -263,7 +289,7 @@ class ConcurrencyConfig(_Model):
 class LimitsConfig(_Model):
     '''Resource limits configuration.'''
 
-    patch: PatchLimitsConfig = PatchLimitsConfig()
+    patch: PatchLimitsConfig = Field(default=PatchLimitsConfig(), description='Limits on the resources used to handle patches.')
 
 
 class SubmissionCacheConfig(_Model):
@@ -271,15 +297,19 @@ class SubmissionCacheConfig(_Model):
 
     model_config = ConfigDict(extra='forbid', frozen=True, populate_by_name=True, serialize_by_alias=True)
 
-    #: Directory holding the cache, or `None` for the `mcp-submission` subdirectory of `cache.path`.
-    #: Relative paths are resolved against the directory containing the configuration file.
-    path: Path | None = None
-    #: Largest number of submitted files kept, or `None` (`-1` in config) for the default, which is twice the number of
-    #: worker processes, counting in-process work as one. Written as `max-entries` in configuration files.
-    entries: StrictInt | None = Field(default=None, alias='max-entries', ge=-1)
-    #: Largest total size of the submitted files kept in bytes, or `None` (`-1` in config) for the default, which is 10% of
-    #: the size of the filesystem holding the cache, but at most 64 GiB. Written as `max-disk-usage` in configuration files.
-    disk_usage: int | None = Field(default=None, alias='max-disk-usage')
+    path: Path | None = Field(default=None, description=(
+        'Directory holding the cache, or `null` for the `mcp-submission` subdirectory of `cache.path`. Relative paths are '
+        'relative to the directory of the configuration file.'
+    ))
+    # `None` selects the default, which is written as `-1` or `null` in configuration files.
+    entries: StrictInt | None = Field(default=None, alias='max-entries', ge=-1, description=(
+        'Largest number of submitted files kept, or `-1` for twice the number of worker processes set by '
+        '`concurrency.workers`, or 2 when it is 0.'
+    ))
+    disk_usage: int | None = Field(default=None, alias='max-disk-usage', description=(
+        f'Largest total size of the submitted files kept. {_SIZE_DESCRIPTION}, or `-1` for 10% of the size of the '
+        'filesystem holding the cache, but at most 64GiB.'
+    ))
 
     @field_validator('path', mode='after')
     @classmethod
@@ -318,22 +348,24 @@ class MCPConfig(_Model):
 
     model_config = ConfigDict(extra='forbid', frozen=True, populate_by_name=True, serialize_by_alias=True)
 
-    #: Tools to disable, by name. Written as `disabled-tools` in configuration files.
-    disabled_tools: tuple[str, ...] = Field(default=(), alias='disabled-tools')
-    #: Default transport: 'stdio' or 'http'.
-    transport: Literal['stdio', 'http'] = 'stdio'
-    #: Host for HTTP transport.
-    host: str = '127.0.0.1'
-    #: Port for HTTP transport.
-    port: int = 8000
-    #: Maximum number of bytes `rom_fs_cat` returns in one call, or `None` (`-1` in config) for no limit.
-    #: Written as `max-cat-size` in configuration files.
-    max_cat_size: int | None = Field(default=MAX_CAT_SIZE, alias='max-cat-size')
-    #: Maximum size in bytes of a file submitted to a tool, or `None` (`-1` in config) for no limit.
-    #: Written as `max-submission-size` in configuration files.
-    max_submission_size: int | None = Field(default=MAX_SUBMISSION_SIZE, alias='max-submission-size')
-    #: Configuration of the disk cache of submitted files. Written as `submission-cache` in configuration files.
-    submission_cache: SubmissionCacheConfig = Field(default=SubmissionCacheConfig(), alias='submission-cache')
+    disabled_tools: tuple[str, ...] = Field(default=(), alias='disabled-tools', description=(
+        'Names of tools to disable. Disabled tools are left out of discovery and cannot be called.'
+    ))
+    transport: Literal['stdio', 'http'] = Field(default='stdio', description=(
+        'Default transport: `stdio`, or `http` for streamable HTTP. The `--transport` option overrides it.'
+    ))
+    host: str = Field(default='127.0.0.1', description='Host the HTTP transports listen on. The `--host` option overrides it.')
+    port: int = Field(default=8000, description='Port the HTTP transports listen on. The `--port` option overrides it.')
+    # Limits are `None` when there is no limit, which is written as `-1` or `null` in configuration files.
+    max_cat_size: int | None = Field(default=MAX_CAT_SIZE, alias='max-cat-size', description=(
+        f'Largest number of bytes that `rom_fs_cat` returns in one call. {_SIZE_DESCRIPTION}, or `-1` for no limit.'
+    ))
+    max_submission_size: int | None = Field(default=MAX_SUBMISSION_SIZE, alias='max-submission-size', description=(
+        f'Largest size of a file submitted to a tool, after Base64 decoding. {_SIZE_DESCRIPTION}, or `-1` for no limit.'
+    ))
+    submission_cache: SubmissionCacheConfig = Field(default=SubmissionCacheConfig(), alias='submission-cache', description=(
+        'Disk cache of the files submitted to tools, which keeps them for later calls with the same file.'
+    ))
 
     @field_validator('max_cat_size', 'max_submission_size', mode='before')
     @classmethod
@@ -344,22 +376,35 @@ class MCPConfig(_Model):
 class CliConfig(_Model):
     '''Configuration specific to the `frit.frontend.cli` frontend.'''
 
-    #: Whether to automatically softpatch ROMs with discovered patches by default, corresponding to the
-    #: `--autopatch/--no-autopatch` CLI options. Only boolean values are accepted.
-    autopatch: StrictBool = True
+    autopatch: StrictBool = Field(default=True, description=(
+        'Whether ROMs are automatically softpatched with the patches found next to them. Only `true` or `false` is '
+        'accepted. The `--autopatch` and `--no-autopatch` options override it.'
+    ))
 
 
 class RetroAchievementsConfig(_Model):
     '''RetroAchievements API credentials, offline database storage, and snapshot request limits.'''
 
-    #: Web API key used for remote lookup and offline dumping, unless overridden by the frontend.
-    api_key: str | None = Field(default=None, alias='api-key', repr=False)
-    #: Local snapshot root; relative configured paths resolve against the configuration file.
-    local_db: Path = Field(default_factory=lambda: platformdirs.user_state_path('frit', None) / 'ra_db', alias='local-db')
-    #: Maximum outstanding requests for an offline dump.
-    max_outstanding_requests: StrictInt = Field(default=4, ge=1, alias='max-outstanding-requests')
-    #: Maximum request starts per second for an offline dump.
-    requests_per_second: StrictFloat = Field(default=4.0, gt=0, le=64, alias='requests-per-second')
+    api_key: str | None = Field(default=None, alias='api-key', repr=False, description=(
+        'RetroAchievements web API key used for remote lookups and offline dumping, or `null` for none. Obtain one from '
+        'https://retroachievements.org/settings?tab=applications. The CLI `--api-key` option overrides it.'
+    ))
+    local_db: Path = Field(
+        default_factory=lambda: platformdirs.user_state_path('frit', None) / 'ra_db',
+        alias='local-db',
+        description=(
+            'Directory holding the offline RetroAchievements database, by default `ra_db` in the user state directory of '
+            'FRIT. Relative paths are relative to the directory of the configuration file.'
+        ),
+    )
+    max_outstanding_requests: StrictInt = Field(default=4, ge=1, alias='max-outstanding-requests', description=(
+        'Maximum number of RetroAchievements API requests that may be outstanding at once while dumping the offline '
+        'database. Must be at least 1.'
+    ))
+    requests_per_second: StrictFloat = Field(default=4.0, gt=0, le=64, alias='requests-per-second', description=(
+        'Maximum number of RetroAchievements API requests started per second while dumping the offline database. Must be '
+        'greater than 0 and at most 64.'
+    ))
 
     @field_validator('local_db', mode='after')
     @classmethod
@@ -398,10 +443,14 @@ class LibretroConfig(_Model):
 
     model_config = ConfigDict(extra='forbid', frozen=True, populate_by_name=True, serialize_by_alias=True)
 
-    #: Local libretro database directory; relative configured paths resolve against the configuration file.
-    local_db: Path = Field(default_factory=_default_libretro_db, alias='local-db')
-    #: Source URL for downloading libretro database files.
-    db_source: str = Field(default=LIBRETRO_DB_SOURCE, alias='db-source')
+    local_db: Path = Field(default_factory=_default_libretro_db, alias='local-db', description=(
+        'Directory holding the libretro RDB database files. By default, the first existing RetroArch database directory '
+        'of the user, or `lr_db` in the user state directory of FRIT. Relative paths are relative to the directory of the '
+        'configuration file.'
+    ))
+    db_source: str = Field(default=LIBRETRO_DB_SOURCE, alias='db-source', description=(
+        'URL that libretro RDB database archives are downloaded from.'
+    ))
 
     @field_validator('local_db', mode='after')
     @classmethod
@@ -414,21 +463,23 @@ class DatCacheConfig(_Model):
 
     model_config = ConfigDict(extra='forbid', frozen=True, populate_by_name=True, serialize_by_alias=True)
 
-    #: Largest number of DAT files kept in the disk cache. Written as `disk-entries` in configuration files.
-    disk_entries: StrictInt = Field(default=DAT_DISK_ENTRIES, alias='disk-entries', ge=0)
-    #: Largest number of loaded chunks of entries kept in memory for each DAT in the frit DAT cache format, including DATs
-    #: loaded from the disk cache, and largest number of other DATs with their entries loaded at once.
-    #: Written as `mem-entries` in configuration files.
-    mem_entries: StrictInt = Field(default=DAT_MEM_ENTRIES, alias='mem-entries', ge=1)
+    disk_entries: StrictInt = Field(default=DAT_DISK_ENTRIES, alias='disk-entries', ge=0, description=(
+        'Largest number of DATs kept in the disk cache, or `0` to not cache DATs on disk.'
+    ))
+    mem_entries: StrictInt = Field(default=DAT_MEM_ENTRIES, alias='mem-entries', ge=1, description=(
+        'Limits memory use while matching: the largest number of chunks of up to 100 entries kept in memory for each '
+        'cached DAT, and the largest number of other DATs with their entries loaded at once.'
+    ))
 
 
 class CacheConfig(_Model):
     '''Configuration of the caches kept by frit.'''
 
-    #: Directory holding the caches, defaulting to the platformdirs user cache directory.
-    #: Relative paths are resolved against the directory containing the configuration file.
-    path: Path = Field(default_factory=lambda: platformdirs.user_cache_path('frit', None))
-    dat: DatCacheConfig = DatCacheConfig()
+    path: Path = Field(default_factory=lambda: platformdirs.user_cache_path('frit', None), description=(
+        'Directory holding the caches of FRIT, by default the user cache directory of FRIT. Relative paths are relative to '
+        'the directory of the configuration file.'
+    ))
+    dat: DatCacheConfig = Field(default=DatCacheConfig(), description='Caching of parsed DAT files.')
 
     @field_validator('path', mode='after')
     @classmethod
@@ -444,22 +495,33 @@ class CacheConfig(_Model):
 class Config(_Model):
     '''Top-level frit configuration.'''
 
-    version: Literal[0]
-    concurrency: ConcurrencyConfig = ConcurrencyConfig()
-    #: Default location to load DAT files from, or `None` if unset.
-    #: Relative paths are resolved against the directory containing the configuration file.
-    dats: Path | None = None
-    logging: LoggingConfig = LoggingConfig()
-    exclude_formats: ExcludeFormatsConfig = Field(default=ExcludeFormatsConfig(), alias='exclude-formats')
-    limits: LimitsConfig = LimitsConfig()
-    mcp: MCPConfig | None = None
-    cli: CliConfig = CliConfig()
-    libretro: LibretroConfig = Field(default_factory=LibretroConfig)
-    retroachievements: RetroAchievementsConfig = Field(default_factory=RetroAchievementsConfig)
-    cache: CacheConfig = Field(default_factory=CacheConfig)
-    #: Plugin modules to load, as a mapping of absolute module names to `PluginModuleSettings`. Modules advertised by
-    #: installed distributions are also loaded unless they are disabled here. `null` values are normalized to `false`.
-    plugins: frozendict[str, PluginModuleSettings] = frozendict()
+    version: Literal[0] = Field(description='Version of the configuration format, which must be `0`.')
+    concurrency: ConcurrencyConfig = Field(default=ConcurrencyConfig(), description=(
+        'Limits on the threads and processes used to process data in parallel.'
+    ))
+    dats: Path | None = Field(default=None, description=(
+        'DAT file or directory of DAT files to match against when none is given, or `null` for none. Relative paths are '
+        'relative to the directory of the configuration file.'
+    ))
+    logging: LoggingConfig = Field(default=LoggingConfig(), description='Where log messages are written, and which are shown.')
+    exclude_formats: ExcludeFormatsConfig = Field(default=ExcludeFormatsConfig(), alias='exclude-formats', description=(
+        'Formats that are never used, by kind of format.'
+    ))
+    limits: LimitsConfig = Field(default=LimitsConfig(), description='Limits on the resources used by FRIT.')
+    mcp: MCPConfig | None = Field(default=None, description='Options that only apply to the MCP server.')
+    cli: CliConfig = Field(default=CliConfig(), description='Options that only apply to the command-line interface.')
+    libretro: LibretroConfig = Field(default_factory=LibretroConfig, description=(
+        'Location of the local libretro database, and where it is downloaded from.'
+    ))
+    retroachievements: RetroAchievementsConfig = Field(default_factory=RetroAchievementsConfig, description=(
+        'RetroAchievements API key and the location of the offline RetroAchievements database.'
+    ))
+    cache: CacheConfig = Field(default_factory=CacheConfig, description='Location and limits of the caches of FRIT.')
+    # `null` settings are normalized to `false` by `_check_plugins()`.
+    plugins: frozendict[str, PluginModuleSettings] = Field(default=frozendict(), description=(
+        'Plugin modules to load and the settings of their plugins, keyed by module name. Installed plugin modules are '
+        'loaded unless they are set to `false` here.'
+    ))
 
     @field_validator('plugins', mode='after')
     @classmethod
