@@ -1403,7 +1403,11 @@ and optional headers (including the Execution ID `0x00040006` carrying Title ID,
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.d88`, `.d98`
 
-The disk structure is shared with other platforms. Actual PC-98 disks are needed to validate platform identification.
+Starts with a 32-byte header (16-byte disk name, flags, media type, disk size) and track offset table. Because the
+D88 container is shared with PC-88, Sharp X1, and X68000, actual PC-98 disks are needed to validate platform
+identification.
+
+[PC-98 D88 format documentation](https://www.pc98.org/project/doc/d88.html)
 
 #### NEC PC-9800 / PC-9801 floppy disk image in FDD format
 
@@ -1411,7 +1415,9 @@ The disk structure is shared with other platforms. Actual PC-98 disks are needed
 - **Support Planned**: Yes
 - **File Extensions**: `.fdd`
 
-The Virtual98 format has a fixed header and a sector map that can encode repeated-byte sectors.
+Virtual98 floppy image starting with a fixed `0xC3FC`-byte header (`VFD1.00` magic, 128-byte comment, write-protect
+flag, and 4,160 12-byte sector map entries supporting repeated-byte sectors).
+
 [Virtual98 FDD format documentation](https://www.pc98.org/project/doc/fdd.html)
 
 #### NEC PC-9800 / PC-9801 floppy disk image in FDI format
@@ -1420,7 +1426,10 @@ The Virtual98 format has a fixed header and a sector map that can encode repeate
 - **Support Planned**: Yes
 - **File Extensions**: `.fdi`
 
-The Anex86 floppy header gives the geometry and data offset.
+Anex86 floppy container starting with a 32-byte (typically 4,096-byte padded) header giving the FDD type, header size,
+data size, and uniform CHS geometry.
+
+[Anex86 HDI / FDI format documentation](https://www.pc98.org/project/doc/hdi.html)
 
 #### NEC PC-9800 / PC-9801 hard disk image in HDI format
 
@@ -1428,7 +1437,10 @@ The Anex86 floppy header gives the geometry and data offset.
 - **Support Planned**: Yes
 - **File Extensions**: `.hdi`
 
-The Anex86 hard disk header gives the data offset and sector geometry.
+Anex86 hard disk container using the same header layout as FDI (header size, data size, bytes per sector, sectors per
+track, heads, and cylinders) followed by CHS sector data.
+
+[Anex86 HDI / FDI format documentation](https://www.pc98.org/project/doc/hdi.html)
 
 #### NEC PC-9800 / PC-9801 hard disk image in NHD format
 
@@ -1436,7 +1448,10 @@ The Anex86 hard disk header gives the data offset and sector geometry.
 - **Support Planned**: Yes
 - **File Extensions**: `.nhd`
 
-The T98-Next hard disk header carries a signature, geometry, and data offset.
+T98-Next hard disk image starting with the `T98HDDIMAGE.R0` signature, comment field, header size, and CHS geometry
+followed by raw sector data.
+
+[T98-Next NHD format documentation](https://www.pc98.org/project/doc/nhd.html)
 
 #### NEC PC-9800 / PC-9801 hard disk image in THD format
 
@@ -1444,7 +1459,8 @@ The T98-Next hard disk header carries a signature, geometry, and data offset.
 - **Support Planned**: Yes
 - **File Extensions**: `.thd`
 
-The T98 layout uses a small cylinder-count header and fixed remaining geometry.
+Legacy T98 hard disk image starting with a 256-byte header recording the cylinder count with fixed remaining geometry
+(8 heads, 33 sectors per track, 256 bytes per sector).
 
 #### NEC PC-9800 / PC-9801 raw floppy disk image
 
@@ -1452,7 +1468,9 @@ The T98 layout uses a small cylinder-count header and fixed remaining geometry.
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.2hd`, `.dup`, `.xdf`
 
-These extensions can denote raw sector images. Actual disks are needed to validate geometry and platform checks.
+Headerless raw sector images shared across PC-98 and other Japanese PCs. Actual PC-98 disks are needed to validate
+geometry and platform checks.
+
 [PC-98 disk image layout and extension notes](https://github.com/o-p-a/fdimageid)
 
 ### Nichibutsu My Vision
@@ -1463,7 +1481,7 @@ These extensions can denote raw sector images. Actual disks are needed to valida
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.myv`
 
-Raw cartridge images need representative dumps to establish size and content checks.
+Headerless raw cartridge ROM dumps; representative dumps are needed to establish size and content detection heuristics.
 
 ### Nintendo 3DS
 
@@ -1473,11 +1491,20 @@ Raw cartridge images need representative dumps to establish size and content che
 - **Support Planned**: Yes
 - **File Extensions**: `.3ds`, `.cci`
 
+NCSD container identified by the `NCSD` magic at offset `0x100`, partition table for up to eight decrypted NCCH
+partitions, and card info header.
+
+[3dbrew NCSD documentation](https://www.3dbrew.org/wiki/NCSD)
+
 #### Nintendo 3DS decrypted cartridge dump in ZCCI format
 
 - **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.zcci`
+
+Zstandard-compressed CCI container wrapping an NCSD cartridge image.
+
+[3dbrew NCSD documentation](https://www.3dbrew.org/wiki/NCSD)
 
 #### Nintendo 3DS encrypted distribution archive in CIA format
 
@@ -1485,11 +1512,21 @@ Raw cartridge images need representative dumps to establish size and content che
 - **Support Planned**: Yes
 - **File Extensions**: `.cia`
 
+CTR Importable Archive starting with a `0x2020`-byte header giving sizes for the certificate chain, ticket, TMD,
+content data, and optional icon/metadata block, each aligned to 64 bytes.
+
+[3dbrew CIA documentation](https://www.3dbrew.org/wiki/CIA)
+
 #### Nintendo 3DS encrypted cartridge dump
 
 - **Supported**: No
 - **Support Planned**: Yes
-- **File Extensions**: Various
+- **File Extensions**: `.3ds`, `.cci`
+
+NCSD cartridge image (`NCSD` magic at offset `0x100`) whose NCCH partitions remain encrypted; header metadata and
+partition layout are readable without decryption keys.
+
+[3dbrew NCSD documentation](https://www.3dbrew.org/wiki/NCSD)
 
 #### Nintendo 3DS executable in ELF format
 
@@ -1497,7 +1534,8 @@ Raw cartridge images need representative dumps to establish size and content che
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.elf`, `.axf`
 
-The ELF header identifies ARM code. Representative builds are needed to validate a 3DS-specific detector.
+Standard 32-bit little-endian ARM ELF executable. Representative 3DS builds are needed to validate a 3DS-specific
+detector beyond the shared ARM ELF header.
 
 #### Nintendo 3DS homebrew executable in 3DSX format
 
@@ -1505,7 +1543,10 @@ The ELF header identifies ARM code. Representative builds are needed to validate
 - **Support Planned**: Yes
 - **File Extensions**: `.3dsx`
 
-The 3DSX header describes the code, read-only data, and data segments and their relocation tables.
+Relocatable homebrew executable starting with the `3DSX` signature, header/relocation sizes, format version, segment
+sizes (code, rodata, data, BSS), and optional extended header pointing to SMDH metadata and RomFS.
+
+[3dbrew 3DSX format documentation](https://www.3dbrew.org/wiki/3DSX_Format)
 
 #### Nintendo 3DS standalone NCCH executable content in CXI format
 
@@ -1513,7 +1554,10 @@ The 3DSX header describes the code, read-only data, and data segments and their 
 - **Support Planned**: Yes
 - **File Extensions**: `.cxi`, `.app`
 
-The NCCH header identifies executable content and locates sections such as ExeFS and RomFS.
+Standalone NCCH container identified by the `NCCH` magic at offset `0x100`, giving content size, partition ID, product
+code, and offsets for ExHeader, ExeFS, and RomFS.
+
+[3dbrew NCCH documentation](https://www.3dbrew.org/wiki/NCCH)
 
 ### Nintendo DSi
 
@@ -1523,6 +1567,11 @@ The NCCH header identifies executable content and locates sections such as ExeFS
 - **Support Planned**: Yes
 - **File Extensions**: `.tad`
 
+DSiWare installable package with a 32-byte header (`Is` type) followed by 64-byte-aligned certificate chain, CRL,
+ticket, TMD, encrypted SRL/NDS content, and footer.
+
+[GBATEK documentation](https://problemkaputt.de/gbatek.htm)
+
 ### Nintendo GameCube
 
 #### Nintendo GameCube embedded disc image in TGC format
@@ -1531,9 +1580,10 @@ The NCCH header identifies executable content and locates sections such as ExeFS
 - **Support Planned**: Yes
 - **File Extensions**: `.tgc`
 
-The TGC header provides offsets used to map the embedded disc and its filesystem table.
+Starts with a big-endian header (`0xAE0F38A2` magic, header size, FST offset/size, and DOL offset) mapping an embedded
+GameCube disc image and its shifted filesystem table.
 
-[Dolphin TGC reader](https://github.com/dolphin-emu/dolphin/blob/master/Source/Core/DiscIO/TGCBlob.cpp)
+[Dolphin TGC reader](https://github.com/dolphin-emu/dolphin/blob/432b41f93cc77cc261a11fd182c74c21cfbcd149/Source/Core/DiscIO/TGCBlob.cpp)
 
 ### Nintendo GameCube / Wii
 
@@ -1543,8 +1593,8 @@ The TGC header provides offsets used to map the embedded disc and its filesystem
 - **Support Planned**: Yes
 - **File Extensions**: `.nkit.iso`, `.nkit.gcz`
 
-NKit v1 changes the disc layout and stores reconstruction metadata. Some Wii discs require separate recovery data to
-restore omitted partitions.
+NKit v1 modifies the disc header at offset `0x200` (`NKIT` magic, version, original CRC32, and source length) and
+compacts junk data; some Wii discs require separate recovery data to restore omitted update partitions.
 
 [NKit format specification](https://wiki.gbatemp.net/wiki/NKit/NKitFormat)
 
@@ -1554,7 +1604,10 @@ restore omitted partitions.
 - **Support Planned**: Yes
 - **File Extensions**: `.dol`
 
-The DOL header provides section offsets, load addresses, lengths, and an entry point.
+Starts with a 256-byte big-endian header specifying file offsets, load addresses, and sizes for up to 7 text and 11
+data sections (32-byte aligned), plus BSS address/size and entry point.
+
+[WiiBrew DOL specification](https://wiibrew.org/wiki/DOL)
 
 #### Nintendo GameCube / Wii executable in ELF format
 
@@ -1562,7 +1615,8 @@ The DOL header provides section offsets, load addresses, lengths, and an entry p
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.elf`
 
-The ELF header identifies PowerPC code. Representative builds are needed to validate platform detection.
+Standard 32-bit big-endian PowerPC ELF executable. Representative builds are needed to validate platform detection
+beyond the shared PowerPC ELF header.
 
 ### Nintendo Wii U
 
@@ -1572,7 +1626,8 @@ The ELF header identifies PowerPC code. Representative builds are needed to vali
 - **Support Planned**: Yes
 - **File Extensions**: `.wud`
 
-This is a raw, uncompressed 1:1 sector-by-sector image of an encrypted Wii U optical disc.
+Raw, uncompressed 1:1 sector-by-sector image of an encrypted Wii U optical disc (25,025,314,816 bytes) carrying the
+`WUP-` product code in its disc header.
 
 #### Nintendo Wii U disc image in WUX format
 
@@ -1580,7 +1635,8 @@ This is a raw, uncompressed 1:1 sector-by-sector image of an encrypted Wii U opt
 - **Support Planned**: Yes
 - **File Extensions**: `.wux`
 
-This is a compressed image of an encrypted Wii U optical disc, omitting unused sectors.
+Deduplicated sector image of an encrypted Wii U optical disc starting with the `WUX0` magic, sector size, uncompressed
+size, and sector lookup table.
 
 #### Nintendo Wii U game archive in WUA format
 
@@ -1588,8 +1644,10 @@ This is a compressed image of an encrypted Wii U optical disc, omitting unused s
 - **Support Planned**: Yes
 - **File Extensions**: `.wua`
 
-This is a ZArchive-compressed container combining decrypted Wii U base game, update, and DLC contents into a single
-file.
+ZArchive container using 64 KiB Zstandard-compressed blocks to combine decrypted Wii U base game, update, and DLC
+contents into a single file.
+
+[ZArchive format definition](https://github.com/Exzap/ZArchive/blob/965b66c8d67b6b7e30fd63b3b75aa91a99ff303b/include/zarchive/zarchivecommon.h)
 
 #### Nintendo Wii U homebrew bundle in WUHB format
 
@@ -1597,7 +1655,9 @@ file.
 - **Support Planned**: Yes
 - **File Extensions**: `.wuhb`
 
-This is a Wii U Homebrew Bundle packaging a homebrew executable with its metadata and assets into a single file.
+RomFS-based Wii U Homebrew Bundle packaging an RPX executable with metadata, icons, and assets in a single container.
+
+[Cemu WUHB reader](https://github.com/cemu-project/Cemu/blob/2f49c079da1d50b85cea0ed99aedda58846b3523/src/Cafe/Filesystem/WUHB/WUHBReader.cpp)
 
 #### Nintendo Wii U executable in RPX format
 
@@ -1605,7 +1665,10 @@ This is a Wii U Homebrew Bundle packaging a homebrew executable with its metadat
 - **Support Planned**: Yes
 - **File Extensions**: `.rpx`
 
-An ELF-derived PowerPC executable with Wii U-specific section types and compression flags.
+ELF-derived big-endian PowerPC executable (`0xFE01` OS ABI / `0xCAFE` machine-specific header flags) with Wii U section
+types and zlib-compressed sections.
+
+[WiiUBrew RPX documentation](https://wiiubrew.org/wiki/RPX)
 
 ### Nokia N-Gage
 
@@ -1625,8 +1688,8 @@ card.
 - **Support Planned**: Yes
 - **File Extensions**: `.sis`
 
-A Symbian OS (EPOC release 6) installation package whose header gives the application UID, version, and supported
-languages.
+Symbian OS (EPOC release 6) installation package whose UID header (`0x10000419` at offset `0x08`) gives the application
+UID, version, language count, and file records.
 
 #### Nokia N-Gage 2.0 game package
 
@@ -1634,8 +1697,8 @@ languages.
 - **Support Planned**: Documentation Required
 - **File Extensions**: `.n-gage`
 
-Packages installed through the N-Gage 2.0 application on S60 3rd Edition devices. No description of the layout is
-available.
+Renamed ZIP packages installed through the N-Gage 2.0 client on S60 3rd Edition devices; a complete specification of
+the internal manifest, signature, and asset layout and freely licensed samples are still needed.
 
 ### Philips CD-i
 
