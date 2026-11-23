@@ -14,12 +14,15 @@ from dataclasses import dataclass, field
 from enum import Enum, unique
 from typing import TYPE_CHECKING, Annotated, Literal, TypeAliasType, Union, cast, get_args, get_origin
 lazy import copy
+lazy import dataclasses
 lazy import json
 lazy import os
 lazy import stat
 lazy import tomllib
 lazy import types
+lazy import typing
 
+lazy from collections.abc import Mapping, Sequence
 lazy from pathlib import Path
 lazy from tempfile import NamedTemporaryFile
 
@@ -31,6 +34,8 @@ lazy from pydantic import BaseModel, ValidationError
 lazy from frit.config import Config, ConfigError
 lazy from frit.config.model import BASE_DIR_KEY
 lazy from frit.core.filelock import FileLock
+
+lazy from ._docs import attribute_docs, summary
 
 if TYPE_CHECKING:
     from typing import Final
@@ -63,7 +68,7 @@ class Kind(Enum):
     CHOICE = 'choice'
     #: A list of strings, entered comma-separated or as a YAML flow sequence.
     LIST = 'list'
-    #: A mapping, whose entries are edited with their own menu and whose values are entered as YAML.
+    #: A mapping, entered as YAML. The `plugins` mapping is edited with its own menus instead.
     MAPPING = 'mapping'
     #: A string or path, which is taken literally.
     TEXT = 'text'
@@ -95,6 +100,10 @@ class Option:
     model: type[BaseModel] | None = None
     #: Accepted values, for `Kind.CHOICE` options.
     choices: tuple[str, ...] = field(default=())
+    #: Documentation of the option, which is empty if it is not documented.
+    description: str = ''
+    #: Whether the value of the option is secret, such as a key, which is the case for options left out of `repr()`.
+    secret: bool = False
 
 
 class ConflictError(Exception):
@@ -123,29 +132,38 @@ def _unwrap(annotation: object) -> tuple[object, bool]:
             return annotation, nullable
 
 
-def _option(name: str, info: FieldInfo) -> Option:
-    annotation, nullable = _unwrap(info.annotation)
+def _classify(annotation: object) -> tuple[Kind, bool, tuple[str, ...]]:
+    '''Return the kind of options of type `annotation`, whether they accept `null`, and their choices if they have any.'''
+    annotation, nullable = _unwrap(annotation)
     origin = get_origin(annotation)
-    key = info.alias or name
-    default = info.get_default(call_default_factory=True, validated_data={})
 
     if isinstance(annotation, type) and issubclass(annotation, BaseModel):
-        return Option(key=key, kind=Kind.SECTION, nullable=nullable, default=UNSET if default is None else default,
-                      model=annotation)
+        return Kind.SECTION, nullable, ()
+    if origin is Literal:
+        return Kind.CHOICE, nullable, tuple(str(x) for x in get_args(annotation))
     if annotation is bool:
         kind = Kind.BOOL
-    elif origin is Literal:
-        return Option(key=key, kind=Kind.CHOICE, nullable=nullable, default=default,
-                      choices=tuple(str(x) for x in get_args(annotation)))
-    elif origin is tuple or origin is list:
+    elif origin is tuple or origin is list or origin is Sequence:
         kind = Kind.LIST
-    elif origin is frozendict or origin is dict:
+    elif origin is frozendict or origin is dict or origin is Mapping:
         kind = Kind.MAPPING
     elif annotation is str or annotation is Path:
         kind = Kind.TEXT
     else:
         kind = Kind.VALUE
-    return Option(key=key, kind=kind, nullable=nullable, default=default)
+    return kind, nullable, ()
+
+
+def _option(model: type[BaseModel], name: str, info: FieldInfo) -> Option:
+    kind, nullable, choices = _classify(info.annotation)
+    default = info.get_default(call_default_factory=True, validated_data={})
+    section = cast('type[BaseModel]', _unwrap(info.annotation)[0]) if kind is Kind.SECTION else None
+    description = info.description or attribute_docs(model).get(name, '')
+    if section is not None:
+        default = UNSET if default is None else default
+        description = description or summary(section.__doc__ or '')
+    return Option(key=info.alias or name, kind=kind, nullable=nullable, default=default, model=section, choices=choices,
+                  description=description, secret=not info.repr)
 
 
 def options(model: type[BaseModel]) -> tuple[Option, ...]:
@@ -153,7 +171,40 @@ def options(model: type[BaseModel]) -> tuple[Option, ...]:
 
     Required options, such as `version`, are not editable, as they have only one valid value.
     '''
-    return tuple(_option(name, info) for name, info in model.model_fields.items() if not info.is_required())
+    return tuple(_option(model, name, info) for name, info in model.model_fields.items() if not info.is_required())
+
+
+def dataclass_options(cls: type) -> tuple[Option, ...]:
+    '''Return the options of the configuration dataclass `cls`, such as the configuration of a plugin, in declaration order.
+
+    Options that cannot be passed to the constructor are left out, and options without a default have `UNSET` as their
+    default. Options whose type annotations cannot be resolved are treated as `Kind.VALUE` options.
+    '''
+    try:
+        hints = typing.get_type_hints(cls)
+    except Exception:  # noqa: BLE001
+        # Annotations are evaluated here, and may fail in any way, for example if they refer to names that do not exist.
+        hints = {}
+    docs = attribute_docs(cls)
+    result = []
+    for info in dataclasses.fields(cls):
+        if not info.init:
+            continue
+        kind, nullable, choices = _classify(hints.get(info.name, object))
+        if info.default is not dataclasses.MISSING:
+            default: object = info.default
+        else:
+            default = UNSET if info.default_factory is dataclasses.MISSING else info.default_factory()
+        result.append(Option(
+            key=info.name,
+            kind=Kind.VALUE if kind is Kind.SECTION else kind,
+            nullable=nullable,
+            default=default,
+            choices=choices,
+            description=info.doc or docs.get(info.name, ''),
+            secret=not info.repr,
+        ))
+    return tuple(result)
 
 
 def get_value(doc: Document, path: KeyPath) -> object:
@@ -197,13 +248,13 @@ def without_value(doc: Document, path: KeyPath) -> Document:
     return new
 
 
-def validate(doc: Document, base_dir: Path) -> str | None:
-    '''Validate `doc` as a configuration file in `base_dir`, returning a description of the problems or `None`.'''
+def validate(doc: Document, base_dir: Path) -> tuple[str, ...]:
+    '''Validate `doc` as a configuration file in `base_dir`, returning descriptions of its problems.'''
     try:
         Config.model_validate(doc, context={BASE_DIR_KEY: base_dir})
     except ValidationError as e:
-        return '\n'.join(f'{".".join(map(str, x["loc"]))}: {x["msg"]}' for x in e.errors())
-    return None
+        return tuple(f'{".".join(map(str, x["loc"]))}: {x["msg"]}' for x in e.errors())
+    return ()
 
 
 def candidates(option: Option, text: str) -> tuple[object, ...]:

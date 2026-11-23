@@ -149,20 +149,26 @@ When a log file is configured, the console displays errors and critical messages
 log file are created.
 
 `frit config dump yaml`, `toml`, or `json` prints the effective configuration, including applicable global overrides.
-
-`frit config edit menu [PATH]` edits a configuration file interactively. Each section of the configuration is a numbered
-menu of its options and subsections, with their current values, or their defaults when they are not set. Select an
-option by its number and enter a new value, `-` to remove it from the file so that its default is used, or nothing to
-keep it. Every change is validated before it is accepted, and changes are only written when `s` (save) is chosen;
-`q` quits, asking first if there are unsaved changes. PATH defaults to the file given with `--config-file`, then the
-file that would be loaded from the user configuration folder, then a new `config.yaml` in that folder. Its extension
-selects the format. Saving keeps only the options set in the file, so comments and formatting are not preserved. The
-file is replaced atomically, and saving asks before overwriting it if something else changed it since it was opened.
 Where offered, `--exclude-rom-formats`, `--exclude-patch-formats`, `--exclude-container-formats`, and
 `--exclude-dat-formats` take comma-separated IDs. They default to the corresponding
 [`exclude-formats`](../CONFIG.md#exclude-formats) lists; `none` clears the list. IDs and aliases are matched ignoring
 case, and unknown IDs are logged as a warning and ignored. ROM exclusions filter detection rather than an explicitly
 selected input format. Use each command's help to see which exclusions it accepts.
+
+`frit config edit menu [PATH]` edits a configuration file interactively. Each section of the configuration is a numbered
+menu of its options and subsections, with their current values, or their defaults when they are not set, and a short
+description of each. Select an option by its number to see its full description and enter a new value, `-` to remove it
+from the file so that its default is used, or nothing to keep it. Secret options, such as API and decryption keys, are
+shown as `<hidden>` and are not echoed while they are entered. The `plugins` menu lists the plugin modules that are
+loaded by default, advertised by installed packages, or listed in the file, and `a` adds another module by name. Each
+module has a menu of its plugins, and each plugin a menu of its options, where `e`, `d`, and `r` enable, disable, and
+reset the module or plugin; setting an option of a disabled plugin enables it. Every change is checked, including plugin
+options, and is rejected if it adds a problem, so an invalid file can be fixed one problem at a time. Changes are only
+written when `s` (save) is chosen; `q` quits, asking first if there are unsaved changes. PATH defaults to the file given
+with `--config-file`, then the file that would be loaded from the user configuration folder, then a new `config.yaml` in
+that folder. Its extension selects the format. Saving keeps only the options set in the file, so comments and formatting
+are not preserved. The file is replaced atomically, and saving asks before overwriting it if something else changed it
+since it was opened.
 
 ## Run the MCP server
 

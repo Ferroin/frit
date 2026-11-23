@@ -6,6 +6,7 @@
 import os
 
 from typing import TYPE_CHECKING, Annotated, get_args
+lazy import dataclasses
 lazy import json
 lazy import stat
 lazy import tomllib
@@ -117,10 +118,10 @@ def test_without_value() -> None:
 
 def test_validate(tmp_path: Path) -> None:
     '''Validation MUST describe each problem with its location.'''
-    assert document.validate({'version': 0, 'logging': {'file': 'x.log'}}, tmp_path) is None
+    assert document.validate({'version': 0, 'logging': {'file': 'x.log'}}, tmp_path) == ()
     assert document.validate({'version': 0, 'logging': {'level': 'loud'}, 'bogus': 1}, tmp_path) == (
-        "logging.level: Input should be 'DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL' or 'NONE'\n"
-        'bogus: Extra inputs are not permitted'
+        "logging.level: Input should be 'DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL' or 'NONE'",
+        'bogus: Extra inputs are not permitted',
     )
 
 
@@ -264,6 +265,16 @@ def test_format() -> None:
     assert menu_module._format(('a', 'b')) == '["a", "b"]'
     assert menu_module._format({'a': None}) == '{"a": null}'
     assert menu_module._format('x' * 100) == 'x' * 57 + '...'
+    assert menu_module._format(document.Kind.TEXT) == 'TEXT'
+    assert menu_module._format(frozendict({'a': 1})) == '{"a": 1}'
+
+
+def test_default() -> None:
+    '''Defaults MUST be shown as values, as unset for `null`, and as required for options without a default.'''
+    option = document.Option(key='x', kind=document.Kind.VALUE, nullable=True, default=document.UNSET)
+    assert menu_module._Editor._default(option) == 'required'
+    assert menu_module._Editor._default(dataclasses.replace(option, default=None)) == 'unset'
+    assert menu_module._Editor._default(dataclasses.replace(option, default=(1, 2))) == '[1, 2]'
 
 
 def test_groups() -> None:
@@ -289,7 +300,8 @@ def test_edit_options(tmp_path: Path) -> None:
     )
     assert result.exit_code == 0, result.output
     assert f'Editing {path} (new file)' in result.output
-    assert 'logging.level: enter one of DEBUG, INFO' in result.output
+    assert '\nlogging.level\n  Lowest level of log messages to emit' in result.output
+    assert 'Enter one of DEBUG, INFO' in result.output
     assert 'concurrency.workers: Input should be a valid integer' in result.output
     assert f'Saved {path}' in result.output
     assert yaml.safe_load(path.read_text()) == {
@@ -311,7 +323,7 @@ def test_edit_shows_values(tmp_path: Path) -> None:
     assert f'{TOP["dats"]:>4}) dats = dats\n' in result.output
     assert f'{TOP["logging"]:>4}) logging/ (set)\n' in result.output
     assert f'{TOP["mcp"]:>4}) mcp/\n' in result.output
-    assert f'{TOP["plugins"]:>4}) plugins = {{}} (default)\n' in result.output
+    assert f'{TOP["plugins"]:>4}) plugins/\n' in result.output
     assert f'{LOGGING["file"]:>4}) file = unset (default)\n' in result.output
     assert f'{LOGGING["level"]:>4}) level = INFO\n' in result.output
     assert 'Unknown choice' not in result.output
@@ -355,22 +367,6 @@ def test_edit_optional_section(tmp_path: Path) -> None:
     result = _run(path, TOP['mcp'], MCP['max-cat-size'], '1MiB', 'b', 's', 'q')
     assert result.exit_code == 0, result.output
     assert json.loads(path.read_text()) == {'version': 0, 'mcp': {'max-cat-size': '1MiB'}}
-
-
-def test_edit_plugins(tmp_path: Path) -> None:
-    '''Mapping entries MUST be added, changed, and removed from their menu.'''
-    path = tmp_path / 'config.yaml'
-    result = _run(
-        path, TOP['plugins'],
-        'a', '', 'a', 'mod_a', '{p: true}', 'a', 'mod_b', 'false', 'a', 'mod_a', '1', 'true', 'a', 'bad name!', 'true',
-        'a', 'mod_c', 'null', '2', '-',
-        's', 'b', 'q',
-    )
-    assert result.exit_code == 0, result.output
-    assert 'mod_a is already set' in result.output
-    assert 'Invalid plugin module names: bad name!' in result.output
-    assert 'Invalid value: null' in result.output
-    assert yaml.safe_load(path.read_text()) == {'version': 0, 'plugins': {'mod_a': True}}
 
 
 def test_edit_invalid_file(tmp_path: Path) -> None:

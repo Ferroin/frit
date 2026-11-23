@@ -4,18 +4,26 @@
 '''Menu-driven interactive editor for configuration files.
 
 Each section of the configuration is shown as a numbered menu of its options and subsections, along with their current
-values, or their defaults when they are not set. Changes are validated as they are made, and are only written to the
-file when they are saved.
+values, or their defaults when they are not set, and their descriptions. The `plugins` section lists the plugin modules
+that are loaded by default, advertised by installed distributions, or listed in the file, with a menu for each module
+listing its plugins, and a menu for each plugin listing its options. Changes are validated as they are made, and are only
+written to the file when they are saved.
 '''
 
 from pathlib import Path
 from typing import TYPE_CHECKING
 lazy import json
+lazy import shutil
+lazy import textwrap
+
+lazy from collections.abc import Mapping
+lazy from enum import Enum
 
 import click
 
 lazy from frit.config import Config, ConfigError, config_dir, find_config_file
 
+lazy from ._docs import summary
 lazy from ._document import (
     UNSET,
     ConflictError,
@@ -32,6 +40,7 @@ lazy from ._document import (
     with_value,
     without_value,
 )
+lazy from ._plugins import State, describe_module, describe_modules, module_state, plugin_errors, plugin_state
 lazy from ...util import CONFIG_FILE_KEY
 
 if TYPE_CHECKING:
@@ -44,6 +53,14 @@ DEFAULT_FILE_NAME: Final = 'config.yaml'
 
 #: Largest number of characters of a value shown in a menu.
 _MAX_VALUE_WIDTH: Final = 60
+#: Indentation of the descriptions of the items of menus.
+_DESCRIPTION_INDENT: Final = ' ' * 7
+#: Key of the `plugins` section in configuration files.
+_PLUGINS: Final = 'plugins'
+#: Shown in place of the values of secret options.
+_SECRET: Final = '<hidden>'
+#: Commands available in every menu but the top-level one.
+_NAVIGATION: Final = frozendict({'b': 'back', 's': 'save', 'q': 'quit'})
 
 
 class _Quit(Exception):
@@ -52,48 +69,101 @@ class _Quit(Exception):
 
 def _format(value: object) -> str:
     '''Format a configuration value for display in a single line.'''
+    if isinstance(value, Enum):
+        value = value.name
     if isinstance(value, Path):
         value = str(value)
     if isinstance(value, tuple):
         value = list(value)
+    if isinstance(value, Mapping) and not isinstance(value, dict):
+        value = dict(value)
     text = json.dumps(value, default=str) if not isinstance(value, str) else value
     return text if len(text) <= _MAX_VALUE_WIDTH else f'{text[:_MAX_VALUE_WIDTH - 3]}...'
 
 
+def _width() -> int:
+    return shutil.get_terminal_size().columns
+
+
+def _shorten(text: str, width: int) -> str:
+    return text if len(text) <= width else f'{text[:max(width - 3, 0)]}...'
+
+
+def _wrap(text: str, indent: str = '  ') -> str:
+    '''Wrap each paragraph of `text` to the width of the terminal.'''
+    width = max(_width() - 1, 40)
+    return '\n'.join(
+        textwrap.fill(' '.join(x.split()), width=width, initial_indent=indent, subsequent_indent=indent)
+        for x in text.strip().split('\n\n')
+    )
+
+
 class _Editor:
-    '''State of an editing session for the configuration file at `path`.'''
-    __slots__ = ('_contents', '_doc', '_modified', '_path')
+    '''State of an editing session for the configuration file at `path`.
+
+    Instances are only meant to be used from one thread at a time.
+    '''
+    __slots__ = ('_contents', '_doc', '_modified', '_modules', '_path')
 
     def __init__(self: Self, path: Path) -> None:
         self._path = path
         self._doc, self._contents = load_document(path)
         self._modified = False
+        plugins = self._doc.get(_PLUGINS)
+        self._modules = describe_modules(plugins if isinstance(plugins, dict) else ())
 
     def run(self: Self) -> None:
         '''Run the editor until the user quits.'''
         click.echo(f'Editing {self._path}' + ('' if self._contents is not None else ' (new file)'))
-        if (error := validate(self._doc, self._path.parent)) is not None:
-            click.echo(f'The configuration is not valid, and must be fixed before it can be saved:\n{error}', err=True)
+        if errors := self._validate(self._doc):
+            click.echo('The configuration is not valid, and must be fixed before it can be saved:\n' + '\n'.join(errors),
+                       err=True)
 
         try:
             self._section((), Config)
         except _Quit:
             pass
 
+    def _validate(self: Self, doc: Document) -> tuple[str, ...]:
+        return (*validate(doc, self._path.parent), *plugin_errors(doc, self._modules))
+
+    def _new_errors(self: Self, doc: Document) -> list[str]:
+        '''Return the problems of `doc` that the current document does not have.'''
+        current = set(self._validate(self._doc))
+        return [x for x in self._validate(doc) if x not in current]
+
     def _apply(self: Self, doc: Document) -> bool:
-        '''Replace the document with `doc` if it is valid, reporting the problems otherwise, and return whether it was.'''
-        if (error := validate(doc, self._path.parent)) is not None:
-            click.echo(f'Invalid value:\n{error}', err=True)
+        '''Replace the document with `doc` unless it has new problems, reporting them instead, and return whether it was.
+
+        Changes are accepted when they do not add problems, so that invalid files can be fixed one problem at a time.
+        '''
+        if errors := self._new_errors(doc):
+            click.echo('Invalid value:\n' + '\n'.join(errors), err=True)
             return False
         self._doc = doc
         self._modified = True
         return True
 
-    def _choose(self: Self, title: str, items: list[str], commands: dict[str, str]) -> str:
-        '''Show a menu of numbered `items` and lettered `commands`, and return the chosen number or letter.'''
+    def _choose(
+            self: Self,
+            title: str,
+            items: list[tuple[str, str]],
+            commands: Mapping[str, str],
+            info: str = '',
+            ) -> str:
+        '''Show a menu and return the chosen number or letter.
+
+        The menu shows `title`, then `info` if it is not empty, then the numbered `items`, each of which is a line of text
+        and a description shown below it if it is not empty, and then the lettered `commands`.
+        '''
         click.echo(f'\n{title}{" (modified)" if self._modified else ""}')
-        for number, item in enumerate(items, 1):
-            click.echo(f'  {number:>2}) {item}')
+        if info:
+            click.echo(info)
+        width = _width() - len(_DESCRIPTION_INDENT) - 1
+        for number, (text, description) in enumerate(items, 1):
+            click.echo(f'  {number:>2}) {text}')
+            if description:
+                click.echo(_DESCRIPTION_INDENT + _shorten(summary(description), width))
         click.echo('  ' + '  '.join(f'{letter}) {name}' for letter, name in commands.items()))
 
         while True:
@@ -114,21 +184,25 @@ class _Editor:
                 return False
         return True
 
-    def _describe(self: Self, path: KeyPath, option: Option) -> str:
+    def _describe(self: Self, path: KeyPath, option: Option) -> tuple[str, str]:
         value = get_value(self._doc, path)
-        if option.kind is Kind.SECTION:
-            return f'{option.key}/' + ('' if value is UNSET else ' (set)')
+        if option.kind is Kind.SECTION or path == (_PLUGINS,):
+            return f'{option.key}/' + ('' if value is UNSET else ' (set)'), option.description
         if value is UNSET:
-            default = 'unset' if option.default is None or option.default is UNSET else _format(option.default)
-            return f'{option.key} = {default} (default)'
-        return f'{option.key} = {_format(value)}'
+            return f'{option.key} = {self._default(option)} (default)', option.description
+        return f'{option.key} = {_SECRET if option.secret else _format(value)}', option.description
+
+    @staticmethod
+    def _default(option: Option) -> str:
+        if option.default is UNSET:
+            return 'required'
+        return 'unset' if option.default is None else _format(option.default)
 
     def _section(self: Self, path: KeyPath, model: type[BaseModel]) -> None:
         '''Show the menu of the section at `path`, described by `model`, until the user goes back.'''
-        summary = next(iter((model.__doc__ or '').strip().splitlines()), '')
-        title = ': '.join(filter(None, ('.'.join(path) or 'frit configuration', summary)))
+        title = ': '.join(filter(None, ('.'.join(path) or 'frit configuration', summary(model.__doc__ or ''))))
         section_options = options(model)
-        commands = {'s': 'save', 'q': 'quit'} if not path else {'r': 'reset section', 'b': 'back', 's': 'save', 'q': 'quit'}
+        commands = {'s': 'save', 'q': 'quit'} if not path else {'r': 'reset section', **_NAVIGATION}
 
         while True:
             items = [self._describe((*path, x.key), x) for x in section_options]
@@ -144,16 +218,15 @@ class _Editor:
 
             option = section_options[int(choice) - 1]
             option_path = (*path, option.key)
-            match option.kind:
-                case Kind.SECTION:
-                    self._section(option_path, option.model or Config)
-                case Kind.MAPPING:
-                    self._mapping(option_path, option)
-                case _:
-                    self._edit(option_path, option)
+            if option.kind is Kind.SECTION:
+                self._section(option_path, option.model or Config)
+            elif option_path == (_PLUGINS,):
+                self._plugins()
+            else:
+                self._edit(option_path, option)
 
     def _edit(self: Self, path: KeyPath, option: Option) -> None:
-        '''Prompt for a new value of the option at `path`.'''
+        '''Describe the option at `path` and prompt for a new value for it.'''
         match option.kind:
             case Kind.BOOL:
                 hint = 'true or false'
@@ -161,60 +234,170 @@ class _Editor:
                 hint = f'one of {", ".join(option.choices)}'
             case Kind.LIST:
                 hint = 'comma-separated values, or [] for none'
+            case Kind.MAPPING:
+                hint = 'a YAML mapping, such as {key: value}'
             case Kind.TEXT:
                 hint = 'text, taken literally'
             case _:
                 hint = 'a value'
-        click.echo(f'{".".join(path)}: enter {hint}, "-" to reset to the default, or nothing to keep the current value.')
+        click.echo(f'\n{".".join(path)}')
+        if option.description:
+            click.echo(_wrap(option.description))
+        click.echo(f'  Default: {self._default(option)}')
+        click.echo(f'Enter {hint}, "-" to reset to the default, or nothing to keep the current value.')
         self._prompt_value(path, option)
 
     def _prompt_value(self: Self, path: KeyPath, option: Option) -> None:
         current = get_value(self._doc, path)
-        text = click.prompt('Value', default='' if current is UNSET else _format(current), show_default=current is not UNSET)
+        if option.secret:
+            # Secret values are neither shown nor echoed, so nothing is offered as the default.
+            text = click.prompt('Value (hidden)', default='', show_default=False, hide_input=True)
+        else:
+            text = click.prompt('Value', default='' if current is UNSET else _format(current), show_default=current is not UNSET)
         if current is not UNSET and text == _format(current) or not text.strip():
             return
         if text.strip() == '-':
             self._apply(without_value(self._doc, path))
             return
 
-        values = candidates(option, text)
-        docs = [with_value(self._doc, path, x) for x in values]
-        if valid := next((x for x in docs if validate(x, self._path.parent) is None), None):
+        docs = [with_value(self._doc, path, x) for x in candidates(option, text)]
+        if valid := next((x for x in docs if not self._new_errors(x)), None):
             self._apply(valid)
         elif docs:
             self._apply(docs[0])
         else:
             click.echo(f'Invalid value: {text}', err=True)
 
-    def _mapping(self: Self, path: KeyPath, option: Option) -> None:
-        '''Show the menu of the entries of the mapping at `path` until the user goes back.'''
-        title = '.'.join(path)
-        entry = Option(key='', kind=Kind.MAPPING, nullable=False, default=UNSET)
-        commands = {'a': 'add', 'b': 'back', 's': 'save', 'q': 'quit'}
+    def _plugins(self: Self) -> None:
+        '''Show the menu of plugin modules until the user goes back.'''
+        commands = {'a': 'add module', **_NAVIGATION}
+        info = '  Modules that are not listed in the file are loaded if they are installed.'
 
         while True:
-            value = get_value(self._doc, path)
-            entries = dict(value) if isinstance(value, dict) else {}
-            choice = self._choose(title, [f'{key} = {_format(x)}' for key, x in entries.items()], commands)
+            modules = list(self._modules)
+            items = [self._describe_module(x) for x in modules]
+            choice = self._choose(f'{_PLUGINS}: plugin modules and their plugins', items, commands, info)
             if self._common(choice):
                 continue
             if choice == 'b':
                 return
             if choice == 'a':
-                key = click.prompt('Key (nothing to cancel)', default='', show_default=False).strip()
-                if not key:
+                module = click.prompt('Module name (nothing to cancel)', default='', show_default=False).strip()
+                if not module:
                     continue
-                if key in entries:
-                    click.echo(f'{key} is already set; select it to change it.', err=True)
-                    continue
+                if module not in self._modules:
+                    description = describe_module(module)
+                    if description.error is not None and not click.confirm(
+                            f'{module} {description.error}, and frit fails to start while it is listed. Add it anyway?',
+                            default=False):
+                        continue
+                    self._modules[module] = description
             else:
-                key = list(entries)[int(choice) - 1]
-            click.echo(f'{title}.{key}: enter a YAML value, "-" to remove it, or nothing to keep the current value.')
-            self._prompt_value((*path, key), entry)
+                module = modules[int(choice) - 1]
+            self._module(module)
+
+    def _configured(self: Self, module: str) -> list[str]:
+        '''Return the IDs of the plugins of `module` that have settings.'''
+        value = get_value(self._doc, (_PLUGINS, module))
+        return list(value) if isinstance(value, dict) else []
+
+    def _state(self: Self, module: str, plugin_id: str | None = None) -> str:
+        '''Describe whether `module`, or its plugin `plugin_id`, is enabled.'''
+        state = module_state(self._doc, module) if plugin_id is None else plugin_state(self._doc, module, plugin_id)
+        if state is State.DEFAULT and not self._modules[module].available:
+            return 'not loaded (not listed)'
+        return str(state.value)
+
+    def _describe_module(self: Self, module: str) -> tuple[str, str]:
+        description = self._modules[module]
+        if description.error is not None:
+            return f'{module} = {self._state(module)}', f'This module {description.error}.'
+        return f'{module} = {self._state(module)}', f'{description.name} {description.version}'
+
+    def _module(self: Self, module: str) -> None:
+        '''Show the menu of the plugins of `module` until the user goes back.'''
+        description = self._modules[module]
+        path = (_PLUGINS, module)
+        commands = {'e': 'enable', 'd': 'disable', 'r': 'reset', **({'a': 'add plugin'} if description.error else {}), **_NAVIGATION}
+        title = f'{".".join(path)}: ' + (f'{description.name} {description.version}' if description.error is None else
+                                          f'this module {description.error}')
+
+        while True:
+            plugin_ids = [*description.plugins, *(x for x in self._configured(module) if x not in description.plugins)]
+            items = [self._describe_plugin(module, x) for x in plugin_ids]
+            choice = self._choose(title, items, commands, f'  Module: {self._state(module)}')
+            if self._common(choice):
+                continue
+            match choice:
+                case 'b':
+                    return
+                case 'e':
+                    if module_state(self._doc, module) is not State.CONFIGURED:
+                        self._apply(with_value(self._doc, path, True))
+                case 'd':
+                    if module_state(self._doc, module) is not State.CONFIGURED or click.confirm(
+                            f'Disabling {module} removes the settings of its plugins. Continue?', default=False):
+                        self._apply(with_value(self._doc, path, False))
+                case 'r':
+                    self._apply(without_value(self._doc, path))
+                case 'a':
+                    plugin_id = click.prompt('Plugin ID (nothing to cancel)', default='', show_default=False).strip()
+                    if plugin_id:
+                        self._plugin(module, plugin_id)
+                case _:
+                    self._plugin(module, plugin_ids[int(choice) - 1])
+
+    def _describe_plugin(self: Self, module: str, plugin_id: str) -> tuple[str, str]:
+        plugin = self._modules[module].plugins.get(plugin_id)
+        state = self._state(module, plugin_id)
+        if plugin is None:
+            return f'{plugin_id} = {state}', 'Not provided by the module.'
+        return f'{plugin_id} = {state}', plugin.name + ('' if plugin.options else ' (no options)')
+
+    def _plugin(self: Self, module: str, plugin_id: str) -> None:
+        '''Show the menu of the options of the plugin `plugin_id` of `module` until the user goes back.'''
+        plugin = self._modules[module].plugins.get(plugin_id)
+        if plugin is None:
+            # The options of plugins that are not provided by their module are not known, so their settings are entered as YAML.
+            option = Option(key=plugin_id, kind=Kind.MAPPING, nullable=True, default=True,
+                            description='The module does not provide this plugin, so its options are not known.')
+            self._edit((_PLUGINS, module, plugin_id), option)
+            return
+
+        path = (_PLUGINS, module, plugin_id)
+        commands = {'e': 'enable', 'd': 'disable', 'r': 'reset', **_NAVIGATION}
+        title = f'{".".join(path)}: {plugin.name}'
+
+        while True:
+            state = plugin_state(self._doc, module, plugin_id)
+            info = f'  Plugin: {self._state(module, plugin_id)}'
+            if plugin.options and state in (State.DISABLED, State.MODULE_DISABLED):
+                info += '\n  Setting an option enables the plugin' + (' and its module.' if state is State.MODULE_DISABLED else '.')
+            items = [self._describe((*path, x.key), x) for x in plugin.options]
+            choice = self._choose(title, items, commands, info)
+            if self._common(choice):
+                continue
+            match choice:
+                case 'b':
+                    return
+                case 'e':
+                    if state is not State.CONFIGURED:
+                        self._apply(with_value(self._doc, path, True))
+                case 'd':
+                    if state is State.MODULE_DISABLED:
+                        click.echo(f'{module} is disabled, so all of its plugins are.', err=True)
+                    elif state is not State.CONFIGURED or click.confirm(
+                            f'Disabling {plugin_id} removes its options. Continue?', default=False):
+                        self._apply(with_value(self._doc, path, False))
+                case 'r':
+                    self._apply(without_value(self._doc, path))
+                case _:
+                    option = plugin.options[int(choice) - 1]
+                    self._edit((*path, option.key), option)
 
     def _save(self: Self) -> None:
-        if (error := validate(self._doc, self._path.parent)) is not None:
-            click.echo(f'The configuration is not valid and was not saved:\n{error}', err=True)
+        if errors := self._validate(self._doc):
+            click.echo('The configuration is not valid and was not saved:\n' + '\n'.join(errors), err=True)
             return
         try:
             self._contents = save_document(self._path, self._doc, self._contents)
