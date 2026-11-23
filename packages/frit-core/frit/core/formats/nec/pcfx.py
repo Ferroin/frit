@@ -13,7 +13,7 @@ from ...rom.hash import RANotSupported
 from ...rom.optical.base import LibRetroDescriptorCRC, LibRetroSerial, OpticalMedia, _OpticalROMMeta
 from ...rom.optical.convert import optical_converter
 from ...rom.optical.cue import CUETrackType
-lazy from ...rom.optical.base import CDUserData, load_ccd, load_chd, load_cue, load_mds, load_toc
+lazy from ...rom.optical.base import CDUserData, load_ccd, load_chd, load_cue, load_mds, load_nrg, load_toc
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -94,7 +94,7 @@ class PCFXCUE(
     media_types=(OpticalMedia.CD,),
     ra_hash=BootableCDHash,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('cue', 'nec-pc-fx', 'toc', 'ccd', 'chd', 'mds'),
+    converter=optical_converter('cue', 'nec-pc-fx', 'nrg', 'toc', 'ccd', 'chd', 'mds'),
 ):
     '''NEC PC-FX disc images in CUE format.'''
     __slots__ = ()
@@ -148,6 +148,25 @@ class PCFXMDS(
         return load_mds(file)
 
 
+class PCFXNRG(
+    PCFXDisc,
+    meta=_OpticalROMMeta,
+    name='NEC PC-FX Disc Image (Nero NRG)',
+    id='nec-pc-fx-nrg',
+    file_extensions=frozenset({'.nrg'}),
+    platform=PLATFORM,
+    media_types=(OpticalMedia.CD,),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroDescriptorCRC,
+):
+    '''Nero Burning ROM CD disc images.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[PCFXNRG], file: FileObjectInfo) -> DiscSource:
+        return load_nrg(file)
+
+
 class PCFXCHD(
     PCFXDisc,
     meta=_OpticalROMMeta,
@@ -158,7 +177,7 @@ class PCFXCHD(
     media_types=(OpticalMedia.CD,),
     ra_hash=BootableCDHash,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-cd', 'nec-pc-fx', 'ccd', 'cue', 'toc', 'mds', plugin_id='nec_pcfx'),
+    converter=optical_converter('chd-cd', 'nec-pc-fx', 'nrg', 'ccd', 'cue', 'toc', 'mds', plugin_id='nec_pcfx'),
 ):
     '''NEC PC-FX disc images in CHD format.'''
     __slots__ = ()
@@ -173,7 +192,7 @@ DISC: Final = CompoundROMFormat(
     id='nec-pc-fx',
     aliases=frozenset(),
     platform=PLATFORM,
-    formats=(PCFXCUE, PCFXTOC, PCFXCCD, PCFXMDS, PCFXCHD),
+    formats=(PCFXCUE, PCFXTOC, PCFXCCD, PCFXMDS, PCFXNRG, PCFXCHD),
 )
 
-FORMATS: Final = (DISC, PCFXCCD, PCFXCHD, PCFXCUE, PCFXMDS, PCFXTOC)
+FORMATS: Final = (DISC, PCFXCCD, PCFXCHD, PCFXCUE, PCFXMDS, PCFXNRG, PCFXTOC)

@@ -19,6 +19,7 @@ from ...rom.optical.base import (
     load_cue,
     load_iso,
     load_mds,
+    load_nrg,
     load_toc,
 )
 from ...rom.optical.convert import optical_converter
@@ -102,7 +103,7 @@ class DVDVideoCUE(
     media_types=_DVD_MEDIA_TYPES,
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('cue', 'media-dvd-video', 'toc', 'chd', 'chd-cd', 'iso', 'mds'),
+    converter=optical_converter('cue', 'media-dvd-video', 'nrg', 'toc', 'chd', 'chd-cd', 'iso', 'mds'),
 ):
     '''DVD Video disc images in BIN/CUE format.'''
     __slots__ = ()
@@ -123,7 +124,7 @@ class DVDVideoCHD(
     media_types=_DVD_MEDIA_TYPES,
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-dvd', 'media-dvd-video', 'chd-cd', 'cue', 'toc', 'iso', 'mds', plugin_id='media_dvd'),
+    converter=optical_converter('chd-dvd', 'media-dvd-video', 'nrg', 'chd-cd', 'cue', 'toc', 'iso', 'mds', plugin_id='media_dvd'),
 ):
     '''DVD Video disc images in DVD-style CHD format (`chdman createdvd`).'''
     __slots__ = ()
@@ -164,7 +165,7 @@ class DVDVideoISO(
     media_types=_DVD_MEDIA_TYPES,
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('iso', 'media-dvd-video', 'chd', 'chd-cd', 'cue', 'toc', 'mds'),
+    converter=optical_converter('iso', 'media-dvd-video', 'nrg', 'chd', 'chd-cd', 'cue', 'toc', 'mds'),
 ):
     '''DVD Video disc images in ISO format with 2048-byte sectors.'''
     __slots__ = ()
@@ -195,12 +196,32 @@ class DVDVideoMDS(
         return load_mds(file, dvd=True)
 
 
+class DVDVideoNRG(
+    _DVDVideoDisc,
+    meta=_OpticalROMMeta,
+    name='DVD Video Disc Image (Nero NRG)',
+    id='media-dvd-video-nrg',
+    file_extensions=frozenset({'.nrg'}),
+    priority=PRIORITY,
+    platform=PLATFORM,
+    media_types=_DVD_MEDIA_TYPES,
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroDescriptorCRC,
+):
+    '''Nero Burning ROM DVD disc images.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[DVDVideoNRG], file: FileObjectInfo) -> DiscSource:
+        return load_nrg(file, dvd=True)
+
+
 DVD_VIDEO: Final = CompoundROMFormat(
     name='DVD Video Disc Image',
     id='media-dvd-video',
     aliases=frozenset(),
     platform=PLATFORM,
-    formats=(DVDVideoCUE, DVDVideoTOC, DVDVideoCHD, DVDVideoCHDCD, DVDVideoISO, DVDVideoMDS),
+    formats=(DVDVideoCUE, DVDVideoTOC, DVDVideoCHD, DVDVideoCHDCD, DVDVideoISO, DVDVideoMDS, DVDVideoNRG),
 )
 
 
@@ -212,5 +233,6 @@ FORMATS: Final = (
     DVDVideoCUE,
     DVDVideoISO,
     DVDVideoMDS,
+    DVDVideoNRG,
     DVDVideoTOC,
 )

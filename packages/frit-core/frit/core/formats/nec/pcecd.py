@@ -46,6 +46,7 @@ from ...rom.optical.base import (
     load_chd,
     load_cue,
     load_mds,
+    load_nrg,
     load_toc,
 )
 from ...rom.optical.convert import optical_converter
@@ -433,7 +434,7 @@ class CDROM2CUE(
     ),
     ra_hash=RACDROM2Hash,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('cue', 'nec-pc-engine-cd', 'toc', 'ccd', 'chd', 'mds'),
+    converter=optical_converter('cue', 'nec-pc-engine-cd', 'nrg', 'toc', 'ccd', 'chd', 'mds'),
 ):
     '''CD-ROM² disc images in BIN/CUE format.
 
@@ -520,6 +521,40 @@ class CDROM2MDS(
         return load_mds(file)
 
 
+class CDROM2NRG(
+    CDROM2Disc,
+    meta=_OpticalROMMeta,
+    name='NEC PC Engine CD-ROM² / TurboGrafx-CD Disc Image (Nero NRG)',
+    id='nec-pc-engine-cd-nrg',
+    aliases=frozenset({
+        'nec-cd-rom2-nrg',
+        'nec-super-cd-rom2-nrg',
+        'nec-turbografx-cd-nrg',
+        'cd-rom2-nrg',
+        'pc-engine-cd-nrg',
+        'pce-cd-nrg',
+        'super-cd-rom2-nrg',
+        'tg-cd-nrg',
+        'turbografx-cd-nrg',
+    }),
+    file_extensions=frozenset({
+        '.nrg',
+    }),
+    platform=PLATFORM,
+    media_types=(
+        OpticalMedia.CD,
+    ),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroDescriptorCRC,
+):
+    '''Nero Burning ROM CD disc images.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[CDROM2NRG], file: FileObjectInfo) -> DiscSource:
+        return load_nrg(file)
+
+
 class CDROM2CHD(
     CDROM2Disc,
     meta=_OpticalROMMeta,
@@ -545,7 +580,7 @@ class CDROM2CHD(
     ),
     ra_hash=RACDROM2Hash,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-cd', 'nec-pc-engine-cd', 'ccd', 'cue', 'toc', 'mds', plugin_id='nec_pcecd'),
+    converter=optical_converter('chd-cd', 'nec-pc-engine-cd', 'nrg', 'ccd', 'cue', 'toc', 'mds', plugin_id='nec_pcecd'),
 ):
     '''CD-ROM² disc images in MAME CHD format, loaded as described for frit.core.rom.optical.base.load_chd().'''
     __slots__ = ()
@@ -574,7 +609,7 @@ CD_ROM2: Final = CompoundROMFormat(
         CDROM2CUE,
         CDROM2TOC,
         CDROM2CCD,
-        CDROM2MDS,
+        CDROM2MDS, CDROM2NRG,
         CDROM2CHD,
     ),
 )
@@ -587,5 +622,6 @@ FORMATS: Final = (
     CDROM2CHD,
     CDROM2CUE,
     CDROM2MDS,
+    CDROM2NRG,
     CDROM2TOC,
 )

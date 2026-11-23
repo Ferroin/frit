@@ -36,6 +36,7 @@ from ...rom.optical.base import (
     load_cue,
     load_iso,
     load_mds,
+    load_nrg,
     load_toc,
 )
 from ...rom.optical.convert import optical_converter
@@ -309,7 +310,7 @@ class PlayStation2CUE(
     ),
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('cue', 'sony-playstation-2', 'toc', 'ccd', 'chd', 'chd-cd', 'cso', 'iso', 'mds', 'zso'),
+    converter=optical_converter('cue', 'sony-playstation-2', 'nrg', 'toc', 'ccd', 'chd', 'chd-cd', 'cso', 'iso', 'mds', 'zso'),
 ):
     '''PlayStation 2 CD-ROM disc images in BIN/CUE format.
 
@@ -353,8 +354,23 @@ class PlayStation2CCD(
         return load_ccd(file)
 
 
+class _PlayStation2DescribedDisc(PlayStation2Disc, meta=_OpticalROMMeta, base=True):
+    __slots__ = ()
+
+    @property
+    def media(self: Self) -> OpticalMedia:
+        source = self._disc_source
+        assert source is not None
+
+        if not source.dvd:
+            return OpticalMedia.CD
+
+        size = source.tracks[0].size
+        return OpticalMedia.DVD_5 if size <= OPTICAL_MEDIA_TYPES[OpticalMedia.DVD_5].max_size else OpticalMedia.DVD_9
+
+
 class PlayStation2MDS(
-    PlayStation2Disc,
+    _PlayStation2DescribedDisc,
     meta=_OpticalROMMeta,
     name='Sony PlayStation 2 Disc Image (MDS/MDF)',
     id='sony-playstation-2-mds',
@@ -391,16 +407,34 @@ class PlayStation2MDS(
 
         return source
 
-    @property
-    def media(self: Self) -> OpticalMedia:
-        source = self._disc_source
-        assert source is not None
 
-        if not source.dvd:
-            return OpticalMedia.CD
+class PlayStation2NRG(
+    _PlayStation2DescribedDisc,
+    meta=_OpticalROMMeta,
+    name='Sony PlayStation 2 Disc Image (Nero NRG)',
+    id='sony-playstation-2-nrg',
+    aliases=frozenset({
+        'sony-ps2-nrg',
+        'ps2-nrg',
+    }),
+    file_extensions=frozenset({
+        '.nrg',
+    }),
+    platform=PLATFORM,
+    media_types=(
+        OpticalMedia.CD,
+        OpticalMedia.DVD_5,
+        OpticalMedia.DVD_9,
+    ),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroDescriptorCRC,
+):
+    '''Nero Burning ROM CD or DVD disc images.'''
+    __slots__ = ()
 
-        size = source.tracks[0].size
-        return OpticalMedia.DVD_5 if size <= OPTICAL_MEDIA_TYPES[OpticalMedia.DVD_5].max_size else OpticalMedia.DVD_9
+    @classmethod
+    def _load(cls: type[PlayStation2NRG], file: FileObjectInfo) -> DiscSource:
+        return load_nrg(file, dvd=None)
 
 
 class PlayStation2CHD(
@@ -422,7 +456,9 @@ class PlayStation2CHD(
     ),
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-dvd', 'sony-playstation-2', 'ccd', 'chd-cd', 'cso', 'cue', 'toc', 'iso', 'mds', 'zso', plugin_id='sony_ps2'),
+    converter=optical_converter(
+        'chd-dvd', 'sony-playstation-2', 'nrg', 'ccd', 'chd-cd', 'cso', 'cue', 'toc', 'iso', 'mds', 'zso', plugin_id='sony_ps2',
+    ),
 ):
     '''PlayStation 2 DVD-ROM disc images in MAME CHD format, as created by `chdman createdvd`.
 
@@ -476,7 +512,7 @@ class PlayStation2CHDCD(
     ),
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-cd', 'sony-playstation-2', 'ccd', 'chd', 'cso', 'cue', 'toc', 'iso', 'mds', 'zso', plugin_id='sony_ps2'),
+    converter=optical_converter('chd-cd', 'sony-playstation-2', 'nrg', 'ccd', 'chd', 'cso', 'cue', 'toc', 'iso', 'mds', 'zso', plugin_id='sony_ps2'),
 ):
     '''PlayStation 2 CD-ROM disc images in MAME CHD format, as created by `chdman createcd`.
 
@@ -508,7 +544,7 @@ class PlayStation2ISO(
     ),
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('iso', 'sony-playstation-2', 'ccd', 'chd', 'chd-cd', 'cso', 'cue', 'toc', 'mds', 'zso'),
+    converter=optical_converter('iso', 'sony-playstation-2', 'nrg', 'ccd', 'chd', 'chd-cd', 'cso', 'cue', 'toc', 'mds', 'zso'),
 ):
     '''PlayStation 2 disc images in ISO format, holding only track 1 with 2048-byte sectors.
 
@@ -622,7 +658,7 @@ PLAYSTATION_2: Final = CompoundROMFormat(
         PlayStation2CUE,
         PlayStation2TOC,
         PlayStation2CCD,
-        PlayStation2MDS,
+        PlayStation2MDS, PlayStation2NRG,
         PlayStation2CHD,
         PlayStation2CHDCD,
         PlayStation2ISO,
@@ -642,6 +678,7 @@ FORMATS: Final = (
     PlayStation2CUE,
     PlayStation2ISO,
     PlayStation2MDS,
+    PlayStation2NRG,
     PlayStation2TOC,
     PlayStation2ZSO,
 )

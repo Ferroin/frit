@@ -38,6 +38,7 @@ from ...rom.optical.base import (
     load_chd,
     load_cue,
     load_mds,
+    load_nrg,
     load_raw_mode1,
     load_toc,
 )
@@ -436,7 +437,7 @@ class ThreeDOCUE(
     ),
     ra_hash=RAThreeDOHash,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('cue', '3do-3do', 'toc', 'ccd', 'chd', 'iso', 'mds'),
+    converter=optical_converter('cue', '3do-3do', 'nrg', 'toc', 'ccd', 'chd', 'iso', 'mds'),
 ):
     '''3DO disc images in BIN/CUE format.
 
@@ -507,6 +508,32 @@ class ThreeDOMDS(
         return load_mds(file)
 
 
+class ThreeDONRG(
+    ThreeDODisc,
+    meta=_OpticalROMMeta,
+    name='3DO Interactive Multiplayer Disc Image (Nero NRG)',
+    id='3do-3do-nrg',
+    aliases=frozenset({
+        '3do-nrg',
+    }),
+    file_extensions=frozenset({
+        '.nrg',
+    }),
+    platform=PLATFORM,
+    media_types=(
+        OpticalMedia.CD,
+    ),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroDescriptorCRC,
+):
+    '''Nero Burning ROM CD disc images.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[ThreeDONRG], file: FileObjectInfo) -> DiscSource:
+        return load_nrg(file)
+
+
 class ThreeDOCHD(
     ThreeDODisc,
     meta=_OpticalROMMeta,
@@ -524,7 +551,7 @@ class ThreeDOCHD(
     ),
     ra_hash=RAThreeDOHash,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-cd', '3do-3do', 'ccd', 'cue', 'toc', 'iso', 'mds', plugin_id='threedo_threedo'),
+    converter=optical_converter('chd-cd', '3do-3do', 'nrg', 'ccd', 'cue', 'toc', 'iso', 'mds', plugin_id='threedo_threedo'),
 ):
     '''3DO disc images in MAME CHD format, loaded as described for frit.core.rom.optical.base.load_chd().'''
     __slots__ = ()
@@ -551,7 +578,7 @@ class ThreeDOISO(
     ),
     ra_hash=RAThreeDOHash,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('raw', '3do-3do', 'ccd', 'chd', 'cue', 'toc', 'mds'),
+    converter=optical_converter('raw', '3do-3do', 'nrg', 'ccd', 'chd', 'cue', 'toc', 'mds'),
 ):
     '''3DO disc images stored as a single raw Mode 1 data track with 2352-byte sectors.'''
     __slots__ = ()
@@ -577,7 +604,7 @@ THREEDO: Final = CompoundROMFormat(
         ThreeDOCUE,
         ThreeDOTOC,
         ThreeDOCCD,
-        ThreeDOMDS,
+        ThreeDOMDS, ThreeDONRG,
         ThreeDOCHD,
         ThreeDOISO,
     ),
@@ -592,5 +619,6 @@ FORMATS: Final = (
     ThreeDOCUE,
     ThreeDOISO,
     ThreeDOMDS,
+    ThreeDONRG,
     ThreeDOTOC,
 )

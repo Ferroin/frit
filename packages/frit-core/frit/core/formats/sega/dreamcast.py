@@ -51,6 +51,7 @@ from ...rom.optical.base import (
     load_gdi,
     load_iso,
     load_mds,
+    load_nrg,
     load_toc,
 )
 from ...rom.optical.convert import optical_converter
@@ -988,7 +989,7 @@ class MILCDCUE(
     media_types=(OpticalMedia.CD,),
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('cue', 'media-mil-cd', 'toc', 'ccd', 'cdi', 'chd', 'iso', 'mds'),
+    converter=optical_converter('cue', 'media-mil-cd', 'nrg', 'toc', 'ccd', 'cdi', 'chd', 'iso', 'mds'),
 ):
     '''Dreamcast MIL-CD disc images in BIN/CUE format.'''
     __slots__ = ()
@@ -1044,6 +1045,26 @@ class MILCDMDS(
         return load_mds(file)
 
 
+class MILCDNRG(
+    MILCDDisc,
+    meta=_OpticalROMMeta,
+    name='Sega Dreamcast MIL-CD Disc Image (Nero NRG)',
+    id='media-mil-cd-nrg',
+    file_extensions=frozenset({'.nrg'}),
+    priority=_MIL_CD_PRIORITY,
+    platform=PLATFORM,
+    media_types=(OpticalMedia.CD,),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroDescriptorCRC,
+):
+    '''Nero Burning ROM CD disc images.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[MILCDNRG], file: FileObjectInfo) -> DiscSource:
+        return load_nrg(file)
+
+
 class MILCDCHD(
     MILCDDisc,
     meta=_OpticalROMMeta,
@@ -1055,7 +1076,7 @@ class MILCDCHD(
     media_types=(OpticalMedia.CD,),
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-cd', 'media-mil-cd', 'ccd', 'cdi', 'cue', 'toc', 'iso', 'mds', plugin_id='sega_dreamcast'),
+    converter=optical_converter('chd-cd', 'media-mil-cd', 'nrg', 'ccd', 'cdi', 'cue', 'toc', 'iso', 'mds', plugin_id='sega_dreamcast'),
 ):
     '''Dreamcast MIL-CD disc images in CD-style CHD format (`chdman createcd`).'''
     __slots__ = ()
@@ -1076,7 +1097,7 @@ class MILCDISO(
     media_types=(OpticalMedia.CD,),
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('iso', 'media-mil-cd', 'ccd', 'cdi', 'chd', 'cue', 'toc', 'mds'),
+    converter=optical_converter('iso', 'media-mil-cd', 'nrg', 'ccd', 'cdi', 'chd', 'cue', 'toc', 'mds'),
 ):
     '''Dreamcast MIL-CD disc images in ISO format with 2048-byte sectors.'''
     __slots__ = ()
@@ -1115,7 +1136,7 @@ MIL_CD: Final = CompoundROMFormat(
         MILCDCUE,
         MILCDTOC,
         MILCDCCD,
-        MILCDMDS,
+        MILCDMDS, MILCDNRG,
         MILCDCHD,
         MILCDISO,
         MILCDCDI,
@@ -1132,6 +1153,7 @@ FORMATS: Final = (
     MILCDCUE,
     MILCDISO,
     MILCDMDS,
+    MILCDNRG,
     MILCDTOC,
     DREAMCAST,
     DreamcastCDI,

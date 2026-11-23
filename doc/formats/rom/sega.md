@@ -85,7 +85,7 @@ in the original image.
 - **File Extensions**: `.cue`
 - **Format ID**: `media-mil-cd-cue`
 - **Converts From**: `media-mil-cd-ccd`, `media-mil-cd-cdi`, `media-mil-cd-chd`, `media-mil-cd-iso`, `media-mil-cd-mds`,
-  `media-mil-cd-toc`
+  `media-mil-cd-nrg`, `media-mil-cd-toc`
 
 Detection requires a final data track starting with a Dreamcast system ID (`SEGA SEGAKATANA `). Earlier data tracks
 require a session gap before the final track. Filename structure, the fields in the system ID, and any readable
@@ -134,6 +134,18 @@ ISO 9660 filesystem in the last track are parsed.
 The MDF file is the one named in the MDS file. Only MDS version 1 files whose tracks are each stored in a single data
 file are supported.
 
+### Sega Dreamcast MIL-CD disc image in Nero NRG format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.nrg`
+- **Format ID**: `media-mil-cd-nrg`
+- **Converts From**: None
+
+Detection requires a valid Nero NRG CD image whose tracks match the platform’s required disc structure.
+The Nero footer and metadata are excluded from the disc data.
+
 ### Sega Dreamcast MIL-CD disc image in CHD format
 
 - **Supported**: Yes
@@ -142,7 +154,7 @@ file are supported.
 - **File Extensions**: `.chd`
 - **Format ID**: `media-mil-cd-chd`
 - **Converts From**: `media-mil-cd-ccd`, `media-mil-cd-cdi`, `media-mil-cd-cue`, `media-mil-cd-iso`, `media-mil-cd-mds`,
-  `media-mil-cd-toc`
+  `media-mil-cd-nrg`, `media-mil-cd-toc`
 
 Detection requires a CD-style CHD (`chdman createcd`) matching the same track layout and Dreamcast system ID as MIL-CD
 BIN/CUE images.
@@ -170,7 +182,7 @@ homebrew image.
 - **File Extensions**: `.iso`
 - **Format ID**: `media-mil-cd-iso`
 - **Converts From**: `media-mil-cd-ccd`, `media-mil-cd-cdi`, `media-mil-cd-chd`, `media-mil-cd-cue`, `media-mil-cd-mds`,
-  `media-mil-cd-toc`
+  `media-mil-cd-nrg`, `media-mil-cd-toc`
 
 Detection requires a 2048-byte sector image starting with a Dreamcast system ID (`SEGA SEGAKATANA `). Filename
 structure, the fields in the system ID, and any readable ISO 9660 filesystem are parsed.
@@ -184,7 +196,8 @@ structure, the fields in the system ID, and any readable ISO 9660 filesystem are
 - **Detection**: Disc structure
 - **File Extensions**: `.cue`
 - **Format ID**: `sega-mega-cd-cue`
-- **Converts From**: `sega-mega-cd-ccd`, `sega-mega-cd-chd`, `sega-mega-cd-iso`, `sega-mega-cd-mds`, `sega-mega-cd-toc`
+- **Converts From**: `sega-mega-cd-ccd`, `sega-mega-cd-chd`, `sega-mega-cd-iso`, `sega-mega-cd-mds`, `sega-mega-cd-nrg`,
+  `sega-mega-cd-toc`
 
 Detection requires that track 1 is a Mode 1 data track that starts with `SEGADISCSYSTEM`. Data discs, which start with
 `SEGADATADISC`, are not bootable and are not detected. Filename structure, as well as basic system ID and disc ID
@@ -233,6 +246,18 @@ structure, is parsed.
 The MDF file is the one named in the MDS file. Only MDS version 1 files whose tracks are each stored in a single data
 file are supported.
 
+### Sega CD / Mega CD disc images in Nero NRG format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.nrg`
+- **Format ID**: `sega-mega-cd-nrg`
+- **Converts From**: None
+
+Detection requires a valid Nero NRG CD image whose tracks match the platform’s required disc structure.
+The Nero footer and metadata are excluded from the disc data.
+
 ### Sega CD / Mega CD disc images in CHD format
 
 - **Supported**: Yes
@@ -240,7 +265,8 @@ file are supported.
 - **Detection**: Disc structure
 - **File Extensions**: `.chd`
 - **Format ID**: `sega-mega-cd-chd`
-- **Converts From**: `sega-mega-cd-ccd`, `sega-mega-cd-cue`, `sega-mega-cd-iso`, `sega-mega-cd-mds`, `sega-mega-cd-toc`
+- **Converts From**: `sega-mega-cd-ccd`, `sega-mega-cd-cue`, `sega-mega-cd-iso`, `sega-mega-cd-mds`, `sega-mega-cd-nrg`,
+  `sega-mega-cd-toc`
 
 Detection requires that track 1 is a Mode 1 data track that starts with `SEGADISCSYSTEM`. Data discs, which start with
 `SEGADATADISC`, are not bootable and are not detected. Filename structure, as well as basic system ID and disc ID
@@ -253,7 +279,8 @@ structure, is parsed.
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
 - **Format ID**: `sega-mega-cd-iso`
-- **Converts From**: `sega-mega-cd-ccd`, `sega-mega-cd-chd`, `sega-mega-cd-cue`, `sega-mega-cd-mds`, `sega-mega-cd-toc`
+- **Converts From**: `sega-mega-cd-ccd`, `sega-mega-cd-chd`, `sega-mega-cd-cue`, `sega-mega-cd-mds`, `sega-mega-cd-nrg`,
+  `sega-mega-cd-toc`
 
 The image must hold only track 1, as a sequence of 2048-byte sectors without sector headers, which is treated as a Mode
 1 data track. Detection requires that it starts with `SEGADISCSYSTEM`. The same fields as for BIN/CUE images are parsed.
@@ -374,7 +401,8 @@ exactly 2 kiB in size. Filename structure and most header fields that look corre
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
 - **Format ID**: `sega-saturn-cue`
-- **Converts From**: `sega-saturn-ccd`, `sega-saturn-chd`, `sega-saturn-iso`, `sega-saturn-mds`, `sega-saturn-toc`
+- **Converts From**: `sega-saturn-ccd`, `sega-saturn-chd`, `sega-saturn-iso`, `sega-saturn-mds`, `sega-saturn-nrg`,
+  `sega-saturn-toc`
 
 Disc structure detection requires that track 1 is a Mode 1 data track starting with an IPL block including a system ID
 starting with `SEGA SEGASATURN`. Filename structure and most of the fields in the system ID are parsed.
@@ -420,6 +448,18 @@ starting with `SEGA SEGASATURN`. Filename structure and most of the fields in th
 The MDF file is the one named in the MDS file. Only MDS version 1 files whose tracks are each stored in a single data
 file are supported.
 
+### Sega Saturn disc image in Nero NRG format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.nrg`
+- **Format ID**: `sega-saturn-nrg`
+- **Converts From**: None
+
+Detection requires a valid Nero NRG CD image whose tracks match the platform’s required disc structure.
+The Nero footer and metadata are excluded from the disc data.
+
 ### Sega Saturn disc image in CHD format
 
 - **Supported**: Yes
@@ -427,7 +467,8 @@ file are supported.
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `sega-saturn-chd`
-- **Converts From**: `sega-saturn-ccd`, `sega-saturn-cue`, `sega-saturn-iso`, `sega-saturn-mds`, `sega-saturn-toc`
+- **Converts From**: `sega-saturn-ccd`, `sega-saturn-cue`, `sega-saturn-iso`, `sega-saturn-mds`, `sega-saturn-nrg`,
+  `sega-saturn-toc`
 
 Disc structure detection requires that track 1 is a Mode 1 data track starting with an IPL block including a system ID
 starting with `SEGA SEGASATURN`. Filename structure and most of the fields in the system ID are parsed.
@@ -439,7 +480,8 @@ starting with `SEGA SEGASATURN`. Filename structure and most of the fields in th
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
 - **Format ID**: `sega-saturn-iso`
-- **Converts From**: `sega-saturn-ccd`, `sega-saturn-chd`, `sega-saturn-cue`, `sega-saturn-mds`, `sega-saturn-toc`
+- **Converts From**: `sega-saturn-ccd`, `sega-saturn-chd`, `sega-saturn-cue`, `sega-saturn-mds`, `sega-saturn-nrg`,
+  `sega-saturn-toc`
 
 The image must hold only track 1, as a sequence of 2048-byte sectors without sector headers, which is treated as a Mode
 1 data track. Detection requires that it starts with an IPL block including a system ID starting with `SEGA SEGASATURN`.

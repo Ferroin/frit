@@ -15,7 +15,7 @@ from ...rom.optical.convert import optical_converter
 from ...rom.optical.cue import CUETrackType
 lazy from ...rom.base import ROMFSFile
 lazy from ...rom.fs.iso9660 import ISO9660Image
-lazy from ...rom.optical.base import CDUserData, load_ccd, load_chd, load_cue, load_mds, load_toc
+lazy from ...rom.optical.base import CDUserData, load_ccd, load_chd, load_cue, load_mds, load_nrg, load_toc
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -99,7 +99,7 @@ class NeoGeoCDCUE(
     media_types=(OpticalMedia.CD,),
     ra_hash=BootableCDHash,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('cue', 'snk-neo-geo-cd', 'toc', 'ccd', 'chd', 'mds'),
+    converter=optical_converter('cue', 'snk-neo-geo-cd', 'nrg', 'toc', 'ccd', 'chd', 'mds'),
 ):
     '''SNK Neo Geo CD disc images in CUE format.'''
     __slots__ = ()
@@ -153,6 +153,25 @@ class NeoGeoCDMDS(
         return load_mds(file)
 
 
+class NeoGeoCDNRG(
+    NeoGeoCDDisc,
+    meta=_OpticalROMMeta,
+    name='SNK Neo Geo CD Disc Image (Nero NRG)',
+    id='snk-neo-geo-cd-nrg',
+    file_extensions=frozenset({'.nrg'}),
+    platform=PLATFORM,
+    media_types=(OpticalMedia.CD,),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroDescriptorCRC,
+):
+    '''Nero Burning ROM CD disc images.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[NeoGeoCDNRG], file: FileObjectInfo) -> DiscSource:
+        return load_nrg(file)
+
+
 class NeoGeoCDCHD(
     NeoGeoCDDisc,
     meta=_OpticalROMMeta,
@@ -163,7 +182,7 @@ class NeoGeoCDCHD(
     media_types=(OpticalMedia.CD,),
     ra_hash=BootableCDHash,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-cd', 'snk-neo-geo-cd', 'ccd', 'cue', 'toc', 'mds', plugin_id='snk_neocd'),
+    converter=optical_converter('chd-cd', 'snk-neo-geo-cd', 'nrg', 'ccd', 'cue', 'toc', 'mds', plugin_id='snk_neocd'),
 ):
     '''SNK Neo Geo CD disc images in CHD format.'''
     __slots__ = ()
@@ -178,7 +197,7 @@ DISC: Final = CompoundROMFormat(
     id='snk-neo-geo-cd',
     aliases=frozenset(),
     platform=PLATFORM,
-    formats=(NeoGeoCDCUE, NeoGeoCDTOC, NeoGeoCDCCD, NeoGeoCDMDS, NeoGeoCDCHD),
+    formats=(NeoGeoCDCUE, NeoGeoCDTOC, NeoGeoCDCCD, NeoGeoCDMDS, NeoGeoCDNRG, NeoGeoCDCHD),
 )
 
-FORMATS: Final = (DISC, NeoGeoCDCCD, NeoGeoCDCHD, NeoGeoCDCUE, NeoGeoCDMDS, NeoGeoCDTOC)
+FORMATS: Final = (DISC, NeoGeoCDCCD, NeoGeoCDCHD, NeoGeoCDCUE, NeoGeoCDMDS, NeoGeoCDNRG, NeoGeoCDTOC)

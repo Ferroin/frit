@@ -104,7 +104,8 @@ rejected.
 - **Detection**: Audio-only tracks with the Atari boot signature after track 1
 - **File Extensions**: `.cue`
 - **Format ID**: `atari-jaguar-cd-cue`
-- **Converts From**: `atari-jaguar-cd-ccd`, `atari-jaguar-cd-cdi`, `atari-jaguar-cd-chd`, `atari-jaguar-cd-mds`, `atari-jaguar-cd-toc`
+- **Converts From**: `atari-jaguar-cd-ccd`, `atari-jaguar-cd-cdi`, `atari-jaguar-cd-chd`, `atari-jaguar-cd-mds`,
+  `atari-jaguar-cd-nrg`, `atari-jaguar-cd-toc`
 
 Requires at least two audio-type tracks with `ATARI APPROVED DATA HEADER` in the first sector of a track after track 1.
 The signature can be stored in either 16-bit byte order.
@@ -150,6 +151,18 @@ The signature can be stored in either 16-bit byte order.
 The MDF file is the one named in the MDS file. Only MDS version 1 files whose tracks are each stored in a single data
 file are supported.
 
+### Atari Jaguar CD disc image in Nero NRG format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.nrg`
+- **Format ID**: `atari-jaguar-cd-nrg`
+- **Converts From**: None
+
+Detection requires a valid Nero NRG CD image whose tracks match the platform’s required disc structure.
+The Nero footer and metadata are excluded from the disc data.
+
 ### Atari Jaguar CD disc image in CHD format
 
 - **Supported**: Yes
@@ -157,7 +170,8 @@ file are supported.
 - **Detection**: Audio-only tracks with the Atari boot signature after track 1
 - **File Extensions**: `.chd`
 - **Format ID**: `atari-jaguar-cd-chd`
-- **Converts From**: `atari-jaguar-cd-ccd`, `atari-jaguar-cd-cdi`, `atari-jaguar-cd-cue`, `atari-jaguar-cd-mds`, `atari-jaguar-cd-toc`
+- **Converts From**: `atari-jaguar-cd-ccd`, `atari-jaguar-cd-cdi`, `atari-jaguar-cd-cue`, `atari-jaguar-cd-mds`,
+  `atari-jaguar-cd-nrg`, `atari-jaguar-cd-toc`
 
 Requires a CD-ROM CHD image with at least two audio-type tracks and `ATARI APPROVED DATA HEADER` in the first sector of
 a track after track 1. The signature can be stored in either 16-bit byte order.

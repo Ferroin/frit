@@ -79,7 +79,8 @@ Detection, size constraints, and layer estimation are the same as for BIN/CUE.
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
 - **Format ID**: `media-audio-cd-cue`
-- **Converts From**: `media-audio-cd-ccd`, `media-audio-cd-chd`, `media-audio-cd-mds`, `media-audio-cd-toc`
+- **Converts From**: `media-audio-cd-ccd`, `media-audio-cd-chd`, `media-audio-cd-mds`, `media-audio-cd-nrg`,
+  `media-audio-cd-toc`
 
 Detection requires a valid CUE sheet whose tracks are all `AUDIO` tracks.
 
@@ -123,6 +124,18 @@ Detection requires a valid MDS file whose tracks are all `AUDIO` tracks.
 The MDF file is the one named in the MDS file. Only MDS version 1 files whose tracks are each stored in a single data
 file are supported.
 
+### Audio CD Disc Image (Nero NRG)
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.nrg`
+- **Format ID**: `media-audio-cd-nrg`
+- **Converts From**: None
+
+Detection requires a valid Nero NRG CD image whose tracks match the platform’s required disc structure.
+The Nero footer and metadata are excluded from the disc data.
+
 ### Audio CD Disc Image (CHD)
 
 - **Supported**: Yes
@@ -130,7 +143,8 @@ file are supported.
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `media-audio-cd-chd`
-- **Converts From**: `media-audio-cd-ccd`, `media-audio-cd-cue`, `media-audio-cd-mds`, `media-audio-cd-toc`
+- **Converts From**: `media-audio-cd-ccd`, `media-audio-cd-cue`, `media-audio-cd-mds`, `media-audio-cd-nrg`,
+  `media-audio-cd-toc`
 
 Detection requires a CD-style CHD (`chdman createcd`) whose tracks are all `AUDIO` tracks without subcode data.
 
@@ -141,7 +155,7 @@ Detection requires a CD-style CHD (`chdman createcd`) whose tracks are all `AUDI
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
 - **Format ID**: `media-cdeg-cue`
-- **Converts From**: `media-cdeg-ccd`, `media-cdeg-chd`, `media-cdeg-mds`, `media-cdeg-toc`
+- **Converts From**: `media-cdeg-ccd`, `media-cdeg-chd`, `media-cdeg-mds`, `media-cdeg-nrg`, `media-cdeg-toc`
 
 Detection requires a CUE sheet whose tracks are all `AUDIO` or `CDG`, with at least one `CDG` track containing Extended
 Graphics (Mode 2) R-W subchannel packs.
@@ -188,6 +202,18 @@ Graphics (Mode 2) R-W subchannel packs.
 The MDF file is the one named in the MDS file. Only MDS version 1 files whose tracks are each stored in a single data
 file are supported.
 
+### CD+EG Disc Image (Nero NRG)
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.nrg`
+- **Format ID**: `media-cdeg-nrg`
+- **Converts From**: None
+
+Detection requires a Nero NRG image with audio tracks and interleaved R-W graphics. FRIT inspects the subchannel packs
+to distinguish CD+G and CD+EG.
+
 ### CD+EG Disc Image (CHD)
 
 - **Supported**: Yes
@@ -195,7 +221,7 @@ file are supported.
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `media-cdeg-chd`
-- **Converts From**: `media-cdeg-ccd`, `media-cdeg-cue`, `media-cdeg-mds`, `media-cdeg-toc`
+- **Converts From**: `media-cdeg-ccd`, `media-cdeg-cue`, `media-cdeg-mds`, `media-cdeg-nrg`, `media-cdeg-toc`
 
 Detection requires a CD-style CHD (`chdman createcd`) whose tracks are all `AUDIO` tracks, with at least one track
 carrying R-W subcode data containing Extended Graphics (Mode 2) packs.
@@ -207,7 +233,7 @@ carrying R-W subcode data containing Extended Graphics (Mode 2) packs.
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
 - **Format ID**: `media-cdg-cue`
-- **Converts From**: `media-cdg-ccd`, `media-cdg-chd`, `media-cdg-mds`, `media-cdg-toc`
+- **Converts From**: `media-cdg-ccd`, `media-cdg-chd`, `media-cdg-mds`, `media-cdg-nrg`, `media-cdg-toc`
 
 Detection requires a CUE sheet whose tracks are all `AUDIO` or `CDG`, with at least one `CDG` track and no Extended
 Graphics (Mode 2) R-W subchannel packs.
@@ -254,6 +280,18 @@ Graphics (Mode 2) R-W subchannel packs.
 The MDF file is the one named in the MDS file. Only MDS version 1 files whose tracks are each stored in a single data
 file are supported.
 
+### CD+G Disc Image (Nero NRG)
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.nrg`
+- **Format ID**: `media-cdg-nrg`
+- **Converts From**: None
+
+Detection requires a Nero NRG image with audio tracks and interleaved R-W graphics. FRIT inspects the subchannel packs
+to distinguish CD+G and CD+EG.
+
 ### CD+G Disc Image (CHD)
 
 - **Supported**: Yes
@@ -261,7 +299,7 @@ file are supported.
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `media-cdg-chd`
-- **Converts From**: `media-cdg-ccd`, `media-cdg-cue`, `media-cdg-mds`, `media-cdg-toc`
+- **Converts From**: `media-cdg-ccd`, `media-cdg-cue`, `media-cdg-mds`, `media-cdg-nrg`, `media-cdg-toc`
 
 Detection requires a CD-style CHD (`chdman createcd`) whose tracks are all `AUDIO` tracks, with at least one track
 carrying R-W subcode data and no Extended Graphics (Mode 2) packs.
@@ -273,7 +311,8 @@ carrying R-W subcode data and no Extended Graphics (Mode 2) packs.
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
 - **Format ID**: `media-enhanced-cd-cue`
-- **Converts From**: `media-enhanced-cd-ccd`, `media-enhanced-cd-chd`, `media-enhanced-cd-mds`, `media-enhanced-cd-toc`
+- **Converts From**: `media-enhanced-cd-ccd`, `media-enhanced-cd-chd`, `media-enhanced-cd-mds`, `media-enhanced-cd-nrg`,
+  `media-enhanced-cd-toc`
 
 Detection requires a CUE sheet with at least two tracks consisting of one or more `AUDIO` tracks followed by exactly one
 data track. If the data track contains an ISO 9660 or UDF filesystem, it is exposed as `fs0` and as that track's part.
@@ -319,6 +358,18 @@ data track. If the data track contains an ISO 9660 or UDF filesystem, it is expo
 The MDF file is the one named in the MDS file. Only MDS version 1 files whose tracks are each stored in a single data
 file are supported.
 
+### Enhanced CD Disc Image (Nero NRG)
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.nrg`
+- **Format ID**: `media-enhanced-cd-nrg`
+- **Converts From**: None
+
+Detection requires a valid Nero NRG CD image whose tracks match the platform’s required disc structure.
+The Nero footer and metadata are excluded from the disc data.
+
 ### Enhanced CD Disc Image (CHD)
 
 - **Supported**: Yes
@@ -326,7 +377,8 @@ file are supported.
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `media-enhanced-cd-chd`
-- **Converts From**: `media-enhanced-cd-ccd`, `media-enhanced-cd-cue`, `media-enhanced-cd-mds`, `media-enhanced-cd-toc`
+- **Converts From**: `media-enhanced-cd-ccd`, `media-enhanced-cd-cue`, `media-enhanced-cd-mds`, `media-enhanced-cd-nrg`,
+  `media-enhanced-cd-toc`
 
 Detection requires a CD-style CHD (`chdman createcd`) with one or more `AUDIO` tracks followed by exactly one data
 track. Filesystem handling is the same as for BIN/CUE.
@@ -338,7 +390,7 @@ track. Filesystem handling is the same as for BIN/CUE.
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
 - **Format ID**: `media-pcd-cue`
-- **Converts From**: `media-pcd-ccd`, `media-pcd-chd`, `media-pcd-mds`, `media-pcd-toc`
+- **Converts From**: `media-pcd-ccd`, `media-pcd-chd`, `media-pcd-mds`, `media-pcd-nrg`, `media-pcd-toc`
 
 Detection requires a CUE sheet whose first track is a data track containing an ISO 9660 filesystem with
 `PHOTO_CD/INFO.PCD`, and whose remaining tracks (if any) are data or `AUDIO` tracks.
@@ -384,6 +436,18 @@ Detection requires a CUE sheet whose first track is a data track containing an I
 The MDF file is the one named in the MDS file. Only MDS version 1 files whose tracks are each stored in a single data
 file are supported.
 
+### Photo CD Disc Image (Nero NRG)
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.nrg`
+- **Format ID**: `media-pcd-nrg`
+- **Converts From**: None
+
+Detection requires a valid Nero NRG CD image whose tracks match the platform’s required disc structure.
+The Nero footer and metadata are excluded from the disc data.
+
 ### Photo CD Disc Image (CHD)
 
 - **Supported**: Yes
@@ -391,7 +455,7 @@ file are supported.
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `media-pcd-chd`
-- **Converts From**: `media-pcd-ccd`, `media-pcd-cue`, `media-pcd-mds`, `media-pcd-toc`
+- **Converts From**: `media-pcd-ccd`, `media-pcd-cue`, `media-pcd-mds`, `media-pcd-nrg`, `media-pcd-toc`
 
 Detection requires a CD-style CHD (`chdman createcd`) matching the same track and ISO 9660 filesystem layout as Photo CD
 BIN/CUE images.
@@ -403,7 +467,7 @@ BIN/CUE images.
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
 - **Format ID**: `media-svcd-cue`
-- **Converts From**: `media-svcd-ccd`, `media-svcd-chd`, `media-svcd-mds`, `media-svcd-toc`
+- **Converts From**: `media-svcd-ccd`, `media-svcd-chd`, `media-svcd-mds`, `media-svcd-nrg`, `media-svcd-toc`
 
 Detection requires a CUE sheet whose first track is a data track containing an ISO 9660 filesystem with `SVCD/INFO.SVD`
 and `SVCD/ENTRIES.SVD`, and whose remaining tracks (if any) are Mode 2 or `AUDIO` tracks.
@@ -449,6 +513,18 @@ and `SVCD/ENTRIES.SVD`, and whose remaining tracks (if any) are Mode 2 or `AUDIO
 The MDF file is the one named in the MDS file. Only MDS version 1 files whose tracks are each stored in a single data
 file are supported.
 
+### Super Video CD Disc Image (Nero NRG)
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.nrg`
+- **Format ID**: `media-svcd-nrg`
+- **Converts From**: None
+
+Detection requires a valid Nero NRG CD image whose tracks match the platform’s required disc structure.
+The Nero footer and metadata are excluded from the disc data.
+
 ### Super Video CD Disc Image (CHD)
 
 - **Supported**: Yes
@@ -456,7 +532,7 @@ file are supported.
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `media-svcd-chd`
-- **Converts From**: `media-svcd-ccd`, `media-svcd-cue`, `media-svcd-mds`, `media-svcd-toc`
+- **Converts From**: `media-svcd-ccd`, `media-svcd-cue`, `media-svcd-mds`, `media-svcd-nrg`, `media-svcd-toc`
 
 Detection requires a CD-style CHD (`chdman createcd`) matching the same track and ISO 9660 filesystem layout as Super
 Video CD BIN/CUE images.
@@ -468,7 +544,7 @@ Video CD BIN/CUE images.
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
 - **Format ID**: `media-vcd-cue`
-- **Converts From**: `media-vcd-ccd`, `media-vcd-chd`, `media-vcd-mds`, `media-vcd-toc`
+- **Converts From**: `media-vcd-ccd`, `media-vcd-chd`, `media-vcd-mds`, `media-vcd-nrg`, `media-vcd-toc`
 
 Detection requires a CUE sheet whose first track is a data track containing an ISO 9660 filesystem with `VCD/INFO.VCD`
 and `VCD/ENTRIES.VCD`, and whose remaining tracks (if any) are Mode 2 or `AUDIO` tracks.
@@ -514,6 +590,18 @@ and `VCD/ENTRIES.VCD`, and whose remaining tracks (if any) are Mode 2 or `AUDIO`
 The MDF file is the one named in the MDS file. Only MDS version 1 files whose tracks are each stored in a single data
 file are supported.
 
+### Video CD Disc Image (Nero NRG)
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.nrg`
+- **Format ID**: `media-vcd-nrg`
+- **Converts From**: None
+
+Detection requires a valid Nero NRG CD image whose tracks match the platform’s required disc structure.
+The Nero footer and metadata are excluded from the disc data.
+
 ### Video CD Disc Image (CHD)
 
 - **Supported**: Yes
@@ -521,7 +609,7 @@ file are supported.
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `media-vcd-chd`
-- **Converts From**: `media-vcd-ccd`, `media-vcd-cue`, `media-vcd-mds`, `media-vcd-toc`
+- **Converts From**: `media-vcd-ccd`, `media-vcd-cue`, `media-vcd-mds`, `media-vcd-nrg`, `media-vcd-toc`
 
 Detection requires a CD-style CHD (`chdman createcd`) matching the same track and ISO 9660 filesystem layout as Video CD
 BIN/CUE images.
@@ -536,7 +624,7 @@ BIN/CUE images.
 - **File Extensions**: `.cue`
 - **Format ID**: `media-dvd-video-cue`
 - **Converts From**: `media-dvd-video-chd`, `media-dvd-video-chd-cd`, `media-dvd-video-iso`, `media-dvd-video-mds`,
-  `media-dvd-video-toc`
+  `media-dvd-video-nrg`, `media-dvd-video-toc`
 
 Detection requires a CUE sheet with a single Mode 1 data track within dual-layer DVD-ROM capacity containing a UDF or
 ISO 9660 filesystem with a valid `VIDEO_TS/VIDEO_TS.IFO` (`DVDVIDEO-VMG`) file. Allowed region codes (1–8) are parsed
@@ -562,7 +650,7 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 - **File Extensions**: `.chd`
 - **Format ID**: `media-dvd-video-chd`
 - **Converts From**: `media-dvd-video-chd-cd`, `media-dvd-video-cue`, `media-dvd-video-iso`, `media-dvd-video-mds`,
-  `media-dvd-video-toc`
+  `media-dvd-video-nrg`, `media-dvd-video-toc`
 
 Detection requires a DVD-style CHD (`chdman createdvd`) within dual-layer DVD-ROM capacity containing a DVD Video
 filesystem. Detection, parsed regions, size constraints, and layer estimation are the same as for BIN/CUE.
@@ -587,7 +675,7 @@ Detection, parsed regions, size constraints, and layer estimation are the same a
 - **File Extensions**: `.iso`
 - **Format ID**: `media-dvd-video-iso`
 - **Converts From**: `media-dvd-video-chd`, `media-dvd-video-chd-cd`, `media-dvd-video-cue`, `media-dvd-video-mds`,
-  `media-dvd-video-toc`
+  `media-dvd-video-nrg`, `media-dvd-video-toc`
 
 Detection requires a 2048-byte sector image within dual-layer DVD-ROM capacity containing a DVD Video filesystem.
 Detection, parsed regions, size constraints, and layer estimation are the same as for BIN/CUE.
@@ -606,6 +694,18 @@ Detection, parsed regions, size constraints, and layer estimation are the same a
 
 The MDS file must record a DVD-ROM or DVD-R medium. The MDF file is the one named in the MDS file. Only MDS version 1
 files whose tracks are each stored in a single data file are supported.
+
+### DVD Video Disc Image (Nero NRG)
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.nrg`
+- **Format ID**: `media-dvd-video-nrg`
+- **Converts From**: None
+
+Detection requires a Nero NRG DVD image with one 2048-byte data track and a valid `VIDEO_TS.IFO` file.
+FRIT reads the region mask from the video manager header. The DVD layer count is estimated from the data track size.
 
 ## `media_sacd` plugin
 

@@ -22,6 +22,7 @@ lazy from ..fs.udf import UDFImage
 lazy from ..._chd_plugin import get_cd_options, get_dvd_options
 lazy from ..._rvz_plugin import get_rvz_options
 lazy from ..._wii_plugin import wii_keys
+lazy from ...formats._platform import Platform
 lazy from ...types.format import InvalidFormat
 lazy from ...util import copy_file_data
 
@@ -272,6 +273,7 @@ def _convert(rom: ROM, target: Path, *, destination: str, plugin_id: str = '') -
 
     _write_cue(
         tracks, lbas, target, gd_rom=rom.media == OpticalMedia.GD_ROM,
+        cd_graphics=rom.META.platform in (Platform.CD_G, Platform.CD_EG),
         session_starts=source.session_starts if source is not None else (),
     )
 
@@ -310,7 +312,8 @@ def _write_gdi(tracks: tuple[CUETrack, ...], lbas: tuple[int, ...], target: Path
 
 
 def _write_cue(
-    tracks: tuple[CUETrack, ...], lbas: tuple[int, ...], target: Path, *, gd_rom: bool, session_starts: tuple[int, ...] = (),
+    tracks: tuple[CUETrack, ...], lbas: tuple[int, ...], target: Path, *, gd_rom: bool,
+    cd_graphics: bool = False, session_starts: tuple[int, ...] = (),
 ) -> None:
     lines: list[str] = []
     end = 0
@@ -331,7 +334,9 @@ def _write_cue(
                     raise InvalidFormat('Track layout cannot be represented in a CUE sheet')
                 if track.number in sessions:
                     lines.append(f'REM SESSION {sessions[track.number]:02}')
-                lines.extend((f'FILE "{binary.name}" BINARY', f'  TRACK {track.number:02} {track.track_type}'))
+                packed = track.packed_data if cd_graphics and track.track_type is CUETrackType.AUDIO else None
+                kind = CUETrackType.CDG if packed is not None else track.track_type
+                lines.extend((f'FILE "{binary.name}" BINARY', f'  TRACK {track.number:02} {kind}'))
                 if gap:
                     lines.append(f'    PREGAP {_msf(gap)}')
                 if stored:
@@ -339,7 +344,7 @@ def _write_cue(
                 lines.append(f'    INDEX 01 {_msf(stored)}')
                 lines.extend(f'    INDEX {index:02} {_msf(stored + offset)}' for index, offset in enumerate(track.indexes, 2))
                 with open_output(binary) as output:
-                    copy_file_data(track_stream(track), output)
+                    copy_file_data(track_stream(track) if packed is None else packed, output)
                 cleanup.callback(binary.unlink)
                 if track.postgap:
                     lines.append(f'    POSTGAP {_msf(track.postgap)}')

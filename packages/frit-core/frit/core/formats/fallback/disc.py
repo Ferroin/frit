@@ -29,6 +29,7 @@ from ...rom.optical.base import (
     load_ccd,
     load_cue,
     load_mds,
+    load_nrg,
     load_toc,
 )
 from ...rom.optical.convert import optical_converter
@@ -170,7 +171,7 @@ class GenericCUE(
     ),
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('cue', 'unknown', 'toc', 'ccd', 'chd', 'iso9660', 'mds', 'udf'),
+    converter=optical_converter('cue', 'unknown', 'nrg', 'toc', 'ccd', 'chd', 'iso9660', 'mds', 'udf'),
 ):
     '''BIN/CUE disc images that do not match any more specific format.
 
@@ -280,7 +281,7 @@ class GenericCHD(
     ),
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-auto', 'unknown', 'ccd', 'cue', 'toc', 'iso9660', 'mds', 'udf', plugin_id='fallback_disc'),
+    converter=optical_converter('chd-auto', 'unknown', 'nrg', 'ccd', 'cue', 'toc', 'iso9660', 'mds', 'udf', plugin_id='fallback_disc'),
 ):
     '''Disc images in MAME CHD format that do not match any more specific format.
 
@@ -414,8 +415,9 @@ class _GenericDescriptorImage(
 
         self._parts['raw'] = self.__source.raw
 
-        for index, (name, stream) in enumerate(self.__source.files.items(), 1):
-            self._parts[f'file{index:02}'] = ROMFile(file=stream, name=name)
+        if self.__source.separate_files:
+            for index, (name, stream) in enumerate(self.__source.files.items(), 1):
+                self._parts[f'file{index:02}'] = ROMFile(file=stream, name=name)
 
         self._parts['data'] = ConcatenatedROMPart(tuple(self.__source.files.values()), name='ROM data')
         self._parts |= _track_parts(self.__source.tracks)
@@ -541,6 +543,37 @@ class GenericMDS(
     @classmethod
     def _load(cls: type[GenericMDS], file: FileObjectInfo) -> DiscSource:
         return load_mds(file, dvd=None)
+
+
+class GenericNRG(
+    _GenericDescriptorImage,
+    meta=_OpticalROMMeta,
+    name='Generic Nero NRG disc image',
+    id='unknown-nrg',
+    aliases=frozenset({
+        'nrg',
+    }),
+    file_extensions=frozenset({
+        '.nrg',
+    }),
+    fallback=True,
+    # A cooked NRG data track may start with a valid filesystem image.
+    priority=80,
+    platform=PLATFORM,
+    media_types=(
+        OpticalMedia.CD,
+        OpticalMedia.DVD_5,
+        OpticalMedia.DVD_9,
+    ),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroDescriptorCRC,
+):
+    '''Nero Burning ROM CD or DVD disc images.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[GenericNRG], file: FileObjectInfo) -> DiscSource:
+        return load_nrg(file, dvd=None)
 
 
 class GenericTOC(
@@ -677,7 +710,7 @@ class GenericISO9660(
     media_types=_IMAGE_MEDIA,
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('iso9660', 'unknown', 'ccd', 'chd', 'cue', 'toc', 'mds', 'udf'),
+    converter=optical_converter('iso9660', 'unknown', 'nrg', 'ccd', 'chd', 'cue', 'toc', 'mds', 'udf'),
 ):
     '''Images of an ISO 9660 filesystem with 2048-byte sectors that do not match any more specific format.'''
     __slots__ = ()
@@ -703,7 +736,7 @@ class GenericUDF(
     media_types=_IMAGE_MEDIA,
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('udf', 'unknown', 'ccd', 'chd', 'cue', 'toc', 'iso9660', 'mds'),
+    converter=optical_converter('udf', 'unknown', 'nrg', 'ccd', 'chd', 'cue', 'toc', 'iso9660', 'mds'),
 ):
     '''Images of a UDF filesystem that do not match any more specific format.
 
@@ -721,6 +754,7 @@ FORMATS: Final = (
     GenericCUE,
     GenericISO9660,
     GenericMDS,
+    GenericNRG,
     GenericTOC,
     GenericUDF,
 )

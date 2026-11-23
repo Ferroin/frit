@@ -17,6 +17,7 @@ from .jaguarcd import (
     AtariJaguarCDCUE,
     AtariJaguarCDDisc,
     AtariJaguarCDMDS,
+    AtariJaguarCDNRG,
     AtariJaguarCDTOC,
 )
 from .lynx import ATARI_LYNX, AtariLynxHeadered, AtariLynxHeaderless, LNXHeader
@@ -38,6 +39,7 @@ __all__: Final = (
     'AtariJaguarCDTOC',
     'AtariJaguarCDCCD',
     'AtariJaguarCDMDS',
+    'AtariJaguarCDNRG',
     'AtariJaguarCDDisc',
     'AtariJaguarDRI',
     'AtariJaguarJ64',

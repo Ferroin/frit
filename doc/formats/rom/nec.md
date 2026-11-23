@@ -83,7 +83,8 @@ header structure is only parsed if it appears to be meaningful.
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
 - **Format ID**: `nec-pc-engine-cd-cue`
-- **Converts From**: `nec-pc-engine-cd-ccd`, `nec-pc-engine-cd-chd`, `nec-pc-engine-cd-mds`, `nec-pc-engine-cd-toc`
+- **Converts From**: `nec-pc-engine-cd-ccd`, `nec-pc-engine-cd-chd`, `nec-pc-engine-cd-mds`, `nec-pc-engine-cd-nrg`,
+  `nec-pc-engine-cd-toc`
 
 Detection requires the first data track to be a Mode 1 data track whose second sector starts with an IPL information
 data block with a `PC Engine CD-ROM SYSTEM` ID. CD-ROM², Super CD-ROM², and Arcade CD-ROM² discs share one structure and
@@ -135,6 +136,18 @@ parsed.
 The MDF file is the one named in the MDS file. Only MDS version 1 files whose tracks are each stored in a single data
 file are supported.
 
+### NEC CD-ROM² / TurboGrafx-CD disc image in Nero NRG format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.nrg`
+- **Format ID**: `nec-pc-engine-cd-nrg`
+- **Converts From**: None
+
+Detection requires a valid Nero NRG CD image whose tracks match the platform’s required disc structure.
+The Nero footer and metadata are excluded from the disc data.
+
 ### NEC CD-ROM² / TurboGrafx-CD disc image in CHD format
 
 - **Supported**: Yes
@@ -142,7 +155,8 @@ file are supported.
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `nec-pc-engine-cd-chd`
-- **Converts From**: `nec-pc-engine-cd-ccd`, `nec-pc-engine-cd-cue`, `nec-pc-engine-cd-mds`, `nec-pc-engine-cd-toc`
+- **Converts From**: `nec-pc-engine-cd-ccd`, `nec-pc-engine-cd-cue`, `nec-pc-engine-cd-mds`, `nec-pc-engine-cd-nrg`,
+  `nec-pc-engine-cd-toc`
 
 Detection requires the first data track to be a Mode 1 data track whose second sector starts with an IPL information
 data block with a `PC Engine CD-ROM SYSTEM` ID. CD-ROM², Super CD-ROM², and Arcade CD-ROM² discs share one structure and
@@ -158,7 +172,7 @@ parsed.
 - **Detection**: Boot signature
 - **File Extensions**: `.cue`
 - **Format ID**: `nec-pc-fx-cue`
-- **Converts From**: `nec-pc-fx-ccd`, `nec-pc-fx-chd`, `nec-pc-fx-mds`, `nec-pc-fx-toc`
+- **Converts From**: `nec-pc-fx-ccd`, `nec-pc-fx-chd`, `nec-pc-fx-mds`, `nec-pc-fx-nrg`, `nec-pc-fx-toc`
 
 Requires the `PC-FX:Hu_CD-ROM` signature at the start of a Mode 1 data track.
 
@@ -201,6 +215,18 @@ Requires the `PC-FX:Hu_CD-ROM` signature at the start of a Mode 1 data track.
 The MDF file is the one named in the MDS file. Only MDS version 1 files whose tracks are each stored in a single data
 file are supported.
 
+### NEC PC-FX disc image in Nero NRG format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.nrg`
+- **Format ID**: `nec-pc-fx-nrg`
+- **Converts From**: None
+
+Detection requires a valid Nero NRG CD image whose tracks match the platform’s required disc structure.
+The Nero footer and metadata are excluded from the disc data.
+
 ### NEC PC-FX disc image in CHD format
 
 - **Supported**: Yes
@@ -208,6 +234,6 @@ file are supported.
 - **Detection**: Boot signature
 - **File Extensions**: `.chd`
 - **Format ID**: `nec-pc-fx-chd`
-- **Converts From**: `nec-pc-fx-ccd`, `nec-pc-fx-cue`, `nec-pc-fx-mds`, `nec-pc-fx-toc`
+- **Converts From**: `nec-pc-fx-ccd`, `nec-pc-fx-cue`, `nec-pc-fx-mds`, `nec-pc-fx-nrg`, `nec-pc-fx-toc`
 
 Requires the `PC-FX:Hu_CD-ROM` signature at the start of a Mode 1 data track.

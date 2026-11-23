@@ -6,7 +6,7 @@
    An optical-media ROM is one that was dumped from or created to replicate
    physical media such as a CD-ROM, GD-ROM, DVD-ROM, or BD-ROM.
 
-   The image loaders locate and open tracks in BIN/CUE, cdrdao TOC, CHD, CloneCD (CCD/IMG), CDI, GDI, ISO, and MDS/MDF images.
+   The image loaders locate and open tracks in BIN/CUE, cdrdao TOC, CHD, CloneCD (CCD/IMG), CDI, GDI, ISO, MDS/MDF, and NRG images.
    Checking that the tracks have the structure a particular platform needs is left to the ROM format using them.'''
 
 import logging
@@ -29,6 +29,7 @@ lazy from .chd.cd import CHDCD
 lazy from .chd.content import open_chd
 lazy from .gdi import GDISheet
 lazy from .mds import MDS_SIGNATURE, MDSDescriptor
+lazy from .nrg import read_nrg
 lazy from .toc import TOCSheet
 lazy from ...file import file_source, open_file
 lazy from ...types.exceptions import FRITException
@@ -1002,6 +1003,37 @@ def load_mds(file: FileObjectInfo, *, dvd: bool | None = False) -> DiscSource:
         libretro_source=str(file.path),
         lbas=descriptor.lbas,
         dvd=descriptor.dvd,
+    )
+
+
+def load_nrg(file: FileObjectInfo, *, dvd: bool | None = False) -> DiscSource:
+    '''Load embedded CD or DVD tracks from a Nero Burning ROM image.
+
+       The data streams cover each track and its stored pregap. The original file,
+       including the track directory and footer, is exposed separately as raw data.'''
+    name = file.path.name
+    image = read_nrg(
+        file.file, name=name, cd_limit=OPTICAL_MEDIA_TYPES[OpticalMedia.CD].max_size,
+        dvd_limit=OPTICAL_MEDIA_TYPES[OpticalMedia.DVD_9].max_size,
+    )
+    if dvd is not None and image.dvd is not dvd:
+        raise ValueError(f'NRG file does not hold a {"DVD" if dvd else "CD"}')
+
+    files = {}
+    for track in image.tracks:
+        gap = track.stored_pregap * track.sector_size
+        files[f'{name} (Track {track.number:02})'] = ROMFile(
+            file=track.file, start=track.start - gap, size=gap + track.size, name=track.name,
+        )
+    return DiscSource(
+        raw=ROMFile(file=file.unpatched_file, name=name),
+        files=frozendict(files),
+        separate_files=False,
+        tracks=image.tracks,
+        libretro_source=str(file.path),
+        lbas=image.lbas,
+        dvd=image.dvd,
+        session_starts=image.session_starts,
     )
 
 

@@ -45,6 +45,7 @@ from ...rom.optical.base import (
     load_cue,
     load_iso,
     load_mds,
+    load_nrg,
     load_toc,
 )
 from ...rom.optical.convert import optical_converter
@@ -566,7 +567,7 @@ class MegaCDCUE(
     ),
     ra_hash=RAMegaCDHash,
     lr_crc=LibRetroMegaCDSerial,
-    converter=optical_converter('cue', 'sega-mega-cd', 'toc', 'ccd', 'chd', 'iso', 'mds'),
+    converter=optical_converter('cue', 'sega-mega-cd', 'nrg', 'toc', 'ccd', 'chd', 'iso', 'mds'),
 ):
     '''Mega CD disc images in BIN/CUE format.
 
@@ -641,6 +642,34 @@ class MegaCDMDS(
         return load_mds(file)
 
 
+class MegaCDNRG(
+    MegaCDDisc,
+    meta=_OpticalROMMeta,
+    name='Sega Mega CD / Sega CD Disc Image (Nero NRG)',
+    id='sega-mega-cd-nrg',
+    aliases=frozenset({
+        'sega-cd-nrg',
+        'mcd-nrg',
+        'scd-nrg',
+    }),
+    file_extensions=frozenset({
+        '.nrg',
+    }),
+    platform=PLATFORM,
+    media_types=(
+        OpticalMedia.CD,
+    ),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroDescriptorCRC,
+):
+    '''Nero Burning ROM CD disc images.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[MegaCDNRG], file: FileObjectInfo) -> DiscSource:
+        return load_nrg(file)
+
+
 class MegaCDCHD(
     MegaCDDisc,
     meta=_OpticalROMMeta,
@@ -660,7 +689,7 @@ class MegaCDCHD(
     ),
     ra_hash=RAMegaCDHash,
     lr_crc=LibRetroMegaCDSerial,
-    converter=optical_converter('chd-cd', 'sega-mega-cd', 'ccd', 'cue', 'toc', 'iso', 'mds', plugin_id='sega_mcd'),
+    converter=optical_converter('chd-cd', 'sega-mega-cd', 'nrg', 'ccd', 'cue', 'toc', 'iso', 'mds', plugin_id='sega_mcd'),
 ):
     '''Mega CD disc images in MAME CHD format, loaded as described for frit.core.rom.optical.base.load_chd().'''
     __slots__ = ()
@@ -689,7 +718,7 @@ class MegaCDISO(
     ),
     ra_hash=RAMegaCDHash,
     lr_crc=LibRetroMegaCDSerial,
-    converter=optical_converter('iso', 'sega-mega-cd', 'ccd', 'chd', 'cue', 'toc', 'mds'),
+    converter=optical_converter('iso', 'sega-mega-cd', 'nrg', 'ccd', 'chd', 'cue', 'toc', 'mds'),
 ):
     '''Mega CD disc images in ISO format, holding only track 1 with 2048-byte sectors.
 
@@ -721,7 +750,7 @@ MEGA_CD: Final = CompoundROMFormat(
         MegaCDCUE,
         MegaCDTOC,
         MegaCDCCD,
-        MegaCDMDS,
+        MegaCDMDS, MegaCDNRG,
         MegaCDCHD,
         MegaCDISO,
     ),
@@ -736,5 +765,6 @@ FORMATS: Final = (
     MegaCDCUE,
     MegaCDISO,
     MegaCDMDS,
+    MegaCDNRG,
     MegaCDTOC,
 )

@@ -27,6 +27,7 @@ from ...rom.optical.base import (
     load_ccd,
     load_cue,
     load_mds,
+    load_nrg,
     load_toc,
 )
 from ...rom.optical.convert import optical_converter
@@ -133,6 +134,23 @@ def _load_mds_cd(file: FileObjectInfo) -> tuple[DiscSource, frozendict[int, ROBi
         track.number: track.read_skipped(_SUBCODE_SCAN_SECTORS)
         for track in source.tracks if isinstance(track, InterleavedTrack) and track.skip == CD_SUBCODE_SIZE
     }
+    return source, _graphics_subcodes(subcodes)
+
+
+
+def _load_nrg_cd(file: FileObjectInfo) -> tuple[DiscSource, frozendict[int, ROBinary]]:
+    '''Load NRG tracks and scan their program sectors for interleaved R-W graphics.'''
+    source = load_nrg(file)
+    subcodes = {}
+    for track in source.tracks:
+        if track.packed_data is None or track.track_type is not CUETrackType.AUDIO:
+            continue
+        track.packed_data.seek(track.stored_pregap * CD_FRAME_SIZE)
+        count = min(_SUBCODE_SCAN_SECTORS, track.size // CD_SECTOR_SIZE)
+        data = track.packed_data.read(count * CD_FRAME_SIZE)
+        subcodes[track.number] = b''.join(
+            data[offset + CD_SECTOR_SIZE:offset + CD_FRAME_SIZE] for offset in range(0, len(data), CD_FRAME_SIZE)
+        )
     return source, _graphics_subcodes(subcodes)
 
 
@@ -290,7 +308,7 @@ class _CDMediaDisc(OpticalROM, meta=_OpticalROMMeta, base=True):
 
     @property
     def _has_subcodes(self: Self) -> bool:
-        return bool(self.__subcodes)
+        return any(track.number in self.__subcodes and track.packed_data is None for track in self.__source.tracks)
 
     @classmethod
     def _analyze(cls: type[_CDMediaDisc], source: DiscSource, subcodes: Mapping[int, ROBinary]) -> dict[str, ROMPart]:
@@ -328,6 +346,8 @@ class _CDMediaDisc(OpticalROM, meta=_OpticalROMMeta, base=True):
     @property
     def _conversion_source(self: Self) -> DiscSource:
         if self.META.platform not in (Platform.CD_G, Platform.CD_EG):
+            return self.__source
+        if all(track.number not in self.__subcodes or track.packed_data is not None for track in self.__source.tracks):
             return self.__source
         linear = '.ccd' in self.META.file_extensions
         sub = SiblingFiles(self.path.parent, self.skip_container_formats)[f'{self.path.stem}.sub'] if linear else None
@@ -390,6 +410,15 @@ class _MDSCDMixin:
         return _load_mds_cd(file)
 
 
+class _NRGCDMixin:
+    '''Mixin loading Nero NRG images for _CDMediaDisc subclasses.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[_NRGCDMixin], file: FileObjectInfo) -> tuple[DiscSource, frozendict[int, ROBinary]]:
+        return _load_nrg_cd(file)
+
+
 class _CHDCDMixin:
     '''Mixin loading CD-style CHD images for _CDMediaDisc subclasses.'''
     __slots__ = ()
@@ -422,7 +451,7 @@ class AudioCDCUE(
     name='Audio CD Disc Image (BIN/CUE)', id='media-audio-cd-cue',
     file_extensions=frozenset({'.cue'}), priority=PRIORITY, multi_file=True,
     platform=Platform.AUDIO_CD, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
-    converter=optical_converter('cue', 'media-audio-cd', 'toc', 'ccd', 'chd', 'mds'),
+    converter=optical_converter('cue', 'media-audio-cd', 'nrg', 'toc', 'ccd', 'chd', 'mds'),
 ):
     '''Audio CD disc images in BIN/CUE format.'''
     __slots__ = ()
@@ -448,12 +477,22 @@ class AudioCDMDS(
     __slots__ = ()
 
 
+class AudioCDNRG(
+    _NRGCDMixin, _AudioCDDisc, meta=_OpticalROMMeta,
+    name='Audio CD Disc Image (Nero NRG)', id='media-audio-cd-nrg',
+    file_extensions=frozenset({'.nrg'}), priority=PRIORITY,
+    platform=Platform.AUDIO_CD, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroDescriptorCRC,
+):
+    '''Nero Burning ROM CD disc images.'''
+    __slots__ = ()
+
+
 class AudioCDCHD(
     _CHDCDMixin, _AudioCDDisc, meta=_OpticalROMMeta,
     name='Audio CD Disc Image (CHD)', id='media-audio-cd-chd',
     file_extensions=frozenset({'.chd'}), priority=PRIORITY,
     platform=Platform.AUDIO_CD, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-cd', 'media-audio-cd', 'ccd', 'cue', 'toc', 'mds', plugin_id='media_cd'),
+    converter=optical_converter('chd-cd', 'media-audio-cd', 'nrg', 'ccd', 'cue', 'toc', 'mds', plugin_id='media_cd'),
 ):
     '''Audio CD disc images in CD-style CHD format (`chdman createcd`).'''
     __slots__ = ()
@@ -461,7 +500,7 @@ class AudioCDCHD(
 
 AUDIO_CD: Final = CompoundROMFormat(
     name='Audio CD Disc Image', id='media-audio-cd', aliases=frozenset(), platform=Platform.AUDIO_CD,
-    formats=(AudioCDCUE, AudioCDTOC, AudioCDCCD, AudioCDMDS, AudioCDCHD),
+    formats=(AudioCDCUE, AudioCDTOC, AudioCDCCD, AudioCDMDS, AudioCDNRG, AudioCDCHD),
 )
 
 
@@ -488,7 +527,7 @@ class CDGCUE(
     name='CD+G Disc Image (BIN/CUE)', id='media-cdg-cue',
     file_extensions=frozenset({'.cue'}), priority=PRIORITY, multi_file=True,
     platform=Platform.CD_G, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
-    converter=optical_converter('cue', 'media-cdg', 'toc', 'ccd', 'chd', 'mds'),
+    converter=optical_converter('cue', 'media-cdg', 'nrg', 'toc', 'ccd', 'chd', 'mds'),
 ):
     '''CD+G disc images in BIN/CUE format.'''
     __slots__ = ()
@@ -514,19 +553,29 @@ class CDGMDS(
     __slots__ = ()
 
 
+class CDGNRG(
+    _NRGCDMixin, _CDGDisc, meta=_OpticalROMMeta,
+    name='CD+G Disc Image (Nero NRG)', id='media-cdg-nrg',
+    file_extensions=frozenset({'.nrg'}), priority=PRIORITY,
+    platform=Platform.CD_G, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroDescriptorCRC,
+):
+    '''Nero Burning ROM CD disc images.'''
+    __slots__ = ()
+
+
 class CDGCHD(
     _CHDCDMixin, _CDGDisc, meta=_OpticalROMMeta,
     name='CD+G Disc Image (CHD)', id='media-cdg-chd',
     file_extensions=frozenset({'.chd'}), priority=PRIORITY,
     platform=Platform.CD_G, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-cd', 'media-cdg', 'ccd', 'cue', 'toc', 'mds', plugin_id='media_cd'),
+    converter=optical_converter('chd-cd', 'media-cdg', 'nrg', 'ccd', 'cue', 'toc', 'mds', plugin_id='media_cd'),
 ):
     '''CD+G disc images in CD-style CHD format (`chdman createcd`).'''
     __slots__ = ()
 
 
 CDG: Final = CompoundROMFormat(
-    name='CD+G Disc Image', id='media-cdg', aliases=frozenset(), platform=Platform.CD_G, formats=(CDGCUE, CDGTOC, CDGCCD, CDGMDS, CDGCHD),
+    name='CD+G Disc Image', id='media-cdg', aliases=frozenset(), platform=Platform.CD_G, formats=(CDGCUE, CDGTOC, CDGCCD, CDGMDS, CDGNRG, CDGCHD),
 )
 
 
@@ -553,7 +602,7 @@ class CDEGCUE(
     name='CD+EG Disc Image (BIN/CUE)', id='media-cdeg-cue',
     file_extensions=frozenset({'.cue'}), priority=PRIORITY, multi_file=True,
     platform=Platform.CD_EG, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
-    converter=optical_converter('cue', 'media-cdeg', 'toc', 'ccd', 'chd', 'mds'),
+    converter=optical_converter('cue', 'media-cdeg', 'nrg', 'toc', 'ccd', 'chd', 'mds'),
 ):
     '''CD+EG disc images in BIN/CUE format.'''
     __slots__ = ()
@@ -579,19 +628,30 @@ class CDEGMDS(
     __slots__ = ()
 
 
+class CDEGNRG(
+    _NRGCDMixin, _CDEGDisc, meta=_OpticalROMMeta,
+    name='CD+EG Disc Image (Nero NRG)', id='media-cdeg-nrg',
+    file_extensions=frozenset({'.nrg'}), priority=PRIORITY,
+    platform=Platform.CD_EG, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroDescriptorCRC,
+):
+    '''Nero Burning ROM CD disc images.'''
+    __slots__ = ()
+
+
 class CDEGCHD(
     _CHDCDMixin, _CDEGDisc, meta=_OpticalROMMeta,
     name='CD+EG Disc Image (CHD)', id='media-cdeg-chd',
     file_extensions=frozenset({'.chd'}), priority=PRIORITY,
     platform=Platform.CD_EG, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-cd', 'media-cdeg', 'ccd', 'cue', 'toc', 'mds', plugin_id='media_cd'),
+    converter=optical_converter('chd-cd', 'media-cdeg', 'nrg', 'ccd', 'cue', 'toc', 'mds', plugin_id='media_cd'),
 ):
     '''CD+EG disc images in CD-style CHD format (`chdman createcd`).'''
     __slots__ = ()
 
 
 CDEG: Final = CompoundROMFormat(
-    name='CD+EG Disc Image', id='media-cdeg', aliases=frozenset(), platform=Platform.CD_EG, formats=(CDEGCUE, CDEGTOC, CDEGCCD, CDEGMDS, CDEGCHD),
+    name='CD+EG Disc Image', id='media-cdeg', aliases=frozenset(), platform=Platform.CD_EG,
+    formats=(CDEGCUE, CDEGTOC, CDEGCCD, CDEGMDS, CDEGNRG, CDEGCHD),
 )
 
 
@@ -618,7 +678,7 @@ class VideoCDCUE(
     name='Video CD Disc Image (BIN/CUE)', id='media-vcd-cue',
     file_extensions=frozenset({'.cue'}), priority=PRIORITY, multi_file=True,
     platform=Platform.VIDEO_CD, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
-    converter=optical_converter('cue', 'media-vcd', 'toc', 'ccd', 'chd', 'mds'),
+    converter=optical_converter('cue', 'media-vcd', 'nrg', 'toc', 'ccd', 'chd', 'mds'),
 ):
     '''Video CD disc images in BIN/CUE format.'''
     __slots__ = ()
@@ -644,12 +704,22 @@ class VideoCDMDS(
     __slots__ = ()
 
 
+class VideoCDNRG(
+    _NRGCDMixin, _VideoCDDisc, meta=_OpticalROMMeta,
+    name='Video CD Disc Image (Nero NRG)', id='media-vcd-nrg',
+    file_extensions=frozenset({'.nrg'}), priority=PRIORITY,
+    platform=Platform.VIDEO_CD, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroDescriptorCRC,
+):
+    '''Nero Burning ROM CD disc images.'''
+    __slots__ = ()
+
+
 class VideoCDCHD(
     _CHDCDMixin, _VideoCDDisc, meta=_OpticalROMMeta,
     name='Video CD Disc Image (CHD)', id='media-vcd-chd',
     file_extensions=frozenset({'.chd'}), priority=PRIORITY,
     platform=Platform.VIDEO_CD, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-cd', 'media-vcd', 'ccd', 'cue', 'toc', 'mds', plugin_id='media_cd'),
+    converter=optical_converter('chd-cd', 'media-vcd', 'nrg', 'ccd', 'cue', 'toc', 'mds', plugin_id='media_cd'),
 ):
     '''Video CD disc images in CD-style CHD format (`chdman createcd`).'''
     __slots__ = ()
@@ -657,7 +727,7 @@ class VideoCDCHD(
 
 VIDEO_CD: Final = CompoundROMFormat(
     name='Video CD Disc Image', id='media-vcd', aliases=frozenset(), platform=Platform.VIDEO_CD,
-    formats=(VideoCDCUE, VideoCDTOC, VideoCDCCD, VideoCDMDS, VideoCDCHD),
+    formats=(VideoCDCUE, VideoCDTOC, VideoCDCCD, VideoCDMDS, VideoCDNRG, VideoCDCHD),
 )
 
 
@@ -684,7 +754,7 @@ class SuperVideoCDCUE(
     name='Super Video CD Disc Image (BIN/CUE)', id='media-svcd-cue',
     file_extensions=frozenset({'.cue'}), priority=PRIORITY, multi_file=True,
     platform=Platform.SUPER_VIDEO_CD, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
-    converter=optical_converter('cue', 'media-svcd', 'toc', 'ccd', 'chd', 'mds'),
+    converter=optical_converter('cue', 'media-svcd', 'nrg', 'toc', 'ccd', 'chd', 'mds'),
 ):
     '''Super Video CD disc images in BIN/CUE format.'''
     __slots__ = ()
@@ -710,12 +780,22 @@ class SuperVideoCDMDS(
     __slots__ = ()
 
 
+class SuperVideoCDNRG(
+    _NRGCDMixin, _SuperVideoCDDisc, meta=_OpticalROMMeta,
+    name='Super Video CD Disc Image (Nero NRG)', id='media-svcd-nrg',
+    file_extensions=frozenset({'.nrg'}), priority=PRIORITY,
+    platform=Platform.SUPER_VIDEO_CD, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroDescriptorCRC,
+):
+    '''Nero Burning ROM CD disc images.'''
+    __slots__ = ()
+
+
 class SuperVideoCDCHD(
     _CHDCDMixin, _SuperVideoCDDisc, meta=_OpticalROMMeta,
     name='Super Video CD Disc Image (CHD)', id='media-svcd-chd',
     file_extensions=frozenset({'.chd'}), priority=PRIORITY,
     platform=Platform.SUPER_VIDEO_CD, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-cd', 'media-svcd', 'ccd', 'cue', 'toc', 'mds', plugin_id='media_cd'),
+    converter=optical_converter('chd-cd', 'media-svcd', 'nrg', 'ccd', 'cue', 'toc', 'mds', plugin_id='media_cd'),
 ):
     '''Super Video CD disc images in CD-style CHD format (`chdman createcd`).'''
     __slots__ = ()
@@ -723,7 +803,7 @@ class SuperVideoCDCHD(
 
 SUPER_VIDEO_CD: Final = CompoundROMFormat(
     name='Super Video CD Disc Image', id='media-svcd', aliases=frozenset(), platform=Platform.SUPER_VIDEO_CD,
-    formats=(SuperVideoCDCUE, SuperVideoCDTOC, SuperVideoCDCCD, SuperVideoCDMDS, SuperVideoCDCHD),
+    formats=(SuperVideoCDCUE, SuperVideoCDTOC, SuperVideoCDCCD, SuperVideoCDMDS, SuperVideoCDNRG, SuperVideoCDCHD),
 )
 
 
@@ -750,7 +830,7 @@ class PhotoCDCUE(
     name='Photo CD Disc Image (BIN/CUE)', id='media-pcd-cue',
     file_extensions=frozenset({'.cue'}), priority=PRIORITY, multi_file=True,
     platform=Platform.PHOTO_CD, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
-    converter=optical_converter('cue', 'media-pcd', 'toc', 'ccd', 'chd', 'mds'),
+    converter=optical_converter('cue', 'media-pcd', 'nrg', 'toc', 'ccd', 'chd', 'mds'),
 ):
     '''Photo CD disc images in BIN/CUE format.'''
     __slots__ = ()
@@ -776,12 +856,22 @@ class PhotoCDMDS(
     __slots__ = ()
 
 
+class PhotoCDNRG(
+    _NRGCDMixin, _PhotoCDDisc, meta=_OpticalROMMeta,
+    name='Photo CD Disc Image (Nero NRG)', id='media-pcd-nrg',
+    file_extensions=frozenset({'.nrg'}), priority=PRIORITY,
+    platform=Platform.PHOTO_CD, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroDescriptorCRC,
+):
+    '''Nero Burning ROM CD disc images.'''
+    __slots__ = ()
+
+
 class PhotoCDCHD(
     _CHDCDMixin, _PhotoCDDisc, meta=_OpticalROMMeta,
     name='Photo CD Disc Image (CHD)', id='media-pcd-chd',
     file_extensions=frozenset({'.chd'}), priority=PRIORITY,
     platform=Platform.PHOTO_CD, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-cd', 'media-pcd', 'ccd', 'cue', 'toc', 'mds', plugin_id='media_cd'),
+    converter=optical_converter('chd-cd', 'media-pcd', 'nrg', 'ccd', 'cue', 'toc', 'mds', plugin_id='media_cd'),
 ):
     '''Photo CD disc images in CD-style CHD format (`chdman createcd`).'''
     __slots__ = ()
@@ -789,7 +879,7 @@ class PhotoCDCHD(
 
 PHOTO_CD: Final = CompoundROMFormat(
     name='Photo CD Disc Image', id='media-pcd', aliases=frozenset(), platform=Platform.PHOTO_CD,
-    formats=(PhotoCDCUE, PhotoCDTOC, PhotoCDCCD, PhotoCDMDS, PhotoCDCHD),
+    formats=(PhotoCDCUE, PhotoCDTOC, PhotoCDCCD, PhotoCDMDS, PhotoCDNRG, PhotoCDCHD),
 )
 
 
@@ -816,7 +906,7 @@ class EnhancedCDCUE(
     name='Enhanced CD Disc Image (BIN/CUE)', id='media-enhanced-cd-cue',
     file_extensions=frozenset({'.cue'}), priority=PRIORITY, multi_file=True,
     platform=Platform.ENHANCED_CD, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
-    converter=optical_converter('cue', 'media-enhanced-cd', 'toc', 'ccd', 'chd', 'mds'),
+    converter=optical_converter('cue', 'media-enhanced-cd', 'nrg', 'toc', 'ccd', 'chd', 'mds'),
 ):
     '''Enhanced CD (CD-Extra / Blue Book) disc images in BIN/CUE format.'''
     __slots__ = ()
@@ -842,12 +932,22 @@ class EnhancedCDMDS(
     __slots__ = ()
 
 
+class EnhancedCDNRG(
+    _NRGCDMixin, _EnhancedCDDisc, meta=_OpticalROMMeta,
+    name='Enhanced CD Disc Image (Nero NRG)', id='media-enhanced-cd-nrg',
+    file_extensions=frozenset({'.nrg'}), priority=PRIORITY,
+    platform=Platform.ENHANCED_CD, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroDescriptorCRC,
+):
+    '''Nero Burning ROM CD disc images.'''
+    __slots__ = ()
+
+
 class EnhancedCDCHD(
     _CHDCDMixin, _EnhancedCDDisc, meta=_OpticalROMMeta,
     name='Enhanced CD Disc Image (CHD)', id='media-enhanced-cd-chd',
     file_extensions=frozenset({'.chd'}), priority=PRIORITY,
     platform=Platform.ENHANCED_CD, media_types=(OpticalMedia.CD,), ra_hash=RANotSupported, lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-cd', 'media-enhanced-cd', 'ccd', 'cue', 'toc', 'mds', plugin_id='media_cd'),
+    converter=optical_converter('chd-cd', 'media-enhanced-cd', 'nrg', 'ccd', 'cue', 'toc', 'mds', plugin_id='media_cd'),
 ):
     '''Enhanced CD (CD-Extra / Blue Book) disc images in CD-style CHD format (`chdman createcd`).'''
     __slots__ = ()
@@ -855,7 +955,7 @@ class EnhancedCDCHD(
 
 ENHANCED_CD: Final = CompoundROMFormat(
     name='Enhanced CD Disc Image', id='media-enhanced-cd', aliases=frozenset(), platform=Platform.ENHANCED_CD,
-    formats=(EnhancedCDCUE, EnhancedCDTOC, EnhancedCDCCD, EnhancedCDMDS, EnhancedCDCHD),
+    formats=(EnhancedCDCUE, EnhancedCDTOC, EnhancedCDCCD, EnhancedCDMDS, EnhancedCDNRG, EnhancedCDCHD),
 )
 
 
@@ -866,41 +966,48 @@ FORMATS: Final = (
     AudioCDCHD,
     AudioCDCUE,
     AudioCDMDS,
+    AudioCDNRG,
     AudioCDTOC,
     CDEG,
     CDEGCCD,
     CDEGCHD,
     CDEGCUE,
     CDEGMDS,
+    CDEGNRG,
     CDEGTOC,
     CDG,
     CDGCCD,
     CDGCHD,
     CDGCUE,
     CDGMDS,
+    CDGNRG,
     CDGTOC,
     ENHANCED_CD,
     EnhancedCDCCD,
     EnhancedCDCHD,
     EnhancedCDCUE,
     EnhancedCDMDS,
+    EnhancedCDNRG,
     EnhancedCDTOC,
     PHOTO_CD,
     PhotoCDCCD,
     PhotoCDCHD,
     PhotoCDCUE,
     PhotoCDMDS,
+    PhotoCDNRG,
     PhotoCDTOC,
     SUPER_VIDEO_CD,
     SuperVideoCDCCD,
     SuperVideoCDCHD,
     SuperVideoCDCUE,
     SuperVideoCDMDS,
+    SuperVideoCDNRG,
     SuperVideoCDTOC,
     VIDEO_CD,
     VideoCDCCD,
     VideoCDCHD,
     VideoCDCUE,
     VideoCDMDS,
+    VideoCDNRG,
     VideoCDTOC,
 )

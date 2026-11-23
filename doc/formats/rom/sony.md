@@ -16,8 +16,8 @@ ISO 9660 entry recording times and flags are parsed.
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
 - **Format ID**: `sony-playstation-1-cue`
-- **Converts From**: `sony-playstation-1-ccd`, `sony-playstation-1-chd`, `sony-playstation-1-iso`,
-  `sony-playstation-1-mds`, `sony-playstation-1-pbp`, `sony-playstation-1-toc`
+- **Converts From**: `sony-playstation-1-ccd`, `sony-playstation-1-chd`, `sony-playstation-1-iso`, `sony-playstation-1-mds`,
+  `sony-playstation-1-nrg`, `sony-playstation-1-pbp`, `sony-playstation-1-toc`
 
 Detection requires that track 1 is a Mode 2 data track containing an ISO 9660 filesystem image, which must contain
 either a SYSTEM.CNF file pointing at a valid PS-X executable or a PS-X executable named PSX.EXE. Filename structure,
@@ -66,6 +66,18 @@ SYSTEM.CNF fields, and header fields from the boot executable are parsed.
 The MDF file is the one named in the MDS file. Only MDS version 1 files whose tracks are each stored in a single data
 file are supported.
 
+### Sony PlayStation disc image in Nero NRG format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.nrg`
+- **Format ID**: `sony-playstation-1-nrg`
+- **Converts From**: None
+
+Detection requires a valid Nero NRG CD image whose tracks match the platform’s required disc structure.
+The Nero footer and metadata are excluded from the disc data.
+
 ### Sony PlayStation disc image in CHD format
 
 - **Supported**: Yes
@@ -73,8 +85,8 @@ file are supported.
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `sony-playstation-1-chd`
-- **Converts From**: `sony-playstation-1-ccd`, `sony-playstation-1-cue`, `sony-playstation-1-iso`,
-  `sony-playstation-1-mds`, `sony-playstation-1-pbp`, `sony-playstation-1-toc`
+- **Converts From**: `sony-playstation-1-ccd`, `sony-playstation-1-cue`, `sony-playstation-1-iso`, `sony-playstation-1-mds`,
+  `sony-playstation-1-nrg`, `sony-playstation-1-pbp`, `sony-playstation-1-toc`
 
 Detection requires that track 1 is a Mode 2 data track containing an ISO 9660 filesystem image, which must contain
 either a SYSTEM.CNF file pointing at a valid PS-X executable or a PS-X executable named PSX.EXE. Filename structure,
@@ -87,8 +99,8 @@ SYSTEM.CNF fields, and header fields from the boot executable are parsed.
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
 - **Format ID**: `sony-playstation-1-iso`
-- **Converts From**: `sony-playstation-1-ccd`, `sony-playstation-1-chd`, `sony-playstation-1-cue`,
-  `sony-playstation-1-mds`, `sony-playstation-1-pbp`, `sony-playstation-1-toc`
+- **Converts From**: `sony-playstation-1-ccd`, `sony-playstation-1-chd`, `sony-playstation-1-cue`, `sony-playstation-1-mds`,
+  `sony-playstation-1-nrg`, `sony-playstation-1-pbp`, `sony-playstation-1-toc`
 
 The image must hold only track 1, as a sequence of 2048-byte sectors without sector headers, which is treated as a Mode
 2 data track. Detection requires that it contains an ISO 9660 filesystem image, which must contain either a SYSTEM.CNF
@@ -103,8 +115,8 @@ represent them accurately.
 - **Detection**: PBP header, disc table, and disc structure
 - **File Extensions**: `.pbp`
 - **Format ID**: `sony-playstation-1-pbp`
-- **Converts From**: `sony-playstation-1-ccd`, `sony-playstation-1-chd`, `sony-playstation-1-cue`,
-  `sony-playstation-1-iso`, `sony-playstation-1-mds`, `sony-playstation-1-toc`
+- **Converts From**: `sony-playstation-1-ccd`, `sony-playstation-1-chd`, `sony-playstation-1-cue`, `sony-playstation-1-iso`,
+  `sony-playstation-1-mds`, `sony-playstation-1-nrg`, `sony-playstation-1-toc`
 
 Unencrypted PSISOIMG and PSTITLEIMG archives with up to five bootable PlayStation discs are supported. Stored and
 DEFLATE-compressed 2352-byte sectors are decoded using the track table. Audio tracks must share the sector block table
@@ -121,8 +133,8 @@ package order.
 - **File Extensions**: `.cue`
 - **Format ID**: `sony-playstation-2-cue`
 - **Converts From**: `sony-playstation-2-ccd`, `sony-playstation-2-chd`, `sony-playstation-2-chd-cd`,
-  `sony-playstation-2-cso`, `sony-playstation-2-iso`, `sony-playstation-2-mds`, `sony-playstation-2-toc`,
-  `sony-playstation-2-zso`
+  `sony-playstation-2-cso`, `sony-playstation-2-iso`, `sony-playstation-2-mds`, `sony-playstation-2-nrg`,
+  `sony-playstation-2-toc`, `sony-playstation-2-zso`
 
 Detection requires that track 1 is a Mode 1 or Mode 2 data track containing an ISO 9660 filesystem image, which must
 contain a SYSTEM.CNF file whose BOOT2 entry points at an ELF (`\x7fELF`) executable. Filename structure and SYSTEM.CNF
@@ -171,6 +183,18 @@ fields are parsed.
 The MDF file is the one named in the MDS file. Only MDS version 1 files whose tracks are each stored in a single data
 file are supported. Images of DVD-ROMs are supported, with the layer count estimated from the size of track 1.
 
+### Sony PlayStation 2 disc image in Nero NRG format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.nrg`
+- **Format ID**: `sony-playstation-2-nrg`
+- **Converts From**: None
+
+Detection requires a valid Nero NRG CD-ROM or DVD-ROM image and the PlayStation 2 boot structure.
+The recorded medium distinguishes CDs from DVDs. DVD layer count is estimated from the size of the data track.
+
 ### Sony PlayStation 2 disc image in ISO format
 
 - **Supported**: Yes
@@ -179,8 +203,8 @@ file are supported. Images of DVD-ROMs are supported, with the layer count estim
 - **File Extensions**: `.iso`
 - **Format ID**: `sony-playstation-2-iso`
 - **Converts From**: `sony-playstation-2-ccd`, `sony-playstation-2-chd`, `sony-playstation-2-chd-cd`,
-  `sony-playstation-2-cso`, `sony-playstation-2-cue`, `sony-playstation-2-mds`, `sony-playstation-2-toc`,
-  `sony-playstation-2-zso`
+  `sony-playstation-2-cso`, `sony-playstation-2-cue`, `sony-playstation-2-mds`, `sony-playstation-2-nrg`,
+  `sony-playstation-2-toc`, `sony-playstation-2-zso`
 
 The image must hold only track 1, as a sequence of 2048-byte sectors without sector headers, up to dual-layer DVD-ROM
 capacity. Detection requires that it contains an ISO 9660 filesystem image with a SYSTEM.CNF file whose BOOT2 entry
@@ -195,8 +219,8 @@ from size; CD-ROM images in ISO format are reported as single-layer DVD-ROMs.
 - **File Extensions**: `.chd`
 - **Format ID**: `sony-playstation-2-chd`
 - **Converts From**: `sony-playstation-2-ccd`, `sony-playstation-2-chd-cd`, `sony-playstation-2-cso`,
-  `sony-playstation-2-cue`, `sony-playstation-2-iso`, `sony-playstation-2-mds`, `sony-playstation-2-toc`,
-  `sony-playstation-2-zso`
+  `sony-playstation-2-cue`, `sony-playstation-2-iso`, `sony-playstation-2-mds`, `sony-playstation-2-nrg`,
+  `sony-playstation-2-toc`, `sony-playstation-2-zso`
 
 DVD-style CHDs up to dual-layer DVD-ROM capacity containing an ISO 9660 filesystem with a SYSTEM.CNF file whose BOOT2
 entry points at an ELF (`\x7fELF`) executable are supported. Filename structure and SYSTEM.CNF fields are parsed. Layer
@@ -209,8 +233,8 @@ count is estimated from decoded size. Parent CHDs are unsupported.
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `sony-playstation-2-chd-cd`
-- **Converts From**: `sony-playstation-2-ccd`, `sony-playstation-2-chd`, `sony-playstation-2-cso`,
-  `sony-playstation-2-cue`, `sony-playstation-2-iso`, `sony-playstation-2-mds`, `sony-playstation-2-toc`,
+- **Converts From**: `sony-playstation-2-ccd`, `sony-playstation-2-chd`, `sony-playstation-2-cso`, `sony-playstation-2-cue`,
+  `sony-playstation-2-iso`, `sony-playstation-2-mds`, `sony-playstation-2-nrg`, `sony-playstation-2-toc`,
   `sony-playstation-2-zso`
 
 CD-style CHDs whose track 1 is a Mode 1 or Mode 2 data track containing an ISO 9660 filesystem with a SYSTEM.CNF file

@@ -200,7 +200,7 @@ def test_registry_ids() -> None:
         assert FORMAT_REGISTRY[f'{name}-chd'] is CDROM2CHD
         assert FORMAT_REGISTRY[name] is CD_ROM2
 
-    assert CD_ROM2.META.file_extensions == frozenset({'.cue', '.ccd', '.mds', '.chd', '.toc'})
+    assert CD_ROM2.META.file_extensions == frozenset({'.cue', '.ccd', '.mds', '.nrg', '.chd', '.toc'})
 
 
 def test_data_track_first_and_cooked(write_disc: DiscWriter) -> None:

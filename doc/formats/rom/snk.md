@@ -12,7 +12,8 @@ plugin.
 - **Detection**: ISO 9660 startup file
 - **File Extensions**: `.cue`
 - **Format ID**: `snk-neo-geo-cd-cue`
-- **Converts From**: `snk-neo-geo-cd-ccd`, `snk-neo-geo-cd-chd`, `snk-neo-geo-cd-mds`, `snk-neo-geo-cd-toc`
+- **Converts From**: `snk-neo-geo-cd-ccd`, `snk-neo-geo-cd-chd`, `snk-neo-geo-cd-mds`, `snk-neo-geo-cd-nrg`,
+  `snk-neo-geo-cd-toc`
 
 Requires an ISO 9660 filesystem in Mode 1 track 1 with an `IPL.TXT` file in its root directory.
 
@@ -55,6 +56,18 @@ Requires an ISO 9660 filesystem in Mode 1 track 1 with an `IPL.TXT` file in its 
 The MDF file is the one named in the MDS file. Only MDS version 1 files whose tracks are each stored in a single data
 file are supported.
 
+### SNK Neo Geo CD disc image in Nero NRG format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.nrg`
+- **Format ID**: `snk-neo-geo-cd-nrg`
+- **Converts From**: None
+
+Detection requires a valid Nero NRG CD image whose tracks match the platform’s required disc structure.
+The Nero footer and metadata are excluded from the disc data.
+
 ### SNK Neo Geo CD disc image in CHD format
 
 - **Supported**: Yes
@@ -62,7 +75,8 @@ file are supported.
 - **Detection**: ISO 9660 startup file
 - **File Extensions**: `.chd`
 - **Format ID**: `snk-neo-geo-cd-chd`
-- **Converts From**: `snk-neo-geo-cd-ccd`, `snk-neo-geo-cd-cue`, `snk-neo-geo-cd-mds`, `snk-neo-geo-cd-toc`
+- **Converts From**: `snk-neo-geo-cd-ccd`, `snk-neo-geo-cd-cue`, `snk-neo-geo-cd-mds`, `snk-neo-geo-cd-nrg`,
+  `snk-neo-geo-cd-toc`
 
 Requires an ISO 9660 filesystem in Mode 1 track 1 with an `IPL.TXT` file in its root directory.
 

@@ -446,6 +446,7 @@ def test_convert_to_ps1_pbp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
         'sony-playstation-1-cue',
         'sony-playstation-1-iso',
         'sony-playstation-1-mds',
+        'sony-playstation-1-nrg',
         'sony-playstation-1-toc',
     })
 

@@ -13,6 +13,7 @@ lazy from .ps1 import (
     PlayStationDisc,
     PlayStationISO,
     PlayStationMDS,
+    PlayStationNRG,
     PlayStationPBP,
     PlayStationTOC,
 )
@@ -26,6 +27,7 @@ lazy from .ps2 import (
     PlayStation2Disc,
     PlayStation2ISO,
     PlayStation2MDS,
+    PlayStation2NRG,
     PlayStation2TOC,
     PlayStation2ZSO,
 )
@@ -54,6 +56,7 @@ __all__: Final = (
     'PlayStation2TOC',
     'PlayStation2CCD',
     'PlayStation2MDS',
+    'PlayStation2NRG',
     'PlayStation2Disc',
     'PlayStation2ISO',
     'PlayStation2ZSO',
@@ -62,6 +65,7 @@ __all__: Final = (
     'PlayStationTOC',
     'PlayStationCCD',
     'PlayStationMDS',
+    'PlayStationNRG',
     'PlayStationDisc',
     'PlayStationISO',
     'PlayStationPBP',

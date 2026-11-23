@@ -44,6 +44,7 @@ from ...rom.optical.base import (
     load_cue,
     load_iso,
     load_mds,
+    load_nrg,
     load_toc,
 )
 from ...rom.optical.convert import optical_converter
@@ -511,7 +512,7 @@ class SaturnCUE(
     ),
     ra_hash=RASaturnHash,
     lr_crc=LibRetroSaturnSerial,
-    converter=optical_converter('cue', 'sega-saturn', 'toc', 'ccd', 'chd', 'iso', 'mds'),
+    converter=optical_converter('cue', 'sega-saturn', 'nrg', 'toc', 'ccd', 'chd', 'iso', 'mds'),
 ):
     '''Saturn disc images in BIN/CUE format.
 
@@ -584,6 +585,33 @@ class SaturnMDS(
         return load_mds(file)
 
 
+class SaturnNRG(
+    SaturnDisc,
+    meta=_OpticalROMMeta,
+    name='Sega Saturn Disc Image (Nero NRG)',
+    id='sega-saturn-nrg',
+    aliases=frozenset({
+        'saturn-nrg',
+        'ss-nrg',
+    }),
+    file_extensions=frozenset({
+        '.nrg',
+    }),
+    platform=PLATFORM,
+    media_types=(
+        OpticalMedia.CD,
+    ),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroDescriptorCRC,
+):
+    '''Nero Burning ROM CD disc images.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[SaturnNRG], file: FileObjectInfo) -> DiscSource:
+        return load_nrg(file)
+
+
 class SaturnCHD(
     SaturnDisc,
     meta=_OpticalROMMeta,
@@ -602,7 +630,7 @@ class SaturnCHD(
     ),
     ra_hash=RASaturnHash,
     lr_crc=LibRetroSaturnSerial,
-    converter=optical_converter('chd-cd', 'sega-saturn', 'ccd', 'cue', 'toc', 'iso', 'mds', plugin_id='sega_saturn'),
+    converter=optical_converter('chd-cd', 'sega-saturn', 'nrg', 'ccd', 'cue', 'toc', 'iso', 'mds', plugin_id='sega_saturn'),
 ):
     '''Saturn disc images in MAME CHD format, loaded as described for frit.core.rom.optical.base.load_chd().'''
     __slots__ = ()
@@ -630,7 +658,7 @@ class SaturnISO(
     ),
     ra_hash=RASaturnHash,
     lr_crc=LibRetroSaturnSerial,
-    converter=optical_converter('iso', 'sega-saturn', 'ccd', 'chd', 'cue', 'toc', 'mds'),
+    converter=optical_converter('iso', 'sega-saturn', 'nrg', 'ccd', 'chd', 'cue', 'toc', 'mds'),
 ):
     '''Saturn disc images in ISO format, holding only track 1 with 2048-byte sectors.
 
@@ -661,7 +689,7 @@ SATURN: Final = CompoundROMFormat(
         SaturnCUE,
         SaturnTOC,
         SaturnCCD,
-        SaturnMDS,
+        SaturnMDS, SaturnNRG,
         SaturnCHD,
         SaturnISO,
     ),
@@ -676,5 +704,6 @@ FORMATS: Final = (
     SaturnCUE,
     SaturnISO,
     SaturnMDS,
+    SaturnNRG,
     SaturnTOC,
 )

@@ -21,7 +21,8 @@ flags, and UDF file entry timestamps, ownership, permissions, link counts, and i
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
 - **Format ID**: `unknown-cue`
-- **Converts From**: `unknown-ccd`, `unknown-chd`, `unknown-iso9660`, `unknown-mds`, `unknown-toc`, `unknown-udf`
+- **Converts From**: `unknown-ccd`, `unknown-chd`, `unknown-iso9660`, `unknown-mds`, `unknown-nrg`, `unknown-toc`,
+  `unknown-udf`
 
 Detection requires a valid CUE sheet whose referenced files all exist and match the layout of the tracks it describes.
 Data tracks holding an ISO 9660 or UDF filesystem are exposed as that filesystem. Discs are reported as GD-ROMs when the
@@ -72,6 +73,22 @@ hold every track it describes. Data tracks holding an ISO 9660 or UDF filesystem
 are reported as CD-ROMs, or as single or dual layer DVD-ROMs, estimated from the size of the image, when the MDS file
 records a DVD. Filename structure is parsed.
 
+### Generic Nero NRG disc images
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.nrg`
+- **Format ID**: `unknown-nrg`
+- **Converts From**: None
+
+Detection requires a valid Nero NRG CD or DVD image. FRIT reads both 32-bit and 64-bit footers, disc-at-once and
+track-at-once layouts, track indexes and session boundaries. Tracks exclude the image metadata and the CD lead-in.
+Without a media-type chunk, a single 2048-byte data track larger than CD capacity is treated as a DVD.
+Data tracks containing an ISO 9660 or UDF filesystem are exposed as that filesystem. Filename structure is parsed.
+
+FRIT skips CD-Text and track flags. The track layout follows the [libMirage NRG parser](https://github.com/cdemu/cdemu/blob/master/libmirage/images/image-nrg/parser.c).
+
 ### Generic CHD disc images
 
 - **Supported**: Yes
@@ -79,7 +96,8 @@ records a DVD. Filename structure is parsed.
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `unknown-chd`
-- **Converts From**: `unknown-ccd`, `unknown-cue`, `unknown-iso9660`, `unknown-mds`, `unknown-toc`, `unknown-udf`
+- **Converts From**: `unknown-ccd`, `unknown-cue`, `unknown-iso9660`, `unknown-mds`, `unknown-nrg`, `unknown-toc`,
+  `unknown-udf`
 
 Detection requires a MAME CHD file holding a CD or GD-ROM, as created by `chdman createcd`, or a DVD, as created by
 `chdman createdvd`. CHD files with a parent CHD are not supported. Tracks of CDs and GD-ROMs are handled as for generic
@@ -94,7 +112,7 @@ since `chdman createdvd` is also used for other media. Filename structure is par
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
 - **Format ID**: `unknown-iso9660`
-- **Converts From**: `unknown-ccd`, `unknown-chd`, `unknown-cue`, `unknown-mds`, `unknown-toc`, `unknown-udf`
+- **Converts From**: `unknown-ccd`, `unknown-chd`, `unknown-cue`, `unknown-mds`, `unknown-nrg`, `unknown-toc`, `unknown-udf`
 
 Detection requires a valid ISO 9660 filesystem with 2048-byte sectors and no sector headers. The media type is reported
 as the smallest single or dual layer DVD-ROM or BD-ROM that the image fits on, or as unknown if it would also fit on a
@@ -107,7 +125,8 @@ CD-ROM. Filename structure and the volume label are parsed.
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`, `.img`
 - **Format ID**: `unknown-udf`
-- **Converts From**: `unknown-ccd`, `unknown-chd`, `unknown-cue`, `unknown-iso9660`, `unknown-mds`, `unknown-toc`
+- **Converts From**: `unknown-ccd`, `unknown-chd`, `unknown-cue`, `unknown-iso9660`, `unknown-mds`, `unknown-nrg`,
+  `unknown-toc`
 
 Detection requires a valid UDF filesystem. Images holding both a UDF and an ISO 9660 filesystem, such as UDF bridge
 images, are detected as this format. The media type and parsed data are as for generic ISO 9660 filesystem images.
