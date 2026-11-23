@@ -19,8 +19,8 @@ lazy from click.testing import CliRunner, Result
 
 from frit.core.plugin import PLUGIN_API_VERSION, FritPlugin
 lazy from frit.config import Config
-lazy from frit.frontend.cli.config.edit import _plugins as plugins
-lazy from frit.frontend.cli.config.edit._document import options
+lazy from frit.frontend.cli.config.setup import _plugins as plugins
+lazy from frit.frontend.cli.config.setup._document import options
 lazy from frit.frontend.cli.core import CLI
 
 if TYPE_CHECKING:
@@ -77,7 +77,7 @@ def plugin_module(monkeypatch: pytest.MonkeyPatch) -> None:
 def _run(path: Path, *lines: str) -> Result:
     '''Run the menu editor on `path` with `lines` as input, starting in the plugins menu.'''
     top = next(str(i) for i, x in enumerate(options(Config), 1) if x.key == 'plugins')
-    return CliRunner().invoke(CLI, ('config', 'edit', 'menu', str(path)), input=''.join(f'{x}\n' for x in (top, *lines)))
+    return CliRunner().invoke(CLI, ('config', 'setup', str(path)), input=''.join(f'{x}\n' for x in (top, *lines)))
 
 
 def _saved(path: Path) -> object:
@@ -148,14 +148,15 @@ def test_menu_lists_plugins(tmp_path: Path) -> None:
     '''The plugins menu MUST list the available modules, their plugins, and the options of the plugins with descriptions.'''
     result = _run(tmp_path / 'config.yaml', '1', '1', 'b', '2', 'b', 'b', 'b', 'q')
     assert result.exit_code == 0, result.output
-    assert f'   1) {MODULE} = enabled (default)\n       Test plugins 1.0\n' in result.output
-    assert f'plugins.{MODULE}: Test plugins 1.0\n  Module: enabled (default)\n' in result.output
-    assert '   1) conf = enabled (default)\n       Configurable plugin\n' in result.output
-    assert '   2) plain = enabled (default)\n       Plain plugin (no options)\n' in result.output
-    assert f'plugins.{MODULE}.conf: Configurable plugin\n  Plugin: enabled (default)\n' in result.output
-    assert '   1) size = 1 (default)\n       Size of things.\n' in result.output
-    assert '   2) key = unset (default)\n       A secret key.\n' in result.output
-    assert '   3) undocumented = 0 (default)\n  e) enable' in result.output
+    output = '\n'.join(line.rstrip() for line in result.output.splitlines())
+    assert f'1) {MODULE} = enabled (default)\n   Test plugins 1.0\n' in output
+    assert f'plugins.{MODULE}: Test plugins 1.0\n  Module: enabled (default)\n' in output
+    assert '1) conf = enabled (default)\n   Configurable plugin\n' in output
+    assert '2) plain = enabled (default)\n   Plain plugin (no options)\n' in output
+    assert f'plugins.{MODULE}.conf: Configurable plugin\n  Plugin: enabled (default)\n' in output
+    assert '1) size = 1 (default)\n   Size of things.\n' in output
+    assert '2) key = unset (default)\n   A secret key.\n' in output
+    assert '3) undocumented = 0 (default)\n  e) enable' in output
 
 
 def test_menu_plugin_options(tmp_path: Path) -> None:
@@ -163,11 +164,12 @@ def test_menu_plugin_options(tmp_path: Path) -> None:
     path = tmp_path / 'config.yaml'
     result = _run(path, '1', '1', '1', '-1', '1', '5', '2', 'k3y-value', '3', '7', 's', 'b', 'b', 'b', 'q')
     assert result.exit_code == 0, result.output
-    assert f'Invalid value:\nplugins.{MODULE}.conf: size must not be negative' in result.output
-    assert '   2) key = <hidden>\n' in result.output
-    assert 'k3y-value' not in result.output
-    assert 'Value (hidden): ' in result.output
-    assert f'{MODULE}.conf.undocumented\n  Default: 0\n' in result.output
+    output = '\n'.join(line.rstrip() for line in result.output.splitlines())
+    assert f'Invalid value:\nplugins.{MODULE}.conf: size must not be negative' in output
+    assert '2) key = <hidden>\n' in output
+    assert 'k3y-value' not in output
+    assert 'Value (hidden):' in output
+    assert f'{MODULE}.conf.undocumented\n  Default: 0\n' in output
     assert _saved(path) == {MODULE: {'conf': {'size': 5, 'key': 'k3y-value', 'undocumented': 7}}}
 
 
@@ -224,11 +226,11 @@ def test_menu_add_module(tmp_path: Path) -> None:
     )
     assert result.exit_code == 0, result.output
     assert f'{MISSING} cannot be imported: No module named' in result.output
-    assert result.output.count('Add it anyway?') == 2
+    assert ' '.join(result.output.split()).count('Add it anyway?') == 2
     assert f'plugins.{MISSING}: this module cannot be imported' in result.output
     assert '  Module: not loaded (not listed)\n' in result.output
     assert 'The module does not provide this plugin, so its options are not known.' in result.output
-    assert f'   2) {MISSING} = enabled, with settings\n' in result.output
+    assert any(line.rstrip() == f'2) {MISSING} = enabled, with settings' for line in result.output.splitlines())
     assert _saved(path) == {MISSING: {'p1': {'x': 1}}}
 
 
@@ -237,7 +239,8 @@ def test_menu_unknown_plugin(tmp_path: Path) -> None:
     (path := tmp_path / 'config.yaml').write_text(f'version: 0\nplugins:\n  {MODULE}:\n    gone: true\n')
     result = _run(path, '1', '3', 'null', '3', '-', 'b', 'b', 's', 'q')
     assert result.exit_code == 0, result.output
-    assert '   3) gone = enabled\n       Not provided by the module.\n' in result.output
+    output = '\n'.join(line.rstrip() for line in result.output.splitlines())
+    assert '3) gone = enabled\n   Not provided by the module.\n' in output
     assert 'Invalid value: null' in result.output
     assert _saved(path) is None
 

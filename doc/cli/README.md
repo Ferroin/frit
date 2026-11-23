@@ -163,7 +163,7 @@ Where offered, `--exclude-rom-formats`, `--exclude-patch-formats`, `--exclude-co
 case, and unknown IDs are logged as a warning and ignored. ROM exclusions filter detection rather than an explicitly
 selected input format. Use each command's help to see which exclusions it accepts.
 
-`frit config edit menu [PATH]` edits a configuration file interactively. Each section of the configuration is a numbered
+`frit config setup [PATH]` edits a configuration file interactively. Each section of the configuration is a numbered
 menu of its options and subsections, with their current values, or their defaults when they are not set, and a short
 description of each. Select an option by its number to see its full description and enter a new value, `-` to remove it
 from the file so that its default is used, or nothing to keep it. Secret options, such as API and decryption keys, are
@@ -225,7 +225,7 @@ Arguments in capitals are values you supply; options are omitted here for readab
 | `dat match [DATPATH] ROMFILE` | Match a ROM against a DAT file or directory of DAT files (when `frit.dat` is installed). |
 | `dat report DATPATH DIRECTORY [REPORTFILE]` | Write a CSV, YAML, or JSON report of the ROMs found under a directory that match DATs (when `frit.dat` is installed). |
 | `config dump yaml` / `toml` / `json` | Print effective configuration in the named format. |
-| `config edit menu [PATH]` | Edit a configuration file interactively with menus. |
+| `config setup [PATH]` | Edit a configuration file interactively with menus. |
 | `cache stat` | Report the number of entries and total apparent size in bytes of each cache (when `frit.dat` is installed). |
 | `cache prune` | Remove outdated and excess cache entries and report how many were removed and how many bytes were freed (when `frit.dat` is installed). |
 | `lr crc ROMFILE` | Print the libretro ID. |

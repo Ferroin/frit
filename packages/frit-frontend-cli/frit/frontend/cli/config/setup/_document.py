@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Configuration model introspection and raw configuration document handling for the `config edit` commands.
+'''Configuration model introspection and raw configuration document handling for `config setup`.
 
 The editor works on the raw document parsed from a configuration file instead of on a validated `frit.config.Config`, so
 that only the options set in the file are written back, relative paths stay relative, and defaults are not written out.

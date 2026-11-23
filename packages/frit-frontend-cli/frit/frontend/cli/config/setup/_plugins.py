@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Discovery and description of the plugin modules and plugins that can be configured with the `config edit` commands.
+'''Discovery and description of the plugin modules and plugins that can be configured with `config setup`.
 
 Plugin modules are imported to describe them, but their plugins are not initialized or loaded, so describing them has no
 effect on the plugin manager.

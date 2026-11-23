@@ -13,13 +13,18 @@ written to the file when they are saved.
 from pathlib import Path
 from typing import TYPE_CHECKING
 lazy import json
-lazy import shutil
-lazy import textwrap
+lazy import os
+lazy import sys
 
 lazy from collections.abc import Mapping
 lazy from enum import Enum
 
 import click
+
+from rich.prompt import Confirm, Prompt
+lazy from rich.console import Console
+lazy from rich.table import Table
+lazy from rich.text import Text
 
 lazy from frit.config import Config, ConfigError, config_dir, find_config_file
 
@@ -44,7 +49,7 @@ lazy from ._plugins import State, describe_module, describe_modules, module_stat
 lazy from ...util import CONFIG_FILE_KEY
 
 if TYPE_CHECKING:
-    from typing import Final, Self
+    from typing import Final, Self, TextIO
 
     from pydantic import BaseModel
 
@@ -53,8 +58,6 @@ DEFAULT_FILE_NAME: Final = 'config.yaml'
 
 #: Largest number of characters of a value shown in a menu.
 _MAX_VALUE_WIDTH: Final = 60
-#: Indentation of the descriptions of the items of menus.
-_DESCRIPTION_INDENT: Final = ' ' * 7
 #: Key of the `plugins` section in configuration files.
 _PLUGINS: Final = 'plugins'
 #: Shown in place of the values of secret options.
@@ -67,7 +70,26 @@ class _Quit(Exception):
     '''Raised to leave the editor from any menu.'''
 
 
-def _format(value: object) -> str:
+class _ValuePrompt(Prompt):
+    '''Preserve whitespace in values entered literally.'''
+
+    __slots__ = ()
+
+    def process_response(self: Self, value: str) -> str:
+        return value
+
+
+class _Confirm(Confirm):
+    '''Accept full words as well as the displayed confirmation shortcuts.'''
+
+    __slots__ = ()
+
+    def process_response(self: Self, value: str) -> bool:
+        value = value.strip().lower()
+        return super().process_response({'yes': 'y', 'no': 'n'}.get(value, value))
+
+
+def _format(value: object, *, abbreviate: bool = True) -> str:
     '''Format a configuration value for display in a single line.'''
     if isinstance(value, Enum):
         value = value.name
@@ -78,23 +100,15 @@ def _format(value: object) -> str:
     if isinstance(value, Mapping) and not isinstance(value, dict):
         value = dict(value)
     text = json.dumps(value, default=str) if not isinstance(value, str) else value
-    return text if len(text) <= _MAX_VALUE_WIDTH else f'{text[:_MAX_VALUE_WIDTH - 3]}...'
+    return text if not abbreviate or len(text) <= _MAX_VALUE_WIDTH else f'{text[:_MAX_VALUE_WIDTH - 3]}...'
 
 
-def _width() -> int:
-    return shutil.get_terminal_size().columns
-
-
-def _shorten(text: str, width: int) -> str:
-    return text if len(text) <= width else f'{text[:max(width - 3, 0)]}...'
-
-
-def _wrap(text: str, indent: str = '  ') -> str:
-    '''Wrap each paragraph of `text` to the width of the terminal.'''
-    width = max(_width() - 1, 40)
-    return '\n'.join(
-        textwrap.fill(' '.join(x.split()), width=width, initial_indent=indent, subsequent_indent=indent)
-        for x in text.strip().split('\n\n')
+def _console(stream: TextIO) -> Console:
+    '''Use terminal styling only when the destination supports it.'''
+    return Console(
+        file=stream,
+        color_system='auto' if stream.isatty() and not os.environ.get('NO_COLOR') else None,
+        markup=False, highlight=False, emoji=False,
     )
 
 
@@ -103,9 +117,11 @@ class _Editor:
 
     Instances are only meant to be used from one thread at a time.
     '''
-    __slots__ = ('_contents', '_doc', '_modified', '_modules', '_path')
+    __slots__ = ('_console', '_contents', '_doc', '_errors', '_modified', '_modules', '_path')
 
     def __init__(self: Self, path: Path) -> None:
+        self._console = _console(sys.stdout)
+        self._errors = _console(sys.stderr)
         self._path = path
         self._doc, self._contents = load_document(path)
         self._modified = False
@@ -114,15 +130,20 @@ class _Editor:
 
     def run(self: Self) -> None:
         '''Run the editor until the user quits.'''
-        click.echo(f'Editing {self._path}' + ('' if self._contents is not None else ' (new file)'))
+        self._console.print(f'Editing {self._path}' + ('' if self._contents is not None else ' (new file)'), soft_wrap=True)
         if errors := self._validate(self._doc):
-            click.echo('The configuration is not valid, and must be fixed before it can be saved:\n' + '\n'.join(errors),
-                       err=True)
+            self._error('The configuration is not valid, and must be fixed before it can be saved:', *errors)
 
         try:
             self._section((), Config)
         except _Quit:
             pass
+
+    def _error(self: Self, message: str, *details: str) -> None:
+        self._errors.print(Text(message, style='bold red'), *map(Text, details), sep='\n', soft_wrap=True)
+
+    def _confirm(self: Self, question: str) -> bool:
+        return _Confirm.ask(Text(question, style='prompt'), default=False, console=self._console)
 
     def _validate(self: Self, doc: Document) -> tuple[str, ...]:
         return (*validate(doc, self._path.parent), *plugin_errors(doc, self._modules))
@@ -138,7 +159,7 @@ class _Editor:
         Changes are accepted when they do not add problems, so that invalid files can be fixed one problem at a time.
         '''
         if errors := self._new_errors(doc):
-            click.echo('Invalid value:\n' + '\n'.join(errors), err=True)
+            self._error('Invalid value:', *errors)
             return False
         self._doc = doc
         self._modified = True
@@ -156,21 +177,30 @@ class _Editor:
         The menu shows `title`, then `info` if it is not empty, then the numbered `items`, each of which is a line of text
         and a description shown below it if it is not empty, and then the lettered `commands`.
         '''
-        click.echo(f'\n{title}{" (modified)" if self._modified else ""}')
+        heading = Text(title, style='bold cyan')
+        if self._modified:
+            heading.append(' (modified)', style='yellow')
+        self._console.print()
+        self._console.print(heading)
         if info:
-            click.echo(info)
-        width = _width() - len(_DESCRIPTION_INDENT) - 1
+            self._console.print(info, style='dim')
+        table = Table.grid(padding=(0, 1))
+        table.add_column(justify='right', style='bold cyan', no_wrap=True)
+        table.add_column()
         for number, (text, description) in enumerate(items, 1):
-            click.echo(f'  {number:>2}) {text}')
+            item = Text(text)
             if description:
-                click.echo(_DESCRIPTION_INDENT + _shorten(summary(description), width))
-        click.echo('  ' + '  '.join(f'{letter}) {name}' for letter, name in commands.items()))
+                item.append('\n' + summary(description), style='dim')
+            table.add_row(f'{number})', item)
+        if items:
+            self._console.print(table)
 
-        while True:
-            choice = click.prompt('Choice', prompt_suffix='> ').strip().lower()
-            if choice in commands or (choice.isdecimal() and 1 <= int(choice) <= len(items)):
-                return choice
-            click.echo(f'Unknown choice: {choice}', err=True)
+        actions = Text()
+        for letter, name in commands.items():
+            actions.append(f'  {letter})', style='bold cyan').append(f' {name}')
+        self._console.print(actions)
+        choices = [*map(str, range(1, len(items) + 1)), *commands]
+        return Prompt.ask('Choice', choices=choices, case_sensitive=False, show_choices=False, console=self._console)
 
     def _common(self: Self, choice: str) -> bool:
         '''Handle the commands available in every menu, and return whether `choice` was one of them.'''
@@ -178,7 +208,7 @@ class _Editor:
             case 's':
                 self._save()
             case 'q':
-                if not self._modified or click.confirm('Discard unsaved changes?', default=False):
+                if not self._modified or self._confirm('Discard unsaved changes?'):
                     raise _Quit
             case _:
                 return False
@@ -212,7 +242,7 @@ class _Editor:
             if choice == 'b':
                 return
             if choice == 'r':
-                if click.confirm(f'Remove every option of {".".join(path)} from the file?', default=False):
+                if self._confirm(f'Remove every option of {".".join(path)} from the file?'):
                     self._apply(without_value(self._doc, path))
                 continue
 
@@ -240,21 +270,22 @@ class _Editor:
                 hint = 'text, taken literally'
             case _:
                 hint = 'a value'
-        click.echo(f'\n{".".join(path)}')
+        self._console.print()
+        self._console.print('.'.join(path), style='bold cyan')
         if option.description:
-            click.echo(_wrap(option.description))
-        click.echo(f'  Default: {self._default(option)}')
-        click.echo(f'Enter {hint}, "-" to reset to the default, or nothing to keep the current value.')
+            self._console.print('  ' + '\n\n  '.join(' '.join(x.split()) for x in option.description.strip().split('\n\n')))
+        self._console.print(f'  Default: {self._default(option)}')
+        self._console.print(f'Enter {hint}, "-" to reset to the default, or nothing to keep the current value.')
         self._prompt_value(path, option)
 
     def _prompt_value(self: Self, path: KeyPath, option: Option) -> None:
         current = get_value(self._doc, path)
-        if option.secret:
-            # Secret values are neither shown nor echoed, so nothing is offered as the default.
-            text = click.prompt('Value (hidden)', default='', show_default=False, hide_input=True)
-        else:
-            text = click.prompt('Value', default='' if current is UNSET else _format(current), show_default=current is not UNSET)
-        if current is not UNSET and text == _format(current) or not text.strip():
+        if current is not UNSET and not option.secret:
+            self._console.print(f'  Current: {_format(current)}')
+        prompt = 'Value (hidden)' if option.secret else 'Value'
+        # Redirected input has no terminal echo and must be read from stdin.
+        text = _ValuePrompt.ask(prompt, console=self._console, password=option.secret and sys.stdin.isatty())
+        if not text.strip() or (current is not UNSET and text == _format(current, abbreviate=False)):
             return
         if text.strip() == '-':
             self._apply(without_value(self._doc, path))
@@ -266,7 +297,7 @@ class _Editor:
         elif docs:
             self._apply(docs[0])
         else:
-            click.echo(f'Invalid value: {text}', err=True)
+            self._error('Invalid value' if option.secret else f'Invalid value: {text}')
 
     def _plugins(self: Self) -> None:
         '''Show the menu of plugin modules until the user goes back.'''
@@ -282,14 +313,13 @@ class _Editor:
             if choice == 'b':
                 return
             if choice == 'a':
-                module = click.prompt('Module name (nothing to cancel)', default='', show_default=False).strip()
+                module = Prompt.ask('Module name (nothing to cancel)', console=self._console).strip()
                 if not module:
                     continue
                 if module not in self._modules:
                     description = describe_module(module)
-                    if description.error is not None and not click.confirm(
-                            f'{module} {description.error}, and frit fails to start while it is listed. Add it anyway?',
-                            default=False):
+                    if description.error is not None and not self._confirm(
+                            f'{module} {description.error}, and frit fails to start while it is listed. Add it anyway?'):
                         continue
                     self._modules[module] = description
             else:
@@ -335,13 +365,13 @@ class _Editor:
                     if module_state(self._doc, module) is not State.CONFIGURED:
                         self._apply(with_value(self._doc, path, True))
                 case 'd':
-                    if module_state(self._doc, module) is not State.CONFIGURED or click.confirm(
-                            f'Disabling {module} removes the settings of its plugins. Continue?', default=False):
+                    if module_state(self._doc, module) is not State.CONFIGURED or self._confirm(
+                            f'Disabling {module} removes the settings of its plugins. Continue?'):
                         self._apply(with_value(self._doc, path, False))
                 case 'r':
                     self._apply(without_value(self._doc, path))
                 case 'a':
-                    plugin_id = click.prompt('Plugin ID (nothing to cancel)', default='', show_default=False).strip()
+                    plugin_id = Prompt.ask('Plugin ID (nothing to cancel)', console=self._console).strip()
                     if plugin_id:
                         self._plugin(module, plugin_id)
                 case _:
@@ -385,9 +415,9 @@ class _Editor:
                         self._apply(with_value(self._doc, path, True))
                 case 'd':
                     if state is State.MODULE_DISABLED:
-                        click.echo(f'{module} is disabled, so all of its plugins are.', err=True)
-                    elif state is not State.CONFIGURED or click.confirm(
-                            f'Disabling {plugin_id} removes its options. Continue?', default=False):
+                        self._error(f'{module} is disabled, so all of its plugins are.')
+                    elif state is not State.CONFIGURED or self._confirm(
+                            f'Disabling {plugin_id} removes its options. Continue?'):
                         self._apply(with_value(self._doc, path, False))
                 case 'r':
                     self._apply(without_value(self._doc, path))
@@ -397,20 +427,19 @@ class _Editor:
 
     def _save(self: Self) -> None:
         if errors := self._validate(self._doc):
-            click.echo('The configuration is not valid and was not saved:\n' + '\n'.join(errors), err=True)
+            self._error('The configuration is not valid and was not saved:', *errors)
             return
         try:
             self._contents = save_document(self._path, self._doc, self._contents)
         except ConflictError:
-            if not click.confirm(f'{self._path} was changed by something else since it was loaded. Overwrite it?',
-                                 default=False):
+            if not self._confirm(f'{self._path} was changed by something else since it was loaded. Overwrite it?'):
                 return
             self._contents = save_document(self._path, self._doc, self._contents, force=True)
         except OSError as e:
-            click.echo(f'Could not save {self._path}: {e}', err=True)
+            self._error(f'Could not save {self._path}: {e}')
             return
         self._modified = False
-        click.echo(f'Saved {self._path}')
+        self._console.print(f'Saved {self._path}', soft_wrap=True)
 
 
 def default_path() -> Path:
@@ -426,9 +455,9 @@ def default_path() -> Path:
     return find_config_file() or config_dir() / DEFAULT_FILE_NAME
 
 
-@click.command(name='menu')
+@click.command(name='setup')
 @click.argument('path', required=False, type=click.Path(dir_okay=False, path_type=Path))
-def menu(path: Path | None) -> None:
+def setup(path: Path | None) -> None:
     '''Edit a configuration file interactively with menus.
 
     PATH defaults to the file given with --config-file, then the file that would be loaded from the user configuration

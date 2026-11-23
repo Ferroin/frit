@@ -21,11 +21,12 @@ lazy from click.testing import CliRunner, Result
 
 from frit.config import Config, MCPConfig
 from frit.config.model import LoggingConfig
-from frit.frontend.cli.config.edit import _document as document
+from frit.frontend.cli.config.setup import _document as document
+lazy import frit.frontend.cli.config.setup as setup_command
+
 lazy from frit.config import ConfigError, load_config_file
 lazy from frit.config.model import LibretroConfig, PluginSettings
 lazy from frit.core.filelock import FileLock
-lazy from frit.frontend.cli.config.edit import EDIT, menu as menu_module
 lazy from frit.frontend.cli.core import CLI
 
 if TYPE_CHECKING:
@@ -40,7 +41,7 @@ def _option(model: type[BaseModel], key: str) -> document.Option:
 
 def _run(path: Path | None, *lines: str, args: tuple[str, ...] = ()) -> Result:
     '''Run the menu editor on `path` with `lines` as input.'''
-    command = (*args, 'config', 'edit', 'menu', *(() if path is None else (str(path),)))
+    command = (*args, 'config', 'setup', *(() if path is None else (str(path),)))
     return CliRunner().invoke(CLI, command, input=''.join(f'{x}\n' for x in lines))
 
 
@@ -261,29 +262,31 @@ def test_save_document_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
 
 def test_format() -> None:
     '''Values MUST be shown on a single line, truncated if they are long.'''
-    assert menu_module._format(Path('a/b')) == 'a/b'
-    assert menu_module._format(('a', 'b')) == '["a", "b"]'
-    assert menu_module._format({'a': None}) == '{"a": null}'
-    assert menu_module._format('x' * 100) == 'x' * 57 + '...'
-    assert menu_module._format(document.Kind.TEXT) == 'TEXT'
-    assert menu_module._format(frozendict({'a': 1})) == '{"a": 1}'
+    assert setup_command._format(Path('a/b')) == 'a/b'
+    assert setup_command._format(('a', 'b')) == '["a", "b"]'
+    assert setup_command._format({'a': None}) == '{"a": null}'
+    assert setup_command._format('x' * 100) == 'x' * 57 + '...'
+    assert setup_command._format(document.Kind.TEXT) == 'TEXT'
+    assert setup_command._format(frozendict({'a': 1})) == '{"a": 1}'
 
 
 def test_default() -> None:
     '''Defaults MUST be shown as values, as unset for `null`, and as required for options without a default.'''
     option = document.Option(key='x', kind=document.Kind.VALUE, nullable=True, default=document.UNSET)
-    assert menu_module._Editor._default(option) == 'required'
-    assert menu_module._Editor._default(dataclasses.replace(option, default=None)) == 'unset'
-    assert menu_module._Editor._default(dataclasses.replace(option, default=(1, 2))) == '[1, 2]'
+    assert setup_command._Editor._default(option) == 'required'
+    assert setup_command._Editor._default(dataclasses.replace(option, default=None)) == 'unset'
+    assert setup_command._Editor._default(dataclasses.replace(option, default=(1, 2))) == '[1, 2]'
 
 
-def test_groups() -> None:
-    '''The `config` group MUST provide the `edit` group, which MUST provide the `menu` command.'''
+def test_setup_command() -> None:
+    '''The `config` group MUST expose the interactive editor directly as `setup`.'''
     result = CliRunner().invoke(CLI, ('config', '--help'))
-    assert '\n  edit ' in result.output
-    result = CliRunner().invoke(CLI, ('config', 'edit', '--help'))
     assert result.exit_code == 0, result.output
-    assert '\n  menu ' in result.output
+    assert '\n  setup ' in result.output
+    assert '\n  edit ' not in result.output
+    result = CliRunner().invoke(CLI, ('config', 'setup', '--help'))
+    assert result.exit_code == 0, result.output
+    assert 'config setup [OPTIONS] [PATH]' in result.output
 
 
 def test_edit_options(tmp_path: Path) -> None:
@@ -296,7 +299,7 @@ def test_edit_options(tmp_path: Path) -> None:
         TOP['cli'], '1', 'no', 'b',
         TOP['retroachievements'], '1', '123', 'b',
         TOP['concurrency'], '1', '2', '2', 'many', '1', '2', 'b',
-        's', 'q',
+        TOP['dats'], '  [bold]dats[/bold]  ', 's', 'q',
     )
     assert result.exit_code == 0, result.output
     assert f'Editing {path} (new file)' in result.output
@@ -304,6 +307,8 @@ def test_edit_options(tmp_path: Path) -> None:
     assert 'Enter one of DEBUG, INFO' in result.output
     assert 'concurrency.workers: Input should be a valid integer' in result.output
     assert f'Saved {path}' in result.output
+    assert '[bold]dats[/bold]' in result.output
+    assert '\x1b[' not in result.output
     assert yaml.safe_load(path.read_text()) == {
         'version': 0,
         'logging': {'level': 'INFO', 'file': 'logs/frit.log'},
@@ -311,6 +316,7 @@ def test_edit_options(tmp_path: Path) -> None:
         'cli': {'autopatch': False},
         'retroachievements': {'api-key': '123'},
         'concurrency': {'readers': 2},
+        'dats': '  [bold]dats[/bold]  ',
     }
     assert load_config_file(path).logging.file == tmp_path / 'logs' / 'frit.log'
 
@@ -320,26 +326,27 @@ def test_edit_shows_values(tmp_path: Path) -> None:
     (path := tmp_path / 'config.toml').write_text('version = 0\ndats = "dats"\n[logging]\nlevel = "INFO"\n')
     result = _run(path, TOP['logging'], 'b', 'q')
     assert result.exit_code == 0, result.output
-    assert f'{TOP["dats"]:>4}) dats = dats\n' in result.output
-    assert f'{TOP["logging"]:>4}) logging/ (set)\n' in result.output
-    assert f'{TOP["mcp"]:>4}) mcp/\n' in result.output
-    assert f'{TOP["plugins"]:>4}) plugins/\n' in result.output
-    assert f'{LOGGING["file"]:>4}) file = unset (default)\n' in result.output
-    assert f'{LOGGING["level"]:>4}) level = INFO\n' in result.output
-    assert 'Unknown choice' not in result.output
+    output = '\n'.join(line.rstrip() for line in result.output.splitlines())
+    assert f'{TOP["dats"]}) dats = dats\n' in output
+    assert f'{TOP["logging"]}) logging/ (set)\n' in output
+    assert f'{TOP["mcp"]}) mcp/\n' in output
+    assert f'{TOP["plugins"]}) plugins/\n' in output
+    assert f'{LOGGING["file"]}) file = unset (default)\n' in output
+    assert f'{LOGGING["level"]}) level = INFO\n' in output
+    assert 'Please select one of the available options' not in result.output
 
 
 def test_edit_unknown_choice(tmp_path: Path) -> None:
     '''Unknown menu choices MUST be reported and asked for again.'''
-    result = _run(tmp_path / 'config.yaml', 'x', '0', '99', 'b', 'q')
+    result = _run(tmp_path / 'config.yaml', 'x', '0', '99', 'b', ' Q ')
     assert result.exit_code == 0, result.output
-    assert result.output.count('Unknown choice') == 4
+    assert result.output.count('Please select one of the available options') == 4
 
 
 def test_edit_quit_unsaved(tmp_path: Path) -> None:
     '''Quitting with unsaved changes MUST ask for confirmation, and MUST NOT save them.'''
     path = tmp_path / 'config.yaml'
-    result = _run(path, TOP['dats'], 'x', 'q', 'n', 'q', 'y')
+    result = _run(path, TOP['dats'], 'x', 'q', 'no', 'q', 'YES')
     assert result.exit_code == 0, result.output
     assert result.output.count('Discard unsaved changes?') == 2
     assert not path.exists()
@@ -390,10 +397,10 @@ def test_edit_conflict(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, answer: 
             path.write_text('version: 0\n')
         return save(path, doc, expected, force=force)
 
-    monkeypatch.setattr(menu_module, 'save_document', change_first)
+    monkeypatch.setattr(setup_command, 'save_document', change_first)
     result = _run(path, TOP['dats'], 'x', 's', answer, 'q', 'y')
     assert result.exit_code == 0, result.output
-    assert 'was changed by something else since it was loaded. Overwrite it?' in result.output
+    assert 'was changed by something else since it was loaded. Overwrite it?' in ' '.join(result.output.split())
     assert yaml.safe_load(path.read_text()) == ({'version': 0, 'dats': 'x'} if saved else {'version': 0})
 
 
@@ -402,7 +409,7 @@ def test_edit_save_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
     def fail(path: Path, doc: document.Document, expected: bytes | None) -> bytes:
         raise OSError('disk full')
 
-    monkeypatch.setattr(menu_module, 'save_document', fail)
+    monkeypatch.setattr(setup_command, 'save_document', fail)
     result = _run(tmp_path / 'config.yaml', TOP['dats'], 'x', 's', 'q', 'y')
     assert result.exit_code == 0, result.output
     assert 'disk full' in result.output
@@ -428,11 +435,11 @@ def test_default_path(tmp_path: Path, config_home: Path) -> None:
     result = _run(None, 'q', args=('-c', str(given)))
     assert f'Editing {given}\n' in result.output
 
-    assert menu_module.default_path() == found
+    assert setup_command.default_path() == found
 
 
 def test_standalone(config_home: Path) -> None:
-    '''The `edit` group MUST work when invoked without the top-level group.'''
-    result = CliRunner().invoke(EDIT, ('menu',), input='q\n')
+    '''The `setup` command MUST work when invoked without its parent groups.'''
+    result = CliRunner().invoke(setup_command.setup, (), input='q\n')
     assert result.exit_code == 0, result.output
     assert f'Editing {config_home / "config.yaml"} (new file)' in result.output

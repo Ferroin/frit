@@ -17,7 +17,7 @@ Relative paths in a configuration file resolve against the directory containing 
 
 Command-line options override configuration values. `frit config dump yaml`, `toml`, or `json` prints the effective
 configuration, including applicable global overrides from the command line.
-`frit config edit menu` edits a configuration file interactively; see the [CLI guide](cli/README.md#output-and-configuration).
+`frit config setup` edits a configuration file interactively; see the [CLI guide](cli/README.md#output-and-configuration).
 
 Configuration options that are only used by one frontend are kept in a section named after it (`cli` or `mcp`). All
 other options apply to every frontend that uses them.
