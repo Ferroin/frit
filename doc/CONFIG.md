@@ -115,7 +115,8 @@ reload, as described in the [MCP documentation](mcp/README.md). Defaults to `nul
 ### `logging`
 
 - `logging.file`: a file to write log messages to, in addition to the console. Defaults to `null`, which only logs to
-  the console. The `--log-file` option overrides it.
+  the console. The `--log-file` option overrides it. Missing directories leading to the file are created when logging
+  is enabled, and a file or directory that cannot be created or opened is reported as a usage error.
 - `logging.level`: the lowest level of log messages to emit (`DEBUG`, `INFO`, `WARNING`, `ERROR`, or `CRITICAL`), or
   `NONE`, the default, to disable logging. Matched ignoring case. The `--log-level` option overrides it.
 

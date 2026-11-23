@@ -59,6 +59,12 @@ def config_cb(ctx: click.Context, param: click.Parameter, value: Path | None) ->
     }
 
 
+def _log_file_error(ctx: click.Context, message: str) -> click.BadParameter:
+    '''Return the error reporting a problem with the log file, attributed to where the log file was specified.'''
+    from_config = ctx.get_parameter_source('log_file') is click.core.ParameterSource.DEFAULT_MAP
+    return click.BadParameter(message, ctx=ctx, param_hint="'logging.file' in the configuration file" if from_config else "'--log-file'")
+
+
 def cb(
     ctx: click.Context,
     log_file: Path | None,
@@ -90,6 +96,12 @@ def cb(
         root_level = log_level
 
         if log_file is not None:
+            # Missing directories are created, so that log files can be kept in directories that do not exist yet.
+            try:
+                log_file.parent.mkdir(parents=True, exist_ok=True)
+            except OSError as e:
+                raise _log_file_error(ctx, f'Cannot create the directory of log file {log_file}: {e}') from e
+
             handlers['file'] = {
                 'class': 'logging.FileHandler',
                 'filename': log_file,
@@ -100,21 +112,28 @@ def cb(
             if str(log_level).upper() == 'CRITICAL' or log_level == 50:
                 root_level = 'ERROR'
 
-        logging.config.dictConfig({
-            'version': 1,
-            'formatters': {
-                'basic': {
-                    'format': '%(asctime)s %(levelname)-7s %(name)-20s %(message)s',
-                    'datefmt': '%Y-%m-%d %H:%M:%S',
+        try:
+            logging.config.dictConfig({
+                'version': 1,
+                'formatters': {
+                    'basic': {
+                        'format': '%(asctime)s %(levelname)-7s %(name)-20s %(message)s',
+                        'datefmt': '%Y-%m-%d %H:%M:%S',
+                    },
                 },
-            },
-            'handlers': handlers,
-            'root': {
-                'handlers': root_handlers,
-                'level': root_level,
-            },
-            'disable_existing_loggers': False,
-        })
+                'handlers': handlers,
+                'root': {
+                    'handlers': root_handlers,
+                    'level': root_level,
+                },
+                'disable_existing_loggers': False,
+            })
+        except ValueError as e:
+            # Handlers that cannot be created, such as file handlers for log files that cannot be opened, are reported as
+            # a ValueError caused by the original error.
+            if log_file is None or not isinstance(e.__cause__, OSError):
+                raise
+            raise _log_file_error(ctx, f'Cannot open log file {log_file}: {e.__cause__}') from e
 
     # Plugins are loaded once logging is configured, so that messages from loading them are handled, and before the
     # parameters of the subcommand are processed, so that format IDs provided by plugins are accepted.

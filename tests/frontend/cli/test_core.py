@@ -134,6 +134,56 @@ def test_log_file_directory(tmp_path: Path) -> None:
     assert result.exit_code == 2
 
 
+def test_log_file_missing_directories(tmp_path: Path, configs: list[object]) -> None:
+    '''Missing directories of the log file MUST be created.'''
+    log_file = tmp_path / 'a' / 'b' / 'frit.log'
+    result = CliRunner().invoke(CLI, ('-l', 'info', '--log-file', str(log_file), 'version'))
+    assert result.exit_code == 0, result.output
+    assert log_file.parent.is_dir()
+    assert _get(configs[0], 'handlers', 'file', 'filename') == log_file
+
+
+def test_log_file_directory_not_created(tmp_path: Path, configs: list[object]) -> None:
+    '''Log files whose directory cannot be created MUST be reported as a usage error naming the option.'''
+    (tmp_path / 'file').write_text('')
+    log_file = tmp_path / 'file' / 'frit.log'
+    result = CliRunner().invoke(CLI, ('-l', 'info', '--log-file', str(log_file), 'version'))
+    assert result.exit_code == 2, result.output
+    assert f"Invalid value for '--log-file': Cannot create the directory of log file {log_file}:" in result.output
+    assert configs == []
+
+
+def _fail_to_open(config: object) -> None:
+    try:
+        raise IsADirectoryError('Is a directory')
+    except OSError as e:
+        raise ValueError("Unable to configure handler 'file'") from e
+
+
+def test_log_file_not_opened(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Log files from the configuration file that cannot be opened MUST be reported as a usage error naming the option.'''
+    (config := tmp_path / 'config.yaml').write_text('version: 0\nlogging:\n  file: frit.log\n')
+    monkeypatch.setattr(logging.config, 'dictConfig', _fail_to_open)
+    result = CliRunner().invoke(CLI, ('-c', str(config), '-l', 'info', 'version'))
+    assert result.exit_code == 2, result.output
+    assert (f"Invalid value for 'logging.file' in the configuration file: Cannot open log file {tmp_path / 'frit.log'}: "
+            'Is a directory') in result.output
+
+
+def test_logging_other_errors(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Errors configuring logging that are not caused by the log file MUST NOT be reported as log file errors.'''
+    monkeypatch.setattr(logging.config, 'dictConfig', _fail_to_open)
+    result = CliRunner().invoke(CLI, ('-l', 'info', 'version'))
+    assert isinstance(result.exception, ValueError)
+
+    def fail(config: object) -> None:
+        raise ValueError('other')
+
+    monkeypatch.setattr(logging.config, 'dictConfig', fail)
+    result = CliRunner().invoke(CLI, ('-l', 'info', '--log-file', 'frit.log', 'version'))
+    assert isinstance(result.exception, ValueError)
+
+
 def test_lazy_commands() -> None:
     '''The top-level group MUST provide the config, container, patch, rom, and version commands.'''
     result = CliRunner().invoke(CLI, ('help',))
