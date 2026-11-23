@@ -24,12 +24,13 @@ lazy from zipfile import ZipFile
 
 import pytest
 
-from frit.core.formats.sony import PLAYSTATION, PlayStationCHD, PlayStationCUE, PlayStationDisc, PlayStationISO
+from frit.core.formats.sony import PLAYSTATION, PlayStationCHD, PlayStationCUE, PlayStationDisc, PlayStationECM, PlayStationISO
 from tests.core.formats.sony.conftest import BLOCK, LICENSE, RAW_SECTOR, SYNC, Disc, build_track, exe
 lazy from frit.core.file import open_file
 lazy from frit.core.formats.sony.ps1 import (
     PlayStationCCD,
     PlayStationMDS,
+    PlayStationPBP,
     RAPlayStationHash,
     libretro_serial,
     parse_boot_path,
@@ -208,6 +209,100 @@ def test_iso_not_bootable(tmp_path: Path) -> None:
         PlayStationISO(missing)
 
 
+def _literal_ecm(data: bytes, footer: str, *, additional_records: bytes = b'') -> bytes:
+    '''Wrap disc bytes in a literal ECM v1 record with a checksum from the reference encoder.'''
+    count = len(data) - 1
+    header = bytearray(((count & 31) << 2,))
+    count >>= 5
+    while count:
+        header[-1] |= 128
+        header.append(count & 127)
+        count >>= 7
+    return b'ECM\0' + header + data + additional_records + bytes.fromhex('fcffffff3f' + footer)
+
+
+@pytest.mark.parametrize(('sector_size', 'footer'), ((2352, 'f51b8020'), (2336, '9e330099'), (2048, '35403c4b')))
+def test_ecm(tmp_path: Path, sector_size: int, footer: str) -> None:
+    track = build_track(_bootable())
+    iso = _cooked(track)
+    headerless = b''.join(track[i + 0x10:i + RAW_SECTOR] for i in range(0, len(track), RAW_SECTOR))
+    data = {2352: track, 2336: headerless, 2048: iso}[sector_size]
+    encoded = _literal_ecm(data, footer)
+    path = tmp_path / 'track.bin.ecm'
+    path.write_bytes(encoded)
+
+    assert PlayStationECM.file_match(path) is FormatMatch.FULL_MATCH
+    assert PLAYSTATION.file_match(path) is FormatMatch.FULL_MATCH
+    rom = PLAYSTATION(path)
+    assert isinstance(rom, PlayStationECM)
+    assert rom.boot_executable == 'PSX.EXE'
+    assert rom['raw'].read() == encoded
+    assert rom['data'].read() == data
+    assert rom.hashes['sha1'] == hashlib.sha1(data, usedforsecurity=False).hexdigest()
+    assert rom.hashes['libretro_crc'] == f'{zlib.crc32(encoded):08X}|crc'
+
+    for suffix, target in (('cue', PlayStationCUE), ('chd', PlayStationCHD), ('iso', PlayStationISO), ('pbp', PlayStationPBP)):
+        output = tmp_path / f'converted.{suffix}'
+        assert target.convert(rom, output) is None
+        converted = target(output)
+        assert converted.boot_executable == rom.boot_executable
+        assert converted.hashes['retroachievements_hash'] == rom.hashes['retroachievements_hash']
+        if suffix in ('cue', 'chd') or (suffix == 'pbp' and sector_size == 2352):
+            assert converted['data'].read() == data
+        if suffix == 'iso':
+            assert output.read_bytes() == iso
+
+
+def test_ecm_mode2_form2_conversion(tmp_path: Path) -> None:
+    track = build_track(_bootable())
+    headerless = b''.join(track[i + 0x10:i + RAW_SECTOR] for i in range(0, len(track), RAW_SECTOR))
+    flags = b'\x05\x06\x20\x08'
+    payload = bytes(range(256)) * 9 + bytes(range(20))
+    encoded = _literal_ecm(headerless, '1d83c9e1', additional_records=b'\x03' + flags + payload)
+    expected = headerless + flags * 2 + payload + bytes.fromhex('664e0c12')
+    path = tmp_path / 'xa.ecm'
+    path.write_bytes(encoded)
+
+    rom = PlayStationECM(path)
+    assert rom['data'].read() == expected
+    for suffix, target in (('cue', PlayStationCUE), ('chd', PlayStationCHD), ('pbp', PlayStationPBP)):
+        output = tmp_path / f'converted.{suffix}'
+        target.convert(rom, output)
+        data = target(output)['data'].read()
+        if suffix == 'pbp':
+            data = b''.join(data[i + 0x10:i + RAW_SECTOR] for i in range(0, len(data), RAW_SECTOR))
+        assert data == expected
+
+    iso = tmp_path / 'converted.iso'
+    with pytest.raises(InvalidFormat, match='ISO requires Mode 2 Form 1 sectors'):
+        PlayStationISO.convert(rom, iso)
+    assert not iso.exists()
+
+
+def test_ecm_archive_and_structure_detection(tmp_path: Path) -> None:
+    data = _literal_ecm(build_track(_bootable()), 'f51b8020')
+    archive_path = tmp_path / 'disc.zip'
+    with ZipFile(archive_path, 'w') as archive:
+        archive.writestr('disc', data)
+
+    path = archive_path / 'disc'
+    assert PlayStationECM.file_match(path, ignore_extensions=True) is FormatMatch.STRUCTURE_MATCH
+    assert PlayStationECM(path).boot_executable == 'PSX.EXE'
+
+
+@pytest.mark.parametrize(('disc', 'footer'), (
+    (Disc(files={'PSX.EXE': exe()}, mode=1), 'dd695826'),
+    (Disc(files={'OTHER.EXE': exe()}), '7f080d8f'),
+    (_bootable(), '00000000'),
+))
+def test_ecm_not_bootable(tmp_path: Path, disc: Disc, footer: str) -> None:
+    path = tmp_path / 'bad.ecm'
+    path.write_bytes(_literal_ecm(build_track(disc), footer))
+    assert PlayStationECM.file_match(path) is FormatMatch.BAD_STRUCTURE
+    with pytest.raises(InvalidFormat, match='not a PlayStation disc image'):
+        PlayStationECM(path)
+
+
 def test_registry_ids() -> None:
     for alias in ('sony-playstation-1-cue', 'sony-psx-cue', 'sony-ps1-cue'):
         assert FORMAT_REGISTRY[alias] is PlayStationCUE
@@ -221,7 +316,10 @@ def test_registry_ids() -> None:
     for alias in ('sony-playstation-1-iso', 'sony-psx-iso', 'sony-ps1-iso'):
         assert FORMAT_REGISTRY[alias] is PlayStationISO
 
-    assert PLAYSTATION.META.file_extensions == frozenset({'.cue', '.ccd', '.mds', '.nrg', '.chd', '.iso', '.pbp', '.toc'})
+    for alias in ('sony-playstation-1-ecm', 'sony-psx-ecm', 'sony-ps1-ecm'):
+        assert FORMAT_REGISTRY[alias] is PlayStationECM
+
+    assert PLAYSTATION.META.file_extensions == frozenset({'.cue', '.ccd', '.mds', '.nrg', '.chd', '.ecm', '.iso', '.pbp', '.toc'})
 
 
 def test_psx_exe_without_system_cnf(write_disc: DiscWriter) -> None:

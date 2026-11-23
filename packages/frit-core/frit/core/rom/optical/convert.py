@@ -62,9 +62,8 @@ def _edc_entry(value: int) -> int:
 _EDC: Final = tuple(map(_edc_entry, range(256)))
 
 
-def edc32(data: bytes | bytearray) -> int:
-    '''Compute the ECMA-130 32-bit EDC over a sector slice.'''
-    edc = 0
+def edc32(data: bytes | bytearray, edc: int = 0) -> int:
+    '''Update the ECMA-130 32-bit EDC with the given bytes.'''
     for value in data:
         edc = (edc >> 8) ^ _EDC[(edc ^ value) & 255]
     return edc

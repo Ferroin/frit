@@ -1700,6 +1700,10 @@
     "sony-playstation-1-cue"
    ],
    [
+    "sony-ps1-ecm",
+    "sony-playstation-1-ecm"
+   ],
+   [
     "sony-ps1-iso",
     "sony-playstation-1-iso"
    ],
@@ -1802,6 +1806,10 @@
    [
     "sony-psx-cue",
     "sony-playstation-1-cue"
+   ],
+   [
+    "sony-psx-ecm",
+    "sony-playstation-1-ecm"
    ],
    [
     "sony-psx-iso",
@@ -2430,6 +2438,7 @@
     "sony-playstation-1-mds",
     "sony-playstation-1-nrg",
     "sony-playstation-1-chd",
+    "sony-playstation-1-ecm",
     "sony-playstation-1-iso",
     "sony-playstation-1-pbp"
    ],
@@ -2633,6 +2642,7 @@
    "mattel-intellivision-intellicart",
    "mattel-intellivision-raw",
    "sony-playstation-1-chd",
+   "sony-playstation-1-ecm",
    "sony-playstation-1-iso",
    "sony-playstation-1-nrg",
    "sony-playstation-1-pbp",
@@ -2925,6 +2935,9 @@
     "apple-ii-prodos-order",
     "microsoft-msx-disk",
     "microsoft-msx-hdd"
+   ],
+   ".ecm": [
+    "sony-playstation-1-ecm"
    ],
    ".fds": [
     "nintendo-fds",
@@ -3458,6 +3471,7 @@
    "sony-playstation-1-ccd",
    "sony-playstation-1-chd",
    "sony-playstation-1-cue",
+   "sony-playstation-1-ecm",
    "sony-playstation-1-iso",
    "sony-playstation-1-mds",
    "sony-playstation-1-nrg",

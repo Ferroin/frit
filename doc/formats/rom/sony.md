@@ -16,8 +16,8 @@ ISO 9660 entry recording times and flags are parsed.
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
 - **Format ID**: `sony-playstation-1-cue`
-- **Converts From**: `sony-playstation-1-ccd`, `sony-playstation-1-chd`, `sony-playstation-1-iso`, `sony-playstation-1-mds`,
-  `sony-playstation-1-nrg`, `sony-playstation-1-pbp`, `sony-playstation-1-toc`
+- **Converts From**: `sony-playstation-1-ccd`, `sony-playstation-1-chd`, `sony-playstation-1-ecm`, `sony-playstation-1-iso`,
+  `sony-playstation-1-mds`, `sony-playstation-1-nrg`, `sony-playstation-1-pbp`, `sony-playstation-1-toc`
 
 Detection requires that track 1 is a Mode 2 data track containing an ISO 9660 filesystem image, which must contain
 either a SYSTEM.CNF file pointing at a valid PS-X executable or a PS-X executable named PSX.EXE. Filename structure,
@@ -85,12 +85,26 @@ The Nero footer and metadata are excluded from the disc data.
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `sony-playstation-1-chd`
-- **Converts From**: `sony-playstation-1-ccd`, `sony-playstation-1-cue`, `sony-playstation-1-iso`, `sony-playstation-1-mds`,
-  `sony-playstation-1-nrg`, `sony-playstation-1-pbp`, `sony-playstation-1-toc`
+- **Converts From**: `sony-playstation-1-ccd`, `sony-playstation-1-cue`, `sony-playstation-1-ecm`, `sony-playstation-1-iso`,
+  `sony-playstation-1-mds`, `sony-playstation-1-nrg`, `sony-playstation-1-pbp`, `sony-playstation-1-toc`
 
 Detection requires that track 1 is a Mode 2 data track containing an ISO 9660 filesystem image, which must contain
 either a SYSTEM.CNF file pointing at a valid PS-X executable or a PS-X executable named PSX.EXE. Filename structure,
 SYSTEM.CNF fields, and header fields from the boot executable are parsed.
+
+### Sony PlayStation disc image in Error Code Modeler (ECM) format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: Yes
+- **Detection**: ECM signature, decoded checksum, and disc structure
+- **File Extensions**: `.ecm`
+- **Format ID**: `sony-playstation-1-ecm`
+- **Converts From**: None
+
+Error Code Modeler v1 restores the original sector data, including error detection and correction bytes omitted by the
+encoder. FRIT reads the decoded image as one Mode 2 data track with 2352-, 2336-, or 2048-byte sectors. Separate disc
+descriptors hold multi-track layout and pregap metadata. FRIT parses the same boot metadata as for BIN/CUE images.
+The `raw` part holds the encoded file and the `data` part holds the decoded track.
 
 ### Sony PlayStation disc image in ISO format
 
@@ -99,8 +113,8 @@ SYSTEM.CNF fields, and header fields from the boot executable are parsed.
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
 - **Format ID**: `sony-playstation-1-iso`
-- **Converts From**: `sony-playstation-1-ccd`, `sony-playstation-1-chd`, `sony-playstation-1-cue`, `sony-playstation-1-mds`,
-  `sony-playstation-1-nrg`, `sony-playstation-1-pbp`, `sony-playstation-1-toc`
+- **Converts From**: `sony-playstation-1-ccd`, `sony-playstation-1-chd`, `sony-playstation-1-cue`, `sony-playstation-1-ecm`,
+  `sony-playstation-1-mds`, `sony-playstation-1-nrg`, `sony-playstation-1-pbp`, `sony-playstation-1-toc`
 
 The image must hold only track 1, as a sequence of 2048-byte sectors without sector headers, which is treated as a Mode
 2 data track. Detection requires that it contains an ISO 9660 filesystem image, which must contain either a SYSTEM.CNF
@@ -115,8 +129,8 @@ represent them accurately.
 - **Detection**: PBP header, disc table, and disc structure
 - **File Extensions**: `.pbp`
 - **Format ID**: `sony-playstation-1-pbp`
-- **Converts From**: `sony-playstation-1-ccd`, `sony-playstation-1-chd`, `sony-playstation-1-cue`, `sony-playstation-1-iso`,
-  `sony-playstation-1-mds`, `sony-playstation-1-nrg`, `sony-playstation-1-toc`
+- **Converts From**: `sony-playstation-1-ccd`, `sony-playstation-1-chd`, `sony-playstation-1-cue`, `sony-playstation-1-ecm`,
+  `sony-playstation-1-iso`, `sony-playstation-1-mds`, `sony-playstation-1-nrg`, `sony-playstation-1-toc`
 
 Unencrypted PSISOIMG and PSTITLEIMG archives with up to five bootable PlayStation discs are supported. Stored and
 DEFLATE-compressed 2352-byte sectors are decoded using the track table. Audio tracks must share the sector block table

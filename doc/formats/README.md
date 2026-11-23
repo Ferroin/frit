@@ -308,6 +308,7 @@ verification status.
 | [Sony PlayStation disc image in cdrdao TOC format](./rom/sony.md#sony-playstation-disc-image-in-cdrdao-toc-format) | ✔ | ✔ | ❌ | ❌ |
 | [Sony PlayStation disc image in CHD format](./rom/sony.md#sony-playstation-disc-image-in-chd-format) | ✔ | ✔ | ✔ | ✔ |
 | [Sony PlayStation disc image in CloneCD format](./rom/sony.md#sony-playstation-disc-image-in-clonecd-format) | ✔ | ✔ | ❌ | ❌ |
+| [Sony PlayStation disc image in Error Code Modeler (ECM) format](./rom/sony.md#sony-playstation-disc-image-in-error-code-modeler-ecm-format) | ✔ | ✔ | ❌ | ✔ |
 | [Sony PlayStation disc image in ISO format](./rom/sony.md#sony-playstation-disc-image-in-iso-format) | ✔ | ✔ | ✔ | ❌ |
 | [Sony PlayStation disc image in MDS/MDF format](./rom/sony.md#sony-playstation-disc-image-in-mdsmdf-format) | ✔ | ✔ | ❌ | ❌ |
 | [Sony PlayStation disc image in Nero NRG format](./rom/sony.md#sony-playstation-disc-image-in-nero-nrg-format) | ✔ | ✔ | ❌ | ❌ |

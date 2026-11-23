@@ -32,6 +32,7 @@ from .._platform import Platform
 from ...rom.base import CompoundROMFormat, ROMConverter, ROMFile, ROMFSDir, ROMFSFile
 from ...rom.hash import DeferredHash
 from ...rom.optical.base import (
+    OPTICAL_MEDIA_TYPES,
     CDUserData,
     ConcatenatedROMPart,
     DiscSource,
@@ -53,9 +54,10 @@ from ...rom.optical.cue import CUETrackType
 lazy from ._pbp import BlockImage, build_sfo, raw_part, read_at, sections, write_pbp_header
 lazy from ...file import open_file
 lazy from ...rom.fs.iso9660 import ISO9660File, ISO9660Image
-lazy from ...rom.optical.chd._ecc import regenerate_many
+lazy from ...rom.optical.chd._ecc import SYNC, regenerate_many
 lazy from ...rom.optical.convert import edc32, open_output, track_stream
 lazy from ...rom.optical.cue import CUETrack
+lazy from ...rom.optical.ecm import read_ecm
 lazy from ...types.exceptions import FRITException
 lazy from ...types.format import FormatMatch, InvalidFormat
 
@@ -694,7 +696,7 @@ class PlayStationCUE(
     ),
     ra_hash=RAPlayStationHash,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('cue', 'sony-playstation-1', 'nrg', 'toc', 'ccd', 'chd', 'iso', 'mds', 'pbp'),
+    converter=optical_converter('cue', 'sony-playstation-1', 'nrg', 'toc', 'ccd', 'chd', 'ecm', 'iso', 'mds', 'pbp'),
 ):
     '''PlayStation disc images in BIN/CUE format.
 
@@ -813,7 +815,7 @@ class PlayStationCHD(
     ),
     ra_hash=RAPlayStationHash,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-cd', 'sony-playstation-1', 'nrg', 'ccd', 'cue', 'toc', 'iso', 'mds', 'pbp', plugin_id='sony_ps1'),
+    converter=optical_converter('chd-cd', 'sony-playstation-1', 'nrg', 'ccd', 'cue', 'ecm', 'toc', 'iso', 'mds', 'pbp', plugin_id='sony_ps1'),
 ):
     '''PlayStation disc images in MAME CHD format, as created by `chdman createcd`.
 
@@ -824,6 +826,59 @@ class PlayStationCHD(
     @classmethod
     def _load(cls: type[PlayStationCHD], file: FileObjectInfo) -> DiscSource:
         return load_chd(file)
+
+
+class PlayStationECM(
+    PlayStationDisc,
+    meta=_OpticalROMMeta,
+    name='Sony PlayStation Disc Image (ECM)',
+    id='sony-playstation-1-ecm',
+    aliases=frozenset({'sony-ps1-ecm', 'sony-psx-ecm'}),
+    file_extensions=frozenset({'.ecm'}),
+    platform=PLATFORM,
+    media_types=(OpticalMedia.CD,),
+    ra_hash=RAPlayStationHash,
+    lr_crc=LibRetroDescriptorCRC,
+):
+    '''A single PlayStation data track encoded with Error Code Modeler v1.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[PlayStationECM], file: FileObjectInfo) -> DiscSource:
+        decoded = read_ecm(file.file, max_size=OPTICAL_MEDIA_TYPES[OpticalMedia.CD].max_size)
+        try:
+            size = decoded.seek(0, 2)
+            # The first ISO 9660 volume descriptor starts at logical sector 16.
+            for kind, offset in (
+                (CUETrackType.MODE2_2352, 0x18),
+                (CUETrackType.MODE2_2336, 0x8),
+                (CUETrackType.MODE2_2048, 0),
+            ):
+                width = kind.sector_size
+                if size < 17 * width or size % width:
+                    continue
+                decoded.seek(16 * width)
+                header = decoded.read(offset + 6)
+                if kind is CUETrackType.MODE2_2352 and (header[:0xc] != SYNC or header[0xf] != 2):
+                    continue
+                if header[offset + 1:offset + 6] == b'CD001':
+                    break
+            else:
+                raise ValueError('Decoded ECM image is not a PlayStation Mode 2 data track')
+
+            name = file.path.name
+            track = CUETrack(decoded, start=0, size=size, number=1, track_type=kind, file_name=name)
+            return DiscSource(
+                raw=ROMFile(file=file.unpatched_file, name=name),
+                files=frozendict({name: decoded}),
+                separate_files=False,
+                tracks=(track,),
+                libretro_source=str(file.path),
+                lbas=(0,),
+            )
+        except BaseException:
+            decoded.close()
+            raise
 
 
 class PlayStationISO(
@@ -844,7 +899,7 @@ class PlayStationISO(
     ),
     ra_hash=RAPlayStationHash,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('iso', 'sony-playstation-1', 'nrg', 'ccd', 'chd', 'cue', 'toc', 'mds', 'pbp'),
+    converter=optical_converter('iso', 'sony-playstation-1', 'nrg', 'ccd', 'chd', 'cue', 'ecm', 'toc', 'mds', 'pbp'),
 ):
     '''PlayStation disc images in ISO format, holding only track 1 with 2048-byte sectors.
 
@@ -984,13 +1039,16 @@ def _raw_ps1_sectors(track: CUETrack, first_lba: int) -> Iterator[bytes]:
             sector[12:15] = _encode_msf(first_lba + index // sector_size + 150)
             sector[15] = 2
             if sector_size == 2336:
-                sector[16:] = data[index:index + 2336]
+                # The stored sector body includes its XA subheaders, EDC, and any parity.
+                sector[:0xc] = SYNC
+                sector[0x10:] = data[index:index + 2336]
             else:
                 sector[16:24] = _XA_FORM1_SUBHEADER
                 sector[24:2072] = data[index:index + 2048]
                 sector[2072:2076] = edc32(sector[16:2072]).to_bytes(4, 'little')
             sectors.append(sector)
-        regenerate_many(sectors)
+        if sector_size == 2048:
+            regenerate_many(sectors)
         yield b''.join(sectors)
         first_lba += len(sectors)
 
@@ -1081,7 +1139,9 @@ class PlayStationPBP(
     PlayStationDisc, meta=_OpticalROMMeta, name='Sony PlayStation Disc Image (PBP)',
     id='sony-playstation-1-pbp', file_extensions=frozenset({'.pbp'}), platform=PLATFORM,
     media_types=(OpticalMedia.CD,), ra_hash=RAPlayStationHash, lr_crc=LibRetroPBP,
-    converter=ROMConverter({f'sony-playstation-1-{source}': _convert_ps1_pbp for source in ('ccd', 'chd', 'cue', 'iso', 'mds', 'nrg', 'toc')}),
+    converter=ROMConverter({
+        f'sony-playstation-1-{source}': _convert_ps1_pbp for source in ('ccd', 'chd', 'cue', 'ecm', 'iso', 'mds', 'nrg', 'toc')
+    }),
 ):
     '''Unencrypted single-disc or multi-disc PlayStation PBP images.'''
     __slots__ = ()
@@ -1121,6 +1181,7 @@ PLAYSTATION: Final = CompoundROMFormat(
         PlayStationCCD,
         PlayStationMDS, PlayStationNRG,
         PlayStationCHD,
+        PlayStationECM,
         PlayStationISO,
         PlayStationPBP,
     ),
@@ -1133,6 +1194,7 @@ FORMATS: Final = (
     PlayStationCCD,
     PlayStationCHD,
     PlayStationCUE,
+    PlayStationECM,
     PlayStationISO,
     PlayStationMDS,
     PlayStationNRG,
