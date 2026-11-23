@@ -366,6 +366,7 @@ verification status.
 | [Apple II disk image in NIB format](./rom/apple.md#apple-ii-disk-image-in-nib-format) | ✔ | ✔ | ❌ | ❌ |
 | [Apple II disk image in ProDOS order](./rom/apple.md#apple-ii-disk-image-in-prodos-order) | ✔ | ✔ | ❌ | ❌ |
 | [Apple II disk image in WOZ format](./rom/apple.md#apple-ii-disk-image-in-woz-format) | ✔ | ✔ | ❌ | ❌ |
+| [Apple II ProDOS hard disk image in HDV format](./UNSUPPORTED.md#apple-ii-prodos-hard-disk-image-in-hdv-format) | ❌ | ❌ | ❌ | — |
 | [Apple II universal disk image in 2IMG format](./UNSUPPORTED.md#apple-ii-universal-disk-image-in-2img-format) | ❌ | ❌ | ❌ | — |
 | [Atari 8-bit computer disk image in ATR format](./UNSUPPORTED.md#atari-8-bit-computer-disk-image-in-atr-format) | ❌ | ❌ | ❌ | — |
 | [Atari 8-bit computer disk image in ATX format](./UNSUPPORTED.md#atari-8-bit-computer-disk-image-in-atx-format) | ❌ | ❌ | ❌ | — |

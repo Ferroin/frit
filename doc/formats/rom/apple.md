@@ -37,9 +37,6 @@ if they hold a ProDOS volume directory, or a DOS 3.3 catalog chain that is longe
 order. The media type is determined from the size. DOS 3.3 and ProDOS filesystems are parsed; only the data fork of
 extended ProDOS files is exposed.
 
-Raw ProDOS hard disk volumes can also use the `.hdv` extension. FRIT currently recognizes this layout with the
-extensions listed above. Support for the `.hdv` extension is planned.
-
 ### Apple II disk image in NIB format
 
 - **Supported**: Yes

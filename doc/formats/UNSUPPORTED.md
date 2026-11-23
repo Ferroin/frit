@@ -99,6 +99,14 @@ A RIFF container with an AMS! form type and chunks for cartridge banks.
 A raw Apple DOS 3.2 image has 35 tracks of thirteen 256-byte sectors. Its 116,480-byte size distinguishes it from
 standard 16-sector images.
 
+#### Apple II ProDOS hard disk image in HDV format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.hdv`
+
+A headerless hard disk volume stored as 512-byte blocks in ProDOS order.
+
 #### Apple II universal disk image in 2IMG format
 
 - **Supported**: No
