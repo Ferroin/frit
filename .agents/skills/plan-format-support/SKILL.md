@@ -3,9 +3,10 @@ name: plan-format-support
 description: >-
   Add ROM, patch, container, or DAT formats to the list of formats FRIT plans to support, in
   doc/formats/UNSUPPORTED.md and the summary tables in doc/formats/README.md. Searches the web for documentation of
-  each format and for freely licensed files in it that could serve as test data, then records whether support is
-  planned as-is, needs documentation, or needs actual ROMs. Use when the user asks to add formats or a platform's
-  formats to the planned or unsupported format list, or to document formats that FRIT does not yet support.
+  each format and for freely licensed files in it that could serve as test data, then records the sources found, the
+  samples' licenses, and whether support is planned as-is, needs documentation, or needs actual ROMs. Use when the
+  user asks to add formats or a platform's formats to the planned or unsupported format list, or to document formats
+  that FRIT does not yet support.
 ---
 
 # Plan format support
@@ -126,13 +127,22 @@ entries:
 blocked.>
 
 [<Documentation source title>](<URL>), [<another source>](<URL>)
+
+Freely licensed samples: [<Sample title>](<file URL>) (`<SPDX ID>`, [license](<license URL>)), [<another sample>](<file
+URL>) (`<SPDX ID>`, [license](<license URL>))
 ```
 
 - Entries MUST go under the right `##` kind and `###` platform section, creating the platform section in alphabetical
   order if it does not exist. Entries for patch and container formats MUST use the `Read Support` and
   `Write Support` items in place of `Supported`, as the existing patch entries do.
-- Links MUST point only to documentation sources that were read. Sample sources MUST NOT be linked from the entry;
-  they belong in the report.
+- The first paragraph of links MUST point only to documentation sources that were read, and MUST be omitted when
+  none were found.
+- The `Freely licensed samples:` paragraph MUST list only samples whose free license was established in step 3, each
+  with its SPDX identifier, or the license name when it has none, and a link to the page stating the license. The
+  license link MAY be omitted when the license is stated on the page the sample link points to. A sample that was not
+  confirmed to be in the format MUST be followed by `(unconfirmed)`. At most three samples SHOULD be listed per
+  format, preferring confirmed, small, and stable ones such as tagged releases. The paragraph MUST be omitted when no
+  freely licensed sample was found, and MUST NOT mention local dumps or samples without a free license.
 - Each ROM format MUST get a row in the summary table of its media category in `doc/formats/README.md`, and each
   other format a row in the table of its kind, in alphabetical order, linking to its heading in `UNSUPPORTED.md`,
   with `❌` in the `Detect`, `Read`, and `Write` columns and `—` in `Verified Against Real Dumps`. The anchor MUST be
@@ -147,7 +157,8 @@ platform, `Support Planned` value, best documentation source, and freely license
 the table, for each format, give:
 
 - the documentation sources read, with what each covers and any conflicts between them;
-- the sample sources found, each with its URL, license, and whether it was confirmed to be in the format;
+- the sample sources found, each with its URL, license, and whether it was confirmed to be in the format, including
+  any not listed in the entry and why;
 - whether local dumps or a tool to create files in the format exist;
 - for `Documentation Required` and `Actual ROMs Required`, exactly what would unblock support.
 
