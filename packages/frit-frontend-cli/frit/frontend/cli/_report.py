@@ -5,6 +5,7 @@
 
 import logging
 
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -12,21 +13,24 @@ lazy import csv
 lazy import io
 lazy import json
 lazy import os
+lazy import sys
 
 lazy from collections import deque
 lazy from concurrent.futures import FIRST_COMPLETED, wait
 
 import click
 
+lazy from rich.progress import MofNCompleteColumn
+
 from frit.core.types.format import FormatMatch
 lazy from frit.core.file.node import Archive, Directory, DirectoryBase, get_node
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.types.exceptions import FRITException
 
-from .util import dump_yaml, log_message, new_output
+from .util import OutputFormat, dump_yaml, get_output_format, log_message, make_progress, new_output
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable, Iterator, Sequence
     from concurrent.futures import Executor, Future
     from typing import Final, Self
 
@@ -215,26 +219,63 @@ class ScanReport[T]:
         return ()
 
 
+@contextmanager
+def _scan_progress() -> Iterator[Callable[[int], None]]:
+    '''Yield a function to call after each path is scanned with the number of new paths found to scan under it.
+
+       When human output is written to a terminal, a progress bar on
+       stdout shows how many paths have been scanned out of how many
+       have been found so far, starting with one path for the directory
+       being scanned, and its total grows as new paths are found.
+       Otherwise the function does nothing.
+
+       The function is not meant to be called from several threads at
+       once.'''
+    stdout = sys.stdout
+
+    if get_output_format() is not OutputFormat.HUMAN or stdout is None or not stdout.isatty():
+        yield lambda found: None
+        return
+
+    with make_progress(stdout, MofNCompleteColumn()) as display:
+        task = display.add_task('Scanning paths', total=1)
+        total = 1
+
+        def advance(found: int) -> None:
+            nonlocal total
+            total += found
+            display.update(task, total=total, advance=1, refresh=True)
+
+        yield advance
+
+
 def run_scan[T](root: Path, scan: Callable[[Path], ScanResult[T]], executor: Executor | None) -> ScanReport[T]:
     '''Scan the paths under a directory with `scan`, starting with the directory itself.
 
        If `executor` is given, the paths are scanned as tasks of it, so
-       `scan` MUST be picklable if it is a process pool.'''
+       `scan` MUST be picklable if it is a process pool. When human
+       output is written to a terminal, the progress of the scan is
+       shown as described for _scan_progress().'''
     report: ScanReport[T] = ScanReport()
 
-    if executor is None:
-        queue = deque((root,))
+    with _scan_progress() as advance:
+        if executor is None:
+            queue = deque((root,))
 
-        while queue:
-            queue.extend(report.add(scan(queue.popleft())))
-    else:
-        pending: set[Future[ScanResult[T]]] = {executor.submit(scan, root)}
+            while queue:
+                children = report.add(scan(queue.popleft()))
+                queue.extend(children)
+                advance(len(children))
+        else:
+            pending: set[Future[ScanResult[T]]] = {executor.submit(scan, root)}
 
-        while pending:
-            done, pending = wait(pending, return_when=FIRST_COMPLETED)
+            while pending:
+                done, pending = wait(pending, return_when=FIRST_COMPLETED)
 
-            for future in done:
-                pending.update(executor.submit(scan, child) for child in report.add(future.result()))
+                for future in done:
+                    children = report.add(future.result())
+                    pending.update(executor.submit(scan, child) for child in children)
+                    advance(len(children))
 
     return report
 

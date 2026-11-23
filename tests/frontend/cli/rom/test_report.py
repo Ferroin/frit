@@ -104,6 +104,43 @@ def test_csv_report(workers: int, nes_data: bytes, tmp_path: Path, monkeypatch: 
     assert rows == [expected, expected | {'path': os.path.join('sub', 'deeper', 'other.nes')}]
 
 
+@pytest.mark.parametrize('workers', (0, 2), indirect=True)
+@pytest.mark.parametrize('output_format, interactive, visible', (
+    ('human', True, True),
+    ('human', False, False),
+    ('json', True, False),
+    ('yaml', True, False),
+))
+def test_progress(
+    output_format: str, interactive: bool, visible: bool, workers: int, nes_data: bytes, tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''A progress bar whose total grows as paths are found MUST be shown only for human output on a terminal.'''
+    from click import unstyle
+    from click.testing import _NamedTextIOWrapper
+
+    roms = tmp_path / 'roms'
+    (roms / 'sub' / 'deeper').mkdir(parents=True)
+    (roms / 'game.nes').write_bytes(nes_data)
+    (roms / 'sub' / 'deeper' / 'other.nes').write_bytes(nes_data)
+    (roms / 'readme.txt').write_text('not a ROM', encoding='utf-8')
+    monkeypatch.setattr(_NamedTextIOWrapper, 'isatty', lambda self: interactive)
+    monkeypatch.setenv('TERM', 'xterm')
+    monkeypatch.setenv('COLUMNS', '100')
+    monkeypatch.setenv('TTY_COMPATIBLE', '1')
+    monkeypatch.setenv('TTY_INTERACTIVE', '1')
+
+    result = CliRunner().invoke(CLI, ('--output-format', output_format, 'rom', 'report', str(roms), str(tmp_path / 'report.csv')))
+    assert result.exit_code == ExitStatus.SUCCESS, result.output
+    lines = tuple(line for line in unstyle(result.stdout).splitlines() if 'Scanning paths' in line)
+
+    if visible:
+        assert any('1/4' in line for line in lines)
+        assert any('6/6' in line for line in lines)
+    else:
+        assert lines == ()
+
+
 @pytest.mark.parametrize('report_format', ('yaml', 'json', 'JSON'))
 def test_structured_report(report_format: str, workers: int, nes_data: bytes, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''YAML and JSON reports MUST hold a top-level array with an object per ROM keyed by the CSV column names.'''

@@ -63,6 +63,11 @@ reported on stderr and left out of the report. Files are processed in parallel b
 [`concurrency.workers`](../CONFIG.md#concurrency) worker processes. The command accepts `--autopatch/--no-autopatch` and
 the ROM, patch, and container format exclusion options.
 
+While scanning, human output on a terminal shows a progress bar on stdout counting the paths scanned, including
+directories and the members of archives, out of those found so far. Its total starts at one for `DIRECTORY` and grows as
+directories and archives are scanned and their contents are found. `dat report`, `ra report`, and `lr report` show the
+same progress bar while scanning their `DIRECTORY`.
+
 ## Report on a directory of ROMs against DATs
 
 ```sh
