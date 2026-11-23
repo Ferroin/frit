@@ -70,9 +70,22 @@ lazy from .api import Console, Game, GameHash
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
-    from typing import Final, Self
+    from typing import Final, Protocol, Self
 
     from .api import RetroAchievementsClient
+
+    class DumpProgressObserver(Protocol):
+        '''Receive progress updates from the calling thread and from game-list workers.'''
+
+        __slots__ = ()
+
+        def consoles(self: Self, handled: int, total: int, finished: Console | None = None) -> None:
+            '''Report the overall count and the console just published, if any.'''
+            ...
+
+        def games(self: Self, console: Console, handled: int, total: int | None) -> None:
+            '''Report an active console. The total is None while its game list is loading.'''
+            ...
 
 FORMAT: Final = 'frit-ra-json'
 VERSION: Final = 1
@@ -574,6 +587,7 @@ def prepare_dump(
     created: datetime | None = None,
     rate: float = DUMP_RATE,
     concurrency: int = DEFAULT_CONCURRENCY,
+    observer: DumpProgressObserver | None = None,
 ) -> tuple[Path, ...]:
     '''Prepare a dump of RetroAchievements game data from the web API, as one snapshot directory per console.
 
@@ -594,6 +608,9 @@ def prepare_dump(
        published consoles when retried with the same scope.
        `created` is recorded as the time the snapshots were created, and
        defaults to the time the dump began.
+       If supplied, `observer` receives console and game counts, including
+       work reused from the checkpoint. Game-list workers may call it
+       concurrently with each other and with the calling thread.
        Returns the paths of the snapshot directories written, in the order
        of the consoles.'''
     client = client.limited(rate, concurrency)
@@ -602,23 +619,34 @@ def prepare_dump(
 
     with FileLock(root / '.dump.lock'):
         progress = _DumpProgress(root, selection, (achievements_only, hash_details), created)
-        paths = _prepare_dump(client, root, progress, selection, achievements_only, hash_details, concurrency)
+        paths = _prepare_dump(client, root, progress, selection, achievements_only, hash_details, concurrency, observer)
         progress.finish()
         return paths
 
 
 def _prepare_dump(
     client: RetroAchievementsClient, root: Path, progress: _DumpProgress, selection: tuple[int, ...] | None,
-    achievements_only: bool, hash_details: bool, concurrency: int,
+    achievements_only: bool, hash_details: bool, concurrency: int, observer: DumpProgressObserver | None,
 ) -> tuple[Path, ...]:
     consoles = progress.fetch('consoles.json', lambda: client.consoles(game_systems_only=selection is None), _checkpoint_console)
     known = {console.id: console for console in consoles}
     selected = tuple(known.values()) if selection is None else tuple(known.get(i) or Console(id=i, name=f'Console {i}') for i in selection)
-    remaining = tuple(console for console in dict.fromkeys(selected) if not progress.published(console, root))
+    unique = dict.fromkeys(selected)
+    remaining = tuple(console for console in unique if not progress.published(console, root))
+    total = len(unique)
+    handled = total - len(remaining)
+    if observer is not None:
+        observer.consoles(handled, total)
 
     def fetch_games(console: Console) -> tuple[Game, ...]:
         _LOGGER.info(f'Preparing RetroAchievements snapshot for {console.name}')
-        return progress.fetch(f'{console.id}.games.json', lambda: client.games(console.id, achievements_only=achievements_only), _checkpoint_game)
+        if observer is not None:
+            observer.games(console, 0, None)
+        games = progress.fetch(f'{console.id}.games.json', lambda: client.games(console.id, achievements_only=achievements_only),
+                               _checkpoint_game)
+        if observer is not None:
+            observer.games(console, 0 if hash_details else len(games), len(games))
+        return games
 
     def fetch_details(game: Game) -> Game:
         if not game.hashes:
@@ -633,10 +661,21 @@ def _prepare_dump(
 
             for console, games in zip(remaining, game_lists, strict=True):
                 if hash_details:
-                    games = tuple(_map_requests(fetch_details, games, pool, count + 1))
+                    detailed = _map_requests(fetch_details, games, pool, count + 1)
+                    if observer is None:
+                        games = tuple(detailed)
+                    else:
+                        updated = []
+                        for game_count, game in enumerate(detailed, 1):
+                            updated.append(game)
+                            observer.games(console, game_count, len(games))
+                        games = tuple(updated)
 
                 _, index_data = _write_snapshot(Snapshot(console=console, created=progress.timestamp, games=games), root)
                 progress.record(f'{console.id}.published', sha256(index_data).digest())
+                if observer is not None:
+                    handled += 1
+                    observer.consoles(handled, total, console)
 
     return tuple(root / str(console.id) for console in selected)
 

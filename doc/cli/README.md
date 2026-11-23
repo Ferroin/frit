@@ -135,7 +135,8 @@ or guarantee emulator compatibility. Arcade sets do not store NeoSD menu metadat
 
 Global options precede the command group, for example `frit --output-format json rom info game.nes`.
 `--output-format` accepts `human` (default), `yaml`, `json`, and `json-terse`.
-Human output is intended for interactive use and is not stable across versions; scripts should select another format.
+Human output may include progress bars or other interactive displays when stdout is connected to a terminal.
+Human output may change across versions, so scripts should select another format.
 YAML includes document markers, JSON is indented, and JSON-terse is compact. Mapping key order is not guaranteed.
 Filesystem `cat` always emits raw bytes; configuration dump commands always emit their named format.
 Commands that write files generally print nothing on success. Check the exit status; errors are reported on stderr.
@@ -318,7 +319,9 @@ dumping require a key. Local lookups and reports can run without a key. `ra offl
 database directory when PATH is omitted. An explicit relative PATH resolves against the working directory. Dumping refreshes
 per-console snapshots and fetches console game lists and individual game hash details in parallel. Use
 `--max-outstanding-requests` and `--requests-per-second` to override the configured limits for a dump. A full dump
-can take a long time. The command prints nothing on success.
+can take a long time. With `--output-format human` and stdout attached to an interactive terminal, the command shows
+the number of consoles handled out of the total and a game progress bar for each active console. Other invocations
+produce no progress output.
 
 Run `ra offline` again with the same destination to resume an interrupted dump. FRIT saves completed API responses
 and published console snapshots as it goes. A successful dump clears its progress. The next run fetches a fresh copy.

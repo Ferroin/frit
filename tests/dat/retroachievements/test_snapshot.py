@@ -518,7 +518,22 @@ def test_prepare_dump_resumes_after_interruption(
     fake_api.requests.clear()
     fake_api.responses[failing] = {'Results': [{'MD5': HIGH, 'Name': 'Fetched on retry'}]}
 
-    paths = prepare_dump(client, tmp_path, created=created, hash_details=True, concurrency=1, rate=2)
+    events: list[tuple[str, int | None, int, int | None]] = []
+
+    class Observer:
+        __slots__ = ()
+
+        def consoles(self: Observer, handled: int, total: int, finished: Console | None = None) -> None:
+            events.append(('consoles', finished.id if finished is not None else None, handled, total))
+
+        def games(self: Observer, console: Console, handled: int, total: int | None) -> None:
+            events.append(('games', console.id, handled, total))
+
+    paths = prepare_dump(client, tmp_path, created=created, hash_details=True, concurrency=1, rate=2, observer=Observer())
+    assert events == [
+        ('consoles', None, 1, 2), ('games', 4, 0, None), ('games', 4, 0, 2),
+        ('games', 4, 1, 2), ('games', 4, 2, 2), ('consoles', 4, 2, 2),
+    ]
     assert paths == (tmp_path / '11', tmp_path / '4')
     assert published.read_bytes() == index_before
     assert fake_api.requests == [('API_GetGameHashes.php', {'i': '4'})]

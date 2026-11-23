@@ -210,8 +210,9 @@ CLI: Final = _RootGroup(
             ),
             default=OutputFormat.HUMAN.value,
             help='Specify the format of output written to stdout. '
-                 '`human` (the default) is mostly human-friendly output that is not guaranteed to be stable across '
-                 'versions of frit; scripts and other tools invoking frit should use one of the other formats. '
+                 '`human` (the default) is intended for people and may include progress bars or other interactive displays '
+                 'when stdout is connected to a terminal. Its output may change across versions of frit. '
+                 'Scripts and other tools invoking frit should use one of the other formats. '
                  '`yaml` is strict YAML with document markers; `json` is pretty-printed JSON; `json-terse` is minified '
                  'JSON. Key ordering is not guaranteed to be stable in the `yaml`, `json`, and `json-terse` formats.',
         ),

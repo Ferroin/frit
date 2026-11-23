@@ -109,10 +109,11 @@ class ExitStatus(IntEnum):
 class OutputFormat(Enum):
     '''Formats that command output can be written in.
 
-       HUMAN output is intended to be mostly human-friendly, and is not
-       guaranteed to be stable across versions of frit. Scripts and other
-       tools should use one of the other formats. Key ordering is not
-       guaranteed to be stable in any format.'''
+       HUMAN output is intended for people. When stdout is connected to
+       a terminal it may include progress bars or other interactive displays.
+       Its output may change across versions of frit. Scripts and other
+       tools should use one of the other formats. Key ordering may change
+       in any format.'''
     __slots__ = ()
     HUMAN = 'human'
     YAML = 'yaml'

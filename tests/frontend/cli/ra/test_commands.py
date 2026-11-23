@@ -21,6 +21,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
+    from frit.dat.retroachievements.snapshot import DumpProgressObserver
+
 
 @pytest.fixture
 def ra_config(tmp_path: Path) -> Path:
@@ -86,7 +88,10 @@ def test_offline(explicit: bool, override: bool, ra_config: Path, monkeypatch: p
         keys.append(key)
         return object()
 
-    def prepare(remote: object, root: Path, *, hash_details: bool, rate: float, concurrency: int) -> tuple[Path, ...]:
+    def prepare(
+        remote: object, root: Path, *, hash_details: bool, rate: float, concurrency: int, observer: DumpProgressObserver | None,
+    ) -> tuple[Path, ...]:
+        assert observer is None
         assert hash_details
         assert (rate, concurrency) == ((16.0, 6) if override else (8.5, 2))
         roots.append(root)
@@ -101,6 +106,54 @@ def test_offline(explicit: bool, override: bool, ra_config: Path, monkeypatch: p
     assert keys == ['override-key' if override else 'configured-key']
     assert roots == [dest if explicit else ra_config.parent / 'db']
     assert result.stdout == ''
+
+
+@pytest.mark.parametrize(('output_format', 'interactive', 'visible'), (
+    ('human', True, True),
+    ('human', False, False),
+    ('json', True, False),
+    ('json-terse', True, False),
+    ('yaml', True, False),
+))
+def test_offline_progress(
+    output_format: str, interactive: bool, visible: bool, ra_config: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''Offline MUST show both progress levels only for human output on a terminal.'''
+    from os import terminal_size
+
+    from click.testing import _NamedTextIOWrapper
+
+    module = importlib.import_module('frit.frontend.cli.ra.offline')
+
+    def prepare(*args: object, observer: DumpProgressObserver | None, **kwargs: object) -> tuple[()]:
+        assert (observer is not None) is visible
+        if observer is not None:
+            master_system = Console(id=11, name='Master System')
+            game_gear = Console(id=15, name='Game Gear')
+            observer.consoles(0, 2)
+            observer.games(master_system, 0, 2)
+            observer.games(game_gear, 0, None)
+            observer.games(master_system, 1, 2)
+            observer.games(master_system, 2, 2)
+            observer.consoles(1, 2, master_system)
+            observer.games(game_gear, 0, 0)
+            observer.consoles(2, 2, game_gear)
+        return ()
+
+    monkeypatch.setattr(_NamedTextIOWrapper, 'isatty', lambda self: interactive)
+    monkeypatch.setattr(module, 'get_terminal_size', lambda: terminal_size((80, 24)))
+    monkeypatch.setattr(module, 'prepare_dump', prepare)
+    result = CliRunner().invoke(CLI, ('-c', str(ra_config), '--output-format', output_format, 'ra', 'offline', '--api-key', 'synthetic-key'))
+    assert result.exit_code == 0, result.output
+    assert result.stderr == ''
+    if visible:
+        assert 'Consoles [--------------------] 0/2' in result.stdout
+        assert 'Master System [##########----------] 1/2\nGame Gear [--------------------] loading' in result.stdout
+        assert 'Consoles [##########----------] 1/2\nGame Gear [--------------------] loading' in result.stdout
+        assert 'Game Gear [####################] 0/0' in result.stdout
+        assert result.stdout.endswith('Consoles [####################] 2/2\n')
+    else:
+        assert result.stdout == ''
 
 
 @pytest.mark.parametrize('override', (True, False))
