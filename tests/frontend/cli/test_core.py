@@ -216,6 +216,36 @@ def test_output_format_structured() -> None:
         assert load(result.stdout) == human
 
 
+@pytest.mark.parametrize('output_format', ('yaml', 'json', 'json-terse'))
+def test_output_format_terminal(output_format: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Structured output MUST preserve its text and highlight syntax only on color terminals.'''
+    from click.testing import _NamedTextIOWrapper
+
+    monkeypatch.delenv('NO_COLOR', raising=False)
+    monkeypatch.setenv('COLUMNS', '20')
+    monkeypatch.setenv('TERM', 'xterm')
+    monkeypatch.setenv('TTY_COMPATIBLE', '1')
+    arguments = ('--output-format', output_format, 'rom', 'format', 'list')
+    runner = CliRunner()
+    redirected = runner.invoke(CLI, arguments)
+    assert redirected.exit_code == 0, redirected.output
+    assert '\x1b[' not in redirected.stdout
+    assert max(map(len, redirected.stdout.splitlines())) > 20
+
+    monkeypatch.setattr(_NamedTextIOWrapper, 'isatty', lambda self: True)
+    terminal = runner.invoke(CLI, arguments)
+    assert terminal.exit_code == 0, terminal.output
+    assert '\x1b[' in terminal.stdout
+    assert click.unstyle(terminal.stdout) == redirected.stdout
+
+    monkeypatch.setenv('TERM', 'dumb')
+    assert runner.invoke(CLI, arguments).stdout == redirected.stdout
+
+    monkeypatch.setenv('TERM', 'xterm')
+    monkeypatch.setenv('NO_COLOR', '1')
+    assert runner.invoke(CLI, arguments).stdout == redirected.stdout
+
+
 def test_output_format_invalid() -> None:
     '''Unsupported output formats MUST be rejected.'''
     result = CliRunner().invoke(CLI, ('--output-format', 'toml', 'version'))

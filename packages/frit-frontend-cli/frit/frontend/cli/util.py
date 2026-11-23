@@ -13,6 +13,7 @@ lazy import functools
 lazy import json
 lazy import multiprocessing
 lazy import os
+lazy import sys
 
 lazy from concurrent.futures import ProcessPoolExecutor
 lazy from logging.handlers import QueueHandler, QueueListener
@@ -23,6 +24,7 @@ lazy import yaml
 
 lazy from rich.console import Console
 lazy from rich.progress import BarColumn, Progress, ProgressColumn, TextColumn
+lazy from rich.syntax import Syntax
 
 lazy from frit.config import Config, load_plugin_modules
 lazy from frit.core.threads import set_max_threads
@@ -251,19 +253,32 @@ def get_executor() -> ProcessPoolExecutor | None:
         return pool
 
 
+def _emit_structured_output(output: str, lexer: str) -> None:
+    '''Write serialized output, highlighting its syntax on a terminal.'''
+    stdout = sys.stdout
+    if stdout is not None and stdout.isatty():
+        console = Console(file=stdout)
+        if console.color_system is not None and not console.no_color:
+            highlighted = Syntax(output, lexer, theme='ansi_dark').highlight(output)
+            console.print(highlighted, end='', soft_wrap=True)
+            return
+    click.echo(output, nl=False)
+
+
 def emit_output(data: Any, human: str | Callable[[], str] | None) -> None:
     '''Write command output to stdout in the selected output format.
 
        `data` is the structured output, which must be serializable as
        YAML and JSON, with missing values as None so that they are
        written as null. `human` is the text printed in the human-friendly
-       format, or a callable returning it. In the strict YAML format, a
+       format, or a callable returning it. Structured output is syntax
+       highlighted on color terminals. In the strict YAML format, a
        top-level string is always quoted.'''
     match get_output_format():
         case OutputFormat.HUMAN:
             click.echo(human() if callable(human) else human)
         case OutputFormat.YAML:
-            click.echo(yaml.dump(
+            _emit_structured_output(yaml.dump(
                 data,
                 default_flow_style=False,
                 default_style="'" if isinstance(data, str) else None,
@@ -271,11 +286,11 @@ def emit_output(data: Any, human: str | Callable[[], str] | None) -> None:
                 explicit_end=True,
                 sort_keys=False,
                 width=float('inf'),
-            ), nl=False)
+            ), 'yaml')
         case OutputFormat.JSON:
-            click.echo(json.dumps(data, indent=2))
+            _emit_structured_output(json.dumps(data, indent=2) + '\n', 'json')
         case OutputFormat.JSON_TERSE:
-            click.echo(json.dumps(data, separators=(',', ':')))
+            _emit_structured_output(json.dumps(data, separators=(',', ':')) + '\n', 'json')
 
 
 def dump_yaml(data: Any) -> str:

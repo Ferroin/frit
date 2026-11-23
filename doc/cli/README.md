@@ -138,6 +138,8 @@ Global options precede the command group, for example `frit --output-format json
 Human output may include progress bars or other interactive displays when stdout is connected to a terminal.
 Human output may change across versions, so scripts should select another format.
 YAML includes document markers, JSON is indented, and JSON-terse is compact. Mapping key order is not guaranteed.
+These three output modes use syntax highlighting when stdout is connected to a color terminal.
+Redirected or piped output is plain text, as is terminal output when `NO_COLOR` is set to a nonempty value.
 Filesystem `cat` always emits raw bytes; configuration dump commands always emit their named format.
 Commands that write files generally print nothing on success. Check the exit status; errors are reported on stderr.
 
