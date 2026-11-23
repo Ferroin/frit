@@ -35,10 +35,8 @@ MISSING: Final = 'frit_test_edit_missing'
 @dataclass(kw_only=True, frozen=True, slots=True)
 class _Config:
     '''Options of the configurable plugin.'''
-    size: int = 1
-    '''Size of things.'''
-    key: str | None = field(default=None, repr=False)
-    '''A secret key.'''
+    size: int = field(default=1, doc='Size of things.')
+    key: str | None = field(default=None, repr=False, doc='A secret key.')
     undocumented: int = 0
 
     def __post_init__(self: Self) -> None:

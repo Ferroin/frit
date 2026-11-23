@@ -23,7 +23,6 @@ import click
 
 lazy from frit.config import Config, ConfigError, config_dir, find_config_file
 
-lazy from ._docs import summary
 lazy from ._document import (
     UNSET,
     ConflictError,
@@ -36,6 +35,7 @@ lazy from ._document import (
     load_document,
     options,
     save_document,
+    summary,
     validate,
     with_value,
     without_value,
@@ -198,9 +198,9 @@ class _Editor:
             return 'required'
         return 'unset' if option.default is None else _format(option.default)
 
-    def _section(self: Self, path: KeyPath, model: type[BaseModel]) -> None:
-        '''Show the menu of the section at `path`, described by `model`, until the user goes back.'''
-        title = ': '.join(filter(None, ('.'.join(path) or 'frit configuration', summary(model.__doc__ or ''))))
+    def _section(self: Self, path: KeyPath, model: type[BaseModel], description: str = '') -> None:
+        '''Show the menu of the section at `path`, whose options are described by `model`, until the user goes back.'''
+        title = ': '.join(filter(None, ('.'.join(path) or 'frit configuration', summary(description))))
         section_options = options(model)
         commands = {'s': 'save', 'q': 'quit'} if not path else {'r': 'reset section', **_NAVIGATION}
 
@@ -219,7 +219,7 @@ class _Editor:
             option = section_options[int(choice) - 1]
             option_path = (*path, option.key)
             if option.kind is Kind.SECTION:
-                self._section(option_path, option.model or Config)
+                self._section(option_path, option.model or Config, option.description)
             elif option_path == (_PLUGINS,):
                 self._plugins()
             else:

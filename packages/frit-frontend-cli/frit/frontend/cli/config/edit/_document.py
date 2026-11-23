@@ -35,8 +35,6 @@ lazy from frit.config import Config, ConfigError
 lazy from frit.config.model import BASE_DIR_KEY
 lazy from frit.core.filelock import FileLock
 
-lazy from ._docs import attribute_docs, summary
-
 if TYPE_CHECKING:
     from typing import Final
 
@@ -100,7 +98,8 @@ class Option:
     model: type[BaseModel] | None = None
     #: Accepted values, for `Kind.CHOICE` options.
     choices: tuple[str, ...] = field(default=())
-    #: Documentation of the option, which is empty if it is not documented.
+    #: Description of the option for users, from the `description` of a Pydantic field or the `doc` of a dataclass field,
+    #: which is empty if it is not described.
     description: str = ''
     #: Whether the value of the option is secret, such as a key, which is the case for options left out of `repr()`.
     secret: bool = False
@@ -154,16 +153,14 @@ def _classify(annotation: object) -> tuple[Kind, bool, tuple[str, ...]]:
     return kind, nullable, ()
 
 
-def _option(model: type[BaseModel], name: str, info: FieldInfo) -> Option:
+def _option(name: str, info: FieldInfo) -> Option:
     kind, nullable, choices = _classify(info.annotation)
     default = info.get_default(call_default_factory=True, validated_data={})
     section = cast('type[BaseModel]', _unwrap(info.annotation)[0]) if kind is Kind.SECTION else None
-    description = info.description or attribute_docs(model).get(name, '')
-    if section is not None:
-        default = UNSET if default is None else default
-        description = description or summary(section.__doc__ or '')
+    if section is not None and default is None:
+        default = UNSET
     return Option(key=info.alias or name, kind=kind, nullable=nullable, default=default, model=section, choices=choices,
-                  description=description, secret=not info.repr)
+                  description=info.description or '', secret=not info.repr)
 
 
 def options(model: type[BaseModel]) -> tuple[Option, ...]:
@@ -171,7 +168,7 @@ def options(model: type[BaseModel]) -> tuple[Option, ...]:
 
     Required options, such as `version`, are not editable, as they have only one valid value.
     '''
-    return tuple(_option(model, name, info) for name, info in model.model_fields.items() if not info.is_required())
+    return tuple(_option(name, info) for name, info in model.model_fields.items() if not info.is_required())
 
 
 def dataclass_options(cls: type) -> tuple[Option, ...]:
@@ -185,7 +182,6 @@ def dataclass_options(cls: type) -> tuple[Option, ...]:
     except Exception:  # noqa: BLE001
         # Annotations are evaluated here, and may fail in any way, for example if they refer to names that do not exist.
         hints = {}
-    docs = attribute_docs(cls)
     result = []
     for info in dataclasses.fields(cls):
         if not info.init:
@@ -201,7 +197,7 @@ def dataclass_options(cls: type) -> tuple[Option, ...]:
             nullable=nullable,
             default=default,
             choices=choices,
-            description=info.doc or docs.get(info.name, ''),
+            description=info.doc or '',
             secret=not info.repr,
         ))
     return tuple(result)
@@ -374,3 +370,8 @@ def save_document(path: Path, doc: Document, expected: bytes | None, *, force: b
             Path(temporary.name).unlink(missing_ok=True)
             raise
     return data
+
+
+def summary(description: str) -> str:
+    '''Return the first paragraph of `description`, joined into a single line.'''
+    return ' '.join(description.strip().split('\n\n', 1)[0].split())
