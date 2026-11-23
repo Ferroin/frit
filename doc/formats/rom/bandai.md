@@ -65,3 +65,16 @@ alone, and other files by the color support flag in the header.
 - **Converts From**: None
 
 Detected, limited, and parsed in the same way as [WonderSwan cartridge dumps](#bandai-wonderswan-cartridge-dump).
+
+### Bandai WonderSwan sound rip in WSR format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Footer signature
+- **File Extensions**: `.wsr`
+- **Format ID**: `bandai-wonderswan-wsr`
+- **Converts From**: None
+
+The last 32 bytes start with the WSR footer signature. FRIT reports the initial track and program size.
+
+[Mednafen WonderSwan reader](https://github.com/libretro-mirrors/mednafen-git/blob/master/src/wswan/main.cpp).

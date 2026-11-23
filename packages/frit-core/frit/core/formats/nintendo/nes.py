@@ -39,6 +39,7 @@ lazy import os
 lazy import zlib
 
 from .._helpers.mos6502 import ABS_STORE, ENTRY_OPCODES, has_matches
+from .._helpers.sound import METADATA_LIMIT, SoundHeader, SoundRip
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia, ROMPart
 from ...rom.convert import ROMConverter
@@ -55,6 +56,8 @@ from ...rom.header.data import (
     validate_via_header_regex,
 )
 from ...rom.header.fields import CompoundFieldMeta, CompoundFieldType, FieldType, HeaderFieldMeta
+lazy from .._helpers.sound import sound_text
+lazy from ...rom.header.exceptions import BadHeader
 lazy from ...types.format import FormatMatch
 lazy from ...util import copy_file_data, file_size
 
@@ -66,6 +69,7 @@ if TYPE_CHECKING:
     from ...file import FileObjectInfo
     from ...rom.base import ROM
     from ...types.file import ROBinary
+    from ...types.info import InfoDict
 
 _LOGGER: Final = logging.getLogger(__name__)
 
@@ -2364,11 +2368,127 @@ NES: Final = CompoundROMFormat(
 )
 
 
+class NSFHeader(SoundHeader, name='NSF header', signature=b'NESM\x1a', size=0x80):
+    '''Fixed Nintendo Sound Format header.'''
+    __slots__ = ()
+
+    def _parse_metadata(self: Self, _file: ROBinary, size: int) -> InfoDict:
+        version, track_count, first_track = self.raw[0x05:0x08]
+        if version not in (1, 2) or not 1 <= first_track <= track_count or size == 0x80:
+            raise BadHeader('Invalid NSF version or track range, or missing program data')
+
+        declared_size = int.from_bytes(self.raw[0x7D:0x80], 'little') if version == 2 else 0
+        program_size = declared_size or size - 0x80
+        if program_size > size - 0x80:
+            raise BadHeader('Truncated NSF program data')
+
+        return {
+            'version': version,
+            'track_count': track_count,
+            'first_track': first_track,
+            'load_address': int.from_bytes(self.raw[0x08:0x0A], 'little'),
+            'init_address': int.from_bytes(self.raw[0x0A:0x0C], 'little'),
+            'play_address': int.from_bytes(self.raw[0x0C:0x0E], 'little'),
+            'title': sound_text(self.raw[0x0E:0x2E]),
+            'artist': sound_text(self.raw[0x2E:0x4E]),
+            'copyright': sound_text(self.raw[0x4E:0x6E]),
+            'ntsc_period_us': int.from_bytes(self.raw[0x6E:0x70], 'little'),
+            'banks': tuple(self.raw[0x70:0x78]),
+            'pal_period_us': int.from_bytes(self.raw[0x78:0x7A], 'little'),
+            'region_flags': self.raw[0x7A],
+            'expansion_audio_flags': self.raw[0x7B],
+            'program_size': program_size,
+        }
+
+
+class NSFeHeader(SoundHeader, name='NSFe header', signature=b'NSFE', size=4):
+    '''Chunked Nintendo Sound Format header and metadata.'''
+    __slots__ = ()
+
+    def _parse_metadata(self: Self, file: ROBinary, size: int) -> InfoDict:
+        metadata: InfoDict = {}
+        offset = 4
+        while offset + 8 <= size:
+            file.seek(offset)
+            chunk = file.read(8)
+            length = int.from_bytes(chunk[:4], 'little')
+            offset += 8 + length
+            if offset > size:
+                raise BadHeader('Truncated NSFe chunk')
+
+            match chunk[4:]:
+                case b'INFO':
+                    if 'track_count' in metadata or length < 9:
+                        raise BadHeader('Invalid NSFe INFO chunk')
+
+                    info = file.read(min(length, 0x0A))
+                    track_count = info[8]
+                    first_track = info[9] if length >= 0x0A else 0
+                    if first_track >= track_count:
+                        raise BadHeader('Invalid NSFe track range')
+
+                    metadata.update({
+                        'load_address': int.from_bytes(info[:2], 'little'),
+                        'init_address': int.from_bytes(info[2:4], 'little'),
+                        'play_address': int.from_bytes(info[4:6], 'little'),
+                        'region_flags': info[6],
+                        'expansion_audio_flags': info[7],
+                        'track_count': track_count,
+                        'first_track': first_track,
+                    })
+                case b'DATA':
+                    if 'track_count' not in metadata or 'program_size' in metadata:
+                        raise BadHeader('NSFe requires one DATA chunk after INFO')
+
+                    metadata['program_size'] = length
+                case b'auth' if length <= METADATA_LIMIT:
+                    values = file.read(length).split(b'\0', 4)
+                    for key, value in zip(('title', 'artist', 'copyright', 'ripper'), values, strict=False):
+                        metadata[key] = sound_text(value, 'utf-8')
+                case b'tlbl' if length <= METADATA_LIMIT:
+                    labels = file.read(length).removesuffix(b'\0').split(b'\0', 255)
+                    metadata['track_titles'] = tuple(sound_text(label, 'utf-8') for label in labels[:255])
+                case b'NEND':
+                    if 'program_size' in metadata:
+                        return metadata
+                    break
+
+        raise BadHeader('NSFe requires INFO, DATA and NEND chunks')
+
+
+class NESNSF(
+    SoundRip,
+    name='NES / Famicom NSF Sound Rip',
+    id='nintendo-entertainment-system-nsf',
+    file_extensions=frozenset({'.nsf'}),
+    platform=Platform.NINTENDO_ENTERTAINMENT_SYSTEM,
+    headers=(NSFHeader,),
+    file_size=FileSizeConstraint(minimum=0x81),
+):
+    '''NES / Famicom NSF Sound Rip.'''
+    __slots__ = ()
+
+
+class NESNSFe(
+    SoundRip,
+    name='NES / Famicom NSFe Sound Rip',
+    id='nintendo-entertainment-system-nsfe',
+    file_extensions=frozenset({'.nsfe'}),
+    platform=Platform.NINTENDO_ENTERTAINMENT_SYSTEM,
+    headers=(NSFeHeader,),
+    file_size=FileSizeConstraint(minimum=0x25),
+):
+    '''NES / Famicom NSFe Sound Rip.'''
+    __slots__ = ()
+
+
 #: The formats provided by this module, in the order they are registered.
 FORMATS: Final = (
     NES,
     iNES,
     NES2,
+    NESNSF,
+    NESNSFe,
     NESRaw,
     TNES,
     UNIF,

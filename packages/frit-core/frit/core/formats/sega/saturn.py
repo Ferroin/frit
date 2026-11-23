@@ -26,8 +26,9 @@ lazy import hashlib
 
 lazy from pathlib import Path
 
+from .._helpers.sound import PSFHeader, SoundRip
 from .._platform import Platform
-from ...rom.base import CompoundROMFormat, ROMFile
+from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMFile
 from ...rom.hash import DeferredHash, RANotSupported
 from ...rom.optical.base import (
     CDUserData,
@@ -696,6 +697,24 @@ SATURN: Final = CompoundROMFormat(
 )
 
 
+class SSFHeader(PSFHeader, name='SSF header', version=0x11):
+    '''Sega Saturn SSF Sound Rip header.'''
+    __slots__ = ()
+
+
+class SaturnSSF(
+    SoundRip,
+    name='Sega Saturn SSF Sound Rip',
+    id='sega-saturn-ssf',
+    file_extensions=frozenset({'.minissf', '.ssf', '.ssflib'}),
+    platform=PLATFORM,
+    headers=(SSFHeader,),
+    file_size=FileSizeConstraint(minimum=0x10),
+):
+    '''Sega Saturn SSF Sound Rip.'''
+    __slots__ = ()
+
+
 #: The formats provided by this module, in the order they are registered.
 FORMATS: Final = (
     SATURN,
@@ -705,5 +724,6 @@ FORMATS: Final = (
     SaturnISO,
     SaturnMDS,
     SaturnNRG,
+    SaturnSSF,
     SaturnTOC,
 )

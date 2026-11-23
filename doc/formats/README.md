@@ -538,7 +538,7 @@ verification status.
 | [Atari Jaguar executable in raw format](./UNSUPPORTED.md#atari-jaguar-executable-in-raw-format) | ❌ | ❌ | ❌ | — |
 | [Atari ST executable in GEMDOS format](./UNSUPPORTED.md#atari-st-executable-in-gemdos-format) | ❌ | ❌ | ❌ | — |
 | [Atari ST TOS firmware image](./UNSUPPORTED.md#atari-st-tos-firmware-image) | ❌ | ❌ | ❌ | — |
-| [Bandai WonderSwan sound rip in WSR format](./UNSUPPORTED.md#bandai-wonderswan-sound-rip-in-wsr-format) | ❌ | ❌ | ❌ | — |
+| [Bandai WonderSwan sound rip in WSR format](./rom/bandai.md#bandai-wonderswan-sound-rip-in-wsr-format) | ✔ | ✔ | ❌ | ❌ |
 | [BizHawk Multidisk Bundler XML](./rom/bizhawk.md#bizhawk-multidisk-bundler-xml) | ✔ | ✔ | ❌ | ❌ |
 | [Commodore Amiga encrypted Kickstart firmware image](./UNSUPPORTED.md#commodore-amiga-encrypted-kickstart-firmware-image) | ❌ | ❌ | ❌ | — |
 | [Commodore Amiga executable in hunk format](./UNSUPPORTED.md#commodore-amiga-executable-in-hunk-format) | ❌ | ❌ | ❌ | — |
@@ -549,6 +549,7 @@ verification status.
 | [Elektor TV Games Computer program in PGM format](./UNSUPPORTED.md#elektor-tv-games-computer-program-in-pgm-format) | ❌ | ❌ | ❌ | — |
 | [Elektor TV Games Computer program in TVC format](./rom/elektor.md#elektor-tv-games-computer-program-in-tvc-format) | ✔ | ✔ | ❌ | ✔ |
 | [Generic ISO 9660 filesystem images](./rom/fallback.md#generic-iso-9660-filesystem-images) | ✔ | ✔ | ✔ | ✔ |
+| [Generic Portable Sound Format](./rom/fallback.md#generic-portable-sound-format) | ✔ | ✔ | ❌ | ❌ |
 | [Generic UDF filesystem images](./rom/fallback.md#generic-udf-filesystem-images) | ✔ | ✔ | ✔ | ✔ |
 | [Interton VC 4000 program in PGM format](./UNSUPPORTED.md#interton-vc-4000-program-in-pgm-format) | ❌ | ❌ | ❌ | — |
 | [Interton VC 4000 program in TVC format](./UNSUPPORTED.md#interton-vc-4000-program-in-tvc-format) | ❌ | ❌ | ❌ | — |
@@ -557,18 +558,18 @@ verification status.
 | [Mednafen Apple II configuration in MAI format](./UNSUPPORTED.md#mednafen-apple-ii-configuration-in-mai-format) | ❌ | ❌ | ❌ | — |
 | [Microsoft Xbox 360 executable in XEX format](./UNSUPPORTED.md#microsoft-xbox-360-executable-in-xex-format) | ❌ | ❌ | ❌ | — |
 | [Microsoft Xbox 360 game archive in ZAR format](./UNSUPPORTED.md#microsoft-xbox-360-game-archive-in-zar-format) | ❌ | ❌ | ❌ | — |
-| [NEC PC Engine sound rip in HES format](./UNSUPPORTED.md#nec-pc-engine-sound-rip-in-hes-format) | ❌ | ❌ | ❌ | — |
-| [NES / Famicom sound rip in NSF format](./UNSUPPORTED.md#nes--famicom-sound-rip-in-nsf-format) | ❌ | ❌ | ❌ | — |
-| [NES / Famicom sound rip in NSFe format](./UNSUPPORTED.md#nes--famicom-sound-rip-in-nsfe-format) | ❌ | ❌ | ❌ | — |
-| [Nintendo Game Boy Advance sound rip in GSF format](./UNSUPPORTED.md#nintendo-game-boy-advance-sound-rip-in-gsf-format) | ❌ | ❌ | ❌ | — |
-| [Nintendo Game Boy sound rip in GBS format](./UNSUPPORTED.md#nintendo-game-boy-sound-rip-in-gbs-format) | ❌ | ❌ | ❌ | — |
+| [NEC PC Engine sound rip in HES format](./rom/nec.md#nec-pc-engine-sound-rip-in-hes-format) | ✔ | ✔ | ❌ | ❌ |
+| [NES / Famicom sound rip in NSF format](./rom/nintendo.md#nes--famicom-sound-rip-in-nsf-format) | ✔ | ✔ | ❌ | ❌ |
+| [NES / Famicom sound rip in NSFe format](./rom/nintendo.md#nes--famicom-sound-rip-in-nsfe-format) | ✔ | ✔ | ❌ | ❌ |
+| [Nintendo Game Boy Advance sound rip in GSF format](./rom/nintendo.md#nintendo-game-boy-advance-sound-rip-in-gsf-format) | ✔ | ✔ | ❌ | ❌ |
+| [Nintendo Game Boy sound rip in GBS format](./rom/nintendo.md#nintendo-game-boy-sound-rip-in-gbs-format) | ✔ | ✔ | ❌ | ❌ |
 | [Nintendo Satellaview memory pack dump with SWC copier header](./rom/nintendo.md#nintendo-satellaview-memory-pack-dump-with-swc-copier-header) | ✔ | ✔ | ❌ | ❌ |
 | [Nintendo Satellaview raw memory pack dump](./rom/nintendo.md#nintendo-satellaview-raw-memory-pack-dump) | ✔ | ✔ | ✔ | ❌ |
 | [Nintendo Wii U game archive in WUA format](./UNSUPPORTED.md#nintendo-wii-u-game-archive-in-wua-format) | ❌ | ❌ | ❌ | — |
 | [RPG Maker 2000 / 2003 game database in LDB format](./UNSUPPORTED.md#rpg-maker-2000--2003-game-database-in-ldb-format) | ❌ | ❌ | ❌ | — |
 | [ScummVM game launcher descriptor](./UNSUPPORTED.md#scummvm-game-launcher-descriptor) | ❌ | ❌ | ❌ | — |
 | [Sega CD / Mega CD boot firmware image](./rom/sega.md#sega-cd--mega-cd-boot-firmware-image) | ✔ | ✔ | ❌ | ❌ |
-| [Sega Saturn sound rip in SSF format](./UNSUPPORTED.md#sega-saturn-sound-rip-in-ssf-format) | ❌ | ❌ | ❌ | — |
+| [Sega Saturn sound rip in SSF format](./rom/sega.md#sega-saturn-sound-rip-in-ssf-format) | ✔ | ✔ | ❌ | ❌ |
 | [Sega TMSS boot firmware image](./rom/sega.md#sega-tmss-boot-firmware-image) | ✔ | ✔ | ❌ | ❌ |
 | [Sinclair ZX Spectrum multi-load snapshot in SLT format](./UNSUPPORTED.md#sinclair-zx-spectrum-multi-load-snapshot-in-slt-format) | ❌ | ❌ | ❌ | — |
 | [Sinclair ZX Spectrum snapshot in SNA format](./UNSUPPORTED.md#sinclair-zx-spectrum-snapshot-in-sna-format) | ❌ | ❌ | ❌ | — |
@@ -578,10 +579,10 @@ verification status.
 | [Sinclair ZX Spectrum snapshot in Z80 format](./UNSUPPORTED.md#sinclair-zx-spectrum-snapshot-in-z80-format) | ❌ | ❌ | ❌ | — |
 | [Sinclair ZX Spectrum snapshot in ZXS format](./UNSUPPORTED.md#sinclair-zx-spectrum-snapshot-in-zxs-format) | ❌ | ❌ | ❌ | — |
 | [Sony PlayStation 3 disc dump in JB folder format](./UNSUPPORTED.md#sony-playstation-3-disc-dump-in-jb-folder-format) | ❌ | ❌ | ❌ | — |
-| [Sony PlayStation sound rip in PSF format](./UNSUPPORTED.md#sony-playstation-sound-rip-in-psf-format) | ❌ | ❌ | ❌ | — |
+| [Sony PlayStation sound rip in PSF format](./rom/sony.md#sony-playstation-sound-rip-in-psf-format) | ✔ | ✔ | ❌ | ❌ |
 | [Sony PlayStation Vita game dump in NoNpDrm format](./UNSUPPORTED.md#sony-playstation-vita-game-dump-in-nonpdrm-format) | ❌ | ❌ | ❌ | — |
-| [Super NES sound rip in SNSF format](./UNSUPPORTED.md#super-nes-sound-rip-in-snsf-format) | ❌ | ❌ | ❌ | — |
-| [Super NES sound rip in SPC format](./UNSUPPORTED.md#super-nes-sound-rip-in-spc-format) | ❌ | ❌ | ❌ | — |
+| [Super NES sound rip in SNSF format](./rom/nintendo.md#super-nes-sound-rip-in-snsf-format) | ✔ | ✔ | ❌ | ❌ |
+| [Super NES sound rip in SPC format](./rom/nintendo.md#super-nes-sound-rip-in-spc-format) | ✔ | ✔ | ❌ | ❌ |
 | [TI-83 / TI-83 Plus system ROM dump](./UNSUPPORTED.md#ti-83--ti-83-plus-system-rom-dump) | ❌ | ❌ | ❌ | — |
 
 ## Container Formats

@@ -28,8 +28,9 @@ lazy from itertools import takewhile
 lazy from pathlib import Path
 
 from ._pbp import LibRetroPBP
+from .._helpers.sound import PSFHeader, SoundRip
 from .._platform import Platform
-from ...rom.base import CompoundROMFormat, ROMConverter, ROMFile, ROMFSDir, ROMFSFile
+from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMConverter, ROMFile, ROMFSDir, ROMFSFile
 from ...rom.hash import DeferredHash
 from ...rom.optical.base import (
     OPTICAL_MEDIA_TYPES,
@@ -1188,6 +1189,24 @@ PLAYSTATION: Final = CompoundROMFormat(
 )
 
 
+class PSF1Header(PSFHeader, name='PSF header', version=0x01):
+    '''Sony PlayStation PSF Sound Rip header.'''
+    __slots__ = ()
+
+
+class PlayStationPSF(
+    SoundRip,
+    name='Sony PlayStation PSF Sound Rip',
+    id='sony-playstation-1-psf',
+    file_extensions=frozenset({'.minipsf', '.minipsf1', '.psf', '.psf1', '.psf1lib', '.psflib'}),
+    platform=PLATFORM,
+    headers=(PSF1Header,),
+    file_size=FileSizeConstraint(minimum=0x10),
+):
+    '''Sony PlayStation PSF Sound Rip.'''
+    __slots__ = ()
+
+
 #: The formats provided by this module, in the order they are registered.
 FORMATS: Final = (
     PLAYSTATION,
@@ -1199,5 +1218,6 @@ FORMATS: Final = (
     PlayStationMDS,
     PlayStationNRG,
     PlayStationPBP,
+    PlayStationPSF,
     PlayStationTOC,
 )

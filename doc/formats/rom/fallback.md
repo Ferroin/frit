@@ -8,11 +8,11 @@ any more specific format. They are only checked when no other format matches the
 all, and they are not specific to any platform, so their platform is reported as `Unknown`. No serial number is
 detected.
 
+## `fallback_disc` plugin
+
 Recognized top-level filesystems are exposed as `fs0`, `fs1`, and so on in ROM order, skipping unrecognized filesystems.
 These parts alias existing filesystem parts; nested filesystems receive no separate parts. ISO 9660 recording times and
 flags, and UDF file entry timestamps, ownership, permissions, link counts, and identifiers are parsed.
-
-## `fallback_disc` plugin
 
 ### Generic BIN/CUE disc images
 
@@ -130,3 +130,23 @@ CD-ROM. Filename structure and the volume label are parsed.
 
 Detection requires a valid UDF filesystem. Images holding both a UDF and an ISO 9660 filesystem, such as UDF bridge
 images, are detected as this format. The media type and parsed data are as for generic ISO 9660 filesystem images.
+
+## `fallback_psf` plugin
+
+### Generic Portable Sound Format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Header and section bounds
+- **File Extensions**: `.2sf`, `.2sflib`, `.dsf`, `.dsflib`, `.gsf`, `.gsflib`, `.mini2sf`, `.minidsf`, `.minigsf`,
+  `.minincsf`, `.minipsf`, `.minipsf1`, `.minipsf2`, `.miniqsf`, `.minisnsf`, `.minissf`, `.miniusf`, `.ncsf`,
+  `.ncsflib`, `.psf`, `.psf1`, `.psf1lib`, `.psf2`, `.psf2lib`, `.psflib`, `.qsf`, `.qsflib`, `.snsf`,
+  `.snsflib`, `.ssf`, `.ssflib`, `.usf`, `.usflib`
+- **Format ID**: `unknown-portable-sound-format`
+- **Converts From**: None
+
+The fallback recognizes the common PSF container with any version byte and reports its version, section sizes, and the
+stored compressed program CRC. Tags up to 1 MiB are parsed. Program data remains compressed and library references are
+reported as tags.
+
+[PSFLIB parser](https://github.com/kode54/psflib/blob/master/psflib.c).

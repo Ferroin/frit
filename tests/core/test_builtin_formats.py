@@ -157,6 +157,7 @@ _BUILTIN_PLUGINS: Final = {
         'emerson_arcadia2001',
         'fairchild_channel_f',
         'fallback_disc',
+        'fallback_psf',
         'fujitsu_fmtowns',
         'gce_vectrex',
         'interton_vc4000',

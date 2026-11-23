@@ -334,16 +334,6 @@ Actual dumps are needed to distinguish these images from ordinary WonderSwan car
 - **Support Planned**: Yes
 - **File Extensions**: `.chd`
 
-### Bandai WonderSwan / WonderSwan Color
-
-#### Bandai WonderSwan sound rip in WSR format
-
-- **Supported**: No
-- **Support Planned**: Yes
-- **File Extensions**: `.wsr`
-
-A WonderSwan program payload is followed by a footer identifying it as a sound rip.
-
 ### ChaiLove
 
 #### ChaiLove game package
@@ -991,16 +981,6 @@ This is a ZArchive-compressed archive containing an Xbox 360 disc image or extra
 This is the native Xbox 360 executable format. Extracted disc dumps are typically booted via `default.xex` in the game
 directory.
 
-### NEC PC Engine / TurboGrafx-16
-
-#### NEC PC Engine sound rip in HES format
-
-- **Supported**: No
-- **Support Planned**: Yes
-- **File Extensions**: `.hes`
-
-The HES header and data records describe the HuC6280 program and the sound playback entry point.
-
 ### NEC PC-9800 / PC-9801
 
 #### NEC PC-9800 / PC-9801 floppy disk image in D88 format
@@ -1128,44 +1108,6 @@ The NCCH header identifies executable content and locates sections such as ExeFS
 - **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.tad`
-
-### Nintendo Entertainment System / Family Computer
-
-#### NES / Famicom sound rip in NSF format
-
-- **Supported**: No
-- **Support Planned**: Yes
-- **File Extensions**: `.nsf`
-
-A fixed header identifies the rip and describes its tracks, supported regions, and playback entry points.
-
-#### NES / Famicom sound rip in NSFe format
-
-- **Supported**: No
-- **Support Planned**: Yes
-- **File Extensions**: `.nsfe`
-
-A chunked sound rip with separate program data, track information, and metadata.
-
-### Nintendo Game Boy / Game Boy Color
-
-#### Nintendo Game Boy sound rip in GBS format
-
-- **Supported**: No
-- **Support Planned**: Yes
-- **File Extensions**: `.gbs`
-
-A GBS header records track metadata and the entry points of the Game Boy sound program.
-
-### Nintendo Game Boy Advance
-
-#### Nintendo Game Boy Advance sound rip in GSF format
-
-- **Supported**: No
-- **Support Planned**: Yes
-- **File Extensions**: `.gsf`
-
-A Portable Sound Format variant for Game Boy Advance sound program data.
 
 ### Nintendo GameCube
 
@@ -1335,14 +1277,6 @@ A text launcher points ScummVM to a target and its game data.
 Mednafen loads raw bootable cartridge images up to 48 MiB. Actual dumps are needed to establish detection rules.
 
 [Mednafen Saturn documentation](https://mednafen.github.io/documentation/ss.html)
-
-#### Sega Saturn sound rip in SSF format
-
-- **Supported**: No
-- **Support Planned**: Yes
-- **File Extensions**: `.ssf`
-
-A Portable Sound Format variant for Saturn sound program data.
 
 ### Sharp X1
 
@@ -1637,14 +1571,6 @@ Images start with the `ZXTape!` signature and hold ZX81 program blocks (block 0x
 
 The PS-X EXE signature and header identify the executable and describe its load address and entry point.
 
-#### Sony PlayStation sound rip in PSF format
-
-- **Supported**: No
-- **Support Planned**: Yes
-- **File Extensions**: `.psf`, `.psf1`
-
-Portable Sound Format version 1 packages PlayStation program data and optional track metadata.
-
 ### Sony PlayStation 2
 
 #### Sony PlayStation 2 executable in ELF format
@@ -1746,24 +1672,6 @@ them is still required.
 - **File Extensions**: `.cas`
 
 Blocks are separated by synchronization headers whose exact layout is only described by emulator source code.
-
-### Super Nintendo Entertainment System / Super Famicom
-
-#### Super NES sound rip in SNSF format
-
-- **Supported**: No
-- **Support Planned**: Yes
-- **File Extensions**: `.snsf`
-
-A Portable Sound Format variant with Super NES program data.
-
-#### Super NES sound rip in SPC format
-
-- **Supported**: No
-- **Support Planned**: Yes
-- **File Extensions**: `.spc`
-
-An identifiable snapshot of the SPC700 sound processor, audio RAM, and DSP state.
 
 ### Texas Instruments TI-83 / TI-83 Plus
 

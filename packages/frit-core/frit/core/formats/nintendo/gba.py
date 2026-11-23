@@ -9,6 +9,7 @@ import re
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
+from .._helpers.sound import PSFHeader, SoundRip
 from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
@@ -349,7 +350,26 @@ class GameBoyAdvance(
     __slots__ = ()
 
 
+class GSFHeader(PSFHeader, name='GSF header', version=0x22):
+    '''Nintendo Game Boy Advance GSF Sound Rip header.'''
+    __slots__ = ()
+
+
+class GameBoyAdvanceGSF(
+    SoundRip,
+    name='Nintendo Game Boy Advance GSF Sound Rip',
+    id='nintendo-gameboy-advance-gsf',
+    file_extensions=frozenset({'.gsf', '.gsflib', '.minigsf'}),
+    platform=Platform.NINTENDO_GAME_BOY_ADVANCE,
+    headers=(GSFHeader,),
+    file_size=FileSizeConstraint(minimum=0x10),
+):
+    '''Nintendo Game Boy Advance GSF Sound Rip.'''
+    __slots__ = ()
+
+
 #: The formats provided by this module, in the order they are registered.
 FORMATS: Final = (
     GameBoyAdvance,
+    GameBoyAdvanceGSF,
 )

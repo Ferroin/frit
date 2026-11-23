@@ -78,6 +78,7 @@ The plugins of `frit.core.formats` are:
 | Fujitsu | `fujitsu_fmtowns` |
 | GCE | `gce_vectrex` |
 | Generic disc images | `fallback_disc` |
+| Generic Portable Sound Format | `fallback_psf` |
 | Interton | `interton_vc4000` |
 | Magnavox | `magnavox_odyssey2` |
 | Mattel | `mattel_intellicart`, `mattel_intellivision` |

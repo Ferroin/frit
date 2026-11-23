@@ -12,6 +12,7 @@ lazy import hashlib
 lazy import os
 lazy import struct
 
+from .._helpers.sound import PSFHeader, SoundHeader, SoundRip
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia
 from ...rom.convert import ROMConverter
@@ -29,6 +30,8 @@ from ...rom.header.data import (
     validate_via_header_regex,
 )
 from ...rom.header.fields import CompoundFieldMeta, CompoundFieldType, FieldType, HeaderFieldMeta
+lazy from .._helpers.sound import sound_text
+lazy from ...rom.header.exceptions import BadHeader
 lazy from ...util import file_size, is_power_of_two
 
 if TYPE_CHECKING:
@@ -36,6 +39,7 @@ if TYPE_CHECKING:
     from typing import Final, Self
 
     from ...types.file import ROBinary
+    from ...types.info import InfoDict
 
 _LOGGER: Final = logging.getLogger(__name__)
 
@@ -1083,9 +1087,71 @@ SNES: Final = CompoundROMFormat(
 )
 
 
+class SNSFHeader(PSFHeader, name='SNSF header', version=0x23):
+    '''Super NES Portable Sound Format header.'''
+    __slots__ = ()
+
+
+class SPCHeader(SoundHeader, name='SPC header', signature=b'SNES-SPC700 Sound File Data v0.30\x1a\x1a', size=0x100):
+    '''SPC700 snapshot header with optional ID666 tag.'''
+    __slots__ = ()
+
+    def _parse_metadata(self: Self, _file: ROBinary, size: int) -> InfoDict:
+        if size < 0x10200 or self.raw[0x23] not in (0x1A, 0x1B):
+            raise BadHeader('Invalid SPC tag marker or truncated SPC700 snapshot')
+
+        metadata: InfoDict = {
+            'version': self.raw[0x24],
+            'program_counter': int.from_bytes(self.raw[0x25:0x27], 'little'),
+            'register_a': self.raw[0x27],
+            'register_x': self.raw[0x28],
+            'register_y': self.raw[0x29],
+            'processor_status': self.raw[0x2A],
+            'stack_pointer': self.raw[0x2B],
+        }
+        if self.raw[0x23] == 0x1A:
+            # These fields have the same layout in both forms of ID666.
+            metadata.update({
+                'title': sound_text(self.raw[0x2E:0x4E]),
+                'game': sound_text(self.raw[0x4E:0x6E]),
+                'dumper': sound_text(self.raw[0x6E:0x7E]),
+                'comment': sound_text(self.raw[0x7E:0x9E]),
+            })
+
+        return metadata
+
+
+class SNESSNSF(
+    SoundRip,
+    name='Super NES SNSF Sound Rip',
+    id='super-nintendo-entertainment-system-snsf',
+    file_extensions=frozenset({'.minisnsf', '.snsf', '.snsflib'}),
+    platform=Platform.SUPER_NINTENDO_ENTERTAINMENT_SYSTEM,
+    headers=(SNSFHeader,),
+    file_size=FileSizeConstraint(minimum=0x10),
+):
+    '''Super NES SNSF Sound Rip.'''
+    __slots__ = ()
+
+
+class SNESSPC(
+    SoundRip,
+    name='Super NES SPC Sound Rip',
+    id='super-nintendo-entertainment-system-spc',
+    file_extensions=frozenset({'.spc'}),
+    platform=Platform.SUPER_NINTENDO_ENTERTAINMENT_SYSTEM,
+    headers=(SPCHeader,),
+    file_size=FileSizeConstraint(minimum=0x10200),
+):
+    '''Super NES SPC Sound Rip.'''
+    __slots__ = ()
+
+
 #: The formats provided by this module, in the order they are registered.
 FORMATS: Final = (
     SNES,
     SNESRaw,
+    SNESSNSF,
+    SNESSPC,
     SNESHeadered,
 )

@@ -91,6 +91,7 @@ _MODULES: Final = (
     ('emerson', 'arcadia2001'),
     ('fairchild', 'channel_f'),
     ('fallback', 'disc'),
+    ('fallback', 'psf'),
     ('fujitsu', 'fmtowns'),
     ('gce', 'vectrex'),
     ('interton', 'vc4000'),

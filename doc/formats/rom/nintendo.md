@@ -190,6 +190,19 @@ Internal ROM header parsing requires the embedded Nintendo logo and the header c
 to mark the ROM as only supporting GameBoy Color hardware. ROMs must be between 32 kiB and 8 MiB in size. Filename
 structure and all internal header fields are parsed.
 
+### Nintendo Game Boy sound rip in GBS format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Header signature
+- **File Extensions**: `.gbs`
+- **Format ID**: `nintendo-gameboy-gbs`
+- **Converts From**: None
+
+The version 1 header provides track information, title, artist, copyright, entry points, and timer settings.
+
+[gbsplay format reference](https://github.com/mmitch/gbsplay/blob/master/gbsformat.txt).
+
 ## `nintendo_gamecube` plugin
 
 ### Nintendo GameCube Game Disc image in CISO format
@@ -268,6 +281,18 @@ SHA-1 hashes of the WIA headers and of PURGE-compressed data. The disc is valida
 Internal ROM header parsing requires the embedded Nintendo logo and the header checksum to be correct, as well as
 requiring that byte 0xb2 within the header has the exact value 0x96 (this is required by the platform’s boot ROM). ROMs
 must be between 1 kiB and 64 MiB in size. Filename structure and all internal header fields are parsed.
+
+### Nintendo Game Boy Advance sound rip in GSF format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Header and section bounds
+- **File Extensions**: `.gsf`, `.gsflib`, `.minigsf`
+- **Format ID**: `nintendo-gameboy-advance-gsf`
+- **Converts From**: None
+
+Uses Portable Sound Format version byte 0x22. Section sizes and the compressed program CRC are reported. Tags
+up to 1 MiB are parsed. Program data remains compressed and library references are reported as tags.
 
 ## `nintendo_n64` plugin
 
@@ -395,6 +420,34 @@ a board identifier (`MAPR` chunk) to be present, and at least one PRG ROM chunk 
 bytes plus one chunk header and one byte of chunk data in size. Filename structure and all UNIF chunk data are parsed,
 and CRC mismatches and duplicate ROM banks are reported as validation errors.
 
+### NES / Famicom sound rip in NSF format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Header signature
+- **File Extensions**: `.nsf`
+- **Format ID**: `nintendo-entertainment-system-nsf`
+- **Converts From**: None
+
+Versions 1 and 2 expose track information, text fields, playback addresses and timing, region and expansion
+audio flags, banks, and program size. Version 2 metadata after the program is left in the original file.
+
+[NESdev NSF specification](https://www.nesdev.org/wiki/NSF) and [NSF2 specification](https://www.nesdev.org/wiki/NSF2).
+
+### NES / Famicom sound rip in NSFe format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Header and chunk structure
+- **File Extensions**: `.nsfe`
+- **Format ID**: `nintendo-entertainment-system-nsfe`
+- **Converts From**: None
+
+Requires INFO before DATA and a terminating NEND chunk. FRIT reports track counts, entry points, region and
+expansion audio flags, program size, and text from auth and tlbl chunks up to 1 MiB each.
+
+[NESdev NSFe specification](https://www.nesdev.org/wiki/NSFe).
+
 ## `nintendo_pokemon_mini` plugin
 
 ### Nintendo Pokémon Mini cartridge dump
@@ -471,6 +524,32 @@ the file, requires the reset vector to point to a location between 0x8000 and 0x
 header to be greater than or equal to the actual file size minus the copier header, and requires the specified ROM and
 RAM sizes to be no larger than 16 MiB each. ROMs must be exactly 512 bytes larger than an exact multiple of 8 kiB
 between 32 kiB and 16 MiB in size. Filename structure and most header fields are parsed.
+
+### Super NES sound rip in SNSF format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Header and section bounds
+- **File Extensions**: `.minisnsf`, `.snsf`, `.snsflib`
+- **Format ID**: `super-nintendo-entertainment-system-snsf`
+- **Converts From**: None
+
+Uses Portable Sound Format version byte 0x23. Section sizes and the compressed program CRC are reported. Tags
+up to 1 MiB are parsed. Program data remains compressed and library references are reported as tags.
+
+### Super NES sound rip in SPC format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Header signature and size
+- **File Extensions**: `.spc`
+- **Format ID**: `super-nintendo-entertainment-system-spc`
+- **Converts From**: None
+
+Identifies version 0.30 SPC700 snapshots. FRIT reports CPU registers and the title, game, dumper, and comment
+fields shared by the text and binary ID666 layouts. Optional extended metadata remains in the original file.
+
+[SPC format reference](https://github.com/bazz1tv/snestracker/blob/master/doc/SPC_FILE_FORMAT/SPCFormat.txt).
 
 ## `nintendo_virtual_boy` plugin
 

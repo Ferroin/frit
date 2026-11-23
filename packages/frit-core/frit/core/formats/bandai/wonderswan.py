@@ -16,6 +16,7 @@ import re
 from typing import TYPE_CHECKING
 lazy import os
 
+from .._helpers.sound import SoundHeader, SoundRip
 from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
@@ -23,17 +24,19 @@ from ...rom.hash import LibRetroCRC, RAFullMD5
 from ...rom.header.core import BaseHeader, FixedHeader
 from ...rom.header.data import HeaderDataMeta, validate_not_unknown, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
+lazy from ...rom.header.exceptions import BadHeader
 lazy from ...types.format import FormatMatch
 lazy from ...util import file_size
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
-    from typing import Final
+    from typing import Final, Self
 
     from ...file import FileObjectInfo
     from ...rom.header.core import VariableHeader
     from ...rom.header.data import ValidationStatus
     from ...types.file import ROBinary
+    from ...types.info import InfoDict
 
 WONDERSWAN_HEADER_REGEX: Final = re.compile(rb'''
 \xea                # Opcode of the far jump to the entry point
@@ -473,8 +476,33 @@ class WonderSwanColor(
         return _match_console(cls, WonderSwan, True, headers, file, result)
 
 
+class WSRHeader(SoundHeader, name='WSR footer', signature=b'WSRF', size=0x20, offset=-0x20):
+    '''Footer of a WonderSwan sound rip.'''
+    __slots__ = ()
+
+    def _parse_metadata(self: Self, _file: ROBinary, size: int) -> InfoDict:
+        if size == 0x20:
+            raise BadHeader('WSR is missing its program data')
+
+        return {'first_track': self.raw[5], 'program_size': self.offset}
+
+
+class WonderSwanWSR(
+    SoundRip,
+    name='Bandai WonderSwan WSR Sound Rip',
+    id='bandai-wonderswan-wsr',
+    file_extensions=frozenset({'.wsr'}),
+    platform=Platform.BANDAI_WONDERSWAN,
+    headers=(WSRHeader,),
+    file_size=FileSizeConstraint(minimum=0x21),
+):
+    '''Bandai WonderSwan WSR Sound Rip.'''
+    __slots__ = ()
+
+
 #: The formats provided by this module, in the order they are registered.
 FORMATS: Final = (
     WonderSwan,
     WonderSwanColor,
+    WonderSwanWSR,
 )

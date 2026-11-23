@@ -74,6 +74,20 @@ The copier header does not have a reliably consistent structure, so it is only d
 exactly 512 bytes more than a size that would be valid for raw card dumps. Filename structure is always parsed, copier
 header structure is only parsed if it appears to be meaningful.
 
+### NEC PC Engine sound rip in HES format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Header and data records
+- **File Extensions**: `.hes`
+- **Format ID**: `nec-pc-engine-hes`
+- **Converts From**: None
+
+The version 0 header gives the initial track, playback entry point, and bank registers. FRIT reads the load
+address and size of every DATA record.
+
+[Game Music Emu HES reader](https://github.com/libgme/game-music-emu/blob/master/gme/Hes_Emu.cpp).
+
 ## `nec_pcecd` plugin
 
 ### NEC CD-ROM² / TurboGrafx-CD disc image in BIN/CUE format

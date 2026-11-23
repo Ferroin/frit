@@ -21,6 +21,7 @@ import re
 from typing import TYPE_CHECKING
 lazy import hashlib
 
+from .._helpers.sound import SoundHeader, SoundRip
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia
 from ...rom.convert import ROMConverter
@@ -29,11 +30,13 @@ from ...rom.hash import FullHash, LibRetroCRC
 from ...rom.header.core import BaseHeader, FixedHeader
 from ...rom.header.data import HeaderDataMeta
 from ...rom.header.fields import FieldType, HeaderFieldMeta
+lazy from ...rom.header.exceptions import BadHeader
 
 if TYPE_CHECKING:
     from typing import Final, Self
 
     from ...types.file import ROBinary
+    from ...types.info import InfoDict, InfoProp
 
 PCE_PLATFORM: Final = Platform.NEC_PC_ENGINE
 SGX_PLATFORM: Final = Platform.NEC_PC_ENGINE_SUPERGRAFX
@@ -410,10 +413,60 @@ SUPERGRAFX: Final = CompoundROMFormat(
 )
 
 
+class HESHeader(SoundHeader, name='HES header', signature=b'HESM', size=0x10):
+    '''HuC6280 playback header and memory load records.'''
+    __slots__ = ()
+
+    def _parse_metadata(self: Self, file: ROBinary, size: int) -> InfoDict:
+        if self.raw[4] != 0:
+            raise BadHeader('Unsupported HES version')
+
+        records: list[InfoProp] = []
+        offset = 0x10
+        while offset < size:
+            file.seek(offset)
+            record = file.read(0x10)
+            if len(record) != 0x10 or record[:4] != b'DATA':
+                raise BadHeader('Invalid HES DATA record header')
+
+            data_size = int.from_bytes(record[0x04:0x08], 'little')
+            address = int.from_bytes(record[0x08:0x0C], 'little')
+            offset += 0x10 + data_size
+            if offset > size:
+                raise BadHeader('Truncated HES DATA record')
+
+            records.append(frozendict({'address': address, 'size': data_size}))
+
+        if not records:
+            raise BadHeader('Missing HES DATA record')
+
+        return {
+            'version': self.raw[4],
+            'first_track': self.raw[5],
+            'init_address': int.from_bytes(self.raw[0x06:0x08], 'little'),
+            'bank_registers': tuple(self.raw[0x08:0x10]),
+            'data_records': tuple(records),
+        }
+
+
+class PCEngineHES(
+    SoundRip,
+    name='NEC PC Engine HES Sound Rip',
+    id='nec-pc-engine-hes',
+    file_extensions=frozenset({'.hes'}),
+    platform=PCE_PLATFORM,
+    headers=(HESHeader,),
+    file_size=FileSizeConstraint(minimum=0x20),
+):
+    '''NEC PC Engine HES Sound Rip.'''
+    __slots__ = ()
+
+
 #: The formats provided by this module, in the order they are registered.
 FORMATS: Final = (
     PC_ENGINE,
     PCEngineHeadered,
+    PCEngineHES,
     PCEngineRaw,
     SUPERGRAFX,
     SuperGrafxHeadered,

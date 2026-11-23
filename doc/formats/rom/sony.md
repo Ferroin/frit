@@ -137,6 +137,18 @@ DEFLATE-compressed 2352-byte sectors are decoded using the track table. Audio tr
 with data tracks. The first disc supplies boot metadata, and subsequent discs expose their data and filesystems in
 package order.
 
+### Sony PlayStation sound rip in PSF format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Header and section bounds
+- **File Extensions**: `.minipsf`, `.minipsf1`, `.psf`, `.psf1`, `.psf1lib`, `.psflib`
+- **Format ID**: `sony-playstation-1-psf`
+- **Converts From**: None
+
+Uses Portable Sound Format version byte 0x01. Section sizes and the compressed program CRC are reported. Tags
+up to 1 MiB are parsed. Program data remains compressed and library references are reported as tags.
+
 ## `sony_ps2` plugin
 
 ### Sony PlayStation 2 disc image in BIN/CUE format

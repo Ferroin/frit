@@ -2602,22 +2602,28 @@
    "nintendo-fds-qd-tnes",
    "nintendo-gameboy-cgb-unsupported",
    "nintendo-gameboy-color",
+   "nintendo-gameboy-gbs",
    "nintendo-gamecube-ciso",
    "nintendo-gamecube-gcz",
    "nintendo-gamecube-iso",
    "nintendo-gamecube-rvz",
    "nintendo-gamecube-wia",
    "nintendo-gameboy-advance",
+   "nintendo-gameboy-advance-gsf",
    "nintendo-64-64dd",
    "nintendo-64-byte-swapped",
    "nintendo-64-little-endian",
    "nintendo-64-native",
    "nintendo-entertainment-system-ines",
+   "nintendo-entertainment-system-nsf",
+   "nintendo-entertainment-system-nsfe",
    "nintendo-entertainment-system-raw",
    "nintendo-entertainment-system-tnes",
    "nintendo-entertainment-system-unif",
    "nintendo-pokemon-mini",
    "super-nintendo-entertainment-system-raw",
+   "super-nintendo-entertainment-system-snsf",
+   "super-nintendo-entertainment-system-spc",
    "super-nintendo-entertainment-system-swc",
    "nintendo-satellaview-raw",
    "nintendo-satellaview-swc",
@@ -2634,6 +2640,7 @@
    "bandai-sufami-turbo-raw",
    "bandai-wonderswan",
    "bandai-wonderswan-color",
+   "bandai-wonderswan-wsr",
    "coleco-colecovision",
    "elektor-tv-games-computer",
    "emerson-arcadia2001",
@@ -2641,6 +2648,7 @@
    "fairchild-channel-f-raw",
    "unknown-chd",
    "unknown-iso9660",
+   "unknown-portable-sound-format",
    "fujitsu-fm-towns-d88",
    "fujitsu-fm-towns-hdm",
    "gce-vectrex",
@@ -2656,6 +2664,7 @@
    "sony-playstation-1-iso",
    "sony-playstation-1-nrg",
    "sony-playstation-1-pbp",
+   "sony-playstation-1-psf",
    "sony-playstation-2-chd",
    "sony-playstation-2-chd-cd",
    "sony-playstation-2-cso",
@@ -2675,6 +2684,7 @@
    "microsoft-msx-hdd",
    "nec-pc-88-d88",
    "nec-pc-engine-copier",
+   "nec-pc-engine-hes",
    "nec-pc-engine-raw",
    "nec-supergrafx-copier",
    "nec-supergrafx-raw",
@@ -2700,6 +2710,7 @@
    "sega-saturn-chd",
    "sega-saturn-iso",
    "sega-saturn-nrg",
+   "sega-saturn-ssf",
    "sega-sg-1000",
    "sega-game-gear",
    "sega-master-system-legacy",
@@ -2751,6 +2762,12 @@
    "media-umd-video-iso"
   ],
   "extensions": {
+   ".2sf": [
+    "unknown-portable-sound-format"
+   ],
+   ".2sflib": [
+    "unknown-portable-sound-format"
+   ],
    ".32x": [
     "sega-32x"
    ],
@@ -2932,6 +2949,12 @@
    ".do": [
     "apple-ii-dos-order"
    ],
+   ".dsf": [
+    "unknown-portable-sound-format"
+   ],
+   ".dsflib": [
+    "unknown-portable-sound-format"
+   ],
    ".dsi": [
     "nintendo-dsi-decrypted",
     "nintendo-dsi-decrypted-supercard",
@@ -2970,6 +2993,9 @@
     "nintendo-gameboy-cgb-supported",
     "nintendo-gameboy-color"
    ],
+   ".gbs": [
+    "nintendo-gameboy-gbs"
+   ],
    ".gcz": [
     "nintendo-gamecube-gcz",
     "nintendo-wii-gcz"
@@ -2984,8 +3010,19 @@
    ".gg": [
     "sega-game-gear"
    ],
+   ".gsf": [
+    "nintendo-gameboy-advance-gsf",
+    "unknown-portable-sound-format"
+   ],
+   ".gsflib": [
+    "nintendo-gameboy-advance-gsf",
+    "unknown-portable-sound-format"
+   ],
    ".hdm": [
     "fujitsu-fm-towns-hdm"
+   ],
+   ".hes": [
+    "nec-pc-engine-hes"
    ],
    ".hex": [
     "arduboy-arduboy-fx-hex",
@@ -3065,6 +3102,44 @@
    ".mini": [
     "nintendo-pokemon-mini"
    ],
+   ".mini2sf": [
+    "unknown-portable-sound-format"
+   ],
+   ".minidsf": [
+    "unknown-portable-sound-format"
+   ],
+   ".minigsf": [
+    "nintendo-gameboy-advance-gsf",
+    "unknown-portable-sound-format"
+   ],
+   ".minincsf": [
+    "unknown-portable-sound-format"
+   ],
+   ".minipsf": [
+    "unknown-portable-sound-format",
+    "sony-playstation-1-psf"
+   ],
+   ".minipsf1": [
+    "unknown-portable-sound-format",
+    "sony-playstation-1-psf"
+   ],
+   ".minipsf2": [
+    "unknown-portable-sound-format"
+   ],
+   ".miniqsf": [
+    "unknown-portable-sound-format"
+   ],
+   ".minisnsf": [
+    "super-nintendo-entertainment-system-snsf",
+    "unknown-portable-sound-format"
+   ],
+   ".minissf": [
+    "unknown-portable-sound-format",
+    "sega-saturn-ssf"
+   ],
+   ".miniusf": [
+    "unknown-portable-sound-format"
+   ],
    ".mx1": [
     "microsoft-msx-cartridge"
    ],
@@ -3075,6 +3150,12 @@
     "nintendo-64-byte-swapped",
     "nintendo-64-little-endian",
     "nintendo-64-native"
+   ],
+   ".ncsf": [
+    "unknown-portable-sound-format"
+   ],
+   ".ncsflib": [
+    "unknown-portable-sound-format"
    ],
    ".ndd": [
     "nintendo-64-64dd"
@@ -3134,6 +3215,12 @@
     "snk-neo-geo-cd-nrg",
     "3do-3do-nrg"
    ],
+   ".nsf": [
+    "nintendo-entertainment-system-nsf"
+   ],
+   ".nsfe": [
+    "nintendo-entertainment-system-nsfe"
+   ],
    ".o2": [
     "magnavox-odyssey2"
    ],
@@ -3159,9 +3246,37 @@
    ".po": [
     "apple-ii-prodos-order"
    ],
+   ".psf": [
+    "unknown-portable-sound-format",
+    "sony-playstation-1-psf"
+   ],
+   ".psf1": [
+    "unknown-portable-sound-format",
+    "sony-playstation-1-psf"
+   ],
+   ".psf1lib": [
+    "unknown-portable-sound-format",
+    "sony-playstation-1-psf"
+   ],
+   ".psf2": [
+    "unknown-portable-sound-format"
+   ],
+   ".psf2lib": [
+    "unknown-portable-sound-format"
+   ],
+   ".psflib": [
+    "unknown-portable-sound-format",
+    "sony-playstation-1-psf"
+   ],
    ".qd": [
     "nintendo-fds-qd",
     "nintendo-fds-qd-tnes"
+   ],
+   ".qsf": [
+    "unknown-portable-sound-format"
+   ],
+   ".qsflib": [
+    "unknown-portable-sound-format"
    ],
    ".ri": [
     "microsoft-msx-cartridge"
@@ -3218,6 +3333,17 @@
     "sega-master-system-legacy",
     "sega-master-system-modern"
    ],
+   ".snsf": [
+    "super-nintendo-entertainment-system-snsf",
+    "unknown-portable-sound-format"
+   ],
+   ".snsflib": [
+    "super-nintendo-entertainment-system-snsf",
+    "unknown-portable-sound-format"
+   ],
+   ".spc": [
+    "super-nintendo-entertainment-system-spc"
+   ],
    ".srl": [
     "nintendo-ds-decrypted",
     "nintendo-ds-decrypted-supercard",
@@ -3225,6 +3351,14 @@
     "nintendo-dsi-decrypted-supercard",
     "nintendo-dsi-digital-decrypted",
     "nintendo-dsi-digital-decrypted-supercard"
+   ],
+   ".ssf": [
+    "unknown-portable-sound-format",
+    "sega-saturn-ssf"
+   ],
+   ".ssflib": [
+    "unknown-portable-sound-format",
+    "sega-saturn-ssf"
    ],
    ".st": [
     "bandai-sufami-turbo-copier",
@@ -3281,6 +3415,12 @@
    ".unif": [
     "nintendo-entertainment-system-unif"
    ],
+   ".usf": [
+    "unknown-portable-sound-format"
+   ],
+   ".usflib": [
+    "unknown-portable-sound-format"
+   ],
    ".uze": [
     "uzebox-uzebox"
    ],
@@ -3314,6 +3454,9 @@
    ],
    ".wsc": [
     "bandai-wonderswan-color"
+   ],
+   ".wsr": [
+    "bandai-wonderswan-wsr"
    ],
    ".xml": [
     "bizhawk-multidisk"
@@ -3370,23 +3513,29 @@
    "nintendo-gameboy-cgb-supported",
    "nintendo-gameboy-cgb-unsupported",
    "nintendo-gameboy-color",
+   "nintendo-gameboy-gbs",
    "nintendo-gamecube-ciso",
    "nintendo-gamecube-gcz",
    "nintendo-gamecube-iso",
    "nintendo-gamecube-rvz",
    "nintendo-gamecube-wia",
    "nintendo-gameboy-advance",
+   "nintendo-gameboy-advance-gsf",
    "nintendo-64-64dd",
    "nintendo-64-byte-swapped",
    "nintendo-64-little-endian",
    "nintendo-64-native",
    "nintendo-entertainment-system-ines",
    "nintendo-entertainment-system-nes2.0",
+   "nintendo-entertainment-system-nsf",
+   "nintendo-entertainment-system-nsfe",
    "nintendo-entertainment-system-raw",
    "nintendo-entertainment-system-tnes",
    "nintendo-entertainment-system-unif",
    "nintendo-pokemon-mini",
    "super-nintendo-entertainment-system-raw",
+   "super-nintendo-entertainment-system-snsf",
+   "super-nintendo-entertainment-system-spc",
    "super-nintendo-entertainment-system-swc",
    "nintendo-satellaview-raw",
    "nintendo-satellaview-swc",
@@ -3403,6 +3552,7 @@
    "bandai-sufami-turbo-raw",
    "bandai-wonderswan",
    "bandai-wonderswan-color",
+   "bandai-wonderswan-wsr",
    "coleco-colecovision",
    "elektor-tv-games-computer",
    "emerson-arcadia2001",
@@ -3416,6 +3566,7 @@
    "unknown-nrg",
    "unknown-toc",
    "unknown-udf",
+   "unknown-portable-sound-format",
    "fujitsu-fm-towns-d88",
    "fujitsu-fm-towns-hdm",
    "gce-vectrex",
@@ -3494,6 +3645,7 @@
    "sony-playstation-1-mds",
    "sony-playstation-1-nrg",
    "sony-playstation-1-pbp",
+   "sony-playstation-1-psf",
    "sony-playstation-1-toc",
    "sony-playstation-2-ccd",
    "sony-playstation-2-chd",
@@ -3524,6 +3676,7 @@
    "microsoft-msx-hdd",
    "nec-pc-88-d88",
    "nec-pc-engine-copier",
+   "nec-pc-engine-hes",
    "nec-pc-engine-raw",
    "nec-supergrafx-copier",
    "nec-supergrafx-raw",
@@ -3575,6 +3728,7 @@
    "sega-saturn-iso",
    "sega-saturn-mds",
    "sega-saturn-nrg",
+   "sega-saturn-ssf",
    "sega-saturn-toc",
    "sega-sg-1000",
    "sega-game-gear",

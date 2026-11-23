@@ -488,6 +488,18 @@ The image must hold only track 1, as a sequence of 2048-byte sectors without sec
 The same fields as for BIN/CUE images are parsed. A majority of commercial Sega Saturn game discs utilized multiple
 tracks, and this format cannot represent those discs accurately.
 
+### Sega Saturn sound rip in SSF format
+
+- **Supported**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Header and section bounds
+- **File Extensions**: `.minissf`, `.ssf`, `.ssflib`
+- **Format ID**: `sega-saturn-ssf`
+- **Converts From**: None
+
+Uses Portable Sound Format version byte 0x11. Section sizes and the compressed program CRC are reported. Tags
+up to 1 MiB are parsed. Program data remains compressed and library references are reported as tags.
+
 ## `sega_sg1k` plugin
 
 ### Sega SG-1000 / SC-3000 raw cartridge dump

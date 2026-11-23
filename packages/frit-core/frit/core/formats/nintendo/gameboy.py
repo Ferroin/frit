@@ -10,6 +10,7 @@ from enum import Flag, FlagBoundary, StrEnum, auto
 from typing import TYPE_CHECKING
 lazy import struct
 
+from .._helpers.sound import SoundHeader, SoundRip, sound_text
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
@@ -19,14 +20,16 @@ from ...rom.header.data import HeaderDataMeta, ValidationStatus, parse_ascii, va
 from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...types.cache import Cache
 lazy from ...file import FileObjectInfo, FileSource, file_source
+lazy from ...rom.header.exceptions import BadHeader
 lazy from ...types.format import FormatMatch
 lazy from ...util import file_size
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
-    from typing import Final
+    from typing import Final, Self
 
     from ...types.file import ROBinary
+    from ...types.info import InfoDict
 
 _LOGGER: Final = logging.getLogger(__name__)
 
@@ -669,10 +672,49 @@ def __getattr__(name: str) -> CompoundROMFormat:
     raise AttributeError(f'module {__name__!r} has no attribute {name!r}')
 
 
+class GBSHeader(SoundHeader, name='GBS header', signature=b'GBS\x01', size=0x70):
+    '''Game Boy sound program header.'''
+    __slots__ = ()
+
+    def _parse_metadata(self: Self, _file: ROBinary, size: int) -> InfoDict:
+        track_count, first_track = self.raw[0x04:0x06]
+        if not 1 <= first_track <= track_count or size == 0x70:
+            raise BadHeader('Invalid GBS track range or missing program data')
+
+        return {
+            'version': self.raw[3],
+            'track_count': track_count,
+            'first_track': first_track,
+            'load_address': int.from_bytes(self.raw[0x06:0x08], 'little'),
+            'init_address': int.from_bytes(self.raw[0x08:0x0A], 'little'),
+            'play_address': int.from_bytes(self.raw[0x0A:0x0C], 'little'),
+            'stack_pointer': int.from_bytes(self.raw[0x0C:0x0E], 'little'),
+            'timer_modulo': self.raw[0x0E],
+            'timer_control': self.raw[0x0F],
+            'title': sound_text(self.raw[0x10:0x30]),
+            'artist': sound_text(self.raw[0x30:0x50]),
+            'copyright': sound_text(self.raw[0x50:0x70]),
+        }
+
+
+class GameBoyGBS(
+    SoundRip,
+    name='Nintendo Game Boy GBS Sound Rip',
+    id='nintendo-gameboy-gbs',
+    file_extensions=frozenset({'.gbs'}),
+    platform=Platform.NINTENDO_GAME_BOY,
+    headers=(GBSHeader,),
+    file_size=FileSizeConstraint(minimum=0x71),
+):
+    '''Nintendo Game Boy GBS Sound Rip.'''
+    __slots__ = ()
+
+
 #: The formats provided by this module, in the order they are registered.
 FORMATS: Final = (
     GAME_BOY,
     GameBoyCGBSupported,
     GameBoyCGBUnsupported,
     GameBoyColor,
+    GameBoyGBS,
 )
