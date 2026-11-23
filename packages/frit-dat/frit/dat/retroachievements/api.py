@@ -30,6 +30,7 @@ from typing import TYPE_CHECKING
 lazy import json
 lazy import time
 
+lazy from collections import deque
 lazy from contextlib import ExitStack
 lazy from datetime import UTC
 lazy from email.utils import parsedate_to_datetime
@@ -44,15 +45,28 @@ from frit.core.types.info import ObjectInfo
 from frit.core.version import VERSION
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator, Mapping
+    from collections.abc import Callable, Generator, Iterable, Iterator, Mapping
+    from contextlib import AbstractContextManager
     from typing import Final, Self
+
+    from niquests import Response
 
     from frit.core.types.info import InfoDict
 
 type Transport = Callable[[str, Mapping[str, str]], bytes]
 '''A function performing an HTTP GET request of a path, with query string, on the API host with the given headers, returning the body.
 
-   Transports raise RetroAchievementsError for failed requests.'''
+   Transports raise RetroAchievementsError for failed requests. A transport
+   that can pipeline requests also has a `pipeline` method, which returns a
+   context manager providing a Pipeline that is only used while it is
+   open, and only by the thread that opened it.'''
+
+type Pipeline = Callable[[str, Mapping[str, str]], Callable[[], bytes]]
+'''A function starting a request like a Transport, returning a function that waits for the response and returns its body.
+
+   The responses of the requests started through a pipeline are waited for
+   in the order the requests were started. Either function may raise
+   RetroAchievementsError for failed requests.'''
 
 _LOGGER: Final = logging.getLogger(__name__)
 
@@ -64,6 +78,7 @@ DEFAULT_CONCURRENCY: Final = 4
 DEFAULT_REQUEST_RATE: Final = 4
 MAX_REQUEST_RATE: Final = 64
 _MAX_RETRIES: Final = 5
+_HEADERS: Final = frozendict({'User-Agent': USER_AGENT, 'Accept': 'application/json'})
 
 
 class RetroAchievementsError(FRITException):
@@ -176,31 +191,75 @@ def _objects(value: object, what: str) -> list[Mapping[str, object]]:
     return value
 
 
-def _https_transport(timeout: float, *, base_url: str = f'https://{API_HOST}') -> Transport:
-    '''Create a transport performing requests to `base_url` with niquests.
+class _HTTPTransport:
+    '''A transport performing requests to `base_url` with niquests, as created by _https_transport().'''
+    __slots__ = ('__base_url', '__session', '__timeout')
 
-       The requests share one session, so that connections are reused, and
-       redirects are not followed, so that the API key cannot be sent to
-       another host. Error messages never include the query string.'''
-    session = Session(base_url=base_url, timeout=timeout, allow_incoming_cookies=False)
+    def __init__(self: Self, timeout: float, base_url: str) -> None:
+        self.__base_url = base_url
+        self.__timeout = timeout
+        self.__session = self.__open(multiplexed=False)
 
-    def transport(path: str, headers: Mapping[str, str]) -> bytes:
+    def __open(self: Self, *, multiplexed: bool) -> Session:
+        return Session(base_url=self.__base_url, timeout=self.__timeout, multiplexed=multiplexed, allow_incoming_cookies=False)
+
+    @staticmethod
+    @contextmanager
+    def __errors(path: str) -> Iterator[None]:
+        '''Raise RetroAchievementsError for failed requests, describing them without the query string, which holds the API key.'''
         try:
-            with session.get(path, headers=dict(headers), allow_redirects=False) as response:
-                if response.status_code == 429:
-                    raise _RateLimited(response.headers.get('Retry-After'))
-                if response.status_code != 200:
-                    raise RetroAchievementsError(
-                        f'RetroAchievements returned HTTP status {response.status_code} {response.reason}')
-                return response.content or b''
+            yield
         except RequestException as exc:
-            # niquests includes the URL in its errors, so the query, which holds the API key, is removed from the
-            # message, and the error is not chained, so that it is not shown with the message.
             endpoint, _, query = path.partition('?')
             message = str(exc).replace(path, endpoint).replace(query, '<query hidden>') if query else str(exc)
+            # niquests includes the URL in its errors, so the error is not chained, which would show it with the message.
             raise RetroAchievementsError(f'Request to RetroAchievements failed: {message}') from None
 
-    return transport
+    @classmethod
+    def __start(cls: type[Self], session: Session, path: str, headers: Mapping[str, str]) -> Callable[[], bytes]:
+        '''Start a request, returning a function that waits for the response, as for Pipeline.'''
+        with cls.__errors(path):
+            response = session.get(path, headers=dict(headers), allow_redirects=False)
+
+        def result() -> bytes:
+            # Responses of multiplexed sessions are only received here.
+            with cls.__errors(path):
+                return cls.__body(response)
+
+        return result
+
+    @staticmethod
+    def __body(response: Response) -> bytes:
+        '''Wait for a response and return its body.'''
+        with response:
+            if response.status_code == 429:
+                raise _RateLimited(response.headers.get('Retry-After'))
+            if response.status_code != 200:
+                raise RetroAchievementsError(f'RetroAchievements returned HTTP status {response.status_code} {response.reason}')
+            return response.content or b''
+
+    def __call__(self: Self, path: str, headers: Mapping[str, str]) -> bytes:
+        return self.__start(self.__session, path, headers)()
+
+    @contextmanager
+    def pipeline(self: Self) -> Iterator[Pipeline]:
+        '''Provide a Pipeline sending requests through its own session, which is closed when the context exits.
+
+           The session multiplexes the requests over one connection when the
+           server supports HTTP/2 or later, and otherwise waits for each
+           response before the next request is sent.'''
+        with self.__open(multiplexed=True) as session:
+            yield lambda path, headers: self.__start(session, path, headers)
+
+
+def _https_transport(timeout: float, *, base_url: str = f'https://{API_HOST}') -> Transport:
+    '''Create a transport performing requests to `base_url` with niquests, which can pipeline requests.
+
+       Requests made outside of pipelines share one session, so that
+       connections are reused. Redirects are not followed, so that the API
+       key cannot be sent to another host, and error messages never include
+       the query string.'''
+    return _HTTPTransport(timeout, base_url)
 
 
 class RateLimiter:
@@ -246,16 +305,23 @@ class RateLimiter:
 
     @staticmethod
     @contextmanager
-    def _slots(limiters: tuple[RateLimiter, ...]) -> Iterator[None]:
-        '''Reserve capacity and admit a request once every limiter allows it.'''
+    def _slots(limiters: tuple[RateLimiter, ...], *, blocking: bool = True) -> Iterator[bool]:
+        '''Reserve capacity and admit a request once every limiter allows it.
+
+           If `blocking` is False and the capacity is not available, nothing
+           is reserved and the context yields False instead of True.'''
         if not limiters:
-            yield
+            yield True
             return
 
         # The client keeps limiters in lock order, including when they are shared across clients.
         with ExitStack() as slots:
             for limiter in limiters:
-                slots.enter_context(limiter.__semaphore)
+                if not limiter.__semaphore.acquire(blocking=blocking):
+                    slots.close()
+                    yield False
+                    return
+                slots.callback(limiter.__semaphore.release)
 
             while True:
                 with ExitStack() as locks:
@@ -272,7 +338,7 @@ class RateLimiter:
 
                 limiters[latest].__sleep(delay)
 
-            yield
+            yield True
 
     def wrap(self: Self, transport: Transport, /) -> Transport:
         '''Return a transport making requests through `transport` within the limits.'''
@@ -323,34 +389,104 @@ class RetroAchievementsClient:
             client.__limiters = self.__limiters
         return client
 
-    def __fetch(self: Self, path: str, headers: Mapping[str, str]) -> bytes:
+    def __retry_delay(self: Self, exc: _RateLimited, attempt: int) -> float:
+        '''Defer the limiters after a rate-limited attempt, returning the delay, or raise `exc` if no retries are left.'''
+        delay = _retry_delay(exc.retry_after, attempt)
+        for limiter in self.__limiters:
+            limiter._defer(delay)
+        if attempt == _MAX_RETRIES:
+            raise exc
+        return delay
+
+    def __wait(self: Self, delay: float) -> None:
+        '''Wait before a retry when no limiter delays it.'''
+        if not self.__limiters and delay:
+            time.sleep(delay)
+
+    def __fetch(self: Self, path: str, headers: Mapping[str, str], attempt: int = 0) -> bytes:
         '''Retry rate-limited requests, admitting each attempt through the same limiters.'''
-        attempt = 0
         while True:
             with RateLimiter._slots(self.__limiters):
                 try:
                     return self.__transport(path, headers)
                 except _RateLimited as exc:
-                    delay = _retry_delay(exc.retry_after, attempt)
-                    for limiter in self.__limiters:
-                        limiter._defer(delay)
-                    if attempt == _MAX_RETRIES:
-                        raise
+                    delay = self.__retry_delay(exc, attempt)
 
-            if not self.__limiters and delay:
-                time.sleep(delay)
+            self.__wait(delay)
             attempt += 1
 
-    def request(self: Self, endpoint: str, /, **params: int | str) -> object:
-        '''Request an endpoint, such as `API_GetGameList.php`, with the given query parameters, returning the decoded JSON response.'''
-        query = urlencode({**params, 'y': self.__api_key})
-        _LOGGER.debug(f'Requesting {endpoint} from RetroAchievements with {params}')
-        body = self.__fetch(f'{API_PATH}{endpoint}?{query}', {'User-Agent': USER_AGENT, 'Accept': 'application/json'})
+    def __fetch_pipelined(self: Self, paths: Iterable[str], headers: Mapping[str, str], window: int) -> Generator[bytes]:
+        '''Yield the response bodies of `paths` in order, pipelining up to `window` requests where possible.
 
+           Each pipelined request holds the capacity of the limiters until its
+           response is read, and a request waits for the oldest response
+           instead of blocking when capacity is not available, so that
+           pipelines sharing limiters cannot wait for each other. Rate-limited
+           requests are retried as by __fetch() once they are the oldest.'''
+        pipeline: Callable[[], AbstractContextManager[Pipeline]] | None = getattr(self.__transport, 'pipeline', None)
+        if pipeline is None or window < 2:
+            yield from (self.__fetch(path, headers) for path in paths)
+            return
+
+        def finish(path: str, result: Callable[[], bytes], slots: ExitStack) -> bytes:
+            with slots:
+                try:
+                    return result()
+                except _RateLimited as exc:
+                    delay = self.__retry_delay(exc, 0)
+
+            self.__wait(delay)
+            return self.__fetch(path, headers, 1)
+
+        pending: deque[tuple[str, Callable[[], bytes], ExitStack]] = deque()
+        with pipeline() as start:
+            try:
+                for path in paths:
+                    while True:
+                        if len(pending) < window:
+                            slots = ExitStack()
+                            if slots.enter_context(RateLimiter._slots(self.__limiters, blocking=not pending)):
+                                break
+                            slots.close()
+                        yield finish(*pending.popleft())
+
+                    with slots:
+                        pending.append((path, start(path, headers), slots.pop_all()))
+
+                while pending:
+                    yield finish(*pending.popleft())
+            finally:
+                for _, _, slots in pending:
+                    slots.close()
+
+    def __path(self: Self, endpoint: str, params: Mapping[str, int | str]) -> str:
+        _LOGGER.debug(f'Requesting {endpoint} from RetroAchievements with {params}')
+        return f'{API_PATH}{endpoint}?{urlencode({**params, 'y': self.__api_key})}'
+
+    @staticmethod
+    def __decode(endpoint: str, body: bytes) -> object:
         try:
             return json.loads(body)
         except ValueError as exc:
             raise RetroAchievementsError(f'Invalid JSON returned by {endpoint}') from exc
+
+    def request(self: Self, endpoint: str, /, **params: int | str) -> object:
+        '''Request an endpoint, such as `API_GetGameList.php`, with the given query parameters, returning the decoded JSON response.'''
+        return self.__decode(endpoint, self.__fetch(self.__path(endpoint, params), _HEADERS))
+
+    def request_many(self: Self, endpoint: str, params: Iterable[Mapping[str, int | str]], /, *, window: int) -> Generator[object]:
+        '''Request an endpoint once for each set of query parameters, yielding the decoded JSON responses in order.
+
+           Up to `window` requests are pipelined when the transport supports
+           it, while the limits of the client still apply; otherwise the
+           requests are made one at a time. Requests are only started as the
+           responses are consumed, and closing the iterator abandons any that
+           are still outstanding.'''
+        bodies = self.__fetch_pipelined((self.__path(endpoint, item) for item in params), _HEADERS, window)
+        try:
+            yield from (self.__decode(endpoint, body) for body in bodies)
+        finally:
+            bodies.close()
 
     def consoles(self: Self, *, active_only: bool = False, game_systems_only: bool = True) -> tuple[Console, ...]:
         '''List the RetroAchievements consoles, optionally only active ones, and by default only game systems.'''
@@ -386,18 +522,30 @@ class RetroAchievementsClient:
 
     def game_hashes(self: Self, game_id: int, /) -> tuple[GameHash, ...]:
         '''List the hashes linked to a game, with their details.'''
-        response = self.request('API_GetGameHashes.php', i=game_id)
-        results = response.get('Results') if isinstance(response, dict) else None
+        return _game_hashes(self.request('API_GetGameHashes.php', i=game_id))
 
-        return tuple(
-            GameHash(
-                md5=_field(item, 'MD5', str).lower(),
-                name=_optional(item, 'Name'),
-                labels=_strings(item.get('Labels') or [], 'Labels'),
-                patch_url=_optional(item, 'PatchUrl'),
-            )
-            for item in _objects(results, 'game hashes')
+    def game_hashes_many(self: Self, game_ids: Iterable[int], /, *, window: int = DEFAULT_CONCURRENCY) -> Generator[tuple[GameHash, ...]]:
+        '''List the hashes linked to each game, as for game_hashes(), pipelining the requests as for request_many().'''
+        responses = self.request_many('API_GetGameHashes.php', ({'i': game_id} for game_id in game_ids), window=window)
+        try:
+            yield from map(_game_hashes, responses)
+        finally:
+            responses.close()
+
+
+def _game_hashes(response: object) -> tuple[GameHash, ...]:
+    '''Decode a response of `API_GetGameHashes.php`.'''
+    results = response.get('Results') if isinstance(response, dict) else None
+
+    return tuple(
+        GameHash(
+            md5=_field(item, 'MD5', str).lower(),
+            name=_optional(item, 'Name'),
+            labels=_strings(item.get('Labels') or [], 'Labels'),
+            patch_url=_optional(item, 'PatchUrl'),
         )
+        for item in _objects(results, 'game hashes')
+    )
 
 
 def _optional(data: Mapping[str, object], key: str) -> str | None:
@@ -425,6 +573,7 @@ __all__: Final = (
     'Console',
     'Game',
     'GameHash',
+    'Pipeline',
     'RateLimiter',
     'RetroAchievementsClient',
     'RetroAchievementsError',

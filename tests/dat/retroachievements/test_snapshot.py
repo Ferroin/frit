@@ -10,7 +10,7 @@ lazy import json
 
 lazy from compression import zstd
 lazy from datetime import UTC, datetime, timedelta, timezone
-lazy from threading import Barrier, Lock
+lazy from threading import Lock
 lazy from types import SimpleNamespace
 
 import pytest
@@ -43,7 +43,7 @@ if TYPE_CHECKING:
 
     from frit.dat.retroachievements.api import RetroAchievementsClient
 
-    from .conftest import FakeAPI
+    from .conftest import FakeAPI, PipelinedAPI
 
 CONSOLE: Final = Console(id=11, name='Master System')
 HIGH: Final = 'f' * 32
@@ -455,32 +455,23 @@ def test_prepare_dump_details(client: RetroAchievementsClient, fake_api: FakeAPI
     assert clock.sleeps == [0.5, 0.5, 0.5]
 
 
-@pytest.mark.parametrize('concurrency, workers', ((None, 4), (2, 2), (8, 4)))
-def test_prepare_dump_parallel_requests(
-    concurrency: int | None, workers: int, api_key: str, fake_api: FakeAPI, clock: _Clock, tmp_path: Path,
+@pytest.mark.parametrize('concurrency, games, peak', ((None, 6, 4), (2, 3, 2), (8, 3, 3), (1, 3, 0)))
+def test_prepare_dump_pipelined_requests(
+    concurrency: int | None, games: int, peak: int, api_key: str, pipelined_api: PipelinedAPI, clock: _Clock, tmp_path: Path,
 ) -> None:
-    '''Hash details MUST overlap within both the request and thread limits, while consoles are processed in order.'''
-    fake_api.responses[('API_GetConsoleIDs.php', None)] = [{'ID': i, 'Name': f'Console {i}'} for i in range(workers)]
-    for i in range(workers):
-        fake_api.responses[('API_GetGameList.php', str(i))] = [
-            {'ID': i * workers + j, 'Title': f'Game {j}', 'Hashes': [LOW]} for j in range(workers)
+    '''Hash details MUST be pipelined within the request limit, without additional threads, while consoles are processed in order.'''
+    pipelined_api.responses[('API_GetConsoleIDs.php', None)] = [{'ID': i, 'Name': f'Console {i}'} for i in range(2)]
+    for i in range(2):
+        pipelined_api.responses[('API_GetGameList.php', str(i))] = [
+            {'ID': i * games + j, 'Title': f'Game {j}', 'Hashes': [LOW]} for j in range(games)
         ]
-        for j in range(workers):
-            fake_api.responses[('API_GetGameHashes.php', str(i * workers + j))] = {'Results': [{'MD5': LOW, 'Name': f'Name {j}'}]}
-
-    barrier = Barrier(workers, timeout=5)
-    lock = Lock()
-
-    def transport(path: str, headers: Mapping[str, str]) -> bytes:
-        if path.startswith('/API/API_GetGameHashes.php'):
-            barrier.wait()
-        with lock:
-            return fake_api(path, headers)
+        for j in range(games):
+            pipelined_api.responses[('API_GetGameHashes.php', str(i * games + j))] = {'Results': [{'MD5': LOW, 'Name': f'Name {j}'}]}
 
     previous = get_max_threads()
-    set_max_threads(4)
+    set_max_threads(1)
     try:
-        client = api.RetroAchievementsClient(api_key, transport=transport)
+        client = api.RetroAchievementsClient(api_key, transport=pipelined_api)
         if concurrency is None:
             paths = prepare_dump(client, tmp_path, hash_details=True)
         else:
@@ -488,18 +479,16 @@ def test_prepare_dump_parallel_requests(
     finally:
         set_max_threads(previous)
 
-    assert paths == tuple(tmp_path / str(i) for i in range(workers))
-    assert [game.hashes[0].name for game in read_snapshot(paths[0]).games] == [f'Name {j}' for j in range(workers)]
-    assert len(fake_api.requests) == 1 + workers + workers**2
-    consoles = [
-        int(params['i']) if endpoint == 'API_GetGameList.php' else int(params['i']) // workers
-        for endpoint, params in fake_api.requests[1:]
+    assert paths == tuple(tmp_path / str(i) for i in range(2))
+    assert [game.hashes[0].name for game in read_snapshot(paths[0]).games] == [f'Name {j}' for j in range(games)]
+    assert (pipelined_api.peak, pipelined_api.outstanding) == (peak, 0)
+    assert pipelined_api.pipelines == (2 if peak else 0)
+    assert [(endpoint, params['i']) for endpoint, params in pipelined_api.requests[1:]] == [
+        request for i in range(2) for request in (
+            ('API_GetGameList.php', str(i)), *(('API_GetGameHashes.php', str(i * games + j)) for j in range(games)),
+        )
     ]
-    assert consoles == sorted(consoles)
-    assert [params['i'] for endpoint, params in fake_api.requests if endpoint == 'API_GetGameList.php'] == [
-        str(i) for i in range(workers)
-    ]
-    assert clock.time() >= (len(fake_api.requests) - 1) / 4
+    assert clock.time() >= (len(pipelined_api.requests) - 1) / 4
 
 
 def test_prepare_dump_resumes_after_interruption(
@@ -558,40 +547,31 @@ def test_prepare_dump_resumes_after_interruption(
     assert fake_api.requests[0][0] == 'API_GetConsoleIDs.php'
 
 
-def test_prepare_dump_resumes_parallel_hash_requests(
-    api_key: str, fake_api: FakeAPI, clock: _Clock, tmp_path: Path,
+def test_prepare_dump_resumes_pipelined_hash_requests(
+    api_key: str, pipelined_api: PipelinedAPI, clock: _Clock, tmp_path: Path,
 ) -> None:
-    '''A failed worker batch MUST preserve successful responses from other workers in the same batch.'''
-    _api(fake_api)
-    fake_api.responses[('API_GetGameList.php', '11')] = [
-        {'ID': 1, 'Title': 'First game', 'Hashes': [LOW]},
-        {'ID': 2, 'Title': 'Second game', 'Hashes': [HIGH]},
+    '''A failed pipelined request MUST preserve the responses read before it, and abandon the requests after it.'''
+    _api(pipelined_api)
+    pipelined_api.responses[('API_GetGameList.php', '11')] = [
+        {'ID': i, 'Title': f'Game {i}', 'Hashes': [HIGH]} for i in range(1, 5)
     ]
-    fake_api.responses[('API_GetGameHashes.php', '2')] = {'Results': [{'MD5': HIGH, 'Name': 'Saved by worker'}]}
-    barrier = Barrier(2, timeout=5)
-    interrupt = True
+    for i in range(1, 5):
+        pipelined_api.responses[('API_GetGameHashes.php', str(i))] = {'Results': [{'MD5': HIGH, 'Name': f'Fetched {i}'}]}
+    pipelined_api.fail = lambda path: KeyboardInterrupt() if 'i=2&' in path else None
+    client = api.RetroAchievementsClient(api_key, transport=pipelined_api)
 
-    def transport(path: str, headers: Mapping[str, str]) -> bytes:
-        if interrupt and path.startswith('/API/API_GetGameHashes.php'):
-            barrier.wait()
-            if 'i=1&' in path:
-                raise KeyboardInterrupt
-        return fake_api(path, headers)
+    with pytest.raises(KeyboardInterrupt):
+        prepare_dump(client, tmp_path, consoles=(11,), hash_details=True, concurrency=3)
+    # The request for the fourth game is started once the first response is read, before the second fails.
+    assert [params['i'] for endpoint, params in pipelined_api.requests if endpoint == 'API_GetGameHashes.php'] == ['1', '2', '3', '4']
+    assert (pipelined_api.outstanding, pipelined_api.open) == (2, False)
 
-    client = api.RetroAchievementsClient(api_key, transport=transport)
-    previous = get_max_threads()
-    set_max_threads(2)
-    try:
-        with pytest.raises(KeyboardInterrupt):
-            prepare_dump(client, tmp_path, consoles=(11,), hash_details=True, concurrency=2)
-        interrupt = False
-        fake_api.requests.clear()
-        paths = prepare_dump(client, tmp_path, consoles=(11,), hash_details=True, concurrency=2)
-    finally:
-        set_max_threads(previous)
+    pipelined_api.fail = lambda path: None
+    pipelined_api.requests.clear()
+    paths = prepare_dump(client, tmp_path, consoles=(11,), hash_details=True, concurrency=3)
 
-    assert fake_api.requests == [('API_GetGameHashes.php', {'i': '1'})]
-    assert read_snapshot(paths[0]).games[-1].hashes[0].name == 'Saved by worker'
+    assert pipelined_api.requests == [('API_GetGameHashes.php', {'i': str(i)}) for i in range(2, 5)]
+    assert [game.hashes[0].name for game in read_snapshot(paths[0]).games] == [f'Fetched {i}' for i in range(1, 5)]
 
 
 def test_prepare_dump_retries_rate_limited_game_list(api_key: str, fake_api: FakeAPI, clock: _Clock, tmp_path: Path) -> None:

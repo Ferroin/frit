@@ -169,7 +169,7 @@ arguments of MCP tools.
   beneath the user state directory returned by `platformdirs` for FRIT.
 - `retroachievements.max-outstanding-requests`: maximum number of API requests in flight during an offline dump.
   A positive integer. Defaults to `4`. Consoles are dumped one at a time, so only the hash details of the games of one
-  console are requested in parallel. The number of available reader threads can further limit parallel requests.
+  console are requested at once. They are pipelined over one connection when the server supports HTTP/2 or later.
 - `retroachievements.requests-per-second`: maximum number of API request starts per second during an offline dump.
   Greater than zero and at most `64`. Defaults to `4`.
 

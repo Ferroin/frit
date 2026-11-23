@@ -52,18 +52,14 @@ lazy import os
 lazy import uuid
 
 lazy from compression import zstd
-lazy from concurrent.futures import ThreadPoolExecutor
-lazy from contextlib import nullcontext
 lazy from datetime import UTC, datetime
 lazy from hashlib import sha256
-lazy from itertools import batched
 lazy from pathlib import Path
 lazy from tempfile import TemporaryDirectory
 lazy from threading import Lock
 
 from frit.core.types.format import InvalidFormat
 lazy from frit.core.filelock import FileLock
-lazy from frit.core.threads import reserve_threads
 
 from .api import DEFAULT_CONCURRENCY, DEFAULT_REQUEST_RATE
 lazy from .api import Console, Game, GameHash
@@ -499,7 +495,7 @@ def _checkpoint_game(data: Mapping[str, object]) -> Game:
 class _DumpProgress:
     '''Responses and published indexes saved during one dump, under the database root's dump lock.
 
-       Workers may read or publish individual responses in parallel. Files
+       Individual responses may be read or published in parallel. Files
        are named using fixed names or numerical IDs, and the active
        checkpoint is detached atomically once all snapshots are published.
     '''
@@ -527,10 +523,8 @@ class _DumpProgress:
         finally:
             staging.unlink(missing_ok=True)
 
-    def fetch[T: Console | Game | GameHash](
-        self: Self, name: str, request: Callable[[], tuple[T, ...]], decode: Callable[[Mapping[str, object]], T],
-    ) -> tuple[T, ...]:
-        '''Return a saved response, or fetch and immediately save it when missing or invalid.'''
+    def load[T: Console | Game | GameHash](self: Self, name: str, decode: Callable[[Mapping[str, object]], T]) -> tuple[T, ...] | None:
+        '''Return a saved response, or None when it is missing or invalid.'''
         try:
             items = _list(_load((self.directory / name).read_bytes()), 'saved response')
             return tuple(decode(_object(item, 'saved item')) for item in items)
@@ -539,9 +533,21 @@ class _DumpProgress:
         except InvalidSnapshot as exc:
             _LOGGER.warning(f'Ignoring invalid RetroAchievements dump progress for {name}: {exc}')
 
-        items_fetched = request()
-        self.record(name, _dump([item.info for item in items_fetched]))
-        return items_fetched
+        return None
+
+    def save(self: Self, name: str, items: tuple[Console | Game | GameHash, ...]) -> None:
+        '''Save a response.'''
+        self.record(name, _dump([item.info for item in items]))
+
+    def fetch[T: Console | Game | GameHash](
+        self: Self, name: str, request: Callable[[], tuple[T, ...]], decode: Callable[[Mapping[str, object]], T],
+    ) -> tuple[T, ...]:
+        '''Return a saved response, or fetch and immediately save it when missing or invalid.'''
+        items = self.load(name, decode)
+        if items is None:
+            items = request()
+            self.save(name, items)
+        return items
 
     def published(self: Self, console: Console, root: Path) -> bool:
         '''Check that the snapshot published by this dump is still present.'''
@@ -561,20 +567,6 @@ class _DumpProgress:
         '''Detach the completed checkpoint before removing its files.'''
         with TemporaryDirectory(dir=self.directory.parent, prefix='.complete-', ignore_cleanup_errors=True) as staging:
             os.replace(self.directory, Path(staging) / 'data')
-
-
-def _map_requests[T, R](
-    request: Callable[[T], R], items: Iterable[T], pool: ThreadPoolExecutor | None, concurrency: int,
-) -> Iterator[R]:
-    '''Yield results in input order, running one request per batch on the calling thread.'''
-    if pool is None:
-        yield from map(request, items)
-        return
-
-    for first, *rest in batched(items, concurrency):
-        pending = tuple(pool.submit(request, item) for item in rest)
-        yield request(first)
-        yield from (result.result() for result in pending)
 
 
 def prepare_dump(
@@ -603,9 +595,10 @@ def prepare_dump(
 
        `rate` limits request starts per second, and `concurrency` limits
        outstanding requests. Both apply in addition to any limits of
-       `client`. Consoles are processed one at a time, in order, so only
-       the hash details of the games of a single console are requested in
-       parallel. Workers share the process's thread budget.
+       `client`. Consoles are processed one at a time, in order, and the
+       requests for the hash details of the games of a console are
+       pipelined by the calling thread when the transport of `client`
+       supports it, so no additional threads are used.
        An interrupted dump resumes from the saved API responses and
        published consoles when retried with the same scope.
        `created` is recorded as the time the snapshots were created, and
@@ -649,33 +642,41 @@ def _prepare_dump(
             observer.games(console, 0 if hash_details else len(games), len(games))
         return games
 
-    def fetch_details(game: Game) -> Game:
-        if not game.hashes:
-            return game
-        details = progress.fetch(f'{game.id}.hashes.json', lambda: client.game_hashes(game.id), _checkpoint_hash)
-        return replace(game, hashes=_merge_hashes(game.hashes, details))
+    def fetch_details(games: tuple[Game, ...]) -> Iterator[Game]:
+        '''Yield the games with the details of their hashes, requesting the details that are not saved yet.'''
+        saved = {game.id: progress.load(f'{game.id}.hashes.json', _checkpoint_hash) for game in games if game.hashes}
+        missing = tuple(game_id for game_id, details in saved.items() if details is None)
+        fetched = client.game_hashes_many(missing, window=concurrency)
+        try:
+            for game in games:
+                if not game.hashes:
+                    yield game
+                    continue
+                details = saved[game.id]
+                if details is None:
+                    details = next(fetched)
+                    progress.save(f'{game.id}.hashes.json', details)
+                yield replace(game, hashes=_merge_hashes(game.hashes, details))
+        finally:
+            fetched.close()
 
-    with reserve_threads(concurrency - 1 if hash_details else 0) as reserved:
-        count = reserved.count
-        with ThreadPoolExecutor(max_workers=count) if count else nullcontext() as pool:
-            for console in remaining:
-                games = fetch_games(console)
-                if hash_details:
-                    detailed = _map_requests(fetch_details, games, pool, count + 1)
-                    if observer is None:
-                        games = tuple(detailed)
-                    else:
-                        updated = []
-                        for game_count, game in enumerate(detailed, 1):
-                            updated.append(game)
-                            observer.games(console, game_count, len(games))
-                        games = tuple(updated)
+    for console in remaining:
+        games = fetch_games(console)
+        if hash_details:
+            if observer is None:
+                games = tuple(fetch_details(games))
+            else:
+                updated = []
+                for game_count, game in enumerate(fetch_details(games), 1):
+                    updated.append(game)
+                    observer.games(console, game_count, len(games))
+                games = tuple(updated)
 
-                _, index_data = _write_snapshot(Snapshot(console=console, created=progress.timestamp, games=games), root)
-                progress.record(f'{console.id}.published', sha256(index_data).digest())
-                if observer is not None:
-                    handled += 1
-                    observer.consoles(handled, total, console)
+        _, index_data = _write_snapshot(Snapshot(console=console, created=progress.timestamp, games=games), root)
+        progress.record(f'{console.id}.published', sha256(index_data).digest())
+        if observer is not None:
+            handled += 1
+            observer.consoles(handled, total, console)
 
     return tuple(root / str(console.id) for console in selected)
 

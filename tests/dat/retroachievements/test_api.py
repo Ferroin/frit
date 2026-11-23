@@ -14,10 +14,20 @@ import pytest
 
 lazy from frit.core.version import VERSION
 lazy from frit.dat.retroachievements import api, lookup
-lazy from frit.dat.retroachievements.api import Console, Game, GameHash, RateLimiter, RetroAchievementsClient, RetroAchievementsError
+lazy from frit.dat.retroachievements.api import (
+    MAX_REQUEST_RATE,
+    Console,
+    Game,
+    GameHash,
+    RateLimiter,
+    RetroAchievementsClient,
+    RetroAchievementsError,
+)
+
+from .conftest import PipelinedAPI
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Iterable, Mapping
     from typing import Final, Self
 
     from frit.dat.retroachievements.api import Transport
@@ -260,6 +270,101 @@ def test_429_retry_exhaustion(limited: bool, api_key: str, http_server: HTTPServ
         http_server.responses[:] = [(200, {}, b'[]')]
         assert RetroAchievementsClient(api_key).with_limiter(limiter).consoles() == ()
         assert clock.sleeps[-1] == 32
+
+
+def _hash_responses(api: FakeAPI, count: int) -> None:
+    for i in range(count):
+        api.responses[('API_GetGameHashes.php', str(i))] = {'Results': [{'MD5': f'{i:032x}', 'Name': f'Game {i}'}]}
+
+
+def _names(results: Iterable[tuple[GameHash, ...]]) -> list[str | None]:
+    return [hashes[0].name for hashes in results]
+
+
+@pytest.mark.parametrize(('window', 'concurrency', 'peak'), ((3, None, 3), (8, 2, 2), (1, None, 0)))
+def test_game_hashes_many(window: int, concurrency: int | None, peak: int, api_key: str, pipelined_api: PipelinedAPI) -> None:
+    '''Pipelined requests MUST return responses in order, within both the window and the limits of the client.'''
+    _hash_responses(pipelined_api, 6)
+    client = RetroAchievementsClient(api_key, transport=pipelined_api)
+    if concurrency is not None:
+        client = client.with_limiter(RateLimiter(MAX_REQUEST_RATE, concurrency, sleep=lambda delay: None))
+
+    assert _names(client.game_hashes_many(range(6), window=window)) == [f'Game {i}' for i in range(6)]
+    assert (pipelined_api.peak, pipelined_api.outstanding, pipelined_api.open) == (peak, 0, False)
+    assert [params for _, params in pipelined_api.requests] == [{'i': str(i)} for i in range(6)]
+    assert pipelined_api.headers == {'User-Agent': f'frit/{VERSION}', 'Accept': 'application/json'}
+
+
+def test_game_hashes_many_without_pipelining(client: RetroAchievementsClient, fake_api: FakeAPI) -> None:
+    '''Transports that cannot pipeline requests MUST be used one request at a time.'''
+    _hash_responses(fake_api, 3)
+    assert _names(client.game_hashes_many(range(3))) == ['Game 0', 'Game 1', 'Game 2']
+
+
+def test_game_hashes_many_retry(api_key: str, pipelined_api: PipelinedAPI, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Rate-limited pipelined requests MUST be retried in order, delaying the requests after them.'''
+    _hash_responses(pipelined_api, 3)
+    sleeps: list[float] = []
+    monkeypatch.setattr(api, 'time', SimpleNamespace(sleep=sleeps.append))
+    pipelined_api.fail = lambda path: api._RateLimited('2') if 'i=1&' in path else None
+    client = RetroAchievementsClient(api_key, transport=pipelined_api)
+
+    assert _names(client.game_hashes_many(range(3), window=2)) == ['Game 0', 'Game 1', 'Game 2']
+    assert sleeps == [2.0]
+    assert [params['i'] for _, params in pipelined_api.requests] == ['0', '1', '2', '1']
+
+
+def test_game_hashes_many_failure(api_key: str, pipelined_api: PipelinedAPI) -> None:
+    '''A failed pipelined request MUST release the capacity held for every outstanding request.'''
+    _hash_responses(pipelined_api, 4)
+    pipelined_api.fail = lambda path: RetroAchievementsError('failed') if 'i=0&' in path else None
+    client = RetroAchievementsClient(api_key, transport=pipelined_api).with_limiter(RateLimiter(MAX_REQUEST_RATE, 2))
+
+    with pytest.raises(RetroAchievementsError, match='failed'):
+        list(client.game_hashes_many(range(4), window=2))
+    assert (pipelined_api.outstanding, pipelined_api.open) == (1, False)
+
+    pipelined_api.fail = lambda path: None
+    pipelined_api.peak = pipelined_api.outstanding = 0
+    assert _names(client.game_hashes_many(range(4), window=2)) == [f'Game {i}' for i in range(4)]
+    assert pipelined_api.peak == 2
+
+
+def test_game_hashes_many_shared_limiter(api_key: str) -> None:
+    '''Pipelines sharing a limiter MUST wait for their own responses instead of for each other.'''
+    limiter = RateLimiter(MAX_REQUEST_RATE, 3)
+    apis = (PipelinedAPI(), PipelinedAPI())
+    for fake in apis:
+        _hash_responses(fake, 4)
+    first, second = (
+        RetroAchievementsClient(api_key, transport=fake).with_limiter(limiter).game_hashes_many(range(4), window=3) for fake in apis
+    )
+
+    assert _names((next(first), next(second), next(first), next(second))) == ['Game 0', 'Game 0', 'Game 1', 'Game 1']
+    assert [fake.peak for fake in apis] == [3, 1]
+    assert _names((*first, *second)) == ['Game 2', 'Game 3', 'Game 2', 'Game 3']
+
+
+def test_https_transport_pipeline(api_key: str, http_server: HTTPServerStub) -> None:
+    '''The default transport MUST pipeline requests through its own session, and report failures without the API key.'''
+    client = RetroAchievementsClient(api_key, transport=api._https_transport(5.0, base_url=http_server.url))
+    # The third request is started before the rate-limited second request is retried.
+    http_server.responses[:] = [
+        (200, {}, b'{"Results": [{"MD5": "1"}]}'), (429, {'Retry-After': '0'}, b''), (200, {}, b'{"Results": [{"MD5": "3"}]}'),
+        (200, {}, b'{"Results": [{"MD5": "2"}]}'),
+    ]
+    assert [hashes[0].md5 for hashes in client.game_hashes_many((1, 2, 3), window=2)] == ['1', '2', '3']
+    assert [target.split('&')[0] for _, target, _ in http_server.requests] == [
+        f'/API/API_GetGameHashes.php?i={i}' for i in (1, 2, 3, 2)
+    ]
+    http_server.responses.clear()
+
+    http_server.responses[:] = [(500, {}, b'')]
+    unreachable = RetroAchievementsClient(api_key, transport=api._https_transport(5.0, base_url=http_server.closed_url))
+    for failing in (client, unreachable):
+        with pytest.raises(RetroAchievementsError, match='RetroAchievements') as info:
+            list(failing.game_hashes_many((1, 2), window=2))
+        assert api_key not in str(info.value)
 
 
 def test_rate_limiter() -> None:
