@@ -233,6 +233,26 @@ def test_https_transport(api_key: str, http_server: HTTPServerStub) -> None:
         unreachable('/API/API_GetConsoleIDs.php', {})
 
 
+@pytest.mark.parametrize(('failures', 'status', 'attempts'), ((3, 200, 4), (4, 200, 4), (0, 401, 1)))
+def test_connection_retries(
+    failures: int, status: int, attempts: int, api_key: str, http_server: HTTPServerStub, clock: _Clock,
+) -> None:
+    '''Connection retries MUST reacquire rate limit capacity and stop at the configured limit.'''
+    incomplete: tuple[int, dict[str, str | None], bytes] = (200, {'Content-Length': '3'}, b'[]')
+    http_server.responses[:] = [incomplete] * failures + [(status, {}, b'[]')]
+    limiter = RateLimiter(2, 1, clock=lambda: clock.now, sleep=clock.sleep)
+    client = RetroAchievementsClient(api_key, connection_retries=3).with_limiter(limiter)
+
+    if failures == 4 or status != 200:
+        with pytest.raises(RetroAchievementsError, match='Request to RetroAchievements failed|HTTP status 401') as info:
+            client.consoles()
+        assert api_key not in str(info.value)
+    else:
+        assert client.consoles() == ()
+
+    assert clock.starts == [attempt / 2 for attempt in range(attempts)]
+
+
 @pytest.mark.parametrize(('header', 'starts'), (
     ('2', (0.0, 2.0, 4.0)),
     ('Thu, 01 Jan 1970 00:00:03 GMT', (0.0, 3.0, 3.25)),
@@ -314,6 +334,18 @@ def test_game_hashes_many_retry(api_key: str, pipelined_api: PipelinedAPI, monke
     assert [params['i'] for _, params in pipelined_api.requests] == ['0', '1', '2', '1']
 
 
+def test_game_hashes_many_connection_retry(api_key: str, pipelined_api: PipelinedAPI) -> None:
+    '''A failed pipelined response MUST free its limiter slot and retry without disturbing response order.'''
+    _hash_responses(pipelined_api, 3)
+    pipelined_api.fail = lambda path: api._ConnectionFailed('connection lost') if 'i=0&' in path else None
+    limiter = RateLimiter(MAX_REQUEST_RATE, 2)
+    client = RetroAchievementsClient(api_key, transport=pipelined_api, connection_retries=3).with_limiter(limiter)
+
+    assert _names(client.game_hashes_many(range(3), window=2)) == ['Game 0', 'Game 1', 'Game 2']
+    assert [params['i'] for _, params in pipelined_api.requests] == ['0', '1', '0', '2']
+    assert (pipelined_api.outstanding, pipelined_api.open) == (0, False)
+
+
 def test_game_hashes_many_failure(api_key: str, pipelined_api: PipelinedAPI) -> None:
     '''A failed pipelined request MUST release the capacity held for every outstanding request.'''
     _hash_responses(pipelined_api, 4)
@@ -365,6 +397,26 @@ def test_https_transport_pipeline(api_key: str, http_server: HTTPServerStub) -> 
         with pytest.raises(RetroAchievementsError, match='RetroAchievements') as info:
             list(failing.game_hashes_many((1, 2), window=2))
         assert api_key not in str(info.value)
+
+
+def test_https_pipeline_connection_retry(api_key: str, http_server: HTTPServerStub) -> None:
+    '''An interrupted pipelined request MUST retry at most three times and preserve the response order.'''
+    transport = api._https_transport(5.0, base_url=http_server.url)
+    client = RetroAchievementsClient(api_key, transport=transport, connection_retries=3)
+    incomplete: tuple[int, dict[str, str | None], bytes] = (200, {'Content-Length': '3'}, b'[]')
+    game_one: tuple[int, dict[str, str | None], bytes] = (200, {}, b'{"Results": [{"MD5": "1"}]}')
+    game_two: tuple[int, dict[str, str | None], bytes] = (200, {}, b'{"Results": [{"MD5": "2"}]}')
+    http_server.responses[:] = [incomplete, game_two, incomplete, incomplete, game_one]
+    assert [hashes[0].md5 for hashes in client.game_hashes_many((1, 2), window=2)] == ['1', '2']
+    assert [target.split('&')[0] for _, target, _ in http_server.requests] == [
+        f'/API/API_GetGameHashes.php?i={i}' for i in (1, 2, 1, 1, 1)
+    ]
+
+    http_server.responses[:] = [incomplete, game_two, incomplete, incomplete, incomplete]
+    with pytest.raises(RetroAchievementsError, match='Request to RetroAchievements failed') as info:
+        list(client.game_hashes_many((1, 2), window=2))
+    assert api_key not in str(info.value)
+    assert not http_server.responses
 
 
 def test_rate_limiter() -> None:

@@ -13,7 +13,8 @@ lazy from contextlib import nullcontext
 lazy from pathlib import Path
 lazy from urllib.parse import urlsplit
 
-lazy from niquests import RequestException, Session, TooManyRedirects
+lazy from niquests import ConnectionError, RequestException, Session, Timeout, TooManyRedirects
+lazy from niquests.exceptions import ChunkedEncodingError
 
 from frit.core.types.exceptions import FRITException
 from frit.core.version import VERSION
@@ -88,6 +89,7 @@ def fetch_database(
     /,
     *,
     timeout: float = DEFAULT_TIMEOUT,
+    connection_retries: int = 0,
     transport: Callable[[str], bytes] | None = None,
     progress: FetchProgress | None = None,
 ) -> tuple[Path, ...]:
@@ -97,13 +99,23 @@ def fetch_database(
        bytes to download (None when unknown) or the number of files to
        extract. The context supplies a callback accepting increments.
 
+       `connection_retries` sets how many times the HTTP download can
+       restart after a failed connection or interrupted read.
+
        Returns the paths of the extracted files.'''
     if target_dir.exists() and not target_dir.is_dir():
         raise NotADirectoryError(f'Target path is not a directory: {target_dir}')
 
     _validate_url(source_url)
     if transport is None:
-        data = _download_archive(source_url, timeout=timeout, progress=progress)
+        while True:
+            try:
+                data = _download_archive(source_url, timeout=timeout, progress=progress)
+                break
+            except LibretroFetchError as exc:
+                if connection_retries <= 0 or not isinstance(exc.__cause__, (ConnectionError, Timeout, ChunkedEncodingError)):
+                    raise
+                connection_retries -= 1
     else:
         with progress('download', None) if progress is not None else nullcontext() as advance:
             data = transport(source_url)

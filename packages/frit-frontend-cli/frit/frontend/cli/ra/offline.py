@@ -76,7 +76,7 @@ def offline(
     config = get_config().retroachievements
     stdout = sys.stdout
     try:
-        remote = client(config.api_key if api_key is None else api_key, shared_limit=False)
+        remote = client(config.api_key if api_key is None else api_key, shared_limit=False, connection_retries=3)
         display = None
         if get_output_format() is OutputFormat.HUMAN and stdout is not None and stdout.isatty():
             display = make_progress(stdout, MofNCompleteColumn())

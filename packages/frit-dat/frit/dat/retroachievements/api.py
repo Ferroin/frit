@@ -38,7 +38,8 @@ lazy from math import isfinite
 lazy from threading import BoundedSemaphore, Lock
 lazy from urllib.parse import urlencode
 
-lazy from niquests import RequestException, Session
+lazy from niquests import ConnectionError, RequestException, Session, Timeout
+lazy from niquests.exceptions import ChunkedEncodingError, MultiplexingError
 
 from frit.core.types.exceptions import FRITException
 from frit.core.types.info import ObjectInfo
@@ -83,6 +84,11 @@ _HEADERS: Final = frozendict({'User-Agent': USER_AGENT, 'Accept': 'application/j
 
 class RetroAchievementsError(FRITException):
     '''Raised when a request to the RetroAchievements web API fails or returns unexpected data.'''
+    __slots__ = ()
+
+
+class _ConnectionFailed(RetroAchievementsError):
+    '''A failed connection or interrupted response.'''
     __slots__ = ()
 
 
@@ -213,7 +219,9 @@ class _HTTPTransport:
             endpoint, _, query = path.partition('?')
             message = str(exc).replace(path, endpoint).replace(query, '<query hidden>') if query else str(exc)
             # niquests includes the URL in its errors, so the error is not chained, which would show it with the message.
-            raise RetroAchievementsError(f'Request to RetroAchievements failed: {message}') from None
+            connection_failed = isinstance(exc, (ConnectionError, Timeout, ChunkedEncodingError, MultiplexingError))
+            error = _ConnectionFailed if connection_failed else RetroAchievementsError
+            raise error(f'Request to RetroAchievements failed: {message}') from None
 
     @classmethod
     def __start(cls: type[Self], session: Session, path: str, headers: Mapping[str, str]) -> Callable[[], bytes]:
@@ -354,18 +362,23 @@ class RetroAchievementsClient:
 
        `api_key` is the web API key to authenticate with. Requests are made
        with `transport`, which defaults to making HTTPS requests to the API
-       with the given `timeout` in seconds.'''
+       with the given `timeout` in seconds. `connection_retries` sets
+       how many times to retry a failed connection or interrupted read.'''
     __slots__ = (
         '__api_key',
+        '__connection_retries',
         '__limiters',
         '__transport',
     )
 
-    def __init__(self: Self, api_key: str, /, *, transport: Transport | None = None, timeout: float = DEFAULT_TIMEOUT) -> None:
+    def __init__(
+        self: Self, api_key: str, /, *, transport: Transport | None = None, timeout: float = DEFAULT_TIMEOUT, connection_retries: int = 0,
+    ) -> None:
         if not api_key:
             raise ValueError('A RetroAchievements web API key is required')
 
         self.__api_key = api_key
+        self.__connection_retries = connection_retries
         self.__limiters: tuple[RateLimiter, ...] = ()
         self.__transport = _https_transport(timeout) if transport is None else transport
 
@@ -383,6 +396,7 @@ class RetroAchievementsClient:
 
            Any limits of this client still apply to the returned client.'''
         client = type(self)(self.__api_key, transport=self.__transport)
+        client.__connection_retries = self.__connection_retries
         if limiter not in self.__limiters:
             client.__limiters = tuple(sorted((limiter, *self.__limiters), key=id))
         else:
@@ -403,17 +417,24 @@ class RetroAchievementsClient:
         if not self.__limiters and delay:
             time.sleep(delay)
 
-    def __fetch(self: Self, path: str, headers: Mapping[str, str], attempt: int = 0) -> bytes:
-        '''Retry rate-limited requests, admitting each attempt through the same limiters.'''
+    def __fetch(
+        self: Self, path: str, headers: Mapping[str, str], *, rate_retries: int = 0, connection_retries: int = 0,
+    ) -> bytes:
+        '''Retry rate limits and connection failures through the same limiters.'''
         while True:
             with RateLimiter._slots(self.__limiters):
                 try:
                     return self.__transport(path, headers)
                 except _RateLimited as exc:
-                    delay = self.__retry_delay(exc, attempt)
+                    delay = self.__retry_delay(exc, rate_retries)
+                except _ConnectionFailed:
+                    if connection_retries >= self.__connection_retries:
+                        raise
+                    connection_retries += 1
+                    continue
 
             self.__wait(delay)
-            attempt += 1
+            rate_retries += 1
 
     def __fetch_pipelined(self: Self, paths: Iterable[str], headers: Mapping[str, str], window: int) -> Generator[bytes]:
         '''Yield the response bodies of `paths` in order, pipelining up to `window` requests where possible.
@@ -421,24 +442,33 @@ class RetroAchievementsClient:
            Each pipelined request holds the capacity of the limiters until its
            response is read, and a request waits for the oldest response
            instead of blocking when capacity is not available, so that
-           pipelines sharing limiters cannot wait for each other. Rate-limited
+           pipelines sharing limiters cannot wait for each other. Failed
            requests are retried as by __fetch() once they are the oldest.'''
         pipeline: Callable[[], AbstractContextManager[Pipeline]] | None = getattr(self.__transport, 'pipeline', None)
         if pipeline is None or window < 2:
             yield from (self.__fetch(path, headers) for path in paths)
             return
 
-        def finish(path: str, result: Callable[[], bytes], slots: ExitStack) -> bytes:
+        def finish(path: str, result: Callable[[], bytes] | _ConnectionFailed, slots: ExitStack) -> bytes:
+            rate_retries = connection_retries = 0
+            delay = 0.0
             with slots:
                 try:
+                    if isinstance(result, _ConnectionFailed):
+                        raise result
                     return result()
                 except _RateLimited as exc:
                     delay = self.__retry_delay(exc, 0)
+                    rate_retries = 1
+                except _ConnectionFailed:
+                    if self.__connection_retries <= 0:
+                        raise
+                    connection_retries = 1
 
             self.__wait(delay)
-            return self.__fetch(path, headers, 1)
+            return self.__fetch(path, headers, rate_retries=rate_retries, connection_retries=connection_retries)
 
-        pending: deque[tuple[str, Callable[[], bytes], ExitStack]] = deque()
+        pending: deque[tuple[str, Callable[[], bytes] | _ConnectionFailed, ExitStack]] = deque()
         with pipeline() as start:
             try:
                 for path in paths:
@@ -451,7 +481,14 @@ class RetroAchievementsClient:
                         yield finish(*pending.popleft())
 
                     with slots:
-                        pending.append((path, start(path, headers), slots.pop_all()))
+                        result: Callable[[], bytes] | _ConnectionFailed
+                        try:
+                            result = start(path, headers)
+                        except _ConnectionFailed as exc:
+                            if self.__connection_retries <= 0:
+                                raise
+                            result = exc
+                        pending.append((path, result, slots.pop_all()))
 
                 while pending:
                     yield finish(*pending.popleft())

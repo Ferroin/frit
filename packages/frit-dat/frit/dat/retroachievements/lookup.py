@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 _RATE_LIMITER: Final = RateLimiter(DEFAULT_REQUEST_RATE, 1)
 
 
-def client(api_key: str | None, *, shared_limit: bool = True) -> RetroAchievementsClient:
+def client(api_key: str | None, *, shared_limit: bool = True, connection_retries: int = 0) -> RetroAchievementsClient:
     '''Create a client, or explain how to obtain the required key.
 
        Use the shared lookup limiter by default. Dump callers provide their
@@ -35,7 +35,7 @@ def client(api_key: str | None, *, shared_limit: bool = True) -> RetroAchievemen
             'https://retroachievements.org/settings?tab=applications '
             'and set retroachievements.api-key or --api-key.'
         )
-    remote = RetroAchievementsClient(api_key)
+    remote = RetroAchievementsClient(api_key, connection_retries=connection_retries)
     return remote.with_limiter(_RATE_LIMITER) if shared_limit else remote
 
 
@@ -56,7 +56,9 @@ def console_database(
     return RetroAchievementsSnapshot(index) if index.exists() else None
 
 
-def lookup(rom: ROM, /, *, local_db: Path, source: str | None = None, api_key: str | None = None) -> tuple[DatabaseMatch, ...]:
+def lookup(
+    rom: ROM, /, *, local_db: Path, source: str | None = None, api_key: str | None = None, connection_retries: int = 0,
+) -> tuple[DatabaseMatch, ...]:
     '''Match a ROM against its console's local snapshot or live game database.
 
        Missing local console snapshots return no matches. Invalid snapshots
@@ -65,7 +67,7 @@ def lookup(rom: ROM, /, *, local_db: Path, source: str | None = None, api_key: s
     source = default_source(local_db) if source is None else source
     if source not in ('local', 'remote'):
         raise ValueError('source must be remote or local')
-    remote = client(api_key) if source == 'remote' else None
+    remote = client(api_key, connection_retries=connection_retries) if source == 'remote' else None
     console = console_id(rom.META.platform)
     if console is None or rom.META.ra_hash.NAME == 'Not Supported':
         return ()

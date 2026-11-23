@@ -140,7 +140,9 @@ def report(
 
     try:
         source = default_source(local_db) if source is None else source
-        remote = client(config.retroachievements.api_key if api_key is None else api_key) if source == 'remote' else None
+        remote = None
+        if source == 'remote':
+            remote = client(config.retroachievements.api_key if api_key is None else api_key, connection_retries=3)
 
         if remote is None and not local_db.is_dir():
             raise ValueError(f'Local RetroAchievements database directory does not exist: {local_db}')

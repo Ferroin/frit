@@ -217,7 +217,10 @@ def test_fetch(lr_config: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     module = import_module('frit.frontend.cli.lr.fetch')
     calls: list[tuple[str, Path]] = []
 
-    def fake_fetch(source_url: str, target_dir: Path, *, progress: FetchProgress | None) -> tuple[Path, ...]:
+    def fake_fetch(
+        source_url: str, target_dir: Path, *, connection_retries: int, progress: FetchProgress | None,
+    ) -> tuple[Path, ...]:
+        assert connection_retries == 3
         assert progress is None
         calls.append((source_url, target_dir))
         target_dir.mkdir(parents=True, exist_ok=True)
@@ -262,7 +265,9 @@ def test_fetch(lr_config: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert calls == [('https://example.com/database-rdb.zip', custom)]
 
     # Fetch error exits non-zero
-    def failing_fetch(source_url: str, target_dir: Path, *, progress: FetchProgress | None) -> tuple[Path, ...]:
+    def failing_fetch(
+        source_url: str, target_dir: Path, *, connection_retries: int, progress: FetchProgress | None,
+    ) -> tuple[Path, ...]:
         raise LibretroFetchError('download failed')
 
     monkeypatch.setattr(module, 'fetch_database', failing_fetch)

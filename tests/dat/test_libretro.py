@@ -129,6 +129,23 @@ def test_fetch_database_http_redirects_and_errors(http_server: HTTPServerStub, m
         fetch_database(url, dest, progress=progress)
     assert [(stage, total) for stage, total, _ in events] == [('download', len(archive) + 1)]
 
+    # Retry interrupted downloads from the beginning before extracting files.
+    events.clear()
+    incomplete: tuple[int, dict[str, str | None], bytes] = (200, {'Content-Length': str(len(archive) + 1)}, archive)
+    http_server.responses[:] = [incomplete] * 3 + [(200, {}, archive)]
+    assert fetch_database(url, dest, progress=progress, connection_retries=3) == extracted
+    assert [(stage, total) for stage, total, _ in events] == [
+        *[('download', len(archive) + 1)] * 3,
+        ('download', len(archive)),
+        ('extract', 1),
+    ]
+    assert not http_server.responses
+
+    http_server.responses[:] = [incomplete] * 4
+    with pytest.raises(LibretroFetchError, match='Failed to download'):
+        fetch_database(url, dest, connection_retries=3)
+    assert not http_server.responses
+
     # Redirect without a Location header
     http_server.responses[:] = [(301, {}, b'')]
     with pytest.raises(LibretroFetchError, match='HTTP 301 Moved Permanently'):
@@ -137,7 +154,7 @@ def test_fetch_database_http_redirects_and_errors(http_server: HTTPServerStub, m
     # HTTP error status
     http_server.responses[:] = [(404, {}, b'')]
     with pytest.raises(LibretroFetchError, match='HTTP 404 Not Found'):
-        fetch_database(url, dest)
+        fetch_database(url, dest, connection_retries=3)
 
     # Too many redirects
     http_server.responses[:] = [(302, {'Location': '/loop'}, b'') for _ in range(6)]

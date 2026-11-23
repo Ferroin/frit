@@ -83,8 +83,9 @@ def test_offline(explicit: bool, override: bool, ra_config: Path, monkeypatch: p
     keys: list[str] = []
     roots: list[Path] = []
 
-    def client(key: str, *, shared_limit: bool) -> object:
+    def client(key: str, *, shared_limit: bool, connection_retries: int) -> object:
         assert not shared_limit
+        assert connection_retries == 3
         keys.append(key)
         return object()
 
@@ -182,7 +183,7 @@ def test_lookup_key_override(
     ))
     assert result.exit_code == 0, result.output
     assert json.loads(result.stdout) == {'matched': False, 'matches': [], 'errors': []}
-    assert recorded == [{'source': 'remote', 'local_db': ra_config.parent / 'db',
+    assert recorded == [{'source': 'remote', 'local_db': ra_config.parent / 'db', 'connection_retries': 3,
                          'api_key': 'override-key' if override else 'config-key'}]  # pragma: allowlist secret
 
 

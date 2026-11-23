@@ -334,8 +334,8 @@ total appears as `?` while the console's game list is loading. Other invocations
 
 Run `ra offline` again with the same destination to resume an interrupted dump. FRIT saves completed API responses
 and published console snapshots as it goes. A successful dump clears its progress. The next run fetches a fresh copy.
-Offline dumps and remote lookups and reports retry HTTP 429 responses up to five times, using `Retry-After` when supplied
-and exponential backoff otherwise.
+Offline dumps and remote lookups and reports retry each request up to three times after a connection failure. They also
+retry HTTP 429 responses up to five times, using `Retry-After` when supplied and exponential backoff otherwise.
 
 Without `--source`, lookup and reporting use `local` when the configured database contains at least one numerical
 console directory. Otherwise they use `remote`. With `--source local`, an absent console snapshot yields no matches,
@@ -372,7 +372,8 @@ current directory. It prints counts of ROMs reported, ROMs with matches, paths i
 
 `lr fetch [PATH]` downloads the database archive from `libretro.db-source` and extracts it into `PATH` (or
 `libretro.local-db` when `PATH` is omitted). If files already exist in the target directory, it prompts before updating
-them unless `--force` is given. With `--output-format human` and stdout attached to an interactive terminal, the
+them unless `--force` is given. The command retries the download up to three times after a connection failure.
+With `--output-format human` and stdout attached to an interactive terminal, the
 command shows separate progress bars for the download size and the number of files extracted. The download total
 appears as `?` if the server does not provide it. See the
 [`libretro`](../CONFIG.md#libretro) configuration section for details.

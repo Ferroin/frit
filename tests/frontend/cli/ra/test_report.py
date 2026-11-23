@@ -128,8 +128,9 @@ def test_remote(tmp_path: Path, get_test_data: Callable[[str], Path], monkeypatc
 
     requests: list[tuple[str, int]] = []
 
-    def client(key: str) -> Remote:
+    def client(key: str, *, connection_retries: int) -> Remote:
         assert key == 'cli-key'
+        assert connection_retries == 3
         return Remote()
 
     module = importlib.import_module('frit.frontend.cli.ra.report')

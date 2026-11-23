@@ -86,7 +86,9 @@ def lookup(
     config = get_config().retroachievements
     rom = get_rom(ctx, romfile, fmt, pfmt, patch, autopatch, exclude_rom_formats, exclude_patch_formats, exclude_container_formats)
     try:
-        matches = lookup_rom(rom, local_db=config.local_db, source=source, api_key=config.api_key if api_key is None else api_key)
+        matches = lookup_rom(
+            rom, local_db=config.local_db, source=source, api_key=config.api_key if api_key is None else api_key, connection_retries=3,
+        )
     except (FRITException, OSError, ValueError) as exc:
         log_message(_LOGGER, logging.ERROR, f'RetroAchievements lookup failed: {exc}')
         ctx.exit(ExitStatus.BAD_DAT)

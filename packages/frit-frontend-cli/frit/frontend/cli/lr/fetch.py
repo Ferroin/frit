@@ -65,7 +65,7 @@ def fetch(ctx: click.Context, path: Path | None = None, force: bool = False) -> 
     if get_output_format() is OutputFormat.HUMAN and stdout is not None and stdout.isatty():
         progress = partial(_progress, stdout)
     try:
-        fetch_database(config.db_source, target, progress=progress)
+        fetch_database(config.db_source, target, connection_retries=3, progress=progress)
     except (FRITException, OSError, ValueError) as exc:
         log_message(_LOGGER, logging.ERROR, f'Libretro database fetch failed: {exc}')
         ctx.exit(ExitStatus.BAD_DAT)
