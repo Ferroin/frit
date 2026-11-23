@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 lazy from frit.dat.formats.ra_json import RetroAchievementsSnapshot
 
-from .api import RateLimiter
+from .api import DEFAULT_REQUEST_RATE, RateLimiter
 lazy from .api import Console, RetroAchievementsClient
 lazy from .consoles import console_id
 lazy from .database import RetroAchievementsLive
@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 
     from .database import RetroAchievementsDatabase
 
-_RATE_LIMITER: Final = RateLimiter(2, 1)
+_RATE_LIMITER: Final = RateLimiter(DEFAULT_REQUEST_RATE, 1)
 
 
 def client(api_key: str | None, *, shared_limit: bool = True) -> RetroAchievementsClient:

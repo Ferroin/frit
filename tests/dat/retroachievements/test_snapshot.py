@@ -253,6 +253,21 @@ def test_write_replaces(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
     assert read_snapshot(directory).games[0].title == 'Game'
 
 
+def test_interruption_after_snapshot_publication(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''An interruption immediately after publishing an index MUST keep its chunks readable.'''
+    replace_file = snapshot_module.os.replace
+
+    def interrupt(source: Path, target: Path) -> None:
+        replace_file(source, target)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(snapshot_module, 'os', SimpleNamespace(replace=interrupt))
+    with pytest.raises(KeyboardInterrupt):
+        write_snapshot(SNAPSHOT, tmp_path)
+
+    assert read_snapshot(tmp_path / '11').games[0].title == 'Game'
+
+
 def test_write_keeps_previous_generation(tmp_path: Path) -> None:
     '''Snapshots opened before a write MUST still be readable after it, and their chunks MUST be deleted by the write after.'''
     from frit.dat.formats.ra_json import RetroAchievementsSnapshot
@@ -378,18 +393,21 @@ def _api(fake_api: FakeAPI) -> None:
 
 class _Clock:
     '''A fake clock for the rate limiter, advanced only by sleeping.'''
-    __slots__ = ('now', 'sleeps')
+    __slots__ = ('lock', 'now', 'sleeps')
 
     def __init__(self: _Clock) -> None:
+        self.lock = Lock()
         self.now = 0.0
         self.sleeps: list[float] = []
 
     def time(self: _Clock) -> float:
-        return self.now
+        with self.lock:
+            return self.now
 
     def sleep(self: _Clock, seconds: float) -> None:
-        self.sleeps.append(seconds)
-        self.now += seconds
+        with self.lock:
+            self.sleeps.append(seconds)
+            self.now += seconds
 
 
 @pytest.fixture
@@ -401,7 +419,7 @@ def clock(monkeypatch: pytest.MonkeyPatch) -> _Clock:
 
 
 def test_prepare_dump(client: RetroAchievementsClient, fake_api: FakeAPI, clock: _Clock, tmp_path: Path) -> None:
-    '''Dumps MUST write one snapshot per game system and pace requests at 64 per second by default.'''
+    '''Dumps MUST write one snapshot per game system and pace requests at four per second by default.'''
     _api(fake_api)
     root = tmp_path / 'ra'
     paths = prepare_dump(client, root, created=datetime(2026, 1, 1, 1, tzinfo=timezone(timedelta(hours=1))))
@@ -414,7 +432,7 @@ def test_prepare_dump(client: RetroAchievementsClient, fake_api: FakeAPI, clock:
     assert read_snapshot(paths[1]).games == ()
     assert fake_api.requests[0] == ('API_GetConsoleIDs.php', {'a': '0', 'g': '1'})
     assert not any(endpoint == 'API_GetGameHashes.php' for endpoint, _ in fake_api.requests)
-    assert clock.sleeps == [1 / 64, 1 / 64]
+    assert clock.time() >= 0.5
 
 
 def test_prepare_dump_details(client: RetroAchievementsClient, fake_api: FakeAPI, clock: _Clock, tmp_path: Path) -> None:
@@ -473,7 +491,103 @@ def test_prepare_dump_parallel_requests(
     assert paths == tuple(tmp_path / str(i) for i in range(workers))
     assert [game.hashes[0].name for game in read_snapshot(paths[0]).games] == [f'Name {j}' for j in range(workers)]
     assert len(fake_api.requests) == 1 + workers + workers**2
-    assert clock.sleeps == [1 / 64] * (len(fake_api.requests) - 1)
+    assert clock.time() >= (len(fake_api.requests) - 1) / 4
+
+
+def test_prepare_dump_resumes_after_interruption(
+    client: RetroAchievementsClient, fake_api: FakeAPI, clock: _Clock, tmp_path: Path,
+) -> None:
+    '''A resumed dump MUST reuse the console list, published consoles, game lists, and saved hash details.'''
+    _api(fake_api)
+    other_games = [
+        {'ID': 3, 'Title': 'First game', 'Hashes': [LOW]},
+        {'ID': 4, 'Title': 'Second game', 'Hashes': [HIGH]},
+    ]
+    fake_api.responses[('API_GetGameList.php', '4')] = other_games
+    fake_api.responses[('API_GetGameHashes.php', '3')] = {'Results': [{'MD5': LOW, 'Name': 'Saved details'}]}
+    failing = ('API_GetGameHashes.php', '4')
+    fake_api.responses[failing] = b'invalid JSON'
+    created = datetime(2026, 1, 1, tzinfo=UTC)
+
+    with pytest.raises(api.RetroAchievementsError, match='Invalid JSON'):
+        prepare_dump(client, tmp_path, created=created, hash_details=True, concurrency=1)
+
+    published = tmp_path / '11' / INDEX
+    index_before = published.read_bytes()
+    assert not (tmp_path / '4' / INDEX).exists()
+    fake_api.requests.clear()
+    fake_api.responses[failing] = {'Results': [{'MD5': HIGH, 'Name': 'Fetched on retry'}]}
+
+    paths = prepare_dump(client, tmp_path, created=created, hash_details=True, concurrency=1, rate=2)
+    assert paths == (tmp_path / '11', tmp_path / '4')
+    assert published.read_bytes() == index_before
+    assert fake_api.requests == [('API_GetGameHashes.php', {'i': '4'})]
+    resumed = read_snapshot(paths[1])
+    assert resumed.created == created.isoformat()
+    assert tuple(game.hashes[0].name for game in resumed.games) == ('Saved details', 'Fetched on retry')
+
+    fake_api.requests.clear()
+    fake_api.responses[('API_GetGameList.php', '4')] = other_games[:1]
+    fake_api.responses[('API_GetGameHashes.php', '3')] = {'Results': [{'MD5': LOW, 'Name': 'Changed details'}]}
+    prepare_dump(client, tmp_path, created=created, hash_details=True, concurrency=1)
+    fresh = read_snapshot(paths[1])
+    assert tuple(game.hashes[0].name for game in fresh.games) == ('Changed details',)
+    assert fake_api.requests[0][0] == 'API_GetConsoleIDs.php'
+
+
+def test_prepare_dump_resumes_parallel_hash_requests(
+    api_key: str, fake_api: FakeAPI, clock: _Clock, tmp_path: Path,
+) -> None:
+    '''A failed worker batch MUST preserve successful responses from other workers in the same batch.'''
+    _api(fake_api)
+    fake_api.responses[('API_GetGameList.php', '11')] = [
+        {'ID': 1, 'Title': 'First game', 'Hashes': [LOW]},
+        {'ID': 2, 'Title': 'Second game', 'Hashes': [HIGH]},
+    ]
+    fake_api.responses[('API_GetGameHashes.php', '2')] = {'Results': [{'MD5': HIGH, 'Name': 'Saved by worker'}]}
+    barrier = Barrier(2, timeout=5)
+    interrupt = True
+
+    def transport(path: str, headers: Mapping[str, str]) -> bytes:
+        if interrupt and path.startswith('/API/API_GetGameHashes.php'):
+            barrier.wait()
+            if 'i=1&' in path:
+                raise KeyboardInterrupt
+        return fake_api(path, headers)
+
+    client = api.RetroAchievementsClient(api_key, transport=transport)
+    previous = get_max_threads()
+    set_max_threads(2)
+    try:
+        with pytest.raises(KeyboardInterrupt):
+            prepare_dump(client, tmp_path, consoles=(11,), hash_details=True, concurrency=2)
+        interrupt = False
+        fake_api.requests.clear()
+        paths = prepare_dump(client, tmp_path, consoles=(11,), hash_details=True, concurrency=2)
+    finally:
+        set_max_threads(previous)
+
+    assert fake_api.requests == [('API_GetGameHashes.php', {'i': '1'})]
+    assert read_snapshot(paths[0]).games[-1].hashes[0].name == 'Saved by worker'
+
+
+def test_prepare_dump_retries_rate_limited_game_list(api_key: str, fake_api: FakeAPI, clock: _Clock, tmp_path: Path) -> None:
+    '''A dump MUST retry rate-limited API requests before recording the response and publishing its snapshot.'''
+    _api(fake_api)
+    attempts = []
+
+    def transport(path: str, headers: Mapping[str, str]) -> bytes:
+        if path.startswith('/API/API_GetGameList.php'):
+            attempts.append(clock.time())
+            if len(attempts) == 1:
+                raise api._RateLimited('2')
+        return fake_api(path, headers)
+
+    client = api.RetroAchievementsClient(api_key, transport=transport)
+    paths = prepare_dump(client, tmp_path, consoles=(11,), concurrency=1)
+
+    assert attempts == [0.25, 2.25]
+    assert read_snapshot(paths[0]).console == CONSOLE
 
 
 def test_write_and_read_snapshot_concurrent(tmp_path: Path) -> None:

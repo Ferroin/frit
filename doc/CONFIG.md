@@ -57,7 +57,7 @@ retroachievements:
   api-key: null
   local-db: ra_db
   max-outstanding-requests: 4
-  requests-per-second: 64
+  requests-per-second: 4
 libretro:
   local-db: lr_db
   db-source: https://buildbot.libretro.com/assets/frontend/database-rdb.zip
@@ -170,7 +170,7 @@ arguments of MCP tools.
 - `retroachievements.max-outstanding-requests`: maximum number of API requests in flight during an offline dump.
   A positive integer. Defaults to `4`. The number of available reader threads can further limit parallel requests.
 - `retroachievements.requests-per-second`: maximum number of API request starts per second during an offline dump.
-  Greater than zero and at most `64`. Defaults to `64`.
+  Greater than zero and at most `64`. Defaults to `4`.
 
 See the [CLI RetroAchievements documentation](cli/README.md#retroachievements) for how they are used.
 

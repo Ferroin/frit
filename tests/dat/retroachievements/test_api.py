@@ -8,11 +8,12 @@
    `API_GetGameHashes.php` (https://api-docs.retroachievements.org/).'''
 
 from typing import TYPE_CHECKING
+lazy from types import SimpleNamespace
 
 import pytest
 
 lazy from frit.core.version import VERSION
-lazy from frit.dat.retroachievements import api
+lazy from frit.dat.retroachievements import api, lookup
 lazy from frit.dat.retroachievements.api import Console, Game, GameHash, RateLimiter, RetroAchievementsClient, RetroAchievementsError
 
 if TYPE_CHECKING:
@@ -155,12 +156,17 @@ def test_unexpected_responses(endpoint: str, response: object, client: RetroAchi
 
 
 class _Response:
-    __slots__ = ('body', 'reason', 'status')
+    __slots__ = ('body', 'reason', 'retry_after', 'status')
 
-    def __init__(self: Self, status: int, body: bytes) -> None:
+    def __init__(self: Self, status: int, body: bytes, retry_after: str | None = None) -> None:
         self.status = status
         self.reason = 'Reason'
         self.body = body
+        self.retry_after = retry_after
+
+    def getheader(self: Self, name: str) -> str | None:
+        assert name == 'Retry-After'
+        return self.retry_after
 
     def read(self: Self) -> bytes:
         return self.body
@@ -215,6 +221,70 @@ def test_https_transport(api_key: str, monkeypatch: pytest.MonkeyPatch) -> None:
 
         assert api_key not in str(info.value)
         assert _Connection.instances[-1].closed
+
+
+@pytest.mark.parametrize(('header', 'starts'), (
+    ('2', (0.0, 2.0, 4.0)),
+    ('Thu, 01 Jan 1970 00:00:03 GMT', (0.0, 3.0, 3.25)),
+    ('0', (0.0, 0.25, 0.5)),
+    ('invalid', (0.0, 1.0, 3.0)),
+))
+def test_live_429_retry(header: str, starts: tuple[float, ...], api_key: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Live requests MUST honor Retry-After and pace each retry through the same limiter.'''
+    now = 0.0
+    requests = []
+    responses = iter((_Response(429, b'', header), _Response(429, b'', header), _Response(200, b'[]')))
+
+    def sleep(delay: float) -> None:
+        nonlocal now
+        now += delay
+
+    def response(connection: _Connection) -> _Response:
+        requests.append(now)
+        return next(responses)
+
+    monkeypatch.setattr(api, 'time', SimpleNamespace(time=lambda: now))
+    monkeypatch.setattr(api, 'HTTPSConnection', _Connection)
+    monkeypatch.setattr(_Connection, 'instances', [])
+    monkeypatch.setattr(_Connection, 'getresponse', response)
+    limiter = RateLimiter(clock=lambda: now, sleep=sleep)
+    monkeypatch.setattr(lookup, '_RATE_LIMITER', limiter)
+
+    assert lookup.client(api_key).consoles() == ()
+    assert tuple(requests) == starts
+    assert all(connection.closed for connection in _Connection.instances)
+
+
+@pytest.mark.parametrize('limited', (False, True))
+def test_429_retry_exhaustion(limited: bool, api_key: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Repeated HTTP 429s MUST stop after five retries and keep the shared cooldown for other clients.'''
+    now = 0.0
+    sleeps = []
+
+    def sleep(delay: float) -> None:
+        nonlocal now
+        sleeps.append(delay)
+        now += delay
+
+    monkeypatch.setattr(api, 'time', SimpleNamespace(sleep=sleep))
+    monkeypatch.setattr(api, 'HTTPSConnection', _Connection)
+    monkeypatch.setattr(_Connection, 'instances', [])
+    monkeypatch.setattr(_Connection, 'response', _Response(429, b''))
+    limiter = RateLimiter(clock=lambda: now, sleep=sleep)
+    client = RetroAchievementsClient(api_key)
+    if limited:
+        client = client.with_limiter(limiter).with_limiter(limiter)
+
+    with pytest.raises(RetroAchievementsError, match='HTTP status 429') as info:
+        client.consoles()
+
+    assert api_key not in str(info.value)
+    assert len(_Connection.instances) == 6
+    assert sleeps == [1, 2, 4, 8, 16]
+    if limited:
+        monkeypatch.setattr(_Connection, 'response', _Response(200, b'[]'))
+        assert RetroAchievementsClient(api_key).with_limiter(limiter).consoles() == ()
+        assert sleeps[-1] == 32
 
 
 def test_rate_limiter() -> None:

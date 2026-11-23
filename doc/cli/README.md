@@ -320,6 +320,11 @@ per-console snapshots and fetches console game lists and individual game hash de
 `--max-outstanding-requests` and `--requests-per-second` to override the configured limits for a dump. A full dump
 can take a long time. The command prints nothing on success.
 
+Run `ra offline` again with the same destination to resume an interrupted dump. FRIT saves completed API responses
+and published console snapshots as it goes. A successful dump clears its progress. The next run fetches a fresh copy.
+Offline dumps and remote lookups and reports retry HTTP 429 responses up to five times, using `Retry-After` when supplied
+and exponential backoff otherwise.
+
 Without `--source`, lookup and reporting use `local` when the configured database contains at least one numerical
 console directory. Otherwise they use `remote`. With `--source local`, an absent console snapshot yields no matches,
 and an absent database directory or invalid snapshot produces an error.

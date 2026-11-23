@@ -359,7 +359,7 @@ class RetroAchievementsConfig(_Model):
     #: Maximum outstanding requests for an offline dump.
     max_outstanding_requests: StrictInt = Field(default=4, ge=1, alias='max-outstanding-requests')
     #: Maximum request starts per second for an offline dump.
-    requests_per_second: StrictFloat = Field(default=64.0, gt=0, le=64, alias='requests-per-second')
+    requests_per_second: StrictFloat = Field(default=4.0, gt=0, le=64, alias='requests-per-second')
 
     @field_validator('local_db', mode='after')
     @classmethod

@@ -55,18 +55,21 @@ lazy from compression import zstd
 lazy from concurrent.futures import ThreadPoolExecutor
 lazy from contextlib import nullcontext
 lazy from datetime import UTC, datetime
+lazy from hashlib import sha256
 lazy from itertools import batched
+lazy from pathlib import Path
+lazy from tempfile import TemporaryDirectory
+lazy from threading import Lock
 
 from frit.core.types.format import InvalidFormat
 lazy from frit.core.filelock import FileLock
 lazy from frit.core.threads import reserve_threads
 
-from .api import DEFAULT_CONCURRENCY, MAX_REQUEST_RATE
+from .api import DEFAULT_CONCURRENCY, DEFAULT_REQUEST_RATE
 lazy from .api import Console, Game, GameHash
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
-    from pathlib import Path
     from typing import Final, Self
 
     from .api import RetroAchievementsClient
@@ -77,12 +80,13 @@ INDEX: Final = 'index.json'
 LOCK: Final = '.lock'
 CHUNK_EXTENSION: Final = '.json.zst'
 ENTRIES_PER_FILE: Final = 100
-DUMP_RATE: Final = MAX_REQUEST_RATE
+DUMP_RATE: Final = DEFAULT_REQUEST_RATE
 '''The default request rate for prepare_dump(), in requests per second.'''
 
 _LOGGER: Final = logging.getLogger(__name__)
 _MD5: Final = re.compile(r'[0-9a-f]{32}')
 _ZSTD_MAGIC: Final = b'\x28\xb5\x2f\xfd'
+_DUMP_PROGRESS: Final = '.dump-progress'
 
 
 class InvalidSnapshot(InvalidFormat):
@@ -275,31 +279,38 @@ def _encode_entry(entry: SnapshotEntry) -> dict[str, object]:
     return ret
 
 
-def _decode_entry(data: Mapping[str, object], console_id: int) -> SnapshotEntry:
+def _decode_hash(data: Mapping[str, object], *, validate_md5: bool) -> GameHash:
     labels = _list(data.get('labels', []), 'labels')
 
     if not all(isinstance(label, str) for label in labels):
         raise InvalidSnapshot('Invalid labels in snapshot')
 
-    game_hash = GameHash(
-        md5=_md5(data, 'md5'),
+    return GameHash(
+        md5=_md5(data, 'md5') if validate_md5 else _typed(data, 'md5', str),
         name=_optional_str(data, 'name'),
         labels=tuple(str(label) for label in labels),
         patch_url=_optional_str(data, 'patch_url'),
     )
-    game = _object(data.get('game'), 'game')
+
+
+def _decode_game(game: Mapping[str, object], console_id: int, hashes: tuple[GameHash, ...]) -> Game:
+    return Game(
+        id=_typed(game, 'id', int),
+        title=_typed(game, 'title', str),
+        console_id=console_id,
+        achievements=_typed(game, 'achievements', int),
+        leaderboards=_typed(game, 'leaderboards', int),
+        points=_typed(game, 'points', int),
+        modified=_optional_str(game, 'modified'),
+        hashes=hashes,
+    )
+
+
+def _decode_entry(data: Mapping[str, object], console_id: int) -> SnapshotEntry:
+    game_hash = _decode_hash(data, validate_md5=True)
 
     return SnapshotEntry(
-        game=Game(
-            id=_typed(game, 'id', int),
-            title=_typed(game, 'title', str),
-            console_id=console_id,
-            achievements=_typed(game, 'achievements', int),
-            leaderboards=_typed(game, 'leaderboards', int),
-            points=_typed(game, 'points', int),
-            modified=_optional_str(game, 'modified'),
-            hashes=(game_hash,),
-        ),
+        game=_decode_game(_object(data.get('game'), 'game'), console_id, (game_hash,)),
         hash=game_hash,
     )
 
@@ -370,6 +381,11 @@ def write_snapshot(snapshot: Snapshot, root: Path) -> Path:
        still be read. Writers hold an exclusive lock on the `.lock` file in
        the directory, so that they cannot delete the chunks of each other.
        Returns the path of the snapshot directory.'''
+    return _write_snapshot(snapshot, root)[0]
+
+
+def _write_snapshot(snapshot: Snapshot, root: Path) -> tuple[Path, bytes]:
+    '''Publish a snapshot and return its path and the exact index bytes published.'''
     target = root / str(snapshot.console.id)
     target.mkdir(exist_ok=True)
     token = uuid.uuid4().hex
@@ -390,11 +406,14 @@ def write_snapshot(snapshot: Snapshot, root: Path) -> Path:
             index = SnapshotIndex(console=snapshot.console, created=snapshot.created, files=tuple(files))
             staging = target / f'.{INDEX}.{token}'
             written.append(staging)
-            staging.write_bytes(index.to_json())
+            index_data = index.to_json()
+            staging.write_bytes(index_data)
             os.replace(staging, target / INDEX)
         except BaseException:
+            published = _index_names(target)
             for path in written:
-                path.unlink(missing_ok=True)
+                if path.name not in published:
+                    path.unlink(missing_ok=True)
 
             raise
 
@@ -407,7 +426,7 @@ def write_snapshot(snapshot: Snapshot, root: Path) -> Path:
                 except OSError as exc:
                     _LOGGER.warning(f'Could not delete unused snapshot chunk {path}: {exc}')
 
-    return target
+    return target, index_data
 
 
 def read_snapshot(directory: Path) -> Snapshot:
@@ -450,6 +469,87 @@ def _merge_hashes(supported: tuple[GameHash, ...], details: tuple[GameHash, ...]
     return merged + tuple(by_md5.values())
 
 
+def _checkpoint_console(data: Mapping[str, object]) -> Console:
+    return Console(id=_typed(data, 'id', int), name=_typed(data, 'name', str),
+                   active=_typed(data, 'active', bool), game_system=_typed(data, 'game_system', bool))
+
+
+def _checkpoint_hash(data: Mapping[str, object]) -> GameHash:
+    return _decode_hash(data, validate_md5=False)
+
+
+def _checkpoint_game(data: Mapping[str, object]) -> Game:
+    hashes = tuple(_checkpoint_hash(_object(item, 'hash')) for item in _list(data.get('hashes'), 'hashes'))
+    return _decode_game(data, _typed(data, 'console_id', int), hashes)
+
+
+class _DumpProgress:
+    '''Responses and published indexes saved during one dump, under the database root's dump lock.
+
+       Workers may read or publish individual responses in parallel. Files
+       are named using fixed names or numerical IDs, and the active
+       checkpoint is detached atomically once all snapshots are published.
+    '''
+    __slots__ = ('directory', 'timestamp', '__publish_lock')
+
+    def __init__(self: Self, root: Path, selection: tuple[int, ...] | None, flags: tuple[bool, bool], created: datetime | None) -> None:
+        explicit_timestamp = created.astimezone(UTC).isoformat(timespec='seconds') if created is not None else None
+        key = sha256(_dump((1, selection, flags, explicit_timestamp))).hexdigest()
+        self.directory = root / _DUMP_PROGRESS / key
+        self.directory.mkdir(parents=True, exist_ok=True)
+        self.__publish_lock = Lock()
+        try:
+            self.timestamp = _typed(_object(_load((self.directory / 'run.json').read_bytes()), 'run'), 'created', str)
+        except (FileNotFoundError, InvalidSnapshot):
+            self.timestamp = explicit_timestamp or datetime.now(UTC).isoformat(timespec='seconds')
+            self.record('run.json', _dump({'created': self.timestamp}))
+
+    def record(self: Self, name: str, data: bytes) -> None:
+        '''Atomically save one complete response or completion marker.'''
+        staging = self.directory / f'.{uuid.uuid4().hex}.tmp'
+        try:
+            staging.write_bytes(data)
+            with self.__publish_lock:
+                os.replace(staging, self.directory / name)
+        finally:
+            staging.unlink(missing_ok=True)
+
+    def fetch[T: Console | Game | GameHash](
+        self: Self, name: str, request: Callable[[], tuple[T, ...]], decode: Callable[[Mapping[str, object]], T],
+    ) -> tuple[T, ...]:
+        '''Return a saved response, or fetch and immediately save it when missing or invalid.'''
+        try:
+            items = _list(_load((self.directory / name).read_bytes()), 'saved response')
+            return tuple(decode(_object(item, 'saved item')) for item in items)
+        except FileNotFoundError:
+            pass
+        except InvalidSnapshot as exc:
+            _LOGGER.warning(f'Ignoring invalid RetroAchievements dump progress for {name}: {exc}')
+
+        items_fetched = request()
+        self.record(name, _dump([item.info for item in items_fetched]))
+        return items_fetched
+
+    def published(self: Self, console: Console, root: Path) -> bool:
+        '''Check that the snapshot published by this dump is still present.'''
+        try:
+            digest = (self.directory / f'{console.id}.published').read_bytes()
+            target = root / str(console.id)
+            with FileLock(target / LOCK, shared=True):
+                index_data = (target / INDEX).read_bytes()
+                if sha256(index_data).digest() != digest:
+                    return False
+                return all(Path(file.name).name == file.name and (target / file.name).is_file()
+                           for file in SnapshotIndex.from_json(index_data).files)
+        except (FileNotFoundError, InvalidSnapshot):
+            return False
+
+    def finish(self: Self) -> None:
+        '''Detach the completed checkpoint before removing its files.'''
+        with TemporaryDirectory(dir=self.directory.parent, prefix='.complete-', ignore_cleanup_errors=True) as staging:
+            os.replace(self.directory, Path(staging) / 'data')
+
+
 def _map_requests[T, R](
     request: Callable[[T], R], items: Iterable[T], pool: ThreadPoolExecutor | None, concurrency: int,
 ) -> Iterator[R]:
@@ -490,36 +590,55 @@ def prepare_dump(
        `rate` limits request starts per second, and `concurrency` limits
        outstanding requests. Both apply across all consoles and in addition
        to any limits of `client`. Workers share the process's thread budget.
+       An interrupted dump resumes from the saved API responses and
+       published consoles when retried with the same scope.
        `created` is recorded as the time the snapshots were created, and
-       defaults to the current time.
+       defaults to the time the dump began.
        Returns the paths of the snapshot directories written, in the order
        of the consoles.'''
     client = client.limited(rate, concurrency)
-    timestamp = (created or datetime.now(UTC)).astimezone(UTC).isoformat(timespec='seconds')
-    known = {console.id: console for console in client.consoles(game_systems_only=consoles is None)}
-    selected = tuple(known.values()) if consoles is None else tuple(known.get(i) or Console(id=i, name=f'Console {i}') for i in consoles)
+    selection = None if consoles is None else tuple(consoles)
     root.mkdir(parents=True, exist_ok=True)
-    paths = []
+
+    with FileLock(root / '.dump.lock'):
+        progress = _DumpProgress(root, selection, (achievements_only, hash_details), created)
+        paths = _prepare_dump(client, root, progress, selection, achievements_only, hash_details, concurrency)
+        progress.finish()
+        return paths
+
+
+def _prepare_dump(
+    client: RetroAchievementsClient, root: Path, progress: _DumpProgress, selection: tuple[int, ...] | None,
+    achievements_only: bool, hash_details: bool, concurrency: int,
+) -> tuple[Path, ...]:
+    consoles = progress.fetch('consoles.json', lambda: client.consoles(game_systems_only=selection is None), _checkpoint_console)
+    known = {console.id: console for console in consoles}
+    selected = tuple(known.values()) if selection is None else tuple(known.get(i) or Console(id=i, name=f'Console {i}') for i in selection)
+    remaining = tuple(console for console in dict.fromkeys(selected) if not progress.published(console, root))
 
     def fetch_games(console: Console) -> tuple[Game, ...]:
         _LOGGER.info(f'Preparing RetroAchievements snapshot for {console.name}')
-        return client.games(console.id, achievements_only=achievements_only)
+        return progress.fetch(f'{console.id}.games.json', lambda: client.games(console.id, achievements_only=achievements_only), _checkpoint_game)
 
     def fetch_details(game: Game) -> Game:
-        return replace(game, hashes=_merge_hashes(game.hashes, client.game_hashes(game.id))) if game.hashes else game
+        if not game.hashes:
+            return game
+        details = progress.fetch(f'{game.id}.hashes.json', lambda: client.game_hashes(game.id), _checkpoint_hash)
+        return replace(game, hashes=_merge_hashes(game.hashes, details))
 
     with reserve_threads(concurrency - 1) as reserved:
         count = reserved.count
         with ThreadPoolExecutor(max_workers=count) if count else nullcontext() as pool:
-            game_lists = _map_requests(fetch_games, selected, pool, count + 1)
+            game_lists = _map_requests(fetch_games, remaining, pool, count + 1)
 
-            for console, games in zip(selected, game_lists, strict=True):
+            for console, games in zip(remaining, game_lists, strict=True):
                 if hash_details:
                     games = tuple(_map_requests(fetch_details, games, pool, count + 1))
 
-                paths.append(write_snapshot(Snapshot(console=console, created=timestamp, games=games), root))
+                _, index_data = _write_snapshot(Snapshot(console=console, created=progress.timestamp, games=games), root)
+                progress.record(f'{console.id}.published', sha256(index_data).digest())
 
-    return tuple(paths)
+    return tuple(root / str(console.id) for console in selected)
 
 
 __all__: Final = (

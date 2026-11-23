@@ -24,12 +24,17 @@
 
 import logging
 
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 lazy import json
 lazy import time
 
+lazy from contextlib import ExitStack
+lazy from datetime import UTC
+lazy from email.utils import parsedate_to_datetime
 lazy from http.client import HTTPException, HTTPSConnection
+lazy from math import isfinite
 lazy from threading import BoundedSemaphore, Lock
 lazy from urllib.parse import urlencode
 
@@ -38,7 +43,7 @@ from frit.core.types.info import ObjectInfo
 from frit.core.version import VERSION
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Callable, Iterator, Mapping
     from typing import Final, Self
 
     from frit.core.types.info import InfoDict
@@ -55,12 +60,43 @@ API_PATH: Final = '/API/'
 USER_AGENT: Final = f'frit/{VERSION}'
 DEFAULT_TIMEOUT: Final = 60.0
 DEFAULT_CONCURRENCY: Final = 4
+DEFAULT_REQUEST_RATE: Final = 4
 MAX_REQUEST_RATE: Final = 64
+_MAX_RETRIES: Final = 5
 
 
 class RetroAchievementsError(FRITException):
     '''Raised when a request to the RetroAchievements web API fails or returns unexpected data.'''
     __slots__ = ()
+
+
+class _RateLimited(RetroAchievementsError):
+    '''An HTTP 429 response, with its Retry-After header if present.'''
+    __slots__ = ('retry_after',)
+
+    def __init__(self: Self, retry_after: str | None) -> None:
+        super().__init__('RetroAchievements returned HTTP status 429 Too Many Requests')
+        self.retry_after = retry_after
+
+
+def _retry_delay(retry_after: str | None, attempt: int) -> float:
+    '''Interpret Retry-After as delay seconds or an HTTP date, with exponential backoff as a fallback.'''
+    if retry_after is not None:
+        value = retry_after.strip()
+        if value.isascii() and value.isdecimal():
+            seconds = float(value)
+            if isfinite(seconds):
+                return seconds
+        else:
+            try:
+                date = parsedate_to_datetime(value)
+                if date.tzinfo is None:
+                    date = date.replace(tzinfo=UTC)
+                return max(0.0, date.timestamp() - time.time())
+            except (ValueError, OverflowError, OSError):
+                pass
+
+    return float(2**attempt)
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
@@ -147,16 +183,15 @@ def _https_transport(timeout: float) -> Transport:
         try:
             connection.request('GET', path, headers=dict(headers))
             response = connection.getresponse()
-            body = response.read()
+            if response.status == 429:
+                raise _RateLimited(response.getheader('Retry-After'))
+            if response.status != 200:
+                raise RetroAchievementsError(f'RetroAchievements returned HTTP status {response.status} {response.reason}')
+            return response.read()
         except (HTTPException, OSError) as exc:
             raise RetroAchievementsError(f'Request to RetroAchievements failed: {exc}') from exc
         finally:
             connection.close()
-
-        if response.status != 200:
-            raise RetroAchievementsError(f'RetroAchievements returned HTTP status {response.status} {response.reason}')
-
-        return body
 
     return transport
 
@@ -179,7 +214,7 @@ class RateLimiter:
 
     def __init__(
         self: Self,
-        rate: float = MAX_REQUEST_RATE,
+        rate: float = DEFAULT_REQUEST_RATE,
         concurrency: int = DEFAULT_CONCURRENCY,
         /, *,
         clock: Callable[[], float] | None = None,
@@ -197,22 +232,45 @@ class RateLimiter:
         self.__clock = time.monotonic if clock is None else clock
         self.__sleep = time.sleep if sleep is None else sleep
 
-    def __wait(self: Self) -> None:
-        '''Space request starts even when a waiting thread wakes later than scheduled.'''
+    def _defer(self: Self, delay: float) -> None:
+        '''Delay new requests after a rate limit response.'''
         with self.__lock:
-            now = self.__clock()
+            self.__next = max(self.__next, self.__clock() + delay)
 
-            while now < self.__next:
-                self.__sleep(self.__next - now)
-                now = self.__clock()
+    @staticmethod
+    @contextmanager
+    def _slots(limiters: tuple[RateLimiter, ...]) -> Iterator[None]:
+        '''Reserve capacity and admit a request once every limiter allows it.'''
+        if not limiters:
+            yield
+            return
 
-            self.__next = now + self.__interval
+        # The client keeps limiters in lock order, including when they are shared across clients.
+        with ExitStack() as slots:
+            for limiter in limiters:
+                slots.enter_context(limiter.__semaphore)
+
+            while True:
+                with ExitStack() as locks:
+                    for limiter in limiters:
+                        locks.enter_context(limiter.__lock)
+                    times = tuple(limiter.__clock() for limiter in limiters)
+                    delays = tuple(limiter.__next - now for limiter, now in zip(limiters, times, strict=True))
+                    latest = max(range(len(delays)), key=delays.__getitem__)
+                    delay = delays[latest]
+                    if delay <= 0:
+                        for limiter, now in zip(limiters, times, strict=True):
+                            limiter.__next = now + limiter.__interval
+                        break
+
+                limiters[latest].__sleep(delay)
+
+            yield
 
     def wrap(self: Self, transport: Transport, /) -> Transport:
         '''Return a transport making requests through `transport` within the limits.'''
         def limited(path: str, headers: Mapping[str, str]) -> bytes:
-            with self.__semaphore:
-                self.__wait()
+            with self._slots((self,)):
                 return transport(path, headers)
 
         return limited
@@ -226,6 +284,7 @@ class RetroAchievementsClient:
        with the given `timeout` in seconds.'''
     __slots__ = (
         '__api_key',
+        '__limiters',
         '__transport',
     )
 
@@ -234,12 +293,13 @@ class RetroAchievementsClient:
             raise ValueError('A RetroAchievements web API key is required')
 
         self.__api_key = api_key
+        self.__limiters: tuple[RateLimiter, ...] = ()
         self.__transport = _https_transport(timeout) if transport is None else transport
 
     def __repr__(self: Self) -> str:
         return f'{type(self).__name__}(<api key hidden>)'
 
-    def limited(self: Self, rate: float = MAX_REQUEST_RATE, concurrency: int = DEFAULT_CONCURRENCY, /) -> RetroAchievementsClient:
+    def limited(self: Self, rate: float = DEFAULT_REQUEST_RATE, concurrency: int = DEFAULT_CONCURRENCY, /) -> RetroAchievementsClient:
         '''Return a client making requests through this client's transport, limited as described for RateLimiter.
 
            Any limits of this client still apply to the returned client.'''
@@ -249,13 +309,36 @@ class RetroAchievementsClient:
         '''Return a client making requests through this client's transport, limited by `limiter`.
 
            Any limits of this client still apply to the returned client.'''
-        return type(self)(self.__api_key, transport=limiter.wrap(self.__transport))
+        client = type(self)(self.__api_key, transport=self.__transport)
+        if limiter not in self.__limiters:
+            client.__limiters = tuple(sorted((limiter, *self.__limiters), key=id))
+        else:
+            client.__limiters = self.__limiters
+        return client
+
+    def __fetch(self: Self, path: str, headers: Mapping[str, str]) -> bytes:
+        '''Retry rate-limited requests, admitting each attempt through the same limiters.'''
+        attempt = 0
+        while True:
+            with RateLimiter._slots(self.__limiters):
+                try:
+                    return self.__transport(path, headers)
+                except _RateLimited as exc:
+                    delay = _retry_delay(exc.retry_after, attempt)
+                    for limiter in self.__limiters:
+                        limiter._defer(delay)
+                    if attempt == _MAX_RETRIES:
+                        raise
+
+            if not self.__limiters and delay:
+                time.sleep(delay)
+            attempt += 1
 
     def request(self: Self, endpoint: str, /, **params: int | str) -> object:
         '''Request an endpoint, such as `API_GetGameList.php`, with the given query parameters, returning the decoded JSON response.'''
         query = urlencode({**params, 'y': self.__api_key})
         _LOGGER.debug(f'Requesting {endpoint} from RetroAchievements with {params}')
-        body = self.__transport(f'{API_PATH}{endpoint}?{query}', {'User-Agent': USER_AGENT, 'Accept': 'application/json'})
+        body = self.__fetch(f'{API_PATH}{endpoint}?{query}', {'User-Agent': USER_AGENT, 'Accept': 'application/json'})
 
         try:
             return json.loads(body)
@@ -328,6 +411,7 @@ __all__: Final = (
     'API_HOST',
     'API_PATH',
     'DEFAULT_CONCURRENCY',
+    'DEFAULT_REQUEST_RATE',
     'DEFAULT_TIMEOUT',
     'MAX_REQUEST_RATE',
     'USER_AGENT',

@@ -121,5 +121,6 @@ It uses the [shared RetroAchievements configuration](../CONFIG.md#retroachieveme
 [CLI](../cli/README.md#retroachievements), including the configured local database path,
 default source selection, and API-key fallback. An explicit `api_key` overrides configuration.
 Remote access requires a key from <https://retroachievements.org/settings?tab=applications>.
+Remote requests retry HTTP 429 responses up to five times, using `Retry-After` when supplied and exponential backoff otherwise.
 Local lookup accepts no filesystem path from the client and never falls back to remote access.
 Install `frit-frontend-mcp[dat]` to enable this tool. Use the CLI `ra offline` command to prepare the configured database.

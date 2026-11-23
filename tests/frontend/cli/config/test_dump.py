@@ -56,7 +56,7 @@ def _default_retroachievements() -> dict[str, object]:
     return {
         'local-db': str(Config(version=0).retroachievements.local_db),
         'max-outstanding-requests': 4,
-        'requests-per-second': 64.0,
+        'requests-per-second': 4.0,
     }
 
 
