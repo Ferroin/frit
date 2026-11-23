@@ -301,6 +301,8 @@ package.
   case-by-case basis.
 - `frit.core.file.tempfile.SpooledCompressedTempFile()` SHOULD be used for temporary storage in a file-like object, and
   `frit.core.util.copy_file_data()` SHOULD be used to copy data between file-like objects.
+- Code that makes HTTP or HTTPS requests SHOULD use `niquests` instead of `http.client`, `urllib.request`, or any other
+  HTTP client library.
 
 ### JSON
 
