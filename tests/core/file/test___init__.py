@@ -26,11 +26,12 @@ lazy from frit.core.types.format import FormatMatch
 
 if TYPE_CHECKING:
     from pathlib import Path
-    from typing import Any, Self
+    from typing import Any, Literal, Self
 
-    from frit.core.file.node import Node
+    from frit.core.file.node import FileBase, Node
     from frit.core.file.patch import Patch
     from frit.core.file.patch.base import CreatablePatch
+    from frit.core.file.tempfile import SpooledCompressedTempFile
     from frit.core.types.file import ROBinaryFile
 
 
@@ -561,3 +562,93 @@ def test_open_file_caller_patch_not_closed_on_eviction_and_concurrent_apply(tmp_
     finally:
         shared_patch.close()
         assert shared_patch.closed
+
+
+@pytest.fixture
+def opened_streams(data_file: Path, monkeypatch: pytest.MonkeyPatch) -> list[ROBinaryFile]:
+    '''Record the streams open_file() opens for `data_file` and the temporary files it creates.
+
+       Patch files given by path are opened through open_file() itself, and stay open in its cache, so their streams
+       are not recorded.'''
+    streams: list[ROBinaryFile] = []
+    node_type = cast('type[FileBase]', type(export_module.get_node(data_file)))
+    original_open = node_type.open
+    original_temp = export_module.tempfile.SpooledCompressedTempFile
+
+    def node_open(self: FileBase, mode: Literal['r']) -> ROBinaryFile:
+        stream = original_open(self, mode)
+
+        if self.path == data_file:
+            streams.append(stream)
+
+        return stream
+
+    def temp(*args: Any, **kwargs: Any) -> SpooledCompressedTempFile:
+        stream = original_temp(*args, **kwargs)
+        streams.append(stream)
+        return stream
+
+    monkeypatch.setattr(node_type, 'open', node_open)
+    monkeypatch.setattr(export_module.tempfile, 'SpooledCompressedTempFile', temp)
+    return streams
+
+
+def test_soft_patch_failure_closes_streams(data_file: Path, opened_streams: list[ROBinaryFile], tmp_path: Path) -> None:
+    '''A softpatch failure MUST close the file, the intermediate results, and the patches loaded by open_file().'''
+    fix = tmp_path / 'fix.ips'
+    fix.write_bytes(IPSPatch.generate(BytesIO(DATA), BytesIO(DATA[::-1])))
+    unknown = tmp_path / 'unknown.dat'
+    unknown.write_bytes(b'not a patch')
+    loaded: list[Patch] = []
+    original = export_module.patch.load_patch
+
+    def load_patch(*args: Any, **kwargs: Any) -> Patch:
+        loaded.append(original(*args, **kwargs))
+        return loaded[-1]
+
+    with pytest.MonkeyPatch.context() as monkeypatch:
+        monkeypatch.setattr(export_module.patch, 'load_patch', load_patch)
+
+        with pytest.raises(SoftPatchFailed):
+            open_file(data_file, patches=(fix, unknown))
+
+    # The file itself, the result of the first patch, and any storage of the loaded patch.
+    assert len(opened_streams) >= 2
+    assert all(stream.closed for stream in opened_streams)
+    assert len(loaded) == 1
+    assert loaded[0].closed
+
+
+def test_soft_patch_apply_failure_closes_streams(data_file: Path, opened_streams: list[ROBinaryFile], tmp_path: Path) -> None:
+    '''A failure while applying a patch MUST close the file and the new result, and leave patches given as objects open.'''
+    fix = tmp_path / 'fix.ips'
+    fix.write_bytes(IPSPatch.generate(BytesIO(DATA), BytesIO(DATA[::-1])))
+    given = load_patch(fix, IPSPatch)
+
+    def apply(*args: object) -> None:
+        raise KeyboardInterrupt
+
+    try:
+        with pytest.MonkeyPatch.context() as monkeypatch:
+            monkeypatch.setattr(type(given), 'apply', apply)
+
+            with pytest.raises(KeyboardInterrupt):
+                open_file(data_file, patches=(given,))
+
+        assert len(opened_streams) == 2
+        assert all(stream.closed for stream in opened_streams)
+        assert not given.closed
+    finally:
+        given.close()
+
+
+def test_soft_patch_closes_intermediate_results(data_file: Path, opened_streams: list[ROBinaryFile], tmp_path: Path) -> None:
+    '''Applying several patches MUST close every intermediate result, and keep the file and the final result open.'''
+    first = tmp_path / 'first.ips'
+    first.write_bytes(IPSPatch.generate(BytesIO(DATA), BytesIO(DATA[::-1])))
+    second = tmp_path / 'second.ips'
+    second.write_bytes(IPSPatch.generate(BytesIO(DATA[::-1]), BytesIO(DATA)))
+
+    with open_file(data_file, patches=(first, second)) as info:
+        assert info.file.read() == DATA
+        assert [stream.closed for stream in opened_streams] == [False, True, False]

@@ -377,45 +377,61 @@ def open_file(
         owned_patches: list[patch.Patch] = []
         patched = file
 
-        if autopatch:
-            autopatches, patched = patch.apply_autopatches(
-                node,
-                file,
-                tempfile.SpooledCompressedTempFile,
-                skip,
-                limits=patch_limits,
-            )
-            applied_patches.extend(autopatches)
-            owned_patches.extend(autopatches)
+        # Nothing owns the streams and patches opened so far until the state is created, so they MUST be closed here if
+        # anything fails before that. Patches given as objects belong to the caller, and are left open.
+        try:
+            if autopatch:
+                autopatches, patched = patch.apply_autopatches(
+                    node,
+                    file,
+                    tempfile.SpooledCompressedTempFile,
+                    skip,
+                    limits=patch_limits,
+                )
+                applied_patches.extend(autopatches)
+                owned_patches.extend(autopatches)
 
-        if patches:
-            for p in patches:
-                match p:
-                    case str() | Path():
-                        if isinstance(p, str):
-                            p = Path(p)
+            if patches:
+                for p in patches:
+                    match p:
+                        case str() | Path():
+                            if isinstance(p, str):
+                                p = Path(p)
 
-                        # Patches copy their data, so the patch file is only needed while loading.
-                        with open_file(p, autopatch=False, skip_container_formats=skip_containers) as foi:
-                            match patch.REGISTRY.detect_format(foi, skip_formats=skip):
-                                case []:
-                                    raise SoftPatchFailed(f'Could not determine format of {p} patch file')
-                                case [(fmt, _)]:
-                                    loaded = patch.load_patch(foi, fmt, limits=patch_limits)
-                                    applied_patches.append(loaded)
-                                    owned_patches.append(loaded)
-                                case _:
-                                    raise SoftPatchFailed(f'Multiple patch formats match {p}')
-                    case patch.Patch():
-                        applied_patches.append(p)
-                    case _:
-                        raise SoftPatchFailed(f'Invalid patch specification: {p!r}')
+                            # Patches copy their data, so the patch file is only needed while loading.
+                            with open_file(p, autopatch=False, skip_container_formats=skip_containers) as foi:
+                                match patch.REGISTRY.detect_format(foi, skip_formats=skip):
+                                    case []:
+                                        raise SoftPatchFailed(f'Could not determine format of {p} patch file')
+                                    case [(fmt, _)]:
+                                        loaded = patch.load_patch(foi, fmt, limits=patch_limits)
+                                        applied_patches.append(loaded)
+                                        owned_patches.append(loaded)
+                                    case _:
+                                        raise SoftPatchFailed(f'Multiple patch formats match {p}')
+                        case patch.Patch():
+                            applied_patches.append(p)
+                        case _:
+                            raise SoftPatchFailed(f'Invalid patch specification: {p!r}')
 
-                new_data = tempfile.SpooledCompressedTempFile()
-                _LOGGER.info(f'Softpatching {filename} with {applied_patches[-1].name}')
-                applied_patches[-1].apply(patched, new_data)
-                patched = new_data
-                patched.seek(0)
+                    new_data = tempfile.SpooledCompressedTempFile()
+                    _LOGGER.info(f'Softpatching {filename} with {applied_patches[-1].name}')
+
+                    try:
+                        applied_patches[-1].apply(patched, new_data)
+                    except BaseException:
+                        new_data.close()
+                        raise
+
+                    # The patched data has been copied, so an intermediate result is no longer needed.
+                    if patched is not file:
+                        patched.close()
+
+                    patched = new_data
+                    patched.seek(0)
+        except BaseException:
+            _close_streams(patched, file, owned_patches)
+            raise
 
         state = _OpenFileState(
             file=patched,
