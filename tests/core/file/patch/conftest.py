@@ -9,29 +9,37 @@ lazy import gzip
 import pytest
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterator
     from io import BufferedRandom
     from pathlib import Path
 
 
 @pytest.fixture
-def empty_file(tmp_path: Path) -> Callable[[int], BufferedRandom]:
-    '''Create an empty file to operate on.'''
+def empty_file(tmp_path: Path) -> Iterator[Callable[[int], BufferedRandom]]:
+    '''Create an empty file to operate on, which is closed after the test.'''
+    opened: list[BufferedRandom] = []
+
     def f(size: int) -> BufferedRandom:
         p = tmp_path / f'{size}-empty'
 
         w = open(p, 'w+b')
+        opened.append(w)
         w.seek(size - 1)
         w.write(b'\0')
 
         return w
 
-    return f
+    yield f
+
+    for w in opened:
+        w.close()
 
 
 @pytest.fixture
-def compressed_empty_file(tmp_path: Path) -> Callable[[int], gzip.GzipFile]:
-    '''Create a compressed empty file to operate on.'''
+def compressed_empty_file(tmp_path: Path) -> Iterator[Callable[[int], gzip.GzipFile]]:
+    '''Create a compressed empty file to operate on, which is closed after the test.'''
+    opened: list[gzip.GzipFile] = []
+
     def f(size: int) -> gzip.GzipFile:
         p = tmp_path / f'{size}-empty.gz'
 
@@ -39,6 +47,10 @@ def compressed_empty_file(tmp_path: Path) -> Callable[[int], gzip.GzipFile]:
             w.seek(size - 1)
             w.write(b'\0')
 
-        return gzip.GzipFile(p, 'rb')
+        opened.append(gzip.GzipFile(p, 'rb'))
+        return opened[-1]
 
-    return f
+    yield f
+
+    for r in opened:
+        r.close()
