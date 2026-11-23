@@ -502,7 +502,8 @@ Freely licensed samples: [xbiostst.prg](https://raw.githubusercontent.com/hatari
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.pc2`
 
-Actual dumps are needed to distinguish these images from ordinary WonderSwan cartridges.
+Cartridge ROM dumps built on WonderSwan-derived hardware; real dumps are needed to establish header or content checks
+that distinguish them from ordinary WonderSwan cartridges.
 
 ### Bandai Playdia
 
@@ -510,7 +511,10 @@ Actual dumps are needed to distinguish these images from ordinary WonderSwan car
 
 - **Supported**: No
 - **Support Planned**: Yes
-- **File Extensions**: `.cue`
+- **File Extensions**: `.cue`, `.bin`
+
+Mode 2 CD-ROM disc images catalogued by Redump; discs are identified by their ISO 9660 volume and Playdia-specific
+boot data.
 
 #### Bandai Playdia disc image in CHD format
 
@@ -518,11 +522,17 @@ Actual dumps are needed to distinguish these images from ordinary WonderSwan car
 - **Support Planned**: Yes
 - **File Extensions**: `.chd`
 
+Mode 2 CD-ROM disc images stored in CHD format; discs are identified by their ISO 9660 volume and Playdia-specific
+boot data.
+
 #### Bandai Playdia disc image in cdrdao TOC format
 
 - **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.toc`
+
+Mode 2 CD-ROM disc images described by a cdrdao TOC file; discs are identified by their ISO 9660 volume and
+Playdia-specific boot data.
 
 #### Bandai Playdia disc image in CloneCD format
 
@@ -530,17 +540,26 @@ Actual dumps are needed to distinguish these images from ordinary WonderSwan car
 - **Support Planned**: Yes
 - **File Extensions**: `.ccd`
 
+Mode 2 CD-ROM disc images in CloneCD format; discs are identified by their ISO 9660 volume and Playdia-specific boot
+data.
+
 #### Bandai Playdia disc image in MDS/MDF format
 
 - **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.mds`
 
+Mode 2 CD-ROM disc images in MDS/MDF format; discs are identified by their ISO 9660 volume and Playdia-specific boot
+data.
+
 #### Bandai Playdia disc image in Nero NRG format
 
 - **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.nrg`
+
+Mode 2 CD-ROM disc images in Nero NRG format; discs are identified by their ISO 9660 volume and Playdia-specific boot
+data.
 
 ### Commodore 128
 
@@ -550,13 +569,18 @@ Actual dumps are needed to distinguish these images from ordinary WonderSwan car
 - **Support Planned**: Yes
 - **File Extensions**: `.crt`
 
+VICE cartridge container starting with the 16-byte `C128 CARTRIDGE` signature (space-padded), 64-byte header recording
+hardware type, version, and cartridge name, followed by `CHIP` bank packets.
+
+[VICE file formats specification](https://vice-emu.sourceforge.io/vice_17.html)
+
 #### Commodore 128 raw function ROM dump
 
 - **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.bin`, `.rom`
 
-Internal and external function ROMs carry the `CBM` module signature at offset 7.
+Internal and external function ROMs carry the `CBM` module signature at offset `0x07`.
 
 ### Commodore 64
 
@@ -566,13 +590,18 @@ Internal and external function ROMs carry the `CBM` module signature at offset 7
 - **Support Planned**: Yes
 - **File Extensions**: `.crt`
 
+VICE cartridge container starting with the 16-byte `C64 CARTRIDGE` signature (space-padded), 64-byte header recording
+hardware type, EXROM/GAME lines, and cartridge name, followed by `CHIP` bank packets.
+
+[VICE file formats specification](https://vice-emu.sourceforge.io/vice_17.html)
+
 #### Commodore 64 raw cartridge dump
 
 - **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.bin`, `.rom`
 
-Standard 8 KiB and 16 KiB cartridges carry the `CBM80` autostart signature at offset 4.
+Standard 8 KiB and 16 KiB cartridges carry the `CBM80` autostart signature at offset `0x04`.
 
 ### Commodore 64DTV
 
@@ -582,7 +611,7 @@ Standard 8 KiB and 16 KiB cartridges carry the `CBM80` autostart signature at of
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.bin`
 
-Raw 2 MiB flash ROM images lack a standard container header.
+Raw 2 MiB flash ROM images lack a standard container header. Real dumps are needed to establish detection heuristics.
 
 ### Commodore 8-bit computers
 
@@ -592,11 +621,21 @@ Raw 2 MiB flash ROM images lack a standard container header.
 - **Support Planned**: Yes
 - **File Extensions**: `.d64`
 
+Headerless sector dump of a 35-track (174,848 bytes) or 40-track (196,608 bytes) single-sided 1541 disk, optionally
+with trailing per-sector error bytes; the BAM and directory on track 18 provide the disk name, ID, and DOS version.
+
+[VICE file formats specification](https://vice-emu.sourceforge.io/vice_17.html)
+
 #### Commodore 1541 GCR disk image in G64 format
 
 - **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.g64`
+
+GCR-encoded track image starting with the `GCR-1541` signature, version byte, track count, maximum track size, and
+offset tables for track and speed-zone data.
+
+[VICE file formats specification](https://vice-emu.sourceforge.io/vice_17.html)
 
 #### Commodore 1541 flux pulse disk image in P64 format
 
@@ -604,11 +643,21 @@ Raw 2 MiB flash ROM images lack a standard container header.
 - **Support Planned**: Yes
 - **File Extensions**: `.p64`
 
+NRZI flux-pulse disk image starting with the `P64-1541` signature, version, flags, and chunked half-track pulse
+records.
+
+[VICE file formats specification](https://vice-emu.sourceforge.io/vice_17.html)
+
 #### Commodore 1571 disk image in D71 format
 
 - **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.d71`
+
+Headerless 70-track double-sided 1571 sector dump (349,696 bytes, or 351,062 with error bytes); the BAM on track 18
+(and side 2 BAM on track 53) provides the disk name, ID, and double-sided flag.
+
+[VICE file formats specification](https://vice-emu.sourceforge.io/vice_17.html)
 
 #### Commodore 1571 GCR disk image in G71 format
 
@@ -616,11 +665,21 @@ Raw 2 MiB flash ROM images lack a standard container header.
 - **Support Planned**: Yes
 - **File Extensions**: `.g71`
 
+GCR-encoded double-sided 1571 track image starting with the `GCR-1571` signature, version byte, track count, maximum
+track size, and track/speed-zone offset tables.
+
+[VICE file formats specification](https://vice-emu.sourceforge.io/vice_17.html)
+
 #### Commodore 1581 disk image in D81 format
 
 - **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.d81`
+
+Headerless 80-track, 40-sector-per-track 1581 disk image (819,200 bytes, or 822,400 with error bytes); track 40 holds
+the header sector, BAM, and root directory.
+
+[VICE file formats specification](https://vice-emu.sourceforge.io/vice_17.html)
 
 #### Commodore 8050 disk image in D80 format
 
@@ -628,17 +687,32 @@ Raw 2 MiB flash ROM images lack a standard container header.
 - **Support Planned**: Yes
 - **File Extensions**: `.d80`
 
+Headerless 77-track single-sided CBM 8050 disk image (533,248 bytes); track 39 holds the disk header and directory, and
+tracks 38 hold the BAM.
+
+[VICE file formats specification](https://vice-emu.sourceforge.io/vice_17.html)
+
 #### Commodore 8250 / SFD-1001 disk image in D82 format
 
 - **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.d82`
 
+Headerless 154-track double-sided CBM 8250 / SFD-1001 disk image (1,066,496 bytes) with the disk header and directory
+on track 39 and BAM across tracks 38 and 39.
+
+[VICE file formats specification](https://vice-emu.sourceforge.io/vice_17.html)
+
 #### Commodore CMD FD-2000 / FD-4000 disk image in D1M / D2M / D4M format
 
 - **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.d1m`, `.d2m`, `.d4m`
+
+Headerless sector images of CMD FD-2000/FD-4000 disks (819,200, 1,638,400, or 3,276,800 bytes) with a CMD partition
+table in the final track.
+
+[VICE file formats specification](https://vice-emu.sourceforge.io/vice_17.html)
 
 #### Commodore CMD HD hard disk image in DHD format
 
@@ -655,11 +729,21 @@ heuristics.
 - **Support Planned**: Yes
 - **File Extensions**: `.x64`
 
+Legacy VICE disk container starting with a 64-byte header (`0x43 0x15 0x41 0x64` signature, version, device type, track
+count, and description) followed by raw sector data.
+
+[VICE file formats specification](https://vice-emu.sourceforge.io/vice_17.html)
+
 #### Commodore cassette image in T64 format
 
 - **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.t64`
+
+Tape container starting with a 64-byte header (`C64 tape image file` or `C64S tape file` signature, version, directory
+entry counts, and tape name) followed by 32-byte file records and PRG data.
+
+[VICE file formats specification](https://vice-emu.sourceforge.io/vice_17.html)
 
 #### Commodore raw cassette image in TAP format
 
@@ -667,17 +751,32 @@ heuristics.
 - **Support Planned**: Yes
 - **File Extensions**: `.tap`
 
+Raw pulse-length tape image starting with a 20-byte header (`C64-TAPE-RAW` or `C16-TAPE-RAW` signature, version,
+platform, video standard, and payload size) followed by pulse timing bytes.
+
+[VICE file formats specification](https://vice-emu.sourceforge.io/vice_17.html)
+
 #### Commodore program file in PRG format
 
 - **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.prg`
 
+Raw Commodore binary consisting of a 2-byte little-endian load address (such as `$0801` for C64 BASIC) followed by
+program data.
+
+[VICE file formats specification](https://vice-emu.sourceforge.io/vice_17.html)
+
 #### Commodore PC64 file container in P00 / S00 / U00 / R00 format
 
 - **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.p00`, `.s00`, `.u00`, `.r00`
+
+PC64 encapsulated file starting with a 26-byte header (`C64File\0` signature, 16-byte PETSCII filename, and record
+size) followed by the raw file payload.
+
+[VICE file formats specification](https://vice-emu.sourceforge.io/vice_17.html)
 
 ### Commodore Amiga
 
@@ -687,7 +786,10 @@ heuristics.
 - **Support Planned**: Yes
 - **File Extensions**: `.adf`
 
-Headerless 880 KiB or 1760 KiB images; AmigaDOS volumes carry the `DOS` signature in the boot block.
+Headerless 880 KiB (DD) or 1,760 KiB (HD) sector images; AmigaDOS volumes carry the `DOS\0`–`DOS\7` signature and boot
+block checksum in the first 1,024 bytes.
+
+[The ADF format FAQ](http://lclevy.free.fr/adflib/adf_info.html)
 
 #### Commodore Amiga disk image in extended ADF format
 
@@ -695,7 +797,10 @@ Headerless 880 KiB or 1760 KiB images; AmigaDOS volumes carry the `DOS` signatur
 - **Support Planned**: Yes
 - **File Extensions**: `.adf`
 
-Images start with the `UAE-1ADF` or `UAE--ADF` signature followed by a track table.
+Images start with the `UAE-1ADF` or `UAE--ADF` signature followed by track count, track headers, and raw MFM or
+AmigaDOS track data.
+
+[WinUAE floppy disk reader](https://github.com/tonioni/WinUAE/blob/ee784914c8d61bb503d137e358b22fcc4758a294/disk.cpp)
 
 #### Commodore Amiga disk image in DMS format
 
@@ -703,7 +808,10 @@ Images start with the `UAE-1ADF` or `UAE--ADF` signature followed by a track tab
 - **Support Planned**: Yes
 - **File Extensions**: `.dms`
 
-DiskMasher archives start with the `DMS!` signature followed by a header with a CRC.
+DiskMasher archives start with the `DMS!` signature followed by a 52-byte header with a 16-bit header CRC, track range,
+and packed track blocks.
+
+[WinUAE DMS unpacker](https://github.com/tonioni/WinUAE/blob/ee784914c8d61bb503d137e358b22fcc4758a294/archivers/dms/pfile.cpp)
 
 #### Commodore Amiga disk image in IPF format
 
@@ -711,7 +819,8 @@ DiskMasher archives start with the `DMS!` signature followed by a header with a 
 - **Support Planned**: Documentation Required
 - **File Extensions**: `.ipf`
 
-The Software Preservation Society has not published a complete specification of the IPF format.
+The Software Preservation Society has not published a complete specification of the IPF format, and no freely licensed
+Amiga IPF samples are available.
 
 #### Commodore Amiga disk image in FDI format
 
@@ -719,7 +828,10 @@ The Software Preservation Society has not published a complete specification of 
 - **Support Planned**: Yes
 - **File Extensions**: `.fdi`
 
-Disk2FDI images start with the `Formatted Disk Image file` signature.
+Disk2FDI images start with the `Formatted Disk Image file` signature followed by creator text, version, track count,
+and track descriptors.
+
+[WinUAE FDI reader](https://github.com/tonioni/WinUAE/blob/ee784914c8d61bb503d137e358b22fcc4758a294/fdi2raw.cpp)
 
 #### Commodore Amiga flux disk image in SCP format
 
@@ -727,7 +839,10 @@ Disk2FDI images start with the `Formatted Disk Image file` signature.
 - **Support Planned**: Yes
 - **File Extensions**: `.scp`
 
-SuperCard Pro images start with the `SCP` signature followed by the disk type and track offsets.
+SuperCard Pro images start with the 3-byte `SCP` signature followed by version, disk type (`0x04` Amiga DD or `0x08`
+Amiga HD), track range, flags, and track data header offset table.
+
+[SuperCard Pro Image File Specification v2.5](https://www.cbmstuff.com/downloads/scp/scp_image_specs.txt)
 
 #### Commodore Amiga hard disk image in HDF format
 
@@ -735,8 +850,10 @@ SuperCard Pro images start with the `SCP` signature followed by the disk type an
 - **Support Planned**: Yes
 - **File Extensions**: `.hdf`, `.hdz`
 
-Images hold either a Rigid Disk Block, identified by the `RDSK` signature, or a single partition with an AmigaDOS boot
-block.
+Images hold either a Rigid Disk Block, identified by the `RDSK` signature within the first 16 blocks, or a single
+partition with an AmigaDOS boot block.
+
+[The ADF format FAQ](http://lclevy.free.fr/adflib/adf_info.html)
 
 #### Commodore Amiga WHDLoad package in LHA format
 
@@ -744,7 +861,10 @@ block.
 - **Support Planned**: Yes
 - **File Extensions**: `.lha`
 
-Packages are LHA archives holding a WHDLoad slave, identified by the `WHDLOADS` signature at offset 4 of its first hunk.
+Packages are LHA archives holding a WHDLoad slave executable identified by the `WHDLOADS` signature at offset `0x04` of
+its first hunk.
+
+[WHDLoad documentation](https://whdload.de/docs/en/dump.html)
 
 #### Commodore Amiga executable in hunk format
 
@@ -752,7 +872,8 @@ Packages are LHA archives holding a WHDLoad slave, identified by the `WHDLOADS` 
 - **Support Planned**: Yes
 - **File Extensions**: `.exe`
 
-Executables start with the 0x000003F3 `HUNK_HEADER` signature. Amiga executables usually have no file extension.
+Executables start with the big-endian `0x000003F3` (`HUNK_HEADER`) signature followed by resident library names, hunk
+table size, and typed code, data, BSS, and relocation hunks. Amiga executables usually have no file extension.
 
 #### Commodore Amiga Kickstart firmware image
 
@@ -760,7 +881,10 @@ Executables start with the 0x000003F3 `HUNK_HEADER` signature. Amiga executables
 - **Support Planned**: Yes
 - **File Extensions**: `.rom`
 
-Images are 256 KiB or 512 KiB, start with 0x1111 or 0x1114, and end with a checksum that sums to 0xFFFFFFFF.
+Images are 256 KiB or 512 KiB, start with `0x1111` or `0x1114`, and end with a 32-bit additive checksum that sums to
+`0xFFFFFFFF`.
+
+[WinUAE ROM manager](https://github.com/tonioni/WinUAE/blob/ee784914c8d61bb503d137e358b22fcc4758a294/rommgr.cpp)
 
 #### Commodore Amiga encrypted Kickstart firmware image
 
@@ -768,8 +892,10 @@ Images are 256 KiB or 512 KiB, start with 0x1111 or 0x1114, and end with a check
 - **Support Planned**: No
 - **File Extensions**: `.rom`
 
-Images start with the `AMIROMTYPE1` signature and can only be decrypted with a key file that must not be distributed
-with frit.
+Images start with the `AMIROMTYPE1` signature and can only be decrypted with a Cloanto key file that must not be
+distributed with FRIT.
+
+[WinUAE ROM manager](https://github.com/tonioni/WinUAE/blob/ee784914c8d61bb503d137e358b22fcc4758a294/rommgr.cpp)
 
 ### Commodore Amiga CD32
 
@@ -779,7 +905,7 @@ with frit.
 - **Support Planned**: Yes
 - **File Extensions**: `.cue`, `.bin`
 
-Discs are identified by the `CD32.TM` trademark file in the root directory.
+Discs are identified by the `CD32.TM` trademark file in the root directory of the ISO 9660 volume.
 
 #### Commodore Amiga CD32 disc image in CHD format
 
@@ -787,7 +913,7 @@ Discs are identified by the `CD32.TM` trademark file in the root directory.
 - **Support Planned**: Yes
 - **File Extensions**: `.chd`
 
-Discs are identified by the `CD32.TM` trademark file in the root directory.
+Discs are identified by the `CD32.TM` trademark file in the root directory of the ISO 9660 volume.
 
 #### Commodore Amiga CD32 disc image in ISO format
 
@@ -795,7 +921,7 @@ Discs are identified by the `CD32.TM` trademark file in the root directory.
 - **Support Planned**: Yes
 - **File Extensions**: `.iso`
 
-Discs are identified by the `CD32.TM` trademark file in the root directory.
+Discs are identified by the `CD32.TM` trademark file in the root directory of the ISO 9660 volume.
 
 #### Commodore Amiga CD32 disc image in cdrdao TOC format
 
@@ -803,7 +929,7 @@ Discs are identified by the `CD32.TM` trademark file in the root directory.
 - **Support Planned**: Yes
 - **File Extensions**: `.toc`
 
-Discs are identified by the `CD32.TM` trademark file in the root directory.
+Discs are identified by the `CD32.TM` trademark file in the root directory of the ISO 9660 volume.
 
 #### Commodore Amiga CD32 disc image in CloneCD format
 
@@ -811,7 +937,7 @@ Discs are identified by the `CD32.TM` trademark file in the root directory.
 - **Support Planned**: Yes
 - **File Extensions**: `.ccd`
 
-Discs are identified by the `CD32.TM` trademark file in the root directory.
+Discs are identified by the `CD32.TM` trademark file in the root directory of the ISO 9660 volume.
 
 #### Commodore Amiga CD32 disc image in MDS/MDF format
 
@@ -819,7 +945,7 @@ Discs are identified by the `CD32.TM` trademark file in the root directory.
 - **Support Planned**: Yes
 - **File Extensions**: `.mds`
 
-Discs are identified by the `CD32.TM` trademark file in the root directory.
+Discs are identified by the `CD32.TM` trademark file in the root directory of the ISO 9660 volume.
 
 #### Commodore Amiga CD32 disc image in Nero NRG format
 
@@ -827,7 +953,7 @@ Discs are identified by the `CD32.TM` trademark file in the root directory.
 - **Support Planned**: Yes
 - **File Extensions**: `.nrg`
 
-Discs are identified by the `CD32.TM` trademark file in the root directory.
+Discs are identified by the `CD32.TM` trademark file in the root directory of the ISO 9660 volume.
 
 ### Commodore CBM-II
 
@@ -836,6 +962,11 @@ Discs are identified by the `CD32.TM` trademark file in the root directory.
 - **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.crt`
+
+VICE cartridge container starting with the 16-byte `CBM2 CARTRIDGE` signature (space-padded), 64-byte header, and
+`CHIP` bank packets.
+
+[VICE file formats specification](https://vice-emu.sourceforge.io/vice_17.html)
 
 #### Commodore CBM-II raw cartridge dump
 
@@ -853,7 +984,7 @@ Raw headerless cartridge dumps require real ROMs to establish detection heuristi
 - **Support Planned**: Yes
 - **File Extensions**: `.cue`, `.bin`
 
-Discs are identified by the `CDTV.TM` trademark file in the root directory.
+Discs are identified by the `CDTV.TM` trademark file in the root directory of the ISO 9660 volume.
 
 #### Commodore CDTV disc image in CHD format
 
@@ -861,7 +992,7 @@ Discs are identified by the `CDTV.TM` trademark file in the root directory.
 - **Support Planned**: Yes
 - **File Extensions**: `.chd`
 
-Discs are identified by the `CDTV.TM` trademark file in the root directory.
+Discs are identified by the `CDTV.TM` trademark file in the root directory of the ISO 9660 volume.
 
 #### Commodore CDTV disc image in ISO format
 
@@ -869,7 +1000,7 @@ Discs are identified by the `CDTV.TM` trademark file in the root directory.
 - **Support Planned**: Yes
 - **File Extensions**: `.iso`
 
-Discs are identified by the `CDTV.TM` trademark file in the root directory.
+Discs are identified by the `CDTV.TM` trademark file in the root directory of the ISO 9660 volume.
 
 #### Commodore CDTV disc image in cdrdao TOC format
 
@@ -877,7 +1008,7 @@ Discs are identified by the `CDTV.TM` trademark file in the root directory.
 - **Support Planned**: Yes
 - **File Extensions**: `.toc`
 
-Discs are identified by the `CDTV.TM` trademark file in the root directory.
+Discs are identified by the `CDTV.TM` trademark file in the root directory of the ISO 9660 volume.
 
 #### Commodore CDTV disc image in CloneCD format
 
@@ -885,7 +1016,7 @@ Discs are identified by the `CDTV.TM` trademark file in the root directory.
 - **Support Planned**: Yes
 - **File Extensions**: `.ccd`
 
-Discs are identified by the `CDTV.TM` trademark file in the root directory.
+Discs are identified by the `CDTV.TM` trademark file in the root directory of the ISO 9660 volume.
 
 #### Commodore CDTV disc image in MDS/MDF format
 
@@ -893,7 +1024,7 @@ Discs are identified by the `CDTV.TM` trademark file in the root directory.
 - **Support Planned**: Yes
 - **File Extensions**: `.mds`
 
-Discs are identified by the `CDTV.TM` trademark file in the root directory.
+Discs are identified by the `CDTV.TM` trademark file in the root directory of the ISO 9660 volume.
 
 #### Commodore CDTV disc image in Nero NRG format
 
@@ -901,7 +1032,7 @@ Discs are identified by the `CDTV.TM` trademark file in the root directory.
 - **Support Planned**: Yes
 - **File Extensions**: `.nrg`
 
-Discs are identified by the `CDTV.TM` trademark file in the root directory.
+Discs are identified by the `CDTV.TM` trademark file in the root directory of the ISO 9660 volume.
 
 ### Commodore PET
 
@@ -921,13 +1052,18 @@ Raw headerless option ROMs require real ROMs to establish detection heuristics.
 - **Support Planned**: Yes
 - **File Extensions**: `.crt`
 
+VICE cartridge container starting with the 16-byte `PLUS4 CARTRIDGE` signature (space-padded), 64-byte header, and
+`CHIP` bank packets.
+
+[VICE file formats specification](https://vice-emu.sourceforge.io/vice_17.html)
+
 #### Commodore Plus/4 / C16 raw cartridge dump
 
 - **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.bin`, `.rom`
 
-264-series cartridges carry the `CBM` module signature at offset 7.
+264-series cartridges carry the `CBM` module signature at offset `0x07`.
 
 ### Commodore VIC-20
 
@@ -937,13 +1073,19 @@ Raw headerless option ROMs require real ROMs to establish detection heuristics.
 - **Support Planned**: Yes
 - **File Extensions**: `.crt`
 
+VICE cartridge container starting with the 16-byte `VIC20 CARTRIDGE` signature (space-padded), 64-byte header, and
+`CHIP` bank packets.
+
+[VICE file formats specification](https://vice-emu.sourceforge.io/vice_17.html)
+
 #### Commodore VIC-20 raw cartridge dump
 
 - **Supported**: No
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.20`, `.40`, `.60`, `.a0`, `.b0`, `.bin`, `.rom`, `.prg`
 
-Only `$A000` block dumps carry the `A0CBM` autostart signature; other block dumps lack a uniform header.
+Only `$A000` block dumps carry the `A0CBM` autostart signature; other block dumps lack a uniform header and require
+real ROMs to establish detection heuristics.
 
 ### Elektor TV Games Computer
 
