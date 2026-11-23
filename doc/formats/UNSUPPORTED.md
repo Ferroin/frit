@@ -334,6 +334,30 @@ Actual dumps are needed to distinguish these images from ordinary WonderSwan car
 - **Support Planned**: Yes
 - **File Extensions**: `.chd`
 
+#### Bandai Playdia disc image in cdrdao TOC format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.toc`
+
+#### Bandai Playdia disc image in CloneCD format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.ccd`
+
+#### Bandai Playdia disc image in MDS/MDF format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.mds`
+
+#### Bandai Playdia disc image in Nero NRG format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.nrg`
+
 ### ChaiLove
 
 #### ChaiLove game package
@@ -609,6 +633,38 @@ Discs are identified by the `CD32.TM` trademark file in the root directory.
 
 Discs are identified by the `CD32.TM` trademark file in the root directory.
 
+#### Commodore Amiga CD32 disc image in cdrdao TOC format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.toc`
+
+Discs are identified by the `CD32.TM` trademark file in the root directory.
+
+#### Commodore Amiga CD32 disc image in CloneCD format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.ccd`
+
+Discs are identified by the `CD32.TM` trademark file in the root directory.
+
+#### Commodore Amiga CD32 disc image in MDS/MDF format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.mds`
+
+Discs are identified by the `CD32.TM` trademark file in the root directory.
+
+#### Commodore Amiga CD32 disc image in Nero NRG format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.nrg`
+
+Discs are identified by the `CD32.TM` trademark file in the root directory.
+
 ### Commodore CBM-II
 
 #### Commodore CBM-II cartridge image in CRT format
@@ -648,6 +704,38 @@ Discs are identified by the `CDTV.TM` trademark file in the root directory.
 - **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.iso`
+
+Discs are identified by the `CDTV.TM` trademark file in the root directory.
+
+#### Commodore CDTV disc image in cdrdao TOC format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.toc`
+
+Discs are identified by the `CDTV.TM` trademark file in the root directory.
+
+#### Commodore CDTV disc image in CloneCD format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.ccd`
+
+Discs are identified by the `CDTV.TM` trademark file in the root directory.
+
+#### Commodore CDTV disc image in MDS/MDF format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.mds`
+
+Discs are identified by the `CDTV.TM` trademark file in the root directory.
+
+#### Commodore CDTV disc image in Nero NRG format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.nrg`
 
 Discs are identified by the `CDTV.TM` trademark file in the root directory.
 
@@ -738,6 +826,30 @@ The EmuSCV cartridge header layout is only described by the EmuSCV source code.
 - **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.iso`
+
+#### Fujitsu FM Towns disc image in cdrdao TOC format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.toc`
+
+#### Fujitsu FM Towns disc image in CloneCD format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.ccd`
+
+#### Fujitsu FM Towns disc image in MDS/MDF format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.mds`
+
+#### Fujitsu FM Towns disc image in Nero NRG format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.nrg`
 
 #### Fujitsu FM Towns hard disk image
 
@@ -1166,6 +1278,30 @@ The Palm database header and resource directory describe executable code and oth
 - **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.chd`
+
+#### Philips CD-i disc image in cdrdao TOC format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.toc`
+
+#### Philips CD-i disc image in CloneCD format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.ccd`
+
+#### Philips CD-i disc image in MDS/MDF format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.mds`
+
+#### Philips CD-i disc image in Nero NRG format
+
+- **Supported**: No
+- **Support Planned**: Yes
+- **File Extensions**: `.nrg`
 
 ### Pioneer LaserActive
 

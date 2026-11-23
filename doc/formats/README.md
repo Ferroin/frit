@@ -180,7 +180,11 @@ verification status.
 | [Audio CD Disc Image (MDS/MDF)](./rom/media.md#audio-cd-disc-image-mdsmdf) | ✔ | ✔ | ❌ | ❌ |
 | [Audio CD Disc Image (Nero NRG)](./rom/media.md#audio-cd-disc-image-nero-nrg) | ✔ | ✔ | ❌ | ❌ |
 | [Bandai Playdia disc image in BIN/CUE format](./UNSUPPORTED.md#bandai-playdia-disc-image-in-bincue-format) | ❌ | ❌ | ❌ | — |
+| [Bandai Playdia disc image in cdrdao TOC format](./UNSUPPORTED.md#bandai-playdia-disc-image-in-cdrdao-toc-format) | ❌ | ❌ | ❌ | — |
 | [Bandai Playdia disc image in CHD format](./UNSUPPORTED.md#bandai-playdia-disc-image-in-chd-format) | ❌ | ❌ | ❌ | — |
+| [Bandai Playdia disc image in CloneCD format](./UNSUPPORTED.md#bandai-playdia-disc-image-in-clonecd-format) | ❌ | ❌ | ❌ | — |
+| [Bandai Playdia disc image in MDS/MDF format](./UNSUPPORTED.md#bandai-playdia-disc-image-in-mdsmdf-format) | ❌ | ❌ | ❌ | — |
+| [Bandai Playdia disc image in Nero NRG format](./UNSUPPORTED.md#bandai-playdia-disc-image-in-nero-nrg-format) | ❌ | ❌ | ❌ | — |
 | [BD-Video Disc Image (BIN/CUE)](./rom/media.md#bd-video-disc-image-bincue) | ✔ | ✔ | ✔ | ❌ |
 | [BD-Video Disc Image (CD-style CHD)](./rom/media.md#bd-video-disc-image-cd-style-chd) | ✔ | ✔ | ❌ | ❌ |
 | [BD-Video Disc Image (cdrdao TOC)](./rom/media.md#bd-video-disc-image-cdrdao-toc) | ✔ | ✔ | ❌ | ❌ |
@@ -199,11 +203,19 @@ verification status.
 | [CD+G Disc Image (MDS/MDF)](./rom/media.md#cdg-disc-image-mdsmdf) | ✔ | ✔ | ❌ | ❌ |
 | [CD+G Disc Image (Nero NRG)](./rom/media.md#cdg-disc-image-nero-nrg) | ✔ | ✔ | ❌ | ❌ |
 | [Commodore Amiga CD32 disc image in BIN/CUE format](./UNSUPPORTED.md#commodore-amiga-cd32-disc-image-in-bincue-format) | ❌ | ❌ | ❌ | — |
+| [Commodore Amiga CD32 disc image in cdrdao TOC format](./UNSUPPORTED.md#commodore-amiga-cd32-disc-image-in-cdrdao-toc-format) | ❌ | ❌ | ❌ | — |
 | [Commodore Amiga CD32 disc image in CHD format](./UNSUPPORTED.md#commodore-amiga-cd32-disc-image-in-chd-format) | ❌ | ❌ | ❌ | — |
+| [Commodore Amiga CD32 disc image in CloneCD format](./UNSUPPORTED.md#commodore-amiga-cd32-disc-image-in-clonecd-format) | ❌ | ❌ | ❌ | — |
 | [Commodore Amiga CD32 disc image in ISO format](./UNSUPPORTED.md#commodore-amiga-cd32-disc-image-in-iso-format) | ❌ | ❌ | ❌ | — |
+| [Commodore Amiga CD32 disc image in MDS/MDF format](./UNSUPPORTED.md#commodore-amiga-cd32-disc-image-in-mdsmdf-format) | ❌ | ❌ | ❌ | — |
+| [Commodore Amiga CD32 disc image in Nero NRG format](./UNSUPPORTED.md#commodore-amiga-cd32-disc-image-in-nero-nrg-format) | ❌ | ❌ | ❌ | — |
 | [Commodore CDTV disc image in BIN/CUE format](./UNSUPPORTED.md#commodore-cdtv-disc-image-in-bincue-format) | ❌ | ❌ | ❌ | — |
+| [Commodore CDTV disc image in cdrdao TOC format](./UNSUPPORTED.md#commodore-cdtv-disc-image-in-cdrdao-toc-format) | ❌ | ❌ | ❌ | — |
 | [Commodore CDTV disc image in CHD format](./UNSUPPORTED.md#commodore-cdtv-disc-image-in-chd-format) | ❌ | ❌ | ❌ | — |
+| [Commodore CDTV disc image in CloneCD format](./UNSUPPORTED.md#commodore-cdtv-disc-image-in-clonecd-format) | ❌ | ❌ | ❌ | — |
 | [Commodore CDTV disc image in ISO format](./UNSUPPORTED.md#commodore-cdtv-disc-image-in-iso-format) | ❌ | ❌ | ❌ | — |
+| [Commodore CDTV disc image in MDS/MDF format](./UNSUPPORTED.md#commodore-cdtv-disc-image-in-mdsmdf-format) | ❌ | ❌ | ❌ | — |
+| [Commodore CDTV disc image in Nero NRG format](./UNSUPPORTED.md#commodore-cdtv-disc-image-in-nero-nrg-format) | ❌ | ❌ | ❌ | — |
 | [DVD Video Disc Image (BIN/CUE)](./rom/media.md#dvd-video-disc-image-bincue) | ✔ | ✔ | ✔ | ❌ |
 | [DVD Video Disc Image (CD-style CHD)](./rom/media.md#dvd-video-disc-image-cd-style-chd) | ✔ | ✔ | ❌ | ❌ |
 | [DVD Video Disc Image (cdrdao TOC)](./rom/media.md#dvd-video-disc-image-cdrdao-toc) | ✔ | ✔ | ❌ | ❌ |
@@ -218,8 +230,12 @@ verification status.
 | [Enhanced CD Disc Image (MDS/MDF)](./rom/media.md#enhanced-cd-disc-image-mdsmdf) | ✔ | ✔ | ❌ | ❌ |
 | [Enhanced CD Disc Image (Nero NRG)](./rom/media.md#enhanced-cd-disc-image-nero-nrg) | ✔ | ✔ | ❌ | ❌ |
 | [Fujitsu FM Towns disc image in BIN/CUE format](./UNSUPPORTED.md#fujitsu-fm-towns-disc-image-in-bincue-format) | ❌ | ❌ | ❌ | — |
+| [Fujitsu FM Towns disc image in cdrdao TOC format](./UNSUPPORTED.md#fujitsu-fm-towns-disc-image-in-cdrdao-toc-format) | ❌ | ❌ | ❌ | — |
 | [Fujitsu FM Towns disc image in CHD format](./UNSUPPORTED.md#fujitsu-fm-towns-disc-image-in-chd-format) | ❌ | ❌ | ❌ | — |
+| [Fujitsu FM Towns disc image in CloneCD format](./UNSUPPORTED.md#fujitsu-fm-towns-disc-image-in-clonecd-format) | ❌ | ❌ | ❌ | — |
 | [Fujitsu FM Towns disc image in ISO format](./UNSUPPORTED.md#fujitsu-fm-towns-disc-image-in-iso-format) | ❌ | ❌ | ❌ | — |
+| [Fujitsu FM Towns disc image in MDS/MDF format](./UNSUPPORTED.md#fujitsu-fm-towns-disc-image-in-mdsmdf-format) | ❌ | ❌ | ❌ | — |
+| [Fujitsu FM Towns disc image in Nero NRG format](./UNSUPPORTED.md#fujitsu-fm-towns-disc-image-in-nero-nrg-format) | ❌ | ❌ | ❌ | — |
 | [Generic BIN/CUE disc images](./rom/fallback.md#generic-bincue-disc-images) | ✔ | ✔ | ✔ | ✔ |
 | [Generic cdrdao TOC disc images](./rom/fallback.md#generic-cdrdao-toc-disc-images) | ✔ | ✔ | ❌ | ❌ |
 | [Generic CHD disc images](./rom/fallback.md#generic-chd-disc-images) | ✔ | ✔ | ✔ | ✔ |
@@ -260,7 +276,11 @@ verification status.
 | [Nintendo Wii U disc image in WUD format](./UNSUPPORTED.md#nintendo-wii-u-disc-image-in-wud-format) | ❌ | ❌ | ❌ | — |
 | [Nintendo Wii U disc image in WUX format](./UNSUPPORTED.md#nintendo-wii-u-disc-image-in-wux-format) | ❌ | ❌ | ❌ | — |
 | [Philips CD-i disc image in BIN/CUE format](./UNSUPPORTED.md#philips-cd-i-disc-image-in-bincue-format) | ❌ | ❌ | ❌ | — |
+| [Philips CD-i disc image in cdrdao TOC format](./UNSUPPORTED.md#philips-cd-i-disc-image-in-cdrdao-toc-format) | ❌ | ❌ | ❌ | — |
 | [Philips CD-i disc image in CHD format](./UNSUPPORTED.md#philips-cd-i-disc-image-in-chd-format) | ❌ | ❌ | ❌ | — |
+| [Philips CD-i disc image in CloneCD format](./UNSUPPORTED.md#philips-cd-i-disc-image-in-clonecd-format) | ❌ | ❌ | ❌ | — |
+| [Philips CD-i disc image in MDS/MDF format](./UNSUPPORTED.md#philips-cd-i-disc-image-in-mdsmdf-format) | ❌ | ❌ | ❌ | — |
+| [Philips CD-i disc image in Nero NRG format](./UNSUPPORTED.md#philips-cd-i-disc-image-in-nero-nrg-format) | ❌ | ❌ | ❌ | — |
 | [Photo CD Disc Image (BIN/CUE)](./rom/media.md#photo-cd-disc-image-bincue) | ✔ | ✔ | ✔ | ❌ |
 | [Photo CD Disc Image (cdrdao TOC)](./rom/media.md#photo-cd-disc-image-cdrdao-toc) | ✔ | ✔ | ❌ | ❌ |
 | [Photo CD Disc Image (CHD)](./rom/media.md#photo-cd-disc-image-chd) | ✔ | ✔ | ✔ | ❌ |
