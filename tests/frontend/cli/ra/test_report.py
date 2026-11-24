@@ -47,6 +47,8 @@ def test_local(
     monkeypatch.setenv('LINES', '24')
     monkeypatch.setenv('TTY_COMPATIBLE', '1')
     monkeypatch.setenv('TTY_INTERACTIVE', '1')
+    # Structured output is highlighted on terminals unless NO_COLOR is set, which would make it unparsable.
+    monkeypatch.setenv('NO_COLOR', '1')
     monkeypatch.chdir(tmp_path)
     roms = tmp_path / 'roms'
     (roms / 'nested').mkdir(parents=True)

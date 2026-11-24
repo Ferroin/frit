@@ -59,6 +59,8 @@ def test_local(
     monkeypatch.setenv('LINES', '24')
     monkeypatch.setenv('TTY_COMPATIBLE', '1')
     monkeypatch.setenv('TTY_INTERACTIVE', '1')
+    # Structured output is highlighted on terminals unless NO_COLOR is set, which would make it unparsable.
+    monkeypatch.setenv('NO_COLOR', '1')
     path = get_test_data('synthetic.sms')
     rom = SMSModern(path, autopatch=False)
     root = ra_config.parent / 'db'
@@ -196,6 +198,8 @@ def test_lookup_key_override(
     monkeypatch.setenv('COLUMNS', '100')
     monkeypatch.setenv('TTY_COMPATIBLE', '1')
     monkeypatch.setenv('TTY_INTERACTIVE', '1')
+    # Structured output is highlighted on terminals unless NO_COLOR is set, which would make it unparsable.
+    monkeypatch.setenv('NO_COLOR', '1')
     ra_config.write_text(json.dumps({'version': 0, 'retroachievements': {'local-db': 'db', 'api-key': 'config-key'}}))
     module = importlib.import_module('frit.frontend.cli.ra.lookup')
     recorded: list[dict[str, object]] = []
