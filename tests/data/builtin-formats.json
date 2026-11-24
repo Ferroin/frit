@@ -2505,6 +2505,9 @@
     "sony-playstation-2-chd",
     "sony-playstation-2-chd-cd",
     "sony-playstation-2-iso",
+    "sony-playstation-2-raw2336",
+    "sony-playstation-2-raw2352",
+    "sony-playstation-2-raw2448",
     "sony-playstation-2-cso",
     "sony-playstation-2-zso"
    ],
@@ -2728,6 +2731,9 @@
    "sony-playstation-2-cso",
    "sony-playstation-2-iso",
    "sony-playstation-2-nrg",
+   "sony-playstation-2-raw2336",
+   "sony-playstation-2-raw2352",
+   "sony-playstation-2-raw2448",
    "sony-playstation-2-zso",
    "sony-playstation-portable-chd",
    "sony-playstation-portable-chd-cd",
@@ -2892,6 +2898,9 @@
     "magnavox-odyssey2",
     "mattel-intellivision-raw",
     "sony-playstation-1-raw",
+    "sony-playstation-2-raw2336",
+    "sony-playstation-2-raw2352",
+    "sony-playstation-2-raw2448",
     "sega-mcd-boot",
     "sega-tera-drive-x86",
     "sega-tmss",
@@ -3128,7 +3137,10 @@
    ],
    ".img": [
     "unknown-udf",
-    "sony-playstation-1-raw"
+    "sony-playstation-1-raw",
+    "sony-playstation-2-raw2336",
+    "sony-playstation-2-raw2352",
+    "sony-playstation-2-raw2448"
    ],
    ".int": [
     "mattel-intellivision-raw"
@@ -3144,6 +3156,9 @@
     "sony-playstation-1-iso",
     "sony-playstation-1-raw",
     "sony-playstation-2-iso",
+    "sony-playstation-2-raw2336",
+    "sony-playstation-2-raw2352",
+    "sony-playstation-2-raw2448",
     "sony-playstation-portable-iso",
     "media-umd-video-iso",
     "microsoft-xbox-iso",
@@ -3183,6 +3198,11 @@
    ".md": [
     "sega-mega-drive",
     "sega-pico"
+   ],
+   ".mdf": [
+    "sony-playstation-2-raw2336",
+    "sony-playstation-2-raw2352",
+    "sony-playstation-2-raw2448"
    ],
    ".mds": [
     "atari-jaguar-cd-mds",
@@ -3804,6 +3824,9 @@
    "sony-playstation-2-iso",
    "sony-playstation-2-mds",
    "sony-playstation-2-nrg",
+   "sony-playstation-2-raw2336",
+   "sony-playstation-2-raw2352",
+   "sony-playstation-2-raw2448",
    "sony-playstation-2-toc",
    "sony-playstation-2-zso",
    "sony-playstation-portable-chd",

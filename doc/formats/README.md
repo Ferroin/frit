@@ -358,9 +358,9 @@ case. For a chain of child images, place the whole chain together. Conversions t
 | [Sony PlayStation 2 disc image in MDS/MDF format](./rom/sony.md#sony-playstation-2-disc-image-in-mdsmdf-format) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
 | [Sony PlayStation 2 disc image in Nero NRG format](./rom/sony.md#sony-playstation-2-disc-image-in-nero-nrg-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Sony PlayStation 2 disc image in ZSO format](./rom/sony.md#sony-playstation-2-disc-image-in-zso-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
-| [Sony PlayStation 2 standalone raw 2336-byte disc image](./UNSUPPORTED.md#sony-playstation-2-standalone-raw-2336-byte-disc-image) | ❌ | ❌ | ❌ | — | — |
-| [Sony PlayStation 2 standalone raw 2352-byte disc image](./UNSUPPORTED.md#sony-playstation-2-standalone-raw-2352-byte-disc-image) | ❌ | ❌ | ❌ | — | — |
-| [Sony PlayStation 2 standalone raw 2448-byte disc image](./UNSUPPORTED.md#sony-playstation-2-standalone-raw-2448-byte-disc-image) | ❌ | ❌ | ❌ | — | — |
+| [Sony PlayStation 2 standalone raw 2336-byte disc image](./rom/sony.md#sony-playstation-2-standalone-raw-2336-byte-disc-image) | ✅ | ✅ | ❌ | ✅ | ❌ |
+| [Sony PlayStation 2 standalone raw 2352-byte disc image](./rom/sony.md#sony-playstation-2-standalone-raw-2352-byte-disc-image) | ✅ | ✅ | ❌ | ✅ | ❌ |
+| [Sony PlayStation 2 standalone raw 2448-byte disc image](./rom/sony.md#sony-playstation-2-standalone-raw-2448-byte-disc-image) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Sony PlayStation 3 disc image in DVD-style CHD format](./UNSUPPORTED.md#sony-playstation-3-disc-image-in-dvd-style-chd-format) | ❌ | ❌ | ❌ | — | — |
 | [Sony PlayStation 3 disc image in ISO format](./UNSUPPORTED.md#sony-playstation-3-disc-image-in-iso-format) | ❌ | ❌ | ❌ | — | — |
 | [Sony PlayStation disc image in BIN/CUE format](./rom/sony.md#sony-playstation-disc-image-in-bincue-format) | ✅ | ✅ | ✅ | ✅ | ❌ |

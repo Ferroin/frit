@@ -380,6 +380,60 @@ follow the ISO format. CISO version 2 is unsupported.
 ZISO versions 0 and 1 use the CSO layout with stored and raw LZ4 blocks. Block size, sector, detection, parsed field,
 capacity, and layer estimation constraints follow the CSO format.
 
+### Sony PlayStation 2 standalone raw 2336-byte disc image
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.bin`, `.img`, `.iso`, `.mdf`
+- **Format ID**: `sony-playstation-2-raw2336`
+- **Converts From**: None
+
+The 16-byte sync and address header is omitted from each Mode 2 sector. The XA subheader is retained.
+Detection requires an ISO 9660 filesystem containing a boot ELF named by the `BOOT2` entry in `SYSTEM.CNF`.
+The filesystem is exposed as `fs0`.
+
+[PCSX2 sector detection](https://github.com/PCSX2/pcsx2/blob/v2.8.2/pcsx2/CDVD/InputIsoFile.cpp#L272)
+
+### Sony PlayStation 2 standalone raw 2352-byte disc image
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.bin`, `.img`, `.iso`, `.mdf`
+- **Format ID**: `sony-playstation-2-raw2352`
+- **Converts From**: None
+
+Each sector has a CD sync pattern, a sector address and a Mode 1 or Mode 2 header. A leading pregap is supported.
+Detection requires an ISO 9660 filesystem containing a boot ELF named by the `BOOT2` entry in `SYSTEM.CNF`.
+The filesystem is exposed as `fs0`.
+
+[PCSX2 sector detection](https://github.com/PCSX2/pcsx2/blob/v2.8.2/pcsx2/CDVD/InputIsoFile.cpp#L272)
+
+### Sony PlayStation 2 standalone raw 2448-byte disc image
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.bin`, `.img`, `.iso`, `.mdf`
+- **Format ID**: `sony-playstation-2-raw2448`
+- **Converts From**: None
+
+Each raw Mode 1 or Mode 2 sector is followed by 96 subchannel bytes. A leading pregap is supported.
+Detection requires an ISO 9660 filesystem containing a boot ELF named by the `BOOT2` entry in `SYSTEM.CNF`.
+The filesystem is exposed as `fs0`.
+
+[PCSX2 sector detection](https://github.com/PCSX2/pcsx2/blob/v2.8.2/pcsx2/CDVD/InputIsoFile.cpp#L272)
+
 ## `sony_psp` plugin
 
 ### Sony PlayStation Portable disc image in ISO format

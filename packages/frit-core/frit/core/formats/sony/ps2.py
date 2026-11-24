@@ -24,6 +24,7 @@ from .._platform import Platform
 from ...rom.base import CompoundROMFormat, ROMFile, ROMFSFile
 from ...rom.hash import DeferredHash
 from ...rom.optical.base import (
+    CD_USER_DATA_SIZE,
     OPTICAL_MEDIA_TYPES,
     CDUserData,
     ConcatenatedROMPart,
@@ -39,6 +40,7 @@ from ...rom.optical.base import (
     load_iso,
     load_mds,
     load_nrg,
+    load_raw_cd,
     load_toc,
 )
 from ...rom.optical.convert import optical_converter
@@ -55,7 +57,7 @@ lazy from ...util import read_exact, stream_lock
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Sequence
-    from typing import Any, Final, Self
+    from typing import Any, ClassVar, Final, Self
 
     from ...file import FileObjectInfo
     from ...file.patch import Patch
@@ -694,6 +696,79 @@ class PlayStation2ZSO(
         return OpticalMedia.DVD_5 if size <= OPTICAL_MEDIA_TYPES[OpticalMedia.DVD_5].max_size else OpticalMedia.DVD_9
 
 
+class _PlayStation2Raw(PlayStation2Disc, meta=_OpticalROMMeta, base=True):
+    '''Shared reader for bare CD images with raw sectors.'''
+    __slots__ = ()
+
+    sector_size: ClassVar[int]
+
+    @classmethod
+    def _load(cls: type[_PlayStation2Raw], file: FileObjectInfo) -> DiscSource:
+        size = cls.sector_size
+        # PCSX2 also tries a fixed 150 * 2048 byte prefix for full raw sectors.
+        starts = (0,) if size == 2336 else (0, 150 * CD_USER_DATA_SIZE, 150 * size)
+
+        for start in starts:
+            try:
+                source = load_raw_cd(file, sector_size=size, start=start)
+            except ValueError:
+                continue
+            data = CDUserData(source.tracks[0])
+            data.seek(16 * CD_USER_DATA_SIZE + 1)
+            if data.read(5) == b'CD001':
+                return source
+
+        raise NotPlayStation2Disc(f'No ISO 9660 volume in {size}-byte sectors')
+
+
+class PlayStation2Raw2336(
+    _PlayStation2Raw,
+    meta=_OpticalROMMeta,
+    name='Sony PlayStation 2 Disc Image (Raw 2336)',
+    id='sony-playstation-2-raw2336',
+    file_extensions=frozenset({'.bin', '.img', '.iso', '.mdf'}),
+    platform=PLATFORM,
+    media_types=(OpticalMedia.CD,),
+    ra_hash=RAPlayStation2Hash,
+    lr_crc=LibRetroSerial,
+):
+    '''A descriptorless PlayStation 2 CD image with 2336-byte sectors.'''
+    __slots__ = ()
+    sector_size = 2336
+
+
+class PlayStation2Raw2352(
+    _PlayStation2Raw,
+    meta=_OpticalROMMeta,
+    name='Sony PlayStation 2 Disc Image (Raw 2352)',
+    id='sony-playstation-2-raw2352',
+    file_extensions=frozenset({'.bin', '.img', '.iso', '.mdf'}),
+    platform=PLATFORM,
+    media_types=(OpticalMedia.CD,),
+    ra_hash=RAPlayStation2Hash,
+    lr_crc=LibRetroSerial,
+):
+    '''A descriptorless PlayStation 2 CD image with 2352-byte sectors.'''
+    __slots__ = ()
+    sector_size = 2352
+
+
+class PlayStation2Raw2448(
+    _PlayStation2Raw,
+    meta=_OpticalROMMeta,
+    name='Sony PlayStation 2 Disc Image (Raw 2448)',
+    id='sony-playstation-2-raw2448',
+    file_extensions=frozenset({'.bin', '.img', '.iso', '.mdf'}),
+    platform=PLATFORM,
+    media_types=(OpticalMedia.CD,),
+    ra_hash=RAPlayStation2Hash,
+    lr_crc=LibRetroSerial,
+):
+    '''A descriptorless PlayStation 2 CD image with 2448-byte sectors.'''
+    __slots__ = ()
+    sector_size = 2448
+
+
 PLAYSTATION_2: Final = CompoundROMFormat(
     name='Sony PlayStation 2 Disc Image',
     id='sony-playstation-2',
@@ -710,6 +785,9 @@ PLAYSTATION_2: Final = CompoundROMFormat(
         PlayStation2CHD,
         PlayStation2CHDCD,
         PlayStation2ISO,
+        PlayStation2Raw2336,
+        PlayStation2Raw2352,
+        PlayStation2Raw2448,
         PlayStation2CSO,
         PlayStation2ZSO,
     ),
@@ -727,6 +805,9 @@ FORMATS: Final = (
     PlayStation2ISO,
     PlayStation2MDS,
     PlayStation2NRG,
+    PlayStation2Raw2336,
+    PlayStation2Raw2352,
+    PlayStation2Raw2448,
     PlayStation2TOC,
     PlayStation2ZSO,
 )

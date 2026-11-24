@@ -28,7 +28,7 @@ lazy from .cdi import read_cdi
 lazy from .chd.cd import CHDCD
 lazy from .chd.content import open_chd_file
 lazy from .gdi import GDISheet
-lazy from .mds import MDS_SIGNATURE, MDSDescriptor
+lazy from .mds import MDS_SIGNATURE, InterleavedTrack, MDSDescriptor
 lazy from .nrg import read_nrg
 lazy from .toc import TOCSheet
 lazy from ...file import file_source, open_file
@@ -1207,12 +1207,23 @@ def load_iso(file: FileObjectInfo, *, track_type: CUETrackType) -> DiscSource:
     return _load_single_track(file, track_type=track_type)
 
 
-def load_raw_cd(file: FileObjectInfo) -> DiscSource:
-    '''Load a descriptorless CD data track with 2352-byte Mode 1 or Mode 2 sectors.'''
+def load_raw_cd(file: FileObjectInfo, *, sector_size: int = 2352, start: int = 0) -> DiscSource:
+    '''Load a descriptorless CD data track.
+
+       2336-byte sectors are Mode 2 sectors without sync and address fields. 2352- and 2448-byte
+       sectors must start with a Mode 1 or Mode 2 header. 2448-byte sectors include interleaved
+       subchannel data that is kept in the packed track view. Bytes before start are skipped.
+    '''
+    if sector_size == 2336:
+        return _load_single_track(file, track_type=CUETrackType.MODE2_2336, start=start)
+
+    if sector_size not in (2352, 2448):
+        raise ValueError(f'Unsupported raw CD sector size {sector_size}')
+
     with stream_lock(file.file):
         position = file.file.tell()
         try:
-            file.file.seek(0)
+            file.file.seek(start)
             header = file.file.read(16)
         finally:
             file.file.seek(position)
@@ -1221,7 +1232,7 @@ def load_raw_cd(file: FileObjectInfo) -> DiscSource:
         raise ValueError('Track does not start with a raw Mode 1 or Mode 2 sector')
 
     kind = CUETrackType.MODE1_2352 if header[15] == 1 else CUETrackType.MODE2_2352
-    return _load_single_track(file, track_type=kind)
+    return _load_single_track(file, track_type=kind, start=start, subcode_size=sector_size - kind.sector_size)
 
 
 def load_raw_mode1(file: FileObjectInfo) -> DiscSource:
@@ -1232,18 +1243,33 @@ def load_raw_mode1(file: FileObjectInfo) -> DiscSource:
     return source
 
 
-def _load_single_track(file: FileObjectInfo, *, track_type: CUETrackType) -> DiscSource:
-    '''Expose a whole file as one track starting at logical block address 0.'''
+def _load_single_track(
+    file: FileObjectInfo, *, track_type: CUETrackType, start: int = 0, subcode_size: int = 0,
+) -> DiscSource:
+    '''Expose a file region as one track starting at logical block address 0.'''
     with stream_lock(file.file):
         position = file.file.tell()
-        size = file.file.seek(0, 2)
-        file.file.seek(position)
+        try:
+            size = file.file.seek(0, 2) - start
+        finally:
+            file.file.seek(position)
 
-    if not size or size % track_type.sector_size:
-        raise ValueError(f'File is not a whole number of {track_type.sector_size}-byte sectors')
+    stride = track_type.sector_size + subcode_size
+    if start < 0 or size <= 0 or size % stride:
+        raise ValueError(f'Track is not a whole number of {stride}-byte sectors')
 
     name = file.path.name
-    track = CUETrack(file.file, start=0, size=size, number=1, track_type=track_type, file_name=name)
+    if subcode_size:
+        unpacked = InterleavedTrack(
+            file.file, start=start, sectors=size // stride, skip=subcode_size, number=1, track_type=track_type, file_name=name,
+        )
+        packed = ROMFile(file=file.file, start=start, size=size, name=name)
+        track = CUETrack(
+            unpacked, start=0, size=unpacked.size, number=1, track_type=track_type, file_name=name,
+            subcode_type='RW_RAW', packed_data=packed,
+        )
+    else:
+        track = CUETrack(file.file, start=start, size=size, number=1, track_type=track_type, file_name=name)
 
     return DiscSource(
         raw=ROMFile(file=file.unpatched_file, name=name),

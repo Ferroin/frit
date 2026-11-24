@@ -2139,42 +2139,6 @@ available when the dump includes the corresponding filesystem sectors.
 Standard 32-bit little-endian MIPS ELF executable; representative builds are needed to validate PS2-specific checks
 beyond the shared MIPS ELF header.
 
-#### Sony PlayStation 2 standalone raw 2336-byte disc image
-
-- **Support Planned**: Yes
-- **File Extensions**: `.bin`, `.img`, `.iso`, `.mdf`
-
-A descriptorless Mode 2 CD image that omits the 16-byte sync and address header from each raw sector. The XA
-subheader remains. ISO 9660 structures at the resulting sector offsets and an ELF named by `SYSTEM.CNF`'s `BOOT2`
-entry identify a PlayStation 2 data disc.
-
-[PCSX2 sector detection](https://github.com/PCSX2/pcsx2/blob/v2.8.2/pcsx2/CDVD/InputIsoFile.cpp#L272),
-[CD sector layouts](https://psx-spx.consoledev.net/dev/ps1/cdr/cdromfileformats/diskimages/)
-
-#### Sony PlayStation 2 standalone raw 2352-byte disc image
-
-- **Support Planned**: Yes
-- **File Extensions**: `.bin`, `.img`, `.iso`, `.mdf`
-
-A descriptorless CD image with full 2352-byte sectors, including the CD sync, address, mode, and error-control
-fields where defined by the mode. The expected ISO 9660 structures and an ELF named by `SYSTEM.CNF`'s `BOOT2` entry
-identify a PlayStation 2 data disc. PCSX2 also probes a leading pregap when locating the volume.
-
-[PCSX2 sector detection](https://github.com/PCSX2/pcsx2/blob/v2.8.2/pcsx2/CDVD/InputIsoFile.cpp#L272),
-[ECMA-130 CD-ROM standard](https://ecma-international.org/publications-and-standards/standards/ecma-130/)
-
-#### Sony PlayStation 2 standalone raw 2448-byte disc image
-
-- **Support Planned**: Yes
-- **File Extensions**: `.bin`, `.img`, `.iso`, `.mdf`
-
-A descriptorless CD image with 96 bytes of subchannel data appended to every 2352-byte raw sector. The sync and
-mode bytes, the ISO 9660 structures read at the 2448-byte stride, and a `SYSTEM.CNF` `BOOT2` entry naming a valid ELF
-identify a PlayStation 2 data disc. PCSX2 also probes a leading pregap.
-
-[PCSX2 sector detection](https://github.com/PCSX2/pcsx2/blob/v2.8.2/pcsx2/CDVD/InputIsoFile.cpp#L272),
-[CD sector and subchannel layouts](https://psx-spx.consoledev.net/dev/ps1/cdr/cdromfileformats/diskimages/)
-
 ### Sony PlayStation 3
 
 #### Sony PlayStation 3 disc image in DVD-style CHD format

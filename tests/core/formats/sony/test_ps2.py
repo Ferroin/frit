@@ -16,10 +16,18 @@ lazy from zipfile import ZipFile
 
 import pytest
 
+from frit.core.formats.sony.ps2 import PlayStation2Raw2336, PlayStation2Raw2352, PlayStation2Raw2448
 from tests.core.formats.sony.conftest import BLOCK, RAW_SECTOR, Disc, build_track, exe
 lazy from frit.core.file import open_file
 lazy from frit.core.formats.sony import PLAYSTATION_2, PlayStation2CHD, PlayStation2CHDCD, PlayStation2CUE, PlayStation2Disc, PlayStation2ISO, ps2
-lazy from frit.core.formats.sony.ps2 import _MAX_SYSTEM_CNF_SIZE, PlayStation2CCD, PlayStation2CSO, PlayStation2MDS, PlayStation2ZSO
+lazy from frit.core.formats.sony.ps2 import (
+    _MAX_SYSTEM_CNF_SIZE,
+    PlayStation2CCD,
+    PlayStation2CSO,
+    PlayStation2MDS,
+    PlayStation2ZSO,
+    _PlayStation2Raw,
+)
 lazy from frit.core.formats.sony.psp import PSPCSO, PSPZSO
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.base import ROMViewRole
@@ -495,3 +503,74 @@ def test_boot_hash_limit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
     monkeypatch.setattr(ps2, '_RA_MAX_SIZE', 16)
     expected = hashlib.md5(b'SLUS_200.01' + ELF_EXECUTABLE[:16], usedforsecurity=False).hexdigest()
     assert PlayStation2ISO(path).hashes['retroachievements_hash'] == expected
+
+
+def _raw_track_image(raw: bytes, sector_size: int) -> bytes:
+    '''Encode standalone raw sectors with the layout recognized by PCSX2.'''
+    if sector_size == RAW_SECTOR:
+        return raw
+
+    sectors = (raw[start:start + RAW_SECTOR] for start in range(0, len(raw), RAW_SECTOR))
+    if sector_size == 2336:
+        return b''.join(sector[0x10:] for sector in sectors)
+    return b''.join(sector + bytes(range(96)) for sector in sectors)
+
+
+@pytest.mark.parametrize('suffix', ('.bin', '.img', '.iso', '.mdf'))
+@pytest.mark.parametrize('reader, mode', (
+    (PlayStation2Raw2336, 2),
+    (PlayStation2Raw2352, 1),
+    (PlayStation2Raw2352, 2),
+    (PlayStation2Raw2448, 1),
+    (PlayStation2Raw2448, 2),
+))
+def test_bare_raw_disc(tmp_path: Path, suffix: str, reader: type[_PlayStation2Raw], mode: int) -> None:
+    '''The three on-disk layouts expose the same filesystem and boot ELF hash.'''
+    raw = build_track(Disc(files=DEFAULT_FILES, mode=mode, license=False))
+    data = _raw_track_image(raw, reader.sector_size)
+    path = tmp_path / f'disc{suffix}'
+    path.write_bytes(data)
+
+    [(detected, match)] = FORMAT_REGISTRY.detect_format(path)
+    assert detected is reader
+    assert match >= FormatMatch.STRUCTURE_MATCH
+    rom = PLAYSTATION_2(path)
+    assert type(rom) is reader
+    assert rom.media is OpticalMedia.CD
+    assert rom['raw'].read() == data
+    assert rom['data'].read() == data
+    assert rom.hashes['retroachievements_hash'] == hashlib.md5(b'SLUS_200.01' + ELF_EXECUTABLE, usedforsecurity=False).hexdigest()
+    assert rom._disc_source is not None
+    track = rom._disc_source.tracks[0]
+    if reader.sector_size == 2448:
+        track.seek(0)
+        assert track.read() == raw
+        assert track.packed_data is not None
+        assert track.packed_data.read() == data
+
+
+@pytest.mark.parametrize('reader', (PlayStation2Raw2352, PlayStation2Raw2448))
+@pytest.mark.parametrize('padding', (False, True))
+def test_bare_raw_pregap(tmp_path: Path, reader: type[_PlayStation2Raw], padding: bool) -> None:
+    '''Leading bytes or complete pregap sectors are outside the filesystem's address space.'''
+    raw = build_track(Disc(files=DEFAULT_FILES, mode=2, license=False))
+    data = _raw_track_image(raw, reader.sector_size)
+    prefix = bytes(150 * BLOCK) if padding else data[:reader.sector_size] * 150
+    path = tmp_path / 'pregap.iso'
+    path.write_bytes(prefix + data)
+
+    assert reader.file_match(path) is FormatMatch.FULL_MATCH
+    rom = reader(path)
+    assert rom.hashes['retroachievements_hash'] == hashlib.md5(b'SLUS_200.01' + ELF_EXECUTABLE, usedforsecurity=False).hexdigest()
+    assert rom['raw'].read() == prefix + data
+
+
+@pytest.mark.parametrize('reader', (PlayStation2Raw2336, PlayStation2Raw2352, PlayStation2Raw2448))
+def test_bare_raw_without_boot_elf(tmp_path: Path, reader: type[_PlayStation2Raw]) -> None:
+    '''An ISO filesystem without a PS2 boot ELF does not identify the platform.'''
+    raw = build_track(Disc(files={'README.TXT': b'not a PlayStation disc'}, mode=2, license=False))
+    path = tmp_path / 'disc.bin'
+    path.write_bytes(_raw_track_image(raw, reader.sector_size))
+    assert reader.file_match(path) is FormatMatch.BAD_STRUCTURE
+    with pytest.raises(InvalidFormat):
+        reader(path)
