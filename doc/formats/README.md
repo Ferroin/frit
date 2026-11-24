@@ -25,7 +25,7 @@ shut down, so don’t bug me about support for these.
 
 Recognized top-level filesystems are exposed as `fs0`, `fs1`, and so on in ROM order, skipping unrecognized filesystems.
 These parts alias existing filesystem parts; nested filesystems receive no separate parts. The
-[ROM filesystem commands](../user/cli/rom-fs.md) expose entry metadata and recorded timestamps from FAT, ISO 9660, UDF,
+[ROM filesystem commands](../user/rom-fs.md) expose entry metadata and recorded timestamps from FAT, ISO 9660, UDF,
 ProDOS, and CP/M Plus.
 
 ROM formats supported by FRIT may be identified either by file extension or by the presence of one or more headers

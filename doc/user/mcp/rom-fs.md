@@ -1,6 +1,7 @@
 # Inspecting files inside a ROM through MCP
 
-The three filesystem tools share the CLI's virtual root and entry metadata, but accept submitted ROM bytes and return
+The three filesystem tools share the virtual root and entry metadata described in the
+[common filesystem guide](../rom-fs.md) with the CLI, but accept submitted ROM bytes and return
 structured results. They never take a local ROM path. There is no MCP equivalent of `rom fs cp`.
 
 ## Arguments
@@ -18,12 +19,8 @@ call with `format`. Optional `exclude_rom_formats` and `exclude_container_format
 omitted or `null`. An empty list clears that exclusion. ROM exclusions apply to detection, not an explicit format
 selection. The server does not discover patches automatically or accept patches as extra arguments to these tools.
 
-Each named filesystem part appears as a directory in the virtual root. `fs0/file.bin` accesses a file in `fs0`; aliases
-such as `data` may expose the same filesystem. Non-filesystem parts are omitted. Paths are case-sensitive, accept a
-leading `/`, and support `.` and `..` without allowing escape above the root. `/` and `.` select the root. A trailing
-`/` requires a directory. Images without recognized filesystems have an empty root. Symbolic links in intermediate path
-components are followed; see the CLI documentation for how link targets are resolved. `rom_fs_list` and `rom_fs_stat`
-report a final symbolic link itself, and `rom_fs_cat` follows it.
+Paths are interpreted as described in the [common filesystem guide](../rom-fs.md#paths). `rom_fs_list` and
+`rom_fs_stat` report a final symbolic link itself, and `rom_fs_cat` follows it.
 
 ## Discover parts and list files: `rom_fs_list`
 
@@ -41,9 +38,8 @@ For an image exposing `fs0`, an illustrative structured result is:
 ```
 
 Your image may expose more parts or aliases. Submit the ROM data again with `path: "fs0"` to list that filesystem.
-Directories list immediate children. File paths list just the file itself, and empty directories return `{"result":[]}`.
-Entry types are `file`, `directory`, or `symlink`. Symbolic links also have a `target` key holding the recorded link
-target.
+Empty directories return `{"result":[]}`. The entry keys are described in the
+[common filesystem guide](../rom-fs.md#entries).
 
 ## Inspect metadata: `rom_fs_stat`
 
@@ -57,13 +53,8 @@ For a five-byte file, a minimal structured result is:
 {"result":{"name":"file.bin","type":"file","size":5}}
 ```
 
-The mapping also includes any metadata exposed for the entry, such as attributes, filesystem file types, permissions,
-owner IDs, or addresses. Names are directory-entry names or part aliases; the virtual root's name is `/`.
-Directory sizes are `null` when unknown; sizes are not recursively totaled.
-
-Valid recorded timestamps are ISO 8601 strings under `created`, `modified`, `accessed`, `changed`, or `recorded`. Dates
-without times stay date-only strings; local times have no timezone suffix, and known offsets are retained. Missing or
-invalid timestamps are omitted. See the [CLI metadata reference](../cli/rom-fs.md) for parser coverage and limitations.
+The mapping also includes any metadata exposed for the entry; see the
+[metadata reference](../rom-fs.md#metadata) for the fields and timestamp format.
 
 ## Read binary contents: `rom_fs_cat`
 
@@ -91,6 +82,6 @@ than `mcp.max-cat-size` (16 MiB by default) are tool errors, so larger files mus
 ## Errors and availability
 
 Missing paths, file paths used as directories, paths above the virtual root, and malformed filesystem data produce tool
-errors. `rom_fs_cat` rejects directories, including the virtual root. Tools can be disabled individually through
-`mcp.disabled-tools`; check your client's tool discovery if a tool is unavailable. See [server setup](README.md) for
-connection and configuration instructions.
+errors (see [Errors](../rom-fs.md#errors)). `rom_fs_cat` rejects directories, including the virtual root. Tools can be
+disabled individually through `mcp.disabled-tools`; check your client's tool discovery if a tool is unavailable. See
+[server setup](README.md) for connection and configuration instructions.

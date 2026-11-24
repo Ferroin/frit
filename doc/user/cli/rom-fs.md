@@ -11,35 +11,12 @@ frit rom fs mount image.rom /mnt/image
 ```
 
 Each command other than `mount` requires a ROM path and a path inside the ROM. `cp` also requires a local destination,
-and `mount` requires a local mount point instead of a path inside the ROM (see [Mounting](#mounting)). The virtual root
-contains one directory for every named filesystem part of the ROM, including aliases. For example, `fs0/file.txt`
-accesses `file.txt` in part `fs0`. Non-filesystem parts do not appear. Paths use `/` separators and are case-sensitive.
-A leading `/` is accepted; `/` and `.` select the virtual root. `.` and `..` work within the virtual root, but paths
-cannot escape it. A trailing `/` requires a directory. Symbolic links, such as those recorded by Rock Ridge, are
-followed in intermediate path components and when a path ends with `/`. Link targets are resolved within the filesystem
-containing the link, as if it were the root directory: absolute targets start from that filesystem's root, and `..`
-stops there. Dangling links, and paths that follow more than 40 links, are errors. `ls` and `stat` report a final
-symbolic link itself. ROMs without recognized filesystems have an empty virtual root.
+and `mount` requires a local mount point instead of a path inside the ROM (see [Mounting](#mounting)). How the virtual
+root is laid out, how paths and symbolic links are resolved, and what `ls` and `stat` report, including the timestamp
+and metadata fields, is described in the [common filesystem guide](../rom-fs.md).
 
-`ls` returns a list of mappings with `name` and `type` keys. Types are `file`, `directory`, or `symlink`; symbolic links
-also have a `target` key holding the recorded link target.
-A directory lists its immediate children; a file lists only itself. Empty directories produce an empty list.
-
-`stat` returns a single mapping with `name`, `type`, and `size` in bytes, plus the filesystem metadata available for
-that entry. Directory sizes are `null` when unavailable; they are not calculated recursively. Additional fields depend
-on the filesystem, including attributes, file types, addresses, ownership, permissions, and identifiers. Recorded
-timestamps use ISO 8601 strings under `created`, `modified`, `accessed`, `changed`, or `recorded`, as appropriate.
-Timezone offsets and date-only precision are preserved; local times have no timezone suffix. Missing and invalid
-timestamps are omitted. Timestamp parsing covers FAT, ISO 9660 directory recording times, Rock Ridge time stamps, UDF
-file entries, ProDOS, and CP/M Plus SFCBs. Rock Ridge also records `backed_up`, `expires`, and `effective` times, POSIX
-attributes (`mode`, `nlink`, `uid`, `gid`, `ino`, and `rdev`), and `symlink_target` for symbolic links. Amiga Rock Ridge
-records `amiga_protection` (the AmigaOS protection bits) and `amiga_comment`. Apple ISO 9660 extensions record
-`file_type` and `aux_type` (ProDOS), or `hfs_type`, `hfs_creator`, and `finder_flags` (HFS). A resource fork, recorded
-as an associated file, is reported as its size, `resource_fork_size`; it is not extracted by `cat` or `cp`. ISO 9660
-images list the SUSP extensions they declare as `susp_extensions` on their root. ISO 9660 files compressed with zisofs
-or zisofs2 are read decompressed, with their recorded `compressed_size` and `compression` (`zisofs`, `zisofs2-zlib`,
-`zisofs2-xz`, `zisofs2-zstd`, or `zisofs2-bzip2`); zisofs2 LZ4 compression is not supported. Unsupported filesystem
-extensions, such as third-party CP/M timestamp schemes, remain unsupported.
+`ls` prints the entries of the path and `stat` prints a single entry. Both report symbolic links themselves rather than
+what they point to.
 
 `ls` and `stat` follow the global `--output-format` setting, including JSON and YAML.
 **`cat` always writes raw file bytes to stdout and ignores the selected output format.** It adds no newline and rejects
@@ -80,9 +57,7 @@ frit rom fs cp --no-autopatch image.rom fs0 extracted
 ```
 
 The paths in these examples depend on the image. List `/` first to discover part names, then list a part to discover its
-files. A file listing in JSON looks like `[{"name":"file.bin","type":"file"}]`. A minimal stat result looks like
-`{"name":"file.bin","type":"file","size":5}`; additional fields depend on the filesystem. Names come from directory
-entries, so a filesystem root is named by its part alias, such as `fs0`, rather than its volume label.
+files. A file listing in JSON looks like `[{"name":"file.bin","type":"file"}]`.
 
 Automatic softpatching defaults to enabled through `cli.autopatch`. All five commands inspect, extract, or mount the
 patched view of the ROM. Use `--no-autopatch` to disable discovery, or `--patch update.ips` (repeatable) to supply patches
