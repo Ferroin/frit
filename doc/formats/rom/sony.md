@@ -434,6 +434,31 @@ The filesystem is exposed as `fs0`.
 
 [PCSX2 sector detection](https://github.com/PCSX2/pcsx2/blob/v2.8.2/pcsx2/CDVD/InputIsoFile.cpp#L272)
 
+### Sony PlayStation 2 block dump in BDV2 format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Conditional
+- **Conditions**: Only sectors recorded in the dump can be read; files and directories whose sectors are not recorded
+  are unavailable.
+- **Verified Against Real Dumps**: No
+- **Detection**: BDV2 header, record layout, and disc structure
+- **File Extensions**: `.dump`
+- **Format ID**: `sony-playstation-2-bdv2`
+- **Converts From**: None
+
+A sparse PCSX2 disc capture starts with `BDV2`, then little-endian 32-bit block size, logical block count, and block
+offset. Each record contains a 32-bit logical sector number and one block of recorded data. Block sizes are 2048 bytes
+for DVD-ROMs and 2352 bytes for raw Mode 2 CD-ROM sectors. As in PCSX2, the block offset is ignored, the first record
+of a sector is used, and records past the logical block count are ignored. The file must end on a record boundary.
+Detection and parsed fields follow the other formats when the dump holds the sectors of the ISO 9660 filesystem
+structures, `SYSTEM.CNF`, and the start of the boot executable. Disc capacity and layer estimation follow the ISO format
+for DVD-ROMs. Standard digests are computed over the dump file.
+
+[PCSX2 BDV2 reader](https://github.com/PCSX2/pcsx2/blob/v2.8.2/pcsx2/CDVD/BlockdumpFileReader.cpp#L30),
+[PCSX2 BDV2 writer](https://github.com/PCSX2/pcsx2/blob/v2.8.2/pcsx2/CDVD/OutputIsoFile.cpp#L58)
+
 ## `sony_psp` plugin
 
 ### Sony PlayStation Portable disc image in ISO format

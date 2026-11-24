@@ -347,7 +347,7 @@ case. For a chain of child images, place the whole chain together. Conversions t
 | [SNK Neo Geo CD disc image in CloneCD format](./rom/snk.md#snk-neo-geo-cd-disc-image-in-clonecd-format) | ✅ | ✅ | ❌ | ❌ | ❌ |
 | [SNK Neo Geo CD disc image in MDS/MDF format](./rom/snk.md#snk-neo-geo-cd-disc-image-in-mdsmdf-format) | ⚠️ | ⚠️ | ❌ | ❌ | ❌ |
 | [SNK Neo Geo CD disc image in Nero NRG format](./rom/snk.md#snk-neo-geo-cd-disc-image-in-nero-nrg-format) | ✅ | ✅ | ❌ | ❌ | ❌ |
-| [Sony PlayStation 2 block dump in BDV2 format](./UNSUPPORTED.md#sony-playstation-2-block-dump-in-bdv2-format) | ❌ | ❌ | ❌ | — | — |
+| [Sony PlayStation 2 block dump in BDV2 format](./rom/sony.md#sony-playstation-2-block-dump-in-bdv2-format) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
 | [Sony PlayStation 2 disc image in BIN/CUE format](./rom/sony.md#sony-playstation-2-disc-image-in-bincue-format) | ✅ | ✅ | ✅ | ✅ | ❌ |
 | [Sony PlayStation 2 disc image in CD-style CHD format](./rom/sony.md#sony-playstation-2-disc-image-in-cd-style-chd-format) | ⚠️ | ⚠️ | ⚠️ | ✅ | ❌ |
 | [Sony PlayStation 2 disc image in cdrdao TOC format](./rom/sony.md#sony-playstation-2-disc-image-in-cdrdao-toc-format) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |

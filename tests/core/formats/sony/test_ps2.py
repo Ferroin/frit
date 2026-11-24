@@ -3,8 +3,9 @@
 
 '''Tests for frit.core.formats.sony.ps2.
 
-   Disc structure, SYSTEM.CNF, and ELF executable expectations follow PlayStation 2 boot requirements.
-   All ROM bytes are synthetic.
+   Disc structure, SYSTEM.CNF, and ELF executable expectations follow PlayStation 2 boot requirements. BDV2 block
+   dumps follow the layout written by PCSX2's pcsx2/CDVD/OutputIsoFile.cpp and the block sizes chosen for them in
+   pcsx2/CDVD/CDVDcommon.cpp. All ROM bytes are synthetic.
 '''
 
 from typing import TYPE_CHECKING
@@ -12,6 +13,7 @@ lazy import hashlib
 lazy import struct
 lazy import zlib
 
+lazy from concurrent.futures import ThreadPoolExecutor
 lazy from zipfile import ZipFile
 
 import pytest
@@ -22,6 +24,7 @@ lazy from frit.core.file import open_file
 lazy from frit.core.formats.sony import PLAYSTATION_2, PlayStation2CHD, PlayStation2CHDCD, PlayStation2CUE, PlayStation2Disc, PlayStation2ISO, ps2
 lazy from frit.core.formats.sony.ps2 import (
     _MAX_SYSTEM_CNF_SIZE,
+    PlayStation2BDV2,
     PlayStation2CCD,
     PlayStation2CSO,
     PlayStation2MDS,
@@ -30,7 +33,7 @@ lazy from frit.core.formats.sony.ps2 import (
 )
 lazy from frit.core.formats.sony.psp import PSPCSO, PSPZSO
 lazy from frit.core.registry import FORMAT_REGISTRY
-lazy from frit.core.rom.base import ROMViewRole
+lazy from frit.core.rom.base import ROMFile, ROMViewRole
 lazy from frit.core.rom.fs.iso9660 import ISO9660Image
 lazy from frit.core.rom.optical.base import OPTICAL_MEDIA_TYPES, OpticalMedia
 lazy from frit.core.rom.optical.chd._native import NativeHunks
@@ -41,7 +44,7 @@ lazy from tests.disc_descriptors import DescriptorTrack, check_descriptor_format
 from .ciso_builder import ciso
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Iterable, Mapping
     from pathlib import Path
     from typing import Final
 
@@ -138,6 +141,17 @@ def _chd_cd(
     return bytes(result)
 
 
+def _bdv2_records(image: bytes, block_size: int) -> list[tuple[int, bytes]]:
+    return [(offset // block_size, image[offset:offset + block_size]) for offset in range(0, len(image), block_size)]
+
+
+def _bdv2(records: Iterable[tuple[int, bytes]], *, block_size: int, blocks: int, magic: bytes = b'BDV2') -> bytes:
+    '''A BDV2 block dump: the magic, then the block size, block count, and block offset as little-endian 32-bit values,
+       then one record per block holding its 32-bit logical sector number and its data.'''
+    header = magic + struct.pack('<IIi', block_size, blocks, 0)
+    return header + b''.join(struct.pack('<I', lsn) + data for lsn, data in records)
+
+
 def test_registry() -> None:
     assert FORMAT_REGISTRY.get('sony-playstation-2') is PLAYSTATION_2
     assert FORMAT_REGISTRY.get('ps2') is PLAYSTATION_2
@@ -154,7 +168,7 @@ def test_registry() -> None:
     assert FORMAT_REGISTRY.get('sony-playstation-2-iso') is PlayStation2ISO
     assert FORMAT_REGISTRY.get('sony-ps2-iso') is PlayStation2ISO
     assert FORMAT_REGISTRY.get('ps2-iso') is PlayStation2ISO
-    for kind, fmt in (('cso', PlayStation2CSO), ('zso', PlayStation2ZSO)):
+    for kind, fmt in (('bdv2', PlayStation2BDV2), ('cso', PlayStation2CSO), ('zso', PlayStation2ZSO)):
         for prefix in ('sony-playstation-2', 'sony-ps2', 'ps2'):
             assert FORMAT_REGISTRY.get(f'{prefix}-{kind}') is fmt
 
@@ -345,6 +359,148 @@ def test_cso_zso_conversion(tmp_path: Path, lz4: bool) -> None:
         assert converted.serial == rom.serial
         converted.filesystem.seek(0)
         assert converted.filesystem.read() == iso_data
+
+
+@pytest.mark.parametrize('chunk_size', (None, 1))
+def test_bdv2_dvd(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, chunk_size: int | None) -> None:
+    '''DVD-ROM block dumps hold 2048-byte blocks in the order they were read, and the first record of a sector is used.'''
+    if chunk_size is not None:
+        monkeypatch.setattr(ps2, '_BDV2_CHUNK_SIZE', chunk_size)
+
+    iso_data = _cooked_iso()
+    blocks = len(iso_data) // BLOCK
+    records = _bdv2_records(iso_data, BLOCK)[::-1]
+    # Records of sectors past the end of the disc and repeated records of a sector are never read.
+    records += [(blocks, bytes([0xff]) * BLOCK), (16, bytes([0xff]) * BLOCK)]
+    path = tmp_path / 'Synthetic (2026-01-01 00-00-00).dump'
+    path.write_bytes(_bdv2(records, block_size=BLOCK, blocks=blocks))
+
+    assert PlayStation2BDV2.file_match(path) is FormatMatch.FULL_MATCH
+    assert PLAYSTATION_2.file_match(path) is FormatMatch.FULL_MATCH
+    assert PlayStation2ISO.file_match(path) is FormatMatch.BAD_STRUCTURE
+
+    rom = PlayStation2BDV2(path)
+    assert rom.media is OpticalMedia.DVD_5
+    assert rom.serial == 'SLUS-20001'
+    assert rom.boot_executable == 'SLUS_200.01'
+    assert set(rom) == {'raw', 'data', 'track01', 'fs0'}
+    assert rom['fs0'] is rom.filesystem is rom['track01']
+    assert rom.disc_regions['whole_disc'] == (rom.filesystem,)
+    rom.filesystem.seek(0)
+    assert rom.filesystem.read() == iso_data
+
+    # The dump does not hold the whole disc, so it is hashed as stored.
+    dump = path.read_bytes()
+    rom['data'].seek(0)
+    assert rom['data'].read() == dump
+    assert rom.size == len(dump)
+    assert rom.hashes['md5'] == hashlib.md5(dump, usedforsecurity=False).hexdigest()
+    assert rom.hashes.components == {}
+    assert rom.hashes['retroachievements_hash'] == hashlib.md5(b'SLUS_200.01' + ELF_EXECUTABLE, usedforsecurity=False).hexdigest()
+    assert rom.hashes['libretro_crc'] == f'{zlib.crc32(dump):08X}|crc'
+    assert tuple((view.name, view.role, view.part) for view in rom.match_views) == ((path.name, ROMViewRole.STORED, 'raw'),)
+    assert rom.match_unreproducible == frozenset()
+    assert rom._conversion_source is None
+
+    renamed = path.with_suffix('.unknown')
+    path.rename(renamed)
+    assert PlayStation2BDV2.file_match(renamed) is FormatMatch.STRUCTURE_MATCH
+
+
+def test_bdv2_cd(tmp_path: Path) -> None:
+    '''CD-ROM block dumps hold raw 2352-byte Mode 2 sectors.'''
+    raw_track = build_track(Disc(files=DEFAULT_FILES, mode=2, license=False))
+    path = tmp_path / 'game.dump'
+    path.write_bytes(_bdv2(_bdv2_records(raw_track, RAW_SECTOR), block_size=RAW_SECTOR, blocks=len(raw_track) // RAW_SECTOR))
+
+    assert PlayStation2BDV2.file_match(path) is FormatMatch.FULL_MATCH
+    rom = PlayStation2BDV2(path)
+    assert rom.media is OpticalMedia.CD
+    assert rom.serial == 'SLUS-20001'
+    rom['track01'].seek(0)
+    assert rom['track01'].read() == _cooked_iso(mode=2)
+
+    # PCSX2 only finds the filesystem of raw dumps at the Mode 2 user data offset.
+    mode1 = build_track(Disc(files=DEFAULT_FILES, mode=1))
+    path.write_bytes(_bdv2(_bdv2_records(mode1, RAW_SECTOR), block_size=RAW_SECTOR, blocks=len(mode1) // RAW_SECTOR))
+    assert PlayStation2BDV2.file_match(path) is FormatMatch.BAD_STRUCTURE
+
+
+def test_bdv2_sparse(tmp_path: Path) -> None:
+    '''Sectors that were not read while the dump was made are not available.'''
+    executable = b'\x7fELF' + bytes([0xaa]) * (BLOCK - 4) + bytes([0xbb]) * BLOCK + bytes([0xcc]) * BLOCK
+    iso_data = _cooked_iso({'SYSTEM.CNF': DEFAULT_CNF, 'SLUS_200.01': executable})
+    records = _bdv2_records(iso_data, BLOCK)
+    missing = next(lsn for lsn, data in records if data == bytes([0xcc]) * BLOCK)
+    path = tmp_path / 'game.dump'
+    path.write_bytes(_bdv2(
+        [record for record in records if record[0] != missing], block_size=BLOCK, blocks=len(iso_data) // BLOCK,
+    ))
+
+    rom = PlayStation2BDV2(path)
+    assert rom.serial == 'SLUS-20001'
+    assert rom.hashes['retroachievements_hash'] == ''
+    rom.filesystem.seek((missing - 1) * BLOCK)
+    assert rom.filesystem.read(BLOCK) == bytes([0xbb]) * BLOCK
+    with pytest.raises(OSError, match=f'Sector {missing} is not recorded'):
+        rom.filesystem.read(BLOCK)
+
+    # Without the primary volume descriptor, the disc cannot be identified.
+    path.write_bytes(_bdv2([record for record in records if record[0] != 16], block_size=BLOCK, blocks=len(iso_data) // BLOCK))
+    assert PlayStation2BDV2.file_match(path) is FormatMatch.BAD_STRUCTURE
+
+
+def test_bdv2_concurrent_reads(tmp_path: Path) -> None:
+    '''Reads of the dump through different views MUST NOT interfere with each other.'''
+    executable = b'\x7fELF' + bytes(range(256)) * (4 * BLOCK // 256)
+    iso_data = _cooked_iso({'SYSTEM.CNF': DEFAULT_CNF, 'SLUS_200.01': executable})
+    path = tmp_path / 'game.dump'
+    path.write_bytes(_bdv2(_bdv2_records(iso_data, BLOCK), block_size=BLOCK, blocks=len(iso_data) // BLOCK))
+    rom = PlayStation2BDV2(path)
+    expected_hash = hashlib.md5(b'SLUS_200.01' + executable, usedforsecurity=False).hexdigest()
+    dump = path.read_bytes()
+
+    def read_dump() -> bytes:
+        stream = ROMFile(file=rom['data'], name='dump')
+        stream.seek(0)
+        return stream.read()
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        hashes = [pool.submit(rom._retroachievements_hash) for _ in range(16)]
+        dumps = [pool.submit(read_dump) for _ in range(16)]
+        assert all(future.result() == expected_hash for future in hashes)
+        assert all(future.result() == dump for future in dumps)
+
+
+def test_bdv2_not_converted() -> None:
+    '''Block dumps do not hold whole discs, so they cannot be converted to other formats.'''
+    for fmt in (PlayStation2CUE, PlayStation2CHD, PlayStation2CHDCD, PlayStation2ISO):
+        assert fmt.META.converter is not None
+        assert 'sony-playstation-2-bdv2' not in fmt.META.converter.formats
+    assert PlayStation2BDV2.META.converter is None
+
+
+@pytest.mark.parametrize('magic,block_size,blocks,records', (
+    # Wrong magic.
+    (b'BDV3', BLOCK, 1, bytes(4 + BLOCK)),
+    # Block sizes that PCSX2 does not write.
+    (b'BDV2', 2336, 1, bytes(4 + 2336)),
+    # No blocks on the disc.
+    (b'BDV2', BLOCK, 0, b''),
+    # Truncated record.
+    (b'BDV2', BLOCK, 1, bytes(4 + BLOCK - 1)),
+    # DVD larger than a dual-layer disc.
+    (b'BDV2', BLOCK, 0xffff_ffff, b''),
+    # Truncated header.
+    (b'BDV2', None, None, b''),
+))
+def test_bdv2_invalid(tmp_path: Path, magic: bytes, block_size: int | None, blocks: int | None, records: bytes) -> None:
+    path = tmp_path / 'invalid.dump'
+    header = magic + bytes(4) if block_size is None or blocks is None else magic + struct.pack('<IIi', block_size, blocks, 0)
+    path.write_bytes(header + records)
+    assert PlayStation2BDV2.file_match(path) is FormatMatch.BAD_STRUCTURE
+    with pytest.raises(InvalidFormat):
+        PlayStation2BDV2(path)
 
 
 def test_libretro_crc_fallback(write_disc: DiscWriter) -> None:

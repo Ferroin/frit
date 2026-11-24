@@ -21,6 +21,7 @@ lazy from .ps1 import (
 )
 lazy from .ps2 import (
     PLAYSTATION_2,
+    PlayStation2BDV2,
     PlayStation2CCD,
     PlayStation2CHD,
     PlayStation2CHDCD,
@@ -54,6 +55,7 @@ __all__: Final = (
     'PSPNPDRM',
     'PSPPBP',
     'PSPZSO',
+    'PlayStation2BDV2',
     'PlayStation2CHD',
     'PlayStation2CHDCD',
     'PlayStation2CSO',

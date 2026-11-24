@@ -2119,18 +2119,6 @@ size, stack pointer, and ASCII region marker.
 
 ### Sony PlayStation 2
 
-#### Sony PlayStation 2 block dump in BDV2 format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.dump`
-
-A sparse PCSX2 disc capture starts with `BDV2`, then little-endian 32-bit block size, logical block count, and
-block offset. Each record contains a 32-bit logical sector number and one block of recorded data. Disc metadata is
-available when the dump includes the corresponding filesystem sectors.
-
-[PCSX2 BDV2 reader](https://github.com/PCSX2/pcsx2/blob/v2.8.2/pcsx2/CDVD/BlockdumpFileReader.cpp#L30),
-[PCSX2 BDV2 writer](https://github.com/PCSX2/pcsx2/blob/v2.8.2/pcsx2/CDVD/OutputIsoFile.cpp#L58)
-
 #### Sony PlayStation 2 executable in ELF format
 
 - **Support Planned**: Actual ROMs Required

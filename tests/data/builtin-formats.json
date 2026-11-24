@@ -1414,6 +1414,10 @@
     "sony-playstation-2"
    ],
    [
+    "ps2-bdv2",
+    "sony-playstation-2-bdv2"
+   ],
+   [
     "ps2-ccd",
     "sony-playstation-2-ccd"
    ],
@@ -1744,6 +1748,10 @@
    [
     "sony-ps2",
     "sony-playstation-2"
+   ],
+   [
+    "sony-ps2-bdv2",
+    "sony-playstation-2-bdv2"
    ],
    [
     "sony-ps2-ccd",
@@ -2509,7 +2517,8 @@
     "sony-playstation-2-raw2352",
     "sony-playstation-2-raw2448",
     "sony-playstation-2-cso",
-    "sony-playstation-2-zso"
+    "sony-playstation-2-zso",
+    "sony-playstation-2-bdv2"
    ],
    "sony-playstation-portable": [
     "sony-playstation-portable-chd",
@@ -2726,6 +2735,7 @@
    "sony-playstation-1-pbp",
    "sony-playstation-1-psf",
    "sony-playstation-1-raw",
+   "sony-playstation-2-bdv2",
    "sony-playstation-2-chd",
    "sony-playstation-2-chd-cd",
    "sony-playstation-2-cso",
@@ -3075,6 +3085,9 @@
     "apple-ii-prodos-order",
     "microsoft-msx-disk",
     "microsoft-msx-hdd"
+   ],
+   ".dump": [
+    "sony-playstation-2-bdv2"
    ],
    ".ecm": [
     "sony-playstation-1-ecm"
@@ -3816,6 +3829,7 @@
    "sony-playstation-1-psf",
    "sony-playstation-1-raw",
    "sony-playstation-1-toc",
+   "sony-playstation-2-bdv2",
    "sony-playstation-2-ccd",
    "sony-playstation-2-chd",
    "sony-playstation-2-chd-cd",

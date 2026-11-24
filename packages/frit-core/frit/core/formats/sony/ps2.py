@@ -14,6 +14,8 @@
    File and directory names are matched without regard to ASCII case.
 '''
 
+import struct
+
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
 lazy import hashlib
@@ -46,6 +48,7 @@ from ...rom.optical.base import (
 from ...rom.optical.convert import optical_converter
 from ...rom.optical.cue import CUETrack, CUETrackType
 lazy from ._ciso import load_ciso
+lazy from ._pbp import BlockImage
 lazy from .ps1 import _lookup, parse_boot_path, parse_system_config, serial_from_executable
 lazy from ...file import open_file
 lazy from ...rom.fs.iso9660 import ISO9660Image
@@ -56,12 +59,13 @@ lazy from ...types.format import FormatMatch, InvalidFormat
 lazy from ...util import read_exact, stream_lock
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Sequence
+    from collections.abc import Collection, Mapping, Sequence
     from typing import Any, ClassVar, Final, Self
 
     from ...file import FileObjectInfo
     from ...file.patch import Patch
     from ...rom.base import ROM, ROMPart
+    from ...types.file import ROBinary
     from ...types.info import InfoDict, InfoProp
 
 PLATFORM: Final = Platform.SONY_PLAYSTATION_2
@@ -69,6 +73,16 @@ PLATFORM: Final = Platform.SONY_PLAYSTATION_2
 _ELF_MAGIC: Final = b'\x7fELF'
 _MAX_SYSTEM_CNF_SIZE: Final = 0x10_0000
 _RA_MAX_SIZE: Final = 64 * 1024 * 1024
+
+# The BDV2 header holds the magic, the block size, the number of blocks on the disc, and an offset that is not used.
+_BDV2_HEADER: Final = struct.Struct('<4sIIi')
+_BDV2_LSN: Final = struct.Struct('<I')
+# PCSX2 records 2048-byte blocks for DVD-ROMs and raw 2352-byte sectors for CD-ROMs.
+_BDV2_TRACK_TYPES: Final = frozendict({
+    2048: CUETrackType.MODE1_2048,
+    2352: CUETrackType.MODE2_2352,
+})
+_BDV2_CHUNK_SIZE: Final = 0x10_0000
 
 # Track types able to hold a 2048-byte-sector ISO 9660 filesystem.
 _DATA_TRACK_TYPES: Final = frozenset((
@@ -140,6 +154,86 @@ def _analyze(tracks: Sequence[CUETrack]) -> _Disc:
         user_data=user_data,
         system_config=system_config,
         executable_path=path,
+    )
+
+
+def _load_bdv2(file: FileObjectInfo) -> DiscSource:
+    '''Load a PCSX2 block dump in BDV2 format, as written by PCSX2's pcsx2/CDVD/OutputIsoFile.cpp.
+
+       The dump is exposed as track 1 of the disc, with the number of blocks given in the header. The block size
+       selects the type of the track, and whether the disc is a DVD-ROM, as described for `_BDV2_TRACK_TYPES`. As in
+       PCSX2's pcsx2/CDVD/BlockdumpFileReader.cpp, the block offset in the header is ignored, the first record of a
+       logical sector number is used if it is recorded more than once, and records of sectors past the end of the
+       disc are never read. Reading a sector that is not recorded in the dump raises OSError. The files of the source
+       are the dump itself, as the dump does not hold the whole disc.
+
+       Raises ValueError, OSError, or a FRITException if the header is invalid or the records are truncated.'''
+    stream = file.file
+
+    with stream_lock(stream):
+        size = stream.seek(0, 2)
+        stream.seek(0)
+        header = stream.read(_BDV2_HEADER.size)
+
+    if len(header) != _BDV2_HEADER.size:
+        raise ValueError('Truncated BDV2 header')
+
+    magic, block_size, blocks, _ = _BDV2_HEADER.unpack(header)
+    track_type = _BDV2_TRACK_TYPES.get(block_size)
+
+    if magic != b'BDV2' or track_type is None or not blocks:
+        raise ValueError('Invalid or unsupported BDV2 header')
+
+    dvd = track_type is CUETrackType.MODE1_2048
+
+    if dvd and blocks * block_size > OPTICAL_MEDIA_TYPES[OpticalMedia.DVD_9].max_size:
+        raise ValueError('BDV2 block dump exceeds DVD-9 disc capacity')
+
+    record_size = _BDV2_LSN.size + block_size
+    count, remainder = divmod(size - _BDV2_HEADER.size, record_size)
+
+    if remainder:
+        raise ValueError('Truncated BDV2 record')
+
+    records: dict[int, int] = {}
+    per_chunk = max(1, _BDV2_CHUNK_SIZE // record_size)
+
+    for first in range(0, count, per_chunk):
+        number = min(per_chunk, count - first)
+        start = _BDV2_HEADER.size + first * record_size
+
+        with stream_lock(stream):
+            stream.seek(start)
+            chunk = read_exact(stream, number * record_size)
+
+        for index in range(number):
+            lsn, = _BDV2_LSN.unpack_from(chunk, index * record_size)
+            if lsn < blocks:
+                records.setdefault(lsn, start + index * record_size + _BDV2_LSN.size)
+
+    offsets = frozendict(records)
+
+    def read_block(lsn: int) -> bytes:
+        offset = offsets.get(lsn)
+
+        if offset is None:
+            raise OSError(f'Sector {lsn} is not recorded in the block dump')
+
+        with stream_lock(stream):
+            stream.seek(offset)
+            return read_exact(stream, block_size)
+
+    name = file.path.name
+    image = BlockImage(read_block, block_size=block_size, size=blocks * block_size, name=name)
+    track = CUETrack(image, start=0, size=image.size, number=1, track_type=track_type, file_name=name)
+    return DiscSource(
+        raw=ROMFile(file=file.unpatched_file, name=name),
+        files=frozendict({name: stream}),
+        separate_files=False,
+        tracks=(track,),
+        libretro_source=str(file.path),
+        lbas=(0,),
+        dvd=dvd,
     )
 
 
@@ -418,6 +512,52 @@ class _PlayStation2DescribedDisc(PlayStation2Disc, meta=_OpticalROMMeta, base=Tr
 
         size = source.tracks[0].size
         return OpticalMedia.DVD_5 if size <= OPTICAL_MEDIA_TYPES[OpticalMedia.DVD_5].max_size else OpticalMedia.DVD_9
+
+
+class PlayStation2BDV2(
+    _PlayStation2DescribedDisc,
+    meta=_OpticalROMMeta,
+    name='Sony PlayStation 2 Disc Image (PCSX2 BDV2 Block Dump)',
+    id='sony-playstation-2-bdv2',
+    aliases=frozenset({
+        'sony-ps2-bdv2',
+        'ps2-bdv2',
+    }),
+    file_extensions=frozenset({
+        '.dump',
+    }),
+    platform=PLATFORM,
+    media_types=(
+        OpticalMedia.CD,
+        OpticalMedia.DVD_5,
+        OpticalMedia.DVD_9,
+    ),
+    ra_hash=RAPlayStation2Hash,
+    lr_crc=LibRetroDescriptorCRC,
+):
+    '''PlayStation 2 block dumps in PCSX2's BDV2 format, holding the sectors PCSX2 read from a disc while running it.
+
+       Images are loaded as described for _load_bdv2(). Reading a sector of `track01` that is not recorded in the
+       dump raises OSError. Since the dump does not hold the whole disc, the `data` part is the dump itself, the
+       standard digests are computed over it, and no individual components are hashed. RetroArch's database scanner
+       does not decode block dumps, so the libretro ID is the CRC32 of the whole file.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[PlayStation2BDV2], file: FileObjectInfo) -> DiscSource:
+        return _load_bdv2(file)
+
+    @property
+    def _conversion_source(self: Self) -> DiscSource | None:
+        return None
+
+    @property
+    def _hash_disc_sources(self: Self) -> tuple[DiscSource, ...]:
+        return ()
+
+    @property
+    def _hash_components(self: Self) -> Mapping[str, ROBinary]:
+        return {}
 
 
 class PlayStation2MDS(
@@ -790,6 +930,7 @@ PLAYSTATION_2: Final = CompoundROMFormat(
         PlayStation2Raw2448,
         PlayStation2CSO,
         PlayStation2ZSO,
+        PlayStation2BDV2,
     ),
 )
 
@@ -797,6 +938,7 @@ PLAYSTATION_2: Final = CompoundROMFormat(
 #: The formats provided by this module, in the order they are registered.
 FORMATS: Final = (
     PLAYSTATION_2,
+    PlayStation2BDV2,
     PlayStation2CCD,
     PlayStation2CHD,
     PlayStation2CHDCD,
