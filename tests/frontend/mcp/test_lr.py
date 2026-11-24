@@ -1,0 +1,98 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Tests for libretro MCP tools.'''
+
+from typing import TYPE_CHECKING, Protocol, cast
+lazy import base64
+
+lazy from importlib import import_module
+
+import pytest
+
+lazy from mcp.server.mcpserver.exceptions import ToolError
+
+lazy from frit.config import Config
+lazy from frit.core.formats.sega.sms import SMSModern
+lazy from frit.dat.collection import DatabaseCollection
+lazy from frit.frontend.mcp.tools import ToolState, create_tools
+
+from .helpers import IN_PROCESS
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from pathlib import Path
+    from typing import Self
+
+
+class _Packer(Protocol):
+    def packb(self: Self, value: object, /) -> bytes: ...
+
+
+def _write_rdb(directory: Path, crc: str) -> None:
+    packer = cast('_Packer', import_module('msgpack'))
+    body = packer.packb({'name': 'Synthetic Game', 'crc': bytes.fromhex(crc)}) + packer.packb(None)
+    offset = 0x10 + len(body)
+    (directory / 'Sega - Master System.rdb').write_bytes(
+        b'RARCHDB\0' + offset.to_bytes(8, 'big') + body + packer.packb({'count': 1}),
+    )
+
+
+@pytest.mark.parametrize('workers', (0, 1))
+def test_lr_tools(workers: int, get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''Libretro tools MUST return the ROM identifier and use a usable local database to match it.'''
+    path = get_test_data('synthetic.sms')
+    data = base64.b64encode(path.read_bytes()).decode('ascii')
+    hashes = SMSModern(path, autopatch=False).hashes
+    args = {'data': data, 'filename': 'game.sms', 'format': 'sega-master-system-modern'}
+    local_db = tmp_path / 'lr_db'
+    config = Config.model_validate({
+        'version': 0,
+        'concurrency': {'workers': workers},
+        'libretro': {'local-db': str(local_db)},
+        'cache': {'path': str(tmp_path / 'cache')},
+    })
+    state = ToolState(config)
+    tools = create_tools(config, state=state)
+    try:
+        assert tools['lr_crc'](**args) == {'result': hashes['libretro_crc']}
+
+        with pytest.raises(ToolError, match='libretro.local-db.*does not exist'):
+            tools['lr_lookup'](**args)
+        local_db.mkdir()
+        with pytest.raises(ToolError, match='No usable local libretro database found.*libretro.local-db'):
+            tools['lr_lookup'](**args)
+
+        crc = hashes['crc32']
+        assert crc is not None
+        _write_rdb(local_db, crc)
+        result = tools['lr_lookup'](**args)['result']
+        assert result['matched'] is True
+        assert result['errors'] == []
+        assert [match['entry'] for match in result['matches']] == ['Synthetic Game']
+
+        _write_rdb(local_db, f'{int(crc, 16) ^ 1:08x}')
+        assert tools['lr_lookup'](**args) == {'result': {'matched': False, 'matches': [], 'errors': []}}
+    finally:
+        state.close()
+
+
+def test_lr_processing_errors(get_test_data: Callable[[str], Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Failures computing the CRC or matching a ROM MUST become tool errors.'''
+    def fail(*args: object) -> None:
+        raise OSError('synthetic processing failure')
+
+    monkeypatch.setattr(SMSModern, 'hashes', property(fail))
+    monkeypatch.setattr(DatabaseCollection, 'match', fail)
+    _write_rdb(tmp_path, '12345678')
+    config = Config.model_validate({
+        'version': 0,
+        'concurrency': IN_PROCESS,
+        'libretro': {'local-db': str(tmp_path)},
+        'cache': {'path': str(tmp_path)},
+    })
+    tools = create_tools(config)
+    data = base64.b64encode(get_test_data('synthetic.sms').read_bytes()).decode('ascii')
+    for name in ('lr_crc', 'lr_lookup'):
+        with pytest.raises(ToolError, match='synthetic processing failure'):
+            tools[name](data=data, filename='game.sms')

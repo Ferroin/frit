@@ -182,21 +182,21 @@ def test_mcp_config() -> None:
     config = Config.model_validate({
         'version': 0,
         'mcp': {
-            'disabled-tools': ['rom_info_dump', 'patch_info'],
+            'disabled-tools': ['rom_info', 'patch_info'],
             'transport': 'http',
             'host': '0.0.0.0',
             'port': 9000,
         },
     })
     assert config.mcp == MCPConfig.model_validate({
-        'disabled-tools': ['rom_info_dump', 'patch_info'],
+        'disabled-tools': ['rom_info', 'patch_info'],
         'transport': 'http',
         'host': '0.0.0.0',
         'port': 9000,
     })
     data = config.model_dump(mode='json')
     assert data['mcp'] == {
-        'disabled-tools': ['rom_info_dump', 'patch_info'],
+        'disabled-tools': ['rom_info', 'patch_info'],
         'transport': 'http',
         'host': '0.0.0.0',
         'port': 9000,

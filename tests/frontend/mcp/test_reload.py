@@ -179,7 +179,7 @@ def test_controller_reload_config_plugins_tools_and_sessions(
 ) -> None:
     '''MCPServerController.reload MUST reload config & plugins together, update tools, notify sessions, and log at INFO.'''
     cfg_path = tmp_path / 'config.yaml'
-    cfg_path.write_text('version: 0\nmcp:\n  disabled-tools:\n    - rom_info_dump\n')
+    cfg_path.write_text('version: 0\nmcp:\n  disabled-tools:\n    - rom_info\n')
 
     reload_calls: list[tuple[Config, Config]] = []
 
@@ -190,7 +190,7 @@ def test_controller_reload_config_plugins_tools_and_sessions(
 
     controller = create_server_controller(config_file=cfg_path)
     registered = {t.name for t in controller.server._tool_manager.list_tools()}
-    assert 'rom_info_dump' not in registered
+    assert 'rom_info' not in registered
     assert 'patch_info' in registered
 
     class _FakeSession:
@@ -232,7 +232,7 @@ def test_controller_reload_config_plugins_tools_and_sessions(
     assert 'mcp.port' in caplog.text
 
     updated_tools = {t.name for t in controller.server._tool_manager.list_tools()}
-    assert 'rom_info_dump' in updated_tools
+    assert 'rom_info' in updated_tools
     assert 'patch_info' not in updated_tools
     assert good_session.notified == 1
 

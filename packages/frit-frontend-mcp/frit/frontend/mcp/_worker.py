@@ -259,6 +259,54 @@ def rom_info(roms: ROMCache, path: Path, filename: str, options: ROMOptions) -> 
         return {'result': sanitize_paths(rom.serializable_info, safe_filename(filename))}
 
 
+def lr_crc(roms: ROMCache, path: Path, filename: str, options: ROMOptions) -> dict[str, Any]:
+    '''Return the libretro CRC identifier of a ROM.'''
+    with _rom(roms, path, filename, options) as rom:
+        try:
+            return {'result': rom.hashes['libretro_crc']}
+        except (FRITException, OSError, ValueError) as error:
+            raise ToolError(str(error)) from error
+
+
+def lr_lookup(
+    roms: ROMCache,
+    path: Path,
+    filename: str,
+    options: ROMOptions,
+    local_db: Path,
+    mem_entries: int,
+    disk_cache: tuple[Path, int],
+) -> dict[str, Any]:
+    '''Look up a ROM in the configured local libretro database.'''
+    from frit.dat.diskcache import DiskCache
+    from frit.dat.libretro import load_database
+
+    try:
+        collection = load_database(
+            local_db=local_db,
+            skip_container_formats=options[2],
+            mem_entries=mem_entries,
+            disk_cache=DiskCache(disk_cache[0], max_entries=disk_cache[1]),
+        )
+    except (FRITException, OSError, ValueError) as error:
+        raise ToolError(f'Could not load the local libretro database (libretro.local-db): {error}') from error
+
+    if not collection:
+        raise ToolError('No usable local libretro database found. Set libretro.local-db to a directory containing libretro RDB files.')
+
+    with _rom(roms, path, filename, options) as rom:
+        try:
+            matches = collection.match(rom)
+        except (FRITException, OSError, ValueError) as error:
+            raise ToolError(f'Libretro lookup failed: {error}') from error
+
+    return {'result': {
+        'matched': bool(matches),
+        'matches': [match.serializable_info for match in matches],
+        'errors': [error.serializable_info for error in collection.errors],
+    }}
+
+
 def ra_hash(roms: ROMCache, path: Path, filename: str, options: ROMOptions) -> dict[str, Any]:
     '''Return the RetroAchievements hash of a ROM.'''
     with _rom(roms, path, filename, options) as rom:
@@ -514,6 +562,8 @@ __all__: Final = (
     'dat_match',
     'detect',
     'initialize',
+    'lr_crc',
+    'lr_lookup',
     'patch_info',
     'ra_hash',
     'ra_lookup',

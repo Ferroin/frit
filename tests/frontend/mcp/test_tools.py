@@ -126,23 +126,23 @@ def test_rom_format_detect() -> None:
     assert res_ignore_ext['atari-lynx-lnx']['match'] == 'STRUCTURE_MATCH'
 
 
-def test_rom_info_dump() -> None:
-    '''rom_info_dump MUST dump metadata with sanitized paths and reject invalid requests.'''
+def test_rom_info() -> None:
+    '''rom_info MUST dump metadata with sanitized paths and reject invalid requests.'''
     tools = create_tools(Config(version=0, concurrency=IN_PROCESS))
     rom_data = base64.b64encode(_lynx_rom_bytes()).decode('ascii')
 
-    res = tools['rom_info_dump'](data=rom_data, filename='game.lnx')['result']
+    res = tools['rom_info'](data=rom_data, filename='game.lnx')['result']
     assert isinstance(res, dict)
     assert res['path'] == 'game.lnx'
 
-    res_explicit = tools['rom_info_dump'](data=rom_data, filename='game.lnx', format='atari-lynx-lnx')['result']
+    res_explicit = tools['rom_info'](data=rom_data, filename='game.lnx', format='atari-lynx-lnx')['result']
     assert res_explicit['path'] == 'game.lnx'
 
     with pytest.raises(ToolError, match='is not a recognized ROM format ID'):
-        tools['rom_info_dump'](data=rom_data, filename='game.lnx', format='bogus_format')
+        tools['rom_info'](data=rom_data, filename='game.lnx', format='bogus_format')
 
     with pytest.raises(ToolError, match='Could not determine format'):
-        tools['rom_info_dump'](data=base64.b64encode(b'garbage').decode('ascii'), filename='game.bin')
+        tools['rom_info'](data=base64.b64encode(b'garbage').decode('ascii'), filename='game.bin')
 
 
 class _FakeRegistry(dict[str, object]):
@@ -166,10 +166,10 @@ def test_rom_reuse(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(worker_module, 'FORMAT_REGISTRY', _FakeRegistry({'atari-lynx-lnx': counting}))
     for _ in range(2):
-        tools['rom_info_dump'](data=rom_data, filename='game.lnx', format='atari-lynx-lnx')
+        tools['rom_info'](data=rom_data, filename='game.lnx', format='atari-lynx-lnx')
     assert len(loads) == 1
-    tools['rom_info_dump'](data=rom_data, filename='game.lnx', format='atari-lynx-lnx', exclude_container_formats=['zip'])
-    tools['rom_info_dump'](data=rom_data, filename='other.lnx', format='atari-lynx-lnx')
+    tools['rom_info'](data=rom_data, filename='game.lnx', format='atari-lynx-lnx', exclude_container_formats=['zip'])
+    tools['rom_info'](data=rom_data, filename='other.lnx', format='atari-lynx-lnx')
     assert len(loads) == 3
 
 
@@ -346,36 +346,36 @@ def test_tool_error_handling(monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(ToolError, match='Failed to open file'):
         tools['rom_format_detect'](data=dummy_b64, filename='game.rom')
 
-    # rom_info_dump explicit format errors
+    # rom_info explicit format errors
     fmt_mock = R_REG['atari-lynx-lnx']
     monkeypatch.setattr(fmt_mock, '__init__', lambda *args, **kwargs: (_ for _ in ()).throw(FRITException('parse error')))
     with pytest.raises(ToolError, match='Parsing game.lnx as atari-lynx-lnx ROM failed'):
-        tools['rom_info_dump'](data=dummy_b64, filename='game.lnx', format='atari-lynx-lnx')
+        tools['rom_info'](data=dummy_b64, filename='game.lnx', format='atari-lynx-lnx')
 
     monkeypatch.setattr(fmt_mock, '__init__', lambda *args, **kwargs: (_ for _ in ()).throw(OSError('read error')))
     with pytest.raises(ToolError, match='Failed to open file'):
-        tools['rom_info_dump'](data=dummy_b64, filename='game.lnx', format='atari-lynx-lnx')
+        tools['rom_info'](data=dummy_b64, filename='game.lnx', format='atari-lynx-lnx')
 
-    # rom_info_dump autodetection errors
+    # rom_info autodetection errors
     monkeypatch.setattr(type(R_REG), 'detect_format', lambda *args, **kwargs: (_ for _ in ()).throw(OSError('io error')))
     with pytest.raises(ToolError, match='Failed to open file'):
-        tools['rom_info_dump'](data=dummy_b64, filename='game.rom')
+        tools['rom_info'](data=dummy_b64, filename='game.rom')
 
     monkeypatch.setattr(type(R_REG), 'detect_format', lambda *args, **kwargs: [(fmt_mock, FormatMatch.FULL_MATCH)])
     monkeypatch.setattr(fmt_mock, '__init__', lambda *args, **kwargs: (_ for _ in ()).throw(FRITException('parse err')))
     with pytest.raises(ToolError, match='Parsing game.rom as atari-lynx-lnx ROM failed'):
-        tools['rom_info_dump'](data=dummy_b64, filename='game.rom')
+        tools['rom_info'](data=dummy_b64, filename='game.rom')
 
     monkeypatch.setattr(fmt_mock, '__init__', lambda *args, **kwargs: (_ for _ in ()).throw(OSError('io err')))
     with pytest.raises(ToolError, match='Failed to open file'):
-        tools['rom_info_dump'](data=dummy_b64, filename='game.rom')
+        tools['rom_info'](data=dummy_b64, filename='game.rom')
 
     monkeypatch.setattr(type(R_REG), 'detect_format', lambda *args, **kwargs: [
         (fmt_mock, FormatMatch.FULL_MATCH),
         (fmt_mock, FormatMatch.FULL_MATCH),
     ])
     with pytest.raises(ToolError, match='Multiple ROM formats detected'):
-        tools['rom_info_dump'](data=dummy_b64, filename='game.rom')
+        tools['rom_info'](data=dummy_b64, filename='game.rom')
 
     # patch_format_detect OSError
     monkeypatch.setattr(type(P_REG), 'detect_format', lambda *args, **kwargs: (_ for _ in ()).throw(OSError('patch io err')))
@@ -794,7 +794,7 @@ def test_submission_cache_size_zero(cache_home: Path) -> None:
     detected = tools['rom_format_detect'](data=rom_data, filename='game.lnx')['result']
     assert 'atari-lynx-lnx' in detected
 
-    dumped = tools['rom_info_dump'](data=rom_data, filename='game.lnx')['result']
+    dumped = tools['rom_info'](data=rom_data, filename='game.lnx')['result']
     assert dumped['format'] == 'Atari Lynx Cartridge Dump with LNX Header'
     assert not [x for x in (cache_home / 'mcp-submission').iterdir() if x.is_dir()]
 
@@ -891,7 +891,7 @@ def test_pool_lifecycle(fake_pool: list[_FakeExecutor]) -> None:
     assert fake_pool == []
 
     assert 'atari-lynx-lnx' in tools['rom_format_detect'](data=rom_data, filename='game.lnx')['result']
-    assert tools['rom_info_dump'](data=rom_data, filename='game.lnx')['result']['format']
+    assert tools['rom_info'](data=rom_data, filename='game.lnx')['result']['format']
     (pool,) = fake_pool
     assert pool.kwargs['max_workers'] == 3
     assert pool.kwargs['initializer'] is worker_module.initialize
@@ -1006,7 +1006,7 @@ def test_process_pool(caplog: pytest.LogCaptureFixture) -> None:
     try:
         for name, args in (
             ('rom_format_detect', {'data': rom_data, 'filename': 'game.lnx'}),
-            ('rom_info_dump', {'data': rom_data, 'filename': 'game.lnx'}),
+            ('rom_info', {'data': rom_data, 'filename': 'game.lnx'}),
             ('container_format_detect', {'data': rom_data, 'filename': 'game.lnx'}),
         ):
             assert tools[name](**args) == expected[name](**args)

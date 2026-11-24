@@ -38,7 +38,7 @@ single DAT file, or any DATs when `concurrency.workers` is `0`, by a background 
 shutdown skips the DAT files that have not been started yet. Failures are logged as warnings, and reported again by
 `dat_match` calls using the DATs.
 
-With no disabled tools, all 16 core tools (and 6 DAT tools when `frit-dat` is installed) are registered.
+With no disabled tools, all 17 core tools (and 7 DAT tools when `frit-dat` is installed) are registered.
 
 ## Submitting files and reading results
 
@@ -57,7 +57,8 @@ data = base64.b64encode(Path('game.nes').read_bytes()).decode('ascii')
 arguments = {'data': data, 'filename': 'game.nes'}
 ```
 
-Send `arguments` to `rom_info_dump` using your MCP client's tool-call interface.
+Send `arguments` to `rom_info` using your MCP client's tool-call interface.
+If you disabled the tool under its former name, update that entry in `mcp.disabled-tools` to `rom_info`.
 Successful tool results contain a `result` field in structured content. Invalid Base64, unknown selected formats,
 and failed loading produce tool errors. If loading finds multiple candidate formats, specify `format` and retry;
 the server never prompts interactively. ROM loading disables automatic patch discovery and inspects the submitted bytes.
@@ -70,9 +71,11 @@ There is no `--output-format` equivalent for MCP tools.
 | `rom_format_list` | None | Sorted ROM format IDs. |
 | `rom_format_info` | `format_id` | ROM format metadata. |
 | `rom_format_detect` | `data`, `filename` | Format ID to `{match, name}` mapping. |
+| `lr_crc` | `data`, `filename` | Libretro CRC identifier. |
+| `lr_lookup` | `data`, `filename` | Local libretro match results (`matched`, `matches`, `errors`). |
 | `ra_hash` | `data`, `filename` | RetroAchievements hash string. |
 | `ra_lookup` | `data`, `filename` | RetroAchievements match results (`matched`, `matches`, `errors`; requires `frit-dat`). |
-| `rom_info_dump` | `data`, `filename` | ROM metadata. |
+| `rom_info` | `data`, `filename` | ROM metadata. |
 | `rom_fs_list` | `data`, `filename`, `path` | List of `{name, type}` entries. |
 | `rom_fs_stat` | `data`, `filename`, `path` | Entry metadata. |
 | `rom_fs_cat` | `data`, `filename`, `path` | Exact file contents, or the range selected by `offset` and `length`, as a Base64 string. |
@@ -110,10 +113,20 @@ names use underscores, while configuration keys such as `exclude-formats` and `d
 See the [filesystem tools guide](rom-fs.md) for virtual paths and complete request/result examples,
 and the [format catalog](../formats/README.md) for supported data formats and limitations.
 
+## Libretro
+
+`lr_crc` and `lr_lookup` accept the same ROM data and format options as `rom_info`. `lr_crc` returns the
+same identifier as `frit lr crc`.
+
+To use `lr_lookup`, install `frit-frontend-mcp[dat]` and `frit-dat[libretro]`. The tool searches the local database
+selected by [`libretro.local-db`](../CONFIG.md#libretro) and uses the [DAT cache](../cli/README.md#dat-cache).
+Use `frit lr fetch` to populate the configured database directory. If the directory is missing or contains no usable
+RDB files, the tool returns an error. If the database loads and the ROM has no match, the tool returns `matched: false`.
+
 ## RetroAchievements
 
 `ra_hash` and `ra_lookup` accept the same `data`, `filename`, `format`, `exclude_rom_formats`, and
-`exclude_container_formats` arguments as `rom_info_dump`. They inspect the submitted bytes with automatic patch
+`exclude_container_formats` arguments as `rom_info`. They inspect the submitted bytes with automatic patch
 discovery disabled. `ra_hash` returns a hash string and reports a tool error for unsupported formats.
 
 `ra_lookup` additionally accepts `source` (`local` or `remote`) and `api_key`.

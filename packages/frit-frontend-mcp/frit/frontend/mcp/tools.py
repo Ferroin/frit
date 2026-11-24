@@ -450,7 +450,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
             }
             return state.run(_worker.detect, 'rom', path, filename, tuple(formats or ()), kwargs)
 
-    def rom_info_dump(
+    def rom_info(
         data: str,
         filename: str,
         format: str | None = None,
@@ -466,6 +466,23 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         with state.submissions.file(data, filename) as path:
             return state.run(_worker.rom_info, path, filename, options)
 
+    def lr_crc(
+        data: str,
+        filename: str,
+        format: str | None = None,
+        exclude_rom_formats: list[str] | None = None,
+        exclude_container_formats: list[str] | None = None,
+    ) -> dict[str, Any]:
+        '''Return the libretro CRC identifier of submitted ROM bytes.
+
+        data is Base64 file content and filename is required.
+        Automatic patch discovery is disabled, as for rom_info.
+        '''
+        options = rom_options(format, exclude_rom_formats, exclude_container_formats)
+
+        with state.submissions.file(data, filename) as path:
+            return state.run(_worker.lr_crc, path, filename, options)
+
     def ra_hash(
         data: str,
         filename: str,
@@ -476,7 +493,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         '''Return the RetroAchievements hash of submitted ROM bytes.
 
         data must be Base64 file content; filename is required.
-        Automatic patch discovery is disabled, as for rom_info_dump.
+        Automatic patch discovery is disabled, as for rom_info.
         '''
         options = rom_options(format, exclude_rom_formats, exclude_container_formats)
 
@@ -651,7 +668,8 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         'rom_format_list': rom_format_list,
         'rom_format_info': rom_format_info,
         'rom_format_detect': rom_format_detect,
-        'rom_info_dump': rom_info_dump,
+        'rom_info': rom_info,
+        'lr_crc': lr_crc,
         'ra_hash': ra_hash,
         'rom_fs_list': rom_fs_list,
         'rom_fs_stat': rom_fs_stat,
@@ -670,6 +688,28 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         from frit.dat.match import MatchKind
         from frit.dat.registry import DATABASE_REGISTRY
 
+        def lr_lookup(
+            data: str,
+            filename: str,
+            format: str | None = None,
+            exclude_rom_formats: list[str] | None = None,
+            exclude_container_formats: list[str] | None = None,
+        ) -> dict[str, Any]:
+            '''Look up submitted ROM bytes in the configured local libretro database.
+
+            data is Base64 file content and filename is required.
+            The server needs a usable database at libretro.local-db.
+            Automatic patch discovery is disabled, as for rom_info.
+            '''
+            cfg = state.snapshot.config
+            options = rom_options(format, exclude_rom_formats, exclude_container_formats)
+            disk_cache = (cfg.cache.dat_path, cfg.cache.dat.disk_entries)
+
+            with state.submissions.file(data, filename) as path:
+                return state.run(
+                    _worker.lr_lookup, path, filename, options, cfg.libretro.local_db, cfg.cache.dat.mem_entries, disk_cache,
+                )
+
         def ra_lookup(
             data: str,
             filename: str,
@@ -686,7 +726,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
             configured database contains console directories, otherwise remote.
             api_key overrides retroachievements.api-key for remote access.
             Local access uses only the configured retroachievements.local-db.
-            Automatic patch discovery is disabled, as for rom_info_dump.
+            Automatic patch discovery is disabled, as for rom_info.
             '''
             options = rom_options(format, exclude_rom_formats, exclude_container_formats)
             ra_cfg = state.snapshot.config.retroachievements
@@ -821,6 +861,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
             'dat_format_detect': dat_format_detect,
             'dat_info': dat_info,
             'dat_match': dat_match,
+            'lr_lookup': lr_lookup,
             'ra_lookup': ra_lookup,
         })
 
