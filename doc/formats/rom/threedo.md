@@ -112,9 +112,26 @@ volume header fields are parsed.
 - **Filesystem Access**: No
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
-- **File Extensions**: `.iso`
+- **File Extensions**: `.bin`, `.iso`
 - **Format ID**: `3do-3do-iso`
 - **Converts From**: `3do-3do-ccd`, `3do-3do-chd`, `3do-3do-cue`, `3do-3do-mds`, `3do-3do-nrg`, `3do-3do-toc`
 
 The image contains a single raw Mode 1 data track with 2352-byte sectors. Detection requires a raw Mode 1 sector and a
 valid Opera filesystem volume header in the first sector. Filename structure and volume header fields are parsed.
+
+### 3DO Interactive Multiplayer disc image with cooked 2048-byte sectors
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: No
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.bin`, `.iso`
+- **Format ID**: `3do-3do-cooked`
+- **Converts From**: None
+
+A descriptorless Mode 1 data track with 2048-byte sectors. The Opera volume header at byte zero identifies the disc
+and describes its logical blocks and root directory.
+
+[Opera standalone disc reader](https://github.com/libretro/opera-libretro/blob/e01f1dc83e325596b2d09e7f286b0219459433e6/retro_cdimage.c#L677)

@@ -183,7 +183,7 @@ case. For a chain of child images, place the whole chain together. Conversions t
 | [3DO Interactive Multiplayer disc image in ISO format](./rom/threedo.md#3do-interactive-multiplayer-disc-image-in-iso-format) | ✅ | ✅ | ✅ | ❌ | ✅ |
 | [3DO Interactive Multiplayer disc image in MDS/MDF format](./rom/threedo.md#3do-interactive-multiplayer-disc-image-in-mdsmdf-format) | ⚠️ | ⚠️ | ❌ | ❌ | ❌ |
 | [3DO Interactive Multiplayer disc image in Nero NRG format](./rom/threedo.md#3do-interactive-multiplayer-disc-image-in-nero-nrg-format) | ✅ | ✅ | ❌ | ❌ | ❌ |
-| [3DO Interactive Multiplayer disc image with cooked 2048-byte sectors](./UNSUPPORTED.md#3do-interactive-multiplayer-disc-image-with-cooked-2048-byte-sectors) | ❌ | ❌ | ❌ | — | — |
+| [3DO Interactive Multiplayer disc image with cooked 2048-byte sectors](./rom/threedo.md#3do-interactive-multiplayer-disc-image-with-cooked-2048-byte-sectors) | ✅ | ✅ | ❌ | ❌ | ❌ |
 | [Apple Pippin disc image in BIN/CUE format](./UNSUPPORTED.md#apple-pippin-disc-image-in-bincue-format) | ❌ | ❌ | ❌ | — | — |
 | [Apple Pippin disc image in cdrdao TOC format](./UNSUPPORTED.md#apple-pippin-disc-image-in-cdrdao-toc-format) | ❌ | ❌ | ❌ | — | — |
 | [Apple Pippin disc image in CHD format](./UNSUPPORTED.md#apple-pippin-disc-image-in-chd-format) | ❌ | ❌ | ❌ | — | — |

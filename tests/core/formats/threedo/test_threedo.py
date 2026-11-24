@@ -39,7 +39,7 @@ from tests.core.formats.threedo.conftest import (
 lazy from frit.core.file import open_file
 lazy from frit.core.formats.sega import MEGA_CD, SATURN
 lazy from frit.core.formats.sony import PLAYSTATION
-lazy from frit.core.formats.threedo import THREEDO, ThreeDOCHD, ThreeDOCUE, ThreeDODisc, ThreeDOISO
+lazy from frit.core.formats.threedo import THREEDO, ThreeDOCHD, ThreeDOCooked, ThreeDOCUE, ThreeDODisc, ThreeDOISO
 lazy from frit.core.formats.threedo.threedo import RAThreeDOHash, ThreeDOCCD, ThreeDOMDS, parse_volume_header, retroachievements_hash
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.base import ROM, ROMPart
@@ -145,21 +145,27 @@ def test_cue(write_disc: DiscWriter) -> None:
     assert _read(rom['track02']) == AUDIO
 
 
-def test_iso(tmp_path: Path) -> None:
-    track = build_track()
-    path = tmp_path / 'disc.iso'
+@pytest.mark.parametrize('extension', ('.bin', '.iso'))
+@pytest.mark.parametrize('raw', (False, True))
+def test_single_track(tmp_path: Path, extension: str, raw: bool) -> None:
+    track = build_track(raw=raw)
+    path = tmp_path / f'disc{extension}'
+    reader = ThreeDOISO if raw else ThreeDOCooked
     path.write_bytes(track)
 
-    assert ThreeDOISO.file_match(path) is FormatMatch.FULL_MATCH
-    assert THREEDO.file_match(path) is FormatMatch.FULL_MATCH
+    match = FormatMatch.STRUCTURE_MATCH if extension == '.bin' else FormatMatch.FULL_MATCH
+    assert reader.file_match(path) is match
+    assert FORMAT_REGISTRY.detect_format(path) == [(reader, match)]
+    assert THREEDO.file_match(path) is match
 
     rom = THREEDO(path)
-    assert type(rom) is ThreeDOISO
+    assert type(rom) is reader
     assert rom.volume_header == VOLUME_HEADER
     assert rom.info['tracks'] == 1
     assert sorted(rom) == ['data', 'raw', 'track01']
     assert isinstance(rom['track01'], CUETrack)
-    assert rom['track01'].track_type is CUETrackType.MODE1_2352
+    expected_type = CUETrackType.MODE1_2352 if raw else CUETrackType.MODE1_2048
+    assert rom['track01'].track_type is expected_type
     assert rom.disc_regions == {'whole_disc': (rom['track01'],)}
     for part in ('data', 'raw', 'track01'):
         assert _read(rom[part]) == track
@@ -221,7 +227,7 @@ def test_registry_ids() -> None:
     for alias in ('3do-3do', '3do'):
         assert FORMAT_REGISTRY[alias] is THREEDO
 
-    assert THREEDO.META.file_extensions == frozenset({'.cue', '.ccd', '.chd', '.iso', '.mds', '.nrg', '.toc'})
+    assert THREEDO.META.file_extensions == frozenset({'.bin', '.cue', '.ccd', '.chd', '.iso', '.mds', '.nrg', '.toc'})
 
 
 def test_separate_files_and_cooked_tracks(write_disc: DiscWriter) -> None:

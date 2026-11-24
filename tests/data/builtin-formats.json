@@ -2226,7 +2226,8 @@
     "3do-3do-mds",
     "3do-3do-nrg",
     "3do-3do-chd",
-    "3do-3do-iso"
+    "3do-3do-iso",
+    "3do-3do-cooked"
    ],
    "arduboy-arduboy": [
     "arduboy-arduboy-hex",
@@ -2775,6 +2776,7 @@
    "snk-neo-geo-pocket",
    "snk-neo-geo-pocket-color",
    "3do-3do-chd",
+   "3do-3do-cooked",
    "3do-3do-iso",
    "3do-3do-nrg",
    "tic80-tic80",
@@ -2892,6 +2894,8 @@
     "sega-game-gear",
     "sega-master-system-legacy",
     "sega-master-system-modern",
+    "3do-3do-cooked",
+    "3do-3do-iso",
     "welback-megaduck"
    ],
    ".bms": [
@@ -3138,6 +3142,7 @@
     "media-mil-cd-iso",
     "sega-mega-cd-iso",
     "sega-saturn-iso",
+    "3do-3do-cooked",
     "3do-3do-iso"
    ],
    ".j64": [
@@ -3881,6 +3886,7 @@
    "snk-neo-geo-pocket-color",
    "3do-3do-ccd",
    "3do-3do-chd",
+   "3do-3do-cooked",
    "3do-3do-cue",
    "3do-3do-iso",
    "3do-3do-mds",

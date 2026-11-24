@@ -5,7 +5,7 @@
 
 from typing import TYPE_CHECKING
 
-from .threedo import THREEDO, ThreeDOCCD, ThreeDOCHD, ThreeDOCUE, ThreeDODisc, ThreeDOISO, ThreeDOMDS, ThreeDONRG, ThreeDOTOC
+from .threedo import THREEDO, ThreeDOCCD, ThreeDOCHD, ThreeDOCooked, ThreeDOCUE, ThreeDODisc, ThreeDOISO, ThreeDOMDS, ThreeDONRG, ThreeDOTOC
 
 if TYPE_CHECKING:
     from typing import Final
@@ -20,4 +20,5 @@ __all__: Final = (
     'ThreeDONRG',
     'ThreeDODisc',
     'ThreeDOISO',
+    'ThreeDOCooked',
 )

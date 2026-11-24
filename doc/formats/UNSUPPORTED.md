@@ -8,19 +8,6 @@ Formats are grouped by kind and platform.
 
 ## ROM formats
 
-### 3DO Interactive Multiplayer
-
-#### 3DO Interactive Multiplayer disc image with cooked 2048-byte sectors
-
-- **Support Planned**: Yes
-- **File Extensions**: `.iso`, `.bin`
-
-A contiguous stream of 2048-byte Mode 1 user-data sectors. The Opera volume record starts at byte zero with
-`01 5A 5A 5A 5A 5A 01` and records the volume label, logical block geometry, and root-directory locations.
-
-[Opera standalone disc reader](https://github.com/libretro/opera-libretro/blob/e01f1dc83e325596b2d09e7f286b0219459433e6/retro_cdimage.c#L677),
-[rcheevos cooked ISO and BIN test fixtures](https://github.com/RetroAchievements/rcheevos/blob/094616b0eb2c29140ffc9732d32c2b49ac9d7f8b/test/hash/hash_data.c#L121)
-
 ### Acorn BBC Micro / Master / Electron
 
 #### Acorn BBC Micro / Master sideways ROM dump

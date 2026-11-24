@@ -37,6 +37,7 @@ from ...rom.optical.base import (
     load_ccd,
     load_chd,
     load_cue,
+    load_iso,
     load_mds,
     load_nrg,
     load_raw_mode1,
@@ -561,6 +562,29 @@ class ThreeDOCHD(
         return load_chd(file)
 
 
+class ThreeDOCooked(
+    ThreeDODisc,
+    meta=_OpticalROMMeta,
+    name='3DO Interactive Multiplayer Disc Image (Cooked)',
+    id='3do-3do-cooked',
+    file_extensions=frozenset({'.bin', '.iso'}),
+    platform=PLATFORM,
+    media_types=(OpticalMedia.CD,),
+    ra_hash=RAThreeDOHash,
+    lr_crc=LibRetroSerial,
+):
+    '''3DO disc images stored as a single Mode 1 data track with 2048-byte sectors.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[ThreeDOCooked], file: FileObjectInfo) -> DiscSource:
+        return load_iso(file, track_type=CUETrackType.MODE1_2048)
+
+    @property
+    def _libretro_crc_data(self: Self) -> ROMPart | None:
+        return None
+
+
 class ThreeDOISO(
     ThreeDODisc,
     meta=_OpticalROMMeta,
@@ -570,6 +594,7 @@ class ThreeDOISO(
         '3do-iso',
     }),
     file_extensions=frozenset({
+        '.bin',
         '.iso',
     }),
     platform=PLATFORM,
@@ -580,7 +605,7 @@ class ThreeDOISO(
     lr_crc=LibRetroSerial,
     converter=optical_converter('raw', '3do-3do', 'nrg', 'ccd', 'chd', 'cue', 'toc', 'mds'),
 ):
-    '''3DO disc images stored as a single raw Mode 1 data track with 2352-byte sectors.'''
+    '''Single raw Mode 1 data track stored in a BIN or ISO file with 2352-byte sectors.'''
     __slots__ = ()
 
     @classmethod
@@ -607,6 +632,7 @@ THREEDO: Final = CompoundROMFormat(
         ThreeDOMDS, ThreeDONRG,
         ThreeDOCHD,
         ThreeDOISO,
+        ThreeDOCooked,
     ),
 )
 
@@ -616,6 +642,7 @@ FORMATS: Final = (
     THREEDO,
     ThreeDOCCD,
     ThreeDOCHD,
+    ThreeDOCooked,
     ThreeDOCUE,
     ThreeDOISO,
     ThreeDOMDS,
