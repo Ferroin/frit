@@ -31,7 +31,7 @@ lazy from pathlib import Path
 
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat, ROMFile
-from ...rom.hash import DeferredHash, RANotSupported
+from ...rom.hash import DeferredHash
 from ...rom.optical.base import (
     CD_USER_DATA_SIZE,
     CDUserData,
@@ -309,13 +309,13 @@ def _ra_find_file(track: _LocatedTrack, path: bytes) -> tuple[int, int] | None:
 def retroachievements_hash(boot_header: bytes, boot_track: _LocatedTrack, last_track: _LocatedTrack | None) -> str:
     '''Compute the RetroAchievements hash of a Dreamcast disc.
 
-       `boot_header` is the system ID read from track 3, `boot_track` is the LBA and user data of track 3, and
+       `boot_header` is the system ID from the selected boot track, `boot_track` is its LBA and user data, and
        `last_track` is the LBA and user data of the last track of the disc, or None if that is not a data track.
 
-       This replicates rc_hash_dreamcast() in rcheevos for GD-ROMs, as it behaves with the default CD reader of
+       This replicates rc_hash_dreamcast() in rcheevos for GD-ROMs and MIL-CDs, with the default CD reader of
        rcheevos and one file per track: the MD5 of the 256-byte system ID, followed by the contents of the boot
        file. The name of the boot file is read from the system ID, up to the first whitespace character, and is
-       looked up in the directories recorded in track 3. Its contents are read as contiguous sectors from track 3
+       looked up in the directories recorded in the boot track. Its contents are read as contiguous sectors from that track
        if they start there, and from the last track of the disc otherwise, limited to the size recorded in the
        directory, the end of that track, and 64 MiB.
 
@@ -442,7 +442,7 @@ class RADreamcastHash(
         self.__value = ''
 
     def update(self: Self, rom: ROM) -> None:
-        if not isinstance(rom, DreamcastDisc):
+        if not isinstance(rom, (DreamcastDisc, MILCDDisc)):
             raise TypeError('RADreamcastHash can only hash Dreamcast disc images')
 
         self.__value = rom._retroachievements_hash
@@ -935,6 +935,25 @@ class MILCDDisc(_DreamcastSystemIDBase, meta=_OpticalROMMeta, base=True):
         return FormatMatch.FULL_MATCH if base_match is FormatMatch.EXTENSION_MATCH else FormatMatch.STRUCTURE_MATCH
 
     @property
+    def _retroachievements_hash(self: Self) -> str:
+        tracks = self.__source.tracks
+        data = {
+            track.number: (lba, CDUserData(track))
+            for track, lba in zip(tracks, self.__source.lbas, strict=True)
+            if track.track_type in _MIL_CD_DATA_TRACK_TYPES
+        }
+        first = next(iter(data.values()))
+        preferred = data.get(3)
+        last = data.get(tracks[-1].number)
+
+        for boot in (first,) if preferred is None or preferred is first else (preferred, first):
+            header = _ra_read(boot, boot[0], _SYSTEM_ID_SIZE)
+            if len(header) == _SYSTEM_ID_SIZE and header.startswith(_HARDWARE_IDENTIFIER):
+                return retroachievements_hash(header, boot, last)
+
+        return ''
+
+    @property
     def _hash_data(self: Self) -> ROMPart:
         return self._parts['data']
 
@@ -966,7 +985,7 @@ class MILCDTOC(
     multi_file=True,
     platform=PLATFORM,
     media_types=(OpticalMedia.CD,),
-    ra_hash=RANotSupported,
+    ra_hash=RADreamcastHash,
     lr_crc=LibRetroDescriptorCRC,
 ):
     '''Disc images described by a cdrdao TOC file.'''
@@ -987,7 +1006,7 @@ class MILCDCUE(
     multi_file=True,
     platform=PLATFORM,
     media_types=(OpticalMedia.CD,),
-    ra_hash=RANotSupported,
+    ra_hash=RADreamcastHash,
     lr_crc=LibRetroSerial,
     converter=optical_converter('cue', 'media-mil-cd', 'nrg', 'toc', 'ccd', 'cdi', 'chd', 'iso', 'mds'),
 ):
@@ -1009,7 +1028,7 @@ class MILCDCCD(
     multi_file=True,
     platform=PLATFORM,
     media_types=(OpticalMedia.CD,),
-    ra_hash=RANotSupported,
+    ra_hash=RADreamcastHash,
     lr_crc=LibRetroDescriptorCRC,
 ):
     '''Dreamcast MIL-CD disc images in CloneCD (CCD/IMG) format.
@@ -1032,7 +1051,7 @@ class MILCDMDS(
     multi_file=True,
     platform=PLATFORM,
     media_types=(OpticalMedia.CD,),
-    ra_hash=RANotSupported,
+    ra_hash=RADreamcastHash,
     lr_crc=LibRetroDescriptorCRC,
 ):
     '''Dreamcast MIL-CD disc images in Alcohol 120% MDS/MDF format.
@@ -1054,7 +1073,7 @@ class MILCDNRG(
     priority=_MIL_CD_PRIORITY,
     platform=PLATFORM,
     media_types=(OpticalMedia.CD,),
-    ra_hash=RANotSupported,
+    ra_hash=RADreamcastHash,
     lr_crc=LibRetroDescriptorCRC,
 ):
     '''Nero Burning ROM CD disc images.'''
@@ -1074,7 +1093,7 @@ class MILCDCHD(
     priority=_MIL_CD_PRIORITY,
     platform=PLATFORM,
     media_types=(OpticalMedia.CD,),
-    ra_hash=RANotSupported,
+    ra_hash=RADreamcastHash,
     lr_crc=LibRetroSerial,
     converter=optical_converter('chd-cd', 'media-mil-cd', 'nrg', 'ccd', 'cdi', 'cue', 'toc', 'iso', 'mds', plugin_id='sega_dreamcast'),
 ):
@@ -1095,7 +1114,7 @@ class MILCDISO(
     priority=_MIL_CD_PRIORITY,
     platform=PLATFORM,
     media_types=(OpticalMedia.CD,),
-    ra_hash=RANotSupported,
+    ra_hash=RADreamcastHash,
     lr_crc=LibRetroSerial,
     converter=optical_converter('iso', 'media-mil-cd', 'nrg', 'ccd', 'cdi', 'chd', 'cue', 'toc', 'mds'),
 ):
@@ -1116,7 +1135,7 @@ class MILCDCDI(
     priority=_MIL_CD_PRIORITY,
     platform=PLATFORM,
     media_types=(OpticalMedia.CD,),
-    ra_hash=RANotSupported,
+    ra_hash=RADreamcastHash,
     lr_crc=LibRetroSerial,
 ):
     '''Dreamcast MIL-CD disc images in DiscJuggler CDI format.'''

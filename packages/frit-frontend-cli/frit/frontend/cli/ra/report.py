@@ -15,9 +15,10 @@ lazy from rich.progress import MofNCompleteColumn
 
 from frit.core.types.format import FormatMatch
 from frit.dat.retroachievements.database import HASH
+lazy from frit.core.formats._playlist import retroachievements_target
 lazy from frit.core.types.exceptions import FRITException
 lazy from frit.dat.match import INVALID_IDENTIFIERS
-lazy from frit.dat.retroachievements.consoles import console_id
+lazy from frit.dat.retroachievements.consoles import console_ids
 lazy from frit.dat.retroachievements.lookup import client, console_database, default_source
 lazy from frit.dat.types import SupportStatus
 
@@ -43,14 +44,18 @@ COLUMNS: Final = ('path', HASH, 'status', 'game_id', 'patch_required')
 DEFAULT_REPORT_NAME: Final = 'frit-ra-report'
 _MATCH_LEVEL_TYPE: Final = click.Choice(tuple(m.name for m in FormatMatch if m is not FormatMatch.UNDETECTABLE), case_sensitive=False)
 
-type _HashedROM = tuple[str, str, str | None]
+type _HashedROM = tuple[str, str, str, str | None]
 
 
 def _describe(path: Path, _level: FormatMatch, formats: tuple[type[ROM], ...], options: ScanOptions) -> tuple[_HashedROM]:
     '''Return the relative path, platform, and usable RetroAchievements hash of the ROM.'''
     rom = load_rom(path, formats, options)
-    md5 = rom.hashes[HASH]
-    return ((str(path.relative_to(options.root)), rom.META.platform, None if md5 in INVALID_IDENTIFIERS else md5),)
+    target = retroachievements_target(rom)
+    if target is None:
+        return ((str(path.relative_to(options.root)), rom.META.platform, rom.META.id, None),)
+
+    md5 = target.hashes[HASH]
+    return ((str(path.relative_to(options.root)), target.META.platform, target.META.id, None if md5 in INVALID_IDENTIFIERS else md5),)
 
 
 @contextmanager
@@ -75,17 +80,17 @@ def _rows(
     rows: list[Row] = []
     matched = 0
 
-    for path, platform, md5 in roms:
-        console = console_id(platform)
-        matches: tuple[DatabaseMatch, ...] = ()
+    for path, platform, format_id, md5 in roms:
+        matches: list[DatabaseMatch] = []
 
-        if md5 is not None and console is not None:
-            if console not in databases:
-                databases[console] = console_database(console, platform, local_db=local_db, remote=remote)
+        if md5 is not None:
+            for console in console_ids(platform, format_id=format_id):
+                if console not in databases:
+                    databases[console] = console_database(console, platform, local_db=local_db, remote=remote)
 
-            database = databases[console]
-            if database is not None:
-                matches = database.match_hash(md5)
+                database = databases[console]
+                if database is not None and database.console.id == console:
+                    matches.extend(database.match_hash(md5))
 
         if matches:
             matched += 1

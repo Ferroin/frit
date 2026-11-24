@@ -16,11 +16,13 @@
 
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
+lazy import hashlib
+
 lazy from pathlib import Path
 
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat, ROMFile, ROMFSFile
-from ...rom.hash import RANotSupported
+from ...rom.hash import DeferredHash
 from ...rom.optical.base import (
     OPTICAL_MEDIA_TYPES,
     CDUserData,
@@ -49,6 +51,7 @@ lazy from ...rom.optical.chd.content import open_chd_file
 lazy from ...rom.optical.chd.dvd import CHDDVD
 lazy from ...types.exceptions import FRITException
 lazy from ...types.format import FormatMatch, InvalidFormat
+lazy from ...util import read_exact, stream_lock
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Sequence
@@ -56,13 +59,14 @@ if TYPE_CHECKING:
 
     from ...file import FileObjectInfo
     from ...file.patch import Patch
-    from ...rom.base import ROMPart
+    from ...rom.base import ROM, ROMPart
     from ...types.info import InfoDict, InfoProp
 
 PLATFORM: Final = Platform.SONY_PLAYSTATION_2
 
 _ELF_MAGIC: Final = b'\x7fELF'
 _MAX_SYSTEM_CNF_SIZE: Final = 0x10_0000
+_RA_MAX_SIZE: Final = 64 * 1024 * 1024
 
 # Track types able to hold a 2048-byte-sector ISO 9660 filesystem.
 _DATA_TRACK_TYPES: Final = frozenset((
@@ -135,6 +139,24 @@ def _analyze(tracks: Sequence[CUETrack]) -> _Disc:
         system_config=system_config,
         executable_path=path,
     )
+
+
+class RAPlayStation2Hash(DeferredHash, name='Custom (MD5 of boot ELF name and contents)'):
+    '''PCSX2 hashes the boot ELF basename followed by up to 64 MiB of its contents.'''
+    __slots__ = ('__value',)
+
+    def __init__(self: Self) -> None:
+        self.__value = ''
+
+    def update(self: Self, rom: ROM) -> None:
+        if not isinstance(rom, PlayStation2Disc):
+            raise TypeError('RAPlayStation2Hash can only hash PlayStation 2 disc images')
+
+        self.__value = rom._retroachievements_hash()
+
+    @property
+    def value(self: Self) -> str:
+        return self.__value
 
 
 class PlayStation2Disc(
@@ -216,6 +238,33 @@ class PlayStation2Disc(
 
         return FormatMatch.FULL_MATCH if base_match is FormatMatch.EXTENSION_MATCH else FormatMatch.STRUCTURE_MATCH
 
+    def _retroachievements_hash(self: Self) -> str:
+        '''Return the PCSX2 boot ELF hash, or an empty string when the ELF cannot be read.'''
+        path = self.__disc.executable_path
+        executable = _lookup(self.filesystem, path)
+
+        if not isinstance(executable, ROMFSFile):
+            return ''
+
+        digest = hashlib.md5(path[-1].encode('latin-1'), usedforsecurity=False)
+        remaining = min(executable.size, _RA_MAX_SIZE)
+
+        try:
+            with stream_lock(executable):
+                position = executable.tell()
+                try:
+                    executable.seek(0)
+                    while remaining:
+                        block = read_exact(executable, min(remaining, 1024 * 1024))
+                        digest.update(block)
+                        remaining -= len(block)
+                finally:
+                    executable.seek(position)
+        except OSError:
+            return ''
+
+        return digest.hexdigest()
+
     @property
     def _hash_data(self: Self) -> ROMPart:
         return self._parts['data']
@@ -280,7 +329,7 @@ class PlayStation2TOC(
     media_types=(
         OpticalMedia.CD,
     ),
-    ra_hash=RANotSupported,
+    ra_hash=RAPlayStation2Hash,
     lr_crc=LibRetroDescriptorCRC,
 ):
     '''Disc images described by a cdrdao TOC file.'''
@@ -308,7 +357,7 @@ class PlayStation2CUE(
     media_types=(
         OpticalMedia.CD,
     ),
-    ra_hash=RANotSupported,
+    ra_hash=RAPlayStation2Hash,
     lr_crc=LibRetroSerial,
     converter=optical_converter('cue', 'sony-playstation-2', 'nrg', 'toc', 'ccd', 'chd', 'chd-cd', 'cso', 'iso', 'mds', 'zso'),
 ):
@@ -341,7 +390,7 @@ class PlayStation2CCD(
     media_types=(
         OpticalMedia.CD,
     ),
-    ra_hash=RANotSupported,
+    ra_hash=RAPlayStation2Hash,
     lr_crc=LibRetroDescriptorCRC,
 ):
     '''PlayStation 2 CD-ROM disc images in CloneCD (CCD/IMG) format.
@@ -388,7 +437,7 @@ class PlayStation2MDS(
         OpticalMedia.DVD_5,
         OpticalMedia.DVD_9,
     ),
-    ra_hash=RANotSupported,
+    ra_hash=RAPlayStation2Hash,
     lr_crc=LibRetroDescriptorCRC,
 ):
     '''PlayStation 2 CD-ROM and DVD-ROM disc images in Alcohol 120% MDS/MDF format.
@@ -426,7 +475,7 @@ class PlayStation2NRG(
         OpticalMedia.DVD_5,
         OpticalMedia.DVD_9,
     ),
-    ra_hash=RANotSupported,
+    ra_hash=RAPlayStation2Hash,
     lr_crc=LibRetroDescriptorCRC,
 ):
     '''Nero Burning ROM CD or DVD disc images.'''
@@ -454,7 +503,7 @@ class PlayStation2CHD(
         OpticalMedia.DVD_5,
         OpticalMedia.DVD_9,
     ),
-    ra_hash=RANotSupported,
+    ra_hash=RAPlayStation2Hash,
     lr_crc=LibRetroSerial,
     converter=optical_converter(
         'chd-dvd', 'sony-playstation-2', 'nrg', 'ccd', 'chd-cd', 'cso', 'cue', 'toc', 'iso', 'mds', 'zso', plugin_id='sony_ps2',
@@ -510,7 +559,7 @@ class PlayStation2CHDCD(
     media_types=(
         OpticalMedia.CD,
     ),
-    ra_hash=RANotSupported,
+    ra_hash=RAPlayStation2Hash,
     lr_crc=LibRetroSerial,
     converter=optical_converter('chd-cd', 'sony-playstation-2', 'nrg', 'ccd', 'chd', 'cso', 'cue', 'toc', 'iso', 'mds', 'zso', plugin_id='sony_ps2'),
 ):
@@ -541,7 +590,7 @@ class PlayStation2ISO(
         OpticalMedia.DVD_5,
         OpticalMedia.DVD_9,
     ),
-    ra_hash=RANotSupported,
+    ra_hash=RAPlayStation2Hash,
     lr_crc=LibRetroSerial,
     converter=optical_converter('iso', 'sony-playstation-2', 'nrg', 'ccd', 'chd', 'chd-cd', 'cso', 'cue', 'toc', 'mds', 'zso'),
 ):
@@ -588,7 +637,7 @@ class PlayStation2CSO(
         OpticalMedia.DVD_5,
         OpticalMedia.DVD_9,
     ),
-    ra_hash=RANotSupported,
+    ra_hash=RAPlayStation2Hash,
     lr_crc=LibRetroDescriptorCRC,
 ):
     '''PlayStation 2 disc images in CSO (CISO) format, holding a compressed ISO image of track 1.
@@ -625,7 +674,7 @@ class PlayStation2ZSO(
         OpticalMedia.DVD_5,
         OpticalMedia.DVD_9,
     ),
-    ra_hash=RANotSupported,
+    ra_hash=RAPlayStation2Hash,
     lr_crc=LibRetroDescriptorCRC,
 ):
     '''PlayStation 2 disc images in ZSO (ZISO) format: the CSO layout with LZ4 blocks.

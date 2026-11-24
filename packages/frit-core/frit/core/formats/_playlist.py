@@ -5,13 +5,16 @@
 
 from abc import abstractmethod
 from typing import TYPE_CHECKING
-lazy from pathlib import Path
+lazy from os.path import abspath
+lazy from pathlib import Path, PureWindowsPath
 
 from ..rom.flat import FlatROM
 from ..rom.hash import DeferredHash
 lazy from ..file import open_file
-lazy from ..file.node import Archive, DirectoryBase, get_node
+lazy from ..file.node import Archive, ArchiveMemberBase, DirectoryBase, get_node
+lazy from ..registry import FORMAT_REGISTRY
 lazy from ..rom.exceptions import ROMTooSmall
+lazy from ..types.exceptions import FRITException
 lazy from ..types.format import FormatMatch, InvalidFormat
 lazy from ..util import has_extension, stream_lock
 
@@ -36,16 +39,37 @@ class LibRetroPlaylistCRC(DeferredHash, name='Default playlist CRC'):
         return '00000000|crc'
 
 
+class RAPlaylistHash(DeferredHash, name='RetroAchievements hash of the first playlist entry'):
+    '''Delegate to the RetroAchievements hash of the first target.'''
+    __slots__ = ('__value',)
+
+    def __init__(self: Self) -> None:
+        self.__value = ''
+
+    def update(self: Self, rom: ROM) -> None:
+        target = retroachievements_target(rom)
+        if target is not None:
+            self.__value = target.hashes['retroachievements_hash'] or ''
+
+    @property
+    def value(self: Self) -> str:
+        return self.__value
+
+
 class PlaylistROM(FlatROM, base=True):
     '''Standalone playlist exposing the original bytes and ordered asset paths.'''
-    __slots__ = ('__entries',)
+    __slots__ = ('__entries', '__follow_playlist_targets')
 
-    def __init__(self: Self, path: Path, /, *, skip_container_formats: Collection[str] = (), **kwargs: Any) -> None:
+    def __init__(
+        self: Self, path: Path, /, *, skip_container_formats: Collection[str] = (),
+        follow_playlist_targets: bool = True, **kwargs: Any,
+    ) -> None:
         try:
             super().__init__(path, skip_container_formats=skip_container_formats)
         except ROMTooSmall as exc:
             raise InvalidFormat(f'{path} contains an empty {self.META.name}') from exc
 
+        self.__follow_playlist_targets = follow_playlist_targets
         part = self['data']
         self.__entries = self._parse_entries(part.read())
 
@@ -58,6 +82,35 @@ class PlaylistROM(FlatROM, base=True):
     def entries(self: Self) -> tuple[str, ...]:
         '''Paths as listed in the playlist, in their original order.'''
         return self.__entries
+
+    def _first_target(self: Self) -> ROM | None:
+        '''Load the first path, confining archive playlists to their own archive.'''
+        if not self.__follow_playlist_targets:
+            return None
+
+        excluded = self.skip_container_formats
+        source = get_node(self.path, skip_container_formats=excluded)
+        entry = self.entries[0]
+        path = Path(entry.replace('\\', '/'))
+        if PureWindowsPath(entry).drive and not path.is_absolute():
+            return None
+
+        target = Path(abspath(source.path.parent / path))
+        if isinstance(source, ArchiveMemberBase):
+            archive_path = Path(abspath(source.archive.path))
+            if path.is_absolute() or target == archive_path or not target.is_relative_to(archive_path):
+                return None
+
+            member = get_node(target, skip_container_formats=excluded)
+            if not isinstance(member, ArchiveMemberBase) or Path(abspath(member.archive.path)) != archive_path:
+                return None
+
+        detected = FORMAT_REGISTRY.detect_format(target, skip_container_formats=excluded)
+        if len(detected) != 1 or detected[0][1] < FormatMatch.EXTENSION_MATCH:
+            return None
+
+        fmt, _ = detected[0]
+        return fmt(target, autopatch=False, skip_container_formats=excluded)
 
     @property
     def info(self: Self) -> InfoDict:
@@ -104,3 +157,27 @@ class PlaylistROM(FlatROM, base=True):
     @abstractmethod
     def _parse_entries(data: bytes) -> tuple[str, ...]:
         '''Return ordered asset paths, or an empty tuple for an invalid playlist.'''
+
+
+def retroachievements_target(rom: ROM) -> ROM | None:
+    '''Return the ROM underlying a RetroAchievements hash or match.
+
+       M3U delegates to its first entry. An unreadable target or a cycle has no hash.
+    '''
+    visited: set[Path] = set()
+    while isinstance(rom, PlaylistROM) and rom.META.ra_hash is RAPlaylistHash:
+        try:
+            path = rom.path.resolve()
+            if path in visited:
+                return None
+            visited.add(path)
+            target = rom._first_target()
+        except (FRITException, OSError, RuntimeError, ValueError):
+            return None
+
+        if target is None or target.META.ra_hash.NAME == 'Not Supported':
+            return None
+
+        rom = target
+
+    return rom

@@ -4,6 +4,8 @@
 '''M3U playlist tests based on https://docs.libretro.com/guides/disc-swapping/.'''
 
 from typing import TYPE_CHECKING
+lazy import hashlib
+
 lazy from zipfile import ZipFile
 lazy from zlib import crc32
 
@@ -15,6 +17,7 @@ lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
 
@@ -35,7 +38,7 @@ def test_playlist_rom(tmp_path: Path, name: str, data: bytes, entries: tuple[str
     assert rom['data'].read() == data
     assert rom.hashes['crc32'] == f'{crc32(data):08x}'
     assert rom.hashes['libretro_crc'] == '00000000|crc'
-    assert rom.hashes['retroachievements_hash'] == 'Not Supported'
+    assert rom.hashes['retroachievements_hash'] == ''
 
 
 @pytest.mark.parametrize('data', (b'', b'#EXTM3U\n# Only comments\n', b'\x00disc.chd', b'\x81'))
@@ -76,3 +79,33 @@ def test_playlist_inside_zip(tmp_path: Path) -> None:
         info.unpatched_file.seek(4)
         assert M3UPlaylist.file_match(info) == FormatMatch.HEURISTIC_MATCH
         assert info.unpatched_file.tell() == 4
+
+
+@pytest.mark.parametrize('entry', ('media/game.sms', 'media\\game.sms', 'missing.sms\nmedia/game.sms', 'other.m3u'))
+def test_playlist_target(tmp_path: Path, get_test_data: Callable[[str], Path], entry: str) -> None:
+    '''Hash the first target, with relative resolution and safe handling of missing files and cycles.'''
+    media = tmp_path / 'media'
+    media.mkdir()
+    data = get_test_data('synthetic.sms').read_bytes()
+    (media / 'game.sms').write_bytes(data)
+    path = tmp_path / 'game.m3u'
+    path.write_text(f'#EXTM3U\n\n{entry}\n')
+    (tmp_path / 'other.m3u').write_text('game.m3u\n')
+    expected = hashlib.md5(data, usedforsecurity=False).hexdigest() if entry.startswith('media') else ''
+    assert M3UPlaylist(path).hashes['retroachievements_hash'] == expected
+
+
+def test_archive_playlist_target(tmp_path: Path, get_test_data: Callable[[str], Path]) -> None:
+    '''The first target may be elsewhere in the same archive but cannot resolve to an external file.'''
+    data = get_test_data('synthetic.sms').read_bytes()
+    (tmp_path / 'external.sms').write_bytes(data)
+    archive_path = tmp_path / 'game.zip'
+    with ZipFile(archive_path, 'w') as archive:
+        archive.writestr('lists/game.m3u', '../media/game.sms\n')
+        archive.writestr('lists/outside.m3u', '../../external.sms\n')
+        archive.writestr('media/game.sms', data)
+
+    assert M3UPlaylist(archive_path / 'lists' / 'game.m3u').hashes['retroachievements_hash'] == (
+        hashlib.md5(data, usedforsecurity=False).hexdigest()
+    )
+    assert M3UPlaylist(archive_path / 'lists' / 'outside.m3u').hashes['retroachievements_hash'] == ''

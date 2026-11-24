@@ -530,6 +530,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         '''Return the RetroAchievements hash of submitted ROM bytes.
 
         data must be Base64 file content; filename is required.
+        For M3U, submit the media named by the first entry.
         Automatic patch discovery is disabled, as for rom_info.
         '''
         options = rom_options(format, exclude_rom_formats, exclude_container_formats)
@@ -756,15 +757,18 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
             exclude_container_formats: list[str] | None = None,
             source: str | None = None,
             api_key: str | None = None,
+            console: int | None = None,
         ) -> dict[str, Any]:
             '''Look up submitted ROM bytes in RetroAchievements.
 
             data must be Base64 file content; filename is required.
             source accepts local or remote, defaulting to local when the
             configured database contains console directories, otherwise remote.
+            console restricts lookup to one RetroAchievements console ID.
             api_key overrides retroachievements.api-key for remote access.
             Local access uses only the configured retroachievements.local-db.
             The tool returns an error if neither a local snapshot nor a web API key is available.
+            For M3U, submit the media named by the first entry.
             Automatic patch discovery is disabled, as for rom_info.
             '''
             options = rom_options(format, exclude_rom_formats, exclude_container_formats)
@@ -772,7 +776,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
             key = ra_cfg.api_key if api_key is None else api_key
 
             with state.submissions.file(data, filename) as path:
-                return state.run(_worker.ra_lookup, path, filename, options, ra_cfg.local_db, source, key)
+                return state.run(_worker.ra_lookup, path, filename, options, ra_cfg.local_db, source, key, console)
 
         def dat_format_list(aliases: bool = False) -> dict[str, Any]:
             '''List supported DAT formats.

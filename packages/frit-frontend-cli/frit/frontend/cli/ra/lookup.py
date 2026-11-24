@@ -63,6 +63,7 @@ _LOGGER: Final = logging.getLogger(__name__)
 ))
 @click.option('--source', type=click.Choice(('remote', 'local')), default=None,
               help='Database source; defaults to local when console directories exist, otherwise remote.')
+@click.option('--console', type=click.IntRange(min=1), help='Restrict lookup to this RetroAchievements console ID.')
 @click.option('--api-key', default=None, help='RetroAchievements web API key; overrides configuration.')
 @click.pass_context
 def lookup(
@@ -77,6 +78,7 @@ def lookup(
     exclude_container_formats: Sequence[str] = (),
     source: str | None = None,
     api_key: str | None = None,
+    console: int | None = None,
 ) -> None:
     '''Look up a ROM by its RetroAchievements hash.
 
@@ -96,7 +98,7 @@ def lookup(
 
             matches = lookup_rom(
                 rom, local_db=config.local_db, source=source, api_key=config.api_key if api_key is None else api_key,
-                connection_retries=3, progress=update if status is not None else None,
+                connection_retries=3, progress=update if status is not None else None, console=console,
             )
     except (FRITException, OSError, ValueError) as exc:
         log_message(_LOGGER, logging.ERROR, f'RetroAchievements lookup failed: {exc}')

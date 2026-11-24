@@ -9,7 +9,7 @@ lazy import hashlib
 lazy from dataclasses import replace
 lazy from zipfile import ZipFile
 
-lazy import pytest
+import pytest
 
 lazy from frit.core.file import open_file
 lazy from frit.core.formats.atari import ATARI_JAGUAR_CD, AtariJaguarCDCHD, AtariJaguarCDCUE, AtariJaguarCDDisc
@@ -25,7 +25,8 @@ if TYPE_CHECKING:
     from typing import Final
 
 _RAW_SECTOR: Final = 2352
-_JAG_HEADER: Final = b'ATARI APPROVED DATA HEADER ATRI ' + b'ATRI' * 16
+_JAG_HEADER: Final = b'ATRI' * 16 + b'ATARI APPROVED DATA HEADER ATRI '
+_PROGRAM: Final = bytes(range(256)) * 10
 
 
 def _audio_sector(fill: int = 0) -> bytes:
@@ -33,8 +34,8 @@ def _audio_sector(fill: int = 0) -> bytes:
 
 
 def _jaguar_data_track(sectors: int = 2) -> bytes:
-    first = (_JAG_HEADER + bytes(_RAW_SECTOR - len(_JAG_HEADER)))
-    return first + bytes((sectors - 1) * _RAW_SECTOR)
+    header = _JAG_HEADER + bytes(4) + len(_PROGRAM).to_bytes(4, 'big')
+    return (header + _PROGRAM).ljust(sectors * _RAW_SECTOR, b'\0')[:sectors * _RAW_SECTOR]
 
 
 def _write_cue(tmp_path: Path, name: str, tracks: list[tuple[str, bytes]]) -> Path:
@@ -127,7 +128,7 @@ def test_jaguar_cd_cue_and_chd(tmp_path: Path) -> None:
         assert rom.disc_regions['whole_disc'] == (rom['track01'], rom['track02'])
         assert rom.disc_regions['data'] == (rom['track02'],)
         assert rom.disc_regions['audio'] == (rom['track01'],)
-        assert rom.hashes['retroachievements_hash'] == 'Not Supported'
+        assert rom.hashes['retroachievements_hash'] == hashlib.md5(_PROGRAM, usedforsecurity=False).hexdigest()
         assert rom.hashes['libretro_crc'] == 'Not Supported'
         assert rom.hashes['md5'] == hashlib.md5(audio + data_track, usedforsecurity=False).hexdigest()
         assert rom.hashes.components['track02']['md5'] == hashlib.md5(data_track, usedforsecurity=False).hexdigest()
@@ -186,7 +187,7 @@ def test_jaguar_cd_invalid(tmp_path: Path) -> None:
 def test_ccd_mds(tmp_path: Path) -> None:
     '''CloneCD and MDS/MDF images of a disc describe the same disc as its BIN/CUE image.'''
     cue = _write_cue(tmp_path, 'jagcd', [('AUDIO', _audio_sector(0x11) * 2), ('AUDIO', _jaguar_data_track(2))])
-    check_descriptor_formats(cue, AtariJaguarCDCUE, AtariJaguarCDCCD, AtariJaguarCDMDS)
+    check_descriptor_formats(cue, AtariJaguarCDCUE, AtariJaguarCDCCD, AtariJaguarCDMDS, ra_hash=True)
 
 
 def test_jaguar_cd_without_separate_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -196,3 +197,44 @@ def test_jaguar_cd_without_separate_files(tmp_path: Path, monkeypatch: pytest.Mo
     monkeypatch.setattr(AtariJaguarCDCUE, '_load', classmethod(lambda cls, file: replace(load(file), separate_files=False)))
 
     assert sorted(AtariJaguarCDCUE(path)) == ['data', 'raw', 'track01', 'track02']
+
+
+@pytest.mark.parametrize('sectors, swapped', ((1, False), (2, True)))
+def test_boot_payload_hash(tmp_path: Path, sectors: int, swapped: bool) -> None:
+    '''A swapped track has the same hash, and a truncated payload has no hash.'''
+    data = _jaguar_data_track(sectors)
+    if swapped:
+        data = _swap16(data)
+    cue = _write_cue(tmp_path, 'jagcd', [('AUDIO', _audio_sector()), ('AUDIO', data)])
+    expected = hashlib.md5(_PROGRAM, usedforsecurity=False).hexdigest() if sectors == 2 else ''
+    assert AtariJaguarCDCUE(cue).hashes['retroachievements_hash'] == expected
+
+
+def test_homebrew_hash(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The shared byte-swapped boot payload selects the KART executable on track two.'''
+    from frit.core.formats.atari import jaguarcd
+
+    monkeypatch.setattr(jaguarcd, '_RA_HOMEBREW_BOOT_HASH', hashlib.md5(_PROGRAM, usedforsecurity=False).hexdigest())
+    program = b'custom homebrew'
+    kart = bytearray(_RAW_SECTOR)
+    kart[:96] = b'ATRI' * 16 + b'ATARI APPROVED DATA HEADER ATRI!'
+    kart[0xa6:0xaa] = len(program).to_bytes(4, 'big')
+    kart[0xaa:0xaa + len(program)] = program
+    swapped = bytearray(_swap16(bytes(kart)))
+    swapped[0x5e:0x66] = b'RT!IRTKA'
+    cue = _write_cue(tmp_path, 'jagcd', [
+        ('AUDIO', _audio_sector()), ('AUDIO', bytes(swapped)), ('AUDIO', _swap16(_jaguar_data_track())),
+    ])
+    assert AtariJaguarCDCUE(cue).hashes['retroachievements_hash'] == hashlib.md5(program, usedforsecurity=False).hexdigest()
+
+
+def test_second_session_hash(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Explicit session metadata selects its first track over an earlier approved header.'''
+    program = b'second session'
+    boot = _JAG_HEADER + bytes(4) + len(program).to_bytes(4, 'big') + program
+    cue = _write_cue(tmp_path, 'jagcd', [
+        ('AUDIO', _audio_sector()), ('AUDIO', _jaguar_data_track()), ('AUDIO', boot.ljust(_RAW_SECTOR, b'\0')),
+    ])
+    load = AtariJaguarCDCUE._load
+    monkeypatch.setattr(AtariJaguarCDCUE, '_load', classmethod(lambda _cls, file: replace(load(file), session_starts=(1, 3))))
+    assert AtariJaguarCDCUE(cue).hashes['retroachievements_hash'] == hashlib.md5(program, usedforsecurity=False).hexdigest()

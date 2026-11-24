@@ -11,16 +11,18 @@ lazy from threading import Lock
 
 from frit.dat.base import ROMDatabase
 from frit.dat.match import DatabaseMatch, ItemMatch, MatchKind, MatchSubject
+lazy from frit.core.formats._playlist import retroachievements_target
 lazy from frit.dat.collection import DatabaseCollection
 lazy from frit.dat.types import DatabaseEntry, DatabaseMetadata, EntryItem, SupportStatus
 
 lazy from .api import Console, Game, GameHash, RetroAchievementsClient
-lazy from .consoles import CONSOLE_IDS, console_id
+lazy from .consoles import MATCHABLE_CONSOLE_IDS, console_ids
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
     from typing import Final, Self
 
+    from frit.core.rom.base import ROM
     from frit.core.types.info import InfoProp
 
 HASH: Final = 'retroachievements_hash'
@@ -77,8 +79,8 @@ def game_entry(game: Game) -> DatabaseEntry:
 class RetroAchievementsDatabase(ROMDatabase):
     '''Base class for databases of the RetroAchievements games for a console.
 
-       ROMs are only matched if their platform maps to the console, as given
-       by frit.dat.retroachievements.consoles.CONSOLE_IDS, and are matched by
+       ROMs are matched if their format maps to the console, as given by
+       frit.dat.retroachievements.consoles.console_ids(), and are matched by
        their RetroAchievements hash, so all matches are IDENTIFIER matches.
        The support of a match is that of the matched hash, as described for
        game_support(), and its `details` hold the `game_id`, `achievements`,
@@ -136,15 +138,24 @@ class RetroAchievementsDatabase(ROMDatabase):
            The default implementation returns the game at the same index in `_games`.'''
         return self._games[index]
 
-    def _for_console(self: Self, subject: MatchSubject) -> bool:
+    def _target_subject(self: Self, subject: MatchSubject) -> MatchSubject | None:
+        '''Resolve a playlist target and retain the subject for ordinary ROMs.'''
+        target = retroachievements_target(subject.rom)
+        if target is None or not self._for_console(target):
+            return None
+
+        return subject if target is subject.rom else MatchSubject(target)
+
+    def _for_console(self: Self, rom: ROM) -> bool:
         '''Return True if the platform of a ROM maps to the console of the database.'''
-        return console_id(subject.rom.META.platform) == self.console.id
+        return self.console.id in console_ids(rom.META.platform, format_id=rom.META.id)
 
     def match_subject(self: Self, subject: MatchSubject, /, *, minimum: MatchKind = MatchKind.IDENTIFIER) -> tuple[DatabaseMatch, ...]:
-        if not self._for_console(subject):
+        target = self._target_subject(subject)
+        if target is None:
             return ()
 
-        return tuple(map(self._with_details, super().match_subject(subject, minimum=minimum)))
+        return tuple(map(self._with_details, super().match_subject(target, minimum=minimum)))
 
     def match_hash(self: Self, md5: str, /) -> tuple[DatabaseMatch, ...]:
         '''Match a RetroAchievements hash for this console, in database order.'''
@@ -224,8 +235,7 @@ class RetroAchievementsLive(RetroAchievementsDatabase):
            By default, the collection covers every console requested from
            the API that a frit platform maps to.'''
         if consoles is None:
-            supported = frozenset(CONSOLE_IDS.values())
-            consoles = (console for console in client.consoles() if console.id in supported)
+            consoles = (console for console in client.consoles() if console.id in MATCHABLE_CONSOLE_IDS)
 
         return DatabaseCollection(cls(client, console, achievements_only=achievements_only) for console in consoles)
 

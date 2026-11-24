@@ -85,17 +85,17 @@ def test_key_override(override: bool, get_test_data: Callable[[str], Path], monk
     config = Config.model_validate({'version': 0, 'concurrency': {'workers': 0}, 'retroachievements': {'api-key': 'config-key'}})
     tools = create_tools(config)
     data = base64.b64encode(get_test_data('synthetic.sms').read_bytes()).decode()
-    result = tools['ra_lookup'](data=data, filename='game.sms', source='remote', api_key='override-key' if override else None)
+    result = tools['ra_lookup'](data=data, filename='game.sms', source='remote', api_key='override-key' if override else None, console=11)
     assert result == {'result': {'matched': False, 'matches': [], 'errors': []}}
     assert recorded == [{'source': 'remote', 'local_db': config.retroachievements.local_db,
-                         'api_key': 'override-key' if override else 'config-key'}]  # pragma: allowlist secret
+                         'api_key': 'override-key' if override else 'config-key', 'console': 11}]  # pragma: allowlist secret
 
 
 def test_unsupported_hash() -> None:
     '''The hash tool MUST reject formats whose RA hash is unsupported.'''
-    data = base64.b64encode(bytes(1024)).decode()
+    data = base64.b64encode(b'\x00\xe0').decode()
     with pytest.raises(ToolError, match='not supported by RetroAchievements'):
-        create_tools(Config(version=0, concurrency=IN_PROCESS))['ra_hash'](data=data, filename='game.a52', format='a5200')
+        create_tools(Config(version=0, concurrency=IN_PROCESS))['ra_hash'](data=data, filename='game.ch8', format='chip8-bytecode')
 
 
 def test_hash_error(get_test_data: Callable[[str], Path], monkeypatch: pytest.MonkeyPatch) -> None:
@@ -107,3 +107,11 @@ def test_hash_error(get_test_data: Callable[[str], Path], monkeypatch: pytest.Mo
     data = base64.b64encode(get_test_data('synthetic.sms').read_bytes()).decode()
     with pytest.raises(ToolError, match='synthetic hash failure'):
         create_tools(Config(version=0, concurrency=IN_PROCESS))['ra_hash'](data=data, filename='game.sms')
+
+
+def test_playlist_does_not_read_server_files(get_test_data: Callable[[str], Path]) -> None:
+    '''An uploaded playlist MUST NOT open another file on the MCP server.'''
+    target = get_test_data('synthetic.sms')
+    data = base64.b64encode(f'{target}\n'.encode()).decode()
+    tools = create_tools(Config(version=0, concurrency=IN_PROCESS))
+    assert tools['ra_hash'](data=data, filename='game.m3u') == {'result': ''}

@@ -43,6 +43,7 @@ CONSOLE_IDS: Final = frozendict({
     Platform.NEC_PC_ENGINE: 8,
     Platform.NEC_PC_ENGINE_CD: 76,
     Platform.NEC_PC_ENGINE_SUPERGRAFX: 8,
+    Platform.NEC_PC_FX: 49,
     Platform.NEC_PC_8000_8800: 47,
     Platform.NINTENDO_64: 2,
     Platform.NINTENDO_DS: 18,
@@ -57,6 +58,7 @@ CONSOLE_IDS: Final = frozendict({
     Platform.NINTENDO_SATELLAVIEW: 3,
     Platform.NINTENDO_VIRTUAL_BOY: 28,
     Platform.NINTENDO_WII: 19,
+    Platform.SNK_NEO_GEO_CD: 56,
     Platform.SNK_NEO_GEO_POCKET: 14,
     Platform.SNK_NEO_GEO_POCKET_COLOR: 14,
     Platform.SEGA_32X: 10,
@@ -86,15 +88,39 @@ CONSOLE_IDS: Final = frozendict({
    Arduboy FX.'''
 
 
-def console_id(platform: str) -> int | None:
-    '''Return the RetroAchievements console ID for a platform name, or None if there is none.'''
+_ZX_SPECTRUM_ID: Final = 59
+MATCHABLE_CONSOLE_IDS: Final = frozenset(CONSOLE_IDS.values()) | {_ZX_SPECTRUM_ID}
+
+
+def console_id(platform: str, *, format_id: str | None = None) -> int | None:
+    '''Return the RetroAchievements console ID for a platform and optional format.
+
+       Geolith Neo Geo AES cartridges are indexed under Arcade.
+    '''
+    if platform == Platform.SNK_NEO_GEO_AES and format_id == 'snk-neo-geo-aes-neosd':
+        return CONSOLE_IDS[Platform.ARCADE]
     try:
         return CONSOLE_IDS.get(Platform(platform))
     except ValueError:
         return None
 
 
+def console_ids(platform: str, *, format_id: str) -> tuple[int, ...]:
+    '''Return the candidate consoles for a readable ROM format in lookup order.'''
+    primary = console_id(platform, format_id=format_id)
+    if primary is None:
+        return ()
+
+    if platform == Platform.AMSTRAD_CPC and format_id in ('amstrad-cpc-dsk', 'amstrad-cpc-edsk'):
+        # The on-disk formats are shared by the CPC and ZX Spectrum +3.
+        return (primary, _ZX_SPECTRUM_ID)
+
+    return (primary,)
+
+
 __all__: Final = (
     'CONSOLE_IDS',
+    'MATCHABLE_CONSOLE_IDS',
     'console_id',
+    'console_ids',
 )

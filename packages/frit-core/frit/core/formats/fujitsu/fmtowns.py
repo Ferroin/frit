@@ -7,19 +7,22 @@
    with 1024-byte sectors like those of the NEC PC-98.'''
 
 from typing import TYPE_CHECKING
+lazy import hashlib
 
 from .._helpers.d88 import D88ROM, MEDIA_2HD
 from .._platform import Platform
 from ...rom.base import FileSizeConstraint
 from ...rom.fs.fat import MEDIA_GEOMETRY, PC98_2HD_GEOMETRY, FATImage
-from ...rom.hash import LibRetroCRC, RANotSupported
+from ...rom.hash import DeferredHash, LibRetroCRC
 from ...rom.magnetic import MagneticMedia, MagneticROM, _MagneticROMMeta
+lazy from ...util import stream_lock
 
 if TYPE_CHECKING:
     from pathlib import Path
     from typing import Any, Final, Self
 
     from .._helpers.d88 import D88Disk
+    from ...rom.base import ROM
     from ...types.file import ROBinary
     from ...types.info import InfoDict
 
@@ -39,6 +42,35 @@ def open_fat(source: ROBinary) -> FATImage | None:
         return None
 
 
+class RAFMTownsFloppyHash(DeferredHash, name='MD5 of up to 64 MiB of the floppy image'):
+    '''Hash the disk image file, including headers and all disks in a D88 image.'''
+    __slots__ = ('__value',)
+
+    def __init__(self: Self) -> None:
+        self.__value = ''
+
+    def update(self: Self, rom: ROM) -> None:
+        digest = hashlib.md5(usedforsecurity=False)
+        image = rom['patched']
+        remaining = 64 * 1024 * 1024
+
+        with stream_lock(image):
+            position = image.tell()
+            try:
+                image.seek(0)
+                while remaining and (block := image.read(min(remaining, 1024 * 1024))):
+                    digest.update(block)
+                    remaining -= len(block)
+            finally:
+                image.seek(position)
+
+        self.__value = digest.hexdigest()
+
+    @property
+    def value(self: Self) -> str:
+        return self.__value
+
+
 class FMTownsD88(
     D88ROM,
     meta=_MagneticROMMeta,
@@ -55,7 +87,7 @@ class FMTownsD88(
     file_size=FileSizeConstraint(
         minimum=0x2b0,
     ),
-    ra_hash=RANotSupported,
+    ra_hash=RAFMTownsFloppyHash,
     lr_crc=LibRetroCRC,
     multi_image=True,
 ):
@@ -95,7 +127,7 @@ class FMTownsHDM(
         minimum=HDM_SIZE,
         maximum=HDM_SIZE,
     ),
-    ra_hash=RANotSupported,
+    ra_hash=RAFMTownsFloppyHash,
     lr_crc=LibRetroCRC,
     multi_image=True,
 ):

@@ -9,6 +9,7 @@
    FAT structures follow fatgen103 (see tests/core/formats/microsoft/helpers.py).'''
 
 from typing import TYPE_CHECKING
+lazy import hashlib
 
 import pytest
 
@@ -47,11 +48,13 @@ def _read(fs: FATImage | None, name: str) -> bytes:
 @pytest.mark.parametrize('bpb', (True, False))
 def test_hdm(bpb: bool, tmp_path: Path) -> None:
     '''HDM images MUST be heuristic matches when they hold FAT, including disks without a BIOS parameter block.'''
-    path = _write(tmp_path, 'disk.hdm', _pc98(bpb=bpb))
+    data = _pc98(bpb=bpb)
+    path = _write(tmp_path, 'disk.hdm', data)
     assert FMTownsHDM.file_match(path) == FormatMatch.HEURISTIC_MATCH
     assert [c.META.id for c, _ in REGISTRY.detect_format(path)] == ['fujitsu-fm-towns-hdm']
     rom = FMTownsHDM(path)
     assert rom['fs0'] is rom['data'] is rom.filesystem
+    assert rom.hashes['retroachievements_hash'] == hashlib.md5(data, usedforsecurity=False).hexdigest()
     assert _read(rom.filesystem, 'TOWNS.EXP') == b'towns'
     assert (rom.media, rom.info['filesystem'], rom.info['volume_label']) == (MagneticMedia.FLOPPY_35, 'FAT12', '')
 
@@ -66,10 +69,12 @@ def test_hdm_blank(tmp_path: Path) -> None:
 def test_d88(tmp_path: Path) -> None:
     '''2HD D88 images MUST be detected as FM Towns disks and expose their FAT filesystem.'''
     image = d88(regular(_pc98(bpb=False), sides=2, cylinders=77, sectors=8, size=0x400), media=0x20)
+    image += d88((sector(0, 0, 1, b'other disk', count=1),), media=0x20)
     path = _write(tmp_path, 'disk.d88', image)
     assert FMTownsD88.file_match(path) == FormatMatch.HEURISTIC_MATCH
     assert [c.META.id for c, _ in REGISTRY.detect_format(path)] == ['fujitsu-fm-towns-d88']
     rom = FMTownsD88(path)
+    assert rom.hashes['retroachievements_hash'] == hashlib.md5(image, usedforsecurity=False).hexdigest()
     assert isinstance(rom['data'], FATImage)
     assert rom['fs0'] is rom['data']
     assert _read(rom['data'], 'TOWNS.EXP') == b'towns'

@@ -28,6 +28,7 @@ lazy from threading import RLock
 lazy from frit.config import load_plugin_modules
 lazy from frit.core.file.container import REGISTRY as CONTAINER_REGISTRY
 lazy from frit.core.file.patch import REGISTRY as PATCH_REGISTRY, UnreadablePatch, load_patch
+lazy from frit.core.formats._playlist import PlaylistROM
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.base import ROMFSFile
 lazy from frit.core.rom.fs.access import list_entries, resolve_path, stat_entry
@@ -47,7 +48,8 @@ if TYPE_CHECKING:
 
     from frit.config import Config
     from frit.core.file.patch import PatchLimits
-    from frit.core.rom.base import ROM
+    from frit.core.rom.base import ROM, _CompoundROMMeta
+    from frit.core.types.format import CompoundFormat
     from frit.core.util import PathDependency
 
 #: Options a ROM is loaded from a submitted file with: the format, and the ROM and container format IDs to exclude.
@@ -214,12 +216,17 @@ def _load_rom(path: Path, filename: str, options: ROMOptions) -> ROM:
     '''Load a ROM from a submitted file, converting errors to ToolError.'''
     format, skip_rom, skip_container = options
 
+    def load(rom_cls: type[ROM] | CompoundFormat[ROM, _CompoundROMMeta]) -> ROM:
+        if isinstance(rom_cls, type) and issubclass(rom_cls, PlaylistROM):
+            return rom_cls(path, skip_container_formats=skip_container, follow_playlist_targets=False)
+        return rom_cls(path, autopatch=False, skip_container_formats=skip_container)
+
     if format is not None:
         if format not in FORMAT_REGISTRY:
             raise ToolError(f'{format} is not a recognized ROM format ID')
         rom_cls = FORMAT_REGISTRY[format]
         try:
-            return rom_cls(path, autopatch=False, skip_container_formats=skip_container)
+            return load(rom_cls)
         except OSError as e:
             raise ToolError(f'Failed to open file {filename}: {e}') from e
         except FRITException as e:
@@ -235,7 +242,7 @@ def _load_rom(path: Path, filename: str, options: ROMOptions) -> ROM:
             raise ToolError(f'Could not determine format of {filename}')
         case [(matched_fmt, _)]:
             try:
-                return matched_fmt(path, autopatch=False, skip_container_formats=skip_container)
+                return load(matched_fmt)
             except OSError as e:
                 raise ToolError(f'Failed to open file {filename}: {e}') from e
             except FRITException as e:
@@ -334,6 +341,7 @@ def ra_lookup(
     local_db: Path,
     source: str | None,
     api_key: str | None,
+    console: int | None = None,
 ) -> dict[str, Any]:
     '''Look up a ROM in RetroAchievements.'''
     from frit.dat.retroachievements.lookup import lookup
@@ -349,7 +357,7 @@ def ra_lookup(
                     'Populate retroachievements.local-db with frit ra offline, or set retroachievements.api-key '
                     'or pass api_key to ra_lookup for remote access.',
                 )
-            matches = lookup(rom, local_db=local_db, source=source, api_key=api_key)
+            matches = lookup(rom, local_db=local_db, source=source, api_key=api_key, console=console)
         except (FRITException, OSError, ValueError) as error:
             raise ToolError(str(error)) from error
 

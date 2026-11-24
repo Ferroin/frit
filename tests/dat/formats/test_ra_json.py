@@ -194,6 +194,7 @@ def test_match_without_hash(tmp_path: Path) -> None:
         match_unreproducible: frozenset[str] = frozenset()
 
         class META:
+            id = 'synthetic'
             platform = 'Sega Master System / Mark III'
 
     assert database.match_subject(MatchSubject(cast('ROM', FakeROM()))) == ()

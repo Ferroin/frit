@@ -162,10 +162,11 @@ class RetroAchievementsSnapshot(
         if minimum <= MatchKind.NAME:
             return super().match_subject(subject, minimum=minimum)
 
-        if minimum > MatchKind.IDENTIFIER or not self._for_console(subject):
+        target = self._target_subject(subject)
+        if minimum > MatchKind.IDENTIFIER or target is None:
             return ()
 
-        md5 = subject.identifier(HASH)
+        md5 = target.identifier(HASH)
 
         return () if md5 is None else self.match_hash(md5)
 

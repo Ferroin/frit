@@ -9,6 +9,7 @@
    at $E800.'''
 
 from typing import TYPE_CHECKING
+lazy import hashlib
 
 import pytest
 
@@ -52,7 +53,9 @@ def _match(tmp_path: Path, data: bytes, name: str = 'game.a52') -> FormatMatch:
 @pytest.mark.parametrize('name', ('game.a52', 'game.bin'))
 def test_heuristic(size: int, start: int, name: str, tmp_path: Path) -> None:
     '''ROMs that start properly and access the 5200 custom chips MUST be heuristic matches.'''
-    assert _match(tmp_path, _rom(size, start=start), name) == FormatMatch.HEURISTIC_MATCH
+    data = _rom(size, start=start)
+    assert _match(tmp_path, data, name) == FormatMatch.HEURISTIC_MATCH
+    assert Atari5200(tmp_path / name).hashes['retroachievements_hash'] == hashlib.md5(data, usedforsecurity=False).hexdigest()
 
 
 @pytest.mark.parametrize('code', (

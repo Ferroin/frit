@@ -214,7 +214,7 @@ def test_lookup_key_override(
     monkeypatch.setattr(module, 'lookup_rom', lookup)
     args = ('--api-key', 'override-key') if override else ()
     result = CliRunner().invoke(CLI, (
-        '-c', str(ra_config), '--output-format', output_format, 'ra', 'lookup', '--source', 'remote',
+        '-c', str(ra_config), '--output-format', output_format, 'ra', 'lookup', '--source', 'remote', '--console', '11',
         *args, str(get_test_data('synthetic.sms')),
     ))
     assert result.exit_code == 0, result.output
@@ -226,7 +226,7 @@ def test_lookup_key_override(
         assert result.stderr.index('Querying RetroAchievements (web)', hashing) > hashing
         assert 'Querying RetroAchievements (local)' not in result.stderr
 
-    assert recorded == [{'source': 'remote', 'local_db': ra_config.parent / 'db', 'connection_retries': 3,
+    assert recorded == [{'source': 'remote', 'local_db': ra_config.parent / 'db', 'connection_retries': 3, 'console': 11,
                          'api_key': 'override-key' if override else 'config-key'}]  # pragma: allowlist secret
 
 

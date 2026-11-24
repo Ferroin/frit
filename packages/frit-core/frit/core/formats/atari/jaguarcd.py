@@ -4,11 +4,13 @@
 '''ROM format classes for Atari Jaguar CD disc images.'''
 
 from typing import TYPE_CHECKING
+lazy import hashlib
+
 lazy from pathlib import Path
 
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat, ROMFile, ROMPart
-from ...rom.hash import RANotSupported
+from ...rom.hash import DeferredHash
 from ...rom.optical.base import (
     DiscSource,
     LibRetroDescriptorCRC,
@@ -30,18 +32,100 @@ lazy from ...rom.optical.chd.content import open_chd_file
 lazy from ...rom.optical.cue import CUETrackType
 lazy from ...types.exceptions import FRITException
 lazy from ...types.format import FormatMatch, InvalidFormat
+lazy from ...util import read_exact, stream_lock
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Sequence
     from typing import Any, Final, Self
 
     from ...file.patch import Patch
+    from ...rom.base import ROM
 
 PLATFORM: Final = Platform.ATARI_JAGUAR_CD
 
 # The boot signature can be stored in either 16-bit byte order.
 _ATARI_HEADER_MAGIC: Final = (b'ATARI APPROVED DATA HEADER', b'TARA IPARPVODED TA AEHDARE')
 _RAW_SECTOR_SIZE: Final = 2352
+_RA_MAX_SIZE: Final = 64 * 1024 * 1024
+_RA_APPROVED: Final = b'ATARI APPROVED DATA HEADER ATRI '
+# Public MD5 of the shared homebrew bootstrap in rcheevos rc_hash_jaguar_cd().
+_RA_HOMEBREW_BOOT_HASH: Final = '254487b59ab21bc005338e85cbf9fd2f'  # pragma: allowlist secret
+
+
+def _swap_audio_words(data: bytes) -> bytes:
+    swapped = bytearray(len(data))
+    swapped[0::2] = data[1::2]
+    swapped[1::2] = data[0::2]
+    return bytes(swapped)
+
+
+def _jaguar_boot_hash(track: ROMPart, *, kart: bool = False) -> tuple[str, bool] | None:
+    '''Hash a Jaguar CD boot payload and report whether its sectors were byte-swapped.'''
+    digest = hashlib.md5(usedforsecurity=False)
+
+    with stream_lock(track):
+        position = track.tell()
+        try:
+            track.seek(0)
+            first = read_exact(track, _RAW_SECTOR_SIZE)
+            if kart:
+                if first[0x5e:0x66] != b'RT!IRTKA':
+                    return None
+
+                swapped = True
+                size_offset = 0xa6
+            else:
+                end = _RAW_SECTOR_SIZE - 13
+                native_offset = first.find(_RA_APPROVED, 64, end)
+                swapped_offset = first.find(_swap_audio_words(_RA_APPROVED), 64, end)
+                if native_offset < 0 and swapped_offset < 0:
+                    return None
+
+                swapped = swapped_offset >= 0 and (native_offset < 0 or swapped_offset < native_offset)
+                header = swapped_offset if swapped else native_offset
+                size_offset = header + len(_RA_APPROVED) + 4
+
+            # The length field is word-swapped relative to its own offset.
+            size_bytes = first[size_offset:size_offset + 4]
+            if swapped:
+                size_bytes = _swap_audio_words(size_bytes)
+
+            offset = size_offset + 4
+            remaining = min(int.from_bytes(size_bytes, 'big'), _RA_MAX_SIZE)
+            if remaining == 0:
+                return None
+
+            sector = first
+            while remaining:
+                decoded = _swap_audio_words(sector) if swapped else sector
+                count = min(remaining, _RAW_SECTOR_SIZE - offset)
+                digest.update(decoded[offset:offset + count])
+                remaining -= count
+                offset = 0
+                if remaining:
+                    sector = read_exact(track, _RAW_SECTOR_SIZE)
+        finally:
+            track.seek(position)
+
+    return digest.hexdigest(), swapped
+
+
+class RAJaguarCDHash(DeferredHash, name='Custom (MD5 of Jaguar CD boot payload)'):
+    '''RetroAchievements Jaguar CD hash, including the track 2 homebrew fallback.'''
+    __slots__ = ('__value',)
+
+    def __init__(self: Self) -> None:
+        self.__value = ''
+
+    def update(self: Self, rom: ROM) -> None:
+        if not isinstance(rom, AtariJaguarCDDisc):
+            raise TypeError('RAJaguarCDHash can only hash Atari Jaguar CD disc images')
+
+        self.__value = rom._retroachievements_hash()
+
+    @property
+    def value(self: Self) -> str:
+        return self.__value
 
 
 def _analyze_jaguar_cd(source: DiscSource | CHDCD) -> int:
@@ -165,6 +249,33 @@ class AtariJaguarCDDisc(OpticalROM, meta=_OpticalROMMeta, base=True):
             lbas=source.lbas, libretro_source=str(self.path), chd=source.chd,
         )
 
+    def _retroachievements_hash(self: Self) -> str:
+        '''Hash the second session's bootstrap or the homebrew alternative on track two.'''
+        tracks = self.__source.tracks
+        if isinstance(self.__source, DiscSource) and len(self.__source.session_starts) > 1:
+            first = self.__source.session_starts[1]
+            candidates = tuple(track for track in tracks if track.number == first)
+        else:
+            # KART also has an approved header prefix, so skip it during the bootstrap search.
+            candidates = tracks[self.__data_index:]
+
+        try:
+            for track in candidates:
+                result = _jaguar_boot_hash(track)
+                if result is None:
+                    continue
+                digest, swapped = result
+                if digest == _RA_HOMEBREW_BOOT_HASH and swapped:
+                    track_two = next((track for track in tracks if track.number == 2), None)
+                    kart = None if track_two is None else _jaguar_boot_hash(track_two, kart=True)
+                    return '' if kart is None else kart[0]
+
+                return digest
+        except OSError:
+            pass
+
+        return ''
+
     @property
     def _hash_data(self: Self) -> ROMPart:
         return self._parts['data']
@@ -202,7 +313,7 @@ class AtariJaguarCDTOC(
     multi_file=True,
     platform=PLATFORM,
     media_types=(OpticalMedia.CD,),
-    ra_hash=RANotSupported,
+    ra_hash=RAJaguarCDHash,
     lr_crc=LibRetroDescriptorCRC,
 ):
     '''Disc images described by a cdrdao TOC file.'''
@@ -227,7 +338,7 @@ class AtariJaguarCDCUE(
     multi_file=True,
     platform=PLATFORM,
     media_types=(OpticalMedia.CD,),
-    ra_hash=RANotSupported,
+    ra_hash=RAJaguarCDHash,
     lr_crc=LibRetroSerial,
     converter=optical_converter('cue', 'atari-jaguar-cd', 'nrg', 'toc', 'ccd', 'cdi', 'chd', 'mds'),
 ):
@@ -253,7 +364,7 @@ class AtariJaguarCDCCD(
     multi_file=True,
     platform=PLATFORM,
     media_types=(OpticalMedia.CD,),
-    ra_hash=RANotSupported,
+    ra_hash=RAJaguarCDHash,
     lr_crc=LibRetroDescriptorCRC,
 ):
     '''Atari Jaguar CD disc images in CloneCD (CCD/IMG) format.
@@ -280,7 +391,7 @@ class AtariJaguarCDMDS(
     multi_file=True,
     platform=PLATFORM,
     media_types=(OpticalMedia.CD,),
-    ra_hash=RANotSupported,
+    ra_hash=RAJaguarCDHash,
     lr_crc=LibRetroDescriptorCRC,
 ):
     '''Atari Jaguar CD disc images in Alcohol 120% MDS/MDF format.
@@ -306,7 +417,7 @@ class AtariJaguarCDNRG(
     }),
     platform=PLATFORM,
     media_types=(OpticalMedia.CD,),
-    ra_hash=RANotSupported,
+    ra_hash=RAJaguarCDHash,
     lr_crc=LibRetroDescriptorCRC,
 ):
     '''Nero Burning ROM CD disc images.'''
@@ -330,7 +441,7 @@ class AtariJaguarCDCHD(
     }),
     platform=PLATFORM,
     media_types=(OpticalMedia.CD,),
-    ra_hash=RANotSupported,
+    ra_hash=RAJaguarCDHash,
     lr_crc=LibRetroSerial,
     converter=optical_converter('chd-cd', 'atari-jaguar-cd', 'nrg', 'ccd', 'cdi', 'cue', 'toc', 'mds', plugin_id='atari_jaguarcd'),
 ):
@@ -356,7 +467,7 @@ class AtariJaguarCDCDI(
     file_extensions=frozenset({'.cdi'}),
     platform=PLATFORM,
     media_types=(OpticalMedia.CD,),
-    ra_hash=RANotSupported,
+    ra_hash=RAJaguarCDHash,
     lr_crc=LibRetroSerial,
 ):
     '''Atari Jaguar CD disc images in DiscJuggler CDI format.'''

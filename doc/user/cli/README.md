@@ -416,6 +416,16 @@ libretro ID uses the CRC32 of a canonical TorrentZip for either input.
 
 Install the `dat` extra (`frit-frontend-cli[dat]`) to enable `ra lookup`, `ra report`, and `ra offline`.
 `ra hash ROMFILE` prints the RetroAchievements hash of a ROM and is available without the extra.
+PC-FX and Neo Geo CD disc hashes can be matched against their respective RetroAchievements consoles.
+Neo Geo AES `.neo` cartridge hashes are matched against Arcade. PlayStation 2 disc hashes use the boot ELF.
+Jaguar CD disc hashes use the boot payload, including the track 2 executable on supported homebrew discs.
+Dreamcast MIL-CD hashes use the boot metadata and executable. Atari 5200 raw cartridges and FM Towns D88 and HDM
+floppies can be hashed for RetroAchievements.
+
+DSK and extended DSK files are looked up under both Amstrad CPC and ZX Spectrum when databases are available.
+Use `ra lookup --console 59 ROMFILE` to query only ZX Spectrum.
+M3U hashes and lookups follow the first listed file. Relative paths start in the playlist's directory,
+and a playlist in an archive can refer to another member of that archive.
 
 ```sh
 frit ra hash game.nes

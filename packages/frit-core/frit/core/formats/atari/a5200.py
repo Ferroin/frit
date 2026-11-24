@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
-from ...rom.hash import LibRetroCRC, RANotSupported
+from ...rom.hash import LibRetroCRC, RAFullMD5
 lazy from .._helpers.mos6502 import ENTRY_OPCODES, has_matches, read_vector
 
 if TYPE_CHECKING:
@@ -78,7 +78,7 @@ class Atari5200(
         minimum=1024,
         maximum=1024 * 1024,
     ),
-    ra_hash=RANotSupported,
+    ra_hash=RAFullMD5,
     lr_crc=LibRetroCRC,
 ):
     '''Class for Atari 5200 format ROMs.

@@ -5,12 +5,13 @@
 
 from typing import TYPE_CHECKING
 
+lazy from frit.core.formats._playlist import retroachievements_target
 lazy from frit.dat.formats.ra_json import RetroAchievementsSnapshot
 lazy from frit.dat.match import MatchSubject
 
 from .api import DEFAULT_REQUEST_RATE, RateLimiter
 lazy from .api import Console, RetroAchievementsClient
-lazy from .consoles import console_id
+lazy from .consoles import console_ids
 lazy from .database import HASH, RetroAchievementsLive
 
 if TYPE_CHECKING:
@@ -24,6 +25,7 @@ if TYPE_CHECKING:
     from .database import RetroAchievementsDatabase
 
 _RATE_LIMITER: Final = RateLimiter(DEFAULT_REQUEST_RATE, 1)
+_CONSOLE_NAMES: Final = frozendict({27: 'Arcade', 59: 'ZX Spectrum'})
 
 
 def client(api_key: str | None, *, shared_limit: bool = True, connection_retries: int = 0) -> RetroAchievementsClient:
@@ -51,7 +53,7 @@ def console_database(
 ) -> RetroAchievementsDatabase | None:
     '''Open the console's live database or local snapshot, if one is available.'''
     if remote is not None:
-        return RetroAchievementsLive(remote, Console(id=console, name=platform))
+        return RetroAchievementsLive(remote, Console(id=console, name=_CONSOLE_NAMES.get(console, platform)))
     if not local_db.is_dir():
         raise ValueError(f'Local RetroAchievements database directory does not exist: {local_db}')
     index = local_db / str(console) / 'index.json'
@@ -60,11 +62,11 @@ def console_database(
 
 def lookup(
     rom: ROM, /, *, local_db: Path, source: str | None = None, api_key: str | None = None, connection_retries: int = 0,
-    progress: Callable[[int], None] | None = None,
+    progress: Callable[[int], None] | None = None, console: int | None = None,
 ) -> tuple[DatabaseMatch, ...]:
     '''Match a ROM against its console's local snapshot or live game database.
 
-       Missing local console snapshots return no matches. Invalid snapshots
+       An explicit console ID restricts lookup to that candidate. Missing local console snapshots return no matches. Invalid snapshots
        and failed API requests raise their original errors; there is no
        automatic fallback to remote access for a local lookup.
 
@@ -75,21 +77,33 @@ def lookup(
     if source not in ('local', 'remote'):
         raise ValueError('source must be remote or local')
     remote = client(api_key, connection_retries=connection_retries) if source == 'remote' else None
-    console = console_id(rom.META.platform)
-    if console is None or rom.META.ra_hash.NAME == 'Not Supported':
+    target = retroachievements_target(rom)
+    if target is None or target.META.ra_hash.NAME == 'Not Supported':
         return ()
-    database = console_database(console, rom.META.platform, local_db=local_db, remote=remote)
-    if database is None or database.console.id != console:
-        return ()
-    if progress is None:
-        return database.match(rom)
 
-    progress(0)
-    subject = MatchSubject(rom)
-    subject.identifier(HASH)
-    progress(1)
-    matches = database.match_subject(subject)
-    progress(2)
+    candidates = console_ids(target.META.platform, format_id=target.META.id)
+    if console is not None:
+        candidates = (console,) if console in candidates else ()
+    if not candidates:
+        return ()
+
+    databases = tuple(
+        database for candidate in candidates
+        if (database := console_database(candidate, target.META.platform, local_db=local_db, remote=remote)) is not None
+        and database.console.id == candidate
+    )
+    if not databases:
+        return ()
+
+    subject = MatchSubject(target)
+    if progress is not None:
+        progress(0)
+        subject.identifier(HASH)
+        progress(1)
+
+    matches = tuple(match for database in databases for match in database.match_subject(subject))
+    if progress is not None:
+        progress(2)
     return matches
 
 

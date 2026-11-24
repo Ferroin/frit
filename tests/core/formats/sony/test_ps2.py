@@ -175,7 +175,7 @@ def test_cue(write_disc: DiscWriter, mode: int) -> None:
     assert rom.info['boot_executable'] == 'SLUS_200.01'
     assert rom.info['system_config'] == rom.system_config
     assert rom.info['tracks'] == 2
-    assert rom.hashes['retroachievements_hash'] == 'Not Supported'
+    assert rom.hashes['retroachievements_hash'] == hashlib.md5(b'SLUS_200.01' + ELF_EXECUTABLE, usedforsecurity=False).hexdigest()
     assert rom.hashes['libretro_crc'] == 'SLUS-20001-1|serial'
 
     rom['data'].seek(0)
@@ -220,7 +220,7 @@ def test_chd_dvd(tmp_path: Path, backend: str, compressed: bool) -> None:
     assert rom['fs0'] is rom.filesystem is rom['track01']
     assert rom.disc_regions['whole_disc'] == (rom.filesystem,)
     assert rom.hashes['md5'] == hashlib.md5(iso_data, usedforsecurity=False).hexdigest()
-    assert rom.hashes['retroachievements_hash'] == 'Not Supported'
+    assert rom.hashes['retroachievements_hash'] == hashlib.md5(b'SLUS_200.01' + ELF_EXECUTABLE, usedforsecurity=False).hexdigest()
     assert rom.hashes['libretro_crc'] == 'SLUS-20001-1|serial'
 
     views = rom.match_views
@@ -274,7 +274,7 @@ def test_iso(tmp_path: Path) -> None:
     assert rom.boot_executable == 'dir\\homebrew.elf'
     assert set(rom) == {'raw', 'data', 'track01', 'fs0'}
     assert rom.hashes['md5'] == hashlib.md5(iso_data, usedforsecurity=False).hexdigest()
-    assert rom.hashes['retroachievements_hash'] == 'Not Supported'
+    assert rom.hashes['retroachievements_hash'] == hashlib.md5(b'homebrew.elf' + ELF_EXECUTABLE, usedforsecurity=False).hexdigest()
     assert rom.hashes['libretro_crc'] == 'Not Supported'
     assert tuple((view.name, view.role, view.part) for view in rom.match_views) == (('homebrew.iso', ROMViewRole.STORED, 'raw'),)
     assert rom.match_unreproducible == frozenset()
@@ -304,7 +304,7 @@ def test_cso_zso(tmp_path: Path, lz4: bool) -> None:
     rom['data'].seek(0)
     assert rom['data'].read() == iso_data
     assert rom.hashes['md5'] == hashlib.md5(iso_data, usedforsecurity=False).hexdigest()
-    assert rom.hashes['retroachievements_hash'] == 'Not Supported'
+    assert rom.hashes['retroachievements_hash'] == hashlib.md5(b'SLUS_200.01' + ELF_EXECUTABLE, usedforsecurity=False).hexdigest()
     # RetroArch does not decode CSO or ZSO images, and identifies them by the CRC32 of the whole file.
     assert rom.hashes['libretro_crc'] == f'{zlib.crc32(path.read_bytes()):08X}|crc'
 
@@ -455,7 +455,7 @@ def test_invalid_edge_cases(tmp_path: Path, write_disc: DiscWriter) -> None:
 def test_ccd_mds(write_disc: DiscWriter) -> None:
     '''CloneCD and MDS/MDF images of a disc describe the same disc as its BIN/CUE image.'''
     cue = write_disc(Disc(files=DEFAULT_FILES), name='game')
-    check_descriptor_formats(cue, PlayStation2CUE, PlayStation2CCD, PlayStation2MDS)
+    check_descriptor_formats(cue, PlayStation2CUE, PlayStation2CCD, PlayStation2MDS, ra_hash=True)
 
 
 def test_mds_dvd(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -486,3 +486,12 @@ def _write_iso(tmp_path: Path, data: bytes) -> Path:
     path = tmp_path / 'disc.iso'
     path.write_bytes(data)
     return path
+
+
+def test_boot_hash_limit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The ELF size cap applies to the file contents after hashing the filename.'''
+    path = tmp_path / 'game.iso'
+    path.write_bytes(_cooked_iso())
+    monkeypatch.setattr(ps2, '_RA_MAX_SIZE', 16)
+    expected = hashlib.md5(b'SLUS_200.01' + ELF_EXECUTABLE[:16], usedforsecurity=False).hexdigest()
+    assert PlayStation2ISO(path).hashes['retroachievements_hash'] == expected

@@ -8,9 +8,8 @@ import re
 from typing import Final
 
 from .._platform import Platform
-from .._playlist import LibRetroPlaylistCRC, PlaylistROM
+from .._playlist import LibRetroPlaylistCRC, PlaylistROM, RAPlaylistHash
 from ...rom.base import ROMMedia
-from ...rom.hash import RANotSupported
 
 _BINARY_CONTROL: Final = re.compile(rb'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]')
 
@@ -38,7 +37,7 @@ class M3UPlaylist(
     file_extensions=frozenset({'.m3u'}),
     platform=Platform.UNKNOWN,
     media_types=(ROMMedia.DIGITAL_FILE,),
-    ra_hash=RANotSupported,
+    ra_hash=RAPlaylistHash,
     lr_crc=LibRetroPlaylistCRC,
     supports_softpatching=False,
 ):

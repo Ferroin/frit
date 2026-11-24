@@ -687,7 +687,7 @@ def test_mil_cd_filesystem_and_invalid(tmp_path: Path, write_disc: DiscWriter) -
 def test_mil_cd_ccd_mds(write_disc: DiscWriter) -> None:
     '''CloneCD and MDS/MDF images of a disc describe the same disc as its BIN/CUE image.'''
     cue = write_disc([('AUDIO', bytes(4 * RAW_SECTOR)), ('MODE1/2352', dreamcast_tracks(filesystem=False)[2].data)], name='milcd')
-    check_descriptor_formats(cue, MILCDCUE, MILCDCCD, MILCDMDS)
+    check_descriptor_formats(cue, MILCDCUE, MILCDCCD, MILCDMDS, ra_hash=True)
 
 
 @pytest.mark.parametrize('source', ('chd', 'cue'))
@@ -727,3 +727,28 @@ def test_gdi_conversion_failure(write_gd_cue: GDWriter, tmp_path: Path) -> None:
         with pytest.raises(InvalidFormat, match=message):
             DreamcastGDI.convert(DreamcastCUE(cue), tmp_path / 'bad.gdi')
     assert set(tmp_path.iterdir()) == before
+
+
+@pytest.mark.parametrize('split', (False, True))
+def test_mil_cd_hash(write_disc: DiscWriter, split: bool, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Hash the first data track and read an out-of-track executable from the last track.'''
+    boot_lba = 7001 if split else 19
+    header = dreamcast_boot_sector()
+    volume = volume_sectors(18, ((b'1ST_READ.BIN;1', boot_lba, len(BOOT_DATA)),))
+    first = (header, *(bytes(BLOCK) for _ in range(15)), *volume)
+    program = BOOT_DATA.ljust((-len(BOOT_DATA)) % BLOCK + len(BOOT_DATA), b'\0')
+    sectors = tuple(program[offset:offset + BLOCK] for offset in range(0, len(program), BLOCK))
+    if split:
+        # The latter track holds another valid system ID, preceding the executable.
+        from dataclasses import replace
+
+        first_track = b''.join(raw_sector(index, block) for index, block in enumerate(first))
+        last_track = b''.join(raw_sector(boot_lba - 1 + index, block) for index, block in enumerate((header, *sectors)))
+        cue = write_disc([('MODE1/2352', first_track), ('MODE1/2352', last_track)], separate=True)
+        load = MILCDCUE._load
+        monkeypatch.setattr(MILCDCUE, '_load', classmethod(lambda _cls, file: replace(load(file), lbas=(0, boot_lba - 1))))
+    else:
+        first_track = b''.join(raw_sector(index, block) for index, block in enumerate((*first, *sectors)))
+        cue = write_disc([('MODE1/2352', first_track)])
+
+    assert MILCDCUE(cue).hashes['retroachievements_hash'] == _ra_hash()

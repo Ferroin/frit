@@ -162,6 +162,8 @@ It uses the [shared RetroAchievements configuration](../CONFIG.md#retroachieveme
 [CLI](../cli/README.md#retroachievements), including the configured local database path,
 default source selection, and API-key fallback. An explicit `api_key` overrides configuration.
 Remote access requires a key from <https://retroachievements.org/settings?tab=applications>.
+Pass the optional `console` ID to restrict `ra_lookup`, such as 59 for ZX Spectrum DSK images.
+For M3U, submit the media named by the first entry to `ra_hash` or `ra_lookup`. The server only processes submitted data.
 If the configured local database contains no console snapshots and no API key is available, `ra_lookup` returns a
 tool error. A local database that has no match for the submitted ROM returns `matched: false`.
 Remote requests retry HTTP 429 responses up to five times, using `Retry-After` when supplied and exponential backoff otherwise.
