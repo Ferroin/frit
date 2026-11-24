@@ -180,24 +180,18 @@ package.
 
 - Documentation MUST be grouped into the following categories, each with the primary sources and target audience given:
   - **Python Developer Documentation**: for developers using or developing FRIT as a Python module. The primary source
-    is the module, class, and function docstrings and the comments in the Python code. It MUST be written for a
-    competent Python developer who does not necessarily know the concepts specific to FRIT.
+    is the module, class, and function docstrings and the comments in the Python code.
   - **Plugin Developer Documentation**: for developers writing plugins. The primary source is
-    `doc/PLUGIN_DEVELOPMENT.md`. It MUST be written for a competent Python developer who does not necessarily know the
-    concepts specific to FRIT.
+    `doc/PLUGIN_DEVELOPMENT.md`.
   - **CLI User Documentation**: for end users of `frit.frontend.cli`. The primary sources are the help text exposed by
-    Click and the documents in `doc/user/cli/`. It MUST be written for a reader who is not an experienced developer.
+    Click and the documents in `doc/user/cli/`.
   - **MCP User Documentation**: for end users of `frit.frontend.mcp`. The primary sources are the in-band
     documentation provided by the MCP server itself and the documents in `doc/user/mcp/`. The in-band documentation
-    MUST be written for consumption by AI agents. The documents in `doc/user/mcp/` MUST be written for a reasonably
-    experienced developer who is used to working with MCP tooling but does not necessarily know the concepts specific
-    to FRIT.
+    MUST be written for consumption by AI agents.
   - **Common Frontend Documentation**: for behavior common to all frontend interfaces. The primary sources are the
-    documents in `doc/user/` outside of `doc/user/cli/` and `doc/user/mcp/`. It MUST be written for a reader who is not
-    an experienced developer.
+    documents in `doc/user/` outside of `doc/user/cli/` and `doc/user/mcp/`.
   - **Common Documentation**: for behavior relevant to both end users and developers. The primary sources are the
-    documents in `doc/` outside of `doc/user/`, other than `doc/PLUGIN_DEVELOPMENT.md`. It MUST be written for a reader
-    who is not an experienced developer.
+    documents in `doc/` outside of `doc/user/`, other than `doc/PLUGIN_DEVELOPMENT.md`.
 - The documents outside of source code MUST be split between the following files by topic:
   - `doc/user/CONFIG.md`: how configuration files are found and loaded, and every configuration option, including the
     options of the `cli` and `mcp` sections. Configuration options MUST NOT be described in detail in other documents,
@@ -214,6 +208,10 @@ package.
     described in `doc/formats/AGENTS.md`.
   - `doc/packaging.md`: building standalone executables.
 - Documentation for developer-facing APIs MUST be in docstrings and comments in the Python code, not in separate files.
+- The writing style for developer-facing AI generated documentation SHOULD mirror the style of the official Python
+  standard library documentation and language specifications.
+- The writing style for user-facing AI generated documentation SHOULD mirror the style of the tutorials and
+  ‘cookbooks’ found in the official Python documentation.
 - Any commit that makes a user-facing or developer-facing change MUST update the documents above that describe the
   changed behavior in the same commit. This includes adding, removing, or changing configuration options, their
   defaults, or their semantics (`doc/user/CONFIG.md`); adding, removing, or renaming built-in plugin modules or plugins,
