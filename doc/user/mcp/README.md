@@ -68,6 +68,7 @@ There is no `--output-format` equivalent for MCP tools.
 
 | Tool | Required arguments | `result` |
 | --- | --- | --- |
+| `features` | None | Native extension, DAT, and plugin configuration status. |
 | `rom_format_list` | None | Sorted ROM format IDs. |
 | `rom_format_info` | `format_id` | ROM format metadata. |
 | `rom_format_detect` | `data`, `filename` | Format ID to `{match, name}` mapping. |
@@ -92,6 +93,13 @@ There is no `--output-format` equivalent for MCP tools.
 | `dat_format_detect` | `data`, `filename` | Format ID to `{match, name}` mapping (requires `frit-dat`). |
 | `dat_info` | `data`, `filename` | DAT metadata (requires `frit-dat`). |
 | `dat_match` | `data`, `filename` | Match results (`matched`, `matches`, `errors`) against a submitted DAT (`dat_data`, `dat_filename`) or configured `dats` path (requires `frit-dat`). DATs from the configured path use the [DAT cache](../cli/README.md#dat-cache). |
+
+The `features` result contains `native`, `dat`, and `plugins` mappings. Native entries include an availability flag
+and describe the functionality each extension provides. If DAT processing is installed, the DAT mapping reports
+whether the default source was configured and is readable, whether local libretro RDB files and RetroAchievements
+snapshot indexes are present, whether RDB support is installed, and whether a Web API key is configured. Plugin entries
+describe each declared requirement, with `specified` indicating that an option was explicitly supplied, including when
+set to `null`. The result omits API keys, plugin option values, and local filesystem paths.
 
 List tools accept `aliases` (default `false`). Info tools for formats take a single format ID. File info and filesystem
 tools accept optional `format` to select a format directly. Detection tools instead take optional `formats` (a list of

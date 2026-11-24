@@ -15,12 +15,14 @@ lazy from mcp.types import CallToolResult
 lazy import frit.frontend.mcp.server as server_module
 
 lazy from frit.config import Config, ConfigError
-lazy from frit.frontend.mcp.server import create_server
+lazy from frit.frontend.mcp.server import create_server, create_server_controller
 
 if TYPE_CHECKING:
+    from pathlib import Path
     from typing import Final
 
 _CORE_TOOL_NAMES: Final = frozenset({
+    'features',
     'rom_format_list',
     'rom_format_info',
     'rom_format_detect',
@@ -62,7 +64,7 @@ def test_create_server_defaults() -> None:
 
 def test_create_server_disabled_tools() -> None:
     '''create_server MUST NOT register tools listed in disabled_tools.'''
-    disabled = ('rom_info', 'patch_info', 'container_info', 'rom_fs_list', 'rom_fs_stat', 'rom_fs_cat')
+    disabled = ('features', 'rom_info', 'patch_info', 'container_info', 'rom_fs_list', 'rom_fs_stat', 'rom_fs_cat')
     config = Config.model_validate({
         'version': 0,
         'mcp': {
@@ -91,6 +93,32 @@ def test_server_call_tool() -> None:
     anyio.run(_test)
 
 
+def test_features_tool(tmp_path: Path) -> None:
+    '''Report current configuration, including after a reload, without exposing the key or CLI remedies.'''
+    config_file = tmp_path / 'config.yaml'
+    config_file.write_text('version: 0\n')
+    controller = create_server_controller(config_file=config_file)
+
+    async def _report() -> object:
+        call = await controller.server.call_tool('features', {})
+        assert isinstance(call, CallToolResult)
+        assert not call.is_error
+        assert call.structured_content is not None
+        report = call.structured_content['result']
+        assert report['dat']['available']
+        assert 'fake-credential' not in str(report)
+        assert 'remedies' not in report
+        return report['dat']['retroachievements_web_api']
+
+    async def _test() -> None:
+        assert await _report() is False
+        config_file.write_text('version: 0\nretroachievements:\n  api-key: fake-credential\n')
+        assert await controller.reload()
+        assert await _report() is True
+
+    anyio.run(_test)
+
+
 def test_create_server_without_dat(monkeypatch: pytest.MonkeyPatch) -> None:
     '''create_server MUST omit DAT tools when frit.dat is not installed.'''
     orig_find_spec = importlib.util.find_spec
@@ -104,6 +132,14 @@ def test_create_server_without_dat(monkeypatch: pytest.MonkeyPatch) -> None:
     server = create_server()
     registered_tools = {tool.name for tool in server._tool_manager.list_tools()}
     assert registered_tools == _CORE_TOOL_NAMES
+
+    async def _test() -> None:
+        call = await server.call_tool('features', {})
+        assert isinstance(call, CallToolResult)
+        assert call.structured_content is not None
+        assert call.structured_content['result']['dat'] == {'available': False}
+
+    anyio.run(_test)
 
 
 def test_create_server_loads_plugins(monkeypatch: pytest.MonkeyPatch) -> None:

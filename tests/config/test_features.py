@@ -1,0 +1,129 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Tests for optional feature reporting.'''
+
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+lazy import sys
+
+lazy from types import ModuleType
+
+import pytest
+
+from frit.core.plugin import FritPlugin
+lazy from frit.config import Config
+lazy from frit.config.features import feature_report
+lazy from frit.core import features as native
+lazy from frit.core.plugin import PLUGIN_API_VERSION, PluginManager
+
+if TYPE_CHECKING:
+    from pathlib import Path
+    from typing import Self
+
+
+@dataclass(kw_only=True, frozen=True, slots=True)
+class _Options:
+    endpoint: str | None = None
+    token: str | None = None
+
+
+class _Plugin(
+    FritPlugin[_Options],
+    name='Feature test',
+    config=_Options,
+    config_requirements={'endpoint': 'Remote lookup.', 'token': 'Authentication.'},
+):
+    __slots__ = ()
+
+    def plugin_load(self: Self) -> None:
+        pytest.fail('Feature reporting must not load plugins.')
+
+
+def test_native_availability(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Report each compiled extension, including one that fails to import.'''
+    failure = 'frit.native.archive._archive'
+    imports = []
+
+    def probe(name: str) -> None:
+        imports.append(name)
+        if name == failure:
+            raise ImportError('missing shared library')
+
+    monkeypatch.setattr(native, 'import_module', probe)
+    report = native.native_features()
+    assert {name: status['available'] for name, status in report.items()} == {
+        'libarchive': False, 'libchdr': True, 'dolphin': True, 'zip': True,
+    }
+    assert set(imports) == {failure, 'frit.native.chd._chd', 'frit.native.dolphin._dolphin', 'frit.native.zip._zip'}
+
+
+@pytest.mark.parametrize('source', ('unset', 'missing', 'file', 'directory'))
+def test_dat_status(tmp_path: Path, source: str) -> None:
+    '''Report source configuration independently of readable local data and API credentials.'''
+    dats = tmp_path / 'dats'
+    libretro = tmp_path / 'libretro'
+    ra = tmp_path / 'ra'
+    (libretro / 'nested').mkdir(parents=True)
+    (libretro / 'ignore.rdb').mkdir()
+    (ra / '1').mkdir(parents=True)
+    (ra / 'named').mkdir()
+    (ra / 'named' / 'index.json').touch()
+    options: dict[str, object] = {
+        'version': 0, 'libretro': {'local-db': libretro}, 'retroachievements': {'local-db': ra},
+    }
+    if source != 'unset':
+        options['dats'] = dats
+    if source == 'file':
+        dats.touch()
+    if source == 'directory':
+        dats.mkdir()
+
+    report = feature_report(Config.model_validate(options))['dat']
+    assert report == {
+        'available': True,
+        'default_source_configured': source != 'unset',
+        'default_source_available': source in ('file', 'directory'),
+        'libretro_local': False,
+        'libretro_rdb_supported': True,
+        'retroachievements_local': False,
+        'retroachievements_web_api': False,
+    }
+
+    (libretro / 'nested' / 'system.RDB').touch()
+    (ra / '1' / 'index.json').touch()
+    options['retroachievements'] = {'local-db': ra, 'api-key': 'fake-credential'}
+    report = feature_report(Config.model_validate(options))['dat']
+    assert report['libretro_local']
+    assert report['retroachievements_local']
+    assert report['retroachievements_web_api']
+
+
+def test_plugin_requirements(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Include requirements from initialized plugins without exposing their configuration values.'''
+    mod = ModuleType('frit_test_feature_plugin')
+    vars(mod).update(
+        FRIT_PLUGIN_API_VERSION=PLUGIN_API_VERSION,
+        FRIT_PLUGIN_MODULE_NAME='Test features',
+        FRIT_PLUGIN_VERSION='test-version',
+        FRIT_PLUGINS={'feature': _Plugin, 'disabled': _Plugin},
+    )
+    monkeypatch.setitem(sys.modules, mod.__name__, mod)
+    manager = PluginManager()
+    try:
+        manager.load_plugin_module(mod.__name__, {'feature': {'endpoint': None}}, ('disabled',))
+        with manager.activate():
+            report = feature_report(Config(version=0))
+        assert report['plugins'] == {mod.__name__: {'feature': {
+            'name': 'Feature test',
+            'state': 'unloaded',
+            'config_requirements': {
+                'endpoint': {'description': 'Remote lookup.', 'specified': True},
+                'token': {'description': 'Authentication.', 'specified': False},
+            },
+        }}}
+        manager.unload_plugin(mod.__name__, 'feature')
+        with manager.activate():
+            assert feature_report(Config(version=0))['plugins'] == {}
+    finally:
+        manager.shutdown()

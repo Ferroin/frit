@@ -19,6 +19,7 @@ lazy from logging.handlers import QueueListener
 lazy from threading import Condition, Event, Lock, Thread
 
 from frit.config.model import MAX_CAT_SIZE
+lazy from frit.config.features import feature_report
 lazy from frit.core.file.container import REGISTRY as CONTAINER_REGISTRY
 lazy from frit.core.file.patch import REGISTRY as PATCH_REGISTRY
 lazy from frit.core.registry import FORMAT_REGISTRY
@@ -403,6 +404,15 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
     '''Create all MCP tool functions configured with the provided Config.'''
     state = ToolState(config) if state is None else state
 
+    def features() -> dict[str, Any]:
+        '''Report native extension availability, DAT support, and plugin configuration requirements.
+
+        With DAT support, the result includes the default DAT source status, local database file presence,
+        and whether a RetroAchievements Web API key is configured. Plugin options are marked as explicitly
+        supplied or omitted. The result contains no configuration values.
+        '''
+        return {'result': feature_report(state.snapshot.config)}
+
     def rom_options(format: str | None, exclude_rom_formats: list[str] | None, exclude_container_formats: list[str] | None) -> ROMOptions:
         '''Return the options to load a ROM with, normalizing the excluded format IDs.'''
         snap = state.snapshot
@@ -667,6 +677,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
             return state.run(_worker.container_info, path, filename, format, skip_container)
 
     tools: dict[str, Callable[..., dict[str, Any]]] = {
+        'features': features,
         'rom_format_list': rom_format_list,
         'rom_format_info': rom_format_info,
         'rom_format_detect': rom_format_detect,

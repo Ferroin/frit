@@ -200,12 +200,22 @@ If `frit-frontend-mcp` is installed in the same Python environment, use `frit mc
 Put server options after `mcp`, for example `frit mcp --transport http --port 8000`.
 Run `frit mcp --help` or see the [MCP server guide](../mcp/README.md) for startup options.
 
+## Feature availability
+
+Run `frit features` to see which native extensions are working, whether DAT processing is installed, and which options
+needed by initialized plugins were supplied. With DAT support installed, the report checks the default DAT source and
+looks for local libretro RDB files and RetroAchievements snapshot indexes. The Web API entry indicates whether a
+RetroAchievements key is configured. Plugin entries describe each requirement and indicate whether its option was
+explicitly supplied, including options set to `null`. The report includes steps for installing missing extensions,
+configuring missing options, and obtaining local databases.
+
 ## Commands
 
 Arguments in capitals are values you supply; options are omitted here for readability.
 
 | Command | Purpose |
 | --- | --- |
+| `features` | Report optional feature availability and how to enable missing features. |
 | `version` | Print the installed version. |
 | `plugins` | List plugins, their versions, and the status of options needed for particular features. |
 | `mcp` | Start the MCP server (when `frit.frontend.mcp` is installed). |
