@@ -27,6 +27,7 @@ import pytest
 from frit.core.formats.sony import PLAYSTATION, PlayStationCHD, PlayStationCUE, PlayStationDisc, PlayStationECM, PlayStationISO
 from tests.core.formats.sony.conftest import BLOCK, LICENSE, RAW_SECTOR, SYNC, Disc, build_track, exe
 lazy from frit.core.file import open_file
+lazy from frit.core.formats.sony import PlayStationRaw
 lazy from frit.core.formats.sony.ps1 import (
     PlayStationCCD,
     PlayStationMDS,
@@ -319,7 +320,7 @@ def test_registry_ids() -> None:
     for alias in ('sony-playstation-1-ecm', 'sony-psx-ecm', 'sony-ps1-ecm'):
         assert FORMAT_REGISTRY[alias] is PlayStationECM
 
-    assert PLAYSTATION.META.file_extensions == frozenset({'.cue', '.ccd', '.mds', '.nrg', '.chd', '.ecm', '.iso', '.pbp', '.toc'})
+    assert PLAYSTATION.META.file_extensions == frozenset({'.bin', '.cue', '.ccd', '.mds', '.nrg', '.chd', '.ecm', '.img', '.iso', '.pbp', '.toc'})
 
 
 def test_psx_exe_without_system_cnf(write_disc: DiscWriter) -> None:
@@ -670,3 +671,22 @@ def test_ccd_mds(write_disc: DiscWriter) -> None:
 def test_real_disc_ccd_mds(name: str, real_disc: Callable[[str, str], Path]) -> None:
     '''Real discs converted to CloneCD and MDS/MDF images have the RetroAchievements hash of the BIN/CUE image.'''
     check_descriptor_formats(real_disc(name, 'cue'), PlayStationCUE, PlayStationCCD, PlayStationMDS, ra_hash=True)
+
+
+@pytest.mark.parametrize('suffix', ('.bin', '.img', '.iso'))
+@pytest.mark.parametrize('mode', (1, 2))
+def test_bare_raw_disc(tmp_path: Path, suffix: str, mode: int) -> None:
+    '''DuckStation accepts 2352-byte tracks in either mode with no descriptor.'''
+    executable = exe(b'example program')
+    files = {'SYSTEM.CNF': b'BOOT = cdrom:\\SLUS_007.12;1\n', 'SLUS_007.12': executable}
+    data = build_track(Disc(files=files, mode=mode))
+    path = tmp_path / f'disc{suffix}'
+    path.write_bytes(data)
+
+    [(reader, match)] = FORMAT_REGISTRY.detect_format(path)
+    assert reader is PlayStationRaw
+    assert match >= FormatMatch.STRUCTURE_MATCH
+    rom = PLAYSTATION(path)
+    assert type(rom) is PlayStationRaw
+    assert rom['raw'].read() == data
+    assert rom.hashes['retroachievements_hash'] == hashlib.md5(b'SLUS_007.12' + executable, usedforsecurity=False).hexdigest()

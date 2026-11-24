@@ -48,6 +48,7 @@ from ...rom.optical.base import (
     load_iso,
     load_mds,
     load_nrg,
+    load_raw_cd,
     load_toc,
 )
 from ...rom.optical.convert import optical_converter
@@ -211,12 +212,12 @@ def _lookup(directory: ROMFSDir, components: Sequence[str]) -> ROMFSDir | ROMFSF
     return node
 
 
-def _analyze(tracks: Sequence[CUETrack]) -> _Disc:
+def _analyze(tracks: Sequence[CUETrack], data_track_types: frozenset[CUETrackType]) -> _Disc:
     '''Check that a disc has the structure needed to boot on a PlayStation, and parse that structure.
 
        Raises NotPlayStationDisc if it does not, or ValueError for malformed filesystems.'''
-    if not tracks or tracks[0].number != 1 or tracks[0].track_type not in _DATA_TRACK_TYPES:
-        raise NotPlayStationDisc('Track 1 is not a Mode 2 data track')
+    if not tracks or tracks[0].number != 1 or tracks[0].track_type not in data_track_types:
+        raise NotPlayStationDisc('Track 1 is not a supported data track')
 
     user_data = CDUserData(tracks[0])
     filesystem = ISO9660Image(user_data)
@@ -503,6 +504,8 @@ class PlayStationDisc(
        in the order they are used.
 
        Raises frit.core.types.format.InvalidFormat if the image is not a bootable PlayStation disc.'''
+    _data_track_types = _DATA_TRACK_TYPES
+
     __slots__ = (
         '__disc',
         '__source',
@@ -516,7 +519,7 @@ class PlayStationDisc(
             # The opened file backs the parts of the ROM, so it is not closed here.
             self.__sources = sources = self._load_sources(open_file(path, skip_container_formats=skip_container_formats))
             self.__source = self._disc_source = sources[0]
-            discs = tuple(_analyze(source.tracks) for source in sources)
+            discs = tuple(_analyze(source.tracks, self._data_track_types) for source in sources)
             self.__disc = discs[0]
         except (FRITException, KeyError, NotImplementedError, OSError, ValueError) as exc:
             raise InvalidFormat(f'{path} is not a PlayStation disc image: {exc}') from exc
@@ -579,10 +582,10 @@ class PlayStationDisc(
             if isinstance(file, Path):
                 with open_file(file, skip_container_formats=skip_container_formats) as opened:
                     for source in cls._load_sources(opened):
-                        _analyze(source.tracks)
+                        _analyze(source.tracks, cls._data_track_types)
             else:
                 for source in cls._load_sources(file):
-                    _analyze(source.tracks)
+                    _analyze(source.tracks, cls._data_track_types)
         except (FRITException, KeyError, NotImplementedError, OSError, ValueError):
             return FormatMatch.BAD_STRUCTURE
 
@@ -1171,6 +1174,26 @@ class PlayStationPBP(
         )
 
 
+class PlayStationRaw(
+    PlayStationDisc,
+    meta=_OpticalROMMeta,
+    name='Sony PlayStation Disc Image (Raw)',
+    id='sony-playstation-1-raw',
+    file_extensions=frozenset({'.bin', '.img', '.iso'}),
+    platform=PLATFORM,
+    media_types=(OpticalMedia.CD,),
+    ra_hash=RAPlayStationHash,
+    lr_crc=LibRetroSerial,
+):
+    '''A descriptorless 2352-byte raw Mode 1 or Mode 2 disc image.'''
+    __slots__ = ()
+    _data_track_types = frozenset((CUETrackType.MODE1_2352, CUETrackType.MODE2_2352))
+
+    @classmethod
+    def _load(cls: type[PlayStationRaw], file: FileObjectInfo) -> DiscSource:
+        return load_raw_cd(file)
+
+
 PLAYSTATION: Final = CompoundROMFormat(
     name='Sony PlayStation Disc Image',
     id='sony-playstation-1',
@@ -1189,6 +1212,7 @@ PLAYSTATION: Final = CompoundROMFormat(
         PlayStationCHD,
         PlayStationECM,
         PlayStationISO,
+        PlayStationRaw,
         PlayStationPBP,
     ),
 )
@@ -1224,5 +1248,6 @@ FORMATS: Final = (
     PlayStationNRG,
     PlayStationPBP,
     PlayStationPSF,
+    PlayStationRaw,
     PlayStationTOC,
 )

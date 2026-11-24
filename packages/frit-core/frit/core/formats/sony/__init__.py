@@ -16,6 +16,7 @@ lazy from .ps1 import (
     PlayStationMDS,
     PlayStationNRG,
     PlayStationPBP,
+    PlayStationRaw,
     PlayStationTOC,
 )
 lazy from .ps2 import (
@@ -71,4 +72,5 @@ __all__: Final = (
     'PlayStationECM',
     'PlayStationISO',
     'PlayStationPBP',
+    'PlayStationRaw',
 )

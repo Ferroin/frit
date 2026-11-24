@@ -1207,22 +1207,37 @@ def load_iso(file: FileObjectInfo, *, track_type: CUETrackType) -> DiscSource:
     return _load_single_track(file, track_type=track_type)
 
 
+def load_raw_cd(file: FileObjectInfo) -> DiscSource:
+    '''Load a descriptorless CD data track with 2352-byte Mode 1 or Mode 2 sectors.'''
+    with stream_lock(file.file):
+        position = file.file.tell()
+        try:
+            file.file.seek(0)
+            header = file.file.read(16)
+        finally:
+            file.file.seek(position)
+
+    if len(header) != 16 or header[:12] != b'\x00' + b'\xff' * 10 + b'\x00' or header[15] not in (1, 2):
+        raise ValueError('Track does not start with a raw Mode 1 or Mode 2 sector')
+
+    kind = CUETrackType.MODE1_2352 if header[15] == 1 else CUETrackType.MODE2_2352
+    return _load_single_track(file, track_type=kind)
+
+
 def load_raw_mode1(file: FileObjectInfo) -> DiscSource:
     '''Load a single Mode 1 CD data track stored as raw 2352-byte sectors.'''
-    source = _load_single_track(file, track_type=CUETrackType.MODE1_2352)
-    header = source.tracks[0].read(16)
-    source.tracks[0].seek(0)
-
-    if header[:12] != b'\x00' + b'\xff' * 10 + b'\x00' or header[15:16] != b'\x01':
+    source = load_raw_cd(file)
+    if source.tracks[0].track_type is not CUETrackType.MODE1_2352:
         raise ValueError('Track does not start with a raw Mode 1 sector')
-
     return source
 
 
 def _load_single_track(file: FileObjectInfo, *, track_type: CUETrackType) -> DiscSource:
     '''Expose a whole file as one track starting at logical block address 0.'''
-    size = file.file.seek(0, 2)
-    file.file.seek(0)
+    with stream_lock(file.file):
+        position = file.file.tell()
+        size = file.file.seek(0, 2)
+        file.file.seek(position)
 
     if not size or size % track_type.sector_size:
         raise ValueError(f'File is not a whole number of {track_type.sector_size}-byte sectors')

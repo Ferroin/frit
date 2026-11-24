@@ -2117,18 +2117,6 @@ size, stack pointer, and ASCII region marker.
 
 [psx-spx](https://problemkaputt.de/psx-spx.htm)
 
-#### Sony PlayStation standalone raw 2352-byte disc image
-
-- **Support Planned**: Yes
-- **File Extensions**: `.bin`, `.img`, `.iso`
-
-A descriptorless data track with 2352-byte sectors. The CD sync pattern and mode byte identify raw Mode 1 or Mode 2
-sectors. The ISO 9660 root identifies PlayStation content through `SYSTEM.CNF` and its `BOOT` executable, or through
-a `PSX.EXE` boot file when `SYSTEM.CNF` is absent.
-
-[DuckStation single-file track reader](https://github.com/stenzek/duckstation/blob/0403d3c45a33c7a7e2b3d5c27db364e6c2e08da0/src/util/cd_image_cue.cpp#L879),
-[PlayStation disc image documentation](https://psx-spx.consoledev.net/dev/ps1/cdr/cdromfileformats/diskimages/)
-
 ### Sony PlayStation 2
 
 #### Sony PlayStation 2 block dump in BDV2 format

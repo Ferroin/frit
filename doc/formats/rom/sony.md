@@ -183,6 +183,24 @@ package order.
 Uses Portable Sound Format version byte 0x01. Section sizes and the compressed program CRC are reported. Tags
 up to 1 MiB are parsed. Program data remains compressed and library references are reported as tags.
 
+### Sony PlayStation standalone raw 2352-byte disc image
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Yes
+- **Verified Against Real Dumps**: Yes
+- **Detection**: Disc Structure
+- **File Extensions**: `.bin`, `.img`, `.iso`
+- **Format ID**: `sony-playstation-1-raw`
+- **Converts From**: None
+
+A single 2352-byte Mode 1 or Mode 2 track with no descriptor. The sector sync and mode identify the storage layout.
+The ISO 9660 filesystem must contain a valid PlayStation boot executable named by `SYSTEM.CNF` or the fallback
+`PSX.EXE`. The filesystem is exposed as `fs0`.
+
+[DuckStation single-file track reader](https://github.com/stenzek/duckstation/blob/0403d3c45a33c7a7e2b3d5c27db364e6c2e08da0/src/util/cd_image_cue.cpp#L879)
+
 ## `sony_ps2` plugin
 
 ### Sony PlayStation 2 disc image in BIN/CUE format

@@ -379,7 +379,7 @@ case. For a chain of child images, place the whole chain together. Conversions t
 | [Sony PlayStation Portable disc image in NPDRM PBP format](./rom/sony.md#sony-playstation-portable-disc-image-in-npdrm-pbp-format) | ⚠️ | ⚠️ | ❌ | ⚠️ | ❌ |
 | [Sony PlayStation Portable disc image in PBP format](./rom/sony.md#sony-playstation-portable-disc-image-in-pbp-format) | ✅ | ✅ | ✅ | ✅ | ❌ |
 | [Sony PlayStation Portable disc image in ZSO format](./rom/sony.md#sony-playstation-portable-disc-image-in-zso-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
-| [Sony PlayStation standalone raw 2352-byte disc image](./UNSUPPORTED.md#sony-playstation-standalone-raw-2352-byte-disc-image) | ❌ | ❌ | ❌ | — | — |
+| [Sony PlayStation standalone raw 2352-byte disc image](./rom/sony.md#sony-playstation-standalone-raw-2352-byte-disc-image) | ✅ | ✅ | ❌ | ✅ | ✅ |
 | [Super Audio CD Disc Image (BIN/CUE)](./rom/media.md#super-audio-cd-disc-image-bincue) | ✅ | ✅ | ✅ | — | ❌ |
 | [Super Audio CD Disc Image (CD-style CHD)](./rom/media.md#super-audio-cd-disc-image-cd-style-chd) | ⚠️ | ⚠️ | ⚠️ | — | ❌ |
 | [Super Audio CD Disc Image (cdrdao TOC)](./rom/media.md#super-audio-cd-disc-image-cdrdao-toc) | ⚠️ | ⚠️ | ❌ | — | ❌ |
