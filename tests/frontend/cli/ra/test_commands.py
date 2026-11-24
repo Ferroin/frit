@@ -49,8 +49,7 @@ def test_hash_and_options(get_test_data: Callable[[str], Path]) -> None:
 def test_local(
     output_format: str, interactive: bool, ra_config: Path, get_test_data: Callable[[str], Path], monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    '''Local lookup MUST match without credentials and show progress only for human terminal output.'''
-    from click import unstyle
+    '''Local lookup MUST match without credentials and show status only for human terminal output.'''
     from click.testing import _NamedTextIOWrapper
 
     monkeypatch.setattr(_NamedTextIOWrapper, 'isatty', lambda self: interactive)
@@ -72,18 +71,13 @@ def test_local(
         assert data['matched'] is True
         assert data['matches'][0]['details']['game_id'] == 42
         assert data['errors'] == []
-        return
-
-    output = unstyle(result.stdout)
-    assert 'Synthetic Game' in output
-    if interactive:
-        frames = output.split('\r')
-        assert any('Hashing ROM' in frame and '0/2' in frame for frame in frames)
-        assert any('Querying RetroAchievements database' in frame and '1/2' in frame for frame in frames)
-        assert any('Querying RetroAchievements database' in frame and '2/2' in frame for frame in frames)
     else:
-        assert 'Hashing ROM' not in output
-        assert 'Querying RetroAchievements database' not in output
+        assert 'Synthetic Game' in result.stdout
+
+    for stage in ('Loading plugins', 'Hashing ROM', 'Querying RetroAchievements (local)'):
+        assert stage not in result.stdout
+        assert (stage in result.stderr) is (output_format == 'human' and interactive)
+    assert 'Querying RetroAchievements (web)' not in result.stderr
 
 
 @pytest.mark.parametrize('command', ('lookup', 'offline'))
@@ -174,7 +168,7 @@ def test_offline_progress(
     monkeypatch.setattr(module, 'prepare_dump', prepare)
     result = CliRunner().invoke(CLI, ('-c', str(ra_config), '--output-format', output_format, 'ra', 'offline', '--api-key', 'synthetic-key'))
     assert result.exit_code == 0, result.output
-    assert result.stderr == ''
+    assert ('Loading plugins' in result.stderr) is visible
     if visible:
         frames = tuple(chunk.strip().split('\n') for chunk in unstyle(result.stdout).split('\r') if chunk.strip())
         assert any('Consoles' in frame[0] and frame[0].endswith('0/2') for frame in frames)
@@ -189,26 +183,45 @@ def test_offline_progress(
 
 
 @pytest.mark.parametrize('override', (True, False))
+@pytest.mark.parametrize('output_format', ('human', 'json'))
 def test_lookup_key_override(
-    override: bool, ra_config: Path, get_test_data: Callable[[str], Path], monkeypatch: pytest.MonkeyPatch,
+    override: bool, output_format: str, ra_config: Path, get_test_data: Callable[[str], Path], monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    '''CLI lookup MUST pass through the requested source and overriding API key.'''
+    '''CLI lookup MUST pass through the requested source and key and report a web query on a human terminal.'''
+    from click.testing import _NamedTextIOWrapper
+
+    monkeypatch.setattr(_NamedTextIOWrapper, 'isatty', lambda self: True)
+    monkeypatch.setenv('TERM', 'xterm')
+    monkeypatch.setenv('COLUMNS', '100')
+    monkeypatch.setenv('TTY_COMPATIBLE', '1')
+    monkeypatch.setenv('TTY_INTERACTIVE', '1')
     ra_config.write_text(json.dumps({'version': 0, 'retroachievements': {'local-db': 'db', 'api-key': 'config-key'}}))
     module = importlib.import_module('frit.frontend.cli.ra.lookup')
     recorded: list[dict[str, object]] = []
 
-    def lookup(rom: object, **kwargs: object) -> tuple[()]:
+    def lookup(rom: object, *, progress: Callable[[int], None] | None, **kwargs: object) -> tuple[()]:
         recorded.append(kwargs)
+        if progress is not None:
+            for completed in range(3):
+                progress(completed)
         return ()
+
     monkeypatch.setattr(module, 'lookup_rom', lookup)
     args = ('--api-key', 'override-key') if override else ()
     result = CliRunner().invoke(CLI, (
-        '-c', str(ra_config), '--output-format', 'json', 'ra', 'lookup', '--source', 'remote',
+        '-c', str(ra_config), '--output-format', output_format, 'ra', 'lookup', '--source', 'remote',
         *args, str(get_test_data('synthetic.sms')),
     ))
     assert result.exit_code == 0, result.output
-    assert json.loads(result.stdout) == {'matched': False, 'matches': [], 'errors': []}
-    assert recorded == [{'source': 'remote', 'local_db': ra_config.parent / 'db', 'connection_retries': 3, 'progress': None,
+    if output_format == 'json':
+        assert json.loads(result.stdout) == {'matched': False, 'matches': [], 'errors': []}
+        assert result.stderr == ''
+    else:
+        hashing = result.stderr.index('Hashing ROM')
+        assert result.stderr.index('Querying RetroAchievements (web)', hashing) > hashing
+        assert 'Querying RetroAchievements (local)' not in result.stderr
+
+    assert recorded == [{'source': 'remote', 'local_db': ra_config.parent / 'db', 'connection_retries': 3,
                          'api_key': 'override-key' if override else 'config-key'}]  # pragma: allowlist secret
 
 

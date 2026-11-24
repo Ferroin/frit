@@ -245,6 +245,9 @@ def test_database_load_progress(
     assert result.exit_code == 0, result.output
     stdout = unstyle(result.stdout)
     label = 'Loading database files'
+    stage = 'Querying libretro database' if command == 'lookup' else 'Generating Report'
+    assert stage not in result.stdout
+    assert (stage in result.stderr) is (output_format == 'human' and terminal)
     if output_format == 'human' and terminal:
         assert any(label in line and '2/2' in line for line in stdout.splitlines())
         if command == 'report':
@@ -356,7 +359,7 @@ def test_fetch_progress(
 
     result = CliRunner().invoke(CLI, ('-c', str(lr_config), '--output-format', output_format, 'lr', 'fetch'))
     assert result.exit_code == 0, result.output
-    assert result.stderr == ''
+    assert ('Loading plugins' in result.stderr) is visible
     if visible:
         lines = unstyle(result.stdout).splitlines()
         assert any('Downloading database archive' in line and f'{buf.tell()}/? bytes' in line for line in lines)

@@ -27,7 +27,7 @@ lazy from frit.core.file.node import Archive, Directory, DirectoryBase, get_node
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.types.exceptions import FRITException
 
-from .util import OutputFormat, dump_yaml, get_output_format, log_message, make_progress, new_output
+from .util import OutputFormat, dump_yaml, get_output_format, log_message, make_progress, new_output, processing_status
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Sequence
@@ -227,14 +227,15 @@ def _scan_progress(description: str) -> Iterator[Callable[[int], None]]:
        stdout shows how many paths have been scanned out of how many
        have been found so far, starting with one path for the directory
        being scanned, and its total grows as new paths are found.
-       Otherwise the function does nothing.
+       When only stderr is a terminal, human output shows a status instead.
 
        The function is not meant to be called from several threads at
        once.'''
     stdout = sys.stdout
 
     if get_output_format() is not OutputFormat.HUMAN or stdout is None or not stdout.isatty():
-        yield lambda found: None
+        with processing_status('Generating Report'):
+            yield lambda found: None
         return
 
     with make_progress(stdout, MofNCompleteColumn()) as display:
@@ -304,7 +305,7 @@ def write_report(output: Path, report_format: str, columns: tuple[str, ...], row
        A CSV report uses the Excel dialect and has a header row. YAML and
        JSON reports hold an array with an object for each row, keyed by
        the column names.'''
-    with new_output(output) as stream:
+    with processing_status('Generating Report'), new_output(output) as stream:
         match report_format:
             case 'csv':
                 text = io.TextIOWrapper(stream, encoding='utf-8', errors='surrogateescape', newline='')

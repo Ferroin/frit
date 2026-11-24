@@ -73,7 +73,7 @@ def get_rom(
     if fmt is not None:
         if f := FORMAT_REGISTRY.get(fmt, None):
             try:
-                with processing_status('Reading ROM data', quiet=quiet):
+                with processing_status('Reading ROM', quiet=quiet):
                     return f(
                         path,
                         patches=apply_patches,
@@ -93,7 +93,7 @@ def get_rom(
             ctx.exit(ExitStatus.INVALID_FORMAT)
 
     try:
-        with processing_status('Detecting ROM format', quiet=quiet):
+        with processing_status('Detecting ROM formats', quiet=quiet):
             detected = FORMAT_REGISTRY.detect_format(
                 path,
                 patches=apply_patches,
@@ -123,7 +123,7 @@ def get_rom(
                 )]
 
         try:
-            with processing_status('Reading ROM data', quiet=quiet):
+            with processing_status('Reading ROM', quiet=quiet):
                 return f(
                     path,
                     patches=apply_patches,

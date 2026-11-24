@@ -17,7 +17,7 @@ lazy from frit.config import ConfigError, LoggingConfig, load_config, load_plugi
 lazy from frit.core.threads import set_max_threads
 
 from ._group import Group
-from .util import CONFIG_FILE_KEY, CONFIG_KEY, OUTPUT_FORMAT_KEY, OutputFormat
+from .util import CONFIG_FILE_KEY, CONFIG_KEY, OUTPUT_FORMAT_KEY, OutputFormat, processing_status
 
 if TYPE_CHECKING:
     from typing import Final
@@ -25,16 +25,49 @@ if TYPE_CHECKING:
 
 _MCP_COMMAND: Final = 'mcp'
 _MCP_INVOCATION_KEY: Final = 'frit.frontend.cli.mcp_invocation'
+_QUIET_INVOCATION_KEY: Final = 'frit.frontend.cli.quiet_invocation'
 
 
 class _RootGroup(Group):
-    '''Recognize MCP invocations before the eager CLI configuration callback runs.'''
+    '''Recognize invocations that bypass CLI configuration or status reporting.'''
     __slots__ = ()
 
     def parse_args(self: Self, ctx: click.Context, args: list[str]) -> list[str]:
         if args and args[0] == _MCP_COMMAND and _MCP_COMMAND in self.lazy_commands:
             ctx.meta[_MCP_INVOCATION_KEY] = True
         return super().parse_args(ctx, args)
+
+    def resolve_command(self: Self, ctx: click.Context, args: list[str]) -> tuple[str | None, click.Command | None, list[str]]:
+        # Click invokes the root callback before parsing subcommand options.
+        name, command, remaining = super().resolve_command(ctx, args)
+        ctx.meta[_QUIET_INVOCATION_KEY] = self._quiet_status(ctx, name, command, remaining)
+        return name, command, remaining
+
+    def _quiet_status(
+        self: Self, ctx: click.Context, name: str | None, command: click.Command | None, args: list[str],
+    ) -> bool:
+        if name in ('help', 'version'):
+            return True
+
+        if not {'help', 'cat', '--help', '--quiet'}.intersection(args):
+            return False
+
+        path: tuple[str | None, ...] = (name,)
+        while isinstance(command, Group) and args:
+            if args[0] == '--':
+                args = args[1:]
+                if not args:
+                    break
+
+            part = args[0]
+            if part in ('help', '--help') or (path == ('rom', 'fs') and part == 'cat'):
+                return True
+            command = command.get_command(ctx, part)
+            path += (part,)
+            args = args[1:]
+
+        option_args = args[:args.index('--')] if '--' in args else args
+        return '--help' in option_args or '--quiet' in option_args
 
 
 def config_cb(ctx: click.Context, param: click.Parameter, value: Path | None) -> None:
@@ -140,7 +173,8 @@ def cb(
     # Plugins are loaded once logging is configured, so that messages from loading them are handled, and before the
     # parameters of the subcommand are processed, so that format IDs provided by plugins are accepted.
     try:
-        load_plugin_modules(ctx.meta[CONFIG_KEY])
+        with processing_status('Loading plugins', quiet=ctx.meta.get(_QUIET_INVOCATION_KEY, False)):
+            load_plugin_modules(ctx.meta[CONFIG_KEY])
     except ConfigError as e:
         raise click.UsageError(str(e), ctx=ctx) from e
 
@@ -212,8 +246,8 @@ CLI: Final = _RootGroup(
             ),
             default=OutputFormat.HUMAN.value,
             help='Specify the format of output written to stdout. '
-                 '`human` (the default) displays structured data as trees and may include progress bars or other interactive '
-                 'displays when stdout is connected to a terminal. Its output may change across versions of frit. '
+                 '`human` (the default) displays structured data as trees and may show status messages or progress bars on '
+                 'a terminal. Its output may change across versions of frit. '
                  'Scripts and other tools invoking frit should use one of the other formats. '
                  '`yaml` is strict YAML with document markers; `json` is pretty-printed JSON; `json-terse` is minified '
                  'JSON. These three formats use syntax highlighting on color terminals. Key ordering is not guaranteed '

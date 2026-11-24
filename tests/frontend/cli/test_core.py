@@ -66,6 +66,23 @@ def test_no_logging(arguments: tuple[str, ...], configs: list[object]) -> None:
     assert configs == []
 
 
+@pytest.mark.parametrize('arguments', (
+    ('version',), ('--help',), ('help',), ('rom', 'help', 'fs'), ('rom', 'fs', 'help', 'cat'),
+    ('rom', 'format', '--help'), ('rom', 'info', '--help'), ('rom', '--', 'fs', 'help'),
+))
+def test_status_excluded(arguments: tuple[str, ...], monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Version and help invocations MUST produce no status output even on a terminal.'''
+    from click.testing import _NamedTextIOWrapper
+
+    monkeypatch.setattr(_NamedTextIOWrapper, 'isatty', lambda self: True)
+    monkeypatch.setenv('TERM', 'xterm')
+    monkeypatch.setenv('TTY_COMPATIBLE', '1')
+    monkeypatch.setenv('TTY_INTERACTIVE', '1')
+    result = CliRunner().invoke(CLI, arguments)
+    assert result.exit_code == 0, result.output
+    assert result.stderr == ''
+
+
 @pytest.mark.parametrize('level', ('debug', 'INFO', 'Warning', 'ERROR', 'critical'))
 def test_logging(level: str, configs: list[object]) -> None:
     '''Specifying a log level MUST configure console logging at that level.'''

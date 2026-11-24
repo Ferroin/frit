@@ -125,10 +125,11 @@ def _command(name: str, help_text: str) -> click.Command:
         autopatch: bool = True, exclude_rom_formats: Sequence[str] = (),
         exclude_patch_formats: Sequence[str] = (), exclude_container_formats: Sequence[str] = (),
     ) -> None:
+        quiet = name == 'cat'
         rom = get_rom(ctx, romfile, fmt, pfmt, patch, autopatch,
-                      exclude_rom_formats, exclude_patch_formats, exclude_container_formats)
+                      exclude_rom_formats, exclude_patch_formats, exclude_container_formats, quiet=quiet)
         try:
-            with processing_status('Reading ROM data'):
+            with processing_status('Accessing ROM Filesystem', quiet=quiet):
                 stack = resolve_entries(rom, path, follow=symlinks == 'resolve' and name != 'ls' and name != 'stat')
                 entry_name, entry = stack[-1]
                 if name == 'cp':
@@ -146,11 +147,9 @@ def _command(name: str, help_text: str) -> click.Command:
                 if not isinstance(entry, ROMFSFile):
                     raise click.ClickException(f'Is a directory: {path}')
                 stdout = sys.stdout
-                # Keep the spinner clear of binary output on a terminal.
-                with processing_status('Reading ROM data', quiet=stdout is None or stdout.isatty()):
-                    entry.seek(0)
-                    while data := entry.read(1024 * 1024):
-                        click.echo(data, file=stdout, nl=False)
+                entry.seek(0)
+                while data := entry.read(1024 * 1024):
+                    click.echo(data, file=stdout, nl=False)
             else:
                 emit_output(output)
         except (OSError, ValueError, FRITException, NotImplementedError) as error:

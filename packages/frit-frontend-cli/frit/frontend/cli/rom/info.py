@@ -86,7 +86,7 @@ def info(
 
        For a list of supported patch formats, run `frit patch format list`.'''
     rom = get_rom(ctx, romfile, fmt, pfmt, patch, autopatch, exclude_rom_formats, exclude_patch_formats, exclude_container_formats)
-    with processing_status('Reading ROM data'):
+    with processing_status('Hashing ROM'):
         output = rom.serializable_info
     emit_output(output)
 
@@ -166,7 +166,7 @@ def rahash(
         log_message(_LOGGER, logging.ERROR, f'{rom.META.name} ROMs are not supported by RetroAchievements')
         ctx.exit(ExitStatus.NOT_SUPPORTED)
 
-    with processing_status('Reading ROM data'):
+    with processing_status('Hashing ROM'):
         output = rom.hashes['retroachievements_hash']
     emit_output(output)
 
@@ -239,6 +239,6 @@ def lrid(
 
        For a list of supported patch formats, run `frit patch format list`.'''
     rom = get_rom(ctx, romfile, fmt, pfmt, patch, autopatch, exclude_rom_formats, exclude_patch_formats, exclude_container_formats)
-    with processing_status('Reading ROM data'):
+    with processing_status('Hashing ROM'):
         output = rom.hashes['libretro_crc']
     emit_output(output)

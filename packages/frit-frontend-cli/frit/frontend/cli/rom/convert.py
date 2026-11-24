@@ -116,7 +116,7 @@ def convert(
         ctx.exit(ExitStatus.INVALID_FORMAT)
 
     try:
-        with processing_status('Reading ROM data'):
+        with processing_status('Generating ROM'):
             R.convert(rom, outputfile)
     except InvalidFormat as exc:
         log_message(_LOGGER, logging.ERROR, str(exc))

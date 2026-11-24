@@ -11,6 +11,7 @@ lazy import os
 lazy import zlib
 
 lazy from ._tree import MountTree
+lazy from ...util import processing_status
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -29,11 +30,13 @@ def mount_rom(rom: ROM, romfile: Path, mountpoint: Path, *, symlinks: str) -> No
     if os.name == 'nt':
         from . import _dokan
 
-        tree = MountTree(rom, symlinks=symlinks, default_time=status.st_mtime_ns, unsafe=_dokan.UNSAFE_CHARACTERS, casefold=True)
+        with processing_status('Accessing ROM Filesystem'):
+            tree = MountTree(rom, symlinks=symlinks, default_time=status.st_mtime_ns, unsafe=_dokan.UNSAFE_CHARACTERS, casefold=True)
         _dokan.mount(tree, str(mountpoint), name=romfile.name, size=status.st_size,
                      serial=zlib.crc32(os.fsencode(romfile.name)))
     else:
         from . import _fuse
 
-        _fuse.mount(MountTree(rom, symlinks=symlinks, default_time=status.st_mtime_ns), str(mountpoint), name=romfile.name,
-                    size=status.st_size)
+        with processing_status('Accessing ROM Filesystem'):
+            tree = MountTree(rom, symlinks=symlinks, default_time=status.st_mtime_ns)
+        _fuse.mount(tree, str(mountpoint), name=romfile.name, size=status.st_size)

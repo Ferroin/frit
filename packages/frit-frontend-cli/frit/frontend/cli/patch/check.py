@@ -60,7 +60,7 @@ def check(
        For a list of supported patch formats, run `frit patch format list`.'''
     patch = get_patch(ctx, patchfile, fmt, exclude_patch_formats)
 
-    with processing_status('Reading ROM data'), inputfile.open('rb') as infile:
+    with processing_status('Verifying Patch'), inputfile.open('rb') as infile:
         if patch.verify(
             cast(ROBinaryFile, infile),
         ):

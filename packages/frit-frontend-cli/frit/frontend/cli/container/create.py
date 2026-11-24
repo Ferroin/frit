@@ -74,7 +74,7 @@ def _write_container(
 
     try:
         output.parent.mkdir(parents=True, exist_ok=True)
-        with processing_status('Writing container'), TemporaryDirectory(prefix='.frit-', dir=output.parent) as directory:
+        with processing_status('Generating Container'), TemporaryDirectory(prefix='.frit-', dir=output.parent) as directory:
             temporary = Path(directory) / output.name
             try:
                 if isinstance(source, Container):

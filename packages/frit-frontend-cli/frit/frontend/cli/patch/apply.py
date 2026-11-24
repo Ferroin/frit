@@ -77,7 +77,7 @@ def apply(
 
     with inputfile.open('rb') as infile, new_output(outputfile) as outfile:
         try:
-            with processing_status('Patching ROM'):
+            with processing_status('Applying Patch'):
                 patch.apply(
                     cast(ROBinaryFile, infile),
                     cast(RWBinaryFile, outfile),

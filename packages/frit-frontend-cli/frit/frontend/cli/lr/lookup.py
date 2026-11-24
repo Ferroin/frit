@@ -93,7 +93,7 @@ def lookup(
                 executor=get_executor(),
                 progress=progress,
             )
-        with processing_status('Reading ROM data'):
+        with processing_status('Querying libretro database'):
             matches = collection.match(rom)
     except (FRITException, OSError, ValueError) as exc:
         log_message(_LOGGER, logging.ERROR, f'Libretro lookup failed: {exc}')

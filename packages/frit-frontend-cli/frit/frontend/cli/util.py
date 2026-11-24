@@ -39,6 +39,8 @@ if TYPE_CHECKING:
     from pathlib import Path
     from typing import IO, Any, Final, Self, TextIO, TypeVar
 
+    from rich.status import Status
+
     from frit.core.file.patch import PatchStage
 
     from .format_id import FormatRegistry
@@ -125,8 +127,8 @@ class ExitStatus(IntEnum):
 class OutputFormat(Enum):
     '''Formats that command output can be written in.
 
-       HUMAN output is intended for people. When stdout is connected to
-       a terminal it may include progress bars or other interactive displays.
+       HUMAN output is intended for people. It may include status messages
+       or progress bars when the corresponding stream is connected to a terminal.
        Its output may change across versions of frit. Scripts and other
        tools should use one of the other formats. Key ordering may change
        in any format.'''
@@ -163,11 +165,11 @@ def get_output_format() -> OutputFormat:
 
 
 @contextmanager
-def processing_status(message: str, *, quiet: bool = False) -> Generator[None, None, None]:
+def processing_status(message: str, *, quiet: bool = False) -> Generator[Status | None, None, None]:
     '''Show a transient status on stderr for human output on a terminal.'''
     stderr = sys.stderr
     if quiet or get_output_format() is not OutputFormat.HUMAN or stderr is None or not stderr.isatty():
-        yield
+        yield None
         return
 
     console = Console(file=stderr, color_system=None if os.environ.get('NO_COLOR') else 'auto')
@@ -175,7 +177,7 @@ def processing_status(message: str, *, quiet: bool = False) -> Generator[None, N
         @contextmanager
         def patch_progress(stage: PatchStage) -> Generator[None, None, None]:
             previous = status.status
-            title = 'Checking for automatic patches' if stage == 'checking' else 'Patching ROM'
+            title = 'Detecting automatic patches' if stage == 'checking' else 'Applying Patch'
             # Supplying the spinner makes Rich refresh immediately.
             status.update(title, spinner='dots')
             try:
@@ -184,7 +186,7 @@ def processing_status(message: str, *, quiet: bool = False) -> Generator[None, N
                 status.update(previous, spinner='dots')
 
         with observe_patching(patch_progress):
-            yield
+            yield status
 
 
 def make_progress(stdout: TextIO, counter: ProgressColumn) -> Progress:

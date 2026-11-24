@@ -59,7 +59,7 @@ def extract(
     container = get_container(ctx, container_path, fmt, exclude_container_formats)
 
     try:
-        with processing_status('Extracting container'):
+        with processing_status('Extracting Container'):
             if container_path == input:
                 if isinstance(container, CompressedFile):
                     _extract_file(output, container.file_name, container.copy_to)

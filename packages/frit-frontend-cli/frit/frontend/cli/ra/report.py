@@ -26,7 +26,7 @@ from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..patch.util import EXCLUDE_PATCH_FORMATS
 from ..rom.util import EXCLUDE_ROM_FORMATS
 from ..util import autopatch_option, emit_output, get_config, get_executor
-lazy from ..util import OutputFormat, get_output_format, make_progress
+lazy from ..util import OutputFormat, get_output_format, make_progress, processing_status
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator, Sequence
@@ -54,11 +54,13 @@ def _describe(path: Path, _level: FormatMatch, formats: tuple[type[ROM], ...], o
 
 
 @contextmanager
-def _query_progress(roms: Sequence[_HashedROM]) -> Iterator[Iterable[_HashedROM]]:
+def _query_progress(roms: Sequence[_HashedROM], *, web: bool) -> Iterator[Iterable[_HashedROM]]:
     '''Track ROMs processed during database matching when human output goes to a terminal.'''
     stdout = sys.stdout
     if not roms or get_output_format() is not OutputFormat.HUMAN or stdout is None or not stdout.isatty():
-        yield roms
+        label = 'Querying RetroAchievements (web)' if web else 'Querying RetroAchievements (local)'
+        with processing_status(label, quiet=not roms):
+            yield roms
         return
 
     with make_progress(stdout, MofNCompleteColumn()) as display:
@@ -165,7 +167,7 @@ def report(
             raise ValueError(f'Local RetroAchievements database directory does not exist: {local_db}')
 
         result = run_scan(directory, scan, get_executor(), description='Scanning paths and hashing ROMs')
-        with _query_progress(sorted(result.items, key=lambda rom: rom[0])) as roms:
+        with _query_progress(sorted(result.items, key=lambda rom: rom[0]), web=remote is not None) as roms:
             rows, matched = _rows(roms, local_db, remote)
     except (FRITException, OSError, ValueError) as exc:
         raise click.ClickException(f'RetroAchievements report failed: {exc}') from exc

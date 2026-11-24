@@ -48,7 +48,7 @@ def auto_list(
        This searches for patches that would be used for automatic
        softpatching of INPUTFILE and prints a list of those patches in
        the order they would be applied.'''
-    with processing_status('Checking for automatic patches'):
+    with processing_status('Detecting automatic patches'):
         autopatches = get_autopatches(inputfile, exclude_patch_formats, skip_container_formats=exclude_container_formats)
     output = [str(x) for x in autopatches]
     emit_output(output)
@@ -93,13 +93,13 @@ def auto_apply(
        This uses the same logic as frit's automatic softpatching. You
        can list the patches that would be applied using the `patch auto
        list` command.'''
-    with processing_status('Checking for automatic patches'):
+    with processing_status('Detecting automatic patches'):
         candidates = get_autopatches(inputfile, exclude_patch_formats, skip_container_formats=exclude_container_formats)
     if not candidates:
         log_message(_LOGGER, logging.ERROR, f'No patches found for {inputfile}')
         ctx.exit(ExitStatus.NO_PATCHES)
 
-    with processing_status('Checking for automatic patches'), inputfile.open('rb') as infile:
+    with processing_status('Detecting automatic patches'), inputfile.open('rb') as infile:
         applied, result = apply_autopatches(
             inputfile,
             cast('ROBinaryFile', infile),
@@ -114,7 +114,7 @@ def auto_apply(
         ctx.exit(ExitStatus.PATCH_FAILED)
 
     try:
-        with processing_status('Writing patched ROM'), new_output(outputfile) as outfile:
+        with processing_status('Generating ROM'), new_output(outputfile) as outfile:
             copy_file_data(result, outfile)
     finally:
         result.close()

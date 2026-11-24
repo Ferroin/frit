@@ -67,11 +67,12 @@ def create(
     cls = get_creatable_patch(ctx, fmt)
     options = parse_generate_flags(cls, fmt, flags)
 
-    with processing_status('Reading ROM data'), inputfile.open('rb') as f1, outputfile.open('rb') as f2:
-        data = cls.generate(f1, f2, options)
+    with processing_status('Generating Patch'):
+        with inputfile.open('rb') as f1, outputfile.open('rb') as f2:
+            data = cls.generate(f1, f2, options)
 
-    with new_output(patchfile) as output:
-        write_all(output, data)
+        with new_output(patchfile) as output:
+            write_all(output, data)
 
 
 @click.command('convert')
@@ -136,10 +137,10 @@ def convert(
     options = parse_generate_flags(cls, fmt, flags)
     patch = get_patch(ctx, patchfile, sfmt, exclude_patch_formats)
 
-    with processing_status('Patching ROM'), inputfile.open('rb') as f:
-        patch = patch.with_source(f)
+    with processing_status('Generating Patch'):
+        with inputfile.open('rb') as f:
+            patch = patch.with_source(f)
+            data = cls.convert(patch, options)
 
-        data = cls.convert(patch, options)
-
-    with new_output(outputfile) as output:
-        write_all(output, data)
+        with new_output(outputfile) as output:
+            write_all(output, data)

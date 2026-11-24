@@ -22,9 +22,10 @@ ROM information, conversion, and filesystem commands support softpatching. Autom
 default. Use `--no-autopatch` to inspect the original image, and repeat `--patch FILE` to apply patches explicitly.
 `--patch-format FORMAT_ID` selects a supplied patch's format. Explicit patches still apply with `--no-autopatch`.
 
-For human output, commands that process individual ROMs show a spinner on stderr when it is a terminal.
-The status shows the stage in progress, such as checking for automatic patches, patching the ROM,
-detecting its format, or reading ROM data. Commands with a `--quiet` option suppress the spinner when it is set.
+For human output, commands show a transient status on stderr when stderr is connected to a terminal.
+The status reflects the operation in progress, such as loading plugins, detecting ROM formats, applying a patch,
+hashing a ROM, or generating a report. Version, help, and `rom fs cat` omit status messages, as do commands
+invoked with `--quiet`.
 
 ## Report on a directory of ROMs
 
@@ -145,7 +146,7 @@ or guarantee emulator compatibility. Arcade sets do not store NeoSD menu metadat
 Global options precede the command group, for example `frit --output-format json rom info game.nes`.
 `--output-format` accepts `human` (default), `yaml`, `json`, and `json-terse`.
 Human output displays structured data as trees and single values such as hashes as plain text.
-It may include progress bars or other interactive displays when stdout is connected to a terminal.
+It may include status messages on a terminal connected to stderr and progress bars on a terminal connected to stdout.
 Human output may change across versions, so scripts should select another format.
 YAML includes document markers, JSON is indented, and JSON-terse is compact. Mapping key order is not guaranteed.
 These three output modes use syntax highlighting when stdout is connected to a color terminal.
@@ -344,8 +345,8 @@ frit ra offline /path/to/ra_db --api-key YOUR_KEY
 `ra lookup` accepts all ROM loading, softpatching, and format exclusion options of `rom info`. It returns the
 `dat match` structure: `matched`, `matches`, and `errors`. Match records include game ID, achievements, leaderboards,
 points, hash details, and support status. No match returns `matched: false` with a successful exit status. Lookup
-failures return a nonzero status. With human output on a terminal, a progress bar shows when the command hashes
-the ROM and queries the database.
+failures return a nonzero status. With human output on a terminal, a spinner on stderr shows when the command hashes
+the ROM and whether it queries the local snapshot or the web API.
 
 `ra report DIRECTORY [REPORTFILE]` scans a directory recursively using the same ROM detection, archive handling,
 and softpatching options as `rom report`. The first column is the `path` relative to DIRECTORY, followed by

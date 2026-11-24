@@ -158,7 +158,7 @@ def match(
         log_message(_LOGGER, logging.ERROR, f'Failed to load DATs from {datpath}: {exc}')
         ctx.exit(ExitStatus.BAD_DAT)
 
-    with processing_status('Reading ROM data', quiet=quiet):
+    with processing_status('Hashing ROM', quiet=quiet):
         matches = collection.match(rom, minimum=MatchKind[min_match.upper()])
 
     if quiet:

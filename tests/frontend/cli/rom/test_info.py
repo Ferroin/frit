@@ -67,8 +67,10 @@ def test_rahash_unsupported(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
 
 
 @pytest.mark.parametrize(('terminal', 'output_format', 'options', 'expected'), (
-    (True, 'human', (), ('Detecting ROM format', 'Checking for automatic patches', 'Patching ROM', 'Reading ROM data')),
-    (True, 'human', ('--format', INES, '--no-autopatch'), ('Reading ROM data',)),
+    (True, 'human', (), (
+        'Loading plugins', 'Detecting ROM formats', 'Detecting automatic patches', 'Applying Patch', 'Reading ROM', 'Hashing ROM',
+    )),
+    (True, 'human', ('--format', INES, '--no-autopatch'), ('Loading plugins', 'Reading ROM', 'Hashing ROM')),
     (False, 'human', (), ()),
     (True, 'yaml', (), ()),
 ))
@@ -90,7 +92,7 @@ def test_info_status(
     path.with_suffix('.ips').write_bytes(IPSPatch.generate(BytesIO(original), BytesIO(modified)))
     result = CliRunner().invoke(CLI, ('--output-format', output_format, 'rom', 'info', *options, str(path)))
     assert result.exit_code == ExitStatus.SUCCESS, result.output
-    stages = ('Detecting ROM format', 'Checking for automatic patches', 'Patching ROM', 'Reading ROM data')
+    stages = ('Loading plugins', 'Detecting ROM formats', 'Detecting automatic patches', 'Applying Patch', 'Reading ROM', 'Hashing ROM')
     assert tuple(stage for stage in stages if stage in result.stderr) == expected
     assert all(stage not in result.stdout for stage in stages)
     assert '\x1b[32m' not in result.stderr

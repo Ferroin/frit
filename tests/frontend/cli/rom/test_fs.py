@@ -40,7 +40,7 @@ def rom(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, dict[str
     volume.add_root(2, dir_entry('EMPTY', attributes=0x10, cluster=volume.allocate(bytes(volume.cluster_size))))
     image = FATImage(BytesIO(bytes(volume.image)))
     parts: dict[str, ROMFSImage] = {'fs0': image, 'fs1': image}
-    monkeypatch.setattr(fs_module, 'get_rom', lambda *args: {**parts, 'data': object()})
+    monkeypatch.setattr(fs_module, 'get_rom', lambda *args, **kwargs: {**parts, 'data': object()})
     path = tmp_path / 'image.rom'
     path.touch()
     return path, parts
@@ -78,7 +78,7 @@ def test_stat(rom: tuple[Path, dict[str, ROMFSImage]], path: str, name: str, kin
 def test_cat(
     rom: tuple[Path, dict[str, ROMFSImage]], fmt: OutputFormat, terminal: bool, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    '''Cat MUST emit byte-exact binary data with piped stdout, even when stderr shows a status.'''
+    '''Cat MUST emit byte-exact binary data without status output.'''
     monkeypatch.setattr(_NamedTextIOWrapper, 'isatty', lambda stream: terminal and stream.name == '<stderr>')
     monkeypatch.setenv('TERM', 'xterm')
     monkeypatch.setenv('TTY_COMPATIBLE', '1')
@@ -86,7 +86,11 @@ def test_cat(
     result = CliRunner().invoke(CLI, ('--output-format', fmt.value, 'rom', 'fs', 'cat', str(rom[0]), 'fs0/FILE'))
     assert result.exit_code == 0, result.output
     assert result.stdout_bytes == b'\x00\xffraw\r\n'
-    assert ('Reading ROM data' in result.stderr) is (terminal and fmt is OutputFormat.HUMAN)
+    assert result.stderr == ''
+    result = CliRunner().invoke(CLI, ('--output-format', fmt.value, 'rom', '--', 'fs', '--', 'cat', str(rom[0]), 'fs0/FILE'))
+    assert result.exit_code == 0, result.output
+    assert result.stdout_bytes == b'\x00\xffraw\r\n'
+    assert result.stderr == ''
 
 
 @pytest.mark.parametrize('command, path, message', (
@@ -219,7 +223,7 @@ def test_cp_parent_symlink(rom: tuple[Path, dict[str, ROMFSImage]], tmp_path: Pa
 
 @pytest.fixture
 def linked(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    monkeypatch.setattr(fs_module, 'get_rom', lambda *args: {'fs0': MemoryImage(LINKED_TREE)})
+    monkeypatch.setattr(fs_module, 'get_rom', lambda *args, **kwargs: {'fs0': MemoryImage(LINKED_TREE)})
     path = tmp_path / 'linked.rom'
     path.touch()
     return path
@@ -356,7 +360,7 @@ def test_mount_options(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mounts: 
     '''Mount MUST accept the same ROM-loading options as the other filesystem commands.'''
     calls: list[tuple[object, ...]] = []
 
-    def get_rom(*args: object) -> dict[str, ROMFSImage]:
+    def get_rom(*args: object, **kwargs: object) -> dict[str, ROMFSImage]:
         calls.append(args[1:])
         return {}
 

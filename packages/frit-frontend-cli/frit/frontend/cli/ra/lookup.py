@@ -5,47 +5,24 @@
 
 import logging
 
-from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
-lazy import sys
 
 import click
 
-lazy from rich.progress import MofNCompleteColumn
-
 lazy from frit.core.types.exceptions import FRITException
-lazy from frit.dat.retroachievements.lookup import lookup as lookup_rom
+lazy from frit.dat.retroachievements.lookup import default_source, lookup as lookup_rom
 
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..patch.util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE
 from ..rom.util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE, get_rom
-from ..util import ExitStatus, autopatch_option, emit_output, get_config, log_message
-lazy from ..util import OutputFormat, get_output_format, make_progress
+from ..util import ExitStatus, autopatch_option, emit_output, get_config, log_message, processing_status
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator, Sequence
+    from collections.abc import Sequence
     from typing import Final
 
 _LOGGER: Final = logging.getLogger(__name__)
-
-
-@contextmanager
-def _lookup_progress() -> Iterator[Callable[[int], None] | None]:
-    '''Show the two lookup stages for human output on a terminal.'''
-    stdout = sys.stdout
-    if get_output_format() is not OutputFormat.HUMAN or stdout is None or not stdout.isatty():
-        yield None
-        return
-
-    with make_progress(stdout, MofNCompleteColumn()) as display:
-        task = display.add_task('Hashing ROM', total=2, visible=False)
-
-        def update(completed: int) -> None:
-            description = 'Hashing ROM' if completed == 0 else 'Querying RetroAchievements database'
-            display.update(task, completed=completed, description=description, visible=True, refresh=True)
-
-        yield update
 
 
 @click.command()
@@ -109,10 +86,17 @@ def lookup(
     config = get_config().retroachievements
     rom = get_rom(ctx, romfile, fmt, pfmt, patch, autopatch, exclude_rom_formats, exclude_patch_formats, exclude_container_formats)
     try:
-        with _lookup_progress() as progress:
+        source = default_source(config.local_db) if source is None else source
+        query = 'Querying RetroAchievements (local)' if source == 'local' else 'Querying RetroAchievements (web)'
+        with processing_status(query) as status:
+            def update(completed: int) -> None:
+                if status is not None and completed < 2:
+                    # Supplying the spinner refreshes the display immediately.
+                    status.update('Hashing ROM' if completed == 0 else query, spinner='dots')
+
             matches = lookup_rom(
                 rom, local_db=config.local_db, source=source, api_key=config.api_key if api_key is None else api_key,
-                connection_retries=3, progress=progress,
+                connection_retries=3, progress=update if status is not None else None,
             )
     except (FRITException, OSError, ValueError) as exc:
         log_message(_LOGGER, logging.ERROR, f'RetroAchievements lookup failed: {exc}')
