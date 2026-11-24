@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Hardware Target Game Database SMDB files.
+'''Hardware Target Game Database and EverDrive SMDB files.
 
    SMDB files describe the layout of a ROM pack, with one line for each
    file in it. Each line holds up to six tab-separated fields: the SHA-256
@@ -86,6 +86,7 @@ class SMDB(
     FileDatabase,
     name='Hardware Target Game Database SMDB',
     id='htgdb-smdb',
+    aliases=frozenset({'everdrive-smdb'}),
     file_extensions=frozenset({'.txt'}),
 ):
     '''An SMDB file from the Hardware Target Game Database, as described for the module.

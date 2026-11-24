@@ -716,11 +716,13 @@ and read by FRIT itself, and are not intended to be created by other tools.
 | [ares BML whole-ROM game manifest](./dat/ares_bml.md#ares-bml-whole-rom-game-manifest) | ✅ | ✅ | ❌ |
 | [BizHawk game database](./dat/bizhawk_gamedb.md#bizhawk-game-database) | ✅ | ✅ | ❌ |
 | [ClrMamePro DAT file](./dat/clrmamepro.md#clrmamepro-dat-file) | ✅ | ✅ | ❌ |
+| [DOSCenter DAT file](./dat/doscenter.md#doscenter-dat-file) | ⚠️ | ⚠️ | ❌ |
 | [FRIT DAT cache (internal)](./dat/frit_cache.md#frit-dat-cache) | ✅ | ✅ | ✅ |
 | [FRIT RetroAchievements snapshot (internal)](./dat/ra_json.md#retroachievements-snapshot) | ✅ | ✅ | ✅ |
-| [Hardware Target Game Database SMDB](./dat/smdb.md#hardware-target-game-database-smdb) | ✅ | ✅ | ❌ |
+| [Hardware Target Game Database and EverDrive SMDB](./dat/smdb.md#hardware-target-game-database-and-everdrive-smdb) | ✅ | ✅ | ❌ |
 | [libretro RDB database](./dat/libretro_rdb.md#libretro-rdb-database) | ⚠️ | ⚠️ | ❌ |
 | [Logiqx XML DAT file](./dat/logiqx.md#logiqx-xml-dat-file) | ✅ | ✅ | ❌ |
+| [openMSX XML software database](./dat/openmsx.md#openmsx-xml-software-database) | ✅ | ✅ | ❌ |
 
 ## Filename Parsing Formats
 

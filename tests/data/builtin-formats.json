@@ -157,6 +157,10 @@
     "clrmamepro-txt"
    ],
    [
+    "everdrive-smdb",
+    "htgdb-smdb"
+   ],
+   [
     "logiqx",
     "logiqx-xml"
    ]
@@ -168,7 +172,9 @@
    "ares-bml-whole-rom",
    "bizhawk-gamedb",
    "clrmamepro-txt",
+   "doscenter",
    "logiqx-xml",
+   "openmsx-xml",
    "frit-ra-json",
    "htgdb-smdb",
    "libretro-rdb"
@@ -180,6 +186,7 @@
    ],
    ".dat": [
     "clrmamepro-txt",
+    "doscenter",
     "logiqx-xml"
    ],
    ".json": [
@@ -192,10 +199,12 @@
    ".txt": [
     "bizhawk-gamedb",
     "clrmamepro-txt",
+    "doscenter",
     "htgdb-smdb"
    ],
    ".xml": [
-    "logiqx-xml"
+    "logiqx-xml",
+    "openmsx-xml"
    ]
   },
   "formats": [
@@ -204,7 +213,9 @@
    "ares-bml-whole-rom",
    "bizhawk-gamedb",
    "clrmamepro-txt",
+   "doscenter",
    "logiqx-xml",
+   "openmsx-xml",
    "frit-ra-json",
    "htgdb-smdb",
    "libretro-rdb"

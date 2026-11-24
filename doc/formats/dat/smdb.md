@@ -2,7 +2,7 @@
 
 This format is provided by the `smdb` plugin in the `frit.dat.formats` [plugin module](../../user/PLUGINS.md).
 
-## Hardware Target Game Database SMDB
+## Hardware Target Game Database and EverDrive SMDB
 
 - **Detect Support**: Yes
 - **Read Support**: Yes
@@ -11,7 +11,7 @@ This format is provided by the `smdb` plugin in the `frit.dat.formats` [plugin m
 - **File Extensions**: `.txt`
 - **Format ID**: `htgdb-smdb`
 
-SMDB files from the Hardware Target Game Database, which list the layout of a ROM pack with one line per file. Each line
+SMDB files from the Hardware Target Game Database and EverDrive Packs Lists Database list one file per line. Each line
 holds tab-separated SHA-256 hash, path, SHA-1 hash, MD5 hash, CRC32 hash, and size in bytes fields, of which only the
 SHA-256 hash and path are required, and any of the others may be empty. Detection requires the file to start with a
 complete line in this layout, optionally preceded by a byte order mark. A file matches fully when both its content and

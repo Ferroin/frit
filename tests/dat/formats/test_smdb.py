@@ -59,6 +59,7 @@ def test_metadata(tmp_path: Path) -> None:
     assert SMDB.META.id == 'htgdb-smdb'
     assert SMDB.META.file_extensions == {'.txt'}
     assert DATABASE_REGISTRY['htgdb-smdb'] is SMDB
+    assert DATABASE_REGISTRY['everdrive-smdb'] is SMDB
     assert database.name == 'System SMDB'
     assert database.metadata == DatabaseMetadata()
 

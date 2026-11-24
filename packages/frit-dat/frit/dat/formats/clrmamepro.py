@@ -167,6 +167,23 @@ def _entry(key: str, block: _Block) -> DatabaseEntry:
     )
 
 
+def _metadata(header: _Block) -> DatabaseMetadata:
+    fields, extra = _fields(header, _HEADER_FIELDS)
+
+    return DatabaseMetadata(
+        name=fields.get('name'),
+        description=fields.get('description'),
+        version=fields.get('version'),
+        date=fields.get('date'),
+        author=fields.get('author'),
+        homepage=fields.get('homepage'),
+        url=fields.get('url'),
+        comment=fields.get('comment'),
+        category=fields.get('category'),
+        extra=frozendict(extra),
+    )
+
+
 class ClrMameProDAT(
     FileDatabase,
     name='ClrMamePro DAT file',
@@ -210,20 +227,7 @@ class ClrMameProDAT(
             block = _parse(_tokens(_decode(data + file.read())), top=True, first=True)
 
         header = block[0][1] if block and block[0][0] == _HEADER_BLOCK and isinstance(block[0][1], list) else []
-        fields, extra = _fields(header, _HEADER_FIELDS)
-
-        return DatabaseMetadata(
-            name=fields.get('name'),
-            description=fields.get('description'),
-            version=fields.get('version'),
-            date=fields.get('date'),
-            author=fields.get('author'),
-            homepage=fields.get('homepage'),
-            url=fields.get('url'),
-            comment=fields.get('comment'),
-            category=fields.get('category'),
-            extra=frozendict(extra),
-        )
+        return _metadata(header)
 
     def _load_entries(self: Self, file: ROBinary) -> tuple[DatabaseEntry, ...]:
         return tuple(

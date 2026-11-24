@@ -145,7 +145,7 @@ def _entry(element: _Element) -> DatabaseEntry:
     )
 
 
-def _elements(file: ROBinary) -> Iterator[tuple[str, _Element]]:
+def _elements(file: ROBinary, root_tag: str = _ROOT) -> Iterator[tuple[str, _Element]]:
     '''Yield the start of the root element and the ends of its children.
 
        Children are cleared from the root as they are yielded, so that the
@@ -159,8 +159,8 @@ def _elements(file: ROBinary) -> Iterator[tuple[str, _Element]]:
                 depth += 1
 
                 if depth == 1:
-                    if element.tag != _ROOT:
-                        raise InvalidFormat(f'Root element is {element.tag}, not {_ROOT}')
+                    if element.tag != root_tag:
+                        raise InvalidFormat(f'Root element is {element.tag}, not {root_tag}')
 
                     root = element
                     yield event, element
