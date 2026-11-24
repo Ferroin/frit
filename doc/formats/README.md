@@ -170,6 +170,11 @@ verification status.
 
 ### Optical Media Formats
 
+To read a child CHD, keep its parent CHD in the same directory. This also works for files in the same directory inside
+an archive. FRIT looks for sibling CHDs by the parent digest recorded in the child’s header, so the parent can have any
+name ending in `.chd`. For a chain of child images, place the whole chain together. Conversions to CHD create standalone
+images.
+
 | Format | Detect | Read | Write | Filesystem Access | Verified Against Real Dumps |
 |:--- |:---:|:---:|:---:|:---:|:---:|
 | [3DO Interactive Multiplayer disc image in BIN/CUE format](./rom/threedo.md#3do-interactive-multiplayer-disc-image-in-bincue-format) | ✅ | ✅ | ✅ | ❌ | ❌ |

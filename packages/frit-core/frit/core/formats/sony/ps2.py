@@ -45,7 +45,7 @@ lazy from ._ciso import load_ciso
 lazy from .ps1 import _lookup, parse_boot_path, parse_system_config, serial_from_executable
 lazy from ...file import open_file
 lazy from ...rom.fs.iso9660 import ISO9660Image
-lazy from ...rom.optical.chd.content import open_chd
+lazy from ...rom.optical.chd.content import open_chd_file
 lazy from ...rom.optical.chd.dvd import CHDDVD
 lazy from ...types.exceptions import FRITException
 lazy from ...types.format import FormatMatch, InvalidFormat
@@ -462,13 +462,12 @@ class PlayStation2CHD(
 ):
     '''PlayStation 2 DVD-ROM disc images in MAME CHD format, as created by `chdman createdvd`.
 
-       Parent CHDs are not supported. Layer count is estimated from decoded size.'''
+       Layer count is estimated from decoded size.'''
     __slots__ = ()
 
     @classmethod
     def _load(cls: type[PlayStation2CHD], file: FileObjectInfo) -> DiscSource:
-        file.file.seek(0)
-        view = open_chd(file.file, name=file.path.name)
+        view = open_chd_file(file)
 
         if not isinstance(view, CHDDVD):
             raise ValueError('CHD is not a DVD-style PlayStation 2 image')
@@ -516,8 +515,7 @@ class PlayStation2CHDCD(
 ):
     '''PlayStation 2 CD-ROM disc images in MAME CHD format, as created by `chdman createcd`.
 
-       Parent CHDs are not supported. The `data` part is the track data as `chdman extractcd` would write it, with
-       one BIN file per track.'''
+       The `data` part is the track data as `chdman extractcd` would write it, with one BIN file per track.'''
     __slots__ = ()
 
     @classmethod

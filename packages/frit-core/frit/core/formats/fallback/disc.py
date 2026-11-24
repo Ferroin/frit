@@ -16,7 +16,6 @@ from ...rom.fs.iso9660 import ISO9660Image
 from ...rom.fs.udf import UDFImage
 from ...rom.hash import RANotSupported
 from ...rom.optical.base import (
-    CHD_MAGIC,
     OPTICAL_MEDIA_TYPES,
     CDUserData,
     ConcatenatedROMPart,
@@ -37,7 +36,7 @@ from ...types.exceptions import FRITException
 lazy from ...file import open_file
 lazy from ...rom.base import ROMFile, ROMMedia
 lazy from ...rom.optical.chd.cd import CHDCD
-lazy from ...rom.optical.chd.content import open_chd
+lazy from ...rom.optical.chd.content import CHDParentError, open_chd_file
 lazy from ...rom.optical.cue import HIGH_DENSITY_LBA, CUETrackType
 lazy from ...types.format import FormatMatch, InvalidFormat
 
@@ -48,7 +47,6 @@ if TYPE_CHECKING:
     from ...file import FileObjectInfo
     from ...file.patch import Patch
     from ...rom.base import ROMFSImage, ROMPart
-    from ...rom.optical.chd.dvd import CHDDVD
     from ...rom.optical.cue import CUETrack
     from ...types.file import ROBinary
     from ...types.info import InfoDict
@@ -124,19 +122,6 @@ def _regions(
         'single_density': tuple(parts[f'track{t.number:02}'] for t, lba in located if lba < HIGH_DENSITY_LBA),
         'high_density': tuple(parts[f'track{t.number:02}'] for t, lba in located if lba >= HIGH_DENSITY_LBA),
     })
-
-
-def _open_chd(file: FileObjectInfo) -> CHDCD | CHDDVD:
-    '''Open the CD, GD-ROM, or DVD in a CHD file opened by frit.core.file.open_file().
-
-       Raises ValueError, NotImplementedError, OSError, or a FRITException if it is not a CHD file holding one.'''
-    file.file.seek(0)
-
-    if file.file.read(len(CHD_MAGIC)) != CHD_MAGIC:
-        raise ValueError('File is not a CHD file')
-
-    file.file.seek(0)
-    return open_chd(file.file, name=file.path.name)
 
 
 def image_media(size: int) -> OpticalMedia | ROMMedia:
@@ -286,7 +271,7 @@ class GenericCHD(
     '''Disc images in MAME CHD format that do not match any more specific format.
 
        CHD files holding a CD or GD-ROM, as created by `chdman createcd`, or a DVD, as created by `chdman createdvd`,
-       match. CHD files with a parent CHD are not supported. For CDs and GD-ROMs, the `data` part is the track data
+       match. For CDs and GD-ROMs, the `data` part is the track data
        as `chdman extractcd` would write it, and tracks are exposed as described for GenericCUE. For DVDs, the `data`
        part is the disc data, and `track01` is the UDF or ISO 9660 filesystem it holds, checked in that order, or
        the disc data if it holds neither. The `data` part is also the data hashed by the standard hashes.
@@ -302,7 +287,7 @@ class GenericCHD(
         try:
             # The opened file backs the parts of the ROM, so it is not closed here.
             opened = open_file(path, skip_container_formats=skip_container_formats)
-            self.__view = _open_chd(opened)
+            self.__view = open_chd_file(opened)
         except _ERRORS as exc:
             raise InvalidFormat(f'{path} is not a CHD disc image: {exc}') from exc
 
@@ -350,9 +335,11 @@ class GenericCHD(
         try:
             if isinstance(file, Path):
                 with open_file(file, skip_container_formats=skip_container_formats) as opened:
-                    _open_chd(opened)
+                    open_chd_file(opened)
             else:
-                _open_chd(file)
+                open_chd_file(file)
+        except CHDParentError:
+            return FormatMatch.INVALID
         except _ERRORS:
             return FormatMatch.BAD_STRUCTURE
 

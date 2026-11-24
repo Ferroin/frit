@@ -6,23 +6,14 @@
 from typing import TYPE_CHECKING
 lazy from pathlib import Path
 
-from ...rom.optical.base import (
-    CHD_MAGIC,
-    OPTICAL_MEDIA_TYPES,
-    CDUserData,
-    ConcatenatedROMPart,
-    DiscSource,
-    OpticalMedia,
-    OpticalROM,
-    _OpticalROMMeta,
-)
+from ...rom.optical.base import OPTICAL_MEDIA_TYPES, CDUserData, ConcatenatedROMPart, DiscSource, OpticalMedia, OpticalROM, _OpticalROMMeta
 from ...rom.optical.cue import CUETrack, CUETrackType
 from ...types.exceptions import FRITException
 lazy from ...file import open_file
 lazy from ...rom.base import ROMFile, ROMFSDir, ROMFSFile, ROMFSImage
 lazy from ...rom.fs.iso9660 import ISO9660Image
 lazy from ...rom.fs.udf import UDFImage
-lazy from ...rom.optical.chd.content import open_chd
+lazy from ...rom.optical.chd.content import open_chd_file
 lazy from ...rom.optical.chd.dvd import CHDDVD
 lazy from ...types.format import FormatMatch, InvalidFormat
 
@@ -56,12 +47,7 @@ DATA_TRACK_TYPES: Final = MODE1_TRACK_TYPES | MODE2_TRACK_TYPES
 
 def load_dvd_chd(file: FileObjectInfo) -> DiscSource:
     '''Load a DVD-style CHD (`chdman createdvd`) as a single Mode 1 track DiscSource.'''
-    file.file.seek(0)
-    if file.file.read(len(CHD_MAGIC)) != CHD_MAGIC:
-        raise ValueError('File is not a CHD file')
-
-    file.file.seek(0)
-    view = open_chd(file.file, name=file.path.name)
+    view = open_chd_file(file)
 
     if not isinstance(view, CHDDVD):
         raise ValueError('CHD is not a DVD-style image')

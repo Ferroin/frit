@@ -8,6 +8,7 @@
    a view class accepting a CHDFile and a `name` keyword, and an entry here.
 '''
 
+from contextlib import ExitStack
 from typing import TYPE_CHECKING
 
 from .cd import CHDCD
@@ -22,11 +23,18 @@ from .file import (
     METADATA_GD_TRACK,
     METADATA_HARD_DISK,
     CHDFile,
+    read_header,
 )
+lazy from ....file import open_file
+lazy from ....file.node import FileBase
+lazy from ....types.exceptions import FRITException
 
 if TYPE_CHECKING:
+    from pathlib import Path
     from typing import Final
 
+    from .file import CHDHeader
+    from ....file import FileObjectInfo
     from ....types.file import ROBinary
 
 CONTENT_TYPES: Final = (
@@ -46,7 +54,90 @@ def open_chd(file: ROBinary, *, parent: CHDFile | None = None, name: str = 'CHD'
 
        The caller retains ownership of `file`. Raises NotImplementedError for
        recognized but unsupported content and ValueError otherwise.'''
-    chd = CHDFile(file, parent=parent)
+    return _content_view(CHDFile(file, parent=parent), name)
+
+
+class CHDParentError(ValueError):
+    '''A CHD parent could not be resolved.'''
+
+
+def open_chd_file(file: FileObjectInfo, *, parent_path: Path | None = None) -> CHDCD | CHDDVD:
+    '''Open a CHD from frit.core.file.open_file(), resolving its parents.
+
+       Scan sibling CHDs in the same directory or archive directory for
+       the parent digests in the header. If `parent_path` is given, use
+       that file as the immediate parent and look for its ancestors among
+       its own siblings. A missing or cyclic parent chain or a mismatched
+       explicit parent raises CHDParentError.
+
+       The caller retains ownership of `file`. The returned view retains
+       the streams opened for the parent chain for lazy reads.'''
+    header = read_header(file.file)
+    chd = _load_chd(file, header, frozenset(), parent_path=parent_path)
+    return _content_view(chd, file.path.name)
+
+
+def _load_chd(
+    file: FileObjectInfo,
+    header: CHDHeader,
+    ancestors: frozenset[Path],
+    *,
+    parent_path: Path | None = None,
+) -> CHDFile:
+    if not header.has_parent:
+        return CHDFile(file.file)
+
+    ancestors = ancestors | {file.path}
+    skip = file.node.skip_container_formats
+    if parent_path is not None:
+        with ExitStack() as stack:
+            try:
+                parent = stack.enter_context(open_file(parent_path, skip_container_formats=skip))
+                parent_header = read_header(parent.file)
+            except (FRITException, NotImplementedError, OSError, ValueError) as exc:
+                raise CHDParentError(f'Cannot open CHD parent {parent_path} for {file.path}') from exc
+            if not header.matches_parent(parent_header):
+                raise CHDParentError(f'CHD parent {parent_path} does not match {file.path}')
+            if parent.path in ancestors:
+                raise CHDParentError(f'CHD parent chain is cyclic at {parent.path}')
+            chd = CHDFile(file.file, parent=_load_chd(parent, parent_header, ancestors))
+            stack.pop_all()
+            return chd
+
+    digests = ', '.join(digest.hex() for digest in (header.parent_sha1, header.parent_md5) if digest is not None)
+    if not digests:
+        raise CHDParentError(f'CHD {file.path} requires a parent and has no parent digest')
+
+    chain_error = None
+    for node in sorted(file.node.parent.children):
+        if not isinstance(node, FileBase) or node.path == file.path or not node.file_name.lower().endswith('.chd'):
+            continue
+        with ExitStack() as stack:
+            try:
+                parent = stack.enter_context(open_file(node.path, skip_container_formats=skip))
+                parent_header = read_header(parent.file)
+            except (FRITException, NotImplementedError, OSError, ValueError):
+                continue
+            if not header.matches_parent(parent_header):
+                continue
+            if parent.path in ancestors:
+                chain_error = CHDParentError(f'CHD parent chain is cyclic at {parent.path}')
+                continue
+            try:
+                parent_chd = _load_chd(parent, parent_header, ancestors)
+            except CHDParentError as exc:
+                chain_error = exc
+                continue
+            chd = CHDFile(file.file, parent=parent_chd)
+            stack.pop_all()
+            return chd
+
+    if chain_error is not None:
+        raise chain_error
+    raise CHDParentError(f'CHD {file.path} requires a parent ({digests}). No matching sibling CHD was found.')
+
+
+def _content_view(chd: CHDFile, name: str) -> CHDCD | CHDDVD:
     tags = {entry.tag for entry in chd.metadata}
     for content_tags, view in CONTENT_TYPES:
         if tags & content_tags:

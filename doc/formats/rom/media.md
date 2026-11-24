@@ -46,7 +46,7 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 - **Read Support**: Conditional
 - **Write Support**: Yes
 - **Filesystem Access**: Yes
-- **Conditions**: Parent CHDs are not currently supported.
+- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required for child images.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -57,15 +57,13 @@ Detection requires a DVD-style CHD (`chdman createdvd`) within dual-layer BD-ROM
 filesystem with valid `BDMV/index.bdmv` and `BDMV/MovieObject.bdmv` files. The layer count is estimated from the decoded
 image size.
 
-Parent CHDs are not currently supported.
-
 ### BD-Video Disc Image (CD-style CHD)
 
 - **Detect Support**: Conditional
 - **Read Support**: Conditional
 - **Write Support**: No
 - **Filesystem Access**: Yes
-- **Conditions**: Parent CHDs are not currently supported.
+- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required for child images.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -74,8 +72,6 @@ Parent CHDs are not currently supported.
 
 Detection requires a CD-style CHD (`chdman createcd`) with a single Mode 1 data track containing a BD-Video filesystem.
 Detection, size constraints, and layer estimation are the same as for BIN/CUE.
-
-Parent CHDs are not currently supported.
 
 ### BD-Video Disc Image (ISO)
 
@@ -182,7 +178,7 @@ The Nero footer and metadata are excluded from the disc data.
 - **Read Support**: Conditional
 - **Write Support**: Yes
 - **Filesystem Access**: Not Applicable
-- **Conditions**: Parent CHDs are not currently supported.
+- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required for child images.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -191,8 +187,6 @@ The Nero footer and metadata are excluded from the disc data.
   `media-audio-cd-toc`
 
 Detection requires a CD-style CHD (`chdman createcd`) whose tracks are all `AUDIO` tracks without subcode data.
-
-Parent CHDs are not currently supported.
 
 ### CD+EG Disc Image (BIN/CUE)
 
@@ -284,7 +278,7 @@ to distinguish CD+G and CD+EG.
 - **Read Support**: Conditional
 - **Write Support**: Yes
 - **Filesystem Access**: Not Applicable
-- **Conditions**: Parent CHDs are not currently supported.
+- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required for child images.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -293,8 +287,6 @@ to distinguish CD+G and CD+EG.
 
 Detection requires a CD-style CHD (`chdman createcd`) whose tracks are all `AUDIO` tracks, with at least one track
 carrying R-W subcode data containing Extended Graphics (Mode 2) packs.
-
-Parent CHDs are not currently supported.
 
 ### CD+G Disc Image (BIN/CUE)
 
@@ -386,7 +378,7 @@ to distinguish CD+G and CD+EG.
 - **Read Support**: Conditional
 - **Write Support**: Yes
 - **Filesystem Access**: Not Applicable
-- **Conditions**: Parent CHDs are not currently supported.
+- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required for child images.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -395,8 +387,6 @@ to distinguish CD+G and CD+EG.
 
 Detection requires a CD-style CHD (`chdman createcd`) whose tracks are all `AUDIO` tracks, with at least one track
 carrying R-W subcode data and no Extended Graphics (Mode 2) packs.
-
-Parent CHDs are not currently supported.
 
 ### Enhanced CD Disc Image (BIN/CUE)
 
@@ -488,7 +478,7 @@ The Nero footer and metadata are excluded from the disc data.
 - **Read Support**: Conditional
 - **Write Support**: Yes
 - **Filesystem Access**: Yes
-- **Conditions**: Parent CHDs are not currently supported.
+- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required for child images.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -498,8 +488,6 @@ The Nero footer and metadata are excluded from the disc data.
 
 Detection requires a CD-style CHD (`chdman createcd`) with one or more `AUDIO` tracks followed by exactly one data
 track. Filesystem handling is the same as for BIN/CUE.
-
-Parent CHDs are not currently supported.
 
 ### Photo CD Disc Image (BIN/CUE)
 
@@ -590,7 +578,7 @@ The Nero footer and metadata are excluded from the disc data.
 - **Read Support**: Conditional
 - **Write Support**: Yes
 - **Filesystem Access**: Yes
-- **Conditions**: Parent CHDs are not currently supported.
+- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required for child images.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -599,8 +587,6 @@ The Nero footer and metadata are excluded from the disc data.
 
 Detection requires a CD-style CHD (`chdman createcd`) matching the same track and ISO 9660 filesystem layout as Photo CD
 BIN/CUE images.
-
-Parent CHDs are not currently supported.
 
 ### Super Video CD Disc Image (BIN/CUE)
 
@@ -691,7 +677,7 @@ The Nero footer and metadata are excluded from the disc data.
 - **Read Support**: Conditional
 - **Write Support**: Yes
 - **Filesystem Access**: Yes
-- **Conditions**: Parent CHDs are not currently supported.
+- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required for child images.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -700,8 +686,6 @@ The Nero footer and metadata are excluded from the disc data.
 
 Detection requires a CD-style CHD (`chdman createcd`) matching the same track and ISO 9660 filesystem layout as Super
 Video CD BIN/CUE images.
-
-Parent CHDs are not currently supported.
 
 ### Video CD Disc Image (BIN/CUE)
 
@@ -792,7 +776,7 @@ The Nero footer and metadata are excluded from the disc data.
 - **Read Support**: Conditional
 - **Write Support**: Yes
 - **Filesystem Access**: Yes
-- **Conditions**: Parent CHDs are not currently supported.
+- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required for child images.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -801,8 +785,6 @@ The Nero footer and metadata are excluded from the disc data.
 
 Detection requires a CD-style CHD (`chdman createcd`) matching the same track and ISO 9660 filesystem layout as Video CD
 BIN/CUE images.
-
-Parent CHDs are not currently supported.
 
 ## `media_dvd` plugin
 
@@ -845,7 +827,7 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 - **Read Support**: Conditional
 - **Write Support**: Yes
 - **Filesystem Access**: Yes
-- **Conditions**: Parent CHDs are not currently supported.
+- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required for child images.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -856,15 +838,13 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 Detection requires a DVD-style CHD (`chdman createdvd`) within dual-layer DVD-ROM capacity containing a DVD Video
 filesystem. Detection, parsed regions, size constraints, and layer estimation are the same as for BIN/CUE.
 
-Parent CHDs are not currently supported.
-
 ### DVD Video Disc Image (CD-style CHD)
 
 - **Detect Support**: Conditional
 - **Read Support**: Conditional
 - **Write Support**: No
 - **Filesystem Access**: Yes
-- **Conditions**: Parent CHDs are not currently supported.
+- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required for child images.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -873,8 +853,6 @@ Parent CHDs are not currently supported.
 
 Detection requires a CD-style CHD (`chdman createcd`) with a single Mode 1 data track containing a DVD Video filesystem.
 Detection, parsed regions, size constraints, and layer estimation are the same as for BIN/CUE.
-
-Parent CHDs are not currently supported.
 
 ### DVD Video Disc Image (ISO)
 
@@ -985,7 +963,7 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 - **Read Support**: Conditional
 - **Write Support**: Yes
 - **Filesystem Access**: Not Applicable
-- **Conditions**: Parent CHDs are not currently supported.
+- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required for child images.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -995,15 +973,13 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 Detection requires a DVD-style CHD (`chdman createdvd`) within dual-layer DVD-ROM capacity containing the `SACD_TOC`
 Master TOC signature at LBA 510.
 
-Parent CHDs are not currently supported.
-
 ### Super Audio CD Disc Image (CD-style CHD)
 
 - **Detect Support**: Conditional
 - **Read Support**: Conditional
 - **Write Support**: Yes
 - **Filesystem Access**: Not Applicable
-- **Conditions**: Parent CHDs are not currently supported.
+- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required for child images.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -1012,8 +988,6 @@ Parent CHDs are not currently supported.
 
 Detection requires a CD-style CHD (`chdman createcd`) with a single Mode 1 data track containing the `SACD_TOC` Master
 TOC signature at LBA 510.
-
-Parent CHDs are not currently supported.
 
 ### Super Audio CD Disc Image (ISO)
 
@@ -1070,7 +1044,7 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 - **Read Support**: Conditional
 - **Write Support**: Yes
 - **Filesystem Access**: Yes
-- **Conditions**: Parent CHDs are not currently supported.
+- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required for child images.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -1080,15 +1054,13 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 Detection requires a DVD-style CHD (`chdman createdvd`) within dual-layer UMD capacity containing a UMD Video
 filesystem. Detection, parsed fields, size constraints, and layer estimation are the same as for BIN/CUE.
 
-Parent CHDs are not currently supported.
-
 ### UMD Video Disc Image (CD-style CHD)
 
 - **Detect Support**: Conditional
 - **Read Support**: Conditional
 - **Write Support**: No
 - **Filesystem Access**: Yes
-- **Conditions**: Parent CHDs are not currently supported.
+- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required for child images.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -1097,8 +1069,6 @@ Parent CHDs are not currently supported.
 
 Detection requires a CD-style CHD (`chdman createcd`) with a single Mode 1 data track containing a UMD Video filesystem.
 Detection, parsed fields, size constraints, and layer estimation are the same as for BIN/CUE.
-
-Parent CHDs are not currently supported.
 
 ### UMD Video Disc Image (ISO)
 

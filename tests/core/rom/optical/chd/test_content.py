@@ -9,20 +9,28 @@
 '''
 
 from typing import TYPE_CHECKING
+lazy import hashlib
+lazy import zipfile
+
 lazy from io import BytesIO
 
 import pytest
 
+lazy from frit.core.file import open_file
+lazy from frit.core.formats.fallback.disc import GenericCHD, GenericCUE
+lazy from frit.core.formats.media.cd import AudioCDCHD
 lazy from frit.core.rom.optical.chd.cd import CHDCD
-lazy from frit.core.rom.optical.chd.content import open_chd
+lazy from frit.core.rom.optical.chd.content import CHDParentError, open_chd, open_chd_file
 lazy from frit.core.rom.optical.chd.dvd import CHDDVD
+lazy from frit.core.types.format import FormatMatch, InvalidFormat
 
-lazy from .builder import LegacyHunk, build_legacy, chgd, cht2
+lazy from .builder import CHILD_SHA1, LegacyHunk, build_legacy, build_v5_uncompressed, chgd, cht2
 
 pytestmark = pytest.mark.usefixtures('chd_backend')
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from pathlib import Path
     from typing import BinaryIO
 
 
@@ -53,3 +61,67 @@ def test_unsupported(tag: bytes) -> None:
 def test_unrecognized() -> None:
     with pytest.raises(ValueError, match='Unrecognized'):
         open_chd(chd_with(b'NOPE'))
+
+
+def test_dvd_parent_lookup(
+    chd_fixture: Callable[[str], BinaryIO], tmp_path: Path,
+) -> None:
+    child = tmp_path / 'child.chd'
+    child.write_bytes(chd_fixture('dvd-child').read())
+    wrong = tmp_path / 'a-wrong.chd'
+    wrong.write_bytes(chd_fixture('dvd-none').read())
+
+    assert GenericCHD.file_match(child) is FormatMatch.INVALID
+    with pytest.raises(InvalidFormat, match='requires a parent'):
+        GenericCHD(child)
+    with open_file(child) as opened, pytest.raises(CHDParentError, match='does not match'):
+        open_chd_file(opened, parent_path=wrong)
+
+    directory = tmp_path / 'other'
+    directory.mkdir()
+    parent = directory / 'renamed.CHD'
+    parent.write_bytes(chd_fixture('dvd-parent').read())
+    with open_file(child) as opened:
+        dvd = open_chd_file(opened, parent_path=parent)
+        assert isinstance(dvd, CHDDVD)
+        assert hashlib.sha1(dvd.read(), usedforsecurity=False).hexdigest() == CHILD_SHA1
+
+    parent.rename(tmp_path / parent.name)
+    assert GenericCHD.file_match(child) is FormatMatch.FULL_MATCH
+    rom = GenericCHD(child)
+    assert hashlib.sha1(rom['data'].read(), usedforsecurity=False).hexdigest() == CHILD_SHA1
+
+
+def test_cd_parent_chain_in_archive(tmp_path: Path) -> None:
+    hunk_size = 4 * 2448
+    frames = (b'\x42' * 2352 + bytes(96)) * 4
+    root_sha1 = b'\x11' * 20
+    middle_sha1 = b'\x22' * 20
+    metadata = [cht2(1, 'AUDIO', 4)]
+    root = bytearray(build_v5_uncompressed(hunk_bytes=hunk_size, blocks=[1], data=frames, metadata=metadata))
+    root[84:104] = root_sha1
+    middle = bytearray(build_v5_uncompressed(hunk_bytes=hunk_size, blocks=[0], data=b'', parent_sha1=root_sha1, metadata=metadata))
+    middle[84:104] = middle_sha1
+    child = build_v5_uncompressed(hunk_bytes=hunk_size, blocks=[0], data=b'', parent_sha1=middle_sha1, metadata=metadata)
+    archive = tmp_path / 'discs.zip'
+    with zipfile.ZipFile(archive, 'w') as output:
+        output.writestr('set/root.chd', root)
+        output.writestr('set/middle.chd', middle)
+        output.writestr('set/child.chd', child)
+
+    source = archive / 'set/child.chd'
+    assert AudioCDCHD.file_match(source) is FormatMatch.FULL_MATCH
+    rom = GenericCHD(source)
+    expected = b'\x42' * (4 * 2352)
+    assert rom['data'].read() == expected
+    cue = tmp_path / 'extracted.cue'
+    GenericCUE.convert(rom, cue)
+    assert GenericCUE(cue)['data'].read() == expected
+
+    root[104:124] = middle_sha1
+    with zipfile.ZipFile(archive, 'w') as output:
+        output.writestr('set/root.chd', root)
+        output.writestr('set/middle.chd', middle)
+        output.writestr('set/child.chd', child)
+    with open_file(source) as opened, pytest.raises(CHDParentError, match='cyclic'):
+        open_chd_file(opened)

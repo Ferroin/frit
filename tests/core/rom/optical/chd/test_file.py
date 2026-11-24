@@ -216,6 +216,18 @@ def test_v5_parent_codes() -> None:
         without.read_hunk(0)
 
 
+def test_parent_hunk_padding_and_bounds() -> None:
+    built = bytearray(build_legacy(4, hunk_bytes=HUNK, hunks=[plain(B)], logical_bytes=HUNK // 2))
+    built[0x30:0x44] = PARENT_SHA1
+    parent = CHDFile(BytesIO(built))
+    child = v5([V5Hunk(code=6, value=0), V5Hunk(code=6, value=1)], [6, 6], parent=parent, parent_sha1=PARENT_SHA1)
+
+    assert parent.read_logical(0, HUNK) == B[:HUNK // 2]
+    assert child.read_logical(0, HUNK) == B
+    with pytest.raises(ValueError, match='beyond the parent image'):
+        child.read_logical(HUNK, HUNK)
+
+
 @pytest.mark.parametrize('hunks, symbols, kwargs, message', [
     ([zhunk(A)], [0], {'map_crc': 0}, 'Corrupt CHD map'),
     ([zhunk(A, 1)], [1], {}, 'undefined codec'),

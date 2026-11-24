@@ -92,7 +92,7 @@ The Nero footer and metadata are excluded from the disc data.
 - **Read Support**: Conditional
 - **Write Support**: Yes
 - **Filesystem Access**: No
-- **Conditions**: Parent CHDs are not currently supported.
+- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required for child images.
 - **Verified Against Real Dumps**: Yes
 - **Detection**: ISO 9660 startup file
 - **File Extensions**: `.chd`
@@ -101,8 +101,6 @@ The Nero footer and metadata are excluded from the disc data.
   `snk-neo-geo-cd-toc`
 
 Requires an ISO 9660 filesystem in Mode 1 track 1 with an `IPL.TXT` file in its root directory.
-
-Parent CHDs are not currently supported.
 
 ## `snk_neosd` plugin
 

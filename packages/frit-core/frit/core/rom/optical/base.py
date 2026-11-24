@@ -26,7 +26,7 @@ from ..hash import DeferredHash, FullHash
 lazy from .ccd import CCDImage
 lazy from .cdi import read_cdi
 lazy from .chd.cd import CHDCD
-lazy from .chd.content import open_chd
+lazy from .chd.content import open_chd_file
 lazy from .gdi import GDISheet
 lazy from .mds import MDS_SIGNATURE, MDSDescriptor
 lazy from .nrg import read_nrg
@@ -1060,18 +1060,15 @@ def load_cdi(file: FileObjectInfo, *, gd_rom: bool = False) -> DiscSource:
 def load_chd(file: FileObjectInfo, *, gd_rom: bool = False) -> DiscSource:
     '''Load the tracks of a CD image in MAME CHD format, as created by `chdman createcd`, or of a GD-ROM image if `gd_rom`.
 
-       CHD files with a parent CHD are not supported. The files of the source are the track data as `chdman
-       extractcd` would write it, with one BIN file per track.
+       The files of the source are the track data as `chdman extractcd` would write it, with one BIN file per track.
 
        Raises ValueError, KeyError, NotImplementedError, OSError, or a FRITException if the file is not a CHD file
        containing a CD, or a GD-ROM if `gd_rom`.'''
     file.file.seek(0)
-
     if file.file.read(len(CHD_MAGIC)) != CHD_MAGIC:
         raise ValueError('File is not a CHD file')
 
-    file.file.seek(0)
-    view = open_chd(file.file, name=file.path.name)
+    view = open_chd_file(file)
 
     if not isinstance(view, CHDCD) or view.gd_rom is not gd_rom:
         raise ValueError(f'CHD file does not contain a {"GD-ROM" if gd_rom else "CD"}')

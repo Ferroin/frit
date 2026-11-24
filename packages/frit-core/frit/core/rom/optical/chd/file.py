@@ -168,6 +168,13 @@ class CHDHeader(ABC):
     def has_parent(self: Self) -> bool:
         return any(self.parent_sha1 or b'') or any(self.parent_md5 or b'')
 
+    def matches_parent(self: Self, parent: CHDHeader) -> bool:
+        '''Return whether all recorded parent digests match the candidate header.'''
+        return (
+            (self.parent_sha1 is None or self.parent_sha1 == parent.sha1)
+            and (self.parent_md5 is None or self.parent_md5 == parent.md5)
+        )
+
 
 def _nonzero(value: bytes) -> bytes | None:
     return value if any(value) else None
@@ -504,9 +511,7 @@ class CHDFile:
         if self._header.has_parent:
             if parent is None:
                 raise ValueError('CHD requires a parent')
-            if self._header.parent_sha1 is not None and parent.header.sha1 != self._header.parent_sha1:
-                raise ValueError('CHD parent does not match')
-            if self._header.parent_md5 is not None and parent.header.md5 != self._header.parent_md5:
+            if not self._header.matches_parent(parent.header):
                 raise ValueError('CHD parent does not match')
         self._parent = parent if self._header.has_parent else None
         self._codecs = tuple(map(lambda tag: get_codec(tag, self._header.hunk_bytes), self._header.codecs))
@@ -596,8 +601,11 @@ class CHDFile:
             case HunkStorage.PARENT:
                 if self._parent is None:
                     raise ValueError('CHD parent hunk referenced without a parent')
+                parent_size = len(self._parent.hunk_map) * self._parent.header.hunk_bytes
+                if entry.offset + size > parent_size:
+                    raise ValueError('CHD parent hunk extends beyond the parent image')
                 # Whether a partial read of the parent is complete is not known, so it is never treated as complete.
-                return self._parent.read_logical(entry.offset, size, partial=partial), not partial
+                return self._parent._read_range(entry.offset, size, partial=partial), not partial
             case HunkStorage.UNALLOCATED:
                 return bytes(size), True
             case _:
@@ -625,6 +633,10 @@ class CHDFile:
            Reads are truncated at the end of the logical data. If `partial` is
            set, hunks are read as for read_hunk() with `partial` set.'''
         size = max(0, min(size, self._header.logical_bytes - offset))
+        return self._read_range(offset, size, partial=partial)
+
+    def _read_range(self: Self, offset: int, size: int, *, partial: bool) -> bytes:
+        '''Read a range within the allocated hunks, including final-hunk padding.'''
         hunk_bytes = self._header.hunk_bytes
         last = (offset + size - 1) // hunk_bytes
         decoded = self._read_native(offset // hunk_bytes, last) if size else {}

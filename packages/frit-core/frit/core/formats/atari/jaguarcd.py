@@ -26,7 +26,7 @@ from ...rom.optical.base import (
 from ...rom.optical.convert import optical_converter
 lazy from ...file import FileObjectInfo, open_file
 lazy from ...rom.optical.chd.cd import CHDCD
-lazy from ...rom.optical.chd.content import open_chd
+lazy from ...rom.optical.chd.content import open_chd_file
 lazy from ...rom.optical.cue import CUETrackType
 lazy from ...types.exceptions import FRITException
 lazy from ...types.format import FormatMatch, InvalidFormat
@@ -339,7 +339,7 @@ class AtariJaguarCDCHD(
 
     @classmethod
     def _load(cls: type[AtariJaguarCDCHD], file: FileObjectInfo) -> DiscSource | CHDCD:
-        chd = open_chd(file.file)
+        chd = open_chd_file(file)
 
         if not isinstance(chd, CHDCD):
             raise InvalidFormat('Jaguar CD CHD images must be CD-ROM CHD images')

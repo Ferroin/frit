@@ -336,15 +336,15 @@ def test_image_filesystem(fixture: str | None, expected: type | None, get_test_d
     assert (result is None) if expected is None else isinstance(result, expected)
 
 
-@pytest.mark.parametrize('fixture, name', (
-    ('chd-dvd-child.chd', 'child.chd'),
-    ('iso9660-plain.iso', 'image.chd'),
+@pytest.mark.parametrize('fixture, name, expected', (
+    ('chd-dvd-child.chd', 'child.chd', 'INVALID'),
+    ('iso9660-plain.iso', 'image.chd', 'BAD_STRUCTURE'),
 ))
-def test_chd_invalid(fixture: str, name: str, get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
-    '''Files that are not CHD files, or that need a parent CHD, MUST be rejected.'''
+def test_chd_invalid(fixture: str, name: str, expected: str, get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''Non-CHD files and CHDs with missing parents MUST be rejected.'''
     path = _copy(get_test_data, tmp_path, fixture, name)
 
-    assert GenericCHD.file_match(path) is FormatMatch.BAD_STRUCTURE
+    assert GenericCHD.file_match(path) is FormatMatch[expected]
     with pytest.raises(InvalidFormat):
         GenericCHD(path)
 

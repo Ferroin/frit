@@ -820,7 +820,7 @@ class PlayStationCHD(
 ):
     '''PlayStation disc images in MAME CHD format, as created by `chdman createcd`.
 
-       CHD files with a parent CHD are not supported. The `data` part is the track data as `chdman extractcd`
+       The `data` part is the track data as `chdman extractcd`
        would write it, with one BIN file per track.'''
     __slots__ = ()
 

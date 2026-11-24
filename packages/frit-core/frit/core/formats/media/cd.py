@@ -14,7 +14,6 @@ from .._platform import Platform
 from ...rom.base import CompoundROMFormat, ROMFile
 from ...rom.hash import RANotSupported
 from ...rom.optical.base import (
-    CHD_MAGIC,
     CDUserData,
     ConcatenatedROMPart,
     DiscSource,
@@ -37,7 +36,7 @@ lazy from ...rom.fs.iso9660 import ISO9660Image
 lazy from ...rom.fs.udf import UDFImage
 lazy from ...rom.optical.chd.cd import CHDCD
 lazy from ...rom.optical.chd.codec import CD_FRAME_SIZE, CD_SECTOR_SIZE, CD_SUBCODE_SIZE
-lazy from ...rom.optical.chd.content import open_chd
+lazy from ...rom.optical.chd.content import open_chd_file
 lazy from ...rom.optical.gcwii import BlockStream
 lazy from ...rom.optical.mds import InterleavedTrack
 lazy from ...types.format import FormatMatch, InvalidFormat
@@ -65,12 +64,7 @@ _PCD_TRACK_TYPES: Final = DATA_TRACK_TYPES | frozenset((CUETrackType.AUDIO,))
 
 def _load_cd_chd(file: FileObjectInfo) -> tuple[DiscSource, frozendict[int, ROBinary]]:
     '''Load a CD-style CHD (`chdman createcd`), returning its DiscSource and subcode streams.'''
-    file.file.seek(0)
-    if file.file.read(len(CHD_MAGIC)) != CHD_MAGIC:
-        raise ValueError('File is not a CHD file')
-
-    file.file.seek(0)
-    view = open_chd(file.file, name=file.path.name)
+    view = open_chd_file(file)
 
     if not isinstance(view, CHDCD) or view.gd_rom:
         raise ValueError('CHD file does not contain a CD')

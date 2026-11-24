@@ -41,7 +41,7 @@ lazy from ._pbp import BlockImage, block_disc_source, raw_part, read_at, section
 lazy from ..._psp_plugin import npdrm_keys
 lazy from ...file import open_file
 lazy from ...rom.fs.iso9660 import ISO9660Image
-lazy from ...rom.optical.chd.content import open_chd
+lazy from ...rom.optical.chd.content import open_chd_file
 lazy from ...rom.optical.chd.dvd import CHDDVD
 lazy from ...rom.optical.convert import open_output
 lazy from ...rom.optical.cue import CUETrack, CUETrackType
@@ -365,13 +365,12 @@ class PSPCHD(
     media_types=(OpticalMedia.UMD_SL, OpticalMedia.UMD_DL), ra_hash=RAPSPHash, lr_crc=LibRetroSerial,
     converter=optical_converter('chd-dvd', 'sony-playstation-portable', 'chd-cd', 'cso', 'iso', 'npdrm', 'pbp', 'zso', plugin_id='sony_psp'),
 ):
-    '''PSP game UMD in DVD-style CHD format (`chdman createdvd`). Parent CHDs are unsupported.'''
+    '''PSP game UMD in DVD-style CHD format (`chdman createdvd`).'''
     __slots__ = ()
 
     @classmethod
     def _load(cls: type[PSPCHD], file: FileObjectInfo) -> DiscSource:
-        file.file.seek(0)
-        view = open_chd(file.file, name=file.path.name)
+        view = open_chd_file(file)
 
         if not isinstance(view, CHDDVD):
             raise ValueError('CHD is not a DVD-style UMD image')

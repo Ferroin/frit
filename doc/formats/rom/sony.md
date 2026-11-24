@@ -102,7 +102,7 @@ The Nero footer and metadata are excluded from the disc data.
 - **Read Support**: Conditional
 - **Write Support**: Yes
 - **Filesystem Access**: Yes
-- **Conditions**: Parent CHDs are not currently supported.
+- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required for child images.
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -113,8 +113,6 @@ The Nero footer and metadata are excluded from the disc data.
 Detection requires that track 1 is a Mode 2 data track containing an ISO 9660 filesystem image, which must contain
 either a SYSTEM.CNF file pointing at a valid PS-X executable or a PS-X executable named PSX.EXE. Filename structure,
 SYSTEM.CNF fields, and header fields from the boot executable are parsed.
-
-Parent CHDs are not currently supported.
 
 ### Sony PlayStation disc image in Error Code Modeler (ECM) format
 
@@ -300,7 +298,7 @@ from size; CD-ROM images in ISO format are reported as single-layer DVD-ROMs.
 - **Read Support**: Conditional
 - **Write Support**: Yes
 - **Filesystem Access**: Yes
-- **Conditions**: Parent CHDs are not currently supported.
+- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required for child images.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -311,7 +309,7 @@ from size; CD-ROM images in ISO format are reported as single-layer DVD-ROMs.
 
 DVD-style CHDs up to dual-layer DVD-ROM capacity containing an ISO 9660 filesystem with a SYSTEM.CNF file whose BOOT2
 entry points at an ELF (`\x7fELF`) executable are supported. Filename structure and SYSTEM.CNF fields are parsed. Layer
-count is estimated from decoded size. Parent CHDs are not currently supported.
+count is estimated from decoded size.
 
 ### Sony PlayStation 2 disc image in CD-style CHD format
 
@@ -319,7 +317,7 @@ count is estimated from decoded size. Parent CHDs are not currently supported.
 - **Read Support**: Conditional
 - **Write Support**: Yes
 - **Filesystem Access**: Yes
-- **Conditions**: Parent CHDs are not currently supported.
+- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required for child images.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -330,7 +328,7 @@ count is estimated from decoded size. Parent CHDs are not currently supported.
 
 CD-style CHDs whose track 1 is a Mode 1 or Mode 2 data track containing an ISO 9660 filesystem with a SYSTEM.CNF file
 whose BOOT2 entry points at an ELF (`\x7fELF`) executable are supported. Filename structure and SYSTEM.CNF fields are
-parsed. Parent CHDs are not currently supported, and GD-ROMs are unsupported.
+parsed. GD-ROMs are unsupported.
 
 ### Sony PlayStation 2 disc image in CSO format
 
@@ -392,7 +390,7 @@ larger than 1 MiB are rejected. UMD Video and UMD Audio are unsupported.
 - **Read Support**: Conditional
 - **Write Support**: Yes
 - **Filesystem Access**: Yes
-- **Conditions**: Parent CHDs are not currently supported.
+- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required for child images.
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -402,7 +400,7 @@ larger than 1 MiB are rejected. UMD Video and UMD Audio are unsupported.
   `sony-playstation-portable-zso`
 
 DVD-style CHDs containing a game UMD are supported. Detection, parsed fields, size constraints, and layer estimation are
-the same as for ISO images. Parent CHDs are not currently supported.
+the same as for ISO images.
 
 ### Sony PlayStation Portable disc image in CD-style CHD format
 
@@ -410,7 +408,7 @@ the same as for ISO images. Parent CHDs are not currently supported.
 - **Read Support**: Conditional
 - **Write Support**: No
 - **Filesystem Access**: Yes
-- **Conditions**: Parent CHDs are not currently supported.
+- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required for child images.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -418,8 +416,8 @@ the same as for ISO images. Parent CHDs are not currently supported.
 - **Converts From**: None
 
 CD-style CHDs containing exactly one Mode 1 data track with a game UMD filesystem are supported. Detection, parsed
-fields, size constraints, and layer estimation are the same as for ISO images. Parent CHDs are not currently
-supported, and GD-ROMs and images with extra tracks are unsupported.
+fields, size constraints, and layer estimation are the same as for ISO images.
+GD-ROMs and images with extra tracks are unsupported.
 
 ### Sony PlayStation Portable disc image in CSO format
 
