@@ -22,6 +22,7 @@ from ..dat.util import dat_disk_cache
 from ..patch.util import EXCLUDE_PATCH_FORMATS
 from ..rom.util import EXCLUDE_ROM_FORMATS
 from ..util import autopatch_option, emit_output, get_config, get_executor
+lazy from ._progress import database_load_progress
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -137,13 +138,15 @@ def report(
     mem_entries = config.cache.dat.mem_entries
 
     try:
-        collection = load_database(
-            local_db=local_db,
-            skip_container_formats=options.skip_container_formats,
-            mem_entries=mem_entries,
-            disk_cache=cache if cache.max_entries else None,
-            executor=executor,
-        )
+        with database_load_progress() as progress:
+            collection = load_database(
+                local_db=local_db,
+                skip_container_formats=options.skip_container_formats,
+                mem_entries=mem_entries,
+                disk_cache=cache if cache.max_entries else None,
+                executor=executor,
+                progress=progress,
+            )
         settings = (local_db, options.skip_container_formats, mem_entries, cache.directory, cache.max_entries)
         describe = partial(_describe, options=options, settings=settings, collection=collection if executor is None else None)
         scan = partial(scan_path, options=options, minimum=FormatMatch[min_match.upper()], describe=describe)

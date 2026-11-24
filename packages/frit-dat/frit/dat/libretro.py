@@ -166,10 +166,11 @@ def load_database(
     mem_entries: int | None = None,
     disk_cache: DiskCache | None = None,
     executor: Executor | None = None,
+    progress: Callable[[int, int], None] | None = None,
 ) -> DatabaseCollection:
     '''Load a collection of RDB files from the local libretro database directory.
 
-       `mem_entries`, `disk_cache`, and `executor` are passed on to
+       `mem_entries`, `disk_cache`, `executor`, and `progress` are passed on to
        frit.dat.collection.DatabaseCollection.scan(), so with a disk cache,
        the databases that are not cached yet are parsed and cached in
        parallel as tasks of `executor`.'''
@@ -185,6 +186,7 @@ def load_database(
         mem_entries=mem_entries,
         disk_cache=disk_cache,
         executor=executor,
+        progress=progress,
     )
 
 
@@ -197,6 +199,7 @@ def lookup_database(
     mem_entries: int | None = None,
     disk_cache: DiskCache | None = None,
     executor: Executor | None = None,
+    progress: Callable[[int, int], None] | None = None,
 ) -> tuple[tuple[DatabaseMatch, ...], tuple[ScanError, ...]]:
     '''Match a ROM against the local libretro RDB collection loaded by load_database().'''
     collection = load_database(
@@ -205,6 +208,7 @@ def lookup_database(
         mem_entries=mem_entries,
         disk_cache=disk_cache,
         executor=executor,
+        progress=progress,
     )
     return collection.match(rom), collection.errors
 

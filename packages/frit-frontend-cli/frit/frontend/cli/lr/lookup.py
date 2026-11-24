@@ -18,6 +18,7 @@ from ..dat.util import dat_disk_cache
 from ..patch.util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE
 from ..rom.util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE, get_rom
 from ..util import ExitStatus, autopatch_option, emit_output, get_config, get_executor, log_message
+lazy from ._progress import database_load_progress
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -83,14 +84,16 @@ def lookup(
     config = get_config()
     rom = get_rom(ctx, romfile, fmt, pfmt, patch, autopatch, exclude_rom_formats, exclude_patch_formats, exclude_container_formats)
     try:
-        matches, errors = lookup_database(
-            rom,
-            local_db=config.libretro.local_db,
-            skip_container_formats=exclude_container_formats,
-            mem_entries=config.cache.dat.mem_entries,
-            disk_cache=dat_disk_cache(),
-            executor=get_executor(),
-        )
+        with database_load_progress() as progress:
+            matches, errors = lookup_database(
+                rom,
+                local_db=config.libretro.local_db,
+                skip_container_formats=exclude_container_formats,
+                mem_entries=config.cache.dat.mem_entries,
+                disk_cache=dat_disk_cache(),
+                executor=get_executor(),
+                progress=progress,
+            )
     except (FRITException, OSError, ValueError) as exc:
         log_message(_LOGGER, logging.ERROR, f'Libretro lookup failed: {exc}')
         ctx.exit(ExitStatus.BAD_DAT)

@@ -202,6 +202,59 @@ def test_report(
     assert 'Output already exists' in duplicate.output
 
 
+@pytest.mark.parametrize(('command', 'workers'), (('lookup', 2), ('report', 0), ('report', 2)))
+@pytest.mark.parametrize(('output_format', 'terminal'), (('human', True), ('human', False), ('json', True)))
+def test_database_load_progress(
+    command: str,
+    workers: int,
+    output_format: str,
+    terminal: bool,
+    lr_config: Path,
+    get_test_data: Callable[[str], Path],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''Database loading progress MUST count database files and appear only for human terminal output.'''
+    from click import unstyle
+    from click.testing import _NamedTextIOWrapper
+
+    monkeypatch.setattr(_NamedTextIOWrapper, 'isatty', lambda self: terminal)
+    monkeypatch.setenv('TERM', 'xterm')
+    monkeypatch.setenv('COLUMNS', '100')
+    monkeypatch.setenv('TTY_COMPATIBLE', '1')
+    monkeypatch.setenv('TTY_INTERACTIVE', '1')
+
+    config = json.loads(lr_config.read_text())
+    config['concurrency'] = {'workers': workers}
+    lr_config.write_text(json.dumps(config), encoding='utf-8')
+    root = lr_config.parent / 'lr_db'
+    root.mkdir()
+    for name in ('First.rdb', 'Second.rdb'):
+        (root / name).write_bytes(_make_rdb(({'name': 'Other', 'crc': bytes.fromhex('01234567')},)))
+    (root / 'readme.txt').write_text('Database files', encoding='utf-8')
+
+    rom = get_test_data('synthetic.sms')
+    if command == 'lookup':
+        args = ('--no-autopatch', str(rom))
+    else:
+        roms = lr_config.parent / 'roms'
+        roms.mkdir()
+        (roms / rom.name).write_bytes(rom.read_bytes())
+        args = (str(roms), str(lr_config.parent / 'report.csv'))
+
+    result = CliRunner().invoke(CLI, ('-c', str(lr_config), '--output-format', output_format, 'lr', command, *args))
+    assert result.exit_code == 0, result.output
+    stdout = unstyle(result.stdout)
+    label = 'Loading database files'
+    if output_format == 'human' and terminal:
+        assert any(label in line and '2/2' in line for line in stdout.splitlines())
+        if command == 'report':
+            assert stdout.index(label) < stdout.index('Scanning paths')
+    else:
+        assert label not in stdout
+        if output_format == 'json':
+            assert isinstance(json.loads(stdout), dict)
+
+
 def test_report_missing_database(lr_config: Path) -> None:
     '''An absent default database directory MUST fail without creating the report.'''
     tmp = lr_config.parent

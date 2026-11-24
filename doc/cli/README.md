@@ -366,6 +366,9 @@ frit lr report --database-path /path/to/lr_db /path/to/roms
 not cached yet in parallel with [`concurrency.workers`](../CONFIG.md#concurrency) worker processes, and returns the
 `dat match` structure: `matched`, `matches`, and `errors`.
 
+For human output on a terminal, `lr lookup` and `lr report` show a progress bar on stdout while loading
+the detected database files. In `lr report`, this bar appears before the ROM scan progress bar.
+
 `lr report DIRECTORY [REPORTFILE]` uses the ROM detection, archive handling, and softpatching options of `rom report`
 and the database matching of `lr lookup`. It uses the configured `libretro.local-db` unless `--database-path` is given.
 The columns are `path` relative to DIRECTORY, `libretro_id`, `database`, `name`, and `rom_name`, in that order.

@@ -10,6 +10,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from threading import Lock
 from typing import TYPE_CHECKING, overload
+lazy from concurrent.futures import as_completed
 lazy from pathlib import Path
 
 from frit.core.types.info import ObjectInfo
@@ -23,7 +24,7 @@ lazy from .lru import LRUCache
 lazy from .registry import DATABASE_REGISTRY
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Generator, Iterable, Iterator, Mapping
+    from collections.abc import Callable, Collection, Generator, Iterable, Iterator, Mapping
     from concurrent.futures import Executor, Future
     from typing import Any, Final, Self
 
@@ -93,6 +94,7 @@ class DatabaseCollection(ROMMatcher, ObjectInfo, Sequence['ROMDatabase']):
         mem_entries: int | None = None,
         disk_cache: DiskCache | None = None,
         executor: Executor | None = None,
+        progress: Callable[[int, int], None] | None = None,
     ) -> DatabaseCollection:
         '''Load all of the recognized ROM databases in a directory, archive, or file.
 
@@ -130,7 +132,12 @@ class DatabaseCollection(ROMMatcher, ObjectInfo, Sequence['ROMDatabase']):
            With a process pool, its worker processes MUST have the same
            formats registered, such as by loading the same plugins.
            `executor` is ignored otherwise, as loaded databases can only be
-           passed on through the disk cache.'''
+           passed on through the disk cache.
+
+           If given, `progress` receives the number of databases processed
+           and the total detected. It is called in the scanning thread,
+           including when worker tasks complete. Failed loads count as
+           processed when the scan continues past them.'''
         detect: dict[str, Any] = {
             'formats': formats,
             'skip_formats': skip_formats,
@@ -144,15 +151,32 @@ class DatabaseCollection(ROMMatcher, ObjectInfo, Sequence['ROMDatabase']):
         loaded: dict[int, FileDatabase] = {}
         failed: dict[int, Exception] = {}
         cacheable = 0
+        completed = 0
+        total = len(found)
+        processed: set[int] = set()
+
+        def advance(count: int) -> None:
+            nonlocal completed
+            completed += count
+            if progress is not None:
+                progress(completed, total)
+
+        advance(0)
 
         if disk_cache is not None:
             loaded.update(disk_cache.load_cached(found, mem_entries=mem_entries))
+            if progress is not None and loaded:
+                processed.update(loaded)
+                advance(len(loaded))
 
             if executor is not None and disk_cache.max_entries > 0:
                 missing = [n for n, (target, fmt) in enumerate(found) if n not in loaded and _cacheable(target, fmt)]
                 stored = _store_in_parallel(
-                    [found[n] for n in missing], disk_cache, skip_container_formats, executor, strict=strict, mem_entries=mem_entries,
+                    [found[n] for n in missing], disk_cache, skip_container_formats, executor,
+                    strict=strict, mem_entries=mem_entries, advance=advance if progress is not None else None,
                 )
+                if progress is not None:
+                    processed.update(missing)
                 failed.update((missing[i], error) for i, error in stored.items() if error is not None)
                 done = [n for i, n in enumerate(missing) if stored[i] is None]
                 reloaded = disk_cache.load_cached([found[n] for n in done], mem_entries=mem_entries)
@@ -182,6 +206,9 @@ class DatabaseCollection(ROMMatcher, ObjectInfo, Sequence['ROMDatabase']):
 
                 _LOGGER.warning(f'Could not load {target} as a {fmt.META.name}: {exc}')
                 errors.append(ScanError(path=target, error=exc))
+
+            if progress is not None and n not in processed:
+                advance(1)
 
         if disk_cache is not None:
             _warn_over_limit(path, cacheable, disk_cache)
@@ -448,6 +475,7 @@ def _store_in_parallel(
     /, *,
     strict: bool,
     mem_entries: int | None,
+    advance: Callable[[int], None] | None,
 ) -> dict[int, Exception | None]:
     '''Parse and store databases in the disk cache in parallel with `executor`, as described for _store_database().
 
@@ -459,7 +487,19 @@ def _store_in_parallel(
     ]
 
     try:
-        return {n: future.result() for n, future in enumerate(futures)}
+        pairs: Iterator[tuple[int, Future[Exception | None]]]
+        if advance is None or strict:
+            pairs = enumerate(futures)
+        else:
+            positions = {future: n for n, future in enumerate(futures)}
+            pairs = ((positions[future], future) for future in as_completed(futures))
+
+        results = {}
+        for n, future in pairs:
+            results[n] = future.result()
+            if advance is not None:
+                advance(1)
+        return results
     finally:
         for future in futures:
             future.cancel()
