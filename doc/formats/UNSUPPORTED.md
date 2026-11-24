@@ -12,7 +12,6 @@ Formats are grouped by kind and platform.
 
 #### Acorn BBC Micro / Master sideways ROM dump
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.rom`, `.bin`
 
@@ -23,7 +22,6 @@ to a `\0(C)` string, a binary version byte at offset `0x08`, and a null-terminat
 
 #### Acorn BBC Micro / Master single-sided DFS disk image in SSD format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.ssd`
 
@@ -38,7 +36,6 @@ Freely licensed samples: [beeb_memory_tester.ssd](https://raw.githubusercontent.
 
 #### Acorn BBC Micro / Master double-sided DFS disk image in DSD format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.dsd`
 
@@ -50,7 +47,6 @@ structure](https://mdfs.net/Docs/Comp/Disk/Format/DFS)
 
 #### Acorn BBC Micro / Master ADFS disk image in ADF / ADL / ADM format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.adf`, `.adl`, `.adm`, `.ads`
 
@@ -61,7 +57,6 @@ directory carrying the `Hugo` signature at offset `0x201` and `0x5FA` (or `0x401
 
 #### Acorn BBC Micro / Master double-density disk image in SDD / DDD format
 
-- **Supported**: No
 - **Support Planned**: Documentation Required
 - **File Extensions**: `.sdd`, `.ddd`
 
@@ -74,7 +69,6 @@ structure](https://mdfs.net/Docs/Comp/Disk/Format/DFS)
 
 #### Acorn BBC Micro / Electron cassette image in UEF format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.uef`
 
@@ -87,7 +81,6 @@ wrapped in GZip compression (`0x1F 0x8B`), with 2-byte chunk IDs and 4-byte leng
 
 #### Amstrad CPC cassette image in CDT format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.cdt`
 
@@ -98,7 +91,6 @@ from ZX Spectrum TZX files by extension and CPC firmware tape block timings.
 
 #### Amstrad CPC snapshot in SNA format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.sna`
 
@@ -111,7 +103,6 @@ Array, CRTC, PPI, PSG state, and RAM size (64 or 128 KiB), followed by RAM data.
 
 #### Amstrad GX4000 / Plus cartridge image in CPR format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.cpr`
 
@@ -124,7 +115,6 @@ labeled `cb00`, `cb01`, and so on.
 
 #### Apple II 13-sector DOS disk image in D13 format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.d13`
 
@@ -135,7 +125,6 @@ A headerless Apple DOS 3.1/3.2 image with 35 tracks of thirteen 256-byte sectors
 
 #### Apple II ProDOS hard disk image in HDV format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.hdv`
 
@@ -146,7 +135,6 @@ block 2.
 
 #### Apple II universal disk image in 2IMG format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.2mg`, `.2img`
 
@@ -157,7 +145,6 @@ number, block count, payload offset and size, and optional comment and creator d
 
 #### Mednafen Apple II configuration in MAI format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.mai`
 
@@ -170,7 +157,6 @@ firmware, and floppy disk image sets.
 
 #### Apple Pippin disc image in BIN/CUE format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.cue`, `.bin`
 
@@ -179,7 +165,6 @@ an Apple Partition Map.
 
 #### Apple Pippin disc image in CHD format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.chd`
 
@@ -188,7 +173,6 @@ an Apple Partition Map.
 
 #### Apple Pippin disc image in ISO format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.iso`
 
@@ -197,7 +181,6 @@ an Apple Partition Map.
 
 #### Apple Pippin disc image in cdrdao TOC format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.toc`
 
@@ -206,7 +189,6 @@ an Apple Partition Map.
 
 #### Apple Pippin disc image in CloneCD format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.ccd`
 
@@ -215,7 +197,6 @@ an Apple Partition Map.
 
 #### Apple Pippin disc image in MDS/MDF format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.mds`
 
@@ -224,7 +205,6 @@ an Apple Partition Map.
 
 #### Apple Pippin disc image in Nero NRG format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.nrg`
 
@@ -233,7 +213,6 @@ an Apple Partition Map.
 
 #### Apple Pippin floppy disk image
 
-- **Supported**: No
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.img`
 
@@ -244,7 +223,6 @@ as Disk Copy 4.2. Real dumps are needed to confirm the container format and esta
 
 #### Atari 5200 cartridge image in CAR format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.car`
 
@@ -257,7 +235,6 @@ checksum) followed by the raw ROM data.
 
 #### Atari 8-bit computer cartridge image in CAR format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.car`
 
@@ -268,7 +245,6 @@ raw ROM data.
 
 #### Atari 8-bit computer raw cartridge dump
 
-- **Supported**: No
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.rom`, `.bin`
 
@@ -279,7 +255,6 @@ cartridge types are needed to establish and validate detection heuristics.
 
 #### Atari 8-bit computer disk image in ATR format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.atr`
 
@@ -290,7 +265,6 @@ paragraphs, sector size (128 or 256 bytes), and flags.
 
 #### Atari 8-bit computer disk image in XFD format
 
-- **Supported**: No
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.xfd`
 
@@ -301,7 +275,6 @@ dumps are needed to validate detection heuristics.
 
 #### Atari 8-bit computer disk image in ATX format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.atx`
 
@@ -312,7 +285,6 @@ copy-protection metadata.
 
 #### Atari 8-bit computer disk image in DCM format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.dcm`
 
@@ -323,7 +295,6 @@ sector records.
 
 #### Atari 8-bit computer disk image in PRO format
 
-- **Supported**: No
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.pro`
 
@@ -334,7 +305,6 @@ and duplicate sector records. Real `.pro` dumps are needed to verify detection a
 
 #### Atari 8-bit computer cassette image in CAS format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.cas`
 
@@ -345,7 +315,6 @@ Chunk-based tape images starting with a `FUJI` header chunk (containing an optio
 
 #### Atari 8-bit computer executable in XEX format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.xex`, `.com`, `.exe`
 
@@ -361,7 +330,6 @@ Freely licensed samples: [colors.xex](https://raw.githubusercontent.com/atari800
 
 #### Atari 8-bit computer tokenized BASIC program
 
-- **Supported**: No
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.bas`
 
@@ -372,7 +340,6 @@ heuristic identification. Representative `.bas` files are needed to validate det
 
 #### Atari Jaguar ROM image in Alpine Board format
 
-- **Supported**: No
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.rom`
 
@@ -381,7 +348,6 @@ Alpine Board dumps are needed to establish detection heuristics distinguishing t
 
 #### Atari Jaguar executable in raw format
 
-- **Supported**: No
 - **Support Planned**: No
 - **File Extensions**: `.bin`
 
@@ -394,7 +360,6 @@ currently has no plans to support this format.
 
 #### Atari ST cartridge dump
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.img`, `.rom`, `.stc`
 
@@ -405,7 +370,6 @@ of size `0x20004` prepend a 4-byte dummy header).
 
 #### Atari ST disk image in ST format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.st`
 
@@ -417,7 +381,6 @@ reader](https://github.com/hatari/hatari/blob/96c722839fa4cf6dad87cb90d8b377deec
 
 #### Atari ST disk image in MSA format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.msa`
 
@@ -428,7 +391,6 @@ and end track), followed by tracks optionally compressed with `0xE5` run-length 
 
 #### Atari ST disk image in DIM format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.dim`
 
@@ -439,7 +401,6 @@ used sectors.
 
 #### Atari ST disk image in Pasti STX format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.stx`
 
@@ -450,7 +411,6 @@ masks for copy-protected disks.
 
 #### Atari ST disk image in IPF format
 
-- **Supported**: No
 - **Support Planned**: Documentation Required
 - **File Extensions**: `.ipf`, `.ctr`
 
@@ -459,7 +419,6 @@ licensed Atari ST IPF samples are available.
 
 #### Atari ST / TT / Falcon hard disk image
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.img`, `.hd`
 
@@ -469,7 +428,6 @@ Raw ACSI, SCSI, and IDE images hold an AHDI or ICD partition table in the root s
 
 #### Atari ST TOS firmware image
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.img`, `.rom`, `.tos`
 
@@ -480,7 +438,6 @@ country code, and are typically 192, 256, or 512 KiB in size.
 
 #### Atari ST executable in GEMDOS format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.prg`, `.tos`, `.ttp`, `.app`
 
@@ -498,7 +455,6 @@ Freely licensed samples: [xbiostst.prg](https://raw.githubusercontent.com/hatari
 
 #### Bandai / Benesse Pocket Challenge V2 cartridge dump
 
-- **Supported**: No
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.pc2`
 
@@ -509,7 +465,6 @@ that distinguish them from ordinary WonderSwan cartridges.
 
 #### Bandai Playdia disc image in BIN/CUE format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.cue`, `.bin`
 
@@ -518,7 +473,6 @@ boot data.
 
 #### Bandai Playdia disc image in CHD format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.chd`
 
@@ -527,7 +481,6 @@ boot data.
 
 #### Bandai Playdia disc image in cdrdao TOC format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.toc`
 
@@ -536,7 +489,6 @@ Playdia-specific boot data.
 
 #### Bandai Playdia disc image in CloneCD format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.ccd`
 
@@ -545,7 +497,6 @@ data.
 
 #### Bandai Playdia disc image in MDS/MDF format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.mds`
 
@@ -554,7 +505,6 @@ data.
 
 #### Bandai Playdia disc image in Nero NRG format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.nrg`
 
@@ -565,7 +515,6 @@ data.
 
 #### Commodore 128 cartridge image in CRT format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.crt`
 
@@ -576,7 +525,6 @@ hardware type, version, and cartridge name, followed by `CHIP` bank packets.
 
 #### Commodore 128 raw function ROM dump
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.bin`, `.rom`
 
@@ -586,7 +534,6 @@ Internal and external function ROMs carry the `CBM` module signature at offset `
 
 #### Commodore 64 cartridge image in CRT format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.crt`
 
@@ -597,7 +544,6 @@ hardware type, EXROM/GAME lines, and cartridge name, followed by `CHIP` bank pac
 
 #### Commodore 64 raw cartridge dump
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.bin`, `.rom`
 
@@ -607,7 +553,6 @@ Standard 8 KiB and 16 KiB cartridges carry the `CBM80` autostart signature at of
 
 #### Commodore 64DTV flash ROM dump
 
-- **Supported**: No
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.bin`
 
@@ -617,7 +562,6 @@ Raw 2 MiB flash ROM images lack a standard container header. Real dumps are need
 
 #### Commodore 1541 / 2031 / 3040 / 4040 disk image in D64 format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.d64`
 
@@ -628,7 +572,6 @@ with trailing per-sector error bytes; the BAM and directory on track 18 provide 
 
 #### Commodore 1541 GCR disk image in G64 format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.g64`
 
@@ -639,7 +582,6 @@ offset tables for track and speed-zone data.
 
 #### Commodore 1541 flux pulse disk image in P64 format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.p64`
 
@@ -650,7 +592,6 @@ records.
 
 #### Commodore 1571 disk image in D71 format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.d71`
 
@@ -661,7 +602,6 @@ Headerless 70-track double-sided 1571 sector dump (349,696 bytes, or 351,062 wit
 
 #### Commodore 1571 GCR disk image in G71 format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.g71`
 
@@ -672,7 +612,6 @@ track size, and track/speed-zone offset tables.
 
 #### Commodore 1581 disk image in D81 format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.d81`
 
@@ -683,7 +622,6 @@ the header sector, BAM, and root directory.
 
 #### Commodore 8050 disk image in D80 format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.d80`
 
@@ -694,7 +632,6 @@ tracks 38 hold the BAM.
 
 #### Commodore 8250 / SFD-1001 disk image in D82 format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.d82`
 
@@ -705,7 +642,6 @@ on track 39 and BAM across tracks 38 and 39.
 
 #### Commodore CMD FD-2000 / FD-4000 disk image in D1M / D2M / D4M format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.d1m`, `.d2m`, `.d4m`
 
@@ -716,7 +652,6 @@ table in the final track.
 
 #### Commodore CMD HD hard disk image in DHD format
 
-- **Supported**: No
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.dhd`
 
@@ -725,7 +660,6 @@ heuristics.
 
 #### Commodore disk image in X64 format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.x64`
 
@@ -736,7 +670,6 @@ count, and description) followed by raw sector data.
 
 #### Commodore cassette image in T64 format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.t64`
 
@@ -747,7 +680,6 @@ entry counts, and tape name) followed by 32-byte file records and PRG data.
 
 #### Commodore raw cassette image in TAP format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.tap`
 
@@ -758,7 +690,6 @@ platform, video standard, and payload size) followed by pulse timing bytes.
 
 #### Commodore program file in PRG format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.prg`
 
@@ -769,7 +700,6 @@ program data.
 
 #### Commodore PC64 file container in P00 / S00 / U00 / R00 format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.p00`, `.s00`, `.u00`, `.r00`
 
@@ -782,7 +712,6 @@ size) followed by the raw file payload.
 
 #### Commodore Amiga disk image in ADF format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.adf`
 
@@ -793,7 +722,6 @@ block checksum in the first 1,024 bytes.
 
 #### Commodore Amiga disk image in extended ADF format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.adf`
 
@@ -804,7 +732,6 @@ AmigaDOS track data.
 
 #### Commodore Amiga disk image in DMS format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.dms`
 
@@ -815,7 +742,6 @@ and packed track blocks.
 
 #### Commodore Amiga disk image in IPF format
 
-- **Supported**: No
 - **Support Planned**: Documentation Required
 - **File Extensions**: `.ipf`
 
@@ -824,7 +750,6 @@ Amiga IPF samples are available.
 
 #### Commodore Amiga disk image in FDI format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.fdi`
 
@@ -835,7 +760,6 @@ and track descriptors.
 
 #### Commodore Amiga flux disk image in SCP format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.scp`
 
@@ -846,7 +770,6 @@ Amiga HD), track range, flags, and track data header offset table.
 
 #### Commodore Amiga hard disk image in HDF format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.hdf`, `.hdz`
 
@@ -857,7 +780,6 @@ partition with an AmigaDOS boot block.
 
 #### Commodore Amiga WHDLoad package in LHA format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.lha`
 
@@ -868,7 +790,6 @@ its first hunk.
 
 #### Commodore Amiga executable in hunk format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.exe`
 
@@ -877,7 +798,6 @@ table size, and typed code, data, BSS, and relocation hunks. Amiga executables u
 
 #### Commodore Amiga Kickstart firmware image
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.rom`
 
@@ -888,7 +808,6 @@ Images are 256 KiB or 512 KiB, start with `0x1111` or `0x1114`, and end with a 3
 
 #### Commodore Amiga encrypted Kickstart firmware image
 
-- **Supported**: No
 - **Support Planned**: No
 - **File Extensions**: `.rom`
 
@@ -901,7 +820,6 @@ distributed with FRIT.
 
 #### Commodore Amiga CD32 disc image in BIN/CUE format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.cue`, `.bin`
 
@@ -909,7 +827,6 @@ Discs are identified by the `CD32.TM` trademark file in the root directory of th
 
 #### Commodore Amiga CD32 disc image in CHD format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.chd`
 
@@ -917,7 +834,6 @@ Discs are identified by the `CD32.TM` trademark file in the root directory of th
 
 #### Commodore Amiga CD32 disc image in ISO format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.iso`
 
@@ -925,7 +841,6 @@ Discs are identified by the `CD32.TM` trademark file in the root directory of th
 
 #### Commodore Amiga CD32 disc image in cdrdao TOC format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.toc`
 
@@ -933,7 +848,6 @@ Discs are identified by the `CD32.TM` trademark file in the root directory of th
 
 #### Commodore Amiga CD32 disc image in CloneCD format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.ccd`
 
@@ -941,7 +855,6 @@ Discs are identified by the `CD32.TM` trademark file in the root directory of th
 
 #### Commodore Amiga CD32 disc image in MDS/MDF format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.mds`
 
@@ -949,7 +862,6 @@ Discs are identified by the `CD32.TM` trademark file in the root directory of th
 
 #### Commodore Amiga CD32 disc image in Nero NRG format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.nrg`
 
@@ -959,7 +871,6 @@ Discs are identified by the `CD32.TM` trademark file in the root directory of th
 
 #### Commodore CBM-II cartridge image in CRT format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.crt`
 
@@ -970,7 +881,6 @@ VICE cartridge container starting with the 16-byte `CBM2 CARTRIDGE` signature (s
 
 #### Commodore CBM-II raw cartridge dump
 
-- **Supported**: No
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.bin`, `.rom`
 
@@ -980,7 +890,6 @@ Raw headerless cartridge dumps require real ROMs to establish detection heuristi
 
 #### Commodore CDTV disc image in BIN/CUE format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.cue`, `.bin`
 
@@ -988,7 +897,6 @@ Discs are identified by the `CDTV.TM` trademark file in the root directory of th
 
 #### Commodore CDTV disc image in CHD format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.chd`
 
@@ -996,7 +904,6 @@ Discs are identified by the `CDTV.TM` trademark file in the root directory of th
 
 #### Commodore CDTV disc image in ISO format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.iso`
 
@@ -1004,7 +911,6 @@ Discs are identified by the `CDTV.TM` trademark file in the root directory of th
 
 #### Commodore CDTV disc image in cdrdao TOC format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.toc`
 
@@ -1012,7 +918,6 @@ Discs are identified by the `CDTV.TM` trademark file in the root directory of th
 
 #### Commodore CDTV disc image in CloneCD format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.ccd`
 
@@ -1020,7 +925,6 @@ Discs are identified by the `CDTV.TM` trademark file in the root directory of th
 
 #### Commodore CDTV disc image in MDS/MDF format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.mds`
 
@@ -1028,7 +932,6 @@ Discs are identified by the `CDTV.TM` trademark file in the root directory of th
 
 #### Commodore CDTV disc image in Nero NRG format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.nrg`
 
@@ -1038,7 +941,6 @@ Discs are identified by the `CDTV.TM` trademark file in the root directory of th
 
 #### Commodore PET option ROM dump
 
-- **Supported**: No
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.bin`, `.rom`
 
@@ -1048,7 +950,6 @@ Raw headerless option ROMs require real ROMs to establish detection heuristics.
 
 #### Commodore Plus/4 / C16 cartridge image in CRT format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.crt`
 
@@ -1059,7 +960,6 @@ VICE cartridge container starting with the 16-byte `PLUS4 CARTRIDGE` signature (
 
 #### Commodore Plus/4 / C16 raw cartridge dump
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.bin`, `.rom`
 
@@ -1069,7 +969,6 @@ VICE cartridge container starting with the 16-byte `PLUS4 CARTRIDGE` signature (
 
 #### Commodore VIC-20 cartridge image in CRT format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.crt`
 
@@ -1080,7 +979,6 @@ VICE cartridge container starting with the 16-byte `VIC20 CARTRIDGE` signature (
 
 #### Commodore VIC-20 raw cartridge dump
 
-- **Supported**: No
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.20`, `.40`, `.60`, `.a0`, `.b0`, `.bin`, `.rom`, `.prg`
 
@@ -1091,7 +989,6 @@ real ROMs to establish detection heuristics.
 
 #### Elektor TV Games Computer program in PGM format
 
-- **Supported**: No
 - **Support Planned**: Documentation Required
 - **File Extensions**: `.pgm`
 
@@ -1102,7 +999,6 @@ dumps. A complete specification of the `.pgm` binary layout and freely licensed 
 
 #### Epoch Super Cassette Vision raw cartridge dump
 
-- **Supported**: No
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.bin`, `.rom`, `.0`
 
@@ -1111,7 +1007,6 @@ cartridge configurations are needed to validate detection heuristics.
 
 #### Epoch Super Cassette Vision cartridge image in CART format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.cart`
 
@@ -1124,7 +1019,6 @@ EmuSCV cartridge container starting with a 32-byte header (`EmuSCV` magic, `0x19
 
 #### Fujitsu FM Towns disc image in BIN/CUE format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.cue`, `.bin`
 
@@ -1134,7 +1028,6 @@ CD-ROM disc images identified by the FM Towns `IPL4` boot sector signature and I
 
 #### Fujitsu FM Towns disc image in CHD format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.chd`
 
@@ -1145,7 +1038,6 @@ structures.
 
 #### Fujitsu FM Towns disc image in ISO format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.iso`
 
@@ -1155,7 +1047,6 @@ Single-track ISO disc images identified by the FM Towns `IPL4` boot sector signa
 
 #### Fujitsu FM Towns disc image in cdrdao TOC format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.toc`
 
@@ -1166,7 +1057,6 @@ volume structures.
 
 #### Fujitsu FM Towns disc image in CloneCD format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.ccd`
 
@@ -1177,7 +1067,6 @@ structures.
 
 #### Fujitsu FM Towns disc image in MDS/MDF format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.mds`
 
@@ -1188,7 +1077,6 @@ structures.
 
 #### Fujitsu FM Towns disc image in Nero NRG format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.nrg`
 
@@ -1199,7 +1087,6 @@ structures.
 
 #### Fujitsu FM Towns hard disk image
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.hdi`, `.h0`, `.h1`, `.h2`, `.h3`
 
@@ -1211,7 +1098,6 @@ SCSI hard disk images holding an FM Towns partition table and `IPL4` boot sector
 
 #### GamePark GP32 SmartMedia card image
 
-- **Supported**: No
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.smc`
 
@@ -1223,7 +1109,6 @@ establish the layout.
 
 #### GamePark GP32 executable in FXE format
 
-- **Supported**: No
 - **Support Planned**: Documentation Required
 - **File Extensions**: `.fxe`
 
@@ -1232,7 +1117,6 @@ layout and freely licensed `.fxe` samples are still needed.
 
 #### GamePark GP32 firmware dump
 
-- **Supported**: No
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.bin`
 
@@ -1242,7 +1126,6 @@ Headerless 512 KiB dumps of the system firmware. Real dumps are needed to establ
 
 #### DOSBox Pure game package in DOSZ format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.dosz`
 
@@ -1252,7 +1135,6 @@ A standard ZIP archive identified by the DOSBox Pure `.dosz` extension.
 
 #### IBM PC raw floppy disk image
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.img`, `.ima`
 
@@ -1261,7 +1143,6 @@ blocks provide geometry and filesystem checks.
 
 #### IBM PC virtual hard disk image in VHD format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.vhd`
 
@@ -1270,7 +1151,6 @@ dynamic and differencing images add a dynamic disk header and block allocation t
 
 #### MS-DOS batch script
 
-- **Supported**: No
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.bat`
 
@@ -1279,7 +1159,6 @@ heuristics.
 
 #### MS-DOS executable in MZ format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.exe`
 
@@ -1288,7 +1167,6 @@ paragraphs, and initial CS:IP and SS:SP registers.
 
 #### MS-DOS program in COM format
 
-- **Supported**: No
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.com`
 
@@ -1299,7 +1177,6 @@ evaluate detection heuristics.
 
 #### Interton VC 4000 program in PGM format
 
-- **Supported**: No
 - **Support Planned**: Documentation Required
 - **File Extensions**: `.pgm`
 
@@ -1308,7 +1185,6 @@ dumps. A complete specification of the `.pgm` layout and freely licensed sample 
 
 #### Interton VC 4000 program in TVC format
 
-- **Supported**: No
 - **Support Planned**: Documentation Required
 - **File Extensions**: `.tvc`
 
@@ -1319,7 +1195,6 @@ Signetics 2650 cassette binary format starting with byte `0x02` and a big-endian
 
 #### Jupiter Cantab Jupiter Ace cassette image in TAP format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.tap`
 
@@ -1330,7 +1205,6 @@ bytes, 10-character name, length, and start address) followed by data blocks wit
 
 #### Jupiter Cantab Jupiter Ace cassette image in TZX format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.tzx`
 
@@ -1340,7 +1214,6 @@ Images start with the `ZXTape!\x1A` signature and hold Jupiter Ace header and da
 
 #### Jupiter Cantab Jupiter Ace snapshot in ACE format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.ace`
 
@@ -1353,7 +1226,6 @@ registers and emulator configuration in the `0x2000–0x23FF` shadow block.
 
 #### Microsoft Xbox 360 disc image in ISO format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.iso`
 
@@ -1364,7 +1236,6 @@ at sector 32 of the game partition), as catalogued by Redump.
 
 #### Microsoft Xbox 360 disc image in XISO format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.iso`
 
@@ -1375,7 +1246,6 @@ Image of only the XDVDFS game partition, identified by the `MICROSOFT*XBOX*MEDIA
 
 #### Microsoft Xbox 360 game archive in ZAR format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.zar`
 
@@ -1386,7 +1256,6 @@ disc image or extracted game directory.
 
 #### Microsoft Xbox 360 executable in XEX format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.xex`
 
@@ -1399,7 +1268,6 @@ and optional headers (including the Execution ID `0x00040006` carrying Title ID,
 
 #### NEC PC-9800 / PC-9801 floppy disk image in D88 format
 
-- **Supported**: No
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.d88`, `.d98`
 
@@ -1411,7 +1279,6 @@ identification.
 
 #### NEC PC-9800 / PC-9801 floppy disk image in FDD format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.fdd`
 
@@ -1422,7 +1289,6 @@ flag, and 4,160 12-byte sector map entries supporting repeated-byte sectors).
 
 #### NEC PC-9800 / PC-9801 floppy disk image in FDI format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.fdi`
 
@@ -1433,7 +1299,6 @@ data size, and uniform CHS geometry.
 
 #### NEC PC-9800 / PC-9801 hard disk image in HDI format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.hdi`
 
@@ -1444,7 +1309,6 @@ track, heads, and cylinders) followed by CHS sector data.
 
 #### NEC PC-9800 / PC-9801 hard disk image in NHD format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.nhd`
 
@@ -1455,7 +1319,6 @@ followed by raw sector data.
 
 #### NEC PC-9800 / PC-9801 hard disk image in THD format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.thd`
 
@@ -1464,7 +1327,6 @@ Legacy T98 hard disk image starting with a 256-byte header recording the cylinde
 
 #### NEC PC-9800 / PC-9801 raw floppy disk image
 
-- **Supported**: No
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.2hd`, `.dup`, `.xdf`
 
@@ -1477,7 +1339,6 @@ geometry and platform checks.
 
 #### Nichibutsu My Vision cartridge dump
 
-- **Supported**: No
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.myv`
 
@@ -1487,7 +1348,6 @@ Headerless raw cartridge ROM dumps; representative dumps are needed to establish
 
 #### Nintendo 3DS decrypted cartridge dump in 3DS/CCI format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.3ds`, `.cci`
 
@@ -1498,7 +1358,6 @@ partitions, and card info header.
 
 #### Nintendo 3DS decrypted cartridge dump in ZCCI format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.zcci`
 
@@ -1508,7 +1367,6 @@ Zstandard-compressed CCI container wrapping an NCSD cartridge image.
 
 #### Nintendo 3DS encrypted distribution archive in CIA format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.cia`
 
@@ -1519,7 +1377,6 @@ content data, and optional icon/metadata block, each aligned to 64 bytes.
 
 #### Nintendo 3DS encrypted cartridge dump
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.3ds`, `.cci`
 
@@ -1530,7 +1387,6 @@ partition layout are readable without decryption keys.
 
 #### Nintendo 3DS executable in ELF format
 
-- **Supported**: No
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.elf`, `.axf`
 
@@ -1539,7 +1395,6 @@ detector beyond the shared ARM ELF header.
 
 #### Nintendo 3DS homebrew executable in 3DSX format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.3dsx`
 
@@ -1550,7 +1405,6 @@ sizes (code, rodata, data, BSS), and optional extended header pointing to SMDH m
 
 #### Nintendo 3DS standalone NCCH executable content in CXI format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.cxi`, `.app`
 
@@ -1563,7 +1417,6 @@ code, and offsets for ExHeader, ExeFS, and RomFS.
 
 #### Nintendo DSi digital distribution archive in TAD format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.tad`
 
@@ -1576,7 +1429,6 @@ ticket, TMD, encrypted SRL/NDS content, and footer.
 
 #### Nintendo GameCube embedded disc image in TGC format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.tgc`
 
@@ -1589,7 +1441,6 @@ GameCube disc image and its shifted filesystem table.
 
 #### Nintendo GameCube / Wii disc image in NKit format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.nkit.iso`, `.nkit.gcz`
 
@@ -1600,7 +1451,6 @@ compacts junk data; some Wii discs require separate recovery data to restore omi
 
 #### Nintendo GameCube / Wii executable in DOL format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.dol`
 
@@ -1611,7 +1461,6 @@ data sections (32-byte aligned), plus BSS address/size and entry point.
 
 #### Nintendo GameCube / Wii executable in ELF format
 
-- **Supported**: No
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.elf`
 
@@ -1622,7 +1471,6 @@ beyond the shared PowerPC ELF header.
 
 #### Nintendo Wii U disc image in WUD format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.wud`
 
@@ -1631,7 +1479,6 @@ Raw, uncompressed 1:1 sector-by-sector image of an encrypted Wii U optical disc 
 
 #### Nintendo Wii U disc image in WUX format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.wux`
 
@@ -1640,7 +1487,6 @@ size, and sector lookup table.
 
 #### Nintendo Wii U game archive in WUA format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.wua`
 
@@ -1651,7 +1497,6 @@ contents into a single file.
 
 #### Nintendo Wii U homebrew bundle in WUHB format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.wuhb`
 
@@ -1661,7 +1506,6 @@ RomFS-based Wii U Homebrew Bundle packaging an RPX executable with metadata, ico
 
 #### Nintendo Wii U executable in RPX format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.rpx`
 
@@ -1674,7 +1518,6 @@ types and zlib-compressed sections.
 
 #### Nokia N-Gage MMC card dump
 
-- **Supported**: No
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.bin`
 
@@ -1684,7 +1527,6 @@ card.
 
 #### Nokia N-Gage installation package in SIS format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.sis`
 
@@ -1693,7 +1535,6 @@ UID, version, language count, and file records.
 
 #### Nokia N-Gage 2.0 game package
 
-- **Supported**: No
 - **Support Planned**: Documentation Required
 - **File Extensions**: `.n-gage`
 
@@ -1704,7 +1545,6 @@ the internal manifest, signature, and asset layout and freely licensed samples a
 
 #### Philips CD-i disc image in BIN/CUE format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.cue`, `.bin`
 
@@ -1715,7 +1555,6 @@ Green Book Mode 2 Form 1/2 CD-i disc images identified by the `CD-I` / `CD-RTOS`
 
 #### Philips CD-i disc image in CHD format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.chd`
 
@@ -1726,7 +1565,6 @@ sector 16.
 
 #### Philips CD-i disc image in cdrdao TOC format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.toc`
 
@@ -1737,7 +1575,6 @@ header at sector 16.
 
 #### Philips CD-i disc image in CloneCD format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.ccd`
 
@@ -1748,7 +1585,6 @@ Green Book CD-i disc images in CloneCD format, identified by the `CD-I` / `CD-RT
 
 #### Philips CD-i disc image in MDS/MDF format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.mds`
 
@@ -1759,7 +1595,6 @@ Green Book CD-i disc images in MDS/MDF format, identified by the `CD-I` / `CD-RT
 
 #### Philips CD-i disc image in Nero NRG format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.nrg`
 
@@ -1772,7 +1607,6 @@ Green Book CD-i disc images in Nero NRG format, identified by the `CD-I` / `CD-R
 
 #### Pioneer LaserActive Mixed Media Image
 
-- **Supported**: No
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.mmi`
 
@@ -1785,7 +1619,6 @@ verify the stream and side layouts.
 
 #### EasyRPG game launcher descriptor
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.easyrpg`
 
@@ -1795,7 +1628,6 @@ EasyRPG Player marker file used to launch an RPG Maker 2000 or 2003 project from
 
 #### RPG Maker 2000 / 2003 game database in LDB format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.ldb`
 
@@ -1808,7 +1640,6 @@ records.
 
 #### ScummVM game launcher descriptor
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.scummvm`
 
@@ -1820,7 +1651,6 @@ Plain-text launcher file containing a ScummVM game target identifier used to lau
 
 #### Sega Dreamcast VMU file in VMS format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.vms`
 
@@ -1832,7 +1662,6 @@ interrupt vectors; whether a file is a game is recorded only in a VMI descriptor
 
 #### Sega Dreamcast VMU file descriptor in VMI format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.vmi`
 
@@ -1844,7 +1673,6 @@ and size.
 
 #### Sega Dreamcast VMU file in Nexus DCI format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.dci`
 
@@ -1854,7 +1682,6 @@ A 32-byte VMU directory entry followed by the file data, stored with each 32-bit
 
 #### Sega Dreamcast VMU flash image
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.bin`, `.vmu`
 
@@ -1865,7 +1692,6 @@ and the locations of the FAT (block 254) and directory (blocks 241–253).
 
 #### Sega Dreamcast VMU BIOS ROM dump
 
-- **Supported**: No
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.bin`
 
@@ -1875,7 +1701,6 @@ Headerless 64 KiB dumps of the VMU mask ROM. Real dumps are needed to establish 
 
 #### Sega Saturn bootable ROM cartridge image
 
-- **Supported**: No
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.ss`
 
@@ -1887,7 +1712,6 @@ Mednafen loads raw bootable cartridge images up to 48 MiB. Actual dumps are need
 
 #### Sharp X1 cassette image in TAP format
 
-- **Supported**: No
 - **Support Planned**: Documentation Required
 - **File Extensions**: `.tap`
 
@@ -1899,7 +1723,6 @@ write-protect flag, format flags, sample rate, bit count, and position. The spee
 
 #### Sharp X1 floppy disk image in D88 format
 
-- **Supported**: No
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.d88`
 
@@ -1910,7 +1733,6 @@ identification.
 
 #### Sharp X1 raw floppy disk image
 
-- **Supported**: No
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.2d`, `.2hd`, `.dx1`, `.tfd`
 
@@ -1923,7 +1745,6 @@ geometry and distinguish X1 images from similarly named formats on other systems
 
 #### Sharp X68000 disk image in XDF / HDM format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.xdf`, `.hdm`, `.2hd`
 
@@ -1934,7 +1755,6 @@ volume.
 
 #### Sharp X68000 disk image in DIM format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.dim`
 
@@ -1945,7 +1765,6 @@ signature (space-padded to 13 bytes) at offset `0xAB`, followed by CHS sector da
 
 #### Sharp X68000 disk image in D88 format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.d88`, `.88d`
 
@@ -1955,7 +1774,6 @@ Images carry the D88 32-byte header (disk name, media type, disk size) and track
 
 #### Sharp X68000 SASI hard disk image in HDF format
 
-- **Supported**: No
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.hdf`
 
@@ -1964,7 +1782,6 @@ and detection heuristics.
 
 #### Sharp X68000 SCSI hard disk image in HDS format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.hds`
 
@@ -1978,7 +1795,6 @@ ZX Spectrum +3 disk images in DSK and extended DSK formats are shared with the A
 
 #### Sinclair ZX Spectrum Interface 2 cartridge dump
 
-- **Supported**: No
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.rom`
 
@@ -1986,7 +1802,6 @@ Raw 16 KiB headerless ROMs mapped at `$0000-$3FFF` require real ROMs to establis
 
 #### Sinclair ZX Spectrum Beta 128 / TR-DOS disk image in SCL format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.scl`
 
@@ -1995,7 +1810,6 @@ sector data, and a trailing 32-bit additive checksum.
 
 #### Sinclair ZX Spectrum Beta 128 / TR-DOS disk image in TRD format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.trd`
 
@@ -2006,7 +1820,6 @@ volume descriptor with the `0x10` ID byte at offset `0xE7` and disk type at `0xE
 
 #### Sinclair ZX Spectrum +D / DISCiPLE disk image in MGT / IMG format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.mgt`, `.img`
 
@@ -2015,7 +1828,6 @@ Headerless 800 KiB raw disk image (80 tracks, 2 sides, 10 × 512-byte sectors pe
 
 #### Sinclair ZX Spectrum Opus Discovery disk image in OPD format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.opd`, `.opu`
 
@@ -2026,7 +1838,6 @@ interface.
 
 #### Sinclair ZX Spectrum Didaktik disk image in D40 / D80 format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.d40`, `.d80`
 
@@ -2034,7 +1845,6 @@ Headerless 360 KiB (40-track) or 720 KiB (80-track) sector images for the Didakt
 
 #### Sinclair ZX Spectrum disk image in FDI format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.fdi`
 
@@ -2043,7 +1853,6 @@ description offset, data offset, and per-track sector headers.
 
 #### Sinclair ZX Spectrum disk image in UDI format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.udi`
 
@@ -2052,7 +1861,6 @@ bitstreams, and a trailing CRC32.
 
 #### Sinclair ZX Spectrum disk image in SAD format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.sad`
 
@@ -2061,7 +1869,6 @@ followed by sides, tracks, sectors per track, and sector size divided by 64.
 
 #### Sinclair ZX Spectrum disk image in TeleDisk (TD0) format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.td0`
 
@@ -2072,7 +1879,6 @@ density, drive type, CRC16, optional comment block, and track/sector records.
 
 #### Sinclair ZX Spectrum IDE hard disk image in HDF format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.hdf`
 
@@ -2086,7 +1892,6 @@ Freely licensed samples: [file.hdf](https://raw.githubusercontent.com/fuse-emula
 
 #### Sinclair ZX Spectrum Microdrive cartridge image in MDR format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.mdr`
 
@@ -2097,7 +1902,6 @@ Raw Microdrive cartridge image (typically 137,923 bytes: 254 × 543-byte sector 
 
 #### Sinclair ZX Spectrum cassette image in TAP format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.tap`
 
@@ -2112,7 +1916,6 @@ Freely licensed samples: [fuse-rom-recording.tap](https://raw.githubusercontent.
 
 #### Sinclair ZX Spectrum cassette image in Warajevo TAP format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.tap`
 
@@ -2123,7 +1926,6 @@ block records.
 
 #### Sinclair ZX Spectrum cassette image in TZX format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.tzx`
 
@@ -2137,7 +1939,6 @@ Freely licensed samples: [jump.tzx](https://raw.githubusercontent.com/fuse-emula
 
 #### Sinclair ZX Spectrum cassette image in PZX format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.pzx`
 
@@ -2151,7 +1952,6 @@ Freely licensed samples: [fuse-rom-recording.pzx](https://raw.githubusercontent.
 
 #### Sinclair ZX Spectrum cassette image in CSW format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.csw`
 
@@ -2165,7 +1965,6 @@ Freely licensed samples: [empty.csw](https://raw.githubusercontent.com/fuse-emul
 
 #### Sinclair ZX Spectrum cassette image in SPC format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.spc`
 
@@ -2176,7 +1975,6 @@ stored length plus 2).
 
 #### Sinclair ZX Spectrum cassette image in STA format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.sta`
 
@@ -2187,7 +1985,6 @@ is omitted from the file.
 
 #### Sinclair ZX Spectrum cassette image in LTP format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.ltp`
 
@@ -2198,7 +1995,6 @@ byte on disk.
 
 #### Sinclair ZX Spectrum cassette image in Z80Em format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.tap`
 
@@ -2208,7 +2004,6 @@ Z80Em tape format carrying a 64-byte header with the `Z80Em` identifier followed
 
 #### Sinclair ZX Spectrum snapshot in SNA format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.sna`
 
@@ -2219,7 +2014,6 @@ header followed by 48 KiB of RAM (and optional 128K PC, paging port, and extra R
 
 #### Sinclair ZX Spectrum snapshot in Z80 format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.z80`
 
@@ -2233,7 +2027,6 @@ Freely licensed samples: [empty.z80](https://raw.githubusercontent.com/fuse-emul
 
 #### Sinclair ZX Spectrum snapshot in SZX format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.szx`
 
@@ -2247,7 +2040,6 @@ Freely licensed samples: [empty.szx](https://raw.githubusercontent.com/fuse-emul
 
 #### Sinclair ZX Spectrum multi-load snapshot in SLT format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.slt`
 
@@ -2258,7 +2050,6 @@ data blocks.
 
 #### Sinclair ZX Spectrum snapshot in SP format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.sp`
 
@@ -2269,7 +2060,6 @@ followed by uncompressed RAM (typically 48 KiB).
 
 #### Sinclair ZX Spectrum snapshot in SNP format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.snp`
 
@@ -2280,7 +2070,6 @@ ULA border state (49,183 bytes total).
 
 #### Sinclair ZX Spectrum snapshot in ZXS format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.zxs`
 
@@ -2293,7 +2082,6 @@ state).
 
 #### Sinclair ZX80 program in O format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.o`, `.80`
 
@@ -2303,7 +2091,6 @@ Headerless dumps of memory from `0x4000`; the system variables provide pointers 
 
 #### Sinclair ZX81 program in P format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.p`, `.81`
 
@@ -2314,7 +2101,6 @@ Also used by the TS1000, TS1500, Lambda 8300, and Ringo R470.
 
 #### Sinclair ZX81 program in P81 format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.p81`
 
@@ -2324,7 +2110,6 @@ P format programs prefixed by the program name in the ZX81 character set, termin
 
 #### Sinclair ZX80 / ZX81 cassette image in TZX format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.tzx`
 
@@ -2336,7 +2121,6 @@ Images start with the `ZXTape!\x1A` signature and hold ZX81 program blocks (bloc
 
 #### Sony PlayStation executable in PS-X EXE format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.exe`, `.ps-exe`, `.psexe`
 
@@ -2349,7 +2133,6 @@ size, stack pointer, and ASCII region marker.
 
 #### Sony PlayStation 2 executable in ELF format
 
-- **Supported**: No
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.elf`
 
@@ -2360,7 +2143,6 @@ beyond the shared MIPS ELF header.
 
 #### Sony PlayStation 3 disc image in ISO format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.iso`
 
@@ -2369,7 +2151,6 @@ encryption region table in sector 0 on Redump encrypted dumps).
 
 #### Sony PlayStation 3 disc dump in JB folder format
 
-- **Supported**: No
 - **Support Planned**: Yes
 
 JB folder dumps are a decrypted directory tree containing `PS3_DISC.SFB` and `PS3_GAME/USRDIR/EBOOT.BIN` rather than a
@@ -2377,7 +2158,6 @@ single file, and are usually distributed inside an archive.
 
 #### Sony PlayStation 3 package in PKG format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.pkg`
 
@@ -2390,7 +2170,6 @@ Content ID, and AES-CTR-encrypted content.
 
 #### Sony PlayStation Portable executable in ELF format
 
-- **Supported**: No
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.elf`
 
@@ -2399,7 +2178,6 @@ other MIPS ELF files.
 
 #### Sony PlayStation Portable relocatable module in PRX format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.prx`
 
@@ -2412,7 +2190,6 @@ Relocatable ELF modules using PSP-specific ELF types (`0xFFA0`) and relocation d
 
 #### Sony PlayStation Vita game card image in PSV format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.psv`
 
@@ -2421,7 +2198,6 @@ exFAT/FAT game card data.
 
 #### Sony PlayStation Vita game dump in NoNpDrm format
 
-- **Supported**: No
 - **Support Planned**: Yes
 
 NoNpDrm dumps are a directory tree named after the title ID (holding `eboot.bin`, `sce_sys/param.sfo`, and
@@ -2429,7 +2205,6 @@ NoNpDrm dumps are a directory tree named after the title ID (holding `eboot.bin`
 
 #### Sony PlayStation Vita package in VPK format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.vpk`
 
@@ -2439,7 +2214,6 @@ Standard ZIP archive packaging a PlayStation Vita homebrew `eboot.bin`, `sce_sys
 
 #### Sony PocketStation application in MCS format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.mcs`
 
@@ -2450,7 +2224,6 @@ by the header describing the executable, its icons, and its entry point.
 
 #### Sony PocketStation memory card image
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.mcr`, `.mcd`, `.mc`
 
@@ -2461,7 +2234,6 @@ applications are identified within it by their save headers.
 
 #### Sony PocketStation kernel ROM dump
 
-- **Supported**: No
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.bin`
 
@@ -2471,7 +2243,6 @@ Headerless 16 KiB dumps of the built-in kernel. Real dumps are needed to establi
 
 #### Spectravideo SVI-318 / SVI-328 cartridge dump
 
-- **Supported**: No
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.rom`
 
@@ -2479,7 +2250,6 @@ Headerless dumps require real ROMs to establish detection heuristics.
 
 #### Spectravideo SVI-328 disk image
 
-- **Supported**: No
 - **Support Planned**: Documentation Required
 - **File Extensions**: `.dsk`
 
@@ -2490,7 +2260,6 @@ are still required.
 
 #### Spectravideo SVI-318 / SVI-328 cassette image in CAS format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.cas`
 
@@ -2502,7 +2271,6 @@ Blocks are delimited by a 17-byte synchronization header consisting of sixteen `
 
 #### TI-83 / TI-83 Plus calculator program transfer file
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.83p`, `.8xp`
 
@@ -2513,7 +2281,6 @@ length), typed variable entries with 8-character names, and a trailing 16-bit ch
 
 #### TI-83 / TI-83 Plus system ROM dump
 
-- **Supported**: No
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.rom`
 
@@ -2521,7 +2288,6 @@ Representative raw dumps are needed to distinguish calculator models and revisio
 
 #### TI-83 calculator memory backup transfer file
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.83b`
 
@@ -2531,7 +2297,6 @@ Uses the 55-byte `**TI83**` link header followed by calculator memory backup blo
 
 #### TI-83 calculator variable group transfer file
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.83g`
 
@@ -2543,7 +2308,6 @@ Uses the 55-byte `**TI83**` link header followed by multiple typed variable entr
 
 #### Thomson MO/TO cassette image in K7 format
 
-- **Supported**: No
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.k7`
 
@@ -2553,7 +2317,6 @@ Representative MO and TO tapes are needed to check their different block layouts
 
 #### Thomson MO/TO floppy disk archive in SAP format
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.sap`
 
@@ -2564,7 +2327,6 @@ XOR-encoded sector records with CRC16 checksums.
 
 #### Thomson MO/TO floppy disk image in FD format
 
-- **Supported**: No
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.fd`
 
@@ -2575,7 +2337,6 @@ from other raw disks.
 
 #### Thomson MO/TO MEMO5 / MEMO7 cartridge dump
 
-- **Supported**: No
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.m5`, `.m7`, `.rom`
 
@@ -2587,7 +2348,6 @@ Real dumps are needed to distinguish cartridge mappings when the filename does n
 
 #### Tiger Game.com cartridge dump
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.tgc`, `.bin`
 
@@ -2599,7 +2359,6 @@ The `TigerDMGC` cartridge string identifies the image, and the header gives the 
 
 #### Timex Sinclair 1510 Command Cartridge dump
 
-- **Supported**: No
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.rom`, `.bin`
 
@@ -2609,7 +2368,6 @@ Headerless dumps require real ROMs to establish detection heuristics.
 
 #### Timex Sinclair 2068 / TC2068 Dock cartridge dump
 
-- **Supported**: No
 - **Support Planned**: Yes
 - **File Extensions**: `.dck`
 

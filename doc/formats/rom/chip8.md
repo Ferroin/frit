@@ -6,7 +6,10 @@ These formats are provided by the built-in `frit.core.formats` [plugin module](.
 
 ### CHIP-8 / S-CHIP / XO-CHIP bytecode program
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Heuristic
 - **File Extensions**: `.ch8`, `.sc8`, `.xo8`

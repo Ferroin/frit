@@ -4,6 +4,7 @@ This format is provided by the `bps` plugin in the `frit.core.file.patch` [plugi
 
 ## BPS
 
+- **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: Yes
 - **File Extensions**: `.bps`

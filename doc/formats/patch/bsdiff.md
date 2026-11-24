@@ -4,6 +4,7 @@ This format is provided by the `bsdiff` plugin in the `frit.core.file.patch` [pl
 
 ## BSDiff
 
+- **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: No
 - **File Extensions**: `.bsdiff`, `.bdf`

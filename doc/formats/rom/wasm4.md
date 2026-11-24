@@ -7,7 +7,10 @@ plugin.
 
 ### WASM-4 game dump
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: Yes
 - **Detection**: File header
 - **File Extensions**: `.wasm`

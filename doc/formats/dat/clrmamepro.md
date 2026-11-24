@@ -4,7 +4,9 @@ This format is provided by the `clrmamepro` plugin in the `frit.dat.formats` [pl
 
 ## ClrMamePro DAT file
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
 - **Detection**: Block structure
 - **File Extensions**: `.dat`, `.txt`
 - **Format ID**: `clrmamepro-txt`

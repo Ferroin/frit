@@ -4,8 +4,10 @@ This format is provided by the `ips` plugin in the `frit.core.file.patch` [plugi
 
 ## IPS / IPS32
 
+- **Detect Support**: Yes
 - **Read Support**: Yes
-- **Write Support**: Yes
+- **Write Support**: Conditional
+- **Conditions**: Truncation extensions are not supported, so patches that shrink the target cannot be created.
 - **File Extensions**: `.ips`
 - **Generation Flags**: `ips32`
 - **Format ID**: `ips`

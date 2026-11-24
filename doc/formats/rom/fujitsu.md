@@ -11,7 +11,10 @@ FAT entry attributes and creation, modification, and access timestamps are parse
 
 ### Fujitsu FM Towns disk image in D88 format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Heuristic (media type and filesystem)
 - **File Extensions**: `.d88`
@@ -24,7 +27,10 @@ block.
 
 ### Fujitsu FM Towns disk image in HDM format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Heuristic (filesystem structures)
 - **File Extensions**: `.hdm`

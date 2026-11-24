@@ -4,10 +4,11 @@ This format is provided by the `rar` plugin in the `frit.core.file.container` [p
 
 ## RAR
 
-- **Read Support**: Yes
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
 - **Write Support**: No
+- **Conditions**: Requires either the optional `frit.native.archive` package (which only supports some RAR variants) or
+  a tool supported by the Python `rarfile` module, such as `unrar`. Without one of them, RAR archives are neither
+  detected nor read. Encrypted RAR files are not supported.
 - **File Extensions**: `.rar`
 - **Format IDs**: `rar`, `rar-libarchive`
-
-Requires either frit.native.archive (limited support for only some RAR variants), unrar, or some other tool supported by
-the Python rarfile package. Does not support encrypted RAR files.

@@ -4,9 +4,10 @@ This format is provided by the `seven_zip` plugin in the `frit.core.file.contain
 
 ## 7-Zip
 
-- **Read Support**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Conditional
 - **Write Support**: No
+- **Conditions**: Full feature support requires the optional `frit.native.archive` package; without it, only the
+  features supported by `py7zr` are available.
 - **File Extensions**: `.7z`
 - **Format IDs**: `7z-py7zr`, `7z-libarchive`
-
-Requires frit.native.archive for full feature support.

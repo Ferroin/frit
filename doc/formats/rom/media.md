@@ -10,7 +10,10 @@ Filename structure is parsed for all formats.
 
 ### BD-Video Disc Image (BIN/CUE)
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
@@ -23,7 +26,11 @@ estimated from the image size.
 
 ### BD-Video Disc Image (cdrdao TOC)
 
-- **Supported**: Yes
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Yes
+- **Conditions**: cdrdao TOC files with FIFO inputs, compressed audio, or Mode 0 tracks are not supported.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.toc`
@@ -35,7 +42,10 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 
 ### BD-Video Disc Image (CHD)
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -48,7 +58,10 @@ image size.
 
 ### BD-Video Disc Image (CD-style CHD)
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -60,7 +73,10 @@ Detection, size constraints, and layer estimation are the same as for BIN/CUE.
 
 ### BD-Video Disc Image (ISO)
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
@@ -74,7 +90,10 @@ Detection, size constraints, and layer estimation are the same as for BIN/CUE.
 
 ### Audio CD Disc Image (BIN/CUE)
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
@@ -86,7 +105,11 @@ Detection requires a valid CUE sheet whose tracks are all `AUDIO` tracks.
 
 ### Audio CD Disc Image (cdrdao TOC)
 
-- **Supported**: Yes
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Conditions**: cdrdao TOC files with FIFO inputs, compressed audio, or Mode 0 tracks are not supported.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.toc`
@@ -98,7 +121,10 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 
 ### Audio CD Disc Image (CloneCD)
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.ccd`
@@ -112,7 +138,12 @@ having subcodes when its R-W channels hold data.
 
 ### Audio CD Disc Image (MDS/MDF)
 
-- **Supported**: Yes
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Conditions**: Only MDS version 1 files whose tracks are each stored in a single data file are supported; other MDS
+  files are neither detected nor read.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.mds`
@@ -126,7 +157,10 @@ file are supported.
 
 ### Audio CD Disc Image (Nero NRG)
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.nrg`
@@ -138,7 +172,10 @@ The Nero footer and metadata are excluded from the disc data.
 
 ### Audio CD Disc Image (CHD)
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -150,7 +187,10 @@ Detection requires a CD-style CHD (`chdman createcd`) whose tracks are all `AUDI
 
 ### CD+EG Disc Image (BIN/CUE)
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
@@ -162,7 +202,11 @@ Graphics (Mode 2) R-W subchannel packs.
 
 ### CD+EG Disc Image (cdrdao TOC)
 
-- **Supported**: Yes
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Conditions**: cdrdao TOC files with FIFO inputs, compressed audio, or Mode 0 tracks are not supported.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.toc`
@@ -174,7 +218,10 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 
 ### CD+EG Disc Image (CloneCD)
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.ccd`
@@ -189,7 +236,12 @@ having subcodes when its R-W channels hold data.
 
 ### CD+EG Disc Image (MDS/MDF)
 
-- **Supported**: Yes
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Conditions**: Only MDS version 1 files whose tracks are each stored in a single data file are supported; other MDS
+  files are neither detected nor read.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.mds`
@@ -204,7 +256,10 @@ file are supported.
 
 ### CD+EG Disc Image (Nero NRG)
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.nrg`
@@ -216,7 +271,10 @@ to distinguish CD+G and CD+EG.
 
 ### CD+EG Disc Image (CHD)
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -228,7 +286,10 @@ carrying R-W subcode data containing Extended Graphics (Mode 2) packs.
 
 ### CD+G Disc Image (BIN/CUE)
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
@@ -240,7 +301,11 @@ Graphics (Mode 2) R-W subchannel packs.
 
 ### CD+G Disc Image (cdrdao TOC)
 
-- **Supported**: Yes
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Conditions**: cdrdao TOC files with FIFO inputs, compressed audio, or Mode 0 tracks are not supported.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.toc`
@@ -252,7 +317,10 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 
 ### CD+G Disc Image (CloneCD)
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.ccd`
@@ -267,7 +335,12 @@ having subcodes when its R-W channels hold data.
 
 ### CD+G Disc Image (MDS/MDF)
 
-- **Supported**: Yes
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Conditions**: Only MDS version 1 files whose tracks are each stored in a single data file are supported; other MDS
+  files are neither detected nor read.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.mds`
@@ -282,7 +355,10 @@ file are supported.
 
 ### CD+G Disc Image (Nero NRG)
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.nrg`
@@ -294,7 +370,10 @@ to distinguish CD+G and CD+EG.
 
 ### CD+G Disc Image (CHD)
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -306,7 +385,10 @@ carrying R-W subcode data and no Extended Graphics (Mode 2) packs.
 
 ### Enhanced CD Disc Image (BIN/CUE)
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
@@ -319,7 +401,11 @@ data track. If the data track contains an ISO 9660 or UDF filesystem, it is expo
 
 ### Enhanced CD Disc Image (cdrdao TOC)
 
-- **Supported**: Yes
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Yes
+- **Conditions**: cdrdao TOC files with FIFO inputs, compressed audio, or Mode 0 tracks are not supported.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.toc`
@@ -331,7 +417,10 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 
 ### Enhanced CD Disc Image (CloneCD)
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.ccd`
@@ -345,7 +434,12 @@ The IMG file must be next to the CCD file and have the same name. The SUB file i
 
 ### Enhanced CD Disc Image (MDS/MDF)
 
-- **Supported**: Yes
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Yes
+- **Conditions**: Only MDS version 1 files whose tracks are each stored in a single data file are supported; other MDS
+  files are neither detected nor read.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.mds`
@@ -360,7 +454,10 @@ file are supported.
 
 ### Enhanced CD Disc Image (Nero NRG)
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.nrg`
@@ -372,7 +469,10 @@ The Nero footer and metadata are excluded from the disc data.
 
 ### Enhanced CD Disc Image (CHD)
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -385,7 +485,10 @@ track. Filesystem handling is the same as for BIN/CUE.
 
 ### Photo CD Disc Image (BIN/CUE)
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
@@ -397,7 +500,11 @@ Detection requires a CUE sheet whose first track is a data track containing an I
 
 ### Photo CD Disc Image (cdrdao TOC)
 
-- **Supported**: Yes
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Yes
+- **Conditions**: cdrdao TOC files with FIFO inputs, compressed audio, or Mode 0 tracks are not supported.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.toc`
@@ -409,7 +516,10 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 
 ### Photo CD Disc Image (CloneCD)
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.ccd`
@@ -423,7 +533,12 @@ The IMG file must be next to the CCD file and have the same name. The SUB file i
 
 ### Photo CD Disc Image (MDS/MDF)
 
-- **Supported**: Yes
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Yes
+- **Conditions**: Only MDS version 1 files whose tracks are each stored in a single data file are supported; other MDS
+  files are neither detected nor read.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.mds`
@@ -438,7 +553,10 @@ file are supported.
 
 ### Photo CD Disc Image (Nero NRG)
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.nrg`
@@ -450,7 +568,10 @@ The Nero footer and metadata are excluded from the disc data.
 
 ### Photo CD Disc Image (CHD)
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -462,7 +583,10 @@ BIN/CUE images.
 
 ### Super Video CD Disc Image (BIN/CUE)
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
@@ -474,7 +598,11 @@ and `SVCD/ENTRIES.SVD`, and whose remaining tracks (if any) are Mode 2 or `AUDIO
 
 ### Super Video CD Disc Image (cdrdao TOC)
 
-- **Supported**: Yes
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Yes
+- **Conditions**: cdrdao TOC files with FIFO inputs, compressed audio, or Mode 0 tracks are not supported.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.toc`
@@ -486,7 +614,10 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 
 ### Super Video CD Disc Image (CloneCD)
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.ccd`
@@ -500,7 +631,12 @@ The IMG file must be next to the CCD file and have the same name. The SUB file i
 
 ### Super Video CD Disc Image (MDS/MDF)
 
-- **Supported**: Yes
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Yes
+- **Conditions**: Only MDS version 1 files whose tracks are each stored in a single data file are supported; other MDS
+  files are neither detected nor read.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.mds`
@@ -515,7 +651,10 @@ file are supported.
 
 ### Super Video CD Disc Image (Nero NRG)
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.nrg`
@@ -527,7 +666,10 @@ The Nero footer and metadata are excluded from the disc data.
 
 ### Super Video CD Disc Image (CHD)
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -539,7 +681,10 @@ Video CD BIN/CUE images.
 
 ### Video CD Disc Image (BIN/CUE)
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
@@ -551,7 +696,11 @@ and `VCD/ENTRIES.VCD`, and whose remaining tracks (if any) are Mode 2 or `AUDIO`
 
 ### Video CD Disc Image (cdrdao TOC)
 
-- **Supported**: Yes
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Yes
+- **Conditions**: cdrdao TOC files with FIFO inputs, compressed audio, or Mode 0 tracks are not supported.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.toc`
@@ -563,7 +712,10 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 
 ### Video CD Disc Image (CloneCD)
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.ccd`
@@ -577,7 +729,12 @@ The IMG file must be next to the CCD file and have the same name. The SUB file i
 
 ### Video CD Disc Image (MDS/MDF)
 
-- **Supported**: Yes
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Yes
+- **Conditions**: Only MDS version 1 files whose tracks are each stored in a single data file are supported; other MDS
+  files are neither detected nor read.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.mds`
@@ -592,7 +749,10 @@ file are supported.
 
 ### Video CD Disc Image (Nero NRG)
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.nrg`
@@ -604,7 +764,10 @@ The Nero footer and metadata are excluded from the disc data.
 
 ### Video CD Disc Image (CHD)
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -618,7 +781,10 @@ BIN/CUE images.
 
 ### DVD Video Disc Image (BIN/CUE)
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
@@ -632,7 +798,11 @@ from the region mask and exposed in `regions`. The layer count is estimated from
 
 ### DVD Video Disc Image (cdrdao TOC)
 
-- **Supported**: Yes
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Yes
+- **Conditions**: cdrdao TOC files with FIFO inputs, compressed audio, or Mode 0 tracks are not supported.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.toc`
@@ -644,7 +814,10 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 
 ### DVD Video Disc Image (CHD)
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -657,7 +830,10 @@ filesystem. Detection, parsed regions, size constraints, and layer estimation ar
 
 ### DVD Video Disc Image (CD-style CHD)
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -669,7 +845,10 @@ Detection, parsed regions, size constraints, and layer estimation are the same a
 
 ### DVD Video Disc Image (ISO)
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
@@ -682,7 +861,12 @@ Detection, parsed regions, size constraints, and layer estimation are the same a
 
 ### DVD Video Disc Image (MDS/MDF)
 
-- **Supported**: Yes
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Yes
+- **Conditions**: Only MDS version 1 files whose tracks are each stored in a single data file are supported; other MDS
+  files are neither detected nor read.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.mds`
@@ -697,7 +881,10 @@ files whose tracks are each stored in a single data file are supported.
 
 ### DVD Video Disc Image (Nero NRG)
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.nrg`
@@ -711,7 +898,10 @@ FRIT reads the region mask from the video manager header. The DVD layer count is
 
 ### M3U Playlist
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: Yes
 - **Detection**: File extension and text contents
 - **File Extensions**: `.m3u`
@@ -727,7 +917,10 @@ files unopened and hashes the playlist itself.
 
 ### Super Audio CD Disc Image (BIN/CUE)
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
@@ -739,7 +932,11 @@ Detection requires a CUE sheet with a single Mode 1 data track within dual-layer
 
 ### Super Audio CD Disc Image (cdrdao TOC)
 
-- **Supported**: Yes
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Conditions**: cdrdao TOC files with FIFO inputs, compressed audio, or Mode 0 tracks are not supported.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.toc`
@@ -751,7 +948,10 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 
 ### Super Audio CD Disc Image (CHD)
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -763,7 +963,10 @@ Master TOC signature at LBA 510.
 
 ### Super Audio CD Disc Image (CD-style CHD)
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -775,7 +978,10 @@ TOC signature at LBA 510.
 
 ### Super Audio CD Disc Image (ISO)
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
@@ -789,7 +995,10 @@ signature at LBA 510.
 
 ### UMD Video Disc Image (BIN/CUE)
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
@@ -802,7 +1011,11 @@ as `serial`, and `REGION_CODE` (when present) as `region`.
 
 ### UMD Video Disc Image (cdrdao TOC)
 
-- **Supported**: Yes
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Yes
+- **Conditions**: cdrdao TOC files with FIFO inputs, compressed audio, or Mode 0 tracks are not supported.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.toc`
@@ -814,7 +1027,10 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 
 ### UMD Video Disc Image (CHD)
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -826,7 +1042,10 @@ filesystem. Detection, parsed fields, size constraints, and layer estimation are
 
 ### UMD Video Disc Image (CD-style CHD)
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -838,7 +1057,10 @@ Detection, parsed fields, size constraints, and layer estimation are the same as
 
 ### UMD Video Disc Image (ISO)
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`

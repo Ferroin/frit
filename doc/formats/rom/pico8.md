@@ -7,7 +7,10 @@ plugin.
 
 ### PICO-8 cartridge in text format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: Yes
 - **Detection**: File header
 - **File Extensions**: `.p8`
@@ -20,7 +23,10 @@ the names of the sections of the cartridge are parsed.
 
 ### PICO-8 cartridge in PNG format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: Yes
 - **Detection**: File header
 - **File Extensions**: `.p8.png`
@@ -34,7 +40,10 @@ Filename structure, the version of the format, and whether the program is stored
 
 ### PICO-8 cartridge in raw format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: Heuristic
 - **File Extensions**: `.p8.rom`

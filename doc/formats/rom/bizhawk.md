@@ -6,7 +6,10 @@ These formats are provided by plugins in the `frit.core.formats` [plugin module]
 
 ### BizHawk Multidisk Bundler XML
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: File extension and XML structure
 - **File Extensions**: `.xml`

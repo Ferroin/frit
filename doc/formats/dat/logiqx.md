@@ -4,7 +4,9 @@ This format is provided by the `logiqx` plugin in the `frit.dat.formats` [plugin
 
 ## Logiqx XML DAT file
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
 - **Detection**: Root element
 - **File Extensions**: `.dat`, `.xml`
 - **Format ID**: `logiqx-xml`

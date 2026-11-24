@@ -7,7 +7,11 @@ plugin.
 
 ### TIC-80 cartridge
 
-- **Supported**: Yes
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Conditions**: Cartridges in PNG format and projects in text formats are not supported.
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Heuristic
 - **File Extensions**: `.tic`

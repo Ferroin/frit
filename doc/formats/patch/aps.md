@@ -4,6 +4,7 @@ These formats are provided by the `aps` plugin in the `frit.core.file.patch` [pl
 
 ## APS (GBA)
 
+- **Detect Support**: Yes
 - **Read Support**: No
 - **Write Support**: No
 - **File Extensions**: `.aps`
@@ -15,6 +16,7 @@ covering a 64 KiB block. Patches in this format cannot be inspected or applied; 
 
 ## APS (N64)
 
+- **Detect Support**: Yes
 - **Read Support**: No
 - **Write Support**: No
 - **File Extensions**: `.aps`

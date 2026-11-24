@@ -7,7 +7,11 @@ plugin.
 
 ### Uzebox game dump
 
-- **Supported**: Yes
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Conditions**: Programs in Intel HEX format are not supported.
 - **Verified Against Real Dumps**: Yes
 - **Detection**: File header
 - **File Extensions**: `.uze`

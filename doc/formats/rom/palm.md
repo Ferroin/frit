@@ -6,7 +6,10 @@ These formats are provided by the built-in `frit.core.formats` [plugin module](.
 
 ### Palm OS record database in PDB format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Database header and record directory
 - **File Extensions**: `.pdb`
@@ -19,7 +22,10 @@ record offsets. At least one of the type and creator identifiers must be set.
 
 ### Palm OS resource database in PRC format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Database header and resource directory
 - **File Extensions**: `.prc`

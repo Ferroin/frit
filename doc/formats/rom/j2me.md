@@ -6,7 +6,10 @@ These formats are provided by the built-in `frit.core.formats` [plugin module](.
 
 ### Java ME application descriptor in JAD format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Required MIDlet attributes
 - **File Extensions**: `.jad`
@@ -18,7 +21,10 @@ of the associated JAR. Descriptors must be no more than 1 MiB. The URL is report
 
 ### Java ME application archive in JAR format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: Yes
 - **Detection**: ZIP signature and MIDlet manifest
 - **File Extensions**: `.jar`

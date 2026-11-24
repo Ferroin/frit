@@ -4,7 +4,9 @@ This format is provided by the `ra_json` plugin in the `frit.dat.formats` [plugi
 
 ## RetroAchievements snapshot
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
 - **Detection**: Index header
 - **File Extensions**: `.json`
 - **Format ID**: `frit-ra-json`

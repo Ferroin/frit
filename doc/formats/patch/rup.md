@@ -4,6 +4,7 @@ This format is provided by the `rup` plugin in the `frit.core.file.patch` [plugi
 
 ## RUP / NINJA 2.0
 
+- **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: No
 - **File Extensions**: `.rup`

@@ -4,7 +4,9 @@ This format is provided by the `smdb` plugin in the `frit.dat.formats` [plugin m
 
 ## Hardware Target Game Database SMDB
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
 - **Detection**: First line structure
 - **File Extensions**: `.txt`
 - **Format ID**: `htgdb-smdb`

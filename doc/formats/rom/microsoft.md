@@ -12,7 +12,10 @@ attributes and the volume timestamp are parsed.
 
 ### MSX cartridge dump
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: Internal ROM header
 - **File Extensions**: `.rom`, `.mx1`, `.mx2`, `.ri`
@@ -26,7 +29,10 @@ addresses must be set. ROMs must be between 16 bytes and 8 MiB in size. Header f
 
 ### MSX cassette image in CAS format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: File header
 - **File Extensions**: `.cas`
@@ -38,7 +44,10 @@ filesystem; blocks of custom loaders are exposed individually.
 
 ### MSX disk image
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Heuristic (filesystem structures)
 - **File Extensions**: `.dsk`, `.di1`, `.di2`, `.360`, `.720`
@@ -51,7 +60,11 @@ filesystem is parsed, including subdirectories. Long file names are ignored.
 
 ### MSX hard disk image
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Conditional
+- **Conditions**: FAT32 volumes are not available as filesystems.
 - **Verified Against Real Dumps**: No
 - **Detection**: Heuristic (filesystem structures)
 - **File Extensions**: `.dsk`
@@ -71,7 +84,10 @@ title name, and region flags. The serial number is derived from the title ID, su
 
 ### Microsoft Xbox disc image in ISO format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
@@ -83,7 +99,10 @@ must start at offset 0x18300000.
 
 ### Microsoft Xbox disc image in XISO format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`, `.xiso`
@@ -94,7 +113,10 @@ This is an image of only the XDVDFS game partition of the disc, starting at offs
 
 ### Microsoft Xbox disc image in CCI format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.cci`

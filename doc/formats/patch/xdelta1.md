@@ -4,8 +4,11 @@ This format is provided by the `xdelta1` plugin in the `frit.core.file.patch` [p
 
 ## xdelta 1
 
-- **Read Support**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Conditional
 - **Write Support**: No
+- **Conditions**: Historical normalized patches, obsolete instruction types rejected by the xdelta 1 decoder, patches
+  with compressed-source or compressed-target flags, and multi-input patches are not supported.
 - **File Extensions**: `.xdelta`
 - **Generation Flags**: None
 - **Format ID**: `xdelta1`

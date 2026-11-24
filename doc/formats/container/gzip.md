@@ -4,6 +4,7 @@ This format is provided by the `gzip` plugin in the `frit.core.file.container` [
 
 ## GZip
 
+- **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: Yes
 - **File Extensions**: `.gz`

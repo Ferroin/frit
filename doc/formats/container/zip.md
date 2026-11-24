@@ -4,10 +4,10 @@ This format is provided by the `zip` plugin in the `frit.core.file.container` [p
 
 ## ZIP / ZIP64
 
+- **Detect Support**: Yes
 - **Read Support**: Yes
-- **Write Support**: Yes
+- **Write Support**: Conditional
+- **Conditions**: Writing TorrentZip and RVZSTD archives requires the optional `frit.native.zip` package; without it,
+  only regular ZIP archives can be written.
 - **File Extensions**: `.zip`
 - **Format ID**: `zip`
-
-Supports writing TorrentZip and RVZSTD if frit.native.zip is installed, otherwise only supports writing regular ZIP
-archives.

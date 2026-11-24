@@ -18,29 +18,43 @@ They apply to `doc/formats/`. When it has to be kept in sync with the format imp
   format (`ROM formats`, `Patch formats`, `Container formats`, and `DAT formats`, omitting kinds without unsupported
   formats), one `###` section per platform within it, sorted alphabetically, and one `####` section per format. Formats
   used on several platforms MUST be placed in a section naming all of them, or `Multiple platforms`. When a format
-  becomes supported, its details MUST be moved out of this file.
+  becomes supported, its details MUST be moved out of this file. Entries MUST NOT include a `- **Supported**: No` item.
 - `doc/formats/README.md` MUST contain one summary table per `###` subsection under `## ROM formats`
   (`Cartridge Dump Formats`, `Optical Media Formats`, `Magnetic Disk Formats`, `Tape Formats`, `Digital Formats`, and
   `Other Formats`), and one summary table in each of the `Container Formats`, `Patch Formats`, and `DAT Formats`
   sections, with one row per documented format in that category, whether supported or not. The first column MUST be
   headed `Format`, left-aligned, and each cell MUST be a link to that format's heading in its detail file. The remaining
-  columns MUST be centered, and each cell MUST be `✔`, `❌`, or `—`. The columns MUST be:
-  - ROM formats: `Format`, `Detect`, `Read`, `Write`, `Verified Against Real Dumps`. `Verified Against Real Dumps` MUST
-    be `—` for unsupported formats.
+  columns MUST be centered, and each cell MUST be `✅` (supported), `❌` (not supported), `⚠️` (conditionally
+  supported), or `—` (not applicable). The columns MUST be:
+  - ROM formats: `Format`, `Detect`, `Read`, `Write`, `Filesystem Access`, `Verified Against Real Dumps`.
+    `Filesystem Access` MUST be `✅` when filesystems within the ROM can be listed and read, `❌` when the format can
+    hold filesystems that FRIT does not expose, and `—` for formats that cannot hold filesystems and for unsupported
+    formats. `Verified Against Real Dumps` MUST be `—` for unsupported formats.
   - Container formats: `Format`, `Detect`, `Read`, `Write`.
   - Patch formats: `Format`, `Detect`, `Read`, `Write`.
   - DAT formats: `Format`, `Detect`, `Read`, `Write`. Formats internal to FRIT MUST be marked `(internal)` in the
     `Format` column.
-- `Detect`, `Read`, and `Write` in the summary tables MUST be `✔` exactly when FRIT can, respectively, identify files in
-  that format, extract data from or otherwise process them, and create them, and `❌` otherwise. For ROM formats,
-  `Write` MUST be `✔` exactly when ROMs in at least one other format can be converted to that format.
+- `Detect`, `Read`, and `Write` in the summary tables MUST be `✅` exactly when FRIT can, respectively, identify files in
+  that format, extract data from or otherwise process them, and create them in every form of the format, without
+  configuration options or optional packages, and `❌` when it cannot. They MUST be `⚠️` when the capability needs
+  specific configuration options or optional packages for full functionality, or only some forms of the format are
+  supported. `Filesystem Access` follows the same rules. For ROM formats, `Write` MUST be `✅` or `⚠️` exactly when ROMs
+  in at least one other format can be converted to that format.
 - Rows in each summary table in `doc/formats/README.md` MUST be sorted alphabetically by the text of the `Format`
   column.
 - Format details in `doc/formats/` MUST NOT include format ID aliases; only the canonical format ID MUST be given. A
   specific alias MAY be given its own separate entry in the format details only with explicit authorization from the
   user for that alias.
-- Items in format details that give a yes/no indication, such as `- **Supported**:` and
-  `- **Verified Against Real Dumps**:`, MUST use `Yes` or `No` as their value.
+- Details of each supported ROM, patch, container, and DAT format MUST list `- **Detect Support**:`,
+  `- **Read Support**:`, and `- **Write Support**:` items, in that order, directly after the heading, instead of a
+  `- **Supported**:` item. Details of each supported ROM format MUST also list a `- **Filesystem Access**:` item directly
+  after them. These items MUST use `Yes`, `No`, or `Conditional` as their value, matching `✅`, `❌`, and `⚠️` in the
+  summary table, except that `- **Filesystem Access**:` MAY be `Not Applicable` (`—`). Any item that is `Conditional`
+  MUST be explained in a `- **Conditions**:` item directly after these items, naming the configuration options or
+  optional packages that are needed, or the unsupported forms of the format, and what is unavailable without them.
+  Naming convention details keep a `- **Supported**:` item.
+- Other items in format details that give a yes/no indication, such as `- **Verified Against Real Dumps**:`, MUST use
+  `Yes` or `No` as their value.
 - Details of each supported ROM format MUST include a `- **Converts From**:` item directly after its
   `- **Format ID**:` item, listing the canonical format IDs of every format that ROMs can be converted to it from,
   sorted lexically and each in backticks, or `None` if there are none.

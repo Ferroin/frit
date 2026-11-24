@@ -4,6 +4,7 @@ This format is provided by the `pmsr` plugin in the `frit.core.file.patch` [plug
 
 ## Paper Mario Star Rod patch
 
+- **Detect Support**: Yes
 - **Read Support**: No
 - **Write Support**: No
 - **File Extensions**: `.mod`

@@ -6,7 +6,10 @@ These formats are provided by the built-in `frit.core.formats` [plugin module](.
 
 ### Boom Extended DeHackEd patch
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Text structure and filename
 - **File Extensions**: `.bex`
@@ -19,7 +22,10 @@ sections in file order. Files must be no more than 1 MiB. Include targets remain
 
 ### DeHackEd patch
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Text signature
 - **File Extensions**: `.deh`
@@ -31,7 +37,10 @@ file order and uses the declared lengths to skip classic `Text` records. Files m
 
 ### DOOM engine mod archive in PK3 format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: Yes
 - **Detection**: ZIP signature and resource paths
 - **File Extensions**: `.pk3`
@@ -44,7 +53,10 @@ central directory. Member payloads are left unopened.
 
 ### DOOM engine WAD archive
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: Yes
 - **Detection**: File header and directory
 - **File Extensions**: `.wad`

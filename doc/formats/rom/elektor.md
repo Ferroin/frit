@@ -7,7 +7,10 @@ plugin.
 
 ### Elektor TV Games Computer program in TVC format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Header
 - **File Extensions**: `.tvc`

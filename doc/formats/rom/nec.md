@@ -11,7 +11,11 @@ are exposed. FAT entry attributes and creation, modification, and access timesta
 
 ### NEC PC-8000 / PC-8800 disk image in D88 format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Conditional
+- **Conditions**: Filesystems are not available for 2DD disks.
 - **Verified Against Real Dumps**: No
 - **Detection**: Heuristic (media type and filesystem)
 - **File Extensions**: `.d88`
@@ -26,7 +30,10 @@ N88-BASIC filesystems on 2DD disks are not parsed.
 
 ### NEC PC Engine / TurboGrafx-16 raw card dump
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Heuristic
 - **File Extensions**: `.pce`
@@ -38,7 +45,10 @@ ROM. ROMs must be an exact multiple of 1 kiB between 8 kiB and 8 MiB in size. On
 
 ### NEC PC Engine / TurboGrafx-16 card dump with copier header
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: Copier header
 - **File Extensions**: `.pce`
@@ -51,7 +61,10 @@ header structure is only parsed if it appears to be meaningful.
 
 ### NEC SuperGrafx raw card dump
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Heuristic
 - **File Extensions**: `.sgx`
@@ -63,7 +76,10 @@ an exact multiple of 1 kiB between 8 kiB and 8 MiB in size. Only filename struct
 
 ### NEC SuperGrafx card dump with copier header
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: Copier header
 - **File Extensions**: `.sgx`
@@ -76,7 +92,10 @@ header structure is only parsed if it appears to be meaningful.
 
 ### NEC PC Engine sound rip in HES format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: Header and data records
 - **File Extensions**: `.hes`
@@ -92,7 +111,10 @@ address and size of every DATA record.
 
 ### NEC CD-ROM² / TurboGrafx-CD disc image in BIN/CUE format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: No
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
@@ -107,7 +129,11 @@ parsed.
 
 ### NEC CD-ROM² / TurboGrafx-CD disc image in cdrdao TOC format
 
-- **Supported**: Yes
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: No
+- **Conditions**: cdrdao TOC files with FIFO inputs, compressed audio, or Mode 0 tracks are not supported.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.toc`
@@ -119,7 +145,10 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 
 ### NEC CD-ROM² / TurboGrafx-CD disc image in CloneCD format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: No
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.ccd`
@@ -135,7 +164,12 @@ The IMG file must be next to the CCD file and have the same name. The SUB file i
 
 ### NEC CD-ROM² / TurboGrafx-CD disc image in MDS/MDF format
 
-- **Supported**: Yes
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: No
+- **Conditions**: Only MDS version 1 files whose tracks are each stored in a single data file are supported; other MDS
+  files are neither detected nor read.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.mds`
@@ -152,7 +186,10 @@ file are supported.
 
 ### NEC CD-ROM² / TurboGrafx-CD disc image in Nero NRG format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: No
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.nrg`
@@ -164,7 +201,10 @@ The Nero footer and metadata are excluded from the disc data.
 
 ### NEC CD-ROM² / TurboGrafx-CD disc image in CHD format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: No
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -181,7 +221,10 @@ parsed.
 
 ### NEC PC-FX disc image in BIN/CUE format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: No
 - **Verified Against Real Dumps**: No
 - **Detection**: Boot signature
 - **File Extensions**: `.cue`
@@ -192,7 +235,11 @@ Requires the `PC-FX:Hu_CD-ROM` signature at the start of a Mode 1 data track.
 
 ### NEC PC-FX disc image in cdrdao TOC format
 
-- **Supported**: Yes
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: No
+- **Conditions**: cdrdao TOC files with FIFO inputs, compressed audio, or Mode 0 tracks are not supported.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.toc`
@@ -204,7 +251,10 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 
 ### NEC PC-FX disc image in CloneCD format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: No
 - **Verified Against Real Dumps**: No
 - **Detection**: Boot signature
 - **File Extensions**: `.ccd`
@@ -217,7 +267,12 @@ The IMG file must be next to the CCD file and have the same name. The SUB file i
 
 ### NEC PC-FX disc image in MDS/MDF format
 
-- **Supported**: Yes
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: No
+- **Conditions**: Only MDS version 1 files whose tracks are each stored in a single data file are supported; other MDS
+  files are neither detected nor read.
 - **Verified Against Real Dumps**: No
 - **Detection**: Boot signature
 - **File Extensions**: `.mds`
@@ -231,7 +286,10 @@ file are supported.
 
 ### NEC PC-FX disc image in Nero NRG format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: No
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.nrg`
@@ -243,7 +301,10 @@ The Nero footer and metadata are excluded from the disc data.
 
 ### NEC PC-FX disc image in CHD format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: No
 - **Verified Against Real Dumps**: No
 - **Detection**: Boot signature
 - **File Extensions**: `.chd`

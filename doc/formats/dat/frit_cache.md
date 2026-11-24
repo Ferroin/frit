@@ -5,7 +5,9 @@ and cannot be disabled.
 
 ## FRIT DAT cache
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
 - **Detection**: Header
 - **File Extensions**: `.json`
 - **Format ID**: `frit-dat-cache-v0`

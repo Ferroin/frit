@@ -7,7 +7,10 @@ plugin.
 
 ### Bandai Sufami Turbo raw cartridge dump
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: Internal cartridge signature and header location
 - **File Extensions**: `.st`, `.sfc`, `.smc`, `.fig`, `.swc`
@@ -25,7 +28,10 @@ the payload size is reported as invalid without preventing parsing. Reserved byt
 
 ### Bandai Sufami Turbo cartridge dump with copier header
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: Internal cartridge signature and header location
 - **File Extensions**: `.st`, `.sfc`, `.smc`, `.fig`, `.swc`
@@ -40,7 +46,10 @@ signature.
 
 ### Bandai WonderSwan cartridge dump
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Internal ROM header
 - **File Extensions**: `.ws`
@@ -57,7 +66,10 @@ alone, and other files by the color support flag in the header.
 
 ### Bandai WonderSwan Color cartridge dump
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Internal ROM header
 - **File Extensions**: `.wsc`
@@ -68,7 +80,10 @@ Detected, limited, and parsed in the same way as [WonderSwan cartridge dumps](#b
 
 ### Bandai WonderSwan sound rip in WSR format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: Footer signature
 - **File Extensions**: `.wsr`

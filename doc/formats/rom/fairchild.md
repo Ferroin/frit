@@ -7,7 +7,10 @@ plugin.
 
 ### Fairchild Channel F cartridge dump
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Heuristic
 - **File Extensions**: `.chf`, `.bin`
@@ -23,7 +26,10 @@ Images in the Videocart image format, which also use the `.chf` extension, are d
 
 ### Fairchild Channel F Videocart image
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: File header
 - **File Extensions**: `.chf`

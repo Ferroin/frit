@@ -7,7 +7,10 @@ plugin.
 
 ### Arduboy program in Intel HEX format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Heuristic
 - **File Extensions**: `.hex`
@@ -21,7 +24,10 @@ programs. Files must be no more than 256 kiB in size. Only filename structure is
 
 ### Arduboy game package
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: File header
 - **File Extensions**: `.arduboy`
@@ -36,7 +42,10 @@ present in the archive.
 
 ### Arduboy FX program in Intel HEX format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Heuristic
 - **File Extensions**: `.hex`
@@ -50,7 +59,10 @@ data that the program reads from the chip is kept in a separate file, which is n
 
 ### Arduboy FX game package
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: Yes
 - **Detection**: File header
 - **File Extensions**: `.arduboy`
@@ -62,7 +74,10 @@ one of the listed programs must name data or saved data for the flash memory chi
 
 ### Arduboy FX flash cart image
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: Internal ROM header
 - **File Extensions**: `.bin`

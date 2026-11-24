@@ -7,7 +7,10 @@ plugin.
 
 ### Welback Mega Duck / Cougar Boy cartridge dump
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Heuristic
 - **File Extensions**: `.bin`, `.cb`

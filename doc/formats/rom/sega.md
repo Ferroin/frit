@@ -11,7 +11,10 @@ ISO 9660 entry recording times and flags are parsed where an ISO filesystem is r
 
 ### Sega Dreamcast disc image in GDI format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.gdi`
@@ -24,7 +27,10 @@ the system ID are parsed. MIL-CD images are not GD-ROM images, and are not suppo
 
 ### Sega Dreamcast disc image in BIN/CUE format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
@@ -38,7 +44,11 @@ fields in the system ID are parsed. MIL-CD images are not GD-ROM images, and are
 
 ### Sega Dreamcast disc image in cdrdao TOC format
 
-- **Supported**: Yes
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Yes
+- **Conditions**: cdrdao TOC files with FIFO inputs, compressed audio, or Mode 0 tracks are not supported.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.toc`
@@ -51,7 +61,10 @@ for descriptor support.
 
 ### Sega Dreamcast disc image in CHD format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -65,7 +78,10 @@ parsed. MIL-CD images are not GD-ROM images, and are not supported.
 
 ### Sega Dreamcast disc image in DiscJuggler CDI format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.cdi`
@@ -79,7 +95,10 @@ in the original image.
 
 ### Sega Dreamcast MIL-CD disc image in BIN/CUE format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
@@ -93,7 +112,11 @@ ISO 9660 filesystem in the last track are parsed.
 
 ### Sega Dreamcast MIL-CD disc image in cdrdao TOC format
 
-- **Supported**: Yes
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Yes
+- **Conditions**: cdrdao TOC files with FIFO inputs, compressed audio, or Mode 0 tracks are not supported.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.toc`
@@ -105,7 +128,10 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 
 ### Sega Dreamcast MIL-CD disc image in CloneCD format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.ccd`
@@ -120,7 +146,12 @@ The IMG file must be next to the CCD file and have the same name. The SUB file i
 
 ### Sega Dreamcast MIL-CD disc image in MDS/MDF format
 
-- **Supported**: Yes
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Yes
+- **Conditions**: Only MDS version 1 files whose tracks are each stored in a single data file are supported; other MDS
+  files are neither detected nor read.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.mds`
@@ -136,7 +167,10 @@ file are supported.
 
 ### Sega Dreamcast MIL-CD disc image in Nero NRG format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.nrg`
@@ -148,7 +182,10 @@ The Nero footer and metadata are excluded from the disc data.
 
 ### Sega Dreamcast MIL-CD disc image in CHD format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -161,7 +198,10 @@ BIN/CUE images.
 
 ### Sega Dreamcast MIL-CD disc image in DiscJuggler CDI format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
 - **File Extensions**: `.cdi`
@@ -176,7 +216,10 @@ homebrew image.
 
 ### Sega Dreamcast MIL-CD disc image in ISO format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
@@ -191,7 +234,10 @@ structure, the fields in the system ID, and any readable ISO 9660 filesystem are
 
 ### Sega CD / Mega CD disc images in BIN/CUE format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc structure
 - **File Extensions**: `.cue`
@@ -205,7 +251,11 @@ structure, is parsed.
 
 ### Sega CD / Mega CD disc images in cdrdao TOC format
 
-- **Supported**: Yes
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Yes
+- **Conditions**: cdrdao TOC files with FIFO inputs, compressed audio, or Mode 0 tracks are not supported.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.toc`
@@ -217,7 +267,10 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 
 ### Sega CD / Mega CD disc images in CloneCD format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc structure
 - **File Extensions**: `.ccd`
@@ -232,7 +285,12 @@ The IMG file must be next to the CCD file and have the same name. The SUB file i
 
 ### Sega CD / Mega CD disc images in MDS/MDF format
 
-- **Supported**: Yes
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Yes
+- **Conditions**: Only MDS version 1 files whose tracks are each stored in a single data file are supported; other MDS
+  files are neither detected nor read.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc structure
 - **File Extensions**: `.mds`
@@ -248,7 +306,10 @@ file are supported.
 
 ### Sega CD / Mega CD disc images in Nero NRG format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.nrg`
@@ -260,7 +321,10 @@ The Nero footer and metadata are excluded from the disc data.
 
 ### Sega CD / Mega CD disc images in CHD format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc structure
 - **File Extensions**: `.chd`
@@ -274,7 +338,10 @@ structure, is parsed.
 
 ### Sega CD / Mega CD disc images in ISO format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
@@ -291,7 +358,10 @@ discs accurately.
 
 ### Sega 32X cartridge dump
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Internal ROM header
 - **File Extensions**: `.32x`
@@ -306,7 +376,10 @@ least 1 kiB in size. Filename structure and most header fields that look correct
 
 ### Sega CD / Mega CD boot firmware image
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: Internal ROM header
 - **File Extensions**: `.bin`
@@ -321,7 +394,10 @@ exactly 128 kiB in size. Filename structure and most header fields that look cor
 
 ### Sega Genesis / Mega Drive cartridge dump
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Internal ROM header
 - **File Extensions**: `.md`, `.mdx`, `.smd`, `.sg`, `.gen`, `.68k`
@@ -336,7 +412,10 @@ least 1 kiB in size. Filename structure and most header fields that look correct
 
 ### Sega Pico cartridge dump
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: Internal ROM header
 - **File Extensions**: `.md`, `.mdx`, `.smd`, `.sg`, `.gen`, `.68k`
@@ -349,7 +428,10 @@ fields that look correct are parsed.
 
 ### Sega Tera Drive cartridge dump, 68k side
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: Internal ROM header
 - **File Extensions**: `.68k`
@@ -364,7 +446,10 @@ least 1 kiB in size. Filename structure and most header fields that look correct
 
 ### Sega Tera Drive cartridge dump, x86 side
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: Internal ROM header
 - **File Extensions**: `.bin`
@@ -379,7 +464,10 @@ least 1 kiB in size. Filename structure and most header fields that look correct
 
 ### Sega TMSS boot firmware image
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: Internal ROM header
 - **File Extensions**: `.bin`
@@ -396,7 +484,10 @@ exactly 2 kiB in size. Filename structure and most header fields that look corre
 
 ### Sega Saturn disc image in BIN/CUE format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
@@ -409,7 +500,11 @@ starting with `SEGA SEGASATURN`. Filename structure and most of the fields in th
 
 ### Sega Saturn disc image in cdrdao TOC format
 
-- **Supported**: Yes
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Yes
+- **Conditions**: cdrdao TOC files with FIFO inputs, compressed audio, or Mode 0 tracks are not supported.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.toc`
@@ -421,7 +516,10 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 
 ### Sega Saturn disc image in CloneCD format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.ccd`
@@ -435,7 +533,12 @@ The IMG file must be next to the CCD file and have the same name. The SUB file i
 
 ### Sega Saturn disc image in MDS/MDF format
 
-- **Supported**: Yes
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Yes
+- **Conditions**: Only MDS version 1 files whose tracks are each stored in a single data file are supported; other MDS
+  files are neither detected nor read.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.mds`
@@ -450,7 +553,10 @@ file are supported.
 
 ### Sega Saturn disc image in Nero NRG format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.nrg`
@@ -462,7 +568,10 @@ The Nero footer and metadata are excluded from the disc data.
 
 ### Sega Saturn disc image in CHD format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -475,7 +584,10 @@ starting with `SEGA SEGASATURN`. Filename structure and most of the fields in th
 
 ### Sega Saturn disc image in ISO format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
@@ -490,7 +602,10 @@ tracks, and this format cannot represent those discs accurately.
 
 ### Sega Saturn sound rip in SSF format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: Header and section bounds
 - **File Extensions**: `.minissf`, `.ssf`, `.ssflib`
@@ -504,7 +619,10 @@ up to 1 MiB are parsed. Program data remains compressed and library references a
 
 ### Sega SG-1000 / SC-3000 raw cartridge dump
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Heuristic
 - **File Extensions**: `.sg`, `.sgd`, `.bin`
@@ -519,7 +637,10 @@ structure is parsed.
 
 ### Sega Game Gear cartridge dump
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Internal header
 - **File Extensions**: `.gg`, `.rom`, `.bin`
@@ -532,7 +653,10 @@ fields are parsed.
 
 ### Sega Master System / Mark III raw cartridge dump with internal header
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Internal ROM header
 - **File Extensions**: `.sms`, `.bms`, `.rom`, `.bin`
@@ -547,7 +671,10 @@ commercial releases have bad data in multiple header fields.
 
 ### Sega Master System / Mark III raw cartridge dump without internal header
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Heuristic
 - **File Extensions**: `.sms`, `.bms`, `.rom`, `.bin`

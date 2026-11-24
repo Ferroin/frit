@@ -4,6 +4,7 @@ This format is provided by the `ppf` plugin in the `frit.core.file.patch` [plugi
 
 ## PPF 1.0, 2.0, and 3.0
 
+- **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: No
 - **File Extensions**: `.ppf`

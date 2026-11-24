@@ -4,6 +4,7 @@ This format is provided by the `ups` plugin in the `frit.core.file.patch` [plugi
 
 ## UPS
 
+- **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: Yes
 - **File Extensions**: `.ups`

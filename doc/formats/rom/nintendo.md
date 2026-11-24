@@ -11,7 +11,10 @@ Filesystem file metadata includes FDS header fields and Nitro extent offsets whe
 
 ### Nintendo DS decrypted cartridge dump in NDS format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Internal ROM header
 - **File Extensions**: `.nds`, `.srl`
@@ -28,7 +31,10 @@ extended header if present), and the NitroROM and embedded NitroARC filesystems 
 
 ### Nintendo DS decrypted cartridge dump in NDS format with SuperCard header
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Internal ROM header and SuperCard header
 - **File Extensions**: `.nds`, `.srl`
@@ -42,7 +48,10 @@ size requirements increased by 512 bytes.
 
 ### Nintendo DSi decrypted cartridge dump in NDS format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Internal ROM header
 - **File Extensions**: `.nds`, `.srl`, `.ndsi`, `.dsi`
@@ -57,7 +66,10 @@ NitroROM and embedded NitroARC filesystems are parsed.
 
 ### Nintendo DSi decrypted cartridge dump in NDS format with SuperCard header
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Internal ROM header and SuperCard header
 - **File Extensions**: `.nds`, `.srl`, `.ndsi`, `.dsi`
@@ -71,7 +83,10 @@ size requirements increased by 512 bytes.
 
 ### Nintendo DSi decrypted digital title in NDS format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Internal ROM header
 - **File Extensions**: `.nds`, `.srl`, `.dsi`
@@ -85,7 +100,10 @@ embedded NitroARC filesystems are parsed.
 
 ### Nintendo DSi decrypted digital title in NDS format with SuperCard header
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Internal ROM header and SuperCard header
 - **File Extensions**: `.nds`, `.srl`, `.dsi`
@@ -101,7 +119,10 @@ size requirements increased by 512 bytes.
 
 ### Nintendo Famicom Disk System disk image in plain QD format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Internal disk information block
 - **File Extensions**: `.qd`
@@ -113,7 +134,10 @@ files of every side, including hidden files, are exposed. Block CRCs are checked
 
 ### Nintendo Famicom Disk System disk image in QD format encapsulated in TNES
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: File header
 - **File Extensions**: `.qd`
@@ -125,7 +149,10 @@ and the sides are parsed as for plain QD images.
 
 ### Nintendo Famicom Disk System disk image in FDS format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Internal disk information block
 - **File Extensions**: `.fds`
@@ -137,7 +164,10 @@ block is parsed, and the files of every side, including hidden files, are expose
 
 ### Nintendo Famicom Disk System disk image in FDS format with fwNES header
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: fwNES header and internal disk information block
 - **File Extensions**: `.fds`
@@ -151,7 +181,10 @@ information block identify the image. The declared side count is exposed alongsi
 
 ### Nintendo GameBoy cartridge dump (CGB unsupported)
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Internal ROM header
 - **File Extensions**: `.gb`, `.sgb`
@@ -165,7 +198,10 @@ size. Filename structure and all internal header fields are parsed.
 
 ### Nintendo GameBoy cartridge dump (CGB supported)
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Internal ROM header
 - **File Extensions**: `.gb`, `.sgb`
@@ -179,7 +215,10 @@ header fields are parsed.
 
 ### Nintendo GameBoy Color cartridge dump
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Internal ROM header
 - **File Extensions**: `.gbc`
@@ -192,7 +231,10 @@ structure and all internal header fields are parsed.
 
 ### Nintendo Game Boy sound rip in GBS format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: Header signature
 - **File Extensions**: `.gbs`
@@ -207,7 +249,10 @@ The version 1 header provides track information, title, artist, copyright, entry
 
 ### Nintendo GameCube Game Disc image in CISO format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: No
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.ciso`
@@ -220,7 +265,10 @@ Game Disc. The disc is validated and parsed as for the ISO format.
 
 ### Nintendo GameCube Game Disc image in GCZ format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: No
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
 - **File Extensions**: `.gcz`
@@ -232,7 +280,10 @@ checked as it is read. The disc is validated and parsed as for the ISO format.
 
 ### Nintendo GameCube Game Disc image in ISO format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: No
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
@@ -245,7 +296,10 @@ The disc header, BI2 region code, and apploader build date are parsed.
 
 ### Nintendo GameCube Game Disc image in RVZ format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: No
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.rvz`
@@ -257,7 +311,10 @@ the ISO format.
 
 ### Nintendo GameCube Game Disc image in WIA format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: No
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
 - **File Extensions**: `.wia`
@@ -271,7 +328,10 @@ SHA-1 hashes of the WIA headers and of PURGE-compressed data. The disc is valida
 
 ### Nintendo GameBoy Advance cartridge dump
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Internal ROM header
 - **File Extensions**: `.gba`, `.agb`
@@ -284,7 +344,10 @@ must be between 1 kiB and 64 MiB in size. Filename structure and all internal he
 
 ### Nintendo Game Boy Advance sound rip in GSF format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: Header and section bounds
 - **File Extensions**: `.gsf`, `.gsflib`, `.minigsf`
@@ -298,7 +361,10 @@ up to 1 MiB are parsed. Program data remains compressed and library references a
 
 ### Nintendo 64 cartridge dump in Big Endian format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Internal ROM header
 - **File Extensions**: `.z64`, `.n64`
@@ -312,7 +378,10 @@ multiple of four bytes between 1 MiB and 240 MiB in size. Filename structure and
 
 ### Nintendo 64 cartridge dump in Little Endian format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: Internal ROM header
 - **File Extensions**: `.n64`
@@ -326,7 +395,10 @@ bytes between 1 MiB and 240 MiB in size. Filename structure and most header fiel
 
 ### Nintendo 64 cartridge dump in Byte Swapped format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: Internal ROM header
 - **File Extensions**: `.v64`, `.n64`
@@ -340,7 +412,10 @@ bytes between 1 MiB and 240 MiB in size. Filename structure and most header fiel
 
 ### Nintendo 64 64DD disk image
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: No
 - **Verified Against Real Dumps**: No
 - **Detection**: Internal ROM header
 - **File Extensions**: `.ndd`
@@ -356,7 +431,10 @@ of four bytes between 1 MiB and 64 MiB in size. Filename structure and most head
 
 ### Nintendo Entertainment System / Family Computer raw cartridge dump
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Heuristic
 - **File Extensions**: `.nes`
@@ -370,7 +448,10 @@ ROMs must be between 1 kiB and 1 MiB in size. Only filename structure is parsed.
 
 ### Nintendo Entertainment System / Family Computer raw cartridge dump with iNES emulator header
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: Yes
 - **Detection**: iNES emulator header
 - **File Extensions**: `.nes`
@@ -383,7 +464,10 @@ over iNES header matching.
 
 ### Nintendo Entertainment System / Family Computer raw cartridge dump with NES 2.0 emulator header
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: Yes
 - **Detection**: NES 2.0 emulator header
 - **File Extensions**: `.nes`
@@ -396,7 +480,10 @@ precedence over iNES header matching.
 
 ### Nintendo Entertainment System / Family Computer cartridge dump in TNES format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: TNES emulator header
 - **File Extensions**: `.nes`, `.tnes`
@@ -408,7 +495,10 @@ kiB + 16 bytes and 1 MiB + 16 bytes in size. Filename structure and all TNES hea
 
 ### Nintendo Entertainment System / Family Computer cartridge dump in UNIF format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: UNIF header and chunk structure
 - **File Extensions**: `.nes`, `.unf`, `.unif`
@@ -422,7 +512,10 @@ and CRC mismatches and duplicate ROM banks are reported as validation errors.
 
 ### NES / Famicom sound rip in NSF format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: Header signature
 - **File Extensions**: `.nsf`
@@ -436,7 +529,10 @@ audio flags, banks, and program size. Version 2 metadata after the program is le
 
 ### NES / Famicom sound rip in NSFe format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: Header and chunk structure
 - **File Extensions**: `.nsfe`
@@ -452,7 +548,10 @@ expansion audio flags, program size, and text from auth and tlbl chunks up to 1 
 
 ### Nintendo Pokémon Mini cartridge dump
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Internal ROM header
 - **File Extensions**: `.mini`, `.min`
@@ -466,7 +565,10 @@ be between 8655 bytes and 2 MiB in size. Filename structure and most header fiel
 
 ### Nintendo Satellaview raw memory pack dump
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: Internal downloaded-content header
 - **File Extensions**: `.bs`, `.smc`, `.swc`, `.sfc`
@@ -483,7 +585,10 @@ bytecode packs do not require valid CPU exception vectors.
 
 ### Nintendo Satellaview memory pack dump with SWC copier header
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: Internal downloaded-content header and SWC copier header
 - **File Extensions**: `.bs`, `.smc`, `.swc`, `.sfc`
@@ -497,7 +602,10 @@ The SWC header's magic bytes and reserved padding must match the SNES copier-hea
 
 ### Super Nintendo Entertainment System / Super Famicom raw cartridge dump
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Internal ROM header
 - **File Extensions**: `.sfc`, `.smc`, `.swc`, `.fig`
@@ -511,7 +619,10 @@ MiB each. ROMs must be between 32 kiB and 16 MiB in size. Filename structure and
 
 ### Super Nintendo Entertainment System / Super Famicom cartridge dump with SWC/SMC copier header
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Internal ROM header and SWC/SMC copier header.
 - **File Extensions**: `.sfc`, `.smc`, `.swc`, `.fig`
@@ -527,7 +638,10 @@ between 32 kiB and 16 MiB in size. Filename structure and most header fields are
 
 ### Super NES sound rip in SNSF format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: Header and section bounds
 - **File Extensions**: `.minisnsf`, `.snsf`, `.snsflib`
@@ -539,7 +653,10 @@ up to 1 MiB are parsed. Program data remains compressed and library references a
 
 ### Super NES sound rip in SPC format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: Header signature and size
 - **File Extensions**: `.spc`
@@ -555,7 +672,10 @@ fields shared by the text and binary ID666 layouts. Optional extended metadata r
 
 ### Nintendo Virtual Boy cartridge dump
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Internal ROM header
 - **File Extensions**: `.vb`
@@ -570,7 +690,14 @@ in size, and are expected to be a power of two in size. Filename structure and a
 
 ### Nintendo Wii digital distribution archive in WAD format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Conditional
+- **Conditions**: The common key selected by the ticket is required to decrypt content: `wii_common_key`,
+  `wii_korean_common_key`, or `vwii_common_key` in the `nintendo_wii` plugin configuration for ticket key indices 0, 1,
+  and 2 ([details](../../user/CONFIG.md#wii-common-key)). Without it, title metadata, the footer, and banner data can
+  still be read, but `fs0` and the decrypted content are unavailable.
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Installable WAD structure and signed title metadata layout
 - **File Extensions**: `.wad`
@@ -584,7 +711,15 @@ file per content, named with its eight-digit hexadecimal ID and `.app`.
 
 ### Nintendo Wii Optical Disk image in CISO format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Conditional
+- **Conditions**: A configured [Wii Common Key](../../user/CONFIG.md#wii-common-key) (`wii_common_key` in the
+  `nintendo_wii` plugin configuration) is required to decrypt the encrypted partitions of the disc. Without it, the
+  unencrypted disc header and the raw disc data can be read, but partition filesystems (`fsX` parts) and
+  RetroAchievements hashes of encrypted partitions are unavailable. Discs whose header disables encryption do not need
+  the key.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.ciso`
@@ -598,7 +733,15 @@ the configured Wii Common Key, as for the ISO format.
 
 ### Nintendo Wii Optical Disk image in GCZ format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Conditional
+- **Conditions**: A configured [Wii Common Key](../../user/CONFIG.md#wii-common-key) (`wii_common_key` in the
+  `nintendo_wii` plugin configuration) is required to decrypt the encrypted partitions of the disc. Without it, the
+  unencrypted disc header and the raw disc data can be read, but partition filesystems (`fsX` parts) and
+  RetroAchievements hashes of encrypted partitions are unavailable. Discs whose header disables encryption do not need
+  the key.
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
 - **File Extensions**: `.gcz`
@@ -611,7 +754,15 @@ for the ISO format.
 
 ### Nintendo Wii Optical Disk image in ISO format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Conditional
+- **Write Support**: Yes
+- **Filesystem Access**: Conditional
+- **Conditions**: A configured [Wii Common Key](../../user/CONFIG.md#wii-common-key) (`wii_common_key` in the
+  `nintendo_wii` plugin configuration) is required to decrypt the encrypted partitions of the disc. Without it, the
+  unencrypted disc header and the raw disc data can be read, but partition filesystems (`fsX` parts) and
+  RetroAchievements hashes of encrypted partitions are unavailable. Discs whose header disables encryption do not need
+  the key.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
@@ -627,7 +778,10 @@ and encryption, are read without the key.
 
 ### Nintendo Wii Optical Disk image in NFS format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.nfs`
@@ -643,7 +797,10 @@ Common Key, and the data does not match that of an ISO image of the same disc.
 
 ### Nintendo Wii Optical Disk image in RVZ format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.rvz`
@@ -657,7 +814,15 @@ data stored in the RVZ image.
 
 ### Nintendo Wii Optical Disk image in WBFS format
 
-- **Supported**: Yes
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Conditional
+- **Conditions**: A configured [Wii Common Key](../../user/CONFIG.md#wii-common-key) (`wii_common_key` in the
+  `nintendo_wii` plugin configuration) is required to decrypt the encrypted partitions of the disc. Without it, the
+  unencrypted disc header and the raw disc data can be read, but partition filesystems (`fsX` parts) and
+  RetroAchievements hashes of encrypted partitions are unavailable. Discs whose header disables encryption do not need
+  the key. WBFS images split into several files are not supported.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.wbfs`
@@ -670,7 +835,10 @@ The disc is validated, and its partitions are decrypted with the configured Wii 
 
 ### Nintendo Wii Optical Disk image in WIA format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
 - **File Extensions**: `.wia`

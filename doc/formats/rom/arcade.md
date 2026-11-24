@@ -6,7 +6,10 @@ These formats are provided by the `frit.core.formats` [plugin module](../../user
 
 ### Arcade ROM set in FinalBurn Neo / MAME format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Member filenames
 - **File Extensions**: Commonly `.zip` or `.7z`; extracted directories are also supported.

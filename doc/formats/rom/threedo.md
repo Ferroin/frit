@@ -7,7 +7,10 @@ plugin.
 
 ### 3DO Interactive Multiplayer disc image in BIN/CUE format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: No
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
@@ -19,7 +22,11 @@ volume header fields are parsed.
 
 ### 3DO Interactive Multiplayer disc image in cdrdao TOC format
 
-- **Supported**: Yes
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: No
+- **Conditions**: cdrdao TOC files with FIFO inputs, compressed audio, or Mode 0 tracks are not supported.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.toc`
@@ -31,7 +38,10 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 
 ### 3DO Interactive Multiplayer disc image in CloneCD format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: No
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.ccd`
@@ -45,7 +55,12 @@ The IMG file must be next to the CCD file and have the same name. The SUB file i
 
 ### 3DO Interactive Multiplayer disc image in MDS/MDF format
 
-- **Supported**: Yes
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: No
+- **Conditions**: Only MDS version 1 files whose tracks are each stored in a single data file are supported; other MDS
+  files are neither detected nor read.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.mds`
@@ -60,7 +75,10 @@ file are supported.
 
 ### 3DO Interactive Multiplayer disc image in Nero NRG format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: No
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.nrg`
@@ -72,7 +90,10 @@ The Nero footer and metadata are excluded from the disc data.
 
 ### 3DO Interactive Multiplayer disc image in CHD format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: No
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -84,7 +105,10 @@ volume header fields are parsed.
 
 ### 3DO Interactive Multiplayer disc image in ISO format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: No
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`

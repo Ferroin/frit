@@ -11,7 +11,10 @@ CP/M file users and attributes are exposed. CP/M Plus SFCB creation/access and m
 
 ### Amstrad CPC disk image in DSK format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: File header
 - **File Extensions**: `.dsk`
@@ -26,7 +29,10 @@ CP/M Plus disk labels select timestamp mode but are not exposed as files.
 
 ### Amstrad CPC disk image in extended DSK format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: File header
 - **File Extensions**: `.dsk`

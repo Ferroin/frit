@@ -7,7 +7,10 @@ plugin.
 
 ### SNK Neo Geo CD disc image in BIN/CUE format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: No
 - **Verified Against Real Dumps**: No
 - **Detection**: ISO 9660 startup file
 - **File Extensions**: `.cue`
@@ -19,7 +22,11 @@ Requires an ISO 9660 filesystem in Mode 1 track 1 with an `IPL.TXT` file in its 
 
 ### SNK Neo Geo CD disc image in cdrdao TOC format
 
-- **Supported**: Yes
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: No
+- **Conditions**: cdrdao TOC files with FIFO inputs, compressed audio, or Mode 0 tracks are not supported.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.toc`
@@ -31,7 +38,10 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 
 ### SNK Neo Geo CD disc image in CloneCD format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: No
 - **Verified Against Real Dumps**: No
 - **Detection**: ISO 9660 startup file
 - **File Extensions**: `.ccd`
@@ -44,7 +54,12 @@ The IMG file must be next to the CCD file and have the same name. The SUB file i
 
 ### SNK Neo Geo CD disc image in MDS/MDF format
 
-- **Supported**: Yes
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: No
+- **Conditions**: Only MDS version 1 files whose tracks are each stored in a single data file are supported; other MDS
+  files are neither detected nor read.
 - **Verified Against Real Dumps**: No
 - **Detection**: ISO 9660 startup file
 - **File Extensions**: `.mds`
@@ -58,7 +73,10 @@ file are supported.
 
 ### SNK Neo Geo CD disc image in Nero NRG format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: No
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.nrg`
@@ -70,7 +88,10 @@ The Nero footer and metadata are excluded from the disc data.
 
 ### SNK Neo Geo CD disc image in CHD format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: No
 - **Verified Against Real Dumps**: Yes
 - **Detection**: ISO 9660 startup file
 - **File Extensions**: `.chd`
@@ -84,7 +105,10 @@ Requires an ISO 9660 filesystem in Mode 1 track 1 with an `IPL.TXT` file in its 
 
 ### SNK Neo Geo AES cartridge dump in NeoSD format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: NeoSD header
 - **File Extensions**: `.neo`
@@ -100,7 +124,10 @@ format does not distinguish AES from MVS cartridges.
 
 ### SNK Neo Geo Pocket cartridge dump
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Internal ROM header
 - **File Extensions**: `.ngp`
@@ -117,7 +144,10 @@ extension alone, and other files by the system byte in the header.
 
 ### SNK Neo Geo Pocket Color cartridge dump
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Internal ROM header
 - **File Extensions**: `.ngc`

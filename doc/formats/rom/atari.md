@@ -7,7 +7,10 @@ plugin.
 
 ### Atari VCS/2600 raw cartridge dumps
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Heuristic
 - **File Extensions**: `.a26`, `.bin`
@@ -21,7 +24,10 @@ SuperChip). ROMs must be between 1 kiB and 64 kiB in size. Only filename structu
 
 ### Atari 5200 raw cartridge dumps
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: Heuristic
 - **File Extensions**: `.a52`, `.bin`
@@ -35,7 +41,10 @@ filename structure is parsed.
 
 ### Atari 7800 raw cartridge dumps
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Heuristic
 - **File Extensions**: `.a78`, `.bin`
@@ -47,7 +56,10 @@ between 4 kiB and 1 MiB in size. Only filename structure is parsed.
 
 ### Atari 7800 cartridge dumps with A78 emulator header
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: A78 header structure
 - **File Extensions**: `.a78`, `.bin`
@@ -62,7 +74,10 @@ parsed.
 
 ### Atari Jaguar cartridge dumps in J64 format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: File extension, file size, and absence of JAGR executable header
 - **File Extensions**: `.j64`, `.jag`
@@ -74,7 +89,10 @@ internal boot configuration header at `$800400` parsed.
 
 ### Atari Jaguar executable in Jaguar Server format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: GEMDOS `0x601A` stub and `JAGR` magic
 - **File Extensions**: `.jag`
@@ -85,7 +103,10 @@ The 28-byte GEMDOS stub, `JAGR` magic, command, load address, and payload length
 
 ### Atari Jaguar executable in DRI/Alcyon format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: GEMDOS/DRI `0x601A` header without `JAGR` magic
 - **File Extensions**: `.abs`
@@ -99,7 +120,10 @@ rejected.
 
 ### Atari Jaguar CD disc image in BIN/CUE format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: No
 - **Verified Against Real Dumps**: No
 - **Detection**: Audio-only tracks with the Atari boot signature after track 1
 - **File Extensions**: `.cue`
@@ -112,7 +136,11 @@ The signature can be stored in either 16-bit byte order.
 
 ### Atari Jaguar CD disc image in cdrdao TOC format
 
-- **Supported**: Yes
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: No
+- **Conditions**: cdrdao TOC files with FIFO inputs, compressed audio, or Mode 0 tracks are not supported.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.toc`
@@ -124,7 +152,10 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 
 ### Atari Jaguar CD disc image in CloneCD format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: No
 - **Verified Against Real Dumps**: No
 - **Detection**: Audio-only tracks with the Atari boot signature after track 1
 - **File Extensions**: `.ccd`
@@ -138,7 +169,12 @@ The IMG file must be next to the CCD file and have the same name. The SUB file i
 
 ### Atari Jaguar CD disc image in MDS/MDF format
 
-- **Supported**: Yes
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: No
+- **Conditions**: Only MDS version 1 files whose tracks are each stored in a single data file are supported; other MDS
+  files are neither detected nor read.
 - **Verified Against Real Dumps**: No
 - **Detection**: Audio-only tracks with the Atari boot signature after track 1
 - **File Extensions**: `.mds`
@@ -153,7 +189,10 @@ file are supported.
 
 ### Atari Jaguar CD disc image in Nero NRG format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: No
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.nrg`
@@ -165,7 +204,10 @@ The Nero footer and metadata are excluded from the disc data.
 
 ### Atari Jaguar CD disc image in CHD format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: No
 - **Verified Against Real Dumps**: No
 - **Detection**: Audio-only tracks with the Atari boot signature after track 1
 - **File Extensions**: `.chd`
@@ -178,7 +220,10 @@ a track after track 1. The signature can be stored in either 16-bit byte order.
 
 ### Atari Jaguar CD disc image in DiscJuggler CDI format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: No
 - **Verified Against Real Dumps**: No
 - **Detection**: Audio-only tracks with the Atari boot signature after track 1
 - **File Extensions**: `.cdi`
@@ -193,7 +238,10 @@ address, and indexes of each track. The initial lead-in remains available in the
 
 ### Atari Lynx raw cartridge dumps
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Heuristic
 - **File Extensions**: `.lyx`
@@ -205,7 +253,10 @@ more than 2 MiB in size. Only filename structure is parsed.
 
 ### Atari Lynx cartridge dumps with LYNX emulator header
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: Yes
 - **Detection**: LYNX header
 - **File Extensions**: `.lnx`

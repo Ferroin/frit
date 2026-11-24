@@ -4,7 +4,9 @@ Both formats are provided by the `ares_bml` plugin in the `frit.dat.formats` [pl
 
 ## ares BML per-ROM game manifest
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
 - **Detection**: Named game with per-ROM records or an ares ROM-set header and a board
 - **File Extensions**: `.bml`
 - **Format ID**: `ares-bml-per-rom`
@@ -16,7 +18,9 @@ first database revision and preserves the ROM-set and driver fields when present
 
 ## ares BML whole-ROM game manifest
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
 - **Detection**: Named game with a game-level SHA-256
 - **File Extensions**: `.bml`
 - **Format ID**: `ares-bml-whole-rom`

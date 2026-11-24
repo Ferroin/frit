@@ -6,7 +6,10 @@ These formats are provided by the built-in `frit.core.formats` [plugin module](.
 
 ### ChaiLove game package
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: Yes
 - **Detection**: ZIP signature and entry script
 - **File Extensions**: `.chailove`

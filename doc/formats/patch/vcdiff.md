@@ -4,6 +4,7 @@ This format is provided by the `vcdiff` plugin in the `frit.core.file.patch` [pl
 
 ## VCDIFF / xdelta3
 
+- **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: Yes
 - **File Extensions**: `.vcd`, `.vcdiff`, `.xdelta`, `.xdelta3`

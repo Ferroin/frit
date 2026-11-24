@@ -59,10 +59,26 @@ repos:
           - --exit-status
           - --
           - |
-            "^[[:blank:]]*- +\\*\\*(Supported|Verified Against Real Dumps|Read Support|Write Support)\\*\\*:" as $field |
+            "^[[:blank:]]*- +\\*\\*(Supported|Verified Against Real Dumps)\\*\\*:" as $field |
             all(inputs;
               if test($field) and (test($field + " (Yes|No)[[:blank:]\\r]*$") | not) then
                 error("\(input_filename):\(input_line_number): expected Yes or No")
+              else true end)
+        files: '^doc/formats/(rom|patch|container|dat)/[^/]+\.md$'
+      - id: format-doc-support
+        name: Format documentation support items use Yes, No, or Conditional
+        language: system
+        entry: jq
+        args:
+          - --raw-input
+          - --null-input
+          - --exit-status
+          - --
+          - |
+            "^[[:blank:]]*- +\\*\\*(Detect Support|Read Support|Write Support|Filesystem Access)\\*\\*:" as $field |
+            all(inputs;
+              if test($field) and (test($field + " (Yes|No|Conditional|Not Applicable)[[:blank:]\\r]*$") | not) then
+                error("\(input_filename):\(input_line_number): expected Yes, No, Conditional, or Not Applicable")
               else true end)
         files: '^doc/formats/(rom|patch|container|dat)/[^/]+\.md$'
       - <<: &ruff-boundary

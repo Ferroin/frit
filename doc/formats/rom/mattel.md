@@ -7,7 +7,10 @@ plugin.
 
 ### Mattel Intellivision Intellicart image
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: File header
 - **File Extensions**: `.rom`
@@ -21,7 +24,10 @@ the address ranges of the segments, and the memory map described by the attribut
 
 ### Mattel Intellivision Cuttle Cart 3 image
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: File header
 - **File Extensions**: `.rom`
@@ -36,7 +42,10 @@ data parsed for Intellicart images.
 
 ### Mattel Intellivision cartridge dump
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Heuristic
 - **File Extensions**: `.int`, `.bin`

@@ -4,6 +4,7 @@ This format is provided by the `tar` plugin in the `frit.core.file.container` [p
 
 ## TAR
 
+- **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: No
 - **File Extensions**: `.tar`, `.tar.bz2`, `.tar.gz`, `.tar.lzma`, `.tar.xz`, `.tar.zst`, `.tar.zstd`, `.tb2`, `.tbz`,

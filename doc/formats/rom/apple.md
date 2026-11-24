@@ -11,7 +11,10 @@ creation/modification timestamps and access flags are parsed; DOS 3.3 file types
 
 ### Apple II disk image in DOS order
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Heuristic (filesystem structures)
 - **File Extensions**: `.dsk`, `.do`
@@ -25,7 +28,10 @@ files include all of their listed sectors.
 
 ### Apple II disk image in ProDOS order
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Heuristic (filesystem structures)
 - **File Extensions**: `.po`, `.dsk`
@@ -39,7 +45,11 @@ extended ProDOS files is exposed.
 
 ### Apple II disk image in NIB format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Conditional
+- **Conditions**: Filesystems are not available for 13-sector (DOS 3.2) disks.
 - **Verified Against Real Dumps**: No
 - **Detection**: Heuristic (address field prologue)
 - **File Extensions**: `.nib`
@@ -52,7 +62,11 @@ encoded) disks are not decoded, so no filesystem is parsed for them.
 
 ### Apple II disk image in WOZ format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Conditional
+- **Conditions**: Filesystems are not available for 13-sector (DOS 3.2) disks, 3.5-inch disks, and FLUX chunks.
 - **Verified Against Real Dumps**: No
 - **Detection**: File header
 - **File Extensions**: `.woz`

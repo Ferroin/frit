@@ -11,7 +11,10 @@ ISO 9660 entry recording times and flags are parsed.
 
 ### Sony PlayStation disc image in BIN/CUE format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
@@ -25,7 +28,11 @@ SYSTEM.CNF fields, and header fields from the boot executable are parsed.
 
 ### Sony PlayStation disc image in cdrdao TOC format
 
-- **Supported**: Yes
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Yes
+- **Conditions**: cdrdao TOC files with FIFO inputs, compressed audio, or Mode 0 tracks are not supported.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.toc`
@@ -37,7 +44,10 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 
 ### Sony PlayStation disc image in CloneCD format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.ccd`
@@ -52,7 +62,12 @@ The IMG file must be next to the CCD file and have the same name. The SUB file i
 
 ### Sony PlayStation disc image in MDS/MDF format
 
-- **Supported**: Yes
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Yes
+- **Conditions**: Only MDS version 1 files whose tracks are each stored in a single data file are supported; other MDS
+  files are neither detected nor read.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.mds`
@@ -68,7 +83,10 @@ file are supported.
 
 ### Sony PlayStation disc image in Nero NRG format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.nrg`
@@ -80,7 +98,10 @@ The Nero footer and metadata are excluded from the disc data.
 
 ### Sony PlayStation disc image in CHD format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -94,7 +115,10 @@ SYSTEM.CNF fields, and header fields from the boot executable are parsed.
 
 ### Sony PlayStation disc image in Error Code Modeler (ECM) format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: Yes
 - **Detection**: ECM signature, decoded checksum, and disc structure
 - **File Extensions**: `.ecm`
@@ -108,7 +132,10 @@ The `raw` part holds the encoded file and the `data` part holds the decoded trac
 
 ### Sony PlayStation disc image in ISO format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
@@ -124,7 +151,10 @@ represent them accurately.
 
 ### Sony PlayStation disc image in PBP format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: PBP header, disc table, and disc structure
 - **File Extensions**: `.pbp`
@@ -139,7 +169,10 @@ package order.
 
 ### Sony PlayStation sound rip in PSF format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: Header and section bounds
 - **File Extensions**: `.minipsf`, `.minipsf1`, `.psf`, `.psf1`, `.psf1lib`, `.psflib`
@@ -153,7 +186,10 @@ up to 1 MiB are parsed. Program data remains compressed and library references a
 
 ### Sony PlayStation 2 disc image in BIN/CUE format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
@@ -168,7 +204,11 @@ fields are parsed.
 
 ### Sony PlayStation 2 disc image in cdrdao TOC format
 
-- **Supported**: Yes
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Yes
+- **Conditions**: cdrdao TOC files with FIFO inputs, compressed audio, or Mode 0 tracks are not supported.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.toc`
@@ -180,7 +220,10 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 
 ### Sony PlayStation 2 disc image in CloneCD format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.ccd`
@@ -195,7 +238,12 @@ The IMG file must be next to the CCD file and have the same name. The SUB file i
 
 ### Sony PlayStation 2 disc image in MDS/MDF format
 
-- **Supported**: Yes
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Yes
+- **Conditions**: Only MDS version 1 files whose tracks are each stored in a single data file are supported; other MDS
+  files are neither detected nor read.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.mds`
@@ -211,7 +259,10 @@ file are supported. Images of DVD-ROMs are supported, with the layer count estim
 
 ### Sony PlayStation 2 disc image in Nero NRG format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.nrg`
@@ -223,7 +274,10 @@ The recorded medium distinguishes CDs from DVDs. DVD layer count is estimated fr
 
 ### Sony PlayStation 2 disc image in ISO format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
@@ -239,7 +293,11 @@ from size; CD-ROM images in ISO format are reported as single-layer DVD-ROMs.
 
 ### Sony PlayStation 2 disc image in CHD format
 
-- **Supported**: Yes
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: Yes
+- **Filesystem Access**: Yes
+- **Conditions**: CHD files with a parent CHD are not supported.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -254,7 +312,11 @@ count is estimated from decoded size. Parent CHDs are unsupported.
 
 ### Sony PlayStation 2 disc image in CD-style CHD format
 
-- **Supported**: Yes
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: Yes
+- **Filesystem Access**: Yes
+- **Conditions**: CHD files with a parent CHD are not supported.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -269,7 +331,11 @@ parsed. Parent CHDs and GD-ROMs are unsupported.
 
 ### Sony PlayStation 2 disc image in CSO format
 
-- **Supported**: Yes
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Yes
+- **Conditions**: CISO version 2 images are not supported.
 - **Verified Against Real Dumps**: No
 - **Detection**: CISO header, block index, and disc structure
 - **File Extensions**: `.cso`
@@ -282,7 +348,10 @@ follow the ISO format. CISO version 2 is unsupported.
 
 ### Sony PlayStation 2 disc image in ZSO format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: ZISO header, block index, and disc structure
 - **File Extensions**: `.zso`
@@ -296,7 +365,10 @@ capacity, and layer estimation constraints follow the CSO format.
 
 ### Sony PlayStation Portable disc image in ISO format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
@@ -313,7 +385,11 @@ larger than 1 MiB are rejected. UMD Video and UMD Audio are unsupported.
 
 ### Sony PlayStation Portable disc image in CHD format
 
-- **Supported**: Yes
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: Yes
+- **Filesystem Access**: Yes
+- **Conditions**: CHD files with a parent CHD are not supported.
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -327,7 +403,11 @@ the same as for ISO images. Parent CHDs are unsupported.
 
 ### Sony PlayStation Portable disc image in CD-style CHD format
 
-- **Supported**: Yes
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Yes
+- **Conditions**: CHD files with a parent CHD are not supported.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -340,7 +420,11 @@ extra tracks are unsupported.
 
 ### Sony PlayStation Portable disc image in CSO format
 
-- **Supported**: Yes
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Yes
+- **Conditions**: CISO version 2 images are not supported.
 - **Verified Against Real Dumps**: Yes
 - **Detection**: CISO header, block index, and disc structure
 - **File Extensions**: `.cso`
@@ -352,7 +436,10 @@ Game detection, parsed fields, and disc capacity follow the ISO format.
 
 ### Sony PlayStation Portable disc image in ZSO format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: ZISO header, block index, and disc structure
 - **File Extensions**: `.zso`
@@ -364,7 +451,14 @@ disc capacity constraints follow the CSO format.
 
 ### Sony PlayStation Portable disc image in NPDRM PBP format
 
-- **Supported**: Yes
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Conditional
+- **Conditions**: All six PSP NPDRM keys (`kirk_38`, `kirk_39`, `kirk_63`, `amctrl_1cd4`, `amctrl_1ce4`, and
+  `amctrl_1cf4` in the `sony_psp` plugin configuration, see [PSP NPDRM keys](../../user/CONFIG.md#psp-npdrm-keys)) are
+  required to decrypt the archive header. Without them, images are not detected, and their data and filesystem are
+  unavailable.
 - **Verified Against Real Dumps**: No
 - **Detection**: PBP and NPUMDIMG signatures, decrypted header fields, block table, and disc structure
 - **File Extensions**: `.pbp`
@@ -376,7 +470,10 @@ PSP key material. Game detection, parsed fields, and size constraints follow the
 
 ### Sony PlayStation Portable disc image in PBP format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: PBP header, NPUMDIMG block table, and disc structure
 - **File Extensions**: `.pbp`
@@ -390,7 +487,10 @@ decoded. Game detection, parsed fields, size constraints, and layer estimation f
 
 ### Sony PlayStation Portable homebrew in EBOOT.PBP format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: PBP header, PARAM.SFO, and ELF signature
 - **File Extensions**: `.pbp`

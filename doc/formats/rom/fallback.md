@@ -16,7 +16,10 @@ flags, and UDF file entry timestamps, ownership, permissions, link counts, and i
 
 ### Generic BIN/CUE disc images
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
@@ -31,7 +34,11 @@ Filename structure is parsed.
 
 ### Generic cdrdao TOC disc images
 
-- **Supported**: Yes
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Yes
+- **Conditions**: cdrdao TOC files with FIFO inputs, compressed audio, or Mode 0 tracks are not supported.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.toc`
@@ -48,7 +55,10 @@ the [cdrdao manual](https://github.com/cdrdao/cdrdao/blob/master/dao/cdrdao.man)
 
 ### Generic CloneCD disc images
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.ccd`
@@ -61,7 +71,10 @@ file is not read. Filename structure is parsed.
 
 ### Generic MDS/MDF disc images
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.mds`
@@ -75,7 +88,10 @@ records a DVD. Filename structure is parsed.
 
 ### Generic Nero NRG disc images
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.nrg`
@@ -91,7 +107,11 @@ FRIT skips CD-Text and track flags. The track layout follows the [libMirage NRG 
 
 ### Generic CHD disc images
 
-- **Supported**: Yes
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: Yes
+- **Filesystem Access**: Yes
+- **Conditions**: CHD files with a parent CHD are not supported.
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -107,7 +127,10 @@ since `chdman createdvd` is also used for other media. Filename structure is par
 
 ### Generic ISO 9660 filesystem images
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
@@ -120,7 +143,10 @@ CD-ROM. Filename structure and the volume label are parsed.
 
 ### Generic UDF filesystem images
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`, `.img`
@@ -135,7 +161,10 @@ images, are detected as this format. The media type and parsed data are as for g
 
 ### Generic Portable Sound Format
 
-- **Supported**: Yes
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: Header and section bounds
 - **File Extensions**: `.2sf`, `.2sflib`, `.dsf`, `.dsflib`, `.gsf`, `.gsflib`, `.mini2sf`, `.minidsf`, `.minigsf`,
