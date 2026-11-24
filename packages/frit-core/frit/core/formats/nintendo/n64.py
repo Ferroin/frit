@@ -39,6 +39,7 @@ lazy import struct
 lazy import zlib
 
 from .._platform import Platform
+from ...file.patch import DEFAULT_LIMITS
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia
 from ...rom.convert import ROMConverter, convert_byte_order
 from ...rom.flat import FlatROM
@@ -48,13 +49,20 @@ from ...rom.header.data import HeaderDataMeta, ValidationStatus, parse_decode, p
 from ...rom.header.fields import CompoundFieldMeta, CompoundFieldType, FieldType, HeaderFieldMeta
 from ...rom.magnetic import MagneticMedia, MagneticROM, _MagneticROMMeta
 from ...types.cache import Cache
-lazy from ...file import FileObjectInfo, FileSource, file_source
+lazy from ._n64dd import _probe as _probe_dd_disk, open_mfs
+lazy from ...file import FileObjectInfo, FileSource, file_source, open_file
+lazy from ...rom.header.exceptions import BadHeader
 lazy from ...struct import CompoundData, byte_order_transform
 lazy from ...types.format import FormatMatch
+lazy from ...util import file_size, has_extension, stream_lock
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Callable, Collection, Mapping, Sequence
+    from pathlib import Path
+    from typing import Any
 
+    from ._n64dd import MFSImage
+    from ...file.patch import Patch, PatchLimits
     from ...types.file import ROBinary
 
 _LOGGER: Final = logging.getLogger(__name__)
@@ -766,6 +774,19 @@ class N64NativeHeader(
     __slots__ = ()
 
 
+class _N64DDCartridgeHeader(
+    N64NativeHeader,
+    name='Nintendo 64 Cartridge Header (Big Endian)',
+    regex=N64_BE_HEADER_REGEX,
+    offset=0,
+    required=False,
+    transform=None,
+    fields=N64_HEADER_FIELDS,
+    data=N64_HEADER_DATA,
+):
+    __slots__ = ()
+
+
 class N64LittleEndianHeader(
     FixedHeader,
     name='Nintendo 64 Cartridge Header (Little Endian)',
@@ -1029,23 +1050,78 @@ class N64DD(
         'ndd',
     }),
     file_extensions=frozenset({
+        '.d64',
         '.ndd',
     }),
     platform=Platform.NINTENDO_64,
     media_types=(MagneticMedia.N64DD,),
     headers=(
-        N64NativeHeader,
+        _N64DDCartridgeHeader,
     ),
     file_size=FileSizeConstraint(
-        minimum=1024 * 1024,
-        maximum=64 * 1024 * 1024,
+        minimum=0x200,
+        maximum=0x0435_b0c0,
         alignment=4,
     ),
     ra_hash=RAFullMD5,
     lr_crc=LibRetroCRC,
 ):
     '''Class for 64DD disk image ROMs.'''
-    __slots__ = ()
+    __slots__ = ('_filesystems',)
+
+    def __init__(self: Self, path: Path, /, **kwargs: Any) -> None:
+        super().__init__(path, **kwargs)
+        source = self._parts['patched']
+        disk = _probe_dd_disk(source)
+        if disk is None and not self.headers:
+            raise BadHeader
+        self._filesystems = tuple(open_mfs(source, disk)) if disk is not None else ()
+        for index, filesystem in enumerate(self._filesystems):
+            self._parts[f'fs{index}'] = filesystem
+
+    @property
+    def filesystems(self: Self) -> tuple[MFSImage, ...]:
+        '''The recognized MFS volumes in disk order, with the ROM volume first when present.'''
+        return self._filesystems
+
+    @classmethod
+    def _match_format(
+        cls: type[N64DD],
+        file: Path | FileObjectInfo,
+        *args: Any,
+        patches: Sequence[str | Path | Patch] = (),
+        autopatch: bool = False,
+        skip_patch_formats: Collection[str] = (),
+        skip_container_formats: Collection[str] = (),
+        patch_limits: PatchLimits = DEFAULT_LIMITS,
+        ignore_extensions: bool = False,
+        **kwargs: Any,
+    ) -> FormatMatch:
+        result = super()._match_format(
+            file, *args, patches=patches, autopatch=autopatch, skip_patch_formats=skip_patch_formats,
+            skip_container_formats=skip_container_formats, patch_limits=patch_limits, ignore_extensions=ignore_extensions, **kwargs,
+        )
+        if result is FormatMatch.UNDETECTABLE or result >= FormatMatch.STRUCTURE_MATCH:
+            return result
+        if isinstance(file, FileObjectInfo):
+            return cls._match_disk(file, result, ignore_extensions)
+        with open_file(
+            file, patches=patches, autopatch=autopatch, skip_patch_formats=skip_patch_formats,
+            skip_container_formats=skip_container_formats, patch_limits=patch_limits,
+        ) as opened:
+            return cls._match_disk(opened, result, ignore_extensions)
+
+    @classmethod
+    def _match_disk(cls: type[N64DD], file: FileObjectInfo, result: FormatMatch, ignore_extensions: bool) -> FormatMatch:
+        if _probe_dd_disk(file.file) is None:
+            # Preserve the original minimum size and the required cartridge-style header for legacy images.
+            with stream_lock(file.file):
+                if not 0x10_0000 <= file_size(file.file) <= 0x0400_0000:
+                    return FormatMatch.INVALID
+            return FormatMatch.BAD_STRUCTURE if result in (FormatMatch.EXTENSION_MATCH, FormatMatch.NO_MATCH) else result
+        if not ignore_extensions and has_extension(file.node.file_name, cls.META.file_extensions):
+            return FormatMatch.FULL_MATCH
+        return FormatMatch.STRUCTURE_MATCH
 
     @classmethod
     def _extra_match_checks(
@@ -1054,6 +1130,9 @@ class N64DD(
         file: FileObjectInfo,
         result: FormatMatch
     ) -> FormatMatch:
+        with stream_lock(file.file):
+            if not 0x10_0000 <= file_size(file.file) <= 0x0400_0000:
+                return FormatMatch.INVALID
         if headers['Nintendo 64 Cartridge Header (Big Endian)']['Media Type'].value not in N64_64DD_MEDIA:
             return FormatMatch.BAD_STRUCTURE
 

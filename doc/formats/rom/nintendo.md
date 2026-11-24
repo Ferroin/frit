@@ -415,17 +415,21 @@ bytes between 1 MiB and 240 MiB in size. Filename structure and most header fiel
 - **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: No
-- **Filesystem Access**: No
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
-- **Detection**: Internal ROM header
-- **File Extensions**: `.ndd`
+- **Detection**: Disk system data and image size, or a legacy cartridge-style header
+- **File Extensions**: `.d64`, `.ndd`
 - **Format ID**: `nintendo-64-64dd`
 - **Converts From**: None
 
-Internal ROM header parsing requires the high byte of the first 32-bit word of the header to be 0x80, requires most
-header fields to have recognized values, requires the IPL3 checksum to be valid for the indicated type of CIC chip for
-the cartridge, and requires the media type to indicate that the ROM is a 64DD disk image. ROMs must be an exact multiple
-of four bytes between 1 MiB and 64 MiB in size. Filename structure and most header fields are parsed.
+SDK (logical block order), MAME (physical track order), and compact D64 images can expose read-only Nintendo
+MultiFileSystem (MFS) volumes. Each formatted area appears as an `fsN` part, with the ROM area first when both are
+present. The filesystem exposes nested directories, Shift JIS names, file types, and recorded creation timestamps.
+Files flagged as encoded expose their stored bytes and carry an `encoded` metadata flag. See the
+[Nintendo MFS specification](https://jrra.zone/n64/doc/64dd/mfs/64dd-fs10.PDF).
+
+Legacy images identified through a cartridge-style header must be between 1 MiB and 64 MiB and aligned to four bytes.
+The header must indicate 64DD media. The raw and patched image data are available through the usual ROM parts.
 
 ## `nintendo_nes` plugin
 

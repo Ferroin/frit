@@ -2986,6 +2986,9 @@
     "snk-neo-geo-cd-cue",
     "3do-3do-cue"
    ],
+   ".d64": [
+    "nintendo-64-64dd"
+   ],
    ".d88": [
     "fujitsu-fm-towns-d88",
     "nec-pc-88-d88"

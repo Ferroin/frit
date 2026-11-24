@@ -457,7 +457,7 @@ case. For a chain of child images, place the whole chain together. Conversions t
 | [NEC PC-9800 / PC-9801 hard disk image in NHD format](./UNSUPPORTED.md#nec-pc-9800--pc-9801-hard-disk-image-in-nhd-format) | ❌ | ❌ | ❌ | — | — |
 | [NEC PC-9800 / PC-9801 hard disk image in THD format](./UNSUPPORTED.md#nec-pc-9800--pc-9801-hard-disk-image-in-thd-format) | ❌ | ❌ | ❌ | — | — |
 | [NEC PC-9800 / PC-9801 raw floppy disk image](./UNSUPPORTED.md#nec-pc-9800--pc-9801-raw-floppy-disk-image) | ❌ | ❌ | ❌ | — | — |
-| [Nintendo 64 64DD disk image](./rom/nintendo.md#nintendo-64-64dd-disk-image) | ✅ | ✅ | ❌ | ❌ | ❌ |
+| [Nintendo 64 64DD disk image](./rom/nintendo.md#nintendo-64-64dd-disk-image) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Nintendo Famicom Disk System disk image in FDS format](./rom/nintendo.md#nintendo-famicom-disk-system-disk-image-in-fds-format) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Nintendo Famicom Disk System disk image in FDS format with fwNES header](./rom/nintendo.md#nintendo-famicom-disk-system-disk-image-in-fds-format-with-fwnes-header) | ✅ | ✅ | ✅ | ✅ | ❌ |
 | [Nintendo Famicom Disk System disk image in plain QD format](./rom/nintendo.md#nintendo-famicom-disk-system-disk-image-in-plain-qd-format) | ✅ | ✅ | ✅ | ✅ | ❌ |
