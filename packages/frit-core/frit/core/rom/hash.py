@@ -374,27 +374,25 @@ def normalize_hash_names(names: Iterable[str]) -> tuple[str, ...]:
     return tuple(name for name in HASH_SELECTORS if name in selected)
 
 
-def parse_hash_selection(value: str, current: Iterable[str] = DEFAULT_HASHES) -> tuple[str, ...]:
-    '''Parse a comma-separated hash selection, returning the selected hash names in their canonical order.
+def apply_hash_selection(items: Iterable[str], current: Iterable[str] = DEFAULT_HASHES) -> tuple[str, ...]:
+    '''Apply a sequence of hash selection items, returning the selected hash names in their canonical order.
 
-       Each item of `value` is a hash name, which is a key of
-       HASH_SELECTORS, optionally prefixed with `+` to add it to the
-       selection or `-` to remove it, or DEFAULT_SELECTION, which
-       replaces the selection with DEFAULT_HASHES. Items are applied in
-       order, starting from the hash names in `current`, except that the
-       selection starts out empty if the first item is a hash name
-       without a prefix. Names are matched ignoring case, whitespace
-       around items is ignored, and empty items are skipped, so an empty
-       `value` selects nothing.
+       Each item is a hash name, which is a key of HASH_SELECTORS,
+       optionally prefixed with `+` to add it to the selection or `-` to
+       remove it, or DEFAULT_SELECTION, which replaces the selection with
+       DEFAULT_HASHES. Items are applied in order, starting from the hash
+       names in `current`, except that the selection starts out empty if
+       the first item is a hash name without a prefix. Names are matched
+       ignoring case and whitespace around items is ignored. No items
+       select nothing.
 
-       Raises ValueError for unknown hash names.'''
-    items = [item.strip() for item in value.split(',')]
-    items = [item for item in items if item]
+       Raises ValueError for unknown hash names, including empty items.'''
+    items = [item.strip() for item in items]
 
     if not items:
         return ()
 
-    replace = items[0][0] not in '+-' and items[0].lower() != DEFAULT_SELECTION
+    replace = items[0][:1] not in ('+', '-') and items[0].lower() != DEFAULT_SELECTION
     selected = set() if replace else set(normalize_hash_names(current))
 
     for item in items:
@@ -402,14 +400,26 @@ def parse_hash_selection(value: str, current: Iterable[str] = DEFAULT_HASHES) ->
             selected = set(DEFAULT_HASHES)
             continue
 
-        names = normalize_hash_names((item[1:] if item[0] in '+-' else item,))
+        prefix = item[:1]
+        names = normalize_hash_names((item[1:] if prefix in ('+', '-') else item,))
 
-        if item[0] == '-':
+        if prefix == '-':
             selected.difference_update(names)
         else:
             selected.update(names)
 
     return normalize_hash_names(selected)
+
+
+def parse_hash_selection(value: str, current: Iterable[str] = DEFAULT_HASHES) -> tuple[str, ...]:
+    '''Parse a comma-separated hash selection, returning the selected hash names in their canonical order.
+
+       The items of `value` are applied as described for
+       apply_hash_selection(). Empty items are skipped, so an empty
+       `value` selects nothing.
+
+       Raises ValueError for unknown hash names.'''
+    return apply_hash_selection([item for item in value.split(',') if item.strip()], current)
 
 
 @contextlib.contextmanager

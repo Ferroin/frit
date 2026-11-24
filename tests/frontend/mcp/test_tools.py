@@ -10,6 +10,7 @@ lazy import base64
 lazy import hashlib
 lazy import io
 lazy import os
+lazy import re
 lazy import zipfile
 lazy import zlib
 
@@ -166,14 +167,14 @@ def test_rom_info_skip_hashes(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.mark.parametrize(('configured', 'hashes', 'expected'), (
     (None, None, ('crc32', 'md5', 'sha1', 'sha256', 'ra_hash', 'lr_crc')),
-    (None, 'sha1,LR_CRC', ('sha1', 'lr_crc')),
-    (None, '-sha256,-ra_hash', ('crc32', 'md5', 'sha1', 'lr_crc')),
-    (None, '', ()),
+    (None, ['sha1', ' LR_CRC '], ('sha1', 'lr_crc')),
+    (None, ['-sha256', '-ra_hash'], ('crc32', 'md5', 'sha1', 'lr_crc')),
+    (None, [], ()),
     (('md5',), None, ('md5',)),
-    (('md5',), '+crc32', ('crc32', 'md5')),
-    ((), 'default,-md5', ('crc32', 'sha1', 'sha256', 'ra_hash', 'lr_crc')),
+    (('md5',), ['+crc32'], ('crc32', 'md5')),
+    ((), ['default', '-md5'], ('crc32', 'sha1', 'sha256', 'ra_hash', 'lr_crc')),
 ))
-def test_rom_info_hashes(configured: tuple[str, ...] | None, hashes: str | None, expected: tuple[str, ...]) -> None:
+def test_rom_info_hashes(configured: tuple[str, ...] | None, hashes: list[str] | None, expected: tuple[str, ...]) -> None:
     '''The hashes argument MUST select the reported hashes, starting from the configured hashes.'''
     config = Config(version=0, concurrency=IN_PROCESS) if configured is None else Config(
         version=0, concurrency=IN_PROCESS, hashes=configured,
@@ -199,10 +200,11 @@ def test_rom_info_hashes_invalid() -> None:
     tools = create_tools(Config(version=0, concurrency=IN_PROCESS))
     args = {'data': base64.b64encode(_lynx_rom_bytes()).decode('ascii'), 'filename': 'game.lnx'}
 
-    with pytest.raises(ToolError, match="Unknown hash names: 'bogus'"):
-        tools['rom_info'](**args, hashes='md5,bogus')
+    for hashes, name in ((['md5', 'bogus'], 'bogus'), (['md5,sha1'], 'md5,sha1'), (['md5', ''], ''), (['+-md5'], '-md5')):
+        with pytest.raises(ToolError, match=f"Unknown hash names: '{re.escape(name)}'"):
+            tools['rom_info'](**args, hashes=hashes)
 
-    assert tools['rom_info'](**args, hashes='md5', skip_hashes=True)['result']['hashes'] == {}
+    assert tools['rom_info'](**args, hashes=['md5'], skip_hashes=True)['result']['hashes'] == {}
 
 
 class _FakeRegistry(dict[str, object]):

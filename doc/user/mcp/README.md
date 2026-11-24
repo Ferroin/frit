@@ -112,11 +112,12 @@ no matches returns an empty mapping.
 
 Set the optional `rom_info` argument `skip_hashes` to `true` to skip computing hashes. The result contains an empty
 `hashes` mapping, including for any arcade set members. The default is `false`.
-The optional `rom_info` argument `hashes` selects the hashes to compute with a comma-separated string, such as
-`"crc32,sha1"`, as described for the [CLI `--hashes` option](../cli/README.md#commands): `+` and `-` prefixes add
-hashes to and remove them from the selection, which starts from the [`hashes` configuration option](../CONFIG.md#hashes)
-unless the first item has no prefix, and `default` selects all hashes. Omitting it or passing `null` uses the
-configuration option. Unknown hash names produce a tool error. `skip_hashes` takes precedence over `hashes`.
+The optional `rom_info` argument `hashes` selects the hashes to compute with a list of strings, such as
+`["crc32", "sha1"]`. Each item is a hash name as described for the [CLI `--hashes` option](../cli/README.md#commands),
+and items are applied in the same way: `+` and `-` prefixes add hashes to and remove them from the selection, which
+starts from the [`hashes` configuration option](../CONFIG.md#hashes) unless the first item has no prefix, and `default`
+selects all hashes. Pass `[]` to select no hashes, and omit it or pass `null` to use the configuration option. Unknown
+hash names, including empty strings, produce a tool error. `skip_hashes` takes precedence over `hashes`.
 With hashing enabled, the top-level CRC32, MD5, SHA1, and SHA256 cover the whole ROM file or reconstructed disc image
 when available. The `components` mapping holds hashes for headerless data, tracks, companion files, or chip files as
 applicable. The `container` mapping reports supported stored checksums and their verification results.

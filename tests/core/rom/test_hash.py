@@ -28,6 +28,7 @@ from frit.core.rom.hash import (
     RAFullMD5,
     RAHeaderlessMD5,
     RATextMD5,
+    apply_hash_selection,
     normalize_hash_names,
     parse_hash_selection,
     select_hashes,
@@ -402,6 +403,24 @@ def test_parse_hash_selection_unknown(value: str) -> None:
     '''Unknown hash names MUST be rejected.'''
     with pytest.raises(ValueError, match='Unknown hash names'):
         parse_hash_selection(value)
+
+
+@pytest.mark.parametrize(('items', 'current', 'expected'), (
+    ((), ALL, ()),
+    ((' sha1 ', 'CRC32'), ALL, ('crc32', 'sha1')),
+    (('-md5', '+lr_crc'), ('md5', 'sha1'), ('sha1', 'lr_crc')),
+    (('default', '-ra_hash'), (), ('crc32', 'md5', 'sha1', 'sha256', 'lr_crc')),
+))
+def test_apply_hash_selection(items: tuple[str, ...], current: tuple[str, ...], expected: tuple[str, ...]) -> None:
+    '''Selection items MUST be applied in order, starting from `current` unless the first item is a bare hash name.'''
+    assert apply_hash_selection(items, current) == expected
+
+
+@pytest.mark.parametrize('items', (('',), ('md5', ' '), ('md5,sha1',), ('+',), ('+-md5',)))
+def test_apply_hash_selection_invalid(items: tuple[str, ...]) -> None:
+    '''Empty items and items that are not a single hash name MUST be rejected.'''
+    with pytest.raises(ValueError, match='Unknown hash names'):
+        apply_hash_selection(items)
 
 
 def test_normalize_hash_names() -> None:
