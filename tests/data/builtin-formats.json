@@ -166,6 +166,7 @@
    "frit-dat-cache-v0",
    "ares-bml-per-rom",
    "ares-bml-whole-rom",
+   "bizhawk-gamedb",
    "clrmamepro-txt",
    "logiqx-xml",
    "frit-ra-json",
@@ -189,6 +190,7 @@
     "libretro-rdb"
    ],
    ".txt": [
+    "bizhawk-gamedb",
     "clrmamepro-txt",
     "htgdb-smdb"
    ],
@@ -200,6 +202,7 @@
    "frit-dat-cache-v0",
    "ares-bml-per-rom",
    "ares-bml-whole-rom",
+   "bizhawk-gamedb",
    "clrmamepro-txt",
    "logiqx-xml",
    "frit-ra-json",

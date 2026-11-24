@@ -714,6 +714,7 @@ and read by FRIT itself, and are not intended to be created by other tools.
 |:--- |:---:|:---:|:---:|
 | [ares BML per-ROM game manifest](./dat/ares_bml.md#ares-bml-per-rom-game-manifest) | ✅ | ✅ | ❌ |
 | [ares BML whole-ROM game manifest](./dat/ares_bml.md#ares-bml-whole-rom-game-manifest) | ✅ | ✅ | ❌ |
+| [BizHawk game database](./dat/bizhawk_gamedb.md#bizhawk-game-database) | ✅ | ✅ | ❌ |
 | [ClrMamePro DAT file](./dat/clrmamepro.md#clrmamepro-dat-file) | ✅ | ✅ | ❌ |
 | [FRIT DAT cache (internal)](./dat/frit_cache.md#frit-dat-cache) | ✅ | ✅ | ✅ |
 | [FRIT RetroAchievements snapshot (internal)](./dat/ra_json.md#retroachievements-snapshot) | ✅ | ✅ | ✅ |

@@ -208,7 +208,7 @@ _BUILTIN_PLUGINS: Final = {
         'vircon32_vircon32',
     ),
     'frit.core.file.naming': ('nointro', 'redump', 'tosec'),
-    'frit.dat.formats': ('ares_bml', 'clrmamepro', 'logiqx', 'ra_json', 'smdb', 'libretro_rdb'),
+    'frit.dat.formats': ('ares_bml', 'bizhawk_gamedb', 'clrmamepro', 'logiqx', 'ra_json', 'smdb', 'libretro_rdb'),
 }
 
 
