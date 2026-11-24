@@ -1423,8 +1423,15 @@ partition layout are readable without decryption keys.
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.elf`, `.axf`
 
-Standard 32-bit little-endian ARM ELF executable. Representative 3DS builds are needed to validate a 3DS-specific
-detector beyond the shared ARM ELF header.
+32-bit little-endian ARM (`EM_ARM`) `ET_EXEC` executable providing entry point and `PT_LOAD` segments: `devkitARM`
+`.elf` builds link three `0x1000`-aligned segments (`RX`, `R`, `RW`) at `0x00100000` (or `0x14000000`), while CTR SDK
+`.axf` builds set `0x80000000` (`PF_ARM_PI`) on code/data segments and append a read-only `.module_id` segment. Real
+3DS `.elf` and `.axf` builds are needed to validate heuristic detection without false positives on other ARM32 ELFs.
+
+[3dbrew ARM11 userland memory layout](https://www.3dbrew.org/wiki/Memory_layout#ARM11_User-land_memory_regions),
+[makerom code builder](https://github.com/jakcron/Project_CTR/blob/d52c2b0e788c2d085763d7c5dcc4b2edd9ffb7d8/makerom/src/code.c),
+[devkitARM 3DS linker script](https://github.com/devkitPro/devkitarm-crtls/blob/1c0c10257c44bbb5a433453bb6bba91582825492/3dsx.ld),
+[Azahar ELF loader](https://github.com/azahar-emu/azahar/blob/fd4c9abd98345dbefff9cef07aadaf61ee1f683d/src/core/loader/elf.cpp)
 
 #### Nintendo 3DS homebrew executable in 3DSX format
 
@@ -1497,8 +1504,19 @@ data sections (32-byte aligned), plus BSS address/size and entry point.
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.elf`
 
-Standard 32-bit big-endian PowerPC ELF executable. Representative builds are needed to validate platform detection
-beyond the shared PowerPC ELF header.
+32-bit big-endian PowerPC (`EM_PPC`) `ET_EXEC` executable (`e_flags` `0`) giving only entry point and `PT_LOAD`
+segments in MEM1 (`0x80003100`–`0x817FFFFF`) or Wii `.stub`/MEM2 (`0x00003400`, `0x90000000`–`0x93FFFFFF`), with no
+Nintendo header signature or title metadata. Representative Wii and official SDK `.elf` builds are needed to validate
+PowerPC platform detection and Dolphin's `mfspr HID4` Wii-vs-GameCube heuristic.
+
+[WiiBrew ELF documentation](https://wiibrew.org/wiki/ELF),
+[WiiBrew memory map](https://wiibrew.org/wiki/Memory_map),
+[Dolphin ELF reader](https://github.com/dolphin-emu/dolphin/blob/0318069674bbd7971f0db434fe1f7bd9f1c5750e/Source/Core/Boot/ElfReader.cpp),
+[devkitPPC Wii linker script](https://github.com/devkitPro/devkitppc-crtls/blob/11ee160d81704ddf695ed58012f1376768ccb8fc/rvl.ld)
+
+Freely licensed samples:
+[`DOL/swiss_r2174.elf` in Swiss v0.7.0](https://github.com/emukidid/swiss-gc/releases/download/v0.7.0/swiss_r2174.tar.xz)
+(`GPL-2.0-only`, [license](https://github.com/emukidid/swiss-gc/blob/v0.7.0/LICENSE))
 
 ### Nintendo Wii U
 
@@ -2121,11 +2139,24 @@ size, stack pointer, and ASCII region marker.
 
 #### Sony PlayStation 2 executable in ELF format
 
-- **Support Planned**: Actual ROMs Required
+- **Support Planned**: Yes
 - **File Extensions**: `.elf`
 
-Standard 32-bit little-endian MIPS ELF executable; representative builds are needed to validate PS2-specific checks
-beyond the shared MIPS ELF header.
+32-bit little-endian MIPS (`EM_MIPS`) `ET_EXEC` executable loading `PT_LOAD` segments into Emotion Engine RAM
+(`0x00080000`–`0x01FFFFFF`, plus optional scratchpad `0x70000000`), identified either by `EF_MIPS_MACH_5900`
+(`0x00920000` in `e_flags`) or, on stripped `ps2-packer` executables (`e_flags` `0`), by the 28-byte packer signature,
+`PackedELF` base, and five `nop` words immediately preceding `e_entry`. Provides entry point and segment layout.
+
+[PCSX2 ELF reader](https://github.com/PCSX2/pcsx2/blob/4e56d430595164106eab9606cb46c94c902802cd/pcsx2/Elfheader.cpp),
+[ps2sdk EE linker script](https://github.com/ps2dev/ps2sdk/blob/d4b9943bd4a58dbe69800bf4ec9d81640df5bc5b/ee/startup/src/linkfile),
+[ps2-packer ELF writer](https://github.com/ps2dev/ps2-packer/blob/d43ac514cd9bcce3e04f0ea54509d88d1f4b9719/ps2-packer.c),
+[ps2-packer stub header](https://github.com/ps2dev/ps2-packer/blob/d43ac514cd9bcce3e04f0ea54509d88d1f4b9719/stub/crt0.s)
+
+Freely licensed samples:
+[alu.elf](https://raw.githubusercontent.com/unknownbrackets/ps2autotests/97469ffbed8631277b94e28d01dabd702aa97ef3/tests/cpu/ee/alu.elf)
+(`ISC`, [license](https://github.com/unknownbrackets/ps2autotests/blob/97469ffbed8631277b94e28d01dabd702aa97ef3/LICENSE.md)),
+[`OPNPS2LD-v1.1.0.ELF` in Open PS2 Loader v1.1.0](https://github.com/ps2homebrew/Open-PS2-Loader/releases/download/v1.1.0/OPNPS2LD-v1.1.0.7z)
+(`AFL-3.0`, [license](https://github.com/ps2homebrew/Open-PS2-Loader/blob/v1.1.0/LICENSE))
 
 ### Sony PlayStation 3
 
@@ -2193,11 +2224,19 @@ Content ID, and AES-CTR-encrypted content.
 
 #### Sony PlayStation Portable executable in ELF format
 
-- **Support Planned**: Actual ROMs Required
+- **Support Planned**: Yes
 - **File Extensions**: `.elf`
 
-Standard 32-bit little-endian MIPS ELF executable; representative builds are needed to distinguish PSP executables from
-other MIPS ELF files.
+Static 32-bit little-endian MIPS (`EM_MIPS`) `ET_EXEC` executable with Allegrex machine flags (`0x00A20000` in Sony and
+`pspdev` toolchains, or `0x00840000` in upstream GNU `binutils`), `PT_LOAD` segments in PSP user or kernel RAM
+(`0x08800000`–`0x0BFFFFFF` or `0x88000000`–`0x8BFFFFFF`), and a 52-byte `SceModuleInfo` record in
+`.rodata.sceModuleInfo` (or at file offset `PT_LOAD[0].p_paddr & 0x7FFFFFFF`) giving module name, version, and
+attributes.
+
+[PPSSPP ELF reader](https://github.com/hrydgard/ppsspp/blob/ee4594feff26e6a5c0bc2accfed19e9c5c117083/Core/ELF/ElfReader.cpp),
+[PPSSPP module info layout](https://github.com/hrydgard/ppsspp/blob/ee4594feff26e6a5c0bc2accfed19e9c5c117083/Core/HLE/sceKernelModule.h),
+[PSPSDK linker script](https://github.com/pspdev/pspsdk/blob/f9f8790beb24e4ceff1eef3359ce9caafdd86954/src/base/linkfile.prx.in),
+[pspdev binutils MIPS flags](https://github.com/pspdev/binutils-gdb/blob/1bf9b3f9be9d82cc89374ca916cd4e8e6115dcf8/include/elf/mips.h)
 
 #### Sony PlayStation Portable relocatable module in PRX format
 
