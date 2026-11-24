@@ -18,7 +18,7 @@ from .util import DAT_ID_TYPE, EXCLUDE_DAT_FORMATS, dat_disk_cache, resolve_dat_
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..patch.util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE
 from ..rom.util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE, get_rom
-from ..util import ExitStatus, autopatch_option, emit_output, get_config, get_executor, log_message
+from ..util import ExitStatus, autopatch_option, emit_output, get_config, get_executor, log_message, processing_status
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -137,7 +137,9 @@ def match(
 
     datpath = resolve_dat_path(ctx, datpath)
 
-    rom = get_rom(ctx, romfile, fmt, pfmt, patch, autopatch, exclude_rom_formats, exclude_patch_formats, exclude_container_formats)
+    rom = get_rom(
+        ctx, romfile, fmt, pfmt, patch, autopatch, exclude_rom_formats, exclude_patch_formats, exclude_container_formats, quiet=quiet,
+    )
     config = get_config()
 
     try:
@@ -156,7 +158,8 @@ def match(
         log_message(_LOGGER, logging.ERROR, f'Failed to load DATs from {datpath}: {exc}')
         ctx.exit(ExitStatus.BAD_DAT)
 
-    matches = collection.match(rom, minimum=MatchKind[min_match.upper()])
+    with processing_status('Reading ROM data', quiet=quiet):
+        matches = collection.match(rom, minimum=MatchKind[min_match.upper()])
 
     if quiet:
         ctx.exit(ExitStatus.SUCCESS if matches else ExitStatus.NO_MATCH)

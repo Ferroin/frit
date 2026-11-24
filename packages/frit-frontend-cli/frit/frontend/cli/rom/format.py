@@ -16,7 +16,7 @@ lazy from frit.core.types.format import FormatMatch
 from .util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE
 from .._group import Group
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
-lazy from ..util import ExitStatus, emit_output, log_message
+lazy from ..util import ExitStatus, emit_output, log_message, processing_status
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -103,14 +103,15 @@ def detect(
 
        Scans the contents of ROMFILE to determine what format it is.'''
     try:
-        detected = FORMAT_REGISTRY.detect_format(
-            file=romfile,
-            formats=fmt,
-            skip_formats=exclude_rom_formats,
-            skip_container_formats=exclude_container_formats,
-            return_all=include_all,
-            ignore_extensions=ignore_extensions,
-        )
+        with processing_status('Detecting ROM format', quiet=quiet):
+            detected = FORMAT_REGISTRY.detect_format(
+                file=romfile,
+                formats=fmt,
+                skip_formats=exclude_rom_formats,
+                skip_container_formats=exclude_container_formats,
+                return_all=include_all,
+                ignore_extensions=ignore_extensions,
+            )
     except (OSError, IOError) as e:
         ctx.fail(f'{e.filename}: {e.strerror}')
 

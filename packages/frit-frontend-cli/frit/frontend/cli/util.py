@@ -30,6 +30,7 @@ lazy from rich.text import Text
 lazy from rich.tree import Tree
 
 lazy from frit.config import Config, load_plugin_modules
+lazy from frit.core.file.patch import observe_patching
 lazy from frit.core.threads import set_max_threads
 
 if TYPE_CHECKING:
@@ -37,6 +38,8 @@ if TYPE_CHECKING:
     from multiprocessing.queues import Queue
     from pathlib import Path
     from typing import IO, Any, Final, Self, TextIO, TypeVar
+
+    from frit.core.file.patch import PatchStage
 
     from .format_id import FormatRegistry
 
@@ -152,6 +155,31 @@ def get_output_format() -> OutputFormat:
        Commands invoked without the top-level group use the human-friendly format.'''
     ctx = click.get_current_context(silent=True)
     return OutputFormat.HUMAN if ctx is None else cast(OutputFormat, ctx.meta.get(OUTPUT_FORMAT_KEY, OutputFormat.HUMAN))
+
+
+@contextmanager
+def processing_status(message: str, *, quiet: bool = False) -> Generator[None, None, None]:
+    '''Show a transient status on stderr for human output on a terminal.'''
+    stderr = sys.stderr
+    if quiet or get_output_format() is not OutputFormat.HUMAN or stderr is None or not stderr.isatty():
+        yield
+        return
+
+    console = Console(file=stderr, color_system=None if os.environ.get('NO_COLOR') else 'auto')
+    with console.status(message) as status:
+        @contextmanager
+        def patch_progress(stage: PatchStage) -> Generator[None, None, None]:
+            previous = status.status
+            title = 'Checking for automatic patches' if stage == 'checking' else 'Patching ROM'
+            # Supplying the spinner makes Rich refresh immediately.
+            status.update(title, spinner='dots')
+            try:
+                yield
+            finally:
+                status.update(previous, spinner='dots')
+
+        with observe_patching(patch_progress):
+            yield
 
 
 def make_progress(stdout: TextIO, counter: ProgressColumn) -> Progress:

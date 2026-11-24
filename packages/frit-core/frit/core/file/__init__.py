@@ -446,7 +446,8 @@ def _open_file(
                 _LOGGER.info(f'Softpatching {filename} with {applied_patches[-1].name}')
 
                 try:
-                    applied_patches[-1].apply(patched, new_data)
+                    with patch.patch_stage('patching'):
+                        applied_patches[-1].apply(patched, new_data)
                 except BaseException:
                     new_data.close()
                     raise

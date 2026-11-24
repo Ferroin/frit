@@ -12,7 +12,7 @@ lazy from types import SimpleNamespace
 import pytest
 lazy import yaml
 
-lazy from click.testing import CliRunner
+lazy from click.testing import CliRunner, _NamedTextIOWrapper
 
 from frit.frontend.cli.util import OutputFormat
 lazy import frit.frontend.cli.rom.fs as fs_module
@@ -74,11 +74,19 @@ def test_stat(rom: tuple[Path, dict[str, ROMFSImage]], path: str, name: str, kin
 
 
 @pytest.mark.parametrize('fmt', tuple(OutputFormat))
-def test_cat(rom: tuple[Path, dict[str, ROMFSImage]], fmt: OutputFormat) -> None:
-    '''Cat MUST emit byte-exact binary data regardless of the selected output format.'''
+@pytest.mark.parametrize('terminal', (False, True))
+def test_cat(
+    rom: tuple[Path, dict[str, ROMFSImage]], fmt: OutputFormat, terminal: bool, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''Cat MUST emit byte-exact binary data with piped stdout, even when stderr shows a status.'''
+    monkeypatch.setattr(_NamedTextIOWrapper, 'isatty', lambda stream: terminal and stream.name == '<stderr>')
+    monkeypatch.setenv('TERM', 'xterm')
+    monkeypatch.setenv('TTY_COMPATIBLE', '1')
+    monkeypatch.setenv('TTY_INTERACTIVE', '1')
     result = CliRunner().invoke(CLI, ('--output-format', fmt.value, 'rom', 'fs', 'cat', str(rom[0]), 'fs0/FILE'))
     assert result.exit_code == 0, result.output
     assert result.stdout_bytes == b'\x00\xffraw\r\n'
+    assert ('Reading ROM data' in result.stderr) is (terminal and fmt is OutputFormat.HUMAN)
 
 
 @pytest.mark.parametrize('command, path, message', (

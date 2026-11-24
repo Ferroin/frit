@@ -4,15 +4,17 @@
 '''Tests for ROM information commands.'''
 
 from typing import TYPE_CHECKING
+lazy from io import BytesIO
 lazy from types import SimpleNamespace
 
-lazy import pytest
+import pytest
 lazy import yaml
 
-lazy from click.testing import CliRunner
+lazy from click.testing import CliRunner, _NamedTextIOWrapper
 
 lazy import frit.frontend.cli.rom.info as info_module
 
+lazy from frit.core.file.patch.ips import IPSPatch
 lazy from frit.core.formats.nintendo.nes import iNES
 lazy from frit.frontend.cli.core import CLI
 lazy from frit.frontend.cli.util import ExitStatus
@@ -61,3 +63,34 @@ def test_rahash_unsupported(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     assert result.exit_code == ExitStatus.NOT_SUPPORTED
     assert result.output == ''
     assert messages == ['Test ROMs are not supported by RetroAchievements']
+
+
+
+@pytest.mark.parametrize(('terminal', 'output_format', 'options', 'expected'), (
+    (True, 'human', (), ('Detecting ROM format', 'Checking for automatic patches', 'Patching ROM', 'Reading ROM data')),
+    (True, 'human', ('--format', INES, '--no-autopatch'), ('Reading ROM data',)),
+    (False, 'human', (), ()),
+    (True, 'yaml', (), ()),
+))
+def test_info_status(
+    terminal: bool, output_format: str, options: tuple[str, ...], expected: tuple[str, ...],
+    get_test_data: Callable[[str], Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''The ROM stages MUST appear on terminal stderr only when they are performed for human output.'''
+    monkeypatch.setattr(_NamedTextIOWrapper, 'isatty', lambda self: terminal)
+    monkeypatch.setenv('TERM', 'xterm')
+    monkeypatch.setenv('COLUMNS', '100')
+    monkeypatch.setenv('TTY_COMPATIBLE', '1')
+    monkeypatch.setenv('TTY_INTERACTIVE', '1')
+    monkeypatch.setenv('NO_COLOR', '1')
+    path = tmp_path / 'game.nes'
+    original = get_test_data('240pee.nes').read_bytes()
+    modified = original[:-1] + bytes((original[-1] ^ 0xff,))
+    path.write_bytes(original)
+    path.with_suffix('.ips').write_bytes(IPSPatch.generate(BytesIO(original), BytesIO(modified)))
+    result = CliRunner().invoke(CLI, ('--output-format', output_format, 'rom', 'info', *options, str(path)))
+    assert result.exit_code == ExitStatus.SUCCESS, result.output
+    stages = ('Detecting ROM format', 'Checking for automatic patches', 'Patching ROM', 'Reading ROM data')
+    assert tuple(stage for stage in stages if stage in result.stderr) == expected
+    assert all(stage not in result.stdout for stage in stages)
+    assert '\x1b[32m' not in result.stderr

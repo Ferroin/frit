@@ -7,6 +7,7 @@ import logging
 
 from typing import TYPE_CHECKING
 lazy import os
+lazy import sys
 
 lazy from pathlib import Path
 
@@ -21,7 +22,7 @@ lazy from .mount import mount_rom
 lazy from .util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE, get_rom
 lazy from ..container.util import EXCLUDE_CONTAINER_FORMATS
 lazy from ..patch.util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE
-lazy from ..util import autopatch_option, emit_output, log_message, new_output
+lazy from ..util import autopatch_option, emit_output, log_message, new_output, processing_status
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -127,27 +128,31 @@ def _command(name: str, help_text: str) -> click.Command:
         rom = get_rom(ctx, romfile, fmt, pfmt, patch, autopatch,
                       exclude_rom_formats, exclude_patch_formats, exclude_container_formats)
         try:
-            stack = resolve_entries(rom, path, follow=symlinks == 'resolve' and name != 'ls' and name != 'stat')
-            entry_name, entry = stack[-1]
-            if name == 'cp':
-                assert destination is not None
-                _copy(stack, destination, symlinks)
-            elif name == 'cat':
+            with processing_status('Reading ROM data'):
+                stack = resolve_entries(rom, path, follow=symlinks == 'resolve' and name != 'ls' and name != 'stat')
+                entry_name, entry = stack[-1]
+                if name == 'cp':
+                    assert destination is not None
+                    _copy(stack, destination, symlinks)
+                    return
+                if name != 'cat':
+                    output = list_entries(entry_name, entry) if name == 'ls' else stat_entry(entry_name, entry)
+
+            if name == 'cat':
                 link = symlink_target(entry)
                 if link is not None:
                     click.echo(link.encode('utf-8', 'surrogateescape'), nl=False)
                     return
                 if not isinstance(entry, ROMFSFile):
                     raise click.ClickException(f'Is a directory: {path}')
-                entry.seek(0)
-                while data := entry.read(1024 * 1024):
-                    click.echo(data, nl=False)
-            elif name == 'ls':
-                listing = list_entries(entry_name, entry)
-                emit_output(listing)
+                stdout = sys.stdout
+                # Keep the spinner clear of binary output on a terminal.
+                with processing_status('Reading ROM data', quiet=stdout is None or stdout.isatty()):
+                    entry.seek(0)
+                    while data := entry.read(1024 * 1024):
+                        click.echo(data, file=stdout, nl=False)
             else:
-                metadata = stat_entry(entry_name, entry)
-                emit_output(metadata)
+                emit_output(output)
         except (OSError, ValueError, FRITException, NotImplementedError) as error:
             raise click.ClickException(str(error)) from error
 

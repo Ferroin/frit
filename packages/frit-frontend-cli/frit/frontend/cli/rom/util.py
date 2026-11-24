@@ -14,7 +14,7 @@ lazy from frit.core.types.exceptions import FRITException
 lazy from frit.core.types.format import FormatMatch
 
 from ..format_id import FormatIDType
-from ..util import ExitStatus, exclude_formats_option, get_config, log_message
+from ..util import ExitStatus, exclude_formats_option, get_config, log_message, processing_status
 lazy from ..patch.util import get_patch
 
 _LOGGER: Final = logging.getLogger(__name__)
@@ -44,6 +44,8 @@ def get_rom(
     skip_formats: Sequence[str] = (),
     skip_patch_formats: Sequence[str] = (),
     skip_container_formats: Sequence[str] = (),
+    *,
+    quiet: bool = False,
 ) -> ROM:
     '''Get a ROM instance for the given path.
 
@@ -71,14 +73,15 @@ def get_rom(
     if fmt is not None:
         if f := FORMAT_REGISTRY.get(fmt, None):
             try:
-                return f(
-                    path,
-                    patches=apply_patches,
-                    autopatch=autopatch,
-                    skip_patch_formats=skip_patch_formats,
-                    skip_container_formats=skip_container_formats,
-                    patch_limits=patch_limits,
-                )
+                with processing_status('Reading ROM data', quiet=quiet):
+                    return f(
+                        path,
+                        patches=apply_patches,
+                        autopatch=autopatch,
+                        skip_patch_formats=skip_patch_formats,
+                        skip_container_formats=skip_container_formats,
+                        patch_limits=patch_limits,
+                    )
             except (OSError, IOError):
                 log_message(_LOGGER, logging.ERROR, f'Failed to open file {path}')
                 ctx.exit(ExitStatus.FAILED_TO_OPEN_FILE)
@@ -90,15 +93,18 @@ def get_rom(
             ctx.exit(ExitStatus.INVALID_FORMAT)
 
     try:
-        match FORMAT_REGISTRY.detect_format(
-            path,
-            patches=apply_patches,
-            autopatch=autopatch,
-            skip_patch_formats=skip_patch_formats,
-            skip_container_formats=skip_container_formats,
-            skip_formats=skip_formats,
-            patch_limits=patch_limits,
-        ):
+        with processing_status('Detecting ROM format', quiet=quiet):
+            detected = FORMAT_REGISTRY.detect_format(
+                path,
+                patches=apply_patches,
+                autopatch=autopatch,
+                skip_patch_formats=skip_patch_formats,
+                skip_container_formats=skip_container_formats,
+                skip_formats=skip_formats,
+                patch_limits=patch_limits,
+            )
+
+        match detected:
             case []:
                 log_message(_LOGGER, logging.ERROR, f'Could not determine format of {path}')
                 ctx.exit(ExitStatus.AUTODETECTION_FAILED)
@@ -117,14 +123,15 @@ def get_rom(
                 )]
 
         try:
-            return f(
-                path,
-                patches=apply_patches,
-                autopatch=autopatch,
-                skip_patch_formats=skip_patch_formats,
-                skip_container_formats=skip_container_formats,
-                patch_limits=patch_limits,
-            )
+            with processing_status('Reading ROM data', quiet=quiet):
+                return f(
+                    path,
+                    patches=apply_patches,
+                    autopatch=autopatch,
+                    skip_patch_formats=skip_patch_formats,
+                    skip_container_formats=skip_container_formats,
+                    patch_limits=patch_limits,
+                )
         except FRITException:
             log_message(_LOGGER, logging.ERROR, f'Parsing {path} as {f.META.id} ROM failed')
             ctx.exit(ExitStatus.BAD_ROM)

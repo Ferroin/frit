@@ -13,7 +13,7 @@ import click
 from .util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE, get_rom
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..patch.util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE
-from ..util import ExitStatus, autopatch_option, emit_output, log_message
+from ..util import ExitStatus, autopatch_option, emit_output, log_message, processing_status
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -86,7 +86,9 @@ def info(
 
        For a list of supported patch formats, run `frit patch format list`.'''
     rom = get_rom(ctx, romfile, fmt, pfmt, patch, autopatch, exclude_rom_formats, exclude_patch_formats, exclude_container_formats)
-    emit_output(rom.serializable_info)
+    with processing_status('Reading ROM data'):
+        output = rom.serializable_info
+    emit_output(output)
 
 
 @click.command()
@@ -164,7 +166,9 @@ def rahash(
         log_message(_LOGGER, logging.ERROR, f'{rom.META.name} ROMs are not supported by RetroAchievements')
         ctx.exit(ExitStatus.NOT_SUPPORTED)
 
-    emit_output(rom.hashes['retroachievements_hash'])
+    with processing_status('Reading ROM data'):
+        output = rom.hashes['retroachievements_hash']
+    emit_output(output)
 
 
 @click.command()
@@ -235,4 +239,6 @@ def lrid(
 
        For a list of supported patch formats, run `frit patch format list`.'''
     rom = get_rom(ctx, romfile, fmt, pfmt, patch, autopatch, exclude_rom_formats, exclude_patch_formats, exclude_container_formats)
-    emit_output(rom.hashes['libretro_crc'])
+    with processing_status('Reading ROM data'):
+        output = rom.hashes['libretro_crc']
+    emit_output(output)

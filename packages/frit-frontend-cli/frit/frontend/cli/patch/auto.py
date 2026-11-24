@@ -17,7 +17,7 @@ lazy from frit.core.util import copy_file_data
 from .util import EXCLUDE_PATCH_FORMATS
 from .._group import Group
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
-lazy from ..util import ExitStatus, emit_output, get_config, log_message, new_output
+lazy from ..util import ExitStatus, emit_output, get_config, log_message, new_output, processing_status
 
 if TYPE_CHECKING:
     from frit.core.types.file import ROBinaryFile
@@ -48,7 +48,8 @@ def auto_list(
        This searches for patches that would be used for automatic
        softpatching of INPUTFILE and prints a list of those patches in
        the order they would be applied.'''
-    autopatches = get_autopatches(inputfile, exclude_patch_formats, skip_container_formats=exclude_container_formats)
+    with processing_status('Checking for automatic patches'):
+        autopatches = get_autopatches(inputfile, exclude_patch_formats, skip_container_formats=exclude_container_formats)
     output = [str(x) for x in autopatches]
     emit_output(output)
 
@@ -92,11 +93,13 @@ def auto_apply(
        This uses the same logic as frit's automatic softpatching. You
        can list the patches that would be applied using the `patch auto
        list` command.'''
-    if not get_autopatches(inputfile, exclude_patch_formats, skip_container_formats=exclude_container_formats):
+    with processing_status('Checking for automatic patches'):
+        candidates = get_autopatches(inputfile, exclude_patch_formats, skip_container_formats=exclude_container_formats)
+    if not candidates:
         log_message(_LOGGER, logging.ERROR, f'No patches found for {inputfile}')
         ctx.exit(ExitStatus.NO_PATCHES)
 
-    with inputfile.open('rb') as infile:
+    with processing_status('Checking for automatic patches'), inputfile.open('rb') as infile:
         applied, result = apply_autopatches(
             inputfile,
             cast('ROBinaryFile', infile),
@@ -111,7 +114,7 @@ def auto_apply(
         ctx.exit(ExitStatus.PATCH_FAILED)
 
     try:
-        with new_output(outputfile) as outfile:
+        with processing_status('Writing patched ROM'), new_output(outputfile) as outfile:
             copy_file_data(result, outfile)
     finally:
         result.close()

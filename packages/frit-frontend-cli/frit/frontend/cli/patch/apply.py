@@ -14,7 +14,7 @@ lazy from frit.core.file.patch import ApplyFailed, InvalidSource
 lazy from frit.core.types.file import ROBinaryFile, RWBinaryFile
 
 from .util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE, get_patch
-lazy from ..util import ExitStatus, log_message, new_output
+lazy from ..util import ExitStatus, log_message, new_output, processing_status
 
 _LOGGER: Final = logging.getLogger(__name__)
 
@@ -77,10 +77,11 @@ def apply(
 
     with inputfile.open('rb') as infile, new_output(outputfile) as outfile:
         try:
-            patch.apply(
-                cast(ROBinaryFile, infile),
-                cast(RWBinaryFile, outfile),
-            )
+            with processing_status('Patching ROM'):
+                patch.apply(
+                    cast(ROBinaryFile, infile),
+                    cast(RWBinaryFile, outfile),
+                )
         except InvalidSource:
             log_message(_LOGGER, logging.ERROR, 'Source file is not valid for patch')
             ctx.exit(ExitStatus.INVALID_SOURCE)

@@ -11,13 +11,13 @@ from typing import TYPE_CHECKING
 import click
 
 lazy from frit.core.types.exceptions import FRITException
-lazy from frit.dat.libretro import lookup_database
+lazy from frit.dat.libretro import load_database
 
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..dat.util import dat_disk_cache
 from ..patch.util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE
 from ..rom.util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE, get_rom
-from ..util import ExitStatus, autopatch_option, emit_output, get_config, get_executor, log_message
+from ..util import ExitStatus, autopatch_option, emit_output, get_config, get_executor, log_message, processing_status
 lazy from ._progress import database_load_progress
 
 if TYPE_CHECKING:
@@ -85,8 +85,7 @@ def lookup(
     rom = get_rom(ctx, romfile, fmt, pfmt, patch, autopatch, exclude_rom_formats, exclude_patch_formats, exclude_container_formats)
     try:
         with database_load_progress() as progress:
-            matches, errors = lookup_database(
-                rom,
+            collection = load_database(
                 local_db=config.libretro.local_db,
                 skip_container_formats=exclude_container_formats,
                 mem_entries=config.cache.dat.mem_entries,
@@ -94,12 +93,14 @@ def lookup(
                 executor=get_executor(),
                 progress=progress,
             )
+        with processing_status('Reading ROM data'):
+            matches = collection.match(rom)
     except (FRITException, OSError, ValueError) as exc:
         log_message(_LOGGER, logging.ERROR, f'Libretro lookup failed: {exc}')
         ctx.exit(ExitStatus.BAD_DAT)
     output = {
         'matched': bool(matches),
         'matches': [m.serializable_info for m in matches],
-        'errors': [e.serializable_info for e in errors],
+        'errors': [e.serializable_info for e in collection.errors],
     }
     emit_output(output)

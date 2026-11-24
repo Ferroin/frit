@@ -10,6 +10,8 @@
 
 import logging
 
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import TYPE_CHECKING
 lazy import os
 
@@ -25,13 +27,40 @@ lazy from ...registry import PATCH_REGISTRY as REGISTRY
 lazy from ...util import record_path_dependency
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Collection
-    from typing import Final
+    from collections.abc import Callable, Collection, Iterator
+    from contextlib import AbstractContextManager
+    from typing import Final, Literal
 
     from .. import FileObjectInfo
     from ...types.file import ROBinaryFile, RWBinaryFile
 
 _LOGGER: Final = logging.getLogger(__name__)
+
+type PatchStage = Literal['checking', 'patching']
+type PatchProgress = Callable[[PatchStage], AbstractContextManager[None]]
+
+_PATCH_PROGRESS: Final[ContextVar[PatchProgress | None]] = ContextVar('frit_patch_progress', default=None)
+
+
+@contextmanager
+def observe_patching(progress: PatchProgress) -> Iterator[None]:
+    '''Observe patch stages within the current context.'''
+    token = _PATCH_PROGRESS.set(progress)
+    try:
+        yield
+    finally:
+        _PATCH_PROGRESS.reset(token)
+
+
+@contextmanager
+def patch_stage(stage: PatchStage) -> Iterator[None]:
+    '''Notify the current observer for the duration of a patch stage.'''
+    progress = _PATCH_PROGRESS.get()
+    if progress is None:
+        yield
+    else:
+        with progress(stage):
+            yield
 
 #: The patch format modules, in the order their plugins are loaded.
 _MODULES: Final = ('aps', 'bps', 'bsdiff', 'ips', 'pmsr', 'ppf', 'rup', 'ups', 'vcdiff', 'xdelta1')
@@ -203,10 +232,28 @@ def apply_autopatches(
        Files and container formats are excluded based on `skip_formats`
        and `skip_container_formats` as for autopatch_candidates().
        Patches are loaded with the given `limits`.'''
+    with patch_stage('checking'):
+        candidates = autopatch_candidates(path, skip_formats, skip_container_formats=skip_container_formats)
+
+    if not candidates:
+        return (), source
+
+    with patch_stage('patching'):
+        return _apply_autopatch_candidates(path, candidates, source, new_target, limits)
+
+
+def _apply_autopatch_candidates(
+    path: Path | Node,
+    candidates: tuple[tuple[tuple[Path, type[Patch]], ...], ...],
+    source: ROBinaryFile,
+    new_target: Callable[[], RWBinaryFile],
+    limits: PatchLimits,
+) -> tuple[tuple[Patch, ...], ROBinaryFile]:
+    '''Apply the first suitable patch in each slot.'''
     applied: list[Patch] = []
     current: ROBinaryFile = source
 
-    for slot in autopatch_candidates(path, skip_formats, skip_container_formats=skip_container_formats):
+    for slot in candidates:
         for candidate, patch_type in slot:
             target = new_target()
 
@@ -274,6 +321,8 @@ __all__: Final = (
     'InvalidSource',
     'ips',
     'load_patch',
+    'observe_patching',
+    'patch_stage',
     'Patch',
     'PatchError',
     'PatchFormat',

@@ -16,7 +16,7 @@ lazy from frit.core.types.format import CompoundFormat, InvalidFormat
 from .util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE, get_rom
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..patch.util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE
-from ..util import ExitStatus, autopatch_option, log_message
+from ..util import ExitStatus, autopatch_option, log_message, processing_status
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -116,7 +116,8 @@ def convert(
         ctx.exit(ExitStatus.INVALID_FORMAT)
 
     try:
-        R.convert(rom, outputfile)
+        with processing_status('Reading ROM data'):
+            R.convert(rom, outputfile)
     except InvalidFormat as exc:
         log_message(_LOGGER, logging.ERROR, str(exc))
         ctx.exit(ExitStatus.BAD_ROM)

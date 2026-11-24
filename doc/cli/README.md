@@ -22,6 +22,10 @@ ROM information, conversion, and filesystem commands support softpatching. Autom
 default. Use `--no-autopatch` to inspect the original image, and repeat `--patch FILE` to apply patches explicitly.
 `--patch-format FORMAT_ID` selects a supplied patch's format. Explicit patches still apply with `--no-autopatch`.
 
+For human output, commands that process individual ROMs show a spinner on stderr when it is a terminal.
+The status shows the stage in progress, such as checking for automatic patches, patching the ROM,
+detecting its format, or reading ROM data. Commands with a `--quiet` option suppress the spinner when it is set.
+
 ## Report on a directory of ROMs
 
 ```sh

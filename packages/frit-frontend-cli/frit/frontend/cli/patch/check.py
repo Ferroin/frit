@@ -13,7 +13,7 @@ import click
 lazy from frit.core.types.file import ROBinaryFile
 
 from .util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE, get_patch
-lazy from ..util import ExitStatus, log_message
+lazy from ..util import ExitStatus, log_message, processing_status
 
 _LOGGER: Final = logging.getLogger(__name__)
 
@@ -60,7 +60,7 @@ def check(
        For a list of supported patch formats, run `frit patch format list`.'''
     patch = get_patch(ctx, patchfile, fmt, exclude_patch_formats)
 
-    with inputfile.open('rb') as infile:
+    with processing_status('Reading ROM data'), inputfile.open('rb') as infile:
         if patch.verify(
             cast(ROBinaryFile, infile),
         ):

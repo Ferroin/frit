@@ -10,7 +10,7 @@ import click
 lazy from frit.core.util import write_all
 
 from .util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE, get_creatable_patch, get_patch, parse_generate_flags
-lazy from ..util import new_output
+lazy from ..util import new_output, processing_status
 
 
 @click.command('create')
@@ -67,7 +67,7 @@ def create(
     cls = get_creatable_patch(ctx, fmt)
     options = parse_generate_flags(cls, fmt, flags)
 
-    with inputfile.open('rb') as f1, outputfile.open('rb') as f2:
+    with processing_status('Reading ROM data'), inputfile.open('rb') as f1, outputfile.open('rb') as f2:
         data = cls.generate(f1, f2, options)
 
     with new_output(patchfile) as output:
@@ -136,7 +136,7 @@ def convert(
     options = parse_generate_flags(cls, fmt, flags)
     patch = get_patch(ctx, patchfile, sfmt, exclude_patch_formats)
 
-    with inputfile.open('rb') as f:
+    with processing_status('Patching ROM'), inputfile.open('rb') as f:
         patch = patch.with_source(f)
 
         data = cls.convert(patch, options)
