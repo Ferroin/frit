@@ -3,8 +3,11 @@
 
 '''Code for handling hashing of ROMs.'''
 
+import contextlib
+
 from abc import ABC, abstractmethod
 from collections.abc import Iterator, Mapping
+from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final, overload
 lazy import hashlib
@@ -18,7 +21,7 @@ lazy from ..util import stream_lock
 if TYPE_CHECKING:
     import re
 
-    from collections.abc import Collection
+    from collections.abc import Collection, Generator, Iterable
     from typing import Any, ClassVar, Literal, Self
 
     from .base import ROM
@@ -335,6 +338,102 @@ _DIGESTS: Final = frozendict({
     'sha256': lambda: HashlibHash('sha256'),
 })
 
+#: The names that select which hashes are reported, in their canonical order, each mapped to the key of the hash it
+#: selects in Hashes.
+HASH_SELECTORS: Final = frozendict({
+    'crc32': 'crc32',
+    'md5': 'md5',
+    'sha1': 'sha1',
+    'sha256': 'sha256',
+    'ra_hash': 'retroachievements_hash',
+    'lr_crc': 'libretro_crc',
+})
+
+#: The names of the hashes that are reported by default, in their canonical order.
+DEFAULT_HASHES: Final = tuple(HASH_SELECTORS)
+
+#: The value reported for the RetroAchievements hash and the libretro identifier when they are not selected.
+SKIPPED: Final = 'Skipped'
+
+#: The value that selects DEFAULT_HASHES in a selection parsed by parse_hash_selection().
+DEFAULT_SELECTION: Final = 'default'
+
+#: The keys of the hashes selected by select_hashes() in the current context.
+_SELECTED: Final = ContextVar('frit_selected_rom_hashes', default=frozenset(HASH_SELECTORS.values()))
+
+
+def normalize_hash_names(names: Iterable[str]) -> tuple[str, ...]:
+    '''Return the hash names in `names`, matched ignoring case, without duplicates, in their canonical order.
+
+       Raises ValueError if any of the names is not a key of HASH_SELECTORS.'''
+    selected = {name.lower() for name in names}
+
+    if unknown := sorted(selected - HASH_SELECTORS.keys()):
+        raise ValueError(f'Unknown hash names: {", ".join(map(repr, unknown))} (known names: {", ".join(HASH_SELECTORS)})')
+
+    return tuple(name for name in HASH_SELECTORS if name in selected)
+
+
+def parse_hash_selection(value: str, current: Iterable[str] = DEFAULT_HASHES) -> tuple[str, ...]:
+    '''Parse a comma-separated hash selection, returning the selected hash names in their canonical order.
+
+       Each item of `value` is a hash name, which is a key of
+       HASH_SELECTORS, optionally prefixed with `+` to add it to the
+       selection or `-` to remove it, or DEFAULT_SELECTION, which
+       replaces the selection with DEFAULT_HASHES. Items are applied in
+       order, starting from the hash names in `current`, except that the
+       selection starts out empty if the first item is a hash name
+       without a prefix. Names are matched ignoring case, whitespace
+       around items is ignored, and empty items are skipped, so an empty
+       `value` selects nothing.
+
+       Raises ValueError for unknown hash names.'''
+    items = [item.strip() for item in value.split(',')]
+    items = [item for item in items if item]
+
+    if not items:
+        return ()
+
+    replace = items[0][0] not in '+-' and items[0].lower() != DEFAULT_SELECTION
+    selected = set() if replace else set(normalize_hash_names(current))
+
+    for item in items:
+        if item.lower() == DEFAULT_SELECTION:
+            selected = set(DEFAULT_HASHES)
+            continue
+
+        names = normalize_hash_names((item[1:] if item[0] in '+-' else item,))
+
+        if item[0] == '-':
+            selected.difference_update(names)
+        else:
+            selected.update(names)
+
+    return normalize_hash_names(selected)
+
+
+@contextlib.contextmanager
+def select_hashes(names: Iterable[str]) -> Generator[None, None, None]:
+    '''Limit the hashes reported by Hashes in the current context to those named in `names`.
+
+       The names are keys of HASH_SELECTORS, matched ignoring case. While
+       this is in effect, the info property of Hashes leaves out the
+       standard digests that are not selected, reports SKIPPED for the
+       RetroAchievements hash and the libretro identifier if they are not
+       selected, and only lists the selected standard digests of
+       components, while container checksums are always reported. Hashes
+       that are not selected are only computed if they are needed for
+       ones that are, or are accessed directly through the mapping
+       interface of Hashes, which is not limited by the selection.
+
+       Raises ValueError for unknown hash names.'''
+    token = _SELECTED.set(frozenset(HASH_SELECTORS[name] for name in normalize_hash_names(names)))
+
+    try:
+        yield
+    finally:
+        _SELECTED.reset(token)
+
 
 def _hash_stream(stream: ROBinary, digests: Collection[FullHash]) -> None:
     with stream_lock(stream):
@@ -368,9 +467,14 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
        The components and container properties hold the additional
        digest mappings. They are included in serialized metadata.
 
+       select_hashes() limits the hashes that the info and components
+       properties report and compute. The mapping interface is not
+       limited by it.
+
        If computing a hash fails, nothing computed as part of that
        attempt is retained, and the next access computes it again.'''
     __slots__ = (
+        '__component_streams',
         '__computed',
         '__components',
         '__container',
@@ -383,9 +487,10 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
 
     def __init__(self: Self, rom: ROM, ra_hash: type[ROMHash], lr_crc: type[ROMHash]) -> None:
         self.__rom = rom
-        self.__components: frozendict[str, frozendict[str, str]] | None = None
+        self.__component_streams: frozendict[str, ROBinary] | None = None
+        self.__components: dict[str, dict[str, str]] = {}
         self.__container: frozendict[str, ContainerHash] | None = None
-        self.__legacy: frozendict[str, str] | None = None
+        self.__legacy: dict[str, str] = {}
         self.__computed: dict[str, ROMHash | None] = {}
         self.__in_progress: set[str] = set()
         self.__lock = RLock()
@@ -445,9 +550,13 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
         standard = key in _DIGESTS
         include_standard = standard or whole is legacy
         include_ids = not standard or whole is legacy
+        selected = _SELECTED.get()
         full = {}
         for name, factory in self.__factories.items():
             if name in self.__computed or not (include_standard if name in _DIGESTS else include_ids):
+                continue
+            # Other hashes are only computed in the same pass if they are selected.
+            if name != key and name not in selected:
                 continue
             digest = factory()
             if isinstance(digest, FullHash):
@@ -461,35 +570,48 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
             self.__computed.update(full)
 
     def _legacy_digest(self: Self, algorithm: str) -> str | None:
-        '''Return a standard digest of the original identifier input.'''
+        '''Return a standard digest of the original identifier input.
+
+           Other selected standard digests that have not been computed yet
+           are computed in the same pass.'''
         with self.__lock:
             part = self.__rom._hash_data
             if part is None:
                 return None
             if part is self.__rom._whole_hash_data:
                 return self[algorithm]
-            if self.__legacy is None:
-                digests = {name: factory() for name, factory in _DIGESTS.items()}
+            if algorithm not in self.__legacy:
+                selected = _SELECTED.get()
+                digests = {
+                    name: factory() for name, factory in _DIGESTS.items()
+                    if name not in self.__legacy and (name == algorithm or name in selected)
+                }
                 _hash_stream(part, digests.values())
-                self.__legacy = frozendict({name: digest.value for name, digest in digests.items()})
+                self.__legacy.update((name, digest.value) for name, digest in digests.items())
             return self.__legacy[algorithm]
 
     @property
     def components(self: Self) -> frozendict[str, frozendict[str, str]]:
-        '''Map component names to their CRC32, MD5, SHA1 and SHA256 digests.'''
+        '''Map component names to their CRC32, MD5, SHA1 and SHA256 digests.
+
+           Only the digests selected by select_hashes() are computed and
+           listed.'''
         with self.__lock:
-            if self.__components is None:
-                whole = self.__rom._whole_hash_data
-                components = {}
-                for name, stream in self.__rom._hash_components.items():
-                    if stream is whole:
-                        components[name] = frozendict({k: value for k in _DIGESTS if (value := self[k]) is not None})
-                        continue
-                    digests = {k: factory() for k, factory in _DIGESTS.items()}
+            if self.__component_streams is None:
+                self.__component_streams = frozendict(self.__rom._hash_components)
+            selected = tuple(k for k in _DIGESTS if k in _SELECTED.get())
+            whole = self.__rom._whole_hash_data
+            components = {}
+            for name, stream in self.__component_streams.items():
+                if stream is whole:
+                    components[name] = frozendict({k: value for k in selected if (value := self[k]) is not None})
+                    continue
+                cached = self.__components.setdefault(name, {})
+                if digests := {k: _DIGESTS[k]() for k in selected if k not in cached}:
                     _hash_stream(stream, digests.values())
-                    components[name] = frozendict({k: digest.value for k, digest in digests.items()})
-                self.__components = frozendict(components)
-            return self.__components
+                    cached.update((k, digest.value) for k, digest in digests.items())
+                components[name] = frozendict({k: cached[k] for k in selected})
+            return frozendict(components)
 
     @property
     def container(self: Self) -> frozendict[str, ContainerHash]:
@@ -501,7 +623,19 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
 
     @property
     def info(self: Self) -> InfoDict:
-        info: InfoDict = {k: value for k in self.__factories if (value := self[k]) is not None}
+        '''The hashes of the ROM, limited to those selected by select_hashes().
+
+           Standard digests that are not selected are left out, as are
+           those of a ROM with no single byte stream, and identifiers that
+           are not selected are reported as SKIPPED.'''
+        selected = _SELECTED.get()
+        info: InfoDict = {}
+        for k in self.__factories:
+            if k in selected:
+                if (value := self[k]) is not None:
+                    info[k] = value
+            elif k not in _DIGESTS:
+                info[k] = SKIPPED
         components: InfoDict = {name: {k: value for k, value in digests.items()} for name, digests in self.components.items()}
         container: InfoDict = {name: digest for name, digest in self.container.items()}
         return info | {'components': components, 'container': container}

@@ -6,7 +6,7 @@
 import sys
 
 from abc import ABC, ABCMeta, abstractmethod
-from collections.abc import Collection, Container, Hashable, Iterator, Mapping, Sequence
+from collections.abc import Collection, Container, Hashable, Iterable, Iterator, Mapping, Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass, field as dc_field
 from enum import StrEnum, unique
@@ -21,7 +21,7 @@ from .convert import ROMConverter
 from ..types.format import CompoundFormat, FormatBase, FormatMatch, InvalidFormat, _FormatMeta
 from ..types.info import InfoDict, ObjectInfo, SafeInfoProp
 lazy from .exceptions import ROMTooSmall
-lazy from .hash import DeferredHash, FullHash, Hashes
+lazy from .hash import DeferredHash, FullHash, Hashes, select_hashes
 lazy from ..file import FileObjectInfo, FileSource, file_source
 lazy from ..file.naming import REGISTRY as NAME_REGISTRY
 lazy from ..file.node import Archive, ArchiveMemberFile, CompressedFile, get_node
@@ -735,6 +735,18 @@ class ROM(
     def serializable_info_without_hashes(self: Self) -> SafeInfoProp:
         '''Return serializable ROM metadata with empty hash mappings.'''
         with _SKIP_INFO_HASHES.set(True):
+            return self.serializable_info
+
+    def serializable_info_with_hashes(self: Self, names: Iterable[str]) -> SafeInfoProp:
+        '''Return serializable ROM metadata reporting only the hashes named in `names`.
+
+           The names are keys of frit.core.rom.hash.HASH_SELECTORS, and
+           limit the reported hashes as described for
+           frit.core.rom.hash.select_hashes(). Container checksums are
+           always reported.
+
+           Raises ValueError for unknown hash names.'''
+        with select_hashes(names):
             return self.serializable_info
 
     @property

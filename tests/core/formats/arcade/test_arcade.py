@@ -84,6 +84,11 @@ def test_hash_scopes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
             assert isinstance(skipped, dict)
             assert skipped['hashes'] == {}
             assert skipped['files'] == {name: {'size': 3, 'hashes': {}} for name in rom}
+    selected = cast('dict[str, Any]', ArcadeROM(directory).serializable_info_with_hashes(('crc32', 'lr_crc')))
+    assert selected['files'] == {name: {'size': 3, 'hashes': {'crc32': '352441c2'}} for name in extracted}
+    assert selected['hashes']['components'] == {name: {'crc32': '352441c2'} for name in extracted}
+    assert selected['hashes']['retroachievements_hash'] == 'Skipped'
+    assert selected['hashes']['libretro_crc'] == extracted.hashes['libretro_crc']
     for key in ('crc32', 'md5', 'sha1', 'sha256'):
         assert extracted.hashes[key] is None
         assert archived.hashes[key] is None

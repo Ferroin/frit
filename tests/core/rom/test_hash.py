@@ -16,9 +16,26 @@ lazy import zlib
 
 import pytest
 
-from frit.core.rom.hash import ContainerHash, DeferredHash, Hashes, LibRetroCRC, RAHeaderlessMD5, RATextMD5
+import frit.core.rom.hash as hash_module
+
+from frit.core.rom.hash import (
+    SKIPPED,
+    ContainerHash,
+    DeferredHash,
+    Hashes,
+    HashlibHash,
+    LibRetroCRC,
+    RAFullMD5,
+    RAHeaderlessMD5,
+    RATextMD5,
+    normalize_hash_names,
+    parse_hash_selection,
+    select_hashes,
+)
 
 if TYPE_CHECKING:
+    from typing import Final
+
     from frit.core.rom.base import ROM
 
 
@@ -348,3 +365,163 @@ def test_hashes_concurrent_full_and_deferred() -> None:
     assert results['md5'] == expected_md5
     assert results['sha1'] == expected_sha1
     assert results['ra1'] == results['ra2'] == f'deferred:{hashes["crc32"]}'
+
+
+ALL: Final = ('crc32', 'md5', 'sha1', 'sha256', 'ra_hash', 'lr_crc')
+
+
+@pytest.mark.parametrize(('value', 'current', 'expected'), (
+    ('', ALL, ()),
+    (' , ', ALL, ()),
+    ('sha1,crc32', ALL, ('crc32', 'sha1')),
+    ('SHA1, Ra_Hash', ALL, ('sha1', 'ra_hash')),
+    ('md5,+sha1,-md5', ALL, ('sha1',)),
+    ('md5,sha1,md5', ALL, ('md5', 'sha1')),
+    ('-sha256', ALL, ('crc32', 'md5', 'sha1', 'ra_hash', 'lr_crc')),
+    ('-sha256', ('md5', 'sha256'), ('md5',)),
+    ('+lr_crc', ('md5',), ('md5', 'lr_crc')),
+    ('-md5,crc32', ('md5', 'sha1'), ('crc32', 'sha1')),
+    ('default', ('md5',), ALL),
+    ('default,-ra_hash', (), ('crc32', 'md5', 'sha1', 'sha256', 'lr_crc')),
+    ('-md5,DEFAULT', ('md5',), ALL),
+    ('crc32,default,-sha1', (), ('crc32', 'md5', 'sha256', 'ra_hash', 'lr_crc')),
+    ('-crc32', (), ()),
+))
+def test_parse_hash_selection(value: str, current: tuple[str, ...], expected: tuple[str, ...]) -> None:
+    '''Selections MUST apply their items in order, starting from `current` unless the first item is a bare hash name.'''
+    assert parse_hash_selection(value, current) == expected
+
+
+def test_parse_hash_selection_default_current() -> None:
+    '''Selections MUST start from every hash when no current selection is given.'''
+    assert parse_hash_selection('-md5') == ('crc32', 'sha1', 'sha256', 'ra_hash', 'lr_crc')
+
+
+@pytest.mark.parametrize('value', ('bogus', '+', 'md5,-bogus', '*md5', 'md5;sha1', '+-md5', '--md5'))
+def test_parse_hash_selection_unknown(value: str) -> None:
+    '''Unknown hash names MUST be rejected.'''
+    with pytest.raises(ValueError, match='Unknown hash names'):
+        parse_hash_selection(value)
+
+
+def test_normalize_hash_names() -> None:
+    '''Hash names MUST be matched ignoring case and returned once each in their canonical order.'''
+    assert normalize_hash_names(('LR_CRC', 'md5', 'Md5', 'crc32')) == ('crc32', 'md5', 'lr_crc')
+    assert normalize_hash_names(()) == ()
+
+    with pytest.raises(ValueError, match="Unknown hash names: 'default', 'x'"):
+        normalize_hash_names(('md5', 'x', 'default'))
+
+
+@pytest.fixture
+def hashlib_names(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    '''Record the algorithms of the hashlib digests that Hashes computes over data, once for each digest.'''
+    names: list[str] = []
+
+    class Recording(HashlibHash, name='recording'):
+        __slots__ = ('algorithm', 'updated')
+
+        def __init__(self: Self, name: str) -> None:
+            super().__init__(name)
+            self.algorithm = name
+            self.updated = False
+
+        def update(self: Self, data: bytes) -> None:
+            if not self.updated:
+                self.updated = True
+                names.append(self.algorithm)
+
+            super().update(data)
+
+    monkeypatch.setattr(hash_module, 'HashlibHash', Recording)
+    return names
+
+
+def test_select_hashes_info(hashlib_names: list[str]) -> None:
+    '''Unselected standard digests MUST be left out and not computed, and unselected identifiers MUST be Skipped.'''
+    _FailingHash.failures = 0
+    hashes = _hashes(b'abc')
+    crc = f'{zlib.crc32(b"abc"):08x}'
+
+    with select_hashes(('crc32', 'lr_crc')):
+        assert hashes.info == {
+            'crc32': crc,
+            'retroachievements_hash': SKIPPED,
+            'libretro_crc': f'{crc}|crc',
+            'components': {},
+            'container': {},
+        }
+
+    assert hashlib_names == []
+
+    with select_hashes(()):
+        assert hashes.info == {'retroachievements_hash': SKIPPED, 'libretro_crc': SKIPPED, 'components': {}, 'container': {}}
+
+    # Direct access is not limited by the selection.
+    with select_hashes(('crc32',)):
+        assert hashes['md5'] == hashlib.md5(b'abc', usedforsecurity=False).hexdigest()
+
+    assert hashlib_names == ['md5']
+    info = hashes.info
+    assert info['sha1'] == hashlib.sha1(b'abc', usedforsecurity=False).hexdigest()
+    assert info['retroachievements_hash'] == 'ok'
+    assert sorted(hashlib_names) == ['md5', 'sha1', 'sha256']
+
+
+def test_select_hashes_unknown() -> None:
+    '''Selecting unknown hash names MUST be rejected.'''
+    with pytest.raises(ValueError, match='Unknown hash names'), select_hashes(('md5', 'retroachievements_hash')):
+        pytest.fail('The selection was applied')
+
+
+class _ComponentROM:
+    '''Provides the parts of a ROM used by Hashes, with separate whole, identifier, and component streams.'''
+    __slots__ = ('_hash_components', '_hash_data', '_whole_hash_data', 'hashes')
+
+    _hash_container: ClassVar[frozendict[str, ContainerHash]] = frozendict()
+
+    def __init__(self: Self) -> None:
+        self._hash_data = BytesIO(b'legacy')
+        self._whole_hash_data = BytesIO(b'whole')
+        self._hash_components = frozendict({'part': BytesIO(b'part'), 'all': self._whole_hash_data})
+        self.hashes: Hashes | None = None
+
+
+def _digests(data: bytes, names: tuple[str, ...]) -> dict[str, str]:
+    return {name: f'{zlib.crc32(data):08x}' if name == 'crc32' else hashlib.new(name, data).hexdigest() for name in names}
+
+
+def test_select_hashes_components_and_identifiers(hashlib_names: list[str]) -> None:
+    '''Components and identifier inputs MUST only compute the selected digests and those the identifiers need.'''
+    rom = _ComponentROM()
+    hashes = Hashes(cast('ROM', rom), RAFullMD5, LibRetroCRC)
+    rom.hashes = hashes
+
+    with select_hashes(('sha1', 'ra_hash')):
+        assert hashes.info == {
+            'sha1': _digests(b'whole', ('sha1',))['sha1'],
+            'retroachievements_hash': _digests(b'legacy', ('md5',))['md5'],
+            'libretro_crc': SKIPPED,
+            'components': {'part': _digests(b'part', ('sha1',)), 'all': _digests(b'whole', ('sha1',))},
+            'container': {},
+        }
+
+    # The identifier input is hashed with MD5 for RetroAchievements, together with the selected SHA1.
+    assert sorted(hashlib_names) == ['md5', 'sha1', 'sha1', 'sha1']
+    hashlib_names.clear()
+
+    with select_hashes(('crc32', 'sha1')):
+        assert hashes.components == {'part': _digests(b'part', ('crc32', 'sha1')), 'all': _digests(b'whole', ('crc32', 'sha1'))}
+
+    assert hashlib_names == []
+    standard = ('crc32', 'md5', 'sha1', 'sha256')
+    info = hashes.info
+    assert info['components'] == {'part': _digests(b'part', standard), 'all': _digests(b'whole', standard)}
+    assert info['libretro_crc'] == f'{zlib.crc32(b"legacy"):08x}|crc'
+    assert {k: info[k] for k in standard} == _digests(b'whole', standard)
+
+    # Digests of the identifier input and of components are kept, so they are not computed again.
+    hashlib_names.clear()
+    assert hashes._legacy_digest('md5') == _digests(b'legacy', ('md5',))['md5']
+    assert hashes.components == info['components']
+    assert hashlib_names == []
