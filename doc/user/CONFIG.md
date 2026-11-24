@@ -149,18 +149,21 @@ arguments of MCP tools.
 ### `hashes`
 
 A list of the hashes that ROM information reports, from the standard digests `crc32`, `md5`, `sha1`, `sha224`,
-`sha256`, `sha384`, `sha512`, `sha3_224`, `sha3_256`, `sha3_384`, `sha3_512`, `blake2b`, `blake2s`, `shake_128`, and
-`shake_256`, and the identifiers `ra_hash` (the RetroAchievements hash) and `lr_crc` (the libretro ID). The standard
-digests other than `crc32` are those that Python's `hashlib` module always provides. `shake_128` and `shake_256`
-digests are 256 and 512 bits long. Names are matched ignoring case, and unknown names are an error. Defaults to
+`sha256`, `sha384`, `sha512`, `sha3_224`, `sha3_256`, `sha3_384`, `sha3_512`, `blake2b`, `blake2s`, `blake3`,
+`shake_128`, `shake_256`, `xxh3_64`, and `xxh3_128`, and the identifiers `ra_hash` (the RetroAchievements hash) and
+`lr_crc` (the libretro ID). `crc32` and the digests that Python's `hashlib` module always provides need nothing else.
+`blake3` needs the `frit-core[blake3]` extra, and `xxh3_64` and `xxh3_128` need the `frit-core[xxhash]` extra; listing
+one of them without its extra installed is an error. `shake_128` and `shake_256` digests are 256 and 512 bits long,
+`blake3` digests are 256 bits long, and `xxh3_64` and `xxh3_128` digests are 64 and 128 bits long. Names are matched
+ignoring case, and unknown names are an error. Defaults to
 `crc32`, `md5`, `sha1`, `sha256`, `ra_hash`, and `lr_crc`. Standard digests that are not listed are neither computed
 nor reported, for the ROM as a whole and for its components, while the RetroAchievements hash and libretro ID are
 reported as `Skipped`. Container checksums are always reported. The `features` CLI command and MCP tool list the
-supported hash names.
+hash names that can be used with the extras that are installed.
 
 This list is the default for the CLI `rom info --hashes` option and for the `hashes` argument of the MCP `rom_info`
-tool, which can add hashes to it, remove hashes from it, select the default hashes with `default`, or select all hashes
-with `all`. Unlike those, this option does not accept `+` or `-` prefixes, `default`, or `all`.
+tool, which can add hashes to it, remove hashes from it, select the default hashes with `default`, or select all
+available hashes with `all`. Unlike those, this option does not accept `+` or `-` prefixes, `default`, or `all`.
 
 ### `cache`
 

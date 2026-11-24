@@ -23,7 +23,7 @@ default-groups = ["dev", "packages"]
 
 [dependency-groups]
 packages = [
-    "frit-core[chd,dat,dolphin,libarchive,libchdr,zip]",
+    "frit-core[blake3,chd,dat,dolphin,libarchive,libchdr,xxhash,zip]",
     "frit-dat[libretro]",
     "frit-frontend-cli[dat,mount]",
     "frit-frontend-mcp[dat]",

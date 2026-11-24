@@ -22,7 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictFloat, Stri
 lazy import platformdirs
 
 from frit.core.file.patch import DEFAULT_LIMITS, PatchLimits
-from frit.core.rom.hash import DEFAULT_HASHES, HASH_SELECTORS, normalize_hash_names
+from frit.core.rom.hash import DEFAULT_HASHES, HASH_SELECTORS, OPTIONAL_HASHES, normalize_hash_names
 
 lazy from . import SizeUnit
 
@@ -520,7 +520,9 @@ class Config(_Model):
         f'List of the hashes that ROM information reports, from {", ".join(f"`{x}`" for x in HASH_SELECTORS)}, matched '
         f'ignoring case. Defaults to {", ".join(f"`{x}`" for x in DEFAULT_HASHES)}. Standard digests that are left out are not '
         'reported, while a left out RetroAchievements hash (`ra_hash`) or libretro identifier (`lr_crc`) is reported as '
-        '`Skipped`. The default for the `hashes` option of the CLI `rom info` command and the MCP `rom_info` tool.'
+        f'`Skipped`. {", ".join(f"`{x}`" for x in OPTIONAL_HASHES)} are an error unless the frit-core extra that provides '
+        'them is installed. The default for the `hashes` option of the CLI `rom info` command and the MCP `rom_info` '
+        'tool.'
     ))
     mcp: MCPConfig | None = Field(default=None, description='Options that only apply to the MCP server.')
     cli: CliConfig = Field(default=CliConfig(), description='Options that only apply to the command-line interface.')

@@ -181,6 +181,7 @@ def test_exclude_formats_dump() -> None:
 @pytest.mark.parametrize(('raw', 'expected'), (
     (['crc32', 'md5', 'sha1', 'sha256', 'ra_hash', 'lr_crc'], ('crc32', 'md5', 'sha1', 'sha256', 'ra_hash', 'lr_crc')),
     (['LR_CRC', 'Sha1', 'sha1'], ('sha1', 'lr_crc')),
+    (['XXH3_128', 'blake3', 'sha3_256', 'xxh3_64'], ('sha3_256', 'blake3', 'xxh3_64', 'xxh3_128')),
     ([], ()),
 ))
 def test_hashes(raw: list[str], expected: tuple[str, ...]) -> None:
@@ -193,15 +194,25 @@ def test_hashes(raw: list[str], expected: tuple[str, ...]) -> None:
 
 
 def test_hashes_default() -> None:
-    '''Every hash MUST be selected by default.'''
+    '''The default hashes MUST be selected by default.'''
     assert Config(version=0).hashes == ('crc32', 'md5', 'sha1', 'sha256', 'ra_hash', 'lr_crc')
 
 
-@pytest.mark.parametrize('raw', ('crc32', 'crc32,md5', ['bogus'], ['default'], ['+md5'], ['-md5'], [1], None))
+@pytest.mark.parametrize('raw', ('crc32', 'crc32,md5', ['bogus'], ['default'], ['all'], ['+md5'], ['-md5'], [1], None))
 def test_invalid_hashes(raw: object) -> None:
-    '''The hashes option MUST be a list of known hash names, without the `default` value or prefixes of the frontend options.'''
+    '''The hashes option MUST be a list of known hash names, without the `default` and `all` values or the prefixes of the
+       frontend options.'''
     with pytest.raises(ValidationError):
         Config.model_validate({'version': 0, 'hashes': raw})
+
+
+@pytest.mark.usefixtures('missing_optional_hashes')
+def test_unavailable_hashes() -> None:
+    '''The hashes option MUST reject hashes whose optional dependency is missing, naming the extra that provides them.'''
+    with pytest.raises(ValidationError, match=r'install frit-core\[blake3\]'):
+        Config.model_validate({'version': 0, 'hashes': ['md5', 'blake3']})
+
+    assert Config.model_validate({'version': 0, 'hashes': ['md5']}).hashes == ('md5',)
 
 
 def test_mcp_config() -> None:

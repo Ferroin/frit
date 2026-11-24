@@ -15,13 +15,17 @@ lazy import hashlib
 lazy import zlib
 
 import pytest
+lazy import blake3
+lazy import xxhash
 
 import frit.core.rom.hash as hash_module
 
 from frit.core.rom.hash import (
     DEFAULT_HASHES,
     HASH_SELECTORS,
+    OPTIONAL_HASHES,
     SKIPPED,
+    BLAKE3Hash,
     ContainerHash,
     DeferredHash,
     Hashes,
@@ -31,7 +35,9 @@ from frit.core.rom.hash import (
     RAHeaderlessMD5,
     RATextMD5,
     ShakeHash,
+    XXH3Hash,
     apply_hash_selection,
+    available_hashes,
     normalize_hash_names,
     parse_hash_selection,
     select_hashes,
@@ -181,11 +187,15 @@ def test_hashes_populate() -> None:
     assert set(hashes.info) == {*(HASH_SELECTORS[name] for name in DEFAULT_HASHES), 'components', 'container'}
 
 
-#: The names of the standard digests, which are CRC32 and every algorithm in hashlib.algorithms_guaranteed.
+#: The names of the standard digests, which are CRC32, every algorithm in hashlib.algorithms_guaranteed, BLAKE3, and
+#: the 64 and 128 bit XXH3 hashes.
 STANDARD: Final = (
     'crc32', 'md5', 'sha1', 'sha224', 'sha256', 'sha384', 'sha512', 'sha3_224', 'sha3_256', 'sha3_384', 'sha3_512', 'blake2b',
-    'blake2s', 'shake_128', 'shake_256',
+    'blake2s', 'blake3', 'shake_128', 'shake_256', 'xxh3_64', 'xxh3_128',
 )
+
+#: The names of the standard digests that need an optional dependency.
+OPTIONAL: Final = ('blake3', 'xxh3_64', 'xxh3_128')
 
 
 def _standard_digest(name: str, data: bytes) -> str:
@@ -196,13 +206,21 @@ def _standard_digest(name: str, data: bytes) -> str:
             return hashlib.shake_128(data).hexdigest(0x20)
         case 'shake_256':
             return hashlib.shake_256(data).hexdigest(0x40)
+        case 'blake3':
+            return blake3.blake3(data).hexdigest()
+        case 'xxh3_64':
+            return xxhash.xxh3_64_hexdigest(data)
+        case 'xxh3_128':
+            return xxhash.xxh3_128_hexdigest(data)
         case _:
             return hashlib.new(name, data).hexdigest()
 
 
 def test_hash_selectors_cover_hashlib() -> None:
-    '''Every algorithm in hashlib.algorithms_guaranteed MUST be selectable, after CRC32 and before the identifiers.'''
-    assert set(STANDARD) == {'crc32', *hashlib.algorithms_guaranteed}
+    '''Every algorithm in hashlib.algorithms_guaranteed and the optional hashes MUST be selectable, before the identifiers.'''
+    assert set(STANDARD) == {'crc32', *hashlib.algorithms_guaranteed, *OPTIONAL}
+    assert OPTIONAL_HASHES == {'blake3': 'blake3', 'xxh3_64': 'xxhash', 'xxh3_128': 'xxhash'}
+    assert available_hashes() == tuple(HASH_SELECTORS)
     assert tuple(HASH_SELECTORS) == (*STANDARD, 'ra_hash', 'lr_crc')
     assert DEFAULT_HASHES == ('crc32', 'md5', 'sha1', 'sha256', 'ra_hash', 'lr_crc')
 
@@ -219,6 +237,48 @@ def test_all_standard_digests() -> None:
 
     assert {name: info[name] for name in STANDARD} == expected
     assert {name: hashes[name] for name in STANDARD} == expected
+
+
+def test_optional_digests() -> None:
+    '''The optional digests MUST match one-shot hashing with their packages, and continue after being read.'''
+    digests = {'blake3': BLAKE3Hash(), 'xxh3_64': XXH3Hash(64), 'xxh3_128': XXH3Hash(128)}
+
+    for digest in digests.values():
+        digest.update(b'a')
+        assert digest.value
+        digest.update(b'bc')
+
+    assert {name: digest.value for name, digest in digests.items()} == {name: _standard_digest(name, b'abc') for name in digests}
+    assert {name: len(digest.value) for name, digest in digests.items()} == {'blake3': 0x40, 'xxh3_64': 0x10, 'xxh3_128': 0x20}
+
+
+@pytest.mark.usefixtures('missing_optional_hashes')
+def test_optional_digests_missing() -> None:
+    '''Hashes whose package is missing MUST NOT be available, selected, or part of Hashes, with an error naming the extra.'''
+    expected = tuple(name for name in HASH_SELECTORS if name not in OPTIONAL)
+    assert available_hashes() == expected
+    assert parse_hash_selection('all') == expected
+    assert normalize_hash_names(('md5', 'SHA256')) == ('md5', 'sha256')
+
+    with pytest.raises(ValueError, match=re.escape("Unavailable hash names: 'xxh3_128' (install frit-core[xxhash] to use them)")):
+        normalize_hash_names(('md5', 'xxh3_128'))
+
+    with pytest.raises(ValueError, match=re.escape("'blake3', 'xxh3_64' (install frit-core[blake3], frit-core[xxhash] to")):
+        normalize_hash_names(('xxh3_64', 'BLAKE3'))
+
+    with pytest.raises(ValueError, match=re.escape("Unavailable hash names: 'xxh3_64'")):
+        parse_hash_selection('+xxh3_64')
+
+    with pytest.raises(ValueError, match='Unavailable hash names'), select_hashes(('blake3',)):
+        pytest.fail('The selection was applied')
+
+    _FailingHash.failures = 0
+    hashes = _hashes(b'abc')
+    assert tuple(hashes) == (*(name for name in STANDARD if name not in OPTIONAL), 'retroachievements_hash', 'libretro_crc')
+    assert 'blake3' not in hashes
+
+    with select_hashes(expected):
+        assert set(hashes.info) == {*expected[:-2], 'retroachievements_hash', 'libretro_crc', 'components', 'container'}
 
 
 @pytest.mark.parametrize(('name', 'length'), (('shake_128', 0x20), ('shake_256', 0x40)))

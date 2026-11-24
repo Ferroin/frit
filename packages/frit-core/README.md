@@ -15,5 +15,9 @@ provides the `frit.frontend.cli` package and the `frit` command.
 - `frit-core[libchdr]`: Faster decompression of CHD files through libchdr, using the bindings in
   [`frit-native-chd`](https://pypi.org/project/frit-native-chd/).
 - `frit-core[chd]`: Support for decoding FLAC-compressed CHD data through PyAV.
+- `frit-core[blake3]`: Support for BLAKE3 hashes (`blake3`) through
+  [`blake3`](https://pypi.org/project/blake3/).
+- `frit-core[xxhash]`: Support for 64 and 128 bit XXH3 hashes (`xxh3_64` and `xxh3_128`) through
+  [`xxhash`](https://pypi.org/project/xxhash/).
 
 See the [project repository](https://github.com/Ferroin/frit/) for full documentation.

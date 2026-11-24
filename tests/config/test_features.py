@@ -67,6 +67,12 @@ def test_hashes() -> None:
     assert 'sha3_512' in expected
 
 
+@pytest.mark.usefixtures('missing_optional_hashes')
+def test_hashes_missing_optional() -> None:
+    '''Leave out hashes whose optional dependency is missing.'''
+    assert feature_report(Config(version=0))['hashes'] == tuple(x for x in HASH_SELECTORS if x not in ('blake3', 'xxh3_64', 'xxh3_128'))
+
+
 @pytest.mark.parametrize('source', ('unset', 'missing', 'file', 'directory'))
 def test_dat_status(tmp_path: Path, source: str) -> None:
     '''Report source configuration independently of readable local data and API credentials.'''

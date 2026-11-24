@@ -99,7 +99,8 @@ is unavailable even if the parent was submitted in a separate call. See [CHD for
 
 The `features` result contains `native`, `dat`, and `plugins` mappings and a `hashes` list. The `hashes` list holds
 the hash names that the `rom_info` argument `hashes` and the [`hashes` configuration option](../CONFIG.md#hashes)
-accept. Native entries include an availability flag and describe the functionality each extension provides. If DAT
+accept, which leaves out `blake3`, `xxh3_64`, and `xxh3_128` when the extras that provide them are not installed.
+Native entries include an availability flag and describe the functionality each extension provides. If DAT
 processing is installed, the DAT mapping reports whether the default source was configured and is readable, whether
 local libretro RDB files and RetroAchievements snapshot indexes are present, whether RDB support is installed, and
 whether a Web API key is configured. Plugin entries describe each declared requirement, with `specified` indicating that
@@ -118,9 +119,9 @@ The optional `rom_info` argument `hashes` selects the hashes to compute with a l
 `["crc32", "sha1"]`. Each item is a hash name as described for the [CLI `--hashes` option](../cli/README.md#commands),
 and items are applied in the same way: `+` and `-` prefixes add hashes to and remove them from the selection, which
 starts from the [`hashes` configuration option](../CONFIG.md#hashes) unless the first item has no prefix, `default`
-selects the default hashes, and `all` selects every hash. Pass `[]` to select no hashes, and omit it or pass `null` to
-use the configuration option. Unknown hash names, including empty strings, produce a tool error. `skip_hashes` takes
-precedence over `hashes`.
+selects the default hashes, and `all` selects every available hash. Pass `[]` to select no hashes, and omit it or pass
+`null` to use the configuration option. Unknown hash names, including empty strings, and hashes whose extra is not
+installed produce a tool error. `skip_hashes` takes precedence over `hashes`.
 With hashing enabled, the top-level standard digests, such as CRC32 and SHA256, cover the whole ROM file or
 reconstructed disc image when available. The `components` mapping holds hashes for headerless data, tracks, companion
 files, or chip files as applicable. The `container` mapping reports supported stored checksums and their verification

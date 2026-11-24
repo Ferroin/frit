@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 import click
 
 lazy from frit.config.features import feature_report
+lazy from frit.core.rom.hash import OPTIONAL_HASHES
 
 lazy from .util import emit_output, get_config
 
@@ -27,7 +28,7 @@ _DAT_REMEDIES: Final = frozendict({
 
 @click.command()
 def features() -> None:
-    '''Report optional native features, DAT support, and plugin configuration requirements.
+    '''Report optional native features, DAT support, supported hashes, and plugin configuration requirements.
 
     Includes instructions for enabling unavailable features.
     '''
@@ -36,6 +37,10 @@ def features() -> None:
         f'native.{feature}': f'Install the frit-core[{feature}] extra in the environment running FRIT.'
         for feature, status in report['native'].items() if not status['available']
     }
+    remedies.update({
+        f'hashes.{name}': f'Install the frit-core[{extra}] extra in the environment running FRIT.'
+        for name, extra in OPTIONAL_HASHES.items() if name not in report['hashes']
+    })
 
     dat = report['dat']
     if dat['available']:

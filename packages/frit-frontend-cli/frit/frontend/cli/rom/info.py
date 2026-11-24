@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 
 import click
 
-from frit.core.rom.hash import ALL_SELECTION, DEFAULT_HASHES, DEFAULT_SELECTION, HASH_SELECTORS, parse_hash_selection
+from frit.core.rom.hash import ALL_SELECTION, DEFAULT_HASHES, DEFAULT_SELECTION, HASH_SELECTORS, OPTIONAL_HASHES, parse_hash_selection
 
 from .util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE, get_rom
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
@@ -44,9 +44,10 @@ def _parse_hashes(ctx: click.Context, param: click.Parameter, value: str | None)
     metavar='[+|-]HASH[,...]',
     help=(
         f'Comma-separated list of the hashes to compute and report, from {", ".join(HASH_SELECTORS)}. '
+        f'{", ".join(OPTIONAL_HASHES)} need optional packages; run `frit features` to see which hashes are available. '
         'Prefix a hash with + to add it to the hashes selected by the hashes configuration key, or with - to remove it, '
         f'use {DEFAULT_SELECTION!r} to select the default hashes ({", ".join(DEFAULT_HASHES)}), and use {ALL_SELECTION!r} to '
-        'select all hashes. Hashes that are not selected are left out, except that '
+        'select all available hashes. Hashes that are not selected are left out, except that '
         'ra_hash and lr_crc are reported as Skipped. Defaults to the hashes configuration key.'
     ),
 )

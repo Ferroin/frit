@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 lazy import errno
 lazy import logging
 lazy import os
+lazy import sys
 
 lazy from compression import zstd
 lazy from shutil import copyfileobj
@@ -17,6 +18,7 @@ import pytest
 lazy import platformdirs
 
 lazy import frit.core.filelock as filelock_module
+lazy import frit.core.rom.hash as hash_module
 
 lazy from .helpers import SYNTHETIC_ROMS
 
@@ -130,6 +132,17 @@ class FakeMsvcrt:
                 raise OSError(errno.EACCES, 'Locked by another handle')
             else:
                 ranges.append(held)
+
+
+@pytest.fixture
+def missing_optional_hashes(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    '''Make the packages that provide the hashes in frit.core.rom.hash.OPTIONAL_HASHES impossible to import.'''
+    for module in set(hash_module.OPTIONAL_HASHES.values()):
+        monkeypatch.setitem(sys.modules, module, None)
+
+    hash_module._module_available.cache_clear()
+    yield
+    hash_module._module_available.cache_clear()
 
 
 @pytest.fixture

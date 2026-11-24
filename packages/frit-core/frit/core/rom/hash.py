@@ -4,6 +4,7 @@
 '''Code for handling hashing of ROMs.'''
 
 import contextlib
+import functools
 
 from abc import ABC, abstractmethod
 from collections.abc import Iterator, Mapping
@@ -13,7 +14,11 @@ from typing import TYPE_CHECKING, Final, overload
 lazy import hashlib
 lazy import zlib
 
+lazy from importlib import import_module
 lazy from threading import RLock
+
+lazy import blake3
+lazy import xxhash
 
 from ..types.info import InfoDict, ObjectInfo
 lazy from ..util import stream_lock
@@ -153,6 +158,48 @@ class ShakeHash(
     @property
     def value(self: Self) -> str:
         return self.__state.hexdigest(self.__length)
+
+
+class XXH3Hash(
+    FullHash,
+    name='xxh3',
+):
+    '''Class for the 64 and 128 bit XXH3 hashes from the optional xxhash package.'''
+    __slots__ = (
+        '__state',
+    )
+
+    def __init__(self: Self, bits: Literal[64, 128]) -> None:
+        self.__state = xxhash.xxh3_64() if bits == 64 else xxhash.xxh3_128()
+
+    def update(self: Self, data: bytes) -> None:
+        self.__state.update(data)
+
+    @property
+    def value(self: Self) -> str:
+        return self.__state.hexdigest()
+
+
+class BLAKE3Hash(
+    FullHash,
+    name='blake3',
+):
+    '''Class for the 256 bit BLAKE3 hash from the optional blake3 package.
+
+       Hashing uses only the calling thread.'''
+    __slots__ = (
+        '__state',
+    )
+
+    def __init__(self: Self) -> None:
+        self.__state = blake3.blake3()
+
+    def update(self: Self, data: bytes) -> None:
+        self.__state.update(data)
+
+    @property
+    def value(self: Self) -> str:
+        return self.__state.hexdigest()
 
 
 class RAFullMD5(
@@ -378,6 +425,14 @@ _HASHLIB_ALGORITHMS: Final = (
     'blake2s',
 )
 
+#: The names of the standard digests that need an optional dependency, each mapped to the name of the module that
+#: provides it, which is also the name of the frit-core extra that installs that module.
+OPTIONAL_HASHES: Final = frozendict({
+    'blake3': 'blake3',
+    'xxh3_64': 'xxhash',
+    'xxh3_128': 'xxhash',
+})
+
 
 def _hashlib_factory(name: str) -> Callable[[], FullHash]:
     return lambda: HashlibHash(name)
@@ -387,8 +442,11 @@ def _hashlib_factory(name: str) -> Callable[[], FullHash]:
 _DIGESTS: Final = frozendict({
     'crc32': CRC32,
     **{name: _hashlib_factory(name) for name in _HASHLIB_ALGORITHMS},
+    'blake3': BLAKE3Hash,
     'shake_128': lambda: ShakeHash('shake_128'),
     'shake_256': lambda: ShakeHash('shake_256'),
+    'xxh3_64': lambda: XXH3Hash(64),
+    'xxh3_128': lambda: XXH3Hash(128),
 })
 
 #: The names that select which hashes are reported, in their canonical order, each mapped to the key of the hash it
@@ -408,24 +466,47 @@ SKIPPED: Final = 'Skipped'
 #: The value that selects DEFAULT_HASHES in a selection parsed by parse_hash_selection().
 DEFAULT_SELECTION: Final = 'default'
 
-#: The value that selects every hash in HASH_SELECTORS in a selection parsed by parse_hash_selection().
+#: The value that selects every hash returned by available_hashes() in a selection parsed by parse_hash_selection().
 ALL_SELECTION: Final = 'all'
-
-#: The hash names selected by DEFAULT_SELECTION and ALL_SELECTION.
-_SELECTIONS: Final = frozendict({DEFAULT_SELECTION: DEFAULT_HASHES, ALL_SELECTION: tuple(HASH_SELECTORS)})
 
 #: The keys of the hashes selected by select_hashes() in the current context.
 _SELECTED: Final = ContextVar('frit_selected_rom_hashes', default=frozenset(HASH_SELECTORS[name] for name in DEFAULT_HASHES))
 
 
+@functools.cache
+def _module_available(name: str) -> bool:
+    '''Return whether the module named `name` can be imported.
+
+       The result is cached, as Python does not cache failed imports.'''
+    try:
+        import_module(name)
+    except ImportError:
+        return False
+
+    return True
+
+
+def available_hashes() -> tuple[str, ...]:
+    '''Return the keys of HASH_SELECTORS whose optional dependencies, listed in OPTIONAL_HASHES, are installed.
+
+       The names are returned in their canonical order.'''
+    return tuple(name for name in HASH_SELECTORS if name not in OPTIONAL_HASHES or _module_available(OPTIONAL_HASHES[name]))
+
+
 def normalize_hash_names(names: Iterable[str]) -> tuple[str, ...]:
     '''Return the hash names in `names`, matched ignoring case, without duplicates, in their canonical order.
 
-       Raises ValueError if any of the names is not a key of HASH_SELECTORS.'''
+       Raises ValueError if any of the names is not a key of
+       HASH_SELECTORS, or names a hash whose optional dependency is not
+       installed.'''
     selected = {name.lower() for name in names}
 
     if unknown := sorted(selected - HASH_SELECTORS.keys()):
         raise ValueError(f'Unknown hash names: {", ".join(map(repr, unknown))} (known names: {", ".join(HASH_SELECTORS)})')
+
+    if missing := sorted(name for name in selected & OPTIONAL_HASHES.keys() if not _module_available(OPTIONAL_HASHES[name])):
+        extras = ', '.join(sorted({f'frit-core[{OPTIONAL_HASHES[name]}]' for name in missing}))
+        raise ValueError(f'Unavailable hash names: {", ".join(map(repr, missing))} (install {extras} to use them)')
 
     return tuple(name for name in HASH_SELECTORS if name in selected)
 
@@ -437,24 +518,29 @@ def apply_hash_selection(items: Iterable[str], current: Iterable[str] = DEFAULT_
        optionally prefixed with `+` to add it to the selection or `-` to
        remove it, DEFAULT_SELECTION, which replaces the selection with
        DEFAULT_HASHES, or ALL_SELECTION, which replaces the selection with
-       every hash name. Items are applied in order, starting from the hash
+       the hash names returned by available_hashes(). Items are applied in order, starting from the hash
        names in `current`, except that the selection starts out empty if
        the first item is a hash name without a prefix. Names are matched
        ignoring case and whitespace around items is ignored. No items
        select nothing.
 
-       Raises ValueError for unknown hash names, including empty items.'''
+       Raises ValueError for unknown hash names, including empty items,
+       and for hashes whose optional dependency is not installed.'''
     items = [item.strip() for item in items]
 
     if not items:
         return ()
 
-    replace = items[0][:1] not in ('+', '-') and items[0].lower() not in _SELECTIONS
+    replace = items[0][:1] not in ('+', '-') and items[0].lower() not in (DEFAULT_SELECTION, ALL_SELECTION)
     selected = set() if replace else set(normalize_hash_names(current))
 
     for item in items:
-        if (preset := _SELECTIONS.get(item.lower())) is not None:
-            selected = set(preset)
+        if item.lower() == DEFAULT_SELECTION:
+            selected = set(DEFAULT_HASHES)
+            continue
+
+        if item.lower() == ALL_SELECTION:
+            selected = set(available_hashes())
             continue
 
         prefix = item[:1]
@@ -475,7 +561,8 @@ def parse_hash_selection(value: str, current: Iterable[str] = DEFAULT_HASHES) ->
        apply_hash_selection(). Empty items are skipped, so an empty
        `value` selects nothing.
 
-       Raises ValueError for unknown hash names.'''
+       Raises ValueError for unknown hash names and for hashes whose
+       optional dependency is not installed.'''
     return apply_hash_selection([item for item in value.split(',') if item.strip()], current)
 
 
@@ -493,7 +580,8 @@ def select_hashes(names: Iterable[str]) -> Generator[None, None, None]:
        ones that are, or are accessed directly through the mapping
        interface of Hashes, which is not limited by the selection.
 
-       Raises ValueError for unknown hash names.'''
+       Raises ValueError for unknown hash names and for hashes whose
+       optional dependency is not installed.'''
     token = _SELECTED.set(frozenset(HASH_SELECTORS[name] for name in normalize_hash_names(names)))
 
     try:
@@ -526,9 +614,12 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
        Provides a mapping interface for accessing the individual
        hash values.
 
-       The standard digests, which are CRC32 and the algorithms of
-       hashlib.algorithms_guaranteed, describe the entire ROM byte stream
-       and return None when there is no such stream. RetroAchievements and
+       The standard digests, which are CRC32, the algorithms of
+       hashlib.algorithms_guaranteed, and the hashes in OPTIONAL_HASHES,
+       describe the entire ROM byte stream and return None when there is
+       no such stream. Hashes in OPTIONAL_HASHES whose optional dependency
+       was not installed when the instance was created are not part of
+       the mapping. RetroAchievements and
        libretro identifiers use their own format-specific data. Hashes
        are computed on demand, sharing a single read where possible.
 
@@ -563,7 +654,7 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
         self.__in_progress: set[str] = set()
         self.__lock = RLock()
         self.__factories = frozendict({
-            **_DIGESTS,
+            **{name: _DIGESTS[name] for name in available_hashes() if name in _DIGESTS},
             'retroachievements_hash': ra_hash,
             'libretro_crc': lr_crc,
         })

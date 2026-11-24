@@ -7,6 +7,8 @@ from typing import TYPE_CHECKING
 lazy import importlib.util
 lazy import json
 
+import pytest
+
 lazy from click.testing import CliRunner
 
 lazy from frit.config import plugins
@@ -17,8 +19,6 @@ lazy from frit.frontend.cli.core import CLI
 
 if TYPE_CHECKING:
     from pathlib import Path
-
-    import pytest
 
 
 def test_features_remedies(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -47,12 +47,29 @@ def test_features_remedies(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
     assert 'fake-credential' not in result.stdout
     report = json.loads(result.stdout)
     remedies = report['remedies']
+    assert report['hashes'] == list(HASH_SELECTORS)
+    assert not any(key.startswith('hashes.') for key in remedies)
     assert 'frit-core[libarchive]' in remedies['native.libarchive']
     assert 'frit lr fetch' in remedies['dat.libretro_local']
     assert 'frit ra offline' in remedies['dat.retroachievements_local']
     assert 'dat.retroachievements_web_api' not in remedies
     assert 'plugins.frit.core.formats.nintendo_wii.wii_common_key' not in remedies
     assert 'wii_korean_common_key' in remedies['plugins.frit.core.formats.nintendo_wii.wii_korean_common_key']
+
+
+@pytest.mark.usefixtures('missing_optional_hashes')
+def test_features_without_optional_hashes() -> None:
+    '''Leave out hashes whose optional dependency is missing and explain how to install it.'''
+    result = CliRunner().invoke(CLI, ('--output-format', 'json', 'features'))
+    assert result.exit_code == 0, result.exception
+    report = json.loads(result.stdout)
+    assert 'blake3' not in report['hashes']
+    assert 'xxh3_64' not in report['hashes']
+    assert {key: value for key, value in report['remedies'].items() if key.startswith('hashes.')} == {
+        'hashes.blake3': 'Install the frit-core[blake3] extra in the environment running FRIT.',
+        'hashes.xxh3_64': 'Install the frit-core[xxhash] extra in the environment running FRIT.',
+        'hashes.xxh3_128': 'Install the frit-core[xxhash] extra in the environment running FRIT.',
+    }
 
 
 def test_features_without_dat(monkeypatch: pytest.MonkeyPatch) -> None:
