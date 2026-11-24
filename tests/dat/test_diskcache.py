@@ -14,8 +14,11 @@ lazy from zipfile import ZipFile
 
 import pytest
 
+lazy from frit.dat import diskcache
 lazy from frit.dat.collection import DatabaseCollection
 lazy from frit.dat.diskcache import DIR_LOCK_SUFFIX, INDEX_FILE, CacheStats, DiskCache, PruneResult, source_file
+lazy from frit.dat.formats import bizhawk_gamedb
+lazy from frit.dat.formats.bizhawk_gamedb import BizHawkGameDB
 lazy from frit.dat.formats.frit_cache import HEADER, INDEX, DATCache, chunk_name
 
 if TYPE_CHECKING:
@@ -179,6 +182,102 @@ def test_entry_without_source_mtime(test_format: type[FileDatabase], tmp_path: P
     assert cache.lookup(dat, 'frit-test-db') is None
     assert _index(tmp_path / 'cache') == []
     assert not directory.exists()
+
+
+def _gamedb(directory: Path) -> Path:
+    '''Write a BizHawk game database including `gamedb_a.txt` and the missing `gamedb_user.txt` to `directory`.'''
+    directory.mkdir()
+    (directory / 'gamedb_a.txt').write_text(f'{"0" * 40}\t\tIncluded\tSYS\n')
+    dat = directory / 'gamedb.txt'
+    dat.write_text('#include gamedb_a.txt\n#includeuser gamedb_user.txt\n')
+    return dat
+
+
+def test_dependencies(test_format: type[FileDatabase], tmp_path: Path) -> None:
+    '''The state of the files a database depends on MUST be recorded, and only for databases that have such files.'''
+    dat = _gamedb(tmp_path / 'db')
+    single = _write(tmp_path / 'a.testdb', 'A', 'Game')
+    cache = DiskCache(tmp_path / 'cache')
+    cache.load(dat, BizHawkGameDB)
+    cache.load(single, test_format)
+    dependencies = cast('list[dict[str, object]]', _index(tmp_path / 'cache')[0]['dependencies'])
+    included, user = dat.parent / 'gamedb_a.txt', dat.parent / 'gamedb_user.txt'
+    st, parent = included.stat(), dat.parent.stat()
+
+    assert dependencies == [
+        {'path': str(included), 'state': [str(included), st.st_mode, st.st_size, st.st_mtime_ns]},
+        {'path': str(user), 'state': [str(dat.parent), parent.st_mode, parent.st_size, parent.st_mtime_ns]},
+    ]
+    assert 'dependencies' not in _index(tmp_path / 'cache')[1]
+    assert cache.is_cached(dat, 'bizhawk-gamedb') is True
+    assert cache.is_cached(single, 'frit-test-db') is True
+
+
+def test_dependency_without_state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A dependency with no existing path among it and its ancestors MUST be recorded without a state.'''
+    monkeypatch.setattr(diskcache, 'path_fingerprint', lambda path: None)
+    monkeypatch.setattr(bizhawk_gamedb, 'path_fingerprint', lambda path: None)
+    dat = _gamedb(tmp_path / 'db')
+    cache = DiskCache(tmp_path / 'cache')
+    cache.load(dat, BizHawkGameDB)
+
+    assert [d['state'] for d in cast('list[dict[str, object]]', _index(tmp_path / 'cache')[0]['dependencies'])] == [None, None]
+    assert cache.is_cached(dat, 'bizhawk-gamedb') is True
+
+
+def test_changed_dependency(tmp_path: Path) -> None:
+    '''A change to a file a database depends on MUST outdate its entry.'''
+    dat = _gamedb(tmp_path / 'db')
+    cache = DiskCache(tmp_path / 'cache')
+    assert [entry.name for entry in cache.load(dat, BizHawkGameDB)] == ['Included']
+
+    (dat.parent / 'gamedb_a.txt').write_text(f'{"0" * 40}\t\tChanged\tSYS\n')
+    _age(dat.parent / 'gamedb_a.txt', 60)
+
+    assert cache.is_cached(dat, 'bizhawk-gamedb') is False
+    assert cache.lookup(dat, 'bizhawk-gamedb') is None
+    assert _index(tmp_path / 'cache') == []
+    assert [entry.name for entry in cache.load(dat, BizHawkGameDB)] == ['Changed']
+
+
+def test_created_dependency(tmp_path: Path) -> None:
+    '''Creating a file a database looked for but did not find MUST outdate its entry.'''
+    dat = _gamedb(tmp_path / 'db')
+    cache = DiskCache(tmp_path / 'cache')
+    cache.load(dat, BizHawkGameDB)
+    assert cache.is_cached(dat, 'bizhawk-gamedb') is True
+
+    (dat.parent / 'gamedb_user.txt').write_text(f'{"1" * 40}\t\tUser\tSYS\n')
+
+    assert cache.is_cached(dat, 'bizhawk-gamedb') is False
+    assert [entry.name for entry in cache.load(dat, BizHawkGameDB)] == ['Included', 'User']
+
+
+@pytest.mark.parametrize('value, entries', (
+    ('x', 0),
+    (['x'], 0),
+    ([{'path': 'relative', 'state': None}], 0),
+    ([{'path': '/a'}], 0),
+    ([{'path': '/a', 'state': ['/a', 1, 2]}], 0),
+    ([{'path': '/a', 'state': ['relative', 1, 2, 3]}], 0),
+    ([{'path': '/a', 'state': ['/a', 1, 2, 3.5]}], 0),
+    ([{'path': '/a', 'state': ['/a', 1, True, 3]}], 0),
+    ([{'path': '/a', 'state': '/a'}], 0),
+    ([], 1),
+    ([{'path': '/a', 'state': None}], 1),
+    ([{'path': '/a', 'state': ['/', 1, 2, 3]}], 1),
+))
+def test_invalid_dependencies(tmp_path: Path, value: object, entries: int) -> None:
+    '''Entries whose recorded dependencies are malformed or name relative paths MUST be ignored.'''
+    cache_dir = tmp_path / 'cache'
+    cache_dir.mkdir()
+    entry = {
+        'path': str(tmp_path / 'a.txt'), 'format': 'bizhawk-gamedb', 'dir': 'a' * 32, 'modified': 0, 'read': 0, 'source_mtime': 1,
+        'dependencies': value,
+    }
+    (cache_dir / INDEX_FILE).write_text(json.dumps({'version': 0, 'entries': [entry]}))
+
+    assert DiskCache(cache_dir).stat().entries == entries
 
 
 @pytest.mark.parametrize('value, entries', ((1.5, 0), (True, 0), ('1', 0), (None, 0), (1, 1)))

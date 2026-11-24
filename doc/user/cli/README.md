@@ -337,12 +337,14 @@ cache in the `dats` subdirectory of `cache.path`, in the `frit-dat-cache-v0` for
 cache, which is much faster than parsing the original files. DATs inside archives are cached by their path within the
 archive. A cached DAT is only used while the file it was loaded from (or the archive holding it) still has the
 modification time the filesystem reported when the entry was written; an outdated entry, or one missing its header or
-match index, is removed and the DAT is parsed again. Changes that leave the modification time unchanged are not
+match index, is removed and the DAT is parsed again. DATs that read other files, such as BizHawk game databases that
+include other files, are also parsed again when one of those files changes, or when a file they looked for but did not
+find is created. Changes that leave the modification time unchanged are not
 detected: rewriting a DAT within the timestamp granularity of its filesystem (2 seconds on FAT, or a kernel clock tick
 on systems that set timestamps at that granularity), or restoring its previous modification time afterwards, such as
 with copying tools that preserve timestamps. Change the modification time of such a DAT, such as with `touch`, to make
-frit parse it again. The cache index records, for each entry, the path and format of the DAT, its modification time, and
-when the entry was written and last used.
+frit parse it again. The cache index records, for each entry, the path and format of the DAT, its modification time,
+the state of any other files it was read from, and when the entry was written and last used.
 
 Before a new DAT is cached, space is freed: entries for DAT files that no longer exist are removed first, then entries
 that are missing any of their files, and then the least recently used entries, until no more than

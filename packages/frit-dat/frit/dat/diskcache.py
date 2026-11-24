@@ -22,6 +22,14 @@
      Entries written by older versions lack it, and are treated as outdated.
    - `format_revision`: Revision of the parsed data for the source format.
      A missing revision is treated as zero.
+   - `dependencies`: The other files the database was read from, as given
+     by frit.dat.base.FileDatabase.dependencies, as a list of objects with
+     the absolute `path` of the file and its `state` when it was read: a
+     list of the absolute path of the nearest existing path among the file
+     and its ancestors, and its mode, size in bytes, and modification time
+     in nanoseconds since the epoch, as given by
+     frit.core.util.path_fingerprint(), or null if no such path existed.
+     It is left out for databases read from a single file.
 
    The index may also have `pending`, a list of the names of subdirectories
    that are no longer used, but that could not be deleted yet, as they were
@@ -29,9 +37,12 @@
 
    A cache entry is only used while the modification time that the
    filesystem reports for the file the database was loaded from, or the
-   archive holding it, is the one recorded in `source_mtime`. Otherwise
-   the entry is removed and the database is loaded from its file again.
-   The same applies if the parsed data revision has changed.
+   archive holding it, is the one recorded in `source_mtime`, and the
+   state of each of its `dependencies` is the one recorded for it.
+   Otherwise the entry is removed and the database is loaded from its file
+   again. The same applies if the parsed data revision has changed. Device
+   and inode numbers are not recorded, as they may change when a
+   filesystem is mounted again.
    Comparing the recorded time instead of the time the entry was written
    keeps clock differences and lagging timestamps from hiding changes,
    but changes that leave the modification time as it was are not
@@ -72,11 +83,13 @@ from frit.core.types.cache import KeyedLock
 from frit.dat.formats.frit_cache import DEFAULT_MEM_ENTRIES, HEADER, INDEX, DATCache, chunk_count, chunk_name, write_cache
 lazy from frit.core.filelock import FileLock
 lazy from frit.core.types.exceptions import FRITException
+lazy from frit.core.util import path_fingerprint
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterable, Iterator, Sequence
     from typing import Final, Self
 
+    from frit.core.util import PathDependency, PathFingerprint
     from frit.dat.base import FileDatabase
     from frit.dat.lru import LRUCache
     from frit.dat.types import DatabaseEntry
@@ -101,6 +114,15 @@ DEFAULT_MAX_ENTRIES: Final = 1000
 '''The default largest number of databases kept in a disk cache.'''
 
 
+type _State = list[str | int] | None
+
+
+class _Dependency(TypedDict):
+    '''A file that the database of an entry of the index of a disk cache was read from, other than its own file.'''
+    path: str
+    state: _State
+
+
 class _Entry(TypedDict):
     '''An entry of the index of a disk cache.'''
     path: str
@@ -110,6 +132,7 @@ class _Entry(TypedDict):
     read: float
     source_mtime: NotRequired[int]
     format_revision: NotRequired[int]
+    dependencies: NotRequired[list[_Dependency]]
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
@@ -150,6 +173,40 @@ def source_file(path: Path) -> Path | None:
     return candidate if candidate.is_file() else None
 
 
+def _state(fingerprint: PathFingerprint) -> _State:
+    '''Return the state of a file recorded for a dependency in an index, from its fingerprint.'''
+    if fingerprint is None:
+        return None
+
+    path, _, _, mode, size, mtime = fingerprint
+    return [str(path.absolute()), mode, size, mtime]
+
+
+def _dependency(dependency: PathDependency) -> _Dependency:
+    '''Return a dependency as recorded in an index.'''
+    path, fingerprint = dependency
+    return {'path': str(path.absolute()), 'state': _state(fingerprint)}
+
+
+def _valid_dependency(value: object) -> bool:
+    '''Return True if a value read from an index is a valid dependency of an index entry.
+
+       Only absolute paths are accepted, as the paths are looked up when the
+       entry is checked.'''
+    if not isinstance(value, dict) or not isinstance(value.get('path'), str) or not Path(value['path']).is_absolute():
+        return False
+
+    state = value.get('state', False)
+
+    if state is None:
+        return True
+
+    return (
+        isinstance(state, list) and len(state) == 4 and isinstance(state[0], str) and Path(state[0]).is_absolute()
+        and all(type(x) is int for x in state[1:])
+    )
+
+
 def _valid_entry(value: object) -> bool:
     '''Return True if a value read from an index is a valid index entry.'''
     if not isinstance(value, dict):
@@ -160,15 +217,18 @@ def _valid_entry(value: object) -> bool:
     # Entries without the modification time of their file are kept, so that they are removed as outdated with their directories.
     times = times and type(value.get('source_mtime', 0)) is int
     revision = type(value.get('format_revision', 0)) is int
+    dependencies = value.get('dependencies', [])
+    dependencies = isinstance(dependencies, list) and all(_valid_dependency(x) for x in dependencies)
     # Directories are deleted when their entries are removed, so names that lead out of the cache are rejected.
-    return strings and times and revision and _valid_dir_name(value['dir'])
+    return strings and times and revision and dependencies and _valid_dir_name(value['dir'])
 
 
 def _current(entry: _Entry, source: Path) -> bool:
-    '''Return whether an entry reflects the current source file and parser revision.'''
+    '''Return whether an entry reflects the current source file, the files it depends on, and parser revision.'''
     return (
         source.stat().st_mtime_ns == entry.get('source_mtime')
         and entry.get('format_revision', 0) == _FORMAT_REVISIONS.get(entry['format'], 0)
+        and all(_state(path_fingerprint(Path(d['path']))) == d['state'] for d in entry.get('dependencies', ()))
     )
 
 
@@ -578,6 +638,7 @@ class DiskCache:
 
         try:
             header = write_cache(database, directory, source={'path': key[0], 'format': key[1]})
+            dependencies = [_dependency(x) for x in database.dependencies]
         except BaseException:
             shutil.rmtree(directory, ignore_errors=True)
             raise
@@ -586,10 +647,15 @@ class DiskCache:
             existing = [n for n, e in enumerate(index.entries) if (e['path'], e['format']) == key]
             self.__remove(index, existing)
             prune = self.__prune(index, 1, verify=verify)
-            index.entries.append({
+            entry: _Entry = {
                 'path': key[0], 'format': key[1], 'dir': name, 'modified': started, 'read': started, 'source_mtime': source_mtime,
                 'format_revision': _FORMAT_REVISIONS.get(key[1], 0),
-            })
+            }
+
+            if dependencies:
+                entry['dependencies'] = dependencies
+
+            index.entries.append(entry)
 
         return StoreResult(header=header, updated=bool(existing), prune=prune)
 

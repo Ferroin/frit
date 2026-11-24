@@ -7,8 +7,9 @@
    which it reads one line at a time. Lines may end with LF, CR, or CRLF.
    Lines starting with `;` are comments, and lines starting with `#` are
    directives, of which only `#include` and `#includeuser` are defined;
-   they name another game database file to read. Lines holding only
-   whitespace are ignored.
+   they name another game database file to read at that point, relative
+   to the directory holding the database BizHawk was asked to load. Lines
+   holding only whitespace are ignored.
 
    Every other line is a record of tab-separated fields, of which the
    first four are required: the hash of the ROM, its status, its name,
@@ -22,20 +23,34 @@
 
    The hash is usually that of the ROM data as BizHawk loads it, but for
    some systems it is a hash defined by BizHawk instead, which is listed
-   in _CUSTOM_HASH_SYSTEMS.'''
+   in _CUSTOM_HASH_SYSTEMS.
 
+   BizHawk keeps one record for each hash, ignoring any prefix and case,
+   so a record replaces any earlier record with the same hash, including
+   records read from other files. A file that is not found when included
+   with `#include` is reported, and one included with `#includeuser`, or
+   from a file that was, is silently skipped.'''
+
+import logging
 import re
 
 from typing import TYPE_CHECKING
 
 from frit.dat.base import FileDatabase
 from frit.dat.types import DatabaseEntry, DatabaseMetadata, DumpStatus, EntryItem, normalize_hashes
+lazy from frit.core.file import open_file
+lazy from frit.core.types.exceptions import FRITException
 lazy from frit.core.types.format import InvalidFormat
+lazy from frit.core.util import path_fingerprint
 
 if TYPE_CHECKING:
+    from pathlib import Path
     from typing import Final, Self
 
     from frit.core.types.file import ROBinary
+    from frit.core.util import PathDependency
+
+_LOGGER: Final = logging.getLogger(__name__)
 
 _STATUSES: Final = frozendict({
     'B': ('bad', DumpStatus.BAD),
@@ -73,6 +88,9 @@ _REQUIRED_FIELDS: Final = 4
 _BOM: Final = b'\xef\xbb\xbf'
 _LINES: Final = re.compile(r'\r\n|\r|\n')
 _HASH: Final = re.compile(r'(?:(?P<algorithm>[a-zA-Z0-9]+):)?(?P<value>[0-9a-fA-F]+)')
+_SEPARATORS: Final = re.compile(r'[/\\]')
+_INCLUDE: Final = '#include'
+_INCLUDE_USER: Final = '#includeuser'
 
 
 def _lines(data: bytes) -> list[str]:
@@ -109,23 +127,26 @@ def _valid(fields: list[str]) -> bool:
     return len(fields) >= _REQUIRED_FIELDS and _hash(fields[0]) is not None and bool(fields[2]) and bool(fields[3])
 
 
-def _entry(line: str, number: int) -> DatabaseEntry:
-    '''Parse one record into an entry with one file, as described for BizHawkGameDB.'''
+def _entry(line: str, where: str) -> tuple[str, DatabaseEntry]:
+    '''Parse one record into an entry with one file, as described for BizHawkGameDB.
+
+       Returns the hash of the record, in lowercase, with the entry.
+       `where` names the line in error messages.'''
     fields = line.split('\t')
 
     if len(fields) < _REQUIRED_FIELDS:
-        raise InvalidFormat(f'Expected at least {_REQUIRED_FIELDS} fields on line {number}, found {len(fields)}')
+        raise InvalidFormat(f'Expected at least {_REQUIRED_FIELDS} fields on {where}, found {len(fields)}')
 
     parsed = _hash(fields[0])
 
     if parsed is None:
-        raise InvalidFormat(f'Invalid hash {fields[0]!r} on line {number}')
+        raise InvalidFormat(f'Invalid hash {fields[0]!r} on {where}')
 
     if not fields[2]:
-        raise InvalidFormat(f'Missing name on line {number}')
+        raise InvalidFormat(f'Missing name on {where}')
 
     if not fields[3]:
-        raise InvalidFormat(f'Missing system on line {number}')
+        raise InvalidFormat(f'Missing system on {where}')
 
     hash_name, value = parsed
     status, dump_status = _STATUSES.get(fields[1].strip(), _GOOD)
@@ -137,7 +158,7 @@ def _entry(line: str, number: int) -> DatabaseEntry:
         **{key: field for key, field in zip(_EXTRA_FIELDS, fields[_REQUIRED_FIELDS:], strict=False) if field},
     }
 
-    return DatabaseEntry(
+    return value.lower(), DatabaseEntry(
         name=name,
         items=(EntryItem(
             name=name,
@@ -147,6 +168,76 @@ def _entry(line: str, number: int) -> DatabaseEntry:
         identifiers=frozendict({'bizhawk_hash': value.lower()}) if custom else frozendict(),
         extra=frozendict(extra),
     )
+
+
+class _Reader:
+    '''Reads the records of a game database and the files it includes, as described for BizHawkGameDB.
+
+       `root` is the directory included files are found in. `records` maps
+       the hashes of the records read to their entries, in the order of
+       the last record for each, and `dependencies` holds the included
+       files with their fingerprints when they were looked for. Instances
+       are not meant to be used from several threads at once.'''
+    __slots__ = ('dependencies', 'records', 'root', 'skip_container_formats')
+
+    def __init__(self: Self, root: Path, skip_container_formats: frozenset[str]) -> None:
+        self.root = root
+        self.skip_container_formats = skip_container_formats
+        self.records: dict[str, DatabaseEntry] = {}
+        self.dependencies: dict[PathDependency, None] = {}
+
+    def read(self: Self, data: bytes, path: Path, stack: tuple[Path, ...], /, *, user: bool) -> None:
+        '''Read the records of the file at `path`, holding `data`, and of the files it includes.
+
+           `stack` holds `path` and the files that included it, and `user`
+           is True if the file was included with `#includeuser`, directly
+           or through the files that included it.'''
+        for number, line in enumerate(_lines(data), 1):
+            where = f'line {number} of {path}'
+
+            if line.startswith('#'):
+                self.__include(line, where, stack, user=user)
+            elif _is_record(line):
+                key, entry = _entry(line, where)
+                self.records.pop(key, None)
+                self.records[key] = entry
+
+    def __include(self: Self, line: str, where: str, stack: tuple[Path, ...], /, *, user: bool) -> None:
+        '''Read the file included by a directive, if it is an include directive.'''
+        if line[:len(_INCLUDE_USER)].lower() == _INCLUDE_USER:
+            name, user = line[len(_INCLUDE_USER):].lstrip(), True
+        elif line[:len(_INCLUDE)].lower() == _INCLUDE:
+            name = line[len(_INCLUDE):].lstrip()
+        else:
+            return
+
+        parts = _SEPARATORS.split(name)
+
+        # Included files are looked for below the root only, so that a database cannot read files elsewhere.
+        if any(part in ('', '.', '..') or ':' in part for part in parts):
+            raise InvalidFormat(f'Invalid included file {name!r} on {where}')
+
+        target = self.root.joinpath(*parts)
+
+        if target in stack:
+            raise InvalidFormat(f'{target} is included by itself on {where}')
+
+        self.dependencies[(target, path_fingerprint(target))] = None
+
+        try:
+            with open_file(target, skip_container_formats=self.skip_container_formats) as info:
+                data = info.file.read()
+        except (FRITException, OSError, ValueError) as exc:
+            reason = str(exc) or type(exc).__name__
+
+            if user:
+                _LOGGER.debug(f'Skipping game database {target} included on {where}: {reason}')
+            else:
+                _LOGGER.warning(f'Could not read game database {target} included on {where}: {reason}')
+
+            return
+
+        self.read(data, target, (*stack, target), user=user)
 
 
 class BizHawkGameDB(
@@ -167,12 +258,16 @@ class BizHawkGameDB(
        hash is recorded as the `bizhawk_hash` identifier of the entry
        instead.
 
-       Comments, directives, and lines holding only whitespace are
-       ignored. Included files are not read, as they are databases of
-       their own. Records with the same hash are all kept, although
-       BizHawk only uses the last one. Game database files have no
-       metadata, so the database is named after the file.'''
-    __slots__ = ()
+       Comments, directives other than includes, and lines holding only
+       whitespace are ignored. Included files are read where they are
+       included, from the directory holding the database, or a
+       subdirectory of it, and are listed in `dependencies`. As BizHawk
+       keeps only the last record for each hash, so does the database, in
+       the order of these last records. Including a file that is already
+       being read, or a file outside of the directory, is an error. Game
+       database files have no metadata, so the database is named after the
+       file.'''
+    __slots__ = ('__dependencies',)
 
     @classmethod
     def _probe(cls: type[BizHawkGameDB], head: bytes) -> bool:
@@ -189,11 +284,20 @@ class BizHawkGameDB(
 
         return complete and any(line[:8].lower() == '#include' for line in lines)
 
+    @property
+    def dependencies(self: Self) -> tuple[PathDependency, ...]:
+        '''The files included by the database, directly or through other included files, as described for FileDatabase.'''
+        len(self)
+        return self.__dependencies
+
     def _load_metadata(self: Self, file: ROBinary) -> DatabaseMetadata:
         return DatabaseMetadata()
 
     def _load_entries(self: Self, file: ROBinary) -> tuple[DatabaseEntry, ...]:
-        return tuple(_entry(line, number) for number, line in enumerate(_lines(file.read()), 1) if _is_record(line))
+        reader = _Reader(self.path.parent, self.skip_container_formats)
+        reader.read(file.read(), self.path, (self.path,), user=False)
+        self.__dependencies = tuple(reader.dependencies)
+        return tuple(reader.records.values())
 
 
 #: The formats provided by this module, in the order they are registered.

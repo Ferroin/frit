@@ -38,6 +38,12 @@ in `config_requirements` on the plugin class. Describe the functionality users w
 Frontends can read each description and check whether the option was explicitly supplied through
 `PluginInfo.config_requirements`, returned by `PluginManager.plugins()`.
 
+## DAT formats
+
+DAT format classes subclass `frit.dat.base.FileDatabase`, whose docstrings describe the methods to implement. A format
+that reads its entries from files other than the one it was loaded from, such as files it includes, overrides
+`FileDatabase.dependencies` to list them, so that the DAT disk cache parses the database again when one of them changes.
+
 ## Filename parsers
 
 Filename parser classes, their parsing hooks, and their registry are documented in `frit.core.file.naming`. Naming

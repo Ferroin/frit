@@ -27,6 +27,7 @@ if TYPE_CHECKING:
 
     from frit.core.types.file import ROBinary
     from frit.core.types.info import InfoDict
+    from frit.core.util import PathDependency
 
     from .lru import LRUCache
 
@@ -445,6 +446,19 @@ class FileDatabase(
     def skip_container_formats(self: Self) -> frozenset[str]:
         '''The IDs and aliases of the container formats excluded when loading the database.'''
         return self.__skip_container_formats
+
+    @property
+    def dependencies(self: Self) -> tuple[PathDependency, ...]:
+        '''The files other than `path` that the entries were last read from, with their state when they were read.
+
+           Each is a pair of a path and its fingerprint, as given by
+           frit.core.util.path_fingerprint() before the file was read.
+           Files that were looked for but could not be read are included,
+           so that creating them is noticed. Reading this property reads
+           the entries if they have not been read. It is empty unless a
+           subclass reads entries from other files, which frit.dat.diskcache
+           uses to tell whether a cached copy of the database is current.'''
+        return ()
 
     @property
     def metadata(self: Self) -> DatabaseMetadata:
