@@ -213,6 +213,7 @@ def test_lazy_commands() -> None:
 @pytest.mark.parametrize(('arguments', 'expected'), (
     ((), f'frit {VERSION}\n'),
     (('--output-format', 'human'), f'frit {VERSION}\n'),
+    (('--output-format', 'shell'), f'frit {VERSION}\n'),
     (('--output-format', 'YAML'), f"--- 'frit {VERSION}'\n...\n"),
     (('--output-format', 'json'), json.dumps(f'frit {VERSION}') + '\n'),
     (('--output-format', 'json-terse'), json.dumps(f'frit {VERSION}') + '\n'),
@@ -240,10 +241,17 @@ def test_output_format_structured() -> None:
     assert all(branch.startswith('├── ') for branch in branches[:-1])
     assert branches[-1].startswith('└── ')
     human = [branch[4:] for branch in branches]
-    for output_format, load in (('yaml', yaml.safe_load), ('json', json.loads), ('json-terse', json.loads)):
+    for output_format, load in (('yaml', yaml.safe_load), ('json', json.loads), ('json-terse', json.loads), ('shell', str.splitlines)):
         result = CliRunner().invoke(CLI, ('--output-format', output_format, 'rom', 'format', 'list'))
         assert result.exit_code == 0, result.output
         assert load(result.stdout) == human
+
+
+def test_shell_output_format_nested() -> None:
+    '''The global shell format MUST flatten structured subcommand output.'''
+    result = CliRunner().invoke(CLI, ('--output-format', 'shell', 'patch', 'format', 'info', 'ips'))
+    assert result.exit_code == 0, result.output
+    assert 'generate_flags.ips32.default: false' in result.stdout.splitlines()
 
 
 @pytest.mark.parametrize('output_format', ('yaml', 'json', 'json-terse'))

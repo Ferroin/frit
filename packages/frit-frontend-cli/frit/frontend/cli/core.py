@@ -262,8 +262,9 @@ CLI: Final = _RootGroup(
                  'a terminal. Its output may change across versions of frit. '
                  'Scripts and other tools invoking frit should use one of the other formats. '
                  '`yaml` is strict YAML with document markers; `json` is pretty-printed JSON; `json-terse` is minified '
-                 'JSON. These three formats use syntax highlighting on color terminals. Key ordering is not guaranteed '
-                 'to be stable in the `yaml`, `json`, and `json-terse` formats.',
+                 'JSON. YAML and JSON formats use syntax highlighting on color terminals. '
+                 '`shell` prints plain strings or structured values with JavaScript-style paths, one per line. '
+                 'Mapping key order may change.',
         ),
     ),
 )

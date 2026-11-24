@@ -323,6 +323,28 @@ def test_emit_json(data: object, capsys: pytest.CaptureFixture[str]) -> None:
     assert json.loads(pretty) == json.loads(terse) == data
 
 
+@pytest.mark.parametrize(('data', 'expected'), (
+    (['one two', '"quoted"', 'line\nbreak\r', ''], 'one two\n"quoted"\nline\\nbreak\\r\n\n'),
+    (('one', 'two'), 'one\ntwo\n'),
+    ([], ''),
+    ({}, ''),
+    (None, 'null\n'),
+    (
+        {'items': [{'title': 'one\ntwo', 'a.b': True}, ('a', 'b'), [], {}], 4: None, 'a"b': 3},
+        'items[0].title: "one\\ntwo"\n'
+        'items[0]["a.b"]: true\n'
+        'items[1][0]: "a"\n'
+        'items[1][1]: "b"\n'
+        '["4"]: null\n'
+        '["a\\"b"]: 3\n',
+    ),
+    ([{'$id': 1}, 'two'], '[0].$id: 1\n[1]: "two"\n'),
+))
+def test_emit_shell(data: object, expected: str, capsys: pytest.CaptureFixture[str]) -> None:
+    '''Shell output MUST print plain string lists and one line per structured leaf.'''
+    assert _emit(OutputFormat.SHELL, data, capsys) == expected
+
+
 class _AlphaFormat(FormatBase, meta=_FormatMeta, name='Alpha', id='alpha', file_extensions=frozenset({'.alpha'})):
     '''Format registered in _TEST_REGISTRY.'''
     __slots__ = ('path',)

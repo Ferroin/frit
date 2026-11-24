@@ -144,7 +144,7 @@ or guarantee emulator compatibility. Arcade sets do not store NeoSD menu metadat
 ## Output and configuration
 
 Global options precede the command group, for example `frit --output-format json rom info game.nes`.
-`--output-format` accepts `human` (default), `yaml`, `json`, and `json-terse`.
+`--output-format` accepts `human` (default), `yaml`, `json`, `json-terse`, and `shell`.
 Human output displays structured data as trees and single values such as hashes as plain text.
 It displays sizes with one decimal digit, choosing the largest IEC unit whose value is at least one by default.
 For example, `frit --units MB rom info game.nes` reports sizes in megabytes. See the [unit settings](../CONFIG.md#cli-options)
@@ -154,6 +154,13 @@ Human output may change across versions, so scripts should select another format
 YAML includes document markers, JSON is indented, and JSON-terse is compact. Mapping key order is not guaranteed.
 These three output modes use syntax highlighting when stdout is connected to a color terminal.
 Redirected or piped output is plain text, as is terminal output when `NO_COLOR` is set to a nonempty value.
+Shell output prints a single string or each item in a list of strings on its own line, without quotes.
+Embedded carriage returns and line feeds in these strings appear as `\r` and `\n`.
+For structured results, it prints a JavaScript-style path and a JSON value on each line.
+For example, a title could appear as `matches[0].title: "Example"`, and a key containing a dot could appear as
+`headers["title.en"]: "Example"`. Empty objects and arrays produce no lines.
+Shell output is plain text on terminals and when redirected.
+
 Filesystem `cat` always emits raw bytes; configuration dump commands always emit their named format.
 Commands that write files generally print nothing on success. Check the exit status; errors are reported on stderr.
 

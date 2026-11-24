@@ -13,6 +13,7 @@ lazy import functools
 lazy import json
 lazy import multiprocessing
 lazy import os
+lazy import re
 lazy import sys
 
 lazy from concurrent.futures import ProcessPoolExecutor
@@ -138,6 +139,7 @@ class OutputFormat(Enum):
     YAML = 'yaml'
     JSON = 'json'
     JSON_TERSE = 'json-terse'
+    SHELL = 'shell'
 
 
 OUTPUT_FORMAT_KEY: Final = 'frit.frontend.cli.output_format'
@@ -383,13 +385,45 @@ def _emit_human_output(data: object) -> None:
     console.print(root)
 
 
+def _shell_leaves(data: object, path: str = '') -> Generator[str, None, None]:
+    '''Yield structured output lines in traversal order.'''
+    if isinstance(data, dict):
+        for key, value in data.items():
+            name = key if isinstance(key, str) else json.dumps(key)
+            if re.fullmatch(r'[a-zA-Z_$][a-zA-Z0-9_$]*', name):
+                child = f'{path}.{name}' if path else name
+            else:
+                child = f'{path}[{json.dumps(name)}]'
+            yield from _shell_leaves(value, child)
+    elif isinstance(data, (list, tuple)):
+        for index, value in enumerate(data):
+            yield from _shell_leaves(value, f'{path}[{index}]')
+    else:
+        value = json.dumps(data)
+        yield f'{path}: {value}' if path else value
+
+
+def _emit_shell_output(data: object) -> None:
+    '''Emit plain strings or one line for each scalar in structured output.'''
+    if isinstance(data, str):
+        data = (data,)
+
+    if isinstance(data, (list, tuple)) and all(isinstance(item, str) for item in data):
+        lines = (item.replace('\r', r'\r').replace('\n', r'\n') for item in data)
+    else:
+        lines = _shell_leaves(data)
+
+    for line in lines:
+        click.echo(line)
+
+
 def emit_output(data: object) -> None:
     '''Write command output to stdout in the selected output format.
 
        `data` is the structured output, which must be serializable as
        YAML and JSON, with missing values as None so that they are
        written as null. Human output presents collections as a tree.
-       Serialized output is syntax highlighted on color terminals.
+       YAML and JSON output is syntax highlighted on color terminals.
        In the strict YAML format, a top-level string is always quoted.'''
     match get_output_format():
         case OutputFormat.HUMAN:
@@ -408,6 +442,8 @@ def emit_output(data: object) -> None:
             _emit_structured_output(json.dumps(data, indent=2) + '\n', 'json')
         case OutputFormat.JSON_TERSE:
             _emit_structured_output(json.dumps(data, separators=(',', ':')) + '\n', 'json')
+        case OutputFormat.SHELL:
+            _emit_shell_output(data)
 
 
 def dump_yaml(data: Any) -> str:
