@@ -46,6 +46,7 @@ from ...rom.optical.base import (
     load_iso,
     load_mds,
     load_nrg,
+    load_raw_mode1,
     load_toc,
 )
 from ...rom.optical.convert import optical_converter
@@ -704,12 +705,15 @@ class MegaCDISO(
     meta=_OpticalROMMeta,
     name='Sega Mega CD / Sega CD Disc Image (ISO)',
     id='sega-mega-cd-iso',
+    # Prefer the disc boot signature to generic BIN formats with weaker structure checks.
+    priority=90,
     aliases=frozenset({
         'sega-cd-iso',
         'mcd-iso',
         'scd-iso',
     }),
     file_extensions=frozenset({
+        '.bin',
         '.iso',
     }),
     platform=PLATFORM,
@@ -720,7 +724,7 @@ class MegaCDISO(
     lr_crc=LibRetroMegaCDSerial,
     converter=optical_converter('iso', 'sega-mega-cd', 'nrg', 'ccd', 'chd', 'cue', 'toc', 'mds'),
 ):
-    '''Mega CD disc images in ISO format, holding only track 1 with 2048-byte sectors.
+    '''Mega CD disc images stored as a single track in BIN or ISO files with 2048-byte sectors.
 
        Images are loaded as described for frit.core.rom.optical.base.load_iso(), with track 1 treated as a Mode 1 data track.
        Other tracks, such as audio tracks, cannot be stored in ISO images. RetroArch identifies ISO images only by
@@ -735,6 +739,26 @@ class MegaCDISO(
     def _libretro_crc_data(self: Self) -> ROMPart | None:
         # RetroArch only identifies ISO images by serial number, and does not fall back to a CRC32 for them.
         return None
+
+
+class MegaCDRaw(
+    MegaCDDisc,
+    meta=_OpticalROMMeta,
+    name='Sega Mega CD / Sega CD Disc Image (Raw)',
+    id='sega-mega-cd-raw',
+    priority=90,
+    file_extensions=frozenset({'.bin', '.iso'}),
+    platform=PLATFORM,
+    media_types=(OpticalMedia.CD,),
+    ra_hash=RAMegaCDHash,
+    lr_crc=LibRetroMegaCDSerial,
+):
+    '''Descriptorless Mega CD disc containing one raw Mode 1 track.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[MegaCDRaw], file: FileObjectInfo) -> DiscSource:
+        return load_raw_mode1(file)
 
 
 MEGA_CD: Final = CompoundROMFormat(
@@ -753,6 +777,7 @@ MEGA_CD: Final = CompoundROMFormat(
         MegaCDMDS, MegaCDNRG,
         MegaCDCHD,
         MegaCDISO,
+        MegaCDRaw,
     ),
 )
 
@@ -766,5 +791,6 @@ FORMATS: Final = (
     MegaCDISO,
     MegaCDMDS,
     MegaCDNRG,
+    MegaCDRaw,
     MegaCDTOC,
 )

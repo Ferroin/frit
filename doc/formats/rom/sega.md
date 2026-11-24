@@ -347,7 +347,7 @@ structure, is parsed.
 - **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
-- **File Extensions**: `.iso`
+- **File Extensions**: `.bin`, `.iso`
 - **Format ID**: `sega-mega-cd-iso`
 - **Converts From**: `sega-mega-cd-ccd`, `sega-mega-cd-chd`, `sega-mega-cd-cue`, `sega-mega-cd-mds`, `sega-mega-cd-nrg`,
   `sega-mega-cd-toc`
@@ -356,6 +356,23 @@ The image must hold only track 1, as a sequence of 2048-byte sectors without sec
 1 data track. Detection requires that it starts with `SEGADISCSYSTEM`. The same fields as for BIN/CUE images are parsed.
 A majority of commercial Sega CD / Mega CD game discs utilized additional tracks, and this format cannot represent those
 discs accurately.
+
+### Sega CD / Mega CD standalone raw 2352-byte disc image
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Yes
+- **Verified Against Real Dumps**: No
+- **Detection**: Disc Structure
+- **File Extensions**: `.bin`, `.iso`
+- **Format ID**: `sega-mega-cd-raw`
+- **Converts From**: None
+
+A single 2352-byte Mode 1 track with no descriptor. The first sector has the CD sync pattern and a Sega CD boot header
+in its user data. When present, the ISO 9660 filesystem is exposed as `fs0`.
+
+[Genesis Plus GX raw and cooked disc reader](https://github.com/libretro/Genesis-Plus-GX/blob/099c962e7374eb84cae9bba180c9e0e49e767b40/core/cd_hw/cdd.c#L579)
 
 ## `sega_md` plugin
 

@@ -2460,7 +2460,8 @@
     "sega-mega-cd-mds",
     "sega-mega-cd-nrg",
     "sega-mega-cd-chd",
-    "sega-mega-cd-iso"
+    "sega-mega-cd-iso",
+    "sega-mega-cd-raw"
    ],
    "sega-saturn": [
     "sega-saturn-cue",
@@ -2618,6 +2619,8 @@
    "nintendo-entertainment-system-nes2.0",
    "unknown-udf",
    "microsoft-msx-disk",
+   "sega-mega-cd-iso",
+   "sega-mega-cd-raw",
    "amstrad-cpc-dsk",
    "amstrad-cpc-edsk",
    "apple-ii-nib",
@@ -2760,7 +2763,6 @@
    "sega-tera-drive-x86",
    "sega-tmss",
    "sega-mega-cd-chd",
-   "sega-mega-cd-iso",
    "sega-mega-cd-nrg",
    "sega-saturn-chd",
    "sega-saturn-iso",
@@ -2890,6 +2892,8 @@
     "sega-mcd-boot",
     "sega-tera-drive-x86",
     "sega-tmss",
+    "sega-mega-cd-iso",
+    "sega-mega-cd-raw",
     "sega-sg-1000",
     "sega-game-gear",
     "sega-master-system-legacy",
@@ -3141,6 +3145,7 @@
     "microsoft-xbox-xiso",
     "media-mil-cd-iso",
     "sega-mega-cd-iso",
+    "sega-mega-cd-raw",
     "sega-saturn-iso",
     "3do-3do-cooked",
     "3do-3do-iso"
@@ -3862,6 +3867,7 @@
    "sega-mega-cd-iso",
    "sega-mega-cd-mds",
    "sega-mega-cd-nrg",
+   "sega-mega-cd-raw",
    "sega-mega-cd-toc",
    "sega-saturn-ccd",
    "sega-saturn-chd",

@@ -36,7 +36,7 @@ from frit.core.formats.sega.mcd import (
 from frit.core.formats.sega.md import MDRegion
 from tests.core.formats.sega.conftest import AUDIO_SECTORS, BLOCK, FILE_DATA, RAW_SECTOR, BootSector, boot_sector, build_track, raw_sector
 lazy from frit.core.file import open_file
-lazy from frit.core.formats.sega import MEGA_CD, MegaCDCHD, MegaCDCUE, MegaCDDisc, MegaCDISO
+lazy from frit.core.formats.sega import MEGA_CD, MegaCDCHD, MegaCDCUE, MegaCDDisc, MegaCDISO, MegaCDRaw
 lazy from frit.core.formats.sega.mcd import MegaCDCCD, MegaCDMDS
 lazy from frit.core.formats.sony import PlayStationCUE, PlayStationISO
 lazy from frit.core.registry import FORMAT_REGISTRY
@@ -161,22 +161,28 @@ def test_cue(write_disc: DiscWriter) -> None:
     assert _read(rom['track02']) == AUDIO
 
 
-def test_iso(tmp_path: Path) -> None:
-    '''ISO images hold track 1 with 2048-byte sectors, which RetroArch only identifies by serial number.'''
-    track = build_track(raw=False)
-    path = tmp_path / 'disc.iso'
+@pytest.mark.parametrize('ext', ('.bin', '.iso'))
+@pytest.mark.parametrize('raw', (False, True))
+def test_single_track(tmp_path: Path, ext: str, raw: bool) -> None:
+    '''Both stored sector layouts are recognized and produce the same RetroAchievements hash.'''
+    track = build_track(raw=raw)
+    path = tmp_path / f'disc{ext}'
+    reader = MegaCDRaw if raw else MegaCDISO
+    match = FormatMatch.STRUCTURE_MATCH if ext == '.bin' else FormatMatch.FULL_MATCH
     path.write_bytes(track)
 
-    assert MegaCDISO.file_match(path) is FormatMatch.FULL_MATCH
-    assert MEGA_CD.file_match(path) is FormatMatch.FULL_MATCH
+    assert reader.file_match(path) is match
+    assert FORMAT_REGISTRY.detect_format(path) == [(reader, match)]
+    assert MEGA_CD.file_match(path) is match
 
     rom = MEGA_CD(path)
-    assert type(rom) is MegaCDISO
+    assert type(rom) is reader
     assert rom.serial == 'T-12345'
     assert rom.system_id == SYSTEM_ID
     assert rom.disc_id == DISC_ID
     assert rom.hashes['retroachievements_hash'] == _ra_hash()
-    assert rom.hashes['libretro_crc'] == 'Not Supported'
+    if not raw:
+        assert rom.hashes['libretro_crc'] == 'Not Supported'
     assert rom.hashes['sha1'] == hashlib.sha1(track).hexdigest()
     assert isinstance(rom['track01'], ISO9660Image)
     assert rom.disc_regions == {'whole_disc': (rom['track01'],)}
@@ -218,7 +224,7 @@ def test_registry_ids() -> None:
     for alias in ('sega-mega-cd-iso', 'sega-cd-iso', 'mcd-iso', 'scd-iso'):
         assert FORMAT_REGISTRY[alias] is MegaCDISO
 
-    assert MEGA_CD.META.file_extensions == frozenset({'.cue', '.ccd', '.mds', '.nrg', '.chd', '.iso', '.toc'})
+    assert MEGA_CD.META.file_extensions == frozenset({'.bin', '.cue', '.ccd', '.mds', '.nrg', '.chd', '.iso', '.toc'})
 
 
 def test_separate_files(write_disc: DiscWriter) -> None:

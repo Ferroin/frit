@@ -1635,19 +1635,6 @@ Plain-text launcher file containing a ScummVM game target identifier used to lau
 
 [Libretro ScummVM documentation](https://docs.libretro.com/library/scummvm/)
 
-### Sega CD / Mega CD
-
-#### Sega CD / Mega CD standalone raw 2352-byte disc image
-
-- **Support Planned**: Yes
-- **File Extensions**: `.bin`, `.iso`
-
-A descriptorless Mode 1 data track with 2352-byte sectors. The first sector has the CD sync pattern at byte zero,
-mode byte `0x01` at `0x0F`, and `SEGADISCSYSTEM` at `0x10`. Its user data contains the disc header, including the
-product code and region information.
-
-[Genesis Plus GX raw disc reader](https://github.com/libretro/Genesis-Plus-GX/blob/099c962e7374eb84cae9bba180c9e0e49e767b40/core/cd_hw/cdd.c#L616)
-
 ### Sega Dreamcast VMU
 
 #### Sega Dreamcast VMU file in VMS format

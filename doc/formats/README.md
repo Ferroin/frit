@@ -320,7 +320,7 @@ case. For a chain of child images, place the whole chain together. Conversions t
 | [Sega CD / Mega CD disc images in ISO format](./rom/sega.md#sega-cd--mega-cd-disc-images-in-iso-format) | ✅ | ✅ | ✅ | ✅ | ❌ |
 | [Sega CD / Mega CD disc images in MDS/MDF format](./rom/sega.md#sega-cd--mega-cd-disc-images-in-mdsmdf-format) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
 | [Sega CD / Mega CD disc images in Nero NRG format](./rom/sega.md#sega-cd--mega-cd-disc-images-in-nero-nrg-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
-| [Sega CD / Mega CD standalone raw 2352-byte disc image](./UNSUPPORTED.md#sega-cd--mega-cd-standalone-raw-2352-byte-disc-image) | ❌ | ❌ | ❌ | — | — |
+| [Sega CD / Mega CD standalone raw 2352-byte disc image](./rom/sega.md#sega-cd--mega-cd-standalone-raw-2352-byte-disc-image) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Sega Dreamcast disc image in BIN/CUE format](./rom/sega.md#sega-dreamcast-disc-image-in-bincue-format) | ✅ | ✅ | ✅ | ✅ | ❌ |
 | [Sega Dreamcast disc image in cdrdao TOC format](./rom/sega.md#sega-dreamcast-disc-image-in-cdrdao-toc-format) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
 | [Sega Dreamcast disc image in CHD format](./rom/sega.md#sega-dreamcast-disc-image-in-chd-format) | ⚠️ | ⚠️ | ⚠️ | ✅ | ✅ |
