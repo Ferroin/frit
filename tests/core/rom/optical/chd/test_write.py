@@ -186,6 +186,23 @@ def test_write_cd_and_gd_chd() -> None:
     assert gd_cd.lbas == (0, HIGH_DENSITY_LBA)
 
 
+@pytest.mark.parametrize(('track_type', 'expected'), (
+    (CUETrackType.CDI_2336, CUETrackType.MODE2_2336),
+    (CUETrackType.CDI_2352, CUETrackType.MODE2_2352),
+))
+def test_write_cd_i_chd(track_type: CUETrackType, expected: CUETrackType) -> None:
+    '''CD-i tracks MUST be stored as Mode 2 tracks with the same sector size, as chdman stores `CDI/2352` tracks.'''
+    size = 4 * track_type.sector_size
+    data = bytes(range(256)) * (size // 256) + bytes(size % 256)
+    track = CUETrack(BytesIO(data), start=0, size=size, number=1, track_type=track_type)
+    buf = BytesIO()
+    write_cd_chd(buf, (track,), (0,), hunk_bytes=4 * CD_FRAME_SIZE, codecs=('cdzl',))
+    buf.seek(0)
+    cd = CHDCD(CHDFile(buf))
+    assert cd.tracks[0].track_type is expected
+    assert cd.tracks[0].read() == data
+
+
 def test_write_chd_validation_errors() -> None:
     '''Invalid write_chd, write_dvd_chd, and write_cd_chd parameters MUST raise ValueError.'''
     with pytest.raises(ValueError, match='positive'):

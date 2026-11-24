@@ -416,6 +416,7 @@ class CHDCD:
 DEFAULT_CD_HUNK_SIZE: Final = 19_584
 DEFAULT_CD_CODECS: Final = ('cdlz', 'cdzl', 'cdfl')
 
+# CD-i tracks have the same layout as Mode 2 tracks of the same sector size, and are stored as such, as chdman does.
 _CUE_TO_CHD_TYPE: Final = frozendict({
     CUETrackType.MODE1_2048: CHDTrackType.MODE1,
     CUETrackType.MODE1_2352: CHDTrackType.MODE1_RAW,
@@ -423,6 +424,8 @@ _CUE_TO_CHD_TYPE: Final = frozendict({
     CUETrackType.MODE2_2324: CHDTrackType.MODE2_FORM2,
     CUETrackType.MODE2_2336: CHDTrackType.MODE2,
     CUETrackType.MODE2_2352: CHDTrackType.MODE2_RAW,
+    CUETrackType.CDI_2336: CHDTrackType.MODE2,
+    CUETrackType.CDI_2352: CHDTrackType.MODE2_RAW,
     CUETrackType.AUDIO: CHDTrackType.AUDIO,
     CUETrackType.CDG: CHDTrackType.AUDIO,
 })
