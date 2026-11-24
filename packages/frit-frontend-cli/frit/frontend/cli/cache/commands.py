@@ -21,7 +21,7 @@ _LOGGER: Final = logging.getLogger(__name__)
 @click.command()
 @click.pass_context
 def stat(ctx: click.Context) -> None:
-    '''Report the number of entries in each cache and the total apparent size of its files in bytes.
+    '''Report the number of entries in each cache and the total apparent size of its files.
 
        The only cache is currently the DAT cache, reported as `dat`.'''
     cache = dat_disk_cache()
@@ -45,7 +45,7 @@ def prune(ctx: click.Context) -> None:
        entries that are missing any of their files, and then the least
        recently used entries until no more than `cache.dat.disk-entries`
        remain. The total number of entries removed and the total apparent
-       size of the files removed in bytes are reported.'''
+       size of the files removed are reported.'''
     cache = dat_disk_cache()
 
     try:

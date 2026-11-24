@@ -41,6 +41,7 @@ if TYPE_CHECKING:
 
     from rich.status import Status
 
+    from frit.config import SizeUnit
     from frit.core.file.patch import PatchStage
 
     from .format_id import FormatRegistry
@@ -309,11 +310,35 @@ def _tree_text(value: object) -> str:
     return text if text and text.isprintable() else repr(text)
 
 
-def _add_tree_node(tree: Tree, value: object, label: Text) -> None:
+_IEC_UNITS: Final = ('bytes', 'kiB', 'MiB', 'GiB', 'TiB')
+_ISO_UNITS: Final = ('bytes', 'kB', 'MB', 'GB', 'TB')
+_UNIT_SCALES: Final = frozendict({
+    **{unit: 1024 ** index for index, unit in enumerate(_IEC_UNITS)},
+    **{unit: 1000 ** index for index, unit in enumerate(_ISO_UNITS)},
+})
+
+
+def _format_size(size: int, units: SizeUnit) -> str:
+    '''Display a byte count with one decimal digit in the selected unit.'''
+    magnitude = abs(size)
+    unit: str = units
+    if units in ('iec', 'iso'):
+        candidates = _IEC_UNITS if units == 'iec' else _ISO_UNITS
+        unit = next((candidate for candidate in reversed(candidates[1:]) if magnitude >= _UNIT_SCALES[candidate]), 'bytes')
+
+    scale = _UNIT_SCALES[unit]
+    # Round in integer arithmetic so byte counts keep their precision even above the range of exact floats.
+    whole, fractional = divmod((magnitude * 10 + scale // 2) // scale, 10)
+    sign = '-' if size < 0 else ''
+    label = {'bytes': 'B', 'kiB': 'KiB'}.get(unit, unit)
+    return f'{sign}{whole}.{fractional} {label}'
+
+
+def _add_tree_node(tree: Tree, value: object, label: Text, units: SizeUnit | None) -> None:
     '''Add a value as a leaf or a branch of the output tree.'''
     match value:
         case dict() | list() | tuple() if value:
-            _fill_tree(tree.add(label), value)
+            _fill_tree(tree.add(label), value, units)
         case _:
             if label:
                 label.append(': ')
@@ -321,15 +346,19 @@ def _add_tree_node(tree: Tree, value: object, label: Text) -> None:
             tree.add(label)
 
 
-def _fill_tree(tree: Tree, data: dict[object, object] | list[object] | tuple[object, ...]) -> None:
+def _fill_tree(tree: Tree, data: dict[object, object] | list[object] | tuple[object, ...], units: SizeUnit | None) -> None:
     '''Populate a tree with mapping entries or sequence items in order.'''
     if isinstance(data, dict):
         for key, value in data.items():
-            _add_tree_node(tree, value, Text.assemble((_tree_text(key), 'cyan')))
+            if (units is not None and type(value) is int and isinstance(key, str)
+                    and (key in ('size', 'length', 'freed') or key.endswith(('_size', '_bytes')))):
+                value = _format_size(value, units)
+            child_units = None if key in ('header', 'headers') else units
+            _add_tree_node(tree, value, Text.assemble((_tree_text(key), 'cyan')), child_units)
     else:
         for index, value in enumerate(data):
             label = Text(f'[{index}]', style='cyan') if value and isinstance(value, (dict, list, tuple)) else Text()
-            _add_tree_node(tree, value, label)
+            _add_tree_node(tree, value, label, units)
 
 
 def _emit_human_output(data: object) -> None:
@@ -345,7 +374,7 @@ def _emit_human_output(data: object) -> None:
         root = Tree('Results')
     else:
         root = Tree('{}' if isinstance(data, dict) else '[]')
-    _fill_tree(root, data)
+    _fill_tree(root, data, get_config().cli.units)
     terminal = stdout.isatty()
     console = Console(file=stdout, color_system='auto' if terminal and not os.environ.get('NO_COLOR') else None)
     if not terminal:

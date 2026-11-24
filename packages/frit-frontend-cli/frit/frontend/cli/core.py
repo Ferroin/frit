@@ -6,13 +6,14 @@
 import importlib.util
 
 from pathlib import Path
-from typing import TYPE_CHECKING, Self
+from typing import TYPE_CHECKING, Self, get_args
 lazy import logging.config
 
 import click
 
 lazy from rich.console import Console
 
+from frit.config import SizeUnit
 lazy from frit.config import ConfigError, LoggingConfig, load_config, load_plugin_modules
 lazy from frit.core.threads import set_max_threads
 
@@ -91,6 +92,7 @@ def config_cb(ctx: click.Context, param: click.Parameter, value: Path | None) ->
         **(ctx.default_map or {}),
         'log_file': config.logging.file,
         'log_level': config.logging.level,
+        'units': config.cli.units,
     }
 
 
@@ -105,6 +107,7 @@ def cb(
     log_file: Path | None,
     log_level: str | int,
     output_format: str,
+    units: SizeUnit,
 ) -> None:
     if ctx.meta.get(_MCP_INVOCATION_KEY):
         return
@@ -112,11 +115,13 @@ def cb(
     ctx.meta[OUTPUT_FORMAT_KEY] = OutputFormat(output_format)
     # Log file paths from the command line are made absolute, so that dumped configurations do not resolve them
     # against the directory containing the configuration file when they are loaded.
-    ctx.meta[CONFIG_KEY] = ctx.meta[CONFIG_KEY].model_copy(update={
+    config = ctx.meta[CONFIG_KEY]
+    ctx.meta[CONFIG_KEY] = config.model_copy(update={
         'logging': LoggingConfig.model_validate({
             'file': None if log_file is None else log_file.absolute(),
             'level': log_level,
         }),
+        'cli': config.cli.model_copy(update={'units': units}),
     })
 
     if log_level != 'NONE':
@@ -235,6 +240,13 @@ CLI: Final = _RootGroup(
             ),
             default='NONE',
             help='Specify the lowest level of log messages to display.',
+        ),
+        click.Option(
+            param_decls=('--units',),
+            type=click.Choice(get_args(SizeUnit.__value__)),
+            default='iec',
+            show_default=True,
+            help='Specify units for sizes in human output. Use iec or iso to choose units automatically.',
         ),
         click.Option(
             param_decls=(

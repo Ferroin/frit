@@ -23,6 +23,8 @@ lazy import platformdirs
 
 from frit.core.file.patch import DEFAULT_LIMITS, PatchLimits
 
+lazy from . import SizeUnit
+
 if TYPE_CHECKING:
     from typing import Final, Self
 
@@ -379,6 +381,11 @@ class CliConfig(_Model):
     autopatch: StrictBool = Field(default=True, description=(
         'Whether ROMs are automatically softpatched with the patches found next to them. Only `true` or `false` is '
         'accepted. The `--autopatch` and `--no-autopatch` options override it.'
+    ))
+    units: SizeUnit = Field(default='iec', description=(
+        'Units for sizes in human output. Use `iec` (the default) or `iso` to choose units automatically, or '
+        '`bytes`, `kiB`, `MiB`, `GiB`, `TiB`, `kB`, `MB`, `GB`, or `TB` to use a fixed unit. '
+        'The `--units` option overrides it.'
     ))
 
 

@@ -146,6 +146,9 @@ or guarantee emulator compatibility. Arcade sets do not store NeoSD menu metadat
 Global options precede the command group, for example `frit --output-format json rom info game.nes`.
 `--output-format` accepts `human` (default), `yaml`, `json`, and `json-terse`.
 Human output displays structured data as trees and single values such as hashes as plain text.
+It displays sizes with one decimal digit, choosing the largest IEC unit whose value is at least one by default.
+For example, `frit --units MB rom info game.nes` reports sizes in megabytes. See the [unit settings](../CONFIG.md#cli-options)
+for all choices. Header values retain their recorded values, and structured output reports byte counts as integers.
 It may include status messages on a terminal connected to stderr and progress bars on a terminal connected to stdout.
 Human output may change across versions, so scripts should select another format.
 YAML includes document markers, JSON is indented, and JSON-terse is compact. Mapping key order is not guaranteed.
@@ -235,8 +238,8 @@ Arguments in capitals are values you supply; options are omitted here for readab
 | `dat report DATPATH DIRECTORY [REPORTFILE]` | Write a CSV, YAML, or JSON report of the ROMs found under a directory that match DATs (when `frit.dat` is installed). |
 | `config dump yaml` / `toml` / `json` | Print effective configuration in the named format. |
 | `config setup [PATH]` | Edit a configuration file interactively with menus. |
-| `cache stat` | Report the number of entries and total apparent size in bytes of each cache (when `frit.dat` is installed). |
-| `cache prune` | Remove outdated and excess cache entries and report how many were removed and how many bytes were freed (when `frit.dat` is installed). |
+| `cache stat` | Report the number of entries and total apparent size of each cache (when `frit.dat` is installed). |
+| `cache prune` | Remove outdated and excess cache entries and report how many were removed and how much space was freed (when `frit.dat` is installed). |
 | `lr crc ROMFILE` | Print the libretro ID. |
 | `lr lookup ROMFILE` | Match a ROM against the local libretro database (when `frit.dat` is installed). |
 | `lr report DIRECTORY [REPORTFILE]` | Report libretro database matches for the ROMs under a directory (when `frit.dat` is installed). |

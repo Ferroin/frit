@@ -224,6 +224,13 @@ def test_output_format(arguments: tuple[str, ...], expected: str) -> None:
     assert result.stdout == expected
 
 
+def test_invalid_units() -> None:
+    '''The global units option MUST reject an unknown unit.'''
+    result = CliRunner().invoke(CLI, ('--units', 'invalid', 'version'))
+    assert result.exit_code == 2
+    assert "Invalid value for '--units'" in result.stderr
+
+
 def test_output_format_structured() -> None:
     '''All output formats MUST list the same ROM formats.'''
     result = CliRunner().invoke(CLI, ('rom', 'format', 'list'))

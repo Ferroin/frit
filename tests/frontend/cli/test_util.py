@@ -25,6 +25,7 @@ from frit.frontend.cli.util import (
     EXECUTOR_KEY,
     OUTPUT_FORMAT_KEY,
     OutputFormat,
+    _format_size,
     _initialize_worker,
     autopatch_option,
     emit_output,
@@ -42,6 +43,7 @@ if TYPE_CHECKING:
     from multiprocessing.queues import Queue
     from typing import Any, Final, Self
 
+    from frit.config import SizeUnit
     from frit.core.file import FileObjectInfo
 
 
@@ -210,6 +212,36 @@ def test_output_format_default() -> None:
 def test_emit_human(output_format: OutputFormat | None, capsys: pytest.CaptureFixture[str]) -> None:
     '''The human output format MUST print the human-friendly text unchanged.'''
     assert _emit(output_format, 'human text', capsys) == 'human text\n'
+
+
+@pytest.mark.parametrize(('size', 'units', 'expected'), (
+    (0, 'iec', '0.0 B'),
+    (1023, 'iec', '1023.0 B'),
+    (1024, 'iec', '1.0 KiB'),
+    (1536, 'iec', '1.5 KiB'),
+    (1024 ** 2, 'iec', '1.0 MiB'),
+    (1024 ** 3, 'iec', '1.0 GiB'),
+    (1024 ** 5, 'iec', '1024.0 TiB'),
+    (999, 'iso', '999.0 B'),
+    (1000, 'iso', '1.0 kB'),
+    (10 ** 6, 'iso', '1.0 MB'),
+    (10 ** 9, 'iso', '1.0 GB'),
+    (10 ** 12, 'iso', '1.0 TB'),
+    (2 ** 55 + 1, 'bytes', '36028797018963969.0 B'),
+    (1024 ** 2, 'kiB', '1024.0 KiB'),
+    (1024, 'MiB', '0.0 MiB'),
+    (2 * 1024 ** 3, 'GiB', '2.0 GiB'),
+    (2 * 1024 ** 4, 'TiB', '2.0 TiB'),
+    (1050, 'kB', '1.1 kB'),
+    (1049, 'kB', '1.0 kB'),
+    (-1500, 'kB', '-1.5 kB'),
+    (2 * 10 ** 6, 'MB', '2.0 MB'),
+    (2 * 10 ** 9, 'GB', '2.0 GB'),
+    (2 * 10 ** 12, 'TB', '2.0 TB'),
+))
+def test_format_size(size: int, units: SizeUnit, expected: str) -> None:
+    '''The configured unit MUST determine how byte counts are rounded and displayed.'''
+    assert _format_size(size, units) == expected
 
 
 @pytest.mark.parametrize(('data', 'expected'), (

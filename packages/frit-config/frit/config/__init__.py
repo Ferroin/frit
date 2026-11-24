@@ -11,7 +11,7 @@ loaded by the functions in `frit.config.loader`, and the plugin modules selected
 `frit.config.plugins`. The public names from all three are re-exported here.
 '''
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 lazy from .loader import CONFIG_FILE_NAMES, ConfigError, config_dir, find_config_file, load_config, load_config_file
 lazy from .model import (
@@ -36,6 +36,8 @@ lazy from .plugins import load_plugin_modules, reload_plugin_modules
 if TYPE_CHECKING:
     from typing import Final
 
+type SizeUnit = Literal['iec', 'iso', 'bytes', 'kiB', 'MiB', 'GiB', 'TiB', 'kB', 'MB', 'GB', 'TB']
+
 __all__: Final = (
     'CONFIG_FILE_NAMES',
     'CacheConfig',
@@ -53,6 +55,7 @@ __all__: Final = (
     'PluginModuleSettings',
     'PluginSettings',
     'RetroAchievementsConfig',
+    'SizeUnit',
     'SubmissionCacheConfig',
     'config_dir',
     'find_config_file',

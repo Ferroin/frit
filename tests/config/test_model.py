@@ -79,6 +79,7 @@ def test_invalid_version(data: dict[str, object]) -> None:
     {'version': 0, 'cli': {'unknown': 1}},
     {'version': 0, 'cli': {'autopatch': 'false'}},
     {'version': 0, 'cli': {'autopatch': 0}},
+    {'version': 0, 'cli': {'units': 'invalid'}},
     {'version': 0, 'cli': []},
     {'version': 0, 'keys': {}},
     {'version': 0, 'keys': {'unknown': 1}},
@@ -269,7 +270,7 @@ def test_cli_autopatch(value: bool) -> None:
     config = Config.model_validate({'version': 0, 'cli': {'autopatch': value}})
     assert config.cli.autopatch is value
     data = config.model_dump(mode='json')
-    assert data['cli'] == {'autopatch': value}
+    assert data['cli'] == {'autopatch': value, 'units': 'iec'}
     assert Config.model_validate(data) == config
 
 

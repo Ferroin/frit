@@ -83,7 +83,7 @@ def test_dump_default(name: str, load: Callable[[str], object]) -> None:
         'logging': {'level': 'NONE'},
         'exclude-formats': NO_EXCLUDES,
         'limits': DEFAULT_LIMITS_DUMP,
-        'cli': {'autopatch': True},
+        'cli': {'autopatch': True, 'units': 'iec'},
         'plugins': {},
     }
 
@@ -94,7 +94,7 @@ def test_dump_config_file(name: str, load: Callable[[str], object], config_home:
     (config_home / 'config.yaml').write_text(
         'version: 0\ndats: dats\nlogging:\n  level: info\n  file: frit.log\nexclude-formats:\n  rom: [GBA]\n  patch: [ips]\n'
         'plugins:\n  frit.core.formats:\n    nintendo_wii:\n      wii_common_key: 00112233445566778899aabbccddeeff\n'
-        'cli:\n  autopatch: false\n',
+        'cli:\n  autopatch: false\n  units: MiB\n',
     )
     result = CliRunner().invoke(CLI, ('config', 'dump', name))
     assert result.exit_code == 0, result.output
@@ -111,7 +111,7 @@ def test_dump_config_file(name: str, load: Callable[[str], object], config_home:
         'logging': {'level': 'INFO', 'file': str(config_home / 'frit.log')},
         'exclude-formats': {'rom': ['GBA'], 'patch': ['ips'], 'container': [], 'dat': []},
         'limits': DEFAULT_LIMITS_DUMP,
-        'cli': {'autopatch': False},
+        'cli': {'autopatch': False, 'units': 'MiB'},
         'plugins': {'frit.core.formats': {'nintendo_wii': {'wii_common_key': '00112233445566778899aabbccddeeff'}}},  # pragma: allowlist secret
     }
 
@@ -119,8 +119,8 @@ def test_dump_config_file(name: str, load: Callable[[str], object], config_home:
 @pytest.mark.parametrize(('name', 'load'), LOADERS)
 def test_dump_options(name: str, load: Callable[[str], object], config_home: Path, tmp_path: Path) -> None:
     '''Global options given on the command line MUST be applied to the dumped configuration, with absolute paths.'''
-    (config_home / 'config.yaml').write_text('version: 0\nlogging:\n  level: info\n')
-    result = CliRunner().invoke(CLI, ('-l', 'debug', '--log-file', 'frit.log', 'config', 'dump', name))
+    (config_home / 'config.yaml').write_text('version: 0\nlogging:\n  level: info\ncli:\n  units: iso\n')
+    result = CliRunner().invoke(CLI, ('-l', 'debug', '--log-file', 'frit.log', '--units', 'kB', 'config', 'dump', name))
     assert result.exit_code == 0, result.output
     assert load(result.stdout) == {
         'version': 0,
@@ -134,7 +134,7 @@ def test_dump_options(name: str, load: Callable[[str], object], config_home: Pat
         'logging': {'level': 'DEBUG', 'file': str(Path('frit.log').absolute())},
         'exclude-formats': NO_EXCLUDES,
         'limits': DEFAULT_LIMITS_DUMP,
-        'cli': {'autopatch': True},
+        'cli': {'autopatch': True, 'units': 'kB'},
         'plugins': {},
     }
 
@@ -193,7 +193,7 @@ def test_dump_standalone(name: str, load: Callable[[str], object]) -> None:
         'logging': {'level': 'NONE'},
         'exclude-formats': NO_EXCLUDES,
         'limits': DEFAULT_LIMITS_DUMP,
-        'cli': {'autopatch': True},
+        'cli': {'autopatch': True, 'units': 'iec'},
         'plugins': {},
     }
 

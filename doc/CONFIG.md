@@ -374,6 +374,10 @@ The `cli` section only applies to the CLI.
 
 - `cli.autopatch`: whether ROMs are automatically softpatched with discovered patches. Only `true` (the default) or
   `false` are accepted. The `--autopatch` and `--no-autopatch` options override it.
+- `cli.units` controls the units used for sizes in human CLI output. `iec` (the default) chooses automatically between
+  bytes and powers of 1024, up to TiB. `iso` chooses automatically between bytes and powers of 1000, up to TB.
+  Set `bytes`, `kiB`, `MiB`, `GiB`, `TiB`, `kB`, `MB`, `GB`, or `TB` to use a fixed unit. The global `--units`
+  option overrides this setting.
 
 ## MCP server options
 
