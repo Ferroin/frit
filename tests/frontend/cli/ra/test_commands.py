@@ -42,7 +42,7 @@ def test_hash_and_options(get_test_data: Callable[[str], Path]) -> None:
         if output == 'human':
             assert result.stdout == f'{expected}\n'
     module = importlib.import_module('frit.frontend.cli.ra.lookup')
-    loading_options = {p.name for p in info.params} - {'skip_hashes'}
+    loading_options = {p.name for p in info.params} - {'skip_hashes', 'hashes'}
     assert loading_options <= {p.name for p in module.lookup.params}
 
 

@@ -164,6 +164,47 @@ def test_rom_info_skip_hashes(monkeypatch: pytest.MonkeyPatch) -> None:
     assert tools['rom_info'](**args, skip_hashes=True)['result'] == skipped
 
 
+@pytest.mark.parametrize(('configured', 'hashes', 'expected'), (
+    (None, None, ('crc32', 'md5', 'sha1', 'sha256', 'ra_hash', 'lr_crc')),
+    (None, 'sha1,LR_CRC', ('sha1', 'lr_crc')),
+    (None, '-sha256,-ra_hash', ('crc32', 'md5', 'sha1', 'lr_crc')),
+    (None, '', ()),
+    (('md5',), None, ('md5',)),
+    (('md5',), '+crc32', ('crc32', 'md5')),
+    ((), 'default,-md5', ('crc32', 'sha1', 'sha256', 'ra_hash', 'lr_crc')),
+))
+def test_rom_info_hashes(configured: tuple[str, ...] | None, hashes: str | None, expected: tuple[str, ...]) -> None:
+    '''The hashes argument MUST select the reported hashes, starting from the configured hashes.'''
+    config = Config(version=0, concurrency=IN_PROCESS) if configured is None else Config(
+        version=0, concurrency=IN_PROCESS, hashes=configured,
+    )
+    tools = create_tools(config)
+    args = {'data': base64.b64encode(_lynx_rom_bytes()).decode('ascii'), 'filename': 'game.lnx'}
+    full = create_tools(Config(version=0, concurrency=IN_PROCESS))['rom_info'](**args)['result']
+    result = tools['rom_info'](**args, hashes=hashes)['result']
+    expected_hashes = {name: full['hashes'][name] for name in ('crc32', 'md5', 'sha1', 'sha256') if name in expected} | {
+        'retroachievements_hash': full['hashes']['retroachievements_hash'] if 'ra_hash' in expected else 'Skipped',
+        'libretro_crc': full['hashes']['libretro_crc'] if 'lr_crc' in expected else 'Skipped',
+        'components': {
+            name: {k: v for k, v in digests.items() if k in expected} for name, digests in full['hashes']['components'].items()
+        },
+        'container': full['hashes']['container'],
+    }
+    assert full['hashes']['components']
+    assert result == full | {'hashes': expected_hashes}
+
+
+def test_rom_info_hashes_invalid() -> None:
+    '''Unknown hash names MUST produce tool errors, and skip_hashes MUST take precedence over hashes.'''
+    tools = create_tools(Config(version=0, concurrency=IN_PROCESS))
+    args = {'data': base64.b64encode(_lynx_rom_bytes()).decode('ascii'), 'filename': 'game.lnx'}
+
+    with pytest.raises(ToolError, match="Unknown hash names: 'bogus'"):
+        tools['rom_info'](**args, hashes='md5,bogus')
+
+    assert tools['rom_info'](**args, hashes='md5', skip_hashes=True)['result']['hashes'] == {}
+
+
 class _FakeRegistry(dict[str, object]):
     '''Mapping standing in for a format registry, passing excluded format IDs through unchanged.'''
     __slots__ = ()

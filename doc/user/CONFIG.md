@@ -48,6 +48,7 @@ limits:
     max-normalization-size: 64MiB
     max-records: 1000000
     max-metadata-size: 1MiB
+hashes: [crc32, md5, sha1, sha256, ra_hash, lr_crc]
 cache:
   path: /var/cache/frit
   dat:
@@ -144,6 +145,18 @@ arguments of MCP tools.
 | `max-normalization-size` | `64MiB` | Size of a ROM normalized before patching |
 | `max-records` | `1000000` | Number of records, entries, or windows in a patch; only accepts an integer, not a size string |
 | `max-metadata-size` | `1MiB` | Size of a metadata field in a patch |
+
+### `hashes`
+
+A list of the hashes that ROM information reports, from `crc32`, `md5`, `sha1`, `sha256`, `ra_hash` (the
+RetroAchievements hash), and `lr_crc` (the libretro ID). Names are matched ignoring case, and unknown names are an
+error. Defaults to all of them. CRC32, MD5, SHA1, and SHA256 digests that are not listed are neither computed nor
+reported, for the ROM as a whole and for its components, while the RetroAchievements hash and libretro ID are reported as
+`Skipped`. Container checksums are always reported.
+
+This list is the default for the CLI `rom info --hashes` option and for the `hashes` argument of the MCP `rom_info`
+tool, which can add hashes to it, remove hashes from it, or select all hashes with `default`. Unlike those, this option
+does not accept `+` or `-` prefixes or `default`.
 
 ### `cache`
 

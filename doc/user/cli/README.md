@@ -276,6 +276,28 @@ Hash commands print raw strings in human mode and strings in structured modes.
 Use `rom info --skip-hashes ROMFILE` to skip computing hashes. The output contains an empty `hashes` mapping,
 including for any arcade set members. By default, `rom info` computes and reports hashes.
 
+Use `rom info --hashes LIST ROMFILE` to compute only some of the hashes. `LIST` is a comma-separated list of the hash
+names `crc32`, `md5`, `sha1`, `sha256`, `ra_hash` (the RetroAchievements hash), and `lr_crc` (the libretro ID), which
+are matched ignoring case. The selection applies to the top-level and `components` hashes, but not to `container`
+checksums, which are always reported. CRC32, MD5, SHA1, and SHA256 digests that are not selected are left out, while
+`retroachievements_hash` and `libretro_crc` are reported as `Skipped` when they are not selected:
+
+```sh
+frit rom info --hashes crc32,sha1 game.nes
+```
+
+The items of `LIST` are applied in order. A name prefixed with `+` adds that hash to the current selection, and a name
+prefixed with `-` removes it. The selection starts out as the hashes selected by the
+[`hashes` configuration option](../CONFIG.md#hashes), or empty if the first item is a name without a prefix. The item
+`default` replaces the selection with all hashes, even if the configuration selects fewer:
+
+```sh
+frit rom info --hashes -sha256,-ra_hash game.nes
+frit rom info --hashes default,-lr_crc game.nes
+```
+
+`--skip-hashes` takes precedence over `--hashes`.
+
 The top-level CRC32, MD5, SHA1, and SHA256 cover the whole ROM file as loaded, including any applied softpatches,
 or a reconstructable optical disc image. They are omitted for other multi-file ROMs and for disc images with missing
 sectors. Optical disc hashes use the decoded tracks in disc order, including stored pregaps.

@@ -253,10 +253,17 @@ def _rom(roms: ROMCache, path: Path, filename: str, options: ROMOptions) -> cont
     return roms.use(path, options, lambda: _load_rom(path, filename, options))
 
 
-def rom_info(roms: ROMCache, path: Path, filename: str, options: ROMOptions, skip_hashes: bool = False) -> dict[str, Any]:
-    '''Dump all information about a ROM.'''
+def rom_info(
+    roms: ROMCache,
+    path: Path,
+    filename: str,
+    options: ROMOptions,
+    skip_hashes: bool,
+    hashes: tuple[str, ...],
+) -> dict[str, Any]:
+    '''Dump all information about a ROM, reporting only the hashes named in `hashes`, or none if `skip_hashes` is true.'''
     with _rom(roms, path, filename, options) as rom:
-        info = rom.serializable_info_without_hashes() if skip_hashes else rom.serializable_info
+        info = rom.serializable_info_without_hashes() if skip_hashes else rom.serializable_info_with_hashes(hashes)
         return {'result': sanitize_paths(info, safe_filename(filename))}
 
 

@@ -22,6 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictFloat, Stri
 lazy import platformdirs
 
 from frit.core.file.patch import DEFAULT_LIMITS, PatchLimits
+from frit.core.rom.hash import DEFAULT_HASHES, HASH_SELECTORS, normalize_hash_names
 
 lazy from . import SizeUnit
 
@@ -515,6 +516,12 @@ class Config(_Model):
         'Formats that are never used, by kind of format.'
     ))
     limits: LimitsConfig = Field(default=LimitsConfig(), description='Limits on the resources used by FRIT.')
+    hashes: tuple[str, ...] = Field(default=DEFAULT_HASHES, description=(
+        f'List of the hashes that ROM information reports, from {", ".join(f"`{x}`" for x in HASH_SELECTORS)}, matched '
+        'ignoring case. All of them are reported by default. CRC32, MD5, SHA1, and SHA256 digests that are left out are not '
+        'reported, while a left out RetroAchievements hash (`ra_hash`) or libretro identifier (`lr_crc`) is reported as '
+        '`Skipped`. The default for the `hashes` option of the CLI `rom info` command and the MCP `rom_info` tool.'
+    ))
     mcp: MCPConfig | None = Field(default=None, description='Options that only apply to the MCP server.')
     cli: CliConfig = Field(default=CliConfig(), description='Options that only apply to the command-line interface.')
     libretro: LibretroConfig = Field(default_factory=LibretroConfig, description=(
@@ -543,6 +550,11 @@ class Config(_Model):
             })
             for module, settings in value.items()
         })
+
+    @field_validator('hashes', mode='after')
+    @classmethod
+    def _check_hashes(cls: type[Config], value: tuple[str, ...]) -> tuple[str, ...]:
+        return normalize_hash_names(value)
 
     @field_validator('dats', mode='after')
     @classmethod

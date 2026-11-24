@@ -44,6 +44,8 @@ DEFAULT_LIMITS_DUMP: Final[dict[str, dict[str, int]]] = {
         'max-metadata-size': 1 << 20,
     },
 }
+#: Dumped value of the `hashes` key when all hashes are selected.
+DEFAULT_HASHES_DUMP: Final = ['crc32', 'md5', 'sha1', 'sha256', 'ra_hash', 'lr_crc']
 
 
 def _default_cache() -> dict[str, object]:
@@ -83,6 +85,7 @@ def test_dump_default(name: str, load: Callable[[str], object]) -> None:
         'logging': {'level': 'NONE'},
         'exclude-formats': NO_EXCLUDES,
         'limits': DEFAULT_LIMITS_DUMP,
+        'hashes': DEFAULT_HASHES_DUMP,
         'cli': {'autopatch': True, 'units': 'iec'},
         'plugins': {},
     }
@@ -111,6 +114,7 @@ def test_dump_config_file(name: str, load: Callable[[str], object], config_home:
         'logging': {'level': 'INFO', 'file': str(config_home / 'frit.log')},
         'exclude-formats': {'rom': ['GBA'], 'patch': ['ips'], 'container': [], 'dat': []},
         'limits': DEFAULT_LIMITS_DUMP,
+        'hashes': DEFAULT_HASHES_DUMP,
         'cli': {'autopatch': False, 'units': 'MiB'},
         'plugins': {'frit.core.formats': {'nintendo_wii': {'wii_common_key': '00112233445566778899aabbccddeeff'}}},  # pragma: allowlist secret
     }
@@ -134,6 +138,7 @@ def test_dump_options(name: str, load: Callable[[str], object], config_home: Pat
         'logging': {'level': 'DEBUG', 'file': str(Path('frit.log').absolute())},
         'exclude-formats': NO_EXCLUDES,
         'limits': DEFAULT_LIMITS_DUMP,
+        'hashes': DEFAULT_HASHES_DUMP,
         'cli': {'autopatch': True, 'units': 'kB'},
         'plugins': {},
     }
@@ -193,6 +198,7 @@ def test_dump_standalone(name: str, load: Callable[[str], object]) -> None:
         'logging': {'level': 'NONE'},
         'exclude-formats': NO_EXCLUDES,
         'limits': DEFAULT_LIMITS_DUMP,
+        'hashes': DEFAULT_HASHES_DUMP,
         'cli': {'autopatch': True, 'units': 'iec'},
         'plugins': {},
     }

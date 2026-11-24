@@ -10,10 +10,12 @@ from typing import TYPE_CHECKING
 
 import click
 
+from frit.core.rom.hash import DEFAULT_SELECTION, HASH_SELECTORS, parse_hash_selection
+
 from .util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE, get_rom
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..patch.util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE
-from ..util import ExitStatus, autopatch_option, emit_output, log_message, processing_status
+from ..util import ExitStatus, autopatch_option, emit_output, get_config, log_message, processing_status
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -22,8 +24,31 @@ if TYPE_CHECKING:
 _LOGGER: Final = logging.getLogger(__name__)
 
 
+def _parse_hashes(ctx: click.Context, param: click.Parameter, value: str | None) -> tuple[str, ...]:
+    '''Return the names of the hashes selected by the `--hashes` option, or by the configuration if it is not given.'''
+    configured = get_config().hashes
+
+    if value is None:
+        return configured
+
+    try:
+        return parse_hash_selection(value, configured)
+    except ValueError as e:
+        raise click.BadParameter(str(e)) from e
+
+
 @click.command()
 @click.option('--skip-hashes', is_flag=True, help='Skip hash computation and return an empty hashes mapping.')
+@click.option(
+    '--hashes', 'hashes', default=None, callback=_parse_hashes,
+    metavar='[+|-]HASH[,...]',
+    help=(
+        f'Comma-separated list of the hashes to compute and report, from {", ".join(HASH_SELECTORS)}. '
+        'Prefix a hash with + to add it to the hashes selected by the hashes configuration key, or with - to remove it, '
+        f'and use {DEFAULT_SELECTION!r} to select all hashes. Hashes that are not selected are left out, except that '
+        'ra_hash and lr_crc are reported as Skipped. Defaults to the hashes configuration key.'
+    ),
+)
 @click.option(
     '--format', 'fmt', default=None,
     type=ROM_ID_TYPE, metavar='FORMAT',
@@ -71,6 +96,7 @@ def info(
     exclude_patch_formats: Sequence[str] = (),
     exclude_container_formats: Sequence[str] = (),
     skip_hashes: bool = False,
+    hashes: Sequence[str] | None = None,
 ) -> None:
     '''Dump all information about a ROM.
 
@@ -84,12 +110,24 @@ def info(
        the `patch auto list` command. Automatic softpatching can be
        disabled by specifying the `--no-autopatch` option.
 
+       The --hashes option selects the hashes to compute for the ROM
+       and its components. Its items are applied in order, starting
+       from the hashes selected by the configuration, or from none if
+       the first item is a hash without a prefix, so
+       `--hashes crc32,sha1` selects only CRC32 and SHA1, while
+       `--hashes -sha256` selects all configured hashes except SHA256.
+       Container checksums are always reported. --skip-hashes takes
+       precedence over --hashes.
+
        For a list of supported ROM formats, run `frit rom format list`.
 
        For a list of supported patch formats, run `frit patch format list`.'''
     rom = get_rom(ctx, romfile, fmt, pfmt, patch, autopatch, exclude_rom_formats, exclude_patch_formats, exclude_container_formats)
     with processing_status('Hashing ROM', quiet=skip_hashes):
-        output = rom.serializable_info_without_hashes() if skip_hashes else rom.serializable_info
+        if skip_hashes:
+            output = rom.serializable_info_without_hashes()
+        else:
+            output = rom.serializable_info_with_hashes(get_config().hashes if hashes is None else hashes)
     emit_output(output)
 
 

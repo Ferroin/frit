@@ -178,6 +178,32 @@ def test_exclude_formats_dump() -> None:
     assert Config.model_validate(data) == config
 
 
+@pytest.mark.parametrize(('raw', 'expected'), (
+    (['crc32', 'md5', 'sha1', 'sha256', 'ra_hash', 'lr_crc'], ('crc32', 'md5', 'sha1', 'sha256', 'ra_hash', 'lr_crc')),
+    (['LR_CRC', 'Sha1', 'sha1'], ('sha1', 'lr_crc')),
+    ([], ()),
+))
+def test_hashes(raw: list[str], expected: tuple[str, ...]) -> None:
+    '''Selected hashes MUST be matched ignoring case and kept once each in their canonical order, and MUST dump as a list.'''
+    config = Config.model_validate({'version': 0, 'hashes': raw})
+    assert config.hashes == expected
+    data = config.model_dump(mode='json')
+    assert data['hashes'] == list(expected)
+    assert Config.model_validate(data) == config
+
+
+def test_hashes_default() -> None:
+    '''Every hash MUST be selected by default.'''
+    assert Config(version=0).hashes == ('crc32', 'md5', 'sha1', 'sha256', 'ra_hash', 'lr_crc')
+
+
+@pytest.mark.parametrize('raw', ('crc32', 'crc32,md5', ['bogus'], ['default'], ['+md5'], ['-md5'], [1], None))
+def test_invalid_hashes(raw: object) -> None:
+    '''The hashes option MUST be a list of known hash names, without the `default` value or prefixes of the frontend options.'''
+    with pytest.raises(ValidationError):
+        Config.model_validate({'version': 0, 'hashes': raw})
+
+
 def test_mcp_config() -> None:
     '''The `mcp` section MUST accept `disabled-tools`, `transport`, `host`, and `port`.'''
     config = Config.model_validate({

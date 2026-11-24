@@ -23,6 +23,7 @@ lazy from frit.config.features import feature_report
 lazy from frit.core.file.container import REGISTRY as CONTAINER_REGISTRY
 lazy from frit.core.file.patch import REGISTRY as PATCH_REGISTRY
 lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from frit.core.rom.hash import parse_hash_selection
 lazy from frit.core.threads import set_max_threads
 lazy from mcp.server.mcpserver.exceptions import ToolError
 
@@ -65,6 +66,7 @@ class _ToolSnapshot:
     default_exclude_patch: tuple[str, ...]
     default_exclude_container: tuple[str, ...]
     default_exclude_dat: tuple[str, ...]
+    default_hashes: tuple[str, ...]
     patch_limits: PatchLimits
     max_cat_size: int | None
 
@@ -77,6 +79,7 @@ class _ToolSnapshot:
             default_exclude_patch=config.exclude_formats.patch,
             default_exclude_container=config.exclude_formats.container,
             default_exclude_dat=config.exclude_formats.dat,
+            default_hashes=config.hashes,
             patch_limits=config.limits.patch.to_patch_limits(),
             max_cat_size=config.mcp.max_cat_size if config.mcp is not None else MAX_CAT_SIZE,
         )
@@ -467,16 +470,30 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         exclude_rom_formats: list[str] | None = None,
         exclude_container_formats: list[str] | None = None,
         skip_hashes: bool = False,
+        hashes: str | None = None,
     ) -> dict[str, Any]:
         '''Dump all information about a ROM from submitted file data.
 
         data must be a Base64-encoded file representation. filename is required.
-        Set skip_hashes to True to skip computing hashes and return empty hash mappings.
+        Set skip_hashes to True to skip computing hashes and return empty hash mappings; it takes precedence over hashes.
+        hashes is a comma-separated list selecting the hashes to compute for the ROM and its components, from crc32,
+        md5, sha1, sha256, ra_hash (retroachievements_hash), and lr_crc (libretro_crc). Items are applied in order,
+        starting from the hashes configuration key, or from none if the first item has no prefix: a + prefix adds a
+        hash, a - prefix removes one, and `default` selects all of them. For example, "crc32,sha1" selects only those
+        two, and "-sha256" selects the configured hashes except SHA256. Unselected crc32, md5, sha1, and sha256 values
+        are left out, while unselected retroachievements_hash and libretro_crc values are "Skipped". Container checksums
+        are always reported. Omit hashes to use the hashes configuration key.
         '''
         options = rom_options(format, exclude_rom_formats, exclude_container_formats)
+        configured = state.snapshot.default_hashes
+
+        try:
+            selected = configured if hashes is None else parse_hash_selection(hashes, configured)
+        except ValueError as e:
+            raise ToolError(str(e)) from e
 
         with state.submissions.file(data, filename) as path:
-            return state.run(_worker.rom_info, path, filename, options, skip_hashes)
+            return state.run(_worker.rom_info, path, filename, options, skip_hashes, selected)
 
     def lr_crc(
         data: str,

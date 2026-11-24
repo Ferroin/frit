@@ -68,7 +68,7 @@ def test_crc_and_options(get_test_data: Callable[[str], Path]) -> None:
         if output == 'human':
             assert result.stdout == f'{expected}\n'
     module = import_module('frit.frontend.cli.lr.lookup')
-    loading_options = {p.name for p in info.params} - {'skip_hashes'}
+    loading_options = {p.name for p in info.params} - {'skip_hashes', 'hashes'}
     assert loading_options <= {p.name for p in module.lookup.params}
 
 
