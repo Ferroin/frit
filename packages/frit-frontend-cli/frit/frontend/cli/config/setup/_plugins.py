@@ -15,7 +15,7 @@ lazy import importlib.util
 
 lazy from collections.abc import Mapping
 
-lazy from frit.core.plugin import PLUGIN_MANAGER, FritPluginModule, discover_plugin_modules
+lazy from frit.core.plugin import PLUGIN_MANAGER, FormatPlugin, FritPluginModule, discover_plugin_modules
 
 lazy from ._document import UNSET, Document, Option, dataclass_options, get_value
 
@@ -61,7 +61,7 @@ def _describe_plugin(plugin_id: str, plugin: type) -> PluginDescription:
     return PluginDescription(
         plugin_id=plugin_id,
         name=str(getattr(meta, 'name', plugin_id)),
-        options=() if config is None else dataclass_options(config),
+        options=() if config is None else dataclass_options(config, hide_secrets=not issubclass(plugin, FormatPlugin)),
         config=config,
     )
 

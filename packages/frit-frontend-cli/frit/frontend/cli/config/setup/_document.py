@@ -171,11 +171,12 @@ def options(model: type[BaseModel]) -> tuple[Option, ...]:
     return tuple(_option(name, info) for name, info in model.model_fields.items() if not info.is_required())
 
 
-def dataclass_options(cls: type) -> tuple[Option, ...]:
+def dataclass_options(cls: type, *, hide_secrets: bool = True) -> tuple[Option, ...]:
     '''Return the options of the configuration dataclass `cls`, such as the configuration of a plugin, in declaration order.
 
     Options that cannot be passed to the constructor are left out, and options without a default have `UNSET` as their
-    default. Options whose type annotations cannot be resolved are treated as `Kind.VALUE` options.
+    default. Options whose type annotations cannot be resolved are treated as `Kind.VALUE` options. When
+    `hide_secrets` is true, fields excluded from the dataclass representation are marked as secret.
     '''
     try:
         hints = typing.get_type_hints(cls)
@@ -198,7 +199,7 @@ def dataclass_options(cls: type) -> tuple[Option, ...]:
             default=default,
             choices=choices,
             description=info.doc or '',
-            secret=not info.repr,
+            secret=hide_secrets and not info.repr,
         ))
     return tuple(result)
 

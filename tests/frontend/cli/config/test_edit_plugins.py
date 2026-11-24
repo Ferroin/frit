@@ -17,8 +17,9 @@ lazy import yaml
 
 lazy from click.testing import CliRunner, Result
 
-from frit.core.plugin import PLUGIN_API_VERSION, FritPlugin
+from frit.core.plugin import PLUGIN_API_VERSION, FormatPlugin, FritPlugin, PluginKind
 lazy from frit.config import Config
+lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.frontend.cli.config.setup import _plugins as plugins
 lazy from frit.frontend.cli.config.setup._document import options
 lazy from frit.frontend.cli.core import CLI
@@ -49,6 +50,17 @@ class _Configurable(FritPlugin[_Config], name='Configurable plugin', config=_Con
 
     def plugin_load(self: Self) -> None:
         pass
+
+
+class _Format(
+    FormatPlugin[_Config],
+    name='Test format plugin',
+    config=_Config,
+    kind=PluginKind.ROM,
+    registry=lambda: FORMAT_REGISTRY,
+    modules=(MODULE,),
+):
+    __slots__ = ()
 
 
 class _Plain(FritPlugin, name='Plain plugin'):
@@ -171,6 +183,19 @@ def test_menu_plugin_options(tmp_path: Path) -> None:
     assert 'Value (hidden):' in output
     assert f'{MODULE}.conf.undocumented\n  Default: 0\n' in output
     assert _saved(path) == {MODULE: {'conf': {'size': 5, 'key': 'k3y-value', 'undocumented': 7}}}
+
+
+def test_menu_format_plugin_key(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Format plugin keys MUST be visible in the menu and editable with a visible prompt.'''
+    monkeypatch.setattr(sys.modules[MODULE], 'FRIT_PLUGINS', frozendict({'format': _Format}))
+    path = tmp_path / 'config.yaml'
+    result = _run(path, '1', '1', '2', 'test value', '2', '', 's', 'q')
+    assert result.exit_code == 0, result.output
+    output = '\n'.join(line.rstrip() for line in result.output.splitlines())
+    assert '2) key = test value\n' in output
+    assert '  Current: test value\n' in output
+    assert 'Value (hidden):' not in output
+    assert _saved(path) == {MODULE: {'format': {'key': 'test value'}}}
 
 
 def test_menu_module_state(tmp_path: Path) -> None:

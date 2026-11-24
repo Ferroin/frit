@@ -171,12 +171,13 @@ selected input format. Use each command's help to see which exclusions it accept
 `frit config setup [PATH]` edits a configuration file interactively. Each section of the configuration is a numbered
 menu of its options and subsections, with their current values, or their defaults when they are not set, and a short
 description of each. Select an option by its number to see its full description and enter a new value, `-` to remove it
-from the file so that its default is used, or nothing to keep it. Secret options, such as API and decryption keys, are
-shown as `<hidden>` and are not echoed while they are entered. The `plugins` menu lists the plugin modules that are
-loaded by default, advertised by installed packages, or listed in the file, and `a` adds another module by name. Each
-module has a menu of its plugins, and each plugin a menu of its options, where `e`, `d`, and `r` enable, disable, and
-reset the module or plugin; setting an option of a disabled plugin enables it. Every change is checked, including plugin
-options, and is rejected if it adds a problem, so an invalid file can be fixed one problem at a time. Changes are only
+from the file so that its default is used, or nothing to keep it. Format plugin values, including encryption keys, are
+shown and echoed as you type. The RetroAchievements API key and secret options from other plugins are shown as
+`<hidden>` and entered without echo. The `plugins` menu lists the plugin modules that are loaded by default, advertised
+by installed packages, or listed in the file, and `a` adds another module by name. Each module has a menu of its plugins,
+and each plugin has a menu of its options. Use `e`, `d`, and `r` to enable, disable, or reset the module or plugin.
+Setting an option of a disabled plugin enables it. The editor checks every change, including plugin options, and rejects
+changes that add a problem. This lets you fix an invalid file one problem at a time. Changes are only
 written when `s` (save) is chosen; `q` quits, asking first if there are unsaved changes. PATH defaults to the file given
 with `--config-file`, then the file that would be loaded from the user configuration folder, then a new `config.yaml` in
 that folder. Its extension selects the format. Saving keeps only the options set in the file, so comments and formatting
