@@ -264,9 +264,13 @@ class ArcadeROM(
     @property
     def info(self: Self) -> InfoDict:
         files: InfoDict = {}
+        skip_hashes = self._skip_info_hashes
         for name, part in self.items():
             assert isinstance(part, _SetFile)
             with part.open() as stream:
+                if skip_hashes:
+                    files[name] = {'size': stream.seek(0, os.SEEK_END), 'hashes': {}}
+                    continue
                 digests = {'crc32': CRC32(), **{algorithm: HashlibHash(algorithm) for algorithm in ('md5', 'sha1', 'sha256')}}
                 update_hashes(stream, digests.values())
                 files[name] = {'size': stream.tell(), 'hashes': {key: digest.value for key, digest in digests.items()}}

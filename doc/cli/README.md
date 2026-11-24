@@ -258,6 +258,9 @@ Unlike loading commands, detection commands do not select a format interactively
 but not read are reported by `patch format detect`, but other patch commands reject patches in them.
 Hash commands print raw strings in human mode and strings in structured modes.
 
+Use `rom info --skip-hashes ROMFILE` to skip computing hashes. The output contains an empty `hashes` mapping,
+including for any arcade set members. By default, `rom info` computes and reports hashes.
+
 Patch apply, create, convert, and auto apply require their destination file not to exist. Patch create and convert
 support repeatable `--flag NAME[=VALUE]` generation options; consult the target format information. ROM conversion
 availability depends on the input and output format pair. Use `frit rom format info OUTPUTFORMAT`

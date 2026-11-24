@@ -23,6 +23,7 @@ _LOGGER: Final = logging.getLogger(__name__)
 
 
 @click.command()
+@click.option('--skip-hashes', is_flag=True, help='Skip hash computation and return an empty hashes mapping.')
 @click.option(
     '--format', 'fmt', default=None,
     type=ROM_ID_TYPE, metavar='FORMAT',
@@ -69,6 +70,7 @@ def info(
     exclude_rom_formats: Sequence[str] = (),
     exclude_patch_formats: Sequence[str] = (),
     exclude_container_formats: Sequence[str] = (),
+    skip_hashes: bool = False,
 ) -> None:
     '''Dump all information about a ROM.
 
@@ -86,8 +88,8 @@ def info(
 
        For a list of supported patch formats, run `frit patch format list`.'''
     rom = get_rom(ctx, romfile, fmt, pfmt, patch, autopatch, exclude_rom_formats, exclude_patch_formats, exclude_container_formats)
-    with processing_status('Hashing ROM'):
-        output = rom.serializable_info
+    with processing_status('Hashing ROM', quiet=skip_hashes):
+        output = rom.serializable_info_without_hashes() if skip_hashes else rom.serializable_info
     emit_output(output)
 
 

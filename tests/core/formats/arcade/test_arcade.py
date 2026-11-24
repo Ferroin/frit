@@ -14,6 +14,7 @@ import pytest
 from frit.core.formats.arcade.arcade import ArcadeROM
 from frit.core.registry import FORMAT_REGISTRY
 from frit.core.types.format import FormatMatch
+lazy import frit.core.formats.arcade.arcade as arcade_module
 
 
 @pytest.mark.parametrize(('names', 'expected'), (
@@ -50,7 +51,7 @@ def test_archive_parts(tmp_path: Path) -> None:
     assert rom.hashes['retroachievements_hash'] == hashlib.md5(b'Test', usedforsecurity=False).hexdigest()
 
 
-def test_hash_scopes(tmp_path: Path) -> None:
+def test_hash_scopes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     directory = tmp_path / 'board'
     directory.mkdir()
     payload = b'abc'
@@ -69,6 +70,16 @@ def test_hash_scopes(tmp_path: Path) -> None:
             'sha1': hashlib.sha1(payload, usedforsecurity=False).hexdigest(), 'sha256': hashlib.sha256(payload).hexdigest(),
         }} for name in extracted
     }
+    with monkeypatch.context() as patch:
+        def fail(*args: object) -> None:
+            pytest.fail('Arcade set member hashes were computed')
+
+        patch.setattr(arcade_module, 'update_hashes', fail)
+        for rom in (extracted, archived):
+            skipped = rom.serializable_info_without_hashes()
+            assert isinstance(skipped, dict)
+            assert skipped['hashes'] == {}
+            assert skipped['files'] == {name: {'size': 3, 'hashes': {}} for name in rom}
     for key in ('crc32', 'md5', 'sha1', 'sha256'):
         assert extracted.hashes[key] is None
         assert archived.hashes[key] is not None

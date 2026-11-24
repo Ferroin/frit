@@ -456,15 +456,17 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         format: str | None = None,
         exclude_rom_formats: list[str] | None = None,
         exclude_container_formats: list[str] | None = None,
+        skip_hashes: bool = False,
     ) -> dict[str, Any]:
         '''Dump all information about a ROM from submitted file data.
 
-        data must be a base64-encoded file representation. filename is required.
+        data must be a Base64-encoded file representation. filename is required.
+        Set skip_hashes to True to skip computing hashes and return empty hash mappings.
         '''
         options = rom_options(format, exclude_rom_formats, exclude_container_formats)
 
         with state.submissions.file(data, filename) as path:
-            return state.run(_worker.rom_info, path, filename, options)
+            return state.run(_worker.rom_info, path, filename, options, skip_hashes)
 
     def lr_crc(
         data: str,

@@ -20,6 +20,7 @@ import pytest
 lazy from mcp.server.mcpserver.exceptions import ToolError
 
 lazy from frit.config import ConcurrencyConfig, Config
+lazy from frit.core.formats.atari.lynx import AtariLynxHeadered
 lazy from frit.core.threads import get_max_threads, set_max_threads
 lazy from frit.core.types.format import LiteAutodetectionRegistry
 lazy from frit.frontend.mcp import _worker as worker_module, tools as tools_module
@@ -143,6 +144,24 @@ def test_rom_info() -> None:
 
     with pytest.raises(ToolError, match='Could not determine format'):
         tools['rom_info'](data=base64.b64encode(b'garbage').decode('ascii'), filename='game.bin')
+
+
+def test_rom_info_skip_hashes(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The skip option MUST bypass hashing while preserving the sanitized metadata.'''
+    tools = create_tools(Config(version=0, concurrency=IN_PROCESS))
+    args = {'data': base64.b64encode(_lynx_rom_bytes()).decode('ascii'), 'filename': 'game.lnx'}
+
+    def fail(self: AtariLynxHeadered) -> None:
+        pytest.fail('ROM hashes were accessed')
+
+    with monkeypatch.context() as patch:
+        patch.setattr(AtariLynxHeadered, 'hashes', property(fail))
+        skipped = tools['rom_info'](**args, skip_hashes=True)['result']
+
+    normal = tools['rom_info'](**args)['result']
+    assert normal['hashes']
+    assert skipped == normal | {'hashes': {}}
+    assert tools['rom_info'](**args, skip_hashes=True)['result'] == skipped
 
 
 class _FakeRegistry(dict[str, object]):
@@ -1007,6 +1026,7 @@ def test_process_pool(caplog: pytest.LogCaptureFixture) -> None:
         for name, args in (
             ('rom_format_detect', {'data': rom_data, 'filename': 'game.lnx'}),
             ('rom_info', {'data': rom_data, 'filename': 'game.lnx'}),
+            ('rom_info', {'data': rom_data, 'filename': 'game.lnx', 'skip_hashes': True}),
             ('container_format_detect', {'data': rom_data, 'filename': 'game.lnx'}),
         ):
             assert tools[name](**args) == expected[name](**args)

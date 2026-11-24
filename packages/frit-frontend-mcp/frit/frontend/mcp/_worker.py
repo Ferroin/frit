@@ -253,10 +253,11 @@ def _rom(roms: ROMCache, path: Path, filename: str, options: ROMOptions) -> cont
     return roms.use(path, options, lambda: _load_rom(path, filename, options))
 
 
-def rom_info(roms: ROMCache, path: Path, filename: str, options: ROMOptions) -> dict[str, Any]:
+def rom_info(roms: ROMCache, path: Path, filename: str, options: ROMOptions, skip_hashes: bool = False) -> dict[str, Any]:
     '''Dump all information about a ROM.'''
     with _rom(roms, path, filename, options) as rom:
-        return {'result': sanitize_paths(rom.serializable_info, safe_filename(filename))}
+        info = rom.serializable_info_without_hashes() if skip_hashes else rom.serializable_info
+        return {'result': sanitize_paths(info, safe_filename(filename))}
 
 
 def lr_crc(roms: ROMCache, path: Path, filename: str, options: ROMOptions) -> dict[str, Any]:

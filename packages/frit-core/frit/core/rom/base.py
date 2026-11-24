@@ -7,9 +7,10 @@ import sys
 
 from abc import ABC, ABCMeta, abstractmethod
 from collections.abc import Collection, Container, Hashable, Iterator, Mapping, Sequence
+from contextvars import ContextVar
 from dataclasses import dataclass, field as dc_field
 from enum import StrEnum, unique
-from typing import TYPE_CHECKING, Any, ClassVar, Self, TypeVar, cast
+from typing import TYPE_CHECKING, Any, ClassVar, Final, Self, TypeVar, cast
 lazy import types
 
 lazy from pathlib import Path
@@ -18,7 +19,7 @@ lazy from types import TracebackType
 
 from .convert import ROMConverter
 from ..types.format import CompoundFormat, FormatBase, FormatMatch, InvalidFormat, _FormatMeta
-from ..types.info import InfoDict, ObjectInfo
+from ..types.info import InfoDict, ObjectInfo, SafeInfoProp
 lazy from .exceptions import ROMTooSmall
 lazy from .hash import DeferredHash, FullHash, Hashes
 lazy from ..file import FileObjectInfo, FileSource, file_source
@@ -30,6 +31,9 @@ lazy from ..util import has_extension, stream_lock
 if TYPE_CHECKING:
     from ..file.patch import Patch
     from ..types.file import ROBinary
+
+
+_SKIP_INFO_HASHES: Final = ContextVar('frit_skip_rom_info_hashes', default=False)
 
 
 @unique
@@ -682,8 +686,18 @@ class ROM(
             'format': self.META.name,
             'platform': self.META.platform,
             'media': self.media,
-            'hashes': self.hashes.info,
+            'hashes': {} if self._skip_info_hashes else self.hashes.info,
         }
+
+    def serializable_info_without_hashes(self: Self) -> SafeInfoProp:
+        '''Return serializable ROM metadata with empty hash mappings.'''
+        with _SKIP_INFO_HASHES.set(True):
+            return self.serializable_info
+
+    @property
+    def _skip_info_hashes(self: Self) -> bool:
+        '''Whether this metadata request should skip computing hashes.'''
+        return _SKIP_INFO_HASHES.get()
 
     @property
     def media(self: Self) -> str:

@@ -99,6 +99,9 @@ IDs to check), `include_all` (default `false`), and `ignore_extensions` (default
 checks the normal set. `include_all: true` includes detection statuses beyond the best matches; a normal detection with
 no matches returns an empty mapping.
 
+Set the optional `rom_info` argument `skip_hashes` to `true` to skip computing hashes. The result contains an empty
+`hashes` mapping, including for any arcade set members. The default is `false`.
+
 ROM detection, info, and filesystem tools accept `exclude_rom_formats` and `exclude_container_formats`. Patch detection
 and info accept `exclude_patch_formats`. Container detection and info accept `exclude_container_formats`. DAT detection
 and info accept `exclude_dat_formats` and `exclude_container_formats`. `dat_match` accepts optional `dat_data` and

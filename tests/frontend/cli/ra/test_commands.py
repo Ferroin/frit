@@ -42,7 +42,8 @@ def test_hash_and_options(get_test_data: Callable[[str], Path]) -> None:
         if output == 'human':
             assert result.stdout == f'{expected}\n'
     module = importlib.import_module('frit.frontend.cli.ra.lookup')
-    assert {p.name for p in info.params} <= {p.name for p in module.lookup.params}
+    loading_options = {p.name for p in info.params} - {'skip_hashes'}
+    assert loading_options <= {p.name for p in module.lookup.params}
 
 
 @pytest.mark.parametrize(('output_format', 'interactive'), (('human', True), ('human', False), ('json', True)))

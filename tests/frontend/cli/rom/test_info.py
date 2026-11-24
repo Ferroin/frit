@@ -52,6 +52,24 @@ def test_info(get_test_data: Callable[[str], Path]) -> None:
     assert yaml.safe_load(result.output) == iNES(path, autopatch=False).serializable_info
 
 
+def test_info_skip_hashes(get_test_data: Callable[[str], Path], monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The skip flag MUST keep the ROM metadata while bypassing hash computation.'''
+    path = get_test_data('240pee.nes')
+    expected = iNES(path, autopatch=False).serializable_info
+    assert isinstance(expected, dict)
+    assert expected['hashes']
+    expected['hashes'] = {}
+
+    def fail(self: iNES) -> None:
+        pytest.fail('ROM hashes were accessed')
+
+    monkeypatch.setattr(iNES, 'hashes', property(fail))
+    result = CliRunner().invoke(CLI, ('--output-format', 'yaml', 'rom', 'info', '--skip-hashes',
+                                     '--format', INES, '--no-autopatch', str(path)))
+    assert result.exit_code == ExitStatus.SUCCESS, result.output
+    assert yaml.safe_load(result.output) == expected
+
+
 @pytest.mark.parametrize(('configured', 'options', 'expected'), (
     ('', (), '1.5 KiB'),
     ('cli: {units: iso}\n', (), '1.5 kB'),
@@ -99,6 +117,7 @@ def test_rahash_unsupported(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
         'Loading plugins', 'Detecting ROM formats', 'Detecting automatic patches', 'Applying Patch', 'Reading ROM', 'Hashing ROM',
     )),
     (True, 'human', ('--format', INES, '--no-autopatch'), ('Loading plugins', 'Reading ROM', 'Hashing ROM')),
+    (True, 'human', ('--format', INES, '--no-autopatch', '--skip-hashes'), ('Loading plugins', 'Reading ROM')),
     (False, 'human', (), ()),
     (True, 'yaml', (), ()),
 ))
