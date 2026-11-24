@@ -45,20 +45,45 @@ def test_hash_and_options(get_test_data: Callable[[str], Path]) -> None:
     assert {p.name for p in info.params} <= {p.name for p in module.lookup.params}
 
 
-def test_local(ra_config: Path, get_test_data: Callable[[str], Path]) -> None:
-    '''A configured relative snapshot MUST enable local lookup without credentials.'''
+@pytest.mark.parametrize(('output_format', 'interactive'), (('human', True), ('human', False), ('json', True)))
+def test_local(
+    output_format: str, interactive: bool, ra_config: Path, get_test_data: Callable[[str], Path], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''Local lookup MUST match without credentials and show progress only for human terminal output.'''
+    from click import unstyle
+    from click.testing import _NamedTextIOWrapper
+
+    monkeypatch.setattr(_NamedTextIOWrapper, 'isatty', lambda self: interactive)
+    monkeypatch.setenv('TERM', 'xterm')
+    monkeypatch.setenv('COLUMNS', '100')
+    monkeypatch.setenv('LINES', '24')
+    monkeypatch.setenv('TTY_COMPATIBLE', '1')
+    monkeypatch.setenv('TTY_INTERACTIVE', '1')
     path = get_test_data('synthetic.sms')
     rom = SMSModern(path, autopatch=False)
     root = ra_config.parent / 'db'
     root.mkdir()
     game = Game(id=42, title='Synthetic Game', console_id=11, achievements=3, hashes=(GameHash(md5=rom.hashes['retroachievements_hash']),))
     write_snapshot(Snapshot(console=Console(id=11, name='Master System'), created='2026-01-01', games=(game,)), root)
-    result = CliRunner().invoke(CLI, ('-c', str(ra_config), '--output-format', 'json', 'ra', 'lookup', '--no-autopatch', str(path)))
+    result = CliRunner().invoke(CLI, ('-c', str(ra_config), '--output-format', output_format, 'ra', 'lookup', '--no-autopatch', str(path)))
     assert result.exit_code == 0, result.output
-    data = json.loads(result.stdout)
-    assert data['matched'] is True
-    assert data['matches'][0]['details']['game_id'] == 42
-    assert data['errors'] == []
+    if output_format == 'json':
+        data = json.loads(result.stdout)
+        assert data['matched'] is True
+        assert data['matches'][0]['details']['game_id'] == 42
+        assert data['errors'] == []
+        return
+
+    output = unstyle(result.stdout)
+    assert 'Synthetic Game' in output
+    if interactive:
+        frames = output.split('\r')
+        assert any('Hashing ROM' in frame and '0/2' in frame for frame in frames)
+        assert any('Querying RetroAchievements database' in frame and '1/2' in frame for frame in frames)
+        assert any('Querying RetroAchievements database' in frame and '2/2' in frame for frame in frames)
+    else:
+        assert 'Hashing ROM' not in output
+        assert 'Querying RetroAchievements database' not in output
 
 
 @pytest.mark.parametrize('command', ('lookup', 'offline'))
@@ -183,7 +208,7 @@ def test_lookup_key_override(
     ))
     assert result.exit_code == 0, result.output
     assert json.loads(result.stdout) == {'matched': False, 'matches': [], 'errors': []}
-    assert recorded == [{'source': 'remote', 'local_db': ra_config.parent / 'db', 'connection_retries': 3,
+    assert recorded == [{'source': 'remote', 'local_db': ra_config.parent / 'db', 'connection_retries': 3, 'progress': None,
                          'api_key': 'override-key' if override else 'config-key'}]  # pragma: allowlist secret
 
 

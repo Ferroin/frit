@@ -5,10 +5,14 @@
 
 import logging
 
+from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
+lazy import sys
 
 import click
+
+lazy from rich.progress import MofNCompleteColumn
 
 lazy from frit.core.types.exceptions import FRITException
 lazy from frit.dat.retroachievements.lookup import lookup as lookup_rom
@@ -17,12 +21,31 @@ from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..patch.util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE
 from ..rom.util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE, get_rom
 from ..util import ExitStatus, autopatch_option, emit_output, get_config, log_message
+lazy from ..util import OutputFormat, get_output_format, make_progress
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Iterator, Sequence
     from typing import Final
 
 _LOGGER: Final = logging.getLogger(__name__)
+
+
+@contextmanager
+def _lookup_progress() -> Iterator[Callable[[int], None] | None]:
+    '''Show the two lookup stages for human output on a terminal.'''
+    stdout = sys.stdout
+    if get_output_format() is not OutputFormat.HUMAN or stdout is None or not stdout.isatty():
+        yield None
+        return
+
+    with make_progress(stdout, MofNCompleteColumn()) as display:
+        task = display.add_task('Hashing ROM', total=2, visible=False)
+
+        def update(completed: int) -> None:
+            description = 'Hashing ROM' if completed == 0 else 'Querying RetroAchievements database'
+            display.update(task, completed=completed, description=description, visible=True, refresh=True)
+
+        yield update
 
 
 @click.command()
@@ -86,9 +109,11 @@ def lookup(
     config = get_config().retroachievements
     rom = get_rom(ctx, romfile, fmt, pfmt, patch, autopatch, exclude_rom_formats, exclude_patch_formats, exclude_container_formats)
     try:
-        matches = lookup_rom(
-            rom, local_db=config.local_db, source=source, api_key=config.api_key if api_key is None else api_key, connection_retries=3,
-        )
+        with _lookup_progress() as progress:
+            matches = lookup_rom(
+                rom, local_db=config.local_db, source=source, api_key=config.api_key if api_key is None else api_key,
+                connection_retries=3, progress=progress,
+            )
     except (FRITException, OSError, ValueError) as exc:
         log_message(_LOGGER, logging.ERROR, f'RetroAchievements lookup failed: {exc}')
         ctx.exit(ExitStatus.BAD_DAT)

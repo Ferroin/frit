@@ -315,7 +315,8 @@ frit ra offline /path/to/ra_db --api-key YOUR_KEY
 `ra lookup` accepts all ROM loading, softpatching, and format exclusion options of `rom info`. It returns the
 `dat match` structure: `matched`, `matches`, and `errors`. Match records include game ID, achievements, leaderboards,
 points, hash details, and support status. No match returns `matched: false` with a successful exit status. Lookup
-failures return a nonzero status.
+failures return a nonzero status. With human output on a terminal, a progress bar shows when the command hashes
+the ROM and queries the database.
 
 `ra report DIRECTORY [REPORTFILE]` scans a directory recursively using the same ROM detection, archive handling,
 and softpatching options as `rom report`. The first column is the `path` relative to DIRECTORY, followed by

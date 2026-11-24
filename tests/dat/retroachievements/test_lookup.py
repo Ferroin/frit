@@ -61,7 +61,9 @@ def test_lookup(
     fake_api.responses[('API_GetGameHashes.php', '42')] = {'Results': [{'MD5': md5, 'Name': 'Synthetic.sms'}]}
     module = importlib.import_module('frit.dat.retroachievements.lookup')
     monkeypatch.setattr(module, 'client', lambda key, *, connection_retries=0: client)
-    remote = lookup(rom, local_db=tmp_path, source='remote', api_key='test-api-key')
+    completed: list[int] = []
+    remote = lookup(rom, local_db=tmp_path, source='remote', api_key='test-api-key', progress=completed.append)
+    assert completed == [0, 1, 2]
     assert len(remote) == 1
     assert remote[0].details['game_id'] == 42
     assert remote[0].details['hash_name'] == 'Synthetic.sms'

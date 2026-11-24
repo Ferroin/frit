@@ -6,13 +6,15 @@
 from typing import TYPE_CHECKING
 
 lazy from frit.dat.formats.ra_json import RetroAchievementsSnapshot
+lazy from frit.dat.match import MatchSubject
 
 from .api import DEFAULT_REQUEST_RATE, RateLimiter
 lazy from .api import Console, RetroAchievementsClient
 lazy from .consoles import console_id
-lazy from .database import RetroAchievementsLive
+lazy from .database import HASH, RetroAchievementsLive
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
     from typing import Final
 
@@ -58,12 +60,17 @@ def console_database(
 
 def lookup(
     rom: ROM, /, *, local_db: Path, source: str | None = None, api_key: str | None = None, connection_retries: int = 0,
+    progress: Callable[[int], None] | None = None,
 ) -> tuple[DatabaseMatch, ...]:
     '''Match a ROM against its console's local snapshot or live game database.
 
        Missing local console snapshots return no matches. Invalid snapshots
        and failed API requests raise their original errors; there is no
-       automatic fallback to remote access for a local lookup.'''
+       automatic fallback to remote access for a local lookup.
+
+       If given, progress receives the number of completed stages before
+       hashing, before querying, and after matching. If there is no
+       database to query, no progress is reported.'''
     source = default_source(local_db) if source is None else source
     if source not in ('local', 'remote'):
         raise ValueError('source must be remote or local')
@@ -72,7 +79,18 @@ def lookup(
     if console is None or rom.META.ra_hash.NAME == 'Not Supported':
         return ()
     database = console_database(console, rom.META.platform, local_db=local_db, remote=remote)
-    return () if database is None else database.match(rom)
+    if database is None or database.console.id != console:
+        return ()
+    if progress is None:
+        return database.match(rom)
+
+    progress(0)
+    subject = MatchSubject(rom)
+    subject.identifier(HASH)
+    progress(1)
+    matches = database.match_subject(subject)
+    progress(2)
+    return matches
 
 
 __all__: Final = ('client', 'console_database', 'default_source', 'lookup')
