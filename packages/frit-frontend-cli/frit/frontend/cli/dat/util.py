@@ -5,10 +5,14 @@
 
 import logging
 
+from contextlib import contextmanager
 from typing import TYPE_CHECKING
 lazy import os
+lazy import sys
 
 import click
+
+lazy from rich.progress import MofNCompleteColumn
 
 from frit.dat.registry import DATABASE_REGISTRY
 lazy from frit.core.types.exceptions import FRITException
@@ -16,9 +20,10 @@ lazy from frit.dat.diskcache import DiskCache
 
 from ..format_id import FormatIDType
 from ..util import ExitStatus, exclude_formats_option, get_config, log_message
+lazy from ..util import OutputFormat, get_output_format, make_progress
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Iterator, Sequence
     from pathlib import Path
     from typing import Final
 
@@ -32,6 +37,29 @@ DAT_ID_TYPE: Final = FormatIDType(lambda: DATABASE_REGISTRY, 'dat')
 EXCLUDE_DAT_FORMATS: Final = exclude_formats_option(
     lambda: DATABASE_REGISTRY, 'dat', lambda config: config.exclude_formats.dat,
 )
+
+
+@contextmanager
+def dat_load_progress(
+    description: str = 'Loading DAT files',
+    *,
+    total: int | None = None,
+    quiet: bool = False,
+) -> Iterator[Callable[[int, int], None] | None]:
+    '''Show progress on stderr for human output on a terminal.'''
+    stderr = sys.stderr
+    if quiet or get_output_format() is not OutputFormat.HUMAN or stderr is None or not stderr.isatty():
+        yield None
+        return
+
+    with make_progress(stderr, MofNCompleteColumn()) as display:
+        task = display.add_task(description, total=total)
+        display.refresh()
+
+        def update(completed: int, total: int) -> None:
+            display.update(task, completed=completed, total=total, refresh=True)
+
+        yield update
 
 
 def dat_disk_cache() -> DiskCache:
@@ -67,13 +95,17 @@ def load_dat(fmt: type[FileDatabase], path: Path, skip_container_formats: Sequen
 
        Failures to use the cache are logged, and the DAT is then loaded
        directly. Exceptions raised by loading the DAT itself are passed on.'''
-    cache = dat_disk_cache()
-    database = cache.load(path, fmt, skip_container_formats=skip_container_formats, mem_entries=get_config().cache.dat.mem_entries)
+    with dat_load_progress(total=1) as progress:
+        cache = dat_disk_cache()
+        database = cache.load(path, fmt, skip_container_formats=skip_container_formats, mem_entries=get_config().cache.dat.mem_entries)
 
-    try:
-        cache.flush()
-    except OSError as exc:
-        _LOGGER.warning(f'Could not update the DAT cache in {cache.directory}: {exc}')
+        try:
+            cache.flush()
+        except OSError as exc:
+            _LOGGER.warning(f'Could not update the DAT cache in {cache.directory}: {exc}')
+
+        if progress is not None:
+            progress(1, 1)
 
     return database
 

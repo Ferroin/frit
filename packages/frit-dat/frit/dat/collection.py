@@ -412,6 +412,7 @@ def _cache_files(
     force: bool,
     strict: bool,
     mem_entries: int | None,
+    progress: Callable[[int, int], None] | None,
 ) -> Generator[Iterator[_Cached], None, None]:
     '''Provide the results of _cache_file() for every file under `path`, in order.
 
@@ -422,8 +423,18 @@ def _cache_files(
        worker processes.'''
     files = tuple(_files(path, recursive))
 
+    total = len(files)
+    if progress is not None:
+        progress(0, total)
+
+    def track(batches: Iterable[tuple[_Cached, ...]]) -> Iterator[_Cached]:
+        for completed, batch in enumerate(batches, start=1):
+            if progress is not None:
+                progress(completed, total)
+            yield from batch
+
     if executor is None:
-        yield (found for file in files for found in _cache_file(file, disk_cache, skip_container_formats, detect, force, strict, mem_entries))
+        yield track(_cache_file(file, disk_cache, skip_container_formats, detect, force, strict, mem_entries) for file in files)
         return
 
     spec = (disk_cache.directory, disk_cache.max_entries)
@@ -432,7 +443,7 @@ def _cache_files(
     ]
 
     try:
-        yield (found for future in futures for found in future.result())
+        yield track(future.result() for future in futures)
     finally:
         for future in futures:
             future.cancel()
@@ -518,6 +529,7 @@ def populate_cache(
     force: bool = False,
     mem_entries: int | None = None,
     executor: Executor | None = None,
+    progress: Callable[[int, int], None] | None = None,
 ) -> CachePopulateResult:
     '''Pre-populate `disk_cache` with all recognized ROM databases under `path`.
 
@@ -536,7 +548,11 @@ def populate_cache(
        If `executor` is given, the files are checked, parsed, and stored in
        parallel as tasks of the executor. With a process pool, its worker
        processes MUST have the same formats registered, such as by loading
-       the same plugins.'''
+       the same plugins.
+
+       If given, `progress` receives the number of input files checked
+       and the total found. It is called in the scanning thread. Each
+       archive counts as one input file regardless of its contents.'''
     if disk_cache.max_entries == 0:
         raise ValueError('The DAT disk cache is limited to 0 entries')
 
@@ -555,6 +571,7 @@ def populate_cache(
 
     with _cache_files(
         path, recursive, disk_cache, skip_container_formats, detect, executor, force=force, strict=strict, mem_entries=mem_entries,
+        progress=progress,
     ) as results:
         for result in results:
             if result.error is not None:

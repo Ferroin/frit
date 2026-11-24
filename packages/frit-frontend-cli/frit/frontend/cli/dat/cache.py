@@ -16,6 +16,7 @@ lazy from frit.dat.collection import populate_cache
 from .util import DAT_ID_TYPE, EXCLUDE_DAT_FORMATS, dat_disk_cache, resolve_dat_path
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..util import ExitStatus, emit_output, get_config, get_executor, log_message
+lazy from .util import dat_load_progress
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -78,18 +79,20 @@ def cache(
     config = get_config()
 
     try:
-        result = populate_cache(
-            target,
-            dat_disk_cache(),
-            recursive=recursive,
-            formats=formats,
-            skip_formats=exclude_dat_formats,
-            skip_container_formats=exclude_container_formats,
-            strict=strict,
-            force=force,
-            mem_entries=config.cache.dat.mem_entries,
-            executor=get_executor() if target.is_dir() else None,
-        )
+        with dat_load_progress('Checking files for DATs') as progress:
+            result = populate_cache(
+                target,
+                dat_disk_cache(),
+                recursive=recursive,
+                formats=formats,
+                skip_formats=exclude_dat_formats,
+                skip_container_formats=exclude_container_formats,
+                strict=strict,
+                force=force,
+                mem_entries=config.cache.dat.mem_entries,
+                executor=get_executor() if target.is_dir() else None,
+                progress=progress,
+            )
     except (FRITException, OSError, ValueError) as exc:
         log_message(_LOGGER, logging.ERROR, f'Failed to cache DATs from {target}: {exc}')
         ctx.exit(ExitStatus.BAD_DAT)

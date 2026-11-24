@@ -6,14 +6,17 @@
 from typing import TYPE_CHECKING, Self
 lazy import gzip
 
+import pytest
 lazy import click
-lazy import pytest
+
+lazy from click.testing import CliRunner
 
 from frit.dat.registry import DATABASE_REGISTRY
 lazy import frit.frontend.cli.dat.util as dat_util
 
 lazy from frit.core.types.exceptions import FRITException
 lazy from frit.dat.formats.logiqx import LogiqxDAT
+lazy from frit.frontend.cli.core import CLI
 lazy from frit.frontend.cli.dat.util import get_dat
 lazy from frit.frontend.cli.util import ExitStatus
 
@@ -149,3 +152,66 @@ def test_get_dat_exclude_container_formats(dat_file: Path, tmp_path: Path) -> No
         with pytest.raises(click.exceptions.Exit) as exc:
             get_dat(ctx, gz_dat, skip_container_formats=('gzip',))
     assert exc.value.exit_code == ExitStatus.AUTODETECTION_FAILED
+
+
+@pytest.mark.parametrize('command', ('info', 'match', 'report', 'cache'))
+@pytest.mark.parametrize(('output_format', 'terminal'), (('human', True), ('human', False), ('json', True)))
+def test_dat_load_progress(
+    command: str,
+    output_format: str,
+    terminal: bool,
+    dat_file: Path,
+    sample_rom: Path,
+    tmp_path: Path,
+    config_home: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''DAT loading commands MUST show file counts on stderr for human terminal output.'''
+    from click import unstyle
+    from click.testing import _NamedTextIOWrapper
+
+    monkeypatch.setattr(_NamedTextIOWrapper, 'isatty', lambda self: terminal)
+    monkeypatch.setenv('TERM', 'xterm')
+    monkeypatch.setenv('COLUMNS', '100')
+    monkeypatch.setenv('TTY_COMPATIBLE', '1')
+    monkeypatch.setenv('TTY_INTERACTIVE', '1')
+    (config_home / 'config.yaml').write_text('version: 0\nconcurrency:\n  workers: 0\n', encoding='utf-8')
+
+    dats = tmp_path / 'dats'
+    dats.mkdir()
+    for name in ('first.dat', 'second.dat'):
+        (dats / name).write_bytes(dat_file.read_bytes())
+    (dats / 'readme.txt').write_text('DAT collection', encoding='utf-8')
+
+    label = 'Loading DAT files'
+    args: tuple[str, ...]
+    match command:
+        case 'info':
+            args = (str(dat_file),)
+            count = '1/1'
+        case 'match':
+            args = ('--no-autopatch', '--format', 'a2600', str(dats), str(sample_rom))
+            count = '2/2'
+        case 'report':
+            roms = tmp_path / 'roms'
+            roms.mkdir()
+            sample_rom.rename(roms / sample_rom.name)
+            args = (str(dats), str(roms), str(tmp_path / 'report.csv'))
+            count = '2/2'
+        case _:
+            args = (str(dats),)
+            label = 'Checking files for DATs'
+            count = '3/3'
+
+    cli_args = ('--output-format', output_format, 'dat', command)
+    result = CliRunner().invoke(CLI, (*cli_args, *args))
+    assert result.exit_code == ExitStatus.SUCCESS, result.output
+    assert label not in result.stdout
+    if output_format == 'human' and terminal:
+        assert any(label in line and count in line for line in unstyle(result.stderr).splitlines())
+        if command == 'match':
+            quiet = CliRunner().invoke(CLI, (*cli_args, '--quiet', *args))
+            assert quiet.exit_code == ExitStatus.SUCCESS, quiet.output
+            assert label not in quiet.stderr
+    else:
+        assert label not in result.stderr

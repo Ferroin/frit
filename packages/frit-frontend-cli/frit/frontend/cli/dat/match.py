@@ -19,6 +19,7 @@ from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..patch.util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE
 from ..rom.util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE, get_rom
 from ..util import ExitStatus, autopatch_option, emit_output, get_config, get_executor, log_message, processing_status
+lazy from .util import dat_load_progress
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -143,17 +144,19 @@ def match(
     config = get_config()
 
     try:
-        collection = DatabaseCollection.scan(
-            datpath,
-            recursive=recursive,
-            formats=dat_fmt,
-            skip_formats=exclude_dat_formats,
-            skip_container_formats=exclude_container_formats,
-            strict=strict,
-            mem_entries=config.cache.dat.mem_entries,
-            disk_cache=dat_disk_cache(),
-            executor=get_executor() if datpath.is_dir() else None,
-        )
+        with dat_load_progress(quiet=quiet) as progress:
+            collection = DatabaseCollection.scan(
+                datpath,
+                recursive=recursive,
+                formats=dat_fmt,
+                skip_formats=exclude_dat_formats,
+                skip_container_formats=exclude_container_formats,
+                strict=strict,
+                mem_entries=config.cache.dat.mem_entries,
+                disk_cache=dat_disk_cache(),
+                executor=get_executor() if datpath.is_dir() else None,
+                progress=progress,
+            )
     except (FRITException, OSError, ValueError) as exc:
         log_message(_LOGGER, logging.ERROR, f'Failed to load DATs from {datpath}: {exc}')
         ctx.exit(ExitStatus.BAD_DAT)

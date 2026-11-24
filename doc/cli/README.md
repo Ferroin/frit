@@ -289,6 +289,10 @@ These commands leave existing output files intact.
 
 ## DAT cache
 
+With human output and stderr attached to a terminal, `dat info`, `dat match`, and `dat report` show a progress bar
+counting DATs processed during loading. `dat cache` shows how many input files it has checked, counting each archive
+as one input file. `dat match --quiet` suppresses the progress bar.
+
 DAT files loaded from the filesystem by `dat info`, `dat match`, `dat report`, and `dat cache` are stored in a disk
 cache in the `dats` subdirectory of `cache.path`, in the `frit-dat-cache-v0` format. Later commands load them from the
 cache, which is much faster than parsing the original files. DATs inside archives are cached by their path within the
