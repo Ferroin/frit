@@ -52,6 +52,9 @@ UNSUPPORTED_CONTENT: Final = (
 def open_chd(file: ROBinary, *, parent: CHDFile | None = None, name: str = 'CHD') -> CHDCD | CHDDVD:
     '''Open a CHD and return the view matching its content.
 
+       Supply an open CHDFile as `parent` for a child CHD. Use
+       open_chd_file() to resolve parents from file paths.
+
        The caller retains ownership of `file`. Raises NotImplementedError for
        recognized but unsupported content and ValueError otherwise.'''
     return _content_view(CHDFile(file, parent=parent), name)
@@ -64,14 +67,16 @@ class CHDParentError(ValueError):
 def open_chd_file(file: FileObjectInfo, *, parent_path: Path | None = None) -> CHDCD | CHDDVD:
     '''Open a CHD from frit.core.file.open_file(), resolving its parents.
 
-       Scan sibling CHDs in the same directory or archive directory for
-       the parent digests in the header. If `parent_path` is given, use
-       that file as the immediate parent and look for its ancestors among
-       its own siblings. A missing or cyclic parent chain or a mismatched
-       explicit parent raises CHDParentError.
+       Scan sibling files with a case-insensitive `.chd` extension in the
+       same directory or archive directory for the parent digests in the
+       header. If `parent_path` is given, use that file as the immediate
+       parent and look for its ancestors among its own siblings. A missing
+       or cyclic parent chain or an unreadable or mismatched explicit parent
+       raises CHDParentError.
 
        The caller retains ownership of `file`. The returned view retains
-       the streams opened for the parent chain for lazy reads.'''
+       the streams opened for the parent chain for lazy reads. Keep `file`
+       open while using the returned view.'''
     header = read_header(file.file)
     chd = _load_chd(file, header, frozenset(), parent_path=parent_path)
     return _content_view(chd, file.path.name)

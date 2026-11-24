@@ -64,6 +64,9 @@ and failed loading produce tool errors. If loading finds multiple candidate form
 the server never prompts interactively. ROM loading disables automatic patch discovery and inspects the submitted bytes.
 There is no `--output-format` equivalent for MCP tools.
 
+Each submitted file has its own cache directory. A child CHD submitted on its own needs a sibling parent, which
+is unavailable even if the parent was submitted in a separate call. See [CHD format support](../../formats/README.md#optical-media-formats).
+
 ## Tools
 
 | Tool | Required arguments | `result` |

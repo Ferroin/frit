@@ -44,9 +44,9 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 
 - **Detect Support**: Conditional
 - **Read Support**: Conditional
-- **Write Support**: Yes
+- **Write Support**: Conditional
 - **Filesystem Access**: Yes
-- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required for child images.
+- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required for child images. CHD output is standalone.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -176,9 +176,9 @@ The Nero footer and metadata are excluded from the disc data.
 
 - **Detect Support**: Conditional
 - **Read Support**: Conditional
-- **Write Support**: Yes
+- **Write Support**: Conditional
 - **Filesystem Access**: Not Applicable
-- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required for child images.
+- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required for child images. CHD output is standalone.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -276,9 +276,9 @@ to distinguish CD+G and CD+EG.
 
 - **Detect Support**: Conditional
 - **Read Support**: Conditional
-- **Write Support**: Yes
+- **Write Support**: Conditional
 - **Filesystem Access**: Not Applicable
-- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required for child images.
+- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required for child images. CHD output is standalone.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -376,9 +376,9 @@ to distinguish CD+G and CD+EG.
 
 - **Detect Support**: Conditional
 - **Read Support**: Conditional
-- **Write Support**: Yes
+- **Write Support**: Conditional
 - **Filesystem Access**: Not Applicable
-- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required for child images.
+- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required for child images. CHD output is standalone.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -476,9 +476,9 @@ The Nero footer and metadata are excluded from the disc data.
 
 - **Detect Support**: Conditional
 - **Read Support**: Conditional
-- **Write Support**: Yes
+- **Write Support**: Conditional
 - **Filesystem Access**: Yes
-- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required for child images.
+- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required for child images. CHD output is standalone.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -576,9 +576,9 @@ The Nero footer and metadata are excluded from the disc data.
 
 - **Detect Support**: Conditional
 - **Read Support**: Conditional
-- **Write Support**: Yes
+- **Write Support**: Conditional
 - **Filesystem Access**: Yes
-- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required for child images.
+- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required for child images. CHD output is standalone.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -675,9 +675,9 @@ The Nero footer and metadata are excluded from the disc data.
 
 - **Detect Support**: Conditional
 - **Read Support**: Conditional
-- **Write Support**: Yes
+- **Write Support**: Conditional
 - **Filesystem Access**: Yes
-- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required for child images.
+- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required for child images. CHD output is standalone.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -774,9 +774,9 @@ The Nero footer and metadata are excluded from the disc data.
 
 - **Detect Support**: Conditional
 - **Read Support**: Conditional
-- **Write Support**: Yes
+- **Write Support**: Conditional
 - **Filesystem Access**: Yes
-- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required for child images.
+- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required for child images. CHD output is standalone.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -825,9 +825,9 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 
 - **Detect Support**: Conditional
 - **Read Support**: Conditional
-- **Write Support**: Yes
+- **Write Support**: Conditional
 - **Filesystem Access**: Yes
-- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required for child images.
+- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required for child images. CHD output is standalone.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -961,9 +961,9 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 
 - **Detect Support**: Conditional
 - **Read Support**: Conditional
-- **Write Support**: Yes
+- **Write Support**: Conditional
 - **Filesystem Access**: Not Applicable
-- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required for child images.
+- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required for child images. CHD output is standalone.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -977,9 +977,9 @@ Master TOC signature at LBA 510.
 
 - **Detect Support**: Conditional
 - **Read Support**: Conditional
-- **Write Support**: Yes
+- **Write Support**: Conditional
 - **Filesystem Access**: Not Applicable
-- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required for child images.
+- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required for child images. CHD output is standalone.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -1042,9 +1042,9 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 
 - **Detect Support**: Conditional
 - **Read Support**: Conditional
-- **Write Support**: Yes
+- **Write Support**: Conditional
 - **Filesystem Access**: Yes
-- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required for child images.
+- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required for child images. CHD output is standalone.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`

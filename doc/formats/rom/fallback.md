@@ -109,9 +109,9 @@ FRIT skips CD-Text and track flags. The track layout follows the [libMirage NRG 
 
 - **Detect Support**: Conditional
 - **Read Support**: Conditional
-- **Write Support**: Yes
+- **Write Support**: Conditional
 - **Filesystem Access**: Yes
-- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required for child images.
+- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required for child images. CHD output is standalone.
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`

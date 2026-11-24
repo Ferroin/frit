@@ -8,8 +8,7 @@
    parsing and map decoding are performed by per-version `CHDHeader`
    subclasses registered in `HEADER_VERSIONS`, so support for further versions
    only requires a new subclass. Each map is normalized into a sequence of
-   `HunkEntry` records describing where and how each hunk is stored, which is
-   also the representation a future writer would serialize.
+   `HunkEntry` records describing where and how each hunk is stored.
 
    Hunks are decompressed on demand and cached. Every hunk is verified against
    the checksum stored in its map entry. Compressed hunks are decompressed with
@@ -491,9 +490,10 @@ def _read_metadata(file: ROBinary, offset: int) -> tuple[MetadataEntry, ...]:
 class CHDFile:
     '''Random access to the hunks, logical data, and metadata of a CHD file.
 
-       `parent` must be supplied when the CHD has a parent; it is only used to
-       read hunks the child does not store itself. The parent's SHA-1 is
-       checked against the child's header when the header records one.
+       Supply `parent` when the CHD depends on another CHD. The reader uses
+       the parent to read inherited hunks and checks its header against any
+       parent SHA-1 or legacy MD5 recorded in the child's header. Keep the
+       streams for the child and its parent chain open while reading.
 
        Hunks and logical data can be read partially, in which case codecs may
        leave redundant data that is costly to recompute zeroed, as described

@@ -289,7 +289,7 @@ plugins:
 #### CHD conversion options
 
 Built-in `frit.core.formats` plugins for platforms that support converting disc images to CHD accept options selecting the
-compression codecs (up to four, or `[]` for uncompressed) and hunk size used when writing version 5 CHD images:
+compression codecs (up to four, or `[]` for uncompressed) and hunk size used when writing standalone version 5 CHD images:
 
 - Plugins supporting CD-style CHD output (`atari_jaguarcd`, `fallback_disc`, `media_cd`, `media_sacd`, `nec_pcecd`,
   `nec_pcfx`, `sega_dreamcast`, `sega_mcd`, `sega_saturn`, `snk_neocd`, `sony_ps1`, `sony_ps2`, `threedo_threedo`)

@@ -203,9 +203,9 @@ The Nero footer and metadata are excluded from the disc data.
 
 - **Detect Support**: Conditional
 - **Read Support**: Conditional
-- **Write Support**: Yes
+- **Write Support**: Conditional
 - **Filesystem Access**: No
-- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required for child images.
+- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required for child images. CHD output is standalone.
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -304,9 +304,9 @@ The Nero footer and metadata are excluded from the disc data.
 
 - **Detect Support**: Conditional
 - **Read Support**: Conditional
-- **Write Support**: Yes
+- **Write Support**: Conditional
 - **Filesystem Access**: No
-- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required for child images.
+- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required for child images. CHD output is standalone.
 - **Verified Against Real Dumps**: No
 - **Detection**: Boot signature
 - **File Extensions**: `.chd`

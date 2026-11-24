@@ -18,6 +18,10 @@ supported formats and their limitations, see the [format catalog](../../formats/
 `frit rom format info FORMAT_ID` describes one format, including available conversion information. When loading a ROM,
 ambiguous detection may prompt you to choose a format; supply `--format FORMAT_ID` to avoid that prompt.
 
+To inspect or convert an individual child CHD, place its parent chain in the same directory as the child. If the
+files are archived, extract the chain together first. `frit rom report` can scan archive members and find parents
+alongside the child inside the archive. See [CHD format support](../../formats/README.md#optical-media-formats).
+
 ROM information, conversion, and filesystem commands support softpatching. Automatic patch discovery is enabled by
 default. Use `--no-autopatch` to inspect the original image, and repeat `--patch FILE` to apply patches explicitly.
 `--patch-format FORMAT_ID` selects a supplied patch's format. Explicit patches still apply with `--no-autopatch`.
