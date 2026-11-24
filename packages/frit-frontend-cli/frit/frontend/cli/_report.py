@@ -220,7 +220,7 @@ class ScanReport[T]:
 
 
 @contextmanager
-def _scan_progress() -> Iterator[Callable[[int], None]]:
+def _scan_progress(description: str) -> Iterator[Callable[[int], None]]:
     '''Yield a function to call after each path is scanned with the number of new paths found to scan under it.
 
        When human output is written to a terminal, a progress bar on
@@ -238,7 +238,7 @@ def _scan_progress() -> Iterator[Callable[[int], None]]:
         return
 
     with make_progress(stdout, MofNCompleteColumn()) as display:
-        task = display.add_task('Scanning paths', total=1)
+        task = display.add_task(description, total=1)
         total = 1
 
         def advance(found: int) -> None:
@@ -249,7 +249,9 @@ def _scan_progress() -> Iterator[Callable[[int], None]]:
         yield advance
 
 
-def run_scan[T](root: Path, scan: Callable[[Path], ScanResult[T]], executor: Executor | None) -> ScanReport[T]:
+def run_scan[T](
+    root: Path, scan: Callable[[Path], ScanResult[T]], executor: Executor | None, *, description: str = 'Scanning paths',
+) -> ScanReport[T]:
     '''Scan the paths under a directory with `scan`, starting with the directory itself.
 
        If `executor` is given, the paths are scanned as tasks of it, so
@@ -258,7 +260,7 @@ def run_scan[T](root: Path, scan: Callable[[Path], ScanResult[T]], executor: Exe
        shown as described for _scan_progress().'''
     report: ScanReport[T] = ScanReport()
 
-    with _scan_progress() as advance:
+    with _scan_progress(description) as advance:
         if executor is None:
             queue = deque((root,))
 

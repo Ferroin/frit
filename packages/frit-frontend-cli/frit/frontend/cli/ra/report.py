@@ -3,11 +3,15 @@
 
 '''RetroAchievements report command for frit CLI.'''
 
+from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 lazy import functools
+lazy import sys
 
 import click
+
+lazy from rich.progress import MofNCompleteColumn
 
 from frit.core.types.format import FormatMatch
 from frit.dat.retroachievements.database import HASH
@@ -22,9 +26,10 @@ from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..patch.util import EXCLUDE_PATCH_FORMATS
 from ..rom.util import EXCLUDE_ROM_FORMATS
 from ..util import autopatch_option, emit_output, get_config, get_executor
+lazy from ..util import OutputFormat, get_output_format, make_progress
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Iterable, Iterator, Sequence
     from typing import Final
 
     from frit.core.rom.base import ROM
@@ -48,8 +53,20 @@ def _describe(path: Path, _level: FormatMatch, formats: tuple[type[ROM], ...], o
     return ((str(path.relative_to(options.root)), rom.META.platform, None if md5 in INVALID_IDENTIFIERS else md5),)
 
 
+@contextmanager
+def _query_progress(roms: Sequence[_HashedROM]) -> Iterator[Iterable[_HashedROM]]:
+    '''Track ROMs processed during database matching when human output goes to a terminal.'''
+    stdout = sys.stdout
+    if not roms or get_output_format() is not OutputFormat.HUMAN or stdout is None or not stdout.isatty():
+        yield roms
+        return
+
+    with make_progress(stdout, MofNCompleteColumn()) as display:
+        yield display.track(roms, description='Querying RetroAchievements database')
+
+
 def _rows(
-    roms: Sequence[_HashedROM], local_db: Path, remote: RetroAchievementsClient | None,
+    roms: Iterable[_HashedROM], local_db: Path, remote: RetroAchievementsClient | None,
 ) -> tuple[list[Row], int]:
     '''Match the scanned hashes with one database per console and count the ROMs with matches.'''
     databases: dict[int, RetroAchievementsDatabase | None] = {}
@@ -147,8 +164,9 @@ def report(
         if remote is None and not local_db.is_dir():
             raise ValueError(f'Local RetroAchievements database directory does not exist: {local_db}')
 
-        result = run_scan(directory, scan, get_executor())
-        rows, matched = _rows(sorted(result.items, key=lambda rom: rom[0]), local_db, remote)
+        result = run_scan(directory, scan, get_executor(), description='Scanning paths and hashing ROMs')
+        with _query_progress(sorted(result.items, key=lambda rom: rom[0])) as roms:
+            rows, matched = _rows(roms, local_db, remote)
     except (FRITException, OSError, ValueError) as exc:
         raise click.ClickException(f'RetroAchievements report failed: {exc}') from exc
 

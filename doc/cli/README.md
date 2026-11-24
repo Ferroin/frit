@@ -328,6 +328,8 @@ game ID and patch field. If a hash matches multiple games, each match gets a row
 Use `--report-format` to choose CSV (the default), YAML, or JSON. Empty fields are null in YAML and JSON. If
 REPORTFILE is omitted, the command writes `frit-ra-report.csv`, `frit-ra-report.yaml`, or `frit-ra-report.json`
 in the current directory. It prints counts of ROMs reported, ROMs with matches, paths ignored, and scan errors.
+With human output on a terminal, one progress bar counts paths scanned while hashing ROMs. A second counts
+ROMs processed while querying the database.
 
 The API key and offline database location are set by the [`retroachievements`](../CONFIG.md#retroachievements)
 configuration section. Use `--api-key` to override the configured key. Remote lookups, remote reports, and offline

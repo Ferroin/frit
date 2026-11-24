@@ -27,11 +27,26 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
-@pytest.mark.parametrize(('report_format', 'workers'), (('csv', 0), ('json', 2)))
+@pytest.mark.parametrize(('report_format', 'workers', 'output_format', 'interactive'), (
+    ('csv', 0, 'human', True),
+    ('json', 2, 'human', True),
+    ('csv', 0, 'human', False),
+    ('json', 2, 'json', True),
+))
 def test_local(
-    report_format: str, workers: int, tmp_path: Path, get_test_data: Callable[[str], Path], monkeypatch: pytest.MonkeyPatch,
+    report_format: str, workers: int, output_format: str, interactive: bool, tmp_path: Path,
+    get_test_data: Callable[[str], Path], monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    '''A report MUST list the relative path, hash, support, game ID, and patch requirement in order.'''
+    '''A report MUST list the expected rows in order and show progress only for human terminal output.'''
+    from click import unstyle
+    from click.testing import _NamedTextIOWrapper
+
+    monkeypatch.setattr(_NamedTextIOWrapper, 'isatty', lambda self: interactive)
+    monkeypatch.setenv('TERM', 'xterm')
+    monkeypatch.setenv('COLUMNS', '100')
+    monkeypatch.setenv('LINES', '24')
+    monkeypatch.setenv('TTY_COMPATIBLE', '1')
+    monkeypatch.setenv('TTY_INTERACTIVE', '1')
     monkeypatch.chdir(tmp_path)
     roms = tmp_path / 'roms'
     (roms / 'nested').mkdir(parents=True)
@@ -61,11 +76,25 @@ def test_local(
     config = tmp_path / 'config.json'
     config.write_text(json.dumps({'version': 0, 'retroachievements': {'local-db': 'db'}, 'concurrency': {'workers': workers}}))
     output = tmp_path / f'frit-ra-report.{report_format}'
-    args = ('-c', str(config), '--output-format', 'json', 'ra', 'report', '--report-format', report_format, str(roms))
+    args = ('-c', str(config), '--output-format', output_format, 'ra', 'report', '--report-format', report_format, str(roms))
     result = CliRunner().invoke(CLI, args)
 
     assert result.exit_code == 0, result.output
-    assert json.loads(result.stdout) == {'reported': 5, 'matched': 3, 'ignored': 1, 'errors': 0}
+    if output_format == 'json':
+        assert json.loads(result.stdout) == {'reported': 5, 'matched': 3, 'ignored': 1, 'errors': 0}
+
+    frames = unstyle(result.stdout).splitlines()
+    scan_frames = [i for i, line in enumerate(frames) if 'Scanning paths and hashing ROMs' in line]
+    query_frames = [i for i, line in enumerate(frames) if 'Querying RetroAchievements database' in line]
+    if output_format == 'human' and interactive:
+        assert '9/9' in frames[scan_frames[-1]]
+        assert '0/5' in frames[query_frames[0]]
+        assert '5/5' in frames[query_frames[-1]]
+        assert scan_frames[-1] < query_frames[0]
+    else:
+        assert not scan_frames
+        assert not query_frames
+
     header = ['path', 'retroachievements_hash', 'status', 'game_id', 'patch_required']
     expected: list[list[str | int | bool | None]] = [
         [os.path.join('archive.zip', 'content.sms'), hashes[0], 'supported', 1, False],
