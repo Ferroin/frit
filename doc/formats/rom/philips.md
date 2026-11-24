@@ -3,6 +3,11 @@
 These formats are provided by plugins in the `frit.core.formats` [plugin module](../../user/PLUGINS.md), with one section per
 plugin.
 
+The CD-i filesystem of track 1 is exposed as `fs0` when its Path Table and root directory can be read. File data is read
+raw: Form 1 sectors contribute 2048 bytes and Form 2 sectors 2324 bytes, including every channel of real-time files, and
+interleaved files are read in their recorded interleave. Owner, attributes, file number, hidden flag, interleave, and
+creation time are parsed. CD-DA files are listed without data.
+
 ## `philips_cdi` plugin
 
 ### Philips CD-i disc image in BIN/CUE format
@@ -10,7 +15,9 @@ plugin.
 - **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: Yes
-- **Filesystem Access**: No
+- **Filesystem Access**: Conditional
+- **Conditions**: Tracks stored with 2048-byte sectors hold no subheaders, so only the first 2048 bytes of their Form 2
+  sectors are readable from the filesystem.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc label
 - **File Extensions**: `.cue`
@@ -26,8 +33,10 @@ identifier. The volume identifier and the path of the application run at mount a
 - **Detect Support**: Conditional
 - **Read Support**: Conditional
 - **Write Support**: No
-- **Filesystem Access**: No
-- **Conditions**: cdrdao TOC files with FIFO inputs, compressed audio, or Mode 0 tracks are not supported.
+- **Filesystem Access**: Conditional
+- **Conditions**: cdrdao TOC files with FIFO inputs, compressed audio, or Mode 0 tracks are not supported. Tracks stored
+  with 2048-byte sectors hold no subheaders, so only the first 2048 bytes of their Form 2 sectors are readable from the
+  filesystem.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc label
 - **File Extensions**: `.toc`
@@ -45,7 +54,7 @@ See [generic cdrdao TOC disc images](./fallback.md#generic-cdrdao-toc-disc-image
 - **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: No
-- **Filesystem Access**: No
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc label
 - **File Extensions**: `.ccd`
@@ -63,9 +72,10 @@ The IMG file must be next to the CCD file and have the same name. The SUB file i
 - **Detect Support**: Conditional
 - **Read Support**: Conditional
 - **Write Support**: No
-- **Filesystem Access**: No
+- **Filesystem Access**: Conditional
 - **Conditions**: Only MDS version 1 files whose tracks are each stored in a single data file are supported; other MDS
-  files are neither detected nor read.
+  files are neither detected nor read. Tracks stored with 2048-byte sectors hold no subheaders, so only the first 2048
+  bytes of their Form 2 sectors are readable from the filesystem.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc label
 - **File Extensions**: `.mds`
@@ -83,7 +93,9 @@ The MDF file is the one named in the MDS file.
 - **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: No
-- **Filesystem Access**: No
+- **Filesystem Access**: Conditional
+- **Conditions**: Tracks stored with 2048-byte sectors hold no subheaders, so only the first 2048 bytes of their Form 2
+  sectors are readable from the filesystem.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc label
 - **File Extensions**: `.nrg`
@@ -101,8 +113,10 @@ The Nero footer and metadata are excluded from the disc data.
 - **Detect Support**: Conditional
 - **Read Support**: Conditional
 - **Write Support**: Conditional
-- **Filesystem Access**: No
+- **Filesystem Access**: Conditional
 - **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required for child images. CHD output is standalone.
+  Tracks stored with 2048-byte sectors hold no subheaders, so only the first 2048 bytes of their Form 2 sectors are
+  readable from the filesystem.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc label
 - **File Extensions**: `.chd`

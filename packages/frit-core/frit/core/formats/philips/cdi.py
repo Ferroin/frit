@@ -18,11 +18,13 @@ from ...rom.hash import RANotSupported
 from ...rom.optical.base import LibRetroDescriptorCRC, LibRetroSerial, OpticalMedia, _OpticalROMMeta
 from ...rom.optical.convert import optical_converter
 from ...rom.optical.cue import CUETrackType
+lazy from ...rom.fs.cdifs import CDiFSImage
 lazy from ...rom.optical.base import CDUserData, load_ccd, load_chd, load_cue, load_mds, load_nrg, load_toc
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
-    from typing import Final, Self
+    from collections.abc import Collection, Sequence
+    from pathlib import Path
+    from typing import Any, Final, Self
 
     from ...file import FileObjectInfo
     from ...rom.optical.base import DiscSource
@@ -53,8 +55,19 @@ def _field(label: bytes, offset: int, length: int) -> str:
 
 
 class CDiDisc(BootableCD, meta=_OpticalROMMeta, base=True):
-    '''Base class for Philips CD-i disc images.'''
+    '''Base class for Philips CD-i disc images.
+
+       The CD-i filesystem of track 1 is exposed as `fs0`, as described for frit.core.rom.fs.cdifs, unless its Path
+       Table or root directory cannot be read.'''
     __slots__ = ()
+
+    def __init__(self: Self, path: Path, /, *, skip_container_formats: Collection[str] = (), **kwargs: Any) -> None:
+        super().__init__(path, skip_container_formats=skip_container_formats, **kwargs)
+
+        try:
+            self._parts['fs0'] = CDiFSImage(self._data_track)
+        except ValueError:
+            pass
 
     @staticmethod
     def _read_label(track: CUETrack) -> bytes:

@@ -1,16 +1,7 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Tests for Philips CD-i disc identification.
-
-   The Disc Label follows chapter III of the CD-i Full Functional Specification (the Green Book) at
-   https://www.icdia.co.uk/docs/GRNBK/BY_NUMBER/chap3: it starts at block 16 of track 1, and its File Structure Volume
-   Descriptor holds the record type (1 or 2) at byte position 1, the volume structure standard ID `CD-I ` at byte
-   positions 2 to 6, the volume structure version 1 at byte position 7, the system identifier `CD-RTOS` padded with
-   spaces at byte positions 9 to 40, the volume identifier at byte positions 41 to 72, and the application identifier
-   at byte positions 575 to 702. A Terminator record (record type 255) ends the Disc Label. Raw sectors follow
-   ECMA-130 section 14 for the sync pattern and Mode 2 header, and the Green Book for the 8-byte subheader of Form 1
-   sectors. EDC and ECC bytes are left zeroed, since nothing under test reads them.'''
+'''Tests for Philips CD-i disc identification, on synthetic discs laid out as described in tests/cdi_disc.py.'''
 
 import struct
 import zlib
@@ -20,8 +11,11 @@ lazy import hashlib
 
 import pytest
 
+from tests.cdi_disc import BLOCK, ROOT_BLOCK, Disc, Sector, directory, directory_record, disc_label
 lazy from frit.core.formats.philips import CD_I, CDiCCD, CDiCHD, CDiCUE, CDiDisc, CDiMDS, CDiNRG, CDiTOC
 lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from frit.core.rom.base import ROMFSFile
+lazy from frit.core.rom.fs.cdifs import CDiFSImage
 lazy from frit.core.rom.optical.base import OpticalMedia
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.core.rom.optical.chd.builder import build_v5_uncompressed, cht2
@@ -32,47 +26,18 @@ if TYPE_CHECKING:
     from pathlib import Path
     from typing import Final
 
-BLOCK: Final = 0x800
-SYNC: Final = b'\x00' + b'\xff' * 10 + b'\x00'
-#: Subheader of Disc Label sectors: file and channel numbers and coding information zero, and the EOR and data bits
-#: set in the submode byte, recorded twice.
-SUBHEADER: Final = bytes((0, 0, 0x09, 0)) * 2
-
-
-def disc_label(
-    *,
-    record_type: int = 1,
-    standard_id: bytes = b'CD-I ',
-    version: int = 1,
-    system_id: bytes = b'CD-RTOS',
-    volume_id: bytes = b'EXAMPLE DISC',
-    application: bytes = b'/CDI_APP',
-) -> bytes:
-    '''A File Structure Volume Descriptor record of a Disc Label.'''
-    label = bytearray(BLOCK)
-    label[0] = record_type
-    label[0x01:0x06] = standard_id
-    label[0x06] = version
-    label[0x08:0x28] = system_id.ljust(32, b' ')
-    label[0x28:0x48] = volume_id.ljust(32, b' ')
-    label[0x23e:0x2be] = application.ljust(128, b' ')
-    return bytes(label)
-
 
 def user_data(label: bytes | None = None) -> list[bytes]:
-    '''The user data of the sectors of track 1: 16 empty blocks, the Disc Label, and its Terminator record.'''
-    terminator = bytes((0xff,)) + b'CD-I ' + bytes((1,)) + bytes(BLOCK - 7)
-    return [bytes(BLOCK)] * 16 + [disc_label() if label is None else label, terminator]
+    '''The user data of the sectors of a disc holding a file `README` in its root directory, as Form 1 sectors.'''
+    root = directory(ROOT_BLOCK, ROOT_BLOCK, BLOCK, (directory_record(b'README', 20, 6),))
+    sectors = {ROOT_BLOCK: Sector(data=root), 20: Sector(data=b'hello\n')}
+    disc = Disc(sectors=sectors) if label is None else Disc(label=label, sectors=sectors)
+    return [sector.user_data() for sector in disc.all_sectors()]
 
 
 def raw_track(sectors: list[bytes]) -> bytes:
     '''Raw Mode 2 Form 1 sectors holding the given user data.'''
-    raw = b''
-    for lba, data in enumerate(sectors):
-        minutes, rest = divmod(lba + 150, 75 * 60)
-        msf = bytes(int(f'{value:02}', 16) for value in (minutes, *divmod(rest, 75)))
-        raw += SYNC + msf + b'\x02' + SUBHEADER + data + bytes(280)
-    return raw
+    return b''.join(Sector(data=data).raw(block) for block, data in enumerate(sectors))
 
 
 def write_cue(tmp_path: Path, track: bytes, mode: str = 'CDI/2352', *, name: str = 'disc') -> Path:
@@ -143,6 +108,11 @@ def test_disc(tmp_path: Path, suffix: str) -> None:
     assert rom.info['volume_label'] == 'EXAMPLE DISC'
     assert rom.info['application'] == '/CDI_APP'
     assert rom.info['data_track'] == 1
+    assert isinstance(rom['fs0'], CDiFSImage)
+    assert rom['fs0'].name == 'EXAMPLE DISC'
+    readme = rom['fs0'].children['README']
+    assert isinstance(readme, ROMFSFile)
+    assert readme.read() == b'hello\n'
     assert rom.disc_regions == {'whole_disc': (rom['track01'],)}
     assert rom.hashes['retroachievements_hash'] == 'Not Supported'
     assert rom.hashes.components['track01']['md5'] == hashlib.md5(track, usedforsecurity=False).hexdigest()
@@ -164,6 +134,13 @@ def test_cue_cooked(tmp_path: Path) -> None:
     path = write_cue(tmp_path, b''.join(user_data()), 'MODE2/2048')
     assert CDiCUE.file_match(path) is FormatMatch.FULL_MATCH
     assert CDiCUE(path).volume_label == 'EXAMPLE DISC'
+
+
+def test_unreadable_filesystem(tmp_path: Path) -> None:
+    '''Discs whose Path Table cannot be used are identified, without a filesystem.'''
+    path = write_cue(tmp_path, raw_track(user_data(disc_label(path_table_size=0))))
+    assert CDiCUE.file_match(path) is FormatMatch.FULL_MATCH
+    assert 'fs0' not in CDiCUE(path)
 
 
 def test_coded_character_set_descriptor(tmp_path: Path) -> None:

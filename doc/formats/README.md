@@ -300,12 +300,12 @@ case. For a chain of child images, place the whole chain together. Conversions t
 | [Nintendo Wii Optical Disk image in WIA format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-wia-format) | ✅ | ✅ | ❌ | ✅ | ✅ |
 | [Nintendo Wii U disc image in WUD format](./UNSUPPORTED.md#nintendo-wii-u-disc-image-in-wud-format) | ❌ | ❌ | ❌ | — | — |
 | [Nintendo Wii U disc image in WUX format](./UNSUPPORTED.md#nintendo-wii-u-disc-image-in-wux-format) | ❌ | ❌ | ❌ | — | — |
-| [Philips CD-i disc image in BIN/CUE format](./rom/philips.md#philips-cd-i-disc-image-in-bincue-format) | ✅ | ✅ | ✅ | ❌ | ❌ |
-| [Philips CD-i disc image in cdrdao TOC format](./rom/philips.md#philips-cd-i-disc-image-in-cdrdao-toc-format) | ⚠️ | ⚠️ | ❌ | ❌ | ❌ |
-| [Philips CD-i disc image in CHD format](./rom/philips.md#philips-cd-i-disc-image-in-chd-format) | ⚠️ | ⚠️ | ⚠️ | ❌ | ❌ |
-| [Philips CD-i disc image in CloneCD format](./rom/philips.md#philips-cd-i-disc-image-in-clonecd-format) | ✅ | ✅ | ❌ | ❌ | ❌ |
-| [Philips CD-i disc image in MDS/MDF format](./rom/philips.md#philips-cd-i-disc-image-in-mdsmdf-format) | ⚠️ | ⚠️ | ❌ | ❌ | ❌ |
-| [Philips CD-i disc image in Nero NRG format](./rom/philips.md#philips-cd-i-disc-image-in-nero-nrg-format) | ✅ | ✅ | ❌ | ❌ | ❌ |
+| [Philips CD-i disc image in BIN/CUE format](./rom/philips.md#philips-cd-i-disc-image-in-bincue-format) | ✅ | ✅ | ✅ | ⚠️ | ❌ |
+| [Philips CD-i disc image in cdrdao TOC format](./rom/philips.md#philips-cd-i-disc-image-in-cdrdao-toc-format) | ⚠️ | ⚠️ | ❌ | ⚠️ | ❌ |
+| [Philips CD-i disc image in CHD format](./rom/philips.md#philips-cd-i-disc-image-in-chd-format) | ⚠️ | ⚠️ | ⚠️ | ⚠️ | ❌ |
+| [Philips CD-i disc image in CloneCD format](./rom/philips.md#philips-cd-i-disc-image-in-clonecd-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
+| [Philips CD-i disc image in MDS/MDF format](./rom/philips.md#philips-cd-i-disc-image-in-mdsmdf-format) | ⚠️ | ⚠️ | ❌ | ⚠️ | ❌ |
+| [Philips CD-i disc image in Nero NRG format](./rom/philips.md#philips-cd-i-disc-image-in-nero-nrg-format) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
 | [Photo CD Disc Image (BIN/CUE)](./rom/media.md#photo-cd-disc-image-bincue) | ✅ | ✅ | ✅ | ✅ | ❌ |
 | [Photo CD Disc Image (cdrdao TOC)](./rom/media.md#photo-cd-disc-image-cdrdao-toc) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
 | [Photo CD Disc Image (CHD)](./rom/media.md#photo-cd-disc-image-chd) | ⚠️ | ⚠️ | ⚠️ | ✅ | ❌ |
