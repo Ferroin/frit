@@ -31,8 +31,9 @@ LOADERS: Final[tuple[tuple[str, Callable[[str], object]], ...]] = (
     ('json', json.loads),
 )
 
-#: Dumped value of the `exclude-formats` key when no formats are excluded.
+#: Dumped value of the `concurrency` key with its default values.
 DEFAULT_CONCURRENCY_DUMP: Final = {'readers': -1, 'workers': -1}
+#: Dumped value of the `exclude-formats` key when no formats are excluded.
 NO_EXCLUDES: Final[dict[str, list[str]]] = {'rom': [], 'patch': [], 'container': [], 'dat': []}
 DEFAULT_LIMITS_DUMP: Final[dict[str, dict[str, int]]] = {
     'patch': {
