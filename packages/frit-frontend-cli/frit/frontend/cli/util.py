@@ -66,17 +66,22 @@ def new_output(path: Path) -> Generator[IO[bytes], None, None]:
     try:
         with temporary:
             yield temporary.file
-        try:
-            os.link(temporary.name, path)
-        except FileExistsError as error:
-            raise click.ClickException(f'Output already exists: {path}') from error
-        except OSError:
-            _publish_without_link(temporary.name, path)
+        publish_new_output(temporary.name, path)
     finally:
         try:
             os.unlink(temporary.name)
         except FileNotFoundError:
             pass
+
+
+def publish_new_output(temporary: str, path: Path) -> None:
+    '''Publish a completed temporary file on the same filesystem without replacing an existing file.'''
+    try:
+        os.link(temporary, path)
+    except FileExistsError as error:
+        raise click.ClickException(f'Output already exists: {path}') from error
+    except OSError:
+        _publish_without_link(temporary, path)
 
 
 def _publish_without_link(temporary: str, path: Path) -> None:

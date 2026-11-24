@@ -363,6 +363,8 @@ def test_exclude_patch_formats_option(path: tuple[str, ...]) -> None:
     ('rom', 'format', 'detect'),
     ('patch', 'auto', 'list'),
     ('patch', 'auto', 'apply'),
+    ('container', 'convert'),
+    ('container', 'extract'),
     ('container', 'format', 'detect'),
     ('container', 'info'),
 ))

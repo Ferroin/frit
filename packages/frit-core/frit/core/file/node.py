@@ -28,7 +28,7 @@ lazy from ..registry import CONTAINER_REGISTRY
 lazy from ..util import PathFingerprint, copy_file_data, path_fingerprint, record_path_dependency
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Collection, Generator, Mapping, Sequence
+    from collections.abc import Callable, Collection, Generator, Iterable, Mapping, Sequence
 
     from . import FileObjectInfo
     from ..types.file import ROBinary, ROBinaryFile, WRBinary, WRBinaryFile
@@ -527,7 +527,7 @@ class WritableCompressedFile(
            If the source is a CompressedFile, then the contents of that
            CompressedFile will be used to create the new CompressedFile.
 
-           If the source is an Archive with a single member, a
+           If the source is an Archive with a single file, a
            CompressedFile will be created from the contents of that
            archive.
 
@@ -545,10 +545,11 @@ class WritableCompressedFile(
 
         match source:
             case Archive():
-                if len(source.members) != 1:
+                members = source.file_members
+                if len(members) != 1:
                     raise ValueError('A source archive must contain exactly one member.')
 
-                name = source.members[0]
+                name = members[0]
 
                 with source.open_member(name) as src:
                     ret = cls._create_from_stream(src, target, name)
@@ -726,6 +727,11 @@ class Archive(
 
            Directory entries MUST end with a slash.'''
 
+    @property
+    def file_members(self: Self) -> tuple[str, ...]:
+        '''The archive member names excluding directory entries.'''
+        return tuple(member for member in self.members if not member.endswith(('/', os.path.sep)))
+
     @abstractmethod
     def open_member(self: Self, member: str) -> ROBinaryFile:
         '''Open an archive member as a read-only file.'''
@@ -740,6 +746,23 @@ class Archive(
         if isinstance(target, Node):
             target = target.path
 
+        self._extract_members(target, ((member, member) for member in self.members))
+
+    def extract_directory(self: Self, directory: Path, target: Path) -> None:
+        '''Extract the contents of the specified archive directory into target.
+
+           The directory is relative to the root of the archive. Its
+           descendants retain their paths relative to that directory.'''
+        members = [(member, Path(member)) for member in self.members if Path(member).is_relative_to(directory)]
+        if not any(path != directory or member.endswith(('/', os.path.sep)) for member, path in members):
+            raise ValueError(f'Directory {directory} does not exist in {self.path}')
+
+        self._extract_members(target, (
+            (member, str(path.relative_to(directory))) for member, path in members if path != directory
+        ))
+
+    def _extract_members(self: Self, target: Path, members: Iterable[tuple[str, str]]) -> None:
+        '''Extract pairs of source member names and relative destination names.'''
         if target.is_symlink() or target.is_junction():
             raise ValueError('Extraction directory must not be a link')
         target.mkdir(parents=True, exist_ok=True)
@@ -750,16 +773,16 @@ class Archive(
             flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
             root = os.open(target, flags)
             try:
-                for member in self.members:
-                    self._extract_confined_member(root, member, flags)
+                for member, destination in members:
+                    self._extract_confined_member(root, member, destination, flags)
             finally:
                 os.close(root)
             return
 
         # On hosts without directory-relative opens, reject existing links
         # in every component and create files exclusively.
-        for member in self.members:
-            parts = Path(clean_member_path(member)).parts
+        for member, destination in members:
+            parts = Path(clean_member_path(destination)).parts
             if not parts:
                 raise ValueError('Archive member has an empty destination')
             directory = member.endswith(('/', os.path.sep))
@@ -773,9 +796,9 @@ class Archive(
                 with (parent / parts[-1]).open('xb') as output:
                     self.extract_member(member, output)
 
-    def _extract_confined_member(self: Self, root: int, member: str, flags: int) -> None:
+    def _extract_confined_member(self: Self, root: int, member: str, destination: str, flags: int) -> None:
         '''Extract a member relative to an open directory without following links.'''
-        parts = Path(clean_member_path(member)).parts
+        parts = Path(clean_member_path(destination)).parts
         if not parts:
             raise ValueError('Archive member has an empty destination')
         directory = member.endswith(('/', os.path.sep))
@@ -845,6 +868,7 @@ class WritableArchive[AT](
            filled in.
 
            Internally this uses the _new_archive() and _new_member() methods.'''
+        target_path = target.resolve()
         archive = cls._new_archive(target, cls.check_flags(flags))
         completed = False
 
@@ -862,7 +886,7 @@ class WritableArchive[AT](
                         cls._new_member(archive, source.path.name, src)
                 case Directory():
                     for p in source.path.rglob('*'):
-                        if not p.is_file():
+                        if not p.is_file() or p.resolve() == target_path:
                             continue
 
                         with p.open('rb') as src:
@@ -877,7 +901,7 @@ class WritableArchive[AT](
                             cls._new_member(archive, source.name, src)
                     elif source.is_dir():
                         for p in source.rglob('*'):
-                            if not p.is_file():
+                            if not p.is_file() or p.resolve() == target_path:
                                 continue
 
                             with p.open('rb') as src:

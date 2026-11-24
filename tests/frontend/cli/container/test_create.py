@@ -1,0 +1,120 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Tests for the container creation and conversion commands.'''
+
+from typing import TYPE_CHECKING
+lazy import gzip
+
+lazy from zipfile import ZipFile
+
+import pytest
+
+lazy from click.testing import CliRunner
+
+lazy from frit.frontend.cli.core import CLI
+lazy from frit.frontend.cli.util import ExitStatus
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+
+def test_create_directory(tmp_path: Path) -> None:
+    '''Archive creation MUST use relative member paths and exclude its own output.'''
+    source = tmp_path / 'input'
+    (source / 'nested').mkdir(parents=True)
+    (source / 'nested' / 'sample.bin').write_bytes(b'bytes')
+    result = CliRunner().invoke(CLI, ('container', 'create', 'ZIP', str(source), str(source), '--flags', 'type=zip'))
+    assert result.exit_code == 0, result.output
+    assert result.stdout == ''
+    with ZipFile(source / 'input.zip') as archive:
+        assert archive.namelist() == ['nested/sample.bin']
+        assert archive.read('nested/sample.bin') == b'bytes'
+
+
+def test_create_file(zip_file: Path) -> None:
+    '''Creating from a file MUST preserve its bytes, even if the file is itself an archive.'''
+    output = zip_file.with_suffix('.gz')
+    result = CliRunner().invoke(CLI, ('container', 'create', 'gz', str(zip_file), str(output)))
+    assert result.exit_code == 0, result.output
+    assert gzip.decompress(output.read_bytes()) == zip_file.read_bytes()
+
+    result = CliRunner().invoke(CLI, ('container', 'create', 'gz', str(zip_file), str(output)))
+    assert result.exit_code != 0
+    assert 'Output already exists' in result.output
+    assert gzip.decompress(output.read_bytes()) == zip_file.read_bytes()
+
+
+@pytest.mark.parametrize(('fmt', 'flags', 'error'), (
+    ('gzip', (), 'requires an archive'),
+    ('tar', (), 'does not support container creation'),
+    ('zip', ('missing',), 'Unknown flag'),
+    ('zip', ('type=zip', 'type=zip'), 'given more than once'),
+    ('zip', ('type',), 'requires a value'),
+    ('zip', ('type=unknown',), 'must be one of'),
+))
+def test_create_errors(tmp_path: Path, fmt: str, flags: tuple[str, ...], error: str) -> None:
+    '''Invalid creation requests MUST fail without creating the output.'''
+    destination = tmp_path / 'output'
+    options = tuple(arg for flag in flags for arg in ('--flags', flag))
+    result = CliRunner().invoke(CLI, ('container', 'create', fmt, str(tmp_path), str(destination), *options))
+    assert result.exit_code != 0
+    assert error in result.output
+    assert not destination.exists()
+
+
+@pytest.mark.parametrize('count', (0, 1, 2))
+def test_convert_archive(tmp_path: Path, count: int) -> None:
+    '''Conversion to a compressed format MUST count only files in the source archive.'''
+    source = tmp_path / 'input.zip'
+    with ZipFile(source, 'w') as archive:
+        archive.writestr('dir/', b'')
+        for index in range(count):
+            archive.writestr(f'dir/file{index}', b'data')
+    output = tmp_path / 'output.gz'
+    result = CliRunner().invoke(CLI, ('container', 'convert', str(source), 'gz', str(output)))
+    if count == 1:
+        assert result.exit_code == 0, result.output
+        assert gzip.decompress(output.read_bytes()) == b'data'
+    else:
+        assert result.exit_code != 0
+        assert 'exactly one file' in result.output
+        assert not output.exists()
+
+
+def test_convert_to_archive(gzip_file: Path) -> None:
+    '''An explicit input format and a target creation flag MUST be honored.'''
+    source = gzip_file.rename(gzip_file.with_suffix('.data'))
+    output = source.with_suffix('.zip')
+    result = CliRunner().invoke(CLI, (
+        'container', 'convert', '--source-format', 'gzip', str(source), 'zip', str(output), '--flag', 'type=zip',
+    ))
+    assert result.exit_code == 0, result.output
+    with ZipFile(output) as archive:
+        assert archive.read('game.bin') == b'data'
+
+
+def test_convert_between_archives(tmp_path: Path) -> None:
+    '''Archive-to-archive conversion MUST keep files and directory entries.'''
+    source = tmp_path / 'input.data'
+    with ZipFile(source, 'w') as archive:
+        archive.writestr('empty/', b'')
+        archive.writestr('a', b'first')
+        archive.writestr('nested/b', b'second')
+    output = tmp_path / 'output.zip'
+    result = CliRunner().invoke(CLI, (
+        'container', 'convert', '--input-format', 'zip', str(source), 'zip', str(output), '--flags', 'type=zip',
+    ))
+    assert result.exit_code == 0, result.output
+    with ZipFile(output) as archive:
+        assert set(archive.namelist()) == {'empty/', 'a', 'nested/b'}
+        assert archive.read('a') == b'first'
+        assert archive.read('nested/b') == b'second'
+
+
+def test_convert_exclude_format(zip_file: Path) -> None:
+    '''Excluded source formats MUST be omitted from autodetection.'''
+    result = CliRunner().invoke(CLI, (
+        'container', 'convert', str(zip_file), 'gz', str(zip_file.with_suffix('.gz')), '--exclude-container-formats', 'zip',
+    ))
+    assert result.exit_code == ExitStatus.AUTODETECTION_FAILED

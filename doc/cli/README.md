@@ -217,6 +217,9 @@ Arguments in capitals are values you supply; options are omitted here for readab
 | `patch convert FORMAT INPUTFILE PATCHFILE OUTPUTFILE` | Convert a patch for the given input into a new patch file. |
 | `patch auto list INPUTFILE` | List discovered patches in application order. |
 | `patch auto apply INPUTFILE OUTPUTFILE` | Apply discovered patches to a new output; fail if none can be applied. |
+| `container create FORMAT INPUT OUTPUT` | Create a container from a file or directory. |
+| `container extract INPUT OUTPUT` | Extract a container, an archive member, or an archive directory. |
+| `container convert INPUTFILE OUTPUTFORMAT OUTPUTFILE` | Convert a container to another format. |
 | `container format list` | List container format IDs; `--aliases` includes aliases. |
 | `container format info FORMAT_ID` | Describe a container format. |
 | `container format detect CONTAINERFILE` | Detect container formats. |
@@ -260,6 +263,28 @@ GameCube and Wii ISO targets write the decoded disc image. Wii NFS output marks 
 Multi-disc PlayStation PBP images cannot be written to a single CUE sheet or ISO.
 
 See the [filesystem guide](rom-fs.md) for virtual paths, extraction examples, metadata, copy behavior, and mounting.
+
+## Container commands
+
+Use `frit container format list --aliases` to list format IDs and aliases. The `create` and `convert` commands
+accept repeatable `--flags NAME[=VALUE]` options. Run `frit container format info FORMAT` for the target format's
+creation flags.
+
+`frit container create zip assets assets.zip --flags type=zip` archives the files under `assets` using paths relative
+to that directory. Directory inputs require an archive format. If the output is an existing directory, the container
+is named after the input with the format's extension appended.
+
+`frit container convert game.zip gzip game.bin.gz` writes the contents of a single-file archive as a compressed file.
+Conversion to a compressed-file format requires exactly one file in the source archive. Use `--input-format`
+(or `--source-format`) to specify the source container format.
+
+`frit container extract assets.zip images` extracts the whole archive.
+`frit container extract assets.zip/sprites images` extracts the contents of `sprites` into `images`, preserving
+the paths inside that subdirectory. To extract just one file, use a path such as `assets.zip/sprites/player.png`
+and supply a destination filename or an existing directory. Compressed files can likewise be extracted to a
+filename or an existing directory. Use `--format` to specify the container format.
+
+These commands leave existing output files intact.
 
 ## DAT cache
 
