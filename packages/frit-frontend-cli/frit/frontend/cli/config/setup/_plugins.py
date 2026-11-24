@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Discovery and description of the plugin modules and plugins that can be configured with `config setup`.
+'''Discovery and description of plugin modules for `plugins` and `config setup`.
 
 Plugin modules are imported to describe them, but their plugins are not initialized or loaded, so describing them has no
 effect on the plugin manager.
@@ -37,6 +37,8 @@ class PluginDescription:
     options: tuple[Option, ...]
     #: Configuration dataclass of the plugin, or `None` if it does not accept configuration.
     config: type | None
+    #: Options needed for particular functionality, keyed by option name.
+    config_requirements: frozendict[str, str]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -55,18 +57,20 @@ class ModuleDescription:
     error: str | None = None
 
 
-def _describe_plugin(plugin_id: str, plugin: type) -> PluginDescription:
+def _describe_plugin(plugin_id: str, plugin: type, *, include_options: bool) -> PluginDescription:
     meta = getattr(plugin, 'META', None)
     config = getattr(meta, 'config', None)
     return PluginDescription(
         plugin_id=plugin_id,
         name=str(getattr(meta, 'name', plugin_id)),
-        options=() if config is None else dataclass_options(config, hide_secrets=not issubclass(plugin, FormatPlugin)),
+        options=dataclass_options(config, hide_secrets=not issubclass(plugin, FormatPlugin))
+        if include_options and config is not None else (),
         config=config,
+        config_requirements=getattr(meta, 'config_requirements', frozendict()),
     )
 
 
-def describe_module(module: str, *, available: bool = False) -> ModuleDescription:
+def describe_module(module: str, *, available: bool = False, include_options: bool = True) -> ModuleDescription:
     '''Import the plugin module `module` and describe it, recording why it is not usable instead if it cannot be imported.'''
     try:
         ref = importlib.import_module(module)
@@ -82,15 +86,19 @@ def describe_module(module: str, *, available: bool = False) -> ModuleDescriptio
         name=str(ref.FRIT_PLUGIN_MODULE_NAME),
         version=str(ref.FRIT_PLUGIN_VERSION),
         available=available,
-        plugins=frozendict({pid: _describe_plugin(pid, cls) for pid, cls in ref.FRIT_PLUGINS.items() if isinstance(pid, str)}),
+        plugins=frozendict({
+            pid: _describe_plugin(pid, cls, include_options=include_options)
+            for pid, cls in ref.FRIT_PLUGINS.items() if isinstance(pid, str)
+        }),
     )
 
 
-def describe_modules(configured: Iterable[str] = ()) -> dict[str, ModuleDescription]:
+def describe_modules(configured: Iterable[str] = (), *, include_options: bool = True) -> dict[str, ModuleDescription]:
     '''Describe the plugin modules that are loaded by default, advertised by installed distributions, or `configured`.
 
     Modules are returned in the order `frit.config.load_plugin_modules()` considers them, except that the `configured`
-    modules that are not otherwise available come last.
+    modules that are not otherwise available come last. Pass `include_options=False` to read plugin metadata without
+    evaluating configuration dataclass defaults and annotations.
     '''
     for package, provider in _DEFAULT_MODULE_PROVIDERS.items():
         if importlib.util.find_spec(package) is not None:
@@ -98,7 +106,7 @@ def describe_modules(configured: Iterable[str] = ()) -> dict[str, ModuleDescript
 
     available = dict.fromkeys((*PLUGIN_MANAGER.default_modules, *discover_plugin_modules()))
     return {
-        module: describe_module(module, available=module in available)
+        module: describe_module(module, available=module in available, include_options=include_options)
         for module in dict.fromkeys((*available, *configured))
     }
 

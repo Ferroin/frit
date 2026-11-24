@@ -207,6 +207,7 @@ Arguments in capitals are values you supply; options are omitted here for readab
 | Command | Purpose |
 | --- | --- |
 | `version` | Print the installed version. |
+| `plugins` | List plugins, their versions, and the status of options needed for particular features. |
 | `mcp` | Start the MCP server (when `frit.frontend.mcp` is installed). |
 | `rom format list` | List ROM format IDs; `--aliases` includes aliases. |
 | `rom format info FORMAT_ID` | Describe a ROM format. |
@@ -278,6 +279,16 @@ GameCube and Wii ISO targets write the decoded disc image. Wii NFS output marks 
 Multi-disc PlayStation PBP images cannot be written to a single CUE sheet or ISO.
 
 See the [filesystem guide](rom-fs.md) for virtual paths, extraction examples, metadata, copy behavior, and mounting.
+
+## Plugin status
+
+Run `frit plugins` to list built-in modules, modules advertised by installed distributions, and modules named in the
+configuration. Each module shows the version shared by its plugins. Enabled and disabled status reflect the effective
+[plugin configuration](../CONFIG.md#plugins). If FRIT cannot inspect a module, its entry includes the error.
+
+For each option a plugin declares as necessary for a feature, the report describes the feature and shows whether the
+option was specified. An explicit value, including `null`, is marked `specified`. Use
+`frit --output-format json plugins` to read the report in a script.
 
 ## Container commands
 

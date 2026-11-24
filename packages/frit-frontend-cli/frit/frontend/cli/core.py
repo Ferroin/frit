@@ -175,6 +175,9 @@ def cb(
                 raise
             raise _log_file_error(ctx, f'Cannot open log file {log_file}: {e.__cause__}') from e
 
+    if ctx.invoked_subcommand == 'plugins':
+        return
+
     # Plugins are loaded once logging is configured, so that messages from loading them are handled, and before the
     # parameters of the subcommand are processed, so that format IDs provided by plugins are accepted.
     try:
@@ -195,6 +198,7 @@ CLI: Final = _RootGroup(
         **({'dat': 'frit.frontend.cli.dat.DAT'} if importlib.util.find_spec('frit.dat') is not None else {}),
         **({_MCP_COMMAND: 'frit.frontend.mcp.cli.main'} if importlib.util.find_spec('frit.frontend.mcp') is not None else {}),
         'patch': 'frit.frontend.cli.patch.PATCH',
+        'plugins': 'frit.frontend.cli.plugins.plugins',
         'rom': 'frit.frontend.cli.rom.ROM',
         'lr': 'frit.frontend.cli.lr.LR',
         'ra': 'frit.frontend.cli.ra.RA',

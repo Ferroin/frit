@@ -203,10 +203,10 @@ def test_logging_other_errors(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_lazy_commands() -> None:
-    '''The top-level group MUST provide the config, container, patch, rom, and version commands.'''
+    '''The top-level group MUST list its commands.'''
     result = CliRunner().invoke(CLI, ('help',))
     assert result.exit_code == 0, result.output
-    for name in ('config', 'container', 'help', 'patch', 'rom', 'version'):
+    for name in ('config', 'container', 'help', 'patch', 'plugins', 'rom', 'version'):
         assert f'\n  {name} ' in result.output
 
 
