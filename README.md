@@ -9,7 +9,7 @@ FRIT’s ‘core’ feature is that it can determine what type of ROM a file is 
 database to tell it. It does this by actually parsing the structure of the ROM files, falling back to heuristic analysis
 of the file when internal structures aren’t available. This works pretty reliably for a majority of supported file
 formats, and the required parsing allows for some interesting functionality such as identifying what the ROM itself
-thinks it is.
+thinks it is, and even directly accessing filesystems within ROMs.
 
 ## Features
 
@@ -21,9 +21,13 @@ thinks it is.
   playlists).
 - Mostly transparent handling of archive files and compressed ROMs, with libretro-style path handling (such as
   `archive.zip#rom.bin` to indicate `rom.bin` within `archive.zip`).
+- Support for creation, conversion, and extraction of a variety of archive and compression formats in ways that
+  they would normally be used for ROMs.
 - Support for applying a number of common patch formats to ROM files.
 - Support for creation, conversion, and verification of some common patch formats.
 - Support for softpatching of ROM files, including libretro-style automatic softpatching.
+- Support for accessing files within embedded filesystems in ROM formats that embed filesystems (it's like ninfs,
+  chdmounter, or fuse-wiiu, but for a much wider variety of formats).
 
 See the [list of supported ROM, patch, container, and DAT formats](./doc/formats/README.md).
 
@@ -37,7 +41,7 @@ FRIT is split into multiple packages that share the `frit` namespace and a singl
   depends on `frit-core` and `frit-config`.
 - [`frit-config`](./packages/frit-config/) provides the `frit.config` Python package, which handles configuration
   parsing for the command-line tool and future frontends, and depends on `frit-core`.
-- [`frit-dat`](./packages/frit-dat/) provides the `frit.dat` Python package, which will handle parsing DAT files and
+- [`frit-dat`](./packages/frit-dat/) provides the `frit.dat` Python package, which handles parsing DAT files and
   matching ROMs against DAT files and other data sources, and depends on `frit-core`. It is an optional dependency of
   `frit-core`, `frit-frontend-cli`, and `frit-frontend-mcp`, installed through their `dat` extras.
 - [`frit-native-archive`](./packages/frit-native-archive/) provides the `frit.native.archive` Python package, an
