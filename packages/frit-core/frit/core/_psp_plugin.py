@@ -54,6 +54,10 @@ class PSPPlugin(
     FormatPlugin[PSPPluginConfig],
     name='Built-in sony psp ROM formats',
     config=PSPPluginConfig,
+    config_requirements=frozendict.fromkeys(
+        ('kirk_38', 'kirk_39', 'kirk_63', 'amctrl_1cd4', 'amctrl_1ce4', 'amctrl_1cf4'),
+        'Decrypting fixed-key NPUMDIMG archives inside PSP PBP disc images requires all six KIRK and AMCTRL keys.',
+    ),
     kind=PluginKind.ROM,
     registry=lambda: FORMAT_REGISTRY,
     modules=('frit.core.formats.sony.psp',),

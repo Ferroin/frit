@@ -1951,6 +1951,20 @@ def test_builtin_plugin_options(monkeypatch: pytest.MonkeyPatch) -> None:
     assert {pid: get() for pid, get in observed.items()} == global_values
 
 
+@pytest.mark.parametrize(('plugin_id', 'options'), (
+    ('nintendo_wii', ('wii_common_key', 'wii_korean_common_key', 'vwii_common_key')),
+    ('sony_psp', ('kirk_38', 'kirk_39', 'kirk_63', 'amctrl_1cd4', 'amctrl_1ce4', 'amctrl_1cf4')),
+))
+def test_encryption_key_requirements(manager: PluginManager, plugin_id: str, options: tuple[str, ...]) -> None:
+    '''Built-in Wii and PSP plugins MUST report exactly their encryption key options as requirements.'''
+    manager.load_plugin_module('frit.core.formats', config={plugin_id: {options[0]: None}})
+    info = next(info for info in manager.plugins() if info.plugin_id == plugin_id)
+
+    assert info.config_requirements.keys() == set(options)
+    assert info.config_requirements[options[0]].specified
+    assert all(not info.config_requirements[option].specified for option in options[1:])
+
+
 def test_psp_plugin_invalid_keys(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
     '''Incomplete PSP NPDRM key material MUST be logged and ignored when the plugin is loaded.'''
     from frit.core._psp_plugin import npdrm_keys

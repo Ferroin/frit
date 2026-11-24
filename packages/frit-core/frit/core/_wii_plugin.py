@@ -57,6 +57,11 @@ class WiiPlugin(
     FormatPlugin[WiiPluginConfig],
     name='Built-in nintendo wii ROM formats',
     config=WiiPluginConfig,
+    config_requirements=frozendict({
+        'wii_common_key': 'The Wii common key unlocks encrypted Wii disc partitions and WAD content with ticket key index 0.',
+        'wii_korean_common_key': 'The Korean Wii common key is required to decrypt WAD content with ticket key index 1.',
+        'vwii_common_key': 'The vWii common key is required to decrypt WAD content with ticket key index 2.',
+    }),
     kind=PluginKind.ROM,
     registry=lambda: FORMAT_REGISTRY,
     modules=('frit.core.formats.nintendo.wii',),
