@@ -121,7 +121,7 @@ package.
 | `native/cmake/` | CMake modules that build the shared vendored libraries and Cython extension modules, and build files for vendored libraries that lack a usable one |
 | `native/vendor/` | Git submodules pinning the third-party libraries that are shared between `frit.native` distributions |
 | `tests/` | Test suite shared by all distributions: `tests/core/` for `frit.core`, `tests/frontend/cli/` for `frit.frontend.cli`, `tests/frontend/mcp/` for `frit.frontend.mcp`, `tests/native/` for `frit.native` |
-| `doc/` | User-facing documentation (see [User documentation](#user-documentation)) |
+| `doc/` | Documentation outside of the Python code (see [Documentation](#documentation)) |
 | `.github/labels.yml`, `.github/labeler.yml` | Automatic labeling configuration |
 | `.agents/skills/` | Agent skills shared by all coding agents, one directory per skill |
 | `.claude/skills/` | Symbolic links to the skills in `.agents/skills/`, for agents that only look there |
@@ -169,7 +169,6 @@ package.
   `frit-core` on a `frit.native` distribution MUST be on exactly that version and MUST be an optional extra.
 - Submodules MUST be initialized (`git submodule update --init --recursive`) before the development environment is
   created.
-- Documentation for developer-facing APIs is located in docstrings and comments in the Python code.
 - Project skills MUST be discoverable from the repository root by Claude Code, Codex, Antigravity, and GitHub Copilot.
   Each skill MUST be stored in `.agents/skills/<name>/SKILL.md` for Codex, Antigravity, and GitHub Copilot, with `<name>`
   matching the skill's `name` field. For Claude Code, each skill MUST have a tracked relative symbolic link at
@@ -177,23 +176,51 @@ package.
   Paths in a skill MUST be relative to the repository root or the skill directory,
   never through `.claude/skills/`.
 
-## User documentation
+## Documentation
 
-- User-facing documentation MUST be kept in `doc/`, split between the following files by topic:
-  - `doc/CONFIG.md`: how configuration files are found and loaded, and every configuration option, including the options
-    of the `cli` and `mcp` sections. Configuration options MUST NOT be described in detail in other documents, which
-    SHOULD link to `doc/CONFIG.md` instead.
-  - `doc/PLUGINS.md`: high-level information about plugins and the list of built-in plugin modules and plugins. How
-    plugins are configured MUST be described in `doc/CONFIG.md`, and `doc/PLUGINS.md` MUST link to it instead.
-  - `doc/cli/README.md` and the other files in `doc/cli/`: usage of `frit.frontend.cli`.
-  - `doc/mcp/README.md` and the other files in `doc/mcp/`: usage of `frit.frontend.mcp`.
+- Documentation MUST be grouped into the following categories, each with the primary sources and target audience given:
+  - **Python Developer Documentation**: for developers using or developing FRIT as a Python module. The primary source
+    is the module, class, and function docstrings and the comments in the Python code. It MUST be written for a
+    competent Python developer who does not necessarily know the concepts specific to FRIT.
+  - **Plugin Developer Documentation**: for developers writing plugins. The primary source is
+    `doc/PLUGIN_DEVELOPMENT.md`. It MUST be written for a competent Python developer who does not necessarily know the
+    concepts specific to FRIT.
+  - **CLI User Documentation**: for end users of `frit.frontend.cli`. The primary sources are the help text exposed by
+    Click and the documents in `doc/user/cli/`. It MUST be written for a reader who is not an experienced developer.
+  - **MCP User Documentation**: for end users of `frit.frontend.mcp`. The primary sources are the in-band
+    documentation provided by the MCP server itself and the documents in `doc/user/mcp/`. The in-band documentation
+    MUST be written for consumption by AI agents. The documents in `doc/user/mcp/` MUST be written for a reasonably
+    experienced developer who is used to working with MCP tooling but does not necessarily know the concepts specific
+    to FRIT.
+  - **Common Frontend Documentation**: for behavior common to all frontend interfaces. The primary sources are the
+    documents in `doc/user/` outside of `doc/user/cli/` and `doc/user/mcp/`. It MUST be written for a reader who is not
+    an experienced developer.
+  - **Common Documentation**: for behavior relevant to both end users and developers. The primary sources are the
+    documents in `doc/` outside of `doc/user/`, other than `doc/PLUGIN_DEVELOPMENT.md`. It MUST be written for a reader
+    who is not an experienced developer.
+- The documents outside of source code MUST be split between the following files by topic:
+  - `doc/user/CONFIG.md`: how configuration files are found and loaded, and every configuration option, including the
+    options of the `cli` and `mcp` sections. Configuration options MUST NOT be described in detail in other documents,
+    which SHOULD link to `doc/user/CONFIG.md` instead.
+  - `doc/user/PLUGINS.md`: high-level information about plugins and the list of built-in plugin modules and plugins.
+    How plugins are configured MUST be described in `doc/user/CONFIG.md`, and `doc/user/PLUGINS.md` MUST link to it
+    instead. How plugins are written MUST be described in `doc/PLUGIN_DEVELOPMENT.md`, and `doc/user/PLUGINS.md` MUST
+    link to it instead.
+  - `doc/PLUGIN_DEVELOPMENT.md`: how to write plugins and plugin modules. Details of the plugin API MUST be in the
+    docstrings of the code, and this document SHOULD link to or name them instead of repeating them.
+  - `doc/user/cli/README.md` and the other files in `doc/user/cli/`: usage of `frit.frontend.cli`.
+  - `doc/user/mcp/README.md` and the other files in `doc/user/mcp/`: usage of `frit.frontend.mcp`.
   - `doc/formats/`: the ROM, patch, container, and DAT formats FRIT supports or does not support, structured as
     described in `doc/formats/AGENTS.md`.
-- Any commit that makes a user-facing change MUST update the documents above that describe the changed behavior in the
-  same commit. This includes adding, removing, or changing configuration options, their defaults, or their semantics
-  (`doc/CONFIG.md`); adding, removing, or renaming built-in plugin modules or plugins, or changing how plugins are
-  found, loaded, or configured (`doc/PLUGINS.md` and, for configuration, `doc/CONFIG.md`); and changing commands,
-  options, tools, arguments, or output of a frontend (`doc/cli/` or `doc/mcp/`).
+  - `doc/packaging.md`: building standalone executables.
+- Documentation for developer-facing APIs MUST be in docstrings and comments in the Python code, not in separate files.
+- Any commit that makes a user-facing or developer-facing change MUST update the documents above that describe the
+  changed behavior in the same commit. This includes adding, removing, or changing configuration options, their
+  defaults, or their semantics (`doc/user/CONFIG.md`); adding, removing, or renaming built-in plugin modules or plugins,
+  or changing how plugins are found, loaded, or configured (`doc/user/PLUGINS.md` and, for configuration,
+  `doc/user/CONFIG.md`); changing the plugin API or how plugins are written (`doc/PLUGIN_DEVELOPMENT.md` and the
+  docstrings); changing commands, options, tools, arguments, or output of the CLI (`doc/user/cli/` and the Click help
+  text); and changing tools, arguments, or output of the MCP server (`doc/user/mcp/` and the in-band documentation).
 
 ## Licensing
 

@@ -1,6 +1,6 @@
 # `tar` plugin
 
-This format is provided by the `tar` plugin in the `frit.core.file.container` [plugin module](../../PLUGINS.md).
+This format is provided by the `tar` plugin in the `frit.core.file.container` [plugin module](../../user/PLUGINS.md).
 
 ## TAR
 

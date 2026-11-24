@@ -1,6 +1,6 @@
 # Nintendo ROM Formats
 
-These formats are provided by plugins in the `frit.core.formats` [plugin module](../../PLUGINS.md), with one section per
+These formats are provided by plugins in the `frit.core.formats` [plugin module](../../user/PLUGINS.md), with one section per
 plugin.
 
 Recognized top-level filesystems are exposed as `fs0`, `fs1`, and so on in ROM order, skipping unrecognized filesystems.
@@ -620,7 +620,7 @@ for the ISO format.
   `nintendo-wii-wbfs`, `nintendo-wii-wia`
 
 Validation inspects only the unencrypted portions of the disc (Wii magic word, partition table at `0x40000`, and region
-setting at `0x4E000`). With a [configured Wii Common Key](../../CONFIG.md#wii-common-key), encrypted partitions are
+setting at `0x4E000`). With a [configured Wii Common Key](../../user/CONFIG.md#wii-common-key), encrypted partitions are
 decrypted on the fly to expose their filesystems (`fsX` parts). Existing ROM objects retain their partition access when
 the configured key changes; reopen the ROM to apply it. Partitions of discs whose header disables encryption, or hashing
 and encryption, are read without the key.

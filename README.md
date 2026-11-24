@@ -54,14 +54,18 @@ FRIT requires Python 3.15 or newer.
 
 ## User Documentation
 
-- [CLI commands](doc/cli/README.md)
-- [MCP server and tools](doc/mcp/README.md)
-- [configuration](doc/CONFIG.md)
-- [plugins](doc/PLUGINS.md)
+- [CLI commands](doc/user/cli/README.md)
+- [MCP server and tools](doc/user/mcp/README.md)
+- [configuration](doc/user/CONFIG.md)
+- [plugins](doc/user/PLUGINS.md)
+- [supported formats](doc/formats/README.md)
 
 ## Developer Documentation
 
+- [Plugin development](doc/PLUGIN_DEVELOPMENT.md)
 - [Build a standalone executable with PEX](doc/packaging.md).
+
+Documentation for using FRIT as a Python module is in the docstrings of its modules, classes, and functions.
 
 ## Encrypted ROMs
 

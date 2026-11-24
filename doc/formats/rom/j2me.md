@@ -1,6 +1,6 @@
 # Java ME ROM Formats
 
-These formats are provided by the built-in `frit.core.formats` [plugin module](../../PLUGINS.md).
+These formats are provided by the built-in `frit.core.formats` [plugin module](../../user/PLUGINS.md).
 
 ## `j2me_midp` plugin
 

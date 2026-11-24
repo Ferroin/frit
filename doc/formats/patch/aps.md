@@ -1,6 +1,6 @@
 # `aps` plugin
 
-These formats are provided by the `aps` plugin in the `frit.core.file.patch` [plugin module](../../PLUGINS.md).
+These formats are provided by the `aps` plugin in the `frit.core.file.patch` [plugin module](../../user/PLUGINS.md).
 
 ## APS (GBA)
 

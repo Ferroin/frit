@@ -1,6 +1,6 @@
 # Generic Media Formats
 
-These formats are provided by plugins in the `frit.core.formats` [plugin module](../../PLUGINS.md), with one section per
+These formats are provided by plugins in the `frit.core.formats` [plugin module](../../user/PLUGINS.md), with one section per
 plugin.
 
 The optical disc image formats match at priority 500, after platform-specific formats and before fallback formats.

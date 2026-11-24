@@ -1,6 +1,6 @@
 # `clrmamepro` plugin
 
-This format is provided by the `clrmamepro` plugin in the `frit.dat.formats` [plugin module](../../PLUGINS.md).
+This format is provided by the `clrmamepro` plugin in the `frit.dat.formats` [plugin module](../../user/PLUGINS.md).
 
 ## ClrMamePro DAT file
 

@@ -1,0 +1,42 @@
+# Developing FRIT plugins
+
+This guide is for developers who want to add formats or filename parsers to FRIT from their own Python package. It
+assumes you are comfortable with Python packaging and dataclasses, but not that you know FRIT's concepts. For what
+plugins are and how users configure them, see the [plugin overview](user/PLUGINS.md) and the
+[configuration guide](user/CONFIG.md#plugins). For the formats FRIT already supports, see the
+[format catalog](formats/README.md).
+
+## Plugin modules
+
+A plugin module is an ordinary Python module that defines the following names:
+
+- `FRIT_PLUGINS`: a mapping of plugin IDs to plugin classes.
+- `FRIT_PLUGIN_API_VERSION`: the version of the plugin API that the module was written for.
+- `FRIT_PLUGIN_MODULE_NAME`: the display name of the module.
+- `FRIT_PLUGIN_VERSION`: the version of the module.
+
+Packages advertise plugin modules with entry points in the `frit.plugins` group, whose values are module names:
+
+```toml
+[project.entry-points."frit.plugins"]
+my-plugins = "my_package.frit_plugins"
+```
+
+Advertised modules are loaded automatically unless a user disables them in their configuration. Users can also load
+modules that are not advertised by listing them in the `plugins` configuration section.
+
+## The plugin API
+
+The plugin API is documented in the docstrings of `frit.core.plugin`, which are the authoritative reference for plugin
+base classes, the plugin lifecycle, dependencies between plugins, and how a plugin reports that it is unavailable.
+
+Plugins that accept configuration declare it as a dataclass. Describe each field for users with the `doc` argument of
+`dataclasses.field()`, which `frit config setup` shows when the plugin is configured.
+
+## Filename parsers
+
+Filename parser classes, their parsing hooks, and their registry are documented in `frit.core.file.naming`. Naming
+plugins use `PluginKind.NAMING`; parser modules list their `NameInfo` subclasses in `FORMATS` tuples for use with
+`FormatPlugin`. Parsers can use a regular expression or implement their own parsing mechanism. Importing a parser does
+not register it; plugins register parsers when loaded, and their registrations are removed on unloading or a failed
+load.

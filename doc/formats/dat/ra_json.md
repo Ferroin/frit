@@ -1,6 +1,6 @@
 # `ra_json` plugin
 
-This format is provided by the `ra_json` plugin in the `frit.dat.formats` [plugin module](../../PLUGINS.md).
+This format is provided by the `ra_json` plugin in the `frit.dat.formats` [plugin module](../../user/PLUGINS.md).
 
 ## RetroAchievements snapshot
 

@@ -1,6 +1,6 @@
 # `rup` plugin
 
-This format is provided by the `rup` plugin in the `frit.core.file.patch` [plugin module](../../PLUGINS.md).
+This format is provided by the `rup` plugin in the `frit.core.file.patch` [plugin module](../../user/PLUGINS.md).
 
 ## RUP / NINJA 2.0
 

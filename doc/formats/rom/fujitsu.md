@@ -1,6 +1,6 @@
 # Fujitsu ROM Formats
 
-These formats are provided by plugins in the `frit.core.formats` [plugin module](../../PLUGINS.md), with one section per
+These formats are provided by plugins in the `frit.core.formats` [plugin module](../../user/PLUGINS.md), with one section per
 plugin.
 
 Recognized top-level filesystems are exposed as `fs0`, `fs1`, and so on in ROM order, skipping unrecognized filesystems.

@@ -1,6 +1,6 @@
 # `logiqx` plugin
 
-This format is provided by the `logiqx` plugin in the `frit.dat.formats` [plugin module](../../PLUGINS.md).
+This format is provided by the `logiqx` plugin in the `frit.dat.formats` [plugin module](../../user/PLUGINS.md).
 
 ## Logiqx XML DAT file
 

@@ -1,6 +1,6 @@
 # `bps` plugin
 
-This format is provided by the `bps` plugin in the `frit.core.file.patch` [plugin module](../../PLUGINS.md).
+This format is provided by the `bps` plugin in the `frit.core.file.patch` [plugin module](../../user/PLUGINS.md).
 
 ## BPS
 

@@ -114,7 +114,7 @@ warning and ignored. ROM format exclusions filter autodetection, not the explici
 names use underscores, while configuration keys such as `exclude-formats` and `disabled-tools` use hyphens.
 
 See the [filesystem tools guide](rom-fs.md) for virtual paths and complete request/result examples,
-and the [format catalog](../formats/README.md) for supported data formats and limitations.
+and the [format catalog](../../formats/README.md) for supported data formats and limitations.
 
 ## Libretro
 

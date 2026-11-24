@@ -1,6 +1,6 @@
 # `pmsr` plugin
 
-This format is provided by the `pmsr` plugin in the `frit.core.file.patch` [plugin module](../../PLUGINS.md).
+This format is provided by the `pmsr` plugin in the `frit.core.file.patch` [plugin module](../../user/PLUGINS.md).
 
 ## Paper Mario Star Rod patch
 

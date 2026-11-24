@@ -1,6 +1,6 @@
 # `vcdiff` plugin
 
-This format is provided by the `vcdiff` plugin in the `frit.core.file.patch` [plugin module](../../PLUGINS.md).
+This format is provided by the `vcdiff` plugin in the `frit.core.file.patch` [plugin module](../../user/PLUGINS.md).
 
 ## VCDIFF / xdelta3
 

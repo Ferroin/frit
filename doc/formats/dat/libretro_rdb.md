@@ -1,6 +1,6 @@
 # `libretro_rdb` plugin
 
-This format is provided by the `libretro_rdb` plugin in the `frit.dat.formats` [plugin module](../../PLUGINS.md).
+This format is provided by the `libretro_rdb` plugin in the `frit.dat.formats` [plugin module](../../user/PLUGINS.md).
 
 ## libretro RDB database
 

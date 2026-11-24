@@ -1,6 +1,6 @@
 # `xdelta1` plugin
 
-This format is provided by the `xdelta1` plugin in the `frit.core.file.patch` [plugin module](../../PLUGINS.md).
+This format is provided by the `xdelta1` plugin in the `frit.core.file.patch` [plugin module](../../user/PLUGINS.md).
 
 ## xdelta 1
 

@@ -1,6 +1,6 @@
 # Arcade ROM Formats
 
-These formats are provided by the `frit.core.formats` [plugin module](../../PLUGINS.md).
+These formats are provided by the `frit.core.formats` [plugin module](../../user/PLUGINS.md).
 
 ## `arcade_arcade` plugin
 

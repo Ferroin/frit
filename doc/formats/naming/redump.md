@@ -1,6 +1,6 @@
 # `redump` plugin
 
-This format is provided by the `redump` plugin in the `frit.core.file.naming` [plugin module](../../PLUGINS.md).
+This format is provided by the `redump` plugin in the `frit.core.file.naming` [plugin module](../../user/PLUGINS.md).
 
 ## Redump naming convention
 

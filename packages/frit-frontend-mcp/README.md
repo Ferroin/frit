@@ -35,7 +35,7 @@ All three return a mapping with a `result` field:
 
 Missing paths, traversing a file as a directory, and malformed filesystem data return tool errors.
 `rom_fs_cat` rejects directories. Tools may be disabled individually through `mcp.disabled-tools`.
-See [ROM filesystem commands](../../doc/cli/rom-fs.md) for metadata and timestamp details.
+See [ROM filesystem commands](../../doc/user/cli/rom-fs.md) for metadata and timestamp details.
 
-See the [MCP user guide](../../doc/mcp/README.md) for setup and all tools, and the
-[filesystem tools guide](../../doc/mcp/rom-fs.md) for request and result examples.
+See the [MCP user guide](../../doc/user/mcp/README.md) for setup and all tools, and the
+[filesystem tools guide](../../doc/user/mcp/rom-fs.md) for request and result examples.

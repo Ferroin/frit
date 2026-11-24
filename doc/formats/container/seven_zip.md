@@ -1,6 +1,6 @@
 # `seven_zip` plugin
 
-This format is provided by the `seven_zip` plugin in the `frit.core.file.container` [plugin module](../../PLUGINS.md).
+This format is provided by the `seven_zip` plugin in the `frit.core.file.container` [plugin module](../../user/PLUGINS.md).
 
 ## 7-Zip
 

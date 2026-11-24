@@ -25,7 +25,7 @@ shut down, so don’t bug me about support for these.
 
 Recognized top-level filesystems are exposed as `fs0`, `fs1`, and so on in ROM order, skipping unrecognized filesystems.
 These parts alias existing filesystem parts; nested filesystems receive no separate parts. The
-[ROM filesystem commands](../cli/rom-fs.md) expose entry metadata and recorded timestamps from FAT, ISO 9660, UDF,
+[ROM filesystem commands](../user/cli/rom-fs.md) expose entry metadata and recorded timestamps from FAT, ISO 9660, UDF,
 ProDOS, and CP/M Plus.
 
 ROM formats supported by FRIT may be identified either by file extension or by the presence of one or more headers
@@ -53,7 +53,7 @@ entry is empty when the name matches none of these conventions.
 
 Details of each format, including how it is identified, the file extensions it is matched by, and the data that is
 parsed from it, can be found by following the link for that format in the tables below. Supported formats are documented
-in a file per manufacturer under [`rom/`](./rom/), with a section per [plugin](../PLUGINS.md), and formats that are not
+in a file per manufacturer under [`rom/`](./rom/), with a section per [plugin](../user/PLUGINS.md), and formats that are not
 supported are documented in [UNSUPPORTED.md](./UNSUPPORTED.md#rom-formats). Formats that are not supported have no
 verification status.
 
@@ -685,7 +685,7 @@ Generation flags are set with `--flag NAME[=VALUE]` for `frit patch create` and 
 
 Loaded patches use a temporary copy of the patch data. Default resource limits allow 1 GiB each of patch and decoded
 payload, 8 GiB of output, 64 MiB of normalization input, one million records/container chunks, and 1 MiB per metadata
-field, and can be changed with the [`limits.patch`](../CONFIG.md#limits) configuration options. Patches or sources
+field, and can be changed with the [`limits.patch`](../user/CONFIG.md#limits) configuration options. Patches or sources
 exceeding an applicable limit are rejected before unbounded allocation or output.
 
 ## DAT Formats
@@ -717,7 +717,7 @@ matches no enabled parser has no filename metadata.
 Details of each format, including recognized fields and limitations, can be found by following its link in the table
 below. Each format is documented in [`naming/`](./naming/), in a file named after the plugin providing it. Naming
 conventions can overlap; parser selection and priority configuration are described in
-[Format priorities](../CONFIG.md#format-priorities).
+[Format priorities](../user/CONFIG.md#format-priorities).
 
 | Format | Supported |
 |:--- |:---:|

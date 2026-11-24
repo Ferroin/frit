@@ -1,6 +1,6 @@
 # `ips` plugin
 
-This format is provided by the `ips` plugin in the `frit.core.file.patch` [plugin module](../../PLUGINS.md).
+This format is provided by the `ips` plugin in the `frit.core.file.patch` [plugin module](../../user/PLUGINS.md).
 
 ## IPS / IPS32
 

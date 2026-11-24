@@ -1,6 +1,6 @@
 # `ups` plugin
 
-This format is provided by the `ups` plugin in the `frit.core.file.patch` [plugin module](../../PLUGINS.md).
+This format is provided by the `ups` plugin in the `frit.core.file.patch` [plugin module](../../user/PLUGINS.md).
 
 ## UPS
 

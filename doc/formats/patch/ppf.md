@@ -1,6 +1,6 @@
 # `ppf` plugin
 
-This format is provided by the `ppf` plugin in the `frit.core.file.patch` [plugin module](../../PLUGINS.md).
+This format is provided by the `ppf` plugin in the `frit.core.file.patch` [plugin module](../../user/PLUGINS.md).
 
 ## PPF 1.0, 2.0, and 3.0
 

@@ -1,6 +1,6 @@
 # `bzip2` plugin
 
-This format is provided by the `bzip2` plugin in the `frit.core.file.container` [plugin module](../../PLUGINS.md).
+This format is provided by the `bzip2` plugin in the `frit.core.file.container` [plugin module](../../user/PLUGINS.md).
 
 ## Bzip2
 

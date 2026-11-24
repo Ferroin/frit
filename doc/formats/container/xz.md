@@ -1,6 +1,6 @@
 # `xz` plugin
 
-This format is provided by the `xz` plugin in the `frit.core.file.container` [plugin module](../../PLUGINS.md).
+This format is provided by the `xz` plugin in the `frit.core.file.container` [plugin module](../../user/PLUGINS.md).
 
 ## XZ / LZMA
 

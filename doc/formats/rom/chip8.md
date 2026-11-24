@@ -1,6 +1,6 @@
 # CHIP-8 / S-CHIP / XO-CHIP ROM Formats
 
-These formats are provided by the built-in `frit.core.formats` [plugin module](../../PLUGINS.md).
+These formats are provided by the built-in `frit.core.formats` [plugin module](../../user/PLUGINS.md).
 
 ## `chip8_chip8` plugin
 

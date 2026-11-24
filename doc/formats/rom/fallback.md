@@ -1,6 +1,6 @@
 # Generic ROM Formats
 
-These formats are provided by plugins in the `frit.core.formats` [plugin module](../../PLUGINS.md), with one section per
+These formats are provided by plugins in the `frit.core.formats` [plugin module](../../user/PLUGINS.md), with one section per
 plugin.
 
 These formats match files in formats that are shared by ROM formats for several platforms, when the file does not match

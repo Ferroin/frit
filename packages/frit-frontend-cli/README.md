@@ -14,6 +14,6 @@ See the [project repository](https://github.com/Ferroin/frit/) for full document
 
 Use `frit rom fs ls`, `stat`, `cat`, and `cp` to inspect and extract embedded filesystems, and `frit rom fs mount` to
 mount them read-only, which requires the `mount` extra (`frit-frontend-cli[mount]`) on UNIX-like systems and Dokany 2.x
-on Windows. See [ROM filesystem commands](../../doc/cli/rom-fs.md) for path rules, output, copying, and mounting.
+on Windows. See [ROM filesystem commands](../../doc/user/cli/rom-fs.md) for path rules, output, copying, and mounting.
 
-See the [CLI user guide](../../doc/cli/README.md) for configuration, output formats, and the command reference.
+See the [CLI user guide](../../doc/user/cli/README.md) for configuration, output formats, and the command reference.

@@ -105,23 +105,8 @@ The plugins of `frit.core.formats` are:
 | Watara | `watara_supervision` |
 | Welback | `welback_megaduck` |
 
-See the [format catalog](formats/README.md) for the formats themselves.
+See the [format catalog](../formats/README.md) for the formats themselves.
 
 ## Writing plugins
 
-Plugin modules are ordinary Python modules that define a `FRIT_PLUGINS` mapping of plugin IDs to plugin classes, along
-with `FRIT_PLUGIN_API_VERSION`, `FRIT_PLUGIN_MODULE_NAME`, and `FRIT_PLUGIN_VERSION`. Packages advertise plugin modules
-with entry points in the `frit.plugins` group, whose values are module names:
-
-```toml
-[project.entry-points."frit.plugins"]
-my-plugins = "my_package.frit_plugins"
-```
-
-The plugin API itself is documented in the docstrings of `frit.core.plugin`. Plugins that accept configuration declare
-it as a dataclass, and should describe each of its fields for users with the `doc` argument of `dataclasses.field()`,
-which `frit config setup` shows when the plugin is configured. Filename parser classes, their parsing hooks, and
-their registry are documented in `frit.core.file.naming`. Naming plugins use `PluginKind.NAMING`; parser modules list
-their `NameInfo` subclasses in `FORMATS` tuples for use with `FormatPlugin`. Parsers can use a regular expression or
-implement their own parsing mechanism. Importing a parser does not register it; plugins register parsers when loaded,
-and their registrations are removed on unloading or a failed load.
+Developers who want to provide their own plugins should see the [plugin development guide](../PLUGIN_DEVELOPMENT.md).

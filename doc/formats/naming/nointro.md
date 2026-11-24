@@ -1,6 +1,6 @@
 # `nointro` plugin
 
-This format is provided by the `nointro` plugin in the `frit.core.file.naming` [plugin module](../../PLUGINS.md).
+This format is provided by the `nointro` plugin in the `frit.core.file.naming` [plugin module](../../user/PLUGINS.md).
 
 ## No-Intro naming convention
 

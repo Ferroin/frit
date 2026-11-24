@@ -1,6 +1,6 @@
 # `tosec` plugin
 
-This format is provided by the `tosec` plugin in the `frit.core.file.naming` [plugin module](../../PLUGINS.md).
+This format is provided by the `tosec` plugin in the `frit.core.file.naming` [plugin module](../../user/PLUGINS.md).
 
 ## TOSEC naming convention
 
