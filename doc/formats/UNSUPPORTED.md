@@ -8,6 +8,19 @@ Formats are grouped by kind and platform.
 
 ## ROM formats
 
+### 3DO Interactive Multiplayer
+
+#### 3DO Interactive Multiplayer disc image with cooked 2048-byte sectors
+
+- **Support Planned**: Yes
+- **File Extensions**: `.iso`, `.bin`
+
+A contiguous stream of 2048-byte Mode 1 user-data sectors. The Opera volume record starts at byte zero with
+`01 5A 5A 5A 5A 5A 01` and records the volume label, logical block geometry, and root-directory locations.
+
+[Opera standalone disc reader](https://github.com/libretro/opera-libretro/blob/e01f1dc83e325596b2d09e7f286b0219459433e6/retro_cdimage.c#L677),
+[rcheevos cooked ISO and BIN test fixtures](https://github.com/RetroAchievements/rcheevos/blob/094616b0eb2c29140ffc9732d32c2b49ac9d7f8b/test/hash/hash_data.c#L121)
+
 ### Acorn BBC Micro / Master / Electron
 
 #### Acorn BBC Micro / Master sideways ROM dump
@@ -590,6 +603,16 @@ records.
 
 [VICE file formats specification](https://vice-emu.sourceforge.io/vice_17.html)
 
+#### Commodore 1541 GCR disk image in NIB format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.nib`
+
+A 256-byte header starts with `MNIB-1541-RAW` and records the version, followed at offset `0x10` by pairs of
+half-track numbers and density flags. Each pair describes one 8192-byte raw GCR track capture after the header.
+
+[nibtools NIB reader and writer](https://github.com/OpenCBM/nibtools/blob/91344e0ee357780a90ad7fe3a0a0721a2e11f265/fileio.c#L430)
+
 #### Commodore 1571 disk image in D71 format
 
 - **Support Planned**: Yes
@@ -1094,6 +1117,19 @@ SCSI hard disk images holding an FM Towns partition table and `IPL4` boot sector
 
 [MAME FM Towns driver](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/mame/fujitsu/fmtowns.cpp)
 
+#### Fujitsu FM Towns raw floppy disk image in alternate geometries
+
+- **Support Planned**: Actual ROMs Required
+- **File Extensions**: `.bin`, `.img`, `.xdf`
+
+Headerless, cylinder-ordered images outside the documented 77-cylinder HDM geometry. Geartowns recognizes
+655,360-, 737,280-, 1,310,720-, and 1,474,560-byte images. A Towns boot sector may start with `IPL4`, and a FAT BIOS
+parameter block records the sector geometry. Representative Towns dumps of the alternate geometries, including
+nonbootable media, are needed to distinguish them from other platforms' raw FAT disks of the same size.
+
+[Geartowns floppy reader](https://github.com/drhelius/Geartowns/blob/f05914f54da3f20c0dc494d855db1591d430fce4/src/drive/floppy_image.cpp#L48),
+[Geartowns supported media](https://docs.libretro.com/library/geartowns/)
+
 ### GamePark GP32
 
 #### GamePark GP32 SmartMedia card image
@@ -1123,6 +1159,16 @@ layout and freely licensed `.fxe` samples are still needed.
 Headerless 512 KiB dumps of the system firmware. Real dumps are needed to establish detection heuristics.
 
 ### IBM PC and compatibles
+
+#### DOSBox Pure configuration overlay in DOSC format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.dosc`
+
+A ZIP archive paired by basename with a DOSZ game package. It can hold replacement files, binary patches, and
+`DOS.YML` settings. Bracketed directory names identify optional launch configurations that apply an additional layer.
+
+[PureDOS DOSZ and DOSC specification](https://github.com/PureDOS/Specs/blob/8833d76c2f532f570bac7f290c6fddd1d5a07a2c/DOSZ-and-DOSC.md#dosc-files)
 
 #### DOSBox Pure game package in DOSZ format
 
@@ -1541,6 +1587,23 @@ UID, version, language count, and file records.
 Renamed ZIP packages installed through the N-Gage 2.0 client on S60 3rd Edition devices; a complete specification of
 the internal manifest, signature, and asset layout and freely licensed samples are still needed.
 
+### Oric
+
+#### Oric cassette image in TAP format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.tap`
+
+Each block starts with at least three `0x16` sync bytes and `0x24`, followed by a nine-byte header and a
+NUL-terminated filename. The header records the type, auto-run flags, and big-endian start and inclusive end addresses
+that determine the payload length. An image can hold multiple blocks.
+
+[Oricutron tape reader](https://github.com/pete-gordon/oricutron/blob/002279fce9fa756d1d63cdc40ae97939eb7de7ed/tape.c#L146),
+[Euphoric TAP reader](https://github.com/oric-international/oric-tools/blob/520cd4ba1464656f484df401fbeaa86c4bf1cf4e/euphoric-tools/tape_tools/wav_format/tap2wav.c#L149)
+
+Freely licensed samples: [`locifm.tap` and `libdemo.tap` in the LOCI File Manager release archive](https://github.com/xahmol/locifilemanager-v2/releases/download/v2.0.1/locifm-v2.0.1-20260622-120327.zip)
+(`GPL-3.0-only`, [license grant](https://github.com/xahmol/locifilemanager-v2/blob/v2.0.1/README.md#license))
+
 ### Philips CD-i
 
 #### Philips CD-i disc image in BIN/CUE format
@@ -1646,6 +1709,19 @@ records.
 Plain-text launcher file containing a ScummVM game target identifier used to launch a game directory.
 
 [Libretro ScummVM documentation](https://docs.libretro.com/library/scummvm/)
+
+### Sega CD / Mega CD
+
+#### Sega CD / Mega CD standalone raw 2352-byte disc image
+
+- **Support Planned**: Yes
+- **File Extensions**: `.bin`, `.iso`
+
+A descriptorless Mode 1 data track with 2352-byte sectors. The first sector has the CD sync pattern at byte zero,
+mode byte `0x01` at `0x0F`, and `SEGADISCSYSTEM` at `0x10`. Its user data contains the disc header, including the
+product code and region information.
+
+[Genesis Plus GX raw disc reader](https://github.com/libretro/Genesis-Plus-GX/blob/099c962e7374eb84cae9bba180c9e0e49e767b40/core/cd_hw/cdd.c#L616)
 
 ### Sega Dreamcast VMU
 
@@ -2129,7 +2205,31 @@ size, stack pointer, and ASCII region marker.
 
 [psx-spx](https://problemkaputt.de/psx-spx.htm)
 
+#### Sony PlayStation standalone raw 2352-byte disc image
+
+- **Support Planned**: Yes
+- **File Extensions**: `.bin`, `.img`, `.iso`
+
+A descriptorless data track with 2352-byte sectors. The CD sync pattern and mode byte identify raw Mode 1 or Mode 2
+sectors. The ISO 9660 root identifies PlayStation content through `SYSTEM.CNF` and its `BOOT` executable, or through
+a `PSX.EXE` boot file when `SYSTEM.CNF` is absent.
+
+[DuckStation single-file track reader](https://github.com/stenzek/duckstation/blob/0403d3c45a33c7a7e2b3d5c27db364e6c2e08da0/src/util/cd_image_cue.cpp#L879),
+[PlayStation disc image documentation](https://psx-spx.consoledev.net/dev/ps1/cdr/cdromfileformats/diskimages/)
+
 ### Sony PlayStation 2
+
+#### Sony PlayStation 2 block dump in BDV2 format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.dump`
+
+A sparse PCSX2 disc capture starts with `BDV2`, then little-endian 32-bit block size, logical block count, and
+block offset. Each record contains a 32-bit logical sector number and one block of recorded data. Disc metadata is
+available when the dump includes the corresponding filesystem sectors.
+
+[PCSX2 BDV2 reader](https://github.com/PCSX2/pcsx2/blob/v2.8.2/pcsx2/CDVD/BlockdumpFileReader.cpp#L30),
+[PCSX2 BDV2 writer](https://github.com/PCSX2/pcsx2/blob/v2.8.2/pcsx2/CDVD/OutputIsoFile.cpp#L58)
 
 #### Sony PlayStation 2 executable in ELF format
 
@@ -2139,7 +2239,55 @@ size, stack pointer, and ASCII region marker.
 Standard 32-bit little-endian MIPS ELF executable; representative builds are needed to validate PS2-specific checks
 beyond the shared MIPS ELF header.
 
+#### Sony PlayStation 2 standalone raw 2336-byte disc image
+
+- **Support Planned**: Yes
+- **File Extensions**: `.bin`, `.img`, `.iso`, `.mdf`
+
+A descriptorless Mode 2 CD image that omits the 16-byte sync and address header from each raw sector. The XA
+subheader remains. ISO 9660 structures at the resulting sector offsets and an ELF named by `SYSTEM.CNF`'s `BOOT2`
+entry identify a PlayStation 2 data disc.
+
+[PCSX2 sector detection](https://github.com/PCSX2/pcsx2/blob/v2.8.2/pcsx2/CDVD/InputIsoFile.cpp#L272),
+[CD sector layouts](https://psx-spx.consoledev.net/dev/ps1/cdr/cdromfileformats/diskimages/)
+
+#### Sony PlayStation 2 standalone raw 2352-byte disc image
+
+- **Support Planned**: Yes
+- **File Extensions**: `.bin`, `.img`, `.iso`, `.mdf`
+
+A descriptorless CD image with full 2352-byte sectors, including the CD sync, address, mode, and error-control
+fields where defined by the mode. The expected ISO 9660 structures and an ELF named by `SYSTEM.CNF`'s `BOOT2` entry
+identify a PlayStation 2 data disc. PCSX2 also probes a leading pregap when locating the volume.
+
+[PCSX2 sector detection](https://github.com/PCSX2/pcsx2/blob/v2.8.2/pcsx2/CDVD/InputIsoFile.cpp#L272),
+[ECMA-130 CD-ROM standard](https://ecma-international.org/publications-and-standards/standards/ecma-130/)
+
+#### Sony PlayStation 2 standalone raw 2448-byte disc image
+
+- **Support Planned**: Yes
+- **File Extensions**: `.bin`, `.img`, `.iso`, `.mdf`
+
+A descriptorless CD image with 96 bytes of subchannel data appended to every 2352-byte raw sector. The sync and
+mode bytes, the ISO 9660 structures read at the 2448-byte stride, and a `SYSTEM.CNF` `BOOT2` entry naming a valid ELF
+identify a PlayStation 2 data disc. PCSX2 also probes a leading pregap.
+
+[PCSX2 sector detection](https://github.com/PCSX2/pcsx2/blob/v2.8.2/pcsx2/CDVD/InputIsoFile.cpp#L272),
+[CD sector and subchannel layouts](https://psx-spx.consoledev.net/dev/ps1/cdr/cdromfileformats/diskimages/)
+
 ### Sony PlayStation 3
+
+#### Sony PlayStation 3 disc image in DVD-style CHD format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.chd`
+
+A CHD produced from a PlayStation 3 disc ISO with 2048-byte logical sectors and DVD metadata. The uncompressed
+filesystem contains `PS3_DISC.SFB` and `PS3_GAME/PARAM.SFO`, which provide disc and title identification.
+
+[MAME CHD creation reference](https://docs.mamedev.org/tools/chdman.html#createdvd),
+[ps3netsrv-go CHD reader](https://github.com/xakep666/ps3netsrv-go/blob/c4e1014e0a9111d0e6a1d96719df192b4a067f65/pkg/fs/chd/opener.go),
+[PS3 disc conversion examples](https://github.com/xakep666/ps3netsrv-go/issues/40)
 
 #### Sony PlayStation 3 disc image in ISO format
 
@@ -2155,6 +2303,29 @@ encryption region table in sector 0 on Redump encrypted dumps).
 
 JB folder dumps are a decrypted directory tree containing `PS3_DISC.SFB` and `PS3_GAME/USRDIR/EBOOT.BIN` rather than a
 single file, and are usually distributed inside an archive.
+
+#### Sony PlayStation 3 executable with adjacent title metadata
+
+- **Support Planned**: Actual ROMs Required
+- **File Extensions**: `.bin`, `.sfo`
+
+A flat layout pairs `EBOOT.BIN` with an adjacent `PARAM.SFO`. The SFO starts with `\x00PSF` and supplies fields
+such as title, title ID, and category. A representative flat PS3 dump is needed to validate PS3 executable detection
+and distinguish this layout from arbitrary pairs that use those filenames.
+
+[rcheevos PlayStation 3 file layout](https://github.com/RetroAchievements/rcheevos/blob/v12.5.0/src/rhash/hash_disc.c#L1104),
+[PARAM.SFO layout and fields](https://playstationdev.wiki/ps3/PARAM.SFO)
+
+#### Sony PlayStation 3 installed title directory
+
+- **Support Planned**: Yes
+
+An unpacked title directory has `PARAM.SFO` at its root and `USRDIR/EBOOT.BIN` below it. The SFO magic and metadata,
+including title ID and category, identify the installed title. The corresponding disc layout places these files in
+`PS3_GAME` and includes `PS3_DISC.SFB` at the disc root.
+
+[PlayStation 3 directory layouts and PARAM.SFO fields](https://playstationdev.wiki/ps3/PARAM.SFO),
+[rcheevos installed title reader](https://github.com/RetroAchievements/rcheevos/blob/v12.5.0/src/rhash/hash_disc.c#L1104)
 
 #### Sony PlayStation 3 package in PKG format
 
@@ -2375,6 +2546,37 @@ Starts with a 9-byte Warajevo DCK header (1-byte bank type `0x00` DOCK, `0xFE` E
 page-presence bytes for the 8 KiB banks) followed by the present 8 KiB ROM/RAM pages.
 
 [libspectrum DCK reader](https://github.com/fuse-emulator/libspectrum/blob/77c003f9b1c9896fbb3ac9c8fa8272146463174c/dck.c)
+
+### Zeebo
+
+#### Zeebo extracted BREW application
+
+- **Support Planned**: Documentation Required
+- **File Extensions**: `.mod`, `.mif`
+
+An extracted game pairs `mod/<id>/<name>.mod` with `mif/<id>.mif` and may include companion resources or extension
+modules. The MIF starts with little-endian `0x0011` and has a section table with application class IDs. Retail
+modules have `BREW` at offset `0x08` and ARM code after a 64-byte header. Headerless modules have no documented
+Zeebo-specific identifier, and fields at `0x14`–`0x3F` in the retail header are still unconfirmed. No freely licensed
+sample was found.
+
+[Zeebo developer guide](https://www.tripleoxygen.net/files/devices/zeebo/doc/ZeeboDeveloperGuide0.97.pdf),
+[Zeebx Core module parser](https://github.com/ZeebxTeam/zeebx-core/blob/196fde92aea1eecbaa8e6cc743768c5a9d28744a/src/formats/modfile.rs),
+[Zeebx Core manifest parser](https://github.com/ZeebxTeam/zeebx-core/blob/196fde92aea1eecbaa8e6cc743768c5a9d28744a/src/formats/miffile.rs),
+[rcheevos module and manifest pairing](https://github.com/RetroAchievements/rcheevos/pull/564)
+
+#### Zeebo zipped BREW application
+
+- **Support Planned**: Documentation Required
+- **File Extensions**: `.zip`
+
+A ZIP archive holds the extracted game's `mod/<id>/<name>.mod` and `mif/<id>.mif` files, optionally inside a
+common enclosing directory. ZIP member paths and matching IDs identify the module and manifest pair. Reliable
+detection of archives containing headerless modules needs the same Zeebo-specific identifier as the extracted layout.
+No freely licensed sample archive was found.
+
+[Zeebx archive reader](https://github.com/ZeebxTeam/zeebx-emu/blob/b51116beccfd7eac79483adf25fde0e35aa60c6a/src/loader/archive.rs),
+[rcheevos archive member pairing](https://github.com/RetroAchievements/rcheevos/pull/564)
 
 ## Patch formats
 

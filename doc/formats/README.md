@@ -183,6 +183,7 @@ case. For a chain of child images, place the whole chain together. Conversions t
 | [3DO Interactive Multiplayer disc image in ISO format](./rom/threedo.md#3do-interactive-multiplayer-disc-image-in-iso-format) | ✅ | ✅ | ✅ | ❌ | ✅ |
 | [3DO Interactive Multiplayer disc image in MDS/MDF format](./rom/threedo.md#3do-interactive-multiplayer-disc-image-in-mdsmdf-format) | ⚠️ | ⚠️ | ❌ | ❌ | ❌ |
 | [3DO Interactive Multiplayer disc image in Nero NRG format](./rom/threedo.md#3do-interactive-multiplayer-disc-image-in-nero-nrg-format) | ✅ | ✅ | ❌ | ❌ | ❌ |
+| [3DO Interactive Multiplayer disc image with cooked 2048-byte sectors](./UNSUPPORTED.md#3do-interactive-multiplayer-disc-image-with-cooked-2048-byte-sectors) | ❌ | ❌ | ❌ | — | — |
 | [Apple Pippin disc image in BIN/CUE format](./UNSUPPORTED.md#apple-pippin-disc-image-in-bincue-format) | ❌ | ❌ | ❌ | — | — |
 | [Apple Pippin disc image in cdrdao TOC format](./UNSUPPORTED.md#apple-pippin-disc-image-in-cdrdao-toc-format) | ❌ | ❌ | ❌ | — | — |
 | [Apple Pippin disc image in CHD format](./UNSUPPORTED.md#apple-pippin-disc-image-in-chd-format) | ❌ | ❌ | ❌ | — | — |
@@ -319,6 +320,7 @@ case. For a chain of child images, place the whole chain together. Conversions t
 | [Sega CD / Mega CD disc images in ISO format](./rom/sega.md#sega-cd--mega-cd-disc-images-in-iso-format) | ✅ | ✅ | ✅ | ✅ | ❌ |
 | [Sega CD / Mega CD disc images in MDS/MDF format](./rom/sega.md#sega-cd--mega-cd-disc-images-in-mdsmdf-format) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
 | [Sega CD / Mega CD disc images in Nero NRG format](./rom/sega.md#sega-cd--mega-cd-disc-images-in-nero-nrg-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
+| [Sega CD / Mega CD standalone raw 2352-byte disc image](./UNSUPPORTED.md#sega-cd--mega-cd-standalone-raw-2352-byte-disc-image) | ❌ | ❌ | ❌ | — | — |
 | [Sega Dreamcast disc image in BIN/CUE format](./rom/sega.md#sega-dreamcast-disc-image-in-bincue-format) | ✅ | ✅ | ✅ | ✅ | ❌ |
 | [Sega Dreamcast disc image in cdrdao TOC format](./rom/sega.md#sega-dreamcast-disc-image-in-cdrdao-toc-format) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
 | [Sega Dreamcast disc image in CHD format](./rom/sega.md#sega-dreamcast-disc-image-in-chd-format) | ⚠️ | ⚠️ | ⚠️ | ✅ | ✅ |
@@ -345,6 +347,7 @@ case. For a chain of child images, place the whole chain together. Conversions t
 | [SNK Neo Geo CD disc image in CloneCD format](./rom/snk.md#snk-neo-geo-cd-disc-image-in-clonecd-format) | ✅ | ✅ | ❌ | ❌ | ❌ |
 | [SNK Neo Geo CD disc image in MDS/MDF format](./rom/snk.md#snk-neo-geo-cd-disc-image-in-mdsmdf-format) | ⚠️ | ⚠️ | ❌ | ❌ | ❌ |
 | [SNK Neo Geo CD disc image in Nero NRG format](./rom/snk.md#snk-neo-geo-cd-disc-image-in-nero-nrg-format) | ✅ | ✅ | ❌ | ❌ | ❌ |
+| [Sony PlayStation 2 block dump in BDV2 format](./UNSUPPORTED.md#sony-playstation-2-block-dump-in-bdv2-format) | ❌ | ❌ | ❌ | — | — |
 | [Sony PlayStation 2 disc image in BIN/CUE format](./rom/sony.md#sony-playstation-2-disc-image-in-bincue-format) | ✅ | ✅ | ✅ | ✅ | ❌ |
 | [Sony PlayStation 2 disc image in CD-style CHD format](./rom/sony.md#sony-playstation-2-disc-image-in-cd-style-chd-format) | ⚠️ | ⚠️ | ⚠️ | ✅ | ❌ |
 | [Sony PlayStation 2 disc image in cdrdao TOC format](./rom/sony.md#sony-playstation-2-disc-image-in-cdrdao-toc-format) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
@@ -355,6 +358,10 @@ case. For a chain of child images, place the whole chain together. Conversions t
 | [Sony PlayStation 2 disc image in MDS/MDF format](./rom/sony.md#sony-playstation-2-disc-image-in-mdsmdf-format) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
 | [Sony PlayStation 2 disc image in Nero NRG format](./rom/sony.md#sony-playstation-2-disc-image-in-nero-nrg-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Sony PlayStation 2 disc image in ZSO format](./rom/sony.md#sony-playstation-2-disc-image-in-zso-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
+| [Sony PlayStation 2 standalone raw 2336-byte disc image](./UNSUPPORTED.md#sony-playstation-2-standalone-raw-2336-byte-disc-image) | ❌ | ❌ | ❌ | — | — |
+| [Sony PlayStation 2 standalone raw 2352-byte disc image](./UNSUPPORTED.md#sony-playstation-2-standalone-raw-2352-byte-disc-image) | ❌ | ❌ | ❌ | — | — |
+| [Sony PlayStation 2 standalone raw 2448-byte disc image](./UNSUPPORTED.md#sony-playstation-2-standalone-raw-2448-byte-disc-image) | ❌ | ❌ | ❌ | — | — |
+| [Sony PlayStation 3 disc image in DVD-style CHD format](./UNSUPPORTED.md#sony-playstation-3-disc-image-in-dvd-style-chd-format) | ❌ | ❌ | ❌ | — | — |
 | [Sony PlayStation 3 disc image in ISO format](./UNSUPPORTED.md#sony-playstation-3-disc-image-in-iso-format) | ❌ | ❌ | ❌ | — | — |
 | [Sony PlayStation disc image in BIN/CUE format](./rom/sony.md#sony-playstation-disc-image-in-bincue-format) | ✅ | ✅ | ✅ | ✅ | ❌ |
 | [Sony PlayStation disc image in cdrdao TOC format](./rom/sony.md#sony-playstation-disc-image-in-cdrdao-toc-format) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
@@ -372,6 +379,7 @@ case. For a chain of child images, place the whole chain together. Conversions t
 | [Sony PlayStation Portable disc image in NPDRM PBP format](./rom/sony.md#sony-playstation-portable-disc-image-in-npdrm-pbp-format) | ⚠️ | ⚠️ | ❌ | ⚠️ | ❌ |
 | [Sony PlayStation Portable disc image in PBP format](./rom/sony.md#sony-playstation-portable-disc-image-in-pbp-format) | ✅ | ✅ | ✅ | ✅ | ❌ |
 | [Sony PlayStation Portable disc image in ZSO format](./rom/sony.md#sony-playstation-portable-disc-image-in-zso-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
+| [Sony PlayStation standalone raw 2352-byte disc image](./UNSUPPORTED.md#sony-playstation-standalone-raw-2352-byte-disc-image) | ❌ | ❌ | ❌ | — | — |
 | [Super Audio CD Disc Image (BIN/CUE)](./rom/media.md#super-audio-cd-disc-image-bincue) | ✅ | ✅ | ✅ | — | ❌ |
 | [Super Audio CD Disc Image (CD-style CHD)](./rom/media.md#super-audio-cd-disc-image-cd-style-chd) | ⚠️ | ⚠️ | ⚠️ | — | ❌ |
 | [Super Audio CD Disc Image (cdrdao TOC)](./rom/media.md#super-audio-cd-disc-image-cdrdao-toc) | ⚠️ | ⚠️ | ❌ | — | ❌ |
@@ -427,6 +435,7 @@ case. For a chain of child images, place the whole chain together. Conversions t
 | [Commodore 1541 / 2031 / 3040 / 4040 disk image in D64 format](./UNSUPPORTED.md#commodore-1541--2031--3040--4040-disk-image-in-d64-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore 1541 flux pulse disk image in P64 format](./UNSUPPORTED.md#commodore-1541-flux-pulse-disk-image-in-p64-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore 1541 GCR disk image in G64 format](./UNSUPPORTED.md#commodore-1541-gcr-disk-image-in-g64-format) | ❌ | ❌ | ❌ | — | — |
+| [Commodore 1541 GCR disk image in NIB format](./UNSUPPORTED.md#commodore-1541-gcr-disk-image-in-nib-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore 1571 disk image in D71 format](./UNSUPPORTED.md#commodore-1571-disk-image-in-d71-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore 1571 GCR disk image in G71 format](./UNSUPPORTED.md#commodore-1571-gcr-disk-image-in-g71-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore 1581 disk image in D81 format](./UNSUPPORTED.md#commodore-1581-disk-image-in-d81-format) | ❌ | ❌ | ❌ | — | — |
@@ -445,6 +454,7 @@ case. For a chain of child images, place the whole chain together. Conversions t
 | [Fujitsu FM Towns disk image in D88 format](./rom/fujitsu.md#fujitsu-fm-towns-disk-image-in-d88-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Fujitsu FM Towns disk image in HDM format](./rom/fujitsu.md#fujitsu-fm-towns-disk-image-in-hdm-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Fujitsu FM Towns hard disk image](./UNSUPPORTED.md#fujitsu-fm-towns-hard-disk-image) | ❌ | ❌ | ❌ | — | — |
+| [Fujitsu FM Towns raw floppy disk image in alternate geometries](./UNSUPPORTED.md#fujitsu-fm-towns-raw-floppy-disk-image-in-alternate-geometries) | ❌ | ❌ | ❌ | — | — |
 | [IBM PC raw floppy disk image](./UNSUPPORTED.md#ibm-pc-raw-floppy-disk-image) | ❌ | ❌ | ❌ | — | — |
 | [IBM PC virtual hard disk image in VHD format](./UNSUPPORTED.md#ibm-pc-virtual-hard-disk-image-in-vhd-format) | ❌ | ❌ | ❌ | — | — |
 | [MSX disk image](./rom/microsoft.md#msx-disk-image) | ✅ | ✅ | ❌ | ✅ | ❌ |
@@ -495,6 +505,7 @@ case. For a chain of child images, place the whole chain together. Conversions t
 | [Jupiter Cantab Jupiter Ace cassette image in TAP format](./UNSUPPORTED.md#jupiter-cantab-jupiter-ace-cassette-image-in-tap-format) | ❌ | ❌ | ❌ | — | — |
 | [Jupiter Cantab Jupiter Ace cassette image in TZX format](./UNSUPPORTED.md#jupiter-cantab-jupiter-ace-cassette-image-in-tzx-format) | ❌ | ❌ | ❌ | — | — |
 | [MSX cassette image in CAS format](./rom/microsoft.md#msx-cassette-image-in-cas-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
+| [Oric cassette image in TAP format](./UNSUPPORTED.md#oric-cassette-image-in-tap-format) | ❌ | ❌ | ❌ | — | — |
 | [Sharp X1 cassette image in TAP format](./UNSUPPORTED.md#sharp-x1-cassette-image-in-tap-format) | ❌ | ❌ | ❌ | — | — |
 | [Sinclair ZX Spectrum cassette image in CSW format](./UNSUPPORTED.md#sinclair-zx-spectrum-cassette-image-in-csw-format) | ❌ | ❌ | ❌ | — | — |
 | [Sinclair ZX Spectrum cassette image in LTP format](./UNSUPPORTED.md#sinclair-zx-spectrum-cassette-image-in-ltp-format) | ❌ | ❌ | ❌ | — | — |
@@ -529,6 +540,7 @@ case. For a chain of child images, place the whole chain together. Conversions t
 | [DeHackEd patch](./rom/doom.md#dehacked-patch) | ✅ | ✅ | ❌ | — | ✅ |
 | [DOOM engine mod archive in PK3 format](./rom/doom.md#doom-engine-mod-archive-in-pk3-format) | ✅ | ✅ | ❌ | — | ✅ |
 | [DOOM engine WAD archive](./rom/doom.md#doom-engine-wad-archive) | ✅ | ✅ | ❌ | — | ✅ |
+| [DOSBox Pure configuration overlay in DOSC format](./UNSUPPORTED.md#dosbox-pure-configuration-overlay-in-dosc-format) | ❌ | ❌ | ❌ | — | — |
 | [DOSBox Pure game package in DOSZ format](./UNSUPPORTED.md#dosbox-pure-game-package-in-dosz-format) | ❌ | ❌ | ❌ | — | — |
 | [GamePark GP32 executable in FXE format](./UNSUPPORTED.md#gamepark-gp32-executable-in-fxe-format) | ❌ | ❌ | ❌ | — | — |
 | [Handheld electronic game simulator bundle in MGW format](./rom/madrigal.md#handheld-electronic-game-simulator-bundle-in-mgw-format) | ✅ | ✅ | ❌ | — | ✅ |
@@ -562,6 +574,8 @@ case. For a chain of child images, place the whole chain together. Conversions t
 | [Sega Dreamcast VMU file in Nexus DCI format](./UNSUPPORTED.md#sega-dreamcast-vmu-file-in-nexus-dci-format) | ❌ | ❌ | ❌ | — | — |
 | [Sega Dreamcast VMU file in VMS format](./UNSUPPORTED.md#sega-dreamcast-vmu-file-in-vms-format) | ❌ | ❌ | ❌ | — | — |
 | [Sony PlayStation 2 executable in ELF format](./UNSUPPORTED.md#sony-playstation-2-executable-in-elf-format) | ❌ | ❌ | ❌ | — | — |
+| [Sony PlayStation 3 executable with adjacent title metadata](./UNSUPPORTED.md#sony-playstation-3-executable-with-adjacent-title-metadata) | ❌ | ❌ | ❌ | — | — |
+| [Sony PlayStation 3 installed title directory](./UNSUPPORTED.md#sony-playstation-3-installed-title-directory) | ❌ | ❌ | ❌ | — | — |
 | [Sony PlayStation 3 package in PKG format](./UNSUPPORTED.md#sony-playstation-3-package-in-pkg-format) | ❌ | ❌ | ❌ | — | — |
 | [Sony PlayStation executable in PS-X EXE format](./UNSUPPORTED.md#sony-playstation-executable-in-ps-x-exe-format) | ❌ | ❌ | ❌ | — | — |
 | [Sony PlayStation Portable executable in ELF format](./UNSUPPORTED.md#sony-playstation-portable-executable-in-elf-format) | ❌ | ❌ | ❌ | — | — |
@@ -576,6 +590,8 @@ case. For a chain of child images, place the whole chain together. Conversions t
 | [Uzebox game dump](./rom/uzebox.md#uzebox-game-dump) | ⚠️ | ⚠️ | ❌ | — | ✅ |
 | [Vircon32 virtual console ROM](./rom/vircon32.md#vircon32-virtual-console-rom) | ✅ | ✅ | ❌ | — | ✅ |
 | [WASM-4 game dump](./rom/wasm4.md#wasm-4-game-dump) | ✅ | ✅ | ❌ | — | ✅ |
+| [Zeebo extracted BREW application](./UNSUPPORTED.md#zeebo-extracted-brew-application) | ❌ | ❌ | ❌ | — | — |
+| [Zeebo zipped BREW application](./UNSUPPORTED.md#zeebo-zipped-brew-application) | ❌ | ❌ | ❌ | — | — |
 
 ### Other Formats
 
