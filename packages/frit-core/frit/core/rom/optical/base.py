@@ -39,6 +39,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
     from threading import RLock
 
+    from .chd.file import CHDFile
+    from ..hash import ContainerHash
     from ...file import FileObjectInfo
     from ...types.file import ROBinary
     from ...types.info import InfoDict
@@ -531,7 +533,7 @@ class LibRetroSerial(
 
         # On single-track discs, the primary data track is usually all the hashed data, whose CRC32 is computed anyway.
         if _same_data(data, rom._hash_data):
-            crc_value = rom.hashes['crc32']
+            crc_value = rom.hashes._legacy_digest('crc32')
             assert crc_value is not None
             self.__value = f'{crc_value.upper()}|crc'
             return
@@ -718,6 +720,74 @@ class OpticalROM(
         return self._disc_source
 
     @property
+    def _hash_disc_sources(self: Self) -> tuple[DiscSource, ...]:
+        source = self._disc_source if self._disc_source is not None else self._conversion_source
+        return () if source is None else (source,)
+
+    @property
+    def _whole_hash_data(self: Self) -> ROMPart | None:
+        sources = self._hash_disc_sources
+        if not sources:
+            return self._hash_data
+        if len(sources) != 1:
+            return None
+
+        source = sources[0]
+        if not source.has_raw_sectors or not source.tracks or len(source.tracks) != len(source.lbas):
+            return None
+
+        end = min(0, source.lbas[0] - source.tracks[0].stored_pregap)
+        for track, lba in zip(source.tracks, source.lbas, strict=True):
+            if lba - track.stored_pregap != end or track.postgap or track.size % track.sector_size:
+                return None
+            end = lba + track.size // track.sector_size
+
+        streams = tuple(disc_track_stream(track) for track in source.tracks)
+        return streams[0] if len(streams) == 1 and isinstance(streams[0], ROMPart) else ConcatenatedROMPart(streams, name='Disc image')
+
+    @property
+    def _hash_components(self: Self) -> Mapping[str, ROBinary]:
+        sources = self._hash_disc_sources
+        if not sources:
+            whole = self._whole_hash_data
+            tracks = {name: part for name, part in self.items() if name.startswith('track')}
+            if whole is not None and len(tracks) == 1:
+                return dict.fromkeys(tracks, whole)
+            return tracks
+
+        parts: dict[str, ROBinary] = {}
+        for source in sources:
+            if source.separate_files:
+                parts[source.raw.name] = source.raw
+            parts.update(source.auxiliary_files)
+        if len(sources) == 1:
+            parts.update((f'track{track.number:02}', disc_track_stream(track)) for track in sources[0].tracks)
+        else:
+            all_tracks = (track for source in sources for track in source.tracks)
+            parts.update((f'track{number:02}', disc_track_stream(track)) for number, track in enumerate(all_tracks, 1))
+        return parts
+
+    @property
+    def _hash_container(self: Self) -> Mapping[str, ContainerHash]:
+        result = dict(super()._hash_container)
+        for source in self._hash_disc_sources:
+            if source.chd is not None:
+                result.update(source.chd.recorded_hashes())
+        return result
+
+    @property
+    def _storage_hash_paths(self: Self) -> tuple[Path, ...]:
+        paths = [self.path]
+        sources = self._hash_disc_sources
+        if not sources:
+            paths.extend(self.path.parent / part.name for name, part in self.items() if name.startswith('file'))
+        for source in sources:
+            if source.separate_files:
+                paths.extend(self.path.parent / name for name in source.files)
+            paths.extend(self.path.parent / name for name in source.auxiliary_files)
+        return tuple(dict.fromkeys(paths))
+
+    @property
     def _has_subcodes(self: Self) -> bool:
         '''Whether the ROM holds separate subcode data not included in its track streams.'''
         return False
@@ -835,7 +905,10 @@ class DiscSource:
        the serial number from. `lbas` holds the logical block address of each track, in the same order as
        `tracks`, as described for the module that read the image. `dvd` indicates whether the image records that
        it is of a DVD. `gd_rom` indicates that a TOC descriptor marks a high-density area.
-       `session_starts` holds the number of the first track of each recorded CD session.'''
+       `session_starts` holds the number of the first track of each recorded CD session.
+       `auxiliary_files` holds companion files other than the track data or descriptor.
+       `chd` is the CHD reader when the image was loaded from a CHD.
+       `has_raw_sectors` indicates that the tracks expose sector data.'''
     raw: ROMPart
     files: frozendict[str, ROBinary]
     separate_files: bool
@@ -845,6 +918,22 @@ class DiscSource:
     dvd: bool = False
     gd_rom: bool = False
     session_starts: tuple[int, ...] = ()
+    auxiliary_files: frozendict[str, ROBinary] = frozendict()
+    chd: CHDFile | None = None
+    has_raw_sectors: bool = True
+
+
+def track_stream(track: CUETrack) -> ROBinary:
+    '''Return a stream covering a track's stored pregap and program data.'''
+    if track.stored_pregap:
+        count = track.stored_pregap * track.sector_size
+        return ROMFile(file=track.file, start=track.start - count, size=count + track.size, name=track.name)
+    return track
+
+
+def disc_track_stream(track: CUETrack) -> ROBinary:
+    '''Return stored track bytes, including interleaved subchannels when available.'''
+    return track_stream(track) if track.packed_data is None else track.packed_data
 
 
 class SiblingFiles(Mapping[str, 'ROBinary']):
@@ -930,9 +1019,21 @@ def _load_sheet(file: FileObjectInfo, sheet_type: Callable[..., CUESheet | GDISh
         # RetroArch reads the first track of a GDI sheet that is not an audio track.
         first = next((track for track in sheet.tracks if track.track_type is not CUETrackType.AUDIO), first)
 
+    track_files = frozendict(files)
+    auxiliary = {}
+    if isinstance(sheet, CUESheet):
+        for name in sheet.cd_text_files:
+            if name not in track_files:
+                try:
+                    auxiliary[name] = files[name]
+                except KeyError:
+                    continue
+
     return DiscSource(
         raw=ROMFile(file=file.unpatched_file, name=file.path.name),
-        files=frozendict(files),
+        files=track_files,
+        auxiliary_files=frozendict(auxiliary),
+        has_raw_sectors=not isinstance(sheet, CUESheet) or sheet.has_raw_sectors,
         separate_files=True,
         tracks=sheet.tracks,
         libretro_source=str(files.path(first.file_name)),
@@ -946,8 +1047,8 @@ def load_ccd(file: FileObjectInfo) -> DiscSource:
 
        The IMG file is the file next to the CCD file with the same name and the extension `.img`, found as the files
        named by a CUE sheet are for load_cue(). The CCD file is decoded as a CUE sheet is, and is read as described for
-       frit.core.rom.optical.ccd. The SUB file holding the subchannel data is not used. CCD files larger than `MAX_CUE_SIZE`
-       are rejected without being parsed.
+       frit.core.rom.optical.ccd. The optional SUB file is recorded as an auxiliary file. CCD files larger than
+       `MAX_CUE_SIZE` are rejected without being parsed.
 
        Raises ValueError, KeyError, NotImplementedError, OSError, or a FRITException if the file is not a usable CCD
        file.'''
@@ -967,9 +1068,16 @@ def load_ccd(file: FileObjectInfo) -> DiscSource:
 
     file.file.seek(0)
 
+    sub_name = f'{file.path.stem}.sub'
+    try:
+        auxiliary = frozendict({sub_name: SiblingFiles(file.path.parent, file.node.skip_container_formats)[sub_name]})
+    except KeyError:
+        auxiliary = frozendict()
+
     return DiscSource(
         raw=ROMFile(file=file.unpatched_file, name=file.path.name),
         files=frozendict(files),
+        auxiliary_files=auxiliary,
         separate_files=True,
         tracks=ccd.tracks,
         libretro_source=str(file.path),
@@ -1080,6 +1188,7 @@ def load_chd(file: FileObjectInfo, *, gd_rom: bool = False) -> DiscSource:
         tracks=view.tracks,
         libretro_source=str(file.path),
         lbas=view.lbas,
+        chd=view.chd,
     )
 
 

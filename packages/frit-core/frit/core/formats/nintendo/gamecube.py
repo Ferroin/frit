@@ -25,7 +25,7 @@ from ...rom.hash import DeferredHash
 from ...rom.optical.base import OpticalMedia, OpticalROM, _OpticalROMMeta, libretro_disc_suffix
 from ...rom.optical.convert import optical_converter
 lazy from ...file import open_file
-lazy from ...rom.optical.gcwii import CISOFile, GCZFile, standard_disc_size
+lazy from ...rom.optical.gcwii import BlockStream, CISOFile, GCZFile, standard_disc_size
 lazy from ...rom.optical.rvz import RVZDiscType, open_image
 lazy from ...types.exceptions import FRITException
 lazy from ...types.format import FormatMatch, InvalidFormat
@@ -305,7 +305,7 @@ class GameCubeDisc(
     '''Base class for GameCube disc images.
 
        In addition to the parts required by OpticalROM, `track01` is the data of the whole disc, as GameCube discs
-       have no tracks. The `data` part is the same data, and is also the data hashed by the standard hashes.
+       have no tracks. The `data` part is the same data. Standard hashes cover it when every block is available.
 
        Raises frit.core.types.format.InvalidFormat if the image is not a GameCube disc.'''
     __slots__ = (
@@ -370,6 +370,12 @@ class GameCubeDisc(
     @property
     def _hash_data(self: Self) -> ROMPart:
         return self._parts['data']
+
+    @property
+    def _whole_hash_data(self: Self) -> ROMPart | None:
+        if isinstance(self.__file, BlockStream) and not self.__file.complete:
+            return None
+        return self._hash_data
 
     @property
     def _file(self: Self) -> ROBinary:

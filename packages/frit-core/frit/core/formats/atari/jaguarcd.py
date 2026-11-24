@@ -70,8 +70,8 @@ def _analyze_jaguar_cd(source: DiscSource | CHDCD) -> int:
 class AtariJaguarCDDisc(OpticalROM, meta=_OpticalROMMeta, base=True):
     '''Base class for Atari Jaguar CD disc images.
 
-       In addition to the parts required by OpticalROM, the `data` part is the data track, which is also the data
-       hashed by the standard hashes. `raw` is the unpatched file the image was loaded from, and for images whose
+       In addition to the parts required by OpticalROM, the `data` part is the data track. `raw` is the unpatched
+       file the image was loaded from, and for images whose
        track data is stored in separate files, `file01` and onwards are those files, in the order they are used.'''
     __slots__ = (
         '__data_index',
@@ -162,7 +162,7 @@ class AtariJaguarCDDisc(OpticalROM, meta=_OpticalROMMeta, base=True):
             return source
         return DiscSource(
             raw=self['raw'], files=frozendict(source.files), separate_files=False, tracks=source.tracks,
-            lbas=source.lbas, libretro_source=str(self.path),
+            lbas=source.lbas, libretro_source=str(self.path), chd=source.chd,
         )
 
     @property

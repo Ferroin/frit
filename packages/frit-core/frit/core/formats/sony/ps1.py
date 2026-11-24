@@ -500,12 +500,13 @@ class PlayStationDisc(
 
        In addition to the parts required by OpticalROM, `track01` is the ISO 9660 filesystem of track 1, and the
        other tracks are the raw track data. The `data` part is the data of the files making up the image, joined
-       in the order they are used, and is also the data hashed by the standard hashes.
+       in the order they are used.
 
        Raises frit.core.types.format.InvalidFormat if the image is not a bootable PlayStation disc.'''
     __slots__ = (
         '__disc',
         '__source',
+        '__sources',
     )
 
     def __init__(self: Self, path: Path, /, *, skip_container_formats: Collection[str] = (), **kwargs: Any) -> None:
@@ -513,7 +514,7 @@ class PlayStationDisc(
 
         try:
             # The opened file backs the parts of the ROM, so it is not closed here.
-            sources = self._load_sources(open_file(path, skip_container_formats=skip_container_formats))
+            self.__sources = sources = self._load_sources(open_file(path, skip_container_formats=skip_container_formats))
             self.__source = self._disc_source = sources[0]
             discs = tuple(_analyze(source.tracks) for source in sources)
             self.__disc = discs[0]
@@ -537,6 +538,10 @@ class PlayStationDisc(
             self._parts[f'fs{index - 1}'] = disc.filesystem
             for track in disc.tracks:
                 self._parts[f'disc{index:02}_track{track.number:02}'] = disc.filesystem if track.number == 1 else track
+
+    @property
+    def _hash_disc_sources(self: Self) -> tuple[DiscSource, ...]:
+        return self.__sources
 
     @classmethod
     def _load_sources(cls: type[PlayStationDisc], file: FileObjectInfo) -> tuple[DiscSource, ...]:

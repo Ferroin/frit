@@ -20,9 +20,10 @@ lazy import py7zr
 
 from ..node import Archive
 lazy from ..tempfile import SpooledCompressedTempFile
+lazy from ...rom.hash import CRC32, ContainerHash, update_hashes
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Collection, Sequence
+    from collections.abc import Callable, Collection, Mapping, Sequence
     from pathlib import Path
 
 
@@ -98,6 +99,7 @@ class SevenZip(
     '''py7zr-based container class for 7-Zip archives.'''
     __slots__ = (
         '__names',
+        '__checksums',
     )
 
     def __init__(self: Self, path: Path, /, *, skip_container_formats: Collection[str] = frozenset()) -> None:
@@ -106,10 +108,12 @@ class SevenZip(
         with self._handle() as handle:
             # py7zr lists directories without the trailing slash used by other
             # archive backends, so map conventional member names to py7zr entries.
+            files = cast(py7zr.SevenZipFile, handle).list()
             self.__names = frozendict({
                 f'{entry.filename}/' if entry.is_directory else entry.filename: (entry.filename, entry.is_directory)
-                for entry in cast(py7zr.SevenZipFile, handle).list()
+                for entry in files
             })
+            self.__checksums = frozendict({entry.filename: entry.crc32 for entry in files if entry.crc32 is not None})
 
     def _open_handle(self: Self) -> py7zr.SevenZipFile:
         return py7zr.SevenZipFile(self.path, mode='r')
@@ -150,6 +154,21 @@ class SevenZip(
             raise
 
         return ret
+
+    def member_hashes(self: Self, member: str) -> Mapping[str, ContainerHash]:
+        stored = self.__checksums.get(member)
+        if stored is None:
+            return {}
+        checksum = f'{stored:08x}'
+        crc = CRC32()
+        try:
+            with self.open_member(member) as stream:
+                update_hashes(stream, (crc,))
+        except py7zr.exceptions.CrcError:
+            valid = False
+        else:
+            valid = crc.value == checksum
+        return {'crc32': ContainerHash(type='crc32', value=checksum, valid=valid)}
 
     @classmethod
     def _structure_match(cls: type[SevenZip], path: Path) -> bool:

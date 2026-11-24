@@ -14,6 +14,7 @@
 
 from io import BytesIO
 from typing import TYPE_CHECKING, cast
+lazy import hashlib
 lazy import zlib
 
 lazy from pathlib import Path
@@ -35,6 +36,7 @@ from frit.core.rom.optical.base import (
     libretro_disc_suffix,
 )
 from frit.core.rom.optical.cue import CUETrack, CUETrackType
+lazy from frit.core.formats.fallback.disc import GenericCUE
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.base import ROM, ROMFile, ROMPart, ROMViewRole
 lazy from frit.core.types.format import FormatMatch
@@ -551,3 +553,35 @@ def test_libretro_descriptor_crc() -> None:
     libretro.update(rom)
 
     assert libretro.value == f'{zlib.crc32(data):08X}|crc'
+
+
+@pytest.mark.parametrize('gap', (False, True))
+def test_optical_image_and_component_hashes(tmp_path: Path, gap: bool) -> None:
+    boot = bytes(2048)
+    pregap = b'A' * 2352
+    audio = b'B' * 2352
+    (tmp_path / 'boot.bin').write_bytes(boot)
+    (tmp_path / 'audio.bin').write_bytes(pregap + audio)
+    cue = tmp_path / 'disc.cue'
+    cd_text = b'sample CD-Text data'
+    (tmp_path / 'disc text.cdt').write_bytes(cd_text)
+    sheet = (
+        'CDTEXTFILE "disc text.cdt"\n'
+        'FILE "boot.bin" BINARY\n  TRACK 01 MODE1/2048\n    INDEX 01 00:00:00\n'
+        'FILE "audio.bin" BINARY\n  TRACK 02 AUDIO\n'
+        + ('    PREGAP 00:00:01\n' if gap else '')
+        + '    INDEX 00 00:00:00\n    INDEX 01 00:00:01\n'
+    ).encode()
+    cue.write_bytes(sheet)
+
+    rom = GenericCUE(cue)
+    expected = None if gap else boot + pregap + audio
+    assert rom.size == (None if expected is None else len(expected))
+    assert rom.hashes['sha256'] == (None if expected is None else hashlib.sha256(expected).hexdigest())
+    assert {name: hashes['sha256'] for name, hashes in rom.hashes.components.items()} == {
+        'disc.cue': hashlib.sha256(sheet).hexdigest(),
+        'disc text.cdt': hashlib.sha256(cd_text).hexdigest(),
+        'track01': hashlib.sha256(boot).hexdigest(),
+        'track02': hashlib.sha256(pregap + audio).hexdigest(),
+    }
+    assert ('sha256' in rom.hashes.info) is not gap

@@ -24,11 +24,12 @@ lazy from .exceptions import ROMTooSmall
 lazy from .hash import DeferredHash, FullHash, Hashes
 lazy from ..file import FileObjectInfo, FileSource, file_source
 lazy from ..file.naming import REGISTRY as NAME_REGISTRY
-lazy from ..file.node import Archive, get_node
+lazy from ..file.node import Archive, ArchiveMemberFile, CompressedFile, get_node
 lazy from ..registry import FORMAT_REGISTRY
 lazy from ..util import has_extension, stream_lock
 
 if TYPE_CHECKING:
+    from .hash import ContainerHash
     from ..file.patch import Patch
     from ..types.file import ROBinary
 
@@ -593,15 +594,57 @@ class ROM(
     @property
     @abstractmethod
     def _hash_data(self: Self) -> ROMPart | None:
-        '''The bytes used for standard digests, or None for a ROM with no single byte stream.'''
+        '''The format's default byte stream for RetroAchievements and libretro identifiers.'''
+
+    @property
+    def _whole_hash_data(self: Self) -> ROMPart | None:
+        '''The entire ROM byte stream, if it can be represented as one stream.'''
+        meta = getattr(type(self), 'META', None)
+        if meta is not None and meta.multi_file:
+            return None
+        for name in ('patched', 'raw'):
+            if name in self._parts:
+                return self._parts[name]
+        return self._hash_data
+
+    @property
+    def _hash_components(self: Self) -> Mapping[str, ROBinary]:
+        '''The streams for individually hashed components of this ROM.'''
+        if not self.META.multi_file:
+            return {}
+        return {view.name: view.data for view in self.match_views if view.role is ROMViewRole.STORED}
+
+    @property
+    def _hash_container(self: Self) -> Mapping[str, ContainerHash]:
+        '''The recorded and verified storage checksums for this ROM.'''
+        result: dict[str, ContainerHash] = {}
+        for path in self._storage_hash_paths:
+            node = get_node(path, skip_container_formats=self.skip_container_formats)
+            if isinstance(node, ArchiveMemberFile):
+                result.update(
+                    (f'{node.member_path}:{name}', digest)
+                    for name, digest in node.archive.member_hashes(node.member_path).items()
+                )
+            elif isinstance(node, CompressedFile):
+                result.update((f'{node.name}:{name}', digest) for name, digest in node.recorded_hashes().items())
+        return result
+
+    @property
+    def _storage_hash_paths(self: Self) -> tuple[Path, ...]:
+        '''The source paths of the files that make up the ROM.'''
+        if self.META.multi_file:
+            if self.whole_set:
+                return tuple(self.path / name for name in self)
+            return tuple(self.path.parent / name for name in self._hash_components)
+        return (self.path,)
 
     @property
     def size(self: Self) -> int | None:
         '''The size in bytes of the data the standard digests are computed over.
 
            This is None for a ROM with no single byte stream, such as an
-           arcade ROM set loaded from a directory.'''
-        part = self._hash_data
+           arcade ROM set.'''
+        part = self._whole_hash_data
         return None if part is None else part.size
 
     @property

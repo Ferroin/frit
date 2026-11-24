@@ -5,13 +5,15 @@
 
 from abc import ABC, abstractmethod
 from collections.abc import Iterator, Mapping
-from typing import TYPE_CHECKING, overload
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Final, overload
 lazy import hashlib
 lazy import zlib
 
 lazy from threading import RLock
 
 from ..types.info import InfoDict, ObjectInfo
+lazy from ..util import stream_lock
 
 if TYPE_CHECKING:
     import re
@@ -133,7 +135,7 @@ class RAFullMD5(
         self.__value = ''
 
     def update(self: Self, rom: ROM) -> None:
-        value = rom.hashes['md5']
+        value = rom.hashes._legacy_digest('md5')
         assert value is not None
         self.__value = value
 
@@ -310,7 +312,7 @@ class LibRetroCRC(
         self.__value = ''
 
     def update(self: Self, rom: ROM) -> None:
-        value = rom.hashes['crc32']
+        value = rom.hashes._legacy_digest('crc32')
         assert value is not None
         self.__value = value
 
@@ -326,24 +328,53 @@ def update_hashes(stream: ROBinary, hashes: Collection[FullHash]) -> None:
             digest.update(block)
 
 
+_DIGESTS: Final = frozendict({
+    'crc32': CRC32,
+    'md5': lambda: HashlibHash('md5'),
+    'sha1': lambda: HashlibHash('sha1'),
+    'sha256': lambda: HashlibHash('sha256'),
+})
+
+
+def _hash_stream(stream: ROBinary, digests: Collection[FullHash]) -> None:
+    with stream_lock(stream):
+        position = stream.tell()
+        try:
+            stream.seek(0)
+            update_hashes(stream, digests)
+        finally:
+            stream.seek(position)
+
+
+@dataclass(frozen=True, kw_only=True, slots=True)
+class ContainerHash:
+    '''A recorded digest, its algorithm, and whether it matches the stored data.'''
+    type: str
+    value: str
+    valid: bool
+
+
 class Hashes(ObjectInfo, Mapping[str, str | None]):
     '''Class for representing a collection of ROM hashes.
 
        Provides a mapping interface for accessing the individual
        hash values.
 
-       Hashes are computed when they are first accessed. Accessing any
-       FullHash computes every FullHash in a single pass over the data of
-       the ROM, while each DeferredHash is computed on its own, so that a
-       hash that only needs part of the ROM, such as most
-       RetroAchievements hashes, does not require reading all of it. A
-       DeferredHash may access other hashes of the same ROM, which are
-       then computed as needed.
+       The four standard digests describe the entire ROM byte stream and
+       return None when there is no such stream. RetroAchievements and
+       libretro identifiers use their own format-specific data. Hashes
+       are computed on demand, sharing a single read where possible.
+
+       The components and container properties hold the additional
+       digest mappings. They are included in serialized metadata.
 
        If computing a hash fails, nothing computed as part of that
        attempt is retained, and the next access computes it again.'''
     __slots__ = (
         '__computed',
+        '__components',
+        '__container',
+        '__legacy',
         '__factories',
         '__in_progress',
         '__lock',
@@ -352,14 +383,14 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
 
     def __init__(self: Self, rom: ROM, ra_hash: type[ROMHash], lr_crc: type[ROMHash]) -> None:
         self.__rom = rom
+        self.__components: frozendict[str, frozendict[str, str]] | None = None
+        self.__container: frozendict[str, ContainerHash] | None = None
+        self.__legacy: frozendict[str, str] | None = None
         self.__computed: dict[str, ROMHash | None] = {}
         self.__in_progress: set[str] = set()
         self.__lock = RLock()
         self.__factories = frozendict({
-            'crc32': CRC32,
-            'md5': lambda: HashlibHash('md5'),
-            'sha1': lambda: HashlibHash('sha1'),
-            'sha256': lambda: HashlibHash('sha256'),
+            **_DIGESTS,
             'retroachievements_hash': ra_hash,
             'libretro_crc': lr_crc,
         })
@@ -395,7 +426,7 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
 
         match hash_obj:
             case FullHash():
-                self.__compute_full()
+                self.__compute_full(key)
             case DeferredHash():
                 self.__in_progress.add(key)
 
@@ -408,18 +439,69 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
             case _:
                 raise RuntimeError(f'Invalid type for the {key} hash: {type(hash_obj)}')
 
-    def __compute_full(self: Self) -> None:
-        '''Compute every FullHash in a single pass over the data of the ROM.'''
-        full = {k: h for k, h in ((k, f()) for k, f in self.__factories.items()) if isinstance(h, FullHash)}
-        part = self.__rom._hash_data
+    def __compute_full(self: Self, key: str) -> None:
+        whole = self.__rom._whole_hash_data
+        legacy = self.__rom._hash_data
+        standard = key in _DIGESTS
+        include_standard = standard or whole is legacy
+        include_ids = not standard or whole is legacy
+        full = {}
+        for name, factory in self.__factories.items():
+            if name in self.__computed or not (include_standard if name in _DIGESTS else include_ids):
+                continue
+            digest = factory()
+            if isinstance(digest, FullHash):
+                full[name] = digest
+
+        part = whole if standard else legacy
         if part is None:
             self.__computed.update(dict.fromkeys(full))
-            return
-        part.seek(0)
-        update_hashes(part, full.values())
+        else:
+            _hash_stream(part, full.values())
+            self.__computed.update(full)
 
-        self.__computed.update(full)
+    def _legacy_digest(self: Self, algorithm: str) -> str | None:
+        '''Return a standard digest of the original identifier input.'''
+        with self.__lock:
+            part = self.__rom._hash_data
+            if part is None:
+                return None
+            if part is self.__rom._whole_hash_data:
+                return self[algorithm]
+            if self.__legacy is None:
+                digests = {name: factory() for name, factory in _DIGESTS.items()}
+                _hash_stream(part, digests.values())
+                self.__legacy = frozendict({name: digest.value for name, digest in digests.items()})
+            return self.__legacy[algorithm]
+
+    @property
+    def components(self: Self) -> frozendict[str, frozendict[str, str]]:
+        '''Map component names to their CRC32, MD5, SHA1 and SHA256 digests.'''
+        with self.__lock:
+            if self.__components is None:
+                whole = self.__rom._whole_hash_data
+                components = {}
+                for name, stream in self.__rom._hash_components.items():
+                    if stream is whole:
+                        components[name] = frozendict({k: value for k in _DIGESTS if (value := self[k]) is not None})
+                        continue
+                    digests = {k: factory() for k, factory in _DIGESTS.items()}
+                    _hash_stream(stream, digests.values())
+                    components[name] = frozendict({k: digest.value for k, digest in digests.items()})
+                self.__components = frozendict(components)
+            return self.__components
+
+    @property
+    def container(self: Self) -> frozendict[str, ContainerHash]:
+        '''Map storage checksum names to their recorded values and verification results.'''
+        with self.__lock:
+            if self.__container is None:
+                self.__container = frozendict(self.__rom._hash_container)
+            return self.__container
 
     @property
     def info(self: Self) -> InfoDict:
-        return {k: self[k] for k in self.__factories}
+        info: InfoDict = {k: value for k in self.__factories if (value := self[k]) is not None}
+        components: InfoDict = {name: {k: value for k, value in digests.items()} for name, digests in self.components.items()}
+        container: InfoDict = {name: digest for name, digest in self.container.items()}
+        return info | {'components': components, 'container': container}

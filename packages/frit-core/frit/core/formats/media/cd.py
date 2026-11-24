@@ -76,6 +76,7 @@ def _load_cd_chd(file: FileObjectInfo) -> tuple[DiscSource, frozendict[int, ROBi
         tracks=view.tracks,
         libretro_source=str(file.path),
         lbas=view.lbas,
+        chd=view.chd,
     )
     return source, frozendict(view.subcodes)
 

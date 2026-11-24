@@ -31,6 +31,7 @@ lazy from ...rom.optical.base import SiblingFiles
 lazy from ...rom.optical.gcwii import (
     NFS_FIRST_FILE,
     NFS_KEY_PATH,
+    BlockStream,
     CISOFile,
     DiscImageError,
     GCZFile,
@@ -560,6 +561,12 @@ class WiiDisc(
     @property
     def _hash_data(self: Self) -> ROMPart:
         return self._parts['data']
+
+    @property
+    def _whole_hash_data(self: Self) -> ROMPart | None:
+        if isinstance(self.__file, BlockStream) and not self.__file.complete:
+            return None
+        return self._hash_data
 
     @property
     def header(self: Self) -> frozendict[str, InfoProp]:

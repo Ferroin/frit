@@ -47,6 +47,7 @@ if TYPE_CHECKING:
     from ...file import FileObjectInfo
     from ...file.patch import Patch
     from ...rom.base import ROMFSImage, ROMPart
+    from ...rom.hash import ContainerHash
     from ...rom.optical.cue import CUETrack
     from ...types.file import ROBinary
     from ...types.info import InfoDict
@@ -274,7 +275,7 @@ class GenericCHD(
        match. For CDs and GD-ROMs, the `data` part is the track data
        as `chdman extractcd` would write it, and tracks are exposed as described for GenericCUE. For DVDs, the `data`
        part is the disc data, and `track01` is the UDF or ISO 9660 filesystem it holds, checked in that order, or
-       the disc data if it holds neither. The `data` part is also the data hashed by the standard hashes.
+       the disc data if it holds neither.
 
        Raises frit.core.types.format.InvalidFormat if the file is not a CHD file holding one of these.'''
     __slots__ = (
@@ -304,6 +305,7 @@ class GenericCHD(
                 tracks=self.__view.tracks,
                 libretro_source=str(path),
                 lbas=self.__view.lbas,
+                chd=self.__view.chd,
             )
         else:
             self._parts['data'] = ROMFile(file=self.__view, name='ROM data')
@@ -311,6 +313,12 @@ class GenericCHD(
             if filesystem is not None:
                 self._parts['fs0'] = filesystem
             self._parts['track01'] = ROMFile(file=self.__view, name='Track 01') if filesystem is None else filesystem
+
+    @property
+    def _hash_container(self: Self) -> Mapping[str, ContainerHash]:
+        if isinstance(self.__view, CHDCD):
+            return super()._hash_container
+        return dict(super()._hash_container) | dict(self.__view.chd.recorded_hashes())
 
     @classmethod
     def _match_format(
@@ -382,8 +390,8 @@ class _GenericDescriptorImage(
     '''Base class for disc images described by a descriptor file that do not match any more specific format.
 
        Any image that `_load()` can load matches. In addition to the parts required by OpticalROM, `file01` and
-       onwards are the data files of the image, and the `data` part is the data of those files joined in order,
-       which is also the data hashed by the standard hashes. Tracks are exposed as described for GenericCUE.
+       onwards are the data files of the image, and the `data` part is the data of those files joined in order.
+       Tracks are exposed as described for GenericCUE.
 
        Raises frit.core.types.format.InvalidFormat if the file cannot be loaded.'''
     __slots__ = (

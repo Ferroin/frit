@@ -14,7 +14,8 @@
    headers, subchannels, and MOTOROLA byte order are preserved without conversion.
    AIFF, WAVE, and MP3 FILE contents are also exposed verbatim, including headers,
    and may end with a partial sector. Their timestamps use the same raw sector
-   arithmetic, not decoded audio time. CD-Text, flags, catalog numbers, ISRC, and
+   arithmetic, not decoded audio time. External CD-Text filenames are exposed
+   separately. Other CD-Text metadata, flags, catalog numbers, ISRC, and
    remarks are ignored, except for the remarks marking the areas of a GD-ROM.
    Unknown commands and FILE types are rejected.
 
@@ -46,6 +47,7 @@ if TYPE_CHECKING:
     from ...types.file import ROBinary
 
 _FILE: Final = re.compile(r'(?:"([^"]+)"|([^\s"]+))\s+(\S+)')
+_CD_TEXT_FILE: Final = re.compile(r'"([^"]+)"|([^\s"]+)')
 _TIME: Final = re.compile(r'[0-9]{2}:[0-9]{2}:[0-9]{2}')
 _NUMBER: Final = re.compile(r'[0-9]{1,2}')
 _METADATA: Final = frozenset(('CATALOG', 'CDTEXTFILE', 'FLAGS', 'ISRC', 'PERFORMER', 'REM', 'SONGWRITER', 'TITLE'))
@@ -224,8 +226,9 @@ def _frames(value: str) -> int:
     return (minutes * 60 + seconds) * 75 + frames
 
 
-def _parse(text: str) -> tuple[_File, ...]:
+def _parse(text: str) -> tuple[tuple[_File, ...], tuple[str, ...]]:
     groups: list[_File] = []
+    cd_text_files = []
     current = None
     numbers: set[int] = set()
     high_density = False
@@ -238,6 +241,8 @@ def _parse(text: str) -> tuple[_File, ...]:
         if command in _METADATA:
             if command == 'REM' and tuple(argument.upper().split()) == _HIGH_DENSITY_REMARK:
                 high_density = True
+            if command == 'CDTEXTFILE' and (match := _CD_TEXT_FILE.fullmatch(argument.rstrip())):
+                cd_text_files.append(match[1] or match[2])
             continue
         try:
             if command == 'FILE':
@@ -274,7 +279,7 @@ def _parse(text: str) -> tuple[_File, ...]:
             raise ValueError(f'CUE line {line_number}: {exc}') from exc
     if not groups or any(not group.tracks for group in groups):
         raise ValueError('CUE sheet requires FILE and TRACK commands')
-    return tuple(groups)
+    return tuple(groups), tuple(dict.fromkeys(cd_text_files))
 
 
 def _tracks(group: _File, source: ROBinary, position: int, high_density: bool) -> tuple[tuple[CUETrack, ...], tuple[int, ...], int]:
@@ -334,16 +339,19 @@ class CUESheet(_Region):
        FILE names are case-sensitive mapping keys. Out-of-order TRACK declarations
        are accepted and sorted numerically; duplicate track numbers are rejected.
        `lbas` holds the LBA of each track, in the same order as `tracks`.
+       `cd_text_files` holds the names of any external CD-Text files.
+       `has_raw_sectors` indicates whether track sources contain raw sector data.
        Invalid sheets or source boundaries raise ValueError, missing sources raise
        KeyError, and unsupported FILE types raise NotImplementedError.
     '''
-    __slots__ = ('_tracks', '_lbas')
+    __slots__ = ('_tracks', '_lbas', 'cd_text_files', 'has_raw_sectors')
 
     def __init__(self: Self, file: ROBinary, *, files: Mapping[str, ROBinary], name: str = 'CUE sheet', encoding: str = 'utf-8-sig') -> None:
         super().__init__(file, start=0, size=file.seek(0, 2), name=name)
         text = self.read().decode(encoding)
         self.seek(0)
-        groups = _parse(text)
+        groups, self.cd_text_files = _parse(text)
+        self.has_raw_sectors = all(group.file_type in ('BINARY', 'MOTOROLA') for group in groups)
         located: list[tuple[CUETrack, int]] = []
         position = 0
         high_density = False

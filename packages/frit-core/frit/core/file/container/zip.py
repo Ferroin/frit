@@ -26,6 +26,7 @@ lazy from threading import RLock
 from ..node import CreateFlag, WritableArchive
 lazy from ._torrentzip import RVZSTD, TORRENTZIP, TorrentZipWriter, available as deterministic_available
 lazy from ..sequential import SpooledSequentialFile
+lazy from ...rom.hash import CRC32, ContainerHash, update_hashes
 lazy from ...util import copy_file_data
 
 if TYPE_CHECKING:
@@ -117,6 +118,20 @@ class Zip(
         with self._handle() as handle:
             archive = cast(zipfile.ZipFile, handle)
             return SpooledSequentialFile(archive.open(member, mode='r'), archive.getinfo(member).file_size)
+
+    def member_hashes(self: Self, member: str) -> Mapping[str, ContainerHash]:
+        with self._handle() as handle:
+            archive = cast(zipfile.ZipFile, handle)
+            checksum = f'{archive.getinfo(member).CRC:08x}'
+            crc = CRC32()
+            try:
+                with archive.open(member, mode='r') as stream:
+                    update_hashes(stream, (crc,))
+            except zipfile.BadZipFile:
+                valid = False
+            else:
+                valid = checksum == crc.value
+        return {'crc32': ContainerHash(type='crc32', value=checksum, valid=valid)}
 
     @classmethod
     def check_flags(cls: type[Zip], flags: Mapping[str, CreateFlagValue]) -> frozendict[str, CreateFlagValue]:

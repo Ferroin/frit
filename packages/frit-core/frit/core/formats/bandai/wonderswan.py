@@ -24,6 +24,7 @@ from ...rom.hash import LibRetroCRC, RAFullMD5
 from ...rom.header.core import BaseHeader, FixedHeader
 from ...rom.header.data import HeaderDataMeta, validate_not_unknown, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
+lazy from ...rom.base import ROMFile
 lazy from ...rom.header.exceptions import BadHeader
 lazy from ...types.format import FormatMatch
 lazy from ...util import file_size
@@ -498,6 +499,11 @@ class WonderSwanWSR(
 ):
     '''Bandai WonderSwan WSR Sound Rip.'''
     __slots__ = ()
+
+    @property
+    def _hash_components(self: Self) -> Mapping[str, ROBinary]:
+        footer = self.headers[WSRHeader.META.name]
+        return {'raw': ROMFile(file=self._parts['patched'], name='WSR program data', size=footer.offset)}
 
 
 #: The formats provided by this module, in the order they are registered.

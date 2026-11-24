@@ -78,6 +78,9 @@ def test_xiso(tmp_path: Path) -> None:
     assert rom['fs0'] is rom.filesystem
     assert rom['fs0'].read() == data
     assert rom.partition_offset == 0
+    assert rom.hashes['crc32'] is None
+    assert 'crc32' not in rom.hashes.info
+    assert 'track01' in rom.hashes.components
     assert rom.media is OpticalMedia.XGD
     assert rom.serial == 'MS-004'
     assert rom.title_id == 0x4d53_0004
@@ -103,7 +106,7 @@ def test_xiso(tmp_path: Path) -> None:
     assert info['partition_offset'] == 0
     assert info['tracks'] == 1
     assert info['serial'] == 'MS-004'
-    assert rom.hashes['crc32'] == f'{zlib.crc32(data):08x}'
+    assert rom.hashes.components['track01']['crc32'] == f'{zlib.crc32(data):08x}'
     assert rom.hashes['retroachievements_hash'] == 'Not Supported'
     assert rom.hashes['libretro_crc'] == 'MS-004|serial'
 
@@ -163,7 +166,8 @@ def test_cci(tmp_path: Path) -> None:
     assert rom['raw'].read() == path.read_bytes()
     assert rom.partition_offset == 0
     assert rom.serial == 'MS-004'
-    assert rom.hashes['crc32'] == f'{zlib.crc32(_xiso()):08x}'
+    assert rom.hashes['crc32'] is None
+    assert rom.hashes.components['track01']['crc32'] == f'{zlib.crc32(_xiso()):08x}'
     assert rom.hashes['libretro_crc'] == f'{zlib.crc32(path.read_bytes()):08X}|crc'
 
     # An image of the game partition cannot be converted to a whole disc.

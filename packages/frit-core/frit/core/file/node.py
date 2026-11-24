@@ -31,6 +31,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Generator, Iterable, Mapping, Sequence
 
     from . import FileObjectInfo
+    from ..rom.hash import ContainerHash
     from ..types.file import ROBinary, ROBinaryFile, WRBinary, WRBinaryFile
 
 _LOGGER: Final = logging.getLogger(__name__)
@@ -472,6 +473,10 @@ class CompressedFile(
 
         return name[:-len(min(matches, key=len))] if matches else name
 
+    def recorded_hashes(self: Self) -> Mapping[str, ContainerHash]:
+        '''Return recorded and verified hashes for the compressed data, if available.'''
+        return {}
+
     def extract(self: Self, target: Path | Node | WRBinary) -> None:
         '''Extract the uncompressed bytes to a file, directory, or binary stream.
 
@@ -735,6 +740,10 @@ class Archive(
     @abstractmethod
     def open_member(self: Self, member: str) -> ROBinaryFile:
         '''Open an archive member as a read-only file.'''
+
+    def member_hashes(self: Self, member: str) -> Mapping[str, ContainerHash]:
+        '''Return recorded and verified hashes for an archive member, if the backend exposes them.'''
+        return {}
 
     def extract_member(self: Self, member: str, target: WRBinary) -> None:
         '''Extract the specified member from the archive into the target file object.'''

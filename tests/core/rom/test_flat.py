@@ -5,6 +5,7 @@
 
 from typing import TYPE_CHECKING
 lazy import gzip
+lazy import hashlib
 
 lazy from io import BytesIO
 lazy from shutil import copyfile
@@ -16,9 +17,11 @@ from frit.core.formats.nintendo.gameboy import GameBoyColor
 from frit.core.formats.sega.sms import SMSModern
 from frit.core.types.format import FormatMatch
 lazy from frit.core.file import open_file
+lazy from frit.core.file.container.gzip import GZip
 lazy from frit.core.file.patch.ips import IPSPatch
 lazy from frit.core.formats.atari.a2600 import Atari2600
 lazy from frit.core.formats.atari.a5200 import Atari5200
+lazy from frit.core.formats.bandai.wonderswan import WonderSwanWSR
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom import flat
 lazy from frit.core.rom.base import ROMViewRole
@@ -192,7 +195,52 @@ def test_match_views_copier_header(get_test_data: Callable[[str], Path]) -> None
 
     assert tuple((view.part, view.role) for view in rom.match_views) == (('raw', ROMViewRole.STORED), ('data', ROMViewRole.DERIVED))
     assert rom.match_views[1].data.size == rom['raw'].size - 0x10
+    data = rom.path.read_bytes()
+    assert rom.hashes['sha256'] == hashlib.sha256(data).hexdigest()
+    assert set(rom.hashes.components) == {'raw'}
+    assert rom.hashes.components['raw']['sha256'] == hashlib.sha256(data[0x10:]).hexdigest()
+    assert rom.hashes['retroachievements_hash'] == hashlib.md5(data[0x10:], usedforsecurity=False).hexdigest()
 
     rom._parts['data'] = rom['patched']
 
     assert tuple(view.part for view in rom.match_views) == ('raw',)
+
+
+def test_footer_hashes(tmp_path: Path) -> None:
+    data = b'program'
+    image = data + b'WSRF' + bytes(28)
+    path = tmp_path / 'sample.wsr'
+    path.write_bytes(image)
+    rom = WonderSwanWSR(path)
+
+    assert rom.hashes['sha256'] == hashlib.sha256(image).hexdigest()
+    assert rom.hashes.components['raw']['sha256'] == hashlib.sha256(data).hexdigest()
+
+
+def test_gzip_container_hashes(tmp_path: Path) -> None:
+    first = gzip.compress(b'abc', mtime=0)
+    second = gzip.compress(bytes(4096), mtime=0)
+    path = tmp_path / 'game.a26.gz'
+    path.write_bytes(first + second + bytes(2))
+    rom = Atari2600(path)
+
+    assert rom.hashes['sha256'] == hashlib.sha256(b'abc' + bytes(4096)).hexdigest()
+    assert rom.hashes.components == {}
+    assert rom.hashes.serializable_info == {
+        'crc32': rom.hashes['crc32'], 'md5': rom.hashes['md5'], 'sha1': rom.hashes['sha1'], 'sha256': rom.hashes['sha256'],
+        'retroachievements_hash': rom.hashes['retroachievements_hash'], 'libretro_crc': rom.hashes['libretro_crc'],
+        'components': {},
+        'container': {
+            'game.a26.gz:member01:crc32': {'type': 'crc32', 'value': '352441c2', 'valid': True},
+            'game.a26.gz:member02:crc32': {'type': 'crc32', 'value': 'c71c0011', 'valid': True},
+        },
+    }
+
+
+def test_gzip_bad_trailer_hash(tmp_path: Path) -> None:
+    member = bytearray(gzip.compress(b'abc', mtime=0))
+    member[-8] ^= 1
+    path = tmp_path / 'game.a26.gz'
+    path.write_bytes(member)
+    stored = GZip(path).recorded_hashes()['member01:crc32']
+    assert (stored.type, stored.value, stored.valid) == ('crc32', '352441c3', False)

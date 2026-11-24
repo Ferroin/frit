@@ -112,6 +112,9 @@ no matches returns an empty mapping.
 
 Set the optional `rom_info` argument `skip_hashes` to `true` to skip computing hashes. The result contains an empty
 `hashes` mapping, including for any arcade set members. The default is `false`.
+With hashing enabled, the top-level CRC32, MD5, SHA1, and SHA256 cover the whole ROM file or reconstructed disc image
+when available. The `components` mapping holds hashes for headerless data, tracks, companion files, or chip files as
+applicable. The `container` mapping reports supported stored checksums and their verification results.
 
 ROM detection, info, and filesystem tools accept `exclude_rom_formats` and `exclude_container_formats`. Patch detection
 and info accept `exclude_patch_formats`. Container detection and info accept `exclude_container_formats`. DAT detection

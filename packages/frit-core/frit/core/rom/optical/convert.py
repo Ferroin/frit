@@ -9,14 +9,14 @@ from contextlib import ExitStack, contextmanager
 from typing import TYPE_CHECKING, Self
 lazy from functools import partial
 
+from .base import OpticalMedia, OpticalROM
 from ..convert import ROMConverter
-lazy from .base import OpticalMedia, OpticalROM
+lazy from .base import track_stream
 lazy from .chd._ecc import SYNC, regenerate_many
 lazy from .chd.cd import write_cd_chd
 lazy from .chd.dvd import DVD_SECTOR_SIZE, write_dvd_chd
 lazy from .cue import HIGH_DENSITY_LBA, CUETrack, CUETrackType
 lazy from .rvz import RVZDiscType, write_rvz
-lazy from ..base import ROMFile
 lazy from ..fs.iso9660 import ISO9660Image
 lazy from ..fs.udf import UDFImage
 lazy from ..._chd_plugin import get_cd_options, get_dvd_options
@@ -275,14 +275,6 @@ def _convert(rom: ROM, target: Path, *, destination: str, plugin_id: str = '') -
         cd_graphics=rom.META.platform in (Platform.CD_G, Platform.CD_EG),
         session_starts=source.session_starts if source is not None else (),
     )
-
-
-def track_stream(track: CUETrack) -> ROBinary:
-    '''Return a stream covering a track's stored pregap (if any) and track data.'''
-    if track.stored_pregap:
-        count = track.stored_pregap * track.sector_size
-        return ROMFile(file=track.file, start=track.start - count, size=count + track.size, name=track.name)
-    return track
 
 
 def _write_gdi(tracks: tuple[CUETrack, ...], lbas: tuple[int, ...], target: Path) -> None:

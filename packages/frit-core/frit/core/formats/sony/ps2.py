@@ -146,7 +146,7 @@ class PlayStation2Disc(
 
        In addition to the parts required by OpticalROM, `track01` is the ISO 9660 filesystem of track 1, and any
        other tracks are the raw track data. The `data` part is the data of the files making up the image, joined
-       in the order they are used, and is also the data hashed by the standard hashes.
+       in the order they are used.
 
        Raises frit.core.types.format.InvalidFormat if the image is not a bootable PlayStation 2 disc.'''
     __slots__ = (
@@ -485,6 +485,7 @@ class PlayStation2CHD(
             tracks=(track,),
             libretro_source=str(file.path),
             lbas=(0,),
+            chd=view.chd,
         )
 
     @property

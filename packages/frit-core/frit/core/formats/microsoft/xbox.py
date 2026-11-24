@@ -215,7 +215,7 @@ class XboxDisc(
 
        In addition to the parts required by OpticalROM, `track01` is the decoded data of the whole image, as Xbox game
        discs have no tracks, and `fs0` is the XDVDFS filesystem of the game partition. The `data` part is the same data
-       as `track01`, and is also the data hashed by the standard hashes.
+       as `track01`. Standard digests cover it when both partitions are present.
 
        Raises frit.core.types.format.InvalidFormat if the image is not an Xbox game disc.'''
     __slots__ = (
@@ -291,6 +291,10 @@ class XboxDisc(
     @property
     def _hash_data(self: Self) -> ROMPart:
         return self._parts['data']
+
+    @property
+    def _whole_hash_data(self: Self) -> ROMPart | None:
+        return self._hash_data if self.partition_offset == GAME_PARTITION_OFFSET else None
 
     @property
     def _disc(self: Self) -> _Disc:

@@ -536,13 +536,16 @@ class HeaderROM(
 
         copier_name = self.META.copier_header.META.name
         copier_size = len(self.headers[copier_name].raw)
-
         self._parts['data'] = ROMFile(
             file=self._parts['patched'],
             name='ROM data',
             start=copier_size,
-            size=(self._parts['patched'].size - copier_size),
+            size=self._parts['patched'].size - copier_size,
         )
+
+    @property
+    def _hash_components(self: Self) -> Mapping[str, ROBinary]:
+        return {'raw': self._parts['data']}
 
     @classmethod
     def __init_subclass__(

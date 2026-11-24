@@ -184,7 +184,9 @@ def test_chd(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
     assert sorted(rom) == ['data', 'fs0', 'fs1', 'raw', 'track01', 'track02', 'track03', 'track04', 'track05']
     assert _read(rom['raw']) == path.read_bytes()
     assert _read(rom['data']) == _joined(dreamcast_tracks())
-    assert rom.hashes['sha1'] == hashlib.sha1(_joined(dreamcast_tracks())).hexdigest()
+    assert rom.hashes['sha1'] is None
+    assert 'sha1' not in rom.hashes.info
+    assert set(rom.hashes.components) == {f'track{number:02}' for number in range(1, 6)}
 
 
 def test_gdi(write_gdi: GDWriter) -> None:

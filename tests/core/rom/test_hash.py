@@ -16,7 +16,7 @@ lazy import zlib
 
 import pytest
 
-from frit.core.rom.hash import DeferredHash, Hashes, LibRetroCRC, RAHeaderlessMD5, RATextMD5
+from frit.core.rom.hash import ContainerHash, DeferredHash, Hashes, LibRetroCRC, RAHeaderlessMD5, RATextMD5
 
 if TYPE_CHECKING:
     from frit.core.rom.base import ROM
@@ -113,6 +113,13 @@ class _FakeROM:
     '''Provides the parts of a ROM used by Hashes.'''
     __slots__ = ('_hash_data', 'hashes')
 
+    _hash_components: ClassVar[frozendict[str, BytesIO]] = frozendict()
+    _hash_container: ClassVar[frozendict[str, ContainerHash]] = frozendict()
+
+    @property
+    def _whole_hash_data(self: Self) -> BytesIO:
+        return self._hash_data
+
     def __init__(self: Self, data: bytes) -> None:
         self._hash_data = BytesIO(data)
         self.hashes: Hashes | None = None
@@ -150,7 +157,7 @@ def test_hashes_populate() -> None:
     assert hashes['md5'] == hashlib.md5(b'abc', usedforsecurity=False).hexdigest()
     assert hashes.info['libretro_crc'] == f'{hashes["crc32"]}|crc'
     assert hashes['crc32'] == crc
-    assert set(hashes) == set(hashes.info)
+    assert set(hashes.info) == {*hashes, 'components', 'container'}
 
 
 def test_hashes_retry_after_failure() -> None:

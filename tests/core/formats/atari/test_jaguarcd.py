@@ -129,7 +129,8 @@ def test_jaguar_cd_cue_and_chd(tmp_path: Path) -> None:
         assert rom.disc_regions['audio'] == (rom['track01'],)
         assert rom.hashes['retroachievements_hash'] == 'Not Supported'
         assert rom.hashes['libretro_crc'] == 'Not Supported'
-        assert rom.hashes['md5'] == hashlib.md5(data_track, usedforsecurity=False).hexdigest()
+        assert rom.hashes['md5'] == hashlib.md5(audio + data_track, usedforsecurity=False).hexdigest()
+        assert rom.hashes.components['track02']['md5'] == hashlib.md5(data_track, usedforsecurity=False).hexdigest()
         rom['raw'].seek(0)
         assert rom['raw'].read() == path.read_bytes()
 

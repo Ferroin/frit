@@ -276,6 +276,14 @@ Hash commands print raw strings in human mode and strings in structured modes.
 Use `rom info --skip-hashes ROMFILE` to skip computing hashes. The output contains an empty `hashes` mapping,
 including for any arcade set members. By default, `rom info` computes and reports hashes.
 
+The top-level CRC32, MD5, SHA1, and SHA256 cover the whole ROM file as loaded, including any applied softpatches,
+or a reconstructable optical disc image. They are omitted for other multi-file ROMs and for disc images with missing
+sectors. Optical disc hashes use the decoded tracks in disc order, including stored pregaps.
+The `components` mapping lists the hashes of
+headerless data under `raw`, optical tracks under names such as `track01` and companion files by filename,
+and arcade chips and other multi-file ROM components by filename. The `container` mapping reports any
+supported storage checksums with their algorithm, recorded value, and verification result.
+
 Patch apply, create, convert, and auto apply require their destination file not to exist. Patch create and convert
 support repeatable `--flag NAME[=VALUE]` generation options; consult the target format information. ROM conversion
 availability depends on the input and output format pair. Use `frit rom format info OUTPUTFORMAT`
@@ -369,8 +377,8 @@ frit dat cache /path/to/dats
 ```
 
 Arcade ROM sets can be passed as directories or archives to `rom format detect`, `rom info`, `dat match`, and
-`ra lookup`. The four standard digests cover the supplied archive bytes and are null for directory inputs. The
-information dump includes the same four digests and the size for every file. With the `frit-core[zip]` extra, the
+`ra lookup`. The information dump includes the four standard digests and the size for each chip file.
+With the `frit-core[zip]` extra, the
 libretro ID uses the CRC32 of a canonical TorrentZip for either input.
 
 ## RetroAchievements

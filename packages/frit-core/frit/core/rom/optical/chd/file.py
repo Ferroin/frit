@@ -41,6 +41,7 @@ from ....types.file import ROFileBase
 lazy from ._bitstream import BitReader, BitWriter, HuffmanDecoder, HuffmanEncoder
 lazy from ._native import NativeHunks, NativeMap, decode_map_v5
 lazy from .codec import LEGACY_CODECS, get_codec
+lazy from ...hash import ContainerHash
 lazy from ....threads import get_max_threads, reserve_threads
 lazy from ....util import read_exact
 
@@ -549,6 +550,32 @@ class CHDFile:
     def find_metadata(self: Self, tag: bytes) -> Iterator[MetadataEntry]:
         '''Yield the metadata entries with the given tag, in order.'''
         return (entry for entry in self._metadata if entry.tag == tag)
+
+    def recorded_hashes(self: Self) -> frozendict[str, ContainerHash]:
+        '''Verify the nonzero whole-image hashes in this CHD header against its logical data and metadata.'''
+        header = self.header
+        stored = {'md5': header.md5, 'raw_sha1': header.raw_sha1, 'sha1': header.sha1}
+        if not any(value and any(value) for value in stored.values()):
+            return frozendict()
+
+        sha1 = hashlib.sha1(usedforsecurity=False)
+        md5 = hashlib.md5(usedforsecurity=False) if header.md5 and any(header.md5) else None
+        for offset in range(0, header.logical_bytes, 0x10_0000):
+            data = self.read_logical(offset, 0x10_0000)
+            sha1.update(data)
+            if md5 is not None:
+                md5.update(data)
+
+        raw = sha1.digest()
+        actual = {
+            'md5': None if md5 is None else md5.digest(),
+            'raw_sha1': raw,
+            'sha1': raw if header.version < 4 else _overall_sha1(raw, self.metadata),
+        }
+        return frozendict({
+            name: ContainerHash(type='md5' if name == 'md5' else 'sha1', value=value.hex(), valid=value == actual[name])
+            for name, value in stored.items() if value and any(value)
+        })
 
     def read_hunk(self: Self, index: int, *, partial: bool = False) -> bytes:
         '''Return the decompressed contents of a hunk, or possibly partial contents if `partial` is set.'''

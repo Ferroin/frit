@@ -171,6 +171,8 @@ def testbuild_ciso() -> None:
     assert image.read_block(0x10000) is None
 
     stream = image.open_disc(0x48)
+    assert not stream.complete
+    assert image.open_disc(0x10).complete
     assert stream.read() == b'\x01' * 0x10 + bytes(0x20) + b'\x03' * 0x10 + bytes(8)
 
     assert CISOFile(io.BytesIO(build_ciso({}, 0x10))).used_size == 0
@@ -196,6 +198,8 @@ def testbuild_wbfs() -> None:
     assert image.read_block(WBFS_TABLE_SIZE) is None
 
     stream = image.open_disc(4 * WBFS_SECTOR)
+    assert not stream.complete
+    assert image.open_disc(WBFS_SECTOR).complete
     assert stream.read(4) == b'\x01' * 4
     stream.seek(WBFS_SECTOR)
     assert stream.read(4) == bytes(4)
@@ -273,6 +277,7 @@ def test_nfs() -> None:
     assert image.read_block(2) is None
 
     stream = image.open_disc(6 * 0x8000)
+    assert not stream.complete
     assert stream.read() == plain[0] + plain[1] + bytes(0x10000) + plain[4] + bytes(0x8000)
 
 

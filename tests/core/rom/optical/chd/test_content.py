@@ -21,7 +21,7 @@ lazy from frit.core.formats.fallback.disc import GenericCHD, GenericCUE
 lazy from frit.core.formats.media.cd import AudioCDCHD
 lazy from frit.core.rom.optical.chd.cd import CHDCD
 lazy from frit.core.rom.optical.chd.content import CHDParentError, open_chd, open_chd_file
-lazy from frit.core.rom.optical.chd.dvd import CHDDVD
+lazy from frit.core.rom.optical.chd.dvd import CHDDVD, write_dvd_chd
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 
 lazy from .builder import CHILD_SHA1, LegacyHunk, build_legacy, build_v5_uncompressed, chgd, cht2
@@ -125,3 +125,26 @@ def test_cd_parent_chain_in_archive(tmp_path: Path) -> None:
         output.writestr('set/child.chd', child)
     with open_file(source) as opened, pytest.raises(CHDParentError, match='cyclic'):
         open_chd_file(opened)
+
+
+@pytest.mark.parametrize('changed', (False, True))
+def test_rom_chd_header_hashes(tmp_path: Path, changed: bool) -> None:
+    path = tmp_path / 'disc.chd'
+    data = b'ABCD' * 2048
+    with path.open('w+b') as output:
+        write_dvd_chd(output, BytesIO(data), logical_bytes=len(data), codecs=('zlib',))
+    if changed:
+        # The combined SHA1 starts at offset 0x54 in CHD v5.
+        with path.open('r+b') as output:
+            output.seek(0x54)
+            first = output.read(1)
+            output.seek(0x54)
+            output.write(bytes((first[0] ^ 1,)))
+
+    hashes = GenericCHD(path).hashes
+    assert hashes['sha256'] == hashes.components['track01']['sha256'] == hashlib.sha256(data).hexdigest()
+    assert hashes.container['raw_sha1'].type == 'sha1'
+    assert hashes.container['raw_sha1'].value == hashlib.sha1(data, usedforsecurity=False).hexdigest()
+    assert hashes.container['raw_sha1'].valid
+    assert hashes.container['sha1'].value == path.read_bytes()[0x54:0x68].hex()
+    assert hashes.container['sha1'].valid is not changed

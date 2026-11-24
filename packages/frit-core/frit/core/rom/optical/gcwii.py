@@ -114,21 +114,28 @@ class BlockStream:
 
        `read_block` is called with the index of a block, and returns its data, which may be shorter than `block_size`
        only for the last block. Blocks for which it returns None read as zeroes. The most recently read blocks are
-       cached.'''
+       cached. `complete` indicates whether the stream reproduces every block of the disc.'''
     __slots__ = (
         '__block_size',
         '__cache',
+        '__complete',
         '__pos',
         '__read_block',
         '__size',
     )
 
-    def __init__(self: Self, size: int, block_size: int, read_block: Callable[[int], bytes | None]) -> None:
+    def __init__(self: Self, size: int, block_size: int, read_block: Callable[[int], bytes | None], *, complete: bool = True) -> None:
+        self.__complete = complete
         self.__size = size
         self.__block_size = block_size
         self.__read_block = read_block
         self.__pos = 0
         self.__cache: dict[int, bytes] = {}
+
+    @property
+    def complete(self: Self) -> bool:
+        '''Whether the stream reproduces every block of the original disc.'''
+        return self.__complete
 
     @property
     def size(self: Self) -> int:
@@ -359,7 +366,9 @@ class CISOFile:
 
     def open_disc(self: Self, size: int) -> BlockStream:
         '''Return a seekable read-only stream of the first `size` bytes of the disc.'''
-        return BlockStream(size, self.__block_size, self.read_block)
+        blocks = -(-size // self.__block_size)
+        complete = blocks <= len(self.__map) and all(index is not None for index in self.__map[:blocks])
+        return BlockStream(size, self.__block_size, self.read_block, complete=complete)
 
 
 class WBFSFile:
@@ -431,7 +440,9 @@ class WBFSFile:
 
     def open_disc(self: Self, size: int) -> BlockStream:
         '''Return a seekable read-only stream of the first `size` bytes of the disc.'''
-        return BlockStream(size, self.__sector_size, self.read_block)
+        sectors = -(-size // self.__sector_size)
+        complete = sectors <= len(self.__table) and all(self.__table[:sectors])
+        return BlockStream(size, self.__sector_size, self.read_block, complete=complete)
 
 
 def _aes_cbc_decrypt(key: bytes, iv: bytes, data: bytes) -> bytes:
@@ -593,4 +604,5 @@ class NFSFile:
 
     def open_disc(self: Self, size: int) -> BlockStream:
         '''Return a seekable read-only stream of the first `size` bytes of the disc.'''
-        return BlockStream(size, NFS_BLOCK_SIZE, self.read_block)
+        # NFS stores decrypted Wii partitions and cannot restore the original sectors.
+        return BlockStream(size, NFS_BLOCK_SIZE, self.read_block, complete=False)

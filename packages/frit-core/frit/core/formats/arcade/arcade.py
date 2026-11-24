@@ -22,7 +22,7 @@ from ...rom.hash import DeferredHash
 lazy from ...file.container import _torrentzip
 lazy from ...file.node import Archive, Directory, get_node
 lazy from ...rom.base import ROMView, ROMViewRole
-lazy from ...rom.hash import CRC32, HashlibHash, update_hashes
+lazy from ...rom.hash import CRC32, update_hashes
 lazy from ...types.format import FormatMatch, InvalidFormat
 lazy from ...util import record_path_dependency
 
@@ -264,16 +264,10 @@ class ArcadeROM(
     @property
     def info(self: Self) -> InfoDict:
         files: InfoDict = {}
-        skip_hashes = self._skip_info_hashes
+        hashes = {} if self._skip_info_hashes else self.hashes.components
         for name, part in self.items():
-            assert isinstance(part, _SetFile)
-            with part.open() as stream:
-                if skip_hashes:
-                    files[name] = {'size': stream.seek(0, os.SEEK_END), 'hashes': {}}
-                    continue
-                digests = {'crc32': CRC32(), **{algorithm: HashlibHash(algorithm) for algorithm in ('md5', 'sha1', 'sha256')}}
-                update_hashes(stream, digests.values())
-                files[name] = {'size': stream.tell(), 'hashes': {key: digest.value for key, digest in digests.items()}}
+            digests: InfoDict = {k: value for k, value in hashes.get(name, {}).items()}
+            files[name] = {'size': part.size, 'hashes': digests}
         return super().info | {'platform': self.__platform, 'file_count': len(self), 'files': files}
 
 

@@ -47,7 +47,11 @@ def test_archive_parts(tmp_path: Path) -> None:
     assert rom.info['file_count'] == 4
     assert rom['wrapper/201-c1.c1'].read() == b'201-c1.c1'
     assert rom['empty'].size == 0
-    assert rom.hashes['sha256'] == hashlib.sha256(path.read_bytes()).hexdigest()
+    assert rom.hashes['sha256'] is None
+    assert 'sha256' not in rom.hashes.info
+    assert rom.hashes.components['wrapper/201-c1.c1']['sha256'] == hashlib.sha256(b'201-c1.c1').hexdigest()
+    empty_crc = rom.hashes.container['empty:crc32']
+    assert (empty_crc.type, empty_crc.value, empty_crc.valid) == ('crc32', '00000000', True)
     assert rom.hashes['retroachievements_hash'] == hashlib.md5(b'Test', usedforsecurity=False).hexdigest()
 
 
@@ -82,7 +86,9 @@ def test_hash_scopes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
             assert skipped['files'] == {name: {'size': 3, 'hashes': {}} for name in rom}
     for key in ('crc32', 'md5', 'sha1', 'sha256'):
         assert extracted.hashes[key] is None
-        assert archived.hashes[key] is not None
+        assert archived.hashes[key] is None
+    assert archived.hashes.components == extracted.hashes.components
+    assert extracted.hashes.container == {}
     assert archived.hashes['retroachievements_hash'] == extracted.hashes['retroachievements_hash']
     assert archived.hashes['libretro_crc'] == extracted.hashes['libretro_crc']
 

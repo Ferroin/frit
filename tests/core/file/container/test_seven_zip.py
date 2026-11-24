@@ -4,6 +4,7 @@
 '''Tests for frit.core.file.container.seven_zip'''
 
 from typing import TYPE_CHECKING
+lazy import zlib
 
 import pytest
 lazy import py7zr
@@ -44,6 +45,9 @@ def test_open_member_contents(tmp_path: Path) -> None:
         with archive.open_member(name) as member:
             assert member.tell() == 0
             assert member.read() == data
+        checksum = archive.member_hashes(name)['crc32']
+        assert (checksum.type, checksum.value, checksum.valid) == ('crc32', f'{zlib.crc32(data):08x}', True)
+    assert archive.member_hashes('empty/') == {}
 
 
 def test_open_member_missing(tmp_path: Path) -> None:
