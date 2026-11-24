@@ -19,6 +19,8 @@ import pytest
 import frit.core.rom.hash as hash_module
 
 from frit.core.rom.hash import (
+    DEFAULT_HASHES,
+    HASH_SELECTORS,
     SKIPPED,
     ContainerHash,
     DeferredHash,
@@ -28,6 +30,7 @@ from frit.core.rom.hash import (
     RAFullMD5,
     RAHeaderlessMD5,
     RATextMD5,
+    ShakeHash,
     apply_hash_selection,
     normalize_hash_names,
     parse_hash_selection,
@@ -35,7 +38,7 @@ from frit.core.rom.hash import (
 )
 
 if TYPE_CHECKING:
-    from typing import Final
+    from typing import Final, Literal
 
     from frit.core.rom.base import ROM
 
@@ -170,12 +173,64 @@ def test_hashes_populate() -> None:
     _FailingHash.failures = 0
     hashes = _hashes(b'abc')
     crc = f'{zlib.crc32(b"abc"):08x}'
-    assert len(hashes) == 6
+    assert len(hashes) == len(HASH_SELECTORS)
     assert 'md5' in hashes
     assert hashes['md5'] == hashlib.md5(b'abc', usedforsecurity=False).hexdigest()
     assert hashes.info['libretro_crc'] == f'{hashes["crc32"]}|crc'
     assert hashes['crc32'] == crc
-    assert set(hashes.info) == {*hashes, 'components', 'container'}
+    assert set(hashes.info) == {*(HASH_SELECTORS[name] for name in DEFAULT_HASHES), 'components', 'container'}
+
+
+#: The names of the standard digests, which are CRC32 and every algorithm in hashlib.algorithms_guaranteed.
+STANDARD: Final = (
+    'crc32', 'md5', 'sha1', 'sha224', 'sha256', 'sha384', 'sha512', 'sha3_224', 'sha3_256', 'sha3_384', 'sha3_512', 'blake2b',
+    'blake2s', 'shake_128', 'shake_256',
+)
+
+
+def _standard_digest(name: str, data: bytes) -> str:
+    match name:
+        case 'crc32':
+            return f'{zlib.crc32(data):08x}'
+        case 'shake_128':
+            return hashlib.shake_128(data).hexdigest(0x20)
+        case 'shake_256':
+            return hashlib.shake_256(data).hexdigest(0x40)
+        case _:
+            return hashlib.new(name, data).hexdigest()
+
+
+def test_hash_selectors_cover_hashlib() -> None:
+    '''Every algorithm in hashlib.algorithms_guaranteed MUST be selectable, after CRC32 and before the identifiers.'''
+    assert set(STANDARD) == {'crc32', *hashlib.algorithms_guaranteed}
+    assert tuple(HASH_SELECTORS) == (*STANDARD, 'ra_hash', 'lr_crc')
+    assert DEFAULT_HASHES == ('crc32', 'md5', 'sha1', 'sha256', 'ra_hash', 'lr_crc')
+
+
+def test_all_standard_digests() -> None:
+    '''Every standard digest MUST match the standard library, with 256 and 512 bit SHAKE128 and SHAKE256 digests.'''
+    _FailingHash.failures = 0
+    data = b'abc' * 0x1000
+    hashes = _hashes(data)
+    expected = {name: _standard_digest(name, data) for name in STANDARD}
+
+    with select_hashes(HASH_SELECTORS):
+        info = hashes.info
+
+    assert {name: info[name] for name in STANDARD} == expected
+    assert {name: hashes[name] for name in STANDARD} == expected
+
+
+@pytest.mark.parametrize(('name', 'length'), (('shake_128', 0x20), ('shake_256', 0x40)))
+def test_shake_hash(name: Literal['shake_128', 'shake_256'], length: int) -> None:
+    '''SHAKE digests MUST cover all updates, and reading them MUST NOT prevent further updates.'''
+    shake = hashlib.shake_128 if name == 'shake_128' else hashlib.shake_256
+    digest = ShakeHash(name)
+    assert digest.value == shake(b'').hexdigest(length)
+    digest.update(b'ab')
+    assert digest.value == shake(b'ab').hexdigest(length)
+    digest.update(b'c')
+    assert digest.value == shake(b'abc').hexdigest(length)
 
 
 def test_hashes_retry_after_failure() -> None:
@@ -368,7 +423,7 @@ def test_hashes_concurrent_full_and_deferred() -> None:
     assert results['ra1'] == results['ra2'] == f'deferred:{hashes["crc32"]}'
 
 
-ALL: Final = ('crc32', 'md5', 'sha1', 'sha256', 'ra_hash', 'lr_crc')
+ALL: Final = DEFAULT_HASHES
 
 
 @pytest.mark.parametrize(('value', 'current', 'expected'), (
@@ -387,6 +442,11 @@ ALL: Final = ('crc32', 'md5', 'sha1', 'sha256', 'ra_hash', 'lr_crc')
     ('-md5,DEFAULT', ('md5',), ALL),
     ('crc32,default,-sha1', (), ('crc32', 'md5', 'sha256', 'ra_hash', 'lr_crc')),
     ('-crc32', (), ()),
+    ('all', ('md5',), tuple(HASH_SELECTORS)),
+    ('ALL,-ra_hash,-lr_crc', (), STANDARD),
+    ('sha3_256,+BLAKE2B', ALL, ('sha3_256', 'blake2b')),
+    ('+shake_256,-md5', ALL, ('crc32', 'sha1', 'sha256', 'shake_256', 'ra_hash', 'lr_crc')),
+    ('all,default', (), ALL),
 ))
 def test_parse_hash_selection(value: str, current: tuple[str, ...], expected: tuple[str, ...]) -> None:
     '''Selections MUST apply their items in order, starting from `current` unless the first item is a bare hash name.'''
@@ -394,7 +454,7 @@ def test_parse_hash_selection(value: str, current: tuple[str, ...], expected: tu
 
 
 def test_parse_hash_selection_default_current() -> None:
-    '''Selections MUST start from every hash when no current selection is given.'''
+    '''Selections MUST start from the default hashes when no current selection is given.'''
     assert parse_hash_selection('-md5') == ('crc32', 'sha1', 'sha256', 'ra_hash', 'lr_crc')
 
 
@@ -410,6 +470,8 @@ def test_parse_hash_selection_unknown(value: str) -> None:
     ((' sha1 ', 'CRC32'), ALL, ('crc32', 'sha1')),
     (('-md5', '+lr_crc'), ('md5', 'sha1'), ('sha1', 'lr_crc')),
     (('default', '-ra_hash'), (), ('crc32', 'md5', 'sha1', 'sha256', 'lr_crc')),
+    (('all', '-crc32'), (), (*STANDARD[1:], 'ra_hash', 'lr_crc')),
+    (('sha512', 'shake_128'), ALL, ('sha512', 'shake_128')),
 ))
 def test_apply_hash_selection(items: tuple[str, ...], current: tuple[str, ...], expected: tuple[str, ...]) -> None:
     '''Selection items MUST be applied in order, starting from `current` unless the first item is a bare hash name.'''
@@ -428,8 +490,10 @@ def test_normalize_hash_names() -> None:
     assert normalize_hash_names(('LR_CRC', 'md5', 'Md5', 'crc32')) == ('crc32', 'md5', 'lr_crc')
     assert normalize_hash_names(()) == ()
 
-    with pytest.raises(ValueError, match="Unknown hash names: 'default', 'x'"):
-        normalize_hash_names(('md5', 'x', 'default'))
+    assert normalize_hash_names(('SHAKE_256', 'sha3_224', 'blake2s')) == ('sha3_224', 'blake2s', 'shake_256')
+
+    with pytest.raises(ValueError, match="Unknown hash names: 'all', 'default', 'x'"):
+        normalize_hash_names(('md5', 'x', 'default', 'all'))
 
 
 @pytest.fixture

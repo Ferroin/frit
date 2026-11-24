@@ -16,6 +16,7 @@ lazy from frit.config import Config
 lazy from frit.config.features import feature_report
 lazy from frit.core import features as native
 lazy from frit.core.plugin import PLUGIN_API_VERSION, PluginManager
+lazy from frit.core.rom.hash import HASH_SELECTORS
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -56,6 +57,14 @@ def test_native_availability(monkeypatch: pytest.MonkeyPatch) -> None:
         'libarchive': False, 'libchdr': True, 'dolphin': True, 'zip': True,
     }
     assert set(imports) == {failure, 'frit.native.chd._chd', 'frit.native.dolphin._dolphin', 'frit.native.zip._zip'}
+
+
+def test_hashes() -> None:
+    '''List every selectable hash name, independently of the configured hashes.'''
+    expected = tuple(HASH_SELECTORS)
+    assert feature_report(Config(version=0))['hashes'] == expected
+    assert feature_report(Config(version=0, hashes=('md5',)))['hashes'] == expected
+    assert 'sha3_512' in expected
 
 
 @pytest.mark.parametrize('source', ('unset', 'missing', 'file', 'directory'))

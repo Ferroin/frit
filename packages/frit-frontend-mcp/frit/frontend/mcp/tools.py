@@ -408,7 +408,9 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
     state = ToolState(config) if state is None else state
 
     def features() -> dict[str, Any]:
-        '''Report native extension availability, DAT support, and plugin configuration requirements.
+        '''Report native extension availability, DAT support, supported hashes, and plugin configuration requirements.
+
+        hashes lists the names accepted by the hashes argument of rom_info.
 
         With DAT support, the result includes the default DAT source status, local database file presence,
         and whether a RetroAchievements Web API key is configured. Plugin options are marked as explicitly
@@ -477,12 +479,15 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         data must be a Base64-encoded file representation. filename is required.
         Set skip_hashes to True to skip computing hashes and return empty hash mappings; it takes precedence over hashes.
         hashes is a list of strings selecting the hashes to compute for the ROM and its components, from crc32, md5,
-        sha1, sha256, ra_hash (retroachievements_hash), and lr_crc (libretro_crc). Items are applied in order, starting
-        from the hashes configuration key, or from none if the first item has no prefix: a + prefix adds a hash, a -
-        prefix removes one, and "default" selects all of them. For example, ["crc32", "sha1"] selects only those two,
-        and ["-sha256"] selects the configured hashes except SHA256. Unselected crc32, md5, sha1, and sha256 values are
-        left out, while unselected retroachievements_hash and libretro_crc values are "Skipped". Container checksums are
-        always reported. Omit hashes or pass null to use the hashes configuration key; pass [] to select no hashes.
+        sha1, sha224, sha256, sha384, sha512, sha3_224, sha3_256, sha3_384, sha3_512, blake2b, blake2s, shake_128,
+        shake_256, ra_hash (retroachievements_hash), and lr_crc (libretro_crc); the features tool also lists them.
+        shake_128 and shake_256 digests are 256 and 512 bits long. Items are applied in order, starting from the hashes
+        configuration key, or from none if the first item has no prefix: a + prefix adds a hash, a - prefix removes
+        one, "default" selects crc32, md5, sha1, sha256, ra_hash, and lr_crc, and "all" selects every hash. For
+        example, ["crc32", "sha1"] selects only those two, and ["-sha256"] selects the configured hashes except SHA256.
+        Unselected standard digests are left out, while unselected retroachievements_hash and libretro_crc values are
+        "Skipped". Container checksums are always reported. Omit hashes or pass null to use the hashes configuration
+        key; pass [] to select no hashes.
         '''
         options = rom_options(format, exclude_rom_formats, exclude_container_formats)
         configured = state.snapshot.default_hashes

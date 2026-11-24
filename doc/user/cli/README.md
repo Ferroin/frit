@@ -206,8 +206,9 @@ Run `frit mcp --help` or see the [MCP server guide](../mcp/README.md) for startu
 
 ## Feature availability
 
-Run `frit features` to see which native extensions are working, whether DAT processing is installed, and which options
-needed by initialized plugins were supplied. With DAT support installed, the report checks the default DAT source and
+Run `frit features` to see which native extensions are working, whether DAT processing is installed, which hashes
+`rom info --hashes` and the [`hashes` configuration option](../CONFIG.md#hashes) accept, and which options needed by
+initialized plugins were supplied. With DAT support installed, the report checks the default DAT source and
 looks for local libretro RDB files and RetroAchievements snapshot indexes. The Web API entry indicates whether a
 RetroAchievements key is configured. Plugin entries describe each requirement and indicate whether its option was
 explicitly supplied, including options set to `null`. The report includes steps for installing missing extensions,
@@ -276,11 +277,14 @@ Hash commands print raw strings in human mode and strings in structured modes.
 Use `rom info --skip-hashes ROMFILE` to skip computing hashes. The output contains an empty `hashes` mapping,
 including for any arcade set members. By default, `rom info` computes and reports hashes.
 
-Use `rom info --hashes LIST ROMFILE` to compute only some of the hashes. `LIST` is a comma-separated list of the hash
-names `crc32`, `md5`, `sha1`, `sha256`, `ra_hash` (the RetroAchievements hash), and `lr_crc` (the libretro ID), which
-are matched ignoring case. The selection applies to the top-level and `components` hashes, but not to `container`
-checksums, which are always reported. CRC32, MD5, SHA1, and SHA256 digests that are not selected are left out, while
-`retroachievements_hash` and `libretro_crc` are reported as `Skipped` when they are not selected:
+Use `rom info --hashes LIST ROMFILE` to choose the hashes to compute. `LIST` is a comma-separated list of hash names,
+which are matched ignoring case. The names of the standard digests are `crc32`, `md5`, `sha1`, `sha224`, `sha256`,
+`sha384`, `sha512`, `sha3_224`, `sha3_256`, `sha3_384`, `sha3_512`, `blake2b`, `blake2s`, `shake_128`, and
+`shake_256`, and those of the identifiers are `ra_hash` (the RetroAchievements hash) and `lr_crc` (the libretro ID).
+`shake_128` and `shake_256` digests are 256 and 512 bits long. `frit features` lists the same names. The selection
+applies to the top-level and `components` hashes, but not to `container` checksums, which are always reported.
+Standard digests that are not selected are left out, while `retroachievements_hash` and `libretro_crc` are reported as
+`Skipped` when they are not selected:
 
 ```sh
 frit rom info --hashes crc32,sha1 game.nes
@@ -289,11 +293,13 @@ frit rom info --hashes crc32,sha1 game.nes
 The items of `LIST` are applied in order. A name prefixed with `+` adds that hash to the current selection, and a name
 prefixed with `-` removes it. The selection starts out as the hashes selected by the
 [`hashes` configuration option](../CONFIG.md#hashes), or empty if the first item is a name without a prefix. The item
-`default` replaces the selection with all hashes, even if the configuration selects fewer:
+`default` replaces the selection with the default hashes, `crc32`, `md5`, `sha1`, `sha256`, `ra_hash`, and `lr_crc`,
+even if the configuration selects others, and the item `all` replaces it with every hash:
 
 ```sh
 frit rom info --hashes -sha256,-ra_hash game.nes
-frit rom info --hashes default,-lr_crc game.nes
+frit rom info --hashes default,-lr_crc,+sha3_256 game.nes
+frit rom info --hashes all game.nes
 ```
 
 `--skip-hashes` takes precedence over `--hashes`.

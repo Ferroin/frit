@@ -71,7 +71,7 @@ is unavailable even if the parent was submitted in a separate call. See [CHD for
 
 | Tool | Required arguments | `result` |
 | --- | --- | --- |
-| `features` | None | Native extension, DAT, and plugin configuration status. |
+| `features` | None | Native extension, DAT, supported hash, and plugin configuration status. |
 | `rom_format_list` | None | Sorted ROM format IDs. |
 | `rom_format_info` | `format_id` | ROM format metadata. |
 | `rom_format_detect` | `data`, `filename` | Format ID to `{match, name}` mapping. |
@@ -97,12 +97,14 @@ is unavailable even if the parent was submitted in a separate call. See [CHD for
 | `dat_info` | `data`, `filename` | DAT metadata (requires `frit-dat`). |
 | `dat_match` | `data`, `filename` | Match results (`matched`, `matches`, `errors`) against a submitted DAT (`dat_data`, `dat_filename`) or configured `dats` path (requires `frit-dat`). DATs from the configured path use the [DAT cache](../cli/README.md#dat-cache). |
 
-The `features` result contains `native`, `dat`, and `plugins` mappings. Native entries include an availability flag
-and describe the functionality each extension provides. If DAT processing is installed, the DAT mapping reports
-whether the default source was configured and is readable, whether local libretro RDB files and RetroAchievements
-snapshot indexes are present, whether RDB support is installed, and whether a Web API key is configured. Plugin entries
-describe each declared requirement, with `specified` indicating that an option was explicitly supplied, including when
-set to `null`. The result omits API keys, plugin option values, and local filesystem paths.
+The `features` result contains `native`, `dat`, and `plugins` mappings and a `hashes` list. The `hashes` list holds
+the hash names that the `rom_info` argument `hashes` and the [`hashes` configuration option](../CONFIG.md#hashes)
+accept. Native entries include an availability flag and describe the functionality each extension provides. If DAT
+processing is installed, the DAT mapping reports whether the default source was configured and is readable, whether
+local libretro RDB files and RetroAchievements snapshot indexes are present, whether RDB support is installed, and
+whether a Web API key is configured. Plugin entries describe each declared requirement, with `specified` indicating that
+an option was explicitly supplied, including when set to `null`. The result omits API keys, plugin option values, and
+local filesystem paths.
 
 List tools accept `aliases` (default `false`). Info tools for formats take a single format ID. File info and filesystem
 tools accept optional `format` to select a format directly. Detection tools instead take optional `formats` (a list of
@@ -115,12 +117,14 @@ Set the optional `rom_info` argument `skip_hashes` to `true` to skip computing h
 The optional `rom_info` argument `hashes` selects the hashes to compute with a list of strings, such as
 `["crc32", "sha1"]`. Each item is a hash name as described for the [CLI `--hashes` option](../cli/README.md#commands),
 and items are applied in the same way: `+` and `-` prefixes add hashes to and remove them from the selection, which
-starts from the [`hashes` configuration option](../CONFIG.md#hashes) unless the first item has no prefix, and `default`
-selects all hashes. Pass `[]` to select no hashes, and omit it or pass `null` to use the configuration option. Unknown
-hash names, including empty strings, produce a tool error. `skip_hashes` takes precedence over `hashes`.
-With hashing enabled, the top-level CRC32, MD5, SHA1, and SHA256 cover the whole ROM file or reconstructed disc image
-when available. The `components` mapping holds hashes for headerless data, tracks, companion files, or chip files as
-applicable. The `container` mapping reports supported stored checksums and their verification results.
+starts from the [`hashes` configuration option](../CONFIG.md#hashes) unless the first item has no prefix, `default`
+selects the default hashes, and `all` selects every hash. Pass `[]` to select no hashes, and omit it or pass `null` to
+use the configuration option. Unknown hash names, including empty strings, produce a tool error. `skip_hashes` takes
+precedence over `hashes`.
+With hashing enabled, the top-level standard digests, such as CRC32 and SHA256, cover the whole ROM file or
+reconstructed disc image when available. The `components` mapping holds hashes for headerless data, tracks, companion
+files, or chip files as applicable. The `container` mapping reports supported stored checksums and their verification
+results.
 
 ROM detection, info, and filesystem tools accept `exclude_rom_formats` and `exclude_container_formats`. Patch detection
 and info accept `exclude_patch_formats`. Container detection and info accept `exclude_container_formats`. DAT detection

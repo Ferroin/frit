@@ -21,7 +21,7 @@ lazy from ..util import stream_lock
 if TYPE_CHECKING:
     import re
 
-    from collections.abc import Collection, Generator, Iterable
+    from collections.abc import Callable, Collection, Generator, Iterable
     from typing import Any, ClassVar, Literal, Self
 
     from .base import ROM
@@ -123,6 +123,36 @@ class HashlibHash(
     @property
     def value(self: Self) -> str:
         return self.__state.hexdigest()
+
+
+class ShakeHash(
+    FullHash,
+    name='shake',
+):
+    '''Class for the SHAKE extendable-output functions from hashlib.
+
+       Each digest is twice as long as the security strength of its
+       function, giving 256 bits for SHAKE128 and 512 bits for SHAKE256,
+       as for SHA3-256 and SHA3-512.'''
+    __slots__ = (
+        '__length',
+        '__state',
+    )
+
+    def __init__(self: Self, name: Literal['shake_128', 'shake_256']) -> None:
+        if name == 'shake_128':
+            self.__state = hashlib.shake_128(usedforsecurity=False)
+            self.__length = 0x20
+        else:
+            self.__state = hashlib.shake_256(usedforsecurity=False)
+            self.__length = 0x40
+
+    def update(self: Self, data: bytes) -> None:
+        self.__state.update(data)
+
+    @property
+    def value(self: Self) -> str:
+        return self.__state.hexdigest(self.__length)
 
 
 class RAFullMD5(
@@ -331,26 +361,46 @@ def update_hashes(stream: ROBinary, hashes: Collection[FullHash]) -> None:
             digest.update(block)
 
 
+#: The hashlib algorithms used for standard digests, in their canonical order, which are those of
+#: hashlib.algorithms_guaranteed other than the SHAKE functions.
+_HASHLIB_ALGORITHMS: Final = (
+    'md5',
+    'sha1',
+    'sha224',
+    'sha256',
+    'sha384',
+    'sha512',
+    'sha3_224',
+    'sha3_256',
+    'sha3_384',
+    'sha3_512',
+    'blake2b',
+    'blake2s',
+)
+
+
+def _hashlib_factory(name: str) -> Callable[[], FullHash]:
+    return lambda: HashlibHash(name)
+
+
+#: Factories for the standard digests, keyed by name in their canonical order.
 _DIGESTS: Final = frozendict({
     'crc32': CRC32,
-    'md5': lambda: HashlibHash('md5'),
-    'sha1': lambda: HashlibHash('sha1'),
-    'sha256': lambda: HashlibHash('sha256'),
+    **{name: _hashlib_factory(name) for name in _HASHLIB_ALGORITHMS},
+    'shake_128': lambda: ShakeHash('shake_128'),
+    'shake_256': lambda: ShakeHash('shake_256'),
 })
 
 #: The names that select which hashes are reported, in their canonical order, each mapped to the key of the hash it
 #: selects in Hashes.
 HASH_SELECTORS: Final = frozendict({
-    'crc32': 'crc32',
-    'md5': 'md5',
-    'sha1': 'sha1',
-    'sha256': 'sha256',
+    **{name: name for name in _DIGESTS},
     'ra_hash': 'retroachievements_hash',
     'lr_crc': 'libretro_crc',
 })
 
 #: The names of the hashes that are reported by default, in their canonical order.
-DEFAULT_HASHES: Final = tuple(HASH_SELECTORS)
+DEFAULT_HASHES: Final = ('crc32', 'md5', 'sha1', 'sha256', 'ra_hash', 'lr_crc')
 
 #: The value reported for the RetroAchievements hash and the libretro identifier when they are not selected.
 SKIPPED: Final = 'Skipped'
@@ -358,8 +408,14 @@ SKIPPED: Final = 'Skipped'
 #: The value that selects DEFAULT_HASHES in a selection parsed by parse_hash_selection().
 DEFAULT_SELECTION: Final = 'default'
 
+#: The value that selects every hash in HASH_SELECTORS in a selection parsed by parse_hash_selection().
+ALL_SELECTION: Final = 'all'
+
+#: The hash names selected by DEFAULT_SELECTION and ALL_SELECTION.
+_SELECTIONS: Final = frozendict({DEFAULT_SELECTION: DEFAULT_HASHES, ALL_SELECTION: tuple(HASH_SELECTORS)})
+
 #: The keys of the hashes selected by select_hashes() in the current context.
-_SELECTED: Final = ContextVar('frit_selected_rom_hashes', default=frozenset(HASH_SELECTORS.values()))
+_SELECTED: Final = ContextVar('frit_selected_rom_hashes', default=frozenset(HASH_SELECTORS[name] for name in DEFAULT_HASHES))
 
 
 def normalize_hash_names(names: Iterable[str]) -> tuple[str, ...]:
@@ -379,8 +435,9 @@ def apply_hash_selection(items: Iterable[str], current: Iterable[str] = DEFAULT_
 
        Each item is a hash name, which is a key of HASH_SELECTORS,
        optionally prefixed with `+` to add it to the selection or `-` to
-       remove it, or DEFAULT_SELECTION, which replaces the selection with
-       DEFAULT_HASHES. Items are applied in order, starting from the hash
+       remove it, DEFAULT_SELECTION, which replaces the selection with
+       DEFAULT_HASHES, or ALL_SELECTION, which replaces the selection with
+       every hash name. Items are applied in order, starting from the hash
        names in `current`, except that the selection starts out empty if
        the first item is a hash name without a prefix. Names are matched
        ignoring case and whitespace around items is ignored. No items
@@ -392,12 +449,12 @@ def apply_hash_selection(items: Iterable[str], current: Iterable[str] = DEFAULT_
     if not items:
         return ()
 
-    replace = items[0][:1] not in ('+', '-') and items[0].lower() != DEFAULT_SELECTION
+    replace = items[0][:1] not in ('+', '-') and items[0].lower() not in _SELECTIONS
     selected = set() if replace else set(normalize_hash_names(current))
 
     for item in items:
-        if item.lower() == DEFAULT_SELECTION:
-            selected = set(DEFAULT_HASHES)
+        if (preset := _SELECTIONS.get(item.lower())) is not None:
+            selected = set(preset)
             continue
 
         prefix = item[:1]
@@ -469,8 +526,9 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
        Provides a mapping interface for accessing the individual
        hash values.
 
-       The four standard digests describe the entire ROM byte stream and
-       return None when there is no such stream. RetroAchievements and
+       The standard digests, which are CRC32 and the algorithms of
+       hashlib.algorithms_guaranteed, describe the entire ROM byte stream
+       and return None when there is no such stream. RetroAchievements and
        libretro identifiers use their own format-specific data. Hashes
        are computed on demand, sharing a single read where possible.
 
@@ -602,7 +660,7 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
 
     @property
     def components(self: Self) -> frozendict[str, frozendict[str, str]]:
-        '''Map component names to their CRC32, MD5, SHA1 and SHA256 digests.
+        '''Map component names to their standard digests.
 
            Only the digests selected by select_hashes() are computed and
            listed.'''
@@ -611,7 +669,7 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
                 self.__component_streams = frozendict(self.__rom._hash_components)
             selected = tuple(k for k in _DIGESTS if k in _SELECTED.get())
             whole = self.__rom._whole_hash_data
-            components = {}
+            components: dict[str, frozendict[str, str]] = {}
             for name, stream in self.__component_streams.items():
                 if stream is whole:
                     components[name] = frozendict({k: value for k in selected if (value := self[k]) is not None})

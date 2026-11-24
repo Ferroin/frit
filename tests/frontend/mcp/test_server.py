@@ -15,6 +15,7 @@ lazy from mcp.types import CallToolResult
 lazy import frit.frontend.mcp.server as server_module
 
 lazy from frit.config import Config, ConfigError
+lazy from frit.core.rom.hash import HASH_SELECTORS
 lazy from frit.frontend.mcp.server import create_server, create_server_controller
 
 if TYPE_CHECKING:
@@ -106,6 +107,7 @@ def test_features_tool(tmp_path: Path) -> None:
         assert call.structured_content is not None
         report = call.structured_content['result']
         assert report['dat']['available']
+        assert report['hashes'] == list(HASH_SELECTORS)
         assert 'fake-credential' not in str(report)
         assert 'remedies' not in report
         return report['dat']['retroachievements_web_api']

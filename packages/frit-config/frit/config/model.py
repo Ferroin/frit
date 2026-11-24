@@ -518,7 +518,7 @@ class Config(_Model):
     limits: LimitsConfig = Field(default=LimitsConfig(), description='Limits on the resources used by FRIT.')
     hashes: tuple[str, ...] = Field(default=DEFAULT_HASHES, description=(
         f'List of the hashes that ROM information reports, from {", ".join(f"`{x}`" for x in HASH_SELECTORS)}, matched '
-        'ignoring case. All of them are reported by default. CRC32, MD5, SHA1, and SHA256 digests that are left out are not '
+        f'ignoring case. Defaults to {", ".join(f"`{x}`" for x in DEFAULT_HASHES)}. Standard digests that are left out are not '
         'reported, while a left out RetroAchievements hash (`ra_hash`) or libretro identifier (`lr_crc`) is reported as '
         '`Skipped`. The default for the `hashes` option of the CLI `rom info` command and the MCP `rom_info` tool.'
     ))

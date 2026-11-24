@@ -10,6 +10,7 @@ lazy from os import R_OK, X_OK, access
 
 lazy from frit.core.features import native_features
 lazy from frit.core.plugin import PluginState, active_plugin_manager
+lazy from frit.core.rom.hash import HASH_SELECTORS
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -39,10 +40,11 @@ class _PluginFeatures(TypedDict):
 
 
 class FeatureReport(TypedDict):
-    '''Native, DAT, and plugin feature status without configuration values.'''
+    '''Native, DAT, and plugin feature status and supported hashes without configuration values.'''
 
     native: dict[str, dict[str, bool | str]]
     dat: _DatFeatures
+    hashes: tuple[str, ...]
     plugins: dict[str, dict[str, _PluginFeatures]]
 
 
@@ -72,8 +74,10 @@ def _dat_features(config: Config) -> _DatFeatures:
 
 
 def feature_report(config: Config) -> FeatureReport:
-    '''Report optional features, local database file presence, and declared plugin configuration requirements.
+    '''Report optional features, local database file presence, supported hashes, and declared plugin configuration requirements.
 
+       The supported hashes are the names that select hashes for ROM
+       information, as listed in frit.core.rom.hash.HASH_SELECTORS.
        Web API status indicates whether the active configuration supplies an API key.
        Plugin options are marked as supplied when passed explicitly, including when they are null.
     '''
@@ -91,4 +95,4 @@ def feature_report(config: Config) -> FeatureReport:
                 },
             }
 
-    return {'native': native_features(), 'dat': dat, 'plugins': plugins}
+    return {'native': native_features(), 'dat': dat, 'hashes': tuple(HASH_SELECTORS), 'plugins': plugins}

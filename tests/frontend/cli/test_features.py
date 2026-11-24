@@ -12,6 +12,7 @@ lazy from click.testing import CliRunner
 lazy from frit.config import plugins
 lazy from frit.core import features as native
 lazy from frit.core.plugin import PluginManager
+lazy from frit.core.rom.hash import HASH_SELECTORS
 lazy from frit.frontend.cli.core import CLI
 
 if TYPE_CHECKING:
@@ -62,4 +63,5 @@ def test_features_without_dat(monkeypatch: pytest.MonkeyPatch) -> None:
     assert result.exit_code == 0, result.exception
     report = json.loads(result.stdout)
     assert report['dat'] == {'available': False}
+    assert report['hashes'] == list(HASH_SELECTORS)
     assert 'frit-frontend-cli[dat]' in report['remedies']['dat']
