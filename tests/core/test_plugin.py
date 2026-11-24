@@ -5,7 +5,7 @@
 
 import logging
 
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, field, fields
 from typing import TYPE_CHECKING, Any, ClassVar, Final, Self, cast
 lazy import gc
 lazy import sys
@@ -25,6 +25,7 @@ lazy from frit.core.plugin import (
     PLUGIN_API_VERSION,
     PLUGIN_MANAGER,
     FormatPluginConfig,
+    PluginConfigRequirement,
     PluginException,
     PluginInfo,
     PluginManager,
@@ -571,6 +572,88 @@ def test_config_must_be_dataclass(config: type[object]) -> None:
             __slots__ = ()
 
 
+@dataclass(kw_only=True, frozen=True, slots=True)
+class _FeatureConfig:
+    '''Configuration for optional plugin functionality.'''
+    enabled: bool = True
+    endpoint: str | None = None
+    timeout: int = field(default=10, init=False)
+
+
+def test_config_requirements(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
+    '''The manager MUST report explicit input separately from defaults and update it on reload.'''
+    declarations = {'enabled': 'Controls remote file lookup.', 'endpoint': 'Remote file lookup requires a server address.'}
+
+    class _Features(FritPlugin[_FeatureConfig], name='Features', config=_FeatureConfig, config_requirements=declarations):
+        __slots__ = ()
+
+        @property
+        def plugin_provides_rom_formats(self: Self) -> bool:
+            return True
+
+        def plugin_load(self: Self) -> None:
+            pass
+
+    assert _Features.META.config_requirements == declarations
+    declarations.clear()
+    _install_module(monkeypatch, {'features': _Features})
+    manager.load_plugin_module(_MODNAME)
+    initial, = manager.plugins()
+    assert initial.state is PluginState.UNLOADED
+    assert initial.config_requirements == {
+        'enabled': PluginConfigRequirement(description='Controls remote file lookup.', specified=False),
+        'endpoint': PluginConfigRequirement(description='Remote file lookup requires a server address.', specified=False),
+    }
+
+    manager.load_plugins(PluginKind.ROM)
+    assert manager.plugins()[0].config_requirements == initial.config_requirements
+
+    supplied: dict[str, object] = {'enabled': False, 'endpoint': None}
+    manager.reload_plugin(_MODNAME, 'features', supplied)
+    supplied.clear()
+    configured, = manager.plugins()
+    assert configured.state is PluginState.LOADED
+    assert configured.config_requirements == {
+        'enabled': PluginConfigRequirement(description='Controls remote file lookup.', specified=True),
+        'endpoint': PluginConfigRequirement(description='Remote file lookup requires a server address.', specified=True),
+    }
+
+    manager.reload_plugin(_MODNAME, 'features', KEEP)
+    assert manager.plugins()[0] == configured
+    manager.reload_plugin(_MODNAME, 'features', {'endpoint': 'example.invalid'})
+    assert not manager.plugins()[0].config_requirements['enabled'].specified
+    assert manager.plugins()[0].config_requirements['endpoint'].specified
+    manager.reload_plugin(_MODNAME, 'features', None)
+    assert manager.plugins()[0].config_requirements == initial.config_requirements
+
+
+@pytest.mark.parametrize(('params', 'error'), (
+    pytest.param({'config_requirements': {'enabled': 'Lookup'}}, 'define a name', id='unnamed'),
+    pytest.param({'name': 'Bad', 'config_requirements': {'enabled': 'Lookup'}}, 'configuration dataclass', id='no-schema'),
+    pytest.param(
+        {'name': 'Bad', 'config': _FeatureConfig, 'config_requirements': {'timeout': 'Lookup'}},
+        'Unknown FRIT plugin configuration option', id='non-init-field',
+    ),
+    pytest.param(
+        {'name': 'Bad', 'config': _FeatureConfig, 'config_requirements': {'typo': 'Lookup'}},
+        'Unknown FRIT plugin configuration option', id='unknown-option',
+    ),
+    pytest.param(
+        {'name': 'Bad', 'config': _FeatureConfig, 'config_requirements': {'enabled': ' '}},
+        'must have a description', id='blank-description',
+    ),
+    pytest.param(
+        {'name': 'Bad', 'config': _FeatureConfig, 'config_requirements': {'enabled': 1}},
+        'must have a description', id='non-string-description',
+    ),
+))
+def test_invalid_config_requirements(params: dict[str, Any], error: str) -> None:
+    '''Invalid configuration requirements MUST be rejected when the class is defined.'''
+    with pytest.raises(PluginException, match=error):
+        class _Bad(FritPlugin, **params):
+            __slots__ = ()
+
+
 def test_discover_plugin_modules(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
     '''Discovery MUST return the sorted, unique module names from the plugin entry point group, skipping object references.'''
     caplog.set_level(logging.WARNING)
@@ -789,6 +872,20 @@ def test_format_plugin_priorities(
     assert registry.formats == list(formats)
     assert registry.priorities == expected
     assert _pids(manager, PluginState.LOADED) == {'test'}
+
+
+def test_format_plugin_config_requirements(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
+    '''Format plugins created by the factory MUST forward configuration requirement declarations.'''
+    plugin = format_plugin(
+        'custom', module=_MODNAME, name='Custom Formats', kind=PluginKind.PATCH,
+        registry=lambda: _REGISTRY, modules=('_frit_test_formats',),
+        config_requirements={'priorities': 'Custom format detection order requires priorities.'},
+    )
+    _install_module(monkeypatch, {'custom': plugin})
+    manager.load_plugin_module(_MODNAME, config={'custom': {'priorities': {}}})
+    assert manager.plugins()[0].config_requirements == {
+        'priorities': PluginConfigRequirement(description='Custom format detection order requires priorities.', specified=True),
+    }
 
 
 def test_format_plugin_priorities_frozen() -> None:

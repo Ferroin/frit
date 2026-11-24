@@ -11,7 +11,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import dataclass, field, is_dataclass
+from dataclasses import dataclass, field, fields, is_dataclass
 from enum import Enum
 from typing import Any, ClassVar, Final, Protocol, Self, cast, runtime_checkable
 lazy from importlib import import_module
@@ -65,6 +65,7 @@ class _PluginMeta:
     name: str
     config: type[object] | None
     requires: tuple[PluginRef, ...] = ()
+    config_requirements: frozendict[str, str] = frozendict()
 
 
 class FritPlugin[ConfigT = None](ABC):
@@ -87,6 +88,11 @@ class FritPlugin[ConfigT = None](ABC):
        Plugins without a `config` class parameter do not accept any configuration, and receive None as their configuration.
        Each field of the configuration dataclass SHOULD be documented for users with the `doc` argument of `dataclasses.field()`,
        which frontends show to users configuring the plugin, so it describes the option as it is written in configuration files.
+
+       Plugins MAY declare `config_requirements` as a mapping from configuration field names to user-facing descriptions of the
+       functionality that is unavailable when each option is omitted. These declarations are available on `META.config_requirements`.
+       See `PluginManager.plugins()` for information about which options were explicitly supplied. Use dataclass defaults to allow
+       the plugin to initialize without these options.
 
        Plugins that need other plugins to be loaded before them MUST list them in the `requires` class parameter alongside the name:
 
@@ -137,6 +143,7 @@ class FritPlugin[ConfigT = None](ABC):
         name: str | None = None,
         config: type[object] | None = None,
         requires: Sequence[PluginRef] = (),
+        config_requirements: Mapping[str, str] = frozendict(),
     ) -> None:
         if name is None:
             if config is not None:
@@ -145,6 +152,9 @@ class FritPlugin[ConfigT = None](ABC):
             if requires:
                 raise PluginException('FRIT plugin dependencies can only be declared on plugin classes that define a name.')
 
+            if config_requirements:
+                raise PluginException('FRIT plugin configuration requirements can only be declared on plugin classes that define a name.')
+
             return
 
         if not name:
@@ -152,6 +162,19 @@ class FritPlugin[ConfigT = None](ABC):
 
         if config is not None and not (isinstance(config, type) and is_dataclass(config)):
             raise PluginException('FRIT plugin configuration must be a dataclass type.')
+
+        if config_requirements:
+            if config is None:
+                raise PluginException('FRIT plugin configuration requirements need a configuration dataclass.')
+
+            options = {option.name for option in fields(config) if option.init}
+
+            for option, description in config_requirements.items():
+                if option not in options:
+                    raise PluginException(f'Unknown FRIT plugin configuration option in config_requirements: {option!r}.')
+
+                if not isinstance(description, str) or not description.strip():
+                    raise PluginException(f'FRIT plugin configuration requirement {option!r} must have a description.')
 
         for ref in requires:
             if not isinstance(ref, PluginRef):
@@ -168,6 +191,7 @@ class FritPlugin[ConfigT = None](ABC):
             name=name,
             config=config,
             requires=tuple(requires),
+            config_requirements=frozendict(config_requirements),
         )
 
     def __init__(self: Self, config: ConfigT) -> None:
@@ -273,7 +297,7 @@ class FormatPlugin[ConfigT = FormatPluginConfig | None](FritPlugin[ConfigT]):
 
        `class MyFormats(FormatPlugin, name='My Formats', kind=PluginKind.ROM, registry=lambda: FORMAT_REGISTRY, modules=('my.formats',)):`
 
-       `requires` MAY also be given, as for FritPlugin.
+       `requires` and `config_requirements` MAY also be given, as for FritPlugin.
 
        `kind` is the kind of formats provided, `registry` is called to get
        the registry to register them with, and `modules` lists the
@@ -315,6 +339,7 @@ class FormatPlugin[ConfigT = FormatPluginConfig | None](FritPlugin[ConfigT]):
         name: str | None = None,
         config: type[object] | None = None,
         requires: Sequence[PluginRef] = (),
+        config_requirements: Mapping[str, str] = frozendict(),
         kind: PluginKind | None = None,
         registry: Callable[[], FormatRegistry] | None = None,
         modules: Sequence[str] = (),
@@ -322,7 +347,7 @@ class FormatPlugin[ConfigT = FormatPluginConfig | None](FritPlugin[ConfigT]):
         if name is not None and config is None:
             config = FormatPluginConfig
 
-        super().__init_subclass__(name=name, config=config, requires=requires)
+        super().__init_subclass__(name=name, config=config, requires=requires, config_requirements=config_requirements)
 
         if kind is None and registry is None and not modules:
             if name is not None and not hasattr(cls, 'KIND'):
@@ -392,6 +417,7 @@ def format_plugin(
     registry: Callable[[], FormatRegistry],
     modules: Sequence[str],
     requires: Sequence[PluginRef] = (),
+    config_requirements: Mapping[str, str] = frozendict(),
 ) -> type[FormatPlugin]:
     '''Create a FormatPlugin subclass, for use in the `FRIT_PLUGINS` mapping of a plugin module.
 
@@ -404,6 +430,7 @@ def format_plugin(
         {'__slots__': (), '__module__': module, '__qualname__': f'FormatPlugin[{plugin_id}]'},
         name=name,
         requires=tuple(requires),
+        config_requirements=config_requirements,
         kind=kind,
         registry=registry,
         modules=tuple(modules),
@@ -507,6 +534,18 @@ class PluginModuleInfo:
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
+class PluginConfigRequirement:
+    '''Description and input status of a configuration option needed for some plugin functionality.'''
+    description: str
+    '''User-facing description of the functionality unavailable when the option is omitted.'''
+    specified: bool
+    '''Whether the option was passed when the plugin was last initialized, or an initialization was last attempted.
+
+       Any explicitly passed value counts, including None. A dataclass default does not count, and this flag does not
+       indicate that the supplied value is valid or that the functionality is available.'''
+
+
+@dataclass(kw_only=True, frozen=True, slots=True)
 class PluginInfo:
     '''Information about a plugin known to a plugin manager.'''
     module: str
@@ -525,6 +564,8 @@ class PluginInfo:
     '''The plugins with a current instance that require the plugin.'''
     blocked_on: tuple[PluginRef, ...] = ()
     '''The required plugins the plugin is waiting for, which is empty unless the plugin is BLOCKED.'''
+    config_requirements: frozendict[str, PluginConfigRequirement] = frozendict()
+    '''Configuration requirements and their input status, keyed by option name.'''
 
 
 def _validate_plugin(modname: str, pid: object, plugin: object) -> None:
@@ -812,6 +853,7 @@ class PluginManager:
            _ConfigError, and errors from initializing the plugin are passed
            on, with nothing changed other than the recorded configuration.'''
         plugin = self._check_plugin(ident)
+        values = None if values is None else frozendict(values)
         self._configs[ident] = values
 
         try:
@@ -1396,13 +1438,17 @@ class PluginManager:
             )
 
     def plugins(self: Self) -> tuple[PluginInfo, ...]:
-        '''Return information about every plugin of a loaded module that has been initialized, in the order they were first initialized.'''
+        '''Return information about every plugin of a loaded module that has been initialized, in the order they were first initialized.
+
+           The `PluginInfo.config_requirements` mapping reports the options declared by each plugin and which were explicitly
+           supplied. Querying this information does not load any plugins.'''
         with self._locked():
             ret = []
 
             for ident, state in self._states.items():
                 cls = self._modules[ident[0]].FRIT_PLUGINS[ident[1]]
                 instance = self._plugins.get(ident)
+                values = self._configs.get(ident)
                 ret.append(PluginInfo(
                     module=ident[0],
                     plugin_id=ident[1],
@@ -1415,6 +1461,10 @@ class PluginManager:
                         if any(_ident(ref) == ident for ref in plugin.META.requires)
                     ),
                     blocked_on=self._blocked_on.get(ident, ()),
+                    config_requirements=frozendict({
+                        option: PluginConfigRequirement(description=description, specified=values is not None and option in values)
+                        for option, description in cls.META.config_requirements.items()
+                    }),
                 ))
 
             return tuple(ret)
@@ -1536,6 +1586,7 @@ __all__: Final = (
     'FormatPluginConfig',
     'FormatRegistry',
     'FritPluginModule',
+    'PluginConfigRequirement',
     'PluginException',
     'PluginInfo',
     'PluginKind',
