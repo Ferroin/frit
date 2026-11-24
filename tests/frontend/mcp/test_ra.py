@@ -46,6 +46,32 @@ def test_ra_tools(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
             tools[name](data='!', filename='game.sms')
 
 
+@pytest.mark.parametrize('source', (None, 'local'))
+def test_lookup_without_database_or_key(source: str | None, get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''Lookup MUST report missing sources when no API key or local snapshots are available.'''
+    local_db = tmp_path / 'ra_db'
+    config = Config.model_validate({
+        'version': 0,
+        'concurrency': IN_PROCESS,
+        'retroachievements': {'local-db': str(local_db)},
+    })
+    tools = create_tools(config)
+    data = base64.b64encode(get_test_data('synthetic.sms').read_bytes()).decode('ascii')
+
+    with pytest.raises(ToolError, match='No local RetroAchievements database or web API key'):
+        tools['ra_lookup'](data=data, filename='game.sms', source=source)
+
+    (local_db / '11').mkdir(parents=True)
+    (local_db / 'unrelated.txt').touch()
+    with pytest.raises(ToolError, match='No local RetroAchievements database or web API key'):
+        tools['ra_lookup'](data=data, filename='game.sms', source=source)
+
+    write_snapshot(Snapshot(console=Console(id=11, name='Master System'), created='2026-01-01', games=()), local_db)
+    assert tools['ra_lookup'](data=data, filename='game.sms', source=source) == {
+        'result': {'matched': False, 'matches': [], 'errors': []},
+    }
+
+
 @pytest.mark.parametrize('override', (True, False))
 def test_key_override(override: bool, get_test_data: Callable[[str], Path], monkeypatch: pytest.MonkeyPatch) -> None:
     '''MCP lookup MUST pass the selected source, configured path, and overriding key.'''

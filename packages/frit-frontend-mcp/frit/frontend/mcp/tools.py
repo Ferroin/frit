@@ -726,6 +726,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
             configured database contains console directories, otherwise remote.
             api_key overrides retroachievements.api-key for remote access.
             Local access uses only the configured retroachievements.local-db.
+            The tool returns an error if neither a local snapshot nor a web API key is available.
             Automatic patch discovery is disabled, as for rom_info.
             '''
             options = rom_options(format, exclude_rom_formats, exclude_container_formats)

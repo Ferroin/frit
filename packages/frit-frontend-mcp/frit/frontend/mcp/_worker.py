@@ -329,9 +329,18 @@ def ra_lookup(
 ) -> dict[str, Any]:
     '''Look up a ROM in RetroAchievements.'''
     from frit.dat.retroachievements.lookup import lookup
+    from frit.dat.retroachievements.snapshot import INDEX
 
     with _rom(roms, path, filename, options) as rom:
         try:
+            if not api_key and source in (None, 'local') and not (
+                local_db.is_dir() and any(p.name.isdecimal() and (p / INDEX).is_file() for p in local_db.iterdir())
+            ):
+                raise ToolError(
+                    'No local RetroAchievements database or web API key is available. '
+                    'Populate retroachievements.local-db with frit ra offline, or set retroachievements.api-key '
+                    'or pass api_key to ra_lookup for remote access.',
+                )
             matches = lookup(rom, local_db=local_db, source=source, api_key=api_key)
         except (FRITException, OSError, ValueError) as error:
             raise ToolError(str(error)) from error
