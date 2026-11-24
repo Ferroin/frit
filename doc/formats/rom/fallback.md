@@ -111,7 +111,7 @@ FRIT skips CD-Text and track flags. The track layout follows the [libMirage NRG 
 - **Read Support**: Conditional
 - **Write Support**: Yes
 - **Filesystem Access**: Yes
-- **Conditions**: CHD files with a parent CHD are not supported.
+- **Conditions**: Parent CHDs are not currently supported.
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -120,7 +120,7 @@ FRIT skips CD-Text and track flags. The track layout follows the [libMirage NRG 
   `unknown-udf`
 
 Detection requires a MAME CHD file holding a CD or GD-ROM, as created by `chdman createcd`, or a DVD, as created by
-`chdman createdvd`. CHD files with a parent CHD are not supported. Tracks of CDs and GD-ROMs are handled as for generic
+`chdman createdvd`. Parent CHDs are not currently supported. Tracks of CDs and GD-ROMs are handled as for generic
 BIN/CUE disc images, and are reported as GD-ROMs when the CHD file holds one. The data of a DVD is exposed as its UDF or
 ISO 9660 filesystem, checked in that order, and its media type is reported as for generic ISO 9660 filesystem images,
 since `chdman createdvd` is also used for other media. Filename structure is parsed.

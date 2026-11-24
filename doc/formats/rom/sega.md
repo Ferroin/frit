@@ -61,10 +61,11 @@ for descriptor support.
 
 ### Sega Dreamcast disc image in CHD format
 
-- **Detect Support**: Yes
-- **Read Support**: Yes
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
 - **Write Support**: Yes
 - **Filesystem Access**: Yes
+- **Conditions**: Parent CHDs are not currently supported.
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -75,6 +76,8 @@ Disc structure detection requires that track 3 is a Mode 1 data track at the sta
 starting with a bootstrap including a system ID starting with `SEGA SEGAKATANA`. The CHD file must hold a GD-ROM, as
 created by `chdman createcd` from a GDI or Redump CUE image. Filename structure and the fields in the system ID are
 parsed. MIL-CD images are not GD-ROM images, and are not supported.
+
+Parent CHDs are not currently supported.
 
 ### Sega Dreamcast disc image in DiscJuggler CDI format
 
@@ -182,10 +185,11 @@ The Nero footer and metadata are excluded from the disc data.
 
 ### Sega Dreamcast MIL-CD disc image in CHD format
 
-- **Detect Support**: Yes
-- **Read Support**: Yes
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
 - **Write Support**: Yes
 - **Filesystem Access**: Yes
+- **Conditions**: Parent CHDs are not currently supported.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -195,6 +199,8 @@ The Nero footer and metadata are excluded from the disc data.
 
 Detection requires a CD-style CHD (`chdman createcd`) matching the same track layout and Dreamcast system ID as MIL-CD
 BIN/CUE images.
+
+Parent CHDs are not currently supported.
 
 ### Sega Dreamcast MIL-CD disc image in DiscJuggler CDI format
 
@@ -321,10 +327,11 @@ The Nero footer and metadata are excluded from the disc data.
 
 ### Sega CD / Mega CD disc images in CHD format
 
-- **Detect Support**: Yes
-- **Read Support**: Yes
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
 - **Write Support**: Yes
 - **Filesystem Access**: Yes
+- **Conditions**: Parent CHDs are not currently supported.
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc structure
 - **File Extensions**: `.chd`
@@ -335,6 +342,8 @@ The Nero footer and metadata are excluded from the disc data.
 Detection requires that track 1 is a Mode 1 data track that starts with `SEGADISCSYSTEM`. Data discs, which start with
 `SEGADATADISC`, are not bootable and are not detected. Filename structure, as well as basic system ID and disc ID
 structure, is parsed.
+
+Parent CHDs are not currently supported.
 
 ### Sega CD / Mega CD disc images in ISO format
 
@@ -568,10 +577,11 @@ The Nero footer and metadata are excluded from the disc data.
 
 ### Sega Saturn disc image in CHD format
 
-- **Detect Support**: Yes
-- **Read Support**: Yes
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
 - **Write Support**: Yes
 - **Filesystem Access**: Yes
+- **Conditions**: Parent CHDs are not currently supported.
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -581,6 +591,8 @@ The Nero footer and metadata are excluded from the disc data.
 
 Disc structure detection requires that track 1 is a Mode 1 data track starting with an IPL block including a system ID
 starting with `SEGA SEGASATURN`. Filename structure and most of the fields in the system ID are parsed.
+
+Parent CHDs are not currently supported.
 
 ### Sega Saturn disc image in ISO format
 

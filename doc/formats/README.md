@@ -174,7 +174,7 @@ verification status.
 |:--- |:---:|:---:|:---:|:---:|:---:|
 | [3DO Interactive Multiplayer disc image in BIN/CUE format](./rom/threedo.md#3do-interactive-multiplayer-disc-image-in-bincue-format) | ✅ | ✅ | ✅ | ❌ | ❌ |
 | [3DO Interactive Multiplayer disc image in cdrdao TOC format](./rom/threedo.md#3do-interactive-multiplayer-disc-image-in-cdrdao-toc-format) | ⚠️ | ⚠️ | ❌ | ❌ | ❌ |
-| [3DO Interactive Multiplayer disc image in CHD format](./rom/threedo.md#3do-interactive-multiplayer-disc-image-in-chd-format) | ✅ | ✅ | ✅ | ❌ | ✅ |
+| [3DO Interactive Multiplayer disc image in CHD format](./rom/threedo.md#3do-interactive-multiplayer-disc-image-in-chd-format) | ⚠️ | ⚠️ | ✅ | ❌ | ✅ |
 | [3DO Interactive Multiplayer disc image in CloneCD format](./rom/threedo.md#3do-interactive-multiplayer-disc-image-in-clonecd-format) | ✅ | ✅ | ❌ | ❌ | ❌ |
 | [3DO Interactive Multiplayer disc image in ISO format](./rom/threedo.md#3do-interactive-multiplayer-disc-image-in-iso-format) | ✅ | ✅ | ✅ | ❌ | ✅ |
 | [3DO Interactive Multiplayer disc image in MDS/MDF format](./rom/threedo.md#3do-interactive-multiplayer-disc-image-in-mdsmdf-format) | ⚠️ | ⚠️ | ❌ | ❌ | ❌ |
@@ -188,14 +188,14 @@ verification status.
 | [Apple Pippin disc image in Nero NRG format](./UNSUPPORTED.md#apple-pippin-disc-image-in-nero-nrg-format) | ❌ | ❌ | ❌ | — | — |
 | [Atari Jaguar CD disc image in BIN/CUE format](./rom/atari.md#atari-jaguar-cd-disc-image-in-bincue-format) | ✅ | ✅ | ✅ | ❌ | ❌ |
 | [Atari Jaguar CD disc image in cdrdao TOC format](./rom/atari.md#atari-jaguar-cd-disc-image-in-cdrdao-toc-format) | ⚠️ | ⚠️ | ❌ | ❌ | ❌ |
-| [Atari Jaguar CD disc image in CHD format](./rom/atari.md#atari-jaguar-cd-disc-image-in-chd-format) | ✅ | ✅ | ✅ | ❌ | ❌ |
+| [Atari Jaguar CD disc image in CHD format](./rom/atari.md#atari-jaguar-cd-disc-image-in-chd-format) | ⚠️ | ⚠️ | ✅ | ❌ | ❌ |
 | [Atari Jaguar CD disc image in CloneCD format](./rom/atari.md#atari-jaguar-cd-disc-image-in-clonecd-format) | ✅ | ✅ | ❌ | ❌ | ❌ |
 | [Atari Jaguar CD disc image in DiscJuggler CDI format](./rom/atari.md#atari-jaguar-cd-disc-image-in-discjuggler-cdi-format) | ✅ | ✅ | ❌ | ❌ | ❌ |
 | [Atari Jaguar CD disc image in MDS/MDF format](./rom/atari.md#atari-jaguar-cd-disc-image-in-mdsmdf-format) | ⚠️ | ⚠️ | ❌ | ❌ | ❌ |
 | [Atari Jaguar CD disc image in Nero NRG format](./rom/atari.md#atari-jaguar-cd-disc-image-in-nero-nrg-format) | ✅ | ✅ | ❌ | ❌ | ❌ |
 | [Audio CD Disc Image (BIN/CUE)](./rom/media.md#audio-cd-disc-image-bincue) | ✅ | ✅ | ✅ | — | ❌ |
 | [Audio CD Disc Image (cdrdao TOC)](./rom/media.md#audio-cd-disc-image-cdrdao-toc) | ⚠️ | ⚠️ | ❌ | — | ❌ |
-| [Audio CD Disc Image (CHD)](./rom/media.md#audio-cd-disc-image-chd) | ✅ | ✅ | ✅ | — | ❌ |
+| [Audio CD Disc Image (CHD)](./rom/media.md#audio-cd-disc-image-chd) | ⚠️ | ⚠️ | ✅ | — | ❌ |
 | [Audio CD Disc Image (CloneCD)](./rom/media.md#audio-cd-disc-image-clonecd) | ✅ | ✅ | ❌ | — | ❌ |
 | [Audio CD Disc Image (MDS/MDF)](./rom/media.md#audio-cd-disc-image-mdsmdf) | ⚠️ | ⚠️ | ❌ | — | ❌ |
 | [Audio CD Disc Image (Nero NRG)](./rom/media.md#audio-cd-disc-image-nero-nrg) | ✅ | ✅ | ❌ | — | ❌ |
@@ -206,19 +206,19 @@ verification status.
 | [Bandai Playdia disc image in MDS/MDF format](./UNSUPPORTED.md#bandai-playdia-disc-image-in-mdsmdf-format) | ❌ | ❌ | ❌ | — | — |
 | [Bandai Playdia disc image in Nero NRG format](./UNSUPPORTED.md#bandai-playdia-disc-image-in-nero-nrg-format) | ❌ | ❌ | ❌ | — | — |
 | [BD-Video Disc Image (BIN/CUE)](./rom/media.md#bd-video-disc-image-bincue) | ✅ | ✅ | ✅ | ✅ | ❌ |
-| [BD-Video Disc Image (CD-style CHD)](./rom/media.md#bd-video-disc-image-cd-style-chd) | ✅ | ✅ | ❌ | ✅ | ❌ |
+| [BD-Video Disc Image (CD-style CHD)](./rom/media.md#bd-video-disc-image-cd-style-chd) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
 | [BD-Video Disc Image (cdrdao TOC)](./rom/media.md#bd-video-disc-image-cdrdao-toc) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
-| [BD-Video Disc Image (CHD)](./rom/media.md#bd-video-disc-image-chd) | ✅ | ✅ | ✅ | ✅ | ❌ |
+| [BD-Video Disc Image (CHD)](./rom/media.md#bd-video-disc-image-chd) | ⚠️ | ⚠️ | ✅ | ✅ | ❌ |
 | [BD-Video Disc Image (ISO)](./rom/media.md#bd-video-disc-image-iso) | ✅ | ✅ | ✅ | ✅ | ❌ |
 | [CD+EG Disc Image (BIN/CUE)](./rom/media.md#cdeg-disc-image-bincue) | ✅ | ✅ | ✅ | — | ❌ |
 | [CD+EG Disc Image (cdrdao TOC)](./rom/media.md#cdeg-disc-image-cdrdao-toc) | ⚠️ | ⚠️ | ❌ | — | ❌ |
-| [CD+EG Disc Image (CHD)](./rom/media.md#cdeg-disc-image-chd) | ✅ | ✅ | ✅ | — | ❌ |
+| [CD+EG Disc Image (CHD)](./rom/media.md#cdeg-disc-image-chd) | ⚠️ | ⚠️ | ✅ | — | ❌ |
 | [CD+EG Disc Image (CloneCD)](./rom/media.md#cdeg-disc-image-clonecd) | ✅ | ✅ | ❌ | — | ❌ |
 | [CD+EG Disc Image (MDS/MDF)](./rom/media.md#cdeg-disc-image-mdsmdf) | ⚠️ | ⚠️ | ❌ | — | ❌ |
 | [CD+EG Disc Image (Nero NRG)](./rom/media.md#cdeg-disc-image-nero-nrg) | ✅ | ✅ | ❌ | — | ❌ |
 | [CD+G Disc Image (BIN/CUE)](./rom/media.md#cdg-disc-image-bincue) | ✅ | ✅ | ✅ | — | ❌ |
 | [CD+G Disc Image (cdrdao TOC)](./rom/media.md#cdg-disc-image-cdrdao-toc) | ⚠️ | ⚠️ | ❌ | — | ❌ |
-| [CD+G Disc Image (CHD)](./rom/media.md#cdg-disc-image-chd) | ✅ | ✅ | ✅ | — | ❌ |
+| [CD+G Disc Image (CHD)](./rom/media.md#cdg-disc-image-chd) | ⚠️ | ⚠️ | ✅ | — | ❌ |
 | [CD+G Disc Image (CloneCD)](./rom/media.md#cdg-disc-image-clonecd) | ✅ | ✅ | ❌ | — | ❌ |
 | [CD+G Disc Image (MDS/MDF)](./rom/media.md#cdg-disc-image-mdsmdf) | ⚠️ | ⚠️ | ❌ | — | ❌ |
 | [CD+G Disc Image (Nero NRG)](./rom/media.md#cdg-disc-image-nero-nrg) | ✅ | ✅ | ❌ | — | ❌ |
@@ -237,15 +237,15 @@ verification status.
 | [Commodore CDTV disc image in MDS/MDF format](./UNSUPPORTED.md#commodore-cdtv-disc-image-in-mdsmdf-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore CDTV disc image in Nero NRG format](./UNSUPPORTED.md#commodore-cdtv-disc-image-in-nero-nrg-format) | ❌ | ❌ | ❌ | — | — |
 | [DVD Video Disc Image (BIN/CUE)](./rom/media.md#dvd-video-disc-image-bincue) | ✅ | ✅ | ✅ | ✅ | ❌ |
-| [DVD Video Disc Image (CD-style CHD)](./rom/media.md#dvd-video-disc-image-cd-style-chd) | ✅ | ✅ | ❌ | ✅ | ❌ |
+| [DVD Video Disc Image (CD-style CHD)](./rom/media.md#dvd-video-disc-image-cd-style-chd) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
 | [DVD Video Disc Image (cdrdao TOC)](./rom/media.md#dvd-video-disc-image-cdrdao-toc) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
-| [DVD Video Disc Image (CHD)](./rom/media.md#dvd-video-disc-image-chd) | ✅ | ✅ | ✅ | ✅ | ❌ |
+| [DVD Video Disc Image (CHD)](./rom/media.md#dvd-video-disc-image-chd) | ⚠️ | ⚠️ | ✅ | ✅ | ❌ |
 | [DVD Video Disc Image (ISO)](./rom/media.md#dvd-video-disc-image-iso) | ✅ | ✅ | ✅ | ✅ | ❌ |
 | [DVD Video Disc Image (MDS/MDF)](./rom/media.md#dvd-video-disc-image-mdsmdf) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
 | [DVD Video Disc Image (Nero NRG)](./rom/media.md#dvd-video-disc-image-nero-nrg) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Enhanced CD Disc Image (BIN/CUE)](./rom/media.md#enhanced-cd-disc-image-bincue) | ✅ | ✅ | ✅ | ✅ | ❌ |
 | [Enhanced CD Disc Image (cdrdao TOC)](./rom/media.md#enhanced-cd-disc-image-cdrdao-toc) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
-| [Enhanced CD Disc Image (CHD)](./rom/media.md#enhanced-cd-disc-image-chd) | ✅ | ✅ | ✅ | ✅ | ❌ |
+| [Enhanced CD Disc Image (CHD)](./rom/media.md#enhanced-cd-disc-image-chd) | ⚠️ | ⚠️ | ✅ | ✅ | ❌ |
 | [Enhanced CD Disc Image (CloneCD)](./rom/media.md#enhanced-cd-disc-image-clonecd) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Enhanced CD Disc Image (MDS/MDF)](./rom/media.md#enhanced-cd-disc-image-mdsmdf) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
 | [Enhanced CD Disc Image (Nero NRG)](./rom/media.md#enhanced-cd-disc-image-nero-nrg) | ✅ | ✅ | ❌ | ✅ | ❌ |
@@ -269,13 +269,13 @@ verification status.
 | [Microsoft Xbox disc image in XISO format](./rom/microsoft.md#microsoft-xbox-disc-image-in-xiso-format) | ✅ | ✅ | ✅ | ✅ | ❌ |
 | [NEC CD-ROM² / TurboGrafx-CD disc image in BIN/CUE format](./rom/nec.md#nec-cd-rom²--turbografx-cd-disc-image-in-bincue-format) | ✅ | ✅ | ✅ | ❌ | ✅ |
 | [NEC CD-ROM² / TurboGrafx-CD disc image in cdrdao TOC format](./rom/nec.md#nec-cd-rom²--turbografx-cd-disc-image-in-cdrdao-toc-format) | ⚠️ | ⚠️ | ❌ | ❌ | ❌ |
-| [NEC CD-ROM² / TurboGrafx-CD disc image in CHD format](./rom/nec.md#nec-cd-rom²--turbografx-cd-disc-image-in-chd-format) | ✅ | ✅ | ✅ | ❌ | ✅ |
+| [NEC CD-ROM² / TurboGrafx-CD disc image in CHD format](./rom/nec.md#nec-cd-rom²--turbografx-cd-disc-image-in-chd-format) | ⚠️ | ⚠️ | ✅ | ❌ | ✅ |
 | [NEC CD-ROM² / TurboGrafx-CD disc image in CloneCD format](./rom/nec.md#nec-cd-rom²--turbografx-cd-disc-image-in-clonecd-format) | ✅ | ✅ | ❌ | ❌ | ❌ |
 | [NEC CD-ROM² / TurboGrafx-CD disc image in MDS/MDF format](./rom/nec.md#nec-cd-rom²--turbografx-cd-disc-image-in-mdsmdf-format) | ⚠️ | ⚠️ | ❌ | ❌ | ❌ |
 | [NEC CD-ROM² / TurboGrafx-CD disc image in Nero NRG format](./rom/nec.md#nec-cd-rom²--turbografx-cd-disc-image-in-nero-nrg-format) | ✅ | ✅ | ❌ | ❌ | ❌ |
 | [NEC PC-FX disc image in BIN/CUE format](./rom/nec.md#nec-pc-fx-disc-image-in-bincue-format) | ✅ | ✅ | ✅ | ❌ | ❌ |
 | [NEC PC-FX disc image in cdrdao TOC format](./rom/nec.md#nec-pc-fx-disc-image-in-cdrdao-toc-format) | ⚠️ | ⚠️ | ❌ | ❌ | ❌ |
-| [NEC PC-FX disc image in CHD format](./rom/nec.md#nec-pc-fx-disc-image-in-chd-format) | ✅ | ✅ | ✅ | ❌ | ❌ |
+| [NEC PC-FX disc image in CHD format](./rom/nec.md#nec-pc-fx-disc-image-in-chd-format) | ⚠️ | ⚠️ | ✅ | ❌ | ❌ |
 | [NEC PC-FX disc image in CloneCD format](./rom/nec.md#nec-pc-fx-disc-image-in-clonecd-format) | ✅ | ✅ | ❌ | ❌ | ❌ |
 | [NEC PC-FX disc image in MDS/MDF format](./rom/nec.md#nec-pc-fx-disc-image-in-mdsmdf-format) | ⚠️ | ⚠️ | ❌ | ❌ | ❌ |
 | [NEC PC-FX disc image in Nero NRG format](./rom/nec.md#nec-pc-fx-disc-image-in-nero-nrg-format) | ✅ | ✅ | ❌ | ❌ | ❌ |
@@ -303,26 +303,26 @@ verification status.
 | [Philips CD-i disc image in Nero NRG format](./UNSUPPORTED.md#philips-cd-i-disc-image-in-nero-nrg-format) | ❌ | ❌ | ❌ | — | — |
 | [Photo CD Disc Image (BIN/CUE)](./rom/media.md#photo-cd-disc-image-bincue) | ✅ | ✅ | ✅ | ✅ | ❌ |
 | [Photo CD Disc Image (cdrdao TOC)](./rom/media.md#photo-cd-disc-image-cdrdao-toc) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
-| [Photo CD Disc Image (CHD)](./rom/media.md#photo-cd-disc-image-chd) | ✅ | ✅ | ✅ | ✅ | ❌ |
+| [Photo CD Disc Image (CHD)](./rom/media.md#photo-cd-disc-image-chd) | ⚠️ | ⚠️ | ✅ | ✅ | ❌ |
 | [Photo CD Disc Image (CloneCD)](./rom/media.md#photo-cd-disc-image-clonecd) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Photo CD Disc Image (MDS/MDF)](./rom/media.md#photo-cd-disc-image-mdsmdf) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
 | [Photo CD Disc Image (Nero NRG)](./rom/media.md#photo-cd-disc-image-nero-nrg) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Pioneer LaserActive Mixed Media Image](./UNSUPPORTED.md#pioneer-laseractive-mixed-media-image) | ❌ | ❌ | ❌ | — | — |
 | [Sega CD / Mega CD disc images in BIN/CUE format](./rom/sega.md#sega-cd--mega-cd-disc-images-in-bincue-format) | ✅ | ✅ | ✅ | ✅ | ❌ |
 | [Sega CD / Mega CD disc images in cdrdao TOC format](./rom/sega.md#sega-cd--mega-cd-disc-images-in-cdrdao-toc-format) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
-| [Sega CD / Mega CD disc images in CHD format](./rom/sega.md#sega-cd--mega-cd-disc-images-in-chd-format) | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Sega CD / Mega CD disc images in CHD format](./rom/sega.md#sega-cd--mega-cd-disc-images-in-chd-format) | ⚠️ | ⚠️ | ✅ | ✅ | ✅ |
 | [Sega CD / Mega CD disc images in CloneCD format](./rom/sega.md#sega-cd--mega-cd-disc-images-in-clonecd-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Sega CD / Mega CD disc images in ISO format](./rom/sega.md#sega-cd--mega-cd-disc-images-in-iso-format) | ✅ | ✅ | ✅ | ✅ | ❌ |
 | [Sega CD / Mega CD disc images in MDS/MDF format](./rom/sega.md#sega-cd--mega-cd-disc-images-in-mdsmdf-format) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
 | [Sega CD / Mega CD disc images in Nero NRG format](./rom/sega.md#sega-cd--mega-cd-disc-images-in-nero-nrg-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Sega Dreamcast disc image in BIN/CUE format](./rom/sega.md#sega-dreamcast-disc-image-in-bincue-format) | ✅ | ✅ | ✅ | ✅ | ❌ |
 | [Sega Dreamcast disc image in cdrdao TOC format](./rom/sega.md#sega-dreamcast-disc-image-in-cdrdao-toc-format) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
-| [Sega Dreamcast disc image in CHD format](./rom/sega.md#sega-dreamcast-disc-image-in-chd-format) | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Sega Dreamcast disc image in CHD format](./rom/sega.md#sega-dreamcast-disc-image-in-chd-format) | ⚠️ | ⚠️ | ✅ | ✅ | ✅ |
 | [Sega Dreamcast disc image in DiscJuggler CDI format](./rom/sega.md#sega-dreamcast-disc-image-in-discjuggler-cdi-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Sega Dreamcast disc image in GDI format](./rom/sega.md#sega-dreamcast-disc-image-in-gdi-format) | ✅ | ✅ | ✅ | ✅ | ❌ |
 | [Sega Dreamcast MIL-CD disc image in BIN/CUE format](./rom/sega.md#sega-dreamcast-mil-cd-disc-image-in-bincue-format) | ✅ | ✅ | ✅ | ✅ | ❌ |
 | [Sega Dreamcast MIL-CD disc image in cdrdao TOC format](./rom/sega.md#sega-dreamcast-mil-cd-disc-image-in-cdrdao-toc-format) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
-| [Sega Dreamcast MIL-CD disc image in CHD format](./rom/sega.md#sega-dreamcast-mil-cd-disc-image-in-chd-format) | ✅ | ✅ | ✅ | ✅ | ❌ |
+| [Sega Dreamcast MIL-CD disc image in CHD format](./rom/sega.md#sega-dreamcast-mil-cd-disc-image-in-chd-format) | ⚠️ | ⚠️ | ✅ | ✅ | ❌ |
 | [Sega Dreamcast MIL-CD disc image in CloneCD format](./rom/sega.md#sega-dreamcast-mil-cd-disc-image-in-clonecd-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Sega Dreamcast MIL-CD disc image in DiscJuggler CDI format](./rom/sega.md#sega-dreamcast-mil-cd-disc-image-in-discjuggler-cdi-format) | ✅ | ✅ | ❌ | ✅ | ✅ |
 | [Sega Dreamcast MIL-CD disc image in ISO format](./rom/sega.md#sega-dreamcast-mil-cd-disc-image-in-iso-format) | ✅ | ✅ | ✅ | ✅ | ❌ |
@@ -330,14 +330,14 @@ verification status.
 | [Sega Dreamcast MIL-CD disc image in Nero NRG format](./rom/sega.md#sega-dreamcast-mil-cd-disc-image-in-nero-nrg-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Sega Saturn disc image in BIN/CUE format](./rom/sega.md#sega-saturn-disc-image-in-bincue-format) | ✅ | ✅ | ✅ | ✅ | ❌ |
 | [Sega Saturn disc image in cdrdao TOC format](./rom/sega.md#sega-saturn-disc-image-in-cdrdao-toc-format) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
-| [Sega Saturn disc image in CHD format](./rom/sega.md#sega-saturn-disc-image-in-chd-format) | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Sega Saturn disc image in CHD format](./rom/sega.md#sega-saturn-disc-image-in-chd-format) | ⚠️ | ⚠️ | ✅ | ✅ | ✅ |
 | [Sega Saturn disc image in CloneCD format](./rom/sega.md#sega-saturn-disc-image-in-clonecd-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Sega Saturn disc image in ISO format](./rom/sega.md#sega-saturn-disc-image-in-iso-format) | ✅ | ✅ | ✅ | ✅ | ❌ |
 | [Sega Saturn disc image in MDS/MDF format](./rom/sega.md#sega-saturn-disc-image-in-mdsmdf-format) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
 | [Sega Saturn disc image in Nero NRG format](./rom/sega.md#sega-saturn-disc-image-in-nero-nrg-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [SNK Neo Geo CD disc image in BIN/CUE format](./rom/snk.md#snk-neo-geo-cd-disc-image-in-bincue-format) | ✅ | ✅ | ✅ | ❌ | ❌ |
 | [SNK Neo Geo CD disc image in cdrdao TOC format](./rom/snk.md#snk-neo-geo-cd-disc-image-in-cdrdao-toc-format) | ⚠️ | ⚠️ | ❌ | ❌ | ❌ |
-| [SNK Neo Geo CD disc image in CHD format](./rom/snk.md#snk-neo-geo-cd-disc-image-in-chd-format) | ✅ | ✅ | ✅ | ❌ | ✅ |
+| [SNK Neo Geo CD disc image in CHD format](./rom/snk.md#snk-neo-geo-cd-disc-image-in-chd-format) | ⚠️ | ⚠️ | ✅ | ❌ | ✅ |
 | [SNK Neo Geo CD disc image in CloneCD format](./rom/snk.md#snk-neo-geo-cd-disc-image-in-clonecd-format) | ✅ | ✅ | ❌ | ❌ | ❌ |
 | [SNK Neo Geo CD disc image in MDS/MDF format](./rom/snk.md#snk-neo-geo-cd-disc-image-in-mdsmdf-format) | ⚠️ | ⚠️ | ❌ | ❌ | ❌ |
 | [SNK Neo Geo CD disc image in Nero NRG format](./rom/snk.md#snk-neo-geo-cd-disc-image-in-nero-nrg-format) | ✅ | ✅ | ❌ | ❌ | ❌ |
@@ -354,7 +354,7 @@ verification status.
 | [Sony PlayStation 3 disc image in ISO format](./UNSUPPORTED.md#sony-playstation-3-disc-image-in-iso-format) | ❌ | ❌ | ❌ | — | — |
 | [Sony PlayStation disc image in BIN/CUE format](./rom/sony.md#sony-playstation-disc-image-in-bincue-format) | ✅ | ✅ | ✅ | ✅ | ❌ |
 | [Sony PlayStation disc image in cdrdao TOC format](./rom/sony.md#sony-playstation-disc-image-in-cdrdao-toc-format) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
-| [Sony PlayStation disc image in CHD format](./rom/sony.md#sony-playstation-disc-image-in-chd-format) | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Sony PlayStation disc image in CHD format](./rom/sony.md#sony-playstation-disc-image-in-chd-format) | ⚠️ | ⚠️ | ✅ | ✅ | ✅ |
 | [Sony PlayStation disc image in CloneCD format](./rom/sony.md#sony-playstation-disc-image-in-clonecd-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Sony PlayStation disc image in Error Code Modeler (ECM) format](./rom/sony.md#sony-playstation-disc-image-in-error-code-modeler-ecm-format) | ✅ | ✅ | ❌ | ✅ | ✅ |
 | [Sony PlayStation disc image in ISO format](./rom/sony.md#sony-playstation-disc-image-in-iso-format) | ✅ | ✅ | ✅ | ✅ | ❌ |
@@ -369,24 +369,24 @@ verification status.
 | [Sony PlayStation Portable disc image in PBP format](./rom/sony.md#sony-playstation-portable-disc-image-in-pbp-format) | ✅ | ✅ | ✅ | ✅ | ❌ |
 | [Sony PlayStation Portable disc image in ZSO format](./rom/sony.md#sony-playstation-portable-disc-image-in-zso-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Super Audio CD Disc Image (BIN/CUE)](./rom/media.md#super-audio-cd-disc-image-bincue) | ✅ | ✅ | ✅ | — | ❌ |
-| [Super Audio CD Disc Image (CD-style CHD)](./rom/media.md#super-audio-cd-disc-image-cd-style-chd) | ✅ | ✅ | ✅ | — | ❌ |
+| [Super Audio CD Disc Image (CD-style CHD)](./rom/media.md#super-audio-cd-disc-image-cd-style-chd) | ⚠️ | ⚠️ | ✅ | — | ❌ |
 | [Super Audio CD Disc Image (cdrdao TOC)](./rom/media.md#super-audio-cd-disc-image-cdrdao-toc) | ⚠️ | ⚠️ | ❌ | — | ❌ |
-| [Super Audio CD Disc Image (CHD)](./rom/media.md#super-audio-cd-disc-image-chd) | ✅ | ✅ | ✅ | — | ❌ |
+| [Super Audio CD Disc Image (CHD)](./rom/media.md#super-audio-cd-disc-image-chd) | ⚠️ | ⚠️ | ✅ | — | ❌ |
 | [Super Audio CD Disc Image (ISO)](./rom/media.md#super-audio-cd-disc-image-iso) | ✅ | ✅ | ✅ | — | ❌ |
 | [Super Video CD Disc Image (BIN/CUE)](./rom/media.md#super-video-cd-disc-image-bincue) | ✅ | ✅ | ✅ | ✅ | ❌ |
 | [Super Video CD Disc Image (cdrdao TOC)](./rom/media.md#super-video-cd-disc-image-cdrdao-toc) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
-| [Super Video CD Disc Image (CHD)](./rom/media.md#super-video-cd-disc-image-chd) | ✅ | ✅ | ✅ | ✅ | ❌ |
+| [Super Video CD Disc Image (CHD)](./rom/media.md#super-video-cd-disc-image-chd) | ⚠️ | ⚠️ | ✅ | ✅ | ❌ |
 | [Super Video CD Disc Image (CloneCD)](./rom/media.md#super-video-cd-disc-image-clonecd) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Super Video CD Disc Image (MDS/MDF)](./rom/media.md#super-video-cd-disc-image-mdsmdf) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
 | [Super Video CD Disc Image (Nero NRG)](./rom/media.md#super-video-cd-disc-image-nero-nrg) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [UMD Video Disc Image (BIN/CUE)](./rom/media.md#umd-video-disc-image-bincue) | ✅ | ✅ | ✅ | ✅ | ❌ |
-| [UMD Video Disc Image (CD-style CHD)](./rom/media.md#umd-video-disc-image-cd-style-chd) | ✅ | ✅ | ❌ | ✅ | ❌ |
+| [UMD Video Disc Image (CD-style CHD)](./rom/media.md#umd-video-disc-image-cd-style-chd) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
 | [UMD Video Disc Image (cdrdao TOC)](./rom/media.md#umd-video-disc-image-cdrdao-toc) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
-| [UMD Video Disc Image (CHD)](./rom/media.md#umd-video-disc-image-chd) | ✅ | ✅ | ✅ | ✅ | ❌ |
+| [UMD Video Disc Image (CHD)](./rom/media.md#umd-video-disc-image-chd) | ⚠️ | ⚠️ | ✅ | ✅ | ❌ |
 | [UMD Video Disc Image (ISO)](./rom/media.md#umd-video-disc-image-iso) | ✅ | ✅ | ✅ | ✅ | ❌ |
 | [Video CD Disc Image (BIN/CUE)](./rom/media.md#video-cd-disc-image-bincue) | ✅ | ✅ | ✅ | ✅ | ❌ |
 | [Video CD Disc Image (cdrdao TOC)](./rom/media.md#video-cd-disc-image-cdrdao-toc) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
-| [Video CD Disc Image (CHD)](./rom/media.md#video-cd-disc-image-chd) | ✅ | ✅ | ✅ | ✅ | ❌ |
+| [Video CD Disc Image (CHD)](./rom/media.md#video-cd-disc-image-chd) | ⚠️ | ⚠️ | ✅ | ✅ | ❌ |
 | [Video CD Disc Image (CloneCD)](./rom/media.md#video-cd-disc-image-clonecd) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Video CD Disc Image (MDS/MDF)](./rom/media.md#video-cd-disc-image-mdsmdf) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
 | [Video CD Disc Image (Nero NRG)](./rom/media.md#video-cd-disc-image-nero-nrg) | ✅ | ✅ | ❌ | ✅ | ❌ |

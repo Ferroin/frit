@@ -201,10 +201,11 @@ The Nero footer and metadata are excluded from the disc data.
 
 ### NEC CD-ROM² / TurboGrafx-CD disc image in CHD format
 
-- **Detect Support**: Yes
-- **Read Support**: Yes
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
 - **Write Support**: Yes
 - **Filesystem Access**: No
+- **Conditions**: Parent CHDs are not currently supported.
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -216,6 +217,8 @@ Detection requires the first data track to be a Mode 1 data track whose second s
 data block with a `PC Engine CD-ROM SYSTEM` ID. CD-ROM², Super CD-ROM², and Arcade CD-ROM² discs share one structure and
 are not told apart. Games Express discs are not recognized. Filename structure and IPL information data block fields are
 parsed.
+
+Parent CHDs are not currently supported.
 
 ## `nec_pcfx` plugin
 
@@ -301,10 +304,11 @@ The Nero footer and metadata are excluded from the disc data.
 
 ### NEC PC-FX disc image in CHD format
 
-- **Detect Support**: Yes
-- **Read Support**: Yes
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
 - **Write Support**: Yes
 - **Filesystem Access**: No
+- **Conditions**: Parent CHDs are not currently supported.
 - **Verified Against Real Dumps**: No
 - **Detection**: Boot signature
 - **File Extensions**: `.chd`
@@ -312,3 +316,5 @@ The Nero footer and metadata are excluded from the disc data.
 - **Converts From**: `nec-pc-fx-ccd`, `nec-pc-fx-cue`, `nec-pc-fx-mds`, `nec-pc-fx-nrg`, `nec-pc-fx-toc`
 
 Requires the `PC-FX:Hu_CD-ROM` signature at the start of a Mode 1 data track.
+
+Parent CHDs are not currently supported.

@@ -90,10 +90,11 @@ The Nero footer and metadata are excluded from the disc data.
 
 ### 3DO Interactive Multiplayer disc image in CHD format
 
-- **Detect Support**: Yes
-- **Read Support**: Yes
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
 - **Write Support**: Yes
 - **Filesystem Access**: No
+- **Conditions**: Parent CHDs are not currently supported.
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -102,6 +103,8 @@ The Nero footer and metadata are excluded from the disc data.
 
 Detection requires track 1 to be a Mode 1 data track with a valid Opera filesystem volume header. Filename structure and
 volume header fields are parsed.
+
+Parent CHDs are not currently supported.
 
 ### 3DO Interactive Multiplayer disc image in ISO format
 
