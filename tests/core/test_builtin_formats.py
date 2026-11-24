@@ -206,6 +206,7 @@ _BUILTIN_PLUGINS: Final = {
         'madrigal_mgw',
         'palm_palmos',
         'vircon32_vircon32',
+        'philips_cdi',
     ),
     'frit.core.file.naming': ('nointro', 'redump', 'tosec'),
     'frit.dat.formats': ('ares_bml', 'bizhawk_gamedb', 'clrmamepro', 'doscenter', 'logiqx', 'openmsx', 'ra_json', 'smdb', 'libretro_rdb'),

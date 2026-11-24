@@ -1604,68 +1604,6 @@ that determine the payload length. An image can hold multiple blocks.
 Freely licensed samples: [`locifm.tap` and `libdemo.tap` in the LOCI File Manager release archive](https://github.com/xahmol/locifilemanager-v2/releases/download/v2.0.1/locifm-v2.0.1-20260622-120327.zip)
 (`GPL-3.0-only`, [license grant](https://github.com/xahmol/locifilemanager-v2/blob/v2.0.1/README.md#license))
 
-### Philips CD-i
-
-#### Philips CD-i disc image in BIN/CUE format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.cue`, `.bin`
-
-Green Book Mode 2 Form 1/2 CD-i disc images identified by the `CD-I` / `CD-RTOS` volume descriptor header at sector
-16.
-
-[MAME Philips CD-i driver](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/mame/philips/cdi.cpp)
-
-#### Philips CD-i disc image in CHD format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.chd`
-
-Green Book CD-i disc images stored in CHD format, identified by the `CD-I` / `CD-RTOS` volume descriptor header at
-sector 16.
-
-[MAME Philips CD-i driver](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/mame/philips/cdi.cpp)
-
-#### Philips CD-i disc image in cdrdao TOC format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.toc`
-
-Green Book CD-i disc images described by a cdrdao TOC file, identified by the `CD-I` / `CD-RTOS` volume descriptor
-header at sector 16.
-
-[MAME Philips CD-i driver](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/mame/philips/cdi.cpp)
-
-#### Philips CD-i disc image in CloneCD format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.ccd`
-
-Green Book CD-i disc images in CloneCD format, identified by the `CD-I` / `CD-RTOS` volume descriptor header at sector
-16.
-
-[MAME Philips CD-i driver](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/mame/philips/cdi.cpp)
-
-#### Philips CD-i disc image in MDS/MDF format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.mds`
-
-Green Book CD-i disc images in MDS/MDF format, identified by the `CD-I` / `CD-RTOS` volume descriptor header at sector
-16.
-
-[MAME Philips CD-i driver](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/mame/philips/cdi.cpp)
-
-#### Philips CD-i disc image in Nero NRG format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.nrg`
-
-Green Book CD-i disc images in Nero NRG format, identified by the `CD-I` / `CD-RTOS` volume descriptor header at sector
-16.
-
-[MAME Philips CD-i driver](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/mame/philips/cdi.cpp)
-
 ### Pioneer LaserActive
 
 #### Pioneer LaserActive Mixed Media Image

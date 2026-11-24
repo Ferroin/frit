@@ -52,6 +52,7 @@ lazy from . import (
     nec,
     nintendo,
     palm,
+    philips,
     pico8,
     sega,
     snk,
@@ -149,6 +150,7 @@ _MODULES: Final = (
     ('madrigal', 'mgw'),
     ('palm', 'palmos'),
     ('vircon32', 'vircon32'),
+    ('philips', 'cdi'),
 )
 
 FRIT_PLUGIN_API_VERSION: Final = PLUGIN_API_VERSION
@@ -164,6 +166,7 @@ _CHD_PLUGINS: Final = frozendict({
     ('media', 'umd'): (False, True),
     ('nec', 'pcecd'): (True, False),
     ('nec', 'pcfx'): (True, False),
+    ('philips', 'cdi'): (True, False),
     ('sega', 'dreamcast'): (True, False),
     ('sega', 'mcd'): (True, False),
     ('sega', 'saturn'): (True, False),
@@ -236,6 +239,7 @@ __all__: Final = (
     'nec',
     'nintendo',
     'palm',
+    'philips',
     'pico8',
     'sega',
     'snk',

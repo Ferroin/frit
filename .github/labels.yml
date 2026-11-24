@@ -232,6 +232,9 @@
 - name: component/formats/vircon32
   description: Issues and PRs involving support for Vircon32 ROM formats.
   color: *component
+- name: component/formats/philips
+  description: Issues and PRs involving support for Philips ROM formats.
+  color: *component
 - name: component/formats/new
   description: Issues and PRs involving support for new formats.
   color: *component

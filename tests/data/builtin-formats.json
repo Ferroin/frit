@@ -2428,6 +2428,14 @@
     "nintendo-wii-wbfs",
     "nintendo-wii-nfs"
    ],
+   "philips-cd-i": [
+    "philips-cd-i-cue",
+    "philips-cd-i-toc",
+    "philips-cd-i-ccd",
+    "philips-cd-i-mds",
+    "philips-cd-i-nrg",
+    "philips-cd-i-chd"
+   ],
    "pico8-pico8": [
     "pico8-pico8-p8",
     "pico8-pico8-png",
@@ -2558,6 +2566,10 @@
    "3do-3do-cue",
    "3do-3do-mds",
    "3do-3do-toc",
+   "philips-cd-i-ccd",
+   "philips-cd-i-cue",
+   "philips-cd-i-mds",
+   "philips-cd-i-toc",
    "media-mil-cd-ccd",
    "media-mil-cd-cue",
    "media-mil-cd-mds",
@@ -2780,6 +2792,8 @@
    "palm-pdb",
    "palm-prc",
    "vircon32-v32",
+   "philips-cd-i-chd",
+   "philips-cd-i-nrg",
    "atari-jaguar-server",
    "media-mil-cd-cdi",
    "media-mil-cd-chd",
@@ -2912,7 +2926,8 @@
     "sega-mega-cd-ccd",
     "sega-saturn-ccd",
     "snk-neo-geo-cd-ccd",
-    "3do-3do-ccd"
+    "3do-3do-ccd",
+    "philips-cd-i-ccd"
    ],
    ".cci": [
     "microsoft-xbox-cci"
@@ -2958,7 +2973,8 @@
     "sega-mega-cd-chd",
     "sega-saturn-chd",
     "snk-neo-geo-cd-chd",
-    "3do-3do-chd"
+    "3do-3do-chd",
+    "philips-cd-i-chd"
    ],
    ".chf": [
     "fairchild-channel-f-chf",
@@ -2998,7 +3014,8 @@
     "sega-mega-cd-cue",
     "sega-saturn-cue",
     "snk-neo-geo-cd-cue",
-    "3do-3do-cue"
+    "3do-3do-cue",
+    "philips-cd-i-cue"
    ],
    ".d64": [
     "nintendo-64-64dd"
@@ -3171,7 +3188,8 @@
     "sega-mega-cd-mds",
     "sega-saturn-mds",
     "snk-neo-geo-cd-mds",
-    "3do-3do-mds"
+    "3do-3do-mds",
+    "philips-cd-i-mds"
    ],
    ".mdx": [
     "sega-mega-drive",
@@ -3297,7 +3315,8 @@
     "sega-mega-cd-nrg",
     "sega-saturn-nrg",
     "snk-neo-geo-cd-nrg",
-    "3do-3do-nrg"
+    "3do-3do-nrg",
+    "philips-cd-i-nrg"
    ],
    ".nsf": [
     "nintendo-entertainment-system-nsf"
@@ -3503,7 +3522,8 @@
     "sega-mega-cd-toc",
     "sega-saturn-toc",
     "snk-neo-geo-cd-toc",
-    "3do-3do-toc"
+    "3do-3do-toc",
+    "philips-cd-i-toc"
    ],
    ".tvc": [
     "elektor-tv-games-computer"
@@ -3880,7 +3900,13 @@
    "madrigal-mgw",
    "palm-pdb",
    "palm-prc",
-   "vircon32-v32"
+   "vircon32-v32",
+   "philips-cd-i-ccd",
+   "philips-cd-i-chd",
+   "philips-cd-i-cue",
+   "philips-cd-i-mds",
+   "philips-cd-i-nrg",
+   "philips-cd-i-toc"
   ]
  }
 }

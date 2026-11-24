@@ -71,6 +71,7 @@ class Platform(StrEnum):
     NINTENDO_VIRTUAL_BOY = 'Nintendo Virtual Boy'
     NINTENDO_WII = 'Nintendo Wii'
     PICO_8 = 'PICO-8'
+    PHILIPS_CD_I = 'Philips CD-i'
     PHOTO_CD = 'Photo CD'
     SNK_NEO_GEO_AES = 'SNK Neo Geo AES'
     SNK_NEO_GEO_CD = 'SNK Neo Geo CD'

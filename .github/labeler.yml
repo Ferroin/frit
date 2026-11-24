@@ -477,6 +477,14 @@ component/formats/vircon32:
               - packages/frit-core/frit/core/formats/vircon32/**
               - tests/core/formats/vircon32/**
 
+component/formats/philips:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - doc/formats/rom/philips.md
+              - packages/frit-core/frit/core/formats/philips/**
+              - tests/core/formats/philips/**
+
 component/formats/welback:
   - any:
       - changed-files:

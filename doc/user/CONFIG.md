@@ -312,9 +312,9 @@ Built-in `frit.core.formats` plugins for platforms that support converting disc 
 compression codecs (up to four, or `[]` for uncompressed) and hunk size used when writing standalone version 5 CHD images:
 
 - Plugins supporting CD-style CHD output (`atari_jaguarcd`, `fallback_disc`, `media_cd`, `media_sacd`, `nec_pcecd`,
-  `nec_pcfx`, `sega_dreamcast`, `sega_mcd`, `sega_saturn`, `snk_neocd`, `sony_ps1`, `sony_ps2`, `threedo_threedo`)
-  accept `chd_cd_compression` (default `["cdlz", "cdzl", "cdfl"]`) and `chd_cd_hunk_size` (default `19584`, a positive
-  multiple of 2448 bytes).
+  `nec_pcfx`, `philips_cdi`, `sega_dreamcast`, `sega_mcd`, `sega_saturn`, `snk_neocd`, `sony_ps1`, `sony_ps2`,
+  `threedo_threedo`) accept `chd_cd_compression` (default `["cdlz", "cdzl", "cdfl"]`) and `chd_cd_hunk_size` (default
+  `19584`, a positive multiple of 2448 bytes).
 - Plugins supporting DVD-style CHD output (`fallback_disc`, `media_bd`, `media_dvd`, `media_sacd`, `media_umd`,
   `sony_ps2`, `sony_psp`) accept `chd_dvd_compression` (default `["lzma", "zlib", "huff", "flac"]`) and
   `chd_dvd_hunk_size` (default `4096`, a positive multiple of 2048 bytes).
