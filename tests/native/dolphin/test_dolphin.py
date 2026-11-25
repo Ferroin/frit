@@ -1,10 +1,13 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+from contextlib import redirect_stdout
 from hashlib import sha1, sha256, shake_256
+from io import StringIO
 from struct import pack
 from typing import TYPE_CHECKING
 lazy import _interpreters
+lazy import os
 lazy import subprocess
 lazy import sys
 
@@ -354,3 +357,60 @@ def test_crypto_implementations() -> None:
     implementations = crypto_implementations()
     assert set(implementations) == {'aes', 'sha1', 'sha1_many'}
     assert all(isinstance(name, str) and name for name in implementations.values())
+
+
+# Runs every function that uses SHA-1 or AES, and prints the SHA-256 digests of their results followed by the
+# implementations used. Run in the process of the tests, it gives the results of the implementations selected there, which
+# the other tests check against known values; run in a process of its own, with processor features disabled, it gives those
+# of the implementations selected without them.
+CRYPTO_SCRIPT: Final = '''if True:
+    from hashlib import sha1, sha256, shake_256
+    from struct import pack
+
+    from frit.native.dolphin import (
+        crypto_implementations, deconstruct_wii_sectors, decrypt_nfs_blocks, decrypt_wii_sectors, reconstruct_wii_sectors,
+        unpack_purge,
+    )
+
+    key = bytes(range(16))
+    payload = shake_256(b'Wii RVZ benchmark 0').digest(64 * 0x7c00)
+    full = reconstruct_wii_sectors(key, payload, b'', 64)
+    exceptions = pack('>H20sH20s', 2, bytes(20), 12, bytes(range(20)))
+    # A WIA PURGE segment, followed by the SHA-1 of the data, as built by _purge().
+    purge = pack('>II', 0, 1000) + shake_256(b'PURGE').digest(1000)
+    results = (
+        full,
+        reconstruct_wii_sectors(key, b'short', exceptions, 2),
+        reconstruct_wii_sectors(key, payload[:5 * 0x7c00], exceptions, 5),
+        decrypt_wii_sectors(key, full),
+        *deconstruct_wii_sectors(key, full),
+        decrypt_nfs_blocks(key, shake_256(b'NFS blocks').digest(3 * 0x8000), 0x1_0000_0005),
+        unpack_purge(purge + sha1(purge).digest(), 0, 1000),
+    )
+    print(' '.join(sha256(result).hexdigest() for result in results))
+    print(','.join(crypto_implementations()[name] for name in ('sha1', 'sha1_many', 'aes')))
+'''
+
+
+# Processor features to disable, in the order that the implementations using them are preferred in, so that each step
+# makes the library fall back to the next implementation where the processor has the features.
+CRYPTO_FEATURES: Final = ('avx2', 'shani', 'avx', 'aesni', 'armv8-sha1', 'neon', 'armv8-aes')
+
+
+@pytest.mark.parametrize('disabled', range(len(CRYPTO_FEATURES) + 1))
+def test_crypto_fallbacks(disabled: int) -> None:
+    '''Every implementation of SHA-1 and AES MUST produce the same results, and disabled processor features MUST NOT be used.'''
+    names = CRYPTO_FEATURES[:disabled]
+    environment = {**os.environ, 'FRIT_NATIVE_CRYPTO_DISABLE': ','.join(names)}
+    result = subprocess.run((sys.executable, '-I', '-c', CRYPTO_SCRIPT), capture_output=True, text=True, check=False, env=environment)
+
+    assert result.returncode == 0, result.stderr
+    digests, used_names = result.stdout.splitlines()
+    expected = StringIO()
+    with redirect_stdout(expected):
+        exec(CRYPTO_SCRIPT, {})  # noqa: S102  # nosec B102  # the script is a constant of this module
+    assert digests == expected.getvalue().splitlines()[0]
+    used = set(used_names.split(','))
+    assert not used & set(names)
+    if disabled == len(CRYPTO_FEATURES):
+        assert used == {'generic'}

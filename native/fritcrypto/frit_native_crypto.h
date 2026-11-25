@@ -55,6 +55,12 @@ typedef struct {
  * NOT be called while any of them runs, so it SHOULD be called through
  * frit_native_call_once(). Afterwards, every function declared here MAY be
  * called from any thread at once.
+ *
+ * The environment variable FRIT_NATIVE_CRYPTO_DISABLE MAY name processor
+ * features, separated by commas, that are then treated as unavailable, so
+ * that the implementations used without them can be tested. The names are
+ * those returned by frit_native_crypto_implementation(): "aesni", "shani",
+ * "avx", "avx2", "armv8-aes", "armv8-sha1", and "neon".
  */
 void frit_native_crypto_init(void);
 
