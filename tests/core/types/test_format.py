@@ -320,6 +320,7 @@ def test_shadowing_by_priority(caplog: pytest.LogCaptureFixture, lite: bool, rev
 
     for fmt in order:
         registry.register(fmt)
+        registry.init()
 
     assert registry['compound-test-first'] is _DuplicateFormat
     assert tuple(registry.formats.values()) == (_DuplicateFormat,)
@@ -334,8 +335,11 @@ def test_shadowing_logged_once(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level(logging.INFO)
     registry: LiteAutodetectionRegistry[_FirstFormat] = LiteAutodetectionRegistry()
     registry.register(_LowFormat)
+    registry.init()
     registry.register(_FirstFormat)
+    registry.init()
     registry.register(_DuplicateFormat)
+    registry.init()
 
     assert _info(caplog) == [
         f'Format {_LOW} is now shadowed by higher-priority format {_FIRST}',
@@ -355,13 +359,38 @@ def test_shadowing_below_active(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level(logging.INFO)
     registry: LiteAutodetectionRegistry[_FirstFormat] = LiteAutodetectionRegistry()
     registry.register(_DuplicateFormat)
+    registry.init()
     registry.register(_LowFormat)
     registry.register(_FirstFormat)
+    registry.init()
 
     assert _info(caplog) == [
         f'Format {_LOW} is shadowed by higher-priority format {_DUPLICATE}',
         f'Format {_FIRST} is shadowed by higher-priority format {_DUPLICATE}',
     ]
+
+
+def test_shadowing_logged_when_worked_out(caplog: pytest.LogCaptureFixture) -> None:
+    '''Shadowing MUST be logged when the active formats are next worked out, relative to when they were last worked out.'''
+    caplog.set_level(logging.INFO)
+    registry: LiteAutodetectionRegistry[_FirstFormat] = LiteAutodetectionRegistry()
+    registry.register(_FirstFormat)
+    registry.register(_DuplicateFormat)
+
+    assert _info(caplog) == []
+    assert registry['compound-test-first'] is _DuplicateFormat
+    assert _info(caplog) == [f'Format {_FIRST} is shadowed by higher-priority format {_DUPLICATE}']
+
+    caplog.clear()
+    registry.unregister(_DuplicateFormat)
+    registry.init()
+    registry.register(_LowFormat)
+    registry.unregister(_FirstFormat)
+    registry.register(_DuplicateFormat)
+    registry.init()
+
+    # _FirstFormat was unregistered before the active formats were worked out again, so it is not reported.
+    assert _info(caplog) == [f'Format {_LOW} is shadowed by higher-priority format {_DUPLICATE}']
 
 
 def test_same_priority_conflict() -> None:
@@ -815,6 +844,75 @@ def test_registry_without_plugins(read: str, tmp_path: Path) -> None:
     assert closed.requests == []
 
 
+@pytest.mark.parametrize('registry_type', (AutodetectionRegistry, LiteAutodetectionRegistry))
+def test_registry_init(registry_type: type[AutodetectionRegistry[Any, Any] | LiteAutodetectionRegistry[Any]]) -> None:
+    '''init() MUST load the plugins of the registry and work out its views, which later reads MUST reuse.'''
+    manager = _RecordingManager()
+    registry = registry_type(plugin_kind=PluginKind.PATCH, plugin_manager=manager)
+    registry.register(_FirstFormat)
+
+    registry.init()
+
+    assert set(manager.requests) == {(PluginKind.PATCH,)}
+    view = registry._current()
+    assert view.formats == {'compound-test-first': _FirstFormat}
+    assert registry.formats is view.formats
+    assert registry.extensions is view.extensions
+    assert registry.aliases is view.aliases
+    assert registry.compound is view.compound
+    assert registry._current() is view
+
+
+def test_registry_views_worked_out_on_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Registering formats MUST NOT work out the views of a registry, which MUST be kept until the registered formats change.'''
+    from frit.core.types.format import _RegistryBase
+
+    builds = 0
+    build = _RegistryBase._build
+
+    def counting_build(self: Any) -> Any:
+        nonlocal builds
+        builds += 1
+        return build(self)
+
+    monkeypatch.setattr(_RegistryBase, '_build', counting_build)
+    registry: LiteAutodetectionRegistry[_FirstFormat] = LiteAutodetectionRegistry(plugin_manager=None)
+    owner = object()
+    registry.register(_FirstFormat)
+    registry.register(_AliasedFormat)
+    registry.register(_FirstFormat, owner=owner)
+
+    assert builds == 0
+
+    formats = registry.formats
+
+    assert formats == {'compound-test-first': _FirstFormat, 'compound-test-aliased': _AliasedFormat}
+    assert registry.extensions == {'.test': (_FirstFormat, _AliasedFormat)}
+    assert registry.extension_match('a.test')
+    assert registry._detection_order() == [_FirstFormat, _AliasedFormat]
+    assert builds == 1
+
+    # Changing only the owners of a registration does not change the views.
+    registry.unregister(_FirstFormat, owner=owner)
+
+    assert registry.formats is formats
+    assert builds == 1
+
+    registry.unregister(_AliasedFormat)
+    registry.register(_AliasClashFormat)
+
+    assert builds == 1
+    assert registry.formats == {'compound-test-first': _FirstFormat, 'compound-test-clash': _AliasClashFormat}
+    assert builds == 2
+
+
+def test_registry_empty_extension_match() -> None:
+    '''extension_match() MUST return False for a registry without formats.'''
+    registry: LiteAutodetectionRegistry[_FirstFormat] = LiteAutodetectionRegistry(plugin_manager=None)
+
+    assert not registry.extension_match('a.test')
+
+
 def test_registry_default_manager() -> None:
     '''Registries MUST default to PLUGIN_MANAGER, and the attached manager MUST be replaceable.'''
     registry: LiteAutodetectionRegistry[_FirstFormat] = LiteAutodetectionRegistry(plugin_kind=PluginKind.ROM)
@@ -1052,6 +1150,23 @@ def test_unregister_compound_member() -> None:
     assert registry.unregister_owner(owner) == ()
 
 
+def test_unregister_shadowed_compound_member() -> None:
+    '''A member of a shadowed compound format MUST be unregistered like any other format.'''
+    registry: AutodetectionRegistry[_FirstFormat, _FormatMeta] = AutodetectionRegistry()
+    compound: CompoundFormat[_FirstFormat, _FormatMeta] = CompoundFormat(
+        meta=_FormatMeta, name='Compound', id='compound-test-first', formats=(_SecondFormat,),
+        priority=_FirstFormat.META.priority + 1,
+    )
+    registry.register(_FirstFormat)
+    registry.register(_SecondFormat)
+    registry.register(compound)
+
+    registry.unregister(_SecondFormat)
+
+    assert registry['compound-test-first'] is _FirstFormat
+    assert 'compound-test-second' not in registry
+
+
 def test_unregister_owner_compound_first() -> None:
     '''unregister_owner() MUST remove compound formats before their members, even when they were registered first.'''
     registry: AutodetectionRegistry[_FirstFormat, _FormatMeta] = AutodetectionRegistry()
@@ -1119,6 +1234,7 @@ def test_alias_shadowing(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level(logging.INFO)
     registry: LiteAutodetectionRegistry[_FirstFormat] = LiteAutodetectionRegistry()
     registry.register(_AliasedFormat)
+    registry.init()
     registry.register(_AliasClashFormat)
     registry.register(_IDClashFormat)
 
@@ -1141,6 +1257,7 @@ def test_alias_shadowing(caplog: pytest.LogCaptureFixture) -> None:
     assert _info(caplog) == []
 
     registry.register(_AliasClashFormat)
+    registry.init()
 
     assert _info(caplog) == [
         f'Format alias aliased of compound-test-aliased ({__name__}._AliasedFormat) is now shadowed by higher-priority format '

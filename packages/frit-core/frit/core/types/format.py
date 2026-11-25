@@ -414,6 +414,29 @@ class _Registration:
     '''The priority the format is registered under, which is `META.priority` unless another priority was given when registering it.'''
 
 
+@dataclass(kw_only=True, frozen=True, slots=True)
+class _RegistryView(Generic[T, M]):
+    '''The active formats of a registry, and everything the registry derives from them.
+
+       A registry works all of these out together the first time any of
+       them is needed after formats were registered or unregistered, and
+       keeps them until the registered formats change again.'''
+    active: frozendict[str, _Registration]
+    '''The registration that is active for each ID and alias.'''
+    formats: frozendict[str, type[T]]
+    compound: frozendict[str, CompoundFormat[T, M]]
+    aliases: frozendict[str, str]
+    keys: tuple[str, ...]
+    '''The IDs of the active formats, followed by those of the active compound formats.'''
+    priorities: frozendict[type[T] | CompoundFormat[T, M], int]
+    '''The registered priority of each active format and compound format.'''
+    extensions: frozendict[str, tuple[type[T], ...]]
+    extension_set: frozenset[str]
+    detection_order: tuple[type[T], ...]
+    lookup: frozendict[str, str]
+    '''The IDs of the active formats and compound formats, and the aliases of either, keyed by their lowercased form.'''
+
+
 class _RegistryBase(Generic[T, M]):
     '''Base class for autodetection registries.
 
@@ -444,9 +467,11 @@ class _RegistryBase(Generic[T, M]):
        which is the lowest registered priority value, is active for that name;
        the others are shadowed, and become active again when the formats
        shadowing them are unregistered. A format whose ID is shadowed is not
-       available at all, including through its aliases. Registering a
-       format logs at INFO level when it shadows a format that was active,
-       or when it is itself shadowed.
+       available at all, including through its aliases. When the active
+       formats are next worked out after a format is registered, as
+       described below, a message is logged at INFO level if it shadows a
+       format that was active when they were last worked out, or if it is
+       itself shadowed.
 
        The first time plugins are loaded for a registry, a warning is
        logged if it holds no formats other than required ones, which are
@@ -454,19 +479,30 @@ class _RegistryBase(Generic[T, M]):
        warning is logged again if the registry later holds only required
        formats once more.
 
+       Registering and unregistering formats only records the change.
+       Which formats are active, and everything derived from them, such
+       as the properties listing formats and the order formats are
+       checked in by autodetection, are worked out the first time any of
+       them is needed afterwards, and are then kept until formats are
+       registered or unregistered again, which normally only happens
+       when plugins are loaded or unloaded. init() loads the plugins and
+       works all of this out at once, so that later reads do not have to.
+       As what is worked out is derived from the `META` of the registered
+       formats, `META` MUST NOT change while a format is registered.
+
        Registering and unregistering formats is thread-safe.'''
     __slots__ = (
-        '_active',
-        '_aliases',
-        '_compound',
-        '_formats',
         '_checked_empty',
+        '_dirty',
         '_generation',
         '_lock',
+        '_pending',
         '_plugin_kind',
         '_plugin_manager',
         '_registrations',
+        '_removed',
         '_required',
+        '_view',
         # Plugin managers track registries through weak references.
         '__weakref__',
     )
@@ -477,16 +513,16 @@ class _RegistryBase(Generic[T, M]):
         plugin_kind: PluginKind | None = None,
         plugin_manager: PluginManager | None = PLUGIN_MANAGER,
     ) -> None:
-        self._active: dict[str, _Registration] = dict()
-        self._aliases: dict[str, str] = dict()
-        self._compound: dict[str, CompoundFormat[T, M]] = dict()
-        self._formats: dict[str, type[T]] = dict()
         self._checked_empty = False
+        self._dirty = True
         self._generation = 0
         self._lock = RLock()
+        self._pending: list[_Registration] = list()
         self._plugin_kind = plugin_kind
         self._registrations: list[_Registration] = list()
+        self._removed = False
         self._required: set[str] = set()
+        self._view: _RegistryView[T, M] | None = None
         self._plugin_manager: PluginManager | None = None
         self.plugin_manager = plugin_manager
 
@@ -517,6 +553,7 @@ class _RegistryBase(Generic[T, M]):
     def generation(self: Self) -> int:
         '''A counter that increases whenever the set of active formats, or the names they are active for, changes.'''
         with self._lock:
+            self._current()
             return self._generation
 
     def _load_plugins(self: Self) -> None:
@@ -528,12 +565,25 @@ class _RegistryBase(Generic[T, M]):
             warn = False
 
             with self._lock:
+                view = self._current()
+
                 if not self._checked_empty:
                     self._checked_empty = True
-                    warn = not (self._formats.keys() | self._compound.keys()) - self._required
+                    warn = not (view.formats.keys() | view.compound.keys()) - self._required
 
             if warn:
                 _LOGGER.warning(f'No {self._plugin_kind.value} formats are available, as no plugins providing them were loaded.')
+
+    def init(self: Self) -> None:
+        '''Load the plugins providing formats for this registry, and work out the active formats and everything derived from them.
+
+           Reads of the registry otherwise do this the first time they need
+           to, so calling this method is never required. It lets the work be
+           done up front instead, such as before the registry is used from
+           several threads. What it works out is kept until formats are
+           registered or unregistered again.'''
+        self._load_plugins()
+        self._current()
 
     def _resolve(self: Self) -> dict[str, _Registration]:
         '''Work out which registration is active for each ID and alias.
@@ -561,13 +611,30 @@ class _RegistryBase(Generic[T, M]):
 
         return claims
 
-    def _update(self: Self) -> dict[str, _Registration]:
-        '''Rebuild the views of the active formats after a change, and return the claims that were active before it.'''
-        before = self._active
+    def _current(self: Self) -> _RegistryView[T, M]:
+        '''Return the view of the active formats, working it out first if formats were registered or unregistered since it last was.'''
+        with self._lock:
+            view = self._view
+
+            if view is None or self._dirty:
+                view = self._view = self._build()
+                self._dirty = False
+
+            return view
+
+    def _build(self: Self) -> _RegistryView[T, M]:
+        '''Work out the view of the active formats, which MUST be done with the lock held.
+
+           The shadowing caused by formats registered since the previous
+           view was worked out is logged, and the generation is increased
+           if the claims differ from those of the previous view.'''
+        before = self._view.active if self._view is not None else frozendict()
         claims = self._resolve()
         formats: dict[str, type[T]] = dict()
         compound: dict[str, CompoundFormat[T, M]] = dict()
         aliases: dict[str, str] = dict()
+        priorities: dict[type[T] | CompoundFormat[T, M], int] = dict()
+        extensions: dict[str, tuple[type[T], ...]] = dict()
 
         for reg in self._registrations:
             meta = reg.fmt.META
@@ -577,28 +644,54 @@ class _RegistryBase(Generic[T, M]):
 
             if isinstance(reg.fmt, CompoundFormat):
                 compound[meta.id] = reg.fmt
+                priorities[reg.fmt] = reg.priority
             else:
-                formats[meta.id] = cast(type[T], reg.fmt)
+                fmt = cast(type[T], reg.fmt)
+                formats[meta.id] = fmt
+                priorities[fmt] = reg.priority
+
+                for ext in meta.file_extensions:
+                    extensions[ext] = extensions.get(ext, ()) + (fmt,)
 
             for alias in meta.aliases:
                 if claims.get(alias) is reg:
                     aliases[alias] = meta.id
 
-        self._active = claims
-        self._formats = formats
-        self._compound = compound
-        self._aliases = aliases
+        view = _RegistryView[T, M](
+            active=frozendict(claims),
+            formats=frozendict(formats),
+            compound=frozendict(compound),
+            aliases=frozendict(aliases),
+            keys=(*formats, *compound),
+            priorities=frozendict(priorities),
+            extensions=frozendict(extensions),
+            extension_set=frozenset(extensions),
+            detection_order=tuple(sorted(formats.values(), key=lambda x: priorities[x])),
+            lookup=frozendict({x.lower(): x for x in chain(formats, compound, aliases)}),
+        )
 
         if before.keys() != claims.keys() or any(before[k] is not v for k, v in claims.items()):
             self._generation += 1
 
-        return before
+        registered = {id(x) for x in self._registrations}
+
+        for reg in self._pending:
+            if id(reg) in registered:
+                self._log_shadowing(reg, before, view.active, registered)
+
+        self._pending.clear()
+
+        if self._removed and not (formats.keys() | compound.keys()) - self._required:
+            self._checked_empty = False
+
+        self._removed = False
+        return view
 
     def _find(self: Self, fmt: type[T] | CompoundFormat[T, M] | str) -> _Registration | None:
         '''Return the registration of a format, or of the active format with an ID, or None if there is none.'''
         with self._lock:
             if isinstance(fmt, str):
-                reg = self._active.get(fmt)
+                reg = self._current().active.get(fmt)
                 return reg if reg is not None and reg.fmt.META.id == fmt else None
 
             return next((reg for reg in self._registrations if reg.fmt is fmt), None)
@@ -608,8 +701,12 @@ class _RegistryBase(Generic[T, M]):
 
            Formats that are not registered fall back to their `META.priority` value.'''
         with self._lock:
-            reg = self._active.get(fmt.META.id)
-            reg = reg if reg is not None and reg.fmt is fmt else self._find(fmt)
+            priority = self._current().priorities.get(fmt)
+
+            if priority is not None:
+                return priority
+
+            reg = self._find(fmt)
             return reg.priority if reg is not None else fmt.META.priority
 
     def _check_conflicts(self: Self, fmt: type[T] | CompoundFormat[T, M], required: bool, priority: int) -> None:
@@ -639,9 +736,18 @@ class _RegistryBase(Generic[T, M]):
                     f'{", ".join(sorted(shared))} with priority {priority}.',
                 )
 
-    def _log_shadowing(self: Self, reg: _Registration, before: dict[str, _Registration]) -> None:
-        '''Log the formats shadowed as a result of registering `reg`, given the claims that were active before.'''
-        after = self._active
+    def _log_shadowing(
+        self: Self,
+        reg: _Registration,
+        before: Mapping[str, _Registration],
+        after: Mapping[str, _Registration],
+        registered: Set[int],
+    ) -> None:
+        '''Log the shadowing caused by registering `reg`, given the claims of the previous and the new view.
+
+           `registered` holds the identities of the registrations that are
+           still registered, so that formats that were unregistered in the
+           meantime are not reported as shadowed.'''
         meta = reg.fmt.META
 
         def describe(name: str, shadowed: _Registration) -> str:
@@ -650,7 +756,7 @@ class _RegistryBase(Generic[T, M]):
             return f'Format {fmt}' if name == shadowed_meta.id else f'Format alias {name} of {fmt}'
 
         for name in sorted(before.keys() & after.keys()):
-            if after[name] is reg and before[name] is not reg:
+            if after[name] is reg and before[name] is not reg and id(before[name]) in registered:
                 _LOGGER.info(f'{describe(name, before[name])} is now shadowed by higher-priority format {meta.id} ({_format_name(reg.fmt)})')
 
         for name in (meta.id, *sorted(meta.aliases)):
@@ -693,7 +799,8 @@ class _RegistryBase(Generic[T, M]):
                 _LOGGER.debug(f'Registering format {fmt.META.id} for autodetection with priority {priority}')
                 reg = _Registration(fmt=fmt, owners=[owner], required=required, priority=priority)
                 self._registrations.append(reg)
-                self._log_shadowing(reg, self._update())
+                self._pending.append(reg)
+                self._dirty = True
 
             if required:
                 self._required.add(fmt.META.id)
@@ -709,21 +816,26 @@ class _RegistryBase(Generic[T, M]):
         if reg.required:
             raise FormatConflict(f'Format {reg.fmt.META.id} is required and cannot be unregistered.')
 
-        for other in self._registrations:
-            if (
-                isinstance(other.fmt, CompoundFormat) and other is not reg and self._active.get(other.fmt.META.id) is other
-                and any(x is reg.fmt for x in other.fmt.formats)
-            ):
-                raise FormatConflict(
-                    f'Format {reg.fmt.META.id} is part of compound format {other.fmt.META.id}, and cannot be unregistered while it is.',
-                )
+        compounds = [
+            other for other in self._registrations
+            if isinstance(other.fmt, CompoundFormat) and other is not reg and any(x is reg.fmt for x in other.fmt.formats)
+        ]
+
+        # The active formats are only worked out when they matter, so that unloading plugins does not work them out
+        # again for every format removed.
+        if compounds:
+            active = self._current().active
+
+            for other in compounds:
+                if active.get(other.fmt.META.id) is other:
+                    raise FormatConflict(
+                        f'Format {reg.fmt.META.id} is part of compound format {other.fmt.META.id}, and cannot be unregistered while it is.',
+                    )
 
         _LOGGER.debug(f'Unregistering format {reg.fmt.META.id}')
         self._registrations.remove(reg)
-        self._update()
-
-        if not (self._formats.keys() | self._compound.keys()) - self._required:
-            self._checked_empty = False
+        self._removed = True
+        self._dirty = True
 
     def unregister(self: Self, fmt: type[T] | CompoundFormat[T, M] | str, /, *, owner: object = None) -> None:
         '''Remove the registration of a format made by `owner`.
@@ -780,17 +892,11 @@ class _RegistryBase(Generic[T, M]):
 
     def __len__(self: Self) -> int:
         self._load_plugins()
-
-        with self._lock:
-            return len(self._formats) + len(self._compound)
+        return len(self._current().keys)
 
     def __iter__(self: Self) -> Iterator[str]:
         self._load_plugins()
-
-        with self._lock:
-            keys = (*self._formats, *self._compound)
-
-        return iter(keys)
+        return iter(self._current().keys)
 
     def __contains__(self: Self, key: Any) -> bool:
         self._load_plugins()
@@ -798,50 +904,32 @@ class _RegistryBase(Generic[T, M]):
 
     def _contains(self: Self, key: Any) -> bool:
         '''Check membership as `in` does, without loading plugins.'''
-        with self._lock:
-            return key in self._formats or key in self._compound or key in self._aliases
+        view = self._current()
+        return key in view.formats or key in view.compound or key in view.aliases
 
     @property
     def extensions(self: Self) -> frozendict[str, tuple[type[T], ...]]:
         '''A frozendict mapping file extensions to tuples of registered formats for those extensions.'''
         self._load_plugins()
-        ret: dict[str, tuple[type[T], ...]] = dict()
-
-        with self._lock:
-            formats = tuple(self._formats.values())
-
-        for f in formats:
-            for ext in f.META.file_extensions:
-                if ext not in ret:
-                    ret[ext] = (f,)
-                else:
-                    ret[ext] = ret[ext] + (f,)
-
-        return frozendict(ret)
+        return self._current().extensions
 
     @property
     def formats(self: Self) -> frozendict[str, type[T]]:
         '''A frozendict mapping format IDs to registered formats, ignoring compound formats.'''
         self._load_plugins()
-
-        with self._lock:
-            return frozendict(self._formats)
+        return self._current().formats
 
     @property
     def compound(self: Self) -> frozendict[str, CompoundFormat[T, M]]:
         '''A frozendict mapping format IDs to registered compound formats.'''
         self._load_plugins()
-
-        with self._lock:
-            return frozendict(self._compound)
+        return self._current().compound
 
     @property
     def aliases(self: Self) -> frozendict[str, str]:
         '''A frozendict mapping aliases for registered formats to format IDs.'''
         self._load_plugins()
-
-        with self._lock:
-            return frozendict(self._aliases)
+        return self._current().aliases
 
     def resolve(self: Self, fmt: str) -> str:
         '''Resolve a format ID to its canonical form.
@@ -853,12 +941,12 @@ class _RegistryBase(Generic[T, M]):
 
            Otherwise, returns the format ID unmodified.'''
         self._load_plugins()
+        view = self._current()
 
-        with self._lock:
-            if not self._contains(fmt):
-                raise KeyError
+        if fmt not in view.formats and fmt not in view.compound and fmt not in view.aliases:
+            raise KeyError
 
-            return self._aliases.get(fmt, fmt)
+        return view.aliases.get(fmt, fmt)
 
     def normalize_excluded(self: Self, ids: Iterable[str]) -> tuple[str, ...]:
         '''Normalize a collection of format IDs to exclude from use.
@@ -868,10 +956,7 @@ class _RegistryBase(Generic[T, M]):
            alias as it was registered. IDs that do not match are logged as
            a warning and dropped. The result keeps the order of `ids`.'''
         self._load_plugins()
-
-        with self._lock:
-            lookup = {x.lower(): x for x in chain(self._formats, self._compound, self._aliases)}
-
+        lookup = self._current().lookup
         ids = tuple(ids)
 
         if unknown := [x for x in ids if x.lower() not in lookup]:
@@ -883,19 +968,14 @@ class _RegistryBase(Generic[T, M]):
     def extension_match(self: Self, name: str) -> bool:
         '''Return True if the specified filename has an extension that matches a registered format.'''
         self._load_plugins()
-
-        with self._lock:
-            extensions = frozenset.union(*tuple(map(lambda x: x.META.file_extensions, self._formats.values())))
-
-        return has_extension(Path(name).name, extensions)
+        return has_extension(Path(name).name, self._current().extension_set)
 
     def _detection_order(self: Self) -> list[type[T]]:
         '''Return the registered formats in the order they are checked by detect_format().
 
            Formats are ordered by their registered priority. The relative
            order of formats with the same priority may vary.'''
-        with self._lock:
-            return sorted(self._formats.values(), key=self.priority)
+        return list(self._current().detection_order)
 
     def match(
         self: Self,
@@ -1057,22 +1137,23 @@ class AutodetectionRegistry(_RegistryBase[T, M], Mapping[str, type[T] | Compound
 
     def _get(self: Self, key: str) -> type[T] | CompoundFormat[T, M]:
         '''Look up a format as indexing does, without loading plugins.'''
-        with self._lock:
-            if key in self._formats:
-                return self._formats[key]
-            elif key in self._compound:
-                return self._compound[key]
-            elif key in self._aliases:
-                target = self._aliases[key]
+        view = self._current()
 
-                if target in self._formats:
-                    return self._formats[target]
-                elif target in self._compound:
-                    return self._compound[target]
+        if key in view.formats:
+            return view.formats[key]
+        elif key in view.compound:
+            return view.compound[key]
+        elif key in view.aliases:
+            target = view.aliases[key]
 
-                raise RuntimeError
+            if target in view.formats:
+                return view.formats[target]
+            elif target in view.compound:
+                return view.compound[target]
 
-            raise KeyError
+            raise RuntimeError
+
+        raise KeyError
 
     def register(
         self: Self,
@@ -1116,11 +1197,12 @@ class LiteAutodetectionRegistry(_RegistryBase[T, _FormatMeta], Mapping[str, type
 
     def _get(self: Self, key: str) -> type[T]:
         '''Look up a format as indexing does, without loading plugins.'''
-        with self._lock:
-            try:
-                return self._formats[key]
-            except KeyError:
-                return self._formats[self._aliases[key]]
+        view = self._current()
+
+        try:
+            return view.formats[key]
+        except KeyError:
+            return view.formats[view.aliases[key]]
 
     def register(
         self: Self,

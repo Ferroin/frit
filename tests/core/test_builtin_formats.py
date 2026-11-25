@@ -277,9 +277,9 @@ def test_builtin_modules_reload() -> None:
         PLUGIN_MANAGER.unload_plugin_module(modname)
 
     for kind in ('rom', 'patch', 'container'):
-        assert _registry(kind)._formats == {}
+        assert _registry(kind)._current().formats == {}
 
-    assert set(DATABASE_REGISTRY._formats) == {'frit-dat-cache-v0'}
+    assert set(DATABASE_REGISTRY._current().formats) == {'frit-dat-cache-v0'}
 
     for modname in modules:
         PLUGIN_MANAGER.reload_plugin_module(modname)

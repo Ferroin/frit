@@ -385,6 +385,8 @@ def test_match_multiple_part_extension(
 ) -> None:
     '''Extensions of more than one part MUST only match names that end with all of their parts.'''
     monkeypatch.setattr(Atari2600, 'META', replace(Atari2600.META, file_extensions=frozenset({'.zzq.zzx'})))
+    # The registry keeps what it derives from the META of its formats, so it has to work it out again for the patched META.
+    monkeypatch.setattr(FORMAT_REGISTRY, '_view', None)
     path = tmp_path / name
 
     if member is None:
