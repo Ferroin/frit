@@ -299,10 +299,10 @@ def test_errors(workers: int, library: tuple[Path, Path], tmp_path: Path, monkey
     dats, roms = library
     load_rom = report_module.load_rom
 
-    def fail(path: Path, *args: Any) -> Any:
+    def fail(path: Path, *args: Any, **kwargs: Any) -> Any:
         if path.name == 'copy.nes':
             raise FRITException('broken')
-        return load_rom(path, *args)
+        return load_rom(path, *args, **kwargs)
 
     messages: list[str] = []
     monkeypatch.setattr(report_module, 'load_rom', fail)

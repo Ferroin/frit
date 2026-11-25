@@ -129,6 +129,8 @@ def _describe(
     sources: _Sources,
     minimum: MatchKind,
     collection: DatabaseCollection | None = None,
+    *,
+    chosen: str | None,
 ) -> tuple[_Found, ...]:
     '''Load the ROM at a path and match it against the DATs, returning the strongest matches at least as strong as `minimum`.
 
@@ -137,7 +139,7 @@ def _describe(
        `collection`, or from the collection of this process loaded from
        `sources` if it is None, as it is in worker processes.'''
     collection = _worker_collection(sources) if collection is None else collection
-    matches = collection.match(load_rom(path, formats, options), minimum=minimum)
+    matches = collection.match(load_rom(path, formats, options, chosen=chosen), minimum=minimum)
 
     if not matches:
         return ()
@@ -231,6 +233,12 @@ def report(
        consist of more than one file, that matches a ROM format itself is
        matched as one ROM, and its contents are not scanned. The members
        of other archives are each matched on their own.
+
+       When several formats match a ROM equally well at the same
+       priority, the command asks which of them to load it as, and uses
+       the answer for every ROM the same formats tie for. This needs
+       human output and a terminal on stdin; otherwise, such ROMs are
+       counted as files that could not be processed.
 
        The report is written to REPORTFILE, which must not exist. If it
        is omitted, the report is written to `frit-dat-report.csv`,

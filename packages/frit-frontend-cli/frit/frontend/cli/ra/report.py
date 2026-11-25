@@ -47,9 +47,11 @@ _MATCH_LEVEL_TYPE: Final = click.Choice(tuple(m.name for m in FormatMatch if m i
 type _HashedROM = tuple[str, str, str, str | None]
 
 
-def _describe(path: Path, _level: FormatMatch, formats: tuple[type[ROM], ...], options: ScanOptions) -> tuple[_HashedROM]:
+def _describe(
+    path: Path, _level: FormatMatch, formats: tuple[type[ROM], ...], options: ScanOptions, *, chosen: str | None,
+) -> tuple[_HashedROM]:
     '''Return the relative path, platform, and usable RetroAchievements hash of the ROM.'''
-    rom = load_rom(path, formats, options)
+    rom = load_rom(path, formats, options, chosen=chosen)
     target = retroachievements_target(rom)
     if target is None:
         return ((str(path.relative_to(options.root)), rom.META.platform, rom.META.id, None),)
@@ -134,10 +136,12 @@ def report(
 ) -> None:
     '''Report RetroAchievements support for the ROMs found by recursively scanning DIRECTORY.
 
-       Scans files and archive members as rom report does. Each ROM is
-       listed with its relative path, RetroAchievements hash, support
-       status, game ID, and whether a patch is required. ROMs without a
-       match are listed as unverified with no game ID or patch status.
+       Scans files and archive members, and asks which format to load
+       ROMs as when several match equally well, as rom report does. Each
+       ROM is listed with its relative path, RetroAchievements hash,
+       support status, game ID, and whether a patch is required. ROMs
+       without a match are listed as unverified with no game ID or patch
+       status.
 
        The report is written to REPORTFILE, which must not exist, or to
        frit-ra-report in the current directory with the selected format

@@ -171,8 +171,10 @@ def test_empty_report(workers: int, tmp_path: Path) -> None:
     assert json.loads(output.read_text(encoding='utf-8')) == []
 
 
-def test_min_match(workers: int, nes_data: bytes, tmp_path: Path) -> None:
+def test_min_match(workers: int, nes_data: bytes, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''Files MUST be listed only if their best match is at least the minimum match level, which is matched ignoring case.'''
+    # Many formats match a file of zeros equally well by extension alone.
+    monkeypatch.setattr(shared_module._FormatChooser, 'choose', lambda self, path, formats: formats[0])
     roms = tmp_path / 'roms'
     (roms / 'sub').mkdir(parents=True)
     (roms / 'game.nes').write_bytes(nes_data)
@@ -185,8 +187,45 @@ def test_min_match(workers: int, nes_data: bytes, tmp_path: Path) -> None:
     assert [row['path'] for row in _read_csv(tmp_path / 'full.csv')] == ['game.nes']
 
 
-def test_min_match_below_possible(workers: int, tmp_path: Path) -> None:
+@pytest.mark.parametrize('workers', (0, 2), indirect=True)
+@pytest.mark.parametrize('stdout_terminal', (False, True))
+def test_tied_formats_prompt(workers: int, stdout_terminal: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The user MUST be asked once which of several formats that match ROMs equally well to load them as.'''
+    from click.testing import _NamedTextIOWrapper
+
+    roms = tmp_path / 'roms'
+    (roms / 'sub').mkdir(parents=True)
+    (roms / 'game.bin').write_bytes(bytes(0x4000))
+    (roms / 'sub' / 'other.bin').write_bytes(bytes(0x4000))
+    output = tmp_path / 'report.csv'
+    monkeypatch.setattr(_NamedTextIOWrapper, 'isatty', lambda self: stdout_terminal or self.name != '<stdout>')
+    monkeypatch.setenv('TERM', 'xterm')
+    monkeypatch.setenv('TTY_COMPATIBLE', '1')
+    monkeypatch.setenv('TTY_INTERACTIVE', '1')
+
+    result = CliRunner().invoke(CLI, ('rom', 'report', str(roms), str(output)), input='atari-2600\n')
+
+    assert result.exit_code == ExitStatus.SUCCESS, result.output
+    assert result.stderr.count('Select the format to use') == 1
+    assert 'match' in result.stderr and 'equally well' in result.stderr
+    assert [row['path'] for row in _read_csv(output)] == ['game.bin', os.path.join('sub', 'other.bin')]
+
+
+@pytest.mark.parametrize('workers', (0, 2), indirect=True)
+def test_tied_formats_without_terminal(workers: int, tmp_path: Path) -> None:
+    '''ROMs that several formats match equally well MUST be counted as errors when the user cannot be asked.'''
+    roms = tmp_path / 'roms'
+    roms.mkdir()
+    (roms / 'game.bin').write_bytes(bytes(0x4000))
+    (roms / 'other.bin').write_bytes(bytes(0x4000))
+
+    assert _summary(_invoke(str(roms), str(tmp_path / 'report.csv'))) == (0, 0, 2)
+
+
+def test_min_match_below_possible(workers: int, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''Directories and archives MUST still be scanned when the minimum match level is below POSSIBLE_MATCH.'''
+    # Several formats fail to match text files equally well.
+    monkeypatch.setattr(shared_module._FormatChooser, 'choose', lambda self, path, formats: formats[0])
     roms = tmp_path / 'roms'
     (roms / 'sub').mkdir(parents=True)
     (roms / 'sub' / 'notes.txt').write_text('notes', encoding='utf-8')

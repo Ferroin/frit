@@ -3,6 +3,7 @@
 
 '''Tests for the support for report commands.'''
 
+from contextlib import nullcontext
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, cast
 
@@ -19,6 +20,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
     from typing import Any
+
+    import click
 
     from frit.core.rom.base import ROM
 
@@ -60,6 +63,10 @@ def _fake_format(fmt_id: str, priority: int, fallback: bool = False) -> type[ROM
         FormatMatch.NO_MATCH, ('f', 'a'),
     ),
     ((('f', 0, True, FormatMatch.INVALID),), FormatMatch.INVALID, ('f',)),
+    (
+        (('c', 1, False, FormatMatch.FULL_MATCH), ('b', 0, False, FormatMatch.FULL_MATCH), ('a', 1, False, FormatMatch.FULL_MATCH)),
+        FormatMatch.FULL_MATCH, ('b', 'a', 'c'),
+    ),
 ))
 def test_best_formats(
     results: tuple[tuple[str, int, bool, FormatMatch], ...],
@@ -67,13 +74,28 @@ def test_best_formats(
     expected_ids: tuple[str, ...],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    '''The best formats MUST be those tied for the best match, ordered by priority, with fallbacks used as in autodetection.'''
+    '''The best formats MUST be those tied for the best match, ordered by priority and ID, with fallbacks used as in autodetection.'''
     formats = {fmt_id: _fake_format(fmt_id, priority, fallback) for fmt_id, priority, fallback, _ in results}
     monkeypatch.setattr(report_module, 'FORMAT_REGISTRY', SimpleNamespace(priority=lambda x: x.priority))
     level, best = report_module.best_formats(tuple((formats[fmt_id], match) for fmt_id, _, _, match in results))
 
     assert level == expected_level
     assert tuple(f.META.id for f in best) == expected_ids
+
+
+def _loader(fmt_id: str, priority: int, tried: list[str], error: FRITException | None = None) -> type[ROM]:
+    '''Return a stand-in for an unregistered ROM format that records being tried, and raises `error` if it is given.'''
+    class Loader:
+        __slots__ = ()
+        META = SimpleNamespace(id=fmt_id, priority=priority)
+
+        def __init__(self: Loader, *args: Any, **kwargs: Any) -> None:
+            tried.append(fmt_id)
+
+            if error is not None:
+                raise error
+
+    return cast('type[ROM]', Loader)
 
 
 def test_load_rom_tries_formats(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
@@ -83,27 +105,42 @@ def test_load_rom_tries_formats(get_test_data: Callable[[str], Path], tmp_path: 
     options = _options(tmp_path)
     first = FRITException('first')
     second = FRITException('second')
-
-    def failing(error: FRITException) -> type[ROM]:
-        class Failing:
-            __slots__ = ()
-            META = SimpleNamespace(id='failing')
-
-            def __init__(self: Failing, *args: Any, **kwargs: Any) -> None:
-                raise error
-
-        return cast('type[ROM]', Failing)
-
+    tried: list[str] = []
     ines = cast('type[ROM]', FORMAT_REGISTRY['nintendo-entertainment-system-ines'])
-    assert type(report_module.load_rom(path, (failing(first), ines), options)) is ines
+    priority = FORMAT_REGISTRY.priority(ines)
+
+    assert type(report_module.load_rom(path, (_loader('first', priority - 1, tried, first), ines), options)) is ines
 
     with pytest.raises(FRITException) as info:
-        report_module.load_rom(path, (failing(first), failing(second)), options)
+        report_module.load_rom(path, (_loader('first', 1, tried, first), _loader('second', 2, tried, second)), options)
 
     assert info.value is first
 
     with pytest.raises(FRITException):
         report_module.load_rom(path, (), options)
+
+
+def test_load_rom_tied_formats(tmp_path: Path) -> None:
+    '''A format MUST be chosen out of formats tied at the lowest priority, and the formats it tied with MUST NOT be tried.'''
+    options = _options(tmp_path)
+    tried: list[str] = []
+    error = FRITException('broken')
+    formats = (_loader('b', 1, tried), _loader('a', 1, tried, error), _loader('c', 2, tried))
+
+    for chosen in (None, 'c', 'missing'):
+        with pytest.raises(report_module.FormatChoiceRequired) as info:
+            report_module.load_rom(tmp_path, formats, options, chosen=chosen)
+
+        assert info.value.formats == ('a', 'b')
+
+    assert tried == []
+
+    assert type(report_module.load_rom(tmp_path, formats, options, chosen='b')) is formats[0]
+    assert tried == ['b']
+
+    tried.clear()
+    assert type(report_module.load_rom(tmp_path, formats, options, chosen='a')) is formats[2]
+    assert tried == ['a', 'c']
 
 
 def test_scan_path_ignores_undescribed(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
@@ -112,11 +149,73 @@ def test_scan_path_ignores_undescribed(get_test_data: Callable[[str], Path], tmp
     path.write_bytes(get_test_data('240pee.nes').read_bytes())
     options = _options(tmp_path)
 
-    def nothing(*args: Any) -> tuple[str, ...]:
+    def nothing(*args: Any, **kwargs: Any) -> tuple[str, ...]:
         return ()
 
-    def described(*args: Any) -> tuple[str, ...]:
+    def described(*args: Any, **kwargs: Any) -> tuple[str, ...]:
         return ('described',)
 
     assert report_module.scan_path(path, options, FormatMatch.POSSIBLE_MATCH, nothing) == report_module.ScanResult(ignored=True)
     assert report_module.scan_path(path, options, FormatMatch.POSSIBLE_MATCH, described) == report_module.ScanResult(items=('described',))
+
+
+def test_scan_path_tied(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''The chosen format MUST be passed on to describe, and the formats to choose from MUST be returned when it is required.'''
+    path = tmp_path / 'game.nes'
+    path.write_bytes(get_test_data('240pee.nes').read_bytes())
+    options = _options(tmp_path)
+    chosen_formats: list[str | None] = []
+
+    def describe(*args: Any, chosen: str | None) -> tuple[str, ...]:
+        chosen_formats.append(chosen)
+
+        if chosen is None:
+            raise report_module.FormatChoiceRequired(('a', 'b'))
+
+        return (chosen,)
+
+    assert report_module.scan_path(path, options, FormatMatch.POSSIBLE_MATCH, describe) == report_module.ScanResult(tied=('a', 'b'))
+    assert report_module.scan_path(path, options, FormatMatch.POSSIBLE_MATCH, describe, chosen='b') == report_module.ScanResult(items=('b',))
+    assert chosen_formats == [None, 'b']
+
+
+@pytest.mark.parametrize('threads', (0, 2))
+@pytest.mark.parametrize('interactive', (False, True))
+def test_run_scan_tied(threads: int, interactive: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Paths with tied formats MUST be scanned again with the format chosen once per set, or counted as errors without a terminal.'''
+    from concurrent.futures import ThreadPoolExecutor
+
+    prompts: list[tuple[str, ...]] = []
+
+    def prompt(text: str, *, type: click.Choice[str], **kwargs: Any) -> str:
+        prompts.append(tuple(type.choices))
+        return str(type.choices[-1])
+
+    tied = {'a': ('x', 'y'), 'b': ('x', 'y'), 'c': ('x', 'z')}
+
+    def scan(path: Path, *, chosen: str | None = None) -> report_module.ScanResult[tuple[str, str]]:
+        if path == tmp_path:
+            return report_module.ScanResult(children=tuple(tmp_path / name for name in tied))
+
+        if chosen is None:
+            return report_module.ScanResult(tied=tied[path.name])
+
+        return report_module.ScanResult(items=((path.name, chosen),))
+
+    monkeypatch.setattr(report_module.click, 'prompt', prompt)
+    monkeypatch.setattr('sys.stdin', SimpleNamespace(isatty=lambda: interactive))
+    messages: list[str] = []
+    monkeypatch.setattr(report_module, 'log_message', lambda log, level, msg: messages.append(msg))
+
+    with ThreadPoolExecutor(threads) if threads else nullcontext() as executor:
+        report = report_module.run_scan(tmp_path, scan, executor)
+
+    if interactive:
+        assert sorted(report.items) == [('a', 'y'), ('b', 'y'), ('c', 'z')]
+        assert sorted(prompts) == [('x', 'y'), ('x', 'z')]
+        assert report.errors == 0
+    else:
+        assert report.items == []
+        assert prompts == []
+        assert report.errors == 3
+        assert all('one of them has to be chosen interactively' in message for message in messages)

@@ -56,7 +56,7 @@ the CSV column names:
 | --- | --- |
 | `path` | Path of the ROM relative to `DIRECTORY` (`.` if `DIRECTORY` is itself a ROM). |
 | `match` | Detection level of the best matching format, such as `FULL_MATCH`. |
-| `formats` | IDs of every format that matches at that level, separated by `:` and ordered by priority. Equal-priority IDs can appear in any order. |
+| `formats` | IDs of every format that matches at that level, separated by `:` and ordered by priority and then by ID. |
 | `autopatched` | Whether automatic softpatching applied any patches to the ROM. |
 | `media` | Media type of the ROM. |
 | `size` | Size in bytes of the data the digests cover; empty or null when there is no such data, as for directory arcade sets. |
@@ -64,7 +64,8 @@ the CSV column names:
 | `retroachievements_hash` | RetroAchievements hash, or a note such as `Not Supported` when there is none, as printed by `rom info`. |
 | `libretro_id` | Libretro ID, as printed by `lr crc`. |
 
-The ROM is loaded as the first of the matching formats that can load it. The report is written to `REPORTFILE`, or to
+The ROM is loaded as the first of the matching formats that can load it, in the order of the `formats` column, unless
+several of them tie as described below. The report is written to `REPORTFILE`, or to
 `frit-rom-report.csv`, `.yaml`, or `.json` in the current directory when it is omitted. The report file must not
 already exist. The command then prints the number of ROMs listed (`matched`), the number of files left out because they
 did not match well enough (`ignored`), and the number of files that could not be processed (`errors`), which are
@@ -76,6 +77,13 @@ While scanning, human output on a terminal shows a progress bar on stdout counti
 directories and the members of archives, out of those found so far. Its total starts at one for `DIRECTORY` and grows as
 directories and archives are scanned and their contents are found. `dat report`, `ra report`, and `lr report` show the
 same progress bar while scanning their `DIRECTORY`.
+
+When several formats match a ROM equally well at the lowest priority among the matching formats, the command pauses the
+progress display and asks on stderr which of them to load the ROM as. The answer is used for every other ROM that the
+same formats tie for, so each set of tied formats is only asked about once. The ROM is loaded as the chosen format, or,
+if that fails, as the first of the matching formats with other priorities that can load it. The question can only be
+asked with human output and stdin attached to a terminal; otherwise, such ROMs are counted as files that could not be
+processed. `dat report`, `ra report`, and `lr report` load ROMs the same way.
 
 ## Report on a directory of ROMs against DATs
 

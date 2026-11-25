@@ -49,9 +49,11 @@ DEFAULT_REPORT_NAME: Final = 'frit-rom-report'
 _MATCH_LEVEL_TYPE: Final = click.Choice(tuple(m.name for m in FormatMatch if m is not FormatMatch.UNDETECTABLE), case_sensitive=False)
 
 
-def _describe(path: Path, level: FormatMatch, formats: tuple[type[ROM], ...], options: ScanOptions) -> tuple[Row]:
+def _describe(
+    path: Path, level: FormatMatch, formats: tuple[type[ROM], ...], options: ScanOptions, *, chosen: str | None,
+) -> tuple[Row]:
     '''Load the ROM at a path and return its row of the report, as described for frit.frontend.cli._report.load_rom().'''
-    rom = load_rom(path, formats, options)
+    rom = load_rom(path, formats, options, chosen=chosen)
     hashes = rom.hashes
 
     return ((
@@ -117,6 +119,12 @@ def report(
        one file, that matches as a ROM itself is listed as one ROM, and
        its contents are not scanned. The members of other archives are
        each checked on their own.
+
+       When several formats match a ROM equally well at the same
+       priority, the command asks which of them to load it as, and uses
+       the answer for every ROM the same formats tie for. This needs
+       human output and a terminal on stdin; otherwise, such ROMs are
+       counted as files that could not be processed.
 
        The report is written to REPORTFILE, which must not exist. If it
        is omitted, the report is written to `frit-rom-report.csv`,

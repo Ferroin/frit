@@ -5,10 +5,10 @@
 
 import logging
 
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 lazy import csv
 lazy import io
 lazy import json
@@ -51,9 +51,40 @@ REPORT_FORMAT_OPTION: Final = click.option(
 
 type Row = tuple[str | int | bool | None, ...]
 
-#: Function describing a path that matched as a ROM, given the path, its best match level, and the formats with that level.
-#: It returns the items to report for the ROM, or an empty tuple if the path is to be ignored.
-type Describe[T] = Callable[[Path, FormatMatch, tuple[type[ROM], ...]], tuple[T, ...]]
+
+class Describe[T](Protocol):
+    '''Function describing a path that matched as a ROM.
+
+       It is given the path, its best match level, the formats with that
+       level as returned by best_formats(), and the ID of the format
+       chosen to load it as when several of them tie, or None if none was
+       chosen, to pass on to load_rom(). It returns the items to report
+       for the ROM, or an empty tuple if the path is to be ignored.'''
+
+    def __call__(
+        self: Self, path: Path, level: FormatMatch, formats: tuple[type[ROM], ...], /, *, chosen: str | None,
+    ) -> tuple[T, ...]: ...
+
+
+class Scan[T](Protocol):
+    '''Function scanning a path for run_scan(), such as scan_path() with all but its first and last arguments bound.
+
+       `chosen` is the ID of the format chosen to load the path as, after
+       an earlier scan of it returned the formats to choose from in
+       ScanResult.tied, or None.'''
+
+    def __call__(self: Self, path: Path, /, *, chosen: str | None = None) -> ScanResult[T]: ...
+
+
+class FormatChoiceRequired(Exception):
+    '''Raised by load_rom() when several formats match a ROM equally well at the same priority, and none was chosen.
+
+       `formats` holds the IDs of those formats, sorted.'''
+    __slots__ = ('formats',)
+
+    def __init__(self: Self, formats: tuple[str, ...]) -> None:
+        super().__init__(f'Formats {", ".join(formats)} match equally well')
+        self.formats = formats
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -71,14 +102,17 @@ class ScanOptions:
 class ScanResult[T]:
     '''The result of scanning a path with scan_path().
 
-       At most one of `items`, `ignored`, and `error` is set. If none
-       are, the path is a directory or archive that did not match as a
-       ROM, `children` lists the paths in it to scan, and `directory`
+       At most one of `items`, `ignored`, `error`, and `tied` is set. If
+       none are, the path is a directory or archive that did not match as
+       a ROM, `children` lists the paths in it to scan, and `directory`
        identifies it by its device and inode numbers if it is a
-       directory on the filesystem.'''
+       directory on the filesystem. `tied` holds the IDs of the formats
+       that the path is a ROM in, as given by FormatChoiceRequired, when
+       one of them has to be chosen before it can be loaded.'''
     items: tuple[T, ...] = ()
     ignored: bool = False
     error: str | None = None
+    tied: tuple[str, ...] = ()
     children: tuple[Path, ...] = ()
     directory: tuple[int, int] | None = None
 
@@ -89,8 +123,8 @@ def best_formats(results: Sequence[tuple[type[ROM], FormatMatch]]) -> tuple[Form
        FormatMatch.UNDETECTABLE results are left out. As for format
        autodetection, fallback formats are only considered if no other
        format matched better than FormatMatch.NO_MATCH. The formats are
-       ordered by their registered priority, lowest value first. Formats
-       with the same priority may be in any order.'''
+       ordered by their registered priority, lowest value first, and then
+       by ID.'''
     usable = tuple(r for r in results if r[1] is not FormatMatch.UNDETECTABLE)
     candidates = tuple(r for r in usable if not r[0].META.fallback)
 
@@ -102,15 +136,31 @@ def best_formats(results: Sequence[tuple[type[ROM], FormatMatch]]) -> tuple[Form
 
     level = max(m for _, m in candidates)
 
-    return level, tuple(sorted((f for f, m in candidates if m == level), key=FORMAT_REGISTRY.priority))
+    return level, tuple(sorted((f for f, m in candidates if m == level), key=lambda f: (FORMAT_REGISTRY.priority(f), f.META.id)))
 
 
-def load_rom(path: Path, formats: tuple[type[ROM], ...], options: ScanOptions) -> ROM:
-    '''Load the ROM at a path as the first of the formats that it can be loaded as.
+def load_rom(path: Path, formats: tuple[type[ROM], ...], options: ScanOptions, *, chosen: str | None = None) -> ROM:
+    '''Load the ROM at a path as the first of the formats, ordered as returned by best_formats(), that it can be loaded as.
 
-       If it cannot be loaded as any of them, the error from the first
-       format is raised.'''
+       If several formats share the lowest registered priority among
+       them, one of them has to be chosen by passing its ID as `chosen`,
+       and FormatChoiceRequired is raised if none of them is chosen. The
+       chosen format is then tried first, followed by the formats with
+       other priorities, and the other formats it tied with are not tried.
+
+       If the ROM cannot be loaded as any of the formats, the error from
+       the first format is raised.'''
     error: FRITException | None = None
+    top = FORMAT_REGISTRY.priority(formats[0]) if formats else None
+    tied = tuple(f for f in formats if FORMAT_REGISTRY.priority(f) == top)
+
+    if len(tied) > 1:
+        fmt = next((f for f in tied if f.META.id == chosen), None)
+
+        if fmt is None:
+            raise FormatChoiceRequired(tuple(sorted(f.META.id for f in tied)))
+
+        formats = (fmt, *(f for f in formats if f not in tied))
 
     for fmt in formats:
         try:
@@ -127,7 +177,9 @@ def load_rom(path: Path, formats: tuple[type[ROM], ...], options: ScanOptions) -
     raise error if error is not None else FRITException(f'No format to load {path} as')
 
 
-def scan_path[T](path: Path, options: ScanOptions, minimum: FormatMatch, describe: Describe[T]) -> ScanResult[T]:
+def scan_path[T](
+    path: Path, options: ScanOptions, minimum: FormatMatch, describe: Describe[T], *, chosen: str | None = None,
+) -> ScanResult[T]:
     '''Check a path, describing it if it is a ROM, or listing its children if it is a directory or archive that is not.
 
        A path is a ROM if its best matching format matches at least as
@@ -140,6 +192,10 @@ def scan_path[T](path: Path, options: ScanOptions, minimum: FormatMatch, describ
        match at least as well as FormatMatch.POSSIBLE_MATCH, even when
        `minimum` is lower, so that they are still scanned when only the
        match levels that every file has are required.
+
+       `chosen` is passed on to `describe`. If it raises
+       FormatChoiceRequired, the formats to choose from are returned in
+       ScanResult.tied.
 
        Only directories and regular files are listed as children of a
        directory, so that special files are never opened.'''
@@ -163,7 +219,11 @@ def scan_path[T](path: Path, options: ScanOptions, minimum: FormatMatch, describ
         threshold = max(minimum, FormatMatch.POSSIBLE_MATCH) if is_directory else minimum
 
         if level is not None and level >= threshold:
-            items = describe(path, level, formats)
+            try:
+                items = describe(path, level, formats, chosen=chosen)
+            except FormatChoiceRequired as exc:
+                return ScanResult(tied=exc.formats)
+
             return ScanResult(items=items) if items else ScanResult(ignored=True)
 
         if not isinstance(node, DirectoryBase):
@@ -219,23 +279,46 @@ class ScanReport[T]:
         return ()
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _ScanDisplay:
+    '''The display of the progress of a scan.
+
+       `advance` is called after each path is scanned with the number of
+       new paths found to scan under it, and `paused` returns a context
+       manager hiding the display while it is active, so that the user
+       can be prompted. Neither is meant to be called from several
+       threads at once.'''
+    advance: Callable[[int], None]
+    paused: Callable[[], AbstractContextManager[None]]
+
+
 @contextmanager
-def _scan_progress(description: str) -> Iterator[Callable[[int], None]]:
-    '''Yield a function to call after each path is scanned with the number of new paths found to scan under it.
+def _scan_progress(description: str) -> Iterator[_ScanDisplay]:
+    '''Yield the display of the progress of a scan.
 
        When human output is written to a terminal, a progress bar on
        stdout shows how many paths have been scanned out of how many
        have been found so far, starting with one path for the directory
        being scanned, and its total grows as new paths are found.
-       When only stderr is a terminal, human output shows a status instead.
-
-       The function is not meant to be called from several threads at
-       once.'''
+       When only stderr is a terminal, human output shows a status instead.'''
     stdout = sys.stdout
 
     if get_output_format() is not OutputFormat.HUMAN or stdout is None or not stdout.isatty():
-        with processing_status('Generating Report'):
-            yield lambda found: None
+        with processing_status('Generating Report') as status:
+            @contextmanager
+            def paused_status() -> Iterator[None]:
+                if status is None:
+                    yield
+                    return
+
+                status.stop()
+
+                try:
+                    yield
+                finally:
+                    status.start()
+
+            yield _ScanDisplay(advance=lambda found: None, paused=paused_status)
         return
 
     with make_progress(stdout, MofNCompleteColumn()) as display:
@@ -247,38 +330,118 @@ def _scan_progress(description: str) -> Iterator[Callable[[int], None]]:
             total += found
             display.update(task, total=total, advance=1, refresh=True)
 
-        yield advance
+        @contextmanager
+        def paused_progress() -> Iterator[None]:
+            display.stop()
+
+            try:
+                yield
+            finally:
+                display.start()
+
+        yield _ScanDisplay(advance=advance, paused=paused_progress)
 
 
-def run_scan[T](
-    root: Path, scan: Callable[[Path], ScanResult[T]], executor: Executor | None, *, description: str = 'Scanning paths',
-) -> ScanReport[T]:
+class _FormatChooser:
+    '''Asks the user which format to load ROMs as when several formats match them equally well.
+
+       The format chosen for a set of tied formats is remembered, and used
+       for every other ROM that the same formats tie for. Instances are not
+       meant to be used from several threads at once.'''
+    __slots__ = ('__chosen', '__display')
+
+    def __init__(self: Self, display: _ScanDisplay) -> None:
+        self.__chosen: dict[tuple[str, ...], str] = {}
+        self.__display = display
+
+    def choose(self: Self, path: Path, formats: tuple[str, ...]) -> str | None:
+        '''Return the ID of the format to load the ROM at a path as, out of the IDs of the tied formats.
+
+           The user is prompted for it with the display of the scan paused,
+           unless a format was already chosen for the same formats. None is
+           returned if no format was chosen before and the user cannot be
+           prompted, as stdin is not a terminal or human output is not
+           selected.'''
+        if formats in self.__chosen:
+            return self.__chosen[formats]
+
+        stdin = sys.stdin
+
+        if get_output_format() is not OutputFormat.HUMAN or stdin is None or not stdin.isatty():
+            return None
+
+        with self.__display.paused():
+            click.echo(f'Formats {", ".join(formats)} match {path} equally well.', err=True)
+            chosen: str = click.prompt(
+                'Select the format to use for every ROM these formats match equally well',
+                type=click.Choice(formats, case_sensitive=False),
+                show_choices=True,
+                err=True,
+            )
+
+        self.__chosen[formats] = chosen
+        return chosen
+
+
+def run_scan[T](root: Path, scan: Scan[T], executor: Executor | None, *, description: str = 'Scanning paths') -> ScanReport[T]:
     '''Scan the paths under a directory with `scan`, starting with the directory itself.
 
        If `executor` is given, the paths are scanned as tasks of it, so
        `scan` MUST be picklable if it is a process pool. When human
        output is written to a terminal, the progress of the scan is
-       shown as described for _scan_progress().'''
+       shown as described for _scan_progress().
+
+       When the scan of a path returns several formats in
+       ScanResult.tied, the format to use is chosen as described for
+       _FormatChooser.choose(), and the path is scanned again with it. If
+       none can be chosen, the path is counted as an error.'''
     report: ScanReport[T] = ScanReport()
 
-    with _scan_progress(description) as advance:
+    with _scan_progress(description) as display:
+        chooser = _FormatChooser(display)
+
+        def record(path: Path, result: ScanResult[T]) -> tuple[tuple[Path, ...], str | None]:
+            '''Record the result of scanning a path, returning the paths to scan next and the format to scan it again with.'''
+            if result.tied:
+                chosen = chooser.choose(path, result.tied)
+
+                if chosen is not None:
+                    return (), chosen
+
+                result = ScanResult(error=(
+                    f'Failed to process {path}: formats {", ".join(result.tied)} match it equally well, '
+                    'and one of them has to be chosen interactively'
+                ))
+
+            children = report.add(result)
+            display.advance(len(children))
+            return children, None
+
         if executor is None:
-            queue = deque((root,))
+            queue: deque[tuple[Path, str | None]] = deque(((root, None),))
 
             while queue:
-                children = report.add(scan(queue.popleft()))
-                queue.extend(children)
-                advance(len(children))
-        else:
-            pending: set[Future[ScanResult[T]]] = {executor.submit(scan, root)}
+                path, chosen = queue.popleft()
+                children, chosen = record(path, scan(path, chosen=chosen))
 
-            while pending:
-                done, pending = wait(pending, return_when=FIRST_COMPLETED)
+                if chosen is not None:
+                    queue.appendleft((path, chosen))
+
+                queue.extend((child, None) for child in children)
+        else:
+            futures: dict[Future[ScanResult[T]], Path] = {executor.submit(scan, root): root}
+
+            while futures:
+                done, _ = wait(futures, return_when=FIRST_COMPLETED)
 
                 for future in done:
-                    children = report.add(future.result())
-                    pending.update(executor.submit(scan, child) for child in children)
-                    advance(len(children))
+                    path = futures.pop(future)
+                    children, chosen = record(path, future.result())
+
+                    if chosen is not None:
+                        futures[executor.submit(scan, path, chosen=chosen)] = path
+
+                    futures.update((executor.submit(scan, child), child) for child in children)
 
     return report
 

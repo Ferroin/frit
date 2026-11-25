@@ -59,12 +59,14 @@ def _describe(
     options: ScanOptions,
     settings: _DatabaseOptions,
     collection: DatabaseCollection | None,
+    *,
+    chosen: str | None,
 ) -> tuple[Row, ...]:
     '''Return one row per match, or a row with empty database fields.'''
     if collection is None:
         collection = _worker_collection(settings)
 
-    subject = MatchSubject(load_rom(path, formats, options))
+    subject = MatchSubject(load_rom(path, formats, options, chosen=chosen))
     relative = str(path.relative_to(options.root))
     identifier = subject.identifier('libretro_crc')
     matches = collection.match_subject(subject)
@@ -111,9 +113,10 @@ def report(
 ) -> None:
     '''Report libretro database matches for the ROMs found by recursively scanning DIRECTORY.
 
-       Scans files and archive members as rom report does. Each row
-       lists the ROM's relative path and libretro ID, the database name,
-       and the matched record's name and rom_name. Multiple matches
+       Scans files and archive members, and asks which format to load
+       ROMs as when several match equally well, as rom report does. Each
+       row lists the ROM's relative path and libretro ID, the database
+       name, and the matched record's name and rom_name. Multiple matches
        get one row each. Unavailable IDs and unmatched database fields
        are left empty.
 
