@@ -164,3 +164,31 @@ def test_optional_native_backend_unavailable(monkeypatch: pytest.MonkeyPatch) ->
     assert module.SevenZip.META.id == '7z-py7zr'
     assert not hasattr(module, 'LibArchiveSevenZip')
     assert module.FORMATS == (module.SevenZip,)
+
+
+def test_structure_match(tmp_path: Path) -> None:
+    '''Only files starting with the 7-Zip signature MUST match the format's structure.'''
+    other = tmp_path / 'other.7z'
+    other.write_bytes(b'not a 7-Zip archive')
+    assert SevenZip.check_structure(make_archive(tmp_path))
+    assert not SevenZip.check_structure(other)
+    assert not SevenZip._structure_match(tmp_path / 'missing.7z')
+
+
+def test_detection_without_py7zr(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Defining the formats and checking files MUST NOT import py7zr.'''
+    import sys
+
+    from importlib.util import module_from_spec, spec_from_file_location
+
+    monkeypatch.setitem(sys.modules, 'py7zr', None)
+    name = 'frit.core.file.container._seven_zip_test'
+    assert seven_zip.__file__ is not None
+    spec = spec_from_file_location(name, seven_zip.__file__)
+    assert spec is not None and spec.loader is not None
+    module = module_from_spec(spec)
+    monkeypatch.setitem(sys.modules, name, module)
+    spec.loader.exec_module(module)
+    path = tmp_path / 'archive.7z'
+    path.write_bytes(b'7z\xbc\xaf\x27\x1c')
+    assert module.SevenZip.check_structure(path)

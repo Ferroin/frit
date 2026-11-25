@@ -26,6 +26,9 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Mapping, Sequence
     from pathlib import Path
 
+#: The signature at the start of every 7-Zip archive.
+_SIGNATURE: Final = b'7z\xbc\xaf\x27\x1c'
+
 
 @cache
 def _factory_type() -> Callable[[SpooledCompressedTempFile, str], py7zr.WriterFactory]:
@@ -172,7 +175,12 @@ class SevenZip(
 
     @classmethod
     def _structure_match(cls: type[SevenZip], path: Path) -> bool:
-        return py7zr.is_7zfile(path)
+        # The signature is checked here instead of with py7zr, so that py7zr is not imported to check other files.
+        try:
+            with path.open('rb') as file:
+                return file.read(len(_SIGNATURE)) == _SIGNATURE
+        except OSError:
+            return False
 
 
 try:
