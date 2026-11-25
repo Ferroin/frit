@@ -1,17 +1,16 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Read-only DOS 3.3 and ProDOS filesystems for Apple II disk images.
+'''Read-only Apple DOS and ProDOS filesystems for Apple II disk images.
 
-   DOS33Image reads a stream of 256-byte sectors in DOS order (track by track,
-   in DOS 3.3 logical sector order), and ProDOSImage reads a stream of 512-byte
-   blocks in ProDOS order. `reorder()` presents a 16-sector 5.25-inch disk image
-   in one order as a stream in the other.
+   DOS13Image and DOS33Image read streams of 256-byte sectors in DOS order.
+   ProDOSImage reads a stream of 512-byte blocks in ProDOS order. `reorder()`
+   presents a 16-sector 5.25-inch disk image in one order as a stream in the other.
 
    Malformed structures raise ValueError when they are visited. Loops in chains
    of catalog sectors, track/sector lists, and directory blocks are detected.
 
-   DOS 3.3 files are exposed as the whole sectors listed in their track/sector
+   Apple DOS files are exposed as the whole sectors listed in their track/sector
    lists, including the length or address prefixes that DOS stores in them, as
    DOS does not record the length of a file. Unallocated sectors in sparse files
    read as zeros. Catalog scanning stops at the first entry that was never used.
@@ -35,6 +34,7 @@ if TYPE_CHECKING:
 
 SECTOR_SIZE: Final = 0x100
 BLOCK_SIZE: Final = 0x200
+SECTORS_13: Final = 13
 SECTORS: Final = 16
 TRACK_SIZE: Final = SECTORS * SECTOR_SIZE
 
@@ -97,8 +97,7 @@ def dos33_catalog_sectors(source: ROBinary) -> int:
        ProDOS order, so the length of the rest of the chain is what distinguishes
        the two orders of a disk.'''
     try:
-        image = DOS33Image(source)
-        return sum(1 for _ in image._chain(*image._catalog))
+        return DOS33Image(source).catalog_sector_count()
     except ValueError:
         return 0
 
@@ -112,13 +111,13 @@ def probe_prodos(source: ROBinary) -> bool:
     return True
 
 
-class DOS33File(_FilesystemFile['DOS33Image']):
-    '''A file in a DOS 3.3 filesystem.'''
+class DOS33File(_FilesystemFile['DOSImage']):
+    '''A file in an Apple DOS filesystem.'''
     __slots__ = ('_file_type', '_locked')
 
-    FORMAT: ClassVar[str] = 'DOS 3.3'
+    FORMAT: ClassVar[str] = 'Apple DOS'
 
-    def __init__(self: Self, image: DOS33Image, extents: tuple[_Extent, ...], name: str, flags: int) -> None:
+    def __init__(self: Self, image: DOSImage, extents: tuple[_Extent, ...], name: str, flags: int) -> None:
         super().__init__(image._source, image, extents, name)
         self._locked = bool(flags & 0x80)
         self._file_type = next((t for bit, t in _DOS_FILE_TYPES if flags & bit), 'T')
@@ -126,7 +125,7 @@ class DOS33File(_FilesystemFile['DOS33Image']):
 
     @property
     def file_type(self: Self) -> str:
-        '''The DOS 3.3 file type letter: T, I, A, B, S, or R.'''
+        '''The Apple DOS file type letter: T, I, A, B, S, or R.'''
         return self._file_type
 
     @property
@@ -135,30 +134,33 @@ class DOS33File(_FilesystemFile['DOS33Image']):
         return self._locked
 
 
-class DOS33Image(_Stream, ROMFSImage):
-    '''A DOS 3.3 filesystem over a DOS-order stream of 256-byte sectors.
+class DOSImage(_Stream, ROMFSImage):
+    '''An Apple DOS filesystem over a DOS-order stream of 256-byte sectors.
 
        Raises ValueError if the stream does not hold a valid VTOC on track 17, sector 0.'''
     __slots__ = ('_tracks', '_volume', '_release', '_catalog', '_children_map')
 
-    FORMAT: ClassVar[str] = 'DOS 3.3'
+    FORMAT: ClassVar[str] = 'Apple DOS'
+    _SECTORS_PER_TRACK: ClassVar[int]
 
     def __init__(self: Self, source: ROBinary) -> None:
         size = _stream_size(source)
         super().__init__(source, (_Extent(start=0, size=size),), '')
-        if size < (_VTOC_TRACK + 1) * TRACK_SIZE:
-            raise ValueError('Image too small for a DOS 3.3 VTOC')
-        vtoc = self._at(_VTOC_TRACK * TRACK_SIZE, SECTOR_SIZE)
+        track_size = self._SECTORS_PER_TRACK * SECTOR_SIZE
+        if size < (_VTOC_TRACK + 1) * track_size:
+            raise ValueError(f'Image too small for a {self.FORMAT} VTOC')
+        vtoc = self._at(self._sector_offset(_VTOC_TRACK, 0), SECTOR_SIZE)
         self._tracks = vtoc[0x34]
         if (
-            vtoc[0x27] != _TS_PAIRS or vtoc[0x35] != SECTORS or int.from_bytes(vtoc[0x36:0x38], 'little') != SECTOR_SIZE
-            or not _VTOC_TRACK < self._tracks <= size // TRACK_SIZE
+            vtoc[0x27] != _TS_PAIRS or vtoc[0x35] != self._SECTORS_PER_TRACK
+            or int.from_bytes(vtoc[0x36:0x38], 'little') != SECTOR_SIZE
+            or not _VTOC_TRACK < self._tracks <= size // track_size
         ):
-            raise ValueError('Invalid DOS 3.3 VTOC')
+            raise ValueError(f'Invalid {self.FORMAT} VTOC')
         self._catalog = (vtoc[1], vtoc[2])
         self._check(*self._catalog)
         if not self._catalog[0]:
-            raise ValueError('Invalid DOS 3.3 catalog location')
+            raise ValueError(f'Invalid {self.FORMAT} catalog location')
         self._release = vtoc[3]
         self._volume = vtoc[6]
         self._children_map = _Children(self._entries())
@@ -187,23 +189,30 @@ class DOS33Image(_Stream, ROMFSImage):
         return self._tracks
 
     def _check(self: Self, track: int, sector: int) -> None:
-        if track >= self._tracks or sector >= SECTORS:
-            raise ValueError('DOS 3.3 sector outside image')
+        if track >= self._tracks or sector >= self._SECTORS_PER_TRACK:
+            raise ValueError(f'{self.FORMAT} sector outside image')
+
+    def _sector_offset(self: Self, track: int, sector: int) -> int:
+        return (track * self._SECTORS_PER_TRACK + sector) * SECTOR_SIZE
 
     def _sector(self: Self, track: int, sector: int) -> bytes:
         self._check(track, sector)
-        return self._at(track * TRACK_SIZE + sector * SECTOR_SIZE, SECTOR_SIZE)
+        return self._at(self._sector_offset(track, sector), SECTOR_SIZE)
 
     def _chain(self: Self, track: int, sector: int) -> Iterator[bytes]:
         '''Follow a chain of sectors linked by the track and sector numbers at offsets 1 and 2.'''
         seen: set[tuple[int, int]] = set()
         while track:
             if (track, sector) in seen:
-                raise ValueError('DOS 3.3 sector chain loops')
+                raise ValueError(f'{self.FORMAT} sector chain loops')
             seen.add((track, sector))
             data = self._sector(track, sector)
             yield data
             track, sector = data[1], data[2]
+
+    def catalog_sector_count(self: Self) -> int:
+        '''Count the catalog sectors, raising ValueError if a link is invalid.'''
+        return sum(1 for _ in self._chain(*self._catalog))
 
     def _entries(self: Self) -> Iterator[tuple[str, ROMFSDir | ROMFSFile]]:
         for catalog in self._chain(*self._catalog):
@@ -228,8 +237,24 @@ class DOS33Image(_Stream, ROMFSImage):
                 extents.append(_Extent(start=None, size=SECTOR_SIZE))
             else:
                 self._check(*pair)
-                extents.append(_Extent(start=pair[0] * TRACK_SIZE + pair[1] * SECTOR_SIZE, size=SECTOR_SIZE))
+                extents.append(_Extent(start=self._sector_offset(*pair), size=SECTOR_SIZE))
         return tuple(extents)
+
+
+class DOS13Image(DOSImage):
+    '''A 13-sector Apple DOS filesystem.'''
+    __slots__ = ()
+
+    FORMAT: ClassVar[str] = '13-sector Apple DOS'
+    _SECTORS_PER_TRACK: ClassVar[int] = SECTORS_13
+
+
+class DOS33Image(DOSImage):
+    '''A 16-sector DOS 3.3 filesystem.'''
+    __slots__ = ()
+
+    FORMAT: ClassVar[str] = 'DOS 3.3'
+    _SECTORS_PER_TRACK: ClassVar[int] = SECTORS
 
 
 def _prodos_name(entry: bytes, flags: int) -> str:

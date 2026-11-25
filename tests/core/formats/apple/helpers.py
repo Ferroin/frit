@@ -5,7 +5,7 @@
 
    Structures follow these external descriptions:
 
-   - DOS 3.3 VTOC, catalog, and track/sector lists: Don Worth and Pieter Lechner,
+   - Apple DOS VTOC, catalog, and track/sector lists: Don Worth and Pieter Lechner,
      "Beneath Apple DOS", chapter 4.
    - ProDOS volume and subdirectory headers, file entries, index blocks, and the
      DOS/ProDOS sector correspondence: "ProDOS 8 Technical Reference Manual",
@@ -28,6 +28,8 @@ SECTOR: Final = 0x100
 BLOCK: Final = 0x200
 TRACK: Final = 0x1000
 DISK_525: Final = 35 * TRACK
+TRACK_13: Final = 13 * SECTOR
+DISK_13: Final = 35 * TRACK_13
 
 # ProDOS-order position of each DOS 3.3 logical sector within a track (and vice versa).
 SECTOR_MAP: Final = (0x0, 0xe, 0xd, 0xc, 0xb, 0xa, 0x9, 0x8, 0x7, 0x6, 0x5, 0x4, 0x3, 0x2, 0x1, 0xf)
@@ -59,35 +61,48 @@ def dos_name(name: str) -> bytes:
 
 def dos33(files: Sequence[tuple[str, int, Sequence[bytes | None]]] = (), *, tracks: int = 35, volume: int = 254,
           extra_entries: Sequence[bytes] = ()) -> bytearray:
-    '''Build a DOS-order DOS 3.3 disk.
+    '''Build a DOS-order DOS 3.3 disk.'''
+    return _dos(files, tracks, 16, 3, volume, extra_entries)
+
+
+def dos13(files: Sequence[tuple[str, int, Sequence[bytes | None]]] = (), *, release: int = 2) -> bytearray:
+    '''Build a packed 35-track DOS 3.1 or 3.2 disk.'''
+    return _dos(files, 35, 13, release, 254, ())
+
+
+def _dos(files: Sequence[tuple[str, int, Sequence[bytes | None]]], tracks: int, sectors_per_track: int, release: int,
+         volume: int, extra_entries: Sequence[bytes]) -> bytearray:
+    '''Build a DOS-order disk.
 
        Each file is a name, a type/flag byte, and its data sectors, where None is an
        unallocated sector. Catalog entries in `extra_entries` follow the files.'''
-    image = bytearray(tracks * TRACK)
-    vtoc = 0x11 * TRACK
-    image[vtoc + 1:vtoc + 4] = bytes((0x11, 0xf, 3))
+    track_size = sectors_per_track * SECTOR
+    last_sector = sectors_per_track - 1
+    image = bytearray(tracks * track_size)
+    vtoc = 0x11 * track_size
+    image[vtoc + 1:vtoc + 4] = bytes((0x11, last_sector, release))
     image[vtoc + 6] = volume
     image[vtoc + 0x27] = 0x7a
-    image[vtoc + 0x34:vtoc + 0x38] = bytes((tracks, 16)) + SECTOR.to_bytes(2, 'little')
-    free = [(t, s) for t in range(0x12, tracks) for s in range(15, -1, -1)]
+    image[vtoc + 0x34:vtoc + 0x38] = bytes((tracks, sectors_per_track)) + SECTOR.to_bytes(2, 'little')
+    free = [(t, s) for t in range(0x12, tracks) for s in range(last_sector, -1, -1)]
     entries = []
     for name, flags, sectors in files:
         ts_list = free.pop(0)
-        offset = ts_list[0] * TRACK + ts_list[1] * SECTOR
+        offset = ts_list[0] * track_size + ts_list[1] * SECTOR
         for index, data in enumerate(sectors):
             pair = (0, 0)
             if data is not None:
                 pair = free.pop(0)
-                start = pair[0] * TRACK + pair[1] * SECTOR
+                start = pair[0] * track_size + pair[1] * SECTOR
                 image[start:start + len(data)] = data
             image[offset + 0xc + index * 2:offset + 0xe + index * 2] = bytes(pair)
         entries.append(bytes((ts_list[0], ts_list[1], flags)) + dos_name(name) + (len(sectors) + 1).to_bytes(2, 'little'))
     entries.extend(extra_entries)
-    # As written by INIT, the catalog occupies sectors 15 down to 1 of track 17, each linked to the next.
-    for sector in range(0xf, 1, -1):
-        image[0x11 * TRACK + sector * SECTOR + 1:0x11 * TRACK + sector * SECTOR + 3] = bytes((0x11, sector - 1))
+    # As written by INIT, the catalog occupies the last sector down to sector 1 of track 17, each linked to the next.
+    for sector in range(last_sector, 1, -1):
+        image[0x11 * track_size + sector * SECTOR + 1:0x11 * track_size + sector * SECTOR + 3] = bytes((0x11, sector - 1))
     for index, entry in enumerate(entries):
-        start = 0x11 * TRACK + (0xf - index // 7) * SECTOR + 0xb + index % 7 * 0x23
+        start = 0x11 * track_size + (last_sector - index // 7) * SECTOR + 0xb + index % 7 * 0x23
         image[start:start + len(entry)] = entry
     return image
 

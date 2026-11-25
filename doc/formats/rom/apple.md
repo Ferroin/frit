@@ -5,9 +5,27 @@ plugin.
 
 Recognized top-level filesystems are exposed as `fs0`, `fs1`, and so on in ROM order, skipping unrecognized filesystems.
 These parts alias existing filesystem parts; nested filesystems receive no separate parts. ProDOS file and directory
-creation/modification timestamps and access flags are parsed; DOS 3.3 file types and lock flags are exposed.
+creation/modification timestamps and access flags are parsed; Apple DOS file types and lock flags are exposed.
 
 ## `apple_apple2` plugin
+
+### Apple II 13-sector DOS disk image
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Yes
+- **Verified Against Real Dumps**: Yes
+- **Detection**: Heuristic (DOS VTOC and catalog chain), with an extension and size fallback
+- **File Extensions**: `.d13`, `.dsk`
+- **Format ID**: `apple-ii-d13`
+- **Converts From**: None
+
+Images contain 35 tracks of thirteen 256-byte sectors in DOS order, for a total of 116,480 bytes. FRIT reads the
+Apple DOS VTOC at track 17, sector 0 and exposes files from DOS 3.1, 3.2, and 3.2.1 volumes. Images without a
+recognized filesystem remain readable as raw sector data.
+
+[Apple DOS 3.2 reference manual](https://mirrors.apple2.org.za/ftp.apple.asimov.net/documentation/os/dos/DOS%203.2%20Instructional%20and%20Reference%20Manual.pdf)
 
 ### Apple II disk image in DOS order
 

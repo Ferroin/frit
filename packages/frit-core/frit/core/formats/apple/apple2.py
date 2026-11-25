@@ -4,7 +4,7 @@
 '''ROM format classes for Apple II disk images.
 
    Sector images in DOS order and ProDOS order, NIB nibble images, and WOZ
-   bit stream images are supported. When a disk holds a DOS 3.3 or ProDOS
+   bit stream images are supported. When a disk holds an Apple DOS or ProDOS
    filesystem, the `data` part of the ROM is the filesystem image. NIB and
    WOZ images are decoded to sectors for this, which is only supported for
    16-sector 5.25-inch disks.'''
@@ -17,7 +17,18 @@ lazy import zlib
 
 lazy from io import BytesIO
 
-from ._filesystem import TRACK_SIZE, DOS33Image, ProDOSImage, dos33_catalog_sectors, probe_prodos, reorder
+from ._filesystem import (
+    SECTOR_SIZE,
+    SECTORS_13,
+    TRACK_SIZE,
+    DOS13Image,
+    DOS33Image,
+    DOSImage,
+    ProDOSImage,
+    dos33_catalog_sectors,
+    probe_prodos,
+    reorder,
+)
 from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.hash import LibRetroCRC, RAFullMD5
@@ -37,6 +48,9 @@ if TYPE_CHECKING:
     from ...types.info import InfoDict, InfoProp
 
 PLATFORM: Final = Platform.APPLE_II
+
+_SIZE_D13: Final = 35 * SECTORS_13 * SECTOR_SIZE
+_DOS13_RELEASES: Final = frozendict({1: 'DOS 3.1', 2: 'DOS 3.2'})
 
 _SIZE_525: Final = frozenset({35 * TRACK_SIZE, 40 * TRACK_SIZE})
 _SIZE_35: Final = frozenset({800 * 0x200, 1600 * 0x200})
@@ -73,7 +87,20 @@ def _sector_filesystem(file: ROBinary, size: int, prodos_order: bool) -> DOS33Im
     return _filesystem(file, other, False)
 
 
-def _filesystem_info(filesystem: DOS33Image | ProDOSImage | None) -> InfoDict:
+def _dos13_filesystem(file: ROBinary, size: int) -> DOS13Image | None:
+    if size != _SIZE_D13:
+        return None
+    try:
+        image = DOS13Image(file)
+        image.catalog_sector_count()
+    except ValueError:
+        return None
+    return image
+
+
+def _filesystem_info(filesystem: DOSImage | ProDOSImage | None) -> InfoDict:
+    if isinstance(filesystem, DOS13Image):
+        return {'filesystem': _DOS13_RELEASES.get(filesystem.release, filesystem.FORMAT), 'volume_number': filesystem.volume}
     if isinstance(filesystem, DOS33Image):
         return {'filesystem': 'DOS 3.3', 'volume_number': filesystem.volume}
     if isinstance(filesystem, ProDOSImage):
@@ -97,17 +124,49 @@ class _AppleIIDisk(
             self._parts['fs0'] = self._filesystem
 
     @abstractmethod
-    def _open_filesystem(self: Self, file: ROBinary) -> DOS33Image | ProDOSImage | None:
+    def _open_filesystem(self: Self, file: ROBinary) -> DOSImage | ProDOSImage | None:
         '''Open the filesystem on the disk, returning None if none is recognized.'''
 
     @property
-    def filesystem(self: Self) -> DOS33Image | ProDOSImage | None:
-        '''The DOS 3.3 or ProDOS filesystem on the disk, or None if none was recognized.'''
+    def filesystem(self: Self) -> DOSImage | ProDOSImage | None:
+        '''The Apple DOS or ProDOS filesystem on the disk, or None if none was recognized.'''
         return self._filesystem
 
     @property
     def info(self: Self) -> InfoDict:
         return super().info | _filesystem_info(self._filesystem)
+
+
+class AppleIID13(
+    _AppleIIDisk,
+    meta=_MagneticROMMeta,
+    name='Apple II 13-Sector Disk Image',
+    id='apple-ii-d13',
+    aliases=frozenset({
+        'a2-d13',
+    }),
+    file_extensions=frozenset({
+        '.d13',
+        '.dsk',
+    }),
+    platform=PLATFORM,
+    media_types=(MagneticMedia.FLOPPY_525,),
+    file_size=FileSizeConstraint(minimum=_SIZE_D13, maximum=_SIZE_D13),
+    ra_hash=RAFullMD5,
+    lr_crc=LibRetroCRC,
+    multi_image=True,
+):
+    '''A packed 35-track Apple II disk image with thirteen 256-byte sectors per track.
+
+       An Apple DOS VTOC and a valid catalog chain give a heuristic match.'''
+    __slots__ = ()
+
+    @classmethod
+    def _heuristic_match(cls: type[AppleIID13], file: ROBinary, size: int) -> bool:
+        return _dos13_filesystem(file, size) is not None
+
+    def _open_filesystem(self: Self, file: ROBinary) -> DOS13Image | None:
+        return _dos13_filesystem(file, self._parts['patched'].size)
 
 
 class AppleIIDOSOrder(
@@ -485,6 +544,7 @@ class AppleIIWOZ(
 
 #: The formats provided by this module, in the order they are registered.
 FORMATS: Final = (
+    AppleIID13,
     AppleIIDOSOrder,
     AppleIINIB,
     AppleIIProDOSOrder,

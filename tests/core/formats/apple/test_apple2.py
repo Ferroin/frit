@@ -4,17 +4,18 @@
 '''Tests for detection and parsing of Apple II disk images, using the structures documented in helpers.py.'''
 
 from typing import TYPE_CHECKING
+lazy import hashlib
 
 import pytest
 
-from frit.core.rom.base import ROMMedia
+from frit.core.rom.base import ROMFSFile, ROMMedia
 from frit.core.rom.magnetic import MagneticMedia
 lazy from frit.core.formats import REGISTRY
-lazy from frit.core.formats.apple._filesystem import DOS33Image, ProDOSFile, ProDOSImage
-lazy from frit.core.formats.apple.apple2 import AppleIIDOSOrder, AppleIINIB, AppleIIProDOSOrder, AppleIIWOZ
+lazy from frit.core.formats.apple._filesystem import DOS13Image, DOS33Image, ProDOSFile, ProDOSImage
+lazy from frit.core.formats.apple.apple2 import AppleIID13, AppleIIDOSOrder, AppleIINIB, AppleIIProDOSOrder, AppleIIWOZ
 lazy from frit.core.types.format import FormatMatch
 
-from .helpers import BLOCK, DISK_525, chunk, dos33, nib, prodos, prodos_entry, put_block, swap_order, woz, woz_info
+from .helpers import BLOCK, DISK_13, DISK_525, SECTOR, TRACK_13, chunk, dos13, dos33, nib, prodos, prodos_entry, put_block, swap_order, woz, woz_info
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -42,7 +43,8 @@ def _detect(path: Path) -> list[str]:
 
 def test_ids_and_aliases() -> None:
     '''Formats MUST use the agreed IDs and aliases.'''
-    assert {cls.META.id: cls.META.aliases for cls in (AppleIIDOSOrder, AppleIIProDOSOrder, AppleIINIB, AppleIIWOZ)} == {
+    assert {cls.META.id: cls.META.aliases for cls in (AppleIID13, AppleIIDOSOrder, AppleIIProDOSOrder, AppleIINIB, AppleIIWOZ)} == {
+        'apple-ii-d13': frozenset({'a2-d13'}),
         'apple-ii-dos-order': frozenset({'a2-do'}),
         'apple-ii-prodos-order': frozenset({'a2-po'}),
         'apple-ii-nib': frozenset({'a2-nib'}),
@@ -70,6 +72,65 @@ def test_heuristic_levels(tmp_path: Path) -> None:
     assert AppleIIDOSOrder.file_match(path) == FormatMatch.HEURISTIC_MATCH
     assert AppleIIProDOSOrder.file_match(path) == FormatMatch.EXTENSION_MATCH
     assert AppleIIProDOSOrder.file_match(_write(tmp_path, 'odd.po', bytes(3 * BLOCK + DISK_525))) == FormatMatch.EXTENSION_MATCH
+
+
+@pytest.mark.parametrize('extension', ('d13', 'dsk'))
+@pytest.mark.parametrize('release, filesystem', ((1, 'DOS 3.1'), (2, 'DOS 3.2'), (0, '13-sector Apple DOS')))
+def test_d13_rom(extension: str, release: int, filesystem: str, tmp_path: Path) -> None:
+    '''Both extensions MUST detect and read packed sectors with identical raw hashes.'''
+    # The first file occupies 12 data sectors on one track and sector 12 on the next track.
+    payload = tuple(bytes((value,)) * SECTOR for value in range(1, 14))
+    data = bytes(dos13((('ACROSS TRACKS', 0x84, payload),), release=release))
+    path = _write(tmp_path, f'disk.{extension}', data)
+    assert _detect(path) == ['apple-ii-d13']
+    assert AppleIID13.file_match(path) == FormatMatch.HEURISTIC_MATCH
+
+    rom = AppleIID13(path)
+    assert isinstance(rom.filesystem, DOS13Image)
+    assert rom['fs0'] is rom['data'] is rom.filesystem
+    assert rom.media == MagneticMedia.FLOPPY_525
+    assert rom.info['filesystem'] == filesystem
+    assert rom.info['volume_number'] == 254
+    assert list(rom.filesystem.children) == ['ACROSS TRACKS']
+    extracted = rom.filesystem.children['ACROSS TRACKS']
+    assert isinstance(extracted, ROMFSFile)
+    assert extracted.read() == b''.join(payload)
+    assert rom.hashes['sha1'] == hashlib.sha1(data, usedforsecurity=False).hexdigest()
+    assert rom.hashes['retroachievements_hash'] == hashlib.md5(data, usedforsecurity=False).hexdigest()
+    assert rom.hashes['libretro_crc'] == f'{rom.hashes["crc32"]}|crc'
+
+
+@pytest.mark.parametrize('extension', ('d13', 'dsk'))
+def test_d13_blank(extension: str, tmp_path: Path) -> None:
+    '''A correctly sized image without a DOS filesystem MUST be readable as raw bytes.'''
+    data = bytes(DISK_13)
+    path = _write(tmp_path, f'blank.{extension}', data)
+    assert _detect(path) == ['apple-ii-d13']
+    assert AppleIID13.file_match(path) == FormatMatch.EXTENSION_MATCH
+    rom = AppleIID13(path)
+    assert rom.filesystem is None
+    assert 'fs0' not in rom
+    assert rom['data'].read() == data
+
+
+@pytest.mark.parametrize('size', (DISK_13 - 1, DISK_13 + SECTOR, DISK_525))
+def test_d13_wrong_size(size: int, tmp_path: Path) -> None:
+    '''Autodetection MUST reject truncated, oversized, and 16-sector images as D13.'''
+    path = _write(tmp_path, 'wrong.d13', bytes(size))
+    assert AppleIID13.file_match(path) == FormatMatch.INVALID
+    assert 'apple-ii-d13' not in _detect(path)
+    assert AppleIID13(path).filesystem is None
+
+
+@pytest.mark.parametrize('sector', (12, 13))
+def test_d13_bad_catalog(sector: int, tmp_path: Path) -> None:
+    '''A catalog loop or a reference to sector 13 MUST leave the raw image readable.'''
+    data = dos13()
+    link = 17 * TRACK_13 + 12 * SECTOR + 1
+    data[link:link + 2] = bytes((17, sector))
+    path = _write(tmp_path, 'bad.dsk', bytes(data))
+    assert AppleIID13.file_match(path) == FormatMatch.EXTENSION_MATCH
+    assert AppleIID13(path).filesystem is None
 
 
 def test_dos_order_rom(tmp_path: Path) -> None:

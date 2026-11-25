@@ -113,16 +113,6 @@ labeled `cb00`, `cb01`, and so on.
 
 ### Apple II
 
-#### Apple II 13-sector DOS disk image in D13 format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.d13`
-
-A headerless Apple DOS 3.1/3.2 image with 35 tracks of thirteen 256-byte sectors (116,480 bytes) and a VTOC on track
-17, sector 0, distinguishing it from standard 16-sector images.
-
-[CiderPress II Apple DOS notes](https://ciderpress2.com/formatdoc/DOS-notes.html)
-
 #### Apple II ProDOS hard disk image in HDV format
 
 - **Support Planned**: Yes

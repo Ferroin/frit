@@ -5,12 +5,13 @@
 
 from typing import TYPE_CHECKING
 
-from .apple2 import AppleIIDOSOrder, AppleIINIB, AppleIIProDOSOrder, AppleIIWOZ, WOZHeader
+from .apple2 import AppleIID13, AppleIIDOSOrder, AppleIINIB, AppleIIProDOSOrder, AppleIIWOZ, WOZHeader
 
 if TYPE_CHECKING:
     from typing import Final
 
 __all__: Final = (
+    'AppleIID13',
     'AppleIIDOSOrder',
     'AppleIINIB',
     'AppleIIProDOSOrder',

@@ -362,6 +362,10 @@
     "nintendo-64-64dd"
    ],
    [
+    "a2-d13",
+    "apple-ii-d13"
+   ],
+   [
     "a2-do",
     "apple-ii-dos-order"
    ],
@@ -2636,6 +2640,7 @@
    "sega-mega-cd-raw",
    "amstrad-cpc-dsk",
    "amstrad-cpc-edsk",
+   "apple-ii-d13",
    "apple-ii-nib",
    "apple-ii-prodos-order",
    "apple-ii-woz",
@@ -3048,6 +3053,9 @@
     "3do-3do-cue",
     "philips-cd-i-cue"
    ],
+   ".d13": [
+    "apple-ii-d13"
+   ],
    ".d64": [
     "nintendo-64-64dd"
    ],
@@ -3082,6 +3090,7 @@
    ".dsk": [
     "amstrad-cpc-dsk",
     "amstrad-cpc-edsk",
+    "apple-ii-d13",
     "apple-ii-dos-order",
     "apple-ii-prodos-order",
     "microsoft-msx-disk",
@@ -3656,6 +3665,7 @@
   "formats": [
    "amstrad-cpc-dsk",
    "amstrad-cpc-edsk",
+   "apple-ii-d13",
    "apple-ii-dos-order",
    "apple-ii-nib",
    "apple-ii-prodos-order",
