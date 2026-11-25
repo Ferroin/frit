@@ -43,7 +43,9 @@ Including this module also configures the optimization of everything the
 calling project builds afterwards, including vendored code added with
 ``add_subdirectory()``: the build type defaults to ``Release``, which
 optimizes with ``-O3`` on GCC and Clang (``/O2`` on MSVC, which has no
-higher level).
+higher level), and link-time optimization is enabled when the toolchain
+supports it, also for vendored projects that declare compatibility with
+CMake versions older than its support.
 
 ``FRIT_NATIVE_WERROR``
   When enabled, warnings from Cython and from the C compiler for the
@@ -65,6 +67,16 @@ endif()
 
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     set(CMAKE_C_FLAGS_RELEASE "-O3 -DNDEBUG")
+endif()
+
+include(CheckIPOSupported)
+check_ipo_supported(RESULT _FRIT_NATIVE_IPO_SUPPORTED OUTPUT _FRIT_NATIVE_IPO_OUTPUT LANGUAGES C)
+if(_FRIT_NATIVE_IPO_SUPPORTED)
+    set(CMAKE_INTERPROCEDURAL_OPTIMIZATION ON)
+    # Vendored projects that declare compatibility with older CMake versions would otherwise ignore the setting above.
+    set(CMAKE_POLICY_DEFAULT_CMP0069 NEW)
+else()
+    message(WARNING "Link-time optimization is not supported by the toolchain: ${_FRIT_NATIVE_IPO_OUTPUT}")
 endif()
 
 # The stable ABI version, which is the oldest supported Python version.
