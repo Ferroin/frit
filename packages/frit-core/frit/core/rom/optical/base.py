@@ -50,7 +50,7 @@ _LOGGER: Final = logging.getLogger(__name__)
 CD_USER_DATA_SIZE: Final = 0x800
 
 # Text descriptors larger than this are not parsed while detecting formats, so that large unrelated files are not read in full.
-MAX_CUE_SIZE: Final = 0x10_0000
+MAX_CUE_SIZE: Final = 0x1_0000
 CHD_MAGIC: Final = b'MComprHD'
 ISO_SECTOR_SIZE: Final = 0x800
 
