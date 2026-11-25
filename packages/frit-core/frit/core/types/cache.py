@@ -6,7 +6,8 @@
 import contextlib
 
 from collections.abc import Callable, Iterator, Mapping
-from typing import TYPE_CHECKING, cast
+from enum import Enum
+from typing import TYPE_CHECKING, cast, overload
 lazy from collections import OrderedDict
 lazy from threading import Condition, Lock, RLock, get_ident
 
@@ -15,6 +16,11 @@ lazy from .frozen import deepfreeze
 if TYPE_CHECKING:
     from collections.abc import Generator
     from typing import Any, Self
+
+
+class _Missing(Enum):
+    '''Marker for keys that are not in a cache, as None may be cached.'''
+    MISSING = 0
 
 
 class KeyedLock[K]:
@@ -127,18 +133,47 @@ class Cache[K, V](Mapping[K, V]):
         with self.__lock:
             return iter(tuple(self.__data))
 
-    def __getitem__(self: Self, key: K) -> V:
+    def __lookup(self: Self, key: K) -> V | _Missing:
+        '''Look up a key, counting the hit or miss, and marking the entry as the most recently used if found.'''
         k = cast(K, deepfreeze(key))
 
         with self.__lock:
-            if k not in self.__data:
-                self.__misses += 1
-                raise KeyError
+            ret = self.__data.get(k, _Missing.MISSING)
 
-            ret = self.__data[k]
-            self.__data.move_to_end(k, last=True)
-            self.__hits += 1
+            if ret is _Missing.MISSING:
+                self.__misses += 1
+            else:
+                self.__data.move_to_end(k, last=True)
+                self.__hits += 1
+
             return ret
+
+    def __getitem__(self: Self, key: K) -> V:
+        ret = self.__lookup(key)
+
+        if ret is _Missing.MISSING:
+            raise KeyError
+
+        return ret
+
+    @overload
+    def get(self: Self, key: K, /) -> V | None: ...
+
+    @overload
+    def get(self: Self, key: K, default: V, /) -> V: ...
+
+    @overload
+    def get[D](self: Self, key: K, default: D, /) -> V | D: ...
+
+    def get[D](self: Self, key: K, default: D | None = None, /) -> V | D | None:
+        '''Return the value for a key, or `default` if it is not in the cache.
+
+           This counts hits and misses, and marks the entry as the most
+           recently used, as indexing does. It is overridden from Mapping,
+           which looks the key up by indexing, so that misses do not
+           raise and catch a KeyError.'''
+        ret = self.__lookup(key)
+        return default if ret is _Missing.MISSING else ret
 
     def __setitem__(self: Self, key: K, value: V) -> None:
         k = cast(K, deepfreeze(key))

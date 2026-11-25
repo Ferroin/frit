@@ -183,6 +183,51 @@ def test_cache_metrics() -> None:
     assert cache.maxsize == 32
 
 
+
+def test_cache_get() -> None:
+    '''get() MUST return the value or the default, counting hits and misses as indexing does, without raising KeyError.'''
+    cache = Cache[str, int | None](maxsize=4)
+    cache['a'] = 1
+    cache['none'] = None
+    marker = object()
+
+    assert cache.get('a') == 1
+    assert cache.get('a', 5) == 1
+    assert cache.get('none', marker) is None
+    assert cache.get('b') is None
+    assert cache.get('b', 5) == 5
+    assert cache.get('b', marker) is marker
+    assert cache.get(cast('str', ['a'])) is None
+    assert cache.hits == 3
+    assert cache.misses == 4
+
+
+def test_cache_get_does_not_raise(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''get() MUST NOT look keys up by indexing, which raises KeyError for every miss.'''
+    cache = Cache[int, int]()
+    cache[0] = 1
+
+    def fail(self: Cache[int, int], key: int) -> int:
+        raise AssertionError('get() used indexing')
+
+    monkeypatch.setattr(Cache, '__getitem__', fail)
+    assert cache.get(0) == 1
+    assert cache.get(1) is None
+
+
+def test_cache_get_lru() -> None:
+    '''get() MUST mark the entry it finds as the most recently used.'''
+    cache = Cache[int, int](maxsize=2)
+    cache[0] = 1
+    cache[1] = 2
+
+    assert cache.get(0) == 1
+
+    cache[2] = 3
+
+    assert 0 in cache
+    assert 1 not in cache
+
 def test_cache_lru() -> None:
     '''Test LRU behavior of Cache objects.'''
     cache = Cache[int, int](maxsize=4)
