@@ -166,14 +166,13 @@ def load_database(
     mem_entries: int | None = None,
     disk_cache: DiskCache | None = None,
     executor: Executor | None = None,
+    executor_factory: Callable[[], Executor | None] | None = None,
     progress: Callable[[int, int], None] | None = None,
 ) -> DatabaseCollection:
     '''Load a collection of RDB files from the local libretro database directory.
 
-       `mem_entries`, `disk_cache`, `executor`, and `progress` are passed on to
-       frit.dat.collection.DatabaseCollection.scan(), so with a disk cache,
-       the databases that are not cached yet are parsed and cached in
-       parallel as tasks of `executor`.'''
+       The cache, executor, and progress options are passed on to
+       frit.dat.collection.DatabaseCollection.scan().'''
     if not LIBRETRO_RDB_AVAILABLE:
         raise LibretroFetchError('The libretro RDB format requires the msgpack package from the `libretro` extra.')
     if not local_db.is_dir():
@@ -186,6 +185,7 @@ def load_database(
         mem_entries=mem_entries,
         disk_cache=disk_cache,
         executor=executor,
+        executor_factory=executor_factory,
         progress=progress,
     )
 

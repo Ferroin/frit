@@ -21,7 +21,7 @@ lazy from frit.dat.formats.frit_cache import HEADER, write_cache
 lazy from frit.dat.match import MatchKind, MatchSubject
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
+    from collections.abc import Callable, Collection, Iterator, Mapping
     from concurrent.futures import Executor, Future
     from pathlib import Path
     from typing import Self
@@ -260,6 +260,54 @@ def test_scan_submits_only_uncached(test_format: type[FileDatabase], tmp_path: P
         os.utime(root / 'b.testdb', ns=(0, 1))
         assert [database.name for database in DatabaseCollection.scan(root, disk_cache=cache, executor=pool)] == ['A', 'B2', 'D', 'E', 'C']
         assert submitted == [root / 'b.testdb']
+
+
+def test_scan_reuses_builtin_detection(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Warm scans MUST reuse unchanged probes but still find replaced and added files.'''
+    root = tmp_path / 'dats'
+    root.mkdir()
+    plain, archive = root / 'a.dat', root / 'b.zip'
+
+    def xml(name: str) -> str:
+        return f'<?xml version="1.0"?>\n<datafile><header><name>{name}</name></header></datafile>'
+
+    plain.write_text(xml('Plain'))
+    with ZipFile(archive, 'w') as output:
+        output.writestr('nested/b.dat', xml('Archive'))
+    cache_path = tmp_path / 'cache'
+    assert [db.name for db in DatabaseCollection.scan(root, disk_cache=DiskCache(cache_path))] == ['Plain', 'Archive']
+
+    original = collection._detect
+    probed: list[Path] = []
+
+    def detect(
+        path: Path, skip: Collection[str], options: Mapping[str, object],
+    ) -> tuple[tuple[str, type[FileDatabase]], ...]:
+        probed.append(path)
+        return original(path, skip, options)
+
+    monkeypatch.setattr(collection, '_detect', detect)
+
+    def unexpected_executor() -> NoReturn:
+        raise AssertionError('A fully cached scan does not need an executor')
+
+    assert [db.name for db in DatabaseCollection.scan(
+        root, disk_cache=DiskCache(cache_path), executor_factory=unexpected_executor,
+    )] == ['Plain', 'Archive']
+    assert probed == []
+
+    added = root / 'c.dat'
+    added.write_text(xml('Added'))
+    with ZipFile(archive, 'w') as output:
+        output.writestr('nested/new.dat', xml('Replacement'))
+    os.utime(archive, ns=(0, 1))
+    assert [db.name for db in DatabaseCollection.scan(root, disk_cache=DiskCache(cache_path))] == ['Plain', 'Replacement', 'Added']
+    assert probed == [archive, added]
+
+    probed.clear()
+    assert not DatabaseCollection.scan(root, disk_cache=DiskCache(cache_path), skip_formats=('logiqx-xml',))
+    assert probed == [plain, archive, added]
+
 
 
 def test_scan_executor_ignored(test_format: type[FileDatabase], tmp_path: Path) -> None:

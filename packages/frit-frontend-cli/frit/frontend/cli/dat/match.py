@@ -154,7 +154,7 @@ def match(
                 strict=strict,
                 mem_entries=config.cache.dat.mem_entries,
                 disk_cache=dat_disk_cache(),
-                executor=get_executor() if datpath.is_dir() else None,
+                executor_factory=get_executor if datpath.is_dir() else None,
                 progress=progress,
             )
     except (FRITException, OSError, ValueError) as exc:

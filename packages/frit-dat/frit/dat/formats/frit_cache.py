@@ -12,16 +12,18 @@
      if the metadata does not name the database), `entries` (the number of
      entries), `chunk_size` (the largest number of entries in one chunk),
      and `source` (an object describing the database the cache was made
-     from, or null).
+     from, or null). New headers may also hold a `match` summary of file
+     sizes and whether the database has serial or whole-ROM identifiers.
+     If `inline_chunks` is true, the compressed chunks are in SQLite.
    - `index.sqlite`: An SQLite database holding the lookup tables used
      for matching, which locate entries by the hashes, identifiers, sizes,
      serial numbers, and names of their files, as described for
      write_index(). Its `application_id` is INDEX_APPLICATION_ID, and its
      `meta` table records FORMAT as `format`, so that it can be identified
-     on its own.
+     on its own. Inline chunks are stored as BLOBs in the `chunks` table.
    - `entries-NNNNN.json.zst`: Zstandard-compressed minified JSON arrays
      of entries, numbered from zero, each holding `chunk_size` entries
-     except for the last, which may hold fewer.
+     except for the last, which may hold fewer. Present for external chunks.
 
    Entries and metadata are stored as objects holding only the fields
    that do not have their default values, with enumerations stored as
@@ -33,8 +35,11 @@ import json
 import re
 
 from contextlib import closing, contextmanager
+from threading import Lock
 from typing import TYPE_CHECKING, cast, overload
+lazy import os
 lazy import sqlite3
+lazy import weakref
 
 lazy from base64 import b64decode, b64encode
 lazy from compression import zstd
@@ -42,12 +47,12 @@ lazy from pathlib import Path
 
 from frit.dat.base import FileDatabase, _DatabaseIndex, _MatchIndex
 from frit.dat.lru import LRUCache
-from frit.dat.match import MatchKind
+from frit.dat.match import IDENTIFIERS, MatchKind
 lazy from frit.core.types.format import InvalidFormat
 lazy from frit.dat.types import DatabaseEntry, DatabaseMetadata, DumpStatus, EntryItem, ItemKind, SupportStatus, info_mapping
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Iterator, Mapping, Sequence
+    from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
     from typing import Any, Final, Self
 
     from frit.core.types.file import ROBinary
@@ -81,6 +86,10 @@ _PROBE: Final = re.compile(rb'\A\s*\{\s*"format"\s*:\s*"' + re.escape(FORMAT.enc
 _TAG_BYTES: Final = '$bytes'
 _TAG_SET: Final = '$set'
 _TAG_MAP: Final = '$map'
+_MAX_HEADER_SIZES: Final = 512
+_MAX_IDLE_INDEXES: Final = 64
+
+type _MatchSummary = tuple[frozenset[int] | range, bool, bool]
 
 
 def chunk_name(number: int) -> str:
@@ -281,12 +290,14 @@ def _index_value(value: str) -> str | bytes:
     return bytes.fromhex(value) if _HEX.fullmatch(value) else value
 
 
-def write_index(index: _DatabaseIndex, path: Path, /) -> None:
+def write_index(index: _DatabaseIndex, path: Path, /, *, chunks: Iterable[tuple[int, bytes]] | None = None) -> None:
     '''Write the match lookup tables of a database to a new SQLite database at `path`.
 
        The database has the following tables, with the rows of each sorted
        by their keys:
 
+       - `chunks`: If supplied, compressed entry chunks as pairs of
+         zero-based `id` and a `data` BLOB.
        - `meta`: `key` and `value` pairs, with `format` set to FORMAT, and
          `unsized` set to 1 if any file is recorded without a size, and
          otherwise to 0.
@@ -328,6 +339,10 @@ def write_index(index: _DatabaseIndex, path: Path, /) -> None:
         db.executemany('INSERT INTO sizes VALUES (?)', ((size,) for size in sorted(index.sizes)))
         db.executemany('INSERT INTO serials VALUES (?, ?)', _rows(index.serials))
         db.executemany('INSERT INTO names VALUES (?, ?)', _rows(index.names))
+        if chunks is not None:
+            db.execute('CREATE TABLE chunks (id INTEGER PRIMARY KEY, data BLOB NOT NULL)')
+            db.executemany('INSERT INTO chunks VALUES (?, ?)', chunks)
+
         db.execute('COMMIT')
 
 
@@ -346,6 +361,7 @@ class _SQLiteIndex(_MatchIndex):
     __slots__ = (
         '__db',
         '__hash_ids',
+        '__hash_names',
         '__locations',
         '__names',
         '__serials',
@@ -353,9 +369,11 @@ class _SQLiteIndex(_MatchIndex):
         '__unsized',
     )
 
-    def __init__(self: Self, path: Path, /) -> None:
+    def __init__(self: Self, path: Path, /, *, reusable: bool = False) -> None:
         # The index is never changed once its cache is complete, so SQLite does not need to lock it or check for changes.
-        self.__db = sqlite3.connect(f'{path.absolute().as_uri()}?mode=ro&immutable=1', uri=True)
+        self.__db = sqlite3.connect(
+            f'{path.absolute().as_uri()}?mode=ro&immutable=1', uri=True, check_same_thread=not reusable,
+        )
 
         try:
             application_id = self.__db.execute('PRAGMA application_id').fetchone()[0]
@@ -366,6 +384,7 @@ class _SQLiteIndex(_MatchIndex):
 
             self.__unsized = bool(meta['unsized'])
             self.__hash_ids: dict[str, int] = dict(self.__db.execute('SELECT name, id FROM hash_names'))
+            self.__hash_names = frozenset(self.__hash_ids)
         except BaseException:
             self.__db.close()
             raise
@@ -379,9 +398,23 @@ class _SQLiteIndex(_MatchIndex):
         '''Close the connection to the index.'''
         self.__db.close()
 
+    def chunk(self: Self, number: int, /) -> bytes:
+        '''Read the compressed bytes of a chunk stored in the index.'''
+        row = self.__db.execute('SELECT data FROM chunks WHERE id = ?', (number,)).fetchone()
+        if row is None or not isinstance(row[0], bytes):
+            raise InvalidFormat(f'Missing or invalid DAT cache chunk {number}')
+        return row[0]
+
+    def reset(self: Self) -> None:
+        '''Discard lookups for the finished match before returning this connection to the pool.'''
+        self.__sizes.clear()
+        self.__locations.clear()
+        self.__serials.clear()
+        self.__names.clear()
+
     @property
     def hash_names(self: Self) -> frozenset[str]:
-        return frozenset(self.__hash_ids)
+        return self.__hash_names
 
     @property
     def unsized(self: Self) -> bool:
@@ -421,11 +454,65 @@ def _column(rows: Iterable[tuple[int]]) -> tuple[int, ...]:
     return tuple(row[0] for row in rows)
 
 
-def write_cache(database: ROMDatabase, directory: Path, /, *, source: Mapping[str, str | None] | None = None) -> Path:
+# A connection is checked out to at most one caller at a time. Keeping a fixed
+# number of idle readers avoids reserving one descriptor per DAT per thread.
+_IDLE_INDEXES: Final[dict[tuple[int, object], _SQLiteIndex]] = {}
+_IDLE_INDEXES_LOCK: Final = Lock()
+
+
+def _release_index(token: object, release: Callable[[], None]) -> None:
+    '''Close a database's idle index before releasing its disk-cache reader lock.'''
+    key = (os.getpid(), token)
+    with _IDLE_INDEXES_LOCK:
+        index = _IDLE_INDEXES.pop(key, None)
+
+    try:
+        if index is not None:
+            index.close()
+    finally:
+        release()
+
+
+def _match_summary(index: _DatabaseIndex) -> dict[str, object]:
+    '''Describe a match index without materializing a large size table in the header.'''
+    sizes = index.sizes
+    return {
+        'identifier': not index.hash_names.isdisjoint(IDENTIFIERS),
+        'serial': bool(index.serials),
+        'sizes': sorted(sizes) if not index.unsized and len(sizes) <= _MAX_HEADER_SIZES else None,
+        'size_range': (min(sizes), max(sizes)) if not index.unsized and len(sizes) > _MAX_HEADER_SIZES else None,
+    }
+
+
+def _read_match_summary(summary: object) -> _MatchSummary | None:
+    '''Return a usable optional summary, falling back to index lookups for earlier headers.'''
+    if not isinstance(summary, dict):
+        return None
+
+    identifier, serial = summary.get('identifier'), summary.get('serial')
+    if type(identifier) is not bool or type(serial) is not bool:
+        return None
+
+    sizes, bounds = summary.get('sizes'), summary.get('size_range')
+    if isinstance(sizes, list) and bounds is None and all(type(size) is int and size >= 0 for size in sizes):
+        return frozenset(sizes), identifier, serial
+    if sizes is None and isinstance(bounds, list) and len(bounds) == 2 and all(type(size) is int for size in bounds):
+        first, last = bounds
+        if 0 <= first <= last:
+            return range(first, last + 1), identifier, serial
+
+    return None
+
+
+def write_cache(
+    database: ROMDatabase, directory: Path, /, *, source: Mapping[str, str | None] | None = None, inline_chunks: bool = False,
+) -> Path:
     '''Write a cache of a database to a new directory, and return the path of its header.
 
        `source` is recorded in the header to describe the database the
-       cache was made from. Every entry of the database is read. The header
+       cache was made from. If `inline_chunks` is true, compressed chunks
+       are stored in the match index. Otherwise each is written as a file.
+       Every entry of the database is read. The header
        is written last, so a cache whose header is missing is incomplete.
 
        Raises ValueError if the database holds extra metadata that cannot
@@ -433,11 +520,17 @@ def write_cache(database: ROMDatabase, directory: Path, /, *, source: Mapping[st
     directory.mkdir(parents=True)
     entries = tuple(database)
 
-    for number, start in enumerate(range(0, len(entries), CHUNK_SIZE)):
-        data = _dump([encode_entry(entry) for entry in entries[start:start + CHUNK_SIZE]])
-        (directory / chunk_name(number)).write_bytes(zstd.compress(data, level=COMPRESSION_LEVEL))
+    def chunks() -> Iterator[tuple[int, bytes]]:
+        for number, start in enumerate(range(0, len(entries), CHUNK_SIZE)):
+            data = _dump([encode_entry(entry) for entry in entries[start:start + CHUNK_SIZE]])
+            yield number, zstd.compress(data, level=COMPRESSION_LEVEL)
 
-    write_index(_DatabaseIndex.build(entries), directory / INDEX)
+    if not inline_chunks:
+        for number, data in chunks():
+            (directory / chunk_name(number)).write_bytes(data)
+
+    index = _DatabaseIndex.build(entries)
+    write_index(index, directory / INDEX, chunks=chunks() if inline_chunks else None)
 
     header = directory / HEADER
     header.write_bytes(_dump({
@@ -447,6 +540,8 @@ def write_cache(database: ROMDatabase, directory: Path, /, *, source: Mapping[st
         'entries': len(entries),
         'chunk_size': CHUNK_SIZE,
         'source': None if source is None else dict(source),
+        'match': _match_summary(index),
+        'inline_chunks': inline_chunks,
     }))
 
     return header
@@ -481,6 +576,9 @@ class DATCache(
         '__chunk_size',
         '__chunks',
         '__count',
+        '__index_token',
+        '__inline_chunks',
+        '__match_summary',
         '__fallback',
         '__source',
         '__weakref__',
@@ -488,6 +586,7 @@ class DATCache(
 
     def __init__(self: Self, path: Path, /, *, mem_entries: int | None = DEFAULT_MEM_ENTRIES, **kwargs: Any) -> None:
         self.__chunks: LRUCache[int, tuple[DatabaseEntry, ...]] = LRUCache(mem_entries)
+        self.__index_token: object | None = None
         super().__init__(path, **kwargs)
 
     @classmethod
@@ -501,12 +600,16 @@ class DATCache(
             chunk_size = header['chunk_size']
             source = header['source']
             fallback = header.get('fallback_name')
+            inline_chunks = header.get('inline_chunks', False)
 
             if header['format'] != FORMAT or type(entries) is not int or type(chunk_size) is not int or entries < 0 or chunk_size < 1:
                 raise InvalidFormat(f'{self.path} is not a valid {FORMAT} header')
 
             if source is not None and not (isinstance(source, dict) and all(v is None or isinstance(v, str) for v in source.values())):
                 raise InvalidFormat(f'The source in {self.path} is not valid')
+
+            if type(inline_chunks) is not bool:
+                raise InvalidFormat(f'The chunk storage in {self.path} is not valid')
 
             metadata = decode_metadata(header['metadata'])
         except (AttributeError, KeyError, TypeError, ValueError) as exc:
@@ -516,6 +619,8 @@ class DATCache(
         self.__chunk_size: int = chunk_size
         self.__source = None if source is None else frozendict(source)
         self.__fallback = fallback if isinstance(fallback, str) else None
+        self.__match_summary = _read_match_summary(header.get('match'))
+        self.__inline_chunks = inline_chunks
         return metadata
 
     @property
@@ -534,17 +639,24 @@ class DATCache(
 
     @property
     def chunk_files(self: Self) -> tuple[Path, ...]:
-        '''The paths of the chunk files of the cache, in order.'''
+        '''The paths of external chunk files, in order, or an empty tuple for inline chunks.'''
+        if self.__inline_chunks:
+            return ()
         return tuple(self.path.parent / chunk_name(n) for n in range(chunk_count(len(self), self.chunk_size)))
 
-    def __read(self: Self, name: str) -> object:
-        try:
-            return json.loads(zstd.decompress((self.path.parent / name).read_bytes()))
-        except (zstd.ZstdError, ValueError) as exc:
-            raise InvalidFormat(f'{self.path.parent / name} is not a valid {FORMAT} file: {exc}') from exc
+    def __read_chunk(self: Self, number: int, index: _SQLiteIndex | None) -> bytes:
+        if not self.__inline_chunks:
+            return (self.path.parent / chunk_name(number)).read_bytes()
+        if index is not None:
+            return index.chunk(number)
+        with self._open_index() as reader:
+            return reader.chunk(number)
 
-    def __load_chunk(self: Self, number: int) -> tuple[DatabaseEntry, ...]:
-        data = self.__read(chunk_name(number))
+    def __load_chunk(self: Self, number: int, index: _SQLiteIndex | None = None) -> tuple[DatabaseEntry, ...]:
+        try:
+            data = json.loads(zstd.decompress(self.__read_chunk(number, index)))
+        except (zstd.ZstdError, ValueError) as exc:
+            raise InvalidFormat(f'{self.path.parent / chunk_name(number)} is not a valid {FORMAT} chunk: {exc}') from exc
         expected = min(self.chunk_size, len(self) - number * self.chunk_size)
 
         if not isinstance(data, list) or len(data) != expected:
@@ -555,8 +667,8 @@ class DATCache(
         except (AttributeError, KeyError, TypeError, ValueError) as exc:
             raise InvalidFormat(f'Chunk {number} of {self.path.parent} is not valid: {exc}') from exc
 
-    def __chunk(self: Self, number: int) -> tuple[DatabaseEntry, ...]:
-        return self.__chunks.get(number, lambda: self.__load_chunk(number))
+    def __chunk(self: Self, number: int, index: _SQLiteIndex | None = None) -> tuple[DatabaseEntry, ...]:
+        return self.__chunks.get(number, lambda: self.__load_chunk(number, index))
 
     def _entry(self: Self, index: int, /) -> DatabaseEntry:
         number, position = divmod(index, self.chunk_size)
@@ -584,8 +696,14 @@ class DATCache(
         return self._entry(index)
 
     def __iter__(self: Self) -> Iterator[DatabaseEntry]:
-        for number in range(chunk_count(len(self), self.chunk_size)):
-            yield from self.__chunk(number)
+        numbers = range(chunk_count(len(self), self.chunk_size))
+        if self.__inline_chunks and numbers:
+            with self._open_index() as index:
+                for number in numbers:
+                    yield from self.__chunk(number, index)
+        else:
+            for number in numbers:
+                yield from self.__chunk(number)
 
     def entries_named(self: Self, name: str) -> tuple[DatabaseEntry, ...]:
         return tuple(entry for entry in self if entry.name == name)
@@ -603,24 +721,52 @@ class DATCache(
     def _fallback_name(self: Self) -> str:
         return super()._fallback_name if self.__fallback is None else self.__fallback
 
+    def _retain_index(self: Self, release: Callable[[], None], /) -> None:
+        '''Allow reuse while the disk-cache directory is protected by a reader lock.
+
+           Called only by DiskCache, before it shares the instance with callers.
+           The cache directory remains immutable until `release` is called.'''
+        token = object()
+        weakref.finalize(self, _release_index, token, release)
+        self.__index_token = token
+
     @contextmanager
-    def _open_index(self: Self) -> Iterator[_MatchIndex]:
-        '''Open the match index of the cache, closing it at the end of the `with` block.
-
-           Lookups in the index are done as they are needed, so the index
-           is never loaded as a whole. Raises InvalidFormat if the index is
-           not valid.'''
-        try:
-            index = _SQLiteIndex(self.path.parent / INDEX)
-        except sqlite3.Error as exc:
-            raise InvalidFormat(f'The match index of {self.path.parent} is not valid: {exc}') from exc
+    def _open_index(self: Self) -> Iterator[_SQLiteIndex]:
+        '''Borrow an index for one match. Raise InvalidFormat if it is invalid.'''
+        token = self.__index_token
+        key = None if token is None else (os.getpid(), token)
+        index = None
+        if key is not None:
+            with _IDLE_INDEXES_LOCK:
+                index = _IDLE_INDEXES.pop(key, None)
 
         try:
+            if index is None:
+                index = _SQLiteIndex(self.path.parent / INDEX, reusable=key is not None)
             yield index
+            if key is not None:
+                index.reset()
+                with _IDLE_INDEXES_LOCK:
+                    if key not in _IDLE_INDEXES and len(_IDLE_INDEXES) < _MAX_IDLE_INDEXES:
+                        _IDLE_INDEXES[key] = index
+                        index = None
         except sqlite3.Error as exc:
             raise InvalidFormat(f'The match index of {self.path.parent} is not valid: {exc}') from exc
         finally:
-            index.close()
+            if index is not None:
+                index.close()
+
+    def _can_match(self: Self, subject: MatchSubject, minimum: MatchKind, /) -> bool:
+        '''Return False if the header rules out every permitted kind of match.'''
+        summary = self.__match_summary
+        if summary is None or minimum <= MatchKind.NAME:
+            return True
+
+        sizes, identifier, serial = summary
+        if minimum <= MatchKind.IDENTIFIER and (identifier or (serial and subject.serial is not None)):
+            return True
+
+        return any(view.size in sizes for view in subject.views)
 
     def match_subject(self: Self, subject: MatchSubject, /, *, minimum: MatchKind = MatchKind.IDENTIFIER) -> tuple[DatabaseMatch, ...]:
         '''Match a ROM as described for frit.dat.base.ROMDatabase.match_subject(), reading only the chunks that may match.
@@ -628,6 +774,10 @@ class DATCache(
            The entries that the match index shows may match are taken from
            the chunks already in memory first, and the remaining chunks are
            then read one at a time.'''
+        # Only use the summary for caches verified and held immutable by DiskCache.
+        if self.__index_token is not None and not self._can_match(subject, minimum):
+            return ()
+
         with self._open_index() as index:
             candidates = index.candidates(subject, minimum)
             by_chunk: dict[int, list[int]] = {}
@@ -639,7 +789,7 @@ class DATCache(
             found: dict[int, DatabaseEntry] = {}
 
             for number in order:
-                chunk = self.__chunk(number)
+                chunk = self.__chunk(number, index)
                 found.update((e, chunk[e % self.chunk_size]) for e in by_chunk[number])
 
             return self._match_entries(subject, minimum, index, found.__getitem__)

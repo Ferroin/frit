@@ -133,6 +133,18 @@ def test_index_lookup() -> None:
     assert index.files_for('not a hash') == ()
 
 
+def test_index_lookup_unordered_ranges() -> None:
+    '''Older indexes with ranges in arbitrary order MUST preserve the order of matching chunks.'''
+    index = SnapshotIndex(console=CONSOLE, created='x', files=(
+        IndexFile(name='a', first=MIDDLE, last=HIGH, count=1),
+        IndexFile(name='b', first=LOW, last=MIDDLE, count=1),
+    ))
+
+    assert index.files_for(MIDDLE) == (0, 1)
+    assert index.files_for(LOW) == (1,)
+
+
+
 def _modified(source: str, **changes: object) -> bytes:
     value = json.loads(source)
 

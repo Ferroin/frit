@@ -19,7 +19,7 @@ lazy from frit.dat.collection import DatabaseCollection
 lazy from frit.dat.diskcache import DIR_LOCK_SUFFIX, INDEX_FILE, CacheStats, DiskCache, PruneResult, source_file
 lazy from frit.dat.formats import bizhawk_gamedb
 lazy from frit.dat.formats.bizhawk_gamedb import BizHawkGameDB
-lazy from frit.dat.formats.frit_cache import HEADER, INDEX, DATCache, chunk_name
+lazy from frit.dat.formats.frit_cache import HEADER, INDEX, DATCache
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -412,7 +412,7 @@ def test_prune(test_format: type[FileDatabase], tmp_path: Path) -> None:
     (tmp_path / 'cache' / INDEX_FILE).write_text(json.dumps({'version': 0, 'entries': entries}))
 
     dats[0].unlink()
-    (dirs[str(dats[1].absolute())] / chunk_name(0)).unlink()
+    (dirs[str(dats[1].absolute())] / HEADER).unlink()
     (dirs[str(dats[2].absolute())] / INDEX).unlink()
     size = cache.stat().size
 
@@ -456,7 +456,7 @@ def test_put_without_verify(test_format: type[FileDatabase], tmp_path: Path) -> 
 
     dirs = {cast('str', e['path']): tmp_path / 'cache' / cast('str', e['dir']) for e in _index(tmp_path / 'cache')}
     dats[1].unlink()
-    (dirs[str(dats[2].absolute())] / chunk_name(0)).unlink()
+    (dirs[str(dats[2].absolute())] / HEADER).unlink()
     result = cache.put(test_format(dats[3]), verify=False)
     assert result.prune == PruneResult(removed=1, freed=result.prune.freed, evicted=1)
     assert [e['path'] for e in _index(tmp_path / 'cache')] == [str(p.absolute()) for p in dats[1:]]

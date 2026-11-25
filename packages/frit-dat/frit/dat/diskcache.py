@@ -31,6 +31,10 @@
      frit.core.util.path_fingerprint(), or null if no such path existed.
      It is left out for databases read from a single file.
 
+   An optional detection manifest records successful probes from the last
+   directory scan. It is keyed by the scan options and built-in format
+   implementations and can be discarded independently of the index.
+
    The index may also have `pending`, a list of the names of subdirectories
    that are no longer used, but that could not be deleted yet, as they were
    being read.
@@ -74,7 +78,6 @@ lazy import os
 lazy import shutil
 lazy import time
 lazy import uuid
-lazy import weakref
 
 lazy from pathlib import Path
 lazy from threading import Lock
@@ -86,7 +89,7 @@ lazy from frit.core.types.exceptions import FRITException
 lazy from frit.core.util import path_fingerprint
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Collection, Iterable, Iterator, Sequence
+    from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
     from typing import Final, Self
 
     from frit.core.util import PathDependency, PathFingerprint
@@ -98,6 +101,8 @@ _LOGGER: Final = logging.getLogger(__name__)
 
 # Libretro RDB caches written before revision 1 may substitute a missing name or ROM name.
 _FORMAT_REVISIONS: Final = frozendict({'libretro-rdb': 1})
+
+_DETECTION_FILE: Final = '.detection.json'
 
 INDEX_FILE: Final = 'index.json'
 '''The name of the index of a disk cache.'''
@@ -254,6 +259,8 @@ def _complete(directory: Path) -> bool:
     try:
         header = json.loads((directory / HEADER).read_bytes())
         count = chunk_count(int(header['entries']), int(header['chunk_size']))
+        if header.get('inline_chunks') is True:
+            return (directory / INDEX).is_file()
 
         with os.scandir(directory) as listing:
             files = {entry.name for entry in listing if entry.is_file()}
@@ -364,11 +371,12 @@ class DiskCache:
 
             with FileLock(self.__directory / LOCK_FILE):
                 index = self.__read_index()
-                before = index.dump()
+                before_entries = [entry.copy() for entry in index.entries]
+                before_pending = index.pending.copy()
                 index.pending[:] = [name for name in index.pending if not _delete_dir(self.__directory / name)]
                 yield index
 
-                if index.dump() != before:
+                if index.entries != before_entries or index.pending != before_pending:
                     self.__write_index(index)
 
     def __read_index(self: Self) -> _Index:
@@ -392,9 +400,34 @@ class DiskCache:
         )
 
     def __write_index(self: Self, index: _Index) -> None:
-        tmp = self.__directory / f'.{INDEX_FILE}.{uuid.uuid4().hex}'
-        tmp.write_text(index.dump(), encoding='utf-8')
-        os.replace(tmp, self.__directory / INDEX_FILE)
+        self.__replace(INDEX_FILE, index.dump())
+
+    def __replace(self: Self, name: str, data: str, /) -> None:
+        tmp = self.__directory / f'{name}.{uuid.uuid4().hex}.tmp'
+        try:
+            tmp.write_text(data, encoding='utf-8')
+            os.replace(tmp, self.__directory / name)
+        finally:
+            tmp.unlink(missing_ok=True)
+
+    def _read_detection_manifest(self: Self, key: str, /) -> dict[str, object]:
+        '''Read the most recent detection manifest if it was written for this scan.'''
+        try:
+            data = json.loads((self.__directory / _DETECTION_FILE).read_bytes())
+        except (OSError, ValueError):
+            return {}
+
+        if not isinstance(data, dict) or data.get('key') != key or not isinstance(data.get('files'), dict):
+            return {}
+
+        return cast('dict[str, object]', data['files'])
+
+    def _write_detection_manifest(self: Self, key: str, files: Mapping[str, object], /) -> None:
+        '''Atomically replace the detection manifest. Only the most recent scan is kept.'''
+        with _DIR_LOCKS.hold(self.__directory.resolve()):
+            self.__directory.mkdir(parents=True, exist_ok=True)
+            with FileLock(self.__directory / LOCK_FILE):
+                self.__replace(_DETECTION_FILE, json.dumps({'files': files, 'key': key}, separators=(',', ':')))
 
     def __remove(self: Self, index: _Index, remove: Collection[int]) -> PruneResult:
         '''Remove the entries at the given positions from the index and delete their directories.
@@ -511,7 +544,9 @@ class DiskCache:
            by other users of the disk cache at any time.'''
         return self.__lookup_many(((path, fmt),), lock=False)[0][0]
 
-    def __lookup_many(self: Self, keys: Sequence[tuple[Path, str]], /, *, lock: bool) -> list[tuple[Path | None, FileLock | None]]:
+    def __lookup_many(
+        self: Self, keys: Sequence[tuple[Path, str]], /, *, lock: bool, touch: bool = False,
+    ) -> list[tuple[Path | None, FileLock | None]]:
         '''Look up caches as described for lookup(), with the index locked once.
 
            If `lock` is True, shared locks on the directories of the caches
@@ -531,10 +566,10 @@ class DiskCache:
         if not wanted:
             return ret
 
-        with self.__locked() as index:
-            outdated = []
+        try:
+            with self.__locked() as index:
+                outdated = []
 
-            try:
                 for n, entry in enumerate(index.entries):
                     key = (entry['path'], entry['format'])
                     found = wanted.pop(key, None)
@@ -553,8 +588,12 @@ class DiskCache:
                         outdated.append(n)
                         continue
 
-                    with self.__reads_lock:
-                        self.__reads[(*key, entry['dir'])] = time.time()
+                    when = time.time()
+                    if touch:
+                        entry['read'] = max(entry['read'], when)
+                    else:
+                        with self.__reads_lock:
+                            self.__reads[(*key, entry['dir'])] = when
 
                     for position in positions:
                         reader = None
@@ -567,11 +606,10 @@ class DiskCache:
 
                     if not wanted:
                         break
-            except BaseException:
-                _release(reader for _, reader in ret)
-                raise
-
-            self.__remove(index, outdated)
+                self.__remove(index, outdated)
+        except BaseException:
+            _release(reader for _, reader in ret)
+            raise
 
         return ret
 
@@ -580,6 +618,7 @@ class DiskCache:
         targets: Sequence[tuple[Path, type[FileDatabase]]],
         /, *,
         mem_entries: int | None = DEFAULT_MEM_ENTRIES,
+        touch: bool = False,
     ) -> dict[int, DATCache]:
         '''Load the databases at `targets`, pairs of paths and formats, that are in the cache, with the index locked once.
 
@@ -589,11 +628,12 @@ class DiskCache:
            databases in the frit DAT cache format and databases that are not
            on the filesystem, which are never cached. Outdated entries are
            removed as described for lookup(), and failures to use the cache
-           are logged and otherwise ignored.'''
+           are logged and otherwise ignored. If `touch` is true, times of
+           use are written during the lookup instead of waiting for flush().'''
         positions = [n for n, (_, fmt) in enumerate(targets) if not issubclass(fmt, DATCache)]
 
         try:
-            found = self.__lookup_many(tuple((targets[n][0], targets[n][1].META.id) for n in positions), lock=True)
+            found = self.__lookup_many(tuple((targets[n][0], targets[n][1].META.id) for n in positions), lock=True, touch=touch)
         except OSError as exc:
             _LOGGER.warning(f'Could not read the DAT cache in {self.__directory}: {exc}')
             return {}
@@ -614,7 +654,11 @@ class DiskCache:
                 raise
             else:
                 # The directory is kept until the database is no longer used.
-                weakref.finalize(dat, reader.release)
+                try:
+                    dat._retain_index(reader.release)
+                except BaseException:
+                    _release(remaining for _, remaining in found[i:])
+                    raise
                 ret[n] = dat
 
         return ret
@@ -637,7 +681,7 @@ class DiskCache:
         source_mtime = source.stat().st_mtime_ns
 
         try:
-            header = write_cache(database, directory, source={'path': key[0], 'format': key[1]})
+            header = write_cache(database, directory, source={'path': key[0], 'format': key[1]}, inline_chunks=True)
             dependencies = [_dependency(x) for x in database.dependencies]
         except BaseException:
             shutil.rmtree(directory, ignore_errors=True)

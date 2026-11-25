@@ -45,12 +45,13 @@
 import logging
 import re
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 lazy import json
 lazy import os
 lazy import uuid
 
+lazy from bisect import bisect_left, bisect_right
 lazy from compression import zstd
 lazy from datetime import UTC, datetime
 lazy from hashlib import sha256
@@ -134,6 +135,17 @@ class SnapshotIndex:
     console: Console
     created: str
     files: tuple[IndexFile, ...]
+    _ordered_ranges: bool = field(init=False, repr=False, compare=False)
+
+    def __post_init__(self: Self) -> None:
+        ordered = all(
+            _MD5.fullmatch(file.first) and _MD5.fullmatch(file.last) and file.first <= file.last
+            for file in self.files
+        ) and all(
+            before.first <= after.first and before.last <= after.last
+            for before, after in zip(self.files, self.files[1:])
+        )
+        object.__setattr__(self, '_ordered_ranges', ordered)
 
     @property
     def count(self: Self) -> int:
@@ -145,7 +157,12 @@ class SnapshotIndex:
         if not _MD5.fullmatch(md5):
             return ()
 
-        return tuple(i for i, file in enumerate(self.files) if file.covers(md5))
+        if not self._ordered_ranges:
+            return tuple(i for i, file in enumerate(self.files) if file.covers(md5))
+
+        first = bisect_left(self.files, md5, key=lambda file: file.last)
+        stop = bisect_right(self.files, md5, lo=first, key=lambda file: file.first)
+        return tuple(range(first, stop))
 
     def to_json(self: Self) -> bytes:
         return _dump({

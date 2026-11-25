@@ -90,7 +90,7 @@ def lookup(
                 skip_container_formats=exclude_container_formats,
                 mem_entries=config.cache.dat.mem_entries,
                 disk_cache=dat_disk_cache(),
-                executor=get_executor(),
+                executor_factory=get_executor,
                 progress=progress,
             )
         with processing_status('Querying libretro database'):

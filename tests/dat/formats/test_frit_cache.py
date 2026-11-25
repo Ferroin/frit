@@ -21,6 +21,7 @@ import pytest
 from frit.dat.registry import DATABASE_REGISTRY
 lazy from frit.core.formats.sega.sms import SMSModern
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
+lazy from frit.dat.diskcache import DiskCache
 lazy from frit.dat.formats import frit_cache
 lazy from frit.dat.formats.frit_cache import (
     FORMAT,
@@ -123,6 +124,11 @@ def test_round_trip(test_format: type[FileDatabase], get_test_data: Callable[[st
     assert cache.source == {'path': '/x/db.testdb', 'format': 'frit-test-db'}
     assert cache.info['source'] == {'path': '/x/db.testdb', 'format': 'frit-test-db'}
     assert cache.info['entries'] == 7
+
+    older_header = json.loads(header.read_bytes())
+    del older_header['inline_chunks'], older_header['match']
+    header.write_text(json.dumps(older_header))
+    assert tuple(DATCache(header)) == tuple(database)
 
     with pytest.raises(IndexError):
         cache[7]
@@ -325,6 +331,72 @@ def test_match(test_format: type[FileDatabase], get_test_data: Callable[[str], P
     assert all(match.database is cache for match in cache.match(rom))
 
 
+def test_disk_cache_inline_chunks(
+    test_format: type[FileDatabase], get_test_data: Callable[[str], Path], tmp_path: Path, small_chunks: int,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''Inline chunks MUST match the source, and the index MUST be reused across calls and threads.'''
+    import sqlite3
+
+    from concurrent.futures import ThreadPoolExecutor
+    from unittest.mock import Mock
+
+    rom, data = _rom(get_test_data, tmp_path)
+    database = _database(test_format, tmp_path, data)
+    disk = DiskCache(tmp_path / 'cache')
+    header = disk.store(database)
+    assert {path.name for path in header.parent.iterdir()} == {HEADER, INDEX}
+
+    cache = disk.load_cached(((database.path, test_format),))[0]
+    assert cache.chunk_files == ()
+    assert tuple(cache) == tuple(database)
+    assert cache[2] == database[2]
+
+    connect = Mock(wraps=sqlite3.connect)
+    monkeypatch.setattr(sqlite3, 'connect', connect)
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        for minimum in MatchKind:
+            matches = executor.submit(cache.match, rom, minimum=minimum).result()
+            assert _summary(matches) == _summary(database.match(rom, minimum=minimum))
+    connect.assert_not_called()
+
+
+def test_match_size_prefilter(
+    test_format: type[FileDatabase], get_test_data: Callable[[str], Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''A wrong size MUST skip the index only where it cannot hide a match.'''
+    import sqlite3
+
+    from unittest.mock import Mock
+
+    rom, data = _rom(get_test_data, tmp_path)
+    path = _write(tmp_path / 'sized.testdb', 'entry|game|||', f'item|game.sms|{len(data) + 1}|crc32={_hashes(data)["crc32"]}|||')
+    disk = DiskCache(tmp_path / 'cache')
+    disk.store(test_format(path))
+    cache = disk.load_cached(((path, test_format),))[0]
+    connect = Mock(wraps=sqlite3.connect)
+    monkeypatch.setattr(sqlite3, 'connect', connect)
+
+    assert cache.match(rom, minimum=MatchKind.IDENTIFIER) == ()
+    connect.assert_not_called()
+    assert [match.kind for match in cache.match(rom, minimum=MatchKind.NAME)] == [MatchKind.NAME]
+    connect.assert_called_once()
+
+    class SerialSubject(MatchSubject):
+        __slots__ = ()
+
+        @property
+        def serial(self: SerialSubject) -> str:
+            return 'SERIAL'
+
+    serial = _write(tmp_path / 'serial.testdb', 'entry|Serial match||SERIAL|', 'item|wrong-size.bin|1|crc32=00000000|||')
+    disk.store(test_format(serial))
+    serial_cache = disk.load_cached(((serial, test_format),))[0]
+    subject = SerialSubject(rom)
+    assert [match.kind for match in serial_cache.match_subject(subject)] == [MatchKind.IDENTIFIER]
+    assert serial_cache.match_subject(subject, minimum=MatchKind.PARTIAL) == ()
+
+
 def test_match_reads_only_candidates(test_format: type[FileDatabase], get_test_data: Callable[[str], Path], tmp_path: Path,
                                      small_chunks: int, monkeypatch: pytest.MonkeyPatch) -> None:
     '''Matching MUST use chunks already in memory first, and MUST only read the chunks holding entries that may match.'''
@@ -333,9 +405,9 @@ def test_match_reads_only_candidates(test_format: type[FileDatabase], get_test_d
     read: list[str] = []
     original = getattr(DATCache, '_DATCache__load_chunk')
 
-    def counted(self: DATCache, number: int) -> object:
+    def counted(self: DATCache, number: int, index: object = None) -> object:
         read.append(chunk_name(number))
-        return original(self, number)
+        return original(self, number, index)
 
     monkeypatch.setattr(DATCache, '_DATCache__load_chunk', counted)
     cache[5]

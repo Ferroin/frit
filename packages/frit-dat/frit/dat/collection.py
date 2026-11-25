@@ -10,12 +10,20 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from threading import Lock
 from typing import TYPE_CHECKING, overload
+lazy import json
+lazy import os
+lazy import sys
+
 lazy from concurrent.futures import as_completed
-lazy from pathlib import Path
+lazy from hashlib import sha256
+lazy from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from frit.core.types.info import ObjectInfo
 lazy from frit.core.file.node import Archive, get_node
+lazy from frit.core.registry import CONTAINER_REGISTRY
 lazy from frit.core.types.exceptions import FRITException
+lazy from frit.core.util import path_fingerprint, record_path_dependency, track_path_dependencies
+lazy from frit.core.version import VERSION
 
 from .match import DatabaseMatch, MatchKind, MatchSubject, ROMMatcher
 lazy from .diskcache import DiskCache, source_file
@@ -28,7 +36,9 @@ if TYPE_CHECKING:
     from concurrent.futures import Executor, Future
     from typing import Any, Final, Self
 
+    from frit.core.file.node import Container
     from frit.core.types.info import InfoDict
+    from frit.core.util import PathDependency, PathFingerprint
 
     from .base import FileDatabase, ROMDatabase
     from .diskcache import StoreResult
@@ -94,6 +104,7 @@ class DatabaseCollection(ROMMatcher, ObjectInfo, Sequence['ROMDatabase']):
         mem_entries: int | None = None,
         disk_cache: DiskCache | None = None,
         executor: Executor | None = None,
+        executor_factory: Callable[[], Executor | None] | None = None,
         progress: Callable[[int, int], None] | None = None,
     ) -> DatabaseCollection:
         '''Load all of the recognized ROM databases in a directory, archive, or file.
@@ -118,7 +129,8 @@ class DatabaseCollection(ROMMatcher, ObjectInfo, Sequence['ROMDatabase']):
 
            If `disk_cache` is given, databases loaded from the filesystem
            are loaded through it as described for
-           frit.dat.diskcache.DiskCache.load(). If `path` is a directory
+           frit.dat.diskcache.DiskCache.load(). Built-in probe results may
+           also be reused for unchanged files. If `path` is a directory
            holding more of them than the disk cache keeps, a warning is
            logged, once for each directory and disk cache in a process.
 
@@ -131,8 +143,10 @@ class DatabaseCollection(ROMMatcher, ObjectInfo, Sequence['ROMDatabase']):
            submitted to the executor when every database is already cached.
            With a process pool, its worker processes MUST have the same
            formats registered, such as by loading the same plugins.
-           `executor` is ignored otherwise, as loaded databases can only be
-           passed on through the disk cache.
+           When no `executor` is given, `executor_factory` may supply it.
+           The factory is called only if there are cacheable misses and
+           the disk cache is enabled. Without a disk cache, loaded databases
+           cannot be passed back from the workers.
 
            If given, `progress` receives the number of databases processed
            and the total detected. It is called in the scanning thread,
@@ -147,7 +161,7 @@ class DatabaseCollection(ROMMatcher, ObjectInfo, Sequence['ROMDatabase']):
         databases: list[ROMDatabase] = []
         errors: list[ScanError] = []
         entry_cache: LRUCache[FileDatabase, tuple[DatabaseEntry, ...]] | None = None if mem_entries is None else LRUCache(mem_entries)
-        found = tuple(_iter_detected(path, recursive, skip_container_formats, detect))
+        found = tuple(_iter_detected(path, recursive, skip_container_formats, detect, disk_cache))
         loaded: dict[int, FileDatabase] = {}
         failed: dict[int, Exception] = {}
         cacheable = 0
@@ -164,13 +178,19 @@ class DatabaseCollection(ROMMatcher, ObjectInfo, Sequence['ROMDatabase']):
         advance(0)
 
         if disk_cache is not None:
-            loaded.update(disk_cache.load_cached(found, mem_entries=mem_entries))
+            loaded.update(disk_cache.load_cached(found, mem_entries=mem_entries, touch=True))
             if progress is not None and loaded:
                 processed.update(loaded)
                 advance(len(loaded))
 
-            if executor is not None and disk_cache.max_entries > 0:
-                missing = [n for n, (target, fmt) in enumerate(found) if n not in loaded and _cacheable(target, fmt)]
+            missing = [
+                n for n, (target, fmt) in enumerate(found) if n not in loaded and _cacheable(target, fmt)
+            ] if disk_cache.max_entries > 0 and (executor is not None or executor_factory is not None) else []
+
+            if missing and executor is None and executor_factory is not None:
+                executor = executor_factory()
+
+            if missing and executor is not None:
                 stored = _store_in_parallel(
                     [found[n] for n in missing], disk_cache, skip_container_formats, executor,
                     strict=strict, mem_entries=mem_entries, advance=advance if progress is not None else None,
@@ -179,7 +199,7 @@ class DatabaseCollection(ROMMatcher, ObjectInfo, Sequence['ROMDatabase']):
                     processed.update(missing)
                 failed.update((missing[i], error) for i, error in stored.items() if error is not None)
                 done = [n for i, n in enumerate(missing) if stored[i] is None]
-                reloaded = disk_cache.load_cached([found[n] for n in done], mem_entries=mem_entries)
+                reloaded = disk_cache.load_cached([found[n] for n in done], mem_entries=mem_entries, touch=True)
                 loaded.update((done[i], database) for i, database in reloaded.items())
 
         for n, (target, fmt) in enumerate(found):
@@ -290,22 +310,162 @@ def _files(path: Path, recursive: bool) -> Iterator[Path]:
             yield child
 
 
+def _detection_key(
+    path: Path,
+    recursive: bool,
+    detect: Mapping[str, Any],
+    dat_formats: Mapping[str, type[FileDatabase]],
+    containers: Mapping[str, type[Container]],
+) -> str | None:
+    '''Key results from built-in format probes and their current selection options.
+
+       Plugins can read arbitrary configuration and files while probing.
+       Bypass the persistent manifest when any external format is active.
+       Fingerprint the built-in implementations as well as the release so
+       probes changed in an editable installation invalidate old results.'''
+    registries = (
+        (dat_formats, DATABASE_REGISTRY.aliases, 'frit.dat.formats.'),
+        (containers, CONTAINER_REGISTRY.aliases, 'frit.core.file.container.'),
+    )
+    modules = {__name__, 'frit.dat.registry', 'frit.dat.base', 'frit.core.file', 'frit.core.file.node', 'frit.core.types.format'}
+    selections = []
+    for formats, aliases, prefix in registries:
+        if any(not fmt.__module__.startswith(prefix) for fmt in formats.values()):
+            return None
+
+        modules.update(fmt.__module__ for fmt in formats.values())
+        selections.append((
+            tuple((name, fmt.__module__, fmt.__qualname__) for name, fmt in formats.items()),
+            sorted(aliases.items()),
+        ))
+
+    revisions = []
+    for name in sorted(modules):
+        origin = getattr(sys.modules.get(name), '__file__', None)
+        if origin is None:
+            return None
+        fingerprint = path_fingerprint(Path(origin))
+        if fingerprint is None:
+            return None
+        revisions.append(tuple(str(part) for part in fingerprint))
+
+    options = (
+        tuple(detect['formats']),
+        sorted(detect['skip_formats']),
+        sorted(detect['skip_container_formats']),
+        detect['ignore_extensions'],
+    )
+    key = json.dumps((VERSION, sys.version, sys.prefix, str(path.absolute()), recursive, selections, revisions, options))
+    return sha256(key.encode()).hexdigest()
+
+
+def _safe_member(name: str, /) -> bool:
+    '''Check that a member path read from disk cannot escape the archive.'''
+    if not name:
+        return True
+    posix, windows = PurePosixPath(name), PureWindowsPath(name)
+    return (
+        bool(posix.parts) and bool(windows.parts) and not windows.anchor and not posix.anchor
+        and '..' not in posix.parts and '..' not in windows.parts and '\x00' not in name
+    )
+
+
+def _restore_detection(
+    saved: object,
+    state: tuple[int, int, int, int, int],
+    formats: Mapping[str, type[FileDatabase]],
+) -> tuple[tuple[str, type[FileDatabase]], ...] | None:
+    '''Restore a checked manifest result for an unchanged file.'''
+    if not isinstance(saved, list) or len(saved) != 2 or saved[0] != list(state) or not isinstance(saved[1], list):
+        return None
+
+    found = []
+    for entry in saved[1]:
+        if not isinstance(entry, list) or len(entry) != 2:
+            return None
+        member, name = entry
+        if not isinstance(member, str) or not isinstance(name, str) or name not in formats or not _safe_member(member):
+            return None
+        found.append((member, formats[name]))
+    return tuple(found) or None
+
+
 def _iter_detected(
     path: Path,
     recursive: bool,
     skip_container_formats: Collection[str],
     detect: Mapping[str, Any],
+    disk_cache: DiskCache | None = None,
 ) -> Iterator[tuple[Path, type[FileDatabase]]]:
     '''Yield `(target, format)` pairs for every detected ROM database under `path`.'''
+    key = None
+    generations = None
+    formats: Mapping[str, type[FileDatabase]] = frozendict()
+    if disk_cache is not None and disk_cache.max_entries > 0 and path.is_dir():
+        formats = DATABASE_REGISTRY.formats
+        # Resolve lazy plugins before observing the registry generations.
+        containers = CONTAINER_REGISTRY.formats
+        generations = DATABASE_REGISTRY.generation, CONTAINER_REGISTRY.generation
+        key = _detection_key(path, recursive, detect, formats, containers)
+        if generations != (DATABASE_REGISTRY.generation, CONTAINER_REGISTRY.generation):
+            key = None
+
+    previous = disk_cache._read_detection_manifest(key) if disk_cache is not None and key is not None else {}
+    current: dict[str, object] = {}
     for file in _files(path, recursive):
-        try:
-            found = _detect(file, skip_container_formats, detect)
-        except (FRITException, OSError, ValueError) as exc:
-            _LOGGER.debug(f'Could not check {file} for ROM databases: {exc}')
-            continue
+        absolute = file.absolute()
+        fingerprint = path_fingerprint(absolute) if key is not None else None
+        if fingerprint is not None and (fingerprint[0] != absolute or not os.access(absolute, os.R_OK)):
+            fingerprint = None
+
+        saved = previous.get(str(absolute))
+        found = None if fingerprint is None else _restore_detection(saved, fingerprint[1:], formats)
+        if found is not None:
+            record_path_dependency(absolute, fingerprint)
+            current[str(absolute)] = saved
+        else:
+            dependencies: Iterable[PathDependency]
+            try:
+                if fingerprint is None:
+                    dependencies = ()
+                    found = _detect(file, skip_container_formats, detect)
+                else:
+                    with track_path_dependencies() as recorded:
+                        found = _detect(file, skip_container_formats, detect)
+                    dependencies = tuple(recorded)
+            except (FRITException, OSError, ValueError) as exc:
+                _LOGGER.debug(f'Could not check {file} for ROM databases: {exc}')
+                continue
+
+            if (
+                fingerprint is not None and found and path_fingerprint(absolute) == fingerprint
+                and all(_covered_by_source(dependency, file, fingerprint) for dependency in dependencies)
+                and all(_safe_member(member) for member, _ in found)
+            ):
+                current[str(absolute)] = [list(fingerprint[1:]), [[member, fmt.META.id] for member, fmt in found]]
 
         for member, fmt in found:
             yield (file / member if member else file, fmt)
+
+    if (
+        disk_cache is not None and key is not None and current != previous
+        and generations == (DATABASE_REGISTRY.generation, CONTAINER_REGISTRY.generation)
+    ):
+        try:
+            disk_cache._write_detection_manifest(key, current)
+        except OSError as exc:
+            _LOGGER.debug(f'Could not cache DAT detection results in {disk_cache.directory}: {exc}')
+
+
+def _covered_by_source(
+    dependency: PathDependency, file: Path, fingerprint: PathFingerprint, /,
+) -> bool:
+    '''Whether a probe depends only on the source or a virtual member of that source.'''
+    path, state = dependency
+    return (
+        state is not None and fingerprint is not None and path.absolute().is_relative_to(file.absolute())
+        and state[0].absolute() == fingerprint[0] and state[1:] == fingerprint[1:]
+    )
 
 
 def _cacheable(target: Path, fmt: type[FileDatabase]) -> bool:
