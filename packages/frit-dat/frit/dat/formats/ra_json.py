@@ -9,7 +9,6 @@
 
 import re
 
-from functools import cached_property
 from typing import TYPE_CHECKING, Any, overload
 lazy from bisect import bisect_right
 lazy from dataclasses import replace
@@ -54,7 +53,8 @@ class RetroAchievementsSnapshot(
        once, discarding the least recently used first. A `mem_entries` of
        None keeps every chunk that has been read. Matching a ROM by its
        RetroAchievements hash only reads the chunks whose range of hashes
-       covers it.
+       covers it. Entries are made from the chunks each time they are
+       needed, and are not kept.
 
        The metadata names the database after the console, and holds the
        `console_id` and the time the snapshot was `created` as extra
@@ -126,14 +126,21 @@ class RetroAchievementsSnapshot(
         if isinstance(index, slice):
             return tuple(self[i] for i in range(*index.indices(len(self))))
 
-        return game_entry(self.__record(index + len(self) if index < 0 else index).game)
+        return self._entry(index + len(self) if index < 0 else index)
 
     def __iter__(self: Self) -> Iterator[DatabaseEntry]:
         for number in range(len(self.__index.files)):
             yield from map(game_entry, (entry.game for entry in self.__chunk(number)))
 
-    @cached_property
+    def _entry(self: Self, index: int, /) -> DatabaseEntry:
+        return game_entry(self.__record(index).game)
+
+    def entries_named(self: Self, name: str) -> tuple[DatabaseEntry, ...]:
+        return tuple(entry for entry in self if entry.name == name)
+
+    @property
     def _entries(self: Self) -> tuple[DatabaseEntry, ...]:
+        '''Every entry of the snapshot. This reads every chunk, and the entries are not kept.'''
         return tuple(self)
 
     def _load_entries(self: Self, file: ROBinary) -> tuple[DatabaseEntry, ...]:

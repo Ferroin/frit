@@ -115,7 +115,7 @@ def test_load(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_mem_entries(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    '''At most `mem_entries` chunks MUST be kept in memory, discarding the least recently used first.'''
+    '''At most `mem_entries` chunks MUST be kept in memory, discarding the least recently used first, and entries MUST NOT be kept.'''
     directory = write_snapshot(_snapshot(filler=250), tmp_path)
     reads = _Reads(monkeypatch)
     database = RetroAchievementsSnapshot(directory / INDEX, mem_entries=2)
@@ -135,6 +135,14 @@ def test_mem_entries(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
     database[100]
     assert reads.names == [*names[:3], names[1]]
+
+    entries = database._entries
+    assert [entry.name for entry in entries] == [entry.name for entry in database]
+    assert database._entries is not entries
+    assert database.entries_named('Patched')[0].identifiers == {'game_id': '2'}
+    del reads.names[:]
+    database[0]
+    assert reads.names == names[:1]
 
     assert RetroAchievementsSnapshot(directory / INDEX, mem_entries=None).mem_entries is None
     assert RetroAchievementsSnapshot(directory / INDEX).mem_entries == 16
