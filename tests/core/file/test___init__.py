@@ -613,10 +613,16 @@ def opened_streams(data_file: Path, monkeypatch: pytest.MonkeyPatch) -> list[ROB
 
        Patch files given by path are opened through open_file() itself, and stay open in its cache, so their streams
        are not recorded.'''
+    import frit.core.file.patch.base as patch_base
+
     streams: list[ROBinaryFile] = []
     node_type = cast('type[FileBase]', type(export_module.get_node(data_file)))
     original_open = node_type.open
     original_temp = export_module.tempfile.SpooledCompressedTempFile
+    # Patches import SpooledCompressedTempFile lazily, so it is resolved here, before it is replaced below. Otherwise,
+    # if no patch had been created yet, they would bind the replacement for good, and record their own storage here
+    # and in every later use of this fixture.
+    assert patch_base.SpooledCompressedTempFile is original_temp
 
     def node_open(self: FileBase, mode: Literal['r']) -> ROBinaryFile:
         stream = original_open(self, mode)
