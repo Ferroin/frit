@@ -194,8 +194,11 @@ an Apple Partition Map.
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.img`
 
-Known dumps do not match the size of any raw Macintosh floppy disk image, so they are presumed to use a container such
-as Disk Copy 4.2. Real dumps are needed to confirm the container format and establish Pippin-specific detection.
+The only catalogued dump, MAME's 351,232-byte Atmark Adapter-A disk, matches neither a raw 400K, 800K, or 1440K
+Macintosh floppy image nor a Disk Copy 4.2 image (an 84-byte header followed by 512-byte sectors and optional 12-byte
+tags). Real dumps are needed to identify the container format and establish Pippin-specific detection.
+
+[MAME Pippin floppy software list](https://github.com/mamedev/mame/blob/954def46685cd0276671138fbd032036b1a771fb/hash/pippin_flop.xml)
 
 ### Atari 5200
 
@@ -308,11 +311,14 @@ Freely licensed samples: [colors.xex](https://raw.githubusercontent.com/atari800
 
 #### Atari 8-bit computer tokenized BASIC program
 
-- **Support Planned**: Actual ROMs Required
+- **Support Planned**: Yes
 - **File Extensions**: `.bas`
 
 Headerless Atari BASIC tokenized programs whose internal table pointers (LOMEM, VNTP, VVTP, STMTAB, STARP) are used for
-heuristic identification. Representative `.bas` files are needed to validate detection heuristics.
+heuristic identification.
+
+Freely licensed samples: [t7.bas](https://raw.githubusercontent.com/atari800/atari800/98cc2dc749867c9c7317a0271ba062a6c797f886/util/atari/t7.bas)
+(`GPL-2.0-or-later`, [license](https://github.com/atari800/atari800/blob/98cc2dc749867c9c7317a0271ba062a6c797f886/COPYING))
 
 ### Atari Jaguar
 
@@ -389,11 +395,17 @@ masks for copy-protected disks.
 
 #### Atari ST disk image in IPF format
 
-- **Support Planned**: Documentation Required
-- **File Extensions**: `.ipf`, `.ctr`
+- **Support Planned**: Yes
+- **File Extensions**: `.ipf`
 
-The Software Preservation Society has not published a complete specification of the IPF and CTRaw formats, and no freely
+IPF files start with a 12-byte `CAPS` record followed by a 96-byte `INFO` record whose four big-endian platform fields
+include `2` for Atari ST images; `IMGE` records describe each track and `DATA` records hold its block descriptors and
+encoded data. The Software Preservation Society has not published a specification, but a third-party description covers
+every record type. It does not describe CTRaw (`.ctr`) raw stream files, which are not covered by this entry. No freely
 licensed Atari ST IPF samples are available.
+
+[IPF documentation by Jean Louis-Guérin](https://www.kryoflux.com/download/ipf_documentation_v1.6.pdf),
+[MAME IPF reader](https://github.com/mamedev/mame/blob/0e882c0f2b4347476bbe35ccb8ca6aec1617cd05/src/lib/formats/ipf_dsk.cpp)
 
 #### Atari ST / TT / Falcon hard disk image
 
@@ -436,8 +448,11 @@ Freely licensed samples: [xbiostst.prg](https://raw.githubusercontent.com/hatari
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.pc2`
 
-Cartridge ROM dumps built on WonderSwan-derived hardware; real dumps are needed to establish header or content checks
-that distinguish them from ordinary WonderSwan cartridges.
+Cartridge ROM dumps built on WonderSwan-derived hardware that carry the standard 16-byte WonderSwan footer; no Pocket
+Challenge V2 identifier in it is documented. Real dumps are needed to establish header or content checks that
+distinguish them from ordinary WonderSwan cartridges.
+
+[WSdev ROM header documentation](https://ws.nesdev.org/wiki/ROM_header)
 
 ### Bandai Playdia
 
@@ -730,11 +745,16 @@ and packed track blocks.
 
 #### Commodore Amiga disk image in IPF format
 
-- **Support Planned**: Documentation Required
+- **Support Planned**: Yes
 - **File Extensions**: `.ipf`
 
-The Software Preservation Society has not published a complete specification of the IPF format, and no freely licensed
-Amiga IPF samples are available.
+IPF files start with a 12-byte `CAPS` record followed by a 96-byte `INFO` record whose four big-endian platform fields
+include `1` for Amiga images; `IMGE` records describe each track and `DATA` records hold its block descriptors and
+encoded data. The Software Preservation Society has not published a specification, but a third-party description covers
+every record type. No freely licensed Amiga IPF samples are available.
+
+[IPF documentation by Jean Louis-Guérin](https://www.kryoflux.com/download/ipf_documentation_v1.6.pdf),
+[MAME IPF reader](https://github.com/mamedev/mame/blob/0e882c0f2b4347476bbe35ccb8ca6aec1617cd05/src/lib/formats/ipf_dsk.cpp)
 
 #### Commodore Amiga disk image in FDI format
 
@@ -977,11 +997,16 @@ real ROMs to establish detection heuristics.
 
 #### Elektor TV Games Computer program in PGM format
 
-- **Support Planned**: Documentation Required
+- **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.pgm`
 
-Legacy WinArcadia program format for Signetics 2650 systems, deprecated in favor of Intel Hex, AOF, and raw `.bin`
-dumps. A complete specification of the `.pgm` binary layout and freely licensed sample files are still needed.
+Headerless memory image of 2,308 to 8,192 bytes in which each file offset is the matching address: byte `0x00` is
+`0x00`, bytes `0x01`–`0x02` hold a big-endian execution address within the file, program data occupies
+`0x08C0`–`0x15FF`, and files longer than `0x1FC0` bytes also carry PVI register values at `0x1F50`–`0x1FAF`. Detection
+rests on these weak constraints, and real `.pgm` files are needed to validate it; WinArcadia has dropped the format and
+no freely licensed samples were found.
+
+[MAME TV Games Computer quickload](https://github.com/mamedev/mame/blob/774a180df2b6ef9c53e48337792256817c50f768/src/mame/interton/vc4000.cpp)
 
 ### Epoch Super Cassette Vision
 
@@ -1110,11 +1135,16 @@ establish the layout.
 
 #### GamePark GP32 executable in FXE format
 
-- **Support Planned**: Documentation Required
+- **Support Planned**: Yes
 - **File Extensions**: `.fxe`
 
-ARM executable container carrying title, author, icon, and load metadata; a complete specification of the FXE header
-layout and freely licensed `.fxe` samples are still needed.
+Little-endian ARM executable container starting with `fxe` and a space (`66 78 65 20`), followed by the total file size,
+a 1,108-byte (`0x454`) info block size, a 32-byte title at `0x0C`, a 32-byte author at `0x2C`, 16 reserved bytes, and a
+32×32 8-bit icon at `0x5C`. The payload size and key length at `0x45C` and `0x460` precede the key, and the payload is
+XORed with the key after each key byte is inverted. No freely licensed `.fxe` samples were found.
+
+[b2fxec FXE header writer](https://github.com/devkitPro/gp32-tools/blob/2b34c7ad75597a680df244e250568b4b2aaae2b6/src/b2fxec/headers.h),
+[UnFxe FXE parser](https://github.com/devkitPro/gp32-tools/blob/2b34c7ad75597a680df244e250568b4b2aaae2b6/src/b2fxec/unfxe.cpp)
 
 #### GamePark GP32 firmware dump
 
@@ -1162,11 +1192,14 @@ dynamic and differencing images add a dynamic disk header and block allocation t
 
 #### MS-DOS batch script
 
-- **Support Planned**: Actual ROMs Required
+- **Support Planned**: Yes
 - **File Extensions**: `.bat`
 
-Plain text shared with other DOS-compatible command processors. Real scripts are needed to evaluate useful detection
-heuristics.
+Plain text shared with other DOS-compatible command processors; detection relies on the extension and text content.
+
+Freely licensed samples: [`BIN/HELP.BAT`, `BIN/SETLANG.BAT`, and `BIN/WELCOME.BAT` in the FreeDOS 1.3 FDHELPER
+package](https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/repositories/1.3/base/fdhelper.zip)
+(`GPL-2.0-or-later`, stated in `APPINFO/FDHELPER.LSM`)
 
 #### MS-DOS executable in MZ format
 
@@ -1178,11 +1211,15 @@ paragraphs, and initial CS:IP and SS:SP registers.
 
 #### MS-DOS program in COM format
 
-- **Support Planned**: Actual ROMs Required
+- **Support Planned**: Yes
 - **File Extensions**: `.com`
 
-Flat, headerless x86 machine code (up to 65,280 bytes) loaded at offset `0x0100`; representative programs are needed to
-evaluate detection heuristics.
+Flat, headerless x86 machine code (up to 65,280 bytes) loaded at offset `0x0100`; files with a `.com` extension that
+start with `MZ` are EXE programs instead.
+
+Freely licensed samples: [`BIN/MODE.COM` in the FreeDOS 1.3 MODE
+package](https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/repositories/1.3/base/mode.zip) (`GPL-2.0-only`,
+stated in `APPINFO/MODE.LSM`)
 
 ### Interton VC 4000
 
@@ -1594,10 +1631,14 @@ Freely licensed samples: [`locifm.tap` and `libdemo.tap` in the LOCI File Manage
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.mmi`
 
-Images bundle digital game data and analog media for Mega LD and LD-ROM². Real dumps of both variants are needed to
-verify the stream and side layouts.
+ZIP archives whose `MediaInfo.json` manifest gives the title, catalog ID, region, and system, and lists each disc side
+with its sequence, volume, and side numbers and the streams that hold its digital data and analog audio and video. ares
+accepts the `MegaLD`, `LD`, `MegaCD`, and `CD` system values but does not handle LD-ROM² images. Real dumps of both
+variants are needed to establish the system value and stream layout used for LD-ROM² discs.
 
-[ares LaserActive support](https://ares-emu.net/news/ares-v147-released)
+[ares LaserActive support](https://ares-emu.net/news/ares-v147-released),
+[ares MMI reader](https://github.com/ares-emulator/ares/blob/6b8a58cf4eb86be37a97551d87d4fc9284a92d17/nall/nall/decode/mmi.hpp),
+[ares Mega LD loader](https://github.com/ares-emulator/ares/blob/6b8a58cf4eb86be37a97551d87d4fc9284a92d17/mia/medium/mega-ld.cpp)
 
 ### RPG Maker 2000 / 2003
 
@@ -1688,9 +1729,12 @@ Headerless 64 KiB dumps of the VMU mask ROM. Real dumps are needed to establish 
 - **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.ss`
 
-Mednafen loads raw bootable cartridge images up to 48 MiB. Actual dumps are needed to establish detection rules.
+Mednafen loads raw bootable cartridge images up to 48 MiB and accepts any file with this extension; it uses a Saturn
+system ID (starting with `SEGA SEGASATURN` and followed by the standard security code) at the start of the image only to
+select the region, so images need not carry one. Actual dumps are needed to establish detection rules.
 
-[Mednafen Saturn documentation](https://mednafen.github.io/documentation/ss.html)
+[Mednafen Saturn documentation](https://mednafen.github.io/documentation/ss.html),
+[Mednafen Saturn loader](https://github.com/libretro-mirrors/mednafen-git/blob/f0ee9d595db68ad5247ba5ac6a8367fdced9c3fc/src/ss/ss.cpp#L1618)
 
 ### Sharp X1
 
@@ -1700,8 +1744,9 @@ Mednafen loads raw bootable cartridge images up to 48 MiB. Actual dumps are need
 - **File Extensions**: `.tap`
 
 The legacy header stores only a 4-byte little-endian sample rate, while the newer `TAPE` header stores a 17-byte title,
-write-protect flag, format flags, sample rate, bit count, and position. The speed-limited sampling mode (bit 0 of offset
-`0x1B`) still needs documentation, and no freely licensed samples are available.
+write-protect flag, format flags, sample rate, bit count, and position. Bit 0 of offset `0x1B` selects a speed-limited
+sampling mode whose effect on the sample data is undocumented; MAME's reader ignores it and accepts only 8,000 Hz
+images. No freely licensed samples are available.
 
 [MAME Sharp X1 TAP reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/x1_tap.cpp)
 
@@ -2267,13 +2312,18 @@ Headerless dumps require real ROMs to establish detection heuristics.
 
 #### Spectravideo SVI-328 disk image
 
-- **Support Planned**: Documentation Required
+- **Support Planned**: Actual ROMs Required
 - **File Extensions**: `.dsk`
 
 Headerless images are 172,032 bytes for single-sided 40-track disks or 346,112 bytes for double-sided 40-track or
 single-sided 80-track disks. Side 0 of track 0 holds 18 single-density 128-byte sectors, and every other track side
-holds 17 double-density 256-byte sectors. The Disk BASIC and CP/M directory layouts and freely licensed sample images
-are still required.
+holds 17 double-density 256-byte sectors. Disk BASIC keeps 16-byte directory entries in sectors 1–13 of track 20, disk
+attributes and the boot command in sector 14, and three copies of a one-byte-per-track allocation table in sectors
+15–17, which marks tracks 0–2 and 20 as `0xFE`. Double-sided CP/M disks use 2 KiB allocation blocks with 64 directory
+entries after three reserved tracks. The single-sided CP/M layout is undocumented, and no freely licensed sample images
+were found, so real images are needed to validate detection.
+
+[Spectravideo disk formats by Hans Magnusson](https://samdal.com/svdiskformat.htm)
 
 #### Spectravideo SVI-318 / SVI-328 cassette image in CAS format
 
