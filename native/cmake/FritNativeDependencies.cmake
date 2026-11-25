@@ -36,10 +36,14 @@ shared by the build systems of all ``frit.native`` packages.
   ``FRIT_NATIVE_<NAME>_LICENSE_FILES``
     The license files of the library that apply to the code linked in.
 
-  The compression libraries are built without worker threads.
+  The compression libraries are built without worker threads, with the
+  optimization settings that ``FritNativeModule`` applies to the modules.
 #]=======================================================================]
 
 include_guard(GLOBAL)
+
+# The optimization settings of the libraries are taken from the build of the modules.
+include("${CMAKE_CURRENT_LIST_DIR}/FritNativeModule.cmake")
 
 cmake_path(SET FRIT_NATIVE_DIR NORMALIZE "${CMAKE_CURRENT_LIST_DIR}/..")
 set(FRIT_NATIVE_VENDOR_DIR "${FRIT_NATIVE_DIR}/vendor")
@@ -51,6 +55,7 @@ set(_FRIT_NATIVE_FORWARDED_VARIABLES
     CMAKE_C_COMPILER
     CMAKE_C_COMPILER_TARGET
     CMAKE_C_FLAGS
+    CMAKE_C_FLAGS_RELEASE
     CMAKE_GENERATOR_PLATFORM
     CMAKE_GENERATOR_TOOLSET
     CMAKE_MAKE_PROGRAM

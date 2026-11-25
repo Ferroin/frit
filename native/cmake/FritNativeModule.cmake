@@ -39,6 +39,12 @@ packages.
 
   The caller links whatever the module needs to ``<target>``.
 
+Including this module also configures the optimization of everything the
+calling project builds afterwards, including vendored code added with
+``add_subdirectory()``: the build type defaults to ``Release``, which
+optimizes with ``-O3`` on GCC and Clang (``/O2`` on MSVC, which has no
+higher level).
+
 ``FRIT_NATIVE_WERROR``
   When enabled, warnings from Cython and from the C compiler for the
   generated module and the handwritten sources are treated as errors.
@@ -50,6 +56,16 @@ packages.
 #]=======================================================================]
 
 include_guard(GLOBAL)
+
+# Optimized builds for every target defined after this point.
+get_property(_FRIT_NATIVE_MULTI_CONFIG GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
+if(NOT _FRIT_NATIVE_MULTI_CONFIG AND NOT CMAKE_BUILD_TYPE)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "The build type." FORCE)
+endif()
+
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    set(CMAKE_C_FLAGS_RELEASE "-O3 -DNDEBUG")
+endif()
 
 # The stable ABI version, which is the oldest supported Python version.
 # This MUST match `wheel.py-api` in the pyproject.toml of every package.
