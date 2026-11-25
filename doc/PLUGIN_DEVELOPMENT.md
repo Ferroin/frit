@@ -38,6 +38,12 @@ in `config_requirements` on the plugin class. Describe the functionality users w
 Frontends can read each description and check whether the option was explicitly supplied through
 `PluginInfo.config_requirements`, returned by `PluginManager.plugins()`.
 
+## File format detection
+
+With the same file, plugins, and configuration, autodetection must return the same set of matching formats regardless
+of plugin load or format registration order. Keep each format's detection independent of which matcher runs first.
+Several formats can match equally well at the same priority, and their relative order in the results can vary.
+
 ## DAT formats
 
 DAT format classes subclass `frit.dat.base.FileDatabase`, whose docstrings describe the methods to implement. A format

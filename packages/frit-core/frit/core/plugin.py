@@ -303,11 +303,15 @@ class FormatPlugin[ConfigT = FormatPluginConfig | None](FritPlugin[ConfigT]):
        the registry to register them with, and `modules` lists the
        absolute names of the modules defining them. Each of those modules
        MUST list its formats in a `FORMATS` sequence. When the plugin is
-       loaded, the modules are imported in order, and their formats are
-       registered in the order they are listed, with the plugin as their
-       owner. If loading fails part way through, the formats registered
-       before the failure are unregistered again. When the plugin is
-       unloaded, all formats it registered are unregistered.
+       loaded, it imports the modules and registers their formats with
+       the plugin as their owner. If loading fails part way through,
+       the formats registered before the failure are unregistered again.
+       Unloading the plugin unregisters all formats it registered.
+
+       File formats MUST produce the same set of matches for a file
+       regardless of plugin load or format registration order, given the
+       same plugins and configuration. Tied matches at the same priority
+       MAY appear in any relative order.
 
        Format plugins accept a `priorities` configuration option, mapping
        the IDs of formats provided by the plugin to the priorities to

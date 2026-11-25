@@ -356,9 +356,10 @@ plugins:
 Plugins that provide formats, including all of the built-in ones, accept a `priorities` option mapping the IDs of
 formats provided by the plugin to the autodetection priorities they use instead of the priority they normally have.
 Formats must be given by their canonical ID, not an alias, and the plugin fails to load if an ID it does not provide is
-listed. Formats with a lower priority are checked first, are preferred when several formats match a file equally well,
-and take precedence when several formats share an ID or alias. If formats sharing an ID or alias end up with the same
-priority, the plugin that is loaded later fails to load. For example:
+listed. Lower numeric priorities are preferred when several formats match a file equally well and take precedence when
+several formats share an ID or alias. When distinct formats tie for the best match at the same priority, autodetection
+reports each of them. Their relative order may depend on plugin load order. If formats sharing an ID or alias end up
+with the same priority, the plugin that is loaded later fails to load. For example:
 
 ```yaml
 plugins:

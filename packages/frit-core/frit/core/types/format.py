@@ -154,11 +154,9 @@ class FormatBase(
        - `file_extensions`: Specifies a frozen set of file extensions
          for the format.
        - `priority`: Specifies the priority of the format for
-         autodetection. Formats with a lower priority will be tested
-         first. Formats with the same priority will be tested in the
-         order they are registered. When several formats match a file
-         equally well, only those with the lowest priority among them
-         are reported by autodetection. Defaults to 100.
+         autodetection. When several formats match a file equally well,
+         autodetection reports all of those with the lowest priority
+         among them. Defaults to 100.
 
        Such subclasses may also define a frozen set of aliases for the ID
        using the `aliases` class parameter. Aliases must conform to the
@@ -904,8 +902,8 @@ class _RegistryBase(Generic[T, M]):
     def _detection_order(self: Self) -> list[type[T]]:
         '''Return the registered formats in the order they are checked by detect_format().
 
-           Formats are ordered by their registered priority, and formats
-           with the same priority keep the order they were registered in.'''
+           Formats are ordered by their registered priority. The relative
+           order of formats with the same priority may vary.'''
         with self._lock:
             return sorted(self._formats.values(), key=self.priority)
 
@@ -955,8 +953,11 @@ class _RegistryBase(Generic[T, M]):
            If `return_all` is False (the default), then only the
            best matches will be returned. When several formats share the
            best match, only those with the lowest registered priority among them
-           are returned. Otherwise, results from all registered formats
-           will be returned.
+           are returned. Otherwise, results from all checked formats
+           will be returned. With the same loaded plugins and
+           configuration, the set of results is independent of plugin
+           load order. The relative order of results at the same priority
+           may vary.
 
            If `ignore_extensions` is True, file extensions are ignored
            during format detection.
@@ -968,7 +969,9 @@ class _RegistryBase(Generic[T, M]):
            Formats whose metadata has `fallback` set are only checked
            after all other formats, in the order given by
            _detection_order(), and only if `return_all` is True or no
-           other format matched better than FormatMatch.NO_MATCH.
+           other format matched at least as well as
+           FormatMatch.POSSIBLE_MATCH. When fallbacks are checked, they
+           all compete on match quality and priority.
 
            Registered CompoundFormat types will be skipped during
            autodetection.'''
@@ -991,29 +994,31 @@ class _RegistryBase(Generic[T, M]):
             if (not match_formats or f.META.id in match_formats or not f.META.aliases.isdisjoint(match_formats))
             and f.META.id not in skipped_formats and f.META.aliases.isdisjoint(skipped_formats)
         ]
+        primary = [f for f in candidates if not f.META.fallback]
         fallbacks = [f for f in candidates if f.META.fallback]
 
         match_kwargs = dict(kwargs)
         if ignore_extensions:
             match_kwargs['ignore_extensions'] = True
 
-        for f in chain(filter(lambda x: not x.META.fallback, candidates), fallbacks):
-            if f.META.fallback and ret and not return_all:
-                break
+        for group in (primary, fallbacks):
+            for f in group:
+                r = self.match(f, file, *args, **match_kwargs)
 
-            r = self.match(f, file, *args, **match_kwargs)
-
-            if return_all:
-                ret.append((f, r))
-            elif r == FormatMatch.UNDETECTABLE:
-                undetectable.append((f, r))
-            else:
-                if r > best_match:
-                    best_match = r
-                    ret.clear()
-
-                if r == best_match:
+                if return_all:
                     ret.append((f, r))
+                elif r == FormatMatch.UNDETECTABLE:
+                    undetectable.append((f, r))
+                else:
+                    if r > best_match:
+                        best_match = r
+                        ret.clear()
+
+                    if r == best_match:
+                        ret.append((f, r))
+
+            if ret and not return_all:
+                break
 
         if ret and not return_all:
             with self._lock:

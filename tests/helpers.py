@@ -113,9 +113,8 @@ def private_rom_plugin(
 ) -> Iterator[PluginManager]:
     '''Load the built-in ROM plugin `plugin_id` into a private plugin manager and format registry, and make it the active manager.
 
-       The plugin is loaded with `config` if it is given, and is otherwise left to be loaded on demand. Loading, reloading,
-       or unloading a plugin of the global PLUGIN_MANAGER changes the order in which formats are registered in the global
-       registries, which decides detection order, so tests MUST use a private manager to configure a plugin instead.'''
+       The plugin is loaded with `config` if it is given, and is otherwise left to be loaded on demand. The private
+       manager keeps the plugin configuration and registrations isolated from other tests.'''
     manager = PluginManager()
     registry = ROMAutodetectionRegistry(plugin_kind=PluginKind.ROM, plugin_manager=manager)
     monkeypatch.setattr(FRIT_PLUGINS[plugin_id], 'REGISTRY', lambda: registry)

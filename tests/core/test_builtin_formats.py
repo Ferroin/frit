@@ -1,11 +1,10 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Tests that the built-in formats are registered completely and in a stable order.
+'''Tests that the built-in format registries contain the expected formats.
 
-`tests/data/builtin-formats.json` records the contents of the global format registries, including the order formats
-were registered in, which decides how formats with equal priority are ordered during detection. It MUST only be
-regenerated when built-in formats are intentionally added, removed, or reordered.
+`tests/data/builtin-formats.json` records the formats, compound members,
+aliases, and extensions independently of format registration order.
 '''
 
 from pathlib import Path
@@ -48,11 +47,10 @@ def _registry(kind: str) -> Any:
 def _snapshot(registry: Any) -> dict[str, Any]:
     '''Describe the contents of a registry in the form used by the snapshot.'''
     return {
-        'formats': list(registry.formats),
+        'formats': sorted(registry.formats),
         'compound': {k: [f.META.id for f in v.formats] for k, v in registry.compound.items()},
         'aliases': [[a, i] for a, i in sorted(registry.aliases.items())],
-        'detection_order': [f.META.id for f in registry._detection_order()],
-        'extensions': {k: [f.META.id for f in v] for k, v in registry.extensions.items()},
+        'extensions': {k: sorted(f.META.id for f in v) for k, v in registry.extensions.items()},
     }
 
 
@@ -63,14 +61,13 @@ def _without_unavailable(expected: dict[str, Any], registry: Any) -> dict[str, A
         'formats': [x for x in expected['formats'] if x not in missing],
         'compound': expected['compound'],
         'aliases': [x for x in expected['aliases'] if x[1] not in missing],
-        'detection_order': [x for x in expected['detection_order'] if x not in missing],
         'extensions': {k: w for k, v in expected['extensions'].items() if (w := [x for x in v if x not in missing])},
     }
 
 
 @pytest.mark.parametrize('kind', ('rom', 'patch', 'container', 'dat'))
 def test_builtin_formats(kind: str) -> None:
-    '''The global registries MUST hold exactly the built-in formats, registered in the recorded order.'''
+    '''The global registries MUST hold exactly the recorded built-in formats.'''
     registry = _registry(kind)
     expected = _without_unavailable(json.loads(_SNAPSHOT.read_text(encoding='utf-8'))[kind], registry)
 
@@ -111,20 +108,7 @@ def test_declared_formats(kind: str, packages: tuple[str, ...]) -> None:
     assert all(registry[x.META.id] is x for x in declared)
 
 
-@pytest.mark.parametrize('modname', ('frit.core.formats', 'frit.core.file.patch', 'frit.core.file.container', 'frit.core.file.naming',
-                                     'frit.dat.formats'))
-def test_plugin_format_order(modname: str) -> None:
-    '''Each built-in format plugin MUST register its formats in lexical order of their primary format IDs.'''
-    for plugin in importlib.import_module(modname).FRIT_PLUGINS.values():
-        if plugin.MODULES[0].endswith('libretro_rdb') and not LIBRETRO_RDB_AVAILABLE:
-            continue
-
-        ids = [x.ID if modname == 'frit.core.file.naming' else x.META.id for m in plugin.MODULES for x in importlib.import_module(m).FORMATS]
-
-        assert ids == sorted(ids), plugin.MODULES
-
-
-#: The IDs of the plugins provided by each built-in plugin module, in the order they are loaded.
+#: The IDs of the plugins provided by each built-in plugin module.
 _BUILTIN_PLUGINS: Final = {
     'frit.core.file.container': ('bzip2', 'gzip', 'lha', 'rar', 'seven_zip', 'tar', 'xz', 'zip', 'zstd'),
     'frit.core.file.patch': ('aps', 'bps', 'bsdiff', 'ips', 'pmsr', 'ppf', 'rup', 'ups', 'vcdiff', 'xdelta1'),
@@ -214,21 +198,21 @@ _BUILTIN_PLUGINS: Final = {
 
 
 def test_builtin_modules() -> None:
-    '''The built-in plugin modules MUST be default modules of PLUGIN_MANAGER, in order.'''
-    core = tuple(x for x in _BUILTIN_PLUGINS if x.startswith('frit.core.'))
+    '''The built-in plugin modules MUST be default modules of PLUGIN_MANAGER.'''
+    core = {x for x in _BUILTIN_PLUGINS if x.startswith('frit.core.')}
 
-    assert BUILTIN_MODULES == core
-    assert PLUGIN_MANAGER.default_modules == (*core, 'frit.dat.formats')
+    assert set(BUILTIN_MODULES) == core
+    assert set(PLUGIN_MANAGER.default_modules) == core | {'frit.dat.formats'}
 
 
 @pytest.mark.parametrize('modname', tuple(_BUILTIN_PLUGINS))
 def test_builtin_plugins(modname: str) -> None:
-    '''The built-in plugin modules MUST provide one valid format plugin for each format module, in order.'''
+    '''The built-in plugin modules MUST provide one valid format plugin for each format module.'''
     module = importlib.import_module(modname)
 
     assert isinstance(module, FritPluginModule)
     assert module.FRIT_PLUGIN_API_VERSION == PLUGIN_API_VERSION
-    assert tuple(module.FRIT_PLUGINS) == _BUILTIN_PLUGINS[modname]
+    assert set(module.FRIT_PLUGINS) == set(_BUILTIN_PLUGINS[modname])
 
     for pid, plugin in module.FRIT_PLUGINS.items():
         # ROM plugin IDs join the manufacturer package and the platform module with an underscore.
@@ -300,7 +284,7 @@ def test_builtin_modules_reload() -> None:
         PLUGIN_MANAGER.reload_plugin_module(modname)
 
     snapshot = json.loads(_SNAPSHOT.read_text(encoding='utf-8'))
-    assert list(naming.REGISTRY) == snapshot['naming']['formats']
+    assert sorted(naming.REGISTRY) == snapshot['naming']['formats']
 
     for kind in ('rom', 'patch', 'container', 'dat'):
         registry = _registry(kind)
@@ -311,7 +295,7 @@ def test_builtin_naming_formats() -> None:
     '''The naming registry MUST hold every declared built-in parser at its recorded priority.'''
     expected = json.loads(_SNAPSHOT.read_text(encoding='utf-8'))['naming']
     registry = naming.REGISTRY
-    assert list(registry) == expected['formats']
+    assert sorted(registry) == expected['formats']
     assert {key: registry[key]._PRIO for key in registry} == expected['priorities']
     declared = _declared_formats('frit.core.file.naming')
     assert len(declared) == len({id(x) for x in declared})

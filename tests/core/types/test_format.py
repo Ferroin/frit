@@ -26,7 +26,7 @@ from frit.core.types.format import (
     _FormatMeta,
 )
 lazy from frit.core.file import FileObjectInfo, open_file
-lazy from frit.core.plugin import PLUGIN_API_VERSION, PLUGIN_MANAGER, PluginKind, PluginState
+lazy from frit.core.plugin import PLUGIN_API_VERSION, PLUGIN_MANAGER, PluginKind, PluginState, format_plugin
 lazy from frit.core.registry import CONTAINER_REGISTRY, FORMAT_REGISTRY, PATCH_REGISTRY
 lazy from frit.core.types.exceptions import InvalidPath
 
@@ -110,7 +110,7 @@ def test_detect_format_undetectable(
     registry.register(_FirstFormat)
     registry.register(_SecondFormat)
 
-    assert tuple(registry.detect_format(tmp_path / 'source.test', return_all=return_all)) == expected
+    assert set(registry.detect_format(tmp_path / 'source.test', return_all=return_all)) == set(expected)
 
 
 class _PreferredFormat(
@@ -150,7 +150,7 @@ def test_detect_format_priority_tiebreak(
     registry.register(_SecondFormat)
     registry.register(_PreferredFormat)
 
-    assert tuple(registry.detect_format(tmp_path / 'source.test', return_all=return_all)) == expected
+    assert set(registry.detect_format(tmp_path / 'source.test', return_all=return_all)) == set(expected)
 
 
 class _FallbackFormat(
@@ -182,14 +182,65 @@ def test_detect_format_fallback(
     first: FormatMatch, fallback: FormatMatch, return_all: bool, formats: tuple[str, ...],
     expected: tuple[tuple[type[_FirstFormat], FormatMatch], ...], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    '''Fallback formats MUST be checked last, and only when return_all is set or nothing else matched better than NO_MATCH.'''
+    '''A primary match of POSSIBLE_MATCH or better MUST exclude fallbacks unless return_all is set.'''
     monkeypatch.setattr(_FirstFormat, 'MATCH', first)
     monkeypatch.setattr(_FallbackFormat, 'MATCH', fallback)
     registry: AutodetectionRegistry[_FirstFormat, _FormatMeta] = AutodetectionRegistry()
     registry.register(_FallbackFormat)
     registry.register(_FirstFormat)
 
-    assert tuple(registry.detect_format(tmp_path / 'source.test', formats=formats, return_all=return_all)) == expected
+    assert set(registry.detect_format(tmp_path / 'source.test', formats=formats, return_all=return_all)) == set(expected)
+
+
+class _SecondFallbackFormat(
+    _FallbackFormat, meta=_FormatMeta, name='Second Fallback', id='compound-test-fallback-second',
+    file_extensions=frozenset({'.test'}), priority=10, fallback=True,
+):
+    __slots__ = ()
+
+
+@pytest.mark.parametrize('reverse', (False, True))
+@pytest.mark.parametrize('fallback', (False, True))
+@pytest.mark.parametrize('first_match', (FormatMatch.FULL_MATCH, FormatMatch.POSSIBLE_MATCH))
+def test_detect_format_plugin_load_order(
+    reverse: bool, fallback: bool, first_match: FormatMatch, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''The matching set MUST be the same across plugin load orders, including equal-priority ties and fallbacks.'''
+    first, second = (_FallbackFormat, _SecondFallbackFormat) if fallback else (_FirstFormat, _SecondFormat)
+    monkeypatch.setattr(first, 'MATCH', first_match)
+    monkeypatch.setattr(second, 'MATCH', FormatMatch.FULL_MATCH)
+    manager = PluginManager()
+    registry: AutodetectionRegistry[_FirstFormat, _FormatMeta] = AutodetectionRegistry(
+        plugin_kind=PluginKind.ROM, plugin_manager=manager,
+    )
+    module = ModuleType('_frit_test_detection_plugins')
+    plugins = {}
+    for fmt in (first, second):
+        formats_module = ModuleType(f'{module.__name__}_{fmt.__name__}')
+        vars(formats_module).update(FORMATS=(fmt,))
+        monkeypatch.setitem(sys.modules, formats_module.__name__, formats_module)
+        plugins[fmt.META.id] = format_plugin(
+            fmt.META.id, module=module.__name__, name=fmt.META.name,
+            kind=PluginKind.ROM, registry=lambda: registry, modules=(formats_module.__name__,),
+        )
+    vars(module).update(
+        FRIT_PLUGIN_API_VERSION=PLUGIN_API_VERSION,
+        FRIT_PLUGINS=plugins,
+        FRIT_PLUGIN_VERSION='1.0',
+        FRIT_PLUGIN_MODULE_NAME='Test Detection Plugins',
+    )
+    monkeypatch.setitem(sys.modules, module.__name__, module)
+    try:
+        manager.load_plugin_module(module.__name__)
+        for fmt in (second, first) if reverse else (first, second):
+            manager.reload_plugin(module.__name__, fmt.META.id)
+
+        path = tmp_path / 'source.test'
+        all_results = {(first, first_match), (second, FormatMatch.FULL_MATCH)}
+        assert set(registry.detect_format(path)) == {result for result in all_results if result[1] == FormatMatch.FULL_MATCH}
+        assert set(registry.detect_format(path, return_all=True)) == all_results
+    finally:
+        manager.shutdown()
 
 
 def test_undetectable_is_worst_match() -> None:

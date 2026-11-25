@@ -70,8 +70,7 @@ lazy from ..registry import FORMAT_REGISTRY as REGISTRY
 if TYPE_CHECKING:
     from typing import Final
 
-#: The manufacturer packages and platform modules providing the built-in ROM formats, in the order their plugins are loaded,
-#: which preserves the order the formats were registered in before they were provided by plugins.
+#: The manufacturer packages and platform modules providing the built-in ROM formats.
 _MODULES: Final = (
     ('amstrad', 'cpc'),
     ('apple', 'apple2'),

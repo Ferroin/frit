@@ -804,7 +804,7 @@ _REGISTRY: Final = _ListRegistry()
 
 @pytest.mark.parametrize('kind', tuple(PluginKind))
 def test_format_plugin(monkeypatch: pytest.MonkeyPatch, manager: PluginManager, kind: PluginKind) -> None:
-    '''Format plugins MUST provide only their kind, and MUST register the FORMATS of their modules in order when loaded.'''
+    '''Format plugins MUST provide only their kind and register all FORMATS from their modules.'''
     registry = _ListRegistry()
     for modname, formats in (('_frit_test_formats_a', ('a1', 'a2')), ('_frit_test_formats_b', ('b1',))):
         module = ModuleType(modname)
@@ -826,7 +826,7 @@ def test_format_plugin(monkeypatch: pytest.MonkeyPatch, manager: PluginManager, 
 
     manager.load_plugins(kind)
 
-    assert registry.formats == ['b1', 'a1', 'a2']
+    assert set(registry.formats) == {'a1', 'a2', 'b1'}
     assert registry.priorities == [None, None, None]
     assert _pids(manager, PluginState.LOADED) == {'test'}
 
@@ -869,8 +869,7 @@ def test_format_plugin_priorities(
     manager.load_plugins(PluginKind.PATCH)
 
     assert plugin_cls.META.config is FormatPluginConfig
-    assert registry.formats == list(formats)
-    assert registry.priorities == expected
+    assert dict(zip(registry.formats, registry.priorities, strict=True)) == dict(zip(formats, expected, strict=True))
     assert _pids(manager, PluginState.LOADED) == {'test'}
 
 
@@ -1014,7 +1013,7 @@ def test_format_plugin_unload(monkeypatch: pytest.MonkeyPatch, manager: PluginMa
     )(None)
     good.plugin_load()
 
-    assert registry.formats == ['a1', 'a2']
+    assert set(registry.formats) == {'a1', 'a2'}
 
     good.plugin_unload()
 

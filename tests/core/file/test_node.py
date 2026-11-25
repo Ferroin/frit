@@ -38,7 +38,7 @@ lazy from frit.core.file.node import (
     get_node,
 )
 lazy from frit.core.types.exceptions import InvalidPath
-lazy from frit.core.types.format import FormatMatch
+lazy from frit.core.types.format import FormatMatch, LiteAutodetectionRegistry
 lazy from frit.native.archive import ArchiveReader
 
 if TYPE_CHECKING:
@@ -46,7 +46,7 @@ if TYPE_CHECKING:
     from pathlib import Path
     from typing import Final
 
-    from frit.core.file.node import CreateFlagValue
+    from frit.core.file.node import Container, CreateFlagValue
 
 
 def test_node_lock_exception(tmp_path: Path) -> None:
@@ -207,6 +207,27 @@ def test_get_node_reentrant(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     assert not thread.is_alive()
     assert len(nested) == 1
     assert get_node(path) is result[0]
+
+
+class _AlternateZip(
+    Zip, name='Alternate ZIP', id='zip-alternate', file_extensions=frozenset({'.zip'}), priority=Zip.META.priority,
+):
+    __slots__ = ()
+
+
+@pytest.mark.parametrize('reverse', (False, True))
+def test_get_node_tied_container_formats(reverse: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Equal-priority container matches MUST expose the same node type regardless of registration order.'''
+    registry: LiteAutodetectionRegistry[Container] = LiteAutodetectionRegistry()
+    for fmt in (_AlternateZip, Zip) if reverse else (Zip, _AlternateZip):
+        registry.register(fmt)
+    monkeypatch.setattr(node_module, 'CONTAINER_REGISTRY', registry)
+
+    path = tmp_path / 'tied.zip'
+    with ZipFile(path, 'w') as archive:
+        archive.writestr('member.bin', b'')
+    assert {fmt for fmt, _ in registry.detect_format(path)} == {Zip, _AlternateZip}
+    assert type(get_node(path)) is Zip
 
 
 def test_get_node_unchanged(tmp_path: Path) -> None:

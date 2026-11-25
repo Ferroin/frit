@@ -79,7 +79,7 @@ def test_declared_exports() -> None:
 
 
 def test_detection_order() -> None:
-    '''Multi-file formats MUST be checked first, and formats MUST otherwise be checked by priority and then registration order.'''
+    '''Multi-file formats MUST be checked first, with each group checked by priority.'''
     registry = ROMAutodetectionRegistry()
     formats = (
         _fake('single-late', frozenset({'.a'}), priority=200),

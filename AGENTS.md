@@ -333,7 +333,7 @@ package.
 
 - All object keys in JSON files MUST be sorted lexically.
 - All items in arrays of scalar values (strings, numbers, booleans) in JSON files MUST be sorted lexically, except where
-  array order is semantically significant (such as registration or detection order in `tests/data/builtin-formats.json`,
+  array order is semantically significant (such as compound format member precedence in `tests/data/builtin-formats.json`
   or positional/chunked test vectors in `tests/core/file/patch/`).
 - Arrays of objects SHOULD be sorted lexically by a natural primary key (such as `path` in `tests/data/roms.json` or
   `name` in `*_vectors.json`) unless array order is semantically significant.

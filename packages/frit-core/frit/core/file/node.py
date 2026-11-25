@@ -1082,7 +1082,11 @@ def get_node(path: Path, node_type: type[N] | None = None, *, skip_container_for
        is represented as a plain File, and a path within one does not
        exist, just like a path within any other regular file. The
        returned Node records these exclusions, and applies them to the
-       nodes it looks up in turn.
+       nodes it looks up in turn. When several container formats tie
+       for the best match at the same priority, the format with the
+       lexically first canonical ID supplies the node. This keeps
+       detection of files inside the container independent of plugin
+       load order.
 
        Nodes are cached separately for each set of excluded formats, and
        a cached Node is reused only while the on-disk state it was
@@ -1109,7 +1113,7 @@ def get_node(path: Path, node_type: type[N] | None = None, *, skip_container_for
             fmts = CONTAINER_REGISTRY.detect_format(path, skip_formats=skip)
 
             if fmts:
-                fmt, match = fmts[0]
+                fmt, match = min(fmts, key=lambda result: result[0].META.id)
 
                 if match >= FormatMatch.PARTIAL_STRUCTURE_MATCH:
                     ret = fmt(path, skip_container_formats=skip)

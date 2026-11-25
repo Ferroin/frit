@@ -56,7 +56,7 @@ the CSV column names:
 | --- | --- |
 | `path` | Path of the ROM relative to `DIRECTORY` (`.` if `DIRECTORY` is itself a ROM). |
 | `match` | Detection level of the best matching format, such as `FULL_MATCH`. |
-| `formats` | IDs of every format that matches at that level, separated by `:`, in the order autodetection prefers them. |
+| `formats` | IDs of every format that matches at that level, separated by `:` and ordered by priority. Equal-priority IDs can appear in any order. |
 | `autopatched` | Whether automatic softpatching applied any patches to the ROM. |
 | `media` | Media type of the ROM. |
 | `size` | Size in bytes of the data the digests cover; empty or null when there is no such data, as for directory arcade sets. |
