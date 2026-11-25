@@ -113,3 +113,10 @@ def test_pcm_audio(swap: bool, wav: bool) -> None:
 def test_invalid_toc(text: str, error: type[Exception]) -> None:
     with pytest.raises(error):
         _sheet(text, {'data.bin': io.BytesIO(bytes(2048)), 'bad.wav': io.BytesIO(b'not a wave file')})
+
+
+@pytest.mark.parametrize('encoding', ('utf-8-sig', 'latin-1'))
+def test_null_byte(encoding: str) -> None:
+    '''Descriptors containing a null byte are rejected before the files they name are resolved.'''
+    with pytest.raises(ValueError, match='disc.toc: TOC sheet contains a null byte'):
+        TOCSheet(io.BytesIO(b'CD_ROM\nTRACK MODE1\nDATAFILE "data.bin"\n\0'), files={}, name='disc.toc', encoding=encoding)

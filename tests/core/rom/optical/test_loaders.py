@@ -20,7 +20,7 @@ import pytest
 
 from frit.core.rom.optical.cue import CUETrackType
 lazy from frit.core.file import open_file
-lazy from frit.core.rom.optical.base import MAX_CUE_SIZE, SiblingFiles, load_ccd, load_chd, load_cue, load_gdi, load_iso, load_mds
+lazy from frit.core.rom.optical.base import MAX_CUE_SIZE, SiblingFiles, load_ccd, load_chd, load_cue, load_gdi, load_iso, load_mds, load_toc
 lazy from tests.disc_descriptors import DescriptorTrack, write_ccd, write_mds
 
 if TYPE_CHECKING:
@@ -116,6 +116,17 @@ def test_load_cue_too_large(tmp_path: Path) -> None:
 
     with open_file(cue) as opened, pytest.raises(ValueError, match='too large'):
         load_cue(opened)
+
+
+@pytest.mark.parametrize('suffix', ('cue', 'gdi', 'toc'))
+def test_load_sheet_null_byte(suffix: str, tmp_path: Path) -> None:
+    '''Sheets containing a null byte are rejected even when they are not valid UTF-8.'''
+    loaders = {'cue': load_cue, 'gdi': load_gdi, 'toc': load_toc}
+    sheet = tmp_path / f'disc.{suffix}'
+    sheet.write_bytes(b'\xff\0')
+
+    with open_file(sheet) as opened, pytest.raises(ValueError, match='null byte'):
+        loaders[suffix](opened)
 
 
 def test_load_chd(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:

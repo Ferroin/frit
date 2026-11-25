@@ -975,7 +975,7 @@ def load_cue(file: FileObjectInfo) -> DiscSource:
        The files named by the CUE sheet are found relative to the directory containing it, including within the
        same archive when the CUE sheet is an archive member, with the container formats excluded when the CUE
        sheet was opened also excluded. The CUE sheet is read as UTF-8, or as Latin-1 if it is
-       not valid UTF-8. CUE sheets larger than `MAX_CUE_SIZE` are rejected without being parsed.
+       not valid UTF-8. CUE sheets larger than `MAX_CUE_SIZE` or containing a null byte are rejected without being parsed.
 
        Raises ValueError, KeyError, OSError, or a FRITException if the file is not a usable CUE sheet.'''
     return _load_sheet(file, CUESheet, 'CUE')
@@ -990,7 +990,7 @@ def load_gdi(file: FileObjectInfo) -> DiscSource:
     '''Load the tracks of a GD-ROM image from a GDI sheet opened by frit.core.file.open_file().
 
        The files named by the GDI sheet are found, and the sheet is decoded, as described for load_cue(). GDI
-       sheets larger than `MAX_CUE_SIZE` are rejected without being parsed.
+       sheets larger than `MAX_CUE_SIZE` or containing a null byte are rejected without being parsed.
 
        Raises ValueError, KeyError, OSError, or a FRITException if the file is not a usable GDI sheet.'''
     return _load_sheet(file, GDISheet, 'GDI')

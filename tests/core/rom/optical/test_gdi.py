@@ -79,6 +79,13 @@ def test_invalid_sheets(text: str, message: str) -> None:
         sheet(text)
 
 
+@pytest.mark.parametrize('encoding', ('utf-8-sig', 'latin-1'))
+def test_null_byte(encoding: str) -> None:
+    '''Sheets containing a null byte are rejected before the files they name are resolved.'''
+    with pytest.raises(ValueError, match='null byte'):
+        GDISheet(BytesIO(b'1\n1 0 4 2352 track01.bin 0\n\0'), files={}, encoding=encoding)
+
+
 def test_missing_file() -> None:
     with pytest.raises(KeyError):
         sheet('1\n1 0 4 2352 missing.bin 0\n')

@@ -258,6 +258,15 @@ def test_invalid_syntax(text: str) -> None:
         sheet(text, {'x': BytesIO(b'X' * 2352), 'y': BytesIO(b'Y' * 2352)})
 
 
+@pytest.mark.parametrize('encoding', ('utf-8-sig', 'latin-1'))
+def test_null_byte(encoding: str) -> None:
+    '''Sheets containing a null byte are rejected before their FILE commands are resolved.'''
+    data = 'FILE x BINARY\nTRACK 01 AUDIO\nINDEX 01 00:00:00\n\0'.encode()
+
+    with pytest.raises(ValueError, match='null byte'):
+        CUESheet(BytesIO(data), files={}, encoding=encoding)
+
+
 def test_unsupported_file_type() -> None:
     with pytest.raises(NotImplementedError, match='FLAC'):
         sheet('FILE x FLAC\nTRACK 01 AUDIO\nINDEX 01 00:00:00', {})

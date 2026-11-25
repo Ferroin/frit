@@ -7,6 +7,7 @@
    binary streams. Names are resolved verbatim, allowing callers to supply files
    from archives or memory without filesystem access. The caller owns all streams.
    Text defaults to UTF-8 (with an optional BOM); other encodings can be specified.
+   Sheets containing a null byte are rejected before they are decoded.
 
    Track data begins at INDEX 01 and ends at the next track's INDEX 00, or INDEX 01
    when INDEX 00 is absent, within the same FILE. The last track ends at EOF.
@@ -348,7 +349,10 @@ class CUESheet(_Region):
 
     def __init__(self: Self, file: ROBinary, *, files: Mapping[str, ROBinary], name: str = 'CUE sheet', encoding: str = 'utf-8-sig') -> None:
         super().__init__(file, start=0, size=file.seek(0, 2), name=name)
-        text = self.read().decode(encoding)
+        data = self.read()
+        if b'\0' in data:
+            raise ValueError('CUE sheet contains a null byte')
+        text = data.decode(encoding)
         self.seek(0)
         groups, self.cd_text_files = _parse(text)
         self.has_raw_sectors = all(group.file_type in ('BINARY', 'MOTOROLA') for group in groups)

@@ -25,7 +25,8 @@
    partial sector, and is exposed verbatim, so audio is little-endian samples
    as in bin/cue images. Unlike MAME, which ignores the offset, the offset is
    applied, as other GD-ROM emulators do; it is zero in images written by
-   common tools.
+   common tools. Sheets containing a null byte are rejected before they are
+   decoded.
 '''
 
 import re
@@ -93,7 +94,10 @@ class GDISheet:
 
     def __init__(self: Self, file: ROBinary, *, files: Mapping[str, ROBinary], name: str = 'GDI sheet', encoding: str = 'utf-8-sig') -> None:
         file.seek(0)
-        entries = _parse(file.read().decode(encoding))
+        data = file.read()
+        if b'\0' in data:
+            raise ValueError('GDI sheet contains a null byte')
+        entries = _parse(data.decode(encoding))
         file.seek(0)
         tracks = []
         end = 0
