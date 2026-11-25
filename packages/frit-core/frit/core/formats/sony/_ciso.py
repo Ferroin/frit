@@ -18,9 +18,11 @@ lazy from itertools import pairwise
 
 lazy from lz4.block import LZ4BlockError, decompress as lz4_decompress
 
-lazy from ._pbp import BlockImage, block_disc_source, read_at
+lazy from ._pbp import BlockImage, block_disc_source, read_at, read_extents
+lazy from ...util import stream_lock
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
     from typing import Final
 
     from ...file import FileObjectInfo
@@ -31,24 +33,27 @@ _HEADER: Final = struct.Struct('<4sIQIBB2x')
 _INDEX: Final = struct.Struct('<I')
 _STORED: Final = 0x8000_0000
 _MAX_BLOCK: Final = 16 * 1024 * 1024
+_DEFLATE_READ_SIZE: Final = 0x1_0000
 
 
-def _inflate(stream: ROBinary, start: int, end: int, block_size: int) -> bytes:
+def _inflate(stream: ROBinary, data: bytes, start: int, end: int, block_size: int) -> bytes:
     # Alignment padding may be large. Feed the inflater incrementally and stop at the end of the stream.
     inflater = zlib.decompressobj(-zlib.MAX_WBITS)
     output = bytearray()
     try:
-        while start < end and not inflater.eof:
-            length = min(end - start, 0x1_0000)
-            output += inflater.decompress(read_at(stream, start, length), block_size + 1 - len(output))
+        while True:
+            output += inflater.decompress(data, block_size + 1 - len(output))
             if len(output) > block_size:
                 raise ValueError('Oversized decoded CSO block')
+            if inflater.eof:
+                return bytes(output)
+            if start == end:
+                raise ValueError('Truncated CSO deflate stream')
+            length = min(end - start, _DEFLATE_READ_SIZE)
+            data = read_at(stream, start, length)
             start += length
     except zlib.error as exc:
         raise ValueError('Invalid CSO deflate stream') from exc
-    if not inflater.eof:
-        raise ValueError('Truncated CSO deflate stream')
-    return bytes(output)
 
 
 def _unpack_lz4(data: bytes, expected: int, block_size: int) -> bytes:
@@ -84,7 +89,8 @@ def load_ciso(file: FileObjectInfo, *, max_size: int, lz4: bool = False) -> Disc
     count = (size + block_size - 1) // block_size
     table_size = (count + 1) * _INDEX.size
     table_end = _HEADER.size + table_size
-    file_size = stream.seek(0, 2)
+    with stream_lock(stream):
+        file_size = stream.seek(0, 2)
     if table_end > file_size:
         raise ValueError('Truncated CSO index')
     table = read_at(stream, _HEADER.size, table_size)
@@ -94,19 +100,27 @@ def load_ciso(file: FileObjectInfo, *, max_size: int, lz4: bool = False) -> Disc
         raise ValueError('Invalid CSO block offsets')
     # The largest possible LZ4 encoding of a block, as given by LZ4_COMPRESSBOUND() in liblz4.
     lz4_bound = block_size + block_size // 255 + 16
+    compressed_read_size = lz4_bound if lz4 else _DEFLATE_READ_SIZE
 
-    def read_block(index: int) -> bytes:
-        start, end = offsets[index:index + 2]
-        expected = min(block_size, size - index * block_size)
-        if entries[index] & _STORED:
-            if end - start < expected:
-                raise ValueError('Truncated stored CSO block')
-            return read_at(stream, start, expected)
-        if lz4:
-            return _unpack_lz4(read_at(stream, start, min(end - start, lz4_bound)), expected, block_size)
-        output = _inflate(stream, start, end, block_size)
-        if len(output) not in (expected, block_size):
-            raise ValueError('Invalid decoded CSO block size')
-        return output
+    def extent(index: int) -> tuple[int, int]:
+        start = offsets[index]
+        limit = min(block_size, size - index * block_size) if entries[index] & _STORED else compressed_read_size
+        return start, min(offsets[index + 1] - start, limit)
 
-    return block_disc_source(file, BlockImage(read_block, block_size=block_size, size=size, name=file.path.name))
+    def read_blocks(first: int, count: int) -> Iterator[bytes]:
+        indices = range(first, first + count)
+        for index, data in zip(indices, read_extents(stream, map(extent, indices)), strict=True):
+            expected = min(block_size, size - index * block_size)
+            if entries[index] & _STORED:
+                if len(data) != expected:
+                    raise ValueError('Truncated stored CSO block')
+                yield data
+            elif lz4:
+                yield _unpack_lz4(data, expected, block_size)
+            else:
+                output = _inflate(stream, data, offsets[index] + len(data), offsets[index + 1], block_size)
+                if len(output) not in (expected, block_size):
+                    raise ValueError('Invalid decoded CSO block size')
+                yield output
+
+    return block_disc_source(file, BlockImage(read_blocks, block_size=block_size, size=size, name=file.path.name))

@@ -41,10 +41,12 @@ from functools import cache
 from typing import TYPE_CHECKING, Final
 
 from ..base import ROMPart
+lazy from .chd._native import extract_frames
 lazy from ...util import stream_lock
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Iterator, Mapping
+    from threading import RLock
     from typing import Self
 
     from ...types.file import ROBinary
@@ -55,6 +57,7 @@ _TIME: Final = re.compile(r'[0-9]{2}:[0-9]{2}:[0-9]{2}')
 _NUMBER: Final = re.compile(r'[0-9]{1,2}')
 _METADATA: Final = frozenset(('CATALOG', 'CDTEXTFILE', 'FLAGS', 'ISRC', 'PERFORMER', 'REM', 'SONGWRITER', 'TITLE'))
 _HIGH_DENSITY_REMARK: Final = ('HIGH-DENSITY', 'AREA')
+_SECTOR_BATCH_BYTES: Final = 0x10_0000
 
 # LBA of the start of the high-density area of a GD-ROM.
 HIGH_DENSITY_LBA: Final = 45000
@@ -102,6 +105,44 @@ class CUETrackType(StrEnum):
         if self is CUETrackType.CDG:
             return 2448
         return int(self.value.rsplit('/', 1)[1])
+
+
+def _iter_sector_data(
+    file: ROBinary, lock: RLock, *, start: int, stride: int, offset: int, size: int, position: int, count: int,
+) -> Iterator[tuple[bytes, int]]:
+    '''Read a logical span of sector payloads, yielding the bytes and requested length of each read.'''
+    max_sectors = max(1, _SECTOR_BATCH_BYTES // stride)
+    while count:
+        sector, within = divmod(position, size)
+        physical = start + sector * stride + offset
+        sectors = min(count // size, max_sectors)
+        if within == 0 and sectors > 1:
+            length = (sectors - 1) * stride + size
+            try:
+                with lock:
+                    file.seek(physical)
+                    raw = file.read(length)
+            except ValueError:
+                # Retry sector by sector to report a failure at the same logical position as a small read.
+                raw = b''
+            if len(raw) == length:
+                consumed = sectors * size
+                if stride != size:
+                    # The native extractor requires whole frames, but the last sector's trailing bytes may be absent.
+                    raw = extract_frames(raw + bytes(stride - size), frame_size=stride, offset=0, size=size)
+                yield raw, consumed
+                position += consumed
+                count -= consumed
+                continue
+            max_sectors = 1
+
+        length = min(count, size - within)
+        with lock:
+            file.seek(physical + within)
+            chunk = file.read(length)
+        yield chunk, length
+        position += length
+        count -= length
 
 
 class _Region(ROMPart):

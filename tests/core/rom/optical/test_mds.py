@@ -16,6 +16,7 @@ import pytest
 
 from frit.core.rom.optical.cue import CUETrack, CUETrackType
 from tests.disc_descriptors import RAW_SECTOR, SUBCODE_SIZE, DescriptorTrack, write_mds
+lazy from frit.core.rom.optical.chd import _native
 lazy from frit.core.rom.optical.mds import InterleavedTrack, MDSDescriptor
 lazy from tests.helpers import LockCheckedStream
 
@@ -232,8 +233,14 @@ def test_missing_data_file(tmp_path: Path) -> None:
         MDSDescriptor(BytesIO(mds.read_bytes()), files={}, name='disc.mds')
 
 
-def test_interleaved_track_holds_stream_lock() -> None:
+@pytest.mark.parametrize('native', (True, False))
+def test_interleaved_track_holds_stream_lock(native: bool, monkeypatch: pytest.MonkeyPatch) -> None:
     '''Interleaved tracks MUST position and read their file only while holding its stream_lock().'''
+    if native:
+        assert _native._load() is not None
+    else:
+        monkeypatch.setattr(_native, '_load', lambda: None)
+
     sector = bytes(range(256)) * 9 + bytes(48)
     data = (sector + b'S' * SUBCODE_SIZE) * 2
     track = InterleavedTrack(
@@ -242,3 +249,18 @@ def test_interleaved_track_holds_stream_lock() -> None:
 
     assert track.read() == sector * 2
     assert track.read_skipped(2) == b'S' * SUBCODE_SIZE * 2
+
+
+def test_interleaved_track_truncated_payload() -> None:
+    '''A read needs the requested sector payloads and only the padding between them.'''
+    first = b'A' * RAW_SECTOR
+    second = b'B' * RAW_SECTOR
+    source = BytesIO(first + b'P' * SUBCODE_SIZE + second)
+    track = InterleavedTrack(source, start=0, sectors=2, skip=SUBCODE_SIZE, number=1, track_type=CUETrackType.MODE1_2352)
+    assert track.read() == first + second
+
+    source.truncate(len(source.getvalue()) - 1)
+    track.seek(0)
+    with pytest.raises(ValueError, match='Truncated MDF data'):
+        track.read()
+    assert track.tell() == RAW_SECTOR

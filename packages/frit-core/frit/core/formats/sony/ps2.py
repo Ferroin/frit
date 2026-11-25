@@ -234,7 +234,7 @@ def _load_bdv2(file: FileObjectInfo) -> DiscSource:
             return read_exact(stream, block_size)
 
     name = file.path.name
-    image = BlockImage(read_block, block_size=block_size, size=blocks * block_size, name=name)
+    image = BlockImage(lambda first, count: map(read_block, range(first, first + count)), block_size=block_size, size=blocks * block_size, name=name)
     track = CUETrack(image, start=0, size=image.size, number=1, track_type=track_type, file_name=name)
     return DiscSource(
         raw=ROMFile(file=file.unpatched_file, name=name),

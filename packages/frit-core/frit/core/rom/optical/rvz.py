@@ -23,6 +23,8 @@ lazy from threading import Lock
 
 lazy from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
+lazy from ...types.cache import Cache
+
 if TYPE_CHECKING:
     from collections.abc import Sequence
     from typing import BinaryIO
@@ -1078,7 +1080,7 @@ class RVZDiscStream:
         self.__size = rvz.iso_file_size
         self.__chunk_size = rvz.chunk_size
         self.__pos = 0
-        self.__group_cache: dict[tuple[str, int, int], bytes] = {}
+        self.__group_cache = Cache[tuple[str, int, int], bytes](maxsize=8)
 
         regions: list[tuple[int, int, str, int, int]] = []
         # (start, end, kind, index, offset on the disc of the start of the data stored in the region's groups)
@@ -1133,9 +1135,6 @@ class RVZDiscStream:
 
         if cached is not None:
             return cached
-
-        if len(self.__group_cache) >= 8:
-            self.__group_cache.clear()
 
         if kind == 'raw':
             rd = self.__rvz.raw_data[idx]
@@ -1226,7 +1225,7 @@ class RVZDecryptedPartitionStream:
         self.__size = max((end for _, end, _ in self.__entries), default=0)
         self.__sectors_per_group = rvz.chunk_size // WII_SECTOR_SIZE
         self.__pos = 0
-        self.__cache: dict[tuple[int, int], bytes] = {}
+        self.__cache = Cache[tuple[int, int], bytes](maxsize=8)
 
     @property
     def size(self: Self) -> int:
@@ -1281,9 +1280,6 @@ class RVZDecryptedPartitionStream:
             payload = self.__cache.get(key)
 
             if payload is None:
-                if len(self.__cache) >= 8:
-                    self.__cache.clear()
-
                 payload, _, _ = self.__rvz.read_decrypted_partition_group(self.__part_idx, data_index, grp_idx)
                 self.__cache[key] = payload
 

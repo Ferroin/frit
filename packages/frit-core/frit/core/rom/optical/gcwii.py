@@ -30,6 +30,8 @@ lazy from threading import Lock
 
 lazy from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
+lazy from ...types.cache import Cache
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
@@ -130,7 +132,7 @@ class BlockStream:
         self.__block_size = block_size
         self.__read_block = read_block
         self.__pos = 0
-        self.__cache: dict[int, bytes] = {}
+        self.__cache = Cache[int, bytes](maxsize=_CACHE_BLOCKS)
 
     @property
     def complete(self: Self) -> bool:
@@ -166,9 +168,6 @@ class BlockStream:
 
         if cached is not None:
             return cached
-
-        if len(self.__cache) >= _CACHE_BLOCKS:
-            self.__cache.clear()
 
         data = self.__read_block(index)
         size = min(self.__block_size, self.__size - index * self.__block_size)

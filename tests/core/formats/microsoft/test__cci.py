@@ -24,6 +24,7 @@ from tests.xbox_images import build_cci, cci_block
 lazy import frit.core.formats.microsoft._cci as cci
 
 lazy from frit.core.formats.microsoft._cci import open_cci, split_part_name, write_cci
+lazy from tests.helpers import LockCheckedStream
 
 if TYPE_CHECKING:
     from typing import Final
@@ -60,6 +61,29 @@ def test_split_parts() -> None:
     image = open_cci([BytesIO(build_cci(DATA[:SECTOR])), BytesIO(build_cci(DATA[SECTOR:]))], name='x', max_size=len(DATA))
     image.seek(SECTOR - 4)
     assert image.read(8) == DATA[SECTOR - 4:SECTOR + 4]
+
+
+def test_cci_coalesces_reads_within_each_part() -> None:
+    class CountingStream(LockCheckedStream):
+        __slots__ = ('reads',)
+
+        def __init__(self: Self, data: bytes) -> None:
+            super().__init__(data)
+            self.reads = 0
+
+        def read(self: Self, size: int | None = -1, /) -> bytes:
+            self.reads += 1
+            return super().read(size)
+
+    parts = [CountingStream(build_cci(data)) for data in (DATA[:SECTOR * 2], DATA[SECTOR * 2:])]
+    image = open_cci(parts, name='split.cci', max_size=len(DATA))
+    for part in parts:
+        part.reads = 0
+
+    image.seek(11)
+    assert image.read(len(DATA) - 17) == DATA[11:-6]
+    assert image.read() == DATA[-6:]
+    assert [part.reads for part in parts] == [1, 1]
 
 
 def test_unflagged_short_block_is_compressed() -> None:

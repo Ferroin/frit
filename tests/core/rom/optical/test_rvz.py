@@ -619,8 +619,8 @@ def test_rvz_several_hash_groups_per_chunk() -> None:
     assert rvz.read_decrypted_partition_group(0, 0, 0)[1] == [[], []]
 
 
-def test_rvz_cache_eviction() -> None:
-    # Write 10 raw regions of 1 chunk each so cache eviction (>8 entries) triggers
+def test_rvz_cache_eviction(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Touching a group protects it when a new group evicts the least recently used one.'''
     regions = [(0x80 + i * RVZ_MIN_CHUNK_SIZE, bytes([i]) * RVZ_MIN_CHUNK_SIZE, False, False) for i in range(10)]
     raw = _build_rvz(
         codec=RVZCompression.NONE,
@@ -628,13 +628,21 @@ def test_rvz_cache_eviction() -> None:
         raw_regions=regions,
     )
     rvz = RVZFile(io.BytesIO(raw))
+    read_payload = RVZFile.read_group_payload
+    reads = []
+
+    def count_read(self: RVZFile, group_index: int, expected_size: int, *, data_offset: int) -> bytes:
+        reads.append(data_offset)
+        return read_payload(self, group_index, expected_size, data_offset=data_offset)
+
+    monkeypatch.setattr(RVZFile, 'read_group_payload', count_read)
     stream = rvz.open_disc()
-    for i in range(10):
+    for i in (*range(8), 0, 8, 0, 1):
         stream.seek(0x80 + i * RVZ_MIN_CHUNK_SIZE)
         assert stream.read(4) == bytes([i]) * 4
-    # Re-read cached entry
-    stream.seek(0x80 + 9 * RVZ_MIN_CHUNK_SIZE)
-    assert stream.read(4) == bytes([9]) * 4
+    assert len(reads) == 10
+    assert len(set(reads[:-1])) == 9
+    assert reads[-1] == reads[1]
 
 
 def test_rvz_error_cases() -> None:

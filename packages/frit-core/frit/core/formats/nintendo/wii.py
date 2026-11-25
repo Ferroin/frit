@@ -41,6 +41,7 @@ lazy from ...rom.optical.gcwii import (
     standard_disc_size,
 )
 lazy from ...rom.optical.rvz import WII_SECTOR_DATA_SIZE, WII_SECTOR_HEADER_SIZE, WII_SECTOR_SIZE, RVZDiscStream, RVZDiscType, RVZFile, open_image
+lazy from ...types.cache import Cache
 lazy from ...types.exceptions import FRITException
 lazy from ...types.format import FormatMatch, InvalidFormat
 
@@ -254,7 +255,7 @@ class _WiiPartitionStream:
         self.__data_offset = part_offset + (data_off4 << 2)
         self.__data_size = ((data_size4 << 2) // WII_SECTOR_SIZE) * WII_SECTOR_DATA_SIZE if hashed else data_size4 << 2
         self.__pos = 0
-        self.__cache: dict[int, bytes] = {}
+        self.__cache = Cache[int, bytes](maxsize=4)
 
     @property
     def size(self: Self) -> int:
@@ -281,22 +282,21 @@ class _WiiPartitionStream:
 
     def __batch(self: Self, index: int) -> bytes:
         '''The data of the sectors of a batch of `_DECRYPT_SECTORS` sectors.'''
-        if index not in self.__cache:
-            if len(self.__cache) >= 4:
-                self.__cache.clear()
+        cached = self.__cache.get(index)
+        if cached is not None:
+            return cached
 
-            first = index * _DECRYPT_SECTORS
-            count = min(_DECRYPT_SECTORS, -(-self.__data_size // WII_SECTOR_DATA_SIZE) - first)
-            raw = _read_at(self.__source, self.__data_offset + first * WII_SECTOR_SIZE, count * WII_SECTOR_SIZE)
+        first = index * _DECRYPT_SECTORS
+        count = min(_DECRYPT_SECTORS, -(-self.__data_size // WII_SECTOR_DATA_SIZE) - first)
+        raw = _read_at(self.__source, self.__data_offset + first * WII_SECTOR_SIZE, count * WII_SECTOR_SIZE)
 
-            if self.__title_key is None:
-                data = b''.join(raw[off + WII_SECTOR_HEADER_SIZE:off + WII_SECTOR_SIZE] for off in range(0, len(raw), WII_SECTOR_SIZE))
-            else:
-                data = decrypt_wii_sectors(self.__title_key, raw)
+        if self.__title_key is None:
+            data = b''.join(raw[off + WII_SECTOR_HEADER_SIZE:off + WII_SECTOR_SIZE] for off in range(0, len(raw), WII_SECTOR_SIZE))
+        else:
+            data = decrypt_wii_sectors(self.__title_key, raw)
 
-            self.__cache[index] = data
-
-        return self.__cache[index]
+        self.__cache[index] = data
+        return data
 
     def read(self: Self, size: int = -1) -> bytes:
         if self.__pos >= self.__data_size or size == 0:

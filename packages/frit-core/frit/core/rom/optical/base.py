@@ -20,7 +20,7 @@ lazy import zlib
 
 lazy from pathlib import Path
 
-from .cue import CUESheet, CUETrack, CUETrackType
+from .cue import CUESheet, CUETrack, CUETrackType, _iter_sector_data
 from ..base import ROM, ROMConverter, ROMFile, ROMPart, ROMView, ROMViewRole, _ROMMeta
 from ..hash import DeferredHash, FullHash
 lazy from .ccd import CCDImage
@@ -225,14 +225,12 @@ class CDUserData(ROMPart):
 
         chunks = []
 
-        while count:
-            sector, within = divmod(self.__position, CD_USER_DATA_SIZE)
-            length = min(count, CD_USER_DATA_SIZE - within)
-            with self.__lock:
-                self.__track.seek(sector * self.__sector_size + self.__offset + within)
-                chunks.append(self.__track.read(length))
+        for chunk, length in _iter_sector_data(
+            self.__track, self.__lock, start=0, stride=self.__sector_size, offset=self.__offset, size=CD_USER_DATA_SIZE,
+            position=self.__position, count=count,
+        ):
+            chunks.append(chunk)
             self.__position += length
-            count -= length
 
         return b''.join(chunks)
 

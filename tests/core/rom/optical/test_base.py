@@ -39,6 +39,7 @@ from frit.core.rom.optical.cue import CUETrack, CUETrackType
 lazy from frit.core.formats.fallback.disc import GenericCUE
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.base import ROM, ROMFile, ROMPart, ROMViewRole
+lazy from frit.core.rom.optical.chd import _native
 lazy from frit.core.types.format import FormatMatch
 lazy from tests.helpers import LockCheckedStream, assert_stream_lock_held
 
@@ -223,6 +224,42 @@ def test_cd_user_data(mode: CUETrackType, offset: int) -> None:
     for position, whence in ((-1, 0), (-0x2000, 2), (0, 3)):
         with pytest.raises(ValueError):
             view.seek(position, whence)
+
+
+@pytest.mark.parametrize('native', (True, False))
+def test_cd_user_data_batches_unaligned_reads(native: bool, monkeypatch: pytest.MonkeyPatch) -> None:
+    class CountingStream(LockCheckedStream):
+        __slots__ = ('reads',)
+
+        def __init__(self: Self, data: bytes) -> None:
+            super().__init__(data)
+            self.reads: list[int | None] = []
+
+        def read(self: Self, size: int | None = -1, /) -> bytes:
+            self.reads.append(size)
+            return super().read(size)
+
+    if native:
+        assert _native._load() is not None
+    else:
+        monkeypatch.setattr(_native, '_load', lambda: None)
+
+    sectors = [bytes((index % 251,)) * 0x800 for index in range(640)]
+    raw = b''.join(b'H' * 24 + data + b'P' * 280 for data in sectors)
+    source = CountingStream(raw)
+    track = CUETrack(source, start=0, size=len(raw), number=1, track_type=CUETrackType.MODE2_2352)
+    view = CDUserData(track)
+    view.seek(7)
+    assert view.read(view.size - 12) == b''.join(sectors)[7:-5]
+    assert view.tell() == view.size - 5
+    assert len(source.reads) == 4
+    assert all(0 < size <= 0x10_0000 for size in source.reads if size is not None)
+
+    source.truncate(len(raw) - 281)
+    view.seek(view.size - 0x1000)
+    with pytest.raises(ValueError, match='Truncated CUE data'):
+        view.read()
+    assert view.tell() == view.size - 0x800
 
 
 @pytest.mark.parametrize('mode', (CUETrackType.AUDIO, CUETrackType.CDG, CUETrackType.MODE2_2324))

@@ -29,11 +29,11 @@ lazy from bisect import bisect_right
 
 lazy from lz4.block import LZ4BlockError, compress as lz4_compress, decompress as lz4_decompress
 
-lazy from ..sony._pbp import BlockImage
+lazy from ..sony._pbp import BlockImage, read_extents
 lazy from ...util import stream_lock
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Iterator, Sequence
     from typing import BinaryIO, Final
 
     from ...types.file import ROBinary
@@ -66,9 +66,8 @@ class _Part:
 
     def __init__(self: _Part, stream: ROBinary) -> None:
         self.stream = stream
-        file_size = stream.seek(0, 2)
-
         with stream_lock(stream):
+            file_size = stream.seek(0, 2)
             stream.seek(0)
             header = stream.read(_HEADER.size)
 
@@ -102,21 +101,16 @@ class _Part:
         if (self.index[0] & _OFFSET) << _ALIGNMENT < _HEADER.size or (self.index[-1] & _OFFSET) << _ALIGNMENT > index_offset:
             raise ValueError('Invalid CCI block offsets')
 
-    def read_block(self: _Part, index: int) -> bytes:
-        entry = self.index[index]
-        start = (entry & _OFFSET) << _ALIGNMENT
-        end = (self.index[index + 1] & _OFFSET) << _ALIGNMENT
+    def read_blocks(self: _Part, first: int, count: int) -> Iterator[bytes]:
+        indices = range(first, first + count)
+        offsets = tuple((entry & _OFFSET) << _ALIGNMENT for entry in self.index[first:first + count + 1])
+        extents = ((start, max(0, end - start)) for start, end in zip(offsets, offsets[1:]))
+        for index, data in zip(indices, read_extents(self.stream, extents, truncated='Truncated CCI block'), strict=True):
+            yield self._decode_block(self.index[index], data)
 
-        if end <= start:
+    def _decode_block(self: _Part, entry: int, data: bytes) -> bytes:
+        if not data:
             raise ValueError('Invalid CCI block offsets')
-
-        with stream_lock(self.stream):
-            self.stream.seek(start)
-            data = self.stream.read(end - start)
-
-        if len(data) != end - start:
-            raise ValueError('Truncated CCI block')
-
         if not entry & _COMPRESSED and len(data) == BLOCK_SIZE:
             return data
 
@@ -149,11 +143,16 @@ def open_cci(streams: Sequence[ROBinary], *, name: str, max_size: int) -> BlockI
     if starts[-1] * BLOCK_SIZE > max_size:
         raise ValueError('CCI image exceeds disc capacity')
 
-    def read_block(index: int) -> bytes:
-        number = bisect_right(starts, index) - 1
-        return parts[number].read_block(index - starts[number])
+    def read_blocks(first: int, count: int) -> Iterator[bytes]:
+        stop = first + count
+        part = bisect_right(starts, first) - 1
+        while first < stop:
+            end = min(stop, starts[part + 1])
+            yield from parts[part].read_blocks(first - starts[part], end - first)
+            first = end
+            part += 1
 
-    return BlockImage(read_block, block_size=BLOCK_SIZE, size=starts[-1] * BLOCK_SIZE, name=name)
+    return BlockImage(read_blocks, block_size=BLOCK_SIZE, size=starts[-1] * BLOCK_SIZE, name=name)
 
 
 def _compress(block: bytes) -> bytes:

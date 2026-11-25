@@ -37,7 +37,7 @@ from ...rom.optical.convert import optical_converter
 lazy from ._ciso import load_ciso
 lazy from ._lzrc import decompress_lzrc
 lazy from ._npdrm import NPUMDCipher
-lazy from ._pbp import BlockImage, block_disc_source, raw_part, read_at, sections, write_pbp_header
+lazy from ._pbp import BlockImage, block_disc_source, raw_part, read_at, read_extents, sections, write_pbp_header
 lazy from ._psp_plugin import npdrm_keys
 lazy from ...file import open_file
 lazy from ...rom.fs.iso9660 import ISO9660Image
@@ -49,7 +49,7 @@ lazy from ...types.exceptions import FRITException
 lazy from ...types.format import FormatMatch, InvalidFormat
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Sequence
+    from collections.abc import Collection, Iterator, Sequence
     from typing import Any, Final, Self
 
     from ._npdrm import NPDRMKeys
@@ -509,14 +509,15 @@ def _load_npumd(file: FileObjectInfo, keys: NPDRMKeys | None) -> DiscSource:
             raise ValueError('Unaligned encrypted NPUMDIMG block')
         blocks.append((offset, length, encrypted))
 
-    def read_block(index: int) -> bytes:
-        offset, length, encrypted = blocks[index]
-        data = read_at(psar, offset, length)
-        if encrypted and cipher is not None:
-            data = cipher.decrypt(data, offset >> 4)
-        return data if length == block_size else decompress_lzrc(data, block_size)
+    def read_blocks(first: int, count: int) -> Iterator[bytes]:
+        batch = blocks[first:first + count]
+        extents = ((offset, length) for offset, length, _ in batch)
+        for (offset, length, encrypted), data in zip(batch, read_extents(psar, extents), strict=True):
+            if encrypted and cipher is not None:
+                data = cipher.decrypt(data, offset >> 4)
+            yield data if length == block_size else decompress_lzrc(data, block_size)
 
-    image = BlockImage(read_block, block_size=block_size, size=size, name=file.path.name)
+    image = BlockImage(read_blocks, block_size=block_size, size=size, name=file.path.name)
     return block_disc_source(file, image)
 
 

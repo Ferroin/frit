@@ -54,7 +54,7 @@ import struct
 
 from typing import TYPE_CHECKING, Final, cast
 
-from .cue import CUETrack, CUETrackType
+from .cue import CUETrack, CUETrackType, _iter_sector_data
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -127,17 +127,14 @@ class InterleavedTrack(CUETrack):
             remaining = min(size, remaining)
         sector_size = self.sector_size
         chunks = []
-        with self._lock:
-            while remaining:
-                sector, within = divmod(self._position, sector_size)
-                length = min(remaining, sector_size - within)
-                self._file.seek(self._start + sector * (sector_size + self._skip) + within)
-                chunk = self._file.read(length)
-                if len(chunk) != length:
-                    raise ValueError('Truncated MDF data')
-                self._position += length
-                remaining -= length
-                chunks.append(chunk)
+        for chunk, length in _iter_sector_data(
+            self._file, self._lock, start=self._start, stride=sector_size + self._skip, offset=0, size=sector_size,
+            position=self._position, count=remaining,
+        ):
+            if len(chunk) != length:
+                raise ValueError('Truncated MDF data')
+            self._position += length
+            chunks.append(chunk)
         return b''.join(chunks)
 
     def read_skipped(self: Self, sectors: int) -> bytes:

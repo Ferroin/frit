@@ -18,7 +18,7 @@ lazy from zipfile import ZipFile
 import pytest
 
 from frit.core.formats.sony import PLAYSTATION_PORTABLE, PSPCHD, PSPCHDCD, PSPCSO, PSPISO, PSPZSO, PSPDisc, psp
-lazy from frit.core.file import open_file
+lazy from frit.core.file import SharedFileView, open_file
 lazy from frit.core.formats.sony.psp import RAPSPHash, parse_sfo
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.base import ROM
@@ -309,6 +309,29 @@ def test_cso_legacy_and_partial_block(tmp_path: Path) -> None:
     assert target.read_bytes() == data
     rom['data'].seek(-2049, 2)
     assert rom['data'].read() == data[-2049:]
+
+
+@pytest.mark.parametrize('lz4', (False, True))
+def test_cso_coalesces_padded_block_reads(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, lz4: bool) -> None:
+    '''Stored and compressed extents share a read across alignment padding.'''
+    data = bytes(range(256)) * 40
+    path = tmp_path / ('padded.zso' if lz4 else 'padded.cso')
+    path.write_bytes(ciso(data, lz4=lz4, shift=13))
+    read = SharedFileView.read
+    sizes = []
+
+    def count_read(self: SharedFileView, size: int = -1) -> bytes:
+        sizes.append(size)
+        return read(self, size)
+
+    monkeypatch.setattr(SharedFileView, 'read', count_read)
+    with open_file(path) as opened:
+        source = (PSPZSO if lz4 else PSPCSO)._load(opened)
+        image = source.files[path.name]
+        sizes.clear()
+        image.seek(11)
+        assert image.read() == data[11:]
+        assert len(sizes) == 1
 
 
 @pytest.mark.parametrize('damage', ('version', 'index', 'extent', 'stored', 'deflate'))

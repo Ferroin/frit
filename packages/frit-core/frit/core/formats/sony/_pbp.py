@@ -13,9 +13,10 @@ from ...rom.base import ROM, ROMFile, ROMPart
 from ...rom.hash import DeferredHash
 lazy from ...rom.optical.base import DiscSource, libretro_disc_suffix
 lazy from ...rom.optical.cue import CUETrack, CUETrackType
+lazy from ...util import stream_lock
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
     from typing import BinaryIO, Final, Self
 
     from ...file import FileObjectInfo
@@ -25,6 +26,8 @@ _HEADER: Final = struct.Struct('<4sI8I')
 _SECTION_NAMES: Final = ('PARAM.SFO', 'ICON0.PNG', 'ICON1.PMF', 'PIC0.PNG', 'PIC1.PNG', 'SND0.AT3', 'DATA.PSP', 'DATA.PSAR')
 _SFO_HEADER: Final = struct.Struct('<4s4I')
 _SFO_ENTRY: Final = struct.Struct('<HHIII')
+_BLOCK_BATCH_BYTES: Final = 0x10_0000
+_MAX_EXTENT_GAP: Final = 0x1000
 
 
 def write_pbp_header(output: BinaryIO, sfo: bytes) -> None:
@@ -63,12 +66,50 @@ def build_sfo(entries: Mapping[str, str | int]) -> bytes:
     return header + bytes(table) + bytes(keys) + bytes(key_padding) + bytes(values)
 
 
-def read_at(file: ROBinary, offset: int, size: int) -> bytes:
-    file.seek(offset)
-    data = file.read(size)
+def read_at(file: ROBinary, offset: int, size: int, *, truncated: str = 'Truncated disc image data') -> bytes:
+    with stream_lock(file):
+        file.seek(offset)
+        data = file.read(size)
     if len(data) != size:
-        raise ValueError('Truncated disc image data')
+        raise ValueError(truncated)
     return data
+
+
+def _read_extent_group(file: ROBinary, extents: Sequence[tuple[int, int]], end: int, truncated: str) -> Iterator[bytes]:
+    start, size = extents[0]
+    if len(extents) == 1:
+        yield read_at(file, start, size, truncated=truncated)
+        return
+
+    with stream_lock(file):
+        file.seek(start)
+        data = file.read(end - start)
+    for offset, size in extents:
+        block = data[offset - start:offset - start + size]
+        if len(block) != size:
+            block = read_at(file, offset, size, truncated=truncated)
+        yield block
+
+
+def read_extents(
+    file: ROBinary, extents: Iterable[tuple[int, int]], *, truncated: str = 'Truncated disc image data',
+) -> Iterator[bytes]:
+    '''Read indexed (offset, size) extents in order, combining nearby ranges into bounded reads.
+
+       Small gaps can contain alignment padding. Empty extents are yielded without reading the stream.'''
+    pending: list[tuple[int, int]] = []
+    end = 0
+    for offset, size in extents:
+        if pending and (not size or not 0 <= offset - end <= _MAX_EXTENT_GAP or offset + size - pending[0][0] > _BLOCK_BATCH_BYTES):
+            yield from _read_extent_group(file, pending, end, truncated)
+            pending.clear()
+        if size:
+            pending.append((offset, size))
+            end = offset + size
+        else:
+            yield b''
+    if pending:
+        yield from _read_extent_group(file, pending, end, truncated)
 
 
 def sections(file: ROBinary) -> tuple[ROMFile, ...]:
@@ -99,13 +140,15 @@ def block_disc_source(file: FileObjectInfo, image: ROMPart) -> DiscSource:
 
 
 class BlockImage(ROMPart):
-    '''A decoded disc image with one cached block and the exact logical image size.'''
-    __slots__ = ('_block_size', '_size', '_read_block', '_name', '_position', '_cache')
+    '''A decoded disc image that reads blocks in batches and caches the last one.
+
+       Each view has its own position and must be used by only one thread at a time.'''
+    __slots__ = ('_block_size', '_size', '_read_blocks', '_name', '_position', '_cache')
 
     def __init__(
-        self: Self, read_block: Callable[[int], bytes], *, block_size: int, size: int, name: str,
+        self: Self, read_blocks: Callable[[int, int], Iterable[bytes]], *, block_size: int, size: int, name: str,
     ) -> None:
-        self._read_block = read_block
+        self._read_blocks = read_blocks
         self._block_size = block_size
         self._size = size
         self._name = name
@@ -117,27 +160,33 @@ class BlockImage(ROMPart):
         cls: type[Self], file: ROBinary, blocks: tuple[tuple[int, int], ...], *,
         block_size: int, size: int, decode: Callable[[bytes, int], bytes], name: str,
     ) -> Self:
-        def read_block(index: int) -> bytes:
-            offset, stored_size = blocks[index]
-            data = read_at(file, offset, stored_size)
-            return data if stored_size == block_size else decode(data, block_size)
+        def read_blocks(first: int, count: int) -> Iterator[bytes]:
+            for data in read_extents(file, blocks[first:first + count]):
+                yield data if len(data) == block_size else decode(data, block_size)
 
-        return cls(read_block, block_size=block_size, size=size, name=name)
+        return cls(read_blocks, block_size=block_size, size=size, name=name)
 
     def read(self: Self, size: int = -1) -> bytes:
         end = self._size if size < 0 else min(self._size, self._position + size)
         chunks = []
+        blocks_per_read = max(1, _BLOCK_BATCH_BYTES // self._block_size)
         while self._position < end:
             index, start = divmod(self._position, self._block_size)
-            if index != self._cache[0]:
-                data = self._read_block(index)
-                if len(data) < min(self._block_size, self._size - index * self._block_size):
-                    raise ValueError('Truncated decoded disc block')
-                self._cache = (index, data)
+            if index == self._cache[0]:
+                count = 1
+                blocks: Iterable[bytes] = (self._cache[1],)
+            else:
+                count = min((end - 1) // self._block_size - index + 1, blocks_per_read)
+                blocks = self._read_blocks(index, count)
 
-            length = min(end - self._position, self._block_size - start)
-            chunks.append(self._cache[1][start:start + length])
-            self._position += length
+            for block, data in zip(range(index, index + count), blocks, strict=True):
+                if len(data) < min(self._block_size, self._size - block * self._block_size):
+                    raise ValueError('Truncated decoded disc block')
+                self._cache = (block, data)
+                length = min(end - self._position, self._block_size - start)
+                chunks.append(data[start:start + length])
+                self._position += length
+                start = 0
         return b''.join(chunks)
 
     def tell(self: Self) -> int:
