@@ -4,6 +4,8 @@
 '''Tests for the base parsed filename information classes.'''
 
 
+from typing import Self
+
 import pytest
 
 lazy from frit.core.file.naming import REGISTRY
@@ -36,6 +38,43 @@ def test_registry_mapping_and_duplicates() -> None:
         registry.register(fmt)
     assert registry['no-intro'] is fmt
     assert len(registry) == 1
+
+
+def test_registry_init_and_cache() -> None:
+    '''init() MUST load naming plugins, and the active parsers MUST be kept until parsers are registered or unregistered.'''
+    from frit.core.file.naming._base import NameInfoRegistry
+    from frit.core.plugin import PluginKind, PluginManager
+
+    class RecordingManager(PluginManager):
+        __slots__ = ('requests',)
+
+        def __init__(self: Self) -> None:
+            super().__init__()
+            self.requests: list[tuple[PluginKind, ...]] = []
+
+        def load_plugins(self: Self, *kinds: PluginKind) -> None:
+            self.requests.append(kinds)
+            super().load_plugins(*kinds)
+
+    manager = RecordingManager()
+    registry = NameInfoRegistry(plugin_manager=manager)
+    owner = object()
+    fmt = REGISTRY['no-intro']
+    registry.register(fmt, owner=owner)
+
+    registry.init()
+
+    assert manager.requests == [(PluginKind.NAMING,)]
+    active = registry._formats()
+    assert tuple(active) == ('no-intro',)
+    assert registry._formats() is active
+    assert registry.unregister_owner(object()) == ()
+    assert registry._formats() is active
+    assert registry.unregister_owner(owner) == ('no-intro',)
+    assert registry._formats() == {}
+    registry.register(fmt, owner=owner)
+    assert tuple(registry._formats()) == ('no-intro',)
+    assert registry.parse_names('Example (USA)')[0].ID == 'no-intro'
 
 
 def test_explicit_format_parse_failure() -> None:

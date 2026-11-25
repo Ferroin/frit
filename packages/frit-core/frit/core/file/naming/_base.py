@@ -35,12 +35,19 @@ class NameInfoRegistry:
        returns the results of every parser that matches a name, ordered by
        priority, lowest value first. Registrations sharing an ID must have
        distinct priorities; the lowest priority is active, and removing it
-       restores the next registration.'''
-    __slots__ = ('__registrations', '__lock', '_plugin_manager', '__weakref__')
+       restores the next registration.
+
+       The active parsers are worked out the first time they are needed
+       after parsers were registered or unregistered, and are kept until
+       that happens again. init() loads the plugins and works them out at
+       once, so that later reads do not have to.'''
+    __slots__ = ('__registrations', '__lock', '__active', '__ordered', '_plugin_manager', '__weakref__')
 
     def __init__(self: Self, *, plugin_manager: PluginManager | None = None) -> None:
         self.__registrations: list[_Registration] = []
         self.__lock = RLock()
+        self.__active: frozendict[str, _Registration] | None = None
+        self.__ordered: tuple[_Registration, ...] = ()
         self._plugin_manager: PluginManager | None = None
         self.plugin_manager = plugin_manager
 
@@ -62,20 +69,35 @@ class NameInfoRegistry:
         if manager is not None:
             manager.track_registry(self)
 
-    def _formats(self: Self) -> dict[str, _Registration]:
-        '''Return a stable snapshot without holding a lock while loading plugins.'''
+    def init(self: Self) -> None:
+        '''Load the naming plugins, if a plugin manager is set, and work out the active parsers.
+
+           Reads of the registry otherwise do this the first time they need
+           to, so calling this method is never required.'''
+        self._formats()
+
+    def _formats(self: Self) -> frozendict[str, _Registration]:
+        '''Return a stable snapshot of the active parsers without holding a lock while loading plugins.'''
+        return self._snapshot()[0]
+
+    def _snapshot(self: Self) -> tuple[frozendict[str, _Registration], tuple[_Registration, ...]]:
+        '''Return the active parsers by ID, and the same parsers in the order parse_names() uses them.'''
         manager = self.plugin_manager
 
         if manager is not None and not manager.closed:
             manager.load_plugins(PluginKind.NAMING)
 
         with self.__lock:
-            formats: dict[str, _Registration] = {}
+            if self.__active is None:
+                formats: dict[str, _Registration] = {}
 
-            for registration in sorted(self.__registrations, key=lambda x: x.priority):
-                formats.setdefault(registration.fmt.ID, registration)
+                for registration in sorted(self.__registrations, key=lambda x: x.priority):
+                    formats.setdefault(registration.fmt.ID, registration)
 
-            return formats
+                self.__active = frozendict(formats)
+                self.__ordered = tuple(sorted(formats.values(), key=lambda x: (x.priority, x.fmt.ID)))
+
+            return self.__active, self.__ordered
 
     def __len__(self: Self) -> int:
         return len(self._formats())
@@ -101,12 +123,17 @@ class NameInfoRegistry:
                 raise ValueError(f'Duplicate name format ID {fmt.ID} with priority {priority}')
 
             self.__registrations.append(_Registration(fmt=fmt, owner=owner, priority=priority))
+            self.__active = None
 
     def unregister_owner(self: Self, owner: object, /) -> tuple[str, ...]:
         '''Remove all registrations owned by owner, comparing owners by identity.'''
         with self.__lock:
             removed = tuple(x.fmt.ID for x in reversed(self.__registrations) if x.owner is owner)
             self.__registrations = [x for x in self.__registrations if x.owner is not owner]
+
+            if removed:
+                self.__active = None
+
             return removed
 
     def parse_name(self: Self, name: str, fmt: str) -> NameInfo | None:
@@ -134,7 +161,7 @@ class NameInfoRegistry:
            errors propagate.'''
         ret = []
 
-        for registration in sorted(self._formats().values(), key=lambda x: (x.priority, x.fmt.ID)):
+        for registration in self._snapshot()[1]:
             try:
                 ret.append(registration.fmt(name))
             except ValueError:
