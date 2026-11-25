@@ -58,8 +58,9 @@ def hunks(count: int) -> list[bytes]:
     return [bytes((index,)) * HUNK for index in range(count)]
 
 
-def v5_file(entries: Sequence[V5Hunk], symbols: Sequence[int]) -> CHDFile:
-    return CHDFile(BytesIO(build_v5(hunk_bytes=HUNK, unit_bytes=0x80, codecs=(b'zlib',), symbols=symbols, hunks=entries)))
+def v5_file(entries: Sequence[V5Hunk], symbols: Sequence[int], *, cache_hunks: int = 16) -> CHDFile:
+    data = build_v5(hunk_bytes=HUNK, unit_bytes=0x80, codecs=(b'zlib',), symbols=symbols, hunks=entries)
+    return CHDFile(BytesIO(data), cache_hunks=cache_hunks)
 
 
 def open_native(file: BinaryIO, *, hunk_bytes: int = 0x1000, parent: NativeHunks | None = None, has_parent: bool = False) -> NativeHunks | None:
@@ -293,6 +294,21 @@ def test_batch_references(threads: Callable[[int], None], spy: list[tuple[list[i
         loop.read_logical(0, 2 * HUNK)
     with pytest.raises(ValueError, match='self reference'):
         loop.read_logical(2 * HUNK, HUNK)
+
+
+@requires_native('chd')
+def test_batch_reuses_referenced_sources(threads: Callable[[int], None], spy: list[tuple[list[int], list[int | None], int]]) -> None:
+    '''A later batch MUST reuse sources decoded for other aliases in an earlier batch.'''
+    threads(1)
+    data = hunks(4)
+    entries = [V5Hunk(code=0, data=deflate(item), plain=item) for item in data]
+    entries.extend(V5Hunk(code=5, value=source) for source in (0, 1, 0, 2, 3))
+    chd = v5_file(entries, [0] * 4 + [5] * 5, cache_hunks=2)
+
+    assert chd.read_logical(4 * HUNK, 2 * HUNK) == data[0] + data[1]
+    assert chd.read_logical(6 * HUNK, 3 * HUNK, partial=True) == data[0] + data[2] + data[3]
+    assert [indices for indices, _, _ in spy] == [[0, 1], [2, 3]]
+    assert tuple(chd._cache) == (2, 3)
 
 
 @requires_native('chd')

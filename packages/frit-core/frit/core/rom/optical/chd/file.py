@@ -578,27 +578,31 @@ class CHDFile:
         })
 
     def read_hunk(self: Self, index: int, *, partial: bool = False) -> bytes:
-        '''Return the decompressed contents of a hunk, or possibly partial contents if `partial` is set.'''
+        '''Return the decompressed contents of a hunk, or possibly partial contents if `partial` is set.
+
+           References within this CHD share cached data with their source.
+           A read that requires complete contents decodes and verifies the
+           source if only its partial contents are cached.'''
         if not 0 <= index < len(self._map):
             raise IndexError('CHD hunk index out of range')
-        try:
-            return self._cache[index]
-        except KeyError:
-            pass
-        if partial:
-            try:
-                return self._partial_cache[index]
-            except KeyError:
-                pass
-        data, complete = self._read_hunk(index, frozenset(), partial)
+        return self._read_source(self._hunk_source(index), partial)
+
+    def _read_source(self: Self, index: int, partial: bool) -> bytes:
+        '''Read a resolved source, preferring verified complete contents.'''
+        data = self._cache.get(index)
+        if data is None and partial:
+            data = self._partial_cache.get(index)
+        if data is not None:
+            return data
+        data, complete = self._read_hunk(index, partial)
         if complete:
             self._cache[index] = data
         else:
             self._partial_cache[index] = data
         return data
 
-    def _read_hunk(self: Self, index: int, visited: frozenset[int], partial: bool) -> tuple[bytes, bool]:
-        '''Read a hunk, returning its data and whether it is complete.'''
+    def _read_hunk(self: Self, index: int, partial: bool) -> tuple[bytes, bool]:
+        '''Decode a resolved source, returning its data and whether it is complete.'''
         entry = self._map[index]
         size = self._header.hunk_bytes
         complete = True
@@ -621,10 +625,6 @@ class CHDFile:
                     data = read_exact(self._file, size)
             case HunkStorage.MINI:
                 data = (entry.offset.to_bytes(8, 'big') * -(-size // 8))[:size]
-            case HunkStorage.SELF:
-                if entry.offset in visited or entry.offset >= len(self._map):
-                    raise ValueError('Invalid CHD self reference')
-                return self._read_hunk(entry.offset, visited | {index}, partial)
             case HunkStorage.PARENT:
                 if self._parent is None:
                     raise ValueError('CHD parent hunk referenced without a parent')
@@ -666,60 +666,87 @@ class CHDFile:
         '''Read a range within the allocated hunks, including final-hunk padding.'''
         hunk_bytes = self._header.hunk_bytes
         last = (offset + size - 1) // hunk_bytes
-        decoded = self._read_native(offset // hunk_bytes, last) if size else {}
+        sources, decoded = self._read_native(offset // hunk_bytes, last, partial=partial) if size else ({}, {})
         chunks = []
         while size:
             hunk, start = divmod(offset, hunk_bytes)
-            data = decoded.get(hunk)
-            chunk = (self.read_hunk(hunk, partial=partial) if data is None else data)[start:start + size]
+            source = sources.get(hunk)
+            if source is None:
+                data = self.read_hunk(hunk, partial=partial)
+            else:
+                result = decoded[source]
+                data = self._read_source(source, partial) if result is None else result[0]
+            chunk = data[start:start + size]
             chunks.append(chunk)
             offset += len(chunk)
             size -= len(chunk)
-        # Hunks read ahead are cached along with the last hunk read, which the following read is likely to start in. This is
-        # only done once the read is complete, so that they cannot push hunks it still needs out of the cache.
-        for index, data in decoded.items():
-            if index >= last:
-                self._cache[index] = data
+        # Cache each complete source once, ordered by its last use, including read-ahead. Defer this until the range
+        # has been read so that publishing batched results cannot evict hunks still needed by the current read.
+        recent = {}
+        for source in reversed(sources.values()):
+            result = decoded[source]
+            if result is not None and result[1]:
+                recent[source] = result[0]
+                if len(recent) == self._cache_hunks:
+                    break
+        for source in reversed(recent):
+            self._cache[source] = recent[source]
         return b''.join(chunks)
 
-    def _read_native(self: Self, first: int, last: int) -> dict[int, bytes]:
-        '''Decompress the hunks from `first` to `last` that are not cached with libchdr, all at once.
+    def _read_native(self: Self, first: int, last: int, *, partial: bool) -> tuple[dict[int, int], dict[int, tuple[bytes, bool] | None]]:
+        '''Find the sources of compressed hunks and batch-decode those that are not cached.
 
            This covers compressed hunks, and hunks that refer to another
            hunk of the same CHD that is compressed. Hunks that libchdr cannot
-           decode or that fail verification are left out of the result, to
-           be read by read_hunk() instead, as are all others. When several
+           decode or that fail verification are left to the single-hunk
+           reader, as are all others. When several
            threads may be used and any hunk has to be decompressed, the hunks
            following `last` are read ahead as well, so that at least as many
            hunks as threads may be used are decoded, counting from the first
            hunk that has to be. The threads other than the calling thread are
            reserved with frit.core.threads.reserve_threads() while decoding,
            so fewer are used while other callers hold them.'''
-        if self._native is None:
-            return {}
-        cache = self._cache
-        sources = {
-            index: source for index in range(first, last + 1) if index not in cache and (source := self._compressed_source(index)) is not None
-        }
-        if not sources:
-            return {}
-        max_threads = get_max_threads()
-        end = min(len(self._map), last + 1 + self._cache_hunks, min(sources) + max_threads)
-        for index in range(last + 1, end):
-            if index not in cache and (source := self._compressed_source(index)) is not None:
+        native = self._native
+        if native is None:
+            return {}, {}
+        sources: dict[int, int] = {}
+        decoded: dict[int, tuple[bytes, bool] | None] = {}
+        missing: dict[int, int] = {}
+
+        def collect(start: int, stop: int) -> None:
+            for index in range(start, stop):
+                source = self._compressed_source(index)
+                if source is None:
+                    continue
                 sources[index] = source
-        indices = sorted(set(sources.values()))
+                if source in decoded:
+                    continue
+                data = self._cache.get(source)
+                if data is not None:
+                    decoded[source] = data, True
+                elif partial and (data := self._partial_cache.get(source)) is not None:
+                    decoded[source] = data, False
+                else:
+                    decoded[source] = None
+                    missing[source] = index
+
+        collect(first, last + 1)
+        if not missing:
+            return sources, decoded
+        first_missing = next(iter(missing.values()))
+        end = min(len(self._map), last + 1 + self._cache_hunks, first_missing + get_max_threads())
+        collect(last + 1, end)
+        indices = sorted(missing)
         if len(indices) < 2:
-            return {}
+            return sources, decoded
         entries = [self._map[index] for index in indices]
         checksums = [entry.checksum if entry.checksum_type is ChecksumType.CRC16 else None for entry in entries]
-        decoded = {}
         with self._lock, reserve_threads(len(indices) - 1) as reserved:
-            results = self._native.read_many(indices, checksums, reserved.count + 1)
+            results = native.read_many(indices, checksums, reserved.count + 1)
         for index, entry, data in zip(indices, entries, results, strict=True):
             if data is not None and (entry.checksum_type is ChecksumType.CRC16 or self._valid(entry, data)):
-                decoded[index] = data
-        return {index: decoded[source] for index, source in sources.items() if source in decoded}
+                decoded[index] = data, True
+        return sources, decoded
 
     def _compressed_source(self: Self, index: int) -> int | None:
         '''Return the index of the compressed hunk holding the data of a hunk, following references within the CHD.
@@ -727,16 +754,27 @@ class CHDFile:
            None is returned for hunks whose data is not stored in a
            compressed hunk, and for invalid references, which are left to
            read_hunk() to report.'''
+        try:
+            source = self._hunk_source(index)
+        except ValueError:
+            return None
+        return source if self._map[source].storage is HunkStorage.COMPRESSED else None
+
+    def _hunk_source(self: Self, index: int) -> int:
+        '''Resolve a chain of SELF entries to its source within this CHD.'''
         hunk_map = self._map
-        visited = set()
         entry = hunk_map[index]
-        while entry.storage is HunkStorage.SELF:
-            visited.add(index)
+        if entry.storage is not HunkStorage.SELF:
+            return index
+        visited = {index}
+        while True:
             index = entry.offset
-            if index in visited or index >= len(hunk_map):
-                return None
+            if index in visited or not 0 <= index < len(hunk_map):
+                raise ValueError('Invalid CHD self reference')
             entry = hunk_map[index]
-        return index if entry.storage is HunkStorage.COMPRESSED else None
+            if entry.storage is not HunkStorage.SELF:
+                return index
+            visited.add(index)
 
     @property
     def logical_bytes(self: Self) -> int:

@@ -327,6 +327,36 @@ def test_partial_reads_libchdr(chd_fixture: Callable[[str], BinaryIO]) -> None:
         assert CHDFile(chd_fixture('raw-cdzl')).read_hunk(0) == partial
 
 
+def test_self_references_share_partial_and_complete_hunks(chd_fixture: Callable[[str], BinaryIO], monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Aliases reuse partial data and promote it when a full read is requested.'''
+    fixture = chd_fixture('raw-cdzl')
+    original = CHDFile(fixture)
+    entry = original.hunk_map[0]
+    full = original.read_hunk(0)
+    fixture.seek(entry.offset)
+    compressed = fixture.read(entry.length)
+    image = build_v5(
+        hunk_bytes=len(full), unit_bytes=original.header.unit_bytes, codecs=(b'cdzl',), symbols=[0, 5, 5],
+        hunks=[V5Hunk(code=0, data=compressed, plain=full), V5Hunk(code=5, value=0), V5Hunk(code=5, value=1)],
+    )
+    chd = CHDFile(BytesIO(image))
+    # Exercise the Python codec even when a native reader opened the image, as when it cannot decode a hunk.
+    monkeypatch.setattr(NativeHunks, 'read', lambda *_args: None)
+    partial = chd.read_hunk(2, partial=True)
+    assert partial != full
+    assert chd.read_hunk(0, partial=True) is partial
+    assert chd.read_hunk(1, partial=True) is partial
+    assert chd.read_logical(len(full), 2 * len(full), partial=True) == partial * 2
+    assert tuple(chd._partial_cache) == (0,)
+    assert not chd._cache
+
+    promoted = chd.read_hunk(1)
+    assert promoted == full
+    assert chd.read_hunk(2, partial=True) is promoted
+    assert chd.read_hunk(0) is promoted
+    assert tuple(chd._cache) == (0,)
+
+
 @pytest.mark.parametrize('name', ('raw-cdzl', 'dvd-zlib'))
 def test_map_cache(chd_fixture: Callable[[str], BinaryIO], name: str) -> None:
     '''Opening a CHD again reuses its decoded map, while other contents are decoded on their own.'''
