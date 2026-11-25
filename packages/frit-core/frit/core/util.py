@@ -325,15 +325,18 @@ def path_fingerprint(path: Path) -> PathFingerprint:
 
        A path rewritten in place with the same size within the timestamp
        resolution of the filesystem is not detected.'''
-    for candidate in (path, *path.parents):
+    candidate = path
+    while True:
         try:
             st = os.stat(candidate)
         except OSError:
-            continue
+            parent = candidate.parent
+            if parent == candidate:
+                return None
 
-        return (candidate, st.st_dev, st.st_ino, st.st_mode, st.st_size, st.st_mtime_ns)
-
-    return None
+            candidate = parent
+        else:
+            return (candidate, st.st_dev, st.st_ino, st.st_mode, st.st_size, st.st_mtime_ns)
 
 
 @contextmanager

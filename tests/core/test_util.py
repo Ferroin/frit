@@ -405,6 +405,18 @@ def test_path_fingerprint(tmp_path: Path) -> None:
     assert path_fingerprint(path / 'inner') == path_fingerprint(path)
 
 
+def test_path_fingerprint_existing_path_skips_parents(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def fail(_path: Path) -> Path:
+        pytest.fail('Parent paths were evaluated for an existing path.')
+
+    with monkeypatch.context() as patch:
+        patch.setattr(type(tmp_path), 'parent', property(fail))
+        patch.setattr(type(tmp_path), 'parents', property(fail))
+        fingerprint = path_fingerprint(tmp_path)
+
+    assert fingerprint is not None and fingerprint[0] == tmp_path
+
+
 def test_path_fingerprint_unreachable(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''A path with no accessible ancestor MUST have no fingerprint.'''
     def fail(_path: Path) -> os.stat_result:
