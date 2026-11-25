@@ -14,7 +14,7 @@ lazy import frit.core.registry as export_module
 
 lazy from frit.core.file import open_file
 lazy from frit.core.file.node import Archive, get_node
-lazy from frit.core.registry import ROMAutodetectionRegistry, _suffixes
+lazy from frit.core.registry import ROMAutodetectionRegistry, _index_members, _suffixes
 lazy from frit.core.types.format import FormatMatch
 lazy from frit.core.util import has_extension
 
@@ -300,4 +300,69 @@ def test_detect_format_opens_members_once(tmp_path: Path, monkeypatch: pytest.Mo
 
     assert registry.detect_format(archive.path) == []
     assert sorted(opened) == sorted(archive.path / member for member in members)
+
+
+def test_extension_tables_follow_registry_changes(tmp_path: Path) -> None:
+    '''Extension tables MUST be reused while the registries are unchanged, and worked out again when they change.'''
+    registry = ROMAutodetectionRegistry()
+    first = _fake('first', frozenset({'.aa'}))
+    registry.register(first)
+    archive = _archive(tmp_path / 'set.zip', ('game.aa', 'game.bb'))
+    tables = registry._extension_tables()
+
+    assert registry._extension_tables() is tables
+    assert registry.archive_candidates(first, archive) == ('game.aa',)
+
+    registry.register(_fake('second', frozenset({'.bb'})))
+
+    assert registry._extension_tables() is not tables
+    assert registry.archive_candidates(first, archive) == ('game.aa', 'game.bb')
+
+
+def test_member_index_shared_between_formats(tmp_path: Path) -> None:
+    '''The members of an archive MUST be indexed once for every format checked against it with the same registries.'''
+    registry = ROMAutodetectionRegistry()
+    formats = [_fake(f'fmt{idx}', frozenset({'.aa'})) for idx in range(3)]
+
+    for fmt in formats:
+        registry.register(fmt)
+
+    archive = _archive(tmp_path / 'set.zip', ('b/game.aa', 'game.aa', 'readme.txt'))
+    before = _index_members.cache_info()
+
+    for fmt in formats:
+        assert registry.archive_candidates(fmt, archive) == ('game.aa', 'b/game.aa')
+        assert registry.archive_candidates(fmt, archive, ignore_extensions=True) == ('game.aa', 'readme.txt', 'b/game.aa')
+
+    after = _index_members.cache_info()
+    assert after.misses - before.misses == 1
+    assert after.hits - before.hits == 5
+
+
+def test_scan_archive_first_listed_uses_listing_order(tmp_path: Path) -> None:
+    '''Ties MUST be resolved by the order members are listed in, even when they are checked in another order.'''
+    registry = ROMAutodetectionRegistry()
+    fmt = _fake('fmt', frozenset({'.aa'}), matches={'a.aa': FormatMatch.STRUCTURE_MATCH, 'b.aa': FormatMatch.STRUCTURE_MATCH})
+    registry.register(fmt)
+    archive = _archive(tmp_path / 'set.zip', ('deep/a.aa', 'b.aa'))
+
+    assert registry.archive_candidates(fmt, archive) == ('b.aa', 'deep/a.aa')
+    assert registry.scan_archive(fmt, archive, first_listed=True) == ('deep/a.aa', FormatMatch.STRUCTURE_MATCH)
+
+
+def test_archive_candidates_concurrent(tmp_path: Path) -> None:
+    '''archive_candidates() MUST give the same result when called from several threads at once.'''
+    from concurrent.futures import ThreadPoolExecutor
+
+    registry = ROMAutodetectionRegistry()
+    fmt = _fake('fmt', frozenset({'.aa'}))
+    registry.register(fmt)
+    members = tuple(f'dir{idx % 3}/game{idx}.aa' for idx in range(50))
+    archive = _archive(tmp_path / 'set.zip', members)
+    expected = registry.archive_candidates(fmt, archive)
+
+    with ThreadPoolExecutor(max_workers=8) as executor:
+        results = list(executor.map(lambda _: registry.archive_candidates(fmt, archive), range(64)))
+
+    assert all(result == expected for result in results)
 

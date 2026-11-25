@@ -7,10 +7,14 @@
    components within frit, as some components need to care about the
    registries of other components.'''
 
+import functools
+
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 lazy from pathlib import Path, PurePosixPath
 
 from .plugin import PluginKind
+from .types.cache import Cache
 from .types.format import AutodetectionRegistry, FormatMatch, LiteAutodetectionRegistry
 
 if TYPE_CHECKING:
@@ -29,6 +33,118 @@ else:
 
 IGNORED_MEMBER_EXTENSIONS: Final = frozenset({'.txt', '.nfo'})
 '''Extensions of archive members that are skipped when scanning an archive, in addition to those of containers and patches.'''
+
+
+@dataclass(slots=True, frozen=True, kw_only=True, eq=False)
+class _ExtensionTables:
+    '''The extension data archive_candidates() uses, worked out from the extensions of the ROM, container, and patch registries.
+
+       Instances compare and hash by identity, so that they can identify
+       the registry state they were worked out from in cache keys.'''
+    rom: frozendict[str, tuple[type[ROM], ...]]
+    '''The extensions of the ROM registry the tables were worked out from.'''
+    containers: frozendict[str, tuple[type[Container], ...]]
+    '''The extensions of the container registry the tables were worked out from.'''
+    patches: frozendict[str, tuple[type[PatchFormat], ...]]
+    '''The extensions of the patch registry the tables were worked out from.'''
+    ignored: frozenset[str]
+    '''The lowercased extensions of members that are left out unless a format declares support for them.'''
+    supporting: frozendict[str, frozenset[str]]
+    '''The IDs of the ROM formats declaring support for each lowercased extension.'''
+
+    @staticmethod
+    def build(
+        rom: frozendict[str, tuple[type[ROM], ...]],
+        containers: frozendict[str, tuple[type[Container], ...]],
+        patches: frozendict[str, tuple[type[PatchFormat], ...]],
+    ) -> _ExtensionTables:
+        '''Work out the tables for the given registry extensions.'''
+        supporting: dict[str, set[str]] = {}
+
+        for ext, formats in rom.items():
+            supporting.setdefault(ext.lower(), set()).update(f.META.id for f in formats)
+
+        return _ExtensionTables(
+            rom=rom,
+            containers=containers,
+            patches=patches,
+            ignored=frozenset(ext.lower() for ext in IGNORED_MEMBER_EXTENSIONS | containers.keys() | patches.keys()),
+            supporting=frozendict({ext: frozenset(ids) for ext, ids in supporting.items()}),
+        )
+
+
+_EXTENSION_TABLES: Final[Cache[tuple[int, int, int], _ExtensionTables]] = Cache(maxsize=4)
+'''Extension tables by the identities of the registry extensions they were worked out from.
+
+   Registries replace their extensions only when their formats change, so
+   tables are worked out again only then. Each entry keeps the extensions
+   it was worked out from alive, so their identities cannot be reused by
+   other objects while the entry exists.'''
+
+
+@dataclass(slots=True, frozen=True, kw_only=True)
+class _IndexedMember:
+    '''An archive member that may be checked against a single-file format, with what archive_candidates() needs about it.'''
+    index: int
+    '''The position of the member in the archive listing.'''
+    member: str
+    '''The name of the member.'''
+    suffixes: frozenset[str]
+    '''Every extension of the member, as given by _suffixes().'''
+    excluded: bool
+    '''Whether the member is left out unless the format declares support for one of its extensions.'''
+    supported: int
+    '''The number of ROM formats declaring support for any of the extensions of the member.'''
+    depth: int
+    '''The number of components in the path of the member.'''
+
+
+@dataclass(slots=True, frozen=True, kw_only=True)
+class _MemberIndex:
+    '''The members of an archive, worked out once for every format checked against it.'''
+    by_depth: tuple[tuple[int, str], ...]
+    '''The position and name of every non-directory member, breadth-first, as checked when ignoring extensions.'''
+    scored: tuple[_IndexedMember, ...]
+    '''The members with an extension a ROM format declares support for, in the order they are listed.'''
+
+
+@functools.lru_cache(maxsize=16)
+def _index_members(members: tuple[str, ...], tables: _ExtensionTables) -> _MemberIndex:
+    '''Index the members of an archive for archive_candidates().
+
+       Results are cached, as every single-file format checked against an
+       archive needs the same index, and working it out parses every
+       member name.'''
+    by_depth = []
+    scored = []
+
+    for index, member in enumerate(members):
+        if member.endswith('/'):
+            continue
+
+        path = PurePosixPath(member)
+        depth = len(path.parts)
+        by_depth.append((depth, index, member))
+        suffixes = _suffixes(path.name)
+        supported = len(frozenset[str]().union(*(tables.supporting.get(suffix, ()) for suffix in suffixes)))
+
+        # Members with an extension that no format declares support for are never checked.
+        if not supported:
+            continue
+
+        scored.append(_IndexedMember(
+            index=index,
+            member=member,
+            suffixes=suffixes,
+            excluded=not path.suffix or not tables.ignored.isdisjoint(suffixes),
+            supported=supported,
+            depth=depth,
+        ))
+
+    return _MemberIndex(
+        by_depth=tuple((index, member) for _, index, member in sorted(by_depth, key=lambda x: x[0])),
+        scored=tuple(scored),
+    )
 
 
 class ROMAutodetectionRegistry(_ROMRegistryBase):
@@ -97,47 +213,37 @@ class ROMAutodetectionRegistry(_ROMRegistryBase):
 
            Members that are otherwise equal keep the order they are listed
            in the archive.'''
+        return tuple(member for _, member in self._candidates(fmt, archive, ignore_extensions))
+
+    def _candidates(self: Self, fmt: type[ROM], archive: Archive, ignore_extensions: bool) -> tuple[tuple[int, str], ...]:
+        '''Return the position in the archive listing and the name of each member archive_candidates() returns.'''
+        index = _index_members(tuple(archive.members), self._extension_tables())
+
         if ignore_extensions:
-            by_depth = [
-                (len(PurePosixPath(member).parts), member)
-                for member in archive.members
-                if not member.endswith('/')
-            ]
-            return tuple(member for _, member in sorted(by_depth, key=lambda x: x[0]))
+            return index.by_depth
 
-        ignored = {
-            ext.lower() for ext in IGNORED_MEMBER_EXTENSIONS | CONTAINER_REGISTRY.extensions.keys() | PATCH_REGISTRY.extensions.keys()
-        }
-        declared_extensions = {ext.lower() for ext in fmt.META.file_extensions}
-        # Formats declaring support for each extension, so that members are not checked against every format, which
-        # made scanning archives with many members, such as arcade ROM sets, take seconds.
-        supporting: dict[str, set[str]] = {}
+        declared = {ext.lower() for ext in fmt.META.file_extensions}
+        candidates = [
+            ((not member.excluded, member.supported, member.depth), member.index, member.member)
+            for member in index.scored
+            if not member.excluded or not declared.isdisjoint(member.suffixes)
+        ]
 
-        for ext, formats in self.extensions.items():
-            supporting.setdefault(ext.lower(), set()).update(f.META.id for f in formats)
+        return tuple((idx, member) for _, idx, member in sorted(candidates, key=lambda x: x[0]))
 
-        candidates = []
+    def _extension_tables(self: Self) -> _ExtensionTables:
+        '''Return the extension tables for the current formats of this registry and the container and patch registries.'''
+        rom = self.extensions
+        containers = CONTAINER_REGISTRY.extensions
+        patches = PATCH_REGISTRY.extensions
+        key = (id(rom), id(containers), id(patches))
+        tables = _EXTENSION_TABLES.get(key)
 
-        for member in archive.members:
-            if member.endswith('/'):
-                continue
+        if tables is None:
+            tables = _ExtensionTables.build(rom, containers, patches)
+            _EXTENSION_TABLES[key] = tables
 
-            path = PurePosixPath(member)
-            suffixes = _suffixes(path.name)
-            declared = not declared_extensions.isdisjoint(suffixes)
-            excluded = not path.suffix or not ignored.isdisjoint(suffixes)
-
-            if excluded and not declared:
-                continue
-
-            supported = len(set[str]().union(*(supporting.get(suffix, ()) for suffix in suffixes)))
-
-            if not supported:
-                continue
-
-            candidates.append(((not excluded, supported, len(path.parts)), member))
-
-        return tuple(member for _, member in sorted(candidates, key=lambda x: x[0]))
+        return tables
 
     def scan_archive(
         self: Self,
@@ -163,17 +269,15 @@ class ROMAutodetectionRegistry(_ROMRegistryBase):
            favor of the one checked first. Otherwise, every member is
            checked, and ties are resolved in favor of the member listed
            first in the archive.'''
-        members = archive.members
         best: tuple[str | None, FormatMatch] = (None, FormatMatch.NO_MATCH)
-        best_index = len(members)
+        best_index = len(archive.members)
         stop_match = FormatMatch.STRUCTURE_MATCH if ignore_extensions else FormatMatch.FULL_MATCH
         match_kwargs = dict(kwargs)
         if ignore_extensions:
             match_kwargs['ignore_extensions'] = True
 
-        for member in self.archive_candidates(fmt, archive, ignore_extensions=ignore_extensions):
+        for index, member in self._candidates(fmt, archive, ignore_extensions):
             match = fmt.file_match(archive.path / member, *args, **match_kwargs)
-            index = members.index(member)
 
             if best[0] is None or match > best[1] or (first_listed and match == best[1] and index < best_index):
                 best = (member, match)
