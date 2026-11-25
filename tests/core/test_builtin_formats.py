@@ -191,6 +191,7 @@ _BUILTIN_PLUGINS: Final = {
         'palm_palmos',
         'vircon32_vircon32',
         'philips_cdi',
+        'amstrad_gx4000',
     ),
     'frit.core.file.naming': ('nointro', 'redump', 'tosec'),
     'frit.dat.formats': ('ares_bml', 'bizhawk_gamedb', 'clrmamepro', 'doscenter', 'logiqx', 'openmsx', 'ra_json', 'smdb', 'libretro_rdb'),

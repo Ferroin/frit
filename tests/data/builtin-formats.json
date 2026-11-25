@@ -763,6 +763,10 @@
     "sega-game-gear"
    ],
    [
+    "gx4000-cpr",
+    "amstrad-gx4000-cpr"
+   ],
+   [
     "ines",
     "nintendo-entertainment-system-ines"
    ],
@@ -2668,6 +2672,9 @@
    ".col": [
     "coleco-colecovision"
    ],
+   ".cpr": [
+    "amstrad-gx4000-cpr"
+   ],
    ".cso": [
     "sony-playstation-2-cso",
     "sony-playstation-portable-cso"
@@ -3318,6 +3325,7 @@
    "3do-3do-toc",
    "amstrad-cpc-dsk",
    "amstrad-cpc-edsk",
+   "amstrad-gx4000-cpr",
    "apple-ii-d13",
    "apple-ii-dos-order",
    "apple-ii-nib",

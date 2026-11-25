@@ -41,3 +41,26 @@ CP/M Plus disk labels select timestamp mode but are not exposed as files.
 
 Images must start with the `EXTENDED CPC DSK File` disk information block. Tracks, including unformatted ones, and
 sectors with their recorded sizes are parsed. CP/M filesystems are parsed as for DSK images.
+
+## `amstrad_gx4000` plugin
+
+### Amstrad GX4000 / CPC Plus cartridge image in CPR format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: File header
+- **File Extensions**: `.cpr`
+- **Format ID**: `amstrad-gx4000-cpr`
+- **Converts From**: None
+
+Images must be RIFF files with the `AMS!` form type, at least 20 bytes long. Chunks `cb00` through `cb31` hold the 16 KiB
+cartridge banks numbered by their two decimal digits; other chunks, such as `fmt `, are ignored. The cartridge ROM is
+assembled from bank 0 up to the highest bank present, with missing banks and the rest of short chunks filled with zeros,
+and data beyond 16 KiB in a chunk ignored. The banks present are parsed. A RIFF size that does not match the file is
+reported as a size mismatch, and truncated chunks, invalid or repeated bank chunk IDs, and images without bank chunks
+as partial matches.
+
+[MAME Amstrad Plus cartridge reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/mame/amstrad/amstrad_m.cpp)

@@ -6,6 +6,7 @@
 from typing import TYPE_CHECKING
 
 from .cpc import CPCDSK, CPCDSKHeader, CPCExtendedDSK, CPCExtendedDSKHeader
+from .gx4000 import GX4000CPR, CPRCartridgeImage, CPRHeader, CPRLayout, read_cpr
 
 if TYPE_CHECKING:
     from typing import Final
@@ -15,4 +16,9 @@ __all__: Final = (
     'CPCDSKHeader',
     'CPCExtendedDSK',
     'CPCExtendedDSKHeader',
+    'CPRCartridgeImage',
+    'CPRHeader',
+    'CPRLayout',
+    'GX4000CPR',
+    'read_cpr',
 )

@@ -150,6 +150,7 @@ _MODULES: Final = (
     ('palm', 'palmos'),
     ('vircon32', 'vircon32'),
     ('philips', 'cdi'),
+    ('amstrad', 'gx4000'),
 )
 
 FRIT_PLUGIN_API_VERSION: Final = PLUGIN_API_VERSION

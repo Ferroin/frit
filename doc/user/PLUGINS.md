@@ -69,7 +69,7 @@ The plugins of `frit.core.formats` are:
 | Manufacturer | Plugin IDs |
 |--------------|------------|
 | 3DO | `threedo_threedo` |
-| Amstrad | `amstrad_cpc` |
+| Amstrad | `amstrad_cpc`, `amstrad_gx4000` |
 | Apple | `apple_apple2` |
 | Arcade | `arcade_arcade` |
 | Arduboy | `arduboy_arduboy` |

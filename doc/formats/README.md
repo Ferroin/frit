@@ -72,7 +72,7 @@ verification status.
 | Format | Detect | Read | Write | Filesystem Access | Verified Against Real Dumps |
 |:--- |:---:|:---:|:---:|:---:|:---:|
 | [Acorn BBC Micro / Master sideways ROM dump](./UNSUPPORTED.md#acorn-bbc-micro--master-sideways-rom-dump) | ❌ | ❌ | ❌ | — | — |
-| [Amstrad GX4000 / Plus cartridge image in CPR format](./UNSUPPORTED.md#amstrad-gx4000--plus-cartridge-image-in-cpr-format) | ❌ | ❌ | ❌ | — | — |
+| [Amstrad GX4000 / CPC Plus cartridge image in CPR format](./rom/amstrad.md#amstrad-gx4000--cpc-plus-cartridge-image-in-cpr-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Atari 5200 cartridge image in CAR format](./UNSUPPORTED.md#atari-5200-cartridge-image-in-car-format) | ❌ | ❌ | ❌ | — | — |
 | [Atari 5200 raw cartridge dumps](./rom/atari.md#atari-5200-raw-cartridge-dumps) | ✅ | ✅ | ❌ | — | ❌ |
 | [Atari 7800 cartridge dumps with A78 emulator header](./rom/atari.md#atari-7800-cartridge-dumps-with-a78-emulator-header) | ✅ | ✅ | ❌ | — | ❌ |

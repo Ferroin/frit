@@ -21,6 +21,7 @@ class Platform(StrEnum):
        used by fallback formats that are not specific to any platform.'''
     THREEDO = '3DO Interactive Multiplayer'
     AMSTRAD_CPC = 'Amstrad CPC'
+    AMSTRAD_GX4000 = 'Amstrad GX4000 / CPC Plus'
     APPLE_II = 'Apple II'
     ARCADE = 'Arcade'
     ARDUBOY = 'Arduboy'

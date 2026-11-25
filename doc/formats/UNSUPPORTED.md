@@ -99,18 +99,6 @@ Array, CRTC, PPI, PSG state, and RAM size (64 or 128 KiB), followed by RAM data.
 
 [MAME Amstrad snapshot reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/mame/amstrad/amstrad_m.cpp)
 
-### Amstrad GX4000 / Plus
-
-#### Amstrad GX4000 / Plus cartridge image in CPR format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.cpr`
-
-A RIFF container starting with `RIFF`, 4-byte size, and `AMS!` form type, followed by 16 KiB cartridge bank chunks
-labeled `cb00`, `cb01`, and so on.
-
-[MAME Amstrad Plus cartridge reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/mame/amstrad/amstrad_m.cpp)
-
 ### Apple II
 
 #### Apple II ProDOS hard disk image in HDV format
