@@ -33,6 +33,7 @@ _NATIVE_FEATURES: Final = (
         'dolphin', 'dolphin', 'Accelerate RVZ reading and writing, Wii partition processing, and Wii NFS decryption.',
         'crypto_implementations',
     ),
+    ('ecm', 'ecm', 'Accelerate reading ECM disc images.', None),
     ('zip', 'zip', 'Write deterministic TorrentZip and RVZSTD archives and compute canonical TorrentZip CRCs.', None),
 )
 
