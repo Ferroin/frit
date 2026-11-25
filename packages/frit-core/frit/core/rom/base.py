@@ -720,12 +720,12 @@ class ROM(
         '''User-facing ROM information.
 
            The `filename` key holds the parsed information for the stem of the
-           ROM path, or None if it does not match any known naming format.'''
-        filename = NAME_REGISTRY.parse_name(self.path.stem)
-
+           ROM path from each naming format it matches, in the order given
+           by NameInfoRegistry.parse_names(), which is empty if it matches
+           none of them.'''
         return {
             'path': self.path,
-            'filename': None if filename is None else filename.info,
+            'filename': tuple(x.info for x in NAME_REGISTRY.parse_names(self.path.stem)),
             'format': self.META.name,
             'platform': self.META.platform,
             'media': self.media,

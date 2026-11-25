@@ -31,10 +31,11 @@ class NameInfoRegistry:
     '''Name format registry with explicit, plugin-owned registrations.
 
        Isolated registries do not load plugins unless a manager is supplied.
-       The global REGISTRY loads naming plugins on reads. Lower numeric
-       priorities win, then the most matched fields, then registration order.
-       Registrations sharing an ID must have distinct priorities; the lowest
-       priority is active, and removing it restores the next registration.'''
+       The global REGISTRY loads naming plugins on reads. parse_names()
+       returns the results of every parser that matches a name, ordered by
+       priority, lowest value first. Registrations sharing an ID must have
+       distinct priorities; the lowest priority is active, and removing it
+       restores the next registration.'''
     __slots__ = ('__registrations', '__lock', '_plugin_manager', '__weakref__')
 
     def __init__(self: Self, *, plugin_manager: PluginManager | None = None) -> None:
@@ -108,41 +109,38 @@ class NameInfoRegistry:
             self.__registrations = [x for x in self.__registrations if x.owner is not owner]
             return removed
 
-    def parse_name(self: Self, name: str, fmt: str | None = None) -> NameInfo | None:
-        '''Parse a name using an explicit format or automatic detection.
+    def parse_name(self: Self, name: str, fmt: str) -> NameInfo | None:
+        '''Parse a name with the parser whose ID is `fmt`.
 
-           Lower numeric priorities are tried first. Only parsers at the best
-           matching priority compete on matched field count; registration order
-           breaks remaining ties. An unknown ID or no match returns None.
-           Parsers signal non-matches with ValueError; other errors propagate.'''
-        formats = self._formats()
+           None is returned if no parser has that ID or the name does not
+           match it. Parsers signal non-matches with ValueError; other
+           errors propagate.'''
+        registration = self._formats().get(fmt)
 
-        if fmt is not None:
-            if fmt not in formats:
-                return None
+        if registration is None:
+            return None
 
+        try:
+            return registration.fmt(name)
+        except ValueError:
+            return None
+
+    def parse_names(self: Self, name: str) -> tuple[NameInfo, ...]:
+        '''Parse a name with every registered parser, returning the result of each parser that matches.
+
+           The results are ordered by registered priority, lowest value
+           first, and then by parser ID, and are empty if no parser
+           matches. Parsers signal non-matches with ValueError; other
+           errors propagate.'''
+        ret = []
+
+        for registration in sorted(self._formats().values(), key=lambda x: (x.priority, x.fmt.ID)):
             try:
-                return formats[fmt].fmt(name)
-            except ValueError:
-                return None
-
-        best_match = None
-        best_priority = None
-
-        for registration in formats.values():
-            if best_priority is not None and registration.priority != best_priority:
-                break
-
-            try:
-                match = registration.fmt(name)
+                ret.append(registration.fmt(name))
             except ValueError:
                 continue
 
-            if best_match is None or len(match.fields) > len(best_match.fields):
-                best_match = match
-                best_priority = registration.priority
-
-        return best_match
+        return tuple(ret)
 
 
 _REGISTRY: Final = NameInfoRegistry(plugin_manager=PLUGIN_MANAGER)

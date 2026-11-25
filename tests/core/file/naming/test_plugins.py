@@ -50,55 +50,49 @@ def manager() -> Iterator[PluginManager]:
     instance.shutdown()
 
 
-def test_priority_before_field_count() -> None:
-    '''A better priority MUST win even when another parser extracts more fields.'''
+def _types(results: tuple[NameInfo, ...]) -> tuple[type[NameInfo], ...]:
+    return tuple(type(x) for x in results)
+
+
+def test_all_matches_by_priority() -> None:
+    '''Every matching parser MUST be reported, ordered by priority, even when a later one extracts more fields.'''
     registry = NameInfoRegistry()
     registry.register(_Detailed)
     registry.register(_Short)
-    result = registry.parse_name('Example (USA)')
-    assert isinstance(result, _Short)
-    assert result.fields == frozenset({'title'})
+    results = registry.parse_names('Example (USA)')
+    assert _types(results) == (_Short, _Detailed)
+    assert results[0].fields == frozenset({'title'})
+    assert results[1].fields == frozenset({'title', 'region'})
     # An explicit parser remains selectable regardless of priority.
     assert isinstance(registry.parse_name('Example (USA)', 'detailed'), _Detailed)
 
 
-def test_field_count_and_registration_ties() -> None:
-    '''Field count MUST break equal-priority ties before registration order.'''
-    registry = NameInfoRegistry()
-    registry.register(_Short, priority=20)
-    registry.register(_Detailed)
-    assert isinstance(registry.parse_name('Example (USA)'), _Detailed)
-    assert isinstance(registry.parse_name('Example'), _Short)
-
+@pytest.mark.parametrize('reverse', (False, True))
+def test_equal_priority_order(reverse: bool) -> None:
+    '''Parsers with the same priority MUST be reported by ID, regardless of registration order.'''
     class _Other(NameInfo, id='other', regex=re.compile(r'(?P<title>.+)')):
         __slots__ = ()
 
-    registry.register(_Other, priority=20)
-    assert isinstance(registry.parse_name('Example'), _Short)
+    registry = NameInfoRegistry()
+    formats = (_Short, _Detailed, _Other)
+
+    for fmt in reversed(formats) if reverse else formats:
+        registry.register(fmt, priority=20)
+
+    assert _types(registry.parse_names('Example (USA)')) == (_Detailed, _Other, _Short)
+    assert _types(registry.parse_names('Example')) == (_Other, _Short)
 
 
-def test_nonmatch_falls_through_priorities() -> None:
+def test_nonmatches_left_out() -> None:
+    '''Parsers that do not match MUST be left out of the results.'''
     registry = NameInfoRegistry()
     registry.register(_Detailed, priority=10)
     registry.register(_Short, priority=20)
-    assert isinstance(registry.parse_name('Example'), _Short)
-    assert registry.parse_name('') is None
+    assert _types(registry.parse_names('Example')) == (_Short,)
+    assert registry.parse_names('') == ()
     assert registry.parse_name('', 'short') is None
     assert registry.parse_name('Example', 'missing') is None
-    assert NameInfoRegistry().parse_name('Example') is None
-
-
-def test_lower_priority_parser_not_called() -> None:
-    class _Unexpected(NameInfo, id='unexpected', priority=30):
-        __slots__ = ()
-
-        def _parse_fields(self: Self, name: str) -> dict[str, str]:
-            raise AssertionError('A worse priority must not be tried after a match')
-
-    registry = NameInfoRegistry()
-    registry.register(_Unexpected)
-    registry.register(_Short)
-    assert isinstance(registry.parse_name('Example'), _Short)
+    assert NameInfoRegistry().parse_names('Example') == ()
 
 
 def test_custom_mechanism_and_definition_isolation() -> None:
@@ -106,15 +100,14 @@ def test_custom_mechanism_and_definition_isolation() -> None:
     assert 'custom' not in naming.REGISTRY
     assert len(registry) == 0
     registry.register(_Custom)
-    result = registry.parse_name('Example|USA')
-    assert result is not None
+    (result,) = registry.parse_names('Example|USA')
     assert result.info == {'title': 'Example', 'region': 'USA', 'filename_format': 'custom'}
     assert result.name == 'Example|USA'
     assert len(result) == 2
     assert 'title' in result
     assert dict(result) == {'title': 'Example', 'region': 'USA'}
     assert '_Custom' in repr(result)
-    assert registry.parse_name('Example') is None
+    assert registry.parse_names('Example') == ()
 
 
 def test_missing_mechanism_propagates() -> None:
@@ -123,9 +116,10 @@ def test_missing_mechanism_propagates() -> None:
 
     registry = NameInfoRegistry()
     registry.register(_Missing)
-    for fmt in (None, 'missing'):
-        with pytest.raises(NotImplementedError, match='_parse_fields'):
-            registry.parse_name('Example', fmt)
+    with pytest.raises(NotImplementedError, match='_parse_fields'):
+        registry.parse_names('Example')
+    with pytest.raises(NotImplementedError, match='_parse_fields'):
+        registry.parse_name('Example', 'missing')
 
 
 def test_duplicate_ids_and_owner_cleanup() -> None:
@@ -162,20 +156,20 @@ def test_builtin_lifecycle(monkeypatch: pytest.MonkeyPatch, manager: PluginManag
     manager.add_default_module(naming.__name__)
     manager.load_plugin_module(naming.__name__, config={'nointro': {'priorities': {'no-intro': 10}}}, exclude=('tosec',))
     assert all(info.state is PluginState.UNLOADED for info in manager.plugins())
-    assert isinstance(registry.parse_name('Example (USA)'), naming.nointro.NoIntroInfo)
+    assert _types(registry.parse_names('Example (USA)')) == (naming.nointro.NoIntroInfo, naming.redump.ReDumpInfo)
     assert set(registry) == {'no-intro', 'redump'}
     manager.unload_plugin(naming.__name__, 'nointro')
     assert set(registry) == {'redump'}
     manager.reload_plugin(naming.__name__, 'nointro', {'priorities': {'no-intro': 30}})
-    assert isinstance(registry.parse_name('Example (USA)'), naming.redump.ReDumpInfo)
+    assert _types(registry.parse_names('Example (USA)')) == (naming.redump.ReDumpInfo, naming.nointro.NoIntroInfo)
     manager.reload_plugin(naming.__name__, 'nointro', {'priorities': {'no-intro': 10}})
-    assert isinstance(registry.parse_name('Example (USA)'), naming.nointro.NoIntroInfo)
+    assert _types(registry.parse_names('Example (USA)')) == (naming.nointro.NoIntroInfo, naming.redump.ReDumpInfo)
     manager.unload_plugin_module(naming.__name__, disable=True)
     assert len(registry) == 0
     manager.enable_module(naming.__name__)
     assert set(registry) == {'no-intro', 'redump', 'tosec'}
     manager.shutdown()
-    assert registry.parse_name('Example (USA)') is None
+    assert registry.parse_names('Example (USA)') == ()
 
 
 def test_builtin_default_disabled(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
@@ -234,9 +228,9 @@ def test_format_plugin_helper(monkeypatch: pytest.MonkeyPatch, manager: PluginMa
         assert len(registry) == 0
         assert manager.plugins()[0].state is PluginState.FAILED
     else:
-        assert isinstance(registry.parse_name('Example|USA'), _Custom)
+        assert _types(registry.parse_names('Example|USA')) == (_Custom,)
         manager.reload_plugin(module, 'parser', {'priorities': {'custom': 4}})
-        assert isinstance(registry.parse_name('Example|USA'), _Custom)
+        assert _types(registry.parse_names('Example|USA')) == (_Custom,)
         manager.unload_plugin(module, 'parser')
         assert len(registry) == 0
 
@@ -258,7 +252,7 @@ def test_concurrent_registry_snapshots() -> None:
 
     def read() -> None:
         for _ in range(100):
-            assert isinstance(registry.parse_name('Example'), _Short)
+            assert _types(registry.parse_names('Example')) == (_Short,)
             assert 'short' in tuple(registry)
 
     def mutate() -> None:

@@ -372,11 +372,10 @@ plugins:
 
 Filename parsing plugins also accept `priorities`, keyed by naming format ID. The built-in plugin IDs `nointro`,
 `redump`, and `tosec` provide the naming format IDs `no-intro`, `redump`, and `tosec`, respectively. Their default
-priorities are 50, 20, and 50. Filename parsers are tried in ascending numeric priority order. Among parsers matching at
-the best priority, the parser matching the most fields wins; any remaining tie favors the parser registered first.
-Lower-priority parsers are not tried once a better priority has matched. Parsers sharing an ID use the lowest numeric
-priority; equal-priority duplicate IDs fail the later plugin load. For example, this makes No-Intro names take
-precedence over Redump names:
+priorities are 50, 20, and 50. Every enabled parser is tried, and the ROM's `filename` information lists the results of
+all parsers that match, in ascending numeric priority order and then by naming format ID. Parsers sharing an ID use the
+lowest numeric priority; equal-priority duplicate IDs fail the later plugin load. For example, this lists No-Intro
+results before Redump results:
 
 ```yaml
 plugins:
@@ -388,7 +387,7 @@ plugins:
 
 Disabling an individual naming plugin removes that naming convention from detection. Disabling the whole
 `frit.core.file.naming` module removes all built-in naming conventions; third-party naming plugins can still provide
-filename information. If no enabled parser matches, the ROM's `filename` information is `null`.
+filename information. If no enabled parser matches, the ROM's `filename` information is an empty list.
 
 ## CLI options
 

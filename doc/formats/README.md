@@ -57,9 +57,9 @@ extension. Files with an extension that no supported ROM format uses are always 
 specific format, the file that matches that format best is loaded, preferring the file listed first in the archive if
 several match equally well.
 
-ROM information includes a `filename` entry containing fields parsed from the ROM file name (without its extension)
-using the No-Intro, Redump, or TOSEC naming conventions, along with the matched convention in `filename_format`. The
-entry is empty when the name matches none of these conventions.
+ROM information includes a `filename` entry listing the fields parsed from the ROM file name (without its extension) by
+each of the No-Intro, Redump, and TOSEC naming conventions that it matches, each along with the matched convention in
+`filename_format`. The list is empty when the name matches none of these conventions.
 
 Details of each format, including how it is identified, the file extensions it is matched by, and the data that is
 parsed from it, can be found by following the link for that format in the tables below. Supported formats are documented
@@ -743,14 +743,14 @@ and read by FRIT itself, and are not intended to be created by other tools.
 ## Filename Parsing Formats
 
 Filename parsing formats extract metadata from ROM names without inspecting file contents. They are provided by
-`frit.core.file.naming` and populate the `filename` information reported for a ROM, including the matched naming format
-ID in `filename_format`. Parsing uses the ROM path's final component with its last extension removed. A name that
-matches no enabled parser has no filename metadata.
+`frit.core.file.naming` and populate the `filename` information reported for a ROM, which holds a separate result for
+each naming format the name matches, including its naming format ID in `filename_format`. Parsing uses the ROM path's
+final component with its last extension removed. A name that matches no enabled parser has an empty list of results.
 
 Details of each format, including recognized fields and limitations, can be found by following its link in the table
 below. Each format is documented in [`naming/`](./naming/), in a file named after the plugin providing it. Naming
-conventions can overlap; parser selection and priority configuration are described in
-[Format priorities](../user/CONFIG.md#format-priorities).
+conventions can overlap, in which case every matching convention is reported; the order of the results and priority
+configuration are described in [Format priorities](../user/CONFIG.md#format-priorities).
 
 | Format | Supported |
 |:--- |:---:|

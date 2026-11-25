@@ -3,9 +3,10 @@
 
 '''Filename parsing and the built-in naming plugin module.
 
-   REGISTRY.parse_name() tries parsers in ascending numeric priority order.
-   Among matches at the best priority, the parser with the most parsed fields
-   is selected; remaining ties favor registration order. An explicit fmt selects a parser by ID.
+   REGISTRY.parse_names() parses a name with every registered parser and
+   returns the result of each one that matches, ordered by ascending numeric
+   priority and then by parser ID. REGISTRY.parse_name() parses a name with
+   the parser with a given ID.
 
    Third-party plugins can use FormatPlugin with PluginKind.NAMING, listing
    NameInfo subclasses in their parser modules' FORMATS tuples. A parser can

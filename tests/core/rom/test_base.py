@@ -327,20 +327,22 @@ def test_match_file_objects_with_patches(patched_first: bool, get_test_data: Cal
 
 
 @pytest.mark.parametrize('name, expected', (
-    ('Legend of No-Intro, The (USA) (Beta).nes', {'filename_format': 'redump', 'region': ('USA',)}),
-    ('game.nes', None),
+    ('Legend of No-Intro, The (USA) (Beta).nes', (
+        {'filename_format': 'redump', 'region': ('USA',)},
+        {'filename_format': 'no-intro', 'region': ('USA',), 'development_status': 'Beta'},
+    )),
+    ('game.nes', ()),
 ))
-def test_info_filename(name: str, expected: dict[str, object] | None, get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
-    '''ROM info MUST include the parsed file name information, or None if the name matches no naming format.'''
+def test_info_filename(
+    name: str, expected: tuple[dict[str, object], ...], get_test_data: Callable[[str], Path], tmp_path: Path,
+) -> None:
+    '''ROM info MUST include the parsed file name information of every matching naming format, ordered by priority.'''
     path = tmp_path / name
     path.write_bytes(get_test_data('240pee.nes').read_bytes())
-    filename = cast(dict[str, object] | None, FORMAT_REGISTRY['nintendo-entertainment-system-ines'](path).info['filename'])
+    filename = cast(tuple[dict[str, object], ...], FORMAT_REGISTRY['nintendo-entertainment-system-ines'](path).info['filename'])
 
-    if expected is None:
-        assert filename is None
-    else:
-        assert filename is not None
-        assert expected.items() <= filename.items()
+    assert len(filename) == len(expected)
+    assert all(subset.items() <= result.items() for result, subset in zip(filename, expected, strict=True))
 
 
 @pytest.mark.parametrize('name, member, expected', (
