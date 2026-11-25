@@ -299,7 +299,7 @@ class NeoGeoPocketColor(
         return _match_console(cls, NeoGeoPocket, _SYSTEM_COLOR, headers, file, result)
 
 
-#: The formats provided by this module, in the order they are registered.
+#: The formats provided by this module.
 FORMATS: Final = (
     NeoGeoPocket,
     NeoGeoPocketColor,

@@ -1268,7 +1268,7 @@ class NintendoDSiDigitalSuperCard(
         return _dsi_digital_match_checks(headers, result)
 
 
-#: The formats provided by this module, in the order they are registered.
+#: The formats provided by this module.
 FORMATS: Final = (
     NintendoDS,
     NintendoDSSuperCard,

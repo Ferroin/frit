@@ -163,7 +163,7 @@ class FMTownsHDM(
         }
 
 
-#: The formats provided by this module, in the order they are registered.
+#: The formats provided by this module.
 FORMATS: Final = (
     FMTownsD88,
     FMTownsHDM,

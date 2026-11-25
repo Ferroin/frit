@@ -55,7 +55,7 @@ class Arcadia2001(
         return data[0] in {0x20, 0x1f, 0x76, 0x04, 0xc0, 0x3f} and len(tuple(_VIDEO_ACCESS.finditer(data))) >= 32
 
 
-#: The formats provided by this module, in the order they are registered.
+#: The formats provided by this module.
 FORMATS: Final = (
     Arcadia2001,
 )

@@ -360,7 +360,7 @@ class GX4000CPR(
         return views
 
 
-#: The formats provided by this module, in the order they are registered.
+#: The formats provided by this module.
 FORMATS: Final = (
     GX4000CPR,
 )

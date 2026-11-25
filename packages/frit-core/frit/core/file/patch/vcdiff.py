@@ -533,7 +533,7 @@ def _embedded_table_end(reader: _Section) -> None:
         raise InvalidPatch('Invalid custom code table size')
 
 
-#: The formats provided by this module, in the order they are registered.
+#: The formats provided by this module.
 FORMATS: Final = (
     VCDIFFPatch,
 )

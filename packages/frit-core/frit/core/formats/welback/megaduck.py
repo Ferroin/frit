@@ -61,7 +61,7 @@ class MegaDuck(
         return len(tuple(_VIDEO_ACCESS.finditer(data))) >= 8
 
 
-#: The formats provided by this module, in the order they are registered.
+#: The formats provided by this module.
 FORMATS: Final = (
     MegaDuck,
 )

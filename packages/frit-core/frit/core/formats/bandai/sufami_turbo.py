@@ -157,7 +157,7 @@ SUFAMI_TURBO: Final = CompoundROMFormat(
 )
 
 
-#: The formats provided by this module, in the order they are registered.
+#: The formats provided by this module.
 FORMATS: Final = (
     SUFAMI_TURBO,
     SufamiTurboHeadered,

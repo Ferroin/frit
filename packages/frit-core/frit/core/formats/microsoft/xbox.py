@@ -541,7 +541,7 @@ MICROSOFT_XBOX: Final = CompoundROMFormat(
 )
 
 
-#: The formats provided by this module, in the order they are registered.
+#: The formats provided by this module.
 FORMATS: Final = (
     MICROSOFT_XBOX,
     XboxCCI,

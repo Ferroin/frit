@@ -446,7 +446,7 @@ FAIRCHILD_CHANNEL_F: Final = CompoundROMFormat(
 )
 
 
-#: The formats provided by this module, in the order they are registered.
+#: The formats provided by this module.
 FORMATS: Final = (
     FAIRCHILD_CHANNEL_F,
     Videocart,

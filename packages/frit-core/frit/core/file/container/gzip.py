@@ -110,7 +110,7 @@ def _member_crc(file: ROBinary, first: bytes) -> tuple[int, bool]:
     return stored, stored == crc
 
 
-#: The formats provided by this module, in the order they are registered.
+#: The formats provided by this module.
 FORMATS: Final = (
     GZip,
 )

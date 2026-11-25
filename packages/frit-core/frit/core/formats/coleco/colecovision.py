@@ -298,7 +298,7 @@ class ColecoVision(
         return result
 
 
-#: The formats provided by this module, in the order they are registered.
+#: The formats provided by this module.
 FORMATS: Final = (
     ColecoVision,
 )

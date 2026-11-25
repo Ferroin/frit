@@ -742,7 +742,7 @@ class GenericUDF(
     _PARSER = UDFImage
 
 
-#: The formats provided by this module, in the order they are registered.
+#: The formats provided by this module.
 FORMATS: Final = (
     GenericCCD,
     GenericCHD,

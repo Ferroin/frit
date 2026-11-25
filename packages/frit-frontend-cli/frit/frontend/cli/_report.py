@@ -89,8 +89,8 @@ def best_formats(results: Sequence[tuple[type[ROM], FormatMatch]]) -> tuple[Form
        FormatMatch.UNDETECTABLE results are left out. As for format
        autodetection, fallback formats are only considered if no other
        format matched better than FormatMatch.NO_MATCH. The formats are
-       ordered by their registered priority, so the format autodetection
-       would choose comes first.'''
+       ordered by their registered priority, lowest value first. Formats
+       with the same priority may be in any order.'''
     usable = tuple(r for r in results if r[1] is not FormatMatch.UNDETECTABLE)
     candidates = tuple(r for r in usable if not r[0].META.fallback)
 

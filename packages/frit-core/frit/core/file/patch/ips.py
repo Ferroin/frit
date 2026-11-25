@@ -562,7 +562,7 @@ class IPSPatch(
         return bytes(ret)
 
 
-#: The formats provided by this module, in the order they are registered.
+#: The formats provided by this module.
 FORMATS: Final = (
     IPSPatch,
 )

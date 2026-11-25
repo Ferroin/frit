@@ -506,7 +506,7 @@ class WonderSwanWSR(
         return {'raw': ROMFile(file=self._parts['patched'], name='WSR program data', size=footer.offset)}
 
 
-#: The formats provided by this module, in the order they are registered.
+#: The formats provided by this module.
 FORMATS: Final = (
     WonderSwan,
     WonderSwanColor,

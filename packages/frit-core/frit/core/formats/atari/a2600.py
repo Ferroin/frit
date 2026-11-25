@@ -149,7 +149,7 @@ class Atari2600(
         return _looks_like_2600(file.read(size))
 
 
-#: The formats provided by this module, in the order they are registered.
+#: The formats provided by this module.
 FORMATS: Final = (
     Atari2600,
 )

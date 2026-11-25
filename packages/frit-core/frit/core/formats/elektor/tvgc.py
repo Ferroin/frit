@@ -110,7 +110,7 @@ class TVGamesComputer(
         return result if has_extension(name, cls.META.file_extensions) else FormatMatch.NO_MATCH
 
 
-#: The formats provided by this module, in the order they are registered.
+#: The formats provided by this module.
 FORMATS: Final = (
     TVGamesComputer,
 )

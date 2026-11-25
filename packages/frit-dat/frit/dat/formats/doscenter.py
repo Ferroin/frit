@@ -107,7 +107,7 @@ class DOSCenterDAT(
         return tuple(_entry(key, block) for key, block in _normalize(blocks) if key == 'game' and isinstance(block, list))
 
 
-#: The formats provided by this module, in the order they are registered.
+#: The formats provided by this module.
 FORMATS: Final = (
     DOSCenterDAT,
 )

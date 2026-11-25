@@ -116,7 +116,7 @@ class APSN64Format(
         return combine_match(structure, super()._match_format(file, ignore_extensions=ignore_extensions))
 
 
-#: The formats provided by this module, in the order they are registered.
+#: The formats provided by this module.
 FORMATS: Final = (
     APSGBAFormat,
     APSN64Format,

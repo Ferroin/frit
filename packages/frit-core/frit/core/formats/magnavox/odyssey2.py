@@ -105,7 +105,7 @@ class Odyssey2(
         return _looks_like_odyssey2(file.read(size))
 
 
-#: The formats provided by this module, in the order they are registered.
+#: The formats provided by this module.
 FORMATS: Final = (
     Odyssey2,
 )

@@ -32,6 +32,5 @@ except ImportError:
     pass
 
 
-#: The formats provided by this module, in the order they are registered. Formats whose backend is not available are
-#: not defined, and are left out.
+#: The formats provided by this module. Formats whose backend is not available are not defined, and are left out.
 FORMATS: Final = tuple(fmt for name in ('LibArchiveLHA',) if (fmt := globals().get(name)) is not None)

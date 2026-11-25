@@ -76,7 +76,7 @@ class SG1000(
         return looks_like_sega_z80(data) and count_sms_traits(data) == 0
 
 
-#: The formats provided by this module, in the order they are registered.
+#: The formats provided by this module.
 FORMATS: Final = (
     SG1000,
 )
