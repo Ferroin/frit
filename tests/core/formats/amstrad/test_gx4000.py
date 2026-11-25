@@ -10,10 +10,15 @@
    0x4000 times the bank number; other chunks, such as `fmt `, are skipped; data beyond 16 KiB in a chunk is ignored,
    shorter chunks leave the rest of the bank zero, and odd-sized chunks are followed by a pad byte.
 
+   Bank chunks are assigned as by MAME, which computes the bank number of any chunk ID starting with `cb` as
+   `(chunkid[2] - 0x30) * 10 + (chunkid[3] - 0x30)` on (signed) `char` values without checking for digits, loads only
+   banks 0 through 31, and copies each chunk over the data already in its bank with `memcpy()`.
+
    The libretro database identifies CPR images by the CRC32 of the whole file, and RetroAchievements does not support
    the platform.'''
 
 from typing import TYPE_CHECKING
+lazy import logging
 lazy import zlib
 
 lazy from io import BytesIO
@@ -25,12 +30,15 @@ from frit.core.formats.amstrad.gx4000 import BANK_SIZE
 from frit.core.types.format import FormatMatch
 lazy from frit.core.file.patch.ips import IPSPatch
 lazy from frit.core.formats import REGISTRY
-lazy from frit.core.formats.amstrad import GX4000CPR, CPRCartridgeImage, read_cpr
+lazy from frit.core.formats.amstrad import GX4000CPR, CPRCartridgeImage, bank_number, read_cpr
 lazy from frit.core.rom.base import ROMMedia, ROMViewRole
 lazy from frit.core.rom.riff import NotRIFF
 
 if TYPE_CHECKING:
     from pathlib import Path
+    from typing import Final
+
+_LOGGER: Final = 'frit.core.formats.amstrad.gx4000'
 
 
 def chunk(chunk_id: bytes, data: bytes) -> bytes:
@@ -134,32 +142,97 @@ def test_truncated(tmp_path: Path) -> None:
     rom = GX4000CPR(path)
 
     assert GX4000CPR.file_match(path) == FormatMatch.PARTIAL_STRUCTURE_MATCH
-    assert rom.layout.banks[1].stored == BANK_SIZE - 0x100
+    assert rom.layout.banks[1][-1].stored == BANK_SIZE - 0x100
     rom['data'].seek(2 * BANK_SIZE - 0x101)
     assert rom['data'].read() == b'\1' + bytes(0x100)
 
 
-@pytest.mark.parametrize('chunks, problem', (
-    ((bank(0), chunk(b'cb32', b'\0')), "Chunk 'cb32' at offset 0x4014 does not name a cartridge bank"),
-    ((bank(0), chunk(b'cbx1', b'\0')), "Chunk 'cbx1' at offset 0x4014 does not name a cartridge bank"),
-    ((bank(0), bank(0, 0xff)), "Chunk 'cb00' at offset 0x4014 repeats cartridge bank 0"),
-    ((chunk(b'fmt ', b''),), 'No cartridge bank chunks'),
-))
-def test_invalid_structure(chunks: tuple[bytes, ...], problem: str, tmp_path: Path) -> None:
-    '''Invalid bank chunks MUST make the image a partial match, and the first chunk for a bank MUST be used.'''
-    path = _write(tmp_path, cpr(*chunks))
+def test_no_banks(tmp_path: Path) -> None:
+    '''An image without bank chunks MUST be a partial match with an empty cartridge ROM.'''
+    path = _write(tmp_path, cpr(chunk(b'fmt ', b''), chunk(b'cb32', b'\0')))
     rom = GX4000CPR(path)
 
     assert GX4000CPR.file_match(path) == FormatMatch.PARTIAL_STRUCTURE_MATCH
-    assert rom.layout.problems == (problem,)
+    assert rom.layout.problems == ('No cartridge bank chunks',)
     assert rom.headers['CPR RIFF Header']['Cartridge Banks'].valid is False
+    assert rom['data'].size == 0
+    assert rom['data'].read() == b''
+    assert rom.info['rom_size'] == 0
+    assert tuple(view.part for view in rom.match_views) == ('raw',)
 
-    if rom.layout.banks:
-        assert rom['data'].read() == bytes(BANK_SIZE)
-    else:
-        assert rom['data'].size == 0
-        assert rom.info['rom_size'] == 0
-        assert tuple(view.part for view in rom.match_views) == ('raw',)
+
+@pytest.mark.parametrize('chunk_id, number', (
+    (b'fmt ', None),
+    (b'cb00', 0),
+    (b'cb31', 31),
+    (b'cb32', 32),
+    (b'cb0:', 10),
+    (b'cb1/', 9),
+    (b'cb/0', -10),
+    (b'cbx1', 721),
+    (b'cb9\xe0', 10),
+    (b'cb\xff9', -481),
+))
+def test_bank_number(chunk_id: bytes, number: int | None) -> None:
+    '''Bank numbers MUST be computed from the last two characters of the chunk ID as signed characters, as by MAME.'''
+    assert bank_number(chunk_id) == number
+
+
+def test_unchecked_bank_digits(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    '''Chunks whose IDs are not digits MUST be loaded into the bank computed for them, and not logged as ignored.'''
+    path = _write(tmp_path, cpr(chunk(b'cb0:', b'\xaa' * BANK_SIZE), chunk(b'cb9\xe0', b'\xbb' * 4)))
+
+    with caplog.at_level(logging.INFO, logger=_LOGGER):
+        rom = GX4000CPR(path)
+
+    assert GX4000CPR.file_match(path) == FormatMatch.FULL_MATCH
+    assert rom.info['cartridge_banks'] == (10,)
+    rom['data'].seek(10 * BANK_SIZE)
+    assert rom['data'].read() == b'\xbb' * 4 + b'\xaa' * (BANK_SIZE - 4)
+    assert [r.getMessage() for r in caplog.records if r.name == _LOGGER] == [
+        f"Chunk 'cb9\xe0' at offset 0x4014 of {path} is copied over earlier data for bank 10",
+    ]
+
+
+def test_out_of_range_banks(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    '''Chunks whose bank number is out of range MUST be ignored without making the image invalid, and logged at INFO.'''
+    path = _write(tmp_path, cpr(bank(0), chunk(b'cb32', b'\xff' * 4), chunk(b'cb/0', b'\xff' * 4)))
+
+    with caplog.at_level(logging.INFO, logger=_LOGGER):
+        rom = GX4000CPR(path)
+
+    assert GX4000CPR.file_match(path) == FormatMatch.FULL_MATCH
+    assert rom.layout.problems == ()
+    assert [c.id for c in rom.layout.ignored] == [b'cb32', b'cb/0']
+    assert rom['data'].read() == bytes(BANK_SIZE)
+    assert [(r.levelno, r.getMessage()) for r in caplog.records if r.name == _LOGGER] == [
+        (logging.INFO, f"Ignoring chunk 'cb32' at offset 0x4014 of {path}, as bank 32 is out of range"),
+        (logging.INFO, f"Ignoring chunk 'cb/0' at offset 0x4020 of {path}, as bank -10 is out of range"),
+    ]
+
+
+def test_repeated_banks(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    '''Repeated bank chunks MUST be copied over earlier data for the bank as far as they extend, and logged at INFO.'''
+    path = _write(tmp_path, cpr(bank(0, 0x11, 8), bank(1), bank(0, 0x22, BANK_SIZE - 4), bank(0, 0x33, 2)))
+
+    with caplog.at_level(logging.INFO, logger=_LOGGER):
+        rom = GX4000CPR(path)
+
+    assert GX4000CPR.file_match(path) == FormatMatch.FULL_MATCH
+    assert rom.layout.problems == ()
+    assert [len(c) for c in rom.layout.banks.values()] == [3, 1]
+    assert rom['data'].read(BANK_SIZE) == b'\x33' * 2 + b'\x22' * (BANK_SIZE - 6) + bytes(4)
+    assert [(r.levelno, r.getMessage()) for r in caplog.records if r.name == _LOGGER] == [
+        (logging.INFO, f"Chunk 'cb00' at offset 0x4024 of {path} is copied over earlier data for bank 0"),
+        (logging.INFO, f"Chunk 'cb00' at offset 0x8028 of {path} is copied over earlier data for bank 0"),
+    ]
+
+
+def test_repeated_bank_shorter_later(tmp_path: Path) -> None:
+    '''A shorter later chunk MUST leave the rest of the data of a longer earlier chunk for the bank in place.'''
+    rom = GX4000CPR(_write(tmp_path, cpr(bank(0, 0x11, 6), bank(0, 0x22, 2))))
+
+    assert rom['data'].read(8) == b'\x22' * 2 + b'\x11' * 4 + bytes(2)
 
 
 @pytest.mark.parametrize('data', (
