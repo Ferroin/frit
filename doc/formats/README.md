@@ -573,7 +573,7 @@ case. For a chain of child images, place the whole chain together. Conversions t
 | [Sega Dreamcast VMU file descriptor in VMI format](./UNSUPPORTED.md#sega-dreamcast-vmu-file-descriptor-in-vmi-format) | ❌ | ❌ | ❌ | — | — |
 | [Sega Dreamcast VMU file in Nexus DCI format](./UNSUPPORTED.md#sega-dreamcast-vmu-file-in-nexus-dci-format) | ❌ | ❌ | ❌ | — | — |
 | [Sega Dreamcast VMU file in VMS format](./UNSUPPORTED.md#sega-dreamcast-vmu-file-in-vms-format) | ❌ | ❌ | ❌ | — | — |
-| [Sony PlayStation 2 executable in ELF format](./UNSUPPORTED.md#sony-playstation-2-executable-in-elf-format) | ❌ | ❌ | ❌ | — | — |
+| [Sony PlayStation 2 executable in ELF format](./rom/sony.md#sony-playstation-2-executable-in-elf-format) | ⚠️ | ⚠️ | ❌ | — | ✅ |
 | [Sony PlayStation 3 executable with adjacent title metadata](./UNSUPPORTED.md#sony-playstation-3-executable-with-adjacent-title-metadata) | ❌ | ❌ | ❌ | — | — |
 | [Sony PlayStation 3 installed title directory](./UNSUPPORTED.md#sony-playstation-3-installed-title-directory) | ❌ | ❌ | ❌ | — | — |
 | [Sony PlayStation 3 package in PKG format](./UNSUPPORTED.md#sony-playstation-3-package-in-pkg-format) | ❌ | ❌ | ❌ | — | — |

@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''ROM classes for Sony PlayStation 2 disc images.
+'''ROM classes for Sony PlayStation 2 disc images and executables.
 
    A disc is recognized when it has the structure the PlayStation 2 BIOS needs to boot it:
 
@@ -14,6 +14,7 @@
    File and directory names are matched without regard to ASCII case.
 '''
 
+import re
 import struct
 
 from dataclasses import dataclass
@@ -23,8 +24,13 @@ lazy import hashlib
 lazy from pathlib import Path
 
 from .._platform import Platform
-from ...rom.base import CompoundROMFormat, ROMFile, ROMFSFile
-from ...rom.hash import DeferredHash
+from ...rom.base import CompoundROMFormat, ROMFile, ROMFSFile, ROMMedia
+from ...rom.executable.elf import ELF_MAGIC
+from ...rom.flat import FlatROM
+from ...rom.hash import DeferredHash, LibRetroCRC, RANotSupported
+from ...rom.header.core import FixedHeader
+from ...rom.header.data import HeaderDataMeta
+from ...rom.header.fields import HeaderFieldMeta
 from ...rom.optical.base import (
     CD_USER_DATA_SIZE,
     OPTICAL_MEDIA_TYPES,
@@ -47,11 +53,14 @@ from ...rom.optical.base import (
 )
 from ...rom.optical.convert import optical_converter
 from ...rom.optical.cue import CUETrack, CUETrackType
+from ...struct import FieldType
 lazy from ._ciso import load_ciso
 lazy from ._pbp import BlockImage
 lazy from .ps1 import _lookup, parse_boot_path, parse_system_config, serial_from_executable
 lazy from ...file import open_file
+lazy from ...rom.executable.elf import EM_MIPS, ET_EXEC, PT_LOAD, InvalidELF, parse_elf
 lazy from ...rom.fs.iso9660 import ISO9660Image
+lazy from ...rom.header.exceptions import BadHeader
 lazy from ...rom.optical.chd.content import open_chd_file
 lazy from ...rom.optical.chd.dvd import CHDDVD
 lazy from ...types.exceptions import FRITException
@@ -65,12 +74,13 @@ if TYPE_CHECKING:
     from ...file import FileObjectInfo
     from ...file.patch import Patch
     from ...rom.base import ROM, ROMPart
+    from ...rom.executable.elf import ELFHeader, ELFSegment
+    from ...rom.header.core import BaseHeader
     from ...types.file import ROBinary
     from ...types.info import InfoDict, InfoProp
 
 PLATFORM: Final = Platform.SONY_PLAYSTATION_2
 
-_ELF_MAGIC: Final = b'\x7fELF'
 _MAX_SYSTEM_CNF_SIZE: Final = 0x10_0000
 _RA_MAX_SIZE: Final = 64 * 1024 * 1024
 
@@ -145,7 +155,7 @@ def _analyze(tracks: Sequence[CUETrack]) -> _Disc:
 
     executable.seek(0)
 
-    if executable.read(len(_ELF_MAGIC)) != _ELF_MAGIC:
+    if executable.read(len(ELF_MAGIC)) != ELF_MAGIC:
         raise NotPlayStation2Disc('Boot executable is not an ELF executable')
 
     return _Disc(
@@ -909,6 +919,123 @@ class PlayStation2Raw2448(
     sector_size = 2448
 
 
+# GNU binutils' MIPS machine mask and R5900 machine value.
+_MIPS_MACHINE_MASK: Final = 0x00FF_0000
+_MIPS_R5900: Final = 0x0092_0000
+_EE_RAM_START: Final = 0x0008_0000
+_EE_RAM_END: Final = 0x0200_0000
+_EE_SCRATCHPAD_START: Final = 0x7000_0000
+_EE_SCRATCHPAD_END: Final = 0x7000_4000
+
+# ps2-packer places a compressor signature, PackedELF address and five NOPs before its entry point.
+_PACKER_PREFIX: Final = struct.Struct('<4sI20s')
+_PACKER_SIGNATURES: Final = frozenset((b'LZMA', b'LZO1', b'NULL', b'ZLIB', b'\xff\xffO1'))
+
+
+def _in_ee_memory(segment: ELFSegment) -> bool:
+    start = segment.virtual_address
+    end = start + segment.memory_size
+    return (_EE_RAM_START <= start < _EE_RAM_END and end <= _EE_RAM_END
+            or _EE_SCRATCHPAD_START <= start < _EE_SCRATCHPAD_END and end <= _EE_SCRATCHPAD_END)
+
+
+def _has_packer_stub(file: ROBinary, offset: int, segments: tuple[ELFSegment, ...]) -> bool:
+    read = read_exact
+    with stream_lock(file):
+        position = file.tell()
+        try:
+            file.seek(offset)
+            prefix = read(file, _PACKER_PREFIX.size)
+        except OSError:
+            return False
+        finally:
+            file.seek(position)
+
+    signature, packed_base, nops = _PACKER_PREFIX.unpack(prefix)
+    return (signature in _PACKER_SIGNATURES and nops == bytes(len(nops)) and _EE_RAM_START <= packed_base < _EE_RAM_END
+            and any(segment.file_offset(packed_base) is not None for segment in segments))
+
+
+def _elf_entry_point(header: BaseHeader) -> int:
+    return cast('PlayStation2ELFHeader', header).elf.entry_point
+
+
+def _elf_load_segments(header: BaseHeader) -> tuple[ELFSegment, ...]:
+    return cast('PlayStation2ELFHeader', header).load_segments
+
+
+class PlayStation2ELFHeader(
+    FixedHeader,
+    name='PlayStation 2 ELF header',
+    regex=re.compile(re.escape(ELF_MAGIC) + rb'.{48}', re.DOTALL),
+    fields=(HeaderFieldMeta(name='ELF header', type=FieldType.FIXED_STRING, size=0x34),),
+    data=(
+        HeaderDataMeta(name='Entry Point', parser=_elf_entry_point),
+        HeaderDataMeta(name='Load Segments', parser=_elf_load_segments),
+    ),
+):
+    '''ELF header and load segments of an Emotion Engine executable.'''
+    __slots__ = ('_elf', '_load_segments')
+
+    @property
+    def elf(self: Self) -> ELFHeader:
+        '''Parsed ELF header, including every program header.'''
+        return self._elf
+
+    @property
+    def load_segments(self: Self) -> tuple[ELFSegment, ...]:
+        '''Segments loaded into Emotion Engine memory.'''
+        return self._load_segments
+
+    def _init_header(self: Self, file: ROBinary) -> None:
+        with stream_lock(file):
+            super()._init_header(file)
+
+        try:
+            elf = parse_elf(file)
+        except InvalidELF as error:
+            raise BadHeader(str(error)) from error
+
+        if (elf.bits, elf.byte_order, elf.type, elf.machine) != (32, 'little', ET_EXEC, EM_MIPS):
+            raise BadHeader('Expected a 32-bit little-endian MIPS executable')
+        if elf.entry_point % 4:
+            raise BadHeader('Emotion Engine entry point is not word-aligned')
+
+        load_segments = tuple(segment for segment in elf.segments if segment.type == PT_LOAD)
+        if any(segment.memory_size and not _in_ee_memory(segment) for segment in load_segments):
+            raise BadHeader('ELF load segment lies outside Emotion Engine memory')
+
+        for segment in load_segments:
+            if segment.file_offset(elf.entry_point, 4) is None:
+                continue
+            if elf.flags & _MIPS_MACHINE_MASK == _MIPS_R5900:
+                break
+            if elf.flags == 0:
+                stub = segment.file_offset(elf.entry_point - _PACKER_PREFIX.size, _PACKER_PREFIX.size + 4)
+                if stub is not None and _has_packer_stub(file, stub, load_segments):
+                    break
+        else:
+            raise BadHeader('ELF has no identifiable Emotion Engine entry point')
+
+        self._elf = elf
+        self._load_segments = load_segments
+
+
+class PlayStation2ELF(
+    FlatROM,
+    name='Sony PlayStation 2 Executable (ELF)',
+    id='sony-playstation-2-elf',
+    file_extensions=frozenset({'.elf'}),
+    platform=PLATFORM,
+    media_types=(ROMMedia.DIGITAL_FILE,),
+    headers=(PlayStation2ELFHeader,),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroCRC,
+):
+    '''A standalone Emotion Engine executable in ELF format.'''
+    __slots__ = ()
+
+
 PLAYSTATION_2: Final = CompoundROMFormat(
     name='Sony PlayStation 2 Disc Image',
     id='sony-playstation-2',
@@ -944,6 +1071,7 @@ FORMATS: Final = (
     PlayStation2CHDCD,
     PlayStation2CSO,
     PlayStation2CUE,
+    PlayStation2ELF,
     PlayStation2ISO,
     PlayStation2MDS,
     PlayStation2NRG,

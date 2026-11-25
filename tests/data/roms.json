@@ -175,5 +175,13 @@
         "license": "Apache-2.0 OR MIT OR Zlib",
         "path": "gba-dvd.gba.zst",
         "source": "https://github.com/Hpmason/gba-dvd"
+    },
+    {
+        "author": "ps2autotests project contributors",
+        "format": "sony-playstation-2-elf",
+        "license": "ISC",
+        "notes": "Unmodified EE ALU test executable, compressed with zstd --ultra --long -22.",
+        "path": "ps2autotests-alu.elf.zst",
+        "source": "https://raw.githubusercontent.com/unknownbrackets/ps2autotests/97469ffbed8631277b94e28d01dabd702aa97ef3/tests/cpu/ee/alu.elf"
     }
 ]

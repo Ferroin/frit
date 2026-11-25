@@ -2739,6 +2739,7 @@
    "sony-playstation-2-chd",
    "sony-playstation-2-chd-cd",
    "sony-playstation-2-cso",
+   "sony-playstation-2-elf",
    "sony-playstation-2-iso",
    "sony-playstation-2-nrg",
    "sony-playstation-2-raw2336",
@@ -3091,6 +3092,9 @@
    ],
    ".ecm": [
     "sony-playstation-1-ecm"
+   ],
+   ".elf": [
+    "sony-playstation-2-elf"
    ],
    ".fds": [
     "nintendo-fds",
@@ -3835,6 +3839,7 @@
    "sony-playstation-2-chd-cd",
    "sony-playstation-2-cso",
    "sony-playstation-2-cue",
+   "sony-playstation-2-elf",
    "sony-playstation-2-iso",
    "sony-playstation-2-mds",
    "sony-playstation-2-nrg",

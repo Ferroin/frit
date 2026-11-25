@@ -2135,29 +2135,6 @@ size, stack pointer, and ASCII region marker.
 
 [psx-spx](https://problemkaputt.de/psx-spx.htm)
 
-### Sony PlayStation 2
-
-#### Sony PlayStation 2 executable in ELF format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.elf`
-
-32-bit little-endian MIPS (`EM_MIPS`) `ET_EXEC` executable loading `PT_LOAD` segments into Emotion Engine RAM
-(`0x00080000`–`0x01FFFFFF`, plus optional scratchpad `0x70000000`), identified either by `EF_MIPS_MACH_5900`
-(`0x00920000` in `e_flags`) or, on stripped `ps2-packer` executables (`e_flags` `0`), by the 28-byte packer signature,
-`PackedELF` base, and five `nop` words immediately preceding `e_entry`. Provides entry point and segment layout.
-
-[PCSX2 ELF reader](https://github.com/PCSX2/pcsx2/blob/4e56d430595164106eab9606cb46c94c902802cd/pcsx2/Elfheader.cpp),
-[ps2sdk EE linker script](https://github.com/ps2dev/ps2sdk/blob/d4b9943bd4a58dbe69800bf4ec9d81640df5bc5b/ee/startup/src/linkfile),
-[ps2-packer ELF writer](https://github.com/ps2dev/ps2-packer/blob/d43ac514cd9bcce3e04f0ea54509d88d1f4b9719/ps2-packer.c),
-[ps2-packer stub header](https://github.com/ps2dev/ps2-packer/blob/d43ac514cd9bcce3e04f0ea54509d88d1f4b9719/stub/crt0.s)
-
-Freely licensed samples:
-[alu.elf](https://raw.githubusercontent.com/unknownbrackets/ps2autotests/97469ffbed8631277b94e28d01dabd702aa97ef3/tests/cpu/ee/alu.elf)
-(`ISC`, [license](https://github.com/unknownbrackets/ps2autotests/blob/97469ffbed8631277b94e28d01dabd702aa97ef3/LICENSE.md)),
-[`OPNPS2LD-v1.1.0.ELF` in Open PS2 Loader v1.1.0](https://github.com/ps2homebrew/Open-PS2-Loader/releases/download/v1.1.0/OPNPS2LD-v1.1.0.7z)
-(`AFL-3.0`, [license](https://github.com/ps2homebrew/Open-PS2-Loader/blob/v1.1.0/LICENSE))
-
 ### Sony PlayStation 3
 
 #### Sony PlayStation 3 disc image in DVD-style CHD format

@@ -91,6 +91,11 @@ SPDX-License-Identifier = "CC0-1.0"
 # Third-party homebrew ROMs used as test fixtures. Their provenance is recorded in tests/data/roms.json.
 
 [[annotations]]
+path = "tests/data/ps2autotests-alu.elf.zst"
+SPDX-FileCopyrightText = "Copyright (c) 2014 ps2autotests project contributors"
+SPDX-License-Identifier = "ISC"
+
+[[annotations]]
 path = ["tests/data/240pee.nes.zst", "tests/data/240pee_mb.gba.zst", "tests/data/gb240p.gb.zst"]
 SPDX-FileCopyrightText = "pinobatch"
 SPDX-License-Identifier = "GPL-2.0-or-later"

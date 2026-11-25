@@ -110,6 +110,13 @@ component/rom:
               - packages/frit-core/frit/core/rom/**
               - tests/core/rom/**
 
+component/rom/executable:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - packages/frit-core/frit/core/rom/executable/**
+              - tests/core/rom/executable/**
+
 component/rom/fs:
   - any:
       - changed-files:

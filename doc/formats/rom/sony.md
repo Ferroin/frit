@@ -459,6 +459,27 @@ for DVD-ROMs. Standard digests are computed over the dump file.
 [PCSX2 BDV2 reader](https://github.com/PCSX2/pcsx2/blob/v2.8.2/pcsx2/CDVD/BlockdumpFileReader.cpp#L30),
 [PCSX2 BDV2 writer](https://github.com/PCSX2/pcsx2/blob/v2.8.2/pcsx2/CDVD/OutputIsoFile.cpp#L58)
 
+### Sony PlayStation 2 executable in ELF format
+
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Conditions**: Recognizes ELF executables marked as R5900 or identified by a known ps2-packer stub.
+- **Verified Against Real Dumps**: Yes
+- **Detection**: ELF header and load segments
+- **File Extensions**: `.elf`
+- **Format ID**: `sony-playstation-2-elf`
+- **Converts From**: None
+
+Detects standalone 32-bit little-endian MIPS executables with load segments in Emotion Engine RAM or scratchpad
+and a file-backed entry point. Reports the entry point and load segment layout. Packed executable bytes are
+available as stored.
+
+[System V ELF ABI](https://gabi.xinuos.com/elf/02-eheader.html),
+[ps2-packer ELF writer](https://github.com/ps2dev/ps2-packer/blob/d43ac514cd9bcce3e04f0ea54509d88d1f4b9719/ps2-packer.c),
+[ps2-packer stub header](https://github.com/ps2dev/ps2-packer/blob/d43ac514cd9bcce3e04f0ea54509d88d1f4b9719/stub/crt0.s)
+
 ## `sony_psp` plugin
 
 ### Sony PlayStation Portable disc image in ISO format
