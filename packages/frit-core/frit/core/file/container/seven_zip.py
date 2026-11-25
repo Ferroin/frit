@@ -15,6 +15,7 @@
 
 from functools import cache
 from typing import TYPE_CHECKING, Final, Self, cast
+lazy from io import BytesIO
 
 lazy import py7zr
 
@@ -31,8 +32,8 @@ _SIGNATURE: Final = b'7z\xbc\xaf\x27\x1c'
 
 
 @cache
-def _factory_type() -> Callable[[SpooledCompressedTempFile, str], py7zr.WriterFactory]:
-    '''Return the writer factory class used to extract one member.
+def _factory_type() -> Callable[[Mapping[str, SpooledCompressedTempFile | BytesIO], int | None], py7zr.WriterFactory]:
+    '''Return the writer factory class used to extract selected members.
 
        The classes subclass py7zr's abstract base classes, so they are
        defined on first use to avoid importing py7zr when no 7-Zip
@@ -40,13 +41,21 @@ def _factory_type() -> Callable[[SpooledCompressedTempFile, str], py7zr.WriterFa
     class _7zIO(py7zr.Py7zIO):
         __slots__ = (
             '__file',
+            '__limit',
         )
 
-        def __init__(self: Self, file: SpooledCompressedTempFile) -> None:
+        def __init__(self: Self, file: SpooledCompressedTempFile | BytesIO, limit: int | None) -> None:
             self.__file = file
+            self.__limit = limit
 
         def write(self: Self, data: bytes | bytearray) -> int:
-            return self.__file.write(bytes(data))
+            limit = self.__limit
+            if limit is None:
+                return self.__file.write(bytes(data))
+            remaining = limit - self.__file.tell()
+            if remaining > 0:
+                self.__file.write(bytes(data[:remaining]))
+            return len(data)
 
         def read(self: Self, size: int | None = None) -> bytes:
             if size is None:
@@ -67,21 +76,16 @@ def _factory_type() -> Callable[[SpooledCompressedTempFile, str], py7zr.WriterFa
             return ret
 
     class Factory(py7zr.WriterFactory):
-        '''Writer factory that accepts only the requested archive member.'''
-        __slots__ = (
-            '__file',
-            '__member',
-        )
+        __slots__ = ('__files', '__limit')
 
-        def __init__(self: Self, file: SpooledCompressedTempFile, member: str) -> None:
-            self.__file = file
-            self.__member = member
+        def __init__(self: Self, files: Mapping[str, SpooledCompressedTempFile | BytesIO], limit: int | None) -> None:
+            self.__files = files
+            self.__limit = limit
 
         def create(self: Self, filename: str) -> py7zr.Py7zIO:
-            if filename != self.__member:
+            if filename not in self.__files:
                 raise RuntimeError(f'Unexpected 7-Zip member extracted: {filename}')
-
-            return _7zIO(self.__file)
+            return _7zIO(self.__files[filename], self.__limit)
 
     return Factory
 
@@ -143,10 +147,9 @@ class SevenZip(
         try:
             with self._handle() as handle:
                 archive = cast(py7zr.SevenZipFile, handle)
-
                 try:
                     archive.reset()
-                    archive.extract(targets=[name], factory=_factory_type()(ret, name))
+                    archive.extract(targets=[name], factory=_factory_type()({name: ret}, None))
                 finally:
                     # py7zr requires a reset before the archive can be read again.
                     archive.reset()
@@ -157,6 +160,21 @@ class SevenZip(
             raise
 
         return ret
+
+    def read_member_prefixes(self: Self, members: Sequence[str], size: int, /) -> Mapping[str, bytes] | None:
+        if not members:
+            return {}
+        names = {member: self.__names[member][0] for member in members}
+        files = {name: BytesIO() for name in names.values()}
+        # Passing an open stream keeps py7zr on the calling thread.
+        # The factory only retains the prefix, while py7zr checks the CRC.
+        try:
+            with self.path.open('rb') as source, py7zr.SevenZipFile(source, mode='r') as archive:
+                archive.extract(targets=list(files), factory=_factory_type()(files, size))
+        except py7zr.exceptions.ArchiveError:
+            # Let the caller reopen members individually to report which one failed.
+            return None
+        return {member: files[name].getvalue() for member, name in names.items()}
 
     def member_hashes(self: Self, member: str) -> Mapping[str, ContainerHash]:
         stored = self.__checksums.get(member)

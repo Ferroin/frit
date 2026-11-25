@@ -741,6 +741,15 @@ class Archive(
     def open_member(self: Self, member: str) -> ROBinaryFile:
         '''Open an archive member as a read-only file.'''
 
+    def read_member_prefixes(self: Self, members: Sequence[str], size: int, /) -> Mapping[str, bytes] | None:
+        '''Read prefixes of selected files in one batch if the backend supports it.
+
+           Members are unique file names in archive order. Return None
+           when bulk reading is unavailable so callers can open members
+           individually. Backends still check each selected member for
+           read and integrity errors as when opening it.'''
+        return None
+
     def member_hashes(self: Self, member: str) -> Mapping[str, ContainerHash]:
         '''Return recorded and verified hashes for an archive member, if the backend exposes them.'''
         return {}

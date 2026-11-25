@@ -7,12 +7,15 @@ from typing import TYPE_CHECKING, cast
 lazy from zipfile import ZipFile
 
 import pytest
+lazy import py7zr
 
 from frit.dat import collection
 from frit.dat.registry import DATABASE_REGISTRY, MINIMUM_MATCH, DatabaseRegistry
+lazy from frit.core.file.container.seven_zip import SevenZip
 lazy from frit.core.file.node import Archive, get_node
 lazy from frit.core.plugin import PLUGIN_MANAGER, PluginKind
 lazy from frit.core.types.format import FormatMatch
+lazy from frit.dat import base
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -87,3 +90,50 @@ def test_scan_archive(test_format: type[FileDatabase], tmp_path: Path) -> None:
     node = get_node(archive)
     assert isinstance(node, Archive)
     assert collection.DATABASE_REGISTRY.scan_archive(node) == (('b/second.testdb', test_format), ('first.dat', test_format))
+
+
+def test_dat_probes_share_prefix(test_format: type[FileDatabase], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Base DAT probes MUST share one read and receive only their declared prefix size.'''
+    from unittest.mock import Mock
+
+    def probe(cls: type[FileDatabase], head: bytes) -> bool:
+        return head == b'FRITTESTDB\nX'
+
+    short_probe = cast('type[FileDatabase]', type(
+        '_ShortProbe', (test_format,), {'__slots__': (), 'PROBE_SIZE': 12, '_probe': classmethod(probe)},
+        name='Short test DAT probe', id='short-test-probe', file_extensions=frozenset({'.testdb'}),
+    ))
+
+    path = tmp_path / 'db.testdb'
+    path.write_bytes(b'FRITTESTDB\nX' + b'Y' * 4096)
+    registry = DatabaseRegistry()
+    registry.register(short_probe)
+    registry.register(test_format)
+    read = Mock(wraps=base._read_probe_prefix)
+    monkeypatch.setattr(base, '_read_probe_prefix', read)
+    matches = dict(registry.detect_format(path, return_all=True))
+    assert matches[short_probe] > FormatMatch.EXTENSION_MATCH
+    assert matches[test_format] > FormatMatch.EXTENSION_MATCH
+    read.assert_called_once()
+
+
+def test_scan_solid_archive(test_format: type[FileDatabase], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A cold solid-archive scan MUST batch member reads and preserve the listed order.'''
+    from unittest.mock import Mock
+
+    path = tmp_path / 'databases.7z'
+    with py7zr.SevenZipFile(path, 'w') as archive:
+        archive.writestr(b'FRITTESTDB\n', 'b.testdb')
+        archive.writestr(b'Not a database', 'readme.txt')
+        archive.writestr(b'FRITTESTDB\n', 'a.testdb')
+
+    skip = ('7z-libarchive',)
+    node = get_node(path, skip_container_formats=skip)
+    assert isinstance(node, SevenZip)
+    read = Mock(side_effect=AssertionError('a member was opened individually'))
+    monkeypatch.setattr(base, '_read_probe_prefix', read)
+    registry = DatabaseRegistry()
+    registry.register(test_format)
+    expected = (('b.testdb', test_format), ('a.testdb', test_format))
+    assert registry.scan_archive(node, skip_container_formats=skip) == expected
+    read.assert_not_called()

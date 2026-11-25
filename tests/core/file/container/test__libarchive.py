@@ -83,6 +83,16 @@ def test_read_order(name: str, order: tuple[str, ...], get_test_data: Callable[[
                 assert data.read() == reference.read(member), member
 
 
+def test_member_prefixes(get_test_data: Callable[[str], Path]) -> None:
+    '''The archive's members MUST be read in order and remain accessible after a bulk read.'''
+    archive = LibArchiveSevenZip(get_test_data('case2.7z'))
+    files = tuple(member for member in archive.file_members if member != 'test.bps')
+    with ZipFile(get_test_data('case2.zip')) as reference:
+        assert archive.read_member_prefixes(files, 32) == {member: reference.read(member)[:32] for member in files}
+        with archive.open_member(files[0]) as data:
+            assert data.read() == reference.read(files[0])
+
+
 def test_missing_member(get_test_data: Callable[[str], Path]) -> None:
     '''Opening a member that does not exist MUST raise instead of reading other data, and MUST leave the archive usable.'''
     archive = LibArchiveSevenZip(get_test_data('case1.7z'))

@@ -50,6 +50,22 @@ def test_open_member_contents(tmp_path: Path) -> None:
     assert archive.member_hashes('empty/') == {}
 
 
+def test_solid_member_prefixes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Selected members of a solid archive MUST share one extraction and keep only the requested prefix.'''
+    calls: list[tuple[str, ...]] = []
+    original = py7zr.SevenZipFile.extract
+
+    def extract(self: py7zr.SevenZipFile, *, targets: list[str], factory: py7zr.WriterFactory) -> None:
+        calls.append(tuple(targets))
+        original(self, targets=targets, factory=factory)
+
+    monkeypatch.setattr(py7zr.SevenZipFile, 'extract', extract)
+    archive = SevenZip(make_archive(tmp_path))
+    assert archive.read_member_prefixes((), 3) == {}
+    assert archive.read_member_prefixes(('a.txt', 'b.bin', 'sub/c.dat'), 4) == {'a.txt': b'AAAA', 'b.bin': b'BBBB', 'sub/c.dat': b'CCC'}
+    assert calls == [('a.txt', 'b.bin', 'sub/c.dat')]
+
+
 def test_open_member_missing(tmp_path: Path) -> None:
     '''Unknown members MUST raise KeyError.'''
     with pytest.raises(KeyError):
@@ -92,7 +108,7 @@ def test_factory_rejects_other_members() -> None:
     '''The writer factory MUST refuse members other than the requested one.'''
     with SpooledCompressedTempFile() as file:
         with pytest.raises(RuntimeError, match='Unexpected 7-Zip member'):
-            _factory_type()(file, 'a.txt').create('b.bin')
+            _factory_type()({'a.txt': file}, None).create('b.bin')
 
 
 def test_extract_all(tmp_path: Path) -> None:
@@ -136,7 +152,7 @@ def test_member_nodes(tmp_path: Path) -> None:
 
 def test_io_adapter() -> None:
     with SpooledCompressedTempFile() as file:
-        adapter = _factory_type()(file, 'member').create('member')
+        adapter = _factory_type()({'member': file}, None).create('member')
         assert adapter.write(bytearray(b'abcdef')) == 6
         adapter.flush()
         assert adapter.seek(2) == 2

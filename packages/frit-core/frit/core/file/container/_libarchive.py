@@ -18,7 +18,7 @@ lazy from ..tempfile import SpooledCompressedTempFile
 lazy from ...util import copy_file_data
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Sequence
+    from collections.abc import Collection, Mapping, Sequence
     from pathlib import Path
 
     from ...types.file import ROBinary, ROBinaryFile, WRBinary
@@ -99,6 +99,19 @@ class LibArchive(
             reader.seek_entry(member)
             # A reader is a forward-only stream of the data of its current entry, which copy_file_data() supports.
             copy_file_data(cast('ROBinary', reader), target)
+
+    def read_member_prefixes(self: Self, members: Sequence[str], size: int, /) -> Mapping[str, bytes]:
+        prefixes = {}
+        with self._handle() as handle:
+            reader = cast(ArchiveReader, handle)
+            for member in members:
+                reader.seek_entry(member)
+                prefixes[member] = reader.read(size)
+                # Consume the rest so a late read or checksum error is
+                # reported as it is when opening the whole member.
+                while reader.read(65536):
+                    pass
+        return prefixes
 
     @classmethod
     def _structure_match(cls: type[LibArchive], path: Path) -> bool:

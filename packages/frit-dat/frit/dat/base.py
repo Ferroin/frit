@@ -5,6 +5,8 @@
 
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from functools import cached_property
 from typing import TYPE_CHECKING, overload
@@ -14,9 +16,9 @@ lazy from pathlib import Path, PurePosixPath
 from frit.core.types.format import FormatBase, FormatMatch, InvalidFormat, _FormatMeta
 from frit.core.types.info import ObjectInfo
 lazy from frit.core.file import FileObjectInfo, open_file
-lazy from frit.core.file.node import Archive, get_node
+lazy from frit.core.file.node import Archive, ArchiveMemberFile, get_node
 lazy from frit.core.types.exceptions import FRITException
-lazy from frit.core.util import has_extension
+lazy from frit.core.util import has_extension, record_path_dependency, stream_lock, track_path_dependencies
 
 from .match import IDENTIFIERS, DatabaseMatch, ItemMatch, MatchKind, MatchSubject, ROMMatcher, entry_kind, item_matches_view
 from .types import FILE_HASHES, DatabaseEntry, DatabaseMetadata, DumpStatus, SupportStatus
@@ -25,11 +27,86 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterator
     from typing import Any, ClassVar, Final, Self
 
+    from frit.core.file.node import Node
     from frit.core.types.file import ROBinary
     from frit.core.types.info import InfoDict
     from frit.core.util import PathDependency
 
     from .lru import LRUCache
+
+
+type _ProbePrefix = tuple[Path | FileObjectInfo, frozenset[str], int, bytes, frozenset[PathDependency]]
+type _ArchiveProbe = Callable[[ArchiveMemberFile, int], tuple[bytes, PathDependency] | None]
+
+_PROBE_PREFIXES: Final[ContextVar[tuple[_ProbePrefix, ...] | None]] = ContextVar('_PROBE_PREFIXES', default=None)
+_ARCHIVE_PROBE: Final[ContextVar[_ArchiveProbe | None]] = ContextVar('_ARCHIVE_PROBE', default=None)
+
+
+@contextmanager
+def _share_probe_prefixes() -> Iterator[None]:
+    '''Keep DAT prefixes for the duration of one autodetection call.'''
+    token = _PROBE_PREFIXES.set(())
+    try:
+        yield
+    finally:
+        _PROBE_PREFIXES.reset(token)
+
+
+@contextmanager
+def _use_archive_probe(probe: _ArchiveProbe, /) -> Iterator[None]:
+    token = _ARCHIVE_PROBE.set(probe)
+    try:
+        yield
+    finally:
+        _ARCHIVE_PROBE.reset(token)
+
+
+def _read_probe_prefix(file: Path | FileObjectInfo, size: int, skip: Collection[str], /) -> bytes:
+    if isinstance(file, Path):
+        try:
+            with open_file(file, skip_container_formats=skip) as info:
+                return info.file.read(size)
+        except (FRITException, OSError, ValueError):
+            return b''
+
+    stream = file.file
+    with stream_lock(stream):
+        position = stream.tell()
+        try:
+            stream.seek(0)
+            return stream.read(size)
+        finally:
+            stream.seek(position)
+
+
+def _probe_prefix(file: Path | FileObjectInfo, node: Node, size: int, skip: Collection[str], /) -> bytes:
+    prefixes = _PROBE_PREFIXES.get()
+    if prefixes is None or size < 0:
+        return _read_probe_prefix(file, size, skip)
+
+    skipped = frozenset(skip)
+    for source, excluded, count, head, saved_dependencies in prefixes:
+        if count >= size and excluded == skipped and (source is file or isinstance(file, Path) and file == source):
+            for path, fingerprint in saved_dependencies:
+                record_path_dependency(path, fingerprint)
+            return head[:size]
+
+    count = max(size, FileDatabase.PROBE_SIZE)
+    with track_path_dependencies() as dependencies:
+        archive_probe = _ARCHIVE_PROBE.get()
+        saved = (
+            archive_probe(node, count)
+            if archive_probe is not None and isinstance(file, Path) and isinstance(node, ArchiveMemberFile)
+            else None
+        )
+        if saved is None:
+            head = _read_probe_prefix(file, count, skip)
+        else:
+            head, dependency = saved
+            record_path_dependency(*dependency)
+
+    _PROBE_PREFIXES.set((*prefixes, (file, skipped, count, head, frozenset(dependencies))))
+    return head[:size]
 
 
 class _MatchIndex(ABC):
@@ -510,24 +587,11 @@ class FileDatabase(
            the extension matches, and FormatMatch.NO_MATCH if neither does.
            Archives as a whole are FormatMatch.UNDETECTABLE. Extensions are
            ignored if `ignore_extensions` is True.'''
-        if isinstance(file, Path):
-            node = get_node(file, skip_container_formats=skip_container_formats)
+        node = get_node(file, skip_container_formats=skip_container_formats) if isinstance(file, Path) else file.node
+        if isinstance(file, Path) and isinstance(node, Archive):
+            return FormatMatch.UNDETECTABLE
 
-            if isinstance(node, Archive):
-                return FormatMatch.UNDETECTABLE
-
-            try:
-                with open_file(file, skip_container_formats=skip_container_formats) as info:
-                    head = info.file.read(cls.PROBE_SIZE)
-            except (FRITException, OSError, ValueError):
-                head = b''
-        else:
-            node = file.node
-            position = file.file.tell()
-            file.file.seek(0)
-            head = file.file.read(cls.PROBE_SIZE)
-            file.file.seek(position)
-
+        head = _probe_prefix(file, node, cls.PROBE_SIZE, skip_container_formats)
         extension = not ignore_extensions and has_extension(node.file_name, cls.META.file_extensions)
 
         if cls._probe(head):
