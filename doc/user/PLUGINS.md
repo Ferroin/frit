@@ -25,7 +25,8 @@ File formats provided by plugins can be used anywhere file format IDs are accept
 commands and tools of each frontend along with the built-in formats. Filename parsers supply the `filename` information
 reported for ROMs and are selected separately from file formats. For a given file and set of successfully loaded
 plugins with the same configuration, the set of matching file formats is independent of plugin load order. When
-inspecting a container whose best matches also tie on priority, FRIT opens it using the lexically first format ID.
+inspecting a container whose best matches also tie on priority, FRIT opens it using the lexically first format ID. DAT
+files that FRIT loads without being given a format, such as those used to match ROMs, are read the same way.
 
 ## Configuring plugins
 

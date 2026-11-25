@@ -3,8 +3,10 @@
 
 '''Tests for frit.dat.registry, using the test database format from conftest.py.'''
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 lazy from zipfile import ZipFile
+
+import pytest
 
 from frit.dat import collection
 from frit.dat.registry import DATABASE_REGISTRY, MINIMUM_MATCH, DatabaseRegistry
@@ -48,6 +50,28 @@ def test_best_format(test_format: type[FileDatabase], tmp_path: Path) -> None:
         output.writestr('db.testdb', 'FRITTESTDB\n')
 
     assert registry.best_format(archive) is None
+
+
+@pytest.mark.parametrize('reverse', (False, True))
+def test_best_format_tie(test_format: type[FileDatabase], reverse: bool, tmp_path: Path) -> None:
+    '''Formats matching equally well at the same priority MUST be resolved by canonical ID, not registration order.'''
+    first, second = (
+        cast('type[FileDatabase]', type(
+            f'_{suffix.upper()}', (test_format,), {'__slots__': ()},
+            name=f'frit test database {suffix}', id=f'frit-test-db-{suffix}', file_extensions=frozenset({'.testdb'}),
+        ))
+        for suffix in ('a', 'b')
+    )
+
+    path = tmp_path / 'db.testdb'
+    path.write_text('FRITTESTDB\n')
+    registry = DatabaseRegistry()
+
+    for fmt in (second, first) if reverse else (first, second):
+        registry.register(fmt)
+
+    assert {f for f, _ in registry.detect_format(path)} == {first, second}
+    assert registry.best_format(path) is first
 
 
 def test_scan_archive(test_format: type[FileDatabase], tmp_path: Path) -> None:

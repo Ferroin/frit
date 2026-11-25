@@ -33,10 +33,12 @@ class DatabaseRegistry(_RegistryBase):
         '''Return the format a file is best loaded as, or None if no format matches it at least as well as MINIMUM_MATCH.
 
            The arguments are passed on to detect_format(). If more than one
-           format matches equally well, the first one detected is used.'''
+           format matches equally well at the same priority, the one with
+           the lexically first canonical ID is used, so that the choice
+           does not depend on plugin load order.'''
         matches = self.detect_format(*args, **kwargs)
 
-        return matches[0][0] if matches and matches[0][1] >= MINIMUM_MATCH else None
+        return min((f for f, _ in matches), key=lambda f: f.META.id) if matches and matches[0][1] >= MINIMUM_MATCH else None
 
     def scan_archive(self: Self, archive: Archive, /, **kwargs: Any) -> tuple[tuple[str, type[FileDatabase]], ...]:
         '''Find the members of an archive that hold ROM databases.
