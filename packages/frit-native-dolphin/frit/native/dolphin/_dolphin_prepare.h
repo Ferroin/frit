@@ -7,9 +7,9 @@
 #define FRIT_NATIVE_DOLPHIN_PREPARE_H
 
 /*
- * Prepare wolfCrypt for use from any thread of any interpreter in the
- * process. It MUST be called before wolfCrypt is used, and MAY be called any
- * number of times from any thread.
+ * Prepare the cryptographic primitives of frit_native_crypto.h for use from
+ * any thread of any interpreter in the process. It MUST be called before they
+ * are used, and MAY be called any number of times from any thread.
  */
 void frit_native_dolphin_prepare(void);
 

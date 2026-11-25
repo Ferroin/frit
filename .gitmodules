@@ -25,6 +25,3 @@
 [submodule "packages/frit-native-zip/vendor/zlib"]
 	path = packages/frit-native-zip/vendor/zlib
 	url = https://github.com/madler/zlib
-[submodule "native/vendor/wolfssl"]
-	path = native/vendor/wolfssl
-	url = https://github.com/wolfSSL/wolfssl

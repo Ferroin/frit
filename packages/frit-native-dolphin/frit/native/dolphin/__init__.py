@@ -8,6 +8,7 @@ from typing import Final
 lazy from ._dolphin import (
     CryptoError,
     DecodeError,
+    crypto_implementations,
     deconstruct_wii_sectors,
     decrypt_nfs_blocks,
     decrypt_wii_sectors,
@@ -20,6 +21,7 @@ lazy from ._dolphin import (
 __all__: Final = (
     'CryptoError',
     'DecodeError',
+    'crypto_implementations',
     'deconstruct_wii_sectors',
     'decrypt_nfs_blocks',
     'decrypt_wii_sectors',

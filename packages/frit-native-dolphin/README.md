@@ -5,7 +5,9 @@ currently decodes RVZ packed data and WIA PURGE data, reconstructs encrypted
 Wii sectors, decrypts the data of encrypted Wii sectors, and decrypts the
 blocks of NFS images.
 
-Wii reconstruction, decryption, and WIA PURGE decoding link a vendored copy of
-wolfCrypt. The x86-64 and Arm64 wheels enable wolfCrypt's runtime-selected AES
-instructions and retain the portable AES path for processors without those
-instructions. ARMv7 wheels use the portable AES path. SHA-1 uses wolfCrypt's portable implementation.
+Wii reconstruction, decryption, and WIA PURGE decoding use the SHA-1 and
+AES-128-CBC library under `native/fritcrypto` in the repository, which is
+written for speed rather than for resistance to side channels, as the keys of
+Wii disc images are not secret. It selects the fastest implementation of each
+primitive for the processor at runtime, and `crypto_implementations()` reports
+which ones are used.

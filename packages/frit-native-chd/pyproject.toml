@@ -56,7 +56,7 @@ sdist.include = [
     "native/vendor/zstd/**",
 ]
 # The AGENTS.md symbolic link points outside the project directory, which makes the sdist unextractable, and is not needed to build.
-sdist.exclude = ["AGENTS.md", "native/vendor/wolfssl/**"]
+sdist.exclude = ["AGENTS.md", "native/fritcrypto/**"]
 
 [tool.uv]
 # Rebuild the extension when its sources, build configuration, or the pinned revisions of the vendored libraries change.

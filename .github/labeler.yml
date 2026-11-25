@@ -59,8 +59,8 @@ package/native/dolphin:
           - any-glob-to-any-file:
               - packages/frit-native-dolphin/**
               - tests/native/dolphin/**
-              - native/vendor/wolfssl
-              - native/cmake/FritNativeWolfCrypt.cmake
+              - native/fritcrypto/**
+              - native/cmake/FritNativeCrypto.cmake
 
 package/native/ecm:
   - any:

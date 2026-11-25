@@ -42,6 +42,11 @@ packages.
 ``FRIT_NATIVE_WERROR``
   When enabled, warnings from Cython and from the C compiler for the
   generated module and the handwritten sources are treated as errors.
+
+``FRIT_NATIVE_HANDWRITTEN_OPTIONS``
+  The compiler options for handwritten C, including those that treat
+  warnings as errors when ``FRIT_NATIVE_WERROR`` is enabled, for use by
+  libraries of handwritten C shared by several modules.
 #]=======================================================================]
 
 include_guard(GLOBAL)
@@ -59,6 +64,36 @@ set(_FRIT_NATIVE_CHECK_GENERATED "${CMAKE_CURRENT_LIST_DIR}/FritNativeCheckGener
 
 # The headers shared by the handwritten C sources of all modules.
 set(_FRIT_NATIVE_INCLUDE_DIR "${CMAKE_CURRENT_LIST_DIR}/../include")
+
+# Warnings are set per source file, as the generated module and the
+# handwritten sources are held to different warning sets.
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    # Stricter warning sets are not usable for the generated module, as its code is outside of our control.
+    set(_FRIT_NATIVE_GENERATED_OPTIONS -Wall)
+    set(FRIT_NATIVE_HANDWRITTEN_OPTIONS
+        -std=c11
+        -Wall
+        -Wextra
+        -Wpedantic
+        -Wconversion
+        -Wsign-conversion
+        -Wshadow
+        -Wstrict-prototypes
+        -Wmissing-prototypes
+        -Wundef
+        -Wcast-qual
+        -Wwrite-strings
+    )
+    set(_FRIT_NATIVE_WERROR_OPTION -Werror)
+elseif(MSVC)
+    set(_FRIT_NATIVE_GENERATED_OPTIONS /W3)
+    set(FRIT_NATIVE_HANDWRITTEN_OPTIONS /std:c11 /W4)
+    set(_FRIT_NATIVE_WERROR_OPTION /WX)
+endif()
+
+if(FRIT_NATIVE_WERROR)
+    list(APPEND FRIT_NATIVE_HANDWRITTEN_OPTIONS ${_FRIT_NATIVE_WERROR_OPTION})
+endif()
 
 function(frit_native_add_module target)
     cmake_parse_arguments(PARSE_ARGV 1 arg "" "PACKAGE" "SOURCES")
@@ -95,45 +130,17 @@ function(frit_native_add_module target)
         set_target_properties(${target} PROPERTIES SUFFIX ".abi3.so")
     endif()
 
-    # Warnings are set per source file, as the generated module and the
-    # handwritten sources are held to different warning sets.
-    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
-        # Stricter warning sets are not usable for the generated module, as its code is outside of our control.
-        set(generated_options -Wall)
-        set(handwritten_options
-            -std=c11
-            -Wall
-            -Wextra
-            -Wpedantic
-            -Wconversion
-            -Wsign-conversion
-            -Wshadow
-            -Wstrict-prototypes
-            -Wmissing-prototypes
-            -Wundef
-            -Wcast-qual
-            -Wwrite-strings
-        )
-
-        if(FRIT_NATIVE_WERROR)
-            target_compile_options(${target} PRIVATE -Werror)
-        endif()
-    elseif(MSVC)
-        set(generated_options /W3)
-        set(handwritten_options /std:c11 /W4)
-
-        if(FRIT_NATIVE_WERROR)
-            target_compile_options(${target} PRIVATE /WX)
-        endif()
+    if(FRIT_NATIVE_WERROR)
+        target_compile_options(${target} PRIVATE ${_FRIT_NATIVE_WERROR_OPTION})
     endif()
 
-    set_source_files_properties("${output}" PROPERTIES COMPILE_OPTIONS "${generated_options}")
+    set_source_files_properties("${output}" PROPERTIES COMPILE_OPTIONS "${_FRIT_NATIVE_GENERATED_OPTIONS}")
 
     if(arg_SOURCES)
         list(TRANSFORM arg_SOURCES PREPEND "${package_dir}/")
         target_sources(${target} PRIVATE ${arg_SOURCES})
         target_include_directories(${target} PRIVATE "${package_dir}" "${_FRIT_NATIVE_INCLUDE_DIR}")
-        set_source_files_properties(${arg_SOURCES} PROPERTIES COMPILE_OPTIONS "${handwritten_options}")
+        set_source_files_properties(${arg_SOURCES} PROPERTIES COMPILE_OPTIONS "${FRIT_NATIVE_HANDWRITTEN_OPTIONS}")
 
         find_package(Threads REQUIRED)
         target_link_libraries(${target} PRIVATE Threads::Threads)

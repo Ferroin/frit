@@ -14,6 +14,7 @@ import pytest
 
 from frit.native.dolphin import (
     DecodeError,
+    crypto_implementations,
     deconstruct_wii_sectors,
     decrypt_nfs_blocks,
     decrypt_wii_sectors,
@@ -347,3 +348,9 @@ def test_first_use_in_subinterpreters() -> None:
     result = run_first_use(code, {})
 
     assert result.returncode == 0, result.stderr
+
+
+def test_crypto_implementations() -> None:
+    implementations = crypto_implementations()
+    assert set(implementations) == {'aes', 'sha1', 'sha1_many'}
+    assert all(isinstance(name, str) and name for name in implementations.values())

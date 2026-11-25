@@ -45,11 +45,11 @@ are symbolic links to `native/AGENTS.md`.
 - A `frit.native` package that binds a vendored third-party library MUST use the main license of that library for its
   own code, so that `frit-native-archive` is `BSD-2-Clause`. Its tests remain under the license for the test suite.
 - Helper code that is shared between `frit.native` distributions and compiled or linked into their extension modules,
-  such as the headers under `native/include/`, is not the own code of any of them, and MUST be licensed under `MITNFA`
-  instead of the license for new code in the root `AGENTS.md`, unless that would make it incompatible with the license
-  of a distribution that uses it, in which case the user MUST be asked which license to use. Its license text, with its
-  copyright notice, is `native/include/LICENSE.md`, which every distribution using such code MUST list in its
-  `license-files`, and its `license` expression MUST include `MITNFA`.
+  such as the headers under `native/include/` and the library under `native/fritcrypto/`, is not the own code of any
+  of them, and MUST be licensed under `MITNFA` instead of the license for new code in the root `AGENTS.md`, unless
+  that would make it incompatible with the license of a distribution that uses it, in which case the user MUST be
+  asked which license to use. Its license text, with its copyright notice, is `native/include/LICENSE.md`, which every
+  distribution using such code MUST list in its `license-files`, and its `license` expression MUST include `MITNFA`.
 
 ## Native Code
 
@@ -104,14 +104,20 @@ are symbolic links to `native/AGENTS.md`.
 ## Handwritten C
 
 - Handwritten C MUST only be used for what Cython cannot express, such as synchronization shared by every interpreter of
-  the process. It MUST NOT use the Python C API; everything that touches Python objects belongs in the Cython module.
+  the process, or code that is shared between extension modules or compiled for specific processor features. It MUST
+  NOT use the Python C API; everything that touches Python objects belongs in the Cython module.
 - Handwritten C sources of an extension module MUST be placed next to its `.pyx` file, named after the module with a
   suffix for their purpose, such as `_chd_prepare.c`, and MUST be listed in the `SOURCES` of its
-  `frit_native_add_module()` call. Headers shared by several distributions MUST be placed under `native/include/`.
+  `frit_native_add_module()` call. Headers shared by several distributions MUST be placed under `native/include/`,
+  except those of a library of handwritten C shared by several distributions, which MUST be placed with its sources in
+  a directory of its own under `native/`, such as `native/fritcrypto/`, and built as a static library by a CMake module
+  under `native/cmake/` with the options in `FRIT_NATIVE_HANDWRITTEN_OPTIONS`.
 - Every function or variable that is not declared in a header for use by another file MUST be `static`. Functions with
   external linkage MUST be named `frit_native_<package>_<name>`, and MUST be declared in a header next to the source
   with the same name, which the source includes first. Functions in shared headers MUST be `static inline`, and their
-  names MUST start with `frit_native_`.
+  names MUST start with `frit_native_`. The rule for shared headers does not apply to the headers of a shared library,
+  which declare its functions with external linkage, and whose name, such as `crypto` for `native/fritcrypto/`, takes the
+  place of `<package>`.
 - Headers MUST use include guards named `FRIT_NATIVE_<NAME>_H`, where `<NAME>` is the file name of the header in
   all-caps without its extension, leading underscore, or `frit_native_` prefix, such as `FRIT_NATIVE_CHD_PREPARE_H` for
   `_chd_prepare.h` and `FRIT_NATIVE_ONCE_H` for `frit_native_once.h`. They MUST NOT rely on being included after any
@@ -153,11 +159,10 @@ are symbolic links to `native/AGENTS.md`.
     distribution;
   - `native/tsan.supp`: none, as it is only used by `.github/scripts/native-tsan.py`;
   - `native/include/`: `frit-native-archive`, `frit-native-chd`, and `frit-native-dolphin`;
-  - `native/cmake/FritNativeDependencies.cmake` and `native/cmake/FritNativeWolfCrypt.cmake`, which it includes:
-    `frit-native-archive`, `frit-native-chd`, and `frit-native-dolphin`;
+  - `native/cmake/FritNativeDependencies.cmake`: `frit-native-archive` and `frit-native-chd`;
+  - `native/cmake/FritNativeCrypto.cmake` and `native/fritcrypto/`: `frit-native-dolphin`;
   - `native/vendor/zlib` and `native/vendor/zstd`: `frit-native-archive` and `frit-native-chd`;
   - `native/vendor/bzip2`, `native/vendor/xz`, and `native/cmake/bzip2/`: `frit-native-archive`;
-  - `native/vendor/wolfssl`: `frit-native-dolphin`;
   - `native/cmake/zlib-1.1.3/`: `frit-native-zip`.
 - The users listed above MUST be kept in sync with the CMake files of each distribution and with the file filters of
   the build hooks in `.pre-commit-config.yaml`.

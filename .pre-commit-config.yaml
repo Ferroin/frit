@@ -130,7 +130,7 @@ repos:
         name: Handwritten C formatting
         language: system
         entry: clang-format --dry-run --Werror
-        files: '^(native/include|packages/frit-native-[^/]+/frit/native)/.+\.[ch]$'
+        files: '^(native/(fritcrypto|include)|packages/frit-native-[^/]+/frit/native)/.+\.[ch]$'
       - id: native-c-identifiers
         name: Handwritten C identifiers
         language: system
@@ -139,11 +139,11 @@ repos:
           - --extra-arg-before=-x
           - --extra-arg-before=c
           - --extra-arg=-std=c11
+          - --extra-arg=-Inative/fritcrypto
           - --extra-arg=-Inative/include
           - --extra-arg=-isystempackages/frit-native-chd/vendor/libchdr/include
-          - --extra-arg=-isystemnative/vendor/wolfssl
           - --extra-arg=-isystemnative/vendor/xz/src/liblzma/api
-        files: '^(native/include|packages/frit-native-[^/]+/frit/native)/.+\.[ch]$'
+        files: '^(native/(fritcrypto|include)|packages/frit-native-[^/]+/frit/native)/.+\.[ch]$'
 
       # Each hook runs when the files that its condition in AGENTS.md covers have changed, including its own
       # configuration, its locked version in uv.lock, and its definition in this file. Required checks that a hook
@@ -230,7 +230,7 @@ repos:
         entry: uv build --package frit-native-archive -C cmake.define.FRIT_NATIVE_WERROR=ON
         files: ^(native/|packages/frit-native-archive/|\.pre-commit-config\.yaml$)
         # Shared files under native/ that this distribution does not use; see native/AGENTS.md.
-        exclude: '\.md$|^native/(cmake/zlib-1\.1\.3/|tsan\.supp$|vendor/wolfssl$)'
+        exclude: '\.md$|^native/(cmake/(FritNativeCrypto\.cmake$|zlib-1\.1\.3/)|fritcrypto/|tsan\.supp$)'
         priority: 20
       - <<: *native
         id: build-chd
@@ -238,7 +238,7 @@ repos:
         entry: uv build --package frit-native-chd -C cmake.define.FRIT_NATIVE_WERROR=ON
         files: ^(native/|packages/frit-native-chd/|\.pre-commit-config\.yaml$)
         # Shared files under native/ that this distribution does not use; see native/AGENTS.md.
-        exclude: '\.md$|^native/(cmake/(bzip2|zlib-1\.1\.3)/|tsan\.supp$|vendor/(bzip2|wolfssl|xz)$)'
+        exclude: '\.md$|^native/(cmake/(bzip2/|FritNativeCrypto\.cmake$|zlib-1\.1\.3/)|fritcrypto/|tsan\.supp$|vendor/(bzip2|xz)$)'
         priority: 20
       - <<: *native
         id: build-dolphin
@@ -246,7 +246,7 @@ repos:
         entry: uv build --package frit-native-dolphin -C cmake.define.FRIT_NATIVE_WERROR=ON
         files: ^(native/|packages/frit-native-dolphin/|\.pre-commit-config\.yaml$)
         # Shared files under native/ that this distribution does not use; see native/AGENTS.md.
-        exclude: '\.md$|^native/(cmake/(bzip2|zlib-1\.1\.3)/|tsan\.supp$|vendor/(bzip2|xz|zlib|zstd)$)'
+        exclude: '\.md$|^native/(cmake/(bzip2/|FritNativeDependencies\.cmake$|zlib-1\.1\.3/)|tsan\.supp$|vendor/)'
         priority: 20
       - <<: *native
         id: build-ecm
@@ -263,10 +263,11 @@ repos:
         # Shared files under native/ that this distribution does not use; see native/AGENTS.md.
         exclude: |
           (?x)\.md$|^native/(?:
-            cmake/(?:bzip2/|FritNativeDependencies\.cmake$|FritNativeWolfCrypt\.cmake$)
+            cmake/(?:bzip2/|FritNativeCrypto\.cmake$|FritNativeDependencies\.cmake$)
+            | fritcrypto/
             | include/
             | tsan\.supp$
-            | vendor/(?:bzip2|wolfssl|xz|zlib|zstd)$
+            | vendor/(?:bzip2|xz|zlib|zstd)$
           )
         priority: 20
 

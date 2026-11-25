@@ -7,16 +7,14 @@
 
    Every function works only on its arguments and on state of its own, so
    all of them are safe to call from several threads at once. The GIL is
-   released while the data is processed, except during the wolfCrypt key
-   setup. The module relies on the GIL for the rest, and is not marked as
-   compatible with free-threaded builds.
+   released while the data is processed. The module relies on the GIL for
+   the rest, and is not marked as compatible with free-threaded builds.
 
-   wolfCrypt caches the result of its first CPU feature check in global
-   state that is not synchronized, so the check is completed once per
-   process, in a call that every execution of the module waits for, before
-   anything else can use wolfCrypt. The module can therefore be imported
-   into several interpreters of one process, including subinterpreters
-   with a GIL of their own.'''
+   SHA-1 and AES come from frit_native_crypto.h, which selects the fastest
+   implementation for the processor once per process, in a call that every
+   execution of the module waits for, before anything else can use them. The
+   module can therefore be imported into several interpreters of one
+   process, including subinterpreters with a GIL of their own.'''
 
 cimport cython
 from cpython.bytes cimport PyBytes_AsString, PyBytes_FromStringAndSize
@@ -27,33 +25,26 @@ from libc.string cimport memcmp, memcpy, memset
 cdef extern from '_dolphin_prepare.h' nogil:
     void frit_native_dolphin_prepare()
 
-cdef extern from 'wolfssl/wolfcrypt/aes.h' nogil:
-    ctypedef struct Aes:
+
+cdef extern from 'frit_native_crypto.h' nogil:
+    ctypedef enum frit_native_crypto_primitive:
+        FRIT_NATIVE_CRYPTO_SHA1
+        FRIT_NATIVE_CRYPTO_SHA1_MANY
+        FRIT_NATIVE_CRYPTO_AES
+
+    ctypedef struct frit_native_crypto_aes128_key:
         pass
 
-    enum:
-        AES_ENCRYPTION
-        AES_DECRYPTION
-
-    int wc_AesInit(Aes* aes, void* heap, int device_id)
-    void wc_AesFree(Aes* aes)
-    int wc_AesSetKey(Aes* aes, const unsigned char* key, uint32_t size, const unsigned char* iv, int direction)
-    int wc_AesSetIV(Aes* aes, const unsigned char* iv)
-    int wc_AesCbcEncrypt(Aes* aes, unsigned char* out, const unsigned char* data, uint32_t size)
-    int wc_AesCbcDecrypt(Aes* aes, unsigned char* out, const unsigned char* data, uint32_t size)
-
-cdef extern from 'wolfssl/wolfcrypt/sha.h' nogil:
-    ctypedef struct wc_Sha:
-        pass
-
-    int wc_InitSha(wc_Sha* sha)
-    int wc_ShaUpdate(wc_Sha* sha, const unsigned char* data, uint32_t size)
-    int wc_ShaFinal(wc_Sha* sha, unsigned char* hash_output)
-    void wc_ShaFree(wc_Sha* sha)
-
-cdef extern from 'wolfssl/wolfcrypt/types.h':
-    enum:
-        INVALID_DEVID
+    const char* frit_native_crypto_implementation(frit_native_crypto_primitive primitive)
+    void frit_native_crypto_sha1(const unsigned char* data, size_t size, unsigned char* digest)
+    void frit_native_crypto_sha1_many(const unsigned char* data, size_t stride, size_t size, size_t count, unsigned char* digests)
+    void frit_native_crypto_aes128_expand(frit_native_crypto_aes128_key* key, const unsigned char* raw)
+    void frit_native_crypto_aes128_cbc_encrypt(
+        const frit_native_crypto_aes128_key* key, unsigned char* iv, const unsigned char* data, unsigned char* out, size_t size,
+    )
+    void frit_native_crypto_aes128_cbc_decrypt(
+        const frit_native_crypto_aes128_key* key, unsigned char* iv, const unsigned char* data, unsigned char* out, size_t size,
+    )
 
 cdef enum:
     _STATE_WORDS = 521
@@ -92,10 +83,24 @@ class DecodeError(ValueError):
 
 
 class CryptoError(RuntimeError):
-    '''An operation in wolfCrypt failed.'''
+    '''A cryptographic operation failed.
+
+       None of the current implementations can fail, so it is not raised. It is kept so that callers do not need to change
+       if one that can is added.'''
 
 
 frit_native_dolphin_prepare()
+
+
+def crypto_implementations():
+    '''Return the names of the implementations of SHA-1, of SHA-1 over many messages at once, and of AES that are used.
+
+       "generic" is the portable implementation, and the others are named after the processor feature they use.'''
+    return {
+        'sha1': frit_native_crypto_implementation(FRIT_NATIVE_CRYPTO_SHA1).decode('ascii'),
+        'sha1_many': frit_native_crypto_implementation(FRIT_NATIVE_CRYPTO_SHA1_MANY).decode('ascii'),
+        'aes': frit_native_crypto_implementation(FRIT_NATIVE_CRYPTO_AES).decode('ascii'),
+    }
 
 
 cdef uint32_t _read_be32(const unsigned char* src) noexcept nogil:
@@ -216,54 +221,40 @@ def unpack_rvz(bytes data not None, data_offset, Py_ssize_t expected_size):
     return result
 
 
-cdef int _digest(const unsigned char* data, uint32_t size, unsigned char* dest) noexcept nogil:
-    cdef wc_Sha sha
-    cdef int status = wc_InitSha(&sha)
-    if status == 0:
-        status = wc_ShaUpdate(&sha, data, size)
-        if status == 0:
-            status = wc_ShaFinal(&sha, dest)
-        wc_ShaFree(&sha)
-    return status
+cdef void _hash_group(_HashGroup* group, const unsigned char* payload, int sectors) noexcept nogil:
+    '''Compute the hash tables of a group from the payload of its first `sectors` sectors, the rest being zero.'''
+    cdef unsigned char zero_block[_HEADER_BYTES]
+    cdef unsigned char zero_digest[_DIGEST_BYTES]
+    cdef int i, j
+
+    # The H0 digests of all sectors, and the H1 and H2 tables, are stored contiguously, in the order they are computed in.
+    frit_native_crypto_sha1_many(payload, _HEADER_BYTES, _HEADER_BYTES, <size_t>(sectors * _H0_COUNT), &group.h0[0][0])
+    if sectors < _SECTORS:
+        memset(zero_block, 0, _HEADER_BYTES)
+        frit_native_crypto_sha1(zero_block, _HEADER_BYTES, zero_digest)
+        for i in range(sectors, _SECTORS):
+            for j in range(_H0_COUNT):
+                memcpy(group.h0[i] + j * _DIGEST_BYTES, zero_digest, _DIGEST_BYTES)
+    frit_native_crypto_sha1_many(&group.h0[0][0], _H0_BYTES, _H0_BYTES, _SECTORS, &group.h1[0][0])
+    frit_native_crypto_sha1_many(&group.h1[0][0], _TABLE_BYTES, _TABLE_BYTES, _TABLE_COUNT, group.h2)
 
 
 @cython.cdivision(True)
-cdef int _reconstruct(
-    Aes* aes, _HashGroup* group, const unsigned char* data, const unsigned char* overrides, Py_ssize_t overrides_size,
-    int sectors, unsigned char* output,
+cdef void _reconstruct(
+    const frit_native_crypto_aes128_key* key, _HashGroup* group, const unsigned char* data, const unsigned char* overrides,
+    Py_ssize_t overrides_size, int sectors, unsigned char* output,
 ) noexcept nogil:
-    cdef unsigned char zero_block[_HEADER_BYTES]
-    cdef unsigned char zero_digest[_DIGEST_BYTES]
+    cdef unsigned char iv[_IV_BYTES]
     cdef unsigned char* sector
-    cdef int i, j, status, offset
+    cdef int i, offset
     cdef Py_ssize_t entry
 
-    memset(zero_block, 0, _HEADER_BYTES)
-    if sectors < _SECTORS:
-        status = _digest(zero_block, _HEADER_BYTES, zero_digest)
-        if status:
-            return status
-    for i in range(_SECTORS):
-        for j in range(_H0_COUNT):
-            if i < sectors:
-                status = _digest(data + i * _PAYLOAD_BYTES + j * _HEADER_BYTES, _HEADER_BYTES, group.h0[i] + j * _DIGEST_BYTES)
-                if status:
-                    return status
-            else:
-                memcpy(group.h0[i] + j * _DIGEST_BYTES, zero_digest, _DIGEST_BYTES)
-        status = _digest(group.h0[i], _H0_BYTES, group.h1[i // _TABLE_COUNT] + (i % _TABLE_COUNT) * _DIGEST_BYTES)
-        if status:
-            return status
-    for i in range(_TABLE_COUNT):
-        status = _digest(group.h1[i], _TABLE_BYTES, group.h2 + i * _DIGEST_BYTES)
-        if status:
-            return status
-
+    _hash_group(group, data, sectors)
     for i in range(sectors):
         memset(group.headers[i], 0, _HEADER_BYTES)
         memcpy(group.headers[i], group.h0[i], _H0_BYTES)
-        memcpy(group.headers[i] + 0x0280, group.h1[i // _TABLE_COUNT], _TABLE_BYTES)
-        memcpy(group.headers[i] + 0x0340, group.h2, _TABLE_BYTES)
+        memcpy(group.headers[i] + _H1_OFFSET, group.h1[i // _TABLE_COUNT], _TABLE_BYTES)
+        memcpy(group.headers[i] + _H2_OFFSET, group.h2, _TABLE_BYTES)
 
     entry = 0
     while entry < overrides_size:
@@ -273,22 +264,16 @@ cdef int _reconstruct(
 
     for i in range(sectors):
         sector = output + i * _SECTOR_BYTES
-        status = wc_AesSetIV(aes, zero_block)
-        if status == 0:
-            status = wc_AesCbcEncrypt(aes, sector, group.headers[i], _HEADER_BYTES)
-        if status == 0:
-            status = wc_AesSetIV(aes, sector + 0x03d0)
-        if status == 0:
-            status = wc_AesCbcEncrypt(aes, sector + _HEADER_BYTES, data + i * _PAYLOAD_BYTES, _PAYLOAD_BYTES)
-        if status:
-            return status
-    return 0
+        memset(iv, 0, _IV_BYTES)
+        frit_native_crypto_aes128_cbc_encrypt(key, iv, group.headers[i], sector, _HEADER_BYTES)
+        memcpy(iv, sector + _IV_OFFSET, _IV_BYTES)
+        frit_native_crypto_aes128_cbc_encrypt(key, iv, data + i * _PAYLOAD_BYTES, sector + _HEADER_BYTES, _PAYLOAD_BYTES)
 
 
 def reconstruct_wii_sectors(bytes key not None, bytes payload not None, bytes exceptions not None, int sectors):
     '''Reconstruct a Wii hash group with packed 2-byte offset and 20-byte exception records.'''
-    cdef Aes aes
-    cdef int status, offset
+    cdef frit_native_crypto_aes128_key aes
+    cdef int offset
     cdef Py_ssize_t entry
     cdef Py_ssize_t exception_size = len(exceptions)
     cdef const unsigned char* overrides = <const unsigned char*>PyBytes_AsString(exceptions)
@@ -316,17 +301,10 @@ def reconstruct_wii_sectors(bytes key not None, bytes payload not None, bytes ex
     group = <_HashGroup*>malloc(sizeof(_HashGroup))
     if group == NULL:
         raise MemoryError()
-    # wolfCrypt caches its first AES feature check during key setup, which frit_native_dolphin_prepare() completed.
-    status = wc_AesInit(&aes, NULL, INVALID_DEVID)
-    if status == 0:
-        status = wc_AesSetKey(&aes, key_data, 16, NULL, AES_ENCRYPTION)
-        if status == 0:
-            with nogil:
-                status = _reconstruct(&aes, group, data, overrides, exception_size, sectors, destination)
-        wc_AesFree(&aes)
+    with nogil:
+        frit_native_crypto_aes128_expand(&aes, key_data)
+        _reconstruct(&aes, group, data, overrides, exception_size, sectors, destination)
     free(group)
-    if status:
-        raise CryptoError(f'Wii hash group reconstruction failed ({status})')
     return result
 
 
@@ -369,7 +347,7 @@ def unpack_purge(bytes data not None, Py_ssize_t start, Py_ssize_t expected_size
 
     if expected_size < 0:
         raise DecodeError('Invalid WIA PURGE decoded size')
-    if start < 0 or start > end or end > 0xffffffff:
+    if start < 0 or start > end:
         raise DecodeError('Truncated WIA PURGE data')
     with nogil:
         status = _purge(source, start, end, expected_size, NULL)
@@ -380,9 +358,7 @@ def unpack_purge(bytes data not None, Py_ssize_t start, Py_ssize_t expected_size
     if status:
         raise DecodeError('Invalid WIA PURGE segment')
     with nogil:
-        status = _digest(source, <uint32_t>end, digest)
-    if status:
-        raise CryptoError(f'WIA PURGE hashing failed ({status})')
+        frit_native_crypto_sha1(source, <size_t>end, digest)
     if memcmp(digest, source + end, _DIGEST_BYTES):
         raise DecodeError('WIA PURGE data SHA-1 mismatch')
 
@@ -393,23 +369,20 @@ def unpack_purge(bytes data not None, Py_ssize_t start, Py_ssize_t expected_size
     return result
 
 
-cdef int _decrypt_sectors(Aes* aes, const unsigned char* data, Py_ssize_t sectors, unsigned char* output) noexcept nogil:
+cdef void _decrypt_sectors(
+    const frit_native_crypto_aes128_key* key, const unsigned char* data, Py_ssize_t sectors, unsigned char* output,
+) noexcept nogil:
+    cdef unsigned char iv[_IV_BYTES]
     cdef Py_ssize_t i
-    cdef int status
 
     for i in range(sectors):
-        status = wc_AesSetIV(aes, data + i * _SECTOR_BYTES + _IV_OFFSET)
-        if status == 0:
-            status = wc_AesCbcDecrypt(aes, output + i * _PAYLOAD_BYTES, data + i * _SECTOR_BYTES + _HEADER_BYTES, _PAYLOAD_BYTES)
-        if status:
-            return status
-    return 0
+        memcpy(iv, data + i * _SECTOR_BYTES + _IV_OFFSET, _IV_BYTES)
+        frit_native_crypto_aes128_cbc_decrypt(key, iv, data + i * _SECTOR_BYTES + _HEADER_BYTES, output + i * _PAYLOAD_BYTES, _PAYLOAD_BYTES)
 
 
 def decrypt_wii_sectors(bytes key not None, bytes data not None):
     '''Decrypt the data of consecutive encrypted Wii sectors with the IVs stored in their hash headers.'''
-    cdef Aes aes
-    cdef int status
+    cdef frit_native_crypto_aes128_key aes
     cdef Py_ssize_t sectors = len(data) // _SECTOR_BYTES
     cdef const unsigned char* source = <const unsigned char*>PyBytes_AsString(data)
     cdef const unsigned char* key_data = <const unsigned char*>PyBytes_AsString(key)
@@ -422,43 +395,31 @@ def decrypt_wii_sectors(bytes key not None, bytes data not None):
         raise DecodeError('Wii sector data is not a whole number of sectors')
     result = PyBytes_FromStringAndSize(NULL, sectors * _PAYLOAD_BYTES)
     destination = <unsigned char*>PyBytes_AsString(result)
-    status = wc_AesInit(&aes, NULL, INVALID_DEVID)
-    if status == 0:
-        status = wc_AesSetKey(&aes, key_data, 16, NULL, AES_DECRYPTION)
-        if status == 0:
-            with nogil:
-                status = _decrypt_sectors(&aes, source, sectors, destination)
-        wc_AesFree(&aes)
-    if status:
-        raise CryptoError(f'Wii sector decryption failed ({status})')
+    with nogil:
+        frit_native_crypto_aes128_expand(&aes, key_data)
+        _decrypt_sectors(&aes, source, sectors, destination)
     return result
 
 
-cdef int _decrypt_blocks(
-    Aes* aes, const unsigned char* data, Py_ssize_t blocks, unsigned long long first, unsigned char* output,
+cdef void _decrypt_blocks(
+    const frit_native_crypto_aes128_key* key, const unsigned char* data, Py_ssize_t blocks, unsigned long long first, unsigned char* output,
 ) noexcept nogil:
     cdef unsigned char iv[_IV_BYTES]
     cdef unsigned long long index
     cdef Py_ssize_t i
-    cdef int j, status
+    cdef int j
 
     for i in range(blocks):
         index = first + <unsigned long long>i
         memset(iv, 0, _IV_BYTES)
         for j in range(8):
             iv[_IV_BYTES - 1 - j] = <unsigned char>(index >> (8 * j))
-        status = wc_AesSetIV(aes, iv)
-        if status == 0:
-            status = wc_AesCbcDecrypt(aes, output + i * _SECTOR_BYTES, data + i * _SECTOR_BYTES, _SECTOR_BYTES)
-        if status:
-            return status
-    return 0
+        frit_native_crypto_aes128_cbc_decrypt(key, iv, data + i * _SECTOR_BYTES, output + i * _SECTOR_BYTES, _SECTOR_BYTES)
 
 
 def decrypt_nfs_blocks(bytes key not None, bytes data not None, unsigned long long first_block):
     '''Decrypt consecutive NFS blocks, using the big endian index of each block on the disc as its IV.'''
-    cdef Aes aes
-    cdef int status
+    cdef frit_native_crypto_aes128_key aes
     cdef Py_ssize_t blocks = len(data) // _SECTOR_BYTES
     cdef const unsigned char* source = <const unsigned char*>PyBytes_AsString(data)
     cdef const unsigned char* key_data = <const unsigned char*>PyBytes_AsString(key)
@@ -471,15 +432,9 @@ def decrypt_nfs_blocks(bytes key not None, bytes data not None, unsigned long lo
         raise DecodeError('NFS data is not a whole number of blocks')
     result = PyBytes_FromStringAndSize(NULL, len(data))
     destination = <unsigned char*>PyBytes_AsString(result)
-    status = wc_AesInit(&aes, NULL, INVALID_DEVID)
-    if status == 0:
-        status = wc_AesSetKey(&aes, key_data, 16, NULL, AES_DECRYPTION)
-        if status == 0:
-            with nogil:
-                status = _decrypt_blocks(&aes, source, blocks, first_block, destination)
-        wc_AesFree(&aes)
-    if status:
-        raise CryptoError(f'NFS block decryption failed ({status})')
+    with nogil:
+        frit_native_crypto_aes128_expand(&aes, key_data)
+        _decrypt_blocks(&aes, source, blocks, first_block, destination)
     return result
 
 
@@ -612,48 +567,23 @@ def pack_rvz(bytes data not None, data_offset):
 
 
 @cython.cdivision(True)
-cdef int _deconstruct(
-    Aes* aes, _HashGroup* group, const unsigned char* data, int sectors, unsigned char* payload_out,
+cdef void _deconstruct(
+    const frit_native_crypto_aes128_key* key, _HashGroup* group, const unsigned char* data, int sectors, unsigned char* payload_out,
     unsigned char* exc_out, Py_ssize_t* exc_count_out,
 ) noexcept nogil:
-    cdef unsigned char zero_block[_HEADER_BYTES]
-    cdef unsigned char zero_digest[_DIGEST_BYTES]
+    cdef unsigned char iv[_IV_BYTES]
     cdef const unsigned char* sector
     cdef Py_ssize_t exc_count = 0
-    cdef int i, j, status, off
+    cdef int i, j, off
 
-    memset(zero_block, 0, _HEADER_BYTES)
     for i in range(sectors):
         sector = data + i * _SECTOR_BYTES
-        status = wc_AesSetIV(aes, zero_block)
-        if status == 0:
-            status = wc_AesCbcDecrypt(aes, group.headers[i], sector, _HEADER_BYTES)
-        if status == 0:
-            status = wc_AesSetIV(aes, sector + _IV_OFFSET)
-        if status == 0:
-            status = wc_AesCbcDecrypt(aes, payload_out + i * _PAYLOAD_BYTES, sector + _HEADER_BYTES, _PAYLOAD_BYTES)
-        if status:
-            return status
+        memset(iv, 0, _IV_BYTES)
+        frit_native_crypto_aes128_cbc_decrypt(key, iv, sector, group.headers[i], _HEADER_BYTES)
+        memcpy(iv, sector + _IV_OFFSET, _IV_BYTES)
+        frit_native_crypto_aes128_cbc_decrypt(key, iv, sector + _HEADER_BYTES, payload_out + i * _PAYLOAD_BYTES, _PAYLOAD_BYTES)
 
-    if sectors < _SECTORS:
-        status = _digest(zero_block, _HEADER_BYTES, zero_digest)
-        if status:
-            return status
-    for i in range(_SECTORS):
-        for j in range(_H0_COUNT):
-            if i < sectors:
-                status = _digest(payload_out + i * _PAYLOAD_BYTES + j * _HEADER_BYTES, _HEADER_BYTES, group.h0[i] + j * _DIGEST_BYTES)
-                if status:
-                    return status
-            else:
-                memcpy(group.h0[i] + j * _DIGEST_BYTES, zero_digest, _DIGEST_BYTES)
-        status = _digest(group.h0[i], _H0_BYTES, group.h1[i // _TABLE_COUNT] + (i % _TABLE_COUNT) * _DIGEST_BYTES)
-        if status:
-            return status
-    for i in range(_TABLE_COUNT):
-        status = _digest(group.h1[i], _TABLE_BYTES, group.h2 + i * _DIGEST_BYTES)
-        if status:
-            return status
+    _hash_group(group, payload_out, sectors)
 
     for i in range(sectors):
         for j in range(_H0_COUNT):
@@ -679,13 +609,11 @@ cdef int _deconstruct(
                 exc_count += 1
 
     exc_count_out[0] = exc_count
-    return 0
 
 
 def deconstruct_wii_sectors(bytes key not None, bytes data not None):
     '''Decrypt a Wii hash group and return `(decrypted_payload, packed_exceptions)`.'''
-    cdef Aes aes
-    cdef int status
+    cdef frit_native_crypto_aes128_key aes
     cdef Py_ssize_t sectors_ss = len(data) // _SECTOR_BYTES
     cdef int sectors
     cdef const unsigned char* source = <const unsigned char*>PyBytes_AsString(data)
@@ -717,17 +645,10 @@ def deconstruct_wii_sectors(bytes key not None, bytes data not None):
         free(exc_buf)
         raise MemoryError()
 
-    status = wc_AesInit(&aes, NULL, INVALID_DEVID)
-    if status == 0:
-        status = wc_AesSetKey(&aes, key_data, 16, NULL, AES_DECRYPTION)
-        if status == 0:
-            with nogil:
-                status = _deconstruct(&aes, group, source, sectors, payload_dest, exc_buf, &exc_count)
-        wc_AesFree(&aes)
+    with nogil:
+        frit_native_crypto_aes128_expand(&aes, key_data)
+        _deconstruct(&aes, group, source, sectors, payload_dest, exc_buf, &exc_count)
     free(group)
-    if status:
-        free(exc_buf)
-        raise CryptoError(f'Wii hash group deconstruction failed ({status})')
 
     exc_result = PyBytes_FromStringAndSize(<const char*>exc_buf, exc_count * _EXCEPT_RECORD_BYTES)
     free(exc_buf)

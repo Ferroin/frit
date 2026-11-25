@@ -10,7 +10,7 @@ authors = [
     {name = "Austin S. Hemmelgarn",email = "austin@netdata.cloud"}
 ]
 license = "GPL-3.0-or-later AND MITNFA"
-license-files = ["LICENSE.md", "native/include/LICENSE.md", "native/vendor/wolfssl/COPYING"]
+license-files = ["LICENSE.md", "native/include/LICENSE.md"]
 readme = "README.md"
 requires-python = ">=3.15,<4.0"
 classifiers = [
@@ -37,10 +37,8 @@ wheel.py-api = "cp315"
 wheel.exclude = ["**.pyx", "**.pxd", "**.c", "**.h"]
 sdist.include = [
     "native/cmake/**",
+    "native/fritcrypto/**",
     "native/include/**",
-    "native/vendor/wolfssl/COPYING",
-    "native/vendor/wolfssl/wolfcrypt/src/**",
-    "native/vendor/wolfssl/wolfssl/**",
 ]
 sdist.exclude = ["AGENTS.md", "native/vendor/**"]
 
@@ -50,10 +48,8 @@ cache-keys = [
     { file = "CMakeLists.txt" },
     { file = "frit/**" },
     { file = "native/cmake/**" },
+    { file = "native/fritcrypto/**" },
     { file = "native/include/**" },
-    { file = "native/vendor/wolfssl/COPYING" },
-    { file = "native/vendor/wolfssl/wolfcrypt/src/**" },
-    { file = "native/vendor/wolfssl/wolfssl/**" },
 ]
 
 [tool.cibuildwheel]
@@ -71,7 +67,8 @@ test-sources = [
 ]
 test-command = "pytest -W error tests/native/dolphin"
 
-# ARMv7 uses portable C. The 64-bit targets also have a runtime-selected AES instruction path.
+# Every target has the portable implementation of SHA-1 and AES, and those whose processors can have features that speed
+# them up also have implementations using those features, which are selected at runtime.
 [tool.cibuildwheel.linux]
 archs = ["x86_64", "aarch64", "armv7l"]
 
