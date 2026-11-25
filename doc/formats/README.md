@@ -49,8 +49,8 @@ multiple formats match a given ROM, then the most specific format is automatical
 always take precedence over iNES even though all NES 2.0 ROMs can also be parsed as iNES ROMs).
 
 When an archive is given as a whole instead of a specific file within it, formats whose ROMs may consist of more than
-one file (such as CUE sheets with their BIN files) are checked first, against the only file in the archive with one of
-their file extensions. Every other format is checked against each file in the archive that may hold a ROM in that
+one file (such as CUE sheets with their BIN files) are checked against the only file in the archive with one of their
+file extensions. Every other format is checked against each file in the archive that may hold a ROM in that
 format, and the strongest match among them is used. Text files (`.txt` and `.nfo`), files without an extension, and
 files with the extension of a supported container or patch format are skipped unless the format itself uses that
 extension. Files with an extension that no supported ROM format uses are always skipped. When an archive is loaded as a

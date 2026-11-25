@@ -79,20 +79,20 @@ def test_declared_exports() -> None:
 
 
 def test_detection_order() -> None:
-    '''Multi-file formats MUST be checked first, with each group checked by priority.'''
+    '''Formats MUST be checked by priority, whether or not they may consist of more than one file.'''
     registry = ROMAutodetectionRegistry()
     formats = (
         _fake('single-late', frozenset({'.a'}), priority=200),
-        _fake('single', frozenset({'.a'})),
-        _fake('multi-late', frozenset({'.a'}), priority=200, multi_file=True),
+        _fake('single', frozenset({'.a'}), priority=150),
+        _fake('multi-late', frozenset({'.a'}), priority=300, multi_file=True),
         _fake('single-early', frozenset({'.a'}), priority=50),
-        _fake('multi', frozenset({'.a'}), multi_file=True),
+        _fake('multi', frozenset({'.a'}), priority=100, multi_file=True),
     )
 
     for fmt in formats:
         registry.register(fmt)
 
-    assert [fmt.META.id for fmt in registry._detection_order()] == ['multi', 'multi-late', 'single-early', 'single', 'single-late']
+    assert [fmt.META.id for fmt in registry._detection_order()] == ['single-early', 'multi', 'single', 'single-late', 'multi-late']
 
 
 def test_detection_order_registered_priority() -> None:
@@ -105,7 +105,7 @@ def test_detection_order_registered_priority() -> None:
     registry.register(early, priority=1)
     registry.register(multi, priority=500)
 
-    assert [fmt.META.id for fmt in registry._detection_order()] == ['multi', 'early', 'late']
+    assert [fmt.META.id for fmt in registry._detection_order()] == ['early', 'late', 'multi']
 
 
 def test_archive_candidates(tmp_path: Path) -> None:

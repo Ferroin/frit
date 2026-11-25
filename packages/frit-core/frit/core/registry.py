@@ -34,20 +34,12 @@ IGNORED_MEMBER_EXTENSIONS: Final = frozenset({'.txt', '.nfo'})
 class ROMAutodetectionRegistry(_ROMRegistryBase):
     '''Autodetection registry for ROM formats.
 
-       Formats that may consist of more than one file (those with
-       `META.multi_file` set) are checked before all other formats,
-       which are then checked in the usual priority order.
-
        Formats that consist of a single file cannot be matched against
        an archive as a whole. When such a format is checked against an
        archive, every member of the archive that may hold a ROM in the
        format is checked instead, as described for scan_archive(), and
        the strongest match found is used for the format.'''
     __slots__ = ()
-
-    def _detection_order(self: Self) -> list[type[ROM]]:
-        with self._lock:
-            return sorted(self._formats.values(), key=lambda x: (not x.META.multi_file, self.priority(x)))
 
     def match(
         self: Self,
