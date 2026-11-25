@@ -144,6 +144,34 @@ repos:
           - --extra-arg=-isystempackages/frit-native-chd/vendor/libchdr/include
           - --extra-arg=-isystemnative/vendor/xz/src/liblzma/api
         files: '^(native/(fritcrypto|include)|packages/frit-native-[^/]+/frit/native)/.+\.[ch]$'
+        exclude: '^native/fritcrypto/frit_native_crypto_(arm|x86)_'
+      # Sources for the features of one architecture are checked for that architecture, whatever the host is, without the
+      # headers of its C library, which they do not use.
+      - id: native-c-identifiers-arm
+        name: Handwritten C identifiers (Arm)
+        language: system
+        entry: clang-tidy --quiet
+        args:
+          - --extra-arg-before=-x
+          - --extra-arg-before=c
+          - --extra-arg=-std=c11
+          - --extra-arg=-ffreestanding
+          - --extra-arg=--target=aarch64-linux-gnu
+          - --extra-arg=-march=armv8-a+crypto
+          - --extra-arg=-Inative/fritcrypto
+        files: '^native/fritcrypto/frit_native_crypto_arm_.+\.[ch]$'
+      - id: native-c-identifiers-x86
+        name: Handwritten C identifiers (x86)
+        language: system
+        entry: clang-tidy --quiet
+        args:
+          - --extra-arg-before=-x
+          - --extra-arg-before=c
+          - --extra-arg=-std=c11
+          - --extra-arg=-ffreestanding
+          - --extra-arg=--target=x86_64-linux-gnu
+          - --extra-arg=-Inative/fritcrypto
+        files: '^native/fritcrypto/frit_native_crypto_x86_.+\.[ch]$'
 
       # Each hook runs when the files that its condition in AGENTS.md covers have changed, including its own
       # configuration, its locked version in uv.lock, and its definition in this file. Required checks that a hook

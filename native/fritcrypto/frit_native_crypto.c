@@ -13,6 +13,7 @@
 #else
 #  include <stdlib.h>
 #endif
+#include <string.h>
 
 #include "frit_native_crypto_backend.h"
 #include "frit_native_crypto_cpu.h"
@@ -28,6 +29,15 @@
 #endif
 #if defined(FRIT_NATIVE_CRYPTO_HAVE_X86_AVX2)
 #  include "frit_native_crypto_x86_avx2.h"
+#endif
+#if defined(FRIT_NATIVE_CRYPTO_HAVE_ARM_AES)
+#  include "frit_native_crypto_arm_aes.h"
+#endif
+#if defined(FRIT_NATIVE_CRYPTO_HAVE_ARM_SHA1)
+#  include "frit_native_crypto_arm_sha1.h"
+#endif
+#if defined(FRIT_NATIVE_CRYPTO_HAVE_ARM_NEON)
+#  include "frit_native_crypto_arm_neon.h"
 #endif
 
 /*
@@ -46,6 +56,9 @@ typedef struct {
 static const sha1_implementation sha1_implementations[] = {
 #if defined(FRIT_NATIVE_CRYPTO_HAVE_X86_SHANI)
     {"shani", FRIT_NATIVE_CRYPTO_FEATURE_SHANI, frit_native_crypto_x86_shani_sha1_blocks},
+#endif
+#if defined(FRIT_NATIVE_CRYPTO_HAVE_ARM_SHA1)
+    {"armv8-sha1", FRIT_NATIVE_CRYPTO_FEATURE_ARMV8_SHA1, frit_native_crypto_arm_sha1_blocks},
 #endif
     {"generic", 0, frit_native_crypto_generic_sha1_blocks},
 };
@@ -75,6 +88,12 @@ static const sha1_many_implementation sha1_many_implementations[] = {
 #if defined(FRIT_NATIVE_CRYPTO_HAVE_X86_AVX)
     {"avx", FRIT_NATIVE_CRYPTO_FEATURE_AVX, frit_native_crypto_x86_avx_sha1_lanes, FRIT_NATIVE_CRYPTO_X86_AVX_LANES},
 #endif
+#if defined(FRIT_NATIVE_CRYPTO_HAVE_ARM_SHA1)
+    {"armv8-sha1", FRIT_NATIVE_CRYPTO_FEATURE_ARMV8_SHA1, NULL, 1},
+#endif
+#if defined(FRIT_NATIVE_CRYPTO_HAVE_ARM_NEON)
+    {"neon", FRIT_NATIVE_CRYPTO_FEATURE_NEON, frit_native_crypto_arm_neon_sha1_lanes, FRIT_NATIVE_CRYPTO_ARM_NEON_LANES},
+#endif
     {"generic", 0, NULL, 1},
 };
 
@@ -88,6 +107,9 @@ typedef struct {
 static const aes_implementation aes_implementations[] = {
 #if defined(FRIT_NATIVE_CRYPTO_HAVE_X86_AESNI)
     {"aesni", FRIT_NATIVE_CRYPTO_FEATURE_AESNI, frit_native_crypto_x86_aesni_cbc_encrypt, frit_native_crypto_x86_aesni_cbc_decrypt},
+#endif
+#if defined(FRIT_NATIVE_CRYPTO_HAVE_ARM_AES)
+    {"armv8-aes", FRIT_NATIVE_CRYPTO_FEATURE_ARMV8_AES, frit_native_crypto_arm_aes_cbc_encrypt, frit_native_crypto_arm_aes_cbc_decrypt},
 #endif
     {"generic", 0, frit_native_crypto_generic_aes128_cbc_encrypt, frit_native_crypto_generic_aes128_cbc_decrypt},
 };
