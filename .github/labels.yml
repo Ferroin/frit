@@ -75,9 +75,9 @@
   description: Issues and PRs involving the frit-native-dolphin package.
   color: *package
 
-# Area labels
-#
-# These labels identify specific areas of the code within the frit-core package.
+- name: package/native/ecm
+  description: Issues and PRs involving the frit-native-ecm package.
+  color: *package
 - name: package/native/zip
   description: Issues and PRs involving the frit-native-zip package.
   color: *package

@@ -15,6 +15,7 @@ frit-frontend-mcp = { workspace = true }
 frit-native-archive = { workspace = true, editable = false }
 frit-native-chd = { workspace = true, editable = false }
 frit-native-dolphin = { workspace = true, editable = false }
+frit-native-ecm = { workspace = true, editable = false }
 frit-native-zip = { workspace = true, editable = false }
 
 [tool.uv]
@@ -23,7 +24,7 @@ default-groups = ["dev", "packages"]
 
 [dependency-groups]
 packages = [
-    "frit-core[blake3,chd,dat,dolphin,libarchive,libchdr,xxhash,zip]",
+    "frit-core[blake3,chd,dat,dolphin,ecm,libarchive,libchdr,xxhash,zip]",
     "frit-dat[libretro]",
     "frit-frontend-cli[dat,mount]",
     "frit-frontend-mcp[dat]",
@@ -80,6 +81,7 @@ mypy_path = [
     "$MYPY_CONFIG_FILE_DIR/packages/frit-native-archive",
     "$MYPY_CONFIG_FILE_DIR/packages/frit-native-chd",
     "$MYPY_CONFIG_FILE_DIR/packages/frit-native-dolphin",
+    "$MYPY_CONFIG_FILE_DIR/packages/frit-native-ecm",
     "$MYPY_CONFIG_FILE_DIR/packages/frit-native-zip",
 ]
 num_workers = "auto"
@@ -212,6 +214,7 @@ exclude_dirs = [
     './packages/frit-native-chd/native',
     './packages/frit-native-chd/vendor',
     './packages/frit-native-dolphin/native',
+    './packages/frit-native-ecm/native',
     './packages/frit-native-zip/native',
     './packages/frit-native-zip/vendor',
 ]

@@ -12,6 +12,7 @@ members = [
     "frit-native-archive",
     "frit-native-chd",
     "frit-native-dolphin",
+    "frit-native-ecm",
     "frit-native-zip",
 ]
 default-groups = ["dev", "packages"]
@@ -42,7 +43,7 @@ dev = [
     { name = "yamllint", specifier = ">=1.38.0,<2.0.0" },
 ]
 packages = [
-    { name = "frit-core", extras = ["blake3", "chd", "dat", "dolphin", "libarchive", "libchdr", "xxhash", "zip"], editable = "packages/frit-core" },
+    { name = "frit-core", extras = ["blake3", "chd", "dat", "dolphin", "ecm", "libarchive", "libchdr", "xxhash", "zip"], editable = "packages/frit-core" },
     { name = "frit-dat", extras = ["libretro"], editable = "packages/frit-dat" },
     { name = "frit-frontend-cli", extras = ["dat", "mount"], editable = "packages/frit-frontend-cli" },
     { name = "frit-frontend-mcp", extras = ["dat"], editable = "packages/frit-frontend-mcp" },
@@ -568,6 +569,9 @@ dat = [
 dolphin = [
     { name = "frit-native-dolphin" },
 ]
+ecm = [
+    { name = "frit-native-ecm" },
+]
 libarchive = [
     { name = "frit-native-archive" },
 ]
@@ -590,6 +594,7 @@ requires-dist = [
     { name = "frit-native-archive", marker = "extra == 'libarchive'", directory = "packages/frit-native-archive" },
     { name = "frit-native-chd", marker = "extra == 'libchdr'", directory = "packages/frit-native-chd" },
     { name = "frit-native-dolphin", marker = "extra == 'dolphin'", directory = "packages/frit-native-dolphin" },
+    { name = "frit-native-ecm", marker = "extra == 'ecm'", directory = "packages/frit-native-ecm" },
     { name = "frit-native-zip", marker = "extra == 'zip'", directory = "packages/frit-native-zip" },
     { name = "lz4", specifier = "~=4.4.5" },
     { name = "py7zr", specifier = "~=1.1.4" },
@@ -598,7 +603,7 @@ requires-dist = [
     { name = "rarfile", specifier = "~=4.5" },
     { name = "xxhash", marker = "extra == 'xxhash'", specifier = ">=4.1.0,<5.0.0" },
 ]
-provides-extras = ["dolphin", "libarchive", "libchdr", "zip", "chd", "dat", "blake3", "xxhash"]
+provides-extras = ["dolphin", "ecm", "libarchive", "libchdr", "zip", "chd", "dat", "blake3", "xxhash"]
 
 [[package]]
 name = "frit-dat"
@@ -704,6 +709,11 @@ source = { directory = "packages/frit-native-chd" }
 name = "frit-native-dolphin"
 version = "0.0.1"
 source = { directory = "packages/frit-native-dolphin" }
+
+[[package]]
+name = "frit-native-ecm"
+version = "0.0.1"
+source = { directory = "packages/frit-native-ecm" }
 
 [[package]]
 name = "frit-native-zip"

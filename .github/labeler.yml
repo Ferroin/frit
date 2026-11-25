@@ -62,6 +62,13 @@ package/native/dolphin:
               - native/vendor/wolfssl
               - native/cmake/FritNativeWolfCrypt.cmake
 
+package/native/ecm:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - packages/frit-native-ecm/**
+              - tests/native/ecm/**
+
 package/native/zip:
   - any:
       - changed-files:

@@ -5,6 +5,7 @@
 
 from typing import Final
 lazy import hashlib
+lazy import sys
 
 lazy from io import BytesIO
 
@@ -14,6 +15,12 @@ lazy from frit.core.rom.optical.ecm import read_ecm
 
 _END: Final = bytes.fromhex('fcffffff3f')
 _MAX_SIZE: Final = 847_000_000
+
+
+@pytest.fixture(params=(True, False), ids=('native', 'python'), autouse=True)
+def ecm_backend(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    if not request.param:
+        monkeypatch.setitem(sys.modules, 'frit.native.ecm', None)
 
 
 def test_all_record_types() -> None:
@@ -35,6 +42,13 @@ def test_all_record_types() -> None:
         decoded.seek(0)
         expected = bytes.fromhex('734a1b82 6b966318 9551f199 ff744ec9 da22d233 a808fe38 f76d574c 661b5db1')
         assert hashlib.sha256(decoded.read()).digest() == expected
+
+
+def test_sector_run_spans_multiple_batches() -> None:
+    # 129 Mode 2 Form 1 sectors. Zero payloads reconstruct to zero bytes, including their EDC and parity.
+    encoded = b'ECM\0\x82\x04' + bytes(129 * 2052) + _END + bytes(4)
+    with read_ecm(BytesIO(encoded), max_size=129 * 2336) as decoded:
+        assert decoded.read() == bytes(129 * 2336)
 
 
 @pytest.mark.parametrize(('data', 'message'), (

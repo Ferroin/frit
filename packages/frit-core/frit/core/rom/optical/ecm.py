@@ -71,7 +71,17 @@ def _restore(kind: int, records: bytes) -> bytes:
     return b''.join(sector if kind == 1 else sector[0x10:] for sector in sectors)
 
 
+def _decode_batch(kind: int, payload: bytes, checksum: int = 0) -> tuple[bytes, int]:
+    data = _restore(kind, payload) if kind else payload
+    return data, edc32(data, checksum)
+
+
 def _decode(source: ROBinary, max_size: int) -> Iterator[bytes]:
+    try:
+        from frit.native.ecm import decode_batch
+    except ImportError:
+        decode_batch = _decode_batch
+
     size = checksum = 0
     while True:
         kind, count = _record(source)
@@ -83,8 +93,7 @@ def _decode(source: ROBinary, max_size: int) -> Iterator[bytes]:
         while count:
             batch = min(count, _BATCH_SECTORS if kind else 0x10_0000)
             payload = _read_exact(source, batch * _INPUT_SIZES[kind])
-            data = _restore(kind, payload) if kind else payload
-            checksum = edc32(data, checksum)
+            data, checksum = decode_batch(kind, payload, checksum)
             yield data
             count -= batch
     if int.from_bytes(_read_exact(source, 4), 'little') != checksum:
