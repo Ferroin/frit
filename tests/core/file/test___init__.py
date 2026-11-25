@@ -19,7 +19,7 @@ from frit.core.file.patch.ips import IPSPatch
 from frit.core.file.patch.ups import UPSPatch
 lazy import frit.core.file as export_module
 
-lazy from frit.core.file import FileObjectInfo, FileSource, SharedFileView, SourcedFile, file_source, open_file
+lazy from frit.core.file import FileObjectInfo, FileSource, SharedFileView, SourcedFile, file_source, hold_open_files, open_file
 lazy from frit.core.file.patch import load_patch
 lazy from frit.core.types.exceptions import SoftPatchFailed
 lazy from frit.core.types.format import FormatMatch
@@ -695,3 +695,134 @@ def test_soft_patch_closes_intermediate_results(data_file: Path, opened_streams:
     with open_file(data_file, patches=(first, second)) as info:
         assert info.file.read() == DATA
         assert [stream.closed for stream in opened_streams] == [False, True, False]
+
+
+def _count_opens(monkeypatch: pytest.MonkeyPatch) -> list[Path]:
+    '''Record the path of every file open_file() opens instead of reusing.'''
+    opened: list[Path] = []
+    original = export_module._open_file
+
+    def counting(filename: Path, *args: Any) -> tuple[FileObjectInfo, export_module._OpenFileState]:
+        opened.append(filename)
+        return original(filename, *args)
+
+    monkeypatch.setattr(export_module, '_open_file', counting)
+    return opened
+
+
+def _many_files(tmp_path: Path) -> list[Path]:
+    '''Create more files than fit in the open_file() cache.'''
+    paths = [tmp_path / f'file{idx}.bin' for idx in range(export_module._OPEN_FILE_CACHE.maxsize + 8)]
+
+    for idx, path in enumerate(paths):
+        path.write_bytes(bytes((idx,)))
+
+    return paths
+
+
+def test_hold_open_files_reuses_evicted_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Files opened within a hold_open_files() block MUST be reused after leaving the cache, until the block ends.'''
+    paths = _many_files(tmp_path)
+    opened = _count_opens(monkeypatch)
+
+    with hold_open_files():
+        for _ in range(3):
+            for idx, path in enumerate(paths):
+                with open_file(path) as info:
+                    assert info.file.read() == bytes((idx,))
+
+        assert opened == paths
+        state = export_module._HELD_FILES.get()
+        assert state is not None
+        entry = state.get(_cache_key(paths[0]))
+        assert entry is not None
+        assert _cache_key(paths[0]) not in export_module._OPEN_FILE_CACHE
+
+    assert export_module._HELD_FILES.get() is None
+    assert entry[0].closed
+
+    for path in paths:
+        open_file(path).close()
+
+    assert opened == paths * 2
+
+
+def test_hold_open_files_nested(data_file: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Files opened in a nested block MUST be held until the outermost block ends.'''
+    paths = _many_files(tmp_path)
+
+    with hold_open_files():
+        outer = export_module._HELD_FILES.get()
+
+        with hold_open_files():
+            assert export_module._HELD_FILES.get() is outer
+            open_file(data_file).close()
+            state = cached_state(data_file)
+
+        for path in paths:
+            open_file(path).close()
+
+        assert not state.closed
+        opened = _count_opens(monkeypatch)
+        open_file(data_file).close()
+        assert opened == []
+
+    assert state.closed
+
+
+def test_hold_open_files_changed_file(data_file: Path, tmp_path: Path) -> None:
+    '''A held file MUST NOT be reused once it has changed on disk.'''
+    paths = _many_files(tmp_path)
+
+    with hold_open_files():
+        open_file(data_file).close()
+
+        for path in paths:
+            open_file(path).close()
+
+        replacement = data_file.with_name('replacement.bin')
+        replacement.write_bytes(b'new data')
+        os.replace(replacement, data_file)
+
+        with open_file(data_file) as info:
+            assert info.file.read() == b'new data'
+
+        held = export_module._HELD_FILES.get()
+        assert held is not None
+        entry = held.get(_cache_key(data_file))
+        assert entry is not None
+        assert entry[0] is cached_state(data_file)
+
+
+def test_hold_open_files_closed_on_error(data_file: Path) -> None:
+    '''Held files MUST be released when the block exits with an exception.'''
+    with pytest.raises(KeyboardInterrupt), hold_open_files():
+        open_file(data_file).close()
+        state = cached_state(data_file)
+        raise KeyboardInterrupt
+
+    del export_module._OPEN_FILE_CACHE[_cache_key(data_file)]
+    assert state.closed
+
+
+def test_hold_open_files_concurrent(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Threads sharing a hold_open_files() block MUST each read the right data, opening every file once.'''
+    import contextvars
+
+    paths = _many_files(tmp_path)
+    opened = _count_opens(monkeypatch)
+
+    def read_all() -> None:
+        for _ in range(3):
+            for idx, path in enumerate(paths):
+                with open_file(path) as info:
+                    assert info.file.read() == bytes((idx,))
+
+    with hold_open_files(), ThreadPoolExecutor(max_workers=4) as executor:
+        futures = [executor.submit(contextvars.copy_context().run, read_all) for _ in range(4)]
+
+        for future in futures:
+            future.result()
+
+    assert sorted(opened) == sorted(paths)
+

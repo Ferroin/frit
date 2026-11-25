@@ -1122,7 +1122,16 @@ class _RegistryBase(Generic[T, M]):
            shared by every format checked against them, including in
            nested calls. A file changed while the call runs may therefore
            be matched using results cached before the change, until the
-           next call.'''
+           next call.
+
+           Files opened by open_file() during the call are kept open until
+           it returns, as described for frit.core.file.hold_open_files(), so
+           that checking many formats against more files than fit in its
+           cache, such as the members of a large archive, does not open
+           each file again for every format.'''
+        # Imported here because frit.core.file depends on this module.
+        from ..file import hold_open_files
+
         self._load_plugins()
         ret: list[tuple[type[T], FormatMatch]] = []
         undetectable: list[tuple[type[T], FormatMatch]] = []
@@ -1153,7 +1162,7 @@ class _RegistryBase(Generic[T, M]):
         if ignore_extensions:
             match_kwargs['ignore_extensions'] = True
 
-        with _shared_match_states():
+        with _shared_match_states(), hold_open_files():
             for group in (primary, fallbacks):
                 for f, priority in group:
                     # Formats are checked in priority order, so once a format fully matches, formats with a higher

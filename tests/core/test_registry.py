@@ -32,6 +32,7 @@ class _Meta:
     file_extensions: frozenset[str]
     priority: int = 100
     multi_file: bool = False
+    fallback: bool = False
 
 
 class _Fake:
@@ -262,3 +263,41 @@ def test_suffixes_match_has_extension(name: str) -> None:
     for ext in candidates:
         if ext.startswith('.'):
             assert (ext in suffixes) is has_extension(name, (ext,)), ext
+
+
+class _OpeningFake(_Fake):
+    '''Stand-in for a ROM format that opens every archive member it checks.'''
+    __slots__ = ()
+
+    @classmethod
+    def file_match(cls: type[_OpeningFake], file: Path | FileObjectInfo, *args: Any, **kwargs: Any) -> FormatMatch:
+        if isinstance(file, Path):
+            open_file(file).close()
+
+        return super().file_match(file, *args, **kwargs)
+
+
+def test_detect_format_opens_members_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''detect_format() MUST open each member of an archive once, even if they do not all fit in the open_file() cache.'''
+    import frit.core.file as file_module
+
+    registry = ROMAutodetectionRegistry()
+
+    for idx in range(3):
+        namespace = {'__slots__': (), 'META': _Meta(id=f'fmt{idx}', file_extensions=frozenset({'.aa'})), 'MATCHES': {}, 'CHECKED': []}
+        registry.register(cast('type[ROM]', type(f'fmt{idx}', (_OpeningFake,), namespace)))
+
+    members = tuple(f'{idx}.aa' for idx in range(file_module._OPEN_FILE_CACHE.maxsize + 8))
+    archive = _archive(tmp_path / 'set.zip', members)
+    opened: list[Path] = []
+    original = file_module._open_file
+
+    def counting(filename: Path, *args: Any) -> tuple[FileObjectInfo, file_module._OpenFileState]:
+        opened.append(filename)
+        return original(filename, *args)
+
+    monkeypatch.setattr(file_module, '_open_file', counting)
+
+    assert registry.detect_format(archive.path) == []
+    assert sorted(opened) == sorted(archive.path / member for member in members)
+

@@ -10,12 +10,13 @@ import contextlib
 import logging
 import os
 
+from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 lazy import weakref
 
-lazy from threading import RLock
+lazy from threading import Lock, RLock
 
 lazy import frit.core.file.tempfile as tempfile
 
@@ -297,10 +298,8 @@ def file_source(file: object) -> FileSource | None:
 
 
 type _OpenFileKey = tuple[Path, tuple[str | Path | patch.Patch, ...], bool, frozenset[str], frozenset[str], patch.PatchLimits]
-_OPEN_FILE_CACHE: Final[Cache[
-    _OpenFileKey,
-    tuple[_OpenFileState, Node, frozenset[PathDependency]],
-]] = Cache(maxsize=32, on_evict=lambda _, entry: entry[0].evict())
+type _OpenFileEntry = tuple[_OpenFileState, Node, frozenset[PathDependency]]
+_OPEN_FILE_CACHE: Final[Cache[_OpenFileKey, _OpenFileEntry]] = Cache(maxsize=32, on_evict=lambda _, entry: entry[0].evict())
 _OPEN_FILE_KEYS: Final[KeyedLock[_OpenFileKey]] = KeyedLock()
 
 
@@ -309,6 +308,81 @@ def __of_lock(key: _OpenFileKey) -> Generator[None, None, None]:
     '''Hold the re-entrant construction lock for the given open_file() cache key.'''
     with _OPEN_FILE_KEYS.hold(key):
         yield
+
+
+class _HeldFiles:
+    '''The open_file() cache entries kept open by a hold_open_files() block.
+
+       Each entry is kept usable by an open view of its state, so that it
+       can still be reused after it has been evicted from the open_file()
+       cache, until the block ends.
+
+       Instances are shared by every thread that runs code within the
+       block with its context, so access to them is synchronized.'''
+    __slots__ = ('__entries', '__lock', '__views')
+
+    def __init__(self: Self) -> None:
+        self.__lock = Lock()
+        self.__entries: dict[_OpenFileKey, _OpenFileEntry] = {}
+        self.__views: list[FileObjectInfo] = []
+
+    def get(self: Self, key: _OpenFileKey) -> _OpenFileEntry | None:
+        '''Return the entry held for the given key, if any.'''
+        with self.__lock:
+            return self.__entries.get(key)
+
+    def add(self: Self, key: _OpenFileKey, entry: _OpenFileEntry, view: FileObjectInfo) -> None:
+        '''Hold an entry, kept open by the given view until close() is called.'''
+        with self.__lock:
+            self.__entries[key] = entry
+            self.__views.append(view)
+
+    def discard(self: Self, key: _OpenFileKey) -> None:
+        '''Stop reusing the entry held for the given key, if any, such as because its file has changed.'''
+        with self.__lock:
+            self.__entries.pop(key, None)
+
+    def close(self: Self) -> None:
+        '''Close the views keeping the held entries open, and stop holding them.'''
+        with self.__lock:
+            views = self.__views
+            self.__views = []
+            self.__entries.clear()
+
+        for view in views:
+            view.close()
+
+
+_HELD_FILES: Final[ContextVar[_HeldFiles | None]] = ContextVar('_HELD_FILES', default=None)
+
+
+@contextlib.contextmanager
+def hold_open_files() -> Generator[None, None, None]:
+    '''Keep every file opened by open_file() within the block available for reuse until the block ends.
+
+       open_file() normally only reuses the data it opened while it
+       remains in its small LRU cache. Code that opens more files than
+       fit in that cache over and over again, such as format autodetection
+       checking every format against every member of a large archive,
+       would otherwise open each of them again every time. Within the
+       block, data evicted from the cache stays open and is reused under
+       the same conditions as cached data, at the cost of keeping the
+       streams of every file opened in the block open until it ends.
+
+       Within an enclosing block, the files are held until the enclosing
+       block ends.'''
+    if _HELD_FILES.get() is not None:
+        yield
+        return
+
+    held = _HeldFiles()
+    token = _HELD_FILES.set(held)
+
+    try:
+        yield
+    finally:
+        _HELD_FILES.reset(token)
+        held.close()
 
 
 def open_file(
@@ -328,7 +402,9 @@ def open_file(
        path looked up when opening it, including patch files and the
        softpatch files looked for, appears unchanged, as recorded by
        frit.core.util.track_path_dependencies(), and those paths are
-       recorded again for any enclosing tracking when it is reused. Each call returns a new FileObjectInfo
+       recorded again for any enclosing tracking when it is reused. Within a
+       hold_open_files() block, data opened in the block is also reused
+       after it has left the cache. Each call returns a new FileObjectInfo
        with its own SharedFileView objects, so callers can read, seek,
        and close each view independently, including from
        different threads.
@@ -357,8 +433,13 @@ def open_file(
         patch_limits,
     )
 
+    held = _HELD_FILES.get()
+
     with __of_lock(key):
         cached = _OPEN_FILE_CACHE.get(key)
+
+        if cached is None and held is not None:
+            cached = held.get(key)
 
         if cached is not None and path_dependencies_unchanged(cached[2]):
             try:
@@ -377,10 +458,18 @@ def open_file(
             with contextlib.suppress(KeyError):
                 del _OPEN_FILE_CACHE[key]
 
+            if held is not None:
+                held.discard(key)
+
         with track_path_dependencies() as dependencies:
             opened, state = _open_file(filename, patches, autopatch, skip, skip_containers, patch_limits)
 
-        _OPEN_FILE_CACHE[key] = (state, opened.node, frozenset(dependencies))
+        entry = (state, opened.node, frozenset(dependencies))
+        _OPEN_FILE_CACHE[key] = entry
+
+        if held is not None:
+            held.add(key, entry, _new_info(state, filename, opened.node))
+
         return opened
 
 
@@ -478,6 +567,7 @@ __all__: Final = (
     'file_source',
     'FileObjectInfo',
     'FileSource',
+    'hold_open_files',
     'open_file',
     'patch',
     'SharedFileView',
