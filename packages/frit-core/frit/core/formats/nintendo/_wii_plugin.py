@@ -9,8 +9,8 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from ._rvz_plugin import RVZPluginConfig
-from .plugin import FormatPlugin, PluginKind, active_plugin_config
-lazy from .registry import FORMAT_REGISTRY
+from ...plugin import FormatPlugin, PluginKind, active_plugin_config
+lazy from ...registry import FORMAT_REGISTRY
 
 if TYPE_CHECKING:
     from typing import Final, Self

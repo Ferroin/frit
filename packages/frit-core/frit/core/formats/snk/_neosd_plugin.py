@@ -8,14 +8,14 @@ from threading import Lock
 from typing import TYPE_CHECKING
 lazy from pathlib import Path
 
-from .plugin import FormatPlugin, FormatPluginConfig, PluginKind
-lazy from .formats import _neogeo
-lazy from .registry import FORMAT_REGISTRY
+from ...plugin import FormatPlugin, FormatPluginConfig, PluginKind
+lazy from .. import _neogeo
+lazy from ...registry import FORMAT_REGISTRY
 
 if TYPE_CHECKING:
     from typing import Self
 
-    from .formats._neogeo import Layout
+    from .._neogeo import Layout
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)

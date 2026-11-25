@@ -8,14 +8,14 @@ import logging
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from ._chd_plugin import CHDDVDPluginConfig
-from .plugin import FormatPlugin, PluginKind, active_plugin_manager
-lazy from .registry import FORMAT_REGISTRY
+from .._helpers.chd_plugin import CHDDVDPluginConfig
+from ...plugin import FormatPlugin, PluginKind, active_plugin_manager
+lazy from ...registry import FORMAT_REGISTRY
 
 if TYPE_CHECKING:
     from typing import Final, Self
 
-    from .formats.sony._npdrm import NPDRMKeys
+    from ._npdrm import NPDRMKeys
 
 _LOGGER: Final = logging.getLogger(__name__)
 

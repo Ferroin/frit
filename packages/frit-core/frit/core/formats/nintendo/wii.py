@@ -24,8 +24,8 @@ from ...rom.fs._filesystem import _Children, _Directory, _Extent, _FilesystemFil
 from ...rom.hash import DeferredHash, LibRetroCRC, RARequiresEncryptionKey
 from ...rom.optical.base import OpticalMedia, OpticalROM, _OpticalROMMeta, libretro_disc_suffix
 from ...rom.optical.convert import optical_converter
+lazy from ._wii_plugin import wii_keys
 lazy from .gamecube import _LIBRETRO_REGIONS, _RA_MAX_HEADER_SIZE, parse_dol_header
-lazy from ..._wii_plugin import wii_keys
 lazy from ...file import open_file
 lazy from ...rom.optical.base import SiblingFiles
 lazy from ...rom.optical.gcwii import (

@@ -13,7 +13,7 @@ import pytest
 
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
-from frit.core._wii_plugin import WiiPluginConfig
+from frit.core.formats.nintendo._wii_plugin import WiiPluginConfig
 from frit.core.formats.nintendo.wii import WiiWAD
 from frit.core.rom.base import ROMFSFile, ROMFSImage
 from frit.core.rom.header.exceptions import BadHeader

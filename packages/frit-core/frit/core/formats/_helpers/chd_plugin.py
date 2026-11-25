@@ -7,11 +7,11 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from .plugin import FormatPlugin, FormatPluginConfig, PluginKind, active_plugin_config
-from .registry import FORMAT_REGISTRY
-from .rom.optical.chd.cd import DEFAULT_CD_CODECS, DEFAULT_CD_HUNK_SIZE
-from .rom.optical.chd.codec import CD_FRAME_SIZE, CODECS
-from .rom.optical.chd.dvd import DEFAULT_DVD_CODECS, DEFAULT_DVD_HUNK_SIZE, DVD_SECTOR_SIZE
+from ...plugin import FormatPlugin, FormatPluginConfig, PluginKind, active_plugin_config
+from ...registry import FORMAT_REGISTRY
+from ...rom.optical.chd.cd import DEFAULT_CD_CODECS, DEFAULT_CD_HUNK_SIZE
+from ...rom.optical.chd.codec import CD_FRAME_SIZE, CODECS
+from ...rom.optical.chd.dvd import DEFAULT_DVD_CODECS, DEFAULT_DVD_HUNK_SIZE, DVD_SECTOR_SIZE
 
 if TYPE_CHECKING:
     from typing import Self

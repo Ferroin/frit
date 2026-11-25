@@ -1907,10 +1907,10 @@ def test_active_plugin_config(monkeypatch: pytest.MonkeyPatch, manager: PluginMa
 
 def test_builtin_plugin_options(monkeypatch: pytest.MonkeyPatch) -> None:
     '''Built-in plugin options MUST come from the plugins loaded by the active manager, and only while they are loaded.'''
-    from frit.core._chd_plugin import get_cd_options, get_dvd_options
-    from frit.core._psp_plugin import npdrm_keys
-    from frit.core._rvz_plugin import get_rvz_options
-    from frit.core._wii_plugin import wii_keys
+    from frit.core.formats._helpers.chd_plugin import get_cd_options, get_dvd_options
+    from frit.core.formats.nintendo._rvz_plugin import get_rvz_options
+    from frit.core.formats.nintendo._wii_plugin import wii_keys
+    from frit.core.formats.sony._psp_plugin import npdrm_keys
     from frit.core.rom.optical.chd.cd import DEFAULT_CD_CODECS, DEFAULT_CD_HUNK_SIZE
     from frit.core.rom.optical.chd.dvd import DEFAULT_DVD_CODECS, DEFAULT_DVD_HUNK_SIZE
     from frit.core.rom.optical.rvz import RVZ_DEFAULT_CHUNK_SIZE, RVZ_DEFAULT_COMPRESSION, RVZCompression
@@ -1966,7 +1966,7 @@ def test_encryption_key_requirements(manager: PluginManager, plugin_id: str, opt
 
 def test_psp_plugin_invalid_keys(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
     '''Incomplete PSP NPDRM key material MUST be logged and ignored when the plugin is loaded.'''
-    from frit.core._psp_plugin import npdrm_keys
+    from frit.core.formats.sony._psp_plugin import npdrm_keys
     from tests.helpers import private_rom_plugin
 
     with private_rom_plugin(monkeypatch, 'sony_psp', {'kirk_38': '00' * 16}):

@@ -15,9 +15,9 @@ import pytest
 
 lazy from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
-lazy from frit.core._wii_plugin import WiiPlugin, WiiPluginConfig, wii_keys
 lazy from frit.core.file import open_file
 lazy from frit.core.formats.nintendo import NINTENDO_WII, WiiCISO, WiiGCZ, WiiISO, WiiNFS, WiiRVZ, WiiWBFS, WiiWIA
+lazy from frit.core.formats.nintendo._wii_plugin import WiiPlugin, WiiPluginConfig, wii_keys
 lazy from frit.core.formats.nintendo.wii import (
     WII_MAGIC,
     WII_SL_SIZE,

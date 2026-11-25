@@ -607,7 +607,7 @@ def test_plugin_failure_at_startup(startup_manager: PluginManager, tmp_path: Pat
 
 def test_wii_plugin_config(startup_manager: PluginManager, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     '''CLI startup MUST pass the Wii key to its plugin without configuring the format directly.'''
-    from frit.core._wii_plugin import WiiPlugin, wii_keys
+    from frit.core.formats.nintendo._wii_plugin import WiiPlugin, wii_keys
     from frit.core.plugin import PluginKind
     from frit.core.registry import ROMAutodetectionRegistry
 

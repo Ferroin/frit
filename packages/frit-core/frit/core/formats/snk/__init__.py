@@ -5,8 +5,8 @@
 
 from typing import TYPE_CHECKING
 
-from .neosd import NeoGeoAESNeoSD, NeoSDHeader
-from .ngp import NeoGeoPocket, NeoGeoPocketColor, NeoGeoPocketHeader
+lazy from .neosd import NeoGeoAESNeoSD, NeoSDHeader
+lazy from .ngp import NeoGeoPocket, NeoGeoPocketColor, NeoGeoPocketHeader
 
 if TYPE_CHECKING:
     from typing import Final

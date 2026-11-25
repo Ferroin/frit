@@ -5,7 +5,7 @@
 
 from typing import TYPE_CHECKING
 
-from .ds import (
+lazy from .ds import (
     DSiEnhancedHeader,
     DSiEnhancedSuperCardHeader,
     DSiHeader,
@@ -20,17 +20,17 @@ from .ds import (
     NintendoDSSuperCard,
     SuperCardHeader,
 )
-from .fds import FDS, FDSFWNES, FDSQD, FDSQDTNES, FDSDiskInfoHeader, QDDiskInfoHeader, TNESFDSHeader, TNESQDDiskInfoHeader
-from .gameboy import GameBoy, GameBoyColor, GBHeader
-from .gamecube import NINTENDO_GAMECUBE, GameCubeCISO, GameCubeGCZ, GameCubeISO, GameCubeRVZ, GameCubeWIA
-from .gba import GameBoyAdvance, GBAHeader
-from .n64 import N64, N64DD, N64BSHeader, N64ByteSwapped, N64LittleEndian, N64LittleEndianHeader, N64Native, N64NativeHeader
-from .nes import TNES, UNIF, TNESHeader, UNIFHeader, iNES, iNESHeader
-from .pokemon_mini import MiniHeader, PokemonMini
-from .satellaview import Satellaview, SatellaviewHeader, SatellaviewRaw, SatellaviewSWC
-from .snes import SNES
-from .virtual_boy import VirtualBoy, VirtualBoyHeader
-from .wii import NINTENDO_WII, WiiCISO, WiiGCZ, WiiISO, WiiNFS, WiiRVZ, WiiWAD, WiiWBFS, WiiWIA
+lazy from .fds import FDS, FDSFWNES, FDSQD, FDSQDTNES, FDSDiskInfoHeader, QDDiskInfoHeader, TNESFDSHeader, TNESQDDiskInfoHeader
+lazy from .gameboy import GameBoy, GameBoyColor, GBHeader
+lazy from .gamecube import NINTENDO_GAMECUBE, GameCubeCISO, GameCubeGCZ, GameCubeISO, GameCubeRVZ, GameCubeWIA
+lazy from .gba import GameBoyAdvance, GBAHeader
+lazy from .n64 import N64, N64DD, N64BSHeader, N64ByteSwapped, N64LittleEndian, N64LittleEndianHeader, N64Native, N64NativeHeader
+lazy from .nes import TNES, UNIF, TNESHeader, UNIFHeader, iNES, iNESHeader
+lazy from .pokemon_mini import MiniHeader, PokemonMini
+lazy from .satellaview import Satellaview, SatellaviewHeader, SatellaviewRaw, SatellaviewSWC
+lazy from .snes import SNES
+lazy from .virtual_boy import VirtualBoy, VirtualBoyHeader
+lazy from .wii import NINTENDO_WII, WiiCISO, WiiGCZ, WiiISO, WiiNFS, WiiRVZ, WiiWAD, WiiWBFS, WiiWIA
 
 if TYPE_CHECKING:
     from typing import Final

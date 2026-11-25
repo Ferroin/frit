@@ -8,9 +8,9 @@ lazy import struct
 
 import pytest
 
-from frit.core._rvz_plugin import RVZPluginConfig
-from frit.core._wii_plugin import WiiPluginConfig
 from frit.core.formats import REGISTRY
+from frit.core.formats.nintendo._rvz_plugin import RVZPluginConfig
+from frit.core.formats.nintendo._wii_plugin import WiiPluginConfig
 from frit.core.formats.nintendo.gamecube import GameCubeCISO, GameCubeGCZ, GameCubeISO, GameCubeRVZ, GameCubeWIA
 from frit.core.formats.nintendo.wii import WiiCISO, WiiGCZ, WiiISO, WiiNFS, WiiRVZ, WiiWBFS, WiiWIA
 from frit.core.rom.optical.rvz import RVZ_DEFAULT_CHUNK_SIZE, RVZ_DEFAULT_COMPRESSION, RVZCompression, RVZDiscType, RVZFile

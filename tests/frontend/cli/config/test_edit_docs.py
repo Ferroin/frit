@@ -12,7 +12,7 @@ lazy import typing
 from pydantic import BaseModel, Field
 
 lazy from frit.config import Config, RetroAchievementsConfig
-lazy from frit.core._wii_plugin import WiiPluginConfig
+lazy from frit.core.formats.nintendo._wii_plugin import WiiPluginConfig
 lazy from frit.frontend.cli.config.setup import _document as document
 
 if TYPE_CHECKING:

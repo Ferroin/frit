@@ -19,10 +19,10 @@ lazy from .cue import HIGH_DENSITY_LBA, CUETrack, CUETrackType
 lazy from .rvz import RVZDiscType, write_rvz
 lazy from ..fs.iso9660 import ISO9660Image
 lazy from ..fs.udf import UDFImage
-lazy from ..._chd_plugin import get_cd_options, get_dvd_options
-lazy from ..._rvz_plugin import get_rvz_options
-lazy from ..._wii_plugin import wii_keys
+lazy from ...formats._helpers.chd_plugin import get_cd_options, get_dvd_options
 lazy from ...formats._platform import Platform
+lazy from ...formats.nintendo._rvz_plugin import get_rvz_options
+lazy from ...formats.nintendo._wii_plugin import wii_keys
 lazy from ...types.format import InvalidFormat
 lazy from ...util import copy_file_data
 

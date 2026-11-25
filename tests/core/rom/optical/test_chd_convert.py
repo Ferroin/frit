@@ -7,8 +7,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from frit.core._chd_plugin import CHDCDPluginConfig, CHDDVDPluginConfig, CHDPluginConfig
 from frit.core.formats import REGISTRY
+from frit.core.formats._helpers.chd_plugin import CHDCDPluginConfig, CHDDVDPluginConfig, CHDPluginConfig
 from frit.core.formats.fallback.disc import GenericCCD, GenericCHD, GenericCUE, GenericISO9660, GenericMDS
 from frit.core.formats.media.bd import BDVideoCHD, BDVideoCHDCD
 from frit.core.formats.media.dvd import DVDVideoCHD, DVDVideoCHDCD

@@ -16,7 +16,7 @@ lazy import zlib
 lazy from pathlib import Path
 lazy from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
-lazy from .._neosd_plugin import NeoSDPlugin
+lazy from .snk._neosd_plugin import NeoSDPlugin
 lazy from ..plugin import active_plugin_manager
 lazy from ..types.format import InvalidFormat
 

@@ -38,7 +38,7 @@ lazy from ._ciso import load_ciso
 lazy from ._lzrc import decompress_lzrc
 lazy from ._npdrm import NPUMDCipher
 lazy from ._pbp import BlockImage, block_disc_source, raw_part, read_at, sections, write_pbp_header
-lazy from ..._psp_plugin import npdrm_keys
+lazy from ._psp_plugin import npdrm_keys
 lazy from ...file import open_file
 lazy from ...rom.fs.iso9660 import ISO9660Image
 lazy from ...rom.optical.chd.content import open_chd_file

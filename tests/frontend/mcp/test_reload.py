@@ -407,7 +407,7 @@ def test_wii_plugin_key_reload(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, 
     '''MCP MUST apply key changes, invalid values, and removal through plugin reloads.'''
     import frit.config.plugins as plugins_module
 
-    from frit.core._wii_plugin import WiiPlugin, wii_keys
+    from frit.core.formats.nintendo._wii_plugin import WiiPlugin, wii_keys
     from frit.core.plugin import PluginKind, PluginManager
     from frit.core.registry import ROMAutodetectionRegistry
 

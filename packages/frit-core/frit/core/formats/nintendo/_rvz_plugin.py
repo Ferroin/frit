@@ -6,9 +6,9 @@
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from .plugin import FormatPlugin, FormatPluginConfig, PluginKind, active_plugin_config
-from .registry import FORMAT_REGISTRY
-from .rom.optical.rvz import RVZ_DEFAULT_CHUNK_SIZE, RVZ_DEFAULT_COMPRESSION, RVZCompression, validate_rvz_chunk_size, validate_rvz_compression
+from ...plugin import FormatPlugin, FormatPluginConfig, PluginKind, active_plugin_config
+from ...registry import FORMAT_REGISTRY
+from ...rom.optical.rvz import RVZ_DEFAULT_CHUNK_SIZE, RVZ_DEFAULT_COMPRESSION, RVZCompression, validate_rvz_chunk_size, validate_rvz_compression
 
 if TYPE_CHECKING:
     from typing import Self

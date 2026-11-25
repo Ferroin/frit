@@ -41,8 +41,20 @@ import frit.core
 
 assert isinstance(frit.core.__version__, str)
 
-# Format modules are only imported when the plugins providing them are loaded.
-assert not any(name.startswith(('frit.core.file.container.', 'frit.core.file.patch.ips', 'frit.core.formats.')) for name in sys.modules)
+# Format modules are only imported when the plugins providing them are loaded. Only the modules defining the plugins
+# of frit.core.formats, and the packages containing them, are imported with it.
+assert not any(name.startswith(('frit.core.file.container.', 'frit.core.file.patch.ips')) for name in sys.modules)
+assert {name for name in sys.modules if name.startswith('frit.core.formats.')} <= {
+    'frit.core.formats._helpers',
+    'frit.core.formats._helpers.chd_plugin',
+    'frit.core.formats.nintendo',
+    'frit.core.formats.nintendo._rvz_plugin',
+    'frit.core.formats.nintendo._wii_plugin',
+    'frit.core.formats.snk',
+    'frit.core.formats.snk._neosd_plugin',
+    'frit.core.formats.sony',
+    'frit.core.formats.sony._psp_plugin',
+}
 
 # Reading the registries loads the plugins providing the built-in formats.
 from frit.core.registry import CONTAINER_REGISTRY, FORMAT_REGISTRY, PATCH_REGISTRY
