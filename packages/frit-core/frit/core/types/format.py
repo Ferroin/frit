@@ -407,8 +407,6 @@ def _format_name(fmt: type[FormatBase] | CompoundFormat[Any, Any]) -> str:
 class _Registration:
     '''A format registered with a registry, together with the owners that registered it.'''
     fmt: type[FormatBase] | CompoundFormat[Any, Any]
-    seq: int
-    '''Position of the registration in the order formats were registered with the registry.'''
     owners: list[object]
     '''The owners that registered the format, in the order they registered it. None stands for direct registration.'''
     required: bool
@@ -469,7 +467,6 @@ class _RegistryBase(Generic[T, M]):
         '_plugin_manager',
         '_registrations',
         '_required',
-        '_seq',
         # Plugin managers track registries through weak references.
         '__weakref__',
     )
@@ -490,7 +487,6 @@ class _RegistryBase(Generic[T, M]):
         self._plugin_kind = plugin_kind
         self._registrations: list[_Registration] = list()
         self._required: set[str] = set()
-        self._seq = 0
         self._plugin_manager: PluginManager | None = None
         self.plugin_manager = plugin_manager
 
@@ -539,25 +535,20 @@ class _RegistryBase(Generic[T, M]):
             if warn:
                 _LOGGER.warning(f'No {self._plugin_kind.value} formats are available, as no plugins providing them were loaded.')
 
-    def _order_key(self: Self, reg: _Registration) -> tuple[int, int]:
-        '''Return the sort key deciding which of several formats claiming a name is active, smallest first.
-
-           Formats with a higher priority, which is a lower registered
-           priority value, come first. As formats claiming the same name cannot have
-           the same priority, the registration order only matters for
-           formats that do not share any names.'''
-        return (reg.priority, reg.seq)
-
     def _resolve(self: Self) -> dict[str, _Registration]:
         '''Work out which registration is active for each ID and alias.
 
-           Registrations are considered in the order given by _order_key().
+           Registrations are considered by their registered priority,
+           lowest value first. Formats claiming the same name cannot have
+           the same priority, so the order of registrations sharing a
+           priority does not affect which of them are active.
+
            A registration is active if no registration considered before it
            claimed its ID, in which case it claims its ID and those of its
            aliases that are not claimed yet.'''
         claims: dict[str, _Registration] = dict()
 
-        for reg in sorted(self._registrations, key=self._order_key):
+        for reg in sorted(self._registrations, key=lambda x: x.priority):
             meta = reg.fmt.META
 
             if meta.id in claims:
@@ -700,8 +691,7 @@ class _RegistryBase(Generic[T, M]):
             else:
                 self._check_conflicts(fmt, required, priority)
                 _LOGGER.debug(f'Registering format {fmt.META.id} for autodetection with priority {priority}')
-                self._seq += 1
-                reg = _Registration(fmt=fmt, seq=self._seq, owners=[owner], required=required, priority=priority)
+                reg = _Registration(fmt=fmt, owners=[owner], required=required, priority=priority)
                 self._registrations.append(reg)
                 self._log_shadowing(reg, self._update())
 
