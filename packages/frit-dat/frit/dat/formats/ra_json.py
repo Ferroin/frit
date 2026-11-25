@@ -10,20 +10,23 @@
 import re
 
 from functools import cached_property
-from typing import TYPE_CHECKING, overload
+from typing import TYPE_CHECKING, Any, overload
 lazy from bisect import bisect_right
 lazy from dataclasses import replace
 lazy from itertools import accumulate
 
 from frit.dat.base import FileDatabase
+from frit.dat.formats.frit_cache import DEFAULT_MEM_ENTRIES
 from frit.dat.match import DatabaseMatch, ItemMatch, MatchKind, MatchSubject
 from frit.dat.retroachievements.database import HASH, RetroAchievementsDatabase, game_entry
 from frit.dat.retroachievements.snapshot import FORMAT, InvalidSnapshot, SnapshotEntry, SnapshotIndex, decode_chunk
 lazy from frit.core.file import open_file
+lazy from frit.dat.lru import LRUCache
 lazy from frit.dat.types import DatabaseEntry, DatabaseMetadata
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
+    from pathlib import Path
     from typing import Final, Self
 
     from frit.core.types.file import ROBinary
@@ -47,8 +50,11 @@ class RetroAchievementsSnapshot(
 
        Only the index is read when the snapshot is loaded. Chunk files are
        read from the directory of the index the first time an entry in them
-       is needed, and are then kept. Matching a ROM by its RetroAchievements
-       hash only reads the chunks whose range of hashes covers it.
+       is needed, and at most `mem_entries` chunks are kept in memory at
+       once, discarding the least recently used first. A `mem_entries` of
+       None keeps every chunk that has been read. Matching a ROM by its
+       RetroAchievements hash only reads the chunks whose range of hashes
+       covers it.
 
        The metadata names the database after the console, and holds the
        `console_id` and the time the snapshot was `created` as extra
@@ -59,6 +65,10 @@ class RetroAchievementsSnapshot(
         '__offsets',
     )
 
+    def __init__(self: Self, path: Path, /, *, mem_entries: int | None = DEFAULT_MEM_ENTRIES, **kwargs: Any) -> None:
+        self.__chunks: LRUCache[int, tuple[SnapshotEntry, ...]] = LRUCache(mem_entries)
+        super().__init__(path, **kwargs)
+
     @classmethod
     def _probe(cls: type[RetroAchievementsSnapshot], head: bytes) -> bool:
         return _PROBE.match(head) is not None
@@ -66,7 +76,6 @@ class RetroAchievementsSnapshot(
     def _load_metadata(self: Self, file: ROBinary) -> DatabaseMetadata:
         self.__index = SnapshotIndex.from_json(file.read())
         self.__offsets = (0, *accumulate(f.count for f in self.__index.files))
-        self.__chunks: dict[int, tuple[SnapshotEntry, ...]] = {}
 
         return DatabaseMetadata(
             name=f'RetroAchievements - {self.__index.console.name}',
@@ -76,20 +85,21 @@ class RetroAchievementsSnapshot(
             extra=frozendict({'console_id': self.__index.console.id, 'created': self.__index.created}),
         )
 
+    def __load_chunk(self: Self, number: int) -> tuple[SnapshotEntry, ...]:
+        '''Read the entries of a chunk from its chunk file.'''
+        file = self.__index.files[number]
+
+        with open_file(self.path.parent / file.name, skip_container_formats=self.skip_container_formats) as info:
+            entries = decode_chunk(info.file.read(), self.__index.console.id)
+
+        if len(entries) != file.count or any(not file.covers(entry.hash.md5) for entry in entries):
+            raise InvalidSnapshot(f'Chunk {file.name} does not match the snapshot index')
+
+        return entries
+
     def __chunk(self: Self, number: int) -> tuple[SnapshotEntry, ...]:
-        '''Return the entries of a chunk, reading the chunk file if it has not been read.'''
-        if number not in self.__chunks:
-            file = self.__index.files[number]
-
-            with open_file(self.path.parent / file.name, skip_container_formats=self.skip_container_formats) as info:
-                entries = decode_chunk(info.file.read(), self.__index.console.id)
-
-            if len(entries) != file.count or any(not file.covers(entry.hash.md5) for entry in entries):
-                raise InvalidSnapshot(f'Chunk {file.name} does not match the snapshot index')
-
-            self.__chunks[number] = entries
-
-        return self.__chunks[number]
+        '''Return the entries of a chunk, reading the chunk file if it is not in memory.'''
+        return self.__chunks.get(number, lambda: self.__load_chunk(number))
 
     def __locate(self: Self, index: int) -> tuple[int, int]:
         '''Return the chunk holding the entry at an index, and the position of the entry in it.'''
@@ -129,6 +139,11 @@ class RetroAchievementsSnapshot(
     def _load_entries(self: Self, file: ROBinary) -> tuple[DatabaseEntry, ...]:
         '''Return all entries, reading every chunk. The index file itself is not needed.'''
         return tuple(self)
+
+    @property
+    def mem_entries(self: Self) -> int | None:
+        '''The largest number of chunks kept in memory at once, or None if there is no limit.'''
+        return self.__chunks.capacity
 
     @property
     def console(self: Self) -> Console:

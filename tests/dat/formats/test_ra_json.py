@@ -114,6 +114,70 @@ def test_load(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert database.entries_named('Patched')[0].identifiers == {'game_id': '2'}
 
 
+def test_mem_entries(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''At most `mem_entries` chunks MUST be kept in memory, discarding the least recently used first.'''
+    directory = write_snapshot(_snapshot(filler=250), tmp_path)
+    reads = _Reads(monkeypatch)
+    database = RetroAchievementsSnapshot(directory / INDEX, mem_entries=2)
+    names = [file.name for file in database.snapshot_index.files]
+
+    assert database.mem_entries == 2
+    assert len(names) == 3
+
+    database[0]
+    database[100]
+    database[1]
+    assert reads.names == names[:2]
+
+    database[200]
+    database[0]
+    assert reads.names == names[:3]
+
+    database[100]
+    assert reads.names == [*names[:3], names[1]]
+
+    assert RetroAchievementsSnapshot(directory / INDEX, mem_entries=None).mem_entries is None
+    assert RetroAchievementsSnapshot(directory / INDEX).mem_entries == 16
+
+    root = tmp_path / 'ra'
+    root.mkdir()
+    write_snapshot(_snapshot(), root)
+    scanned = DatabaseCollection.scan(root, mem_entries=1)[0]
+    assert isinstance(scanned, RetroAchievementsSnapshot)
+    assert scanned.mem_entries == 1
+
+
+def test_concurrent_reads(tmp_path: Path) -> None:
+    '''Entries MUST be read correctly by several threads at once while chunks are being discarded.'''
+    from threading import Barrier, Thread
+
+    directory = write_snapshot(_snapshot(filler=250), tmp_path)
+    expected = [entry.name for entry in RetroAchievementsSnapshot(directory / INDEX, mem_entries=None)]
+    database = RetroAchievementsSnapshot(directory / INDEX, mem_entries=1)
+    barrier = Barrier(4)
+    errors: list[BaseException] = []
+
+    def worker(offset: int) -> None:
+        barrier.wait()
+
+        try:
+            for n in range(len(expected)):
+                index = (n * 101 + offset) % len(expected)
+                assert database[index].name == expected[index]
+        except BaseException as exc:
+            errors.append(exc)
+
+    threads = [Thread(target=worker, args=(offset,)) for offset in range(4)]
+
+    for thread in threads:
+        thread.start()
+
+    for thread in threads:
+        thread.join()
+
+    assert errors == []
+
+
 def test_detection(tmp_path: Path) -> None:
     '''Snapshot indexes MUST be detected by their format field, and chunk files MUST NOT be detected.'''
     directory = write_snapshot(_snapshot(), tmp_path)

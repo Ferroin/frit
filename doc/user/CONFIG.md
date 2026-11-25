@@ -177,8 +177,9 @@ available hashes with `all`. Unlike those, this option does not accept `+` or `-
   path by the MCP server, holds more DATs than this, as they cannot all stay cached and some are parsed again each time
   they are used.
 - `cache.dat.mem-entries`: limits memory use while matching. Each DAT in the `frit-dat-cache-v0` format, including DATs
-  from the disk cache, keeps at most this many chunks of up to 100 entries in memory, and at most this many other DATs
-  have their entries loaded at once. A positive integer; defaults to `16`.
+  from the disk cache, and each RetroAchievements snapshot in the `frit-ra-json` format keeps at most this many chunks
+  of up to 100 entries in memory, and at most this many other DATs have their entries loaded at once. A positive
+  integer; defaults to `16`.
 
 ### `retroachievements`
 
