@@ -83,7 +83,9 @@ function(_frit_native_build name source_dir)
         "${CMAKE_GENERATOR}"
         --no-warn-unused-cli
         "-DCMAKE_INSTALL_PREFIX=${FRIT_NATIVE_PREFIX}"
-        -DCMAKE_INSTALL_LIBDIR=lib
+        # Each library gets a directory of its own, as CMake caches the contents of directories it has searched for the
+        # duration of the configuration, and may not notice a library installed into one later within the same second.
+        -DCMAKE_INSTALL_LIBDIR=lib/${name}
         -DCMAKE_BUILD_TYPE=Release
         -DCMAKE_POSITION_INDEPENDENT_CODE=ON
         -DBUILD_SHARED_LIBS=OFF
@@ -114,7 +116,14 @@ endfunction()
 function(_frit_native_import name)
     cmake_parse_arguments(PARSE_ARGV 1 arg "" "INCLUDE_VARIABLE;LIBRARY_VARIABLE" "NAMES;LICENSE_FILES;DEFINITIONS")
 
-    find_library(FRIT_NATIVE_${name}_LIBRARY NAMES ${arg_NAMES} PATHS "${FRIT_NATIVE_PREFIX}/lib" NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH REQUIRED)
+    find_library(
+        FRIT_NATIVE_${name}_LIBRARY
+        NAMES ${arg_NAMES}
+        PATHS "${FRIT_NATIVE_PREFIX}/lib/${name}"
+        NO_DEFAULT_PATH
+        NO_CMAKE_FIND_ROOT_PATH
+        REQUIRED
+    )
 
     add_library(FritNative::${name} STATIC IMPORTED GLOBAL)
     set_target_properties(
@@ -182,7 +191,7 @@ function(_frit_native_provide_zstd)
     )
     _frit_native_import(zstd NAMES zstd zstd_static INCLUDE_VARIABLE ZSTD_INCLUDE_DIR LIBRARY_VARIABLE ZSTD_LIBRARY LICENSE_FILES LICENSE)
     # For code that locates zstd through its CMake package configuration instead of a find module.
-    set(zstd_DIR "${FRIT_NATIVE_PREFIX}/lib/cmake/zstd" CACHE PATH "Vendored zstd package configuration" FORCE)
+    set(zstd_DIR "${FRIT_NATIVE_PREFIX}/lib/zstd/cmake/zstd" CACHE PATH "Vendored zstd package configuration" FORCE)
 endfunction()
 
 function(frit_native_require)

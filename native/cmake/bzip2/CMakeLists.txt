@@ -27,5 +27,6 @@ list(TRANSFORM sources PREPEND "${BZIP2_SOURCE_DIR}/")
 add_library(bz2 STATIC ${sources})
 target_compile_definitions(bz2 PRIVATE _FILE_OFFSET_BITS=64)
 
-install(TARGETS bz2 ARCHIVE DESTINATION lib)
-install(FILES "${BZIP2_SOURCE_DIR}/bzlib.h" DESTINATION include)
+include(GNUInstallDirs)
+install(TARGETS bz2 ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
+install(FILES "${BZIP2_SOURCE_DIR}/bzlib.h" DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
