@@ -7,9 +7,11 @@
    to decompress hunks, which is much faster than the pure Python codecs,
    and can decompress several hunks on separate threads at once. It is
    strictly an accelerator: headers and metadata are always parsed in
-   Python, every hunk it returns is still verified against the checksum in
-   the hunk map, and anything it cannot open or decode is handled by the
-   pure Python codecs instead, which also produce the errors for corrupt
+   Python, every hunk it returns is verified against the checksum in the
+   hunk map, by libchdr itself for the CRC-16 of version 5 CHDs and by
+   CHDFile for the CRC-32 of older versions, which libchdr does not check,
+   and anything it cannot open or decode is handled by the pure Python
+   codecs instead, which also produce the errors for corrupt
    data. The package also decodes the compressed hunk maps of version 5
    CHDs and extracts sector data from CD frames, with the same results and
    errors as the Python code used without it. Results therefore do not
@@ -126,16 +128,18 @@ class NativeHunks:
         return cls(reader, error)
 
     def read(self: Self, index: int) -> bytes | None:
-        '''Return the contents of a hunk, or None if libchdr cannot decode it.'''
+        '''Return the contents of a hunk, or None if libchdr cannot decode it.
+
+           libchdr checks the CRC-16 of version 5 hunks, so None is also
+           returned for those that do not match it.'''
         try:
             return self._reader.read_hunk(index)
         except self._error:
             return None
 
-    def read_many(self: Self, indices: Sequence[int], checksums: Sequence[int | None], threads: int) -> list[bytes | None]:
+    def read_many(self: Self, indices: Sequence[int], threads: int) -> list[bytes | None]:
         '''Return the contents of several hunks, decoded on up to `threads` threads at once.
 
-           `checksums` holds the expected CRC-16 of each hunk, or None for
-           hunks that have none. The result holds None for hunks that
-           libchdr cannot decode or that do not match their checksum.'''
-        return self._reader.read_hunks(indices, checksums=checksums, threads=threads)
+           The result holds None for hunks that libchdr cannot decode,
+           including version 5 hunks that do not match their CRC-16.'''
+        return self._reader.read_hunks(indices, threads=threads)

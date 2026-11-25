@@ -609,10 +609,11 @@ class CHDFile:
         match entry.storage:
             case HunkStorage.COMPRESSED:
                 # Data from libchdr is always complete, and is only used if it passes the same verification as data
-                # from the Python codecs, which otherwise decode the hunk and report any error in it.
+                # from the Python codecs, which otherwise decode the hunk and report any error in it. libchdr has
+                # already checked the CRC-16 of version 5 hunks, so only the CRC-32 of older versions is checked here.
                 with self._lock:
                     native = None if self._native is None else self._native.read(index)
-                if native is not None and self._valid(entry, native):
+                if native is not None and (entry.checksum_type is ChecksumType.CRC16 or self._valid(entry, native)):
                     return native, True
                 with self._lock:
                     self._file.seek(entry.offset)
@@ -740,9 +741,9 @@ class CHDFile:
         if len(indices) < 2:
             return sources, decoded
         entries = [self._map[index] for index in indices]
-        checksums = [entry.checksum if entry.checksum_type is ChecksumType.CRC16 else None for entry in entries]
         with self._lock, reserve_threads(len(indices) - 1) as reserved:
-            results = native.read_many(indices, checksums, reserved.count + 1)
+            results = native.read_many(indices, reserved.count + 1)
+        # As in _read_hunk(), libchdr has already checked the CRC-16 of version 5 hunks.
         for index, entry, data in zip(indices, entries, results, strict=True):
             if data is not None and (entry.checksum_type is ChecksumType.CRC16 or self._valid(entry, data)):
                 decoded[index] = data, True

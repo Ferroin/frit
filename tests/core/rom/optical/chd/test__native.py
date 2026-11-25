@@ -36,14 +36,14 @@ def threads() -> Iterator[Callable[[int], None]]:
 
 
 @pytest.fixture
-def spy(monkeypatch: pytest.MonkeyPatch) -> list[tuple[list[int], list[int | None], int]]:
+def spy(monkeypatch: pytest.MonkeyPatch) -> list[tuple[list[int], int]]:
     '''Record the arguments of every batch read.'''
-    calls: list[tuple[list[int], list[int | None], int]] = []
+    calls: list[tuple[list[int], int]] = []
     original = NativeHunks.read_many
 
-    def read_many(self: NativeHunks, indices: Sequence[int], checksums: Sequence[int | None], threads: int) -> list[bytes | None]:
-        calls.append((list(indices), list(checksums), threads))
-        return original(self, indices, checksums, threads)
+    def read_many(self: NativeHunks, indices: Sequence[int], threads: int) -> list[bytes | None]:
+        calls.append((list(indices), threads))
+        return original(self, indices, threads)
 
     monkeypatch.setattr(NativeHunks, 'read_many', read_many)
     return calls
@@ -121,22 +121,45 @@ def test_undecodable_hunk(chd_fixture: Callable[[str], BinaryIO]) -> None:
 
 
 @requires_native('chd')
-def test_unverified_hunk(chd_fixture: Callable[[str], BinaryIO], monkeypatch: pytest.MonkeyPatch) -> None:
-    '''Data from libchdr that fails verification MUST be discarded in favor of the Python codecs.'''
-    reference = CHDFile(chd_fixture('dvd-zlib'))
-    index = next(i for i, entry in enumerate(reference.hunk_map) if entry.storage is HunkStorage.COMPRESSED)
-    expected = reference.read_hunk(index)
+@pytest.mark.parametrize('version', (3, 4))
+def test_unverified_hunk(monkeypatch: pytest.MonkeyPatch, version: int) -> None:
+    '''Data from libchdr that fails CRC-32 verification MUST be discarded in favor of the Python codecs.'''
+    data = hunks(2)
+    built = build_legacy(version, hunk_bytes=HUNK, hunks=[compressed_hunk(item) for item in data])
     calls: list[int] = []
 
     def wrong(_self: NativeHunks, hunk: int) -> bytes:
         calls.append(hunk)
-        return bytes(len(expected))
+        return bytes(HUNK)
 
     monkeypatch.setattr(NativeHunks, 'read', wrong)
-    chd = CHDFile(chd_fixture('dvd-zlib'))
+    chd = CHDFile(BytesIO(built))
 
-    assert chd.read_hunk(index) == expected
-    assert calls == [index]
+    assert all(entry.checksum_type is ChecksumType.CRC32 for entry in chd.hunk_map)
+    assert chd.read_hunk(1) == data[1]
+    assert calls == [1]
+
+
+@pytest.mark.parametrize('available', (pytest.param(True, marks=requires_native('chd')), False))
+@pytest.mark.parametrize('batch', (False, True))
+def test_crc16_mismatch(threads: Callable[[int], None], monkeypatch: pytest.MonkeyPatch, available: bool, batch: bool) -> None:
+    '''Version 5 hunks that do not match their CRC-16 MUST be rejected whether or not frit.native.chd is installed.'''
+    if not available:
+        without_native(monkeypatch)
+    threads(2)
+    data = hunks(2)
+    entries = [V5Hunk(code=0, data=deflate(data[0]), plain=data[0]),
+               V5Hunk(code=0, data=deflate(data[1]), plain=data[1], crc=crc_hqx(data[1], 0xffff) ^ 1)]
+    chd = v5_file(entries, [0, 0])
+
+    assert (chd._native is not None) is available
+    if batch:
+        with pytest.raises(ValueError, match='checksum'):
+            chd.read_logical(0, 2 * HUNK)
+    else:
+        assert chd.read_hunk(0) == data[0]
+        with pytest.raises(ValueError, match='checksum'):
+            chd.read_hunk(1)
 
 
 @requires_native('chd')
@@ -227,14 +250,14 @@ def test_map_unavailable(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @requires_native('chd')
-def test_batch(threads: Callable[[int], None], spy: list[tuple[list[int], list[int | None], int]]) -> None:
-    '''Reads MUST decode the hunks they need together, with the checksums from the map, and read ahead to use every thread.'''
+def test_batch(threads: Callable[[int], None], spy: list[tuple[list[int], int]]) -> None:
+    '''Reads MUST decode the hunks they need together, and read ahead to use every thread.'''
     threads(4)
     data = hunks(8)
     chd = v5_file([V5Hunk(code=0, data=deflate(item), plain=item) for item in data], [0] * 8)
 
     assert chd.read_logical(0, HUNK + 1) == data[0] + data[1][:1]
-    assert spy == [([0, 1, 2, 3], [crc_hqx(item, 0xffff) for item in data[:4]], 4)]
+    assert spy == [([0, 1, 2, 3], 4)]
 
     # The hunks read ahead are cached, so reading them again only reads the following ones.
     assert chd.read_logical(HUNK + 1, 3 * HUNK) == data[1][1:] + data[2] + data[3] + data[4][:1]
@@ -244,7 +267,7 @@ def test_batch(threads: Callable[[int], None], spy: list[tuple[list[int], list[i
 
 
 @requires_native('chd')
-def test_batch_shares_reserved_threads(threads: Callable[[int], None], spy: list[tuple[list[int], list[int | None], int]]) -> None:
+def test_batch_shares_reserved_threads(threads: Callable[[int], None], spy: list[tuple[list[int], int]]) -> None:
     '''Batch reads MUST only use the threads that other callers have not reserved, and return them afterwards.'''
     threads(4)
     data = hunks(4)
@@ -254,14 +277,14 @@ def test_batch_shares_reserved_threads(threads: Callable[[int], None], spy: list
         assert chd.read_logical(0, HUNK) == data[0]
 
     assert spy[0][0] == [0, 1, 2, 3]
-    assert spy[0][2] == 2
+    assert spy[0][1] == 2
 
     with reserve_threads(3) as reservation:
         assert reservation.count == 3
 
 
 @requires_native('chd')
-def test_batch_single(threads: Callable[[int], None], spy: list[tuple[list[int], list[int | None], int]]) -> None:
+def test_batch_single(threads: Callable[[int], None], spy: list[tuple[list[int], int]]) -> None:
     '''A single hunk MUST be read on its own when no other hunks are to be decoded with it, and only compressed hunks read ahead.'''
     threads(1)
     data = hunks(2)
@@ -279,7 +302,7 @@ def test_batch_single(threads: Callable[[int], None], spy: list[tuple[list[int],
 
 
 @requires_native('chd')
-def test_batch_references(threads: Callable[[int], None], spy: list[tuple[list[int], list[int | None], int]]) -> None:
+def test_batch_references(threads: Callable[[int], None], spy: list[tuple[list[int], int]]) -> None:
     '''Hunks referring to compressed hunks MUST be decoded with them, and invalid references MUST be left to read_hunk().'''
     threads(2)
     data = hunks(2)
@@ -297,7 +320,7 @@ def test_batch_references(threads: Callable[[int], None], spy: list[tuple[list[i
 
 
 @requires_native('chd')
-def test_batch_reuses_referenced_sources(threads: Callable[[int], None], spy: list[tuple[list[int], list[int | None], int]]) -> None:
+def test_batch_reuses_referenced_sources(threads: Callable[[int], None], spy: list[tuple[list[int], int]]) -> None:
     '''A later batch MUST reuse sources decoded for other aliases in an earlier batch.'''
     threads(1)
     data = hunks(4)
@@ -307,7 +330,7 @@ def test_batch_reuses_referenced_sources(threads: Callable[[int], None], spy: li
 
     assert chd.read_logical(4 * HUNK, 2 * HUNK) == data[0] + data[1]
     assert chd.read_logical(6 * HUNK, 3 * HUNK, partial=True) == data[0] + data[2] + data[3]
-    assert [indices for indices, _, _ in spy] == [[0, 1], [2, 3]]
+    assert [indices for indices, _ in spy] == [[0, 1], [2, 3]]
     assert tuple(chd._cache) == (2, 3)
 
 
@@ -319,14 +342,14 @@ def test_batch_crc32(threads: Callable[[int], None], monkeypatch: pytest.MonkeyP
     data = hunks(4)
     built = build_legacy(version, hunk_bytes=HUNK, hunks=[compressed_hunk(item) for item in data])
     assert CHDFile(BytesIO(built)).read_logical(0, 4 * HUNK) == b''.join(data)
-    calls: list[list[int | None]] = []
+    calls: list[list[int]] = []
 
-    def wrong(_self: NativeHunks, indices: Sequence[int], checksums: Sequence[int | None], _threads: int) -> list[bytes | None]:
-        calls.append(list(checksums))
+    def wrong(_self: NativeHunks, indices: Sequence[int], _threads: int) -> list[bytes | None]:
+        calls.append(list(indices))
         return [bytes(HUNK)] * (len(indices) - 1) + [None]
 
     monkeypatch.setattr(NativeHunks, 'read_many', wrong)
     chd = CHDFile(BytesIO(built))
     assert all(entry.checksum_type is ChecksumType.CRC32 for entry in chd.hunk_map)
     assert chd.read_logical(0, 4 * HUNK) == b''.join(data)
-    assert calls == [[None] * 4]
+    assert calls == [[0, 1, 2, 3]]
