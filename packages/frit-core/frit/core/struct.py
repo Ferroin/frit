@@ -22,8 +22,10 @@ from dataclasses import dataclass, field as dataclass_field
 from enum import Enum, auto, unique
 lazy import struct as _struct
 
+lazy from array import array
 lazy from itertools import batched
 lazy from math import ceil
+lazy from operator import index
 lazy from typing import Any, Final, Self, cast
 
 _INT_CHARS: Final = frozendict({
@@ -53,14 +55,50 @@ _BEATS_INTEGER_MAX_BYTES: Final = 10
 _BEATS_INTEGER_LIMIT: Final = 1 << 70
 
 
+_BYTE_ORDER_SWAP_FORMATS: Final = frozendict({
+    (1, 0): ('H', 2),
+    (1, 0, 3, 2): ('H', 2),
+    (3, 2, 1, 0): ('I', 4),
+})
+
+_BYTE_ORDER_MIN_STRIDED_BLOCKS: Final = 16
+
+
 def byte_order_transform(data: bytes, transform: Sequence[int]) -> bytes:
-    if list(sorted(transform)) != list(range(0, len(transform))):
+    '''Reorder the bytes in each block using transform as the sequence of source indices.'''
+    order = tuple(transform)
+    width = len(order)
+    identity = tuple(range(width))
+    if tuple(sorted(order)) != identity:
         raise ValueError('Invalid transform matrix')
 
-    if len(data) % len(transform) != 0:
+    if len(data) % width != 0:
         raise ValueError('Data length is invalid for specified transform')
 
-    return bytes(block[index] for block in batched(data, len(transform), strict=True) for index in transform)
+    if not data:
+        return b''
+
+    # Require integer indices before comparing against any fast-path permutations.
+    order = tuple(map(index, order))
+    if order == identity:
+        return bytes(data)
+
+    if (word_format := _BYTE_ORDER_SWAP_FORMATS.get(order)) is not None:
+        typecode, word_size = word_format
+        words = array(typecode)
+        if words.itemsize == word_size:
+            words.frombytes(data)
+            words.byteswap()
+            return words.tobytes()
+
+    # On short inputs, the per-position slice setup costs more than walking the blocks.
+    if len(data) < width * _BYTE_ORDER_MIN_STRIDED_BLOCKS:
+        return bytes(block[source] for block in batched(data, width, strict=True) for source in order)
+
+    result = bytearray(len(data))
+    for destination, source in enumerate(order):
+        result[destination::width] = data[source::width]
+    return bytes(result)
 
 
 @unique

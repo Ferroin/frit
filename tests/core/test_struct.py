@@ -3,12 +3,14 @@
 
 '''Tests for frit.core.struct'''
 
+from array import array
 from dataclasses import dataclass
 from itertools import product
 from typing import TYPE_CHECKING, Final, cast
 
 import pytest
 
+from frit.core import struct as binary_struct
 from frit.core.struct import (
     _FIELD_UNPACKERS,
     CompoundData,
@@ -56,6 +58,7 @@ TRANSFORM_CASES: Final = (
     (b'abcd', (3, 2, 1, 0), b'dcba'),
     (b'abcd', (1, 0, 3, 2), b'badc'),
     (b'abcd', (1, 0), b'badc'),
+    (b'abcd', (2, 3, 0, 1), b'cdab'),
     (b'abcdef', (2, 0, 1), b'cabfde'),
 )
 
@@ -895,6 +898,18 @@ STRUCTURE_CASES: Final = tuple(product(tuple(map(lambda cases: cases[0], _ALL_CA
 def test_byte_order_transform(v: bytes, t: tuple[int, ...], e: bytes) -> None:
     '''Test the byte_order_transform function’s behavior with valid inputs.'''
     assert byte_order_transform(v, t) == e
+
+
+@pytest.mark.parametrize('v, t, e', TRANSFORM_CASES)
+def test_bulk_byte_order_transform(v: bytes, t: tuple[int, ...], e: bytes) -> None:
+    '''Transform multiple blocks equally when the permutation is passed as a list.'''
+    assert byte_order_transform(v * 32, list(t)) == e * 32
+
+
+def test_byte_order_transform_with_unexpected_word_size(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Use the generic transform when the native word size differs from the requested width.'''
+    monkeypatch.setattr(binary_struct, 'array', lambda _: array('B'))
+    assert byte_order_transform(b'abcd' * 32, (3, 2, 1, 0)) == b'dcba' * 32
 
 
 @pytest.mark.parametrize('case', INTEGER_CASES)
