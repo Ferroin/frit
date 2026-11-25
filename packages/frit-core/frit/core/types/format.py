@@ -6,19 +6,22 @@
 import logging
 
 from abc import ABC, abstractmethod
-from collections.abc import Iterable, Iterator, Mapping, Sequence, Set
+from collections.abc import Generator, Iterable, Iterator, Mapping, Sequence, Set
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from enum import IntEnum, auto, unique
 from typing import TYPE_CHECKING, Any, ClassVar, Final, Generic, Self, TypeVar, cast
 lazy from itertools import chain
 lazy from pathlib import Path
-lazy from threading import RLock
+lazy from threading import Lock, RLock
 
 from .exceptions import FRITException
 from .info import InfoDict, ObjectInfo
 from .meta import MetaBase, _BaseMetaInfo
 from ..plugin import PLUGIN_MANAGER, PluginKind, PluginManager
 lazy from .cache import Cache
+lazy from .frozen import deepfreeze
 lazy from ..util import (
     PathFingerprint,
     has_extension,
@@ -214,6 +217,12 @@ class FormatBase(
            looked for but did not exist. Those paths are also recorded for
            any enclosing check, including when the result is cached.
 
+           Within a call of the detect_format() method of a registry, the
+           on-disk state of the file and arguments is worked out the first
+           time they are checked, and is reused for every other format
+           checked against them in that call, as described for
+           detect_format().
+
            Results for FileObjectInfo instances are not cached, because
            their contents need not match the file at their path.'''
         _LOGGER.debug(f'Checking {file} against format {cls.META.id}')
@@ -221,11 +230,13 @@ class FormatBase(
         if not isinstance(file, Path):
             return cls._match_format(file, *args, **kwargs)
 
+        states = _MATCH_STATES.get()
+
         key = (
             file,
             args,
             kwargs,
-            _match_state(file, args, kwargs),
+            _match_state(file, args, kwargs) if states is None else states.get(file, args, kwargs),
         )
 
         cached = cls._MATCH_CACHE.get(key, None)
@@ -286,6 +297,61 @@ def _match_state(file: Path, args: tuple[Any, ...], kwargs: dict[str, Any]) -> t
         paths.extend(candidate for slot in autopatch_candidates(node) for candidate, _ in slot)
 
     return tuple(map(path_fingerprint, paths))
+
+
+class _MatchStates:
+    '''The on-disk states worked out by _match_state() during one autodetection pass.
+
+       Every format checked in a pass is checked against the same file
+       with the same arguments, so their state is only worked out once
+       per pass instead of once per format. That took longer than most
+       format checks, as it looks up the node of the file and, with
+       `autopatch`, every softpatch file that could apply to it.
+
+       Instances are shared by every thread that runs checks for the
+       pass, so access to them is synchronized.'''
+    __slots__ = ('__lock', '__states')
+
+    def __init__(self: Self) -> None:
+        self.__lock = Lock()
+        self.__states: dict[object, tuple[PathFingerprint, ...]] = {}
+
+    def get(self: Self, file: Path, args: tuple[Any, ...], kwargs: dict[str, Any]) -> tuple[PathFingerprint, ...]:
+        '''Return the state for the given file and arguments, working it out if this pass has not yet done so.'''
+        key = deepfreeze((file, args, kwargs))
+
+        with self.__lock:
+            state = self.__states.get(key)
+
+        if state is None:
+            # Worked out without holding the lock, as it may take a while and may check other formats. If another
+            # thread stores a state first, that one is used, so that all checks in the pass agree.
+            state = _match_state(file, args, kwargs)
+
+            with self.__lock:
+                state = self.__states.setdefault(key, state)
+
+        return state
+
+
+_MATCH_STATES: Final[ContextVar[_MatchStates | None]] = ContextVar('_MATCH_STATES', default=None)
+
+
+@contextmanager
+def _shared_match_states() -> Generator[None, None, None]:
+    '''Share the on-disk states of the files checked within the block, as described for _MatchStates.
+
+       Within an enclosing block, the states of the enclosing block are used.'''
+    if _MATCH_STATES.get() is not None:
+        yield
+        return
+
+    token = _MATCH_STATES.set(_MatchStates())
+
+    try:
+        yield
+    finally:
+        _MATCH_STATES.reset(token)
 
 
 T = TypeVar('T', bound=FormatBase)
@@ -1048,7 +1114,15 @@ class _RegistryBase(Generic[T, M]):
            all compete on match quality and priority.
 
            Registered CompoundFormat types will be skipped during
-           autodetection.'''
+           autodetection.
+
+           The on-disk state that cached match results depend on, as
+           described for FormatBase.file_match(), is worked out once for
+           each file and set of arguments checked during the call, and
+           shared by every format checked against them, including in
+           nested calls. A file changed while the call runs may therefore
+           be matched using results cached before the change, until the
+           next call.'''
         self._load_plugins()
         ret: list[tuple[type[T], FormatMatch]] = []
         undetectable: list[tuple[type[T], FormatMatch]] = []
@@ -1079,33 +1153,34 @@ class _RegistryBase(Generic[T, M]):
         if ignore_extensions:
             match_kwargs['ignore_extensions'] = True
 
-        for group in (primary, fallbacks):
-            for f, priority in group:
-                # Formats are checked in priority order, so once a format fully matches, formats with a higher
-                # priority value can neither match better nor be kept by the priority filter below.
-                if best_priority is not None and priority > best_priority:
-                    break
+        with _shared_match_states():
+            for group in (primary, fallbacks):
+                for f, priority in group:
+                    # Formats are checked in priority order, so once a format fully matches, formats with a higher
+                    # priority value can neither match better nor be kept by the priority filter below.
+                    if best_priority is not None and priority > best_priority:
+                        break
 
-                r = self.match(f, file, *args, **match_kwargs)
+                    r = self.match(f, file, *args, **match_kwargs)
 
-                if return_all:
-                    ret.append((f, r))
-                elif r == FormatMatch.UNDETECTABLE:
-                    undetectable.append((f, r))
-                else:
-                    if r > best_match:
-                        best_match = r
-                        ret.clear()
-
-                    if r == best_match:
+                    if return_all:
                         ret.append((f, r))
-                        priorities[f] = priority
+                    elif r == FormatMatch.UNDETECTABLE:
+                        undetectable.append((f, r))
+                    else:
+                        if r > best_match:
+                            best_match = r
+                            ret.clear()
 
-                        if r == FormatMatch.FULL_MATCH and best_priority is None:
-                            best_priority = priority
+                        if r == best_match:
+                            ret.append((f, r))
+                            priorities[f] = priority
 
-            if ret and not return_all:
-                break
+                            if r == FormatMatch.FULL_MATCH and best_priority is None:
+                                best_priority = priority
+
+                if ret and not return_all:
+                    break
 
         if ret and not return_all:
             top = min(priorities[f] for f, _ in ret)

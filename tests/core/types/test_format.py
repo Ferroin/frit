@@ -24,6 +24,9 @@ from frit.core.types.format import (
     InvalidFormat,
     LiteAutodetectionRegistry,
     _FormatMeta,
+    _match_state,
+    _MatchStates,
+    _shared_match_states,
 )
 lazy from frit.core.file import FileObjectInfo, open_file
 lazy from frit.core.plugin import PLUGIN_API_VERSION, PLUGIN_MANAGER, PluginKind, PluginState, format_plugin
@@ -594,6 +597,122 @@ def test_match_cache_softpatch_changes(archived: bool, tmp_path: Path) -> None:
     assert _calls(path, autopatch=True) == 1
     assert _calls(path, autopatch=True) == 0
 
+
+
+def _count_match_states(monkeypatch: pytest.MonkeyPatch) -> list[tuple[Path, dict[str, Any]]]:
+    '''Record the file and keyword arguments of every call of _match_state() made by format checks.
+
+       With `autopatch`, working out the state also checks the file against the
+       container formats, without `autopatch`, which is recorded as well.'''
+    files: list[tuple[Path, dict[str, Any]]] = []
+
+    def counting(file: Path, args: tuple[Any, ...], kwargs: dict[str, Any]) -> tuple[Any, ...]:
+        files.append((file, kwargs))
+        return _match_state(file, args, kwargs)
+
+    monkeypatch.setattr('frit.core.types.format._match_state', counting)
+    return files
+
+
+class _OtherCountingFormat(
+    _CountingFormat, meta=_FormatMeta, name='Other counting', id='cache-test-other-counting', file_extensions=frozenset({'.test'}),
+):
+    __slots__ = ()
+
+
+@pytest.mark.parametrize('autopatch', (False, True))
+def test_detect_format_shares_match_state(autopatch: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''detect_format() MUST work out the on-disk state of a file once per call, and file_match() once per call outside it.'''
+    registry: LiteAutodetectionRegistry[_CountingFormat] = LiteAutodetectionRegistry()
+    registry.register(_CountingFormat)
+    registry.register(_OtherCountingFormat)
+    path = tmp_path / 'file.test'
+    path.write_bytes(b'a')
+    files = _count_match_states(monkeypatch)
+
+    assert set(registry.detect_format(path, autopatch=autopatch, return_all=True)) == {
+        (_CountingFormat, FormatMatch.NO_MATCH), (_OtherCountingFormat, FormatMatch.NO_MATCH),
+    }
+    checked = (path, {'autopatch': autopatch})
+    assert [x for x in files if x == checked] == [checked]
+    registry.detect_format(path, autopatch=autopatch, return_all=True)
+    assert [x for x in files if x == checked] == [checked] * 2
+
+    _CountingFormat.file_match(path, autopatch=autopatch)
+    _OtherCountingFormat.file_match(path, autopatch=autopatch)
+    assert [x for x in files if x == checked] == [checked] * 4
+
+
+def test_detect_format_match_state_per_call(tmp_path: Path) -> None:
+    '''A file changed between calls of detect_format() MUST be checked again in the later call.'''
+    registry: LiteAutodetectionRegistry[_CountingFormat] = LiteAutodetectionRegistry()
+    registry.register(_CountingFormat)
+    path = tmp_path / 'file.test'
+    path.write_bytes(b'a')
+    before = _CountingFormat.calls
+    registry.detect_format(path)
+    registry.detect_format(path)
+    assert _CountingFormat.calls - before == 1
+    path.write_bytes(b'ab')
+    registry.detect_format(path)
+    assert _CountingFormat.calls - before == 2
+
+
+def test_shared_match_states_nesting(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Nested blocks MUST share the states of the outermost block, and each outermost block MUST start empty.'''
+    path = tmp_path / 'file.test'
+    path.write_bytes(b'a')
+    other = tmp_path / 'other.test'
+    other.write_bytes(b'b')
+    files = _count_match_states(monkeypatch)
+
+    with _shared_match_states():
+        _CountingFormat.file_match(path)
+
+        with _shared_match_states():
+            _CountingFormat.file_match(path)
+            _CountingFormat.file_match(other)
+
+        _CountingFormat.file_match(other)
+        _CountingFormat.file_match(path, autopatch=True)
+
+    # The container check made while working out the state with `autopatch` reuses the state of the first check.
+    assert files == [(path, {}), (other, {}), (path, {'autopatch': True})]
+
+    with _shared_match_states():
+        _CountingFormat.file_match(path)
+
+    assert files == [(path, {}), (other, {}), (path, {'autopatch': True}), (path, {})]
+
+
+def test_match_states_concurrent(tmp_path: Path) -> None:
+    '''Threads sharing the states of a pass MUST all get the same state for the same file and arguments.'''
+    from threading import Barrier, Thread
+
+    path = tmp_path / 'file.test'
+    path.write_bytes(b'a')
+    states = _MatchStates()
+    barrier = Barrier(8)
+    results: list[tuple[Any, ...]] = []
+    errors: list[BaseException] = []
+
+    def worker() -> None:
+        barrier.wait()
+        try:
+            for _ in range(50):
+                results.append(states.get(path, (), {'patches': [tmp_path / 'fix.ips']}))
+        except BaseException as exc:
+            errors.append(exc)
+
+    threads = [Thread(target=worker) for _ in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert errors == []
+    assert len(results) == 400
+    assert all(result is results[0] for result in results)
 
 def test_match_cache_ignores_file_objects(tmp_path: Path) -> None:
     '''Results for FileObjectInfo instances MUST NOT be cached.'''
