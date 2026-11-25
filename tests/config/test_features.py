@@ -7,11 +7,12 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 lazy import sys
 
-lazy from types import ModuleType
+lazy from types import ModuleType, SimpleNamespace
 
 import pytest
 
 from frit.core.plugin import FritPlugin
+from tests.helpers import requires_native
 lazy from frit.config import Config
 lazy from frit.config.features import feature_report
 lazy from frit.core import features as native
@@ -46,10 +47,11 @@ def test_native_availability(monkeypatch: pytest.MonkeyPatch) -> None:
     failure = 'frit.native.archive._archive'
     imports = []
 
-    def probe(name: str) -> None:
+    def probe(name: str) -> SimpleNamespace:
         imports.append(name)
         if name == failure:
             raise ImportError('missing shared library')
+        return SimpleNamespace(crypto_implementations=lambda: {'aes': 'generic'})
 
     monkeypatch.setattr(native, 'import_module', probe)
     report = native.native_features()
@@ -57,6 +59,31 @@ def test_native_availability(monkeypatch: pytest.MonkeyPatch) -> None:
         'libarchive': False, 'libchdr': True, 'dolphin': True, 'zip': True,
     }
     assert set(imports) == {failure, 'frit.native.chd._chd', 'frit.native.dolphin._dolphin', 'frit.native.zip._zip'}
+    # Only extensions that select implementations for the processor report them.
+    assert {name for name, status in report.items() if 'acceleration' in status} == {'dolphin'}
+    assert report['dolphin']['acceleration'] == {'aes': 'generic'}
+
+
+@requires_native('dolphin')
+def test_native_acceleration() -> None:
+    '''Report the implementations that the installed dolphin extension uses.'''
+    from frit.native import dolphin
+
+    report = native.native_features()['dolphin']
+    assert report['available']
+    assert report['acceleration'] == dolphin.crypto_implementations()
+    assert set(report['acceleration']) == {'aes', 'sha1', 'sha1_many'}
+
+
+def test_native_acceleration_unavailable(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Leave out acceleration for an extension that cannot be imported.'''
+    def probe(name: str) -> ModuleType:
+        raise ImportError(name)
+
+    monkeypatch.setattr(native, 'import_module', probe)
+    report = native.native_features()['dolphin']
+    assert not report['available']
+    assert 'acceleration' not in report
 
 
 def test_hashes() -> None:

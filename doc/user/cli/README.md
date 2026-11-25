@@ -230,6 +230,12 @@ RetroAchievements key is configured. Plugin entries describe each requirement an
 explicitly supplied, including options set to `null`. The report includes steps for installing missing extensions
 and the extras of missing hashes, configuring missing options, and obtaining local databases.
 
+Native extensions that pick implementations for the features of the processor at runtime also report which ones are
+in use, under `acceleration`. For example, the `dolphin` entry names the implementations of SHA-1, of SHA-1 over many
+blocks at once (`sha1_many`), and of AES. `generic` means that no hardware acceleration is used for that operation;
+other names, such as `aesni`, `shani`, `avx2`, `armv8-aes`, `armv8-sha1`, or `neon`, name the processor feature in
+use.
+
 ## Commands
 
 Arguments in capitals are values you supply; options are omitted here for readability.

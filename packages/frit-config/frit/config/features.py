@@ -15,6 +15,8 @@ lazy from frit.core.rom.hash import available_hashes
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from frit.core.features import NativeFeature
+
     from .model import Config
 
 
@@ -42,7 +44,7 @@ class _PluginFeatures(TypedDict):
 class FeatureReport(TypedDict):
     '''Native, DAT, and plugin feature status and supported hashes without configuration values.'''
 
-    native: dict[str, dict[str, bool | str]]
+    native: dict[str, NativeFeature]
     dat: _DatFeatures
     hashes: tuple[str, ...]
     plugins: dict[str, dict[str, _PluginFeatures]]

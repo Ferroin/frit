@@ -413,6 +413,10 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         hashes lists the names accepted by the hashes argument of rom_info, which leaves out blake3, xxh3_64, and
         xxh3_128 when the optional packages that provide them are not installed.
 
+        Native extensions that select implementations for the features of the processor have an acceleration
+        mapping from each operation to the implementation in use: generic for the portable one, which uses no
+        hardware acceleration, or else the name of the processor feature it uses, such as aesni or armv8-sha1.
+
         With DAT support, the result includes the default DAT source status, local database file presence,
         and whether a RetroAchievements Web API key is configured. Plugin options are marked as explicitly
         supplied or omitted. The result contains no configuration values.
