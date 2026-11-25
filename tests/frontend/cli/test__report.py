@@ -219,3 +219,23 @@ def test_run_scan_tied(threads: int, interactive: bool, tmp_path: Path, monkeypa
         assert prompts == []
         assert report.errors == 3
         assert all('one of them has to be chosen interactively' in message for message in messages)
+
+
+def test_scan_path_weak_tie(tmp_path: Path) -> None:
+    '''Formats tied at NO_MATCH or worse MUST be resolved with the lexically first ID instead of asking for a choice.'''
+    path = tmp_path / 'notes.txt'
+    path.write_text('notes', encoding='utf-8')
+    chosen_formats: list[str | None] = []
+
+    def describe(path: Path, level: FormatMatch, *args: Any, chosen: str | None) -> tuple[tuple[FormatMatch, str], ...]:
+        chosen_formats.append(chosen)
+
+        if chosen is None:
+            raise report_module.FormatChoiceRequired(('a', 'b'))
+
+        return ((level, chosen),)
+
+    result = report_module.scan_path(path, _options(tmp_path), FormatMatch.NO_MATCH, describe)
+
+    assert result == report_module.ScanResult(items=((FormatMatch.NO_MATCH, 'a'),))
+    assert chosen_formats == [None, 'a']

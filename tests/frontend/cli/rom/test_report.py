@@ -224,8 +224,8 @@ def test_tied_formats_without_terminal(workers: int, tmp_path: Path) -> None:
 
 def test_min_match_below_possible(workers: int, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''Directories and archives MUST still be scanned when the minimum match level is below POSSIBLE_MATCH.'''
-    # Several formats fail to match text files equally well.
-    monkeypatch.setattr(shared_module._FormatChooser, 'choose', lambda self, path, formats: formats[0])
+    # Several formats fail to match text files equally well, which MUST NOT need a choice.
+    monkeypatch.setattr(shared_module._FormatChooser, 'choose', lambda self, path, formats: pytest.fail('A format was asked for'))
     roms = tmp_path / 'roms'
     (roms / 'sub').mkdir(parents=True)
     (roms / 'sub' / 'notes.txt').write_text('notes', encoding='utf-8')

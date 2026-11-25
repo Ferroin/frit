@@ -195,7 +195,10 @@ def scan_path[T](
 
        `chosen` is passed on to `describe`. If it raises
        FormatChoiceRequired, the formats to choose from are returned in
-       ScanResult.tied.
+       ScanResult.tied when the path matches better than
+       FormatMatch.NO_MATCH. Otherwise, the path is described again with
+       the format with the lexically first ID chosen, as such weak
+       matches are not worth asking about.
 
        Only directories and regular files are listed as children of a
        directory, so that special files are never opened.'''
@@ -222,7 +225,10 @@ def scan_path[T](
             try:
                 items = describe(path, level, formats, chosen=chosen)
             except FormatChoiceRequired as exc:
-                return ScanResult(tied=exc.formats)
+                if level > FormatMatch.NO_MATCH:
+                    return ScanResult(tied=exc.formats)
+
+                items = describe(path, level, formats, chosen=exc.formats[0])
 
             return ScanResult(items=items) if items else ScanResult(ignored=True)
 

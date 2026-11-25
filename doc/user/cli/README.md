@@ -78,12 +78,14 @@ directories and the members of archives, out of those found so far. Its total st
 directories and archives are scanned and their contents are found. `dat report`, `ra report`, and `lr report` show the
 same progress bar while scanning their `DIRECTORY`.
 
-When several formats match a ROM equally well at the lowest priority among the matching formats, the command pauses the
-progress display and asks on stderr which of them to load the ROM as. The answer is used for every other ROM that the
-same formats tie for, so each set of tied formats is only asked about once. The ROM is loaded as the chosen format, or,
-if that fails, as the first of the matching formats with other priorities that can load it. The question can only be
-asked with human output and stdin attached to a terminal; otherwise, such ROMs are counted as files that could not be
-processed. `dat report`, `ra report`, and `lr report` load ROMs the same way.
+When several formats match a ROM better than `NO_MATCH` and equally well at the lowest priority among the matching
+formats, the command pauses the progress display and asks on stderr which of them to load the ROM as. The answer is used
+for every other ROM that the same formats tie for, so each set of tied formats is only asked about once. The ROM is
+loaded as the chosen format, or, if that fails, as the first of the matching formats with other priorities that can load
+it. The question can only be asked with human output and stdin attached to a terminal; otherwise, such ROMs are counted
+as files that could not be processed. When the tied formats match no better than `NO_MATCH`, which only happens with
+`--min-match` set to `NO_MATCH` or lower, the format with the lexically first ID is used without asking. `dat report`,
+`ra report`, and `lr report` load ROMs the same way.
 
 ## Report on a directory of ROMs against DATs
 

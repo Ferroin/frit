@@ -234,11 +234,13 @@ def report(
        matched as one ROM, and its contents are not scanned. The members
        of other archives are each matched on their own.
 
-       When several formats match a ROM equally well at the same
-       priority, the command asks which of them to load it as, and uses
-       the answer for every ROM the same formats tie for. This needs
-       human output and a terminal on stdin; otherwise, such ROMs are
-       counted as files that could not be processed.
+       When several formats match a ROM better than NO_MATCH and equally
+       well at the same priority, the command asks which of them to load
+       it as, and uses the answer for every ROM the same formats tie for.
+       This needs human output and a terminal on stdin; otherwise, such
+       ROMs are counted as files that could not be processed. Formats
+       that tie at NO_MATCH or worse are resolved by using the format
+       with the lexically first ID.
 
        The report is written to REPORTFILE, which must not exist. If it
        is omitted, the report is written to `frit-dat-report.csv`,
