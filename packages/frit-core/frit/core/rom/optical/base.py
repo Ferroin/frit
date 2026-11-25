@@ -975,7 +975,8 @@ def load_cue(file: FileObjectInfo) -> DiscSource:
        The files named by the CUE sheet are found relative to the directory containing it, including within the
        same archive when the CUE sheet is an archive member, with the container formats excluded when the CUE
        sheet was opened also excluded. The CUE sheet is read as UTF-8, or as Latin-1 if it is
-       not valid UTF-8. CUE sheets larger than `MAX_CUE_SIZE` or containing a null byte are rejected without being parsed.
+       not valid UTF-8. CUE sheets larger than `MAX_CUE_SIZE` or containing a null byte are rejected without being
+       parsed.
 
        Raises ValueError, KeyError, OSError, or a FRITException if the file is not a usable CUE sheet.'''
     return _load_sheet(file, CUESheet, 'CUE')
@@ -1048,7 +1049,7 @@ def load_ccd(file: FileObjectInfo) -> DiscSource:
        The IMG file is the file next to the CCD file with the same name and the extension `.img`, found as the files
        named by a CUE sheet are for load_cue(). The CCD file is decoded as a CUE sheet is, and is read as described for
        frit.core.rom.optical.ccd. The optional SUB file is recorded as an auxiliary file. CCD files larger than
-       `MAX_CUE_SIZE` are rejected without being parsed.
+       `MAX_CUE_SIZE` or containing a null byte are rejected without being parsed.
 
        Raises ValueError, KeyError, NotImplementedError, OSError, or a FRITException if the file is not a usable CCD
        file.'''

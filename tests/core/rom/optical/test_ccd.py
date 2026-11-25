@@ -143,4 +143,17 @@ def test_invalid(text: str, error: type[Exception], match: str) -> None:
 
 def test_too_large() -> None:
     with pytest.raises(ValueError, match='too large'):
-        CCDImage(BytesIO(bytes(0x10_0001)), image=BytesIO())
+        CCDImage(BytesIO(_VALID.encode().ljust(0x1_0001, b'\n')), image=BytesIO(_AUDIO))
+
+
+@pytest.mark.parametrize('encoding', ('utf-8-sig', 'latin-1'))
+def test_null_byte(encoding: str) -> None:
+    with pytest.raises(ValueError, match='CCD file contains a null byte'):
+        CCDImage(BytesIO(_VALID.encode() + b'\0'), image=BytesIO(_AUDIO), encoding=encoding)
+
+
+@pytest.mark.parametrize('encoding', ('utf-16', 'utf-32-le'))
+def test_encodings_with_null_bytes(encoding: str) -> None:
+    '''Null bytes are not rejected in encodings that use them to encode ASCII text.'''
+    image = CCDImage(BytesIO(_VALID.encode(encoding)), image=BytesIO(_AUDIO), encoding=encoding)
+    assert image.lbas == (0,)

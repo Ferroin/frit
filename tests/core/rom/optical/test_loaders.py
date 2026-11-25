@@ -118,10 +118,11 @@ def test_load_cue_too_large(tmp_path: Path) -> None:
         load_cue(opened)
 
 
-@pytest.mark.parametrize('suffix', ('cue', 'gdi', 'toc'))
+@pytest.mark.parametrize('suffix', ('ccd', 'cue', 'gdi', 'toc'))
 def test_load_sheet_null_byte(suffix: str, tmp_path: Path) -> None:
     '''Sheets containing a null byte are rejected even when they are not valid UTF-8.'''
-    loaders = {'cue': load_cue, 'gdi': load_gdi, 'toc': load_toc}
+    (tmp_path / 'disc.img').write_bytes(bytes(_SECTOR))
+    loaders = {'ccd': load_ccd, 'cue': load_cue, 'gdi': load_gdi, 'toc': load_toc}
     sheet = tmp_path / f'disc.{suffix}'
     sheet.write_bytes(b'\xff\0')
 

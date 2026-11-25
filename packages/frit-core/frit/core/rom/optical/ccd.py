@@ -35,7 +35,7 @@ import re
 
 from typing import TYPE_CHECKING, Final
 
-from .cue import CUETrack, CUETrackType
+from .cue import CUETrack, CUETrackType, _reject_null_bytes
 
 if TYPE_CHECKING:
     from typing import Self
@@ -52,7 +52,8 @@ _LEAD_OUT: Final = 0xA2
 _DATA_CONTROL: Final = 0x04
 _CD_I: Final = 0x10
 _MODE_BYTE: Final = 0x0F
-_MAX_SIZE: Final = 0x10_0000
+# The same limit as frit.core.rom.optical.base.MAX_CUE_SIZE.
+_MAX_SIZE: Final = 0x1_0000
 
 _MODES: Final = frozendict({
     0: CUETrackType.AUDIO,
@@ -102,15 +103,18 @@ class CCDImage:
     '''Expose the tracks of a CloneCD image, sorted by track number, and their LBAs.
 
        Example: CCDImage(ccd_stream, image=img_stream, name='disc.ccd').
-       The CCD file is read using `encoding`. Invalid files, and tracks that lie outside the IMG file, raise
-       ValueError.'''
+       The CCD file is read using `encoding`. Files containing a null byte are rejected before they are decoded,
+       unless the encoding is one, such as UTF-16, that uses null bytes to encode ASCII text. Invalid files, and
+       tracks that lie outside the IMG file, raise ValueError.'''
     __slots__ = ('_tracks', '_lbas')
 
     def __init__(self: Self, file: ROBinary, *, image: ROBinary, image_name: str = 'disc.img', encoding: str = 'utf-8-sig') -> None:
         if file.seek(0, 2) > _MAX_SIZE:
             raise ValueError('File is too large to be a CCD file')
         file.seek(0)
-        sections = _parse(file.read().decode(encoding))
+        raw = file.read()
+        _reject_null_bytes(raw, encoding, 'CCD file')
+        sections = _parse(raw.decode(encoding))
         file.seek(0)
         starts: dict[int, tuple[int, int, bool]] = {}
         lead_outs: dict[int, int] = {}
