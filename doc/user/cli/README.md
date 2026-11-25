@@ -186,6 +186,8 @@ When a log file is configured, the console displays errors and critical messages
 log file are created.
 
 `frit config dump yaml`, `toml`, or `json` prints the effective configuration, including applicable global overrides.
+The configuration file is only loaded by commands that use it, so help, `frit version`, and `frit config setup` still
+work when it is invalid.
 Where offered, `--exclude-rom-formats`, `--exclude-patch-formats`, `--exclude-container-formats`, and
 `--exclude-dat-formats` take comma-separated IDs. They default to the corresponding
 [`exclude-formats`](../CONFIG.md#exclude-formats) lists; `none` clears the list. IDs and aliases are matched ignoring

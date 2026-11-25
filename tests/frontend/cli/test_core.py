@@ -37,6 +37,10 @@ if TYPE_CHECKING:
     from click import Command, Group
 
 
+#: A command that uses the configuration, so that invoking it loads the configuration.
+_CONFIG_COMMAND: Final = ('config', 'dump', 'json')
+
+
 @pytest.fixture
 def configs(monkeypatch: pytest.MonkeyPatch) -> list[object]:
     '''Record logging configurations instead of applying them to the test process.'''
@@ -182,7 +186,7 @@ def test_log_file_not_opened(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     '''Log files from the configuration file that cannot be opened MUST be reported as a usage error naming the option.'''
     (config := tmp_path / 'config.yaml').write_text('version: 0\nlogging:\n  file: frit.log\n')
     monkeypatch.setattr(logging.config, 'dictConfig', _fail_to_open)
-    result = CliRunner().invoke(CLI, ('-c', str(config), '-l', 'info', 'version'))
+    result = CliRunner().invoke(CLI, ('-c', str(config), '-l', 'info', *_CONFIG_COMMAND))
     assert result.exit_code == 2, result.output
     assert (f"Invalid value for 'logging.file' in the configuration file: Cannot open log file {tmp_path / 'frit.log'}: "
             'Is a directory') in result.output
@@ -294,7 +298,7 @@ def test_config_file_logging(configs: list[object], tmp_path: Path) -> None:
     '''Logging settings from a configuration file given with `--config-file` MUST be used as defaults.'''
     config = tmp_path / 'frit.toml'
     config.write_text('version = 0\n[logging]\nlevel = "info"\nfile = "frit.log"\n')
-    result = CliRunner().invoke(CLI, ('--config-file', str(config), 'version'))
+    result = CliRunner().invoke(CLI, ('--config-file', str(config), *_CONFIG_COMMAND))
     assert result.exit_code == 0, result.output
     assert len(configs) == 1
     assert _get(configs[0], 'root', 'level') == 'INFO'
@@ -304,7 +308,7 @@ def test_config_file_logging(configs: list[object], tmp_path: Path) -> None:
 def test_config_file_search(configs: list[object], config_home: Path) -> None:
     '''A configuration file in the user configuration directory MUST be used when `--config-file` is not given.'''
     (config_home / 'config.yaml').write_text('version: 0\nlogging:\n  level: warning\n')
-    result = CliRunner().invoke(CLI, ('version',))
+    result = CliRunner().invoke(CLI, _CONFIG_COMMAND)
     assert result.exit_code == 0, result.output
     assert len(configs) == 1
     assert _get(configs[0], 'root', 'level') == 'WARNING'
@@ -316,19 +320,19 @@ def test_config_file_override(configs: list[object], config_home: Path, tmp_path
     config = tmp_path / 'frit.json'
     config.write_text(json.dumps({'version': 0, 'logging': {'level': 'debug', 'file': str(tmp_path / 'a.log')}}))
 
-    result = CliRunner().invoke(CLI, ('-c', str(config), 'version'))
+    result = CliRunner().invoke(CLI, ('-c', str(config), *_CONFIG_COMMAND))
     assert result.exit_code == 0, result.output
     assert _get(configs[0], 'root', 'level') == 'DEBUG'
 
     configs.clear()
     log_file = tmp_path / 'b.log'
-    result = CliRunner().invoke(CLI, ('-c', str(config), '-l', 'error', '--log-file', str(log_file), 'version'))
+    result = CliRunner().invoke(CLI, ('-c', str(config), '-l', 'error', '--log-file', str(log_file), *_CONFIG_COMMAND))
     assert result.exit_code == 0, result.output
     assert _get(configs[0], 'root', 'level') == 'ERROR'
     assert _get(configs[0], 'handlers', 'file', 'filename') == log_file
 
     configs.clear()
-    result = CliRunner().invoke(CLI, ('-c', str(config), '-l', 'none', 'version'))
+    result = CliRunner().invoke(CLI, ('-c', str(config), '-l', 'none', *_CONFIG_COMMAND))
     assert result.exit_code == 0, result.output
     assert configs == []
 
@@ -338,13 +342,65 @@ def test_config_file_invalid(content: str, config_home: Path, tmp_path: Path) ->
     '''Invalid configuration files MUST be rejected, whether given explicitly or found by searching.'''
     config = tmp_path / 'frit.yaml'
     config.write_text(content)
-    result = CliRunner().invoke(CLI, ('-c', str(config), 'version'))
+    result = CliRunner().invoke(CLI, ('-c', str(config), *_CONFIG_COMMAND))
     assert result.exit_code == 2
     assert str(config) in result.output
 
     (config_home / 'config.yaml').write_text(content)
-    result = CliRunner().invoke(CLI, ('version',))
+    result = CliRunner().invoke(CLI, _CONFIG_COMMAND)
     assert result.exit_code == 2
+
+
+@pytest.mark.parametrize('arguments', (
+    ('version',), ('help',), ('--help',), ('rom', '--help'), ('rom', 'help', 'info'), ('rom', 'info', '--help'),
+    ('rom', '--', 'info', '--help'), ('config', 'setup', '--help'),
+))
+def test_config_not_loaded(arguments: tuple[str, ...], configs: list[object], config_home: Path) -> None:
+    '''Commands that do not use the configuration, and help, MUST NOT load it, so that they work when it is invalid.'''
+    (config_home / 'config.yaml').write_text('version: [0\n')
+    result = CliRunner().invoke(CLI, arguments)
+    assert result.exit_code == 0, result.output
+    assert configs == []
+
+    (config_home / 'config.yaml').write_text('version: 0\nlogging:\n  level: info\n')
+    result = CliRunner().invoke(CLI, arguments)
+    assert result.exit_code == 0, result.output
+    assert configs == []
+
+
+@pytest.mark.parametrize(('arguments', 'message'), (
+    (('config',), 'Missing command'),
+    (('rom',), 'Missing command'),
+    (('rom', 'missing'), "No such command 'missing'"),
+    (('rom', '--'), 'Missing command'),
+))
+def test_config_not_loaded_for_usage_errors(arguments: tuple[str, ...], message: str, config_home: Path) -> None:
+    '''Invocations that do not name a command MUST report the usage error without loading the configuration.'''
+    (config_home / 'config.yaml').write_text('version: [0\n')
+    result = CliRunner().invoke(CLI, arguments)
+    assert result.exit_code == 2
+    assert message in result.output
+    assert 'config.yaml' not in result.output
+
+
+@pytest.mark.parametrize('arguments', (_CONFIG_COMMAND, ('plugins',), ('features',), ('rom', 'format', 'list')))
+def test_config_loaded(arguments: tuple[str, ...], config_home: Path) -> None:
+    '''Commands that use the configuration MUST load it, and MUST be rejected when it is invalid.'''
+    (config_home / 'config.yaml').write_text('version: [0\n')
+    result = CliRunner().invoke(CLI, arguments)
+    assert result.exit_code == 2
+    assert str(config_home / 'config.yaml') in result.output
+
+
+def test_log_file_from_config_directory_not_created(tmp_path: Path, configs: list[object]) -> None:
+    '''Log files from the configuration file whose directory cannot be created MUST be reported naming the setting.'''
+    (tmp_path / 'file').write_text('')
+    (config := tmp_path / 'config.yaml').write_text('version: 0\nlogging:\n  file: file/frit.log\n  level: info\n')
+    result = CliRunner().invoke(CLI, ('-c', str(config), *_CONFIG_COMMAND))
+    assert result.exit_code == 2, result.output
+    assert ("Invalid value for 'logging.file' in the configuration file: Cannot create the directory of log file "
+            f'{tmp_path / "file" / "frit.log"}:') in result.output
+    assert configs == []
 
 
 def test_config_file_missing(tmp_path: Path) -> None:
@@ -412,13 +468,13 @@ def test_readers_from_config(tmp_path: Path) -> None:
     cfg = tmp_path / 'config.yaml'
     cfg.write_text('version: 0\nconcurrency:\n  readers: 3\n')
     try:
-        result = CliRunner().invoke(CLI, ('-c', str(cfg), 'version'))
+        result = CliRunner().invoke(CLI, ('-c', str(cfg), *_CONFIG_COMMAND))
         assert result.exit_code == 0, result.output
         assert get_max_threads() == 3
 
         empty_cfg = tmp_path / 'empty.yaml'
         empty_cfg.write_text('version: 0\n')
-        result = CliRunner().invoke(CLI, ('-c', str(empty_cfg), 'version'))
+        result = CliRunner().invoke(CLI, ('-c', str(empty_cfg), *_CONFIG_COMMAND))
         assert result.exit_code == 0, result.output
         assert get_max_threads() == ConcurrencyConfig().reader_threads
     finally:
@@ -532,7 +588,7 @@ def test_plugins_disabled_at_startup(startup_manager: PluginManager, tmp_path: P
     config = tmp_path / 'config.yaml'
     config.write_text(f'version: 0\nplugins:\n  {_STARTUP_MODULE}: false\n')
 
-    result = CliRunner().invoke(CLI, ('-c', str(config), 'version'))
+    result = CliRunner().invoke(CLI, ('-c', str(config), *_CONFIG_COMMAND))
 
     assert result.exit_code == 0, result.output
     assert startup_manager.modules() == ()
@@ -543,7 +599,7 @@ def test_plugin_failure_at_startup(startup_manager: PluginManager, tmp_path: Pat
     config = tmp_path / 'config.yaml'
     config.write_text('version: 0\nplugins:\n  _frit_test_missing_module: true\n')
 
-    result = CliRunner().invoke(CLI, ('-c', str(config), 'version'))
+    result = CliRunner().invoke(CLI, ('-c', str(config), *_CONFIG_COMMAND))
 
     assert result.exit_code == 2
     assert 'Failed to load plugin module _frit_test_missing_module' in result.output
@@ -566,7 +622,7 @@ def test_wii_plugin_config(startup_manager: PluginManager, monkeypatch: pytest.M
     cfg.write_text('version: 0\nplugins:\n  frit.core.formats:\n    nintendo_wii:\n'
                    '      wii_common_key: 00112233445566778899aabbccddeeff\n')
     try:
-        result = CliRunner().invoke(CLI, ('-c', str(cfg), 'version'))
+        result = CliRunner().invoke(CLI, ('-c', str(cfg), *_CONFIG_COMMAND))
         assert result.exit_code == 0, result.output
         assert configured_key() is None
         startup_manager.load_plugins(PluginKind.ROM)

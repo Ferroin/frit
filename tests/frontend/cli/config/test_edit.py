@@ -386,6 +386,15 @@ def test_edit_invalid_file(tmp_path: Path) -> None:
     assert yaml.safe_load(path.read_text()) == {'version': 0, 'dats': 'x'}
 
 
+def test_edit_invalid_config_file(tmp_path: Path) -> None:
+    '''Invalid files given with `--config-file` MUST be opened, so that they can be fixed.'''
+    (path := tmp_path / 'config.yaml').write_text('version: 0\ndats: [1]\n')
+    result = _run(None, TOP['dats'], 'x', 's', 'q', args=('-c', str(path)))
+    assert result.exit_code == 0, result.output
+    assert 'The configuration is not valid, and must be fixed before it can be saved:\ndats:' in result.output
+    assert yaml.safe_load(path.read_text()) == {'version': 0, 'dats': 'x'}
+
+
 @pytest.mark.parametrize(('answer', 'saved'), (('n', False), ('y', True)))
 def test_edit_conflict(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, answer: str, saved: bool) -> None:
     '''Files changed by something else MUST only be overwritten when confirmed.'''

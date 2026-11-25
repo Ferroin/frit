@@ -204,8 +204,10 @@ def get_config() -> Config:
     '''Return the effective configuration for the current invocation.
 
        This is the loaded configuration with the global options given on
-       the command line applied on top. Commands invoked without the
-       top-level group use the default configuration.'''
+       the command line applied on top. The top-level group only loads the
+       configuration for commands that use it; commands that it does not
+       load the configuration for, and commands invoked without the
+       top-level group, use the default configuration.'''
     ctx = click.get_current_context(silent=True)
     config = None if ctx is None else ctx.meta.get(CONFIG_KEY)
     return Config(version=0) if config is None else cast(Config, config)

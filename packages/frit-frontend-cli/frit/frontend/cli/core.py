@@ -14,7 +14,7 @@ import click
 lazy from rich.console import Console
 
 from frit.config import SizeUnit
-lazy from frit.config import ConfigError, LoggingConfig, load_config, load_plugin_modules
+lazy from frit.config import Config, ConfigError, LoggingConfig, load_config, load_plugin_modules
 lazy from frit.core.threads import set_max_threads
 
 from ._group import Group
@@ -27,6 +27,10 @@ if TYPE_CHECKING:
 _MCP_COMMAND: Final = 'mcp'
 _MCP_INVOCATION_KEY: Final = 'frit.frontend.cli.mcp_invocation'
 _QUIET_INVOCATION_KEY: Final = 'frit.frontend.cli.quiet_invocation'
+_CONFIG_INVOCATION_KEY: Final = 'frit.frontend.cli.config_invocation'
+
+#: Paths of the commands that do not use the configuration, so that it is not loaded when they are invoked.
+_CONFIG_FREE_COMMANDS: Final = frozenset({('config', 'setup'), ('version',)})
 
 
 class _RootGroup(Group):
@@ -41,18 +45,25 @@ class _RootGroup(Group):
     def resolve_command(self: Self, ctx: click.Context, args: list[str]) -> tuple[str | None, click.Command | None, list[str]]:
         # Click invokes the root callback before parsing subcommand options.
         name, command, remaining = super().resolve_command(ctx, args)
-        ctx.meta[_QUIET_INVOCATION_KEY] = self._quiet_status(ctx, name, command, remaining)
+        path, leaf, leaf_args = self._resolve_path(ctx, name, command, remaining)
+        option_args = leaf_args[:leaf_args.index('--')] if '--' in leaf_args else leaf_args
+        help_requested = 'help' in path or '--help' in path or '--help' in option_args
+        ctx.meta[_QUIET_INVOCATION_KEY] = (
+            help_requested or path in (('version',), ('rom', 'fs', 'cat')) or '--quiet' in option_args
+        )
+        # Help and incomplete or unknown command paths only show help or report a usage error.
+        ctx.meta[_CONFIG_INVOCATION_KEY] = not (
+            help_requested or leaf is None or isinstance(leaf, click.Group) or path in _CONFIG_FREE_COMMANDS
+        )
         return name, command, remaining
 
-    def _quiet_status(
-        self: Self, ctx: click.Context, name: str | None, command: click.Command | None, args: list[str],
-    ) -> bool:
-        if name in ('help', 'version'):
-            return True
+    @staticmethod
+    def _resolve_path(
+        ctx: click.Context, name: str | None, command: click.Command | None, args: list[str],
+    ) -> tuple[tuple[str | None, ...], click.Command | None, list[str]]:
+        '''Return the path of names of the invoked command, the command, and the arguments that follow its name.
 
-        if not {'help', 'cat', '--help', '--quiet'}.intersection(args):
-            return False
-
+           The path ends with the first name that does not name a command of a group, with the command as `None`.'''
         path: tuple[str | None, ...] = (name,)
         while isinstance(command, Group) and args:
             if args[0] == '--':
@@ -61,68 +72,70 @@ class _RootGroup(Group):
                     break
 
             part = args[0]
-            if part in ('help', '--help') or (path == ('rom', 'fs') and part == 'cat'):
-                return True
             command = command.get_command(ctx, part)
             path += (part,)
             args = args[1:]
 
-        option_args = args[:args.index('--')] if '--' in args else args
-        return '--help' in option_args or '--quiet' in option_args
+        return path, command, args
 
 
-def config_cb(ctx: click.Context, param: click.Parameter, value: Path | None) -> None:
-    '''Load the configuration file and use it to supply the default values of the other global options.
+def _load_config(ctx: click.Context, path: Path | None) -> Config:
+    '''Load the configuration file at `path`, or the one found by searching if `path` is `None`.
 
-    The `--config-file` option is eager, so this runs before the other options are processed. Options given on the
-    command line still take precedence over the defaults supplied here.
-    '''
-    if ctx.meta.get(_MCP_INVOCATION_KEY):
-        return
-
+       Errors are reported as a problem with the `--config-file` option.'''
     try:
-        config = load_config(value)
+        return load_config(path)
     except ConfigError as e:
+        param = next(x for x in ctx.command.params if x.name == 'config_file')
         raise click.BadParameter(str(e), ctx=ctx, param=param) from e
 
-    set_max_threads(config.concurrency.reader_threads)
-    ctx.meta[CONFIG_KEY] = config
-    ctx.meta[CONFIG_FILE_KEY] = value
-    ctx.default_map = {
-        **(ctx.default_map or {}),
-        'log_file': config.logging.file,
-        'log_level': config.logging.level,
-        'units': config.cli.units,
-    }
 
-
-def _log_file_error(ctx: click.Context, message: str) -> click.BadParameter:
+def _log_file_error(ctx: click.Context, message: str, *, from_config: bool) -> click.BadParameter:
     '''Return the error reporting a problem with the log file, attributed to where the log file was specified.'''
-    from_config = ctx.get_parameter_source('log_file') is click.core.ParameterSource.DEFAULT_MAP
     return click.BadParameter(message, ctx=ctx, param_hint="'logging.file' in the configuration file" if from_config else "'--log-file'")
 
 
 def cb(
     ctx: click.Context,
+    config_file: Path | None,
     log_file: Path | None,
     log_level: str | int,
     output_format: str,
     units: SizeUnit,
 ) -> None:
+    '''Apply the global options, and load the configuration if the invoked command uses it.
+
+       The configuration is only loaded for commands that use it, so that help, `version`, and the commands that handle
+       configuration files themselves work without one, and even when it is invalid. When it is loaded, it supplies
+       the values of the logging and units options that are not given on the command line, the thread limit is set
+       from it, and the plugin modules it selects are loaded.
+    '''
     if ctx.meta.get(_MCP_INVOCATION_KEY):
         return
 
     ctx.meta[OUTPUT_FORMAT_KEY] = OutputFormat(output_format)
-    # Log file paths from the command line are made absolute, so that dumped configurations do not resolve them
-    # against the directory containing the configuration file when they are loaded.
-    config = ctx.meta[CONFIG_KEY]
-    ctx.meta[CONFIG_KEY] = config.model_copy(update={
-        'logging': LoggingConfig.model_validate({
-            'file': None if log_file is None else log_file.absolute(),
-            'level': log_level,
-        }),
-        'cli': config.cli.model_copy(update={'units': units}),
-    })
+    ctx.meta[CONFIG_FILE_KEY] = config_file
+    config = _load_config(ctx, config_file) if ctx.meta.get(_CONFIG_INVOCATION_KEY) else None
+    log_file_from_config = False
+
+    if config is not None:
+        def given(name: str) -> bool:
+            return ctx.get_parameter_source(name) is not click.core.ParameterSource.DEFAULT
+
+        log_file_from_config = not given('log_file')
+        log_file = config.logging.file if log_file_from_config else log_file
+        log_level = log_level if given('log_level') else config.logging.level
+        units = units if given('units') else config.cli.units
+        set_max_threads(config.concurrency.reader_threads)
+        # Log file paths from the command line are made absolute, so that dumped configurations do not resolve them
+        # against the directory containing the configuration file when they are loaded.
+        ctx.meta[CONFIG_KEY] = config.model_copy(update={
+            'logging': LoggingConfig.model_validate({
+                'file': None if log_file is None else log_file.absolute(),
+                'level': log_level,
+            }),
+            'cli': config.cli.model_copy(update={'units': units}),
+        })
 
     if log_level != 'NONE':
         handlers: dict[str, dict[str, object]] = {
@@ -140,7 +153,9 @@ def cb(
             try:
                 log_file.parent.mkdir(parents=True, exist_ok=True)
             except OSError as e:
-                raise _log_file_error(ctx, f'Cannot create the directory of log file {log_file}: {e}') from e
+                raise _log_file_error(
+                    ctx, f'Cannot create the directory of log file {log_file}: {e}', from_config=log_file_from_config,
+                ) from e
 
             handlers['file'] = {
                 'class': 'logging.FileHandler',
@@ -173,9 +188,9 @@ def cb(
             # a ValueError caused by the original error.
             if log_file is None or not isinstance(e.__cause__, OSError):
                 raise
-            raise _log_file_error(ctx, f'Cannot open log file {log_file}: {e.__cause__}') from e
+            raise _log_file_error(ctx, f'Cannot open log file {log_file}: {e.__cause__}', from_config=log_file_from_config) from e
 
-    if ctx.invoked_subcommand == 'plugins':
+    if config is None or ctx.invoked_subcommand == 'plugins':
         return
 
     # Plugins are loaded once logging is configured, so that messages from loading them are handled, and before the
@@ -217,9 +232,6 @@ CLI: Final = _RootGroup(
                 path_type=Path,
             ),
             default=None,
-            is_eager=True,
-            expose_value=False,
-            callback=config_cb,
             help='Specify a configuration file to use instead of searching the user configuration directory for one.',
         ),
         click.Option(
