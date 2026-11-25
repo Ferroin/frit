@@ -145,29 +145,21 @@ class _MatchIndex(ABC):
     def name_entries(self: Self, name: str, /) -> Sequence[int]:
         '''Return the indexes of the entries with the given casefolded name, or files with it, without extensions.'''
 
-    def candidates(self: Self, subject: MatchSubject, minimum: MatchKind) -> frozenset[int]:
-        '''Return the indexes of the entries that ROMDatabase.match_subject() may match `subject` against.
-
-           These are the entries that one of the lookups done when matching
-           finds, so matching only needs to read these entries.'''
-        ret: set[int] = set()
-
+    def hash_keys(self: Self, subject: MatchSubject, /) -> Iterator[tuple[str, str]]:
+        '''Yield lookup keys for hashes and identifiers supported by the index.'''
         for view in subject.views:
-            if not self.unsized and not self.has_size(view.size):
-                continue
-
-            for name in FILE_HASHES:
-                if name in self.hash_names:
-                    ret.update(e for e, _ in self.locations(name, view.hashes[name]))
+            if self.unsized or self.has_size(view.size):
+                for name in FILE_HASHES:
+                    if name in self.hash_names:
+                        yield name, view.hashes[name]
 
         for name in IDENTIFIERS:
-            if name not in self.hash_names:
-                continue
+            if name in self.hash_names and (value := subject.identifier(name)) is not None:
+                yield name, value.lower()
 
-            value = subject.identifier(name)
-
-            if value is not None:
-                ret.update(e for e, _ in self.locations(name, value.lower()))
+    def candidates(self: Self, subject: MatchSubject, minimum: MatchKind) -> frozenset[int]:
+        '''Return the entry indexes that matching may request for `subject`.'''
+        ret = {e for name, value in self.hash_keys(subject) for e, _ in self.locations(name, value)}
 
         if subject.serial is not None:
             ret.update(self.serial_entries(subject.serial.casefold()))
@@ -327,6 +319,15 @@ class ROMDatabase(ROMMatcher, ObjectInfo, Sequence[DatabaseEntry], ABC):
            Matches are returned strongest first, and in the order of the
            entries when equally strong.'''
         return self._match_entries(subject, minimum, self._index, self._entry)
+
+    def match_subjects(
+        self: Self, subjects: Sequence[MatchSubject], /, *, minimum: MatchKind = MatchKind.IDENTIFIER,
+    ) -> tuple[tuple[DatabaseMatch, ...], ...]:
+        '''Match a batch of prepared ROMs, returning a match tuple for each subject in input order.
+
+           The results for each subject follow match_subject(). Callers
+           processing large collections should pass bounded batches.'''
+        return tuple(self.match_subject(subject, minimum=minimum) for subject in subjects)
 
     def _entry(self: Self, index: int, /) -> DatabaseEntry:
         '''Return the entry at a nonnegative index, as used for matching.'''

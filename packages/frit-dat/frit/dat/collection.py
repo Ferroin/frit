@@ -277,6 +277,18 @@ class DatabaseCollection(ROMMatcher, ObjectInfo, Sequence['ROMDatabase']):
         matches = [match for database in self.__databases for match in database.match_subject(subject, minimum=minimum)]
         return tuple(sorted(matches, key=lambda match: -match.kind))
 
+    def match_subjects(
+        self: Self, subjects: Sequence[MatchSubject], /, *, minimum: MatchKind = MatchKind.IDENTIFIER,
+    ) -> tuple[tuple[DatabaseMatch, ...], ...]:
+        '''Match a bounded batch against every database and return one result per subject in input order.
+
+           Each subject's matches have the ordering described for match_subject().'''
+        matches: list[list[DatabaseMatch]] = [[] for _ in subjects]
+        for database in self.__databases:
+            for combined, result in zip(matches, database.match_subjects(subjects, minimum=minimum), strict=True):
+                combined.extend(result)
+        return tuple(tuple(sorted(result, key=lambda match: -match.kind)) for result in matches)
+
     @property
     def info(self: Self) -> InfoDict:
         return {

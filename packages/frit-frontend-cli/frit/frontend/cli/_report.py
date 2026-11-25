@@ -17,6 +17,7 @@ lazy import sys
 
 lazy from collections import deque
 lazy from concurrent.futures import FIRST_COMPLETED, wait
+lazy from functools import partial
 
 import click
 
@@ -50,6 +51,7 @@ REPORT_FORMAT_OPTION: Final = click.option(
 )
 
 type Row = tuple[str | int | bool | None, ...]
+type ScanRequest = tuple[Path, str | None]
 
 
 class Describe[T](Protocol):
@@ -389,19 +391,27 @@ class _FormatChooser:
         return chosen
 
 
+def _scan_requests[T](scan: Scan[T], requests: tuple[ScanRequest, ...], /) -> tuple[ScanResult[T], ...]:
+    return tuple(scan(path, chosen=chosen) for path, chosen in requests)
+
+
 def run_scan[T](
     root: Path,
-    scan: Scan[T],
+    scan: Scan[T] | None,
     executor: Executor | None,
     *,
     description: str = 'Scanning paths',
     max_pending: int = 16,
+    scan_batch: Callable[[tuple[ScanRequest, ...]], tuple[ScanResult[T], ...]] | None = None,
+    batch_size: int = 1,
 ) -> ScanReport[T]:
     '''Scan the paths under a directory with `scan`, starting with the directory itself.
 
        If `executor` is given, the paths are scanned as tasks of it, so
        `scan` MUST be picklable if it is a process pool, and at most
-       `max_pending` tasks are submitted at once. When human
+       `max_pending` tasks are submitted at once. A caller may supply
+       `scan_batch` in place of `scan` to receive up to `batch_size`
+       requests per task and return results in the same order. When human
        output is written to a terminal, the progress of the scan is
        shown as described for _scan_progress().
 
@@ -409,6 +419,11 @@ def run_scan[T](
        ScanResult.tied, the format to use is chosen as described for
        _FormatChooser.choose(), and the path is scanned again with it. If
        none can be chosen, the path is counted as an error.'''
+    if batch_size < 1 or (executor is not None and max_pending < 1):
+        raise ValueError('Scan batch size and pending task limit must be positive')
+    if scan_batch is None:
+        assert scan is not None
+        scan_batch = partial(_scan_requests, scan)
     report: ScanReport[T] = ScanReport()
 
     with _scan_progress(description) as display:
@@ -431,39 +446,36 @@ def run_scan[T](
             display.advance(len(children))
             return children, None
 
-        queue: deque[tuple[Path, str | None]] = deque(((root, None),))
+        queue: deque[ScanRequest] = deque(((root, None),))
+
+        def take_batch(slots: int = 1) -> tuple[ScanRequest, ...]:
+            # Keep workers supplied even when a directory has fewer paths than a full batch per slot.
+            count = min(batch_size, (len(queue) + slots - 1) // slots)
+            return tuple(queue.popleft() for _ in range(count))
+
+        def record_batch(requests: tuple[ScanRequest, ...], results: tuple[ScanResult[T], ...]) -> None:
+            for (path, _), result in zip(requests, results, strict=True):
+                children, chosen = record(path, result)
+                if chosen is not None:
+                    queue.appendleft((path, chosen))
+                queue.extend((child, None) for child in children)
 
         if executor is None:
             while queue:
-                path, chosen = queue.popleft()
-                children, chosen = record(path, scan(path, chosen=chosen))
-
-                if chosen is not None:
-                    queue.appendleft((path, chosen))
-
-                queue.extend((child, None) for child in children)
+                requests = take_batch()
+                record_batch(requests, scan_batch(requests))
         else:
-            if max_pending < 1:
-                raise ValueError('max_pending must be positive')
-
-            futures: dict[Future[ScanResult[T]], Path] = {}
+            futures: dict[Future[tuple[ScanResult[T], ...]], tuple[ScanRequest, ...]] = {}
 
             try:
                 while queue or futures:
                     while queue and len(futures) < max_pending:
-                        path, chosen = queue.popleft()
-                        futures[executor.submit(scan, path, chosen=chosen)] = path
+                        requests = take_batch(max_pending - len(futures))
+                        futures[executor.submit(scan_batch, requests)] = requests
 
                     done, _ = wait(futures, return_when=FIRST_COMPLETED)
-
                     for future in done:
-                        path = futures.pop(future)
-                        children, chosen = record(path, future.result())
-
-                        if chosen is not None:
-                            queue.appendleft((path, chosen))
-
-                        queue.extend((child, None) for child in children)
+                        record_batch(futures.pop(future), future.result())
             finally:
                 for future in futures:
                     future.cancel()

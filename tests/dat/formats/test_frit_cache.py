@@ -361,6 +361,38 @@ def test_disk_cache_inline_chunks(
     connect.assert_not_called()
 
 
+@pytest.mark.parametrize('inline', (False, True))
+def test_match_subjects_batches_queries_and_chunks(
+    test_format: type[FileDatabase], get_test_data: Callable[[str], Path], tmp_path: Path, small_chunks: int,
+    inline: bool, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''Bulk matching MUST preserve scalar results while sharing queries and candidate chunks.'''
+    import sqlite3
+
+    rom, data = _rom(get_test_data, tmp_path)
+    database = _database(test_format, tmp_path, data)
+    header = write_cache(database, tmp_path / 'cache', inline_chunks=inline)
+    subjects = (MatchSubject(rom), MatchSubject(rom), MatchSubject(rom))
+    expected = tuple(_summary(database.match_subject(subject, minimum=MatchKind.NAME)) for subject in subjects)
+    statements: list[str] = []
+
+    connect = sqlite3.connect
+
+    def traced(path: str, *, uri: bool, check_same_thread: bool) -> sqlite3.Connection:
+        db = connect(path, uri=uri, check_same_thread=check_same_thread)
+        db.set_trace_callback(statements.append)
+        return db
+
+    monkeypatch.setattr(sqlite3, 'connect', traced)
+    cache = DATCache(header, mem_entries=1)
+    assert cache.match_subjects(()) == ()
+    matches = cache.match_subjects(subjects, minimum=MatchKind.NAME)
+    assert tuple(_summary(result) for result in matches) == expected
+    assert sum('SELECT wanted.ord' in query for query in statements) == 1
+    assert sum('FROM chunks' in query for query in statements) == int(inline)
+    assert all(match.database is cache for result in matches for match in result)
+
+
 def test_match_size_prefilter(
     test_format: type[FileDatabase], get_test_data: Callable[[str], Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:

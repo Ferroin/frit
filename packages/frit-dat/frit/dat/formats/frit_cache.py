@@ -43,6 +43,7 @@ lazy import weakref
 
 lazy from base64 import b64decode, b64encode
 lazy from compression import zstd
+lazy from itertools import batched
 lazy from pathlib import Path
 
 from frit.dat.base import FileDatabase, _DatabaseIndex, _MatchIndex
@@ -88,6 +89,8 @@ _TAG_SET: Final = '$set'
 _TAG_MAP: Final = '$map'
 _MAX_HEADER_SIZES: Final = 512
 _MAX_IDLE_INDEXES: Final = 64
+_LOOKUP_BATCH_SIZE: Final = 128
+_CHUNK_BATCH_SIZE: Final = 8
 
 type _MatchSummary = tuple[frozenset[int] | range, bool, bool]
 
@@ -405,6 +408,63 @@ class _SQLiteIndex(_MatchIndex):
             raise InvalidFormat(f'Missing or invalid DAT cache chunk {number}')
         return row[0]
 
+    def chunks(self: Self, numbers: Sequence[int], /) -> dict[int, bytes]:
+        '''Read a bounded group of compressed inline chunks.'''
+        chunks = dict(self.__select('SELECT id, data FROM chunks WHERE id IN ({})', numbers))
+        for number in numbers:
+            if not isinstance(chunks.get(number), bytes):
+                raise InvalidFormat(f'Missing or invalid DAT cache chunk {number}')
+        return chunks
+
+    def __select(
+        self: Self, query: str, values: Sequence[int | str], /,
+    ) -> sqlite3.Cursor:
+        # Callers provide fixed SQL. Only the count of bound parameters is interpolated.
+        return self.__db.execute(query.format(','.join('?' for _ in values)), values)
+
+    def prefetch(self: Self, subjects: Sequence[MatchSubject], minimum: MatchKind, /) -> None:
+        '''Populate the scalar lookup caches for a batch, including misses.'''
+        if not self.unsized:
+            sizes = {view.size for subject in subjects for view in subject.views}
+            for size_group in batched(sizes, _LOOKUP_BATCH_SIZE):
+                found = set(_column(self.__select('SELECT size FROM sizes WHERE size IN ({})', size_group)))
+                self.__sizes.update((size, size in found) for size in size_group)
+
+        keys = dict.fromkeys(key for subject in subjects for key in self.hash_keys(subject))
+        for group in batched(keys, _LOOKUP_BATCH_SIZE):
+            # The request ordinals map rows back to their original Python keys,
+            # which may encode as SQLite TEXT or BLOB values.
+            values = tuple(value for i, (name, digest) in enumerate(group) for value in (i, self.__hash_ids[name], _index_value(digest)))
+            placeholders = ','.join('(?,?,?)' for _ in group)
+            query = (
+                'WITH wanted(ord, name, value) AS (VALUES {}) '
+                'SELECT wanted.ord, hashes.entry, hashes.item FROM wanted '
+                'CROSS JOIN hashes ON hashes.name = wanted.name AND hashes.value = wanted.value '
+                'ORDER BY wanted.ord, hashes.entry, hashes.item'
+            )
+            hits: list[list[tuple[int, int]]] = [[] for _ in group]
+            for i, entry, item in self.__db.execute(query.format(placeholders), values):
+                hits[i].append((entry, item))
+            self.__locations.update((key, tuple(rows)) for key, rows in zip(group, hits, strict=True))
+
+        serials = {serial.casefold() for subject in subjects if (serial := subject.serial) is not None}
+        self.__prefetch_entries(
+            serials, self.__serials, 'SELECT serial, entry FROM serials WHERE serial IN ({}) ORDER BY serial, entry',
+        )
+
+        if minimum <= MatchKind.NAME:
+            names = {subject.rom.path.stem.casefold() for subject in subjects}
+            self.__prefetch_entries(
+                names, self.__names, 'SELECT name, entry FROM names WHERE name IN ({}) ORDER BY name, entry',
+            )
+
+    def __prefetch_entries(self: Self, keys: set[str], cache: dict[str, tuple[int, ...]], query: str, /) -> None:
+        for group in batched(keys, _LOOKUP_BATCH_SIZE):
+            entries: dict[str, list[int]] = {key: [] for key in group}
+            for key, entry in self.__select(query, group):
+                entries[key].append(entry)
+            cache.update((key, tuple(rows)) for key, rows in entries.items())
+
     def reset(self: Self) -> None:
         '''Discard lookups for the finished match before returning this connection to the pool.'''
         self.__sizes.clear()
@@ -652,9 +712,11 @@ class DATCache(
         with self._open_index() as reader:
             return reader.chunk(number)
 
-    def __load_chunk(self: Self, number: int, index: _SQLiteIndex | None = None) -> tuple[DatabaseEntry, ...]:
+    def __load_chunk(
+        self: Self, number: int, index: _SQLiteIndex | None = None, compressed: bytes | None = None,
+    ) -> tuple[DatabaseEntry, ...]:
         try:
-            data = json.loads(zstd.decompress(self.__read_chunk(number, index)))
+            data = json.loads(zstd.decompress(self.__read_chunk(number, index) if compressed is None else compressed))
         except (zstd.ZstdError, ValueError) as exc:
             raise InvalidFormat(f'{self.path.parent / chunk_name(number)} is not a valid {FORMAT} chunk: {exc}') from exc
         expected = min(self.chunk_size, len(self) - number * self.chunk_size)
@@ -779,20 +841,53 @@ class DATCache(
             return ()
 
         with self._open_index() as index:
-            candidates = index.candidates(subject, minimum)
-            by_chunk: dict[int, list[int]] = {}
-
-            for e in candidates:
-                by_chunk.setdefault(e // self.chunk_size, []).append(e)
-
-            order = sorted(by_chunk, key=lambda n: (n not in self.__chunks, n))
-            found: dict[int, DatabaseEntry] = {}
-
-            for number in order:
-                chunk = self.__chunk(number, index)
-                found.update((e, chunk[e % self.chunk_size]) for e in by_chunk[number])
-
+            found = self.__candidate_entries(index.candidates(subject, minimum), index)
             return self._match_entries(subject, minimum, index, found.__getitem__)
+
+    def match_subjects(
+        self: Self, subjects: Sequence[MatchSubject], /, *, minimum: MatchKind = MatchKind.IDENTIFIER,
+    ) -> tuple[tuple[DatabaseMatch, ...], ...]:
+        '''Match prepared ROMs, sharing index queries and candidate chunks across the batch.'''
+        if len(subjects) < 2:
+            return super().match_subjects(subjects, minimum=minimum)
+
+        positions = [
+            i for i, subject in enumerate(subjects)
+            if self.__index_token is None or self._can_match(subject, minimum)
+        ]
+        matches: list[tuple[DatabaseMatch, ...]] = [()] * len(subjects)
+        if positions:
+            with self._open_index() as index:
+                active = tuple(subjects[i] for i in positions)
+                index.prefetch(active, minimum)
+                candidates = frozenset().union(*(index.candidates(subject, minimum) for subject in active))
+                found = self.__candidate_entries(candidates, index, batch=True)
+                for i, subject in zip(positions, active, strict=True):
+                    matches[i] = self._match_entries(subject, minimum, index, found.__getitem__)
+        return tuple(matches)
+
+    def __candidate_entries(
+        self: Self, candidates: frozenset[int], index: _SQLiteIndex, /, *, batch: bool = False,
+    ) -> dict[int, DatabaseEntry]:
+        by_chunk: dict[int, list[int]] = {}
+        for entry in candidates:
+            by_chunk.setdefault(entry // self.chunk_size, []).append(entry)
+
+        found: dict[int, DatabaseEntry] = {}
+        missing = []
+        for number in sorted(by_chunk, key=lambda n: (n not in self.__chunks, n)):
+            if number not in self.__chunks and batch and self.__inline_chunks:
+                missing.append(number)
+                continue
+            chunk = self.__chunk(number, index)
+            found.update((entry, chunk[entry % self.chunk_size]) for entry in by_chunk[number])
+
+        for numbers in batched(missing, _CHUNK_BATCH_SIZE):
+            compressed = index.chunks(numbers)
+            for number in numbers:
+                chunk = self.__chunks.get(number, lambda: self.__load_chunk(number, index, compressed[number]))
+                found.update((entry, chunk[entry % self.chunk_size]) for entry in by_chunk[number])
+        return found
 
     @property
     def info(self: Self) -> InfoDict:

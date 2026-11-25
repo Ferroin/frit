@@ -7,6 +7,7 @@ import csv
 import json
 import os
 
+from pathlib import Path
 from typing import TYPE_CHECKING, cast
 lazy import hashlib
 lazy import zlib
@@ -30,9 +31,10 @@ lazy from frit.frontend.cli.core import CLI
 lazy from frit.frontend.cli.util import ExitStatus
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-    from pathlib import Path
+    from collections.abc import Callable, Sequence
     from typing import Any, Final
+
+    from frit.dat.match import DatabaseMatch, MatchKind, MatchSubject
 
 FLAGS: Final = ('bios', 'retail', 'unlicensed', 'debug', 'demo', 'beta', 'sample', 'prototype', 'program', 'aftermarket', 'homebrew', 'bad')
 NO_FLAGS: Final = dict.fromkeys(FLAGS, 'False')
@@ -312,6 +314,41 @@ def test_errors(workers: int, library: tuple[Path, Path], tmp_path: Path, monkey
     assert _summary(_invoke(str(dats), str(roms), str(output))) == (1, 1, 0, 1)
     assert [row['path'] for row in _read_csv(output)] == ['game.nes', 'game.nes']
     assert messages == [f'Failed to process {roms / "sub" / "copy.nes"}: broken']
+
+
+def test_error_during_batch_match(
+    workers: int, library: tuple[Path, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''A failure during batch matching MUST be reported for its ROM without losing its siblings.'''
+    dats, roms = library
+    broken = roms / 'broken.nes'
+    broken.write_bytes((roms / 'game.nes').read_bytes())
+    original = DatabaseCollection.match_subject
+    sizes: list[int] = []
+
+    def match(self: DatabaseCollection, subject: MatchSubject, /, *, minimum: MatchKind) -> tuple[DatabaseMatch, ...]:
+        if subject.rom.path == broken:
+            raise FRITException('broken hash')
+        return original(self, subject, minimum=minimum)
+
+    original_batch = DatabaseCollection.match_subjects
+
+    def batch(self: DatabaseCollection, subjects: Sequence[MatchSubject], /, *, minimum: MatchKind) -> tuple[tuple[DatabaseMatch, ...], ...]:
+        sizes.append(len(subjects))
+        if any(subject.rom.path == broken for subject in subjects):
+            raise FRITException('broken hash')
+        return original_batch(self, subjects, minimum=minimum)
+
+    messages: list[str] = []
+    monkeypatch.setattr(DatabaseCollection, 'match_subject', match)
+    monkeypatch.setattr(DatabaseCollection, 'match_subjects', batch)
+    monkeypatch.setattr(shared_module, 'log_message', lambda log, level, msg: messages.append(msg))
+    output = tmp_path / 'report.csv'
+
+    assert _summary(_invoke(str(dats), str(roms), str(output))) == (2, 1, 0, 1)
+    assert 2 in sizes
+    assert {row['path'] for row in _read_csv(output)} == {'game.nes', str(Path('sub') / 'copy.nes')}
+    assert messages == [f'Failed to process {broken}: broken hash']
 
 
 def test_existing_output(workers: int, library: tuple[Path, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -21,10 +21,11 @@ lazy from frit.dat.collection import DatabaseCollection
 lazy from frit.dat.diskcache import DiskCache
 lazy from frit.dat.flags import entry_flags
 lazy from frit.dat.lru import LRUCache
+lazy from frit.dat.match import MatchSubject
 lazy from frit.dat.registry import DATABASE_REGISTRY
 
 from .util import DAT_ID_TYPE, EXCLUDE_DAT_FORMATS, dat_disk_cache
-from .._report import REPORT_FORMAT_OPTION, ScanOptions, load_rom, report_output, run_scan, scan_path, write_report
+from .._report import REPORT_FORMAT_OPTION, ScanOptions, ScanResult, load_rom, report_output, run_scan, scan_path, write_report
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..patch.util import EXCLUDE_PATCH_FORMATS
 from ..rom.util import EXCLUDE_ROM_FORMATS
@@ -37,11 +38,13 @@ if TYPE_CHECKING:
 
     from frit.core.rom.base import ROM
     from frit.dat.base import FileDatabase
+    from frit.dat.match import DatabaseMatch
     from frit.dat.types import DatabaseEntry
 
-    from .._report import Row
+    from .._report import Row, ScanRequest
 
 _LOGGER: Final = logging.getLogger(__name__)
+_BATCH_SIZE: Final = 8
 
 #: Names of the columns of a CSV report, and of the keys of the ROM objects of YAML and JSON reports, in order.
 COLUMNS: Final = ('dat', 'game', 'status', 'path', *(flag.value for flag in EntryFlag))
@@ -121,36 +124,73 @@ def _row(dat: str, entry: DatabaseEntry, status: str, path: str) -> Row:
     return (dat, entry.name, status, path, *(flag in flags for flag in EntryFlag))
 
 
-def _describe(
-    path: Path,
-    level: FormatMatch,
-    formats: tuple[type[ROM], ...],
+def _scan_batch(
+    requests: tuple[ScanRequest, ...],
+    /,
+    *,
     options: ScanOptions,
     sources: _Sources,
     minimum: MatchKind,
-    collection: DatabaseCollection | None = None,
-    *,
-    chosen: str | None,
-) -> tuple[_Found, ...]:
-    '''Load the ROM at a path and match it against the DATs, returning the strongest matches at least as strong as `minimum`.
+    collection: DatabaseCollection | None,
+) -> tuple[ScanResult[_Found], ...]:
+    '''Load ROMs and match them together in this process, preserving per-path scan errors.'''
+    def prepare(path: Path, level: FormatMatch, formats: tuple[type[ROM], ...], /, *, chosen: str | None) -> tuple[MatchSubject, ...]:
+        return (MatchSubject(load_rom(path, formats, options, chosen=chosen)),)
 
-       The ROM is loaded as described for
-       frit.frontend.cli._report.load_rom(). The DATs are matched from
-       `collection`, or from the collection of this process loaded from
-       `sources` if it is None, as it is in worker processes.'''
-    collection = _worker_collection(sources) if collection is None else collection
-    matches = collection.match(load_rom(path, formats, options, chosen=chosen), minimum=minimum)
-
-    if not matches:
-        return ()
-
-    positions = {id(database): index for index, database in enumerate(collection)}
-    relative = str(path.relative_to(options.root))
-
-    return tuple(
-        ((positions[id(m.database)], m.index), _row(m.database.name, m.entry, m.kind.name, relative))
-        for m in matches if m.kind == matches[0].kind
+    scanned = tuple(
+        scan_path(path, options, FormatMatch.POSSIBLE_MATCH, prepare, chosen=chosen) for path, chosen in requests
     )
+    subjects = tuple(result.items[0] for result in scanned if result.items)
+    positions: dict[int, int] = {}
+
+    def match_batch() -> tuple[tuple[DatabaseMatch, ...] | Exception, ...]:
+        if not subjects:
+            return ()
+        try:
+            databases = _worker_collection(sources) if collection is None else collection
+        except (FRITException, OSError, ValueError) as exc:
+            return (exc,) * len(subjects)
+
+        positions.update((id(database), index) for index, database in enumerate(databases))
+        try:
+            return databases.match_subjects(subjects, minimum=minimum)
+        except (FRITException, OSError, ValueError):
+            # A bad ROM or DAT chunk must not suppress the other results in its batch.
+            matches: list[tuple[DatabaseMatch, ...] | Exception] = []
+            for subject in subjects:
+                try:
+                    matches.append(databases.match_subject(subject, minimum=minimum))
+                except (FRITException, OSError, ValueError) as exc:
+                    matches.append(exc)
+            return tuple(matches)
+
+    matches = iter(match_batch())
+    results: list[ScanResult[_Found]] = []
+    for (path, _), scanned_path in zip(requests, scanned, strict=True):
+        if not scanned_path.items:
+            results.append(ScanResult(
+                ignored=scanned_path.ignored, error=scanned_path.error, tied=scanned_path.tied,
+                children=scanned_path.children, directory=scanned_path.directory,
+            ))
+            continue
+
+        result = next(matches)
+        if isinstance(result, Exception):
+            results.append(ScanResult(error=f'Failed to process {path}: {result}'))
+        elif not result:
+            results.append(ScanResult(ignored=True))
+        else:
+            try:
+                relative = str(path.relative_to(options.root))
+                items = tuple(
+                    ((positions[id(m.database)], m.index), _row(m.database.name, m.entry, m.kind.name, relative))
+                    for m in result if m.kind == result[0].kind
+                )
+            except (FRITException, OSError, ValueError) as exc:
+                results.append(ScanResult(error=f'Failed to process {path}: {exc}'))
+            else:
+                results.append(ScanResult(items=items))
+    return tuple(results)
 
 
 def _missing(collection: DatabaseCollection, found: set[tuple[int, int]]) -> list[Row]:
@@ -300,11 +340,12 @@ def report(
     )
     min_match = min_match.upper()
     minimum = MatchKind.NAME if min_match == MISSING else MatchKind[min_match]
-    describe = functools.partial(
-        _describe, options=options, sources=sources, minimum=minimum, collection=None if executor is not None else collection,
+    scan = functools.partial(
+        _scan_batch, options=options, sources=sources, minimum=minimum, collection=None if executor is not None else collection,
     )
-    scan = functools.partial(scan_path, options=options, minimum=FormatMatch.POSSIBLE_MATCH, describe=describe)
-    result = run_scan(directory, scan, executor, max_pending=max(1, 4 * config.concurrency.worker_processes))
+    result = run_scan(
+        directory, None, executor, scan_batch=scan, batch_size=_BATCH_SIZE, max_pending=max(1, 4 * config.concurrency.worker_processes),
+    )
     rows = [row for _, row in result.items]
     matched = len({row[3] for row in rows})
     missing = _missing(collection, {key for key, _ in result.items}) if min_match == MISSING else []

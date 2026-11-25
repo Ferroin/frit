@@ -182,7 +182,8 @@ def test_scan_path_tied(get_test_data: Callable[[str], Path], tmp_path: Path) ->
 
 @pytest.mark.parametrize('threads', (0, 2))
 @pytest.mark.parametrize('interactive', (False, True))
-def test_run_scan_tied(threads: int, interactive: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize('batch_size', (1, 2))
+def test_run_scan_tied(threads: int, interactive: bool, batch_size: int, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''Paths with tied formats MUST be scanned again with the format chosen once per set, or counted as errors without a terminal.'''
     from concurrent.futures import ThreadPoolExecutor
 
@@ -208,8 +209,15 @@ def test_run_scan_tied(threads: int, interactive: bool, tmp_path: Path, monkeypa
     messages: list[str] = []
     monkeypatch.setattr(report_module, 'log_message', lambda log, level, msg: messages.append(msg))
 
+    def scan_batch(requests: tuple[report_module.ScanRequest, ...]) -> tuple[report_module.ScanResult[tuple[str, str]], ...]:
+        assert len(requests) <= batch_size
+        return tuple(scan(path, chosen=chosen) for path, chosen in requests)
+
     with ThreadPoolExecutor(threads) if threads else nullcontext() as executor:
-        report = report_module.run_scan(tmp_path, scan, executor)
+        if batch_size == 1:
+            report = report_module.run_scan(tmp_path, scan, executor)
+        else:
+            report = report_module.run_scan(tmp_path, None, executor, scan_batch=scan_batch, batch_size=batch_size)
 
     if interactive:
         assert sorted(report.items) == [('a', 'y'), ('b', 'y'), ('c', 'z')]
