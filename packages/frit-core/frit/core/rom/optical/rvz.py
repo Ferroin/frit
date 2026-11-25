@@ -1103,6 +1103,11 @@ class RVZDiscStream:
         self.__regions = regions
         self.__region_starts = [r[0] for r in regions]
 
+    @property
+    def image(self: Self) -> RVZFile:
+        '''The image the stream reconstructs the disc of.'''
+        return self.__rvz
+
     def tell(self: Self) -> int:
         return self.__pos
 

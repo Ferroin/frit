@@ -40,7 +40,7 @@ lazy from ...rom.optical.gcwii import (
     decrypt_wii_sectors,
     standard_disc_size,
 )
-lazy from ...rom.optical.rvz import WII_SECTOR_DATA_SIZE, WII_SECTOR_HEADER_SIZE, WII_SECTOR_SIZE, RVZDiscType, RVZFile, open_image
+lazy from ...rom.optical.rvz import WII_SECTOR_DATA_SIZE, WII_SECTOR_HEADER_SIZE, WII_SECTOR_SIZE, RVZDiscStream, RVZDiscType, RVZFile, open_image
 lazy from ...types.exceptions import FRITException
 lazy from ...types.format import FormatMatch, InvalidFormat
 
@@ -798,7 +798,8 @@ class WiiRVZ(
         return open_image(file.file, wia=False, disc_type=RVZDiscType.WII).open_disc()
 
     def _open_decrypted_partitions(self: Self, opened: FileObjectInfo) -> list[tuple[int, ROBinary]]:
-        image = open_image(opened.file, wia=False, disc_type=RVZDiscType.WII)
+        # The image opened by _load() is reused, as opening it again parses its headers and tables a second time.
+        image = cast(RVZDiscStream, self._disc_file).image
         if image.partitions:
             return _open_rvz_partitions(image, self._partitions)
         return _open_disc_partitions(self._disc_file, self._partitions, wii_keys()[0])
@@ -831,7 +832,7 @@ class WiiWIA(
         return open_image(file.file, wia=True, disc_type=RVZDiscType.WII).open_disc()
 
     def _open_decrypted_partitions(self: Self, opened: FileObjectInfo) -> list[tuple[int, ROBinary]]:
-        return _open_rvz_partitions(open_image(opened.file, wia=True, disc_type=RVZDiscType.WII), self._partitions)
+        return _open_rvz_partitions(cast(RVZDiscStream, self._disc_file).image, self._partitions)
 
 
 def _open_nfs(file: FileObjectInfo) -> NFSFile:

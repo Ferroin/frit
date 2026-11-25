@@ -15,6 +15,8 @@ import pytest
 
 lazy from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
+lazy import frit.core.formats.nintendo.wii as wii_module
+
 lazy from frit.core.file import open_file
 lazy from frit.core.formats.nintendo import NINTENDO_WII, WiiCISO, WiiGCZ, WiiISO, WiiNFS, WiiRVZ, WiiWBFS, WiiWIA
 lazy from frit.core.formats.nintendo._wii_plugin import WiiPlugin, WiiPluginConfig, wii_keys
@@ -41,6 +43,8 @@ lazy from frit.core.rom.optical.rvz import (
     WII_SECTOR_SIZE,
     RVZCompression,
     RVZDiscType,
+    RVZFile,
+    open_image as rvz_open_image,
 )
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.dolphin_images import build_ciso, build_gcz, build_wbfs, build_wia, nfs_block, nfs_header
@@ -658,6 +662,38 @@ def test_wii_wia(tmp_path: Path) -> None:
     gc.write_bytes(build_wia(raw=iso_bytes[:0x60000], iso_file_size=len(iso_bytes)))
     assert WiiWIA.file_match(gc) is FormatMatch.BAD_STRUCTURE
 
+
+
+@pytest.mark.parametrize('wia', (False, True))
+def test_wii_rvz_and_wia_open_image_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, wia: bool) -> None:
+    '''Loading a Wii RVZ or WIA image MUST parse the image once, and read its partitions through the same parsed image.'''
+    iso_bytes, sec0, sec1 = _build_wii_iso()
+
+    if wia:
+        first_sector = (PART_OFFSET + PART_DATA_REL_OFF) // WII_SECTOR_SIZE
+        path = tmp_path / 'game.wia'
+        path.write_bytes(build_wia(
+            disc_type=RVZDiscType.WII, codec=RVZCompression.PURGE, raw=iso_bytes[:first_sector * WII_SECTOR_SIZE],
+            partition=(DUMMY_TITLE_KEY, first_sector, [sec0, sec1], []), iso_file_size=len(iso_bytes),
+        ))
+        fmt: type[WiiDisc] = WiiWIA
+    else:
+        path = tmp_path / 'game.rvz'
+        path.write_bytes(_build_wii_rvz(iso_bytes, sec0, sec1))
+        fmt = WiiRVZ
+
+    opened = []
+    original = rvz_open_image
+
+    def counting_open_image(*args: Any, **kwargs: Any) -> RVZFile:
+        opened.append(original(*args, **kwargs))
+        return opened[-1]
+
+    monkeypatch.setattr(wii_module, 'open_image', counting_open_image)
+    rom = fmt(path)
+    assert len(opened) == 1
+    _check_boot_file(rom)
+    assert len(opened) == 1
 
 NFS_TEST_KEY: Final = bytes(range(0x40, 0x50))
 
