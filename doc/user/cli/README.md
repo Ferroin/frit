@@ -187,9 +187,11 @@ log file are created.
 
 `frit config dump yaml`, `toml`, or `json` prints the effective configuration, including applicable global overrides.
 `frit config check` loads and validates the file given with `--config-file`, or else the file found in the user
-configuration folder. It prints a message on success, including when there is no configuration file. If the file is
-invalid, it reports the problems on stderr and exits with status 14. The configuration file is only loaded by commands
-that use it, so help, `frit version`, and `frit config setup` still work when it is invalid.
+configuration folder, including the [settings of the plugins](../CONFIG.md#plugins) it configures. It prints a message on
+success, including when there is no configuration file. If the file is invalid, it reports the problems on stderr and
+exits with status 14. Configured plugins that their module does not provide are reported as warnings on stderr. The
+configuration file is only loaded by commands that use it, so help, `frit version`, and `frit config setup` still work
+when it is invalid.
 Where offered, `--exclude-rom-formats`, `--exclude-patch-formats`, `--exclude-container-formats`, and
 `--exclude-dat-formats` take comma-separated IDs. They default to the corresponding
 [`exclude-formats`](../CONFIG.md#exclude-formats) lists; `none` clears the list. IDs and aliases are matched ignoring
@@ -273,7 +275,7 @@ Arguments in capitals are values you supply; options are omitted here for readab
 | `dat cache [DATPATH]` | Pre-populate the DAT cache with a DAT file or directory of DAT files (when `frit.dat` is installed). |
 | `dat match [DATPATH] ROMFILE` | Match a ROM against a DAT file or directory of DAT files (when `frit.dat` is installed). |
 | `dat report DATPATH DIRECTORY [REPORTFILE]` | Write a CSV, YAML, or JSON report of the ROMs found under a directory that match DATs (when `frit.dat` is installed). |
-| `config check` | Load and validate the configuration file. |
+| `config check` | Load and validate the configuration file, including its plugin settings. |
 | `config dump yaml` / `toml` / `json` | Print effective configuration in the named format. |
 | `config setup [PATH]` | Edit a configuration file interactively with menus. |
 | `cache stat` | Report the number of entries and total apparent size of each cache (when `frit.dat` is installed). |

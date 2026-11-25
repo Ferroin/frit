@@ -142,24 +142,25 @@ def plugin_state(doc: Document, module: str, plugin_id: str) -> State:
     return _state(get_value(doc, ('plugins', module, plugin_id)))
 
 
-def plugin_errors(doc: Document, modules: Mapping[str, ModuleDescription]) -> list[str]:
+def plugin_errors(doc: Mapping[str, object], modules: Mapping[str, ModuleDescription]) -> list[str]:
     '''Return descriptions of the plugin options in `doc` that the plugins described by `modules` do not accept.
 
-    Plugins that are not provided by their module, and modules that are not described, are not checked, as frit only
-    warns about them.
+    `doc` is a configuration document, or any other mapping whose `plugins` key holds the `plugins` section of a
+    configuration, such as that of a loaded `frit.config.Config`. Plugins that are not provided by their module, and
+    modules that are not described, are not checked, as frit only warns about them.
     '''
     settings = doc.get('plugins')
-    if not isinstance(settings, dict):
+    if not isinstance(settings, Mapping):
         return []
 
     errors = []
     for module, plugins in settings.items():
         description = modules.get(module)
-        if description is None or not isinstance(plugins, dict):
+        if description is None or not isinstance(plugins, Mapping):
             continue
         for plugin_id, values in plugins.items():
             plugin = description.plugins.get(plugin_id)
-            if plugin is None or not isinstance(values, dict):
+            if plugin is None or not isinstance(values, Mapping):
                 continue
             if plugin.config is None:
                 if values:
