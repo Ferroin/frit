@@ -24,11 +24,13 @@ repos:
                 $document | getpath($path) |
                 if type != "object" or keys_unsorted == keys then true
                 else error("\($file): unsorted object keys at \($path | tojson)") end)) and
-              (if $file | test("^tests/(data/builtin-formats|core/file/patch/(bsdiff|rup|vcdiff|vcdiff_secondary|xdelta1)_vectors)\\.json$")
+              (if $file | test("^tests/core/file/patch/(bsdiff|rup|vcdiff|vcdiff_secondary|xdelta1)_vectors\\.json$")
               then true else
                 [[], paths(arrays)] | all(. as $path |
                   $document | getpath($path) |
-                  if type != "array" or any(.[]; type == "array" or type == "object" or type == "null") then true
+                  if $file == "tests/data/builtin-formats.json" and
+                    ($path[1] == "compound" or ($path[1] == "aliases" and ($path | length) == 3)) then true
+                  elif type != "array" or any(.[]; type == "array" or type == "object" or type == "null") then true
                   elif map(tostring) == (map(tostring) | sort) then true
                   else error("\($file): unsorted scalar array at \($path | tojson)") end)
               end))
