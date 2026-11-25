@@ -17,10 +17,12 @@ Relative paths in a configuration file resolve against the directory containing 
 
 Command-line options override configuration values. `frit config dump yaml`, `toml`, or `json` prints the effective
 configuration, including applicable global overrides from the command line.
+`frit config check` loads and validates the configuration file without running any other command.
 `frit config setup` edits a configuration file interactively; see the [CLI guide](cli/README.md#output-and-configuration).
 
 The CLI only loads the configuration file for commands that use it. Help, `frit version`, and `frit config setup` do
-not load it, so they work even when it is invalid, and the configured logging settings do not apply to them.
+not load it, and `frit config check` only validates it, so they work even when it is invalid, and the configured logging
+settings and plugin modules do not apply to them.
 
 Configuration options that are only used by one frontend are kept in a section named after it (`cli` or `mcp`). All
 other options apply to every frontend that uses them.
@@ -230,7 +232,8 @@ A plugin set to a mapping receives it as its configuration, and plugins that are
 module set to `true` or `{}` has all of its plugins loaded without configuration. Plugin modules advertised by installed
 packages are also loaded unless disabled here. Plugin modules are loaded when the configuration is loaded, and the
 frontend exits with a configuration error if a listed module cannot be loaded; failures to load advertised modules that
-are not listed are logged as warnings.
+are not listed are logged as warnings. `frit config check` does not load plugin modules, so it does not report these
+errors.
 
 FRIT's [built-in plugins](PLUGINS.md#built-in-plugins) are configured and disabled in the same way. For example, this
 disables the Sony PlayStation 2 formats and all built-in patch formats:

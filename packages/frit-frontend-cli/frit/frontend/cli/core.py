@@ -30,7 +30,7 @@ _QUIET_INVOCATION_KEY: Final = 'frit.frontend.cli.quiet_invocation'
 _CONFIG_INVOCATION_KEY: Final = 'frit.frontend.cli.config_invocation'
 
 #: Paths of the commands that do not use the configuration, so that it is not loaded when they are invoked.
-_CONFIG_FREE_COMMANDS: Final = frozenset({('config', 'setup'), ('version',)})
+_CONFIG_FREE_COMMANDS: Final = frozenset({('config', 'check'), ('config', 'setup'), ('version',)})
 
 
 class _RootGroup(Group):
