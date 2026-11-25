@@ -267,6 +267,14 @@ def test_null_byte(encoding: str) -> None:
         CUESheet(BytesIO(data), files={}, encoding=encoding)
 
 
+@pytest.mark.parametrize('encoding', ('utf-16', 'utf-32-le'))
+def test_encodings_with_null_bytes(encoding: str) -> None:
+    '''Null bytes are not rejected in encodings that use them to encode ASCII text.'''
+    text = 'FILE x BINARY\nTRACK 01 AUDIO\nINDEX 01 00:00:00\n'
+    image = CUESheet(BytesIO(text.encode(encoding)), files={'x': BytesIO(b'X' * 2352)}, encoding=encoding)
+    assert image.tracks[0].number == 1
+
+
 def test_unsupported_file_type() -> None:
     with pytest.raises(NotImplementedError, match='FLAC'):
         sheet('FILE x FLAC\nTRACK 01 AUDIO\nINDEX 01 00:00:00', {})

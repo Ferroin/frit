@@ -86,6 +86,13 @@ def test_null_byte(encoding: str) -> None:
         GDISheet(BytesIO(b'1\n1 0 4 2352 track01.bin 0\n\0'), files={}, encoding=encoding)
 
 
+@pytest.mark.parametrize('encoding', ('utf-16', 'utf-32-le'))
+def test_encodings_with_null_bytes(encoding: str) -> None:
+    '''Null bytes are not rejected in encodings that use them to encode ASCII text.'''
+    image = GDISheet(BytesIO('1\n1 0 4 2352 track01.bin 0\n'.encode(encoding)), files=files(), encoding=encoding)
+    assert image.tracks[0].read() == b'A' * 4704
+
+
 def test_missing_file() -> None:
     with pytest.raises(KeyError):
         sheet('1\n1 0 4 2352 missing.bin 0\n')

@@ -120,3 +120,11 @@ def test_null_byte(encoding: str) -> None:
     '''Descriptors containing a null byte are rejected before the files they name are resolved.'''
     with pytest.raises(ValueError, match='disc.toc: TOC sheet contains a null byte'):
         TOCSheet(io.BytesIO(b'CD_ROM\nTRACK MODE1\nDATAFILE "data.bin"\n\0'), files={}, name='disc.toc', encoding=encoding)
+
+
+@pytest.mark.parametrize('encoding', ('utf-16', 'utf-32-le'))
+def test_encodings_with_null_bytes(encoding: str) -> None:
+    '''Null bytes are not rejected in encodings that use them to encode ASCII text.'''
+    text = 'CD_ROM\nTRACK MODE1\nDATAFILE "data.bin"\n'
+    sheet = TOCSheet(io.BytesIO(text.encode(encoding)), files={'data.bin': io.BytesIO(bytes(2048))}, encoding=encoding)
+    assert sheet.tracks[0].sector_size == 2048

@@ -7,7 +7,8 @@
    binary streams. Names are resolved verbatim, allowing callers to supply files
    from archives or memory without filesystem access. The caller owns all streams.
    Text defaults to UTF-8 (with an optional BOM); other encodings can be specified.
-   Sheets containing a null byte are rejected before they are decoded.
+   Sheets containing a null byte are rejected before they are decoded, unless
+   the encoding is one, such as UTF-16, that uses null bytes to encode ASCII text.
 
    Track data begins at INDEX 01 and ends at the next track's INDEX 00, or INDEX 01
    when INDEX 00 is absent, within the same FILE. The last track ends at EOF.
@@ -36,6 +37,7 @@ import re
 
 from dataclasses import dataclass, field
 from enum import StrEnum
+from functools import cache
 from typing import TYPE_CHECKING, Final
 
 from ..base import ROMPart
@@ -56,6 +58,26 @@ _HIGH_DENSITY_REMARK: Final = ('HIGH-DENSITY', 'AREA')
 
 # LBA of the start of the high-density area of a GD-ROM.
 HIGH_DENSITY_LBA: Final = 45000
+
+
+@cache
+def _null_free(encoding: str) -> bool:
+    '''Whether `encoding` encodes ASCII text without null bytes, so that a null byte in a text descriptor is not text.
+
+       Encodings such as UTF-16 and UTF-32 use null bytes to encode ASCII text, and are not null-free. The result is
+       cached; concurrent first calls for the same encoding may each work it out, with the same result. Raises
+       LookupError for unknown encodings.'''
+    return b'\0' not in 'A\n'.encode(encoding)
+
+
+def _reject_null_bytes(data: bytes, encoding: str, description: str) -> None:
+    '''Raise ValueError if `data`, a text descriptor of the given description to be decoded using `encoding`,
+       contains a null byte and the encoding is one in which null bytes do not encode ASCII text.
+
+       The check is skipped for other encodings, such as UTF-16, where null bytes may be part of valid text.
+       Raises LookupError for unknown encodings.'''
+    if _null_free(encoding) and b'\0' in data:
+        raise ValueError(f'{description} contains a null byte')
 
 
 class CUETrackType(StrEnum):
@@ -350,8 +372,7 @@ class CUESheet(_Region):
     def __init__(self: Self, file: ROBinary, *, files: Mapping[str, ROBinary], name: str = 'CUE sheet', encoding: str = 'utf-8-sig') -> None:
         super().__init__(file, start=0, size=file.seek(0, 2), name=name)
         data = self.read()
-        if b'\0' in data:
-            raise ValueError('CUE sheet contains a null byte')
+        _reject_null_bytes(data, encoding, 'CUE sheet')
         text = data.decode(encoding)
         self.seek(0)
         groups, self.cd_text_files = _parse(text)

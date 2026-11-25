@@ -6,7 +6,8 @@
    The grammar follows cdrdao's trackdb/TocParser.g. Track data is exposed in the
    sector layouts used by the optical ROM readers, with little-endian PCM for
    audio. The original descriptor and companion files remain available separately.
-   Descriptors containing a null byte are rejected before they are decoded.
+   Descriptors containing a null byte are rejected before they are decoded, unless
+   the encoding is one, such as UTF-16, that uses null bytes to encode ASCII text.
 '''
 
 import re
@@ -16,7 +17,7 @@ from collections import deque
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Final, Self
 
-from .cue import HIGH_DENSITY_LBA, CUETrack, CUETrackType, _Region
+from .cue import HIGH_DENSITY_LBA, CUETrack, CUETrackType, _Region, _reject_null_bytes
 lazy from .base import ConcatenatedROMPart
 lazy from .chd.codec import CD_SUBCODE_SIZE
 lazy from .mds import InterleavedTrack
@@ -420,8 +421,7 @@ class TOCSheet:
         with stream_lock(file):
             file.seek(0)
             data = file.read()
-        if b'\0' in data:
-            raise ValueError(f'{name}: TOC sheet contains a null byte')
+        _reject_null_bytes(data, encoding, f'{name}: TOC sheet')
         text = data.decode(encoding)
         specs, first_number, self.gd_rom = _parse(text)
         tracks = []

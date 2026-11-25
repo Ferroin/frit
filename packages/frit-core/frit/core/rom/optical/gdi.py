@@ -26,14 +26,15 @@
    as in bin/cue images. Unlike MAME, which ignores the offset, the offset is
    applied, as other GD-ROM emulators do; it is zero in images written by
    common tools. Sheets containing a null byte are rejected before they are
-   decoded.
+   decoded, unless the encoding is one, such as UTF-16, that uses null bytes
+   to encode ASCII text.
 '''
 
 import re
 
 from typing import TYPE_CHECKING, Final
 
-lazy from .cue import CUETrack, CUETrackType
+lazy from .cue import CUETrack, CUETrackType, _reject_null_bytes
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -95,8 +96,7 @@ class GDISheet:
     def __init__(self: Self, file: ROBinary, *, files: Mapping[str, ROBinary], name: str = 'GDI sheet', encoding: str = 'utf-8-sig') -> None:
         file.seek(0)
         data = file.read()
-        if b'\0' in data:
-            raise ValueError('GDI sheet contains a null byte')
+        _reject_null_bytes(data, encoding, 'GDI sheet')
         entries = _parse(data.decode(encoding))
         file.seek(0)
         tracks = []
