@@ -6,6 +6,7 @@
 from collections import OrderedDict
 from pathlib import Path
 from types import MappingProxyType
+from typing import Self
 
 import pytest
 
@@ -55,3 +56,39 @@ def test_deepfreeze_nested_types() -> None:
     assert type(inner) is tuple
     assert type(inner[0]) is frozendict
     assert type(inner[0]['b']) is frozenset
+
+
+@pytest.mark.parametrize('v', (
+    (),
+    (1, 'a', (2, frozenset({3}))),
+    frozenset(),
+    frozenset({(1, 2), 'a'}),
+    (Path('/a'), frozendict(a=(1,))),
+))
+def test_deepfreeze_hashable_unchanged(v: object) -> None:
+    '''Tuples and frozensets that can already be hashed MUST be returned unchanged.'''
+    assert deepfreeze(v) is v
+
+
+def test_deepfreeze_unhashable_contents() -> None:
+    '''Tuples and frozensets holding values that cannot be hashed MUST have those values converted.'''
+    assert deepfreeze(((1, [2]), {3})) == ((1, (2,)), frozenset({3}))
+
+    class Unhashable:
+        '''Defining __eq__ without __hash__ makes instances unhashable.'''
+        __slots__ = ()
+
+        def __eq__(self: Self, other: object) -> bool:
+            return self is other
+
+    value = Unhashable()
+    result = deepfreeze((value,))
+    assert type(result) is tuple and result[0] is value
+
+
+def test_deepfreeze_refreeze() -> None:
+    '''Freezing an already frozen value MUST return it unchanged.'''
+    frozen = deepfreeze((Path('/a'), (), {'patches': [Path('/b')], 'autopatch': True}, ((1, 2), None)))
+    assert type(frozen) is tuple
+    assert deepfreeze(frozen) is frozen
+
