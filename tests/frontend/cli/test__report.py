@@ -17,7 +17,8 @@ lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.frontend.cli.util import get_config
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Collection
+    from concurrent.futures import Future
     from pathlib import Path
     from typing import Any
 
@@ -219,6 +220,33 @@ def test_run_scan_tied(threads: int, interactive: bool, tmp_path: Path, monkeypa
         assert prompts == []
         assert report.errors == 3
         assert all('one of them has to be chosen interactively' in message for message in messages)
+
+
+def test_run_scan_bounds_pending(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A wide directory MUST keep the future window bounded and still scan every child.'''
+    from concurrent.futures import ThreadPoolExecutor
+
+    paths = tuple(tmp_path / str(number) for number in range(50))
+
+    def scan(path: Path, *, chosen: str | None = None) -> report_module.ScanResult[str]:
+        if path == tmp_path:
+            return report_module.ScanResult(children=paths)
+        return report_module.ScanResult(items=(path.name,))
+
+    real_wait = report_module.wait
+    observed: list[int] = []
+
+    def wait[T](futures: Collection[Future[T]], **kwargs: Any) -> Any:
+        observed.append(len(futures))
+        return real_wait(futures, **kwargs)
+
+    monkeypatch.setattr(report_module, 'wait', wait)
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        report = report_module.run_scan(tmp_path, scan, executor, max_pending=3)
+
+    assert set(report.items) == {path.name for path in paths}
+    assert max(observed) == 3
+
 
 
 def test_scan_path_weak_tie(tmp_path: Path) -> None:

@@ -389,11 +389,19 @@ class _FormatChooser:
         return chosen
 
 
-def run_scan[T](root: Path, scan: Scan[T], executor: Executor | None, *, description: str = 'Scanning paths') -> ScanReport[T]:
+def run_scan[T](
+    root: Path,
+    scan: Scan[T],
+    executor: Executor | None,
+    *,
+    description: str = 'Scanning paths',
+    max_pending: int = 16,
+) -> ScanReport[T]:
     '''Scan the paths under a directory with `scan`, starting with the directory itself.
 
        If `executor` is given, the paths are scanned as tasks of it, so
-       `scan` MUST be picklable if it is a process pool. When human
+       `scan` MUST be picklable if it is a process pool, and at most
+       `max_pending` tasks are submitted at once. When human
        output is written to a terminal, the progress of the scan is
        shown as described for _scan_progress().
 
@@ -423,9 +431,9 @@ def run_scan[T](root: Path, scan: Scan[T], executor: Executor | None, *, descrip
             display.advance(len(children))
             return children, None
 
-        if executor is None:
-            queue: deque[tuple[Path, str | None]] = deque(((root, None),))
+        queue: deque[tuple[Path, str | None]] = deque(((root, None),))
 
+        if executor is None:
             while queue:
                 path, chosen = queue.popleft()
                 children, chosen = record(path, scan(path, chosen=chosen))
@@ -435,19 +443,30 @@ def run_scan[T](root: Path, scan: Scan[T], executor: Executor | None, *, descrip
 
                 queue.extend((child, None) for child in children)
         else:
-            futures: dict[Future[ScanResult[T]], Path] = {executor.submit(scan, root): root}
+            if max_pending < 1:
+                raise ValueError('max_pending must be positive')
 
-            while futures:
-                done, _ = wait(futures, return_when=FIRST_COMPLETED)
+            futures: dict[Future[ScanResult[T]], Path] = {}
 
-                for future in done:
-                    path = futures.pop(future)
-                    children, chosen = record(path, future.result())
-
-                    if chosen is not None:
+            try:
+                while queue or futures:
+                    while queue and len(futures) < max_pending:
+                        path, chosen = queue.popleft()
                         futures[executor.submit(scan, path, chosen=chosen)] = path
 
-                    futures.update((executor.submit(scan, child), child) for child in children)
+                    done, _ = wait(futures, return_when=FIRST_COMPLETED)
+
+                    for future in done:
+                        path = futures.pop(future)
+                        children, chosen = record(path, future.result())
+
+                        if chosen is not None:
+                            queue.appendleft((path, chosen))
+
+                        queue.extend((child, None) for child in children)
+            finally:
+                for future in futures:
+                    future.cancel()
 
     return report
 

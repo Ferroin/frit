@@ -143,17 +143,18 @@ def report(
        For a list of supported ROM formats, run `frit rom format list`.'''
     report_format = report_format.lower()
     output = report_output(reportfile, DEFAULT_REPORT_NAME, report_format)
+    config = get_config()
     options = ScanOptions(
         root=directory,
         autopatch=autopatch,
         skip_formats=tuple(exclude_rom_formats),
         skip_patch_formats=tuple(exclude_patch_formats),
         skip_container_formats=tuple(exclude_container_formats),
-        patch_limits=get_config().limits.patch.to_patch_limits(),
+        patch_limits=config.limits.patch.to_patch_limits(),
     )
     describe = functools.partial(_describe, options=options)
     scan = functools.partial(scan_path, options=options, minimum=FormatMatch[min_match.upper()], describe=describe)
-    result = run_scan(directory, scan, get_executor())
+    result = run_scan(directory, scan, get_executor(), max_pending=max(1, 4 * config.concurrency.worker_processes))
     rows = sorted(result.items, key=lambda x: str(x[0]))
     write_report(output, report_format, COLUMNS, rows)
     summary = {'matched': len(rows), 'ignored': result.ignored, 'errors': result.errors}

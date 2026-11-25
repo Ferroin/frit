@@ -304,7 +304,7 @@ def report(
         _describe, options=options, sources=sources, minimum=minimum, collection=None if executor is not None else collection,
     )
     scan = functools.partial(scan_path, options=options, minimum=FormatMatch.POSSIBLE_MATCH, describe=describe)
-    result = run_scan(directory, scan, executor)
+    result = run_scan(directory, scan, executor, max_pending=max(1, 4 * config.concurrency.worker_processes))
     rows = [row for _, row in result.items]
     matched = len({row[3] for row in rows})
     missing = _missing(collection, {key for key, _ in result.items}) if min_match == MISSING else []
