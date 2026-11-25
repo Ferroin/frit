@@ -42,7 +42,27 @@ set(BUILD_FUZZER OFF CACHE BOOL "" FORCE)
 set(BUILD_LTO OFF CACHE BOOL "" FORCE)
 set(INSTALL_STATIC_LIBS OFF CACHE BOOL "" FORCE)
 
+# libchdr only uses the optimized assembly LZMA decoder of the LZMA SDK on
+# Linux arm64 and Windows x86_64. The arm64 version also supports macOS, so
+# it is used there as well, unless WITH_LZMA_ASM is turned off. The x86_64
+# version is only available for MASM, and therefore cannot be used on the
+# other platforms. The assembler has to be enabled before libchdr is added,
+# so that it is available in the directory that defines the LZMA library.
+if(APPLE)
+    include(CheckSymbolExists)
+    check_symbol_exists("__aarch64__" "" FRIT_NATIVE_CHD_ARM64)
+    if(FRIT_NATIVE_CHD_ARM64)
+        enable_language(ASM)
+    endif()
+endif()
+
 add_subdirectory("${LIBCHDR_SOURCE_DIR}" libchdr EXCLUDE_FROM_ALL)
+
+if(WITH_LZMA_ASM AND FRIT_NATIVE_CHD_ARM64)
+    get_target_property(FRIT_NATIVE_CHD_LZMA_DIR chdr-lzma SOURCE_DIR)
+    target_compile_definitions(chdr-lzma PRIVATE Z7_LZMA_DEC_OPT)
+    target_sources(chdr-lzma PRIVATE "${FRIT_NATIVE_CHD_LZMA_DIR}/Asm/arm64/LzmaDecOpt.S")
+endif()
 
 # libchdr does not expose its version at runtime, so it is taken from its build system.
 get_directory_property(LIBCHDR_VERSION DIRECTORY "${LIBCHDR_SOURCE_DIR}" DEFINITION chdr_VERSION)
