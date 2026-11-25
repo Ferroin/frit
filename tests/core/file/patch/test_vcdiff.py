@@ -253,6 +253,24 @@ def test_section_boundaries() -> None:
         section.read(-1)
 
 
+def test_generation_reads_each_target_window_once() -> None:
+    '''Seeds, literals, and the checksum MUST share the same target window read.'''
+    class CountReads(BytesIO):
+        __slots__ = ('reads',)
+
+        def __init__(self: Self, data: bytes) -> None:
+            super().__init__(data)
+            self.reads: list[int | None] = []
+
+        def read(self: Self, size: int | None = -1, /) -> bytes:
+            self.reads.append(size)
+            return super().read(size)
+
+    target = CountReads(b'a' * 1_048_600)
+    VCDIFFPatch.generate(BytesIO(), target, {'xdelta3': True})
+    assert target.reads == [1_048_576, 24]
+
+
 def test_generation_failure_restores_positions() -> None:
     '''IO failures restore both caller-owned input positions.'''
     class FailingReader(BytesIO):

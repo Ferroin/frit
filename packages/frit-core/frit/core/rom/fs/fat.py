@@ -23,7 +23,7 @@
 
 from typing import TYPE_CHECKING
 
-from ._filesystem import _Children, _Directory, _Extent, _FilesystemFile, _Stream
+from ._filesystem import _Children, _Directory, _DirectoryReader, _Extent, _FilesystemFile, _Stream
 from ..base import ROMFSDir, ROMFSFile, ROMFSImage
 lazy from ._timestamps import fat_timestamps
 
@@ -250,7 +250,7 @@ class FATImage(_Stream, ROMFSImage):
         return tuple(extents)
 
     def _entries(self: Self, extents: tuple[_Extent, ...], ancestors: frozenset[int]) -> Iterator[tuple[str, ROMFSDir | ROMFSFile]]:
-        stream = _Stream(self._source, extents, '')
+        stream = _DirectoryReader(_Stream(self._source, extents, ''))
         while stream.tell() + _ENTRY_SIZE <= stream.size:
             entry = stream.read(_ENTRY_SIZE)
             if not entry[0]:

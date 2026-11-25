@@ -38,6 +38,30 @@ def test_fat12_floppy() -> None:
     assert file.attributes == 0x20
 
 
+def test_root_listing_batches_directory_records() -> None:
+    '''One directory read MUST cover its adjacent 32-byte records.'''
+    class CountReads(BytesIO):
+        __slots__ = ('reads',)
+
+        def __init__(self: CountReads, data: bytes) -> None:
+            super().__init__(data)
+            self.reads: list[int | None] = []
+
+        def read(self: CountReads, size: int | None = -1, /) -> bytes:
+            self.reads.append(size)
+            return super().read(size)
+
+    volume = Volume()
+    names = [f'FILE{i:02}' for i in range(80)]
+    for i, name in enumerate(names):
+        volume.add_root(i, dir_entry(name))
+    source = CountReads(bytes(volume.image))
+    fs = FATImage(source)
+    source.reads.clear()
+    assert list(fs.children) == names
+    assert len(source.reads) == 1
+
+
 def test_fragmented_chain() -> None:
     '''Files MUST follow their cluster chain through the FAT, including odd and even FAT12 entries.'''
     volume = Volume()

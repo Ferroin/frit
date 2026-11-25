@@ -166,6 +166,45 @@ class _Children(Mapping[str, ROMFSDir | ROMFSFile]):
             return len(self._cache)
 
 
+class _DirectoryReader:
+    '''Buffer sequential directory reads for one directory iterator.'''
+    __slots__ = ('_buffer', '_offset', '_stream')
+
+    def __init__(self: Self, stream: _Stream) -> None:
+        self._stream = stream
+        self._buffer = b''
+        self._offset = 0
+
+    @property
+    def size(self: Self) -> int:
+        return self._stream.size
+
+    def tell(self: Self) -> int:
+        return self._stream.tell() - len(self._buffer) + self._offset
+
+    def read(self: Self, size: int) -> bytes:
+        position = self.tell()
+        size = min(size, self.size - position)
+        if not size:
+            return b''
+        if self._offset + size > len(self._buffer):
+            count = min(max(size, 16384), self.size - position)
+            self._stream.seek(position)
+            try:
+                self._buffer = self._stream.read(count)
+            except (OSError, ValueError):
+                # Defer failures in unread data until the parser reaches it.
+                self._stream.seek(position)
+                self._buffer = b''
+                self._offset = 0
+                return self._stream.read(size)
+            self._offset = 0
+
+        start = self._offset
+        self._offset += size
+        return self._buffer[start:self._offset]
+
+
 class _FilesystemFile[Image: ROMFSImage](_Stream, ROMFSFile):
     __slots__ = ('_image',)
 

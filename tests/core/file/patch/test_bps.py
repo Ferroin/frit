@@ -153,6 +153,26 @@ def test_generate(original: bytes, modified: bytes, maximum: int, tmp_path: Path
         assert output.read() == modified
 
 
+def test_generate_batches_contiguous_reads() -> None:
+    '''Indexing a matched range MUST use bounded bulk reads for its seeds.'''
+    class CountReads(BoundedReader):
+        __slots__ = ('reads',)
+
+        def __init__(self: CountReads, data: bytes) -> None:
+            super().__init__(data)
+            self.reads = 0
+
+        def read(self: CountReads, size: int | None = -1, /) -> bytes:
+            self.reads += 1
+            return super().read(size)
+
+    data = shake_256(b'bps batching').digest(256 * 1024)
+    source, target = CountReads(data), CountReads(data)
+    assert BPSPatch.generate(source, target) == BPSPatch.generate(BytesIO(data), BytesIO(data))
+    assert source.reads < 30
+    assert target.reads < 30
+
+
 def test_generate_relative_offsets(tmp_path: Path) -> None:
     '''Copies support backward source and target relative offsets.'''
     original = bytes(range(256))

@@ -73,7 +73,7 @@ lazy import lzma
 lazy import warnings
 lazy import zlib
 
-from ._filesystem import _Children, _Directory, _Extent, _FilesystemFile, _Stream
+from ._filesystem import _Children, _Directory, _DirectoryReader, _Extent, _FilesystemFile, _Stream
 from ..base import ROMFSDir, ROMFSFile, ROMFSImage
 lazy from ._timestamps import iso_long_timestamp, iso_short_timestamp, iso_timestamp
 
@@ -467,7 +467,7 @@ class ISO9660Image(_Stream, ROMFSImage):
 
     def _part3_records(self: Self, extent: _Extent) -> Iterator[bytes]:
         '''Read the Directory Records of a directory file (ECMA-168 part 3 sections 13.2 and 15.1).'''
-        stream = _Stream(self._source, (extent,), '')
+        stream = _DirectoryReader(_Stream(self._source, (extent,), ''))
         while stream.tell() < stream.size:
             block = stream.read(min(0x800, stream.size - stream.tell()))
             offset = 0
@@ -1002,7 +1002,7 @@ class ISO9660Image(_Stream, ROMFSImage):
         return record, self._system_use(self._system_use_field(record))
 
     def _records(self: Self, extent: _Extent) -> Iterator[tuple[bytes, list[tuple[bytes, bytes]]]]:
-        stream = _Stream(self._source, (extent,), '')
+        stream = _DirectoryReader(_Stream(self._source, (extent,), ''))
         while stream.tell() < stream.size:
             block = stream.read(min(0x800, stream.size - stream.tell()))
             offset = 0

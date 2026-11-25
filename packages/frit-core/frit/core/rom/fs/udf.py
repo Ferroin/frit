@@ -15,7 +15,7 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 lazy from binascii import crc_hqx
 
-from ._filesystem import _Children, _Directory, _Extent, _FilesystemFile, _Stream
+from ._filesystem import _Children, _Directory, _DirectoryReader, _Extent, _FilesystemFile, _Stream
 from ..base import ROMFSDir, ROMFSFile, ROMFSImage
 lazy from ._timestamps import udf_timestamp
 
@@ -516,7 +516,7 @@ class UDFImage(_Stream, ROMFSImage):
     def _children(
         self: Self, extents: tuple[_Extent, ...], ancestors: frozenset[tuple[int, int]],
     ) -> Iterator[tuple[str, ROMFSDir | ROMFSFile]]:
-        stream = _Stream(self._source, extents, '')
+        stream = _DirectoryReader(_Stream(self._source, extents, ''))
         while stream.tell() < stream.size:
             header = stream.read(0x26)
             if len(header) != 0x26:

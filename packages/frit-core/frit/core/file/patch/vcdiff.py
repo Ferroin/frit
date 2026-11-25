@@ -19,7 +19,7 @@ lazy from io import BytesIO
 lazy from pathlib import Path
 
 from .base import CreatablePatch, GenerateFlag, _Snapshot, check_limit
-lazy from .bps import _match_length, _read_at
+lazy from .bps import _match_length, _PatchReadBuffer, _read_at
 lazy from .exceptions import ApplyFailed, InvalidPatch, InvalidSource
 lazy from .vcdiff_secondary import FGKDecoder, decompress_djw
 lazy from ..tempfile import SpooledCompressedTempFile
@@ -361,45 +361,57 @@ def _generate(source: ROBinary, target: ROBinary, extensions: bool) -> bytes:
     buckets = 65536
     index = [-1] * buckets
     source_size, target_size = file_size(source), file_size(target)
+    source_read = _PatchReadBuffer(source, source_size).read
+
+    def source_copy(start: int, size: int) -> bytes:
+        return source_read(start, size, read_ahead=False)
+
     stride = max(1, (source_size + buckets - 1) // buckets)
+    sample = source_read if stride <= 64 else source_copy
     for offset in range(0, source_size - 7, stride):
-        index[zlib.crc32(_read_at(source, offset, 8)) % buckets] = offset
+        index[zlib.crc32(sample(offset, 8)) % buckets] = offset
     result = bytearray(b'\xd6\xc3\xc4\x00\x00')
     for base in range(0, target_size, 1048576):
         end = min(target_size, base + 1048576)
+        window = _read_at(target, base, end - base)
+
+        def target_read(start: int, size: int) -> bytes:
+            return window[start - base:start - base + size]
+
         previous = [-1] * buckets
         data, instructions, addresses = bytearray(), bytearray(), bytearray()
         offset = literal = base
         while offset < end:
-            seed = _read_at(target, offset, min(8, end - offset))
+            seed = target_read(offset, min(8, end - offset))
             bucket = zlib.crc32(seed) % buckets
             best_length = best_address = 0
-            for file, start, limit in ((source, offset, source_size), (source, index[bucket], source_size),
-                                       (target, previous[bucket], end)):
-                if len(seed) < 8 or start < 0 or start + 8 > limit or _read_at(file, start, 8) != seed:
+            for read, start, limit in (
+                (source_read, offset, source_size), (source_copy, index[bucket], source_size), (target_read, previous[bucket], end),
+            ):
+                if len(seed) < 8 or start < 0 or start + 8 > limit or read(start, 8) != seed:
                     continue
-                length = _match_length(file, target, start, offset, min(limit - start, end - offset))
+                length = _match_length(read, target_read, start, offset, min(limit - start, end - offset))
                 if length > best_length:
                     best_length = length
-                    best_address = start if file is source else source_size + start - base
+                    best_address = source_size + start - base if read is target_read else start
             previous[bucket] = offset
             if best_length < 8:
                 offset += 1
                 continue
             if literal < offset:
                 instructions += b'\x01' + _integer(offset - literal)
-                data += _read_at(target, literal, offset - literal)
+                data += target_read(literal, offset - literal)
             instructions += b'\x13' + _integer(best_length)
             addresses += _integer(best_address)
             offset += best_length
             literal = offset
         if literal < end:
             instructions += b'\x01' + _integer(end - literal)
-            data += _read_at(target, literal, end - literal)
+            data += window[literal - base:]
         delta = bytearray(_integer(end - base) + b'\x00')
         delta += _integer(len(data)) + _integer(len(instructions)) + _integer(len(addresses))
         if extensions:
-            delta += zlib.adler32(_read_at(target, base, end - base)).to_bytes(4, 'big')
+            delta += zlib.adler32(window).to_bytes(4, 'big')
         delta += data + instructions + addresses
         result.append(1 | (4 if extensions else 0))
         result += _integer(source_size) + b'\x00' + _integer(len(delta)) + delta

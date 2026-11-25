@@ -22,7 +22,7 @@ lazy from ...types.format import FormatMatch
 lazy from ...util import file_size, read_exact, write_all
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping
 
     from .. import FileObjectInfo
     from ...types.file import ROBinary, RWBinaryFile
@@ -462,13 +462,38 @@ def _read_at(file: ROBinary, offset: int, size: int) -> bytes:
     return file.read(size)
 
 
-def _match_length(source: ROBinary, target: ROBinary, start: int, offset: int, limit: int) -> int:
+class _PatchReadBuffer:
+    '''Read nearby offsets from a bounded buffer owned by one patch generator.'''
+    __slots__ = ('_data', '_file', '_offset', '_size')
+
+    def __init__(self: Self, file: ROBinary, size: int) -> None:
+        self._file = file
+        self._size = size
+        self._data = b''
+        self._offset = 0
+
+    def read(self: Self, offset: int, size: int, *, read_ahead: bool = True) -> bytes:
+        start = offset - self._offset
+        if start < 0 or start + size > len(self._data):
+            if not read_ahead:
+                return _read_at(self._file, offset, size)
+            self._data = _read_at(self._file, offset, min(max(size, 65536), self._size - offset))
+            self._offset = offset
+            if len(self._data) < size:
+                return _read_at(self._file, offset, size)
+            start = 0
+        return self._data[start:start + size]
+
+
+def _match_length(
+    source: Callable[[int, int], bytes], target: Callable[[int, int], bytes], start: int, offset: int, limit: int,
+) -> int:
     '''Extend a verified seed in bounded blocks, including overlapping copies.'''
     length = 8
     while length < limit:
         size = min(4096, limit - length)
-        left = _read_at(source, start + length, size)
-        right = _read_at(target, offset + length, size)
+        left = source(start + length, size)
+        right = target(offset + length, size)
         if left != right:
             index = 0
             while left[index] == right[index]:
@@ -484,33 +509,46 @@ def _generate(source: ROBinary, target: ROBinary) -> bytes:
     source_index = [-1] * buckets
     target_index = [-1] * buckets
     ssz, tsz = file_size(source), file_size(target)
+    source_read = _PatchReadBuffer(source, ssz).read
+    target_read = _PatchReadBuffer(target, tsz).read
     stride = max(1, (ssz + buckets - 1) // buckets)
+
+    def source_copy(start: int, size: int) -> bytes:
+        return source_read(start, size, read_ahead=False)
+
+    def target_copy(start: int, size: int) -> bytes:
+        return target_read(start, size, read_ahead=False)
+
+    # Widely spaced samples would read mostly unused bytes into the buffer.
+    sample = source_read if stride <= 64 else source_copy
     for offset in range(0, ssz - 7, stride):
-        seed = _read_at(source, offset, 8)
+        seed = sample(offset, 8)
         source_index[zlib.crc32(seed) % buckets] = offset
 
     ret = bytearray(BEATS_HEADER.pack((b'BPS1', ssz, tsz, b'')))
     offset = literal = src_relative = tgt_relative = 0
     while offset < tsz:
-        seed = _read_at(target, offset, min(8, tsz - offset))
+        seed = target_read(offset, min(8, tsz - offset))
         bucket = zlib.crc32(seed) % buckets
         best_length = 0
         best_start = 0
         best_action = BPSActionID.SOURCE_READ
         candidates = (
-            (source, offset, BPSActionID.SOURCE_READ, ssz),
-            (source, source_index[bucket], BPSActionID.SOURCE_COPY, ssz),
-            (target, target_index[bucket], BPSActionID.TARGET_COPY, tsz),
+            (source_read, offset, BPSActionID.SOURCE_READ, ssz),
+            (source_copy, source_index[bucket], BPSActionID.SOURCE_COPY, ssz),
+            (target_copy, target_index[bucket], BPSActionID.TARGET_COPY, tsz),
         )
-        for file, start, action, size in candidates:
+        for read, start, action, size in candidates:
             if start < 0 or start + len(seed) > size:
                 continue
-            if _read_at(file, start, len(seed)) != seed:
+            if read(start, len(seed)) != seed:
                 continue
             limit = min(size - start, tsz - offset)
-            length = len(seed) if len(seed) < 8 else _match_length(file, target, start, offset, limit)
+            length = len(seed) if len(seed) < 8 else _match_length(read, target_read, start, offset, limit)
             if length > best_length:
                 best_length, best_start, best_action = length, start, action
+                if best_length == tsz - offset:
+                    break
 
         # Short matches stay in the literal run to avoid fragmented actions.
         if best_length < 8 and not (best_action == BPSActionID.SOURCE_READ and best_length == tsz - offset):
@@ -534,7 +572,7 @@ def _generate(source: ROBinary, target: ROBinary) -> bytes:
         # Index consumed regions too, so later copies can reuse their interior.
         for pos in range(offset, offset + best_length):
             if pos + 8 <= tsz:
-                key = zlib.crc32(_read_at(target, pos, 8)) % buckets
+                key = zlib.crc32(target_read(pos, 8)) % buckets
                 target_index[key] = pos
         offset += best_length
         literal = offset
