@@ -9,7 +9,6 @@ lazy import hashlib
 from .._helpers._bootable_cd import BootableCD, BootableCDHash
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat
-from ...rom.hash import RANotSupported
 from ...rom.optical.base import LibRetroDescriptorCRC, LibRetroSerial, OpticalMedia, _OpticalROMMeta
 from ...rom.optical.convert import optical_converter
 from ...rom.optical.cue import CUETrackType
@@ -118,7 +117,7 @@ class NeoGeoCDCCD(
     multi_file=True,
     platform=PLATFORM,
     media_types=(OpticalMedia.CD,),
-    ra_hash=RANotSupported,
+    ra_hash=BootableCDHash,
     lr_crc=LibRetroDescriptorCRC,
 ):
     '''SNK Neo Geo CD disc images in CloneCD (CCD/IMG) format.
@@ -140,7 +139,7 @@ class NeoGeoCDMDS(
     multi_file=True,
     platform=PLATFORM,
     media_types=(OpticalMedia.CD,),
-    ra_hash=RANotSupported,
+    ra_hash=BootableCDHash,
     lr_crc=LibRetroDescriptorCRC,
 ):
     '''SNK Neo Geo CD disc images in Alcohol 120% MDS/MDF format.
@@ -161,7 +160,7 @@ class NeoGeoCDNRG(
     file_extensions=frozenset({'.nrg'}),
     platform=PLATFORM,
     media_types=(OpticalMedia.CD,),
-    ra_hash=RANotSupported,
+    ra_hash=BootableCDHash,
     lr_crc=LibRetroDescriptorCRC,
 ):
     '''Nero Burning ROM CD disc images.'''

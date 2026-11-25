@@ -24,7 +24,7 @@ lazy from pathlib import Path
 
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat, ROMFile
-from ...rom.hash import DeferredHash, RANotSupported
+from ...rom.hash import DeferredHash
 from ...rom.optical.base import (
     CDUserData,
     ConcatenatedROMPart,
@@ -467,7 +467,7 @@ class ThreeDOCCD(
     media_types=(
         OpticalMedia.CD,
     ),
-    ra_hash=RANotSupported,
+    ra_hash=RAThreeDOHash,
     lr_crc=LibRetroDescriptorCRC,
 ):
     '''3DO disc images in CloneCD (CCD/IMG) format.
@@ -496,7 +496,7 @@ class ThreeDOMDS(
     media_types=(
         OpticalMedia.CD,
     ),
-    ra_hash=RANotSupported,
+    ra_hash=RAThreeDOHash,
     lr_crc=LibRetroDescriptorCRC,
 ):
     '''3DO disc images in Alcohol 120% MDS/MDF format.
@@ -524,7 +524,7 @@ class ThreeDONRG(
     media_types=(
         OpticalMedia.CD,
     ),
-    ra_hash=RANotSupported,
+    ra_hash=RAThreeDOHash,
     lr_crc=LibRetroDescriptorCRC,
 ):
     '''Nero Burning ROM CD disc images.'''

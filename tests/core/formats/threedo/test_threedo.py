@@ -40,7 +40,7 @@ lazy from frit.core.file import open_file
 lazy from frit.core.formats.sega import MEGA_CD, SATURN
 lazy from frit.core.formats.sony import PLAYSTATION
 lazy from frit.core.formats.threedo import THREEDO, ThreeDOCHD, ThreeDOCooked, ThreeDOCUE, ThreeDODisc, ThreeDOISO
-lazy from frit.core.formats.threedo.threedo import RAThreeDOHash, ThreeDOCCD, ThreeDOMDS, parse_volume_header, retroachievements_hash
+lazy from frit.core.formats.threedo.threedo import RAThreeDOHash, ThreeDOCCD, ThreeDOMDS, ThreeDONRG, parse_volume_header, retroachievements_hash
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.base import ROM, ROMPart
 lazy from frit.core.rom.optical.base import CDUserData
@@ -389,6 +389,8 @@ def test_parse_volume_header() -> None:
             parse_volume_header(data)
 
 
-def test_ccd_mds(write_disc: DiscWriter) -> None:
-    '''CloneCD and MDS/MDF images of a disc describe the same disc as its BIN/CUE image.'''
-    check_descriptor_formats(write_disc((('MODE1/2352', build_track()), ('AUDIO', AUDIO))), ThreeDOCUE, ThreeDOCCD, ThreeDOMDS)
+def test_ccd_mds_nrg(write_disc: DiscWriter) -> None:
+    '''CloneCD, MDS/MDF, and NRG images describe the same disc as the BIN/CUE image, with the same RetroAchievements hash.'''
+    check_descriptor_formats(
+        write_disc((('MODE1/2352', build_track()), ('AUDIO', AUDIO))), ThreeDOCUE, ThreeDOCCD, ThreeDOMDS, ra_hash=True, nrg_format=ThreeDONRG,
+    )

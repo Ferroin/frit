@@ -29,7 +29,7 @@ lazy from pathlib import Path
 from .._helpers.sound import PSFHeader, SoundRip
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMFile
-from ...rom.hash import DeferredHash, RANotSupported
+from ...rom.hash import DeferredHash
 from ...rom.optical.base import (
     CDUserData,
     ConcatenatedROMPart,
@@ -543,7 +543,7 @@ class SaturnCCD(
     media_types=(
         OpticalMedia.CD,
     ),
-    ra_hash=RANotSupported,
+    ra_hash=RASaturnHash,
     lr_crc=LibRetroDescriptorCRC,
 ):
     '''Saturn disc images in CloneCD (CCD/IMG) format.
@@ -573,7 +573,7 @@ class SaturnMDS(
     media_types=(
         OpticalMedia.CD,
     ),
-    ra_hash=RANotSupported,
+    ra_hash=RASaturnHash,
     lr_crc=LibRetroDescriptorCRC,
 ):
     '''Saturn disc images in Alcohol 120% MDS/MDF format.
@@ -602,7 +602,7 @@ class SaturnNRG(
     media_types=(
         OpticalMedia.CD,
     ),
-    ra_hash=RANotSupported,
+    ra_hash=RASaturnHash,
     lr_crc=LibRetroDescriptorCRC,
 ):
     '''Nero Burning ROM CD disc images.'''

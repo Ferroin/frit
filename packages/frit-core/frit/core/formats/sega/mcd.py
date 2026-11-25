@@ -29,7 +29,7 @@ lazy from pathlib import Path
 from .md import MDRegion
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat, ROMFile
-from ...rom.hash import DeferredHash, RANotSupported
+from ...rom.hash import DeferredHash
 from ...rom.optical.base import (
     CDUserData,
     ConcatenatedROMPart,
@@ -599,7 +599,7 @@ class MegaCDCCD(
     media_types=(
         OpticalMedia.CD,
     ),
-    ra_hash=RANotSupported,
+    ra_hash=RAMegaCDHash,
     lr_crc=LibRetroDescriptorCRC,
 ):
     '''Mega CD disc images in CloneCD (CCD/IMG) format.
@@ -630,7 +630,7 @@ class MegaCDMDS(
     media_types=(
         OpticalMedia.CD,
     ),
-    ra_hash=RANotSupported,
+    ra_hash=RAMegaCDHash,
     lr_crc=LibRetroDescriptorCRC,
 ):
     '''Mega CD disc images in Alcohol 120% MDS/MDF format.
@@ -660,7 +660,7 @@ class MegaCDNRG(
     media_types=(
         OpticalMedia.CD,
     ),
-    ra_hash=RANotSupported,
+    ra_hash=RAMegaCDHash,
     lr_crc=LibRetroDescriptorCRC,
 ):
     '''Nero Burning ROM CD disc images.'''

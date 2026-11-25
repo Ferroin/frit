@@ -36,7 +36,7 @@ from frit.core.formats.sega.saturn import (
 from tests.core.formats.sega.conftest import AUDIO_SECTORS, BLOCK, FILE_DATA, RAW_SECTOR, SaturnSystemID, build_track, raw_sector, saturn_boot_sector
 lazy from frit.core.file import open_file
 lazy from frit.core.formats.sega import MEGA_CD, SATURN, MegaCDISO, SaturnCHD, SaturnCUE, SaturnDisc, SaturnISO
-lazy from frit.core.formats.sega.saturn import SaturnCCD, SaturnMDS
+lazy from frit.core.formats.sega.saturn import SaturnCCD, SaturnMDS, SaturnNRG
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.base import ROM, ROMFSFile, ROMPart
 lazy from frit.core.rom.fs.iso9660 import ISO9660Image
@@ -417,6 +417,8 @@ def test_parse_system_id() -> None:
             parse_system_id(data)
 
 
-def test_ccd_mds(write_disc: DiscWriter) -> None:
-    '''CloneCD and MDS/MDF images of a disc describe the same disc as its BIN/CUE image.'''
-    check_descriptor_formats(write_disc((('MODE1/2352', _track()), ('AUDIO', AUDIO))), SaturnCUE, SaturnCCD, SaturnMDS)
+def test_ccd_mds_nrg(write_disc: DiscWriter) -> None:
+    '''CloneCD, MDS/MDF, and NRG images describe the same disc as the BIN/CUE image, with the same RetroAchievements hash.'''
+    check_descriptor_formats(
+        write_disc((('MODE1/2352', _track()), ('AUDIO', AUDIO))), SaturnCUE, SaturnCCD, SaturnMDS, ra_hash=True, nrg_format=SaturnNRG,
+    )

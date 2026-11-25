@@ -37,7 +37,7 @@ from frit.core.formats.sega.md import MDRegion
 from tests.core.formats.sega.conftest import AUDIO_SECTORS, BLOCK, FILE_DATA, RAW_SECTOR, BootSector, boot_sector, build_track, raw_sector
 lazy from frit.core.file import open_file
 lazy from frit.core.formats.sega import MEGA_CD, MegaCDCHD, MegaCDCUE, MegaCDDisc, MegaCDISO, MegaCDRaw
-lazy from frit.core.formats.sega.mcd import MegaCDCCD, MegaCDMDS
+lazy from frit.core.formats.sega.mcd import MegaCDCCD, MegaCDMDS, MegaCDNRG
 lazy from frit.core.formats.sony import PlayStationCUE, PlayStationISO
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.base import ROM, ROMFSFile, ROMPart
@@ -456,6 +456,8 @@ def test_parse_disc_id() -> None:
         parse_disc_id(boot_sector()[:0x1ff])
 
 
-def test_ccd_mds(write_disc: DiscWriter) -> None:
-    '''CloneCD and MDS/MDF images of a disc describe the same disc as its BIN/CUE image.'''
-    check_descriptor_formats(write_disc((('MODE1/2352', build_track()), ('AUDIO', AUDIO))), MegaCDCUE, MegaCDCCD, MegaCDMDS)
+def test_ccd_mds_nrg(write_disc: DiscWriter) -> None:
+    '''CloneCD, MDS/MDF, and NRG images describe the same disc as the BIN/CUE image, with the same RetroAchievements hash.'''
+    check_descriptor_formats(
+        write_disc((('MODE1/2352', build_track()), ('AUDIO', AUDIO))), MegaCDCUE, MegaCDCCD, MegaCDMDS, ra_hash=True, nrg_format=MegaCDNRG,
+    )

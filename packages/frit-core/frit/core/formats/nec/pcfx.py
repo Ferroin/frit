@@ -9,7 +9,6 @@ lazy import hashlib
 from .._helpers._bootable_cd import BootableCD, BootableCDHash
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat
-from ...rom.hash import RANotSupported
 from ...rom.optical.base import LibRetroDescriptorCRC, LibRetroSerial, OpticalMedia, _OpticalROMMeta
 from ...rom.optical.convert import optical_converter
 from ...rom.optical.cue import CUETrackType
@@ -113,7 +112,7 @@ class PCFXCCD(
     multi_file=True,
     platform=PLATFORM,
     media_types=(OpticalMedia.CD,),
-    ra_hash=RANotSupported,
+    ra_hash=BootableCDHash,
     lr_crc=LibRetroDescriptorCRC,
 ):
     '''NEC PC-FX disc images in CloneCD (CCD/IMG) format.
@@ -135,7 +134,7 @@ class PCFXMDS(
     multi_file=True,
     platform=PLATFORM,
     media_types=(OpticalMedia.CD,),
-    ra_hash=RANotSupported,
+    ra_hash=BootableCDHash,
     lr_crc=LibRetroDescriptorCRC,
 ):
     '''NEC PC-FX disc images in Alcohol 120% MDS/MDF format.
@@ -156,7 +155,7 @@ class PCFXNRG(
     file_extensions=frozenset({'.nrg'}),
     platform=PLATFORM,
     media_types=(OpticalMedia.CD,),
-    ra_hash=RANotSupported,
+    ra_hash=BootableCDHash,
     lr_crc=LibRetroDescriptorCRC,
 ):
     '''Nero Burning ROM CD disc images.'''

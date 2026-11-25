@@ -1,11 +1,11 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Writers for synthetic CloneCD (CCD/IMG) and Alcohol 120% (MDS/MDF) disc images, shared between test modules.
+'''Writers for synthetic CloneCD (CCD/IMG), Alcohol 120% (MDS/MDF), and Nero (NRG) disc images, shared between test modules.
 
-   Neither format has a published specification. The layouts written here follow the descriptions of the formats
-   in libMirage: images/image-ccd/parser.c for CloneCD images, and images/image-mds/image-mds.h and parser.c for
-   MDS version 1 images.
+   None of these formats has a published specification. The layouts written here follow the descriptions of the
+   formats in libMirage: images/image-ccd/parser.c for CloneCD images, images/image-mds/image-mds.h and parser.c for
+   MDS version 1 images, and images/image-nrg/image-nrg.h and parser.c for version 2 NRG images.
 
    CloneCD images hold the raw 2352-byte sectors of every track one after another, each starting at its INDEX 00,
    in an IMG file named after the CCD file. The CCD file is an INI file holding the full TOC of the disc as
@@ -14,7 +14,13 @@
 
    MDS files hold an 88-byte header, 24-byte session blocks, 80-byte track blocks for the TOC entries of each
    session, 8-byte extra blocks holding the pregap and length of each track, and 16-byte footers pointing at the
-   name of the data file. Pregaps are not stored in the MDF file.'''
+   name of the data file. Pregaps are not stored in the MDF file.
+
+   NRG files hold the sectors of every track, each preceded by its pregap, followed by big-endian chunks of an 8-byte
+   tag and length header: a CUEX chunk holding the signed LBA of each index of each track, a DAOX chunk holding the
+   sector size, mode, and pregap, start, and end offsets of each track, an SINF chunk holding the number of tracks of
+   each session, an MTYP chunk holding the medium type, and an empty END! chunk. A NER5 footer holds the offset of the
+   first chunk.'''
 
 import struct
 import zlib
@@ -41,6 +47,9 @@ SUBCODE_SIZE: Final = 96
 # MDS track modes from libMirage's image-mds.h.
 _MDS_MODES: Final = frozendict({'AUDIO': 0xA9, 'MODE1': 0xAA, 'MODE2': 0xAB})
 _CCD_MODES: Final = frozendict({'AUDIO': 0, 'MODE1': 1, 'MODE2': 2})
+# NRG track modes from libMirage's image-nrg.h, by mode and sector size.
+_NRG_MODES: Final = frozendict({('MODE1', 2048): 0x00, ('MODE1', RAW_SECTOR): 0x05, ('MODE2', RAW_SECTOR): 0x06, ('AUDIO', RAW_SECTOR): 0x07})
+_NRG_CD: Final = 0x01
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -165,6 +174,47 @@ def write_mds(
     return mds
 
 
+def _nrg_chunk(tag: bytes, data: bytes) -> bytes:
+    return tag + struct.pack('>I', len(data)) + data
+
+
+def _bcd(value: int) -> int:
+    return value // 10 * 16 + value % 10
+
+
+def write_nrg(directory: Path, tracks: Sequence[DescriptorTrack], *, name: str = 'disc') -> Path:
+    '''Write a version 2 disc-at-once NRG image of `tracks` and return its path.
+
+       Pregaps are written as zero bytes before each track, and given an INDEX 00 entry in the CUEX chunk.'''
+    data = bytearray()
+    cue = [struct.pack('>BBBxi', 0x41, 0, 0, -150)]
+    dao = []
+    for track in tracks:
+        control = 0x01 if track.mode == 'AUDIO' else 0x41
+        pregap = len(data)
+        data += bytes(track.pregap * track.sector_size)
+        start = len(data)
+        data += track.data
+        if track.pregap:
+            cue.append(struct.pack('>BBBxi', control, _bcd(track.number), 0, track.lba - track.pregap))
+        cue.append(struct.pack('>BBBxi', control, _bcd(track.number), 1, track.lba))
+        dao.append(struct.pack(
+            '>12xHBBHQQQ', track.sector_size, _NRG_MODES[track.mode, track.sector_size], 0, 1, pregap, start, len(data),
+        ))
+    last = tracks[-1]
+    cue.append(struct.pack('>BBBxi', 0x01, 0xAA, 1, last.lba + len(last.data) // last.sector_size))
+    sessions = [sum(1 for track in tracks if track.session == session) for session in sorted({track.session for track in tracks})]
+    chunks = (
+        _nrg_chunk(b'CUEX', b''.join(cue))
+        + _nrg_chunk(b'DAOX', struct.pack('>I16xBB', 0, tracks[0].number, last.number) + b''.join(dao))
+        + b''.join(_nrg_chunk(b'SINF', struct.pack('>I', count)) for count in sessions)
+        + _nrg_chunk(b'MTYP', struct.pack('>I', _NRG_CD)) + _nrg_chunk(b'END!', b'')
+    )
+    nrg = directory / f'{name}.nrg'
+    nrg.write_bytes(bytes(data) + chunks + struct.pack('>4sQ', b'NER5', len(data)))
+    return nrg
+
+
 def tracks_from_cue(cue: Path) -> tuple[DescriptorTrack, ...]:
     '''The tracks of a BIN/CUE image as read by frit.core.rom.optical.base.load_cue(), with pregaps filling gaps between them.'''
     with open_file(cue) as opened:
@@ -192,16 +242,23 @@ def convert_cue(cue: Path, *, name: str | None = None) -> tuple[Path, Path]:
 
 def check_descriptor_formats(
     cue: Path, cue_format: type[OpticalROM], ccd_format: type[OpticalROM], mds_format: type[OpticalROM], *, ra_hash: bool = False,
+    nrg_format: type[OpticalROM] | None = None,
 ) -> None:
     '''Check that CloneCD and MDS/MDF images converted from a BIN/CUE image match their formats and describe the same disc.
 
-       The libretro ID of both is the CRC32 of the descriptor file, as RetroArch identifies files that it does not
-       read as disc images. The RetroAchievements hash is the same as that of the BIN/CUE image if `ra_hash`, and
-       otherwise not supported.'''
+       If `nrg_format` is given, an NRG image converted from the BIN/CUE image is checked the same way. The libretro ID
+       of each is the CRC32 of the descriptor or image file, as RetroArch identifies files that it does not read as
+       disc images. The RetroAchievements hash is the same as that of the BIN/CUE image if `ra_hash`, and otherwise
+       not supported.'''
     expected = cue_format(cue)
     ccd, mds = convert_cue(cue)
+    images: list[tuple[Path, type[OpticalROM], str | None]] = [
+        (ccd, ccd_format, f'{cue.stem}.img'), (mds, mds_format, f'{cue.stem}.mdf'),
+    ]
+    if nrg_format is not None:
+        images.append((write_nrg(cue.parent, tracks_from_cue(cue), name=cue.stem), nrg_format, None))
 
-    for path, fmt, data_file in ((ccd, ccd_format, f'{cue.stem}.img'), (mds, mds_format, f'{cue.stem}.mdf')):
+    for path, fmt, data_file in images:
         assert fmt.file_match(path) is FormatMatch.FULL_MATCH
         with open_file(path) as opened:
             assert fmt.file_match(opened) is FormatMatch.FULL_MATCH
@@ -211,9 +268,12 @@ def check_descriptor_formats(
         assert rom.info | ignored == expected.info | ignored
         assert rom.media == expected.media
         assert rom._disc_source is not None
-        assert list(rom._disc_source.files) == [data_file]
-        if 'file01' in expected:
-            assert rom['file01'].name == data_file
+        if data_file is None:
+            assert 'file01' not in rom
+        else:
+            assert list(rom._disc_source.files) == [data_file]
+            if 'file01' in expected:
+                assert rom['file01'].name == data_file
         assert sorted(key for key in rom if not key.startswith('file')) == sorted(key for key in expected if not key.startswith('file'))
         for key in rom:
             if key.startswith('track'):

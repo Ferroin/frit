@@ -32,7 +32,7 @@ lazy from pathlib import Path
 
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat, ROMFile
-from ...rom.hash import DeferredHash, RANotSupported
+from ...rom.hash import DeferredHash
 from ...rom.optical.base import (
     CDUserData,
     ConcatenatedROMPart,
@@ -471,7 +471,7 @@ class CDROM2CCD(
     media_types=(
         OpticalMedia.CD,
     ),
-    ra_hash=RANotSupported,
+    ra_hash=RACDROM2Hash,
     lr_crc=LibRetroDescriptorCRC,
 ):
     '''CD-ROM² disc images in CloneCD (CCD/IMG) format.
@@ -508,7 +508,7 @@ class CDROM2MDS(
     media_types=(
         OpticalMedia.CD,
     ),
-    ra_hash=RANotSupported,
+    ra_hash=RACDROM2Hash,
     lr_crc=LibRetroDescriptorCRC,
 ):
     '''CD-ROM² disc images in Alcohol 120% MDS/MDF format.
@@ -544,7 +544,7 @@ class CDROM2NRG(
     media_types=(
         OpticalMedia.CD,
     ),
-    ra_hash=RANotSupported,
+    ra_hash=RACDROM2Hash,
     lr_crc=LibRetroDescriptorCRC,
 ):
     '''Nero Burning ROM CD disc images.'''
