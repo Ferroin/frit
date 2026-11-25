@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''RAR backend delegation and optional backend registration tests.
+'''RAR backend delegation, detection, and optional backend registration tests.
 
    Tool availability and rarfile are controlled to avoid requiring external
    RAR commands. These test the adapter contract, not RAR decoding.'''
@@ -9,25 +9,32 @@
 from typing import TYPE_CHECKING
 lazy import sys
 
+lazy from concurrent.futures import ThreadPoolExecutor
 lazy from importlib.util import module_from_spec, spec_from_file_location
 lazy from io import BytesIO
+lazy from threading import Barrier
 lazy from unittest.mock import Mock
 
 import pytest
 lazy import rarfile
 
+lazy from frit.core.types.format import FormatMatch
+
 if TYPE_CHECKING:
     from pathlib import Path
     from types import ModuleType
+    from typing import Final, Self
+
+RAR4: Final = b'Rar!\x1a\x07\x00'
+RAR5: Final = b'Rar!\x1a\x07\x01\x00'
 
 
-def load_backend(monkeypatch: pytest.MonkeyPatch, *, tools: bool) -> ModuleType:
+def load_backend(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+    '''Load an isolated copy of the RAR module without the native backend.'''
     import frit.core.file.container.rar as original
 
     from frit.core.registry import CONTAINER_REGISTRY
 
-    setup = Mock(side_effect=None if tools else rarfile.RarCannotExec('No test tools'))
-    monkeypatch.setattr(rarfile, 'tool_setup', setup)
     # Keep isolated classes out of the live registry.
     monkeypatch.setattr(type(CONTAINER_REGISTRY), 'register', Mock())
     monkeypatch.setitem(sys.modules, 'frit.core.file.container._libarchive', None)
@@ -38,21 +45,99 @@ def load_backend(monkeypatch: pytest.MonkeyPatch, *, tools: bool) -> ModuleType:
     module = module_from_spec(spec)
     monkeypatch.setitem(sys.modules, name, module)
     spec.loader.exec_module(module)
-    setup.assert_called_once_with()
     return module
 
 
-@pytest.mark.parametrize('tools', (False, True))
-def test_backend_availability(tools: bool, monkeypatch: pytest.MonkeyPatch) -> None:
-    module = load_backend(monkeypatch, tools=tools)
-    assert hasattr(module, 'RAR') is tools
+def set_tools(monkeypatch: pytest.MonkeyPatch, *, tools: bool) -> Mock:
+    '''Replace the rarfile tool lookup with one that finds tools only if `tools` is true.'''
+    setup = Mock(side_effect=None if tools else rarfile.RarCannotExec('No test tools'))
+    monkeypatch.setattr(rarfile, 'tool_setup', setup)
+    return setup
+
+
+def test_backend_registration(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The RAR format MUST be defined without importing rarfile or looking for tools.'''
+    monkeypatch.setitem(sys.modules, 'rarfile', None)
+    module = load_backend(monkeypatch)
+    assert module.FORMATS == (module.RAR,)
     assert not hasattr(module, 'LibArchiveRAR')
 
 
+def test_non_rar_detection_without_rarfile(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Checking a file without a RAR file extension or signature MUST NOT import rarfile.'''
+    monkeypatch.setitem(sys.modules, 'rarfile', None)
+    module = load_backend(monkeypatch)
+    path = tmp_path / 'file.bin'
+    path.write_bytes(b'not a RAR archive')
+    assert module.RAR.file_match(path) is FormatMatch.NO_MATCH
+    assert module.RAR.file_match(path, ignore_extensions=True) is FormatMatch.NO_MATCH
+    assert not module.RAR.check_structure(path)
+    assert not module.RAR._structure_match(tmp_path / 'missing.rar')
+
+
+@pytest.mark.parametrize('signature', (RAR4, RAR5))
+@pytest.mark.parametrize('tools', (False, True))
+def test_detection(signature: bytes, tools: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''RAR archives MUST only be detected when tools to read them are available.'''
+    module = load_backend(monkeypatch)
+    setup = set_tools(monkeypatch, tools=tools)
+    named = tmp_path / 'archive.rar'
+    named.write_bytes(signature + b'data')
+    unnamed = tmp_path / 'archive.bin'
+    unnamed.write_bytes(signature + b'data')
+    misnamed = tmp_path / 'other.rar'
+    misnamed.write_bytes(b'not a RAR archive')
+    assert module.RAR.file_match(named) is (FormatMatch.FULL_MATCH if tools else FormatMatch.NO_MATCH)
+    assert module.RAR.file_match(unnamed) is FormatMatch.NO_MATCH
+    assert module.RAR.file_match(unnamed, ignore_extensions=True) is (FormatMatch.STRUCTURE_MATCH if tools else FormatMatch.NO_MATCH)
+    assert module.RAR.file_match(misnamed) is (FormatMatch.EXTENSION_MATCH if tools else FormatMatch.NO_MATCH)
+    assert module.RAR.check_structure(unnamed) is tools
+    setup.assert_called_once_with()
+
+
+def test_tool_lookup_concurrent(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Concurrent first checks MUST look for tools only once, and all get its result.'''
+    module = load_backend(monkeypatch)
+    setup = set_tools(monkeypatch, tools=True)
+    count = 8
+    barrier = Barrier(count)
+
+    def check() -> bool:
+        barrier.wait()
+        return bool(module._have_tools())
+
+    with ThreadPoolExecutor(count) as executor:
+        results = tuple(future.result() for future in [executor.submit(check) for _ in range(count)])
+
+    assert results == (True,) * count
+    setup.assert_called_once_with()
+
+
+def test_tool_lookup_finished_while_waiting(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A check waiting for the lock MUST use the result of a lookup that finished meanwhile.'''
+    module = load_backend(monkeypatch)
+    setup = set_tools(monkeypatch, tools=True)
+
+    class Lock:
+        '''Lock stand-in that finishes another lookup while it is being acquired.'''
+        __slots__ = ()
+
+        def __enter__(self: Self) -> None:
+            monkeypatch.setattr(module, '_tools_available', False)
+
+        def __exit__(self: Self, *args: object) -> None:
+            pass
+
+    monkeypatch.setattr(module, '_TOOLS_LOCK', Lock())
+    assert not module._have_tools()
+    setup.assert_not_called()
+
+
 def test_rar_delegation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    module = load_backend(monkeypatch, tools=True)
+    module = load_backend(monkeypatch)
+    set_tools(monkeypatch, tools=True)
     path = tmp_path / 'archive.rar'
-    path.write_bytes(b'')
+    path.write_bytes(RAR5)
     backend = Mock()
     backend.namelist.return_value = ['member']
     stream = BytesIO(b'contents')
@@ -60,9 +145,7 @@ def test_rar_delegation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
     backend.open.return_value = stream
     backend.getinfo.return_value = Mock(file_size=8)
     constructor = Mock(return_value=backend)
-    detect = Mock(return_value=True)
     monkeypatch.setattr(rarfile, 'RarFile', constructor)
-    monkeypatch.setattr(rarfile, 'is_rarfile', detect)
     archive = module.RAR(path)
     constructor.assert_called_once_with(path, mode='r')
     assert archive.members == ('member',)
@@ -72,4 +155,3 @@ def test_rar_delegation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
     backend.getinfo.assert_called_once_with('member')
     assert stream.closed
     assert archive.check_structure(path)
-    detect.assert_called_once_with(path)

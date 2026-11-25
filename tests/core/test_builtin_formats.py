@@ -35,8 +35,8 @@ if TYPE_CHECKING:
 
 _SNAPSHOT: Final = Path(__file__).parents[1] / 'data' / 'builtin-formats.json'
 
-#: Formats that are only registered when their optional dependencies or external tools are available.
-_OPTIONAL: Final = frozenset({'libretro-rdb', 'lha-libarchive', 'rar', 'rar-libarchive', '7z-libarchive'})
+#: Formats that are only registered when their optional dependencies are available.
+_OPTIONAL: Final = frozenset({'libretro-rdb', 'lha-libarchive', 'rar-libarchive', '7z-libarchive'})
 
 
 def _registry(kind: str) -> Any:
