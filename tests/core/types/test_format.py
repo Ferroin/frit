@@ -153,6 +153,40 @@ def test_detect_format_priority_tiebreak(
     assert set(registry.detect_format(tmp_path / 'source.test', return_all=return_all)) == set(expected)
 
 
+_ALL_TEST_FORMATS: Final = frozenset({'compound-test-preferred', 'compound-test-first', 'compound-test-second'})
+
+
+@pytest.mark.parametrize('preferred, return_all, checked, expected', (
+    (FormatMatch.FULL_MATCH, False, frozenset({'compound-test-preferred'}), frozenset({'compound-test-preferred'})),
+    (FormatMatch.FULL_MATCH, True, _ALL_TEST_FORMATS, _ALL_TEST_FORMATS),
+    (FormatMatch.STRUCTURE_MATCH, False, _ALL_TEST_FORMATS, frozenset({'compound-test-first', 'compound-test-second'})),
+))
+def test_detect_format_full_match_stops(
+    preferred: FormatMatch, return_all: bool, checked: frozenset[str], expected: frozenset[str],
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''Formats with a higher priority value than a full match MUST NOT be checked unless return_all is set.'''
+    seen: list[str] = []
+
+    def _match_format(cls: type[_FirstFormat], file: Path | FileObjectInfo) -> FormatMatch:
+        seen.append(cls.META.id)
+        return cls.MATCH
+
+    monkeypatch.setattr(_FirstFormat, '_match_format', classmethod(_match_format))
+    monkeypatch.setattr(_FirstFormat, 'MATCH', FormatMatch.FULL_MATCH)
+    monkeypatch.setattr(_SecondFormat, 'MATCH', FormatMatch.FULL_MATCH)
+    monkeypatch.setattr(_PreferredFormat, 'MATCH', preferred)
+    registry: AutodetectionRegistry[_FirstFormat, _FormatMeta] = AutodetectionRegistry()
+    registry.register(_FirstFormat)
+    registry.register(_SecondFormat)
+    registry.register(_PreferredFormat)
+
+    results = registry.detect_format(tmp_path / 'source.test', return_all=return_all)
+
+    assert sorted(seen) == sorted(checked)
+    assert {f.META.id for f, _ in results} == expected
+
+
 class _FallbackFormat(
     _FirstFormat, meta=_FormatMeta, name='Fallback', id='compound-test-fallback', file_extensions=frozenset({'.test'}),
     priority=10, fallback=True,

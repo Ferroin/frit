@@ -927,10 +927,15 @@ class _RegistryBase(Generic[T, M]):
     ) -> list[tuple[type[T], FormatMatch]]:
         '''Run autodetection on a given path.
 
-           This will check every registered format class against it
+           This will check the registered format classes against it
            with match(), in the order given by _detection_order(),
            returning a list of tuples consisting of a format class and
-           the FormatMatch value returned by match().
+           the FormatMatch value returned by match(). Unless
+           `return_all` is True, formats that come after a
+           FormatMatch.FULL_MATCH in that order and have a higher
+           registered priority value are not checked, as they cannot be
+           among the results. _detection_order() MUST therefore order
+           formats by registered priority, lowest value first.
 
            Only formats with their ID listed in `formats` will be
            checked. If `formats` is empty (the default), then all
@@ -957,8 +962,7 @@ class _RegistryBase(Generic[T, M]):
            UNDETECTABLE results are returned instead of an empty list.
 
            Formats whose metadata has `fallback` set are only checked
-           after all other formats, in the order given by
-           _detection_order(), and only if `return_all` is True or no
+           after all other formats, and only if `return_all` is True or no
            other format matched at least as well as
            FormatMatch.POSSIBLE_MATCH. When fallbacks are checked, they
            all compete on match quality and priority.
@@ -979,20 +983,29 @@ class _RegistryBase(Generic[T, M]):
 
         _LOGGER.info(f'Running format autodetection for {path}')
 
-        candidates = [
-            f for f in self._detection_order()
-            if (not match_formats or f.META.id in match_formats or not f.META.aliases.isdisjoint(match_formats))
-            and f.META.id not in skipped_formats and f.META.aliases.isdisjoint(skipped_formats)
-        ]
-        primary = [f for f in candidates if not f.META.fallback]
-        fallbacks = [f for f in candidates if f.META.fallback]
+        with self._lock:
+            candidates = [
+                (f, self.priority(f)) for f in self._detection_order()
+                if (not match_formats or f.META.id in match_formats or not f.META.aliases.isdisjoint(match_formats))
+                and f.META.id not in skipped_formats and f.META.aliases.isdisjoint(skipped_formats)
+            ]
+
+        primary = [c for c in candidates if not c[0].META.fallback]
+        fallbacks = [c for c in candidates if c[0].META.fallback]
+        best_priority: int | None = None
+        priorities: dict[type[T], int] = {}
 
         match_kwargs = dict(kwargs)
         if ignore_extensions:
             match_kwargs['ignore_extensions'] = True
 
         for group in (primary, fallbacks):
-            for f in group:
+            for f, priority in group:
+                # Formats are checked in priority order, so once a format fully matches, formats with a higher
+                # priority value can neither match better nor be kept by the priority filter below.
+                if best_priority is not None and priority > best_priority:
+                    break
+
                 r = self.match(f, file, *args, **match_kwargs)
 
                 if return_all:
@@ -1006,14 +1019,17 @@ class _RegistryBase(Generic[T, M]):
 
                     if r == best_match:
                         ret.append((f, r))
+                        priorities[f] = priority
+
+                        if r == FormatMatch.FULL_MATCH and best_priority is None:
+                            best_priority = priority
 
             if ret and not return_all:
                 break
 
         if ret and not return_all:
-            with self._lock:
-                top = min(map(lambda x: self.priority(x[0]), ret))
-                ret = list(filter(lambda x: self.priority(x[0]) == top, ret))
+            top = min(priorities[f] for f, _ in ret)
+            ret = [x for x in ret if priorities[x[0]] == top]
 
         return ret if ret or return_all else undetectable
 
