@@ -424,6 +424,15 @@ def test_path_fingerprint_unreachable(tmp_path: Path, monkeypatch: pytest.Monkey
 
     monkeypatch.setattr(os, 'stat', fail)
     assert path_fingerprint(tmp_path / 'missing') is None
+    assert path_fingerprint(tmp_path.relative_to(tmp_path) / 'relative' / 'missing') is None
+
+
+def test_path_fingerprint_relative(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A missing relative path MUST be fingerprinted by its nearest existing ancestor, ending at the current directory.'''
+    monkeypatch.chdir(tmp_path)
+    current = tmp_path.relative_to(tmp_path)
+    fingerprint = path_fingerprint(current / 'missing' / 'file')
+    assert fingerprint is not None and fingerprint[0] == current
 
 
 @pytest.mark.parametrize('data', (b'', b'contents'))
