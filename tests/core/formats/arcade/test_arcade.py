@@ -8,12 +8,14 @@ import zipfile
 
 from pathlib import Path
 from typing import Any, cast
+lazy import zlib
 
 import pytest
 
 from frit.core.formats.arcade.arcade import ArcadeROM
 from frit.core.registry import FORMAT_REGISTRY
 from frit.core.types.format import FormatMatch
+from tests.helpers import requires_native
 lazy import frit.core.formats.arcade.arcade as arcade_module
 
 
@@ -206,10 +208,62 @@ def test_canonical_id(tmp_path: Path) -> None:
         directory = tmp_path / 'set'
         directory.mkdir()
         (directory / 'chip').write_bytes(b'test')
+        (directory / 'empty').mkdir()
+        source = tmp_path / 'ordinary.zip'
+        with zipfile.ZipFile(source, 'w') as archive:
+            archive.writestr('chip', b'test')
+            archive.writestr('empty/', b'')
         canonical = tmp_path / 'canonical.zip'
-        Zip.create(directory, canonical, {'type': 'torrentzip'})
+        Zip.create(Zip(source), canonical, {'type': 'torrentzip'})
         expected = f'{zlib.crc32(canonical.read_bytes()):08X}|crc'
         assert ArcadeROM(directory).hashes['libretro_crc'] == expected
+
+
+@requires_native('zip')
+@pytest.mark.parametrize('zip64', (False, True))
+def test_reuse_torrentzip_for_libretro_crc(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, zip64: bool) -> None:
+    '''A matching TorrentZip marker MUST allow direct hashing even without the native compressor.'''
+    from frit.core.file.container import _torrentzip
+    from frit.core.file.container.zip import Zip
+
+    source = tmp_path / 'chip'
+    source.write_bytes(b'test')
+    if zip64:
+        monkeypatch.setattr(_torrentzip, '_LIMIT_16', 1)
+    canonical = tmp_path / 'canonical.zip'
+    Zip.create(source, canonical, {'type': 'torrentzip'})
+    expected = f'{zlib.crc32(canonical.read_bytes()):08X}|crc'
+
+    monkeypatch.setattr(_torrentzip, 'available', lambda: False)
+    assert ArcadeROM(canonical).hashes['libretro_crc'] == expected
+
+
+@requires_native('zip')
+@pytest.mark.parametrize('kind', ('bad-checksum', 'bad-hex', 'appended-data', 'rvzstd'))
+def test_rebuild_archive_for_libretro_crc(tmp_path: Path, kind: str) -> None:
+    '''An archive without a matching TorrentZip marker MUST be rebuilt.'''
+    from frit.core.file.container.zip import Zip
+
+    source = tmp_path / 'chip'
+    source.write_bytes(b'test')
+    canonical = tmp_path / 'canonical.zip'
+    input_path = tmp_path / 'input.zip'
+    Zip.create(source, canonical, {'type': 'torrentzip'})
+    canonical_bytes = canonical.read_bytes()
+
+    match kind:
+        case 'rvzstd':
+            Zip.create(source, input_path, {'type': 'rvzstd'})
+        case 'bad-checksum':
+            replacement = b'1' if canonical_bytes.endswith(b'0') else b'0'
+            input_path.write_bytes(canonical_bytes[:-1] + replacement)
+        case 'bad-hex':
+            input_path.write_bytes(canonical_bytes[:-1] + b'G')
+        case 'appended-data':
+            input_path.write_bytes(canonical_bytes + b'additional bytes')
+
+    assert input_path.read_bytes() != canonical_bytes
+    assert ArcadeROM(input_path).hashes['libretro_crc'] == f'{zlib.crc32(canonical_bytes):08X}|crc'
 
 
 def test_subsystem_ra_hash(tmp_path: Path) -> None:

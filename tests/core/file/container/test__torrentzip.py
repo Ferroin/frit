@@ -360,6 +360,53 @@ def test_zip64_compressed_size(kind: str, tmp_path: Path, monkeypatch: pytest.Mo
 
 
 @requires_native('zip')
+@pytest.mark.parametrize('offset_from_end', (
+    pytest.param(0x2D, id='locator-disk-count'),
+    pytest.param(0x35, id='record-offset-out-of-bounds'),
+    pytest.param(0x38, id='record-offset-misaligned'),
+    pytest.param(0x41, id='central-directory-offset'),
+    pytest.param(0x64, id='central-directory-disk'),
+))
+def test_bad_zip64_marker(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, offset_from_end: int) -> None:
+    '''A malformed ZIP64 footer MUST invalidate the TorrentZip marker.'''
+    monkeypatch.setattr(torrentzip, '_LIMIT_16', 1)
+    data = bytearray(write(tmp_path / 'test.zip', TORRENTZIP, (('chip', b'data'),)))
+    assert torrentzip.has_torrentzip_comment(BytesIO(data))
+
+    data[-offset_from_end] ^= 1
+    assert not torrentzip.has_torrentzip_comment(BytesIO(data))
+
+
+@requires_native('zip')
+@pytest.mark.parametrize('short_read', (1, 2, 3, 4))
+def test_truncated_torrentzip_marker(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, short_read: int) -> None:
+    '''If a ZIP64 marker or its central directory is truncated during reading, report no match.'''
+    class ShortRead(BytesIO):
+        __slots__ = ('reads',)
+        reads: int
+
+        def read(self: Self, size: int | None = -1, /) -> bytes:
+            self.reads += 1
+            if self.reads == short_read:
+                return b''
+            return super().read(size)
+
+    monkeypatch.setattr(torrentzip, '_LIMIT_16', 1)
+    data = write(tmp_path / 'test.zip', TORRENTZIP, (('chip', b'data'),))
+    stream = ShortRead(data)
+    stream.reads = 0
+
+    assert not torrentzip.has_torrentzip_comment(stream)
+
+
+def test_missing_torrentzip_footer() -> None:
+    '''A short file or a ZIP64 marker without a locator MUST be rejected.'''
+    assert not torrentzip.has_torrentzip_comment(BytesIO(b''))
+    footer = struct.pack('<4s4H2IH', b'PK\x05\x06', 0, 0, LIMIT_16, LIMIT_16, LIMIT_32, LIMIT_32, 22)
+    assert not torrentzip.has_torrentzip_comment(BytesIO(footer + b'TORRENTZIPPED-00000000'))
+
+
+@requires_native('zip')
 @pytest.mark.parametrize('name', ('', '/', '//'))
 def test_invalid_name(name: str, tmp_path: Path) -> None:
     '''Members without a name MUST be rejected, and the archive MUST NOT be written.'''

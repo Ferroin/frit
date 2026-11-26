@@ -477,8 +477,8 @@ frit dat cache /path/to/dats
 
 Arcade ROM sets can be passed as directories or archives to `rom format detect`, `rom info`, `dat match`, and
 `ra lookup`. The information dump includes the four standard digests and the size for each chip file.
-With the `frit-core[zip]` extra, the
-libretro ID uses the CRC32 of a canonical TorrentZip for either input.
+The libretro ID uses the CRC32 of the existing archive when its TorrentZip comment matches its central directory.
+For other archives and extracted sets, FRIT rebuilds the TorrentZip using the `frit-core[zip]` extra.
 
 ## RetroAchievements
 

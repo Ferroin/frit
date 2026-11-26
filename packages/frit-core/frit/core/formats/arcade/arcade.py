@@ -32,7 +32,7 @@ if TYPE_CHECKING:
     from typing import Any, Final, Self
 
     from ...file import FileObjectInfo
-    from ...types.file import ROBinaryFile
+    from ...types.file import ROBinary, ROBinaryFile
     from ...types.info import InfoDict
 
 _SOCKET: Final = re.compile(r'.+\.((?:u|ic)[0-9]+|[a-z][0-9]{1,2}|[0-9]{1,2}[a-z])')
@@ -109,25 +109,34 @@ class ArcadeRAHash(DeferredHash, name='Arcade set name'):
 
 
 class ArcadeLibretroCRC(DeferredHash, name='CRC32 of canonical TorrentZip'):
-    '''Hash the same canonical ZIP representation for packed and extracted sets.'''
+    '''Hash a TorrentZip representation of the set.
+
+       Reuse an archive whose TorrentZip comment matches its central
+       directory CRC. Other sets require native compression to rebuild.'''
     __slots__ = ('__value',)
 
     def update(self: Self, rom: ROM) -> None:
+        assert isinstance(rom, ArcadeROM)
+        if rom.media == ROMMedia.DIGITAL_ARCHIVE:
+            with rom.path.open('rb') as stream:
+                if _torrentzip.has_torrentzip_comment(stream):
+                    stream.seek(0)
+                    self.__hash(stream)
+                    return
+
         if not _torrentzip.available():
             self.__value = 'Not Supported'
             return
+
         with TemporaryDirectory() as directory:
             target = Path(directory) / 'set.zip'
             writer = _torrentzip.TorrentZipWriter(target, _torrentzip.TORRENTZIP)
             try:
-                assert isinstance(rom, ArcadeROM)
                 writer.add_files(self.__members(rom))
             finally:
                 writer.close()
-            crc = CRC32()
             with target.open('rb') as stream:
-                update_hashes(stream, (crc,))
-            self.__value = f'{crc.value.upper()}|crc'
+                self.__hash(stream)
 
     @staticmethod
     def __members(rom: ArcadeROM) -> Iterable[tuple[str, Callable[[], ROBinaryFile]]]:
@@ -136,6 +145,11 @@ class ArcadeLibretroCRC(DeferredHash, name='CRC32 of canonical TorrentZip'):
         for name, part in rom.items():
             assert isinstance(part, _SetFile)
             yield name, part.open
+
+    def __hash(self: Self, stream: ROBinary) -> None:
+        crc = CRC32()
+        update_hashes(stream, (crc,))
+        self.__value = f'{crc.value.upper()}|crc'
 
     @property
     def value(self: Self) -> str:

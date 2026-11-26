@@ -40,6 +40,7 @@ import struct
 from dataclasses import dataclass
 from functools import cache
 from typing import TYPE_CHECKING, Final, Protocol, Self
+lazy import os
 lazy import zlib
 
 lazy from concurrent.futures import ThreadPoolExecutor
@@ -215,6 +216,79 @@ RVZSTD: Final = Variant(
     compressor=zstd_compressor,
     zstd=True,
 )
+
+
+def has_torrentzip_comment(stream: ROBinary, /) -> bool:
+    '''Check the TorrentZip end record and central directory CRC, without inflating any members.
+
+       This is a heuristic for identifying an existing TorrentZip. The
+       comment does not cover the compressed payloads. The stream position
+       after this check is unspecified.'''
+    prefix = TORRENTZIP.comment_prefix
+    comment_size = len(prefix) + 8
+    end_offset = stream.seek(0, os.SEEK_END) - _END.size - comment_size
+    if end_offset < 0:
+        return False
+
+    stream.seek(end_offset)
+    footer = stream.read(_END.size + comment_size)
+    if len(footer) != _END.size + comment_size:
+        return False
+
+    signature, disk, central_disk, disk_count, count, size, start, length = _END.unpack_from(footer)
+    comment = footer[_END.size:]
+    if (
+        signature != _END_SIGNATURE or disk or central_disk or disk_count != count or length != comment_size
+        or not comment.startswith(prefix) or any(byte not in b'0123456789ABCDEF' for byte in comment[len(prefix):])
+    ):
+        return False
+
+    if count == _MASK_16 or size == _MASK_32 or start == _MASK_32:
+        directory = _zip64_directory(stream, end_offset)
+        if directory is None:
+            return False
+        start, size, end_offset = directory
+
+    if start + size != end_offset:
+        return False
+
+    stream.seek(start)
+    crc = 0
+    while size:
+        chunk = stream.read(min(size, _CHUNK_SIZE))
+        if not chunk:
+            return False
+        crc = zlib.crc32(chunk, crc)
+        size -= len(chunk)
+    return crc == int(comment[len(prefix):], 16)
+
+
+def _zip64_directory(stream: ROBinary, end_offset: int) -> tuple[int, int, int] | None:
+    '''Read the central directory offset, size, and end from a single-disk ZIP64 footer.'''
+    locator_offset = end_offset - _ZIP64_LOCATOR.size
+    if locator_offset < _ZIP64_END.size:
+        return None
+
+    stream.seek(locator_offset)
+    locator = stream.read(_ZIP64_LOCATOR.size)
+    if len(locator) != _ZIP64_LOCATOR.size:
+        return None
+    signature, disk, record_offset, disks = _ZIP64_LOCATOR.unpack(locator)
+    if signature != _ZIP64_LOCATOR_SIGNATURE or disk or disks != 1 or record_offset + _ZIP64_END.size > locator_offset:
+        return None
+
+    stream.seek(record_offset)
+    record = stream.read(_ZIP64_END.size)
+    if len(record) != _ZIP64_END.size:
+        return None
+    signature, length, _, _, disk, central_disk, disk_count, count, size, start = _ZIP64_END.unpack(record)
+    if (
+        signature != _ZIP64_END_SIGNATURE or disk or central_disk or disk_count != count
+        or record_offset + 12 + length != locator_offset or length < _ZIP64_END.size - 12
+    ):
+        return None
+
+    return start, size, record_offset
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
