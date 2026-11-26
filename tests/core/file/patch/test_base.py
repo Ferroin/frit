@@ -633,3 +633,48 @@ def test_generate_progress(cls: str, source: bytes, target: bytes) -> None:
     assert reports
     assert all(0 <= position <= len(target) for position in reports)
     assert max(reports) == len(target)
+
+
+def _snapshot(data: bytes) -> base_module._Snapshot:
+    return base_module._Snapshot(stream=BytesIO(data), size=len(data), name='patch', path=Path('patch'))
+
+
+def test_populate() -> None:
+    '''populate() MUST apply formats using the default reader once, through the wrapper, and keep the result.'''
+    data = UPSPatch.generate(BytesIO(SOURCE), BytesIO(TARGET))
+    wrapped: list[object] = []
+
+    def wrap(file: RWBinaryFile) -> RWBinaryFile:
+        wrapped.append(file)
+        return file
+
+    with UPSPatch(_snapshot(data), BytesIO(SOURCE)) as patch:
+        before = patch.requires_application
+        patch.populate(wrap)
+        assert (before, patch.requires_application) == (True, False)
+        patch.populate(wrap)
+        assert len(wrapped) == 1
+        assert patch.read() == TARGET
+
+
+def test_populate_retry(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A failed application MUST leave the patch unpopulated, and a retry MUST discard its partial output.'''
+    data = UPSPatch.generate(BytesIO(SOURCE), BytesIO(TARGET))
+    with UPSPatch(_snapshot(data), BytesIO(SOURCE)) as patch:
+        def fail(file: RWBinaryFile) -> RWBinaryFile:
+            file.write(b'partial output')
+            raise OSError('failed')
+
+        with pytest.raises(OSError, match='failed'):
+            patch.populate(fail)
+        assert patch.requires_application
+        assert patch.read() == TARGET
+
+
+def test_populate_overlay() -> None:
+    '''Formats with their own reader MUST NOT require application, and populate() MUST do nothing for them.'''
+    data = IPSPatch.generate(BytesIO(SOURCE), BytesIO(TARGET))
+    with IPSPatch(_snapshot(data), BytesIO(SOURCE)) as patch:
+        assert not patch.requires_application
+        patch.populate(lambda file: pytest.fail('unexpected application'))
+        assert patch.read() == TARGET

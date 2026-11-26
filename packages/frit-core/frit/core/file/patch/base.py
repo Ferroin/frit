@@ -632,17 +632,57 @@ class Patch(
            from that.'''
         assert self._source is not None
 
-        if self._temp is None:
-            self._temp = SpooledCompressedTempFile()
-
         if not self._temp_populated:
-            self._apply(self._source, self._temp)
-            self._temp_populated = True
+            self._populate(None)
 
+        assert self._temp is not None
         self._temp.seek(self._offset)
         result = self._temp.read(size)
         self._offset += len(result)
         return result
+
+    def _populate(self: Self, wrap: Callable[[RWBinaryFile], RWBinaryFile] | None) -> None:
+        '''Apply the patch to the attached source, filling the temporary file used by the default _read().'''
+        assert self._source is not None
+
+        if self._temp is None:
+            self._temp = SpooledCompressedTempFile()
+
+        # Discard anything left by an earlier application that failed.
+        self._temp.seek(0)
+        self._temp.truncate()
+        self._apply(self._source, self._temp if wrap is None else wrap(self._temp))
+        self._temp_populated = True
+
+    @property
+    def requires_application(self: Self) -> bool:
+        '''Whether reading the patched data will first apply the whole patch.
+
+           This is True when the format reads through the default
+           _read() implementation and the patch has not yet been applied
+           to its temporary file, so that the first read will take as
+           long as applying the patch.'''
+        return type(self)._read is Patch._read and not self._temp_populated
+
+    def populate(self: Self, wrap: Callable[[RWBinaryFile], RWBinaryFile] | None = None) -> None:
+        '''Apply the whole patch now if reading the patched data would require it.
+
+           Does nothing when `requires_application` is False. Otherwise,
+           the patch is applied to the attached source, which is verified
+           first, and the result is kept for later reads. If `wrap` is
+           given, it is called with the temporary file the result is
+           written to, and the patch is written to the file it returns
+           instead, which MUST forward every operation to the file it
+           was given; this lets callers observe the application.
+
+           Raises OSError if no source is attached, and InvalidSource if
+           the source does not match the patch.'''
+        self._check_closed()
+        if not self.requires_application:
+            return
+
+        self._check_source()
+        self._populate(wrap)
 
     def read(self: Self, size: int | None = -1, /) -> bytes:
         '''Read data from the source file as if it had the patch applied.'''
