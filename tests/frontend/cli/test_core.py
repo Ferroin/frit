@@ -451,10 +451,14 @@ def test_exclude_patch_formats_option(path: tuple[str, ...]) -> None:
     ('rom', 'format', 'detect'),
     ('patch', 'auto', 'list'),
     ('patch', 'auto', 'apply'),
+    ('container', 'cat'),
     ('container', 'convert'),
-    ('container', 'extract'),
+    ('container', 'cp'),
     ('container', 'format', 'detect'),
     ('container', 'info'),
+    ('container', 'ls'),
+    ('container', 'mount'),
+    ('container', 'stat'),
 ))
 def test_exclude_container_formats_option(path: tuple[str, ...]) -> None:
     '''Every command that detects containers MUST accept `--exclude-container-formats`, without a short form.'''

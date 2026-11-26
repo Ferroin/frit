@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''ctypes bindings for the Dokany 2.x user-mode library, and mounting a `MountTree` with it on Windows.
+'''ctypes bindings for the Dokany 2.x user-mode library, and mounting a `ReadOnlyTree` with it on Windows.
 
    The structures and callbacks follow `dokan.h` from Dokany 2.x. Windows types
    are given fixed sizes so that the layouts are also correct when the bindings
@@ -21,9 +21,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from typing import Final, Self
 
-    from frit.core.rom.fs.access import Stack
-
-    from ._tree import Attributes, MountTree
+    from ._tree import Attributes, ReadOnlyTree
 
 _LOGGER: Final = logging.getLogger(__name__)
 
@@ -225,15 +223,15 @@ def _write_string(buffer: int | None, size: int, value: str) -> None:
     ctypes.memmove(buffer, data, len(data))
 
 
-class DokanCallbacks:
-    '''Dokany callbacks presenting a `MountTree` read-only.
+class DokanCallbacks[Entry]:
+    '''Dokany callbacks presenting a `ReadOnlyTree` read-only.
 
        Each callback catches every exception, as an exception cannot propagate
        through the library, and reports it as a failure. Opened files keep their
        handle from the tree in the `Context` of their DOKAN_FILE_INFO.'''
     __slots__ = ('_tree', '_name', '_size', '_serial', 'operations')
 
-    def __init__(self: Self, tree: MountTree, *, name: str, size: int, serial: int) -> None:
+    def __init__(self: Self, tree: ReadOnlyTree[Entry], *, name: str, size: int, serial: int) -> None:
         self._tree = tree
         self._name = name
         self._size = size
@@ -258,7 +256,7 @@ class DokanCallbacks:
             _LOGGER.exception('Dokany callback %s failed', callback.__name__)
             return failure
 
-    def _lookup(self: Self, name: str) -> Stack:
+    def _lookup(self: Self, name: str) -> Entry:
         return self._tree.lookup([component for component in name.split('\\') if component])
 
     def create_file(
@@ -345,7 +343,7 @@ class DokanCallbacks:
             return STATUS_NOT_A_DIRECTORY
         for entry_name, child in entries:
             if len(entry_name.encode('utf-16-le', 'surrogatepass')) // 2 >= MAX_PATH:
-                _LOGGER.debug('Hiding ROM entry with a name too long for Windows: %r', entry_name)
+                _LOGGER.debug('Hiding entry with a name too long for Windows: %r', entry_name)
                 continue
             attributes = self._tree.attributes(child)
             data = Win32FindData(
@@ -401,7 +399,7 @@ def load_library() -> ctypes.CDLL:
     return library
 
 
-def mount(tree: MountTree, mountpoint: str, *, name: str, size: int, serial: int) -> None:
+def mount[Entry](tree: ReadOnlyTree[Entry], mountpoint: str, *, name: str, size: int, serial: int) -> None:
     '''Mount `tree` read-only at `mountpoint`, a drive letter or an empty NTFS directory, until it is unmounted or interrupted.
 
        `name` labels the volume, and `size` is reported as its size. Requests are

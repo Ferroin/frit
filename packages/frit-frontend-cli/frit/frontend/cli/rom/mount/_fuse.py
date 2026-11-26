@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Mounting a `MountTree` with FUSE through mfusepy, on UNIX-like systems.'''
+'''Mounting a `ReadOnlyTree` with FUSE through mfusepy, on UNIX-like systems.'''
 
 import stat
 
@@ -15,9 +15,7 @@ from ._tree import Kind
 if TYPE_CHECKING:
     from typing import Final, Self
 
-    from frit.core.rom.fs.access import Stack
-
-    from ._tree import MountTree
+    from ._tree import ReadOnlyTree
 
 #: Block size reported by statfs.
 _BLOCK_SIZE: Final = 512
@@ -30,8 +28,8 @@ def _escape(value: str) -> str:
     return value.replace('\\', '\\\\').replace(',', '\\,')
 
 
-class FuseOperations:
-    '''mfusepy operations presenting a `MountTree` read-only.
+class FuseOperations[Entry]:
+    '''mfusepy operations presenting a `ReadOnlyTree` read-only.
 
        Only the operations defined here are registered with libfuse, which
        rejects the others. Files and directories are owned by the user who
@@ -41,13 +39,13 @@ class FuseOperations:
     #: Timestamps are passed to mfusepy in nanoseconds.
     use_ns: Final = True
 
-    def __init__(self: Self, tree: MountTree, *, size: int) -> None:
+    def __init__(self: Self, tree: ReadOnlyTree[Entry], *, size: int) -> None:
         self._tree = tree
         self._uid = os.getuid()
         self._gid = os.getgid()
         self._size = size
 
-    def _lookup(self: Self, path: str) -> Stack:
+    def _lookup(self: Self, path: str) -> Entry:
         return self._tree.lookup([component for component in path.split('/') if component])
 
     def getattr(self: Self, path: str, fh: int | None = None) -> dict[str, int]:
@@ -88,7 +86,7 @@ class FuseOperations:
         }
 
 
-def mount(tree: MountTree, mountpoint: str, *, name: str, size: int) -> None:
+def mount[Entry](tree: ReadOnlyTree[Entry], mountpoint: str, *, name: str, size: int) -> None:
     '''Mount `tree` read-only at `mountpoint` until it is unmounted or the process is interrupted.
 
        `name` is reported as the source of the mount, and `size` as the size of the

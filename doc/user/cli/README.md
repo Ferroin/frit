@@ -270,7 +270,11 @@ Arguments in capitals are values you supply; options are omitted here for readab
 | `patch auto list INPUTFILE` | List discovered patches in application order. |
 | `patch auto apply INPUTFILE OUTPUTFILE` | Apply discovered patches to a new output; fail if none can be applied. |
 | `container create FORMAT INPUT OUTPUT` | Create a container from a file or directory. |
-| `container extract INPUT OUTPUT` | Extract a container, an archive member, or an archive directory. |
+| `container ls CONTAINERFILE PATH` | List directory entries or a single file. |
+| `container stat CONTAINERFILE PATH` | Report an entry's type and uncompressed size. |
+| `container cat CONTAINERFILE PATH` | Write raw file bytes to stdout. |
+| `container cp CONTAINERFILE PATH DESTINATION` | Copy files or trees without overwriting existing files. |
+| `container mount CONTAINERFILE MOUNTPOINT` | Mount a container read-only until unmounted. |
 | `container convert INPUTFILE OUTPUTFORMAT OUTPUTFILE` | Convert a container to another format. |
 | `container format list` | List container format IDs; `--aliases` includes aliases. |
 | `container format info FORMAT_ID` | Describe a container format. |
@@ -384,13 +388,21 @@ Conversion to a compressed-file format requires exactly one file in the source a
 
 `frit container create 7z-native assets assets.7z` creates a 7-Zip archive when `frit-core[7z]` is installed.
 
-`frit container extract assets.zip images` extracts the whole archive.
-`frit container extract assets.zip/sprites images` extracts the contents of `sprites` into `images`, preserving
-the paths inside that subdirectory. To extract just one file, use a path such as `assets.zip/sprites/player.png`
-and supply a destination filename or an existing directory. Compressed files can likewise be extracted to a
-filename or an existing directory. Use `--format` to specify the container format.
+Container paths use POSIX separators. Use `/` or `.` for the container root. Archives expose their files and
+directories, and a compressed file exposes one file named after the input with the compression extension removed.
 
-These commands leave existing output files intact.
+- `frit container ls assets.zip /sprites` lists the immediate entries in `sprites`.
+- `frit container stat assets.zip /sprites/player.png` reports the file's uncompressed size in bytes.
+- `frit container cat game.bin.gz /game.bin` writes the decompressed bytes to stdout.
+- `frit container cp assets.zip / images` copies the root's contents into `images`.
+- `frit container cp assets.zip /sprites images` copies the directory. If `images` already exists as a directory,
+  the copy goes into `images/sprites`. A single file can be copied to a filename or an existing directory.
+- `frit container mount assets.zip mnt` mounts the container read-only. On UNIX-like systems, install the
+  `mount` extra and use an existing directory. On Windows, use Dokany 2.x and a drive letter or an empty
+  NTFS directory.
+
+Use `--format` to specify the container format or `--exclude-container-formats` to control autodetection.
+The copy leaves existing output files intact.
 
 ## DAT cache
 

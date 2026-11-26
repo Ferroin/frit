@@ -8,7 +8,7 @@ import logging
 from dataclasses import dataclass
 from enum import Enum, unique
 from threading import Lock
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 lazy import errno
 lazy import itertools
 
@@ -54,6 +54,20 @@ class Attributes:
     accessed: int
     changed: int
     created: int | None
+
+
+class ReadOnlyTree[Entry](Protocol):
+    '''Read-only filesystem operations used by both mount backends.'''
+    __slots__ = ()
+
+    def lookup(self: Self, components: Sequence[str]) -> Entry: ...
+    def entries(self: Self, stack: Entry) -> Iterator[tuple[str, Entry]]: ...
+    def kind(self: Self, stack: Entry) -> Kind: ...
+    def attributes(self: Self, stack: Entry) -> Attributes: ...
+    def readlink(self: Self, stack: Entry) -> str: ...
+    def open(self: Self, stack: Entry) -> int: ...
+    def read(self: Self, handle: int, offset: int, size: int) -> bytes: ...
+    def release(self: Self, handle: int) -> None: ...
 
 
 def timestamp_ns(value: object) -> int | None:

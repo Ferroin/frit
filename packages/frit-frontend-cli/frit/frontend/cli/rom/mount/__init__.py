@@ -14,9 +14,12 @@ lazy from ._tree import MountTree
 lazy from ...util import processing_status
 
 if TYPE_CHECKING:
+    from os import stat_result
     from pathlib import Path
 
     from frit.core.rom.base import ROM
+
+    from ._tree import ReadOnlyTree
 
 
 def mount_rom(rom: ROM, romfile: Path, mountpoint: Path, *, symlinks: str) -> None:
@@ -27,16 +30,23 @@ def mount_rom(rom: ROM, romfile: Path, mountpoint: Path, *, symlinks: str) -> No
        installed, OSError if FUSE or Dokany cannot be loaded, and RuntimeError if
        mounting fails.'''
     status = romfile.stat()
+    with processing_status('Accessing ROM Filesystem'):
+        if os.name == 'nt':
+            from ._dokan import UNSAFE_CHARACTERS
+
+            tree = MountTree(rom, symlinks=symlinks, default_time=status.st_mtime_ns, unsafe=UNSAFE_CHARACTERS, casefold=True)
+        else:
+            tree = MountTree(rom, symlinks=symlinks, default_time=status.st_mtime_ns)
+    mount_tree(tree, romfile, mountpoint, status)
+
+
+def mount_tree[Entry](tree: ReadOnlyTree[Entry], source: Path, mountpoint: Path, status: stat_result) -> None:
+    '''Present a read-only tree using the host platform's mount backend.'''
     if os.name == 'nt':
         from . import _dokan
 
-        with processing_status('Accessing ROM Filesystem'):
-            tree = MountTree(rom, symlinks=symlinks, default_time=status.st_mtime_ns, unsafe=_dokan.UNSAFE_CHARACTERS, casefold=True)
-        _dokan.mount(tree, str(mountpoint), name=romfile.name, size=status.st_size,
-                     serial=zlib.crc32(os.fsencode(romfile.name)))
+        _dokan.mount(tree, str(mountpoint), name=source.name, size=status.st_size, serial=zlib.crc32(os.fsencode(source.name)))
     else:
         from . import _fuse
 
-        with processing_status('Accessing ROM Filesystem'):
-            tree = MountTree(rom, symlinks=symlinks, default_time=status.st_mtime_ns)
-        _fuse.mount(tree, str(mountpoint), name=romfile.name, size=status.st_size)
+        _fuse.mount(tree, str(mountpoint), name=source.name, size=status.st_size)
