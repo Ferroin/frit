@@ -8,7 +8,7 @@ import logging
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-import click
+import rich_click as click
 
 from frit.core.rom.hash import ALL_SELECTION, DEFAULT_HASHES, DEFAULT_SELECTION, HASH_SELECTORS, OPTIONAL_HASHES, parse_hash_selection
 

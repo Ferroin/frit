@@ -8,7 +8,7 @@ import logging
 from pathlib import Path
 lazy from typing import Final, cast
 
-import click
+import rich_click as click
 
 lazy from frit.core.types.file import ROBinaryFile
 

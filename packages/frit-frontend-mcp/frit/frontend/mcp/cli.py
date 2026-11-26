@@ -4,9 +4,13 @@
 '''Command-line interface for the frit MCP server frontend.'''
 
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Literal, Self
+lazy import os
+lazy import sys
 
-import click
+lazy from dataclasses import replace
+
+import rich_click as click
 lazy import anyio
 
 lazy from frit.config import ConfigError, MCPConfig, load_config
@@ -21,7 +25,24 @@ _TRANSPORT_CHOICES: Final = ('stdio', 'http', 'sse', 'streamable-http')
 _LOG_LEVEL_CHOICES: Final = ('DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL', 'NONE')
 
 
-@click.command('frit-mcp')
+class _ServerCommand(click.RichCommand):
+    '''Render help and errors for the streams used by the standalone entry point.'''
+    __slots__ = ()
+
+    def parse_args(self: Self, ctx: click.Context, args: list[str]) -> list[str]:
+        if ctx.parent is None and isinstance(ctx, click.RichContext):
+            if sys.stdout is None or not sys.stdout.isatty() or os.environ.get('NO_COLOR'):
+                ctx.help_config = replace(ctx.help_config, color_system=None)
+        return super().parse_args(ctx, args)
+
+    def _generate_rich_help_config(self: Self) -> click.RichHelpConfiguration:
+        # rich-click uses this configuration for errors after the command context has closed.
+        config = super()._generate_rich_help_config()
+        terminal = sys.stderr is not None and sys.stderr.isatty()
+        return replace(config, force_terminal=terminal, color_system=config.color_system if terminal and not os.environ.get('NO_COLOR') else None)
+
+
+@click.command('frit-mcp', cls=_ServerCommand)
 @click.option(
     '--config-file', '-c',
     type=click.Path(exists=True, dir_okay=False, path_type=Path),

@@ -3,7 +3,7 @@
 
 '''CLI command for reporting available plugins and their configuration status.'''
 
-import click
+import rich_click as click
 
 lazy from .config.setup._plugins import describe_modules
 lazy from .util import emit_output, get_config

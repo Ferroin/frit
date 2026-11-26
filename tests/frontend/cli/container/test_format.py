@@ -89,7 +89,7 @@ def test_detect_open_failure(zip_file: Path, monkeypatch: pytest.MonkeyPatch) ->
         raise OSError(errno.EACCES, 'Permission denied', str(zip_file))
 
     monkeypatch.setattr(type(REGISTRY), 'detect_format', fail)
-    result = CliRunner().invoke(detect, (str(zip_file),))
+    result = CliRunner(env={'COLUMNS': '240'}).invoke(detect, (str(zip_file),))
     assert result.exit_code == 2
     assert f'{zip_file}: Permission denied' in result.output
 

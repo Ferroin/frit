@@ -8,7 +8,7 @@ import logging
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-import click
+import rich_click as click
 
 from frit.dat.match import MatchKind
 lazy from frit.core.types.exceptions import FRITException

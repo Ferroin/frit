@@ -8,6 +8,7 @@ lazy import gzip
 
 import pytest
 lazy import click
+lazy import rich_click
 
 lazy from click.testing import CliRunner
 
@@ -91,7 +92,7 @@ def test_get_dat_autodetect_failed(tmp_path: Path, monkeypatch: pytest.MonkeyPat
 def test_get_dat_autodetect_multiple(dat_file: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''get_dat MUST prompt the user to select a format when multiple formats are detected.'''
     monkeypatch.setattr(DATABASE_REGISTRY.__class__, 'detect_format', lambda *a, **kw: [(LogiqxDAT, 1), (LogiqxDAT, 1)])
-    monkeypatch.setattr(click, 'prompt', lambda *a, **kw: 'logiqx')
+    monkeypatch.setattr(rich_click, 'prompt', lambda *a, **kw: 'logiqx')
     messages: list[str] = []
     monkeypatch.setattr(dat_util, 'log_message', lambda log, level, msg: messages.append(msg))
     with click.Context(click.Command('info')) as ctx:

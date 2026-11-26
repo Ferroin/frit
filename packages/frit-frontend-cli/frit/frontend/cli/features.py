@@ -5,7 +5,7 @@
 
 from typing import TYPE_CHECKING
 
-import click
+import rich_click as click
 
 lazy from frit.config.features import feature_report
 lazy from frit.core.rom.hash import OPTIONAL_HASHES

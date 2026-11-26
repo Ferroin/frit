@@ -128,7 +128,7 @@ def test_source_error(source: str, message: str, tmp_path: Path) -> None:
     config = tmp_path / 'config.json'
     config.write_text(json.dumps({'version': 0, 'retroachievements': {'local-db': 'db'}}))
     output = tmp_path / 'report.csv'
-    result = CliRunner().invoke(CLI, ('-c', str(config), 'ra', 'report', '--source', source, str(tmp_path), str(output)))
+    result = CliRunner(env={'COLUMNS': '240'}).invoke(CLI, ('-c', str(config), 'ra', 'report', '--source', source, str(tmp_path), str(output)))
 
     assert result.exit_code != 0
     assert message in result.output

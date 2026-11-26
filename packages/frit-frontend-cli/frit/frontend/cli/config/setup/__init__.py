@@ -19,7 +19,7 @@ lazy import sys
 lazy from collections.abc import Mapping
 lazy from enum import Enum
 
-import click
+import rich_click as click
 
 from rich.prompt import Confirm, Prompt
 lazy from rich.console import Console

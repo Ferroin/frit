@@ -10,13 +10,13 @@ registry loads the plugins providing formats for it.
 
 from typing import TYPE_CHECKING, Protocol
 
-import click
-
-lazy from click.shell_completion import CompletionItem
+import rich_click as click
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator, Mapping
     from typing import Any, Final, Self
+
+    from click.shell_completion import CompletionItem
 
 
 class FormatRegistry(Protocol):
@@ -67,7 +67,8 @@ class FormatIDType(click.ParamType):
         self.fail(f'Unknown {self._kind} format ID: {value!r}', param, ctx)
 
     def shell_complete(self: Self, ctx: click.Context, param: click.Parameter, incomplete: str) -> list[CompletionItem]:
-        return [CompletionItem(x) for x in self.choices if x.lower().startswith(incomplete.lower())]
+        matches = tuple(choice for choice in self.choices if choice.lower().startswith(incomplete.lower()))
+        return click.Choice(matches).shell_complete(ctx, param, '')
 
 
 __all__: Final = (

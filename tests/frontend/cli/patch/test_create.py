@@ -93,7 +93,7 @@ def test_create_invalid_flag(fmt: str, flag: str, message: str, tmp_path: Path) 
     '''Invalid flags MUST be rejected as usage errors without creating output.'''
     code, output, data = _create(tmp_path, fmt, flag)
     assert code == 2
-    assert message in ' '.join(output.split())
+    assert message in ' '.join(output.replace('│', '').split())
     assert data is None
     assert not tuple(tmp_path.glob('.frit-*'))
 

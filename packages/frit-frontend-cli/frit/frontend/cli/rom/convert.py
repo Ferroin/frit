@@ -8,7 +8,7 @@ import logging
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-import click
+import rich_click as click
 
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.types.format import CompoundFormat, InvalidFormat

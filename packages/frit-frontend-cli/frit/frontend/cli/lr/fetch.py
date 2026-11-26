@@ -12,7 +12,7 @@ lazy import sys
 
 lazy from functools import partial
 
-import click
+import rich_click as click
 
 lazy from rich.progress import DownloadColumn, MofNCompleteColumn, ProgressColumn
 

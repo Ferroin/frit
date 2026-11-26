@@ -6,7 +6,7 @@
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-import click
+import rich_click as click
 
 from .util import DAT_ID_TYPE, EXCLUDE_DAT_FORMATS, get_dat
 from ..container.util import EXCLUDE_CONTAINER_FORMATS

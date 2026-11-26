@@ -7,6 +7,7 @@ lazy from pathlib import Path
 
 import pytest
 lazy import click
+lazy import rich_click
 
 lazy from frit.core.file.container import REGISTRY
 lazy from frit.core.file.container.gzip import GZip
@@ -108,7 +109,7 @@ def test_get_container_ambiguous(gzip_file: Path, caplog: pytest.LogCaptureFixtu
 
     detected = [(Zip, FormatMatch.FULL_MATCH), (GZip, FormatMatch.FULL_MATCH)]
     monkeypatch.setattr(type(REGISTRY), 'detect_format', lambda self, path, **kwargs: detected)
-    monkeypatch.setattr(click, 'prompt', prompt)
+    monkeypatch.setattr(rich_click, 'prompt', prompt)
 
     with click.Context(click.Command('test')) as ctx:
         container = get_container(ctx, gzip_file)

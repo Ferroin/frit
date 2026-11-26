@@ -8,7 +8,7 @@ import functools
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-import click
+import rich_click as click
 
 from frit.core.types.format import FormatMatch
 lazy from frit.core.rom.flat import FlatROM

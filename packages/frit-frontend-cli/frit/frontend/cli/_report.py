@@ -19,7 +19,7 @@ lazy from collections import deque
 lazy from concurrent.futures import FIRST_COMPLETED, wait
 lazy from functools import partial
 
-import click
+import rich_click as click
 
 lazy from rich.progress import MofNCompleteColumn
 

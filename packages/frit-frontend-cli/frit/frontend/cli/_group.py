@@ -1,14 +1,14 @@
 # Copyright (c) 2025-2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Custom Click command group class for lazy loading of subcommands.'''
+'''Custom rich-click command group class for lazy loading of subcommands.'''
 
 import functools
 
 from typing import TYPE_CHECKING, Concatenate, ParamSpec, Self, TypeVar
 lazy import importlib
 
-import click
+import rich_click as click
 
 lazy from ._help import HelpCommand, HelpTopic
 
@@ -20,10 +20,10 @@ P = ParamSpec('P')
 T = TypeVar('T')
 
 
-class Group(click.Group):
+class Group(click.RichGroup):
     '''Base class used for all command groups in frit.
 
-       This extends click.Group by adding a help command automatically
+       This extends the rich-click RichGroup by adding a help command automatically
        and handling lazy loading of commands.'''
     __slots__ = ('__lazy_commands',)
 
@@ -50,9 +50,10 @@ class Group(click.Group):
         if doc_name is None:
             doc_name = name
 
+        @click.pass_context
         @functools.wraps(callback)
-        def f(*args: P.args, **kwargs: P.kwargs) -> T:
-            return callback(click.get_current_context(), *args, **kwargs)
+        def f(ctx: click.Context, *args: P.args, **kwargs: P.kwargs) -> T:
+            return callback(ctx, *args, **kwargs)
 
         super().__init__(
             name=name,

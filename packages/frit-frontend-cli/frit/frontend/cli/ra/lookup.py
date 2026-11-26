@@ -8,7 +8,7 @@ import logging
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-import click
+import rich_click as click
 
 lazy from frit.core.types.exceptions import FRITException
 lazy from frit.dat.retroachievements.lookup import default_source, lookup as lookup_rom

@@ -7,7 +7,7 @@ import logging
 
 from typing import TYPE_CHECKING
 
-import click
+import rich_click as click
 
 from ..dat.util import dat_disk_cache
 from ..util import ExitStatus, emit_output, log_message

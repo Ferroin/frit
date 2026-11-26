@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, cast
 lazy from tempfile import TemporaryDirectory
 
-import click
+import rich_click as click
 
 lazy from frit.core.file.container import REGISTRY
 lazy from frit.core.file.node import Archive, Container, WritableContainer, observe_creation

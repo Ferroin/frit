@@ -11,7 +11,7 @@ ignores `--output-format`.
 from typing import TYPE_CHECKING
 lazy import json
 
-import click
+import rich_click as click
 lazy import tomli_w
 lazy import yaml
 

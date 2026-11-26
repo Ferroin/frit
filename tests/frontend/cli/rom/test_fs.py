@@ -224,7 +224,7 @@ def test_filesystem_error(rom: tuple[Path, dict[str, ROMFSImage]], monkeypatch: 
     monkeypatch.setattr(fs_module, 'resolve_entries', fail)
     result = CliRunner().invoke(fs_module.FS, ('ls', str(rom[0]), '/'))
     assert result.exit_code != 0
-    assert 'Error: Malformed filesystem' in result.output
+    assert 'Malformed filesystem' in result.stderr
 
 
 def test_cp_parent_symlink(rom: tuple[Path, dict[str, ROMFSImage]], tmp_path: Path) -> None:

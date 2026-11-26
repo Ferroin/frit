@@ -169,7 +169,7 @@ def test_log_file_directory_not_created(tmp_path: Path, configs: list[object]) -
     '''Log files whose directory cannot be created MUST be reported as a usage error naming the option.'''
     (tmp_path / 'file').write_text('')
     log_file = tmp_path / 'file' / 'frit.log'
-    result = CliRunner().invoke(CLI, ('-l', 'info', '--log-file', str(log_file), 'version'))
+    result = CliRunner(env={'COLUMNS': '240'}).invoke(CLI, ('-l', 'info', '--log-file', str(log_file), 'version'))
     assert result.exit_code == 2, result.output
     assert f"Invalid value for '--log-file': Cannot create the directory of log file {log_file}:" in result.output
     assert configs == []
@@ -186,7 +186,7 @@ def test_log_file_not_opened(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     '''Log files from the configuration file that cannot be opened MUST be reported as a usage error naming the option.'''
     (config := tmp_path / 'config.yaml').write_text('version: 0\nlogging:\n  file: frit.log\n')
     monkeypatch.setattr(logging.config, 'dictConfig', _fail_to_open)
-    result = CliRunner().invoke(CLI, ('-c', str(config), '-l', 'info', *_CONFIG_COMMAND))
+    result = CliRunner(env={'COLUMNS': '240'}).invoke(CLI, ('-c', str(config), '-l', 'info', *_CONFIG_COMMAND))
     assert result.exit_code == 2, result.output
     assert (f"Invalid value for 'logging.file' in the configuration file: Cannot open log file {tmp_path / 'frit.log'}: "
             'Is a directory') in result.output
@@ -211,7 +211,7 @@ def test_lazy_commands() -> None:
     result = CliRunner().invoke(CLI, ('help',))
     assert result.exit_code == 0, result.output
     for name in ('config', 'container', 'help', 'patch', 'plugins', 'rom', 'version'):
-        assert f'\n  {name} ' in result.output
+        assert f'\n│ {name} ' in result.output
 
 
 @pytest.mark.parametrize(('arguments', 'expected'), (
@@ -342,7 +342,7 @@ def test_config_file_invalid(content: str, config_home: Path, tmp_path: Path) ->
     '''Invalid configuration files MUST be rejected, whether given explicitly or found by searching.'''
     config = tmp_path / 'frit.yaml'
     config.write_text(content)
-    result = CliRunner().invoke(CLI, ('-c', str(config), *_CONFIG_COMMAND))
+    result = CliRunner(env={'COLUMNS': '240'}).invoke(CLI, ('-c', str(config), *_CONFIG_COMMAND))
     assert result.exit_code == 2
     assert str(config) in result.output
 
@@ -387,7 +387,7 @@ def test_config_not_loaded_for_usage_errors(arguments: tuple[str, ...], message:
 def test_config_loaded(arguments: tuple[str, ...], config_home: Path) -> None:
     '''Commands that use the configuration MUST load it, and MUST be rejected when it is invalid.'''
     (config_home / 'config.yaml').write_text('version: [0\n')
-    result = CliRunner().invoke(CLI, arguments)
+    result = CliRunner(env={'COLUMNS': '240'}).invoke(CLI, arguments)
     assert result.exit_code == 2
     assert str(config_home / 'config.yaml') in result.output
 
@@ -396,7 +396,7 @@ def test_log_file_from_config_directory_not_created(tmp_path: Path, configs: lis
     '''Log files from the configuration file whose directory cannot be created MUST be reported naming the setting.'''
     (tmp_path / 'file').write_text('')
     (config := tmp_path / 'config.yaml').write_text('version: 0\nlogging:\n  file: file/frit.log\n  level: info\n')
-    result = CliRunner().invoke(CLI, ('-c', str(config), *_CONFIG_COMMAND))
+    result = CliRunner(env={'COLUMNS': '240'}).invoke(CLI, ('-c', str(config), *_CONFIG_COMMAND))
     assert result.exit_code == 2, result.output
     assert ("Invalid value for 'logging.file' in the configuration file: Cannot create the directory of log file "
             f'{tmp_path / "file" / "frit.log"}:') in result.output

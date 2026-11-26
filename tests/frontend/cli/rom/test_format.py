@@ -100,7 +100,7 @@ def test_detect_open_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
         raise OSError(errno.EACCES, 'Permission denied', str(path))
 
     monkeypatch.setattr(type(FORMAT_REGISTRY), 'detect_format', fail)
-    result = CliRunner().invoke(format_module.FORMAT_CMD, ('detect', str(path)))
+    result = CliRunner(env={'COLUMNS': '240'}).invoke(format_module.FORMAT_CMD, ('detect', str(path)))
     assert result.exit_code == 2
     assert f'{path}: Permission denied' in result.output
 

@@ -100,7 +100,7 @@ def test_detect_open_failure(ips_file: Path, monkeypatch: pytest.MonkeyPatch) ->
         raise OSError(errno.EACCES, 'Permission denied', str(ips_file))
 
     monkeypatch.setattr(type(REGISTRY), 'detect_format', fail)
-    result = CliRunner().invoke(detect, (str(ips_file),))
+    result = CliRunner(env={'COLUMNS': '240'}).invoke(detect, (str(ips_file),))
     assert result.exit_code == 2
     assert f'{ips_file}: Permission denied' in result.output
 

@@ -10,6 +10,7 @@ lazy from dataclasses import replace
 
 import pytest
 lazy import click
+lazy import rich_click
 
 from frit.core.file.patch import REGISTRY, CreatablePatch, GenerateFlag, InvalidPatch
 lazy import frit.frontend.cli.patch.util as util_module
@@ -155,7 +156,7 @@ def test_get_patch_ambiguous(ips_file: Path, caplog: pytest.LogCaptureFixture, m
 
     detected = [(UPSPatch, FormatMatch.FULL_MATCH), (IPSPatch, FormatMatch.FULL_MATCH)]
     monkeypatch.setattr(type(REGISTRY), 'detect_format', lambda self, path, **kwargs: detected)
-    monkeypatch.setattr(click, 'prompt', prompt)
+    monkeypatch.setattr(rich_click, 'prompt', prompt)
     with click.Context(click.Command('test')) as ctx:
         patch = get_patch(ctx, ips_file)
     assert isinstance(patch, IPSPatch)

@@ -7,7 +7,7 @@ import logging
 
 from typing import TYPE_CHECKING
 
-import click
+import rich_click as click
 
 from frit.core.file.container import REGISTRY
 

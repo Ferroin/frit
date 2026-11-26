@@ -15,7 +15,7 @@ lazy import os
 
 lazy from io import UnsupportedOperation
 
-import click
+import rich_click as click
 
 lazy from frit.core.file.node import Archive, CompressedFile
 lazy from frit.core.util import write_all

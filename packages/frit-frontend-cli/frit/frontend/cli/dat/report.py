@@ -11,7 +11,7 @@ from pathlib import Path
 from threading import Lock
 from typing import TYPE_CHECKING, cast
 
-import click
+import rich_click as click
 
 from frit.core.types.format import FormatMatch
 from frit.dat.flags import EntryFlag

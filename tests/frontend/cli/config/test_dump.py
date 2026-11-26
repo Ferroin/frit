@@ -209,8 +209,8 @@ def test_groups() -> None:
     '''The `config` group MUST provide the `dump` group, which MUST provide a command for each configuration format.'''
     result = CliRunner().invoke(CLI, ('config', '--help'))
     assert result.exit_code == 0, result.output
-    assert '\n  dump ' in result.output
+    assert '\n│ dump ' in result.output
     result = CliRunner().invoke(CLI, ('config', 'dump', '--help'))
     assert result.exit_code == 0, result.output
     for name in ('json', 'toml', 'yaml'):
-        assert f'\n  {name} ' in result.output
+        assert f'\n│ {name} ' in result.output

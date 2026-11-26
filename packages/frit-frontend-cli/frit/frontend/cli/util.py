@@ -20,7 +20,7 @@ lazy from concurrent.futures import ProcessPoolExecutor
 lazy from logging.handlers import QueueHandler, QueueListener
 lazy from tempfile import NamedTemporaryFile
 
-lazy import click
+lazy import rich_click as click
 lazy import yaml
 
 lazy from rich.console import Console

@@ -4,7 +4,7 @@
 '''Version command for frit CLI'''
 
 
-import click
+import rich_click as click
 
 lazy from frit.core.version import VERSION
 

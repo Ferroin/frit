@@ -282,7 +282,7 @@ def test_setup_command() -> None:
     '''The `config` group MUST expose the interactive editor directly as `setup`.'''
     result = CliRunner().invoke(CLI, ('config', '--help'))
     assert result.exit_code == 0, result.output
-    assert '\n  setup ' in result.output
+    assert '\n│ setup ' in result.output
     assert '\n  edit ' not in result.output
     result = CliRunner().invoke(CLI, ('config', 'setup', '--help'))
     assert result.exit_code == 0, result.output

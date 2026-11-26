@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, cast
 lazy import functools
 lazy import sys
 
-import click
+import rich_click as click
 
 lazy from rich.progress import MofNCompleteColumn
 

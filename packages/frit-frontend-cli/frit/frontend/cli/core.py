@@ -8,8 +8,12 @@ import importlib.util
 from pathlib import Path
 from typing import TYPE_CHECKING, Self, get_args
 lazy import logging.config
+lazy import os
+lazy import sys
 
-import click
+lazy from dataclasses import replace
+
+import rich_click as click
 
 lazy from rich.console import Console
 
@@ -38,9 +42,17 @@ class _RootGroup(Group):
     __slots__ = ()
 
     def parse_args(self: Self, ctx: click.Context, args: list[str]) -> list[str]:
+        if isinstance(ctx, click.RichContext) and (sys.stdout is None or not sys.stdout.isatty() or os.environ.get('NO_COLOR')):
+            ctx.help_config = replace(ctx.help_config, color_system=None)
         if args and args[0] == _MCP_COMMAND and _MCP_COMMAND in self.lazy_commands:
             ctx.meta[_MCP_INVOCATION_KEY] = True
         return super().parse_args(ctx, args)
+
+    def _generate_rich_help_config(self: Self) -> click.RichHelpConfiguration:
+        # rich-click uses this configuration for errors after the command context has closed.
+        config = super()._generate_rich_help_config()
+        terminal = sys.stderr is not None and sys.stderr.isatty()
+        return replace(config, force_terminal=terminal, color_system=config.color_system if terminal and not os.environ.get('NO_COLOR') else None)
 
     def resolve_command(self: Self, ctx: click.Context, args: list[str]) -> tuple[str | None, click.Command | None, list[str]]:
         # Click invokes the root callback before parsing subcommand options.
@@ -120,7 +132,8 @@ def cb(
 
     if config is not None:
         def given(name: str) -> bool:
-            return ctx.get_parameter_source(name) is not click.core.ParameterSource.DEFAULT
+            source = ctx.get_parameter_source(name)
+            return source is None or source is not type(source).DEFAULT
 
         log_file_from_config = not given('log_file')
         log_file = config.logging.file if log_file_from_config else log_file

@@ -3,6 +3,7 @@
 Install `frit-frontend-cli` in a Python 3.15 or newer environment. Run `frit --help` to see command groups,
 `frit rom --help` for ROM operations, or `frit rom fs ls --help` for a specific command.
 Groups also provide a `help` subcommand, such as `frit rom help info`.
+Command-line help and usage errors are formatted with rich-click.
 
 ## Inspect a ROM
 

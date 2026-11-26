@@ -9,7 +9,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
-import click
+import rich_click as click
 
 lazy from rich.progress import DownloadColumn
 

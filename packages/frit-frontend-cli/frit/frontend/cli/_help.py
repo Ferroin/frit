@@ -6,7 +6,7 @@
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Self, cast
 
-import click
+import rich_click as click
 
 lazy from .util import ExitStatus
 
@@ -47,7 +47,7 @@ def _print_topics(ctx: click.Context, group: Group, topics: Iterable[HelpTopic])
             click.echo(click.wrap_text(output, initial_indent='  ', subsequent_indent=(' ' * (topics_width + 2))))
 
 
-class HelpCommand(click.Command):
+class HelpCommand(click.RichCommand):
     '''Class used for constructing help commands for frit command groups.
 
        This handles creation of the actual command callback, as well
@@ -67,7 +67,7 @@ class HelpCommand(click.Command):
             match topic:
                 case '' | None:
                     # The group's own context yields the group's command path; the help context would repeat the group name.
-                    group_ctx = ctx.parent if ctx.parent is not None else click.Context(group, info_name=group.name)
+                    group_ctx = ctx.parent if ctx.parent is not None else group.context_class(group, info_name=group.name)
                     click.echo(group.get_help(group_ctx))
                     ctx.exit(ExitStatus.SUCCESS)
                 case t if t in topic_map:
@@ -81,8 +81,8 @@ class HelpCommand(click.Command):
                         _print_topics(ctx, group, topics)
                         ctx.exit(ExitStatus.BAD_ARGUMENTS)
                     else:
-                        ctx.info_name = topic
-                        click.echo(subcmd.get_help(ctx))
+                        with subcmd.context_class(subcmd, info_name=topic, parent=ctx.parent, **subcmd.context_settings) as subctx:
+                            click.echo(subctx.get_help())
                         if t == 'help':
                             _print_topics(ctx, group, topics)
                         ctx.exit(ExitStatus.SUCCESS)

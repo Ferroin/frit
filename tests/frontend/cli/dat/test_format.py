@@ -96,7 +96,7 @@ def test_detect_open_failure(dat_file: Path, monkeypatch: pytest.MonkeyPatch) ->
         raise OSError(errno.EACCES, 'Permission denied', str(dat_file))
 
     monkeypatch.setattr(DATABASE_REGISTRY.__class__, 'detect_format', fail)
-    result = CliRunner().invoke(detect, (str(dat_file),))
+    result = CliRunner(env={'COLUMNS': '240'}).invoke(detect, (str(dat_file),))
     assert result.exit_code != ExitStatus.SUCCESS
     assert f'{dat_file}: Permission denied' in result.output
 

@@ -5,8 +5,8 @@
 
 from typing import TYPE_CHECKING
 
-import click
 import pytest
+import rich_click as click
 
 lazy from click.testing import CliRunner
 
@@ -38,7 +38,9 @@ def test_group_help(arguments: tuple[str, ...]) -> None:
     '''Help without a topic MUST print the help for the group itself.'''
     result = CliRunner().invoke(_group((TOPIC,)), arguments)
     assert result.exit_code == ExitStatus.SUCCESS, result.output
-    assert result.output.startswith('Usage: test [OPTIONS] COMMAND [ARGS]...\n\n  Test group\n\n  Longer description.\n')
+    assert result.output.splitlines()[1].strip() == 'Usage: test [OPTIONS] COMMAND [ARGS]...'
+    assert 'Test group' in result.output
+    assert 'Longer description.' in result.output
 
 
 def test_topic_help() -> None:
@@ -52,7 +54,8 @@ def test_subcommand_help() -> None:
     '''Help for a subcommand MUST print the help for that subcommand without listing topics.'''
     result = CliRunner().invoke(_group((TOPIC,)), ('help', 'sub'))
     assert result.exit_code == ExitStatus.SUCCESS, result.output
-    assert result.output.startswith('Usage: test sub [OPTIONS]\n\n  Run the subcommand.\n')
+    assert result.output.splitlines()[1].strip() == 'Usage: test sub [OPTIONS]'
+    assert 'Run the subcommand.' in result.output
     assert 'Recognized subcommands:' not in result.output
 
 
@@ -61,7 +64,8 @@ def test_help_help(topics: tuple[HelpTopic, ...]) -> None:
     '''Help for the help command MUST also list the subcommands and any topics.'''
     result = CliRunner().invoke(_group(topics), ('help', 'help'))
     assert result.exit_code == ExitStatus.SUCCESS, result.output
-    assert result.output.startswith('Usage: test help [OPTIONS] TOPIC\n\n  Print help for the test command.\n')
+    assert result.output.splitlines()[1].strip() == 'Usage: test help [OPTIONS] TOPIC'
+    assert 'Print help for the test command.' in result.output
     assert '\nRecognized subcommands:\n  help  Print help for the test command.\n  sub   Run the subcommand.\n' in result.output
     assert ('\nAdditional help topics:\n  formats  Supported formats.\n' in result.output) is bool(topics)
     assert ('Additional help topics:' in result.output) is bool(topics)
@@ -81,7 +85,7 @@ def test_standalone_group_help() -> None:
     group = _group(())
     result = CliRunner().invoke(group.commands['help'], ())
     assert result.exit_code == ExitStatus.SUCCESS, result.output
-    assert result.output.startswith('Usage: test [OPTIONS] COMMAND [ARGS]...\n')
+    assert result.output.splitlines()[1].strip() == 'Usage: test [OPTIONS] COMMAND [ARGS]...'
 
 
 def test_nested_group_help() -> None:
@@ -90,4 +94,4 @@ def test_nested_group_help() -> None:
     outer = Group(name='outer', help='Outer group', callback=_callback, commands=(inner,))
     result = CliRunner().invoke(outer, ('inner', 'help'))
     assert result.exit_code == ExitStatus.SUCCESS, result.output
-    assert result.output.startswith('Usage: outer inner [OPTIONS] COMMAND [ARGS]...\n')
+    assert result.output.splitlines()[1].strip() == 'Usage: outer inner [OPTIONS] COMMAND [ARGS]...'

@@ -10,6 +10,7 @@ lazy from zipfile import ZipFile
 
 import pytest
 lazy import click
+lazy import rich_click
 
 from frit.core.rom.exceptions import ROMTooSmall
 from frit.frontend.cli.util import ExitStatus
@@ -54,7 +55,7 @@ def test_autopatch_skips_formats(
     path = tmp_path / 'game.nes'
     path.write_bytes(damaged)
     (tmp_path / 'game.ips').write_bytes(IPSPatch.generate(BytesIO(damaged), BytesIO(data)))
-    monkeypatch.setattr(click, 'prompt', lambda text, *, type, **kwargs: 'nintendo-entertainment-system-raw')
+    monkeypatch.setattr(rich_click, 'prompt', lambda text, *, type, **kwargs: 'nintendo-entertainment-system-raw')
 
     with click.Context(click.Command('test')) as ctx:
         rom = get_rom(ctx, path, autopatch=True, skip_patch_formats=('ips',) if skip else ())
@@ -79,7 +80,7 @@ def test_detection_uses_patches(
         offered.extend(str(choice) for choice in type.choices)
         return NES2 if NES2 in offered else 'nintendo-entertainment-system-raw'
 
-    monkeypatch.setattr(click, 'prompt', prompt)
+    monkeypatch.setattr(rich_click, 'prompt', prompt)
 
     with click.Context(click.Command('test')) as ctx:
         rom = get_rom(ctx, path, patches=(patch,) if patched else (), autopatch=False)
@@ -136,7 +137,7 @@ def test_format_prompt_uses_stderr(tmp_path: Path, monkeypatch: pytest.MonkeyPat
         assert kwargs.get('err') is True
         return 'second-format'
 
-    monkeypatch.setattr(click, 'prompt', prompt)
+    monkeypatch.setattr(rich_click, 'prompt', prompt)
 
     with click.Context(click.Command('test')) as ctx:
         assert get_rom(ctx, path, patches=(), autopatch=False) == 'second-format'
@@ -154,7 +155,7 @@ def test_undetectable_archive(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     def prompt(*args: object, **kwargs: object) -> str:
         raise AssertionError('Prompted for a format')
 
-    monkeypatch.setattr(click, 'prompt', prompt)
+    monkeypatch.setattr(rich_click, 'prompt', prompt)
     monkeypatch.setattr(util_module, 'log_message', lambda log, level, msg: messages.append(msg))
 
     with click.Context(click.Command('test')) as ctx, pytest.raises(click.exceptions.Exit) as exit:

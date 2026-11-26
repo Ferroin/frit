@@ -7,7 +7,7 @@ import logging
 
 from typing import TYPE_CHECKING
 
-import click
+import rich_click as click
 
 from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.types.exceptions import FRITException

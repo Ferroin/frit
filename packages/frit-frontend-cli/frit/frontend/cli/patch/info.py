@@ -5,7 +5,7 @@
 
 from pathlib import Path
 
-import click
+import rich_click as click
 
 from .util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE, get_patch
 lazy from ..util import emit_output

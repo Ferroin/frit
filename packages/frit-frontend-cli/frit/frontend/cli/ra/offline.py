@@ -12,7 +12,7 @@ lazy import sys
 lazy from contextlib import nullcontext
 lazy from threading import Lock
 
-import click
+import rich_click as click
 
 lazy from rich.progress import MofNCompleteColumn, Progress, TaskID
 

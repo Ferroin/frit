@@ -8,7 +8,7 @@ import logging
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, cast
 
-import click
+import rich_click as click
 
 lazy from frit.core.file.patch import apply_autopatches, get_autopatches
 lazy from frit.core.file.tempfile import SpooledCompressedTempFile

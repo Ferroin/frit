@@ -18,10 +18,10 @@ classifiers = [
     "Programming Language :: Python :: 3.15",
 ]
 dependencies = [
-    "click~=8.5.1",
     "frit-config==0.0.1",
     "frit-core==0.0.1",
     "mcp (>=1.0.0)",
+    "rich-click ~=1.9.9",
     "starlette",
     "uvicorn",
     "watchfiles",

@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 lazy import os
 lazy import sys
 
-import click
+import rich_click as click
 
 lazy from rich.progress import MofNCompleteColumn
 

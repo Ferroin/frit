@@ -5,7 +5,7 @@
 
 lazy from collections.abc import Mapping
 
-import click
+import rich_click as click
 
 lazy from frit.config import Config, ConfigError, find_config_file, load_config_file
 

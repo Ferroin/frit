@@ -11,7 +11,7 @@ lazy import sys
 
 lazy from pathlib import Path
 
-lazy import click
+lazy import rich_click as click
 
 lazy from frit.core.rom.base import ROMFSDir, ROMFSFile
 lazy from frit.core.rom.fs.access import follow_link, list_entries, resolve_entries, stat_entry, symlink_target

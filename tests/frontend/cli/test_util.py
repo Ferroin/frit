@@ -76,6 +76,7 @@ assert isinstance(vars(module)['yaml'], types.LazyImportType)
 assert isinstance(vars(module)['click'], types.LazyImportType)
 assert 'yaml' not in sys.modules
 assert 'click' not in sys.modules
+assert 'rich_click' not in sys.modules
 
 assert module.dump_yaml({'answer': 42}) == 'answer: 42\\n'
 assert isinstance(vars(module)['yaml'], types.ModuleType)
