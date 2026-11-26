@@ -344,6 +344,9 @@ headerless data under `raw`, optical tracks under names such as `track01` and co
 and arcade chips and other multi-file ROM components by filename. The `container` mapping reports any
 supported storage checksums with their algorithm, recorded value, and verification result.
 
+For human output on a terminal, `patch apply` shows a progress bar on stderr with the bytes written to the output.
+The total is shown when the size of the patched file can be determined before applying the patch, and as `?` otherwise.
+
 Patch apply, create, convert, and auto apply require their destination file not to exist. Patch create and convert
 support repeatable `--flag NAME[=VALUE]` generation options; consult the target format information. ROM conversion
 availability depends on the input and output format pair. Use `frit rom format info OUTPUTFORMAT`

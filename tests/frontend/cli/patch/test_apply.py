@@ -4,6 +4,8 @@
 '''Regression tests for patch application output safety.'''
 
 from typing import TYPE_CHECKING
+lazy import io
+
 lazy from types import SimpleNamespace
 
 import pytest
@@ -49,10 +51,90 @@ def test_apply_failure_cleanup(
         target.write(b'partial')
         raise error()
 
-    monkeypatch.setattr(apply_module, 'get_patch', lambda *args: SimpleNamespace(apply=fail))
+    monkeypatch.setattr(apply_module, 'get_patch', lambda *args: SimpleNamespace(apply=fail, size=7))
     output = tmp_path / 'output'
     result = CliRunner().invoke(apply_module.apply, (str(source_file), str(ips_file), str(output)))
     assert result.exit_code in (7, 8)
     assert not output.exists()
     assert source_file.read_bytes() == b'abcdef'
     assert not tuple(tmp_path.glob('.frit-*'))
+
+
+@pytest.mark.parametrize('known', (False, True))
+@pytest.mark.parametrize('terminal', (False, True))
+def test_apply_progress(
+    known: bool, terminal: bool, source_file: Path, ips_file: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''Application MUST show bytes written out of the precomputed total on a terminal only.'''
+    from click import unstyle
+    from click.testing import _NamedTextIOWrapper
+
+    monkeypatch.setattr(_NamedTextIOWrapper, 'isatty', lambda self: terminal)
+    monkeypatch.setenv('TERM', 'xterm')
+    monkeypatch.setenv('COLUMNS', '100')
+    monkeypatch.setenv('TTY_COMPATIBLE', '1')
+    monkeypatch.setenv('TTY_INTERACTIVE', '1')
+
+    if known:
+        def write(source: ROBinary, target: RWBinaryFile) -> None:
+            target.write(b'1234567')
+
+        monkeypatch.setattr(apply_module, 'get_patch', lambda *args: SimpleNamespace(apply=write, size=7))
+
+    output = tmp_path / 'output'
+    result = CliRunner().invoke(apply_module.apply, (str(source_file), str(ips_file), str(output)))
+    assert result.exit_code == 0, result.output
+    expected = '7/7 bytes' if known else '6/6 bytes'
+    assert (expected in unstyle(result.stderr)) is terminal
+    assert ('Applying Patch' in result.stderr) is terminal
+
+
+def test_apply_progress_unknown_total(source_file: Path, ips_file: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Application MUST show progress without a total when the patched size cannot be determined.'''
+    from click import unstyle
+    from click.testing import _NamedTextIOWrapper
+
+    monkeypatch.setattr(_NamedTextIOWrapper, 'isatty', lambda self: True)
+    monkeypatch.setenv('TERM', 'xterm')
+    monkeypatch.setenv('COLUMNS', '100')
+    monkeypatch.setenv('TTY_COMPATIBLE', '1')
+    monkeypatch.setenv('TTY_INTERACTIVE', '1')
+
+    def write(source: ROBinary, target: RWBinaryFile) -> None:
+        target.write(b'12345')
+
+    unknown = SimpleNamespace(apply=write, size=None, with_source=lambda source: _Unsized())
+    monkeypatch.setattr(apply_module, 'get_patch', lambda *args: unknown)
+
+    output = tmp_path / 'output'
+    result = CliRunner().invoke(apply_module.apply, (str(source_file), str(ips_file), str(output)))
+    assert result.exit_code == 0, result.output
+    assert '5/? bytes' in unstyle(result.stderr)
+
+
+class _Unsized:
+    '''A patch attached to a source whose patched size is still unknown.'''
+    __slots__ = ()
+    size = None
+
+    def __enter__(self: _Unsized) -> _Unsized:
+        return self
+
+    def __exit__(self: _Unsized, *args: object) -> None:
+        pass
+
+
+def test_counting_output() -> None:
+    '''The counting output MUST report the size written, ignoring rewrites and following truncation.'''
+    reports: list[int] = []
+    buffer = io.BytesIO()
+    output = apply_module._CountingOutput(buffer, reports.append)
+    assert output.write(b'abcd') == 4
+    buffer.seek(1)
+    output.write(b'XY')
+    buffer.seek(0, io.SEEK_END)
+    output.write(b'ef')
+    assert output.truncate(3) == 3
+    assert output.tell == buffer.tell
+    assert buffer.getvalue() == b'aXY'
+    assert reports == [4, 6, 3]
