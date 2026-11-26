@@ -49,6 +49,21 @@ class ShortStream(BytesIO):
         return super().write(bytes(data)[:1])
 
 
+class SequentialWriteStream(BytesIO):
+    '''A stream that raises AssertionError if it is read, or written anywhere other than at its end.
+
+       It shows that output is written in a single pass. Seeking is allowed, so that the size of the stream can be found
+       and its position reset once the output is written.'''
+    __slots__ = ()
+
+    def read(self: Self, size: int | None = -1, /) -> bytes:
+        raise AssertionError('Output stream read while it was being written')
+
+    def write(self: Self, data: Buffer, /) -> int:
+        assert self.tell() == len(self.getbuffer()), 'Output stream written other than at its end'
+        return super().write(data)
+
+
 def assert_stream_lock_held(stream: object) -> None:
     '''Raise AssertionError if the calling thread does not hold the frit.core.util.stream_lock() of `stream`.'''
     assert getattr(stream_lock(stream), '_is_owned')(), 'Shared stream used without holding its stream_lock()'

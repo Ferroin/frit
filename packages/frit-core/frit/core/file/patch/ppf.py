@@ -8,15 +8,16 @@ import logging
 from dataclasses import dataclass
 from enum import IntEnum
 from typing import TYPE_CHECKING, Final, Self
-lazy from bisect import bisect_left
+lazy import os
+
 lazy from pathlib import Path
 
 from .base import Patch, Payload, Reader, check_limit, read_at
 from ...types.info import InfoDict, ObjectInfo
 lazy from .exceptions import InvalidPatch, InvalidSource
-lazy from .util import range_overlap
+lazy from .util import RecordOverlay
 lazy from ...types.format import FormatMatch
-lazy from ...util import copy_file_data, file_size, write_all
+lazy from ...util import file_size, write_all
 
 if TYPE_CHECKING:
     from .. import FileObjectInfo
@@ -98,9 +99,8 @@ class PPFPatch(
         '_file_id_diz',
         '_has_undo',
         '_image_type',
-        '_order',
+        '_overlay',
         '_records',
-        '_starts',
         '_version',
     )
 
@@ -171,10 +171,9 @@ class PPFPatch(
             records.append(PPFRecord(offset=offset, payload=payload))
 
         self._records = tuple(records)
-        self._order = tuple(sorted(range(len(self._records)), key=lambda index: self._records[index].offset))
-        self._starts = tuple(self._records[index].offset for index in self._order)
+        self._overlay = RecordOverlay(self._records, _MAX_RECORD, str(self.name))
 
-        extent = max((record.range.stop for record in self._records if record.size > 0), default=0)
+        extent = self._overlay.extent
         check_limit(extent, self._limits.max_output_size, 'PPF output')
 
         base_size = self._source_size if self._source_size is not None else self._expected_size
@@ -361,8 +360,8 @@ class PPFPatch(
         if not self.verify(source):
             raise InvalidSource('Source file size or block check does not match PPF patch')
 
-        copy_file_data(source, target)
-        self._write_records(target)
+        target.seek(0, os.SEEK_SET)
+        self._overlay.write(source, target, max(file_size(source), self._overlay.extent))
 
     def _apply_in_place(self: Self, source: RWBinaryFile) -> None:
         if not self.verify(source):
@@ -373,31 +372,10 @@ class PPFPatch(
     def _read(self: Self, size: int, /) -> bytes:
         assert self._source is not None
 
-        region = range(self._offset, self._offset + size)
-
-        self._source.seek(self._offset)
-        ret = bytearray(self._source.read(size).ljust(size, b'\x00'))
-
-        first = bisect_left(self._starts, region.start - _MAX_RECORD)
-        last = bisect_left(self._starts, region.stop)
-
-        for idx in sorted(self._order[first:last]):
-            record = self._records[idx]
-            overlap = range_overlap(region, record.range)
-
-            if overlap is None:
-                continue
-
-            _LOGGER.debug(f'Applying patch {idx} from {self.name}')
-
-            a1 = overlap.start - self._offset
-            a2 = overlap.start - record.offset
-
-            ret[a1:a1 + len(overlap)] = record.data[a2:a2 + len(overlap)]
-
+        ret = self._overlay.block(self._source, self._offset, size)
         self._offset += size
 
-        return bytes(ret)
+        return ret
 
 
 #: The formats provided by this module.

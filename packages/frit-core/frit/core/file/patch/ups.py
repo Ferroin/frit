@@ -18,7 +18,7 @@ from ...types.info import InfoDict, ObjectInfo
 lazy from .exceptions import ApplyFailed, InvalidPatch, InvalidSource
 lazy from .util import diff_runs, file_crc32, read_padded, read_patch_data
 lazy from ...types.format import FormatMatch
-lazy from ...util import file_size, read_exact, write_all
+lazy from ...util import file_size, write_all
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -293,44 +293,54 @@ class UPSPatch(
         return True
 
     def _apply(self: Self, source: ROBinary, target: RWBinaryFile) -> None:
-        '''Write exactly the target-size output, reading missing source bytes as zero.
+        '''Write exactly the target-size output in a single pass, reading missing source bytes as zero.
 
            Record data beyond the target size is discarded. The output is
-           verified against the target size and checksum from the patch.'''
+           verified against the target size and checksum from the patch
+           as it is written.'''
         if not self.verify(source):
             raise InvalidSource('Source file size or checksum does not match patch.')
 
         assert self._size is not None
         size = self._size
+        source_size = cast(int, self._source_size)
         position = source.tell()
+        crc = 0
+        idx = 0
 
         try:
             target.seek(0, os.SEEK_SET)
             target.truncate()
-            copied = min(cast(int, self._source_size), size)
 
-            for offset in range(0, copied, _BLOCK_SIZE):
-                source.seek(offset, os.SEEK_SET)
-                write_all(target, read_exact(source, min(_BLOCK_SIZE, copied - offset)))
+            for start in range(0, size, _BLOCK_SIZE):
+                count = min(_BLOCK_SIZE, size - start)
+                stop = start + count
+                data = bytearray(read_padded(source, source_size, start, count))
 
-            for offset in range(copied, size, _BLOCK_SIZE):
-                write_all(target, bytes(min(_BLOCK_SIZE, size - offset)))
+                # Records are stored in increasing, non-overlapping offset
+                # order, so only those from idx onward can reach this block.
+                while idx < len(self._records) and self._records[idx].offset < stop:
+                    record = self._records[idx]
+                    first = max(record.offset, start)
+                    last = min(record.offset + record.size, stop)
 
-            for idx, record in enumerate(self._records):
-                _LOGGER.debug(f'Applying patch {idx} from {self.name}')
-                end = min(record.offset + record.size, size)
+                    _LOGGER.debug(f'Applying patch {idx} from {self.name}')
+                    delta = record.data[first - record.offset:last - record.offset]
+                    old = data[first - start:last - start]
+                    data[first - start:last - start] = (int.from_bytes(old) ^ int.from_bytes(delta)).to_bytes(len(old))
 
-                for start in range(record.offset, end, _BLOCK_SIZE):
-                    count = min(_BLOCK_SIZE, end - start)
-                    target.seek(start, os.SEEK_SET)
-                    data = int.from_bytes(read_exact(target, count))
-                    delta = int.from_bytes(record.data[start - record.offset:start - record.offset + count])
-                    target.seek(start, os.SEEK_SET)
-                    write_all(target, (data ^ delta).to_bytes(count))
+                    if record.offset + record.size > stop:
+                        break
+
+                    idx += 1
+
+                block = bytes(data)
+                write_all(target, block)
+                crc = zlib.crc32(block, crc)
 
             _LOGGER.info(f'Verifying successful application of patch {self.name}')
 
-            if file_size(target) != size or file_crc32(target) != self._output_checksum:
+            if file_size(target) != size or crc != self._output_checksum:
                 raise ApplyFailed('Output file size or checksum does not match patch.')
 
             target.seek(0, os.SEEK_SET)

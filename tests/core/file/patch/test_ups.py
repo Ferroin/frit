@@ -18,6 +18,7 @@ lazy from frit.core.file.patch.bps import BPSPatch
 lazy from frit.core.file.patch.exceptions import ApplyFailed, InvalidPatch, InvalidSource
 lazy from frit.core.file.patch.ups import UPSPatch
 lazy from frit.core.types.format import FormatMatch
+lazy from tests.helpers import SequentialWriteStream
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -340,3 +341,30 @@ def test_record_range_and_info() -> None:
     record = UPSRecord(offset=7, rdo=3, data=b'abc')
     assert record.range == range(7, 11)
     assert record.info == {'absolute_offset': 7, 'relative_offset': 3}
+
+
+@pytest.mark.parametrize('kind', ('across-blocks', 'long', 'grown', 'scattered'))
+def test_apply_writes_single_pass(kind: str, tmp_path: Path) -> None:
+    '''Applying to a separate target MUST write it once, front to back.'''
+    target = _boundary_target(kind)
+    path = tmp_path / 'single-pass.ups'
+    path.write_bytes(UPSPatch.generate(BytesIO(_BOUNDARY_SOURCE), BytesIO(target)))
+    output = SequentialWriteStream()
+
+    with UPSPatch(path) as patch:
+        patch.apply(BytesIO(_BOUNDARY_SOURCE), cast('RWBinaryFile', output))
+
+    assert output.getvalue() == target
+
+
+def test_apply_empty_record(tmp_path: Path) -> None:
+    '''A record with no data MUST leave the output unchanged.'''
+    path = tmp_path / 'empty.ups'
+    # An offset of zero followed directly by the record terminator.
+    path.write_bytes(_ups_patch(b'abc', b'abc', b'\x80\x00'))
+    output = SequentialWriteStream()
+
+    with UPSPatch(path) as patch:
+        patch.apply(BytesIO(b'abc'), cast('RWBinaryFile', output))
+
+    assert output.getvalue() == b'abc'

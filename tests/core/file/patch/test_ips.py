@@ -11,11 +11,12 @@ import pytest
 from frit.core.file.patch.base import PatchLimits
 from frit.core.file.patch.exceptions import InvalidPatch, InvalidSource, InvalidTarget
 from frit.core.file.patch.ips import IPSPatch, IPSRecord, IPSRLERecord, _avoid_eof_marker, _select_variant
-lazy import frit.core.file.patch.ips as ips_module
+lazy import frit.core.file.patch.util as patch_util
 
 lazy from frit.core.file import open_file
 lazy from frit.core.file.patch.bps import BPSPatch
 lazy from frit.core.types.format import FormatMatch
+lazy from tests.helpers import SequentialWriteStream
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -453,13 +454,13 @@ def test_read_considers_nearby_records(tmp_path: Path, monkeypatch: pytest.Monke
     path = tmp_path / 'many.ips'
     path.write_bytes(_records_patch(records))
     checked: list[range] = []
-    original = ips_module.range_overlap
+    original = patch_util.range_overlap
 
     def counting(r1: range, r2: range) -> range | None:
         checked.append(r2)
         return original(r1, r2)
 
-    monkeypatch.setattr(ips_module, 'range_overlap', counting)
+    monkeypatch.setattr(patch_util, 'range_overlap', counting)
 
     with IPSPatch(path, BytesIO(bytes(0x80000))) as patch:
         patch.seek(0x40000)
@@ -485,3 +486,26 @@ def test_record_info() -> None:
     rle = IPSRLERecord(offset=7, rle_size=5, value=b'A')
     assert record.info == {'type': 'Data', 'offset': 3, 'size': 3}
     assert rle.info == {'type': 'RLE Data', 'offset': 7, 'size': 5}
+
+
+def test_apply_writes_single_pass(tmp_path: Path) -> None:
+    '''Applying to a separate target MUST write it once, front to back, with later records overwriting earlier ones.'''
+    source = bytes(range(256)) * 0x1000
+    block = patch_util.APPLY_BLOCK_SIZE
+    records = [
+        (block - 0x10, b'A' * 0x20),
+        (0x10, b'B' * 0x8),
+        (block - 0x8, b'cdefghij'),
+        (len(source) - 0x2, b'tail'),
+    ]
+    expected = bytearray(source)
+    for offset, payload in records:
+        expected[offset:offset + len(payload)] = payload
+    path = tmp_path / 'single-pass.ips'
+    path.write_bytes(_records_patch(records))
+    target = SequentialWriteStream()
+
+    with IPSPatch(path) as patch:
+        patch.apply(BytesIO(source), cast('RWBinaryFile', target))
+
+    assert target.getvalue() == bytes(expected)

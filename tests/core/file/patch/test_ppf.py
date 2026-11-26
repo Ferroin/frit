@@ -3,7 +3,7 @@
 
 '''Tests for frit.core.file.patch.ppf'''
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 lazy from io import BytesIO
 
 lazy import pytest
@@ -12,11 +12,15 @@ lazy from frit.core.file import open_file
 lazy from frit.core.file.patch.base import PatchLimits, _Snapshot
 lazy from frit.core.file.patch.exceptions import InvalidPatch, InvalidSource
 lazy from frit.core.file.patch.ppf import PPFImageType, PPFPatch, PPFVersion
+lazy from frit.core.file.patch.util import APPLY_BLOCK_SIZE
 lazy from frit.core.file.tempfile import SpooledCompressedTempFile
 lazy from frit.core.types.format import FormatMatch
+lazy from tests.helpers import SequentialWriteStream
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from frit.core.types.file import RWBinaryFile
 
 
 def _build_ppf1(
@@ -337,3 +341,25 @@ def test_ppf_match_format_and_equality(tmp_path: Path) -> None:
         assert p1 == p2
         assert hash(p1) == hash(p2)
         assert p1 != 'not a patch'
+
+
+def test_apply_writes_single_pass(tmp_path: Path) -> None:
+    '''Applying to a separate target MUST write it once, front to back, with later records overwriting earlier ones.'''
+    source = bytes(range(256)) * 0x1000
+    records = (
+        (APPLY_BLOCK_SIZE - 0x10, b'A' * 0x20),
+        (0x10, b'B' * 0x8),
+        (APPLY_BLOCK_SIZE - 0x8, b'cdefghij'),
+        (len(source) - 0x2, b'tail'),
+    )
+    expected = bytearray(source)
+    for offset, payload in records:
+        expected[offset:offset + len(payload)] = payload
+    path = tmp_path / 'single-pass.ppf'
+    path.write_bytes(_build_ppf1(records))
+    target = SequentialWriteStream()
+
+    with PPFPatch(path) as patch:
+        patch.apply(BytesIO(source), cast('RWBinaryFile', target))
+
+    assert target.getvalue() == bytes(expected)

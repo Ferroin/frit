@@ -7,28 +7,115 @@ import logging
 import re
 
 from contextlib import contextmanager
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 lazy import os
 lazy import zlib
 
+lazy from bisect import bisect_left
 lazy from pathlib import Path
 
 lazy from ...types.format import FormatMatch
-lazy from ...util import file_size, read_exact, stream_lock
+lazy from ...util import file_size, read_exact, stream_lock, write_all
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
-    from typing import Final
+    from collections.abc import Iterator, Sequence
+    from typing import Final, Self
 
     from .. import FileObjectInfo
-    from ...types.file import ROBinary
+    from ...types.file import ROBinary, WRBinary
 
 _LOGGER: Final = logging.getLogger(__name__)
 
 CRC32_BLOCK_SIZE: Final = 1024 * 1024
 DIFF_BLOCK_SIZE: Final = 0x10000
+APPLY_BLOCK_SIZE: Final = 0x100000
 
 _NONZERO: Final = re.compile(rb'[^\x00]+')
+
+
+class OverlayRecord(Protocol):
+    '''A patch record that replaces the bytes in its range with its data.'''
+
+    @property
+    def range(self: Self) -> range: ...
+
+    @property
+    def data(self: Self) -> bytes: ...
+
+
+class RecordOverlay:
+    '''Patched data built by writing records over a source file.
+
+       Records are written in patch order, so later records overwrite
+       earlier ones where they overlap. Bytes past the end of the source
+       read as zero until a record writes them.
+
+       Instances hold no mutable state, and are safe to share between
+       threads as long as each source stream is only used by one
+       thread at a time.'''
+    __slots__ = ('_records', '_order', '_starts', '_max_record', '_name')
+
+    def __init__(
+        self: Self,
+        records: Sequence[OverlayRecord],
+        max_record: int,
+        name: str,
+    ) -> None:
+        self._records = tuple(records)
+        # Record indices sorted by offset, so blocks only consider records near them.
+        self._order = tuple(sorted(range(len(self._records)), key=lambda index: self._records[index].range.start))
+        self._starts = tuple(self._records[index].range.start for index in self._order)
+        self._max_record = max_record
+        self._name = name
+
+    @property
+    def extent(self: Self) -> int:
+        '''The end of the furthest range written by any record.'''
+        return max((record.range.stop for record in self._records if len(record.range) > 0), default=0)
+
+    def block(self: Self, source: ROBinary, start: int, size: int) -> bytes:
+        '''Return size bytes of patched data starting at start.
+
+           The stream position of source is not preserved.'''
+        region = range(start, start + size)
+
+        source.seek(start, os.SEEK_SET)
+        ret = bytearray(source.read(size).ljust(size, b'\0'))
+
+        # No record covers more than max_record bytes, so only records starting
+        # that far before the region can overlap it. They are applied in patch
+        # order, since later records overwrite earlier ones.
+        first = bisect_left(self._starts, region.start - self._max_record)
+        last = bisect_left(self._starts, region.stop)
+
+        for idx in sorted(self._order[first:last]):
+            record = self._records[idx]
+            overlap = range_overlap(region, record.range)
+
+            if overlap is None:
+                continue
+
+            _LOGGER.debug(f'Applying patch {idx} from {self._name}')
+
+            a1 = overlap.start - start
+            a2 = overlap.start - record.range.start
+
+            ret[a1:a1 + len(overlap)] = record.data[a2:a2 + len(overlap)]
+
+        return bytes(ret)
+
+    def write(self: Self, source: ROBinary, target: WRBinary, size: int) -> None:
+        '''Write size bytes of patched data to target in a single pass.
+
+           The data is written from the current position of target. The
+           stream position of source is restored afterwards.'''
+        position = source.tell()
+
+        try:
+            for offset in range(0, size, APPLY_BLOCK_SIZE):
+                write_all(target, self.block(source, offset, min(APPLY_BLOCK_SIZE, size - offset)))
+        finally:
+            source.seek(position, os.SEEK_SET)
 
 
 def read_padded(file: ROBinary, size: int, offset: int, count: int) -> bytes:

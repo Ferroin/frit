@@ -10,16 +10,15 @@ from enum import Enum, auto
 from typing import TYPE_CHECKING, Any, Final, Self, cast
 lazy import os
 
-lazy from bisect import bisect_left
 lazy from pathlib import Path
 
 from .base import CreatablePatch, GenerateFlag, check_limit, read_at
 from ...struct import Field, FieldType, Structure
 from ...types.info import InfoDict, ObjectInfo
 lazy from .exceptions import InvalidPatch, InvalidSource, InvalidTarget
-lazy from .util import diff_runs, range_overlap, read_patch_data
+lazy from .util import RecordOverlay, diff_runs, read_patch_data
 lazy from ...types.format import FormatMatch
-lazy from ...util import copy_file_data, file_size, read_exact
+lazy from ...util import file_size, read_exact
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping
@@ -277,8 +276,7 @@ class IPSPatch(
        file.'''
     __slots__ = (
         '_records',
-        '_starts',
-        '_order',
+        '_overlay',
     )
 
     def _parse(self: Self) -> None:
@@ -337,12 +335,10 @@ class IPSPatch(
 
             offset += d.size
 
-        # Record indices sorted by offset, so reads only consider records near the region read.
-        self._order = sorted(range(len(self._records)), key=lambda index: self._records[index].offset)
-        self._starts = [self._records[index].offset for index in self._order]
+        self._overlay = RecordOverlay(self._records, _MAX_RECORD, str(self.name))
 
         # Records may write past the end of the source, extending the patched file.
-        extent = max((record.range.stop for record in self._records), default=0)
+        extent = self._overlay.extent
         check_limit(extent, self._limits.max_output_size, 'IPS output')
 
         if self._source_size is not None:
@@ -417,8 +413,9 @@ class IPSPatch(
         return file_size(file) < (1 << (8 * self._off_sz))
 
     def _apply(self: Self, source: ROBinary, target: RWBinaryFile) -> None:
-        copy_file_data(source, target)
-        self._apply_in_place(target)
+        '''Write the patched output to target in a single pass.'''
+        target.seek(0, os.SEEK_SET)
+        self._overlay.write(source, target, max(file_size(source), self._overlay.extent))
 
     def _apply_in_place(self: Self, source: RWBinaryFile) -> None:
         for idx, record in enumerate(self._records):
@@ -428,37 +425,11 @@ class IPSPatch(
 
     def _read(self: Self, size: int, /) -> bytes:
         assert self._source is not None
-        assert self._size is not None
 
-        region = range(self._offset, self._offset + size)
-
-        self._source.seek(self._offset)
-        # Bytes past the end of the source read as zero until a record writes them.
-        ret = bytearray(self._source.read(size).ljust(size, b'\0'))
-
-        # No record covers more than _MAX_RECORD bytes, so only records starting
-        # that far before the region can overlap it. They are applied in patch
-        # order, since later records overwrite earlier ones.
-        first = bisect_left(self._starts, region.start - _MAX_RECORD)
-        last = bisect_left(self._starts, region.stop)
-
-        for idx in sorted(self._order[first:last]):
-            record = self._records[idx]
-            r = range_overlap(region, record.range)
-
-            if r is None:
-                continue
-
-            _LOGGER.debug(f'Applying patch {idx} from {self.name}')
-
-            a1 = r.start - self._offset
-            a2 = r.start - record.range[0]
-
-            ret[a1:a1 + len(r)] = record.data[a2:a2 + len(r)]
-
+        ret = self._overlay.block(self._source, self._offset, size)
         self._offset += size
 
-        return bytes(ret)
+        return ret
 
     @staticmethod
     def generate(source: ROBinary, target: ROBinary, flags: Mapping[str, bool | int] = frozendict()) -> bytes:
