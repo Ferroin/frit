@@ -87,6 +87,35 @@ def test_create_errors(tmp_path: Path, fmt: str, flags: tuple[str, ...], error: 
     assert not destination.exists()
 
 
+@pytest.mark.parametrize('compressed', (False, True))
+@pytest.mark.parametrize('terminal', (False, True))
+def test_convert_progress(tmp_path: Path, compressed: bool, terminal: bool, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Conversion MUST show the uncompressed bytes added out of the source's uncompressed size on stderr, on a terminal only.'''
+    from click import unstyle
+    from click.testing import _NamedTextIOWrapper
+
+    monkeypatch.setattr(_NamedTextIOWrapper, 'isatty', lambda stream: terminal and stream.name == '<stderr>')
+    monkeypatch.setenv('TERM', 'xterm')
+    monkeypatch.setenv('COLUMNS', '100')
+    monkeypatch.setenv('TTY_COMPATIBLE', '1')
+    monkeypatch.setenv('TTY_INTERACTIVE', '1')
+    if compressed:
+        source = tmp_path / 'input.gz'
+        source.write_bytes(gzip.compress(b'data' * 4))
+    else:
+        source = tmp_path / 'input.zip'
+        with ZipFile(source, 'w') as archive:
+            archive.writestr('dir/', b'')
+            archive.writestr('dir/a', b'data' * 4)
+            archive.writestr('b', b'data' * 8)
+    result = CliRunner().invoke(CLI, ('container', 'convert', str(source), 'ZIP', str(tmp_path / 'output.zip'), '--flags', 'type=zip'))
+    assert result.exit_code == 0, result.output
+    assert result.stdout == ''
+    assert ('Generating Container' in result.stderr) is terminal
+    total = 16 if compressed else 48
+    assert (f'{total}/{total} bytes' in unstyle(result.stderr)) is terminal
+
+
 @pytest.mark.parametrize('count', (0, 1, 2))
 def test_convert_archive(tmp_path: Path, count: int) -> None:
     '''Conversion to a compressed format MUST count only files in the source archive.'''

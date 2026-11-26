@@ -4,8 +4,9 @@
 '''Container creation and conversion commands for frit.'''
 
 from contextlib import contextmanager
+from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 lazy from tempfile import TemporaryDirectory
 
 import click
@@ -14,14 +15,14 @@ lazy from frit.core.file.container import REGISTRY
 lazy from frit.core.file.node import Archive, Container, WritableContainer, observe_creation
 
 from .util import CONTAINER_ID_TYPE, EXCLUDE_CONTAINER_FORMATS, get_container
-lazy from ..util import copy_progress, processing_status, publish_new_output
+lazy from .fs import File
+lazy from ..util import copy_progress, publish_new_output
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
-    from contextlib import AbstractContextManager
     from typing import Final
 
-    from frit.core.file.node import CreateFlagValue
+    from frit.core.file.node import CompressedFile, CreateFlagValue
 
 _CREATION_FLAGS: Final = click.option(
     '--flags', '--flag', 'flags', multiple=True, metavar='NAME[=VALUE]',
@@ -76,11 +77,23 @@ def _creation_progress(total: Callable[[], int]) -> Generator[None, None, None]:
                 yield
 
 
-def _input_size(path: Path) -> int:
-    '''Return the size of a file, or the total size of the files under a directory.'''
-    if path.is_dir():
-        return sum(item.stat().st_size for item in path.rglob('*') if item.is_file())
-    return path.stat().st_size
+def _input_size(source: Path | Container) -> int:
+    '''Return the uncompressed size of the data a container will be created from.
+
+       This is the size of a file, the total size of the files under a
+       directory, the total uncompressed size of an archive's files, or
+       the uncompressed size of a compressed file. Uncompressed sizes
+       that cannot be found by seeking are measured by decompressing.'''
+    match source:
+        case Archive():
+            return sum(File(opener=partial(source.open_member, member)).size() for member in source.file_members)
+        case Path():
+            if source.is_dir():
+                return sum(item.stat().st_size for item in source.rglob('*') if item.is_file())
+            return source.stat().st_size
+        case _:
+            # Creation only accepts archives and compressed files as container sources.
+            return File(opener=partial(cast('CompressedFile', source).open, 'r')).size()
 
 
 def _write_container(
@@ -91,19 +104,13 @@ def _write_container(
 ) -> None:
     '''Write the container and publish it only after creation succeeds.
 
-       For a path source, the uncompressed bytes added are shown on a
-       terminal. Otherwise, only a status is shown.'''
+       The uncompressed bytes added are shown on a terminal.'''
     if output.exists() or output.is_symlink():
         raise click.ClickException(f'Output already exists: {output}')
 
     try:
         output.parent.mkdir(parents=True, exist_ok=True)
-        if isinstance(source, Container):
-            status: AbstractContextManager[object] = processing_status('Generating Container')
-        else:
-            path = source
-            status = _creation_progress(lambda: _input_size(path))
-        with status, TemporaryDirectory(prefix='.frit-', dir=output.parent) as directory:
+        with _creation_progress(lambda: _input_size(source)), TemporaryDirectory(prefix='.frit-', dir=output.parent) as directory:
             temporary = Path(directory) / output.name
             try:
                 if isinstance(source, Container):
