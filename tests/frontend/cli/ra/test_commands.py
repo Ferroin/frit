@@ -3,7 +3,9 @@
 
 '''Integration tests for RetroAchievements commands.'''
 
-from typing import TYPE_CHECKING
+import re
+
+from typing import TYPE_CHECKING, Final
 lazy import importlib
 lazy import json
 
@@ -22,6 +24,9 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from frit.dat.retroachievements.snapshot import DumpProgressObserver
+
+# The elapsed and remaining time columns that end every progress bar; the latter is blank when the total is unknown.
+_TIMES: Final = re.compile(r' \d+:\d\d:\d\d(?: (?:-:--:--|\d+:\d\d:\d\d))?$')
 
 
 @pytest.fixture
@@ -173,7 +178,10 @@ def test_offline_progress(
     assert result.exit_code == 0, result.output
     assert ('Loading plugins' in result.stderr) is visible
     if visible:
-        frames = tuple(tuple(line.rstrip() for line in chunk.strip().split('\n')) for chunk in unstyle(result.stdout).split('\r') if chunk.strip())
+        raw = tuple(tuple(line.rstrip() for line in chunk.strip().split('\n')) for chunk in unstyle(result.stdout).split('\r') if chunk.strip())
+        # Every bar ends with its elapsed and remaining time, which are dropped before checking the counters.
+        assert all(_TIMES.search(line) for frame in raw for line in frame)
+        frames = tuple(tuple(_TIMES.sub('', line) for line in frame) for frame in raw)
         # The bars grow to fill the 100 column terminal.
         assert all(len(line) <= 100 and sum(map(line.count, '━╸╺')) >= 40 for frame in frames for line in frame)
         assert any('Consoles' in frame[0] and frame[0].endswith('0/2') for frame in frames)

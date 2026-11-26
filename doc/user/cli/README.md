@@ -164,7 +164,8 @@ It displays sizes with one decimal digit, choosing the largest IEC unit whose va
 For example, `frit --units MB rom info game.nes` reports sizes in megabytes. See the [unit settings](../CONFIG.md#cli-options)
 for all choices. Header values retain their recorded values, and structured output reports byte counts as integers.
 It may include status messages on a terminal connected to stderr and progress bars, which fill the width of the terminal,
-on a terminal connected to stdout.
+on a terminal connected to stdout. Each progress bar ends with the time elapsed and the estimated time remaining, which
+is shown as `-:--:--` until it can be estimated and is left blank when the total is unknown.
 Human output may change across versions, so scripts should select another format.
 YAML includes document markers, JSON is indented, and JSON-terse is compact. Mapping key order is not guaranteed.
 These three output modes use syntax highlighting when stdout is connected to a color terminal.

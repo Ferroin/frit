@@ -25,7 +25,7 @@ lazy import yaml
 
 lazy from rich.console import Console
 lazy from rich.measure import Measurement
-lazy from rich.progress import BarColumn, Progress, ProgressColumn, TextColumn
+lazy from rich.progress import BarColumn, Progress, ProgressColumn, TextColumn, TimeElapsedColumn, TimeRemainingColumn
 lazy from rich.syntax import Syntax
 lazy from rich.text import Text
 lazy from rich.tree import Tree
@@ -195,11 +195,15 @@ def processing_status(message: str, *, quiet: bool = False) -> Generator[Status 
 def make_progress(stdout: TextIO, counter: ProgressColumn, *columns: ProgressColumn) -> Progress:
     '''Create a terminal display that refreshes on callbacks without a background thread.
 
-       Each task is shown with its description, a bar, `counter`, and then
-       any further `columns`, and the bar grows to fill the width of the
-       terminal.'''
+       Each task is shown with its description, a bar, `counter`, any
+       further `columns`, the time elapsed, and the estimated time
+       remaining, and the bar grows to fill the width of the terminal.
+       The time remaining is shown as `-:--:--` until enough progress
+       has been made to estimate it, and is left blank when the total is
+       unknown.'''
     return Progress(
         TextColumn('{task.description}', style='progress.description', markup=False), BarColumn(bar_width=None), counter, *columns,
+        TimeElapsedColumn(), TimeRemainingColumn(),
         console=Console(file=stdout), auto_refresh=False, redirect_stdout=False, redirect_stderr=False, expand=True,
     )
 

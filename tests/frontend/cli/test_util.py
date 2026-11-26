@@ -5,9 +5,11 @@
 
 from typing import TYPE_CHECKING
 lazy import errno
+lazy import io
 lazy import json
 lazy import logging
 lazy import os
+lazy import re
 lazy import subprocess
 lazy import sys
 
@@ -18,6 +20,7 @@ import pytest
 lazy import yaml
 
 lazy from click.testing import CliRunner
+lazy from rich.progress import MofNCompleteColumn
 
 from frit.core.types.format import FormatBase, FormatMatch, LiteAutodetectionRegistry, _FormatMeta
 from frit.frontend.cli.util import (
@@ -33,6 +36,7 @@ from frit.frontend.cli.util import (
     get_executor,
     get_output_format,
     log_message,
+    make_progress,
     new_output,
 )
 lazy import frit.frontend.cli.util
@@ -572,3 +576,14 @@ def test_initialize_worker(monkeypatch: pytest.MonkeyPatch) -> None:
 
     assert loaded == [config]
     assert threads == [3]
+
+
+def test_make_progress_times() -> None:
+    '''Progress bars end with the elapsed and remaining time.'''
+    stream = io.StringIO()
+    with make_progress(stream, MofNCompleteColumn()) as display:
+        display.console.width = 120
+        display.add_task('Work', total=4)
+        display.refresh()
+    line = stream.getvalue().splitlines()[-1].rstrip()
+    assert re.search(r' 0/4 \d+:\d\d:\d\d -:--:--$', line)
