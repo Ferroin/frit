@@ -192,11 +192,15 @@ def processing_status(message: str, *, quiet: bool = False) -> Generator[Status 
             yield status
 
 
-def make_progress(stdout: TextIO, counter: ProgressColumn) -> Progress:
-    '''Create a terminal display that refreshes on callbacks without a background thread.'''
+def make_progress(stdout: TextIO, counter: ProgressColumn, *columns: ProgressColumn) -> Progress:
+    '''Create a terminal display that refreshes on callbacks without a background thread.
+
+       Each task is shown with its description, a bar, `counter`, and then
+       any further `columns`, and the bar grows to fill the width of the
+       terminal.'''
     return Progress(
-        TextColumn('{task.description}', style='progress.description', markup=False), BarColumn(), counter,
-        console=Console(file=stdout), auto_refresh=False, redirect_stdout=False, redirect_stderr=False,
+        TextColumn('{task.description}', style='progress.description', markup=False), BarColumn(bar_width=None), counter, *columns,
+        console=Console(file=stdout), auto_refresh=False, redirect_stdout=False, redirect_stderr=False, expand=True,
     )
 
 

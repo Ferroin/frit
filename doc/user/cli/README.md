@@ -163,7 +163,8 @@ Human output displays structured data as trees and single values such as hashes 
 It displays sizes with one decimal digit, choosing the largest IEC unit whose value is at least one by default.
 For example, `frit --units MB rom info game.nes` reports sizes in megabytes. See the [unit settings](../CONFIG.md#cli-options)
 for all choices. Header values retain their recorded values, and structured output reports byte counts as integers.
-It may include status messages on a terminal connected to stderr and progress bars on a terminal connected to stdout.
+It may include status messages on a terminal connected to stderr and progress bars, which fill the width of the terminal,
+on a terminal connected to stdout.
 Human output may change across versions, so scripts should select another format.
 YAML includes document markers, JSON is indented, and JSON-terse is compact. Mapping key order is not guaranteed.
 These three output modes use syntax highlighting when stdout is connected to a color terminal.
@@ -488,7 +489,9 @@ per-console snapshots one console at a time, and pipelines the requests for the 
 current console. Use `--max-outstanding-requests` and `--requests-per-second` to override the configured limits for a
 dump. A full dump can take a long time. With `--output-format human` and stdout attached to an interactive terminal, the
 command shows the number of consoles handled out of the total and a game progress bar for the current console. A game
-total appears as `?` while the console's game list is loading. Other invocations produce no progress output.
+total appears as `?` while the console's game list is loading. Each API response being downloaded also gets its own
+progress bar, with the amount received, the size when the server reports it, and the transfer speed.
+Other invocations produce no progress output.
 
 Run `ra offline` again with the same destination to resume an interrupted dump. FRIT saves completed API responses
 and published console snapshots as it goes. A successful dump clears its progress. The next run fetches a fresh copy.

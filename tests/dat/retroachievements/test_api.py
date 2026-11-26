@@ -477,3 +477,62 @@ def test_rate_limiter_spaces_requests_after_late_wakeup() -> None:
         limited('/API/x', {})
 
     assert starts == [0.0, 1.5, 3.0]
+
+
+class _Downloads:
+    '''Record the downloads reported to a DownloadObserver.'''
+    __slots__ = ('events',)
+
+    def __init__(self: Self) -> None:
+        self.events: list[tuple[object, ...]] = []
+
+    def started(self: Self, endpoint: str, params: Mapping[str, str]) -> _Downloads:
+        self.events.append(('started', endpoint, dict(params)))
+        return self
+
+    def update(self: Self, received: int, total: int | None) -> None:
+        self.events.append(('update', received, total))
+
+    def finished(self: Self) -> None:
+        self.events.append(('finished',))
+
+
+@pytest.mark.parametrize('length', (True, False))
+def test_https_transport_download_observer(length: bool, api_key: str, http_server: HTTPServerStub) -> None:
+    '''An observed transport MUST report each successful body with its size, without the API key, and reuse the session.'''
+    downloads = _Downloads()
+    base = RetroAchievementsClient(api_key, transport=api._https_transport(5.0, base_url=http_server.url), connection_retries=1)
+    client = base.limited(8, 2).with_download_observer(downloads)
+    body = b'{"Results": [{"MD5": "1"}]}'
+    headers: dict[str, str | None] = {} if length else {'Content-Length': None}
+    http_server.responses[:] = [(200, headers, body), (500, {}, b''), (200, headers, body)]
+    assert client.game_hashes(7)[0].md5 == '1'
+    with pytest.raises(RetroAchievementsError, match='HTTP status 500'):
+        client.game_hashes(7)
+    assert [hashes[0].md5 for hashes in client.game_hashes_many((8,), window=2)] == ['1']
+    reading = [('update', 0, None), ('update', len(body), len(body) if length else None), ('finished',)]
+    # The failed request is not reported, as its body is not read.
+    assert downloads.events == [
+        ('started', 'API_GetGameHashes.php', {'i': '7'}), *reading, ('started', 'API_GetGameHashes.php', {'i': '8'}), *reading,
+    ]
+    assert api_key not in repr(downloads.events)
+
+
+def test_download_observer_unsupported(fake_api: FakeAPI, api_key: str) -> None:
+    '''A client whose transport cannot report downloads MUST still make requests without reporting them.'''
+    downloads = _Downloads()
+    fake_api.responses[('API_GetConsoleIDs.php', None)] = []
+    client = RetroAchievementsClient(api_key, transport=fake_api).with_download_observer(downloads)
+    assert client.consoles() == ()
+    assert downloads.events == []
+
+
+def test_https_transport_download_interrupted(api_key: str, http_server: HTTPServerStub) -> None:
+    '''An observed transport MUST report a body as finished when reading it fails.'''
+    downloads = _Downloads()
+    client = RetroAchievementsClient(api_key, transport=api._https_transport(5.0, base_url=http_server.url)).with_download_observer(downloads)
+    http_server.responses[:] = [(200, {'Content-Length': '3'}, b'[]')]
+    with pytest.raises(RetroAchievementsError, match='Request to RetroAchievements failed'):
+        client.consoles()
+    assert downloads.events[0] == ('started', 'API_GetConsoleIDs.php', {'a': '0', 'g': '1'})
+    assert downloads.events[-1] == ('finished',)
