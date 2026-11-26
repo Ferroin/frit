@@ -3,8 +3,10 @@
 
 '''Tests for frit.core.util'''
 
+import sys
+
 from io import BytesIO, UnsupportedOperation
-from typing import TYPE_CHECKING, Self, cast
+from typing import TYPE_CHECKING, Final, Self, cast
 lazy import gc
 lazy import os
 lazy import weakref
@@ -29,6 +31,7 @@ lazy from frit.core.util import (
     is_power_of_two,
     path_dependencies_unchanged,
     path_fingerprint,
+    raise_open_file_limit,
     read_exact,
     record_path_dependency,
     stream_lock,
@@ -535,3 +538,74 @@ def test_get_node_records_dependency(tmp_path: Path) -> None:
         get_node(tmp_path)
 
     assert dependencies == {(tmp_path, path_fingerprint(tmp_path))}
+
+
+_INFINITY: Final = 0xffff_ffff_ffff_ffff
+
+
+class _FakeLimits:
+    '''A stand-in for the open file limits of the resource module, refusing limits above `maximum`.'''
+    __slots__ = ('calls', 'limits', 'maximum')
+
+    def __init__(self: Self, soft: int, hard: int, maximum: int | None = None) -> None:
+        self.limits = (soft, hard)
+        self.maximum = maximum
+        self.calls: list[int] = []
+
+    def getrlimit(self: Self, resource: int) -> tuple[int, int]:
+        return self.limits
+
+    def setrlimit(self: Self, resource: int, limits: tuple[int, int]) -> None:
+        self.calls.append(limits[0])
+
+        if self.maximum is not None and (limits[0] == _INFINITY or limits[0] > self.maximum):
+            raise ValueError('not allowed to raise maximum limit')
+
+        self.limits = limits
+
+
+@pytest.mark.skipif(sys.platform == 'win32', reason='Windows has no resource limits')
+@pytest.mark.parametrize('soft, hard, maximum, expected, calls', (
+    (1024, 524288, None, 524288, [524288]),
+    (1024, _INFINITY, None, _INFINITY, [_INFINITY]),
+    (256, _INFINITY, 10240, 10240, [_INFINITY, 10240]),
+    (20000, _INFINITY, 10240, 20000, [_INFINITY]),
+    (1024, 4096, 2048, 1024, [4096]),
+    (4096, 4096, None, 4096, []),
+    (_INFINITY, _INFINITY, None, _INFINITY, []),
+))
+def test_raise_open_file_limit(
+    monkeypatch: pytest.MonkeyPatch, soft: int, hard: int, maximum: int | None, expected: int, calls: list[int],
+) -> None:
+    '''The soft limit on open files MUST be raised as far as allowed towards the hard limit, and never lowered.'''
+    import resource
+
+    fake = _FakeLimits(soft, hard, maximum)
+    monkeypatch.setattr(resource, 'RLIM_INFINITY', _INFINITY)
+    monkeypatch.setattr(resource, 'getrlimit', fake.getrlimit)
+    monkeypatch.setattr(resource, 'setrlimit', fake.setrlimit)
+    assert raise_open_file_limit() == expected
+    assert fake.calls == calls
+    assert fake.limits == (expected, hard)
+
+
+def test_raise_open_file_limit_windows(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Raising the limit on open files MUST do nothing on Windows, which has no resource limits.'''
+    monkeypatch.setattr(sys, 'platform', 'win32')
+    assert raise_open_file_limit() is None
+
+
+@pytest.mark.skipif(sys.platform == 'win32', reason='Windows has no resource limits')
+def test_raise_open_file_limit_process() -> None:
+    '''A new process MUST end up with a soft limit on open files no lower than it started with.'''
+    import subprocess
+
+    script = (
+        'import resource\n'
+        'from frit.core.util import raise_open_file_limit\n'
+        'before = resource.getrlimit(resource.RLIMIT_NOFILE)\n'
+        'after = raise_open_file_limit()\n'
+        'assert after == resource.getrlimit(resource.RLIMIT_NOFILE)[0]\n'
+        'assert after == before[1] or after >= before[0]\n'
+    )
+    subprocess.run([sys.executable, '-c', script], check=True)

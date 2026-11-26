@@ -5,6 +5,8 @@
 
 from typing import TYPE_CHECKING
 
+lazy from frit.core.util import raise_open_file_limit
+
 lazy from . import core
 
 if TYPE_CHECKING:
@@ -13,6 +15,7 @@ if TYPE_CHECKING:
 
 def main() -> Any:
     '''Main entrypoint for the frit CLI interface.'''
+    raise_open_file_limit()
     return core.CLI()
 
 

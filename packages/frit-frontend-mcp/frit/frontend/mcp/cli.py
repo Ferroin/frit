@@ -14,6 +14,7 @@ import rich_click as click
 lazy import anyio
 
 lazy from frit.config import ConfigError, MCPConfig, load_config
+lazy from frit.core.util import raise_open_file_limit
 
 lazy from .logging import LogManager
 lazy from .server import create_server_controller
@@ -88,6 +89,8 @@ def main(
     log_level: str | None,
 ) -> None:
     '''Run the FRIT MCP server frontend.'''
+    raise_open_file_limit()
+
     try:
         config = load_config(config_file)
     except ConfigError as e:

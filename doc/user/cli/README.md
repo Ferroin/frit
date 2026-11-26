@@ -451,6 +451,12 @@ before caching any DATs, and then only frees space by removing the least recentl
 same steps without making room for a new entry. The files of an entry that is removed while another command or the MCP
 server is still reading it are kept until it has finished, and are deleted the next time the cache is used.
 
+While DATs loaded from the cache are in use, a lock file is kept open for each of them. On systems other than
+Windows, `frit` and the MCP server raise the limit on how many files they can have open to the highest value the
+system allows when they start, so that large DAT collections stay within it. If that limit cannot be raised, such as
+when the hard limit set with `ulimit -Hn` is low, matching against very many cached DATs at once can fail with an error
+about too many open files.
+
 When `dat cache` is given a directory, its DAT files are checked, parsed, and cached in parallel by
 [`concurrency.workers`](../CONFIG.md#concurrency) worker processes. When `dat match` or `dat report` is given a
 directory, and for `lr lookup`, the DAT files that are not cached yet are parsed and cached in parallel by them, and all

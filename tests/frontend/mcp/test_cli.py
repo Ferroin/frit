@@ -48,6 +48,23 @@ def test_cli_stdio_transport(monkeypatch: Any) -> None:
     assert calls[0]['transport'] == 'stdio'
 
 
+def test_cli_raises_open_file_limit(monkeypatch: Any) -> None:
+    '''The CLI MUST raise the limit on open files before starting the server.'''
+    import frit.frontend.mcp.cli as cli
+
+    calls: list[str] = []
+
+    async def mock_run(self: MCPServerController, transport: str = 'stdio', **kwargs: Any) -> None:
+        await anyio.lowlevel.checkpoint()
+        calls.append('run')
+
+    monkeypatch.setattr(cli, 'raise_open_file_limit', lambda: calls.append('limit'))
+    monkeypatch.setattr(MCPServerController, 'run_async', mock_run)
+    result = CliRunner().invoke(main, ['--transport', 'stdio'])
+    assert result.exit_code == 0
+    assert calls == ['limit', 'run']
+
+
 def test_cli_http_transport(monkeypatch: Any) -> None:
     '''The CLI MUST invoke controller.run_async with streamable-http and custom host/port.'''
     calls: list[dict[str, Any]] = []

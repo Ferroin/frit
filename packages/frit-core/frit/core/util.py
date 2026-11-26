@@ -15,6 +15,7 @@ lazy import errno
 lazy import functools
 lazy import inspect
 lazy import os
+lazy import sys
 lazy import warnings
 lazy import weakref
 
@@ -69,6 +70,56 @@ def bytes_to_iec(b: int) -> str:
         factor = f
 
     return f'{b / factor:.3f} {factors[factor]}'
+
+
+# The largest soft limit on open files that macOS accepts, which is lower than its unlimited hard limit.
+_DARWIN_OPEN_MAX: Final = 10240
+
+
+def raise_open_file_limit() -> int | None:
+    '''Raise the soft limit on the number of files the process can have open to its hard limit.
+
+       Frontends SHOULD call this when they start, as reading many
+       databases from a disk cache at once keeps a file open for each of
+       them, which can exceed the soft limit of 1024 that many systems
+       set by default. Worker processes started afterwards inherit the
+       raised limit.
+
+       If the hard limit is unlimited and cannot be set as the soft limit,
+       as on macOS, the largest finite limit that macOS accepts is tried
+       instead. The soft limit is never lowered, and a limit that cannot be
+       raised is left as it was.
+
+       Returns the soft limit in effect afterwards, which is
+       resource.RLIM_INFINITY if there is none, or None on platforms
+       without resource limits, such as Windows.'''
+    if sys.platform == 'win32':
+        return None
+
+    import resource
+
+    soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+
+    if soft == resource.RLIM_INFINITY:
+        return soft
+
+    # RLIM_INFINITY is not ordered consistently with finite limits on every platform, so it is never compared with them.
+    unlimited = hard == resource.RLIM_INFINITY
+
+    for limit in (hard, _DARWIN_OPEN_MAX) if unlimited else (hard,):
+        if limit != resource.RLIM_INFINITY and limit <= soft:
+            continue
+
+        try:
+            resource.setrlimit(resource.RLIMIT_NOFILE, (limit, hard))
+        except (OSError, ValueError) as exc:
+            _LOGGER.debug(f'Could not raise the limit on open files to {limit}: {exc}')
+            continue
+
+        _LOGGER.debug(f'Raised the limit on open files from {soft} to {limit}')
+        return limit
+
+    return soft
 
 
 def has_extension(name: str, extensions: Iterable[str]) -> bool:
