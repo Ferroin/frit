@@ -715,6 +715,102 @@ def test_eviction_deferred_while_datcache_reader_alive(test_format: type[FileDat
     assert _pending(cache_dir) == []
 
 
+def test_readers_share_directory_lock(test_format: type[FileDatabase], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Databases opened from one cache directory MUST share one file lock in a process, held until the last is gone.'''
+    import gc
+
+    from frit.core.filelock import FileLock
+
+    acquired: list[Path] = []
+
+    class CountingLock(FileLock):
+        __slots__ = ()
+
+        def acquire(self: CountingLock, *, blocking: bool = True) -> bool:
+            acquired.append(self.path)
+            return super().acquire(blocking=blocking)
+
+    cache_dir = tmp_path / 'cache'
+    cache = DiskCache(cache_dir, max_entries=1)
+    dat_a = _write(tmp_path / 'a.testdb', 'A', 'Game A')
+    cache.put(test_format(dat_a))
+    monkeypatch.setattr(diskcache, 'FileLock', CountingLock)
+    readers = [cache.load(dat_a, test_format), *cache.load_cached(((dat_a, test_format), (dat_a, test_format))).values()]
+    assert all(isinstance(reader, DATCache) for reader in readers)
+    entry_dir = readers[0].path.parent
+    lock_path = entry_dir.with_name(f'{entry_dir.name}{DIR_LOCK_SUFFIX}')
+    assert acquired.count(lock_path) == 1
+    assert diskcache._SharedReader.held(lock_path) == 3
+
+    # The shared lock still keeps the directory from being deleted, including by this process.
+    cache.put(test_format(_write(tmp_path / 'b.testdb', 'B', 'Game B')))
+    del readers[1:]
+    gc.collect()
+    assert diskcache._SharedReader.held(lock_path) == 1
+    cache.stat()
+    assert entry_dir.exists()
+
+    del readers
+    gc.collect()
+    assert diskcache._SharedReader.held(lock_path) == 0
+    cache.stat()
+    assert not entry_dir.exists()
+
+    # A new reader takes the lock again.
+    dat_c = _write(tmp_path / 'c.testdb', 'C', 'Game C')
+    cache.put(test_format(dat_c))
+    reader = cache.load(dat_c, test_format)
+    assert isinstance(reader, DATCache)
+    assert diskcache._SharedReader.held(reader.path.parent.with_name(f'{reader.path.parent.name}{DIR_LOCK_SUFFIX}')) == 1
+
+
+def test_shared_reader_release_once(tmp_path: Path) -> None:
+    '''Releasing a reader more than once MUST NOT release the lock held for other readers.'''
+    path = tmp_path / 'dir.lock'
+    first = diskcache._SharedReader(path)
+    second = diskcache._SharedReader(path)
+    first.release()
+    first.release()
+    assert diskcache._SharedReader.held(path) == 1
+    second.release()
+    assert diskcache._SharedReader.held(path) == 0
+
+
+def test_shared_reader_concurrent(tmp_path: Path) -> None:
+    '''Readers of one lock file created and released from several threads at once MUST leave the lock held exactly while one exists.'''
+    from threading import Barrier, Thread
+
+    from frit.core.filelock import FileLock
+
+    path = tmp_path / 'dir.lock'
+    barrier = Barrier(8)
+    errors: list[BaseException] = []
+
+    def churn() -> None:
+        barrier.wait()
+        try:
+            for _ in range(200):
+                diskcache._SharedReader(path).release()
+        except BaseException as exc:
+            errors.append(exc)
+
+    keeper = diskcache._SharedReader(path)
+    threads = [Thread(target=churn) for _ in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert errors == []
+    assert diskcache._SharedReader.held(path) == 1
+    exclusive = FileLock(path)
+    assert not exclusive.acquire(blocking=False)
+    keeper.release()
+    assert diskcache._SharedReader.held(path) == 0
+    assert exclusive.acquire(blocking=False)
+    exclusive.release()
+
+
 def test_reader_in_other_process_defers_deletion(test_format: type[FileDatabase], tmp_path: Path) -> None:
     '''A directory locked by a reader in another process MUST NOT be deleted until that reader is gone.'''
     import subprocess

@@ -62,17 +62,20 @@
    processes sharing a cache from overwriting each other's changes.
 
    Each subdirectory also has a lock file next to it, named after it with
-   `.lock` appended. Databases opened from the cache by load() hold a
-   shared lock on it for as long as they exist, and a subdirectory is only
-   deleted while its lock can be taken exclusively. Subdirectories that are
-   locked when their entries are removed are added to `pending` instead,
-   and deleted by a later use of the cache once they are not.'''
+   `.lock` appended. A process holds a shared lock on it for as long as
+   any database it opened from the cache with load() or load_cached()
+   exists, taking one lock however many of them there are, and a
+   subdirectory is only deleted while its lock can be taken exclusively.
+   Subdirectories that are locked when their entries are removed are added
+   to `pending` instead, and deleted by a later use of the cache once they
+   are not.'''
 
 import json
 import logging
 
 from contextlib import contextmanager
 from dataclasses import dataclass
+from threading import Lock, RLock
 from typing import TYPE_CHECKING, NotRequired, TypedDict, cast
 lazy import os
 lazy import shutil
@@ -80,7 +83,6 @@ lazy import time
 lazy import uuid
 
 lazy from pathlib import Path
-lazy from threading import Lock
 
 from frit.core.types.cache import KeyedLock
 from frit.dat.formats.frit_cache import DEFAULT_MEM_ENTRIES, HEADER, INDEX, DATCache, chunk_count, chunk_name, write_cache
@@ -270,7 +272,91 @@ def _complete(directory: Path) -> bool:
     return INDEX in files and all(chunk_name(n) in files for n in range(count))
 
 
-def _release(readers: Iterable[FileLock | None]) -> None:
+class _SharedReader:
+    '''A shared lock on a cache directory, held for one reader of it.
+
+       Every reader of the same directory in a process shares one
+       frit.core.filelock.FileLock, which is taken when the first of them
+       is created and released when the last of them is released, so that
+       a process holds one file descriptor per directory it reads instead
+       of one for each database opened from it. Other attempts to lock the
+       file, including exclusive ones by the same process, conflict with
+       the shared lock as they would with one taken for each reader.
+
+       release() MAY be called more than once, and only the first call
+       has any effect. Instances are safe for concurrent use.'''
+    __slots__ = (
+        '__key',
+        '__released',
+    )
+
+    # The lock and the number of readers holding it, for each lock file, which MUST only be changed while
+    # __LOCK is held. Taking and releasing the file lock is serialized for each lock file by __KEYS, which
+    # MUST be acquired before __LOCK. __LOCK is re-entrant because the readers held by a database are
+    # released by a finalizer, which may run during garbage collection in any thread holding it.
+    __HELD: Final[dict[Path, tuple[FileLock, int]]] = {}
+    __LOCK: Final = RLock()
+    __KEYS: Final[KeyedLock[Path]] = KeyedLock()
+
+    def __init__(self: Self, path: Path, /) -> None:
+        key = path.absolute()
+        self.__key = key
+        self.__released = Lock()
+
+        if self.__join(key):
+            return
+
+        with self.__KEYS.hold(key):
+            if self.__join(key):
+                return
+
+            lock = FileLock(key, shared=True)
+            lock.acquire()
+
+            with self.__LOCK:
+                self.__HELD[key] = (lock, 1)
+
+    @classmethod
+    def __join(cls: type[_SharedReader], key: Path, /) -> bool:
+        '''Count another reader of a lock that is already held, returning whether it was.'''
+        with cls.__LOCK:
+            held = cls.__HELD.get(key)
+
+            if held is None:
+                return False
+
+            cls.__HELD[key] = (held[0], held[1] + 1)
+            return True
+
+    @classmethod
+    def held(cls: type[_SharedReader], path: Path, /) -> int:
+        '''Return the number of readers in this process holding the lock file at `path`.'''
+        with cls.__LOCK:
+            held = cls.__HELD.get(path.absolute())
+
+        return 0 if held is None else held[1]
+
+    def release(self: Self) -> None:
+        '''Stop holding the lock, releasing the file lock if no other reader in the process holds it.'''
+        if not self.__released.acquire(blocking=False):
+            return
+
+        key = self.__key
+
+        with self.__KEYS.hold(key):
+            with self.__LOCK:
+                lock, count = self.__HELD[key]
+
+                if count > 1:
+                    self.__HELD[key] = (lock, count - 1)
+                    return
+
+                del self.__HELD[key]
+
+            lock.release()
+
+
+def _release(readers: Iterable[_SharedReader | None]) -> None:
     '''Release the shared locks on cache directories that were taken, ignoring those that were not.'''
     for reader in readers:
         if reader is not None:
@@ -546,7 +632,7 @@ class DiskCache:
 
     def __lookup_many(
         self: Self, keys: Sequence[tuple[Path, str]], /, *, lock: bool, touch: bool = False,
-    ) -> list[tuple[Path | None, FileLock | None]]:
+    ) -> list[tuple[Path | None, _SharedReader | None]]:
         '''Look up caches as described for lookup(), with the index locked once.
 
            If `lock` is True, shared locks on the directories of the caches
@@ -554,7 +640,7 @@ class DiskCache:
            there is no cache, for each of `keys`, which are pairs of paths and
            format IDs. The locks are taken while the index is locked, so the
            directories cannot be deleted in between.'''
-        ret: list[tuple[Path | None, FileLock | None]] = [(None, None)] * len(keys)
+        ret: list[tuple[Path | None, _SharedReader | None]] = [(None, None)] * len(keys)
         wanted: dict[tuple[str, str], tuple[list[int], Path]] = {}
 
         for n, (path, fmt) in enumerate(keys):
@@ -599,8 +685,7 @@ class DiskCache:
                         reader = None
 
                         if lock:
-                            reader = FileLock(_lock_path(directory), shared=True)
-                            reader.acquire()
+                            reader = _SharedReader(_lock_path(directory))
 
                         ret[position] = (directory / HEADER, reader)
 
