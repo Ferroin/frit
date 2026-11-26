@@ -28,6 +28,27 @@ packages other than `frit.core.formats` are symbolic links to `packages/frit-cor
 - ROM formats should be sorted into modules by manufacturer and platform, such as `frit.core.formats.nintendo.nes` or
   `frit.core.formats.sony.psx`. A new format manufacturer MUST get a new label in the labeling configuration.
 
+## Priorities
+
+- Every format, including compound formats and filename parsers, MUST have the default priority of the first of the
+  following tiers that applies to it, written with the matching `PRIORITY_*` constant from `frit.core.types.format`
+  rather than as a literal number:
+  1. Fallback formats: 1000 (`PRIORITY_FALLBACK`).
+  2. Formats that never return a match better than `FormatMatch.EXTENSION_MATCH`: 900 (`PRIORITY_EXTENSION`).
+  3. Formats that never return a match better than `FormatMatch.HEURISTIC_MATCH`: 800 (`PRIORITY_HEURISTIC`).
+  4. Media formats, those under `frit.core.formats.media` and others with a `media-` ID: 700 (`PRIORITY_MEDIA`).
+  5. Multi-file formats: 400 (`PRIORITY_MULTI_FILE`).
+  6. Formats that inherently consist of a directory or archive, including all container formats: 300
+     (`PRIORITY_DIRECTORY`).
+  7. All other formats: 500 (`PRIORITY_DEFAULT`).
+- When formats in the same tier have to be disambiguated, the level holding the largest number of formats in that tier
+  MUST use the tier's priority. Each level that is more preferred MUST subtract `PRIORITY_STEP` (10) once more, and each
+  level that is less preferred MUST add it once more, such as `PRIORITY_DEFAULT - PRIORITY_STEP` for the level just
+  above the largest one. The levels SHOULD be kept as few as possible, and the reason for each format that is not at the
+  tier's priority SHOULD be recorded in a comment or docstring.
+- A change to a format's priority that changes which formats autodetection reports for some file, including making
+  formats that used to tie no longer tie, MUST be confirmed with the user before it is made.
+
 ## Documentation
 
 - `doc/formats/` MUST be kept in sync with the non-compound formats implemented in `frit.core` and `frit.dat`. Any
