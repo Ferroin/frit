@@ -193,7 +193,15 @@ def processing_status(message: str, *, quiet: bool = False) -> Generator[Status 
 
 
 def make_progress(stdout: TextIO, counter: ProgressColumn, *columns: ProgressColumn) -> Progress:
-    '''Create a terminal display that refreshes on callbacks without a background thread.
+    '''Create a terminal display that refreshes on callbacks and from a background thread.
+
+       The display is redrawn whenever a task is updated with
+       ``refresh=True``, and also four times a second by a thread that
+       Rich starts while the display is running, so that the elapsed and
+       remaining times keep advancing between updates. That thread only
+       redraws the terminal and does no processing, so it is deliberately
+       not reserved with `frit.core.threads.reserve_threads()` and does
+       not count towards the `concurrency.readers` limit.
 
        Each task is shown with its description, a bar, `counter`, any
        further `columns`, the time elapsed, and the estimated time
@@ -204,7 +212,7 @@ def make_progress(stdout: TextIO, counter: ProgressColumn, *columns: ProgressCol
     return Progress(
         TextColumn('{task.description}', style='progress.description', markup=False), BarColumn(bar_width=None), counter, *columns,
         TimeElapsedColumn(), TimeRemainingColumn(),
-        console=Console(file=stdout), auto_refresh=False, redirect_stdout=False, redirect_stderr=False, expand=True,
+        console=Console(file=stdout), auto_refresh=True, refresh_per_second=4, redirect_stdout=False, redirect_stderr=False, expand=True,
     )
 
 

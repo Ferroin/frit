@@ -12,6 +12,7 @@ lazy import os
 lazy import re
 lazy import subprocess
 lazy import sys
+lazy import threading
 
 lazy from pathlib import Path
 
@@ -22,6 +23,7 @@ lazy import yaml
 lazy from click.testing import CliRunner
 lazy from rich.progress import MofNCompleteColumn
 
+from frit.core.threads import get_max_threads, reserve_threads
 from frit.core.types.format import FormatBase, FormatMatch, LiteAutodetectionRegistry, _FormatMeta
 from frit.frontend.cli.util import (
     CONFIG_KEY,
@@ -587,3 +589,17 @@ def test_make_progress_times() -> None:
         display.refresh()
     line = stream.getvalue().splitlines()[-1].rstrip()
     assert re.search(r' 0/4 \d+:\d\d:\d\d -:--:--$', line)
+
+
+def test_make_progress_background_refresh() -> None:
+    '''Progress bars refresh from a thread that is not reserved against the thread limit.'''
+    before = set(threading.enumerate())
+    with make_progress(io.StringIO(), MofNCompleteColumn()) as display:
+        assert display.live.auto_refresh
+        (refresher,) = set(threading.enumerate()) - before
+        assert refresher.is_alive()
+        with reserve_threads(get_max_threads()) as reservation:
+            assert reservation.count == get_max_threads() - 1
+    # Rich signals the thread to stop without waiting for it to finish.
+    refresher.join(5)
+    assert not refresher.is_alive()
