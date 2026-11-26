@@ -18,7 +18,7 @@ lazy from ...types.format import FormatMatch
 lazy from ...util import file_size, read_exact, stream_lock, write_all
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Sequence
+    from collections.abc import Callable, Iterator, Sequence
     from typing import Final, Self
 
     from .. import FileObjectInfo
@@ -129,13 +129,18 @@ def read_padded(file: ROBinary, size: int, offset: int, count: int) -> bytes:
 
 def diff_runs(
     source: ROBinary, source_size: int, target: ROBinary, target_size: int, length: int,
-    /, *, block_size: int = DIFF_BLOCK_SIZE,
+    /, *, block_size: int = DIFF_BLOCK_SIZE, progress: Callable[[int], None] | None = None,
 ) -> Iterator[range]:
     '''Yield the maximal ranges within the first length bytes where source and target differ.
 
        Bytes past the end of either file read as zero. The files are
        compared in blocks, and ranges continuing across block boundaries
-       are merged. The stream positions of both files are not preserved.'''
+       are merged. The stream positions of both files are not preserved.
+
+       If `progress` is given, it is called after each block that leaves
+       no range pending with the offset of the end of that block, once
+       every range before that offset has been yielded and the consumer
+       has resumed the iterator.'''
     pending: int | None = None
 
     for offset in range(0, length, block_size):
@@ -147,6 +152,9 @@ def diff_runs(
             if pending is not None:
                 yield range(pending, offset)
                 pending = None
+
+            if progress is not None:
+                progress(offset + count)
 
             continue
 
@@ -167,6 +175,9 @@ def diff_runs(
                 pending = start
             else:
                 yield range(start, end)
+
+        if progress is not None and pending is None:
+            progress(offset + count)
 
     if pending is not None:
         yield range(pending, length)

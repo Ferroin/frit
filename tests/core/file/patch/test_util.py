@@ -111,6 +111,33 @@ def test_diff_runs(source: bytes, target: bytes, block_size: int) -> None:
     assert runs == _expected_runs(source, target, length)
 
 
+
+@pytest.mark.parametrize('source, target', (
+    (b'abcdefgh', b'abcdefgh'),
+    (b'abcdefgh', b'abXdeXgh'),
+    (b'abcdefgh', b'ABCDEFGH'),
+    (b'abcdefgh', b'abcdXXXXXXXX'),
+))
+@pytest.mark.parametrize('block_size', (1, 3, 64))
+def test_diff_runs_progress(source: bytes, target: bytes, block_size: int) -> None:
+    '''Progress MUST only report offsets before which every differing range has been yielded.'''
+    length = max(len(source), len(target))
+    expected = _expected_runs(source, target, length)
+    yielded: list[range] = []
+    reports: list[int] = []
+
+    def progress(position: int) -> None:
+        assert all(run in yielded for run in expected if run.start < position)
+        reports.append(position)
+
+    runs = diff_runs(BytesIO(source), len(source), BytesIO(target), len(target), length, block_size=block_size, progress=progress)
+    yielded.extend(runs)
+    assert yielded == expected
+    assert reports == sorted(reports)
+    assert (reports[-1] if reports else length) <= length
+    if not expected or expected[-1].stop < length:
+        assert reports[-1] == length
+
 def test_read_padded() -> None:
     '''Reads MUST be padded with zeros past the given size.'''
     data = BytesIO(b'abc')

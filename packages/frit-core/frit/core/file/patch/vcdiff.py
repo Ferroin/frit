@@ -18,7 +18,7 @@ lazy from contextlib import ExitStack
 lazy from io import BytesIO
 lazy from pathlib import Path
 
-from .base import CreatablePatch, GenerateFlag, _Snapshot, check_limit
+from .base import CreatablePatch, GenerateFlag, _Snapshot, check_limit, generation_observer
 lazy from .bps import _match_length, _PatchReadBuffer, _read_at
 lazy from .exceptions import ApplyFailed, InvalidPatch, InvalidSource
 lazy from .vcdiff_secondary import FGKDecoder, decompress_djw
@@ -371,6 +371,7 @@ def _generate(source: ROBinary, target: ROBinary, extensions: bool) -> bytes:
     for offset in range(0, source_size - 7, stride):
         index[zlib.crc32(sample(offset, 8)) % buckets] = offset
     result = bytearray(b'\xd6\xc3\xc4\x00\x00')
+    observer = generation_observer()
     for base in range(0, target_size, 1048576):
         end = min(target_size, base + 1048576)
         window = _read_at(target, base, end - base)
@@ -415,6 +416,9 @@ def _generate(source: ROBinary, target: ROBinary, extensions: bool) -> bytes:
         delta += data + instructions + addresses
         result.append(1 | (4 if extensions else 0))
         result += _integer(source_size) + b'\x00' + _integer(len(delta)) + delta
+
+        if observer is not None:
+            observer(end)
     return bytes(result)
 
 

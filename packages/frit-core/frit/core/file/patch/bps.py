@@ -13,7 +13,7 @@ lazy import zlib
 
 lazy from pathlib import Path
 
-from .base import CreatablePatch, check_limit, read_at
+from .base import CreatablePatch, check_limit, generation_observer, read_at
 from ...struct import Field, FieldType, Structure
 from ...types.info import InfoDict, ObjectInfo
 lazy from .exceptions import ApplyFailed, InvalidPatch, InvalidSource
@@ -79,6 +79,9 @@ BEATS_TRAILER: Final = Structure((
 BEATS_TRAILER_SIZE: Final = cast(int, BEATS_TRAILER.size)
 
 _BLOCK_SIZE: Final = 65536
+
+#: The minimum number of target bytes between generation progress reports.
+_PROGRESS_INTERVAL: Final = 65536
 
 
 @unique
@@ -527,6 +530,8 @@ def _generate(source: ROBinary, target: ROBinary) -> bytes:
 
     ret = bytearray(BEATS_HEADER.pack((b'BPS1', ssz, tsz, b'')))
     offset = literal = src_relative = tgt_relative = 0
+    observer = generation_observer()
+    reported = 0
     while offset < tsz:
         seed = target_read(offset, min(8, tsz - offset))
         bucket = zlib.crc32(seed) % buckets
@@ -577,10 +582,18 @@ def _generate(source: ROBinary, target: ROBinary) -> bytes:
         offset += best_length
         literal = offset
 
+        # Matches can be short, so report at most once per _PROGRESS_INTERVAL bytes.
+        if observer is not None and offset - reported >= _PROGRESS_INTERVAL:
+            reported = offset
+            observer(offset)
+
     if literal < tsz:
         ret += BEATS_INTEGER.pack((((tsz - literal - 1) << 2) | BPSActionID.TARGET_READ,))
         for pos in range(literal, tsz, 65536):
             ret += _read_at(target, pos, min(65536, tsz - pos))
+    if observer is not None:
+        observer(tsz)
+
     ret += file_crc32(source).to_bytes(4, 'little')
     ret += file_crc32(target).to_bytes(4, 'little')
     ret += zlib.crc32(ret).to_bytes(4, 'little')

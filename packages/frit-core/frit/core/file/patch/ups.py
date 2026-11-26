@@ -12,7 +12,7 @@ lazy import zlib
 
 lazy from pathlib import Path
 
-from .base import CreatablePatch, check_limit, read_at
+from .base import CreatablePatch, check_limit, generation_observer, read_at
 from ...struct import Field, FieldType, Structure
 from ...types.info import InfoDict, ObjectInfo
 lazy from .exceptions import ApplyFailed, InvalidPatch, InvalidSource
@@ -359,10 +359,12 @@ class UPSPatch(
 
         records = []
         next_offset = 0
+        observer = generation_observer()
+        progress = None if observer is None else lambda position: observer(min(position, tsz))
 
         # Missing bytes in either input are zero so the generated patch
         # remains reversible.
-        for run in diff_runs(source, ssz, target, tsz, max(ssz, tsz)):
+        for run in diff_runs(source, ssz, target, tsz, max(ssz, tsz), progress=progress):
             delta = int.from_bytes(read_padded(source, ssz, run.start, len(run)))
             delta ^= int.from_bytes(read_padded(target, tsz, run.start, len(run)))
             records.append(UPSRecord(
@@ -371,6 +373,9 @@ class UPSPatch(
                 data=delta.to_bytes(len(run)),
             ))
             next_offset = run.stop + 1
+
+            if progress is not None:
+                progress(run.stop)
 
         ret = UPS_HEADER.pack((
             b'UPS1',

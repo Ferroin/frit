@@ -12,7 +12,7 @@ lazy import os
 
 lazy from pathlib import Path
 
-from .base import CreatablePatch, GenerateFlag, check_limit, read_at
+from .base import CreatablePatch, GenerateFlag, check_limit, generation_observer, read_at
 from ...struct import Field, FieldType, Structure
 from ...types.info import InfoDict, ObjectInfo
 lazy from .exceptions import InvalidPatch, InvalidSource, InvalidTarget
@@ -21,7 +21,7 @@ lazy from ...types.format import FormatMatch
 lazy from ...util import file_size, read_exact
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping
+    from collections.abc import Callable, Iterator, Mapping
 
     from .. import FileObjectInfo
     from ...types.file import ROBinary, RWBinaryFile
@@ -163,27 +163,27 @@ def _avoid_eof_marker(
     return ret
 
 
-def _ips_runs(source: ROBinary, source_size: int, target: ROBinary, target_size: int) -> Iterator[range]:
+def _ips_runs(
+    source: ROBinary, source_size: int, target: ROBinary, target_size: int,
+    progress: Callable[[int], None] | None = None,
+) -> Iterator[range]:
     '''Yield the ranges of the target that IPS records must write.
 
        These are the ranges differing from the source, and everything past
-       the end of the source, merged when adjacent.'''
+       the end of the source, merged when adjacent. If `progress` is
+       given, it is passed to `diff_runs()`; only the last range is held
+       back, so every offset it reports remains accurate.'''
     pending: range | None = None
 
-    for run in diff_runs(source, source_size, target, target_size, source_size):
-        if pending is not None:
-            yield pending
-
-        pending = run
+    for run in diff_runs(source, source_size, target, target_size, source_size, progress=progress):
+        # Only a range reaching the end of the source can merge with the part past it.
+        if run.stop == source_size:
+            pending = run
+        else:
+            yield run
 
     if target_size > source_size:
-        if pending is not None and pending.stop == source_size:
-            pending = range(pending.start, target_size)
-        else:
-            if pending is not None:
-                yield pending
-
-            pending = range(source_size, target_size)
+        pending = range(source_size if pending is None else pending.start, target_size)
 
     if pending is not None:
         yield pending
@@ -479,7 +479,9 @@ class IPSPatch(
 
         # Only changed bytes need the per-byte record logic. Everything
         # past the end of the source counts as changed.
-        for run in _ips_runs(source, ssz, target, tsz):
+        observer = generation_observer()
+
+        for run in _ips_runs(source, ssz, target, tsz, observer):
             for idx, value in enumerate(read_at(target, run.start, len(run)), run.start):
                 if not changed_data:
                     first_changed = idx
@@ -503,6 +505,9 @@ class IPSPatch(
 
             if changed_data:
                 flush()
+
+            if observer is not None:
+                observer(run.stop)
 
         regions = _avoid_eof_marker(regions, _EOF_OFFSETS[ips32], target)
         ret = bytearray(b'IPS32') if ips32 else bytearray(b'PATCH')

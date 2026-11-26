@@ -7,6 +7,8 @@ import logging
 import os
 
 from abc import ABC, abstractmethod
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, ClassVar, Final, Self, cast, overload
 from weakref import WeakKeyDictionary
@@ -22,7 +24,7 @@ lazy from ..tempfile import SpooledCompressedTempFile
 lazy from ...util import copy_file_data, file_size, read_exact, write_all
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping
+    from collections.abc import Callable, Iterator, Mapping
 
     from .. import FileObjectInfo
 
@@ -57,6 +59,47 @@ DEFAULT_LIMITS: Final = PatchLimits()
 def check_limit(size: int, maximum: int | None, label: str) -> None:
     if maximum is not None and size > maximum:
         raise InvalidPatch(f'{label} exceeds configured resource budget')
+
+
+type GenerateProgress = Callable[[int], None]
+
+_GENERATE_PROGRESS: Final[ContextVar[GenerateProgress | None]] = ContextVar('frit_generate_progress', default=None)
+
+
+@contextmanager
+def observe_generation(progress: GenerateProgress) -> Iterator[None]:
+    '''Observe patch generation progress within the current context.
+
+       While the context is active, `progress` is called by
+       `CreatablePatch.generate()` implementations with positions in the
+       target file. Each position is an offset such that the patch data
+       generated so far accounts for every byte of the target before it.
+       Positions are not guaranteed to increase monotonically, and the
+       same position may be reported more than once, so observers that
+       track the furthest position SHOULD keep the largest value seen.
+       `progress` is called on the thread doing the generation.'''
+    token = _GENERATE_PROGRESS.set(progress)
+    try:
+        yield
+    finally:
+        _GENERATE_PROGRESS.reset(token)
+
+
+def generation_observer() -> GenerateProgress | None:
+    '''Return the generation progress observer for the current context, or None.
+
+       Generators SHOULD fetch the observer once, before their main loop,
+       and call it with `report_generated()`'s semantics as they go.'''
+    return _GENERATE_PROGRESS.get()
+
+
+def report_generated(position: int) -> None:
+    '''Report that the patch data generated so far accounts for the target before `position`.
+
+       Does nothing when no observer is active. See `observe_generation()`.'''
+    progress = _GENERATE_PROGRESS.get()
+    if progress is not None:
+        progress(position)
 
 
 _STORAGE_LOCKS: Final[WeakKeyDictionary[object, RLock]] = WeakKeyDictionary()
@@ -681,7 +724,10 @@ class CreatablePatch(
            supplementary parameters for patch generation.
 
            Patch formats that support generating patches must override
-           this method.
+           this method. Implementations SHOULD report their progress
+           through the target with `report_generated()` or the observer
+           returned by `generation_observer()`, as described for
+           `observe_generation()`.
 
            The default implementation returns NotImplemented.'''
 

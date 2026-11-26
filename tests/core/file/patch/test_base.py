@@ -20,7 +20,16 @@ from frit.core.types.format import FormatMatch
 lazy import frit.core.file.patch.base as base_module
 
 lazy from frit.core.file import open_file
-lazy from frit.core.file.patch.base import DEFAULT_LIMITS, GenerateFlag, Patch, PatchLimits, Reader
+lazy from frit.core.file.patch.base import (
+    DEFAULT_LIMITS,
+    GenerateFlag,
+    Patch,
+    PatchLimits,
+    Reader,
+    generation_observer,
+    observe_generation,
+    report_generated,
+)
 lazy from frit.core.file.patch.bps import BPSPatch
 lazy from frit.core.file.patch.bsdiff import BSDiffPatch
 lazy from frit.core.file.patch.exceptions import InvalidPatch, InvalidSource, UnreadablePatch
@@ -583,3 +592,44 @@ def test_readable_format_meta() -> None:
         assert fmt.META.create is create
         assert fmt.META.info['supports_reading'] is True
         assert fmt.META.info['supports_creation'] is create
+
+
+def test_generation_observer() -> None:
+    '''Generation observers MUST only be active within their context, and nest.'''
+    outer: list[int] = []
+    inner: list[int] = []
+    assert generation_observer() is None
+    report_generated(1)
+
+    with observe_generation(outer.append):
+        assert generation_observer() == outer.append
+        report_generated(2)
+        with observe_generation(inner.append):
+            report_generated(3)
+        report_generated(4)
+
+    assert generation_observer() is None
+    assert (outer, inner) == ([2, 4], [3])
+
+
+@pytest.mark.parametrize('cls', ('BPSPatch', 'IPSPatch', 'UPSPatch', 'VCDIFFPatch'))
+@pytest.mark.parametrize('source, target', (
+    (bytes(range(256)) * 1024, bytes(range(256)) * 1024),
+    (bytes(range(256)) * 1024, bytes(range(256)) * 512 + b'\xff' * 4096 + bytes(range(256)) * 496),
+    (bytes(range(256)) * 1024, bytes(range(256)) * 1020 + bytes(range(255, -1, -1)) * 128),
+    (bytes(range(256)) * 4096, bytes(range(256)) * 2048),
+    (b'', bytes(range(256)) * 16),
+))
+def test_generate_progress(cls: str, source: bytes, target: bytes) -> None:
+    '''Built-in generators MUST report positions within the target that reach its end.'''
+    fmt = {'BPSPatch': BPSPatch, 'IPSPatch': IPSPatch, 'UPSPatch': UPSPatch, 'VCDIFFPatch': VCDIFFPatch}[cls]
+    if fmt is IPSPatch and len(target) < len(source):
+        pytest.skip('IPS cannot shrink targets')
+    reports: list[int] = []
+
+    with observe_generation(reports.append):
+        fmt.generate(BytesIO(source), BytesIO(target))
+
+    assert reports
+    assert all(0 <= position <= len(target) for position in reports)
+    assert max(reports) == len(target)

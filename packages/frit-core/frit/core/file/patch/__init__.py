@@ -17,7 +17,18 @@ lazy import os
 
 lazy from pathlib import Path, PurePath
 
-from .base import DEFAULT_LIMITS, CreatablePatch, GenerateFlag, Patch, PatchFormat, PatchLimits
+from .base import (
+    DEFAULT_LIMITS,
+    CreatablePatch,
+    GenerateFlag,
+    GenerateProgress,
+    Patch,
+    PatchFormat,
+    PatchLimits,
+    generation_observer,
+    observe_generation,
+    report_generated,
+)
 from ...plugin import PLUGIN_API_VERSION, PluginKind, format_plugin
 from ...version import VERSION
 lazy from . import aps, bps, bsdiff, ips, pmsr, ppf, rup, ups, vcdiff, xdelta1
@@ -316,11 +327,14 @@ __all__: Final = (
     'CreatablePatch',
     'DEFAULT_LIMITS',
     'GenerateFlag',
+    'GenerateProgress',
+    'generation_observer',
     'get_autopatches',
     'InvalidPatch',
     'InvalidSource',
     'ips',
     'load_patch',
+    'observe_generation',
     'observe_patching',
     'patch_stage',
     'Patch',
@@ -330,6 +344,7 @@ __all__: Final = (
     'pmsr',
     'ppf',
     'REGISTRY',
+    'report_generated',
     'rup',
     'UnreadablePatch',
     'ups',
