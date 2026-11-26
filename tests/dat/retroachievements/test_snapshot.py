@@ -602,10 +602,11 @@ def test_prepare_dump_retries_rate_limited_game_list(
         return fake_api(path, headers)
 
     client = api.RetroAchievementsClient(api_key, transport=transport)
-    paths = prepare_dump(client, tmp_path, consoles=(11,), concurrency=1)
+    with caplog.at_level(logging.INFO, logger=api.__name__):
+        paths = prepare_dump(client, tmp_path, consoles=(11,), concurrency=1)
 
     assert attempts == [0.25, 2.25]
-    assert caplog.record_tuples == [(api.__name__, logging.WARNING, 'RetroAchievements returned HTTP status 429 Too Many Requests')]
+    assert caplog.record_tuples == [(api.__name__, logging.INFO, 'RetroAchievements returned HTTP status 429 Too Many Requests')]
     assert read_snapshot(paths[0]).console == CONSOLE
 
 

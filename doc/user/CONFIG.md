@@ -201,7 +201,7 @@ available hashes with `all`. Unlike those, this option does not accept `+` or `-
 - `retroachievements.requests-per-second`: maximum number of API request starts per second during an offline dump.
   Greater than zero and at most `64`. Defaults to `4`.
 
-Live lookups and offline snapshot preparation log a warning each time the API responds with HTTP 429 (Too Many Requests).
+Live lookups and offline snapshot preparation log an INFO message each time the API responds with HTTP 429 (Too Many Requests).
 
 See the [CLI RetroAchievements documentation](cli/README.md#retroachievements) for how these settings are used.
 

@@ -270,9 +270,10 @@ def test_live_429_retry(
     limiter = RateLimiter(clock=lambda: clock.now, sleep=clock.sleep)
     monkeypatch.setattr(lookup, '_RATE_LIMITER', limiter)
 
-    assert lookup.client(api_key).consoles() == ()
+    with caplog.at_level(logging.INFO, logger=api.__name__):
+        assert lookup.client(api_key).consoles() == ()
     assert tuple(clock.starts) == starts
-    assert caplog.record_tuples == [(api.__name__, logging.WARNING, 'RetroAchievements returned HTTP status 429 Too Many Requests')] * 2
+    assert caplog.record_tuples == [(api.__name__, logging.INFO, 'RetroAchievements returned HTTP status 429 Too Many Requests')] * 2
 
 
 @pytest.mark.parametrize('limited', (False, True))
