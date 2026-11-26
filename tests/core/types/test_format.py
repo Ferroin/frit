@@ -700,7 +700,7 @@ def test_match_states_concurrent(tmp_path: Path) -> None:
         barrier.wait()
         try:
             for _ in range(50):
-                results.append(states.get(path, (), {'patches': [tmp_path / 'fix.ips']}))
+                results.append(states.get(path, (), frozendict({'patches': (tmp_path / 'fix.ips')})))
         except BaseException as exc:
             errors.append(exc)
 

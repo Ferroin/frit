@@ -186,7 +186,7 @@ class FormatBase(
     __slots__ = ()
     META: ClassVar[_FormatMeta]
     _MATCH_CACHE: ClassVar[Cache[
-        tuple[Path, tuple[Any, ...], dict[str, Any], tuple[PathFingerprint, ...]],
+        tuple[Path, Sequence[Any], Mapping[str, Any], tuple[PathFingerprint, ...]],
         tuple[FormatMatch, frozenset[PathDependency]],
     ]]
 
@@ -250,12 +250,14 @@ class FormatBase(
             return cls._match_format(file, *args, **kwargs)
 
         states = _MATCH_STATES.get()
+        arguments = cast(Sequence[Any], deepfreeze(args))
+        keywords = cast(Mapping[str, Any], deepfreeze(kwargs))
 
         key = (
             file,
-            args,
-            kwargs,
-            _match_state(file, args, kwargs) if states is None else states.get(file, args, kwargs),
+            arguments,
+            keywords,
+            _match_state(file, arguments, keywords) if states is None else states.get(file, arguments, keywords),
         )
 
         cached = cls._MATCH_CACHE.get(key, None)
@@ -293,7 +295,7 @@ def _argument_paths(value: Any, strings: bool = False) -> Iterator[Path]:
                 yield from _argument_paths(v, strings)
 
 
-def _match_state(file: Path, args: tuple[Any, ...], kwargs: dict[str, Any]) -> tuple[PathFingerprint, ...]:
+def _match_state(file: Path, args: Sequence[Any], kwargs: Mapping[str, Any]) -> tuple[PathFingerprint, ...]:
     '''Fingerprint the on-disk state a format check of a path depends on.'''
     paths = [
         file,
@@ -335,9 +337,9 @@ class _MatchStates:
         self.__lock = Lock()
         self.__states: dict[object, tuple[PathFingerprint, ...]] = {}
 
-    def get(self: Self, file: Path, args: tuple[Any, ...], kwargs: dict[str, Any]) -> tuple[PathFingerprint, ...]:
+    def get(self: Self, file: Path, args: Sequence[Any], kwargs: Mapping[str, Any]) -> tuple[PathFingerprint, ...]:
         '''Return the state for the given file and arguments, working it out if this pass has not yet done so.'''
-        key = deepfreeze((file, args, kwargs))
+        key = (file, args, kwargs)
 
         with self.__lock:
             state = self.__states.get(key)
