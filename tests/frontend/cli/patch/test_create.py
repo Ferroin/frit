@@ -117,9 +117,10 @@ def test_convert_flags(source_file: Path, tmp_path: Path) -> None:
     assert output.read_bytes().startswith(b'IPS32')
 
 
+@pytest.mark.parametrize('mode', ('create', 'convert'))
 @pytest.mark.parametrize('terminal', (False, True))
-def test_create_progress(terminal: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    '''Creation MUST show how far into the target the generated patch reaches, on a terminal only.'''
+def test_create_progress(mode: str, terminal: bool, ips_file: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Creation and conversion MUST show how far into the target the generated patch reaches, on a terminal only.'''
     from click import unstyle
     from click.testing import _NamedTextIOWrapper
 
@@ -133,7 +134,9 @@ def test_create_progress(terminal: bool, tmp_path: Path, monkeypatch: pytest.Mon
     target = tmp_path / 'target.bin'
     target.write_bytes(b'abXYef')
     output = tmp_path / 'out.ips'
-    result = CliRunner().invoke(create_module.create, ('ips', str(source), str(target), str(output)))
+    command = create_module.create if mode == 'create' else create_module.convert
+    second = target if mode == 'create' else ips_file
+    result = CliRunner().invoke(command, ('ips', str(source), str(second), str(output)))
     assert result.exit_code == 0, result.output
     assert ('6/6 bytes' in unstyle(result.stderr)) is terminal
     assert ('Generating Patch' in result.stderr) is terminal

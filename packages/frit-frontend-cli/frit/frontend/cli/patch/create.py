@@ -176,15 +176,20 @@ def convert(
 
        Generation flags for the target format may be set with --flag, as for `frit patch create`.
 
+       For human output on a terminal, a progress bar on standard error
+       shows how far into the patched file the new patch data generated
+       so far reaches.
+
        For a list of supported patch formats, run `frit patch format list`.'''
     cls = get_creatable_patch(ctx, fmt)
     options = parse_generate_flags(cls, fmt, flags)
     patch = get_patch(ctx, patchfile, sfmt, exclude_patch_formats)
 
-    with processing_status('Generating Patch'):
-        with inputfile.open('rb') as f:
-            patch = patch.with_source(f)
+    with inputfile.open('rb') as f:
+        patch = patch.with_source(f)
+        # Generators measure the patched file the same way.
+        with _generate_progress(file_size(patch)):
             data = cls.convert(patch, options)
 
-        with new_output(outputfile) as output:
-            write_all(output, data)
+    with processing_status('Writing Patch'), new_output(outputfile) as output:
+        write_all(output, data)
