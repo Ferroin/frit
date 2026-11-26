@@ -20,6 +20,7 @@ lazy from threading import Condition, Event, Lock, Thread
 
 from frit.config.model import MAX_CAT_SIZE
 lazy from frit.config.features import feature_report
+lazy from frit.core.file import set_change_check_interval
 lazy from frit.core.file.container import REGISTRY as CONTAINER_REGISTRY
 lazy from frit.core.file.patch import REGISTRY as PATCH_REGISTRY
 lazy from frit.core.registry import FORMAT_REGISTRY
@@ -206,6 +207,7 @@ class ToolState:
 
     def __apply(self: Self, config: Config) -> None:
         set_max_threads(config.concurrency.reader_threads)
+        set_change_check_interval(config.cache.file_check_seconds)
         self.__config = config
         self.__dats_done = Event()
         self.__dats_done.set()

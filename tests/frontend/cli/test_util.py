@@ -551,11 +551,13 @@ def test_initialize_worker(monkeypatch: pytest.MonkeyPatch) -> None:
 
     from logging.handlers import QueueHandler
 
-    config = Config.model_validate({'version': 0, 'concurrency': {'readers': 3}})
+    config = Config.model_validate({'version': 0, 'concurrency': {'readers': 3}, 'cache': {'file-check-interval': 25}})
     loaded: list[Config] = []
     threads: list[int | None] = []
+    intervals: list[float] = []
     monkeypatch.setattr(frit.frontend.cli.util, 'load_plugin_modules', loaded.append)
     monkeypatch.setattr(frit.frontend.cli.util, 'set_max_threads', threads.append)
+    monkeypatch.setattr(frit.frontend.cli.util, 'set_change_check_interval', intervals.append)
     root = logging.getLogger()
     handlers = tuple(root.handlers)
     level = root.level
@@ -582,6 +584,7 @@ def test_initialize_worker(monkeypatch: pytest.MonkeyPatch) -> None:
 
     assert loaded == [config]
     assert threads == [3]
+    assert intervals == [0.025]
 
 
 def test_make_progress_times() -> None:

@@ -51,7 +51,7 @@ DEFAULT_HASHES_DUMP: Final = ['crc32', 'md5', 'sha1', 'sha256', 'ra_hash', 'lr_c
 
 def _default_cache() -> dict[str, object]:
     '''Return the dump of the default cache configuration.'''
-    return {'path': str(Config(version=0).cache.path), 'dat': {'disk-entries': 1000, 'mem-entries': 16}}
+    return {'path': str(Config(version=0).cache.path), 'dat': {'disk-entries': 1000, 'mem-entries': 16}, 'file-check-interval': 10.0}
 
 
 def _default_retroachievements() -> dict[str, object]:

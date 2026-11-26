@@ -17,6 +17,7 @@ lazy from threading import Lock
 import pytest
 lazy import platformdirs
 
+lazy import frit.core.file as file_module
 lazy import frit.core.filelock as filelock_module
 lazy import frit.core.rom.hash as hash_module
 
@@ -64,6 +65,22 @@ def get_test_data(tmp_path_factory: pytest.TempPathFactory) -> Callable[[str], P
         raise RuntimeError(f'Requested test data {name} does not exist')
 
     return f
+
+
+@pytest.fixture(autouse=True)
+def open_file_check_every_access() -> Iterator[None]:
+    '''Make open_file() check cached files for changes on every access, restoring the interval afterward.
+
+    open_file() normally skips the check if it was done within the last few milliseconds, which would make tests that
+    change a file and open it again depend on timing. Tests of that interval set it again themselves.
+    '''
+    saved = file_module.get_change_check_interval()
+    file_module.set_change_check_interval(0)
+
+    try:
+        yield
+    finally:
+        file_module.set_change_check_interval(saved)
 
 
 @pytest.fixture(autouse=True)

@@ -31,6 +31,7 @@ lazy from rich.text import Text
 lazy from rich.tree import Tree
 
 lazy from frit.config import Config, load_plugin_modules
+lazy from frit.core.file import set_change_check_interval
 lazy from frit.core.file.patch import observe_patching
 lazy from frit.core.threads import set_max_threads
 
@@ -312,6 +313,7 @@ def _initialize_worker(config: Config, log_queue: Queue[logging.LogRecord], log_
     root.setLevel(log_level)
     load_plugin_modules(config)
     set_max_threads(config.concurrency.reader_threads)
+    set_change_check_interval(config.cache.file_check_seconds)
 
 
 def _shutdown(pool: ProcessPoolExecutor, listener: QueueListener, log_queue: Queue[logging.LogRecord]) -> None:

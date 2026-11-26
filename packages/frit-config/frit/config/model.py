@@ -21,6 +21,7 @@ lazy from pathlib import Path
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictFloat, StrictInt, ValidationInfo, field_validator
 lazy import platformdirs
 
+from frit.core.file import DEFAULT_CHANGE_CHECK_INTERVAL
 from frit.core.file.patch import DEFAULT_LIMITS, PatchLimits
 from frit.core.rom.hash import DEFAULT_HASHES, HASH_SELECTORS, OPTIONAL_HASHES, normalize_hash_names
 
@@ -488,6 +489,13 @@ class CacheConfig(_Model):
         'the directory of the configuration file.'
     ))
     dat: DatCacheConfig = Field(default=DatCacheConfig(), description='Caching of parsed DAT files.')
+    file_check_interval: StrictFloat = Field(
+        default=DEFAULT_CHANGE_CHECK_INTERVAL * 1000, ge=0, alias='file-check-interval', description=(
+            'Smallest interval, in milliseconds, between checks of whether a file that is kept open in memory has changed '
+            'on disk, or `0` to check it every time it is used. Changes made within this time of the last check may not be '
+            'noticed until it passes.'
+        ),
+    )
 
     @field_validator('path', mode='after')
     @classmethod
@@ -498,6 +506,11 @@ class CacheConfig(_Model):
     def dat_path(self: Self) -> Path:
         '''The directory of the DAT disk cache, which is the `dats` subdirectory of `path`.'''
         return self.path / 'dats'
+
+    @property
+    def file_check_seconds(self: Self) -> float:
+        '''`file_check_interval` in seconds, as passed to `frit.core.file.set_change_check_interval()`.'''
+        return self.file_check_interval / 1000
 
 
 class Config(_Model):

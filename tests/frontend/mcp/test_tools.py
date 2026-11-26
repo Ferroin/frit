@@ -21,6 +21,7 @@ import pytest
 lazy from mcp.server.mcpserver.exceptions import ToolError
 
 lazy from frit.config import ConcurrencyConfig, Config
+lazy from frit.core.file import DEFAULT_CHANGE_CHECK_INTERVAL, get_change_check_interval
 lazy from frit.core.formats.atari.lynx import AtariLynxHeadered
 lazy from frit.core.threads import get_max_threads, set_max_threads
 lazy from frit.core.types.format import LiteAutodetectionRegistry
@@ -509,13 +510,15 @@ def test_tool_error_handling(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_readers_from_config() -> None:
-    '''`create_tools` MUST set the thread limit from `concurrency.readers`, and use its default when unset.'''
+    '''`create_tools` MUST apply `concurrency.readers` and `cache.file-check-interval`, using their defaults when unset.'''
     try:
-        create_tools(Config.model_validate({'version': 0, 'concurrency': {'workers': 0, 'readers': 2}}))
+        create_tools(Config.model_validate({'version': 0, 'concurrency': {'workers': 0, 'readers': 2}, 'cache': {'file-check-interval': 25}}))
         assert get_max_threads() == 2
+        assert get_change_check_interval() == 0.025
 
         create_tools(Config.model_validate({'version': 0, 'concurrency': {'workers': 0}}))
         assert get_max_threads() == ConcurrencyConfig().reader_threads
+        assert get_change_check_interval() == DEFAULT_CHANGE_CHECK_INTERVAL
     finally:
         set_max_threads(None)
 

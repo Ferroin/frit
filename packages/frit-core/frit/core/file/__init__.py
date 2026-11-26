@@ -9,6 +9,7 @@
 import contextlib
 import logging
 import os
+import time
 
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -298,8 +299,72 @@ def file_source(file: object) -> FileSource | None:
 
 
 type _OpenFileKey = tuple[Path, tuple[str | Path | patch.Patch, ...], bool, frozenset[str], frozenset[str], patch.PatchLimits]
-type _OpenFileEntry = tuple[_OpenFileState, Node, frozenset[PathDependency]]
-_OPEN_FILE_CACHE: Final[Cache[_OpenFileKey, _OpenFileEntry]] = Cache(maxsize=32, on_evict=lambda _, entry: entry[0].evict())
+
+
+DEFAULT_CHANGE_CHECK_INTERVAL: Final = 0.01
+'''The default interval, in seconds, set by set_change_check_interval().'''
+
+_check_interval_ns = 10_000_000
+'''How long, in nanoseconds, open_file() reuses a cache entry without checking whether its paths have changed.
+
+   It is only rebound as a whole, and read once by each check, so it
+   needs no lock.'''
+
+
+def set_change_check_interval(seconds: float) -> None:
+    '''Set how often open_file() checks cached data for changes on disk.
+
+       Cached data is checked at most once every `seconds` seconds for
+       each cache entry, which MUST NOT be negative. `0` checks it on
+       every call. The default is DEFAULT_CHANGE_CHECK_INTERVAL. The new
+       interval applies to every later check, including those of data
+       that is already cached.'''
+    global _check_interval_ns
+
+    if seconds < 0:
+        raise ValueError(f'change check interval must not be negative: {seconds!r}')
+
+    _check_interval_ns = round(seconds * 1_000_000_000)
+
+
+def get_change_check_interval() -> float:
+    '''Return the interval set by set_change_check_interval(), in seconds.'''
+    return _check_interval_ns / 1_000_000_000
+
+
+class _OpenFileEntry:
+    '''An open_file() cache entry.
+
+       `checked` is the time.monotonic_ns() value at which the paths in
+       `dependencies` were last found unchanged. It is only read or
+       written while the construction lock for the entry's key is held.'''
+    __slots__ = ('checked', 'dependencies', 'node', 'state')
+
+    def __init__(self: Self, state: _OpenFileState, node: Node, dependencies: frozenset[PathDependency], checked: int, /) -> None:
+        self.state = state
+        self.node = node
+        self.dependencies = dependencies
+        self.checked = checked
+
+    def unchanged(self: Self) -> bool:
+        '''Check whether the paths the entry depends on appear unchanged.
+
+           The paths are checked on disk at most once per interval set
+           by set_change_check_interval(); in between, they are assumed
+           to be unchanged.'''
+        now = time.monotonic_ns()
+
+        if now - self.checked < _check_interval_ns:
+            return True
+
+        if not path_dependencies_unchanged(self.dependencies):
+            return False
+
+        self.checked = now
+        return True
+
+
+_OPEN_FILE_CACHE: Final[Cache[_OpenFileKey, _OpenFileEntry]] = Cache(maxsize=32, on_evict=lambda _, entry: entry.state.evict())
 _OPEN_FILE_KEYS: Final[KeyedLock[_OpenFileKey]] = KeyedLock()
 
 
@@ -401,9 +466,14 @@ def open_file(
        frequently opened files. Cached data is reused only while every
        path looked up when opening it, including patch files and the
        softpatch files looked for, appears unchanged, as recorded by
-       frit.core.util.track_path_dependencies(), and those paths are
-       recorded again for any enclosing tracking when it is reused. Within a
-       hold_open_files() block, data opened in the block is also reused
+       frit.core.util.track_path_dependencies(). To keep repeated
+       accesses cheap, those paths are checked at most once per interval
+       set by set_change_check_interval() for each cache entry, by
+       default every 10 milliseconds, so changes made within that time
+       of the last check may not be noticed until it passes. The
+       paths are recorded again for any enclosing tracking when the data
+       is reused. Within a hold_open_files() block, data opened in the
+       block is also reused
        after it has left the cache. Each call returns a new FileObjectInfo
        with its own SharedFileView objects, so callers can read, seek,
        and close each view independently, including from
@@ -441,15 +511,15 @@ def open_file(
         if cached is None and held is not None:
             cached = held.get(key)
 
-        if cached is not None and path_dependencies_unchanged(cached[2]):
+        if cached is not None and cached.unchanged():
             try:
-                ret = _new_info(cached[0], filename, cached[1])
+                ret = _new_info(cached.state, filename, cached.node)
             except ValueError:
                 # Another thread may have evicted the entry, closing its
                 # streams, after it was looked up.
                 pass
             else:
-                for path, recorded in cached[2]:
+                for path, recorded in cached.dependencies:
                     record_path_dependency(path, recorded)
 
                 return ret
@@ -461,10 +531,12 @@ def open_file(
             if held is not None:
                 held.discard(key)
 
+        checked = time.monotonic_ns()
+
         with track_path_dependencies() as dependencies:
             opened, state = _open_file(filename, patches, autopatch, skip, skip_containers, patch_limits)
 
-        entry = (state, opened.node, frozenset(dependencies))
+        entry = _OpenFileEntry(state, opened.node, frozenset(dependencies), checked)
         _OPEN_FILE_CACHE[key] = entry
 
         if held is not None:
@@ -564,12 +636,15 @@ def _open_file(
 
 __all__: Final = (
     'container',
+    'DEFAULT_CHANGE_CHECK_INTERVAL',
     'file_source',
     'FileObjectInfo',
     'FileSource',
+    'get_change_check_interval',
     'hold_open_files',
     'open_file',
     'patch',
+    'set_change_check_interval',
     'SharedFileView',
     'SourcedFile',
     'tempfile',

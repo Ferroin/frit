@@ -550,13 +550,15 @@ def test_cache_defaults(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None
 
     assert config.cache == CacheConfig(path=tmp_path, dat=DatCacheConfig.model_validate({'disk-entries': 1000, 'mem-entries': 16}))
     assert config.cache.dat_path == tmp_path / 'dats'
+    assert config.cache.file_check_interval == 10
+    assert config.cache.file_check_seconds == 0.01
 
 
 @pytest.mark.parametrize('path', ('cache', '/tmp/frit-cache'))
 def test_cache(path: str, tmp_path: Path) -> None:
     '''Cache configuration MUST resolve relative paths against the configuration file and preserve aliases.'''
     config = Config.model_validate(
-        {'version': 0, 'cache': {'path': path, 'dat': {'disk-entries': 0, 'mem-entries': 1}}},
+        {'version': 0, 'cache': {'path': path, 'dat': {'disk-entries': 0, 'mem-entries': 1}, 'file-check-interval': 2.5}},
         context={BASE_DIR_KEY: tmp_path},
     )
 
@@ -565,6 +567,8 @@ def test_cache(path: str, tmp_path: Path) -> None:
     assert (config.cache.dat.disk_entries, config.cache.dat.mem_entries) == (0, 1)
     dumped = config.model_dump(mode='json')
     assert dumped['cache']['dat'] == {'disk-entries': 0, 'mem-entries': 1}
+    assert dumped['cache']['file-check-interval'] == 2.5
+    assert config.cache.file_check_seconds == 0.0025
     assert Config.model_validate(dumped, context={BASE_DIR_KEY: tmp_path}) == config
 
 
@@ -579,6 +583,18 @@ def test_invalid_cache(dat: dict[str, object]) -> None:
     '''Invalid DAT cache limits and unknown keys MUST be rejected.'''
     with pytest.raises(ValidationError):
         Config.model_validate({'version': 0, 'cache': {'dat': dat}})
+
+
+@pytest.mark.parametrize('interval', (-1, -0.5, '10', True, None))
+def test_invalid_file_check_interval(interval: object) -> None:
+    '''Negative and non-numeric file check intervals MUST be rejected.'''
+    with pytest.raises(ValidationError):
+        Config.model_validate({'version': 0, 'cache': {'file-check-interval': interval}})
+
+
+def test_zero_file_check_interval() -> None:
+    '''A file check interval of `0` MUST be accepted, to check files on every use.'''
+    assert Config.model_validate({'version': 0, 'cache': {'file-check-interval': 0}}).cache.file_check_seconds == 0
 
 
 def test_plugins() -> None:

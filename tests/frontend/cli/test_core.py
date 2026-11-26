@@ -27,6 +27,7 @@ lazy import frit.config.plugins as plugins_module
 lazy import frit.frontend.cli.core as core_module
 
 lazy from frit.config import ConcurrencyConfig
+lazy from frit.core.file import DEFAULT_CHANGE_CHECK_INTERVAL, get_change_check_interval
 lazy from frit.core.plugin import PLUGIN_API_VERSION, PluginManager
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.threads import get_max_threads, set_max_threads
@@ -472,17 +473,19 @@ def test_exclude_container_formats_option(path: tuple[str, ...]) -> None:
 def test_readers_from_config(tmp_path: Path) -> None:
     '''CLI MUST set the thread limit from `concurrency.readers`, and use its default when unset.'''
     cfg = tmp_path / 'config.yaml'
-    cfg.write_text('version: 0\nconcurrency:\n  readers: 3\n')
+    cfg.write_text('version: 0\nconcurrency:\n  readers: 3\ncache:\n  file-check-interval: 25\n')
     try:
         result = CliRunner().invoke(CLI, ('-c', str(cfg), *_CONFIG_COMMAND))
         assert result.exit_code == 0, result.output
         assert get_max_threads() == 3
+        assert get_change_check_interval() == 0.025
 
         empty_cfg = tmp_path / 'empty.yaml'
         empty_cfg.write_text('version: 0\n')
         result = CliRunner().invoke(CLI, ('-c', str(empty_cfg), *_CONFIG_COMMAND))
         assert result.exit_code == 0, result.output
         assert get_max_threads() == ConcurrencyConfig().reader_threads
+        assert get_change_check_interval() == DEFAULT_CHANGE_CHECK_INTERVAL
     finally:
         set_max_threads(None)
 

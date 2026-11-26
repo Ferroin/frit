@@ -60,6 +60,7 @@ cache:
   dat:
     disk-entries: 1000
     mem-entries: 16
+  file-check-interval: 10
 retroachievements:
   api-key: null
   local-db: ra_db
@@ -187,6 +188,11 @@ available hashes with `all`. Unlike those, this option does not accept `+` or `-
   from the disk cache, and each RetroAchievements snapshot in the `frit-ra-json` format keeps at most this many chunks
   of up to 100 entries in memory, and at most this many other DATs have their entries loaded at once. A positive
   integer; defaults to `16`.
+
+`cache.file-check-interval` sets the smallest interval, in milliseconds, between checks of whether a file that FRIT
+keeps open in memory for reuse, or a patch file applied to it, has changed on disk. Within this time of the last check,
+the data already in memory is reused without looking at the file again, so a change made in that time may not be
+noticed until it passes. A nonnegative number; `0` checks the file every time it is used. Defaults to `10`.
 
 ### `retroachievements`
 

@@ -26,6 +26,7 @@ lazy from logging.handlers import QueueHandler
 lazy from threading import RLock
 
 lazy from frit.config import load_plugin_modules
+lazy from frit.core.file import set_change_check_interval
 lazy from frit.core.file.container import REGISTRY as CONTAINER_REGISTRY
 lazy from frit.core.file.patch import REGISTRY as PATCH_REGISTRY, UnreadablePatch, load_patch
 lazy from frit.core.formats._playlist import PlaylistROM
@@ -147,6 +148,7 @@ def initialize(config: Config, log_queue: Queue[logging.LogRecord] | None, log_l
     root.setLevel(log_level)
     load_plugin_modules(config)
     set_max_threads(config.concurrency.reader_threads)
+    set_change_check_interval(config.cache.file_check_seconds)
 
     with _ROMS_LOCK:
         _ROMS = ROMCache(rom_cache_size)

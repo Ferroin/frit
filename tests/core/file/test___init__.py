@@ -112,7 +112,7 @@ def _cache_key(path: Path) -> export_module._OpenFileKey:
 
 def cached_state(path: Path) -> export_module._OpenFileState:
     '''Return the cached shared state for a plain open_file() of path.'''
-    return export_module._OPEN_FILE_CACHE[_cache_key(path)][0]
+    return export_module._OPEN_FILE_CACHE[_cache_key(path)].state
 
 
 def test_open_file_independent(data_file: Path) -> None:
@@ -277,6 +277,65 @@ def test_changed_file_reopened(data_file: Path) -> None:
     assert old.file.read() == DATA
     old.close()
     assert state.closed
+
+
+def test_change_check_interval(data_file: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Cached data MUST be checked for changes at most once per interval, and MUST be checked again once it passes.'''
+    from frit.core import util as util_module
+
+    now = 1_000_000_000
+    checks = 0
+    unchanged = util_module.path_dependencies_unchanged
+
+    def count(dependencies: Any) -> bool:
+        nonlocal checks
+        checks += 1
+        return unchanged(dependencies)
+
+    export_module.set_change_check_interval(0.01)
+    monkeypatch.setattr(export_module.time, 'monotonic_ns', lambda: now)
+    monkeypatch.setattr(export_module, 'path_dependencies_unchanged', count)
+    open_file(data_file).close()
+    state = cached_state(data_file)
+    replacement = data_file.with_name('replacement.bin')
+    replacement.write_bytes(b'new data')
+    os.replace(replacement, data_file)
+    now += 9_999_999
+
+    with open_file(data_file) as info:
+        assert info.file.read() == DATA
+        assert cached_state(data_file) is state
+
+    assert checks == 0
+    now += 1
+
+    with open_file(data_file) as info:
+        assert info.file.read() == b'new data'
+
+    assert checks == 1
+    state = cached_state(data_file)
+    now += 10_000_000
+
+    with open_file(data_file) as info:
+        assert cached_state(data_file) is state
+
+    assert checks == 2
+    now += 9_999_999
+    open_file(data_file).close()
+    assert checks == 2
+
+
+def test_change_check_interval_setting() -> None:
+    '''The change check interval MUST round-trip through its setter and MUST reject negative values.'''
+    export_module.set_change_check_interval(export_module.DEFAULT_CHANGE_CHECK_INTERVAL)
+    assert export_module.get_change_check_interval() == 0.01
+    export_module.set_change_check_interval(0)
+    assert export_module.get_change_check_interval() == 0
+
+    with pytest.raises(ValueError):
+        export_module.set_change_check_interval(-0.001)
+
+    assert export_module.get_change_check_interval() == 0
 
 
 def test_new_softpatch_reapplied(data_file: Path) -> None:
@@ -745,7 +804,7 @@ def test_hold_open_files_reuses_evicted_files(tmp_path: Path, monkeypatch: pytes
         assert _cache_key(paths[0]) not in export_module._OPEN_FILE_CACHE
 
     assert export_module._HELD_FILES.get() is None
-    assert entry[0].closed
+    assert entry.state.closed
 
     for path in paths:
         open_file(path).close()
@@ -797,7 +856,7 @@ def test_hold_open_files_changed_file(data_file: Path, tmp_path: Path) -> None:
         assert held is not None
         entry = held.get(_cache_key(data_file))
         assert entry is not None
-        assert entry[0] is cached_state(data_file)
+        assert entry.state is cached_state(data_file)
 
 
 def test_hold_open_files_closed_on_error(data_file: Path) -> None:

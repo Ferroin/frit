@@ -47,12 +47,14 @@ def root_logger() -> Iterator[logging.Logger]:
 
 @pytest.mark.parametrize('forward', (True, False))
 def test_initialize(monkeypatch: pytest.MonkeyPatch, root_logger: logging.Logger, forward: bool) -> None:
-    '''initialize() MUST forward log records, load the configured plugins, apply `concurrency.readers`, and set up the ROM cache.'''
-    config = Config.model_validate({'version': 0, 'concurrency': {'readers': 3}})
+    '''initialize() MUST forward log records, load plugins, apply `concurrency.readers` and `cache.file-check-interval`, and set up the ROM cache.'''
+    config = Config.model_validate({'version': 0, 'concurrency': {'readers': 3}, 'cache': {'file-check-interval': 25}})
     loaded: list[Config] = []
     threads: list[int | None] = []
+    intervals: list[float] = []
     monkeypatch.setattr(worker_module, 'load_plugin_modules', loaded.append)
     monkeypatch.setattr(worker_module, 'set_max_threads', threads.append)
+    monkeypatch.setattr(worker_module, 'set_change_check_interval', intervals.append)
     monkeypatch.setattr(worker_module, '_ROMS', None)
     queue: Queue[logging.LogRecord] = multiprocessing.get_context().Queue()
     root_logger.addHandler(logging.NullHandler())
@@ -61,6 +63,7 @@ def test_initialize(monkeypatch: pytest.MonkeyPatch, root_logger: logging.Logger
 
     assert loaded == [config]
     assert threads == [3]
+    assert intervals == [0.025]
     assert root_logger.level == logging.WARNING
     assert [type(x) for x in root_logger.handlers] == ([QueueHandler] if forward else [])
     assert worker_module.call(lambda roms, value: (roms, value), 'x') == (worker_module._ROMS, 'x')
