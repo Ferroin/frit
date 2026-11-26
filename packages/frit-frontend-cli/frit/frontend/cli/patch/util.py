@@ -5,22 +5,28 @@
 
 import logging
 
+from contextlib import contextmanager
 from typing import TYPE_CHECKING
+lazy import sys
 
 import click
+
+lazy from rich.progress import DownloadColumn
 
 from frit.core.file.patch import REGISTRY, CreatablePatch, Patch, UnreadablePatch, load_patch
 lazy from frit.core.types.exceptions import FRITException
 
 from ..format_id import FormatIDType
 from ..util import ExitStatus, exclude_formats_option, get_config, log_message
+lazy from ..util import OutputFormat, get_output_format, make_progress
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Iterator, Sequence
     from pathlib import Path
-    from typing import Final
+    from typing import IO, Final, Self
 
     from frit.core.file.patch import PatchLimits
+    from frit.core.types.file import RWBinaryFile
 
 _LOGGER: Final = logging.getLogger(__name__)
 
@@ -161,3 +167,62 @@ def get_patch(
     except (OSError, IOError):
         log_message(_LOGGER, logging.ERROR, f'Failed to open file {path}')
         ctx.exit(ExitStatus.FAILED_TO_OPEN_FILE)
+
+
+class CountingOutput:
+    '''Forward to a binary output file, reporting how many bytes it holds after each change.
+
+       The count is the size of the file as written so far: data written
+       over bytes that were already written is not counted again, and
+       truncation reduces the count. `report` is called with the new
+       count whenever it changes. Instances MUST NOT be used from several
+       threads at once.'''
+    __slots__ = ('_file', '_report', '_written')
+
+    def __init__(self: Self, file: IO[bytes] | RWBinaryFile, report: Callable[[int], None]) -> None:
+        self._file = file
+        self._report = report
+        self._written = 0
+
+    def _update(self: Self, written: int) -> None:
+        if written != self._written:
+            self._written = written
+            self._report(written)
+
+    def write(self: Self, data: bytes) -> int:
+        count = self._file.write(data)
+        self._update(max(self._written, self._file.tell()))
+        return count
+
+    def truncate(self: Self, size: int | None = None, /) -> int:
+        if size is None:
+            size = self._file.tell()
+
+        # Some files, such as SpooledCompressedTempFile, return None instead of the new size.
+        self._file.truncate(size)
+        self._update(size)
+        return size
+
+    def __getattr__(self: Self, name: str) -> object:
+        return getattr(self._file, name)
+
+
+@contextmanager
+def write_progress(total: int | None, description: str = 'Applying Patch') -> Iterator[Callable[[int], None] | None]:
+    '''Show the bytes written out of `total` on stderr for human output on a terminal.
+
+       Yields a callback taking the number of bytes written, for use with
+       `CountingOutput`, or None when no progress is shown.'''
+    stderr = sys.stderr
+    if get_output_format() is not OutputFormat.HUMAN or stderr is None or not stderr.isatty():
+        yield None
+        return
+
+    with make_progress(stderr, DownloadColumn()) as display:
+        task = display.add_task(description, total=total)
+        display.refresh()
+
+        def update(written: int) -> None:
+            display.update(task, completed=written, refresh=True)
+
+        yield update

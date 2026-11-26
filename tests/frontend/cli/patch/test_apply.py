@@ -14,6 +14,7 @@ lazy from click.testing import CliRunner
 
 from frit.core.file.patch import ApplyFailed, InvalidSource
 lazy import frit.frontend.cli.patch.apply as apply_module
+lazy import frit.frontend.cli.patch.util as patch_util
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -128,7 +129,7 @@ def test_counting_output() -> None:
     '''The counting output MUST report the size written, ignoring rewrites and following truncation.'''
     reports: list[int] = []
     buffer = io.BytesIO()
-    output = apply_module._CountingOutput(buffer, reports.append)
+    output = patch_util.CountingOutput(buffer, reports.append)
     assert output.write(b'abcd') == 4
     buffer.seek(1)
     output.write(b'XY')
@@ -137,4 +138,7 @@ def test_counting_output() -> None:
     assert output.truncate(3) == 3
     assert output.tell == buffer.tell
     assert buffer.getvalue() == b'aXY'
-    assert reports == [4, 6, 3]
+    buffer.seek(1)
+    assert output.truncate() == 1
+    assert buffer.getvalue() == b'a'
+    assert reports == [4, 6, 3, 1]
