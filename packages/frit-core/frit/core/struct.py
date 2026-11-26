@@ -621,10 +621,10 @@ class _BaseData[T](Mapping[str | int, T]):
 
         raise IndexError
 
-    def _populate(self: Self, items: Sequence[T], index: Mapping[int, str]) -> None:
+    def _populate(self: Self, items: Sequence[T], index: frozendict[int, str], name: frozendict[str, int]) -> None:
         self.__items = tuple(items)
-        self.__index = frozendict(index)
-        self.__name = frozendict({v: k for k, v in index.items()})
+        self.__index = index
+        self.__name = name
 
 
 class CompoundData(_BaseData[int | bool]):
@@ -669,7 +669,7 @@ class CompoundData(_BaseData[int | bool]):
             if f.name is not None:
                 index[idx] = f.name
 
-        self._populate(items, index)
+        self._populate(items, frozendict(index), frozendict({name: idx for idx, name in index.items()}))
 
     def __repr__(self: Self) -> str:
         return f'<CompoundData:{repr(dict(self))}>'
@@ -758,22 +758,17 @@ class Data(_BaseData[int | float | bytes | CompoundData]):
             data = byte_order_transform(data[offset:], structure.transform)
             offset = 0
 
+        fields = structure.fields
         items = []
-        index = dict()
         size = 0
 
-        for idx, field in enumerate(structure.fields):
-            v, c = _FIELD_UNPACKERS[field.type](data, field, offset + size)
-
-            items.append(cast(int | float | bytes | CompoundData, v))
-
-            if field.name is not None:
-                index[idx] = field.name
-
-            size += c
+        for field in fields:
+            value, consumed = _FIELD_UNPACKERS[field.type](data, field, offset + size)
+            items.append(cast('int | float | bytes | CompoundData', value))
+            size += consumed
 
         self.__size = size
-        self._populate(items, index)
+        self._populate(items, *structure._field_maps(fields))
 
     def __repr__(self: Self) -> str:
         return f'<Data:{repr(dict(self))}>'
@@ -797,6 +792,8 @@ class Structure:
     '''Class defining a structure to be parsed.'''
     __slots__ = (
         '__fields',
+        '__index',
+        '__name',
         '__size',
         '__transform',
     )
@@ -809,9 +806,10 @@ class Structure:
     ) -> None:
         self.__fields = tuple(fields)
 
-        named_fields = tuple(filter(lambda x: (x.name is not None), fields))
+        self.__index = frozendict({idx: field.name for idx, field in enumerate(self.__fields) if field.name is not None})
+        self.__name = frozendict({name: idx for idx, name in self.__index.items()})
 
-        if len({x.name for x in named_fields}) != len(named_fields):
+        if len(self.__index) != len(self.__name):
             raise ValueError('Field names must be unique within a Structure')
 
         if any(map(lambda x: x.variable, self.__fields)):
@@ -845,6 +843,14 @@ class Structure:
         '''Transformation matrix for the structure.'''
         return self.__transform
 
+    def _field_maps(self: Self, fields: tuple[Field, ...]) -> tuple[frozendict[int, str], frozendict[str, int]]:
+        if fields is self.__fields:
+            return self.__index, self.__name
+
+        # Subclasses can override the fields property.
+        index = frozendict({idx: field.name for idx, field in enumerate(fields) if field.name is not None})
+        return index, frozendict({name: idx for idx, name in index.items()})
+
     def unpack(self: Self, data: bytes, offset: int = 0) -> Data:
         '''Unpack the structure stored at the given offset within the specified data.
 
@@ -864,7 +870,7 @@ class Structure:
                 if not isinstance(d, _FIELD_TYPES[f.type]):
                     raise ValueError(f'Invalid type for field at index {idx}')
 
-            pack = cast(Callable[[int | float | bytes | Sequence[bool | int], Field], bytes], _FIELD_PACKERS[f.type])
+            pack = cast('Callable[[int | float | bytes | Sequence[bool | int], Field], bytes]', _FIELD_PACKERS[f.type])
             ret += pack(d, f)
             idx += 1
 

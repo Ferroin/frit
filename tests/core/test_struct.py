@@ -1241,6 +1241,20 @@ def test_named_data_and_transform() -> None:
         structure.pack((b'wrong',))
 
 
+def test_structure_uses_overridden_field_names() -> None:
+    '''Decode using the names exposed by a subclass's fields property.'''
+    class RenamedStructure(Structure):
+        __slots__ = ()
+
+        @property
+        def fields(self: RenamedStructure) -> tuple[Field, ...]:
+            return (Field(type=FieldType.INTEGER, size=1, name='current'),)
+
+    structure = RenamedStructure((Field(type=FieldType.INTEGER, size=1, name='original'),))
+    assert dict(structure.unpack(b'\x12')) == {'current': 0x12}
+    assert dict(structure.unpack(b'\x34')) == {'current': 0x34}
+
+
 def test_structure_validation() -> None:
     '''Structures MUST reject duplicate names and invalid byte permutations.'''
     field = Field(type=FieldType.INTEGER, size=1, name='duplicate')
