@@ -46,6 +46,7 @@ from weakref import WeakValueDictionary
 from cpython.bytes cimport PyBytes_AsString, PyBytes_FromStringAndSize, PyBytes_Size
 from cpython.pystate cimport PyThreadState
 from libc.stdint cimport int32_t, int64_t, uint8_t, uint16_t, uint32_t, uint64_t
+from libc.stdio cimport SEEK_SET
 from libc.stdlib cimport free, malloc
 from libc.string cimport memcpy
 
@@ -86,11 +87,16 @@ cdef extern from 'libchdr/chd.h' nogil:
     const chd_error CHDERR_NONE
     const int CHD_OPEN_READ
 
-    chd_error chd_open_core_file_callbacks(const core_file_callbacks *, const void *, int, chd_file *, chd_file **)
     void chd_close(chd_file *)
     const char *chd_error_string(chd_error)
     const chd_header *chd_get_header(chd_file *)
     chd_error chd_read(chd_file *, uint32_t, void *)
+
+cdef extern from '_chd_libchdr.h' nogil:
+    chd_error frit_native_chd_open_shared(
+        const core_file_callbacks *, const void *, int, chd_file *, const chd_file *, chd_file **,
+    )
+    uint32_t frit_native_chd_hunk_span(const chd_file *, uint32_t, uint64_t *)
 
 cdef extern from '_chd_prepare.h' nogil:
     void frit_native_chd_prepare()
@@ -106,6 +112,8 @@ LIBCHDR_VERSION = FRIT_LIBCHDR_VERSION.decode('ascii')
 cdef enum:
     # Marks a hunk without an expected checksum in the checksum array of a batch read.
     _NO_CHECKSUM = -1
+    _MAX_BUFFER_BYTES = 4 * 1024 * 1024
+    _MAX_DECODE_THREADS = 4
 
 
 class ChdError(OSError):
@@ -245,12 +253,21 @@ cdef object _source_lock(object source):
         return lock
 
 
+ctypedef struct _BatchBuffer:
+    uint64_t start
+    size_t size
+    const char *data
+
+
 ctypedef struct _Callback:
     # The stream the callbacks are made for, which is borrowed, and the location of the thread state that released
     # the GIL around the libchdr call making them, which belongs to the handle of the stream and is NULL while the GIL
     # is held.
     void *stream
     PyThreadState **thread_state
+    int64_t position
+    const _BatchBuffer *buffers
+    Py_ssize_t buffer_count
 
 
 cdef inline void _release(PyThreadState **thread_state) noexcept:
@@ -276,14 +293,12 @@ cdef class _Stream:
     '''The position of one libchdr handle in a source shared with other handles.'''
     cdef object source
     cdef object lock
-    cdef int64_t position
     cdef object pending
     cdef _Callback callback
 
     def __cinit__(self, source, lock):
         self.source = source
         self.lock = lock
-        self.position = 0
         self.pending = None
         self.callback.stream = <void *>self
         self.callback.thread_state = NULL
@@ -308,7 +323,7 @@ cdef size_t _read(void *buffer, size_t size, size_t count, void *data) noexcept:
 
     try:
         with stream.lock:
-            stream.source.seek(stream.position, os.SEEK_SET)
+            stream.source.seek(stream.callback.position, os.SEEK_SET)
             # As for fread(), a short read is only acceptable at the end of the source.
             while done < wanted:
                 chunk = stream.source.read(wanted - done)
@@ -321,7 +336,7 @@ cdef size_t _read(void *buffer, size_t size, size_t count, void *data) noexcept:
                     raise ValueError('CHD source read() returned more data than requested')
                 memcpy(<char *>buffer + done, PyBytes_AsString(chunk), length)
                 done += length
-        stream.position += done
+        stream.callback.position += done
         return done // size if size else 0
     except BaseException as exc:
         stream.pending = exc
@@ -337,13 +352,13 @@ cdef int _seek(void *data, int64_t offset, int whence) noexcept:
         if whence == os.SEEK_SET:
             position = offset
         elif whence == os.SEEK_CUR:
-            position = stream.position + offset
+            position = stream.callback.position + offset
         else:
             with stream.lock:
                 position = stream.source.seek(offset, whence)
         if position < 0:
             raise ValueError('Negative seek position in CHD source')
-        stream.position = position
+        stream.callback.position = position
         return 0
     except BaseException as exc:
         stream.pending = exc
@@ -364,8 +379,37 @@ cdef uint64_t _size_callback(void *data) noexcept:
 
 cdef size_t _read_callback(void *buffer, size_t size, size_t count, void *data) noexcept:
     cdef _Callback *callback = <_Callback *>data
-    cdef bint released = _reacquire(callback.thread_state)
-    cdef size_t result = _read(buffer, size, count, callback.stream)
+    cdef Py_ssize_t first = 0
+    cdef Py_ssize_t limit = callback.buffer_count
+    cdef Py_ssize_t mid
+    cdef uint64_t position = <uint64_t>callback.position
+    cdef uint64_t skip
+    cdef const _BatchBuffer *span
+    cdef size_t wanted
+    cdef bint released
+    cdef size_t result
+
+    # Buffered hunks can be fetched without reacquiring the GIL or locking the source.
+    if limit and size and count <= (<size_t>-1) // size:
+        wanted = size * count
+        while first < limit:
+            mid = first + (limit - first) // 2
+            span = &callback.buffers[mid]
+            if position < span.start:
+                limit = mid
+            else:
+                skip = position - span.start
+                if skip >= span.size:
+                    first = mid + 1
+                elif wanted <= span.size - skip:
+                    memcpy(buffer, span.data + skip, wanted)
+                    callback.position += wanted
+                    return count
+                else:
+                    break
+
+    released = _reacquire(callback.thread_state)
+    result = _read(buffer, size, count, callback.stream)
 
     if released:
         _release(callback.thread_state)
@@ -374,8 +418,14 @@ cdef size_t _read_callback(void *buffer, size_t size, size_t count, void *data) 
 
 cdef int _seek_callback(void *data, int64_t offset, int whence) noexcept:
     cdef _Callback *callback = <_Callback *>data
-    cdef bint released = _reacquire(callback.thread_state)
-    cdef int result = _seek(callback.stream, offset, whence)
+    cdef bint released
+    cdef int result
+
+    if whence == SEEK_SET and offset >= 0:
+        callback.position = offset
+        return 0
+    released = _reacquire(callback.thread_state)
+    result = _seek(callback.stream, offset, whence)
 
     if released:
         _release(callback.thread_state)
@@ -436,6 +486,7 @@ cdef class _Handle:
 cdef chd_file *_open_chd(ChdReader reader, _Handle owner, chd_error *result):
     cdef chd_file *parent = NULL
     cdef chd_file *handle = NULL
+    cdef const chd_file *map_owner = NULL
     cdef _Stream stream = _Stream(reader._source, reader._lock)
 
     if reader._parent is not None:
@@ -444,8 +495,12 @@ cdef chd_file *_open_chd(ChdReader reader, _Handle owner, chd_error *result):
             return NULL
     owner.streams.insert(0, stream)
     stream.callback.thread_state = &owner.thread_state
+    if reader._handle is not None:
+        map_owner = reader._handle.chd
     _release(&owner.thread_state)
-    result[0] = chd_open_core_file_callbacks(&owner.callbacks, <void *>&stream.callback, CHD_OPEN_READ, parent, &handle)
+    result[0] = frit_native_chd_open_shared(
+        &owner.callbacks, <void *>&stream.callback, CHD_OPEN_READ, parent, map_owner, &handle,
+    )
     _reacquire(&owner.thread_state)
     return handle
 
@@ -505,6 +560,9 @@ cdef class ChdReader:
     cdef int32_t *_batch_checksums
     cdef Py_ssize_t _batch_next
     cdef object _batch_error
+    cdef list _batch_data
+    cdef _BatchBuffer *_batch_buffers
+    cdef Py_ssize_t _batch_buffer_count
     cdef readonly int version
     cdef readonly Py_ssize_t hunk_bytes
     cdef readonly Py_ssize_t hunk_count
@@ -544,6 +602,7 @@ cdef class ChdReader:
     def __dealloc__(self):
         # The handles release their libchdr state themselves.
         free(self._batch_checksums)
+        free(self._batch_buffers)
 
     def __enter__(self):
         return self
@@ -625,11 +684,11 @@ cdef class ChdReader:
     def read_hunks(self, indices, /, *, checksums=None, threads=1):
         '''Return the decompressed contents of the hunks with the given indices, in the same order.
 
-           Hunks are decoded on up to `threads` threads at once, including
-           the calling one. Each additional thread uses a libchdr handle of
-           its own, which is opened when it is first needed and kept until
-           the reader is closed. Opening one decodes the hunk map of the
-           CHD again, and the handle holds a copy of it.
+           Hunks are decoded on up to `threads` threads at once, capped at
+           four including the calling thread. Each additional thread uses a
+           libchdr handle of its own, opened when first needed and kept until
+           the reader is closed. All handles share the original hunk map,
+           and adjacent stored hunks are prefetched together before decoding.
 
            `checksums`, if given, holds an expected CRC-16/CCITT-FALSE of
            the contents of each hunk, or None for hunks that have none.
@@ -657,7 +716,7 @@ cdef class ChdReader:
                     raise ValueError('CHD hunk checksum out of range')
         if threads < 1:
             raise ValueError('The number of threads must be at least one')
-        workers = min(threads, count) - 1
+        workers = min(threads, count, _MAX_DECODE_THREADS) - 1
         self._acquire()
         try:
             self._batch_checksums = <int32_t *>malloc(max(count, 1) * sizeof(int32_t))
@@ -670,6 +729,8 @@ cdef class ChdReader:
             self._batch_results = [None] * count
             self._batch_next = 0
             self._batch_error = None
+            if count > 1:
+                self._buffer_batch()
             while len(self._workers) < workers:
                 self._workers.append(None)
             try:
@@ -695,7 +756,63 @@ cdef class ChdReader:
             self._batch_results = None
             free(self._batch_checksums)
             self._batch_checksums = NULL
+            free(self._batch_buffers)
+            self._batch_buffers = NULL
+            self._batch_buffer_count = 0
+            self._batch_data = None
             self._release()
+
+    cdef void _buffer_batch(self) except *:
+        '''Read adjacent stored hunks together into immutable buffers shared by the workers.'''
+        cdef _Stream stream = self._handle.streams[0]
+        cdef uint32_t number, length
+        cdef uint64_t offset = 0
+        cdef uint64_t start, end, last
+        cdef size_t size, received
+        cdef bytes data
+        cdef char *target
+        cdef _BatchBuffer *span
+        cdef list ranges = []
+        cdef list merged = []
+
+        for number in self._batch_indices:
+            length = frit_native_chd_hunk_span(self._handle.chd, number, &offset)
+            if 0 < length <= _MAX_BUFFER_BYTES and offset <= 0x7fffffffffffffff - length:
+                ranges.append((offset, offset + length))
+        if not ranges:
+            return
+        ranges.sort()
+        start, end = ranges[0]
+        for offset, last in ranges:
+            if offset <= end and last - start <= _MAX_BUFFER_BYTES:
+                if last > end:
+                    end = last
+            else:
+                merged.append((start, end))
+                start, end = offset, last
+        merged.append((start, end))
+
+        self._batch_data = []
+        self._batch_buffers = <_BatchBuffer *>malloc(len(merged) * sizeof(_BatchBuffer))
+        if self._batch_buffers is NULL:
+            raise MemoryError
+        with stream.lock:
+            for start, end in merged:
+                size = <size_t>(end - start)
+                data = PyBytes_FromStringAndSize(NULL, size)
+                target = PyBytes_AsString(data)
+                stream.callback.position = <int64_t>start
+                received = _read(target, 1, size, <void *>stream)
+                pending = self._handle.take_pending()
+                if pending is not None:
+                    raise pending
+                if received:
+                    self._batch_data.append(data)
+                    span = &self._batch_buffers[self._batch_buffer_count]
+                    span.start = start
+                    span.size = received
+                    span.data = target
+                    self._batch_buffer_count += 1
 
     cdef void _wait(self, list futures) noexcept:
         '''Wait for all threads working on a batch read, even if waiting is interrupted.'''
@@ -746,7 +863,10 @@ cdef class ChdReader:
         cdef size_t length = self.hunk_bytes
         cdef bint valid
         cdef _TableStore store
+        cdef _Stream stream = handle.streams[0]
 
+        stream.callback.buffers = self._batch_buffers
+        stream.callback.buffer_count = self._batch_buffer_count
         try:
             store = _table_store()
             while self._batch_next < len(self._batch_indices):
@@ -768,6 +888,9 @@ cdef class ChdReader:
                     self._batch_results[position] = data
         except BaseException as exc:
             self._fail_batch(exc)
+        finally:
+            stream.callback.buffers = NULL
+            stream.callback.buffer_count = 0
 
     def close(self):
         '''Release the libchdr state, and close the source if the reader opened it.

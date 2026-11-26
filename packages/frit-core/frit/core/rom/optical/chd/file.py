@@ -14,8 +14,9 @@
    the checksum stored in its map entry. Compressed hunks are decompressed with
    libchdr when the optional frit.native.chd package is installed, and with the
    pure Python codecs otherwise, with identical results. With libchdr, reads of
-   logical data decompress the hunks they cover together, on as many threads as
-   frit.core.threads allows, and read ahead so that each read uses all of them.
+   logical data decompress the hunks they cover together, with up to four
+   decoding threads. Sequential checksum verification overlaps reading the
+   next window with consuming the current one when a thread can be reserved.
    The package also decodes compressed version 5 hunk maps, again with identical
    results. Hunks stored in a parent CHD require that parent to be supplied. Content-specific views, such as those for CDs
    and DVDs, are built on top of CHDFile in other modules.
@@ -27,7 +28,8 @@ import struct
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
+from contextvars import ContextVar
 from dataclasses import dataclass
 from enum import IntEnum, unique
 from typing import TYPE_CHECKING, ClassVar, overload
@@ -42,14 +44,16 @@ lazy from ._bitstream import BitReader, BitWriter, HuffmanDecoder, HuffmanEncode
 lazy from ._native import NativeHunks, NativeMap, decode_map_v5
 lazy from .codec import LEGACY_CODECS, get_codec
 lazy from ...hash import ContainerHash
-lazy from ....threads import get_max_threads, reserve_threads
+lazy from ....threads import reserve_threads
 lazy from ....util import read_exact
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
+    from concurrent.futures import Future
     from typing import BinaryIO, Final, Self
 
     from .codec import CHDCodec
+    from ....threads import ThreadReservation
     from ....types.file import ROBinary
 
 MAGIC: Final = b'MComprHD'
@@ -67,6 +71,13 @@ METADATA_AV: Final = b'AVAV'
 
 # Number of decoded hunk maps kept by CHDHeader.read_map().
 MAP_CACHE_SIZE: Final = 4
+
+_HUNKS_PER_THREAD: Final = 64
+_MAX_DECODE_THREADS: Final = 4
+_HASH_WINDOW_BYTES: Final = 4 * 1024 * 1024
+_LOGICAL_HASH_SCANS: Final[ContextVar[frozendict[CHDFile, _LogicalHashScan]]] = ContextVar(
+    'chd_logical_hash_scans', default=frozendict(),
+)
 
 
 @unique
@@ -518,8 +529,7 @@ class CHDFile:
         self._codecs = tuple(map(lambda tag: get_codec(tag, self._header.hunk_bytes), self._header.codecs))
         self._map = self._header.read_map(file)
         self._metadata = _read_metadata(file, self._header.meta_offset)
-        # Hunks read ahead on other threads are cached, so the cache has to be able to hold one for each thread.
-        self._cache_hunks = max(cache_hunks, get_max_threads())
+        self._cache_hunks = max(cache_hunks, 1)
         self._cache: Cache[int, bytes] = Cache(maxsize=self._cache_hunks)
         self._partial_cache: Cache[int, bytes] = Cache(maxsize=cache_hunks)
         self._native: NativeHunks | None = NativeHunks.open(
@@ -551,31 +561,35 @@ class CHDFile:
         '''Yield the metadata entries with the given tag, in order.'''
         return (entry for entry in self._metadata if entry.tag == tag)
 
+    @property
+    def _recorded_hash_values(self: Self) -> dict[str, bytes]:
+        header = self.header
+        return {name: value for name, value in (
+            ('md5', header.md5), ('raw_sha1', header.raw_sha1), ('sha1', header.sha1),
+        ) if value and any(value)}
+
     def recorded_hashes(self: Self) -> frozendict[str, ContainerHash]:
         '''Verify the nonzero whole-image hashes in this CHD header against its logical data and metadata.'''
-        header = self.header
-        stored = {'md5': header.md5, 'raw_sha1': header.raw_sha1, 'sha1': header.sha1}
-        if not any(value and any(value) for value in stored.values()):
-            return frozendict()
+        with self._scan_logical_hashes() as scan:
+            return scan.finish()
 
-        sha1 = hashlib.sha1(usedforsecurity=False)
-        md5 = hashlib.md5(usedforsecurity=False) if header.md5 and any(header.md5) else None
-        for offset in range(0, header.logical_bytes, 0x10_0000):
-            data = self.read_logical(offset, 0x10_0000)
-            sha1.update(data)
-            if md5 is not None:
-                md5.update(data)
+    @contextmanager
+    def _scan_logical_hashes(self: Self) -> Iterator[_LogicalHashScan]:
+        '''Verify logical checksums while serving reads from sequential, complete windows.
 
-        raw = sha1.digest()
-        actual = {
-            'md5': None if md5 is None else md5.digest(),
-            'raw_sha1': raw,
-            'sha1': raw if header.version < 4 else _overall_sha1(raw, self.metadata),
-        }
-        return frozendict({
-            name: ContainerHash(type='md5' if name == 'md5' else 'sha1', value=value.hex(), valid=value == actual[name])
-            for name, value in stored.items() if value and any(value)
-        })
+           The scan applies to this context and reader for its lifetime.
+           Reads outside the current and previous windows can still seek
+           backwards without changing the checksum input order.
+        '''
+        scan = _LogicalHashScan(self)
+        scans = dict(_LOGICAL_HASH_SCANS.get())
+        scans[self] = scan
+        token = _LOGICAL_HASH_SCANS.set(frozendict(scans))
+        try:
+            yield scan
+        finally:
+            _LOGICAL_HASH_SCANS.reset(token)
+            scan.close()
 
     def read_hunk(self: Self, index: int, *, partial: bool = False) -> bytes:
         '''Return the decompressed contents of a hunk, or possibly partial contents if `partial` is set.
@@ -661,6 +675,9 @@ class CHDFile:
            Reads are truncated at the end of the logical data. If `partial` is
            set, hunks are read as for read_hunk() with `partial` set.'''
         size = max(0, min(size, self._header.logical_bytes - offset))
+        scan = _LOGICAL_HASH_SCANS.get().get(self)
+        if scan is not None and scan.has_checksums and offset >= 0 and size:
+            return scan.read(offset, size)
         return self._read_range(offset, size, partial=partial)
 
     def _read_range(self: Self, offset: int, size: int, *, partial: bool) -> bytes:
@@ -681,7 +698,7 @@ class CHDFile:
             chunks.append(chunk)
             offset += len(chunk)
             size -= len(chunk)
-        # Cache each complete source once, ordered by its last use, including read-ahead. Defer this until the range
+        # Cache each complete source once, ordered by its last use. Defer this until the range
         # has been read so that publishing batched results cannot evict hunks still needed by the current read.
         recent = {}
         for source in reversed(sources.values()):
@@ -695,53 +712,37 @@ class CHDFile:
         return b''.join(chunks)
 
     def _read_native(self: Self, first: int, last: int, *, partial: bool) -> tuple[dict[int, int], dict[int, tuple[bytes, bool] | None]]:
-        '''Find the sources of compressed hunks and batch-decode those that are not cached.
-
-           This covers compressed hunks, and hunks that refer to another
-           hunk of the same CHD that is compressed. Hunks that libchdr cannot
-           decode or that fail verification are left to the single-hunk
-           reader, as are all others. When several
-           threads may be used and any hunk has to be decompressed, the hunks
-           following `last` are read ahead as well, so that at least as many
-           hunks as threads may be used are decoded, counting from the first
-           hunk that has to be. The threads other than the calling thread are
-           reserved with frit.core.threads.reserve_threads() while decoding,
-           so fewer are used while other callers hold them.'''
+        '''Batch-read uncached stored sources, leaving other hunks to read_hunk().'''
         native = self._native
         if native is None:
             return {}, {}
         sources: dict[int, int] = {}
         decoded: dict[int, tuple[bytes, bool] | None] = {}
-        missing: dict[int, int] = {}
+        missing = []
+        for index in range(first, last + 1):
+            source = self._stored_source(index)
+            if source is None:
+                continue
+            sources[index] = source
+            if source in decoded:
+                continue
+            data = self._cache.get(source)
+            if data is not None:
+                decoded[source] = data, True
+            elif partial and (data := self._partial_cache.get(source)) is not None:
+                decoded[source] = data, False
+            else:
+                decoded[source] = None
+                missing.append(source)
 
-        def collect(start: int, stop: int) -> None:
-            for index in range(start, stop):
-                source = self._compressed_source(index)
-                if source is None:
-                    continue
-                sources[index] = source
-                if source in decoded:
-                    continue
-                data = self._cache.get(source)
-                if data is not None:
-                    decoded[source] = data, True
-                elif partial and (data := self._partial_cache.get(source)) is not None:
-                    decoded[source] = data, False
-                else:
-                    decoded[source] = None
-                    missing[source] = index
-
-        collect(first, last + 1)
-        if not missing:
-            return sources, decoded
-        first_missing = next(iter(missing.values()))
-        end = min(len(self._map), last + 1 + self._cache_hunks, first_missing + get_max_threads())
-        collect(last + 1, end)
         indices = sorted(missing)
         if len(indices) < 2:
             return sources, decoded
         entries = [self._map[index] for index in indices]
-        with self._lock, reserve_threads(len(indices) - 1) as reserved:
+        # Only compressed hunks need parallel decoding after the stored bytes have been read.
+        compressed = sum(entry.storage is HunkStorage.COMPRESSED for entry in entries)
+        threads = max(1, min(_MAX_DECODE_THREADS, -(-compressed // _HUNKS_PER_THREAD)))
+        with self._lock, reserve_threads(threads - 1) as reserved:
             results = native.read_many(indices, reserved.count + 1)
         # As in _read_hunk(), libchdr has already checked the CRC-16 of version 5 hunks.
         for index, entry, data in zip(indices, entries, results, strict=True):
@@ -749,17 +750,16 @@ class CHDFile:
                 decoded[index] = data, True
         return sources, decoded
 
-    def _compressed_source(self: Self, index: int) -> int | None:
-        '''Return the index of the compressed hunk holding the data of a hunk, following references within the CHD.
+    def _stored_source(self: Self, index: int) -> int | None:
+        '''Return the stored source of a hunk, following references within this CHD.
 
-           None is returned for hunks whose data is not stored in a
-           compressed hunk, and for invalid references, which are left to
-           read_hunk() to report.'''
+           Other storage types and invalid references are left to read_hunk().
+        '''
         try:
             source = self._hunk_source(index)
         except ValueError:
             return None
-        return source if self._map[source].storage is HunkStorage.COMPRESSED else None
+        return source if self._map[source].storage in (HunkStorage.COMPRESSED, HunkStorage.UNCOMPRESSED) else None
 
     def _hunk_source(self: Self, index: int) -> int:
         '''Resolve a chain of SELF entries to its source within this CHD.'''
@@ -780,6 +780,104 @@ class CHDFile:
     @property
     def logical_bytes(self: Self) -> int:
         return self._header.logical_bytes
+
+
+class _LogicalHashScan:
+    '''A sequential stream of full hunks shared by logical reads and header checksum verification.'''
+
+    __slots__ = (
+        '_chd', '_stored', '_sha1', '_md5', '_window_size', '_current', '_previous', '_offset',
+        '_executor', '_future', '_reservation',
+    )
+
+    def __init__(self: Self, chd: CHDFile) -> None:
+        self._chd = chd
+        header = chd.header
+        self._stored = chd._recorded_hash_values
+        self._sha1 = hashlib.sha1(usedforsecurity=False)
+        self._md5 = hashlib.md5(usedforsecurity=False) if 'md5' in self._stored else None
+        hunks = max(1, min(_HUNKS_PER_THREAD * _MAX_DECODE_THREADS, _HASH_WINDOW_BYTES // header.hunk_bytes))
+        self._window_size = hunks * header.hunk_bytes
+        self._current = self._previous = b''
+        self._offset = 0
+        self._executor: ThreadPoolExecutor | None = None
+        self._future: Future[bytes] | None = None
+        self._reservation: ThreadReservation | None = None
+
+    @property
+    def has_checksums(self: Self) -> bool:
+        return bool(self._stored)
+
+    def close(self: Self) -> None:
+        try:
+            if self._executor is not None:
+                self._executor.shutdown(cancel_futures=True)
+        finally:
+            if self._reservation is not None:
+                self._reservation.release()
+
+    def _load(self: Self, offset: int) -> bytes:
+        size = min(self._window_size, self._chd.logical_bytes - offset)
+        # Use the direct range reader so a worker cannot reenter a scan through an inherited context.
+        return self._chd._read_range(offset, size, partial=False)
+
+    def _advance(self: Self) -> None:
+        if self._future is None:
+            self._current = self._load(self._offset)
+        else:
+            self._current = self._future.result()
+            self._future = None
+        self._offset += len(self._current)
+        if self._offset < self._chd.logical_bytes:
+            if self._reservation is None and self._chd._native is not None:
+                self._reservation = reserve_threads(1)
+                if self._reservation.count:
+                    self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix='frit-chd-window')
+            if self._executor is not None:
+                self._future = self._executor.submit(self._load, self._offset)
+        self._sha1.update(self._current)
+        if self._md5 is not None:
+            self._md5.update(self._current)
+
+    def read(self: Self, offset: int, size: int) -> bytes:
+        end = offset + size
+        start = self._offset - len(self._current)
+        previous_start = start - len(self._previous)
+        chunks = []
+        if offset < previous_start:
+            # A nonsequential view can reread earlier data without hashing it again.
+            count = min(end, previous_start) - offset
+            chunks.append(self._chd._read_range(offset, count, partial=False))
+            offset += count
+        if offset < min(end, start):
+            chunks.append(self._previous[offset - previous_start:min(end, start) - previous_start])
+            offset = min(end, start)
+        while offset < end:
+            if offset >= self._offset:
+                self._previous = self._current
+                self._advance()
+                start = self._offset - len(self._current)
+            else:
+                chunks.append(self._current[offset - start:end - start])
+                offset = min(end, self._offset)
+        return b''.join(chunks)
+
+    def finish(self: Self) -> frozendict[str, ContainerHash]:
+        '''Hash any remaining padding or track data and check the stored values.'''
+        if not self._stored:
+            return frozendict()
+        while self._offset < self._chd.logical_bytes:
+            self._advance()
+        raw = self._sha1.digest()
+        actual = {
+            'md5': None if self._md5 is None else self._md5.digest(),
+            'raw_sha1': raw,
+            'sha1': raw if self._chd.header.version < 4 else _overall_sha1(raw, self._chd.metadata),
+        }
+        return frozendict({
+            name: ContainerHash(type='md5' if name == 'md5' else 'sha1', value=value.hex(), valid=value == actual[name])
+            for name, value in self._stored.items()
+        })
 
 
 class CHDLogicalFile(ROFileBase):

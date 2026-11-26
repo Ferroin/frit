@@ -58,6 +58,135 @@ endif()
 
 add_subdirectory("${LIBCHDR_SOURCE_DIR}" libchdr EXCLUDE_FROM_ALL)
 
+# Build a copy of libchdr's reader with an internal open function for worker
+# handles. The original handle owns the immutable maps. Workers still own
+# their codecs, scratch space, and callbacks.
+set(FRIT_CHD_SOURCE "${LIBCHDR_SOURCE_DIR}/src/libchdr_chd.c")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${FRIT_CHD_SOURCE}")
+file(READ "${FRIT_CHD_SOURCE}" FRIT_CHD_READER)
+string(REPLACE "\r\n" "\n" FRIT_CHD_READER "${FRIT_CHD_READER}")
+function(frit_chd_replace old new)
+    string(FIND "${FRIT_CHD_READER}" "${old}" offset)
+    if(offset EQUAL -1)
+        message(FATAL_ERROR "libchdr's reader has changed. Update the shared-map integration.")
+    endif()
+    string(REPLACE "${old}" "${new}" updated "${FRIT_CHD_READER}")
+    set(FRIT_CHD_READER "${updated}" PARENT_SCOPE)
+endfunction()
+
+frit_chd_replace(
+    [=[#include "../include/libchdr/chd.h"]=]
+    [=[#include "_chd_libchdr.h"]=]
+)
+frit_chd_replace(
+    "struct _chd_file
+{"
+    "struct _chd_file
+{
+    int borrowed_map;"
+)
+string(
+    CONCAT FRIT_CHD_OPEN
+    "CHD_EXPORT chd_error chd_open_core_file_callbacks(const core_file_callbacks *callbacks, "
+    "const void *user_data, int mode, chd_file *parent, chd_file **chd)\n{"
+)
+frit_chd_replace(
+    "${FRIT_CHD_OPEN}"
+    [=[chd_error frit_native_chd_open_shared(
+    const core_file_callbacks *callbacks, const void *user_data, int mode,
+    chd_file *parent, const chd_file *map_owner, chd_file **chd
+) {]=]
+)
+
+frit_chd_replace(
+    [=[newchd->file_size = core_fsize(&newchd->file);]=]
+    [=[newchd->file_size = map_owner == NULL ? core_fsize(&newchd->file) : map_owner->file_size;]=]
+)
+frit_chd_replace(
+    [=[err = header_read(newchd);
+	if (err != CHDERR_NONE)
+		EARLY_EXIT(err);]=]
+    [=[if (map_owner == NULL) {
+        err = header_read(newchd);
+        if (err != CHDERR_NONE) {
+            EARLY_EXIT(err);
+        }
+    } else {
+        newchd->header = map_owner->header;
+        newchd->header.rawmap = NULL;
+        err = CHDERR_NONE;
+    }]=]
+)
+frit_chd_replace(
+    [=[/* now read the hunk map */
+	if (newchd->header.version < 5)]=]
+    [=[/* now read or borrow the hunk map */
+    if (map_owner != NULL) {
+        newchd->map = map_owner->map;
+        newchd->header.rawmap = map_owner->header.rawmap;
+        newchd->borrowed_map = 1;
+    } else if (newchd->header.version < 5)]=]
+)
+frit_chd_replace(
+    "if (chd->header.rawmap != NULL)"
+    "if (!chd->borrowed_map && chd->header.rawmap != NULL)"
+)
+frit_chd_replace(
+    "if (chd->map != NULL)"
+    "if (!chd->borrowed_map && chd->map != NULL)"
+)
+string(
+    APPEND FRIT_CHD_READER
+    [=[
+
+CHD_EXPORT chd_error chd_open_core_file_callbacks(
+    const core_file_callbacks *callbacks, const void *user_data, int mode, chd_file *parent, chd_file **chd
+)
+{
+    return frit_native_chd_open_shared(callbacks, user_data, mode, parent, NULL, chd);
+}
+
+uint32_t frit_native_chd_hunk_span(const chd_file *chd, uint32_t index, uint64_t *offset)
+{
+    const chd_header *header = &chd->header;
+
+    if (header->version < 5) {
+        const map_entry *entry = &chd->map[index];
+        *offset = entry->offset;
+        switch (entry->flags & MAP_ENTRY_FLAG_TYPE_MASK) {
+            case V34_MAP_ENTRY_TYPE_COMPRESSED:
+                return entry->length;
+            case V34_MAP_ENTRY_TYPE_UNCOMPRESSED:
+                return header->hunkbytes;
+            default:
+                return 0;
+        }
+    }
+    const uint8_t *raw = header->rawmap + (size_t)header->mapentrybytes * index;
+    if (header->compression[0] == CHD_CODEC_NONE) {
+        *offset = (uint64_t)get_bigendian_uint32_t(raw) * header->hunkbytes;
+        return *offset == 0 ? 0 : header->hunkbytes;
+    }
+    if (raw[0] > COMPRESSION_NONE) {
+        return 0;
+    }
+    *offset = get_bigendian_uint48(raw + 4);
+    return get_bigendian_uint24(raw + 1);
+}
+]=]
+)
+
+set(FRIT_CHD_GENERATED "${CMAKE_CURRENT_BINARY_DIR}/libchdr_reader.c")
+file(CONFIGURE OUTPUT "${FRIT_CHD_GENERATED}" CONTENT "@FRIT_CHD_READER@" @ONLY)
+get_target_property(FRIT_CHD_SOURCES chdr-static SOURCES)
+list(REMOVE_ITEM FRIT_CHD_SOURCES src/libchdr_chd.c)
+set_property(TARGET chdr-static PROPERTY SOURCES "${FRIT_CHD_SOURCES};${FRIT_CHD_GENERATED}")
+# The generated source retains libchdr's includes relative to its original source directory.
+target_include_directories(
+    chdr-static
+    PRIVATE "${LIBCHDR_SOURCE_DIR}/src" "${LIBCHDR_SOURCE_DIR}/include" "${CMAKE_CURRENT_SOURCE_DIR}/frit/native/chd"
+)
+
 if(WITH_LZMA_ASM AND FRIT_NATIVE_CHD_ARM64)
     get_target_property(FRIT_NATIVE_CHD_LZMA_DIR chdr-lzma SOURCE_DIR)
     target_compile_definitions(chdr-lzma PRIVATE Z7_LZMA_DEC_OPT)

@@ -250,34 +250,33 @@ def test_map_unavailable(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @requires_native('chd')
-def test_batch(threads: Callable[[int], None], spy: list[tuple[list[int], int]]) -> None:
-    '''Reads MUST decode the hunks they need together, and read ahead to use every thread.'''
-    threads(4)
-    data = hunks(8)
-    chd = v5_file([V5Hunk(code=0, data=deflate(item), plain=item) for item in data], [0] * 8)
+@pytest.mark.parametrize(('count', 'expected_threads'), ((64, 1), (65, 2), (192, 3), (193, 4), (257, 4)))
+def test_batch(
+    threads: Callable[[int], None], spy: list[tuple[list[int], int]], count: int, expected_threads: int,
+) -> None:
+    '''Decode only the requested hunks, using one thread per group of 64 up to four.'''
+    threads(8)
+    data = hunks(min(count + 1, 256))
+    data.extend(index.to_bytes(2, 'big') * (HUNK // 2) for index in range(len(data), count + 1))
+    chd = v5_file([V5Hunk(code=0, data=deflate(item), plain=item) for item in data], [0] * len(data))
 
-    assert chd.read_logical(0, HUNK + 1) == data[0] + data[1][:1]
-    assert spy == [([0, 1, 2, 3], 4)]
-
-    # The hunks read ahead are cached, so reading them again only reads the following ones.
-    assert chd.read_logical(HUNK + 1, 3 * HUNK) == data[1][1:] + data[2] + data[3] + data[4][:1]
-    assert spy[1][0] == [4, 5, 6, 7]
-    assert chd.read_logical(5 * HUNK, 3 * HUNK) == b''.join(data[5:])
-    assert len(spy) == 2
+    assert chd.read_logical(0, count * HUNK) == b''.join(data[:count])
+    assert spy == [(list(range(count)), expected_threads)]
+    assert chd.read_logical((count - 1) * HUNK, 2 * HUNK) == b''.join(data[count - 1:])
+    assert len(spy) == 1
 
 
 @requires_native('chd')
 def test_batch_shares_reserved_threads(threads: Callable[[int], None], spy: list[tuple[list[int], int]]) -> None:
     '''Batch reads MUST only use the threads that other callers have not reserved, and return them afterwards.'''
     threads(4)
-    data = hunks(4)
-    chd = v5_file([V5Hunk(code=0, data=deflate(item), plain=item) for item in data], [0] * 4)
+    data = hunks(129)
+    chd = v5_file([V5Hunk(code=0, data=deflate(item), plain=item) for item in data], [0] * len(data))
 
     with reserve_threads(2):
-        assert chd.read_logical(0, HUNK) == data[0]
+        assert chd.read_logical(0, len(data) * HUNK) == b''.join(data)
 
-    assert spy[0][0] == [0, 1, 2, 3]
-    assert spy[0][1] == 2
+    assert spy == [(list(range(len(data))), 2)]
 
     with reserve_threads(3) as reservation:
         assert reservation.count == 3
@@ -285,20 +284,15 @@ def test_batch_shares_reserved_threads(threads: Callable[[int], None], spy: list
 
 @requires_native('chd')
 def test_batch_single(threads: Callable[[int], None], spy: list[tuple[list[int], int]]) -> None:
-    '''A single hunk MUST be read on its own when no other hunks are to be decoded with it, and only compressed hunks read ahead.'''
-    threads(1)
+    '''A single hunk MUST be read on its own, and a batch can include uncompressed hunks.'''
+    threads(4)
     data = hunks(2)
     chd = v5_file([V5Hunk(code=0, data=deflate(data[0]), plain=data[0]), V5Hunk(code=4, data=data[1], plain=data[1])], [0, 4])
 
     assert chd.read_logical(0, 2 * HUNK) == b''.join(data)
-    assert spy == []
-
-    threads(3)
-    data = hunks(3)
-    chd = v5_file([V5Hunk(code=0, data=deflate(data[0]), plain=data[0]), V5Hunk(code=4, data=data[1], plain=data[1]),
-                   V5Hunk(code=0, data=deflate(data[2]), plain=data[2])], [0, 4, 0])
+    assert spy == [([0, 1], 1)]
     assert chd.read_logical(0, HUNK) == data[0]
-    assert spy[0][0] == [0, 2]
+    assert len(spy) == 1
 
 
 @requires_native('chd')

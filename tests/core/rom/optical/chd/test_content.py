@@ -19,9 +19,13 @@ import pytest
 lazy from frit.core.file import open_file
 lazy from frit.core.formats.fallback.disc import GenericCHD, GenericCUE
 lazy from frit.core.formats.media.cd import AudioCDCHD
+lazy from frit.core.rom.hash import select_hashes
+lazy from frit.core.rom.optical.chd import cd as chd_cd_module, file as chd_file_module
 lazy from frit.core.rom.optical.chd.cd import CHDCD
 lazy from frit.core.rom.optical.chd.content import CHDParentError, open_chd, open_chd_file
 lazy from frit.core.rom.optical.chd.dvd import CHDDVD, write_dvd_chd
+lazy from frit.core.rom.optical.chd.file import CHDFile, MetadataEntry, write_chd
+lazy from frit.core.threads import get_max_threads, set_max_threads
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 
 lazy from .builder import CHILD_SHA1, LegacyHunk, build_legacy, build_v5_uncompressed, chgd, cht2
@@ -30,6 +34,7 @@ pytestmark = pytest.mark.usefixtures('chd_backend')
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from concurrent.futures import Future, ThreadPoolExecutor
     from pathlib import Path
     from typing import BinaryIO
 
@@ -148,3 +153,69 @@ def test_rom_chd_header_hashes(tmp_path: Path, changed: bool) -> None:
     assert hashes.container['raw_sha1'].valid
     assert hashes.container['sha1'].value == path.read_bytes()[0x54:0x68].hex()
     assert hashes.container['sha1'].valid is not changed
+
+
+@pytest.mark.parametrize('first_access', ('whole', 'components', 'container'))
+def test_cd_hashes_share_logical_windows(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, first_access: str, chd_backend: str,
+) -> None:
+    '''Whole, track, and recorded CHD digests MUST share a pass through the logical data.'''
+    frame_size = 2448
+    hunk_size = frame_size * 4
+    frames = [(bytes((i, 255 - i)) * 1176) + bytes((i,)) * 96 for i in range(12)]
+    raw = b''.join(frames)
+    metadata = tuple(
+        MetadataEntry(tag=tag, flags=1, data=data)
+        for tag, data in (cht2(1, 'AUDIO', 3), cht2(2, 'AUDIO', 5))
+    )
+    path = tmp_path / 'tracks.chd'
+    with path.open('w+b') as output:
+        write_chd(output, BytesIO(raw), logical_bytes=len(raw), hunk_bytes=hunk_size, unit_bytes=frame_size,
+                  codecs=('zlib',), metadata=metadata)
+
+    hashes = GenericCHD(path).hashes
+    reads = []
+    read_range = CHDFile._read_range
+    submit = chd_file_module.ThreadPoolExecutor.submit
+    extract_frames = chd_cd_module.extract_frames
+    submitted: list[int] = []
+    submissions_at_extraction = []
+
+    def record(chd: CHDFile, offset: int, size: int, *, partial: bool) -> bytes:
+        reads.append((offset, size, partial))
+        return read_range(chd, offset, size, partial=partial)
+
+    def record_submit(executor: ThreadPoolExecutor, load: Callable[[int], bytes], offset: int) -> Future[bytes]:
+        submitted.append(offset)
+        return submit(executor, load, offset)
+
+    def record_extraction(data: bytes, *, frame_size: int, offset: int, size: int) -> bytes:
+        submissions_at_extraction.append(tuple(submitted))
+        return extract_frames(data, frame_size=frame_size, offset=offset, size=size)
+
+    monkeypatch.setattr(CHDFile, '_read_range', record)
+    monkeypatch.setattr(chd_file_module, '_HASH_WINDOW_BYTES', hunk_size)
+    monkeypatch.setattr(chd_file_module.ThreadPoolExecutor, 'submit', record_submit)
+    monkeypatch.setattr(chd_cd_module, 'extract_frames', record_extraction)
+    first = b''.join(bytes((255 - i, i)) * 1176 for i in range(3))
+    second = b''.join(bytes((255 - i, i)) * 1176 for i in range(4, 9))
+    previous_threads = get_max_threads()
+    set_max_threads(2)
+    try:
+        with select_hashes(('sha256',)):
+            if first_access == 'components':
+                assert hashes.components['track01']['sha256'] == hashlib.sha256(first).hexdigest()
+            elif first_access == 'container':
+                assert hashes.container['raw_sha1'].valid
+            info = hashes.info
+            assert info['sha256'] == hashlib.sha256(first + second).hexdigest()
+            assert hashes.components == {
+                'track01': {'sha256': hashlib.sha256(first).hexdigest()},
+                'track02': {'sha256': hashlib.sha256(second).hexdigest()},
+            }
+            assert hashes.container['raw_sha1'].value == hashlib.sha1(raw, usedforsecurity=False).hexdigest()
+            assert all(checksum.valid for checksum in hashes.container.values())
+    finally:
+        set_max_threads(previous_threads)
+    assert submissions_at_extraction[0] == (() if chd_backend == 'python' else (hunk_size,))
+    assert reads == [(offset, hunk_size, False) for offset in range(0, len(raw), hunk_size)]

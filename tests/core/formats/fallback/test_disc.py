@@ -11,6 +11,7 @@
 '''
 
 from typing import TYPE_CHECKING
+lazy import hashlib
 lazy import shutil
 
 lazy from io import BytesIO
@@ -27,6 +28,7 @@ lazy from frit.core.formats import REGISTRY
 lazy from frit.core.formats.fallback.disc import _GenericDescriptorImage, _image_filesystem, image_media
 lazy from frit.core.formats.sega import DreamcastCHD
 lazy from frit.core.formats.sony import PlayStationCHD, PlayStationCUE
+lazy from frit.core.rom.hash import select_hashes
 lazy from frit.core.rom.optical.cue import CUETrack
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.core.rom.optical.chd.builder import LegacyHunk, build_legacy
@@ -104,6 +106,28 @@ def test_cue(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
     assert rom.match_unreproducible == frozenset()
     assert rom.hashes['retroachievements_hash'] == 'Not Supported'
     assert rom.hashes['libretro_crc'] == 'Not Supported'
+
+
+
+def test_cue_hashes_read_each_track_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Whole and component hashing MUST feed the same reads to both digest sets.'''
+    data = b'\x01' * 0x2000
+    audio = bytes(4 * AUDIO_SECTOR)
+    hashes = GenericCUE(_write_cue(tmp_path, data)).hashes
+    reads: dict[int, int] = {}
+    read = CUETrack.read
+
+    def record(track: CUETrack, size: int = -1) -> bytes:
+        block = read(track, size)
+        reads[track.number] = reads.get(track.number, 0) + len(block)
+        return block
+
+    monkeypatch.setattr(CUETrack, 'read', record)
+    with select_hashes(('sha256',)):
+        assert hashes['sha256'] == hashlib.sha256(data + audio).hexdigest()
+        assert hashes.components['track01']['sha256'] == hashlib.sha256(data).hexdigest()
+        assert hashes.components['track02']['sha256'] == hashlib.sha256(audio).hexdigest()
+    assert reads == {1: len(data), 2: len(audio)}
 
 
 def test_cue_udf_and_unknown_tracks(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:

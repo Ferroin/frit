@@ -47,7 +47,7 @@ if TYPE_CHECKING:
     from ...file import FileObjectInfo
     from ...file.patch import Patch
     from ...rom.base import ROMFSImage, ROMPart
-    from ...rom.hash import ContainerHash
+    from ...rom.optical.chd.file import CHDFile
     from ...rom.optical.cue import CUETrack
     from ...types.file import ROBinary
     from ...types.info import InfoDict
@@ -315,10 +315,8 @@ class GenericCHD(
             self._parts['track01'] = ROMFile(file=self.__view, name='Track 01') if filesystem is None else filesystem
 
     @property
-    def _hash_container(self: Self) -> Mapping[str, ContainerHash]:
-        if isinstance(self.__view, CHDCD):
-            return super()._hash_container
-        return dict(super()._hash_container) | dict(self.__view.chd.recorded_hashes())
+    def _hash_chds(self: Self) -> tuple[CHDFile, ...]:
+        return (self.__view.chd,)
 
     @classmethod
     def _match_format(

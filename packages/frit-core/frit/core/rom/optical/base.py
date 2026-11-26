@@ -40,7 +40,6 @@ if TYPE_CHECKING:
     from threading import RLock
 
     from .chd.file import CHDFile
-    from ..hash import ContainerHash
     from ...file import FileObjectInfo
     from ...types.file import ROBinary
     from ...types.info import InfoDict
@@ -384,6 +383,10 @@ class ConcatenatedROMPart(ROMPart):
             return stream.seek(0, 2)
 
     @property
+    def _stream_sizes(self: Self) -> tuple[int, ...]:
+        return self.__sizes
+
+    @property
     def streams(self: Self) -> tuple[ROBinary, ...]:
         '''The streams this view places one after another, in order.'''
         return self.__streams
@@ -490,6 +493,19 @@ def _same_data(part: ROMPart, other: ROMPart | None) -> bool:
 
     (stream,) = other.streams
     return stream is part or (isinstance(part, CUETrack) and part.file is stream and part.start == 0 and part.size == other.size)
+
+
+class _DiscHashPart(ConcatenatedROMPart):
+    '''The whole disc, assembled from named hash components in disc order.'''
+
+    __slots__ = ('components',)
+
+    def __init__(self: Self, components: tuple[tuple[str, ROBinary], ...], /) -> None:
+        super().__init__(tuple(stream for _, stream in components), name='Disc image')
+        self.components = tuple(
+            (name, stream, size)
+            for (name, stream), size in zip(components, self._stream_sizes, strict=True)
+        )
 
 
 class LibRetroSerial(
@@ -741,7 +757,13 @@ class OpticalROM(
             end = lba + track.size // track.sector_size
 
         streams = tuple(disc_track_stream(track) for track in source.tracks)
-        return streams[0] if len(streams) == 1 and isinstance(streams[0], ROMPart) else ConcatenatedROMPart(streams, name='Disc image')
+        if len(streams) == 1:
+            stream, track = streams[0], source.tracks[0]
+            if isinstance(stream, ROMPart) and (stream is track or stream is track.packed_data):
+                return stream
+        return _DiscHashPart(tuple(
+            (f'track{track.number:02}', stream) for track, stream in zip(source.tracks, streams, strict=True)
+        ))
 
     @property
     def _hash_components(self: Self) -> Mapping[str, ROBinary]:
@@ -766,12 +788,9 @@ class OpticalROM(
         return parts
 
     @property
-    def _hash_container(self: Self) -> Mapping[str, ContainerHash]:
-        result = dict(super()._hash_container)
-        for source in self._hash_disc_sources:
-            if source.chd is not None:
-                result.update(source.chd.recorded_hashes())
-        return result
+    def _hash_chds(self: Self) -> tuple[CHDFile, ...]:
+        '''The CHD readers supplying optical hash data.'''
+        return tuple(source.chd for source in self._hash_disc_sources if source.chd is not None)
 
     @property
     def _storage_hash_paths(self: Self) -> tuple[Path, ...]:

@@ -422,6 +422,25 @@ def test_read_hunks(name: str, threads: int, chd_data: Callable[[str], Path]) ->
         assert reader.read_hunk(1) == expected[1]
 
 
+
+def test_read_hunks_buffers_adjacent_payloads(chd_data: Callable[[str], Path]) -> None:
+    '''Parallel handles MUST share the validated map and a read of contiguous hunk data.'''
+    source = FailingSource(chd_data('dvd-zlib').read_bytes())
+    with ChdReader(source) as reader:
+        reads = []
+
+        def record() -> None:
+            reads.append(source.data.tell())
+
+        source.attempt = record
+        expected = [reader.read_hunk(i) for i in range(4)]
+        first, *rest = reads
+        assert len(rest) == 3
+        reads.clear()
+        assert reader.read_hunks(range(4), threads=3) == expected
+        assert reads == [first]
+
+
 def test_read_hunks_checksums(chd_data: Callable[[str], Path]) -> None:
     '''Hunks that do not match their expected CRC-16 MUST be returned as None.'''
     with ChdReader(chd_data('dvd-zlib')) as reader:

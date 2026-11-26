@@ -21,6 +21,7 @@ lazy import blake3
 lazy import xxhash
 
 from ..types.info import InfoDict, ObjectInfo
+lazy from .optical.base import OpticalROM, _DiscHashPart
 lazy from ..util import stream_lock
 
 if TYPE_CHECKING:
@@ -29,7 +30,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Generator, Iterable
     from typing import Any, ClassVar, Literal, Self
 
-    from .base import ROM
+    from .base import ROM, ROMPart
+    from .optical.chd.file import CHDFile
     from ..types.file import ROBinary
 
 
@@ -590,12 +592,21 @@ def select_hashes(names: Iterable[str]) -> Generator[None, None, None]:
         _SELECTED.reset(token)
 
 
-def _hash_stream(stream: ROBinary, digests: Collection[FullHash]) -> None:
+def _hash_stream(stream: ROBinary, digests: Collection[FullHash], *, size: int | None = None) -> None:
     with stream_lock(stream):
         position = stream.tell()
         try:
             stream.seek(0)
-            update_hashes(stream, digests)
+            if size is None:
+                update_hashes(stream, digests)
+            else:
+                while size:
+                    block = stream.read(min(size, 1024 * 1024))
+                    if not block:
+                        raise ValueError('Truncated stream data')
+                    for digest in digests:
+                        digest.update(block)
+                    size -= len(block)
         finally:
             stream.seek(position)
 
@@ -621,7 +632,9 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
        was not installed when the instance was created are not part of
        the mapping. RetroAchievements and
        libretro identifiers use their own format-specific data. Hashes
-       are computed on demand, sharing a single read where possible.
+       are computed on demand. Disc tracks that form the whole stream
+       share a read with the selected whole-disc digests. CHD container
+       checksums can be verified from the same logical reads as the tracks.
 
        The components and container properties hold the additional
        digest mappings. They are included in serialized metadata.
@@ -633,6 +646,7 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
        If computing a hash fails, nothing computed as part of that
        attempt is retained, and the next access computes it again.'''
     __slots__ = (
+        '__chd_container',
         '__component_streams',
         '__computed',
         '__components',
@@ -646,6 +660,7 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
 
     def __init__(self: Self, rom: ROM, ra_hash: type[ROMHash], lr_crc: type[ROMHash]) -> None:
         self.__rom = rom
+        self.__chd_container: dict[CHDFile, frozendict[str, ContainerHash]] = {}
         self.__component_streams: frozendict[str, ROBinary] | None = None
         self.__components: dict[str, dict[str, str]] = {}
         self.__container: frozendict[str, ContainerHash] | None = None
@@ -725,8 +740,64 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
         if part is None:
             self.__computed.update(dict.fromkeys(full))
         else:
-            _hash_stream(part, full.values())
+            if part is not whole or not self.__compute_disc(whole, full):
+                _hash_stream(part, full.values())
             self.__computed.update(full)
+
+    def __compute_disc(self: Self, whole: ROMPart | None, full: Mapping[str, FullHash]) -> bool:
+        if not isinstance(self.__rom, OpticalROM):
+            return False
+        chds = self.__rom._hash_chds
+        if not chds and not isinstance(whole, _DiscHashPart):
+            return False
+
+        tracks: tuple[tuple[str, ROBinary, int | None], ...]
+        if isinstance(whole, _DiscHashPart):
+            tracks = whole.components
+        else:
+            streams = self.__get_component_streams()
+            tracks = tuple((name, stream, None) for name, stream in streams.items() if name.startswith('track'))
+
+        selected = _SELECTED.get()
+        pending = []
+        for name, stream, size in tracks:
+            cached = self.__components.get(name, {})
+            digests = {k: factory() for k, factory in _DIGESTS.items() if k in selected and k not in cached}
+            combined = full.values() if isinstance(whole, _DiscHashPart) or stream is whole else ()
+            if digests or combined:
+                pending.append((name, stream, size, digests, (*combined, *digests.values())))
+
+        if not pending:
+            return False
+        with contextlib.ExitStack() as stack:
+            scans = {
+                chd: stack.enter_context(chd._scan_logical_hashes()) for chd in dict.fromkeys(chds)
+                if chd not in self.__chd_container
+            }
+            if full and not isinstance(whole, _DiscHashPart) and whole is not None:
+                if all(stream is not whole for _, stream, _, _, _ in pending):
+                    _hash_stream(whole, full.values())
+            for _, stream, size, _, combined_digests in pending:
+                _hash_stream(stream, combined_digests, size=size)
+            container = {chd: scan.finish() for chd, scan in scans.items()}
+
+        for name, _, _, digests, _ in pending:
+            self.__components.setdefault(name, {}).update((k, digest.value) for k, digest in digests.items())
+        self.__chd_container.update(container)
+        return True
+
+    def __compute_selected_disc(self: Self, whole: ROMPart | None, selected: tuple[str, ...]) -> None:
+        if not selected:
+            return
+        if whole is not None:
+            if missing := next((k for k in selected if k not in self.__computed and k in self.__factories), None):
+                self[missing]
+        self.__compute_disc(whole, {})
+
+    def __get_component_streams(self: Self) -> frozendict[str, ROBinary]:
+        if self.__component_streams is None:
+            self.__component_streams = frozendict(self.__rom._hash_components)
+        return self.__component_streams
 
     def _legacy_digest(self: Self, algorithm: str) -> str | None:
         '''Return a standard digest of the original identifier input.
@@ -756,12 +827,13 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
            Only the digests selected by select_hashes() are computed and
            listed.'''
         with self.__lock:
-            if self.__component_streams is None:
-                self.__component_streams = frozendict(self.__rom._hash_components)
+            streams = self.__get_component_streams()
             selected = tuple(k for k in _DIGESTS if k in _SELECTED.get())
             whole = self.__rom._whole_hash_data
+            if isinstance(self.__rom, OpticalROM) and (isinstance(whole, _DiscHashPart) or self.__rom._hash_chds):
+                self.__compute_selected_disc(whole, selected)
             components: dict[str, frozendict[str, str]] = {}
-            for name, stream in self.__component_streams.items():
+            for name, stream in streams.items():
                 if stream is whole:
                     components[name] = frozendict({k: value for k in selected if (value := self[k]) is not None})
                     continue
@@ -774,10 +846,22 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
 
     @property
     def container(self: Self) -> frozendict[str, ContainerHash]:
-        '''Map storage checksum names to their recorded values and verification results.'''
+        '''Map storage checksum names to their recorded values and verification results.
+
+           CHD verification shares its logical scan with the selected disc digests.
+        '''
         with self.__lock:
             if self.__container is None:
-                self.__container = frozendict(self.__rom._hash_container)
+                result = dict(self.__rom._hash_container)
+                if isinstance(self.__rom, OpticalROM):
+                    chds = self.__rom._hash_chds
+                    if any(chd not in self.__chd_container and chd._recorded_hash_values for chd in chds):
+                        selected = tuple(k for k in _DIGESTS if k in _SELECTED.get())
+                        self.__compute_selected_disc(self.__rom._whole_hash_data, selected)
+                    for chd in chds:
+                        checksums = self.__chd_container.get(chd)
+                        result.update(chd.recorded_hashes() if checksums is None else checksums)
+                self.__container = frozendict(result)
             return self.__container
 
     @property
