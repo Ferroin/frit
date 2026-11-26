@@ -375,6 +375,9 @@ package.
 ## Handling dependencies and version compatibility
 
 - The minimum required Python version MUST NOT be altered without direct instructions from the user allowing it.
+- Every native Rust extension, including prototypes, MUST support Rust 1.89.0 and declare the shared minimum
+  with `rust-version = "1.89"` in its Cargo manifest. Changes to the shared minimum MUST have explicit user
+  approval and MUST update all affected manifests together.
 - New runtime or tooling dependencies MUST only be added with confirmation from the user, except Python standard library
   modules and backports of them, which MAY be added without it. Backports SHOULD be used when possible to keep the
   minimum required Python version supported, and MUST be used conditionally on the running Python version so that the

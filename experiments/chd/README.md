@@ -24,8 +24,8 @@ state. `prototype.py` contains the Python entry points.
 
 Run from the FRIT worktree root on Linux. Use the FRIT development virtual environment, initialized submodules, a
 C11 compiler, the development headers and libraries for zlib, liblzma, libFLAC, and libzstd, and pkg-config. Building
-the Rust extension requires Cargo and Maturin. Generating the interoperability fixtures requires chdman with all
-ten codecs and FFmpeg.
+the Rust extension requires Rust 1.89.0 or later, Cargo, and Maturin. Generating the interoperability fixtures
+requires chdman with all ten codecs and FFmpeg.
 
 ```sh
 experiments/chd/build.sh
