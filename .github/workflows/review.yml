@@ -343,6 +343,7 @@ jobs:
           - frit-native-dolphin
           - frit-native-ecm
           - frit-native-lhasa
+          - frit-native-struct
           - frit-native-zip
     steps:
       - name: Clone repository
@@ -375,6 +376,7 @@ jobs:
           - chd
           - dolphin
           - ecm
+          - struct
           - zip
     steps:
       - name: Clone repository

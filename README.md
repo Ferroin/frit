@@ -51,6 +51,7 @@ FRIT is split into multiple packages that share the `frit` namespace and a singl
 - [`frit-native-dolphin`](./packages/frit-native-dolphin/) provides the optional `frit.native.dolphin` package for
   native RVZ decoding and Wii sector reconstruction.
 - [`frit-native-ecm`](./packages/frit-native-ecm/) provides the optional `frit.native.ecm` package for faster ECM disc image decoding.
+- [`frit-native-struct`](./packages/frit-native-struct/) accelerates byte permutations, BEATS decoding, and compound fields.
 - [`frit-native-zip`](./packages/frit-native-zip/) provides the `frit.native.zip` Python package, an optional native
   extension with the zlib and zstd compressors that `frit-core` uses to write reproducible TorrentZip and RVZSTD
   archives.

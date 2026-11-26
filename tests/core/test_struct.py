@@ -7,6 +7,8 @@ from array import array
 from dataclasses import dataclass
 from itertools import product
 from typing import TYPE_CHECKING, Final, cast
+lazy import subprocess
+lazy import sys
 
 import pytest
 
@@ -43,6 +45,14 @@ from frit.core.struct import (
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+
+@pytest.fixture(autouse=True, params=('native', 'python'))
+def binary_backend(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    if request.param == 'python':
+        monkeypatch.setattr(binary_struct, '_use_native_struct', False)
+    else:
+        assert binary_struct._use_native_struct
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
@@ -1486,3 +1496,73 @@ def test_Structure_pack_float_from_int() -> None:
     assert s.unpack(s.pack((2,)))[0] == 2.0
     with pytest.raises(ValueError, match='Invalid type'):
         s.pack((b'x',))
+
+
+def test_compound_unusual_layouts() -> None:
+    '''Wide subfields and mutable compound descriptions preserve their Python behavior.'''
+    wide = CompoundField(type=CompoundFieldType.INTEGER, size=81, name='wide')
+    structure = Structure((Field(type=FieldType.COMPOUND, extra=(wide,)),))
+    number = (1 << 81) - 1
+    data = b'\x01' + b'\xff' * 10
+    assert structure.pack(((number,),)) == data
+    assert cast('CompoundData', structure.unpack(data)[0])['wide'] == number
+
+    subfields = [CompoundField(type=CompoundFieldType.INTEGER, size=8, name='initial')]
+    structure = Structure((Field(type=FieldType.COMPOUND, extra=subfields),))
+    subfields[0] = CompoundField(type=CompoundFieldType.BCD, size=8, name='updated')
+    assert structure.pack(((12,),)) == b'\x12'
+    assert dict(cast('CompoundData', structure.unpack(b'\x12')[0])) == {'updated': 12}
+
+
+def test_compound_preserves_padding_and_int_subclasses() -> None:
+    '''The packed integer includes pad bits, and custom int operations are preserved.'''
+    class PackedInt(int):
+        __slots__ = ()
+
+        def __ror__(self: PackedInt, other: int) -> int:
+            return other | 3
+
+    spec = Field(type=FieldType.COMPOUND, extra=(CompoundField(type=CompoundFieldType.INTEGER, size=3),))
+    structure = Structure((spec,))
+    data = cast('CompoundData', structure.unpack(b'\xfa')[0])
+    assert int(data) == 0xfa
+    assert data[0] == 2
+    assert structure.pack(((PackedInt(1),),)) == b'\x03'
+
+
+def test_all_transforms_dispatch_to_native(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Empty, identity, and general transforms use the native entry point when installed.'''
+    monkeypatch.setattr(binary_struct, '_use_native_struct', True)
+    native = binary_struct._native_struct
+    original = native.byte_order_transform
+    sizes: list[int] = []
+
+    def transform(data: bytes, indices: tuple[int, ...]) -> bytes:
+        sizes.append(len(data))
+        return original(data, indices)
+
+    monkeypatch.setattr(native, 'byte_order_transform', transform)
+    assert byte_order_transform(b'', (1, 0)) == b''
+    assert byte_order_transform(b'abc', (0, 1, 2)) == b'abc'
+    assert byte_order_transform(b'abc', (2, 0, 1)) == b'cab'
+    assert byte_order_transform(bytes((1, 2)), (1, 0)) == bytes((2, 1))
+    assert sizes == [0, 3, 3, 2]
+
+
+def test_backend_import_without_native_package() -> None:
+    '''A new process can use every Python codec without access to the native package.'''
+    code = '''
+import sys
+sys.modules['frit.native.struct'] = None
+from frit.core import struct
+assert not struct._use_native_struct
+assert struct.byte_order_transform(bytes((1, 2)), (1, 0)) == bytes((2, 1))
+beats = struct.Structure((struct.Field(type=struct.FieldType.BEATS_VARIABLE_INTEGER),))
+assert beats.unpack(bytes((0x80,)))[0] == 0
+subfield = struct.CompoundField(type=struct.CompoundFieldType.INTEGER, size=8)
+compound = struct.Structure((struct.Field(type=struct.FieldType.COMPOUND, extra=(subfield,)),))
+assert compound.pack(((5,),)) == bytes((5,))
+assert compound.unpack(bytes((5,)))[0][0] == 5
+'''
+    result = subprocess.run((sys.executable, '-I', '-c', code), capture_output=True, text=True, check=False, timeout=15)
+    assert result.returncode == 0, result.stderr

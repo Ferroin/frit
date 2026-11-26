@@ -81,6 +81,9 @@
 - name: package/native/lhasa
   description: Issues and PRs involving the frit-native-lhasa package.
   color: *package
+- name: package/native/struct
+  description: Issues and PRs involving the frit-native-struct package.
+  color: *package
 - name: package/native/zip
   description: Issues and PRs involving the frit-native-zip package.
   color: *package

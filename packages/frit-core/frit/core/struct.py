@@ -28,6 +28,13 @@ lazy from math import ceil
 lazy from operator import index
 lazy from typing import Any, Final, Self, cast
 
+try:
+    import frit.native.struct as _native_struct
+except ImportError:
+    _use_native_struct = False
+else:
+    _use_native_struct = True
+
 _INT_CHARS: Final = frozendict({
     1: 'B',
     2: 'H',
@@ -75,11 +82,13 @@ def byte_order_transform(data: bytes, transform: Sequence[int]) -> bytes:
     if len(data) % width != 0:
         raise ValueError('Data length is invalid for specified transform')
 
+    # Preserve the validation order, including integer conversion only for nonempty input.
     if not data:
-        return b''
+        return b'' if not _use_native_struct else _native_struct.byte_order_transform(b'', identity)
 
-    # Require integer indices before comparing against any fast-path permutations.
     order = tuple(map(index, order))
+    if _use_native_struct:
+        return _native_struct.byte_order_transform(bytes(data), order)
     if order == identity:
         return bytes(data)
 
@@ -200,6 +209,7 @@ class Field:
     little_endian: bool = dataclass_field(default=False, doc='Use little-endian byte order instead of the default big-endian order.')
     extra: Any = dataclass_field(default=None, doc='Type-specific parameters, such as a terminator byte, BCD digit count, or compound subfields.')
     name: str | None = dataclass_field(default=None, doc='Optional name for accessing this field in a Data instance instead of using its index.')
+    _compound_layout: bytes | None = dataclass_field(default=None, init=False, compare=False, repr=False)
 
     @property
     def variable(self: Self) -> bool:
@@ -262,6 +272,8 @@ class Field:
                 'size',
                 ceil(sum(map(lambda x: x.size, self.extra)) / 8),
             )
+            if type(self.extra) is tuple:
+                object.__setattr__(self, '_compound_layout', _compile_compound_layout(self.extra))
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
@@ -286,6 +298,24 @@ class CompoundField:
         if self.type is CompoundFieldType.BCD:
             if self.size % 4 != 0:
                 raise ValueError('Size for COMPOUND BCD must be an exact multiple of 4.')
+
+
+_COMPOUND_LAYOUT_KINDS: Final = frozendict({
+    CompoundFieldType.BOOLEAN: 0,
+    CompoundFieldType.INTEGER: 1,
+    CompoundFieldType.BCD: 2,
+})
+
+
+def _compile_compound_layout(fields: tuple[CompoundField, ...]) -> bytes | None:
+    # The native layout supports up to 64 bits per subfield, with no limit
+    # on the total width other than the size of a Python bytes object.
+    layout = bytearray()
+    for field in fields:
+        if type(field.type) is not CompoundFieldType or type(field.size) is not int or not 1 <= field.size <= 64:
+            return None
+        layout.append((_COMPOUND_LAYOUT_KINDS[field.type] << 6) | (field.size - 1))
+    return bytes(layout) if layout else None
 
 
 def _unpack_integer(data: bytes, field: Field, offset: int = 0) -> tuple[int, int]:
@@ -351,6 +381,9 @@ def _pack_signed_integer(value: int, field: Field) -> bytes:
 
 
 def _unpack_beats_integer(data: bytes, _field: Field, offset: int = 0) -> tuple[int, int]:
+    if _use_native_struct and type(data) is bytes and type(offset) is int and offset >= 0:
+        return _native_struct.unpack_beats_integer(data, offset)
+
     if len(data) - offset < 1:
         raise ValueError('Insufficient data to unpack')
 
@@ -530,6 +563,11 @@ def _unpack_compound(data: bytes, field: Field, offset: int = 0) -> tuple[Compou
 
 
 def _pack_compound(value: Sequence[bool | int], field: Field) -> bytes:
+    if _use_native_struct and type(value) in (tuple, list) and (layout := getattr(field, '_compound_layout', None)) is not None:
+        result = _native_struct.pack_compound(value, layout)
+        if result is not None:
+            return result
+
     if len(value) != len(field.extra):
         raise ValueError('Incorrect number of subfields for compound field')
 
@@ -647,6 +685,12 @@ class CompoundData(_BaseData[int | bool]):
     )
 
     def __init__(self: Self, data: bytes, field: Field) -> None:
+        if _use_native_struct and type(data) is bytes and (layout := getattr(field, '_compound_layout', None)) is not None:
+            self.__value, decoded = _native_struct.unpack_compound(data, layout)
+            index = {idx: subfield.name for idx, subfield in enumerate(field.extra) if subfield.name is not None}
+            self._populate(decoded, frozendict(index), frozendict({name: idx for idx, name in index.items()}))
+            return
+
         self.__value, _ = _unpack_integer(data, field)
 
         value = self.__value

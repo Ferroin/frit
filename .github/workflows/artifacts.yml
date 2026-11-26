@@ -61,7 +61,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        package: [archive, chd, dolphin, ecm, zip]
+        package: [archive, chd, dolphin, ecm, struct, zip]
         target:
           - {id: linux-x86_64, runner: ubuntu-24.04, arch: x86_64}
           - {id: linux-aarch64, runner: ubuntu-24.04-arm, arch: aarch64}

@@ -22,5 +22,6 @@ provides the `frit.frontend.cli` package and the `frit` command.
   [`blake3`](https://pypi.org/project/blake3/).
 - `frit-core[xxhash]`: Support for 64 and 128 bit XXH3 hashes (`xxh3_64` and `xxh3_128`) through
   [`xxhash`](https://pypi.org/project/xxhash/).
+- `frit-core[struct]` accelerates byte permutations, BEATS integer decoding, and compound fields through `frit.native.struct`.
 
 See the [project repository](https://github.com/Ferroin/frit/) for full documentation.

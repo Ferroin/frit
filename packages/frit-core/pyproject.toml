@@ -49,6 +49,9 @@ rars = [
 libchdr = [
     "frit-native-chd==0.0.1"
 ]
+struct = [
+    "frit-native-struct==0.0.1"
+]
 zip = [
     "frit-native-zip==0.0.1"
 ]

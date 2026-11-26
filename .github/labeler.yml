@@ -78,6 +78,13 @@ package/native/lhasa:
               - tests/native/lhasa/**
               - native/cmake/FritNativeLhasa.cmake
 
+package/native/struct:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - packages/frit-native-struct/**
+              - tests/native/struct/**
+
 package/native/zip:
   - any:
       - changed-files:

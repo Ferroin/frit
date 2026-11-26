@@ -295,6 +295,13 @@ repos:
         exclude: '\.md$'
         priority: 20
       - <<: *native
+        id: build-struct
+        name: Build frit-native-struct
+        entry: uv build --package frit-native-struct -C cmake.define.FRIT_NATIVE_WERROR=ON
+        files: ^(native/cmake/FritNative(Module|CheckGenerated)\.cmake$|packages/frit-native-struct/|\.pre-commit-config\.yaml$)
+        exclude: '\.md$'
+        priority: 20
+      - <<: *native
         id: build-zip
         name: Build frit-native-zip
         entry: uv build --package frit-native-zip -C cmake.define.FRIT_NATIVE_WERROR=ON
