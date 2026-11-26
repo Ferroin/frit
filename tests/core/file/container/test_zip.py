@@ -93,7 +93,7 @@ def test_create_member_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     monkeypatch.setattr(Zip, '_new_member', fail_second)
 
     with pytest.raises(OSError, match='simulated write failure'):
-        Zip.create(source, target)
+        Zip.create(source, target, {'type': 'zip'})
 
     assert len(calls) == 2
     assert not target.exists()

@@ -28,7 +28,7 @@ lazy from ...types.format import FormatMatch, InvalidFormat
 lazy from ...util import record_path_dependency
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Iterable
+    from collections.abc import Callable, Collection, Iterable
     from typing import Any, Final, Self
 
     from ...file import FileObjectInfo
@@ -121,18 +121,21 @@ class ArcadeLibretroCRC(DeferredHash, name='CRC32 of canonical TorrentZip'):
             writer = _torrentzip.TorrentZipWriter(target, _torrentzip.TORRENTZIP)
             try:
                 assert isinstance(rom, ArcadeROM)
-                for name in rom.directory_entries:
-                    writer.add(name, BytesIO())
-                for name, part in rom.items():
-                    assert isinstance(part, _SetFile)
-                    with part.open() as stream:
-                        writer.add(name, stream)
+                writer.add_files(self.__members(rom))
             finally:
                 writer.close()
             crc = CRC32()
             with target.open('rb') as stream:
                 update_hashes(stream, (crc,))
             self.__value = f'{crc.value.upper()}|crc'
+
+    @staticmethod
+    def __members(rom: ArcadeROM) -> Iterable[tuple[str, Callable[[], ROBinaryFile]]]:
+        for name in rom.directory_entries:
+            yield name, BytesIO
+        for name, part in rom.items():
+            assert isinstance(part, _SetFile)
+            yield name, part.open
 
     @property
     def value(self: Self) -> str:

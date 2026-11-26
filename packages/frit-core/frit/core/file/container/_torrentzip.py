@@ -40,17 +40,20 @@ import struct
 from dataclasses import dataclass
 from functools import cache
 from typing import TYPE_CHECKING, Final, Protocol, Self
-lazy import os
 lazy import zlib
+
+lazy from concurrent.futures import ThreadPoolExecutor
+lazy from itertools import batched
+lazy from threading import Lock
 
 lazy from ..tempfile import SpooledCompressedTempFile
 lazy from ...threads import get_max_threads, reserve_threads
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterable
     from pathlib import Path
 
-    from ...types.file import ROBinary, WRBinary
+    from ...types.file import ROBinary, ROBinaryFile, WRBinary
 
 _LOGGER: Final = logging.getLogger(__name__)
 
@@ -86,6 +89,8 @@ _DEFLATE_LEVEL: Final = 9
 _ZSTD_LEVEL: Final = 19
 # The output of zstd in its multithreaded mode does not depend on the number of workers, which only bounds the memory and processor time used.
 _ZSTD_MAX_WORKERS: Final = 4
+_DEFLATE_MAX_THREADS: Final = 8
+_DEFLATE_MIN_PARALLEL_SIZE: Final = 0x4000
 _CHUNK_SIZE: Final = 0x10_0000
 
 
@@ -221,7 +226,7 @@ class _Entry:
     crc: int
     size: int
     compressed_size: int
-    spool_offset: int
+    spans: tuple[tuple[int, int], ...]
 
 
 def _mask_32(value: int) -> int:
@@ -266,7 +271,10 @@ class TorrentZipWriter:
        written out by close().
 
        If adding a member fails, the writer is marked as failed, and close()
-       only closes the target file, which the caller is expected to remove.'''
+       only closes the target file, which the caller is expected to remove.
+
+       Callers MUST NOT use the same writer concurrently. add_files()
+       coordinates its own compression threads and serializes spool writes.'''
     __slots__ = (
         '__closed',
         '__compressor',
@@ -274,6 +282,7 @@ class TorrentZipWriter:
         '__failed',
         '__file',
         '__spool',
+        '__spool_lock',
         '__variant',
     )
 
@@ -285,37 +294,126 @@ class TorrentZipWriter:
         self.__failed = False
         self.__file = path.open('xb')
         self.__spool = SpooledCompressedTempFile()
+        self.__spool_lock = Lock()
 
     def add(self: Self, name: str, source: ROBinary) -> None:
         '''Compress the data of a member from a binary stream into the spool file.
 
            Raises ValueError for empty or duplicate names and for directory
            members with contents.'''
-        if self.__closed:
-            raise ValueError('Cannot add members to a closed archive')
-
+        self.__check_open()
         try:
-            self.__add(name.replace('\\', '/'), source)
+            name = self.__check_name(name)
+            self.__entries[name] = self.__compress(name, source)
         except BaseException:
             self.__failed = True
             raise
 
-    def __add(self: Self, name: str, source: ROBinary) -> None:
+    def add_files(
+        self: Self,
+        members: Iterable[tuple[str, Callable[[], ROBinaryFile]]],
+        *,
+        progress: Callable[[int], None] | None = None,
+    ) -> None:
+        '''Add members from independent streams opened and closed by the writer.
+
+           TorrentZip can compress several members at once, using at most
+           eight threads including the caller. Openers may run concurrently.
+           Progress is reported on the calling thread.'''
+        self.__check_open()
+        try:
+            if self.__variant.zstd:
+                self.__add_serial(members, progress)
+                return
+
+            with reserve_threads(_DEFLATE_MAX_THREADS - 1) as reservation:
+                if reservation.count:
+                    self.__add_parallel(members, reservation.count, progress)
+                else:
+                    self.__add_serial(members, progress)
+        except BaseException:
+            self.__failed = True
+            raise
+
+    def __check_open(self: Self) -> None:
+        if self.__closed:
+            raise ValueError('Cannot add members to a closed archive')
+
+    def __check_name(self: Self, name: str) -> str:
+        name = name.replace('\\', '/')
         if not name.strip('/'):
             raise ValueError(f'Invalid archive member name {name!r}')
-
         if name in self.__entries:
             raise ValueError(f'Duplicate archive member {name!r}')
+        return name
 
+    def __add_serial(
+        self: Self,
+        members: Iterable[tuple[str, Callable[[], ROBinaryFile]]],
+        progress: Callable[[int], None] | None,
+    ) -> int:
+        size = 0
+        for name, opener in members:
+            name = self.__check_name(name)
+            entry = self.__compress_file(name, opener, progress)
+            self.__entries[name] = entry
+            size += entry.size
+        return size
+
+    def __add_parallel(
+        self: Self,
+        members: Iterable[tuple[str, Callable[[], ROBinaryFile]]],
+        workers: int,
+        progress: Callable[[int], None] | None,
+    ) -> None:
+        parallel = True
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            for batch in batched(members, workers + 1):
+                # Scheduling can dominate compression for tiny members. Use the previous batch to choose how to run this one.
+                minimum_size = len(batch) * _DEFLATE_MIN_PARALLEL_SIZE
+                if not parallel:
+                    parallel = self.__add_serial(batch, progress) >= minimum_size
+                    continue
+
+                jobs: dict[str, Callable[[], ROBinaryFile]] = {}
+                for name, opener in batch:
+                    name = self.__check_name(name)
+                    if name in jobs:
+                        raise ValueError(f'Duplicate archive member {name!r}')
+                    jobs[name] = opener
+
+                pending = iter(jobs.items())
+                first, opener = next(pending)
+                futures = tuple(pool.submit(self.__compress_file, name, open_member) for name, open_member in pending)
+                entry = self.__compress_file(first, opener, progress)
+                self.__entries[first] = entry
+                size = entry.size
+                for future in futures:
+                    entry = future.result()
+                    self.__entries[entry.name] = entry
+                    size += entry.size
+                    if progress is not None and entry.size:
+                        progress(entry.size)
+                parallel = size >= minimum_size
+
+    def __compress_file(
+        self: Self, name: str, opener: Callable[[], ROBinaryFile], progress: Callable[[int], None] | None = None,
+    ) -> _Entry:
+        with opener() as source:
+            return self.__compress(name, source, progress)
+
+    def __compress(self: Self, name: str, source: ROBinary, progress: Callable[[int], None] | None = None) -> _Entry:
         directory = name.endswith('/')
-        offset = self.__spool.seek(0, os.SEEK_END)
         crc = 0
         size = 0
+        spans: list[tuple[int, int]] = []
         # Empty RVZSTD members are stored, so their compressor is only created once there is data.
         compressor = None if self.__variant.zstd else self.__compressor()
 
         try:
             while chunk := source.read(_CHUNK_SIZE):
+                if progress is not None:
+                    progress(len(chunk))
                 if directory:
                     raise ValueError(f'Directory member {name!r} has contents')
 
@@ -326,24 +424,40 @@ class TorrentZipWriter:
                 if compressor is None:
                     compressor = self.__compressor()
 
-                self.__spool.write(compressor.compress(chunk))
+                self.__append(compressor.compress(chunk), spans)
 
             if compressor is not None:
-                self.__spool.write(compressor.finish())
+                self.__append(compressor.finish(), spans)
         finally:
             if compressor is not None:
                 compressor.close()
 
         encoded, utf8 = _encode_name(name)
-        self.__entries[name] = _Entry(
+        return _Entry(
             name=name,
             encoded=encoded,
             utf8=utf8,
             crc=crc,
             size=size,
-            compressed_size=self.__spool.tell() - offset,
-            spool_offset=offset,
+            compressed_size=sum(length for _, length in spans),
+            spans=tuple(spans),
         )
+
+    def __append(self: Self, data: bytes, spans: list[tuple[int, int]]) -> None:
+        if not data:
+            return
+
+        # Compression runs independently. Only the append and its offset must be serialized.
+        with self.__spool_lock:
+            offset = self.__spool.tell()
+            self.__spool.write(data)
+
+        if spans:
+            start, previous_length = spans[-1]
+            if start + previous_length == offset:
+                spans[-1] = (start, previous_length + len(data))
+                return
+        spans.append((offset, len(data)))
 
     def close(self: Self) -> None:
         '''Write out the archive, unless adding a member failed, and close the target file.'''
@@ -381,17 +495,17 @@ class TorrentZipWriter:
         self.__file.write(self.__end(central, position, len(entries)))
 
     def __copy_data(self: Self, entry: _Entry, target: WRBinary) -> None:
-        self.__spool.seek(entry.spool_offset)
-        remaining = entry.compressed_size
+        for offset, remaining in entry.spans:
+            self.__spool.seek(offset)
 
-        while remaining:
-            chunk = self.__spool.read(min(remaining, _CHUNK_SIZE))
+            while remaining:
+                chunk = self.__spool.read(min(remaining, _CHUNK_SIZE))
 
-            if not chunk:
-                raise OSError('Spooled archive member data is truncated')
+                if not chunk:
+                    raise OSError('Spooled archive member data is truncated')
 
-            target.write(chunk)
-            remaining -= len(chunk)
+                target.write(chunk)
+                remaining -= len(chunk)
 
     def __version_method(self: Self, entry: _Entry) -> tuple[int, int]:
         '''Return the version needed to extract a member, without regard for Zip64, and its compression method.'''

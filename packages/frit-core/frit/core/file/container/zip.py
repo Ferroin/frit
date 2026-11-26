@@ -31,11 +31,11 @@ lazy from ...rom.hash import CRC32, ContainerHash, update_hashes
 lazy from ...util import copy_file_data
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Collection, Mapping, Sequence
+    from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
     from pathlib import Path
     from typing import IO, Literal
 
-    from ..node import CreateFlagValue
+    from ..node import CreateFlagValue, CreateProgress
     from ...types.file import ROBinary, ROBinaryFile
 
 
@@ -162,6 +162,18 @@ class Zip(
                 return zipfile.ZipFile(path, mode='x', compression=zipfile.ZIP_DEFLATED)
             case _:
                 raise RuntimeError
+
+    @classmethod
+    def _write_members(
+        cls: type[Zip],
+        archive: zipfile.ZipFile | TorrentZipWriter,
+        members: Iterable[tuple[str, Callable[[], ROBinaryFile]]],
+        progress: CreateProgress | None,
+    ) -> None:
+        if isinstance(archive, TorrentZipWriter):
+            archive.add_files(members, progress=progress)
+        else:
+            super()._write_members(archive, members, progress)
 
     @classmethod
     def _new_member(cls: type[Zip], archive: zipfile.ZipFile | TorrentZipWriter, name: str, source: ROBinary) -> None:

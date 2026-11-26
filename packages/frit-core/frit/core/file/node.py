@@ -14,7 +14,8 @@ import logging
 from abc import ABC, abstractmethod
 from contextvars import ContextVar
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, ClassVar, Final, Literal, Self, TypeVar, cast, overload
+from functools import partial
+from typing import TYPE_CHECKING, Any, ClassVar, Final, Literal, Protocol, Self, TypeVar, cast, overload
 lazy import errno
 lazy import os.path
 lazy import weakref
@@ -416,10 +417,11 @@ def observe_creation(progress: CreateProgress) -> Generator[None, None, None]:
 
        While the context is active, `progress` is called by
        `WritableArchive.create()` and `WritableCompressedFile.create()`
-       with the number of uncompressed bytes read from the source since
-       the previous call, as the data is added to the container. Data a
-       format reads from the source more than once is counted each time
-       it is read. `progress` is called on the thread doing the creation.'''
+       with increments in the number of uncompressed bytes read from the
+       source. Data a format reads more than once is counted each time it
+       is read. When members are compressed concurrently, their reads may
+       be reported together at completion. `progress` is called on the
+       thread doing the creation.'''
     token = _CREATE_PROGRESS.set(progress)
     try:
         yield
@@ -907,7 +909,14 @@ class Archive(
         return tuple(get_node(x, skip_container_formats=self.skip_container_formats) for x in paths)
 
 
-class WritableArchive[AT](
+class _ArchiveWriter(Protocol):
+    '''The operation shared by all archive creation backends.'''
+    __slots__ = ()
+
+    def close(self: Self) -> None: ...
+
+
+class WritableArchive[AT: _ArchiveWriter](
     Archive, WritableContainer, ABC,
     base=True,
 ):
@@ -916,7 +925,7 @@ class WritableArchive[AT](
 
     @classmethod
     def create(
-        cls: type[WritableArchive],
+        cls: type[WritableArchive[AT]],
         source: Container | Path | Node,
         target: Path,
         flags: Mapping[str, CreateFlagValue] = frozendict(),
@@ -940,54 +949,13 @@ class WritableArchive[AT](
 
            Progress can be followed with observe_creation().
 
-           Internally this uses the _new_archive() and _new_member() methods.'''
+           Internally this uses the _new_archive() and _write_members() methods.'''
         target_path = target.resolve()
         archive = cls._new_archive(target, cls.check_flags(flags))
         completed = False
 
         try:
-            match source:
-                case Archive():
-                    for item in source.members:
-                        with source.open_member(item) as src:
-                            cls._new_member(archive, item, _observed(src))
-                case CompressedFile():
-                    with source.open('r') as src:
-                        cls._new_member(archive, source.path.stem, _observed(src))
-                case File():
-                    with source.open('r') as src:
-                        cls._new_member(archive, source.path.name, _observed(src))
-                case Directory():
-                    for p in source.path.rglob('*'):
-                        if not p.is_file() or p.resolve() == target_path:
-                            continue
-
-                        with p.open('rb') as src:
-                            cls._new_member(
-                                archive,
-                                str(p.relative_to(source.path)),
-                                _observed(src),
-                            )
-                case Path():
-                    if source.is_file():
-                        with source.open('rb') as src:
-                            cls._new_member(archive, source.name, _observed(src))
-                    elif source.is_dir():
-                        for p in source.rglob('*'):
-                            if not p.is_file() or p.resolve() == target_path:
-                                continue
-
-                            with p.open('rb') as src:
-                                cls._new_member(
-                                    archive,
-                                    str(p.relative_to(source)),
-                                    _observed(src),
-                                )
-                    else:
-                        raise ValueError('Specified path is not a regular file or directory.')
-                case _:
-                    raise ValueError('Unsupported source for creating an archive.')
-
+            cls._write_members(archive, cls._source_members(source, target_path), _CREATE_PROGRESS.get())
             archive.close()
             completed = True
         finally:
@@ -1001,6 +969,51 @@ class WritableArchive[AT](
                 target.unlink(missing_ok=True)
 
         return get_node(target, cls)
+
+    @staticmethod
+    def _source_members(source: Container | Path | Node, target: Path) -> Iterable[tuple[str, Callable[[], ROBinaryFile]]]:
+        '''Enumerate member names and openers, excluding the output archive.'''
+        def open_file(path: Path) -> ROBinaryFile:
+            return path.open('rb')
+
+        match source:
+            case Archive():
+                for item in source.members:
+                    yield item, partial(source.open_member, item)
+                return
+            case CompressedFile():
+                yield source.path.stem, partial(source.open, 'r')
+                return
+            case File():
+                yield source.path.name, partial(source.open, 'r')
+                return
+            case Directory():
+                directory = source.path
+            case Path():
+                if source.is_file():
+                    yield source.name, partial(open_file, source)
+                    return
+                if not source.is_dir():
+                    raise ValueError('Specified path is not a regular file or directory.')
+                directory = source
+            case _:
+                raise ValueError('Unsupported source for creating an archive.')
+
+        for path in directory.rglob('*'):
+            if path.is_file() and path.resolve() != target:
+                yield str(path.relative_to(directory)), partial(open_file, path)
+
+    @classmethod
+    def _write_members(
+        cls: type[WritableArchive[AT]],
+        archive: AT,
+        members: Iterable[tuple[str, Callable[[], ROBinaryFile]]],
+        progress: CreateProgress | None,
+    ) -> None:
+        '''Write members, using _new_member() for each in the default implementation.'''
+        for name, opener in members:
+            with opener() as source:
+                cls._new_member(archive, name, source if progress is None else _ObservedSource(source, progress))
 
     @classmethod
     @abstractmethod
@@ -1018,19 +1031,16 @@ class WritableArchive[AT](
            raise an exception without modifying that file, as create()
            removes the target if adding members to the archive fails.
 
-           This should return a reference to the archive, which will be
-           passed to the _new_member() method for each file being added
-           to the archive, and then have its close() method called
-           once all files have been added.'''
+           This should return a reference to the archive to pass to
+           _write_members() and close() once all files have been added.'''
 
     @classmethod
     @abstractmethod
     def _new_member(cls: type[WritableArchive], archive: AT, name: str, source: ROBinary) -> None:
         '''Add the contents of a source stream to the archive with the given member name.
 
-           The create() method will call this method once for each file
-           being added to the archive, and will pass the archive reference
-           from _new_archive(), the name to use for the archive member,
+           The default _write_members() method calls this once per file,
+           passing the archive reference from _new_archive(), the member name,
            and a read-only file-like object which contains the file data
            for the new member.'''
 

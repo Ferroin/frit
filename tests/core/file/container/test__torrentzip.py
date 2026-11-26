@@ -14,6 +14,7 @@
    it.'''
 
 from dataclasses import dataclass
+from functools import partial
 from typing import TYPE_CHECKING, Final, Self
 lazy import random
 lazy import struct
@@ -22,6 +23,7 @@ lazy import zlib
 
 lazy from compression import zstd
 lazy from io import BytesIO
+lazy from threading import Barrier, get_ident
 lazy from zipfile import ZipFile
 
 import pytest
@@ -31,10 +33,15 @@ from tests.helpers import requires_native
 lazy import frit.core.file.container._torrentzip as torrentzip
 
 lazy from frit.core.file.container.zip import Zip
+lazy from frit.core.file.node import observe_creation
+lazy from frit.core.file.tempfile import SpooledCompressedTempFile
+lazy from frit.core.threads import reserve_threads, set_max_threads
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Iterable
     from pathlib import Path
+
+    from frit.core.types.file import ROBinaryFile
 
 LIMIT_32: Final = 0xFFFF_FFFF
 LIMIT_16: Final = 0xFFFF
@@ -536,6 +543,115 @@ def test_zip_create(kind: str, tmp_path: Path) -> None:
 
     for member, (name, contents) in zip(members, (('a.bin', b'first'), ('B.bin', b'second'), ('sub/c.bin', b''))):
         check_member(member, kind, name, contents)
+
+
+@requires_native('zip')
+def test_zip_create_parallel(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Parallel members MUST share the thread budget, preserve bytes, and report progress on the caller.'''
+    source_path = tmp_path / 'source.zip'
+    serial_path = tmp_path / 'serial.zip'
+    parallel_path = tmp_path / 'parallel.zip'
+    names = ('Z.bin', 'dir/first.bin', 'dir/Last.bin')
+    random_bytes = random.Random(0)
+    contents = {name: random_bytes.randbytes(0x10000) for name in names}
+    with ZipFile(source_path, 'w') as source:
+        for name, data in contents.items():
+            source.writestr(name, data)
+
+    monkeypatch.setattr(torrentzip, '_CHUNK_SIZE', 0x1000)
+    monkeypatch.setattr(torrentzip, 'SpooledCompressedTempFile', lambda: SpooledCompressedTempFile(max_size=0x2000))
+    source_node = Zip(source_path)
+    set_max_threads(4)
+    try:
+        with reserve_threads(3):
+            Zip.create(source_node, serial_path)
+
+        barrier = Barrier(len(names), timeout=5)
+
+        class ReadTogether(BytesIO):
+            __slots__ = ('name',)
+
+            def read(self: Self, size: int | None = -1, /) -> bytes:
+                barrier.wait()
+                return super().read(size)
+
+        def open_member(self: Zip, name: str) -> ReadTogether:
+            stream = ReadTogether(contents[name])
+            stream.name = name
+            return stream
+
+        reported: list[int] = []
+        caller = get_ident()
+
+        def report(count: int) -> None:
+            assert get_ident() == caller
+            reported.append(count)
+
+        monkeypatch.setattr(Zip, 'open_member', open_member)
+        with reserve_threads(1), observe_creation(report):
+            Zip.create(source_node, parallel_path)
+
+        assert sum(reported) == sum(map(len, contents.values()))
+        assert parallel_path.read_bytes() == serial_path.read_bytes()
+    finally:
+        set_max_threads(None)
+
+
+@requires_native('zip')
+def test_parallel_threshold(tmp_path: Path) -> None:
+    '''Tiny batches MUST run on the caller after sampling, and large batches MUST resume parallel compression.'''
+    caller = get_ident()
+
+    def open_member(size: int, *, worker: bool = False) -> BytesIO:
+        assert (get_ident() != caller) == worker
+        return BytesIO(b'a' * size)
+
+    members = (
+        ('first', partial(open_member, 1)),
+        ('second', partial(open_member, 1, worker=True)),
+        ('third', partial(open_member, 0x1_0000)),
+        ('fourth', partial(open_member, 0x1_0000)),
+        ('fifth', partial(open_member, 1)),
+        ('sixth', partial(open_member, 1, worker=True)),
+    )
+    writer = TorrentZipWriter(tmp_path / 'test.zip', TORRENTZIP)
+    set_max_threads(2)
+    try:
+        writer.add_files(members)
+    finally:
+        set_max_threads(None)
+        writer.close()
+
+    assert len(parse((tmp_path / 'test.zip').read_bytes(), 'torrentzip')) == len(members)
+
+
+@requires_native('zip')
+def test_zip_create_worker_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A worker error MUST clean up the target and return its thread reservation.'''
+    source_path = tmp_path / 'source.zip'
+    target = tmp_path / 'target.zip'
+    with ZipFile(source_path, 'w') as source:
+        source.writestr('caller.bin', b'caller')
+        source.writestr('worker.bin', b'worker')
+    original = Zip.open_member
+    caller = get_ident()
+
+    def failed_open(self: Zip, name: str) -> ROBinaryFile:
+        if name == 'worker.bin':
+            assert get_ident() != caller
+            raise OSError('simulated worker failure')
+        return original(self, name)
+
+    monkeypatch.setattr(Zip, 'open_member', failed_open)
+    set_max_threads(2)
+    try:
+        with pytest.raises(OSError, match='simulated worker failure'):
+            Zip.create(Zip(source_path), target)
+        assert not target.exists()
+        with reserve_threads(1) as reservation:
+            assert reservation.count == 1
+    finally:
+        set_max_threads(None)
 
 
 @requires_native('zip')

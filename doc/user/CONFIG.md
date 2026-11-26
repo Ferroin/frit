@@ -103,9 +103,9 @@ Limits on the threads and processes FRIT uses to process data in parallel. Both 
 selects a default derived from the number of CPUs FRIT may run on, or any nonnegative integer, including values outside
 of the range of those defaults.
 
-- `concurrency.readers`: the largest number of threads used for parallel read and hashing operations, such as
-  decompressing CHD hunks and computing several ROM digests in one pass, counting the thread that started them. The
-  default is half the number of CPUs, but at least `2` and at most `8`. `0` and `1` both keep this work on the thread
+- `concurrency.readers`: the largest number of threads used for operations such as decompressing CHD hunks, computing
+  several ROM digests in one pass, and compressing TorrentZip members, counting the thread that started the operation.
+  The default is half the number of CPUs, but at least `2` and at most `8`. `0` and `1` both keep this work on the thread
   that started it. When several operations run at once in one process, such as concurrent MCP tool calls handled in that
   process, they share the threads beyond their own. Together they use at most one less than this many threads in
   addition to the threads running them. Operations started while the others hold all of these threads run on their
