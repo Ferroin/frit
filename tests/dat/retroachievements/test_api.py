@@ -8,6 +8,8 @@
    `API_GetGameHashes.php` (https://api-docs.retroachievements.org/).'''
 
 from typing import TYPE_CHECKING
+lazy import logging
+
 lazy from types import SimpleNamespace
 
 import pytest
@@ -261,6 +263,7 @@ def test_connection_retries(
 ))
 def test_live_429_retry(
     header: str, starts: tuple[float, ...], api_key: str, http_server: HTTPServerStub, clock: _Clock, monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     '''Live requests MUST honor Retry-After and pace each retry through the same limiter.'''
     http_server.responses[:] = [(429, {'Retry-After': header}, b''), (429, {'Retry-After': header}, b''), (200, {}, b'[]')]
@@ -269,6 +272,7 @@ def test_live_429_retry(
 
     assert lookup.client(api_key).consoles() == ()
     assert tuple(clock.starts) == starts
+    assert caplog.record_tuples == [(api.__name__, logging.WARNING, 'RetroAchievements returned HTTP status 429 Too Many Requests')] * 2
 
 
 @pytest.mark.parametrize('limited', (False, True))

@@ -7,6 +7,7 @@
 
 from typing import TYPE_CHECKING
 lazy import json
+lazy import logging
 
 lazy from compression import zstd
 lazy from datetime import UTC, datetime, timedelta, timezone
@@ -586,7 +587,9 @@ def test_prepare_dump_resumes_pipelined_hash_requests(
     assert [game.hashes[0].name for game in read_snapshot(paths[0]).games] == [f'Fetched {i}' for i in range(1, 5)]
 
 
-def test_prepare_dump_retries_rate_limited_game_list(api_key: str, fake_api: FakeAPI, clock: _Clock, tmp_path: Path) -> None:
+def test_prepare_dump_retries_rate_limited_game_list(
+    api_key: str, fake_api: FakeAPI, clock: _Clock, tmp_path: Path, caplog: pytest.LogCaptureFixture,
+) -> None:
     '''A dump MUST retry rate-limited API requests before recording the response and publishing its snapshot.'''
     _api(fake_api)
     attempts = []
@@ -602,6 +605,7 @@ def test_prepare_dump_retries_rate_limited_game_list(api_key: str, fake_api: Fak
     paths = prepare_dump(client, tmp_path, consoles=(11,), concurrency=1)
 
     assert attempts == [0.25, 2.25]
+    assert caplog.record_tuples == [(api.__name__, logging.WARNING, 'RetroAchievements returned HTTP status 429 Too Many Requests')]
     assert read_snapshot(paths[0]).console == CONSOLE
 
 

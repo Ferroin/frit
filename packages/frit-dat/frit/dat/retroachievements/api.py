@@ -404,7 +404,8 @@ class RetroAchievementsClient:
         return client
 
     def __retry_delay(self: Self, exc: _RateLimited, attempt: int) -> float:
-        '''Defer the limiters after a rate-limited attempt, returning the delay, or raise `exc` if no retries are left.'''
+        '''Log the rate limit and defer the limiters, returning the delay or raising `exc` if no retries are left.'''
+        _LOGGER.warning(str(exc))
         delay = _retry_delay(exc.retry_after, attempt)
         for limiter in self.__limiters:
             limiter._defer(delay)
