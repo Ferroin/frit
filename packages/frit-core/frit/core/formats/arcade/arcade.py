@@ -37,6 +37,8 @@ if TYPE_CHECKING:
 _SOCKET: Final = re.compile(r'.+\.((?:u|ic)[0-9]+|[a-z][0-9]{1,2}|[0-9]{1,2}[a-z])')
 _BANK: Final = re.compile(r'(.*[^0-9])([0-9]+)\.(bin|rom)')
 _ROLE: Final = re.compile(r'(.+)[._-]([pcmsv])([0-9]+)[a-z0-9]*\.\2\3')
+# Files of the Neo Geo system BIOS that MAME and FinalBurn Neo merge into every set using it.
+_NEOGEO_BIOS: Final = frozenset(('000-lo.lo', 'sfix.sfix', 'sm1.sm1'))
 _SUBSYSTEMS: Final = frozenset((
     'nes', 'fds', 'sms', 'msx', 'ngp', 'pce', 'chf', 'sgx', 'tg16', 'msx1', 'neocd', 'coleco', 'sg1000', 'genesis',
     'gamegear', 'megadriv', 'pcengine', 'channelf', 'spectrum', 'megadrive', 'supergrafx', 'zxspectrum', 'mastersystem', 'colecovision',
@@ -47,9 +49,12 @@ def _classify(names: Iterable[str]) -> tuple[FormatMatch, str]:
     sockets: defaultdict[str, set[str]] = defaultdict(set)
     banks: defaultdict[tuple[str, str, str], set[int]] = defaultdict(set)
     roles: defaultdict[tuple[str, str], set[str]] = defaultdict(set)
+    bios: defaultdict[str, set[str]] = defaultdict(set)
     for member in names:
         parent, _, name = member.rpartition('/')
         name = name.lower()
+        if name in _NEOGEO_BIOS:
+            bios[parent].add(name)
         if match := _ROLE.fullmatch(name):
             roles[parent, match[1]].add(match[2])
         if match := _SOCKET.fullmatch(name):
@@ -59,7 +64,7 @@ def _classify(names: Iterable[str]) -> tuple[FormatMatch, str]:
             if len(digits) <= 18:
                 banks[parent, match[1], match[3]].add(int(digits))
 
-    if any({'p', 'c'} <= group and group & {'m', 's', 'v'} for group in roles.values()):
+    if any({'p', 'c'} <= group and group & {'m', 's', 'v'} for group in roles.values()) or _NEOGEO_BIOS in bios.values():
         return FormatMatch.HEURISTIC_MATCH, 'SNK Neo Geo'
     if any(len(group) >= 3 for group in sockets.values()):
         return FormatMatch.HEURISTIC_MATCH, Platform.ARCADE

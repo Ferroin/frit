@@ -55,6 +55,31 @@ def test_archive_parts(tmp_path: Path) -> None:
     assert rom.hashes['retroachievements_hash'] == hashlib.md5(b'Test', usedforsecurity=False).hexdigest()
 
 
+@pytest.mark.parametrize('names', (
+    ('000-lo.lo', 'sfix.sfix', 'sm1.sm1', 'game-p1.bin', 'game-c1.bin', 'bios.rom'),
+    ('000-lo.lo', 'SFIX.SFIX', 'sm1.sm1', 'bios.rom'),
+))
+def test_neo_geo_bios_files(tmp_path: Path, names: tuple[str, ...]) -> None:
+    '''A set holding the merged Neo Geo BIOS files MUST be a Neo Geo set, even if no chip names match their roles.
+
+       It MUST also outrank formats matching a single member by its extension, such as a 128 KiB `.rom` file.'''
+    path = tmp_path / 'Test.zip'
+    with zipfile.ZipFile(path, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
+        for name in names:
+            archive.writestr(name, bytes(0x2_0000))
+    assert FORMAT_REGISTRY.detect_format(path) == [(ArcadeROM, FormatMatch.HEURISTIC_MATCH)]
+    assert ArcadeROM(path).info['platform'] == 'SNK Neo Geo'
+
+
+def test_neo_geo_bios_files_split(tmp_path: Path) -> None:
+    '''The Neo Geo BIOS files MUST all be in one directory to identify a Neo Geo set.'''
+    for name in ('a/000-lo.lo', 'a/sfix.sfix', 'b/sm1.sm1'):
+        path = tmp_path / name
+        path.parent.mkdir(exist_ok=True)
+        path.touch()
+    assert FORMAT_REGISTRY.match(ArcadeROM, tmp_path) == FormatMatch.NO_MATCH
+
+
 def test_hash_scopes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     directory = tmp_path / 'board'
     directory.mkdir()

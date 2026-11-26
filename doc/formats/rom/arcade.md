@@ -19,5 +19,6 @@ These formats are provided by the `frit.core.formats` [plugin module](../../user
 Three different socket positions within one directory indicate an arcade set. A directory holding nothing but a single
 subdirectory is checked by the files of that subdirectory. Three consecutively numbered banks with a
 common prefix and a `.bin` or `.rom` extension give a possible match. A shared prefix and matching Neo Geo program,
-graphics, and sound or fixed-layer chip roles identify the Neo Geo family. Each file is available as a separate part
+graphics, and sound or fixed-layer chip roles identify the Neo Geo family, as do the `000-lo.lo`, `sfix.sfix`, and
+`sm1.sm1` Neo Geo BIOS files within one directory. Each file is available as a separate part
 under its relative path. Information includes the file count, sizes, and per-file hashes.
