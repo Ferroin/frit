@@ -5,6 +5,7 @@
 
 from typing import TYPE_CHECKING, cast
 lazy from io import BytesIO
+lazy from types import SimpleNamespace
 
 import pytest
 
@@ -114,3 +115,59 @@ def test_convert_flags(source_file: Path, tmp_path: Path) -> None:
     result = CliRunner().invoke(create_module.convert, ('--flag', 'ips32', 'ips', str(source_file), str(ups), str(output)))
     assert result.exit_code == 0, result.output
     assert output.read_bytes().startswith(b'IPS32')
+
+
+@pytest.mark.parametrize('terminal', (False, True))
+def test_create_progress(terminal: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Creation MUST show how far into the target the generated patch reaches, on a terminal only.'''
+    from click import unstyle
+    from click.testing import _NamedTextIOWrapper
+
+    monkeypatch.setattr(_NamedTextIOWrapper, 'isatty', lambda self: terminal)
+    monkeypatch.setenv('TERM', 'xterm')
+    monkeypatch.setenv('COLUMNS', '100')
+    monkeypatch.setenv('TTY_COMPATIBLE', '1')
+    monkeypatch.setenv('TTY_INTERACTIVE', '1')
+    source = tmp_path / 'source.bin'
+    source.write_bytes(b'abcdef')
+    target = tmp_path / 'target.bin'
+    target.write_bytes(b'abXYef')
+    output = tmp_path / 'out.ips'
+    result = CliRunner().invoke(create_module.create, ('ips', str(source), str(target), str(output)))
+    assert result.exit_code == 0, result.output
+    assert ('6/6 bytes' in unstyle(result.stderr)) is terminal
+    assert ('Generating Patch' in result.stderr) is terminal
+
+
+def test_generate_progress_furthest(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The bar MUST track the furthest position reported, clamped to the total.'''
+    from frit.core.file.patch import report_generated
+    from frit.frontend.cli.util import OutputFormat
+
+    updates: list[int] = []
+
+    class _Display:
+        def __enter__(self: _Display) -> _Display:
+            return self
+
+        def __exit__(self: _Display, *args: object) -> None:
+            pass
+
+        def add_task(self: _Display, description: str, total: int) -> int:
+            return 0
+
+        def refresh(self: _Display) -> None:
+            pass
+
+        def update(self: _Display, task: int, completed: int, refresh: bool) -> None:
+            updates.append(completed)
+
+    monkeypatch.setattr(create_module, 'get_output_format', lambda: OutputFormat.HUMAN)
+    monkeypatch.setattr(create_module, 'make_progress', lambda *args: _Display())
+    monkeypatch.setattr(create_module.sys, 'stderr', SimpleNamespace(isatty=lambda: True))
+
+    with create_module._generate_progress(10):
+        for position in (4, 2, 4, 20):
+            report_generated(position)
+
+    assert updates == [4, 10, 10]

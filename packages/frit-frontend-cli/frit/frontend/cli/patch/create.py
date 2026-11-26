@@ -3,14 +3,54 @@
 
 '''Patch creation commands for frit.'''
 
+import sys
+
+from contextlib import contextmanager
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import click
 
-lazy from frit.core.util import write_all
+lazy from rich.progress import DownloadColumn
+
+lazy from frit.core.file.patch import observe_generation
+lazy from frit.core.util import file_size, write_all
 
 from .util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE, get_creatable_patch, get_patch, parse_generate_flags
-lazy from ..util import new_output, processing_status
+lazy from ..util import OutputFormat, get_output_format, make_progress, new_output, processing_status
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+
+
+@contextmanager
+def _generate_progress(total: int) -> Iterator[None]:
+    '''Show how far into the target the generated patch data reaches, on stderr for human output on a terminal.
+
+       Generators report positions through `observe_generation()`; the bar
+       shows the furthest one reported so far, out of `total`.'''
+    stderr = sys.stderr
+    if get_output_format() is not OutputFormat.HUMAN or stderr is None or not stderr.isatty():
+        yield
+        return
+
+    with make_progress(stderr, DownloadColumn()) as display:
+        task = display.add_task('Generating Patch', total=total)
+        display.refresh()
+        furthest = 0
+
+        def update(position: int) -> None:
+            nonlocal furthest
+            position = min(position, total)
+            if position > furthest:
+                furthest = position
+                display.update(task, completed=position, refresh=True)
+
+        with observe_generation(update):
+            yield
+
+        # Generators are not required to report the end of the target.
+        display.update(task, completed=total, refresh=True)
 
 
 @click.command('create')
@@ -63,16 +103,20 @@ def create(
        Generation flags for the format may be set with --flag. Choosing the xdelta3 alias of
        the VCDIFF format sets its xdelta3 flag unless that flag is given explicitly.
 
+       For human output on a terminal, a progress bar on standard error
+       shows how far into OUTPUTFILE the patch data generated so far
+       reaches.
+
        For a list of supported patch formats, run `frit patch format list`.'''
     cls = get_creatable_patch(ctx, fmt)
     options = parse_generate_flags(cls, fmt, flags)
 
-    with processing_status('Generating Patch'):
-        with inputfile.open('rb') as f1, outputfile.open('rb') as f2:
+    with inputfile.open('rb') as f1, outputfile.open('rb') as f2:
+        with _generate_progress(file_size(f2)):
             data = cls.generate(f1, f2, options)
 
-        with new_output(patchfile) as output:
-            write_all(output, data)
+    with processing_status('Writing Patch'), new_output(patchfile) as output:
+        write_all(output, data)
 
 
 @click.command('convert')
