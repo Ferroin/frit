@@ -715,8 +715,17 @@ def test_eviction_deferred_while_datcache_reader_alive(test_format: type[FileDat
     assert _pending(cache_dir) == []
 
 
-def test_readers_share_directory_lock(test_format: type[FileDatabase], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    '''Databases opened from one cache directory MUST share one file lock in a process, held until the last is gone.'''
+def _lease_files(cache_dir: Path) -> list[str]:
+    directory = cache_dir / 'readers'
+    return sorted(p.name for p in directory.iterdir()) if directory.exists() else []
+
+
+def _leased_dirs(cache_dir: Path) -> list[list[str]]:
+    return [json.loads((cache_dir / 'readers' / name).read_text())['dirs'] for name in _lease_files(cache_dir) if name.endswith('.json')]
+
+
+def test_readers_share_lease(test_format: type[FileDatabase], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Databases opened from a cache MUST be recorded in one lease of the process, kept until the last of them is gone.'''
     import gc
 
     from frit.core.filelock import FileLock
@@ -731,88 +740,375 @@ def test_readers_share_directory_lock(test_format: type[FileDatabase], tmp_path:
             return super().acquire(blocking=blocking)
 
     cache_dir = tmp_path / 'cache'
-    cache = DiskCache(cache_dir, max_entries=1)
-    dat_a = _write(tmp_path / 'a.testdb', 'A', 'Game A')
-    cache.put(test_format(dat_a))
+    cache = DiskCache(cache_dir, max_entries=2)
+    dats = [_write(tmp_path / f'{n}.testdb', str(n), f'Game {n}') for n in range(4)]
+
+    for dat in dats[:2]:
+        cache.put(test_format(dat))
+
     monkeypatch.setattr(diskcache, 'FileLock', CountingLock)
-    readers = [cache.load(dat_a, test_format), *cache.load_cached(((dat_a, test_format), (dat_a, test_format))).values()]
+    readers = [cache.load(dats[0], test_format), *cache.load_cached(((dats[0], test_format), (dats[1], test_format))).values()]
     assert all(isinstance(reader, DATCache) for reader in readers)
-    entry_dir = readers[0].path.parent
-    lock_path = entry_dir.with_name(f'{entry_dir.name}{DIR_LOCK_SUFFIX}')
-    assert acquired.count(lock_path) == 1
-    assert diskcache._SharedReader.held(lock_path) == 3
+    first, _, second = (reader.path.parent.name for reader in readers)
+    lease = [name for name in _lease_files(cache_dir) if name.endswith('.lock')]
+    assert len(lease) == 1
+    assert _lease_files(cache_dir) == sorted((lease[0], lease[0].replace('.lock', '.json')))
+    assert _leased_dirs(cache_dir) == [sorted((first, second))]
+    # Only the lease is locked, not the directories being read.
+    assert not {cache_dir / f'{name}{DIR_LOCK_SUFFIX}' for name in (first, second)} & set(acquired)
+    assert diskcache._Lease.held(cache_dir, first) == 2
+    assert diskcache._Lease.held(cache_dir, second) == 1
 
-    # The shared lock still keeps the directory from being deleted, including by this process.
-    cache.put(test_format(_write(tmp_path / 'b.testdb', 'B', 'Game B')))
-    del readers[1:]
+    # The lease keeps evicted directories from being deleted, including by this process.
+    for dat in dats[2:]:
+        cache.put(test_format(dat))
+
+    assert (cache_dir / first).exists() and (cache_dir / second).exists()
+    assert sorted(_pending(cache_dir)) == sorted((first, second))
+
+    del readers[0]
     gc.collect()
-    assert diskcache._SharedReader.held(lock_path) == 1
+    assert diskcache._Lease.held(cache_dir, first) == 1
     cache.stat()
-    assert entry_dir.exists()
+    assert (cache_dir / first).exists()
 
+    del readers[0]
+    gc.collect()
+    assert _leased_dirs(cache_dir) == [[second]]
+    cache.stat()
+    assert not (cache_dir / first).exists()
+    assert (cache_dir / second).exists()
+
+    # The lease is deleted with its last reader.
     del readers
     gc.collect()
-    assert diskcache._SharedReader.held(lock_path) == 0
+    assert _lease_files(cache_dir) == []
     cache.stat()
-    assert not entry_dir.exists()
+    assert not (cache_dir / second).exists()
+    assert _pending(cache_dir) == []
 
-    # A new reader takes the lock again.
-    dat_c = _write(tmp_path / 'c.testdb', 'C', 'Game C')
-    cache.put(test_format(dat_c))
-    reader = cache.load(dat_c, test_format)
+    # A new reader creates a new lease.
+    reader = cache.load(dats[2], test_format)
     assert isinstance(reader, DATCache)
-    assert diskcache._SharedReader.held(reader.path.parent.with_name(f'{reader.path.parent.name}{DIR_LOCK_SUFFIX}')) == 1
+    assert _leased_dirs(cache_dir) == [[reader.path.parent.name]]
 
 
-def test_shared_reader_release_once(tmp_path: Path) -> None:
-    '''Releasing a reader more than once MUST NOT release the lock held for other readers.'''
-    path = tmp_path / 'dir.lock'
-    first = diskcache._SharedReader(path)
-    second = diskcache._SharedReader(path)
+def test_reader_release_once(test_format: type[FileDatabase], tmp_path: Path) -> None:
+    '''Releasing a reader more than once MUST NOT release the directory for other readers.'''
+    cache_dir = tmp_path / 'cache'
+    cache = DiskCache(cache_dir)
+    cache.put(test_format(_write(tmp_path / 'a.testdb', 'A', 'Game A')))
+    name = _index(cache_dir)[0]['dir']
+    assert isinstance(name, str)
+    first, second = diskcache._Lease.acquire(cache_dir, (name, name))
     first.release()
     first.release()
-    assert diskcache._SharedReader.held(path) == 1
+    assert diskcache._Lease.held(cache_dir, name) == 1
+    assert _leased_dirs(cache_dir) == [[name]]
     second.release()
-    assert diskcache._SharedReader.held(path) == 0
+    assert diskcache._Lease.held(cache_dir, name) == 0
+    assert _lease_files(cache_dir) == []
+    assert diskcache._Lease.acquire(cache_dir, ()) == ()
+    # Releasing a reader of a lease that has been deleted does nothing.
+    diskcache._SharedReader(cast('diskcache._Lease', getattr(second, '_SharedReader__lease')), name).release()
+    assert _lease_files(cache_dir) == []
 
 
-def test_shared_reader_concurrent(tmp_path: Path) -> None:
-    '''Readers of one lock file created and released from several threads at once MUST leave the lock held exactly while one exists.'''
+def test_lease_per_process(test_format: type[FileDatabase], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A process MUST NOT use a lease created by its parent before fork().'''
+    cache_dir = tmp_path / 'cache'
+    DiskCache(cache_dir).put(test_format(_write(tmp_path / 'a.testdb', 'A', 'Game A')))
+    name = cast('str', _index(cache_dir)[0]['dir'])
+    (parent,) = diskcache._Lease.acquire(cache_dir, (name,))
+    pid = os.getpid()
+    monkeypatch.setattr(os, 'getpid', lambda: pid + 1)
+    assert diskcache._Lease.held(cache_dir, name) == 0
+    (child,) = diskcache._Lease.acquire(cache_dir, (name,))
+    assert len(_leased_dirs(cache_dir)) == 2
+    child.release()
+    monkeypatch.setattr(os, 'getpid', lambda: pid)
+    assert diskcache._Lease.held(cache_dir, name) == 1
+    parent.release()
+    assert _lease_files(cache_dir) == []
+
+
+def test_lease_closed_while_acquiring(test_format: type[FileDatabase], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A lease deleted by the release of its last reader while it is being added to MUST be replaced by a new one.'''
+    cache_dir = tmp_path / 'cache'
+    DiskCache(cache_dir).put(test_format(_write(tmp_path / 'a.testdb', 'A', 'Game A')))
+    name = cast('str', _index(cache_dir)[0]['dir'])
+    (old,) = diskcache._Lease.acquire(cache_dir, (name,))
+    lease = getattr(old, '_SharedReader__lease')
+    leases = cast('dict[object, object]', getattr(diskcache._Lease, '_Lease__LEASES'))
+    key = next(k for k, v in leases.items() if v is lease)
+    old.release()
+    assert key not in leases
+
+    class Stale(dict[object, object]):
+        '''Return the deleted lease once, as if it was looked up just before it was deleted.'''
+        def get(self: Stale, k: object, default: object = None) -> object:
+            if k == key and not hasattr(self, 'seen'):
+                setattr(self, 'seen', True)
+                return lease
+            return super().get(k, default)
+
+    monkeypatch.setattr(diskcache._Lease, '_Lease__LEASES', Stale())
+    (new,) = diskcache._Lease.acquire(cache_dir, (name,))
+    assert getattr(new, '_SharedReader__lease') is not lease
+    assert _leased_dirs(cache_dir) == [[name]]
+    new.release()
+    assert _lease_files(cache_dir) == []
+
+
+def test_lease_deletion_failures(test_format: type[FileDatabase], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                 caplog: pytest.LogCaptureFixture) -> None:
+    '''Failures to delete leases MUST be logged and otherwise ignored.'''
+    import logging
+
+    from pathlib import Path as RealPath
+
+    caplog.set_level(logging.DEBUG, logger='frit.dat.diskcache')
+    cache_dir = tmp_path / 'cache'
+    cache = DiskCache(cache_dir, max_entries=1)
+    cache.put(test_format(_write(tmp_path / 'a.testdb', 'A', 'Game A')))
+    name = cast('str', _index(cache_dir)[0]['dir'])
+    (reader,) = diskcache._Lease.acquire(cache_dir, (name,))
+    real = RealPath.unlink
+
+    def unlink(self: Path, missing_ok: bool = False) -> None:
+        if self.parent.name == 'readers':
+            raise PermissionError('denied')
+        real(self, missing_ok=missing_ok)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(RealPath, 'unlink', unlink)
+        reader.release()
+        assert 'Could not delete the DAT cache reader lease' in caplog.text
+        assert len(_lease_files(cache_dir)) == 2
+
+        # The lease left behind is stale, as its lock is no longer held.
+        cache.put(test_format(_write(tmp_path / 'b.testdb', 'B', 'Game B')))
+        assert 'Could not delete the stale DAT cache reader lease' in caplog.text
+        assert not (cache_dir / name).exists()
+
+    # Stale leases are deleted the next time a directory is.
+    cache.stat()
+    assert len(_lease_files(cache_dir)) == 2
+    cache.put(test_format(_write(tmp_path / 'c.testdb', 'C', 'Game C')))
+    assert _lease_files(cache_dir) == []
+
+
+def test_lease_first_add_failure(test_format: type[FileDatabase], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A new lease MUST be deleted if the first directories cannot be added to it.'''
+    cache_dir = tmp_path / 'cache'
+    DiskCache(cache_dir).put(test_format(_write(tmp_path / 'a.testdb', 'A', 'Game A')))
+    name = cast('str', _index(cache_dir)[0]['dir'])
+    real = cast('Callable[[object], None]', getattr(diskcache._Lease, '_Lease__write'))
+    calls: list[None] = []
+
+    def write(self: object) -> None:
+        calls.append(None)
+        if len(calls) > 1:
+            raise OSError('disk full')
+        real(self)
+
+    monkeypatch.setattr(diskcache._Lease, '_Lease__write', write)
+
+    with pytest.raises(OSError, match='disk full'):
+        diskcache._Lease.acquire(cache_dir, (name,))
+
+    assert diskcache._Lease.held(cache_dir, name) == 0
+    assert _lease_files(cache_dir) == []
+
+
+def test_concurrent_readers(test_format: type[FileDatabase], tmp_path: Path) -> None:
+    '''Databases opened, released, and evicted from several threads at once MUST keep exactly the directories in use.'''
+    import gc
+
     from threading import Barrier, Thread
 
-    from frit.core.filelock import FileLock
+    cache_dir = tmp_path / 'cache'
+    cache = DiskCache(cache_dir, max_entries=4)
+    dats = [_write(tmp_path / f'{n}.testdb', str(n), f'Game {n}') for n in range(4)]
 
-    path = tmp_path / 'dir.lock'
-    barrier = Barrier(8)
+    for dat in dats:
+        cache.put(test_format(dat))
+
+    keeper = cache.load(dats[0], test_format)
+    assert isinstance(keeper, DATCache)
+    barrier = Barrier(5)
     errors: list[BaseException] = []
 
-    def churn() -> None:
+    def churn(index: int) -> None:
         barrier.wait()
         try:
-            for _ in range(200):
-                diskcache._SharedReader(path).release()
+            for _ in range(20):
+                loaded = cache.load_cached([(dat, test_format) for dat in dats])
+                assert [[entry.name for entry in loaded[n]] for n in sorted(loaded)] == [[f'Game {n}'] for n in sorted(loaded)]
+                del loaded
         except BaseException as exc:
             errors.append(exc)
 
-    keeper = diskcache._SharedReader(path)
-    threads = [Thread(target=churn) for _ in range(8)]
+    def writer() -> None:
+        barrier.wait()
+        try:
+            for _ in range(10):
+                cache.put(test_format(dats[0]))
+        except BaseException as exc:
+            errors.append(exc)
+
+    threads = [*(Thread(target=churn, args=(n,)) for n in range(4)), Thread(target=writer)]
     for thread in threads:
         thread.start()
     for thread in threads:
         thread.join()
 
+    gc.collect()
     assert errors == []
-    assert diskcache._SharedReader.held(path) == 1
-    exclusive = FileLock(path)
-    assert not exclusive.acquire(blocking=False)
-    keeper.release()
-    assert diskcache._SharedReader.held(path) == 0
-    assert exclusive.acquire(blocking=False)
-    exclusive.release()
+    assert _leased_dirs(cache_dir) == [[keeper.path.parent.name]]
+    assert keeper.path.parent.exists()
+    assert [entry.name for entry in keeper] == ['Game 0']
+    del keeper
+    gc.collect()
+    assert _lease_files(cache_dir) == []
+    cache.stat()
+    assert _pending(cache_dir) == []
+    assert sorted(p.name for p in cache_dir.iterdir() if p.is_dir() and p.name != 'readers') == sorted(str(e['dir']) for e in _index(cache_dir))
+
+
+def test_stale_leases_deleted(test_format: type[FileDatabase], tmp_path: Path) -> None:
+    '''Leases whose lock is not held MUST NOT keep directories, and MUST be deleted by the next deletion.'''
+    cache_dir = tmp_path / 'cache'
+    cache = DiskCache(cache_dir, max_entries=1)
+    dat_a = _write(tmp_path / 'a.testdb', 'A', 'Game A')
+    cache.put(test_format(dat_a))
+    name = cast('str', _index(cache_dir)[0]['dir'])
+    readers = cache_dir / 'readers'
+    readers.mkdir()
+    stale, orphan = 'a' * 32, 'b' * 32
+    (readers / f'{stale}.lock').touch()
+    (readers / f'{stale}.json').write_text(json.dumps({'dirs': [name]}))
+    (readers / f'{stale}.json.{"c" * 32}.tmp').touch()
+    (readers / f'{orphan}.json').write_text(json.dumps({'dirs': [name]}))
+    (readers / 'unrelated.txt').touch()
+    cache.put(test_format(_write(tmp_path / 'b.testdb', 'B', 'Game B')))
+    assert not (cache_dir / name).exists()
+    assert _pending(cache_dir) == []
+    assert _lease_files(cache_dir) == ['unrelated.txt']
+
+
+@pytest.mark.parametrize('content', ('{', '[]', '{"dirs": 1}'))
+def test_invalid_held_lease_defers_deletion(test_format: type[FileDatabase], tmp_path: Path, content: str) -> None:
+    '''A held lease that cannot be read MUST keep every directory, and stop doing so once its lock is released.'''
+    from frit.core.filelock import FileLock
+
+    cache_dir = tmp_path / 'cache'
+    cache = DiskCache(cache_dir, max_entries=1)
+    cache.put(test_format(_write(tmp_path / 'a.testdb', 'A', 'Game A')))
+    name = cast('str', _index(cache_dir)[0]['dir'])
+    readers = cache_dir / 'readers'
+    readers.mkdir()
+    lease = 'd' * 32
+    (readers / f'{lease}.json').write_text(content)
+    lock = FileLock(readers / f'{lease}.lock')
+    lock.acquire()
+
+    try:
+        cache.put(test_format(_write(tmp_path / 'b.testdb', 'B', 'Game B')))
+        assert (cache_dir / name).exists()
+        assert _pending(cache_dir) == [name]
+    finally:
+        lock.release()
+
+    cache.stat()
+    assert not (cache_dir / name).exists()
+    assert _lease_files(cache_dir) == []
+
+
+def test_held_lease_without_json(test_format: type[FileDatabase], tmp_path: Path) -> None:
+    '''A held lease whose list of directories is gone, as while its process deletes it, MUST NOT keep directories.'''
+    from frit.core.filelock import FileLock
+
+    cache_dir = tmp_path / 'cache'
+    cache = DiskCache(cache_dir, max_entries=1)
+    cache.put(test_format(_write(tmp_path / 'a.testdb', 'A', 'Game A')))
+    name = cast('str', _index(cache_dir)[0]['dir'])
+    (cache_dir / 'readers').mkdir()
+
+    with FileLock(cache_dir / 'readers' / f'{"e" * 32}.lock'):
+        cache.put(test_format(_write(tmp_path / 'b.testdb', 'B', 'Game B')))
+        assert not (cache_dir / name).exists()
+
+
+def test_unreadable_lease_directory(test_format: type[FileDatabase], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                    caplog: pytest.LogCaptureFixture) -> None:
+    '''If the leases cannot be listed, directories MUST be kept.'''
+    cache_dir = tmp_path / 'cache'
+    cache = DiskCache(cache_dir, max_entries=1)
+    cache.put(test_format(_write(tmp_path / 'a.testdb', 'A', 'Game A')))
+    name = cast('str', _index(cache_dir)[0]['dir'])
+    real = os.listdir
+
+    def listdir(path: Any) -> list[str]:
+        if str(path).endswith('readers'):
+            raise PermissionError('denied')
+        return real(path)
+
+    monkeypatch.setattr(os, 'listdir', listdir)
+    cache.put(test_format(_write(tmp_path / 'b.testdb', 'B', 'Game B')))
+    assert (cache_dir / name).exists()
+    assert 'Could not read the DAT cache reader leases' in caplog.text
+
+
+def test_lease_write_failure(test_format: type[FileDatabase], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                             caplog: pytest.LogCaptureFixture) -> None:
+    '''If the lease cannot be written, the database MUST be loaded directly, with nothing left recorded or locked.'''
+    cache_dir = tmp_path / 'cache'
+    cache = DiskCache(cache_dir)
+    dat_a = _write(tmp_path / 'a.testdb', 'A', 'Game A')
+    cache.put(test_format(dat_a))
+    name = cast('str', _index(cache_dir)[0]['dir'])
+    real = cast('Callable[[object], None]', getattr(diskcache._Lease, '_Lease__write'))
+    failures = [True]
+
+    def write(self: object) -> None:
+        if failures:
+            raise OSError('disk full')
+        real(self)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(diskcache._Lease, '_Lease__write', write)
+        database = cache.load(dat_a, test_format)
+        assert not isinstance(database, DATCache)
+        assert 'Could not read the DAT cache' in caplog.text
+        assert diskcache._Lease.held(cache_dir, name) == 0
+        assert _lease_files(cache_dir) == []
+
+        # A failure to add a directory to an existing lease leaves the lease as it was.
+        failures.clear()
+        dat_b = _write(tmp_path / 'b.testdb', 'B', 'Game B')
+        cache.put(test_format(dat_b))
+        reader = cache.load(dat_b, test_format)
+        assert isinstance(reader, DATCache)
+        failures.append(True)
+        assert not isinstance(cache.load(dat_a, test_format), DATCache)
+        assert diskcache._Lease.held(cache_dir, name) == 0
+        assert _leased_dirs(cache_dir) == [[reader.path.parent.name]]
+
+    # A failure to remove a directory from the lease is logged, and only delays its deletion.
+    (extra,) = diskcache._Lease.acquire(cache_dir, (name,))
+    failures.append(True)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(diskcache._Lease, '_Lease__write', write)
+        extra.release()
+
+    assert 'Could not update the DAT cache reader lease' in caplog.text
+    assert _leased_dirs(cache_dir) == [sorted((name, reader.path.parent.name))]
 
 
 def test_reader_in_other_process_defers_deletion(test_format: type[FileDatabase], tmp_path: Path) -> None:
-    '''A directory locked by a reader in another process MUST NOT be deleted until that reader is gone.'''
+    '''A directory locked by a reader of an older version in another process MUST NOT be deleted until that reader is gone.'''
     import subprocess
     import sys
 
@@ -821,7 +1117,7 @@ def test_reader_in_other_process_defers_deletion(test_format: type[FileDatabase]
     header = cache.store(test_format(_write(tmp_path / 'a.testdb', 'A', 'Game A')))
     entry_dir = header.parent
     lock_path = entry_dir.with_name(f'{entry_dir.name}{DIR_LOCK_SUFFIX}')
-    # The lock load() takes on the directory of a cache it opens, held by another process.
+    # The lock that older versions of load() took on the directory of a cache they opened, held by another process.
     script = (
         'import sys\n'
         'from pathlib import Path\n'
@@ -848,6 +1144,46 @@ def test_reader_in_other_process_defers_deletion(test_format: type[FileDatabase]
     cache.prune()
     assert not entry_dir.exists()
     assert _pending(cache_dir) == []
+
+
+def test_lease_in_other_process_defers_deletion(test_format: type[FileDatabase], tmp_path: Path) -> None:
+    '''A directory in the lease of another process MUST NOT be deleted until that process is gone, however it exits.'''
+    import subprocess
+    import sys
+
+    cache_dir = tmp_path / 'cache'
+    cache = DiskCache(cache_dir, max_entries=1)
+    entry_dir = cache.store(test_format(_write(tmp_path / 'a.testdb', 'A', 'Game A'))).parent
+    script = (
+        'import os, sys\n'
+        'from pathlib import Path\n'
+        'from frit.dat.diskcache import _Lease\n'
+        'readers = _Lease.acquire(Path(sys.argv[1]), (sys.argv[2],))\n'
+        'print("leased", flush=True)\n'
+        'sys.stdin.readline()\n'
+        'os._exit(0)\n'
+    )
+    reader = subprocess.Popen(
+        [sys.executable, '-c', script, str(cache_dir), entry_dir.name], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+    )
+
+    try:
+        assert reader.stdout is not None and reader.stdout.readline() == 'leased\n'
+        assert _leased_dirs(cache_dir) == [[entry_dir.name]]
+        cache.store(test_format(_write(tmp_path / 'b.testdb', 'B', 'Game B')))
+        assert (entry_dir / HEADER).is_file()
+        assert _pending(cache_dir) == [entry_dir.name]
+        cache.prune()
+        assert entry_dir.exists()
+    finally:
+        # The process exits without deleting its lease.
+        reader.communicate('\n', timeout=10.0)
+
+    assert len(_lease_files(cache_dir)) == 2
+    cache.prune()
+    assert not entry_dir.exists()
+    assert _pending(cache_dir) == []
+    assert _lease_files(cache_dir) == []
 
 
 def test_invalid_pending_names_ignored(tmp_path: Path) -> None:
@@ -927,11 +1263,11 @@ def test_load_cached(test_format: type[FileDatabase], tmp_path: Path, monkeypatc
     assert header is not None
     _age(dats[1], 60)
     reads: list[None] = []
-    real = cast('Callable[[DiskCache], object]', vars(DiskCache)['_DiskCache__read_index'])
+    real = cast('Callable[..., object]', vars(DiskCache)['_DiskCache__read_index'])
 
-    def read_index(self: DiskCache) -> object:
+    def read_index(self: DiskCache, *args: object) -> object:
         reads.append(None)
-        return real(self)
+        return real(self, *args)
 
     monkeypatch.setattr(DiskCache, '_DiskCache__read_index', read_index)
     targets = ((dats[0], test_format), (dats[1], test_format), (dats[2], test_format), (dats[3], test_format), (header, DATCache),
@@ -967,17 +1303,10 @@ def test_load_cached_interrupted_releases_directories(
 
     with pytest.MonkeyPatch.context() as patch:
         if stage == 'lock':
-            real = diskcache._lock_path
+            def acquire(*args: object) -> None:
+                raise Interrupted
 
-            def lock_path(directory: Path) -> Path:
-                calls.append(None)
-
-                if len(calls) > 1:
-                    raise Interrupted
-
-                return real(directory)
-
-            patch.setattr(diskcache, '_lock_path', lock_path)
+            patch.setattr(diskcache._Lease, 'acquire', acquire)
         else:
             real_init = DATCache.__init__
 

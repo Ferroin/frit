@@ -61,17 +61,20 @@
    replaces the index. An advisory lock on `index.lock` keeps threads and
    processes sharing a cache from overwriting each other's changes.
 
-   Each subdirectory also has a lock file next to it, named after it with
-   `.lock` appended. A process holds a shared lock on it for as long as
-   any database it opened from the cache with load() or load_cached()
-   exists, taking one lock however many of them there are, and a
-   subdirectory is only deleted while its lock can be taken exclusively.
-   Subdirectories that are locked when their entries are removed are added
-   to `pending` instead, and deleted by a later use of the cache once they
-   are not.'''
+   Each process reading the cache records the subdirectories that the
+   databases it opened with load() or load_cached() are read from in a
+   lease in the `readers` subdirectory, which it keeps locked while it
+   runs, for as long as any of those databases exists. A subdirectory is
+   only deleted while no lease that is held names it, and while the lock
+   file next to it, named after it with `.lock` appended, can be taken
+   exclusively, as older versions of frit took a shared lock on that file
+   for each reader instead. Subdirectories that are being read when their
+   entries are removed are added to `pending` instead, and deleted by a
+   later use of the cache once they are not.'''
 
 import json
 import logging
+import re
 
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -82,6 +85,7 @@ lazy import shutil
 lazy import time
 lazy import uuid
 
+lazy from collections import defaultdict
 lazy from pathlib import Path
 
 from frit.core.types.cache import KeyedLock
@@ -114,6 +118,10 @@ LOCK_FILE: Final = 'index.lock'
 
 DIR_LOCK_SUFFIX: Final = '.lock'
 '''The suffix added to the name of a cache subdirectory to name its lock file.'''
+
+# The subdirectory holding the leases of the processes reading the cache, and the names of the files in it.
+_LEASE_DIR: Final = 'readers'
+_LEASE_FILE: Final = re.compile(r'([0-9a-f]{32})\.(?:lock|json(?:\.[0-9a-f]{32}\.tmp)?)')
 
 _DIR_LOCKS: Final[KeyedLock[Path]] = KeyedLock()
 
@@ -272,88 +280,313 @@ def _complete(directory: Path) -> bool:
     return INDEX in files and all(chunk_name(n) in files for n in range(count))
 
 
-class _SharedReader:
-    '''A shared lock on a cache directory, held for one reader of it.
+class _Lease:
+    '''The record of the cache directories that this process reads, kept for the other users of a disk cache.
 
-       Every reader of the same directory in a process shares one
-       frit.core.filelock.FileLock, which is taken when the first of them
-       is created and released when the last of them is released, so that
-       a process holds one file descriptor per directory it reads instead
-       of one for each database opened from it. Other attempts to lock the
-       file, including exclusive ones by the same process, conflict with
-       the shared lock as they would with one taken for each reader.
+       Each process reading a disk cache has one lease in its `readers`
+       subdirectory while it reads any of its cache directories, named with
+       a random hexadecimal string. The process holds an exclusive lock on
+       the `.lock` file of its lease, and the `.json` file of the lease
+       holds an object with `dirs`, the sorted names of the cache
+       directories that databases opened by the process are read from. A
+       process therefore keeps one file open for each disk cache it reads,
+       however many databases it opens from it.
+
+       A lease is created, and directories are added to it, only while the
+       lock of the index is held, and its `.json` file is replaced before
+       readers are handed out, so that a directory found in the index
+       cannot be deleted before its reader is recorded. Directories are
+       removed from it when their last reader is released, and the lease
+       is deleted once it names no directories. Neither needs the lock of
+       the index, as they only allow other users of the cache to delete
+       directories that they could not before.
+
+       Leases are kept per process, so that a child created by fork()
+       creates its own instead of writing to that of its parent. A lease
+       left behind by a process that did not exit cleanly, or whose files
+       could not be deleted, protects nothing once its lock is no longer
+       held, and is deleted the next time a cache directory is.
+       Instances are safe for concurrent use.'''
+    __slots__ = (
+        '__closed',
+        '__counts',
+        '__directory',
+        '__key',
+        '__lock',
+        '__mutex',
+        '__name',
+    )
+
+    # The lease of each process for each cache directory, by process ID and resolved cache directory.
+    __LEASES: Final[dict[tuple[int, Path], _Lease]] = {}
+    __LEASES_LOCK: Final = Lock()
+
+    def __init__(self: Self, cache: Path, key: tuple[int, Path], /) -> None:
+        directory = cache / _LEASE_DIR
+        directory.mkdir(exist_ok=True)
+        name = uuid.uuid4().hex
+        lock = FileLock(directory / f'{name}.lock')
+        lock.acquire()
+        self.__directory = directory
+        self.__key = key
+        self.__name = name
+        self.__lock = lock
+        self.__counts: dict[str, int] = {}
+        # Re-entrant because readers are released by finalizers, which may run in any thread during garbage collection.
+        self.__mutex = RLock()
+        self.__closed = False
+
+        try:
+            self.__write()
+        except BaseException:
+            self.__delete()
+            raise
+
+    @staticmethod
+    def __cache_key(cache: Path, /) -> tuple[int, Path]:
+        return (os.getpid(), cache.resolve())
+
+    @classmethod
+    def acquire(cls: type[_Lease], cache: Path, names: Sequence[str], /) -> tuple[_SharedReader, ...]:
+        '''Record that the cache directories `names` of the disk cache in `cache` are read, returning a reader for each.
+
+           The caller MUST hold the lock of the index of the disk cache.
+           Raises OSError if the lease cannot be written, in which case
+           nothing is recorded.'''
+        if not names:
+            return ()
+
+        key = cls.__cache_key(cache)
+
+        while True:
+            with cls.__LEASES_LOCK:
+                lease = cls.__LEASES.get(key)
+
+            if lease is None:
+                # Holding the lock of the index keeps other threads from creating a lease for the same cache at once.
+                lease = cls(cache, key)
+
+                with cls.__LEASES_LOCK:
+                    cls.__LEASES[key] = lease
+
+            readers = lease.__add(names)
+
+            # A lease that was deleted after its last reader was released is replaced.
+            if readers is not None:
+                return readers
+
+    @classmethod
+    def held(cls: type[_Lease], cache: Path, name: str, /) -> int:
+        '''Return the number of readers in this process of the cache directory `name` of the disk cache in `cache`.'''
+        with cls.__LEASES_LOCK:
+            lease = cls.__LEASES.get(cls.__cache_key(cache))
+
+        if lease is None:
+            return 0
+
+        with lease.__mutex:
+            return lease.__counts.get(name, 0)
+
+    def __add(self: Self, names: Sequence[str], /) -> tuple[_SharedReader, ...] | None:
+        '''Add readers of the directories `names`, returning None if the lease has been deleted.'''
+        with self.__mutex:
+            if self.__closed:
+                return None
+
+            counts = self.__counts
+            before = counts.copy()
+
+            for name in names:
+                counts[name] = counts.get(name, 0) + 1
+
+            if counts.keys() != before.keys():
+                try:
+                    self.__write()
+                except BaseException:
+                    counts.clear()
+                    counts.update(before)
+
+                    if not counts:
+                        self.__close()
+
+                    raise
+
+        return tuple(_SharedReader(self, name) for name in names)
+
+    def _release(self: Self, name: str, /) -> None:
+        '''Release one reader of the cache directory `name`, removing it from the lease if it was the last.'''
+        with self.__mutex:
+            count = self.__counts.get(name, 0)
+
+            if count > 1:
+                self.__counts[name] = count - 1
+                return
+
+            self.__counts.pop(name, None)
+
+            if self.__closed:
+                return
+
+            if not self.__counts:
+                self.__close()
+                return
+
+            try:
+                self.__write()
+            except OSError as exc:
+                _LOGGER.warning(f'Could not update the DAT cache reader lease in {self.__directory}: {exc}')
+
+    def __write(self: Self) -> None:
+        '''Atomically replace the `.json` file of the lease with the directories being read. The caller MUST hold __mutex.'''
+        data = json.dumps({'dirs': sorted(self.__counts)}, separators=(',', ':'))
+        tmp = self.__directory / f'{self.__name}.json.{uuid.uuid4().hex}.tmp'
+
+        try:
+            tmp.write_text(data, encoding='utf-8')
+            os.replace(tmp, self.__directory / f'{self.__name}.json')
+        finally:
+            tmp.unlink(missing_ok=True)
+
+    def __close(self: Self) -> None:
+        '''Stop using the lease and delete it. The caller MUST hold __mutex.'''
+        self.__closed = True
+
+        # Only a lease that is not closed is ever registered, so the one registered for the key is this one.
+        with self.__LEASES_LOCK:
+            self.__LEASES.pop(self.__key, None)
+
+        self.__delete()
+
+    def __delete(self: Self) -> None:
+        '''Delete the files of the lease, which stops protecting the directories in it.
+
+           The lock is always released, so that a lease whose files cannot
+           be deleted is treated as stale by other users of the cache.'''
+        try:
+            (self.__directory / f'{self.__name}.json').unlink(missing_ok=True)
+        except OSError as exc:
+            _LOGGER.debug(f'Could not delete the DAT cache reader lease {self.__name} in {self.__directory}: {exc}')
+
+        # The lock is released before its file is deleted, as Windows does not delete files that are open.
+        self.__lock.release()
+
+        try:
+            (self.__directory / f'{self.__name}.lock').unlink(missing_ok=True)
+        except OSError as exc:
+            _LOGGER.debug(f'Could not delete the DAT cache reader lease {self.__name} in {self.__directory}: {exc}')
+
+
+class _SharedReader:
+    '''One reader of a cache directory, recorded in the lease of the process as described for _Lease.
 
        release() MAY be called more than once, and only the first call
        has any effect. Instances are safe for concurrent use.'''
     __slots__ = (
-        '__key',
+        '__lease',
+        '__name',
         '__released',
     )
 
-    # The lock and the number of readers holding it, for each lock file, which MUST only be changed while
-    # __LOCK is held. Taking and releasing the file lock is serialized for each lock file by __KEYS, which
-    # MUST be acquired before __LOCK. __LOCK is re-entrant because the readers held by a database are
-    # released by a finalizer, which may run during garbage collection in any thread holding it.
-    __HELD: Final[dict[Path, tuple[FileLock, int]]] = {}
-    __LOCK: Final = RLock()
-    __KEYS: Final[KeyedLock[Path]] = KeyedLock()
-
-    def __init__(self: Self, path: Path, /) -> None:
-        key = path.absolute()
-        self.__key = key
+    def __init__(self: Self, lease: _Lease, name: str, /) -> None:
+        self.__lease = lease
+        self.__name = name
         self.__released = Lock()
 
-        if self.__join(key):
-            return
+    def release(self: Self) -> None:
+        '''Stop reading the directory, removing it from the lease if no other reader in the process reads it.'''
+        if self.__released.acquire(blocking=False):
+            self.__lease._release(self.__name)
 
-        with self.__KEYS.hold(key):
-            if self.__join(key):
-                return
 
-            lock = FileLock(key, shared=True)
-            lock.acquire()
+def _leased(cache: Path) -> frozenset[str] | None:
+    '''Return the names of the cache directories recorded in the leases of the readers of the disk cache in `cache`.
 
-            with self.__LOCK:
-                self.__HELD[key] = (lock, 1)
+       Leases whose lock is not held are deleted, along with files of
+       leases that have no lock file. Returns None if a lease that is held
+       cannot be read, in which case every directory MUST be treated as
+       being read. The caller MUST hold the lock of the index.'''
+    directory = cache / _LEASE_DIR
 
-    @classmethod
-    def __join(cls: type[_SharedReader], key: Path, /) -> bool:
-        '''Count another reader of a lock that is already held, returning whether it was.'''
-        with cls.__LOCK:
-            held = cls.__HELD.get(key)
+    try:
+        listing = os.listdir(directory)
+    except FileNotFoundError:
+        return frozenset()
+    except OSError as exc:
+        _LOGGER.warning(f'Could not read the DAT cache reader leases in {directory}: {exc}')
+        return None
 
-            if held is None:
-                return False
+    files: defaultdict[str, list[str]] = defaultdict(list)
 
-            cls.__HELD[key] = (held[0], held[1] + 1)
+    for file in listing:
+        if match := _LEASE_FILE.fullmatch(file):
+            files[match[1]].append(file)
+
+    used: set[str] = set()
+
+    for name, owned in sorted(files.items()):
+        lock_path = directory / f'{name}.lock'
+
+        if lock_path.exists():
+            probe = FileLock(lock_path)
+
+            if not probe.acquire(blocking=False):
+                try:
+                    data = json.loads((directory / f'{name}.json').read_bytes())
+                except FileNotFoundError:
+                    # The lease is being deleted by its process as it exits.
+                    continue
+                except (OSError, ValueError) as exc:
+                    _LOGGER.warning(f'Could not read the DAT cache reader lease {name} in {directory}: {exc}')
+                    return None
+
+                dirs = data.get('dirs') if isinstance(data, dict) else None
+
+                if not isinstance(dirs, list):
+                    _LOGGER.warning(f'Ignoring the cache directories of the invalid DAT cache reader lease {name} in {directory}')
+                    return None
+
+                used.update(cast('str', d) for d in dirs if _valid_dir_name(d))
+                continue
+
+            probe.release()
+
+        # The process holding the lease is gone, so nothing protects the directories in it any longer.
+        try:
+            for file in sorted(owned, key=lambda f: f.endswith('.lock')):
+                (directory / file).unlink(missing_ok=True)
+        except OSError as exc:
+            _LOGGER.debug(f'Could not delete the stale DAT cache reader lease {name} in {directory}: {exc}')
+
+    return frozenset(used)
+
+
+class _InUse:
+    '''The cache directories of a disk cache that are being read, as found while the index is locked.
+
+       The leases of other processes are read the first time a directory
+       is checked, as they cannot change while the lock of the index is
+       held, and the lease of this process is checked every time. Instances
+       MUST only be used by the thread holding the lock of the index.'''
+    __slots__ = (
+        '__cache',
+        '__leased',
+        '__scanned',
+    )
+
+    def __init__(self: Self, cache: Path, /) -> None:
+        self.__cache = cache
+        self.__leased: frozenset[str] | None = frozenset()
+        self.__scanned = False
+
+    def __contains__(self: Self, name: str, /) -> bool:
+        if _Lease.held(self.__cache, name):
             return True
 
-    @classmethod
-    def held(cls: type[_SharedReader], path: Path, /) -> int:
-        '''Return the number of readers in this process holding the lock file at `path`.'''
-        with cls.__LOCK:
-            held = cls.__HELD.get(path.absolute())
+        if not self.__scanned:
+            self.__leased = _leased(self.__cache)
+            self.__scanned = True
 
-        return 0 if held is None else held[1]
-
-    def release(self: Self) -> None:
-        '''Stop holding the lock, releasing the file lock if no other reader in the process holds it.'''
-        if not self.__released.acquire(blocking=False):
-            return
-
-        key = self.__key
-
-        with self.__KEYS.hold(key):
-            with self.__LOCK:
-                lock, count = self.__HELD[key]
-
-                if count > 1:
-                    self.__HELD[key] = (lock, count - 1)
-                    return
-
-                del self.__HELD[key]
-
-            lock.release()
+        return self.__leased is None or name in self.__leased
 
 
 def _release(readers: Iterable[_SharedReader | None]) -> None:
@@ -373,11 +606,17 @@ def _valid_dir_name(value: object) -> bool:
     return isinstance(value, str) and value not in ('', '.', '..') and Path(value).name == value
 
 
-def _delete_dir(directory: Path) -> bool:
-    '''Delete a cache directory and its lock file, unless a reader holds the lock, returning whether it was deleted.
+def _delete_dir(directory: Path, in_use: _InUse) -> bool:
+    '''Delete a cache directory and its lock file, unless it is being read, returning whether it was deleted.
 
-       The caller MUST hold the lock of the index, so that no reader can
-       lock the directory once this has.'''
+       A directory is being read if it is in `in_use`, or if the lock file
+       next to it is held, which older versions of frit did for each
+       reader instead of using leases. The caller MUST hold the lock of the
+       index, so that no reader can start reading the directory once this
+       has.'''
+    if directory.name in in_use:
+        return False
+
     lock = FileLock(_lock_path(directory))
 
     if not lock.acquire(blocking=False):
@@ -400,6 +639,7 @@ class _Index:
     '''The contents of the index of a disk cache, changed in place while it is locked.'''
     entries: list[_Entry]
     pending: list[str]
+    in_use: _InUse
 
     def dump(self: Self) -> str:
         data: dict[str, object] = {'version': 0, 'entries': self.entries}
@@ -456,33 +696,34 @@ class DiskCache:
             self.__directory.mkdir(parents=True, exist_ok=True)
 
             with FileLock(self.__directory / LOCK_FILE):
-                index = self.__read_index()
+                index = self.__read_index(_InUse(self.__directory))
                 before_entries = [entry.copy() for entry in index.entries]
                 before_pending = index.pending.copy()
-                index.pending[:] = [name for name in index.pending if not _delete_dir(self.__directory / name)]
+                index.pending[:] = [name for name in index.pending if not _delete_dir(self.__directory / name, index.in_use)]
                 yield index
 
                 if index.entries != before_entries or index.pending != before_pending:
                     self.__write_index(index)
 
-    def __read_index(self: Self) -> _Index:
+    def __read_index(self: Self, in_use: _InUse, /) -> _Index:
         try:
             data = json.loads((self.__directory / INDEX_FILE).read_bytes())
         except FileNotFoundError:
-            return _Index(entries=[], pending=[])
+            return _Index(entries=[], pending=[], in_use=in_use)
         except (OSError, ValueError) as exc:
             _LOGGER.warning(f'Ignoring unreadable DAT cache index in {self.__directory}: {exc}')
-            return _Index(entries=[], pending=[])
+            return _Index(entries=[], pending=[], in_use=in_use)
 
         if not isinstance(data, dict) or data.get('version') != 0 or not isinstance(data.get('entries'), list):
             _LOGGER.warning(f'Ignoring invalid DAT cache index in {self.__directory}')
-            return _Index(entries=[], pending=[])
+            return _Index(entries=[], pending=[], in_use=in_use)
 
         pending = data.get('pending')
 
         return _Index(
             entries=[cast('_Entry', e) for e in data['entries'] if _valid_entry(e)],
             pending=[cast('str', p) for p in pending if _valid_dir_name(p)] if isinstance(pending, list) else [],
+            in_use=in_use,
         )
 
     def __write_index(self: Self, index: _Index) -> None:
@@ -527,7 +768,7 @@ class DiskCache:
             directory = self.__directory / name
             freed += _tree_size(directory)
 
-            if not _delete_dir(directory):
+            if not _delete_dir(directory, index.in_use):
                 index.pending.append(name)
 
         return PruneResult(removed=len(remove), freed=freed)
@@ -635,11 +876,12 @@ class DiskCache:
     ) -> list[tuple[Path | None, _SharedReader | None]]:
         '''Look up caches as described for lookup(), with the index locked once.
 
-           If `lock` is True, shared locks on the directories of the caches
-           found are taken too. Returns a pair of the header and the lock, or of None and None if
-           there is no cache, for each of `keys`, which are pairs of paths and
-           format IDs. The locks are taken while the index is locked, so the
-           directories cannot be deleted in between.'''
+           If `lock` is True, the directories of the caches found are also
+           recorded in the lease of the process, as described for _Lease.
+           Returns a pair of the header and the reader, or of None and None
+           if there is no cache, for each of `keys`, which are pairs of paths
+           and format IDs. The directories are recorded while the index is
+           locked, so they cannot be deleted in between.'''
         ret: list[tuple[Path | None, _SharedReader | None]] = [(None, None)] * len(keys)
         wanted: dict[tuple[str, str], tuple[list[int], Path]] = {}
 
@@ -655,6 +897,7 @@ class DiskCache:
         try:
             with self.__locked() as index:
                 outdated = []
+                read: list[tuple[int, str]] = []
 
                 for n, entry in enumerate(index.entries):
                     key = (entry['path'], entry['format'])
@@ -682,15 +925,18 @@ class DiskCache:
                             self.__reads[(*key, entry['dir'])] = when
 
                     for position in positions:
-                        reader = None
-
-                        if lock:
-                            reader = _SharedReader(_lock_path(directory))
-
-                        ret[position] = (directory / HEADER, reader)
+                        ret[position] = (directory / HEADER, None)
+                        read.append((position, entry['dir']))
 
                     if not wanted:
                         break
+
+                if lock:
+                    readers = _Lease.acquire(self.__directory, tuple(name for _, name in read))
+
+                    for (position, _), reader in zip(read, readers, strict=True):
+                        ret[position] = (ret[position][0], reader)
+
                 self.__remove(index, outdated)
         except BaseException:
             _release(reader for _, reader in ret)

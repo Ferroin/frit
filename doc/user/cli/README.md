@@ -451,11 +451,14 @@ before caching any DATs, and then only frees space by removing the least recentl
 same steps without making room for a new entry. The files of an entry that is removed while another command or the MCP
 server is still reading it are kept until it has finished, and are deleted the next time the cache is used.
 
-While DATs loaded from the cache are in use, a lock file is kept open for each of them. On systems other than
-Windows, `frit` and the MCP server raise the limit on how many files they can have open to the highest value the
-system allows when they start, so that large DAT collections stay within it. If that limit cannot be raised, such as
-when the hard limit set with `ulimit -Hn` is low, matching against very many cached DATs at once can fail with an error
-about too many open files.
+Each command or MCP server process reading DATs from the cache records which entries it is using in a file in the
+`readers` subdirectory of the cache, and keeps one lock file open there however many DATs it uses. Versions of frit
+before this one kept a lock file open for each DAT instead, and do not check the `readers` subdirectory, so they can
+delete the files of an entry that a newer version is still reading. Avoid sharing a cache between them while both are
+running.
+
+On systems other than Windows, `frit` and the MCP server also raise the limit on how many files they can have open to
+the highest value the system allows when they start.
 
 When `dat cache` is given a directory, its DAT files are checked, parsed, and cached in parallel by
 [`concurrency.workers`](../CONFIG.md#concurrency) worker processes. When `dat match` or `dat report` is given a
