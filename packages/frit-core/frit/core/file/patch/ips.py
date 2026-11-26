@@ -413,8 +413,9 @@ class IPSPatch(
         return file_size(file) < (1 << (8 * self._off_sz))
 
     def _apply(self: Self, source: ROBinary, target: RWBinaryFile) -> None:
-        '''Write the patched output to target in a single pass.'''
+        '''Replace the contents of target with the patched output, written in a single pass.'''
         target.seek(0, os.SEEK_SET)
+        target.truncate()
         self._overlay.write(source, target, max(file_size(source), self._overlay.extent))
 
     def _apply_in_place(self: Self, source: RWBinaryFile) -> None:

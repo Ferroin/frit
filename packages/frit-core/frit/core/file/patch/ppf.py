@@ -361,6 +361,7 @@ class PPFPatch(
             raise InvalidSource('Source file size or block check does not match PPF patch')
 
         target.seek(0, os.SEEK_SET)
+        target.truncate()
         self._overlay.write(source, target, max(file_size(source), self._overlay.extent))
 
     def _apply_in_place(self: Self, source: RWBinaryFile) -> None:

@@ -363,3 +363,15 @@ def test_apply_writes_single_pass(tmp_path: Path) -> None:
         patch.apply(BytesIO(source), cast('RWBinaryFile', target))
 
     assert target.getvalue() == bytes(expected)
+
+
+def test_apply_truncates_target(tmp_path: Path) -> None:
+    '''Applying to a separate target MUST replace all of its previous contents.'''
+    path = tmp_path / 'truncate.ppf'
+    path.write_bytes(_build_ppf1(((0x1, b'X'),)))
+    target = BytesIO(b'stale data longer than the output')
+
+    with PPFPatch(path) as patch:
+        patch.apply(BytesIO(b'abcd'), cast('RWBinaryFile', target))
+
+    assert target.getvalue() == b'aXcd'
