@@ -12,6 +12,7 @@ import itertools
 import logging
 
 from abc import ABC, abstractmethod
+from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar, Final, Literal, Self, TypeVar, cast, overload
 lazy import errno
@@ -404,6 +405,57 @@ class Container(
         return FormatMatch.NO_MATCH
 
 
+type CreateProgress = Callable[[int], None]
+
+_CREATE_PROGRESS: Final[ContextVar[CreateProgress | None]] = ContextVar('frit_create_progress', default=None)
+
+
+@contextlib.contextmanager
+def observe_creation(progress: CreateProgress) -> Generator[None, None, None]:
+    '''Observe container creation progress within the current context.
+
+       While the context is active, `progress` is called by
+       `WritableArchive.create()` and `WritableCompressedFile.create()`
+       with the number of uncompressed bytes read from the source since
+       the previous call, as the data is added to the container. Data a
+       format reads from the source more than once is counted each time
+       it is read. `progress` is called on the thread doing the creation.'''
+    token = _CREATE_PROGRESS.set(progress)
+    try:
+        yield
+    finally:
+        _CREATE_PROGRESS.reset(token)
+
+
+class _ObservedSource:
+    '''A source stream that reports the bytes read from it to a creation progress observer.
+
+       Instances are not safe for concurrent use from several threads.'''
+    __slots__ = ('__progress', '__source')
+
+    def __init__(self: Self, source: ROBinary, progress: CreateProgress, /) -> None:
+        self.__source = source
+        self.__progress = progress
+
+    def read(self: Self, size: int = -1) -> bytes:
+        data = self.__source.read(size)
+        if data:
+            self.__progress(len(data))
+        return data
+
+    def seek(self: Self, offset: int, whence: int = 0) -> int:
+        return self.__source.seek(offset, whence)
+
+    def tell(self: Self) -> int:
+        return self.__source.tell()
+
+
+def _observed(source: ROBinary) -> ROBinary:
+    '''Wrap a source stream to report the bytes read from it, if creation progress is being observed.'''
+    progress = _CREATE_PROGRESS.get()
+    return source if progress is None else _ObservedSource(source, progress)
+
+
 class WritableContainer(ABC):
     '''Base class for all writable container types.'''
     __slots__ = ()
@@ -545,7 +597,8 @@ class WritableCompressedFile(
            unchanged.
 
            Creation flags are validated with check_flags() before the
-           target is created.'''
+           target is created. Progress can be followed with
+           observe_creation().'''
         cls.check_flags(flags)
 
         match source:
@@ -557,16 +610,16 @@ class WritableCompressedFile(
                 name = members[0]
 
                 with source.open_member(name) as src:
-                    ret = cls._create_from_stream(src, target, name)
+                    ret = cls._create_from_stream(_observed(src), target, name)
             case CompressedFile():
                 with source.open('r') as src:
-                    ret = cls._create_from_stream(src, target, source.path.stem)
+                    ret = cls._create_from_stream(_observed(src), target, source.path.stem)
             case File():
                 with source.open('r') as src:
-                    ret = cls._create_from_stream(src, target, source.path.name)
+                    ret = cls._create_from_stream(_observed(src), target, source.path.name)
             case Path():
                 with source.open('rb') as src:
-                    ret = cls._create_from_stream(src, target, source.name)
+                    ret = cls._create_from_stream(_observed(src), target, source.name)
             case _:
                 raise ValueError('Unsupported source for creating a compressed file.')
 
@@ -885,6 +938,8 @@ class WritableArchive[AT](
            target is created, and passed to _new_archive() with defaults
            filled in.
 
+           Progress can be followed with observe_creation().
+
            Internally this uses the _new_archive() and _new_member() methods.'''
         target_path = target.resolve()
         archive = cls._new_archive(target, cls.check_flags(flags))
@@ -895,13 +950,13 @@ class WritableArchive[AT](
                 case Archive():
                     for item in source.members:
                         with source.open_member(item) as src:
-                            cls._new_member(archive, item, src)
+                            cls._new_member(archive, item, _observed(src))
                 case CompressedFile():
                     with source.open('r') as src:
-                        cls._new_member(archive, source.path.stem, src)
+                        cls._new_member(archive, source.path.stem, _observed(src))
                 case File():
                     with source.open('r') as src:
-                        cls._new_member(archive, source.path.name, src)
+                        cls._new_member(archive, source.path.name, _observed(src))
                 case Directory():
                     for p in source.path.rglob('*'):
                         if not p.is_file() or p.resolve() == target_path:
@@ -911,12 +966,12 @@ class WritableArchive[AT](
                             cls._new_member(
                                 archive,
                                 str(p.relative_to(source.path)),
-                                src,
+                                _observed(src),
                             )
                 case Path():
                     if source.is_file():
                         with source.open('rb') as src:
-                            cls._new_member(archive, source.name, src)
+                            cls._new_member(archive, source.name, _observed(src))
                     elif source.is_dir():
                         for p in source.rglob('*'):
                             if not p.is_file() or p.resolve() == target_path:
@@ -926,7 +981,7 @@ class WritableArchive[AT](
                                 cls._new_member(
                                     archive,
                                     str(p.relative_to(source)),
-                                    src,
+                                    _observed(src),
                                 )
                     else:
                         raise ValueError('Specified path is not a regular file or directory.')

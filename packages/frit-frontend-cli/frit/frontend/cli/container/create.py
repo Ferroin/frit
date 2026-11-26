@@ -3,6 +3,7 @@
 
 '''Container creation and conversion commands for frit.'''
 
+from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
 lazy from tempfile import TemporaryDirectory
@@ -10,12 +11,14 @@ lazy from tempfile import TemporaryDirectory
 import click
 
 lazy from frit.core.file.container import REGISTRY
-lazy from frit.core.file.node import Archive, Container, WritableContainer
+lazy from frit.core.file.node import Archive, Container, WritableContainer, observe_creation
 
 from .util import CONTAINER_ID_TYPE, EXCLUDE_CONTAINER_FORMATS, get_container
-lazy from ..util import processing_status, publish_new_output
+lazy from ..util import copy_progress, processing_status, publish_new_output
 
 if TYPE_CHECKING:
+    from collections.abc import Callable, Generator
+    from contextlib import AbstractContextManager
     from typing import Final
 
     from frit.core.file.node import CreateFlagValue
@@ -62,19 +65,45 @@ def _creation_options(fmt: str, values: tuple[str, ...]) -> tuple[type[WritableC
         raise click.BadParameter(str(error), param_hint='--flags') from error
 
 
+@contextmanager
+def _creation_progress(total: Callable[[], int]) -> Generator[None, None, None]:
+    '''Show the uncompressed bytes added to the container out of `total` on a terminal.'''
+    with copy_progress('Generating Container', total) as progress:
+        if progress is None:
+            yield
+        else:
+            with observe_creation(progress):
+                yield
+
+
+def _input_size(path: Path) -> int:
+    '''Return the size of a file, or the total size of the files under a directory.'''
+    if path.is_dir():
+        return sum(item.stat().st_size for item in path.rglob('*') if item.is_file())
+    return path.stat().st_size
+
+
 def _write_container(
     source: Path | Container,
     cls: type[WritableContainer],
     output: Path,
     flags: frozendict[str, CreateFlagValue],
 ) -> None:
-    '''Write the container and publish it only after creation succeeds.'''
+    '''Write the container and publish it only after creation succeeds.
+
+       For a path source, the uncompressed bytes added are shown on a
+       terminal. Otherwise, only a status is shown.'''
     if output.exists() or output.is_symlink():
         raise click.ClickException(f'Output already exists: {output}')
 
     try:
         output.parent.mkdir(parents=True, exist_ok=True)
-        with processing_status('Generating Container'), TemporaryDirectory(prefix='.frit-', dir=output.parent) as directory:
+        if isinstance(source, Container):
+            status: AbstractContextManager[object] = processing_status('Generating Container')
+        else:
+            path = source
+            status = _creation_progress(lambda: _input_size(path))
+        with status, TemporaryDirectory(prefix='.frit-', dir=output.parent) as directory:
             temporary = Path(directory) / output.name
             try:
                 if isinstance(source, Container):

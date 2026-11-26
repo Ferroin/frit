@@ -35,6 +35,7 @@ lazy from frit.core.file.node import (
     Node,
     _node_lock,
     get_node,
+    observe_creation,
 )
 lazy from frit.core.types.exceptions import InvalidPath
 lazy from frit.core.types.format import FormatMatch, LiteAutodetectionRegistry
@@ -774,3 +775,41 @@ def test_compressed_open_raw(tmp_path: Path) -> None:
     from frit.core.file.container.gzip import GZip
     with GZip(path).open_raw('r') as source:
         assert source.read() == expected
+
+
+@pytest.mark.parametrize(('kind', 'compressed'), (
+    *((kind, False) for kind in ('archive', 'compressed', 'file', 'directory', 'directory-path', 'path')),
+    *((kind, True) for kind in ('archive', 'compressed', 'file', 'path')),
+))
+def test_observe_creation(tmp_path: Path, kind: str, compressed: bool) -> None:
+    '''Container creation MUST report every uncompressed byte read from each type of source to the observer.'''
+    from frit.core.file.container.gzip import GZip
+
+    data = b'0123456789' * 5
+    tree = tmp_path / 'tree'
+    tree.mkdir()
+    (tree / 'one').write_bytes(data)
+    plain = tmp_path / 'plain.bin'
+    plain.write_bytes(data)
+    if kind == 'archive':
+        with ZipFile(tmp_path / 'source.zip', 'w') as archive:
+            archive.writestr('one', data)
+    gz = tmp_path / 'source.gz'
+    gz.write_bytes(gzip.compress(data))
+    sources: dict[str, Callable[[], Node | Path]] = {
+        'archive': lambda: get_node(tmp_path / 'source.zip'),
+        'compressed': lambda: get_node(gz),
+        'file': lambda: File(plain),
+        'directory': lambda: Directory(tree),
+        'directory-path': lambda: tree,
+        'path': lambda: plain,
+    }
+    source = sources[kind]()
+    reported: list[int] = []
+    with observe_creation(reported.append):
+        if compressed:
+            GZip.create(source, tmp_path / 'target.gz')
+        else:
+            Zip.create(source, tmp_path / 'target.zip', {'type': 'zip'})
+    assert sum(reported) == len(data)
+    assert all(reported)

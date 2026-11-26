@@ -388,6 +388,8 @@ creation flags.
 `frit container create zip assets assets.zip --flags type=zip` archives the files under `assets` using paths relative
 to that directory. Directory inputs require an archive format. If the output is an existing directory, the container
 is named after the input with the format's extension appended.
+For human output on a terminal, `container create` shows a progress bar on stderr with the uncompressed bytes added
+to the container out of the total size of the input files.
 
 `frit container convert game.zip gzip game.bin.gz` writes the contents of a single-file archive as a compressed file.
 Conversion to a compressed-file format requires exactly one file in the source archive. Use `--input-format`

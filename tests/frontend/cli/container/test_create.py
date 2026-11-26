@@ -32,6 +32,30 @@ def test_create_directory(tmp_path: Path) -> None:
         assert archive.read('nested/sample.bin') == b'bytes'
 
 
+@pytest.mark.parametrize('directory', (False, True))
+@pytest.mark.parametrize('terminal', (False, True))
+def test_create_progress(tmp_path: Path, directory: bool, terminal: bool, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Creation MUST show the uncompressed bytes added out of the input size on stderr, on a terminal only.'''
+    from click import unstyle
+    from click.testing import _NamedTextIOWrapper
+
+    monkeypatch.setattr(_NamedTextIOWrapper, 'isatty', lambda stream: terminal and stream.name == '<stderr>')
+    monkeypatch.setenv('TERM', 'xterm')
+    monkeypatch.setenv('COLUMNS', '100')
+    monkeypatch.setenv('TTY_COMPATIBLE', '1')
+    monkeypatch.setenv('TTY_INTERACTIVE', '1')
+    source = tmp_path / 'input'
+    (source / 'nested').mkdir(parents=True)
+    (source / 'a').write_bytes(b'data' * 4)
+    (source / 'nested' / 'b').write_bytes(b'data' * 8)
+    arguments = ('ZIP', str(source), str(tmp_path / 'out.zip')) if directory else ('gz', str(source / 'a'), str(tmp_path / 'a.gz'))
+    result = CliRunner().invoke(CLI, ('container', 'create', *arguments))
+    assert result.exit_code == 0, result.output
+    assert result.stdout == ''
+    assert ('Generating Container' in result.stderr) is terminal
+    assert (f'{48 if directory else 16}/{48 if directory else 16} bytes' in unstyle(result.stderr)) is terminal
+
+
 def test_create_file(zip_file: Path) -> None:
     '''Creating from a file MUST preserve its bytes, even if the file is itself an archive.'''
     output = zip_file.with_suffix('.gz')
