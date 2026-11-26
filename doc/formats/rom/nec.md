@@ -50,13 +50,15 @@ ROM. ROMs must be an exact multiple of 1 kiB between 8 kiB and 8 MiB in size. On
 - **Write Support**: No
 - **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
-- **Detection**: Copier header
+- **Detection**: Copier header, or file size and heuristic
 - **File Extensions**: `.pce`
 - **Format ID**: `nec-pc-engine-copier`
 - **Converts From**: None
 
-The copier header does not have a reliably consistent structure, so it is only detected by file size. ROMs must be
-exactly 512 bytes more than a size that would be valid for raw card dumps. Filename structure is always parsed, copier
+The copier header does not have a reliably consistent structure, so it is mostly detected by file size. ROMs must be
+exactly 512 bytes more than a size that would be valid for raw card dumps. A header with the Front Far East file
+identifier confirms the structure of the file. Without it, the file extension must match, and the data after the
+header is checked heuristically in the same way as for raw card dumps. Filename structure is always parsed, copier
 header structure is only parsed if it appears to be meaningful.
 
 ### NEC SuperGrafx raw card dump
@@ -81,13 +83,15 @@ an exact multiple of 1 kiB between 8 kiB and 8 MiB in size. Only filename struct
 - **Write Support**: No
 - **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
-- **Detection**: Copier header
+- **Detection**: Copier header, or file size and heuristic
 - **File Extensions**: `.sgx`
 - **Format ID**: `nec-supergrafx-copier`
 - **Converts From**: None
 
-The copier header does not have a reliably consistent structure, so it is only detected by file size. ROMs must be
-exactly 512 bytes more than a size that would be valid for raw card dumps. Filename structure is always parsed, copier
+The copier header does not have a reliably consistent structure, so it is mostly detected by file size. ROMs must be
+exactly 512 bytes more than a size that would be valid for raw card dumps. A header with the Front Far East file
+identifier confirms the structure of the file. Without it, the file extension must match, and the data after the
+header is checked heuristically in the same way as for raw card dumps. Filename structure is always parsed, copier
 header structure is only parsed if it appears to be meaningful.
 
 ### NEC PC Engine sound rip in HES format

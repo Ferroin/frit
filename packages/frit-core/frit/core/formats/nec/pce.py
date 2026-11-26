@@ -31,10 +31,14 @@ from ...rom.header.core import BaseHeader, FixedHeader
 from ...rom.header.data import HeaderDataMeta
 from ...rom.header.fields import FieldType, HeaderFieldMeta
 lazy from ...rom.header.exceptions import BadHeader
+lazy from ...types.format import FormatMatch
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from typing import Final, Self
 
+    from ...file import FileObjectInfo
+    from ...rom.header.core import VariableHeader
     from ...types.file import ROBinary
     from ...types.info import InfoDict, InfoProp
 
@@ -242,6 +246,33 @@ class HuCardRAHash(
         return state.hexdigest()
 
 
+def _copier_match(
+    headers: Mapping[str, FixedHeader | VariableHeader],
+    file: FileObjectInfo,
+    result: FormatMatch,
+) -> FormatMatch:
+    '''Limit the match of a dump with a copier header to what its contents show.
+
+       Any 512 bytes are accepted as a copier header, so a header
+       without the Front Far East file identifier does not confirm the
+       structure of the file, and only its size and extension are
+       evidence for the format. Such a file is reported as
+       FormatMatch.NO_MATCH if its extension does not match. Otherwise
+       the data after the header is checked heuristically in the same
+       way as dumps without copier headers, reporting
+       FormatMatch.HEURISTIC_MATCH if the check passes and
+       FormatMatch.EXTENSION_MATCH if it does not.'''
+    if result < FormatMatch.STRUCTURE_MATCH or _is_ffe_header(headers[HuCardCopierHeader.META.name]):
+        return result
+
+    if result < FormatMatch.FULL_MATCH:
+        return FormatMatch.NO_MATCH
+
+    file.file.seek(_COPIER_HEADER_SIZE)
+
+    return FormatMatch.HEURISTIC_MATCH if _looks_like_hucard(file.file.read(_BANK_SIZE)) else FormatMatch.EXTENSION_MATCH
+
+
 _HEADERED_SIZE: Final = FileSizeConstraint(
     minimum=_COPIER_HEADER_SIZE + _BANK_SIZE,
     maximum=_COPIER_HEADER_SIZE + _MAX_ROM_SIZE,
@@ -278,10 +309,22 @@ class PCEngineHeadered(
 ):
     '''Class for PC Engine and TurboGrafx-16 ROMs with copier headers.
 
-       These are identified by their size alone, which is 512 bytes more
-       than a whole number of kibibytes, as the header itself has no
-       required contents.'''
+       These are identified by their size, which is 512 bytes more than
+       a whole number of kibibytes, as the header itself has no required
+       contents. Unless the header has the Front Far East file
+       identifier, the match is limited as described for
+       _copier_match().'''
     __slots__ = ()
+
+
+    @classmethod
+    def _extra_match_checks(
+        cls: type[FlatROM],
+        headers: Mapping[str, FixedHeader | VariableHeader],
+        file: FileObjectInfo,
+        result: FormatMatch,
+    ) -> FormatMatch:
+        return _copier_match(headers, file, result)
 
 
 class PCEngineRaw(
@@ -366,6 +409,16 @@ class SuperGrafxHeadered(
        These are identified in the same way as PC Engine ROMs with
        copier headers.'''
     __slots__ = ()
+
+
+    @classmethod
+    def _extra_match_checks(
+        cls: type[FlatROM],
+        headers: Mapping[str, FixedHeader | VariableHeader],
+        file: FileObjectInfo,
+        result: FormatMatch,
+    ) -> FormatMatch:
+        return _copier_match(headers, file, result)
 
 
 class SuperGrafxRaw(

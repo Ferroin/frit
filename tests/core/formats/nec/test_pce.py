@@ -24,9 +24,9 @@ lazy import hashlib
 import pytest
 
 from frit.core.formats.nec import PC_ENGINE, SUPERGRAFX, PCEngineHeadered, PCEngineRaw, SuperGrafxHeadered, SuperGrafxRaw
+from frit.core.types.format import FormatMatch
 lazy from frit.core.formats.nec.pce import HuCardRAHash
 lazy from frit.core.registry import FORMAT_REGISTRY
-lazy from frit.core.types.format import FormatMatch
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -134,21 +134,53 @@ def test_mapping_instructions_outside_first_bank(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize('ext, compound, headered, raw', _CONSOLES)
-@pytest.mark.parametrize('header', (_build_header(size=4 * _BANK_SIZE), bytes(_HEADER_SIZE), b'\xa5' * _HEADER_SIZE))
+@pytest.mark.parametrize('header, expected', (
+    (_build_header(size=4 * _BANK_SIZE), FormatMatch.FULL_MATCH),
+    (bytes(_HEADER_SIZE), FormatMatch.HEURISTIC_MATCH),
+    (b'\xa5' * _HEADER_SIZE, FormatMatch.HEURISTIC_MATCH),
+))
 def test_headered_detection(
-    ext: str, compound: CompoundROMFormat, headered: type[HeaderROM], raw: type[FlatROM], header: bytes, tmp_path: Path,
+    ext: str, compound: CompoundROMFormat, headered: type[HeaderROM], raw: type[FlatROM], header: bytes, expected: FormatMatch,
+    tmp_path: Path,
 ) -> None:
-    '''A file 512 bytes over a whole number of kibibytes MUST be headered, whatever the header holds.'''
+    '''A file 512 bytes over a whole number of kibibytes MUST be headered, whatever the header holds.
+
+       Only a Front Far East header confirms the structure; otherwise the data after the header is checked heuristically.'''
     payload = _build_rom()
     path = tmp_path / f'game{ext}'
     path.write_bytes(header + payload)
-    assert headered.file_match(path) == FormatMatch.FULL_MATCH
+    assert headered.file_match(path) == expected
     assert raw.file_match(path) == FormatMatch.INVALID
     assert tuple(map(lambda x: x[0], FORMAT_REGISTRY.detect_format(path))) == (headered,)
     rom = compound(path)
     assert isinstance(rom, headered)
     assert rom['data'].size == len(payload)
     assert rom.hashes['retroachievements_hash'] == hashlib.md5(payload, usedforsecurity=False).hexdigest()
+
+
+@pytest.mark.parametrize('ext, compound, headered, raw', _CONSOLES)
+def test_headered_unrecognized_contents(
+    ext: str, compound: CompoundROMFormat, headered: type[HeaderROM], raw: type[FlatROM], tmp_path: Path,
+) -> None:
+    '''Data after a header without the Front Far East identifier that fails the heuristic MUST match by extension only.'''
+    path = tmp_path / f'game{ext}'
+    path.write_bytes(bytes(_HEADER_SIZE + 4 * _BANK_SIZE))
+    assert headered.file_match(path) == FormatMatch.EXTENSION_MATCH
+    assert tuple(map(lambda x: x[0], FORMAT_REGISTRY.detect_format(path))) == (headered,)
+
+
+@pytest.mark.parametrize('header, expected', (
+    (bytes(_HEADER_SIZE), FormatMatch.NO_MATCH),
+    (_build_header(size=4 * _BANK_SIZE), FormatMatch.STRUCTURE_MATCH),
+))
+def test_headered_other_extension(header: bytes, expected: FormatMatch, tmp_path: Path) -> None:
+    '''Only a Front Far East header MUST let a file with another extension match as headered.
+
+       Any file 512 bytes over a whole number of kibibytes would otherwise match both consoles equally well.'''
+    path = tmp_path / 'game.a26'
+    path.write_bytes(header + _build_rom())
+    assert PCEngineHeadered.file_match(path) == expected
+    assert SuperGrafxHeadered.file_match(path) == expected
 
 
 @pytest.mark.parametrize('ext, compound, headered, raw', _CONSOLES)
