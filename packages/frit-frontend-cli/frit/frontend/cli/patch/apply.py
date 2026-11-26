@@ -14,12 +14,14 @@ lazy from frit.core.file.patch import ApplyFailed, InvalidSource
 lazy from frit.core.types.file import ROBinaryFile, RWBinaryFile
 
 from .util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE, CountingOutput, get_patch, write_progress
+from ..util import progress_option
 lazy from ..util import ExitStatus, log_message, new_output
 
 _LOGGER: Final = logging.getLogger(__name__)
 
 
 @click.command()
+@progress_option()
 @click.option(
     '--format', 'fmt', default=None,
     type=PATCH_ID_TYPE,

@@ -151,8 +151,6 @@ def test_create_progress(mode: str, terminal: bool, ips_file: Path, tmp_path: Pa
 def test_generate_progress_furthest(monkeypatch: pytest.MonkeyPatch) -> None:
     '''The bar MUST track the furthest position reported, clamped to the total.'''
     from frit.core.file.patch import report_generated
-    from frit.frontend.cli.util import OutputFormat
-
     updates: list[int] = []
 
     class _Display:
@@ -171,7 +169,7 @@ def test_generate_progress_furthest(monkeypatch: pytest.MonkeyPatch) -> None:
         def update(self: _Display, task: int, completed: int, refresh: bool) -> None:
             updates.append(completed)
 
-    monkeypatch.setattr(create_module, 'get_output_format', lambda: OutputFormat.HUMAN)
+    monkeypatch.setattr(create_module, 'show_progress', lambda stream: True)
     monkeypatch.setattr(create_module, 'make_progress', lambda *args: _Display())
     monkeypatch.setattr(create_module.sys, 'stderr', SimpleNamespace(isatty=lambda: True))
 

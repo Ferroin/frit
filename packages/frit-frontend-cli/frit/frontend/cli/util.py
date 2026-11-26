@@ -153,6 +153,9 @@ CONFIG_KEY: Final = 'frit.frontend.cli.config'
 #: Key in `click.Context.meta` holding the path given with `--config-file`, or `None` if it was not given.
 CONFIG_FILE_KEY: Final = 'frit.frontend.cli.config_file'
 
+#: Key in `click.Context.meta` holding the value of `--progress/--no-progress`, which is None when neither was given.
+PROGRESS_KEY: Final = 'frit.frontend.cli.progress'
+
 #: Key in the `meta` of the root `click.Context` holding the pool of worker processes returned by get_executor().
 EXECUTOR_KEY: Final = 'frit.frontend.cli.executor'
 
@@ -192,6 +195,35 @@ def processing_status(message: str, *, quiet: bool = False) -> Generator[Status 
             yield status
 
 
+def progress_option() -> Callable[[_F], _F]:
+    '''Return a decorator adding the `--progress/--no-progress` option to a command that may show a progress bar.
+
+       The value is not passed to the command, but is stored for
+       show_progress() to use.'''
+    def store(ctx: click.Context, param: click.Parameter, value: bool | None) -> None:
+        ctx.meta[PROGRESS_KEY] = value
+
+    return click.option(
+        '--progress/--no-progress', default=None, expose_value=False, callback=store,
+        help=('Always show progress bars for human output, even when they would be written somewhere other than a '
+              'terminal, or never show them. By default they are only shown on a terminal.'),
+    )
+
+
+def show_progress(stream: TextIO | None) -> bool:
+    '''Return whether a progress bar should be shown on `stream`.
+
+       Progress bars are only shown for human output. `--progress` shows
+       them whether or not `stream` is a terminal, `--no-progress` never
+       shows them, and otherwise they are shown only when `stream` is a
+       terminal.'''
+    if get_output_format() is not OutputFormat.HUMAN or stream is None:
+        return False
+    ctx = click.get_current_context(silent=True)
+    forced = None if ctx is None else cast('bool | None', ctx.meta.get(PROGRESS_KEY))
+    return stream.isatty() if forced is None else forced
+
+
 def make_progress(stdout: TextIO, counter: ProgressColumn, *columns: ProgressColumn) -> Progress:
     '''Create a terminal display that refreshes on callbacks and from a background thread.
 
@@ -208,17 +240,20 @@ def make_progress(stdout: TextIO, counter: ProgressColumn, *columns: ProgressCol
        remaining, and the bar grows to fill the width of the terminal.
        The time remaining is shown as `-:--:--` until enough progress
        has been made to estimate it, and is left blank when the total is
-       unknown.'''
+       unknown. The display is always rendered as it is on a terminal, so
+       that it is shown when `--progress` is given for another stream, but
+       is only colored on a terminal.'''
     return Progress(
         TextColumn('{task.description}', style='progress.description', markup=False), BarColumn(bar_width=None), counter, *columns,
         TimeElapsedColumn(), TimeRemainingColumn(),
-        console=Console(file=stdout), auto_refresh=True, refresh_per_second=4, redirect_stdout=False, redirect_stderr=False, expand=True,
+        console=Console(file=stdout, force_terminal=True, color_system='auto' if stdout.isatty() else None),
+        auto_refresh=True, refresh_per_second=4, redirect_stdout=False, redirect_stderr=False, expand=True,
     )
 
 
 @contextmanager
 def copy_progress(description: str, total: Callable[[], int]) -> Generator[Callable[[int], None] | None, None, None]:
-    '''Show the bytes copied out of a total on stderr for human output on a terminal.
+    '''Show the bytes copied out of a total on stderr when show_progress() allows it.
 
        `total` is only called once the bar is shown, so that measuring the
        data to be copied costs nothing when no progress is shown. Until it
@@ -226,7 +261,7 @@ def copy_progress(description: str, total: Callable[[], int]) -> Generator[Calla
        adds its argument to the number of bytes copied, or None when no
        progress is shown.'''
     stderr = sys.stderr
-    if get_output_format() is not OutputFormat.HUMAN or stderr is None or not stderr.isatty():
+    if not show_progress(stderr):
         yield None
         return
 

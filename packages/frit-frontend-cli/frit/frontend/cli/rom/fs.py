@@ -18,6 +18,7 @@ lazy from frit.core.rom.fs.access import follow_link, list_entries, resolve_entr
 lazy from frit.core.types.exceptions import FRITException
 
 from .._group import Group
+from ..util import progress_option
 lazy from .mount import mount_rom
 lazy from .util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE, get_rom
 lazy from ..container.util import EXCLUDE_CONTAINER_FORMATS
@@ -102,7 +103,7 @@ def _plan(stack: Stack, destination: Path, symlinks: str) -> _Plan:
 
 
 def _copy(plan: _Plan) -> None:
-    '''Create a planned copy, showing the bytes of file contents copied on a terminal.'''
+    '''Create a planned copy, showing the bytes of file contents copied when show_progress() allows it.'''
     directories, files, links = plan
     for directory in directories:
         directory.mkdir(exist_ok=True)
@@ -182,7 +183,7 @@ def _command(name: str, help_text: str) -> click.Command:
                                 show_default=True,
                                 help=('Create symbolic links (link), copy what they refer to (resolve), or write their targets '
                                       'as file contents (contents). auto uses link where symbolic links can be created, '
-                                      'and resolve elsewhere.'))(callback)
+                                      'and resolve elsewhere.'))(progress_option()(callback))
     command = click.command(name=name, help=help_text)(callback)
     if name == 'cp':
         command.params.append(click.Argument(('destination',), type=click.Path(path_type=Path)))

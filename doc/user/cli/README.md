@@ -166,6 +166,10 @@ for all choices. Header values retain their recorded values, and structured outp
 It may include status messages on a terminal connected to stderr and progress bars, which fill the width of the terminal,
 on a terminal connected to stdout. Each progress bar ends with the time elapsed and the estimated time remaining, which
 is shown as `-:--:--` until it can be estimated and is left blank when the total is unknown.
+Every command that may show a progress bar accepts `--progress` and `--no-progress` after the command name.
+`--progress` shows its progress bars even when their stream is not a terminal, for example when stderr is redirected to
+a log file, but without color. `--no-progress` never shows them. Neither changes when status messages are shown, and
+other output formats never show progress bars. For example, `frit patch apply --no-progress game.nes fix.ips out.nes`.
 Human output may change across versions, so scripts should select another format.
 YAML includes document markers, JSON is indented, and JSON-terse is compact. Mapping key order is not guaranteed.
 These three output modes use syntax highlighting when stdout is connected to a color terminal.

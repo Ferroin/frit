@@ -17,7 +17,7 @@ from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..dat.util import dat_disk_cache
 from ..patch.util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE
 from ..rom.util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE, get_rom
-from ..util import ExitStatus, autopatch_option, emit_output, get_config, get_executor, log_message, processing_status
+from ..util import ExitStatus, autopatch_option, emit_output, get_config, get_executor, log_message, processing_status, progress_option
 lazy from ._progress import database_load_progress
 
 if TYPE_CHECKING:
@@ -28,6 +28,7 @@ _LOGGER: Final = logging.getLogger(__name__)
 
 
 @click.command()
+@progress_option()
 @click.option(
     '--format', 'fmt', default=None,
     type=ROM_ID_TYPE, metavar='FORMAT',

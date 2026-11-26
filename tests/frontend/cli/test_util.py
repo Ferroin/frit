@@ -3,9 +3,10 @@
 
 '''Tests for CLI utility import behavior.'''
 
+import io
+
 from typing import TYPE_CHECKING
 lazy import errno
-lazy import io
 lazy import json
 lazy import logging
 lazy import os
@@ -40,6 +41,8 @@ from frit.frontend.cli.util import (
     log_message,
     make_progress,
     new_output,
+    progress_option,
+    show_progress,
 )
 lazy import frit.frontend.cli.util
 
@@ -587,7 +590,9 @@ def test_make_progress_times() -> None:
         display.console.width = 120
         display.add_task('Work', total=4)
         display.refresh()
-    line = stream.getvalue().splitlines()[-1].rstrip()
+    # The display is drawn as on a terminal, so control sequences are removed first.
+    lines = re.sub(r'\x1b\[[0-9;?]*[A-Za-z]', '', stream.getvalue()).replace('\r', '\n').splitlines()
+    line = [line for line in lines if line.strip()][-1].rstrip()
     assert re.search(r' 0/4 \d+:\d\d:\d\d -:--:--$', line)
 
 
@@ -603,3 +608,67 @@ def test_make_progress_background_refresh() -> None:
     # Rich signals the thread to stop without waiting for it to finish.
     refresher.join(5)
     assert not refresher.is_alive()
+
+
+class _Stream(io.StringIO):
+    '''A text stream that reports whether it is a terminal as given.'''
+    __slots__ = ('__terminal',)
+
+    def __init__(self: Self, *, terminal: bool) -> None:
+        super().__init__()
+        self.__terminal = terminal
+
+    def isatty(self: Self) -> bool:
+        return self.__terminal
+
+
+@pytest.mark.parametrize(('args', 'terminal', 'expected'), (
+    ((), True, True),
+    ((), False, False),
+    (('--progress',), False, True),
+    (('--progress',), True, True),
+    (('--no-progress',), True, False),
+    (('--no-progress',), False, False),
+))
+def test_progress_option(args: tuple[str, ...], terminal: bool, expected: bool) -> None:
+    '''--progress MUST force progress bars, --no-progress MUST suppress them, and the default MUST follow the terminal.'''
+    shown: list[bool] = []
+
+    @click.command()
+    @progress_option()
+    def command() -> None:
+        shown.append(show_progress(_Stream(terminal=terminal)))
+
+    result = CliRunner().invoke(command, args)
+    assert result.exit_code == 0, result.output
+    assert shown == [expected]
+
+
+@pytest.mark.parametrize('forced', (None, True))
+def test_show_progress_requirements(forced: bool | None) -> None:
+    '''Progress bars MUST NOT be shown for other output formats or without a stream, even with --progress.'''
+    assert not show_progress(None)
+    with click.Context(click.Command('test')) as ctx:
+        ctx.meta[frit.frontend.cli.util.PROGRESS_KEY] = forced
+        assert not show_progress(None)
+        ctx.meta[OUTPUT_FORMAT_KEY] = OutputFormat.JSON
+        assert not show_progress(_Stream(terminal=True))
+
+
+def test_show_progress_without_context() -> None:
+    '''Without a context, progress bars MUST follow whether the stream is a terminal.'''
+    assert show_progress(_Stream(terminal=True))
+    assert not show_progress(_Stream(terminal=False))
+
+
+@pytest.mark.parametrize('terminal', (False, True))
+def test_make_progress_forced(terminal: bool, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Progress bars MUST be drawn on any stream, but MUST only be colored on a terminal.'''
+    monkeypatch.delenv('NO_COLOR', raising=False)
+    monkeypatch.setenv('TERM', 'xterm-256color')
+    stream = _Stream(terminal=terminal)
+    with make_progress(stream, MofNCompleteColumn()) as display:
+        display.add_task('Work', total=4)
+        display.refresh()
+        assert (display.console.color_system is not None) is terminal
+    assert 'Work' in stream.getvalue()

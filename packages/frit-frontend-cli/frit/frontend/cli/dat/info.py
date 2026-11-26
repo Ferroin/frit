@@ -10,6 +10,7 @@ import click
 
 from .util import DAT_ID_TYPE, EXCLUDE_DAT_FORMATS, get_dat
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
+from ..util import progress_option
 lazy from ..util import emit_output
 
 if TYPE_CHECKING:
@@ -17,6 +18,7 @@ if TYPE_CHECKING:
 
 
 @click.command()
+@progress_option()
 @click.option(
     '--format', 'fmt', default=None,
     type=DAT_ID_TYPE,

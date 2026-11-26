@@ -17,7 +17,7 @@ from .util import EXCLUDE_ROM_FORMATS
 from .._report import REPORT_FORMAT_OPTION, ScanOptions, load_rom, report_output, run_scan, scan_path, write_report
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..patch.util import EXCLUDE_PATCH_FORMATS
-from ..util import autopatch_option, emit_output, get_config, get_executor
+from ..util import autopatch_option, emit_output, get_config, get_executor, progress_option
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -73,6 +73,7 @@ def _describe(
 
 
 @click.command()
+@progress_option()
 @REPORT_FORMAT_OPTION
 @click.option(
     '--min-match', 'min_match', default=FormatMatch.POSSIBLE_MATCH.name,

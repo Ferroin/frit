@@ -15,6 +15,7 @@ lazy from frit.core.file.container import REGISTRY
 lazy from frit.core.file.node import Archive, Container, WritableContainer, observe_creation
 
 from .util import CONTAINER_ID_TYPE, EXCLUDE_CONTAINER_FORMATS, get_container
+from ..util import progress_option
 lazy from .fs import File
 lazy from ..util import copy_progress, publish_new_output
 
@@ -68,7 +69,7 @@ def _creation_options(fmt: str, values: tuple[str, ...]) -> tuple[type[WritableC
 
 @contextmanager
 def _creation_progress(total: Callable[[], int]) -> Generator[None, None, None]:
-    '''Show the uncompressed bytes added to the container out of `total` on a terminal.'''
+    '''Show the uncompressed bytes added to the container out of `total` when show_progress() allows it.'''
     with copy_progress('Generating Container', total) as progress:
         if progress is None:
             yield
@@ -126,6 +127,7 @@ def _write_container(
 
 
 @click.command()
+@progress_option()
 @_CREATION_FLAGS
 @click.argument('fmt', metavar='FORMAT', type=CONTAINER_ID_TYPE)
 @click.argument('INPUT', type=click.Path(exists=True, readable=True, path_type=Path))
@@ -152,6 +154,7 @@ def create(fmt: str, input: Path, output: Path, flags: tuple[str, ...] = ()) -> 
 
 
 @click.command()
+@progress_option()
 @_CREATION_FLAGS
 @click.option(
     '--input-format', '--source-format', 'ifmt', type=CONTAINER_ID_TYPE, metavar='INPUTFORMAT',

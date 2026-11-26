@@ -26,8 +26,8 @@ from .._report import REPORT_FORMAT_OPTION, ScanOptions, load_rom, report_output
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..patch.util import EXCLUDE_PATCH_FORMATS
 from ..rom.util import EXCLUDE_ROM_FORMATS
-from ..util import autopatch_option, emit_output, get_config, get_executor
-lazy from ..util import OutputFormat, get_output_format, make_progress, processing_status
+from ..util import autopatch_option, emit_output, get_config, get_executor, progress_option
+lazy from ..util import make_progress, processing_status, show_progress
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator, Sequence
@@ -64,7 +64,7 @@ def _describe(
 def _query_progress(roms: Sequence[_HashedROM], *, web: bool) -> Iterator[Iterable[_HashedROM]]:
     '''Track ROMs processed during database matching when human output goes to a terminal.'''
     stdout = sys.stdout
-    if not roms or get_output_format() is not OutputFormat.HUMAN or stdout is None or not stdout.isatty():
+    if not roms or not show_progress(stdout):
         label = 'Querying RetroAchievements (web)' if web else 'Querying RetroAchievements (local)'
         with processing_status(label, quiet=not roms):
             yield roms
@@ -107,6 +107,7 @@ def _rows(
 
 
 @click.command()
+@progress_option()
 @REPORT_FORMAT_OPTION
 @click.option(
     '--min-match', 'min_match', default=FormatMatch.POSSIBLE_MATCH.name,

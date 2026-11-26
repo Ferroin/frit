@@ -18,7 +18,7 @@ from .util import DAT_ID_TYPE, EXCLUDE_DAT_FORMATS, dat_disk_cache, resolve_dat_
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..patch.util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE
 from ..rom.util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE, get_rom
-from ..util import ExitStatus, autopatch_option, emit_output, get_config, get_executor, log_message, processing_status
+from ..util import ExitStatus, autopatch_option, emit_output, get_config, get_executor, log_message, processing_status, progress_option
 lazy from .util import dat_load_progress
 
 if TYPE_CHECKING:
@@ -31,6 +31,7 @@ _MATCH_KIND_TYPE: Final = click.Choice(tuple(m.name for m in MatchKind), case_se
 
 
 @click.command()
+@progress_option()
 @click.option(
     '--format', 'fmt', default=None,
     type=ROM_ID_TYPE, metavar='FORMAT',

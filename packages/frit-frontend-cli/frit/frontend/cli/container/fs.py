@@ -21,6 +21,7 @@ lazy from frit.core.file.node import Archive, CompressedFile
 lazy from frit.core.util import write_all
 
 from .util import CONTAINER_ID_TYPE, EXCLUDE_CONTAINER_FORMATS, get_container
+from ..util import progress_option
 lazy from ..rom.mount import mount_tree
 lazy from ..rom.mount._tree import DEFAULT_DIRECTORY_MODE, DEFAULT_FILE_MODE, Attributes, Kind
 lazy from ..util import copy_progress, emit_output, new_output, processing_status
@@ -139,7 +140,7 @@ def _plan(name: str, entry: Entry, destination: Path) -> dict[Path, Entry]:
 
 
 def _copy(plan: dict[Path, Entry]) -> None:
-    '''Create the directories and files of a validated copy, showing the uncompressed bytes copied on a terminal.'''
+    '''Create the directories and files of a validated copy, showing the uncompressed bytes copied when show_progress() allows it.'''
     files = tuple(source for source in plan.values() if isinstance(source, File))
     # The first target is the destination itself.
     next(iter(plan)).parent.mkdir(parents=True, exist_ok=True)
@@ -282,7 +283,8 @@ def _command(name: str, help_text: str) -> click.Command:
         except Exception as error:
             raise click.ClickException(str(error)) from error
 
-    command = click.command(name=name, help=help_text)(_container_options(click.argument('path')(run)))
+    callback = _container_options(click.argument('path')(run))
+    command = click.command(name=name, help=help_text)(progress_option()(callback) if name == 'cp' else callback)
     if name == 'cp':
         command.params.append(click.Argument(('destination',), type=click.Path(path_type=Path)))
     return command

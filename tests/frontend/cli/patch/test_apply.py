@@ -61,12 +61,13 @@ def test_apply_failure_cleanup(
     assert not tuple(tmp_path.glob('.frit-*'))
 
 
+@pytest.mark.parametrize('progress', (None, True, False))
 @pytest.mark.parametrize('known', (False, True))
 @pytest.mark.parametrize('terminal', (False, True))
 def test_apply_progress(
-    known: bool, terminal: bool, source_file: Path, ips_file: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    progress: bool | None, known: bool, terminal: bool, source_file: Path, ips_file: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    '''Application MUST show bytes written out of the precomputed total on a terminal only.'''
+    '''Application MUST show bytes written out of the precomputed total on a terminal, or as --progress/--no-progress select.'''
     from click import unstyle
     from click.testing import _NamedTextIOWrapper
 
@@ -83,11 +84,14 @@ def test_apply_progress(
         monkeypatch.setattr(apply_module, 'get_patch', lambda *args: SimpleNamespace(apply=write, size=7))
 
     output = tmp_path / 'output'
-    result = CliRunner().invoke(apply_module.apply, (str(source_file), str(ips_file), str(output)))
+    option = () if progress is None else ('--progress' if progress else '--no-progress',)
+    result = CliRunner().invoke(apply_module.apply, (*option, str(source_file), str(ips_file), str(output)))
     assert result.exit_code == 0, result.output
     expected = '7/7 bytes' if known else '6/6 bytes'
-    assert (expected in unstyle(result.stderr)) is terminal
-    assert ('Applying Patch' in result.stderr) is terminal
+    shown = terminal if progress is None else progress
+    assert (expected in unstyle(result.stderr)) is shown
+    assert ('Applying Patch' in result.stderr) is shown
+    assert ('\x1b[3' in result.stderr) is (shown and terminal)
 
 
 def test_apply_progress_unknown_total(source_file: Path, ips_file: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

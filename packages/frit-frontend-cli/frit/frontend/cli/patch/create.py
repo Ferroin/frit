@@ -17,7 +17,8 @@ lazy from frit.core.file.patch import observe_generation
 lazy from frit.core.util import file_size, write_all
 
 from .util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE, CountingOutput, get_creatable_patch, get_patch, parse_generate_flags, write_progress
-lazy from ..util import OutputFormat, get_output_format, make_progress, new_output, processing_status
+from ..util import progress_option
+lazy from ..util import make_progress, new_output, processing_status, show_progress
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -27,12 +28,12 @@ if TYPE_CHECKING:
 
 @contextmanager
 def _generate_progress(total: int) -> Iterator[None]:
-    '''Show how far into the target the generated patch data reaches, on stderr for human output on a terminal.
+    '''Show how far into the target the generated patch data reaches, on stderr when show_progress() allows it.
 
        Generators report positions through `observe_generation()`; the bar
        shows the furthest one reported so far, out of `total`.'''
     stderr = sys.stderr
-    if get_output_format() is not OutputFormat.HUMAN or stderr is None or not stderr.isatty():
+    if not show_progress(stderr):
         yield
         return
 
@@ -56,6 +57,7 @@ def _generate_progress(total: int) -> Iterator[None]:
 
 
 @click.command('create')
+@progress_option()
 @click.option(
     '--flag', 'flags', multiple=True, default=(), metavar='NAME[=VALUE]',
     help='Set a generation flag for the patch format. May be given multiple times. '
@@ -122,6 +124,7 @@ def create(
 
 
 @click.command('convert')
+@progress_option()
 @click.option(
     '--flag', 'flags', multiple=True, default=(), metavar='NAME[=VALUE]',
     help='Set a generation flag for the patch format. May be given multiple times. '

@@ -20,7 +20,7 @@ lazy from frit.dat.diskcache import DiskCache
 
 from ..format_id import FormatIDType
 from ..util import ExitStatus, exclude_formats_option, get_config, log_message
-lazy from ..util import OutputFormat, get_output_format, make_progress
+lazy from ..util import make_progress, show_progress
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Sequence
@@ -46,9 +46,9 @@ def dat_load_progress(
     total: int | None = None,
     quiet: bool = False,
 ) -> Iterator[Callable[[int, int], None] | None]:
-    '''Show progress on stderr for human output on a terminal.'''
+    '''Show progress on stderr when show_progress() allows it.'''
     stderr = sys.stderr
-    if quiet or get_output_format() is not OutputFormat.HUMAN or stderr is None or not stderr.isatty():
+    if quiet or not show_progress(stderr):
         yield None
         return
 

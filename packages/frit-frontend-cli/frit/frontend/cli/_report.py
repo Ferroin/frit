@@ -28,7 +28,7 @@ lazy from frit.core.file.node import Archive, Directory, DirectoryBase, get_node
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.types.exceptions import FRITException
 
-from .util import OutputFormat, dump_yaml, get_output_format, log_message, make_progress, new_output, processing_status
+from .util import OutputFormat, dump_yaml, get_output_format, log_message, make_progress, new_output, processing_status, show_progress
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Sequence
@@ -304,14 +304,14 @@ class _ScanDisplay:
 def _scan_progress(description: str) -> Iterator[_ScanDisplay]:
     '''Yield the display of the progress of a scan.
 
-       When human output is written to a terminal, a progress bar on
+       When show_progress() allows it for stdout, a progress bar on
        stdout shows how many paths have been scanned out of how many
        have been found so far, starting with one path for the directory
        being scanned, and its total grows as new paths are found.
-       When only stderr is a terminal, human output shows a status instead.'''
+       Otherwise, human output shows a status instead when stderr is a terminal.'''
     stdout = sys.stdout
 
-    if get_output_format() is not OutputFormat.HUMAN or stdout is None or not stdout.isatty():
+    if not show_progress(stdout):
         with processing_status('Generating Report') as status:
             @contextmanager
             def paused_status() -> Iterator[None]:

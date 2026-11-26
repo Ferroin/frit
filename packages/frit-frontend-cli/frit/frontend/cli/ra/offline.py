@@ -21,7 +21,8 @@ lazy from frit.core.types.exceptions import FRITException
 lazy from frit.dat.retroachievements.lookup import client
 lazy from frit.dat.retroachievements.snapshot import prepare_dump
 
-lazy from ..util import ExitStatus, OutputFormat, get_config, get_output_format, log_message, make_progress
+from ..util import progress_option
+lazy from ..util import ExitStatus, get_config, log_message, make_progress, show_progress
 
 if TYPE_CHECKING:
     from typing import Final, Self
@@ -59,6 +60,7 @@ class _OfflineProgress:
 
 
 @click.command()
+@progress_option()
 @click.option('--api-key', default=None, help='RetroAchievements web API key; overrides configuration.')
 @click.option('--max-outstanding-requests', type=click.IntRange(min=1), help='Maximum outstanding API requests; overrides configuration.')
 @click.option('--requests-per-second', type=click.FloatRange(min=0, max=MAX_REQUEST_RATE, min_open=True),
@@ -78,7 +80,7 @@ def offline(
     try:
         remote = client(config.api_key if api_key is None else api_key, shared_limit=False, connection_retries=3)
         display = None
-        if get_output_format() is OutputFormat.HUMAN and stdout is not None and stdout.isatty():
+        if show_progress(stdout):
             display = make_progress(stdout, MofNCompleteColumn())
         observer = _OfflineProgress(display) if display is not None else None
         with display if display is not None else nullcontext():

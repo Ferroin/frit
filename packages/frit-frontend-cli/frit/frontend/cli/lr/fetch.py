@@ -19,7 +19,8 @@ lazy from rich.progress import DownloadColumn, MofNCompleteColumn, ProgressColum
 lazy from frit.core.types.exceptions import FRITException
 lazy from frit.dat.libretro import fetch_database
 
-lazy from ..util import ExitStatus, OutputFormat, get_config, get_output_format, log_message, make_progress
+from ..util import progress_option
+lazy from ..util import ExitStatus, get_config, log_message, make_progress, show_progress
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -47,6 +48,7 @@ def _progress(stdout: TextIO, stage: FetchStage, total: int | None) -> Iterator[
 
 
 @click.command()
+@progress_option()
 @click.option('--force', is_flag=True, default=False, help='Update existing database files without prompting.')
 @click.argument('path', required=False, type=click.Path(file_okay=False, path_type=Path))
 @click.pass_context
@@ -62,7 +64,7 @@ def fetch(ctx: click.Context, path: Path | None = None, force: bool = False) -> 
             return
     stdout = sys.stdout
     progress: FetchProgress | None = None
-    if get_output_format() is OutputFormat.HUMAN and stdout is not None and stdout.isatty():
+    if show_progress(stdout):
         progress = partial(_progress, stdout)
     try:
         fetch_database(config.db_source, target, connection_retries=3, progress=progress)

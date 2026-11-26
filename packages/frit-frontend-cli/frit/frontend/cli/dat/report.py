@@ -29,7 +29,7 @@ from .._report import REPORT_FORMAT_OPTION, ScanOptions, ScanResult, load_rom, r
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..patch.util import EXCLUDE_PATCH_FORMATS
 from ..rom.util import EXCLUDE_ROM_FORMATS
-from ..util import ExitStatus, autopatch_option, emit_output, get_config, get_executor, log_message
+from ..util import ExitStatus, autopatch_option, emit_output, get_config, get_executor, log_message, progress_option
 lazy from .util import dat_load_progress
 
 if TYPE_CHECKING:
@@ -204,6 +204,7 @@ def _missing(collection: DatabaseCollection, found: set[tuple[int, int]]) -> lis
 
 
 @click.command()
+@progress_option()
 @REPORT_FORMAT_OPTION
 @click.option(
     '--min-match', 'min_match', default=MatchKind.IDENTIFIER.name,

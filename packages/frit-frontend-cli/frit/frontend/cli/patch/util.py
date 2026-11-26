@@ -18,7 +18,7 @@ lazy from frit.core.types.exceptions import FRITException
 
 from ..format_id import FormatIDType
 from ..util import ExitStatus, exclude_formats_option, get_config, log_message
-lazy from ..util import OutputFormat, get_output_format, make_progress
+lazy from ..util import make_progress, show_progress
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Sequence
@@ -209,12 +209,12 @@ class CountingOutput:
 
 @contextmanager
 def write_progress(total: int | None, description: str = 'Applying Patch') -> Iterator[Callable[[int], None] | None]:
-    '''Show the bytes written out of `total` on stderr for human output on a terminal.
+    '''Show the bytes written out of `total` on stderr when show_progress() allows it.
 
        Yields a callback taking the number of bytes written, for use with
        `CountingOutput`, or None when no progress is shown.'''
     stderr = sys.stderr
-    if get_output_format() is not OutputFormat.HUMAN or stderr is None or not stderr.isatty():
+    if not show_progress(stderr):
         yield None
         return
 

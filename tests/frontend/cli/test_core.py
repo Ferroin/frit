@@ -634,3 +634,22 @@ def test_wii_plugin_config(startup_manager: PluginManager, monkeypatch: pytest.M
     finally:
         startup_manager.shutdown()
     assert configured_key() is None
+
+
+@pytest.mark.parametrize('path', (
+    ('container', 'convert'), ('container', 'cp'), ('container', 'create'),
+    ('dat', 'cache'), ('dat', 'info'), ('dat', 'match'), ('dat', 'report'),
+    ('lr', 'fetch'), ('lr', 'lookup'), ('lr', 'report'),
+    ('patch', 'apply'), ('patch', 'convert'), ('patch', 'create'),
+    ('ra', 'offline'), ('ra', 'report'),
+    ('rom', 'fs', 'cp'), ('rom', 'report'),
+))
+def test_progress_option_commands(path: tuple[str, ...]) -> None:
+    '''Every command that may show a progress bar MUST accept --progress/--no-progress.'''
+    command: click.Command = core_module.CLI
+    with click.Context(command) as ctx:
+        for name in path:
+            found = cast('click.Group', command).get_command(ctx, name)
+            assert found is not None, name
+            command = found
+    assert any('--progress' in param.opts and '--no-progress' in param.secondary_opts for param in command.params)

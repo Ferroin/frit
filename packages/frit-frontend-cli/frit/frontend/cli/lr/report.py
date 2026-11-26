@@ -21,7 +21,7 @@ from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..dat.util import dat_disk_cache
 from ..patch.util import EXCLUDE_PATCH_FORMATS
 from ..rom.util import EXCLUDE_ROM_FORMATS
-from ..util import autopatch_option, emit_output, get_config, get_executor
+from ..util import autopatch_option, emit_output, get_config, get_executor, progress_option
 lazy from ._progress import database_load_progress
 
 if TYPE_CHECKING:
@@ -85,6 +85,7 @@ def _describe(
 
 
 @click.command()
+@progress_option()
 @REPORT_FORMAT_OPTION
 @click.option(
     '--min-match', default=FormatMatch.POSSIBLE_MATCH.name, type=_MATCH_LEVEL_TYPE,

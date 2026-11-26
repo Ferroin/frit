@@ -15,7 +15,7 @@ lazy from frit.dat.collection import populate_cache
 
 from .util import DAT_ID_TYPE, EXCLUDE_DAT_FORMATS, dat_disk_cache, resolve_dat_path
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
-from ..util import ExitStatus, emit_output, get_config, get_executor, log_message
+from ..util import ExitStatus, emit_output, get_config, get_executor, log_message, progress_option
 lazy from .util import dat_load_progress
 
 if TYPE_CHECKING:
@@ -26,6 +26,7 @@ _LOGGER: Final = logging.getLogger(__name__)
 
 
 @click.command()
+@progress_option()
 @click.option(
     '--format', 'formats', multiple=True, default=(),
     type=DAT_ID_TYPE, metavar='FORMAT',
