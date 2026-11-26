@@ -2,8 +2,9 @@
 
 ## Terminal Output
 
-- CLI commands MUST display progress bars and other animations only when the output stream used to render them is
-  attached to a terminal, except that `--progress` MUST display progress bars whatever the stream is attached to.
+- By default, CLI commands MUST display progress bars and other animations only when the output stream used to render
+  them is attached to a terminal. Options that explicitly select otherwise, such as `--progress`, MAY override this
+  default.
 - Every CLI command that may display a progress bar MUST accept `--progress/--no-progress` through
   `progress_option()`, and MUST decide whether to display it with `show_progress()`. `--no-progress` MUST suppress
   progress bars completely.
