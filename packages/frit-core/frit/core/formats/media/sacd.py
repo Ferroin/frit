@@ -21,6 +21,7 @@ from ...rom.optical.base import (
     load_toc,
 )
 from ...rom.optical.convert import optical_converter
+from ...types.format import PRIORITY_MEDIA
 lazy from ...rom.optical.cue import CUETrackType
 
 if TYPE_CHECKING:
@@ -169,6 +170,7 @@ class SACDISO(
 SACD: Final = CompoundROMFormat(
     name='Super Audio CD Disc Image',
     id='media-sacd',
+    priority=PRIORITY_MEDIA,
     aliases=frozenset(),
     platform=PLATFORM,
     formats=(SACDCUE, SACDTOC, SACDCHD, SACDCHDCD, SACDISO),

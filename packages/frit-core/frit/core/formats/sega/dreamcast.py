@@ -56,6 +56,7 @@ from ...rom.optical.base import (
 )
 from ...rom.optical.convert import optical_converter
 from ...rom.optical.cue import HIGH_DENSITY_LBA, CUETrackType
+from ...types.format import PRIORITY_MEDIA, PRIORITY_MULTI_FILE, PRIORITY_STEP
 lazy from ...file import open_file
 lazy from ...rom.fs.iso9660 import ISO9660Image
 lazy from ...types.exceptions import FRITException
@@ -79,7 +80,8 @@ PLATFORM: Final = Platform.SEGA_DREAMCAST
 _HARDWARE_IDENTIFIER: Final = b'SEGA SEGAKATANA '
 _SYSTEM_ID_SIZE: Final = 0x100
 _BOOT_TRACK: Final = 3
-_MIL_CD_PRIORITY: Final = 400
+# MIL-CD discs are more specific than the other generic media formats.
+_MIL_CD_PRIORITY: Final = PRIORITY_MEDIA - PRIORITY_STEP
 # A first-session lead-out occupies 90 seconds, before the next lead-in.
 _MIL_CD_SESSION_GAP: Final = 90 * 75
 
@@ -684,6 +686,7 @@ class DreamcastGDI(
     meta=_OpticalROMMeta,
     name='Sega Dreamcast Disc Image (GDI)',
     id='sega-dreamcast-gdi',
+    priority=PRIORITY_MULTI_FILE,
     aliases=frozenset({
         'dreamcast-gdi',
         'dc-gdi',
@@ -716,6 +719,7 @@ class DreamcastTOC(
     meta=_OpticalROMMeta,
     name='Sega Dreamcast Disc Image (cdrdao TOC)',
     id='sega-dreamcast-toc',
+    priority=PRIORITY_MULTI_FILE,
     aliases=frozenset({
         'dreamcast-toc',
         'dc-toc',
@@ -744,6 +748,7 @@ class DreamcastCUE(
     meta=_OpticalROMMeta,
     name='Sega Dreamcast Disc Image (BIN/CUE)',
     id='sega-dreamcast-cue',
+    priority=PRIORITY_MULTI_FILE,
     aliases=frozenset({
         'dreamcast-cue',
         'dc-cue',
@@ -1149,6 +1154,7 @@ class MILCDCDI(
 MIL_CD: Final = CompoundROMFormat(
     name='Sega Dreamcast MIL-CD Disc Image',
     id='media-mil-cd',
+    priority=PRIORITY_MEDIA,
     aliases=frozenset(),
     platform=PLATFORM,
     formats=(

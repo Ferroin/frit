@@ -11,6 +11,7 @@ from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RANotSupported
 from ...rom.header.core import FixedHeader
+from ...types.format import PRIORITY_DIRECTORY
 
 if TYPE_CHECKING:
     from typing import Final
@@ -31,6 +32,7 @@ class ChaiLove(
     FlatROM,
     name='ChaiLove Game Package',
     id='chailove-chailove',
+    priority=PRIORITY_DIRECTORY,
     file_extensions=frozenset({'.chailove'}),
     platform=Platform.CHAILOVE,
     media_types=(ROMMedia.DIGITAL_ARCHIVE,),

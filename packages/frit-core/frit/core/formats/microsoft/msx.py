@@ -15,6 +15,7 @@ from ...rom.header.core import FixedHeader
 from ...rom.header.data import HeaderDataMeta, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...rom.magnetic import MagneticMedia, MagneticROM, _MagneticROMMeta
+from ...types.format import PRIORITY_HEURISTIC, PRIORITY_STEP
 lazy from ._cas import CASImage
 lazy from ...rom.fs.fat import FATImage
 
@@ -268,7 +269,8 @@ class MSXDisk(
     ra_hash=RAFullMD5,
     lr_crc=LibRetroCRC,
     multi_image=True,
-    priority=90,
+    # Preferred to the other formats detected by heuristics that share the .dsk extension.
+    priority=PRIORITY_HEURISTIC - PRIORITY_STEP,
 ):
     '''Class for MSX floppy disk images.
 
@@ -362,6 +364,7 @@ class MSXHardDisk(
     meta=_MagneticROMMeta,
     name='MSX Hard Disk Image',
     id='microsoft-msx-hdd',
+    priority=PRIORITY_HEURISTIC,
     aliases=frozenset({
         'msx-hdd',
     }),

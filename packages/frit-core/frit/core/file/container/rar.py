@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Final, Self, cast
 lazy import rarfile
 
 from ..node import Archive
+from ...types.format import PRIORITY_DIRECTORY, PRIORITY_EXTENSION, PRIORITY_STEP
 lazy from ..sequential import SpooledSequentialFile
 lazy from ...types.format import FormatMatch
 
@@ -61,7 +62,7 @@ class RAR(
     file_extensions=frozenset({
         '.rar',
     }),
-    priority=900,
+    priority=PRIORITY_EXTENSION,
 ):
     '''Container class for handling of RAR archive files.
 
@@ -137,7 +138,8 @@ try:
         id='rar-rars',
         aliases=frozenset({'rar-libarchive'}),
         file_extensions=frozenset({'.rar'}),
-        priority=800,
+        # Preferred to the other archive formats, including rar, which needs external tools.
+        priority=PRIORITY_DIRECTORY - 2 * PRIORITY_STEP,
     ):
         '''Read RAR archives through rars.'''
 

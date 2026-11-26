@@ -84,8 +84,8 @@ def _mode2_raw_from_iso(iso: bytes) -> bytes:
 
 def test_cd_format_metadata() -> None:
     for cue_fmt, chd_fmt, compound, platform in _ALL_CD_FORMATS:
-        assert cue_fmt.META.priority == 500
-        assert chd_fmt.META.priority == 500
+        assert cue_fmt.META.priority == 700
+        assert chd_fmt.META.priority == 700
         assert cue_fmt.META.fallback is False
         assert chd_fmt.META.fallback is False
         assert cue_fmt.META.platform == platform

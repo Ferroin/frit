@@ -24,6 +24,7 @@ from ...rom.fs._filesystem import _Children, _Directory, _Extent, _FilesystemFil
 from ...rom.hash import DeferredHash, LibRetroCRC, RARequiresEncryptionKey
 from ...rom.optical.base import OpticalMedia, OpticalROM, _OpticalROMMeta, libretro_disc_suffix
 from ...rom.optical.convert import optical_converter
+from ...types.format import PRIORITY_DIRECTORY
 lazy from ._wii_plugin import wii_keys
 lazy from .gamecube import _LIBRETRO_REGIONS, _RA_MAX_HEADER_SIZE, parse_dol_header
 lazy from ...file import open_file
@@ -921,7 +922,7 @@ class _WADHash(DeferredHash, name='RetroAchievements'):
 
 
 class WiiWAD(
-    FlatROM, name='Nintendo Wii digital distribution archive in WAD format', id='nintendo-wii-wad',
+    FlatROM, name='Nintendo Wii digital distribution archive in WAD format', id='nintendo-wii-wad', priority=PRIORITY_DIRECTORY,
     aliases=frozenset({'wii-wad'}), file_extensions=frozenset({'.wad'}), platform=PLATFORM,
     media_types=(ROMMedia.DIGITAL_ARCHIVE,), headers=(WiiTMD, WiiFooter), ra_hash=_WADHash, lr_crc=LibRetroCRC,
 ):

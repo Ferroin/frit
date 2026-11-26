@@ -50,6 +50,7 @@ from ...rom.optical.base import (
 )
 from ...rom.optical.convert import optical_converter
 from ...rom.optical.cue import CUETrackType
+from ...types.format import PRIORITY_MULTI_FILE
 lazy from ...file import open_file
 lazy from ...rom.fs.iso9660 import ISO9660Image
 lazy from ...types.exceptions import FRITException
@@ -471,6 +472,7 @@ class SaturnTOC(
     meta=_OpticalROMMeta,
     name='Sega Saturn Disc Image (cdrdao TOC)',
     id='sega-saturn-toc',
+    priority=PRIORITY_MULTI_FILE,
     aliases=frozenset({
         'saturn-toc',
         'ss-toc',
@@ -499,6 +501,7 @@ class SaturnCUE(
     meta=_OpticalROMMeta,
     name='Sega Saturn Disc Image (BIN/CUE)',
     id='sega-saturn-cue',
+    priority=PRIORITY_MULTI_FILE,
     aliases=frozenset({
         'saturn-cue',
         'ss-cue',
@@ -531,6 +534,7 @@ class SaturnCCD(
     meta=_OpticalROMMeta,
     name='Sega Saturn Disc Image (CloneCD)',
     id='sega-saturn-ccd',
+    priority=PRIORITY_MULTI_FILE,
     aliases=frozenset({
         'saturn-ccd',
         'ss-ccd',
@@ -561,6 +565,7 @@ class SaturnMDS(
     meta=_OpticalROMMeta,
     name='Sega Saturn Disc Image (MDS/MDF)',
     id='sega-saturn-mds',
+    priority=PRIORITY_MULTI_FILE,
     aliases=frozenset({
         'saturn-mds',
         'ss-mds',

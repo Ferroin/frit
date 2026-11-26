@@ -51,6 +51,7 @@ from ...rom.optical.base import (
 )
 from ...rom.optical.convert import optical_converter
 from ...rom.optical.cue import CUETrackType
+from ...types.format import PRIORITY_MULTI_FILE
 lazy from ...file import open_file
 lazy from ...types.exceptions import FRITException
 lazy from ...types.format import FormatMatch, InvalidFormat
@@ -378,6 +379,7 @@ class CDROM2TOC(
     meta=_OpticalROMMeta,
     name='NEC PC Engine CD-ROM² / TurboGrafx-CD Disc Image (cdrdao TOC)',
     id='nec-pc-engine-cd-toc',
+    priority=PRIORITY_MULTI_FILE,
     aliases=frozenset({
         'nec-cd-rom2-toc',
         'nec-super-cd-rom2-toc',
@@ -413,6 +415,7 @@ class CDROM2CUE(
     meta=_OpticalROMMeta,
     name='NEC PC Engine CD-ROM² / TurboGrafx-CD Disc Image (BIN/CUE)',
     id='nec-pc-engine-cd-cue',
+    priority=PRIORITY_MULTI_FILE,
     aliases=frozenset({
         'nec-cd-rom2-cue',
         'nec-super-cd-rom2-cue',
@@ -452,6 +455,7 @@ class CDROM2CCD(
     meta=_OpticalROMMeta,
     name='NEC PC Engine CD-ROM² / TurboGrafx-CD Disc Image (CloneCD)',
     id='nec-pc-engine-cd-ccd',
+    priority=PRIORITY_MULTI_FILE,
     aliases=frozenset({
         'nec-cd-rom2-ccd',
         'nec-super-cd-rom2-ccd',
@@ -489,6 +493,7 @@ class CDROM2MDS(
     meta=_OpticalROMMeta,
     name='NEC PC Engine CD-ROM² / TurboGrafx-CD Disc Image (MDS/MDF)',
     id='nec-pc-engine-cd-mds',
+    priority=PRIORITY_MULTI_FILE,
     aliases=frozenset({
         'nec-cd-rom2-mds',
         'nec-super-cd-rom2-mds',

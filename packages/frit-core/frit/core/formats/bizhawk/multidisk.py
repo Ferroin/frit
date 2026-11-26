@@ -10,6 +10,7 @@ from .._platform import Platform
 from .._playlist import LibRetroPlaylistCRC, PlaylistROM
 from ...rom.base import ROMMedia
 from ...rom.hash import RANotSupported
+from ...types.format import PRIORITY_HEURISTIC
 
 _ROOT_TAG: Final = 'BizHawk-XMLGame'
 _ASSET_PATH: Final = (_ROOT_TAG, 'LoadAssets', 'Asset')
@@ -19,6 +20,7 @@ class BizHawkMultiDiskBundle(
     PlaylistROM,
     name='BizHawk Multidisk Bundler XML',
     id='bizhawk-multidisk',
+    priority=PRIORITY_HEURISTIC,
     file_extensions=frozenset({'.xml'}),
     platform=Platform.UNKNOWN,
     media_types=(ROMMedia.DIGITAL_FILE,),

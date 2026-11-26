@@ -21,6 +21,7 @@ from ...rom.optical.base import (
     load_toc,
 )
 from ...rom.optical.convert import optical_converter
+from ...types.format import PRIORITY_MEDIA
 lazy from ...rom.fs.iso9660 import ISO9660Image
 lazy from ...rom.optical.cue import CUETrackType
 
@@ -184,6 +185,7 @@ class UMDVideoISO(
 UMD_VIDEO: Final = CompoundROMFormat(
     name='UMD Video Disc Image',
     id='media-umd-video',
+    priority=PRIORITY_MEDIA,
     aliases=frozenset(),
     platform=PLATFORM,
     formats=(UMDVideoCUE, UMDVideoTOC, UMDVideoCHD, UMDVideoCHDCD, UMDVideoISO),

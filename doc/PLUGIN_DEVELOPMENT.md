@@ -43,6 +43,8 @@ Frontends can read each description and check whether the option was explicitly 
 With the same file, plugins, and configuration, autodetection must return the same set of matching formats regardless
 of plugin load or format registration order. Keep each format's detection independent of which matcher runs first.
 Several formats can match equally well at the same priority, and their relative order in the results can vary.
+Choose a format's `priority` from the `PRIORITY_*` constants in `frit.core.types.format`, following the tiers described
+in [Format priorities](user/CONFIG.md#format-priorities).
 
 ## DAT formats
 

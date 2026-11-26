@@ -12,6 +12,7 @@ from ...rom.base import CompoundROMFormat
 from ...rom.optical.base import LibRetroDescriptorCRC, LibRetroSerial, OpticalMedia, _OpticalROMMeta
 from ...rom.optical.convert import optical_converter
 from ...rom.optical.cue import CUETrackType
+from ...types.format import PRIORITY_MULTI_FILE
 lazy from ...rom.base import ROMFSFile
 lazy from ...rom.fs.iso9660 import ISO9660Image
 lazy from ...rom.optical.base import CDUserData, load_ccd, load_chd, load_cue, load_mds, load_nrg, load_toc
@@ -72,6 +73,7 @@ class NeoGeoCDTOC(
     meta=_OpticalROMMeta,
     name='SNK Neo Geo CD Disc Image (cdrdao TOC)',
     id='snk-neo-geo-cd-toc',
+    priority=PRIORITY_MULTI_FILE,
     file_extensions=frozenset({'.toc'}),
     multi_file=True,
     platform=PLATFORM,
@@ -92,6 +94,7 @@ class NeoGeoCDCUE(
     meta=_OpticalROMMeta,
     name='SNK Neo Geo CD Disc Image (BIN/CUE)',
     id='snk-neo-geo-cd-cue',
+    priority=PRIORITY_MULTI_FILE,
     file_extensions=frozenset({'.cue'}),
     multi_file=True,
     platform=PLATFORM,
@@ -113,6 +116,7 @@ class NeoGeoCDCCD(
     meta=_OpticalROMMeta,
     name='SNK Neo Geo CD Disc Image (CloneCD)',
     id='snk-neo-geo-cd-ccd',
+    priority=PRIORITY_MULTI_FILE,
     file_extensions=frozenset({'.ccd'}),
     multi_file=True,
     platform=PLATFORM,
@@ -135,6 +139,7 @@ class NeoGeoCDMDS(
     meta=_OpticalROMMeta,
     name='SNK Neo Geo CD Disc Image (MDS/MDF)',
     id='snk-neo-geo-cd-mds',
+    priority=PRIORITY_MULTI_FILE,
     file_extensions=frozenset({'.mds'}),
     multi_file=True,
     platform=PLATFORM,

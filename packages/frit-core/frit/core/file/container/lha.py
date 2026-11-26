@@ -6,6 +6,7 @@
 from typing import TYPE_CHECKING, Final, Self
 
 from ..node import Archive
+from ...types.format import PRIORITY_DIRECTORY
 lazy from ..tempfile import SpooledCompressedTempFile
 
 if TYPE_CHECKING:
@@ -23,7 +24,7 @@ try:
         id='lha',
         aliases=frozenset({'lzh', 'lha-libarchive', 'lzh-libarchive'}),
         file_extensions=frozenset({'.lha', '.lzh', '.lzs', '.pma'}),
-        priority=1000,
+        priority=PRIORITY_DIRECTORY,
     ):
         '''Read LHA/LZH, LArc, and PMarc archives through lhasa.'''
 

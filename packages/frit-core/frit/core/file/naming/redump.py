@@ -14,6 +14,7 @@ lazy from typing import Final, Self, cast
 
 from ._base import NameInfo, NameInfoValue
 from ._iso import LANGUAGES
+from ...types.format import PRIORITY_DEFAULT, PRIORITY_STEP
 
 REDUMP_REGION_TAGS: Final = (
     'World',
@@ -57,7 +58,8 @@ REDUMP_REGEX: Final = re.compile(
 class ReDumpInfo(
     NameInfo,
     id='redump',
-    priority=20,
+    # Redump results are listed before those of the other built-in naming conventions.
+    priority=PRIORITY_DEFAULT - PRIORITY_STEP,
     regex=REDUMP_REGEX,
 ):
     '''Class for parsed values from a Redump formatted name.'''

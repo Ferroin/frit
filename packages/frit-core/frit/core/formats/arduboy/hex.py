@@ -17,6 +17,7 @@ from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RATextMD5
+from ...types.format import PRIORITY_HEURISTIC
 
 if TYPE_CHECKING:
     from typing import Final
@@ -185,6 +186,7 @@ class ArduboyHex(
     FlatROM,
     name='Arduboy Program in Intel HEX Format',
     id='arduboy-arduboy-hex',
+    priority=PRIORITY_HEURISTIC,
     aliases=frozenset({
         'arduboy-hex',
     }),
@@ -219,6 +221,7 @@ class ArduboyFXHex(
     FlatROM,
     name='Arduboy FX Program in Intel HEX Format',
     id='arduboy-arduboy-fx-hex',
+    priority=PRIORITY_HEURISTIC,
     aliases=frozenset({
         'arduboy-fx-hex',
     }),

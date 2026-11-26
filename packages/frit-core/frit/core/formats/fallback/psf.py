@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 from .._helpers.sound import PSFHeader, SoundRip
 from .._platform import Platform
 from ...rom.base import FileSizeConstraint
+from ...types.format import PRIORITY_FALLBACK
 
 if TYPE_CHECKING:
     from typing import Final
@@ -22,6 +23,7 @@ class GenericPSF(
     SoundRip,
     name='Generic Portable Sound Format',
     id='unknown-portable-sound-format',
+    priority=PRIORITY_FALLBACK,
     file_extensions=frozenset({
         '.2sf', '.2sflib', '.dsf', '.dsflib', '.gsf', '.gsflib', '.mini2sf', '.minidsf', '.minigsf', '.minincsf',
         '.minipsf', '.minipsf1', '.minipsf2', '.miniqsf', '.minisnsf', '.minissf', '.miniusf', '.ncsf', '.ncsflib',

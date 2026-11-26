@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Final, Literal, Self, cast, overload
 lazy from compression import zstd
 
 from ..node import WritableCompressedFile, get_node
+from ...types.format import PRIORITY_DIRECTORY
 lazy from ...util import copy_file_data
 
 if TYPE_CHECKING:
@@ -27,7 +28,7 @@ class Zstd(
         '.zst',
         '.zstd',
     }),
-    priority=1000,
+    priority=PRIORITY_DIRECTORY,
 ):
     '''Container class for handling of Zstd compressed files.'''
     __slots__ = ()

@@ -15,6 +15,7 @@ from ...rom.hash import LibRetroCRC, RAFullMD5, RAHeaderlessMD5
 from ...rom.header.core import BaseHeader, FixedHeader
 from ...rom.header.data import HeaderDataMeta, ValidationStatus, parse_ascii, validate_not_unknown, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
+from ...types.format import PRIORITY_HEURISTIC
 lazy from ...util import file_size
 
 if TYPE_CHECKING:
@@ -362,6 +363,7 @@ class AtariLynxHeaderless(
     FlatROM,
     name='Atari Lynx Cartridge Dump without headers',
     id='atari-lynx-raw',
+    priority=PRIORITY_HEURISTIC,
     aliases=frozenset({
         'atari-lynx-lyx',
         'lynx-lyx',

@@ -36,6 +36,7 @@ from ...rom.header.core import FixedHeader
 from ...rom.header.data import HeaderDataMeta, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...rom.magnetic import MagneticMedia, MagneticROM, _MagneticROMMeta
+from ...types.format import PRIORITY_HEURISTIC, PRIORITY_STEP
 lazy from ._gcr import bits_to_nibbles, decode_disk
 
 if TYPE_CHECKING:
@@ -142,6 +143,7 @@ class AppleIID13(
     meta=_MagneticROMMeta,
     name='Apple II 13-Sector Disk Image',
     id='apple-ii-d13',
+    priority=PRIORITY_HEURISTIC,
     aliases=frozenset({
         'a2-d13',
     }),
@@ -191,7 +193,7 @@ class AppleIIDOSOrder(
     ra_hash=RAFullMD5,
     lr_crc=LibRetroCRC,
     multi_image=True,
-    priority=90,
+    priority=PRIORITY_HEURISTIC - PRIORITY_STEP,
 ):
     '''Class for Apple II 5.25-inch disk images in DOS 3.3 sector order.
 
@@ -217,6 +219,7 @@ class AppleIIProDOSOrder(
     meta=_MagneticROMMeta,
     name='Apple II Disk Image (ProDOS Order)',
     id='apple-ii-prodos-order',
+    priority=PRIORITY_HEURISTIC,
     aliases=frozenset({
         'a2-po',
     }),
@@ -270,6 +273,7 @@ class AppleIINIB(
     meta=_MagneticROMMeta,
     name='Apple II Disk Image (NIB)',
     id='apple-ii-nib',
+    priority=PRIORITY_HEURISTIC,
     aliases=frozenset({
         'a2-nib',
     }),

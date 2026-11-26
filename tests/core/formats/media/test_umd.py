@@ -53,7 +53,7 @@ def _write_umd(tmp_path: Path, kind: str, data: bytes) -> Path:
     ('iso', UMDVideoISO),
 ))
 def test_umd_video_formats(tmp_path: Path, kind: str, fmt: type[UMDVideoCUE | UMDVideoCHD | UMDVideoCHDCD | UMDVideoISO]) -> None:
-    assert fmt.META.priority == 500
+    assert fmt.META.priority == 700
     assert fmt.META.fallback is False
     assert fmt in UMD_VIDEO.formats
 

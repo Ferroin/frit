@@ -15,6 +15,7 @@ from ...rom.base import FileSizeConstraint
 from ...rom.fs.fat import MEDIA_GEOMETRY, PC98_2HD_GEOMETRY, FATImage
 from ...rom.hash import DeferredHash, LibRetroCRC
 from ...rom.magnetic import MagneticMedia, MagneticROM, _MagneticROMMeta
+from ...types.format import PRIORITY_HEURISTIC
 lazy from ...util import stream_lock
 
 if TYPE_CHECKING:
@@ -76,6 +77,7 @@ class FMTownsD88(
     meta=_MagneticROMMeta,
     name='Fujitsu FM Towns Disk Image (D88)',
     id='fujitsu-fm-towns-d88',
+    priority=PRIORITY_HEURISTIC,
     aliases=frozenset({
         'fmt-d88',
     }),
@@ -115,6 +117,7 @@ class FMTownsHDM(
     meta=_MagneticROMMeta,
     name='Fujitsu FM Towns Disk Image (HDM)',
     id='fujitsu-fm-towns-hdm',
+    priority=PRIORITY_HEURISTIC,
     aliases=frozenset({
         'fmt-hdm',
     }),

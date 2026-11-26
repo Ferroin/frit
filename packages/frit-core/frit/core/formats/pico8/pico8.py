@@ -30,6 +30,7 @@ from ...rom.hash import LibRetroCRC, RANotSupported
 from ...rom.header.core import BaseHeader, FixedHeader, VariableHeader
 from ...rom.header.data import HeaderDataMeta, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
+from ...types.format import PRIORITY_HEURISTIC
 
 if TYPE_CHECKING:
     from typing import Final
@@ -529,6 +530,7 @@ class PICO8ROM(
     FlatROM,
     name='PICO-8 Cartridge in Raw Format',
     id='pico8-pico8-rom',
+    priority=PRIORITY_HEURISTIC,
     aliases=frozenset({
         'p8.rom',
         'p8rom',

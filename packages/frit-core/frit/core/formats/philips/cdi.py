@@ -18,6 +18,7 @@ from ...rom.hash import RANotSupported
 from ...rom.optical.base import LibRetroDescriptorCRC, LibRetroSerial, OpticalMedia, _OpticalROMMeta
 from ...rom.optical.convert import optical_converter
 from ...rom.optical.cue import CUETrackType
+from ...types.format import PRIORITY_MULTI_FILE
 lazy from ...rom.fs.cdifs import CDiFSImage
 lazy from ...rom.optical.base import CDUserData, load_ccd, load_chd, load_cue, load_mds, load_nrg, load_toc
 
@@ -122,6 +123,7 @@ class CDiTOC(
     meta=_OpticalROMMeta,
     name='Philips CD-i Disc Image (cdrdao TOC)',
     id='philips-cd-i-toc',
+    priority=PRIORITY_MULTI_FILE,
     file_extensions=frozenset({'.toc'}),
     multi_file=True,
     platform=PLATFORM,
@@ -142,6 +144,7 @@ class CDiCUE(
     meta=_OpticalROMMeta,
     name='Philips CD-i Disc Image (BIN/CUE)',
     id='philips-cd-i-cue',
+    priority=PRIORITY_MULTI_FILE,
     file_extensions=frozenset({'.cue'}),
     multi_file=True,
     platform=PLATFORM,
@@ -163,6 +166,7 @@ class CDiCCD(
     meta=_OpticalROMMeta,
     name='Philips CD-i Disc Image (CloneCD)',
     id='philips-cd-i-ccd',
+    priority=PRIORITY_MULTI_FILE,
     file_extensions=frozenset({'.ccd'}),
     multi_file=True,
     platform=PLATFORM,
@@ -185,6 +189,7 @@ class CDiMDS(
     meta=_OpticalROMMeta,
     name='Philips CD-i Disc Image (MDS/MDF)',
     id='philips-cd-i-mds',
+    priority=PRIORITY_MULTI_FILE,
     file_extensions=frozenset({'.mds'}),
     multi_file=True,
     platform=PLATFORM,

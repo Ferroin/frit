@@ -21,6 +21,7 @@ from ...rom.optical.base import (
     load_toc,
 )
 from ...rom.optical.convert import optical_converter
+from ...types.format import PRIORITY_MEDIA
 lazy from ...rom.fs.iso9660 import ISO9660Image
 lazy from ...rom.fs.udf import UDFImage
 lazy from ...rom.optical.cue import CUETrackType
@@ -175,6 +176,7 @@ class BDVideoISO(
 BD_VIDEO: Final = CompoundROMFormat(
     name='BD-Video Disc Image',
     id='media-bd-video',
+    priority=PRIORITY_MEDIA,
     aliases=frozenset(),
     platform=PLATFORM,
     formats=(BDVideoCUE, BDVideoTOC, BDVideoCHD, BDVideoCHDCD, BDVideoISO),

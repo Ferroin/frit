@@ -26,6 +26,7 @@ from ...rom.optical.base import (
     load_toc,
 )
 from ...rom.optical.convert import optical_converter
+from ...types.format import PRIORITY_MULTI_FILE
 lazy from ...file import FileObjectInfo, open_file
 lazy from ...rom.optical.chd.cd import CHDCD
 lazy from ...rom.optical.chd.content import open_chd_file
@@ -304,6 +305,7 @@ class AtariJaguarCDTOC(
     meta=_OpticalROMMeta,
     name='Atari Jaguar CD Disc Image (cdrdao TOC)',
     id='atari-jaguar-cd-toc',
+    priority=PRIORITY_MULTI_FILE,
     aliases=frozenset({
         'jaguar-cd-toc',
     }),
@@ -329,6 +331,7 @@ class AtariJaguarCDCUE(
     meta=_OpticalROMMeta,
     name='Atari Jaguar CD Disc Image (BIN/CUE)',
     id='atari-jaguar-cd-cue',
+    priority=PRIORITY_MULTI_FILE,
     aliases=frozenset({
         'jaguar-cd-cue',
     }),
@@ -355,6 +358,7 @@ class AtariJaguarCDCCD(
     meta=_OpticalROMMeta,
     name='Atari Jaguar CD Disc Image (CloneCD)',
     id='atari-jaguar-cd-ccd',
+    priority=PRIORITY_MULTI_FILE,
     aliases=frozenset({
         'jaguar-cd-ccd',
     }),
@@ -382,6 +386,7 @@ class AtariJaguarCDMDS(
     meta=_OpticalROMMeta,
     name='Atari Jaguar CD Disc Image (MDS/MDF)',
     id='atari-jaguar-cd-mds',
+    priority=PRIORITY_MULTI_FILE,
     aliases=frozenset({
         'jaguar-cd-mds',
     }),

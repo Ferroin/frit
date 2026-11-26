@@ -19,6 +19,7 @@ from .._platform import Platform
 from ...rom.base import ROM, ROMMedia, ROMPart
 from ...rom.convert import ROMConverter
 from ...rom.hash import DeferredHash
+from ...types.format import PRIORITY_HEURISTIC
 lazy from ...file.container import _torrentzip
 lazy from ...file.node import Archive, Directory, get_node
 lazy from ...rom.base import ROMView, ROMViewRole
@@ -201,6 +202,7 @@ class ArcadeROM(
     ROM,
     name='Arcade ROM set in FinalBurn Neo / MAME format',
     id='arcade',
+    priority=PRIORITY_HEURISTIC,
     aliases=frozenset(('mame', 'fbneo')),
     file_extensions=frozenset(('.zip', '.7z')),
     platform=Platform.ARCADE,

@@ -9,6 +9,7 @@ from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
+from ...types.format import PRIORITY_HEURISTIC
 lazy from ._heuristics import SCAN_SIZE, count_sms_traits, looks_like_sega_z80
 
 if TYPE_CHECKING:
@@ -19,6 +20,7 @@ class SG1000(
     FlatROM,
     name='Sega SG-1000 / SC-3000 cartridge dump',
     id='sega-sg-1000',
+    priority=PRIORITY_HEURISTIC,
     aliases=frozenset({
         'sega-sc-3000',
         'sega-sg1k',

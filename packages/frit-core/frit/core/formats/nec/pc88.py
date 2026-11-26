@@ -11,6 +11,7 @@ from .._platform import Platform
 from ...rom.base import FileSizeConstraint
 from ...rom.hash import LibRetroCRC, RAFullMD5
 from ...rom.magnetic import MagneticMedia, _MagneticROMMeta
+from ...types.format import PRIORITY_HEURISTIC
 
 if TYPE_CHECKING:
     from typing import Final
@@ -31,6 +32,7 @@ class PC88D88(
     meta=_MagneticROMMeta,
     name='NEC PC-8000 / PC-8800 Disk Image (D88)',
     id='nec-pc-88-d88',
+    priority=PRIORITY_HEURISTIC,
     aliases=frozenset({
         'pc88-d88',
     }),

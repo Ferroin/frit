@@ -52,7 +52,7 @@ def _write_sacd(tmp_path: Path, kind: str, data: bytes) -> Path:
     ('iso', SACDISO),
 ))
 def test_sacd_formats(tmp_path: Path, kind: str, fmt: type[SACDCUE | SACDCHD | SACDCHDCD | SACDISO]) -> None:
-    assert fmt.META.priority == 500
+    assert fmt.META.priority == 700
     assert fmt.META.fallback is False
     assert fmt in SACD.formats
     assert OpticalMedia.SACD_HYBRID in fmt.META.media

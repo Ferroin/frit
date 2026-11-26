@@ -15,6 +15,7 @@ from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
+from ...types.format import PRIORITY_HEURISTIC
 
 if TYPE_CHECKING:
     from typing import Final
@@ -31,6 +32,7 @@ class Arcadia2001(
     FlatROM,
     name='Emerson Arcadia 2001 Cartridge Dump',
     id='emerson-arcadia2001',
+    priority=PRIORITY_HEURISTIC,
     aliases=frozenset(('arcadia2001', 'arcadia')),
     file_extensions=frozenset(('.bin',)),
     platform=Platform.EMERSON_ARCADIA_2001,

@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Final, Self, cast
 lazy from threading import RLock
 
 from ...plugin import PLUGIN_MANAGER, PluginKind
+from ...types.format import PRIORITY_DEFAULT
 from ...types.info import InfoDict, ObjectInfo
 
 if TYPE_CHECKING:
@@ -176,7 +177,8 @@ _REGISTRY: Final = NameInfoRegistry(plugin_manager=PLUGIN_MANAGER)
 class NameInfo(Mapping[str, NameInfoValue], ObjectInfo):
     '''Parsed filename information and extensible parser base.
 
-       Subclasses declare id, priority (default 50), and optionally regex.
+       Subclasses declare id, priority (default PRIORITY_DEFAULT from
+       frit.core.types.format), and optionally regex.
        Without a regex they MUST override _parse_fields(). Parsing hooks raise
        ValueError for a non-match. Classes are registered explicitly by plugins,
        and can be listed in a module's FORMATS tuple for FormatPlugin.
@@ -201,7 +203,7 @@ class NameInfo(Mapping[str, NameInfoValue], ObjectInfo):
         cls: type[NameInfo],
         /, *,
         id: str,
-        priority: int = 50,
+        priority: int = PRIORITY_DEFAULT,
         regex: re.Pattern | None = None,
     ) -> None:
         cls.ID = id

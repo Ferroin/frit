@@ -33,6 +33,7 @@ from ...rom.optical.base import (
 )
 from ...rom.optical.convert import optical_converter
 from ...types.exceptions import FRITException
+from ...types.format import PRIORITY_FALLBACK, PRIORITY_STEP
 lazy from ...file import open_file
 lazy from ...rom.base import ROMFile, ROMMedia
 lazy from ...rom.optical.chd.cd import CHDCD
@@ -142,6 +143,7 @@ class GenericCUE(
     meta=_OpticalROMMeta,
     name='Generic BIN/CUE disc image',
     id='unknown-cue',
+    priority=PRIORITY_FALLBACK,
     aliases=frozenset({
         'cue',
     }),
@@ -253,6 +255,7 @@ class GenericCHD(
     meta=_OpticalROMMeta,
     name='Generic CHD disc image',
     id='unknown-chd',
+    priority=PRIORITY_FALLBACK,
     aliases=frozenset({
         'chd',
     }),
@@ -483,6 +486,7 @@ class GenericCCD(
     meta=_OpticalROMMeta,
     name='Generic CloneCD disc image',
     id='unknown-ccd',
+    priority=PRIORITY_FALLBACK,
     aliases=frozenset({
         'ccd',
     }),
@@ -512,6 +516,7 @@ class GenericMDS(
     meta=_OpticalROMMeta,
     name='Generic MDS/MDF disc image',
     id='unknown-mds',
+    priority=PRIORITY_FALLBACK,
     aliases=frozenset({
         'mds',
     }),
@@ -551,7 +556,7 @@ class GenericNRG(
     }),
     fallback=True,
     # A cooked NRG data track may start with a valid filesystem image.
-    priority=80,
+    priority=PRIORITY_FALLBACK - 2 * PRIORITY_STEP,
     platform=PLATFORM,
     media_types=(
         OpticalMedia.CD,
@@ -574,6 +579,7 @@ class GenericTOC(
     meta=_OpticalROMMeta,
     name='Generic cdrdao TOC disc image',
     id='unknown-toc',
+    priority=PRIORITY_FALLBACK,
     aliases=frozenset({'toc'}),
     file_extensions=frozenset({'.toc'}),
     fallback=True,
@@ -692,6 +698,7 @@ class GenericISO9660(
     meta=_OpticalROMMeta,
     name='Generic ISO 9660 filesystem image',
     id='unknown-iso9660',
+    priority=PRIORITY_FALLBACK,
     aliases=frozenset({
         'iso9660',
     }),
@@ -724,7 +731,7 @@ class GenericUDF(
         '.iso',
     }),
     fallback=True,
-    priority=90,
+    priority=PRIORITY_FALLBACK - PRIORITY_STEP,
     platform=PLATFORM,
     media_types=_IMAGE_MEDIA,
     ra_hash=RANotSupported,

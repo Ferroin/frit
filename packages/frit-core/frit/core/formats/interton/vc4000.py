@@ -15,6 +15,7 @@ from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
+from ...types.format import PRIORITY_HEURISTIC
 
 if TYPE_CHECKING:
     from typing import Final
@@ -31,6 +32,7 @@ class VC4000(
     FlatROM,
     name='Interton VC 4000 Cartridge Dump',
     id='interton-vc4000',
+    priority=PRIORITY_HEURISTIC,
     aliases=frozenset(('vc4000', 'vc4k')),
     file_extensions=frozenset(('.bin',)),
     platform=Platform.INTERTON_VC_4000,

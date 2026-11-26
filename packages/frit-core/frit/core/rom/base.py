@@ -18,7 +18,7 @@ lazy from threading import Lock
 lazy from types import TracebackType
 
 from .convert import ROMConverter
-from ..types.format import CompoundFormat, FormatBase, FormatMatch, InvalidFormat, _FormatMeta
+from ..types.format import PRIORITY_DEFAULT, CompoundFormat, FormatBase, FormatMatch, InvalidFormat, _FormatMeta
 from ..types.info import InfoDict, ObjectInfo, SafeInfoProp
 lazy from .exceptions import ROMTooSmall
 lazy from .hash import DeferredHash, FullHash, Hashes, select_hashes
@@ -928,6 +928,7 @@ class CompoundROMFormat(CompoundFormat[ROM, _CompoundROMMeta]):
         aliases: frozenset[str],
         platform: str,
         formats: Sequence[type[ROM]],
+        priority: int = PRIORITY_DEFAULT,
     ) -> None:
         supports_softpatching = any(tuple(map(lambda f: f.META.supports_softpatching, formats)))
 
@@ -943,6 +944,7 @@ class CompoundROMFormat(CompoundFormat[ROM, _CompoundROMMeta]):
             formats=formats,
             platform=platform,
             supports_softpatching=supports_softpatching,
+            priority=priority,
         )
 
     def _format_match(self: Self, fmt: type[ROM], file: Path | FileObjectInfo, *args: Any, **kwargs: Any) -> FormatMatch:

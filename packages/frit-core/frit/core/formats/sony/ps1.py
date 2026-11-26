@@ -53,6 +53,7 @@ from ...rom.optical.base import (
 )
 from ...rom.optical.convert import optical_converter
 from ...rom.optical.cue import CUETrackType
+from ...types.format import PRIORITY_MULTI_FILE
 lazy from ._pbp import BlockImage, build_sfo, raw_part, read_at, sections, write_pbp_header
 lazy from ...file import open_file
 lazy from ...rom.fs.iso9660 import ISO9660File, ISO9660Image
@@ -663,6 +664,7 @@ class PlayStationTOC(
     meta=_OpticalROMMeta,
     name='Sony PlayStation Disc Image (cdrdao TOC)',
     id='sony-playstation-1-toc',
+    priority=PRIORITY_MULTI_FILE,
     aliases=frozenset({
         'sony-ps1-toc',
         'sony-psx-toc',
@@ -691,6 +693,7 @@ class PlayStationCUE(
     meta=_OpticalROMMeta,
     name='Sony PlayStation Disc Image (BIN/CUE)',
     id='sony-playstation-1-cue',
+    priority=PRIORITY_MULTI_FILE,
     aliases=frozenset({
         'sony-ps1-cue',
         'sony-psx-cue',
@@ -724,6 +727,7 @@ class PlayStationCCD(
     meta=_OpticalROMMeta,
     name='Sony PlayStation Disc Image (CloneCD)',
     id='sony-playstation-1-ccd',
+    priority=PRIORITY_MULTI_FILE,
     aliases=frozenset({
         'sony-ps1-ccd',
         'sony-psx-ccd',
@@ -754,6 +758,7 @@ class PlayStationMDS(
     meta=_OpticalROMMeta,
     name='Sony PlayStation Disc Image (MDS/MDF)',
     id='sony-playstation-1-mds',
+    priority=PRIORITY_MULTI_FILE,
     aliases=frozenset({
         'sony-ps1-mds',
         'sony-psx-mds',

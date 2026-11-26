@@ -29,6 +29,7 @@ from ...rom.hash import DeferredHash, LibRetroCRC
 from ...rom.header.core import BaseHeader, FixedHeader
 from ...rom.header.data import HeaderDataMeta, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
+from ...types.format import PRIORITY_DIRECTORY
 lazy from ...types.format import FormatMatch
 
 if TYPE_CHECKING:
@@ -326,6 +327,7 @@ class ArduboyPackage(
     FlatROM,
     name='Arduboy Game Package',
     id='arduboy-arduboy-package',
+    priority=PRIORITY_DIRECTORY,
     aliases=frozenset({
         'arduboy-package',
     }),
@@ -364,6 +366,7 @@ class ArduboyFXPackage(
     FlatROM,
     name='Arduboy FX Game Package',
     id='arduboy-arduboy-fx-package',
+    priority=PRIORITY_DIRECTORY,
     aliases=frozenset({
         'arduboy-fx-package',
     }),

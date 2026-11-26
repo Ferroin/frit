@@ -17,6 +17,7 @@ from ...rom.hash import LibRetroCRC, RANotSupported
 from ...rom.header.core import FixedHeader
 from ...rom.header.data import HeaderDataMeta
 from ...rom.header.fields import FieldType, HeaderFieldMeta
+from ...types.format import PRIORITY_DIRECTORY
 lazy from ...util import file_size, stream_lock
 
 if TYPE_CHECKING:
@@ -104,6 +105,7 @@ class MGW(
     FlatROM,
     name='Handheld Electronic Game Simulator Bundle',
     id='madrigal-mgw',
+    priority=PRIORITY_DIRECTORY,
     file_extensions=frozenset({'.mgw'}),
     platform=Platform.MADRIGAL,
     media_types=(ROMMedia.DIGITAL_ARCHIVE,),

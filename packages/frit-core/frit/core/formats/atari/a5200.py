@@ -11,6 +11,7 @@ from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
+from ...types.format import PRIORITY_HEURISTIC
 lazy from .._helpers.mos6502 import ENTRY_OPCODES, has_matches, read_vector
 
 if TYPE_CHECKING:
@@ -64,6 +65,7 @@ class Atari5200(
     FlatROM,
     name='Atari 5200 Cartridge Dump',
     id='atari-5200',
+    priority=PRIORITY_HEURISTIC,
     aliases=frozenset({
         'a5200',
         'atari-supersystem',

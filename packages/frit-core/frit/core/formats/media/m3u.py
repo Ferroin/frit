@@ -10,6 +10,7 @@ from typing import Final
 from .._platform import Platform
 from .._playlist import LibRetroPlaylistCRC, PlaylistROM, RAPlaylistHash
 from ...rom.base import ROMMedia
+from ...types.format import PRIORITY_HEURISTIC
 
 _BINARY_CONTROL: Final = re.compile(rb'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]')
 
@@ -34,6 +35,7 @@ class M3UPlaylist(
     PlaylistROM,
     name='M3U Playlist',
     id='m3u',
+    priority=PRIORITY_HEURISTIC,
     file_extensions=frozenset({'.m3u'}),
     platform=Platform.UNKNOWN,
     media_types=(ROMMedia.DIGITAL_FILE,),

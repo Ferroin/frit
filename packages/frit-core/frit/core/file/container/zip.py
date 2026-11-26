@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING, ClassVar, Final, Self, cast
 lazy from threading import RLock
 
 from ..node import CreateFlag, WritableArchive
+from ...types.format import PRIORITY_DIRECTORY
 lazy from ._torrentzip import RVZSTD, TORRENTZIP, TorrentZipWriter, available as deterministic_available
 lazy from ..sequential import SpooledSequentialFile
 lazy from ...rom.hash import CRC32, ContainerHash, update_hashes
@@ -73,7 +74,7 @@ class Zip(
     file_extensions=frozenset({
         '.zip',
     }),
-    priority=1000,
+    priority=PRIORITY_DIRECTORY,
     create_flags=frozendict({
         'type': CreateFlag(
             type=str,

@@ -9,6 +9,7 @@ from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
+from ...types.format import PRIORITY_HEURISTIC
 
 if TYPE_CHECKING:
     from typing import Final
@@ -66,6 +67,7 @@ class Odyssey2(
     FlatROM,
     name='Magnavox Odyssey² Cartridge Dump',
     id='magnavox-odyssey2',
+    priority=PRIORITY_HEURISTIC,
     aliases=frozenset({
         'odyssey2',
         'philips-videopac',

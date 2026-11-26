@@ -56,6 +56,7 @@ from ...rom.header.data import (
     validate_via_header_regex,
 )
 from ...rom.header.fields import CompoundFieldMeta, CompoundFieldType, FieldType, HeaderFieldMeta
+from ...types.format import PRIORITY_DEFAULT, PRIORITY_HEURISTIC, PRIORITY_STEP
 lazy from .._helpers.sound import sound_text
 lazy from ...rom.header.exceptions import BadHeader
 lazy from ...types.format import FormatMatch
@@ -2181,7 +2182,8 @@ class NES2(
     HeaderROM,
     name='Nintendo Entertainment System / Family Computer Cartridge Dump (NES 2.0 format)',
     id='nintendo-entertainment-system-nes2.0',
-    priority=90,
+    # NES 2.0 headers are also valid iNES headers, so this format is preferred to iNES.
+    priority=PRIORITY_DEFAULT - PRIORITY_STEP,
     aliases=frozenset({
         'famicom-nes2.0',
         'nes2.0',
@@ -2312,6 +2314,7 @@ class NESRaw(
     FlatROM,
     name='Nintendo Entertainment System / Family Computer Cartridge Dump (Headerless)',
     id='nintendo-entertainment-system-raw',
+    priority=PRIORITY_HEURISTIC,
     aliases=frozenset({
         'famicom-raw',
         'nes-raw',

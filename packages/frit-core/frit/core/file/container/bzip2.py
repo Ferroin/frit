@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Final, Literal, Self, cast, overload
 lazy import bz2
 
 from ..node import WritableCompressedFile, get_node
+from ...types.format import PRIORITY_DIRECTORY
 lazy from ...util import copy_file_data
 
 if TYPE_CHECKING:
@@ -25,7 +26,7 @@ class Bzip2(
     file_extensions=frozenset({
         '.bz2',
     }),
-    priority=1000,
+    priority=PRIORITY_DIRECTORY,
 ):
     '''Container class for handling of Bzip2 compressed files.'''
     __slots__ = ()

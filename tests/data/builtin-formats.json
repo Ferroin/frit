@@ -227,9 +227,9 @@
    "tosec"
   ],
   "priorities": {
-   "no-intro": 50,
-   "redump": 20,
-   "tosec": 50
+   "no-intro": 500,
+   "redump": 490,
+   "tosec": 500
   }
  },
  "patch": {

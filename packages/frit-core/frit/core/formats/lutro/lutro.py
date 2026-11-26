@@ -11,6 +11,7 @@ from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RANotSupported
 from ...rom.header.core import FixedHeader
+from ...types.format import PRIORITY_DIRECTORY
 
 if TYPE_CHECKING:
     from typing import Final
@@ -31,6 +32,7 @@ class Lutro(
     FlatROM,
     name='Lutro Game Package',
     id='lutro-lutro',
+    priority=PRIORITY_DIRECTORY,
     file_extensions=frozenset({'.lutro'}),
     platform=Platform.LUTRO,
     media_types=(ROMMedia.DIGITAL_ARCHIVE,),

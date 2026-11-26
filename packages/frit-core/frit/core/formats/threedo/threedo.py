@@ -45,6 +45,7 @@ from ...rom.optical.base import (
 )
 from ...rom.optical.convert import optical_converter
 from ...rom.optical.cue import CUETrackType
+from ...types.format import PRIORITY_MULTI_FILE
 lazy from ...file import open_file
 lazy from ...types.exceptions import FRITException
 lazy from ...types.format import FormatMatch, InvalidFormat
@@ -398,6 +399,7 @@ class ThreeDOTOC(
     meta=_OpticalROMMeta,
     name='3DO Interactive Multiplayer Disc Image (cdrdao TOC)',
     id='3do-3do-toc',
+    priority=PRIORITY_MULTI_FILE,
     aliases=frozenset({
         '3do-toc',
     }),
@@ -425,6 +427,7 @@ class ThreeDOCUE(
     meta=_OpticalROMMeta,
     name='3DO Interactive Multiplayer Disc Image (BIN/CUE)',
     id='3do-3do-cue',
+    priority=PRIORITY_MULTI_FILE,
     aliases=frozenset({
         '3do-cue',
     }),
@@ -456,6 +459,7 @@ class ThreeDOCCD(
     meta=_OpticalROMMeta,
     name='3DO Interactive Multiplayer Disc Image (CloneCD)',
     id='3do-3do-ccd',
+    priority=PRIORITY_MULTI_FILE,
     aliases=frozenset({
         '3do-ccd',
     }),
@@ -485,6 +489,7 @@ class ThreeDOMDS(
     meta=_OpticalROMMeta,
     name='3DO Interactive Multiplayer Disc Image (MDS/MDF)',
     id='3do-3do-mds',
+    priority=PRIORITY_MULTI_FILE,
     aliases=frozenset({
         '3do-mds',
     }),

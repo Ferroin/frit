@@ -15,6 +15,7 @@ from ...rom.hash import LibRetroCRC, RANotSupported
 from ...rom.header.core import FixedHeader
 from ...rom.header.data import HeaderDataMeta
 from ...rom.header.fields import FieldType, HeaderFieldMeta
+from ...types.format import PRIORITY_DIRECTORY
 lazy from ...rom.header.exceptions import BadHeader
 lazy from ...util import stream_lock
 
@@ -165,6 +166,7 @@ class JAR(
     FlatROM,
     name='Java ME Application Archive',
     id='j2me-jar',
+    priority=PRIORITY_DIRECTORY,
     file_extensions=frozenset({'.jar'}),
     platform=Platform.JAVA_ME,
     media_types=(ROMMedia.DIGITAL_ARCHIVE,),

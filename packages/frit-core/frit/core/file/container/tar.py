@@ -12,6 +12,7 @@ from typing import IO, TYPE_CHECKING, Final, Self, cast
 lazy import tarfile
 
 from ..node import Archive
+from ...types.format import PRIORITY_DIRECTORY, PRIORITY_STEP
 lazy from ..tempfile import SpooledCompressedTempFile
 lazy from ...util import copy_file_data
 
@@ -62,7 +63,7 @@ class TAR(
         '.tzst',
     }),
     # Compressed TAR archives also match the compressed file formats, which MUST NOT take precedence.
-    priority=900,
+    priority=PRIORITY_DIRECTORY - PRIORITY_STEP,
 ):
     '''Container class for handling of TAR archive files, including compressed ones.
 

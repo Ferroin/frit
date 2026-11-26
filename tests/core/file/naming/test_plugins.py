@@ -160,7 +160,7 @@ def test_builtin_lifecycle(monkeypatch: pytest.MonkeyPatch, manager: PluginManag
     assert set(registry) == {'no-intro', 'redump'}
     manager.unload_plugin(naming.__name__, 'nointro')
     assert set(registry) == {'redump'}
-    manager.reload_plugin(naming.__name__, 'nointro', {'priorities': {'no-intro': 30}})
+    manager.reload_plugin(naming.__name__, 'nointro', {'priorities': {'no-intro': 600}})
     assert _types(registry.parse_names('Example (USA)')) == (naming.redump.ReDumpInfo, naming.nointro.NoIntroInfo)
     manager.reload_plugin(naming.__name__, 'nointro', {'priorities': {'no-intro': 10}})
     assert _types(registry.parse_names('Example (USA)')) == (naming.nointro.NoIntroInfo, naming.redump.ReDumpInfo)

@@ -14,6 +14,7 @@ from ...rom.hash import LibRetroCRC, RAFullMD5
 from ...rom.header.core import BaseHeader, FixedHeader
 from ...rom.header.data import HeaderDataMeta, ValidationStatus, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
+from ...types.format import PRIORITY_DEFAULT, PRIORITY_STEP
 lazy from ...types.format import FormatMatch
 lazy from ...util import file_size
 
@@ -396,7 +397,8 @@ class AtariJaguarServer(
     file_extensions=frozenset({
         '.jag',
     }),
-    priority=110,
+    # Less preferred than atari-jaguar-j64, which shares the .jag extension.
+    priority=PRIORITY_DEFAULT + PRIORITY_STEP,
     platform=PLATFORM,
     media_types=(ROMMedia.DIGITAL_FILE,),
     headers=(

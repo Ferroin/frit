@@ -9,6 +9,7 @@ from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RANotSupported
+from ...types.format import PRIORITY_HEURISTIC
 lazy from ...types.format import FormatMatch
 
 if TYPE_CHECKING:
@@ -23,6 +24,7 @@ class CHIP8(
     FlatROM,
     name='CHIP-8 / S-CHIP / XO-CHIP Bytecode Program',
     id='chip8-bytecode',
+    priority=PRIORITY_HEURISTIC,
     file_extensions=frozenset({'.ch8', '.sc8', '.xo8'}),
     platform=Platform.CHIP8,
     media_types=(ROMMedia.DIGITAL_FILE,),

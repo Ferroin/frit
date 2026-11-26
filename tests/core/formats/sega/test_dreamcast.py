@@ -598,7 +598,7 @@ def test_filesystem_numbering(write_gdi: GDWriter, missing_track: int) -> None:
 
 def test_mil_cd_metadata() -> None:
     for fmt in (MILCDCUE, MILCDCHD, MILCDISO):
-        assert fmt.META.priority == 400
+        assert fmt.META.priority == 690
         assert fmt.META.fallback is False
         assert fmt.META.platform == 'Sega Dreamcast'
         assert fmt in MIL_CD.formats
@@ -652,7 +652,7 @@ def test_mil_cd_cue_chd_iso(tmp_path: Path, write_disc: DiscWriter) -> None:
         assert rom.hashes['sha1']
         assert rom.filesystem is None
         assert rom.disc_regions['whole_disc'] == tuple(rom[f'track{n:02}'] for n in range(1, 2 if fmt is MILCDISO else 3))
-        # MIL-CD priority (400) takes precedence over Enhanced CD (500).
+        # MIL-CD priority (690) takes precedence over Enhanced CD (700).
         assert FORMAT_REGISTRY.detect_format(path) == [(fmt, FormatMatch.FULL_MATCH)]
 
 

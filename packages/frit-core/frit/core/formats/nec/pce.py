@@ -30,6 +30,7 @@ from ...rom.hash import FullHash, LibRetroCRC
 from ...rom.header.core import BaseHeader, FixedHeader
 from ...rom.header.data import HeaderDataMeta
 from ...rom.header.fields import FieldType, HeaderFieldMeta
+from ...types.format import PRIORITY_HEURISTIC
 lazy from ...rom.header.exceptions import BadHeader
 lazy from ...types.format import FormatMatch
 
@@ -331,6 +332,7 @@ class PCEngineRaw(
     FlatROM,
     name='NEC PC Engine / TurboGrafx-16 Cartridge Dump without headers',
     id='nec-pc-engine-raw',
+    priority=PRIORITY_HEURISTIC,
     aliases=frozenset({
         'nec-turbografx-16-raw',
         'pc-engine-raw',
@@ -425,6 +427,7 @@ class SuperGrafxRaw(
     FlatROM,
     name='NEC PC Engine SuperGrafx Cartridge Dump without headers',
     id='nec-supergrafx-raw',
+    priority=PRIORITY_HEURISTIC,
     aliases=frozenset({
         'sgx-raw',
         'supergrafx-raw',

@@ -15,6 +15,7 @@ from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
+from ...types.format import PRIORITY_HEURISTIC
 
 if TYPE_CHECKING:
     from typing import Final
@@ -29,6 +30,7 @@ class MegaDuck(
     FlatROM,
     name='Welback Mega Duck / Cougar Boy Cartridge Dump',
     id='welback-megaduck',
+    priority=PRIORITY_HEURISTIC,
     aliases=frozenset(('welback-cougarboy', 'megaduck', 'cougarboy')),
     file_extensions=frozenset(('.bin', '.cb')),
     platform=Platform.WELBACK_MEGA_DUCK,

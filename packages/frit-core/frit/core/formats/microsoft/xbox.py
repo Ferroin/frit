@@ -27,6 +27,7 @@ from ...rom.convert import ROMConverter
 from ...rom.hash import DeferredHash, RANotSupported
 from ...rom.optical.base import OPTICAL_MEDIA_TYPES, LibRetroDescriptorCRC, OpticalMedia, OpticalROM, SiblingFiles, _OpticalROMMeta
 from ...types.exceptions import FRITException
+from ...types.format import PRIORITY_MULTI_FILE
 lazy from ._cci import open_cci, split_part_name, write_cci
 lazy from ...file import open_file
 lazy from ...rom.fs.xdvdfs import XDVDFSImage, has_volume_descriptor, lookup
@@ -469,6 +470,7 @@ class XboxCCI(
     meta=_OpticalROMMeta,
     name='Microsoft Xbox Disc Image (CCI)',
     id='microsoft-xbox-cci',
+    priority=PRIORITY_MULTI_FILE,
     aliases=frozenset({
         'xbox-cci',
     }),

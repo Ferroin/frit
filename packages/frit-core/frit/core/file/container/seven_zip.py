@@ -13,6 +13,7 @@ lazy from io import BytesIO
 lazy import py7zr
 
 from ..node import Archive, CreateFlag, WritableArchive
+from ...types.format import PRIORITY_DIRECTORY, PRIORITY_STEP
 lazy from ..tempfile import SpooledCompressedTempFile
 lazy from ...rom.hash import CRC32, ContainerHash, update_hashes
 lazy from ...util import copy_file_data, stream_lock
@@ -99,7 +100,7 @@ class SevenZip(
     file_extensions=frozenset({
         '.7z',
     }),
-    priority=1000,
+    priority=PRIORITY_DIRECTORY,
 ):
     '''py7zr-based container class for 7-Zip archives.'''
     __slots__ = (
@@ -298,7 +299,8 @@ else:
         id='7z-native',
         aliases=frozenset({'7z-libarchive', '7-zip-libarchive', '7zip-libarchive'}),
         file_extensions=frozenset({'.7z', '.7z.001'}),
-        priority=900,
+        # Preferred to the other archive formats, including 7z-py7zr, which handles the same archives.
+        priority=PRIORITY_DIRECTORY - PRIORITY_STEP,
         create_flags=frozendict({
             'method': CreateFlag(type=str, default='LZMA2', doc='7-Zip compression method.'),
             'level': CreateFlag(type=int, default=5, doc='7-Zip compression level from 0 through 9.'),

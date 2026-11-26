@@ -53,7 +53,7 @@ def _write_dvd(tmp_path: Path, kind: str, data: bytes) -> Path:
     ('iso', DVDVideoISO),
 ))
 def test_dvd_video_formats(tmp_path: Path, kind: str, fmt: type[DVDVideoCUE | DVDVideoCHD | DVDVideoCHDCD | DVDVideoISO]) -> None:
-    assert fmt.META.priority == 500
+    assert fmt.META.priority == 700
     assert fmt.META.fallback is False
     assert fmt in DVD_VIDEO.formats
 

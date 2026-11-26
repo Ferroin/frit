@@ -42,7 +42,7 @@ def _write_bd(tmp_path: Path, kind: str, data: bytes) -> Path:
     ('iso', BDVideoISO),
 ))
 def test_bd_video_formats(tmp_path: Path, kind: str, fmt: type[BDVideoCUE | BDVideoCHD | BDVideoCHDCD | BDVideoISO]) -> None:
-    assert fmt.META.priority == 500
+    assert fmt.META.priority == 700
     assert fmt.META.fallback is False
     assert fmt in BD_VIDEO.formats
 

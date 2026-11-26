@@ -13,6 +13,7 @@ from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
+from ...types.format import PRIORITY_HEURISTIC
 
 if TYPE_CHECKING:
     from typing import Final
@@ -112,6 +113,7 @@ class Atari2600(
     FlatROM,
     name='Atari 2600 Cartridge Dump',
     id='atari-2600',
+    priority=PRIORITY_HEURISTIC,
     aliases=frozenset({
         'a2600',
         'atari-vcs',

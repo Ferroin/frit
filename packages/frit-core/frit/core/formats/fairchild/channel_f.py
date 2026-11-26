@@ -17,6 +17,7 @@ from ...rom.hash import LibRetroCRC, RAFullMD5
 from ...rom.header.core import BaseHeader, FixedHeader
 from ...rom.header.data import HeaderDataMeta, validate_not_unknown, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
+from ...types.format import PRIORITY_HEURISTIC
 lazy from ...util import file_size
 
 if TYPE_CHECKING:
@@ -69,6 +70,7 @@ class ChannelF(
     FlatROM,
     name='Fairchild Channel F Cartridge Dump',
     id='fairchild-channel-f-raw',
+    priority=PRIORITY_HEURISTIC,
     aliases=frozenset({
         'channel-f-raw',
         'channelf-raw',

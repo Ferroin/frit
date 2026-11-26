@@ -19,6 +19,7 @@ from ...rom.header.core import BaseHeader, FixedHeader, VariableHeader
 from ...rom.header.data import HeaderDataMeta, ValidationStatus, parse_ascii, validate_not_unknown, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...types.cache import Cache
+from ...types.format import PRIORITY_DEFAULT, PRIORITY_STEP
 lazy from ...file import FileObjectInfo, FileSource, file_source
 lazy from ...rom.header.exceptions import BadHeader
 lazy from ...types.format import FormatMatch
@@ -579,7 +580,8 @@ class GameBoyCGBSupported(
     FlatROM,
     name='Nintendo Game Boy Cartridge Dump (CGB Supported)',
     id='nintendo-gameboy-cgb-supported',
-    priority=90,
+    # Preferred to the other Game Boy formats that share its extensions.
+    priority=PRIORITY_DEFAULT - PRIORITY_STEP,
     aliases=frozenset({
         'gameboy-cgb-supported',
         'gb-cgb-supported',

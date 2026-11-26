@@ -9,6 +9,7 @@ from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
+from ...types.format import PRIORITY_HEURISTIC
 
 if TYPE_CHECKING:
     from typing import Final
@@ -58,6 +59,7 @@ class Intellivision(
     FlatROM,
     name='Mattel Intellivision Cartridge Dump',
     id='mattel-intellivision-raw',
+    priority=PRIORITY_HEURISTIC,
     aliases=frozenset({
         'intellivision',
         'intv',

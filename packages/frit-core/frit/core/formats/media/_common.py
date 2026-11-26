@@ -9,6 +9,7 @@ lazy from pathlib import Path
 from ...rom.optical.base import OPTICAL_MEDIA_TYPES, CDUserData, ConcatenatedROMPart, DiscSource, OpticalMedia, OpticalROM, _OpticalROMMeta
 from ...rom.optical.cue import CUETrack, CUETrackType
 from ...types.exceptions import FRITException
+from ...types.format import PRIORITY_MEDIA
 lazy from ...file import open_file
 lazy from ...rom.base import ROMFile, ROMFSDir, ROMFSFile, ROMFSImage
 lazy from ...rom.fs.iso9660 import ISO9660Image
@@ -27,7 +28,7 @@ if TYPE_CHECKING:
     from ...types.file import ROBinary
     from ...types.info import InfoDict
 
-PRIORITY: Final = 500
+PRIORITY: Final = PRIORITY_MEDIA
 ERRORS: Final = (FRITException, KeyError, NotImplementedError, OSError, ValueError)
 
 MODE1_TRACK_TYPES: Final = frozenset((

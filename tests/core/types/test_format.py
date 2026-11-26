@@ -124,8 +124,8 @@ class _PreferredFormat(
 
 
 def test_priority_default() -> None:
-    '''Formats MUST default to a priority of 100 and retain an explicitly specified priority.'''
-    assert _FirstFormat.META.priority == 100
+    '''Formats MUST default to a priority of PRIORITY_DEFAULT (500) and retain an explicitly specified priority.'''
+    assert _FirstFormat.META.priority == 500
     assert _PreferredFormat.META.priority == 90
 
 
@@ -292,7 +292,7 @@ class _DuplicateFormat(
 
 
 class _LowFormat(
-    _FirstFormat, meta=_FormatMeta, name='Low', id='compound-test-first', file_extensions=frozenset({'.test'}), priority=200,
+    _FirstFormat, meta=_FormatMeta, name='Low', id='compound-test-first', file_extensions=frozenset({'.test'}), priority=600,
 ):
     __slots__ = ()
 
@@ -401,7 +401,7 @@ def test_same_priority_conflict() -> None:
     registry: LiteAutodetectionRegistry[_FirstFormat] = LiteAutodetectionRegistry()
     registry.register(_FirstFormat)
 
-    with pytest.raises(FormatConflict, match='both claim compound-test-first with priority 100'):
+    with pytest.raises(FormatConflict, match='both claim compound-test-first with priority 500'):
         registry.register(_SamePriorityFormat)
 
     registry.register(_DuplicateFormat)
@@ -417,7 +417,7 @@ def test_register_priority_override(lite: bool) -> None:
     '''Formats MUST be registered under an explicitly given priority, and otherwise under their own priority.'''
     registry = LiteAutodetectionRegistry[_FirstFormat]() if lite else AutodetectionRegistry[_FirstFormat, _FormatMeta]()
 
-    assert registry.priority(_FirstFormat) == 100
+    assert registry.priority(_FirstFormat) == 500
 
     registry.register(_FirstFormat, priority=10)
     registry.register(_DuplicateFormat)
@@ -426,28 +426,28 @@ def test_register_priority_override(lite: bool) -> None:
     assert registry['compound-test-first'] is _FirstFormat
     assert registry.priority(_FirstFormat) == 10
     assert registry.priority(_DuplicateFormat) == _DuplicateFormat.META.priority
-    assert registry.priority(_SecondFormat) == 100
-    assert _FirstFormat.META.priority == 100
+    assert registry.priority(_SecondFormat) == 500
+    assert _FirstFormat.META.priority == 500
 
 
 def test_register_priority_override_conflicts() -> None:
     '''Registered priorities MUST be used to detect conflicts, and a format MUST NOT be registered under two priorities.'''
     registry: LiteAutodetectionRegistry[_FirstFormat] = LiteAutodetectionRegistry()
-    registry.register(_FirstFormat, priority=200)
+    registry.register(_FirstFormat, priority=600)
 
-    with pytest.raises(FormatConflict, match='both claim compound-test-first with priority 200'):
+    with pytest.raises(FormatConflict, match='both claim compound-test-first with priority 600'):
         registry.register(_LowFormat)
 
     registry.register(_SamePriorityFormat)
 
     assert registry['compound-test-first'] is _SamePriorityFormat
 
-    with pytest.raises(FormatConflict, match='already registered with priority 200'):
+    with pytest.raises(FormatConflict, match='already registered with priority 600'):
         registry.register(_FirstFormat, owner=object())
 
-    registry.register(_FirstFormat, owner=object(), priority=200)
+    registry.register(_FirstFormat, owner=object(), priority=600)
 
-    assert registry.priority(_FirstFormat) == 200
+    assert registry.priority(_FirstFormat) == 600
 
 
 @pytest.mark.parametrize('priority', ('10', 1.5, True))
@@ -1343,7 +1343,7 @@ class _AliasClashFormat(
 
 
 class _IDClashFormat(
-    _FirstFormat, meta=_FormatMeta, name='ID Clash', id='aliased', file_extensions=frozenset({'.test'}), priority=200,
+    _FirstFormat, meta=_FormatMeta, name='ID Clash', id='aliased', file_extensions=frozenset({'.test'}), priority=600,
 ):
     __slots__ = ()
 

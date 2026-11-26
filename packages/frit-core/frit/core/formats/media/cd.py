@@ -31,6 +31,7 @@ from ...rom.optical.base import (
 )
 from ...rom.optical.convert import optical_converter
 from ...rom.optical.cue import CUETrack, CUETrackType
+from ...types.format import PRIORITY_MEDIA
 lazy from ...file import open_file
 lazy from ...rom.fs.iso9660 import ISO9660Image
 lazy from ...rom.fs.udf import UDFImage
@@ -494,7 +495,7 @@ class AudioCDCHD(
 
 
 AUDIO_CD: Final = CompoundROMFormat(
-    name='Audio CD Disc Image', id='media-audio-cd', aliases=frozenset(), platform=Platform.AUDIO_CD,
+    name='Audio CD Disc Image', id='media-audio-cd', aliases=frozenset(), priority=PRIORITY_MEDIA, platform=Platform.AUDIO_CD,
     formats=(AudioCDCUE, AudioCDTOC, AudioCDCCD, AudioCDMDS, AudioCDNRG, AudioCDCHD),
 )
 
@@ -570,7 +571,8 @@ class CDGCHD(
 
 
 CDG: Final = CompoundROMFormat(
-    name='CD+G Disc Image', id='media-cdg', aliases=frozenset(), platform=Platform.CD_G, formats=(CDGCUE, CDGTOC, CDGCCD, CDGMDS, CDGNRG, CDGCHD),
+    name='CD+G Disc Image', id='media-cdg', aliases=frozenset(), priority=PRIORITY_MEDIA, platform=Platform.CD_G,
+    formats=(CDGCUE, CDGTOC, CDGCCD, CDGMDS, CDGNRG, CDGCHD),
 )
 
 
@@ -645,7 +647,7 @@ class CDEGCHD(
 
 
 CDEG: Final = CompoundROMFormat(
-    name='CD+EG Disc Image', id='media-cdeg', aliases=frozenset(), platform=Platform.CD_EG,
+    name='CD+EG Disc Image', id='media-cdeg', aliases=frozenset(), priority=PRIORITY_MEDIA, platform=Platform.CD_EG,
     formats=(CDEGCUE, CDEGTOC, CDEGCCD, CDEGMDS, CDEGNRG, CDEGCHD),
 )
 
@@ -721,7 +723,7 @@ class VideoCDCHD(
 
 
 VIDEO_CD: Final = CompoundROMFormat(
-    name='Video CD Disc Image', id='media-vcd', aliases=frozenset(), platform=Platform.VIDEO_CD,
+    name='Video CD Disc Image', id='media-vcd', aliases=frozenset(), priority=PRIORITY_MEDIA, platform=Platform.VIDEO_CD,
     formats=(VideoCDCUE, VideoCDTOC, VideoCDCCD, VideoCDMDS, VideoCDNRG, VideoCDCHD),
 )
 
@@ -797,7 +799,7 @@ class SuperVideoCDCHD(
 
 
 SUPER_VIDEO_CD: Final = CompoundROMFormat(
-    name='Super Video CD Disc Image', id='media-svcd', aliases=frozenset(), platform=Platform.SUPER_VIDEO_CD,
+    name='Super Video CD Disc Image', id='media-svcd', aliases=frozenset(), priority=PRIORITY_MEDIA, platform=Platform.SUPER_VIDEO_CD,
     formats=(SuperVideoCDCUE, SuperVideoCDTOC, SuperVideoCDCCD, SuperVideoCDMDS, SuperVideoCDNRG, SuperVideoCDCHD),
 )
 
@@ -873,7 +875,7 @@ class PhotoCDCHD(
 
 
 PHOTO_CD: Final = CompoundROMFormat(
-    name='Photo CD Disc Image', id='media-pcd', aliases=frozenset(), platform=Platform.PHOTO_CD,
+    name='Photo CD Disc Image', id='media-pcd', aliases=frozenset(), priority=PRIORITY_MEDIA, platform=Platform.PHOTO_CD,
     formats=(PhotoCDCUE, PhotoCDTOC, PhotoCDCCD, PhotoCDMDS, PhotoCDNRG, PhotoCDCHD),
 )
 
@@ -949,7 +951,7 @@ class EnhancedCDCHD(
 
 
 ENHANCED_CD: Final = CompoundROMFormat(
-    name='Enhanced CD Disc Image', id='media-enhanced-cd', aliases=frozenset(), platform=Platform.ENHANCED_CD,
+    name='Enhanced CD Disc Image', id='media-enhanced-cd', aliases=frozenset(), priority=PRIORITY_MEDIA, platform=Platform.ENHANCED_CD,
     formats=(EnhancedCDCUE, EnhancedCDTOC, EnhancedCDCCD, EnhancedCDMDS, EnhancedCDNRG, EnhancedCDCHD),
 )
 

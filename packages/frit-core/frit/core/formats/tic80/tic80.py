@@ -15,6 +15,7 @@ from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
+from ...types.format import PRIORITY_HEURISTIC
 
 if TYPE_CHECKING:
     from typing import Final
@@ -93,6 +94,7 @@ class TIC80(
     FlatROM,
     name='TIC-80 Cartridge',
     id='tic80-tic80',
+    priority=PRIORITY_HEURISTIC,
     aliases=frozenset({
         'tic',
         'tic-80',

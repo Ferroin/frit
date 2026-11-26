@@ -381,7 +381,22 @@ Formats must be given by their canonical ID, not an alias, and the plugin fails 
 listed. Lower numeric priorities are preferred when several formats match a file equally well and take precedence when
 several formats share an ID or alias. When distinct formats tie for the best match at the same priority, autodetection
 reports each of them. Their relative order may depend on plugin load order. If formats sharing an ID or alias end up
-with the same priority, the plugin that is loaded later fails to load. For example:
+with the same priority, the plugin that is loaded later fails to load.
+
+The default priorities of the built-in formats follow these tiers. Most formats use the tier's value; formats that need
+to be told apart from the others in their tier use values 10, 20, and so on above or below it:
+
+| Priority | Formats |
+|----------|---------|
+| 300 | Formats that inherently consist of a directory or archive, including all container formats |
+| 400 | Multi-file formats, such as CUE sheets |
+| 500 | Formats that none of the other tiers apply to |
+| 700 | Generic media formats, such as audio and video discs |
+| 800 | Formats that are only ever detected by heuristics |
+| 900 | Formats that are only ever detected by their file extension |
+| 1000 | Fallback formats |
+
+When more than one tier applies to a format, it uses the tier with the highest value. For example:
 
 ```yaml
 plugins:
@@ -393,10 +408,10 @@ plugins:
 
 Filename parsing plugins also accept `priorities`, keyed by naming format ID. The built-in plugin IDs `nointro`,
 `redump`, and `tosec` provide the naming format IDs `no-intro`, `redump`, and `tosec`, respectively. Their default
-priorities are 50, 20, and 50. Every enabled parser is tried, and the ROM's `filename` information lists the results of
-all parsers that match, in ascending numeric priority order and then by naming format ID. Parsers sharing an ID use the
-lowest numeric priority; equal-priority duplicate IDs fail the later plugin load. For example, this lists No-Intro
-results before Redump results:
+priorities are 500, 490, and 500. Every enabled parser is tried, and the ROM's `filename` information lists the
+results of all parsers that match, in ascending numeric priority order and then by naming format ID. Parsers sharing an
+ID use the lowest numeric priority; equal-priority duplicate IDs fail the later plugin load. For example, this lists
+No-Intro results before Redump results:
 
 ```yaml
 plugins:

@@ -10,6 +10,7 @@ lazy import zlib
 lazy from shutil import copyfileobj
 
 from ..node import WritableCompressedFile, get_node
+from ...types.format import PRIORITY_DIRECTORY
 lazy from ...rom.hash import ContainerHash
 lazy from ...util import read_exact
 
@@ -30,7 +31,7 @@ class GZip(
     file_extensions=frozenset({
         '.gz',
     }),
-    priority=1000,
+    priority=PRIORITY_DIRECTORY,
 ):
     '''Container class for handling of GZip compressed files.'''
     __slots__ = ()

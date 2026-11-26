@@ -16,6 +16,7 @@ from ...rom.hash import LibRetroCRC, RANotSupported
 from ...rom.header.core import FixedHeader
 from ...rom.header.data import HeaderDataMeta
 from ...rom.header.fields import FieldType, HeaderFieldMeta
+from ...types.format import PRIORITY_DIRECTORY
 lazy from ...rom.header.exceptions import BadHeader
 lazy from ...types.format import FormatMatch
 lazy from ...util import file_size, stream_lock
@@ -304,6 +305,7 @@ class PK3(
     FlatROM,
     name='DOOM Engine Mod Archive in PK3 Format',
     id='doom-pk3',
+    priority=PRIORITY_DIRECTORY,
     file_extensions=frozenset({'.pk3'}),
     platform=Platform.DOOM,
     media_types=(ROMMedia.DIGITAL_ARCHIVE,),
@@ -320,6 +322,7 @@ class WAD(
     FlatROM,
     name='DOOM Engine WAD Archive',
     id='doom-wad',
+    priority=PRIORITY_DIRECTORY,
     file_extensions=frozenset({'.wad'}),
     platform=Platform.DOOM,
     media_types=(ROMMedia.DIGITAL_ARCHIVE,),

@@ -37,6 +37,23 @@ if TYPE_CHECKING:
 
 _LOGGER: Final = logging.getLogger(__name__)
 
+PRIORITY_DIRECTORY: Final = 300
+'''Default priority of formats that inherently consist of a directory or archive.'''
+PRIORITY_MULTI_FILE: Final = 400
+'''Default priority of multi-file formats.'''
+PRIORITY_DEFAULT: Final = 500
+'''Default priority of formats that no other default priority applies to.'''
+PRIORITY_MEDIA: Final = 700
+'''Default priority of media formats.'''
+PRIORITY_HEURISTIC: Final = 800
+'''Default priority of formats that never match better than FormatMatch.HEURISTIC_MATCH.'''
+PRIORITY_EXTENSION: Final = 900
+'''Default priority of formats that never match better than FormatMatch.EXTENSION_MATCH.'''
+PRIORITY_FALLBACK: Final = 1000
+'''Default priority of fallback formats.'''
+PRIORITY_STEP: Final = 10
+'''Difference between the priorities of formats that share a default priority but have to be told apart.'''
+
 
 class InvalidFormat(FRITException):
     '''Raised when trying to create a FormatBase instance from a file that does not match the format.'''
@@ -123,7 +140,7 @@ class _FormatMeta(_BaseMetaInfo):
     id: str
     aliases: frozenset[str] = frozenset()
     file_extensions: frozenset[str]
-    priority: int = 100
+    priority: int = PRIORITY_DEFAULT
     fallback: bool = False
 
     @property
@@ -159,7 +176,9 @@ class FormatBase(
        - `priority`: Specifies the priority of the format for
          autodetection. When several formats match a file equally well,
          autodetection reports all of those with the lowest priority
-         among them. Defaults to 100.
+         among them. Defaults to PRIORITY_DEFAULT; the priorities that
+         built-in formats use are described by the PRIORITY_* constants
+         of this module.
 
        Such subclasses may also define a frozen set of aliases for the ID
        using the `aliases` class parameter. Aliases must conform to the
@@ -184,7 +203,7 @@ class FormatBase(
         id: str | None = None,
         aliases: frozenset[str] = frozenset(),
         file_extensions: frozenset[str] = frozenset(),
-        priority: int = 100,
+        priority: int = PRIORITY_DEFAULT,
         **kwargs: Any,
     ) -> None:
         super().__init_subclass__(

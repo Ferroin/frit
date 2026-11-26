@@ -54,6 +54,7 @@ from ...rom.optical.base import (
 from ...rom.optical.convert import optical_converter
 from ...rom.optical.cue import CUETrack, CUETrackType
 from ...struct import FieldType
+from ...types.format import PRIORITY_MULTI_FILE
 lazy from ._ciso import load_ciso
 lazy from ._pbp import BlockImage
 lazy from .ps1 import _lookup, parse_boot_path, parse_system_config, serial_from_executable
@@ -423,6 +424,7 @@ class PlayStation2TOC(
     meta=_OpticalROMMeta,
     name='Sony PlayStation 2 Disc Image (cdrdao TOC)',
     id='sony-playstation-2-toc',
+    priority=PRIORITY_MULTI_FILE,
     aliases=frozenset({
         'sony-ps2-toc',
         'ps2-toc',
@@ -451,6 +453,7 @@ class PlayStation2CUE(
     meta=_OpticalROMMeta,
     name='Sony PlayStation 2 Disc Image (BIN/CUE)',
     id='sony-playstation-2-cue',
+    priority=PRIORITY_MULTI_FILE,
     aliases=frozenset({
         'sony-ps2-cue',
         'ps2-cue',
@@ -484,6 +487,7 @@ class PlayStation2CCD(
     meta=_OpticalROMMeta,
     name='Sony PlayStation 2 Disc Image (CloneCD)',
     id='sony-playstation-2-ccd',
+    priority=PRIORITY_MULTI_FILE,
     aliases=frozenset({
         'sony-ps2-ccd',
         'ps2-ccd',
@@ -575,6 +579,7 @@ class PlayStation2MDS(
     meta=_OpticalROMMeta,
     name='Sony PlayStation 2 Disc Image (MDS/MDF)',
     id='sony-playstation-2-mds',
+    priority=PRIORITY_MULTI_FILE,
     aliases=frozenset({
         'sony-ps2-mds',
         'ps2-mds',

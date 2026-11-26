@@ -34,6 +34,7 @@ from ...rom.optical.base import (
     load_iso,
 )
 from ...rom.optical.convert import optical_converter
+from ...types.format import PRIORITY_DIRECTORY
 lazy from ._ciso import load_ciso
 lazy from ._lzrc import decompress_lzrc
 lazy from ._npdrm import NPUMDCipher
@@ -541,7 +542,7 @@ def _homebrew_sections(file: ROBinary) -> tuple[tuple[ROMFile, ...], frozendict[
 
 class PSPEbootPBP(
     ROM, name='Sony PlayStation Portable Homebrew (EBOOT.PBP)',
-    id='sony-playstation-portable-eboot-pbp', file_extensions=frozenset({'.pbp'}), platform=PLATFORM,
+    id='sony-playstation-portable-eboot-pbp', priority=PRIORITY_DIRECTORY, file_extensions=frozenset({'.pbp'}), platform=PLATFORM,
     media_types=(ROMMedia.DIGITAL_ARCHIVE,), ra_hash=RAPSPPBPHash, lr_crc=LibRetroPBP, supports_softpatching=False,
 ):
     '''An EBOOT.PBP containing an unencrypted ELF homebrew executable.'''

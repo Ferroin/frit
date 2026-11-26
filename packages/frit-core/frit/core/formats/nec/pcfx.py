@@ -12,6 +12,7 @@ from ...rom.base import CompoundROMFormat
 from ...rom.optical.base import LibRetroDescriptorCRC, LibRetroSerial, OpticalMedia, _OpticalROMMeta
 from ...rom.optical.convert import optical_converter
 from ...rom.optical.cue import CUETrackType
+from ...types.format import PRIORITY_MULTI_FILE
 lazy from ...rom.optical.base import CDUserData, load_ccd, load_chd, load_cue, load_mds, load_nrg, load_toc
 
 if TYPE_CHECKING:
@@ -67,6 +68,7 @@ class PCFXTOC(
     meta=_OpticalROMMeta,
     name='NEC PC-FX Disc Image (cdrdao TOC)',
     id='nec-pc-fx-toc',
+    priority=PRIORITY_MULTI_FILE,
     file_extensions=frozenset({'.toc'}),
     multi_file=True,
     platform=PLATFORM,
@@ -87,6 +89,7 @@ class PCFXCUE(
     meta=_OpticalROMMeta,
     name='NEC PC-FX Disc Image (BIN/CUE)',
     id='nec-pc-fx-cue',
+    priority=PRIORITY_MULTI_FILE,
     file_extensions=frozenset({'.cue'}),
     multi_file=True,
     platform=PLATFORM,
@@ -108,6 +111,7 @@ class PCFXCCD(
     meta=_OpticalROMMeta,
     name='NEC PC-FX Disc Image (CloneCD)',
     id='nec-pc-fx-ccd',
+    priority=PRIORITY_MULTI_FILE,
     file_extensions=frozenset({'.ccd'}),
     multi_file=True,
     platform=PLATFORM,
@@ -130,6 +134,7 @@ class PCFXMDS(
     meta=_OpticalROMMeta,
     name='NEC PC-FX Disc Image (MDS/MDF)',
     id='nec-pc-fx-mds',
+    priority=PRIORITY_MULTI_FILE,
     file_extensions=frozenset({'.mds'}),
     multi_file=True,
     platform=PLATFORM,

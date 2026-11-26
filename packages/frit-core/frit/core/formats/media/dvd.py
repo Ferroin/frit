@@ -23,6 +23,7 @@ from ...rom.optical.base import (
     load_toc,
 )
 from ...rom.optical.convert import optical_converter
+from ...types.format import PRIORITY_MEDIA
 lazy from ...rom.fs.iso9660 import ISO9660Image
 lazy from ...rom.fs.udf import UDFImage
 lazy from ...rom.optical.cue import CUETrackType
@@ -219,6 +220,7 @@ class DVDVideoNRG(
 DVD_VIDEO: Final = CompoundROMFormat(
     name='DVD Video Disc Image',
     id='media-dvd-video',
+    priority=PRIORITY_MEDIA,
     aliases=frozenset(),
     platform=PLATFORM,
     formats=(DVDVideoCUE, DVDVideoTOC, DVDVideoCHD, DVDVideoCHDCD, DVDVideoISO, DVDVideoMDS, DVDVideoNRG),

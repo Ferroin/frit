@@ -51,6 +51,7 @@ from ...rom.optical.base import (
 )
 from ...rom.optical.convert import optical_converter
 from ...rom.optical.cue import CUETrackType
+from ...types.format import PRIORITY_DEFAULT, PRIORITY_MULTI_FILE, PRIORITY_STEP
 lazy from ...file import open_file
 lazy from ...rom.fs.iso9660 import ISO9660Image
 lazy from ...types.exceptions import FRITException
@@ -524,6 +525,7 @@ class MegaCDTOC(
     meta=_OpticalROMMeta,
     name='Sega Mega CD / Sega CD Disc Image (cdrdao TOC)',
     id='sega-mega-cd-toc',
+    priority=PRIORITY_MULTI_FILE,
     aliases=frozenset({
         'sega-cd-toc',
         'mcd-toc',
@@ -553,6 +555,7 @@ class MegaCDCUE(
     meta=_OpticalROMMeta,
     name='Sega Mega CD / Sega CD Disc Image (BIN/CUE)',
     id='sega-mega-cd-cue',
+    priority=PRIORITY_MULTI_FILE,
     aliases=frozenset({
         'sega-cd-cue',
         'mcd-cue',
@@ -586,6 +589,7 @@ class MegaCDCCD(
     meta=_OpticalROMMeta,
     name='Sega Mega CD / Sega CD Disc Image (CloneCD)',
     id='sega-mega-cd-ccd',
+    priority=PRIORITY_MULTI_FILE,
     aliases=frozenset({
         'sega-cd-ccd',
         'mcd-ccd',
@@ -617,6 +621,7 @@ class MegaCDMDS(
     meta=_OpticalROMMeta,
     name='Sega Mega CD / Sega CD Disc Image (MDS/MDF)',
     id='sega-mega-cd-mds',
+    priority=PRIORITY_MULTI_FILE,
     aliases=frozenset({
         'sega-cd-mds',
         'mcd-mds',
@@ -706,7 +711,7 @@ class MegaCDISO(
     name='Sega Mega CD / Sega CD Disc Image (ISO)',
     id='sega-mega-cd-iso',
     # Prefer the disc boot signature to generic BIN formats with weaker structure checks.
-    priority=90,
+    priority=PRIORITY_DEFAULT - PRIORITY_STEP,
     aliases=frozenset({
         'sega-cd-iso',
         'mcd-iso',
@@ -746,7 +751,8 @@ class MegaCDRaw(
     meta=_OpticalROMMeta,
     name='Sega Mega CD / Sega CD Disc Image (Raw)',
     id='sega-mega-cd-raw',
-    priority=90,
+    # Prefer the disc boot signature to generic BIN formats with weaker structure checks.
+    priority=PRIORITY_DEFAULT - PRIORITY_STEP,
     file_extensions=frozenset({'.bin', '.iso'}),
     platform=PLATFORM,
     media_types=(OpticalMedia.CD,),
