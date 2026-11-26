@@ -404,6 +404,9 @@ directories, and a compressed file exposes one file named after the input with t
 - `frit container cp assets.zip / images` copies the root's contents into `images`.
 - `frit container cp assets.zip /sprites images` copies the directory. If `images` already exists as a directory,
   the copy goes into `images/sprites`. A single file can be copied to a filename or an existing directory.
+- For human output on a terminal, `container cp` shows a progress bar on stderr with the uncompressed bytes copied
+  out of the total uncompressed size of the files being copied. When the uncompressed sizes can only be found by
+  decompressing the files, the total is shown as `?` until they have been measured.
 - `frit container mount assets.zip mnt` mounts the container read-only. On UNIX-like systems, install the
   `mount` extra and use an existing directory. On Windows, use Dokany 2.x and a drive letter or an empty
   NTFS directory.

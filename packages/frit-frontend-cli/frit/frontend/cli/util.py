@@ -25,7 +25,7 @@ lazy import yaml
 
 lazy from rich.console import Console
 lazy from rich.measure import Measurement
-lazy from rich.progress import BarColumn, Progress, ProgressColumn, TextColumn, TimeElapsedColumn, TimeRemainingColumn
+lazy from rich.progress import BarColumn, DownloadColumn, Progress, ProgressColumn, TextColumn, TimeElapsedColumn, TimeRemainingColumn
 lazy from rich.syntax import Syntax
 lazy from rich.text import Text
 lazy from rich.tree import Tree
@@ -214,6 +214,31 @@ def make_progress(stdout: TextIO, counter: ProgressColumn, *columns: ProgressCol
         TimeElapsedColumn(), TimeRemainingColumn(),
         console=Console(file=stdout), auto_refresh=True, refresh_per_second=4, redirect_stdout=False, redirect_stderr=False, expand=True,
     )
+
+
+@contextmanager
+def copy_progress(description: str, total: Callable[[], int]) -> Generator[Callable[[int], None] | None, None, None]:
+    '''Show the bytes copied out of a total on stderr for human output on a terminal.
+
+       `total` is only called once the bar is shown, so that measuring the
+       data to be copied costs nothing when no progress is shown. Until it
+       returns, the bar is shown without a total. Yields a callback that
+       adds its argument to the number of bytes copied, or None when no
+       progress is shown.'''
+    stderr = sys.stderr
+    if get_output_format() is not OutputFormat.HUMAN or stderr is None or not stderr.isatty():
+        yield None
+        return
+
+    with make_progress(stderr, DownloadColumn()) as display:
+        task = display.add_task(description, total=None)
+        display.refresh()
+        display.update(task, total=total(), refresh=True)
+
+        def advance(copied: int) -> None:
+            display.update(task, advance=copied, refresh=True)
+
+        yield advance
 
 
 def get_config() -> Config:

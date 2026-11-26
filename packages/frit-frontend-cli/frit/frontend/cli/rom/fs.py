@@ -22,7 +22,7 @@ lazy from .mount import mount_rom
 lazy from .util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE, get_rom
 lazy from ..container.util import EXCLUDE_CONTAINER_FORMATS
 lazy from ..patch.util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE
-lazy from ..util import autopatch_option, emit_output, log_message, new_output, processing_status
+lazy from ..util import autopatch_option, copy_progress, emit_output, log_message, new_output, processing_status
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -38,8 +38,14 @@ def _symlinks_supported() -> bool:
     return os.name != 'nt' and hasattr(os, 'symlink')
 
 
-def _copy(stack: Stack, destination: Path, symlinks: str) -> None:
+type _Plan = tuple[Sequence[Path], Sequence[tuple[ROMFSFile | bytes, Path]], Sequence[tuple[str, Path]]]
+
+
+def _plan(stack: Stack, destination: Path, symlinks: str) -> _Plan:
     '''Plan a recursive copy, rejecting collisions and unsafe names before writing.
+
+       Returns the directories, the files with their contents, and the
+       symbolic links with their targets to create, in creation order.
 
        `symlinks` selects how symbolic links are copied: `link` creates them, `contents`
        writes their targets as file contents, and `resolve` copies what they refer to,
@@ -92,16 +98,27 @@ def _copy(stack: Stack, destination: Path, symlinks: str) -> None:
             visit([*path, (child_name, child)], target / child_name, ancestors | {id(entry)})
 
     visit(stack, destination, frozenset(id(entry) for _, entry in stack[:-1]))
+    return directories, files, links
+
+
+def _copy(plan: _Plan) -> None:
+    '''Create a planned copy, showing the bytes of file contents copied on a terminal.'''
+    directories, files, links = plan
     for directory in directories:
         directory.mkdir(exist_ok=True)
-    for source, target in files:
-        with new_output(target) as output:
-            if isinstance(source, bytes):
-                output.write(source)
-                continue
-            source.seek(0)
-            while data := source.read(1024 * 1024):
-                output.write(data)
+    with copy_progress('Copying', lambda: sum(len(source) if isinstance(source, bytes) else source.size for source, _ in files)) as progress:
+        for source, target in files:
+            with new_output(target) as output:
+                if isinstance(source, bytes):
+                    output.write(source)
+                    if progress is not None:
+                        progress(len(source))
+                    continue
+                source.seek(0)
+                while data := source.read(1024 * 1024):
+                    output.write(data)
+                    if progress is not None:
+                        progress(len(data))
     for link, target in links:
         target.symlink_to(link)
 
@@ -134,12 +151,13 @@ def _command(name: str, help_text: str) -> click.Command:
                 entry_name, entry = stack[-1]
                 if name == 'cp':
                     assert destination is not None
-                    _copy(stack, destination, symlinks)
-                    return
-                if name != 'cat':
+                    plan = _plan(stack, destination, symlinks)
+                elif name != 'cat':
                     output = list_entries(entry_name, entry) if name == 'ls' else stat_entry(entry_name, entry)
 
-            if name == 'cat':
+            if name == 'cp':
+                _copy(plan)
+            elif name == 'cat':
                 link = symlink_target(entry)
                 if link is not None:
                     click.echo(link.encode('utf-8', 'surrogateescape'), nl=False)

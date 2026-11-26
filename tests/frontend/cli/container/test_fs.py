@@ -43,6 +43,28 @@ def test_copy_directory(tmp_path: Path, member: str, files: tuple[str, ...], emp
     assert (output / empty).is_dir()
 
 
+@pytest.mark.parametrize('terminal', (False, True))
+def test_copy_progress(tmp_path: Path, terminal: bool, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Copy MUST show the uncompressed bytes copied out of their total on stderr, on a terminal only.'''
+    from click import unstyle
+    from click.testing import _NamedTextIOWrapper
+
+    monkeypatch.setattr(_NamedTextIOWrapper, 'isatty', lambda stream: terminal and stream.name == '<stderr>')
+    monkeypatch.setenv('TERM', 'xterm')
+    monkeypatch.setenv('COLUMNS', '100')
+    monkeypatch.setenv('TTY_COMPATIBLE', '1')
+    monkeypatch.setenv('TTY_INTERACTIVE', '1')
+    source = tmp_path / 'archive.zip'
+    with ZipFile(source, 'w') as archive:
+        for name in ('a', 'dir/b', 'dir/c'):
+            archive.writestr(name, b'data' * 4)
+    result = CliRunner().invoke(CLI, ('container', 'cp', str(source), '/', str(tmp_path / 'output')))
+    assert result.exit_code == 0, result.output
+    assert result.stdout == ''
+    assert ('Copying' in result.stderr) is terminal
+    assert ('48/48 bytes' in unstyle(result.stderr)) is terminal
+
+
 @pytest.mark.parametrize('directory', (False, True))
 def test_copy_member(zip_file: Path, directory: bool) -> None:
     '''An individual archive member MUST copy as a file to either type of output path.'''

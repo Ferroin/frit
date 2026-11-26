@@ -23,7 +23,7 @@ lazy from frit.core.util import write_all
 from .util import CONTAINER_ID_TYPE, EXCLUDE_CONTAINER_FORMATS, get_container
 lazy from ..rom.mount import mount_tree
 lazy from ..rom.mount._tree import DEFAULT_DIRECTORY_MODE, DEFAULT_FILE_MODE, Attributes, Kind
-lazy from ..util import emit_output, new_output, processing_status
+lazy from ..util import copy_progress, emit_output, new_output, processing_status
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Sequence
@@ -109,8 +109,8 @@ def _host_name(name: str) -> bool:
     return Path(name).name == name and (os.name != 'nt' or not ntpath.isreserved(name))
 
 
-def _copy(name: str, entry: Entry, destination: Path) -> None:
-    '''Validate the copy before creating any directories or files.'''
+def _plan(name: str, entry: Entry, destination: Path) -> dict[Path, Entry]:
+    '''Validate a copy without creating any directories or files, returning each target and its source in creation order.'''
     if name != '/' and not _host_name(name):
         raise ValueError(f'Unsafe container entry name: {name!r}')
     if destination.is_symlink() or destination.is_junction():
@@ -135,14 +135,24 @@ def _copy(name: str, entry: Entry, destination: Path) -> None:
                 visit(child, target / child_name)
 
     visit(entry, destination)
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    for target, source in plan.items():
-        if isinstance(source, File):
-            with source.opener() as stream, new_output(target) as output:
-                while data := stream.read(1024 * 1024):
-                    write_all(output, data)
-        else:
-            target.mkdir(exist_ok=True)
+    return plan
+
+
+def _copy(plan: dict[Path, Entry]) -> None:
+    '''Create the directories and files of a validated copy, showing the uncompressed bytes copied on a terminal.'''
+    files = tuple(source for source in plan.values() if isinstance(source, File))
+    # The first target is the destination itself.
+    next(iter(plan)).parent.mkdir(parents=True, exist_ok=True)
+    with copy_progress('Copying', lambda: sum(source.size() for source in files)) as progress:
+        for target, source in plan.items():
+            if isinstance(source, File):
+                with source.opener() as stream, new_output(target) as output:
+                    while data := stream.read(1024 * 1024):
+                        write_all(output, data)
+                        if progress is not None:
+                            progress(len(data))
+            else:
+                target.mkdir(exist_ok=True)
 
 
 class ContainerTree:
@@ -249,8 +259,7 @@ def _command(name: str, help_text: str) -> click.Command:
                 entry_name, entry = _resolve(_root(container), path)
                 if name == 'cp':
                     assert destination is not None
-                    _copy(entry_name, entry, destination)
-                    return
+                    plan = _plan(entry_name, entry, destination)
                 elif name == 'stat':
                     result = _describe(entry_name, entry) | {'size': entry.size() if isinstance(entry, File) else None}
                 elif name == 'ls':
@@ -263,6 +272,9 @@ def _command(name: str, help_text: str) -> click.Command:
                         while data := stream.read(1024 * 1024):
                             click.echo(data, nl=False)
                     return
+            if name == 'cp':
+                _copy(plan)
+                return
             emit_output(result)
         except click.ClickException:
             raise

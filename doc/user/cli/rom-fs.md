@@ -31,6 +31,8 @@ symlinks, including dangling links and symlink entries inside the copied tree, a
 could escape the local destination are rejected. Collisions are checked before copying begins; an I/O failure during
 copying may leave completed files and directories in place. The parent of a new destination must already exist. Copying
 preserves file contents; it does not preserve host permissions or timestamps. Successful copies produce no output.
+For human output on a terminal, `cp` shows a progress bar on stderr with the bytes of file contents copied out of
+the total size of the files being copied.
 
 `cp --symlinks` selects how symbolic links in the copied tree, including a symbolic link being copied, are handled:
 

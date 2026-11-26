@@ -118,6 +118,23 @@ def test_cp(rom: tuple[Path, dict[str, ROMFSImage]], tmp_path: Path, source: str
     assert file.read_bytes() == b'\x00\xffraw\r\n'
 
 
+@pytest.mark.parametrize('terminal', (False, True))
+def test_cp_progress(rom: tuple[Path, dict[str, ROMFSImage]], tmp_path: Path, terminal: bool, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Copy MUST show the bytes of file contents copied out of their total on stderr, on a terminal only.'''
+    from click import unstyle
+
+    monkeypatch.setattr(_NamedTextIOWrapper, 'isatty', lambda stream: terminal and stream.name == '<stderr>')
+    monkeypatch.setenv('TERM', 'xterm')
+    monkeypatch.setenv('COLUMNS', '100')
+    monkeypatch.setenv('TTY_COMPATIBLE', '1')
+    monkeypatch.setenv('TTY_INTERACTIVE', '1')
+    result = CliRunner().invoke(CLI, ('rom', 'fs', 'cp', str(rom[0]), 'fs0/FILE', str(tmp_path / 'output')))
+    assert result.exit_code == 0, result.output
+    assert result.stdout == ''
+    assert ('Copying' in result.stderr) is terminal
+    assert ('7/7 bytes' in unstyle(result.stderr)) is terminal
+
+
 def test_cp_root(rom: tuple[Path, dict[str, ROMFSImage]], tmp_path: Path) -> None:
     '''Copying the virtual root MUST extract each filesystem under its part name, including empty directories.'''
     target = tmp_path / 'output'
