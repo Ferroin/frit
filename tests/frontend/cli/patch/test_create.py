@@ -117,10 +117,13 @@ def test_convert_flags(source_file: Path, tmp_path: Path) -> None:
     assert output.read_bytes().startswith(b'IPS32')
 
 
-@pytest.mark.parametrize('mode', ('create', 'convert'))
+@pytest.mark.parametrize('mode', ('create', 'convert', 'convert-ups'))
 @pytest.mark.parametrize('terminal', (False, True))
 def test_create_progress(mode: str, terminal: bool, ips_file: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    '''Creation and conversion MUST show how far into the target the generated patch reaches, on a terminal only.'''
+    '''Creation and conversion MUST show how far into the target the generated patch reaches, on a terminal only.
+
+       Converting from a format that applies the whole patch before reading,
+       such as UPS, MUST also show the application progress.'''
     from click import unstyle
     from click.testing import _NamedTextIOWrapper
 
@@ -135,11 +138,14 @@ def test_create_progress(mode: str, terminal: bool, ips_file: Path, tmp_path: Pa
     target.write_bytes(b'abXYef')
     output = tmp_path / 'out.ips'
     command = create_module.create if mode == 'create' else create_module.convert
-    second = target if mode == 'create' else ips_file
+    second = {'create': target, 'convert': ips_file, 'convert-ups': tmp_path / 'patch.ups'}[mode]
+    if mode == 'convert-ups':
+        second.write_bytes(UPSPatch.generate(BytesIO(b'abcdef'), BytesIO(b'abXYef')))
     result = CliRunner().invoke(command, ('ips', str(source), str(second), str(output)))
     assert result.exit_code == 0, result.output
     assert ('6/6 bytes' in unstyle(result.stderr)) is terminal
     assert ('Generating Patch' in result.stderr) is terminal
+    assert ('Applying Patch' in result.stderr) is (terminal and mode == 'convert-ups')
 
 
 def test_generate_progress_furthest(monkeypatch: pytest.MonkeyPatch) -> None:

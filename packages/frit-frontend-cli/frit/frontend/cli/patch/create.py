@@ -7,7 +7,7 @@ import sys
 
 from contextlib import contextmanager
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import click
 
@@ -16,11 +16,13 @@ lazy from rich.progress import DownloadColumn
 lazy from frit.core.file.patch import observe_generation
 lazy from frit.core.util import file_size, write_all
 
-from .util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE, get_creatable_patch, get_patch, parse_generate_flags
+from .util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE, CountingOutput, get_creatable_patch, get_patch, parse_generate_flags, write_progress
 lazy from ..util import OutputFormat, get_output_format, make_progress, new_output, processing_status
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
+
+    from frit.core.types.file import RWBinaryFile
 
 
 @contextmanager
@@ -178,7 +180,10 @@ def convert(
 
        For human output on a terminal, a progress bar on standard error
        shows how far into the patched file the new patch data generated
-       so far reaches.
+       so far reaches. For source patch formats that must be applied in
+       full before their patched data can be read, it is preceded by a
+       bar showing the bytes written while applying PATCHFILE, as for
+       `frit patch apply`.
 
        For a list of supported patch formats, run `frit patch format list`.'''
     cls = get_creatable_patch(ctx, fmt)
@@ -187,6 +192,12 @@ def convert(
 
     with inputfile.open('rb') as f:
         patch = patch.with_source(f)
+
+        # Some formats apply the whole source patch on the first read, so do that with its own bar.
+        if patch.requires_application:
+            with write_progress(patch.size) as progress:
+                patch.populate(None if progress is None else lambda target: cast('RWBinaryFile', CountingOutput(target, progress)))
+
         # Generators measure the patched file the same way.
         with _generate_progress(file_size(patch)):
             data = cls.convert(patch, options)

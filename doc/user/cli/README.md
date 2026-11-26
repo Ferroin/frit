@@ -348,7 +348,8 @@ For human output on a terminal, `patch apply` shows a progress bar on stderr wit
 The total is shown when the size of the patched file can be determined before applying the patch, and as `?` otherwise.
 `patch create` shows a progress bar on stderr with how far into `OUTPUTFILE` the patch data generated so far
 reaches, out of the size of `OUTPUTFILE`. `patch convert` shows the same bar, measured against the file the source
-patch produces.
+patch produces. When the source patch's format must be applied in full before its patched data can be read, as for
+UPS and BPS, `patch convert` first shows the same bar as `patch apply` while applying it.
 
 Patch apply, create, convert, and auto apply require their destination file not to exist. Patch create and convert
 support repeatable `--flag NAME[=VALUE]` generation options; consult the target format information. ROM conversion
