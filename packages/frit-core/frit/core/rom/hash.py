@@ -14,7 +14,9 @@ from typing import TYPE_CHECKING, Final, overload
 lazy import hashlib
 lazy import zlib
 
+lazy from concurrent.futures import ThreadPoolExecutor
 lazy from importlib import import_module
+lazy from itertools import chain
 lazy from threading import RLock
 
 lazy import blake3
@@ -22,6 +24,7 @@ lazy import xxhash
 
 from ..types.info import InfoDict, ObjectInfo
 lazy from .optical.base import OpticalROM, _DiscHashPart
+lazy from ..threads import reserve_threads
 lazy from ..util import stream_lock
 
 if TYPE_CHECKING:
@@ -63,7 +66,8 @@ class FullHash(
 ):
     '''Class for full hashes.
 
-       A FullHash will have its update method called repeatedly with subsequent blocks of the data to be hashed.'''
+       A FullHash receives subsequent blocks of data in order. Updates
+       to distinct instances may run in parallel on worker threads.'''
     __slots__ = ()
 
     @abstractmethod
@@ -405,9 +409,56 @@ class LibRetroCRC(
 
 def update_hashes(stream: ROBinary, hashes: Collection[FullHash]) -> None:
     '''Update all supplied digests in a single pass from the current position.'''
-    while block := stream.read(1024 * 1024):
-        for digest in hashes:
+    _update_hashes(stream, hashes, size=None)
+
+
+def _hash_blocks(stream: ROBinary, size: int | None) -> Iterator[bytes]:
+    block_size = 1024 * 1024
+    while size is None or size:
+        block = stream.read(block_size if size is None else min(size, block_size))
+        if not block:
+            if size is not None:
+                raise ValueError('Truncated stream data')
+            return
+        yield block
+        if size is not None:
+            size -= len(block)
+
+
+def _update_hashes(stream: ROBinary, hashes: Collection[FullHash], *, size: int | None) -> None:
+    digests = tuple(hashes)
+    # Repeated references must be updated in their original order.
+    wanted = len(digests) - 1 if len({id(digest) for digest in digests}) == len(digests) else 0
+    remaining = _hash_blocks(stream, size)
+    for block in remaining:
+        # Small blocks cost less to hash inline than to start workers for.
+        # Reading first also lets the stream start its read-ahead workers.
+        if wanted > 0 and len(block) >= 256 * 1024:
+            break
+        for digest in digests:
             digest.update(block)
+    else:
+        return
+
+    blocks = chain((block,), remaining)
+    with reserve_threads(wanted) as reservation:
+        workers = reservation.count
+        if not workers:
+            for block in blocks:
+                for digest in digests:
+                    digest.update(block)
+            return
+
+        local_count = (len(digests) + workers) // (workers + 1)
+        local_digests = digests[:local_count]
+        worker_digests = digests[local_count:]
+        with ThreadPoolExecutor(max_workers=workers, thread_name_prefix='frit-hash') as executor:
+            for block in blocks:
+                updates = tuple(executor.submit(digest.update, block) for digest in worker_digests)
+                for digest in local_digests:
+                    digest.update(block)
+                for update in updates:
+                    update.result()
 
 
 #: The hashlib algorithms used for standard digests, in their canonical order, which are those of
@@ -597,16 +648,7 @@ def _hash_stream(stream: ROBinary, digests: Collection[FullHash], *, size: int |
         position = stream.tell()
         try:
             stream.seek(0)
-            if size is None:
-                update_hashes(stream, digests)
-            else:
-                while size:
-                    block = stream.read(min(size, 1024 * 1024))
-                    if not block:
-                        raise ValueError('Truncated stream data')
-                    for digest in digests:
-                        digest.update(block)
-                    size -= len(block)
+            _update_hashes(stream, digests, size=size)
         finally:
             stream.seek(position)
 

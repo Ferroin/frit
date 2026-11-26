@@ -14,6 +14,8 @@ from typing import TYPE_CHECKING, ClassVar, Self, cast
 lazy import hashlib
 lazy import zlib
 
+lazy from threading import get_ident
+
 import pytest
 lazy import blake3
 lazy import xxhash
@@ -41,12 +43,118 @@ from frit.core.rom.hash import (
     normalize_hash_names,
     parse_hash_selection,
     select_hashes,
+    update_hashes,
 )
+lazy from frit.core.threads import reserve_threads, set_max_threads
 
 if TYPE_CHECKING:
+    from collections.abc import Generator
     from typing import Final, Literal
 
     from frit.core.rom.base import ROM
+
+
+@pytest.fixture
+def hash_threads() -> Generator[None, None, None]:
+    set_max_threads(3)
+    try:
+        yield
+    finally:
+        set_max_threads(None)
+
+
+class _RecordingHash(HashlibHash, name='recording'):
+    __slots__ = ('threads',)
+
+    def __init__(self: Self) -> None:
+        super().__init__('sha256')
+        self.threads: list[int] = []
+
+    def update(self: Self, data: bytes) -> None:
+        self.threads.append(get_ident())
+        super().update(data)
+
+
+@pytest.mark.parametrize('held', (0, 1, 2))
+def test_update_hashes_uses_available_threads(hash_threads: None, held: int) -> None:
+    prefix = b'prefix'
+    data = b'a' * (1024 * 1024) + b'b'
+    stream = BytesIO(prefix + data)
+    stream.seek(len(prefix))
+    digests = (_RecordingHash(), _RecordingHash(), _RecordingHash())
+    caller = get_ident()
+
+    with reserve_threads(held):
+        update_hashes(stream, digests)
+
+    expected = hashlib.sha256(data).hexdigest()
+    assert stream.tell() == len(prefix) + len(data)
+    assert all(digest.value == expected for digest in digests)
+    assert all(len(digest.threads) == 2 for digest in digests)
+    assert digests[0].threads == [caller, caller]
+    offloaded = {
+        thread for digest in digests for thread in digest.threads
+        if thread != caller
+    }
+    if held == 2:
+        assert not offloaded
+    else:
+        assert 1 <= len(offloaded) <= 2 - held
+        assert caller not in digests[-1].threads
+
+
+def test_update_hashes_repeated_digest(hash_threads: None) -> None:
+    first = b'a' * (1024 * 1024)
+    last = b'b'
+    digest = _RecordingHash()
+    update_hashes(BytesIO(first + last), (digest, digest))
+    assert digest.threads == [get_ident()] * 4
+    assert digest.value == hashlib.sha256(first + first + last + last).hexdigest()
+
+
+def test_update_hashes_small_input_stays_on_calling_thread(hash_threads: None) -> None:
+    data = b'abcd'
+    digests = (_RecordingHash(), _RecordingHash())
+    update_hashes(BytesIO(data), digests)
+    assert all(digest.threads == [get_ident()] for digest in digests)
+    assert all(digest.value == hashlib.sha256(data).hexdigest() for digest in digests)
+
+
+def test_hash_stream_respects_size(hash_threads: None) -> None:
+    data = b'abcd' * (64 * 1024)
+    stream = BytesIO(data + b'trailer')
+    stream.seek(2)
+    digests = (_RecordingHash(), _RecordingHash())
+    hash_module._hash_stream(stream, digests, size=len(data))
+
+    assert stream.tell() == 2
+    assert all(digest.value == hashlib.sha256(data).hexdigest() for digest in digests)
+    assert get_ident() not in digests[1].threads
+
+    with pytest.raises(ValueError, match='Truncated stream data'):
+        hash_module._hash_stream(stream, digests, size=len(data) + len(b'trailer') + 1)
+
+    assert stream.tell() == 2
+
+
+def test_hash_stream_releases_threads_on_worker_failure(hash_threads: None) -> None:
+    caller = get_ident()
+
+    class FailingHash(_RecordingHash, name='failing'):
+        __slots__ = ()
+
+        def update(self: Self, data: bytes) -> None:
+            assert get_ident() != caller
+            raise OSError('worker failed')
+
+    stream = BytesIO(b'data' * (64 * 1024))
+    stream.seek(2)
+    with pytest.raises(OSError, match='worker failed'):
+        hash_module._hash_stream(stream, (_RecordingHash(), FailingHash()))
+
+    assert stream.tell() == 2
+    with reserve_threads(2) as reservation:
+        assert reservation.count == 2
 
 
 class _HeaderHash(RAHeaderlessMD5, header_size=4, header_regex=re.compile(b'HEAD')):
