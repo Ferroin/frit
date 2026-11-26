@@ -1,26 +1,32 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Tests for detecting APS patches.
+'''Tests for detecting, reading, and applying APS patches.
 
 Layouts follow https://github.com/btimofeev/UniPatcher/wiki/APS-(N64) and
 https://github.com/btimofeev/UniPatcher/wiki/APS-(GBA), with the four-byte N64 destination size of the xPSapply.txt
-erratum quoted there, which RomPatcher.js also uses.
+erratum quoted there, which RomPatcher.js also uses. Little-endian integers, CRC-16/CCITT-FALSE block checksums, and
+resizing the source to the header size follow RomPatcher.js, as the specifications do not state them.
 '''
 
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Final, cast
+lazy from binascii import crc_hqx
+lazy from io import BytesIO
 lazy from pathlib import Path
 
 import pytest
 
 from frit.core.file.patch.aps import APSGBAFormat, APSN64Format
-lazy from frit.core.file.patch import REGISTRY, UnreadablePatch, load_patch
+lazy from frit.core.file.patch import REGISTRY, load_patch
+lazy from frit.core.file.patch.base import PatchLimits, _Snapshot
+lazy from frit.core.file.patch.exceptions import InvalidPatch, InvalidSource
 lazy from frit.core.types.format import FormatMatch
 lazy from tests.helpers import LockCheckedStream
 
 if TYPE_CHECKING:
     from frit.core.file import FileObjectInfo
+    from frit.core.types.file import RWBinaryFile
 
 #: The record examples from the APS (N64) specification: three bytes at 0x15f9d0, and 0x10 repetitions of 0xff there.
 N64_RECORDS: Final = bytes.fromhex('d0f9150003010203') + bytes.fromhex('d0f9150000ff10')
@@ -40,6 +46,10 @@ def n64_patch(patch_type: int = 0, *, encoding: int = 0, image_format: int = 1, 
 def gba_patch(records: int = 1) -> bytes:
     '''Build an APS (GBA) patch for a 0x20000 byte source and target.'''
     return b'APS1' + (0x20000).to_bytes(4, 'little') * 2 + GBA_RECORD * records
+
+
+def rw(stream: BytesIO) -> RWBinaryFile:
+    return cast('RWBinaryFile', stream)
 
 
 def write(tmp_path: Path, name: str, data: bytes) -> Path:
@@ -112,11 +122,262 @@ def test_file_object_info(cls: type[APSN64Format | APSGBAFormat], data: bytes) -
 
 @pytest.mark.parametrize('data, expected', ((n64_patch(), 'aps-n64'), (gba_patch(), 'aps-gba')))
 def test_detect(data: bytes, expected: str, tmp_path: Path) -> None:
-    '''Each APS variant MUST be detected as its own format, and MUST NOT be loadable.'''
+    '''Each APS variant MUST be detected as its own format, and MUST be loadable.'''
     path = write(tmp_path, 'patch.aps', data)
     detected = REGISTRY.detect_format(path)
     assert [(x.META.id, y) for x, y in detected] == [(expected, FormatMatch.FULL_MATCH)]
-    assert not detected[0][0].META.read
+    assert detected[0][0].META.read
 
-    with pytest.raises(UnreadablePatch):
-        load_patch(path, detected[0][0])
+    with load_patch(path, detected[0][0]) as patch:
+        assert isinstance(patch, detected[0][0])
+
+
+def crc(data: bytes) -> int:
+    '''CRC-16/CCITT-FALSE: polynomial 0x1021, initial value 0xffff, no reflection or final XOR.'''
+    return crc_hqx(data, 0xffff)
+
+
+def gba_record(offset: int, source: bytes, target: bytes) -> bytes:
+    '''Build an APS (GBA) record for the 64 KiB block at offset, with bytes past either file read as zero.'''
+    a = source[offset:offset + 0x10000].ljust(0x10000, b'\0')
+    b = target[offset:offset + 0x10000].ljust(0x10000, b'\0')
+    xor = bytes(x ^ y for x, y in zip(a, b, strict=True))
+    return (
+        offset.to_bytes(4, 'little') + crc(source[offset:offset + 0x10000]).to_bytes(2, 'little') +
+        crc(target[offset:offset + 0x10000]).to_bytes(2, 'little') + xor
+    )
+
+
+def gba_build(source: bytes, target: bytes, offsets: tuple[int, ...]) -> bytes:
+    header = b'APS1' + len(source).to_bytes(4, 'little') + len(target).to_bytes(4, 'little')
+    return header + b''.join(gba_record(offset, source, target) for offset in offsets)
+
+
+SOURCE: Final = bytes(range(256)) * 0x300
+
+
+@pytest.mark.parametrize('size', (0x30000, 0x28000, 0x38000))
+def test_gba_apply(size: int, tmp_path: Path) -> None:
+    '''APS (GBA) patches MUST XOR the listed blocks and resize the source to the target size.'''
+    target = bytearray(SOURCE[:size].ljust(size, b'\0'))
+    target[0x10005] ^= 0x5a
+    target[-1] = 0x77
+    offsets = (0x10000, (size - 1) // 0x10000 * 0x10000)
+    path = write(tmp_path, 'patch.aps', gba_build(SOURCE, bytes(target), offsets))
+
+    with APSGBAFormat(path) as patch:
+        assert patch.source_size == len(SOURCE)
+        assert patch.target_size == size
+        assert patch.size is None
+        assert [record.offset for record in patch.records] == list(offsets)
+        assert patch.records[0].info == {'offset': 0x10000, 'size': 0x10000, 'type': 'XOR Block'}
+        assert patch.info['records'] == 2
+        assert patch.verify(BytesIO(SOURCE))
+        assert not patch.verify()
+        out = BytesIO(b'junk' * 0x20000)
+        patch.apply(BytesIO(SOURCE), rw(out))
+        assert out.getvalue() == target
+
+        in_place = BytesIO(SOURCE)
+        patch.apply(rw(in_place))
+        assert in_place.getvalue() == target
+
+        with patch.with_source(BytesIO(SOURCE)) as attached:
+            assert attached.size == size
+            assert attached.read() == target
+            attached.seek(0x10003)
+            assert attached.read(4) == target[0x10003:0x10007]
+            assert attached == patch
+            assert hash(attached) == hash(patch)
+
+
+def test_gba_overlapping_records(tmp_path: Path) -> None:
+    '''Overlapping APS (GBA) records MUST each XOR the source, with later records taking precedence.'''
+    record = (0x8000).to_bytes(4, 'little') + bytes(4) + b'\x01' * 0x10000
+    later = (0x10000).to_bytes(4, 'little') + bytes(4) + b'\x02' * 0x10000
+    data = b'APS1' + len(SOURCE).to_bytes(4, 'little') * 2 + record + later
+    path = write(tmp_path, 'patch.aps', data)
+
+    with APSGBAFormat(path) as patch:
+        out = BytesIO()
+        patch.apply(BytesIO(SOURCE), rw(out))
+
+    expected = bytearray(SOURCE)
+    expected[0x8000:0x10000] = bytes(x ^ 1 for x in SOURCE[0x8000:0x10000])
+    expected[0x10000:0x20000] = bytes(x ^ 2 for x in SOURCE[0x10000:0x20000])
+    assert out.getvalue() == expected
+
+
+def test_gba_verify(tmp_path: Path) -> None:
+    '''APS (GBA) sources MUST have the source size and the source CRC of every block.'''
+    target = SOURCE[:0x10000] + bytes(0x20000)
+    path = write(tmp_path, 'patch.aps', gba_build(SOURCE, target, (0x10000, 0x20000)))
+    changed = bytearray(SOURCE)
+    changed[0x2ffff] ^= 1
+
+    with APSGBAFormat(path) as patch:
+        assert patch.verify(BytesIO(SOURCE))
+        assert not patch.verify(BytesIO(bytes(changed)))
+        assert not patch.verify(BytesIO(SOURCE + b'\0'))
+        assert patch.verify(BytesIO(changed[:0x10000] + SOURCE[0x10000:]))
+
+        with patch.with_source(BytesIO(bytes(changed))) as attached, pytest.raises(InvalidSource):
+            attached.read()
+
+
+def test_gba_record_past_source(tmp_path: Path) -> None:
+    '''Source CRCs MUST cover only the part of a block inside the source, which is read as zero past its end.'''
+    target = SOURCE + b'\xaa' * 0x10000
+    path = write(tmp_path, 'patch.aps', gba_build(SOURCE, target, (len(SOURCE),)))
+
+    with APSGBAFormat(path) as patch:
+        assert patch.records[0].source_crc == 0xffff
+        assert patch.verify(BytesIO(SOURCE))
+
+        with patch.with_source(BytesIO(SOURCE)) as attached:
+            assert attached.read() == target
+
+
+@pytest.mark.parametrize('data', (b'APS1' + bytes(7), gba_patch()[:-1], b'APS2' + gba_patch()[4:]))
+def test_gba_invalid_load(data: bytes, tmp_path: Path) -> None:
+    '''Loading malformed APS (GBA) patches MUST raise InvalidPatch, even when detection is bypassed.'''
+    with pytest.raises(InvalidPatch):
+        APSGBAFormat(write(tmp_path, 'patch.aps', data))
+
+    with pytest.raises(InvalidPatch):
+        APSGBAFormat(_Snapshot(stream=BytesIO(data), size=len(data), name='bad', path=tmp_path / 'bad.aps'))
+
+
+def test_gba_limits(tmp_path: Path) -> None:
+    '''APS (GBA) patches MUST honor the record and output size limits.'''
+    path = write(tmp_path, 'patch.aps', gba_patch(2))
+
+    with pytest.raises(InvalidPatch, match='budget'):
+        APSGBAFormat(path, limits=PatchLimits(max_records=1))
+
+    with pytest.raises(InvalidPatch, match='budget'):
+        APSGBAFormat(path, limits=PatchLimits(max_output_size=0x1ffff))
+
+
+def test_gba_equality(tmp_path: Path) -> None:
+    '''APS (GBA) patches MUST compare equal exactly when their sizes and records are.'''
+    with APSGBAFormat(write(tmp_path, 'a.aps', gba_patch())) as a, APSGBAFormat(write(tmp_path, 'b.aps', gba_patch())) as b:
+        assert a == b
+        assert a != object()
+
+        with APSGBAFormat(write(tmp_path, 'c.aps', gba_patch()[:-1] + b'\1')) as c:
+            assert a != c
+
+
+def n64_build(records: bytes, size: int, patch_type: int = 0, header: bytes = b'NXE' + bytes(range(8))) -> bytes:
+    data = b'APS10' + bytes((patch_type, 0)) + b'Test patch'.ljust(50, b' ')
+
+    if patch_type == 1:
+        data += b'\x01' + header + bytes(5)
+
+    return data + size.to_bytes(4, 'little') + records
+
+
+#: An N64 ROM header fragment with the CRC at 0x10 and the cart ID at 0x3c.
+ROM: Final = bytes(0x10) + bytes(range(8)) + bytes(0x24) + b'NXE' + bytes(range(0x41)) * 4
+
+
+@pytest.mark.parametrize('size', (len(ROM), len(ROM) - 0x10, len(ROM) + 0x10))
+@pytest.mark.parametrize('patch_type', (0, 1))
+def test_n64_apply(size: int, patch_type: int, tmp_path: Path) -> None:
+    '''APS (N64) data and RLE records MUST be written over the source resized to the destination size.'''
+    records = (
+        (0x50).to_bytes(4, 'little') + b'\x03' + b'abc' +
+        (0x51).to_bytes(4, 'little') + b'\x00' + b'\xff\x04' +
+        (0x60).to_bytes(4, 'little') + b'\x00' + b'\xee\x00' +
+        (size - 2).to_bytes(4, 'little') + b'\x04' + b'wxyz'
+    )
+    path = write(tmp_path, 'patch.aps', n64_build(records, size, patch_type))
+    expected = bytearray(ROM[:size].ljust(size, b'\0'))
+    expected[0x50:0x55] = b'a\xff\xff\xff\xff'
+    expected[size - 2:] = b'wx'
+
+    with APSN64Format(path) as patch:
+        assert patch.target_size == size
+        assert patch.description == 'Test patch'
+        assert patch.n64_specific == bool(patch_type)
+        assert len(patch.records) == 4
+        assert patch.records[1].data == b'\xff' * 4
+        assert [record.info['type'] for record in patch.records] == ['Data', 'RLE Data', 'RLE Data', 'Data']
+        assert patch.verify(BytesIO(ROM))
+        assert not patch.verify()
+        out = BytesIO(b'junk' * 0x100)
+        patch.apply(BytesIO(ROM), rw(out))
+        assert out.getvalue() == expected
+
+        with patch.with_source(BytesIO(ROM)) as attached:
+            assert attached.read() == expected
+            attached.seek(0x4f)
+            assert attached.read(3) == expected[0x4f:0x52]
+            assert attached == patch
+            assert hash(attached) == hash(patch)
+
+
+def test_n64_specific_info_and_verify(tmp_path: Path) -> None:
+    '''N64 specific patches MUST compare the stored cart ID and CRC with the source bytes as stored.'''
+    path = write(tmp_path, 'patch.aps', n64_build(b'', len(ROM), 1))
+
+    with APSN64Format(path) as patch:
+        assert patch.image_format == 1
+        assert patch.info['cart_id'] == 'NXE'
+        assert patch.info['crc'] == '0001020304050607'
+        assert patch.info['image_format'] == 'CD64/Z64/Wc/SP'
+        assert patch.verify(BytesIO(ROM))
+        assert not patch.verify(BytesIO(ROM[:0x3e]))
+        assert not patch.verify(BytesIO(ROM[:0x3c] + b'NXJ' + ROM[0x3f:]))
+        assert not patch.verify(BytesIO(ROM[:0x10] + bytes(8) + ROM[0x18:]))
+
+    with APSN64Format(write(tmp_path, 'simple.aps', n64_build(b'', 4))) as patch:
+        assert patch.image_format is None
+        assert 'cart_id' not in patch.info
+        assert patch.verify(BytesIO(b''))
+
+
+def test_n64_v64_info(tmp_path: Path) -> None:
+    with APSN64Format(write(tmp_path, 'patch.aps', n64_patch(1, image_format=0))) as patch:
+        assert patch.info['image_format'] == 'Doctor V64'
+
+
+@pytest.mark.parametrize('data', (
+    n64_patch()[:0x3c],
+    n64_patch(1, records=b'')[:-1],
+    b'APS11' + n64_patch()[5:],
+    n64_patch(2),
+    n64_patch(encoding=1),
+    n64_patch(1, image_format=2),
+    n64_patch()[:-1],
+    n64_patch() + bytes(4),
+    n64_patch() + bytes(6),
+))
+def test_n64_invalid_load(data: bytes, tmp_path: Path) -> None:
+    '''Loading malformed APS (N64) patches MUST raise InvalidPatch, even when detection is bypassed.'''
+    with pytest.raises(InvalidPatch):
+        APSN64Format(write(tmp_path, 'patch.aps', data))
+
+    with pytest.raises(InvalidPatch):
+        APSN64Format(_Snapshot(stream=BytesIO(data), size=len(data), name='bad', path=tmp_path / 'bad.aps'))
+
+
+def test_n64_limits(tmp_path: Path) -> None:
+    '''APS (N64) patches MUST honor the record and output size limits.'''
+    path = write(tmp_path, 'patch.aps', n64_patch())
+
+    with pytest.raises(InvalidPatch, match='budget'):
+        APSN64Format(path, limits=PatchLimits(max_records=1))
+
+    with pytest.raises(InvalidPatch, match='budget'):
+        APSN64Format(path, limits=PatchLimits(max_output_size=0x3fffff))
+
+
+def test_n64_equality(tmp_path: Path) -> None:
+    with APSN64Format(write(tmp_path, 'a.aps', n64_patch(1))) as a, APSN64Format(write(tmp_path, 'b.aps', n64_patch(1))) as b:
+        assert a == b
+        assert a != object()
+
+        with APSN64Format(write(tmp_path, 'c.aps', n64_patch(1, image_format=0))) as c:
+            assert a != c

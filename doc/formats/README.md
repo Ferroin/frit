@@ -695,8 +695,8 @@ the plugin providing it, and formats that are not supported are documented in
 
 | Format | Detect | Read | Write |
 |:--- |:---:|:---:|:---:|
-| [APS (GBA)](./patch/aps.md#aps-gba) | ✅ | ❌ | ❌ |
-| [APS (N64)](./patch/aps.md#aps-n64) | ✅ | ❌ | ❌ |
+| [APS (GBA)](./patch/aps.md#aps-gba) | ✅ | ✅ | ❌ |
+| [APS (N64)](./patch/aps.md#aps-n64) | ✅ | ✅ | ❌ |
 | [BPS](./patch/bps.md#bps) | ✅ | ✅ | ✅ |
 | [BSDiff](./patch/bsdiff.md#bsdiff) | ✅ | ✅ | ❌ |
 | [IPS / IPS32](./patch/ips.md#ips--ips32) | ✅ | ✅ | ⚠️ |
