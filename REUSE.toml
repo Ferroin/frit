@@ -14,7 +14,7 @@ SPDX-FileCopyrightText = "Copyright (c) 2025-2026 Austin S. Hemmelgarn"
 SPDX-License-Identifier = "CC-BY-SA-4.0"
 
 [[annotations]]
-path = [".agents/skills/**.md", "doc/**.md", "native/README.md", "packages/*/README.md", "tests/data/*.md"]
+path = [".agents/skills/**.md", "doc/**.md", "experiments/chd/*.md", "native/README.md", "packages/*/README.md", "tests/data/*.md"]
 SPDX-FileCopyrightText = "Copyright (c) 2026 Austin S. Hemmelgarn"
 SPDX-License-Identifier = "CC-BY-SA-4.0"
 
@@ -56,7 +56,7 @@ SPDX-License-Identifier = "CC-BY-SA-4.0"
 # Lockfiles, marker files, and test fixture metadata.
 
 [[annotations]]
-path = ["uv.lock", "packages/**/py.typed"]
+path = ["uv.lock", "experiments/chd/rust/Cargo.lock", "packages/**/py.typed"]
 SPDX-FileCopyrightText = "Copyright (c) 2026 Austin S. Hemmelgarn"
 SPDX-License-Identifier = "CC0-1.0"
 
