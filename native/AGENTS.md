@@ -43,7 +43,7 @@ are symbolic links to `native/AGENTS.md`.
   of every library linked into its extension modules in `license-files`, and its `license` expression MUST cover the
   licenses under which those libraries are used.
 - A `frit.native` package that binds a vendored third-party library MUST use the main license of that library for its
-  own code, so that `frit-native-archive` is `BSD-2-Clause`. Its tests remain under the license for the test suite.
+  own code, so that `frit-native-lhasa` is `ISC`. Its tests remain under the license for the test suite.
 - Helper code that is shared between `frit.native` distributions and compiled or linked into their extension modules,
   such as the headers under `native/include/` and the library under `native/fritcrypto/`, is not the own code of any
   of them, and MUST be licensed under `MITNFA` instead of the license for new code in the root `AGENTS.md`, unless
@@ -53,8 +53,7 @@ are symbolic links to `native/AGENTS.md`.
 
 ## Native Code
 
-- Cython and handwritten C are the only languages currently in use for native extensions. Introducing handwritten C++
-  or Rust sources requires adding style and linting rules for that language to this document in the same change.
+- Native extensions use Cython, C, and C++. Introducing Rust requires adding style and linting rules in the same change.
 - The Python Code rules below apply to Cython code wherever the construct exists in Cython, with these exceptions:
   - type hints are replaced by C type declarations in `cdef` signatures and are OPTIONAL elsewhere; the complete public
     interface MUST instead be typed in a `.pyi` stub next to the module, alongside a `py.typed` marker, and the stub
@@ -140,6 +139,15 @@ are symbolic links to `native/AGENTS.md`.
   Clang and `/W4` on MSVC, and they MUST build without warnings under them, which the `FRIT_NATIVE_WERROR` CMake option
   enforces. These warning sets MUST NOT be reduced, and warnings MUST NOT be disabled within the sources.
 
+## Handwritten C++
+
+- C++ bridge sources MUST use C++17 or later without compiler extensions. Only their C interfaces may be called from Cython.
+- Sources MUST follow the formatting and naming conventions for handwritten C where they apply, except identifiers in vendored
+  interfaces retain their upstream spelling. Internal declarations MUST use an unnamed namespace.
+- Use RAII to manage resources and translate C++ exceptions before they cross a C callback or exported bridge boundary.
+- C++ bridges MUST compile with `-Wall -Wextra -Wpedantic` on GCC and Clang and `/W4` on MSVC.
+  The native wheel build with `FRIT_NATIVE_WERROR` enabled checks these requirements.
+
 ## Testing
 
 - Native code or its build configuration has changed if any file other than a Markdown file has changed under `native/`
@@ -158,11 +166,12 @@ are symbolic links to `native/AGENTS.md`.
   - `native/cmake/FritNativeModule.cmake` and `native/cmake/FritNativeCheckGenerated.cmake`, which it runs: every
     distribution;
   - `native/tsan.supp`: none, as it is only used by `.github/scripts/native-tsan.py`;
-  - `native/include/`: `frit-native-archive`, `frit-native-chd`, and `frit-native-dolphin`;
-  - `native/cmake/FritNativeDependencies.cmake`: `frit-native-archive` and `frit-native-chd`;
+  - `native/include/`: `frit-native-chd` and `frit-native-dolphin`;
+  - `native/cmake/FritNativeDependencies.cmake`: `frit-native-chd`;
   - `native/cmake/FritNativeCrypto.cmake` and `native/fritcrypto/`: `frit-native-dolphin`;
-  - `native/vendor/zlib` and `native/vendor/zstd`: `frit-native-archive` and `frit-native-chd`;
-  - `native/vendor/bzip2`, `native/vendor/xz`, and `native/cmake/bzip2/`: `frit-native-archive`;
+  - `native/vendor/zlib` and `native/vendor/zstd`: `frit-native-chd`;
+  - `native/cmake/FritNativeSevenZip.cmake`: `frit-native-7z`;
+  - `native/cmake/FritNativeLhasa.cmake`: `frit-native-lhasa`;
   - `native/cmake/zlib-1.1.3/`: `frit-native-zip`.
 - The users listed above MUST be kept in sync with the CMake files of each distribution and with the file filters of
   the build hooks in `.pre-commit-config.yaml`.

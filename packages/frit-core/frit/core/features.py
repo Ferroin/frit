@@ -27,14 +27,15 @@ class NativeFeature(TypedDict):
 # The name of each feature, the package providing it, a description, and the function of the compiled module that reports
 # the implementations it selected for the processor, if any.
 _NATIVE_FEATURES: Final = (
-    ('libarchive', 'archive', 'Read LHA/LZH archives and use libarchive to read RAR and 7-Zip archives.', None),
-    ('libchdr', 'chd', 'Accelerate CHD reading and CD sector processing.', None),
+    ('7z', '7z._seven_zip', 'Read and write 7-Zip archives.', None),
+    ('lha', 'lhasa._lhasa', 'Read LHA/LZH, LArc, and PMarc archives.', None),
+    ('libchdr', 'chd._chd', 'Accelerate CHD reading and CD sector processing.', None),
     (
-        'dolphin', 'dolphin', 'Accelerate RVZ reading and writing, Wii partition processing, and Wii NFS decryption.',
+        'dolphin', 'dolphin._dolphin', 'Accelerate RVZ reading and writing, Wii partition processing, and Wii NFS decryption.',
         'crypto_implementations',
     ),
-    ('ecm', 'ecm', 'Accelerate reading ECM disc images.', None),
-    ('zip', 'zip', 'Write deterministic TorrentZip and RVZSTD archives and compute canonical TorrentZip CRCs.', None),
+    ('ecm', 'ecm._ecm', 'Accelerate reading ECM disc images.', None),
+    ('zip', 'zip._zip', 'Write deterministic TorrentZip and RVZSTD archives and compute canonical TorrentZip CRCs.', None),
 )
 
 
@@ -43,10 +44,10 @@ def native_features() -> dict[str, NativeFeature]:
        hardware acceleration it uses.'''
     features: dict[str, NativeFeature] = {}
 
-    for feature, package, description, acceleration in _NATIVE_FEATURES:
+    for feature, module_path, description, acceleration in _NATIVE_FEATURES:
         try:
             # The public packages lazily import the compiled modules.
-            module = import_module(f'frit.native.{package}._{package}')
+            module = import_module(f'frit.native.{module_path}')
         except ImportError:
             features[feature] = {'available': False, 'description': description}
             continue

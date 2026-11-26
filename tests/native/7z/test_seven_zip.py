@@ -1,0 +1,97 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Tests of the public 7-Zip engine bindings.'''
+
+from importlib import import_module
+from typing import TYPE_CHECKING
+lazy from concurrent.futures import ThreadPoolExecutor
+lazy from io import BytesIO
+
+import pytest
+
+if TYPE_CHECKING:
+    from typing import Final
+
+_ENGINE: Final = import_module('frit.native.7z')
+_CONTENT: Final = b'stored example data' * 128
+
+
+@pytest.mark.parametrize('method', ('Copy', 'LZMA', 'LZMA2', 'BZip2', 'Deflate', 'Deflate64', 'PPMd'))
+def test_methods(method: str) -> None:
+    archive = BytesIO()
+    name = 'dir/résumé 📚.bin'
+    member = _ENGINE.Member(name=name, size=len(_CONTENT), attributes=32, mtime=132_000_000_000_000_000)
+    _ENGINE.write(archive, (
+        _ENGINE.WriteMember(member=member, source=BytesIO(_CONTENT)),
+        _ENGINE.WriteMember(member=_ENGINE.Member(name='empty', directory=True)),
+    ), properties={'0': method, 's': True, 'x': 5, 'tm': True})
+    entries = _ENGINE.members(archive)
+    indices = {entry.name: index for index, entry in enumerate(entries)}
+    listed = entries[indices[name]]
+    assert (listed.name, listed.size, listed.attributes, listed.mtime) == (name, len(_CONTENT), member.attributes, member.mtime)
+    assert entries[indices['empty']].directory
+    out = BytesIO()
+    _ENGINE.extract(archive, {indices[name]: out})
+    assert out.getvalue() == _CONTENT
+
+
+def test_encrypted_solid_archive() -> None:
+    archive = BytesIO()
+    phrase = '秘密'
+    _ENGINE.write(archive, (
+        _ENGINE.WriteMember(member=_ENGINE.Member(name='first', size=3), source=BytesIO(b'one')),
+        _ENGINE.WriteMember(member=_ENGINE.Member(name='second', size=3), source=BytesIO(b'two')),
+    ), password=phrase, properties={'he': True, 's': True})
+    with pytest.raises(_ENGINE.ArchiveError, match='list'):
+        _ENGINE.members(archive, password=f'{phrase}!')
+    assert [entry.name for entry in _ENGINE.members(archive, password=phrase)] == ['first', 'second']
+    target = BytesIO()
+    _ENGINE.extract(archive, {1: target}, password=phrase)
+    assert target.getvalue() == b'two'
+
+
+def test_bcj2() -> None:
+    archive = BytesIO()
+    _ENGINE.write(archive, (
+        _ENGINE.WriteMember(member=_ENGINE.Member(name='relative-jump.bin', size=len(_CONTENT)), source=BytesIO(_CONTENT)),
+    ), properties={'0': 'BCJ2', '1': 'LZMA2'})
+    output = BytesIO()
+    _ENGINE.extract(archive, {0: output})
+    assert output.getvalue() == _CONTENT
+
+
+def test_selected_member_crc_and_callback_error() -> None:
+    archive = BytesIO()
+    _ENGINE.write(archive, (
+        _ENGINE.WriteMember(member=_ENGINE.Member(name='test', size=len(_CONTENT)), source=BytesIO(_CONTENT)),
+    ), properties={'0': 'Copy'})
+    data = archive.getvalue().replace(_CONTENT, _CONTENT[::-1])
+    assert data != archive.getvalue()
+    with pytest.raises(_ENGINE.ChecksumError):
+        _ENGINE.extract(BytesIO(data), {0: BytesIO()})
+
+    target = BytesIO()
+    target.close()
+    with pytest.raises(ValueError, match='closed'):
+        _ENGINE.extract(archive, {0: target})
+
+
+def test_concurrent_encrypted_round_trips() -> None:
+    with ThreadPoolExecutor(max_workers=4) as executor:
+        for future in [executor.submit(test_encrypted_solid_archive) for _ in range(4)]:
+            future.result()
+
+
+
+def test_self_extracting_stub() -> None:
+    archive = BytesIO()
+    stub = b'Example stub' * 100
+    _ENGINE.write(archive, (
+        _ENGINE.WriteMember(member=_ENGINE.Member(name='member', size=7), source=BytesIO(b'payload')),
+    ), sfx_stub=stub)
+    assert archive.getvalue().startswith(stub)
+    assert _ENGINE.members(archive)[0].name == 'member'
+    output = BytesIO()
+    _ENGINE.extract(archive, {0: output})
+    assert output.getvalue() == b'payload'

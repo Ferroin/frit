@@ -1,0 +1,46 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: CC0-1.0
+
+[project]
+name = "frit-native-lhasa"
+version = "0.0.1"
+description = "Ferroin's ROM Indexing Tool (native lhasa bindings)"
+authors = [{ name = "Austin S. Hemmelgarn", email = "austin@netdata.cloud" }]
+license = "ISC"
+license-files = ["LICENSE.md", "vendor/lhasa/COPYING.md"]
+readme = "README.md"
+requires-python = ">=3.15,<4.0"
+
+[project.urls]
+Repository = "https://github.com/Ferroin/frit/"
+
+[tool.scikit-build]
+minimum-version = "build-system.requires"
+cmake.version = ">=3.26"
+wheel.packages = ["frit"]
+wheel.py-api = "cp315"
+wheel.exclude = ["**.pyx"]
+sdist.include = ["vendor/lhasa/COPYING.md", "vendor/lhasa/lib/**", "native/cmake/**"]
+sdist.exclude = ["AGENTS.md", "native/vendor/**", "native/fritcrypto/**", "vendor/lhasa/test/**"]
+
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "CMakeLists.txt" },
+    { file = "frit/**" },
+    { file = "vendor/lhasa/lib/**" },
+    { file = "native/cmake/FritNativeModule.cmake" },
+    { file = "native/cmake/FritNativeCheckGenerated.cmake" },
+    { file = "native/cmake/FritNativeLhasa.cmake" },
+]
+
+[tool.cibuildwheel]
+build = ["cp315-*"]
+build-frontend = "build"
+test-requires = ["pytest"]
+test-sources = ["tests/native/lhasa"]
+test-command = "pytest -W error tests/native/lhasa"
+
+[build-system]
+requires = ["cython>=3.3.1,<4.0.0", "scikit-build-core>=1.1.2,<1.2.0"]
+build-backend = "scikit_build_core.build"

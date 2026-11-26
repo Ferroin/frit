@@ -9,6 +9,7 @@ lazy import zlib
 import pytest
 lazy import py7zr
 
+from tests.helpers import requires_native
 lazy import frit.core.file.container.seven_zip as seven_zip
 
 lazy from frit.core.file.container.seven_zip import SevenZip, _factory_type
@@ -169,7 +170,7 @@ def test_optional_native_backend_unavailable(monkeypatch: pytest.MonkeyPatch) ->
 
     from importlib.util import module_from_spec, spec_from_file_location
 
-    monkeypatch.setitem(sys.modules, 'frit.core.file.container._libarchive', None)
+    monkeypatch.setitem(sys.modules, 'frit.native.7z._seven_zip', None)
     name = 'frit.core.file.container._seven_zip_test'
     assert seven_zip.__file__ is not None
     spec = spec_from_file_location(name, seven_zip.__file__)
@@ -178,7 +179,7 @@ def test_optional_native_backend_unavailable(monkeypatch: pytest.MonkeyPatch) ->
     monkeypatch.setitem(sys.modules, name, module)
     spec.loader.exec_module(module)
     assert module.SevenZip.META.id == '7z-py7zr'
-    assert not hasattr(module, 'LibArchiveSevenZip')
+    assert not hasattr(module, 'NativeSevenZip')
     assert module.FORMATS == (module.SevenZip,)
 
 
@@ -208,3 +209,46 @@ def test_detection_without_py7zr(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     path = tmp_path / 'archive.7z'
     path.write_bytes(b'7z\xbc\xaf\x27\x1c')
     assert module.SevenZip.check_structure(path)
+
+
+@requires_native('7z')
+def test_native_backend_precedes_py7zr(tmp_path: Path) -> None:
+    from frit.core.registry import CONTAINER_REGISTRY
+
+    path = make_archive(tmp_path)
+    assert isinstance(get_node(path), seven_zip.NativeSevenZip)
+    assert CONTAINER_REGISTRY.detect_format(path, skip_formats=('7z-native',))[0][0] is SevenZip
+    archive = seven_zip.NativeSevenZip(path)
+    assert archive.read_member_prefixes(('b.bin', 'sub/c.dat'), 2) == {'b.bin': b'BB', 'sub/c.dat': b'CC'}
+    assert archive.member_hashes('b.bin')['crc32'].valid
+    with archive.open_member('empty/') as directory:
+        assert directory.read() == b''
+
+
+@requires_native('7z')
+def test_native_archive_creation_and_split_detection(tmp_path: Path) -> None:
+    source = tmp_path / 'source'
+    source.mkdir()
+    (source / 'b.txt').write_bytes(b'contents')
+    (source / 'a.txt').write_bytes(b'other contents')
+    path = tmp_path / 'created.7z'
+    created = seven_zip.NativeSevenZip.create(source, path, {'method': 'LZMA2', 'level': 5, 'solid': True})
+    expected = {'a.txt': b'other contents', 'b.txt': b'contents'}
+    with py7zr.SevenZipFile(path, 'r') as independent:
+        assert set(independent.namelist()) == set(expected)
+        assert independent.testzip() is None
+
+    data = path.read_bytes()
+    first = path.with_suffix('.7z.001')
+    second = path.with_suffix('.7z.002')
+    first.write_bytes(data[:17])
+    second.write_bytes(data[17:])
+    split = get_node(first, seven_zip.NativeSevenZip)
+    assert set(split.members) == set(created.members)
+    for name, contents in expected.items():
+        with split.open_member(name) as stream:
+            assert stream.read() == contents
+
+    with pytest.raises(FileExistsError):
+        seven_zip.NativeSevenZip.create(source, path)
+    assert path.read_bytes() == data

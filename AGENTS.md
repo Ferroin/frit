@@ -94,7 +94,7 @@ Durable AI-facing artifacts (instruction files, specs, skills) SHOULD state enfo
 - In the automatic labeling configuration, a new top-level package in the `frit` namespace MUST get a `package/` label,
   and a new sub-package under `frit.core` SHOULD get a `component/` label. The `frit.native` namespace is exempt and
   MUST NOT get a label of its own; instead, each new package under it MUST get a `package/native/` label, such as
-  `package/native/archive` for `frit.native.archive`. The `frit.frontend` namespace is exempt in the same way, and each
+  `package/native/lhasa` for `frit.native.lhasa`. The `frit.frontend` namespace is exempt in the same way, and each
   new package under it MUST get a `package/frontend/` label, such as `package/frontend/cli` for `frit.frontend.cli`.
 
 ## Repository structure
@@ -111,8 +111,8 @@ package.
 | `packages/frit-frontend-cli/` | `frit-frontend-cli` distribution, with `frit.frontend.cli` under `frit/frontend/cli/`; the CLI; depends on `frit-core` and `frit-config` |
 | `packages/frit-frontend-mcp/` | `frit-frontend-mcp` distribution, with `frit.frontend.mcp` under `frit/frontend/mcp/`; the MCP server; depends on `frit-core` and `frit-config` |
 | `packages/frit-core/frit/core/formats/` | ROM format implementations |
-| `packages/frit-native-archive/` | `frit-native-archive` distribution, with `frit.native.archive` under `frit/native/archive/`; Cython libarchive bindings |
-| `packages/frit-native-archive/vendor/libarchive/` | Git submodule pinning the libarchive release that is linked into `frit.native.archive` |
+| `packages/frit-native-7z/` | `frit-native-7z` distribution with bindings to the official 7-Zip archive engine |
+| `packages/frit-native-lhasa/` | `frit-native-lhasa` distribution with bindings to lhasa |
 | `packages/frit-native-chd/` | `frit-native-chd` distribution, with `frit.native.chd` under `frit/native/chd/`; Cython libchdr bindings |
 | `packages/frit-native-chd/vendor/libchdr/` | Git submodule pinning the libchdr release that is linked into `frit.native.chd` |
 | `packages/frit-native-ecm/` | `frit-native-ecm` distribution, providing Cython ECM sector reconstruction and checksums in `frit.native.ecm` under `frit/native/ecm/` |

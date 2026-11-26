@@ -138,7 +138,8 @@ label MUST name exactly one configuration.
     in one run, and at `deep` depth each on its own:
 
     ```sh
-    $RUN $RESULTS no-native --stress-block frit.native.archive --stress-block frit.native.chd \
+    $RUN $RESULTS no-native --stress-block frit.native.7z --stress-block frit.native.lhasa \
+        --stress-block frit.native.chd \
         --stress-block frit.native.dolphin --stress-block frit.native.zip
     $RUN $RESULTS no-native-zip --stress-block frit.native.zip
     ```

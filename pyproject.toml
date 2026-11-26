@@ -12,10 +12,11 @@ frit-dat = { workspace = true }
 frit-frontend-cli = { workspace = true }
 frit-frontend-mcp = { workspace = true }
 # Native extensions are installed as built wheels, since their compiled modules cannot be used from the source tree.
-frit-native-archive = { workspace = true, editable = false }
+frit-native-7z = { workspace = true, editable = false }
 frit-native-chd = { workspace = true, editable = false }
 frit-native-dolphin = { workspace = true, editable = false }
 frit-native-ecm = { workspace = true, editable = false }
+frit-native-lhasa = { workspace = true, editable = false }
 frit-native-zip = { workspace = true, editable = false }
 
 [tool.uv]
@@ -24,7 +25,7 @@ default-groups = ["dev", "packages"]
 
 [dependency-groups]
 packages = [
-    "frit-core[blake3,chd,dat,dolphin,ecm,libarchive,libchdr,xxhash,zip]",
+    "frit-core[7z,blake3,chd,dat,dolphin,ecm,lha,libchdr,rars,xxhash,zip]",
     "frit-dat[libretro]",
     "frit-frontend-cli[dat,mount]",
     "frit-frontend-mcp[dat]",
@@ -78,10 +79,11 @@ mypy_path = [
     "$MYPY_CONFIG_FILE_DIR/packages/frit-dat",
     "$MYPY_CONFIG_FILE_DIR/packages/frit-frontend-cli",
     "$MYPY_CONFIG_FILE_DIR/packages/frit-frontend-mcp",
-    "$MYPY_CONFIG_FILE_DIR/packages/frit-native-archive",
+    "$MYPY_CONFIG_FILE_DIR/packages/frit-native-7z",
     "$MYPY_CONFIG_FILE_DIR/packages/frit-native-chd",
     "$MYPY_CONFIG_FILE_DIR/packages/frit-native-dolphin",
     "$MYPY_CONFIG_FILE_DIR/packages/frit-native-ecm",
+    "$MYPY_CONFIG_FILE_DIR/packages/frit-native-lhasa",
     "$MYPY_CONFIG_FILE_DIR/packages/frit-native-zip",
 ]
 num_workers = "auto"
@@ -209,8 +211,10 @@ exclude_dirs = [
     './.cache',
     './.venv',
     './native/vendor',
-    './packages/frit-native-archive/native',
-    './packages/frit-native-archive/vendor',
+    './packages/frit-native-7z/native',
+    './packages/frit-native-7z/vendor',
+    './packages/frit-native-lhasa/native',
+    './packages/frit-native-lhasa/vendor',
     './packages/frit-native-chd/native',
     './packages/frit-native-chd/vendor',
     './packages/frit-native-dolphin/native',

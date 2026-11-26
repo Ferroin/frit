@@ -39,12 +39,13 @@ package/frontend/mcp:
               - packages/frit-frontend-mcp/**
               - tests/frontend/mcp/**
 
-package/native/archive:
+package/native/7z:
   - any:
       - changed-files:
           - any-glob-to-any-file:
-              - packages/frit-native-archive/**
-              - tests/native/archive/**
+              - packages/frit-native-7z/**
+              - tests/native/7z/**
+              - native/cmake/FritNativeSevenZip.cmake
 
 package/native/chd:
   - any:
@@ -68,6 +69,14 @@ package/native/ecm:
           - any-glob-to-any-file:
               - packages/frit-native-ecm/**
               - tests/native/ecm/**
+
+package/native/lhasa:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - packages/frit-native-lhasa/**
+              - tests/native/lhasa/**
+              - native/cmake/FritNativeLhasa.cmake
 
 package/native/zip:
   - any:

@@ -2,12 +2,12 @@
 
 This format is provided by the `lha` plugin in the `frit.core.file.container` [plugin module](../../user/PLUGINS.md).
 
-## LHA / LZH
+## LHA / LZH, LArc, and PMarc
 
 - **Detect Support**: Conditional
 - **Read Support**: Conditional
 - **Write Support**: No
-- **Conditions**: Requires the optional `frit.native.archive` package; without it, LHA archives are neither detected nor
-  read.
-- **File Extensions**: `.lha`, `.lzh`
-- **Format ID**: `lha-libarchive`
+- **Conditions**: Detection and reading require the `frit-core[lha]` extra. It supports the header variants,
+  self-extracting archives, and compression methods that [lhasa](https://github.com/fragglet/lhasa) can read.
+- **File Extensions**: `.lha`, `.lzh`, `.lzs`, `.pma`
+- **Format ID**: `lha`

@@ -1,22 +1,9 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Container plugins for RAR files.
+'''Container plugins for RAR files using rars or rarfile.'''
 
-   frit provides two RAR file handling plugins:
-
-   - RAR: Uses rarfile and thus requires external commands.
-   - LibArchiveRAR: Uses libarchive, and thus only supports some RAR files.
-
-   Both require external tooling to be usable.
-
-   The RAR plugin is preferred when both plugins match as it provides
-   more comprehensive support for the format.
-
-   rarfile is only imported, and the external commands it uses are only
-   looked for, once a file with a RAR file extension or signature is
-   checked, or a RAR archive is opened.'''
-
+from io import BytesIO
 from threading import Lock
 from typing import TYPE_CHECKING, Final, Self, cast
 
@@ -131,24 +118,67 @@ class RAR(
         return signature.startswith(_SIGNATURES) and _have_tools()
 
 
-try:
-    from ._libarchive import LibArchive
+class _MemberFile(BytesIO):
+    '''An independent member stream returned by the rars backend.'''
 
-    class LibArchiveRAR(
-        LibArchive,
+    __slots__ = ('name',)
+
+    def __init__(self: Self, name: str, contents: bytes) -> None:
+        super().__init__(contents)
+        self.name = name
+
+
+try:
+    import rars
+
+    class RarsRAR(
+        Archive,
         name='RAR archive',
-        id='rar-libarchive',
-        file_extensions=frozenset({
-            '.rar',
-        }),
-        libarchive_format='rar',
-        priority=1000,
+        id='rar-rars',
+        aliases=frozenset({'rar-libarchive'}),
+        file_extensions=frozenset({'.rar'}),
+        priority=800,
     ):
-        '''Libarchive-based container class for RAR archives.'''
-        __slots__ = ()
+        '''Read RAR archives through rars.'''
+
+        __slots__ = ('__members',)
+
+        def __init__(self: Self, path: Path, /, *, skip_container_formats: Collection[str] = frozenset()) -> None:
+            super().__init__(path, skip_container_formats=skip_container_formats)
+            with self._handle() as handle:
+                self.__members = frozendict({
+                    entry.filename.rstrip('/') + '/' if entry.is_dir() else entry.filename: entry
+                    for entry in cast(rars.RarFile, handle).infolist()
+                })
+
+        def _open_handle(self: Self) -> rars.RarFile:
+            return rars.RarFile(self.path)
+
+        @staticmethod
+        def _close_handle(handle: object) -> None:
+            cast(rars.RarFile, handle).close()
+
+        @property
+        def members(self: Self) -> Sequence[str]:
+            return tuple(self.__members)
+
+        def open_member(self: Self, member: str) -> ROBinaryFile:
+            entry = self.__members[member]
+            if entry.is_dir():
+                return _MemberFile(member, b'')
+            with self._handle() as handle:
+                contents = cast(rars.RarFile, handle).read(entry)
+            return _MemberFile(member, contents)
+
+        @classmethod
+        def _structure_match(cls: type[RarsRAR], path: Path) -> bool:
+            try:
+                return rars.is_rarfile(path) or rars.is_rarfile_sfx(path)
+            except OSError:
+                return False
 except ImportError:
     pass
 
 
-#: The formats provided by this module. Formats whose backend is not available are not defined, and are left out.
-FORMATS: Final = tuple(fmt for name in ('RAR', 'LibArchiveRAR') if (fmt := globals().get(name)) is not None)
+#: The formats provided by this module.
+FORMATS: Final = (RarsRAR, RAR) if 'RarsRAR' in globals() else (RAR,)

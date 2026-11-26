@@ -10,8 +10,11 @@ provides the `frit.frontend.cli` package and the `frit` command.
 
 ## Optional extras
 
-- `frit-core[libarchive]`: Support for reading additional archive formats through libarchive, using the bindings in
-  [`frit-native-archive`](https://pypi.org/project/frit-native-archive/).
+- `frit-core[7z]` reads and writes 7-Zip archives with the official 7-Zip engine. FRIT uses `py7zr` for reading
+  when this extra is absent.
+- `frit-core[lha]` reads LHA/LZH, LArc, and PMarc archives with lhasa.
+- `frit-core[rars]` reads RAR archives with [`rars`](https://pypi.org/project/rars/). FRIT uses the base `rarfile`
+  backend when this extra is absent.
 - `frit-core[libchdr]`: Faster decompression of CHD files through libchdr, using the bindings in
   [`frit-native-chd`](https://pypi.org/project/frit-native-chd/).
 - `frit-core[chd]`: Support for decoding FLAC-compressed CHD data through PyAV.

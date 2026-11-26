@@ -23,7 +23,7 @@ if TYPE_CHECKING:
 
 
 def native_available(name: str) -> bool:
-    '''Return whether the frit.native package `name`, such as `archive`, can be imported.'''
+    '''Return whether the frit.native package `name`, such as `lhasa`, can be imported.'''
     try:
         import_module(f'frit.native.{name}')
     except ImportError:

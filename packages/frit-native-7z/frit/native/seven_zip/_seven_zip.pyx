@@ -1,0 +1,320 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: LGPL-2.1-or-later
+
+'''Python stream adapters for the official 7-Zip archive engine.'''
+
+import builtins
+import importlib
+import os
+
+from cpython.bytes cimport PyBytes_AsString, PyBytes_FromStringAndSize
+from libc.stdint cimport UINT32_MAX, int64_t, uint32_t, uint64_t
+from libc.stdlib cimport calloc, free
+from libc.string cimport memcpy
+
+Member = importlib.import_module('frit.native.7z._metadata').Member
+
+
+cdef extern from '_seven_zip_bridge.h' nogil:
+    ctypedef struct frit_native_seven_zip_io:
+        void *context
+        int (*read)(void *, uint32_t, void *, uint32_t, uint32_t *) noexcept nogil
+        int (*seek)(void *, int64_t, unsigned int, uint64_t *) noexcept nogil
+        int (*write)(void *, uint32_t, const void *, uint32_t) noexcept nogil
+        int (*truncate)(void *, uint64_t) noexcept nogil
+
+    ctypedef struct frit_native_seven_zip_member:
+        const char *name
+        uint64_t size
+        uint32_t crc
+        uint32_t attributes
+        uint64_t times[3]
+        unsigned int flags
+
+    ctypedef struct frit_native_seven_zip_property:
+        const char *name
+        const char *value
+        uint32_t number
+        unsigned int kind
+
+    ctypedef int (*frit_native_seven_zip_visit)(void *, const frit_native_seven_zip_member *) noexcept nogil
+
+    enum:
+        FRIT_NATIVE_SEVEN_ZIP_PROPERTY_STRING
+        FRIT_NATIVE_SEVEN_ZIP_PROPERTY_NUMBER
+        FRIT_NATIVE_SEVEN_ZIP_PROPERTY_BOOL
+        FRIT_NATIVE_SEVEN_ZIP_DIRECTORY
+        FRIT_NATIVE_SEVEN_ZIP_CRC
+        FRIT_NATIVE_SEVEN_ZIP_ATTRIBUTES
+        FRIT_NATIVE_SEVEN_ZIP_CTIME
+        FRIT_NATIVE_SEVEN_ZIP_ATIME
+        FRIT_NATIVE_SEVEN_ZIP_MTIME
+        FRIT_NATIVE_SEVEN_ZIP_ANTI
+        FRIT_NATIVE_SEVEN_ZIP_OK
+        FRIT_NATIVE_SEVEN_ZIP_ERROR
+        FRIT_NATIVE_SEVEN_ZIP_CRC_ERROR
+        FRIT_NATIVE_SEVEN_ZIP_MEMORY_ERROR
+
+    int frit_native_seven_zip_list(const frit_native_seven_zip_io *, const char *, frit_native_seven_zip_visit)
+    int frit_native_seven_zip_extract(const frit_native_seven_zip_io *, const char *, const uint32_t *, uint32_t)
+    int frit_native_seven_zip_write(
+        const frit_native_seven_zip_io *, const char *, const frit_native_seven_zip_member *, uint32_t,
+        const frit_native_seven_zip_property *, uint32_t,
+    )
+
+
+class ArchiveError(OSError):
+    '''The 7-Zip engine could not complete the requested operation.'''
+
+
+class ChecksumError(ArchiveError):
+    '''A decoded 7-Zip member failed CRC verification.'''
+
+
+ArchiveError.__module__ = ChecksumError.__module__ = 'frit.native.7z._seven_zip'
+
+
+cdef class _Streams:
+    cdef object archive
+    cdef object inputs
+    cdef object outputs
+    cdef list members
+    cdef object error
+    cdef frit_native_seven_zip_io io
+
+    def __cinit__(self, archive, inputs=None, outputs=None):
+        self.archive = archive
+        self.inputs = inputs
+        self.outputs = outputs
+        self.members = []
+        self.io.context = <void *>self
+        self.io.read = _read
+        self.io.seek = _seek
+        self.io.write = _write
+        self.io.truncate = _truncate
+
+    cdef void check(self, int result, str operation) except *:
+        if self.error is not None:
+            raise self.error
+        if result == FRIT_NATIVE_SEVEN_ZIP_MEMORY_ERROR:
+            raise MemoryError
+        if result == FRIT_NATIVE_SEVEN_ZIP_CRC_ERROR:
+            raise ChecksumError('7-Zip member CRC failed')
+        if result != FRIT_NATIVE_SEVEN_ZIP_OK:
+            raise ArchiveError(f'Could not {operation} 7-Zip archive')
+
+
+cdef int _read(void *context, uint32_t index, void *buffer, uint32_t size, uint32_t *count) noexcept with gil:
+    cdef _Streams streams
+    cdef bytes data
+    streams = <_Streams>context
+    try:
+        source = streams.archive if index == UINT32_MAX else streams.inputs[index]
+        data = source.read(size)
+        if len(data) > size:
+            raise OSError('Source returned more bytes than requested')
+        memcpy(buffer, PyBytes_AsString(data), len(data))
+        count[0] = <uint32_t>len(data)
+        return 0
+    except BaseException as error:
+        streams.error = error
+        return -1
+
+
+cdef int _seek(void *context, int64_t offset, unsigned int whence, uint64_t *position) noexcept with gil:
+    cdef _Streams streams
+    streams = <_Streams>context
+    try:
+        position[0] = streams.archive.seek(offset, whence)
+        return 0
+    except BaseException as error:
+        streams.error = error
+        return -1
+
+
+cdef int _write(void *context, uint32_t index, const void *buffer, uint32_t size) noexcept with gil:
+    cdef _Streams streams
+    streams = <_Streams>context
+    try:
+        target = streams.archive if index == UINT32_MAX else streams.outputs[index]
+        if target.write(PyBytes_FromStringAndSize(<const char *>buffer, size)) != size:
+            raise OSError('Short write while processing 7-Zip archive')
+        return 0
+    except BaseException as error:
+        streams.error = error
+        return -1
+
+
+cdef int _truncate(void *context, uint64_t size) noexcept with gil:
+    cdef _Streams streams
+    streams = <_Streams>context
+    try:
+        streams.archive.truncate(size)
+        return 0
+    except BaseException as error:
+        streams.error = error
+        return -1
+
+
+cdef int _visit(void *context, const frit_native_seven_zip_member *member) noexcept with gil:
+    cdef _Streams streams
+    streams = <_Streams>context
+    try:
+        streams.members.append(Member(
+            name=member.name.decode('utf-8', 'surrogatepass').replace(os.sep, '/'),
+            size=member.size,
+            directory=member.flags & FRIT_NATIVE_SEVEN_ZIP_DIRECTORY != 0,
+            anti=member.flags & FRIT_NATIVE_SEVEN_ZIP_ANTI != 0,
+            crc32=member.crc if member.flags & FRIT_NATIVE_SEVEN_ZIP_CRC else None,
+            attributes=member.attributes if member.flags & FRIT_NATIVE_SEVEN_ZIP_ATTRIBUTES else None,
+            ctime=member.times[0] if member.flags & FRIT_NATIVE_SEVEN_ZIP_CTIME else None,
+            atime=member.times[1] if member.flags & FRIT_NATIVE_SEVEN_ZIP_ATIME else None,
+            mtime=member.times[2] if member.flags & FRIT_NATIVE_SEVEN_ZIP_MTIME else None,
+        ))
+        return 0
+    except BaseException as error:
+        streams.error = error
+        return -1
+
+
+cdef bytes _encode(str value):
+    if '\0' in value:
+        raise ValueError('7-Zip strings cannot contain NUL')
+    return value.encode('utf-8', 'surrogatepass')
+
+
+cdef const char *_optional_string(bytes value) noexcept:
+    if value is None:
+        return NULL
+    return PyBytes_AsString(value)
+
+
+def members(source, /, *, password=None):
+    '''List archive items in native order. The seekable source is used exclusively.'''
+    cdef bytes secret = None if password is None else _encode(password)
+    cdef const char *password_ptr = _optional_string(secret)
+    cdef _Streams streams = _Streams(source)
+    cdef int result
+    source.seek(0)
+    with nogil:
+        result = frit_native_seven_zip_list(&streams.io, password_ptr, _visit)
+    streams.check(result, 'list')
+    return builtins.tuple(streams.members)
+
+
+def extract(source, targets, /, *, password=None):
+    '''Extract selected indices to writable streams and verify each decoded member.
+
+       The source and target streams are used exclusively during this call.
+    '''
+    cdef bytes secret = None if password is None else _encode(password)
+    cdef const char *password_ptr = _optional_string(secret)
+    cdef _Streams streams = _Streams(source, outputs=builtins.dict(targets))
+    cdef uint32_t count = len(streams.outputs)
+    cdef uint32_t *indices
+    cdef uint32_t position = 0
+    cdef int result
+    if count == 0:
+        return
+    indices = <uint32_t *>calloc(count, sizeof(uint32_t))
+    if indices == NULL:
+        raise MemoryError
+    try:
+        for index in builtins.sorted(streams.outputs):
+            indices[position] = index
+            position += 1
+        source.seek(0)
+        with nogil:
+            result = frit_native_seven_zip_extract(&streams.io, password_ptr, indices, count)
+        streams.check(result, 'extract from')
+    finally:
+        free(indices)
+
+
+def write(target, entries, /, *, properties=None, password=None, sfx_stub=b''):
+    '''Write a new archive to a seekable binary target.
+
+       Each input stream starts at its member's first byte and is used
+       exclusively during the call. Property names and values follow the
+       official 7-Zip archive handler. The default thread count is one.
+       Supply the bytes of a self-extracting module as sfx_stub to prepend it.
+    '''
+    cdef bytes secret = None if password is None else _encode(password)
+    cdef const char *password_ptr = _optional_string(secret)
+    cdef list entries_list = builtins.list(entries)
+    cdef list names = []
+    cdef list inputs = []
+    cdef list settings
+    cdef uint32_t count = len(entries_list)
+    cdef uint32_t property_count = 0 if properties is None else len(properties)
+    cdef frit_native_seven_zip_member *info = NULL
+    cdef frit_native_seven_zip_property *options = NULL
+    cdef uint32_t index
+    cdef int result
+    cdef _Streams streams = _Streams(target, inputs=inputs)
+    try:
+        if count:
+            info = <frit_native_seven_zip_member *>calloc(count, sizeof(frit_native_seven_zip_member))
+            if info == NULL:
+                raise MemoryError
+        if property_count:
+            options = <frit_native_seven_zip_property *>calloc(property_count, sizeof(frit_native_seven_zip_property))
+            if options == NULL:
+                raise MemoryError
+
+        for index, entry in builtins.enumerate(entries_list):
+            member = entry.member
+            name = _encode(member.name)
+            if not name:
+                raise ValueError('7-Zip member name cannot be empty')
+            if member.directory or member.anti:
+                if entry.source is not None or member.size != 0:
+                    raise ValueError('A directory or anti-item cannot have a data stream')
+            elif entry.source is None:
+                raise ValueError('A file must have a data stream')
+            names.append(name)
+            inputs.append(entry.source)
+            info[index].name = PyBytes_AsString(name)
+            info[index].size = member.size
+            if member.directory:
+                info[index].flags |= FRIT_NATIVE_SEVEN_ZIP_DIRECTORY
+            if member.anti:
+                info[index].flags |= FRIT_NATIVE_SEVEN_ZIP_ANTI
+            if member.attributes is not None:
+                info[index].attributes = member.attributes
+                info[index].flags |= FRIT_NATIVE_SEVEN_ZIP_ATTRIBUTES
+            for time_index, value in builtins.enumerate((member.ctime, member.atime, member.mtime)):
+                if value is not None:
+                    info[index].times[time_index] = value
+                    info[index].flags |= FRIT_NATIVE_SEVEN_ZIP_CTIME << time_index
+
+        if property_count:
+            # Snapshot the property mapping before passing pointers to the engine.
+            settings = [(_encode(key), _encode(value) if builtins.isinstance(value, builtins.str) else value)
+                        for key, value in properties.items()]
+            if len(settings) != property_count:
+                raise ValueError('7-Zip archive properties changed during write')
+            for index, (key, value) in builtins.enumerate(settings):
+                options[index].name = PyBytes_AsString(key)
+                if builtins.isinstance(value, builtins.bytes):
+                    options[index].kind = FRIT_NATIVE_SEVEN_ZIP_PROPERTY_STRING
+                    options[index].value = PyBytes_AsString(value)
+                elif builtins.isinstance(value, builtins.bool):
+                    options[index].kind = FRIT_NATIVE_SEVEN_ZIP_PROPERTY_BOOL
+                    options[index].number = value
+                elif builtins.isinstance(value, builtins.int):
+                    options[index].kind = FRIT_NATIVE_SEVEN_ZIP_PROPERTY_NUMBER
+                    options[index].number = value
+                elif value is not None:
+                    raise TypeError('Invalid 7-Zip property value')
+
+        target.seek(0)
+        target.truncate(0)
+        if sfx_stub and target.write(sfx_stub) != len(sfx_stub):
+            raise OSError('Short write while writing 7-Zip SFX stub')
+        with nogil:
+            result = frit_native_seven_zip_write(&streams.io, password_ptr, info, count, options, property_count)
+        streams.check(result, 'write')
+    finally:
+        free(info)
+        free(options)

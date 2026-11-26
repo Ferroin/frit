@@ -49,7 +49,8 @@ def test_features_remedies(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
     remedies = report['remedies']
     assert report['hashes'] == list(HASH_SELECTORS)
     assert not any(key.startswith('hashes.') for key in remedies)
-    assert 'frit-core[libarchive]' in remedies['native.libarchive']
+    assert 'frit-core[7z]' in remedies['native.7z']
+    assert 'frit-core[lha]' in remedies['native.lha']
     assert 'frit lr fetch' in remedies['dat.libretro_local']
     assert 'frit ra offline' in remedies['dat.retroachievements_local']
     assert 'dat.retroachievements_web_api' not in remedies

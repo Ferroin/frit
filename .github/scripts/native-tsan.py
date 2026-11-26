@@ -29,7 +29,7 @@ lazy from argparse import ArgumentParser
 
 SRC_DIR: Final = Path(__file__).resolve().parent.parent.parent
 SUPPRESSIONS: Final = SRC_DIR / 'native' / 'tsan.supp'
-PACKAGES: Final = ('archive', 'chd', 'dolphin', 'ecm', 'zip')
+PACKAGES: Final = ('7z', 'chd', 'dolphin', 'ecm', 'lhasa', 'zip')
 # Without C11 threads, Cython locks its module state lookup with a pthread mutex, which ThreadSanitizer understands,
 # instead of a C11 mutex, which the C library implements with calls that ThreadSanitizer does not intercept.
 FLAGS: Final = '-fsanitize=thread -g -D__STDC_NO_THREADS__'
@@ -75,6 +75,7 @@ def check(package: str, runtime: str, tmp: Path) -> None:
     run(
         'uv', 'build', '--wheel', '--package', distribution, '-o', dist,
         '-C', f'cmake.define.CMAKE_C_FLAGS={FLAGS}',
+        '-C', f'cmake.define.CMAKE_CXX_FLAGS={FLAGS}',
         '-C', 'cmake.define.CMAKE_SHARED_LINKER_FLAGS=-fsanitize=thread',
         '-C', 'install.strip=false',
         cwd=SRC_DIR,

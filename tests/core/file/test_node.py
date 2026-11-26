@@ -20,7 +20,6 @@ from frit.core.file.container.seven_zip import SevenZip
 from frit.core.file.container.zip import Zip
 from frit.core.file.container.zstd import Zstd
 from tests.helpers import requires_native
-lazy import frit.core.file.container.seven_zip as seven_zip_module
 lazy import frit.core.file.node as node_module
 
 lazy from frit.core.file import open_file
@@ -39,7 +38,6 @@ lazy from frit.core.file.node import (
 )
 lazy from frit.core.types.exceptions import InvalidPath
 lazy from frit.core.types.format import FormatMatch, LiteAutodetectionRegistry
-lazy from frit.native.archive import ArchiveReader
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -298,19 +296,12 @@ def test_get_node_wrong_type(tmp_path: Path) -> None:
 
 ARCHIVE_BACKENDS: Final = (
     ('Zip', 'case1.zip'),
-    pytest.param('LibArchiveSevenZip', 'case1.7z', marks=requires_native('archive')),
     ('SevenZip', 'case1.7z'),
 )
 
 
 def archive_backend(name: str) -> type[Archive]:
-    '''Return the archive backend class named `name`.
-
-       LibArchiveSevenZip only exists with frit.native.archive, so it is
-       looked up when a test uses it rather than when tests are collected.'''
-    if name == 'LibArchiveSevenZip':
-        return seven_zip_module.LibArchiveSevenZip
-
+    '''Return the pooled archive backend class named `name`.'''
     return {'SevenZip': SevenZip, 'Zip': Zip}[name]
 
 
@@ -413,7 +404,7 @@ from zipfile import ZipFile
 
 import frit.core.file.container.seven_zip
 
-# LibArchiveSevenZip only exists with frit.native.archive.
+# NativeSevenZip only exists with frit.native.7z.
 backend = getattr(frit.core.file.container.seven_zip, sys.argv[1])
 archive = backend(Path(sys.argv[2]))
 
@@ -431,7 +422,7 @@ with ThreadPoolExecutor(max_workers=8) as executor:
 
 
 @pytest.mark.parametrize('backend, name', (
-    pytest.param('LibArchiveSevenZip', 'case2.7z', marks=requires_native('archive')),
+    pytest.param('NativeSevenZip', 'case2.7z', marks=requires_native('7z')),
     ('SevenZip', 'case2.7z'),
 ))
 def test_concurrent_member_reads(backend: str, name: str, get_test_data: Callable[[str], Path]) -> None:
@@ -450,7 +441,6 @@ def test_concurrent_member_reads(backend: str, name: str, get_test_data: Callabl
 
 
 @pytest.mark.parametrize('backend, name, exclusive', (
-    pytest.param('LibArchiveSevenZip', 'case1.7z', True, marks=requires_native('archive')),
     ('SevenZip', 'case1.7z', True),
     ('Zip', 'case1.zip', False),
 ))
@@ -473,10 +463,9 @@ def test_handle_exclusive(backend: str, name: str, exclusive: bool, archive_copy
     thread.join(5)
 
 
-@requires_native('archive')
 def test_evicted_handle_stays_exclusive(archive_copy: Callable[[str], Path]) -> None:
     '''Evicting a handle in use MUST NOT let another thread use it, and it MUST close once released.'''
-    archive = seven_zip_module.LibArchiveSevenZip(archive_copy('case1.7z'))
+    archive = Zip(archive_copy('case1.zip'))
     entered = Event()
     used: list[object] = []
 
@@ -486,16 +475,16 @@ def test_evicted_handle_stays_exclusive(archive_copy: Callable[[str], Path]) -> 
             entered.set()
 
     with archive._handle() as handle:
-        assert isinstance(handle, ArchiveReader)
+        assert isinstance(handle, ZipFile)
         fill_handle_pool(archive_copy('case2.zip'))
         thread = Thread(target=other, daemon=True)
         thread.start()
         assert entered.wait(5)
         assert used[0] is not handle
-        assert not handle.closed
+        assert handle.fp is not None
 
     thread.join(5)
-    assert handle.closed
+    assert handle.fp is None
 
 
 def _single_member_zip(directory: Path) -> Path:

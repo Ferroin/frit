@@ -7,8 +7,8 @@ This format is provided by the `rar` plugin in the `frit.core.file.container` [p
 - **Detect Support**: Conditional
 - **Read Support**: Conditional
 - **Write Support**: No
-- **Conditions**: Requires either the optional `frit.native.archive` package (which only supports some RAR variants) or
-  a tool supported by the Python `rarfile` module, such as `unrar`. Without one of them, RAR archives are neither
-  detected nor read. Encrypted RAR files are not supported.
+- **Conditions**: Install `frit-core[rars]` to detect and read RAR archives directly. When this extra is absent,
+  FRIT uses the base `rarfile` dependency with a supported tool such as `unrar`. Supply passwords
+  directly through the underlying RAR library.
 - **File Extensions**: `.rar`
-- **Format IDs**: `rar`, `rar-libarchive`
+- **Format IDs**: `rar-rars`, `rar`

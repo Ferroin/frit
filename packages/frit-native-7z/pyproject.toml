@@ -1,0 +1,62 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: CC0-1.0
+
+[project]
+name = "frit-native-7z"
+version = "0.0.1"
+description = "Ferroin's ROM Indexing Tool (native 7-Zip bindings)"
+authors = [{ name = "Austin S. Hemmelgarn", email = "austin@netdata.cloud" }]
+license = "LGPL-2.1-or-later AND BSD-2-Clause AND BSD-3-Clause"
+license-files = ["LICENSE.md", "vendor/7zip/DOC/License.txt"]
+readme = "README.md"
+requires-python = ">=3.15,<4.0"
+
+[project.urls]
+Repository = "https://github.com/Ferroin/frit/"
+
+[tool.scikit-build]
+minimum-version = "build-system.requires"
+cmake.version = ">=3.26"
+# CMake installs the source files under the numeric import name.
+wheel.packages = []
+wheel.py-api = "cp315"
+wheel.exclude = ["**.pyx", "**.cpp", "**.h"]
+sdist.include = [
+    "vendor/7zip/C/**",
+    "vendor/7zip/CPP/Common/**",
+    "vendor/7zip/CPP/Windows/**",
+    "vendor/7zip/CPP/7zip/*.h",
+    "vendor/7zip/CPP/7zip/Archive/IArchive.h",
+    "vendor/7zip/CPP/7zip/Archive/7z/**",
+    "vendor/7zip/CPP/7zip/Archive/Common/**",
+    "vendor/7zip/CPP/7zip/Common/**",
+    "vendor/7zip/CPP/7zip/Compress/**",
+    "!vendor/7zip/CPP/7zip/Compress/Rar*",
+    "vendor/7zip/CPP/7zip/Crypto/**",
+    "!vendor/7zip/CPP/7zip/Crypto/Rar*",
+    "vendor/7zip/DOC/License.txt",
+    "native/cmake/**",
+]
+sdist.exclude = ["AGENTS.md", "native/vendor/**", "native/fritcrypto/**", "vendor/7zip/**"]
+
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "CMakeLists.txt" },
+    { file = "frit/**" },
+    { file = "vendor/7zip/C/7zVersion.h" },
+    { file = "native/cmake/FritNativeModule.cmake" },
+    { file = "native/cmake/FritNativeCheckGenerated.cmake" },
+    { file = "native/cmake/FritNativeSevenZip.cmake" },
+]
+
+[tool.cibuildwheel]
+build = ["cp315-*"]
+build-frontend = "build"
+test-requires = ["pytest"]
+test-sources = ["tests/native/7z"]
+test-command = "pytest -W error tests/native/7z"
+
+[build-system]
+requires = ["cython>=3.3.1,<4.0.0", "scikit-build-core>=1.1.2,<1.2.0"]
+build-backend = "scikit_build_core.build"

@@ -12,12 +12,13 @@ packages.
 
   .. code-block:: cmake
 
-    frit_native_add_module(<target> PACKAGE <package> [SOURCES <source>...])
+    frit_native_add_module(<target> PACKAGE <package> [INSTALL_PACKAGE <package>] [SOURCES <source>...])
 
   Add ``<target>``, an extension module compiled from ``<target>.pyx`` in
   the source directory of the Python package ``<package>``, which is
   located relative to the calling project using its dotted name. The module
-  is installed into that package.
+  is installed into that package. Use INSTALL_PACKAGE to select a different
+  install location when Cython cannot parse the installed package name.
 
   Handwritten C sources of the module are listed after ``SOURCES``, relative
   to the source directory of the package. They are compiled as C11 with a
@@ -124,7 +125,7 @@ if(FRIT_NATIVE_WERROR)
 endif()
 
 function(frit_native_add_module target)
-    cmake_parse_arguments(PARSE_ARGV 1 arg "" "PACKAGE" "SOURCES")
+    cmake_parse_arguments(PARSE_ARGV 1 arg "" "PACKAGE;INSTALL_PACKAGE" "SOURCES")
 
     string(REPLACE "." "/" package_path "${arg_PACKAGE}")
     set(package_dir "${CMAKE_CURRENT_SOURCE_DIR}/${package_path}")
@@ -180,5 +181,8 @@ function(frit_native_add_module target)
         target_link_options(${target} PRIVATE LINKER:--exclude-libs,ALL)
     endif()
 
+    if(arg_INSTALL_PACKAGE)
+        string(REPLACE "." "/" package_path "${arg_INSTALL_PACKAGE}")
+    endif()
     install(TARGETS ${target} LIBRARY DESTINATION "${package_path}")
 endfunction()

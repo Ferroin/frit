@@ -380,6 +380,8 @@ is named after the input with the format's extension appended.
 Conversion to a compressed-file format requires exactly one file in the source archive. Use `--input-format`
 (or `--source-format`) to specify the source container format.
 
+`frit container create 7z-native assets assets.7z` creates a 7-Zip archive when `frit-core[7z]` is installed.
+
 `frit container extract assets.zip images` extracts the whole archive.
 `frit container extract assets.zip/sprites images` extracts the contents of `sprites` into `images`, preserving
 the paths inside that subdirectory. To extract just one file, use a path such as `assets.zip/sprites/player.png`

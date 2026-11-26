@@ -131,6 +131,11 @@ repos:
         language: system
         entry: clang-format --dry-run --Werror
         files: '^(native/(fritcrypto|include)|packages/frit-native-[^/]+/frit/native)/.+\.[ch]$'
+      - id: native-cpp-format
+        name: Handwritten C++ formatting
+        language: system
+        entry: clang-format --dry-run --Werror
+        files: '^packages/frit-native-[^/]+/frit/native/.+\.cpp$'
       - id: native-c-identifiers
         name: Handwritten C identifiers
         language: system
@@ -253,13 +258,19 @@ repos:
         entry: sh -c "git ls-files -z '*CMakeLists.txt' '*.cmake' | xargs -0 uv run --locked gersemi --check"
         files: ^(native/|packages/frit-native-[^/]+/)|^(\.gersemirc|\.pre-commit-config\.yaml|uv\.lock)$
       - <<: *native
-        id: build-archive
-        name: Build frit-native-archive
-        entry: uv build --package frit-native-archive -C cmake.define.FRIT_NATIVE_WERROR=ON
-        files: ^(native/|packages/frit-native-archive/|\.pre-commit-config\.yaml$)
-        # Shared files under native/ that this distribution does not use; see native/AGENTS.md.
-        exclude: '\.md$|^native/(cmake/(FritNativeCrypto\.cmake$|zlib-1\.1\.3/)|fritcrypto/|tsan\.supp$)'
-        priority: 20
+        id: build-7z
+        name: Build frit-native-7z
+        entry: uv build --package frit-native-7z -C cmake.define.FRIT_NATIVE_WERROR=ON
+        files: ^(native/cmake/FritNative(Module|CheckGenerated|SevenZip)\.cmake$|packages/frit-native-7z/|\.pre-commit-config\.yaml$)
+        exclude: '\.md$'
+
+      - <<: *native
+        id: build-lhasa
+        name: Build frit-native-lhasa
+        entry: uv build --package frit-native-lhasa -C cmake.define.FRIT_NATIVE_WERROR=ON
+        files: ^(native/cmake/FritNative(Module|CheckGenerated|Lhasa)\.cmake$|packages/frit-native-lhasa/|\.pre-commit-config\.yaml$)
+        exclude: '\.md$'
+
       - <<: *native
         id: build-chd
         name: Build frit-native-chd

@@ -28,7 +28,6 @@ lazy from frit.core.rom.base import CompoundROMFormat
 lazy from frit.dat.formats import LIBRETRO_RDB_AVAILABLE
 lazy from frit.dat.formats.frit_cache import DATCache
 lazy from frit.dat.registry import DATABASE_REGISTRY
-lazy from tests.helpers import native_available
 
 if TYPE_CHECKING:
     from typing import Any, Final
@@ -36,7 +35,7 @@ if TYPE_CHECKING:
 _SNAPSHOT: Final = Path(__file__).parents[1] / 'data' / 'builtin-formats.json'
 
 #: Formats that are only registered when their optional dependencies are available.
-_OPTIONAL: Final = frozenset({'libretro-rdb', 'lha-libarchive', 'rar-libarchive', '7z-libarchive'})
+_OPTIONAL: Final = frozenset({'libretro-rdb', 'lha', 'rar-rars', '7z-native'})
 
 
 def _registry(kind: str) -> Any:
@@ -80,11 +79,6 @@ def _declared_formats(package: str) -> list[Any]:
 
     for info in pkgutil.walk_packages(importlib.import_module(package).__path__, f'{package}.'):
         if info.name.endswith('libretro_rdb') and not LIBRETRO_RDB_AVAILABLE:
-            continue
-
-        # The shared libarchive backend can only be imported with frit.native.archive, and the modules using it only
-        # declare their libarchive formats when it is installed.
-        if info.name.endswith('._libarchive') and not native_available('archive'):
             continue
 
         ret.extend(getattr(importlib.import_module(info.name), 'FORMATS', ()))

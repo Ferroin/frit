@@ -44,8 +44,10 @@ FRIT is split into multiple packages that share the `frit` namespace and a singl
 - [`frit-dat`](./packages/frit-dat/) provides the `frit.dat` Python package, which handles parsing DAT files and
   matching ROMs against DAT files and other data sources, and depends on `frit-core`. It is an optional dependency of
   `frit-core`, `frit-frontend-cli`, and `frit-frontend-mcp`, installed through their `dat` extras.
-- [`frit-native-archive`](./packages/frit-native-archive/) provides the `frit.native.archive` Python package, an
-  optional native extension with libarchive bindings that `frit-core` uses for additional archive format support.
+- [`frit-native-7z`](./packages/frit-native-7z/) provides the optional `frit.native.7z` package for reading and
+  writing 7-Zip archives.
+- [`frit-native-lhasa`](./packages/frit-native-lhasa/) provides the optional `frit.native.lhasa` package for reading
+  LHA/LZH, LArc, and PMarc archives.
 - [`frit-native-dolphin`](./packages/frit-native-dolphin/) provides the optional `frit.native.dolphin` package for
   native RVZ decoding and Wii sector reconstruction.
 - [`frit-native-ecm`](./packages/frit-native-ecm/) provides the optional `frit.native.ecm` package for faster ECM disc image decoding.

@@ -1,31 +1,29 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Container plugins for 7-Zip archives.
-
-   frit provides two plugins for reading 7-Zip archives:
-
-   - SevenZip: Based on py7zr, lacks support for a few features (notably
-     BCJ2 filters), marginally slower in some cases, always available.
-   - LibArchiveSevenZip: Based on libarchive.
-
-   The LibArchiveSevenZip plugin is preferred when available, as it
-   provides more complete support for the format as well as being
-   marginally faster in a number of cases.'''
+'''7-Zip containers, using the official native engine when installed.'''
 
 from functools import cache
-from typing import TYPE_CHECKING, Final, Self, cast
+from importlib import import_module
+from typing import TYPE_CHECKING, Final, Protocol, Self, cast
+lazy import os
+
 lazy from io import BytesIO
 
 lazy import py7zr
 
-from ..node import Archive
+from ..node import Archive, CreateFlag, WritableArchive
 lazy from ..tempfile import SpooledCompressedTempFile
 lazy from ...rom.hash import CRC32, ContainerHash, update_hashes
+lazy from ...util import copy_file_data, stream_lock
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Mapping, Sequence
     from pathlib import Path
+    from typing import BinaryIO
+
+    from ..node import CreateFlagValue
+    from ...types.file import ROBinary, WRBinary
 
 #: The signature at the start of every 7-Zip archive.
 _SIGNATURE: Final = b'7z\xbc\xaf\x27\x1c'
@@ -201,28 +199,204 @@ class SevenZip(
             return False
 
 
-try:
-    from ._libarchive import LibArchive
+class _Member(Protocol):
+    __slots__ = ()
 
-    class LibArchiveSevenZip(
-        LibArchive,
-        name='7-Zip archive',
-        id='7z-libarchive',
-        aliases=frozenset({
-            '7-zip-libarchive',
-            '7zip-libarchive',
-        }),
-        file_extensions=frozenset({
-            '.7z',
-        }),
-        libarchive_format='7zip',
-        priority=900,
-    ):
-        '''Libarchive-based container class for 7-Zip archives.'''
-        __slots__ = ()
+    @property
+    def name(self: Self) -> str: ...
+
+    @property
+    def directory(self: Self) -> bool: ...
+
+    @property
+    def crc32(self: Self) -> int | None: ...
+
+
+class _Prefix:
+    '''Keep the requested prefix while the decoder verifies the complete member.'''
+
+    __slots__ = ('data', 'limit')
+
+    def __init__(self: Self, limit: int) -> None:
+        self.data = bytearray()
+        self.limit = limit
+
+    def write(self: Self, chunk: bytes) -> int:
+        remaining = self.limit - len(self.data)
+        if remaining > 0:
+            self.data.extend(chunk[:remaining])
+        return len(chunk)
+
+
+class _StagedMember:
+    '''A single reader's view of an interval of the shared staging file.'''
+
+    __slots__ = ('_file', '_offset', '_remaining')
+
+    def __init__(self: Self, file: SpooledCompressedTempFile, offset: int, size: int) -> None:
+        self._file = file
+        self._offset = offset
+        self._remaining = size
+
+    def read(self: Self, size: int = -1, /) -> bytes:
+        count = self._remaining if size < 0 else min(size, self._remaining)
+        with stream_lock(self._file):
+            self._file.seek(self._offset)
+            data = self._file.read(count)
+        self._offset += len(data)
+        self._remaining -= len(data)
+        return data
+
+
+try:
+    _NATIVE: Final = import_module('frit.native.7z._seven_zip')
 except ImportError:
     pass
+else:
+    _METADATA: Final = import_module('frit.native.7z._metadata')
+    _OPEN_SOURCE: Final = import_module('frit.native.7z._volumes').open_source
 
+    class _Writer:
+        '''Stage the inputs that the 7-Zip engine must be able to read together.'''
 
-#: The formats provided by this module. Formats whose backend is not available are not defined, and are left out.
-FORMATS: Final = tuple(fmt for name in ('LibArchiveSevenZip', 'SevenZip') if (fmt := globals().get(name)) is not None)
+        __slots__ = ('_target', '_flags', '_staging', '_entries', '_end')
+
+        def __init__(self: Self, target: BinaryIO, flags: Mapping[str, CreateFlagValue]) -> None:
+            self._target = target
+            self._flags = flags
+            self._staging = SpooledCompressedTempFile()
+            self._entries: list[object] = []
+            self._end = 0
+
+        def add(self: Self, name: str, source: ROBinary) -> None:
+            name = name.replace(os.path.sep, '/')
+            directory = name.endswith('/')
+            start = self._end
+            if directory:
+                staged = None
+            else:
+                copy_file_data(source, self._staging, target_offset=start)
+                self._end = self._staging.seek(0, 2)
+                staged = _StagedMember(self._staging, start, self._end - start)
+            member = _METADATA.Member(name=name.rstrip('/'), directory=directory, size=self._end - start)
+            self._entries.append(_METADATA.WriteMember(member=member, source=staged))
+
+        def close(self: Self) -> None:
+            if self._target.closed:
+                return
+            with self._staging, self._target:
+                _NATIVE.write(self._target, self._entries, properties={
+                    '0': self._flags['method'],
+                    'x': self._flags['level'],
+                    's': self._flags['solid'],
+                    'mtf': False,  # Core writes use one compression method on the calling thread.
+                })
+
+    class NativeSevenZip(
+        WritableArchive,
+        name='7-Zip archive',
+        id='7z-native',
+        aliases=frozenset({'7z-libarchive', '7-zip-libarchive', '7zip-libarchive'}),
+        file_extensions=frozenset({'.7z', '.7z.001'}),
+        priority=900,
+        create_flags=frozendict({
+            'method': CreateFlag(type=str, default='LZMA2', doc='7-Zip compression method.'),
+            'level': CreateFlag(type=int, default=5, doc='7-Zip compression level from 0 through 9.'),
+            'solid': CreateFlag(type=bool, default=True, doc='Compress members in solid blocks.'),
+        }),
+    ):
+        '''Read and write 7-Zip archives through the official archive engine.'''
+
+        __slots__ = ('__members', '__password')
+
+        def __init__(
+            self: Self, path: Path, /, *,
+            skip_container_formats: Collection[str] = frozenset(),
+            password: str | None = None,
+        ) -> None:
+            super().__init__(path, skip_container_formats=skip_container_formats)
+            self.__password = password
+            with _OPEN_SOURCE(self.path) as source:
+                entries = cast(tuple[_Member, ...], _NATIVE.members(source, password=password))
+            self.__members = frozendict({
+                entry.name.rstrip('/') + '/' if entry.directory else entry.name: (index, entry)
+                for index, entry in enumerate(entries)
+            })
+
+        @property
+        def members(self: Self) -> Sequence[str]:
+            return tuple(self.__members)
+
+        def open_member(self: Self, member: str) -> SpooledCompressedTempFile:
+            target = SpooledCompressedTempFile()
+            try:
+                self.extract_member(member, target)
+                target.seek(0)
+            except BaseException:
+                target.close()
+                raise
+            return target
+
+        def extract_member(self: Self, member: str, target: WRBinary) -> None:
+            index, _ = self.__members[member]
+            with _OPEN_SOURCE(self.path) as source:
+                _NATIVE.extract(source, {index: target}, password=self.__password)
+
+        def read_member_prefixes(self: Self, members: Sequence[str], size: int, /) -> Mapping[str, bytes] | None:
+            prefixes = {name: _Prefix(size) for name in members}
+            try:
+                with _OPEN_SOURCE(self.path) as source:
+                    _NATIVE.extract(source, {
+                        self.__members[name][0]: prefix for name, prefix in prefixes.items()
+                    }, password=self.__password)
+            except _NATIVE.ArchiveError:
+                return None
+            return {name: bytes(prefix.data) for name, prefix in prefixes.items()}
+
+        def member_hashes(self: Self, member: str) -> Mapping[str, ContainerHash]:
+            index, entry = self.__members[member]
+            stored = entry.crc32
+            if stored is None:
+                return {}
+            try:
+                with _OPEN_SOURCE(self.path) as source:
+                    _NATIVE.extract(source, {index: _Prefix(0)}, password=self.__password)
+            except _NATIVE.ChecksumError:
+                valid = False
+            else:
+                valid = True
+            return {'crc32': ContainerHash(type='crc32', value=f'{stored:08x}', valid=valid)}
+
+        @classmethod
+        def check_flags(cls: type[NativeSevenZip], flags: Mapping[str, CreateFlagValue]) -> frozendict[str, CreateFlagValue]:
+            ret = super().check_flags(flags)
+            if not 0 <= cast(int, ret['level']) <= 9:
+                raise ValueError('7-Zip compression level must be between 0 and 9')
+            return ret
+
+        @classmethod
+        def _new_archive(cls: type[NativeSevenZip], path: Path, flags: frozendict[str, CreateFlagValue]) -> _Writer:
+            target = path.open('xb')
+            try:
+                return _Writer(target, flags)
+            except BaseException:
+                target.close()
+                path.unlink(missing_ok=True)
+                raise
+
+        @classmethod
+        def _new_member(cls: type[NativeSevenZip], archive: _Writer, name: str, source: ROBinary) -> None:
+            archive.add(name, source)
+
+        @classmethod
+        def _structure_match(cls: type[NativeSevenZip], path: Path) -> bool:
+            if SevenZip._structure_match(path):
+                return True
+            try:
+                with _OPEN_SOURCE(path) as source:
+                    _NATIVE.members(source)
+            except OSError:
+                return False
+            return True
+
+FORMATS: Final = (NativeSevenZip, SevenZip) if 'NativeSevenZip' in globals() else (SevenZip,)

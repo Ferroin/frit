@@ -24,11 +24,15 @@ path = "native/include/LICENSE.md"
 SPDX-FileCopyrightText = "Copyright (c) 2026 Austin S. Hemmelgarn"
 SPDX-License-Identifier = "MITNFA"
 
-# The license text shipped with the native libarchive bindings, which use the license of libarchive itself.
 [[annotations]]
-path = "packages/frit-native-archive/LICENSE.md"
+path = "packages/frit-native-7z/LICENSE.md"
+SPDX-FileCopyrightText = "Free Software Foundation, Inc."
+SPDX-License-Identifier = "LGPL-2.1-or-later"
+
+[[annotations]]
+path = "packages/frit-native-lhasa/LICENSE.md"
 SPDX-FileCopyrightText = "Copyright (c) 2026 Austin S. Hemmelgarn"
-SPDX-License-Identifier = "BSD-2-Clause"
+SPDX-License-Identifier = "ISC"
 
 # The license text shipped with the native libchdr bindings, which use the license of libchdr itself.
 [[annotations]]

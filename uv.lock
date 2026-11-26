@@ -9,10 +9,11 @@ members = [
     "frit-dat",
     "frit-frontend-cli",
     "frit-frontend-mcp",
-    "frit-native-archive",
+    "frit-native-7z",
     "frit-native-chd",
     "frit-native-dolphin",
     "frit-native-ecm",
+    "frit-native-lhasa",
     "frit-native-zip",
 ]
 default-groups = ["dev", "packages"]
@@ -43,7 +44,7 @@ dev = [
     { name = "yamllint", specifier = ">=1.38.0,<2.0.0" },
 ]
 packages = [
-    { name = "frit-core", extras = ["blake3", "chd", "dat", "dolphin", "ecm", "libarchive", "libchdr", "xxhash", "zip"], editable = "packages/frit-core" },
+    { name = "frit-core", extras = ["7z", "blake3", "chd", "dat", "dolphin", "ecm", "lha", "libchdr", "rars", "xxhash", "zip"], editable = "packages/frit-core" },
     { name = "frit-dat", extras = ["libretro"], editable = "packages/frit-dat" },
     { name = "frit-frontend-cli", extras = ["dat", "mount"], editable = "packages/frit-frontend-cli" },
     { name = "frit-frontend-mcp", extras = ["dat"], editable = "packages/frit-frontend-mcp" },
@@ -557,6 +558,9 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
+7z = [
+    { name = "frit-native-7z" },
+]
 blake3 = [
     { name = "blake3" },
 ]
@@ -572,11 +576,14 @@ dolphin = [
 ecm = [
     { name = "frit-native-ecm" },
 ]
-libarchive = [
-    { name = "frit-native-archive" },
+lha = [
+    { name = "frit-native-lhasa" },
 ]
 libchdr = [
     { name = "frit-native-chd" },
+]
+rars = [
+    { name = "rars" },
 ]
 xxhash = [
     { name = "xxhash" },
@@ -591,19 +598,21 @@ requires-dist = [
     { name = "blake3", marker = "extra == 'blake3'", specifier = ">=1.0.11,<2.0.0" },
     { name = "cryptography", specifier = ">=46.0.0,<51.0.0" },
     { name = "frit-dat", marker = "extra == 'dat'", editable = "packages/frit-dat" },
-    { name = "frit-native-archive", marker = "extra == 'libarchive'", directory = "packages/frit-native-archive" },
+    { name = "frit-native-7z", marker = "extra == '7z'", directory = "packages/frit-native-7z" },
     { name = "frit-native-chd", marker = "extra == 'libchdr'", directory = "packages/frit-native-chd" },
     { name = "frit-native-dolphin", marker = "extra == 'dolphin'", directory = "packages/frit-native-dolphin" },
     { name = "frit-native-ecm", marker = "extra == 'ecm'", directory = "packages/frit-native-ecm" },
+    { name = "frit-native-lhasa", marker = "extra == 'lha'", directory = "packages/frit-native-lhasa" },
     { name = "frit-native-zip", marker = "extra == 'zip'", directory = "packages/frit-native-zip" },
     { name = "lz4", specifier = "~=4.4.5" },
     { name = "py7zr", specifier = "~=1.1.4" },
     { name = "pycountry", specifier = ">=26.2.16,<27.0.0" },
     { name = "pyyaml", specifier = "~=6.0.3" },
     { name = "rarfile", specifier = "~=4.5" },
+    { name = "rars", marker = "extra == 'rars'", specifier = "~=0.13.1" },
     { name = "xxhash", marker = "extra == 'xxhash'", specifier = ">=4.1.0,<5.0.0" },
 ]
-provides-extras = ["dolphin", "ecm", "libarchive", "libchdr", "zip", "chd", "dat", "blake3", "xxhash"]
+provides-extras = ["dolphin", "ecm", "lha", "rars", "7z", "libchdr", "zip", "chd", "dat", "blake3", "xxhash"]
 
 [[package]]
 name = "frit-dat"
@@ -696,9 +705,9 @@ requires-dist = [
 provides-extras = ["dat"]
 
 [[package]]
-name = "frit-native-archive"
+name = "frit-native-7z"
 version = "0.0.1"
-source = { directory = "packages/frit-native-archive" }
+source = { directory = "packages/frit-native-7z" }
 
 [[package]]
 name = "frit-native-chd"
@@ -714,6 +723,11 @@ source = { directory = "packages/frit-native-dolphin" }
 name = "frit-native-ecm"
 version = "0.0.1"
 source = { directory = "packages/frit-native-ecm" }
+
+[[package]]
+name = "frit-native-lhasa"
+version = "0.0.1"
+source = { directory = "packages/frit-native-lhasa" }
 
 [[package]]
 name = "frit-native-zip"
@@ -1527,6 +1541,21 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/b2/eb/33ea5625de4e84144069ea021a282ea3c44ff7bd341b740bcadff028bea7/rarfile-4.5.tar.gz", hash = "sha256:7425d0afa180f0092db903abb1526a130b36858980aad90b3694f48e41420155", size = 155541, upload-time = "2026-08-02T20:45:53.221Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/f5/36/ffd87452bf72310dfd1185ade33e5b8be374ab370d19573a8197ca25c95b/rarfile-4.5-py3-none-any.whl", hash = "sha256:c74341f4b9a3a3ebb35ef396d59daf059eb028f34995a7162950a41d97b84de9", size = 30035, upload-time = "2026-08-02T20:45:52.212Z" },
+]
+
+[[package]]
+name = "rars"
+version = "0.13.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/6e/89/30b68e8d2a6046c5f8c93e20a764eedaa3f488d80809eb5452a595182573/rars-0.13.1.tar.gz", hash = "sha256:ade39177af0bb1174714c0ce91a851d828ea4d435a6f97ae8dbbc952db5ac58d", size = 5330978, upload-time = "2026-11-24T23:55:38.899Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/91/87/5fd9bed6ca87b85ad23cf47945955edda4a8f1c0a39f2eb674bf3e470a81/rars-0.13.1-cp310-abi3-macosx_10_12_universal2.whl", hash = "sha256:f0bf98117b41c787d6dbf89707c5036cb7d11730b9648028d98aa22a8b7ca421", size = 8774249, upload-time = "2026-11-24T23:55:26.994Z" },
+    { url = "https://files.pythonhosted.org/packages/3b/5a/e944d4c45f0d9f5d80c0038e76c7c43f55a176b5b26c98bdc3d9100dc329/rars-0.13.1-cp310-abi3-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:5b0e78191565b09ad603ccb04f7f9dc0bb61149fd46483b0ab51f0ec48554b88", size = 4355776, upload-time = "2026-11-24T23:55:28.967Z" },
+    { url = "https://files.pythonhosted.org/packages/57/b3/6b82fffcd273e4f22564cddb9a9829924b3d497a46ae2b37222a517dd190/rars-0.13.1-cp310-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:89800739989bfa2ba3059f1c4fe4a52a9f930303d2db46be2b78b3fec0b0db38", size = 4773115, upload-time = "2026-11-24T23:55:30.74Z" },
+    { url = "https://files.pythonhosted.org/packages/ca/d6/705bb40a3ea2380da7987d2157990598fa0947cb817dc03006c4ebc6b592/rars-0.13.1-cp310-abi3-musllinux_1_2_aarch64.whl", hash = "sha256:70533fdbb2fe0b9f939ebaee4c4ab32e4e955d3945745d0a808ca093fb238744", size = 4424027, upload-time = "2026-11-24T23:55:31.999Z" },
+    { url = "https://files.pythonhosted.org/packages/2c/ef/82ff6f7341d0e3ad3562cb057f603b3a86ed2e415d2ff7b56aa279dcd2a8/rars-0.13.1-cp310-abi3-musllinux_1_2_x86_64.whl", hash = "sha256:3dd296e97b35c15301c1021fb580162b532ac99f38fbe210212a6501db464660", size = 4803503, upload-time = "2026-11-24T23:55:33.65Z" },
+    { url = "https://files.pythonhosted.org/packages/5f/fa/acd19b47f0987017a98d3d1529a18e356fbd8d1a7f35b2573704961bfabf/rars-0.13.1-cp310-abi3-win_amd64.whl", hash = "sha256:18df4fb8b577c984c2de4aad2891349fed0e0fc77c0a6ba8b6bef0ded2b5a4a1", size = 4882777, upload-time = "2026-11-24T23:55:35.153Z" },
+    { url = "https://files.pythonhosted.org/packages/e8/ce/bad7e94eba59ea619697be864111b33edb740ddbd3d1211ae8ebefb985a2/rars-0.13.1-cp310-abi3-win_arm64.whl", hash = "sha256:78264ea1b88606a1f5313d46c3ab093159999e075e724f80241d035d0b724e62", size = 4580617, upload-time = "2026-11-24T23:55:36.74Z" },
 ]
 
 [[package]]

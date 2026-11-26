@@ -3,15 +3,19 @@
   "aliases": [
    [
     "7-zip-libarchive",
-    "7z-libarchive"
+    "7z-native"
    ],
    [
     "7-zip-py7zr",
     "7z-py7zr"
    ],
    [
+    "7z-libarchive",
+    "7z-native"
+   ],
+   [
     "7zip-libarchive",
-    "7z-libarchive"
+    "7z-native"
    ],
    [
     "7zip-py7zr",
@@ -26,8 +30,16 @@
     "gzip"
    ],
    [
+    "lha-libarchive",
+    "lha"
+   ],
+   [
+    "lzh",
+    "lha"
+   ],
+   [
     "lzh-libarchive",
-    "lha-libarchive"
+    "lha"
    ],
    [
     "lzma",
@@ -36,6 +48,10 @@
    [
     "lzma2",
     "xz"
+   ],
+   [
+    "rar-libarchive",
+    "rar-rars"
    ],
    [
     "zst",
@@ -49,8 +65,11 @@
   "compound": {},
   "extensions": {
    ".7z": [
-    "7z-libarchive",
+    "7z-native",
     "7z-py7zr"
+   ],
+   ".7z.001": [
+    "7z-native"
    ],
    ".bz2": [
     "bzip2"
@@ -59,17 +78,23 @@
     "gzip"
    ],
    ".lha": [
-    "lha-libarchive"
+    "lha"
    ],
    ".lzh": [
-    "lha-libarchive"
+    "lha"
    ],
    ".lzma": [
     "xz"
    ],
+   ".lzs": [
+    "lha"
+   ],
+   ".pma": [
+    "lha"
+   ],
    ".rar": [
     "rar",
-    "rar-libarchive"
+    "rar-rars"
    ],
    ".tar": [
     "tar"
@@ -124,13 +149,13 @@
    ]
   },
   "formats": [
-   "7z-libarchive",
+   "7z-native",
    "7z-py7zr",
    "bzip2",
    "gzip",
-   "lha-libarchive",
+   "lha",
    "rar",
-   "rar-libarchive",
+   "rar-rars",
    "tar",
    "xz",
    "zip",

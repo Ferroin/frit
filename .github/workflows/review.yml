@@ -338,10 +338,11 @@ jobs:
       fail-fast: false
       matrix:
         package:
-          - frit-native-archive
+          - frit-native-7z
           - frit-native-chd
           - frit-native-dolphin
           - frit-native-ecm
+          - frit-native-lhasa
           - frit-native-zip
     steps:
       - name: Clone repository

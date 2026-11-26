@@ -22,7 +22,7 @@ race:__Pyx_modinit_Exttype_*
 # glibc serializes the time zone state that mktime() and localtime() update in
 # tzset_internal() with a lock internal to the C library, which
 # ThreadSanitizer cannot see, as the C library is neither instrumented nor
-# intercepted there. libarchive converts DOS times with mktime().
+# intercepted there. Lhasa converts DOS times with mktime().
 race:tzset_internal
 
 # The interpreter is not instrumented, so ThreadSanitizer sees the copies it

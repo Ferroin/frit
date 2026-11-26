@@ -37,7 +37,7 @@ def load_backend(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
 
     # Keep isolated classes out of the live registry.
     monkeypatch.setattr(type(CONTAINER_REGISTRY), 'register', Mock())
-    monkeypatch.setitem(sys.modules, 'frit.core.file.container._libarchive', None)
+    monkeypatch.setitem(sys.modules, 'rars', None)
     name = 'frit.core.file.container._rar_test'
     assert original.__file__ is not None
     spec = spec_from_file_location(name, original.__file__)
@@ -60,7 +60,7 @@ def test_backend_registration(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setitem(sys.modules, 'rarfile', None)
     module = load_backend(monkeypatch)
     assert module.FORMATS == (module.RAR,)
-    assert not hasattr(module, 'LibArchiveRAR')
+    assert not hasattr(module, 'RarsRAR')
 
 
 def test_non_rar_detection_without_rarfile(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -155,3 +155,28 @@ def test_rar_delegation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
     backend.getinfo.assert_called_once_with('member')
     assert stream.closed
     assert archive.check_structure(path)
+
+
+def test_rars_precedence_and_member_streams(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import rars
+
+    from frit.core.file import open_file
+    from frit.core.file.container.rar import RAR, RarsRAR
+    from frit.core.file.node import get_node
+    from frit.core.registry import CONTAINER_REGISTRY
+
+    builder = rars.RarBuilder()
+    builder.add_directory('empty')
+    builder.add_bytes(b'contents', 'nested/member.txt')
+    path = tmp_path / 'archive.rar'
+    builder.write(path)
+
+    monkeypatch.setattr('frit.core.file.container.rar._tools_available', True)
+    assert RAR.check_structure(path)
+    assert CONTAINER_REGISTRY.detect_format(path) == [(RarsRAR, FormatMatch.FULL_MATCH)]
+    archive = get_node(path, RarsRAR)
+    assert set(archive.members) == {'empty/', 'nested/member.txt'}
+    with archive.open_member('empty/') as directory:
+        assert directory.read() == b''
+    with open_file(path / 'nested' / 'member.txt') as member:
+        assert member.file.read() == b'contents'

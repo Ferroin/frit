@@ -18,7 +18,7 @@ import pytest
 from tests.helpers import requires_native
 lazy import frit.core.file.container.lha as lha_module
 
-lazy from frit.core.file.container.lha import LibArchiveLHA
+lazy from frit.core.file.container.lha import LHA
 lazy from frit.core.file.node import ArchiveMemberDirectory, ArchiveMemberFile, get_node
 lazy from frit.core.registry import CONTAINER_REGISTRY
 
@@ -78,29 +78,30 @@ def make_archive(tmp_path: Path, name: str = 'archive.lzh') -> Path:
     return path
 
 
-@requires_native('archive')
-@pytest.mark.parametrize('name', ('archive.lzh', 'archive.LHA'))
+@requires_native('lhasa')
+@pytest.mark.parametrize('name', ('archive.lzh', 'archive.LHA', 'archive.lzs', 'archive.pma'))
 def test_detection(name: str, tmp_path: Path) -> None:
     '''LHA archives MUST be detected by their structure and either extension.'''
     path = make_archive(tmp_path, name)
-    assert CONTAINER_REGISTRY.detect_format(path)[0][0] is LibArchiveLHA
-    assert isinstance(get_node(path), LibArchiveLHA)
-    assert LibArchiveLHA.check_structure(path)
+    assert CONTAINER_REGISTRY.detect_format(path)[0][0] is LHA
+    assert isinstance(get_node(path), LHA)
+    assert LHA.check_structure(path)
 
 
-@requires_native('archive')
+@requires_native('lhasa')
 def test_structure_mismatch(tmp_path: Path) -> None:
     '''Files that are not LHA archives MUST NOT match.'''
     path = tmp_path / 'other.lzh'
     path.write_bytes(b'This is not an LHA archive.\n' * 0x40)
-    assert not LibArchiveLHA.check_structure(path)
+    assert not LHA.check_structure(path)
 
 
-@requires_native('archive')
+@requires_native('lhasa')
 def test_open_member_contents(tmp_path: Path) -> None:
     '''Each member MUST return only its own contents, in any order.'''
-    archive = LibArchiveLHA(make_archive(tmp_path))
+    archive = LHA(make_archive(tmp_path))
     assert archive.members == ('a.txt', 'b.bin', 'sub/c.dat', 'empty/')
+    assert archive.read_member_prefixes(('b.bin', 'a.txt'), 2) == {'b.bin': b'BB', 'a.txt': b'AA'}
 
     for name, data in (*MEMBERS, *reversed(MEMBERS)):
         with archive.open_member(name) as member:
@@ -110,12 +111,12 @@ def test_open_member_contents(tmp_path: Path) -> None:
         assert member.read() == b''
 
 
-@requires_native('archive')
+@requires_native('lhasa')
 def test_extract_all_and_nodes(tmp_path: Path) -> None:
     '''Extraction MUST write each member's data, and entries MUST map to the matching member nodes.'''
     path = make_archive(tmp_path)
     target = tmp_path / 'out'
-    LibArchiveLHA(path).extract_all(target)
+    LHA(path).extract_all(target)
 
     for name, data in MEMBERS:
         assert (target / name).read_bytes() == data
@@ -130,12 +131,12 @@ def test_extract_all_and_nodes(tmp_path: Path) -> None:
 
 
 def test_optional_native_backend_unavailable(monkeypatch: pytest.MonkeyPatch) -> None:
-    '''Without frit.native.archive, the module MUST provide no formats.'''
+    '''Without frit.native.lhasa, the module MUST provide no formats.'''
     import sys
 
     from importlib.util import module_from_spec, spec_from_file_location
 
-    monkeypatch.setitem(sys.modules, 'frit.core.file.container._libarchive', None)
+    monkeypatch.setitem(sys.modules, 'frit.native.lhasa._lhasa', None)
     name = 'frit.core.file.container._lha_test'
     assert lha_module.__file__ is not None
     spec = spec_from_file_location(name, lha_module.__file__)
@@ -143,5 +144,5 @@ def test_optional_native_backend_unavailable(monkeypatch: pytest.MonkeyPatch) ->
     module = module_from_spec(spec)
     monkeypatch.setitem(sys.modules, name, module)
     spec.loader.exec_module(module)
-    assert not hasattr(module, 'LibArchiveLHA')
+    assert not hasattr(module, 'LHA')
     assert module.FORMATS == ()

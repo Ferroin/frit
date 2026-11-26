@@ -37,8 +37,14 @@ dolphin = [
 ecm = [
     "frit-native-ecm==0.0.1"
 ]
-libarchive = [
-    "frit-native-archive==0.0.1"
+lha = [
+    "frit-native-lhasa==0.0.1"
+]
+rars = [
+    "rars~=0.13.1"
+]
+7z = [
+    "frit-native-7z==0.0.1"
 ]
 libchdr = [
     "frit-native-chd==0.0.1"

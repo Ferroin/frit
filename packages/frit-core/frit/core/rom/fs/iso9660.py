@@ -48,23 +48,7 @@
    locations of its extents remain relative to the start of the disc, as ECMA-119
    section 6.1.2 numbers logical sectors from the start of the volume. Such a
    filesystem is read by providing a stream covering the disc from its start, and
-   the offset of the session within it.
-
-   This module intentionally does not use libarchive through frit.native.archive,
-   even though it can read ISO 9660 images:
-
-   - It exposes neither the location of file extents, which extent_offset requires,
-     nor seekable file data.
-   - It reads the complete directory hierarchy before returning the first entry.
-     That makes listing a whole image several times faster than this module, but
-     looking up individual files, which is how images are used here, slower.
-   - It ignores interleaving and extended attribute records, and reports files
-     sharing an extent as hard links, without any indication that it did so, so
-     its results cannot be trusted or checked for images that use those features.
-   - It does not report unsupported extensions, and diagnoses malformed images
-     differently, so results would depend on whether an optional package is
-     installed.
-'''
+   the offset of the session within it.'''
 
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING

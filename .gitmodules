@@ -1,9 +1,6 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: CC0-1.0
 
-[submodule "packages/frit-native-archive/vendor/libarchive"]
-	path = packages/frit-native-archive/vendor/libarchive
-	url = https://github.com/libarchive/libarchive
 [submodule "native/vendor/zlib"]
 	path = native/vendor/zlib
 	url = https://github.com/madler/zlib
@@ -25,3 +22,9 @@
 [submodule "packages/frit-native-zip/vendor/zlib"]
 	path = packages/frit-native-zip/vendor/zlib
 	url = https://github.com/madler/zlib
+[submodule "packages/frit-native-lhasa/vendor/lhasa"]
+	path = packages/frit-native-lhasa/vendor/lhasa
+	url = https://github.com/fragglet/lhasa
+[submodule "packages/frit-native-7z/vendor/7zip"]
+	path = packages/frit-native-7z/vendor/7zip
+	url = https://github.com/ip7z/7zip

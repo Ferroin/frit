@@ -30,8 +30,7 @@ shared by the build systems of all ``frit.native`` packages.
 
   The cache variables used by the corresponding CMake find module
     These are forced to point at the vendored build, so that calls to
-    ``find_package()`` made by other third-party code, such as the build
-    system of libarchive, cannot pick up a copy from the system.
+    ``find_package()`` made by other third-party code cannot pick up a copy from the system.
 
   ``FRIT_NATIVE_<NAME>_LICENSE_FILES``
     The license files of the library that apply to the code linked in.
