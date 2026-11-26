@@ -206,12 +206,14 @@ def test_logging_other_errors(monkeypatch: pytest.MonkeyPatch) -> None:
     assert isinstance(result.exception, ValueError)
 
 
-def test_lazy_commands() -> None:
+@pytest.mark.parametrize('help_arg', ('help', '--help'))
+def test_lazy_commands(help_arg: str) -> None:
     '''The top-level group MUST list its commands.'''
-    result = CliRunner().invoke(CLI, ('help',))
+    result = CliRunner().invoke(CLI, (help_arg,))
     assert result.exit_code == 0, result.output
-    for name in ('config', 'container', 'help', 'patch', 'plugins', 'rom', 'version'):
+    for name in ('config', 'container', 'help', 'mcp', 'patch', 'plugins', 'rom', 'version'):
         assert f'\n│ {name} ' in result.output
+    assert '\n│ frit-mcp ' not in result.output
 
 
 @pytest.mark.parametrize(('arguments', 'expected'), (
@@ -534,7 +536,7 @@ def test_mcp_arguments(monkeypatch: pytest.MonkeyPatch, config_home: Path, tmp_p
 
     result = runner.invoke(CLI, ('mcp', '--help'))
     assert result.exit_code == 0, result.output
-    standalone_help = runner.invoke(mcp_main, ('--help',))
+    standalone_help = runner.invoke(mcp_main, ('--help',), prog_name='frit-mcp')
     assert standalone_help.exit_code == 0, standalone_help.output
     assert result.output.replace('Usage: frit mcp ', 'Usage: frit-mcp ', 1) == standalone_help.output
 

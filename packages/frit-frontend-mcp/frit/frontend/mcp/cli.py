@@ -42,7 +42,7 @@ class _ServerCommand(click.RichCommand):
         return replace(config, force_terminal=terminal, color_system=config.color_system if terminal and not os.environ.get('NO_COLOR') else None)
 
 
-@click.command('frit-mcp', cls=_ServerCommand)
+@click.command('mcp', cls=_ServerCommand)
 @click.option(
     '--config-file', '-c',
     type=click.Path(exists=True, dir_okay=False, path_type=Path),
