@@ -19,8 +19,8 @@
      applied to the ROM before it can be used.
 
    Every request is authenticated with a web API key in the `y` parameter.
-   The key is never included in error messages, the representation of the
-   client, or the parameters reported to download observers.'''
+   The key is never included in error messages or the representation of
+   the client.'''
 
 import logging
 
@@ -36,7 +36,7 @@ lazy from datetime import UTC
 lazy from email.utils import parsedate_to_datetime
 lazy from math import isfinite
 lazy from threading import BoundedSemaphore, Lock
-lazy from urllib.parse import parse_qsl, urlencode
+lazy from urllib.parse import urlencode
 
 lazy from niquests import ConnectionError, RequestException, Session, Timeout
 lazy from niquests.exceptions import ChunkedEncodingError, MultiplexingError
@@ -48,35 +48,11 @@ from frit.core.version import VERSION
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Iterable, Iterator, Mapping
     from contextlib import AbstractContextManager
-    from typing import Final, Protocol, Self
+    from typing import Final, Self
 
     from niquests import Response
 
     from frit.core.types.info import InfoDict
-
-    class DownloadProgress(Protocol):
-        '''Receive the progress of one response body, from the thread reading it.'''
-
-        __slots__ = ()
-
-        def update(self: Self, received: int, total: int | None) -> None:
-            '''Report the bytes received so far, and the size of the body if the server sent it.'''
-            ...
-
-        def finished(self: Self) -> None:
-            '''Report that the body was read completely, or that reading it failed.'''
-            ...
-
-    class DownloadObserver(Protocol):
-        '''Receive the start of each response body read by a transport, from the thread reading it.
-
-           Observers used by several threads MUST be thread safe.'''
-
-        __slots__ = ()
-
-        def started(self: Self, endpoint: str, params: Mapping[str, str]) -> DownloadProgress:
-            '''Report a body about to be read for `endpoint`, requested with `params`, which never include the API key.'''
-            ...
 
 type Transport = Callable[[str, Mapping[str, str]], bytes]
 '''A function performing an HTTP GET request of a path, with query string, on the API host with the given headers, returning the body.
@@ -84,10 +60,7 @@ type Transport = Callable[[str, Mapping[str, str]], bytes]
    Transports raise RetroAchievementsError for failed requests. A transport
    that can pipeline requests also has a `pipeline` method, which returns a
    context manager providing a Pipeline that is only used while it is
-   open, and only by the thread that opened it. A transport that can
-   report download progress also has an `observed` method, which takes a
-   DownloadObserver and returns a transport, sharing its connections, that
-   reports the body of every successful response to it.'''
+   open, and only by the thread that opened it.'''
 
 type Pipeline = Callable[[str, Mapping[str, str]], Callable[[], bytes]]
 '''A function starting a request like a Transport, returning a function that waits for the response and returns its body.
@@ -107,8 +80,6 @@ DEFAULT_REQUEST_RATE: Final = 4
 MAX_REQUEST_RATE: Final = 64
 _MAX_RETRIES: Final = 5
 _HEADERS: Final = frozendict({'User-Agent': USER_AGENT, 'Accept': 'application/json'})
-_CHUNK_SIZE: Final = 0x4000
-_KEY_PARAMETER: Final = 'y'
 
 
 class RetroAchievementsError(FRITException):
@@ -228,18 +199,12 @@ def _objects(value: object, what: str) -> list[Mapping[str, object]]:
 
 class _HTTPTransport:
     '''A transport performing requests to `base_url` with niquests, as created by _https_transport().'''
-    __slots__ = ('__base_url', '__observer', '__session', '__timeout')
+    __slots__ = ('__base_url', '__session', '__timeout')
 
-    def __init__(self: Self, timeout: float, base_url: str, session: Session | None = None,
-                 observer: DownloadObserver | None = None) -> None:
+    def __init__(self: Self, timeout: float, base_url: str) -> None:
         self.__base_url = base_url
         self.__timeout = timeout
-        self.__observer = observer
-        self.__session: Session = self.__open(multiplexed=False) if session is None else session
-
-    def observed(self: Self, observer: DownloadObserver) -> Transport:
-        '''Return a transport sharing the session of this transport that reports response bodies to `observer`.'''
-        return _HTTPTransport(self.__timeout, self.__base_url, self.__session, observer)
+        self.__session = self.__open(multiplexed=False)
 
     def __open(self: Self, *, multiplexed: bool) -> Session:
         return Session(base_url=self.__base_url, timeout=self.__timeout, multiplexed=multiplexed, allow_incoming_cookies=False)
@@ -258,50 +223,28 @@ class _HTTPTransport:
             error = _ConnectionFailed if connection_failed else RetroAchievementsError
             raise error(f'Request to RetroAchievements failed: {message}') from None
 
-    def __start(self: Self, session: Session, path: str, headers: Mapping[str, str]) -> Callable[[], bytes]:
+    @classmethod
+    def __start(cls: type[Self], session: Session, path: str, headers: Mapping[str, str]) -> Callable[[], bytes]:
         '''Start a request, returning a function that waits for the response, as for Pipeline.'''
-        observer = self.__observer
-        with self.__errors(path):
-            response = session.get(path, headers=dict(headers), allow_redirects=False, stream=observer is not None)
+        with cls.__errors(path):
+            response = session.get(path, headers=dict(headers), allow_redirects=False)
 
         def result() -> bytes:
             # Responses of multiplexed sessions are only received here.
-            with self.__errors(path):
-                return self.__body(response, path, observer)
+            with cls.__errors(path):
+                return cls.__body(response)
 
         return result
 
     @staticmethod
-    def __body(response: Response, path: str, observer: DownloadObserver | None) -> bytes:
-        '''Wait for a response and return its body, reporting its progress to `observer` if it is not None.'''
+    def __body(response: Response) -> bytes:
+        '''Wait for a response and return its body.'''
         with response:
             if response.status_code == 429:
                 raise _RateLimited(response.headers.get('Retry-After'))
             if response.status_code != 200:
                 raise RetroAchievementsError(f'RetroAchievements returned HTTP status {response.status_code} {response.reason}')
-            if observer is None:
-                return response.content or b''
-
-            endpoint, _, query = path.partition('?')
-            params = {key: value for key, value in parse_qsl(query, keep_blank_values=True) if key != _KEY_PARAMETER}
-            progress = observer.started(endpoint.removeprefix(API_PATH), params)
-            try:
-                chunks: list[bytes] = []
-                received = 0
-                progress.update(0, None)
-                for chunk in response.iter_content(_CHUNK_SIZE):
-                    chunks.append(chunk)
-                    received += len(chunk)
-                    # niquests counts the bytes received on the wire when the server sends Content-Length, which
-                    # counts them too, so that compressed bodies are reported consistently with their size.
-                    tracked = response.download_progress
-                    if tracked is None:
-                        progress.update(received, None)
-                    else:
-                        progress.update(tracked.total, tracked.content_length)
-            finally:
-                progress.finished()
-            return b''.join(chunks)
+            return response.content or b''
 
     def __call__(self: Self, path: str, headers: Mapping[str, str]) -> bytes:
         return self.__start(self.__session, path, headers)()
@@ -447,18 +390,6 @@ class RetroAchievementsClient:
 
            Any limits of this client still apply to the returned client.'''
         return self.with_limiter(RateLimiter(rate, concurrency))
-
-    def with_download_observer(self: Self, observer: DownloadObserver, /) -> RetroAchievementsClient:
-        '''Return a client with the same limits that reports response bodies to `observer`.
-
-           Progress is only reported if the transport of this client has an
-           `observed` method, as described for Transport; otherwise the
-           returned client makes requests as this client does.'''
-        observed: Callable[[DownloadObserver], Transport] | None = getattr(self.__transport, 'observed', None)
-        client = type(self)(self.__api_key, transport=self.__transport if observed is None else observed(observer))
-        client.__connection_retries = self.__connection_retries
-        client.__limiters = self.__limiters
-        return client
 
     def with_limiter(self: Self, limiter: RateLimiter, /) -> RetroAchievementsClient:
         '''Return a client making requests through this client's transport, limited by `limiter`.

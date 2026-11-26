@@ -3,7 +3,7 @@
 
 '''Integration tests for RetroAchievements commands.'''
 
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 lazy import importlib
 lazy import json
 
@@ -21,7 +21,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from frit.dat.retroachievements.api import DownloadObserver
     from frit.dat.retroachievements.snapshot import DumpProgressObserver
 
 
@@ -142,7 +141,7 @@ def test_offline(explicit: bool, override: bool, ra_config: Path, monkeypatch: p
 def test_offline_progress(
     output_format: str, interactive: bool, visible: bool, ra_config: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    '''Offline MUST show console, game, and download progress at full width only for human output on a terminal.'''
+    '''Offline MUST show both progress levels at full width only for human output on a terminal.'''
     from click import unstyle
     from click.testing import _NamedTextIOWrapper
 
@@ -154,20 +153,7 @@ def test_offline_progress(
             master_system = Console(id=11, name='Master System')
             game_gear = Console(id=15, name='[bold] Game Gear')
             observer.consoles(0, 2)
-            downloads = cast('DownloadObserver', observer)
-            listing = downloads.started('API_GetConsoleIDs.php', {'a': '0', 'g': '1'})
-            listing.update(0, None)
-            listing.update(2048, None)
-            listing.finished()
-            listing.update(4096, None)
-            listing.finished()
             observer.games(master_system, 0, 2)
-            games = downloads.started('API_GetGameList.php', {'i': '11', 'h': '1', 'f': '0'})
-            games.update(1024, 4096)
-            games.finished()
-            for endpoint, params in (('API_GetGameList.php', {'i': '99'}), ('API_GetGameList.php', {}),
-                                     ('API_GetGameHashes.php', {'i': '5'}), ('API_Other.php', {})):
-                downloads.started(endpoint, params).finished()
             observer.games(game_gear, 0, None)
             observer.games(master_system, 1, 2)
             observer.games(master_system, 2, 2)
@@ -188,13 +174,9 @@ def test_offline_progress(
     assert ('Loading plugins' in result.stderr) is visible
     if visible:
         frames = tuple(tuple(line.rstrip() for line in chunk.strip().split('\n')) for chunk in unstyle(result.stdout).split('\r') if chunk.strip())
-        assert any('Consoles' in frame[0] and frame[0].endswith('0/2') for frame in frames)
-        # The bars grow to fill the 100 column terminal, after the trailing padding of the speed column is stripped.
+        # The bars grow to fill the 100 column terminal.
         assert all(len(line) <= 100 and sum(map(line.count, '━╸╺')) >= 40 for frame in frames for line in frame)
-        assert any(len(frame) == 2 and 'Downloading console list' in frame[1] and '2.0/? kB' in frame[1] for frame in frames)
-        assert any('Downloading game list for Master System' in line and '1.0/4.1 kB' in line for frame in frames for line in frame)
-        for label in ('game list for console 99', 'game list for ', 'hashes for game 5', 'API_Other.php'):
-            assert any(f'Downloading {label}' in line for frame in frames for line in frame)
+        assert any('Consoles' in frame[0] and frame[0].endswith('0/2') for frame in frames)
         assert any(len(frame) == 3 and 'Master System' in frame[1] and frame[1].endswith('1/2')
                    and '[bold] Game Gear' in frame[2] and frame[2].endswith('0/?') for frame in frames)
         assert any(len(frame) == 2 and frame[0].endswith('1/2') and '[bold] Game Gear' in frame[1]
