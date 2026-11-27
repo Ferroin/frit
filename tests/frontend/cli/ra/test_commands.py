@@ -13,6 +13,7 @@ import pytest
 
 lazy from click.testing import CliRunner
 
+lazy from frit.core.dat.databases import retroachievements as dbra
 lazy from frit.core.dat.retroachievements.api import Console, Game, GameHash
 lazy from frit.core.dat.retroachievements.snapshot import Snapshot, write_snapshot
 lazy from frit.core.formats.sega.sms import SMSModern
@@ -27,12 +28,27 @@ if TYPE_CHECKING:
 
 # The elapsed and remaining time columns that end every progress bar; the latter is blank when the total is unknown.
 _TIMES: Final = re.compile(r' \d+:\d\d:\d\d(?: (?:-:--:--|\d+:\d\d:\d\d))?$')
+_CONFIGURED_KEY: Final = 'configured-' * 2
+
+
+def _write_config(path: Path, **options: object) -> None:
+    '''Write a configuration using `db` next to it as the local RetroAchievements database, with extra plugin options.'''
+    path.write_text(json.dumps({
+        'version': 0,
+        'state-dir': str(path.parent / 'state'),
+        'plugins': {'frit.core.dat.databases': {'retroachievements': {'discover_paths': [str(path.parent / 'db')], **options}}},
+    }))
+
+
+def _snapshot(root: Path, *games: Game) -> None:
+    root.mkdir(parents=True, exist_ok=True)
+    write_snapshot(Snapshot(console=Console(id=11, name='Master System'), created='2026-01-01', games=games), root)
 
 
 @pytest.fixture
-def ra_config(tmp_path: Path) -> Path:
+def ra_config(tmp_path: Path, database_manager: object) -> Path:
     config = tmp_path / 'config.json'
-    config.write_text(json.dumps({'version': 0, 'retroachievements': {'local-db': 'db'}}))
+    _write_config(config)
     return config
 
 
@@ -68,10 +84,8 @@ def test_local(
     monkeypatch.setenv('NO_COLOR', '1')
     path = get_test_data('synthetic.sms')
     rom = SMSModern(path, autopatch=False)
-    root = ra_config.parent / 'db'
-    root.mkdir()
     game = Game(id=42, title='Synthetic Game', console_id=11, achievements=3, hashes=(GameHash(md5=rom.hashes['retroachievements_hash']),))
-    write_snapshot(Snapshot(console=Console(id=11, name='Master System'), created='2026-01-01', games=(game,)), root)
+    _snapshot(ra_config.parent / 'db', game)
     result = CliRunner().invoke(CLI, ('-c', str(ra_config), '--output-format', output_format, 'ra', 'lookup', '--no-autopatch', str(path)))
     assert result.exit_code == 0, result.output
     if output_format == 'json':
@@ -99,21 +113,22 @@ def test_missing_key(
     assert 'https://retroachievements.org/settings?tab=applications' in result.output + caplog.text
 
 
-@pytest.mark.parametrize('explicit', (True, False))
-@pytest.mark.parametrize('override', (True, False))
-def test_offline(explicit: bool, override: bool, ra_config: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    '''Offline MUST use the selected key, destination, and configured or overridden request limits.'''
-    ra_config.write_text(json.dumps({'version': 0, 'retroachievements': {
-        'local-db': 'db', 'api-key': 'configured-key', 'max-outstanding-requests': 2, 'requests-per-second': 8.5,
-    }}))
-    module = importlib.import_module('frit.frontend.cli.ra.offline')
-    keys: list[str] = []
+@pytest.mark.parametrize(('command', 'override'), (
+    (('ra', 'offline'), True),
+    (('ra', 'offline'), False),
+    (('db', 'update', 'retroachievements'), False),
+))
+def test_offline(command: tuple[str, ...], override: bool, ra_config: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Offline MUST fetch with the selected key, consoles, and configured or overridden request limits, and parse what it fetched.'''
+    _write_config(ra_config, api_key=_CONFIGURED_KEY, max_outstanding_requests=2, requests_per_second=8.5, source_url='https://ra.invalid')
+    explicit = override
+    keys: list[tuple[str, str | None]] = []
     roots: list[Path] = []
 
-    def client(key: str, *, shared_limit: bool, connection_retries: int) -> object:
+    def client(key: str, *, shared_limit: bool, connection_retries: int, base_url: str | None) -> object:
         assert not shared_limit
         assert connection_retries == 3
-        keys.append(key)
+        keys.append((key, base_url))
         return object()
 
     def prepare(
@@ -123,17 +138,18 @@ def test_offline(explicit: bool, override: bool, ra_config: Path, monkeypatch: p
         assert hash_details
         assert (rate, concurrency) == ((16.0, 6) if override else (8.5, 2))
         roots.append(root)
+        _snapshot(root, Game(id=1, title='Game', console_id=11, hashes=(GameHash(md5='0' * 32),)))
         return ()
-    monkeypatch.setattr(module, 'client', client)
-    monkeypatch.setattr(module, 'prepare_dump', prepare)
-    dest = ra_config.parent / 'custom'
+
+    monkeypatch.setattr(dbra, 'client', client)
+    monkeypatch.setattr(dbra, 'prepare_dump', prepare)
     args: tuple[str, ...] = ('--api-key', 'override-key', '--max-outstanding-requests', '6', '--requests-per-second', '16') if override else ()
-    args += (str(dest),) if explicit else ()
-    result = CliRunner().invoke(CLI, ('-c', str(ra_config), 'ra', 'offline', *args))
+    args += ('--consoles', '4, 10 - 12') if explicit else ()
+    result = CliRunner().invoke(CLI, ('-c', str(ra_config), '--output-format', 'json', *command, *args))
     assert result.exit_code == 0, result.output
-    assert keys == ['override-key' if override else 'configured-key']
-    assert roots == [dest if explicit else ra_config.parent / 'db']
-    assert result.stdout == ''
+    assert keys == [('override-key' if override else _CONFIGURED_KEY, 'https://ra.invalid')]
+    assert roots == [ra_config.parent / 'state' / 'retroachievements' / 'dats']
+    assert json.loads(result.stdout) == {'database': 'retroachievements', 'updated': True, 'databases': 1, 'errors': []}
 
 
 @pytest.mark.parametrize(('output_format', 'interactive', 'visible'), (
@@ -150,9 +166,8 @@ def test_offline_progress(
     from click import unstyle
     from click.testing import _NamedTextIOWrapper
 
-    module = importlib.import_module('frit.frontend.cli.ra.offline')
-
-    def prepare(*args: object, observer: DumpProgressObserver | None, **kwargs: object) -> tuple[()]:
+    def prepare(remote: object, root: Path, /, *, observer: DumpProgressObserver | None, **kwargs: object) -> tuple[()]:
+        _snapshot(root, Game(id=1, title='Game', console_id=11, hashes=(GameHash(md5='0' * 32),)))
         assert (observer is not None) is visible
         if observer is not None:
             master_system = Console(id=11, name='Master System')
@@ -173,12 +188,16 @@ def test_offline_progress(
     monkeypatch.setenv('LINES', '24')
     monkeypatch.setenv('TTY_COMPATIBLE', '1')
     monkeypatch.setenv('TTY_INTERACTIVE', '1')
-    monkeypatch.setattr(module, 'prepare_dump', prepare)
+    monkeypatch.setattr(dbra, 'prepare_dump', prepare)
     result = CliRunner().invoke(CLI, ('-c', str(ra_config), '--output-format', output_format, 'ra', 'offline', '--api-key', 'synthetic-key'))
     assert result.exit_code == 0, result.output
     assert ('Loading plugins' in result.stderr) is visible
     if visible:
-        raw = tuple(tuple(line.rstrip() for line in chunk.strip().split('\n')) for chunk in unstyle(result.stdout).split('\r') if chunk.strip())
+        # The summary printed after the progress bars is left out.
+        raw = tuple(
+            tuple(line.rstrip() for line in chunk.strip().split('\n') if any(map(line.__contains__, '━╸╺')))
+            for chunk in unstyle(result.stdout).split('\r') if any(map(chunk.__contains__, '━╸╺'))
+        )
         # Every bar ends with its elapsed and remaining time, which are dropped before checking the counters.
         assert all(_TIMES.search(line) for frame in raw for line in frame)
         frames = tuple(tuple(_TIMES.sub('', line) for line in frame) for frame in raw)
@@ -189,10 +208,10 @@ def test_offline_progress(
                    and '[bold] Game Gear' in frame[2] and frame[2].endswith('0/?') for frame in frames)
         assert any(len(frame) == 2 and frame[0].endswith('1/2') and '[bold] Game Gear' in frame[1]
                    and frame[1].endswith('0/0') for frame in frames)
-        assert len(frames[-1]) == 1
-        assert 'Consoles' in frames[-1][0] and frames[-1][0].endswith('2/2')
+        assert any(len(frame) == 1 and 'Consoles' in frame[0] and frame[0].endswith('2/2') for frame in frames)
+        assert any(len(frame) == 1 and 'Parsing database files' in frame[0] and frame[0].endswith('1/1') for frame in frames)
     else:
-        assert result.stdout == ''
+        assert 'Consoles' not in result.stdout
 
 
 @pytest.mark.parametrize('override', (True, False))
@@ -210,7 +229,7 @@ def test_lookup_key_override(
     monkeypatch.setenv('TTY_INTERACTIVE', '1')
     # Structured output is highlighted on terminals unless NO_COLOR is set, which would make it unparsable.
     monkeypatch.setenv('NO_COLOR', '1')
-    ra_config.write_text(json.dumps({'version': 0, 'retroachievements': {'local-db': 'db', 'api-key': 'config-key'}}))
+    _write_config(ra_config, api_key=_CONFIGURED_KEY)
     module = importlib.import_module('frit.frontend.cli.ra.lookup')
     recorded: list[dict[str, object]] = []
 
@@ -236,17 +255,15 @@ def test_lookup_key_override(
         assert result.stderr.index('Querying RetroAchievements (web)', hashing) > hashing
         assert 'Querying RetroAchievements (local)' not in result.stderr
 
-    assert recorded == [{'source': 'remote', 'local_db': ra_config.parent / 'db', 'connection_retries': 3, 'console': 11,
-                         'api_key': 'override-key' if override else 'config-key'}]  # pragma: allowlist secret
+    assert recorded == [{'source': 'remote', 'local_db': ra_config.parent / 'state' / 'retroachievements' / 'dats', 'connection_retries': 3,
+                         'console': 11, 'base_url': None, 'api_key': 'override-key' if override else _CONFIGURED_KEY}]  # pragma: allowlist secret
 
 
 def test_offline_failure(ra_config: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
     '''Offline MUST report API and write failures as command errors.'''
-    module = importlib.import_module('frit.frontend.cli.ra.offline')
-
     def fail(*args: object, **kwargs: object) -> None:
         raise OSError('synthetic failure')
-    monkeypatch.setattr(module, 'prepare_dump', fail)
+    monkeypatch.setattr(dbra, 'prepare_dump', fail)
     result = CliRunner().invoke(CLI, ('-c', str(ra_config), 'ra', 'offline', '--api-key', 'synthetic-key'))
     assert result.exit_code != 0
     assert 'synthetic failure' in result.output + caplog.text
@@ -267,10 +284,7 @@ def test_softpatch(ra_config: Path, get_test_data: Callable[[str], Path]) -> Non
     patch = base.with_suffix('.ips')
     patch.write_bytes(IPSPatch.generate(BytesIO(source), BytesIO(changed)))
     md5 = SMSModern(target).hashes['retroachievements_hash']
-    root = ra_config.parent / 'db'
-    root.mkdir()
-    game = Game(id=42, title='Patched Game', console_id=11, hashes=(GameHash(md5=md5),))
-    write_snapshot(Snapshot(console=Console(id=11, name='Master System'), created='2026-01-01', games=(game,)), root)
+    _snapshot(ra_config.parent / 'db', Game(id=42, title='Patched Game', console_id=11, hashes=(GameHash(md5=md5),)))
     runner = CliRunner()
     args = ('-c', str(ra_config), '--output-format', 'json', 'ra', 'lookup')
     for options, expected in (

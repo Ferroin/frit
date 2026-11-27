@@ -10,7 +10,7 @@ lazy from frit.core.dat.match import MatchSubject
 lazy from frit.core.formats._playlist import retroachievements_target
 
 from .api import DEFAULT_REQUEST_RATE, RateLimiter
-lazy from .api import Console, RetroAchievementsClient
+lazy from .api import DEFAULT_TIMEOUT, Console, RetroAchievementsClient, _https_transport
 lazy from .consoles import console_ids
 lazy from .database import HASH, RetroAchievementsLive
 
@@ -28,23 +28,22 @@ _RATE_LIMITER: Final = RateLimiter(DEFAULT_REQUEST_RATE, 1)
 _CONSOLE_NAMES: Final = frozendict({27: 'Arcade', 59: 'ZX Spectrum'})
 
 
-def shared_limiter() -> RateLimiter:
-    '''Return the rate limiter shared by lookups in this process.'''
-    return _RATE_LIMITER
-
-
-def client(api_key: str | None, *, shared_limit: bool = True, connection_retries: int = 0) -> RetroAchievementsClient:
+def client(
+    api_key: str | None, *, shared_limit: bool = True, connection_retries: int = 0, base_url: str | None = None,
+) -> RetroAchievementsClient:
     '''Create a client, or explain how to obtain the required key.
 
        Use the shared lookup limiter by default. Dump callers provide their
-       own limiter for the duration of the dump.'''
+       own limiter for the duration of the dump. `base_url` replaces the
+       base URL of the web API, `https://retroachievements.org`.'''
     if not api_key:
         raise ValueError(
             'A RetroAchievements API key is required. Obtain one from '
             'https://retroachievements.org/settings?tab=applications '
-            'and set retroachievements.api-key or --api-key.'
+            'and set the api_key option of the retroachievements plugin of frit.core.dat.databases, or pass it directly.'
         )
-    remote = RetroAchievementsClient(api_key, connection_retries=connection_retries)
+    transport = None if base_url is None else _https_transport(DEFAULT_TIMEOUT, base_url=base_url.rstrip('/'))
+    remote = RetroAchievementsClient(api_key, transport=transport, connection_retries=connection_retries)
     return remote.with_limiter(_RATE_LIMITER) if shared_limit else remote
 
 
@@ -67,13 +66,15 @@ def console_database(
 
 def lookup(
     rom: ROM, /, *, local_db: Path, source: str | None = None, api_key: str | None = None, connection_retries: int = 0,
-    progress: Callable[[int], None] | None = None, console: int | None = None,
+    progress: Callable[[int], None] | None = None, console: int | None = None, base_url: str | None = None,
 ) -> tuple[DatabaseMatch, ...]:
     '''Match a ROM against its console's local snapshot or live game database.
 
-       An explicit console ID restricts lookup to that candidate. Missing local console snapshots return no matches. Invalid snapshots
-       and failed API requests raise their original errors; there is no
-       automatic fallback to remote access for a local lookup.
+       Remote clients are created as described for client(), with `api_key`
+       and `base_url`. An explicit console ID restricts lookup to that
+       candidate. Missing local console snapshots return no matches. Invalid
+       snapshots and failed API requests raise their original errors; there
+       is no automatic fallback to remote access for a local lookup.
 
        If given, progress receives the number of completed stages before
        hashing, before querying, and after matching. If there is no
@@ -81,7 +82,7 @@ def lookup(
     source = default_source(local_db) if source is None else source
     if source not in ('local', 'remote'):
         raise ValueError('source must be remote or local')
-    remote = client(api_key, connection_retries=connection_retries) if source == 'remote' else None
+    remote = client(api_key, connection_retries=connection_retries, base_url=base_url) if source == 'remote' else None
     target = retroachievements_target(rom)
     if target is None or target.META.ra_hash.NAME == 'Not Supported':
         return ()
@@ -112,4 +113,4 @@ def lookup(
     return matches
 
 
-__all__: Final = ('client', 'console_database', 'default_source', 'lookup', 'shared_limiter')
+__all__: Final = ('client', 'console_database', 'default_source', 'lookup')

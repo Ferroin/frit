@@ -78,6 +78,8 @@ is unavailable even if the parent was submitted in a separate call. See [CHD for
 | `rom_format_detect` | `data`, `filename` | Format ID to `{match, name}` mapping. |
 | `lr_crc` | `data`, `filename` | Libretro CRC identifier. |
 | `lr_lookup` | `data`, `filename` | Local libretro match results (`matched`, `matches`, `errors`). |
+| `db_list` | None | The databases that FRIT manages, keyed by database ID, with the state of their local copies. |
+| `db_update` | `db_id` | Fetch a database and parse it for matching; optional `force`. Returns whether the parsed data was updated, how many databases it holds, and the files that could not be parsed. |
 | `ra_hash` | `data`, `filename` | RetroAchievements hash string. |
 | `ra_lookup` | `data`, `filename` | RetroAchievements match results (`matched`, `matches`, `errors`). |
 | `rom_info` | `data`, `filename` | ROM metadata. |
@@ -165,10 +167,17 @@ not apply to the input. Any failed check sets the overall result to `false`.
 `lr_crc` and `lr_lookup` accept the same ROM data and format options as `rom_info`. `lr_crc` returns the
 same identifier as `frit lr crc`.
 
-`lr_lookup` searches the local database
-selected by [`libretro.local-db`](../CONFIG.md#libretro) and uses the [DAT cache](../cli/README.md#dat-cache).
-Use `frit lr fetch` to populate the configured database directory. If the directory is missing or contains no usable
-RDB files, the tool returns an error. If the database loads and the ROM has no match, the tool returns `matched: false`.
+`lr_lookup` matches against the `libretro` [database](../cli/README.md#databases), as fetched by `db_update`, or kept
+by RetroArch on the server if it has not been fetched, parsing its files first if they changed. If there is no copy of
+the database, the tool returns an error. If the database loads and the ROM has no match, the tool returns
+`matched: false`.
+
+## Databases
+
+`db_list` lists the databases that FRIT manages, as `frit db list` does, without the paths of their files on the
+server. `db_update` fetches the database with the given `db_id` and parses it, as `frit db update` does; set `force` to
+fetch every file again and parse the files even if they did not change. Fetching can take a long time, and needs the
+`remote` extra (`frit-frontend-mcp[remote]`).
 
 ## RetroAchievements
 
@@ -177,15 +186,15 @@ RDB files, the tool returns an error. If the database loads and the ROM has no m
 discovery disabled. `ra_hash` returns a hash string and reports a tool error for unsupported formats.
 
 `ra_lookup` additionally accepts `source` (`local` or `remote`) and `api_key`.
-It uses the [shared RetroAchievements configuration](../CONFIG.md#retroachievements) and behaves like the
-[CLI](../cli/README.md#retroachievements), including the configured local database path,
-default source selection, and API-key fallback. An explicit `api_key` overrides configuration.
+It uses the options of the `retroachievements` [database plugin](../CONFIG.md#database-options) and behaves like
+the [CLI](../cli/README.md#retroachievements), including the local snapshots, default source selection, and API-key
+fallback. An explicit `api_key` overrides configuration.
 Remote access requires a key from <https://retroachievements.org/settings?tab=applications>.
 Pass the optional `console` ID to restrict `ra_lookup`, such as 59 for ZX Spectrum DSK images.
 For M3U, submit the media named by the first entry to `ra_hash` or `ra_lookup`. The server only processes submitted data.
-If the configured local database contains no console snapshots and no API key is available, `ra_lookup` returns a
+If the local database contains no console snapshots and no API key is available, `ra_lookup` returns a
 tool error. A local database that has no match for the submitted ROM returns `matched: false`.
 Remote requests retry HTTP 429 responses up to five times, using `Retry-After` when supplied and exponential backoff otherwise.
 Local lookup accepts no filesystem path from the client and never falls back to remote access.
-Querying the web API requires the `remote` extra (`frit-frontend-mcp[remote]`). Use the CLI `ra offline` command to
-prepare the configured database.
+Querying the web API requires the `remote` extra (`frit-frontend-mcp[remote]`). Use `db_update` with the
+`retroachievements` database ID, or the CLI `ra offline` command, to fetch the local snapshots.

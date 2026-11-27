@@ -25,6 +25,7 @@ lazy from frit.core.file.patch import REGISTRY as PATCH_REGISTRY
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.hash import apply_hash_selection, set_verify_recorded_hashes
 lazy from frit.core.threads import set_max_threads
+lazy from frit.core.types.exceptions import FRITException
 lazy from mcp.server.mcpserver.exceptions import ToolError
 
 lazy from . import _worker
@@ -38,6 +39,10 @@ if TYPE_CHECKING:
     from typing import Final, Self
 
     from frit.config import Config
+    from frit.core.dat.base import FileDatabase
+    from frit.core.dat.collection import DatabaseCollection
+    from frit.core.dat.databases.retroachievements import RetroAchievementsDatabasePlugin
+    from frit.core.dat.plugin import DatabasePlugin
     from frit.core.file.patch import PatchLimits
     from frit.core.types.format import AutodetectionRegistry, LiteAutodetectionRegistry
 
@@ -410,6 +415,37 @@ class ToolState:
         except BrokenProcessPool as e:
             self.__discard(pool)
             raise ToolError('A worker process stopped unexpectedly while handling the call') from e
+
+
+def _database(db_id: str) -> DatabasePlugin[Any]:
+    '''Return the loaded plugin of a database, raising ToolError if there is none.'''
+    from frit.core.dat.plugin import database_plugin
+
+    try:
+        return database_plugin(db_id)
+    except FRITException as error:
+        raise ToolError(str(error)) from error
+
+
+def _database_collection(db_id: str) -> DatabaseCollection:
+    '''Return the parsed collection of a database, parsing its files first if they changed, or raise ToolError.'''
+    plugin = _database(db_id)
+
+    try:
+        if not plugin.fetched and not plugin.populated:
+            raise ToolError(f'The {db_id} database has not been fetched. Fetch it with the db_update tool.')
+
+        if plugin.needs_update:
+            plugin.populate()
+
+        collection = plugin.collection
+    except (FRITException, OSError, ValueError) as error:
+        raise ToolError(f'Could not load the {db_id} database: {error}') from error
+
+    if collection is None:
+        raise ToolError(f'The {db_id} database could not be parsed. Update it with the db_update tool.')
+
+    return collection
 
 
 def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str, Callable[..., dict[str, Any]]]:
@@ -789,20 +825,19 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         exclude_rom_formats: list[str] | None = None,
         exclude_container_formats: list[str] | None = None,
     ) -> dict[str, Any]:
-        '''Look up submitted ROM bytes in the configured local libretro database.
+        '''Look up submitted ROM bytes in the libretro database.
 
         data is Base64 file content and filename is required.
-        The server needs a usable database at libretro.local-db.
-        Automatic patch discovery is disabled, as for rom_info.
+        The libretro database must have been fetched with db_update, or be kept by RetroArch on the server; it is
+        parsed first if it changed. Automatic patch discovery is disabled, as for rom_info.
         '''
         cfg = state.snapshot.config
         options = rom_options(format, exclude_rom_formats, exclude_container_formats)
-        disk_cache = (cfg.cache.dat_path, cfg.cache.dat.disk_entries)
+        collection = _database_collection('libretro')
+        caches = tuple(cast('FileDatabase', database).path for database in collection)
 
         with state.submissions.file(data, filename) as path:
-            return state.run(
-                _worker.lr_lookup, path, filename, options, cfg.libretro.local_db, cfg.cache.dat.mem_entries, disk_cache,
-            )
+            return state.run(_worker.lr_lookup, path, filename, options, caches, cfg.cache.dat.mem_entries)
 
     def ra_lookup(
         data: str,
@@ -818,20 +853,21 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
 
         data must be Base64 file content; filename is required.
         source accepts local or remote, defaulting to local when the
-        configured database contains console directories, otherwise remote.
+        database fetched with db_update contains console snapshots, otherwise remote.
         console restricts lookup to one RetroAchievements console ID.
-        api_key overrides retroachievements.api-key for remote access.
-        Local access uses only the configured retroachievements.local-db.
+        api_key overrides the api_key option of the retroachievements database plugin for remote access.
         The tool returns an error if neither a local snapshot nor a web API key is available.
         For M3U, submit the media named by the first entry.
         Automatic patch discovery is disabled, as for rom_info.
         '''
         options = rom_options(format, exclude_rom_formats, exclude_container_formats)
-        ra_cfg = state.snapshot.config.retroachievements
-        key = ra_cfg.api_key if api_key is None else api_key
+        plugin = cast('RetroAchievementsDatabasePlugin', _database('retroachievements'))
+        key = plugin.config.api_key if api_key is None else api_key
 
         with state.submissions.file(data, filename) as path:
-            return state.run(_worker.ra_lookup, path, filename, options, ra_cfg.local_db, source, key, console)
+            return state.run(
+                _worker.ra_lookup, path, filename, options, plugin.snapshot_path, source, key, console, plugin.source_url,
+            )
 
     def dat_format_list(aliases: bool = False) -> dict[str, Any]:
         '''List supported DAT formats.
@@ -953,7 +989,46 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
                 _worker.dat_match, path, filename, options, dat_path, dat_label, dat_filename, scan, disk_cache, normalized_min,
             )
 
+    def db_list() -> dict[str, Any]:
+        '''List the databases that FRIT manages, keyed by database ID.
+
+        Each database has its description, the DAT format of its files, its homepage, whether it can be queried
+        remotely, and whether a local copy is fetched (downloaded, or found on the server), populated (parsed for
+        matching), and needs_update (fetched files changed since they were parsed). Pass a database ID to db_update
+        to fetch and parse it.
+        '''
+        from frit.core.dat.plugin import database_plugins
+
+        return {'result': {db_id: plugin.status() for db_id, plugin in sorted(database_plugins().items())}}
+
+    def db_update(db_id: str, force: bool = False) -> dict[str, Any]:
+        '''Fetch a database listed by db_list and parse it for matching, in one step.
+
+        Files that are up to date are not downloaded again where the database supports it, and the files are only
+        parsed again if they changed, unless force is True. Fetching can take a long time, especially for
+        retroachievements, which requires the api_key option of its plugin. Returns whether the parsed data was
+        updated, how many databases it holds, and the files that could not be parsed.
+        '''
+        from frit.core.dat.plugin import FetchOptions
+
+        plugin = _database(db_id)
+
+        try:
+            plugin.fetch(options=FetchOptions(force=force, connection_retries=3))
+            result = plugin.populate(force=force)
+        except (FRITException, OSError, ValueError) as error:
+            raise ToolError(f'Updating the {db_id} database failed: {error}') from error
+
+        return {'result': {
+            'database': db_id,
+            'updated': result.updated,
+            'databases': result.databases,
+            'errors': [{'file': error.path.name, 'error': str(error.error)} for error in result.errors],
+        }}
+
     tools.update({
+        'db_list': db_list,
+        'db_update': db_update,
         'dat_format_list': dat_format_list,
         'dat_format_info': dat_format_info,
         'dat_format_detect': dat_format_detect,

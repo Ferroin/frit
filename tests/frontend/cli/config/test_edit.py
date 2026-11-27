@@ -25,7 +25,7 @@ from frit.frontend.cli.config.setup import _document as document
 lazy import frit.frontend.cli.config.setup as setup_command
 
 lazy from frit.config import ConfigError, load_config_file
-lazy from frit.config.model import LibretroConfig, PluginSettings
+lazy from frit.config.model import PluginSettings
 lazy from frit.core.filelock import FileLock
 lazy from frit.frontend.cli.core import CLI
 
@@ -69,7 +69,8 @@ def test_options() -> None:
     assert level.choices == ('DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL', 'NONE')
     assert level.default == 'NONE'
 
-    assert _option(LibretroConfig, 'db-source').kind is document.Kind.TEXT
+    assert by_key['state-dir'].kind is document.Kind.TEXT
+    assert not by_key['state-dir'].nullable
     cli_model = by_key['cli'].model
     assert cli_model is not None
     assert _option(cli_model, 'autopatch').kind is document.Kind.BOOL
@@ -297,7 +298,6 @@ def test_edit_options(tmp_path: Path) -> None:
         TOP['logging'], LOGGING['level'], 'info', LOGGING['file'], 'logs/frit.log', LOGGING['file'], '', 'b',
         TOP['exclude-formats'], '1', 'GBA, nds', '2', 'ips', '2', '-', '3', '[ ]', 'b',
         TOP['cli'], '1', 'no', 'b',
-        TOP['retroachievements'], '1', '123', 'b',
         TOP['concurrency'], '1', '2', '2', 'many', '1', '2', 'b',
         TOP['dats'], '  [bold]dats[/bold]  ', 's', 'q',
     )
@@ -314,7 +314,6 @@ def test_edit_options(tmp_path: Path) -> None:
         'logging': {'level': 'INFO', 'file': 'logs/frit.log'},
         'exclude-formats': {'rom': ['GBA', 'nds'], 'container': []},
         'cli': {'autopatch': False},
-        'retroachievements': {'api-key': '123'},
         'concurrency': {'readers': 2},
         'dats': '  [bold]dats[/bold]  ',
     }

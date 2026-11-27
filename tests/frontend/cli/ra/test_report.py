@@ -6,7 +6,6 @@
 from typing import TYPE_CHECKING, cast
 lazy import csv
 lazy import hashlib
-lazy import importlib
 lazy import json
 lazy import os
 
@@ -18,6 +17,7 @@ import yaml
 
 lazy from click.testing import CliRunner
 
+lazy from frit.core.dat.databases import retroachievements as dbra
 lazy from frit.core.dat.retroachievements.api import Console, Game, GameHash
 lazy from frit.core.dat.retroachievements.snapshot import Snapshot, write_snapshot
 lazy from frit.frontend.cli.core import CLI
@@ -25,6 +25,20 @@ lazy from frit.frontend.cli.core import CLI
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
+
+
+def _config(tmp_path: Path) -> dict[str, object]:
+    '''Return a configuration using `db` in `tmp_path` as the local RetroAchievements database.'''
+    return {
+        'version': 0,
+        'state-dir': str(tmp_path / 'state'),
+        'plugins': {'frit.core.dat.databases': {'retroachievements': {'discover_paths': [str(tmp_path / 'db')]}}},
+    }
+
+
+@pytest.fixture(autouse=True)
+def _databases(database_manager: object) -> None:
+    '''Configure the database plugins for each test separately.'''
 
 
 @pytest.mark.parametrize(('report_format', 'workers', 'output_format', 'interactive'), (
@@ -76,7 +90,7 @@ def test_local(
     root.mkdir()
     write_snapshot(Snapshot(console=Console(id=11, name='Master System'), created='2026-01-01', games=tuple(games)), root)
     config = tmp_path / 'config.json'
-    config.write_text(json.dumps({'version': 0, 'retroachievements': {'local-db': 'db'}, 'concurrency': {'workers': workers}}))
+    config.write_text(json.dumps({**_config(tmp_path), 'concurrency': {'workers': workers}}))
     output = tmp_path / f'frit-ra-report.{report_format}'
     args = ('-c', str(config), '--output-format', output_format, 'ra', 'report', '--report-format', report_format, str(roms))
     result = CliRunner().invoke(CLI, args)
@@ -126,7 +140,7 @@ def test_local(
 def test_source_error(source: str, message: str, tmp_path: Path) -> None:
     '''An unavailable database source MUST produce an error without writing the report.'''
     config = tmp_path / 'config.json'
-    config.write_text(json.dumps({'version': 0, 'retroachievements': {'local-db': 'db'}}))
+    config.write_text(json.dumps(_config(tmp_path)))
     output = tmp_path / 'report.csv'
     result = CliRunner(env={'COLUMNS': '240'}).invoke(CLI, ('-c', str(config), 'ra', 'report', '--source', source, str(tmp_path), str(output)))
 
@@ -159,13 +173,14 @@ def test_remote(tmp_path: Path, get_test_data: Callable[[str], Path], monkeypatc
 
     requests: list[tuple[str, int]] = []
 
-    def client(key: str, *, connection_retries: int) -> Remote:
+    def client(key: str, *, shared_limit: bool, connection_retries: int, base_url: str | None) -> Remote:
         assert key == 'cli-key'
+        assert shared_limit
         assert connection_retries == 3
+        assert base_url is None
         return Remote()
 
-    module = importlib.import_module('frit.frontend.cli.ra.report')
-    monkeypatch.setattr(module, 'client', client)
+    monkeypatch.setattr(dbra, 'client', client)
     output = tmp_path / 'report.yaml'
     result = CliRunner().invoke(CLI, (
         'ra', 'report', '--source', 'remote', '--api-key', 'cli-key', '--report-format', 'yaml', str(roms), str(output),

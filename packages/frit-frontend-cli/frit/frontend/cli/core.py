@@ -231,6 +231,7 @@ CLI: Final = _RootGroup(
         'config': 'frit.frontend.cli.config.CONFIG',
         'container': 'frit.frontend.cli.container.CONTAINER',
         'dat': 'frit.frontend.cli.dat.DAT',
+        'db': 'frit.frontend.cli.db.DB',
         **({_MCP_COMMAND: 'frit.frontend.mcp.cli.main'} if importlib.util.find_spec('frit.frontend.mcp') is not None else {}),
         'features': 'frit.frontend.cli.features.features',
         'patch': 'frit.frontend.cli.patch.PATCH',

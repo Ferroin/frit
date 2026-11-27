@@ -233,8 +233,8 @@ Run `frit mcp --help` or see the [MCP server guide](../mcp/README.md) for startu
 
 Run `frit features` to see which native extensions are working, whether remote database access is installed, which
 hashes `rom info --hashes` and the [`hashes` configuration option](../CONFIG.md#hashes) accept, and which options needed
-by initialized plugins were supplied. The report also checks the default DAT source and looks for local libretro RDB
-files and RetroAchievements snapshot indexes. The Web API entry indicates whether a
+by initialized plugins were supplied. The report also checks the default DAT source and whether local copies of the
+libretro and RetroAchievements [databases](#databases) are available. The Web API entry indicates whether a
 RetroAchievements key is configured. Plugin entries describe each requirement and indicate whether its option was
 explicitly supplied, including options set to `null`. The report includes steps for installing missing extensions
 and the extras of missing hashes, configuring missing options, and obtaining local databases.
@@ -304,7 +304,10 @@ Arguments in capitals are values you supply; options are omitted here for readab
 | `lr crc ROMFILE` | Print the libretro ID. |
 | `lr lookup ROMFILE` | Match a ROM against the local libretro database (when `frit.core.dat` is installed). |
 | `lr report DIRECTORY [REPORTFILE]` | Report libretro database matches for the ROMs under a directory (when `frit.core.dat` is installed). |
-| `lr fetch [PATH]` | Download libretro database files to the local database directory (when `frit.core.dat` is installed). |
+| `lr fetch` | Fetch and parse the libretro database; the same as `db update libretro`. |
+| `db list` | List the databases that FRIT manages and the state of their local copies. |
+| `db status DB_ID` | Report the state of a database, including where its files are kept. |
+| `db update DB_ID` | Fetch a database and parse it for matching. |
 
 Detection commands accept repeatable `--format FORMAT_ID`, `--all` to show all detection statuses,
 `--ignore-extensions`, and `--quiet` to use only the exit status. Detection failure is nonzero.
@@ -499,11 +502,36 @@ Arcade ROM sets can be passed as directories or archives to `rom format detect`,
 The libretro ID uses the CRC32 of the existing archive when its TorrentZip comment matches its central directory.
 For other archives and extracted sets, FRIT rebuilds the TorrentZip using the `frit-core[zip]` extra.
 
+## Databases
+
+FRIT can keep its own copies of some ROM databases, so that you do not need to find DAT files for them. Each database
+is provided by a [database plugin](../PLUGINS.md#databases) and has an ID; `db list` lists them along with whether a
+local copy has been fetched or found, whether it has been parsed, and whether it changed since it was parsed:
+
+```sh
+frit db list
+frit db update libretro
+frit db status libretro
+```
+
+`db update DB_ID` fetches the files of a database into its directory in the [state directory](../CONFIG.md#state-dir)
+and parses them for matching, in one step. Files that are already up to date are not downloaded again when the
+database supports it, and the files are only parsed again when they changed. `--force` fetches every file again and
+parses the files even if they did not change. The command retries downloads up to three times after a connection
+failure, and prints whether the parsed data was updated, how many databases it holds, and the files that could not be
+parsed. With `--output-format human` and stdout attached to an interactive terminal, it shows progress bars for each
+step of the fetch and for parsing. Fetching needs the `remote` extra (`frit-frontend-cli[remote]`).
+
+`db status DB_ID` reports what `db list` does for one database, along with the directory its files are fetched to,
+the directory it is parsed into, and the files or directories it is parsed from. A database that has not been fetched
+is parsed from a local copy found on your system, such as the libretro database kept by RetroArch. The options of each
+database, such as where it is fetched from, are described in [Database options](../CONFIG.md#database-options).
+
 ## RetroAchievements
 
 `ra lookup`, `ra report`, and `ra offline` need the `remote` extra (`frit-frontend-cli[remote]`) to query the
-RetroAchievements web API. Without it, `ra lookup` and `ra report` can still use a local snapshot, and `ra offline`
-fails. `ra hash ROMFILE` prints the RetroAchievements hash of a ROM.
+RetroAchievements web API. Without it, `ra lookup` and `ra report` can still use the local snapshots of the
+`retroachievements` [database](#databases), and `ra offline` fails. `ra hash ROMFILE` prints the RetroAchievements hash of a ROM.
 PC-FX and Neo Geo CD disc hashes can be matched against their respective RetroAchievements consoles.
 Neo Geo AES `.neo` cartridge hashes are matched against Arcade. PlayStation 2 disc hashes use the boot ELF.
 Jaguar CD disc hashes use the boot payload, including the track 2 executable on supported homebrew discs.
@@ -521,7 +549,6 @@ frit ra lookup --source remote --api-key YOUR_KEY game.nes
 frit ra offline --api-key YOUR_KEY
 frit ra lookup --source local game.nes
 frit ra report --source local --report-format json /path/to/roms report.json
-frit ra offline /path/to/ra_db --api-key YOUR_KEY
 ```
 
 `ra lookup` accepts all ROM loading, softpatching, and format exclusion options of `rom info`. It returns the
@@ -543,56 +570,63 @@ in the current directory. It prints counts of ROMs reported, ROMs with matches, 
 With human output on a terminal, one progress bar counts paths scanned while hashing ROMs. A second counts
 ROMs processed while querying the database.
 
-The API key and offline database location are set by the [`retroachievements`](../CONFIG.md#retroachievements)
-configuration section. Use `--api-key` to override the configured key. Remote lookups, remote reports, and offline
-dumping require a key. Local lookups and reports can run without a key. `ra offline [PATH]` uses the configured
-database directory when PATH is omitted. An explicit relative PATH resolves against the working directory. Dumping refreshes
-per-console snapshots one console at a time, and pipelines the requests for the hash details of the games of the
-current console. Use `--max-outstanding-requests` and `--requests-per-second` to override the configured limits for a
-dump. A full dump can take a long time. With `--output-format human` and stdout attached to an interactive terminal, the
-command shows the number of consoles handled out of the total and a game progress bar for the current console. A game
-total appears as `?` while the console's game list is loading. Other invocations produce no progress output.
+The API key is set by the `api_key` option of the `retroachievements` [database plugin](../CONFIG.md#database-options).
+Use `--api-key` to override the configured key. Remote lookups, remote reports, and offline dumping require a key. Local
+lookups and reports can run without a key, and use the snapshots fetched by `ra offline`, or the first of the
+`discover_paths` of the plugin that holds snapshots if none were fetched. `ra offline` is the same as
+`db update retroachievements`, with options that override the options of the plugin: it fetches per-console snapshots
+one console at a time, pipelining the requests for the hash details of the games of the current console, and then
+parses them for matching with `dat match` and the other DAT commands. Use `--max-outstanding-requests` and
+`--requests-per-second` to override the configured limits. A full dump can take a long time. With
+`--output-format human` and stdout attached to an interactive terminal, the command shows the number of consoles handled
+out of the total and a game progress bar for each console being dumped, followed by a progress bar for parsing. A game
+total appears as `?` while the console's game list is loading.
 
-Run `ra offline` again with the same destination to resume an interrupted dump. FRIT saves completed API responses
+Use `ra offline --consoles 4,10-12` to refresh only consoles whose snapshot IDs are listed. A range includes
+both endpoints, so this example selects IDs 4, 10, 11, and 12. FRIT requests game data only for matching consoles.
+
+Run `ra offline` again with the same console selection to resume an interrupted dump. FRIT saves completed API responses
 and published console snapshots as it goes. A successful dump clears its progress. The next run fetches a fresh copy.
 Offline dumps and remote lookups and reports retry each request up to three times after a connection failure. They also
 retry HTTP 429 responses up to five times, using `Retry-After` when supplied and exponential backoff otherwise.
 
-Without `--source`, lookup and reporting use `local` when the configured database contains at least one numerical
+Without `--source`, lookup and reporting use `local` when the local database contains at least one numerical
 console directory. Otherwise they use `remote`. With `--source local`, an absent console snapshot yields no matches,
 and an absent database directory or invalid snapshot produces an error.
 
 ## Libretro
 
-`lr fetch` downloads the database, so it needs the `remote` extra (`frit-frontend-cli[remote]`). `lr lookup` and
-`lr report` read local RDB files and need no extra. `lr crc ROMFILE` prints the libretro ID of a ROM.
+`lr fetch` downloads the `libretro` [database](#databases), so it needs the `remote` extra
+(`frit-frontend-cli[remote]`). `lr lookup` and `lr report` read local files and need no extra. `lr crc ROMFILE`
+prints the libretro ID of a ROM.
 
 ```sh
 frit lr crc game.nes
 frit lr fetch
-frit lr fetch --force /path/to/lr_db
+frit lr fetch --force
 frit lr lookup game.nes
 frit lr report --database-path /path/to/lr_db /path/to/roms
 ```
 
-`lr lookup` accepts all ROM loading, softpatching, and format exclusion options of `rom info`. It scans
-`libretro.local-db` for `libretro-rdb` databases using the DAT disk cache, parsing and caching the databases that are
-not cached yet in parallel with [`concurrency.workers`](../CONFIG.md#concurrency) worker processes, and returns the
-`dat match` structure: `matched`, `matches`, and `errors`.
+`lr lookup` accepts all ROM loading, softpatching, and format exclusion options of `rom info`. It matches against the
+`libretro` database, as fetched by `lr fetch`, or kept by RetroArch if it has not been fetched, parsing its files first
+if they changed since they were last parsed, and returns the `dat match` structure: `matched`, `matches`, and `errors`.
+It fails if there is no copy of the database.
 
-For human output on a terminal, `lr lookup` and `lr report` show a progress bar on stdout while loading
-the detected database files. In `lr report`, this bar appears before the ROM scan progress bar.
+For human output on a terminal, `lr lookup` and `lr report` show a progress bar on stdout while parsing the database
+files. In `lr report`, this bar appears before the ROM scan progress bar.
 
 `lr report DIRECTORY [REPORTFILE]` uses the ROM detection, archive handling, and softpatching options of `rom report`
-and the database matching of `lr lookup`. It uses the configured `libretro.local-db` unless `--database-path` is given.
-The columns are `path` relative to DIRECTORY, `libretro_id`, `database`, `name`, and `rom_name`, in that order.
-Each match gets a row. If no match is found, the last three fields are empty. An unavailable ID or an absent
-record field is also empty.
+and the database matching of `lr lookup`. With `--database-path`, it matches against the RDB files in that directory
+instead, loading them through the [DAT cache](#dat-cache). The columns are `path` relative to DIRECTORY, `libretro_id`,
+`database`, `name`, and `rom_name`, in that order. Each match gets a row. If no match is found, the last three fields
+are empty. An unavailable ID or an absent record field is also empty.
 
 Use `--report-format` to select CSV (the default), YAML, or JSON. Empty fields are null in YAML and JSON.
 If REPORTFILE is omitted, the command writes `frit-lr-report` with the selected format as its extension in the
 current directory. It prints counts of ROMs reported, ROMs with matches, paths ignored, and errors.
 
+<<<<<<< HEAD
 `lr fetch [PATH]` downloads the database archive from `libretro.db-source` and extracts it into `PATH` (or
 `libretro.local-db` when `PATH` is omitted). If files already exist in the target directory, it prompts before updating
 them unless `--force` is given. The command retries the download up to three times after a connection failure.
@@ -600,3 +634,11 @@ With `--output-format human` and stdout attached to an interactive terminal, the
 command shows separate progress bars for the download size and the number of files extracted. The download total
 appears as `?` if the server does not provide it. See the
 [`libretro`](../CONFIG.md#libretro) configuration section for details.
+=======
+`lr fetch` is the same as `db update libretro`: it downloads the database archive from the `source_url` of the
+`libretro` [database plugin](../CONFIG.md#database-options), or from RetroArch's default URL, extracts the files that
+changed, and parses them. Use `lr fetch --glob 'Nintendo - *.rdb'` to extract only archive members whose filenames
+match the case-sensitive shell glob; the complete archive is still downloaded. With `--output-format human` and stdout
+attached to an interactive terminal, the command shows separate progress bars for the download size, the number of files
+extracted, and the number of files parsed. The download total appears as `?` if the server does not provide it.
+>>>>>>> 597af9b (feat!: manage the libretro and RetroAchievements databases with database plugins)

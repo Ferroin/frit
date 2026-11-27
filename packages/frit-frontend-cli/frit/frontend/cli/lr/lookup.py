@@ -10,15 +10,13 @@ from typing import TYPE_CHECKING
 
 import rich_click as click
 
-lazy from frit.core.dat.libretro import load_database
 lazy from frit.core.types.exceptions import FRITException
 
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
-from ..dat.util import dat_disk_cache
 from ..patch.util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE
 from ..rom.util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE, get_rom
-from ..util import ExitStatus, autopatch_option, emit_output, get_config, get_executor, log_message, processing_status, progress_option
-lazy from ._progress import database_load_progress
+from ..util import ExitStatus, autopatch_option, emit_output, log_message, processing_status, progress_option
+lazy from .._databases import database_collection, get_database
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -79,21 +77,11 @@ def lookup(
     '''Look up a ROM in the local libretro database.
 
        Supports the same softpatching and format options as rom info.
-       Lookups use libretro.local-db from configuration. Databases that are
-       not in the DAT cache yet are parsed and cached in parallel with
-       `concurrency.workers` worker processes.'''
-    config = get_config()
+       Lookups use the libretro database, as fetched by `frit db update
+       libretro` or kept by RetroArch, which is parsed first if it changed.'''
     rom = get_rom(ctx, romfile, fmt, pfmt, patch, autopatch, exclude_rom_formats, exclude_patch_formats, exclude_container_formats)
     try:
-        with database_load_progress() as progress:
-            collection = load_database(
-                local_db=config.libretro.local_db,
-                skip_container_formats=exclude_container_formats,
-                mem_entries=config.cache.dat.mem_entries,
-                disk_cache=dat_disk_cache(),
-                executor_factory=get_executor,
-                progress=progress,
-            )
+        collection = database_collection(get_database('libretro'), label='Parsing libretro database')
         with processing_status('Querying libretro database'):
             matches = collection.match(rom)
     except (FRITException, OSError, ValueError) as exc:

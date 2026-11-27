@@ -1515,6 +1515,7 @@ BUILTIN_MODULES: Final = (
     'frit.core.file.patch',
     'frit.core.formats',
     'frit.core.file.naming',
+    'frit.core.dat.databases',
 )
 
 PLUGIN_MANAGER: Final = PluginManager()

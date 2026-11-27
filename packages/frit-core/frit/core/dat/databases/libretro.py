@@ -5,21 +5,29 @@
 
 import sys
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 lazy import os
 
 lazy from pathlib import Path
 
-from frit.core.dat.plugin import DatabasePlugin
+from frit.core.dat.plugin import DatabasePlugin, FetchOptions
 lazy from frit.core.dat.libretro import fetch_database
 
 if TYPE_CHECKING:
     from typing import Final, Self
 
-    from frit.core.dat.plugin import FetchOptions, FetchProgress
+    from frit.core.dat.plugin import FetchProgress
 
 DEFAULT_SOURCE_URL: Final = 'https://buildbot.libretro.com/assets/frontend/database-rdb.zip'
 '''The URL the libretro database is fetched from by default, which is the one RetroArch uses.'''
+
+
+@dataclass(kw_only=True, frozen=True, slots=True)
+class LibretroFetchOptions(FetchOptions):
+    '''Options for fetching the libretro database.'''
+    pattern: str | None = None
+    '''A case-sensitive shell glob matched against the basename of each archive member; only matching files are extracted.'''
 
 
 def retroarch_database_paths() -> tuple[Path, ...]:
@@ -49,7 +57,7 @@ def _has_rdb(path: Path) -> bool:
     return path.is_dir() and any(p.is_file() for p in path.rglob('*.rdb', case_sensitive=False))
 
 
-class LibretroDatabase(
+class LibretroDatabasePlugin(
     DatabasePlugin,
     name='libretro database',
     db_id='libretro',
@@ -65,7 +73,8 @@ class LibretroDatabase(
 
        Fetching extracts the archive from `source_url`, or from
        DEFAULT_SOURCE_URL, leaving the files that are unchanged as they are
-       unless `force` is set.'''
+       unless `force` is set. With LibretroFetchOptions, only the archive
+       members matching its `pattern` are extracted.'''
     __slots__ = ()
 
     def _default_discover_paths(self: Self) -> tuple[Path, ...]:
@@ -76,11 +85,16 @@ class LibretroDatabase(
 
     def _fetch(self: Self, target: Path, progress: FetchProgress | None, options: FetchOptions, /) -> None:
         source = self.source_url or DEFAULT_SOURCE_URL
-        fetch_database(source, target, connection_retries=options.connection_retries, progress=progress, skip_unchanged=not options.force)
+        pattern = options.pattern if isinstance(options, LibretroFetchOptions) else None
+        fetch_database(
+            source, target, pattern=pattern, connection_retries=options.connection_retries, progress=progress,
+            skip_unchanged=not options.force,
+        )
 
 
 __all__: Final = (
     'DEFAULT_SOURCE_URL',
-    'LibretroDatabase',
+    'LibretroDatabasePlugin',
+    'LibretroFetchOptions',
     'retroarch_database_paths',
 )

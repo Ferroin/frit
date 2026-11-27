@@ -37,6 +37,7 @@ lazy import json
 lazy import os
 lazy import shutil
 lazy import uuid
+lazy import weakref
 
 lazy from pathlib import Path
 lazy from threading import Lock
@@ -47,7 +48,8 @@ from frit.core.types.exceptions import FRITException
 lazy from frit.core.filelock import FileLock
 lazy from frit.core.plugin import PluginKind, PluginState, active_plugin_manager
 
-lazy from .collection import DatabaseCollection, ScanError
+from .collection import DatabaseCollection
+lazy from .collection import ScanError
 lazy from .formats.frit_cache import HEADER, DATCache, write_cache
 
 if TYPE_CHECKING:
@@ -207,6 +209,11 @@ class _Manifest:
     sources: frozendict[str, tuple[int, int]]
 
 
+class _ParsedCollection(DatabaseCollection):
+    '''A collection of the parsed data of a database, which keeps its generation from being deleted while it exists.'''
+    __slots__ = ('__weakref__',)
+
+
 def _source_state(roots: Sequence[Path]) -> frozendict[str, tuple[int, int]]:
     '''Return the size and modification time of every file under the given roots, keyed by path.'''
     state: dict[str, tuple[int, int]] = {}
@@ -261,7 +268,6 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
     __slots__ = (
         '__collection',
         '__lock',
-        '__reader',
     )
 
     DB_INFO: ClassVar[DatabaseInfo]
@@ -308,7 +314,6 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
     def __init__(self: Self, config: ConfigT) -> None:
         super().__init__(config)
         self.__collection: DatabaseCollection | None = None
-        self.__reader: FileLock | None = None
         self.__lock = Lock()
 
     @property
@@ -319,15 +324,9 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
         '''Do nothing. Database plugins do their work when they are used.'''
 
     def plugin_unload(self: Self) -> None:
-        '''Drop the collection, allowing the parsed data it was reading to be deleted by a later `populate()`.'''
+        '''Drop the collection, so that the parsed data it reads can be deleted by a later `populate()` once nothing uses it.'''
         with self.__lock:
             self.__collection = None
-            self.__release_reader()
-
-    def __release_reader(self: Self) -> None:
-        if self.__reader is not None:
-            self.__reader.release()
-            self.__reader = None
 
     @property
     def state_path(self: Self) -> Path:
@@ -552,6 +551,9 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
             finally:
                 lock.release()
 
+        with self.__lock:
+            self.__collection = None
+
         return PopulateResult(updated=True, databases=written, errors=tuple(errors))
 
     def __cleanup(self: Self, current: str, /) -> None:
@@ -584,9 +586,11 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
         '''The databases in the parsed data written by `populate()`, or None if it has not been populated.
 
            The collection is created the first time this is read, and the
-           same collection is returned until the plugin is unloaded, even if
-           the parsed data is updated in the meantime. The parsed data it
-           reads is kept until then.'''
+           same collection is returned until the plugin is unloaded or
+           `populate()` of this plugin writes the parsed data again, even if
+           another process updates the parsed data in the meantime. The
+           parsed data that a collection reads is kept while the collection
+           exists.'''
         with self.__lock:
             if self.__collection is not None:
                 return self.__collection
@@ -609,14 +613,47 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
             try:
                 directory = self.parsed_path / manifest.generation
                 caches = sorted(p for p in directory.iterdir() if p.is_dir() and p.name.isdecimal())
-                collection = DatabaseCollection(DATCache(cache / HEADER) for cache in caches)
+                collection = _ParsedCollection(DATCache(cache / HEADER) for cache in caches)
             except BaseException:
                 reader.release()
                 raise
 
-            self.__reader = reader
+            weakref.finalize(collection, reader.release)
             self.__collection = collection
             return collection
+
+    def status(self: Self, *, paths: bool = False) -> dict[str, object]:
+        '''Describe the database and the state of its local copy, for reporting to users.
+
+           The description holds the `description`, `format`, `homepage`, and
+           `remote` of `DB_INFO`, and whether the database is `fetched`,
+           `populated`, and `needs_update`. If `paths` is True, it also holds
+           the `fetch_path`, the `parsed_path`, and the `sources` that are
+           parsed, as strings. If the state cannot be determined, such as
+           because no state directory is configured, it holds the `error`
+           instead.'''
+        info = self.DB_INFO
+        report: dict[str, object] = {
+            'description': info.description,
+            'format': info.dat_format,
+            'homepage': info.homepage,
+            'remote': info.remote,
+        }
+
+        try:
+            report |= {'fetched': self.fetched, 'populated': self.populated, 'needs_update': self.needs_update}
+
+            if paths:
+                report |= {
+                    'fetch_path': str(self.fetch_path),
+                    'parsed_path': str(self.parsed_path),
+                    'sources': [str(source) for source in self.sources()],
+                }
+        except (FRITException, OSError) as exc:
+            report = {key: value for key, value in report.items() if key in ('description', 'format', 'homepage', 'remote')}
+            report['error'] = str(exc)
+
+        return report
 
     @property
     def remote_collection(self: Self) -> DatabaseCollection | None:

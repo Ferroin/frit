@@ -52,6 +52,20 @@ def test_client() -> None:
     assert first is not second
 
 
+def test_client_base_url(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A base URL MUST replace the base URL of the web API, without a trailing slash.'''
+    module = importlib.import_module('frit.core.dat.retroachievements.lookup')
+    bases: list[str] = []
+
+    def transport(timeout: float, *, base_url: str) -> Callable[[str, object], bytes]:
+        bases.append(base_url)
+        return lambda path, headers: b''
+
+    monkeypatch.setattr(module, '_https_transport', transport)
+    make_client('synthetic-key', base_url='https://ra.invalid/')
+    assert bases == ['https://ra.invalid']
+
+
 def test_lookup(
     tmp_path: Path, get_test_data: Callable[[str], Path], client: RetroAchievementsClient,
     fake_api: FakeAPI, monkeypatch: pytest.MonkeyPatch,
@@ -64,7 +78,7 @@ def test_lookup(
     ]
     fake_api.responses[('API_GetGameHashes.php', '42')] = {'Results': [{'MD5': md5, 'Name': 'Synthetic.sms'}]}
     module = importlib.import_module('frit.core.dat.retroachievements.lookup')
-    monkeypatch.setattr(module, 'client', lambda key, *, connection_retries=0: client)
+    monkeypatch.setattr(module, 'client', lambda key, *, connection_retries=0, base_url=None: client)
     completed: list[int] = []
     remote = lookup(rom, local_db=tmp_path, source='remote', api_key='test-api-key', progress=completed.append)
     assert completed == [0, 1, 2]
@@ -129,7 +143,7 @@ def test_disc_lookup(
     ]
     fake_api.responses[('API_GetGameHashes.php', '42')] = {'Results': [{'MD5': md5, 'Name': 'Synthetic.cue'}]}
     module = importlib.import_module('frit.core.dat.retroachievements.lookup')
-    monkeypatch.setattr(module, 'client', lambda key, *, connection_retries=0: client)
+    monkeypatch.setattr(module, 'client', lambda key, *, connection_retries=0, base_url=None: client)
 
     rom = reader(path)
     assert lookup(rom, local_db=tmp_path, source='remote', api_key=api_key)[0].details['game_id'] == 42

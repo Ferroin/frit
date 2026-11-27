@@ -7,20 +7,20 @@
    manages itself, as described for frit.core.dat.plugin:
 
    - `libretro`: the libretro game database, provided by
-     frit.core.dat.databases.libretro.LibretroDatabase.
+     frit.core.dat.databases.libretro.LibretroDatabasePlugin.
    - `retroachievements`: the RetroAchievements game database, provided by
-     frit.core.dat.databases.retroachievements.RetroAchievementsDatabase.
+     frit.core.dat.databases.retroachievements.RetroAchievementsDatabasePlugin.
 
-   It is a default module of frit.core.plugin.PLUGIN_MANAGER, added by
-   frit.core.dat.registry.'''
+   It is one of frit.core.plugin.BUILTIN_MODULES, so that frontends can
+   configure it before it is first used.'''
 
 from typing import TYPE_CHECKING
 
 from frit.core.plugin import PLUGIN_API_VERSION
 from frit.core.version import VERSION
 
-from .libretro import LibretroDatabase
-from .retroachievements import RetroAchievementsDatabase
+from .libretro import LibretroDatabasePlugin
+from .retroachievements import RetroAchievementsDatabasePlugin
 
 if TYPE_CHECKING:
     from typing import Any, Final
@@ -31,8 +31,8 @@ FRIT_PLUGIN_API_VERSION: Final = PLUGIN_API_VERSION
 FRIT_PLUGIN_MODULE_NAME: Final = 'Built-in databases'
 FRIT_PLUGIN_VERSION: Final = VERSION
 FRIT_PLUGINS: Final[frozendict[str, type[DatabasePlugin[Any]]]] = frozendict({
-    'libretro': LibretroDatabase,
-    'retroachievements': RetroAchievementsDatabase,
+    'libretro': LibretroDatabasePlugin,
+    'retroachievements': RetroAchievementsDatabasePlugin,
 })
 
 __all__: Final = (
@@ -40,6 +40,6 @@ __all__: Final = (
     'FRIT_PLUGIN_API_VERSION',
     'FRIT_PLUGIN_MODULE_NAME',
     'FRIT_PLUGIN_VERSION',
-    'LibretroDatabase',
-    'RetroAchievementsDatabase',
+    'LibretroDatabasePlugin',
+    'RetroAchievementsDatabasePlugin',
 )

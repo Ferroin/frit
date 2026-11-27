@@ -19,8 +19,9 @@ lazy import yaml
 
 lazy from click.testing import CliRunner
 
-lazy from frit.core.dat.diskcache import DiskCache
+lazy from frit.core.dat.databases import libretro as dblibretro
 lazy from frit.core.dat.libretro import LibretroFetchError, fetch_database
+lazy from frit.core.dat.plugin import database_plugin
 lazy from frit.core.formats.sega.sms import SMSModern
 lazy from frit.core.rom.hash import LibRetroCRC
 lazy from frit.frontend.cli.core import CLI
@@ -31,7 +32,7 @@ if TYPE_CHECKING:
     from pathlib import Path
     from typing import Final, Self
 
-    from frit.core.dat.libretro import FetchProgress
+    from frit.core.dat.plugin import FetchProgress
 
 
 class _Packer(Protocol):
@@ -48,11 +49,14 @@ def _make_rdb(records: tuple[dict[str, object], ...]) -> bytes:
 
 
 @pytest.fixture
-def lr_config(tmp_path: Path) -> Path:
+def lr_config(tmp_path: Path, database_manager: object) -> Path:
     config = tmp_path / 'config.json'
     config.write_text(json.dumps({
         'version': 0,
-        'libretro': {'local-db': 'lr_db', 'db-source': 'https://example.com/database-rdb.zip'},
+        'state-dir': str(tmp_path / 'state'),
+        'plugins': {'frit.core.dat.databases': {'libretro': {
+            'source_url': 'https://example.com/database-rdb.zip', 'discover_paths': [str(tmp_path / 'lr_db')],
+        }}},
     }))
     return config
 
@@ -72,14 +76,15 @@ def test_crc_and_options(get_test_data: Callable[[str], Path]) -> None:
     assert loading_options <= {p.name for p in module.lookup.params}
 
 
-def test_lookup(lr_config: Path, get_test_data: Callable[[str], Path]) -> None:
-    '''lr lookup MUST match ROMs against local RDB files and fail when local-db is missing.'''
+def test_lookup(lr_config: Path, get_test_data: Callable[[str], Path], caplog: pytest.LogCaptureFixture) -> None:
+    '''lr lookup MUST match ROMs against the libretro database kept by RetroArch, and fail when there is none.'''
     path = get_test_data('synthetic.sms')
     rom = SMSModern(path, autopatch=False)
     runner = CliRunner()
 
     missing = runner.invoke(CLI, ('-c', str(lr_config), 'lr', 'lookup', '--no-autopatch', str(path)))
     assert missing.exit_code != 0
+    assert 'frit db update libretro' in caplog.text
 
     root = lr_config.parent / 'lr_db'
     root.mkdir()
@@ -99,41 +104,28 @@ def test_lookup(lr_config: Path, get_test_data: Callable[[str], Path]) -> None:
     assert data['errors'] == []
 
 
-@pytest.mark.parametrize('workers', (0, 2))
-def test_lookup_worker_pool(workers: int, lr_config: Path, get_test_data: Callable[[str], Path], cache_home: Path) -> None:
-    '''lr lookup MUST cache uncached databases with `concurrency.workers` worker processes, with the same result.'''
+def test_lookup_parses_changes(lr_config: Path, get_test_data: Callable[[str], Path]) -> None:
+    '''lr lookup MUST parse the database again only when its files change.'''
     path = get_test_data('synthetic.sms')
-    rom = SMSModern(path, autopatch=False)
-    crc = rom.hashes['crc32']
+    crc = SMSModern(path, autopatch=False).hashes['crc32']
     assert crc is not None
-    config = json.loads(lr_config.read_text())
-    config['concurrency'] = {'workers': workers}
-    lr_config.write_text(json.dumps(config))
     root = lr_config.parent / 'lr_db'
     root.mkdir()
-    record = {'name': 'Synthetic Game', 'rom_name': 'synthetic.sms', 'size': path.stat().st_size, 'crc': bytes.fromhex(crc)}
-    (root / 'Sega - Master System.rdb').write_bytes(_make_rdb((record,)))
-    (root / 'Sega - Game Gear.rdb').write_bytes(_make_rdb(({'name': 'Other', 'crc': bytes.fromhex('01234567')},)))
-    module = import_module('frit.frontend.cli.lr.lookup')
-    pools: list[object] = []
-    real = module.get_executor
+    database = root / 'Sega - Master System.rdb'
+    database.write_bytes(_make_rdb(({'name': 'First', 'crc': bytes.fromhex(crc)},)))
+    args = ('-c', str(lr_config), '--output-format', 'json', 'lr', 'lookup', '--no-autopatch', str(path))
+    runner = CliRunner()
+    parsed = lr_config.parent / 'state' / 'libretro' / 'parsed'
 
-    def get_executor() -> object:
-        pool = real()
-        pools.append(pool)
-        return pool
+    assert [m['entry'] for m in json.loads(runner.invoke(CLI, args).stdout)['matches']] == ['First']
+    generations = sorted(p.name for p in parsed.iterdir() if p.is_dir())
+    assert [m['entry'] for m in json.loads(runner.invoke(CLI, args).stdout)['matches']] == ['First']
+    assert sorted(p.name for p in parsed.iterdir() if p.is_dir()) == generations
 
-    with pytest.MonkeyPatch.context() as monkeypatch:
-        monkeypatch.setattr(module, 'get_executor', get_executor)
-        result = CliRunner().invoke(CLI, ('-c', str(lr_config), '--output-format', 'json', 'lr', 'lookup', '--no-autopatch', str(path)))
-
-    assert result.exit_code == 0, result.output
-    assert len(pools) == 1
-    assert (pools[0] is not None) == bool(workers)
-    data = json.loads(result.stdout)
-    assert [match['entry'] for match in data['matches']] == ['Synthetic Game']
-    assert data['errors'] == []
-    assert DiskCache(cache_home / 'dats').stat().entries == 2
+    database.write_bytes(_make_rdb(({'name': 'Second', 'crc': bytes.fromhex(crc)}, {'name': 'Other', 'crc': bytes(4)})))
+    os.utime(database, ns=(1, 1))
+    assert [m['entry'] for m in json.loads(runner.invoke(CLI, args).stdout)['matches']] == ['Second']
+    assert sorted(p.name for p in parsed.iterdir() if p.is_dir()) != generations
 
 
 @pytest.mark.parametrize(('report_format', 'workers', 'override'), (('csv', 0, False), ('json', 2, True), ('yaml', 0, True)))
@@ -203,7 +195,7 @@ def test_report(
     assert 'Output already exists' in duplicate.output
 
 
-@pytest.mark.parametrize(('command', 'workers'), (('lookup', 2), ('report', 0), ('report', 2)))
+@pytest.mark.parametrize(('command', 'workers'), (('lookup', 2), ('report', 0), ('report', 2), ('report-path', 0)))
 @pytest.mark.parametrize(('output_format', 'terminal'), (('human', True), ('human', False), ('json', True)))
 def test_database_load_progress(
     command: str,
@@ -235,23 +227,27 @@ def test_database_load_progress(
 
     rom = get_test_data('synthetic.sms')
     if command == 'lookup':
-        args = ('--no-autopatch', str(rom))
+        args: tuple[str, ...] = ('--no-autopatch', str(rom))
     else:
         roms = lr_config.parent / 'roms'
         roms.mkdir()
         (roms / rom.name).write_bytes(rom.read_bytes())
         args = (str(roms), str(lr_config.parent / 'report.csv'))
+        if command == 'report-path':
+            args = ('--database-path', str(root), *args)
 
-    result = CliRunner().invoke(CLI, ('-c', str(lr_config), '--output-format', output_format, 'lr', command, *args))
+    name = command.removesuffix('-path')
+    result = CliRunner().invoke(CLI, ('-c', str(lr_config), '--output-format', output_format, 'lr', name, *args))
     assert result.exit_code == 0, result.output
     stdout = unstyle(result.stdout)
-    label = 'Loading database files'
+    # Databases given with --database-path are loaded through the DAT cache instead of being parsed by the database plugin.
+    label = 'Loading database files' if command == 'report-path' else 'Parsing libretro database'
     stage = 'Querying libretro database' if command == 'lookup' else 'Generating Report'
     assert stage not in result.stdout
     assert (stage in result.stderr) is (output_format == 'human' and terminal)
     if output_format == 'human' and terminal:
         assert any(label in line and '2/2' in line for line in stdout.splitlines())
-        if command == 'report':
+        if name == 'report':
             assert stdout.index(label) < stdout.index('Scanning paths')
     else:
         assert label not in stdout
@@ -265,54 +261,44 @@ def test_report_missing_database(lr_config: Path) -> None:
     output = tmp / 'report.csv'
     result = CliRunner().invoke(CLI, ('-c', str(lr_config), 'lr', 'report', str(tmp), str(output)))
     assert result.exit_code != 0
-    assert 'Local libretro database directory does not exist' in result.output
+    assert 'The libretro database has not been fetched' in result.output
     assert not output.exists()
 
 
-def test_fetch(lr_config: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    '''lr fetch MUST download to configured or explicit path, prompt on existing files, and support --force without -f.'''
-    module = import_module('frit.frontend.cli.lr.fetch')
-    calls: list[tuple[str, Path]] = []
+@pytest.mark.parametrize('command', (('lr', 'fetch'), ('db', 'update', 'libretro')))
+def test_fetch(command: tuple[str, ...], lr_config: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
+    '''lr fetch MUST fetch the libretro database from the configured URL and parse it, as db update does.'''
+    calls: list[tuple[str, Path, bool]] = []
+    patterns: list[str | None] = []
+    target = lr_config.parent / 'state' / 'libretro' / 'dats'
 
     def fake_fetch(
-        source_url: str, target_dir: Path, *, connection_retries: int, progress: FetchProgress | None,
+        source_url: str, target_dir: Path, *, pattern: str | None, connection_retries: int, progress: FetchProgress | None, skip_unchanged: bool,
     ) -> tuple[Path, ...]:
         assert connection_retries == 3
         assert progress is None
-        calls.append((source_url, target_dir))
-        target_dir.mkdir(parents=True, exist_ok=True)
+        calls.append((source_url, target_dir, skip_unchanged))
+        patterns.append(pattern)
         out = target_dir / 'Test.rdb'
-        out.write_bytes(b'rdb')
+        out.write_bytes(_make_rdb(({'name': 'Game', 'crc': bytes(4)},)))
+        os.utime(out, ns=(len(calls), len(calls)))
         return (out,)
 
-    monkeypatch.setattr(module, 'fetch_database', fake_fetch)
+    monkeypatch.setattr(dblibretro, 'fetch_database', fake_fetch)
     runner = CliRunner()
+    args = ('-c', str(lr_config), '--output-format', 'json', *command)
 
-    # Fresh directory: no prompt needed
-    res1 = runner.invoke(CLI, ('-c', str(lr_config), 'lr', 'fetch'))
-    assert res1.exit_code == 0, res1.output
-    assert calls == [('https://example.com/database-rdb.zip', lr_config.parent / 'lr_db')]
+    result = runner.invoke(CLI, args)
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout) == {'database': 'libretro', 'updated': True, 'databases': 1, 'errors': []}
+    assert calls == [('https://example.com/database-rdb.zip', target, True)]
 
-    # Existing files, user declines prompt
-    calls.clear()
-    res2 = runner.invoke(CLI, ('-c', str(lr_config), 'lr', 'fetch'), input='n\n')
-    assert res2.exit_code == 0, res2.output
-    assert calls == []
-
-    # Existing files, user accepts prompt
-    res3 = runner.invoke(CLI, ('-c', str(lr_config), 'lr', 'fetch'), input='y\n')
-    assert res3.exit_code == 0, res3.output
-    assert calls == [('https://example.com/database-rdb.zip', lr_config.parent / 'lr_db')]
-
-    # Existing files, --force skips prompt
-    calls.clear()
-    res4 = runner.invoke(CLI, ('-c', str(lr_config), 'lr', 'fetch', '--force'))
-    assert res4.exit_code == 0, res4.output
-    assert calls == [('https://example.com/database-rdb.zip', lr_config.parent / 'lr_db')]
+    result = runner.invoke(CLI, (*args, '--force'))
+    assert result.exit_code == 0, result.output
+    assert calls[1] == ('https://example.com/database-rdb.zip', target, False)
 
     # -f alias MUST NOT exist
-    res5 = runner.invoke(CLI, ('-c', str(lr_config), 'lr', 'fetch', '-f'))
-    assert res5.exit_code != 0
+    assert runner.invoke(CLI, (*args, '-f')).exit_code != 0
 
     # Explicit PATH argument
     calls.clear()
@@ -327,9 +313,10 @@ def test_fetch(lr_config: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     ) -> tuple[Path, ...]:
         raise LibretroFetchError('download failed')
 
-    monkeypatch.setattr(module, 'fetch_database', failing_fetch)
-    res7 = runner.invoke(CLI, ('-c', str(lr_config), 'lr', 'fetch', '--force'))
-    assert res7.exit_code != 0
+    monkeypatch.setattr(dblibretro, 'fetch_database', failing_fetch)
+    result = runner.invoke(CLI, args)
+    assert result.exit_code != 0
+    assert 'Updating the libretro database failed: download failed' in caplog.text
 
 
 @pytest.mark.parametrize(('output_format', 'interactive', 'visible'), (
@@ -342,16 +329,15 @@ def test_fetch(lr_config: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 def test_fetch_progress(
     output_format: str, interactive: bool, visible: bool, lr_config: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    '''Fetch MUST show both progress bars only for human output on a terminal.'''
+    '''Fetch MUST show progress bars for downloading, extracting, and parsing only for human output on a terminal.'''
     from click import unstyle
     from click.testing import _NamedTextIOWrapper
 
-    module = import_module('frit.frontend.cli.lr.fetch')
     buf = io.BytesIO()
     with ZipFile(buf, 'w') as archive:
-        archive.writestr('First.rdb', b'first')
-        archive.writestr('Second.rdb', b'second')
-    monkeypatch.setattr(module, 'fetch_database', partial(fetch_database, transport=lambda _: buf.getvalue()))
+        archive.writestr('First.rdb', _make_rdb(({'name': 'First', 'crc': bytes(4)},)))
+        archive.writestr('Second.rdb', _make_rdb(({'name': 'Second', 'crc': bytes(4)},)))
+    monkeypatch.setattr(dblibretro, 'fetch_database', partial(fetch_database, transport=lambda _: buf.getvalue()))
     monkeypatch.setattr(_NamedTextIOWrapper, 'isatty', lambda self: interactive)
     monkeypatch.setenv('TERM', 'xterm')
     monkeypatch.setenv('COLUMNS', '100')
@@ -361,9 +347,27 @@ def test_fetch_progress(
     result = CliRunner().invoke(CLI, ('-c', str(lr_config), '--output-format', output_format, 'lr', 'fetch'))
     assert result.exit_code == 0, result.output
     assert ('Loading plugins' in result.stderr) is visible
-    if visible:
-        lines = unstyle(result.stdout).splitlines()
-        assert any('Downloading database archive' in line and f'{buf.tell()}/? bytes' in line for line in lines)
-        assert any('Extracting database archive' in line and '2/2' in line for line in lines)
-    else:
-        assert result.stdout == ''
+    lines = unstyle(result.stdout).splitlines()
+    assert any('Downloading database archive' in line and f'{buf.tell()}/? bytes' in line for line in lines) is visible
+    assert any('Extracting database archive' in line and '2/2' in line for line in lines) is visible
+    assert any('Parsing database files' in line and '2/2' in line for line in lines) is visible
+
+
+def test_worker_collection(lr_config: Path, tmp_path: Path) -> None:
+    '''Scan workers MUST load the parsed libretro database, or the databases in the given directory.'''
+    module = import_module('frit.frontend.cli.lr.report')
+    root = tmp_path / 'lr_db'
+    root.mkdir()
+    (root / 'First.rdb').write_bytes(_make_rdb(({'name': 'First', 'crc': bytes(4)},)))
+    # Listing the databases loads the database plugins with the configuration.
+    assert CliRunner().invoke(CLI, ('-c', str(lr_config), 'db', 'list')).exit_code == 0
+    database_plugin('libretro').populate()
+    module._worker_collection.cache_clear()
+    try:
+        parsed = module._worker_collection((None, (), 1, tmp_path / 'cache', 0))
+        assert [db.name for db in parsed] == ['First']
+        module._worker_collection.cache_clear()
+        scanned = module._worker_collection((root, (), 1, tmp_path / 'cache', 10))
+        assert [db.name for db in scanned] == ['First']
+    finally:
+        module._worker_collection.cache_clear()

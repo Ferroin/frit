@@ -306,26 +306,17 @@ def lr_lookup(
     path: Path,
     filename: str,
     options: ROMOptions,
-    local_db: Path,
+    caches: tuple[Path, ...],
     mem_entries: int,
-    disk_cache: tuple[Path, int],
 ) -> dict[str, Any]:
-    '''Look up a ROM in the configured local libretro database.'''
-    from frit.core.dat.diskcache import DiskCache
-    from frit.core.dat.libretro import load_database
+    '''Look up a ROM in the parsed libretro database, given as the headers of its frit DAT caches.'''
+    from frit.core.dat.collection import DatabaseCollection
+    from frit.core.dat.formats.frit_cache import DATCache
 
     try:
-        collection = load_database(
-            local_db=local_db,
-            skip_container_formats=options[2],
-            mem_entries=mem_entries,
-            disk_cache=DiskCache(disk_cache[0], max_entries=disk_cache[1]),
-        )
+        collection = DatabaseCollection(DATCache(cache, mem_entries=mem_entries) for cache in caches)
     except (FRITException, OSError, ValueError) as error:
-        raise ToolError(f'Could not load the local libretro database (libretro.local-db): {error}') from error
-
-    if not collection:
-        raise ToolError('No usable local libretro database found. Set libretro.local-db to a directory containing libretro RDB files.')
+        raise ToolError(f'Could not load the libretro database: {error}') from error
 
     with _rom(roms, path, filename, options) as rom:
         try:
@@ -336,7 +327,7 @@ def lr_lookup(
     return {'result': {
         'matched': bool(matches),
         'matches': [match.serializable_info for match in matches],
-        'errors': [error.serializable_info for error in collection.errors],
+        'errors': [],
     }}
 
 
@@ -360,6 +351,7 @@ def ra_lookup(
     source: str | None,
     api_key: str | None,
     console: int | None = None,
+    base_url: str | None = None,
 ) -> dict[str, Any]:
     '''Look up a ROM in RetroAchievements.'''
     from frit.core.dat.retroachievements.lookup import lookup
@@ -371,11 +363,11 @@ def ra_lookup(
                 local_db.is_dir() and any(p.name.isdecimal() and (p / INDEX).is_file() for p in local_db.iterdir())
             ):
                 raise ToolError(
-                    'No local RetroAchievements database or web API key is available. '
-                    'Populate retroachievements.local-db with frit ra offline, or set retroachievements.api-key '
-                    'or pass api_key to ra_lookup for remote access.',
+                    'No local RetroAchievements database or web API key is available. Fetch the database with the '
+                    'db_update tool, or set the api_key option of the retroachievements database plugin or pass api_key '
+                    'to ra_lookup for remote access.',
                 )
-            matches = lookup(rom, local_db=local_db, source=source, api_key=api_key, console=console)
+            matches = lookup(rom, local_db=local_db, source=source, api_key=api_key, console=console, base_url=base_url)
         except (FRITException, OSError, ValueError) as error:
             raise ToolError(str(error)) from error
 

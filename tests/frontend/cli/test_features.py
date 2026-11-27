@@ -3,7 +3,7 @@
 
 '''Tests for the features CLI command.'''
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 lazy import json
 
 import pytest
@@ -20,14 +20,19 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
+_CREDENTIAL: Final = 'fake-' * 3
+
+
 def test_features_remedies(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''Expose relevant remedies only, including plugin options omitted from effective configuration.'''
     config = tmp_path / 'config.json'
     config.write_text(json.dumps({
         'version': 0,
-        'libretro': {'local-db': 'lr'},
-        'retroachievements': {'local-db': 'ra', 'api-key': 'fake-credential'},
-        'plugins': {'frit.core.formats': {'nintendo_wii': {'wii_common_key': None}}},
+        'state-dir': str(tmp_path / 'state'),
+        'plugins': {
+            'frit.core.formats': {'nintendo_wii': {'wii_common_key': None}},
+            'frit.core.dat.databases': {'retroachievements': {'api_key': _CREDENTIAL}},
+        },
     }))
 
     def unavailable(name: str) -> None:
@@ -43,15 +48,15 @@ def test_features_remedies(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
     finally:
         manager.shutdown()
     assert result.exit_code == 0, result.exception
-    assert 'fake-credential' not in result.stdout
+    assert _CREDENTIAL not in result.stdout
     report = json.loads(result.stdout)
     remedies = report['remedies']
     assert report['hashes'] == list(HASH_SELECTORS)
     assert not any(key.startswith('hashes.') for key in remedies)
     assert 'frit-core[7z]' in remedies['native.7z']
     assert 'frit-core[lha]' in remedies['native.lha']
-    assert 'frit lr fetch' in remedies['dat.libretro_local']
-    assert 'frit ra offline' in remedies['dat.retroachievements_local']
+    assert 'frit db update libretro' in remedies['dat.libretro_local']
+    assert 'frit db update retroachievements' in remedies['dat.retroachievements_local']
     assert 'dat.retroachievements_web_api' not in remedies
     assert 'plugins.frit.core.formats.nintendo_wii.wii_common_key' not in remedies
     assert 'wii_korean_common_key' in remedies['plugins.frit.core.formats.nintendo_wii.wii_korean_common_key']

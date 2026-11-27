@@ -52,6 +52,8 @@ _DAT_TOOL_NAMES: Final = frozenset({
     'dat_match',
     'lr_lookup',
     'ra_lookup',
+    'db_list',
+    'db_update',
 })
 
 _ALL_TOOL_NAMES: Final = _CORE_TOOL_NAMES | _DAT_TOOL_NAMES
@@ -95,7 +97,7 @@ def test_server_call_tool() -> None:
     anyio.run(_test)
 
 
-def test_features_tool(tmp_path: Path) -> None:
+def test_features_tool(tmp_path: Path, database_manager: object) -> None:
     '''Report current configuration, including after a reload, without exposing the key or CLI remedies.'''
     config_file = tmp_path / 'config.yaml'
     config_file.write_text('version: 0\n')
@@ -115,7 +117,9 @@ def test_features_tool(tmp_path: Path) -> None:
 
     async def _test() -> None:
         assert await _report() is False
-        config_file.write_text('version: 0\nretroachievements:\n  api-key: fake-credential\n')
+        config_file.write_text(
+            'version: 0\nplugins:\n  frit.core.dat.databases:\n    retroachievements:\n      api_key: fake-credential\n',
+        )
         assert await controller.reload()
         assert await _report() is True
 

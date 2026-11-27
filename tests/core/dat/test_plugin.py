@@ -3,6 +3,7 @@
 
 '''Tests for frit.core.dat.plugin.'''
 
+import gc
 import json
 import os
 import sys
@@ -83,6 +84,10 @@ class _TestDatabase(
 
     def _discover(self: Self) -> tuple[Path, ...]:
         return tuple(path for path in self.discover_paths if path.exists())
+
+
+def _generations(plugin: _TestDatabase) -> list[Path]:
+    return [p for p in plugin.parsed_path.iterdir() if p.is_dir()]
 
 
 def _state(plugin: _TestDatabase) -> tuple[bool, bool, bool, bool]:
@@ -196,8 +201,9 @@ def test_fetch_and_populate(plugin: _TestDatabase) -> None:
     assert sorted(db.name for db in collection) == ['A', 'B']
 
     assert not plugin.populate().updated
-    assert plugin.populate(force=True).updated
     assert plugin.collection is collection
+    assert plugin.populate(force=True).updated
+    assert plugin.collection is not collection
 
 
 def test_needs_update_after_change(plugin: _TestDatabase) -> None:
@@ -213,23 +219,36 @@ def test_needs_update_after_change(plugin: _TestDatabase) -> None:
     assert plugin.needs_update
 
     plugin.populate()
-    generations = [p for p in plugin.parsed_path.iterdir() if p.is_dir()]
     # The first collection still reads its generation, so it is kept.
-    assert len(generations) == 2
+    assert len(_generations(plugin)) == 2
     assert sum(len(db) for db in first) == 2
 
-    plugin.plugin_unload()
     second = plugin.collection
     assert second is not None and second is not first
     assert sum(len(db) for db in second) == 3
 
+    del first
+    gc.collect()
     (plugin.fetch_path / 'b.testdb').unlink()
     assert plugin.needs_update
     plugin.populate()
-    plugin.plugin_unload()
-    assert len([p for p in plugin.parsed_path.iterdir() if p.is_dir()]) == 2
+    assert len(_generations(plugin)) == 2
     assert [db.name for db in plugin.collection or ()] == ['A']
-    assert len([p for p in plugin.parsed_path.iterdir() if p.is_dir()]) == 2
+
+    # The collection cached by the plugin keeps its generation until the next populate replaces it.
+    del second
+    gc.collect()
+    plugin.populate(force=True)
+    assert len(_generations(plugin)) == 2
+    gc.collect()
+    plugin.populate(force=True)
+    assert len(_generations(plugin)) == 1
+
+    assert plugin.collection is not None
+    plugin.plugin_unload()
+    gc.collect()
+    plugin.populate(force=True)
+    assert len(_generations(plugin)) == 1
 
 
 def test_discover(plugin: _TestDatabase, tmp_path: Path) -> None:
@@ -439,3 +458,18 @@ def test_cleanup_keeps_undeletable_generation(plugin: _TestDatabase, monkeypatch
     generations = [p for p in plugin.parsed_path.iterdir() if p.is_dir()]
     assert len(generations) == 2
     assert all((plugin.parsed_path / f'{p.name}.lock').exists() for p in generations)
+
+
+def test_status(plugin: _TestDatabase, tmp_path: Path) -> None:
+    '''The status MUST describe the database and its local copy, and report errors instead of the state.'''
+    info = {'description': 'A test database', 'format': 'frit-test-db', 'homepage': 'https://example.invalid/', 'remote': False}
+    assert plugin.status() == {**info, 'fetched': False, 'populated': False, 'needs_update': False}
+
+    plugin.fetch()
+    assert plugin.status(paths=True) == {
+        **info, 'fetched': True, 'populated': False, 'needs_update': True,
+        'fetch_path': str(plugin.fetch_path), 'parsed_path': str(plugin.parsed_path), 'sources': [str(plugin.fetch_path)],
+    }
+
+    unconfigured = _TestDatabase(DatabasePluginConfig())
+    assert unconfigured.status(paths=True) == {**info, 'error': 'No state directory is configured for the test-db database.'}

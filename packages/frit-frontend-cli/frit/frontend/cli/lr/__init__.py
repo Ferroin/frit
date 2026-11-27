@@ -16,7 +16,7 @@ LR: Final = Group(
     callback=lambda x: None,
     lazy_commands=frozendict({
         'crc': 'frit.frontend.cli.rom.info.lrid',
-        'fetch': 'frit.frontend.cli.lr.fetch.fetch',
+        'fetch': 'frit.frontend.cli.db.update.lr_fetch',
         'lookup': 'frit.frontend.cli.lr.lookup.lookup',
         'report': 'frit.frontend.cli.lr.report.report',
     }),

@@ -4,16 +4,15 @@
 '''Tests for frit.core.dat.databases.retroachievements.'''
 
 from contextlib import contextmanager
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, Final, cast
 
 import pytest
 
 from frit.core.dat.databases import FRIT_PLUGINS, retroachievements as dbra
-from frit.core.dat.databases.retroachievements import RetroAchievementsDatabase, RetroAchievementsDatabaseConfig
+from frit.core.dat.databases.retroachievements import RetroAchievementsDatabaseConfig, RetroAchievementsDatabasePlugin, RetroAchievementsFetchOptions
 from frit.core.dat.plugin import DatabaseConfigError, FetchOptions, ProgressUnit
 from frit.core.dat.retroachievements.api import Console, Game, GameHash, RetroAchievementsClient
 from frit.core.dat.retroachievements.database import RetroAchievementsLive
-from frit.core.dat.retroachievements.lookup import shared_limiter
 from frit.core.dat.retroachievements.snapshot import Snapshot, write_snapshot
 
 if TYPE_CHECKING:
@@ -21,8 +20,9 @@ if TYPE_CHECKING:
     from pathlib import Path
     from typing import Self
 
-_MD5 = '0' * 31 + '1'
-_KEY = 'k' * 4
+_MD5: Final = '0' * 31 + '1'
+_KEY: Final = 'k' * 4
+_OTHER_KEY: Final = 'o' * 4
 
 
 class _Step:
@@ -40,16 +40,16 @@ class _Step:
         self.updates.append((completed, total))
 
 
-def _plugin(tmp_path: Path, **options: object) -> RetroAchievementsDatabase:
-    return RetroAchievementsDatabase(RetroAchievementsDatabaseConfig(state_dir=tmp_path / 'state', **cast('dict[str, Any]', options)))
+def _plugin(tmp_path: Path, **options: object) -> RetroAchievementsDatabasePlugin:
+    return RetroAchievementsDatabasePlugin(RetroAchievementsDatabaseConfig(state_dir=tmp_path / 'state', **cast('dict[str, Any]', options)))
 
 
 def test_registered() -> None:
     '''The plugin MUST be provided by the built-in database module, with remote access.'''
-    assert FRIT_PLUGINS['retroachievements'] is RetroAchievementsDatabase
-    info = RetroAchievementsDatabase.DB_INFO
+    assert FRIT_PLUGINS['retroachievements'] is RetroAchievementsDatabasePlugin
+    info = RetroAchievementsDatabasePlugin.DB_INFO
     assert (info.db_id, info.dat_format, info.remote) == ('retroachievements', 'frit-ra-json', True)
-    assert set(RetroAchievementsDatabase.META.config_requirements) == {'api_key'}
+    assert set(RetroAchievementsDatabasePlugin.META.config_requirements) == {'api_key'}
 
 
 @pytest.mark.parametrize('options', [
@@ -89,29 +89,24 @@ def test_client_requires_key(tmp_path: Path) -> None:
 
 
 def test_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    '''Clients MUST use the configured key and base URL, and the shared lookup limiter by default.'''
-    bases: list[str] = []
-    limiters: list[object] = []
+    '''Clients MUST use the configured or given key, the configured base URL, and the shared lookup limiter by default.'''
+    calls: list[tuple[str | None, dict[str, object]]] = []
 
-    def transport(timeout: float, *, base_url: str) -> object:
-        bases.append(base_url)
-        return lambda path, headers: b''
+    def make(api_key: str | None, **kwargs: object) -> object:
+        calls.append((api_key, kwargs))
+        return 'client'
 
-    monkeypatch.setattr(dbra, '_https_transport', transport)
-    def with_limiter(self: RetroAchievementsClient, limiter: object) -> RetroAchievementsClient:
-        limiters.append(limiter)
-        return self
-
-    monkeypatch.setattr(RetroAchievementsClient, 'with_limiter', with_limiter)
-
-    _plugin(tmp_path, api_key=_KEY, source_url='https://ra.invalid/').client()
-    _plugin(tmp_path, api_key=_KEY).client(shared_limit=False)
-    assert bases == ['https://ra.invalid']
-    assert limiters == [shared_limiter()]
+    monkeypatch.setattr(dbra, 'client', make)
+    assert _plugin(tmp_path, api_key=_KEY, source_url='https://ra.invalid/').client() == 'client'
+    _plugin(tmp_path, api_key=_KEY).client(api_key=_OTHER_KEY, shared_limit=False, connection_retries=2)
+    assert calls == [
+        (_KEY, {'shared_limit': True, 'connection_retries': 0, 'base_url': 'https://ra.invalid/'}),
+        (_OTHER_KEY, {'shared_limit': False, 'connection_retries': 2, 'base_url': None}),
+    ]
 
 
 def test_fetch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    '''Fetching MUST dump every console with hash details within the configured limits, reporting a step per console.'''
+    '''Fetching MUST dump every selected console with hash details within the configured limits, reporting a step per console.'''
     calls: list[dict[str, object]] = []
     first, second = Console(id=1, name='One\n'), Console(id=2, name='Two')
 
@@ -143,9 +138,10 @@ def test_fetch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     plugin = _plugin(tmp_path, api_key=_KEY, max_outstanding_requests=2, requests_per_second=1.5)
     plugin.fetch(progress, FetchOptions(connection_retries=3))
     plugin.fetch()
+    plugin.fetch(options=RetroAchievementsFetchOptions(console_ranges=(range(1, 2),)))
 
-    expected = {'root': plugin.fetch_path, 'hash_details': True, 'rate': 1.5, 'concurrency': 2}
-    assert calls == [expected, expected]
+    expected = {'root': plugin.fetch_path, 'console_ranges': None, 'hash_details': True, 'rate': 1.5, 'concurrency': 2}
+    assert calls == [expected, expected, {**expected, 'console_ranges': (range(1, 2),)}]
     assert [(step.label, step.updates, step.closed) for step in steps] == [
         ('Consoles', [(0, 2), (1, 2), (2, 2)], True),
         ('One ', [(0, None), (1, 2)], True),
@@ -177,3 +173,19 @@ def test_populate_and_remote(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     monkeypatch.setattr(RetroAchievementsLive, 'collection', classmethod(live))
     assert plugin.remote_collection is collection
     assert len(clients) == 1
+
+
+def test_discover(tmp_path: Path) -> None:
+    '''The first discover path holding a console snapshot MUST be used, and none are searched by default.'''
+    empty, other, snapshots = tmp_path / 'empty', tmp_path / 'other', tmp_path / 'snapshots'
+    (other / 'name').mkdir(parents=True)
+    (other / 'name' / 'index.json').write_text('{}')
+    (other / '12').mkdir()
+    (snapshots / '11').mkdir(parents=True)
+    (snapshots / '11' / 'index.json').write_text('{}')
+    empty.mkdir()
+
+    assert _plugin(tmp_path).discover_paths == ()
+    plugin = _plugin(tmp_path, discover_paths=(tmp_path / 'missing', empty, other, snapshots))
+    assert plugin.sources() == (snapshots,)
+    assert plugin.snapshot_path == snapshots

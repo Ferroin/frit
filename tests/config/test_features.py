@@ -4,7 +4,7 @@
 '''Tests for optional feature reporting.'''
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final, cast
 lazy import sys
 
 lazy from types import ModuleType, SimpleNamespace
@@ -15,6 +15,7 @@ from frit.core.plugin import FritPlugin
 from tests.helpers import requires_native
 lazy from frit.config import Config
 lazy from frit.config.features import feature_report
+lazy from frit.config.plugins import load_plugin_modules
 lazy from frit.core import features as native
 lazy from frit.core.plugin import PLUGIN_API_VERSION, PluginManager
 lazy from frit.core.rom.hash import HASH_SELECTORS
@@ -22,6 +23,9 @@ lazy from frit.core.rom.hash import HASH_SELECTORS
 if TYPE_CHECKING:
     from pathlib import Path
     from typing import Self
+
+
+_CREDENTIAL: Final = 'fake-' * 3
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
@@ -102,9 +106,20 @@ def test_hashes_missing_optional() -> None:
     assert feature_report(Config(version=0))['hashes'] == tuple(x for x in HASH_SELECTORS if x not in ('blake3', 'xxh3_64', 'xxh3_128'))
 
 
+def _dat_report(options: dict[str, object]) -> object:
+    config = Config.model_validate(options)
+    manager = PluginManager()
+    try:
+        load_plugin_modules(config, manager)
+        with manager.activate():
+            return feature_report(config)['dat']
+    finally:
+        manager.shutdown()
+
+
 @pytest.mark.parametrize('source', ('unset', 'missing', 'file', 'directory'))
 def test_dat_status(tmp_path: Path, source: str) -> None:
-    '''Report source configuration independently of readable local data and API credentials.'''
+    '''Report source configuration independently of local database copies and API credentials.'''
     dats = tmp_path / 'dats'
     libretro = tmp_path / 'libretro'
     ra = tmp_path / 'ra'
@@ -113,9 +128,11 @@ def test_dat_status(tmp_path: Path, source: str) -> None:
     (ra / '1').mkdir(parents=True)
     (ra / 'named').mkdir()
     (ra / 'named' / 'index.json').touch()
-    options: dict[str, object] = {
-        'version': 0, 'libretro': {'local-db': libretro}, 'retroachievements': {'local-db': ra},
+    databases: dict[str, dict[str, object]] = {
+        'libretro': {'discover_paths': [str(libretro)]},
+        'retroachievements': {'discover_paths': [str(ra)]},
     }
+    options: dict[str, object] = {'version': 0, 'state-dir': str(tmp_path / 'state'), 'plugins': {'frit.core.dat.databases': databases}}
     if source != 'unset':
         options['dats'] = dats
     if source == 'file':
@@ -123,8 +140,7 @@ def test_dat_status(tmp_path: Path, source: str) -> None:
     if source == 'directory':
         dats.mkdir()
 
-    report = feature_report(Config.model_validate(options))['dat']
-    assert report == {
+    assert _dat_report(options) == {
         'default_source_configured': source != 'unset',
         'default_source_available': source in ('file', 'directory'),
         'libretro_local': False,
@@ -135,11 +151,21 @@ def test_dat_status(tmp_path: Path, source: str) -> None:
 
     (libretro / 'nested' / 'system.RDB').touch()
     (ra / '1' / 'index.json').touch()
-    options['retroachievements'] = {'local-db': ra, 'api-key': 'fake-credential'}
-    report = feature_report(Config.model_validate(options))['dat']
+    databases['retroachievements']['api_key'] = _CREDENTIAL
+    report = cast('dict[str, bool]', _dat_report(options))
     assert report['libretro_local']
     assert report['retroachievements_local']
     assert report['retroachievements_web_api']
+
+
+def test_dat_status_without_databases(tmp_path: Path) -> None:
+    '''Disabled database plugins, and databases whose state cannot be read, MUST be reported as unavailable.'''
+    report = cast('dict[str, bool]', _dat_report({'version': 0, 'plugins': {'frit.core.dat.databases': {
+        'libretro': {'state_dir': None}, 'retroachievements': False,
+    }}}))
+    assert not report['libretro_local']
+    assert not report['retroachievements_local']
+    assert not report['retroachievements_web_api']
 
 
 def test_plugin_requirements(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -157,16 +183,16 @@ def test_plugin_requirements(monkeypatch: pytest.MonkeyPatch) -> None:
         manager.load_plugin_module(mod.__name__, {'feature': {'endpoint': None}}, ('disabled',))
         with manager.activate():
             report = feature_report(Config(version=0))
-        assert report['plugins'] == {mod.__name__: {'feature': {
+        assert report['plugins'][mod.__name__] == {'feature': {
             'name': 'Feature test',
             'state': 'unloaded',
             'config_requirements': {
                 'endpoint': {'description': 'Remote lookup.', 'specified': True},
                 'token': {'description': 'Authentication.', 'specified': False},
             },
-        }}}
+        }}
         manager.unload_plugin(mod.__name__, 'feature')
         with manager.activate():
-            assert feature_report(Config(version=0))['plugins'] == {}
+            assert mod.__name__ not in feature_report(Config(version=0))['plugins']
     finally:
         manager.shutdown()

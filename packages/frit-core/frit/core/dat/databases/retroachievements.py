@@ -10,21 +10,21 @@ from typing import TYPE_CHECKING
 lazy from contextlib import ExitStack
 lazy from threading import Lock
 
-from frit.core.dat.plugin import DatabaseConfigError, DatabasePlugin, DatabasePluginConfig
+from frit.core.dat.plugin import DatabaseConfigError, DatabasePlugin, DatabasePluginConfig, FetchOptions
 from frit.core.dat.retroachievements.api import MAX_REQUEST_RATE
 lazy from frit.core.dat.plugin import ProgressUnit
-lazy from frit.core.dat.retroachievements.api import DEFAULT_TIMEOUT, RetroAchievementsClient, _https_transport
+lazy from frit.core.dat.retroachievements.api import RetroAchievementsClient
 lazy from frit.core.dat.retroachievements.database import RetroAchievementsLive
-lazy from frit.core.dat.retroachievements.lookup import shared_limiter
-lazy from frit.core.dat.retroachievements.snapshot import prepare_dump
+lazy from frit.core.dat.retroachievements.lookup import client
+lazy from frit.core.dat.retroachievements.snapshot import INDEX, prepare_dump
 
 if TYPE_CHECKING:
     from pathlib import Path
     from typing import Final, Self
 
     from frit.core.dat.collection import DatabaseCollection
-    from frit.core.dat.plugin import FetchOptions, FetchProgress, ProgressStep
-    from frit.core.dat.retroachievements.api import Console
+    from frit.core.dat.plugin import FetchProgress, ProgressStep
+    from frit.core.dat.retroachievements.api import Console, RetroAchievementsClient
 
 API_KEY_URL: Final = 'https://retroachievements.org/settings?tab=applications'
 '''Where users can obtain a RetroAchievements web API key.'''
@@ -67,6 +67,17 @@ class RetroAchievementsDatabaseConfig(DatabasePluginConfig):
         object.__setattr__(self, 'requests_per_second', float(rate))
 
 
+@dataclass(kw_only=True, frozen=True, slots=True)
+class RetroAchievementsFetchOptions(FetchOptions):
+    '''Options for fetching the RetroAchievements database.'''
+    console_ranges: tuple[range, ...] | None = None
+    '''If given, only consoles whose IDs are in one of these ranges are fetched.'''
+
+
+def _has_snapshot(path: Path) -> bool:
+    return path.is_dir() and any(child.name.isdecimal() and (child / INDEX).is_file() for child in path.iterdir())
+
+
 class _DumpObserver:
     '''Reports the progress of a dump as one step for the consoles and one step for the games of each console being dumped.'''
     __slots__ = ('__active', '__consoles', '__lock', '__progress', '__stack')
@@ -102,7 +113,7 @@ class _DumpObserver:
             active[1].update(handled, total)
 
 
-class RetroAchievementsDatabase(
+class RetroAchievementsDatabasePlugin(
     DatabasePlugin[RetroAchievementsDatabaseConfig],
     name='RetroAchievements database',
     config=RetroAchievementsDatabaseConfig,
@@ -120,25 +131,24 @@ class RetroAchievementsDatabase(
        Fetching dumps every game system from the web API as snapshots, as
        described for frit.core.dat.retroachievements.snapshot.prepare_dump(),
        including the details of every hash. An interrupted fetch resumes
-       where it stopped. `remote_collection` reads the games from the web
+       where it stopped. Before it is fetched, the first of
+       `discover_paths` that holds console snapshots is used; there are
+       none by default. With RetroAchievementsFetchOptions, only the
+       consoles in its `console_ranges` are fetched. `remote_collection` reads the games from the web
        API as they are needed. Both require `api_key`.'''
     __slots__ = ()
 
-    def client(self: Self, *, shared_limit: bool = True, connection_retries: int = 0) -> RetroAchievementsClient:
-        '''Return a web API client using the configured key and URL.
+    def client(self: Self, *, api_key: str | None = None, shared_limit: bool = True, connection_retries: int = 0) -> RetroAchievementsClient:
+        '''Return a web API client using `api_key`, or the configured key if it is None, and the configured URL.
 
            Requests share the rate limit used for lookups unless `shared_limit` is False.
-           Raises DatabaseConfigError if no API key is configured.'''
-        api_key = self.config.api_key
-
-        if not api_key:
-            raise DatabaseConfigError(f'A RetroAchievements web API key is required. Obtain one from {API_KEY_URL} and set the api_key '
-                                      'option of the retroachievements database plugin.')
-
-        url = self.source_url
-        transport = None if url is None else _https_transport(DEFAULT_TIMEOUT, base_url=url.rstrip('/'))
-        remote = RetroAchievementsClient(api_key, transport=transport, connection_retries=connection_retries)
-        return remote.with_limiter(shared_limiter()) if shared_limit else remote
+           Raises DatabaseConfigError if there is no API key.'''
+        try:
+            return client(
+                api_key or self.config.api_key, shared_limit=shared_limit, connection_retries=connection_retries, base_url=self.source_url,
+            )
+        except ValueError as exc:
+            raise DatabaseConfigError(str(exc)) from exc
 
     @property
     def snapshot_path(self: Self) -> Path:
@@ -146,13 +156,19 @@ class RetroAchievementsDatabase(
         sources = self.sources()
         return sources[0] if sources else self.fetch_path
 
+    def _discover(self: Self) -> tuple[Path, ...]:
+        '''Return the first of `discover_paths` holding a console snapshot, which is none by default.'''
+        return next(((path,) for path in self.discover_paths if _has_snapshot(path)), ())
+
     def _fetch(self: Self, target: Path, progress: FetchProgress | None, options: FetchOptions, /) -> None:
         remote = self.client(shared_limit=False, connection_retries=options.connection_retries)
+
+        console_ranges = options.console_ranges if isinstance(options, RetroAchievementsFetchOptions) else None
 
         with ExitStack() as stack:
             observer = None if progress is None else _DumpObserver(progress, stack)
             prepare_dump(
-                remote, target, hash_details=True, rate=self.config.requests_per_second,
+                remote, target, console_ranges=console_ranges, hash_details=True, rate=self.config.requests_per_second,
                 concurrency=self.config.max_outstanding_requests, observer=observer,
             )
 
@@ -162,6 +178,7 @@ class RetroAchievementsDatabase(
 
 __all__: Final = (
     'API_KEY_URL',
-    'RetroAchievementsDatabase',
+    'RetroAchievementsDatabasePlugin',
     'RetroAchievementsDatabaseConfig',
+    'RetroAchievementsFetchOptions',
 )

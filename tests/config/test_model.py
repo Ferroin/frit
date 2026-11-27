@@ -449,97 +449,11 @@ def test_max_threads_removed() -> None:
         Config.model_validate({'version': 0, 'max-threads': 2})
 
 
-@pytest.mark.parametrize('path', ('ra_db', '/tmp/frit-ra-db'))
-def test_retroachievements(path: str, tmp_path: Path) -> None:
-    '''RA configuration MUST resolve paths, preserve aliases, and hide keys in repr.'''
-    config = Config.model_validate(
-        {'version': 0, 'retroachievements': {'api-key': 'synthetic-key', 'local-db': path,
-                                            'max-outstanding-requests': 2, 'requests-per-second': 5.5}},
-        context={BASE_DIR_KEY: tmp_path},
-    )
-    assert config.retroachievements.local_db == tmp_path / path
-    assert config.retroachievements.api_key == 'synthetic-key'  # pragma: allowlist secret
-    assert config.retroachievements.max_outstanding_requests == 2
-    assert config.retroachievements.requests_per_second == 5.5
-    assert 'synthetic-key' not in repr(config)
-    dumped = config.model_dump(mode='json')
-    assert dumped['retroachievements']['api-key'] == 'synthetic-key'
-    assert Config.model_validate(dumped) == config
-
-
-@pytest.mark.parametrize(('key', 'value'), (
-    ('max-outstanding-requests', 0), ('max-outstanding-requests', True), ('max-outstanding-requests', 1.5),
-    ('requests-per-second', 0), ('requests-per-second', 65), ('requests-per-second', float('nan')),
-))
-def test_retroachievements_invalid_limits(key: str, value: object) -> None:
-    '''RA configuration MUST reject invalid outstanding request counts and rates.'''
-    with pytest.raises(ValidationError):
-        Config.model_validate({'version': 0, 'retroachievements': {key: value}})
-
-
-def test_ra_default_state(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    '''The default RA database MUST be beneath the platformdirs user state directory.'''
-    import platformdirs
-    monkeypatch.setattr(platformdirs, 'user_state_path', lambda *args: tmp_path)
-    assert Config(version=0).retroachievements.local_db == tmp_path / 'ra_db'
-
-
-@pytest.mark.parametrize('path', ('lr_db', '/tmp/frit-lr-db'))
-def test_libretro(path: str, tmp_path: Path) -> None:
-    '''Libretro configuration MUST resolve paths and preserve aliases.'''
-    config = Config.model_validate(
-        {'version': 0, 'libretro': {'local-db': path, 'db-source': 'https://example.com/db.zip'}},
-        context={BASE_DIR_KEY: tmp_path},
-    )
-    assert config.libretro.local_db == tmp_path / path
-    assert config.libretro.db_source == 'https://example.com/db.zip'
-    dumped = config.model_dump(mode='json')
-    assert dumped['libretro']['db-source'] == 'https://example.com/db.zip'
-    assert Config.model_validate(dumped) == config
-
-
-def test_libretro_default_fallback(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    '''The default libretro database MUST fall back to lr_db in the user state directory.'''
-    import sys
-
-    import platformdirs
-
-    home = tmp_path / 'home'
-    state = tmp_path / 'state'
-    monkeypatch.setattr(sys, 'platform', 'linux')
-    monkeypatch.setattr(Path, 'home', lambda: home)
-    monkeypatch.setattr(platformdirs, 'user_config_path', lambda *args, **kwargs: tmp_path / 'config' / args[0])
-    monkeypatch.setattr(platformdirs, 'user_state_path', lambda *args, **kwargs: state)
-    config = Config(version=0)
-    assert config.libretro.local_db == state / 'lr_db'
-    assert config.libretro.db_source == 'https://buildbot.libretro.com/assets/frontend/database-rdb.zip'
-
-
-@pytest.mark.parametrize(('platform', 'rel_path'), (
-    ('linux', ('config', 'retroarch', 'database', 'rdb')),
-    ('linux', ('home', '.var', 'app', 'org.libretro.RetroArch', 'config', 'retroarch', 'database', 'rdb')),
-    ('darwin', ('home', 'Library', 'Application Support', 'RetroArch', 'database', 'rdb')),
-    ('win32', ('config', 'RetroArch', 'database', 'rdb')),
-))
-def test_libretro_autodetect(
-    platform: str,
-    rel_path: tuple[str, ...],
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-) -> None:
-    '''The default libretro database MUST autodetect existing RetroArch directories.'''
-    import sys
-
-    import platformdirs
-
-    home = tmp_path / 'home'
-    target = tmp_path.joinpath(*rel_path)
-    target.mkdir(parents=True)
-    monkeypatch.setattr(sys, 'platform', platform)
-    monkeypatch.setattr(Path, 'home', lambda: home)
-    monkeypatch.setattr(platformdirs, 'user_config_path', lambda *args, **kwargs: tmp_path / 'config' / args[0])
-    monkeypatch.setattr(platformdirs, 'user_state_path', lambda *args, **kwargs: tmp_path / 'state')
-    assert Config(version=0).libretro.local_db == target
+@pytest.mark.parametrize(('section', 'plugin'), (('libretro', '`libretro` plugin'), ('retroachievements', '`retroachievements` plugin')))
+def test_removed_sections(section: str, plugin: str) -> None:
+    '''The removed database sections MUST be rejected with an error naming the plugin that replaces them.'''
+    with pytest.raises(ValidationError, match=f'The `{section}` section has been removed.*{plugin} of `frit.core.dat.databases`'):
+        Config.model_validate({'version': 0, section: {}})
 
 
 def test_cache_defaults(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

@@ -13,12 +13,11 @@ import re
 
 from typing import TYPE_CHECKING, Any, Literal, cast
 lazy import os
-lazy import sys
 
 lazy from decimal import Decimal
 lazy from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictFloat, StrictInt, ValidationInfo, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictFloat, StrictInt, ValidationInfo, field_validator, model_validator
 lazy import platformdirs
 
 from frit.core.file import DEFAULT_CHANGE_CHECK_INTERVAL
@@ -54,8 +53,18 @@ DAT_DISK_ENTRIES: Final = 1000
 #: Default for `DatCacheConfig.mem_entries`.
 DAT_MEM_ENTRIES: Final = 16
 
-#: Default source URL for downloading libretro database files, matching RetroArch.
-LIBRETRO_DB_SOURCE: Final = 'https://buildbot.libretro.com/assets/frontend/database-rdb.zip'
+#: Top-level sections that have been removed, and where their options went, for the error raised when one is given.
+_REMOVED_SECTIONS: Final = frozendict({
+    'libretro': (
+        'configure the libretro database with the `libretro` plugin of `frit.core.dat.databases` in the `plugins` section, '
+        'where `source_url` replaces `db-source` and `discover_paths` replaces `local-db`.'
+    ),
+    'retroachievements': (
+        'configure the RetroAchievements database with the `retroachievements` plugin of `frit.core.dat.databases` in the '
+        '`plugins` section, which accepts `api_key`, `max_outstanding_requests`, `requests_per_second`, and `discover_paths` '
+        'in place of `local-db`.'
+    ),
+})
 
 #: Description of the values accepted by byte size options, shared by their descriptions.
 _SIZE_DESCRIPTION: Final = 'A byte count or a size string such as `64MiB`'
@@ -391,82 +400,6 @@ class CliConfig(_Model):
     ))
 
 
-class RetroAchievementsConfig(_Model):
-    '''RetroAchievements API credentials, offline database storage, and snapshot request limits.'''
-
-    api_key: str | None = Field(default=None, alias='api-key', repr=False, description=(
-        'RetroAchievements web API key used for remote lookups and offline dumping, or `null` for none. Obtain one from '
-        'https://retroachievements.org/settings?tab=applications. The CLI `--api-key` option overrides it.'
-    ))
-    local_db: Path = Field(
-        default_factory=lambda: platformdirs.user_state_path('frit', None) / 'ra_db',
-        alias='local-db',
-        description=(
-            'Directory holding the offline RetroAchievements database, by default `ra_db` in the user state directory of '
-            'FRIT. Relative paths are relative to the directory of the configuration file.'
-        ),
-    )
-    max_outstanding_requests: StrictInt = Field(default=4, ge=1, alias='max-outstanding-requests', description=(
-        'Maximum number of RetroAchievements API requests that may be outstanding at once while dumping the offline '
-        'database. Must be at least 1.'
-    ))
-    requests_per_second: StrictFloat = Field(default=4.0, gt=0, le=64, alias='requests-per-second', description=(
-        'Maximum number of RetroAchievements API requests started per second while dumping the offline database. Must be '
-        'greater than 0 and at most 64.'
-    ))
-
-    @field_validator('local_db', mode='after')
-    @classmethod
-    def _resolve_local_db(cls: type[RetroAchievementsConfig], value: Path, info: ValidationInfo) -> Path:
-        base_dir = info.context.get(BASE_DIR_KEY) if isinstance(info.context, dict) else None
-        return value if base_dir is None else Path(base_dir) / value
-
-
-def _retroarch_db_candidates() -> tuple[Path, ...]:
-    '''Return candidate RetroArch libretro database directories for the current platform.'''
-    if sys.platform == 'win32':
-        return (
-            platformdirs.user_config_path('RetroArch', None, roaming=True) / 'database' / 'rdb',
-            Path('C:/RetroArch-Win64/database/rdb'),
-        )
-    if sys.platform == 'darwin':
-        return (
-            Path.home() / 'Library' / 'Application Support' / 'RetroArch' / 'database' / 'rdb',
-        )
-    return (
-        platformdirs.user_config_path('retroarch', None) / 'database' / 'rdb',
-        Path.home() / '.var' / 'app' / 'org.libretro.RetroArch' / 'config' / 'retroarch' / 'database' / 'rdb',
-    )
-
-
-def _default_libretro_db() -> Path:
-    '''Return the first existing RetroArch database directory, or `lr_db` under the user state directory.'''
-    for candidate in _retroarch_db_candidates():
-        if candidate.is_dir():
-            return candidate
-    return platformdirs.user_state_path('frit', None) / 'lr_db'
-
-
-class LibretroConfig(_Model):
-    '''Libretro database location and download source.'''
-
-    model_config = ConfigDict(extra='forbid', frozen=True, populate_by_name=True, serialize_by_alias=True)
-
-    local_db: Path = Field(default_factory=_default_libretro_db, alias='local-db', description=(
-        'Directory holding the libretro RDB database files. By default, the first existing RetroArch database directory '
-        'of the user, or `lr_db` in the user state directory of FRIT. Relative paths are relative to the directory of the '
-        'configuration file.'
-    ))
-    db_source: str = Field(default=LIBRETRO_DB_SOURCE, alias='db-source', description=(
-        'URL that libretro RDB database archives are downloaded from.'
-    ))
-
-    @field_validator('local_db', mode='after')
-    @classmethod
-    def _resolve_local_db(cls: type[LibretroConfig], value: Path, info: ValidationInfo) -> Path:
-        return cast('Path', _resolve_path(value, info))
-
-
 class DatCacheConfig(_Model):
     '''Configuration of the caching of DAT files.'''
 
@@ -545,12 +478,6 @@ class Config(_Model):
     ))
     mcp: MCPConfig | None = Field(default=None, description='Options that only apply to the MCP server.')
     cli: CliConfig = Field(default=CliConfig(), description='Options that only apply to the command-line interface.')
-    libretro: LibretroConfig = Field(default_factory=LibretroConfig, description=(
-        'Location of the local libretro database, and where it is downloaded from.'
-    ))
-    retroachievements: RetroAchievementsConfig = Field(default_factory=RetroAchievementsConfig, description=(
-        'RetroAchievements API key and the location of the offline RetroAchievements database.'
-    ))
     cache: CacheConfig = Field(default_factory=CacheConfig, description='Location and limits of the caches of FRIT.')
     state_dir: Path = Field(default_factory=lambda: platformdirs.user_state_path('frit', None), alias='state-dir', description=(
         'Directory holding the databases that FRIT manages, by default the user state directory of FRIT. It is the default '
@@ -561,6 +488,15 @@ class Config(_Model):
         'Plugin modules to load and the settings of their plugins, keyed by module name. Installed plugin modules are '
         'loaded unless they are set to `false` here.'
     ))
+
+    @model_validator(mode='before')
+    @classmethod
+    def _check_removed(cls: type[Config], data: object) -> object:
+        if isinstance(data, dict):
+            for key, target in _REMOVED_SECTIONS.items():
+                if key in data:
+                    raise ValueError(f'The `{key}` section has been removed; {target}')
+        return data
 
     @field_validator('plugins', mode='after')
     @classmethod

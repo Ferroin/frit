@@ -6,14 +6,19 @@
 from typing import TYPE_CHECKING, TypedDict
 lazy from os import R_OK, X_OK, access
 
+from frit.core.types.exceptions import FRITException
 lazy from frit.core.dat import REMOTE_AVAILABLE
+lazy from frit.core.dat.plugin import database_plugins
 lazy from frit.core.features import native_features
 lazy from frit.core.plugin import PluginState, active_plugin_manager
 lazy from frit.core.rom.hash import available_hashes
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from pathlib import Path
+    from typing import Any
 
+    from frit.core.dat.plugin import DatabasePlugin
     from frit.core.features import NativeFeature
 
     from .model import Config
@@ -52,18 +57,26 @@ def _readable_file(path: Path) -> bool:
     return path.is_file() and access(path, R_OK)
 
 
+def _fetched(databases: Mapping[str, DatabasePlugin[Any]], db_id: str) -> bool:
+    plugin = databases.get(db_id)
+
+    try:
+        return plugin is not None and plugin.fetched
+    except (FRITException, OSError):
+        return False
+
+
 def _dat_features(config: Config) -> _DatFeatures:
     source = config.dats
+    databases = database_plugins()
+    ra = databases.get('retroachievements')
     return {
         'default_source_configured': source is not None,
         'default_source_available': source is not None and (_readable_file(source) or (source.is_dir() and access(source, R_OK | X_OK))),
-        'libretro_local': any(map(_readable_file, config.libretro.local_db.rglob('*.rdb', case_sensitive=False))),
+        'libretro_local': _fetched(databases, 'libretro'),
         'remote_supported': REMOTE_AVAILABLE,
-        'retroachievements_local': any(
-            index.parent.name.isdecimal() and _readable_file(index)
-            for index in config.retroachievements.local_db.glob('*/index.json')
-        ),
-        'retroachievements_web_api': bool(config.retroachievements.api_key),
+        'retroachievements_local': _fetched(databases, 'retroachievements'),
+        'retroachievements_web_api': ra is not None and bool(getattr(ra.config, 'api_key', None)),
     }
 
 

@@ -17,8 +17,10 @@ lazy from threading import Lock
 import pytest
 lazy import platformdirs
 
+lazy import frit.config.plugins as config_plugins_module
 lazy import frit.core.file as file_module
 lazy import frit.core.filelock as filelock_module
+lazy import frit.core.plugin as plugin_module
 lazy import frit.core.rom.hash as hash_module
 
 lazy from .helpers import SYNTHETIC_ROMS
@@ -103,6 +105,49 @@ def cache_home(monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPat
     path = tmp_path_factory.mktemp('cache-home')
     monkeypatch.setattr(platformdirs, 'user_cache_path', lambda *args, **kwargs: path)
     return path
+
+
+@pytest.fixture(autouse=True)
+def state_home(monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory) -> Path:
+    '''Point the user state directory at an empty temporary directory.
+
+    This keeps tests from reading or writing the databases that FRIT manages for the user running them.
+    '''
+    path = tmp_path_factory.mktemp('state-home')
+    monkeypatch.setattr(platformdirs, 'user_state_path', lambda *args, **kwargs: path)
+    return path
+
+
+@pytest.fixture(autouse=True)
+def retroarch_home(monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory) -> Path:
+    '''Point the directories searched for the libretro database kept by RetroArch at an empty temporary directory.
+
+    This keeps the RetroArch installation of the user running the tests from being used as the libretro database.
+    '''
+    path = tmp_path_factory.mktemp('retroarch-home')
+    monkeypatch.setenv('HOME', str(path))
+    monkeypatch.setenv('USERPROFILE', str(path))
+    monkeypatch.setenv('XDG_CONFIG_HOME', str(path / '.config'))
+    monkeypatch.setenv('APPDATA', str(path / 'AppData' / 'Roaming'))
+    return path
+
+
+@pytest.fixture
+def database_manager(monkeypatch: pytest.MonkeyPatch) -> Iterator[plugin_module.PluginManager]:
+    '''Replace the global plugin manager with a fresh one whose only default module provides the built-in databases.
+
+    Database plugins configured by the frontends during a test then get the configuration of that test, rather than that
+    of the first test that loaded them in the process.
+    '''
+    manager = plugin_module.PluginManager()
+    manager.add_default_module('frit.core.dat.databases')
+    monkeypatch.setattr(plugin_module, 'PLUGIN_MANAGER', manager)
+    monkeypatch.setattr(config_plugins_module, 'PLUGIN_MANAGER', manager)
+
+    try:
+        yield manager
+    finally:
+        manager.shutdown()
 
 
 @pytest.hookimpl(hookwrapper=True, tryfirst=True)

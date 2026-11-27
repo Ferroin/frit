@@ -18,11 +18,13 @@ if TYPE_CHECKING:
 
 _DAT_REMEDIES: Final = frozendict({
     'default_source_available': 'Set dats in the FRIT configuration to a readable DAT file or directory.',
-    'libretro_local': 'Run `frit lr fetch` or set libretro.local-db to a directory containing libretro RDB files.',
+    'libretro_local': 'Run `frit db update libretro`, or set the discover_paths option of the libretro database plugin to a '
+                      'directory containing libretro RDB files.',
     'remote_supported': 'Install the frit-frontend-cli[remote] extra in the environment running FRIT.',
-    'retroachievements_local': 'Run `frit ra offline` with a web API key or point retroachievements.local-db to an existing snapshot.',
-    'retroachievements_web_api': 'Obtain a Web API key in your RetroAchievements account settings under Applications, '
-                                 'then set retroachievements.api-key in the FRIT configuration.',
+    'retroachievements_local': 'Run `frit db update retroachievements` with a web API key, or set the discover_paths option of the '
+                               'retroachievements database plugin to a directory of existing snapshots.',
+    'retroachievements_web_api': 'Obtain a Web API key in your RetroAchievements account settings under Applications, then set '
+                                 'the api_key option of the retroachievements database plugin in the FRIT configuration.',
 })
 
 

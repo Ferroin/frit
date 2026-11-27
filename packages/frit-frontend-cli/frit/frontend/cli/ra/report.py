@@ -17,7 +17,7 @@ from frit.core.dat.retroachievements.database import HASH
 from frit.core.types.format import FormatMatch
 lazy from frit.core.dat.match import INVALID_IDENTIFIERS
 lazy from frit.core.dat.retroachievements.consoles import console_ids
-lazy from frit.core.dat.retroachievements.lookup import client, console_database, default_source
+lazy from frit.core.dat.retroachievements.lookup import console_database, default_source
 lazy from frit.core.dat.types import SupportStatus
 lazy from frit.core.formats._playlist import retroachievements_target
 lazy from frit.core.types.exceptions import FRITException
@@ -27,12 +27,14 @@ from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..patch.util import EXCLUDE_PATCH_FORMATS
 from ..rom.util import EXCLUDE_ROM_FORMATS
 from ..util import autopatch_option, emit_output, get_config, get_executor, progress_option
+lazy from .._databases import get_database
 lazy from ..util import make_progress, processing_status, show_progress
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator, Sequence
     from typing import Final
 
+    from frit.core.dat.databases.retroachievements import RetroAchievementsDatabasePlugin
     from frit.core.dat.match import DatabaseMatch
     from frit.core.dat.retroachievements.api import RetroAchievementsClient
     from frit.core.dat.retroachievements.database import RetroAchievementsDatabase
@@ -155,7 +157,6 @@ def report(
     report_format = report_format.lower()
     output = report_output(reportfile, DEFAULT_REPORT_NAME, report_format)
     config = get_config()
-    local_db = config.retroachievements.local_db
     options = ScanOptions(
         root=directory,
         autopatch=autopatch,
@@ -168,10 +169,12 @@ def report(
     scan = functools.partial(scan_path, options=options, minimum=FormatMatch[min_match.upper()], describe=describe)
 
     try:
+        plugin = cast('RetroAchievementsDatabasePlugin', get_database('retroachievements'))
+        local_db = plugin.snapshot_path
         source = default_source(local_db) if source is None else source
         remote = None
         if source == 'remote':
-            remote = client(config.retroachievements.api_key if api_key is None else api_key, connection_retries=3)
+            remote = plugin.client(api_key=api_key, connection_retries=3)
 
         if remote is None and not local_db.is_dir():
             raise ValueError(f'Local RetroAchievements database directory does not exist: {local_db}')

@@ -5,6 +5,7 @@
 
 from typing import TYPE_CHECKING, Protocol, cast
 lazy import base64
+lazy import os
 
 lazy from importlib import import_module
 
@@ -12,7 +13,7 @@ import pytest
 
 lazy from mcp.server.mcpserver.exceptions import ToolError
 
-lazy from frit.config import Config
+lazy from frit.config import Config, load_plugin_modules
 lazy from frit.core.dat.collection import DatabaseCollection
 lazy from frit.core.formats.sega.sms import SMSModern
 lazy from frit.frontend.mcp.tools import ToolState, create_tools
@@ -29,13 +30,31 @@ class _Packer(Protocol):
     def packb(self: Self, value: object, /) -> bytes: ...
 
 
-def _write_rdb(directory: Path, crc: str) -> None:
+def _write_rdb(directory: Path, crc: str, mtime: int = 1) -> None:
     packer = cast('_Packer', import_module('msgpack'))
     body = packer.packb({'name': 'Synthetic Game', 'crc': bytes.fromhex(crc)}) + packer.packb(None)
     offset = 0x10 + len(body)
-    (directory / 'Sega - Master System.rdb').write_bytes(
-        b'RARCHDB\0' + offset.to_bytes(8, 'big') + body + packer.packb({'count': 1}),
-    )
+    path = directory / 'Sega - Master System.rdb'
+    path.write_bytes(b'RARCHDB\0' + offset.to_bytes(8, 'big') + body + packer.packb({'count': 1}))
+    os.utime(path, ns=(mtime, mtime))
+
+
+def _config(tmp_path: Path, local_db: Path, **options: object) -> Config:
+    '''Return a configuration using `local_db` as the libretro database kept by RetroArch, and load its plugin modules.'''
+    config = Config.model_validate({
+        'version': 0,
+        'cache': {'path': str(tmp_path / 'cache')},
+        'state-dir': str(tmp_path / 'state'),
+        'plugins': {'frit.core.dat.databases': {'libretro': {'discover_paths': [str(local_db)]}}},
+        **options,
+    })
+    load_plugin_modules(config)
+    return config
+
+
+@pytest.fixture(autouse=True)
+def _databases(database_manager: object) -> None:
+    '''Configure the database plugins for each test separately.'''
 
 
 @pytest.mark.parametrize('workers', (0, 1))
@@ -46,21 +65,16 @@ def test_lr_tools(workers: int, get_test_data: Callable[[str], Path], tmp_path: 
     hashes = SMSModern(path, autopatch=False).hashes
     args = {'data': data, 'filename': 'game.sms', 'format': 'sega-master-system-modern'}
     local_db = tmp_path / 'lr_db'
-    config = Config.model_validate({
-        'version': 0,
-        'concurrency': {'workers': workers},
-        'libretro': {'local-db': str(local_db)},
-        'cache': {'path': str(tmp_path / 'cache')},
-    })
+    config = _config(tmp_path, local_db, concurrency={'workers': workers})
     state = ToolState(config)
     tools = create_tools(config, state=state)
     try:
         assert tools['lr_crc'](**args) == {'result': hashes['libretro_crc']}
 
-        with pytest.raises(ToolError, match='libretro.local-db.*does not exist'):
+        with pytest.raises(ToolError, match='libretro database has not been fetched.*db_update'):
             tools['lr_lookup'](**args)
         local_db.mkdir()
-        with pytest.raises(ToolError, match='No usable local libretro database found.*libretro.local-db'):
+        with pytest.raises(ToolError, match='libretro database has not been fetched.*db_update'):
             tools['lr_lookup'](**args)
 
         crc = hashes['crc32']
@@ -71,7 +85,7 @@ def test_lr_tools(workers: int, get_test_data: Callable[[str], Path], tmp_path: 
         assert result['errors'] == []
         assert [match['entry'] for match in result['matches']] == ['Synthetic Game']
 
-        _write_rdb(local_db, f'{int(crc, 16) ^ 1:08x}')
+        _write_rdb(local_db, f'{int(crc, 16) ^ 1:08x}', 2)
         assert tools['lr_lookup'](**args) == {'result': {'matched': False, 'matches': [], 'errors': []}}
     finally:
         state.close()
@@ -84,14 +98,9 @@ def test_lr_processing_errors(get_test_data: Callable[[str], Path], tmp_path: Pa
 
     monkeypatch.setattr(SMSModern, 'hashes', property(fail))
     monkeypatch.setattr(DatabaseCollection, 'match', fail)
-    _write_rdb(tmp_path, '12345678')
-    config = Config.model_validate({
-        'version': 0,
-        'concurrency': IN_PROCESS,
-        'libretro': {'local-db': str(tmp_path)},
-        'cache': {'path': str(tmp_path)},
-    })
-    tools = create_tools(config)
+    (local_db := tmp_path / 'lr_db').mkdir()
+    _write_rdb(local_db, '12345678')
+    tools = create_tools(_config(tmp_path, local_db, concurrency=IN_PROCESS))
     data = base64.b64encode(get_test_data('synthetic.sms').read_bytes()).decode('ascii')
     for name in ('lr_crc', 'lr_lookup'):
         with pytest.raises(ToolError, match='synthetic processing failure'):

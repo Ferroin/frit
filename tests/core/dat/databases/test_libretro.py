@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Protocol, cast
 import pytest
 
 from frit.core.dat.databases import FRIT_PLUGINS, libretro as dblibretro
-from frit.core.dat.databases.libretro import DEFAULT_SOURCE_URL, LibretroDatabase, retroarch_database_paths
+from frit.core.dat.databases.libretro import DEFAULT_SOURCE_URL, LibretroDatabasePlugin, LibretroFetchOptions, retroarch_database_paths
 from frit.core.dat.plugin import DatabasePluginConfig, FetchOptions
 
 if TYPE_CHECKING:
@@ -34,16 +34,16 @@ def _make_rdb(records: tuple[dict[str, object], ...]) -> bytes:
     return b'RARCHDB\0' + offset.to_bytes(8, 'big') + body + _MSGPACK.packb({'count': len(records)})
 
 
-def _plugin(tmp_path: Path, **options: object) -> LibretroDatabase:
-    return LibretroDatabase(DatabasePluginConfig(state_dir=tmp_path / 'state', **cast('dict[str, Any]', options)))
+def _plugin(tmp_path: Path, **options: object) -> LibretroDatabasePlugin:
+    return LibretroDatabasePlugin(DatabasePluginConfig(state_dir=tmp_path / 'state', **cast('dict[str, Any]', options)))
 
 
 def test_registered() -> None:
     '''The plugin MUST be provided by the built-in database module.'''
-    assert FRIT_PLUGINS['libretro'] is LibretroDatabase
-    assert LibretroDatabase.DB_INFO.db_id == 'libretro'
-    assert LibretroDatabase.DB_INFO.dat_format == 'libretro-rdb'
-    assert not LibretroDatabase.DB_INFO.remote
+    assert FRIT_PLUGINS['libretro'] is LibretroDatabasePlugin
+    assert LibretroDatabasePlugin.DB_INFO.db_id == 'libretro'
+    assert LibretroDatabasePlugin.DB_INFO.dat_format == 'libretro-rdb'
+    assert not LibretroDatabasePlugin.DB_INFO.remote
 
 
 @pytest.mark.parametrize('platform, env, expected', [
@@ -87,7 +87,7 @@ def test_discover(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize('force', [False, True])
 def test_fetch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, force: bool) -> None:
-    '''Fetching MUST extract the archive from the configured URL, keeping unchanged files unless forced.'''
+    '''Fetching MUST extract the archive members matching any pattern from the configured URL, keeping unchanged files unless forced.'''
     calls: list[tuple[str, Path, dict[str, object]]] = []
 
     def fetch(url: str, target: Path, /, **kwargs: object) -> tuple[Path, ...]:
@@ -98,10 +98,14 @@ def test_fetch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, force: bool) -> 
     plugin = _plugin(tmp_path)
     plugin.fetch(options=FetchOptions(force=force, connection_retries=2))
     _plugin(tmp_path, source_url='https://example.invalid/db.zip').fetch()
+    plugin.fetch(options=LibretroFetchOptions(force=force, pattern='Sega - *.rdb'))
 
     assert calls == [
-        (DEFAULT_SOURCE_URL, plugin.fetch_path, {'connection_retries': 2, 'progress': None, 'skip_unchanged': not force}),
-        ('https://example.invalid/db.zip', plugin.fetch_path, {'connection_retries': 0, 'progress': None, 'skip_unchanged': True}),
+        (DEFAULT_SOURCE_URL, plugin.fetch_path, {'pattern': None, 'connection_retries': 2, 'progress': None, 'skip_unchanged': not force}),
+        ('https://example.invalid/db.zip', plugin.fetch_path, {'pattern': None, 'connection_retries': 0, 'progress': None, 'skip_unchanged': True}),
+        (DEFAULT_SOURCE_URL, plugin.fetch_path, {
+            'pattern': 'Sega - *.rdb', 'connection_retries': 0, 'progress': None, 'skip_unchanged': not force,
+        }),
     ]
 
 

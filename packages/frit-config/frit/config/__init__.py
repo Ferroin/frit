@@ -28,7 +28,6 @@ lazy from .model import (
     PatchLimitsConfig,
     PluginModuleSettings,
     PluginSettings,
-    RetroAchievementsConfig,
     SubmissionCacheConfig,
 )
 lazy from .plugins import load_plugin_modules, reload_plugin_modules
@@ -54,7 +53,6 @@ __all__: Final = (
     'PatchLimitsConfig',
     'PluginModuleSettings',
     'PluginSettings',
-    'RetroAchievementsConfig',
     'SizeUnit',
     'SubmissionCacheConfig',
     'config_dir',

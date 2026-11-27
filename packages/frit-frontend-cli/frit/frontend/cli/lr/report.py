@@ -14,6 +14,7 @@ from frit.core.types.format import FormatMatch
 lazy from frit.core.dat.diskcache import DiskCache
 lazy from frit.core.dat.libretro import load_database
 lazy from frit.core.dat.match import MatchSubject
+lazy from frit.core.dat.plugin import database_plugin
 lazy from frit.core.types.exceptions import FRITException
 
 from .._report import REPORT_FORMAT_OPTION, ScanOptions, load_rom, report_output, run_scan, scan_path, write_report
@@ -23,6 +24,7 @@ from ..patch.util import EXCLUDE_PATCH_FORMATS
 from ..rom.util import EXCLUDE_ROM_FORMATS
 from ..util import autopatch_option, emit_output, get_config, get_executor, progress_option
 lazy from ._progress import database_load_progress
+lazy from .._databases import database_collection, get_database
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -37,13 +39,17 @@ COLUMNS: Final = ('path', 'libretro_id', 'database', 'name', 'rom_name')
 DEFAULT_REPORT_NAME: Final = 'frit-lr-report'
 _MATCH_LEVEL_TYPE: Final = click.Choice(tuple(m.name for m in FormatMatch if m is not FormatMatch.UNDETECTABLE), case_sensitive=False)
 
-type _DatabaseOptions = tuple[Path, tuple[str, ...], int, Path, int]
+type _DatabaseOptions = tuple[Path | None, tuple[str, ...], int, Path, int]
 
 
 @lru_cache(maxsize=1)
 def _worker_collection(settings: _DatabaseOptions) -> DatabaseCollection:
-    '''Load the libretro databases once in each scan worker of the current invocation.'''
+    '''Load the libretro databases once in each scan worker of the current invocation.
+
+       Without a database directory, this is the parsed libretro database, which the main process parsed first.'''
     local_db, skip_containers, mem_entries, cache_dir, cache_entries = settings
+    if local_db is None:
+        return cast('DatabaseCollection', database_plugin('libretro').collection)
     return load_database(
         local_db=local_db,
         skip_container_formats=skip_containers,
@@ -97,7 +103,7 @@ def _describe(
 @EXCLUDE_CONTAINER_FORMATS
 @click.option(
     '--database-path', type=click.Path(exists=True, file_okay=False, readable=True, path_type=Path),
-    help='Directory of libretro databases. Defaults to the configured libretro.local-db.',
+    help='Directory of libretro RDB files to match against instead of the libretro database that FRIT manages.',
 )
 @click.argument('DIRECTORY', type=click.Path(exists=True, file_okay=False, readable=True, path_type=Path))
 @click.argument('REPORTFILE', required=False, type=click.Path(dir_okay=False, path_type=Path))
@@ -128,7 +134,6 @@ def report(
     report_format = report_format.lower()
     output = report_output(reportfile, DEFAULT_REPORT_NAME, report_format)
     config = get_config()
-    local_db = config.libretro.local_db if database_path is None else database_path
     options = ScanOptions(
         root=directory,
         autopatch=autopatch,
@@ -142,16 +147,19 @@ def report(
     mem_entries = config.cache.dat.mem_entries
 
     try:
-        with database_load_progress() as progress:
-            collection = load_database(
-                local_db=local_db,
-                skip_container_formats=options.skip_container_formats,
-                mem_entries=mem_entries,
-                disk_cache=cache if cache.max_entries else None,
-                executor=executor,
-                progress=progress,
-            )
-        settings = (local_db, options.skip_container_formats, mem_entries, cache.directory, cache.max_entries)
+        if database_path is None:
+            collection = database_collection(get_database('libretro'), label='Parsing libretro database')
+        else:
+            with database_load_progress() as progress:
+                collection = load_database(
+                    local_db=database_path,
+                    skip_container_formats=options.skip_container_formats,
+                    mem_entries=mem_entries,
+                    disk_cache=cache if cache.max_entries else None,
+                    executor=executor,
+                    progress=progress,
+                )
+        settings = (database_path, options.skip_container_formats, mem_entries, cache.directory, cache.max_entries)
         describe = partial(_describe, options=options, settings=settings, collection=collection if executor is None else None)
         scan = partial(scan_path, options=options, minimum=FormatMatch[min_match.upper()], describe=describe)
         result = run_scan(directory, scan, executor)

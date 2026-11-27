@@ -1,0 +1,126 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Tests for the database MCP tools.'''
+
+from importlib import import_module
+from typing import TYPE_CHECKING, Protocol, cast
+lazy import base64
+lazy import os
+
+import pytest
+
+lazy from mcp.server.mcpserver.exceptions import ToolError
+
+lazy from frit.config import Config, load_plugin_modules
+lazy from frit.core.dat.databases import libretro as dblibretro
+lazy from frit.core.dat.databases.libretro import LibretroDatabasePlugin
+lazy from frit.frontend.mcp import _worker
+lazy from frit.frontend.mcp.tools import create_tools
+
+from .helpers import IN_PROCESS
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from pathlib import Path
+    from typing import Self
+
+
+class _Packer(Protocol):
+    def packb(self: Self, value: object, /) -> bytes: ...
+
+
+def _make_rdb(name: str) -> bytes:
+    packer = cast('_Packer', import_module('msgpack'))
+    body = packer.packb({'name': name, 'crc': bytes(4)}) + packer.packb(None)
+    return b'RARCHDB\0' + (0x10 + len(body)).to_bytes(8, 'big') + body + packer.packb({'count': 1})
+
+
+@pytest.fixture
+def tools(tmp_path: Path, database_manager: object) -> dict[str, Callable[..., dict[str, object]]]:
+    config = Config.model_validate({
+        'version': 0,
+        'concurrency': IN_PROCESS,
+        'state-dir': str(tmp_path / 'state'),
+        'plugins': {'frit.core.dat.databases': {'libretro': {'discover_paths': [str(tmp_path / 'lr_db')]}}},
+    })
+    load_plugin_modules(config)
+    return create_tools(config)
+
+
+def test_db_list(tools: dict[str, Callable[..., dict[str, object]]]) -> None:
+    '''db_list MUST describe every database without local paths.'''
+    result = cast('dict[str, dict[str, object]]', tools['db_list']()['result'])
+    assert list(result) == ['libretro', 'retroachievements']
+    assert result['libretro'] == {
+        'description': 'The libretro game database, as used by RetroArch',
+        'format': 'libretro-rdb',
+        'homepage': 'https://github.com/libretro/libretro-database',
+        'remote': False,
+        'fetched': False,
+        'populated': False,
+        'needs_update': False,
+    }
+
+
+def test_db_update(tools: dict[str, Callable[..., dict[str, object]]], monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    '''db_update MUST fetch and parse a database in one step, and report files that cannot be parsed by name only.'''
+    calls: list[dict[str, object]] = []
+
+    def fetch(url: str, target: Path, /, **kwargs: object) -> tuple[Path, ...]:
+        calls.append(kwargs)
+        (target / 'Good.rdb').write_bytes(_make_rdb('Good'))
+        (target / 'Bad.rdb').write_bytes(b'RARCHDB\0' + bytes(8))
+        for path in target.iterdir():
+            os.utime(path, ns=(1, 1))
+        return ()
+
+    monkeypatch.setattr(dblibretro, 'fetch_database', fetch)
+    result = cast('dict[str, object]', tools['db_update'](db_id='libretro')['result'])
+    errors = cast('list[dict[str, str]]', result.pop('errors'))
+    assert result == {'database': 'libretro', 'updated': True, 'databases': 1}
+    assert [error['file'] for error in errors] == ['Bad.rdb']
+    assert str(tmp_path) not in str(errors)
+    assert calls == [{'pattern': None, 'connection_retries': 3, 'progress': None, 'skip_unchanged': True}]
+    assert tools['db_update'](db_id='libretro')['result'] == {'database': 'libretro', 'updated': False, 'databases': 0, 'errors': []}
+    assert cast('dict[str, object]', tools['db_update'](db_id='libretro', force=True)['result'])['updated'] is True
+    assert calls[-1] == {'pattern': None, 'connection_retries': 3, 'progress': None, 'skip_unchanged': False}
+
+    def fail(url: str, target: Path, /, **kwargs: object) -> tuple[Path, ...]:
+        raise OSError('synthetic failure')
+
+    monkeypatch.setattr(dblibretro, 'fetch_database', fail)
+    with pytest.raises(ToolError, match='Updating the libretro database failed: synthetic failure'):
+        tools['db_update'](db_id='libretro')
+
+    with pytest.raises(ToolError, match='Unknown database'):
+        tools['db_update'](db_id='missing')
+
+
+def test_lr_lookup_database_errors(
+    tools: dict[str, Callable[..., dict[str, object]]], monkeypatch: pytest.MonkeyPatch, get_test_data: Callable[[str], Path],
+    tmp_path: Path,
+) -> None:
+    '''lr_lookup MUST report databases that cannot be parsed or loaded as tool errors.'''
+    data = base64.b64encode(get_test_data('synthetic.sms').read_bytes()).decode('ascii')
+    (tmp_path / 'lr_db').mkdir()
+    (tmp_path / 'lr_db' / 'A.rdb').write_bytes(_make_rdb('A'))
+
+    def fail(self: LibretroDatabasePlugin, *args: object, **kwargs: object) -> None:
+        raise OSError('synthetic parse failure')
+
+    with monkeypatch.context() as patch:
+        patch.setattr(LibretroDatabasePlugin, 'populate', fail)
+        with pytest.raises(ToolError, match='Could not load the libretro database: synthetic parse failure'):
+            tools['lr_lookup'](data=data, filename='game.sms')
+
+    with monkeypatch.context() as patch:
+        patch.setattr(LibretroDatabasePlugin, 'collection', property(lambda self: None))
+        with pytest.raises(ToolError, match='could not be parsed'):
+            tools['lr_lookup'](data=data, filename='game.sms')
+
+
+def test_worker_lr_lookup_missing_cache(tmp_path: Path) -> None:
+    '''A parsed database that disappeared MUST be reported as a tool error.'''
+    with pytest.raises(ToolError, match='Could not load the libretro database'):
+        _worker.lr_lookup(cast('_worker.ROMCache', None), tmp_path / 'rom', 'rom', (None, (), ()), (tmp_path / 'missing' / 'header.json',), 1)

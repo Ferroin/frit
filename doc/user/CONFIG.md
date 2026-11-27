@@ -63,14 +63,6 @@ cache:
     mem-entries: 16
   file-check-interval: 10
 state-dir: /var/lib/frit
-retroachievements:
-  api-key: null
-  local-db: ra_db
-  max-outstanding-requests: 4
-  requests-per-second: 4
-libretro:
-  local-db: lr_db
-  db-source: https://buildbot.libretro.com/assets/frontend/database-rdb.zip
 cli:
   autopatch: true
 mcp:
@@ -215,33 +207,6 @@ The directory holding the databases that FRIT manages with [database plugins](PL
 subdirectory named after its ID. Defaults to the user state directory returned by `platformdirs` for FRIT. It is the
 default of the `state_dir` option of every database plugin, as described in [Database options](#database-options).
 
-### `retroachievements`
-
-- `retroachievements.api-key`: the RetroAchievements web API key used for remote lookup and offline dumping. Obtain a
-  key from <https://retroachievements.org/settings?tab=applications>. The CLI `--api-key` option and the MCP `api_key`
-  argument override it. Defaults to `null` (unset).
-- `retroachievements.local-db`: the directory holding the offline RetroAchievements database. Defaults to `ra_db`
-  beneath the user state directory returned by `platformdirs` for FRIT.
-- `retroachievements.max-outstanding-requests`: maximum number of API requests in flight during an offline dump.
-  A positive integer. Defaults to `4`. Consoles are dumped one at a time, so only the hash details of the games of one
-  console are requested at once. They are pipelined over one connection when the server supports HTTP/2 or later.
-- `retroachievements.requests-per-second`: maximum number of API request starts per second during an offline dump.
-  Greater than zero and at most `64`. Defaults to `4`.
-
-Live lookups and offline snapshot preparation log an INFO message each time the API responds with HTTP 429 (Too Many Requests).
-
-See the [CLI RetroAchievements documentation](cli/README.md#retroachievements) for how these settings are used.
-
-### `libretro`
-
-- `libretro.local-db`: the directory holding the local libretro RDB database files. By default, FRIT checks common
-  RetroArch database directories for the current user (including the Flatpak configuration path on Linux) and uses the
-  first one that exists, falling back to `lr_db` beneath the user state directory returned by `platformdirs` for FRIT.
-- `libretro.db-source`: the URL used to download libretro RDB database archives. Defaults to RetroArch's default
-  database archive URL, `https://buildbot.libretro.com/assets/frontend/database-rdb.zip`.
-
-See the [CLI Libretro documentation](cli/README.md#libretro) for how they are used.
-
 ### `plugins`
 
 Selects the plugin modules to load and configures their plugins. See [the plugin documentation](PLUGINS.md) for what
@@ -301,15 +266,23 @@ The built-in `libretro` plugin of `frit.core.dat.databases` is fetched from Retr
 its `discover_paths` that holds RDB files, which by default are the directories where RetroArch keeps its database.
 
 The built-in `retroachievements` plugin of `frit.core.dat.databases` is fetched from the RetroAchievements web API, and
-its `source_url` replaces the base URL of the API, `https://retroachievements.org`. It does not search for local
-copies by default. It also accepts these options:
+its `source_url` replaces the base URL of the API, `https://retroachievements.org`. Before it is fetched, it uses the
+first of its `discover_paths` that holds console snapshots, such as a directory written by an earlier version of FRIT;
+there are none by default. It also accepts these options:
 
 - `api_key`: the RetroAchievements web API key used to fetch the database and to look up ROMs remotely, or `null` for
-  none. Obtain a key from <https://retroachievements.org/settings?tab=applications>.
+  none. Obtain a key from <https://retroachievements.org/settings?tab=applications>. The CLI `--api-key` option and the
+  MCP `api_key` argument override it.
 - `max_outstanding_requests`: the largest number of API requests in flight while fetching the database. An integer of
-  at least 1; defaults to `4`.
+  at least 1; defaults to `4`. Consoles are fetched one at a time, so only the hash details of the games of one console
+  are requested at once. They are pipelined over one connection when the server supports HTTP/2 or later.
 - `requests_per_second`: the largest number of API requests started per second while fetching the database. A number
   greater than 0 and at most 64; defaults to `4`.
+
+Live lookups and fetches log an INFO message each time the API responds with HTTP 429 (Too Many Requests).
+
+Paths in the options of database plugins are not resolved against the directory of the configuration file, so they
+should be absolute. See the [CLI database documentation](cli/README.md#databases) for how the databases are used.
 
 For example, this sets the API key and fetches the libretro database from a mirror:
 

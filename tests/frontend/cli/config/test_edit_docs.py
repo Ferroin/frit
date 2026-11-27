@@ -11,7 +11,8 @@ lazy import typing
 
 from pydantic import BaseModel, Field
 
-lazy from frit.config import Config, RetroAchievementsConfig
+lazy from frit.config import Config
+lazy from frit.core.dat.databases.retroachievements import RetroAchievementsDatabaseConfig
 lazy from frit.core.formats.nintendo._wii_plugin import WiiPluginConfig
 lazy from frit.frontend.cli.config.setup import _document as document
 
@@ -82,7 +83,7 @@ def test_model_option_docs() -> None:
     assert by_key['logging'].description == 'Where log messages are written, and which are shown.'
     assert by_key['plugins'].description.startswith('Plugin modules to load')
     assert {x.key: x for x in document.options(_Model)}['value'].description == 'Documented with a description.'
-    assert {x.key: x for x in document.options(RetroAchievementsConfig)}['api-key'].secret
+    assert {x.key: x for x in document.dataclass_options(RetroAchievementsDatabaseConfig)}['api_key'].secret
 
 
 def test_builtin_plugin_docs() -> None:
