@@ -19,6 +19,8 @@ lazy from io import BytesIO
 
 import pytest
 
+lazy import frit.core.struct as binary_struct
+
 lazy from frit.core.rom.optical.chd.cd import CHDCD, CHDTrackType, _needs_parity, _TrackData
 lazy from frit.core.rom.optical.chd.codec import CD_FRAME_SIZE
 lazy from frit.core.rom.optical.chd.content import open_chd
@@ -50,8 +52,16 @@ def sha1(data: bytes) -> str:
     return hashlib.sha1(data).hexdigest()
 
 
+@pytest.mark.parametrize('native_struct', [True, False], ids=['native-swap', 'array-swap'])
 @pytest.mark.parametrize('name', ['cd', 'cd-cdzs'])
-def test_fixture_tracks(chd_fixture: Callable[[str], BinaryIO], name: str) -> None:
+def test_fixture_tracks(
+    chd_fixture: Callable[[str], BinaryIO], name: str, native_struct: bool, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    if native_struct:
+        assert binary_struct._use_native_struct
+    else:
+        # Audio samples are then swapped with array.byteswap().
+        monkeypatch.setattr(binary_struct, '_use_native_struct', False)
     cd = open_chd(chd_fixture(name), name='disc.chd')
     assert isinstance(cd, CHDCD)
     assert cd.name == 'disc.chd'

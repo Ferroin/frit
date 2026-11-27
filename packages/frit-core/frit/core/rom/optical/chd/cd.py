@@ -65,6 +65,7 @@ from ...base import ROMFile
 from ....types.file import ROFileBase
 lazy from ._native import extract_frames
 lazy from .codec import CD_FRAME_SIZE, CD_SECTOR_SIZE, CD_SUBCODE_SIZE
+lazy from ....struct import byte_order_transform
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -295,10 +296,8 @@ class _TrackData:
             raise ValueError('Truncated CHD track data')
         data = extract_frames(raw, frame_size=CD_FRAME_SIZE, offset=self._offset, size=self._data_size)
         if self._audio and not self._little_endian:
-            swapped = bytearray(len(data))
-            swapped[0::2] = data[1::2]
-            swapped[1::2] = data[0::2]
-            data = bytes(swapped)
+            # Uses frit.native.struct when it is installed, and array.byteswap() otherwise.
+            data = byte_order_transform(data, (1, 0))
         result = data[skip:skip + end - self._position]
         self._position = end
         return result
