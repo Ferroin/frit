@@ -10,8 +10,8 @@ from typing import TYPE_CHECKING
 
 import rich_click as click
 
+lazy from frit.core.dat.libretro import load_database
 lazy from frit.core.types.exceptions import FRITException
-lazy from frit.dat.libretro import load_database
 
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..dat.util import dat_disk_cache

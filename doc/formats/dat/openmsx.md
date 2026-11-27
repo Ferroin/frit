@@ -1,6 +1,6 @@
 # `openmsx` plugin
 
-The `frit.dat.formats` [plugin module](../../user/PLUGINS.md) provides this format through the `openmsx` plugin.
+The `frit.core.dat.formats` [plugin module](../../user/PLUGINS.md) provides this format through the `openmsx` plugin.
 
 ## openMSX XML software database
 

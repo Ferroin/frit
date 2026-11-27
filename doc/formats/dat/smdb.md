@@ -1,6 +1,6 @@
 # `smdb` plugin
 
-This format is provided by the `smdb` plugin in the `frit.dat.formats` [plugin module](../../user/PLUGINS.md).
+This format is provided by the `smdb` plugin in the `frit.core.dat.formats` [plugin module](../../user/PLUGINS.md).
 
 ## Hardware Target Game Database and EverDrive SMDB
 

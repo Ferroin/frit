@@ -56,9 +56,6 @@
 - name: package/config
   description: Issues and PRs involving the frit-config package.
   color: *package
-- name: package/dat
-  description: Issues and PRs involving the frit-dat package.
-  color: *package
 - name: package/frontend/cli
   description: Issues and PRs involving the frit-frontend-cli package.
   color: *package
@@ -94,6 +91,9 @@
 - name: component/common
   description: Issues and PRs involving our package-level code.
   color: &component '328754'
+- name: component/dat
+  description: Issues and PRs involving DAT handling and matching ROMs against databases.
+  color: *component
 - name: component/file
   description: Issues and PRs involving file handling functionality other than patch handling.
   color: *component

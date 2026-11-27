@@ -8,7 +8,6 @@ members = ["packages/*"]
 [tool.uv.sources]
 frit-config = { workspace = true }
 frit-core = { workspace = true }
-frit-dat = { workspace = true }
 frit-frontend-cli = { workspace = true }
 frit-frontend-mcp = { workspace = true }
 # Native extensions are installed as built wheels, since their compiled modules cannot be used from the source tree.
@@ -26,10 +25,9 @@ default-groups = ["dev", "packages"]
 
 [dependency-groups]
 packages = [
-    "frit-core[7z,blake3,chd,dat,dolphin,ecm,lha,libchdr,rars,struct,xxhash,zip]",
-    "frit-dat[libretro]",
-    "frit-frontend-cli[dat,mount]",
-    "frit-frontend-mcp[dat]",
+    "frit-core[7z,blake3,chd,dolphin,ecm,lha,libchdr,rars,remote,struct,xxhash,zip]",
+    "frit-frontend-cli[mount,remote]",
+    "frit-frontend-mcp[remote]",
 ]
 dev = [
     "bandit (>=1.9.4,<2.0.0)",
@@ -77,7 +75,6 @@ files = [".github/scripts/*.py", "packages", "tests"]
 mypy_path = [
     "$MYPY_CONFIG_FILE_DIR/packages/frit-config",
     "$MYPY_CONFIG_FILE_DIR/packages/frit-core",
-    "$MYPY_CONFIG_FILE_DIR/packages/frit-dat",
     "$MYPY_CONFIG_FILE_DIR/packages/frit-frontend-cli",
     "$MYPY_CONFIG_FILE_DIR/packages/frit-frontend-mcp",
     "$MYPY_CONFIG_FILE_DIR/packages/frit-native-7z",
@@ -192,7 +189,7 @@ xfail_strict = true
 [tool.coverage.run]
 branch = true
 # Explicit packages include unimported modules; the shared frit namespace alone does not discover all of them.
-source_pkgs = ["frit.core", "frit.frontend.cli", "frit.config", "frit.dat", "frit.frontend.mcp"]
+source_pkgs = ["frit.core", "frit.frontend.cli", "frit.config", "frit.frontend.mcp"]
 
 [tool.coverage.report]
 exclude_also = [

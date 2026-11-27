@@ -490,13 +490,13 @@ def test_readers_from_config(tmp_path: Path) -> None:
         set_max_threads(None)
 
 
-@pytest.mark.parametrize('name', ('dat', 'mcp'))
-def test_optional_command_availability(monkeypatch: pytest.MonkeyPatch, name: str) -> None:
-    '''Optional commands MUST be available only when their package is installed.'''
+def test_optional_command_availability(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The mcp command MUST be available only when frit.frontend.mcp is installed.'''
+    name = 'mcp'
     assert name in CLI.lazy_commands
     orig_find_spec = importlib.util.find_spec
 
-    target = 'frit.frontend.mcp' if name == 'mcp' else f'frit.{name}'
+    target = 'frit.frontend.mcp'
 
     try:
         monkeypatch.setattr(importlib.util, 'find_spec', lambda module: None if module == target else orig_find_spec(module))

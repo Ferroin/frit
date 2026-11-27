@@ -13,16 +13,16 @@ from typing import TYPE_CHECKING, cast
 
 import rich_click as click
 
+from frit.core.dat.flags import EntryFlag
+from frit.core.dat.match import MatchKind
 from frit.core.types.format import FormatMatch
-from frit.dat.flags import EntryFlag
-from frit.dat.match import MatchKind
+lazy from frit.core.dat.collection import DatabaseCollection
+lazy from frit.core.dat.diskcache import DiskCache
+lazy from frit.core.dat.flags import entry_flags
+lazy from frit.core.dat.lru import LRUCache
+lazy from frit.core.dat.match import MatchSubject
+lazy from frit.core.dat.registry import DATABASE_REGISTRY
 lazy from frit.core.types.exceptions import FRITException
-lazy from frit.dat.collection import DatabaseCollection
-lazy from frit.dat.diskcache import DiskCache
-lazy from frit.dat.flags import entry_flags
-lazy from frit.dat.lru import LRUCache
-lazy from frit.dat.match import MatchSubject
-lazy from frit.dat.registry import DATABASE_REGISTRY
 
 from .util import DAT_ID_TYPE, EXCLUDE_DAT_FORMATS, dat_disk_cache
 from .._report import REPORT_FORMAT_OPTION, ScanOptions, ScanResult, load_rom, report_output, run_scan, scan_path, write_report
@@ -36,10 +36,10 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
     from typing import Final
 
+    from frit.core.dat.base import FileDatabase
+    from frit.core.dat.match import DatabaseMatch
+    from frit.core.dat.types import DatabaseEntry
     from frit.core.rom.base import ROM
-    from frit.dat.base import FileDatabase
-    from frit.dat.match import DatabaseMatch
-    from frit.dat.types import DatabaseEntry
 
     from .._report import Row, ScanRequest
 

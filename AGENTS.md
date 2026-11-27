@@ -38,7 +38,7 @@ Durable AI-facing artifacts (instruction files, specs, skills) SHOULD state enfo
 | `doc/formats/AGENTS.md` | Format documentation in `doc/formats/` |
 | `native/AGENTS.md` | `native/` and every `frit.native` distribution; `packages/frit-native-*/AGENTS.md` are symbolic links to it |
 | `packages/frit-core/AGENTS.md` | `frit-core` |
-| `packages/frit-core/frit/core/formats/AGENTS.md` | Format implementations in `frit-core` and `frit-dat`; `AGENTS.md` in `packages/frit-core/frit/core/file/container/`, `packages/frit-core/frit/core/file/naming/`, `packages/frit-core/frit/core/file/patch/`, and `packages/frit-dat/frit/dat/formats/` are symbolic links to it |
+| `packages/frit-core/frit/core/formats/AGENTS.md` | Format implementations in `frit-core`, including DAT formats; `AGENTS.md` in `packages/frit-core/frit/core/file/container/`, `packages/frit-core/frit/core/file/naming/`, `packages/frit-core/frit/core/file/patch/`, and `packages/frit-core/frit/core/dat/formats/` are symbolic links to it |
 | `packages/frit-frontend-cli/frit/frontend/cli/AGENTS.md` | `frit.frontend.cli` command output |
 | `packages/frit-frontend-mcp/AGENTS.md` | `frit-frontend-mcp`, including the MCP server and its tools |
 | `tests/AGENTS.md` | The test suite and its data |
@@ -112,11 +112,11 @@ package.
 |------|----------|
 | `pyproject.toml` | Not a package; workspace definition, development dependencies, shared linting and testing configuration |
 | `packages/frit-core/` | `frit-core` distribution, with `frit.core` under `frit/core/`; the core library used by every frontend |
-| `packages/frit-config/` | `frit-config` distribution, with `frit.config` under `frit/config/`; configuration parsing for `frit.frontend.cli` and future frontends; depends on `frit-core`; optional dependency on `frit-dat` through its `dat` extra |
-| `packages/frit-dat/` | `frit-dat` distribution, with `frit.dat` under `frit/dat/`; DAT parsing and matching ROMs against DAT files and other data sources; depends on `frit-core`; optional dependency of `frit-core`, `frit-frontend-cli`, and `frit-frontend-mcp` through their `dat` extras |
+| `packages/frit-config/` | `frit-config` distribution, with `frit.config` under `frit/config/`; configuration parsing for `frit.frontend.cli` and future frontends; depends on `frit-core` |
 | `packages/frit-frontend-cli/` | `frit-frontend-cli` distribution, with `frit.frontend.cli` under `frit/frontend/cli/`; the CLI; depends on `frit-core` and `frit-config` |
 | `packages/frit-frontend-mcp/` | `frit-frontend-mcp` distribution, with `frit.frontend.mcp` under `frit/frontend/mcp/`; the MCP server; depends on `frit-core` and `frit-config` |
 | `packages/frit-core/frit/core/formats/` | ROM format implementations |
+| `packages/frit-core/frit/core/dat/` | `frit.core.dat`; DAT parsing and matching ROMs against DAT files and other data sources |
 | `packages/frit-native-7z/` | `frit-native-7z` distribution with bindings to the official 7-Zip archive engine |
 | `packages/frit-native-lhasa/` | `frit-native-lhasa` distribution with bindings to lhasa |
 | `packages/frit-native-chd/` | `frit-native-chd` distribution, with `frit.native.chd` under `frit/native/chd/`; Rust CHD encoder and decoder |
@@ -138,7 +138,7 @@ package.
   distributions of such packages MUST NOT declare a dependency on any `frit.frontend` distribution.
 - Code in `frit.native` MUST NOT import from `frit.core`.
 - Code in `frit.config` MUST NOT import from, or declare a dependency on, any package in the `frit` namespace other than
-  `frit.core`, except for an optional conditional dependency on `frit.dat`.
+  `frit.core`.
 - Configuration options that are exclusive to a single frontend MUST be placed in a section of the `frit.config`
   configuration named after that frontend, such as `cli` for `frit.frontend.cli`. Options that are, or could be, used by
   more than one frontend MUST be placed outside of frontend sections.
@@ -171,8 +171,7 @@ package.
 - Dependencies MUST be declared by each distribution that imports them directly.
 - All distributions MUST use the same version, which MUST match `frit.core.version.VERSION`. `frit-frontend-cli` and
   `frit-frontend-mcp` MUST each depend on exactly that version of `frit-core` and `frit-config`, `frit-config` MUST
-  depend on exactly that version of `frit-core`, `frit-dat` MUST depend on exactly that version of `frit-core`, any
-  dependency on `frit-dat` MUST be on exactly that version and MUST be an optional `dat` extra, and any dependency of
+  depend on exactly that version of `frit-core`, and any dependency of
   `frit-core` on a `frit.native` distribution MUST be on exactly that version and MUST be an optional extra.
 - Submodules MUST be initialized (`git submodule update --init --recursive`) before the development environment is
   created.

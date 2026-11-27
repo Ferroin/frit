@@ -16,10 +16,10 @@ import rich_click as click
 
 lazy from rich.progress import MofNCompleteColumn, Progress, TaskID
 
-from frit.dat.retroachievements.api import MAX_REQUEST_RATE
+from frit.core.dat.retroachievements.api import MAX_REQUEST_RATE
+lazy from frit.core.dat.retroachievements.lookup import client
+lazy from frit.core.dat.retroachievements.snapshot import prepare_dump
 lazy from frit.core.types.exceptions import FRITException
-lazy from frit.dat.retroachievements.lookup import client
-lazy from frit.dat.retroachievements.snapshot import prepare_dump
 
 from ..util import progress_option
 lazy from ..util import ExitStatus, get_config, log_message, make_progress, show_progress
@@ -27,7 +27,7 @@ lazy from ..util import ExitStatus, get_config, log_message, make_progress, show
 if TYPE_CHECKING:
     from typing import Final, Self
 
-    from frit.dat.retroachievements.api import Console
+    from frit.core.dat.retroachievements.api import Console
 
 _LOGGER: Final = logging.getLogger(__name__)
 

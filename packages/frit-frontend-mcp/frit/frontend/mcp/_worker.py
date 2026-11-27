@@ -194,7 +194,7 @@ def _registry(kind: FormatKind) -> Any:
         case 'container':
             return CONTAINER_REGISTRY
 
-    from frit.dat.registry import DATABASE_REGISTRY
+    from frit.core.dat.registry import DATABASE_REGISTRY
 
     return DATABASE_REGISTRY
 
@@ -297,8 +297,8 @@ def lr_lookup(
     disk_cache: tuple[Path, int],
 ) -> dict[str, Any]:
     '''Look up a ROM in the configured local libretro database.'''
-    from frit.dat.diskcache import DiskCache
-    from frit.dat.libretro import load_database
+    from frit.core.dat.diskcache import DiskCache
+    from frit.core.dat.libretro import load_database
 
     try:
         collection = load_database(
@@ -348,8 +348,8 @@ def ra_lookup(
     console: int | None = None,
 ) -> dict[str, Any]:
     '''Look up a ROM in RetroAchievements.'''
-    from frit.dat.retroachievements.lookup import lookup
-    from frit.dat.retroachievements.snapshot import INDEX
+    from frit.core.dat.retroachievements.lookup import lookup
+    from frit.core.dat.retroachievements.snapshot import INDEX
 
     with _rom(roms, path, filename, options) as rom:
         try:
@@ -502,7 +502,7 @@ def dat_info(
     skip_container: tuple[str, ...],
 ) -> dict[str, Any]:
     '''Dump information about a DAT file.'''
-    from frit.dat.registry import DATABASE_REGISTRY
+    from frit.core.dat.registry import DATABASE_REGISTRY
 
     if format is not None:
         if format not in DATABASE_REGISTRY:
@@ -554,9 +554,9 @@ def dat_match(
        `disk_cache` the directory and largest number of entries of the DAT
        disk cache to use, if any. `dat_filename` is the filename of a
        submitted DAT, whose path is replaced with it in the result.'''
-    from frit.dat.collection import DatabaseCollection
-    from frit.dat.diskcache import DiskCache
-    from frit.dat.match import MatchKind
+    from frit.core.dat.collection import DatabaseCollection
+    from frit.core.dat.diskcache import DiskCache
+    from frit.core.dat.match import MatchKind
 
     cache = DiskCache(disk_cache[0], max_entries=disk_cache[1]) if disk_cache is not None else None
 

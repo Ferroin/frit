@@ -19,8 +19,8 @@ lazy from click.testing import CliRunner
 
 lazy import frit.frontend.cli.dat.match as match_module
 
+lazy from frit.core.dat.diskcache import DiskCache
 lazy from frit.core.file.patch.ips import IPSPatch
-lazy from frit.dat.diskcache import DiskCache
 lazy from frit.frontend.cli.core import CLI
 lazy from frit.frontend.cli.dat.match import match
 lazy from frit.frontend.cli.util import ExitStatus

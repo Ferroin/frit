@@ -13,8 +13,8 @@ import pytest
 lazy from mcp.server.mcpserver.exceptions import ToolError
 
 lazy from frit.config import Config
+lazy from frit.core.dat.collection import DatabaseCollection
 lazy from frit.core.formats.sega.sms import SMSModern
-lazy from frit.dat.collection import DatabaseCollection
 lazy from frit.frontend.mcp.tools import ToolState, create_tools
 
 from .helpers import IN_PROCESS

@@ -12,9 +12,9 @@ import pytest
 lazy from mcp.server.mcpserver.exceptions import ToolError
 
 lazy from frit.config import Config
+lazy from frit.core.dat.retroachievements.api import Console, Game, GameHash
+lazy from frit.core.dat.retroachievements.snapshot import Snapshot, write_snapshot
 lazy from frit.core.formats.sega.sms import SMSModern
-lazy from frit.dat.retroachievements.api import Console, Game, GameHash
-lazy from frit.dat.retroachievements.snapshot import Snapshot, write_snapshot
 lazy from frit.frontend.mcp.tools import create_tools
 
 from .helpers import IN_PROCESS
@@ -75,7 +75,7 @@ def test_lookup_without_database_or_key(source: str | None, get_test_data: Calla
 @pytest.mark.parametrize('override', (True, False))
 def test_key_override(override: bool, get_test_data: Callable[[str], Path], monkeypatch: pytest.MonkeyPatch) -> None:
     '''MCP lookup MUST pass the selected source, configured path, and overriding key.'''
-    module = importlib.import_module('frit.dat.retroachievements.lookup')
+    module = importlib.import_module('frit.core.dat.retroachievements.lookup')
     recorded: list[dict[str, object]] = []
 
     def lookup(rom: object, **kwargs: object) -> tuple[()]:

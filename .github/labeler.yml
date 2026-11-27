@@ -18,13 +18,6 @@ package/config:
               - packages/frit-config/**
               - tests/config/**
 
-package/dat:
-  - any:
-      - changed-files:
-          - any-glob-to-any-file:
-              - packages/frit-dat/**
-              - tests/dat/**
-
 package/frontend/cli:
   - any:
       - changed-files:
@@ -104,6 +97,13 @@ component/common:
               - tests/core/test_struct.py
               - tests/core/test_util.py
               - tests/core/test_version.py
+
+component/dat:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - packages/frit-core/frit/core/dat/**
+              - tests/core/dat/**
 
 # Patch handling lives under the file handling code, but has its own label.
 component/file:

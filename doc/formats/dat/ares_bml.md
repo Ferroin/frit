@@ -1,6 +1,6 @@
 # `ares_bml` plugin
 
-Both formats are provided by the `ares_bml` plugin in the `frit.dat.formats` [plugin module](../../user/PLUGINS.md).
+Both formats are provided by the `ares_bml` plugin in the `frit.core.dat.formats` [plugin module](../../user/PLUGINS.md).
 
 ## ares BML per-ROM game manifest
 

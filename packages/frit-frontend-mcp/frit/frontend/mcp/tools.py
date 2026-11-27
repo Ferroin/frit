@@ -10,7 +10,6 @@ from concurrent.futures import CancelledError, Executor, Future, ProcessPoolExec
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, cast
 lazy import functools
-lazy import importlib.util
 lazy import multiprocessing
 lazy import os
 
@@ -319,7 +318,7 @@ class ToolState:
            the worker processes, which are started for it, unless
            `concurrency.workers` is 0, in which case it is processed by a
            single thread of this process, as is a single DAT file. Nothing is
-           done without a `dats` path, without frit.dat, or when the DAT disk
+           done without a `dats` path, or when the DAT disk
            cache may not hold any entries. Failures are logged, as calls
            using the DATs report them again. This MUST NOT be called while
            tool calls run, such as by holding write_lock(), and MUST NOT be
@@ -327,7 +326,7 @@ class ToolState:
         config = self.__config
         dats = config.dats
 
-        if dats is None or config.cache.dat.disk_entries == 0 or importlib.util.find_spec('frit.dat') is None:
+        if dats is None or config.cache.dat.disk_entries == 0:
             return
 
         if not dats.exists():
@@ -356,9 +355,9 @@ class ToolState:
         done: Event,
     ) -> None:
         '''Cache the configured DATs with `cancellable`, then shut down `executor` unless it is `pool`, and set `done`.'''
-        from frit.dat.collection import populate_cache
-        from frit.dat.diskcache import DiskCache
-        from frit.dat.registry import DATABASE_REGISTRY
+        from frit.core.dat.collection import populate_cache
+        from frit.core.dat.diskcache import DiskCache
+        from frit.core.dat.registry import DATABASE_REGISTRY
 
         dats = cast('Path', config.dats)
         _LOGGER.info(f'Caching the DAT files at {dats}')
@@ -730,190 +729,189 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         'container_info': container_info,
     }
 
-    if importlib.util.find_spec('frit.dat') is not None:
-        from frit.dat.match import MatchKind
-        from frit.dat.registry import DATABASE_REGISTRY
+    from frit.core.dat.match import MatchKind
+    from frit.core.dat.registry import DATABASE_REGISTRY
 
-        def lr_lookup(
-            data: str,
-            filename: str,
-            format: str | None = None,
-            exclude_rom_formats: list[str] | None = None,
-            exclude_container_formats: list[str] | None = None,
-        ) -> dict[str, Any]:
-            '''Look up submitted ROM bytes in the configured local libretro database.
+    def lr_lookup(
+        data: str,
+        filename: str,
+        format: str | None = None,
+        exclude_rom_formats: list[str] | None = None,
+        exclude_container_formats: list[str] | None = None,
+    ) -> dict[str, Any]:
+        '''Look up submitted ROM bytes in the configured local libretro database.
 
-            data is Base64 file content and filename is required.
-            The server needs a usable database at libretro.local-db.
-            Automatic patch discovery is disabled, as for rom_info.
-            '''
-            cfg = state.snapshot.config
-            options = rom_options(format, exclude_rom_formats, exclude_container_formats)
-            disk_cache = (cfg.cache.dat_path, cfg.cache.dat.disk_entries)
+        data is Base64 file content and filename is required.
+        The server needs a usable database at libretro.local-db.
+        Automatic patch discovery is disabled, as for rom_info.
+        '''
+        cfg = state.snapshot.config
+        options = rom_options(format, exclude_rom_formats, exclude_container_formats)
+        disk_cache = (cfg.cache.dat_path, cfg.cache.dat.disk_entries)
 
-            with state.submissions.file(data, filename) as path:
-                return state.run(
-                    _worker.lr_lookup, path, filename, options, cfg.libretro.local_db, cfg.cache.dat.mem_entries, disk_cache,
-                )
+        with state.submissions.file(data, filename) as path:
+            return state.run(
+                _worker.lr_lookup, path, filename, options, cfg.libretro.local_db, cfg.cache.dat.mem_entries, disk_cache,
+            )
 
-        def ra_lookup(
-            data: str,
-            filename: str,
-            format: str | None = None,
-            exclude_rom_formats: list[str] | None = None,
-            exclude_container_formats: list[str] | None = None,
-            source: str | None = None,
-            api_key: str | None = None,
-            console: int | None = None,
-        ) -> dict[str, Any]:
-            '''Look up submitted ROM bytes in RetroAchievements.
+    def ra_lookup(
+        data: str,
+        filename: str,
+        format: str | None = None,
+        exclude_rom_formats: list[str] | None = None,
+        exclude_container_formats: list[str] | None = None,
+        source: str | None = None,
+        api_key: str | None = None,
+        console: int | None = None,
+    ) -> dict[str, Any]:
+        '''Look up submitted ROM bytes in RetroAchievements.
 
-            data must be Base64 file content; filename is required.
-            source accepts local or remote, defaulting to local when the
-            configured database contains console directories, otherwise remote.
-            console restricts lookup to one RetroAchievements console ID.
-            api_key overrides retroachievements.api-key for remote access.
-            Local access uses only the configured retroachievements.local-db.
-            The tool returns an error if neither a local snapshot nor a web API key is available.
-            For M3U, submit the media named by the first entry.
-            Automatic patch discovery is disabled, as for rom_info.
-            '''
-            options = rom_options(format, exclude_rom_formats, exclude_container_formats)
-            ra_cfg = state.snapshot.config.retroachievements
-            key = ra_cfg.api_key if api_key is None else api_key
+        data must be Base64 file content; filename is required.
+        source accepts local or remote, defaulting to local when the
+        configured database contains console directories, otherwise remote.
+        console restricts lookup to one RetroAchievements console ID.
+        api_key overrides retroachievements.api-key for remote access.
+        Local access uses only the configured retroachievements.local-db.
+        The tool returns an error if neither a local snapshot nor a web API key is available.
+        For M3U, submit the media named by the first entry.
+        Automatic patch discovery is disabled, as for rom_info.
+        '''
+        options = rom_options(format, exclude_rom_formats, exclude_container_formats)
+        ra_cfg = state.snapshot.config.retroachievements
+        key = ra_cfg.api_key if api_key is None else api_key
 
-            with state.submissions.file(data, filename) as path:
-                return state.run(_worker.ra_lookup, path, filename, options, ra_cfg.local_db, source, key, console)
+        with state.submissions.file(data, filename) as path:
+            return state.run(_worker.ra_lookup, path, filename, options, ra_cfg.local_db, source, key, console)
 
-        def dat_format_list(aliases: bool = False) -> dict[str, Any]:
-            '''List supported DAT formats.
+    def dat_format_list(aliases: bool = False) -> dict[str, Any]:
+        '''List supported DAT formats.
 
-            Set aliases to True to also include format ID aliases.
-            '''
-            formats = set(DATABASE_REGISTRY.keys())
-            if aliases:
-                formats |= set(DATABASE_REGISTRY.aliases.keys())
-            return {'result': sorted(formats)}
+        Set aliases to True to also include format ID aliases.
+        '''
+        formats = set(DATABASE_REGISTRY.keys())
+        if aliases:
+            formats |= set(DATABASE_REGISTRY.aliases.keys())
+        return {'result': sorted(formats)}
 
-        def dat_format_info(format_id: str) -> dict[str, Any]:
-            '''Print information about the specified DAT format ID.'''
-            if format_id not in DATABASE_REGISTRY:
-                raise ToolError(f'{format_id} is not a recognized DAT format ID')
-            meta = DATABASE_REGISTRY[format_id].META
-            return {'result': meta.serializable_info}
+    def dat_format_info(format_id: str) -> dict[str, Any]:
+        '''Print information about the specified DAT format ID.'''
+        if format_id not in DATABASE_REGISTRY:
+            raise ToolError(f'{format_id} is not a recognized DAT format ID')
+        meta = DATABASE_REGISTRY[format_id].META
+        return {'result': meta.serializable_info}
 
-        def dat_format_detect(
-            data: str,
-            filename: str,
-            formats: list[str] | None = None,
-            include_all: bool = False,
-            ignore_extensions: bool = False,
-            exclude_dat_formats: list[str] | None = None,
-            exclude_container_formats: list[str] | None = None,
-        ) -> dict[str, Any]:
-            '''Run DAT format autodetection on submitted file data.
+    def dat_format_detect(
+        data: str,
+        filename: str,
+        formats: list[str] | None = None,
+        include_all: bool = False,
+        ignore_extensions: bool = False,
+        exclude_dat_formats: list[str] | None = None,
+        exclude_container_formats: list[str] | None = None,
+    ) -> dict[str, Any]:
+        '''Run DAT format autodetection on submitted file data.
 
-            data must be a base64-encoded file representation. filename is required.
-            '''
-            with state.submissions.file(data, filename) as path:
-                snap = state.snapshot
-                kwargs = {
-                    'skip_formats': _excluded(DATABASE_REGISTRY, exclude_dat_formats, snap.default_exclude_dat),
-                    'skip_container_formats': _excluded(CONTAINER_REGISTRY, exclude_container_formats, snap.default_exclude_container),
-                    'return_all': include_all,
-                    'ignore_extensions': ignore_extensions,
-                }
-                return state.run(_worker.detect, 'dat', path, filename, tuple(formats or ()), kwargs)
-
-        def dat_info(
-            data: str,
-            filename: str,
-            format: str | None = None,
-            exclude_dat_formats: list[str] | None = None,
-            exclude_container_formats: list[str] | None = None,
-        ) -> dict[str, Any]:
-            '''Dump information about a DAT file from submitted file data.
-
-            data must be a base64-encoded file representation. filename is required.
-            '''
-            with state.submissions.file(data, filename) as path:
-                snap = state.snapshot
-                skip_dat = _excluded(DATABASE_REGISTRY, exclude_dat_formats, snap.default_exclude_dat)
-                skip_container = _excluded(CONTAINER_REGISTRY, exclude_container_formats, snap.default_exclude_container)
-                return state.run(_worker.dat_info, path, filename, format, skip_dat, skip_container)
-
-        def dat_match(
-            data: str,
-            filename: str,
-            dat_data: str | None = None,
-            dat_filename: str | None = None,
-            format: str | None = None,
-            exclude_rom_formats: list[str] | None = None,
-            exclude_container_formats: list[str] | None = None,
-            dat_formats: list[str] | None = None,
-            exclude_dat_formats: list[str] | None = None,
-            min_match: str = 'IDENTIFIER',
-            recursive: bool = True,
-            strict: bool = False,
-        ) -> dict[str, Any]:
-            '''Match a ROM from submitted file data against a submitted DAT file or the configured dats path.
-
-            data must be a base64-encoded ROM representation and filename is required.
-            To match against a custom DAT file, provide both dat_data (base64-encoded) and dat_filename.
-            If both are omitted, the configured `dats` path is used instead, and the DAT files under it are cached on disk.
-            '''
-            if (dat_data is None) != (dat_filename is None):
-                raise ToolError('Both dat_data and dat_filename must be specified when providing a custom DAT file')
-
-            normalized_min = min_match.upper()
-            if normalized_min not in MatchKind.__members__:
-                raise ToolError(f'{min_match} is not a recognized match kind')
-
+        data must be a base64-encoded file representation. filename is required.
+        '''
+        with state.submissions.file(data, filename) as path:
             snap = state.snapshot
-            cfg = snap.config
-            options = rom_options(format, exclude_rom_formats, exclude_container_formats)
-            scan = {
-                'recursive': recursive,
-                'formats': tuple(dat_formats) if dat_formats is not None else (),
+            kwargs = {
                 'skip_formats': _excluded(DATABASE_REGISTRY, exclude_dat_formats, snap.default_exclude_dat),
-                'skip_container_formats': options[2],
-                'strict': strict,
-                'mem_entries': cfg.cache.dat.mem_entries,
+                'skip_container_formats': _excluded(CONTAINER_REGISTRY, exclude_container_formats, snap.default_exclude_container),
+                'return_all': include_all,
+                'ignore_extensions': ignore_extensions,
             }
+            return state.run(_worker.detect, 'dat', path, filename, tuple(formats or ()), kwargs)
 
-            with contextlib.ExitStack() as stack:
-                disk_cache: tuple[Path, int] | None = None
+    def dat_info(
+        data: str,
+        filename: str,
+        format: str | None = None,
+        exclude_dat_formats: list[str] | None = None,
+        exclude_container_formats: list[str] | None = None,
+    ) -> dict[str, Any]:
+        '''Dump information about a DAT file from submitted file data.
 
-                if dat_data is not None and dat_filename is not None:
-                    dat_path = stack.enter_context(state.submissions.file(dat_data, dat_filename))
-                    dat_label = dat_filename
-                else:
-                    if cfg.dats is None:
-                        raise ToolError('No DAT file specified and no default `dats` path configured')
-                    if not cfg.dats.exists():
-                        raise ToolError(f'Configured DAT path {cfg.dats} does not exist')
-                    if not os.access(cfg.dats, os.R_OK):
-                        raise ToolError(f'Configured DAT path {cfg.dats} is not readable')
-                    dat_path = cfg.dats
-                    dat_label = str(cfg.dats)
-                    disk_cache = (cfg.cache.dat_path, cfg.cache.dat.disk_entries)
-                    # The configured DATs are loaded from the cache once they are cached in the background.
-                    state.wait_for_dats()
+        data must be a base64-encoded file representation. filename is required.
+        '''
+        with state.submissions.file(data, filename) as path:
+            snap = state.snapshot
+            skip_dat = _excluded(DATABASE_REGISTRY, exclude_dat_formats, snap.default_exclude_dat)
+            skip_container = _excluded(CONTAINER_REGISTRY, exclude_container_formats, snap.default_exclude_container)
+            return state.run(_worker.dat_info, path, filename, format, skip_dat, skip_container)
 
-                path = stack.enter_context(state.submissions.file(data, filename))
-                return state.run(
-                    _worker.dat_match, path, filename, options, dat_path, dat_label, dat_filename, scan, disk_cache, normalized_min,
-                )
+    def dat_match(
+        data: str,
+        filename: str,
+        dat_data: str | None = None,
+        dat_filename: str | None = None,
+        format: str | None = None,
+        exclude_rom_formats: list[str] | None = None,
+        exclude_container_formats: list[str] | None = None,
+        dat_formats: list[str] | None = None,
+        exclude_dat_formats: list[str] | None = None,
+        min_match: str = 'IDENTIFIER',
+        recursive: bool = True,
+        strict: bool = False,
+    ) -> dict[str, Any]:
+        '''Match a ROM from submitted file data against a submitted DAT file or the configured dats path.
 
-        tools.update({
-            'dat_format_list': dat_format_list,
-            'dat_format_info': dat_format_info,
-            'dat_format_detect': dat_format_detect,
-            'dat_info': dat_info,
-            'dat_match': dat_match,
-            'lr_lookup': lr_lookup,
-            'ra_lookup': ra_lookup,
-        })
+        data must be a base64-encoded ROM representation and filename is required.
+        To match against a custom DAT file, provide both dat_data (base64-encoded) and dat_filename.
+        If both are omitted, the configured `dats` path is used instead, and the DAT files under it are cached on disk.
+        '''
+        if (dat_data is None) != (dat_filename is None):
+            raise ToolError('Both dat_data and dat_filename must be specified when providing a custom DAT file')
+
+        normalized_min = min_match.upper()
+        if normalized_min not in MatchKind.__members__:
+            raise ToolError(f'{min_match} is not a recognized match kind')
+
+        snap = state.snapshot
+        cfg = snap.config
+        options = rom_options(format, exclude_rom_formats, exclude_container_formats)
+        scan = {
+            'recursive': recursive,
+            'formats': tuple(dat_formats) if dat_formats is not None else (),
+            'skip_formats': _excluded(DATABASE_REGISTRY, exclude_dat_formats, snap.default_exclude_dat),
+            'skip_container_formats': options[2],
+            'strict': strict,
+            'mem_entries': cfg.cache.dat.mem_entries,
+        }
+
+        with contextlib.ExitStack() as stack:
+            disk_cache: tuple[Path, int] | None = None
+
+            if dat_data is not None and dat_filename is not None:
+                dat_path = stack.enter_context(state.submissions.file(dat_data, dat_filename))
+                dat_label = dat_filename
+            else:
+                if cfg.dats is None:
+                    raise ToolError('No DAT file specified and no default `dats` path configured')
+                if not cfg.dats.exists():
+                    raise ToolError(f'Configured DAT path {cfg.dats} does not exist')
+                if not os.access(cfg.dats, os.R_OK):
+                    raise ToolError(f'Configured DAT path {cfg.dats} is not readable')
+                dat_path = cfg.dats
+                dat_label = str(cfg.dats)
+                disk_cache = (cfg.cache.dat_path, cfg.cache.dat.disk_entries)
+                # The configured DATs are loaded from the cache once they are cached in the background.
+                state.wait_for_dats()
+
+            path = stack.enter_context(state.submissions.file(data, filename))
+            return state.run(
+                _worker.dat_match, path, filename, options, dat_path, dat_label, dat_filename, scan, disk_cache, normalized_min,
+            )
+
+    tools.update({
+        'dat_format_list': dat_format_list,
+        'dat_format_info': dat_format_info,
+        'dat_format_detect': dat_format_detect,
+        'dat_info': dat_info,
+        'dat_match': dat_match,
+        'lr_lookup': lr_lookup,
+        'ra_lookup': ra_lookup,
+    })
 
     def _wrap_tool(fn: Callable[..., dict[str, Any]]) -> Callable[..., dict[str, Any]]:
         @functools.wraps(fn)

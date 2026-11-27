@@ -1978,7 +1978,7 @@ def test_builtin_plugin_option_docs() -> None:
     '''Every option of every built-in plugin MUST be described for users with the `doc` of its dataclass field.'''
     configs = {
         plugin.META.config
-        for modname in (*BUILTIN_MODULES, 'frit.dat.formats')
+        for modname in (*BUILTIN_MODULES, 'frit.core.dat.formats')
         for plugin in import_module(modname).FRIT_PLUGINS.values()
         if plugin.META.config is not None
     }

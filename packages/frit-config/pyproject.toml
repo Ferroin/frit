@@ -27,15 +27,8 @@ dependencies = [
 [project.urls]
 Repository = "https://github.com/Ferroin/frit/"
 
-[project.optional-dependencies]
-# The version of frit-dat MUST match the version of frit-core.
-dat = [
-    "frit-dat==0.0.1"
-]
-
 [tool.uv.sources]
 frit-core = { workspace = true }
-frit-dat = { workspace = true }
 
 [tool.uv.build-backend]
 # The package lives in the `frit` namespace directly under the project root instead of under `src/`.

@@ -31,7 +31,7 @@ calls in the server process instead. Worker processes are started when first nee
 server, and send their log messages to the server's log. If a worker process stops unexpectedly, the calls running in it
 fail with a tool error, and new worker processes are started for later calls.
 
-When the [`dats`](../CONFIG.md#dats) path is configured and `frit-dat` is installed, the server stores its DAT files in
+When the [`dats`](../CONFIG.md#dats) path is configured, the server stores its DAT files in
 the [DAT cache](../cli/README.md#dat-cache) in the background when it starts and after each configuration reload. Calls
 to `dat_match` that use the configured path wait for this to finish, so that they load the DATs from the cache, while
 all other calls are handled right away. A directory of DAT files is processed in parallel by the worker processes, and a
@@ -39,7 +39,7 @@ single DAT file, or any DATs when `concurrency.workers` is `0`, by a background 
 shutdown skips the DAT files that have not been started yet. Failures are logged as warnings, and reported again by
 `dat_match` calls using the DATs.
 
-With no disabled tools, all 17 core tools (and 7 DAT tools when `frit-dat` is installed) are registered.
+With no disabled tools, all 24 tools are registered.
 
 ## Submitting files and reading results
 
@@ -79,7 +79,7 @@ is unavailable even if the parent was submitted in a separate call. See [CHD for
 | `lr_crc` | `data`, `filename` | Libretro CRC identifier. |
 | `lr_lookup` | `data`, `filename` | Local libretro match results (`matched`, `matches`, `errors`). |
 | `ra_hash` | `data`, `filename` | RetroAchievements hash string. |
-| `ra_lookup` | `data`, `filename` | RetroAchievements match results (`matched`, `matches`, `errors`; requires `frit-dat`). |
+| `ra_lookup` | `data`, `filename` | RetroAchievements match results (`matched`, `matches`, `errors`). |
 | `rom_info` | `data`, `filename` | ROM metadata. |
 | `rom_fs_list` | `data`, `filename`, `path` | List of `{name, type}` entries. |
 | `rom_fs_stat` | `data`, `filename`, `path` | Entry metadata. |
@@ -92,11 +92,11 @@ is unavailable even if the parent was submitted in a separate call. See [CHD for
 | `container_format_info` | `format_id` | Container format metadata. |
 | `container_format_detect` | `data`, `filename` | Format ID to `{match, name}` mapping. |
 | `container_info` | `data`, `filename` | Container metadata. |
-| `dat_format_list` | None | Sorted DAT format IDs (requires `frit-dat`). |
-| `dat_format_info` | `format_id` | DAT format metadata (requires `frit-dat`). |
-| `dat_format_detect` | `data`, `filename` | Format ID to `{match, name}` mapping (requires `frit-dat`). |
-| `dat_info` | `data`, `filename` | DAT metadata (requires `frit-dat`). |
-| `dat_match` | `data`, `filename` | Match results (`matched`, `matches`, `errors`) against a submitted DAT (`dat_data`, `dat_filename`) or configured `dats` path (requires `frit-dat`). DATs from the configured path use the [DAT cache](../cli/README.md#dat-cache). |
+| `dat_format_list` | None | Sorted DAT format IDs. |
+| `dat_format_info` | `format_id` | DAT format metadata. |
+| `dat_format_detect` | `data`, `filename` | Format ID to `{match, name}` mapping. |
+| `dat_info` | `data`, `filename` | DAT metadata. |
+| `dat_match` | `data`, `filename` | Match results (`matched`, `matches`, `errors`) against a submitted DAT (`dat_data`, `dat_filename`) or configured `dats` path. DATs from the configured path use the [DAT cache](../cli/README.md#dat-cache). |
 
 The `features` result contains `native`, `dat`, and `plugins` mappings and a `hashes` list. The `hashes` list holds
 the hash names that the `rom_info` argument `hashes` and the [`hashes` configuration option](../CONFIG.md#hashes)
@@ -150,7 +150,7 @@ and the [format catalog](../../formats/README.md) for supported data formats and
 `lr_crc` and `lr_lookup` accept the same ROM data and format options as `rom_info`. `lr_crc` returns the
 same identifier as `frit lr crc`.
 
-To use `lr_lookup`, install `frit-frontend-mcp[dat]` and `frit-dat[libretro]`. The tool searches the local database
+`lr_lookup` searches the local database
 selected by [`libretro.local-db`](../CONFIG.md#libretro) and uses the [DAT cache](../cli/README.md#dat-cache).
 Use `frit lr fetch` to populate the configured database directory. If the directory is missing or contains no usable
 RDB files, the tool returns an error. If the database loads and the ROM has no match, the tool returns `matched: false`.
@@ -172,4 +172,5 @@ If the configured local database contains no console snapshots and no API key is
 tool error. A local database that has no match for the submitted ROM returns `matched: false`.
 Remote requests retry HTTP 429 responses up to five times, using `Retry-After` when supplied and exponential backoff otherwise.
 Local lookup accepts no filesystem path from the client and never falls back to remote access.
-Install `frit-frontend-mcp[dat]` to enable this tool. Use the CLI `ra offline` command to prepare the configured database.
+Querying the web API requires the `remote` extra (`frit-frontend-mcp[remote]`). Use the CLI `ra offline` command to
+prepare the configured database.

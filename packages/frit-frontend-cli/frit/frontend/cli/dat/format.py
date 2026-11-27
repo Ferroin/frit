@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 
 import rich_click as click
 
-from frit.dat.registry import DATABASE_REGISTRY
+from frit.core.dat.registry import DATABASE_REGISTRY
 
 from .util import DAT_ID_TYPE, EXCLUDE_DAT_FORMATS
 from .._group import Group

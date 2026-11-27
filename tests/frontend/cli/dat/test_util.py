@@ -12,11 +12,11 @@ lazy import rich_click
 
 lazy from click.testing import CliRunner
 
-from frit.dat.registry import DATABASE_REGISTRY
+from frit.core.dat.registry import DATABASE_REGISTRY
 lazy import frit.frontend.cli.dat.util as dat_util
 
+lazy from frit.core.dat.formats.logiqx import LogiqxDAT
 lazy from frit.core.types.exceptions import FRITException
-lazy from frit.dat.formats.logiqx import LogiqxDAT
 lazy from frit.frontend.cli.core import CLI
 lazy from frit.frontend.cli.dat.util import get_dat
 lazy from frit.frontend.cli.util import ExitStatus

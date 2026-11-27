@@ -723,9 +723,9 @@ exceeding an applicable limit are rejected before unbounded allocation or output
 
 ## DAT Formats
 
-DAT formats are databases of known ROMs that ROMs can be matched against. They are handled by `frit.dat`, which is
-installed by the `dat` extra of the frontends. Details of each format, including how it is identified and the data that
-is parsed from it, can be found by following the link for that format in the table below. Each supported format is
+DAT formats are databases of known ROMs that ROMs can be matched against. They are handled by `frit.core.dat`.
+Details of each format, including how it is identified and the data that is parsed from it, can be found by following
+the link for that format in the table below. Each supported format is
 documented in [`dat/`](./dat/), in a file named after the plugin providing it. Formats marked as internal are written
 and read by FRIT itself, and are not intended to be created by other tools.
 
@@ -739,7 +739,7 @@ and read by FRIT itself, and are not intended to be created by other tools.
 | [FRIT DAT cache (internal)](./dat/frit_cache.md#frit-dat-cache) | ✅ | ✅ | ✅ |
 | [FRIT RetroAchievements snapshot (internal)](./dat/ra_json.md#retroachievements-snapshot) | ✅ | ✅ | ✅ |
 | [Hardware Target Game Database and EverDrive SMDB](./dat/smdb.md#hardware-target-game-database-and-everdrive-smdb) | ✅ | ✅ | ❌ |
-| [libretro RDB database](./dat/libretro_rdb.md#libretro-rdb-database) | ⚠️ | ⚠️ | ❌ |
+| [libretro RDB database](./dat/libretro_rdb.md#libretro-rdb-database) | ✅ | ✅ | ❌ |
 | [Logiqx XML DAT file](./dat/logiqx.md#logiqx-xml-dat-file) | ✅ | ✅ | ❌ |
 | [openMSX XML software database](./dat/openmsx.md#openmsx-xml-software-database) | ✅ | ✅ | ❌ |
 

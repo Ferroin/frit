@@ -14,8 +14,8 @@ import yaml
 
 lazy from click.testing import CliRunner
 
-lazy from frit.dat.diskcache import INDEX_FILE, DiskCache
-lazy from frit.dat.formats.frit_cache import HEADER
+lazy from frit.core.dat.diskcache import INDEX_FILE, DiskCache
+lazy from frit.core.dat.formats.frit_cache import HEADER
 lazy from frit.frontend.cli.core import CLI
 lazy from frit.frontend.cli.util import ExitStatus
 

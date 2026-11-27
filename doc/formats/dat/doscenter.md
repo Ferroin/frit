@@ -1,6 +1,6 @@
 # DOSCenter plugin
 
-The `frit.dat.formats` [plugin module](../../user/PLUGINS.md) provides this format through the `doscenter` plugin.
+The `frit.core.dat.formats` [plugin module](../../user/PLUGINS.md) provides this format through the `doscenter` plugin.
 
 ## DOSCenter DAT file
 

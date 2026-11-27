@@ -281,7 +281,7 @@ format is disabled are ignored when looking for softpatches.
 #### Neo Geo layout catalog
 
 The `snk_neosd` plugin accepts `layout_dat`, a path to a local DAT. The default is `null`, which uses the bundled
-MAME chip layouts. With `frit-dat` installed, the configured DAT replaces the recognized set list in both directions.
+MAME chip layouts. The configured DAT replaces the recognized set list in both directions.
 
 ```yaml
 plugins:

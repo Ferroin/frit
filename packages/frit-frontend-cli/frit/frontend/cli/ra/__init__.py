@@ -3,8 +3,6 @@
 
 '''RetroAchievements commands for frit CLI.'''
 
-import importlib.util
-
 from typing import TYPE_CHECKING
 
 from .._group import Group
@@ -18,10 +16,8 @@ RA: Final = Group(
     callback=lambda x: None,
     lazy_commands=frozendict({
         'hash': 'frit.frontend.cli.rom.info.rahash',
-        **({
-            'lookup': 'frit.frontend.cli.ra.lookup.lookup',
-            'offline': 'frit.frontend.cli.ra.offline.offline',
-            'report': 'frit.frontend.cli.ra.report.report',
-        } if importlib.util.find_spec('frit.dat') is not None else {}),
+        'lookup': 'frit.frontend.cli.ra.lookup.lookup',
+        'offline': 'frit.frontend.cli.ra.offline.offline',
+        'report': 'frit.frontend.cli.ra.report.report',
     }),
 )

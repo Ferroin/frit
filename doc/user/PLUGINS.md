@@ -59,11 +59,9 @@ or disabled like any other plugin module.
 | `frit.core.file.patch` | `frit-core` | Patch | `aps`, `bps`, `bsdiff`, `ips`, `pmsr`, `ppf`, `rup`, `ups`, `vcdiff`, `xdelta1` |
 | `frit.core.file.container` | `frit-core` | Container | `arj`, `bzip2`, `cab`, `gzip`, `lha`, `rar`, `seven_zip`, `tar`, `xar`, `xz`, `zip`, `zstd` |
 | `frit.core.file.naming` | `frit-core` | Filename parsing | `nointro`, `redump`, `tosec` |
-| `frit.dat.formats` | `frit-dat` | DAT | `ares_bml`, `bizhawk_gamedb`, `clrmamepro`, `doscenter`, `libretro_rdb`, `logiqx`, `openmsx`, `ra_json`, `smdb` |
+| `frit.core.dat.formats` | `frit-core` | DAT | `ares_bml`, `bizhawk_gamedb`, `clrmamepro`, `doscenter`, `libretro_rdb`, `logiqx`, `openmsx`, `ra_json`, `smdb` |
 
-The `frit.dat.formats` module is only available when `frit-dat` is installed, and its `libretro_rdb` plugin is
-unavailable unless the `msgpack` package from the `libretro` extra is installed. The `frit-dat-cache-v0` format used by
-the DAT cache is not provided by a plugin and cannot be disabled.
+The `frit-dat-cache-v0` format used by the DAT cache is not provided by a plugin and cannot be disabled.
 
 The plugins of `frit.core.formats` are:
 

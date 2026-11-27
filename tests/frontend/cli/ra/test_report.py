@@ -18,8 +18,8 @@ import yaml
 
 lazy from click.testing import CliRunner
 
-lazy from frit.dat.retroachievements.api import Console, Game, GameHash
-lazy from frit.dat.retroachievements.snapshot import Snapshot, write_snapshot
+lazy from frit.core.dat.retroachievements.api import Console, Game, GameHash
+lazy from frit.core.dat.retroachievements.snapshot import Snapshot, write_snapshot
 lazy from frit.frontend.cli.core import CLI
 
 if TYPE_CHECKING:

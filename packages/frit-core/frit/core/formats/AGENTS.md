@@ -4,16 +4,16 @@ These rules supplement the root `AGENTS.md`, whose requirement language and rule
 
 They apply to every module defining formats: the ROM formats under `frit.core.formats`, the patch formats under
 `frit.core.file.patch`, the container formats under `frit.core.file.container`, the filename parsers under
-`frit.core.file.naming`, and the DAT formats under `frit.dat.formats`. The `AGENTS.md` files in the directories of the
-packages other than `frit.core.formats` are symbolic links to `packages/frit-core/frit/core/formats/AGENTS.md`.
+`frit.core.file.naming`, and the DAT formats under `frit.core.dat.formats`. The `AGENTS.md` files in the directories
+of the packages other than `frit.core.formats` are symbolic links to `packages/frit-core/frit/core/formats/AGENTS.md`.
 
 ## Registration
 
 - Formats are registered only by the plugins providing them, never when they are defined. Every module defining formats
   MUST list all of them, including compound formats, in a `FORMATS` tuple and MUST be provided by a plugin in the
   `FRIT_PLUGINS` mapping of its built-in plugin module (`frit.core.formats`,
-  `frit.core.file.patch`, `frit.core.file.container`, `frit.core.file.naming`, or `frit.dat.formats`), except for the
-  frit DAT cache format, which `frit.dat.formats` registers directly as a required format so that it cannot be disabled.
+  `frit.core.file.patch`, `frit.core.file.container`, `frit.core.file.naming`, or `frit.core.dat.formats`), except for the
+  frit DAT cache format, which `frit.core.dat.formats` registers directly as a required format so that it cannot be disabled.
 - With the same file, successfully loaded plugins, and configuration, file autodetection MUST return the same set of matching
   formats regardless of plugin load or format registration order. Multiple formats MAY match equally well at the same
   priority, and their relative order in the results MAY vary.
@@ -51,7 +51,7 @@ packages other than `frit.core.formats` are symbolic links to `packages/frit-cor
 
 ## Documentation
 
-- `doc/formats/` MUST be kept in sync with the non-compound formats implemented in `frit.core` and `frit.dat`. Any
+- `doc/formats/` MUST be kept in sync with the non-compound formats implemented in `frit.core` and `frit.core.dat`. Any
   commit that adds, removes, or changes a non-compound format's support, detection, ability to be read or written, the
   formats ROMs can be converted to it from, file extensions, format ID, size constraints, or parsed data MUST update
   both the format's entry in `doc/formats/` and its row in the appropriate summary table in `doc/formats/README.md` to

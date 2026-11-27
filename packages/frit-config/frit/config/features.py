@@ -3,11 +3,10 @@
 
 '''Feature availability for the active frontend configuration.'''
 
-from typing import TYPE_CHECKING, NotRequired, TypedDict
-lazy import importlib.util
-
+from typing import TYPE_CHECKING, TypedDict
 lazy from os import R_OK, X_OK, access
 
+lazy from frit.core.dat import REMOTE_AVAILABLE
 lazy from frit.core.features import native_features
 lazy from frit.core.plugin import PluginState, active_plugin_manager
 lazy from frit.core.rom.hash import available_hashes
@@ -21,13 +20,12 @@ if TYPE_CHECKING:
 
 
 class _DatFeatures(TypedDict):
-    available: bool
-    default_source_configured: NotRequired[bool]
-    default_source_available: NotRequired[bool]
-    libretro_local: NotRequired[bool]
-    libretro_rdb_supported: NotRequired[bool]
-    retroachievements_local: NotRequired[bool]
-    retroachievements_web_api: NotRequired[bool]
+    default_source_configured: bool
+    default_source_available: bool
+    libretro_local: bool
+    remote_supported: bool
+    retroachievements_local: bool
+    retroachievements_web_api: bool
 
 
 class _PluginRequirement(TypedDict):
@@ -55,18 +53,12 @@ def _readable_file(path: Path) -> bool:
 
 
 def _dat_features(config: Config) -> _DatFeatures:
-    if importlib.util.find_spec('frit.dat') is None:
-        return {'available': False}
-
-    from frit.dat.formats import LIBRETRO_RDB_AVAILABLE
-
     source = config.dats
     return {
-        'available': True,
         'default_source_configured': source is not None,
         'default_source_available': source is not None and (_readable_file(source) or (source.is_dir() and access(source, R_OK | X_OK))),
         'libretro_local': any(map(_readable_file, config.libretro.local_db.rglob('*.rdb', case_sensitive=False))),
-        'libretro_rdb_supported': LIBRETRO_RDB_AVAILABLE,
+        'remote_supported': REMOTE_AVAILABLE,
         'retroachievements_local': any(
             index.parent.name.isdecimal() and _readable_file(index)
             for index in config.retroachievements.local_db.glob('*/index.json')

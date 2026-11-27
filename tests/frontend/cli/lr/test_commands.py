@@ -19,10 +19,10 @@ lazy import yaml
 
 lazy from click.testing import CliRunner
 
+lazy from frit.core.dat.diskcache import DiskCache
+lazy from frit.core.dat.libretro import LibretroFetchError, fetch_database
 lazy from frit.core.formats.sega.sms import SMSModern
 lazy from frit.core.rom.hash import LibRetroCRC
-lazy from frit.dat.diskcache import DiskCache
-lazy from frit.dat.libretro import LibretroFetchError, fetch_database
 lazy from frit.frontend.cli.core import CLI
 lazy from frit.frontend.cli.rom.info import info
 
@@ -31,7 +31,7 @@ if TYPE_CHECKING:
     from pathlib import Path
     from typing import Final, Self
 
-    from frit.dat.libretro import FetchProgress
+    from frit.core.dat.libretro import FetchProgress
 
 
 class _Packer(Protocol):

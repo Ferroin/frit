@@ -14,9 +14,9 @@ import rich_click as click
 
 lazy from rich.progress import MofNCompleteColumn
 
-from frit.dat.registry import DATABASE_REGISTRY
+from frit.core.dat.registry import DATABASE_REGISTRY
+lazy from frit.core.dat.diskcache import DiskCache
 lazy from frit.core.types.exceptions import FRITException
-lazy from frit.dat.diskcache import DiskCache
 
 from ..format_id import FormatIDType
 from ..util import ExitStatus, exclude_formats_option, get_config, log_message
@@ -27,7 +27,7 @@ if TYPE_CHECKING:
     from pathlib import Path
     from typing import Final
 
-    from frit.dat.base import FileDatabase
+    from frit.core.dat.base import FileDatabase
 
 _LOGGER: Final = logging.getLogger(__name__)
 

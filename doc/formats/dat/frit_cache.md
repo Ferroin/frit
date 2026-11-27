@@ -1,6 +1,6 @@
 # Internal DAT cache format
 
-This format is registered directly by the `frit.dat.formats` [plugin module](../../user/PLUGINS.md) rather than by a plugin,
+This format is registered directly by the `frit.core.dat.formats` [plugin module](../../user/PLUGINS.md) rather than by a plugin,
 and cannot be disabled.
 
 ## FRIT DAT cache

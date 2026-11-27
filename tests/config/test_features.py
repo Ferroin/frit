@@ -125,11 +125,10 @@ def test_dat_status(tmp_path: Path, source: str) -> None:
 
     report = feature_report(Config.model_validate(options))['dat']
     assert report == {
-        'available': True,
         'default_source_configured': source != 'unset',
         'default_source_available': source in ('file', 'directory'),
         'libretro_local': False,
-        'libretro_rdb_supported': True,
+        'remote_supported': True,
         'retroachievements_local': False,
         'retroachievements_web_api': False,
     }

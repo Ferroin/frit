@@ -11,10 +11,10 @@ lazy from functools import partial
 import rich_click as click
 
 from frit.core.types.format import FormatMatch
+lazy from frit.core.dat.diskcache import DiskCache
+lazy from frit.core.dat.libretro import load_database
+lazy from frit.core.dat.match import MatchSubject
 lazy from frit.core.types.exceptions import FRITException
-lazy from frit.dat.diskcache import DiskCache
-lazy from frit.dat.libretro import load_database
-lazy from frit.dat.match import MatchSubject
 
 from .._report import REPORT_FORMAT_OPTION, ScanOptions, load_rom, report_output, run_scan, scan_path, write_report
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
@@ -28,8 +28,8 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
     from typing import Final
 
+    from frit.core.dat.collection import DatabaseCollection
     from frit.core.rom.base import ROM
-    from frit.dat.collection import DatabaseCollection
 
     from .._report import Row
 

@@ -13,9 +13,9 @@ import pytest
 
 lazy from click.testing import CliRunner
 
+lazy from frit.core.dat.retroachievements.api import Console, Game, GameHash
+lazy from frit.core.dat.retroachievements.snapshot import Snapshot, write_snapshot
 lazy from frit.core.formats.sega.sms import SMSModern
-lazy from frit.dat.retroachievements.api import Console, Game, GameHash
-lazy from frit.dat.retroachievements.snapshot import Snapshot, write_snapshot
 lazy from frit.frontend.cli.core import CLI
 lazy from frit.frontend.cli.rom.info import info
 
@@ -23,7 +23,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from frit.dat.retroachievements.snapshot import DumpProgressObserver
+    from frit.core.dat.retroachievements.snapshot import DumpProgressObserver
 
 # The elapsed and remaining time columns that end every progress bar; the latter is blank when the total is unknown.
 _TIMES: Final = re.compile(r' \d+:\d\d:\d\d(?: (?:-:--:--|\d+:\d\d:\d\d))?$')

@@ -13,7 +13,7 @@ import yaml
 
 lazy from click.testing import CliRunner
 
-lazy from frit.dat.formats.logiqx import LogiqxDAT
+lazy from frit.core.dat.formats.logiqx import LogiqxDAT
 lazy from frit.frontend.cli.core import CLI
 lazy from frit.frontend.cli.dat.info import info
 lazy from frit.frontend.cli.util import ExitStatus
@@ -77,7 +77,7 @@ def test_info_uses_disk_cache(dat_file: Path, cache_home: Path) -> None:
 
 def test_info_cache_flush_failure(dat_file: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''Failures to record the use of the DAT cache MUST NOT cause the info command to fail.'''
-    from frit.dat.diskcache import DiskCache
+    from frit.core.dat.diskcache import DiskCache
 
     def broken(self: DiskCache) -> None:
         raise OSError('boom')

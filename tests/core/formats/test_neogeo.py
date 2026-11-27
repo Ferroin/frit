@@ -123,12 +123,6 @@ def test_unusable_dat(content: str | None, tmp_path: Path, monkeypatch: pytest.M
         _neogeo.catalog_layouts()
 
 
-def test_without_dat(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    monkeypatch.setitem(sys.modules, 'frit.dat.registry', None)
-    with pytest.raises(InvalidFormat, match='requires frit-dat'):
-        _neogeo.dat_catalog(tmp_path / 'missing.dat')
-
-
 @pytest.mark.parametrize('names', (
     ('test-p1.p1', 'other-p1.p1'), ('test-p1.p1', 'test-c2.c2'), ('nothing',), ('test-m1.m1',),
     ('test-p1.p1', 'test-c1.c1'), ('a/test-p1.p1', 'b/test-c1.c1'), ('a/test-p1.p1', 'b/test-p1.p1'),

@@ -4,14 +4,13 @@
 '''Tests for the features CLI command.'''
 
 from typing import TYPE_CHECKING
-lazy import importlib.util
 lazy import json
 
 import pytest
 
 lazy from click.testing import CliRunner
 
-lazy from frit.config import plugins
+lazy from frit.config import features as config_features, plugins
 lazy from frit.core import features as native
 lazy from frit.core.plugin import PluginManager
 lazy from frit.core.rom.hash import HASH_SELECTORS
@@ -73,13 +72,12 @@ def test_features_without_optional_hashes() -> None:
     }
 
 
-def test_features_without_dat(monkeypatch: pytest.MonkeyPatch) -> None:
-    '''Report and explain unavailable DAT support without probing any DAT sources.'''
-    original = importlib.util.find_spec
-    monkeypatch.setattr(importlib.util, 'find_spec', lambda name, package=None: None if name == 'frit.dat' else original(name, package))
+def test_features_without_remote(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Report and explain unavailable remote database access when niquests is not installed.'''
+    monkeypatch.setattr(config_features, 'REMOTE_AVAILABLE', False)
     result = CliRunner().invoke(CLI, ('--output-format', 'json', 'features'))
     assert result.exit_code == 0, result.exception
     report = json.loads(result.stdout)
-    assert report['dat'] == {'available': False}
+    assert report['dat']['remote_supported'] is False
     assert report['hashes'] == list(HASH_SELECTORS)
-    assert 'frit-frontend-cli[dat]' in report['remedies']['dat']
+    assert 'frit-frontend-cli[remote]' in report['remedies']['dat.remote_supported']

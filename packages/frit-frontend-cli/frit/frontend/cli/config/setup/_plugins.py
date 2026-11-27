@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     from typing import Final
 
 #: Modules that add default plugin modules to `PLUGIN_MANAGER` when imported, keyed by the package that provides them.
-_DEFAULT_MODULE_PROVIDERS: Final = frozendict({'frit.dat': 'frit.dat.registry'})
+_DEFAULT_MODULE_PROVIDERS: Final = frozendict({'frit.core.dat': 'frit.core.dat.registry'})
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

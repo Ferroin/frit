@@ -48,7 +48,7 @@ in [Format priorities](user/CONFIG.md#format-priorities).
 
 ## DAT formats
 
-DAT format classes subclass `frit.dat.base.FileDatabase`, whose docstrings describe the methods to implement. A format
+DAT format classes subclass `frit.core.dat.base.FileDatabase`, whose docstrings describe the methods to implement. A format
 that reads its entries from files other than the one it was loaded from, such as files it includes, overrides
 `FileDatabase.dependencies` to list them, so that the DAT disk cache parses the database again when one of them changes.
 

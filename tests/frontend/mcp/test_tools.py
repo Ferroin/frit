@@ -568,8 +568,8 @@ def test_dat_format_info() -> None:
 
 def test_dat_format_detect(monkeypatch: pytest.MonkeyPatch) -> None:
     '''dat_format_detect MUST detect DAT formats and handle options and errors.'''
+    from frit.core.dat.registry import DATABASE_REGISTRY
     from frit.core.registry import FormatMatch
-    from frit.dat.registry import DATABASE_REGISTRY
 
     tools = create_tools(Config(version=0, concurrency=IN_PROCESS))
     _, dat_bytes = _sample_rom_and_dat_bytes()
@@ -603,8 +603,8 @@ def test_dat_format_detect(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_dat_info(monkeypatch: pytest.MonkeyPatch) -> None:
     '''dat_info MUST dump DAT metadata, sanitize paths, and handle all error branches.'''
+    from frit.core.dat.registry import DATABASE_REGISTRY
     from frit.core.registry import FormatMatch
-    from frit.dat.registry import DATABASE_REGISTRY
 
     tools = create_tools(Config(version=0, concurrency=IN_PROCESS))
     _, dat_bytes = _sample_rom_and_dat_bytes()
@@ -654,7 +654,7 @@ def test_dat_info(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_dat_match_custom_and_configured(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''dat_match MUST support both custom submitted DATs and the configured dats path.'''
-    from frit.dat.collection import DatabaseCollection, ScanError
+    from frit.core.dat.collection import DatabaseCollection, ScanError
 
     rom_bytes, dat_bytes = _sample_rom_and_dat_bytes()
     rom_b64 = base64.b64encode(rom_bytes).decode('ascii')
@@ -763,7 +763,7 @@ def test_dat_match_custom_and_configured(tmp_path: Path, monkeypatch: pytest.Mon
 
 def test_dat_match_disk_cache(tmp_path: Path, cache_home: Path) -> None:
     '''dat_match MUST cache DATs from the configured dats path on disk, and MUST NOT cache submitted DATs.'''
-    from frit.dat.diskcache import DiskCache
+    from frit.core.dat.diskcache import DiskCache
 
     rom_bytes, dat_bytes = _sample_rom_and_dat_bytes()
     rom_b64 = base64.b64encode(rom_bytes).decode('ascii')
@@ -793,7 +793,7 @@ def test_dat_match_runs_concurrently(monkeypatch: pytest.MonkeyPatch) -> None:
     '''Concurrent dat_match calls MUST NOT wait for each other, as the threads they use are shared through reserve_threads().'''
     from threading import Barrier, BrokenBarrierError, Thread
 
-    from frit.dat.collection import DatabaseCollection
+    from frit.core.dat.collection import DatabaseCollection
 
     rom_bytes, dat_bytes = _sample_rom_and_dat_bytes()
     rom_b64 = base64.b64encode(rom_bytes).decode('ascii')
@@ -1112,7 +1112,7 @@ def _cache(state: ToolState) -> None:
 @pytest.mark.parametrize(('workers', 'single', 'pooled'), ((0, False, False), (2, False, True), (2, True, False)))
 def test_cache_dats(workers: int, single: bool, pooled: bool, tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
     '''The configured DATs MUST be cached in the background, in the worker processes only for a directory when there are any.'''
-    from frit.dat.diskcache import DiskCache
+    from frit.core.dat.diskcache import DiskCache
 
     caplog.set_level(logging.DEBUG)
     dats = _dats(tmp_path)
@@ -1132,7 +1132,7 @@ def test_cache_dats(workers: int, single: bool, pooled: bool, tmp_path: Path, ca
 
 def test_cache_dats_skipped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
     '''Nothing MUST be cached without a `dats` path or DAT disk cache, and missing paths and failures MUST only be logged.'''
-    import frit.dat.collection as collection_module
+    import frit.core.dat.collection as collection_module
 
 
     caplog.set_level(logging.WARNING, 'frit.frontend.mcp.tools')
@@ -1191,7 +1191,7 @@ def test_dat_match_waits_for_cache(tmp_path: Path, monkeypatch: pytest.MonkeyPat
     '''dat_match calls using the configured DATs MUST wait for them to be cached, and other calls MUST NOT.'''
     from threading import Event, Thread
 
-    import frit.dat.collection as collection_module
+    import frit.core.dat.collection as collection_module
 
 
     rom_bytes, dat_bytes = _sample_rom_and_dat_bytes()
@@ -1237,7 +1237,7 @@ def test_close_stops_caching(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ca
     '''close() MUST skip the DAT files whose caching has not started, and wait for those whose caching has.'''
     from threading import Event, Thread
 
-    import frit.dat.collection as collection_module
+    import frit.core.dat.collection as collection_module
     import frit.frontend.mcp.tools as module
 
 

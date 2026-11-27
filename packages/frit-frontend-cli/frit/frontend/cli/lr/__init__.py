@@ -3,8 +3,6 @@
 
 '''Libretro database commands for frit CLI.'''
 
-import importlib.util
-
 from typing import TYPE_CHECKING
 
 from .._group import Group
@@ -18,10 +16,8 @@ LR: Final = Group(
     callback=lambda x: None,
     lazy_commands=frozendict({
         'crc': 'frit.frontend.cli.rom.info.lrid',
-        **({
-            'fetch': 'frit.frontend.cli.lr.fetch.fetch',
-            'lookup': 'frit.frontend.cli.lr.lookup.lookup',
-            'report': 'frit.frontend.cli.lr.report.report',
-        } if importlib.util.find_spec('frit.dat') is not None else {}),
+        'fetch': 'frit.frontend.cli.lr.fetch.fetch',
+        'lookup': 'frit.frontend.cli.lr.lookup.lookup',
+        'report': 'frit.frontend.cli.lr.report.report',
     }),
 )

@@ -30,7 +30,6 @@ def test_shared_version() -> None:
     assert project_metadata('frit-core')['version'] == VERSION
     assert project_metadata('frit-frontend-cli')['version'] == VERSION
     assert project_metadata('frit-config')['version'] == VERSION
-    assert project_metadata('frit-dat')['version'] == VERSION
     assert project_metadata('frit-frontend-mcp')['version'] == VERSION
 
 
@@ -44,11 +43,6 @@ def test_config_requires_matching_core() -> None:
     assert f'frit-core=={VERSION}' in project_metadata('frit-config')['dependencies']
 
 
-def test_dat_requires_matching_core() -> None:
-    '''The DAT distribution MUST depend on the release of the core distribution with the same version.'''
-    assert f'frit-core=={VERSION}' in project_metadata('frit-dat')['dependencies']
-
-
 def test_mcp_requires_matching_core_and_config() -> None:
     '''The MCP distribution MUST depend on the release of the core and config distributions with the same version.'''
     dependencies = project_metadata('frit-frontend-mcp')['dependencies']
@@ -56,10 +50,11 @@ def test_mcp_requires_matching_core_and_config() -> None:
     assert f'frit-config=={VERSION}' in dependencies
 
 
-def test_dat_extras_require_matching_dat() -> None:
-    '''The core, CLI, config, and MCP distributions MUST provide a `dat` extra depending on the matching frit-dat release.'''
-    for name in ('frit-core', 'frit-frontend-cli', 'frit-config', 'frit-frontend-mcp'):
-        assert f'frit-dat=={VERSION}' in project_metadata(name)['optional-dependencies']['dat']
+def test_remote_extras() -> None:
+    '''The core distribution MUST provide niquests through its `remote` extra, which the CLI and MCP extras of the same name MUST select.'''
+    assert any(dep.startswith('niquests ') for dep in project_metadata('frit-core')['optional-dependencies']['remote'])
+    for name in ('frit-frontend-cli', 'frit-frontend-mcp'):
+        assert f'frit-core[remote]=={VERSION}' in project_metadata(name)['optional-dependencies']['remote']
 
 
 def test_pex_wheel_links() -> None:

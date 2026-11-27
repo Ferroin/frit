@@ -1,6 +1,6 @@
 # `bizhawk_gamedb` plugin
 
-This format is provided by the `bizhawk_gamedb` plugin in the `frit.dat.formats` [plugin module](../../user/PLUGINS.md).
+This format is provided by the `bizhawk_gamedb` plugin in the `frit.core.dat.formats` [plugin module](../../user/PLUGINS.md).
 
 ## BizHawk game database
 

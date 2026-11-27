@@ -54,7 +54,7 @@ If the user requests a file, write the report to the requested destination.
   missing). Cite any project policy that explicitly rules out support. Lack of write support alone is outside this
   audit. When FRIT already reads a format but may lack the corresponding RetroAchievements hash or matching path,
   record the integration gap separately from format coverage. Check the format's implementation and
-  `packages/frit-dat/frit/dat/retroachievements/`, including `consoles.py`, for these findings.
+  `packages/frit-core/frit/core/dat/retroachievements/`, including `consoles.py`, for these findings.
 
 ## Report the results
 

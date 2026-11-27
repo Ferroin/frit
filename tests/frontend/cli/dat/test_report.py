@@ -24,9 +24,9 @@ import frit.frontend.cli._report as shared_module
 import frit.frontend.cli.dat.report as report_module
 
 from frit.core.types.exceptions import FRITException
+lazy from frit.core.dat.collection import DatabaseCollection
+lazy from frit.core.dat.diskcache import DiskCache
 lazy from frit.core.file.patch.ips import IPSPatch
-lazy from frit.dat.collection import DatabaseCollection
-lazy from frit.dat.diskcache import DiskCache
 lazy from frit.frontend.cli.core import CLI
 lazy from frit.frontend.cli.util import ExitStatus
 
@@ -34,7 +34,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
     from typing import Any, Final
 
-    from frit.dat.match import DatabaseMatch, MatchKind, MatchSubject
+    from frit.core.dat.match import DatabaseMatch, MatchKind, MatchSubject
 
 FLAGS: Final = ('bios', 'retail', 'unlicensed', 'debug', 'demo', 'beta', 'sample', 'prototype', 'program', 'aftermarket', 'homebrew', 'bad')
 NO_FLAGS: Final = dict.fromkeys(FLAGS, 'False')

@@ -10,9 +10,9 @@ from typing import TYPE_CHECKING
 
 import rich_click as click
 
-from frit.dat.match import MatchKind
+from frit.core.dat.match import MatchKind
+lazy from frit.core.dat.collection import DatabaseCollection
 lazy from frit.core.types.exceptions import FRITException
-lazy from frit.dat.collection import DatabaseCollection
 
 from .util import DAT_ID_TYPE, EXCLUDE_DAT_FORMATS, dat_disk_cache, resolve_dat_path
 from ..container.util import EXCLUDE_CONTAINER_FORMATS

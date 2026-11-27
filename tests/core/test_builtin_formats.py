@@ -17,17 +17,16 @@ lazy import sys
 
 import pytest
 
+lazy import frit.core.dat.formats as dat_formats
 lazy import frit.core.file.naming as naming
 lazy import frit.core.formats.nintendo.nes as nes
-lazy import frit.dat.formats as dat_formats
 
+lazy from frit.core.dat.formats.frit_cache import DATCache
+lazy from frit.core.dat.registry import DATABASE_REGISTRY
 lazy from frit.core.file.node import Archive
-lazy from frit.core.plugin import BUILTIN_MODULES, PLUGIN_API_VERSION, PLUGIN_MANAGER, FormatPlugin, FritPluginModule, PluginUnavailable
+lazy from frit.core.plugin import BUILTIN_MODULES, PLUGIN_API_VERSION, PLUGIN_MANAGER, FormatPlugin, FritPluginModule
 lazy from frit.core.registry import CONTAINER_REGISTRY, FORMAT_REGISTRY, PATCH_REGISTRY
 lazy from frit.core.rom.base import CompoundROMFormat
-lazy from frit.dat.formats import LIBRETRO_RDB_AVAILABLE
-lazy from frit.dat.formats.frit_cache import DATCache
-lazy from frit.dat.registry import DATABASE_REGISTRY
 
 if TYPE_CHECKING:
     from typing import Any, Final
@@ -80,9 +79,6 @@ def _declared_formats(package: str) -> list[Any]:
     ret: list[Any] = []
 
     for info in pkgutil.walk_packages(importlib.import_module(package).__path__, f'{package}.'):
-        if info.name.endswith('libretro_rdb') and not LIBRETRO_RDB_AVAILABLE:
-            continue
-
         ret.extend(getattr(importlib.import_module(info.name), 'FORMATS', ()))
 
     return ret
@@ -92,7 +88,7 @@ def _declared_formats(package: str) -> list[Any]:
     ('rom', ('frit.core.formats',)),
     ('patch', ('frit.core.file.patch',)),
     ('container', ('frit.core.file.container',)),
-    ('dat', ('frit.dat.formats',)),
+    ('dat', ('frit.core.dat.formats',)),
 ))
 def test_declared_formats(kind: str, packages: tuple[str, ...]) -> None:
     '''Each built-in format MUST be listed in the FORMATS tuple of exactly one module.'''
@@ -190,16 +186,17 @@ _BUILTIN_PLUGINS: Final = {
         'welback_megaduck',
     ),
     'frit.core.file.naming': ('nointro', 'redump', 'tosec'),
-    'frit.dat.formats': ('ares_bml', 'bizhawk_gamedb', 'clrmamepro', 'doscenter', 'logiqx', 'openmsx', 'ra_json', 'smdb', 'libretro_rdb'),
+    'frit.core.dat.formats': ('ares_bml', 'bizhawk_gamedb', 'clrmamepro', 'doscenter', 'logiqx', 'openmsx', 'ra_json', 'smdb', 'libretro_rdb'),
 }
 
 
 def test_builtin_modules() -> None:
     '''The built-in plugin modules MUST be default modules of PLUGIN_MANAGER.'''
-    core = {x for x in _BUILTIN_PLUGINS if x.startswith('frit.core.')}
+    # The DAT formats are added as a default module when frit.core.dat.registry is imported, not by frit.core.plugin.
+    core = {x for x in _BUILTIN_PLUGINS if x != 'frit.core.dat.formats'}
 
     assert set(BUILTIN_MODULES) == core
-    assert set(PLUGIN_MANAGER.default_modules) == core | {'frit.dat.formats'}
+    assert set(PLUGIN_MANAGER.default_modules) == core | {'frit.core.dat.formats'}
 
 
 @pytest.mark.parametrize('modname', tuple(_BUILTIN_PLUGINS))
@@ -224,16 +221,6 @@ def test_required_dat_format() -> None:
     assert DATABASE_REGISTRY['frit-dat-cache-v0'] is DATCache
     assert DATABASE_REGISTRY._required == {'frit-dat-cache-v0'}
     assert all('frit_cache' not in plugin.MODULES[0] for plugin in dat_formats.FRIT_PLUGINS.values())
-
-
-def test_libretro_rdb_plugin(monkeypatch: pytest.MonkeyPatch) -> None:
-    '''The libretro RDB plugin MUST be unavailable without msgpack, and available with it.'''
-    monkeypatch.setattr(dat_formats, 'LIBRETRO_RDB_AVAILABLE', False)
-    with pytest.raises(PluginUnavailable, match='msgpack'):
-        dat_formats.FRIT_PLUGINS['libretro_rdb'](None)
-
-    monkeypatch.setattr(dat_formats, 'LIBRETRO_RDB_AVAILABLE', True)
-    assert dat_formats.FRIT_PLUGINS['libretro_rdb'](None).config is None
 
 
 def test_rom_definition_not_registered(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -267,7 +254,7 @@ def test_builtin_modules_reload() -> None:
         len(_registry(kind))
 
     modules = tuple(m.module for m in PLUGIN_MANAGER.modules())
-    assert set(BUILTIN_MODULES) | {'frit.dat.formats'} <= set(modules)
+    assert set(BUILTIN_MODULES) | {'frit.core.dat.formats'} <= set(modules)
 
     for modname in modules:
         PLUGIN_MANAGER.unload_plugin_module(modname)

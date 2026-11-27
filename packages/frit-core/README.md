@@ -1,7 +1,8 @@
 # frit-core: Core library for FRIT
 
 `frit-core` provides the `frit.core` Python package, the library behind FRIT (Ferroin’s ROM Indexing Tool). It
-covers ROM format detection, header parsing, file name parsing, hashing, archive handling, and patch handling.
+covers ROM format detection, header parsing, file name parsing, hashing, archive handling, patch handling, and
+parsing DAT files and matching ROMs against them and other databases in `frit.core.dat`.
 
 It requires Python 3.15 or newer.
 
@@ -22,6 +23,8 @@ provides the `frit.frontend.cli` package and the `frit` command.
   [`blake3`](https://pypi.org/project/blake3/).
 - `frit-core[xxhash]`: Support for 64 and 128 bit XXH3 hashes (`xxh3_64` and `xxh3_128`) through
   [`xxhash`](https://pypi.org/project/xxhash/).
+- `frit-core[remote]`: Downloading libretro databases and querying the RetroAchievements web API through
+  [`niquests`](https://pypi.org/project/niquests/).
 - `frit-core[struct]` accelerates byte permutations, BEATS integer decoding, and compound fields through `frit.native.struct`.
 
 See the [project repository](https://github.com/Ferroin/frit/) for full documentation.

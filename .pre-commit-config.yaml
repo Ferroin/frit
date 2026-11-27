@@ -334,9 +334,9 @@ repos:
           (?x)^(?:
             \.claude/skills/[^/]+(?:/.*)? |
             packages/(?:frit-native-[^/]+/(?:AGENTS\.md|native(?:/.*)?)|frit-native-dolphin/LICENSE\.md) |
-            packages/(?:frit-core|frit-config|frit-dat|frit-frontend-[^/]+)/LICENSE\.md |
+            packages/(?:frit-core|frit-config|frit-frontend-[^/]+)/LICENSE\.md |
             packages/frit-core/frit/core/file/(?:container|naming|patch)/AGENTS\.md |
-            packages/frit-dat/frit/dat/formats/AGENTS\.md
+            packages/frit-core/frit/core/dat/formats/AGENTS\.md
           )$
         args: ['.']
       - id: require-pattern

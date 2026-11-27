@@ -158,10 +158,8 @@ def _safe_label(name: str) -> bool:
 
 def dat_catalog(path: Path) -> tuple[Layout, ...]:
     '''Parse the layouts from the NeoSD layout DAT at `path`.'''
-    try:
-        from frit.dat.registry import DATABASE_REGISTRY
-    except ImportError as exc:
-        raise InvalidFormat('The NeoSD layout DAT requires frit-dat') from exc
+    from frit.core.dat.registry import DATABASE_REGISTRY
+
     if not path.is_file():
         raise InvalidFormat(f'Layout DAT file does not exist: {path}')
     fmt = DATABASE_REGISTRY.best_format(path)

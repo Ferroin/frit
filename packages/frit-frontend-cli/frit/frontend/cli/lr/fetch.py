@@ -16,8 +16,8 @@ import rich_click as click
 
 lazy from rich.progress import DownloadColumn, MofNCompleteColumn, ProgressColumn
 
+lazy from frit.core.dat.libretro import fetch_database
 lazy from frit.core.types.exceptions import FRITException
-lazy from frit.dat.libretro import fetch_database
 
 from ..util import progress_option
 lazy from ..util import ExitStatus, get_config, log_message, make_progress, show_progress
@@ -26,7 +26,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
     from typing import Final, TextIO
 
-    from frit.dat.libretro import FetchProgress, FetchStage
+    from frit.core.dat.libretro import FetchProgress, FetchStage
 
 _LOGGER: Final = logging.getLogger(__name__)
 

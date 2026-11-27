@@ -4,7 +4,6 @@
 '''Tests for frit.frontend.mcp server creation and tool registration.'''
 
 from typing import TYPE_CHECKING
-lazy import importlib.util
 
 lazy import anyio
 lazy import pytest
@@ -106,7 +105,7 @@ def test_features_tool(tmp_path: Path) -> None:
         assert not call.is_error
         assert call.structured_content is not None
         report = call.structured_content['result']
-        assert report['dat']['available']
+        assert report['dat']['remote_supported']
         assert report['hashes'] == list(HASH_SELECTORS)
         assert 'fake-credential' not in str(report)
         assert 'remedies' not in report
@@ -117,29 +116,6 @@ def test_features_tool(tmp_path: Path) -> None:
         config_file.write_text('version: 0\nretroachievements:\n  api-key: fake-credential\n')
         assert await controller.reload()
         assert await _report() is True
-
-    anyio.run(_test)
-
-
-def test_create_server_without_dat(monkeypatch: pytest.MonkeyPatch) -> None:
-    '''create_server MUST omit DAT tools when frit.dat is not installed.'''
-    orig_find_spec = importlib.util.find_spec
-
-    def _fake_find_spec(name: str, package: str | None = None) -> object:
-        if name == 'frit.dat':
-            return None
-        return orig_find_spec(name, package)
-
-    monkeypatch.setattr(importlib.util, 'find_spec', _fake_find_spec)
-    server = create_server()
-    registered_tools = {tool.name for tool in server._tool_manager.list_tools()}
-    assert registered_tools == _CORE_TOOL_NAMES
-
-    async def _test() -> None:
-        call = await server.call_tool('features', {})
-        assert isinstance(call, CallToolResult)
-        assert call.structured_content is not None
-        assert call.structured_content['result']['dat'] == {'available': False}
 
     anyio.run(_test)
 

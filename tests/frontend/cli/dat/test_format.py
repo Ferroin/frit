@@ -12,7 +12,7 @@ lazy import yaml
 
 lazy from click.testing import CliRunner
 
-from frit.dat.registry import DATABASE_REGISTRY
+from frit.core.dat.registry import DATABASE_REGISTRY
 lazy import frit.frontend.cli.dat.format as format_module
 
 lazy from frit.frontend.cli.core import CLI

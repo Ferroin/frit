@@ -231,10 +231,10 @@ Run `frit mcp --help` or see the [MCP server guide](../mcp/README.md) for startu
 
 ## Feature availability
 
-Run `frit features` to see which native extensions are working, whether DAT processing is installed, which hashes
-`rom info --hashes` and the [`hashes` configuration option](../CONFIG.md#hashes) accept, and which options needed by
-initialized plugins were supplied. With DAT support installed, the report checks the default DAT source and
-looks for local libretro RDB files and RetroAchievements snapshot indexes. The Web API entry indicates whether a
+Run `frit features` to see which native extensions are working, whether remote database access is installed, which
+hashes `rom info --hashes` and the [`hashes` configuration option](../CONFIG.md#hashes) accept, and which options needed
+by initialized plugins were supplied. The report also checks the default DAT source and looks for local libretro RDB
+files and RetroAchievements snapshot indexes. The Web API entry indicates whether a
 RetroAchievements key is configured. Plugin entries describe each requirement and indicate whether its option was
 explicitly supplied, including options set to `null`. The report includes steps for installing missing extensions
 and the extras of missing hashes, configuring missing options, and obtaining local databases.
@@ -287,22 +287,22 @@ Arguments in capitals are values you supply; options are omitted here for readab
 | `container format info FORMAT_ID` | Describe a container format. |
 | `container format detect CONTAINERFILE` | Detect container formats. |
 | `container info CONTAINERFILE` | Dump container metadata. |
-| `dat format list` | List DAT format IDs; `--aliases` includes aliases (when `frit.dat` is installed). |
-| `dat format info FORMAT_ID` | Describe a DAT format (when `frit.dat` is installed). |
-| `dat format detect DATFILE` | Detect DAT formats (when `frit.dat` is installed). |
-| `dat info DATFILE` | Dump DAT metadata (when `frit.dat` is installed). |
-| `dat cache [DATPATH]` | Pre-populate the DAT cache with a DAT file or directory of DAT files (when `frit.dat` is installed). |
-| `dat match [DATPATH] ROMFILE` | Match a ROM against a DAT file or directory of DAT files (when `frit.dat` is installed). |
-| `dat report DATPATH DIRECTORY [REPORTFILE]` | Write a CSV, YAML, or JSON report of the ROMs found under a directory that match DATs (when `frit.dat` is installed). |
+| `dat format list` | List DAT format IDs; `--aliases` includes aliases (when `frit.core.dat` is installed). |
+| `dat format info FORMAT_ID` | Describe a DAT format (when `frit.core.dat` is installed). |
+| `dat format detect DATFILE` | Detect DAT formats (when `frit.core.dat` is installed). |
+| `dat info DATFILE` | Dump DAT metadata (when `frit.core.dat` is installed). |
+| `dat cache [DATPATH]` | Pre-populate the DAT cache with a DAT file or directory of DAT files (when `frit.core.dat` is installed). |
+| `dat match [DATPATH] ROMFILE` | Match a ROM against a DAT file or directory of DAT files (when `frit.core.dat` is installed). |
+| `dat report DATPATH DIRECTORY [REPORTFILE]` | Write a CSV, YAML, or JSON report of the ROMs found under a directory that match DATs (when `frit.core.dat` is installed). |
 | `config check` | Load and validate the configuration file, including its plugin settings. |
 | `config dump yaml` / `toml` / `json` | Print effective configuration in the named format. |
 | `config setup [PATH]` | Edit a configuration file interactively with menus. |
-| `cache stat` | Report the number of entries and total apparent size of each cache (when `frit.dat` is installed). |
-| `cache prune` | Remove outdated and excess cache entries and report how many were removed and how much space was freed (when `frit.dat` is installed). |
+| `cache stat` | Report the number of entries and total apparent size of each cache (when `frit.core.dat` is installed). |
+| `cache prune` | Remove outdated and excess cache entries and report how many were removed and how much space was freed (when `frit.core.dat` is installed). |
 | `lr crc ROMFILE` | Print the libretro ID. |
-| `lr lookup ROMFILE` | Match a ROM against the local libretro database (when `frit.dat` is installed). |
-| `lr report DIRECTORY [REPORTFILE]` | Report libretro database matches for the ROMs under a directory (when `frit.dat` is installed). |
-| `lr fetch [PATH]` | Download libretro database files to the local database directory (when `frit.dat` is installed). |
+| `lr lookup ROMFILE` | Match a ROM against the local libretro database (when `frit.core.dat` is installed). |
+| `lr report DIRECTORY [REPORTFILE]` | Report libretro database matches for the ROMs under a directory (when `frit.core.dat` is installed). |
+| `lr fetch [PATH]` | Download libretro database files to the local database directory (when `frit.core.dat` is installed). |
 
 Detection commands accept repeatable `--format FORMAT_ID`, `--all` to show all detection statuses,
 `--ignore-extensions`, and `--quiet` to use only the exit status. Detection failure is nonzero.
@@ -483,8 +483,9 @@ For other archives and extracted sets, FRIT rebuilds the TorrentZip using the `f
 
 ## RetroAchievements
 
-Install the `dat` extra (`frit-frontend-cli[dat]`) to enable `ra lookup`, `ra report`, and `ra offline`.
-`ra hash ROMFILE` prints the RetroAchievements hash of a ROM and is available without the extra.
+`ra lookup`, `ra report`, and `ra offline` need the `remote` extra (`frit-frontend-cli[remote]`) to query the
+RetroAchievements web API. Without it, `ra lookup` and `ra report` can still use a local snapshot, and `ra offline`
+fails. `ra hash ROMFILE` prints the RetroAchievements hash of a ROM.
 PC-FX and Neo Geo CD disc hashes can be matched against their respective RetroAchievements consoles.
 Neo Geo AES `.neo` cartridge hashes are matched against Arcade. PlayStation 2 disc hashes use the boot ELF.
 Jaguar CD disc hashes use the boot payload, including the track 2 executable on supported homebrew discs.
@@ -545,9 +546,8 @@ and an absent database directory or invalid snapshot produces an error.
 
 ## Libretro
 
-Install the `dat` extra (`frit-frontend-cli[dat]`) to enable `lr lookup`, `lr report`, and `lr fetch`. RDB parsing
-for lookup and reporting requires `frit-dat[libretro]`. `lr crc ROMFILE` prints the libretro ID of a ROM and is
-available without the extra.
+`lr fetch` downloads the database, so it needs the `remote` extra (`frit-frontend-cli[remote]`). `lr lookup` and
+`lr report` read local RDB files and need no extra. `lr crc ROMFILE` prints the libretro ID of a ROM.
 
 ```sh
 frit lr crc game.nes

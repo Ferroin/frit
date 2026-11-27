@@ -13,14 +13,14 @@ import rich_click as click
 
 lazy from rich.progress import MofNCompleteColumn
 
+from frit.core.dat.retroachievements.database import HASH
 from frit.core.types.format import FormatMatch
-from frit.dat.retroachievements.database import HASH
+lazy from frit.core.dat.match import INVALID_IDENTIFIERS
+lazy from frit.core.dat.retroachievements.consoles import console_ids
+lazy from frit.core.dat.retroachievements.lookup import client, console_database, default_source
+lazy from frit.core.dat.types import SupportStatus
 lazy from frit.core.formats._playlist import retroachievements_target
 lazy from frit.core.types.exceptions import FRITException
-lazy from frit.dat.match import INVALID_IDENTIFIERS
-lazy from frit.dat.retroachievements.consoles import console_ids
-lazy from frit.dat.retroachievements.lookup import client, console_database, default_source
-lazy from frit.dat.types import SupportStatus
 
 from .._report import REPORT_FORMAT_OPTION, ScanOptions, load_rom, report_output, run_scan, scan_path, write_report
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
@@ -33,10 +33,10 @@ if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator, Sequence
     from typing import Final
 
+    from frit.core.dat.match import DatabaseMatch
+    from frit.core.dat.retroachievements.api import RetroAchievementsClient
+    from frit.core.dat.retroachievements.database import RetroAchievementsDatabase
     from frit.core.rom.base import ROM
-    from frit.dat.match import DatabaseMatch
-    from frit.dat.retroachievements.api import RetroAchievementsClient
-    from frit.dat.retroachievements.database import RetroAchievementsDatabase
 
     from .._report import Row
 

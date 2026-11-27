@@ -19,6 +19,8 @@ classifiers = [
 ]
 dependencies = [
     "cryptography (>=46.0.0,<51.0.0)",
+    "defusedxml (>=0.7.1,<0.8.0)",
+    "msgpack (>=1.2.4,<2.0.0)",
     "py7zr ~=1.1.4",
     "pyyaml ~=6.0.3",
     "rarfile ~=4.5",
@@ -30,7 +32,7 @@ dependencies = [
 Repository = "https://github.com/Ferroin/frit/"
 
 [project.optional-dependencies]
-# The versions of the frit-dat and frit.native distributions MUST match the version of frit-core.
+# The versions of the frit.native distributions MUST match the version of frit-core.
 dolphin = [
     "frit-native-dolphin==0.0.1"
 ]
@@ -58,8 +60,8 @@ zip = [
 chd = [
     "av~=19.0.2"
 ]
-dat = [
-    "frit-dat==0.0.1"
+remote = [
+    "niquests (>=3.21.3,<4.0.0)"
 ]
 blake3 = [
     "blake3 (>=1.0.11,<2.0.0)"
@@ -67,9 +69,6 @@ blake3 = [
 xxhash = [
     "xxhash (>=4.1.0,<5.0.0)"
 ]
-
-[tool.uv.sources]
-frit-dat = { workspace = true }
 
 [tool.uv.build-backend]
 # The package lives in the `frit` namespace directly under the project root instead of under `src/`.

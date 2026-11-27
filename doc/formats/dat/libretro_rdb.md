@@ -1,14 +1,12 @@
 # `libretro_rdb` plugin
 
-This format is provided by the `libretro_rdb` plugin in the `frit.dat.formats` [plugin module](../../user/PLUGINS.md).
+This format is provided by the `libretro_rdb` plugin in the `frit.core.dat.formats` [plugin module](../../user/PLUGINS.md).
 
 ## libretro RDB database
 
-- **Detect Support**: Conditional
-- **Read Support**: Conditional
+- **Detect Support**: Yes
+- **Read Support**: Yes
 - **Write Support**: No
-- **Conditions**: Requires the `msgpack` package from the `libretro` extra of `frit-dat`; without it, the plugin is
-  unavailable.
 - **Detection**: Magic number
 - **File Extensions**: `.rdb`
 - **Format ID**: `libretro-rdb`

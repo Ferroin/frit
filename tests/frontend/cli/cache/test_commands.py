@@ -11,7 +11,7 @@ import yaml
 
 lazy from click.testing import CliRunner
 
-lazy from frit.dat.diskcache import DiskCache
+lazy from frit.core.dat.diskcache import DiskCache
 lazy from frit.frontend.cli.core import CLI
 lazy from frit.frontend.cli.util import ExitStatus
 

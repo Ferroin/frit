@@ -1,1 +1,0 @@
-../../../../frit-core/frit/core/formats/AGENTS.md

@@ -41,9 +41,6 @@ FRIT is split into multiple packages that share the `frit` namespace and a singl
   depends on `frit-core` and `frit-config`.
 - [`frit-config`](./packages/frit-config/) provides the `frit.config` Python package, which handles configuration
   parsing for the command-line tool and future frontends, and depends on `frit-core`.
-- [`frit-dat`](./packages/frit-dat/) provides the `frit.dat` Python package, which handles parsing DAT files and
-  matching ROMs against DAT files and other data sources, and depends on `frit-core`. It is an optional dependency of
-  `frit-core`, `frit-frontend-cli`, and `frit-frontend-mcp`, installed through their `dat` extras.
 - [`frit-native-7z`](./packages/frit-native-7z/) provides the optional `frit.native.7z` package for reading and
   writing 7-Zip archives.
 - [`frit-native-lhasa`](./packages/frit-native-lhasa/) provides the optional `frit.native.lhasa` package for reading

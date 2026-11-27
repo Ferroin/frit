@@ -30,9 +30,9 @@ dependencies = [
 Repository = "https://github.com/Ferroin/frit/"
 
 [project.optional-dependencies]
-# The version of frit-dat MUST match the version of frit-core.
-dat = [
-    "frit-dat==0.0.1"
+# Network access to remote databases, such as the RetroAchievements web API and libretro database downloads.
+remote = [
+    "frit-core[remote]==0.0.1"
 ]
 # FUSE bindings for `rom fs mount`; Windows uses Dokany through ctypes instead.
 mount = [
@@ -45,7 +45,6 @@ frit = "frit.frontend.cli.__main__:main"
 [tool.uv.sources]
 frit-config = { workspace = true }
 frit-core = { workspace = true }
-frit-dat = { workspace = true }
 
 [tool.uv.build-backend]
 # The package lives in the `frit` namespace directly under the project root instead of under `src/`.
