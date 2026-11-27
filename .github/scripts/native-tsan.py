@@ -68,10 +68,11 @@ def tsan_runtime() -> str:
 def check(package: str, runtime: str, tmp: Path) -> None:
     '''Build one distribution with ThreadSanitizer, and run its tests from a standalone environment.'''
     distribution = f'frit-native-{package}'
-    config = tomllib.loads((SRC_DIR / 'packages' / distribution / 'pyproject.toml').read_text())['tool']['cibuildwheel']
+    project = tomllib.loads((SRC_DIR / 'packages' / distribution / 'pyproject.toml').read_text())
+    config = project['tool']['cibuildwheel']
     dist, src, venv = tmp / 'dist', tmp / 'src', tmp / 'venv'
 
-    if package == 'chd':
+    if project['build-system']['build-backend'] == 'maturin':
         # Target flags apply to the extension and its libraries, but not to host build scripts or macros.
         version = subprocess.run(('rustc', '-vV'), check=True, capture_output=True, text=True).stdout  # nosec B603
         target = next(line.removeprefix('host: ') for line in version.splitlines() if line.startswith('host: '))

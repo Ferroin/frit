@@ -3,52 +3,18 @@
 
 '''Exercise the public ECM decoder with independently verified reference data.'''
 
-from typing import Final
 lazy import hashlib
 lazy import subprocess
 lazy import sys
+lazy import sysconfig
+
+lazy from concurrent.futures import ThreadPoolExecutor
+lazy from threading import Barrier
+lazy from typing import cast
 
 import pytest
 
 lazy from frit.native.ecm import decode_batch
-
-_FIRST_USE: Final = '''if True:
-    import _interpreters
-    import ctypes
-    import importlib.machinery
-    import importlib.util
-    import threading
-    from concurrent.futures import ThreadPoolExecutor
-
-    # Map the extension without executing it so GCC's ThreadSanitizer can symbolize it.
-    package = importlib.util.find_spec('frit.native.ecm')
-    extension = importlib.machinery.PathFinder.find_spec('frit.native.ecm._ecm', package.submodule_search_locations)
-    ctypes.CDLL(extension.origin)
-    config = _interpreters.new_config('isolated', check_multi_interp_extensions=True)
-    interpreters = [_interpreters.create(config) for _ in range(2)]
-    barrier = threading.Barrier(len(interpreters))
-
-    def run(interpreter):
-        try:
-            for code in (
-                'import frit.native.ecm._ecm',
-                'from frit.native.ecm import decode_batch; assert decode_batch(2, bytes(2052)) == (bytes(2336), 0)',
-            ):
-                barrier.wait()
-                failure = _interpreters.exec(interpreter, code)
-                if failure is not None:
-                    raise RuntimeError(failure.formatted)
-        except BaseException:
-            barrier.abort()
-            raise
-
-    try:
-        with ThreadPoolExecutor(max_workers=len(interpreters)) as executor:
-            list(executor.map(run, interpreters))
-    finally:
-        for interpreter in interpreters:
-            _interpreters.destroy(interpreter)
-'''
 
 
 def test_decode_reference_image() -> None:
@@ -88,6 +54,48 @@ def test_incomplete_sector(kind: int) -> None:
         decode_batch(kind, b'\0')
 
 
-def test_first_use_in_subinterpreters() -> None:
-    result = subprocess.run((sys.executable, '-I', '-c', _FIRST_USE), capture_output=True, text=True, check=False, timeout=15)
-    assert result.returncode == 0, result.stderr
+def test_import_preserves_free_threading() -> None:
+    if sysconfig.get_config_var('Py_GIL_DISABLED'):
+        result = subprocess.run(
+            (sys.executable, '-I', '-W', 'error', '-c',
+             'import sys; assert not sys._is_gil_enabled(); import frit.native.ecm; assert not sys._is_gil_enabled()'),
+            capture_output=True, text=True, check=False, timeout=15,
+        )
+        assert result.returncode == 0, result.stderr
+
+
+
+def test_concurrent_batches() -> None:
+    payload = bytes(range(256)) * 8
+    literal = b'ECM!'
+    batches = (
+        (0, literal),
+        (1, (b'\0\x02\0' + payload + b'\0\x02\x01' + payload[::-1]) * 64),
+        (2, (b'\x01\x02\x08\x04' + payload + b'\x02\x03\x08\x04' + payload[::-1]) * 64),
+        (3, (b'\x05\x06\x20\x08' + payload + bytes(276)) * 128),
+    )
+    expected = tuple(decode_batch(kind, data, kind) for kind, data in batches)
+    width = (0, 2051, 2052, 2328)
+    barrier = Barrier(len(batches))
+
+    def decode(batch: tuple[int, bytes]) -> tuple[bytes, int]:
+        kind, data = batch
+        split = width[kind] * 64
+        barrier.wait(timeout=10)
+        first, checksum = decode_batch(kind, data[:split], kind)
+        second, checksum = decode_batch(kind, data[split:], checksum)
+        return first + second, checksum
+
+    with ThreadPoolExecutor(max_workers=len(batches)) as executor:
+        assert tuple(executor.map(decode, batches)) == expected
+    assert decode_batch(0, literal)[0] is literal
+
+
+def test_numeric_argument_conversion() -> None:
+    class Number:
+        __slots__ = ()
+
+        def __int__(self: 'Number') -> int:
+            return 1
+
+    assert decode_batch(cast('int', Number()), b'', cast('int', 1.5)) == (b'', 1)

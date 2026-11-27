@@ -9,13 +9,12 @@ description = "Ferroin's ROM Indexing Tool (native binary structure codecs)"
 authors = [
     {name = "Austin S. Hemmelgarn",email = "austin@netdata.cloud"}
 ]
-license = "GPL-3.0-or-later"
-license-files = ["LICENSE.md"]
+license = "GPL-3.0-or-later AND MIT"
+license-files = ["LICENSE.md", "licenses/*.txt"]
 readme = "README.md"
 requires-python = ">=3.15,<4.0"
 classifiers = [
-    "Programming Language :: C",
-    "Programming Language :: Cython",
+    "Programming Language :: Rust",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.15",
 ]
@@ -24,39 +23,34 @@ dependencies = []
 [project.urls]
 Repository = "https://github.com/Ferroin/frit/"
 
-[tool.scikit-build]
-minimum-version = "build-system.requires"
-cmake.version = ">=3.26"
-build.verbose = true
-# The package lives in the `frit` namespace directly under the project root instead of under `src/`.
-wheel.packages = ["frit"]
-# The extension targets the stable ABI of the oldest supported Python version, so a single wheel per platform serves every
-# supported version. This MUST match `FRIT_NATIVE_SABI_VERSION` in native/cmake/FritNativeModule.cmake.
-wheel.py-api = "cp315"
-# Cython and C sources are compiled into the extension module and are not needed at runtime.
-wheel.exclude = ["**.pyx"]
-sdist.include = [
-    "native/cmake/FritNativeModule.cmake",
-    "native/cmake/FritNativeCheckGenerated.cmake",
-]
-sdist.exclude = ["AGENTS.md", "native/**"]
+[tool.maturin]
+module-name = "frit.native.struct._struct"
+python-source = "."
+locked = true
+include = [{ path = "licenses/*.txt", format = "sdist" }]
 
 [tool.uv]
 cache-keys = [
     { file = "pyproject.toml" },
-    { file = "CMakeLists.txt" },
-    { file = "frit/**" },
-    { file = "native/cmake/FritNativeModule.cmake" },
-    { file = "native/cmake/FritNativeCheckGenerated.cmake" },
+    { file = "Cargo.toml" },
+    { file = "Cargo.lock" },
+    { file = "src/**/*.rs" },
+    { file = "frit/**/*.py" },
+    { file = "frit/**/*.pyi" },
+    { file = "frit/**/py.typed" },
+    { file = "README.md" },
+    { file = "LICENSE.md" },
+    { file = "licenses/*.txt" },
 ]
 
 [tool.cibuildwheel]
 # cibuildwheel MUST be run from the repository root with this directory as the package directory, as the build and the
 # tests use files from outside of it.
 #
-# The wheel targets the stable ABI, so it is built once, with the oldest supported version, and then reused and tested
-# for each of the others. Free-threaded builds are not selected, as the extension is not compatible with them.
+# Build the dual-tagged wheel once. The review workflow also tests it on free-threaded CPython.
 build = ["cp315-*"]
+# Allow the CPython 3.15 module export, which abi3audit currently flags for dual-tagged wheels.
+audit-command = 'python "{project}/.github/scripts/audit-abi3t.py" "{abi3_wheel}"'
 build-frontend = "build"
 test-requires = ["pytest"]
 # Exactly the files listed in the docstring of tests/native/struct/conftest.py.
@@ -66,17 +60,20 @@ test-sources = [
 test-command = "pytest -W error tests/native/struct"
 
 [tool.cibuildwheel.linux]
-archs = ["x86_64", "aarch64", "armv7l"]
+archs = ["auto"]
+before-all = "curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.89.0"
+environment = { PATH = "$HOME/.cargo/bin:$PATH" }
 
 [tool.cibuildwheel.macos]
-archs = ["x86_64", "arm64"]
+archs = ["native"]
+before-all = "rustup toolchain install 1.89.0 --profile minimal"
+environment = { RUSTUP_TOOLCHAIN = "1.89.0" }
 
 [tool.cibuildwheel.windows]
-archs = ["AMD64", "ARM64"]
+archs = ["auto"]
+before-all = "rustup toolchain install 1.89.0 --profile minimal"
+environment = { RUSTUP_TOOLCHAIN = "1.89.0" }
 
 [build-system]
-requires = [
-    "cython>=3.3.1,<4.0.0",
-    "scikit-build-core>=1.1.2,<1.2.0",
-]
-build-backend = "scikit_build_core.build"
+requires = ["maturin>=1.16,<2"]
+build-backend = "maturin"

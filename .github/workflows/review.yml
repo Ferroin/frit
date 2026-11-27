@@ -345,6 +345,10 @@ jobs:
           - frit-native-lhasa
           - frit-native-struct
           - frit-native-zip
+        include:
+          - {package: frit-native-chd, rust: true}
+          - {package: frit-native-ecm, rust: true, free-threaded: true}
+          - {package: frit-native-struct, rust: true, free-threaded: true}
     steps:
       - name: Clone repository
         uses: actions/checkout@v7
@@ -363,18 +367,32 @@ jobs:
           python-version: ${{ env.PYTHON_VERSION }}
           enable-cache: true
       - name: Install minimum Rust toolchain
-        if: matrix.package == 'frit-native-chd'
+        if: matrix.rust
         run: rustup toolchain install 1.89.0 --profile minimal --component rustfmt --component clippy
-      - name: Check and build frit-native-chd
-        if: matrix.package == 'frit-native-chd'
+      - name: Check and build ${{ matrix.package }}
+        if: matrix.rust
         env:
           RUSTUP_TOOLCHAIN: '1.89.0'
         run: |
-          cargo fmt --manifest-path packages/frit-native-chd/Cargo.toml --check
-          cargo clippy --manifest-path packages/frit-native-chd/Cargo.toml --locked -- -D warnings
-          uv build --package frit-native-chd
+          cargo fmt --manifest-path "packages/${{ matrix.package }}/Cargo.toml" --check
+          cargo clippy --manifest-path "packages/${{ matrix.package }}/Cargo.toml" --locked -- -D warnings
+          uv build --package "${{ matrix.package }}"
+      - name: Test the wheel on free-threaded CPython
+        if: matrix.free-threaded
+        env:
+          PACKAGE: ${{ matrix.package }}
+        run: |
+          test_dir="$(mktemp -d)"
+          package="${PACKAGE#frit-native-}"
+          uv venv --python "${PYTHON_VERSION}t" "$test_dir/venv"
+          uv pip install --python "$test_dir/venv" dist/*.whl pytest
+          "$test_dir/venv/bin/python" -c "import sysconfig; assert sysconfig.get_config_var('Py_GIL_DISABLED')"
+          mkdir -p "$test_dir/tests/native"
+          cp -r "tests/native/$package" "$test_dir/tests/native/"
+          cd "$test_dir"
+          "$test_dir/venv/bin/pytest" -W error "tests/native/$package"
       - name: Build ${{ matrix.package }} with warnings treated as errors
-        if: matrix.package != 'frit-native-chd'
+        if: ${{ !matrix.rust }}
         run: uv build --package ${{ matrix.package }} -C cmake.define.FRIT_NATIVE_WERROR=ON
 
   native-tsan:
@@ -390,6 +408,10 @@ jobs:
           - ecm
           - struct
           - zip
+        include:
+          - {package: chd, rust: true}
+          - {package: ecm, rust: true}
+          - {package: struct, rust: true}
     steps:
       - name: Clone repository
         uses: actions/checkout@v7
@@ -414,11 +436,11 @@ jobs:
           python-version: ${{ env.PYTHON_VERSION }}
           enable-cache: true
       - name: Install Rust for ThreadSanitizer
-        if: matrix.package == 'chd'
+        if: matrix.rust
         run: rustup toolchain install nightly --profile minimal --component rust-src
       - name: Run the tests of frit-native-${{ matrix.package }} under ThreadSanitizer
         env:
-          RUSTUP_TOOLCHAIN: ${{ matrix.package == 'chd' && 'nightly' || '' }}
+          RUSTUP_TOOLCHAIN: ${{ matrix.rust && 'nightly' || '' }}
         # The script only uses the standard library, so it does not need the development environment.
         run: python .github/scripts/native-tsan.py ${{ matrix.package }}
 

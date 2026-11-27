@@ -18,6 +18,11 @@ path = [".agents/skills/**.md", "doc/**.md", "native/README.md", "packages/*/REA
 SPDX-FileCopyrightText = "Copyright (c) 2026 Austin S. Hemmelgarn"
 SPDX-License-Identifier = "CC-BY-SA-4.0"
 
+[[annotations]]
+path = ["packages/frit-native-ecm/licenses/RUST-DEPENDENCIES.txt", "packages/frit-native-struct/licenses/RUST-DEPENDENCIES.txt"]
+SPDX-FileCopyrightText = "The upstream copyright holders listed in the files"
+SPDX-License-Identifier = "MIT"
+
 # The license text shipped with the helpers shared by the native extensions, which use the license of those helpers.
 [[annotations]]
 path = "native/include/LICENSE.md"
@@ -50,6 +55,11 @@ path = "packages/frit-native-chd/licenses/RUST-DEPENDENCIES.txt"
 SPDX-FileCopyrightText = "The upstream copyright holders listed in the file"
 SPDX-License-Identifier = "Apache-2.0 AND BSD-3-Clause AND MIT AND Zlib"
 
+[[annotations]]
+path = ["packages/frit-native-ecm/licenses/RUST-DEPENDENCIES.txt", "packages/frit-native-struct/licenses/RUST-DEPENDENCIES.txt"]
+SPDX-FileCopyrightText = "The upstream copyright holders listed in the files"
+SPDX-License-Identifier = "MIT"
+
 # The license text shipped with the native ZIP compressors, which use the license of zstd itself.
 [[annotations]]
 path = "packages/frit-native-zip/LICENSE.md"
@@ -66,7 +76,7 @@ SPDX-License-Identifier = "CC-BY-SA-4.0"
 # Lockfiles, marker files, and test fixture metadata.
 
 [[annotations]]
-path = ["uv.lock", "packages/frit-native-chd/Cargo.lock", "packages/**/py.typed"]
+path = ["uv.lock", "packages/frit-native-*/Cargo.lock", "packages/**/py.typed"]
 SPDX-FileCopyrightText = "Copyright (c) 2026 Austin S. Hemmelgarn"
 SPDX-License-Identifier = "CC0-1.0"
 

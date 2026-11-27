@@ -69,6 +69,10 @@ jobs:
           - {id: windows-x86_64, runner: windows-2025, arch: AMD64}
           - {id: windows-aarch64, runner: windows-11-arm, arch: ARM64}
           - {id: macos-aarch64, runner: macos-15, arch: arm64}
+        include:
+          - {package: chd, rust: true}
+          - {package: ecm, rust: true}
+          - {package: struct, rust: true}
     runs-on: ${{ matrix.target.runner }}
     steps:
       - if: runner.os == 'Windows'
@@ -86,7 +90,7 @@ jobs:
           package-dir: packages/frit-native-${{ matrix.package }}
         env:
           CIBW_ARCHS: ${{ matrix.target.arch }}
-          CIBW_CONFIG_SETTINGS: ${{ inputs.werror && matrix.package != 'chd' && 'cmake.define.FRIT_NATIVE_WERROR=ON' || '' }}
+          CIBW_CONFIG_SETTINGS: ${{ inputs.werror && !matrix.rust && 'cmake.define.FRIT_NATIVE_WERROR=ON' || '' }}
       - uses: actions/upload-artifact@v7
         with:
           name: pypi-${{ matrix.target.id }}-${{ matrix.package }}

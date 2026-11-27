@@ -114,8 +114,8 @@ package.
 | `packages/frit-native-7z/` | `frit-native-7z` distribution with bindings to the official 7-Zip archive engine |
 | `packages/frit-native-lhasa/` | `frit-native-lhasa` distribution with bindings to lhasa |
 | `packages/frit-native-chd/` | `frit-native-chd` distribution, with `frit.native.chd` under `frit/native/chd/`; Rust CHD encoder and decoder |
-| `packages/frit-native-ecm/` | `frit-native-ecm` distribution, providing Cython ECM sector reconstruction and checksums in `frit.native.ecm` under `frit/native/ecm/` |
-| `packages/frit-native-struct/` | `frit-native-struct` distribution with Cython binary structure codecs in `frit.native.struct` |
+| `packages/frit-native-ecm/` | `frit-native-ecm` distribution, providing Rust ECM sector reconstruction and checksums in `frit.native.ecm` under `frit/native/ecm/` |
+| `packages/frit-native-struct/` | `frit-native-struct` distribution with Rust binary structure codecs in `frit.native.struct` |
 | `packages/frit-native-zip/` | `frit-native-zip` distribution, with `frit.native.zip` under `frit/native/zip/`; Cython zlib and zstd compressors for deterministic ZIP archives |
 | `packages/frit-native-zip/vendor/zlib/`, `packages/frit-native-zip/vendor/zstd/` | Git submodules pinning the zlib and zstd releases that TorrentZip and RVZSTD archives require, which are linked into `frit.native.zip` |
 | `native/` | Not a package; build support shared by all `frit.native` distributions (see `native/README.md`) |

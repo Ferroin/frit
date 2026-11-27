@@ -3,58 +3,18 @@
 
 '''Test the standalone native structure codecs with known values and permutations.'''
 
-from typing import Final
 lazy import subprocess
 lazy import sys
+lazy import sysconfig
 
+lazy from concurrent.futures import ThreadPoolExecutor
 lazy from itertools import permutations
 lazy from random import Random
+lazy from threading import Barrier
 
 import pytest
 
 lazy from frit.native.struct import byte_order_transform, pack_compound, unpack_beats_integer, unpack_compound
-
-_FIRST_USE: Final = '''if True:
-    import _interpreters
-    import ctypes
-    import importlib.machinery
-    import importlib.util
-    import threading
-    from concurrent.futures import ThreadPoolExecutor
-
-    # Map the extension without executing it so GCC's ThreadSanitizer can symbolize it.
-    package = importlib.util.find_spec('frit.native.struct')
-    extension = importlib.machinery.PathFinder.find_spec('frit.native.struct._struct', package.submodule_search_locations)
-    ctypes.CDLL(extension.origin)
-    config = _interpreters.new_config('isolated', check_multi_interp_extensions=True)
-    interpreters = [_interpreters.create(config) for _ in range(2)]
-    barrier = threading.Barrier(len(interpreters))
-
-    def run(interpreter):
-        try:
-            for code in (
-                'import frit.native.struct',
-                'from frit.native.struct import byte_order_transform, pack_compound, unpack_beats_integer, unpack_compound',
-                'assert byte_order_transform(b"abcd" * 10000, (3, 2, 1, 0)) == b"dcba" * 10000',
-                'assert unpack_beats_integer(bytes((0, 129))) == (256, 2)',
-                'assert pack_compound((True, 2), bytes((0, 66))) == bytes((10,))',
-                'assert unpack_compound(bytes((10,)), bytes((0, 66))) == (10, (True, 2))',
-            ):
-                barrier.wait()
-                failure = _interpreters.exec(interpreter, code)
-                if failure is not None:
-                    raise RuntimeError(failure.formatted)
-        except BaseException:
-            barrier.abort()
-            raise
-
-    try:
-        with ThreadPoolExecutor(max_workers=len(interpreters)) as executor:
-            list(executor.map(run, interpreters))
-    finally:
-        for interpreter in interpreters:
-            _interpreters.destroy(interpreter)
-'''
 
 
 def test_transforms() -> None:
@@ -163,7 +123,30 @@ def test_compound_requires_python_numeric_overrides() -> None:
     assert pack_compound((True,), b'\x83') is None
 
 
-def test_first_use_in_subinterpreters() -> None:
-    for _ in range(3):
-        result = subprocess.run((sys.executable, '-I', '-c', _FIRST_USE), capture_output=True, text=True, check=False, timeout=15)
+def test_import_preserves_free_threading() -> None:
+    if sysconfig.get_config_var('Py_GIL_DISABLED'):
+        result = subprocess.run(
+            (sys.executable, '-I', '-W', 'error', '-c',
+             'import sys; assert not sys._is_gil_enabled(); import frit.native.struct; assert not sys._is_gil_enabled()'),
+            capture_output=True, text=True, check=False, timeout=15,
+        )
         assert result.returncode == 0, result.stderr
+
+
+
+def test_concurrent_codecs() -> None:
+    data = b'abcd' * 10_000
+    layout = b'\x7f' * 3
+    barrier = Barrier(4)
+
+    def check(value: int) -> None:
+        fields = (value, 2**64 - 1, value)
+        packed = b''.join(field.to_bytes(8, 'big') for field in fields)
+        barrier.wait(timeout=10)
+        assert byte_order_transform(data, (3, 2, 1, 0)) == b'dcba' * 10_000
+        assert unpack_beats_integer(b'\0\x81') == (256, 2)
+        assert pack_compound(fields, layout) == packed
+        assert unpack_compound(packed, layout) == (int.from_bytes(packed, 'big'), fields)
+
+    with ThreadPoolExecutor(max_workers=4) as executor:
+        tuple(executor.map(check, range(1, 5)))

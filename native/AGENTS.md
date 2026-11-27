@@ -171,7 +171,7 @@ are symbolic links to `native/AGENTS.md`.
   file under `native/` whose users are not listed here or are otherwise unclear affects every `frit.native`
   distribution:
   - `native/cmake/FritNativeModule.cmake` and `native/cmake/FritNativeCheckGenerated.cmake`, which it runs: every
-    distribution;
+    Cython-based distribution;
   - `native/tsan.supp`: none, as it is only used by `.github/scripts/native-tsan.py`;
   - `native/include/`: `frit-native-dolphin`;
   - `native/cmake/FritNativeCrypto.cmake` and `native/fritcrypto/`: `frit-native-dolphin`;

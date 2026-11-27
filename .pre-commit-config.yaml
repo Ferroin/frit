@@ -273,15 +273,21 @@ repos:
       - id: native-rust-fmt
         name: Rust extension formatting
         language: system
-        entry: cargo fmt --manifest-path packages/frit-native-chd/Cargo.toml --check
-        files: '^packages/frit-native-chd/(src/.*\.rs|Cargo\.toml)$'
+        entry: >-
+          sh -ec 'for package in chd ecm struct; do
+          cargo fmt --manifest-path "packages/frit-native-$package/Cargo.toml" --check;
+          done'
+        files: '^packages/frit-native-(chd|ecm|struct)/(src/.*\.rs|Cargo\.toml)$'
         pass_filenames: false
 
       - id: native-rust-clippy
         name: Rust extension lints
         language: system
-        entry: uv run --locked cargo clippy --manifest-path packages/frit-native-chd/Cargo.toml --locked -- -D warnings
-        files: '^packages/frit-native-chd/(src/.*\.rs|Cargo\.(toml|lock)|pyproject\.toml)$'
+        entry: >-
+          sh -ec 'for package in chd ecm struct; do
+          uv run --locked cargo clippy --manifest-path "packages/frit-native-$package/Cargo.toml" --locked -- -D warnings;
+          done'
+        files: '^packages/frit-native-(chd|ecm|struct)/(src/.*\.rs|Cargo\.(toml|lock)|pyproject\.toml)$'
         pass_filenames: false
 
       - <<: *native
@@ -302,15 +308,15 @@ repos:
       - <<: *native
         id: build-ecm
         name: Build frit-native-ecm
-        entry: uv build --package frit-native-ecm -C cmake.define.FRIT_NATIVE_WERROR=ON
-        files: ^(native/cmake/FritNative(Module|CheckGenerated)\.cmake$|packages/frit-native-ecm/|\.pre-commit-config\.yaml$)
+        entry: uv build --package frit-native-ecm
+        files: ^(packages/frit-native-ecm/|\.pre-commit-config\.yaml$)
         exclude: '\.md$'
         priority: 20
       - <<: *native
         id: build-struct
         name: Build frit-native-struct
-        entry: uv build --package frit-native-struct -C cmake.define.FRIT_NATIVE_WERROR=ON
-        files: ^(native/cmake/FritNative(Module|CheckGenerated)\.cmake$|packages/frit-native-struct/|\.pre-commit-config\.yaml$)
+        entry: uv build --package frit-native-struct
+        files: ^(packages/frit-native-struct/|\.pre-commit-config\.yaml$)
         exclude: '\.md$'
         priority: 20
       - <<: *native
