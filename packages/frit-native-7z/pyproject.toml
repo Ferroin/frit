@@ -19,7 +19,6 @@ minimum-version = "build-system.requires"
 cmake.version = ">=3.26"
 # CMake installs the source files under the numeric import name.
 wheel.packages = []
-wheel.py-api = "cp315"
 wheel.exclude = ["**.pyx", "**.cpp", "**.h"]
 sdist.include = [
     "vendor/7zip/C/**",
@@ -51,7 +50,9 @@ cache-keys = [
 ]
 
 [tool.cibuildwheel]
-build = ["cp315-*"]
+# Cython cannot yet build Limited API extensions for free-threaded builds, so a wheel is built and tested for every
+# supported version, with and without the GIL, as selected by `requires-python`.
+build = ["cp3*-*"]
 build-frontend = "build"
 test-requires = ["pytest"]
 test-sources = ["tests/native/7z"]

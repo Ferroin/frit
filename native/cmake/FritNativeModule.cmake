@@ -26,9 +26,10 @@ packages.
   headers next to them and those under ``native/include/``. The module is
   then also linked against the threads library of the platform.
 
-  The module is built against CPython's Limited API for
-  ``FRIT_NATIVE_SABI_VERSION``, with a file name that every supported
-  version recognizes for the stable ABI. Only its initialization function
+  The module is built for the version of CPython running the build, and
+  for its free-threaded variant when that is a free-threaded build, as
+  Cython cannot yet build Limited API modules for free-threaded builds.
+  Only its initialization function
   is exported, so that libraries linked statically into it cannot clash
   with other copies of them in the process. Its Python state is kept per
   module object, so that it can declare support for subinterpreters with
@@ -80,13 +81,9 @@ else()
     message(WARNING "Link-time optimization is not supported by the toolchain: ${_FRIT_NATIVE_IPO_OUTPUT}")
 endif()
 
-# The stable ABI version, which is the oldest supported Python version.
-# This MUST match `wheel.py-api` in the pyproject.toml of every package.
-set(FRIT_NATIVE_SABI_VERSION 3.15)
-
 option(FRIT_NATIVE_WERROR "Treat Cython and C compiler warnings in the bindings as errors." OFF)
 
-find_package(Python REQUIRED COMPONENTS Interpreter Development.SABIModule)
+find_package(Python REQUIRED COMPONENTS Interpreter Development.Module)
 
 # The check of the generated C source of every module.
 set(_FRIT_NATIVE_CHECK_GENERATED "${CMAKE_CURRENT_LIST_DIR}/FritNativeCheckGenerated.cmake")
@@ -147,17 +144,11 @@ function(frit_native_add_module target)
         VERBATIM
     )
 
-    python_add_library(${target} MODULE USE_SABI ${FRIT_NATIVE_SABI_VERSION} "${output}")
-    # Cython only declares the subinterpreter support of a module when its state is kept per module object.
-    target_compile_definitions(${target} PRIVATE CYTHON_LIMITED_API=1 CYTHON_USE_MODULE_STATE=1)
-
-    # The suffix CMake derives from the interpreter running the build is not
-    # necessarily one that older supported versions recognize, so the suffix
-    # every version accepts for the stable ABI is set explicitly. Windows uses
-    # the plain extension module suffix, which is the default.
-    if(NOT WIN32)
-        set_target_properties(${target} PROPERTIES SUFFIX ".abi3.so")
-    endif()
+    python_add_library(${target} MODULE WITH_SOABI "${output}")
+    # Cython only declares the subinterpreter support of a module when its state is kept per module object. Outside of
+    # the Limited API, Cython also defines extension types statically by default, which shares them between every
+    # interpreter of the process, so they are created from type specs for each module object instead.
+    target_compile_definitions(${target} PRIVATE CYTHON_USE_MODULE_STATE=1 CYTHON_USE_TYPE_SPECS=1)
 
     if(FRIT_NATIVE_WERROR)
         target_compile_options(${target} PRIVATE ${_FRIT_NATIVE_WERROR_OPTION})

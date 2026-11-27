@@ -32,9 +32,18 @@ are symbolic links to `native/AGENTS.md`.
   that link is not usable.
 - Vendored sources MUST NOT be modified in place, and MUST be excluded from this project's linters. When a vendored
   library has no usable build system for CMake, one MUST be added under `native/cmake/` instead.
-- Extension modules MUST be built against CPython's Limited API for the minimum supported Python version and tagged as
-  `abi3`, so that one wheel per platform serves every supported version. They MUST NOT use any C API outside of it, and
-  their file name MUST use a suffix that every supported version recognizes for the stable ABI.
+- Rust extension modules MUST be built against CPython's Limited API for the minimum supported Python version and
+  tagged as both `abi3` and `abi3t`, so that one wheel per platform serves every supported version, with and without
+  the GIL. They MUST NOT use any C API outside of it, and their file name MUST use a suffix that every supported version
+  recognizes for the stable ABI.
+- Cython extension modules MUST be built as version-specific (non-Limited API) extensions, and wheels for them MUST be
+  built and tested for every supported Python version, including the free-threaded build of each version that has one,
+  for as long as the Cython release the project uses cannot build Limited API extensions for free-threaded builds
+  (`abi3t`). They SHOULD NOT use any C API outside of the Limited API for the minimum supported Python version, so that
+  they can be moved to it without other changes.
+- When the project is updated to a Cython release that can build `abi3t` extensions, Cython extension modules MUST be
+  moved in the same change to Limited API builds tagged as both `abi3` and `abi3t`, under the same rules as Rust
+  extension modules, and the rule above MUST be removed.
 - Each `frit.native` distribution MUST carry a `[tool.cibuildwheel]` configuration that builds and tests its wheels. The
   `test-sources` in it MUST be exactly the test directory of the package and the files listed in the docstring of its
   `conftest.py`.

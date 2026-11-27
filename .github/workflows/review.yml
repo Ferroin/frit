@@ -350,6 +350,11 @@ jobs:
           - {package: frit-native-dolphin, rust: true, free-threaded: true}
           - {package: frit-native-ecm, rust: true, free-threaded: true}
           - {package: frit-native-struct, rust: true, free-threaded: true}
+          # Cython cannot yet build Limited API extensions for free-threaded builds, so the free-threaded wheel of each
+          # Cython package is built separately.
+          - {package: frit-native-7z, free-threaded: true}
+          - {package: frit-native-lhasa, free-threaded: true}
+          - {package: frit-native-zip, free-threaded: true}
     steps:
       - name: Clone repository
         uses: actions/checkout@v7
@@ -382,14 +387,31 @@ jobs:
         if: matrix.free-threaded
         env:
           PACKAGE: ${{ matrix.package }}
+          RUST: ${{ matrix.rust }}
         run: |
           test_dir="$(mktemp -d)"
           package="${PACKAGE#frit-native-}"
+          if [ "$RUST" = true ]; then
+            wheel_dir=dist
+          else
+            wheel_dir="$test_dir/dist"
+            uv build --wheel --python "${PYTHON_VERSION}t" --package "$PACKAGE" -o "$wheel_dir" \
+              -C cmake.define.FRIT_NATIVE_WERROR=ON
+          fi
           uv venv --python "${PYTHON_VERSION}t" "$test_dir/venv"
-          uv pip install --python "$test_dir/venv" dist/*.whl pytest
+          uv pip install --python "$test_dir/venv" "$wheel_dir"/*.whl pytest
           "$test_dir/venv/bin/python" -c "import sysconfig; assert sysconfig.get_config_var('Py_GIL_DISABLED')"
-          mkdir -p "$test_dir/tests/native"
-          cp -r "tests/native/$package" "$test_dir/tests/native/"
+          "$test_dir/venv/bin/python" -c '
+          import pathlib, shutil, sys, tomllib
+          config = tomllib.loads(pathlib.Path(sys.argv[1]).read_text())
+          for source in config["tool"]["cibuildwheel"]["test-sources"]:
+              target = pathlib.Path(sys.argv[2], source)
+              target.parent.mkdir(parents=True, exist_ok=True)
+              if pathlib.Path(source).is_dir():
+                  shutil.copytree(source, target, ignore=shutil.ignore_patterns("__pycache__"))
+              else:
+                  shutil.copy2(source, target)
+          ' "packages/$PACKAGE/pyproject.toml" "$test_dir"
           cd "$test_dir"
           "$test_dir/venv/bin/pytest" -W error "tests/native/$package"
       - name: Build ${{ matrix.package }} with warnings treated as errors

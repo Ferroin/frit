@@ -18,7 +18,6 @@ Repository = "https://github.com/Ferroin/frit/"
 minimum-version = "build-system.requires"
 cmake.version = ">=3.26"
 wheel.packages = ["frit"]
-wheel.py-api = "cp315"
 wheel.exclude = ["**.pyx"]
 sdist.include = ["vendor/lhasa/COPYING.md", "vendor/lhasa/lib/**", "native/cmake/**"]
 sdist.exclude = ["AGENTS.md", "native/vendor/**", "vendor/lhasa/test/**"]
@@ -35,7 +34,9 @@ cache-keys = [
 ]
 
 [tool.cibuildwheel]
-build = ["cp315-*"]
+# Cython cannot yet build Limited API extensions for free-threaded builds, so a wheel is built and tested for every
+# supported version, with and without the GIL, as selected by `requires-python`.
+build = ["cp3*-*"]
 build-frontend = "build"
 test-requires = ["pytest"]
 test-sources = ["tests/native/lhasa"]
