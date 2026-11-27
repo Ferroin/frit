@@ -15,7 +15,7 @@ provides the `frit.frontend.cli` package and the `frit` command.
 - `frit-core[lha]` reads LHA/LZH, LArc, and PMarc archives with lhasa.
 - `frit-core[rars]` reads RAR archives with [`rars`](https://pypi.org/project/rars/). FRIT uses the base `rarfile`
   backend when this extra is absent.
-- `frit-core[libchdr]`: Faster decompression of CHD files through libchdr, using the bindings in
+- `frit-core[libchdr]`: Native Rust acceleration for CHD files through
   [`frit-native-chd`](https://pypi.org/project/frit-native-chd/).
 - `frit-core[chd]`: Support for decoding FLAC-compressed CHD data through PyAV.
 - `frit-core[blake3]`: Support for BLAKE3 hashes (`blake3`) through

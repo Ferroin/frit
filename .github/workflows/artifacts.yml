@@ -86,7 +86,7 @@ jobs:
           package-dir: packages/frit-native-${{ matrix.package }}
         env:
           CIBW_ARCHS: ${{ matrix.target.arch }}
-          CIBW_CONFIG_SETTINGS: ${{ inputs.werror && 'cmake.define.FRIT_NATIVE_WERROR=ON' || '' }}
+          CIBW_CONFIG_SETTINGS: ${{ inputs.werror && matrix.package != 'chd' && 'cmake.define.FRIT_NATIVE_WERROR=ON' || '' }}
       - uses: actions/upload-artifact@v7
         with:
           name: pypi-${{ matrix.target.id }}-${{ matrix.package }}

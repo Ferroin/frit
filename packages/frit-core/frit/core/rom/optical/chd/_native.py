@@ -1,18 +1,15 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Optional decompression of CHD hunks with libchdr, and native helpers for reading CHDs.
+'''Optional decompression of CHD hunks with the Rust extension, and native helpers for reading CHDs.
 
    When the optional frit.native.chd package is installed, CHDFile uses it
    to decompress hunks, which is much faster than the pure Python codecs,
    and can decompress several hunks on separate threads at once. It is
-   strictly an accelerator: headers and metadata are always parsed in
-   Python, every hunk it returns is verified against the checksum in the
-   hunk map, by libchdr itself for the CRC-16 of version 5 CHDs and by
-   CHDFile for the CRC-32 of older versions, which libchdr does not check,
-   and anything it cannot open or decode is handled by the pure Python
-   codecs instead, which also produce the errors for corrupt
-   data. The package also decodes the compressed hunk maps of version 5
+   an accelerator. Python parses headers and metadata, and the extension
+   verifies the checksums of the hunks it decodes. The Python codecs handle
+   files and hunks the extension cannot read, including error reporting for
+   corrupt data. The package also decodes the compressed hunk maps of version 5
    CHDs and extracts sector data from CD frames, with the same results and
    errors as the Python code used without it. Results therefore do not
    depend on whether the package is installed.
@@ -58,7 +55,7 @@ def _load() -> _Native | None:
     try:
         from frit.native.chd import ChdError, ChdReader, decode_map_v5, encode_huff, extract_frames, strip_cd_ecc
     except ImportError as exc:
-        _LOGGER.debug('libchdr backend unavailable: %s', exc)
+        _LOGGER.debug('native CHD backend unavailable: %s', exc)
         return None
     return _Native(
         reader=ChdReader, error=ChdError, decode_map_v5=decode_map_v5, encode_huff=encode_huff,
@@ -98,7 +95,7 @@ def strip_cd_ecc(data: bytes) -> tuple[bytes, bytes]:
 
 
 class NativeHunks:
-    '''Hunks of a CHD file as decompressed by libchdr.'''
+    '''Hunks of a CHD file as decoded by the Rust extension.'''
     __slots__ = ('_reader', '_error')
 
     def __init__(self: Self, reader: ChdReader, error: type[ChdError]) -> None:
@@ -107,11 +104,11 @@ class NativeHunks:
 
     @classmethod
     def open(cls: type[Self], file: ROBinary, *, hunk_bytes: int, hunk_count: int, parent: NativeHunks | None, has_parent: bool) -> Self | None:
-        '''Open a CHD file with libchdr, returning None if that is not possible.
+        '''Open a CHD file with the Rust extension, returning None if that is not possible.
 
            `hunk_bytes` and `hunk_count` are the values from the parsed
-           header, which libchdr has to agree with. `parent` is the result
-           of this method for the parent CHD, which libchdr requires in
+           header, which the native decoder must agree with. `parent` is the result
+           of this method for the parent CHD, which the native decoder requires in
            order to open a CHD that has one.'''
         loaded = _load()
         if loaded is None or (has_parent and parent is None):
@@ -120,7 +117,7 @@ class NativeHunks:
         try:
             reader = reader_type(file, parent=parent._reader if has_parent and parent is not None else None)
         except error as exc:
-            _LOGGER.debug('libchdr cannot open CHD: %s', exc)
+            _LOGGER.debug('Native decoder cannot open CHD: %s', exc)
             return None
         if reader.hunk_bytes != hunk_bytes or reader.hunk_count != hunk_count:
             reader.close()
@@ -128,10 +125,9 @@ class NativeHunks:
         return cls(reader, error)
 
     def read(self: Self, index: int) -> bytes | None:
-        '''Return the contents of a hunk, or None if libchdr cannot decode it.
+        '''Return the contents of a hunk, or None if the native decoder cannot decode it.
 
-           libchdr checks the CRC-16 of version 5 hunks, so None is also
-           returned for those that do not match it.'''
+           The decoder also returns None for a stored checksum mismatch.'''
         try:
             return self._reader.read_hunk(index)
         except self._error:
@@ -140,6 +136,6 @@ class NativeHunks:
     def read_many(self: Self, indices: Sequence[int], threads: int) -> list[bytes | None]:
         '''Return the contents of several hunks, decoded on up to `threads` threads at once.
 
-           The result holds None for hunks that libchdr cannot decode,
+           The result holds None for hunks that the native decoder cannot decode,
            including version 5 hunks that do not match their CRC-16.'''
         return self._reader.read_hunks(indices, threads=threads)

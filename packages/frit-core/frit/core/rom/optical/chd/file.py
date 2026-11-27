@@ -12,8 +12,8 @@
 
    Hunks are decompressed on demand and cached. Every hunk is verified against
    the checksum stored in its map entry. Compressed hunks are decompressed with
-   libchdr when the optional frit.native.chd package is installed, and with the
-   pure Python codecs otherwise, with identical results. With libchdr, reads of
+   the native decoder when the optional frit.native.chd package is installed, and with the
+   pure Python codecs otherwise, with identical results. With the native decoder, reads of
    logical data decompress the hunks they cover together, with up to four
    decoding threads. Sequential checksum verification overlaps reading the
    next window with consuming the current one when a thread can be reserved.
@@ -622,8 +622,8 @@ class CHDFile:
         complete = True
         match entry.storage:
             case HunkStorage.COMPRESSED:
-                # Data from libchdr is always complete, and is only used if it passes the same verification as data
-                # from the Python codecs, which otherwise decode the hunk and report any error in it. libchdr has
+                # Data from the native decoder is always complete, and is only used if it passes the same verification as data
+                # from the Python codecs, which otherwise decode the hunk and report any error in it. the native decoder has
                 # already checked the CRC-16 of version 5 hunks, so only the CRC-32 of older versions is checked here.
                 with self._lock:
                     native = None if self._native is None else self._native.read(index)
@@ -744,7 +744,7 @@ class CHDFile:
         threads = max(1, min(_MAX_DECODE_THREADS, -(-compressed // _HUNKS_PER_THREAD)))
         with self._lock, reserve_threads(threads - 1) as reserved:
             results = native.read_many(indices, reserved.count + 1)
-        # As in _read_hunk(), libchdr has already checked the CRC-16 of version 5 hunks.
+        # As in _read_hunk(), the native decoder has already checked the CRC-16 of version 5 hunks.
         for index, entry, data in zip(indices, entries, results, strict=True):
             if data is not None and (entry.checksum_type is ChecksumType.CRC16 or self._valid(entry, data)):
                 decoded[index] = data, True

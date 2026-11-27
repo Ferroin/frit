@@ -1,33 +1,83 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: BSD-3-Clause
 
-'''Native libchdr bindings for frit.
+'''Native CHD V3–V5 readers, V5 writer, and codec utilities.'''
 
-   The bindings are read-only and cover what frit needs from libchdr:
-   decompressing hunks of a CHD file, optionally with the help of a parent
-   CHD and on several threads at once. Files may be read from a path or
-   from any seekable binary stream. Headers, hunk maps, and metadata are
-   not exposed, as frit parses those itself, but the module provides
-   native implementations of the costliest parts of that: decoding the
-   compressed hunk maps of version 5 CHDs, computing the CRC-16 of hunks,
-   and extracting the sector data from CD frames.
+from typing import TYPE_CHECKING, Final
+lazy from binascii import crc_hqx
+lazy from os import replace
+lazy from pathlib import Path
+lazy from tempfile import TemporaryDirectory
 
-   libchdr and the compression libraries it uses are built from vendored
-   copies and linked directly into the extension module; copies provided
-   by the system are not used.'''
+lazy from . import _chd
+lazy from ._chd import ChdError
+lazy from ._reader import ChdReader
 
-lazy from typing import Final
+if TYPE_CHECKING:
+    from collections.abc import Buffer, Sequence
+    from os import PathLike
 
-lazy from ._chd import CODECS, LIBCHDR_VERSION, ChdError, ChdReader, crc16, decode_map_v5, encode_huff, extract_frames, strip_cd_ecc
+CODECS: Final = frozenset({'avhu', 'cdfl', 'cdlz', 'cdzl', 'cdzs', 'flac', 'huff', 'lzma', 'zlib', 'zstd'})
 
 __all__: Final = (
-    'CODECS',
-    'LIBCHDR_VERSION',
-    'ChdError',
-    'ChdReader',
-    'crc16',
-    'decode_map_v5',
-    'encode_huff',
-    'extract_frames',
-    'strip_cd_ecc',
+    'CODECS', 'ChdError', 'ChdReader', 'crc16', 'decode_map_v5', 'encode_huff', 'extract_frames', 'strip_cd_ecc', 'write_chd',
 )
+
+
+def crc16(data: Buffer, /) -> int:
+    '''Return the CRC-16/CCITT-FALSE checksum used by CHD V5.'''
+    return crc_hqx(bytes(data), 0xffff)
+
+
+def decode_map_v5(
+    data: Buffer, hunk_count: int, hunk_bytes: int, unit_bytes: int, codec_count: int, /,
+) -> tuple[memoryview[int], memoryview[int], memoryview[int], memoryview[int]] | None:
+    '''Decode the V5 compressed map into type, length, offset and checksum columns.'''
+    result = _chd.decode_map(bytes(data), hunk_count, hunk_bytes, unit_bytes, codec_count)
+    if result is None:
+        return None
+    types, lengths, offsets, crcs = result
+    return memoryview(types), memoryview(lengths).cast('I'), memoryview(offsets).cast('Q'), memoryview(crcs).cast('H')
+
+
+def encode_huff(data: Buffer, /) -> bytes:
+    '''Encode bytes with the CHD Huffman codec.'''
+    return _chd.encode_huff(bytes(data))
+
+
+def extract_frames(data: Buffer, frame_size: int, offset: int, size: int, /) -> bytes:
+    '''Concatenate a slice of each fixed-size frame.'''
+    return _chd.extract_frames(bytes(data), frame_size, offset, size)
+
+
+def strip_cd_ecc(data: Buffer, /) -> tuple[bytes, bytes]:
+    '''Zero valid sync and parity bytes, and return the sectors and their ECC bitmap.'''
+    return _chd.strip_cd_ecc(bytes(data))
+
+
+def write_chd(
+    source: str | PathLike[str],
+    output: str | PathLike[str],
+    /,
+    *,
+    hunk_bytes: int,
+    unit_bytes: int,
+    codecs: Sequence[str] = (),
+    metadata: Sequence[tuple[bytes, bytes, bool]] = (),
+    threads: int = 1,
+) -> None:
+    '''Write a V5 CHD from a raw file, using up to four codecs and threads.
+
+       Metadata entries are (four-byte tag, contents, include in overall SHA-1).
+       The output is published atomically after the writer finishes.
+    '''
+    tags = []
+    for tag, data, checksum in metadata:
+        if len(tag) != 4:
+            raise ValueError('CHD metadata tags must contain four bytes')
+        tags.append((int.from_bytes(tag, 'big'), data, checksum))
+    target = Path(output)
+    with TemporaryDirectory(dir=target.parent) as temporary:
+        stage = Path(temporary) / 'image.chd'
+        _chd.write_chd(source, stage, (hunk_bytes, unit_bytes), codecs, tags, threads)
+        replace(stage, target)

@@ -146,7 +146,6 @@ repos:
           - --extra-arg=-std=c11
           - --extra-arg=-Inative/fritcrypto
           - --extra-arg=-Inative/include
-          - --extra-arg=-isystempackages/frit-native-chd/vendor/libchdr/include
           - --extra-arg=-isystemnative/vendor/xz/src/liblzma/api
         files: '^(native/(fritcrypto|include)|packages/frit-native-[^/]+/frit/native)/.+\.[ch]$'
         exclude: '^native/fritcrypto/frit_native_crypto_(arm|x86)_'
@@ -271,13 +270,26 @@ repos:
         files: ^(native/cmake/FritNative(Module|CheckGenerated|Lhasa)\.cmake$|packages/frit-native-lhasa/|\.pre-commit-config\.yaml$)
         exclude: '\.md$'
 
+      - id: native-rust-fmt
+        name: Rust extension formatting
+        language: system
+        entry: cargo fmt --manifest-path packages/frit-native-chd/Cargo.toml --check
+        files: '^packages/frit-native-chd/(src/.*\.rs|Cargo\.toml)$'
+        pass_filenames: false
+
+      - id: native-rust-clippy
+        name: Rust extension lints
+        language: system
+        entry: uv run --locked cargo clippy --manifest-path packages/frit-native-chd/Cargo.toml --locked -- -D warnings
+        files: '^packages/frit-native-chd/(src/.*\.rs|Cargo\.(toml|lock)|pyproject\.toml)$'
+        pass_filenames: false
+
       - <<: *native
         id: build-chd
         name: Build frit-native-chd
-        entry: uv build --package frit-native-chd -C cmake.define.FRIT_NATIVE_WERROR=ON
-        files: ^(native/|packages/frit-native-chd/|\.pre-commit-config\.yaml$)
-        # Shared files under native/ that this distribution does not use; see native/AGENTS.md.
-        exclude: '\.md$|^native/(cmake/(bzip2/|FritNativeCrypto\.cmake$|zlib-1\.1\.3/)|fritcrypto/|tsan\.supp$|vendor/(bzip2|xz)$)'
+        entry: uv build --package frit-native-chd
+        files: ^(packages/frit-native-chd/|\.pre-commit-config\.yaml$)
+        exclude: '\.md$'
         priority: 20
       - <<: *native
         id: build-dolphin

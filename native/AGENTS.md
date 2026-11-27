@@ -7,11 +7,14 @@ are symbolic links to `native/AGENTS.md`.
 
 ## Building and Vendoring
 
-- Distributions for `frit.native` packages are built with scikit-build-core and installed into the development
-  environment as built wheels, not as editable installs. uv rebuilds them when the files listed under
+- Distributions for `frit.native` packages MUST use scikit-build-core for Cython builds and Maturin for
+  PyO3 builds. They MUST be installed in the development environment as built wheels. uv rebuilds them when
+  the files listed under
   `tool.uv.cache-keys` in their `pyproject.toml` change; that list MUST cover every file that affects the build.
-- Third-party native code MUST be vendored as a git submodule pinned to a tagged upstream release, and MUST be linked
-  statically into the extension module on every platform rather than loaded from the system. Extension modules MUST NOT
+- Third-party C and C++ libraries MUST be vendored as git submodules pinned to tagged upstream releases.
+  Third-party Rust crates MUST be pinned in `Cargo.lock`, which MUST be included in source distributions and
+  enforced in Cargo builds. Third-party libraries MUST be linked statically into the extension on every platform.
+  Extension modules MUST NOT
   link dynamically against anything other than the platform's C runtime and system libraries, so that wheels are
   self-contained and functionality does not vary between builds. Vendoring a new library counts as adding a new
   dependency.
@@ -22,9 +25,9 @@ are symbolic links to `native/AGENTS.md`.
   `packages/frit-native-zip/vendor/`, which MUST remain pinned to the releases required by the TorrentZip and RVZSTD
   formats, and MUST NOT be used by any other distribution. Only the deflate code of that zlib, built through
   `native/cmake/zlib-1.1.3/`, MAY be linked.
-- Extension modules MUST be added with `frit_native_add_module()` from `native/cmake/FritNativeModule.cmake`, which
+- Cython extension modules MUST be added with `frit_native_add_module()` from `native/cmake/FritNativeModule.cmake`, which
   applies the build requirements below to all of them.
-- Each `frit.native` distribution MUST reach the shared build support through a `native` symbolic link to `native/` in
+- Each Cython distribution MUST reach the shared build support through a `native` symbolic link to `native/` in
   its project directory, so that the shared files are part of its source distribution, and its build MUST also work when
   that link is not usable.
 - Vendored sources MUST NOT be modified in place, and MUST be excluded from this project's linters. When a vendored
@@ -53,7 +56,10 @@ are symbolic links to `native/AGENTS.md`.
 
 ## Native Code
 
-- Native extensions use Cython, C, and C++. Introducing Rust requires adding style and linting rules in the same change.
+- Rust extensions MUST follow rustfmt and standard Rust naming conventions. They MUST pass `cargo fmt --check`
+  and `cargo clippy --locked -- -D warnings`. Hooks MUST run both checks for Rust source or build changes.
+- Rust extension APIs MUST have a typed `.pyi` stub and a `py.typed` marker alongside the extension.
+  Rust bindings MUST use PyO3's Limited API feature matching the minimum supported CPython version.
 - The Python Code rules below apply to Cython code wherever the construct exists in Cython, with these exceptions:
   - type hints are replaced by C type declarations in `cdef` signatures and are OPTIONAL elsewhere; the complete public
     interface MUST instead be typed in a `.pyi` stub next to the module, alongside a `py.typed` marker, and the stub
@@ -61,13 +67,13 @@ are symbolic links to `native/AGENTS.md`.
   - explicit lazy imports, `Final`, and `__slots__` do not apply to `.pyx` and `.pxd` files; `cdef class` types MUST NOT
     allow instance dictionaries;
   - compile-time constants MUST be all-caps, with a leading underscore when nonpublic.
-- Extension modules MUST be private (`_name.pyx`) and re-exported from the `__init__.py` of their package, which is
-  ordinary Python code.
+- Extension modules MUST have private import names. Their public API MUST be re-exported from the ordinary
+  Python `__init__.py` of their package.
 - The GIL MUST be released around calls into native libraries that can block or run for long, and any callback such a
   call makes into Python MUST reacquire it, MUST NOT let an exception escape into native code, and MUST preserve the
   exception so that it is raised to the caller once the native call returns.
-- Native resources MUST be released deterministically through `close()` and context manager support, with `__dealloc__`
-  only as a fallback that MUST NOT call into Python.
+- Native resources MUST be released deterministically through `close()` and context manager support, with finalization
+  as a fallback. A Cython `__dealloc__` method MUST NOT call into Python.
 - Misuse from Python, including concurrent or reentrant use of an object and use after it is closed, MUST raise an
   exception and MUST NOT be able to corrupt memory. Modules that rely on the GIL for this MUST NOT be declared
   compatible with free-threaded builds.
@@ -157,8 +163,9 @@ are symbolic links to `native/AGENTS.md`.
   under the same rules as the required checks in the root `AGENTS.md`:
   - `uv run --locked cython-lint packages`
   - `git ls-files -z '*CMakeLists.txt' '*.cmake' | xargs -0 uv run --locked gersemi --check`
-  - `uv build --package <distribution> -C cmake.define.FRIT_NATIVE_WERROR=ON` for each affected `frit.native`
-    distribution; the output directory MAY be redirected with `-o`, and the built artifacts MUST NOT be committed.
+  - `uv build --package <distribution>` for each affected `frit.native` distribution, with
+    `-C cmake.define.FRIT_NATIVE_WERROR=ON` for CMake-based distributions. The output directory MAY be
+    redirected with `-o`. Built artifacts MUST NOT be committed.
 - A `frit.native` distribution is affected by changes to files under its own `packages/frit-native-*/` directory and by
   changes to the files under `native/` that its build uses. Files under `native/` are used as follows, and a changed
   file under `native/` whose users are not listed here or are otherwise unclear affects every `frit.native`
@@ -166,10 +173,8 @@ are symbolic links to `native/AGENTS.md`.
   - `native/cmake/FritNativeModule.cmake` and `native/cmake/FritNativeCheckGenerated.cmake`, which it runs: every
     distribution;
   - `native/tsan.supp`: none, as it is only used by `.github/scripts/native-tsan.py`;
-  - `native/include/`: `frit-native-chd` and `frit-native-dolphin`;
-  - `native/cmake/FritNativeDependencies.cmake`: `frit-native-chd`;
+  - `native/include/`: `frit-native-dolphin`;
   - `native/cmake/FritNativeCrypto.cmake` and `native/fritcrypto/`: `frit-native-dolphin`;
-  - `native/vendor/zlib` and `native/vendor/zstd`: `frit-native-chd`;
   - `native/cmake/FritNativeSevenZip.cmake`: `frit-native-7z`;
   - `native/cmake/FritNativeLhasa.cmake`: `frit-native-lhasa`;
   - `native/cmake/zlib-1.1.3/`: `frit-native-zip`.

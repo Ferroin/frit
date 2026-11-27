@@ -56,7 +56,7 @@ FRIT is split into multiple packages that share the `frit` namespace and a singl
   extension with the zlib and zstd compressors that `frit-core` uses to write reproducible TorrentZip and RVZSTD
   archives.
 - [`frit-native-chd`](./packages/frit-native-chd/) provides the `frit.native.chd` Python package, an optional native
-  extension with libchdr bindings that `frit-core` uses to decompress CHD files faster.
+  extension that implements CHD compression and decompression in Rust.
 
 FRIT requires Python 3.15 or newer.
 

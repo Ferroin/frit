@@ -1,6 +1,6 @@
 # Shared build support for `frit.native` packages
 
-This directory holds what the `frit.native` distributions under `packages/` have in common at build time. It is
+This directory holds shared build support for the Cython extensions under `packages/`. It is
 not a package and is never installed.
 
 | Path | Contents |
@@ -16,7 +16,7 @@ not a package and is never installed.
 | `include/frit_native_once.h` | Process-wide one-time initialization for the handwritten C sources of extension modules |
 | `vendor/` | Git submodules pinning the releases of the third-party libraries shared between packages |
 
-A package uses it through a `native` symbolic link to this directory in its own project directory, which keeps the
+A Cython package uses it through a `native` symbolic link to this directory in its own project directory, which keeps the
 shared files inside the project so that they are included in its source distribution:
 
 ```cmake

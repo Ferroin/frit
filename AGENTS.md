@@ -113,8 +113,7 @@ package.
 | `packages/frit-core/frit/core/formats/` | ROM format implementations |
 | `packages/frit-native-7z/` | `frit-native-7z` distribution with bindings to the official 7-Zip archive engine |
 | `packages/frit-native-lhasa/` | `frit-native-lhasa` distribution with bindings to lhasa |
-| `packages/frit-native-chd/` | `frit-native-chd` distribution, with `frit.native.chd` under `frit/native/chd/`; Cython libchdr bindings |
-| `packages/frit-native-chd/vendor/libchdr/` | Git submodule pinning the libchdr release that is linked into `frit.native.chd` |
+| `packages/frit-native-chd/` | `frit-native-chd` distribution, with `frit.native.chd` under `frit/native/chd/`; Rust CHD encoder and decoder |
 | `packages/frit-native-ecm/` | `frit-native-ecm` distribution, providing Cython ECM sector reconstruction and checksums in `frit.native.ecm` under `frit/native/ecm/` |
 | `packages/frit-native-struct/` | `frit-native-struct` distribution with Cython binary structure codecs in `frit.native.struct` |
 | `packages/frit-native-zip/` | `frit-native-zip` distribution, with `frit.native.zip` under `frit/native/zip/`; Cython zlib and zstd compressors for deterministic ZIP archives |

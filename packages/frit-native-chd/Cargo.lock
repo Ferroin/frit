@@ -201,11 +201,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "frit-chd-prototype"
+name = "frit-native-chd"
 version = "0.0.1"
 dependencies = [
  "arrayvec",
  "chd",
+ "crc",
  "pyo3",
  "rayon",
 ]

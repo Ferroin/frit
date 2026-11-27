@@ -5,8 +5,8 @@
 
 '''Run the tests of frit.native distributions under ThreadSanitizer.
 
-   Each distribution is built as a wheel with every C source compiled with
-   -fsanitize=thread, including those of the vendored libraries, and its
+   Each distribution is built as a wheel with its C or Rust sources and
+   vendored libraries instrumented for ThreadSanitizer, and its
    tests are run from a standalone environment in the same way as the
    required check in tests/native/AGENTS.md, with the ThreadSanitizer
    runtime preloaded into the uninstrumented interpreter. Any data race that
@@ -71,15 +71,28 @@ def check(package: str, runtime: str, tmp: Path) -> None:
     config = tomllib.loads((SRC_DIR / 'packages' / distribution / 'pyproject.toml').read_text())['tool']['cibuildwheel']
     dist, src, venv = tmp / 'dist', tmp / 'src', tmp / 'venv'
 
-    # The symbols are kept, as the suppressions match function names.
-    run(
-        'uv', 'build', '--wheel', '--package', distribution, '-o', dist,
-        '-C', f'cmake.define.CMAKE_C_FLAGS={FLAGS}',
-        '-C', f'cmake.define.CMAKE_CXX_FLAGS={FLAGS}',
-        '-C', 'cmake.define.CMAKE_SHARED_LINKER_FLAGS=-fsanitize=thread',
-        '-C', 'install.strip=false',
-        cwd=SRC_DIR,
-    )
+    if package == 'chd':
+        # Target flags apply to the extension and its libraries, but not to host build scripts or macros.
+        version = subprocess.run(('rustc', '-vV'), check=True, capture_output=True, text=True).stdout  # nosec B603
+        target = next(line.removeprefix('host: ') for line in version.splitlines() if line.startswith('host: '))
+        build_env = os.environ | {
+            'CARGO_BUILD_TARGET': target,
+            'RUSTFLAGS': '-Zsanitizer=thread -Zexternal-clangrt -Cdebuginfo=2',
+        }
+        run(
+            'uv', 'build', '--wheel', '--package', distribution, '-o', dist,
+            '-C', 'maturin.build-args=-Zbuild-std', cwd=SRC_DIR, env=build_env,
+        )
+    else:
+        # The symbols are kept, as the suppressions match function names.
+        run(
+            'uv', 'build', '--wheel', '--package', distribution, '-o', dist,
+            '-C', f'cmake.define.CMAKE_C_FLAGS={FLAGS}',
+            '-C', f'cmake.define.CMAKE_CXX_FLAGS={FLAGS}',
+            '-C', 'cmake.define.CMAKE_SHARED_LINKER_FLAGS=-fsanitize=thread',
+            '-C', 'install.strip=false',
+            cwd=SRC_DIR,
+        )
 
     for source in config['test-sources']:
         origin, target = SRC_DIR / source, src / source

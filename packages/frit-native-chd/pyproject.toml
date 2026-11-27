@@ -3,29 +3,18 @@
 
 [project]
 name = "frit-native-chd"
-# The version MUST match the version of frit-core, including in the `libchdr` extra of frit-core.
+# The version MUST match the version of frit-core, including in its CHD acceleration extra.
 version = "0.0.1"
-description = "Ferroin's ROM Indexing Tool (native libchdr bindings)"
+description = "Ferroin's ROM Indexing Tool (native CHD reader and writer)"
 authors = [
     {name = "Austin S. Hemmelgarn",email = "austin@netdata.cloud"}
 ]
-# The bindings use the license of libchdr itself. The remaining terms are those of the libraries linked into the extension: the LZMA SDK
-# (public domain), dr_flac (used under MIT-0), zlib (Zlib), and zstd (used under BSD-3-Clause).
-license = "BSD-3-Clause AND LicenseRef-Public-Domain AND MIT-0 AND Zlib AND MITNFA"
-license-files = [
-    "LICENSE.md",
-    "native/include/LICENSE.md",
-    "vendor/libchdr/LICENSE.txt",
-    "vendor/libchdr/deps/lzma-25.01/LICENSE",
-    "vendor/libchdr/include/dr_libs/dr_flac.h",
-    "native/vendor/zlib/LICENSE",
-    "native/vendor/zstd/LICENSE",
-]
+license = "GPL-3.0-or-later AND BSD-3-Clause AND MIT AND Apache-2.0 AND Zlib"
+license-files = ["LICENSE.md", "licenses/*.txt"]
 readme = "README.md"
 requires-python = ">=3.15,<4.0"
 classifiers = [
-    "Programming Language :: C",
-    "Programming Language :: Cython",
+    "Programming Language :: Rust",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.15",
 ]
@@ -34,47 +23,24 @@ dependencies = []
 [project.urls]
 Repository = "https://github.com/Ferroin/frit/"
 
-[tool.scikit-build]
-minimum-version = "build-system.requires"
-cmake.version = ">=3.26"
-build.verbose = true
-# The package lives in the `frit` namespace directly under the project root instead of under `src/`.
-wheel.packages = ["frit"]
-# The extension targets the stable ABI of the oldest supported Python version, so a single wheel per platform serves every
-# supported version. This MUST match `FRIT_NATIVE_SABI_VERSION` in native/cmake/FritNativeModule.cmake.
-wheel.py-api = "cp315"
-# Cython and C sources are compiled into the extension module and are not needed at runtime.
-wheel.exclude = ["**.pyx", "**.pxd", "**.c", "**.h"]
-# The vendored sources are git submodules, and parts of them match patterns in the `.gitignore` file of this repository.
-sdist.include = [
-    "vendor/libchdr/**",
-    "native/cmake/**",
-    "native/include/**",
-    "native/vendor/bzip2/**",
-    "native/vendor/xz/**",
-    "native/vendor/zlib/**",
-    "native/vendor/zstd/**",
-]
-# The AGENTS.md symbolic link points outside the project directory, which makes the sdist unextractable, and is not needed to build.
-sdist.exclude = ["AGENTS.md", "native/fritcrypto/**"]
+[tool.maturin]
+module-name = "frit.native.chd._chd"
+python-source = "."
+locked = true
+include = [{ path = "licenses/*.txt", format = "sdist" }]
 
 [tool.uv]
-# Rebuild the extension when its sources, build configuration, or the pinned revisions of the vendored libraries change.
 cache-keys = [
     { file = "pyproject.toml" },
-    { file = "CMakeLists.txt" },
+    { file = "Cargo.toml" },
+    { file = "Cargo.lock" },
+    { file = "src/**/*.rs" },
     { file = "frit/**/*.py" },
     { file = "frit/**/*.pyi" },
-    { file = "frit/**/*.pyx" },
-    { file = "frit/**/*.pxd" },
-    { file = "frit/**/*.[ch]" },
-    { file = "vendor/libchdr/CMakeLists.txt" },
-    { file = "vendor/libchdr/src/*.c" },
-    { file = "native/cmake/**" },
-    { file = "native/include/**" },
-    # Files that change with every release of the shared vendored libraries.
-    { file = "native/vendor/zlib/zlib.h" },
-    { file = "native/vendor/zstd/lib/zstd.h" },
+    { file = "frit/**/py.typed" },
+    { file = "README.md" },
+    { file = "LICENSE.md" },
+    { file = "licenses/*.txt" },
 ]
 
 [tool.cibuildwheel]
@@ -106,21 +72,20 @@ test-sources = [
 test-command = "pytest -W error tests/native/chd"
 
 [tool.cibuildwheel.linux]
-# All of the libraries are linked statically, so there is nothing for the repair step to bundle. It still verifies that
-# the wheel satisfies the platform tag it is given.
-#
-# armv7l is built on ARM runners, which the CI configuration has to request, as it is not part of `auto` everywhere.
 archs = ["auto"]
+before-all = "curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.89.0"
+environment = { PATH = "$HOME/.cargo/bin:$PATH" }
 
 [tool.cibuildwheel.macos]
 archs = ["native"]
+before-all = "rustup toolchain install 1.89.0 --profile minimal"
+environment = { RUSTUP_TOOLCHAIN = "1.89.0" }
 
 [tool.cibuildwheel.windows]
 archs = ["auto"]
+before-all = "rustup toolchain install 1.89.0 --profile minimal"
+environment = { RUSTUP_TOOLCHAIN = "1.89.0" }
 
 [build-system]
-requires = [
-    "cython>=3.3.1,<4.0.0",
-    "scikit-build-core>=1.1.2,<1.2.0",
-]
-build-backend = "scikit_build_core.build"
+requires = ["maturin>=1.16,<2"]
+build-backend = "maturin"

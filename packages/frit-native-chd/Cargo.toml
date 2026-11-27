@@ -1,0 +1,23 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: CC0-1.0
+
+[package]
+name = "frit-native-chd"
+version = "0.0.1"
+edition = "2024"
+rust-version = "1.89"
+publish = false
+description = "Native CHD reader and writer for FRIT"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/Ferroin/frit"
+
+[lib]
+name = "_chd"
+crate-type = ["cdylib"]
+
+[dependencies]
+arrayvec = "0.7"
+chd = { version = "=0.4.0", features = ["codec_api", "encode", "huffman_api", "verify_block_crc"] }
+crc = "3"
+pyo3 = { version = "0.29", features = ["abi3-py315", "extension-module"] }
+rayon = "1.12"

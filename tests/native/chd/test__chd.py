@@ -10,8 +10,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 lazy import _interpreters
 lazy import struct
-lazy import subprocess
-lazy import sys
 
 lazy from binascii import crc_hqx
 lazy from hashlib import sha1
@@ -21,11 +19,11 @@ lazy from typing import cast
 
 import pytest
 
-lazy from frit.native.chd import CODECS, LIBCHDR_VERSION, ChdError, ChdReader, crc16, decode_map_v5, encode_huff, extract_frames, strip_cd_ecc
+lazy from frit.native.chd import CODECS, ChdError, ChdReader, crc16, decode_map_v5, encode_huff, extract_frames, strip_cd_ecc, write_chd
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-    from typing import Final, Literal, Self
+    from typing import Final, Self
 
 pytestmark = pytest.mark.romtest
 
@@ -79,9 +77,8 @@ class FailingSource:
 
 
 def test_constants() -> None:
-    '''The version of libchdr and the codecs it decodes MUST be reported.'''
-    assert tuple(map(int, LIBCHDR_VERSION.split('.'))) >= (0, 3, 0)
-    assert CODECS == {'cdfl', 'cdlz', 'cdzl', 'cdzs', 'flac', 'huff', 'lzma', 'zlib', 'zstd'}
+    '''The supported CHD codecs MUST be reported.'''
+    assert CODECS == {'avhu', 'cdfl', 'cdlz', 'cdzl', 'cdzs', 'flac', 'huff', 'lzma', 'zlib', 'zstd'}
 
 
 @pytest.mark.parametrize('codec', ('flac', 'huff', 'lzma', 'none', 'zlib', 'zstd'))
@@ -388,7 +385,7 @@ def test_concurrent_shared_source_open(chd_data: Callable[[str], Path]) -> None:
 
 
 def test_closed_by_arguments(chd_data: Callable[[str], Path]) -> None:
-    '''A reader closed while the arguments of a call are processed MUST raise instead of reading from libchdr.'''
+    '''A reader closed while the arguments of a call are processed MUST raise instead of reading from a closed decoder.'''
     reader = ChdReader(chd_data('dvd-zlib'))
 
     class Closing(int):
@@ -453,7 +450,7 @@ def test_read_hunks_checksums(chd_data: Callable[[str], Path]) -> None:
 
 
 def test_read_hunks_corrupt(chd_data: Callable[[str], Path]) -> None:
-    '''Hunks that libchdr cannot decode MUST be returned as None, without affecting the others.'''
+    '''Hunks the decoder cannot read MUST be returned as None, without affecting the others.'''
     data = bytearray(chd_data('dvd-zlib').read_bytes())
     # Compressed hunk data directly follows the 124-byte header of a version 5 CHD.
     data[0x80:0x90] = bytes(0x10)
@@ -617,7 +614,7 @@ def read_map(path: Path) -> tuple[bytes, int, int, int, int]:
 
 @pytest.mark.parametrize('name', ('cd', 'dvd-flac', 'dvd-huff', 'dvd-lzma', 'dvd-zlib', 'dvd-zstd', 'raw-cdzl'))
 def test_decode_map_v5(name: str, chd_data: Callable[[str], Path]) -> None:
-    '''Decoded maps MUST describe every hunk as libchdr reads it.'''
+    '''Decoded maps MUST describe every hunk as stored in the image.'''
     decoded = decode_map_v5(*read_map(chd_data(name)))
     assert decoded is not None
     types, lengths, offsets, crcs = decoded
@@ -715,141 +712,61 @@ def test_strip_cd_ecc(chd_data: Callable[[str], Path]) -> None:
         assert stripped[0x81c:0x930] == bytes(0x930 - 0x81c)
 
 
-def run_in_subinterpreters(name: Literal['isolated', 'legacy'], code: str, shared: dict[str, object]) -> list[str | None]:
-    '''Run code in two subinterpreters at the same time, and return the formatted exception each raised, if any.
-
-       The subinterpreters use the named configuration, and check whether
-       extension modules support them in either case.'''
-    config = _interpreters.new_config(name, check_multi_interp_extensions=True)
-    interpreters = [_interpreters.create(config) for _ in range(2)]
-    failures: list[str | None] = [None] * len(interpreters)
-
-    def run(index: int) -> None:
-        failure = _interpreters.exec(interpreters[index], code, shared)
-        failures[index] = None if failure is None else failure.formatted
-
+def test_subinterpreter_import() -> None:
+    '''PyO3 MUST reject imports of the extension in an isolated subinterpreter.'''
+    interpreter = _interpreters.create(_interpreters.new_config('isolated', check_multi_interp_extensions=True))
     try:
-        threads = [Thread(target=run, args=(index,)) for index in range(len(interpreters))]
-
-        for thread in threads:
-            thread.start()
-
-        for thread in threads:
-            thread.join()
+        failure = _interpreters.exec(interpreter, 'import frit.native.chd._chd')
+        assert failure is not None
+        assert 'ImportError' in failure.formatted
+        assert 'subinterpreter' in failure.formatted
     finally:
-        for interpreter in interpreters:
-            _interpreters.destroy(interpreter)
-
-    return failures
-
-
-# The number of new processes run_first_use() runs, and the script it runs in each of them.
-FIRST_USE_PROCESSES: Final = 3
-FIRST_USE_SCRIPT: Final = '''if True:
-    import ast
-    import ctypes
-    import importlib.machinery
-    import importlib.util
-    import sys
-    import threading
-    import _interpreters
-
-    module, code, shared = sys.argv[1], sys.argv[2], ast.literal_eval(sys.argv[3])
-
-    # The extension is only mapped, without being executed, so that it is known to the ThreadSanitizer runtime of GCC,
-    # which can only symbolize the modules that were mapped when it first symbolized anything.
-    package = importlib.util.find_spec(module)
-    name = module.rpartition('.')[2]
-    ctypes.CDLL(importlib.machinery.PathFinder.find_spec(f'{module}._{name}', package.submodule_search_locations).origin)
-    config = _interpreters.new_config('isolated', check_multi_interp_extensions=True)
-    interpreters = [_interpreters.create(config) for _ in range(2)]
-    barrier = threading.Barrier(len(interpreters))
-    failures = []
-
-    # The subinterpreters import the module at the same time, and then use it at the same time, so that
-    # ThreadSanitizer also sees the first use, which the locks taken during the imports could order otherwise.
-    def run(interpreter):
-        for step in (f'import {module}', code):
-            barrier.wait()
-            failure = _interpreters.exec(interpreter, step, shared)
-            if failure is not None:
-                failures.append(failure.formatted)
-                barrier.abort()
-                return
-
-    threads = [threading.Thread(target=run, args=(interpreter,)) for interpreter in interpreters]
-    for thread in threads:
-        thread.start()
-    for thread in threads:
-        thread.join()
-    for interpreter in interpreters:
         _interpreters.destroy(interpreter)
 
-    sys.exit('\\n'.join(failures) or None)
-'''
+
+@pytest.mark.parametrize('version', (3, 4))
+def test_legacy_read(version: int) -> None:
+    '''Read a legacy Deflate hunk and a mini hunk using the V3 and V4 map layouts.'''
+    import zlib
+
+    hunk = b'legacy data ' * 32
+    mini = b'mini1234'
+    compressed = zlib.compress(hunk, wbits=-15)
+    header_bytes = 120 if version == 3 else 108
+    payload_offset = header_bytes + 48
+    header = struct.pack('>8sIIIIIQQ', b'MComprHD', header_bytes, version, 0, 1, 2, len(hunk) * 2, 0)
+    header += bytes(32) if version == 3 else b''
+    header += struct.pack('>I', len(hunk)) + bytes(40 if version == 3 else 60)
+    entries = struct.pack('>QIHBB', payload_offset, zlib.crc32(hunk), len(compressed), 0, 1)
+    entries += struct.pack('>8sIHBB', mini, 0, 0, 0, 0x13)
+    with ChdReader(BytesIO(header + entries + b'EndOfListCookie\0' + compressed)) as reader:
+        assert reader.version == version
+        assert reader.read_hunks((1, 0), threads=2) == [mini * (len(hunk) // len(mini)), hunk]
 
 
-def run_first_use(code: str, shared: dict[str, object]) -> subprocess.CompletedProcess[str]:
-    '''Run code in a new process, in two subinterpreters with a GIL of their own, after importing the module in both.
-
-       The module is not used in the process before, so this exercises its
-       first import and first use in the process, and the initialization of
-       the libraries linked into it, from both of them in parallel.
-       ThreadSanitizer, when preloaded, is inherited by the process, and
-       makes it fail on races. As the order of the threads can still hide a
-       race from it, several processes are run, until one of them fails.'''
-    command = (sys.executable, '-I', '-c', FIRST_USE_SCRIPT, 'frit.native.chd', code, repr(shared))
-
-    for _ in range(FIRST_USE_PROCESSES):
-        result = subprocess.run(command, capture_output=True, text=True, check=False)
-
-        if result.returncode != 0:
-            break
-
-    return result
-
-
-@pytest.mark.parametrize('name', ('isolated', 'legacy'))
-def test_subinterpreters(name: Literal['isolated', 'legacy'], chd_data: Callable[[str], Path]) -> None:
-    '''The module MUST work in several subinterpreters at the same time, with a GIL of their own or not, from any of their threads.'''
-    code = '''if True:
-        from hashlib import sha1
-        from frit.native.chd import ChdReader, crc16
-
-        with ChdReader(path) as reader:
-            data = b''.join(reader.read_hunks(range(reader.hunk_count), threads=3))
-            assert sha1(data[:reader.logical_bytes]).hexdigest() == expected
-
-        assert crc16(b'123456789') == 0x29b1
-    '''
-
-    assert run_in_subinterpreters(name, code, {'path': str(chd_data('dvd-zlib')), 'expected': DVD_SHA1}) == [None, None]
-
-def test_subinterpreter_builtins(chd_data: Callable[[str], Path]) -> None:
-    '''Builtins MUST be those of the interpreter using the module, not those of the last interpreter importing it.'''
-    code = '''if True:
-        import builtins
-        builtins.open = builtins.id = len
-        import frit.native.chd._chd
-    '''
-
-    assert run_in_subinterpreters('legacy', code, {}) == [None, None]
-
-    with ChdReader(chd_data('dvd-zlib')) as reader:
-        assert sha1(logical(reader)).hexdigest() == DVD_SHA1
-
-
-def test_first_use_in_subinterpreters(chd_data: Callable[[str], Path]) -> None:
-    '''The module MUST work when its first use in the process is by several subinterpreters with a GIL of their own at once.'''
-    code = '''if True:
-        from hashlib import sha1
-        from frit.native.chd import ChdReader
-
-        with ChdReader(path) as reader:
-            data = b''.join(reader.read_hunks(range(reader.hunk_count), threads=3))
-            assert sha1(data[:reader.logical_bytes]).hexdigest() == expected
-    '''
-
-    result = run_first_use(code, {'path': str(chd_data('dvd-flac')), 'expected': DVD_SHA1})
-
-    assert result.returncode == 0, result.stderr
+@pytest.mark.parametrize('codec', ('avhu', 'cdfl', 'cdlz', 'cdzl', 'cdzs', 'flac', 'huff', 'lzma', 'none', 'zlib', 'zstd'))
+def test_write(codec: str, chd_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''Write a V5 image and decode it with parallel readers.'''
+    if codec == 'avhu':
+        hunk_bytes = unit_bytes = 12 + 2 * 16 * 16
+        prefix = struct.pack('>4sBBHHH', b'chav', 0, 0, 0, 16, 16)
+        data = b''.join(prefix + bytes((shade, 128)) * 256 for shade in range(32, 36))
+    else:
+        fixture = 'cd-cdzs' if codec.startswith('cd') else 'dvd-zlib'
+        with ChdReader(chd_data(fixture)) as reader:
+            hunk_bytes, unit_bytes = reader.hunk_bytes, reader.unit_bytes
+            data = logical(reader)
+    source, image = tmp_path / 'source.raw', tmp_path / 'output.chd'
+    source.write_bytes(data)
+    write_chd(
+        source, image, hunk_bytes=hunk_bytes, unit_bytes=unit_bytes,
+        codecs=() if codec == 'none' else (codec,), metadata=((b'TEST', b'data', True),), threads=4,
+    )
+    if codec != 'none':
+        decoded = decode_map_v5(*read_map(image))
+        assert decoded is not None
+        assert 0 in decoded[0]
+    with ChdReader(image) as reader:
+        assert reader.version == 5 and reader.logical_bytes == len(data)
+        assert b''.join(hunk or b'' for hunk in reader.read_hunks(range(reader.hunk_count), threads=4))[:len(data)] == data
+    assert b'TEST' in image.read_bytes()

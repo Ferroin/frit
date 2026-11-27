@@ -14,7 +14,7 @@ SPDX-FileCopyrightText = "Copyright (c) 2025-2026 Austin S. Hemmelgarn"
 SPDX-License-Identifier = "CC-BY-SA-4.0"
 
 [[annotations]]
-path = [".agents/skills/**.md", "doc/**.md", "experiments/chd/*.md", "native/README.md", "packages/*/README.md", "tests/data/*.md"]
+path = [".agents/skills/**.md", "doc/**.md", "native/README.md", "packages/*/README.md", "tests/data/*.md"]
 SPDX-FileCopyrightText = "Copyright (c) 2026 Austin S. Hemmelgarn"
 SPDX-License-Identifier = "CC-BY-SA-4.0"
 
@@ -34,11 +34,21 @@ path = "packages/frit-native-lhasa/LICENSE.md"
 SPDX-FileCopyrightText = "Copyright (c) 2026 Austin S. Hemmelgarn"
 SPDX-License-Identifier = "ISC"
 
-# The license text shipped with the native libchdr bindings, which use the license of libchdr itself.
+# The BSD license text for the BSD-licensed CHD binding files.
 [[annotations]]
 path = "packages/frit-native-chd/LICENSE.md"
 SPDX-FileCopyrightText = "Copyright (c) 2026 Austin S. Hemmelgarn"
 SPDX-License-Identifier = "BSD-3-Clause"
+
+[[annotations]]
+path = "packages/frit-native-chd/licenses/GPL-3.0-or-later.txt"
+SPDX-FileCopyrightText = "Free Software Foundation, Inc."
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+[[annotations]]
+path = "packages/frit-native-chd/licenses/RUST-DEPENDENCIES.txt"
+SPDX-FileCopyrightText = "The upstream copyright holders listed in the file"
+SPDX-License-Identifier = "Apache-2.0 AND BSD-3-Clause AND MIT AND Zlib"
 
 # The license text shipped with the native ZIP compressors, which use the license of zstd itself.
 [[annotations]]
@@ -56,7 +66,7 @@ SPDX-License-Identifier = "CC-BY-SA-4.0"
 # Lockfiles, marker files, and test fixture metadata.
 
 [[annotations]]
-path = ["uv.lock", "experiments/chd/rust/Cargo.lock", "packages/**/py.typed"]
+path = ["uv.lock", "packages/frit-native-chd/Cargo.lock", "packages/**/py.typed"]
 SPDX-FileCopyrightText = "Copyright (c) 2026 Austin S. Hemmelgarn"
 SPDX-License-Identifier = "CC0-1.0"
 

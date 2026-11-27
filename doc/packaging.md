@@ -3,9 +3,9 @@
 The PEX build bundles CPython 3.15, both FRIT frontends, and all optional dependencies into a native executable. Running
 it starts the `frit` CLI. The embedded interpreter works offline, including on first launch.
 
-On the target Linux, Windows, or macOS machine, use a regular CPython 3.15 installation, uv, a C/C++ compiler, and CMake
-3.26 or newer. On Windows, enable Git symlink support before checking out the repository. From the repository root,
-build the wheels and capture the target interpreter’s wheel tags and environment markers.
+On the target Linux, Windows, or macOS machine, use a regular CPython 3.15 installation, uv, a C/C++ compiler, CMake
+3.26 or later, and Rust 1.89.0 or later. On Windows, enable Git symlink support before checking out the repository.
+From the repository root, build the wheels and capture the target interpreter’s wheel tags and environment markers.
 
 ```sh
 git submodule update --init --recursive
