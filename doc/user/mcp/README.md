@@ -81,6 +81,7 @@ is unavailable even if the parent was submitted in a separate call. See [CHD for
 | `ra_hash` | `data`, `filename` | RetroAchievements hash string. |
 | `ra_lookup` | `data`, `filename` | RetroAchievements match results (`matched`, `matches`, `errors`). |
 | `rom_info` | `data`, `filename` | ROM metadata. |
+| `rom_verify` | `data`, `filename` | ROM and container verification results. |
 | `rom_fs_list` | `data`, `filename`, `path` | List of `{name, type}` entries. |
 | `rom_fs_stat` | `data`, `filename`, `path` | Entry metadata. |
 | `rom_fs_cat` | `data`, `filename`, `path` | Exact file contents, or the range selected by `offset` and `length`, as a Base64 string. |
@@ -92,6 +93,7 @@ is unavailable even if the parent was submitted in a separate call. See [CHD for
 | `container_format_info` | `format_id` | Container format metadata. |
 | `container_format_detect` | `data`, `filename` | Format ID to `{match, name}` mapping. |
 | `container_info` | `data`, `filename` | Container metadata. |
+| `container_verify` | `data`, `filename` | Container verification results. |
 | `dat_format_list` | None | Sorted DAT format IDs. |
 | `dat_format_info` | `format_id` | DAT format metadata. |
 | `dat_format_detect` | `data`, `filename` | Format ID to `{match, name}` mapping. |
@@ -146,6 +148,19 @@ See the [filesystem tools guide](rom-fs.md) for virtual paths and complete reque
 and the [format catalog](../../formats/README.md) for supported data formats and limitations.
 
 ## Libretro
+
+`container_verify` accepts the same format options as `container_info`. It checks container structure and
+payload integrity, including stored checksums supported by the format reader.
+
+`rom_verify` accepts the format and exclusion options of `rom_info`. It checks the containers that store the
+ROM and verifies the internal checks supported by its format. An optional `patches` array supplies patches in
+application order. Each entry is an object with Base64 `data` and a `filename`. Use `patch_format` to specify the
+format of the submitted patches or `exclude_patch_formats` to restrict their autodetection. Automatic patch
+discovery is disabled. The ROM checks use the patched data and container checks use the original stored data.
+
+Both tools return `format`, `passed`, and `checks` under `result`. Each check has a `target`, a `check` name, a
+`passed` result, and a `detail` string. An individual result can be `null` if the check could not be performed or did
+not apply to the input. Any failed check sets the overall result to `false`.
 
 `lr_crc` and `lr_lookup` accept the same ROM data and format options as `rom_info`. `lr_crc` returns the
 same identifier as `frit lr crc`.

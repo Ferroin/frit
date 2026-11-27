@@ -27,6 +27,7 @@ _CORE_TOOL_NAMES: Final = frozenset({
     'rom_format_info',
     'rom_format_detect',
     'rom_info',
+    'rom_verify',
     'lr_crc',
     'ra_hash',
     'rom_fs_list',
@@ -40,6 +41,7 @@ _CORE_TOOL_NAMES: Final = frozenset({
     'container_format_info',
     'container_format_detect',
     'container_info',
+    'container_verify',
 })
 
 _DAT_TOOL_NAMES: Final = frozenset({

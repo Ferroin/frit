@@ -8,7 +8,7 @@ import logging
 
 from concurrent.futures import CancelledError, Executor, Future, ProcessPoolExecutor, ThreadPoolExecutor
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, TypedDict, cast
 lazy import functools
 lazy import multiprocessing
 lazy import os
@@ -55,6 +55,13 @@ def _excluded(registry: _ExclusionRegistry, ids: list[str] | None, default: tupl
     Normalizing loads the plugins providing formats for the registry, and logs a warning for and drops unknown IDs.
     '''
     return registry.normalize_excluded(default if ids is None else ids)
+
+
+class SubmittedPatch(TypedDict):
+    '''One patch submitted to rom_verify.'''
+
+    data: str
+    filename: str
 
 
 @dataclass(frozen=True, kw_only=True, slots=True)
@@ -708,12 +715,54 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
             skip_container = _excluded(CONTAINER_REGISTRY, exclude_container_formats, state.snapshot.default_exclude_container)
             return state.run(_worker.container_info, path, filename, format, skip_container)
 
+    def container_verify(
+        data: str,
+        filename: str,
+        format: str | None = None,
+        exclude_container_formats: list[str] | None = None,
+    ) -> dict[str, Any]:
+        '''Verify container structure, payload integrity, and stored checksums.
+
+        Submit Base64 data and a filename. Each check reports passed as true, false, or null when it cannot be performed.
+        '''
+        with state.submissions.file(data, filename) as path:
+            skip_container = _excluded(CONTAINER_REGISTRY, exclude_container_formats, state.snapshot.default_exclude_container)
+            return state.run(_worker.container_verify, path, filename, format, skip_container)
+
+    def rom_verify(
+        data: str,
+        filename: str,
+        format: str | None = None,
+        exclude_rom_formats: list[str] | None = None,
+        exclude_container_formats: list[str] | None = None,
+        patches: list[SubmittedPatch] | None = None,
+        patch_format: str | None = None,
+        exclude_patch_formats: list[str] | None = None,
+    ) -> dict[str, Any]:
+        '''Verify ROM storage and the internal checks defined by its format.
+
+        Submit Base64 data and a filename. Each patch is an object with Base64 data and a filename. Patches are applied in
+        order before checking ROM structures. Automatic patch discovery is disabled. Each check reports passed as true,
+        false, or null when it cannot be performed.
+        '''
+        options = rom_options(format, exclude_rom_formats, exclude_container_formats)
+        snap = state.snapshot
+        skip_patch = _excluded(PATCH_REGISTRY, exclude_patch_formats, snap.default_exclude_patch)
+        with contextlib.ExitStack() as stack:
+            path = stack.enter_context(state.submissions.file(data, filename))
+            patch_files = tuple(
+                (stack.enter_context(state.submissions.file(patch['data'], patch['filename'])), patch['filename'])
+                for patch in patches or ()
+            )
+            return state.run(_worker.rom_verify, path, filename, options, patch_files, patch_format, skip_patch, snap.patch_limits)
+
     tools: dict[str, Callable[..., dict[str, Any]]] = {
         'features': features,
         'rom_format_list': rom_format_list,
         'rom_format_info': rom_format_info,
         'rom_format_detect': rom_format_detect,
         'rom_info': rom_info,
+        'rom_verify': rom_verify,
         'lr_crc': lr_crc,
         'ra_hash': ra_hash,
         'rom_fs_list': rom_fs_list,
@@ -727,6 +776,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         'container_format_info': container_format_info,
         'container_format_detect': container_format_detect,
         'container_info': container_info,
+        'container_verify': container_verify,
     }
 
     from frit.core.dat.match import MatchKind

@@ -1289,3 +1289,39 @@ def test_cancellable_executor() -> None:
         executor.cancel()
         assert executor.submit(lambda: 2).cancelled()
         assert pool.submit(lambda: 3).result() == 3
+
+
+@pytest.mark.parametrize('valid', (True, False))
+def test_container_verify(valid: bool) -> None:
+    '''Verification MUST read member data and return the CRC result for it.'''
+    tools = create_tools(Config(version=0, concurrency=IN_PROCESS))
+    archive = _zip_container_bytes()
+    if not valid:
+        archive = archive.replace(b'test data', b'bad  data')
+    result = tools['container_verify'](data=base64.b64encode(archive).decode('ascii'), filename='test.zip')['result']
+    assert result['passed'] is valid
+    assert [(check['check'], check['passed']) for check in result['checks']] == [
+        ('Container structure', True), ('crc32', valid), ('Archive metadata and member listing', True),
+    ]
+
+
+def test_rom_verify_with_patch() -> None:
+    '''ROM verification MUST check stored bytes and validate the patched ROM header.'''
+    tools = create_tools(Config(version=0, concurrency=IN_PROCESS))
+    raw = _lynx_rom_bytes()
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, 'w') as archive:
+        archive.writestr('game.lnx', raw)
+    options = {'data': base64.b64encode(buf.getvalue()).decode('ascii'), 'filename': 'game.zip', 'format': 'atari-lynx-lnx'}
+    original = tools['rom_verify'](**options)['result']
+    assert original['passed'] is True, original
+
+    # Set the Lynx rotation byte to a value outside its defined range.
+    patch = b'PATCH\x00\x00\x3a\x00\x01\xffEOF'
+    result = tools['rom_verify'](
+        **options, patches=[{'data': base64.b64encode(patch).decode('ascii'), 'filename': 'rotation.ips'}],
+    )['result']
+    assert result['passed'] is False
+    checks = {check['check']: check['passed'] for check in result['checks']}
+    assert checks['crc32'] is True
+    assert checks['Rotation'] is False

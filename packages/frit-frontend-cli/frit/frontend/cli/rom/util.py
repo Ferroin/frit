@@ -46,6 +46,7 @@ def get_rom(
     skip_container_formats: Sequence[str] = (),
     *,
     quiet: bool = False,
+    raise_header_errors: bool = False,
 ) -> ROM:
     '''Get a ROM instance for the given path.
 
@@ -63,6 +64,8 @@ def get_rom(
 
        If autodetection fails or the ROM can't be parsed as a given
        format, exit.'''
+    from frit.core.rom.header.exceptions import BadHeader
+
     patch_limits = get_config().limits.patch.to_patch_limits()
 
     if patches:
@@ -85,7 +88,9 @@ def get_rom(
             except (OSError, IOError):
                 log_message(_LOGGER, logging.ERROR, f'Failed to open file {path}')
                 ctx.exit(ExitStatus.FAILED_TO_OPEN_FILE)
-            except FRITException:
+            except FRITException as error:
+                if raise_header_errors and isinstance(error, BadHeader):
+                    raise
                 log_message(_LOGGER, logging.ERROR, f'Parsing {path} as {fmt} ROM failed')
                 ctx.exit(ExitStatus.BAD_ROM)
         else:
@@ -132,7 +137,9 @@ def get_rom(
                     skip_container_formats=skip_container_formats,
                     patch_limits=patch_limits,
                 )
-        except FRITException:
+        except FRITException as error:
+            if raise_header_errors and isinstance(error, BadHeader):
+                raise
             log_message(_LOGGER, logging.ERROR, f'Parsing {path} as {f.META.id} ROM failed')
             ctx.exit(ExitStatus.BAD_ROM)
     except (OSError, IOError):

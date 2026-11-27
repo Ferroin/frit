@@ -11,11 +11,14 @@ from typing import TYPE_CHECKING
 import rich_click as click
 
 from frit.core.rom.hash import ALL_SELECTION, DEFAULT_HASHES, DEFAULT_SELECTION, HASH_SELECTORS, OPTIONAL_HASHES, parse_hash_selection
+lazy from frit.core.rom.header.exceptions import BadHeader
+lazy from frit.core.verify import Step, Verification, failed_rom_verification, verify_rom
 
 from .util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE, get_rom
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..patch.util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE
-from ..util import ExitStatus, autopatch_option, emit_output, get_config, log_message, processing_status
+from ..util import ExitStatus, autopatch_option, emit_output, get_config, log_message, processing_status, progress_option
+lazy from .._verify import run_verification
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -284,3 +287,67 @@ def lrid(
     with processing_status('Hashing ROM'):
         output = rom.hashes['libretro_crc']
     emit_output(output)
+
+
+@click.command()
+@click.option(
+    '--format', 'fmt', default=None,
+    type=ROM_ID_TYPE, metavar='FORMAT',
+    help='Assume the ROM is the specified format instead of attempting to auto-detect.',
+)
+@click.option(
+    '--patch', '-p', 'patch', default=(),
+    multiple=True,
+    type=click.Path(
+        exists=True,
+        file_okay=True,
+        dir_okay=False,
+        readable=True,
+        allow_dash=False,
+        path_type=Path,
+    ),
+    help='Specify patches to softpatch the ROM with. May be specified more than once.',
+)
+@click.option(
+    '--patch-format', 'pfmt', default=None,
+    type=PATCH_ID_TYPE, metavar='PATCH_FORMAT',
+    help='Assume that any patches are in the specified format instead of attempting to auto-detect.',
+)
+@autopatch_option()
+@EXCLUDE_ROM_FORMATS
+@EXCLUDE_PATCH_FORMATS
+@EXCLUDE_CONTAINER_FORMATS
+@click.argument('ROMFILE', type=click.Path(
+    exists=True,
+    file_okay=True,
+    dir_okay=True,
+    readable=True,
+    allow_dash=False,
+    path_type=Path,
+))
+@progress_option()
+@click.pass_context
+def verify(
+    ctx: click.Context,
+    romfile: Path,
+    patch: Sequence[Path] = (),
+    fmt: str | None = None,
+    pfmt: str | None = None,
+    autopatch: bool = True,
+    exclude_rom_formats: Sequence[str] = (),
+    exclude_patch_formats: Sequence[str] = (),
+    exclude_container_formats: Sequence[str] = (),
+) -> None:
+    '''Verify container integrity and the checks defined by the ROM format after softpatching.'''
+    def run(step: Step) -> Verification:
+        with step('Reading ROM'):
+            try:
+                rom = get_rom(
+                    ctx, romfile, fmt, pfmt, patch, autopatch, exclude_rom_formats, exclude_patch_formats, exclude_container_formats,
+                    quiet=True, raise_header_errors=True,
+                )
+            except BadHeader as error:
+                return failed_rom_verification(fmt, error)
+        return verify_rom(rom, step)
+
+    run_verification(ctx, fmt, run, ExitStatus.BAD_ROM)

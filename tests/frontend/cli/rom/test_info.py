@@ -205,3 +205,20 @@ def test_info_status(
     assert tuple(stage for stage in stages if stage in result.stderr) == expected
     assert all(stage not in result.stdout for stage in stages)
     assert '\x1b[32m' not in result.stderr
+
+
+def test_verify_header_checksum(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''The ROM command MUST report a failed checksum in the patched ROM.'''
+    path = get_test_data('240pee_mb.gba')
+    patch = tmp_path / 'header.ips'
+    # Change the stored header checksum, leaving the bytes that it covers intact.
+    offset = 0xBD
+    checksum = path.read_bytes()[offset] ^ 1
+    patch.write_bytes(b'PATCH' + offset.to_bytes(3, 'big') + b'\x00\x01' + bytes((checksum,)) + b'EOF')
+    result = CliRunner().invoke(CLI, (
+        '--output-format', 'json', 'rom', 'verify', '--format', 'nintendo-gameboy-advance', '--no-autopatch',
+        '--patch', str(patch), str(path),
+    ))
+    assert result.exit_code == ExitStatus.BAD_ROM, result.output
+    checks = {check['check']: check['passed'] for check in json.loads(result.stdout)['checks']}
+    assert checks['Header Checksum'] is False

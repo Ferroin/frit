@@ -259,6 +259,7 @@ Arguments in capitals are values you supply; options are omitted here for readab
 | `rom format info FORMAT_ID` | Describe a ROM format. |
 | `rom format detect ROMFILE` | Detect ROM formats. |
 | `rom info ROMFILE` | Dump ROM metadata. |
+| `rom verify ROMFILE` | Verify ROM storage and internal structures. |
 | `rom report DIRECTORY [REPORTFILE]` | Write a CSV, YAML, or JSON report of the ROMs found under a directory. |
 | `rom convert INPUTFILE OUTPUTFORMAT OUTPUTFILE` | Convert a supported input to a supported output format. |
 | `rom fs ls ROMFILE PATH` | List a directory or the specified file. |
@@ -287,6 +288,7 @@ Arguments in capitals are values you supply; options are omitted here for readab
 | `container format info FORMAT_ID` | Describe a container format. |
 | `container format detect CONTAINERFILE` | Detect container formats. |
 | `container info CONTAINERFILE` | Dump container metadata. |
+| `container verify CONTAINERFILE` | Verify a container and its payloads. |
 | `dat format list` | List DAT format IDs; `--aliases` includes aliases (when `frit.core.dat` is installed). |
 | `dat format info FORMAT_ID` | Describe a DAT format (when `frit.core.dat` is installed). |
 | `dat format detect DATFILE` | Detect DAT formats (when `frit.core.dat` is installed). |
@@ -309,6 +311,22 @@ Detection commands accept repeatable `--format FORMAT_ID`, `--all` to show all d
 Unlike loading commands, detection commands do not select a format interactively. Patch formats that can be detected
 but not read are reported by `patch format detect`, but other patch commands reject patches in them.
 Hash commands print raw strings in human mode and strings in structured modes.
+
+### Verification
+
+Use `frit container verify archive.zip` to check the container structure, read archive members or decompress file data,
+and check the integrity values supported by the format reader. It accepts the same format selection and exclusion
+options as `container info`.
+
+Use `frit rom verify game.zip` to check the containers that store a ROM and verify the checks supported by the ROM
+format, such as header checksums. ROM checks use the patched data when softpatching is enabled. Container checks use
+the original stored data. The command accepts the format, exclusion, and softpatch options of `rom info`.
+
+Both commands report each check and its result. A null result means the check could not be performed or did not
+apply to the input. If a check fails, the command exits with a nonzero status. For human output, progress is
+shown on stderr in a terminal. Use `--progress` to force it or `--no-progress` to hide it.
+
+### ROM hashes
 
 Use `rom info --skip-hashes ROMFILE` to skip computing hashes. The output contains an empty `hashes` mapping,
 including for any arcade set members. By default, `rom info` computes and reports hashes.

@@ -30,7 +30,7 @@ lazy from ..registry import CONTAINER_REGISTRY
 lazy from ..util import PathFingerprint, copy_file_data, path_fingerprint, record_path_dependency
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Collection, Generator, Iterable, Mapping, Sequence
+    from collections.abc import Callable, Collection, Generator, Iterable, Iterator, Mapping, Sequence
 
     from . import FileObjectInfo
     from ..rom.hash import ContainerHash, RecordedDigest
@@ -531,6 +531,10 @@ class CompressedFile(
         '''Return recorded and verified hashes for the compressed data, if available.'''
         return {}
 
+    def _verification_hashes(self: Self) -> Mapping[str, ContainerHash]:
+        '''Return the results of a full integrity scan, or an empty mapping to request a decoder scan.'''
+        return self.recorded_hashes()
+
     def extract(self: Self, target: Path | Node | WRBinary) -> None:
         '''Extract the uncompressed bytes to a file, directory, or binary stream.
 
@@ -804,6 +808,21 @@ class Archive(
            individually. Backends still check each selected member for
            read and integrity errors as when opening it.'''
         return None
+
+    def _verification_entries(
+        self: Self,
+    ) -> Iterator[tuple[str, Callable[[], Mapping[str, ContainerHash]], Callable[[], ROBinaryFile]]]:
+        '''Yield the file entries and their verification operations.'''
+        seen: set[str] = set()
+        for name in self.file_members:
+            if name in seen:
+                raise ValueError(f'Archive backend cannot address duplicate member {name!r}')
+            seen.add(name)
+            yield name, partial(self.member_hashes, name), partial(self.open_member, name)
+
+    def _verification_hashes(self: Self) -> Mapping[str, ContainerHash]:
+        '''Return checks for archive-wide digests exposed by the backend.'''
+        return {}
 
     def member_hashes(self: Self, member: str) -> Mapping[str, ContainerHash]:
         '''Return recorded and verified hashes for an archive member, if the backend exposes them.'''

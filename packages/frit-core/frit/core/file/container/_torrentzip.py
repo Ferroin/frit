@@ -218,13 +218,13 @@ RVZSTD: Final = Variant(
 )
 
 
-def has_torrentzip_comment(stream: ROBinary, /) -> bool:
-    '''Check the TorrentZip end record and central directory CRC, without inflating any members.
+def has_torrentzip_comment(stream: ROBinary, /, *, variant: Variant = TORRENTZIP) -> bool:
+    '''Check the deterministic ZIP end record and central directory CRC without inflating any members.
 
        This is a heuristic for identifying an existing TorrentZip. The
        comment does not cover the compressed payloads. The stream position
        after this check is unspecified.'''
-    prefix = TORRENTZIP.comment_prefix
+    prefix = variant.comment_prefix
     comment_size = len(prefix) + 8
     end_offset = stream.seek(0, os.SEEK_END) - _END.size - comment_size
     if end_offset < 0:

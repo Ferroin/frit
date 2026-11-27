@@ -17,5 +17,6 @@ ROM: Final = Group(
         'fs': 'frit.frontend.cli.rom.fs.FS',
         'info': 'frit.frontend.cli.rom.info.info',
         'report': 'frit.frontend.cli.rom.report.report',
+        'verify': 'frit.frontend.cli.rom.info.verify',
     }),
 )

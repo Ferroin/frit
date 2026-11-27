@@ -21,11 +21,12 @@
 import zipfile
 
 from typing import TYPE_CHECKING, ClassVar, Final, Self, cast
+lazy from functools import partial
 lazy from threading import RLock
 
 from ..node import CreateFlag, WritableArchive
 from ...types.format import PRIORITY_DIRECTORY
-lazy from ._torrentzip import RVZSTD, TORRENTZIP, TorrentZipWriter, available as deterministic_available
+lazy from ._torrentzip import RVZSTD, TORRENTZIP, TorrentZipWriter, available as deterministic_available, has_torrentzip_comment
 lazy from ._volumes import VolumeFile
 lazy from ._zip_volumes import open_volumes, rebase_members
 lazy from ..sequential import SpooledSequentialFile
@@ -33,7 +34,7 @@ lazy from ...rom.hash import CRC32, ContainerHash, RecordedDigest, update_hashes
 lazy from ...util import copy_file_data
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+    from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
     from pathlib import Path
     from typing import IO, Literal
 
@@ -146,16 +147,40 @@ class Zip(
     def member_hashes(self: Self, member: str) -> Mapping[str, ContainerHash]:
         with self._handle() as handle:
             archive = cast(zipfile.ZipFile, handle)
-            checksum = f'{archive.getinfo(member).CRC:08x}'
-            crc = CRC32()
-            try:
-                with archive.open(member, mode='r') as stream:
-                    update_hashes(stream, (crc,))
-            except zipfile.BadZipFile:
-                valid = False
-            else:
-                valid = checksum == crc.value
+            return self._verify_entry(archive, archive.getinfo(member))
+
+    @staticmethod
+    def _verify_entry(archive: zipfile.ZipFile, entry: zipfile.ZipInfo) -> Mapping[str, ContainerHash]:
+        checksum = f'{entry.CRC:08x}'
+        crc = CRC32()
+        try:
+            with archive.open(entry, mode='r') as stream:
+                update_hashes(stream, (crc,))
+        except zipfile.BadZipFile:
+            valid = False
+        else:
+            valid = checksum == crc.value
         return {'crc32': ContainerHash(type='crc32', value=checksum, valid=valid)}
+
+    def _verification_entries(
+        self: Self,
+    ) -> Iterator[tuple[str, Callable[[], Mapping[str, ContainerHash]], Callable[[], ROBinaryFile]]]:
+        with self._handle() as handle:
+            archive = cast(zipfile.ZipFile, handle)
+            for entry in archive.infolist():
+                yield entry.filename, partial(self._verify_entry, archive, entry), partial(archive.open, entry)
+
+    def _verification_hashes(self: Self) -> Mapping[str, ContainerHash]:
+        with self._handle() as handle:
+            comment = cast(zipfile.ZipFile, handle).comment
+        variant = next((kind for kind in (TORRENTZIP, RVZSTD) if comment.startswith(kind.comment_prefix)), None)
+        if variant is None:
+            return {}
+        source = open_volumes(self.path)
+        with source if source is not None else self.path.open('rb') as stream:
+            valid = has_torrentzip_comment(stream, variant=variant)
+        value = comment[len(variant.comment_prefix):].decode('ascii', errors='replace').lower()
+        return {'central_directory_crc32': ContainerHash(type='crc32', value=value, valid=valid)}
 
     @classmethod
     def check_flags(cls: type[Zip], flags: Mapping[str, CreateFlagValue]) -> frozendict[str, CreateFlagValue]:

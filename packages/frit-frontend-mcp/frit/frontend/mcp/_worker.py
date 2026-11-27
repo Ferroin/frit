@@ -25,6 +25,7 @@ lazy import os
 lazy from logging.handlers import QueueHandler
 lazy from threading import RLock
 
+from frit.core.file.patch import DEFAULT_LIMITS
 lazy from frit.config import load_plugin_modules
 lazy from frit.core.file import set_change_check_interval
 lazy from frit.core.file.container import REGISTRY as CONTAINER_REGISTRY
@@ -38,6 +39,7 @@ lazy from frit.core.threads import set_max_threads
 lazy from frit.core.types.cache import Cache, KeyedLock
 lazy from frit.core.types.exceptions import FRITException
 lazy from frit.core.util import path_dependencies_unchanged, record_path_dependency, track_path_dependencies
+lazy from frit.core.verify import failed_rom_verification, failed_verification, verify_container, verify_rom
 lazy from mcp.server.mcpserver.exceptions import ToolError
 
 lazy from .submissions import safe_filename
@@ -49,7 +51,8 @@ if TYPE_CHECKING:
     from typing import Final, Literal, Self
 
     from frit.config import Config
-    from frit.core.file.patch import PatchLimits
+    from frit.core.file.node import Container
+    from frit.core.file.patch import Patch, PatchLimits
     from frit.core.rom.base import ROM, _CompoundROMMeta
     from frit.core.types.format import CompoundFormat
     from frit.core.util import PathDependency
@@ -216,13 +219,19 @@ def detect(
     return {'result': {x.META.id: {'match': y.name, 'name': x.META.name} for x, y in detected}}
 
 
-def _load_rom(path: Path, filename: str, options: ROMOptions) -> ROM:
+def _load_rom(
+    path: Path, filename: str, options: ROMOptions, patches: tuple[Patch, ...] = (), limits: PatchLimits = DEFAULT_LIMITS,
+) -> ROM:
     '''Load a ROM from a submitted file, converting errors to ToolError.'''
     format, skip_rom, skip_container = options
 
     def load(rom_cls: type[ROM] | CompoundFormat[ROM, _CompoundROMMeta]) -> ROM:
         if isinstance(rom_cls, type) and issubclass(rom_cls, PlaylistROM):
+            if patches:
+                raise ToolError('Playlist ROMs do not support submitted patches')
             return rom_cls(path, skip_container_formats=skip_container, follow_playlist_targets=False)
+        if patches:
+            return rom_cls(path, patches=patches, autopatch=False, skip_container_formats=skip_container, patch_limits=limits)
         return rom_cls(path, autopatch=False, skip_container_formats=skip_container)
 
     if format is not None:
@@ -237,7 +246,12 @@ def _load_rom(path: Path, filename: str, options: ROMOptions) -> ROM:
             raise ToolError(f'Parsing {filename} as {format} ROM failed: {e}') from e
 
     try:
-        detected = FORMAT_REGISTRY.detect_format(path, skip_formats=skip_rom, skip_container_formats=skip_container)
+        if patches:
+            detected = FORMAT_REGISTRY.detect_format(
+                path, patches=patches, autopatch=False, skip_formats=skip_rom, skip_container_formats=skip_container, patch_limits=limits,
+            )
+        else:
+            detected = FORMAT_REGISTRY.detect_format(path, skip_formats=skip_rom, skip_container_formats=skip_container)
     except OSError as e:
         raise ToolError(f'Failed to open file {filename}: {e}') from e
 
@@ -416,8 +430,8 @@ def rom_fs_cat(
             raise ToolError(str(error)) from error
 
 
-def patch_info(_roms: ROMCache, path: Path, filename: str, format: str | None, skip_patch: tuple[str, ...], limits: PatchLimits) -> dict[str, Any]:
-    '''Dump information about a patch.'''
+def _load_patch(path: Path, filename: str, format: str | None, skip_patch: tuple[str, ...], limits: PatchLimits) -> Patch:
+    '''Load a submitted patch, converting errors to ToolError.'''
     if format is not None:
         if format not in PATCH_REGISTRY:
             raise ToolError(f'{format} is not a recognized patch format ID')
@@ -451,17 +465,24 @@ def patch_info(_roms: ROMCache, path: Path, filename: str, format: str | None, s
                 format_ids = ', '.join(x[0].META.id for x in formats)
                 raise ToolError(f'Multiple patch formats detected for {filename}: {format_ids}. Please specify a format.')
 
+    return patch
+
+
+def patch_info(_roms: ROMCache, path: Path, filename: str, format: str | None, skip_patch: tuple[str, ...], limits: PatchLimits) -> dict[str, Any]:
+    '''Dump information about a patch.'''
+    patch = _load_patch(path, filename, format, skip_patch, limits)
     return {'result': sanitize_paths(patch.serializable_info, safe_filename(filename))}
 
 
-def container_info(_roms: ROMCache, path: Path, filename: str, format: str | None, skip_container: tuple[str, ...]) -> dict[str, Any]:
-    '''Dump information about a container.'''
+def _load_container(
+    path: Path, filename: str, format: str | None, skip_container: tuple[str, ...], *, check_structure: bool = True,
+) -> Container:
     if format is not None:
         if format not in CONTAINER_REGISTRY:
             raise ToolError(f'{format} is not a recognized container format ID')
         fmt = CONTAINER_REGISTRY[format]
         try:
-            if not fmt.check_structure(path):
+            if check_structure and not fmt.check_structure(path):
                 raise ToolError(f'Parsing {filename} as {format} container failed')
             container = fmt(path)
         except ToolError:
@@ -479,7 +500,7 @@ def container_info(_roms: ROMCache, path: Path, filename: str, format: str | Non
                 raise ToolError(f'Could not determine format of {filename}')
             case [(matched_fmt, _)]:
                 try:
-                    if not matched_fmt.check_structure(path):
+                    if check_structure and not matched_fmt.check_structure(path):
                         raise ToolError(f'Parsing {filename} as {matched_fmt.META.id} container failed')
                     container = matched_fmt(path)
                 except ToolError:
@@ -490,7 +511,50 @@ def container_info(_roms: ROMCache, path: Path, filename: str, format: str | Non
                 format_ids = ', '.join(x[0].META.id for x in formats)
                 raise ToolError(f'Multiple container formats detected for {filename}: {format_ids}. Please specify a format.')
 
+    return container
+
+
+def container_info(_roms: ROMCache, path: Path, filename: str, format: str | None, skip_container: tuple[str, ...]) -> dict[str, Any]:
+    '''Dump information about a container.'''
+    container = _load_container(path, filename, format, skip_container)
     return {'result': sanitize_paths(container.serializable_info, safe_filename(filename))}
+
+
+def container_verify(_roms: ROMCache, path: Path, filename: str, format: str | None, skip_container: tuple[str, ...]) -> dict[str, Any]:
+    '''Verify a submitted container.'''
+    try:
+        container = _load_container(path, filename, format, skip_container, check_structure=False)
+    except ToolError as error:
+        report = failed_verification(format, str(error))
+    else:
+        report = verify_container(container)
+    for check in report['checks']:
+        check['detail'] = check['detail'].replace(str(path), safe_filename(filename))
+    return {'result': report}
+
+
+def rom_verify(
+    _roms: ROMCache,
+    path: Path,
+    filename: str,
+    options: ROMOptions,
+    patch_files: tuple[tuple[Path, str], ...],
+    patch_format: str | None,
+    skip_patch: tuple[str, ...],
+    limits: PatchLimits,
+) -> dict[str, Any]:
+    '''Verify a submitted ROM, optionally applying submitted patches.'''
+    try:
+        patches = tuple(_load_patch(p, name, patch_format, skip_patch, limits) for p, name in patch_files)
+        rom = _load_rom(path, filename, options, patches, limits)
+    except ToolError as error:
+        report = failed_rom_verification(options[0], error)
+    else:
+        report = verify_rom(rom, submitted_path=path)
+    for check in report['checks']:
+        for submitted_path, name in ((path, filename), *patch_files):
+            check['detail'] = check['detail'].replace(str(submitted_path), safe_filename(name))
+    return {'result': report}
 
 
 def dat_info(
@@ -587,6 +651,7 @@ __all__: Final = (
     'ROMOptions',
     'call',
     'container_info',
+    'container_verify',
     'dat_info',
     'dat_match',
     'detect',
@@ -600,5 +665,6 @@ __all__: Final = (
     'rom_fs_list',
     'rom_fs_stat',
     'rom_info',
+    'rom_verify',
     'sanitize_paths',
 )

@@ -17,7 +17,7 @@ lazy from threading import RLock
 from .data import HeaderData, HeaderDataMeta
 from ...types.info import InfoDict, ObjectInfo
 from ...types.meta import MetaBase, _BaseMetaInfo
-lazy from .exceptions import BadHeader
+lazy from .exceptions import BadHeader, HeaderValidationError
 lazy from .fields import HeaderFieldMap, HeaderFieldMeta, HeaderFields, HeaderFieldSequence, HeaderFieldSequenceMeta
 lazy from ...struct import Structure
 lazy from ...util import file_size
@@ -239,9 +239,9 @@ class _FlatHeader(
 
         if not valid and d.must_validate:
             # Rejecting a header is a normal outcome of format detection, so it is not reported as a warning.
-            message = f'{self.__class__.__name__}: Validation of {d.name} failed: {validation_info}'
-            _LOGGER.debug(message)
-            raise BadHeader(message)
+            error = HeaderValidationError(self.META.name, d.name, validation_info)
+            _LOGGER.debug('%s: Validation of %s failed: %s', self.__class__.__name__, d.name, validation_info)
+            raise error
 
         self.__data[d.name] = HeaderData(
             value=value,

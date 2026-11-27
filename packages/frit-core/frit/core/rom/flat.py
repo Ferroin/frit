@@ -162,7 +162,7 @@ class FlatROM(
                 header = hdr(self._parts['patched'])
             except BadHeader:
                 if hdr.META.required:
-                    raise BadHeader
+                    raise
                 else:
                     continue
 

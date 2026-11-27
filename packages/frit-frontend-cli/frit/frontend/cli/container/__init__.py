@@ -21,5 +21,6 @@ CONTAINER: Final = Group(
         'ls': 'frit.frontend.cli.container.fs.LS',
         'mount': 'frit.frontend.cli.container.fs.MOUNT',
         'stat': 'frit.frontend.cli.container.fs.STAT',
+        'verify': 'frit.frontend.cli.container.info.verify',
     }),
 )

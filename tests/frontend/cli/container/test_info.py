@@ -54,3 +54,59 @@ def test_info_bad_container(gzip_file: Path) -> None:
     '''Containers that cannot be parsed as the requested format MUST exit with the bad-container status.'''
     result = CliRunner().invoke(info, ('--format', 'zip', str(gzip_file)))
     assert result.exit_code == ExitStatus.BAD_CONTAINER
+
+
+def test_verify_gzip_checks_trailer(tmp_path: Path) -> None:
+    '''Verify MUST identify an incorrect uncompressed size even when the CRC matches.'''
+    import gzip
+
+    path = tmp_path / 'test.gz'
+    path.write_bytes(gzip.compress(b'payload')[:-4] + bytes(4))
+    result = CliRunner().invoke(CLI, ('--output-format', 'json', 'container', 'verify', '--format', 'gz', str(path)))
+    assert result.exit_code == ExitStatus.BAD_CONTAINER, result.output
+    report = json.loads(result.stdout)
+    assert report['passed'] is False
+    assert {check['check']: check['passed'] for check in report['checks']} == {
+        'Container structure': True, 'member01:crc32': True, 'member01:size': False,
+    }
+
+
+@pytest.mark.parametrize('flag', ('--progress', '--no-progress'))
+def test_verify_progress(zip_file: Path, flag: str) -> None:
+    '''The progress override MUST control the display without changing the verification.'''
+    result = CliRunner().invoke(CLI, ('container', 'verify', flag, str(zip_file)))
+    assert result.exit_code == ExitStatus.SUCCESS, result.output
+    assert ('Verifying' in result.stderr) == (flag == '--progress')
+
+
+def test_verify_zip_duplicate_entries(tmp_path: Path) -> None:
+    '''Verification MUST check each ZIP entry even when several entries have the same name.'''
+    import zipfile
+
+    path = tmp_path / 'duplicates.zip'
+    with zipfile.ZipFile(path, 'w') as archive:
+        archive.writestr('file', b'first entry')
+        with pytest.warns(UserWarning, match='Duplicate name'):
+            archive.writestr('file', b'second entry')
+    path.write_bytes(path.read_bytes().replace(b'first entry', b'wrong entry'))
+    result = CliRunner().invoke(CLI, ('--output-format', 'json', 'container', 'verify', str(path)))
+    assert result.exit_code == ExitStatus.BAD_CONTAINER, result.output
+    assert [check['passed'] for check in json.loads(result.stdout)['checks'] if check['check'] == 'crc32'] == [False, True]
+
+
+@pytest.mark.parametrize('valid', (True, False))
+def test_verify_tar_header_checksum(tmp_path: Path, valid: bool) -> None:
+    '''Verify MUST check later TAR header checksums even if the first header is valid.'''
+    import tarfile
+
+    path = tmp_path / 'test.tar'
+    with tarfile.open(path, 'w') as archive:
+        archive.addfile(tarfile.TarInfo('first'))
+        archive.addfile(tarfile.TarInfo('second'))
+    if not valid:
+        path.write_bytes(path.read_bytes().replace(b'second', b'broken'))
+    result = CliRunner().invoke(CLI, ('--output-format', 'json', 'container', 'verify', str(path)))
+    assert result.exit_code == (ExitStatus.SUCCESS if valid else ExitStatus.BAD_CONTAINER), result.output
+    report = json.loads(result.stdout)
+    assert report['passed'] is valid
+    assert report['checks'][-1]['passed'] is valid

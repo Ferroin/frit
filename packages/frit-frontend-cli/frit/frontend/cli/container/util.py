@@ -31,7 +31,7 @@ EXCLUDE_CONTAINER_FORMATS: Final = exclude_formats_option(
 )
 
 
-def _load_container(ctx: click.Context, path: Path, fmt: type[Container]) -> Container:
+def _load_container(ctx: click.Context, path: Path, fmt: type[Container], *, check_structure: bool) -> Container:
     '''Load a container in the given format, exiting if it cannot be opened or parsed.'''
     try:
         with path.open('rb'):
@@ -43,7 +43,7 @@ def _load_container(ctx: click.Context, path: Path, fmt: type[Container]) -> Con
     _LOGGER.info(f'Parsing {path} as a {fmt.META.id} container')
 
     try:
-        if fmt.check_structure(path):
+        if not check_structure or fmt.check_structure(path):
             return fmt(path)
     # Container backends raise their own library-specific exceptions for files they cannot parse.
     except Exception:
@@ -53,7 +53,9 @@ def _load_container(ctx: click.Context, path: Path, fmt: type[Container]) -> Con
     ctx.exit(ExitStatus.BAD_CONTAINER)
 
 
-def get_container(ctx: click.Context, path: Path, fmt: str | None = None, skip_formats: Sequence[str] = ()) -> Container:
+def get_container(
+    ctx: click.Context, path: Path, fmt: str | None = None, skip_formats: Sequence[str] = (), *, check_structure: bool = True,
+) -> Container:
     '''Get a Container instance for the given path.
 
        fmt should be a format ID for the format to try to use for the
@@ -67,7 +69,7 @@ def get_container(ctx: click.Context, path: Path, fmt: str | None = None, skip_f
        format, exit.'''
     if fmt is not None:
         if fmt in REGISTRY:
-            return _load_container(ctx, path, REGISTRY[fmt])
+            return _load_container(ctx, path, REGISTRY[fmt], check_structure=check_structure)
 
         log_message(_LOGGER, logging.ERROR, f'{fmt} is not a recognized container format')
         ctx.exit(ExitStatus.INVALID_FORMAT)
@@ -93,4 +95,4 @@ def get_container(ctx: click.Context, path: Path, fmt: str | None = None, skip_f
                 err=True,
             )]
 
-    return _load_container(ctx, path, f)
+    return _load_container(ctx, path, f, check_structure=check_structure)

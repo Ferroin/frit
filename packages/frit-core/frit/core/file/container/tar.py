@@ -8,8 +8,10 @@
    or zstd are decompressed transparently by tarfile, so they are read
    as TAR archives instead of as compressed files holding one.'''
 
+import tarfile
+
 from typing import IO, TYPE_CHECKING, Final, Self, cast
-lazy import tarfile
+lazy from functools import partial
 
 from ..node import Archive
 from ...types.format import PRIORITY_DIRECTORY, PRIORITY_STEP
@@ -17,9 +19,10 @@ lazy from ..tempfile import SpooledCompressedTempFile
 lazy from ...util import copy_file_data
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Sequence
+    from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
     from pathlib import Path
 
+    from ...rom.hash import ContainerHash
     from ...types.file import ROBinaryFile
 
 
@@ -41,6 +44,30 @@ def _member_name(info: tarfile.TarInfo) -> str | None:
         return None
 
     return f'{name}/' if info.isdir() else name
+
+
+_TAR_HEADER_ERROR: Final = tarfile.HeaderError
+_TAR_END_HEADER: Final = getattr(tarfile, 'EOFHeaderError')
+_TAR_READ_ERROR: Final = tarfile.ReadError
+
+
+class _VerifiedTarInfo(tarfile.TarInfo):
+    '''Propagate invalid headers that TarFile.next() otherwise treats as end-of-archive.'''
+
+    __slots__ = ()
+
+    @classmethod
+    def fromtarfile(cls: type[_VerifiedTarInfo], tarfile: tarfile.TarFile) -> _VerifiedTarInfo:
+        try:
+            return super().fromtarfile(tarfile)
+        except _TAR_HEADER_ERROR as error:
+            if isinstance(error, _TAR_END_HEADER):
+                raise
+            raise _TAR_READ_ERROR(str(error)) from error
+
+
+def _no_digests() -> Mapping[str, ContainerHash]:
+    return {}
 
 
 class TAR(
@@ -120,6 +147,23 @@ class TAR(
             raise
 
         return ret
+
+    def _verification_entries(
+        self: Self,
+    ) -> Iterator[tuple[str, Callable[[], Mapping[str, ContainerHash]], Callable[[], ROBinaryFile]]]:
+        # Open a separate handle so all headers are walked, including
+        # those of entries with duplicate names and special entries.
+        with tarfile.open(self.path, mode='r:*', tarinfo=_VerifiedTarInfo) as archive:
+            for info in archive:
+                if info.isreg():
+                    open_payload = cast('Callable[[], ROBinaryFile]', partial(archive.extractfile, info))
+                    yield info.name, _no_digests, open_payload
+
+            if archive.fileobj.read(tarfile.BLOCKSIZE) != bytes(tarfile.BLOCKSIZE):
+                raise tarfile.ReadError('Missing second TAR end-of-archive block')
+            while padding := archive.fileobj.read(0x10_0000):
+                if padding.count(0) != len(padding):
+                    raise tarfile.ReadError('Unexpected data after the TAR end-of-archive blocks')
 
     @classmethod
     def _structure_match(cls: type[TAR], path: Path) -> bool:

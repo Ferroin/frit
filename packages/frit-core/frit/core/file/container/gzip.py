@@ -49,14 +49,22 @@ class GZip(
         return cast('ROBinaryFile | WRBinaryFile', gzip.open(self.path, 'xb' if mode == 'w' else 'rb'))
 
     def recorded_hashes(self: Self) -> Mapping[str, ContainerHash]:
+        return {name: checksum for name, checksum in self._verification_hashes().items() if checksum.type == 'crc32'}
+
+    def _verification_hashes(self: Self) -> Mapping[str, ContainerHash]:
         entries: dict[str, ContainerHash] = {}
         with self.open_raw('r') as file:
-            while first := file.read(1):
-                if first == b'\0':
-                    # GZIP allows zero padding after the final member.
-                    continue
-                crc, valid = _member_crc(file, first)
-                entries[f'member{len(entries) + 1:02}:crc32'] = ContainerHash(type='crc32', value=f'{crc:08x}', valid=valid)
+            first = file.read(1)
+            index = 0
+            if not first:
+                raise gzip.BadGzipFile('Missing GZip member')
+            while first:
+                index += 1
+                for name, checksum in _member_checks(file, first).items():
+                    entries[f'member{index:02}:{name}'] = checksum
+                first = file.read(1)
+                while first == b'\0':
+                    first = file.read(1)
         return entries
 
     @classmethod
@@ -78,37 +86,50 @@ class GZip(
         return get_node(target, cls)
 
 
-def _member_crc(file: ROBinary, first: bytes) -> tuple[int, bool]:
-    '''Read one GZIP member and compare the trailer CRC32 with the decoded data.'''
+def _member_checks(file: ROBinary, first: bytes) -> dict[str, ContainerHash]:
+    '''Check the optional header CRC, payload CRC, and uncompressed size of one GZip member.'''
     header = first + read_exact(file, 9)
-    if header[:3] != b'\x1f\x8b\x08':
-        raise gzip.BadGzipFile('Invalid GZIP member')
+    if header[:3] != b'\x1f\x8b\x08' or header[3] & 0xE0:
+        raise gzip.BadGzipFile('Invalid GZip member header')
     flags = header[3]
+    header_crc = zlib.crc32(header)
     if flags & 4:
-        extra_size = int.from_bytes(read_exact(file, 2), 'little')
-        read_exact(file, extra_size)
+        extra_size = read_exact(file, 2)
+        header_crc = zlib.crc32(extra_size, header_crc)
+        header_crc = zlib.crc32(read_exact(file, int.from_bytes(extra_size, 'little')), header_crc)
     for flag in (8, 16):
         if flags & flag:
-            while read_exact(file, 1) != b'\0':
-                pass
+            while True:
+                byte = read_exact(file, 1)
+                header_crc = zlib.crc32(byte, header_crc)
+                if byte == b'\0':
+                    break
+    result: dict[str, ContainerHash] = {}
     if flags & 2:
-        read_exact(file, 2)
+        expected = int.from_bytes(read_exact(file, 2), 'little')
+        result['header_crc16'] = ContainerHash(type='crc16', value=f'{expected:04x}', valid=expected == header_crc & 0xFFFF)
 
     # Decode raw DEFLATE so a bad trailer remains available for reporting.
     decoder = zlib.decompressobj(-15)
     crc = 0
+    size = 0
     pending = b''
     while not decoder.eof:
         if not pending:
             pending = file.read(0x1_0000)
             if not pending:
                 raise EOFError('Truncated GZIP member')
-        crc = zlib.crc32(decoder.decompress(pending, 0x10_0000), crc)
+        data = decoder.decompress(pending, 0x10_0000)
+        crc = zlib.crc32(data, crc)
+        size += len(data)
         pending = decoder.unconsumed_tail
     file.seek(-len(decoder.unused_data), 1)
     trailer = read_exact(file, 8)
     stored = int.from_bytes(trailer[:4], 'little')
-    return stored, stored == crc
+    expected_size = int.from_bytes(trailer[4:], 'little')
+    result['crc32'] = ContainerHash(type='crc32', value=f'{stored:08x}', valid=stored == crc)
+    result['size'] = ContainerHash(type='size', value=str(expected_size), valid=expected_size == size & 0xFFFF_FFFF)
+    return result
 
 
 #: The formats provided by this module.
