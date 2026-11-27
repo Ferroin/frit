@@ -675,7 +675,9 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
        the mapping. RetroAchievements and
        libretro identifiers use their own format-specific data. Hashes
        are computed on demand. Disc tracks that form the whole stream
-       share a read with the selected whole-disc digests. CHD container
+       share a read with the selected whole-disc digests, and a single
+       track that is the whole disc reports those digests instead of
+       computing its own. CHD container
        checksums can be verified from the same logical reads as the tracks.
 
        The components and container properties hold the additional
@@ -801,13 +803,23 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
             tracks = tuple((name, stream, None) for name, stream in streams.items() if name.startswith('track'))
 
         selected = _SELECTED.get()
+        # A lone track that is the whole disc reuses the whole-disc digests instead of computing its own.
+        single = isinstance(whole, _DiscHashPart) and len(tracks) == 1
         pending = []
         for name, stream, size in tracks:
-            cached = self.__components.get(name, {})
-            digests = {k: factory() for k, factory in _DIGESTS.items() if k in selected and k not in cached}
-            combined = full.values() if isinstance(whole, _DiscHashPart) or stream is whole else ()
-            if digests or combined:
-                pending.append((name, stream, size, digests, (*combined, *digests.values())))
+            cached = self.__components.setdefault(name, {})
+            wanted = tuple(k for k in _DIGESTS if k in selected and k not in cached)
+            if single or stream is whole:
+                for k in wanted:
+                    if k not in full and (computed := self.__computed.get(k)) is not None:
+                        cached[k] = computed.value
+                digests = {k: full[k] if k in full else _DIGESTS[k]() for k in wanted if k not in cached}
+                combined = (*full.values(), *(digest for digest in digests.values() if digest not in full.values()))
+            else:
+                digests = {k: _DIGESTS[k]() for k in wanted}
+                combined = (*full.values(), *digests.values()) if isinstance(whole, _DiscHashPart) else tuple(digests.values())
+            if combined:
+                pending.append((name, stream, size, digests, combined))
 
         if not pending:
             return False

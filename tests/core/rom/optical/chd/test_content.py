@@ -19,6 +19,7 @@ import pytest
 lazy from frit.core.file import open_file
 lazy from frit.core.formats.fallback.disc import GenericCHD, GenericCUE
 lazy from frit.core.formats.media.cd import AudioCDCHD
+lazy from frit.core.rom import hash as hash_module
 lazy from frit.core.rom.hash import select_hashes
 lazy from frit.core.rom.optical.chd import cd as chd_cd_module, file as chd_file_module
 lazy from frit.core.rom.optical.chd.cd import CHDCD
@@ -33,10 +34,12 @@ lazy from .builder import CHILD_SHA1, LegacyHunk, build_legacy, build_v5_uncompr
 pytestmark = pytest.mark.usefixtures('chd_backend')
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Collection
     from concurrent.futures import Future, ThreadPoolExecutor
     from pathlib import Path
     from typing import BinaryIO
+
+    from frit.core.rom.hash import FullHash
 
 
 def chd_with(tag: bytes, data: bytes = b'\0', hunk: int = 0x1000) -> BytesIO:
@@ -153,6 +156,39 @@ def test_rom_chd_header_hashes(tmp_path: Path, changed: bool) -> None:
     assert hashes.container['raw_sha1'].valid
     assert hashes.container['sha1'].value == path.read_bytes()[0x54:0x68].hex()
     assert hashes.container['sha1'].valid is not changed
+
+
+@pytest.mark.parametrize('first_access', ('whole', 'components', 'precomputed'))
+def test_single_track_cd_hashes_computed_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, first_access: str) -> None:
+    '''A lone track that is the whole disc MUST report the whole-disc digests instead of computing its own.'''
+    frame_size = 2448
+    frames = [bytes((i,)) * 2352 + bytes(96) for i in range(4)]
+    tag, data = cht2(1, 'AUDIO', 4)
+    path = tmp_path / 'track.chd'
+    with path.open('w+b') as output:
+        raw = b''.join(frames)
+        write_chd(output, BytesIO(raw), logical_bytes=len(raw), hunk_bytes=frame_size * 4, unit_bytes=frame_size,
+                  codecs=('zlib',), metadata=(MetadataEntry(tag=tag, flags=1, data=data),))
+
+    hashes = GenericCHD(path).hashes
+    fed: list[int] = []
+    update = hash_module._update_hashes
+
+    def record(stream: BinaryIO, digests: Collection[FullHash], *, size: int | None) -> None:
+        fed.append(len(digests))
+        update(stream, digests, size=size)
+
+    monkeypatch.setattr(hash_module, '_update_hashes', record)
+    expected = hashlib.sha256(b''.join(frame[:2352] for frame in frames)).hexdigest()
+    with select_hashes(('sha256', 'md5')):
+        if first_access == 'components':
+            assert hashes.components['track01']['sha256'] == expected
+        elif first_access == 'precomputed':
+            with select_hashes(('sha256',)):
+                assert hashes['sha256'] == expected
+        assert hashes['sha256'] == expected
+        assert hashes.components['track01'] == {'md5': hashes['md5'], 'sha256': expected}
+    assert fed == ([1, 1] if first_access == 'precomputed' else [2])
 
 
 @pytest.mark.parametrize('first_access', ('whole', 'components', 'container'))
