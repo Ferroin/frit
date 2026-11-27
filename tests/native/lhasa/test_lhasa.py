@@ -5,8 +5,13 @@
 
 from typing import TYPE_CHECKING
 lazy import struct
+lazy import subprocess
+lazy import sys
+lazy import sysconfig
 
+lazy from concurrent.futures import ThreadPoolExecutor
 lazy from io import BytesIO
+lazy from threading import Barrier
 
 import pytest
 
@@ -44,3 +49,36 @@ def test_unrecognized(tmp_path: Path) -> None:
     assert not is_archive(path)
     with pytest.raises(ArchiveError, match='header'):
         members(path)
+
+
+def test_concurrent_extraction(tmp_path: Path) -> None:
+    '''Archives MUST be readable from several threads at once.'''
+    path = tmp_path / 'archive.bin'
+    payload = b'123456789'
+    body = struct.pack('<5sIIIBBBcH', b'-lh0-', 9, 9, 0, 0x20, 0, 1, b'a', 0xBB3D)
+    path.write_bytes(bytes((len(body), sum(body) % 256)) + body + payload + b'\0')
+    workers = 8
+    barrier = Barrier(workers)
+
+    def run() -> bytes:
+        barrier.wait(timeout=10)
+        with BytesIO() as output:
+            for _ in range(50):
+                assert members(path) == ('a',)
+                extract(path, 0, output)
+            return output.getvalue()
+
+    with ThreadPoolExecutor(max_workers=workers) as executor:
+        results = [future.result() for future in [executor.submit(run) for _ in range(workers)]]
+    assert results == [payload * 50] * workers
+
+
+def test_import_preserves_free_threading() -> None:
+    '''Importing the package on a free-threaded build MUST NOT enable the GIL.'''
+    if sysconfig.get_config_var('Py_GIL_DISABLED'):
+        result = subprocess.run(
+            (sys.executable, '-I', '-W', 'error', '-c',
+             'import sys; assert not sys._is_gil_enabled(); import frit.native.lhasa; assert not sys._is_gil_enabled()'),
+            capture_output=True, text=True, check=False, timeout=15,
+        )
+        assert result.returncode == 0, result.stderr

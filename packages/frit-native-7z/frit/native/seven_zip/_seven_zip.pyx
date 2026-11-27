@@ -1,7 +1,14 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: LGPL-2.1-or-later
 
-'''Python stream adapters for the official 7-Zip archive engine.'''
+# cython: freethreading_compatible=True
+
+'''Python stream adapters for the official 7-Zip archive engine.
+
+   Each call keeps its native state to itself, and the engine runs
+   single-threaded with global tables that are set up when the module is
+   loaded, so the module is compatible with free-threaded builds. Streams
+   passed to a call MUST NOT be used by anything else while it runs.'''
 
 import builtins
 import importlib

@@ -5,6 +5,10 @@
 
 from importlib import import_module
 from typing import TYPE_CHECKING
+lazy import subprocess
+lazy import sys
+lazy import sysconfig
+
 lazy from concurrent.futures import ThreadPoolExecutor
 lazy from io import BytesIO
 
@@ -82,6 +86,18 @@ def test_concurrent_encrypted_round_trips() -> None:
         for future in [executor.submit(test_encrypted_solid_archive) for _ in range(4)]:
             future.result()
 
+
+
+def test_import_preserves_free_threading() -> None:
+    '''Importing the package on a free-threaded build MUST NOT enable the GIL.'''
+    if sysconfig.get_config_var('Py_GIL_DISABLED'):
+        result = subprocess.run(
+            (sys.executable, '-I', '-W', 'error', '-c',
+             'import importlib, sys; assert not sys._is_gil_enabled(); '
+             'importlib.import_module("frit.native.7z"); assert not sys._is_gil_enabled()'),
+            capture_output=True, text=True, check=False, timeout=15,
+        )
+        assert result.returncode == 0, result.stderr
 
 
 def test_self_extracting_stub() -> None:

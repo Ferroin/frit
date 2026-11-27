@@ -1,7 +1,13 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: ISC
 
-'''Streaming reads from lhasa archives.'''
+# cython: freethreading_compatible=True
+
+'''Streaming reads from lhasa archives.
+
+   Each call opens the archive and keeps its native state to itself, and
+   the parts of lhasa that are used keep no mutable global state, so the
+   module is compatible with free-threaded builds.'''
 
 import builtins
 import io
