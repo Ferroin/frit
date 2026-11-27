@@ -17,34 +17,43 @@ import rich_click as click
 lazy from rich.progress import DownloadColumn, MofNCompleteColumn, ProgressColumn
 
 lazy from frit.core.dat.libretro import fetch_database
+lazy from frit.core.dat.plugin import ProgressUnit
 lazy from frit.core.types.exceptions import FRITException
 
 from ..util import progress_option
 lazy from ..util import ExitStatus, get_config, log_message, make_progress, show_progress
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
-    from typing import Final, TextIO
+    from collections.abc import Iterator
+    from typing import Final, Self, TextIO
 
-    from frit.core.dat.libretro import FetchProgress, FetchStage
+    from rich.progress import Progress, TaskID
+
+    from frit.core.dat.plugin import FetchProgress, ProgressStep
 
 _LOGGER: Final = logging.getLogger(__name__)
 
 
+class _Step:
+    '''A progress step shown as a task of a progress display.'''
+    __slots__ = ('__display', '__task')
+
+    def __init__(self: Self, display: Progress, task: TaskID) -> None:
+        self.__display = display
+        self.__task = task
+
+    def advance(self: Self, count: int = 1, /) -> None:
+        self.__display.update(self.__task, advance=count, refresh=True)
+
+    def update(self: Self, completed: int, total: int | None, /) -> None:
+        self.__display.update(self.__task, completed=completed, total=total, refresh=True)
+
+
 @contextmanager
-def _progress(stdout: TextIO, stage: FetchStage, total: int | None) -> Iterator[Callable[[int], None]]:
-    counter: ProgressColumn
-    if stage == 'download':
-        label, counter = 'Downloading database archive', DownloadColumn()
-    else:
-        label, counter = 'Extracting database archive', MofNCompleteColumn()
+def _progress(stdout: TextIO, label: str, total: int | None, unit: ProgressUnit) -> Iterator[ProgressStep]:
+    counter: ProgressColumn = DownloadColumn() if unit is ProgressUnit.BYTES else MofNCompleteColumn()
     with make_progress(stdout, counter) as display:
-        task = display.add_task(label, total=total)
-
-        def advance(count: int) -> None:
-            display.update(task, advance=count, refresh=True)
-
-        yield advance
+        yield _Step(display, display.add_task(label, total=total))
 
 
 @click.command()

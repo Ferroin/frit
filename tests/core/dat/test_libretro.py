@@ -4,6 +4,7 @@
 '''Tests for frit.core.dat.libretro.'''
 
 import io
+import os
 import zipfile
 
 from contextlib import contextmanager
@@ -24,9 +25,20 @@ if TYPE_CHECKING:
     from pathlib import Path
     from typing import Final, Self
 
-    from frit.core.dat.libretro import FetchStage
+    from frit.core.dat.plugin import ProgressUnit
 
     from .conftest import HTTPServerStub
+
+
+class _Increments(list[int]):
+    '''Records the increments of a progress step.'''
+    __slots__ = ()
+
+    def advance(self: Self, count: int = 1, /) -> None:
+        self.append(count)
+
+    def update(self: Self, completed: int, total: int | None, /) -> None:
+        raise AssertionError('unexpected update')
 
 
 class _Packer(Protocol):
@@ -116,13 +128,15 @@ def test_fetch_database_http_redirects_and_errors(http_server: HTTPServerStub, m
     headers = http_server.requests[0][2]
     assert (headers['User-Agent'], headers['Accept-Encoding']) == (f'frit/{VERSION}', 'identity')
 
-    events: list[tuple[FetchStage, int | None, list[int]]] = []
+    events: list[tuple[str, int | None, list[int]]] = []
 
     @contextmanager
-    def progress(stage: FetchStage, total: int | None) -> Iterator[Callable[[int], None]]:
-        increments: list[int] = []
+    def progress(label: str, total: int | None, unit: ProgressUnit) -> Iterator[_Increments]:
+        increments = _Increments()
+        stage = 'download' if label == libretro.DOWNLOAD_LABEL else 'extract'
+        assert unit.value == ('bytes' if stage == 'download' else 'items')
         events.append((stage, total, increments))
-        yield increments.append
+        yield increments
 
     chunk_size = 64
     monkeypatch.setattr(libretro, '_DOWNLOAD_CHUNK_SIZE', chunk_size)
@@ -288,3 +302,54 @@ def test_fetch_database_concurrent_atomic(tmp_path: Path) -> None:
 
     assert errors == []
     assert [p.name for p in dest.iterdir()] == ['System.rdb']
+
+
+def test_fetch_database_skip_unchanged(tmp_path: Path) -> None:
+    '''With skip_unchanged, files matching the archive MUST be kept, and changed files MUST be replaced.'''
+    dest = tmp_path / 'lr_db'
+    archive = _make_zip({'a.rdb': b'aaaa', 'b.rdb': b'bbbb'})
+    steps: list[tuple[str, int | None, _Increments]] = []
+
+    @contextmanager
+    def progress(label: str, total: int | None, unit: ProgressUnit) -> Iterator[_Increments]:
+        increments = _Increments()
+        steps.append((label, total, increments))
+        yield increments
+
+    fetch_database('https://example.com/db.zip', dest, transport=lambda _: archive, progress=progress)
+    assert steps == [(libretro.DOWNLOAD_LABEL, None, [len(archive)]), (libretro.EXTRACT_LABEL, 2, [1, 1])]
+    os.utime(dest / 'a.rdb', ns=(1, 1))
+    os.utime(dest / 'b.rdb', ns=(1, 1))
+    (dest / 'b.rdb').write_bytes(b'bbbx')
+    os.utime(dest / 'b.rdb', ns=(1, 1))
+
+    steps.clear()
+    paths = fetch_database('https://example.com/db.zip', dest, transport=lambda _: archive, progress=progress, skip_unchanged=True)
+    assert paths == (dest / 'a.rdb', dest / 'b.rdb')
+    assert steps[1] == (libretro.EXTRACT_LABEL, 2, [1, 1])
+    assert (dest / 'a.rdb').stat().st_mtime_ns == 1
+    assert (dest / 'b.rdb').read_bytes() == b'bbbb'
+    assert (dest / 'b.rdb').stat().st_mtime_ns != 1
+
+    (dest / 'a.rdb').unlink()
+    (dest / 'a.rdb').mkdir()
+    with pytest.raises(OSError):
+        fetch_database('https://example.com/db.zip', dest, transport=lambda _: archive, skip_unchanged=True)
+
+
+def test_fetch_database_skip_unchanged_unreadable(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Files that cannot be read to compare them MUST be replaced.'''
+    dest = tmp_path / 'lr_db'
+    archive = _make_zip({'a.rdb': b'aaaa'})
+    fetch_database('https://example.com/db.zip', dest, transport=lambda _: archive)
+    fetch_database('https://example.com/db.zip', dest, transport=lambda _: archive, skip_unchanged=True)
+    os.utime(dest / 'a.rdb', ns=(1, 1))
+
+    class _Failing:
+        @staticmethod
+        def crc32(data: bytes, value: int = 0) -> int:
+            raise OSError('unreadable')
+
+    monkeypatch.setattr(libretro, 'zlib', _Failing)
+    fetch_database('https://example.com/db.zip', dest, transport=lambda _: archive, skip_unchanged=True)
+    assert (dest / 'a.rdb').stat().st_mtime_ns != 1

@@ -1,0 +1,441 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Tests for frit.core.dat.plugin.'''
+
+import json
+import os
+import sys
+import threading
+
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+from pathlib import Path
+from types import ModuleType
+from typing import TYPE_CHECKING, Any, cast
+
+import pytest
+
+from frit.core.dat import plugin as dbplugin
+from frit.core.dat.plugin import (
+    MANIFEST,
+    DatabaseConfigError,
+    DatabaseError,
+    DatabasePlugin,
+    DatabasePluginConfig,
+    FetchOptions,
+    ProgressUnit,
+    database_plugin,
+    database_plugins,
+)
+from frit.core.filelock import FileLock
+from frit.core.plugin import PLUGIN_API_VERSION, FritPlugin, PluginException, PluginKind, PluginManager
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+    from typing import Self
+
+    from frit.core.dat.base import FileDatabase
+    from frit.core.dat.plugin import FetchProgress
+
+_MODNAME = 'tests_db_plugins'
+
+
+def _db(name: str, *crcs: str) -> str:
+    items = '\n'.join(f'entry|{name} {n}|||\nitem|{name} {n}.bin|4|crc32={crc}|||' for n, crc in enumerate(crcs))
+    return f'FRITTESTDB\nname={name}\n{items}\n'
+
+
+class _Step:
+    __slots__ = ('events',)
+
+    def __init__(self: Self) -> None:
+        self.events: list[tuple[str, int, int | None]] = []
+
+    def advance(self: Self, count: int = 1, /) -> None:
+        self.events.append(('advance', count, None))
+
+    def update(self: Self, completed: int, total: int | None, /) -> None:
+        self.events.append(('update', completed, total))
+
+
+class _TestDatabase(
+    DatabasePlugin, name='Test database', db_id='test-db', description='A test database', dat_format='frit-test-db',
+    homepage='https://example.invalid/',
+):
+    '''Writes the files given as `fetch_files` of the class when fetched.'''
+    __slots__ = ()
+
+    fetch_files: dict[str, str] = {}
+    fetches: list[FetchOptions] = []
+
+    def _fetch(self: Self, target: Path, progress: FetchProgress | None, options: FetchOptions, /) -> None:
+        type(self).fetches.append(options)
+        step = progress('Writing', len(self.fetch_files), ProgressUnit.ITEMS) if progress is not None else None
+        with step if step is not None else contextmanager(lambda: iter((None,)))() as current:
+            for name, data in self.fetch_files.items():
+                (target / name).write_text(data)
+                if current is not None:
+                    current.advance(1)
+
+    def _default_discover_paths(self: Self) -> tuple[Path, ...]:
+        return (Path('/nonexistent/default'),)
+
+    def _discover(self: Self) -> tuple[Path, ...]:
+        return tuple(path for path in self.discover_paths if path.exists())
+
+
+def _state(plugin: _TestDatabase) -> tuple[bool, bool, bool, bool]:
+    return plugin.fetched, plugin.populated, plugin.needs_update, plugin.collection is not None
+
+
+@pytest.fixture
+def plugin(tmp_path: Path, test_format: type[FileDatabase], monkeypatch: pytest.MonkeyPatch) -> _TestDatabase:
+    monkeypatch.setattr(_TestDatabase, 'fetch_files', {'a.testdb': _db('A', 'aaaaaaaa'), 'b.testdb': _db('B', 'bbbbbbbb')})
+    monkeypatch.setattr(_TestDatabase, 'fetches', [])
+    return _TestDatabase(DatabasePluginConfig(state_dir=tmp_path / 'state'))
+
+
+def test_metadata() -> None:
+    '''The class parameters MUST be recorded in DB_INFO.'''
+    info = _TestDatabase.DB_INFO
+    assert (info.db_id, info.description, info.dat_format, info.homepage, info.remote) == (
+        'test-db', 'A test database', 'frit-test-db', 'https://example.invalid/', False,
+    )
+    assert _TestDatabase.META.config is DatabasePluginConfig
+
+
+@pytest.mark.parametrize('params', [
+    {'db_id': 'x'},
+    {'db_id': 'Bad ID', 'description': 'd', 'dat_format': 'f', 'homepage': 'h'},
+    {'db_id': 'x', 'description': '', 'dat_format': 'f', 'homepage': 'h'},
+])
+def test_invalid_class_parameters(params: dict[str, str]) -> None:
+    '''Database metadata MUST be complete and valid.'''
+    with pytest.raises(PluginException):
+        type('Bad', (DatabasePlugin,), {'__slots__': (), '_fetch': lambda *a: None}, name='Bad', **params)
+
+
+def test_missing_class_parameters() -> None:
+    '''Named database plugins MUST give database metadata, unless they inherit it.'''
+    with pytest.raises(PluginException):
+        type('Bad', (DatabasePlugin,), {'__slots__': ()}, name='Bad')
+
+    inherited = cast('type[_TestDatabase]', type('Sub', (_TestDatabase,), {'__slots__': ()}, name='Sub'))
+    assert inherited.DB_INFO is _TestDatabase.DB_INFO
+
+
+def test_config_must_subclass_base() -> None:
+    '''Database plugin configuration MUST subclass DatabasePluginConfig.'''
+    @dataclass(frozen=True, kw_only=True, slots=True)
+    class Other:
+        value: int = 0
+
+    with pytest.raises(PluginException):
+        type('Bad', (DatabasePlugin,), {'__slots__': ()}, name='Bad', config=Other, db_id='x', description='d', dat_format='f',
+             homepage='h')
+
+
+def test_config_validation(tmp_path: Path) -> None:
+    '''Configuration values MUST be converted to paths, and invalid values rejected.'''
+    config = DatabasePluginConfig(**cast('dict[str, Any]', {'state_dir': str(tmp_path), 'discover_paths': [str(tmp_path)]}))
+    assert config.state_dir == tmp_path
+    assert config.discover_paths == (tmp_path,)
+
+    for bad in ({'state_dir': 1}, {'source_url': 1}, {'discover_paths': 'x'}, {'discover_paths': [1]}):
+        with pytest.raises(TypeError):
+            DatabasePluginConfig(**cast('dict[str, Any]', bad))
+
+
+def test_paths(plugin: _TestDatabase, tmp_path: Path) -> None:
+    '''The data of the database MUST be kept under its ID in the state directory.'''
+    assert plugin.fetch_path == tmp_path / 'state' / 'test-db' / 'dats'
+    assert plugin.parsed_path == tmp_path / 'state' / 'test-db' / 'parsed'
+    assert plugin.plugin_provides_databases
+    assert plugin.source_url is None
+    assert plugin.discover_paths == (Path('/nonexistent/default'),)
+    assert DatabasePlugin._default_discover_paths(plugin) == ()
+    assert DatabasePlugin._discover(plugin) == ()
+
+
+def test_no_state_dir() -> None:
+    '''Using the database without a state directory MUST raise DatabaseConfigError.'''
+    plugin = _TestDatabase(DatabasePluginConfig())
+
+    with pytest.raises(DatabaseConfigError):
+        plugin.fetch_path
+
+
+def test_fetch_and_populate(plugin: _TestDatabase) -> None:
+    '''Fetched files MUST be parsed into a collection, and populating again MUST do nothing while they are unchanged.'''
+    assert _state(plugin) == (False, False, False, False)
+
+    steps: list[tuple[str, int | None, ProgressUnit, _Step]] = []
+
+    @contextmanager
+    def progress(label: str, total: int | None, unit: ProgressUnit) -> Iterator[_Step]:
+        step = _Step()
+        steps.append((label, total, unit, step))
+        yield step
+
+    plugin.fetch(progress, FetchOptions(force=True))
+    assert plugin.fetches == [FetchOptions(force=True)]
+    assert [(label, total, unit, step.events) for label, total, unit, step in steps] == [
+        ('Writing', 2, ProgressUnit.ITEMS, [('advance', 1, None), ('advance', 1, None)]),
+    ]
+    assert _state(plugin)[:3] == (True, False, True)
+
+    reports: list[tuple[int, int]] = []
+    result = plugin.populate(lambda done, total: reports.append((done, total)))
+    assert result.updated and result.databases == 2 and result.errors == ()
+    assert reports == [(0, 2), (1, 2), (2, 2)]
+    assert _state(plugin) == (True, True, False, True)
+
+    collection = plugin.collection
+    assert collection is not None and plugin.collection is collection
+    assert sorted(db.name for db in collection) == ['A', 'B']
+
+    assert not plugin.populate().updated
+    assert plugin.populate(force=True).updated
+    assert plugin.collection is collection
+
+
+def test_needs_update_after_change(plugin: _TestDatabase) -> None:
+    '''Changing, adding, or removing a source file MUST require an update, and old generations MUST be removed once unread.'''
+    plugin.fetch()
+    plugin.populate()
+    first = plugin.collection
+    assert first is not None
+
+    target = plugin.fetch_path / 'a.testdb'
+    target.write_text(_db('A', 'aaaaaaaa', 'cccccccc'))
+    os.utime(target, ns=(1, 1))
+    assert plugin.needs_update
+
+    plugin.populate()
+    generations = [p for p in plugin.parsed_path.iterdir() if p.is_dir()]
+    # The first collection still reads its generation, so it is kept.
+    assert len(generations) == 2
+    assert sum(len(db) for db in first) == 2
+
+    plugin.plugin_unload()
+    second = plugin.collection
+    assert second is not None and second is not first
+    assert sum(len(db) for db in second) == 3
+
+    (plugin.fetch_path / 'b.testdb').unlink()
+    assert plugin.needs_update
+    plugin.populate()
+    plugin.plugin_unload()
+    assert len([p for p in plugin.parsed_path.iterdir() if p.is_dir()]) == 2
+    assert [db.name for db in plugin.collection or ()] == ['A']
+    assert len([p for p in plugin.parsed_path.iterdir() if p.is_dir()]) == 2
+
+
+def test_discover(plugin: _TestDatabase, tmp_path: Path) -> None:
+    '''Discovered files MUST be used when nothing was fetched, and fetched files MUST take precedence.'''
+    local = tmp_path / 'local'
+    local.mkdir()
+    (local / 'c.testdb').write_text(_db('C', 'cccccccc'))
+    discovering = _TestDatabase(DatabasePluginConfig(state_dir=tmp_path / 'state', discover_paths=(local, tmp_path / 'missing')))
+
+    assert discovering.sources() == (local,)
+    assert discovering.fetched
+    discovering.populate()
+    assert [db.name for db in discovering.collection or ()] == ['C']
+
+    discovering.fetch()
+    assert discovering.sources() == (discovering.fetch_path,)
+    assert discovering.needs_update
+
+
+def test_populate_without_sources(plugin: _TestDatabase) -> None:
+    '''Populating without source files MUST raise DatabaseError.'''
+    with pytest.raises(DatabaseError):
+        plugin.populate()
+
+
+def test_populate_failure_keeps_old_data(plugin: _TestDatabase, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A failed populate MUST leave the previous parsed data in place and remove its partial generation.'''
+    plugin.fetch()
+    plugin.populate()
+    before = sorted(p.name for p in plugin.parsed_path.iterdir())
+
+    def fail(*args: object, **kwargs: object) -> None:
+        raise OSError('disk full')
+
+    monkeypatch.setattr(dbplugin, 'write_cache', fail)
+    with pytest.raises(OSError, match='disk full'):
+        plugin.populate(force=True)
+
+    assert sorted(p.name for p in plugin.parsed_path.iterdir() if not p.name.endswith('.lock')) == [
+        name for name in before if not name.endswith('.lock')
+    ]
+    assert plugin.populated
+
+
+def test_populate_reports_errors(plugin: _TestDatabase, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Source files that cannot be parsed MUST be reported in the result.'''
+    monkeypatch.setitem(_TestDatabase.fetch_files, 'bad.testdb', 'FRITTESTDB\nitem|x|1||||\n')
+    plugin.fetch()
+    result = plugin.populate()
+    assert result.databases == 2
+    assert [error.path.name for error in result.errors] == ['bad.testdb']
+
+
+@pytest.mark.parametrize('manifest', [
+    b'not json',
+    json.dumps({'version': 1, 'generation': '0' * 32, 'sources': {}}).encode(),
+    json.dumps({'version': 0, 'generation': '../x', 'sources': {}}).encode(),
+    json.dumps({'version': 0, 'generation': '0' * 32, 'sources': []}).encode(),
+    json.dumps({'version': 0, 'generation': '0' * 32, 'sources': {}}).encode(),
+])
+def test_invalid_manifest(plugin: _TestDatabase, manifest: bytes) -> None:
+    '''Invalid manifests, or manifests naming a missing generation, MUST be treated as missing parsed data.'''
+    plugin.parsed_path.mkdir(parents=True)
+    (plugin.parsed_path / MANIFEST).write_bytes(manifest)
+    assert not plugin.populated
+    assert plugin.collection is None
+
+
+def test_unreadable_manifest(plugin: _TestDatabase) -> None:
+    '''An unreadable manifest MUST be treated as missing parsed data.'''
+    (plugin.parsed_path / MANIFEST).mkdir(parents=True)
+    assert not plugin.populated
+
+
+def test_collection_failure_releases_lock(plugin: _TestDatabase, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''If the collection cannot be created, the generation MUST NOT stay locked.'''
+    plugin.fetch()
+    plugin.populate()
+
+    def fail(*args: object, **kwargs: object) -> None:
+        raise OSError('broken')
+
+    monkeypatch.setattr(dbplugin, 'DATCache', fail)
+    with pytest.raises(OSError):
+        plugin.collection
+
+    manifest = json.loads((plugin.parsed_path / MANIFEST).read_bytes())
+    lock = FileLock(plugin.parsed_path / f'{manifest["generation"]}.lock')
+    assert lock.acquire(blocking=False)
+    lock.release()
+
+
+def test_concurrent_populate(plugin: _TestDatabase) -> None:
+    '''Concurrent populates MUST be serialized, so that only one writes the parsed data.'''
+    plugin.fetch()
+    barrier = threading.Barrier(4)
+    results: list[bool] = []
+    lock = threading.Lock()
+
+    def run() -> None:
+        barrier.wait()
+        updated = plugin.populate().updated
+        with lock:
+            results.append(updated)
+
+    threads = [threading.Thread(target=run) for _ in range(4)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert sorted(results) == [False, False, False, True]
+    assert len([p for p in plugin.parsed_path.iterdir() if p.is_dir()]) == 1
+
+
+def test_remote_collection(plugin: _TestDatabase) -> None:
+    '''Databases without remote access MUST return None, and remote databases MUST implement it.'''
+    assert plugin.remote_collection is None
+
+    remote = cast('type[_TestDatabase]', type(
+        'Remote', (_TestDatabase,), {'__slots__': ()}, name='Remote', db_id='remote', description='d', dat_format='frit-test-db',
+        homepage='h', remote=True,
+    ))
+    assert remote.DB_INFO.remote
+
+    with pytest.raises(NotImplementedError):
+        remote(DatabasePluginConfig()).remote_collection
+
+
+@dataclass(frozen=True, kw_only=True, slots=True)
+class _OtherConfig(DatabasePluginConfig):
+    extra: int = field(default=0, doc='extra')
+
+
+class _Failing(
+    _TestDatabase, name='Failing', db_id='failing', description='d', dat_format='frit-test-db', homepage='h',
+):
+    __slots__ = ()
+
+    def plugin_load(self: Self) -> None:
+        raise PluginException('unavailable')
+
+
+class _NotDatabase(FritPlugin, name='Not a database'):
+    __slots__ = ()
+
+    @property
+    def plugin_provides_databases(self: Self) -> bool:
+        return True
+
+    def plugin_load(self: Self) -> None:
+        pass
+
+
+class _Duplicate(
+    _TestDatabase, name='Duplicate', config=_OtherConfig, db_id='test-db', description='d', dat_format='frit-test-db', homepage='h',
+):
+    __slots__ = ()
+
+
+def test_database_plugins(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    '''Loaded database plugins MUST be returned by database ID, and duplicates ignored with a warning.'''
+    module = ModuleType(_MODNAME)
+    vars(module).update(
+        FRIT_PLUGIN_API_VERSION=PLUGIN_API_VERSION,
+        FRIT_PLUGIN_MODULE_NAME='Test databases',
+        FRIT_PLUGIN_VERSION='1',
+        FRIT_PLUGINS=frozendict({'a': _TestDatabase, 'b': _Duplicate, 'c': _Failing, 'd': _NotDatabase}),
+    )
+    monkeypatch.setitem(sys.modules, _MODNAME, module)
+    manager = PluginManager()
+    manager.load_plugin_module(_MODNAME, {'b': {'extra': 1}})
+
+    plugins = database_plugins(manager)
+    assert list(plugins) == ['test-db']
+    assert type(plugins['test-db']) is _TestDatabase
+    assert 'already provided database test-db' in caplog.text
+    assert database_plugin('test-db', manager) is plugins['test-db']
+
+    with pytest.raises(DatabaseError, match='available databases: test-db'):
+        database_plugin('missing', manager)
+
+    manager.load_plugins(PluginKind.ROM)
+    manager.shutdown()
+
+
+def test_manifest_write_failure(plugin: _TestDatabase, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A failure to replace the manifest MUST remove the temporary file and the new generation.'''
+    plugin.fetch()
+
+    def fail(src: object, dst: object) -> None:
+        raise OSError('cannot replace')
+
+    monkeypatch.setattr(dbplugin.os, 'replace', fail)
+    with pytest.raises(OSError, match='cannot replace'):
+        plugin.populate()
+
+    assert [p.name for p in plugin.parsed_path.iterdir() if not p.name.endswith('.lock')] == []
+
+
+def test_cleanup_keeps_undeletable_generation(plugin: _TestDatabase, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A generation that cannot be deleted MUST keep its lock file.'''
+    plugin.fetch()
+    plugin.populate()
+    monkeypatch.setattr(dbplugin.shutil, 'rmtree', lambda path, ignore_errors=False: None)
+    plugin.populate(force=True)
+    generations = [p for p in plugin.parsed_path.iterdir() if p.is_dir()]
+    assert len(generations) == 2
+    assert all((plugin.parsed_path / f'{p.name}.lock').exists() for p in generations)

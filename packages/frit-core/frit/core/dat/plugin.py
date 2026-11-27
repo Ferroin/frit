@@ -1,0 +1,689 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Database plugins, which manage a local copy of a ROM database so that users do not need to supply their own DAT files.
+
+   A database plugin is a subclass of DatabasePlugin. It fetches the files
+   of its database with `fetch()`, or finds a local copy of them with
+   `_discover()`, and parses them into frit DAT caches with `populate()`,
+   which `collection` then matches against.
+
+   The data of a database is kept in a directory named after its ID under
+   the state directory given by the `state_dir` option of the plugin,
+   which frontends set to their own state directory:
+
+   - `<db_id>/dats/`: the files written by `fetch()`.
+   - `<db_id>/parsed/`: the parsed data written by `populate()`. It holds
+     `current.json`, which names the generation directory holding the
+     current parsed data and records the state of the source files it was
+     made from, and one generation directory for each version of the
+     parsed data, each holding one frit DAT cache per database, as
+     described for frit.core.dat.formats.frit_cache. A generation is only
+     deleted once no collection is reading it.
+
+   The loaded database plugins of a plugin manager are returned by
+   `database_plugins()`, keyed by database ID.'''
+
+import logging
+import re
+
+from abc import abstractmethod
+from collections.abc import Callable
+from contextlib import AbstractContextManager, contextmanager
+from dataclasses import dataclass, field
+from enum import Enum
+from typing import TYPE_CHECKING, Protocol
+lazy import json
+lazy import os
+lazy import shutil
+lazy import uuid
+
+lazy from pathlib import Path
+lazy from threading import Lock
+
+from frit.core.plugin import FritPlugin, PluginException
+from frit.core.types.cache import KeyedLock
+from frit.core.types.exceptions import FRITException
+lazy from frit.core.filelock import FileLock
+lazy from frit.core.plugin import PluginKind, PluginState, active_plugin_manager
+
+lazy from .collection import DatabaseCollection, ScanError
+lazy from .formats.frit_cache import HEADER, DATCache, write_cache
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator, Mapping, Sequence
+    from typing import Any, ClassVar, Final, Self
+
+    from frit.core.plugin import PluginManager, PluginRef
+
+    from .base import ROMDatabase
+
+_LOGGER: Final = logging.getLogger(__name__)
+
+_DB_ID: Final = re.compile(r'[a-z0-9][a-z0-9_-]*')
+_GENERATION: Final = re.compile(r'[0-9a-f]{32}')
+
+MANIFEST: Final = 'current.json'
+'''The name of the file in the parsed data directory that names the current generation.'''
+
+_MANIFEST_VERSION: Final = 0
+_FETCH_LOCK: Final = 'fetch.lock'
+_POPULATE_LOCK: Final = 'populate.lock'
+_MANIFEST_LOCK: Final = 'manifest.lock'
+
+# Serializes fetching and populating within the process, in addition to the file locks that serialize them between processes.
+_PATH_LOCKS: Final[KeyedLock[Path]] = KeyedLock()
+
+
+class DatabaseError(FRITException):
+    '''Raised when a database cannot be fetched, populated, or accessed.'''
+    __slots__ = ()
+
+
+class DatabaseConfigError(DatabaseError):
+    '''Raised when configuration needed to fetch or access a database is missing or invalid.'''
+    __slots__ = ()
+
+
+class ProgressUnit(Enum):
+    '''What the counts of a progress step measure.'''
+    ITEMS = 'items'
+    '''Items such as files or requests.'''
+    BYTES = 'bytes'
+    '''Bytes downloaded or written.'''
+
+
+class ProgressStep(Protocol):
+    '''One step of the progress of a fetch, as yielded by a FetchProgress context.
+
+       Steps may be updated from any thread.'''
+
+    def advance(self: Self, count: int = 1, /) -> None:
+        '''Record that `count` more units of the step are done.'''
+
+    def update(self: Self, completed: int, total: int | None, /) -> None:
+        '''Set the units done and the total units of the step, which is None when unknown.'''
+
+
+type FetchProgress = Callable[[str, int | None, ProgressUnit], AbstractContextManager[ProgressStep]]
+'''Callback reporting the progress of `DatabasePlugin.fetch()`.
+
+   It is called with a user-facing label, the total number of units of the
+   step, which is None when unknown, and the unit, and returns a context
+   manager that is entered for the duration of the step and yields the
+   ProgressStep to update. A fetch may have any number of steps, and steps
+   may overlap, such as one step per item being downloaded in parallel.'''
+
+type PopulateProgress = Callable[[int, int], None]
+'''Callback reporting the progress of `DatabasePlugin.populate()` with the number of databases processed and the total.'''
+
+
+@dataclass(kw_only=True, frozen=True, slots=True)
+class FetchOptions:
+    '''Options adjusting how `DatabasePlugin.fetch()` fetches data.
+
+       Plugins MAY accept subclasses with options of their own.'''
+    force: bool = False
+    '''Fetch every file again, even those that are believed to be up to date.'''
+    connection_retries: int = 0
+    '''How many times a failed connection or interrupted download may be retried.'''
+
+
+@dataclass(kw_only=True, frozen=True, slots=True)
+class PopulateResult:
+    '''The result of `DatabasePlugin.populate()`.'''
+    updated: bool
+    '''Whether the parsed data was written again. It is False if it was already up to date.'''
+    databases: int
+    '''The number of databases in the parsed data, or 0 if it was not written again.'''
+    errors: tuple[ScanError, ...] = ()
+    '''The source files that were detected as databases but could not be parsed.'''
+
+
+def _paths(value: object, name: str) -> tuple[Path, ...] | None:
+    '''Convert an option holding a list of paths, raising TypeError if it holds anything else.'''
+    if value is None:
+        return None
+
+    if isinstance(value, (str, os.PathLike)) or not isinstance(value, (list, tuple)):
+        raise TypeError(f'{name} must be a list of paths, not {value!r}')
+
+    for item in value:
+        if not isinstance(item, (str, os.PathLike)):
+            raise TypeError(f'{name} must be a list of paths, not {value!r}')
+
+    return tuple(Path(item) for item in value)
+
+
+@dataclass(kw_only=True, frozen=True, slots=True)
+class DatabasePluginConfig:
+    '''Configuration accepted by every database plugin.
+
+       Plugins that need options of their own SHOULD subclass this.'''
+    state_dir: Path | None = field(default=None, doc=(
+        'Directory holding the fetched and parsed data of the database, in a subdirectory named after its ID. '
+        'Defaults to the `state-dir` option of the configuration.'
+    ))
+    source_url: str | None = field(default=None, doc=(
+        'URL the database is fetched from, replacing the default URL of the database, or `null` for the default.'
+    ))
+    discover_paths: tuple[Path, ...] | None = field(default=None, doc=(
+        'Paths searched for a local copy of the database files when none have been fetched, replacing the default '
+        'locations, or `null` for the default locations.'
+    ))
+
+    def __post_init__(self: Self) -> None:
+        if self.state_dir is not None:
+            if not isinstance(self.state_dir, (str, os.PathLike)):
+                raise TypeError(f'state_dir must be a path, not {self.state_dir!r}')
+
+            object.__setattr__(self, 'state_dir', Path(self.state_dir))
+
+        if self.source_url is not None and not isinstance(self.source_url, str):
+            raise TypeError(f'source_url must be a string, not {self.source_url!r}')
+
+        object.__setattr__(self, 'discover_paths', _paths(self.discover_paths, 'discover_paths'))
+
+
+@dataclass(kw_only=True, frozen=True, slots=True)
+class DatabaseInfo:
+    '''Metadata of the database managed by a database plugin, given as class parameters of DatabasePlugin.'''
+    db_id: str
+    '''ID of the database, used to select it and to name its directory in the state directory.'''
+    description: str
+    '''User-friendly description of the database.'''
+    dat_format: str
+    '''ID of the DAT format of the files the database is fetched as, as registered with frit.core.dat.registry.DATABASE_REGISTRY.'''
+    homepage: str
+    '''URL of the primary web page of the database.'''
+    remote: bool
+    '''Whether the database can be accessed remotely, with `DatabasePlugin.remote_collection`.'''
+
+
+@dataclass(kw_only=True, frozen=True, slots=True)
+class _Manifest:
+    '''The contents of the manifest of the parsed data of a database.'''
+    generation: str
+    sources: frozendict[str, tuple[int, int]]
+
+
+def _source_state(roots: Sequence[Path]) -> frozendict[str, tuple[int, int]]:
+    '''Return the size and modification time of every file under the given roots, keyed by path.'''
+    state: dict[str, tuple[int, int]] = {}
+
+    for root in roots:
+        files = (root,) if not root.is_dir() else sorted(p for p in root.rglob('*') if not p.name.startswith('.') and p.is_file())
+
+        for file in files:
+            stat = file.stat()
+            state[str(file)] = (stat.st_size, stat.st_mtime_ns)
+
+    return frozendict(state)
+
+
+def _write_atomic(path: Path, data: bytes, /) -> None:
+    '''Write a file under a temporary name and move it into place.'''
+    tmp = path.with_name(f'.{path.name}.{uuid.uuid4().hex}.tmp')
+
+    try:
+        tmp.write_bytes(data)
+        os.replace(tmp, path)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+
+
+class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritPlugin[ConfigT]):
+    '''Base class for plugins that manage a ROM database.
+
+       Subclasses that are loaded as plugins MUST give the `db_id`,
+       `description`, `dat_format`, and `homepage` class parameters
+       together with `name`, and MAY give `remote`, which defaults to
+       False, and the other class parameters of FritPlugin:
+
+       `class MyDatabase(DatabasePlugin, name='My database', db_id='mydb', description='My database', dat_format='logiqx',
+       homepage='https://example.com/'):`
+
+       They are recorded in `DB_INFO`, as described for DatabaseInfo.
+       Database IDs MUST consist of lowercase ASCII letters, digits, `-`,
+       and `_`, starting with a letter or digit. A plugin that does not
+       declare its own configuration uses DatabasePluginConfig, and one
+       that does MUST use a subclass of it.
+
+       Subclasses MUST implement `_fetch()`, and MAY override
+       `_discover()`, `_default_discover_paths()`, `_remote_collection()`,
+       and `_parse_options()`. `plugin_load()` does nothing by default.
+
+       Fetching and populating are serialized across threads and
+       processes, and readers of the parsed data are never affected by a
+       later `populate()`. Instances are otherwise safe to use from
+       several threads at once.'''
+    __slots__ = (
+        '__collection',
+        '__lock',
+        '__reader',
+    )
+
+    DB_INFO: ClassVar[DatabaseInfo]
+
+    def __init_subclass__(
+        cls: type[Self],
+        /, *,
+        name: str | None = None,
+        config: type[object] | None = None,
+        db_id: str | None = None,
+        description: str | None = None,
+        dat_format: str | None = None,
+        homepage: str | None = None,
+        remote: bool = False,
+        requires: Sequence[PluginRef] = (),
+        config_requirements: Mapping[str, str] = frozendict(),
+    ) -> None:
+        if name is not None and config is None:
+            config = DatabasePluginConfig
+
+        if config is not None and not (isinstance(config, type) and issubclass(config, DatabasePluginConfig)):
+            raise PluginException('The configuration of database plugins must subclass DatabasePluginConfig.')
+
+        super().__init_subclass__(name=name, config=config, requires=requires, config_requirements=config_requirements)
+        params = (db_id, description, dat_format, homepage)
+
+        if all(param is None for param in params) and not remote:
+            if name is not None and not hasattr(cls, 'DB_INFO'):
+                raise PluginException('Database plugins must specify the db_id, description, dat_format, and homepage class parameters.')
+
+            return
+
+        if any(not isinstance(param, str) or not param for param in params):
+            raise PluginException('The db_id, description, dat_format, and homepage class parameters of database plugins must be '
+                                  'non-empty strings given together.')
+
+        if _DB_ID.fullmatch(db_id or '') is None:
+            raise PluginException(f'Invalid database ID: {db_id!r}')
+
+        cls.DB_INFO = DatabaseInfo(
+            db_id=str(db_id), description=str(description), dat_format=str(dat_format), homepage=str(homepage), remote=bool(remote),
+        )
+
+    def __init__(self: Self, config: ConfigT) -> None:
+        super().__init__(config)
+        self.__collection: DatabaseCollection | None = None
+        self.__reader: FileLock | None = None
+        self.__lock = Lock()
+
+    @property
+    def plugin_provides_databases(self: Self) -> bool:
+        return True
+
+    def plugin_load(self: Self) -> None:
+        '''Do nothing. Database plugins do their work when they are used.'''
+
+    def plugin_unload(self: Self) -> None:
+        '''Drop the collection, allowing the parsed data it was reading to be deleted by a later `populate()`.'''
+        with self.__lock:
+            self.__collection = None
+            self.__release_reader()
+
+    def __release_reader(self: Self) -> None:
+        if self.__reader is not None:
+            self.__reader.release()
+            self.__reader = None
+
+    @property
+    def state_path(self: Self) -> Path:
+        '''The directory holding the data of the database, which is named after its ID in the configured state directory.
+
+           Raises DatabaseConfigError if no state directory is configured.'''
+        state_dir = self.config.state_dir
+
+        if state_dir is None:
+            raise DatabaseConfigError(f'No state directory is configured for the {self.DB_INFO.db_id} database.')
+
+        return state_dir / self.DB_INFO.db_id
+
+    @property
+    def fetch_path(self: Self) -> Path:
+        '''The directory that `fetch()` stores the files of the database in.'''
+        return self.state_path / 'dats'
+
+    @property
+    def parsed_path(self: Self) -> Path:
+        '''The directory that `populate()` stores the parsed data in.'''
+        return self.state_path / 'parsed'
+
+    @property
+    def source_url(self: Self) -> str | None:
+        '''The URL configured with the `source_url` option, or None to use the default URL of the database.'''
+        return self.config.source_url
+
+    @property
+    def discover_paths(self: Self) -> tuple[Path, ...]:
+        '''The paths that `_discover()` searches, which are the `discover_paths` option if given, or `_default_discover_paths()`.'''
+        paths = self.config.discover_paths
+        return self._default_discover_paths() if paths is None else paths
+
+    def _default_discover_paths(self: Self) -> tuple[Path, ...]:
+        '''Return the default paths searched for a local copy of the database. The default implementation returns no paths.'''
+        return ()
+
+    @contextmanager
+    def __exclusive(self: Self, name: str, /) -> Iterator[None]:
+        '''Hold the process and file locks named `name` in the state directory of the database.'''
+        state = self.state_path
+
+        with _PATH_LOCKS.hold(state.resolve() / name):
+            state.mkdir(parents=True, exist_ok=True)
+
+            with FileLock(state / name):
+                yield
+
+    def fetch(self: Self, progress: FetchProgress | None = None, options: FetchOptions | None = None) -> None:
+        '''Fetch the files of the database into `fetch_path`, with `_fetch()`.
+
+           `progress` is passed on to `_fetch()` to report its progress, as
+           described for FetchProgress. Concurrent fetches of the same
+           database are serialized.'''
+        options = FetchOptions() if options is None else options
+
+        with self.__exclusive(_FETCH_LOCK):
+            target = self.fetch_path
+            target.mkdir(parents=True, exist_ok=True)
+            self._fetch(target, progress, options)
+
+    @abstractmethod
+    def _fetch(self: Self, target: Path, progress: FetchProgress | None, options: FetchOptions, /) -> None:
+        '''Fetch the files of the database into `target`.
+
+           The files MUST be in a format that frit can load, normally the
+           format given by `DB_INFO.dat_format`, and each MUST be written
+           under a temporary name and moved into place. Files that are up to
+           date SHOULD NOT be fetched or written again unless
+           `options.force` is set. If configuration needed to fetch the
+           database is missing, this MUST raise DatabaseConfigError, and
+           other failures SHOULD raise DatabaseError.'''
+
+    def _discover(self: Self) -> tuple[Path, ...]:
+        '''Return the files or directories of a local copy of the database found outside of the state directory.
+
+           This is only used when nothing has been fetched. Overrides SHOULD
+           search `discover_paths`, and SHOULD only be provided for
+           databases whose local copies can be found reliably. The default
+           implementation finds nothing.'''
+        return ()
+
+    def _fetched_files(self: Self) -> bool:
+        target = self.fetch_path
+        return target.is_dir() and any(not p.name.startswith('.') and p.is_file() for p in target.rglob('*'))
+
+    def sources(self: Self) -> tuple[Path, ...]:
+        '''Return the files or directories that `populate()` parses.
+
+           These are `fetch_path` if it holds any files, and otherwise the
+           paths returned by `_discover()`.'''
+        return (self.fetch_path,) if self._fetched_files() else self._discover()
+
+    @property
+    def fetched(self: Self) -> bool:
+        '''Whether a local copy of the database files is available, either fetched by `fetch()` or found by `_discover()`.'''
+        return bool(self.sources())
+
+    def __manifest(self: Self) -> _Manifest | None:
+        '''Read the manifest of the parsed data, returning None if it is missing or invalid.'''
+        try:
+            data = json.loads((self.parsed_path / MANIFEST).read_bytes())
+        except FileNotFoundError:
+            return None
+        except (OSError, ValueError) as exc:
+            _LOGGER.warning(f'Ignoring unreadable manifest of the {self.DB_INFO.db_id} database: {exc}')
+            return None
+
+        try:
+            if data['version'] != _MANIFEST_VERSION or _GENERATION.fullmatch(data['generation']) is None:
+                raise ValueError('unknown version or invalid generation')
+
+            sources = frozendict({str(path): (int(size), int(mtime)) for path, (size, mtime) in data['sources'].items()})
+        except (KeyError, TypeError, ValueError, AttributeError) as exc:
+            _LOGGER.warning(f'Ignoring invalid manifest of the {self.DB_INFO.db_id} database: {exc}')
+            return None
+
+        if not (self.parsed_path / data['generation']).is_dir():
+            return None
+
+        return _Manifest(generation=data['generation'], sources=sources)
+
+    @property
+    def populated(self: Self) -> bool:
+        '''Whether `parsed_path` holds parsed data.'''
+        return self.__manifest() is not None
+
+    @property
+    def needs_update(self: Self) -> bool:
+        '''Whether the source files differ from those the parsed data was made from.
+
+           This is True if any source file was added, removed, or changed
+           since the parsed data was written, or if there is no parsed data
+           but there are source files.'''
+        manifest = self.__manifest()
+        sources = self.sources()
+
+        if manifest is None:
+            return bool(sources)
+
+        return _source_state(sources) != manifest.sources
+
+    def _parse_options(self: Self) -> Mapping[str, Any]:
+        '''Return extra keyword arguments for frit.core.dat.collection.DatabaseCollection.scan() when parsing the sources.
+
+           The default implementation returns none.'''
+        return frozendict()
+
+    def populate(self: Self, progress: PopulateProgress | None = None, *, force: bool = False) -> PopulateResult:
+        '''Parse the source files returned by `sources()` into `parsed_path`.
+
+           The sources are loaded with the format given by
+           `DB_INFO.dat_format`, and each database found is written as a
+           frit DAT cache in a new generation, which then replaces the
+           current one. Nothing is done if the parsed data is up to date,
+           as described for `needs_update`, unless `force` is set.
+
+           If given, `progress` receives the number of databases written
+           and the total. Concurrent populates of the same database are
+           serialized. Raises DatabaseError if there are no source files.'''
+        with self.__exclusive(_POPULATE_LOCK):
+            sources = self.sources()
+
+            if not sources:
+                raise DatabaseError(f'No files of the {self.DB_INFO.db_id} database have been fetched or found.')
+
+            state = _source_state(sources)
+            manifest = self.__manifest()
+
+            if not force and manifest is not None and manifest.sources == state:
+                return PopulateResult(updated=False, databases=0)
+
+            databases: list[ROMDatabase] = []
+            errors: list[ScanError] = []
+
+            for source in sources:
+                collection = DatabaseCollection.scan(source, formats=(self.DB_INFO.dat_format,), **self._parse_options())
+                databases.extend(collection)
+                errors.extend(collection.errors)
+
+            parsed = self.parsed_path
+            parsed.mkdir(parents=True, exist_ok=True)
+            generation = uuid.uuid4().hex
+            directory = parsed / generation
+            # The lock is held while the generation is written, so that it is not deleted by a concurrent cleanup.
+            lock = FileLock(parsed / f'{generation}.lock')
+            lock.acquire()
+
+            try:
+                directory.mkdir()
+
+                if progress is not None:
+                    progress(0, len(databases))
+
+                written = 0
+
+                for number, database in enumerate(databases):
+                    # Entries are loaded when the cache is written, so errors in them are only found here.
+                    try:
+                        write_cache(database, directory / f'{written:05d}', source={'name': database.name})
+                        written += 1
+                    except (FRITException, ValueError) as exc:
+                        shutil.rmtree(directory / f'{written:05d}', ignore_errors=True)
+                        path = getattr(database, 'path', Path(database.name))
+                        _LOGGER.warning(f'Could not parse {path} for the {self.DB_INFO.db_id} database: {exc}')
+                        errors.append(ScanError(path=path, error=exc))
+
+                    if progress is not None:
+                        progress(number + 1, len(databases))
+
+                with FileLock(parsed / _MANIFEST_LOCK):
+                    _write_atomic(parsed / MANIFEST, json.dumps({
+                        'version': _MANIFEST_VERSION,
+                        'generation': generation,
+                        'sources': {path: list(value) for path, value in state.items()},
+                    }, separators=(',', ':')).encode())
+                    self.__cleanup(generation)
+            except BaseException:
+                shutil.rmtree(directory, ignore_errors=True)
+                raise
+            finally:
+                lock.release()
+
+        return PopulateResult(updated=True, databases=written, errors=tuple(errors))
+
+    def __cleanup(self: Self, current: str, /) -> None:
+        '''Delete the generations other than `current` that no collection is reading.
+
+           The caller MUST hold the manifest lock, so that no reader can start reading a generation once this has.'''
+        parsed = self.parsed_path
+
+        for entry in parsed.iterdir():
+            name = entry.name
+
+            if name == current or _GENERATION.fullmatch(name) is None:
+                continue
+
+            lock = FileLock(parsed / f'{name}.lock')
+
+            if not lock.acquire(blocking=False):
+                continue
+
+            try:
+                shutil.rmtree(entry, ignore_errors=True)
+            finally:
+                lock.release()
+
+            if not entry.exists():
+                (parsed / f'{name}.lock').unlink(missing_ok=True)
+
+    @property
+    def collection(self: Self) -> DatabaseCollection | None:
+        '''The databases in the parsed data written by `populate()`, or None if it has not been populated.
+
+           The collection is created the first time this is read, and the
+           same collection is returned until the plugin is unloaded, even if
+           the parsed data is updated in the meantime. The parsed data it
+           reads is kept until then.'''
+        with self.__lock:
+            if self.__collection is not None:
+                return self.__collection
+
+            parsed = self.parsed_path
+
+            if not parsed.is_dir():
+                return None
+
+            # The manifest lock keeps the generation from being deleted between reading the manifest and locking the generation.
+            with FileLock(parsed / _MANIFEST_LOCK, shared=True):
+                manifest = self.__manifest()
+
+                if manifest is None:
+                    return None
+
+                reader = FileLock(self.parsed_path / f'{manifest.generation}.lock', shared=True)
+                reader.acquire()
+
+            try:
+                directory = self.parsed_path / manifest.generation
+                caches = sorted(p for p in directory.iterdir() if p.is_dir() and p.name.isdecimal())
+                collection = DatabaseCollection(DATCache(cache / HEADER) for cache in caches)
+            except BaseException:
+                reader.release()
+                raise
+
+            self.__reader = reader
+            self.__collection = collection
+            return collection
+
+    @property
+    def remote_collection(self: Self) -> DatabaseCollection | None:
+        '''Databases giving remote access to the database, or None if the database does not support remote access.
+
+           Raises DatabaseConfigError if configuration needed for remote access is missing.'''
+        return self._remote_collection() if self.DB_INFO.remote else None
+
+    def _remote_collection(self: Self) -> DatabaseCollection:
+        '''Return databases giving remote access to the database. Plugins with `remote` set MUST override this.'''
+        raise NotImplementedError(f'The {self.DB_INFO.db_id} database does not implement remote access.')
+
+
+def database_plugins(manager: PluginManager | None = None) -> frozendict[str, DatabasePlugin[Any]]:
+    '''Load the database plugins of a plugin manager, and return those that are loaded, keyed by database ID.
+
+       `manager` defaults to the active plugin manager. If more than one
+       plugin manages a database with the same ID, the first one in the
+       order of `PluginManager.plugins()` is used, and a warning is logged.'''
+    manager = active_plugin_manager() if manager is None else manager
+    manager.load_plugins(PluginKind.DATABASE)
+    plugins: dict[str, DatabasePlugin[Any]] = {}
+
+    for info in manager.plugins():
+        if info.state is not PluginState.LOADED:
+            continue
+
+        plugin = manager.loaded_plugin(info.module, info.plugin_id)
+
+        if not isinstance(plugin, DatabasePlugin):
+            continue
+
+        db_id = plugin.DB_INFO.db_id
+
+        if db_id in plugins:
+            _LOGGER.warning(f'Ignoring plugin {info.plugin_id} from {info.module}, which manages the already provided database {db_id}.')
+            continue
+
+        plugins[db_id] = plugin
+
+    return frozendict(plugins)
+
+
+def database_plugin(db_id: str, /, manager: PluginManager | None = None) -> DatabasePlugin[Any]:
+    '''Return the loaded database plugin managing the database with the given ID, raising DatabaseError if there is none.'''
+    plugins = database_plugins(manager)
+
+    try:
+        return plugins[db_id]
+    except KeyError:
+        known = ', '.join(sorted(plugins)) or 'none'
+        raise DatabaseError(f'Unknown database {db_id!r}; available databases: {known}') from None
+
+
+__all__: Final = (
+    'MANIFEST',
+    'DatabaseConfigError',
+    'DatabaseError',
+    'DatabaseInfo',
+    'DatabasePlugin',
+    'DatabasePluginConfig',
+    'FetchOptions',
+    'FetchProgress',
+    'PopulateProgress',
+    'PopulateResult',
+    'ProgressStep',
+    'ProgressUnit',
+    'database_plugin',
+    'database_plugins',
+)

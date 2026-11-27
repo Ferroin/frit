@@ -20,6 +20,7 @@ from frit.core.plugin import FormatPlugin, FritPlugin, PluginKind, PluginRef, Pl
 lazy import frit.core.plugin as export_module
 
 lazy from frit.core.plugin import (
+    _PROVIDES_PROPERTIES,
     BUILTIN_MODULES,
     KEEP,
     PLUGIN_API_VERSION,
@@ -109,6 +110,10 @@ class _KindPlugin(FritPlugin[_KindConfig], name='Kind Plugin', config=_KindConfi
     def plugin_provides_naming_formats(self: Self) -> bool:
         return PluginKind.NAMING in self.kinds
 
+    @property
+    def plugin_provides_databases(self: Self) -> bool:
+        return PluginKind.DATABASE in self.kinds
+
     def plugin_load(self: Self) -> None:
         assert not self.loaded
         self.loaded = True
@@ -179,7 +184,7 @@ def test_load_plugins_by_kind(monkeypatch: pytest.MonkeyPatch, manager: PluginMa
 
     manager.load_plugins(kind)
 
-    expected = {pid for pid in pids if pid.startswith(kind.value)}
+    expected = {pid for pid in pids if PluginKind(pid[:-1]) is kind}
     assert _pids(manager, PluginState.LOADED) == expected
     assert _pids(manager, PluginState.UNLOADED) == set(pids) - expected
     assert {pid for pid in pids if _plugin(manager, pid, _KindPlugin).loaded} == expected
@@ -308,6 +313,7 @@ def test_default_provides() -> None:
     assert not plugin.plugin_provides_container_formats
     assert not plugin.plugin_provides_dat_formats
     assert not plugin.plugin_provides_naming_formats
+    assert not plugin.plugin_provides_databases
 
 
 class _AbstractBase(FritPlugin):
@@ -802,7 +808,13 @@ class _ListRegistry:
 _REGISTRY: Final = _ListRegistry()
 
 
-@pytest.mark.parametrize('kind', tuple(PluginKind))
+def test_format_plugin_rejects_database_kind() -> None:
+    '''Format plugins MUST NOT provide databases, which are provided by database plugins.'''
+    with pytest.raises(PluginException, match='database plugins'):
+        format_plugin('test', module=_MODNAME, name='Test', kind=PluginKind.DATABASE, registry=_ListRegistry, modules=('x',))
+
+
+@pytest.mark.parametrize('kind', tuple(k for k in PluginKind if k is not PluginKind.DATABASE))
 def test_format_plugin(monkeypatch: pytest.MonkeyPatch, manager: PluginManager, kind: PluginKind) -> None:
     '''Format plugins MUST provide only their kind and register all FORMATS from their modules.'''
     registry = _ListRegistry()
@@ -822,7 +834,7 @@ def test_format_plugin(monkeypatch: pytest.MonkeyPatch, manager: PluginManager, 
     assert plugin_cls.__name__ == plugin_cls.__qualname__ == 'FormatPlugin[test]'
     assert plugin_cls.__module__ == _MODNAME
     assert plugin_cls.META.name == 'Test Formats'
-    assert {k for k in PluginKind if getattr(plugin, f'plugin_provides_{k.value}_formats')} == {kind}
+    assert {k for k in PluginKind if getattr(plugin, _PROVIDES_PROPERTIES[k])} == {kind}
 
     manager.load_plugins(kind)
 

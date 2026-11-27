@@ -1,10 +1,10 @@
 # Developing FRIT plugins
 
-This guide is for developers who want to add formats or filename parsers to FRIT from their own Python package. It
-assumes you are comfortable with Python packaging and dataclasses, but not that you know FRIT's concepts. For what
-plugins are and how users configure them, see the [plugin overview](user/PLUGINS.md) and the
-[configuration guide](user/CONFIG.md#plugins). For the formats FRIT already supports, see the
-[format catalog](formats/README.md).
+This guide is for developers who want to add formats, filename parsers, or managed databases to FRIT from their own
+Python package. It assumes you are comfortable with Python packaging and dataclasses, but not that you know FRIT's
+concepts. For what plugins are and how users configure them, see the [plugin overview](user/PLUGINS.md) and the
+[configuration guide](user/CONFIG.md#plugins). For the formats FRIT already supports, see the [format
+catalog](formats/README.md).
 
 ## Plugin modules
 
@@ -51,6 +51,24 @@ in [Format priorities](user/CONFIG.md#format-priorities).
 DAT format classes subclass `frit.core.dat.base.FileDatabase`, whose docstrings describe the methods to implement. A format
 that reads its entries from files other than the one it was loaded from, such as files it includes, overrides
 `FileDatabase.dependencies` to list them, so that the DAT disk cache parses the database again when one of them changes.
+
+## Database plugins
+
+Database plugins let FRIT manage a ROM database itself, so that users do not need to supply their own DAT files. They
+subclass `frit.core.dat.plugin.DatabasePlugin`, whose docstrings describe the class parameters to give, such as the ID of
+the database and the DAT format its files are in, and the methods to implement. A database plugin only has to implement
+`_fetch()`, which downloads the files of the database into the directory it is given. `populate()` then parses the
+fetched files into FRIT's own DAT caches, which `collection` matches against.
+
+A database plugin accepts the options of `frit.core.dat.plugin.DatabasePluginConfig`, including `source_url` to replace
+the URL the database is fetched from and `discover_paths` to replace the places searched for a local copy of it. Plugins
+that need options of their own subclass that dataclass. Override `_discover()` and `_default_discover_paths()` only when
+local copies of the database, such as one kept by an emulator, can be found reliably. Override `_remote_collection()`
+for databases that can also be queried remotely, and give `remote=True` among the class parameters.
+
+Report progress from `_fetch()` through the `frit.core.dat.plugin.FetchProgress` callback, with one step for each
+download or batch of work. Raise `frit.core.dat.plugin.DatabaseConfigError` if configuration needed to fetch the
+database, such as an API key, is missing.
 
 ## Filename parsers
 

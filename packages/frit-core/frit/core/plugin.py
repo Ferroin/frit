@@ -222,6 +222,11 @@ class FritPlugin[ConfigT = None](ABC):
         '''Indicates whether the plugin registers filename parsers when loaded.'''
         return False
 
+    @property
+    def plugin_provides_databases(self: Self) -> bool:
+        '''Indicates whether the plugin manages a database, as a subclass of `frit.core.dat.plugin.DatabasePlugin`.'''
+        return False
+
     @abstractmethod
     def plugin_load(self: Self) -> None:
         '''Perform any required setup of the plugin, such as registering its formats.
@@ -362,6 +367,9 @@ class FormatPlugin[ConfigT = FormatPluginConfig | None](FritPlugin[ConfigT]):
         if kind is None or registry is None or not modules:
             raise PluginException('The kind, registry, and modules class parameters of format plugins must be given together.')
 
+        if kind is PluginKind.DATABASE:
+            raise PluginException('Databases are provided by database plugins, not format plugins.')
+
         cls.KIND = kind
         cls.REGISTRY = registry
         cls.MODULES = tuple(modules)
@@ -477,6 +485,7 @@ class PluginKind(Enum):
     CONTAINER = 'container'
     DAT = 'dat'
     NAMING = 'naming'
+    DATABASE = 'database'
 
 
 PLUGIN_ENTRY_POINT_GROUP: Final = 'frit.plugins'
@@ -488,6 +497,7 @@ _PROVIDES_PROPERTIES: Final = frozendict({
     PluginKind.CONTAINER: 'plugin_provides_container_formats',
     PluginKind.DAT: 'plugin_provides_dat_formats',
     PluginKind.NAMING: 'plugin_provides_naming_formats',
+    PluginKind.DATABASE: 'plugin_provides_databases',
 })
 
 
