@@ -96,6 +96,11 @@ Durable AI-facing artifacts (instruction files, specs, skills) SHOULD state enfo
   MUST NOT get a label of its own; instead, each new package under it MUST get a `package/native/` label, such as
   `package/native/lhasa` for `frit.native.lhasa`. The `frit.frontend` namespace is exempt in the same way, and each
   new package under it MUST get a `package/frontend/` label, such as `package/frontend/cli` for `frit.frontend.cli`.
+- Every CI matrix in `.github/workflows/` that lists distributions or packages MUST be updated in the same change
+  whenever a distribution is added, removed, or renamed, or a property that the matrix selects on changes, such as
+  whether a `frit.native` package is built with Rust or is compatible with free-threaded builds. Each entry MUST use a
+  name that the job consuming it accepts, such as the package names that `.github/scripts/native-tsan.py` accepts for
+  the `native-tsan` job, and every package the job applies to MUST be listed.
 
 ## Repository structure
 
