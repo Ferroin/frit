@@ -71,8 +71,14 @@
    ".7z.001": [
     "7z-native"
    ],
+   ".arj": [
+    "arj"
+   ],
    ".bz2": [
     "bzip2"
+   ],
+   ".cab": [
+    "microsoft-cab"
    ],
    ".gz": [
     "gzip"
@@ -88,6 +94,9 @@
    ],
    ".lzs": [
     "lha"
+   ],
+   ".pkg": [
+    "xar"
    ],
    ".pma": [
     "lha"
@@ -135,6 +144,12 @@
    ".tzst": [
     "tar"
    ],
+   ".xar": [
+    "xar"
+   ],
+   ".xip": [
+    "xar"
+   ],
    ".xz": [
     "xz"
    ],
@@ -151,12 +166,15 @@
   "formats": [
    "7z-native",
    "7z-py7zr",
+   "arj",
    "bzip2",
    "gzip",
    "lha",
+   "microsoft-cab",
    "rar",
    "rar-rars",
    "tar",
+   "xar",
    "xz",
    "zip",
    "zstd"

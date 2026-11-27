@@ -57,11 +57,19 @@ typedef int (*frit_native_seven_zip_visit)(void *, const frit_native_seven_zip_m
 
 enum { FRIT_NATIVE_SEVEN_ZIP_OK, FRIT_NATIVE_SEVEN_ZIP_ERROR, FRIT_NATIVE_SEVEN_ZIP_CRC_ERROR, FRIT_NATIVE_SEVEN_ZIP_MEMORY_ERROR };
 
+/* Readable archive types. The values for the secondary handlers are the upstream 7-Zip format IDs. */
+enum frit_native_seven_zip_format {
+    FRIT_NATIVE_SEVEN_ZIP_FORMAT_7Z = 0,
+    FRIT_NATIVE_SEVEN_ZIP_FORMAT_ARJ = 4,
+    FRIT_NATIVE_SEVEN_ZIP_FORMAT_CAB = 8,
+    FRIT_NATIVE_SEVEN_ZIP_FORMAT_XAR = 0xe1
+};
+
 /* List members in native item order, copying each transient descriptor through visit. */
-int frit_native_seven_zip_list(const frit_native_seven_zip_io *, const char *, frit_native_seven_zip_visit);
+int frit_native_seven_zip_list(const frit_native_seven_zip_io *, uint8_t, const char *, frit_native_seven_zip_visit);
 
 /* Extract sorted item indices to the callback selected by each index. */
-int frit_native_seven_zip_extract(const frit_native_seven_zip_io *, const char *, const uint32_t *, uint32_t);
+int frit_native_seven_zip_extract(const frit_native_seven_zip_io *, uint8_t, const char *, const uint32_t *, uint32_t);
 
 /* Create a new archive using native 7-Zip handler properties. */
 int frit_native_seven_zip_write(const frit_native_seven_zip_io *, const char *, const frit_native_seven_zip_member *, uint32_t,

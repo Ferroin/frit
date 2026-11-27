@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from _typeshed import SupportsRead, SupportsWrite
     from collections.abc import Iterable, Mapping
-    from typing import IO, Protocol, Self
+    from typing import IO, Literal, Protocol, Self
 
     from ._metadata import Member, WriteMember
 
@@ -15,11 +15,15 @@ if TYPE_CHECKING:
 
         def seek(self: Self, offset: int, whence: int = 0, /) -> int: ...
 
+    type _ArchiveType = Literal['7z', 'arj', 'cab', 'xar']
+
 class ArchiveError(OSError): ...
 class ChecksumError(ArchiveError): ...
 
-def members(source: _Source, /, *, password: str | None = ...) -> tuple[Member, ...]: ...
-def extract(source: _Source, targets: Mapping[int, SupportsWrite[bytes]], /, *, password: str | None = ...) -> None: ...
+def members(source: _Source, /, *, password: str | None = ..., archive_type: _ArchiveType = ...) -> tuple[Member, ...]: ...
+def extract(
+    source: _Source, targets: Mapping[int, SupportsWrite[bytes]], /, *, password: str | None = ..., archive_type: _ArchiveType = ...,
+) -> None: ...
 def write(
     target: IO[bytes], entries: Iterable[WriteMember], /, *, properties: Mapping[str, str | int | bool | None] | None = ...,
     password: str | None = ..., sfx_stub: bytes = ...,

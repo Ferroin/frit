@@ -57,7 +57,7 @@ or disabled like any other plugin module.
 |---------------|---------|---------|------------|
 | `frit.core.formats` | `frit-core` | ROM | One per platform module, named `<manufacturer>_<module>`; listed below |
 | `frit.core.file.patch` | `frit-core` | Patch | `aps`, `bps`, `bsdiff`, `ips`, `pmsr`, `ppf`, `rup`, `ups`, `vcdiff`, `xdelta1` |
-| `frit.core.file.container` | `frit-core` | Container | `bzip2`, `gzip`, `lha`, `rar`, `seven_zip`, `tar`, `xz`, `zip`, `zstd` |
+| `frit.core.file.container` | `frit-core` | Container | `arj`, `bzip2`, `cab`, `gzip`, `lha`, `rar`, `seven_zip`, `tar`, `xar`, `xz`, `zip`, `zstd` |
 | `frit.core.file.naming` | `frit-core` | Filename parsing | `nointro`, `redump`, `tosec` |
 | `frit.dat.formats` | `frit-dat` | DAT | `ares_bml`, `bizhawk_gamedb`, `clrmamepro`, `doscenter`, `libretro_rdb`, `logiqx`, `openmsx`, `ra_json`, `smdb` |
 

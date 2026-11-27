@@ -15,7 +15,7 @@ import importlib
 import os
 
 from cpython.bytes cimport PyBytes_AsString, PyBytes_FromStringAndSize
-from libc.stdint cimport UINT32_MAX, int64_t, uint32_t, uint64_t
+from libc.stdint cimport UINT32_MAX, int64_t, uint8_t, uint32_t, uint64_t
 from libc.stdlib cimport calloc, free
 from libc.string cimport memcpy
 
@@ -47,6 +47,10 @@ cdef extern from '_seven_zip_bridge.h' nogil:
     ctypedef int (*frit_native_seven_zip_visit)(void *, const frit_native_seven_zip_member *) noexcept nogil
 
     enum:
+        FRIT_NATIVE_SEVEN_ZIP_FORMAT_7Z
+        FRIT_NATIVE_SEVEN_ZIP_FORMAT_ARJ
+        FRIT_NATIVE_SEVEN_ZIP_FORMAT_CAB
+        FRIT_NATIVE_SEVEN_ZIP_FORMAT_XAR
         FRIT_NATIVE_SEVEN_ZIP_PROPERTY_STRING
         FRIT_NATIVE_SEVEN_ZIP_PROPERTY_NUMBER
         FRIT_NATIVE_SEVEN_ZIP_PROPERTY_BOOL
@@ -62,8 +66,8 @@ cdef extern from '_seven_zip_bridge.h' nogil:
         FRIT_NATIVE_SEVEN_ZIP_CRC_ERROR
         FRIT_NATIVE_SEVEN_ZIP_MEMORY_ERROR
 
-    int frit_native_seven_zip_list(const frit_native_seven_zip_io *, const char *, frit_native_seven_zip_visit)
-    int frit_native_seven_zip_extract(const frit_native_seven_zip_io *, const char *, const uint32_t *, uint32_t)
+    int frit_native_seven_zip_list(const frit_native_seven_zip_io *, uint8_t, const char *, frit_native_seven_zip_visit)
+    int frit_native_seven_zip_extract(const frit_native_seven_zip_io *, uint8_t, const char *, const uint32_t *, uint32_t)
     int frit_native_seven_zip_write(
         const frit_native_seven_zip_io *, const char *, const frit_native_seven_zip_member *, uint32_t,
         const frit_native_seven_zip_property *, uint32_t,
@@ -75,7 +79,7 @@ class ArchiveError(OSError):
 
 
 class ChecksumError(ArchiveError):
-    '''A decoded 7-Zip member failed CRC verification.'''
+    '''A decoded archive member failed checksum verification.'''
 
 
 ArchiveError.__module__ = ChecksumError.__module__ = 'frit.native.7z._seven_zip'
@@ -100,15 +104,17 @@ cdef class _Streams:
         self.io.write = _write
         self.io.truncate = _truncate
 
-    cdef void check(self, int result, str operation) except *:
+    cdef void check(self, int result, str operation, str archive_type='7z') except *:
         if self.error is not None:
             raise self.error
         if result == FRIT_NATIVE_SEVEN_ZIP_MEMORY_ERROR:
             raise MemoryError
-        if result == FRIT_NATIVE_SEVEN_ZIP_CRC_ERROR:
-            raise ChecksumError('7-Zip member CRC failed')
         if result != FRIT_NATIVE_SEVEN_ZIP_OK:
-            raise ArchiveError(f'Could not {operation} 7-Zip archive')
+            label = '7-Zip' if archive_type == '7z' else archive_type.upper()
+            if result == FRIT_NATIVE_SEVEN_ZIP_CRC_ERROR:
+                checksum = 'checksum' if archive_type == 'xar' else 'CRC'
+                raise ChecksumError(f'{label} member {checksum} failed')
+            raise ArchiveError(f'Could not {operation} {label} archive')
 
 
 cdef int _read(void *context, uint32_t index, void *buffer, uint32_t size, uint32_t *count) noexcept with gil:
@@ -196,24 +202,38 @@ cdef const char *_optional_string(bytes value) noexcept:
     return PyBytes_AsString(value)
 
 
-def members(source, /, *, password=None):
+cdef uint8_t _format_id(str archive_type) except *:
+    if archive_type == '7z':
+        return FRIT_NATIVE_SEVEN_ZIP_FORMAT_7Z
+    if archive_type == 'arj':
+        return FRIT_NATIVE_SEVEN_ZIP_FORMAT_ARJ
+    if archive_type == 'cab':
+        return FRIT_NATIVE_SEVEN_ZIP_FORMAT_CAB
+    if archive_type == 'xar':
+        return FRIT_NATIVE_SEVEN_ZIP_FORMAT_XAR
+    raise ValueError(f'Unknown archive type: {archive_type}')
+
+
+def members(source, /, *, password=None, archive_type='7z'):
     '''List archive items in native order. The seekable source is used exclusively.'''
+    cdef uint8_t format_id = _format_id(archive_type)
     cdef bytes secret = None if password is None else _encode(password)
     cdef const char *password_ptr = _optional_string(secret)
     cdef _Streams streams = _Streams(source)
     cdef int result
     source.seek(0)
     with nogil:
-        result = frit_native_seven_zip_list(&streams.io, password_ptr, _visit)
-    streams.check(result, 'list')
+        result = frit_native_seven_zip_list(&streams.io, format_id, password_ptr, _visit)
+    streams.check(result, 'list', archive_type)
     return builtins.tuple(streams.members)
 
 
-def extract(source, targets, /, *, password=None):
+def extract(source, targets, /, *, password=None, archive_type='7z'):
     '''Extract selected indices to writable streams and verify each decoded member.
 
        The source and target streams are used exclusively during this call.
     '''
+    cdef uint8_t format_id = _format_id(archive_type)
     cdef bytes secret = None if password is None else _encode(password)
     cdef const char *password_ptr = _optional_string(secret)
     cdef _Streams streams = _Streams(source, outputs=builtins.dict(targets))
@@ -232,8 +252,8 @@ def extract(source, targets, /, *, password=None):
             position += 1
         source.seek(0)
         with nogil:
-            result = frit_native_seven_zip_extract(&streams.io, password_ptr, indices, count)
-        streams.check(result, 'extract from')
+            result = frit_native_seven_zip_extract(&streams.io, format_id, password_ptr, indices, count)
+        streams.check(result, 'extract from', archive_type)
     finally:
         free(indices)
 

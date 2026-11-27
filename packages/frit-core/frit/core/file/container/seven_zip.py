@@ -5,7 +5,7 @@
 
 from functools import cache
 from importlib import import_module
-from typing import TYPE_CHECKING, Final, Protocol, Self, cast
+from typing import TYPE_CHECKING, Final, Self, cast
 lazy import os
 
 lazy from io import BytesIO
@@ -22,7 +22,7 @@ if TYPE_CHECKING:
     from typing import BinaryIO
 
     from ..node import CreateFlagValue
-    from ...types.file import ROBinary, WRBinary
+    from ...types.file import ROBinary
 
 #: The signature at the start of every 7-Zip archive.
 _SIGNATURE: Final = b'7z\xbc\xaf\x27\x1c'
@@ -35,35 +35,6 @@ def _matches_signature(path: Path) -> bool:
             return file.read(len(_SIGNATURE)) == _SIGNATURE
     except OSError:
         return False
-
-
-class _Member(Protocol):
-    __slots__ = ()
-
-    @property
-    def name(self: Self) -> str: ...
-
-    @property
-    def directory(self: Self) -> bool: ...
-
-    @property
-    def crc32(self: Self) -> int | None: ...
-
-
-class _Prefix:
-    '''Keep the requested prefix while the decoder verifies the complete member.'''
-
-    __slots__ = ('data', 'limit')
-
-    def __init__(self: Self, limit: int) -> None:
-        self.data = bytearray()
-        self.limit = limit
-
-    def write(self: Self, chunk: bytes) -> int:
-        remaining = self.limit - len(self.data)
-        if remaining > 0:
-            self.data.extend(chunk[:remaining])
-        return len(chunk)
 
 
 class _StagedMember:
@@ -263,6 +234,8 @@ if '_NATIVE' not in globals():
             return _matches_signature(path)
 
 else:
+    from ._seven_zip import NativeArchive
+
     _METADATA: Final = import_module('frit.native.7z._metadata')
     _OPEN_SOURCE: Final = import_module('frit.native.7z._volumes').open_source
 
@@ -303,7 +276,7 @@ else:
                 })
 
     class NativeSevenZip(
-        WritableArchive,
+        NativeArchive, WritableArchive,
         name='7-Zip archive',
         id='7z-native',
         aliases=frozenset({'7z-libarchive', '7-zip-libarchive', '7zip-libarchive'}),
@@ -318,69 +291,9 @@ else:
     ):
         '''Read and write 7-Zip archives through the official archive engine.'''
 
-        __slots__ = ('__members', '__password')
+        __slots__ = ()
 
-        def __init__(
-            self: Self, path: Path, /, *,
-            skip_container_formats: Collection[str] = frozenset(),
-            password: str | None = None,
-        ) -> None:
-            super().__init__(path, skip_container_formats=skip_container_formats)
-            self.__password = password
-            with _OPEN_SOURCE(self.path) as source:
-                entries = cast(tuple[_Member, ...], _NATIVE.members(source, password=password))
-            self.__members = frozendict({
-                entry.name.rstrip('/') + '/' if entry.directory else entry.name: (index, entry)
-                for index, entry in enumerate(entries)
-            })
-
-        @property
-        def members(self: Self) -> Sequence[str]:
-            return tuple(self.__members)
-
-        def open_member(self: Self, member: str) -> SpooledCompressedTempFile:
-            target = SpooledCompressedTempFile()
-            try:
-                self.extract_member(member, target)
-                target.seek(0)
-            except BaseException:
-                target.close()
-                raise
-            return target
-
-        def extract_member(self: Self, member: str, target: WRBinary) -> None:
-            index, _ = self.__members[member]
-            with _OPEN_SOURCE(self.path) as source:
-                _NATIVE.extract(source, {index: target}, password=self.__password)
-
-        def read_member_prefixes(self: Self, members: Sequence[str], size: int, /) -> Mapping[str, bytes] | None:
-            prefixes = {name: _Prefix(size) for name in members}
-            try:
-                with _OPEN_SOURCE(self.path) as source:
-                    _NATIVE.extract(source, {
-                        self.__members[name][0]: prefix for name, prefix in prefixes.items()
-                    }, password=self.__password)
-            except _NATIVE.ArchiveError:
-                return None
-            return {name: bytes(prefix.data) for name, prefix in prefixes.items()}
-
-        def member_digests(self: Self, member: str) -> Mapping[str, RecordedDigest]:
-            stored = self.__members[member][1].crc32
-            return {} if stored is None else {'crc32': RecordedDigest(type='crc32', value=f'{stored:08x}')}
-
-        def member_hashes(self: Self, member: str) -> Mapping[str, ContainerHash]:
-            index, entry = self.__members[member]
-            stored = entry.crc32
-            if stored is None:
-                return {}
-            try:
-                with _OPEN_SOURCE(self.path) as source:
-                    _NATIVE.extract(source, {index: _Prefix(0)}, password=self.__password)
-            except _NATIVE.ChecksumError:
-                valid = False
-            else:
-                valid = True
-            return {'crc32': ContainerHash(type='crc32', value=f'{stored:08x}', valid=valid)}
+        _source = staticmethod(_OPEN_SOURCE)
 
         @classmethod
         def check_flags(cls: type[NativeSevenZip], flags: Mapping[str, CreateFlagValue]) -> frozendict[str, CreateFlagValue]:

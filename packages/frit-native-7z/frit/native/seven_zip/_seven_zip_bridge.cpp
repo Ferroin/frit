@@ -9,6 +9,7 @@
 #include "Common/ComTry.h"
 #include "Common/UTFConvert.h"
 #include "7zip/Archive/7z/7zHandler.h"
+#include "7zip/Common/RegisterArc.h"
 #include "7zip/Common/RegisterCodec.h"
 #include "7zip/Compress/ZstdDecoder.h"
 #include "7zip/IPassword.h"
@@ -29,6 +30,9 @@ namespace
 {
 
 using NWindows::NCOM::CPropVariant;
+
+// Upstream handlers register during shared library initialization. Only readers access this table afterward.
+const CArcInfo *registered_formats[256] = {};
 
 constexpr UInt32 archive_index = UINT32_MAX;
 constexpr PROPID time_properties[] = {kpidCTime, kpidATime, kpidMTime};
@@ -360,14 +364,39 @@ HRESULT set_properties(ISetProperties &handler, const frit_native_seven_zip_prop
     return handler.SetProperties(pointers.data(), values.data(), count + 2);
 }
 
-HRESULT open_archive(const frit_native_seven_zip_io &io, const char *password, NArchive::N7z::CHandler &handler)
+HRESULT open_archive(const frit_native_seven_zip_io &io, uint8_t format, const char *password, CMyComPtr<IInArchive> &handler)
 {
-    RINOK(set_properties(handler, nullptr, 0, false))
+    UInt64 search_limit = 0;
+    if (format == FRIT_NATIVE_SEVEN_ZIP_FORMAT_7Z) {
+        auto *seven_zip = new NArchive::N7z::CHandler;
+        handler = seven_zip;
+        RINOK(set_properties(*seven_zip, nullptr, 0, false))
+        // Search for the signature after a self-extracting stub as the 7-Zip CLI does.
+        search_limit = 1 << 23;
+    } else {
+        const CArcInfo *registered = registered_formats[format];
+        if (!registered) {
+            return E_NOTIMPL;
+        }
+        handler = registered->CreateInArchive();
+    }
     CMyComPtr<IInStream> input(new Input(io, archive_index));
     CMyComPtr<IArchiveOpenCallback> callback(new OpenCallback(password));
-    // Search for the signature after a self-extracting stub as the 7-Zip CLI does.
-    const UInt64 search_limit = 1 << 23;
-    return static_cast<IInArchive &>(handler).Open(input, &search_limit, callback);
+    return handler->Open(input, &search_limit, callback);
+}
+
+HRESULT member_count(IInArchive &handler, uint8_t format, UInt32 &count)
+{
+    RINOK(handler.GetNumberOfItems(&count))
+    if (format == FRIT_NATIVE_SEVEN_ZIP_FORMAT_XAR && count != 0) {
+        // The upstream handler appends a virtual TOC item with no directory property.
+        CPropVariant directory;
+        RINOK(handler.GetProperty(count - 1, kpidIsDir, &directory))
+        if (directory.vt == VT_EMPTY) {
+            --count;
+        }
+    }
+    return S_OK;
 }
 
 HRESULT visit_member(IInArchive &archive, UInt32 index, void *context, frit_native_seven_zip_visit visit)
@@ -414,21 +443,26 @@ HRESULT visit_member(IInArchive &archive, UInt32 index, void *context, frit_nati
 
 } // namespace
 
-int frit_native_seven_zip_list(const frit_native_seven_zip_io *io, const char *password, frit_native_seven_zip_visit visit)
+void RegisterArc(const CArcInfo *format) noexcept
+{
+    registered_formats[format->Id] = format;
+}
+
+int frit_native_seven_zip_list(const frit_native_seven_zip_io *io, uint8_t format, const char *password, frit_native_seven_zip_visit visit)
 {
     try {
-        NArchive::N7z::CHandler handler;
-        const HRESULT opened = open_archive(*io, password, handler);
+        CMyComPtr<IInArchive> handler;
+        const HRESULT opened = open_archive(*io, format, password, handler);
         if (opened != S_OK) {
             return status(opened);
         }
         UInt32 count = 0;
-        const HRESULT counted = static_cast<IInArchive &>(handler).GetNumberOfItems(&count);
+        const HRESULT counted = member_count(*handler, format, count);
         if (counted != S_OK) {
             return status(counted);
         }
         for (UInt32 i = 0; i < count; ++i) {
-            const HRESULT visited = visit_member(handler, i, io->context, visit);
+            const HRESULT visited = visit_member(*handler, i, io->context, visit);
             if (visited != S_OK) {
                 return status(visited);
             }
@@ -441,22 +475,22 @@ int frit_native_seven_zip_list(const frit_native_seven_zip_io *io, const char *p
     }
 }
 
-int frit_native_seven_zip_extract(const frit_native_seven_zip_io *io, const char *password, const uint32_t *indices, uint32_t count)
+int frit_native_seven_zip_extract(const frit_native_seven_zip_io *io, uint8_t format, const char *password, const uint32_t *indices, uint32_t count)
 {
     try {
-        NArchive::N7z::CHandler handler;
-        const HRESULT opened = open_archive(*io, password, handler);
+        CMyComPtr<IInArchive> handler;
+        const HRESULT opened = open_archive(*io, format, password, handler);
         if (opened != S_OK) {
             return status(opened);
         }
         UInt32 item_count = 0;
-        const HRESULT counted = static_cast<IInArchive &>(handler).GetNumberOfItems(&item_count);
+        const HRESULT counted = member_count(*handler, format, item_count);
         if (counted != S_OK || count == 0 || indices[count - 1] >= item_count) {
             return counted == S_OK ? FRIT_NATIVE_SEVEN_ZIP_ERROR : status(counted);
         }
         auto *extract = new ExtractCallback(*io, password);
         CMyComPtr<IArchiveExtractCallback> callback(extract);
-        const HRESULT extracted = static_cast<IInArchive &>(handler).Extract(indices, count, 0, callback);
+        const HRESULT extracted = handler->Extract(indices, count, 0, callback);
         return extract->result == FRIT_NATIVE_SEVEN_ZIP_OK ? status(extracted) : extract->result;
     } catch (const std::bad_alloc &) {
         return FRIT_NATIVE_SEVEN_ZIP_MEMORY_ERROR;

@@ -49,8 +49,12 @@ function(frit_native_add_seven_zip source)
         Ppmd7
         Ppmd7Dec
         Ppmd7Enc
+        Sha1
+        Sha1Opt
         Sha256
         Sha256Opt
+        Sha512
+        Sha512Opt
         Sort
         SwapBytes
         Threads
@@ -65,8 +69,11 @@ function(frit_native_add_seven_zip source)
         LzFindPrepare
         MyString
         MyVector
+        MyXml
         NewHandler
+        Sha1Prepare
         Sha256Prepare
+        Sha512Prepare
         StringConvert
         StringToInt
         UTFConvert
@@ -80,6 +87,7 @@ function(frit_native_add_seven_zip source)
         FileIO
         FileName
         PropVariant
+        PropVariantUtils
         Synchronization
         System
         TimeUtils
@@ -123,7 +131,18 @@ function(frit_native_add_seven_zip source)
         ItemNameUtils
         MultiStream
         OutStreamWithCRC
+        OutStreamWithSha1
         ParseProperties
+    )
+    seven_zip_sources(CPP/7zip/Archive cpp ArjHandler XarHandler)
+    seven_zip_sources(
+        CPP/7zip/Archive/Cab
+        cpp
+        CabBlockInStream
+        CabHandler
+        CabHeader
+        CabIn
+        CabRegister
     )
     seven_zip_sources(
         CPP/7zip/Archive/7z
@@ -170,10 +189,14 @@ function(frit_native_add_seven_zip source)
         LzmaDecoder
         LzmaEncoder
         LzmaRegister
+        LzhDecoder
         LzOutWindow
+        LzxDecoder
         PpmdDecoder
         PpmdEncoder
         PpmdRegister
+        QuantumDecoder
+        ZlibDecoder
         ZstdDecoder
     )
     seven_zip_sources(
