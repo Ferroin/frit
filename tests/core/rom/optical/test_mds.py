@@ -85,6 +85,15 @@ def test_cd_i(tmp_path: Path) -> None:
     assert _open(tmp_path, mds).tracks[0].track_type is CUETrackType.CDI_2352
 
 
+def test_control(tmp_path: Path) -> None:
+    '''The low four bits of the ADR/control byte of each track block MUST be read as the control field of the track.'''
+    mds = write_mds(tmp_path, (
+        DescriptorTrack(number=1, mode='MODE1', data=_DATA, lba=0),
+        DescriptorTrack(number=2, mode='AUDIO', data=_DATA, lba=4, control=0xB),
+    ))
+    assert [track.control for track in _open(tmp_path, mds).tracks] == [4, 0xB]
+
+
 def test_subchannel(tmp_path: Path) -> None:
     '''Interleaved subchannel data following each sector is left out of the track data.'''
     subcode = bytes(range(SUBCODE_SIZE)) * 4

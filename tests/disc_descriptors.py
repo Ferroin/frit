@@ -59,7 +59,7 @@ class DescriptorTrack:
        `mode` is `AUDIO`, `MODE1`, or `MODE2`. `data` holds the sectors of the track from its INDEX 01, `lba` the LBA
        of its INDEX 01, and `pregap` the number of sectors of its pregap. `sector_size` is the size of each sector
        of `data`. `subcode` optionally holds 96 bytes of interleaved subchannel data for each sector, stored with the
-       sectors of an MDF file.'''
+       sectors of an MDF file. `control` optionally overrides the control field of the track in MDS files.'''
     number: int
     mode: str
     data: bytes
@@ -68,6 +68,7 @@ class DescriptorTrack:
     sector_size: int = RAW_SECTOR
     subcode: bytes | None = None
     session: int = 1
+    control: int | None = None
 
 
 def _msf(lba: int) -> tuple[int, int, int]:
@@ -153,9 +154,10 @@ def write_mds(
         sectors = len(track.data) // sector_size
         stored = sector_size + (SUBCODE_SIZE if track.subcode is not None else 0)
         minutes, seconds, frames = _msf(track.lba)
+        control = track.control if track.control is not None else 0 if track.mode == 'AUDIO' else 4
         blocks.append(struct.pack(
             '<BBBBBBBBBBBBIH18xIQII24x', 0x02 if dvd else _MDS_MODES[track.mode], 0x08 if track.subcode is not None else 0,
-            0x10 if track.mode == 'AUDIO' else 0x14, 0, track.number, 0, 0, 0, 0, minutes, seconds, frames,
+            0x10 | control, 0, track.number, 0, 0, 0, 0, minutes, seconds, frames,
             0 if dvd else extras_offset + index * 8, stored, track.lba, len(data), 1, footer_offset,
         ))
         extras += struct.pack('<II', track.pregap, sectors)

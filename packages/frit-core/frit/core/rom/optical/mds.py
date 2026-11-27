@@ -42,6 +42,10 @@
    data follow each sector, which are left out of the exposed track data, and
    a subchannel mode of 0 means there is none. Subchannel data is attached to
    its track as its `subchannel`, as described for frit.core.rom.optical.cue.CUETrack.
+   The ADR/control byte of a track block holds the ADR in its high four bits
+   and the control field of the track, as described for
+   frit.core.rom.optical.subchannel, in its low four bits, as libMirage reads
+   it; the control field is attached to CD tracks as their `control`.
 
    Track data begins at the start offset of the track and holds the number
    of sectors given by its extra block, which excludes its pregap, so tracks
@@ -79,6 +83,7 @@ _EXTRA: Final = struct.Struct('<II')
 _FOOTER: Final = struct.Struct('<II8x')
 _SUBCHANNEL_SIZE: Final = 96
 _SUBCHANNEL_INTERLEAVED: Final = 0x08
+_CONTROL_MASK: Final = 0x0F
 _CD_I: Final = 0x10
 _DVD_SECTOR_SIZE: Final = 0x800
 _WILDCARD: Final = re.compile(r'\*\.(\w+)')
@@ -112,17 +117,17 @@ _CD_I_TYPES: Final = frozendict({
 class InterleavedTrack(CUETrack):
     '''Track data stored with `skip` bytes of other data, such as subchannel data, after each sector.
 
-       Only the sector data is exposed, so the size of the track is that of its sectors alone. `subchannel` is set as
-       for frit.core.rom.optical.cue.CUETrack.'''
+       Only the sector data is exposed, so the size of the track is that of its sectors alone. `subchannel` and `control` are
+       set as for frit.core.rom.optical.cue.CUETrack.'''
     __slots__ = ('_skip',)
 
     def __init__(
         self: Self, file: ROBinary, *, start: int, sectors: int, skip: int, number: int, track_type: CUETrackType, file_name: str = '',
-        subchannel: ROBinary | None = None,
+        subchannel: ROBinary | None = None, control: int | None = None,
     ) -> None:
         super().__init__(
             file, start=start, size=sectors * track_type.sector_size, number=number, track_type=track_type, file_name=file_name,
-            subchannel=subchannel,
+            subchannel=subchannel, control=control,
         )
         self._skip = skip
 
@@ -223,7 +228,7 @@ class MDSDescriptor:
             blocks = [_unpack(_TRACK, data, blocks_offset + block * _TRACK.size, 'track block')
                       for block in range(block_count)]
             cd_i = any(block[3] == 0xA0 and block[5] == _CD_I for block in blocks)
-            for mode, subchannel, _adr_ctl, point, _pmin, _psec, _pframe, extra_offset, stored_size, lba, start, file_count, footer in blocks:
+            for mode, subchannel, adr_ctl, point, _pmin, _psec, _pframe, extra_offset, stored_size, lba, start, file_count, footer in blocks:
                 if not 1 <= point <= 99:
                     continue
                 if point in tracks:
@@ -261,8 +266,10 @@ class MDSDescriptor:
                 track = InterleavedTrack(
                     source, start=start, sectors=sectors, skip=skip, number=point, track_type=track_type, file_name=file_name,
                     subchannel=interleaved_subchannel(source, start=start, sectors=sectors, sector_size=sector_size),
+                    control=None if self._dvd else adr_ctl & _CONTROL_MASK,
                 ) if skip else CUETrack(
                     source, start=start, size=sectors * sector_size, number=point, track_type=track_type, file_name=file_name,
+                    control=None if self._dvd else adr_ctl & _CONTROL_MASK,
                 )
                 tracks[point] = (track, lba)
         if not tracks:

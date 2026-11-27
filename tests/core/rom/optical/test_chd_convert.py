@@ -207,3 +207,15 @@ def test_cue_output_without_subchannels(tmp_path: Path) -> None:
     GenericCUE.convert(GenericCCD(ccd), cue)
     assert not (tmp_path / 'out.sbi').exists()
     assert b'FLAGS' not in cue.read_bytes()
+
+
+def test_mds_flags(tmp_path: Path) -> None:
+    '''CUE output MUST write the control field of MDS tracks as FLAGS.'''
+    mds = write_mds(tmp_path, (
+        DescriptorTrack(number=1, mode='MODE1', data=b'\x01' * 2352, lba=0),
+        DescriptorTrack(number=2, mode='AUDIO', data=b'\x02' * 2352, lba=1, control=0x2),
+    ))
+    cue = tmp_path / 'out.cue'
+    GenericCUE.convert(GenericMDS(mds), cue)
+    assert b'  TRACK 02 AUDIO\n    FLAGS DCP\n' in cue.read_bytes()
+    assert not (tmp_path / 'out.sbi').exists()
