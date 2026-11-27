@@ -27,7 +27,7 @@ from ..node import CreateFlag, WritableArchive
 from ...types.format import PRIORITY_DIRECTORY
 lazy from ._torrentzip import RVZSTD, TORRENTZIP, TorrentZipWriter, available as deterministic_available
 lazy from ..sequential import SpooledSequentialFile
-lazy from ...rom.hash import CRC32, ContainerHash, update_hashes
+lazy from ...rom.hash import CRC32, ContainerHash, RecordedDigest, update_hashes
 lazy from ...util import copy_file_data
 
 if TYPE_CHECKING:
@@ -119,6 +119,11 @@ class Zip(
         with self._handle() as handle:
             archive = cast(zipfile.ZipFile, handle)
             return SpooledSequentialFile(archive.open(member, mode='r'), archive.getinfo(member).file_size)
+
+    def member_digests(self: Self, member: str) -> Mapping[str, RecordedDigest]:
+        with self._handle() as handle:
+            checksum = f'{cast(zipfile.ZipFile, handle).getinfo(member).CRC:08x}'
+        return {'crc32': RecordedDigest(type='crc32', value=checksum)}
 
     def member_hashes(self: Self, member: str) -> Mapping[str, ContainerHash]:
         with self._handle() as handle:

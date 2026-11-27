@@ -537,6 +537,11 @@ class Config(_Model):
         'them is installed. The default for the `hashes` option of the CLI `rom info` command and the MCP `rom_info` '
         'tool.'
     ))
+    verify_container_hashes: bool = Field(default=False, alias='verify-container-hashes', description=(
+        'Whether digests that a container records for a ROM, such as the CRC32 of a ZIP or 7-Zip member, are verified '
+        'by computing them from the data. When `false`, they are used as the digests of the ROM without reading it, and '
+        'their container checksums are reported as unverified.'
+    ))
     mcp: MCPConfig | None = Field(default=None, description='Options that only apply to the MCP server.')
     cli: CliConfig = Field(default=CliConfig(), description='Options that only apply to the command-line interface.')
     libretro: LibretroConfig = Field(default_factory=LibretroConfig, description=(

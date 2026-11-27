@@ -33,6 +33,7 @@ lazy from rich.tree import Tree
 lazy from frit.config import Config, load_plugin_modules
 lazy from frit.core.file import set_change_check_interval
 lazy from frit.core.file.patch import observe_patching
+lazy from frit.core.rom.hash import set_verify_recorded_hashes
 lazy from frit.core.threads import set_max_threads
 
 if TYPE_CHECKING:
@@ -314,6 +315,7 @@ def _initialize_worker(config: Config, log_queue: Queue[logging.LogRecord], log_
     load_plugin_modules(config)
     set_max_threads(config.concurrency.reader_threads)
     set_change_check_interval(config.cache.file_check_seconds)
+    set_verify_recorded_hashes(config.verify_container_hashes)
 
 
 def _shutdown(pool: ProcessPoolExecutor, listener: QueueListener, log_queue: Queue[logging.LogRecord]) -> None:

@@ -36,13 +36,16 @@ from frit.core.rom.hash import (
     RAFullMD5,
     RAHeaderlessMD5,
     RATextMD5,
+    RecordedDigest,
     ShakeHash,
     XXH3Hash,
     apply_hash_selection,
     available_hashes,
+    get_verify_recorded_hashes,
     normalize_hash_names,
     parse_hash_selection,
     select_hashes,
+    set_verify_recorded_hashes,
     update_hashes,
 )
 lazy from frit.core.threads import reserve_threads, set_max_threads
@@ -250,6 +253,7 @@ class _FakeROM:
 
     _hash_components: ClassVar[frozendict[str, BytesIO]] = frozendict()
     _hash_container: ClassVar[frozendict[str, ContainerHash]] = frozendict()
+    _whole_storage_digests: ClassVar[frozendict[str, RecordedDigest]] = frozendict()
 
     @property
     def _whole_hash_data(self: Self) -> BytesIO:
@@ -730,6 +734,7 @@ class _ComponentROM:
     __slots__ = ('_hash_components', '_hash_data', '_whole_hash_data', 'hashes')
 
     _hash_container: ClassVar[frozendict[str, ContainerHash]] = frozendict()
+    _whole_storage_digests: ClassVar[frozendict[str, RecordedDigest]] = frozendict()
 
     def __init__(self: Self) -> None:
         self._hash_data = BytesIO(b'legacy')
@@ -776,3 +781,82 @@ def test_select_hashes_components_and_identifiers(hashlib_names: list[str]) -> N
     assert hashes._legacy_digest('md5') == _digests(b'legacy', ('md5',))['md5']
     assert hashes.components == info['components']
     assert hashlib_names == []
+
+
+class _StoredROM:
+    '''A ROM whose container records a CRC32 for its whole byte stream.'''
+    __slots__ = ('_hash_data', '_whole_storage_digests', 'hashes')
+
+    _hash_components: ClassVar[frozendict[str, BytesIO]] = frozendict()
+    _hash_container: ClassVar[frozendict[str, ContainerHash]] = frozendict()
+
+    @property
+    def _whole_hash_data(self: Self) -> BytesIO:
+        return self._hash_data
+
+    def __init__(self: Self, data: bytes, recorded: str) -> None:
+        self._hash_data = BytesIO(data)
+        self.hashes: Hashes | None = None
+        self._whole_storage_digests = frozendict({'game.bin:crc32': RecordedDigest(type='crc32', value=recorded)})
+
+
+@pytest.fixture
+def verify_recorded() -> Generator[None, None, None]:
+    '''Verify recorded digests for the duration of a test.'''
+    set_verify_recorded_hashes(True)
+    try:
+        yield
+    finally:
+        set_verify_recorded_hashes(False)
+
+
+def test_verify_recorded_hashes_setting(verify_recorded: None) -> None:
+    '''The verification setting MUST be reported as it was last set.'''
+    assert get_verify_recorded_hashes()
+    set_verify_recorded_hashes(False)
+    assert not get_verify_recorded_hashes()
+
+
+def test_recorded_digest_trusted() -> None:
+    '''Recorded digests MUST be used without reading the data, and reported as unverified, by default.'''
+    rom = _StoredROM(b'data', 'deadbeef')
+    hashes = Hashes(cast('ROM', rom), LibRetroCRC, RAFullMD5)
+
+    with select_hashes(('crc32',)):
+        assert hashes['crc32'] == 'deadbeef'
+    assert rom._hash_data.tell() == 0
+    assert hashes['md5'] == hashlib.md5(b'data', usedforsecurity=False).hexdigest()
+    assert hashes['crc32'] == 'deadbeef'
+    assert hashes.container == {'game.bin:crc32': ContainerHash(type='crc32', value='deadbeef', valid=None)}
+
+
+@pytest.mark.parametrize('matches', (False, True))
+def test_recorded_digest_verified(matches: bool, verify_recorded: None) -> None:
+    '''Verified recorded digests MUST be compared against the digests computed from the data.'''
+    crc = f'{zlib.crc32(b"data"):08x}'
+    hashes = Hashes(cast('ROM', _StoredROM(b'data', crc if matches else 'deadbeef')), LibRetroCRC, RAFullMD5)
+
+    assert hashes['crc32'] == crc
+    assert hashes.container['game.bin:crc32'].valid is matches
+
+
+def test_trusted_digest_reverified() -> None:
+    '''A digest trusted before verification was enabled MUST be computed again when the container is verified.'''
+    hashes = Hashes(cast('ROM', _StoredROM(b'data', 'deadbeef')), LibRetroCRC, RAFullMD5)
+
+    assert hashes['crc32'] == 'deadbeef'
+    set_verify_recorded_hashes(True)
+    try:
+        assert hashes.container['game.bin:crc32'].valid is False
+    finally:
+        set_verify_recorded_hashes(False)
+    assert hashes['crc32'] == f'{zlib.crc32(b"data"):08x}'
+
+
+def test_recorded_digest_unknown_type() -> None:
+    '''Recorded digests of an unknown type MUST NOT replace computed digests.'''
+    rom = _StoredROM(b'data', 'deadbeef')
+    rom._whole_storage_digests = frozendict({'game.bin:other': RecordedDigest(type='other', value='deadbeef')})
+    hashes = Hashes(cast('ROM', rom), LibRetroCRC, RAFullMD5)
+
+    assert hashes['crc32'] == f'{zlib.crc32(b"data"):08x}'

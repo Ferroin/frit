@@ -33,6 +33,7 @@ lazy from frit.core.formats._playlist import PlaylistROM
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.base import ROMFSFile
 lazy from frit.core.rom.fs.access import list_entries, resolve_path, stat_entry
+lazy from frit.core.rom.hash import set_verify_recorded_hashes
 lazy from frit.core.threads import set_max_threads
 lazy from frit.core.types.cache import Cache, KeyedLock
 lazy from frit.core.types.exceptions import FRITException
@@ -149,6 +150,7 @@ def initialize(config: Config, log_queue: Queue[logging.LogRecord] | None, log_l
     load_plugin_modules(config)
     set_max_threads(config.concurrency.reader_threads)
     set_change_check_interval(config.cache.file_check_seconds)
+    set_verify_recorded_hashes(config.verify_container_hashes)
 
     with _ROMS_LOCK:
         _ROMS = ROMCache(rom_cache_size)

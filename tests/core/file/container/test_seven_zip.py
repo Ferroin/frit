@@ -14,6 +14,7 @@ lazy import frit.core.file.container.seven_zip as seven_zip
 
 lazy from frit.core.file.node import ArchiveMemberDirectory, ArchiveMemberFile, get_node
 lazy from frit.core.file.tempfile import SpooledCompressedTempFile
+lazy from frit.core.rom.hash import RecordedDigest
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -54,7 +55,9 @@ def test_open_member_contents(tmp_path: Path, fallback_seven_zip: ModuleType) ->
             assert member.read() == data
         checksum = archive.member_hashes(name)['crc32']
         assert (checksum.type, checksum.value, checksum.valid) == ('crc32', f'{zlib.crc32(data):08x}', True)
+        assert archive.member_digests(name) == {'crc32': RecordedDigest(type='crc32', value=checksum.value)}
     assert archive.member_hashes('empty/') == {}
+    assert archive.member_digests('empty/') == {}
 
 
 def test_solid_member_prefixes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fallback_seven_zip: ModuleType) -> None:
@@ -210,6 +213,8 @@ def test_native_backend_excludes_py7zr(tmp_path: Path) -> None:
     archive = seven_zip.NativeSevenZip(path)
     assert archive.read_member_prefixes(('b.bin', 'sub/c.dat'), 2) == {'b.bin': b'BB', 'sub/c.dat': b'CC'}
     assert archive.member_hashes('b.bin')['crc32'].valid
+    assert archive.member_digests('b.bin') == {'crc32': RecordedDigest(type='crc32', value=f'{zlib.crc32(b"BB" * 4):08x}')}
+    assert archive.member_digests('empty/') == {}
     with archive.open_member('empty/') as directory:
         assert directory.read() == b''
 

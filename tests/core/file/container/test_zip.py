@@ -4,6 +4,8 @@
 '''Regression tests for archive-to-archive copying.'''
 
 from typing import TYPE_CHECKING, cast
+lazy import zlib
+
 lazy from zipfile import ZipFile
 
 import pytest
@@ -11,6 +13,7 @@ import pytest
 from tests.helpers import requires_native
 lazy from frit.core.file.container.zip import Zip
 lazy from frit.core.file.node import File
+lazy from frit.core.rom.hash import RecordedDigest
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -226,3 +229,15 @@ def test_concurrent_open_member_and_eviction(tmp_path: Path) -> None:
         thread.join()
 
     assert errors == []
+
+
+def test_member_digests(tmp_path: Path) -> None:
+    '''Recorded member CRC32s MUST be returned without verification, under the keys member_hashes() uses.'''
+    path = tmp_path / 'archive.zip'
+    with ZipFile(path, 'w') as source:
+        source.writestr('game.bin', b'contents')
+
+    archive = Zip(path)
+    checksum = f'{zlib.crc32(b"contents"):08x}'
+    assert archive.member_digests('game.bin') == {'crc32': RecordedDigest(type='crc32', value=checksum)}
+    assert archive.member_digests('game.bin').keys() == archive.member_hashes('game.bin').keys()

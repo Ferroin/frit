@@ -213,6 +213,11 @@ class FlatROM(
         return self._parts['patched']
 
     @property
+    def _stores_whole_hash_data(self: Self) -> bool:
+        '''Whether the whole hash data is the unpatched file, which is true if no patches are applied.'''
+        return not self.__foi.patches and self._whole_hash_data is self._parts['patched']
+
+    @property
     def info(self: Self) -> InfoDict:
         ret = super().info | {
             'file_size': self._parts['patched'].size,

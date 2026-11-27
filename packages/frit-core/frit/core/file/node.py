@@ -33,7 +33,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Generator, Iterable, Mapping, Sequence
 
     from . import FileObjectInfo
-    from ..rom.hash import ContainerHash
+    from ..rom.hash import ContainerHash, RecordedDigest
     from ..types.file import ROBinary, ROBinaryFile, WRBinary, WRBinaryFile
 
 _LOGGER: Final = logging.getLogger(__name__)
@@ -807,6 +807,15 @@ class Archive(
 
     def member_hashes(self: Self, member: str) -> Mapping[str, ContainerHash]:
         '''Return recorded and verified hashes for an archive member, if the backend exposes them.'''
+        return {}
+
+    def member_digests(self: Self, member: str) -> Mapping[str, RecordedDigest]:
+        '''Return the digests the archive records for a member, without reading or verifying the member data.
+
+           The keys MUST be the same as those of member_hashes(), and
+           every digest member_hashes() reports MUST be included, so that
+           callers can use these in place of member_hashes(). The default
+           implementation returns an empty mapping.'''
         return {}
 
     def extract_member(self: Self, member: str, target: WRBinary) -> None:

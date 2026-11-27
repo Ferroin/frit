@@ -6,6 +6,7 @@
 from typing import TYPE_CHECKING
 lazy import gzip
 lazy import hashlib
+lazy import zlib
 
 lazy from io import BytesIO
 lazy from shutil import copyfile
@@ -25,6 +26,7 @@ lazy from frit.core.formats.bandai.wonderswan import WonderSwanWSR
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom import flat
 lazy from frit.core.rom.base import ROMViewRole
+lazy from frit.core.rom.hash import ContainerHash, RecordedDigest
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -244,3 +246,23 @@ def test_gzip_bad_trailer_hash(tmp_path: Path) -> None:
     path.write_bytes(member)
     stored = GZip(path).recorded_hashes()['member01:crc32']
     assert (stored.type, stored.value, stored.valid) == ('crc32', '352441c3', False)
+
+
+def test_zip_member_recorded_crc(tmp_path: Path) -> None:
+    '''A ROM stored unchanged in a ZIP member MUST take its CRC32 from the archive, unless it is patched.'''
+    path = tmp_path / 'game.zip'
+    with ZipFile(path, 'w') as archive:
+        archive.writestr('game.a26', b'abc' + bytes(4093))
+
+    member = path / 'game.a26'
+    rom = Atari2600(member)
+    crc = f'{zlib.crc32(b"abc" + bytes(4093)):08x}'
+    assert rom._whole_storage_digests == {'game.a26:crc32': RecordedDigest(type='crc32', value=crc)}
+    assert rom.hashes['crc32'] == crc
+    assert rom.hashes.container == {'game.a26:crc32': ContainerHash(type='crc32', value=crc, valid=None)}
+
+    patch = tmp_path / 'game.ips'
+    patch.write_bytes(b'PATCH\x00\x00\x00\x00\x01xEOF')
+    patched = Atari2600(member, patches=(patch,))
+    assert patched._whole_storage_digests == {}
+    assert patched.hashes.container == {'game.a26:crc32': ContainerHash(type='crc32', value=crc, valid=True)}

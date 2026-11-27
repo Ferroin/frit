@@ -55,6 +55,7 @@ limits:
     max-records: 1000000
     max-metadata-size: 1MiB
 hashes: [crc32, md5, sha1, sha256, ra_hash, lr_crc]
+verify-container-hashes: false
 cache:
   path: /var/cache/frit
   dat:
@@ -172,6 +173,17 @@ hash names that can be used with the extras that are installed.
 This list is the default for the CLI `rom info --hashes` option and for the `hashes` argument of the MCP `rom_info`
 tool, which can add hashes to it, remove hashes from it, select the default hashes with `default`, or select all
 available hashes with `all`. Unlike those, this option does not accept `+` or `-` prefixes, `default`, or `all`.
+
+### `verify-container-hashes`
+
+Whether digests that a container records for the data it stores are verified before they are used. ZIP and 7-Zip
+archives record a CRC32 for each member. When a ROM is stored unchanged as a single archive member, with no patches
+applied, its `crc32` is the one the archive records, and container checksums list that CRC32 under the member name.
+
+When this is `false`, the default, the recorded CRC32 is used without reading the member, and its container checksum is
+reported with `valid` set to `null`, because it was not checked. A damaged member can then report the CRC32 it should
+have instead of the one it has. When this is `true`, the CRC32 is computed from the member data, in the same pass as
+the other digests of the ROM, and the container checksum reports whether the two match.
 
 ### `cache`
 

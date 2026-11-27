@@ -13,7 +13,7 @@ lazy from io import BytesIO
 from ..node import Archive, CreateFlag, WritableArchive
 from ...types.format import PRIORITY_DIRECTORY, PRIORITY_STEP
 lazy from ..tempfile import SpooledCompressedTempFile
-lazy from ...rom.hash import CRC32, ContainerHash, update_hashes
+lazy from ...rom.hash import CRC32, ContainerHash, RecordedDigest, update_hashes
 lazy from ...util import copy_file_data, stream_lock
 
 if TYPE_CHECKING:
@@ -239,6 +239,10 @@ if '_NATIVE' not in globals():
                 return None
             return {member: files[name].getvalue() for member, name in names.items()}
 
+        def member_digests(self: Self, member: str) -> Mapping[str, RecordedDigest]:
+            stored = self.__checksums.get(member)
+            return {} if stored is None else {'crc32': RecordedDigest(type='crc32', value=f'{stored:08x}')}
+
         def member_hashes(self: Self, member: str) -> Mapping[str, ContainerHash]:
             stored = self.__checksums.get(member)
             if stored is None:
@@ -359,6 +363,10 @@ else:
             except _NATIVE.ArchiveError:
                 return None
             return {name: bytes(prefix.data) for name, prefix in prefixes.items()}
+
+        def member_digests(self: Self, member: str) -> Mapping[str, RecordedDigest]:
+            stored = self.__members[member][1].crc32
+            return {} if stored is None else {'crc32': RecordedDigest(type='crc32', value=f'{stored:08x}')}
 
         def member_hashes(self: Self, member: str) -> Mapping[str, ContainerHash]:
             index, entry = self.__members[member]

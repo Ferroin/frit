@@ -87,6 +87,7 @@ def test_dump_default(name: str, load: Callable[[str], object]) -> None:
         'exclude-formats': NO_EXCLUDES,
         'limits': DEFAULT_LIMITS_DUMP,
         'hashes': DEFAULT_HASHES_DUMP,
+        'verify-container-hashes': False,
         'cli': {'autopatch': True, 'units': 'iec'},
         'plugins': {},
     }
@@ -116,6 +117,7 @@ def test_dump_config_file(name: str, load: Callable[[str], object], config_home:
         'exclude-formats': {'rom': ['GBA'], 'patch': ['ips'], 'container': [], 'dat': []},
         'limits': DEFAULT_LIMITS_DUMP,
         'hashes': DEFAULT_HASHES_DUMP,
+        'verify-container-hashes': False,
         'cli': {'autopatch': False, 'units': 'MiB'},
         'plugins': {'frit.core.formats': {'nintendo_wii': {'wii_common_key': '00112233445566778899aabbccddeeff'}}},  # pragma: allowlist secret
     }
@@ -140,6 +142,7 @@ def test_dump_options(name: str, load: Callable[[str], object], config_home: Pat
         'exclude-formats': NO_EXCLUDES,
         'limits': DEFAULT_LIMITS_DUMP,
         'hashes': DEFAULT_HASHES_DUMP,
+        'verify-container-hashes': False,
         'cli': {'autopatch': True, 'units': 'kB'},
         'plugins': {},
     }
@@ -200,6 +203,7 @@ def test_dump_standalone(name: str, load: Callable[[str], object]) -> None:
         'exclude-formats': NO_EXCLUDES,
         'limits': DEFAULT_LIMITS_DUMP,
         'hashes': DEFAULT_HASHES_DUMP,
+        'verify-container-hashes': False,
         'cli': {'autopatch': True, 'units': 'iec'},
         'plugins': {},
     }

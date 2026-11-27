@@ -29,7 +29,7 @@ lazy from ..registry import FORMAT_REGISTRY
 lazy from ..util import has_extension, stream_lock
 
 if TYPE_CHECKING:
-    from .hash import ContainerHash
+    from .hash import ContainerHash, RecordedDigest
     from ..file.patch import Patch
     from ..types.file import ROBinary
 
@@ -615,12 +615,39 @@ class ROM(
         return {view.name: view.data for view in self.match_views if view.role is ROMViewRole.STORED}
 
     @property
+    def _stores_whole_hash_data(self: Self) -> bool:
+        '''Whether the data stored at the path of this ROM, once its containers are decoded, is exactly its whole hash data.
+
+           The default implementation returns False. Formats that return
+           True let the standard digests of the ROM be taken from the
+           digests recorded by the container that stores it.'''
+        return False
+
+    @property
+    def _whole_storage_digests(self: Self) -> Mapping[str, RecordedDigest]:
+        '''The unverified digests that the container of this ROM records for its whole hash data.
+
+           The keys are the names the digests have in the container
+           property of Hashes. This is empty unless the ROM consists of a
+           single file and _stores_whole_hash_data is True.'''
+        if self.META.multi_file or not self._stores_whole_hash_data:
+            return {}
+        node = get_node(self.path, skip_container_formats=self.skip_container_formats)
+        if isinstance(node, ArchiveMemberFile):
+            return {f'{node.member_path}:{name}': digest for name, digest in node.archive.member_digests(node.member_path).items()}
+        return {}
+
+    @property
     def _hash_container(self: Self) -> Mapping[str, ContainerHash]:
-        '''The recorded and verified storage checksums for this ROM.'''
+        '''The recorded and verified storage checksums for this ROM.
+
+           Digests in _whole_storage_digests are left out, as Hashes
+           reports them itself.'''
         result: dict[str, ContainerHash] = {}
+        stored = self._whole_storage_digests
         for path in self._storage_hash_paths:
             node = get_node(path, skip_container_formats=self.skip_container_formats)
-            if isinstance(node, ArchiveMemberFile):
+            if isinstance(node, ArchiveMemberFile) and not stored:
                 result.update(
                     (f'{node.member_path}:{name}', digest)
                     for name, digest in node.archive.member_hashes(node.member_path).items()

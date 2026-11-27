@@ -24,7 +24,7 @@ lazy from frit.core.file import set_change_check_interval
 lazy from frit.core.file.container import REGISTRY as CONTAINER_REGISTRY
 lazy from frit.core.file.patch import REGISTRY as PATCH_REGISTRY
 lazy from frit.core.registry import FORMAT_REGISTRY
-lazy from frit.core.rom.hash import apply_hash_selection
+lazy from frit.core.rom.hash import apply_hash_selection, set_verify_recorded_hashes
 lazy from frit.core.threads import set_max_threads
 lazy from mcp.server.mcpserver.exceptions import ToolError
 
@@ -208,6 +208,7 @@ class ToolState:
     def __apply(self: Self, config: Config) -> None:
         set_max_threads(config.concurrency.reader_threads)
         set_change_check_interval(config.cache.file_check_seconds)
+        set_verify_recorded_hashes(config.verify_container_hashes)
         self.__config = config
         self.__dats_done = Event()
         self.__dats_done.set()

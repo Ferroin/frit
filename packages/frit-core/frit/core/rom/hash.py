@@ -653,12 +653,57 @@ def _hash_stream(stream: ROBinary, digests: Collection[FullHash], *, size: int |
             stream.seek(position)
 
 
+#: Whether digests recorded by containers are verified against the data they describe, as set by
+#: set_verify_recorded_hashes().
+_VERIFY_RECORDED = False
+
+
+def set_verify_recorded_hashes(enabled: bool) -> None:
+    '''Set whether digests recorded by containers are verified against the data they describe.
+
+       When this is False, the default, a standard digest of a ROM whose
+       whole byte stream is stored as is in a container that records that
+       digest, such as the CRC32 of a ZIP member, is taken from the
+       container without reading the data, and the matching container
+       checksum is reported with a `valid` of None. When it is True, the
+       digest is computed from the data, in the same pass as the other
+       digests of the ROM, and the container checksum is verified against
+       it. Hashes that were already computed keep their values.'''
+    global _VERIFY_RECORDED
+
+    _VERIFY_RECORDED = bool(enabled)
+
+
+def get_verify_recorded_hashes() -> bool:
+    '''Return whether digests recorded by containers are verified, as set by set_verify_recorded_hashes().'''
+    return _VERIFY_RECORDED
+
+
 @dataclass(frozen=True, kw_only=True, slots=True)
-class ContainerHash:
-    '''A recorded digest, its algorithm, and whether it matches the stored data.'''
+class RecordedDigest:
+    '''A digest recorded by a container for data it stores, which has not been verified against that data.
+
+       `type` is the name of the standard digest, a key of HASH_SELECTORS,
+       and `value` is its value, formatted as the standard digest is.'''
     type: str
     value: str
-    valid: bool
+
+
+@dataclass(frozen=True, kw_only=True, slots=True)
+class ContainerHash:
+    '''A recorded digest, its algorithm, and whether it matches the stored data.
+
+       `valid` is None if the digest was trusted without being verified,
+       as described for set_verify_recorded_hashes().'''
+    type: str
+    value: str
+    valid: bool | None
+
+
+@dataclass(frozen=True, kw_only=True, slots=True)
+class _RecordedValue:
+    '''A standard digest of a ROM taken from a RecordedDigest instead of being computed.'''
+    value: str
 
 
 class Hashes(ObjectInfo, Mapping[str, str | None]):
@@ -679,6 +724,8 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
        track that is the whole disc reports those digests instead of
        computing its own. CHD container
        checksums can be verified from the same logical reads as the tracks.
+       Standard digests that a container records for the whole byte stream
+       are reused as described for set_verify_recorded_hashes().
 
        The components and container properties hold the additional
        digest mappings. They are included in serialized metadata.
@@ -699,6 +746,7 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
         '__factories',
         '__in_progress',
         '__lock',
+        '__recorded',
         '__rom',
     )
 
@@ -709,7 +757,8 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
         self.__components: dict[str, dict[str, str]] = {}
         self.__container: frozendict[str, ContainerHash] | None = None
         self.__legacy: dict[str, str] = {}
-        self.__computed: dict[str, ROMHash | None] = {}
+        self.__computed: dict[str, ROMHash | _RecordedValue | None] = {}
+        self.__recorded: frozendict[str, RecordedDigest] | None = None
         self.__in_progress: set[str] = set()
         self.__lock = RLock()
         self.__factories = frozendict({
@@ -762,7 +811,19 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
             case _:
                 raise RuntimeError(f'Invalid type for the {key} hash: {type(hash_obj)}')
 
+    def __recorded_digests(self: Self) -> frozendict[str, RecordedDigest]:
+        if self.__recorded is None:
+            self.__recorded = frozendict(self.__rom._whole_storage_digests)
+        return self.__recorded
+
     def __compute_full(self: Self, key: str) -> None:
+        if not _VERIFY_RECORDED:
+            for recorded in self.__recorded_digests().values():
+                if recorded.type in _DIGESTS and recorded.type in self.__factories:
+                    self.__computed.setdefault(recorded.type, _RecordedValue(value=recorded.value))
+            if key in self.__computed:
+                return
+
         whole = self.__rom._whole_hash_data
         legacy = self.__rom._hash_data
         standard = key in _DIGESTS
@@ -902,11 +963,21 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
     def container(self: Self) -> frozendict[str, ContainerHash]:
         '''Map storage checksum names to their recorded values and verification results.
 
-           CHD verification shares its logical scan with the selected disc digests.
+           CHD verification shares its logical scan with the selected disc
+           digests. Digests that a container records for the whole byte
+           stream of the ROM are trusted or verified against the standard
+           digests of the ROM, as set by set_verify_recorded_hashes().
         '''
         with self.__lock:
             if self.__container is None:
                 result = dict(self.__rom._hash_container)
+                verify = _VERIFY_RECORDED
+                for name, digest in self.__recorded_digests().items():
+                    if verify and isinstance(self.__computed.get(digest.type), _RecordedValue):
+                        # A value trusted before verification was enabled is not evidence of validity.
+                        del self.__computed[digest.type]
+                    valid = self[digest.type] == digest.value if verify else None
+                    result[name] = ContainerHash(type=digest.type, value=digest.value, valid=valid)
                 if isinstance(self.__rom, OpticalROM):
                     chds = self.__rom._hash_chds
                     if any(chd not in self.__chd_container and chd._recorded_hash_values for chd in chds):
