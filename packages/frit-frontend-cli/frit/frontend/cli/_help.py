@@ -1,108 +1,72 @@
 # Copyright (c) 2023-2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Class used to create help commands for frit command groups.'''
+'''The top-level help command of the frit CLI.'''
 
-from dataclasses import dataclass
-from typing import TYPE_CHECKING, Self, cast
+from typing import TYPE_CHECKING, Self
 
 import rich_click as click
 
 lazy from .util import ExitStatus
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
-
-    from ._group import Group
+    from collections.abc import Sequence
 
 
-@dataclass(kw_only=True, frozen=True, slots=True)
-class HelpTopic:
-    '''Class representing a supplementary help topic.'''
-    name: str
-    description: str
-    help_text: str
+def hide_help_option(command: click.Command, ctx: click.Context) -> None:
+    '''Hide the help option of `command` from its help output.
 
+       The option still works when it is given on the command line.'''
+    option = command.get_help_option(ctx)
 
-def _print_topics(ctx: click.Context, group: Group, topics: Iterable[HelpTopic]) -> None:
-    '''Print out the topics for a help command.'''
-    cmds = frozendict({n: cast(click.Command, group.get_command(ctx, n)) for n in group.list_commands(ctx) if group.get_command(ctx, n) is not None})
-    cmds_width = max(tuple(map(lambda x: len(x), cmds))) + 2
-
-    click.echo('')
-    click.echo('Recognized subcommands:')
-    for name, cmd in cmds.items():
-        output = f'{name}{" " * (cmds_width - len(name) - 2)}  {cmd.get_short_help_str()}'
-        click.echo(click.wrap_text(output, initial_indent='  ', subsequent_indent=(' ' * (cmds_width + 2))))
-
-    topics = tuple(topics)
-
-    if topics:
-        topics_width = max(tuple(map(lambda x: len(x.name), topics))) + 2
-
-        click.echo('')
-        click.echo('Additional help topics:')
-        for topic in topics:
-            output = f'{topic.name}{" " * (topics_width - len(topic.name) - 2)}  {topic.description}'
-            click.echo(click.wrap_text(output, initial_indent='  ', subsequent_indent=(' ' * (topics_width + 2))))
+    if option is not None:
+        option.hidden = True
 
 
 class HelpCommand(click.RichCommand):
-    '''Class used for constructing help commands for frit command groups.
+    '''The `help` command, which prints the help for the command named by its arguments.
 
-       This handles creation of the actual command callback, as well
-       as collation of the list of commands in the group, handling of
-       secondary topics, and even setup of arguments.'''
+       `frit help X Y` prints the same help as `frit X Y --help`, and `frit help` prints the help for `frit` itself.'''
     __slots__ = ()
 
-    def __init__(
-            self: Self,
-            group: Group,
-            topics: Iterable[HelpTopic],
-            ) -> None:
-        topic_map = frozendict({t.name: t for t in topics})
-
+    def __init__(self: Self) -> None:
         @click.pass_context
-        def cb(ctx: click.Context, topic: str | None) -> None:
-            match topic:
-                case '' | None:
-                    # The group's own context yields the group's command path; the help context would repeat the group name.
-                    group_ctx = ctx.parent if ctx.parent is not None else group.context_class(group, info_name=group.name)
-                    click.echo(group.get_help(group_ctx))
-                    ctx.exit(ExitStatus.SUCCESS)
-                case t if t in topic_map:
-                    click.echo(topic_map[t].help_text)
-                    ctx.exit(ExitStatus.SUCCESS)
-                case t:
-                    subcmd = group.get_command(ctx, topic)
+        def cb(ctx: click.Context, command: Sequence[str]) -> None:
+            # The root context yields the root command path; the help context would add `help` to it.
+            target_ctx = ctx.find_root()
+            target = target_ctx.command
 
-                    if subcmd is None:
-                        click.echo(f'{topic} is not a recognized help topic.')
-                        _print_topics(ctx, group, topics)
-                        ctx.exit(ExitStatus.BAD_ARGUMENTS)
-                    else:
-                        with subcmd.context_class(subcmd, info_name=topic, parent=ctx.parent, **subcmd.context_settings) as subctx:
-                            click.echo(subctx.get_help())
-                        if t == 'help':
-                            _print_topics(ctx, group, topics)
-                        ctx.exit(ExitStatus.SUCCESS)
+            for name in command:
+                if not isinstance(target, click.Group):
+                    raise click.UsageError(f'{target_ctx.command_path} has no subcommand {name!r}.', ctx=ctx)
+
+                subcommand = target.get_command(target_ctx, name)
+
+                if subcommand is None:
+                    raise click.UsageError(f'No such command {name!r}.', ctx=ctx)
+
+                target_ctx = subcommand.context_class(subcommand, info_name=name, parent=target_ctx, **subcommand.context_settings)
+                target = subcommand
+
+            hide_help_option(target, target_ctx)
+            click.echo(target_ctx.get_help())
+            ctx.exit(ExitStatus.SUCCESS)
 
         super().__init__(
             name='help',
-            help=f'''
-            Print help for the {group.name} command.
+            help='''
+            Print help for a command.
 
-            Without any arguments, prints the high-level help for the command itself.
-
-            With an argument, prints help about that specific subcommand or topic.
-            '''.lstrip().rstrip(),
+            Without any arguments, prints the help for frit itself. With arguments, prints the help for the command they
+            name, so `frit help rom info` prints the same help as `frit rom info --help`.
+            '''.strip(),
+            short_help='Print help for a command.',
             callback=cb,
             params=[
                 click.Argument(
-                    param_decls=('topic',),
-                    metavar='TOPIC',
-                    default='',
-                    required=False,
+                    param_decls=('command',),
+                    metavar='[COMMAND]...',
+                    nargs=-1,
                 ),
             ],
         )

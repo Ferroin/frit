@@ -67,7 +67,7 @@ def test_list_commands() -> None:
         lazy_commands={'zeta': 'module.zeta', 'alpha': 'module.alpha'},
     )
     with click.Context(group) as ctx:
-        assert group.list_commands(ctx) == ['eager', 'help', 'alpha', 'zeta']
+        assert group.list_commands(ctx) == ['eager', 'alpha', 'zeta']
     assert group.lazy_commands == {'zeta': 'module.zeta', 'alpha': 'module.alpha'}
 
 

@@ -72,8 +72,8 @@ def test_no_logging(arguments: tuple[str, ...], configs: list[object]) -> None:
 
 
 @pytest.mark.parametrize('arguments', (
-    ('version',), ('--help',), ('help',), ('rom', 'help', 'fs'), ('rom', 'fs', 'help', 'cat'),
-    ('rom', 'format', '--help'), ('rom', 'info', '--help'), ('rom', '--', 'fs', 'help'),
+    ('version',), (), ('--help',), ('help',), ('help', 'rom', 'fs'), ('help', 'rom', 'fs', 'cat'),
+    ('rom', 'format', '--help'), ('rom', 'info', '--help'), ('rom', '--', 'fs', '--help'),
 ))
 def test_status_excluded(arguments: tuple[str, ...], monkeypatch: pytest.MonkeyPatch) -> None:
     '''Version and help invocations MUST produce no status output even on a terminal.'''
@@ -207,10 +207,10 @@ def test_logging_other_errors(monkeypatch: pytest.MonkeyPatch) -> None:
     assert isinstance(result.exception, ValueError)
 
 
-@pytest.mark.parametrize('help_arg', ('help', '--help'))
-def test_lazy_commands(help_arg: str) -> None:
+@pytest.mark.parametrize('arguments', ((), ('help',), ('--help',)))
+def test_lazy_commands(arguments: tuple[str, ...]) -> None:
     '''The top-level group MUST list its commands.'''
-    result = CliRunner().invoke(CLI, (help_arg,))
+    result = CliRunner().invoke(CLI, arguments)
     assert result.exit_code == 0, result.output
     for name in ('config', 'container', 'help', 'mcp', 'patch', 'plugins', 'rom', 'version'):
         assert f'\n│ {name} ' in result.output
@@ -355,7 +355,7 @@ def test_config_file_invalid(content: str, config_home: Path, tmp_path: Path) ->
 
 
 @pytest.mark.parametrize('arguments', (
-    ('version',), ('help',), ('--help',), ('rom', '--help'), ('rom', 'help', 'info'), ('rom', 'info', '--help'),
+    ('version',), (), ('help',), ('--help',), ('rom', '--help'), ('help', 'rom', 'info'), ('rom', 'info', '--help'),
     ('rom', '--', 'info', '--help'), ('config', 'setup', '--help'),
 ))
 def test_config_not_loaded(arguments: tuple[str, ...], configs: list[object], config_home: Path) -> None:

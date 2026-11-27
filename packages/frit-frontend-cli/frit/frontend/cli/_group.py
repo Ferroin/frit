@@ -10,10 +10,10 @@ lazy import importlib
 
 import rich_click as click
 
-lazy from ._help import HelpCommand, HelpTopic
+lazy from ._help import hide_help_option
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Mapping, Sequence
+    from collections.abc import Callable, Mapping, Sequence
 
 
 P = ParamSpec('P')
@@ -23,8 +23,8 @@ T = TypeVar('T')
 class Group(click.RichGroup):
     '''Base class used for all command groups in frit.
 
-       This extends the rich-click RichGroup by adding a help command automatically
-       and handling lazy loading of commands.'''
+       This extends the rich-click RichGroup by handling lazy loading of commands, and by hiding the `--help` option
+       of the group and its commands from their help output while keeping it usable.'''
     __slots__ = ('__lazy_commands',)
 
     def __init__(
@@ -34,7 +34,6 @@ class Group(click.RichGroup):
             callback: Callable[Concatenate[click.Context, P], T],
             commands: Sequence[click.Command] = (),
             lazy_commands: Mapping[str, str] = frozendict(),
-            help_topics: Iterable[HelpTopic] = (),
             doc_name: str | None = None,
             short_help: str | None = None,
             epilog: str | None = None,
@@ -71,21 +70,23 @@ class Group(click.RichGroup):
 
         self.name = name
 
-        self.add_command(HelpCommand(
-            group=self,
-            topics=tuple(help_topics),
-        ))
-
     def list_commands(self: Self, ctx: click.Context) -> list[str]:
         base = super().list_commands(ctx)
         lazy = sorted(self.__lazy_commands.keys())
         return base + lazy
 
-    def get_command(self: Self, ctx: click.Context, name: str) -> click.Command | None:
-        if name in self.__lazy_commands:
-            return self._lazy_load(name)
+    def parse_args(self: Self, ctx: click.Context, args: list[str]) -> list[str]:
+        # The help option is processed while parsing, so it is hidden before then.
+        hide_help_option(self, ctx)
+        return super().parse_args(ctx, args)
 
-        return super().get_command(ctx, name)
+    def get_command(self: Self, ctx: click.Context, name: str) -> click.Command | None:
+        command = self._lazy_load(name) if name in self.__lazy_commands else super().get_command(ctx, name)
+
+        if command is not None:
+            hide_help_option(command, ctx)
+
+        return command
 
     @property
     def lazy_commands(self: Self) -> Mapping[str, str]:

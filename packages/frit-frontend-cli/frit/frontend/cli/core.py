@@ -23,6 +23,7 @@ lazy from frit.core.file import set_change_check_interval
 lazy from frit.core.threads import set_max_threads
 
 from ._group import Group
+from ._help import HelpCommand
 from .util import CONFIG_FILE_KEY, CONFIG_KEY, OUTPUT_FORMAT_KEY, OutputFormat, processing_status
 
 if TYPE_CHECKING:
@@ -43,6 +44,8 @@ class _RootGroup(Group):
     __slots__ = ()
 
     def parse_args(self: Self, ctx: click.Context, args: list[str]) -> list[str]:
+        # Running frit without any arguments runs the help command.
+        args = args or ['help']
         if isinstance(ctx, click.RichContext) and (sys.stdout is None or not sys.stdout.isatty() or os.environ.get('NO_COLOR')):
             ctx.help_config = replace(ctx.help_config, color_system=None)
         if args and args[0] == _MCP_COMMAND and _MCP_COMMAND in self.lazy_commands:
@@ -300,3 +303,4 @@ CLI: Final = _RootGroup(
         ),
     ),
 )
+CLI.add_command(HelpCommand())
