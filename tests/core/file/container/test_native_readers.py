@@ -189,3 +189,86 @@ def test_without_native() -> None:
         'assert "7z-py7zr" in CONTAINER_REGISTRY.formats',
     ), capture_output=True, text=True, check=False, timeout=15)
     assert result.returncode == 0, result.stderr
+
+
+def _arj_volume(number: int, *, continues: bool, parts: tuple[tuple[bytes, bytes, int, int], ...]) -> bytes:
+    # The main header's volume flag and local header's continuation flags are
+    # documented in Robert Jung's ARJ Technical Information (see _arj).
+    def header(fields: bytes, name: bytes) -> bytes:
+        basic = fields + name + b'\0\0'
+        return pack('<HH', 0xea60, len(basic)) + basic + pack('<IH', zlib.crc32(basic), 0)
+
+    main = pack('<8B4I3H', 30, 3, 1, 0, 4 if continues else 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0)
+    name = b'archive.arj' if not number else f'archive.a{number:02d}'.encode()
+    archive = header(main, name)
+    for name, data, flags, offset in parts:
+        extra = pack('<I', offset) if flags & 8 else b''
+        local = pack('<8B4I3H', 30 + len(extra), 3, 1, 0, flags, 0, 0, 0, 0, len(data), len(data), zlib.crc32(data), 0, 0, 0)
+        archive += header(local + extra, name) + data
+    return archive + pack('<HH', 0xea60, 0)
+
+
+@requires_native('7z')
+@pytest.mark.parametrize('extensions', (('.arj', '.a01', '.A02'), ('.000', '.001', '.002')))
+def test_split_arj(tmp_path: Path, extensions: tuple[str, str, str]) -> None:
+    first, middle, last = (tmp_path / f'archive{extension}' for extension in extensions)
+    chunks = (_SECOND[:83], _SECOND[83:192], _SECOND[192:])
+    first.write_bytes(_arj_volume(0, continues=True, parts=((b'first.bin', _FIRST, 0, 0), (b'split.bin', chunks[0], 4, 0))))
+    middle.write_bytes(_arj_volume(1, continues=True, parts=((b'split.bin', chunks[1], 12, 83),)))
+    last.write_bytes(_arj_volume(2, continues=False, parts=((b'split.bin', chunks[2], 8, 192), (b'last.bin', _FIRST, 0, 0))))
+    archive = get_node(first)
+    assert isinstance(archive, Archive)
+    assert archive.members == ('first.bin', 'split.bin', 'last.bin')
+    assert _read(archive, 'split.bin') == _SECOND
+    assert archive.read_member_prefixes(('last.bin', 'split.bin'), 100) == {'split.bin': _SECOND[:100], 'last.bin': _FIRST}
+    checksum = archive.member_hashes('split.bin')['crc32']
+    assert checksum.valid
+    assert checksum.value == f'{zlib.crc32(_SECOND):08x}'
+    middle.unlink()
+    assert not type(archive).check_structure(first)
+    with pytest.raises(FileNotFoundError):
+        type(archive)(first)
+
+
+def _cab_volume(index: int, compressed: bytes, unpacked_size: int, link: bytes) -> bytes:
+    # MS-CAB serializes the previous or next cabinet and disk names after CFHEADER.
+    # A split CFDATA block reports zero uncompressed bytes until its last piece.
+    folder_index = 0xfffd if index else 0xfffe
+    entry = pack('<IIHHHH', len(_SECOND), 0, folder_index, 0x0021, 0, 0) + b'split.bin\0'
+    block = pack('<IHH', 0, len(compressed), unpacked_size) + compressed
+    files_start = 36 + len(link) + 8
+    data_start = files_start + len(entry)
+    flags = 1 if index else 2
+    header = pack('<4s5IBB5H', b'MSCF', 0, data_start + len(block), 0, files_start, 0, 3, 1, 1, 1, flags, 53, index)
+    return header + link + pack('<IHH', data_start, 1, 1) + entry + block
+
+
+@requires_native('7z')
+def test_split_cab(tmp_path: Path) -> None:
+    first = tmp_path / 'disk1.cab'
+    last = tmp_path / 'disk2.CAB'
+    compressed = b'CK' + zlib.compress(_SECOND, wbits=-15)
+    first.write_bytes(_cab_volume(0, compressed[:8], 0, b'disk2.cab\0disk 2\0'))
+    last.write_bytes(_cab_volume(1, compressed[8:], len(_SECOND), b'disk1.cab\0disk 1\0'))
+
+    for path in (first, last):
+        archive = get_node(path)
+        assert isinstance(archive, Archive)
+        assert archive.members == ('split.bin',)
+        assert _read(archive, 'split.bin') == _SECOND
+
+    last.unlink()
+    archive_type = CONTAINER_REGISTRY['microsoft-cab']
+    assert not archive_type.check_structure(first)
+    with pytest.raises(OSError, match='Missing or invalid cabinet volume'):
+        archive_type(first)
+
+
+@requires_native('7z')
+def test_cab_volume_path_is_local(tmp_path: Path) -> None:
+    first = tmp_path / 'disk1.cab'
+    first.write_bytes(_cab_volume(0, b'CK', 0, b'../disk2.cab\0disk 2\0'))
+    archive_type = CONTAINER_REGISTRY['microsoft-cab']
+    assert not archive_type.check_structure(first)
+    with pytest.raises(OSError, match='Invalid cabinet volume name'):
+        archive_type(first)

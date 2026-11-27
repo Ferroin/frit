@@ -15,9 +15,11 @@ extern "C" {
 typedef struct {
     void *context;
     int (*read)(void *, uint32_t, void *, uint32_t, uint32_t *);
-    int (*seek)(void *, int64_t, unsigned, uint64_t *);
+    int (*seek)(void *, uint32_t, int64_t, unsigned, uint64_t *);
     int (*write)(void *, uint32_t, const void *, uint32_t);
     int (*truncate)(void *, uint64_t);
+    const char *volume_name;
+    int (*open_volume)(void *, const char *, uint32_t *);
 } frit_native_seven_zip_io;
 
 typedef struct {

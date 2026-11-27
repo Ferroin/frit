@@ -147,7 +147,7 @@ def test_rar_delegation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
     constructor = Mock(return_value=backend)
     monkeypatch.setattr(rarfile, 'RarFile', constructor)
     archive = module.RAR(path)
-    constructor.assert_called_once_with(path, mode='r')
+    constructor.assert_called_once_with(path, mode='r', errors='strict')
     assert archive.members == ('member',)
     with archive.open_member('member') as member:
         assert member.read() == b'contents'
@@ -180,3 +180,38 @@ def test_rars_precedence_and_member_streams(tmp_path: Path, monkeypatch: pytest.
         assert directory.read() == b''
     with open_file(path / 'nested' / 'member.txt') as member:
         assert member.file.read() == b'contents'
+
+
+def test_split_rar(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from random import Random
+
+    import rars
+
+    from frit.core.file.container.rar import RarsRAR
+    from frit.core.file.node import get_node
+
+    payload = Random(0).randbytes(4_096)
+    builder = rars.RarBuilder(level=0, volume_size=1_024)
+    builder.add_bytes(payload, 'spanning.bin')
+    builder.add_bytes(b'later', 'later.bin')
+    paths = builder.write(tmp_path / 'set.rar')
+
+    archive = get_node(paths[0])
+    assert isinstance(archive, RarsRAR)
+    assert archive.members == ('spanning.bin', 'later.bin')
+    with archive.open_member('spanning.bin') as source:
+        assert source.read() == payload
+    with pytest.raises(rars.VolumeOrderError):
+        RarsRAR(paths[1])
+
+    # Stored members can be read by rarfile directly without an external tool.
+    fallback = load_backend(monkeypatch)
+    archive = fallback.RAR(paths[0])
+    assert archive.members == ('spanning.bin', 'later.bin')
+    with archive.open_member('spanning.bin') as source:
+        assert source.read() == payload
+    paths[1].unlink()
+    with pytest.raises(rars.MissingVolume):
+        RarsRAR(paths[0])
+    with pytest.raises(rarfile.BadRarFile, match='Cannot open next volume'):
+        fallback.RAR(paths[0])

@@ -6,13 +6,14 @@
 from typing import TYPE_CHECKING, cast
 lazy import zlib
 
-lazy from zipfile import ZipFile
+lazy from struct import pack, pack_into, unpack_from
+lazy from zipfile import BadZipFile, ZipFile
 
 import pytest
 
 from tests.helpers import requires_native
 lazy from frit.core.file.container.zip import Zip
-lazy from frit.core.file.node import File
+lazy from frit.core.file.node import File, get_node
 lazy from frit.core.rom.hash import RecordedDigest
 
 if TYPE_CHECKING:
@@ -241,3 +242,68 @@ def test_member_digests(tmp_path: Path) -> None:
     checksum = f'{zlib.crc32(b"contents"):08x}'
     assert archive.member_digests('game.bin') == {'crc32': RecordedDigest(type='crc32', value=checksum)}
     assert archive.member_digests('game.bin').keys() == archive.member_hashes('game.bin').keys()
+
+
+@pytest.mark.parametrize('zip64', (False, True))
+def test_split_zip(tmp_path: Path, zip64: bool) -> None:
+    # Build per-disk offsets and end records per PKWARE APPNOTE sections 4.3 and 8.
+    # https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT
+    payload = bytes(range(256))
+    path = tmp_path / 'set.zip'
+    with ZipFile(path, 'w') as archive:
+        archive.writestr('first.bin', payload)
+        archive.writestr('second.bin', b'second')
+    data = path.read_bytes()
+    directory = data.index(b'PK\x01\x02')
+    end = data.index(b'PK\x05\x06', directory)
+    boundary = data.index(b'PK\x03\x04', 4) - 32
+    # The first member's data cross the boundary. The second local header and
+    # the directory start on disk 1, with offsets relative to that disk.
+    first_cd = bytearray(data[directory:end])
+    second_cd = first_cd.index(b'PK\x01\x02', 4)
+    pack_into('<I', first_cd, 42, 4)
+    second_offset, = unpack_from('<I', first_cd, second_cd + 42)
+    pack_into('<H', first_cd, second_cd + 34, 1)
+    pack_into('<I', first_cd, second_cd + 42, second_offset - boundary)
+    if zip64:
+        # The second member specifies its starting disk via its ZIP64 extra.
+        pack_into('<H', first_cd, second_cd + 34, 0xffff)
+        pack_into('<H', first_cd, second_cd + 30, 8)
+        first_cd.extend(pack('<2HI', 1, 4, 1))
+    tail = bytearray()
+    if zip64:
+        tail.extend(pack('<4sQ2H2I4Q', b'PK\x06\x06', 44, 45, 45, 1, 1, 2, 2, len(first_cd), directory - boundary))
+        tail.extend(pack('<4sIQI', b'PK\x06\x07', 1, directory - boundary + len(first_cd), 2))
+    tail.extend(pack('<4s4H2IH', b'PK\x05\x06', 1, 1, 2, 2, len(first_cd), directory - boundary, 0))
+    first = path.with_suffix('.z01')
+    first.write_bytes(b'PK\x07\x08' + data[:boundary])
+    path.write_bytes(data[boundary:directory] + first_cd + tail)
+
+    node = get_node(path)
+    assert isinstance(node, Zip)
+    assert node.members == ('first.bin', 'second.bin')
+    for name, expected in (('first.bin', payload), ('second.bin', b'second')):
+        with node.open_member(name) as source:
+            source.seek(2)
+            assert source.read() == expected[2:]
+        assert node.member_hashes(name)['crc32'].valid
+    first.unlink()
+    assert not Zip.check_structure(path)
+    with pytest.raises(BadZipFile, match='Missing ZIP volume'):
+        Zip(path)
+
+
+def test_numbered_zip(tmp_path: Path) -> None:
+    path = tmp_path / 'set.zip'
+    with ZipFile(path, 'w') as archive:
+        archive.writestr('first.bin', b'first')
+        archive.writestr('second.bin', b'second')
+    data = path.read_bytes()
+    path.unlink()
+    first = tmp_path / 'set.zip.001'
+    first.write_bytes(data[:48])
+    (tmp_path / 'set.zip.002').write_bytes(data[48:])
+    node = get_node(first)
+    assert isinstance(node, Zip)
+    with node.open_member('second.bin') as source:
+        assert source.read() == b'second'

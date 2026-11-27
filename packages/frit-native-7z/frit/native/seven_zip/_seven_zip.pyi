@@ -4,9 +4,10 @@
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from _typeshed import SupportsRead, SupportsWrite
-    from collections.abc import Iterable, Mapping
+    from collections.abc import Callable, Iterable, Mapping
     from typing import IO, Literal, Protocol, Self
+
+    from _typeshed import SupportsRead, SupportsWrite
 
     from ._metadata import Member, WriteMember
 
@@ -20,9 +21,13 @@ if TYPE_CHECKING:
 class ArchiveError(OSError): ...
 class ChecksumError(ArchiveError): ...
 
-def members(source: _Source, /, *, password: str | None = ..., archive_type: _ArchiveType = ...) -> tuple[Member, ...]: ...
+def members(
+    source: _Source, /, *, password: str | None = ..., archive_type: _ArchiveType = ...,
+    volume_name: str = ..., open_volume: Callable[[str], _Source] | None = ...,
+) -> tuple[Member, ...]: ...
 def extract(
     source: _Source, targets: Mapping[int, SupportsWrite[bytes]], /, *, password: str | None = ..., archive_type: _ArchiveType = ...,
+    volume_name: str = ..., open_volume: Callable[[str], _Source] | None = ...,
 ) -> None: ...
 def write(
     target: IO[bytes], entries: Iterable[WriteMember], /, *, properties: Mapping[str, str | int | bool | None] | None = ...,

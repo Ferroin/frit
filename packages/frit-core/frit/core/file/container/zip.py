@@ -26,6 +26,8 @@ lazy from threading import RLock
 from ..node import CreateFlag, WritableArchive
 from ...types.format import PRIORITY_DIRECTORY
 lazy from ._torrentzip import RVZSTD, TORRENTZIP, TorrentZipWriter, available as deterministic_available
+lazy from ._volumes import VolumeFile
+lazy from ._zip_volumes import open_volumes, rebase_members
 lazy from ..sequential import SpooledSequentialFile
 lazy from ...rom.hash import CRC32, ContainerHash, RecordedDigest, update_hashes
 lazy from ...util import copy_file_data
@@ -43,9 +45,11 @@ class _LockedZipFile(zipfile.ZipFile):
     '''ZipFile subclass that serializes _fileRefCnt updates across open(), close(), and _fpclose().'''
     __slots__ = ('__ref_lock',)
 
-    def __init__(self: Self, file: Path) -> None:
+    def __init__(self: Self, file: Path | VolumeFile, *, rebase: bool = False) -> None:
         self.__ref_lock = RLock()
         super().__init__(file, mode='r')
+        if rebase and isinstance(file, VolumeFile):
+            rebase_members(file, self.infolist(), getattr(self, 'start_dir'))
 
     def open(
         self: Self,
@@ -65,6 +69,8 @@ class _LockedZipFile(zipfile.ZipFile):
     def _fpclose(self: Self, fp: IO[bytes]) -> None:
         with self.__ref_lock:
             cast('Callable[[zipfile.ZipFile, IO[bytes]], None]', getattr(zipfile.ZipFile, '_fpclose'))(self, fp)
+            if isinstance(fp, VolumeFile) and getattr(self, '_fileRefCnt') == 0:
+                fp.close()
 
 
 class Zip(
@@ -73,6 +79,7 @@ class Zip(
     id='zip',
     file_extensions=frozenset({
         '.zip',
+        '.zip.001',
     }),
     priority=PRIORITY_DIRECTORY,
     create_flags=frozendict({
@@ -101,7 +108,18 @@ class Zip(
             self.__members = tuple(cast(zipfile.ZipFile, handle).namelist())
 
     def _open_handle(self: Self) -> zipfile.ZipFile:
-        return _LockedZipFile(self.path)
+        return self._reader(self.path)
+
+    @staticmethod
+    def _reader(path: Path) -> zipfile.ZipFile:
+        source = open_volumes(path)
+        if source is None:
+            return _LockedZipFile(path)
+        try:
+            return _LockedZipFile(source, rebase=path.suffix != '.001')
+        except BaseException:
+            source.close()
+            raise
 
     @staticmethod
     def _close_handle(handle: object) -> None:
@@ -190,7 +208,14 @@ class Zip(
 
     @classmethod
     def _structure_match(cls: type[Zip], path: Path) -> bool:
-        return zipfile.is_zipfile(path)
+        try:
+            source = open_volumes(path)
+            if source is None:
+                return zipfile.is_zipfile(path)
+            with source, _LockedZipFile(source, rebase=path.suffix != '.001'):
+                return True
+        except (OSError, zipfile.BadZipFile, NotImplementedError, UnicodeError):
+            return False
 
 
 #: The formats provided by this module.

@@ -79,7 +79,7 @@ class RAR(
             self.__members = tuple(cast(list[str], cast(rarfile.RarFile, handle).namelist()))
 
     def _open_handle(self: Self) -> rarfile.RarFile:
-        return rarfile.RarFile(self.path, mode='r')
+        return rarfile.RarFile(self.path, mode='r', errors='strict')
 
     @staticmethod
     def _close_handle(handle: object) -> None:
@@ -154,7 +154,11 @@ try:
                 })
 
         def _open_handle(self: Self) -> rars.RarFile:
-            return rars.RarFile(self.path)
+            archive = rars.RarFile(self.path)
+            if archive.is_volume and archive.is_first_volume is False:
+                archive.close()
+                raise rars.VolumeOrderError('Open the first RAR volume to read the archive')
+            return archive
 
         @staticmethod
         def _close_handle(handle: object) -> None:

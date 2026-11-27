@@ -26,9 +26,11 @@ cdef extern from '_seven_zip_bridge.h' nogil:
     ctypedef struct frit_native_seven_zip_io:
         void *context
         int (*read)(void *, uint32_t, void *, uint32_t, uint32_t *) noexcept nogil
-        int (*seek)(void *, int64_t, unsigned int, uint64_t *) noexcept nogil
+        int (*seek)(void *, uint32_t, int64_t, unsigned int, uint64_t *) noexcept nogil
         int (*write)(void *, uint32_t, const void *, uint32_t) noexcept nogil
         int (*truncate)(void *, uint64_t) noexcept nogil
+        const char *volume_name
+        int (*open_volume)(void *, const char *, uint32_t *) noexcept nogil
 
     ctypedef struct frit_native_seven_zip_member:
         const char *name
@@ -91,6 +93,8 @@ cdef class _Streams:
     cdef object outputs
     cdef list members
     cdef object error
+    cdef object open_volume
+    cdef bytes volume_name
     cdef frit_native_seven_zip_io io
 
     def __cinit__(self, archive, inputs=None, outputs=None):
@@ -103,6 +107,14 @@ cdef class _Streams:
         self.io.seek = _seek
         self.io.write = _write
         self.io.truncate = _truncate
+
+    cdef void set_volumes(self, str volume_name, object open_volume) except *:
+        if open_volume is not None:
+            self.volume_name = _encode(volume_name)
+            self.open_volume = open_volume
+            self.inputs = []
+            self.io.volume_name = PyBytes_AsString(self.volume_name)
+            self.io.open_volume = _open_volume
 
     cdef void check(self, int result, str operation, str archive_type='7z') except *:
         if self.error is not None:
@@ -134,11 +146,24 @@ cdef int _read(void *context, uint32_t index, void *buffer, uint32_t size, uint3
         return -1
 
 
-cdef int _seek(void *context, int64_t offset, unsigned int whence, uint64_t *position) noexcept with gil:
+cdef int _seek(void *context, uint32_t index, int64_t offset, unsigned int whence, uint64_t *position) noexcept with gil:
     cdef _Streams streams
     streams = <_Streams>context
     try:
-        position[0] = streams.archive.seek(offset, whence)
+        source = streams.archive if index == UINT32_MAX else streams.inputs[index]
+        position[0] = source.seek(offset, whence)
+        return 0
+    except BaseException as error:
+        streams.error = error
+        return -1
+
+
+cdef int _open_volume(void *context, const char *name, uint32_t *index) noexcept with gil:
+    cdef _Streams streams
+    streams = <_Streams>context
+    try:
+        index[0] = <uint32_t>len(streams.inputs)
+        streams.inputs.append(streams.open_volume(name.decode('utf-8')))
         return 0
     except BaseException as error:
         streams.error = error
@@ -214,13 +239,17 @@ cdef uint8_t _format_id(str archive_type) except *:
     raise ValueError(f'Unknown archive type: {archive_type}')
 
 
-def members(source, /, *, password=None, archive_type='7z'):
-    '''List archive items in native order. The seekable source is used exclusively.'''
+def members(source, /, *, password=None, archive_type='7z', volume_name='', open_volume=None):
+    '''List archive items in native order. The seekable source is used exclusively.
+
+       When supplied, open_volume receives sibling names and returns streams
+       that the caller must keep open until this function returns.'''
     cdef uint8_t format_id = _format_id(archive_type)
     cdef bytes secret = None if password is None else _encode(password)
     cdef const char *password_ptr = _optional_string(secret)
     cdef _Streams streams = _Streams(source)
     cdef int result
+    streams.set_volumes(volume_name, open_volume)
     source.seek(0)
     with nogil:
         result = frit_native_seven_zip_list(&streams.io, format_id, password_ptr, _visit)
@@ -228,10 +257,11 @@ def members(source, /, *, password=None, archive_type='7z'):
     return builtins.tuple(streams.members)
 
 
-def extract(source, targets, /, *, password=None, archive_type='7z'):
+def extract(source, targets, /, *, password=None, archive_type='7z', volume_name='', open_volume=None):
     '''Extract selected indices to writable streams and verify each decoded member.
 
        The source and target streams are used exclusively during this call.
+       The caller owns any sibling streams returned by open_volume.
     '''
     cdef uint8_t format_id = _format_id(archive_type)
     cdef bytes secret = None if password is None else _encode(password)
@@ -243,6 +273,7 @@ def extract(source, targets, /, *, password=None, archive_type='7z'):
     cdef int result
     if count == 0:
         return
+    streams.set_volumes(volume_name, open_volume)
     indices = <uint32_t *>calloc(count, sizeof(uint32_t))
     if indices == NULL:
         raise MemoryError

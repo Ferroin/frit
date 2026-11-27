@@ -674,17 +674,17 @@ providing it.
 
 | Format | Detect | Read | Write |
 |:--- |:---:|:---:|:---:|
-| [7-Zip](./container/seven_zip.md#7-zip) | ⚠️ | ⚠️ | ⚠️ |
-| [ARJ](./container/arj.md#arj) | ⚠️ | ⚠️ | ❌ |
+| [7-Zip (including multi-volume)](./container/seven_zip.md#7-zip) | ⚠️ | ⚠️ | ⚠️ |
+| [ARJ (including multi-volume)](./container/arj.md#arj) | ⚠️ | ⚠️ | ❌ |
 | [Bzip2](./container/bzip2.md#bzip2) | ✅ | ✅ | ✅ |
 | [GZip](./container/gzip.md#gzip) | ✅ | ✅ | ✅ |
 | [LHA / LZH, LArc, and PMarc](./container/lha.md#lha--lzh-larc-and-pmarc) | ⚠️ | ⚠️ | ❌ |
-| [Microsoft CAB](./container/cab.md#microsoft-cab) | ⚠️ | ⚠️ | ❌ |
-| [RAR](./container/rar.md#rar) | ⚠️ | ⚠️ | ❌ |
+| [Microsoft CAB (including multi-volume)](./container/cab.md#microsoft-cab) | ⚠️ | ⚠️ | ❌ |
+| [RAR (including multi-volume)](./container/rar.md#rar) | ⚠️ | ⚠️ | ❌ |
 | [TAR](./container/tar.md#tar) | ✅ | ✅ | ❌ |
 | [XAR](./container/xar.md#xar) | ⚠️ | ⚠️ | ❌ |
 | [XZ / LZMA](./container/xz.md#xz--lzma) | ✅ | ✅ | ⚠️ |
-| [ZIP / ZIP64](./container/zip.md#zip--zip64) | ✅ | ✅ | ⚠️ |
+| [ZIP / ZIP64 (including multi-volume)](./container/zip.md#zip--zip64) | ✅ | ✅ | ⚠️ |
 | [Zstd](./container/zstd.md#zstd) | ✅ | ✅ | ✅ |
 
 ## Patch Formats

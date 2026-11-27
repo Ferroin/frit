@@ -71,11 +71,11 @@ Z7_COM7F_IMF(Input::Read(void *data, UInt32 size, UInt32 *processed))
 
 Z7_COM7F_IMF(Input::Seek(Int64 offset, UInt32 whence, UInt64 *position))
 {
-    if (index_ != archive_index) {
+    if (index_ != archive_index && !io_.open_volume) {
         return E_NOTIMPL;
     }
     uint64_t result = 0;
-    if (io_.seek(io_.context, offset, whence, &result) != 0) {
+    if (io_.seek(io_.context, index_, offset, whence, &result) != 0) {
         return E_ABORT;
     }
     if (position) {
@@ -113,7 +113,7 @@ Z7_COM7F_IMF(Output::Seek(Int64 offset, UInt32 whence, UInt64 *position))
         return E_NOTIMPL;
     }
     uint64_t result = 0;
-    if (io_.seek(io_.context, offset, whence, &result) != 0) {
+    if (io_.seek(io_.context, index_, offset, whence, &result) != 0) {
         return E_ABORT;
     }
     if (position) {
@@ -142,14 +142,17 @@ HRESULT password_bstr(const char *password, BSTR *value)
     return StringToBstr(wide, value);
 }
 
-class OpenCallback final : public IArchiveOpenCallback, public ICryptoGetTextPassword, public CMyUnknownImp
+class OpenCallback final : public IArchiveOpenCallback, public ICryptoGetTextPassword, public IArchiveOpenVolumeCallback, public CMyUnknownImp
 {
-    Z7_IFACES_IMP_UNK_2(IArchiveOpenCallback, ICryptoGetTextPassword)
+    Z7_IFACES_IMP_UNK_3(IArchiveOpenCallback, ICryptoGetTextPassword, IArchiveOpenVolumeCallback)
 
+    const frit_native_seven_zip_io &io_;
     const char *password_;
 
   public:
-    explicit OpenCallback(const char *password) : password_(password)
+    UInt32 streams_opened = 1;
+
+    OpenCallback(const frit_native_seven_zip_io &io, const char *password) : io_(io), password_(password)
     {
     }
 };
@@ -168,6 +171,42 @@ Z7_COM7F_IMF(OpenCallback::CryptoGetTextPassword(BSTR *value))
 {
     COM_TRY_BEGIN
     return password_bstr(password_, value);
+    COM_TRY_END
+}
+
+Z7_COM7F_IMF(OpenCallback::GetProperty(PROPID property, PROPVARIANT *value))
+{
+    COM_TRY_BEGIN
+    CPropVariant result;
+    if (property == kpidName && io_.volume_name) {
+        UString name;
+        if (!ConvertUTF8ToUnicode(AString(io_.volume_name), name)) {
+            return E_INVALIDARG;
+        }
+        result = name;
+    }
+    result.Detach(value);
+    return S_OK;
+    COM_TRY_END
+}
+
+Z7_COM7F_IMF(OpenCallback::GetStream(const wchar_t *name, IInStream **stream))
+{
+    COM_TRY_BEGIN
+    *stream = nullptr;
+    if (!io_.open_volume) {
+        return S_FALSE;
+    }
+    AString utf8;
+    ConvertUnicodeToUTF8(UString(name), utf8);
+    uint32_t index;
+    if (io_.open_volume(io_.context, utf8.Ptr(), &index) != 0) {
+        return E_ABORT;
+    }
+    CMyComPtr<IInStream> input(new Input(io_, index));
+    *stream = input.Detach();
+    ++streams_opened;
+    return S_OK;
     COM_TRY_END
 }
 
@@ -381,8 +420,17 @@ HRESULT open_archive(const frit_native_seven_zip_io &io, uint8_t format, const c
         handler = registered->CreateInArchive();
     }
     CMyComPtr<IInStream> input(new Input(io, archive_index));
-    CMyComPtr<IArchiveOpenCallback> callback(new OpenCallback(password));
-    return handler->Open(input, &search_limit, callback);
+    auto *callback_impl = new OpenCallback(io, password);
+    CMyComPtr<IArchiveOpenCallback> callback(callback_impl);
+    RINOK(handler->Open(input, &search_limit, callback))
+    if (format == FRIT_NATIVE_SEVEN_ZIP_FORMAT_CAB && io.open_volume) {
+        CPropVariant property;
+        RINOK(handler->GetArchiveProperty(kpidNumVolumes, &property))
+        if (property.vt != VT_UI4 || property.ulVal != callback_impl->streams_opened) {
+            return S_FALSE;
+        }
+    }
+    return S_OK;
 }
 
 HRESULT member_count(IInArchive &handler, uint8_t format, UInt32 &count)
@@ -412,6 +460,8 @@ HRESULT visit_member(IInArchive &archive, UInt32 index, void *context, frit_nati
     RINOK(archive.GetProperty(index, kpidSize, &property))
     if (property.vt == VT_UI8) {
         member.size = property.uhVal.QuadPart;
+    } else if (property.vt == VT_UI4) {
+        member.size = property.ulVal;
     }
     RINOK(archive.GetProperty(index, kpidIsDir, &property))
     if (property.vt == VT_BOOL && property.boolVal) {

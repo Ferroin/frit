@@ -64,12 +64,25 @@
   ],
   "compound": {},
   "extensions": {
+   ".000": [
+    "arj"
+   ],
+   ".001": [
+    "arj"
+   ],
    ".7z": [
     "7z-native",
     "7z-py7zr"
    ],
    ".7z.001": [
-    "7z-native"
+    "7z-native",
+    "7z-py7zr"
+   ],
+   ".a00": [
+    "arj"
+   ],
+   ".a01": [
+    "arj"
    ],
    ".arj": [
     "arj"
@@ -154,6 +167,9 @@
     "xz"
    ],
    ".zip": [
+    "zip"
+   ],
+   ".zip.001": [
     "zip"
    ],
    ".zst": [

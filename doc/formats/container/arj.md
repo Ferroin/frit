@@ -8,7 +8,7 @@ This format is provided by the `arj` plugin in the `frit.core.file.container` [p
 - **Read Support**: Conditional
 - **Write Support**: No
 - **Conditions**: Install `frit-core[7z]` to detect and read this format.
-  FRIT reads standalone, unencrypted ARJ archives using methods 0 through 4. Self-extracting executables and
-  files spanning multiple volumes are unsupported.
-- **File Extensions**: `.arj`
+  FRIT reads unencrypted ARJ archives using methods 0 through 4, including files that span volumes.
+  Open the first volume and keep the subsequent volumes alongside it. Self-extracting executables are unsupported.
+- **File Extensions**: `.arj`, `.a00`, `.a01`, `.000`, `.001`
 - **Format ID**: `arj`

@@ -9,9 +9,11 @@ from typing import TYPE_CHECKING, Final, Self, cast
 lazy import os
 
 lazy from io import BytesIO
+lazy from struct import error as StructError
 
 from ..node import Archive, CreateFlag, WritableArchive
 from ...types.format import PRIORITY_DIRECTORY, PRIORITY_STEP
+lazy from ._volumes import VolumeFile, numbered_paths
 lazy from ..tempfile import SpooledCompressedTempFile
 lazy from ...rom.hash import CRC32, ContainerHash, RecordedDigest, update_hashes
 lazy from ...util import copy_file_data, stream_lock
@@ -19,13 +21,19 @@ lazy from ...util import copy_file_data, stream_lock
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Mapping, Sequence
     from pathlib import Path
-    from typing import BinaryIO
+    from typing import IO, BinaryIO
 
     from ..node import CreateFlagValue
     from ...types.file import ROBinary
 
 #: The signature at the start of every 7-Zip archive.
 _SIGNATURE: Final = b'7z\xbc\xaf\x27\x1c'
+
+
+def _open_source(path: Path) -> IO[bytes]:
+    if path.suffix == '.001':
+        return cast('IO[bytes]', VolumeFile(numbered_paths(path)))
+    return path.open('rb')
 
 
 def _matches_signature(path: Path) -> bool:
@@ -64,6 +72,8 @@ except ImportError:
 
 if '_NATIVE' not in globals():
     lazy import py7zr
+
+    type _PyHandle = tuple[py7zr.SevenZipFile, IO[bytes]]
 
     @cache
     def _factory_type() -> Callable[[Mapping[str, SpooledCompressedTempFile | BytesIO], int | None], py7zr.WriterFactory]:
@@ -134,6 +144,7 @@ if '_NATIVE' not in globals():
         }),
         file_extensions=frozenset({
             '.7z',
+            '.7z.001',
         }),
         priority=PRIORITY_DIRECTORY,
     ):
@@ -149,19 +160,28 @@ if '_NATIVE' not in globals():
             with self._handle() as handle:
                 # py7zr lists directories without the trailing slash used by other
                 # archive backends, so map conventional member names to py7zr entries.
-                files = cast(py7zr.SevenZipFile, handle).list()
+                files = cast('_PyHandle', handle)[0].list()
                 self.__names = frozendict({
                     f'{entry.filename}/' if entry.is_directory else entry.filename: (entry.filename, entry.is_directory)
                     for entry in files
                 })
                 self.__checksums = frozendict({entry.filename: entry.crc32 for entry in files if entry.crc32 is not None})
 
-        def _open_handle(self: Self) -> py7zr.SevenZipFile:
-            return py7zr.SevenZipFile(self.path, mode='r')
+        def _open_handle(self: Self) -> _PyHandle:
+            source = _open_source(self.path)
+            try:
+                return py7zr.SevenZipFile(source, mode='r'), source
+            except BaseException:
+                source.close()
+                raise
 
         @staticmethod
         def _close_handle(handle: object) -> None:
-            cast(py7zr.SevenZipFile, handle).close()
+            archive, source = cast('_PyHandle', handle)
+            try:
+                archive.close()
+            finally:
+                source.close()
 
         @property
         def members(self: Self) -> Sequence[str]:
@@ -180,7 +200,7 @@ if '_NATIVE' not in globals():
 
             try:
                 with self._handle() as handle:
-                    archive = cast(py7zr.SevenZipFile, handle)
+                    archive = cast('_PyHandle', handle)[0]
                     try:
                         archive.reset()
                         archive.extract(targets=[name], factory=_factory_type()({name: ret}, None))
@@ -203,7 +223,7 @@ if '_NATIVE' not in globals():
             # Passing an open stream keeps py7zr on the calling thread.
             # The factory only retains the prefix, while py7zr checks the CRC.
             try:
-                with self.path.open('rb') as source, py7zr.SevenZipFile(source, mode='r') as archive:
+                with _open_source(self.path) as source, py7zr.SevenZipFile(source, mode='r') as archive:
                     archive.extract(targets=list(files), factory=_factory_type()(files, size))
             except py7zr.exceptions.ArchiveError:
                 # Let the caller reopen members individually to report which one failed.
@@ -231,13 +251,18 @@ if '_NATIVE' not in globals():
 
         @classmethod
         def _structure_match(cls: type[_PySevenZip], path: Path) -> bool:
-            return _matches_signature(path)
+            if path.suffix != '.001':
+                return _matches_signature(path)
+            try:
+                with _open_source(path) as source, py7zr.SevenZipFile(source, mode='r'):
+                    return True
+            except (OSError, EOFError, ValueError, StructError, py7zr.exceptions.ArchiveError):
+                return False
 
 else:
     from ._seven_zip import NativeArchive
 
     _METADATA: Final = import_module('frit.native.7z._metadata')
-    _OPEN_SOURCE: Final = import_module('frit.native.7z._volumes').open_source
 
     class _Writer:
         '''Stage the inputs that the 7-Zip engine must be able to read together.'''
@@ -293,7 +318,7 @@ else:
 
         __slots__ = ()
 
-        _source = staticmethod(_OPEN_SOURCE)
+        _source = staticmethod(_open_source)
 
         @classmethod
         def check_flags(cls: type[NativeSevenZip], flags: Mapping[str, CreateFlagValue]) -> frozendict[str, CreateFlagValue]:
@@ -318,10 +343,10 @@ else:
 
         @classmethod
         def _structure_match(cls: type[NativeSevenZip], path: Path) -> bool:
-            if _matches_signature(path):
+            if path.suffix != '.001' and _matches_signature(path):
                 return True
             try:
-                with _OPEN_SOURCE(path) as source:
+                with _open_source(path) as source:
                     _NATIVE.members(source)
             except OSError:
                 return False
