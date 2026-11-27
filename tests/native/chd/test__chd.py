@@ -10,6 +10,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 lazy import _interpreters
 lazy import struct
+lazy import subprocess
+lazy import sys
+lazy import sysconfig
 
 lazy from binascii import crc_hqx
 lazy from hashlib import sha1
@@ -79,6 +82,17 @@ class FailingSource:
 def test_constants() -> None:
     '''The supported CHD codecs MUST be reported.'''
     assert CODECS == {'avhu', 'cdfl', 'cdlz', 'cdzl', 'cdzs', 'flac', 'huff', 'lzma', 'zlib', 'zstd'}
+
+
+def test_import_preserves_free_threading() -> None:
+    '''Importing the package on a free-threaded build MUST NOT enable the GIL.'''
+    if sysconfig.get_config_var('Py_GIL_DISABLED'):
+        result = subprocess.run(
+            (sys.executable, '-I', '-W', 'error', '-c',
+             'import sys; assert not sys._is_gil_enabled(); import frit.native.chd; assert not sys._is_gil_enabled()'),
+            capture_output=True, text=True, check=False, timeout=15,
+        )
+        assert result.returncode == 0, result.stderr
 
 
 @pytest.mark.parametrize('codec', ('flac', 'huff', 'lzma', 'none', 'zlib', 'zstd'))

@@ -21,7 +21,7 @@ fn chd_error(error: chd::Error) -> PyErr {
     ChdError::new_err((error as i32, message))
 }
 
-#[pymodule]
+#[pymodule(gil_used = false)]
 fn _chd(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add("ChdError", module.py().get_type::<ChdError>())?;
     module.add_class::<reader::Image>()?;
