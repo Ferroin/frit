@@ -178,7 +178,9 @@ available hashes with `all`. Unlike those, this option does not accept `+` or `-
 
 Whether digests that a container records for the data it stores are verified before they are used. ZIP and 7-Zip
 archives record a CRC32 for each member. When a ROM is stored unchanged as a single archive member, with no patches
-applied, its `crc32` is the one the archive records, and container checksums list that CRC32 under the member name.
+applied, its `crc32` is the one the archive records. The same applies to each component of a ROM made of several files,
+such as the cue sheet and the tracks of a BIN/CUE disc image in a ZIP archive, if the component is a whole member. The
+container checksums list each such CRC32 under the member name.
 
 When this is `false`, the default, the recorded CRC32 is used without reading the member, and its container checksum is
 reported with `valid` set to `null`, because it was not checked. A damaged member can then report the CRC32 it should

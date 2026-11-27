@@ -24,7 +24,7 @@ lazy from .exceptions import ROMTooSmall
 lazy from .hash import DeferredHash, FullHash, Hashes, select_hashes
 lazy from ..file import FileObjectInfo, FileSource, file_source
 lazy from ..file.naming import REGISTRY as NAME_REGISTRY
-lazy from ..file.node import Archive, ArchiveMemberFile, CompressedFile, get_node
+lazy from ..file.node import Archive, ArchiveMemberFile, CompressedFile, Node, get_node
 lazy from ..registry import FORMAT_REGISTRY
 lazy from ..util import has_extension, stream_lock
 
@@ -623,35 +623,67 @@ class ROM(
            digests recorded by the container that stores it.'''
         return False
 
+    def _member_digests(self: Self, node: Node) -> dict[str, RecordedDigest]:
+        '''Return the digests recorded for `node` by its archive, keyed as in the container property of Hashes.'''
+        if not isinstance(node, ArchiveMemberFile):
+            return {}
+        return {f'{node.member_path}:{name}': digest for name, digest in node.archive.member_digests(node.member_path).items()}
+
+    def _stream_storage_digests(self: Self, stream: object) -> dict[str, RecordedDigest]:
+        '''Return the digests an archive records for the member whose data `stream` presents unchanged.
+
+           A stream presents a member unchanged if its data source, as
+           described for frit.core.file.file_source(), is the whole member
+           with no patches requested and autopatching not requested.'''
+        source = file_source(stream)
+        if source is None or source[2] or source[3]:
+            return {}
+        return self._member_digests(get_node(source[0], skip_container_formats=source[5]))
+
     @property
     def _whole_storage_digests(self: Self) -> Mapping[str, RecordedDigest]:
         '''The unverified digests that the container of this ROM records for its whole hash data.
 
            The keys are the names the digests have in the container
-           property of Hashes. This is empty unless the ROM consists of a
-           single file and _stores_whole_hash_data is True.'''
-        if self.META.multi_file or not self._stores_whole_hash_data:
-            return {}
-        node = get_node(self.path, skip_container_formats=self.skip_container_formats)
-        if isinstance(node, ArchiveMemberFile):
-            return {f'{node.member_path}:{name}': digest for name, digest in node.archive.member_digests(node.member_path).items()}
-        return {}
+           property of Hashes. These are the digests of the file at the
+           path of a single-file ROM for which _stores_whole_hash_data is
+           True, or otherwise those of the archive member that the whole
+           hash data presents unchanged.'''
+        if not self.META.multi_file and self._stores_whole_hash_data:
+            return self._member_digests(get_node(self.path, skip_container_formats=self.skip_container_formats))
+        whole = self._whole_hash_data
+        return {} if whole is None else self._stream_storage_digests(whole)
+
+    @property
+    def _component_storage_digests(self: Self) -> Mapping[str, Mapping[str, RecordedDigest]]:
+        '''The unverified digests that archives record for the components in _hash_components, by component name.
+
+           Only components whose streams present an archive member
+           unchanged are included, as described for
+           _stream_storage_digests().'''
+        return {
+            name: digests for name, stream in self._hash_components.items()
+            if (digests := self._stream_storage_digests(stream))
+        }
 
     @property
     def _hash_container(self: Self) -> Mapping[str, ContainerHash]:
         '''The recorded and verified storage checksums for this ROM.
 
-           Digests in _whole_storage_digests are left out, as Hashes
-           reports them itself.'''
+           Archive members with digests in _whole_storage_digests or
+           _component_storage_digests are left out, as Hashes reports
+           them itself.'''
         result: dict[str, ContainerHash] = {}
-        stored = self._whole_storage_digests
+        recorded = (self._whole_storage_digests, *self._component_storage_digests.values())
+        covered = {key.rpartition(':')[0] for digests in recorded for key in digests}
         for path in self._storage_hash_paths:
             node = get_node(path, skip_container_formats=self.skip_container_formats)
-            if isinstance(node, ArchiveMemberFile) and not stored:
-                result.update(
-                    (f'{node.member_path}:{name}', digest)
-                    for name, digest in node.archive.member_hashes(node.member_path).items()
-                )
+            if isinstance(node, ArchiveMemberFile):
+                if node.member_path not in covered:
+                    result.update(
+                        (f'{node.member_path}:{name}', digest)
+                        for name, digest in node.archive.member_hashes(node.member_path).items()
+                    )
             elif isinstance(node, CompressedFile):
                 result.update((f'{node.name}:{name}', digest) for name, digest in node.recorded_hashes().items())
         return result

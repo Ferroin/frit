@@ -42,6 +42,7 @@ from typing import TYPE_CHECKING, Final
 
 from ..base import ROMPart
 lazy from .chd._native import extract_frames
+lazy from ...file import file_source
 lazy from ...util import stream_lock
 
 if TYPE_CHECKING:
@@ -49,6 +50,7 @@ if TYPE_CHECKING:
     from threading import RLock
     from typing import Self
 
+    from ...file import FileSource
     from ...types.file import ROBinary
 
 _FILE: Final = re.compile(r'(?:"([^"]+)"|([^\s"]+))\s+(\S+)')
@@ -212,6 +214,21 @@ class _Region(ROMPart):
     @property
     def size(self: Self) -> int:
         return self._size
+
+    @property
+    def data_source(self: Self) -> FileSource | None:
+        '''The FileSource of the stream, as described for frit.core.file.SourcedFile, if this region covers all of it.
+
+           Regions that do not cover the whole stream have no data source.'''
+        if self._start:
+            return None
+        with self._lock:
+            position = self._file.tell()
+            try:
+                end = self._file.seek(0, 2)
+            finally:
+                self._file.seek(position)
+        return file_source(self._file) if end == self._size else None
 
 
 class CUETrack(_Region):

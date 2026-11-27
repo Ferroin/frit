@@ -253,6 +253,7 @@ class _FakeROM:
 
     _hash_components: ClassVar[frozendict[str, BytesIO]] = frozendict()
     _hash_container: ClassVar[frozendict[str, ContainerHash]] = frozendict()
+    _component_storage_digests: ClassVar[frozendict[str, frozendict[str, RecordedDigest]]] = frozendict()
     _whole_storage_digests: ClassVar[frozendict[str, RecordedDigest]] = frozendict()
 
     @property
@@ -734,6 +735,7 @@ class _ComponentROM:
     __slots__ = ('_hash_components', '_hash_data', '_whole_hash_data', 'hashes')
 
     _hash_container: ClassVar[frozendict[str, ContainerHash]] = frozendict()
+    _component_storage_digests: ClassVar[frozendict[str, frozendict[str, RecordedDigest]]] = frozendict()
     _whole_storage_digests: ClassVar[frozendict[str, RecordedDigest]] = frozendict()
 
     def __init__(self: Self) -> None:
@@ -789,6 +791,7 @@ class _StoredROM:
 
     _hash_components: ClassVar[frozendict[str, BytesIO]] = frozendict()
     _hash_container: ClassVar[frozendict[str, ContainerHash]] = frozendict()
+    _component_storage_digests: ClassVar[frozendict[str, frozendict[str, RecordedDigest]]] = frozendict()
 
     @property
     def _whole_hash_data(self: Self) -> BytesIO:
@@ -860,3 +863,53 @@ def test_recorded_digest_unknown_type() -> None:
     hashes = Hashes(cast('ROM', rom), LibRetroCRC, RAFullMD5)
 
     assert hashes['crc32'] == f'{zlib.crc32(b"data"):08x}'
+
+
+class _StoredComponentROM:
+    '''A ROM with archive-recorded CRC32s for a separate component and a component that is the whole stream.'''
+    __slots__ = ('_component_storage_digests', '_hash_components', '_hash_data', '_whole_hash_data', 'hashes')
+
+    _hash_container: ClassVar[frozendict[str, ContainerHash]] = frozendict()
+    _whole_storage_digests: ClassVar[frozendict[str, RecordedDigest]] = frozendict()
+
+    def __init__(self: Self) -> None:
+        self._hash_data = BytesIO(b'whole')
+        self._whole_hash_data = self._hash_data
+        self._hash_components = frozendict({'part': BytesIO(b'part'), 'all': self._whole_hash_data})
+        self._component_storage_digests = frozendict({
+            name: frozendict({f'{name}.bin:crc32': RecordedDigest(type='crc32', value='deadbeef')}) for name in ('part', 'all')
+        })
+        self.hashes: Hashes | None = None
+
+
+def test_recorded_component_digests() -> None:
+    '''Recorded component digests MUST be used by default, and computed again from the data once verification is enabled.'''
+    hashes = Hashes(cast('ROM', _StoredComponentROM()), LibRetroCRC, RAFullMD5)
+
+    with select_hashes(('crc32',)):
+        assert hashes.components['part'] == {'crc32': 'deadbeef'}
+        set_verify_recorded_hashes(True)
+        try:
+            container = hashes.container
+        finally:
+            set_verify_recorded_hashes(False)
+        assert hashes.components['part'] == {'crc32': f'{zlib.crc32(b"part"):08x}'}
+    assert container == {
+        f'{name}.bin:crc32': ContainerHash(type='crc32', value='deadbeef', valid=False) for name in ('part', 'all')
+    }
+
+
+def test_recorded_component_digests_unselected(verify_recorded: None) -> None:
+    '''Recorded component digests that are not selected MUST still be verified against the data.'''
+    rom = _StoredComponentROM()
+    crc = f'{zlib.crc32(b"part"):08x}'
+    rom._component_storage_digests = frozendict({
+        'part': frozendict({'part.bin:crc32': RecordedDigest(type='crc32', value=crc)}),
+        'all': frozendict({'all.bin:other': RecordedDigest(type='other', value='deadbeef')}),
+    })
+    hashes = Hashes(cast('ROM', rom), LibRetroCRC, RAFullMD5)
+
+    with select_hashes(('md5',)):
+        container = hashes.container
+    assert container['part.bin:crc32'].valid is True
+    assert container['all.bin:other'].valid is False

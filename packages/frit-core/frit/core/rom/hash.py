@@ -738,6 +738,7 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
        attempt is retained, and the next access computes it again.'''
     __slots__ = (
         '__chd_container',
+        '__component_recorded',
         '__component_streams',
         '__computed',
         '__components',
@@ -748,6 +749,7 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
         '__lock',
         '__recorded',
         '__rom',
+        '__trusted_components',
     )
 
     def __init__(self: Self, rom: ROM, ra_hash: type[ROMHash], lr_crc: type[ROMHash]) -> None:
@@ -759,6 +761,8 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
         self.__legacy: dict[str, str] = {}
         self.__computed: dict[str, ROMHash | _RecordedValue | None] = {}
         self.__recorded: frozendict[str, RecordedDigest] | None = None
+        self.__component_recorded: frozendict[str, frozendict[str, RecordedDigest]] | None = None
+        self.__trusted_components: set[tuple[str, str]] = set()
         self.__in_progress: set[str] = set()
         self.__lock = RLock()
         self.__factories = frozendict({
@@ -816,6 +820,24 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
             self.__recorded = frozendict(self.__rom._whole_storage_digests)
         return self.__recorded
 
+    def __component_recorded_digests(self: Self) -> frozendict[str, frozendict[str, RecordedDigest]]:
+        if self.__component_recorded is None:
+            self.__component_recorded = frozendict({
+                name: frozendict(digests) for name, digests in self.__rom._component_storage_digests.items()
+            })
+        return self.__component_recorded
+
+    def __use_recorded_components(self: Self) -> None:
+        '''Take the component digests that archives record from them instead of computing them, unless verifying.'''
+        if _VERIFY_RECORDED:
+            return
+        for name, digests in self.__component_recorded_digests().items():
+            cached = self.__components.setdefault(name, {})
+            for recorded in digests.values():
+                if recorded.type in _DIGESTS and recorded.type not in cached:
+                    cached[recorded.type] = recorded.value
+                    self.__trusted_components.add((name, recorded.type))
+
     def __compute_full(self: Self, key: str) -> None:
         if not _VERIFY_RECORDED:
             for recorded in self.__recorded_digests().values():
@@ -852,6 +874,7 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
     def __compute_disc(self: Self, whole: ROMPart | None, full: Mapping[str, FullHash]) -> bool:
         if not isinstance(self.__rom, OpticalROM):
             return False
+        self.__use_recorded_components()
         chds = self.__rom._hash_chds
         if not chds and not isinstance(whole, _DiscHashPart):
             return False
@@ -943,6 +966,7 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
            listed.'''
         with self.__lock:
             streams = self.__get_component_streams()
+            self.__use_recorded_components()
             selected = tuple(k for k in _DIGESTS if k in _SELECTED.get())
             whole = self.__rom._whole_hash_data
             if isinstance(self.__rom, OpticalROM) and (isinstance(whole, _DiscHashPart) or self.__rom._hash_chds):
@@ -978,6 +1002,7 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
                         del self.__computed[digest.type]
                     valid = self[digest.type] == digest.value if verify else None
                     result[name] = ContainerHash(type=digest.type, value=digest.value, valid=valid)
+                result.update(self.__component_container(verify))
                 if isinstance(self.__rom, OpticalROM):
                     chds = self.__rom._hash_chds
                     if any(chd not in self.__chd_container and chd._recorded_hash_values for chd in chds):
@@ -988,6 +1013,39 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
                         result.update(chd.recorded_hashes() if checksums is None else checksums)
                 self.__container = frozendict(result)
             return self.__container
+
+    def __component_container(self: Self, verify: bool) -> dict[str, ContainerHash]:
+        '''Report the digests archives record for components, verifying them against the data if `verify` is True.
+
+           Selected component digests are verified from the pass that
+           computes them, and others from a pass of their own.'''
+        recorded = self.__component_recorded_digests()
+        if verify and recorded:
+            for name, kind in self.__trusted_components:
+                # A value trusted before verification was enabled is not evidence of validity.
+                self.__components.get(name, {}).pop(kind, None)
+            self.__trusted_components.clear()
+            self.components
+            streams = self.__get_component_streams()
+            whole = self.__rom._whole_hash_data
+            for name, digests in recorded.items():
+                cached = self.__components.setdefault(name, {})
+                stream = streams[name]
+                if stream is whole:
+                    cached.update(
+                        (d.type, value) for d in digests.values()
+                        if d.type in _DIGESTS and d.type not in cached and (value := self[d.type]) is not None
+                    )
+                elif missing := {d.type: _DIGESTS[d.type]() for d in digests.values() if d.type in _DIGESTS and d.type not in cached}:
+                    _hash_stream(stream, missing.values())
+                    cached.update((k, digest.value) for k, digest in missing.items())
+        return {
+            key: ContainerHash(
+                type=digest.type, value=digest.value,
+                valid=self.__components.get(name, {}).get(digest.type) == digest.value if verify else None,
+            )
+            for name, digests in recorded.items() for key, digest in digests.items()
+        }
 
     @property
     def info(self: Self) -> InfoDict:

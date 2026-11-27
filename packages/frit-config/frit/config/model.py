@@ -538,7 +538,8 @@ class Config(_Model):
         'tool.'
     ))
     verify_container_hashes: bool = Field(default=False, alias='verify-container-hashes', description=(
-        'Whether digests that a container records for a ROM, such as the CRC32 of a ZIP or 7-Zip member, are verified '
+        'Whether digests that a container records for a ROM or its component files, such as the CRC32 of a ZIP or 7-Zip '
+        'member, are verified '
         'by computing them from the data. When `false`, they are used as the digests of the ROM without reading it, and '
         'their container checksums are reported as unverified.'
     ))

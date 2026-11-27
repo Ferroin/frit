@@ -39,8 +39,10 @@ from frit.core.formats.media import (
     VideoCDCUE,
 )
 lazy from frit.core.file import open_file
+lazy from frit.core.file.container.zip import Zip
 lazy from frit.core.formats.media import cd
 lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from frit.core.rom.hash import ContainerHash, RecordedDigest, set_verify_recorded_hashes
 lazy from frit.core.rom.optical.base import OpticalMedia
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.disc_descriptors import DescriptorTrack, check_descriptor_formats, write_ccd, write_mds
@@ -324,3 +326,34 @@ def test_cdg_ccd_mds(
     assert AudioCDCCD(ccd).media is OpticalMedia.CD
     (tmp_path / 'karaoke.sub').unlink()
     assert AudioCDCCD(ccd).media is OpticalMedia.CD
+
+
+
+@pytest.mark.parametrize('verify', (False, True))
+def test_zipped_tracks_use_recorded_crc(verify: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Tracks stored unchanged as ZIP members MUST take their CRC32 from the archive, or verify it if requested.'''
+    source = tmp_path / 'source'
+    source.mkdir()
+    cue = write_cue(source, [('AUDIO', bytes(4 * RAW_SECTOR_SIZE)), ('AUDIO', b'\x01' * (4 * RAW_SECTOR_SIZE))])
+    archive = tmp_path / 'disc.zip'
+    with ZipFile(archive, 'w') as zf:
+        for path in sorted(source.iterdir()):
+            zf.write(path, path.name)
+    actual = {path.name: f'{zlib.crc32(path.read_bytes()):08x}' for path in source.iterdir()}
+    # A recorded value that differs from the data shows where each reported value came from.
+    monkeypatch.setattr(Zip, 'member_digests', lambda self, member: {'crc32': RecordedDigest(type='crc32', value='deadbeef')})
+
+    set_verify_recorded_hashes(verify)
+    try:
+        rom = AudioCDCUE(archive / cue.name)
+        components = {name: digests['crc32'] for name, digests in rom.hashes.components.items()}
+        container = rom.hashes.container
+    finally:
+        set_verify_recorded_hashes(False)
+
+    names = {'disc.cue': 'disc.cue', 'track01': 'track01.bin', 'track02': 'track02.bin'}
+    assert components == {name: actual[member] if verify else 'deadbeef' for name, member in names.items()}
+    assert container == {
+        f'{member}:crc32': ContainerHash(type='crc32', value='deadbeef', valid=False if verify else None)
+        for member in names.values()
+    }
