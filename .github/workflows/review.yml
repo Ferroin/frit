@@ -403,10 +403,11 @@ jobs:
       fail-fast: false
       matrix:
         package:
-          - archive
+          - 7z
           - chd
           - dolphin
           - ecm
+          - lhasa
           - struct
           - zip
         include:
