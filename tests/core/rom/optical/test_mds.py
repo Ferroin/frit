@@ -99,6 +99,8 @@ def test_subchannel(tmp_path: Path) -> None:
     assert track.read(8) == _DATA[RAW_SECTOR - 4:RAW_SECTOR + 4]
     assert track.read_skipped(2) == subcode[:SUBCODE_SIZE * 2]
     assert track.read_skipped(10) == subcode
+    assert track.subchannel is not None
+    assert track.subchannel.read() == subcode
 
 
 def test_subchannel_truncated(tmp_path: Path) -> None:

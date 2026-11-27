@@ -213,6 +213,27 @@ def channel_subchannel(file: ROBinary, *, first: int, sectors: int) -> ROBinary:
     return BlockStream(sectors * SUBCHANNEL_SIZE, _BLOCK_SECTORS * SUBCHANNEL_SIZE, read_block)
 
 
+def interleaved_subchannel(file: ROBinary, *, start: int, sectors: int, sector_size: int) -> ROBinary:
+    '''Return a stream of the interleaved subchannel data stored after each of `sectors` sectors of `sector_size`
+       bytes of a file, such as an MDS/MDF or NRG image, starting at offset `start`.
+
+       The file is read while holding its frit.core.util.stream_lock(). Reads beyond the end of the file raise
+       ValueError.'''
+    lock = stream_lock(file)
+    stride = sector_size + SUBCHANNEL_SIZE
+
+    def read_block(block: int) -> bytes:
+        count = min(_BLOCK_SECTORS, sectors - block * _BLOCK_SECTORS)
+        with lock:
+            file.seek(start + block * _BLOCK_SECTORS * stride)
+            data = file.read(count * stride)
+        if len(data) != count * stride:
+            raise ValueError('Truncated subchannel data')
+        return b''.join(data[offset + sector_size:offset + stride] for offset in range(0, len(data), stride))
+
+    return BlockStream(sectors * SUBCHANNEL_SIZE, _BLOCK_SECTORS * SUBCHANNEL_SIZE, read_block)
+
+
 def _read_subchannel(subchannel: ROBinary, first: int, count: int) -> bytes:
     '''Read `count` sectors of an interleaved subchannel stream starting at sector `first`, holding its stream lock.'''
     with stream_lock(subchannel):

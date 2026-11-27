@@ -185,6 +185,9 @@ def test_nrg_graphics_conversion(tmp_path: Path, extended: bool) -> None:
     assert FORMAT_REGISTRY.detect_format(path) == [(source_class, FormatMatch.FULL_MATCH)]
     rom = source_class(path)
     assert rom['track01'].read() == audio
+    subchannel = _read(path.read_bytes()).tracks[0].subchannel
+    assert subchannel is not None
+    assert subchannel.read() == graphics
 
     cue = tmp_path / 'out.cue'
     assert cue_class.convert(rom, cue) is None

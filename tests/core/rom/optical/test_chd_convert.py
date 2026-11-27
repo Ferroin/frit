@@ -17,6 +17,8 @@ from frit.core.formats.media.umd import UMDVideoCHD, UMDVideoCHDCD
 from frit.core.formats.sega.dreamcast import DreamcastCHD, DreamcastGDI
 from frit.core.formats.sony.ps2 import PlayStation2CHD, PlayStation2CHDCD
 from frit.core.formats.sony.psp import PSPCHD, PSPCHDCD
+from frit.core.rom.optical.chd.cd import CHDCD
+from frit.core.rom.optical.chd.content import open_chd
 from frit.core.types.format import InvalidFormat
 from tests.core.formats.media._builder import build_iso9660, write_cue
 from tests.disc_descriptors import DescriptorTrack, write_ccd, write_mds
@@ -70,6 +72,18 @@ def test_convert_to_chd_cd_and_dvd(tmp_path: Path) -> None:
     mds_chd = tmp_path / 'mds.chd'
     GenericCHD.convert(GenericMDS(mds_path), mds_chd)
     assert GenericCHD(mds_chd)['data'].read() == b'\x02' * 2352
+
+    # Subchannel data stored after each sector of an MDF file is kept as RW_RAW subcode.
+    subcode = bytes(range(96))
+    sub_path = tmp_path / 'sub'
+    sub_path.mkdir()
+    mds_path = write_mds(sub_path, (DescriptorTrack(number=1, mode='MODE1', data=b'\x03' * 2352, lba=0, subcode=subcode),))
+    sub_chd = sub_path / 'mds.chd'
+    GenericCHD.convert(GenericMDS(mds_path), sub_chd)
+    with sub_chd.open('rb') as stream:
+        image = open_chd(stream, name=sub_chd.name)
+        assert isinstance(image, CHDCD)
+        assert image.subcodes[1].read() == subcode
 
 
 def test_lossy_chd_conversions_rejected(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:

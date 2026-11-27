@@ -40,7 +40,8 @@
    Mode 1, 4 for Mode 2 Form 1, 5 for Mode 2 Form 2, and 0, 3 or 7 for Mode 2.
    A subchannel mode of 8 means that 96 bytes of interleaved P-W subchannel
    data follow each sector, which are left out of the exposed track data, and
-   a subchannel mode of 0 means there is none.
+   a subchannel mode of 0 means there is none. Subchannel data is attached to
+   its track as its `subchannel`, as described for frit.core.rom.optical.cue.CUETrack.
 
    Track data begins at the start offset of the track and holds the number
    of sectors given by its extra block, which excludes its pregap, so tracks
@@ -55,6 +56,7 @@ import struct
 from typing import TYPE_CHECKING, Final, cast
 
 from .cue import CUETrack, CUETrackType, _iter_sector_data
+lazy from .subchannel import interleaved_subchannel
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -110,14 +112,17 @@ _CD_I_TYPES: Final = frozendict({
 class InterleavedTrack(CUETrack):
     '''Track data stored with `skip` bytes of other data, such as subchannel data, after each sector.
 
-       Only the sector data is exposed, so the size of the track is that of its sectors alone.'''
+       Only the sector data is exposed, so the size of the track is that of its sectors alone. `subchannel` is set as
+       for frit.core.rom.optical.cue.CUETrack.'''
     __slots__ = ('_skip',)
 
     def __init__(
         self: Self, file: ROBinary, *, start: int, sectors: int, skip: int, number: int, track_type: CUETrackType, file_name: str = '',
+        subchannel: ROBinary | None = None,
     ) -> None:
         super().__init__(
             file, start=start, size=sectors * track_type.sector_size, number=number, track_type=track_type, file_name=file_name,
+            subchannel=subchannel,
         )
         self._skip = skip
 
@@ -255,6 +260,7 @@ class MDSDescriptor:
                 end = lba + sectors
                 track = InterleavedTrack(
                     source, start=start, sectors=sectors, skip=skip, number=point, track_type=track_type, file_name=file_name,
+                    subchannel=interleaved_subchannel(source, start=start, sectors=sectors, sector_size=sector_size),
                 ) if skip else CUETrack(
                     source, start=start, size=sectors * sector_size, number=point, track_type=track_type, file_name=file_name,
                 )

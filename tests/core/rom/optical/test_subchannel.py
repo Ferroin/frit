@@ -27,6 +27,7 @@ from frit.core.rom.optical.subchannel import (
     channel_subchannel,
     channels_to_interleaved,
     interleaved_channel,
+    interleaved_subchannel,
     parse_sbi,
     q_crc,
     q_differences,
@@ -136,6 +137,16 @@ def test_channel_subchannel() -> None:
 
     with pytest.raises(ValueError, match='Truncated'):
         channel_subchannel(io.BytesIO(channels), first=2, sectors=2).read()
+
+
+def test_interleaved_subchannel() -> None:
+    '''Subchannel data stored after each sector MUST be read without the sector data; truncation MUST raise ValueError.'''
+    stored = b'h' + (b'd' * 4 + b's' * SUBCHANNEL_SIZE + b'D' * 4 + b'S' * SUBCHANNEL_SIZE)
+    stream = interleaved_subchannel(io.BytesIO(stored), start=1, sectors=2, sector_size=4)
+    assert stream.read() == b's' * SUBCHANNEL_SIZE + b'S' * SUBCHANNEL_SIZE
+
+    with pytest.raises(ValueError, match='Truncated'):
+        interleaved_subchannel(io.BytesIO(stored[:-1]), start=1, sectors=2, sector_size=4).read()
 
 
 def test_recorded_control() -> None:

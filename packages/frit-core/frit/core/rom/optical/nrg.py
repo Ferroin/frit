@@ -11,6 +11,7 @@ lazy from itertools import accumulate
 
 from .cue import CUETrack, CUETrackType
 lazy from .mds import InterleavedTrack
+lazy from .subchannel import interleaved_subchannel
 lazy from ..base import ROMFile
 lazy from ...util import stream_lock
 
@@ -267,6 +268,9 @@ def read_nrg(file: ROBinary, *, name: str, cd_limit: int, dvd_limit: int) -> NRG
         tracks.append(CUETrack(
             source, start=offset, size=frames * spec.kind.sector_size, number=number, track_type=spec.kind, file_name=name,
             stored_pregap=stored, indexes=extra, subcode_type='RW_RAW' if packed is not None else 'NONE', packed_data=packed,
+            subchannel=interleaved_subchannel(
+                file, start=begin, sectors=stored + frames, sector_size=spec.kind.sector_size,
+            ) if spec.subcode else None,
         ))
         lbas.append(lba)
         previous_byte = spec.end
