@@ -105,18 +105,22 @@ def cache_home(monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPat
     return path
 
 
-@pytest.fixture(autouse=True)
-def root_log_level() -> Iterator[None]:
-    '''Restore the level of the root logger after each test.
+@pytest.hookimpl(hookwrapper=True, tryfirst=True)
+def pytest_runtest_protocol() -> Iterator[None]:
+    '''Restore root logging after pytest finishes each test's capture phases.
 
-    Code under test, such as the logging configuration of the frontends, sets the level of the root logger. Without
-    this, that level would apply to every later test in the same process, and could keep records from `caplog`.
-    Handlers are not restored here, since pytest attaches its own to the root logger separately for each test phase.
+    Frontend logging configuration can replace the root logger's handlers and level.
+    Snapshot them outside setup, call, and teardown so pytest's phase-specific
+    capture handlers are managed by pytest.
     '''
     root = logging.getLogger()
+    handlers = root.handlers.copy()
     level = root.level
-    yield
-    root.setLevel(level)
+    try:
+        yield
+    finally:
+        root.handlers = handlers
+        root.setLevel(level)
 
 
 class FakeMsvcrt:
