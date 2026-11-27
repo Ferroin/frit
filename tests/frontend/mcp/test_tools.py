@@ -1158,7 +1158,9 @@ def test_cache_dats_skipped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cap
     assert f'Failed to cache the DAT files at {tmp_path}: cache unwritable' in caplog.text
 
 
-def test_cache_dats_broken_pool(fake_pool: list[_FakeExecutor], tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+def test_cache_dats_broken_pool(
+    fake_pool: list[_FakeExecutor], tmp_path: Path, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch,
+) -> None:
     '''A worker process stopping while caching MUST be logged, and the next use MUST start a new pool.'''
     caplog.set_level(logging.WARNING, 'frit.frontend.mcp.tools')
     dats = _dats(tmp_path)
@@ -1167,9 +1169,17 @@ def test_cache_dats_broken_pool(fake_pool: list[_FakeExecutor], tmp_path: Path, 
     }))
     _cache(state)
     assert fake_pool[0].shutdowns == [(True, False)]
-    state.start_caching_dats()
-    fake_pool[1].broken = True
-    state.wait_for_dats()
+
+    def broken_pool(**kwargs: Any) -> _FakeExecutor:
+        # The pool is broken before it is returned, as caching starts submitting to it right away in another thread.
+        pool = _FakeExecutor(**kwargs)
+        pool.broken = True
+        return pool
+
+    with monkeypatch.context() as patch:
+        patch.setattr(tools_module, 'ProcessPoolExecutor', broken_pool)
+        state.start_caching_dats()
+        state.wait_for_dats()
     assert 'A worker process stopped unexpectedly while caching' in caplog.text
     assert fake_pool[1].shutdowns == [(False, True)]
     state.close()
