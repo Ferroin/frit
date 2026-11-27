@@ -130,7 +130,7 @@ repos:
         name: Handwritten C formatting
         language: system
         entry: clang-format --dry-run --Werror
-        files: '^(native/(fritcrypto|include)|packages/frit-native-[^/]+/frit/native)/.+\.[ch]$'
+        files: '^(native/include|packages/frit-native-[^/]+/frit/native)/.+\.[ch]$'
       - id: native-cpp-format
         name: Handwritten C++ formatting
         language: system
@@ -144,38 +144,9 @@ repos:
           - --extra-arg-before=-x
           - --extra-arg-before=c
           - --extra-arg=-std=c11
-          - --extra-arg=-Inative/fritcrypto
           - --extra-arg=-Inative/include
           - --extra-arg=-isystemnative/vendor/xz/src/liblzma/api
-        files: '^(native/(fritcrypto|include)|packages/frit-native-[^/]+/frit/native)/.+\.[ch]$'
-        exclude: '^native/fritcrypto/frit_native_crypto_(arm|x86)_'
-      # Sources for the features of one architecture are checked for that architecture, whatever the host is, without the
-      # headers of its C library, which they do not use.
-      - id: native-c-identifiers-arm
-        name: Handwritten C identifiers (Arm)
-        language: system
-        entry: clang-tidy --quiet
-        args:
-          - --extra-arg-before=-x
-          - --extra-arg-before=c
-          - --extra-arg=-std=c11
-          - --extra-arg=-ffreestanding
-          - --extra-arg=--target=aarch64-linux-gnu
-          - --extra-arg=-march=armv8-a+crypto
-          - --extra-arg=-Inative/fritcrypto
-        files: '^native/fritcrypto/frit_native_crypto_arm_.+\.[ch]$'
-      - id: native-c-identifiers-x86
-        name: Handwritten C identifiers (x86)
-        language: system
-        entry: clang-tidy --quiet
-        args:
-          - --extra-arg-before=-x
-          - --extra-arg-before=c
-          - --extra-arg=-std=c11
-          - --extra-arg=-ffreestanding
-          - --extra-arg=--target=x86_64-linux-gnu
-          - --extra-arg=-Inative/fritcrypto
-        files: '^native/fritcrypto/frit_native_crypto_x86_.+\.[ch]$'
+        files: '^(native/include|packages/frit-native-[^/]+/frit/native)/.+\.[ch]$'
 
       # Each hook runs when the files that its condition in AGENTS.md covers have changed, including its own
       # configuration, its locked version in uv.lock, and its definition in this file. Required checks that a hook
@@ -274,20 +245,20 @@ repos:
         name: Rust extension formatting
         language: system
         entry: >-
-          sh -ec 'for package in chd ecm struct; do
+          sh -ec 'for package in chd dolphin ecm struct; do
           cargo fmt --manifest-path "packages/frit-native-$package/Cargo.toml" --check;
           done'
-        files: '^packages/frit-native-(chd|ecm|struct)/(src/.*\.rs|Cargo\.toml)$'
+        files: '^packages/frit-native-(chd|dolphin|ecm|struct)/(src/.*\.rs|Cargo\.toml)$'
         pass_filenames: false
 
       - id: native-rust-clippy
         name: Rust extension lints
         language: system
         entry: >-
-          sh -ec 'for package in chd ecm struct; do
+          sh -ec 'for package in chd dolphin ecm struct; do
           uv run --locked cargo clippy --manifest-path "packages/frit-native-$package/Cargo.toml" --locked -- -D warnings;
           done'
-        files: '^packages/frit-native-(chd|ecm|struct)/(src/.*\.rs|Cargo\.(toml|lock)|pyproject\.toml)$'
+        files: '^packages/frit-native-(chd|dolphin|ecm|struct)/(src/.*\.rs|Cargo\.(toml|lock)|pyproject\.toml)$'
         pass_filenames: false
 
       - <<: *native
@@ -300,10 +271,9 @@ repos:
       - <<: *native
         id: build-dolphin
         name: Build frit-native-dolphin
-        entry: uv build --package frit-native-dolphin -C cmake.define.FRIT_NATIVE_WERROR=ON
-        files: ^(native/|packages/frit-native-dolphin/|\.pre-commit-config\.yaml$)
-        # Shared files under native/ that this distribution does not use; see native/AGENTS.md.
-        exclude: '\.md$|^native/(cmake/(bzip2/|FritNativeDependencies\.cmake$|zlib-1\.1\.3/)|tsan\.supp$|vendor/)'
+        entry: uv build --package frit-native-dolphin
+        files: ^(packages/frit-native-dolphin/|\.pre-commit-config\.yaml$)
+        exclude: '\.md$'
         priority: 20
       - <<: *native
         id: build-ecm
@@ -327,8 +297,7 @@ repos:
         # Shared files under native/ that this distribution does not use; see native/AGENTS.md.
         exclude: |
           (?x)\.md$|^native/(?:
-            cmake/(?:bzip2/|FritNativeCrypto\.cmake$|FritNativeDependencies\.cmake$)
-            | fritcrypto/
+            cmake/(?:bzip2/|FritNativeDependencies\.cmake$)
             | include/
             | tsan\.supp$
             | vendor/(?:bzip2|xz|zlib|zstd)$

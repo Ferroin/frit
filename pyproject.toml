@@ -219,7 +219,6 @@ exclude_dirs = [
     './packages/frit-native-lhasa/vendor',
     './packages/frit-native-chd/native',
     './packages/frit-native-chd/vendor',
-    './packages/frit-native-dolphin/native',
     './packages/frit-native-zip/native',
     './packages/frit-native-zip/vendor',
 ]

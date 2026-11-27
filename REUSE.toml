@@ -19,7 +19,11 @@ SPDX-FileCopyrightText = "Copyright (c) 2026 Austin S. Hemmelgarn"
 SPDX-License-Identifier = "CC-BY-SA-4.0"
 
 [[annotations]]
-path = ["packages/frit-native-ecm/licenses/RUST-DEPENDENCIES.txt", "packages/frit-native-struct/licenses/RUST-DEPENDENCIES.txt"]
+path = [
+    "packages/frit-native-dolphin/licenses/RUST-DEPENDENCIES.txt",
+    "packages/frit-native-ecm/licenses/RUST-DEPENDENCIES.txt",
+    "packages/frit-native-struct/licenses/RUST-DEPENDENCIES.txt",
+]
 SPDX-FileCopyrightText = "The upstream copyright holders listed in the files"
 SPDX-License-Identifier = "MIT"
 
@@ -155,3 +159,8 @@ SPDX-License-Identifier = "Apache-2.0 OR MIT OR Zlib"
 path = "packages/frit-core/frit/core/formats/snk/neogeo-layouts.txt"
 SPDX-FileCopyrightText = "MAME contributors"
 SPDX-License-Identifier = "CC0-1.0"
+
+[[annotations]]
+path = "packages/frit-native-dolphin/licenses/FRITCRYPTO.txt"
+SPDX-FileCopyrightText = "Copyright (c) 2026 Austin S. Hemmelgarn"
+SPDX-License-Identifier = "MITNFA"

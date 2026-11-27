@@ -341,15 +341,52 @@ def test_subinterpreters(name: Literal['isolated', 'legacy']) -> None:
 def test_first_use_in_subinterpreters() -> None:
     '''The module MUST work when its first use in the process is by several subinterpreters with a GIL of their own at once.'''
     code = '''if True:
-        from frit.native.dolphin import deconstruct_wii_sectors, reconstruct_wii_sectors
+        from frit.native.dolphin import DecodeError, deconstruct_wii_sectors, reconstruct_wii_sectors, unpack_rvz
 
         key = bytes(range(16))
         payload = bytes(range(0x100)) * (3 * 0x7c00 // 0x100)
         assert deconstruct_wii_sectors(key, reconstruct_wii_sectors(key, payload, b'', 3)) == (payload, b'')
+        try:
+            unpack_rvz(b'', 0, 1)
+        except DecodeError as exc:
+            assert 'expected decoded size' in str(exc)
+        else:
+            raise AssertionError('expected DecodeError')
     '''
 
     result = run_first_use(code, {})
 
+    assert result.returncode == 0, result.stderr
+
+
+def test_concurrent_use_keeps_free_threaded_python_gil_disabled() -> None:
+    '''Import the extension in a fresh process and exercise it from several threads.'''
+    code = '''if True:
+        import sys
+        import sysconfig
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+
+        from frit.native.dolphin import deconstruct_wii_sectors, reconstruct_wii_sectors
+
+        gil_enabled = not sysconfig.get_config_var('Py_GIL_DISABLED')
+        assert sys._is_gil_enabled() == gil_enabled
+        key = bytes(range(16))
+        payload = bytes(range(0x100)) * (3 * 0x7c00 // 0x100)
+        barrier = Barrier(4, timeout=30)
+
+        def run():
+            barrier.wait()
+            for _ in range(4):
+                encrypted = reconstruct_wii_sectors(key, payload, b'', 3)
+                assert deconstruct_wii_sectors(key, encrypted) == (payload, b'')
+                assert sys._is_gil_enabled() == gil_enabled
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            for task in [pool.submit(run) for _ in range(4)]:
+                task.result()
+    '''
+    result = subprocess.run((sys.executable, '-I', '-c', code), capture_output=True, text=True, check=False)
     assert result.returncode == 0, result.stderr
 
 

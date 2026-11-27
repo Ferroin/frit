@@ -49,7 +49,7 @@ FRIT is split into multiple packages that share the `frit` namespace and a singl
 - [`frit-native-lhasa`](./packages/frit-native-lhasa/) provides the optional `frit.native.lhasa` package for reading
   LHA/LZH, LArc, and PMarc archives.
 - [`frit-native-dolphin`](./packages/frit-native-dolphin/) provides the optional `frit.native.dolphin` package for
-  native RVZ decoding and Wii sector reconstruction.
+  RVZ packing, WIA PURGE decoding, and Wii and NFS sector processing, implemented in Rust.
 - [`frit-native-ecm`](./packages/frit-native-ecm/) provides the optional `frit.native.ecm` package for faster ECM disc image decoding.
 - [`frit-native-struct`](./packages/frit-native-struct/) accelerates byte permutations, BEATS decoding, and compound fields.
 - [`frit-native-zip`](./packages/frit-native-zip/) provides the `frit.native.zip` Python package, an optional native

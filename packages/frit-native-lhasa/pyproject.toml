@@ -21,7 +21,7 @@ wheel.packages = ["frit"]
 wheel.py-api = "cp315"
 wheel.exclude = ["**.pyx"]
 sdist.include = ["vendor/lhasa/COPYING.md", "vendor/lhasa/lib/**", "native/cmake/**"]
-sdist.exclude = ["AGENTS.md", "native/vendor/**", "native/fritcrypto/**", "vendor/lhasa/test/**"]
+sdist.exclude = ["AGENTS.md", "native/vendor/**", "vendor/lhasa/test/**"]
 
 [tool.uv]
 cache-keys = [

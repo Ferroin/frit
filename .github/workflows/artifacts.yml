@@ -71,6 +71,7 @@ jobs:
           - {id: macos-aarch64, runner: macos-15, arch: arm64}
         include:
           - {package: chd, rust: true}
+          - {package: dolphin, rust: true}
           - {package: ecm, rust: true}
           - {package: struct, rust: true}
     runs-on: ${{ matrix.target.runner }}

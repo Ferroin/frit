@@ -347,6 +347,7 @@ jobs:
           - frit-native-zip
         include:
           - {package: frit-native-chd, rust: true}
+          - {package: frit-native-dolphin, rust: true, free-threaded: true}
           - {package: frit-native-ecm, rust: true, free-threaded: true}
           - {package: frit-native-struct, rust: true, free-threaded: true}
     steps:
@@ -410,6 +411,7 @@ jobs:
           - zip
         include:
           - {package: chd, rust: true}
+          - {package: dolphin, rust: true}
           - {package: ecm, rust: true}
           - {package: struct, rust: true}
     steps:

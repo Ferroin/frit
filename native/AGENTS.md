@@ -48,8 +48,7 @@ are symbolic links to `native/AGENTS.md`.
 - A `frit.native` package that binds a vendored third-party library MUST use the main license of that library for its
   own code, so that `frit-native-lhasa` is `ISC`. Its tests remain under the license for the test suite.
 - Helper code that is shared between `frit.native` distributions and compiled or linked into their extension modules,
-  such as the headers under `native/include/` and the library under `native/fritcrypto/`, is not the own code of any
-  of them, and MUST be licensed under `MITNFA` instead of the license for new code in the root `AGENTS.md`, unless
+  such as the headers under `native/include/`, MUST use the `MITNFA` license unless
   that would make it incompatible with the license of a distribution that uses it, in which case the user MUST be
   asked which license to use. Its license text, with its copyright notice, is `native/include/LICENSE.md`, which every
   distribution using such code MUST list in its `license-files`, and its `license` expression MUST include `MITNFA`.
@@ -115,14 +114,13 @@ are symbolic links to `native/AGENTS.md`.
   suffix for their purpose, such as `_chd_prepare.c`, and MUST be listed in the `SOURCES` of its
   `frit_native_add_module()` call. Headers shared by several distributions MUST be placed under `native/include/`,
   except those of a library of handwritten C shared by several distributions, which MUST be placed with its sources in
-  a directory of its own under `native/`, such as `native/fritcrypto/`, and built as a static library by a CMake module
-  under `native/cmake/` with the options in `FRIT_NATIVE_HANDWRITTEN_OPTIONS`.
+  a directory of its own under `native/` and built as a static library by a CMake module under `native/cmake/` with the
+  options in `FRIT_NATIVE_HANDWRITTEN_OPTIONS`.
 - Every function or variable that is not declared in a header for use by another file MUST be `static`. Functions with
   external linkage MUST be named `frit_native_<package>_<name>`, and MUST be declared in a header next to the source
   with the same name, which the source includes first. Functions in shared headers MUST be `static inline`, and their
   names MUST start with `frit_native_`. The rule for shared headers does not apply to the headers of a shared library,
-  which declare its functions with external linkage, and whose name, such as `crypto` for `native/fritcrypto/`, takes the
-  place of `<package>`.
+  which declare its functions with external linkage and whose name takes the place of `<package>`.
 - Headers MUST use include guards named `FRIT_NATIVE_<NAME>_H`, where `<NAME>` is the file name of the header in
   all-caps without its extension, leading underscore, or `frit_native_` prefix, such as `FRIT_NATIVE_CHD_PREPARE_H` for
   `_chd_prepare.h` and `FRIT_NATIVE_ONCE_H` for `frit_native_once.h`. They MUST NOT rely on being included after any
@@ -173,8 +171,7 @@ are symbolic links to `native/AGENTS.md`.
   - `native/cmake/FritNativeModule.cmake` and `native/cmake/FritNativeCheckGenerated.cmake`, which it runs: every
     Cython-based distribution;
   - `native/tsan.supp`: none, as it is only used by `.github/scripts/native-tsan.py`;
-  - `native/include/`: `frit-native-dolphin`;
-  - `native/cmake/FritNativeCrypto.cmake` and `native/fritcrypto/`: `frit-native-dolphin`;
+  - `native/include/`: none currently;
   - `native/cmake/FritNativeSevenZip.cmake`: `frit-native-7z`;
   - `native/cmake/FritNativeLhasa.cmake`: `frit-native-lhasa`;
   - `native/cmake/zlib-1.1.3/`: `frit-native-zip`.

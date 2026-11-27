@@ -60,8 +60,6 @@ package/native/dolphin:
           - any-glob-to-any-file:
               - packages/frit-native-dolphin/**
               - tests/native/dolphin/**
-              - native/fritcrypto/**
-              - native/cmake/FritNativeCrypto.cmake
 
 package/native/ecm:
   - any:
