@@ -1,0 +1,130 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Tests for frit.core.dat.databases.libretro.'''
+
+import io
+import sys
+import zipfile
+
+from importlib import import_module
+from pathlib import Path
+from typing import TYPE_CHECKING, Protocol, cast
+
+import pytest
+
+from frit.core.dat.databases import FRIT_PLUGINS, libretro as dblibretro
+from frit.core.dat.databases.libretro import DEFAULT_SOURCE_URL, LibretroDatabase, retroarch_database_paths
+from frit.core.dat.plugin import DatabasePluginConfig, FetchOptions
+
+if TYPE_CHECKING:
+    from typing import Any, Final, Self
+
+
+class _Packer(Protocol):
+    def packb(self: Self, value: object, /) -> bytes: ...
+
+
+_MSGPACK: Final = cast('_Packer', import_module('msgpack'))
+
+
+def _make_rdb(records: tuple[dict[str, object], ...]) -> bytes:
+    body = b''.join(_MSGPACK.packb(record) for record in records) + _MSGPACK.packb(None)
+    offset = 0x10 + len(body)
+    return b'RARCHDB\0' + offset.to_bytes(8, 'big') + body + _MSGPACK.packb({'count': len(records)})
+
+
+def _plugin(tmp_path: Path, **options: object) -> LibretroDatabase:
+    return LibretroDatabase(DatabasePluginConfig(state_dir=tmp_path / 'state', **cast('dict[str, Any]', options)))
+
+
+def test_registered() -> None:
+    '''The plugin MUST be provided by the built-in database module.'''
+    assert FRIT_PLUGINS['libretro'] is LibretroDatabase
+    assert LibretroDatabase.DB_INFO.db_id == 'libretro'
+    assert LibretroDatabase.DB_INFO.dat_format == 'libretro-rdb'
+    assert not LibretroDatabase.DB_INFO.remote
+
+
+@pytest.mark.parametrize('platform, env, expected', [
+    ('linux', {'XDG_CONFIG_HOME': '/xdg'}, (Path('/xdg/retroarch/database/rdb'),)),
+    ('linux', {'XDG_CONFIG_HOME': 'relative'}, (Path('/home/u/.config/retroarch/database/rdb'),)),
+    ('linux', {}, (Path('/home/u/.config/retroarch/database/rdb'),)),
+    ('darwin', {}, (Path('/home/u/Library/Application Support/RetroArch/database/rdb'),)),
+    ('win32', {'APPDATA': '/appdata'}, (Path('/appdata/RetroArch/database/rdb'), Path('C:/RetroArch-Win64/database/rdb'))),
+    ('win32', {}, (Path('/home/u/AppData/Roaming/RetroArch/database/rdb'), Path('C:/RetroArch-Win64/database/rdb'))),
+])
+def test_retroarch_database_paths(
+    monkeypatch: pytest.MonkeyPatch, platform: str, env: dict[str, str], expected: tuple[Path, ...],
+) -> None:
+    '''The default locations MUST follow where RetroArch keeps its database on each platform.'''
+    monkeypatch.setattr(sys, 'platform', platform)
+    monkeypatch.setattr(Path, 'home', classmethod(lambda cls: Path('/home/u')))
+    for name in ('XDG_CONFIG_HOME', 'APPDATA'):
+        monkeypatch.delenv(name, raising=False)
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+
+    paths = retroarch_database_paths()
+    assert paths[:len(expected)] == expected
+    if platform == 'linux':
+        assert paths[1] == Path('/home/u/.var/app/org.libretro.RetroArch/config/retroarch/database/rdb')
+
+
+def test_discover(tmp_path: Path) -> None:
+    '''The first discover path holding RDB files MUST be used.'''
+    empty, first, second = tmp_path / 'empty', tmp_path / 'first', tmp_path / 'second'
+    for path in (empty, first / 'sub', second):
+        path.mkdir(parents=True)
+    (first / 'sub' / 'A.RDB').write_bytes(b'')
+    (second / 'B.rdb').write_bytes(b'')
+
+    plugin = _plugin(tmp_path, discover_paths=(tmp_path / 'missing', empty, first, second))
+    assert plugin.sources() == (first,)
+    assert _plugin(tmp_path, discover_paths=(empty,)).sources() == ()
+    assert _plugin(tmp_path).discover_paths == retroarch_database_paths()
+
+
+@pytest.mark.parametrize('force', [False, True])
+def test_fetch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, force: bool) -> None:
+    '''Fetching MUST extract the archive from the configured URL, keeping unchanged files unless forced.'''
+    calls: list[tuple[str, Path, dict[str, object]]] = []
+
+    def fetch(url: str, target: Path, /, **kwargs: object) -> tuple[Path, ...]:
+        calls.append((url, target, kwargs))
+        return ()
+
+    monkeypatch.setattr(dblibretro, 'fetch_database', fetch)
+    plugin = _plugin(tmp_path)
+    plugin.fetch(options=FetchOptions(force=force, connection_retries=2))
+    _plugin(tmp_path, source_url='https://example.invalid/db.zip').fetch()
+
+    assert calls == [
+        (DEFAULT_SOURCE_URL, plugin.fetch_path, {'connection_retries': 2, 'progress': None, 'skip_unchanged': not force}),
+        ('https://example.invalid/db.zip', plugin.fetch_path, {'connection_retries': 0, 'progress': None, 'skip_unchanged': True}),
+    ]
+
+
+def test_fetch_and_populate(tmp_path: Path) -> None:
+    '''A fetched archive of RDB files MUST be parsed into a collection that matches against the databases.'''
+    rdb = _make_rdb(({'name': 'Test Game', 'crc': bytes.fromhex('12345678'), 'rom_name': 'Test Game.sms'},))
+    archive = io.BytesIO()
+    with zipfile.ZipFile(archive, 'w') as output:
+        output.writestr('Sega - Master System - Mark III.rdb', rdb)
+
+    plugin = _plugin(tmp_path, source_url='https://example.invalid/db.zip')
+    original = dblibretro.fetch_database
+
+    def fetch(url: str, target: Path, /, **kwargs: object) -> tuple[Path, ...]:
+        return original(url, target, transport=lambda _: archive.getvalue())
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(dblibretro, 'fetch_database', fetch)
+        plugin.fetch()
+
+    result = plugin.populate()
+    assert result.updated and result.databases == 1
+    collection = plugin.collection
+    assert collection is not None
+    assert [db.name for db in collection] == ['Sega - Master System - Mark III']
+    assert [entry.name for entry in collection[0]] == ['Test Game']

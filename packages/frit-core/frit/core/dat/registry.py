@@ -112,6 +112,7 @@ def _archive_probe(archive: Archive, members: tuple[str, ...], /) -> _ArchivePro
 DATABASE_REGISTRY: Final = DatabaseRegistry(plugin_kind=PluginKind.DAT)
 
 PLUGIN_MANAGER.add_default_module('frit.core.dat.formats')
+PLUGIN_MANAGER.add_default_module('frit.core.dat.databases')
 
 __all__: Final = (
     'DATABASE_REGISTRY',

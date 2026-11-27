@@ -192,11 +192,11 @@ _BUILTIN_PLUGINS: Final = {
 
 def test_builtin_modules() -> None:
     '''The built-in plugin modules MUST be default modules of PLUGIN_MANAGER.'''
-    # The DAT formats are added as a default module when frit.core.dat.registry is imported, not by frit.core.plugin.
+    # The DAT formats and databases are added as default modules when frit.core.dat.registry is imported, not by frit.core.plugin.
     core = {x for x in _BUILTIN_PLUGINS if x != 'frit.core.dat.formats'}
 
     assert set(BUILTIN_MODULES) == core
-    assert set(PLUGIN_MANAGER.default_modules) == core | {'frit.core.dat.formats'}
+    assert set(PLUGIN_MANAGER.default_modules) == core | {'frit.core.dat.formats', 'frit.core.dat.databases'}
 
 
 @pytest.mark.parametrize('modname', tuple(_BUILTIN_PLUGINS))

@@ -552,6 +552,10 @@ class Config(_Model):
         'RetroAchievements API key and the location of the offline RetroAchievements database.'
     ))
     cache: CacheConfig = Field(default_factory=CacheConfig, description='Location and limits of the caches of FRIT.')
+    state_dir: Path = Field(default_factory=lambda: platformdirs.user_state_path('frit', None), alias='state-dir', description=(
+        'Directory holding the databases that FRIT manages, by default the user state directory of FRIT. It is the default '
+        '`state_dir` of every database plugin. Relative paths are relative to the directory of the configuration file.'
+    ))
     # `null` settings are normalized to `false` by `_check_plugins()`.
     plugins: frozendict[str, PluginModuleSettings] = Field(default=frozendict(), description=(
         'Plugin modules to load and the settings of their plugins, keyed by module name. Installed plugin modules are '
@@ -576,6 +580,11 @@ class Config(_Model):
     @classmethod
     def _check_hashes(cls: type[Config], value: tuple[str, ...]) -> tuple[str, ...]:
         return normalize_hash_names(value)
+
+    @field_validator('state_dir', mode='after')
+    @classmethod
+    def _resolve_state_dir(cls: type[Config], value: Path, info: ValidationInfo) -> Path:
+        return cast('Path', _resolve_path(value, info))
 
     @field_validator('dats', mode='after')
     @classmethod

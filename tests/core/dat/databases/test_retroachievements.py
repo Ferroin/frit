@@ -1,0 +1,179 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Tests for frit.core.dat.databases.retroachievements.'''
+
+from contextlib import contextmanager
+from typing import TYPE_CHECKING, Any, cast
+
+import pytest
+
+from frit.core.dat.databases import FRIT_PLUGINS, retroachievements as dbra
+from frit.core.dat.databases.retroachievements import RetroAchievementsDatabase, RetroAchievementsDatabaseConfig
+from frit.core.dat.plugin import DatabaseConfigError, FetchOptions, ProgressUnit
+from frit.core.dat.retroachievements.api import Console, Game, GameHash, RetroAchievementsClient
+from frit.core.dat.retroachievements.database import RetroAchievementsLive
+from frit.core.dat.retroachievements.lookup import shared_limiter
+from frit.core.dat.retroachievements.snapshot import Snapshot, write_snapshot
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+    from pathlib import Path
+    from typing import Self
+
+_MD5 = '0' * 31 + '1'
+_KEY = 'k' * 4
+
+
+class _Step:
+    __slots__ = ('closed', 'label', 'updates')
+
+    def __init__(self: Self, label: str) -> None:
+        self.label = label
+        self.updates: list[tuple[int, int | None]] = []
+        self.closed = False
+
+    def advance(self: Self, count: int = 1, /) -> None:
+        raise AssertionError('unexpected advance')
+
+    def update(self: Self, completed: int, total: int | None, /) -> None:
+        self.updates.append((completed, total))
+
+
+def _plugin(tmp_path: Path, **options: object) -> RetroAchievementsDatabase:
+    return RetroAchievementsDatabase(RetroAchievementsDatabaseConfig(state_dir=tmp_path / 'state', **cast('dict[str, Any]', options)))
+
+
+def test_registered() -> None:
+    '''The plugin MUST be provided by the built-in database module, with remote access.'''
+    assert FRIT_PLUGINS['retroachievements'] is RetroAchievementsDatabase
+    info = RetroAchievementsDatabase.DB_INFO
+    assert (info.db_id, info.dat_format, info.remote) == ('retroachievements', 'frit-ra-json', True)
+    assert set(RetroAchievementsDatabase.META.config_requirements) == {'api_key'}
+
+
+@pytest.mark.parametrize('options', [
+    {'api_key': 1},
+    {'max_outstanding_requests': 0},
+    {'max_outstanding_requests': True},
+    {'max_outstanding_requests': 1.5},
+    {'requests_per_second': 0},
+    {'requests_per_second': 65},
+    {'requests_per_second': float('nan')},
+    {'requests_per_second': True},
+    {'requests_per_second': '1'},
+])
+def test_config_validation(options: dict[str, object]) -> None:
+    '''Invalid options MUST be rejected.'''
+    with pytest.raises(TypeError):
+        RetroAchievementsDatabaseConfig(**cast('dict[str, Any]', options))
+
+
+def test_config_defaults() -> None:
+    '''Rates given as integers MUST be stored as floats, and the API key MUST NOT be shown.'''
+    hidden = 'hidden-' * 2
+    config = RetroAchievementsDatabaseConfig(api_key=hidden, requests_per_second=2)
+    assert config.requests_per_second == 2.0 and isinstance(config.requests_per_second, float)
+    assert hidden not in repr(config)
+
+
+def test_client_requires_key(tmp_path: Path) -> None:
+    '''Fetching and remote access MUST require an API key.'''
+    plugin = _plugin(tmp_path)
+
+    with pytest.raises(DatabaseConfigError, match='API key'):
+        plugin.fetch()
+
+    with pytest.raises(DatabaseConfigError, match='API key'):
+        plugin.remote_collection
+
+
+def test_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Clients MUST use the configured key and base URL, and the shared lookup limiter by default.'''
+    bases: list[str] = []
+    limiters: list[object] = []
+
+    def transport(timeout: float, *, base_url: str) -> object:
+        bases.append(base_url)
+        return lambda path, headers: b''
+
+    monkeypatch.setattr(dbra, '_https_transport', transport)
+    def with_limiter(self: RetroAchievementsClient, limiter: object) -> RetroAchievementsClient:
+        limiters.append(limiter)
+        return self
+
+    monkeypatch.setattr(RetroAchievementsClient, 'with_limiter', with_limiter)
+
+    _plugin(tmp_path, api_key=_KEY, source_url='https://ra.invalid/').client()
+    _plugin(tmp_path, api_key=_KEY).client(shared_limit=False)
+    assert bases == ['https://ra.invalid']
+    assert limiters == [shared_limiter()]
+
+
+def test_fetch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Fetching MUST dump every console with hash details within the configured limits, reporting a step per console.'''
+    calls: list[dict[str, object]] = []
+    first, second = Console(id=1, name='One\n'), Console(id=2, name='Two')
+
+    def prepare_dump(client: RetroAchievementsClient, root: Path, /, **kwargs: Any) -> tuple[Path, ...]:
+        observer = kwargs.pop('observer')
+        calls.append({'root': root, **kwargs})
+        if observer is not None:
+            observer.consoles(0, 2)
+            observer.games(first, 0, None)
+            observer.games(first, 1, 2)
+            observer.consoles(1, 2, first)
+            observer.games(second, 0, 1)
+            observer.consoles(2, 2, Console(id=3, name='Unknown'))
+        return ()
+
+    monkeypatch.setattr(dbra, 'prepare_dump', prepare_dump)
+    steps: list[_Step] = []
+
+    @contextmanager
+    def progress(label: str, total: int | None, unit: ProgressUnit) -> Iterator[_Step]:
+        assert unit is ProgressUnit.ITEMS
+        step = _Step(label)
+        steps.append(step)
+        try:
+            yield step
+        finally:
+            step.closed = True
+
+    plugin = _plugin(tmp_path, api_key=_KEY, max_outstanding_requests=2, requests_per_second=1.5)
+    plugin.fetch(progress, FetchOptions(connection_retries=3))
+    plugin.fetch()
+
+    expected = {'root': plugin.fetch_path, 'hash_details': True, 'rate': 1.5, 'concurrency': 2}
+    assert calls == [expected, expected]
+    assert [(step.label, step.updates, step.closed) for step in steps] == [
+        ('Consoles', [(0, 2), (1, 2), (2, 2)], True),
+        ('One ', [(0, None), (1, 2)], True),
+        ('Two', [(0, 1)], True),
+    ]
+
+
+def test_populate_and_remote(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Fetched snapshots MUST be parsed into a collection, and the remote collection MUST read the web API.'''
+    plugin = _plugin(tmp_path, api_key=_KEY)
+    assert plugin.snapshot_path == plugin.fetch_path
+
+    console = Console(id=11, name='Master System')
+    game = Game(id=1, title='Game', console_id=11, achievements=2, hashes=(GameHash(md5=_MD5, name='Game.sms'),))
+    (plugin.fetch_path / '11').mkdir(parents=True)
+    write_snapshot(Snapshot(console=console, created='2026-01-01T00:00:00+00:00', games=(game,)), plugin.fetch_path)
+
+    assert plugin.snapshot_path == plugin.fetch_path
+    assert plugin.populate().databases == 1
+    collection = plugin.collection
+    assert collection is not None
+    assert [entry.name for entry in collection[0]] == ['Game']
+
+    clients: list[RetroAchievementsClient] = []
+    def live(cls: type[RetroAchievementsLive], client: RetroAchievementsClient) -> object:
+        clients.append(client)
+        return collection
+
+    monkeypatch.setattr(RetroAchievementsLive, 'collection', classmethod(live))
+    assert plugin.remote_collection is collection
+    assert len(clients) == 1

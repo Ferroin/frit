@@ -14,6 +14,7 @@ lazy from types import ModuleType
 
 import pytest
 
+from frit.core.dat.plugin import DatabasePlugin, DatabasePluginConfig
 from frit.core.plugin import FritPlugin, PluginRef
 lazy import frit.config.plugins as plugins_module
 
@@ -24,6 +25,9 @@ lazy from frit.core.plugin import PLUGIN_API_VERSION, PluginException, PluginKin
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
+    from pathlib import Path
+
+    from frit.core.dat.plugin import FetchOptions, FetchProgress
 
 _FIRST: Final = '_frit_test_config_plugins_a'
 _SECOND: Final = '_frit_test_config_plugins_b'
@@ -50,6 +54,16 @@ class _PlainPlugin(FritPlugin, name='Plain'):
 
     def plugin_load(self: Self) -> None:
         pass
+
+
+class _Database(
+    DatabasePlugin, name='Database', db_id='test-config-db', description='Test', dat_format='logiqx', homepage='https://example.invalid/',
+):
+    '''Database plugin that is never fetched.'''
+    __slots__ = ()
+
+    def _fetch(self: Self, target: Path, progress: FetchProgress | None, options: FetchOptions, /) -> None:
+        raise AssertionError('not fetched')
 
 
 def _install(monkeypatch: pytest.MonkeyPatch, modname: str, plugins: Mapping[str, type[FritPlugin[Any]]]) -> None:
@@ -92,6 +106,32 @@ def test_plugin_settings(manager: PluginManager) -> None:
         (_FIRST, 'plain'): None,
         (_SECOND, 'plain'): None,
     }
+
+
+def test_database_state_dir(monkeypatch: pytest.MonkeyPatch, manager: PluginManager, tmp_path: Path) -> None:
+    '''Database plugins MUST get the configured state directory unless their settings give one, and excluded plugins MUST NOT.'''
+    _install(monkeypatch, _FIRST, {'db': _Database, 'other': _Database, 'excluded': _Database, 'plain': _PlainPlugin})
+    config = Config.model_validate({'version': 0, 'state-dir': str(tmp_path), 'plugins': {
+        _FIRST: {'other': {'state_dir': str(tmp_path / 'other'), 'source_url': 'https://example.invalid/'}, 'excluded': False},
+        _SECOND: False,
+    }})
+
+    load_plugin_modules(config, manager)
+
+    assert _loaded(manager) == {
+        (_FIRST, 'db'): DatabasePluginConfig(state_dir=tmp_path),
+        (_FIRST, 'other'): DatabasePluginConfig(state_dir=tmp_path / 'other', source_url='https://example.invalid/'),
+        (_FIRST, 'plain'): None,
+    }
+
+
+def test_database_state_dir_import_failure(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
+    '''A module that cannot be imported MUST be reported by loading it, not by looking for its database plugins.'''
+    monkeypatch.setitem(sys.modules, _FIRST, None)
+    config = Config.model_validate({'version': 0, 'plugins': {_FIRST: True}})
+
+    with pytest.raises(ConfigError, match=_FIRST):
+        load_plugin_modules(config, manager)
 
 
 @pytest.mark.parametrize('settings', (True, {}), ids=('true', 'empty'))

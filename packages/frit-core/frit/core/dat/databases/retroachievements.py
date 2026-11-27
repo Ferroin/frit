@@ -1,0 +1,167 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Database plugin for the RetroAchievements game database.'''
+
+import math
+
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
+lazy from contextlib import ExitStack
+lazy from threading import Lock
+
+from frit.core.dat.plugin import DatabaseConfigError, DatabasePlugin, DatabasePluginConfig
+from frit.core.dat.retroachievements.api import MAX_REQUEST_RATE
+lazy from frit.core.dat.plugin import ProgressUnit
+lazy from frit.core.dat.retroachievements.api import DEFAULT_TIMEOUT, RetroAchievementsClient, _https_transport
+lazy from frit.core.dat.retroachievements.database import RetroAchievementsLive
+lazy from frit.core.dat.retroachievements.lookup import shared_limiter
+lazy from frit.core.dat.retroachievements.snapshot import prepare_dump
+
+if TYPE_CHECKING:
+    from pathlib import Path
+    from typing import Final, Self
+
+    from frit.core.dat.collection import DatabaseCollection
+    from frit.core.dat.plugin import FetchOptions, FetchProgress, ProgressStep
+    from frit.core.dat.retroachievements.api import Console
+
+API_KEY_URL: Final = 'https://retroachievements.org/settings?tab=applications'
+'''Where users can obtain a RetroAchievements web API key.'''
+
+_API_KEY_REQUIREMENT: Final = 'Fetching the RetroAchievements database and looking up ROMs with the RetroAchievements web API.'
+
+
+@dataclass(kw_only=True, frozen=True, slots=True)
+class RetroAchievementsDatabaseConfig(DatabasePluginConfig):
+    '''Configuration of the RetroAchievements database plugin.
+
+       `source_url` replaces the base URL of the web API, `https://retroachievements.org`.'''
+    api_key: str | None = field(default=None, repr=False, doc=(
+        f'RetroAchievements web API key used to fetch the database and for remote lookups, or `null` for none. Obtain one from '
+        f'{API_KEY_URL}.'
+    ))
+    max_outstanding_requests: int = field(default=4, doc=(
+        'Maximum number of web API requests that may be outstanding at once while fetching the database. Must be at least 1.'
+    ))
+    requests_per_second: float = field(default=4.0, doc=(
+        f'Maximum number of web API requests started per second while fetching the database. Must be greater than 0 and at most '
+        f'{MAX_REQUEST_RATE}.'
+    ))
+
+    def __post_init__(self: Self) -> None:
+        DatabasePluginConfig.__post_init__(self)
+
+        if self.api_key is not None and not isinstance(self.api_key, str):
+            raise TypeError('api_key must be a string')
+
+        if isinstance(self.max_outstanding_requests, bool) or not isinstance(self.max_outstanding_requests, int) \
+                or self.max_outstanding_requests < 1:
+            raise TypeError(f'max_outstanding_requests must be an integer of at least 1, not {self.max_outstanding_requests!r}')
+
+        rate = self.requests_per_second
+
+        if isinstance(rate, bool) or not isinstance(rate, (int, float)) or not math.isfinite(rate) or not 0 < rate <= MAX_REQUEST_RATE:
+            raise TypeError(f'requests_per_second must be a number greater than 0 and at most {MAX_REQUEST_RATE}, not {rate!r}')
+
+        object.__setattr__(self, 'requests_per_second', float(rate))
+
+
+class _DumpObserver:
+    '''Reports the progress of a dump as one step for the consoles and one step for the games of each console being dumped.'''
+    __slots__ = ('__active', '__consoles', '__lock', '__progress', '__stack')
+
+    def __init__(self: Self, progress: FetchProgress, stack: ExitStack) -> None:
+        self.__progress = progress
+        self.__stack = stack
+        self.__consoles: ProgressStep | None = None
+        self.__active: dict[int, tuple[ExitStack, ProgressStep]] = {}
+        self.__lock = Lock()
+
+    def consoles(self: Self, handled: int, total: int, finished: Console | None = None) -> None:
+        with self.__lock:
+            if self.__consoles is None:
+                self.__consoles = self.__stack.enter_context(self.__progress('Consoles', total, ProgressUnit.ITEMS))
+
+            if finished is not None and finished.id in self.__active:
+                self.__active.pop(finished.id)[0].close()
+
+            self.__consoles.update(handled, total)
+
+    def games(self: Self, console: Console, handled: int, total: int | None) -> None:
+        with self.__lock:
+            active = self.__active.get(console.id)
+
+            if active is None:
+                stack = ExitStack()
+                label = ''.join(character if character.isprintable() else ' ' for character in console.name)
+                active = (stack, stack.enter_context(self.__progress(label, total, ProgressUnit.ITEMS)))
+                self.__active[console.id] = active
+                self.__stack.push(stack.__exit__)
+
+            active[1].update(handled, total)
+
+
+class RetroAchievementsDatabase(
+    DatabasePlugin[RetroAchievementsDatabaseConfig],
+    name='RetroAchievements database',
+    config=RetroAchievementsDatabaseConfig,
+    config_requirements=frozendict({
+        'api_key': _API_KEY_REQUIREMENT,
+    }),
+    db_id='retroachievements',
+    description='The games supported by RetroAchievements, identified by their RetroAchievements hashes',
+    dat_format='frit-ra-json',
+    homepage='https://retroachievements.org/',
+    remote=True,
+):
+    '''The RetroAchievements game database.
+
+       Fetching dumps every game system from the web API as snapshots, as
+       described for frit.core.dat.retroachievements.snapshot.prepare_dump(),
+       including the details of every hash. An interrupted fetch resumes
+       where it stopped. `remote_collection` reads the games from the web
+       API as they are needed. Both require `api_key`.'''
+    __slots__ = ()
+
+    def client(self: Self, *, shared_limit: bool = True, connection_retries: int = 0) -> RetroAchievementsClient:
+        '''Return a web API client using the configured key and URL.
+
+           Requests share the rate limit used for lookups unless `shared_limit` is False.
+           Raises DatabaseConfigError if no API key is configured.'''
+        api_key = self.config.api_key
+
+        if not api_key:
+            raise DatabaseConfigError(f'A RetroAchievements web API key is required. Obtain one from {API_KEY_URL} and set the api_key '
+                                      'option of the retroachievements database plugin.')
+
+        url = self.source_url
+        transport = None if url is None else _https_transport(DEFAULT_TIMEOUT, base_url=url.rstrip('/'))
+        remote = RetroAchievementsClient(api_key, transport=transport, connection_retries=connection_retries)
+        return remote.with_limiter(shared_limiter()) if shared_limit else remote
+
+    @property
+    def snapshot_path(self: Self) -> Path:
+        '''The directory holding the console snapshots, which is the first source if there is one, and otherwise `fetch_path`.'''
+        sources = self.sources()
+        return sources[0] if sources else self.fetch_path
+
+    def _fetch(self: Self, target: Path, progress: FetchProgress | None, options: FetchOptions, /) -> None:
+        remote = self.client(shared_limit=False, connection_retries=options.connection_retries)
+
+        with ExitStack() as stack:
+            observer = None if progress is None else _DumpObserver(progress, stack)
+            prepare_dump(
+                remote, target, hash_details=True, rate=self.config.requests_per_second,
+                concurrency=self.config.max_outstanding_requests, observer=observer,
+            )
+
+    def _remote_collection(self: Self) -> DatabaseCollection:
+        return RetroAchievementsLive.collection(self.client())
+
+
+__all__: Final = (
+    'API_KEY_URL',
+    'RetroAchievementsDatabase',
+    'RetroAchievementsDatabaseConfig',
+)

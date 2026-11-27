@@ -28,6 +28,11 @@ _RATE_LIMITER: Final = RateLimiter(DEFAULT_REQUEST_RATE, 1)
 _CONSOLE_NAMES: Final = frozendict({27: 'Arcade', 59: 'ZX Spectrum'})
 
 
+def shared_limiter() -> RateLimiter:
+    '''Return the rate limiter shared by lookups in this process.'''
+    return _RATE_LIMITER
+
+
 def client(api_key: str | None, *, shared_limit: bool = True, connection_retries: int = 0) -> RetroAchievementsClient:
     '''Create a client, or explain how to obtain the required key.
 
@@ -107,4 +112,4 @@ def lookup(
     return matches
 
 
-__all__: Final = ('client', 'console_database', 'default_source', 'lookup')
+__all__: Final = ('client', 'console_database', 'default_source', 'lookup', 'shared_limiter')

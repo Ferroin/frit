@@ -1,0 +1,86 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Database plugin for the libretro game database, as used by RetroArch.'''
+
+import sys
+
+from typing import TYPE_CHECKING
+lazy import os
+
+lazy from pathlib import Path
+
+from frit.core.dat.plugin import DatabasePlugin
+lazy from frit.core.dat.libretro import fetch_database
+
+if TYPE_CHECKING:
+    from typing import Final, Self
+
+    from frit.core.dat.plugin import FetchOptions, FetchProgress
+
+DEFAULT_SOURCE_URL: Final = 'https://buildbot.libretro.com/assets/frontend/database-rdb.zip'
+'''The URL the libretro database is fetched from by default, which is the one RetroArch uses.'''
+
+
+def retroarch_database_paths() -> tuple[Path, ...]:
+    '''Return the directories RetroArch keeps its copy of the libretro database in by default on the current platform.'''
+    home = Path.home()
+
+    if sys.platform == 'win32':
+        appdata = os.environ.get('APPDATA')
+        roaming = Path(appdata) if appdata else home / 'AppData' / 'Roaming'
+        return (
+            roaming / 'RetroArch' / 'database' / 'rdb',
+            Path('C:/RetroArch-Win64/database/rdb'),
+        )
+
+    if sys.platform == 'darwin':
+        return (home / 'Library' / 'Application Support' / 'RetroArch' / 'database' / 'rdb',)
+
+    xdg = os.environ.get('XDG_CONFIG_HOME')
+    config = Path(xdg) if xdg and Path(xdg).is_absolute() else home / '.config'
+    return (
+        config / 'retroarch' / 'database' / 'rdb',
+        home / '.var' / 'app' / 'org.libretro.RetroArch' / 'config' / 'retroarch' / 'database' / 'rdb',
+    )
+
+
+def _has_rdb(path: Path) -> bool:
+    return path.is_dir() and any(p.is_file() for p in path.rglob('*.rdb', case_sensitive=False))
+
+
+class LibretroDatabase(
+    DatabasePlugin,
+    name='libretro database',
+    db_id='libretro',
+    description='The libretro game database, as used by RetroArch',
+    dat_format='libretro-rdb',
+    homepage='https://github.com/libretro/libretro-database',
+):
+    '''The libretro game database, fetched as an archive of RDB files.
+
+       A copy kept by RetroArch is used if nothing has been fetched: the
+       first of `discover_paths` that holds RDB files. By default, these
+       are the directories returned by retroarch_database_paths().
+
+       Fetching extracts the archive from `source_url`, or from
+       DEFAULT_SOURCE_URL, leaving the files that are unchanged as they are
+       unless `force` is set.'''
+    __slots__ = ()
+
+    def _default_discover_paths(self: Self) -> tuple[Path, ...]:
+        return retroarch_database_paths()
+
+    def _discover(self: Self) -> tuple[Path, ...]:
+        return next(((path,) for path in self.discover_paths if _has_rdb(path)), ())
+
+    def _fetch(self: Self, target: Path, progress: FetchProgress | None, options: FetchOptions, /) -> None:
+        source = self.source_url or DEFAULT_SOURCE_URL
+        fetch_database(source, target, connection_retries=options.connection_retries, progress=progress, skip_unchanged=not options.force)
+
+
+__all__: Final = (
+    'DEFAULT_SOURCE_URL',
+    'LibretroDatabase',
+    'retroarch_database_paths',
+)

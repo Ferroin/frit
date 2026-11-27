@@ -649,3 +649,15 @@ def test_descriptions() -> None:
         for name, info in cls.model_fields.items():
             assert info.description, f'{cls.__name__}.{name}'
             assert '`None`' not in info.description, f'{cls.__name__}.{name}'
+
+
+@pytest.mark.parametrize('path', ('state', '/tmp/frit-state'))
+def test_state_dir(path: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The state directory MUST default to the platformdirs user state directory and resolve relative paths.'''
+    import platformdirs
+    monkeypatch.setattr(platformdirs, 'user_state_path', lambda *args: tmp_path / 'default')
+    assert Config(version=0).state_dir == tmp_path / 'default'
+
+    config = Config.model_validate({'version': 0, 'state-dir': path}, context={BASE_DIR_KEY: tmp_path})
+    assert config.state_dir == tmp_path / path
+    assert config.model_dump(mode='json')['state-dir'] == str(tmp_path / path)

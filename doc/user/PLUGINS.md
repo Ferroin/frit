@@ -1,8 +1,8 @@
 # FRIT plugins
 
-FRIT uses plugins to provide ROM, patch, container, and DAT formats, as well as filename parsers, including the built-in
-implementations. Third-party packages can provide plugins to add formats or filename parsing mechanisms. Any plugin,
-built-in or not, can be configured or disabled.
+FRIT uses plugins to provide ROM, patch, container, and DAT formats, filename parsers, and the databases FRIT manages
+itself, including the built-in implementations. Third-party packages can provide plugins to add formats, filename parsing
+mechanisms, or databases. Any plugin, built-in or not, can be configured or disabled.
 
 ## Plugin modules and plugins
 
@@ -44,6 +44,20 @@ for decrypting fixed-key NPUMDIMG archives in PBP disc images.
 
 Both `nintendo_gamecube` and `nintendo_wii` accept [RVZ conversion options](CONFIG.md#rvz-conversion-options).
 
+## Databases
+
+Database plugins let FRIT keep its own copy of a ROM database, so that you do not need to find DAT files for it
+yourself. Each database has an ID, which selects it, and its files are kept in a directory named after that ID in the
+[state directory](CONFIG.md#state-dir). FRIT fetches the files of a database, or uses a copy found on your system, and
+parses them so that ROMs can be matched against them quickly. The built-in databases are:
+
+| Database ID | Plugin | Description |
+|-------------|--------|-------------|
+| `libretro` | `frit.core.dat.databases:libretro` | The [libretro database](https://github.com/libretro/libretro-database) used by RetroArch. A copy kept by RetroArch is used if the database has not been fetched. |
+| `retroachievements` | `frit.core.dat.databases:retroachievements` | The games supported by [RetroAchievements](https://retroachievements.org/). Fetching it and looking up ROMs remotely require a web API key. |
+
+The options of database plugins are described in [Database options](CONFIG.md#database-options).
+
 The [MCP server](mcp/README.md) applies changes to the `plugins` section when it
 [reloads its configuration](CONFIG.md#reloading), loading, unloading, and reloading plugins as needed. The
 [CLI](cli/README.md) loads plugins each time it runs.
@@ -60,6 +74,7 @@ or disabled like any other plugin module.
 | `frit.core.file.container` | `frit-core` | Container | `arj`, `bzip2`, `cab`, `gzip`, `lha`, `rar`, `seven_zip`, `tar`, `xar`, `xz`, `zip`, `zstd` |
 | `frit.core.file.naming` | `frit-core` | Filename parsing | `nointro`, `redump`, `tosec` |
 | `frit.core.dat.formats` | `frit-core` | DAT | `ares_bml`, `bizhawk_gamedb`, `clrmamepro`, `doscenter`, `libretro_rdb`, `logiqx`, `openmsx`, `ra_json`, `smdb` |
+| `frit.core.dat.databases` | `frit-core` | Databases | `libretro`, `retroachievements` |
 
 The `frit-dat-cache-v0` format used by the DAT cache is not provided by a plugin and cannot be disabled.
 

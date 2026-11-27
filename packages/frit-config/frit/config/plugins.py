@@ -6,8 +6,10 @@
 import logging
 
 from typing import TYPE_CHECKING
+lazy from importlib import import_module
 
 from frit.core.types.cache import KeyedLock
+lazy from frit.core.dat.plugin import DatabasePlugin
 lazy from frit.core.plugin import PLUGIN_MANAGER, PluginException, PluginManager, PluginState, discover_plugin_modules
 
 lazy from .loader import ConfigError
@@ -26,16 +28,39 @@ _MANAGER_LOCKS: Final[KeyedLock[int]] = KeyedLock()
 type _ModuleArgs = tuple[Mapping[str, Mapping[str, Any]], tuple[str, ...]]
 
 
+def _database_plugins(modname: str) -> tuple[str, ...]:
+    '''Return the IDs of the database plugins provided by a plugin module, or none if it cannot be imported.
+
+    Errors are left for loading the module to report.
+    '''
+    try:
+        plugins = import_module(modname).FRIT_PLUGINS
+        return tuple(pid for pid, plugin in plugins.items() if isinstance(plugin, type) and issubclass(plugin, DatabasePlugin))
+    except Exception:
+        return ()
+
+
 def _module_args(config: Config, modname: str) -> _ModuleArgs | None:
-    '''Return the plugin configuration and excluded plugin IDs for a module, or None if the module is disabled.'''
+    '''Return the plugin configuration and excluded plugin IDs for a module, or None if the module is disabled.
+
+    Database plugins of the module that are not excluded get the `state-dir` option of the configuration as their `state_dir`
+    unless their settings give one.
+    '''
     settings = config.plugins.get(modname, True)
 
     if settings is False or settings is None:
         return None
 
     plugins = {} if settings is True else settings
-    plugin_config = {pid: value for pid, value in plugins.items() if not isinstance(value, bool) and value is not None}
+    plugin_config: dict[str, Mapping[str, Any]] = {
+        pid: value for pid, value in plugins.items() if not isinstance(value, bool) and value is not None
+    }
     exclude = tuple(pid for pid, value in plugins.items() if value is False or value is None)
+
+    for pid in _database_plugins(modname):
+        if pid not in exclude:
+            plugin_config[pid] = {'state_dir': config.state_dir, **plugin_config.get(pid, {})}
+
     return (plugin_config, exclude)
 
 

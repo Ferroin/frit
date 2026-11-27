@@ -62,6 +62,7 @@ cache:
     disk-entries: 1000
     mem-entries: 16
   file-check-interval: 10
+state-dir: /var/lib/frit
 retroachievements:
   api-key: null
   local-db: ra_db
@@ -208,6 +209,12 @@ keeps open in memory for reuse, or a patch file applied to it, has changed on di
 the data already in memory is reused without looking at the file again, so a change made in that time may not be
 noticed until it passes. A nonnegative number; `0` checks the file every time it is used. Defaults to `10`.
 
+### `state-dir`
+
+The directory holding the databases that FRIT manages with [database plugins](PLUGINS.md#databases), each in a
+subdirectory named after its ID. Defaults to the user state directory returned by `platformdirs` for FRIT. It is the
+default of the `state_dir` option of every database plugin, as described in [Database options](#database-options).
+
 ### `retroachievements`
 
 - `retroachievements.api-key`: the RetroAchievements web API key used for remote lookup and offline dumping. Obtain a
@@ -277,6 +284,43 @@ plugins:
 The `frit-dat-cache-v0` DAT format used by the DAT cache cannot be disabled. A warning is logged when a kind of format
 is first used if no formats of that kind, other than ones that cannot be disabled, are available. Patch files whose
 format is disabled are ignored when looking for softpatches.
+
+#### Database options
+
+Every [database plugin](PLUGINS.md#databases) accepts the following options:
+
+- `state_dir`: the directory holding the data of the database, in a subdirectory named after its ID. Defaults to
+  [`state-dir`](#state-dir).
+- `source_url`: the URL the database is fetched from, replacing its default URL. Defaults to `null`, which uses the
+  default URL.
+- `discover_paths`: a list of paths searched for a local copy of the database when it has not been fetched, replacing
+  the default locations. Defaults to `null`, which searches the default locations.
+
+The built-in `libretro` plugin of `frit.core.dat.databases` is fetched from RetroArch's default database archive,
+`https://buildbot.libretro.com/assets/frontend/database-rdb.zip`, by default. Before it is fetched, it uses the first of
+its `discover_paths` that holds RDB files, which by default are the directories where RetroArch keeps its database.
+
+The built-in `retroachievements` plugin of `frit.core.dat.databases` is fetched from the RetroAchievements web API, and
+its `source_url` replaces the base URL of the API, `https://retroachievements.org`. It does not search for local
+copies by default. It also accepts these options:
+
+- `api_key`: the RetroAchievements web API key used to fetch the database and to look up ROMs remotely, or `null` for
+  none. Obtain a key from <https://retroachievements.org/settings?tab=applications>.
+- `max_outstanding_requests`: the largest number of API requests in flight while fetching the database. An integer of
+  at least 1; defaults to `4`.
+- `requests_per_second`: the largest number of API requests started per second while fetching the database. A number
+  greater than 0 and at most 64; defaults to `4`.
+
+For example, this sets the API key and fetches the libretro database from a mirror:
+
+```yaml
+plugins:
+  frit.core.dat.databases:
+    retroachievements:
+      api_key: your-api-key
+    libretro:
+      source_url: https://mirror.example/database-rdb.zip
+```
 
 #### Neo Geo layout catalog
 
