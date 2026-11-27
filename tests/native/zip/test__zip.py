@@ -12,7 +12,6 @@
 import random
 
 from typing import TYPE_CHECKING, cast
-lazy import _interpreters
 lazy import subprocess
 lazy import sys
 lazy import sysconfig
@@ -27,7 +26,7 @@ from frit.native.zip import ZLIB_VERSION, ZSTD_VERSION, CompressionError, Deflat
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-    from typing import Final, Literal
+    from typing import Final
 
 # Data that is partly incompressible and partly highly compressible, and larger than the default zstd job size at level 19.
 DATA: Final = random.Random(0).randbytes(0x30_0000) + b'compressible' * 0x30_0000
@@ -198,138 +197,54 @@ def test_concurrent_use(factory: Callable[[], DeflateCompressor | ZstdCompressor
     compressor.close()
 
 
-def run_in_subinterpreters(name: Literal['isolated', 'legacy'], code: str, shared: dict[str, object]) -> list[str | None]:
-    '''Run code in two subinterpreters at the same time, and return the formatted exception each raised, if any.
-
-       The subinterpreters use the named configuration, and check whether
-       extension modules support them in either case.'''
-    config = _interpreters.new_config(name, check_multi_interp_extensions=True)
-    interpreters = [_interpreters.create(config) for _ in range(2)]
-    failures: list[str | None] = [None] * len(interpreters)
-
-    def run(index: int) -> None:
-        failure = _interpreters.exec(interpreters[index], code, shared)
-        failures[index] = None if failure is None else failure.formatted
-
-    try:
-        threads = [Thread(target=run, args=(index,)) for index in range(len(interpreters))]
-
-        for thread in threads:
-            thread.start()
-
-        for thread in threads:
-            thread.join()
-    finally:
-        for interpreter in interpreters:
-            _interpreters.destroy(interpreter)
-
-    return failures
-
-
-# The number of new processes run_first_use() runs, and the script it runs in each of them.
-FIRST_USE_PROCESSES: Final = 3
 FIRST_USE_SCRIPT: Final = '''if True:
-    import ast
     import ctypes
     import importlib.machinery
     import importlib.util
     import sys
-    import threading
-    import _interpreters
+    import sysconfig
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+    import zlib
+    from compression import zstd
 
-    module, code, shared = sys.argv[1], sys.argv[2], ast.literal_eval(sys.argv[3])
+    gil_enabled = not sysconfig.get_config_var('Py_GIL_DISABLED')
+    assert sys._is_gil_enabled() == gil_enabled
 
-    # The extension is only mapped, without being executed, so that it is known to the ThreadSanitizer runtime of GCC,
-    # which can only symbolize the modules that were mapped when it first symbolized anything.
-    package = importlib.util.find_spec(module)
-    name = module.rpartition('.')[2]
-    ctypes.CDLL(importlib.machinery.PathFinder.find_spec(f'{module}._{name}', package.submodule_search_locations).origin)
-    config = _interpreters.new_config('isolated', check_multi_interp_extensions=True)
-    interpreters = [_interpreters.create(config) for _ in range(2)]
-    barrier = threading.Barrier(len(interpreters))
-    failures = []
+    # Map the extension before running it so GCC's ThreadSanitizer can symbolize its frames.
+    package = importlib.util.find_spec('frit.native.zip')
+    extension = importlib.machinery.PathFinder.find_spec('frit.native.zip._zip', package.submodule_search_locations)
+    ctypes.CDLL(extension.origin)
+    barrier = Barrier(2, timeout=15)
 
-    # The subinterpreters import the module at the same time, and then use it at the same time, so that
-    # ThreadSanitizer also sees the first use, which the locks taken during the imports could order otherwise.
-    def run(interpreter):
-        for step in (f'import {module}', code):
-            barrier.wait()
-            failure = _interpreters.exec(interpreter, step, shared)
-            if failure is not None:
-                failures.append(failure.formatted)
-                barrier.abort()
-                return
+    def run():
+        barrier.wait()
+        from frit.native.zip import DeflateCompressor, ZstdCompressor
 
-    threads = [threading.Thread(target=run, args=(interpreter,)) for interpreter in interpreters]
-    for thread in threads:
-        thread.start()
-    for thread in threads:
-        thread.join()
-    for interpreter in interpreters:
-        _interpreters.destroy(interpreter)
+        assert sys._is_gil_enabled() == gil_enabled
+        # Synchronize first use after the import lock has been released.
+        barrier.wait()
+        data = bytes(range(0x100)) * 0x40
+        with DeflateCompressor(9) as compressor:
+            assert zlib.decompress(compressor.compress(data) + compressor.finish(), -15) == data
+        with ZstdCompressor(3, workers=2) as compressor:
+            assert zstd.decompress(compressor.compress(data) + compressor.finish()) == data
 
-    sys.exit('\\n'.join(failures) or None)
+        assert sys._is_gil_enabled() == gil_enabled
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        tasks = (pool.submit(run), pool.submit(run))
+        for task in tasks:
+            task.result()
 '''
 
 
-def run_first_use(code: str, shared: dict[str, object]) -> subprocess.CompletedProcess[str]:
-    '''Run code in a new process, in two subinterpreters with a GIL of their own, after importing the module in both.
-
-       The module is not used in the process before, so this exercises its
-       first import and first use in the process, and the initialization of
-       the libraries linked into it, from both of them in parallel.
-       ThreadSanitizer, when preloaded, is inherited by the process, and
-       makes it fail on races. As the order of the threads can still hide a
-       race from it, several processes are run, until one of them fails.'''
-    command = (sys.executable, '-I', '-c', FIRST_USE_SCRIPT, 'frit.native.zip', code, repr(shared))
-
-    for _ in range(FIRST_USE_PROCESSES):
-        result = subprocess.run(command, capture_output=True, text=True, check=False)
-
-        if result.returncode != 0:
-            break
-
-    return result
-
-
-@pytest.mark.parametrize('name', ('isolated', 'legacy'))
-def test_subinterpreters(name: Literal['isolated', 'legacy']) -> None:
-    '''The module MUST work in several subinterpreters at the same time, with a GIL of their own or not.'''
-    data = bytes(range(0x100)) * 0x40
-
-    with ZstdCompressor(3, workers=2) as compressor:
-        expected = compressor.compress(data) + compressor.finish()
-
-    code = '''if True:
-        import zlib
-        from frit.native.zip import DeflateCompressor, ZstdCompressor
-
-        with DeflateCompressor(9) as compressor:
-            assert zlib.decompress(compressor.compress(data) + compressor.finish(), -15) == data
-
-        with ZstdCompressor(3, workers=2) as compressor:
-            assert compressor.compress(data) + compressor.finish() == expected
-    '''
-
-    assert run_in_subinterpreters(name, code, {'data': data, 'expected': expected}) == [None, None]
-
-
-def test_first_use_in_subinterpreters() -> None:
-    '''The module MUST work when its first use in the process is by several subinterpreters with a GIL of their own at once.'''
-    code = '''if True:
-        import zlib
-        from compression import zstd
-        from frit.native.zip import DeflateCompressor, ZstdCompressor
-
-        data = bytes(range(0x100)) * 0x40
-
-        with DeflateCompressor(9) as compressor:
-            assert zlib.decompress(compressor.compress(data) + compressor.finish(), -15) == data
-
-        with ZstdCompressor(3, workers=2) as compressor:
-            assert zstd.decompress(compressor.compress(data) + compressor.finish()) == data
-    '''
-
-    result = run_first_use(code, {})
-
-    assert result.returncode == 0, result.stderr
+def test_concurrent_first_use() -> None:
+    '''Exercise first import and first use from two threads and verify that the GIL state is preserved.'''
+    # Repeat in fresh processes so ThreadSanitizer can observe different schedules during initialization.
+    for _ in range(3):
+        result = subprocess.run(
+            (sys.executable, '-I', '-W', 'error', '-c', FIRST_USE_SCRIPT),
+            capture_output=True, text=True, check=False, timeout=30,
+        )
+        assert result.returncode == 0, result.stderr

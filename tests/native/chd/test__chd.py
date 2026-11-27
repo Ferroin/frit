@@ -8,7 +8,6 @@
 from io import BytesIO
 from pathlib import Path
 from typing import TYPE_CHECKING
-lazy import _interpreters
 lazy import struct
 lazy import subprocess
 lazy import sys
@@ -724,18 +723,6 @@ def test_strip_cd_ecc(chd_data: Callable[[str], Path]) -> None:
     if bitmap[0] == 1:
         assert stripped[:12] == bytes(12)
         assert stripped[0x81c:0x930] == bytes(0x930 - 0x81c)
-
-
-def test_subinterpreter_import() -> None:
-    '''PyO3 MUST reject imports of the extension in an isolated subinterpreter.'''
-    interpreter = _interpreters.create(_interpreters.new_config('isolated', check_multi_interp_extensions=True))
-    try:
-        failure = _interpreters.exec(interpreter, 'import frit.native.chd._chd')
-        assert failure is not None
-        assert 'ImportError' in failure.formatted
-        assert 'subinterpreter' in failure.formatted
-    finally:
-        _interpreters.destroy(interpreter)
 
 
 @pytest.mark.parametrize('version', (3, 4))

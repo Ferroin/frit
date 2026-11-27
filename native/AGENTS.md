@@ -83,8 +83,8 @@ are symbolic links to `native/AGENTS.md`.
 - Native resources MUST be released deterministically through `close()` and context manager support, with finalization
   as a fallback. A Cython `__dealloc__` method MUST NOT call into Python.
 - Misuse from Python, including concurrent or reentrant use of an object and use after it is closed, MUST raise an
-  exception and MUST NOT be able to corrupt memory. Modules that rely on the GIL for this MUST NOT be declared
-  compatible with free-threaded builds.
+  exception and MUST NOT be able to corrupt memory, including when the GIL is disabled. Every extension MUST
+  support free-threaded Python and MUST declare that support so importing it leaves the GIL disabled.
 - Errors reported by a native library MUST be raised as a dedicated exception type deriving from the closest built-in
   exception.
 - Only functionality that the linked build actually provides MUST be exposed; features that a native library would
@@ -94,13 +94,11 @@ are symbolic links to `native/AGENTS.md`.
 - CMake files under `native/` and `packages/frit-native-*/` MUST be formatted with gersemi using the configuration in
   `.gersemirc`.
 - The C globals of an extension module and of the libraries linked into it are shared by every interpreter of the
-  process. In a module declared compatible with subinterpreters that have a GIL of their own, global state that a
-  linked library initializes lazily on first use without synchronization MUST be initialized through
-  `frit_native_call_once()` from `native/include/frit_native_once.h`, in a call made while the module is executed,
-  before anything else can use the library.
+  process. Global state that a linked library initializes lazily on first use without synchronization MUST be
+  initialized through `frit_native_call_once()` from `native/include/frit_native_once.h` while the module is executed
+  and before anything else can use the library.
 - Cython modules MUST NOT call builtins by name, or use any other construct for which Cython keeps Python objects in C
-  globals, as those globals are shared by every interpreter of the process and are replaced by each import with objects
-  of the importing interpreter. Builtins MUST instead be reached through a module, such as `io.open`, or replaced with a
+  globals. Builtins MUST instead be reached through a module, such as `io.open`, or replaced with a
   C expression, such as `<size_t><void *>obj` in place of `id(obj)`. `frit_native_add_module()` enforces this by
   failing the build when the generated C source declares a Python object at file scope with static storage, through
   `native/cmake/FritNativeCheckGenerated.cmake`; that check MUST NOT be weakened to let such a declaration through.

@@ -15,6 +15,7 @@ lazy import av
 
 lazy from av.error import InvalidDataError
 
+lazy from frit.core.rom.optical.chd import _flac_av
 lazy from frit.core.rom.optical.chd._flac_av import decode
 
 from .flac_writer import sample_stream
@@ -53,6 +54,9 @@ class FailingContext:
 
 
 def test_ffmpeg_error(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(av.CodecContext, 'create', lambda *_args: FailingContext())
+    from types import SimpleNamespace
+
+    codec_context = SimpleNamespace(create=lambda *_args: FailingContext())
+    monkeypatch.setattr(_flac_av, 'av', SimpleNamespace(CodecContext=codec_context, Packet=av.Packet))
     with pytest.raises(ValueError, match='Corrupt FLAC data'):
         decode(sample_stream()[0], 512, big_endian=False)

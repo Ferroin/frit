@@ -79,7 +79,8 @@ Durable AI-facing artifacts (instruction files, specs, skills) SHOULD state enfo
 - `uv.lock` MUST be kept consistent with `pyproject.toml`, which the required `uv lock --check` check verifies.
 - Each Python major/minor version under test MUST use its own uv-managed virtualenv. Compatibility tests MAY use older
   supported interpreters without changing the primary interpreter, and tests with any interpreter other than the primary
-  one MUST be run with `uv run --isolated --python X.Y --all-extras`, which leaves `.venv` unchanged.
+  one MUST be run with `uv run --isolated --python X.Y --all-extras`, which leaves `.venv` unchanged. Use `X.Yt`
+  to select a free-threaded build.
 - Tests MUST run with the target environment's interpreter and dependencies, through `uv run` or its interpreter
   directly (for example `.venv/bin/python -m pytest`). The interpreter version MUST be verified before testing. Another
   interpreter's dependencies MUST NOT be reused through `PYTHONPATH`, `sys.path` changes, or similar workarounds.
@@ -442,3 +443,6 @@ package.
 - All required checks MUST be run in the primary development environment. If more than one Python minor version is
   supported, `uv run --locked pytest` MUST also pass with every other supported minor version whenever Python or Cython
   code has changed, run as described in [Development Environment](#development-environment).
+- Whenever Python or Cython code has changed, the test suite MUST also pass on a supported free-threaded CPython
+  build. Run `uv run --locked --isolated --python X.Yt --all-extras pytest` with the newest supported free-threaded
+  build and verify that its GIL is disabled at startup.

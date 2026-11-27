@@ -520,11 +520,12 @@ def test_path_dependencies(tmp_path: Path) -> None:
 
 
 def test_path_dependencies_per_thread(tmp_path: Path) -> None:
-    '''Paths recorded by other threads MUST NOT be recorded in a block of the current thread.'''
+    '''Paths recorded in another context MUST NOT be recorded in a block of the current context.'''
+    from contextvars import Context
     from threading import Thread
 
     with track_path_dependencies() as dependencies:
-        thread = Thread(target=record_path_dependency, args=(tmp_path,))
+        thread = Thread(target=record_path_dependency, args=(tmp_path,), context=Context())
         thread.start()
         thread.join()
 

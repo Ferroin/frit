@@ -1853,7 +1853,7 @@ def test_loaded_plugin(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) 
 
 def test_active_plugin_manager(manager: PluginManager) -> None:
     '''activate() MUST make a manager active in the current context only, until the block exits, and nest.'''
-    from contextvars import copy_context
+    from contextvars import Context, copy_context
     from threading import Thread
 
     from frit.core.plugin import active_plugin_manager
@@ -1872,11 +1872,10 @@ def test_active_plugin_manager(manager: PluginManager) -> None:
 
         assert active_plugin_manager() is manager
 
-        thread = Thread(target=lambda: seen.append(active_plugin_manager()))
+        thread = Thread(target=lambda: seen.append(active_plugin_manager()), context=Context())
         thread.start()
         thread.join()
-        context = copy_context()
-        thread = Thread(target=lambda: seen.append(context.run(active_plugin_manager)))
+        thread = Thread(target=lambda: seen.append(active_plugin_manager()), context=copy_context())
         thread.start()
         thread.join()
 
