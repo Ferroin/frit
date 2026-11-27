@@ -7,6 +7,7 @@ from importlib import import_module
 from typing import TYPE_CHECKING, Protocol, cast
 lazy import json
 lazy import os
+lazy import zlib
 
 import pytest
 
@@ -18,6 +19,7 @@ lazy from frit.frontend.cli import _databases
 lazy from frit.frontend.cli.core import CLI
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
     from typing import Final, Self
 
@@ -179,3 +181,65 @@ def test_unconfigured_plugin(database_manager: object) -> None:
     from frit.core.dat.plugin import database_plugins
 
     assert 'error' in database_plugins()['libretro'].status()
+
+
+def _local_database(config: Path, rom: Path) -> None:
+    '''Write a libretro database kept by RetroArch, as found by the configuration, matching `rom` by its CRC32.'''
+    crc = zlib.crc32(rom.read_bytes()).to_bytes(4, 'big')
+    body = _MSGPACK.packb({'name': 'Synthetic Game', 'crc': crc}) + _MSGPACK.packb(None)
+    local = config.parent / 'lr_db'
+    local.mkdir()
+    (local / 'Sega - Master System.rdb').write_bytes(b'RARCHDB\0' + (0x10 + len(body)).to_bytes(8, 'big') + body + _MSGPACK.packb({'count': 1}))
+
+
+def test_dat_match_db(config: Path, get_test_data: Callable[[str], Path], caplog: pytest.LogCaptureFixture) -> None:
+    '''dat match MUST match against managed databases with --db, and reject a DATPATH or an unknown database with it.'''
+    rom = get_test_data('synthetic.sms')
+    _local_database(config, rom)
+    runner = CliRunner()
+    args = ('-c', str(config), '--output-format', 'json', 'dat', 'match', '--no-autopatch')
+
+    result = runner.invoke(CLI, (*args, '--db', 'libretro', '--db', 'libretro', str(rom)))
+    assert result.exit_code == 0, result.output
+    data = json.loads(result.stdout)
+    assert [match['entry'] for match in data['matches']] == ['Synthetic Game']
+
+    result = runner.invoke(CLI, (*args, '--db', 'libretro', str(rom), str(rom)))
+    assert result.exit_code == 2
+    assert 'DATPATH cannot be given together with --db' in result.output
+
+    result = runner.invoke(CLI, (*args, '--db', 'missing', str(rom)))
+    assert result.exit_code != 0
+    assert 'Failed to load the missing database: Unknown database' in caplog.text
+
+
+def test_dat_report_db(config: Path, get_test_data: Callable[[str], Path], monkeypatch: pytest.MonkeyPatch) -> None:
+    '''dat report MUST match against managed databases with --db, and check its arguments as without it.'''
+    rom = get_test_data('synthetic.sms')
+    _local_database(config, rom)
+    roms = config.parent / 'roms'
+    roms.mkdir()
+    (roms / 'game.sms').write_bytes(rom.read_bytes())
+    monkeypatch.chdir(config.parent)
+    # Usage errors are wrapped to the width of the terminal.
+    runner = CliRunner(env={'COLUMNS': '240'})
+    args = ('-c', str(config), '--output-format', 'json', 'dat', 'report', '--report-format', 'json')
+
+    result = runner.invoke(CLI, (*args, '--db', 'libretro', str(roms)))
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout) == {'matched': 1, 'ignored': 0, 'missing': 0, 'errors': 0}
+    rows = json.loads((config.parent / 'frit-dat-report.json').read_text())
+    assert [(row['dat'], row['game'], row['path']) for row in rows] == [('Sega - Master System', 'Synthetic Game', 'game.sms')]
+
+    for extra, message in (
+        ((str(roms), 'a.json', 'b.json'), 'Got unexpected extra arguments (b.json)'),
+        ((), "Missing argument 'DIRECTORY'"),
+        ((str(config.parent / 'missing'),), 'does not exist'),
+    ):
+        result = runner.invoke(CLI, (*args, '--db', 'libretro', *extra))
+        assert result.exit_code == 2
+        assert message in result.output
+
+    result = runner.invoke(CLI, (*args, str(roms)))
+    assert result.exit_code == 2
+    assert "Missing argument 'DIRECTORY'" in result.output

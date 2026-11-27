@@ -15,11 +15,13 @@ import rich_click as click
 lazy from rich.progress import MofNCompleteColumn
 
 from frit.core.dat.registry import DATABASE_REGISTRY
+lazy from frit.core.dat.collection import DatabaseCollection
 lazy from frit.core.dat.diskcache import DiskCache
 lazy from frit.core.types.exceptions import FRITException
 
 from ..format_id import FormatIDType
 from ..util import ExitStatus, exclude_formats_option, get_config, log_message
+lazy from .._databases import database_collection, get_database
 lazy from ..util import make_progress, show_progress
 
 if TYPE_CHECKING:
@@ -88,6 +90,30 @@ def resolve_dat_path(ctx: click.Context, datpath: Path | None) -> Path:
         ctx.exit(ExitStatus.BAD_CONFIGURATION)
 
     return configured_dats
+
+
+#: Decorator adding the `--db` option to a command, which selects databases managed by database plugins to match against.
+DATABASE_OPTION: Final = click.option(
+    '--db', 'db_ids', multiple=True, default=(), metavar='DB_ID',
+    help='Match against the database with this ID that FRIT manages, as listed by `frit db list`, instead of DAT files. '
+         'May be given more than once.',
+)
+
+
+def database_collections(ctx: click.Context, db_ids: Sequence[str]) -> DatabaseCollection:
+    '''Return the parsed collections of the databases with the given IDs, parsing them first if their files changed.
+
+       Exit if a database is unknown or has not been fetched.'''
+    collection = DatabaseCollection()
+
+    for db_id in dict.fromkeys(db_ids):
+        try:
+            collection += database_collection(get_database(db_id), label=f'Parsing {db_id} database')
+        except (FRITException, OSError, ValueError) as exc:
+            log_message(_LOGGER, logging.ERROR, f'Failed to load the {db_id} database: {exc}')
+            ctx.exit(ExitStatus.BAD_DAT)
+
+    return collection
 
 
 def load_dat(fmt: type[FileDatabase], path: Path, skip_container_formats: Sequence[str] = ()) -> FileDatabase:

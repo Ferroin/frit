@@ -14,7 +14,7 @@ from frit.core.dat.match import MatchKind
 lazy from frit.core.dat.collection import DatabaseCollection
 lazy from frit.core.types.exceptions import FRITException
 
-from .util import DAT_ID_TYPE, EXCLUDE_DAT_FORMATS, dat_disk_cache, resolve_dat_path
+from .util import DAT_ID_TYPE, DATABASE_OPTION, EXCLUDE_DAT_FORMATS, dat_disk_cache, database_collections, resolve_dat_path
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..patch.util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE
 from ..rom.util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE, get_rom
@@ -24,6 +24,8 @@ lazy from .util import dat_load_progress
 if TYPE_CHECKING:
     from collections.abc import Sequence
     from typing import Final
+
+    from frit.core.rom.base import ROM
 
 _LOGGER: Final = logging.getLogger(__name__)
 
@@ -83,6 +85,7 @@ _MATCH_KIND_TYPE: Final = click.Choice(tuple(m.name for m in MatchKind), case_se
     '--quiet', is_flag=True, default=False,
     help='Suppress normal output and exit with non-zero status if no match is found.',
 )
+@DATABASE_OPTION
 @click.argument('ARGS', nargs=-1, required=True, metavar='[DATPATH] ROMFILE', type=click.Path(
     exists=True,
     file_okay=True,
@@ -108,11 +111,15 @@ def match(
     recursive: bool = True,
     strict: bool = False,
     quiet: bool = False,
+    db_ids: Sequence[str] = (),
 ) -> None:
     '''Match a ROM against a DAT file or directory of DAT files.
 
        If DATPATH is omitted, the `dats` path from the configuration is
-       used instead.
+       used instead. With `--db`, the ROM is matched against the given
+       databases that FRIT manages instead, as listed by `frit db list`,
+       and DATPATH must be omitted. They are parsed first if their files
+       changed.
 
        This command supports softpatching of ROM images. Matching will
        use the ROM after it is modified by any patches that were either
@@ -129,6 +136,9 @@ def match(
        For a list of supported ROM formats, run `frit rom format list`.
 
        For a list of supported patch formats, run `frit patch format list`.'''
+    if db_ids and len(args) > 1:
+        raise click.UsageError('DATPATH cannot be given together with --db', ctx=ctx)
+
     match args:
         case (romfile,):
             datpath: Path | None = None
@@ -136,6 +146,14 @@ def match(
             pass
         case _:
             raise click.UsageError(f'Got unexpected extra arguments ({", ".join(str(p) for p in args[2:])})', ctx=ctx)
+
+    if db_ids:
+        rom = get_rom(
+            ctx, romfile, fmt, pfmt, patch, autopatch, exclude_rom_formats, exclude_patch_formats, exclude_container_formats, quiet=quiet,
+        )
+        collection = database_collections(ctx, db_ids)
+        _emit_matches(ctx, collection, rom, min_match, quiet)
+        return
 
     datpath = resolve_dat_path(ctx, datpath)
 
@@ -162,6 +180,11 @@ def match(
         log_message(_LOGGER, logging.ERROR, f'Failed to load DATs from {datpath}: {exc}')
         ctx.exit(ExitStatus.BAD_DAT)
 
+    _emit_matches(ctx, collection, rom, min_match, quiet)
+
+
+def _emit_matches(ctx: click.Context, collection: DatabaseCollection, rom: ROM, min_match: str, quiet: bool) -> None:
+    '''Match a ROM against a collection and report the matches, or exit with the status for `--quiet`.'''
     with processing_status('Hashing ROM', quiet=quiet):
         matches = collection.match(rom, minimum=MatchKind[min_match.upper()])
 

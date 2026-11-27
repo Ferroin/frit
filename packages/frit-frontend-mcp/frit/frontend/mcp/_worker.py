@@ -301,28 +301,33 @@ def lr_crc(roms: ROMCache, path: Path, filename: str, options: ROMOptions) -> di
             raise ToolError(str(error)) from error
 
 
-def lr_lookup(
+def database_match(
     roms: ROMCache,
     path: Path,
     filename: str,
     options: ROMOptions,
     caches: tuple[Path, ...],
     mem_entries: int,
+    label: str,
+    min_match: str = 'IDENTIFIER',
 ) -> dict[str, Any]:
-    '''Look up a ROM in the parsed libretro database, given as the headers of its frit DAT caches.'''
+    '''Match a ROM against the parsed data of managed databases, given as the headers of their frit DAT caches.
+
+       `label` names the databases in errors.'''
     from frit.core.dat.collection import DatabaseCollection
     from frit.core.dat.formats.frit_cache import DATCache
+    from frit.core.dat.match import MatchKind
 
     try:
         collection = DatabaseCollection(DATCache(cache, mem_entries=mem_entries) for cache in caches)
     except (FRITException, OSError, ValueError) as error:
-        raise ToolError(f'Could not load the libretro database: {error}') from error
+        raise ToolError(f'Could not load the {label}: {error}') from error
 
     with _rom(roms, path, filename, options) as rom:
         try:
-            matches = collection.match(rom)
+            matches = collection.match(rom, minimum=MatchKind[min_match])
         except (FRITException, OSError, ValueError) as error:
-            raise ToolError(f'Libretro lookup failed: {error}') from error
+            raise ToolError(f'Matching against the {label} failed: {error}') from error
 
     return {'result': {
         'matched': bool(matches),
@@ -646,10 +651,10 @@ __all__: Final = (
     'container_verify',
     'dat_info',
     'dat_match',
+    'database_match',
     'detect',
     'initialize',
     'lr_crc',
-    'lr_lookup',
     'patch_info',
     'ra_hash',
     'ra_lookup',

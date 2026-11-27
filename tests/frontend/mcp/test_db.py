@@ -123,4 +123,33 @@ def test_lr_lookup_database_errors(
 def test_worker_lr_lookup_missing_cache(tmp_path: Path) -> None:
     '''A parsed database that disappeared MUST be reported as a tool error.'''
     with pytest.raises(ToolError, match='Could not load the libretro database'):
-        _worker.lr_lookup(cast('_worker.ROMCache', None), tmp_path / 'rom', 'rom', (None, (), ()), (tmp_path / 'missing' / 'header.json',), 1)
+        _worker.database_match(
+            cast('_worker.ROMCache', None), tmp_path / 'rom', 'rom', (None, (), ()), (tmp_path / 'missing' / 'header.json',), 1,
+            'libretro database',
+        )
+
+
+def test_dat_match_db_ids(tools: dict[str, Callable[..., dict[str, object]]], get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''dat_match MUST match against managed databases given by ID, and reject them together with a submitted DAT.'''
+    import zlib
+
+    rom = get_test_data('synthetic.sms').read_bytes()
+    packer = cast('_Packer', import_module('msgpack'))
+    body = packer.packb({'name': 'Synthetic Game', 'crc': zlib.crc32(rom).to_bytes(4, 'big')}) + packer.packb(None)
+    (tmp_path / 'lr_db').mkdir()
+    (tmp_path / 'lr_db' / 'Sega - Master System.rdb').write_bytes(
+        b'RARCHDB\0' + (0x10 + len(body)).to_bytes(8, 'big') + body + packer.packb({'count': 1}),
+    )
+    data = base64.b64encode(rom).decode('ascii')
+
+    # The second call uses the parsed data of the first.
+    for _ in range(2):
+        call = tools['dat_match'](data=data, filename='game.sms', db_ids=['libretro', 'libretro'])
+        result = cast('dict[str, object]', call['result'])
+        assert [match['entry'] for match in cast('list[dict[str, object]]', result['matches'])] == ['Synthetic Game']
+
+    with pytest.raises(ToolError, match='db_ids cannot be given together with dat_data'):
+        tools['dat_match'](data=data, filename='game.sms', dat_data=data, dat_filename='x.dat', db_ids=['libretro'])
+
+    with pytest.raises(ToolError, match='Unknown database'):
+        tools['dat_match'](data=data, filename='game.sms', db_ids=['missing'])

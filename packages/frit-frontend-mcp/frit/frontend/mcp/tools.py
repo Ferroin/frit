@@ -448,6 +448,11 @@ def _database_collection(db_id: str) -> DatabaseCollection:
     return collection
 
 
+def _cache_paths(collection: DatabaseCollection) -> tuple[Path, ...]:
+    '''Return the paths of the headers of the frit DAT caches in the parsed collection of a managed database.'''
+    return tuple(cast('FileDatabase', database).path for database in collection)
+
+
 def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str, Callable[..., dict[str, Any]]]:
     '''Create all MCP tool functions configured with the provided Config.'''
     state = ToolState(config) if state is None else state
@@ -833,11 +838,10 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         '''
         cfg = state.snapshot.config
         options = rom_options(format, exclude_rom_formats, exclude_container_formats)
-        collection = _database_collection('libretro')
-        caches = tuple(cast('FileDatabase', database).path for database in collection)
+        caches = _cache_paths(_database_collection('libretro'))
 
         with state.submissions.file(data, filename) as path:
-            return state.run(_worker.lr_lookup, path, filename, options, caches, cfg.cache.dat.mem_entries)
+            return state.run(_worker.database_match, path, filename, options, caches, cfg.cache.dat.mem_entries, 'libretro database')
 
     def ra_lookup(
         data: str,
@@ -939,19 +943,35 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         min_match: str = 'IDENTIFIER',
         recursive: bool = True,
         strict: bool = False,
+        db_ids: list[str] | None = None,
     ) -> dict[str, Any]:
-        '''Match a ROM from submitted file data against a submitted DAT file or the configured dats path.
+        '''Match a ROM from submitted file data against a submitted DAT file, managed databases, or the configured dats path.
 
         data must be a base64-encoded ROM representation and filename is required.
         To match against a custom DAT file, provide both dat_data (base64-encoded) and dat_filename.
-        If both are omitted, the configured `dats` path is used instead, and the DAT files under it are cached on disk.
+        To match against databases that FRIT manages, list their IDs from db_list in db_ids instead; they are parsed
+        first if their files changed, and dat_formats, exclude_dat_formats, recursive, and strict do not apply.
+        If all are omitted, the configured `dats` path is used instead, and the DAT files under it are cached on disk.
         '''
         if (dat_data is None) != (dat_filename is None):
             raise ToolError('Both dat_data and dat_filename must be specified when providing a custom DAT file')
 
+        if db_ids and dat_data is not None:
+            raise ToolError('db_ids cannot be given together with dat_data and dat_filename')
+
         normalized_min = min_match.upper()
         if normalized_min not in MatchKind.__members__:
             raise ToolError(f'{min_match} is not a recognized match kind')
+
+        if db_ids:
+            caches = tuple(path for db_id in dict.fromkeys(db_ids) for path in _cache_paths(_database_collection(db_id)))
+            db_options = rom_options(format, exclude_rom_formats, exclude_container_formats)
+
+            with state.submissions.file(data, filename) as path:
+                return state.run(
+                    _worker.database_match, path, filename, db_options, caches, state.snapshot.config.cache.dat.mem_entries,
+                    'managed databases', normalized_min,
+                )
 
         snap = state.snapshot
         cfg = snap.config

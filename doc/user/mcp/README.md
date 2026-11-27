@@ -100,7 +100,7 @@ is unavailable even if the parent was submitted in a separate call. See [CHD for
 | `dat_format_info` | `format_id` | DAT format metadata. |
 | `dat_format_detect` | `data`, `filename` | Format ID to `{match, name}` mapping. |
 | `dat_info` | `data`, `filename` | DAT metadata. |
-| `dat_match` | `data`, `filename` | Match results (`matched`, `matches`, `errors`) against a submitted DAT (`dat_data`, `dat_filename`) or configured `dats` path. DATs from the configured path use the [DAT cache](../cli/README.md#dat-cache). |
+| `dat_match` | `data`, `filename` | Match results (`matched`, `matches`, `errors`) against a submitted DAT (`dat_data`, `dat_filename`), managed databases (`db_ids`), or configured `dats` path. DATs from the configured path use the [DAT cache](../cli/README.md#dat-cache). |
 
 The `features` result contains `native`, `dat`, and `plugins` mappings and a `hashes` list. The `hashes` list holds
 the hash names that the `rom_info` argument `hashes` and the [`hashes` configuration option](../CONFIG.md#hashes)
@@ -138,8 +138,9 @@ results.
 ROM detection, info, and filesystem tools accept `exclude_rom_formats` and `exclude_container_formats`. Patch detection
 and info accept `exclude_patch_formats`. Container detection and info accept `exclude_container_formats`. DAT detection
 and info accept `exclude_dat_formats` and `exclude_container_formats`. `dat_match` accepts optional `dat_data` and
-`dat_filename` (both required together) to match against a submitted DAT file, or falls back to the configured `dats`
-path when omitted; it also accepts `format`, `exclude_rom_formats`, `exclude_container_formats`, `dat_formats`,
+`dat_filename` (both required together) to match against a submitted DAT file, or `db_ids`, a list of the IDs of
+[managed databases](#databases) to match against instead, and falls back to the configured `dats` path when they are
+omitted; it also accepts `format`, `exclude_rom_formats`, `exclude_container_formats`, `dat_formats`,
 `exclude_dat_formats`, `min_match` (default `'IDENTIFIER'`), `recursive` (default `true`), and `strict` (default `false`).
 Omit these exclusion lists or pass `null` to use the [configured defaults](../CONFIG.md#exclude-formats); pass `[]` to
 clear a configured exclusion. Excluded IDs and aliases are matched ignoring case, and unknown IDs are logged as a

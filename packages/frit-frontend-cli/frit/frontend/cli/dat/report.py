@@ -24,7 +24,7 @@ lazy from frit.core.dat.match import MatchSubject
 lazy from frit.core.dat.registry import DATABASE_REGISTRY
 lazy from frit.core.types.exceptions import FRITException
 
-from .util import DAT_ID_TYPE, EXCLUDE_DAT_FORMATS, dat_disk_cache
+from .util import DAT_ID_TYPE, DATABASE_OPTION, EXCLUDE_DAT_FORMATS, dat_disk_cache, database_collections
 from .._report import REPORT_FORMAT_OPTION, ScanOptions, ScanResult, load_rom, report_output, run_scan, scan_path, write_report
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..patch.util import EXCLUDE_PATCH_FORMATS
@@ -203,6 +203,27 @@ def _missing(collection: DatabaseCollection, found: set[tuple[int, int]]) -> lis
     ]
 
 
+_DATPATH_TYPE: Final = click.Path(exists=True, file_okay=True, dir_okay=True, readable=True, allow_dash=False, path_type=Path)
+_DIRECTORY_TYPE: Final = click.Path(exists=True, file_okay=False, dir_okay=True, readable=True, allow_dash=False, path_type=Path)
+_REPORTFILE_TYPE: Final = click.Path(dir_okay=False, allow_dash=False, path_type=Path)
+
+
+def _paths(ctx: click.Context, args: tuple[str, ...], databases: bool) -> tuple[Path | None, Path, Path | None]:
+    '''Split the arguments of the command into DATPATH, which is None with `--db`, DIRECTORY, and REPORTFILE, and check them.'''
+    names = ('DIRECTORY', 'REPORTFILE') if databases else ('DATPATH', 'DIRECTORY', 'REPORTFILE')
+
+    if len(args) > len(names):
+        raise click.UsageError(f'Got unexpected extra arguments ({", ".join(args[len(names):])})', ctx=ctx)
+
+    if len(args) < len(names) - 1:
+        raise click.UsageError(f"Missing argument '{names[len(args)]}'.", ctx=ctx)
+
+    values = dict(zip(names, args, strict=False))
+    types = {'DATPATH': _DATPATH_TYPE, 'DIRECTORY': _DIRECTORY_TYPE, 'REPORTFILE': _REPORTFILE_TYPE}
+    paths = {name: types[name].convert(value, None, ctx) for name, value in values.items()}
+    return paths.get('DATPATH'), paths['DIRECTORY'], paths.get('REPORTFILE')
+
+
 @click.command()
 @progress_option()
 @REPORT_FORMAT_OPTION
@@ -221,33 +242,12 @@ def _missing(collection: DatabaseCollection, found: set[tuple[int, int]]) -> lis
     help='Only check for the specified DAT format when scanning. If listed multiple times, all requested formats will be checked.',
 )
 @EXCLUDE_DAT_FORMATS
-@click.argument('DATPATH', type=click.Path(
-    exists=True,
-    file_okay=True,
-    dir_okay=True,
-    readable=True,
-    allow_dash=False,
-    path_type=Path,
-))
-@click.argument('DIRECTORY', type=click.Path(
-    exists=True,
-    file_okay=False,
-    dir_okay=True,
-    readable=True,
-    allow_dash=False,
-    path_type=Path,
-))
-@click.argument('REPORTFILE', required=False, default=None, type=click.Path(
-    dir_okay=False,
-    allow_dash=False,
-    path_type=Path,
-))
+@DATABASE_OPTION
+@click.argument('ARGS', nargs=-1, metavar='[DATPATH] DIRECTORY [REPORTFILE]')
 @click.pass_context
 def report(
     ctx: click.Context,
-    datpath: Path,
-    directory: Path,
-    reportfile: Path | None = None,
+    args: tuple[str, ...],
     report_format: str = 'csv',
     min_match: str = MatchKind.IDENTIFIER.name,
     autopatch: bool = True,
@@ -256,13 +256,16 @@ def report(
     exclude_container_formats: Sequence[str] = (),
     dat_fmt: Sequence[str] = (),
     exclude_dat_formats: Sequence[str] = (),
+    db_ids: Sequence[str] = (),
 ) -> None:
     '''Write a report of the ROMs under a directory that match a DAT file or directory of DAT files.
 
        Every file under DIRECTORY, including the members of archives,
        whose best matching ROM format matches at least as well as
        POSSIBLE_MATCH is matched against the DATs found in DATPATH, which
-       are scanned recursively if it is a directory. Each DAT entry that a ROM matches
+       are scanned recursively if it is a directory. With `--db`, they are
+       matched against the given databases that FRIT manages instead, as
+       listed by `frit db list`, and DATPATH must be omitted. Each DAT entry that a ROM matches
        at least as strongly as the minimum match strength is listed, as
        one row of a CSV report or one object of the top-level array of a
        YAML or JSON report. When a ROM matches several entries, only the
@@ -300,30 +303,34 @@ def report(
        For a list of supported DAT formats, run `frit dat format list`.
 
        For a list of supported ROM formats, run `frit rom format list`.'''
+    datpath, directory, reportfile = _paths(ctx, args, bool(db_ids))
     report_format = report_format.lower()
     output = report_output(reportfile, DEFAULT_REPORT_NAME, report_format)
     config = get_config()
     disk_cache = dat_disk_cache()
     executor = get_executor()
 
-    try:
-        with dat_load_progress() as progress:
-            collection = DatabaseCollection.scan(
-                datpath,
-                formats=dat_fmt,
-                skip_formats=exclude_dat_formats,
-                skip_container_formats=exclude_container_formats,
-                mem_entries=config.cache.dat.mem_entries,
-                disk_cache=disk_cache,
-                executor=executor if datpath.is_dir() else None,
-                progress=progress,
-            )
-    except (FRITException, OSError, ValueError) as exc:
-        log_message(_LOGGER, logging.ERROR, f'Failed to load DATs from {datpath}: {exc}')
-        ctx.exit(ExitStatus.BAD_DAT)
+    if datpath is None:
+        collection = database_collections(ctx, db_ids)
+    else:
+        try:
+            with dat_load_progress() as progress:
+                collection = DatabaseCollection.scan(
+                    datpath,
+                    formats=dat_fmt,
+                    skip_formats=exclude_dat_formats,
+                    skip_container_formats=exclude_container_formats,
+                    mem_entries=config.cache.dat.mem_entries,
+                    disk_cache=disk_cache,
+                    executor=executor if datpath.is_dir() else None,
+                    progress=progress,
+                )
+        except (FRITException, OSError, ValueError) as exc:
+            log_message(_LOGGER, logging.ERROR, f'Failed to load DATs from {datpath}: {exc}')
+            ctx.exit(ExitStatus.BAD_DAT)
 
     if not collection:
-        log_message(_LOGGER, logging.WARNING, f'No DATs found in {datpath}')
+        log_message(_LOGGER, logging.WARNING, f'No DATs found in {datpath}' if datpath is not None else 'No databases found')
 
     options = ScanOptions(
         root=directory,
@@ -337,7 +344,8 @@ def report(
         databases=tuple((database.path, database.META.id) for database in cast('Sequence[FileDatabase]', collection)),
         skip_container_formats=tuple(exclude_container_formats),
         mem_entries=config.cache.dat.mem_entries,
-        disk_cache=(disk_cache.directory, disk_cache.max_entries) if disk_cache.max_entries > 0 else None,
+        # The parsed data of managed databases is loaded directly, since it is already in the frit DAT cache format.
+        disk_cache=(disk_cache.directory, disk_cache.max_entries) if disk_cache.max_entries > 0 and datpath is not None else None,
     )
     min_match = min_match.upper()
     minimum = MatchKind.NAME if min_match == MISSING else MatchKind[min_match]

@@ -93,7 +93,7 @@ def test_lr_tools(workers: int, get_test_data: Callable[[str], Path], tmp_path: 
 
 def test_lr_processing_errors(get_test_data: Callable[[str], Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''Failures computing the CRC or matching a ROM MUST become tool errors.'''
-    def fail(*args: object) -> None:
+    def fail(*args: object, **kwargs: object) -> None:
         raise OSError('synthetic processing failure')
 
     monkeypatch.setattr(SMSModern, 'hashes', property(fail))
