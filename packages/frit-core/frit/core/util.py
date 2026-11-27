@@ -250,7 +250,12 @@ def _stream_position(stream: ROBinary | WRBinary) -> int | None:
 
 def read_exact(file: ROBinary, size: int) -> bytes:
     '''Read a bounded region completely, rejecting premature EOF.'''
-    result = bytearray()
+    block = file.read(size)
+
+    if len(block) == size:
+        return block
+
+    result = bytearray(block)
 
     while len(result) < size:
         block = file.read(size - len(result))
