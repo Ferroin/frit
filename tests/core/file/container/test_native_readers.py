@@ -20,6 +20,7 @@ import pytest
 from tests.helpers import requires_native
 lazy from frit.core.file.node import Archive, ArchiveMemberFile, WritableArchive, get_node
 lazy from frit.core.registry import CONTAINER_REGISTRY
+lazy from frit.core.rom.hash import RecordedDigest
 lazy from frit.core.types.format import FormatMatch
 
 if TYPE_CHECKING:
@@ -127,6 +128,9 @@ def test_archive(
     assert (target / 'other' / 'second.bin').read_bytes() == _SECOND
     if format_id == 'arj':
         assert node.member_hashes(first)['crc32'].valid
+        assert node.member_digests(first) == {'crc32': RecordedDigest(type='crc32', value=f'{zlib.crc32(_FIRST):08x}')}
+    else:
+        assert node.member_digests(first) == {}
 
     renamed = path.with_suffix('.bin')
     path.rename(renamed)
@@ -162,6 +166,7 @@ def test_arj_crc(tmp_path: Path) -> None:
     archive = get_node(path)
     assert isinstance(archive, Archive)
     assert not archive.member_hashes('first.bin')['crc32'].valid
+    assert archive.member_digests('first.bin') == {'crc32': RecordedDigest(type='crc32', value=f'{zlib.crc32(_FIRST):08x}')}
     assert archive.read_member_prefixes(('first.bin',), 2) is None
     engine = import_module('frit.native.7z')
     with pytest.raises(engine.ChecksumError):
@@ -224,6 +229,7 @@ def test_split_arj(tmp_path: Path, extensions: tuple[str, str, str]) -> None:
     checksum = archive.member_hashes('split.bin')['crc32']
     assert checksum.valid
     assert checksum.value == f'{zlib.crc32(_SECOND):08x}'
+    assert archive.member_digests('split.bin') == {'crc32': RecordedDigest(type='crc32', value=checksum.value)}
     middle.unlink()
     assert not type(archive).check_structure(first)
     with pytest.raises(FileNotFoundError):
