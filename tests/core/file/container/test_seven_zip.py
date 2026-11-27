@@ -9,15 +9,16 @@ lazy import zlib
 import pytest
 lazy import py7zr
 
-from tests.helpers import requires_native
+from tests.helpers import load_seven_zip_fallback, requires_native
 lazy import frit.core.file.container.seven_zip as seven_zip
 
-lazy from frit.core.file.container.seven_zip import SevenZip, _factory_type
 lazy from frit.core.file.node import ArchiveMemberDirectory, ArchiveMemberFile, get_node
 lazy from frit.core.file.tempfile import SpooledCompressedTempFile
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
+    from types import ModuleType
     from typing import Final
 
 MEMBERS: Final = (
@@ -25,6 +26,11 @@ MEMBERS: Final = (
     ('b.bin', b'BBBBBBBB'),
     ('sub/c.dat', b'CCC'),
 )
+
+
+@pytest.fixture
+def fallback_seven_zip() -> ModuleType:
+    return load_seven_zip_fallback()
 
 
 def make_archive(tmp_path: Path) -> Path:
@@ -39,9 +45,9 @@ def make_archive(tmp_path: Path) -> Path:
     return path
 
 
-def test_open_member_contents(tmp_path: Path) -> None:
+def test_open_member_contents(tmp_path: Path, fallback_seven_zip: ModuleType) -> None:
     '''Each member MUST return only its own contents from position 0, in any order.'''
-    archive = SevenZip(make_archive(tmp_path))
+    archive = fallback_seven_zip.SevenZip(make_archive(tmp_path))
     for name, data in (*MEMBERS, *reversed(MEMBERS), MEMBERS[0]):
         with archive.open_member(name) as member:
             assert member.tell() == 0
@@ -51,7 +57,7 @@ def test_open_member_contents(tmp_path: Path) -> None:
     assert archive.member_hashes('empty/') == {}
 
 
-def test_solid_member_prefixes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_solid_member_prefixes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fallback_seven_zip: ModuleType) -> None:
     '''Selected members of a solid archive MUST share one extraction and keep only the requested prefix.'''
     calls: list[tuple[str, ...]] = []
     original = py7zr.SevenZipFile.extract
@@ -61,21 +67,21 @@ def test_solid_member_prefixes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
         original(self, targets=targets, factory=factory)
 
     monkeypatch.setattr(py7zr.SevenZipFile, 'extract', extract)
-    archive = SevenZip(make_archive(tmp_path))
+    archive = fallback_seven_zip.SevenZip(make_archive(tmp_path))
     assert archive.read_member_prefixes((), 3) == {}
     assert archive.read_member_prefixes(('a.txt', 'b.bin', 'sub/c.dat'), 4) == {'a.txt': b'AAAA', 'b.bin': b'BBBB', 'sub/c.dat': b'CCC'}
     assert calls == [('a.txt', 'b.bin', 'sub/c.dat')]
 
 
-def test_open_member_missing(tmp_path: Path) -> None:
+def test_open_member_missing(tmp_path: Path, fallback_seven_zip: ModuleType) -> None:
     '''Unknown members MUST raise KeyError.'''
     with pytest.raises(KeyError):
-        SevenZip(make_archive(tmp_path)).open_member('missing')
+        fallback_seven_zip.SevenZip(make_archive(tmp_path)).open_member('missing')
 
 
-def test_open_member_directory(tmp_path: Path) -> None:
+def test_open_member_directory(tmp_path: Path, fallback_seven_zip: ModuleType) -> None:
     '''Directory members MUST use a trailing slash and produce an empty file.'''
-    archive = SevenZip(make_archive(tmp_path))
+    archive = fallback_seven_zip.SevenZip(make_archive(tmp_path))
     assert archive.members == ('a.txt', 'b.bin', 'sub/c.dat', 'empty/')
     with archive.open_member('empty/') as member:
         assert member.read() == b''
@@ -83,9 +89,9 @@ def test_open_member_directory(tmp_path: Path) -> None:
         archive.open_member('empty')
 
 
-def test_open_member_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_open_member_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fallback_seven_zip: ModuleType) -> None:
     '''A failed extraction MUST close its temporary file and leave the archive usable.'''
-    archive = SevenZip(make_archive(tmp_path))
+    archive = fallback_seven_zip.SevenZip(make_archive(tmp_path))
     created: list[SpooledCompressedTempFile] = []
 
     def record() -> SpooledCompressedTempFile:
@@ -95,8 +101,8 @@ def test_open_member_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     def fail(self: object, filename: str) -> None:
         raise RuntimeError('Unexpected failure')
 
-    monkeypatch.setattr(seven_zip, 'SpooledCompressedTempFile', record)
-    monkeypatch.setattr(_factory_type(), 'create', fail)
+    monkeypatch.setattr(fallback_seven_zip, 'SpooledCompressedTempFile', record)
+    monkeypatch.setattr(fallback_seven_zip._factory_type(), 'create', fail)
     with pytest.raises(RuntimeError, match='Unexpected failure'):
         archive.open_member('a.txt')
     assert created[0].closed
@@ -105,16 +111,16 @@ def test_open_member_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
         assert member.read() == b'BBBBBBBB'
 
 
-def test_factory_rejects_other_members() -> None:
+def test_factory_rejects_other_members(fallback_seven_zip: ModuleType) -> None:
     '''The writer factory MUST refuse members other than the requested one.'''
     with SpooledCompressedTempFile() as file:
         with pytest.raises(RuntimeError, match='Unexpected 7-Zip member'):
-            _factory_type()({'a.txt': file}, None).create('b.bin')
+            fallback_seven_zip._factory_type()({'a.txt': file}, None).create('b.bin')
 
 
-def test_extract_all(tmp_path: Path) -> None:
+def test_extract_all(tmp_path: Path, fallback_seven_zip: ModuleType) -> None:
     '''Extracting every member MUST write each member's own data.'''
-    archive = SevenZip(make_archive(tmp_path))
+    archive = fallback_seven_zip.SevenZip(make_archive(tmp_path))
     target = tmp_path / 'out'
     archive.extract_all(target)
     for name, data in MEMBERS:
@@ -123,7 +129,7 @@ def test_extract_all(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize('directory_first', (False, True))
-def test_extract_all_directory_entries(directory_first: bool, tmp_path: Path) -> None:
+def test_extract_all_directory_entries(directory_first: bool, tmp_path: Path, fallback_seven_zip: ModuleType) -> None:
     '''A directory entry and files beneath it MUST extract in either entry order.'''
     path = tmp_path / 'nested.7z'
     directory = tmp_path / 'sub'
@@ -135,14 +141,14 @@ def test_extract_all_directory_entries(directory_first: bool, tmp_path: Path) ->
         if not directory_first:
             archive.write(directory, 'sub')
     target = tmp_path / 'out'
-    SevenZip(path).extract_all(target)
+    fallback_seven_zip.SevenZip(path).extract_all(target)
     assert (target / 'sub' / 'c.dat').read_bytes() == b'CCC'
 
 
-def test_member_nodes(tmp_path: Path) -> None:
+def test_member_nodes(tmp_path: Path, fallback_seven_zip: ModuleType) -> None:
     '''Directory and file entries MUST map to the matching archive member nodes.'''
     path = make_archive(tmp_path)
-    get_node(path, SevenZip)
+    get_node(path, fallback_seven_zip.SevenZip)
     assert isinstance(get_node(path / 'empty'), ArchiveMemberDirectory)
     assert isinstance(get_node(path / 'sub'), ArchiveMemberDirectory)
     member = get_node(path / 'a.txt')
@@ -151,9 +157,9 @@ def test_member_nodes(tmp_path: Path) -> None:
         assert data.read() == b'AAAA'
 
 
-def test_io_adapter() -> None:
+def test_io_adapter(fallback_seven_zip: ModuleType) -> None:
     with SpooledCompressedTempFile() as file:
-        adapter = _factory_type()({'member': file}, None).create('member')
+        adapter = fallback_seven_zip._factory_type()({'member': file}, None).create('member')
         assert adapter.write(bytearray(b'abcdef')) == 6
         adapter.flush()
         assert adapter.seek(2) == 2
@@ -165,64 +171,76 @@ def test_io_adapter() -> None:
         assert adapter.read(None) == b'abcdef'
 
 
-def test_optional_native_backend_unavailable(monkeypatch: pytest.MonkeyPatch) -> None:
-    import sys
-
-    from importlib.util import module_from_spec, spec_from_file_location
-
-    monkeypatch.setitem(sys.modules, 'frit.native.7z._seven_zip', None)
-    name = 'frit.core.file.container._seven_zip_test'
-    assert seven_zip.__file__ is not None
-    spec = spec_from_file_location(name, seven_zip.__file__)
-    assert spec is not None and spec.loader is not None
-    module = module_from_spec(spec)
-    monkeypatch.setitem(sys.modules, name, module)
-    spec.loader.exec_module(module)
-    assert module.SevenZip.META.id == '7z-py7zr'
-    assert not hasattr(module, 'NativeSevenZip')
-    assert module.FORMATS == (module.SevenZip,)
+def test_optional_native_backend_unavailable(fallback_seven_zip: ModuleType) -> None:
+    assert fallback_seven_zip.SevenZip.META.id == '7z-py7zr'
+    assert not hasattr(fallback_seven_zip, 'NativeSevenZip')
+    assert fallback_seven_zip.FORMATS == (fallback_seven_zip.SevenZip,)
 
 
-def test_structure_match(tmp_path: Path) -> None:
-    '''Only files starting with the 7-Zip signature MUST match the format's structure.'''
+def test_structure_match(tmp_path: Path, fallback_seven_zip: ModuleType) -> None:
+    '''Only files starting with the 7-Zip signature MUST match the fallback format's structure.'''
     other = tmp_path / 'other.7z'
     other.write_bytes(b'not a 7-Zip archive')
-    assert SevenZip.check_structure(make_archive(tmp_path))
-    assert not SevenZip.check_structure(other)
-    assert not SevenZip._structure_match(tmp_path / 'missing.7z')
+    assert fallback_seven_zip.SevenZip.check_structure(make_archive(tmp_path))
+    assert not fallback_seven_zip.SevenZip.check_structure(other)
+    assert not fallback_seven_zip.SevenZip._structure_match(tmp_path / 'missing.7z')
 
 
 def test_detection_without_py7zr(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    '''Defining the formats and checking files MUST NOT import py7zr.'''
+    '''Checking a 7-Zip signature MUST defer loading py7zr even when the native backend is absent.'''
     import sys
 
-    from importlib.util import module_from_spec, spec_from_file_location
-
     monkeypatch.setitem(sys.modules, 'py7zr', None)
-    name = 'frit.core.file.container._seven_zip_test'
-    assert seven_zip.__file__ is not None
-    spec = spec_from_file_location(name, seven_zip.__file__)
-    assert spec is not None and spec.loader is not None
-    module = module_from_spec(spec)
-    monkeypatch.setitem(sys.modules, name, module)
-    spec.loader.exec_module(module)
+    module = load_seven_zip_fallback()
     path = tmp_path / 'archive.7z'
     path.write_bytes(b'7z\xbc\xaf\x27\x1c')
     assert module.SevenZip.check_structure(path)
 
 
 @requires_native('7z')
-def test_native_backend_precedes_py7zr(tmp_path: Path) -> None:
+def test_native_backend_excludes_py7zr(tmp_path: Path) -> None:
     from frit.core.registry import CONTAINER_REGISTRY
 
     path = make_archive(tmp_path)
     assert isinstance(get_node(path), seven_zip.NativeSevenZip)
-    assert CONTAINER_REGISTRY.detect_format(path, skip_formats=('7z-native',))[0][0] is SevenZip
+    assert seven_zip.SevenZip is seven_zip.NativeSevenZip
+    assert seven_zip.FORMATS == (seven_zip.NativeSevenZip,)
+    assert '7z-py7zr' not in CONTAINER_REGISTRY
+    assert all(fmt is not seven_zip.NativeSevenZip for fmt, _ in CONTAINER_REGISTRY.detect_format(path, skip_formats=('7z-native',)))
     archive = seven_zip.NativeSevenZip(path)
     assert archive.read_member_prefixes(('b.bin', 'sub/c.dat'), 2) == {'b.bin': b'BB', 'sub/c.dat': b'CC'}
     assert archive.member_hashes('b.bin')['crc32'].valid
     with archive.open_member('empty/') as directory:
         assert directory.read() == b''
+
+
+@requires_native('7z')
+def test_native_open_without_py7zr(get_test_data: Callable[[str], Path]) -> None:
+    '''Detect and extract a 7-Zip member with py7zr blocked in a fresh process.'''
+    import subprocess
+    import sys
+
+    script = '''
+import sys
+from pathlib import Path
+
+gil_enabled = sys._is_gil_enabled()
+sys.modules['py7zr'] = None
+from frit.core.file.container.seven_zip import NativeSevenZip
+from frit.core.file.node import get_node
+
+archive = get_node(Path(sys.argv[1]))
+assert isinstance(archive, NativeSevenZip)
+with archive.open_member('test.dat') as member:
+    assert member.read()
+assert 'bcj._bcj' not in sys.modules
+assert sys._is_gil_enabled() == gil_enabled
+'''
+    result = subprocess.run(
+        (sys.executable, '-I', '-c', script, str(get_test_data('case1.7z'))),
+        capture_output=True, text=True, check=False, timeout=15,
+    )
+    assert result.returncode == 0, result.stderr
 
 
 @requires_native('7z')

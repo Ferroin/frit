@@ -56,6 +56,8 @@ def _snapshot(registry: Any) -> dict[str, Any]:
 def _without_unavailable(expected: dict[str, Any], registry: Any) -> dict[str, Any]:
     '''Remove optional formats that are not registered, as their dependencies are not available, from a snapshot.'''
     missing = {x for x in _OPTIONAL if x not in registry.formats}
+    if '7z-native' in registry.formats:
+        missing.add('7z-py7zr')
     return {
         'formats': [x for x in expected['formats'] if x not in missing],
         'compound': expected['compound'],

@@ -127,13 +127,12 @@ def test_scan_solid_archive(test_format: type[FileDatabase], tmp_path: Path, mon
         archive.writestr(b'Not a database', 'readme.txt')
         archive.writestr(b'FRITTESTDB\n', 'a.testdb')
 
-    skip = ('7z-native',)
-    node = get_node(path, skip_container_formats=skip)
+    node = get_node(path)
     assert isinstance(node, SevenZip)
     read = Mock(side_effect=AssertionError('a member was opened individually'))
     monkeypatch.setattr(base, '_read_probe_prefix', read)
     registry = DatabaseRegistry()
     registry.register(test_format)
     expected = (('b.testdb', test_format), ('a.testdb', test_format))
-    assert registry.scan_archive(node, skip_container_formats=skip) == expected
+    assert registry.scan_archive(node) == expected
     read.assert_not_called()

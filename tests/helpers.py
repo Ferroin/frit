@@ -19,6 +19,7 @@ lazy from frit.core.util import stream_lock
 if TYPE_CHECKING:
     from collections.abc import Buffer, Callable, Iterator, Mapping
     from pathlib import Path
+    from types import ModuleType
     from typing import Self
 
 
@@ -37,6 +38,27 @@ def requires_native(name: str) -> pytest.MarkDecorator:
 
        Tests of the behavior without the package MUST NOT use this, and MUST make it unavailable instead.'''
     return pytest.mark.skipif(not native_available(name), reason=f'frit.native.{name} is not installed')
+
+
+
+def load_seven_zip_fallback() -> ModuleType:
+    '''Load a private copy of the container module with the native backend unavailable.'''
+    import sys
+
+    from importlib.util import module_from_spec, spec_from_file_location
+
+    from frit.core.file.container import seven_zip
+
+    name = 'frit.core.file.container._seven_zip_test'
+    assert seven_zip.__file__ is not None
+    spec = spec_from_file_location(name, seven_zip.__file__)
+    assert spec is not None and spec.loader is not None
+    module = module_from_spec(spec)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setitem(sys.modules, 'frit.native.7z._seven_zip', None)
+        patch.setitem(sys.modules, name, module)
+        spec.loader.exec_module(module)
+    return module
 
 
 class ShortStream(BytesIO):

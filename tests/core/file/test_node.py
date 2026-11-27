@@ -16,10 +16,9 @@ lazy from zipfile import ZipFile
 
 import pytest
 
-from frit.core.file.container.seven_zip import SevenZip
 from frit.core.file.container.zip import Zip
 from frit.core.file.container.zstd import Zstd
-from tests.helpers import requires_native
+from tests.helpers import load_seven_zip_fallback, requires_native
 lazy import frit.core.file.node as node_module
 
 lazy from frit.core.file import open_file
@@ -303,7 +302,7 @@ ARCHIVE_BACKENDS: Final = (
 
 def archive_backend(name: str) -> type[Archive]:
     '''Return the pooled archive backend class named `name`.'''
-    return {'SevenZip': SevenZip, 'Zip': Zip}[name]
+    return Zip if name == 'Zip' else cast(type[Archive], load_seven_zip_fallback().SevenZip)
 
 
 def fill_handle_pool(path: Path) -> None:
@@ -402,6 +401,9 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from zipfile import ZipFile
+
+if sys.argv[1] == 'SevenZip':
+    sys.modules['frit.native.7z._seven_zip'] = None
 
 import frit.core.file.container.seven_zip
 
