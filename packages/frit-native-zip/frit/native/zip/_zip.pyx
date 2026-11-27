@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: BSD-3-Clause
 
-# cython: language_level=3, freethreading_compatible=False, subinterpreters_compatible=own_gil
+# cython: language_level=3, freethreading_compatible=True, subinterpreters_compatible=own_gil
 
 '''Streaming compressors for the deterministic ZIP formats used by frit.
 
@@ -11,14 +11,16 @@
 
    A compressor is not safe for concurrent use. Overlapping calls on a
    single compressor are detected and raise RuntimeError instead of
-   corrupting the state of the native library, which relies on the GIL:
-   the module is therefore not marked as compatible with free-threaded
-   builds.
+   corrupting the state of the native library. The detection holds a
+   critical section on the compressor, so it does not rely on the GIL,
+   and the module is compatible with free-threaded builds.
 
    The module can be imported into several interpreters of one process,
    including subinterpreters with a GIL of their own.'''
 
 # Only functions that are part of the Limited API may be used, which excludes the macro forms of these.
+cimport cython
+
 from cpython.bytes cimport PyBytes_AsString, PyBytes_FromStringAndSize, PyBytes_Size
 from libc.stdlib cimport free, malloc
 
@@ -108,7 +110,11 @@ cdef bytes _checked_bytes(object data):
 
 
 cdef class _Compressor:
-    '''State shared by the compressors: whether they are in use, finished, or closed.'''
+    '''State shared by the compressors: whether they are in use, finished, or closed.
+
+       The flags are only read or changed in a critical section on the
+       compressor. While a call holds the compressor, only that call
+       changes its native state and whether it has finished.'''
     cdef bint _busy
     cdef bint _finished
     cdef bint _closed
@@ -122,30 +128,34 @@ cdef class _Compressor:
     @property
     def closed(self):
         '''Whether the compressor has been closed.'''
-        return self._closed
+        with cython.critical_section(self):
+            return self._closed
 
     cdef int _acquire(self) except -1:
-        if self._busy:
-            raise RuntimeError('Compressor is already in use, possibly by another thread')
-        if self._closed:
-            raise ValueError('Compressor is closed')
-        if self._finished:
-            raise ValueError('Compressor has already finished its stream')
-        self._busy = True
+        with cython.critical_section(self):
+            if self._busy:
+                raise RuntimeError('Compressor is already in use, possibly by another thread')
+            if self._closed:
+                raise ValueError('Compressor is closed')
+            if self._finished:
+                raise ValueError('Compressor has already finished its stream')
+            self._busy = True
         return 0
 
     cdef void _release(self) noexcept:
-        self._busy = False
+        with cython.critical_section(self):
+            self._busy = False
 
     cdef void _free(self) noexcept:
         pass
 
     def close(self):
         '''Release the native state. A stream that has not been finished is discarded.'''
-        if self._busy:
-            raise RuntimeError('Compressor is already in use, possibly by another thread')
-        self._closed = True
-        self._free()
+        with cython.critical_section(self):
+            if self._busy:
+                raise RuntimeError('Compressor is already in use, possibly by another thread')
+            self._closed = True
+            self._free()
 
 
 cdef class DeflateCompressor(_Compressor):

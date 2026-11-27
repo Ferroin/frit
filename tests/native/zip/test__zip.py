@@ -15,10 +15,11 @@ from typing import TYPE_CHECKING, cast
 lazy import _interpreters
 lazy import subprocess
 lazy import sys
+lazy import sysconfig
 lazy import zlib
 
 lazy from compression import zstd
-lazy from threading import Thread
+lazy from threading import Barrier, Thread
 
 import pytest
 
@@ -155,6 +156,46 @@ def test_context_manager(factory: Callable[[], DeflateCompressor | ZstdCompresso
         compressor.compress(b'data')
 
     assert compressor.closed
+
+
+def test_import_preserves_free_threading() -> None:
+    '''Importing the package on a free-threaded build MUST NOT enable the GIL.'''
+    if sysconfig.get_config_var('Py_GIL_DISABLED'):
+        result = subprocess.run(
+            (sys.executable, '-I', '-W', 'error', '-c',
+             'import sys; assert not sys._is_gil_enabled(); import frit.native.zip; assert not sys._is_gil_enabled()'),
+            capture_output=True, text=True, check=False, timeout=15,
+        )
+        assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.parametrize('factory', (lambda: DeflateCompressor(1), lambda: ZstdCompressor(1, workers=0)))
+def test_concurrent_use(factory: Callable[[], DeflateCompressor | ZstdCompressor]) -> None:
+    '''Overlapping calls on one compressor from several threads MUST raise RuntimeError and leave it usable.'''
+    chunk = random.Random(1).randbytes(0x1_0000)
+    workers = 8
+    barrier = Barrier(workers)
+    failures: list[BaseException] = []
+    compressor = factory()
+
+    def run() -> None:
+        barrier.wait(timeout=10)
+        for _ in range(20):
+            try:
+                compressor.compress(chunk)
+            except BaseException as error:  # noqa: BLE001 - every failure is checked below.
+                failures.append(error)
+
+    threads = [Thread(target=run) for _ in range(workers)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert all(isinstance(error, RuntimeError) and 'already in use' in str(error) for error in failures), failures
+    compressor.compress(chunk)
+    assert compressor.finish()
+    compressor.close()
 
 
 def run_in_subinterpreters(name: Literal['isolated', 'legacy'], code: str, shared: dict[str, object]) -> list[str | None]:
