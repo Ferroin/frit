@@ -17,6 +17,7 @@ lazy from .chd.cd import write_cd_chd
 lazy from .chd.dvd import DVD_SECTOR_SIZE, write_dvd_chd
 lazy from .cue import HIGH_DENSITY_LBA, CUETrack, CUETrackType
 lazy from .rvz import RVZDiscType, write_rvz
+lazy from .subchannel import CONTROL_4CH, CONTROL_DCP, CONTROL_PRE, q_differences, recorded_control, sbi_data
 lazy from ..fs.iso9660 import ISO9660Image
 lazy from ..fs.udf import UDFImage
 lazy from ...formats._helpers.chd_plugin import get_cd_options, get_dvd_options
@@ -306,7 +307,14 @@ def _write_cue(
     tracks: tuple[CUETrack, ...], lbas: tuple[int, ...], target: Path, *, gd_rom: bool,
     cd_graphics: bool = False, session_starts: tuple[int, ...] = (),
 ) -> None:
+    '''Write the tracks as a CUE sheet with one BIN file per track.
+
+       The control field of each track, or the one recorded in its subchannel data, is written as FLAGS. Q subchannel
+       frames recorded in the subchannel data of the tracks that differ from those implied by the TOC are written to an
+       SBI file with the name of the CUE sheet, as described for frit.core.rom.optical.subchannel.'''
     lines: list[str] = []
+    replacements: dict[int, bytes] = {}
+    flag_bits = (('DCP', CONTROL_DCP), ('4CH', CONTROL_4CH), ('PRE', CONTROL_PRE))
     end = 0
     sessions = dict(zip(session_starts, range(1, len(session_starts) + 1))) if not gd_rom and len(session_starts) > 1 else {}
     with ExitStack() as cleanup:
@@ -328,6 +336,13 @@ def _write_cue(
                 packed = track.packed_data if cd_graphics and track.track_type is CUETrackType.AUDIO else None
                 kind = CUETrackType.CDG if packed is not None else track.track_type
                 lines.extend((f'FILE "{binary.name}" BINARY', f'  TRACK {track.number:02} {kind}'))
+                control = track.control
+                if packed is None and track.subchannel is not None:
+                    recorded = recorded_control(track)
+                    control = track.control if recorded is None else recorded
+                    replacements.update(q_differences(track, lba, control=control))
+                if flags := [name for name, bit in flag_bits if control & bit]:
+                    lines.append(f'    FLAGS {" ".join(flags)}')
                 if gap:
                     lines.append(f'    PREGAP {_msf(gap)}')
                 if stored:
@@ -340,6 +355,11 @@ def _write_cue(
                 if track.postgap:
                     lines.append(f'    POSTGAP {_msf(track.postgap)}')
                 end = lba + track.size // track.sector_size + track.postgap
+            if replacements:
+                sbi = target.with_name(f'{target.stem}.sbi')
+                with open_output(sbi) as output:
+                    output.write(sbi_data(replacements))
+                cleanup.callback(sbi.unlink)
             sheet.write(('\n'.join(lines) + '\n').encode())
         cleanup.pop_all()
 

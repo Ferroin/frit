@@ -21,7 +21,6 @@ from ...rom.optical.base import (
     LibRetroSerial,
     OpticalMedia,
     OpticalROM,
-    SiblingFiles,
     _OpticalROMMeta,
     load_ccd,
     load_cue,
@@ -82,20 +81,6 @@ def _load_cd_chd(file: FileObjectInfo) -> tuple[DiscSource, frozendict[int, ROBi
     return source, frozendict(view.subcodes)
 
 
-def _deinterleaved_to_interleaved(data: bytes) -> bytes:
-    '''Convert subcode data stored as 12 bytes for each of the P through W channels, as in CloneCD SUB files, to the
-       interleaved form holding one bit of each channel in each byte, with P in the most significant bit.'''
-    result = bytearray(len(data) // CD_SUBCODE_SIZE * CD_SUBCODE_SIZE)
-    for base in range(0, len(result), CD_SUBCODE_SIZE):
-        for index in range(CD_SUBCODE_SIZE):
-            byte, bit = divmod(index, 8)
-            value = 0
-            for channel in range(8):
-                value |= ((data[base + channel * 12 + byte] >> (7 - bit)) & 1) << (7 - channel)
-            result[base + index] = value
-    return bytes(result)
-
-
 def _graphics_subcodes(subcodes: Mapping[int, bytes]) -> frozendict[int, ROBinary]:
     '''The interleaved subcode data of the tracks whose R-W channels hold any data, as streams.
 
@@ -107,19 +92,15 @@ def _graphics_subcodes(subcodes: Mapping[int, bytes]) -> frozendict[int, ROBinar
 def _load_ccd_cd(file: FileObjectInfo) -> tuple[DiscSource, frozendict[int, ROBinary]]:
     '''Load a CloneCD image, returning its DiscSource and the subcodes of the start of each track with CD+G data.
 
-       The subcodes are read from the SUB file next to the CCD file with the same name, if there is one.'''
+       The subcodes are read from the SUB file next to the CCD file with the same name, if there is one, as
+       frit.core.rom.optical.base.load_ccd() attaches it to the tracks.'''
     source = load_ccd(file)
-
-    try:
-        sub = SiblingFiles(file.path.parent, file.node.skip_container_formats)[f'{file.path.stem}.sub']
-    except KeyError:
-        return source, frozendict()
-
     subcodes = {}
     for track in source.tracks:
-        sub.seek(track.start // CD_SECTOR_SIZE * CD_SUBCODE_SIZE)
-        sectors = min(_SUBCODE_SCAN_SECTORS, track.size // CD_SECTOR_SIZE)
-        subcodes[track.number] = _deinterleaved_to_interleaved(sub.read(sectors * CD_SUBCODE_SIZE))
+        if track.subchannel is not None:
+            track.subchannel.seek(track.stored_pregap * CD_SUBCODE_SIZE)
+            sectors = min(_SUBCODE_SCAN_SECTORS, track.size // CD_SECTOR_SIZE)
+            subcodes[track.number] = track.subchannel.read(sectors * CD_SUBCODE_SIZE)
     return source, _graphics_subcodes(subcodes)
 
 
@@ -237,17 +218,14 @@ def _analyze_enhanced(source: DiscSource) -> dict[str, ROMPart]:
     return parts
 
 
-def _graphics_block(track: CUETrack, sub: ROBinary, *, linear: bool, index: int) -> bytes:
+def _graphics_block(track: CUETrack, sub: ROBinary, *, index: int) -> bytes:
     '''Interleave a batch of audio sectors with their complete R-W graphics data.'''
     first = index * 64
     count = min(64, track.size // CD_SECTOR_SIZE + track.stored_pregap - first)
-    offset = track.start // CD_SECTOR_SIZE if linear else track.stored_pregap
-    sub.seek((offset - track.stored_pregap + first) * CD_SUBCODE_SIZE)
+    sub.seek(first * CD_SUBCODE_SIZE)
     graphics = sub.read(count * CD_SUBCODE_SIZE)
     if len(graphics) != count * CD_SUBCODE_SIZE:
         raise InvalidFormat('Truncated CD graphics subchannel data')
-    if linear:
-        graphics = _deinterleaved_to_interleaved(graphics)
     track.file.seek(track.start + (first - track.stored_pregap) * CD_SECTOR_SIZE)
     audio = track.file.read(count * CD_SECTOR_SIZE)
     if len(audio) != count * CD_SECTOR_SIZE:
@@ -258,21 +236,20 @@ def _graphics_block(track: CUETrack, sub: ROBinary, *, linear: bool, index: int)
     )
 
 
-def _graphics_track(track: CUETrack, sub: ROBinary | None, *, linear: bool) -> CUETrack:
+def _graphics_track(track: CUETrack, sub: ROBinary) -> CUETrack:
     size = track.size // CD_SECTOR_SIZE * CD_FRAME_SIZE
     pregap = track.stored_pregap * CD_FRAME_SIZE
     if isinstance(track, InterleavedTrack):
         stream: ROBinary = track.file
         start = track.start
-    elif sub is not None:
+    else:
         def read_block(index: int) -> bytes:
-            return _graphics_block(track, sub, linear=linear, index=index)
+            return _graphics_block(track, sub, index=index)
         stream = BlockStream(size + pregap, 64 * CD_FRAME_SIZE, read_block)
         start = pregap
-    else:
-        return track
     return CUETrack(
         stream, start=start, size=size, number=track.number, track_type=CUETrackType.CDG, stored_pregap=track.stored_pregap, postgap=track.postgap,
+        subcode_type='RW_RAW',
     )
 
 
@@ -304,7 +281,9 @@ class _CDMediaDisc(OpticalROM, meta=_OpticalROMMeta, base=True):
 
     @property
     def _has_subcodes(self: Self) -> bool:
-        return any(track.number in self.__subcodes and track.packed_data is None for track in self.__source.tracks)
+        return any(
+            track.number in self.__subcodes and track.packed_data is None and track.subchannel is None for track in self.__source.tracks
+        )
 
     @classmethod
     def _analyze(cls: type[_CDMediaDisc], source: DiscSource, subcodes: Mapping[int, ROBinary]) -> dict[str, ROMPart]:
@@ -345,10 +324,9 @@ class _CDMediaDisc(OpticalROM, meta=_OpticalROMMeta, base=True):
             return self.__source
         if all(track.number not in self.__subcodes or track.packed_data is not None for track in self.__source.tracks):
             return self.__source
-        linear = '.ccd' in self.META.file_extensions
-        sub = SiblingFiles(self.path.parent, self.skip_container_formats)[f'{self.path.stem}.sub'] if linear else None
         tracks = tuple(
-            _graphics_track(track, sub if linear else self.__subcodes.get(track.number), linear=linear)
+            track if track.number not in self.__subcodes
+            else _graphics_track(track, self.__subcodes[track.number] if track.subchannel is None else track.subchannel)
             for track in self.__source.tracks
         )
         return replace(self.__source, tracks=tracks)

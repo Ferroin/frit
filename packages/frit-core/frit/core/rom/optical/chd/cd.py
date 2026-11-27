@@ -19,7 +19,10 @@
    uses the same sector size as its track. Otherwise, as for pregaps that are
    not stored, it is described with a PREGAP command and its data is omitted.
    POSTGAP values are carried over as POSTGAP commands. Subcode data is not
-   exposed through the cue sheet.
+   exposed through the cue sheet. The subcode data of tracks with `RW_RAW`
+   subcode, which is stored in the interleaved form described for
+   frit.core.rom.optical.subchannel, is attached to their tracks as their
+   `subchannel`, as described for frit.core.rom.optical.cue.CUETrack.
 
    GD-ROM tracks may end with padding frames, which chdman adds to the last
    track of the single-density area so that the next track starts at the
@@ -364,6 +367,10 @@ class CHDCD:
         self._files = frozendict(files)
         self._subcodes = frozendict(subcodes)
         self._sheet = CUESheet(BytesIO(self._cue_text.encode('ascii')), files=self._files, name=name)
+        raw_subcodes = {track.number for track in self._tracks if track.subcode == 'RW_RAW'}
+        for cue_track in self._sheet.tracks:
+            if cue_track.number in raw_subcodes:
+                cue_track.subchannel = self._subcodes[cue_track.number]
 
     @property
     def chd(self: Self) -> CHDFile:
@@ -430,15 +437,19 @@ _CUE_TO_CHD_TYPE: Final = frozendict({
 })
 
 
+type _Segment = tuple[ROBinary, int, int, bool, bool, int, ROBinary | None]
+
+
 class _CDFrameStream(ROFileBase):
     '''Sequential read-only stream of 2448-byte CHD CD frames across tracks.'''
     __slots__ = ('_segments', '_total_bytes', '_position', '_seg_idx', '_seg_offset', '_buffer')
 
-    def __init__(self: Self, segments: Sequence[tuple[ROBinary, int, int, bool, bool, int]]) -> None:
-        # Each segment is `(stream, data_frames, sector_size, audio, subcode, pad_frames)` where `pad_frames` includes
-        # both GD-ROM padding and 4-frame track alignment padding.
+    def __init__(self: Self, segments: Sequence[_Segment]) -> None:
+        # Each segment is `(stream, data_frames, sector_size, audio, subcode, pad_frames, subchannel)` where
+        # `pad_frames` includes both GD-ROM padding and 4-frame track alignment padding, and `subchannel` is None or a
+        # stream of the subcode of each frame, when it is not stored in `stream` after the data of each sector.
         self._segments = tuple(segments)
-        self._total_bytes = sum((data_frames + pad_frames) * CD_FRAME_SIZE for _, data_frames, _, _, _, pad_frames in self._segments)
+        self._total_bytes = sum((segment[1] + segment[5]) * CD_FRAME_SIZE for segment in self._segments)
         self._position = 0
         self._seg_idx = 0
         self._seg_offset = 0
@@ -464,15 +475,17 @@ class _CDFrameStream(ROFileBase):
             self._seg_idx = 0
             self._seg_offset = 0
             self._buffer.clear()
-            for stream, _, _, _, _, _ in self._segments:
-                stream.seek(0)
+            for segment in self._segments:
+                segment[0].seek(0)
+                if segment[6] is not None:
+                    segment[6].seek(0)
             return 0
         raise NotImplementedError('Sequential stream only supports seek(0)')
 
     def read(self: Self, size: int = -1) -> bytes:
         target = self._total_bytes - self._position if size < 0 else min(size, self._total_bytes - self._position)
         while len(self._buffer) < target and self._seg_idx < len(self._segments):
-            stream, data_frames, sector_size, audio, subcode, pad_frames = self._segments[self._seg_idx]
+            stream, data_frames, sector_size, audio, subcode, pad_frames, subchannel = self._segments[self._seg_idx]
             if self._seg_offset < data_frames:
                 batch = min(64, data_frames - self._seg_offset)
                 raw = stream.read(batch * sector_size)
@@ -486,16 +499,22 @@ class _CDFrameStream(ROFileBase):
                         for start in range(CD_SECTOR_SIZE, len(raw), CD_FRAME_SIZE):
                             swapped[start:start + CD_SUBCODE_SIZE] = raw[start:start + CD_SUBCODE_SIZE]
                     raw = bytes(swapped)
-                pad_per_sector = CD_FRAME_SIZE - sector_size
+                extra = b''
+                if subchannel is not None:
+                    extra = subchannel.read(batch * CD_SUBCODE_SIZE)
+                    if len(extra) != batch * CD_SUBCODE_SIZE:
+                        raise ValueError('Truncated CD subchannel data')
+                pad_per_sector = CD_FRAME_SIZE - sector_size - len(extra) // batch
                 if sector_size == CD_FRAME_SIZE:
                     self._buffer.extend(raw)
                 else:
                     padding = bytes(pad_per_sector)
-                    for idx in range(0, len(raw), sector_size):
-                        split = idx + sector_size - (CD_SUBCODE_SIZE if subcode else 0)
+                    for number, idx in enumerate(range(0, len(raw), sector_size)):
+                        split = idx + sector_size - (CD_SUBCODE_SIZE if subcode and subchannel is None else 0)
                         self._buffer.extend(raw[idx:split])
                         self._buffer.extend(padding)
                         self._buffer.extend(raw[split:idx + sector_size])
+                        self._buffer.extend(extra[number * CD_SUBCODE_SIZE:(number + 1) * CD_SUBCODE_SIZE])
                 self._seg_offset += batch
             elif self._seg_offset < data_frames + pad_frames:
                 zero_frames = data_frames + pad_frames - self._seg_offset
@@ -530,6 +549,7 @@ class _TrackSpec:
     stream: ROBinary
     sector_size: int
     is_audio: bool
+    subchannel: ROBinary | None = None
 
 
 def write_cd_chd(
@@ -542,7 +562,9 @@ def write_cd_chd(
     codecs: Sequence[str] = DEFAULT_CD_CODECS,
     session_starts: Sequence[int] = (),
 ) -> None:
-    '''Write a version 5 CD-style or GD-ROM CHD image from `tracks` and `lbas`.'''
+    '''Write a version 5 CD-style or GD-ROM CHD image from `tracks` and `lbas`.
+
+       The `subchannel` of tracks without `packed_data` is stored as `RW_RAW` subcode.'''
     if hunk_bytes <= 0 or hunk_bytes % CD_FRAME_SIZE:
         raise ValueError('CD CHD hunk size must be a positive multiple of 2448 bytes')
     if not tracks or len(tracks) != len(lbas) or len(tracks) > _MAX_TRACKS:
@@ -582,15 +604,22 @@ def write_cd_chd(
 
         data_frames = stored + track.size // track.sector_size
         sector_size = track.sector_size
-        if track.packed_data is None:
-            stream = _track_source(track)
-        else:
+        subcode = track.subcode_type
+        subchannel = None
+        stream: ROBinary
+        if track.packed_data is not None:
             sector_size += CD_SUBCODE_SIZE
             stream = ROMFile(file=track.packed_data, start=0, size=data_frames * sector_size, name=track.name)
+        else:
+            stream = _track_source(track)
+            if track.subchannel is not None:
+                subcode = 'RW_RAW'
+                subchannel = ROMFile(file=track.subchannel, start=0, size=data_frames * CD_SUBCODE_SIZE, name=track.name)
         specs.append(_TrackSpec(
             number=number,
             chd_type=chd_type,
-            subcode=track.subcode_type,
+            subcode=subcode,
+            subchannel=subchannel,
             frames=data_frames,
             pregap=stored if stored else gap,
             pregap_stored=stored > 0,
@@ -603,7 +632,7 @@ def write_cd_chd(
         end = lba + track.size // track.sector_size + track.postgap
 
     metadata: list[MetadataEntry] = []
-    segments: list[tuple[ROBinary, int, int, bool, bool, int]] = []
+    segments: list[_Segment] = []
     total_frames = 0
     sessions = dict(zip(session_starts, range(1, len(session_starts) + 1))) if not gd_rom and len(session_starts) > 1 else {}
     for spec in specs:
@@ -627,7 +656,9 @@ def write_cd_chd(
         metadata.append(MetadataEntry(tag=tag, flags=1, data=text.encode('ascii')))
         align_pad = -spec.frames % _TRACK_PADDING
         data_frames = spec.frames - spec.gd_pad
-        segments.append((spec.stream, data_frames, spec.sector_size, spec.is_audio, spec.subcode != 'NONE', spec.gd_pad + align_pad))
+        segments.append((
+            spec.stream, data_frames, spec.sector_size, spec.is_audio, spec.subcode != 'NONE', spec.gd_pad + align_pad, spec.subchannel,
+        ))
         total_frames += spec.frames + align_pad
 
     write_chd(

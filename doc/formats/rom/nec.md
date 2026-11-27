@@ -131,6 +131,9 @@ data block with a `PC Engine CD-ROM SYSTEM` ID. CD-ROM², Super CD-ROM², and Ar
 are not told apart. Games Express discs are not recognized. Filename structure and IPL information data block fields are
 parsed.
 
+An SBI file next to the CUE sheet with the same name, if present, holds Q subchannel data for the tracks; only entries
+of type 1 are supported.
+
 ### NEC CD-ROM² / TurboGrafx-CD disc image in cdrdao TOC format
 
 - **Detect Support**: Conditional
@@ -164,7 +167,8 @@ data block with a `PC Engine CD-ROM SYSTEM` ID. CD-ROM², Super CD-ROM², and Ar
 are not told apart. Games Express discs are not recognized. Filename structure and IPL information data block fields are
 parsed.
 
-The IMG file must be next to the CCD file and have the same name. The SUB file is not read.
+The IMG file must be next to the CCD file and have the same name. The SUB file, if present, must hold the subchannel
+data of every track.
 
 ### NEC CD-ROM² / TurboGrafx-CD disc image in MDS/MDF format
 
@@ -238,6 +242,9 @@ parsed.
 
 Requires the `PC-FX:Hu_CD-ROM` signature at the start of a Mode 1 data track.
 
+An SBI file next to the CUE sheet with the same name, if present, holds Q subchannel data for the tracks; only entries
+of type 1 are supported.
+
 ### NEC PC-FX disc image in cdrdao TOC format
 
 - **Detect Support**: Conditional
@@ -268,7 +275,8 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 
 Requires the `PC-FX:Hu_CD-ROM` signature at the start of a Mode 1 data track.
 
-The IMG file must be next to the CCD file and have the same name. The SUB file is not read.
+The IMG file must be next to the CCD file and have the same name. The SUB file, if present, must hold the subchannel
+data of every track.
 
 ### NEC PC-FX disc image in MDS/MDF format
 

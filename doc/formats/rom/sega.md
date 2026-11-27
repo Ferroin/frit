@@ -42,6 +42,9 @@ starting with a bootstrap including a system ID starting with `SEGA SEGAKATANA`.
 the high-density area with a remark of `REM HIGH-DENSITY AREA`, as Redump and chdman do. Filename structure and the
 fields in the system ID are parsed. MIL-CD images are not GD-ROM images, and are not supported.
 
+An SBI file next to the CUE sheet with the same name, if present, holds Q subchannel data for the tracks; only entries
+of type 1 are supported.
+
 ### Sega Dreamcast disc image in cdrdao TOC format
 
 - **Detect Support**: Conditional
@@ -111,6 +114,9 @@ Detection requires a final data track starting with a Dreamcast system ID (`SEGA
 require a session gap before the final track. Filename structure, the fields in the system ID, and any readable
 ISO 9660 filesystem in the last track are parsed.
 
+An SBI file next to the CUE sheet with the same name, if present, holds Q subchannel data for the tracks; only entries
+of type 1 are supported.
+
 ### Sega Dreamcast MIL-CD disc image in cdrdao TOC format
 
 - **Detect Support**: Conditional
@@ -143,7 +149,8 @@ Detection requires a final data track starting with a Dreamcast system ID (`SEGA
 require a session gap before the final track. Filename structure, the fields in the system ID, and any readable
 ISO 9660 filesystem in the last track are parsed.
 
-The IMG file must be next to the CCD file and have the same name. The SUB file is not read.
+The IMG file must be next to the CCD file and have the same name. The SUB file, if present, must hold the subchannel
+data of every track.
 
 ### Sega Dreamcast MIL-CD disc image in MDS/MDF format
 
@@ -251,6 +258,9 @@ Detection requires that track 1 is a Mode 1 data track that starts with `SEGADIS
 `SEGADATADISC`, are not bootable and are not detected. Filename structure, as well as basic system ID and disc ID
 structure, is parsed.
 
+An SBI file next to the CUE sheet with the same name, if present, holds Q subchannel data for the tracks; only entries
+of type 1 are supported.
+
 ### Sega CD / Mega CD disc images in cdrdao TOC format
 
 - **Detect Support**: Conditional
@@ -283,7 +293,8 @@ Detection requires that track 1 is a Mode 1 data track that starts with `SEGADIS
 `SEGADATADISC`, are not bootable and are not detected. Filename structure, as well as basic system ID and disc ID
 structure, is parsed.
 
-The IMG file must be next to the CCD file and have the same name. The SUB file is not read.
+The IMG file must be next to the CCD file and have the same name. The SUB file, if present, must hold the subchannel
+data of every track.
 
 ### Sega CD / Mega CD disc images in MDS/MDF format
 
@@ -518,6 +529,9 @@ exactly 2 kiB in size. Filename structure and most header fields that look corre
 Disc structure detection requires that track 1 is a Mode 1 data track starting with an IPL block including a system ID
 starting with `SEGA SEGASATURN`. Filename structure and most of the fields in the system ID are parsed.
 
+An SBI file next to the CUE sheet with the same name, if present, holds Q subchannel data for the tracks; only entries
+of type 1 are supported.
+
 ### Sega Saturn disc image in cdrdao TOC format
 
 - **Detect Support**: Conditional
@@ -549,7 +563,8 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 Disc structure detection requires that track 1 is a Mode 1 data track starting with an IPL block including a system ID
 starting with `SEGA SEGASATURN`. Filename structure and most of the fields in the system ID are parsed.
 
-The IMG file must be next to the CCD file and have the same name. The SUB file is not read.
+The IMG file must be next to the CCD file and have the same name. The SUB file, if present, must hold the subchannel
+data of every track.
 
 ### Sega Saturn disc image in MDS/MDF format
 

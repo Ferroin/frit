@@ -20,6 +20,9 @@ plugin.
 
 Requires an ISO 9660 filesystem in Mode 1 track 1 with an `IPL.TXT` file in its root directory.
 
+An SBI file next to the CUE sheet with the same name, if present, holds Q subchannel data for the tracks; only entries
+of type 1 are supported.
+
 ### SNK Neo Geo CD disc image in cdrdao TOC format
 
 - **Detect Support**: Conditional
@@ -50,7 +53,8 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 
 Requires an ISO 9660 filesystem in Mode 1 track 1 with an `IPL.TXT` file in its root directory.
 
-The IMG file must be next to the CCD file and have the same name. The SUB file is not read.
+The IMG file must be next to the CCD file and have the same name. The SUB file, if present, must hold the subchannel
+data of every track.
 
 ### SNK Neo Geo CD disc image in MDS/MDF format
 

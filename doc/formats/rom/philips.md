@@ -28,6 +28,9 @@ Requires a CD-i Disc Label at block 16 of track 1, which must be a Mode 2 data t
 Descriptor with record type 1 or 2, the `CD-I` standard ID with a trailing space, version 1, and the `CD-RTOS` system
 identifier. The volume identifier and the path of the application run at mount are parsed.
 
+An SBI file next to the CUE sheet with the same name, if present, holds Q subchannel data for the tracks; only entries
+of type 1 are supported.
+
 ### Philips CD-i disc image in cdrdao TOC format
 
 - **Detect Support**: Conditional
@@ -65,7 +68,8 @@ Requires a CD-i Disc Label at block 16 of track 1, which must be a Mode 2 data t
 Descriptor with record type 1 or 2, the `CD-I` standard ID with a trailing space, version 1, and the `CD-RTOS` system
 identifier. The volume identifier and the path of the application run at mount are parsed.
 
-The IMG file must be next to the CCD file and have the same name. The SUB file is not read.
+The IMG file must be next to the CCD file and have the same name. The SUB file, if present, must hold the subchannel
+data of every track.
 
 ### Philips CD-i disc image in MDS/MDF format
 

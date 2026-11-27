@@ -26,6 +26,9 @@ Detection requires that track 1 is a Mode 2 data track containing an ISO 9660 fi
 either a SYSTEM.CNF file pointing at a valid PS-X executable or a PS-X executable named PSX.EXE. Filename structure,
 SYSTEM.CNF fields, and header fields from the boot executable are parsed.
 
+An SBI file next to the CUE sheet with the same name, if present, holds Q subchannel data for the tracks; only entries
+of type 1 are supported.
+
 ### Sony PlayStation disc image in cdrdao TOC format
 
 - **Detect Support**: Conditional
@@ -58,7 +61,8 @@ Detection requires that track 1 is a Mode 2 data track containing an ISO 9660 fi
 either a SYSTEM.CNF file pointing at a valid PS-X executable or a PS-X executable named PSX.EXE. Filename structure,
 SYSTEM.CNF fields, and header fields from the boot executable are parsed.
 
-The IMG file must be next to the CCD file and have the same name. The SUB file is not read.
+The IMG file must be next to the CCD file and have the same name. The SUB file, if present, must hold the subchannel
+data of every track.
 
 ### Sony PlayStation disc image in MDS/MDF format
 
@@ -221,6 +225,9 @@ Detection requires that track 1 is a Mode 1 or Mode 2 data track containing an I
 contain a SYSTEM.CNF file whose BOOT2 entry points at an ELF (`\x7fELF`) executable. Filename structure and SYSTEM.CNF
 fields are parsed.
 
+An SBI file next to the CUE sheet with the same name, if present, holds Q subchannel data for the tracks; only entries
+of type 1 are supported.
+
 ### Sony PlayStation 2 disc image in cdrdao TOC format
 
 - **Detect Support**: Conditional
@@ -253,7 +260,8 @@ Detection requires that track 1 is a Mode 1 or Mode 2 data track containing an I
 contain a SYSTEM.CNF file whose BOOT2 entry points at an ELF (`\x7fELF`) executable. Filename structure and SYSTEM.CNF
 fields are parsed.
 
-The IMG file must be next to the CCD file and have the same name. The SUB file is not read.
+The IMG file must be next to the CCD file and have the same name. The SUB file, if present, must hold the subchannel
+data of every track.
 
 ### Sony PlayStation 2 disc image in MDS/MDF format
 

@@ -32,6 +32,9 @@ Data tracks holding an ISO 9660 or UDF filesystem are exposed as that filesystem
 CUE sheet places tracks in the high-density area with a `REM HIGH-DENSITY AREA` remark, and as CD-ROMs otherwise.
 Filename structure is parsed.
 
+An SBI file next to the CUE sheet with the same name, if present, holds Q subchannel data for the tracks; only entries
+of type 1 are supported.
+
 ### Generic cdrdao TOC disc images
 
 - **Detect Support**: Conditional
@@ -67,7 +70,7 @@ the [cdrdao manual](https://github.com/cdrdao/cdrdao/blob/master/dao/cdrdao.man)
 
 Detection requires a valid CCD file and an IMG file next to it with the same name that holds every track it describes.
 Data tracks holding an ISO 9660 or UDF filesystem are exposed as that filesystem. Discs are reported as CD-ROMs. The SUB
-file is not read. Filename structure is parsed.
+file, if present, must hold the subchannel data of every track. Filename structure is parsed.
 
 ### Generic MDS/MDF disc images
 

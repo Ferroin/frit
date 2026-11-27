@@ -21,6 +21,7 @@ import pytest
 from frit.core.rom.optical.cue import CUETrackType
 lazy from frit.core.file import open_file
 lazy from frit.core.rom.optical.base import MAX_CUE_SIZE, SiblingFiles, load_ccd, load_chd, load_cue, load_gdi, load_iso, load_mds, load_toc
+lazy from frit.core.rom.optical.subchannel import channels_to_interleaved, interleaved_channel, q_crc, q_frame, sbi_data
 lazy from tests.disc_descriptors import DescriptorTrack, write_ccd, write_mds
 
 if TYPE_CHECKING:
@@ -258,6 +259,65 @@ def test_load_ccd(tmp_path: Path) -> None:
         assert source.libretro_source == str(ccd)
         source.tracks[0].seek(0)
         assert source.tracks[0].read() == data
+
+
+def test_load_ccd_subchannel(tmp_path: Path) -> None:
+    '''The SUB file MUST be attached to each track, from its stored pregap, in the interleaved form.'''
+    sub = bytes(range(256)) * 3
+    ccd = write_ccd(tmp_path, (
+        DescriptorTrack(number=1, mode='MODE1', data=b'\x01' * _SECTOR, lba=0),
+        DescriptorTrack(number=2, mode='AUDIO', data=bytes(_SECTOR), lba=2, pregap=1),
+    ), sub=sub[:96 * 3])
+
+    with open_file(ccd) as opened:
+        source = load_ccd(opened)
+        assert list(source.auxiliary_files) == ['disc.sub']
+        subchannels = [track.subchannel for track in source.tracks]
+        assert subchannels[0] is not None and subchannels[1] is not None
+        assert subchannels[0].read() == channels_to_interleaved(sub[:96])
+        assert subchannels[1].read() == channels_to_interleaved(sub[96:96 * 3])
+
+    (tmp_path / 'disc.sub').write_bytes(sub[:96 * 2])
+    with open_file(ccd) as opened, pytest.raises(ValueError, match='outside the SUB file'):
+        load_ccd(opened)
+
+
+def test_load_cue_sbi(tmp_path: Path) -> None:
+    '''An SBI file named after the CUE sheet MUST be recorded and its Q frames applied to synthesized subchannels.'''
+    (tmp_path / 'disc.bin').write_bytes(bytes(_SECTOR * 3))
+    cue = tmp_path / 'disc.cue'
+    cue.write_text('FILE "disc.bin" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n'
+                   '  TRACK 02 AUDIO\n    INDEX 00 00:00:01\n    INDEX 01 00:00:02\n')
+
+    with open_file(cue) as opened:
+        assert all(track.subchannel is None for track in load_cue(opened).tracks)
+
+    replaced = bytes(range(10))
+    (tmp_path / 'disc.sbi').write_bytes(sbi_data({2: replaced}))
+    with open_file(cue) as opened:
+        source = load_cue(opened)
+        assert list(source.auxiliary_files) == ['disc.sbi']
+        first, second = source.tracks
+        assert first.subchannel is not None and second.subchannel is not None
+        assert interleaved_channel(first.subchannel.read(), 1) == q_frame(control=4, track=1, index=1, relative=0, absolute=0)
+        q = interleaved_channel(second.subchannel.read(), 1)
+        assert q[:12] == q_frame(control=0, track=2, index=0, relative=-1, absolute=1)
+        assert q[12:22] == replaced
+        assert q[22:] == bytes(value ^ 0xFF for value in q_crc(replaced))
+
+    # Files without raw sectors have no subchannel data.
+    (tmp_path / 'disc.wav').write_bytes(bytes(_SECTOR))
+    wave = tmp_path / 'wave.cue'
+    wave.write_text('FILE "disc.wav" WAVE\n  TRACK 01 AUDIO\n    INDEX 01 00:00:00\n')
+    (tmp_path / 'wave.sbi').write_bytes(sbi_data({}))
+    with open_file(wave) as opened:
+        source = load_cue(opened)
+        assert not source.auxiliary_files
+        assert source.tracks[0].subchannel is None
+
+    (tmp_path / 'disc.sbi').write_bytes(b'SBI\0' + bytes((0, 2, 0, 2, 0, 0, 0)))
+    with open_file(cue) as opened, pytest.raises(NotImplementedError):
+        load_cue(opened)
 
 
 def test_load_ccd_latin1(tmp_path: Path) -> None:

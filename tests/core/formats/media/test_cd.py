@@ -318,9 +318,16 @@ def test_cdg_ccd_mds(
         target = CDEGCUE if mode == 2 else CDGCUE
         target.convert(fmt(path), sheet)
         assert target.file_match(sheet) is FormatMatch.FULL_MATCH
+        assert b'TRACK 01 AUDIO' in sheet.read_bytes()
         assert sheet.with_name(f'{sheet.stem} (Track 02).bin').read_bytes() == b''.join(
             bytes(RAW_SECTOR_SIZE) + graphics[i:i + 96] for i in range(0, len(graphics), 96)
         )
+
+    # The SUB file of a CloneCD image is kept by CHD output.
+    chd = tmp_path / 'export.chd'
+    chd_fmt = CDEGCHD if mode == 2 else CDGCHD
+    chd_fmt.convert(ccd_fmt(ccd), chd)
+    assert chd_fmt.file_match(chd) is FormatMatch.FULL_MATCH
 
     (tmp_path / 'karaoke.sub').write_bytes(_linear(q_only * 2))
     assert AudioCDCCD(ccd).media is OpticalMedia.CD

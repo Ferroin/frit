@@ -15,7 +15,10 @@
      lead-out of its session. The `PSec` of an entry with a `Point` of 0xA0
      is the disc type of its session, which is 0x10 for CD-i.
    - `[TRACK N]` sections hold the `MODE` of track N (0 for audio, 1 for
-     Mode 1, and 2 for Mode 2), and the LBAs of its `INDEX 0` and `INDEX 1`.
+     Mode 1, and 2 for Mode 2), and the LBAs of its `INDEX 0`, `INDEX 1`,
+     and any later indexes, which are read until the first one missing.
+   - The `Control` of an entry with a `Point` of 1 through 99 is the control
+     field of its track, as described for frit.core.rom.optical.subchannel.
 
    The IMG file holds the raw 2352-byte sectors of every track one after
    another, starting at the INDEX 00 of each track, or at its INDEX 01 if it
@@ -23,7 +26,9 @@
    session, or to the lead-out of the session for the last track. Sectors
    that are not part of any track, such as the lead-out and lead-in areas
    between sessions, are not stored. Subchannel data is stored in a separate
-   SUB file, which is not read.
+   SUB file holding 96 bytes for each sector of the IMG file in the channel
+   form described for frit.core.rom.optical.subchannel. It is not read here;
+   frit.core.rom.optical.base.load_ccd() attaches it to the tracks.
 
    Each track is exposed from its INDEX 01, as for a track of a CUE sheet
    read by frit.core.rom.optical.cue. Tracks without a `MODE` are treated as data
@@ -50,6 +55,7 @@ _TRACK_SECTION: Final = re.compile(r'TRACK\s+([0-9]+)')
 _LEAD_IN: Final = 0xA0
 _LEAD_OUT: Final = 0xA2
 _DATA_CONTROL: Final = 0x04
+_CONTROL_MASK: Final = 0x0F
 _CD_I: Final = 0x10
 _MODE_BYTE: Final = 0x0F
 # The same limit as frit.core.rom.optical.base.MAX_CUE_SIZE.
@@ -116,7 +122,7 @@ class CCDImage:
         _reject_null_bytes(raw, encoding, 'CCD file')
         sections = _parse(raw.decode(encoding))
         file.seek(0)
-        starts: dict[int, tuple[int, int, bool]] = {}
+        starts: dict[int, tuple[int, int, int]] = {}
         lead_outs: dict[int, int] = {}
         cd_i: set[int] = set()
         for name, section in sections.items():
@@ -132,8 +138,7 @@ class CCDImage:
             elif 1 <= point <= 99:
                 if point in starts:
                     raise ValueError('CCD track numbers are not unique')
-                data = bool(_integer(section.get('CONTROL', '0')) & _DATA_CONTROL)
-                starts[point] = (session, _key(section, 'PLBA', what), data)
+                starts[point] = (session, _key(section, 'PLBA', what), _integer(section.get('CONTROL', '0')) & _CONTROL_MASK)
         if not starts:
             raise ValueError('CCD file has no tracks')
         numbers = sorted(starts)
@@ -141,7 +146,7 @@ class CCDImage:
         offset = 0
         tracks = []
         for index, number in enumerate(numbers):
-            session, lba, data = starts[number]
+            session, lba, control = starts[number]
             details = sections.get(f'TRACK {number}', {})
             index0 = _integer(details['INDEX 0']) if 'INDEX 0' in details else lba
             following = numbers[index + 1] if index + 1 < len(numbers) else None
@@ -163,16 +168,21 @@ class CCDImage:
                 if mode not in _MODES:
                     raise NotImplementedError(f'CCD track mode {mode} is not supported')
                 track_type = _MODES[mode]
-            elif data:
+            elif control & _DATA_CONTROL:
                 image.seek(start + _MODE_BYTE)
                 track_type = CUETrackType.MODE2_2352 if image.read(1) == b'\x02' else CUETrackType.MODE1_2352
             else:
                 track_type = CUETrackType.AUDIO
             if session in cd_i and track_type is CUETrackType.MODE2_2352:
                 track_type = CUETrackType.CDI_2352
+            indexes: list[int] = []
+            while f'INDEX {len(indexes) + 2}' in details:
+                indexes.append(_integer(details[f'INDEX {len(indexes) + 2}']) - lba)
+            if any(not (indexes[i - 1] if i else 0) < value < end - lba for i, value in enumerate(indexes)):
+                raise ValueError(f'CCD track {number} has invalid indexes')
             tracks.append(CUETrack(
                 image, start=start, size=offset - start, number=number, track_type=track_type, file_name=image_name,
-                stored_pregap=lba - index0,
+                stored_pregap=lba - index0, indexes=tuple(indexes), control=control,
             ))
         self._tracks = tuple(tracks)
         self._lbas = tuple(starts[number][1] for number in numbers)

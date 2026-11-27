@@ -397,3 +397,19 @@ def test_tracks_hold_stream_lock() -> None:
     assert first.read() == b'A' * 1024
     assert second.read() == b'B' * 1024
     assert image.read() == text.encode()
+
+
+def test_flags_set_control() -> None:
+    '''FLAGS MUST set the control field bits DCP (0x2), 4CH (0x8), and PRE (0x1), and data tracks MUST set 0x4.'''
+    text = '''FILE disc.bin BINARY
+  TRACK 01 MODE1/2352
+    FLAGS DCP
+    INDEX 01 00:00:00
+  TRACK 02 AUDIO
+    FLAGS dcp 4ch PRE SCMS UNKNOWN
+    INDEX 01 00:00:01
+  TRACK 03 AUDIO
+    INDEX 01 00:00:02
+'''
+    image = sheet(text, {'disc.bin': BytesIO(bytes(2352 * 3))})
+    assert [track.control for track in image.tracks] == [0x6, 0xB, 0x0]

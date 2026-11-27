@@ -157,3 +157,31 @@ def test_encodings_with_null_bytes(encoding: str) -> None:
     '''Null bytes are not rejected in encodings that use them to encode ASCII text.'''
     image = CCDImage(BytesIO(_VALID.encode(encoding)), image=BytesIO(_AUDIO), encoding=encoding)
     assert image.lbas == (0,)
+
+
+def test_control_and_indexes(tmp_path: Path) -> None:
+    '''The `Control` of each track entry MUST be the control field of the track, and indexes after INDEX 1 MUST be
+       read relative to it until the first one missing.'''
+    ccd = write_ccd(tmp_path, (
+        DescriptorTrack(number=1, mode='MODE1', data=_MODE1 * 2, lba=0),
+        DescriptorTrack(number=2, mode='AUDIO', data=_AUDIO * 6, lba=2),
+    ))
+    text = ccd.read_bytes().decode('ascii').replace('Control=0x00', 'Control=0x02')
+    ccd.write_bytes(text.replace('INDEX 1=2\r\n', 'INDEX 1=2\r\nINDEX 2=4\r\nINDEX 3=5\r\nINDEX 5=6\r\n').encode('ascii'))
+    image = _open(tmp_path, ccd)
+
+    assert [track.control for track in image.tracks] == [0x4, 0x2]
+    assert [track.indexes for track in image.tracks] == [(), (2, 3)]
+
+
+@pytest.mark.parametrize('indexes', ('INDEX 2=2', 'INDEX 2=8', 'INDEX 2=5\r\nINDEX 3=4'))
+def test_invalid_later_indexes(indexes: str, tmp_path: Path) -> None:
+    '''Indexes after INDEX 1 MUST increase and lie within the track.'''
+    ccd = write_ccd(tmp_path, (
+        DescriptorTrack(number=1, mode='MODE1', data=_MODE1 * 2, lba=0),
+        DescriptorTrack(number=2, mode='AUDIO', data=_AUDIO * 6, lba=2),
+    ))
+    ccd.write_bytes(ccd.read_bytes().decode('ascii').replace('INDEX 1=2\r\n', f'INDEX 1=2\r\n{indexes}\r\n').encode('ascii'))
+
+    with pytest.raises(ValueError, match='invalid indexes'):
+        _open(tmp_path, ccd)

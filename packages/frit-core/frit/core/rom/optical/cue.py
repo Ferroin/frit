@@ -17,8 +17,10 @@
    AIFF, WAVE, and MP3 FILE contents are also exposed verbatim, including headers,
    and may end with a partial sector. Their timestamps use the same raw sector
    arithmetic, not decoded audio time. External CD-Text filenames are exposed
-   separately. Other CD-Text metadata, flags, catalog numbers, ISRC, and
-   remarks are ignored, except for the remarks marking the areas of a GD-ROM.
+   separately. The FLAGS of each track set its control field, as described
+   for CUETrack; unknown flags are ignored. Other CD-Text metadata, catalog
+   numbers, ISRC, and remarks are ignored, except for the remarks marking the
+   areas of a GD-ROM.
    Unknown commands and FILE types are rejected.
 
    Each track also has a logical block address (LBA), which is the position of
@@ -60,6 +62,9 @@ _NUMBER: Final = re.compile(r'[0-9]{1,2}')
 _METADATA: Final = frozenset(('CATALOG', 'CDTEXTFILE', 'FLAGS', 'ISRC', 'PERFORMER', 'REM', 'SONGWRITER', 'TITLE'))
 _HIGH_DENSITY_REMARK: Final = ('HIGH-DENSITY', 'AREA')
 _SECTOR_BATCH_BYTES: Final = 0x10_0000
+# Control field bits set by CUE sheet FLAGS commands, and the one marking data tracks.
+_FLAGS: Final = frozendict({'PRE': 0x1, 'DCP': 0x2, '4CH': 0x8, 'SCMS': 0})
+_DATA_CONTROL: Final = 0x4
 
 # LBA of the start of the high-density area of a GD-ROM.
 HIGH_DENSITY_LBA: Final = 45000
@@ -238,13 +243,20 @@ class CUETrack(_Region):
        `stored_pregap` and `postgap` give the lengths in sectors of stored INDEX 00 data and the unstored POSTGAP.
        `indexes` holds index positions for index 02 onward relative to index 01.
        `subcode_type` describes interleaved subchannels when the descriptor records their representation. When
-       `packed_data` is set, it includes the pregap and stores subchannels immediately after each sector.'''
-    __slots__ = ('_number', '_track_type', '_file_name', 'stored_pregap', 'postgap', 'indexes', 'subcode_type', 'packed_data')
+       `packed_data` is set, it includes the pregap and stores subchannels immediately after each sector.
+       `control` is the control field of the track recorded in its Q subchannel, as described for
+       frit.core.rom.optical.subchannel, which defaults to marking data tracks as such and nothing else.
+       `subchannel`, when set, holds the interleaved subchannel data of each stored sector of the track, including its
+       stored pregap, that is not part of its sector data, as described for frit.core.rom.optical.subchannel.'''
+    __slots__ = (
+        '_number', '_track_type', '_file_name', 'stored_pregap', 'postgap', 'indexes', 'subcode_type', 'packed_data', 'control',
+        'subchannel',
+    )
 
     def __init__(
         self: Self, file: ROBinary, *, start: int, size: int, number: int, track_type: CUETrackType, file_name: str = '',
         stored_pregap: int = 0, postgap: int = 0, indexes: tuple[int, ...] = (), subcode_type: str = 'NONE',
-        packed_data: ROBinary | None = None,
+        packed_data: ROBinary | None = None, control: int | None = None, subchannel: ROBinary | None = None,
     ) -> None:
         if start < 0 or size <= 0 or not 1 <= number <= 99:
             raise ValueError('Invalid CUE track region')
@@ -254,6 +266,10 @@ class CUETrack(_Region):
         self.indexes = indexes
         self.subcode_type = subcode_type
         self.packed_data = packed_data
+        if control is None:
+            control = 0 if track_type in (CUETrackType.AUDIO, CUETrackType.CDG) else _DATA_CONTROL
+        self.control = control
+        self.subchannel = subchannel
         self._number = number
         self._track_type = track_type
         self._file_name = file_name
@@ -283,6 +299,7 @@ class _Track:
     # The parser populates these containers while processing subsequent commands.
     indexes: dict[int, int] = field(default_factory=dict)
     gaps: dict[str, int] = field(default_factory=dict)
+    flags: set[str] = field(default_factory=set)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -324,6 +341,8 @@ def _parse(text: str) -> tuple[tuple[_File, ...], tuple[str, ...]]:
                 high_density = True
             if command == 'CDTEXTFILE' and (match := _CD_TEXT_FILE.fullmatch(argument.rstrip())):
                 cd_text_files.append(match[1] or match[2])
+            if command == 'FLAGS' and current is not None:
+                current.flags.update(argument.upper().split())
             continue
         try:
             if command == 'FILE':
@@ -361,6 +380,14 @@ def _parse(text: str) -> tuple[tuple[_File, ...], tuple[str, ...]]:
     if not groups or any(not group.tracks for group in groups):
         raise ValueError('CUE sheet requires FILE and TRACK commands')
     return tuple(groups), tuple(dict.fromkeys(cd_text_files))
+
+
+def _control(spec: _Track) -> int:
+    '''The control field of a track, from its type and FLAGS commands. Unknown flags are ignored.'''
+    control = 0 if spec.track_type in (CUETrackType.AUDIO, CUETrackType.CDG) else _DATA_CONTROL
+    for flag in spec.flags:
+        control |= _FLAGS.get(flag, 0)
+    return control
 
 
 def _tracks(group: _File, source: ROBinary, position: int, high_density: bool) -> tuple[tuple[CUETrack, ...], tuple[int, ...], int]:
@@ -409,6 +436,7 @@ def _tracks(group: _File, source: ROBinary, position: int, high_density: bool) -
         tracks.append(CUETrack(
             source, start=start, size=end - start, number=spec.number, track_type=spec.track_type, file_name=group.name,
             stored_pregap=(start - boundary) // spec.track_type.sector_size, postgap=spec.gaps.get('POSTGAP', 0),
+            control=_control(spec),
         ))
     return tuple(tracks), tuple(lbas), position + frame + (total - boundaries[-1]) // sector_size
 

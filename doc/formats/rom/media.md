@@ -25,6 +25,9 @@ Detection requires a CUE sheet with a single Mode 1 data track within dual-layer
 9660 filesystem with valid `BDMV/index.bdmv` (`INDX`) and `BDMV/MovieObject.bdmv` (`MOBJ`) files. The layer count is
 estimated from the image size.
 
+An SBI file next to the CUE sheet with the same name, if present, holds Q subchannel data for the tracks; only entries
+of type 1 are supported.
+
 ### BD-Video Disc Image (cdrdao TOC)
 
 - **Detect Support**: Conditional
@@ -106,6 +109,9 @@ Detection, size constraints, and layer estimation are the same as for BIN/CUE.
 
 Detection requires a valid CUE sheet whose tracks are all `AUDIO` tracks.
 
+An SBI file next to the CUE sheet with the same name, if present, holds Q subchannel data for the tracks; only entries
+of type 1 are supported.
+
 ### Audio CD Disc Image (cdrdao TOC)
 
 - **Detect Support**: Conditional
@@ -136,8 +142,8 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 
 Detection requires a valid CCD file whose tracks are all `AUDIO` tracks.
 
-The IMG file must be next to the CCD file and have the same name. The SUB file is optional; tracks are only treated as
-having subcodes when its R-W channels hold data.
+The IMG file must be next to the CCD file and have the same name. The SUB file is optional, but if present must hold the
+subchannel data of every track; tracks are only treated as having subcodes when its R-W channels hold data.
 
 ### Audio CD Disc Image (MDS/MDF)
 
@@ -204,6 +210,9 @@ Detection requires a CD-style CHD (`chdman createcd`) whose tracks are all `AUDI
 Detection requires a CUE sheet whose tracks are all `AUDIO` or `CDG`, with at least one `CDG` track containing Extended
 Graphics (Mode 2) R-W subchannel packs.
 
+An SBI file next to the CUE sheet with the same name, if present, holds Q subchannel data for the tracks; only entries
+of type 1 are supported.
+
 ### CD+EG Disc Image (cdrdao TOC)
 
 - **Detect Support**: Conditional
@@ -235,8 +244,8 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 Detection requires a CUE sheet whose tracks are all `AUDIO` or `CDG`, with at least one `CDG` track containing Extended
 Graphics (Mode 2) R-W subchannel packs.
 
-The IMG file must be next to the CCD file and have the same name. The SUB file is optional; tracks are only treated as
-having subcodes when its R-W channels hold data.
+The IMG file must be next to the CCD file and have the same name. The SUB file is optional, but if present must hold the
+subchannel data of every track; tracks are only treated as having subcodes when its R-W channels hold data.
 
 ### CD+EG Disc Image (MDS/MDF)
 
@@ -304,6 +313,9 @@ carrying R-W subcode data containing Extended Graphics (Mode 2) packs.
 Detection requires a CUE sheet whose tracks are all `AUDIO` or `CDG`, with at least one `CDG` track and no Extended
 Graphics (Mode 2) R-W subchannel packs.
 
+An SBI file next to the CUE sheet with the same name, if present, holds Q subchannel data for the tracks; only entries
+of type 1 are supported.
+
 ### CD+G Disc Image (cdrdao TOC)
 
 - **Detect Support**: Conditional
@@ -335,8 +347,8 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 Detection requires a CUE sheet whose tracks are all `AUDIO` or `CDG`, with at least one `CDG` track and no Extended
 Graphics (Mode 2) R-W subchannel packs.
 
-The IMG file must be next to the CCD file and have the same name. The SUB file is optional; tracks are only treated as
-having subcodes when its R-W channels hold data.
+The IMG file must be next to the CCD file and have the same name. The SUB file is optional, but if present must hold the
+subchannel data of every track; tracks are only treated as having subcodes when its R-W channels hold data.
 
 ### CD+G Disc Image (MDS/MDF)
 
@@ -405,6 +417,9 @@ carrying R-W subcode data and no Extended Graphics (Mode 2) packs.
 Detection requires a CUE sheet with at least two tracks consisting of one or more `AUDIO` tracks followed by exactly one
 data track. If the data track contains an ISO 9660 or UDF filesystem, it is exposed as `fs0` and as that track's part.
 
+An SBI file next to the CUE sheet with the same name, if present, holds Q subchannel data for the tracks; only entries
+of type 1 are supported.
+
 ### Enhanced CD Disc Image (cdrdao TOC)
 
 - **Detect Support**: Conditional
@@ -436,7 +451,8 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 Detection requires a CUE sheet with at least two tracks consisting of one or more `AUDIO` tracks followed by exactly one
 data track. If the data track contains an ISO 9660 or UDF filesystem, it is exposed as `fs0` and as that track's part.
 
-The IMG file must be next to the CCD file and have the same name. The SUB file is not read.
+The IMG file must be next to the CCD file and have the same name. The SUB file, if present, must hold the subchannel
+data of every track.
 
 ### Enhanced CD Disc Image (MDS/MDF)
 
@@ -505,6 +521,9 @@ track. Filesystem handling is the same as for BIN/CUE.
 Detection requires a CUE sheet whose first track is a data track containing an ISO 9660 filesystem with
 `PHOTO_CD/INFO.PCD`, and whose remaining tracks (if any) are data or `AUDIO` tracks.
 
+An SBI file next to the CUE sheet with the same name, if present, holds Q subchannel data for the tracks; only entries
+of type 1 are supported.
+
 ### Photo CD Disc Image (cdrdao TOC)
 
 - **Detect Support**: Conditional
@@ -536,7 +555,8 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 Detection requires a CUE sheet whose first track is a data track containing an ISO 9660 filesystem with
 `PHOTO_CD/INFO.PCD`, and whose remaining tracks (if any) are data or `AUDIO` tracks.
 
-The IMG file must be next to the CCD file and have the same name. The SUB file is not read.
+The IMG file must be next to the CCD file and have the same name. The SUB file, if present, must hold the subchannel
+data of every track.
 
 ### Photo CD Disc Image (MDS/MDF)
 
@@ -604,6 +624,9 @@ BIN/CUE images.
 Detection requires a CUE sheet whose first track is a data track containing an ISO 9660 filesystem with `SVCD/INFO.SVD`
 and `SVCD/ENTRIES.SVD`, and whose remaining tracks (if any) are Mode 2 or `AUDIO` tracks.
 
+An SBI file next to the CUE sheet with the same name, if present, holds Q subchannel data for the tracks; only entries
+of type 1 are supported.
+
 ### Super Video CD Disc Image (cdrdao TOC)
 
 - **Detect Support**: Conditional
@@ -635,7 +658,8 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 Detection requires a CUE sheet whose first track is a data track containing an ISO 9660 filesystem with `SVCD/INFO.SVD`
 and `SVCD/ENTRIES.SVD`, and whose remaining tracks (if any) are Mode 2 or `AUDIO` tracks.
 
-The IMG file must be next to the CCD file and have the same name. The SUB file is not read.
+The IMG file must be next to the CCD file and have the same name. The SUB file, if present, must hold the subchannel
+data of every track.
 
 ### Super Video CD Disc Image (MDS/MDF)
 
@@ -703,6 +727,9 @@ Video CD BIN/CUE images.
 Detection requires a CUE sheet whose first track is a data track containing an ISO 9660 filesystem with `VCD/INFO.VCD`
 and `VCD/ENTRIES.VCD`, and whose remaining tracks (if any) are Mode 2 or `AUDIO` tracks.
 
+An SBI file next to the CUE sheet with the same name, if present, holds Q subchannel data for the tracks; only entries
+of type 1 are supported.
+
 ### Video CD Disc Image (cdrdao TOC)
 
 - **Detect Support**: Conditional
@@ -734,7 +761,8 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 Detection requires a CUE sheet whose first track is a data track containing an ISO 9660 filesystem with `VCD/INFO.VCD`
 and `VCD/ENTRIES.VCD`, and whose remaining tracks (if any) are Mode 2 or `AUDIO` tracks.
 
-The IMG file must be next to the CCD file and have the same name. The SUB file is not read.
+The IMG file must be next to the CCD file and have the same name. The SUB file, if present, must hold the subchannel
+data of every track.
 
 ### Video CD Disc Image (MDS/MDF)
 
@@ -805,6 +833,9 @@ BIN/CUE images.
 Detection requires a CUE sheet with a single Mode 1 data track within dual-layer DVD-ROM capacity containing a UDF or
 ISO 9660 filesystem with a valid `VIDEO_TS/VIDEO_TS.IFO` (`DVDVIDEO-VMG`) file. Allowed region codes (1–8) are parsed
 from the region mask and exposed in `regions`. The layer count is estimated from the image size.
+
+An SBI file next to the CUE sheet with the same name, if present, holds Q subchannel data for the tracks; only entries
+of type 1 are supported.
 
 ### DVD Video Disc Image (cdrdao TOC)
 
@@ -942,6 +973,9 @@ files unopened and hashes the playlist itself.
 Detection requires a CUE sheet with a single Mode 1 data track within dual-layer DVD-ROM capacity containing the
 `SACD_TOC` Master TOC signature at LBA 510 (`0xff000`). The layer count is estimated from the image size.
 
+An SBI file next to the CUE sheet with the same name, if present, holds Q subchannel data for the tracks; only entries
+of type 1 are supported.
+
 ### Super Audio CD Disc Image (cdrdao TOC)
 
 - **Detect Support**: Conditional
@@ -1022,6 +1056,9 @@ signature at LBA 510.
 Detection requires a CUE sheet with a single Mode 1 data track within dual-layer UMD capacity containing an ISO 9660
 filesystem with `UMD_VIDEO/PARAM.SFO` (`CATEGORY == 'UV'`). `PARAM.SFO` entries are exposed in `parameters`, `DISC_ID`
 as `serial`, and `REGION_CODE` (when present) as `region`.
+
+An SBI file next to the CUE sheet with the same name, if present, holds Q subchannel data for the tracks; only entries
+of type 1 are supported.
 
 ### UMD Video Disc Image (cdrdao TOC)
 

@@ -128,3 +128,68 @@ def test_chd_plugin_config_validation_and_reload(tmp_path: Path, monkeypatch: py
             header = read_header(f)
             assert header.codecs == ('zstd',)
             assert header.hunk_bytes == 8192
+
+
+def _channel_form(frames: list[bytes]) -> bytes:
+    '''CloneCD SUB data holding the given Q frames, with the P subchannel set and nothing in R through W.'''
+    return b''.join(b'\xff' * 12 + frame + bytes(72) for frame in frames)
+
+
+def test_subchannel_conversions(tmp_path: Path) -> None:
+    '''CCD SUB data and CUE SBI data MUST be kept by CHD output, and CUE output MUST write FLAGS and an SBI file
+       holding the Q frames that differ from those implied by the TOC.'''
+    from frit.core.rom.optical.subchannel import channels_to_interleaved, parse_sbi, q_crc, q_frame
+
+    modified = bytes((0x21, 0x02, 0x01, 0x10, 0, 0, 0, 0, 0x02, 0x05))
+    frames = [q_frame(control=4, track=1, index=1, relative=lba, absolute=lba) for lba in range(2)]
+    frames += [q_frame(control=2, track=2, index=1, relative=lba - 2, absolute=lba) for lba in range(2, 6)]
+    frames[5] = modified + b'\0\0'
+    sub = _channel_form(frames)
+    ccd = write_ccd(tmp_path, (
+        DescriptorTrack(number=1, mode='MODE1', data=b'\x01' * 2352 * 2, lba=0),
+        DescriptorTrack(number=2, mode='AUDIO', data=b'\x02' * 2352 * 4, lba=2),
+    ), sub=sub)
+    ccd.write_bytes(ccd.read_bytes().replace(b'Control=0x00', b'Control=0x02'))
+
+    cue = tmp_path / 'out.cue'
+    GenericCUE.convert(GenericCCD(ccd), cue)
+    assert b'  TRACK 02 AUDIO\n    FLAGS DCP\n' in cue.read_bytes()
+    with (tmp_path / 'out.sbi').open('rb') as sbi:
+        assert parse_sbi(sbi) == {5: modified}
+
+    chd = tmp_path / 'ccd.chd'
+    GenericCHD.convert(GenericCCD(ccd), chd)
+    source = GenericCHD(chd)._disc_source
+    assert source is not None
+    tracks = source.tracks
+    subchannels = [track.subchannel for track in tracks]
+    assert subchannels[0] is not None and subchannels[1] is not None
+    assert subchannels[0].read() + subchannels[1].read() == channels_to_interleaved(sub)
+
+    # A CHD without control flags in its metadata still records them in its subchannel data.
+    again = tmp_path / 'again' / 'out.cue'
+    again.parent.mkdir()
+    GenericCUE.convert(GenericCHD(chd), again)
+    assert b'    FLAGS DCP\n' in again.read_bytes()
+    assert (again.parent / 'out.sbi').read_bytes() == (tmp_path / 'out.sbi').read_bytes()
+
+    # CUE and SBI files synthesize the same subchannel data, apart from the CRC of replaced frames.
+    synthesized = tmp_path / 'synthesized.chd'
+    GenericCHD.convert(GenericCUE(cue), synthesized)
+    source = GenericCHD(synthesized)._disc_source
+    assert source is not None
+    tracks = source.tracks
+    subchannels = [track.subchannel for track in tracks]
+    assert subchannels[0] is not None and subchannels[1] is not None
+    replaced = modified + bytes(value ^ 0xFF for value in q_crc(modified))
+    expected = b''.join(bytes(12) + frame + bytes(72) for frame in (*frames[:5], replaced))
+    assert subchannels[0].read() + subchannels[1].read() == channels_to_interleaved(expected)
+
+
+def test_cue_output_without_subchannels(tmp_path: Path) -> None:
+    '''CUE output MUST NOT write an SBI file for tracks without subchannel data.'''
+    ccd = write_ccd(tmp_path, (DescriptorTrack(number=1, mode='MODE1', data=b'\x01' * 2352, lba=0),))
+    cue = tmp_path / 'out.cue'
+    GenericCUE.convert(GenericCCD(ccd), cue)
+    assert not (tmp_path / 'out.sbi').exists()
+    assert b'FLAGS' not in cue.read_bytes()

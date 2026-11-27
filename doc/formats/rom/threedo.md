@@ -20,6 +20,9 @@ plugin.
 Detection requires track 1 to be a Mode 1 data track with a valid Opera filesystem volume header. Filename structure and
 volume header fields are parsed.
 
+An SBI file next to the CUE sheet with the same name, if present, holds Q subchannel data for the tracks; only entries
+of type 1 are supported.
+
 ### 3DO Interactive Multiplayer disc image in cdrdao TOC format
 
 - **Detect Support**: Conditional
@@ -51,7 +54,8 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 Detection requires track 1 to be a Mode 1 data track with a valid Opera filesystem volume header. Filename structure and
 volume header fields are parsed.
 
-The IMG file must be next to the CCD file and have the same name. The SUB file is not read.
+The IMG file must be next to the CCD file and have the same name. The SUB file, if present, must hold the subchannel
+data of every track.
 
 ### 3DO Interactive Multiplayer disc image in MDS/MDF format
 

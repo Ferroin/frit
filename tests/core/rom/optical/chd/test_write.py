@@ -221,3 +221,26 @@ def test_write_chd_validation_errors() -> None:
         write_cd_chd(BytesIO(), (), (), hunk_bytes=2048)
     with pytest.raises(ValueError, match='between 1 and 99'):
         write_cd_chd(BytesIO(), (), ())
+
+
+def test_write_cd_chd_subchannel() -> None:
+    '''The `subchannel` of tracks MUST be stored as RW_RAW subcode after the sector data, padded to 2352 bytes, of each
+       frame, including frames of stored pregaps; truncated subchannel data MUST raise ValueError.'''
+    sub1 = bytes(range(96)) * 2
+    sub2 = bytes(range(96, 192)) * 3
+    t1 = CUETrack(BytesIO(b'\x01' * (2 * 2048)), start=0, size=2 * 2048, number=1, track_type=CUETrackType.MODE1_2048,
+                  subchannel=BytesIO(sub1))
+    audio = b'\x12\x34' * (3 * 588 * 2)
+    t2 = CUETrack(BytesIO(audio), start=2352, size=2 * 2352, number=2, track_type=CUETrackType.AUDIO, stored_pregap=1,
+                  subchannel=BytesIO(sub2))
+    buf = BytesIO()
+    write_cd_chd(buf, (t1, t2), (0, 3), hunk_bytes=4 * CD_FRAME_SIZE, codecs=('cdzl',))
+    buf.seek(0)
+    cd = CHDCD(CHDFile(buf))
+    assert [track.subcode for track in cd.track_info] == ['RW_RAW', 'RW_RAW']
+    assert cd.tracks[0].read() == b'\x01' * (2 * 2048)
+    assert [track.subchannel.read() for track in cd.tracks if track.subchannel is not None] == [sub1, sub2]
+
+    t1.subchannel = BytesIO(sub1[:96])
+    with pytest.raises(ValueError, match='Truncated'):
+        write_cd_chd(BytesIO(), (t1,), (0,), hunk_bytes=4 * CD_FRAME_SIZE, codecs=('cdzl',))

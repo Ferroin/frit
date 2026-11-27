@@ -30,6 +30,7 @@ lazy from .chd.content import open_chd_file
 lazy from .gdi import GDISheet
 lazy from .mds import MDS_SIGNATURE, InterleavedTrack, MDSDescriptor
 lazy from .nrg import read_nrg
+lazy from .subchannel import SUBCHANNEL_SIZE, channel_subchannel, parse_sbi, synthesize_subchannel, track_sectors
 lazy from .toc import TOCSheet
 lazy from ...file import file_source, open_file
 lazy from ...types.exceptions import FRITException
@@ -995,7 +996,14 @@ def load_cue(file: FileObjectInfo) -> DiscSource:
        not valid UTF-8. CUE sheets larger than `MAX_CUE_SIZE` or containing a null byte are rejected without being
        parsed.
 
-       Raises ValueError, KeyError, OSError, or a FRITException if the file is not a usable CUE sheet.'''
+       If an SBI file, found as the files named by the CUE sheet are, has the same name as the CUE sheet but the
+       extension `.sbi`, and the tracks hold raw sector data, it is recorded as an auxiliary file, and the subchannel
+       data of each track, synthesized from the TOC with the Q subchannel frames it records, is attached to the track
+       as its `subchannel`, as described for frit.core.rom.optical.subchannel and
+       frit.core.rom.optical.cue.CUETrack.
+
+       Raises ValueError, KeyError, OSError, or a FRITException if the file is not a usable CUE sheet or SBI file, and
+       NotImplementedError if the SBI file holds unsupported entries.'''
     return _load_sheet(file, CUESheet, 'CUE')
 
 
@@ -1046,6 +1054,18 @@ def _load_sheet(file: FileObjectInfo, sheet_type: Callable[..., CUESheet | GDISh
                     auxiliary[name] = files[name]
                 except KeyError:
                     continue
+        sbi_name = f'{file.path.stem}.sbi'
+        if sbi_name not in track_files and sheet.has_raw_sectors:
+            try:
+                sbi = files[sbi_name]
+            except KeyError:
+                pass
+            else:
+                auxiliary[sbi_name] = sbi
+                with stream_lock(sbi):
+                    replacements = parse_sbi(sbi)
+                for track, lba in zip(sheet.tracks, sheet.lbas, strict=True):
+                    track.subchannel = synthesize_subchannel(track, lba, replacements)
 
     return DiscSource(
         raw=ROMFile(file=file.unpatched_file, name=file.path.name),
@@ -1065,7 +1085,10 @@ def load_ccd(file: FileObjectInfo) -> DiscSource:
 
        The IMG file is the file next to the CCD file with the same name and the extension `.img`, found as the files
        named by a CUE sheet are for load_cue(). The CCD file is decoded as a CUE sheet is, and is read as described for
-       frit.core.rom.optical.ccd. The optional SUB file is recorded as an auxiliary file. CCD files larger than
+       frit.core.rom.optical.ccd. The optional SUB file, found as the IMG file is but with the extension `.sub`, is
+       recorded as an auxiliary file, and the subchannel data it holds for each track is attached to the track as its
+       `subchannel`, as described for frit.core.rom.optical.cue.CUETrack; tracks that lie outside it raise ValueError.
+       CCD files larger than
        `MAX_CUE_SIZE` or containing a null byte are rejected without being parsed.
 
        Raises ValueError, KeyError, NotImplementedError, OSError, or a FRITException if the file is not a usable CCD
@@ -1088,9 +1111,18 @@ def load_ccd(file: FileObjectInfo) -> DiscSource:
 
     sub_name = f'{file.path.stem}.sub'
     try:
-        auxiliary = frozendict({sub_name: SiblingFiles(file.path.parent, file.node.skip_container_formats)[sub_name]})
+        sub = SiblingFiles(file.path.parent, file.node.skip_container_formats)[sub_name]
     except KeyError:
         auxiliary = frozendict()
+    else:
+        auxiliary = frozendict({sub_name: sub})
+        with stream_lock(sub):
+            sub_sectors = sub.seek(0, 2) // SUBCHANNEL_SIZE
+        for track in ccd.tracks:
+            first = track.start // track.sector_size - track.stored_pregap
+            if first + track_sectors(track) > sub_sectors:
+                raise ValueError('CCD track lies outside the SUB file')
+            track.subchannel = channel_subchannel(sub, first=first, sectors=track_sectors(track))
 
     return DiscSource(
         raw=ROMFile(file=file.unpatched_file, name=file.path.name),
