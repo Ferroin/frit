@@ -85,11 +85,14 @@ def _confirm_dat_o_matic_terms(url: str) -> bool:
 @click.option('--include-non-game/--exclude-non-game', default=None, help='Include or exclude No-Intro Non-Game DATs.')
 @click.option('--include-legacy/--exclude-legacy', default=None, help='Include or exclude Lost Level Archive legacy DATs.')
 @click.option('--force-zip/--auto-fetch', default=None, help='Use the Lost Level Archive ZIP or prefer Git when available.')
+@click.option('--system', 'systems', metavar='CODE', multiple=True,
+              help='Download the Redump DAT of this system code, such as PSX; may be repeated.')
 @click.argument('DB_ID')
 @click.pass_context
 def update(
     ctx: click.Context, db_id: str, force: bool = False, pattern: str | None = None,
-    include_legacy: bool | None = None, force_zip: bool | None = None, **nointro_options: bool | None,
+    include_legacy: bool | None = None, force_zip: bool | None = None, systems: tuple[str, ...] = (),
+    **nointro_options: bool | None,
 ) -> None:
     '''Fetch the database DB_ID and parse it for matching.
 
@@ -102,6 +105,8 @@ def update(
         raise click.BadParameter('This database does not support filename globs.', ctx=ctx, param_hint='--glob')
     if db_id != 'lost_level_archive' and (include_legacy is not None or force_zip is not None):
         raise click.UsageError('Legacy DAT and ZIP fetch flags are only supported for lost_level_archive.', ctx=ctx)
+    if db_id != 'redump' and systems:
+        raise click.UsageError('System selection is only supported for redump.', ctx=ctx)
     if db_id != 'nointro' and any(value is not None for value in nointro_options.values()):
         raise click.UsageError('DAT variant and category flags are only supported for nointro.', ctx=ctx)
     if db_id == 'nointro':
@@ -112,6 +117,8 @@ def update(
             include_source_code=nointro_options.get('include_source_code'), include_unofficial=nointro_options.get('include_unofficial'),
             include_non_redump=nointro_options.get('include_non_redump'), include_non_game=nointro_options.get('include_non_game'),
         )
+    elif db_id == 'redump':
+        run_update(ctx, db_id, force=force, pattern=pattern, systems=systems or None)
     elif db_id == 'lost_level_archive':
         run_update(ctx, db_id, force=force, pattern=pattern, include_legacy=include_legacy, force_zip=force_zip)
     else:

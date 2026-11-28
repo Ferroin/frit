@@ -369,6 +369,26 @@ def test_lost_level_archive_update_flags(config: Path, monkeypatch: pytest.Monke
     }
 
 
+def test_redump_system_override(config: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Repeated --system options MUST select the Redump systems, and MUST be rejected for other databases.'''
+    from frit.core.dat.databases import redump
+
+    def fetch(plugin: redump.RedumpDatabasePlugin, target: Path, progress: object, options: object, /) -> None:
+        assert plugin.config.systems == ('PSX', 'PS2')
+        (target / 'Example.dat').write_text('''<datafile><header><name>Example</name><description>Example</description></header>
+<game name="Sample"><description>Sample</description><rom name="sample.bin" size="1" crc="d202ef8d"/></game>
+</datafile>''')
+
+    monkeypatch.setattr(redump.RedumpDatabasePlugin, '_fetch', fetch)
+    assert _invoke(config, 'update', 'redump', '--system', 'psx', '--system', 'PS2') == {
+        'database': 'redump', 'updated': True, 'databases': 1, 'errors': [],
+    }
+
+    result = CliRunner().invoke(CLI, ('-c', str(config), 'db', 'update', 'tosec', '--system', 'PSX'))
+    assert result.exit_code == 2
+    assert 'System selection is only supported for redump.' in result.output
+
+
 def _lr_files(config: Path) -> Path:
     local = config.parent / 'lr_db'
     (local / 'sub').mkdir(parents=True)

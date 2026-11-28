@@ -552,6 +552,11 @@ Use `frit db update redump --glob 'Sega - Dreamcast*.dat'` or
 `frit db update tosec --glob 'Commodore Amiga -*.dat'` to select DATs by filename for an update. The quoted glob
 overrides the plugin's [configured pattern](../CONFIG.md#database-options) for that command.
 
+Use `frit db update redump --system PSX --system PS2` to download only the DATs of these Redump systems from
+redump.info. Each `--system` takes the system code from the end of the system's DAT link on
+<https://redump.info/downloads>, and overrides the plugin's [configured systems](../CONFIG.md#database-options)
+for that command.
+
 `db update DB_ID` fetches the files of a database into its directory in the [state directory](../CONFIG.md#state-dir)
 and parses them for matching, in one step. Files that are already up to date are not downloaded again when the
 database supports it, and the files are only parsed again when they changed. `--force` fetches every file again and
