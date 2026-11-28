@@ -3,8 +3,8 @@
 This guide is for developers who want to add formats, filename parsers, or managed databases to FRIT from their own
 Python package. It assumes you are comfortable with Python packaging and dataclasses, but not that you know FRIT's
 concepts. For what plugins are and how users configure them, see the [plugin overview](user/PLUGINS.md) and the
-[configuration guide](user/CONFIG.md#plugins). For the formats FRIT already supports, see the [format
-catalog](formats/README.md).
+[configuration guide](user/CONFIG.md#plugins). For the formats and managed databases FRIT already supports, see the
+[format catalog](formats/README.md) and the [database catalog](databases/README.md).
 
 ## Plugin modules
 

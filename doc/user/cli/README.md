@@ -509,8 +509,9 @@ For other archives and extracted sets, FRIT rebuilds the TorrentZip using the `f
 ## Databases
 
 FRIT can keep its own copies of some ROM databases, so that you do not need to find DAT files for them. Each database
-is provided by a [database plugin](../PLUGINS.md#databases) and has an ID; `db list` lists them along with whether a
-local copy has been fetched or found, whether it has been parsed, and whether it changed since it was parsed:
+is provided by a [database plugin](../PLUGINS.md#databases) (see the [database catalog](../../databases/README.md) for
+the supported databases) and has an ID; `db list` lists them along with whether a local copy has been fetched or found,
+whether it has been parsed, and whether it changed since it was parsed:
 
 ```sh
 frit db list

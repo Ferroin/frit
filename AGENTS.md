@@ -35,9 +35,11 @@ Durable AI-facing artifacts (instruction files, specs, skills) SHOULD state enfo
 
 | File | Applies to |
 |------|------------|
+| `doc/databases/AGENTS.md` | Managed database documentation in `doc/databases/` |
 | `doc/formats/AGENTS.md` | Format documentation in `doc/formats/` |
 | `native/AGENTS.md` | `native/` and every `frit.native` distribution; `packages/frit-native-*/AGENTS.md` are symbolic links to it |
 | `packages/frit-core/AGENTS.md` | `frit-core` |
+| `packages/frit-core/frit/core/dat/databases/AGENTS.md` | Built-in database plugins in `frit.core.dat.databases` |
 | `packages/frit-core/frit/core/formats/AGENTS.md` | Format implementations in `frit-core`, including DAT formats; `AGENTS.md` in `packages/frit-core/frit/core/file/container/`, `packages/frit-core/frit/core/file/naming/`, `packages/frit-core/frit/core/file/patch/`, and `packages/frit-core/frit/core/dat/formats/` are symbolic links to it |
 | `packages/frit-frontend-cli/frit/frontend/cli/AGENTS.md` | `frit.frontend.cli` command output |
 | `packages/frit-frontend-mcp/AGENTS.md` | `frit-frontend-mcp`, including the MCP server and its tools |
@@ -210,6 +212,8 @@ package.
     docstrings of the code, and this document SHOULD link to or name them instead of repeating them.
   - `doc/user/cli/README.md` and the other files in `doc/user/cli/`: usage of `frit.frontend.cli`.
   - `doc/user/mcp/README.md` and the other files in `doc/user/mcp/`: usage of `frit.frontend.mcp`.
+  - `doc/databases/`: the ROM databases FRIT manages with database plugins or does not yet support, structured as
+    described in `doc/databases/AGENTS.md` and separate from the format documentation in `doc/formats/`.
   - `doc/formats/`: the ROM, patch, container, and DAT formats FRIT supports or does not support, structured as
     described in `doc/formats/AGENTS.md`.
   - `doc/packaging.md`: building standalone executables.
@@ -221,10 +225,11 @@ package.
 - Any commit that makes a user-facing or developer-facing change MUST update the documents above that describe the
   changed behavior in the same commit. This includes adding, removing, or changing configuration options, their
   defaults, or their semantics (`doc/user/CONFIG.md`); adding, removing, or renaming built-in plugin modules or plugins,
-  or changing how plugins are found, loaded, or configured (`doc/user/PLUGINS.md` and, for configuration,
-  `doc/user/CONFIG.md`); changing the plugin API or how plugins are written (`doc/PLUGIN_DEVELOPMENT.md` and the
-  docstrings); changing commands, options, tools, arguments, or output of the CLI (`doc/user/cli/` and the Click help
-  text); and changing tools, arguments, or output of the MCP server (`doc/user/mcp/` and the in-band documentation).
+  or changing how plugins are found, loaded, or configured (`doc/user/PLUGINS.md`, `doc/databases/` for built-in
+  database plugins, and, for configuration, `doc/user/CONFIG.md`); changing the plugin API or how plugins are written
+  (`doc/PLUGIN_DEVELOPMENT.md` and the docstrings); changing commands, options, tools, arguments, or output of the CLI
+  (`doc/user/cli/` and the Click help text); and changing tools, arguments, or output of the MCP server
+  (`doc/user/mcp/` and the in-band documentation).
 
 ## Licensing
 

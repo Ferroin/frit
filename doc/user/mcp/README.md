@@ -147,8 +147,9 @@ clear a configured exclusion. Excluded IDs and aliases are matched ignoring case
 warning and ignored. ROM format exclusions filter autodetection, not the explicit `format` selection. Tool argument
 names use underscores, while configuration keys such as `exclude-formats` and `disabled-tools` use hyphens.
 
-See the [filesystem tools guide](rom-fs.md) for virtual paths and complete request/result examples,
-and the [format catalog](../../formats/README.md) for supported data formats and limitations.
+See the [filesystem tools guide](rom-fs.md) for virtual paths and complete request/result examples, the
+[format catalog](../../formats/README.md) for supported data formats and limitations, and the
+[database catalog](../../databases/README.md) for managed databases.
 
 ## Libretro
 

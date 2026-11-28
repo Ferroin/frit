@@ -723,7 +723,9 @@ exceeding an applicable limit are rejected before unbounded allocation or output
 
 ## DAT Formats
 
-DAT formats are databases of known ROMs that ROMs can be matched against. They are handled by `frit.core.dat`.
+DAT formats are file formats holding databases of known ROMs that ROMs can be matched against. They are handled by
+`frit.core.dat`. Managed databases provided by database plugins are documented separately in the
+[database catalog](../databases/README.md).
 Details of each format, including how it is identified and the data that is parsed from it, can be found by following
 the link for that format in the table below. Each supported format is
 documented in [`dat/`](./dat/), in a file named after the plugin providing it. Formats marked as internal are written

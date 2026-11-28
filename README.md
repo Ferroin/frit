@@ -29,7 +29,8 @@ thinks it is, and even directly accessing filesystems within ROMs.
 - Support for accessing files within embedded filesystems in ROM formats that embed filesystems (it's like ninfs,
   chdmounter, or fuse-wiiu, but for a much wider variety of formats).
 
-See the [list of supported ROM, patch, container, and DAT formats](./doc/formats/README.md).
+See the [list of supported ROM, patch, container, and DAT formats](./doc/formats/README.md) and the
+[list of managed databases](./doc/databases/README.md).
 
 ## Structure
 
@@ -64,6 +65,7 @@ FRIT requires Python 3.15 or newer.
 - [configuration](doc/user/CONFIG.md)
 - [plugins](doc/user/PLUGINS.md)
 - [supported formats](doc/formats/README.md)
+- [managed databases](doc/databases/README.md)
 
 ## Developer Documentation
 

@@ -6,6 +6,8 @@ They apply to `doc/formats/`. When it has to be kept in sync with the format imp
 `packages/frit-core/frit/core/formats/AGENTS.md`.
 
 - Compound formats MUST NOT be included in `doc/formats/`, including its detail files and summary tables.
+- Managed databases provided by database plugins MUST NOT be documented in `doc/formats/`; they are documented
+  separately in `doc/databases/`. `doc/formats/dat/` documents only DAT file formats.
 - Details of supported formats MUST be placed as follows, with each file starting by naming the plugin module that
   provides its formats:
   - ROM formats: in `doc/formats/rom/<manufacturer>.md`, named after the manufacturer package of the platform module,

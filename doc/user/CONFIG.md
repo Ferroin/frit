@@ -203,7 +203,7 @@ noticed until it passes. A nonnegative number; `0` checks the file every time it
 
 ### `state-dir`
 
-The directory holding the databases that FRIT manages with [database plugins](PLUGINS.md#databases), each in a
+The directory holding the databases that FRIT manages with [database plugins](../databases/README.md), each in a
 subdirectory named after its ID. Defaults to the user state directory returned by `platformdirs` for FRIT. It is the
 default of the `state_dir` option of every database plugin, as described in [Database options](#database-options).
 
@@ -252,7 +252,8 @@ format is disabled are ignored when looking for softpatches.
 
 #### Database options
 
-Every [database plugin](PLUGINS.md#databases) accepts the following options:
+Every [database plugin](PLUGINS.md#databases) accepts the following options (see the
+[database catalog](../databases/README.md) for the supported databases):
 
 - `state_dir`: the directory holding the data of the database, in a subdirectory named after its ID. Defaults to
   [`state-dir`](#state-dir).

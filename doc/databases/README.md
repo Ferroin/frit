@@ -1,0 +1,36 @@
+# Managed databases
+
+Database plugins let FRIT manage local copies of ROM databases and query remote database APIs directly, so that you do
+not need to supply DAT files by hand. They are provided by the `frit.core.dat.databases`
+[plugin module](../user/PLUGINS.md) and third-party plugins, and are separate from the
+[file and DAT format catalog](../formats/README.md).
+
+Each managed database has an ID used to select it in commands and tools such as [`frit db`](../user/cli/README.md#databases),
+[`frit dat match --db`](../user/cli/README.md#report-on-a-directory-of-roms-against-dats),
+[`db_list`](../user/mcp/README.md#databases), and [`dat_match`](../user/mcp/README.md#tools). Fetched files and parsed
+DAT caches are kept in a subdirectory named after the database ID inside [`state-dir`](../user/CONFIG.md#state-dir):
+fetched files are stored under `<db_id>/dats/`, and parsed [`frit-dat-cache-v0`](../formats/dat/frit_cache.md#frit-dat-cache)
+generations are stored under `<db_id>/parsed/`. When a database has not been fetched yet, FRIT can use a local copy
+found on the system if the plugin supports local discovery. See [Database options](../user/CONFIG.md#database-options)
+for how managed databases are configured.
+
+In the summary table below, `Fetch` means FRIT can download a local copy of the database, `Local Discovery` means FRIT
+can use an existing local copy outside its state directory when nothing has been fetched, and `Remote Lookup` means FRIT
+can query the database over the network without fetching a local copy first.
+
+The table uses these symbols:
+
+- ✅: supported.
+- ❌: not supported.
+- ⚠️: conditionally supported. The functionality needs specific configuration options or optional packages. The
+  `Conditions` item in the database's details says what is needed and what is unavailable without it.
+- —: not applicable.
+
+Details of each database can be found by following the link for that database in the table below. Supported built-in
+databases are documented in a file named after the plugin providing them, and databases that are not supported yet are
+documented in [UNSUPPORTED.md](./UNSUPPORTED.md).
+
+| Database | Fetch | Local Discovery | Remote Lookup |
+|:--- |:---:|:---:|:---:|
+| [libretro database](./libretro.md#libretro-database) | ⚠️ | ✅ | — |
+| [RetroAchievements database](./retroachievements.md#retroachievements-database) | ⚠️ | ⚠️ | ⚠️ |
