@@ -16,7 +16,8 @@ for how managed databases are configured.
 
 In the summary table below, `Fetch` means FRIT can download a local copy of the database, `Local Discovery` means FRIT
 can use an existing local copy outside its state directory when nothing has been fetched, and `Remote Lookup` means FRIT
-can query the database over the network without fetching a local copy first.
+can query the database over the network without fetching a local copy first. These columns describe what the
+managed database interface can do with each database.
 
 The table uses these symbols:
 
@@ -34,3 +35,4 @@ documented in [UNSUPPORTED.md](./UNSUPPORTED.md).
 |:--- |:---:|:---:|:---:|
 | [libretro database](./libretro.md#libretro-database) | ⚠️ | ✅ | — |
 | [RetroAchievements database](./retroachievements.md#retroachievements-database) | ⚠️ | ⚠️ | ⚠️ |
+| [TOSEC database](./UNSUPPORTED.md#tosec-database) | ❌ | — | — |
