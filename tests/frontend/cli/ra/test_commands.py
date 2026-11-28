@@ -152,6 +152,14 @@ def test_offline(command: tuple[str, ...], override: bool, ra_config: Path, monk
     assert json.loads(result.stdout) == {'database': 'retroachievements', 'updated': True, 'databases': 1, 'errors': []}
 
 
+@pytest.mark.parametrize('selection', ('', '4,', 'NES', '12-10', '-4', '1-2-3', '1' * 5000))
+def test_offline_invalid_consoles(selection: str, ra_config: Path) -> None:
+    result = CliRunner().invoke(CLI, ('-c', str(ra_config), 'ra', 'offline', '--consoles', selection))
+    assert result.exit_code == 2
+    assert 'Invalid value for' in result.output
+
+
+@pytest.mark.parametrize('command', (('ra', 'offline'), ('db', 'update', 'retroachievements')))
 @pytest.mark.parametrize(('output_format', 'interactive', 'visible'), (
     ('human', True, True),
     ('human', False, False),
@@ -160,9 +168,9 @@ def test_offline(command: tuple[str, ...], override: bool, ra_config: Path, monk
     ('yaml', True, False),
 ))
 def test_offline_progress(
-    output_format: str, interactive: bool, visible: bool, ra_config: Path, monkeypatch: pytest.MonkeyPatch,
+    command: tuple[str, ...], output_format: str, interactive: bool, visible: bool, ra_config: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    '''Offline MUST show both progress levels at full width only for human output on a terminal.'''
+    '''Both commands MUST show progress levels on separate, full-width rows for human output on a terminal.'''
     from click import unstyle
     from click.testing import _NamedTextIOWrapper
 
@@ -189,7 +197,8 @@ def test_offline_progress(
     monkeypatch.setenv('TTY_COMPATIBLE', '1')
     monkeypatch.setenv('TTY_INTERACTIVE', '1')
     monkeypatch.setattr(dbra, 'prepare_dump', prepare)
-    result = CliRunner().invoke(CLI, ('-c', str(ra_config), '--output-format', output_format, 'ra', 'offline', '--api-key', 'synthetic-key'))
+    _write_config(ra_config, api_key=_CONFIGURED_KEY)
+    result = CliRunner().invoke(CLI, ('-c', str(ra_config), '--output-format', output_format, *command))
     assert result.exit_code == 0, result.output
     assert ('Loading plugins' in result.stderr) is visible
     if visible:

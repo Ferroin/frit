@@ -591,8 +591,8 @@ one console at a time, pipelining the requests for the hash details of the games
 parses them for matching with `dat match` and the other DAT commands. Use `--max-outstanding-requests` and
 `--requests-per-second` to override the configured limits. A full dump can take a long time. With
 `--output-format human` and stdout attached to an interactive terminal, the command shows the number of consoles handled
-out of the total and a game progress bar for each console being dumped, followed by a progress bar for parsing. A game
-total appears as `?` while the console's game list is loading.
+out of the total on one row and a game progress bar on a separate row for each console being dumped. A parsing progress
+bar follows the download. A game total appears as `?` while the console's game list is loading.
 
 Use `ra offline --consoles 4,10-12` to refresh only consoles whose snapshot IDs are listed. A range includes
 both endpoints, so this example selects IDs 4, 10, 11, and 12. FRIT requests game data only for matching consoles.

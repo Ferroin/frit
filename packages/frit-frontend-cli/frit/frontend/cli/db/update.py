@@ -81,7 +81,7 @@ def update(ctx: click.Context, db_id: str, force: bool = False) -> None:
        `frit db list` lists the databases. The command prints whether the
        parsed data was updated, how many databases it holds, and the files
        that could not be parsed.'''
-    run_update(ctx, db_id, force=force)
+    run_update(ctx, db_id, force=force, shared_progress=db_id == 'retroachievements')
 
 
 @click.command('offline')
