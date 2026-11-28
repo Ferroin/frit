@@ -105,8 +105,8 @@ For each workload:
 4. Record wall time, CPU time, and peak memory (of the whole process tree for worker processes), and the throughput
    where it applies.
 5. Vary the conditions that users control and that the code claims to use: `concurrency.readers` and
-   `concurrency.workers` (see `doc/user/CONFIG.md`) and cold and warm caches. A free-threaded build MAY be measured if
-   one is already installed. The native extensions are compared separately, as described in the next section.
+   `concurrency.workers` (see `doc/user/CONFIG.md`) and cold and warm caches. The native extensions and free-threading
+   are compared separately, as described in the next sections.
 6. Check that the output is the same under every condition. A speed-up that changes the output is a bug, not an
    optimization.
 
@@ -134,7 +134,34 @@ or functionality where that cannot be avoided. Their effect MUST be measured exp
    SHOULD be investigated like any other slow workload. Native paths that are no faster than the fallback, or slower,
    are findings as well.
 
-### 6. Investigate
+### 6. Compare with and without free-threading
+
+frit is required to be thread safe on free-threaded builds, and its reader threads can only run Python code in
+parallel there, so the effect of free-threading SHOULD be measured whenever it is possible:
+
+1. Find the newest supported free-threaded build of the same minor version as the primary interpreter, or failing
+   that the newest supported free-threaded build of any minor version, with `uv python list --only-installed`. If none
+   is installed, or creating its environment would download an interpreter or build packages from source, the agent
+   MUST ask the user before doing so. If no free-threaded build can be used, the comparison MUST be reported as not
+   run, with the reason.
+2. Run it through `uv run --locked --isolated --python X.Yt --all-extras`, which leaves `.venv` unchanged, and confirm
+   in each run that the GIL is really disabled (`sys._is_gil_enabled()` returns `False`), since importing an extension
+   that does not support free-threading can enable it again. A run in which the GIL was enabled MUST NOT be reported as
+   a free-threaded result, and the module that enabled it MUST be reported.
+3. Compare it with a GIL-enabled build of the same minor version when one is available, so that the difference is
+   caused by free-threading alone; a comparison with a different minor version MUST be labelled as such. If the same
+   free-threaded build can be run with `PYTHON_GIL=1`, that SHOULD also be measured, to separate the cost of the
+   free-threaded build itself from the effect of running threads in parallel.
+4. Run the workloads that use reader threads, worker processes, or both, with the same inputs, cache state, and
+   settings on both sides, and sweep `concurrency.readers` from one thread up to `nproc`, so that the single-thread
+   overhead of the free-threaded build and its scaling with threads are both visible. Native extensions that are not
+   available for, or not compatible with, the free-threaded build MUST be recorded, since they change what is compared.
+5. The output MUST be the same on both builds. Differences, crashes, deadlocks, and hangs are correctness findings and
+   MUST be reported with the command that reproduces them.
+6. Workloads that do not scale on the free-threaded build when they should, such as those limited by lock contention
+   or by code that serializes work, SHOULD be investigated like any other slow workload.
+
+### 7. Investigate
 
 For the slowest workloads, the worst scaling, and every surprising result, profile to find where the time or memory
 goes, down to the responsible function or native call. The investigation SHOULD name the cause and estimate how much
@@ -159,6 +186,9 @@ MUST contain:
 - a native extension comparison: for each `frit.native` package, the workloads it affects, the results with and
   without it side by side with the speed-up and the change in peak memory and fixed costs, how it was disabled and how
   that was confirmed, and any failures, lost features, or output differences without it;
+- a free-threading comparison: the builds compared and how the GIL state was confirmed, the results on each side by
+  workload and reader count with the single-thread overhead and the scaling, any native extensions that were missing
+  or re-enabled the GIL, and any failures or output differences; or a statement that it was not run, with the reason;
 - the investigation of each finding: its cause, the evidence, and the expected gain, with trial results marked as
   trials;
 - correctness problems found while measuring, such as output that differs between conditions, kept apart from the
