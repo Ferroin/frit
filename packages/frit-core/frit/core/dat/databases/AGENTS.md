@@ -12,6 +12,12 @@ They apply to the built-in database plugins under `frit.core.dat.databases`.
 - `tests/core/test_builtin_formats.py` MUST be kept in sync when built-in database plugins are added, removed, or
   renamed.
 
+## Updates
+
+- Every update option supported by a database plugin MUST be configurable through that plugin's configuration.
+- Database plugins SHOULD provide a way to filter which consoles, platforms, or files are fetched, as appropriate
+  for the database.
+
 ## Documentation
 
 - `doc/databases/` MUST be kept in sync with the database plugins implemented in `frit.core.dat.databases`. Any commit
