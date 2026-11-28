@@ -100,7 +100,7 @@ is unavailable even if the parent was submitted in a separate call. See [CHD for
 | `dat_format_info` | `format_id` | DAT format metadata. |
 | `dat_format_detect` | `data`, `filename` | Format ID to `{match, name}` mapping. |
 | `dat_info` | `data`, `filename` | DAT metadata. |
-| `dat_match` | `data`, `filename` | Match results (`matched`, `matches`, `errors`) against a submitted DAT (`dat_data`, `dat_filename`), managed databases (`db_ids`), or configured `dats` path. DATs from the configured path use the [DAT cache](../cli/README.md#dat-cache). |
+| `dat_match` | `data`, `filename` | Match results (`matched`, `matches`, `errors`) against a submitted DAT (`dat_data`, `dat_filename`), managed databases (`db_ids`), or configured `dats` path. DATs from the configured path use the [DAT cache](../cli/README.md#dat-cache). When several entries match the ROM, the order of `matches` is not guaranteed. |
 
 The `features` result contains `native`, `dat`, and `plugins` mappings and a `hashes` list. The `hashes` list holds
 the hash names that the `rom_info` argument `hashes` and the [`hashes` configuration option](../CONFIG.md#hashes)

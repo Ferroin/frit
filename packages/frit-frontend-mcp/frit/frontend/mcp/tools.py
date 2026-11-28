@@ -952,6 +952,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         To match against databases that FRIT manages, list their IDs from db_list in db_ids instead; they are parsed
         first if their files changed, and dat_formats, exclude_dat_formats, recursive, and strict do not apply.
         If all are omitted, the configured `dats` path is used instead, and the DAT files under it are cached on disk.
+        When several DAT entries match the ROM, the order of the entries in matches is not guaranteed.
         '''
         if (dat_data is None) != (dat_filename is None):
             raise ToolError('Both dat_data and dat_filename must be specified when providing a custom DAT file')
