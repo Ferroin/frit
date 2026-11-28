@@ -10,6 +10,8 @@
 import io
 import struct
 
+from contextlib import contextmanager
+from contextvars import ContextVar, copy_context
 from dataclasses import dataclass
 from enum import IntEnum
 from typing import TYPE_CHECKING, Final, Self
@@ -19,14 +21,17 @@ lazy import compression.zstd
 lazy import hashlib
 lazy import lzma
 
+lazy from concurrent.futures import ThreadPoolExecutor, wait
 lazy from threading import Lock
 
 lazy from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
+lazy from ...threads import get_max_threads, reserve_threads
 lazy from ...types.cache import Cache
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Iterator, Sequence
+    from concurrent.futures import Future
     from typing import BinaryIO
 
     from ...types.file import ROBinary
@@ -56,6 +61,10 @@ WII_H1_COUNT: Final[int] = 8
 WII_H2_COUNT: Final[int] = 8
 WII_GROUP_SECTORS: Final[int] = 64
 _WII_GROUP_TOTAL_SIZE: Final[int] = WII_GROUP_SECTORS * WII_SECTOR_SIZE
+_READ_AHEAD_MAX_GROUPS: Final[int] = 4
+_READ_AHEAD_BYTES: Final[int] = 8 * 1024 * 1024
+
+type _GroupKey = tuple[str, int, int]
 
 _LFG_SEED_SIZE: Final[int] = 17
 _LFG_BUFFER_SIZE: Final[int] = 521
@@ -1063,6 +1072,20 @@ def open_image(f: ROBinary, *, wia: bool, disc_type: RVZDiscType) -> RVZFile:
     return image
 
 
+@dataclass(slots=True)
+class _GroupReadAhead:
+    executor: ThreadPoolExecutor
+    count: int
+    stop: int
+    pending: dict[_GroupKey, Future[bytes]]
+
+    def discard(self: Self) -> None:
+        running = [future for future in self.pending.values() if not future.cancel()]
+        # Running jobs still count against the window until they finish.
+        wait(running)
+        self.pending.clear()
+
+
 class RVZDiscStream:
     '''Seekable read-only ``ROBinary`` stream over a reconstructed RVZ disc image.'''
     _overlap_hashing = True
@@ -1070,6 +1093,8 @@ class RVZDiscStream:
         '__chunk_size',
         '__group_cache',
         '__pos',
+        '__ahead',
+        '__weakref__',
         '__regions',
         '__region_starts',
         '__rvz',
@@ -1081,7 +1106,8 @@ class RVZDiscStream:
         self.__size = rvz.iso_file_size
         self.__chunk_size = rvz.chunk_size
         self.__pos = 0
-        self.__group_cache = Cache[tuple[str, int, int], bytes](maxsize=8)
+        self.__ahead: ContextVar[_GroupReadAhead | None] = ContextVar('frit_rvz_read_ahead', default=None)
+        self.__group_cache = Cache[_GroupKey, bytes](maxsize=8)
 
         regions: list[tuple[int, int, str, int, int]] = []
         # (start, end, kind, index, offset on the disc of the start of the data stored in the region's groups)
@@ -1127,16 +1153,45 @@ class RVZDiscStream:
         if new_pos < 0:
             raise ValueError('Negative seek position')
 
+        if new_pos != self.__pos and (ahead := self.__ahead.get()) is not None:
+            ahead.discard()
+
         self.__pos = new_pos
         return self.__pos
 
-    def __read_region_chunk(self: Self, kind: str, idx: int, grp_off_idx: int) -> bytes:
-        key = (kind, idx, grp_off_idx)
-        cached = self.__group_cache.get(key)
+    @contextmanager
+    def read_ahead(self: Self, *, stop: int | None = None, keep_threads: int = 0) -> Iterator[None]:
+        '''Prefetch groups during a sequential scan.
 
-        if cached is not None:
-            return cached
+        The scope joins its jobs before returning. `stop` is an optional
+        exclusive disc offset for prefetch. `keep_threads` leaves slots in
+        the process reader budget available for other work. Up to four
+        groups with a total decoded size of at most 8 MiB are prefetched.
+        Use the stream from one thread throughout the scope.
+        '''
+        end = self.__size if stop is None else min(stop, self.__size)
+        group_size = max(self.__chunk_size, _WII_GROUP_TOTAL_SIZE if self.__rvz.partitions else 0)
+        wanted = min(_READ_AHEAD_MAX_GROUPS, _READ_AHEAD_BYTES // group_size, get_max_threads() - 1 - keep_threads)
+        if self.__ahead.get() is not None or wanted <= 0:
+            yield
+            return
 
+        with reserve_threads(wanted) as reservation:
+            if not reservation.count:
+                yield
+                return
+            executor = ThreadPoolExecutor(max_workers=reservation.count, thread_name_prefix='frit-rvz')
+            token = self.__ahead.set(_GroupReadAhead(executor, reservation.count, end, {}))
+            try:
+                yield
+            finally:
+                self.__ahead.reset(token)
+                executor.shutdown(cancel_futures=True)
+
+    _read_ahead = read_ahead
+
+    def __decode_region_chunk(self: Self, key: _GroupKey) -> bytes:
+        kind, idx, grp_off_idx = key
         if kind == 'raw':
             rd = self.__rvz.raw_data[idx]
             data_offset = _raw_data_start(rd) + grp_off_idx * self.__chunk_size
@@ -1148,6 +1203,34 @@ class RVZDiscStream:
             payload, exceptions, n_sectors = self.__rvz.read_partition_hash_group(idx, data_index, grp_off_idx)
             data = _reconstruct_wii_sectors(part.part_key, payload, exceptions, n_sectors)
 
+        return data
+
+    def __read_region_chunk(
+        self: Self, key: _GroupKey, *, group_size: int, region_end: int, region_start: int,
+    ) -> bytes:
+        cached = self.__group_cache.get(key)
+        ahead = self.__ahead.get()
+        future = None
+        if ahead is not None:
+            future = ahead.pending.pop(key, None)
+            kind, index, group = key
+            stop = min(region_end, ahead.stop)
+            last = min(group + ahead.count + 1, -(-(stop - region_start) // group_size))
+            for next_group in range(group + 1, last):
+                if len(ahead.pending) >= ahead.count:
+                    break
+                next_key = kind, index, next_group
+                if next_key not in ahead.pending and next_key not in self.__group_cache:
+                    ahead.pending[next_key] = ahead.executor.submit(copy_context().run, self.__decode_region_chunk, next_key)
+
+        if cached is not None:
+            return cached
+        try:
+            data = self.__decode_region_chunk(key) if future is None else future.result()
+        except BaseException:
+            if ahead is not None:
+                ahead.discard()
+            raise
         self.__group_cache[key] = data
         return data
 
@@ -1178,7 +1261,9 @@ class RVZDiscStream:
                     # Partition data is reconstructed one hash group at a time, as hashes cover a whole hash group.
                     unit = self.__chunk_size if kind == 'raw' else _WII_GROUP_TOTAL_SIZE
                     grp_off_idx, in_grp = divmod(pos - data_start, unit)
-                    chunk = self.__read_region_chunk(kind, r_idx, grp_off_idx)
+                    chunk = self.__read_region_chunk(
+                        (kind, r_idx, grp_off_idx), group_size=unit, region_end=r_end, region_start=data_start,
+                    )
                     avail = min(take_end - pos, len(chunk) - in_grp)
                     out.extend(chunk[in_grp:in_grp + avail])
                     pos += avail

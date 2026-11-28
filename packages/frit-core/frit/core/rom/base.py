@@ -26,9 +26,11 @@ lazy from ..file import FileObjectInfo, FileSource, file_source
 lazy from ..file.naming import REGISTRY as NAME_REGISTRY
 lazy from ..file.node import Archive, ArchiveMemberFile, CompressedFile, Node, get_node
 lazy from ..registry import FORMAT_REGISTRY
-lazy from ..util import has_extension, stream_lock
+lazy from ..util import _read_ahead, has_extension, stream_lock
 
 if TYPE_CHECKING:
+    from contextlib import AbstractContextManager
+
     from .hash import ContainerHash, RecordedDigest
     from .optical.chd.file import CHDTuning
     from ..file.patch import Patch
@@ -325,6 +327,10 @@ class ROMFile(ROMPart):
     @property
     def _overlap_hashing(self: Self) -> bool:
         return getattr(self.__file, '_overlap_hashing', False) is True
+
+    def _read_ahead(self: Self, *, stop: int | None, keep_threads: int) -> AbstractContextManager[None]:
+        end = self.__size if stop is None else min(stop, self.__size)
+        return _read_ahead(self.__file, stop=self.__start + end, keep_threads=keep_threads)
 
     def read(self: Self, size: int = -1) -> bytes:
         remaining = max(0, self.__size - self.__offset)

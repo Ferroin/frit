@@ -645,6 +645,136 @@ def test_rvz_cache_eviction(monkeypatch: pytest.MonkeyPatch) -> None:
     assert reads[-1] == reads[1]
 
 
+def test_rvz_read_ahead_respects_scan_end_and_seek(monkeypatch: pytest.MonkeyPatch) -> None:
+    from threading import Event, get_ident
+
+    from frit.core.threads import reserve_threads, set_max_threads
+
+    unit = RVZ_MIN_CHUNK_SIZE
+    data = b''.join(bytes([index]) * unit for index in range(8))
+    image = RVZFile(io.BytesIO(_build_rvz(
+        codec=RVZCompression.ZSTD,
+        iso_file_size=unit + len(data),
+        raw_regions=[(unit, data, False, False)],
+    )))
+    stream = image.open_disc()
+    read_payload = RVZFile.read_group_payload
+    caller = get_ident()
+    next_group_started = Event()
+    reads: list[tuple[int, int]] = []
+
+    def record(self: RVZFile, index: int, size: int, *, data_offset: int) -> bytes:
+        thread = get_ident()
+        reads.append((index, thread))
+        if index == 1 and thread != caller:
+            next_group_started.set()
+        return read_payload(self, index, size, data_offset=data_offset)
+
+    monkeypatch.setattr(RVZFile, 'read_group_payload', record)
+    set_max_threads(4)
+    try:
+        with stream.read_ahead(stop=3 * unit, keep_threads=2):
+            stream.seek(unit)
+            assert stream.read(unit) == data[:unit]
+            assert next_group_started.wait(5)
+            with reserve_threads(3) as reservation:
+                assert reservation.count == 2
+            assert stream.read(unit) == data[unit:2 * unit]
+            assert sorted(index for index, _ in reads) == [0, 1]
+
+            stream.seek(7 * unit)
+            assert stream.read(unit) == data[6 * unit:7 * unit]
+            assert (6, caller) in reads
+
+        with reserve_threads(3) as reservation:
+            assert reservation.count == 3
+    finally:
+        set_max_threads(None)
+
+
+def test_rvz_read_ahead_defers_unused_group_failure(monkeypatch: pytest.MonkeyPatch) -> None:
+    from threading import Event
+
+    from frit.core.threads import set_max_threads
+
+    unit = RVZ_MIN_CHUNK_SIZE
+    data = bytes(3 * unit)
+    image = RVZFile(io.BytesIO(_build_rvz(
+        codec=RVZCompression.ZSTD,
+        iso_file_size=unit + len(data),
+        raw_regions=[(unit, data, False, False)],
+    )))
+    read_payload = RVZFile.read_group_payload
+    failure = Event()
+
+    def fail_second(self: RVZFile, index: int, size: int, *, data_offset: int) -> bytes:
+        if index == 1:
+            failure.set()
+            raise RVZError('damaged group')
+        return read_payload(self, index, size, data_offset=data_offset)
+
+    monkeypatch.setattr(RVZFile, 'read_group_payload', fail_second)
+    set_max_threads(2)
+    try:
+        stream = image.open_disc()
+        stream.seek(unit)
+        with stream.read_ahead():
+            assert stream.read(unit) == data[:unit]
+            assert failure.wait(5)
+            stream.seek(3 * unit)
+            assert stream.read(unit) == data[:unit]
+
+        stream.seek(unit)
+        with stream.read_ahead():
+            assert stream.read(unit) == data[:unit]
+            with pytest.raises(RVZError, match='damaged group'):
+                stream.read(unit)
+        assert stream.tell() == 2 * unit
+    finally:
+        set_max_threads(None)
+
+
+def test_copy_wii_rvz_reads_partition_groups_ahead(monkeypatch: pytest.MonkeyPatch) -> None:
+    from threading import get_ident
+
+    from frit.core.rom.base import ROMFile
+    from frit.core.threads import set_max_threads
+    from frit.core.util import copy_file_data
+
+    sector = b'A' * WII_SECTOR_DATA_SIZE
+    sectors = [sector] * 64 + [b'B' * WII_SECTOR_DATA_SIZE]
+    unit = 64 * WII_SECTOR_SIZE
+    image = RVZFile(io.BytesIO(_build_rvz(
+        disc_type=RVZDiscType.WII,
+        codec=RVZCompression.ZSTD,
+        chunk_size=unit,
+        iso_file_size=(1 + len(sectors)) * WII_SECTOR_SIZE,
+        partitions=[(bytes(16), 1, sectors, 0, [], [])],
+    )))
+    expected = image.open_disc().read()
+    read_partition = RVZFile.read_partition_hash_group
+    reads: list[tuple[int, int]] = []
+
+    def record(self: RVZFile, part: int, entry: int, index: int) -> tuple[bytes, list[tuple[int, bytes]], int]:
+        reads.append((index, get_ident()))
+        return read_partition(self, part, entry, index)
+
+    monkeypatch.setattr(RVZFile, 'read_partition_hash_group', record)
+    source = ROMFile(file=image.open_disc(), name='disc')
+    output = io.BytesIO()
+    set_max_threads(2)
+    try:
+        copy_file_data(source, output)
+    finally:
+        set_max_threads(None)
+
+    assert output.getvalue() == expected
+    assert source.tell() == 0
+    assert len(reads) == 2
+    assert (0, get_ident()) in reads
+    assert any(group == 1 and thread != get_ident() for group, thread in reads)
+
+
 def test_rvz_error_cases() -> None:
     with pytest.raises(RVZError, match='Truncated RVZ file header'):
         RVZFile(io.BytesIO(b'RVZ\x01'))

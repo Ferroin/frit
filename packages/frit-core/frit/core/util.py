@@ -6,7 +6,7 @@
 import logging
 
 from annotationlib import Format
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
 from threading import Lock, RLock
 from typing import TYPE_CHECKING, Any, Final, TypeGuard, cast
@@ -21,6 +21,7 @@ lazy import weakref
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator
+    from contextlib import AbstractContextManager
     from pathlib import Path
     from types import EllipsisType
 
@@ -287,6 +288,16 @@ def write_all(file: WRBinary, data: bytes, /, *, buffer_size: int = 65536) -> No
         offset += count
 
 
+def _read_ahead(
+    stream: ROBinary, *, stop: int | None = None, keep_threads: int = 0,
+) -> AbstractContextManager[None]:
+    """Enable a stream's optional sequential read-ahead for the duration of a scan."""
+    read_ahead = getattr(stream, '_read_ahead', None)
+    if read_ahead is None:
+        return nullcontext()
+    return cast('AbstractContextManager[None]', read_ahead(stop=stop, keep_threads=keep_threads))
+
+
 def copy_file_data(
     source: ROBinary,
     target: WRBinary,
@@ -353,11 +364,12 @@ def copy_file_data(
             stacklevel=2,
         )
 
-    while buf := source.read(buffer_size):
-        if transform is not None:
-            buf = transform(buf)
+    with _read_ahead(source):
+        while buf := source.read(buffer_size):
+            if transform is not None:
+                buf = transform(buf)
 
-        write_all(target, buf, buffer_size=buffer_size)
+            write_all(target, buf, buffer_size=buffer_size)
 
     if scur is not None:
         source.seek(scur, os.SEEK_SET)

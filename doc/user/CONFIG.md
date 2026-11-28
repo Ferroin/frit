@@ -100,6 +100,8 @@ of the range of those defaults.
 - `concurrency.readers`: the largest number of threads used for operations such as decompressing CHD hunks, computing
   several ROM digests in one pass, and compressing TorrentZip members, counting the thread that started the operation.
   Hashing RVZ, WIA, GCZ and NFS can use some of those threads to compute digests while the next block is decoded.
+  Sequential RVZ and WIA scans can also use available readers to decode groups ahead of the current position.
+  Hashing keeps part of the reader budget available for digest workers.
   The default is half the number of CPUs, but at least `2` and at most `8`. `0` and `1` both keep this work on the thread
   that started it. When several operations run at once in one process, such as concurrent MCP tool calls handled in that
   process, they share the threads beyond their own. Together they use at most one less than this many threads in

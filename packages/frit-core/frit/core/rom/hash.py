@@ -24,8 +24,8 @@ lazy import xxhash
 
 from ..types.info import InfoDict, ObjectInfo
 lazy from .optical.base import OpticalROM, _DiscHashPart
-lazy from ..threads import reserve_threads
-lazy from ..util import stream_lock
+lazy from ..threads import get_max_threads, reserve_threads
+lazy from ..util import _read_ahead, stream_lock
 
 if TYPE_CHECKING:
     import re
@@ -458,6 +458,15 @@ def _overlap_hashes(
 
 def _update_hashes(stream: ROBinary, hashes: Collection[FullHash], *, size: int | None) -> None:
     digests = tuple(hashes)
+    stop = stream.tell() + size if size is not None else None
+    # Leave room for hashing even at small reader limits, and avoid
+    # reserving more digest workers than the scan can use.
+    keep_threads = min(len(digests), max(1, (get_max_threads() - 1) // 2))
+    with _read_ahead(stream, stop=stop, keep_threads=keep_threads):
+        _hash_decoded_blocks(stream, digests, size=size)
+
+
+def _hash_decoded_blocks(stream: ROBinary, digests: tuple[FullHash, ...], *, size: int | None) -> None:
     # Repeated references must be updated in their original order.
     distinct = len({id(digest) for digest in digests}) == len(digests)
     wanted = max(0, len(digests) - 1) if distinct else 0
