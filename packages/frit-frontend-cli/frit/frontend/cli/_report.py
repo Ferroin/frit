@@ -29,6 +29,7 @@ lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.types.exceptions import FRITException
 
 from .util import OutputFormat, dump_yaml, get_output_format, log_message, make_progress, new_output, processing_status, show_progress
+lazy from ._status import awaiting_input
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Sequence
@@ -378,7 +379,7 @@ class _FormatChooser:
         if get_output_format() is not OutputFormat.HUMAN or stdin is None or not stdin.isatty():
             return None
 
-        with self.__display.paused():
+        with self.__display.paused(), awaiting_input():
             click.echo(f'Formats {", ".join(formats)} match {path} equally well.', err=True)
             chosen: str = click.prompt(
                 'Select the format to use for every ROM these formats match equally well',

@@ -24,7 +24,7 @@ import rich_click as click
 from rich.prompt import Confirm, Prompt
 lazy from rich.console import Console
 lazy from rich.table import Table
-lazy from rich.text import Text
+lazy from rich.text import Text, TextType
 
 lazy from frit.config import Config, ConfigError, config_dir, find_config_file
 
@@ -46,6 +46,7 @@ lazy from ._document import (
     without_value,
 )
 lazy from ._plugins import State, describe_module, describe_modules, module_state, plugin_errors, plugin_state
+lazy from ..._status import awaiting_input
 lazy from ...util import CONFIG_FILE_KEY
 
 if TYPE_CHECKING:
@@ -70,7 +71,18 @@ class _Quit(Exception):
     '''Raised to leave the editor from any menu.'''
 
 
-class _ValuePrompt(Prompt):
+class _Prompt(Prompt):
+    '''Report that the invocation is waiting for input while prompting.'''
+
+    __slots__ = ()
+
+    @classmethod
+    def get_input(cls: type[Self], console: Console, prompt: TextType, password: bool, stream: TextIO | None = None) -> str:
+        with awaiting_input(secret=password):
+            return super().get_input(console, prompt, password, stream)
+
+
+class _ValuePrompt(_Prompt):
     '''Preserve whitespace in values entered literally.'''
 
     __slots__ = ()
@@ -83,6 +95,11 @@ class _Confirm(Confirm):
     '''Accept full words as well as the displayed confirmation shortcuts.'''
 
     __slots__ = ()
+
+    @classmethod
+    def get_input(cls: type[Self], console: Console, prompt: TextType, password: bool, stream: TextIO | None = None) -> str:
+        with awaiting_input(secret=password):
+            return super().get_input(console, prompt, password, stream)
 
     def process_response(self: Self, value: str) -> bool:
         value = value.strip().lower()
@@ -200,7 +217,7 @@ class _Editor:
             actions.append(f'  {letter})', style='bold cyan').append(f' {name}')
         self._console.print(actions)
         choices = [*map(str, range(1, len(items) + 1)), *commands]
-        return Prompt.ask('Choice', choices=choices, case_sensitive=False, show_choices=False, console=self._console)
+        return _Prompt.ask('Choice', choices=choices, case_sensitive=False, show_choices=False, console=self._console)
 
     def _common(self: Self, choice: str) -> bool:
         '''Handle the commands available in every menu, and return whether `choice` was one of them.'''
@@ -313,7 +330,7 @@ class _Editor:
             if choice == 'b':
                 return
             if choice == 'a':
-                module = Prompt.ask('Module name (nothing to cancel)', console=self._console).strip()
+                module = _Prompt.ask('Module name (nothing to cancel)', console=self._console).strip()
                 if not module:
                     continue
                 if module not in self._modules:
@@ -371,7 +388,7 @@ class _Editor:
                 case 'r':
                     self._apply(without_value(self._doc, path))
                 case 'a':
-                    plugin_id = Prompt.ask('Plugin ID (nothing to cancel)', console=self._console).strip()
+                    plugin_id = _Prompt.ask('Plugin ID (nothing to cancel)', console=self._console).strip()
                     if plugin_id:
                         self._plugin(module, plugin_id)
                 case _:

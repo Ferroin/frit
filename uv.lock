@@ -621,6 +621,7 @@ source = { editable = "packages/frit-frontend-cli" }
 dependencies = [
     { name = "frit-config" },
     { name = "frit-core" },
+    { name = "osc7501" },
     { name = "pyyaml" },
     { name = "rich" },
     { name = "rich-click" },
@@ -641,6 +642,7 @@ requires-dist = [
     { name = "frit-core", editable = "packages/frit-core" },
     { name = "frit-core", extras = ["remote"], marker = "extra == 'remote'", editable = "packages/frit-core" },
     { name = "mfusepy", marker = "sys_platform != 'win32' and extra == 'mount'", specifier = "~=3.1.1" },
+    { name = "osc7501", specifier = "~=1.0.2" },
     { name = "pyyaml", specifier = "~=6.0.3" },
     { name = "rich", specifier = "~=15.0" },
     { name = "rich-click", specifier = "~=1.9.9" },
@@ -1143,6 +1145,15 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/19/14/cf3a6b6448849656e1e5f4e2101f3988dc6789724050096aba1bc5ccf592/opentelemetry_api-1.45.2.tar.gz", hash = "sha256:d7b0008e21e5fd61cbe7a7f34ca3b6905a78ab677d9bc395e299359c75cda6b4", size = 73277, upload-time = "2026-10-29T17:29:37.888Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/a9/2d/610db864d7513158cebb8f36cc88e67e73bd6c7aa1905ef18d89e1281c81/opentelemetry_api-1.45.2-py3-none-any.whl", hash = "sha256:2cbd737377e710ee740d261c94e93fa0f08e6d037c18f17513cc0a2d94479a34", size = 60335, upload-time = "2026-10-29T17:29:06.955Z" },
+]
+
+[[package]]
+name = "osc7501"
+version = "1.0.2"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/3e/69/dce84a7a5314a4b8ad3219d3699255c5f9d217fb432a605e76585c74573d/osc7501-1.0.2.tar.gz", hash = "sha256:bf19096dee09e74a4e7c6e7682e296e303b6c45f96965ef60ab45795a797cb53", size = 17378, upload-time = "2026-10-12T20:35:23.582Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/22/b2/87f359f65223d9f5f07f7ab1bff32751e98c9dc2b3945baf31e65257093e/osc7501-1.0.2-py3-none-any.whl", hash = "sha256:2fca9f180016c418f22da2273e8aa1e423d5602a021f26695586553c52146a33", size = 10312, upload-time = "2026-10-12T20:35:22.487Z" },
 ]
 
 [[package]]

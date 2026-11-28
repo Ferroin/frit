@@ -176,6 +176,13 @@ Every command that may show a progress bar accepts `--progress` and `--no-progre
 `--progress` shows its progress bars even when their stream is not a terminal, for example when stderr is redirected to
 a log file, but without color. `--no-progress` never shows them. Neither changes when status messages are shown, and
 other output formats never show progress bars. For example, `frit patch apply --no-progress game.nes fix.ips out.nes`.
+
+When status messages could be shown, human output also reports the status of the command to the terminal on stderr
+with [OSC 7501](https://control-codes.page/proposals/osc-7501/) program status reports. Terminals that support them can
+show that `frit` is working, with the overall progress of its progress bars, waiting for an answer to a prompt,
+finished, failed, or interrupted, for example in a tab title or a notification. Terminals that do not support them
+ignore them. Help, `version`, `rom fs cat`, commands given `--quiet`, and `frit mcp` send no reports.
+
 Human output may change across versions, so scripts should select another format.
 YAML includes document markers, JSON is indented, and JSON-terse is compact. Mapping key order is not guaranteed.
 These three output modes use syntax highlighting when stdout is connected to a color terminal.

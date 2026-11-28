@@ -25,6 +25,7 @@ lazy from frit.core.threads import set_max_threads
 
 from ._group import Group
 from ._help import HelpCommand
+from ._status import STATUS_KEY, start_status
 from .util import CONFIG_FILE_KEY, CONFIG_KEY, OUTPUT_FORMAT_KEY, OutputFormat, processing_status
 
 if TYPE_CHECKING:
@@ -41,7 +42,7 @@ _CONFIG_FREE_COMMANDS: Final = frozenset({('config', 'check'), ('config', 'setup
 
 
 class _RootGroup(Group):
-    '''Recognize invocations that bypass CLI configuration or status reporting.'''
+    '''Recognize invocations that bypass CLI configuration or status messages, and report the status of commands.'''
     __slots__ = ()
 
     def parse_args(self: Self, ctx: click.Context, args: list[str]) -> list[str]:
@@ -69,10 +70,27 @@ class _RootGroup(Group):
             help_requested or path in (('version',), ('rom', 'fs', 'cat')) or '--quiet' in option_args
         )
         # Help and incomplete or unknown command paths only show help or report a usage error.
-        ctx.meta[_CONFIG_INVOCATION_KEY] = not (
-            help_requested or leaf is None or isinstance(leaf, click.Group) or path in _CONFIG_FREE_COMMANDS
-        )
+        runs_command = not (help_requested or leaf is None or isinstance(leaf, click.Group))
+        ctx.meta[_CONFIG_INVOCATION_KEY] = runs_command and path not in _CONFIG_FREE_COMMANDS
+        # Status reports follow the same rules as status messages. The MCP server does not report its status this way.
+        if (
+            runs_command and not ctx.meta[_QUIET_INVOCATION_KEY] and not ctx.meta.get(_MCP_INVOCATION_KEY)
+            and ctx.params.get('output_format') == OutputFormat.HUMAN.value
+        ):
+            start_status(ctx, ' '.join(('frit', *map(str, path))))
         return name, command, remaining
+
+    def invoke(self: Self, ctx: click.Context) -> object:
+        # The status reported for the command is started by resolve_command(), and ended here once the command ends.
+        try:
+            result = super().invoke(ctx)
+        except BaseException as e:
+            if (status := ctx.meta.get(STATUS_KEY)) is not None:
+                status.finish(e)
+            raise
+        if (status := ctx.meta.get(STATUS_KEY)) is not None:
+            status.finish(None)
+        return result
 
     @staticmethod
     def _resolve_path(

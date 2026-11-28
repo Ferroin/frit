@@ -15,6 +15,7 @@ lazy from frit.core.types.format import FormatMatch
 
 from ..format_id import FormatIDType
 from ..util import ExitStatus, exclude_formats_option, get_config, log_message, processing_status
+lazy from .._status import awaiting_input
 lazy from ..patch.util import get_patch
 
 _LOGGER: Final = logging.getLogger(__name__)
@@ -120,12 +121,14 @@ def get_rom(
                 f = Format
             case formats:
                 click.echo(f'Multiple ROM formats detected: {" ".join(tuple(map(lambda x: x[0].META.id, formats)))}', err=True)
-                f = FORMAT_REGISTRY[click.prompt(
-                    'Select format to use',
-                    type=click.Choice(sorted(tuple(map(lambda x: x[0].META.id, formats))), case_sensitive=False),
-                    show_choices=True,
-                    err=True,
-                )]
+                with awaiting_input():
+                    choice = click.prompt(
+                        'Select format to use',
+                        type=click.Choice(sorted(tuple(map(lambda x: x[0].META.id, formats))), case_sensitive=False),
+                        show_choices=True,
+                        err=True,
+                    )
+                f = FORMAT_REGISTRY[choice]
 
         try:
             with processing_status('Reading ROM', quiet=quiet):

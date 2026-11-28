@@ -35,6 +35,8 @@ lazy from frit.core.file import set_change_check_interval
 lazy from frit.core.file.patch import observe_patching
 lazy from frit.core.rom.hash import set_verify_recorded_hashes
 lazy from frit.core.threads import set_max_threads
+lazy from frit.frontend.cli._progress import ReportingProgress
+lazy from frit.frontend.cli._status import get_status
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
@@ -244,12 +246,16 @@ def make_progress(stdout: TextIO, counter: ProgressColumn, *columns: ProgressCol
        has been made to estimate it, and is left blank when the total is
        unknown. The display is always rendered as it is on a terminal, so
        that it is shown when `--progress` is given for another stream, but
-       is only colored on a terminal.'''
-    return Progress(
+       is only colored on a terminal.
+
+       The overall progress of the tasks shown is also reported with the
+       status report of the invocation, if there is one.'''
+    return ReportingProgress(
         TextColumn('{task.description}', style='progress.description', markup=False), BarColumn(bar_width=None), counter, *columns,
         TimeElapsedColumn(), TimeRemainingColumn(),
         console=Console(file=stdout, force_terminal=True, color_system='auto' if stdout.isatty() else None),
         auto_refresh=True, refresh_per_second=4, redirect_stdout=False, redirect_stderr=False, expand=True,
+        status=get_status(),
     )
 
 

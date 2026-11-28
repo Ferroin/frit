@@ -13,6 +13,7 @@ from frit.core.file.container import REGISTRY
 
 from ..format_id import FormatIDType
 from ..util import ExitStatus, exclude_formats_option, log_message
+lazy from .._status import awaiting_input
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -88,11 +89,13 @@ def get_container(
             f = matched_fmt
         case formats:
             log_message(_LOGGER, logging.ERROR, f'Multiple container formats detected: {" ".join(tuple(map(lambda x: x[0].META.id, formats)))}')
-            f = REGISTRY[click.prompt(
-                'Select format to use',
-                type=click.Choice(sorted(tuple(map(lambda x: x[0].META.id, formats))), case_sensitive=False),
-                show_choices=True,
-                err=True,
-            )]
+            with awaiting_input():
+                choice = click.prompt(
+                    'Select format to use',
+                    type=click.Choice(sorted(tuple(map(lambda x: x[0].META.id, formats))), case_sensitive=False),
+                    show_choices=True,
+                    err=True,
+                )
+            f = REGISTRY[choice]
 
     return _load_container(ctx, path, f, check_structure=check_structure)

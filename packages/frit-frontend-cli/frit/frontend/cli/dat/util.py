@@ -22,6 +22,7 @@ lazy from frit.core.types.exceptions import FRITException
 from ..format_id import FormatIDType
 from ..util import ExitStatus, exclude_formats_option, get_config, log_message
 lazy from .._databases import database_collection, get_database
+lazy from .._status import awaiting_input
 lazy from ..util import make_progress, show_progress
 
 if TYPE_CHECKING:
@@ -199,12 +200,14 @@ def get_dat(
                 f = matched_fmt
             case formats:
                 log_message(_LOGGER, logging.ERROR, f'Multiple DAT formats detected: {" ".join(tuple(map(lambda x: x[0].META.id, formats)))}')
-                f = DATABASE_REGISTRY[click.prompt(
-                    'Select format to use',
-                    type=click.Choice(sorted(tuple(map(lambda x: x[0].META.id, formats))), case_sensitive=False),
-                    show_choices=True,
-                    err=True,
-                )]
+                with awaiting_input():
+                    choice = click.prompt(
+                        'Select format to use',
+                        type=click.Choice(sorted(tuple(map(lambda x: x[0].META.id, formats))), case_sensitive=False),
+                        show_choices=True,
+                        err=True,
+                    )
+                f = DATABASE_REGISTRY[choice]
 
         try:
             _LOGGER.info(f'Parsing {path} as a {f.META.id} DAT')
