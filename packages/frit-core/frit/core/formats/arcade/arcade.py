@@ -179,6 +179,8 @@ class _SetFile(ROMPart):
 
     @property
     def size(self: Self) -> int:
+        if self.__size is None and self.__archive is not None:
+            self.__size = self.__archive.member_recorded_size(self.__name)
         if self.__size is None:
             with self.open() as stream:
                 self.__size = stream.seek(0, os.SEEK_END)

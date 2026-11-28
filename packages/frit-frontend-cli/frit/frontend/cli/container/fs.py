@@ -39,9 +39,17 @@ class File:
     '''A file whose uncompressed contents can be opened independently.'''
 
     opener: Callable[[], ROBinaryFile]
+    recorded_size: Callable[[], int | None] | None = None
+    '''Returns the size recorded by the container format, or None if it does not record one.'''
 
     def size(self: Self) -> int:
-        '''Measure the uncompressed size, including for streams without end-relative seeks.'''
+        '''Measure the uncompressed size, including for streams without end-relative seeks.
+
+           The size recorded by the container format is used when there is
+           one, so that the data does not have to be decompressed.'''
+        if self.recorded_size is not None and (recorded := self.recorded_size()) is not None:
+            return recorded
+
         with self.opener() as stream:
             try:
                 return stream.seek(0, os.SEEK_END)
@@ -56,7 +64,7 @@ type Entry = Directory | File
 def _root(container: Container) -> Directory:
     '''Build a directory tree without opening member data.'''
     if isinstance(container, CompressedFile):
-        return {container.file_name or container.name: File(opener=lambda: container.open('r'))}
+        return {container.file_name or container.name: File(opener=lambda: container.open('r'), recorded_size=container.recorded_size)}
     if not isinstance(container, Archive):
         raise click.ClickException(f'Cannot access the contents of {container.path}')
 
@@ -76,7 +84,10 @@ def _root(container: Container) -> Directory:
         if not is_directory:
             if parts[-1] in directory and isinstance(directory[parts[-1]], dict):
                 raise ValueError(f'Conflicting archive paths: {member}')
-            directory[parts[-1]] = File(opener=partial(container.open_member, member))
+            directory[parts[-1]] = File(
+                opener=partial(container.open_member, member),
+                recorded_size=partial(container.member_recorded_size, member),
+            )
     return root
 
 

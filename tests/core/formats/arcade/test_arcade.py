@@ -274,3 +274,27 @@ def test_subsystem_ra_hash(tmp_path: Path) -> None:
         archive.writestr('chip', b'')
     expected = hashlib.md5(b'msx_Mixed', usedforsecurity=False).hexdigest()
     assert ArcadeROM(path).hashes['retroachievements_hash'] == expected
+
+
+@pytest.mark.parametrize('recorded', (True, False))
+def test_archive_part_size(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, recorded: bool) -> None:
+    '''Archive parts MUST take their size from the archive when it records one, without opening the member.'''
+    from frit.core.file.container.zip import Zip
+
+    path = tmp_path / 'Test.zip'
+    with zipfile.ZipFile(path, 'w') as archive:
+        for name in ('201-p1.p1', '201-c1.c1', '201-m1.m1'):
+            archive.writestr(name, name.encode())
+    rom = ArcadeROM(path)
+    original = Zip.open_member
+    opened: list[str] = []
+
+    def open_member(self: Zip, member: str) -> Any:
+        opened.append(member)
+        return original(self, member)
+
+    monkeypatch.setattr(Zip, 'open_member', open_member)
+    if not recorded:
+        monkeypatch.setattr(Zip, 'member_recorded_size', lambda _self, _member: None)
+    assert rom['201-c1.c1'].size == 9
+    assert opened == ([] if recorded else ['201-c1.c1'])

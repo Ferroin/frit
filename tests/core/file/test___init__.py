@@ -891,3 +891,89 @@ def test_hold_open_files_concurrent(tmp_path: Path, monkeypatch: pytest.MonkeyPa
 
     assert sorted(opened) == sorted(paths)
 
+
+
+class _EndSeekCounter:
+    '''Wraps a stream, counting the seeks relative to its end.'''
+    __slots__ = ('__stream', 'end_seeks')
+
+    def __init__(self: Self, stream: ROBinaryFile) -> None:
+        self.__stream = stream
+        self.end_seeks = 0
+
+    def seek(self: Self, offset: int, whence: int = 0) -> int:
+        if whence == os.SEEK_END:
+            self.end_seeks += 1
+
+        return self.__stream.seek(offset, whence)
+
+    def __getattr__(self: Self, name: str) -> Any:
+        return getattr(self.__stream, name)
+
+
+def _count_end_seeks(path: Path, monkeypatch: pytest.MonkeyPatch) -> list[_EndSeekCounter]:
+    '''Record the streams opened for the node of `path`, wrapped to count the seeks relative to their end.'''
+    node_type = cast('type[FileBase]', type(export_module.get_node(path)))
+    original_open = node_type.open
+    streams: list[_EndSeekCounter] = []
+
+    def node_open(self: FileBase, mode: Literal['r']) -> ROBinaryFile:
+        streams.append(_EndSeekCounter(original_open(self, mode)))
+        return cast('ROBinaryFile', streams[-1])
+
+    monkeypatch.setattr(node_type, 'open', node_open)
+    return streams
+
+
+@pytest.mark.parametrize('recorded', (True, False))
+def test_open_file_size(recorded: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Views MUST use the size the format records, and otherwise measure it once for each stream.'''
+    import lzma
+
+    path = tmp_path / 'data.xz'
+    path.write_bytes(lzma.compress(DATA))
+    streams = _count_end_seeks(path, monkeypatch)
+
+    if not recorded:
+        monkeypatch.setattr(type(export_module.get_node(path)), 'recorded_size', lambda _self: None)
+
+    for _ in range(3):
+        with open_file(path) as info:
+            assert info.file.seek(0, os.SEEK_END) == len(DATA)
+            assert info.unpatched_file.seek(-4, os.SEEK_END) == len(DATA) - 4
+            assert info.unpatched_file.read() == DATA[-4:]
+
+    assert len(streams) == 1
+    assert streams[0].end_seeks == (0 if recorded else 1)
+
+
+def test_open_file_patched_size(tmp_path: Path) -> None:
+    '''Patched views MUST report the size of the patched data, which can differ from that of the file.'''
+    import lzma
+
+    path = tmp_path / 'data.xz'
+    path.write_bytes(lzma.compress(DATA))
+    fix = tmp_path / 'fix.ips'
+    fix.write_bytes(IPSPatch.generate(BytesIO(DATA), BytesIO(DATA + b'extended')))
+
+    with open_file(path, patches=(fix,)) as info:
+        assert info.file.seek(0, os.SEEK_END) == len(DATA) + 8
+        assert info.unpatched_file.seek(0, os.SEEK_END) == len(DATA)
+        assert info.file.read() == b''
+        info.file.seek(0)
+        assert info.file.read() == DATA + b'extended'
+
+
+def test_recorded_size_failure_closes_streams(data_file: Path, opened_streams: list[ROBinaryFile],
+                                              monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A failure to look up the recorded size MUST close the file.'''
+    def fail(_self: FileBase) -> int:
+        raise OSError('unreadable')
+
+    monkeypatch.setattr(type(export_module.get_node(data_file)), 'recorded_size', fail)
+
+    with pytest.raises(OSError, match='unreadable'):
+        open_file(data_file)
+
+    assert len(opened_streams) == 1
+    assert opened_streams[0].closed

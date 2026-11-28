@@ -76,6 +76,11 @@ class _OpenFileState:
        the state is evicted, whichever happens last, or otherwise when the
        state is garbage collected.
 
+       It also records the size of the data of each stream, determined
+       once when the streams are opened, so that views do not have to seek
+       to the end of streams that decompress their data on the fly, which
+       would decompress all of it every time.
+
        __weakref__ is included in __slots__ because weakref.finalize()
        requires weak references to the state.'''
     __slots__ = (
@@ -86,15 +91,20 @@ class _OpenFileState:
         'file',
         'lock',
         'patches',
+        'size',
         'source',
         'unpatched_file',
+        'unpatched_size',
         'unpatched_source',
     )
 
     def __init__(self: Self, /, *, file: ROBinaryFile, unpatched_file: ROBinaryFile, patches: Sequence[patch.Patch],
-                 owned_patches: Sequence[patch.Patch], source: FileSource, unpatched_source: FileSource) -> None:
+                 owned_patches: Sequence[patch.Patch], source: FileSource, unpatched_source: FileSource,
+                 size: int, unpatched_size: int) -> None:
         self.file = file
         self.unpatched_file = unpatched_file
+        self.size = size
+        self.unpatched_size = unpatched_size
         self.patches = tuple(patches)
         self.source = source
         self.unpatched_source = unpatched_source
@@ -160,13 +170,10 @@ class SharedFileView(ROFileBase):
         '__weakref__',
     )
 
-    def __init__(self: Self, state: _OpenFileState, file: ROBinaryFile, source: FileSource, /) -> None:
+    def __init__(self: Self, state: _OpenFileState, file: ROBinaryFile, source: FileSource, size: int, /) -> None:
         state.acquire()
         self.__finalizer = weakref.finalize(self, state.release)
-
-        with state.lock:
-            self.__size = file.seek(0, os.SEEK_END)
-
+        self.__size = size
         self.__state: _OpenFileState | None = state
         self.__file = file
         self.__name = file.name
@@ -265,9 +272,9 @@ class FileObjectInfo:
 def _new_info(state: _OpenFileState, path: Path, node: Node) -> FileObjectInfo:
     '''Create a new open_file() result backed by the given state.'''
     return FileObjectInfo(
-        file=SharedFileView(state, state.file, state.source),
+        file=SharedFileView(state, state.file, state.source, state.size),
         patches=state.patches,
-        unpatched_file=SharedFileView(state, state.unpatched_file, state.unpatched_source),
+        unpatched_file=SharedFileView(state, state.unpatched_file, state.unpatched_source, state.unpatched_size),
         path=path,
         node=node,
     )
@@ -569,6 +576,13 @@ def _open_file(
     # Nothing owns the streams and patches opened so far until the state is created, so they MUST be closed here if
     # anything fails before that. Patches given as objects belong to the caller, and are left open.
     try:
+        # Seeking to the end of a stream that decompresses its data on the fly decompresses all of it, so the size the
+        # format records is used instead when there is one.
+        unpatched_size = node.recorded_size()
+
+        if unpatched_size is None:
+            unpatched_size = file.seek(0, os.SEEK_END)
+
         if autopatch:
             autopatches, patched = patch.apply_autopatches(
                 node,
@@ -619,6 +633,8 @@ def _open_file(
 
                 patched = new_data
                 patched.seek(0)
+
+        size = unpatched_size if patched is file else patched.seek(0, os.SEEK_END)
     except BaseException:
         _close_streams(patched, file, owned_patches)
         raise
@@ -630,6 +646,8 @@ def _open_file(
         owned_patches=owned_patches,
         source=(filename, fingerprint, tuple(patches), autopatch, skip, skip_containers),
         unpatched_source=(filename, fingerprint, (), False, frozenset(), skip_containers),
+        size=size,
+        unpatched_size=unpatched_size,
     )
     return _new_info(state, filename, node), state
 

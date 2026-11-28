@@ -221,3 +221,28 @@ def test_extract_removed() -> None:
     result = CliRunner().invoke(CLI, ('container', 'extract', '--help'))
     assert result.exit_code == 2
     assert 'No such command' in result.stderr
+
+
+@pytest.mark.parametrize('recorded', (True, False))
+def test_stat_compressed_size(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, recorded: bool) -> None:
+    '''Stat MUST use the size a compressed file records without decompressing it, and otherwise measure it.'''
+    import lzma
+
+    from frit.core.file.container.xz import XZ
+
+    source = tmp_path / 'data.bin.xz'
+    source.write_bytes(lzma.compress(b'test' * 0x100))
+    original = XZ.open
+    opened: list[str] = []
+
+    def open_stream(self: XZ, mode: str = 'r') -> object:
+        opened.append(mode)
+        return original(self, 'r')
+
+    monkeypatch.setattr(XZ, 'open', open_stream)
+    if not recorded:
+        monkeypatch.setattr(XZ, 'recorded_size', lambda _self: None)
+    result = CliRunner().invoke(CLI, ('--output-format', 'json', 'container', 'stat', str(source), '/data.bin'))
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout) == {'name': 'data.bin', 'type': 'file', 'size': 0x400}
+    assert opened == ([] if recorded else ['r'])
