@@ -319,6 +319,7 @@ Arguments in capitals are values you supply; options are omitted here for readab
 | `db list` | List the databases that FRIT manages and the state of their local copies. |
 | `db status DB_ID` | Report the state of a database, including where its files are kept and how much space they use. |
 | `db update DB_ID` | Fetch a database and parse it for matching. |
+| `db clean DB_ID` | Remove downloaded DATs, and remove parsed data too with `--parsed`. |
 | `db export DB_ID DEST` | Copy the files of a database to a directory, or to an archive with `--archive FORMAT`. |
 
 Detection commands accept repeatable `--format FORMAT_ID`, `--all` to show all detection statuses,
@@ -566,6 +567,11 @@ totals in bytes as `dat_size` and `parsed_size`, respectively. A database that h
 copy found on your system, such as the libretro database kept by RetroArch. For settings such as where FRIT fetches
 each database, see
 [Database options](../CONFIG.md#database-options).
+
+`db clean DB_ID` removes the DAT files FRIT downloaded for that database. DATs found elsewhere on your system are
+left in place. The parsed data remains available for matching by default. Use `db clean DB_ID --parsed` to clear
+the parsed data as well. If a running command is still using a parsed generation, a later clean or update will
+remove it once the reader has finished. Use `db update DB_ID` to fetch and parse the files again.
 
 `db export DB_ID DEST` copies the files a database is parsed from, in their own DAT format, so that you can use them with
 other tools. The files are copied to the new directory `DEST`, keeping their layout:

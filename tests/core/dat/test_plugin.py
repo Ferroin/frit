@@ -207,6 +207,32 @@ def test_fetch_and_populate(plugin: _TestDatabase) -> None:
     assert plugin.collection is not collection
 
 
+def test_clean(plugin: _TestDatabase) -> None:
+    '''Cleaning MUST preserve active readers and allow later removal of their generations.'''
+    plugin.clean(parsed=True)
+    plugin.fetch()
+    plugin.populate()
+    generation, = _generations(plugin)
+    collection = plugin.collection
+    assert collection is not None
+
+    plugin.clean()
+    assert not plugin.fetch_path.exists()
+    assert _state(plugin) == (False, True, False, True)
+    assert plugin.collection is collection
+
+    plugin.clean(parsed=True)
+    assert _state(plugin) == (False, False, False, False)
+    assert generation.is_dir()
+    assert sum(len(db) for db in collection) == 2
+
+    del collection
+    gc.collect()
+    plugin.clean(parsed=True)
+    assert _generations(plugin) == []
+    assert not generation.with_suffix('.lock').exists()
+
+
 def test_needs_update_after_change(plugin: _TestDatabase) -> None:
     '''Changing, adding, or removing a source file MUST require an update, and old generations MUST be removed once unread.'''
     plugin.fetch()

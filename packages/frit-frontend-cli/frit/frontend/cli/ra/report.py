@@ -170,18 +170,18 @@ def report(
 
     try:
         plugin = cast('RetroAchievementsDatabasePlugin', get_database('retroachievements'))
-        local_db = plugin.snapshot_path
-        source = default_source(local_db) if source is None else source
-        remote = None
-        if source == 'remote':
-            remote = plugin.client(api_key=api_key, connection_retries=3)
+        with plugin.snapshot_sources() as local_db:
+            source = default_source(local_db) if source is None else source
+            remote = None
+            if source == 'remote':
+                remote = plugin.client(api_key=api_key, connection_retries=3)
 
-        if remote is None and not local_db.is_dir():
-            raise ValueError(f'Local RetroAchievements database directory does not exist: {local_db}')
+            if remote is None and not local_db.is_dir():
+                raise ValueError(f'Local RetroAchievements database directory does not exist: {local_db}')
 
-        result = run_scan(directory, scan, get_executor(), description='Scanning paths and hashing ROMs')
-        with _query_progress(sorted(result.items, key=lambda rom: rom[0]), web=remote is not None) as roms:
-            rows, matched = _rows(roms, local_db, remote)
+            result = run_scan(directory, scan, get_executor(), description='Scanning paths and hashing ROMs')
+            with _query_progress(sorted(result.items, key=lambda rom: rom[0]), web=remote is not None) as roms:
+                rows, matched = _rows(roms, local_db, remote)
     except (FRITException, OSError, ValueError) as exc:
         raise click.ClickException(f'RetroAchievements report failed: {exc}') from exc
 

@@ -440,6 +440,39 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
             with FileLock(state / name):
                 yield
 
+    @contextmanager
+    def _hold_fetch_files(self: Self) -> Iterator[None]:
+        '''Keep the fetched files stable for readers that access them directly.'''
+        state = self.state_path
+        state.mkdir(parents=True, exist_ok=True)
+        with FileLock(state / _FETCH_LOCK, shared=True):
+            yield
+
+    def clean(self: Self, *, parsed: bool = False) -> None:
+        '''Remove the managed DAT files and optionally discard the parsed data.
+
+           Discovered sources are left in place. Parsed generations still in
+           use are kept until a later clean or populate can remove them.'''
+        if self.state_path.is_symlink():
+            raise DatabaseError(f'Cannot clean a symlinked database state directory: {self.state_path}')
+
+        with self.__exclusive(_FETCH_LOCK):
+            try:
+                shutil.rmtree(self.fetch_path)
+            except FileNotFoundError:
+                pass
+
+            if parsed:
+                with self.__exclusive(_POPULATE_LOCK), self.__lock:
+                    directory = self.parsed_path
+                    if directory.is_symlink():
+                        raise DatabaseError(f'Cannot clean a symlinked parsed directory: {directory}')
+                    if directory.is_dir():
+                        with FileLock(directory / _MANIFEST_LOCK):
+                            (directory / MANIFEST).unlink(missing_ok=True)
+                            self.__collection = None
+                            self.__cleanup(None)
+
     def fetch(self: Self, progress: FetchProgress | None = None, options: FetchOptions | None = None) -> None:
         '''Fetch the files of the database into `fetch_path`, with `_fetch()`.
 
@@ -580,14 +613,12 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
 
            This is True if any source file was added, removed, or changed
            since the parsed data was written, or if there is no parsed data
-           but there are source files.'''
+           but there are source files. Returns False when no sources are
+           available, so existing parsed data can still be used.'''
         manifest = self.__manifest()
         sources = self.sources()
 
-        if manifest is None:
-            return bool(sources)
-
-        return _source_state(sources) != manifest.sources
+        return bool(sources) and (manifest is None or _source_state(sources) != manifest.sources)
 
     def _parse_options(self: Self) -> Mapping[str, Any]:
         '''Return extra keyword arguments for frit.core.dat.collection.DatabaseCollection.scan() when parsing the sources.
@@ -676,7 +707,7 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
 
         return PopulateResult(updated=True, databases=written, errors=tuple(errors))
 
-    def __cleanup(self: Self, current: str, /) -> None:
+    def __cleanup(self: Self, current: str | None, /) -> None:
         '''Delete the generations other than `current` that no collection is reading.
 
            The caller MUST hold the manifest lock, so that no reader can start reading a generation once this has.'''
@@ -694,7 +725,7 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
                 continue
 
             try:
-                shutil.rmtree(entry, ignore_errors=True)
+                shutil.rmtree(entry, ignore_errors=current is not None)
             finally:
                 lock.release()
 

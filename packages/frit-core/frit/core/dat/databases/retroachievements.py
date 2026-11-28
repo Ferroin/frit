@@ -5,6 +5,7 @@
 
 import math
 
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 lazy from contextlib import ExitStack
@@ -19,6 +20,7 @@ lazy from frit.core.dat.retroachievements.lookup import client
 lazy from frit.core.dat.retroachievements.snapshot import INDEX, prepare_dump
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
     from pathlib import Path
     from typing import Final, Self
 
@@ -157,6 +159,12 @@ class RetroAchievementsDatabasePlugin(
         '''The directory holding the console snapshots, which is the first source if there is one, and otherwise `fetch_path`.'''
         sources = self.sources()
         return sources[0] if sources else self.fetch_path
+
+    @contextmanager
+    def snapshot_sources(self: Self) -> Iterator[Path]:
+        '''Yield the snapshot directory while holding the lock on fetched files.'''
+        with self._hold_fetch_files():
+            yield self.snapshot_path
 
     def _discover(self: Self) -> tuple[Path, ...]:
         '''Return the first of `discover_paths` holding a console snapshot, which is none by default.'''

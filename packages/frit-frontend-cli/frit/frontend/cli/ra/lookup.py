@@ -92,19 +92,19 @@ def lookup(
     rom = get_rom(ctx, romfile, fmt, pfmt, patch, autopatch, exclude_rom_formats, exclude_patch_formats, exclude_container_formats)
     try:
         plugin = cast('RetroAchievementsDatabasePlugin', get_database('retroachievements'))
-        local_db = plugin.snapshot_path
-        source = default_source(local_db) if source is None else source
-        query = 'Querying RetroAchievements (local)' if source == 'local' else 'Querying RetroAchievements (web)'
-        with processing_status(query) as status:
-            def update(completed: int) -> None:
-                if status is not None and completed < 2:
-                    # Supplying the spinner refreshes the display immediately.
-                    status.update('Hashing ROM' if completed == 0 else query, spinner='dots')
+        with plugin.snapshot_sources() as local_db:
+            source = default_source(local_db) if source is None else source
+            query = 'Querying RetroAchievements (local)' if source == 'local' else 'Querying RetroAchievements (web)'
+            with processing_status(query) as status:
+                def update(completed: int) -> None:
+                    if status is not None and completed < 2:
+                        # Supplying the spinner refreshes the display immediately.
+                        status.update('Hashing ROM' if completed == 0 else query, spinner='dots')
 
-            matches = lookup_rom(
-                rom, local_db=local_db, source=source, api_key=plugin.config.api_key if api_key is None else api_key,
-                connection_retries=3, progress=update if status is not None else None, console=console, base_url=plugin.source_url,
-            )
+                matches = lookup_rom(
+                    rom, local_db=local_db, source=source, api_key=plugin.config.api_key if api_key is None else api_key,
+                    connection_retries=3, progress=update if status is not None else None, console=console, base_url=plugin.source_url,
+                )
     except (FRITException, OSError, ValueError) as exc:
         log_message(_LOGGER, logging.ERROR, f'RetroAchievements lookup failed: {exc}')
         ctx.exit(ExitStatus.BAD_DAT)

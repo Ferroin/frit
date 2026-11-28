@@ -868,9 +868,9 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         plugin = cast('RetroAchievementsDatabasePlugin', _database('retroachievements'))
         key = plugin.config.api_key if api_key is None else api_key
 
-        with state.submissions.file(data, filename) as path:
+        with state.submissions.file(data, filename) as path, plugin.snapshot_sources() as local_db:
             return state.run(
-                _worker.ra_lookup, path, filename, options, plugin.snapshot_path, source, key, console, plugin.source_url,
+                _worker.ra_lookup, path, filename, options, local_db, source, key, console, plugin.source_url,
             )
 
     def dat_format_list(aliases: bool = False) -> dict[str, Any]:

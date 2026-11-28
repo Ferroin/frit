@@ -377,6 +377,36 @@ def _lr_files(config: Path) -> Path:
     return local
 
 
+def test_clean(config: Path, caplog: pytest.LogCaptureFixture) -> None:
+    '''db clean MUST remove only managed files and include parsed data only on request.'''
+    local = _lr_files(config)
+    state = config.parent / 'state'
+    fetch = state / 'libretro' / 'dats'
+    fetch.mkdir(parents=True)
+    (fetch / 'Fetched.rdb').write_bytes(_make_rdb('Fetched'))
+    other = state / 'redump' / 'dats'
+    other.mkdir(parents=True)
+    (other / 'Other.dat').touch()
+    cli = CliRunner()
+    args = ('-c', str(config), '--output-format', 'json', 'db')
+    cli.invoke(CLI, (*args, 'list'))
+    plugin = _databases.get_database('libretro')
+    plugin.populate()
+
+    assert _invoke(config, 'clean', 'libretro') == {'database': 'libretro', 'parsed': False}
+    assert not fetch.exists()
+    assert plugin.status()['populated'] is True
+
+    assert _invoke(config, 'clean', 'libretro', '--parsed') == {'database': 'libretro', 'parsed': True}
+    assert plugin.status()['populated'] is False
+    assert (local / 'sub' / 'B.rdb').is_file()
+    assert (other / 'Other.dat').is_file()
+
+    result = cli.invoke(CLI, (*args, 'clean', 'missing'))
+    assert result.exit_code == 12
+    assert 'Unknown database' in caplog.text
+
+
 def test_export_directory(config: Path) -> None:
     '''db export MUST copy the database files to a new directory, or into an existing one under the database ID.'''
     local = _lr_files(config)
