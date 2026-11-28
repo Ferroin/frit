@@ -4,7 +4,7 @@
 '''Tests for optional feature reporting.'''
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Final, cast
+from typing import TYPE_CHECKING
 lazy import sys
 
 lazy from types import ModuleType, SimpleNamespace
@@ -23,9 +23,6 @@ lazy from frit.core.rom.hash import HASH_SELECTORS
 if TYPE_CHECKING:
     from pathlib import Path
     from typing import Self
-
-
-_CREDENTIAL: Final = 'fake-' * 3
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
@@ -119,20 +116,9 @@ def _dat_report(options: dict[str, object]) -> object:
 
 @pytest.mark.parametrize('source', ('unset', 'missing', 'file', 'directory'))
 def test_dat_status(tmp_path: Path, source: str) -> None:
-    '''Report source configuration independently of local database copies and API credentials.'''
+    '''Report whether the default DAT source is configured and readable, and whether remote access is installed.'''
     dats = tmp_path / 'dats'
-    libretro = tmp_path / 'libretro'
-    ra = tmp_path / 'ra'
-    (libretro / 'nested').mkdir(parents=True)
-    (libretro / 'ignore.rdb').mkdir()
-    (ra / '1').mkdir(parents=True)
-    (ra / 'named').mkdir()
-    (ra / 'named' / 'index.json').touch()
-    databases: dict[str, dict[str, object]] = {
-        'libretro': {'discover_paths': [str(libretro)]},
-        'retroachievements': {'discover_paths': [str(ra)]},
-    }
-    options: dict[str, object] = {'version': 0, 'state-dir': str(tmp_path / 'state'), 'plugins': {'frit.core.dat.databases': databases}}
+    options: dict[str, object] = {'version': 0, 'state-dir': str(tmp_path / 'state')}
     if source != 'unset':
         options['dats'] = dats
     if source == 'file':
@@ -143,29 +129,8 @@ def test_dat_status(tmp_path: Path, source: str) -> None:
     assert _dat_report(options) == {
         'default_source_configured': source != 'unset',
         'default_source_available': source in ('file', 'directory'),
-        'libretro_local': False,
         'remote_supported': True,
-        'retroachievements_local': False,
-        'retroachievements_web_api': False,
     }
-
-    (libretro / 'nested' / 'system.RDB').touch()
-    (ra / '1' / 'index.json').touch()
-    databases['retroachievements']['api_key'] = _CREDENTIAL
-    report = cast('dict[str, bool]', _dat_report(options))
-    assert report['libretro_local']
-    assert report['retroachievements_local']
-    assert report['retroachievements_web_api']
-
-
-def test_dat_status_without_databases(tmp_path: Path) -> None:
-    '''Disabled database plugins, and databases whose state cannot be read, MUST be reported as unavailable.'''
-    report = cast('dict[str, bool]', _dat_report({'version': 0, 'plugins': {'frit.core.dat.databases': {
-        'libretro': {'state_dir': None}, 'retroachievements': False,
-    }}}))
-    assert not report['libretro_local']
-    assert not report['retroachievements_local']
-    assert not report['retroachievements_web_api']
 
 
 def test_plugin_requirements(monkeypatch: pytest.MonkeyPatch) -> None:

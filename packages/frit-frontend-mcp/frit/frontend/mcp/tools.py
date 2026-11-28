@@ -467,9 +467,8 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         mapping from each operation to the implementation in use: generic for the portable one, which uses no
         hardware acceleration, or else the name of the processor feature it uses, such as aesni or armv8-sha1.
 
-        The DAT mapping includes the default DAT source status, local database file presence, whether remote
-        database access is installed, and whether a RetroAchievements Web API key is configured. Plugin options
-        are marked as explicitly supplied or omitted. The result contains no configuration values.
+        The DAT mapping includes the default DAT source status and whether remote database access is installed.
+        Plugin options are marked as explicitly supplied or omitted. The result contains no configuration values.
         '''
         return {'result': feature_report(state.snapshot.config)}
 

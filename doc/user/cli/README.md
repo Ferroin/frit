@@ -244,11 +244,10 @@ Run `frit mcp --help` or see the [MCP server guide](../mcp/README.md) for startu
 
 Run `frit features` to see which native extensions are working, whether remote database access is installed, which
 hashes `rom info --hashes` and the [`hashes` configuration option](../CONFIG.md#hashes) accept, and which options needed
-by initialized plugins were supplied. The report also checks the default DAT source and whether local copies of the
-libretro and RetroAchievements [databases](#databases) are available. The Web API entry indicates whether a
-RetroAchievements key is configured. Plugin entries describe each requirement and indicate whether its option was
-explicitly supplied, including options set to `null`. The report includes steps for installing missing extensions
-and the extras of missing hashes, configuring missing options, and obtaining local databases.
+by initialized plugins were supplied. The report also checks the default DAT source. Plugin entries describe each
+requirement and indicate whether its option was explicitly supplied, including options set to `null`. The report
+includes steps for installing missing extensions and the extras of missing hashes, configuring the default DAT source,
+and configuring missing options.
 
 Native extensions that pick implementations for the features of the processor at runtime also report which ones are
 in use, under `acceleration`. For example, the `dolphin` entry names the implementations of SHA-1, of SHA-1 over many

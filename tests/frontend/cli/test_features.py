@@ -55,9 +55,8 @@ def test_features_remedies(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
     assert not any(key.startswith('hashes.') for key in remedies)
     assert 'frit-core[7z]' in remedies['native.7z']
     assert 'frit-core[lha]' in remedies['native.lha']
-    assert 'frit db update libretro' in remedies['dat.libretro_local']
-    assert 'frit db update retroachievements' in remedies['dat.retroachievements_local']
-    assert 'dat.retroachievements_web_api' not in remedies
+    assert set(report['dat']) == {'default_source_configured', 'default_source_available', 'remote_supported'}
+    assert 'readable DAT file' in remedies['dat.default_source_available']
     assert 'plugins.frit.core.formats.nintendo_wii.wii_common_key' not in remedies
     assert 'wii_korean_common_key' in remedies['plugins.frit.core.formats.nintendo_wii.wii_korean_common_key']
 

@@ -109,8 +109,7 @@ Native entries include an availability flag and describe the functionality each 
 pick implementations for the features of the processor at runtime also have an `acceleration` mapping from each
 operation to the implementation in use, as described for [`frit features`](../cli/README.md#feature-availability):
 `generic` means that no hardware acceleration is used. The DAT mapping reports whether the default source was configured
-and is readable, whether local libretro RDB files and RetroAchievements snapshot indexes are present, whether remote
-database access is installed, and whether a Web API key is configured. Plugin entries describe each declared
+and is readable and whether remote database access is installed. Plugin entries describe each declared
 requirement, with `specified` indicating that an option was explicitly supplied, including when set to `null`. The
 result omits API keys, plugin option values, and local filesystem paths.
 
