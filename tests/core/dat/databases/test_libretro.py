@@ -47,12 +47,54 @@ def test_registered() -> None:
 
 
 @pytest.mark.parametrize('platform, env, expected', [
-    ('linux', {'XDG_CONFIG_HOME': '/xdg'}, (Path('/xdg/retroarch/database/rdb'),)),
-    ('linux', {'XDG_CONFIG_HOME': 'relative'}, (Path('/home/u/.config/retroarch/database/rdb'),)),
-    ('linux', {}, (Path('/home/u/.config/retroarch/database/rdb'),)),
-    ('darwin', {}, (Path('/home/u/Library/Application Support/RetroArch/database/rdb'),)),
-    ('win32', {'APPDATA': '/appdata'}, (Path('/appdata/RetroArch/database/rdb'), Path('C:/RetroArch-Win64/database/rdb'))),
-    ('win32', {}, (Path('/home/u/AppData/Roaming/RetroArch/database/rdb'), Path('C:/RetroArch-Win64/database/rdb'))),
+    ('linux', {'XDG_CONFIG_HOME': '/xdg', 'XDG_DATA_HOME': '/data'}, (
+        Path('/xdg/retroarch/database/rdb'),
+        Path('/home/u/.var/app/org.libretro.RetroArch/config/retroarch/database/rdb'),
+        Path('/home/u/snap/retroarch/current/.config/retroarch/database/rdb'),
+        Path('/data/Steam/steamapps/common/RetroArch/database/rdb'),
+        Path('/home/u/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/common/RetroArch/database/rdb'),
+        Path('/home/u/snap/steam/common/.local/share/Steam/steamapps/common/RetroArch/database/rdb'),
+    )),
+    ('linux', {'XDG_CONFIG_HOME': 'relative', 'XDG_DATA_HOME': 'relative'}, (
+        Path('/home/u/.config/retroarch/database/rdb'),
+        Path('/home/u/.var/app/org.libretro.RetroArch/config/retroarch/database/rdb'),
+        Path('/home/u/snap/retroarch/current/.config/retroarch/database/rdb'),
+        Path('/home/u/.local/share/Steam/steamapps/common/RetroArch/database/rdb'),
+        Path('/home/u/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/common/RetroArch/database/rdb'),
+        Path('/home/u/snap/steam/common/.local/share/Steam/steamapps/common/RetroArch/database/rdb'),
+    )),
+    ('linux', {}, (
+        Path('/home/u/.config/retroarch/database/rdb'),
+        Path('/home/u/.var/app/org.libretro.RetroArch/config/retroarch/database/rdb'),
+        Path('/home/u/snap/retroarch/current/.config/retroarch/database/rdb'),
+        Path('/home/u/.local/share/Steam/steamapps/common/RetroArch/database/rdb'),
+        Path('/home/u/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/common/RetroArch/database/rdb'),
+        Path('/home/u/snap/steam/common/.local/share/Steam/steamapps/common/RetroArch/database/rdb'),
+    )),
+    ('darwin', {}, (
+        Path('/home/u/Library/Application Support/RetroArch/database/rdb'),
+        Path('/Applications/RetroArch.app/Contents/Resources/database/rdb'),
+        Path('/home/u/Library/Application Support/Steam/steamapps/common/RetroArch/RetroArch.app/Contents/Resources/database/rdb'),
+        Path('/home/u/Library/Application Support/Steam/steamapps/common/RetroArch/database/rdb'),
+    )),
+    ('win32', {'APPDATA': '/appdata', 'ProgramFiles(x86)': '/pf86'}, (
+        Path('/appdata/RetroArch/database/rdb'),
+        Path('C:/RetroArch-Win64/database/rdb'),
+        Path('C:/RetroArch-Win32/database/rdb'),
+        Path('/pf86/Steam/steamapps/common/RetroArch/database/rdb'),
+    )),
+    ('win32', {'ProgramFiles': '/pf'}, (
+        Path('/home/u/AppData/Roaming/RetroArch/database/rdb'),
+        Path('C:/RetroArch-Win64/database/rdb'),
+        Path('C:/RetroArch-Win32/database/rdb'),
+        Path('/pf/Steam/steamapps/common/RetroArch/database/rdb'),
+    )),
+    ('win32', {}, (
+        Path('/home/u/AppData/Roaming/RetroArch/database/rdb'),
+        Path('C:/RetroArch-Win64/database/rdb'),
+        Path('C:/RetroArch-Win32/database/rdb'),
+        Path('C:/Program Files (x86)/Steam/steamapps/common/RetroArch/database/rdb'),
+    )),
 ])
 def test_retroarch_database_paths(
     monkeypatch: pytest.MonkeyPatch, platform: str, env: dict[str, str], expected: tuple[Path, ...],
@@ -60,15 +102,12 @@ def test_retroarch_database_paths(
     '''The default locations MUST follow where RetroArch keeps its database on each platform.'''
     monkeypatch.setattr(sys, 'platform', platform)
     monkeypatch.setattr(Path, 'home', classmethod(lambda cls: Path('/home/u')))
-    for name in ('XDG_CONFIG_HOME', 'APPDATA'):
+    for name in ('XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'APPDATA', 'ProgramFiles(x86)', 'ProgramFiles'):
         monkeypatch.delenv(name, raising=False)
     for name, value in env.items():
         monkeypatch.setenv(name, value)
 
-    paths = retroarch_database_paths()
-    assert paths[:len(expected)] == expected
-    if platform == 'linux':
-        assert paths[1] == Path('/home/u/.var/app/org.libretro.RetroArch/config/retroarch/database/rdb')
+    assert retroarch_database_paths() == expected
 
 
 def test_discover(tmp_path: Path) -> None:

@@ -30,6 +30,11 @@ class LibretroFetchOptions(FetchOptions):
     '''A case-sensitive shell glob matched against the basename of each archive member; only matching files are extracted.'''
 
 
+def _xdg_dir(var: str, default: Path, /) -> Path:
+    value = os.environ.get(var)
+    return Path(value) if value and Path(value).is_absolute() else default
+
+
 def retroarch_database_paths() -> tuple[Path, ...]:
     '''Return the directories RetroArch keeps its copy of the libretro database in by default on the current platform.'''
     home = Path.home()
@@ -37,19 +42,33 @@ def retroarch_database_paths() -> tuple[Path, ...]:
     if sys.platform == 'win32':
         appdata = os.environ.get('APPDATA')
         roaming = Path(appdata) if appdata else home / 'AppData' / 'Roaming'
+        program_files_x86 = os.environ.get('ProgramFiles(x86)') or os.environ.get('ProgramFiles')
+        steam = Path(program_files_x86) if program_files_x86 else Path('C:/Program Files (x86)')
         return (
             roaming / 'RetroArch' / 'database' / 'rdb',
             Path('C:/RetroArch-Win64/database/rdb'),
+            Path('C:/RetroArch-Win32/database/rdb'),
+            steam / 'Steam' / 'steamapps' / 'common' / 'RetroArch' / 'database' / 'rdb',
         )
 
     if sys.platform == 'darwin':
-        return (home / 'Library' / 'Application Support' / 'RetroArch' / 'database' / 'rdb',)
+        app_support = home / 'Library' / 'Application Support'
+        return (
+            app_support / 'RetroArch' / 'database' / 'rdb',
+            Path('/Applications/RetroArch.app/Contents/Resources/database/rdb'),
+            app_support / 'Steam' / 'steamapps' / 'common' / 'RetroArch' / 'RetroArch.app' / 'Contents' / 'Resources' / 'database' / 'rdb',
+            app_support / 'Steam' / 'steamapps' / 'common' / 'RetroArch' / 'database' / 'rdb',
+        )
 
-    xdg = os.environ.get('XDG_CONFIG_HOME')
-    config = Path(xdg) if xdg and Path(xdg).is_absolute() else home / '.config'
+    config = _xdg_dir('XDG_CONFIG_HOME', home / '.config')
+    data = _xdg_dir('XDG_DATA_HOME', home / '.local' / 'share')
     return (
         config / 'retroarch' / 'database' / 'rdb',
         home / '.var' / 'app' / 'org.libretro.RetroArch' / 'config' / 'retroarch' / 'database' / 'rdb',
+        home / 'snap' / 'retroarch' / 'current' / '.config' / 'retroarch' / 'database' / 'rdb',
+        data / 'Steam' / 'steamapps' / 'common' / 'RetroArch' / 'database' / 'rdb',
+        home / '.var' / 'app' / 'com.valvesoftware.Steam' / '.local' / 'share' / 'Steam' / 'steamapps' / 'common' / 'RetroArch' / 'database' / 'rdb',
+        home / 'snap' / 'steam' / 'common' / '.local' / 'share' / 'Steam' / 'steamapps' / 'common' / 'RetroArch' / 'database' / 'rdb',
     )
 
 
