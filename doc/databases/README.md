@@ -34,5 +34,6 @@ documented in [UNSUPPORTED.md](./UNSUPPORTED.md).
 | Database | Fetch | Local Discovery | Remote Lookup |
 |:--- |:---:|:---:|:---:|
 | [libretro database](./libretro.md#libretro-database) | ⚠️ | ✅ | — |
+| [Redump database](./redump.md#redump-database) | ⚠️ | ⚠️ | — |
 | [RetroAchievements database](./retroachievements.md#retroachievements-database) | ⚠️ | ⚠️ | ⚠️ |
-| [TOSEC database](./UNSUPPORTED.md#tosec-database) | ❌ | — | — |
+| [TOSEC database](./tosec.md#tosec-database) | ⚠️ | ⚠️ | — |

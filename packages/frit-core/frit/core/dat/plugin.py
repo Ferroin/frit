@@ -488,7 +488,8 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
            If given, `progress` receives the number of databases written
            and the total. Concurrent populates of the same database are
            serialized. Raises DatabaseError if there are no source files.'''
-        with self.__exclusive(_POPULATE_LOCK):
+        # Keep source files stable between scanning and writing the parsed generation.
+        with self.__exclusive(_FETCH_LOCK), self.__exclusive(_POPULATE_LOCK):
             sources = self.sources()
 
             if not sources:

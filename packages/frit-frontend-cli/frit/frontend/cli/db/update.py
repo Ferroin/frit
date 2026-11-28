@@ -71,9 +71,10 @@ def _console_ranges(ctx: click.Context, param: click.Parameter, value: str | Non
 @click.command()
 @progress_option()
 @click.option('--force', is_flag=True, default=False, help='Fetch every file again, and parse the files even if they did not change.')
+@click.option('--glob', 'pattern', metavar='PATTERN', help='Include DAT filenames matching this shell glob for Redump or TOSEC.')
 @click.argument('DB_ID')
 @click.pass_context
-def update(ctx: click.Context, db_id: str, force: bool = False) -> None:
+def update(ctx: click.Context, db_id: str, force: bool = False, pattern: str | None = None) -> None:
     '''Fetch the database DB_ID and parse it for matching.
 
        Files that are up to date are not fetched again where the database
@@ -81,7 +82,9 @@ def update(ctx: click.Context, db_id: str, force: bool = False) -> None:
        `frit db list` lists the databases. The command prints whether the
        parsed data was updated, how many databases it holds, and the files
        that could not be parsed.'''
-    run_update(ctx, db_id, force=force, shared_progress=db_id == 'retroachievements')
+    if pattern is not None and db_id not in ('redump', 'tosec'):
+        raise click.BadParameter('--glob is supported for redump and tosec', ctx=ctx, param_hint='--glob')
+    run_update(ctx, db_id, force=force, shared_progress=db_id == 'retroachievements', pattern=pattern)
 
 
 @click.command('offline')

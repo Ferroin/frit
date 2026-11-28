@@ -57,7 +57,7 @@ def _invoke(config: Path, *args: str) -> object:
 def test_list(config: Path) -> None:
     '''db list MUST describe every database and the state of its local copy.'''
     report = cast('dict[str, dict[str, object]]', _invoke(config, 'list'))
-    assert list(report) == ['libretro', 'retroachievements']
+    assert list(report) == ['libretro', 'redump', 'retroachievements', 'tosec']
     assert report['libretro'] == {
         'description': 'The libretro game database, as used by RetroArch',
         'format': 'libretro-rdb',
@@ -256,3 +256,29 @@ def test_dat_report_db(config: Path, get_test_data: Callable[[str], Path], monke
     result = runner.invoke(CLI, (*args, str(roms)))
     assert result.exit_code == 2
     assert "Missing argument 'DIRECTORY'" in result.output
+
+
+def test_redump_glob_override(config: Path) -> None:
+    '''An update glob MUST override the configured pattern for the current command.'''
+    local = config.parent / 'redump'
+    local.mkdir()
+    for name in ('Alpha', 'Beta'):
+        (local / f'{name}.dat').write_text(f'''<?xml version="1.0"?>
+<!DOCTYPE datafile PUBLIC "-//Logiqx//DTD ROM Management Datafile//EN" "http://www.logiqx.com/Dats/datafile.dtd">
+<datafile><header><name>{name}</name><description>{name}</description></header>
+<game name="Sample"><description>Sample</description><rom name="sample.bin" size="1" crc="d202ef8d"/></game>
+</datafile>''')
+    settings = json.loads(config.read_text())
+    settings['plugins']['frit.core.dat.databases']['redump'] = {'discover_paths': [str(local)], 'pattern': 'Alpha*'}
+    config.write_text(json.dumps(settings))
+
+    status = cast('dict[str, object]', _invoke(config, 'status', 'redump'))
+    assert status['sources'] == [str(local / 'Alpha.dat')]
+    assert _invoke(config, 'update', 'redump', '--glob', 'Beta*') == {
+        'database': 'redump', 'updated': True, 'databases': 1, 'errors': [],
+    }
+    assert _invoke(config, 'update', 'redump') == {'database': 'redump', 'updated': True, 'databases': 1, 'errors': []}
+
+    result = CliRunner().invoke(CLI, ('-c', str(config), 'db', 'update', 'libretro', '--glob', '*'))
+    assert result.exit_code == 2
+    assert '--glob is supported for redump and tosec' in result.output

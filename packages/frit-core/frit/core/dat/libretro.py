@@ -87,6 +87,21 @@ def _download_archive(source_url: str, *, timeout: float, progress: FetchProgres
         raise LibretroFetchError(f'Failed to download {source_url}: {exc}') from exc
 
 
+def _download_zip(
+    source_url: str, *, timeout: float = DEFAULT_TIMEOUT, connection_retries: int = 0, progress: FetchProgress | None = None,
+) -> bytes:
+    '''Download a database ZIP archive, retrying transient failures.'''
+    if not REMOTE_AVAILABLE:
+        raise LibretroFetchError('Downloading database archives requires the niquests package from the `remote` extra.')
+    while True:
+        try:
+            return _download_archive(source_url, timeout=timeout, progress=progress)
+        except LibretroFetchError as exc:
+            if connection_retries <= 0 or not isinstance(exc.__cause__, (ConnectionError, Timeout, ChunkedEncodingError)):
+                raise
+            connection_retries -= 1
+
+
 def _unchanged(dest: Path, info: zipfile.ZipInfo) -> bool:
     '''Return True if `dest` is a file with the size and CRC32 of an archive member.'''
     try:
@@ -140,16 +155,7 @@ def fetch_database(
 
     _validate_url(source_url)
     if transport is None:
-        if not REMOTE_AVAILABLE:
-            raise LibretroFetchError('Downloading libretro databases requires the niquests package from the `remote` extra.')
-        while True:
-            try:
-                data = _download_archive(source_url, timeout=timeout, progress=progress)
-                break
-            except LibretroFetchError as exc:
-                if connection_retries <= 0 or not isinstance(exc.__cause__, (ConnectionError, Timeout, ChunkedEncodingError)):
-                    raise
-                connection_retries -= 1
+        data = _download_zip(source_url, timeout=timeout, connection_retries=connection_retries, progress=progress)
     else:
         with progress(DOWNLOAD_LABEL, None, ProgressUnit.BYTES) if progress is not None else nullcontext() as step:
             data = transport(source_url)

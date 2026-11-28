@@ -216,6 +216,17 @@ def test_builtin_plugins(modname: str) -> None:
         assert plugin.MODULES == (f'{modname}.{module}',)
 
 
+def test_builtin_database_plugins() -> None:
+    from frit.core.dat import databases
+    from frit.core.dat.plugin import DatabasePlugin
+
+    assert set(databases.FRIT_PLUGINS) == {'libretro', 'redump', 'retroachievements', 'tosec'}
+    for plugin_id, plugin in databases.FRIT_PLUGINS.items():
+        assert issubclass(plugin, DatabasePlugin)
+        assert plugin.DB_INFO.db_id == plugin_id
+        assert plugin.__module__ == f'frit.core.dat.databases.{plugin_id}'
+
+
 def test_required_dat_format() -> None:
     '''The frit DAT cache format MUST be registered as a required format, without being provided by a plugin.'''
     assert DATABASE_REGISTRY['frit-dat-cache-v0'] is DATCache

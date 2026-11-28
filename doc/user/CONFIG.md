@@ -266,6 +266,27 @@ The built-in `libretro` plugin of `frit.core.dat.databases` is fetched from Retr
 `https://buildbot.libretro.com/assets/frontend/database-rdb.zip`, by default. Before it is fetched, it uses the first of
 its `discover_paths` that holds RDB files, which by default are the directories where RetroArch keeps its database.
 
+The built-in `redump` and `tosec` plugins of `frit.core.dat.databases` read Logiqx DATs. Both accept the following
+options:
+
+- `discover_paths`: DAT files or directories searched recursively when no archive has been fetched. There are no
+  default discovery paths.
+- `source_url`: an HTTP or HTTPS URL for a ZIP containing DAT files. Redump requires this option to download DATs.
+  TOSEC defaults to the official 2025-03-13 complete DAT pack.
+- `pattern`: a case-sensitive shell glob matched against each DAT's filename, without its directory. Defaults to
+  `'*'`, which includes all DAT files. The pattern applies to local discovery and archive updates. After changing
+  the pattern, update a previously fetched archive to apply the change.
+
+For example, this uses local Redump DATs and includes only Sony PlayStation DATs:
+
+```yaml
+plugins:
+  frit.core.dat.databases:
+    redump:
+      discover_paths: ['/path/to/redump']
+      pattern: 'Sony - PlayStation - Datfile*.dat'
+```
+
 The built-in `retroachievements` plugin of `frit.core.dat.databases` is fetched from the RetroAchievements web API, and
 its `source_url` replaces the base URL of the API, `https://retroachievements.org`. Before it is fetched, it uses the
 first of its `discover_paths` that holds console snapshots, such as a directory written by an earlier version of FRIT;
