@@ -12,7 +12,7 @@ import pytest
 
 from frit.core.dat.databases import _logiqx
 from frit.core.dat.databases._logiqx import DATPackConfig, LogiqxDatabasePlugin
-from frit.core.dat.databases.redump import RedumpDatabasePlugin
+from frit.core.dat.databases.redump import RedumpDatabaseConfig, RedumpDatabasePlugin
 from frit.core.dat.databases.tosec import TOSECDatabasePlugin
 from frit.core.dat.plugin import DatabaseConfigError, DatabaseError, FetchOptions
 
@@ -78,7 +78,7 @@ def test_local_selection(tmp_path: Path) -> None:
     (root / 'Beta.dat').write_bytes(_dat('Beta'))
     (root / 'Alpha.txt').write_bytes(_dat('Other'))
 
-    plugin = RedumpDatabasePlugin(DATPackConfig(
+    plugin = RedumpDatabasePlugin(RedumpDatabaseConfig(
         state_dir=tmp_path, discover_paths=(root, selected, tmp_path / 'missing'), pattern='Alpha*',
     ))
     assert plugin.sources() == (selected,)
@@ -86,7 +86,7 @@ def test_local_selection(tmp_path: Path) -> None:
     assert plugin.populate().databases == 1
 
     with pytest.raises(DatabaseConfigError, match='Set source_url or discover_paths'):
-        RedumpDatabasePlugin(DATPackConfig(state_dir=tmp_path)).fetch()
+        RedumpDatabasePlugin(RedumpDatabaseConfig(state_dir=tmp_path, discover_paths=(tmp_path / 'missing',))).fetch()
 
 
 @pytest.mark.parametrize('data', (b'not a zip', _zip({'../Invalid.dat': _dat('Invalid')})))

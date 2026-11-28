@@ -309,13 +309,28 @@ options:
 
 - `discover_paths`: DAT files or directories searched recursively when no archive has been fetched. There are no
   default discovery paths.
-- `source_url`: an HTTP or HTTPS URL for a ZIP containing DAT files. Redump requires this option to download DATs.
-  TOSEC defaults to the official 2025-03-13 complete DAT pack.
+- `source_url`: an HTTP or HTTPS URL for a ZIP containing DAT files. When neither `source_url` nor `discover_paths`
+  is set, or when `systems` is set, Redump downloads each selected system's DAT linked from
+  <https://redump.info/downloads>. TOSEC defaults to the official 2025-03-13 complete DAT pack.
 - `pattern`: a case-sensitive shell glob matched against each DAT's filename, without its directory. Defaults to
   `'*'`, which includes all DAT files. The pattern applies to local discovery and archive updates. After changing
   the pattern, update a previously fetched archive to apply the change.
 
-For example, this uses local Redump DATs and includes only Sony PlayStation DATs:
+The `redump` plugin also accepts `systems`, a list of Redump system codes, such as `PSX` for the Sony PlayStation,
+whose DATs are downloaded from redump.info. The codes are the last part of each system's DAT link on the downloads
+page and are not case-sensitive. Defaults to `null`, which downloads every system. Use either `systems` or
+`source_url`.
+
+For example, this downloads only the Sony PlayStation and PlayStation 2 DATs:
+
+```yaml
+plugins:
+  frit.core.dat.databases:
+    redump:
+      systems: ['PSX', 'PS2']
+```
+
+This uses local Redump DATs and includes only Sony PlayStation DATs:
 
 ```yaml
 plugins:

@@ -7,11 +7,12 @@ This database is provided by the `redump` plugin in the `frit.core.dat.databases
 - **Fetch Support**: Conditional
 - **Local Discovery**: Conditional
 - **Remote Lookup**: Not Applicable
-- **Conditions**: Fetching requires the `remote` extra and a ZIP archive URL in `source_url`. Local discovery requires
-  `discover_paths`.
+- **Conditions**: Fetching requires the `remote` extra. Local discovery requires `discover_paths`.
 - **Database ID**: `redump`
 - **DAT Format**: [Logiqx](../formats/dat/logiqx.md#logiqx-xml-dat-file)
-- **Homepage**: <http://redump.org/>
+- **Homepage**: <https://redump.info/>
 
-FRIT matches ROMs locally against the DATs discovered on disk or selected from a downloaded ZIP. Selected archive DATs
-are stored together under `redump/dats/`. See [Database options](../user/CONFIG.md#database-options).
+FRIT downloads the DAT of each selected system from <https://redump.info/downloads> unless only local discovery is
+configured, or downloads a ZIP of DATs from `source_url`. It matches ROMs locally against these DATs or against DATs
+discovered on disk. Selected DATs are stored together under `redump/dats/`. See
+[Database options](../user/CONFIG.md#database-options).
