@@ -169,6 +169,38 @@ def zhunk(data: bytes, code: int = 0) -> V5Hunk:
     return V5Hunk(code=code, data=deflate(data), plain=data)
 
 
+def test_chd_tuning_is_per_reader(monkeypatch: pytest.MonkeyPatch, chd_backend: str) -> None:
+    from frit.core.rom.optical.chd.file import CHDTuning
+    from frit.core.threads import get_max_threads, set_max_threads
+
+    payload = build_v5(hunk_bytes=HUNK, unit_bytes=HUNK, codecs=(b'zlib',), symbols=(0, 0), hunks=(zhunk(A), zhunk(B)))
+    default = CHDFile(BytesIO(payload))
+    tuned = CHDFile(BytesIO(payload), tuning=CHDTuning(hunks_per_thread=1))
+    requested: list[int] = []
+    read_many = NativeHunks.read_many
+
+    def record(reader: NativeHunks, indices: Sequence[int], threads: int) -> list[bytes | None]:
+        requested.append(threads)
+        return read_many(reader, indices, threads)
+
+    monkeypatch.setattr(NativeHunks, 'read_many', record)
+    previous = get_max_threads()
+    set_max_threads(2)
+    try:
+        assert default.read_logical(0, 2 * HUNK) == tuned.read_logical(0, 2 * HUNK) == A + B
+    finally:
+        set_max_threads(previous)
+    assert requested == ([1, 2] if chd_backend == 'libchdr' else [])
+
+
+@pytest.mark.parametrize('options', ({'hash_window_bytes': 0}, {'hunks_per_thread': -1}, {'hunks_per_thread': True}))
+def test_chd_tuning_requires_positive_integers(options: dict[str, int]) -> None:
+    from frit.core.rom.optical.chd.file import CHDTuning
+
+    with pytest.raises(ValueError, match='must be a positive integer'):
+        CHDTuning(**options)
+
+
 def test_v5_compressed_map() -> None:
     hunks = [
         zhunk(A),

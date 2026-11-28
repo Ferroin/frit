@@ -72,9 +72,7 @@ METADATA_AV: Final = b'AVAV'
 # Number of decoded hunk maps kept by CHDHeader.read_map().
 MAP_CACHE_SIZE: Final = 4
 
-_HUNKS_PER_THREAD: Final = 64
 _MAX_DECODE_THREADS: Final = 4
-_HASH_WINDOW_BYTES: Final = 4 * 1024 * 1024
 _LOGICAL_HASH_SCANS: Final[ContextVar[frozendict[CHDFile, _LogicalHashScan]]] = ContextVar(
     'chd_logical_hash_scans', default=frozendict(),
 )
@@ -499,13 +497,35 @@ def _read_metadata(file: ROBinary, offset: int) -> tuple[MetadataEntry, ...]:
     return tuple(entries)
 
 
+@dataclass(kw_only=True, frozen=True, slots=True)
+class CHDTuning:
+    '''Per-reader settings for CHD reads and logical hash scans.
+
+       `hash_window_bytes` is the maximum requested scan window, rounded down
+       to whole hunks and capped at four times `hunks_per_thread` hunks, with a
+       minimum of one hunk. `hunks_per_thread` controls how many decode threads
+       a batch of compressed hunks requests, up to four and within FRIT's
+       reader thread budget. Both settings must be positive integers.'''
+    hash_window_bytes: int = 32 * 1024 * 1024
+    hunks_per_thread: int = 64
+
+    def __post_init__(self: Self) -> None:
+        for name, value in (('hash_window_bytes', self.hash_window_bytes), ('hunks_per_thread', self.hunks_per_thread)):
+            if not isinstance(value, int) or isinstance(value, bool) or value < 1:
+                raise ValueError(f'{name} must be a positive integer')
+
+
+_DEFAULT_TUNING: Final = CHDTuning()
+
+
 class CHDFile:
     '''Random access to the hunks, logical data, and metadata of a CHD file.
 
        Supply `parent` when the CHD depends on another CHD. The reader uses
        the parent to read inherited hunks and checks its header against any
        parent SHA-1 or legacy MD5 recorded in the child's header. Keep the
-       streams for the child and its parent chain open while reading.
+       streams for the child and its parent chain open while reading. Pass
+       `tuning` to override the default CHDTuning for this reader.
 
        Hunks and logical data can be read partially, in which case codecs may
        leave redundant data that is costly to recompute zeroed, as described
@@ -513,11 +533,19 @@ class CHDFile:
        read completely cannot be verified, and are not checked.'''
     __slots__ = (
         '_file', '_header', '_map', '_metadata', '_parent', '_codecs',
-        '_cache', '_partial_cache', '_native', '_cache_hunks', '_lock',
+        '_cache', '_partial_cache', '_native', '_cache_hunks', '_lock', '_tuning',
     )
 
-    def __init__(self: Self, file: ROBinary, *, parent: CHDFile | None = None, cache_hunks: int = 16) -> None:
+    def __init__(
+        self: Self,
+        file: ROBinary,
+        *,
+        parent: CHDFile | None = None,
+        cache_hunks: int = 16,
+        tuning: CHDTuning | None = None,
+    ) -> None:
         self._file = file
+        self._tuning = _DEFAULT_TUNING if tuning is None else tuning
         self._lock = RLock()
         self._header = read_header(file)
         if self._header.has_parent:
@@ -741,7 +769,7 @@ class CHDFile:
         entries = [self._map[index] for index in indices]
         # Only compressed hunks need parallel decoding after the stored bytes have been read.
         compressed = sum(entry.storage is HunkStorage.COMPRESSED for entry in entries)
-        threads = max(1, min(_MAX_DECODE_THREADS, -(-compressed // _HUNKS_PER_THREAD)))
+        threads = max(1, min(_MAX_DECODE_THREADS, -(-compressed // self._tuning.hunks_per_thread)))
         with self._lock, reserve_threads(threads - 1) as reserved:
             results = native.read_many(indices, reserved.count + 1)
         # As in _read_hunk(), the native decoder has already checked the CRC-16 of version 5 hunks.
@@ -796,7 +824,8 @@ class _LogicalHashScan:
         self._stored = chd._recorded_hash_values
         self._sha1 = hashlib.sha1(usedforsecurity=False)
         self._md5 = hashlib.md5(usedforsecurity=False) if 'md5' in self._stored else None
-        hunks = max(1, min(_HUNKS_PER_THREAD * _MAX_DECODE_THREADS, _HASH_WINDOW_BYTES // header.hunk_bytes))
+        tuning = chd._tuning
+        hunks = max(1, min(tuning.hunks_per_thread * _MAX_DECODE_THREADS, tuning.hash_window_bytes // header.hunk_bytes))
         self._window_size = hunks * header.hunk_bytes
         self._current = self._previous = b''
         self._offset = 0

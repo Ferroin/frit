@@ -33,7 +33,7 @@ if TYPE_CHECKING:
     from pathlib import Path
     from typing import Final
 
-    from .file import CHDHeader
+    from .file import CHDHeader, CHDTuning
     from ....file import FileObjectInfo
     from ....types.file import ROBinary
 
@@ -49,22 +49,27 @@ UNSUPPORTED_CONTENT: Final = (
 )
 
 
-def open_chd(file: ROBinary, *, parent: CHDFile | None = None, name: str = 'CHD') -> CHDCD | CHDDVD:
+def open_chd(
+    file: ROBinary, *, parent: CHDFile | None = None, name: str = 'CHD', tuning: CHDTuning | None = None,
+) -> CHDCD | CHDDVD:
     '''Open a CHD and return the view matching its content.
 
        Supply an open CHDFile as `parent` for a child CHD. Use
        open_chd_file() to resolve parents from file paths.
 
+       Pass `tuning` to override the CHDTuning for the opened reader.
        The caller retains ownership of `file`. Raises NotImplementedError for
        recognized but unsupported content and ValueError otherwise.'''
-    return _content_view(CHDFile(file, parent=parent), name)
+    return _content_view(CHDFile(file, parent=parent, tuning=tuning), name)
 
 
 class CHDParentError(ValueError):
     '''A CHD parent could not be resolved.'''
 
 
-def open_chd_file(file: FileObjectInfo, *, parent_path: Path | None = None) -> CHDCD | CHDDVD:
+def open_chd_file(
+    file: FileObjectInfo, *, parent_path: Path | None = None, tuning: CHDTuning | None = None,
+) -> CHDCD | CHDDVD:
     '''Open a CHD from frit.core.file.open_file(), resolving its parents.
 
        Scan sibling files with a case-insensitive `.chd` extension in the
@@ -74,11 +79,12 @@ def open_chd_file(file: FileObjectInfo, *, parent_path: Path | None = None) -> C
        or cyclic parent chain or an unreadable or mismatched explicit parent
        raises CHDParentError.
 
+       Pass `tuning` to override the CHDTuning for the reader and its parent chain.
        The caller retains ownership of `file`. The returned view retains
        the streams opened for the parent chain for lazy reads. Keep `file`
        open while using the returned view.'''
     header = read_header(file.file)
-    chd = _load_chd(file, header, frozenset(), parent_path=parent_path)
+    chd = _load_chd(file, header, frozenset(), parent_path=parent_path, tuning=tuning)
     return _content_view(chd, file.path.name)
 
 
@@ -88,9 +94,10 @@ def _load_chd(
     ancestors: frozenset[Path],
     *,
     parent_path: Path | None = None,
+    tuning: CHDTuning | None = None,
 ) -> CHDFile:
     if not header.has_parent:
-        return CHDFile(file.file)
+        return CHDFile(file.file, tuning=tuning)
 
     ancestors = ancestors | {file.path}
     skip = file.node.skip_container_formats
@@ -105,7 +112,7 @@ def _load_chd(
                 raise CHDParentError(f'CHD parent {parent_path} does not match {file.path}')
             if parent.path in ancestors:
                 raise CHDParentError(f'CHD parent chain is cyclic at {parent.path}')
-            chd = CHDFile(file.file, parent=_load_chd(parent, parent_header, ancestors))
+            chd = CHDFile(file.file, parent=_load_chd(parent, parent_header, ancestors, tuning=tuning), tuning=tuning)
             stack.pop_all()
             return chd
 
@@ -129,11 +136,11 @@ def _load_chd(
                 chain_error = CHDParentError(f'CHD parent chain is cyclic at {parent.path}')
                 continue
             try:
-                parent_chd = _load_chd(parent, parent_header, ancestors)
+                parent_chd = _load_chd(parent, parent_header, ancestors, tuning=tuning)
             except CHDParentError as exc:
                 chain_error = exc
                 continue
-            chd = CHDFile(file.file, parent=parent_chd)
+            chd = CHDFile(file.file, parent=parent_chd, tuning=tuning)
             stack.pop_all()
             return chd
 

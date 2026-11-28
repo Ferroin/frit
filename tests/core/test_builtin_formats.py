@@ -26,7 +26,7 @@ lazy from frit.core.dat.registry import DATABASE_REGISTRY
 lazy from frit.core.file.node import Archive
 lazy from frit.core.plugin import BUILTIN_MODULES, PLUGIN_API_VERSION, PLUGIN_MANAGER, FormatPlugin, FritPluginModule
 lazy from frit.core.registry import CONTAINER_REGISTRY, FORMAT_REGISTRY, PATCH_REGISTRY
-lazy from frit.core.rom.base import CompoundROMFormat
+lazy from frit.core.rom.base import ROM, CompoundROMFormat
 
 if TYPE_CHECKING:
     from typing import Any, Final
@@ -44,12 +44,20 @@ def _registry(kind: str) -> Any:
 
 def _snapshot(registry: Any) -> dict[str, Any]:
     '''Describe the contents of a registry in the form used by the snapshot.'''
-    return {
+    snapshot: dict[str, Any] = {
         'formats': sorted(registry.formats),
         'compound': {k: [f.META.id for f in v.formats] for k, v in registry.compound.items()},
         'aliases': [[a, i] for a, i in sorted(registry.aliases.items())],
         'extensions': {k: sorted(f.META.id for f in v) for k, v in registry.extensions.items()},
     }
+    tuning = {
+        fmt.META.id: {'chd': {'hash_window_bytes': chd.hash_window_bytes, 'hunks_per_thread': chd.hunks_per_thread}}
+        for fmt in registry.formats.values()
+        if issubclass(fmt, ROM) and (chd := fmt.META.tuning.chd) is not None
+    }
+    if tuning:
+        snapshot['tuning'] = tuning
+    return snapshot
 
 
 def _without_unavailable(expected: dict[str, Any], registry: Any) -> dict[str, Any]:
@@ -58,6 +66,7 @@ def _without_unavailable(expected: dict[str, Any], registry: Any) -> dict[str, A
     if '7z-native' in registry.formats:
         missing.add('7z-py7zr')
     return {
+        **expected,
         'formats': [x for x in expected['formats'] if x not in missing],
         'compound': expected['compound'],
         'aliases': [x for x in expected['aliases'] if x[1] not in missing],

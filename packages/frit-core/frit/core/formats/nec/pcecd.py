@@ -31,7 +31,7 @@ lazy import hashlib
 lazy from pathlib import Path
 
 from .._platform import Platform
-from ...rom.base import CompoundROMFormat, ROMFile
+from ...rom.base import CompoundROMFormat, ROMFile, ROMTuning
 from ...rom.hash import DeferredHash
 from ...rom.optical.base import (
     CDUserData,
@@ -49,6 +49,7 @@ from ...rom.optical.base import (
     load_nrg,
     load_toc,
 )
+from ...rom.optical.chd.file import CHDTuning
 from ...rom.optical.convert import optical_converter
 from ...rom.optical.cue import CUETrackType
 from ...types.format import PRIORITY_MULTI_FILE
@@ -585,6 +586,7 @@ class CDROM2CHD(
     ),
     ra_hash=RACDROM2Hash,
     lr_crc=LibRetroSerial,
+    tuning=ROMTuning(chd=CHDTuning(hash_window_bytes=4 * 1024 * 1024, hunks_per_thread=64)),
     converter=optical_converter('chd-cd', 'nec-pc-engine-cd', 'nrg', 'ccd', 'cue', 'toc', 'mds', plugin_id='nec_pcecd'),
 ):
     '''CD-ROM² disc images in MAME CHD format, loaded as described for frit.core.rom.optical.base.load_chd().'''
@@ -592,7 +594,7 @@ class CDROM2CHD(
 
     @classmethod
     def _load(cls: type[CDROM2CHD], file: FileObjectInfo) -> DiscSource:
-        return load_chd(file)
+        return load_chd(file, tuning=cls.META.tuning.chd)
 
 
 CD_ROM2: Final = CompoundROMFormat(

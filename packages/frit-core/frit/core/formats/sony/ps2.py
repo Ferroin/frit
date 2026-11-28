@@ -24,7 +24,7 @@ lazy import hashlib
 lazy from pathlib import Path
 
 from .._platform import Platform
-from ...rom.base import CompoundROMFormat, ROMFile, ROMFSFile, ROMMedia
+from ...rom.base import CompoundROMFormat, ROMFile, ROMFSFile, ROMMedia, ROMTuning
 from ...rom.executable.elf import ELF_MAGIC
 from ...rom.flat import FlatROM
 from ...rom.hash import DeferredHash, LibRetroCRC, RANotSupported
@@ -51,6 +51,7 @@ from ...rom.optical.base import (
     load_raw_cd,
     load_toc,
 )
+from ...rom.optical.chd.file import CHDTuning
 from ...rom.optical.convert import optical_converter
 from ...rom.optical.cue import CUETrack, CUETrackType
 from ...struct import FieldType
@@ -662,6 +663,7 @@ class PlayStation2CHD(
     ),
     ra_hash=RAPlayStation2Hash,
     lr_crc=LibRetroSerial,
+    tuning=ROMTuning(chd=CHDTuning(hash_window_bytes=4 * 1024 * 1024, hunks_per_thread=128)),
     converter=optical_converter(
         'chd-dvd', 'sony-playstation-2', 'nrg', 'ccd', 'chd-cd', 'cso', 'cue', 'toc', 'iso', 'mds', 'zso', plugin_id='sony_ps2',
     ),
@@ -673,7 +675,7 @@ class PlayStation2CHD(
 
     @classmethod
     def _load(cls: type[PlayStation2CHD], file: FileObjectInfo) -> DiscSource:
-        view = open_chd_file(file)
+        view = open_chd_file(file, tuning=cls.META.tuning.chd)
 
         if not isinstance(view, CHDDVD):
             raise ValueError('CHD is not a DVD-style PlayStation 2 image')

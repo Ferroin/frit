@@ -30,6 +30,7 @@ lazy from ..util import has_extension, stream_lock
 
 if TYPE_CHECKING:
     from .hash import ContainerHash, RecordedDigest
+    from .optical.chd.file import CHDTuning
     from ..file.patch import Patch
     from ..types.file import ROBinary
 
@@ -56,6 +57,15 @@ class ROMMedia(StrEnum):
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
+class ROMTuning:
+    '''Optional performance settings declared as `tuning` on a ROM format.
+
+       A CHD-backed format can pass `cls.META.tuning.chd` to its CHD loader
+       to override the CHDTuning used for reads and logical hashing.'''
+    chd: CHDTuning | None = None
+
+
+@dataclass(kw_only=True, frozen=True, slots=True)
 class _ROMMeta(_FormatMeta):
     platform: str
     media: tuple[str, ...]
@@ -65,6 +75,7 @@ class _ROMMeta(_FormatMeta):
     converter: ROMConverter | None = dc_field(default_factory=ROMConverter)
     multi_file: bool = False
     multi_image: bool = False
+    tuning: ROMTuning = ROMTuning()
 
     @property
     def info(self: Self) -> InfoDict:
@@ -551,6 +562,7 @@ class ROM(
         converter: ROMConverter | None = None,
         multi_file: bool = False,
         multi_image: bool = False,
+        tuning: ROMTuning = ROMTuning(),
         **kwargs: Any,
     ) -> None:
         if not base:
@@ -576,6 +588,7 @@ class ROM(
             converter=converter,
             multi_file=multi_file,
             multi_image=multi_image,
+            tuning=tuning,
             **kwargs,
         )
 

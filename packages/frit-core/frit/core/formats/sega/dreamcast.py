@@ -30,7 +30,7 @@ lazy import hashlib
 lazy from pathlib import Path
 
 from .._platform import Platform
-from ...rom.base import CompoundROMFormat, ROMFile
+from ...rom.base import CompoundROMFormat, ROMFile, ROMTuning
 from ...rom.hash import DeferredHash
 from ...rom.optical.base import (
     CD_USER_DATA_SIZE,
@@ -54,6 +54,7 @@ from ...rom.optical.base import (
     load_nrg,
     load_toc,
 )
+from ...rom.optical.chd.file import CHDTuning
 from ...rom.optical.convert import optical_converter
 from ...rom.optical.cue import HIGH_DENSITY_LBA, CUETrackType
 from ...types.format import PRIORITY_MEDIA, PRIORITY_MULTI_FILE, PRIORITY_STEP
@@ -795,6 +796,7 @@ class DreamcastCHD(
     ),
     ra_hash=RADreamcastHash,
     lr_crc=LibRetroDreamcastSerial,
+    tuning=ROMTuning(chd=CHDTuning(hash_window_bytes=32 * 1024 * 1024, hunks_per_thread=32)),
     converter=optical_converter('chd-cd', 'sega-dreamcast', 'cdi', 'cue', 'toc', 'gdi', plugin_id='sega_dreamcast'),
 ):
     '''Dreamcast disc images in MAME CHD format, loaded as GD-ROMs as described for frit.core.rom.optical.base.load_chd().'''
@@ -802,7 +804,7 @@ class DreamcastCHD(
 
     @classmethod
     def _load(cls: type[DreamcastCHD], file: FileObjectInfo) -> DiscSource:
-        return load_chd(file, gd_rom=True)
+        return load_chd(file, gd_rom=True, tuning=cls.META.tuning.chd)
 
 
 class DreamcastCDI(

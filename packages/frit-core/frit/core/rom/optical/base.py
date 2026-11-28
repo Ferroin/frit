@@ -40,7 +40,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
     from threading import RLock
 
-    from .chd.file import CHDFile
+    from .chd.file import CHDFile, CHDTuning
     from ...file import FileObjectInfo
     from ...types.file import ROBinary
     from ...types.info import InfoDict
@@ -1215,10 +1215,11 @@ def load_cdi(file: FileObjectInfo, *, gd_rom: bool = False) -> DiscSource:
     )
 
 
-def load_chd(file: FileObjectInfo, *, gd_rom: bool = False) -> DiscSource:
+def load_chd(file: FileObjectInfo, *, gd_rom: bool = False, tuning: CHDTuning | None = None) -> DiscSource:
     '''Load the tracks of a CD image in MAME CHD format, as created by `chdman createcd`, or of a GD-ROM image if `gd_rom`.
 
        The files of the source are the track data as `chdman extractcd` would write it, with one BIN file per track.
+       Pass `tuning` to override the CHDTuning used by the underlying readers.
 
        Raises ValueError, KeyError, NotImplementedError, OSError, or a FRITException if the file is not a CHD file
        containing a CD, or a GD-ROM if `gd_rom`.'''
@@ -1226,7 +1227,7 @@ def load_chd(file: FileObjectInfo, *, gd_rom: bool = False) -> DiscSource:
     if file.file.read(len(CHD_MAGIC)) != CHD_MAGIC:
         raise ValueError('File is not a CHD file')
 
-    view = open_chd_file(file)
+    view = open_chd_file(file, tuning=tuning)
 
     if not isinstance(view, CHDCD) or view.gd_rom is not gd_rom:
         raise ValueError(f'CHD file does not contain a {"GD-ROM" if gd_rom else "CD"}')

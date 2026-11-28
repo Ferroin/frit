@@ -46,6 +46,22 @@ Several formats can match equally well at the same priority, and their relative 
 Choose a format's `priority` from the `PRIORITY_*` constants in `frit.core.types.format`, following the tiers described
 in [Format priorities](user/CONFIG.md#format-priorities).
 
+## ROM format tuning
+
+ROM format classes can declare a `tuning` metadata key with a `frit.core.rom.base.ROMTuning` value. For a
+CHD-backed format, pass `cls.META.tuning.chd` as `tuning` to the CHD loader used by the format, such as
+`frit.core.rom.optical.base.load_chd()` or `frit.core.rom.optical.chd.content.open_chd_file()`.
+
+For example, a class can declare:
+
+```python
+tuning=ROMTuning(chd=CHDTuning(hash_window_bytes=4 * 1024 * 1024, hunks_per_thread=128)),
+```
+
+`CHDTuning` is defined in `frit.core.rom.optical.chd.file`. Python callers can also pass it directly
+to `CHDFile()` or `open_chd()` to tune an individual reader. The defaults are a 32 MiB hash window
+and 64 compressed hunks per decode thread. See `CHDTuning` for the effective window and thread limits.
+
 ## DAT formats
 
 DAT format classes subclass `frit.core.dat.base.FileDatabase`, whose docstrings describe the methods to implement. A format

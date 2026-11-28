@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 lazy import hashlib
 lazy import zipfile
 
+lazy from dataclasses import replace
 lazy from io import BytesIO
 
 import pytest
@@ -20,12 +21,13 @@ lazy from frit.core.file import open_file
 lazy from frit.core.formats.fallback.disc import GenericCHD, GenericCUE
 lazy from frit.core.formats.media.cd import AudioCDCHD
 lazy from frit.core.rom import hash as hash_module
+lazy from frit.core.rom.base import ROMTuning
 lazy from frit.core.rom.hash import select_hashes
 lazy from frit.core.rom.optical.chd import cd as chd_cd_module, file as chd_file_module
 lazy from frit.core.rom.optical.chd.cd import CHDCD
 lazy from frit.core.rom.optical.chd.content import CHDParentError, open_chd, open_chd_file
 lazy from frit.core.rom.optical.chd.dvd import CHDDVD, write_dvd_chd
-lazy from frit.core.rom.optical.chd.file import CHDFile, MetadataEntry, write_chd
+lazy from frit.core.rom.optical.chd.file import CHDFile, CHDTuning, MetadataEntry, write_chd
 lazy from frit.core.threads import get_max_threads, set_max_threads
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 
@@ -209,7 +211,6 @@ def test_cd_hashes_share_logical_windows(
         write_chd(output, BytesIO(raw), logical_bytes=len(raw), hunk_bytes=hunk_size, unit_bytes=frame_size,
                   codecs=('zlib',), metadata=metadata)
 
-    hashes = GenericCHD(path).hashes
     reads = []
     read_range = CHDFile._read_range
     submit = chd_file_module.ThreadPoolExecutor.submit
@@ -230,7 +231,9 @@ def test_cd_hashes_share_logical_windows(
         return extract_frames(data, frame_size=frame_size, offset=offset, size=size)
 
     monkeypatch.setattr(CHDFile, '_read_range', record)
-    monkeypatch.setattr(chd_file_module, '_HASH_WINDOW_BYTES', hunk_size)
+    tuning = ROMTuning(chd=CHDTuning(hash_window_bytes=hunk_size))
+    monkeypatch.setattr(GenericCHD, 'META', replace(GenericCHD.META, tuning=tuning))
+    hashes = GenericCHD(path).hashes
     monkeypatch.setattr(chd_file_module.ThreadPoolExecutor, 'submit', record_submit)
     monkeypatch.setattr(chd_cd_module, 'extract_frames', record_extraction)
     first = b''.join(bytes((255 - i, i)) * 1176 for i in range(3))

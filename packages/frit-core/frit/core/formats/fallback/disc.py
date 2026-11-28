@@ -291,7 +291,7 @@ class GenericCHD(
         try:
             # The opened file backs the parts of the ROM, so it is not closed here.
             opened = open_file(path, skip_container_formats=skip_container_formats)
-            self.__view = open_chd_file(opened)
+            self.__view = open_chd_file(opened, tuning=self.META.tuning.chd)
         except _ERRORS as exc:
             raise InvalidFormat(f'{path} is not a CHD disc image: {exc}') from exc
 

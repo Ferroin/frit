@@ -3689,6 +3689,26 @@
    "wasm4-wasm4",
    "watara-supervision",
    "welback-megaduck"
-  ]
+  ],
+  "tuning": {
+   "nec-pc-engine-cd-chd": {
+    "chd": {
+     "hash_window_bytes": 4194304,
+     "hunks_per_thread": 64
+    }
+   },
+   "sega-dreamcast-chd": {
+    "chd": {
+     "hash_window_bytes": 33554432,
+     "hunks_per_thread": 32
+    }
+   },
+   "sony-playstation-2-chd": {
+    "chd": {
+     "hash_window_bytes": 4194304,
+     "hunks_per_thread": 128
+    }
+   }
+  }
  }
 }
