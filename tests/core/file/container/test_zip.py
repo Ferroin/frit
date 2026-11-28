@@ -3,18 +3,21 @@
 
 '''Regression tests for archive-to-archive copying.'''
 
+from struct import pack, pack_into, unpack_from
 from typing import TYPE_CHECKING, cast
+lazy import zipfile
 lazy import zlib
 
-lazy from struct import pack, pack_into, unpack_from
 lazy from zipfile import BadZipFile, ZipFile
 
 import pytest
 
-from tests.helpers import requires_native
-lazy from frit.core.file.container.zip import Zip
+from tests.helpers import executable_stub, requires_native
+lazy from frit.core.file.container.zip import Zip, ZipSFX, _zip_start
 lazy from frit.core.file.node import File, get_node
+lazy from frit.core.registry import CONTAINER_REGISTRY
 lazy from frit.core.rom.hash import RecordedDigest
+lazy from frit.core.types.format import FormatMatch
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -307,3 +310,91 @@ def test_numbered_zip(tmp_path: Path) -> None:
     assert isinstance(node, Zip)
     with node.open_member('second.bin') as source:
         assert source.read() == b'second'
+
+
+def _local_header(name: bytes, extra: bytes = b'', *, extra_size: int | None = None) -> bytes:
+    '''Build a local file header as described in section 4.3.7 of the PKWARE APPNOTE.'''
+    size = len(extra) if extra_size is None else extra_size
+    return pack('<4sHHHHHIIIHH', b'PK\x03\x04', 20, 0, 0, 0, 0, 0, 0, 0, len(name), size) + name + extra
+
+
+@pytest.mark.parametrize(('data', 'expected'), (
+    pytest.param(_local_header(b'a.bin'), True, id='local'),
+    pytest.param(b'PK\x07\x08' + _local_header(b'a.bin'), True, id='spanned'),
+    pytest.param(b'PK00' + _local_header(b'a.bin'), True, id='unspanned'),
+    pytest.param(_local_header(b'a.bin')[:0x1D], False, id='local-truncated'),
+    pytest.param(b'PK\x03\x04' + bytes(0x1A), False, id='local-zeros'),
+    pytest.param(_local_header(b'a.bin\0\0'), True, id='name-padded'),
+    pytest.param(_local_header(b'a\0b'), False, id='name-after-nul'),
+    pytest.param(_local_header(b'a.bin')[:-1], False, id='name-truncated'),
+    pytest.param(_local_header(b'a', pack('<HH', 1, 2) + b'xy'), True, id='extra'),
+    pytest.param(_local_header(b'a', b'xy'), True, id='extra-short'),
+    pytest.param(_local_header(b'a', pack('<HH', 1, 2), extra_size=6), False, id='extra-truncated'),
+    pytest.param(_local_header(b'a', pack('<H', 1), extra_size=6), False, id='extra-header-truncated'),
+    pytest.param(_local_header(b'a', pack('<HH', 1, 8) + b'xy'), True, id='extra-oversized'),
+    pytest.param(_local_header(b'', pack('<HH', 1, 8) + b'xy'), False, id='extra-oversized-unnamed'),
+    pytest.param(_local_header(b'a' * 0x201, pack('<HH', 1, 8) + b'xy'), False, id='extra-oversized-long-name'),
+    pytest.param(b'PK\x05\x06' + bytes(0x12), True, id='empty'),
+    pytest.param(b'PK\x05\x06' + bytes(0x11), False, id='empty-truncated'),
+    pytest.param(b'PK\x05\x06' + pack('<4H2IH', 0, 0, 1, 1, 0x2E, 0, 0), False, id='not-empty'),
+    pytest.param(pack('<4sQ', b'PK\x06\x06', 0x2C) + bytes(0x2C), True, id='empty-zip64'),
+    pytest.param(pack('<4sQ', b'PK\x06\x06', 0x2C) + bytes(0x2B), False, id='empty-zip64-truncated'),
+    pytest.param(pack('<4sQ', b'PK\x06\x06', 0x2B) + bytes(0x2C), False, id='zip64-record-size'),
+    pytest.param(pack('<4sQ', b'PK\x06\x06', 0x2C + (1 << 20) + 1) + bytes(0x2C), False, id='zip64-record-too-large'),
+    pytest.param(pack('<4sQ4xIIQ', b'PK\x06\x06', 0x2C, 0, 0, 1) + bytes(0x18), False, id='zip64-not-empty'),
+    pytest.param(b'PK\x01\x02' + bytes(0x2A), False, id='central-directory'),
+))
+def test_zip_start(data: bytes, expected: bool) -> None:
+    '''The start of a ZIP archive MUST be recognized as IsArc_Zip() in the 7-Zip ZIP handler does.'''
+    assert _zip_start(memoryview(data)) is expected
+
+
+@pytest.mark.parametrize('kind', ('dos', 'pe', 'elf64'))
+@pytest.mark.parametrize('zip64', (False, True))
+def test_sfx(kind: str, zip64: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Self-extracting ZIP and ZIP64 archives MUST be detected and read after any valid executable stub.'''
+    archive = tmp_path / 'archive.zip'
+
+    if zip64:
+        # Writing more members than the limit records the counts in a ZIP64 end of central directory record.
+        monkeypatch.setattr(zipfile, 'ZIP_FILECOUNT_LIMIT', 1)
+
+    with ZipFile(archive, 'w') as source:
+        source.writestr('a.txt', b'first')
+        source.writestr('sub/b.bin', b'second' * 0x100)
+
+    data = archive.read_bytes()
+    assert (b'PK\x06\x06' in data) is zip64
+    path = tmp_path / 'setup.exe'
+    path.write_bytes(executable_stub(kind) + data)
+    assert CONTAINER_REGISTRY.detect_format(path) == [(ZipSFX, FormatMatch.FULL_MATCH)]
+    assert ZipSFX.file_match(archive, ignore_extensions=True) is FormatMatch.NO_MATCH
+    assert not ZipSFX.META.writable
+    node = get_node(path)
+    assert isinstance(node, ZipSFX)
+    assert node.members == ('a.txt', 'sub/b.bin')
+
+    with node.open_member('sub/b.bin') as member:
+        assert member.read() == b'second' * 0x100
+
+    assert node.member_digests('a.txt') == {'crc32': RecordedDigest(type='crc32', value=f'{zlib.crc32(b"first"):08x}')}
+
+
+def test_sfx_without_archive(tmp_path: Path) -> None:
+    '''Executables MUST NOT be detected as self-extracting ZIP archives without a ZIP archive start or central directory.'''
+    path = tmp_path / 'setup.exe'
+    # A central directory signature in the stub is not the start of an archive.
+    path.write_bytes(executable_stub() + b'PK\x01\x02' + bytes(0x40))
+    assert ZipSFX.file_match(path) is FormatMatch.NO_MATCH
+    # A local header without a central directory is not an archive zipfile can read.
+    path.write_bytes(executable_stub() + _local_header(b'a.bin'))
+    assert ZipSFX.file_match(path) is FormatMatch.NO_MATCH
+    assert not ZipSFX.check_structure(tmp_path / 'missing.exe')
+
+
+def test_sfx_unreadable(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Read errors while looking for the archive MUST mean that the file does not match.'''
+    path = tmp_path / 'setup.exe'
+    path.write_bytes(executable_stub())
+    monkeypatch.setattr('frit.core.file.container.zip.find_archive', lambda *args: (_ for _ in ()).throw(OSError('failed')))
+    assert not ZipSFX.check_structure(path)

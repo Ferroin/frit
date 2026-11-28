@@ -4,12 +4,23 @@ This format is provided by the `zip` plugin in the `frit.core.file.container` [p
 
 ## ZIP / ZIP64
 
-- **Detect Support**: Conditional
-- **Read Support**: Conditional
+- **Detect Support**: Yes
+- **Read Support**: Yes
 - **Write Support**: Conditional
-- **Conditions**: Self-extracting archives are not supported. Writing TorrentZip and RVZSTD archives requires the
-  optional `frit.native.zip` package; without it, only regular ZIP archives can be written.
+- **Conditions**: Writing TorrentZip and RVZSTD archives requires the optional `frit.native.zip` package; without it,
+  only regular ZIP archives can be written.
 - **Multi-volume archives**: Open the final `.zip` with `.z01`, `.z02`, … beside it. For numbered byte
   splits, open `.zip.001` and keep the remaining parts beside it.
 - **File Extensions**: `.zip`, `.zip.001`
 - **Format ID**: `zip`
+
+## Self-extracting ZIP / ZIP64
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Detection**: The file must start with a header that appears to be a valid DOS, Windows (PE, NE, LE, or LX), ELF, or
+  Mach-O executable, whatever program the stub is. As in 7-Zip, the first local file header, or the end record of an
+  empty archive, must start within the first 8 MiB. Members are then listed from the central directory.
+- **File Extensions**: `.exe`
+- **Format ID**: `zip-sfx`

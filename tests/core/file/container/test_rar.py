@@ -18,6 +18,7 @@ lazy from unittest.mock import Mock
 import pytest
 lazy import rarfile
 
+from tests.helpers import executable_stub
 lazy from frit.core.types.format import FormatMatch
 
 if TYPE_CHECKING:
@@ -59,7 +60,7 @@ def test_backend_registration(monkeypatch: pytest.MonkeyPatch) -> None:
     '''The RAR format MUST be defined without importing rarfile or looking for tools.'''
     monkeypatch.setitem(sys.modules, 'rarfile', None)
     module = load_backend(monkeypatch)
-    assert module.FORMATS == (module.RAR,)
+    assert module.FORMATS == (module.RAR, module.RARSFX)
     assert not hasattr(module, 'RarsRAR')
 
 
@@ -216,3 +217,74 @@ def test_split_rar(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         RarsRAR(paths[0])
     with pytest.raises(rarfile.BadRarFile, match='Cannot open next volume'):
         fallback.RAR(paths[0])
+
+
+def _rar(tmp_path: Path) -> bytes:
+    '''Build a RAR archive with stored members, which rarfile can read without an external tool.'''
+    import rars
+
+    builder = rars.RarBuilder(level=0)
+    builder.add_directory('empty')
+    builder.add_bytes(b'contents', 'nested/member.txt')
+    path = tmp_path / 'payload.rar'
+    builder.write(path)
+    return path.read_bytes()
+
+
+@pytest.mark.parametrize('kind', ('dos', 'pe', 'elf64'))
+def test_rars_sfx(kind: str, tmp_path: Path) -> None:
+    '''Self-extracting RAR archives MUST be detected and read by rars after any valid executable stub.'''
+    from frit.core.file.container.rar import RarsRARSFX
+    from frit.core.file.node import get_node
+    from frit.core.registry import CONTAINER_REGISTRY
+
+    path = tmp_path / 'setup.exe'
+    path.write_bytes(executable_stub(kind) + _rar(tmp_path))
+    assert CONTAINER_REGISTRY.detect_format(path, skip_formats=('rar-sfx',)) == [(RarsRARSFX, FormatMatch.FULL_MATCH)]
+    assert not RarsRARSFX.META.writable
+    archive = get_node(path, RarsRARSFX)
+    assert set(archive.members) == {'empty/', 'nested/member.txt'}
+    with archive.open_member('nested/member.txt') as member:
+        assert member.read() == b'contents'
+    assert RarsRARSFX.file_match(tmp_path / 'payload.rar', ignore_extensions=True) is FormatMatch.NO_MATCH
+
+
+def test_rars_sfx_signature_only(tmp_path: Path) -> None:
+    '''Executables that only contain a RAR signature, such as RAR tools, MUST NOT match.'''
+    from frit.core.file.container.rar import RarsRARSFX
+
+    path = tmp_path / 'unrar.exe'
+    for data in (b'', RAR5 + b'not a RAR archive', RAR4 + bytes(0x40)):
+        path.write_bytes(executable_stub() + data)
+        assert RarsRARSFX.file_match(path) is FormatMatch.NO_MATCH
+    assert not RarsRARSFX.check_structure(tmp_path / 'missing.exe')
+
+
+@pytest.mark.parametrize('tools', (False, True))
+def test_rarfile_sfx(tools: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Self-extracting RAR archives MUST only be detected through rarfile when tools to read them are available.'''
+    path = tmp_path / 'setup.exe'
+    path.write_bytes(executable_stub() + _rar(tmp_path))
+    module = load_backend(monkeypatch)
+    set_tools(monkeypatch, tools=tools)
+    assert module.RARSFX.file_match(path) is (FormatMatch.FULL_MATCH if tools else FormatMatch.NO_MATCH)
+    other = tmp_path / 'other.exe'
+    other.write_bytes(executable_stub())
+    assert module.RARSFX.file_match(other) is FormatMatch.NO_MATCH
+    assert not module.RARSFX.META.writable
+
+    if tools:
+        archive = module.RARSFX(path)
+        assert set(archive.members) == {'empty/', 'nested/member.txt'}
+        with archive.open_member('nested/member.txt') as member:
+            assert member.read() == b'contents'
+
+
+def test_rarfile_sfx_unreadable(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Read errors while looking for the signature MUST mean that the file does not match.'''
+    module = load_backend(monkeypatch)
+    set_tools(monkeypatch, tools=True)
+    monkeypatch.setattr(rarfile, 'is_rarfile_sfx', Mock(side_effect=OSError('failed')))
+    path = tmp_path / 'setup.exe'
+    path.write_bytes(executable_stub())
+    assert not module.RARSFX.check_structure(path)

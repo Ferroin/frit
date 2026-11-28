@@ -16,16 +16,21 @@
    The deterministic types are only supported when the optional
    frit.native.zip package is installed. Without it, they are rejected
    as invalid flag values, and `zip` is the default instead. See
-   frit.core.file.container._torrentzip for their details.'''
+   frit.core.file.container._torrentzip for their details.
 
+   Self-extracting ZIP archives are read by the read-only ZipSFX class.'''
+
+import struct
 import zipfile
 
 from typing import TYPE_CHECKING, ClassVar, Final, Self, cast
 lazy from functools import partial
 lazy from threading import RLock
 
-from ..node import CreateFlag, WritableArchive
+from ._sfx import SFXArchive
+from ..node import Archive, CreateFlag, WritableArchive
 from ...types.format import PRIORITY_DIRECTORY
+lazy from ._sfx import find_archive
 lazy from ._torrentzip import RVZSTD, TORRENTZIP, TorrentZipWriter, available as deterministic_available, has_torrentzip_comment
 lazy from ._volumes import VolumeFile
 lazy from ._zip_volumes import open_volumes, rebase_members
@@ -74,28 +79,8 @@ class _LockedZipFile(zipfile.ZipFile):
                 fp.close()
 
 
-class Zip(
-    WritableArchive,
-    name='ZIP archive',
-    id='zip',
-    file_extensions=frozenset({
-        '.zip',
-        '.zip.001',
-    }),
-    priority=PRIORITY_DIRECTORY,
-    create_flags=frozendict({
-        'type': CreateFlag(
-            type=str,
-            default='torrentzip',
-            choices=('torrentzip', 'rvzstd', 'zip'),
-            doc=(
-                'The type of ZIP archive to write: torrentzip (TorrentZip), rvzstd (RVZSTD), or zip (a regular ZIP archive). '
-                'torrentzip and rvzstd require frit-native-zip, without which the default is zip.'
-            ),
-        ),
-    }),
-):
-    '''Container class for handling of ZIP archive files.'''
+class _ZipReader(Archive, base=True):
+    '''Read ZIP archives with Python’s zipfile module.'''
     __slots__ = (
         '__members',
     )
@@ -186,6 +171,30 @@ class Zip(
         value = comment[len(variant.comment_prefix):].decode('ascii', errors='replace').lower()
         return {'central_directory_crc32': ContainerHash(type='crc32', value=value, valid=valid)}
 
+class Zip(
+    _ZipReader, WritableArchive,
+    name='ZIP archive',
+    id='zip',
+    file_extensions=frozenset({
+        '.zip',
+        '.zip.001',
+    }),
+    priority=PRIORITY_DIRECTORY,
+    create_flags=frozendict({
+        'type': CreateFlag(
+            type=str,
+            default='torrentzip',
+            choices=('torrentzip', 'rvzstd', 'zip'),
+            doc=(
+                'The type of ZIP archive to write: torrentzip (TorrentZip), rvzstd (RVZSTD), or zip (a regular ZIP archive). '
+                'torrentzip and rvzstd require frit-native-zip, without which the default is zip.'
+            ),
+        ),
+    }),
+):
+    '''Container class for handling of ZIP archive files.'''
+    __slots__ = ()
+
     @classmethod
     def check_flags(cls: type[Zip], flags: Mapping[str, CreateFlagValue]) -> frozendict[str, CreateFlagValue]:
         '''Validate creation flags, rejecting the deterministic types when frit.native.zip is not installed.
@@ -247,7 +256,92 @@ class Zip(
             return False
 
 
+#: The signatures that can precede the first record of a ZIP archive, for archives that were or could have been split.
+_SPAN_MARKERS: Final = (b'PK\x07\x08', b'PK00')
+_ECD64: Final = struct.Struct('<4sQHHIIQQQQ')
+
+
+def _zip_start(data: memoryview) -> bool:
+    '''Check whether a ZIP archive starts at the start of `data`, as the 7-Zip ZIP handler does in IsArc_Zip().
+
+       This accepts a local file header with a plausible name and extra
+       field, or the end of central directory record or ZIP64 end of
+       central directory record of an empty archive, each of which may be
+       preceded by a spanning marker. Data that ends before the check can
+       be completed is not accepted.'''
+    if bytes(data[:4]) in _SPAN_MARKERS:
+        data = data[4:]
+
+    match bytes(data[:4]):
+        case b'PK\x06\x06':
+            if len(data) < _ECD64.size:
+                return False
+
+            _, record_size, _, _, *fields = _ECD64.unpack_from(data)
+            return 0x2C <= record_size <= 0x2C + (1 << 20) and not any(fields)
+        case b'PK\x05\x06':
+            return len(data) >= 0x16 and not any(struct.unpack_from('<4H2I', data, 4))
+        case b'PK\x03\x04' if len(data) >= 0x1E and any(data[4:0x1E]):
+            pass
+        case _:
+            return False
+
+    name_size, extra_size = struct.unpack_from('<HH', data, 0x1A)
+    offset = 0x1E + name_size
+    name = bytes(data[0x1E:offset])
+
+    # Names padded with NUL characters are accepted, but not names with other data after a NUL character.
+    if len(name) < name_size or name.rstrip(b'\0').count(0):
+        return False
+
+    while extra_size:
+        if extra_size < 4:
+            return True
+
+        if len(data) < offset + 4:
+            return False
+
+        field_size = int.from_bytes(data[offset + 2:offset + 4], 'little')
+        offset += 4
+        extra_size -= 4
+
+        if field_size > extra_size:
+            return bool(0 < name_size <= 0x200 and extra_size <= 0x200)
+
+        if len(data) < offset + field_size:
+            return False
+
+        offset += field_size
+        extra_size -= field_size
+
+    return True
+
+
+class ZipSFX(
+    SFXArchive, _ZipReader,
+    name='self-extracting ZIP archive',
+    id='zip-sfx',
+    file_extensions=frozenset({'.exe'}),
+    priority=PRIORITY_DIRECTORY,
+):
+    '''Read-only container class for self-extracting ZIP archives.
+
+       The file must start with a valid executable header, as described in
+       frit.core.file.container._sfx. As in 7-Zip, the start of the ZIP
+       archive must be found within the first 8 MiB of the file, after
+       which the archive is read through its central directory.'''
+    __slots__ = ()
+
+    @classmethod
+    def _archive_match(cls: type[ZipSFX], path: Path) -> bool:
+        try:
+            return next(find_archive(path, b'PK', _zip_start), None) is not None and zipfile.is_zipfile(path)
+        except OSError:
+            return False
+
+
 #: The formats provided by this module.
 FORMATS: Final = (
     Zip,
+    ZipSFX,
 )

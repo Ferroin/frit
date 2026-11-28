@@ -4,6 +4,7 @@
 '''Integration tests for the read-only ARJ, CAB, and XAR plugins.'''
 
 from importlib import import_module
+from struct import pack
 from typing import TYPE_CHECKING, Final
 lazy import bz2
 lazy import hashlib
@@ -13,11 +14,11 @@ lazy import zlib
 
 lazy from concurrent.futures import ThreadPoolExecutor
 lazy from io import BytesIO
-lazy from struct import pack
+lazy from unittest.mock import Mock
 
 import pytest
 
-from tests.helpers import requires_native
+from tests.helpers import executable_stub, requires_native
 lazy from frit.core.file.node import Archive, ArchiveMemberFile, WritableArchive, get_node
 lazy from frit.core.registry import CONTAINER_REGISTRY
 lazy from frit.core.rom.hash import RecordedDigest
@@ -190,7 +191,7 @@ def test_without_native() -> None:
         sys.executable, '-c',
         'import sys; sys.modules["frit.native.7z._seven_zip"] = None; '
         'from frit.core.registry import CONTAINER_REGISTRY; '
-        'assert {"arj", "microsoft-cab", "xar"}.isdisjoint(CONTAINER_REGISTRY.formats); '
+        'assert {"arj", "microsoft-cab", "microsoft-cab-sfx", "xar"}.isdisjoint(CONTAINER_REGISTRY.formats); '
         'assert "7z-py7zr" in CONTAINER_REGISTRY.formats',
     ), capture_output=True, text=True, check=False, timeout=15)
     assert result.returncode == 0, result.stderr
@@ -278,3 +279,85 @@ def test_cab_volume_path_is_local(tmp_path: Path) -> None:
     assert not archive_type.check_structure(first)
     with pytest.raises(OSError, match='Invalid cabinet volume name'):
         archive_type(first)
+
+
+def _cab_header(offset: int, value: bytes) -> bytes:
+    '''Return the header of the cabinet from _cab() with the bytes at `offset` replaced.'''
+    header = bytearray(_cab()[:0x24])
+    header[offset:offset + len(value)] = value
+    return bytes(header)
+
+
+@pytest.mark.parametrize(('header', 'expected'), (
+    pytest.param(_cab_header(0, b'MSCF'), True, id='valid'),
+    pytest.param(_cab_header(0, b'MSCF')[:0x1F], False, id='truncated'),
+    pytest.param(_cab_header(0x0C, b'\1'), False, id='reserved'),
+    pytest.param(_cab_header(0x14, b'\1'), False, id='reserved-2'),
+    pytest.param(_cab_header(0x18, b'\4'), False, id='minor-version'),
+    pytest.param(_cab_header(0x19, b'\2'), False, id='major-version'),
+    pytest.param(_cab_header(0x1E, b'\x08'), False, id='flags'),
+    pytest.param(_cab_header(0x08, pack('<I', 0x23)), False, id='size'),
+    pytest.param(_cab_header(0x10, pack('<I', 0x10000)), False, id='files-offset'),
+))
+def test_cab_sfx_header(header: bytes, expected: bool) -> None:
+    '''Cabinet headers MUST be checked as CInArcInfo::Parse() in the 7-Zip CAB handler does.'''
+    from frit.core.file.container.cab import _cabinet_header
+
+    assert _cabinet_header(memoryview(header)) is expected
+
+
+@requires_native('7z')
+@pytest.mark.parametrize('kind', ('dos', 'pe', 'pe64'))
+def test_cab_sfx(kind: str, tmp_path: Path) -> None:
+    '''Self-extracting cabinets MUST be read from the first marker with a valid header at which a cabinet opens.'''
+    from frit.core.file.container.cab import CabinetSFX
+
+    path = tmp_path / 'setup.exe'
+    # One decoy marker has an invalid header, and the other a valid header that the cabinet does not follow.
+    path.write_bytes(executable_stub(kind) + _cab_header(0x18, b'\4') + _cab_header(0, b'MSCF') + _cab())
+    assert CONTAINER_REGISTRY.detect_format(path) == [(CabinetSFX, FormatMatch.FULL_MATCH)]
+    node = get_node(path)
+    assert type(node) is CabinetSFX
+    assert not isinstance(node, WritableArchive)
+    assert set(node.file_members) == {'first.bin', 'other/second.bin'}
+    assert node.read_member_prefixes(('first.bin',), 3) == {'first.bin': _FIRST[:3]}
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        futures = [executor.submit(_read, node, name) for name in ('other/second.bin', 'first.bin')]
+        assert [future.result() for future in futures] == [_SECOND, _FIRST]
+
+
+@requires_native('7z')
+def test_cab_sfx_spanned(tmp_path: Path) -> None:
+    '''A self-extracting cabinet MUST be able to continue in the next cabinet file.'''
+    from frit.core.file.container.cab import CabinetSFX
+
+    compressed = b'CK' + zlib.compress(_SECOND, wbits=-15)
+    path = tmp_path / 'setup.exe'
+    path.write_bytes(executable_stub() + _cab_volume(0, compressed[:8], 0, b'disk2.cab\0disk 2\0'))
+    (tmp_path / 'disk2.cab').write_bytes(_cab_volume(1, compressed[8:], len(_SECOND), b'disk1.cab\0disk 1\0'))
+    archive = get_node(path)
+    assert isinstance(archive, CabinetSFX)
+    assert _read(archive, 'split.bin') == _SECOND
+
+
+@requires_native('7z')
+def test_cab_sfx_no_cabinet(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Executables MUST NOT match without a cabinet that opens, nor cabinets without a stub.'''
+    import frit.core.file.container.cab as cab
+
+    path = tmp_path / 'setup.exe'
+    path.write_bytes(executable_stub() + _cab_header(0, b'MSCF'))
+    assert cab.CabinetSFX.file_match(path) is FormatMatch.NO_MATCH
+    with pytest.raises(OSError, match='No cabinet'):
+        cab.CabinetSFX(path)
+    plain = tmp_path / 'archive.cab'
+    plain.write_bytes(_cab())
+    assert cab.CabinetSFX.file_match(plain, ignore_extensions=True) is FormatMatch.NO_MATCH
+    assert not cab.CabinetSFX.check_structure(tmp_path / 'missing.exe')
+    monkeypatch.setattr(cab, 'archive_offset', Mock(side_effect=OSError('failed')))
+    assert not cab.CabinetSFX.check_structure(path)
+    monkeypatch.undo()
+    # Without the engine, no cabinet can be opened.
+    path.write_bytes(executable_stub() + _cab())
+    monkeypatch.setattr(cab, '_NATIVE', None)
+    assert cab._find_sfx(path) is None

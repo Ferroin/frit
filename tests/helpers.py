@@ -7,6 +7,7 @@ from contextlib import contextmanager
 from io import BytesIO
 from typing import TYPE_CHECKING, Final
 lazy from importlib import import_module
+lazy from struct import pack
 lazy from zipfile import ZipFile
 
 import pytest
@@ -290,6 +291,71 @@ def synthetic_supercard_header() -> bytes:
     data[0x00:0x04] = b'\x2e\x00\x00\xea'
     data[0xb0:0xb4] = b'\x44\x46\x96\x00'
     return bytes(data)
+
+
+def _dos_header(new_header: bool) -> bytearray:
+    '''Build a 512-byte DOS MZ executable whose header spans 64 bytes.
+
+       With `new_header`, the relocation table offset and the new executable header offset are both 0x40.'''
+    data = bytearray(0x200)
+    # e_magic, e_cblp, e_cp, e_crlc, e_cparhdr, e_minalloc, e_maxalloc, e_ss, e_sp, e_csum, e_ip, e_cs, e_lfarlc
+    data[:0x1A] = pack('<2s12H', b'MZ', 0, 1, 0, 4, 0, 0xFFFF, 0, 0xB8, 0, 0, 0, 0x40 if new_header else 0x1C)
+    data[0x3C:0x40] = pack('<I', 0x40 if new_header else 0)
+    return data
+
+
+def executable_stub(kind: str = 'pe') -> bytes:
+    '''Build the executable header of a self-extracting archive stub of the given `kind`.
+
+       The kinds are `dos` (a DOS MZ executable), `pe` and `pe64` (PE32 and
+       PE32+ images), `ne` (a 16-bit Windows executable), `elf32` (a
+       big-endian ELF32 executable), `elf64` (a little-endian ELF64 shared
+       object), `macho` (a 64-bit Mach-O executable), and `fat` (a universal
+       binary holding it). Only the headers are valid; the code is filler.
+
+       The layouts follow the DOS EXE header in Ralf Brown's Interrupt List
+       (INT 21/AH=4Bh), the Microsoft PE Format specification, the System V
+       ABI for ELF, and Apple's <mach-o/loader.h> and <mach-o/fat.h>.
+       https://learn.microsoft.com/en-us/windows/win32/debug/pe-format
+       https://refspecs.linuxfoundation.org/elf/gabi4+/ch4.eheader.html
+       https://github.com/apple-oss-distributions/xnu/blob/main/EXTERNAL_HEADERS/mach-o/loader.h'''
+    match kind:
+        case 'dos':
+            return bytes(_dos_header(False))
+        case 'pe' | 'pe64':
+            data = _dos_header(True)
+            wide = kind == 'pe64'
+            optional = bytearray(0xF0 if wide else 0xE0)
+            optional[:2] = pack('<H', 0x20B if wide else 0x10B)
+            # Signature, Machine, NumberOfSections, TimeDateStamp, PointerToSymbolTable, NumberOfSymbols,
+            # SizeOfOptionalHeader, Characteristics
+            coff = pack('<4sHHIIIHH', b'PE\0\0', 0x8664 if wide else 0x14C, 1, 0, 0, 0, len(optional), 0x0102)
+            # Name, VirtualSize, VirtualAddress, SizeOfRawData, PointerToRawData
+            section = pack('<8sIIII16x', b'.text', 0x200, 0x1000, 0x200, 0x200)
+            header = coff + optional + section
+            data[0x40:0x40 + len(header)] = header
+            return bytes(data) + bytes(0x200)
+        case 'ne':
+            data = _dos_header(True)
+            data[0x40:0x42] = b'NE'
+            return bytes(data)
+        case 'elf32':
+            # e_ident, then e_type, e_machine, e_version, e_entry, e_phoff, e_shoff, e_flags, e_ehsize, e_phentsize,
+            # e_phnum, e_shentsize, e_shnum, e_shstrndx
+            header = b'\x7fELF\x01\x02\x01' + bytes(9) + pack('>HHIIIIIHHHHHH', 2, 8, 1, 0, 0x34, 0, 0, 0x34, 0x20, 1, 0, 0, 0)
+            return header + bytes(0x20)
+        case 'elf64':
+            header = b'\x7fELF\x02\x01\x01' + bytes(9) + pack('<HHIQQQIHHHHHH', 3, 0x3E, 1, 0, 0x40, 0, 0, 0x40, 0x38, 1, 0, 0, 0)
+            return header + bytes(0x38)
+        case 'macho':
+            # magic, cputype, cpusubtype, filetype, ncmds, sizeofcmds, flags, reserved, then one 16-byte load command.
+            return pack('<IiiIIIII', 0xFEEDFACF, 0x0100_0007, 3, 2, 1, 0x10, 0, 0) + pack('<II', 0x19, 0x10) + bytes(8)
+        case 'fat':
+            thin = executable_stub('macho')
+            # magic, nfat_arch, then cputype, cpusubtype, offset, size, align of each fat_arch.
+            return pack('>II', 0xCAFEBABE, 1) + pack('>iiIII', 0x0100_0007, 3, 0x1C, len(thin), 0) + thin
+        case _:
+            raise ValueError(kind)
 
 
 # Synthetic ROMs available through the `get_test_data` fixture, for formats with no bundled homebrew ROM.

@@ -9,18 +9,21 @@ lazy import zlib
 import pytest
 lazy import py7zr
 
-from tests.helpers import load_seven_zip_fallback, requires_native
+from tests.helpers import executable_stub, load_seven_zip_fallback, requires_native
 lazy import frit.core.file.container.seven_zip as seven_zip
 
 lazy from frit.core.file.node import ArchiveMemberDirectory, ArchiveMemberFile, get_node
 lazy from frit.core.file.tempfile import SpooledCompressedTempFile
 lazy from frit.core.rom.hash import RecordedDigest
+lazy from frit.core.types.format import FormatMatch
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
     from types import ModuleType
     from typing import Final
+
+    from frit.core.file.node import Archive
 
 MEMBERS: Final = (
     ('a.txt', b'AAAA'),
@@ -177,7 +180,7 @@ def test_io_adapter(fallback_seven_zip: ModuleType) -> None:
 def test_optional_native_backend_unavailable(fallback_seven_zip: ModuleType) -> None:
     assert fallback_seven_zip.SevenZip.META.id == '7z-py7zr'
     assert not hasattr(fallback_seven_zip, 'NativeSevenZip')
-    assert fallback_seven_zip.FORMATS == (fallback_seven_zip.SevenZip,)
+    assert fallback_seven_zip.FORMATS == (fallback_seven_zip.SevenZip, fallback_seven_zip._PySevenZipSFX)
 
 
 def test_structure_match(tmp_path: Path, fallback_seven_zip: ModuleType) -> None:
@@ -207,7 +210,7 @@ def test_native_backend_excludes_py7zr(tmp_path: Path) -> None:
     path = make_archive(tmp_path)
     assert isinstance(get_node(path), seven_zip.NativeSevenZip)
     assert seven_zip.SevenZip is seven_zip.NativeSevenZip
-    assert seven_zip.FORMATS == (seven_zip.NativeSevenZip,)
+    assert seven_zip.FORMATS == (seven_zip.NativeSevenZip, seven_zip.NativeSevenZipSFX)
     assert '7z-py7zr' not in CONTAINER_REGISTRY
     assert all(fmt is not seven_zip.NativeSevenZip for fmt, _ in CONTAINER_REGISTRY.detect_format(path, skip_formats=('7z-native',)))
     archive = seven_zip.NativeSevenZip(path)
@@ -292,3 +295,74 @@ def test_split_fallback(tmp_path: Path, fallback_seven_zip: ModuleType) -> None:
     assert archive.read_member_prefixes(('b.bin', 'a.txt'), 2) == {'b.bin': b'BB', 'a.txt': b'AA'}
     second.unlink()
     assert not fallback_seven_zip.SevenZip.check_structure(first)
+
+
+def make_sfx(tmp_path: Path, kind: str = 'pe') -> Path:
+    '''Create a self-extracting 7-Zip archive whose stub holds a signature header with a CRC that does not match.'''
+    archive = make_archive(tmp_path).read_bytes()
+    # The start header CRC covers the 20 bytes after it, as described in 7-Zip's DOC/7zFormat.txt.
+    decoy = archive[:0x08] + bytes(4) + archive[0x0C:0x20]
+    path = tmp_path / 'setup.exe'
+    path.write_bytes(executable_stub(kind) + decoy + archive)
+    return path
+
+
+def _check_sfx(fmt: type[Archive], path: Path) -> None:
+    archive = get_node(path)
+    assert isinstance(archive, fmt)
+    assert set(archive.members) == {'a.txt', 'b.bin', 'sub/c.dat', 'empty/'}
+    with archive.open_member('sub/c.dat') as member:
+        assert member.read() == b'CCC'
+    assert archive.member_hashes('b.bin')['crc32'].valid
+
+
+@pytest.mark.parametrize('kind', ('dos', 'pe64', 'macho'))
+def test_sfx_fallback(kind: str, tmp_path: Path, fallback_seven_zip: ModuleType) -> None:
+    '''Self-extracting 7-Zip archives MUST be found after the first signature header with a valid CRC.'''
+    fmt = fallback_seven_zip._PySevenZipSFX
+    path = make_sfx(tmp_path, kind)
+    assert fmt.file_match(path) is FormatMatch.FULL_MATCH
+    assert not fmt.META.writable
+    archive = fmt(path)
+    assert set(archive.members) == {'a.txt', 'b.bin', 'sub/c.dat', 'empty/'}
+    with archive.open_member('sub/c.dat') as member:
+        assert member.read() == b'CCC'
+    assert archive.read_member_prefixes(('a.txt',), 2) == {'a.txt': b'AA'}
+    assert archive.member_hashes('b.bin')['crc32'].valid
+
+
+def test_sfx_fallback_no_archive(tmp_path: Path, fallback_seven_zip: ModuleType) -> None:
+    '''Executables without a valid signature header MUST NOT match, nor archives without a stub.'''
+    fmt = fallback_seven_zip._PySevenZipSFX
+    path = tmp_path / 'setup.exe'
+    path.write_bytes(executable_stub() + b'7z\xbc\xaf\x27\x1c' + bytes(0x40))
+    assert fmt.file_match(path) is FormatMatch.NO_MATCH
+    with pytest.raises(OSError, match='No 7-Zip archive'):
+        fmt(path)
+    assert fmt.file_match(make_archive(tmp_path), ignore_extensions=True) is FormatMatch.NO_MATCH
+
+
+@requires_native('7z')
+@pytest.mark.parametrize('kind', ('pe', 'elf32', 'fat'))
+def test_sfx_native(kind: str, tmp_path: Path) -> None:
+    '''The native engine MUST read self-extracting 7-Zip archives after the first signature header with a valid CRC.'''
+    from frit.core.registry import CONTAINER_REGISTRY
+
+    path = make_sfx(tmp_path, kind)
+    assert CONTAINER_REGISTRY.detect_format(path) == [(seven_zip.NativeSevenZipSFX, FormatMatch.FULL_MATCH)]
+    assert not seven_zip.NativeSevenZipSFX.META.writable
+    _check_sfx(seven_zip.NativeSevenZipSFX, path)
+
+
+@requires_native('7z')
+def test_sfx_native_no_archive(tmp_path: Path) -> None:
+    '''Executables MUST NOT match without a signature header with a valid CRC, or an archive the engine can open.'''
+    fmt = seven_zip.NativeSevenZipSFX
+    path = tmp_path / 'setup.exe'
+    path.write_bytes(executable_stub())
+    assert fmt.file_match(path) is FormatMatch.NO_MATCH
+    archive = make_archive(tmp_path).read_bytes()
+    # A valid start header pointing past the end of the file.
+    path.write_bytes(executable_stub() + archive[:0x20])
+    assert fmt.file_match(path) is FormatMatch.NO_MATCH
+    assert not fmt.check_structure(tmp_path / 'missing.exe')

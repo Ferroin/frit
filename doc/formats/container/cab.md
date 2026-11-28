@@ -9,7 +9,20 @@ This format is provided by the `cab` plugin in the `frit.core.file.container` [p
 - **Write Support**: No
 - **Conditions**: Install `frit-core[7z]` to detect and read this format.
   FRIT reads cabinets using Store, MSZIP, LZX, or Quantum, including files that span cabinets.
-  Keep the cabinets in the same directory under the names recorded in the cabinet headers. Self-extracting
-  archives are not supported.
+  Keep the cabinets in the same directory under the names recorded in the cabinet headers.
 - **File Extensions**: `.cab`
 - **Format ID**: `microsoft-cab`
+
+## Self-extracting Microsoft CAB
+
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Conditions**: Install `frit-core[7z]` to detect and read this format. The same compression methods are supported
+  as for other cabinets. When the cabinet spans further cabinets, keep them in the same directory under the names
+  recorded in the cabinet headers.
+- **Detection**: The file must start with a header that appears to be a valid DOS, Windows (PE, NE, LE, or LX), ELF, or
+  Mach-O executable, whatever program the stub is. As in 7-Zip, the first cabinet is the first cabinet header within the
+  first 8 MiB that passes 7-Zip's header checks and can be opened.
+- **File Extensions**: `.exe`
+- **Format ID**: `microsoft-cab-sfx`

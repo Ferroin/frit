@@ -15,12 +15,13 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from tests.helpers import requires_native
+from tests.helpers import executable_stub, requires_native
 lazy import frit.core.file.container.lha as lha_module
 
-lazy from frit.core.file.container.lha import LHA
+lazy from frit.core.file.container.lha import LHA, LHASFX
 lazy from frit.core.file.node import ArchiveMemberDirectory, ArchiveMemberFile, get_node
 lazy from frit.core.registry import CONTAINER_REGISTRY
+lazy from frit.core.types.format import FormatMatch
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -146,3 +147,44 @@ def test_optional_native_backend_unavailable(monkeypatch: pytest.MonkeyPatch) ->
     spec.loader.exec_module(module)
     assert not hasattr(module, 'LHA')
     assert module.FORMATS == ()
+
+
+@requires_native('lhasa')
+@pytest.mark.parametrize('kind', ('dos', 'pe', 'elf64'))
+def test_sfx(kind: str, tmp_path: Path) -> None:
+    '''Self-extracting LHA archives MUST be detected and read after any valid executable stub.'''
+    archive = make_archive(tmp_path).read_bytes()
+    path = tmp_path / 'setup.exe'
+    path.write_bytes(executable_stub(kind) + archive)
+    assert CONTAINER_REGISTRY.detect_format(path) == [(LHASFX, FormatMatch.FULL_MATCH)]
+    assert not LHASFX.META.writable
+    node = get_node(path)
+    assert isinstance(node, LHASFX)
+    assert node.members == ('a.txt', 'b.bin', 'sub/c.dat', 'empty/')
+    with node.open_member('sub/c.dat') as member:
+        assert member.read() == b'CCC'
+    assert LHASFX.file_match(tmp_path / 'archive.lzh', ignore_extensions=True) is FormatMatch.NO_MATCH
+
+
+@requires_native('lhasa')
+def test_sfx_skips_stub_header(tmp_path: Path) -> None:
+    '''As in lhasa, the first header after an LHA-SFX marker in the stub MUST be skipped.'''
+    archive = make_archive(tmp_path).read_bytes()
+    path = tmp_path / 'setup.exe'
+    path.write_bytes(executable_stub() + b'LHA-SFX' + _entry('stub.bin', b'stub') + archive)
+    assert LHASFX(path).members == ('a.txt', 'b.bin', 'sub/c.dat', 'empty/')
+
+
+@requires_native('lhasa')
+def test_sfx_limit(tmp_path: Path) -> None:
+    '''As in lhasa, archives MUST only be found within about the first 256 KiB of the file.'''
+    archive = make_archive(tmp_path).read_bytes()
+    stub = executable_stub('dos')
+    path = tmp_path / 'setup.exe'
+    path.write_bytes(stub + bytes(0x4_0000 - 0x20 - len(stub)) + archive)
+    assert LHASFX.file_match(path) is FormatMatch.FULL_MATCH
+    # lhasa checks each 24-byte buffer it reads before the limit, so this starts past that.
+    path.write_bytes(stub + bytes(0x4_0000 + 0x18 - len(stub)) + archive)
+    assert LHASFX.file_match(path) is FormatMatch.NO_MATCH
+    path.write_bytes(executable_stub())
+    assert LHASFX.file_match(path) is FormatMatch.NO_MATCH

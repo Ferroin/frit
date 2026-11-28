@@ -1,7 +1,10 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Container plugins for RAR files using rars or rarfile.'''
+'''Container plugins for RAR files using rars or rarfile.
+
+   Self-extracting RAR archives are read by read-only formats of their own
+   for each backend.'''
 
 from io import BytesIO
 from threading import Lock
@@ -9,6 +12,7 @@ from typing import TYPE_CHECKING, Final, Self, cast
 
 lazy import rarfile
 
+from ._sfx import SFXArchive
 from ..node import Archive
 from ...types.format import PRIORITY_DIRECTORY, PRIORITY_EXTENSION, PRIORITY_STEP
 lazy from ..sequential import SpooledSequentialFile
@@ -55,19 +59,12 @@ def _have_tools() -> bool:
     return available
 
 
-class RAR(
-    Archive,
-    name='RAR archive',
-    id='rar',
-    file_extensions=frozenset({
-        '.rar',
-    }),
-    priority=PRIORITY_EXTENSION,
-):
-    '''Container class for handling of RAR archive files.
+class _RarfileReader(Archive, base=True):
+    '''Read RAR archives through rarfile, which needs an external command to decompress them.
 
-       Files are only detected as RAR archives when rarfile can find an
-       external command to read them with.'''
+       Like rarfile, archives are read from the first RAR signature found
+       within the first 2 MiB of the file, skipping the stub of a
+       self-extracting archive.'''
     __slots__ = (
         '__members',
     )
@@ -100,6 +97,22 @@ class RAR(
         with self._handle() as handle:
             return cast(int, cast(rarfile.RarFile, handle).getinfo(member).file_size)
 
+
+class RAR(
+    _RarfileReader,
+    name='RAR archive',
+    id='rar',
+    file_extensions=frozenset({
+        '.rar',
+    }),
+    priority=PRIORITY_EXTENSION,
+):
+    '''Container class for handling of RAR archive files.
+
+       Files are only detected as RAR archives when rarfile can find an
+       external command to read them with.'''
+    __slots__ = ()
+
     @classmethod
     def _match_format(
         cls: type[RAR],
@@ -123,6 +136,29 @@ class RAR(
         return signature.startswith(_SIGNATURES) and _have_tools()
 
 
+class RARSFX(
+    SFXArchive, _RarfileReader,
+    name='self-extracting RAR archive',
+    id='rar-sfx',
+    file_extensions=frozenset({'.exe'}),
+    priority=PRIORITY_DIRECTORY,
+):
+    '''Read-only container class for self-extracting RAR archives, read through rarfile.
+
+       Files are only detected as self-extracting RAR archives when they
+       start with a valid executable header, as described in
+       frit.core.file.container._sfx, rarfile finds a RAR signature in
+       them, and rarfile can find an external command to read them with.'''
+    __slots__ = ()
+
+    @classmethod
+    def _archive_match(cls: type[RARSFX], path: Path) -> bool:
+        try:
+            return rarfile.is_rarfile_sfx(path) and _have_tools()
+        except OSError:
+            return False
+
+
 class _MemberFile(BytesIO):
     '''An independent member stream returned by the rars backend.'''
 
@@ -136,16 +172,12 @@ class _MemberFile(BytesIO):
 try:
     import rars
 
-    class RarsRAR(
-        Archive,
-        name='RAR archive',
-        id='rar-rars',
-        aliases=frozenset({'rar-libarchive'}),
-        file_extensions=frozenset({'.rar'}),
-        # Preferred to the other archive formats, including rar, which needs external tools.
-        priority=PRIORITY_DIRECTORY - 2 * PRIORITY_STEP,
-    ):
-        '''Read RAR archives through rars.'''
+    class _RarsReader(Archive, base=True):
+        '''Read RAR archives through rars.
+
+           Like rars, archives are read from the first RAR signature found
+           within the first 8 MiB of the file, skipping the stub of a
+           self-extracting archive.'''
 
         __slots__ = ('__members',)
 
@@ -180,15 +212,57 @@ try:
                 contents = cast(rars.RarFile, handle).read(entry)
             return _MemberFile(member, contents)
 
+    class RarsRAR(
+        _RarsReader,
+        name='RAR archive',
+        id='rar-rars',
+        aliases=frozenset({'rar-libarchive'}),
+        file_extensions=frozenset({'.rar'}),
+        # Preferred to the other archive formats, including rar, which needs external tools.
+        priority=PRIORITY_DIRECTORY - 2 * PRIORITY_STEP,
+    ):
+        '''Read RAR archives through rars.'''
+
+        __slots__ = ()
+
         @classmethod
         def _structure_match(cls: type[RarsRAR], path: Path) -> bool:
             try:
                 return rars.is_rarfile(path) or rars.is_rarfile_sfx(path)
             except OSError:
                 return False
+
+    class RarsRARSFX(
+        SFXArchive, _RarsReader,
+        name='self-extracting RAR archive',
+        id='rar-rars-sfx',
+        file_extensions=frozenset({'.exe'}),
+        # Preferred to the other archive formats, including rar-sfx, which needs external tools.
+        priority=PRIORITY_DIRECTORY - 2 * PRIORITY_STEP,
+    ):
+        '''Read self-extracting RAR archives through rars.
+
+           Files are only detected as self-extracting RAR archives when they
+           start with a valid executable header, as described in
+           frit.core.file.container._sfx, and rars finds a RAR signature in
+           them, followed by archive headers that it can read. Executables
+           that only contain the signature, such as RAR tools, are not
+           matched.'''
+
+        __slots__ = ()
+
+        @classmethod
+        def _archive_match(cls: type[RarsRARSFX], path: Path) -> bool:
+            try:
+                if not rars.is_rarfile_sfx(path):
+                    return False
+                rars.RarFile(path).close()
+            except (OSError, rars.Error):
+                return False
+            return True
 except ImportError:
     pass
 
 
 #: The formats provided by this module.
-FORMATS: Final = (RarsRAR, RAR) if 'RarsRAR' in globals() else (RAR,)
+FORMATS: Final = (RarsRAR, RarsRARSFX, RAR, RARSFX) if 'RarsRAR' in globals() else (RAR, RARSFX)

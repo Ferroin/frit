@@ -93,6 +93,15 @@
    ".cab": [
     "microsoft-cab"
    ],
+   ".exe": [
+    "7z-native-sfx",
+    "7z-py7zr-sfx",
+    "lha-sfx",
+    "microsoft-cab-sfx",
+    "rar-rars-sfx",
+    "rar-sfx",
+    "zip-sfx"
+   ],
    ".gz": [
     "gzip"
    ],
@@ -181,18 +190,25 @@
   },
   "formats": [
    "7z-native",
+   "7z-native-sfx",
    "7z-py7zr",
+   "7z-py7zr-sfx",
    "arj",
    "bzip2",
    "gzip",
    "lha",
+   "lha-sfx",
    "microsoft-cab",
+   "microsoft-cab-sfx",
    "rar",
    "rar-rars",
+   "rar-rars-sfx",
+   "rar-sfx",
    "tar",
    "xar",
    "xz",
    "zip",
+   "zip-sfx",
    "zstd"
   ]
  },

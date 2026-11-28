@@ -1,7 +1,9 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''7-Zip containers, using the official native engine when installed.'''
+'''7-Zip containers, using the official native engine when installed.
+
+   Self-extracting 7-Zip archives are read by a read-only format of their own.'''
 
 from functools import cache
 from importlib import import_module
@@ -10,9 +12,12 @@ lazy import os
 
 lazy from io import BytesIO
 lazy from struct import error as StructError
+lazy from zlib import crc32
 
+from ._sfx import SFXArchive
 from ..node import Archive, CreateFlag, WritableArchive
 from ...types.format import PRIORITY_DIRECTORY, PRIORITY_STEP
+lazy from ._sfx import OffsetFile, archive_offset, find_archive
 lazy from ._volumes import VolumeFile, numbered_paths
 lazy from ..tempfile import SpooledCompressedTempFile
 lazy from ...rom.hash import CRC32, ContainerHash, RecordedDigest, update_hashes
@@ -43,6 +48,25 @@ def _matches_signature(path: Path) -> bool:
             return file.read(len(_SIGNATURE)) == _SIGNATURE
     except OSError:
         return False
+
+
+def _start_header(data: memoryview) -> bool:
+    '''Check the signature header at the start of `data` as the 7-Zip 7z handler does, through its CRC.'''
+    return len(data) >= 0x20 and crc32(data[0x0C:0x20]) == int.from_bytes(data[0x08:0x0C], 'little')
+
+
+def _find_sfx(path: Path) -> int | None:
+    '''Return the offset of the archive in a self-extracting 7-Zip archive, if one is found.
+
+       Like the 7-Zip 7z handler, this looks for the first signature header
+       with a valid CRC within the first 8 MiB of the file.'''
+    return next(find_archive(path, _SIGNATURE, _start_header), None)
+
+
+def _open_sfx_source(path: Path) -> IO[bytes]:
+    if (offset := archive_offset(path, _find_sfx)) is None:
+        raise OSError(f'No 7-Zip archive found in {path}')
+    return cast('IO[bytes]', OffsetFile(path, offset))
 
 
 class _StagedMember:
@@ -134,21 +158,8 @@ if '_NATIVE' not in globals():
         return Factory
 
 
-    class _PySevenZip(
-        Archive,
-        name='7-zip archive',
-        id='7z-py7zr',
-        aliases=frozenset({
-            '7-zip-py7zr',
-            '7zip-py7zr',
-        }),
-        file_extensions=frozenset({
-            '.7z',
-            '.7z.001',
-        }),
-        priority=PRIORITY_DIRECTORY,
-    ):
-        '''py7zr-based container class for 7-Zip archives.'''
+    class _PySevenZipReader(Archive, base=True):
+        '''Read 7-Zip archives through py7zr.'''
         __slots__ = (
             '__names',
             '__checksums',
@@ -167,8 +178,10 @@ if '_NATIVE' not in globals():
                 })
                 self.__checksums = frozendict({entry.filename: entry.crc32 for entry in files if entry.crc32 is not None})
 
+        _source = staticmethod(_open_source)
+
         def _open_handle(self: Self) -> _PyHandle:
-            source = _open_source(self.path)
+            source = self._source(self.path)
             try:
                 return py7zr.SevenZipFile(source, mode='r'), source
             except BaseException:
@@ -223,7 +236,7 @@ if '_NATIVE' not in globals():
             # Passing an open stream keeps py7zr on the calling thread.
             # The factory only retains the prefix, while py7zr checks the CRC.
             try:
-                with _open_source(self.path) as source, py7zr.SevenZipFile(source, mode='r') as archive:
+                with self._source(self.path) as source, py7zr.SevenZipFile(source, mode='r') as archive:
                     archive.extract(targets=list(files), factory=_factory_type()(files, size))
             except py7zr.exceptions.ArchiveError:
                 # Let the caller reopen members individually to report which one failed.
@@ -249,12 +262,51 @@ if '_NATIVE' not in globals():
                 valid = crc.value == checksum
             return {'crc32': ContainerHash(type='crc32', value=checksum, valid=valid)}
 
+    class _PySevenZip(
+        _PySevenZipReader,
+        name='7-zip archive',
+        id='7z-py7zr',
+        aliases=frozenset({
+            '7-zip-py7zr',
+            '7zip-py7zr',
+        }),
+        file_extensions=frozenset({
+            '.7z',
+            '.7z.001',
+        }),
+        priority=PRIORITY_DIRECTORY,
+    ):
+        '''py7zr-based container class for 7-Zip archives.'''
+        __slots__ = ()
+
         @classmethod
         def _structure_match(cls: type[_PySevenZip], path: Path) -> bool:
             if path.suffix != '.001':
                 return _matches_signature(path)
             try:
                 with _open_source(path) as source, py7zr.SevenZipFile(source, mode='r'):
+                    return True
+            except (OSError, EOFError, ValueError, StructError, py7zr.exceptions.ArchiveError):
+                return False
+
+    class _PySevenZipSFX(
+        SFXArchive, _PySevenZipReader,
+        name='self-extracting 7-Zip archive',
+        id='7z-py7zr-sfx',
+        file_extensions=frozenset({'.exe'}),
+        priority=PRIORITY_DIRECTORY,
+    ):
+        '''py7zr-based read-only container class for self-extracting 7-Zip archives.
+
+           The archive is found as described for _find_sfx().'''
+        __slots__ = ()
+
+        _source = staticmethod(_open_sfx_source)
+
+        @classmethod
+        def _archive_match(cls: type[_PySevenZipSFX], path: Path) -> bool:
+            try:
+                with _open_sfx_source(path) as source, py7zr.SevenZipFile(source, mode='r'):
                     return True
             except (OSError, EOFError, ValueError, StructError, py7zr.exceptions.ArchiveError):
                 return False
@@ -352,5 +404,31 @@ else:
                 return False
             return True
 
-FORMATS: Final = (_PySevenZip,) if '_NATIVE' not in globals() else (NativeSevenZip,)
+    class NativeSevenZipSFX(
+        SFXArchive, NativeArchive,
+        name='self-extracting 7-Zip archive',
+        id='7z-native-sfx',
+        file_extensions=frozenset({'.exe'}),
+        # Prefer the native engine when another container format also matches.
+        priority=PRIORITY_DIRECTORY - PRIORITY_STEP,
+    ):
+        '''Read self-extracting 7-Zip archives through the official archive engine.
+
+           The engine looks for the archive after the stub itself, the same
+           way as _find_sfx().'''
+
+        __slots__ = ()
+
+        @classmethod
+        def _archive_match(cls: type[NativeSevenZipSFX], path: Path) -> bool:
+            try:
+                if archive_offset(path, _find_sfx) is None:
+                    return False
+                with path.open('rb') as source:
+                    _NATIVE.members(source)
+            except OSError:
+                return False
+            return True
+
+FORMATS: Final = (_PySevenZip, _PySevenZipSFX) if '_NATIVE' not in globals() else (NativeSevenZip, NativeSevenZipSFX)
 SevenZip: Final = FORMATS[0]
