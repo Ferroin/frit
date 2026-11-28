@@ -55,10 +55,15 @@ class LogiqxDatabasePlugin[ConfigT: DATPackConfig = DATPackConfig](DatabasePlugi
     __slots__ = ()
 
     DEFAULT_SOURCE_URL: ClassVar[str | None] = None
+    DAT_EXTENSIONS: ClassVar[tuple[str, ...]] = ('.dat',)
 
     def _matches(self: Self, path: PurePath, /) -> bool:
         name = path.name
-        return not name.startswith('.') and name.lower().endswith('.dat') and fnmatchcase(name, self.config.pattern)
+        return not name.startswith('.') and name.lower().endswith(self.DAT_EXTENSIONS) and fnmatchcase(name, self.config.pattern)
+
+    def _matches_pack(self: Self, path: PurePath, /) -> bool:
+        '''Return whether an archive member should be included in the snapshot.'''
+        return self._matches(path)
 
     def _discover(self: Self) -> tuple[Path, ...]:
         files: dict[Path, None] = {}
@@ -98,7 +103,7 @@ class LogiqxDatabasePlugin[ConfigT: DATPackConfig = DATPackConfig](DatabasePlugi
             with zipfile.ZipFile(pack) as archive:
                 members = tuple(
                     info for info in archive.infolist()
-                    if not info.is_dir() and self._matches(PurePosixPath(info.filename))
+                    if not info.is_dir() and self._matches_pack(PurePosixPath(info.filename))
                 )
                 if not members:
                     raise DatabaseError(f'No DATs in the {self.DB_INFO.db_id} archive match {self.config.pattern!r}.')

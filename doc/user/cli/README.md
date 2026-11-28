@@ -526,6 +526,11 @@ frit db update libretro
 frit db status libretro
 ```
 
+Use `frit db update lost_level_archive --glob '*Game Boy*.xml'` to select Lost Level Archive DATs by filename.
+Add `--include-legacy` to include the legacy DATs, or `--force-zip` to download the repository ZIP even when Git
+is available. Use `--exclude-legacy` or `--auto-fetch` to override the corresponding setting in
+[plugin configuration](../CONFIG.md#database-options).
+
 Use `frit db update nointro --glob 'Nintendo - Game Boy*.dat'` to select No-Intro DATs by filename.
 No-Intro defaults to Parent/Clone DATs. Pass `--regular` to select Regular DATs or `--parent-clone` to select
 Parent/Clone DATs explicitly. Each extra category has paired flags:
@@ -551,7 +556,7 @@ database supports it, and the files are only parsed again when they changed. `--
 parses the files even if they did not change. The command retries downloads up to three times after a connection
 failure, and prints whether the parsed data was updated, how many databases it holds, and the files that could not be
 parsed. With `--output-format human` and stdout attached to an interactive terminal, it shows progress bars for each
-step of the fetch and for parsing. Fetching needs the `remote` extra (`frit-frontend-cli[remote]`).
+step of the fetch and for parsing. HTTP downloads need the `remote` extra (`frit-frontend-cli[remote]`).
 
 `db status DB_ID` reports what `db list` does for one database, along with the directory its files are fetched to,
 the directory it is parsed into, and the files or directories it is parsed from. A database that has not been fetched

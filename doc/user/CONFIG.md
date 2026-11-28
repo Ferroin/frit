@@ -266,6 +266,16 @@ The built-in `libretro` plugin of `frit.core.dat.databases` is fetched from Retr
 `https://buildbot.libretro.com/assets/frontend/database-rdb.zip`, by default. Before it is fetched, it uses the first of
 its `discover_paths` that holds RDB files, which by default are the directories where RetroArch keeps its database.
 
+The built-in `lost_level_archive` plugin of `frit.core.dat.databases` reads Logiqx DATs from the
+[Lost Level Archive repository](https://github.com/televandalist/lost-level-archive). By default it uses a sparse Git
+checkout when `git` is available and downloads the repository ZIP otherwise. ZIP downloads require the `remote` extra.
+A configured `source_url` selects a different repository ZIP and uses the ZIP download path. Before the first fetch,
+the plugin can discover loose DATs under configured `discover_paths`.
+
+- `pattern`: a case-sensitive shell glob matched against each DAT filename. Defaults to `'*'`.
+- `include_legacy`: include DATs under `Legacy DATs` as well as the current DATs. Defaults to `false`.
+- `force_zip`: download the repository ZIP even when Git is available. Defaults to `false`.
+
 The built-in `nointro` plugin of `frit.core.dat.databases` reads No-Intro's Regular and Parent/Clone XML DATs.
 It downloads the selected pack from [DAT-o-MATIC](https://datomatic.no-intro.org/index.php?page=download&s=64&op=daily).
 An interactive CLI update asks you to review and accept DAT-o-MATIC's published terms. FRIT records acceptance in

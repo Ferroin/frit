@@ -77,16 +77,19 @@ def _confirm_dat_o_matic_terms(url: str) -> bool:
 @click.command()
 @progress_option()
 @click.option('--force', is_flag=True, default=False, help='Fetch every file again, and parse the files even if they did not change.')
-@click.option('--glob', 'pattern', metavar='PATTERN', help='Include DAT filenames matching this shell glob for No-Intro, Redump, or TOSEC.')
+@click.option('--glob', 'pattern', metavar='PATTERN', help='Include DAT filenames matching this shell glob.')
 @click.option('--parent-clone/--regular', default=None, help='Select Parent/Clone or Regular No-Intro DATs.')
 @click.option('--include-source-code/--exclude-source-code', default=None, help='Include or exclude No-Intro Source Code DATs.')
 @click.option('--include-unofficial/--exclude-unofficial', default=None, help='Include or exclude No-Intro Unofficial DATs.')
 @click.option('--include-non-redump/--exclude-non-redump', default=None, help='Include or exclude No-Intro Non-Redump DATs.')
 @click.option('--include-non-game/--exclude-non-game', default=None, help='Include or exclude No-Intro Non-Game DATs.')
+@click.option('--include-legacy/--exclude-legacy', default=None, help='Include or exclude Lost Level Archive legacy DATs.')
+@click.option('--force-zip/--auto-fetch', default=None, help='Use the Lost Level Archive ZIP or prefer Git when available.')
 @click.argument('DB_ID')
 @click.pass_context
 def update(
-    ctx: click.Context, db_id: str, force: bool = False, pattern: str | None = None, **nointro_options: bool | None,
+    ctx: click.Context, db_id: str, force: bool = False, pattern: str | None = None,
+    include_legacy: bool | None = None, force_zip: bool | None = None, **nointro_options: bool | None,
 ) -> None:
     '''Fetch the database DB_ID and parse it for matching.
 
@@ -95,8 +98,10 @@ def update(
        `frit db list` lists the databases. The command prints whether the
        parsed data was updated, how many databases it holds, and the files
        that could not be parsed.'''
-    if pattern is not None and db_id not in ('nointro', 'redump', 'tosec'):
-        raise click.BadParameter('--glob is supported for nointro, redump, and tosec', ctx=ctx, param_hint='--glob')
+    if pattern is not None and db_id not in ('lost_level_archive', 'nointro', 'redump', 'tosec'):
+        raise click.BadParameter('This database does not support filename globs.', ctx=ctx, param_hint='--glob')
+    if db_id != 'lost_level_archive' and (include_legacy is not None or force_zip is not None):
+        raise click.UsageError('Legacy DAT and ZIP fetch flags are only supported for lost_level_archive.', ctx=ctx)
     if db_id != 'nointro' and any(value is not None for value in nointro_options.values()):
         raise click.UsageError('DAT variant and category flags are only supported for nointro.', ctx=ctx)
     if db_id == 'nointro':
@@ -107,6 +112,8 @@ def update(
             include_source_code=nointro_options.get('include_source_code'), include_unofficial=nointro_options.get('include_unofficial'),
             include_non_redump=nointro_options.get('include_non_redump'), include_non_game=nointro_options.get('include_non_game'),
         )
+    elif db_id == 'lost_level_archive':
+        run_update(ctx, db_id, force=force, pattern=pattern, include_legacy=include_legacy, force_zip=force_zip)
     else:
         run_update(ctx, db_id, force=force, shared_progress=db_id == 'retroachievements', pattern=pattern)
 

@@ -57,7 +57,7 @@ def _invoke(config: Path, *args: str) -> object:
 def test_list(config: Path) -> None:
     '''db list MUST describe every database and the state of its local copy.'''
     report = cast('dict[str, dict[str, object]]', _invoke(config, 'list'))
-    assert list(report) == ['libretro', 'nointro', 'redump', 'retroachievements', 'tosec']
+    assert list(report) == ['libretro', 'lost_level_archive', 'nointro', 'redump', 'retroachievements', 'tosec']
     assert report['libretro'] == {
         'description': 'The libretro game database, as used by RetroArch',
         'format': 'libretro-rdb',
@@ -281,7 +281,7 @@ def test_redump_glob_override(config: Path) -> None:
 
     result = CliRunner().invoke(CLI, ('-c', str(config), 'db', 'update', 'libretro', '--glob', '*'))
     assert result.exit_code == 2
-    assert '--glob is supported for nointro, redump, and tosec' in result.output
+    assert 'This database does not support filename globs.' in result.output
 
 
 def test_nointro_interactive_update(
@@ -332,3 +332,22 @@ def test_nointro_interactive_update(
     accepted = runner.invoke(CLI, command, input='y\n')
     assert accepted.exit_code == 0, accepted.output
     assert json.loads(accepted.stdout)['databases'] == 1
+
+
+def test_lost_level_archive_update_flags(config: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Lost Level Archive flags MUST override only the corresponding plugin configuration.'''
+    from frit.core.dat.databases import lost_level_archive
+
+    def fetch(
+        plugin: lost_level_archive.LostLevelArchiveDatabasePlugin, target: Path, progress: object, options: object, /,
+    ) -> None:
+        assert plugin.config.pattern == 'Example*.xml'
+        assert plugin.config.include_legacy and plugin.config.force_zip
+        (target / 'Example.xml').write_text('''<datafile><header><name>Example</name><description>Example</description></header>
+<game name="Sample"><description>Sample</description><rom name="sample.bin" size="1" crc="d202ef8d"/></game>
+</datafile>''')
+
+    monkeypatch.setattr(lost_level_archive.LostLevelArchiveDatabasePlugin, '_fetch', fetch)
+    assert _invoke(config, 'update', 'lost_level_archive', '--glob', 'Example*.xml', '--include-legacy', '--force-zip') == {
+        'database': 'lost_level_archive', 'updated': True, 'databases': 1, 'errors': [],
+    }

@@ -34,6 +34,7 @@ documented in [UNSUPPORTED.md](./UNSUPPORTED.md).
 | Database | Fetch | Local Discovery | Remote Lookup |
 |:--- |:---:|:---:|:---:|
 | [libretro database](./libretro.md#libretro-database) | ⚠️ | ✅ | — |
+| [Lost Level Archive database](./lost_level_archive.md#lost-level-archive-database) | ⚠️ | ⚠️ | — |
 | [No-Intro database](./nointro.md#no-intro-database) | ⚠️ | ⚠️ | — |
 | [Redump database](./redump.md#redump-database) | ⚠️ | ⚠️ | — |
 | [RetroAchievements database](./retroachievements.md#retroachievements-database) | ⚠️ | ⚠️ | ⚠️ |
