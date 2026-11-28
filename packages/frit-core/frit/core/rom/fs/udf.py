@@ -166,35 +166,96 @@ class UDFImage(_Stream, ROMFSImage):
         if revision not in (0x100, 0x101, 0x102, 0x150, 0x200, 0x201, 0x250):
             raise NotImplementedError(f'Unsupported UDF revision: {revision:04x}')
 
-    def _physical_descriptor(self: Self, block: int) -> bytes:
-        data = self._at(block * self._block_size, self._block_size)
+    def _physical_descriptor(self: Self, block: int, data: bytes | None = None) -> bytes:
+        '''Read the descriptor in a physical block, starting from `data` when it already holds the block.'''
+        if data is None:
+            data = self._at(block * self._block_size, self._block_size)
         length = _uint(data, 0xa, 2) + 0x10
         if length > len(data):
             data = self._at(block * self._block_size, length)
         _tag(data, block)
         return data
 
-    def _volume(self: Self) -> tuple[bytes, dict[int, bytes]]:
+    def _anchor_candidates(self: Self) -> tuple[tuple[int, int], ...]:
+        '''The block sizes and blocks that may hold an anchor, in the order they are checked.'''
+        candidates: list[tuple[int, int]] = []
         for block_size in (0x800, 0x200, 0x400, 0x1000, 0x2000, 0x4000, 0x8000):
-            self._block_size = block_size
             last = self.size // block_size - 1
-            for block in dict.fromkeys((256, last - 256, last)):
-                if block < 0 or (block + 1) * block_size > self.size:
+            candidates.extend(
+                (block_size, block) for block in dict.fromkeys((256, last - 256, last))
+                if block >= 0 and (block + 1) * block_size <= self.size
+            )
+        return tuple(candidates)
+
+    def _read_ahead(self: Self, regions: list[tuple[int, int]]) -> dict[tuple[int, int], bytes | None]:
+        '''Read the given sorted (offset, size) regions in a single forward pass.
+
+           Overlapping regions are read as one span, so that no read starts
+           before the end of the one made before it. Regions that cannot be
+           read map to None.'''
+        ret: dict[tuple[int, int], bytes | None] = {}
+        index = 0
+        while index < len(regions):
+            start, end = regions[index][0], sum(regions[index])
+            last = index + 1
+            while last < len(regions) and regions[last][0] < end:
+                end = max(end, sum(regions[last]))
+                last += 1
+            try:
+                span = self._at(start, end - start)
+            except ValueError:
+                # Part of the span cannot be read, so each region is read on its own, as it would have been anyway.
+                for region in regions[index:last]:
+                    try:
+                        ret[region] = self._at(*region)
+                    except ValueError:
+                        ret[region] = None
+            else:
+                for offset, size in regions[index:last]:
+                    ret[offset, size] = span[offset - start:offset - start + size]
+            index = last
+        return ret
+
+    def _volume(self: Self) -> tuple[bytes, dict[int, bytes]]:
+        candidates = self._anchor_candidates()
+        # The candidates are checked in a fixed order that alternates between the start and the end of the image.
+        # Reading them in that order would seek backwards whenever a candidate lies before one already read, which
+        # for streams that decompress their data on the fly decompresses it again from the start. The first time
+        # that would happen, every candidate not yet read is read instead, in ascending order, and kept for later.
+        cache: dict[tuple[int, int], bytes | None] = {}
+        furthest = -1
+
+        def read(key: tuple[int, int]) -> bytes | None:
+            try:
+                return self._at(*key)
+            except ValueError:
+                return None
+
+        for index, (block_size, block) in enumerate(candidates):
+            self._block_size = block_size
+            key = (block * block_size, block_size)
+            if key not in cache:
+                if key[0] < furthest:
+                    cache.update(self._read_ahead(sorted({(later * size, size) for size, later in candidates[index:]} - cache.keys())))
+                else:
+                    cache[key] = read(key)
+                    furthest = key[0]
+            if (data := cache[key]) is None:
+                continue
+            try:
+                anchor = self._physical_descriptor(block, data)
+                if _tag(anchor) != 2:
                     continue
+            except ValueError:
+                continue
+            for offset in (0x10, 0x18):
                 try:
-                    anchor = self._physical_descriptor(block)
-                    if _tag(anchor) != 2:
-                        continue
+                    logical, partitions = self._sequence(_uint(anchor, offset + 4), _uint(anchor, offset))
+                    if _uint(logical, 0xd4) != block_size:
+                        raise ValueError('UDF logical and physical block sizes differ')
+                    return logical, partitions
                 except ValueError:
                     continue
-                for offset in (0x10, 0x18):
-                    try:
-                        logical, partitions = self._sequence(_uint(anchor, offset + 4), _uint(anchor, offset))
-                        if _uint(logical, 0xd4) != block_size:
-                            raise ValueError('UDF logical and physical block sizes differ')
-                        return logical, partitions
-                    except ValueError:
-                        continue
         raise ValueError('No valid UDF anchor and volume descriptor sequence')
 
     def _sequence(self: Self, block: int, length: int) -> tuple[bytes, dict[int, bytes]]:

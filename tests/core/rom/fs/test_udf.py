@@ -11,7 +11,7 @@
    fixtures supplement controlled cases for metadata, sparse files, and corruption.
 '''
 
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, cast
 lazy from binascii import crc_hqx
 lazy from io import BytesIO
 
@@ -26,6 +26,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
     from typing import Self
+
+    from frit.core.types.file import ROBinary
 
 BLOCK: Final = 0x800
 
@@ -845,3 +847,46 @@ def test_reads_hold_stream_lock() -> None:
     child = image.children['hello.txt']
     assert isinstance(child, UDFFile)
     assert child.read() == b'hello'
+
+
+def _backward_reads(stream: ReadOnly) -> int:
+    '''Count the reads that start before the end of the read made before them.'''
+    count = 0
+    end = 0
+    for offset, size in stream.reads:
+        if offset < end:
+            count += 1
+        end = offset + min(size, 97)
+    return count
+
+
+def test_anchor_search_reads_forward() -> None:
+    '''Anchor candidates (ECMA-167 3/8.4.2.1) MUST be read in at most one pass back from the furthest read.'''
+    stream = ReadOnly(bytes(600 * BLOCK))
+    with pytest.raises(ValueError, match='No valid UDF anchor'):
+        UDFImage(cast('ROBinary', stream))
+    assert _backward_reads(stream) == 1
+
+
+def test_anchor_search_primary_anchor_only() -> None:
+    '''A valid anchor at block 256 MUST be found without reading any other candidate.'''
+    volume = Volume()
+    stream = ReadOnly(volume.data)
+    assert UDFImage(cast('ROBinary', stream)).name == 'UDF_VOLUME'
+    offsets = {offset for offset, _ in stream.reads}
+    assert not offsets & {343 * BLOCK, 599 * BLOCK}
+
+
+class _Truncated(ReadOnly):
+    '''A stream that reports a larger size than the data it holds.'''
+    __slots__ = ()
+
+    def seek(self: Self, offset: int, whence: int = 0) -> int:
+        return 600 * BLOCK + offset if whence == 2 else super().seek(offset, whence)
+
+
+@pytest.mark.parametrize('blocks', (300, 599))
+def test_anchor_search_truncated(blocks: int) -> None:
+    '''Anchor candidates past the end of the data MUST be skipped, both when read in order and when read ahead.'''
+    with pytest.raises(ValueError, match='No valid UDF anchor'):
+        UDFImage(cast('ROBinary', _Truncated(bytes(blocks * BLOCK))))
