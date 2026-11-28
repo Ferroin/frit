@@ -262,6 +262,13 @@ Every [database plugin](PLUGINS.md#databases) accepts the following options (see
 - `discover_paths`: a list of paths searched for a local copy of the database when it has not been fetched, replacing
   the default locations. Defaults to `null`, which searches the default locations.
 
+The built-in `bizhawk` plugin of `frit.core.dat.databases` is fetched from the GitHub contents API listing of the game
+database directory of the BizHawk repository,
+`https://api.github.com/repos/TASEmulators/BizHawk/contents/Assets/gamedb?ref=master`, by default; a `source_url` must
+return a listing in the same form. Before it is fetched, it uses the first of its `discover_paths` that is a game
+database file or a directory holding `gamedb.txt`, which by default are the `gamedb` directories of the usual BizHawk
+installs.
+
 The built-in `libretro` plugin of `frit.core.dat.databases` is fetched from RetroArch's default database archive,
 `https://buildbot.libretro.com/assets/frontend/database-rdb.zip`, by default. Before it is fetched, it uses the first of
 its `discover_paths` that holds RDB files, which by default are the directories where RetroArch keeps its database.

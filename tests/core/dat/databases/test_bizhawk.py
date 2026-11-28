@@ -1,0 +1,269 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Tests for frit.core.dat.databases.bizhawk.'''
+
+import hashlib
+import json
+import sys
+
+from contextlib import contextmanager
+from pathlib import Path
+from typing import TYPE_CHECKING, cast
+
+import pytest
+
+from niquests import ConnectionError as NiquestsConnectionError, RequestException
+
+from frit.core.dat.databases import FRIT_PLUGINS, bizhawk as dbbizhawk
+from frit.core.dat.databases.bizhawk import DEFAULT_SOURCE_URL, DOWNLOAD_LABEL, BizHawkDatabasePlugin, bizhawk_gamedb_paths
+from frit.core.dat.plugin import DatabaseConfigError, DatabaseError, DatabasePluginConfig, FetchOptions, ProgressUnit
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+    from contextlib import AbstractContextManager
+    from typing import Any, Self
+
+_ROOT = b';comment\n#include gamedb_a.txt\n#includeuser gamedb_user.txt\n'
+_SYSTEM = b'0123456789ABCDEF0123456789ABCDEF\t\tExample Game\tNES\n'
+
+
+def _sha(data: bytes) -> str:
+    return hashlib.sha1(b'blob %d\0' % len(data) + data, usedforsecurity=False).hexdigest()
+
+
+class _Response:
+    __slots__ = ('content', 'reason', 'status_code', 'url')
+
+    def __init__(self: Self, url: str, content: bytes | None, status_code: int = 200) -> None:
+        self.url = url
+        self.content = content
+        self.status_code = status_code
+        self.reason = 'OK' if status_code == 200 else 'Not Found'
+
+
+class _Session:
+    '''Serves `responses`, keyed by URL; a value that is an exception is raised instead, once.'''
+    __slots__ = ('headers', 'max_redirects')
+
+    responses: dict[str, list[_Response | Exception]] = {}
+    requests: list[tuple[str, str]] = []
+
+    def __init__(self: Self, *, headers: dict[str, str], allow_incoming_cookies: bool) -> None:
+        self.headers = headers
+        self.max_redirects = 30
+
+    def __enter__(self: Self) -> Self:
+        return self
+
+    def __exit__(self: Self, *args: object) -> None:
+        pass
+
+    def get(self: Self, url: str, *, timeout: float, headers: dict[str, str]) -> _Response:
+        type(self).requests.append((url, headers['Accept']))
+        queue = type(self).responses[url]
+        result = queue.pop(0) if len(queue) > 1 else queue[0]
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+
+def _serve(monkeypatch: pytest.MonkeyPatch, files: dict[str, bytes], *, listing_url: str = DEFAULT_SOURCE_URL,
+           extra: list[object] | None = None) -> None:
+    listing = [
+        {'type': 'file', 'name': name, 'sha': _sha(data), 'download_url': f'https://raw.invalid/{name}'} for name, data in files.items()
+    ] + (extra or [])
+    responses: dict[str, list[_Response | Exception]] = {listing_url: [_Response(listing_url, json.dumps(listing).encode())]}
+    responses |= {f'https://raw.invalid/{name}': [_Response(name, data)] for name, data in files.items()}
+    monkeypatch.setattr(_Session, 'responses', responses)
+    monkeypatch.setattr(_Session, 'requests', [])
+    monkeypatch.setattr(dbbizhawk, 'Session', _Session)
+    monkeypatch.setattr(dbbizhawk, 'REMOTE_AVAILABLE', True)
+
+
+def _plugin(tmp_path: Path, **options: object) -> BizHawkDatabasePlugin:
+    return BizHawkDatabasePlugin(DatabasePluginConfig(state_dir=tmp_path / 'state', **cast('dict[str, Any]', options)))
+
+
+def test_registered() -> None:
+    '''The plugin MUST be provided by the built-in database module.'''
+    assert FRIT_PLUGINS['bizhawk'] is BizHawkDatabasePlugin
+    info = BizHawkDatabasePlugin.DB_INFO
+    assert (info.db_id, info.dat_format, info.remote, info.exportable) == ('bizhawk', 'bizhawk-gamedb', False, True)
+
+
+@pytest.mark.parametrize('platform, env, expected', [
+    ('linux', {}, (Path('/opt/bizhawk/gamedb'), Path('/home/u/BizHawk/gamedb'))),
+    ('win32', {'LOCALAPPDATA': '/local', 'ProgramFiles': '/pf', 'SCOOP': '/scoop'}, (
+        Path('/local/Microsoft/WinGet/Packages/TASEmulators.BizHawk_Microsoft.Winget.Source_8wekyb3d8bbwe/gamedb'),
+        Path('/pf/WinGet/Packages/TASEmulators.BizHawk_Microsoft.Winget.Source_8wekyb3d8bbwe/gamedb'),
+        Path('/scoop/apps/bizhawk/current/gamedb'),
+        Path('/home/u/BizHawk/gamedb'),
+        Path('C:/BizHawk/gamedb'),
+    )),
+    ('win32', {}, (
+        Path('/home/u/AppData/Local/Microsoft/WinGet/Packages/TASEmulators.BizHawk_Microsoft.Winget.Source_8wekyb3d8bbwe/gamedb'),
+        Path('C:/Program Files/WinGet/Packages/TASEmulators.BizHawk_Microsoft.Winget.Source_8wekyb3d8bbwe/gamedb'),
+        Path('/home/u/scoop/apps/bizhawk/current/gamedb'),
+        Path('/home/u/BizHawk/gamedb'),
+        Path('C:/BizHawk/gamedb'),
+    )),
+])
+def test_bizhawk_gamedb_paths(monkeypatch: pytest.MonkeyPatch, platform: str, env: dict[str, str], expected: tuple[Path, ...]) -> None:
+    '''The default locations MUST be the game database directories of the usual BizHawk installs on each platform.'''
+    monkeypatch.setattr(sys, 'platform', platform)
+    monkeypatch.setattr(Path, 'home', classmethod(lambda cls: Path('/home/u')))
+    for name in ('LOCALAPPDATA', 'ProgramFiles', 'SCOOP'):
+        monkeypatch.delenv(name, raising=False)
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+
+    assert bizhawk_gamedb_paths() == expected
+
+
+def test_discover_and_populate(tmp_path: Path) -> None:
+    '''The first discover path holding the entry file MUST be used, and only the entry file MUST be parsed.'''
+    install = tmp_path / 'install'
+    install.mkdir()
+    (tmp_path / 'other').mkdir()
+    (tmp_path / 'other' / 'gamedb_a.txt').write_bytes(_SYSTEM)
+    (install / 'gamedb.txt').write_bytes(_ROOT)
+    (install / 'gamedb_a.txt').write_bytes(_SYSTEM)
+    single = tmp_path / 'single.txt'
+    single.write_bytes(_SYSTEM)
+
+    plugin = _plugin(tmp_path, discover_paths=(tmp_path / 'missing', tmp_path / 'other', install))
+    assert plugin.sources() == (install,)
+    plugin.populate()
+    databases = list(plugin.collection or ())
+    assert [(db.name, len(db)) for db in databases] == [('gamedb', 1)]
+
+    (install / 'gamedb_a.txt').write_bytes(_SYSTEM * 2)
+    assert plugin.needs_update
+
+    file_plugin = _plugin(tmp_path / 'file', discover_paths=(single,))
+    assert file_plugin.sources() == (single,)
+    file_plugin.populate()
+    assert [len(db) for db in file_plugin.collection or ()] == [1]
+
+    assert _plugin(tmp_path, discover_paths=(tmp_path / 'other',)).sources() == ()
+    assert _plugin(tmp_path).discover_paths == bizhawk_gamedb_paths()
+
+
+class _Step:
+    __slots__ = ('count',)
+
+    def __init__(self: Self) -> None:
+        self.count = 0
+
+    def advance(self: Self, count: int = 1, /) -> None:
+        self.count += count
+
+    def update(self: Self, completed: int, total: int | None, /) -> None:
+        pass
+
+
+def test_fetch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Fetching MUST download listed game database files that changed, verify them, and remove files no longer listed.'''
+    files = {'gamedb.txt': _ROOT, 'gamedb_a.txt': _SYSTEM}
+    extra: list[object] = [
+        {'type': 'file', 'name': 'NesCarts.xml', 'sha': '0' * 40, 'download_url': 'https://raw.invalid/NesCarts.xml'},
+        {'type': 'dir', 'name': 'gamedb_dir.txt'},
+        'junk',
+    ]
+    _serve(monkeypatch, files, extra=extra)
+    plugin = _plugin(tmp_path)
+    plugin.fetch_path.mkdir(parents=True)
+    (plugin.fetch_path / 'gamedb_old.txt').write_bytes(b'')
+    (plugin.fetch_path / 'keep.dat').write_bytes(b'')
+    steps: list[tuple[str, int | None, ProgressUnit, _Step]] = []
+
+    def progress(label: str, total: int | None, unit: ProgressUnit) -> AbstractContextManager[_Step]:
+        @contextmanager
+        def step() -> Iterator[_Step]:
+            current = _Step()
+            steps.append((label, total, unit, current))
+            yield current
+        return step()
+
+    plugin.fetch(progress)
+    assert sorted(p.name for p in plugin.fetch_path.iterdir()) == ['gamedb.txt', 'gamedb_a.txt', 'keep.dat']
+    assert (plugin.fetch_path / 'gamedb_a.txt').read_bytes() == _SYSTEM
+    assert [(label, total, unit, step.count) for label, total, unit, step in steps] == [(DOWNLOAD_LABEL, 2, ProgressUnit.ITEMS, 2)]
+    assert _Session.requests[0] == (DEFAULT_SOURCE_URL, 'application/vnd.github+json')
+
+    _Session.requests.clear()
+    plugin.fetch()
+    assert _Session.requests == [(DEFAULT_SOURCE_URL, 'application/vnd.github+json')]
+
+    _Session.requests.clear()
+    plugin.fetch(options=FetchOptions(force=True))
+    assert len(_Session.requests) == 3
+
+    plugin.populate()
+    assert [len(db) for db in plugin.collection or ()] == [1]
+
+
+def test_fetch_source_url_and_retries(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The source URL MUST replace the default listing, and failed connections MUST be retried as configured.'''
+    url = 'https://mirror.invalid/listing'
+    _serve(monkeypatch, {'gamedb.txt': _SYSTEM}, listing_url=url)
+    _Session.responses[url].insert(0, NiquestsConnectionError('reset'))
+    _plugin(tmp_path, source_url=url).fetch(options=FetchOptions(connection_retries=1))
+    assert (tmp_path / 'state' / 'bizhawk' / 'dats' / 'gamedb.txt').read_bytes() == _SYSTEM
+
+    _Session.responses[url].insert(0, NiquestsConnectionError('reset'))
+    with pytest.raises(DatabaseError, match='Failed to download'):
+        _plugin(tmp_path, source_url=url).fetch()
+
+
+@pytest.mark.parametrize('listing, message', [
+    (b'not json', 'Invalid BizHawk game database listing'),
+    (b'{}', 'not a directory listing'),
+    (b'[]', 'does not include gamedb.txt'),
+    (b'[{"type": "file", "name": "gamedb.txt", "sha": "x", "download_url": "https://raw.invalid/x"}]', 'Invalid .* entry'),
+    (b'[{"type": "file", "name": "gamedb.txt", "sha": "' + b'0' * 40 + b'", "download_url": "file:///etc/passwd"}]', 'download URL'),
+    (b'[{"type": "file", "name": "gamedb.txt", "sha": "' + b'0' * 40 + b'", "download_url": "https://a.invalid/1"},'
+     b' {"type": "file", "name": "GAMEDB.txt", "sha": "' + b'0' * 40 + b'", "download_url": "https://a.invalid/2"}]', 'Duplicate'),
+    (b'[{"type": "file", "name": "gamedb.txt", "sha": "' + b'0' * 40 + b'", "download_url": "https://raw.invalid/gamedb.txt"}]',
+     'does not match'),
+])
+def test_fetch_invalid_listing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, listing: bytes, message: str) -> None:
+    '''Invalid listings and downloads that do not match them MUST raise DatabaseError.'''
+    _serve(monkeypatch, {'gamedb.txt': _SYSTEM})
+    _Session.responses[DEFAULT_SOURCE_URL] = [_Response(DEFAULT_SOURCE_URL, listing)]
+    with pytest.raises(DatabaseError, match=message):
+        _plugin(tmp_path).fetch()
+
+
+def test_fetch_errors(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''HTTP errors, request errors, bad URLs, and a missing remote extra MUST raise DatabaseError.'''
+    _serve(monkeypatch, {'gamedb.txt': _SYSTEM})
+    _Session.responses[DEFAULT_SOURCE_URL] = [_Response(DEFAULT_SOURCE_URL, None, 404)]
+    with pytest.raises(DatabaseError, match='HTTP 404'):
+        _plugin(tmp_path).fetch()
+
+    _Session.responses[DEFAULT_SOURCE_URL] = [RequestException('bad')]
+    with pytest.raises(DatabaseError, match='bad'):
+        _plugin(tmp_path).fetch()
+
+    with pytest.raises(DatabaseConfigError):
+        _plugin(tmp_path, source_url='ftp://example.invalid/').fetch()
+
+    monkeypatch.setattr(dbbizhawk, 'REMOTE_AVAILABLE', False)
+    with pytest.raises(DatabaseError, match='remote'):
+        _plugin(tmp_path).fetch()
+
+
+def test_fetch_write_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A file that cannot be moved into place MUST leave no temporary file behind.'''
+    _serve(monkeypatch, {'gamedb.txt': _SYSTEM})
+
+    def fail(*args: object) -> None:
+        raise OSError('disk full')
+
+    monkeypatch.setattr(dbbizhawk.os, 'replace', fail)
+    plugin = _plugin(tmp_path)
+    with pytest.raises(OSError, match='disk full'):
+        plugin.fetch()
+    assert list(plugin.fetch_path.iterdir()) == []

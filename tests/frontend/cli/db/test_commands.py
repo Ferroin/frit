@@ -58,7 +58,7 @@ def _invoke(config: Path, *args: str) -> object:
 def test_list(config: Path) -> None:
     '''db list MUST describe every database and the state of its local copy.'''
     report = cast('dict[str, dict[str, object]]', _invoke(config, 'list'))
-    assert list(report) == ['libretro', 'lost_level_archive', 'nointro', 'redump', 'retroachievements', 'tosec']
+    assert list(report) == ['bizhawk', 'libretro', 'lost_level_archive', 'nointro', 'redump', 'retroachievements', 'tosec']
     assert report['libretro'] == {
         'description': 'The libretro game database, as used by RetroArch',
         'format': 'libretro-rdb',
