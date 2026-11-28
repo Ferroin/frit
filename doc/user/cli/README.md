@@ -101,9 +101,10 @@ frit dat report --db libretro /path/to/roms
 DAT found by recursively scanning the directory `DATPATH`, and writes a collated report of the DAT entries they match.
 `DIRECTORY` is scanned as `rom report` scans it: files and the members of archives are matched when their best matching
 ROM format matches at least as well as `POSSIBLE_MATCH`, and a directory, or an archive holding a multi-file ROM, that
-matches a ROM format itself is matched as a single ROM without scanning its contents. With `--db DB_ID`, which can be
-given more than once, the ROMs are matched against [databases](#databases) that FRIT manages instead, and `DATPATH` is
-omitted; `dat match --db DB_ID ROMFILE` does the same for a single ROM. A database is parsed first if its files changed.
+matches a ROM format itself is matched as a single ROM without scanning its contents. With `--db DB_IDS`, a
+comma-separated list of database IDs such as `--db libretro,retroachievements` that can be given more than once, the ROMs
+are matched against [databases](#databases) that FRIT manages instead, and `DATPATH` is omitted;
+`dat match --db DB_IDS ROMFILE` does the same for a single ROM. A database is parsed first if its files changed.
 
 Each DAT entry that a ROM matches at least as strongly as `--min-match` is listed once for each such ROM. A ROM that
 matches several entries is only listed with the entries it matches most strongly. `--min-match` takes a `dat match`

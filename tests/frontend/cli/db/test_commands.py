@@ -193,7 +193,7 @@ def _local_database(config: Path, rom: Path) -> None:
 
 
 def test_dat_match_db(config: Path, get_test_data: Callable[[str], Path], caplog: pytest.LogCaptureFixture) -> None:
-    '''dat match MUST match against managed databases with --db, and reject a DATPATH or an unknown database with it.'''
+    '''dat match MUST match against managed databases listed with --db, and reject a DATPATH or an unknown database with it.'''
     rom = get_test_data('synthetic.sms')
     _local_database(config, rom)
     runner = CliRunner()
@@ -203,6 +203,19 @@ def test_dat_match_db(config: Path, get_test_data: Callable[[str], Path], caplog
     assert result.exit_code == 0, result.output
     data = json.loads(result.stdout)
     assert [match['entry'] for match in data['matches']] == ['Synthetic Game']
+
+    result = runner.invoke(CLI, (*args, '--db', ' libretro , libretro', str(rom)))
+    assert result.exit_code == 0, result.output
+    assert [match['entry'] for match in json.loads(result.stdout)['matches']] == ['Synthetic Game']
+
+    for selection in ('', 'libretro,', ',libretro', 'libretro,,libretro'):
+        result = runner.invoke(CLI, (*args, '--db', selection, str(rom)))
+        assert result.exit_code == 2
+        assert 'Expected a comma-separated list of database IDs' in result.output
+
+    result = runner.invoke(CLI, (*args, '--db', 'libretro,missing', str(rom)))
+    assert result.exit_code != 0
+    assert 'Failed to load the missing database: Unknown database' in caplog.text
 
     result = runner.invoke(CLI, (*args, '--db', 'libretro', str(rom), str(rom)))
     assert result.exit_code == 2

@@ -92,11 +92,27 @@ def resolve_dat_path(ctx: click.Context, datpath: Path | None) -> Path:
     return configured_dats
 
 
+def _database_ids(ctx: click.Context, param: click.Parameter, value: Sequence[str]) -> tuple[str, ...]:
+    '''Split each comma-separated value of the `--db` option into database IDs.'''
+    ids: list[str] = []
+
+    for item in value:
+        for db_id in item.split(','):
+            db_id = db_id.strip()
+
+            if not db_id:
+                raise click.BadParameter(f'Expected a comma-separated list of database IDs, got {item!r}', ctx=ctx, param=param)
+
+            ids.append(db_id)
+
+    return tuple(ids)
+
+
 #: Decorator adding the `--db` option to a command, which selects databases managed by database plugins to match against.
 DATABASE_OPTION: Final = click.option(
-    '--db', 'db_ids', multiple=True, default=(), metavar='DB_ID',
-    help='Match against the database with this ID that FRIT manages, as listed by `frit db list`, instead of DAT files. '
-         'May be given more than once.',
+    '--db', 'db_ids', multiple=True, default=(), metavar='DB_IDS', callback=_database_ids,
+    help='Match against the databases with these comma-separated IDs that FRIT manages, as listed by `frit db list`, instead '
+         'of DAT files. May be given more than once.',
 )
 
 
