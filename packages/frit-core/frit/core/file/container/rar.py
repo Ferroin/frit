@@ -96,6 +96,10 @@ class RAR(
             stream = cast('ROBinaryFile', archive.open(member, mode='r'))
             return SpooledSequentialFile(stream, cast(int, archive.getinfo(member).file_size))
 
+    def member_recorded_size(self: Self, member: str) -> int | None:
+        with self._handle() as handle:
+            return cast(int, cast(rarfile.RarFile, handle).getinfo(member).file_size)
+
     @classmethod
     def _match_format(
         cls: type[RAR],

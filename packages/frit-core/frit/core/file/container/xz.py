@@ -5,6 +5,8 @@
 
 from typing import TYPE_CHECKING, Final, Literal, Self, cast, overload
 lazy import lzma
+lazy import os
+lazy import zlib
 
 from ..node import WritableCompressedFile, get_node
 from ...types.format import PRIORITY_DIRECTORY
@@ -52,6 +54,15 @@ class XZ(
 
         return cast('ROBinaryFile', lzma.open(self.path, 'rb'))
 
+    def recorded_size(self: Self) -> int | None:
+        '''Return the uncompressed size recorded in the indexes of the XZ streams.
+
+           None is returned for legacy LZMA files, whose header does not
+           show where the data ends, and for files whose stream footers or
+           indexes cannot be read or are damaged.'''
+        with self.open_raw('r') as file:
+            return _xz_size(file)
+
     @classmethod
     def _structure_match(cls: type[XZ], path: Path) -> bool:
         try:
@@ -68,6 +79,116 @@ class XZ(
             copy_file_data(source, tgt)
 
         return get_node(target, cls)
+
+
+_XZ_MAGIC: Final = b'\xfd7zXZ\x00'
+_XZ_FOOTER_MAGIC: Final = b'YZ'
+_XZ_HEADER_SIZE: Final = 12
+_XZ_MAX_INDEX: Final = 0x0100_0000
+'''The largest index read, in bytes, so that damaged files cannot make reading the size use too much memory.'''
+
+
+def _varint(data: bytes, pos: int) -> tuple[int, int]:
+    '''Decode an XZ variable-length integer, returning its value and the position after it.'''
+    value = 0
+
+    for shift in range(0, 63, 7):
+        if pos >= len(data):
+            raise ValueError('Truncated integer')
+
+        byte = data[pos]
+        pos += 1
+        value |= (byte & 0x7F) << shift
+
+        if not byte & 0x80:
+            if byte == 0 and shift:
+                raise ValueError('Integer is not minimally encoded')
+
+            return value, pos
+
+    raise ValueError('Integer is too long')
+
+
+def _xz_index_size(file: ROBinaryFile, end: int) -> tuple[int, int] | None:
+    '''Read the stream ending at `end`, returning its start and uncompressed size.'''
+    if end < _XZ_HEADER_SIZE * 2:
+        return None
+
+    file.seek(end - _XZ_HEADER_SIZE)
+    footer = file.read(_XZ_HEADER_SIZE)
+
+    if len(footer) != _XZ_HEADER_SIZE or footer[0xA:] != _XZ_FOOTER_MAGIC or zlib.crc32(footer[4:0xA]) != int.from_bytes(footer[:4], 'little'):
+        return None
+
+    index_size = (int.from_bytes(footer[4:8], 'little') + 1) * 4
+    index_start = end - _XZ_HEADER_SIZE - index_size
+
+    if index_size > _XZ_MAX_INDEX or index_start < _XZ_HEADER_SIZE:
+        return None
+
+    file.seek(index_start)
+    index = file.read(index_size)
+
+    if len(index) != index_size or index[0] != 0 or zlib.crc32(index[:-4]) != int.from_bytes(index[-4:], 'little'):
+        return None
+
+    # The CRC32 is left out so that records cannot extend into it.
+    records = index[:-4]
+
+    try:
+        count, pos = _varint(records, 1)
+        blocks = 0
+        size = 0
+
+        for _ in range(count):
+            unpadded, pos = _varint(records, pos)
+            uncompressed, pos = _varint(records, pos)
+            blocks += (unpadded + 3) & ~3
+            size += uncompressed
+    except ValueError:
+        return None
+
+    # The records are followed by up to three bytes of zero padding and the CRC32.
+    if (pos + 3) & ~3 != len(records) or any(records[pos:]):
+        return None
+
+    start = index_start - blocks - _XZ_HEADER_SIZE
+
+    if start < 0:
+        return None
+
+    file.seek(start)
+    header = file.read(_XZ_HEADER_SIZE)
+
+    if header[:6] != _XZ_MAGIC or header[6:8] != footer[8:0xA] or zlib.crc32(header[6:8]) != int.from_bytes(header[8:], 'little'):
+        return None
+
+    return start, size
+
+
+def _xz_size(file: ROBinaryFile) -> int | None:
+    '''Sum the uncompressed sizes recorded in the indexes of every stream in an XZ file.
+
+       Streams are read backwards from the end of the file until the
+       first stream is reached. None is returned if the file is not made
+       up only of concatenated XZ streams. This includes files with the
+       stream padding the XZ format allows, as the lzma module fails to
+       read padding at the end of a file, and stops reading at padding
+       between streams, ignoring the streams that follow.'''
+    if file.read(6) != _XZ_MAGIC:
+        return None
+
+    end = file.seek(0, os.SEEK_END)
+    total = 0
+
+    while end:
+        if (stream := _xz_index_size(file, end)) is None:
+            return None
+
+        end, size = stream
+        total += size
+
+    return total
 
 
 #: The formats provided by this module.

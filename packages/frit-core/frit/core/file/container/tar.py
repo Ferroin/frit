@@ -125,6 +125,10 @@ class TAR(
         '''Archive members, with a trailing slash on directory entries.'''
         return tuple(self.__members)
 
+    def member_recorded_size(self: Self, member: str) -> int | None:
+        info = self.__members[member]
+        return info.size if info.isreg() else 0
+
     def open_member(self: Self, member: str) -> ROBinaryFile:
         '''Extract one member into a temporary file positioned at its start.
 

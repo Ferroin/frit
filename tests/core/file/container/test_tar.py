@@ -210,3 +210,17 @@ def test_concurrent_reads(extension: str, mode: _WriteMode, tmp_path: Path) -> N
         results = tuple(executor.map(read, names))
 
     assert results == tuple(dict(MEMBERS)[name] for name in names)
+
+
+@pytest.mark.parametrize('extension, mode', COMPRESSIONS)
+def test_member_recorded_size(extension: str, mode: _WriteMode, tmp_path: Path) -> None:
+    '''Regular members MUST report the size in their header, and directories a size of 0, without reading any data.'''
+    archive = TAR(make_archive(tmp_path, extension, mode))
+
+    for name, data in MEMBERS:
+        assert archive.member_recorded_size(name) == len(data)
+
+    assert archive.member_recorded_size('empty/') == 0
+    member = get_node(archive.path / 'sub' / 'c.dat')
+    assert isinstance(member, ArchiveMemberFile)
+    assert member.recorded_size() == 3

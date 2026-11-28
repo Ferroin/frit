@@ -139,6 +139,10 @@ class Zip(
             archive = cast(zipfile.ZipFile, handle)
             return SpooledSequentialFile(archive.open(member, mode='r'), archive.getinfo(member).file_size)
 
+    def member_recorded_size(self: Self, member: str) -> int | None:
+        with self._handle() as handle:
+            return cast(zipfile.ZipFile, handle).getinfo(member).file_size
+
     def member_digests(self: Self, member: str) -> Mapping[str, RecordedDigest]:
         with self._handle() as handle:
             checksum = f'{cast(zipfile.ZipFile, handle).getinfo(member).CRC:08x}'

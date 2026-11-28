@@ -8,7 +8,9 @@
 
 import lzma
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
+lazy import zlib
+
 lazy from io import BytesIO
 
 import pytest
@@ -16,6 +18,7 @@ import pytest
 lazy from frit.core.file.container.xz import XZ
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
     from pathlib import Path
 
 
@@ -99,3 +102,106 @@ def test_read_legacy_lzma(tmp_path: Path) -> None:
     assert XZ._structure_match(source)
     with XZ(source).open('r') as stream:
         assert stream.read() == b'payload'
+
+
+# The structure of XZ streams used below follows the XZ file format specification, version 1.2.1:
+# https://tukaani.org/xz/xz-file-format.txt
+_PAYLOAD: Final = bytes(range(0x100)) * 0x200
+
+
+def _varint(value: int) -> bytes:
+    '''Encode a multibyte integer as described in section 1.2 of the specification.'''
+    ret = bytearray()
+    while value >= 0x80:
+        ret.append(value & 0x7F | 0x80)
+        value >>= 7
+    ret.append(value)
+    return bytes(ret)
+
+
+def _split(payload: bytes = _PAYLOAD) -> tuple[bytes, bytes, bytes]:
+    '''Split a stream produced by lzma into its header, its blocks, and the body of its index.'''
+    data = lzma.compress(payload, format=lzma.FORMAT_XZ)
+    index_size = (int.from_bytes(data[-8:-4], 'little') + 1) * 4
+    index = data[-12 - index_size:-12]
+    # Drop the padding and CRC32 of the index, leaving the indicator, record count, and records.
+    body = index[:-4].rstrip(b'\0') if index[1] else index[:2]
+    return data[:12], data[12:-12 - index_size], body
+
+
+def _stream(header: bytes, blocks: bytes, body: bytes, *, padding: bytes | None = None, flags: bytes | None = None) -> bytes:
+    '''Assemble a stream from its parts, with a valid index CRC32, footer, and footer CRC32.'''
+    index = body + (bytes(-len(body) % 4) if padding is None else padding)
+    index += zlib.crc32(index).to_bytes(4, 'little')
+    stored = (len(index) // 4 - 1).to_bytes(4, 'little') + (header[6:8] if flags is None else flags)
+    return header + blocks + index + zlib.crc32(stored).to_bytes(4, 'little') + stored + b'YZ'
+
+
+def _read(data: bytes) -> int:
+    '''The amount of data the lzma module reads from a file.'''
+    with lzma.open(BytesIO(data)) as stream:
+        return len(stream.read())
+
+
+@pytest.mark.parametrize('data', (
+    pytest.param(lzma.compress(_PAYLOAD), id='single'),
+    pytest.param(lzma.compress(b''), id='empty'),
+    pytest.param(lzma.compress(_PAYLOAD) + lzma.compress(b'tail'), id='concatenated'),
+    pytest.param(lzma.compress(_PAYLOAD, check=lzma.CHECK_NONE), id='no-check'),
+    pytest.param(lzma.compress(_PAYLOAD, check=lzma.CHECK_SHA256), id='sha256'),
+))
+def test_recorded_size(data: bytes, tmp_path: Path) -> None:
+    '''The size MUST be the sum of the uncompressed sizes in the indexes of every stream, as read by lzma.'''
+    source = tmp_path / 'source.xz'
+    source.write_bytes(data)
+    assert XZ(source).recorded_size() == _read(data)
+
+
+def test_recorded_size_reassembled() -> None:
+    '''The test helpers MUST reassemble streams exactly, so that the variants below differ only as intended.'''
+    assert _stream(*_split()) == lzma.compress(_PAYLOAD)
+    assert _stream(*_split(b'')) == lzma.compress(b'')
+
+
+def _variants() -> Iterator[tuple[str, bytes]]:
+    header, blocks, body = _split()
+    valid = _stream(header, blocks, body)
+    records = body[2:]
+    yield 'legacy-lzma', lzma.compress(_PAYLOAD, format=lzma.FORMAT_ALONE)
+    yield 'too-short', header
+    yield 'trailing-padding', valid + bytes(4)
+    yield 'padding-between-streams', valid + bytes(4) + valid
+    yield 'trailing-data', valid + b'junk'
+    yield 'truncated', valid[:-4]
+    yield 'footer-magic', valid[:-2] + b'ZY'
+    yield 'footer-crc', valid[:-12] + bytes(4) + valid[-8:]
+    stored = (len(valid) // 4).to_bytes(4, 'little') + header[6:8]
+    yield 'index-before-start', valid[:-12] + zlib.crc32(stored).to_bytes(4, 'little') + stored + b'YZ'
+    yield 'index-crc', valid[:-13] + bytes((valid[-13] ^ 1,)) + valid[-12:]
+    yield 'index-indicator', _stream(header, blocks, b'\x01' + body[1:])
+    yield 'missing-record', _stream(header, blocks, b'\x00\x7f' + records)
+    yield 'non-minimal-integer', _stream(header, blocks, b'\x00\x81\x00' + records)
+    yield 'overlong-integer', _stream(header, blocks, b'\x00' + b'\x80' * 9 + b'\x01' + records)
+    yield 'index-padding-value', _stream(header, blocks, body, padding=b'\x01' * (-len(body) % 4 or 4))
+    yield 'index-padding-size', _stream(header, blocks, body, padding=bytes(-len(body) % 4 + 4))
+    yield 'blocks-before-start', _stream(header, blocks, b'\x00\x01' + _varint(len(blocks) + 0x40) + _varint(len(_PAYLOAD)))
+    yield 'flags-mismatch', _stream(header, blocks, body, flags=b'\x00\x0a')
+    yield 'header-crc', header[:8] + bytes(4) + valid[12:]
+
+
+@pytest.mark.parametrize('data', tuple(pytest.param(data, id=name) for name, data in _variants()))
+def test_recorded_size_unavailable(data: bytes, tmp_path: Path) -> None:
+    '''No size MUST be returned for files that are not made up only of complete, undamaged XZ streams.'''
+    source = tmp_path / 'source.xz'
+    source.write_bytes(data)
+    assert XZ(source).recorded_size() is None
+
+
+def test_recorded_size_index_limit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Indexes larger than the limit MUST NOT be read.'''
+    import frit.core.file.container.xz as module
+
+    source = tmp_path / 'source.xz'
+    source.write_bytes(lzma.compress(_PAYLOAD))
+    monkeypatch.setattr(module, '_XZ_MAX_INDEX', 4)
+    assert XZ(source).recorded_size() is None

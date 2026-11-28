@@ -155,6 +155,7 @@ def test_rar_delegation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
     backend.getinfo.assert_called_once_with('member')
     assert stream.closed
     assert archive.check_structure(path)
+    assert archive.member_recorded_size('member') == 8
 
 
 def test_rars_precedence_and_member_streams(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

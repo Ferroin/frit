@@ -225,6 +225,21 @@ class FileBase(Node, ABC):
         with self.open('w') as target:
             copy_file_data(source, target)
 
+    def recorded_size(self: Self) -> int | None:
+        '''Return the size of the data open('r') presents, as recorded by the file's format.
+
+           This lets callers learn the size without reading the data,
+           which for compressed data would otherwise require
+           decompressing all of it. None is returned when the format does
+           not record the size, or does not record it in a way that can be
+           relied on, in which case the size has to be determined from the
+           data itself. The default implementation returns None.
+
+           The size is taken from metadata, such as an archive directory
+           or a stream index, so for damaged files it may differ from the
+           amount of data that can actually be read.'''
+        return None
+
     @overload
     def open(self: Self, mode: Literal['r']) -> ROBinaryFile: ...
 
@@ -837,6 +852,14 @@ class Archive(
            implementation returns an empty mapping.'''
         return {}
 
+    def member_recorded_size(self: Self, member: str) -> int | None:
+        '''Return the uncompressed size the archive records for a file member, without reading its data.
+
+           This is used by ArchiveMemberFile.recorded_size(), and follows
+           the rules described for FileBase.recorded_size(). The default
+           implementation returns None.'''
+        return None
+
     def extract_member(self: Self, member: str, target: WRBinary) -> None:
         '''Extract the specified member from the archive into the target file object.'''
         with self.open_member(member) as src:
@@ -1152,6 +1175,10 @@ class ArchiveMemberDirectory(ArchiveMemberBase, DirectoryBase):
 class ArchiveMemberFile(ArchiveMemberBase, FileBase):
     '''Node class for files within archive files.'''
     __slots__ = ()
+
+    def recorded_size(self: Self) -> int | None:
+        return self.archive.member_recorded_size(self.member_path)
+
     @overload
     def open(self: Self, mode: Literal['r']) -> ROBinaryFile: ...
 

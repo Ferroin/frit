@@ -815,3 +815,39 @@ def test_observe_creation(tmp_path: Path, kind: str, compressed: bool) -> None:
             Zip.create(source, tmp_path / 'target.zip', {'type': 'zip'})
     assert sum(reported) == len(data)
     assert all(reported)
+
+
+def test_recorded_size_defaults(tmp_path: Path) -> None:
+    '''Files, compressed files, and archive members MUST have no recorded size unless their format provides one.'''
+    plain = tmp_path / 'plain.bin'
+    plain.write_bytes(b'contents')
+    compressed = tmp_path / 'data.gz'
+    compressed.write_bytes(gzip.compress(b'contents'))
+    archive = tmp_path / 'archive.zip'
+
+    with ZipFile(archive, 'w') as source:
+        source.writestr('game.bin', b'contents')
+
+    assert get_node(plain, File).recorded_size() is None
+    node = get_node(compressed)
+    assert isinstance(node, CompressedFile)
+    assert node.recorded_size() is None
+    assert Archive.member_recorded_size(get_node(archive, Zip), 'game.bin') is None
+
+
+def test_archive_member_recorded_size(tmp_path: Path) -> None:
+    '''Archive members MUST report the size their archive records for them.'''
+    archive = tmp_path / 'archive.zip'
+
+    with ZipFile(archive, 'w') as source:
+        source.writestr('game.bin', b'contents')
+        source.writestr('empty/', b'')
+
+    node = get_node(archive, Zip)
+    member = get_node(archive / 'game.bin')
+    assert isinstance(member, ArchiveMemberFile)
+    assert member.recorded_size() == 8
+    assert node.member_recorded_size('empty/') == 0
+
+    with pytest.raises(KeyError):
+        node.member_recorded_size('missing.bin')
