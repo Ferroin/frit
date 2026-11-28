@@ -21,6 +21,7 @@ lazy from frit.core.dat.plugin import DatabaseConfigError, DatabaseError, Progre
 lazy from frit.core.util import copy_file_data
 
 if TYPE_CHECKING:
+    from pathlib import PurePath
     from typing import ClassVar, Self
 
     from frit.core.dat.plugin import FetchOptions, FetchProgress
@@ -49,13 +50,14 @@ def _same_members(snapshot: Path, members: tuple[zipfile.ZipInfo, ...], /) -> bo
         return False
 
 
-class LogiqxDatabasePlugin(DatabasePlugin[DATPackConfig]):
+class LogiqxDatabasePlugin[ConfigT: DATPackConfig = DATPackConfig](DatabasePlugin[ConfigT]):
     '''Fetch a ZIP of Logiqx DATs or discover loose DATs in configured paths.'''
     __slots__ = ()
 
     DEFAULT_SOURCE_URL: ClassVar[str | None] = None
 
-    def _matches(self: Self, name: str, /) -> bool:
+    def _matches(self: Self, path: PurePath, /) -> bool:
+        name = path.name
         return not name.startswith('.') and name.lower().endswith('.dat') and fnmatchcase(name, self.config.pattern)
 
     def _discover(self: Self) -> tuple[Path, ...]:
@@ -63,28 +65,40 @@ class LogiqxDatabasePlugin(DatabasePlugin[DATPackConfig]):
         for root in self.discover_paths:
             candidates = sorted(root.rglob('*')) if root.is_dir() else (root,)
             for path in candidates:
-                if self._matches(path.name) and path.is_file():
+                if self._matches(path) and path.is_file():
                     files[path.resolve()] = None
         return tuple(files)
 
+    def _pack_source(self: Self) -> str | Path | None:
+        '''Return the URL or path of the DAT pack to import.'''
+        return self.source_url or self.DEFAULT_SOURCE_URL
+
+    def _download_pack(self: Self, source: str, progress: FetchProgress | None, options: FetchOptions, /) -> bytes:
+        return _download_zip(source, connection_retries=options.connection_retries, progress=progress)
+
     def _fetch(self: Self, target: Path, progress: FetchProgress | None, options: FetchOptions, /) -> None:
-        source = self.source_url or self.DEFAULT_SOURCE_URL
+        source = self._pack_source()
         if source is None:
             if self._discover():
                 return
             raise DatabaseConfigError(f'Set source_url or discover_paths for the {self.DB_INFO.db_id} database.')
 
-        url = urlsplit(source)
-        if url.scheme not in ('http', 'https') or not url.netloc:
-            raise DatabaseConfigError(f'Invalid {self.DB_INFO.db_id} database source URL: {source!r}')
-
         snapshot = target / 'catalog.zip'
         try:
-            data = _download_zip(source, connection_retries=options.connection_retries, progress=progress)
-            with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            pack: io.BytesIO | Path
+            if isinstance(source, str):
+                url = urlsplit(source)
+                if url.scheme not in ('http', 'https') or not url.netloc:
+                    raise DatabaseConfigError(f'Invalid {self.DB_INFO.db_id} database source URL: {source!r}')
+
+                pack = io.BytesIO(self._download_pack(source, progress, options))
+            else:
+                pack = source
+
+            with zipfile.ZipFile(pack) as archive:
                 members = tuple(
                     info for info in archive.infolist()
-                    if not info.is_dir() and self._matches(PurePosixPath(info.filename).name)
+                    if not info.is_dir() and self._matches(PurePosixPath(info.filename))
                 )
                 if not members:
                     raise DatabaseError(f'No DATs in the {self.DB_INFO.db_id} archive match {self.config.pattern!r}.')

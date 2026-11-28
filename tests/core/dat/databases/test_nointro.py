@@ -1,0 +1,166 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Tests for No-Intro DAT packs and DAT-o-MATIC terms acceptance.'''
+
+import io
+import zipfile
+
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+import pytest
+
+from frit.core.dat.databases import _datomatic
+from frit.core.dat.databases.nointro import NoIntroDatabaseConfig, NoIntroDatabasePlugin, NoIntroFetchOptions
+from frit.core.dat.plugin import DatabaseConfigError
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+    from types import TracebackType
+    from typing import Self
+
+
+def _pack() -> bytes:
+    data = io.BytesIO()
+    with zipfile.ZipFile(data, 'w') as archive:
+        for variant in ('', ' (Parent-Clone)'):
+            for category in ('', 'Source Code - ', 'Unofficial - ', 'Non-Redump - ', 'Non-Game - '):
+                name = f'{category}Example{variant}'
+                path = f'Non-Game/Example{variant}.dat' if category == 'Non-Game - ' else f'nested/{name}.dat'
+                archive.writestr(path, f'''<?xml version="1.0"?>
+<datafile><header><name>{name}</name><description>{name}</description></header>
+<game name="Sample"><description>Sample</description><rom name="sample.bin" size="1" crc="d202ef8d"/></game>
+</datafile>''')
+    return data.getvalue()
+
+
+def _form(name: str, value: str) -> str:
+    return f'<form><input type="hidden" name="csrf_token" value="fixture"><input type="submit" name="{name}" value="{value}"></form>'
+
+
+@dataclass(slots=True, kw_only=True)
+class _Response:
+    url: str = _datomatic.DAILY_URL
+    text: str = ''
+    headers: dict[str, str] = field(default_factory=dict)
+    content: bytes = b''
+
+    def __enter__(self: Self) -> Self:
+        return self
+
+    def __exit__(self: Self, typ: type[BaseException] | None, value: BaseException | None, tb: TracebackType | None) -> None:
+        pass
+
+    def raise_for_status(self: Self) -> None:
+        pass
+
+    def iter_content(self: Self, size: int) -> Iterator[bytes]:
+        for offset in range(0, len(self.content), size):
+            yield self.content[offset:offset + size]
+
+
+def test_official_download_and_terms(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Official updates MUST reuse acceptance and ask again before submitting changed terms.'''
+    terms = '<body><h1>Terms</h1><p>Version one</p></body>'
+    prompts: list[str] = []
+    posted: list[tuple[str, dict[str, str]]] = []
+    download_url = 'https://datomatic.no-intro.org/index.php?page=manager&download=1'
+
+    class Session:
+        __slots__ = ('max_redirects',)
+
+        def __init__(self: Self, **kwargs: object) -> None:
+            self.max_redirects = 0
+
+        def __enter__(self: Self) -> Self:
+            return self
+
+        def __exit__(self: Self, typ: type[BaseException] | None, value: BaseException | None, tb: TracebackType | None) -> None:
+            pass
+
+        def get(self: Self, url: str, **kwargs: object) -> _Response:
+            if url == _datomatic.TERMS_URL:
+                return _Response(url=url, text=terms)
+            assert url == _datomatic.DAILY_URL
+            return _Response(text=_form('terms_accept', 'I accept'))
+
+        def post(self: Self, url: str, *, data: dict[str, str], **kwargs: object) -> _Response:
+            posted.append((url, data))
+            if 'terms_accept' in data:
+                return _Response(text=_form('download_request', 'Request'))
+            if 'download_request' in data:
+                return _Response(url=download_url, text=_form('download_file', 'Download!!'))
+            assert url == download_url and 'download_file' in data
+            return _Response(url=url, content=_pack())
+
+    def confirm(url: str) -> bool:
+        prompts.append(url)
+        return True
+
+    monkeypatch.setattr(_datomatic, 'REMOTE_AVAILABLE', True)
+    monkeypatch.setattr(_datomatic, 'Session', Session)
+    plugin = NoIntroDatabasePlugin(NoIntroDatabaseConfig(state_dir=tmp_path))
+    with pytest.raises(DatabaseConfigError, match='require acceptance'):
+        plugin.fetch()
+    with pytest.raises(DatabaseConfigError, match='declined'):
+        plugin.fetch(options=NoIntroFetchOptions(accept_terms=lambda url: False))
+    assert not posted and not plugin.fetched
+
+    plugin.fetch(options=NoIntroFetchOptions(accept_terms=confirm))
+    assert prompts == [_datomatic.TERMS_URL]
+    assert posted[1][1] == {
+        'csrf_token': 'fixture', 'download_request': 'Request', 'dat_type': 'pc', 'include_standard': 'Ok',
+        'set[1]': 'Ok', 'set[3]': 'Ok', 'set[4]': 'Ok',
+    }
+    assert plugin.populate().databases == 3
+
+    terms = '<body class="new-style"><h1>Terms</h1> <p>Version one</p></body>'
+    plugin.fetch()
+    assert len(prompts) == 1
+
+    terms = terms.replace('Version one', 'Version two')
+    with pytest.raises(DatabaseConfigError, match='require acceptance'):
+        plugin.fetch()
+    plugin.fetch(options=NoIntroFetchOptions(accept_terms=confirm))
+    assert len(prompts) == 2
+
+
+def test_local_pack_and_discovery(tmp_path: Path) -> None:
+    '''Local selections MUST combine filename globs, variants, and category flags.'''
+    source = tmp_path / 'source.zip'
+    source.write_bytes(_pack())
+    local = tmp_path / 'local'
+    local.mkdir()
+    selected = local / 'Example.dat'
+    selected.touch()
+    (local / 'Example (Parent-Clone).dat').touch()
+
+    plugin = NoIntroDatabasePlugin(NoIntroDatabaseConfig(
+        state_dir=tmp_path, source_path=source, discover_paths=(local,), pattern='*Example.dat', parent_clone=False,
+        include_source_code=True, include_unofficial=False, include_non_redump=False, include_non_game=True,
+    ))
+    assert plugin.sources() == (selected,)
+    plugin.fetch()
+    assert plugin.populate().databases == 3
+    collection = plugin.collection
+    assert collection is not None
+    assert {db.name for db in collection} == {'Example', 'Non-Game - Example', 'Source Code - Example'}
+
+    narrowed = NoIntroDatabasePlugin(NoIntroDatabaseConfig(
+        state_dir=tmp_path, source_path=source, pattern='Example.dat', parent_clone=False, include_non_game=True,
+    ))
+    narrowed.fetch()
+    assert narrowed.populate().databases == 2
+    narrowed_collection = narrowed.collection
+    assert narrowed_collection is not None
+    assert {db.name for db in narrowed_collection} == {'Example', 'Non-Game - Example'}
+
+
+def test_official_regular_request() -> None:
+    config = NoIntroDatabaseConfig(parent_clone=False, include_source_code=True, include_unofficial=False, include_non_redump=False,
+                                   include_non_game=True)
+    assert _datomatic._request_data(config) == {
+        'dat_type': 'dat', 'set[1]': 'Ok', 'set[2]': 'Ok', 'set[5]': 'Ok', 'include_standard': 'Ok',
+    }

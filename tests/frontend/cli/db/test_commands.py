@@ -57,7 +57,7 @@ def _invoke(config: Path, *args: str) -> object:
 def test_list(config: Path) -> None:
     '''db list MUST describe every database and the state of its local copy.'''
     report = cast('dict[str, dict[str, object]]', _invoke(config, 'list'))
-    assert list(report) == ['libretro', 'redump', 'retroachievements', 'tosec']
+    assert list(report) == ['libretro', 'nointro', 'redump', 'retroachievements', 'tosec']
     assert report['libretro'] == {
         'description': 'The libretro game database, as used by RetroArch',
         'format': 'libretro-rdb',
@@ -281,4 +281,54 @@ def test_redump_glob_override(config: Path) -> None:
 
     result = CliRunner().invoke(CLI, ('-c', str(config), 'db', 'update', 'libretro', '--glob', '*'))
     assert result.exit_code == 2
-    assert '--glob is supported for redump and tosec' in result.output
+    assert '--glob is supported for nointro, redump, and tosec' in result.output
+
+
+def test_nointro_interactive_update(
+    config: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+) -> None:
+    '''The CLI MUST pass No-Intro overrides and prompt on a terminal only.'''
+    from click.testing import _NamedTextIOWrapper
+
+    from frit.core.dat.databases import nointro
+
+    def download(
+        options: nointro.NoIntroDatabaseConfig, receipt: Path, progress: object, retries: int,
+        confirm: Callable[[str], bool] | None,
+    ) -> bytes:
+        import io
+        import zipfile
+
+        assert options.pattern == 'Example*'
+        assert not options.parent_clone and options.include_source_code and not options.include_unofficial
+        assert not options.include_non_redump and options.include_non_game
+        if confirm is None:
+            raise DatabaseError('No interactive callback')
+        if not confirm('https://datomatic.no-intro.org/terms.html'):
+            raise DatabaseError('Terms declined')
+        data = io.BytesIO()
+        with zipfile.ZipFile(data, 'w') as archive:
+            archive.writestr('Example.dat', '''<datafile><header><name>Example</name><description>Example</description></header>
+<game name="Sample"><description>Sample</description><rom name="sample.bin" size="1" crc="d202ef8d"/></game>
+</datafile>''')
+        return data.getvalue()
+
+    monkeypatch.setattr(nointro, 'download_daily_pack', download)
+    command = (
+        '-c', str(config), '--output-format', 'json', 'db', 'update', 'nointro',
+        '--glob', 'Example*', '--regular', '--include-source-code', '--exclude-unofficial', '--exclude-non-redump', '--include-non-game',
+    )
+    runner = CliRunner()
+    monkeypatch.setattr(_NamedTextIOWrapper, 'isatty', lambda self: False)
+    noninteractive = runner.invoke(CLI, command)
+    assert noninteractive.exit_code != 0
+    assert 'No interactive callback' in caplog.text
+
+    monkeypatch.setattr(_NamedTextIOWrapper, 'isatty', lambda self: True)
+    declined = runner.invoke(CLI, command, input='n\n')
+    assert declined.exit_code != 0
+    assert 'Accept these terms?' in declined.stderr
+
+    accepted = runner.invoke(CLI, command, input='y\n')
+    assert accepted.exit_code == 0, accepted.output
+    assert json.loads(accepted.stdout)['databases'] == 1

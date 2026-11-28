@@ -526,6 +526,21 @@ frit db update libretro
 frit db status libretro
 ```
 
+Use `frit db update nointro --glob 'Nintendo - Game Boy*.dat'` to select No-Intro DATs by filename.
+No-Intro defaults to Parent/Clone DATs. Pass `--regular` to select Regular DATs or `--parent-clone` to select
+Parent/Clone DATs explicitly. Each extra category has paired flags:
+
+| Category | Include | Exclude | Default |
+|:--- |:--- |:--- |:--- |
+| Source Code | `--include-source-code` | `--exclude-source-code` | Excluded |
+| Unofficial | `--include-unofficial` | `--exclude-unofficial` | Included |
+| Non-Redump | `--include-non-redump` | `--exclude-non-redump` | Included |
+| Non-Game | `--include-non-game` | `--exclude-non-game` | Excluded |
+
+These flags override the [No-Intro plugin configuration](../CONFIG.md#database-options) for that command.
+On the first interactive download from DAT-o-MATIC, FRIT asks you to accept the published terms. It records
+your acceptance in the state directory and asks again only when the terms change or the record is missing.
+
 Use `frit db update redump --glob 'Sega - Dreamcast*.dat'` or
 `frit db update tosec --glob 'Commodore Amiga -*.dat'` to select DATs by filename for an update. The quoted glob
 overrides the plugin's [configured pattern](../CONFIG.md#database-options) for that command.

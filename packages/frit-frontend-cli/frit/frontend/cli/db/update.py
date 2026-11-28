@@ -7,11 +7,13 @@ import logging
 
 from typing import TYPE_CHECKING
 lazy import re
+lazy import sys
 
 import rich_click as click
 
 from frit.core.dat.retroachievements.api import MAX_REQUEST_RATE
 lazy from frit.core.dat.databases.libretro import LibretroFetchOptions
+lazy from frit.core.dat.databases.nointro import NoIntroFetchOptions
 lazy from frit.core.dat.databases.retroachievements import RetroAchievementsFetchOptions
 lazy from frit.core.types.exceptions import FRITException
 
@@ -68,13 +70,24 @@ def _console_ranges(ctx: click.Context, param: click.Parameter, value: str | Non
     return tuple(ranges)
 
 
+def _confirm_dat_o_matic_terms(url: str) -> bool:
+    return click.confirm(f'Review the DAT-o-MATIC terms at {url}. Accept these terms?', default=False, err=True)
+
+
 @click.command()
 @progress_option()
 @click.option('--force', is_flag=True, default=False, help='Fetch every file again, and parse the files even if they did not change.')
-@click.option('--glob', 'pattern', metavar='PATTERN', help='Include DAT filenames matching this shell glob for Redump or TOSEC.')
+@click.option('--glob', 'pattern', metavar='PATTERN', help='Include DAT filenames matching this shell glob for No-Intro, Redump, or TOSEC.')
+@click.option('--parent-clone/--regular', default=None, help='Select Parent/Clone or Regular No-Intro DATs.')
+@click.option('--include-source-code/--exclude-source-code', default=None, help='Include or exclude No-Intro Source Code DATs.')
+@click.option('--include-unofficial/--exclude-unofficial', default=None, help='Include or exclude No-Intro Unofficial DATs.')
+@click.option('--include-non-redump/--exclude-non-redump', default=None, help='Include or exclude No-Intro Non-Redump DATs.')
+@click.option('--include-non-game/--exclude-non-game', default=None, help='Include or exclude No-Intro Non-Game DATs.')
 @click.argument('DB_ID')
 @click.pass_context
-def update(ctx: click.Context, db_id: str, force: bool = False, pattern: str | None = None) -> None:
+def update(
+    ctx: click.Context, db_id: str, force: bool = False, pattern: str | None = None, **nointro_options: bool | None,
+) -> None:
     '''Fetch the database DB_ID and parse it for matching.
 
        Files that are up to date are not fetched again where the database
@@ -82,9 +95,20 @@ def update(ctx: click.Context, db_id: str, force: bool = False, pattern: str | N
        `frit db list` lists the databases. The command prints whether the
        parsed data was updated, how many databases it holds, and the files
        that could not be parsed.'''
-    if pattern is not None and db_id not in ('redump', 'tosec'):
-        raise click.BadParameter('--glob is supported for redump and tosec', ctx=ctx, param_hint='--glob')
-    run_update(ctx, db_id, force=force, shared_progress=db_id == 'retroachievements', pattern=pattern)
+    if pattern is not None and db_id not in ('nointro', 'redump', 'tosec'):
+        raise click.BadParameter('--glob is supported for nointro, redump, and tosec', ctx=ctx, param_hint='--glob')
+    if db_id != 'nointro' and any(value is not None for value in nointro_options.values()):
+        raise click.UsageError('DAT variant and category flags are only supported for nointro.', ctx=ctx)
+    if db_id == 'nointro':
+        accept_terms = _confirm_dat_o_matic_terms if sys.stdin is not None and sys.stdin.isatty() else None
+        run_update(
+            ctx, db_id, force=force, options=NoIntroFetchOptions, fetch_options={'accept_terms': accept_terms},
+            pattern=pattern, parent_clone=nointro_options.get('parent_clone'),
+            include_source_code=nointro_options.get('include_source_code'), include_unofficial=nointro_options.get('include_unofficial'),
+            include_non_redump=nointro_options.get('include_non_redump'), include_non_game=nointro_options.get('include_non_game'),
+        )
+    else:
+        run_update(ctx, db_id, force=force, shared_progress=db_id == 'retroachievements', pattern=pattern)
 
 
 @click.command('offline')

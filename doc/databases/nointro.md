@@ -1,0 +1,19 @@
+# `nointro` plugin
+
+This database is provided by the `nointro` plugin in the `frit.core.dat.databases` [plugin module](../user/PLUGINS.md).
+
+## No-Intro database
+
+- **Fetch Support**: Conditional
+- **Local Discovery**: Conditional
+- **Remote Lookup**: Not Applicable
+- **Conditions**: Downloading requires the `remote` extra and, for DAT-o-MATIC, acceptance of its current terms.
+  A local ZIP can be imported through `source_path`.
+  Discovery of loose DATs requires `discover_paths`.
+- **Database ID**: `nointro`
+- **DAT Format**: [Logiqx](../formats/dat/logiqx.md#logiqx-xml-dat-file)
+- **Homepage**: <https://datomatic.no-intro.org/>
+
+FRIT fetches the selected XML DAT pack from DAT-o-MATIC by default and stores the selected DATs under `nointro/dats/`.
+It can import a local ZIP or discover loose DATs and matches ROMs locally.
+See [Database options](../user/CONFIG.md#database-options).

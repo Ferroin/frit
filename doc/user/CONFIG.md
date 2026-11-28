@@ -266,6 +266,27 @@ The built-in `libretro` plugin of `frit.core.dat.databases` is fetched from Retr
 `https://buildbot.libretro.com/assets/frontend/database-rdb.zip`, by default. Before it is fetched, it uses the first of
 its `discover_paths` that holds RDB files, which by default are the directories where RetroArch keeps its database.
 
+The built-in `nointro` plugin of `frit.core.dat.databases` reads No-Intro's Regular and Parent/Clone XML DATs.
+It downloads the selected pack from [DAT-o-MATIC](https://datomatic.no-intro.org/index.php?page=download&s=64&op=daily).
+An interactive CLI update asks you to review and accept DAT-o-MATIC's published terms. FRIT records acceptance in
+the database state directory and asks again when the published terms change. Non-interactive updates can use a
+current acceptance recorded by the CLI in the same state directory.
+
+Use `source_url` for another HTTP or HTTPS ZIP, or `source_path` for a local ZIP. Before importing a ZIP,
+the plugin can use matching loose DATs from files or directories in `discover_paths`.
+
+- `pattern`: a case-sensitive shell glob matched against each DAT filename. Defaults to `'*'`.
+- `parent_clone`: selects Parent/Clone XML DATs when `true` (the default) or Regular XML DATs when `false`.
+- `include_source_code`: include DATs in No-Intro's Source Code category. Defaults to `false`.
+- `include_unofficial`: include DATs in the Unofficial category. Defaults to `true`.
+- `include_non_redump`: include DATs in the Non-Redump category. Defaults to `true`.
+- `include_non_game`: include DATs in the Non-Game category if the source contains them. Defaults to `false`.
+- `source_path`: path to a local ZIP to import, or `null` to download the DAT pack. Defaults to `null`.
+  Use either `source_path` or `source_url`.
+
+The variant, category, and filename filters apply to imported ZIPs and loose DATs, using No-Intro's original
+filenames. After changing the selection, update a previously imported archive to apply the change.
+
 The built-in `redump` and `tosec` plugins of `frit.core.dat.databases` read Logiqx DATs. Both accept the following
 options:
 

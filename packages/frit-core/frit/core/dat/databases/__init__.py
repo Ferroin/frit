@@ -8,6 +8,7 @@
 
    - `libretro`: the libretro game database, provided by
      frit.core.dat.databases.libretro.LibretroDatabasePlugin.
+   - `nointro`: the No-Intro game database.
    - `redump`: the Redump optical disc database.
    - `retroachievements`: the RetroAchievements game database, provided by
      frit.core.dat.databases.retroachievements.RetroAchievementsDatabasePlugin.
@@ -22,6 +23,7 @@ from frit.core.plugin import PLUGIN_API_VERSION
 from frit.core.version import VERSION
 
 from .libretro import LibretroDatabasePlugin
+from .nointro import NoIntroDatabasePlugin
 from .redump import RedumpDatabasePlugin
 from .retroachievements import RetroAchievementsDatabasePlugin
 from .tosec import TOSECDatabasePlugin
@@ -36,6 +38,7 @@ FRIT_PLUGIN_MODULE_NAME: Final = 'Built-in databases'
 FRIT_PLUGIN_VERSION: Final = VERSION
 FRIT_PLUGINS: Final[frozendict[str, type[DatabasePlugin[Any]]]] = frozendict({
     'libretro': LibretroDatabasePlugin,
+    'nointro': NoIntroDatabasePlugin,
     'redump': RedumpDatabasePlugin,
     'retroachievements': RetroAchievementsDatabasePlugin,
     'tosec': TOSECDatabasePlugin,
@@ -47,6 +50,7 @@ __all__: Final = (
     'FRIT_PLUGIN_MODULE_NAME',
     'FRIT_PLUGIN_VERSION',
     'LibretroDatabasePlugin',
+    'NoIntroDatabasePlugin',
     'RedumpDatabasePlugin',
     'RetroAchievementsDatabasePlugin',
     'TOSECDatabasePlugin',
