@@ -121,6 +121,9 @@ def match(
        and DATPATH must be omitted. They are parsed first if their files
        changed.
 
+       When several DAT entries match the ROM, the order in which the
+       matches are listed is not guaranteed.
+
        This command supports softpatching of ROM images. Matching will
        use the ROM after it is modified by any patches that were either
        manually specified with the --patch option, or automatically

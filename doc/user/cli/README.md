@@ -305,7 +305,7 @@ Arguments in capitals are values you supply; options are omitted here for readab
 | `dat format detect DATFILE` | Detect DAT formats (when `frit.core.dat` is installed). |
 | `dat info DATFILE` | Dump DAT metadata (when `frit.core.dat` is installed). |
 | `dat cache [DATPATH]` | Pre-populate the DAT cache with a DAT file or directory of DAT files (when `frit.core.dat` is installed). |
-| `dat match [DATPATH] ROMFILE` | Match a ROM against a DAT file or directory of DAT files, or against managed databases with `--db` (when `frit.core.dat` is installed). |
+| `dat match [DATPATH] ROMFILE` | Match a ROM against a DAT file or directory of DAT files, or against managed databases with `--db` (when `frit.core.dat` is installed). When several entries match the ROM, the order of the matches is not guaranteed. |
 | `dat report [DATPATH] DIRECTORY [REPORTFILE]` | Write a CSV, YAML, or JSON report of the ROMs found under a directory that match DATs, or managed databases with `--db` (when `frit.core.dat` is installed). |
 | `config check` | Load and validate the configuration file, including its plugin settings. |
 | `config dump yaml` / `toml` / `json` | Print effective configuration in the named format. |
