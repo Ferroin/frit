@@ -6,8 +6,8 @@
 import logging
 import re
 
+from io import BytesIO
 from typing import TYPE_CHECKING
-lazy from io import BytesIO
 
 import pytest
 
@@ -17,6 +17,8 @@ from frit.core.rom.header.fields import FieldType, HeaderFieldMeta
 lazy from frit.core.rom.header.exceptions import BadHeader
 
 if TYPE_CHECKING:
+    from typing import Self
+
     from frit.core.types.file import ROBinary
 
 
@@ -276,3 +278,28 @@ def test_flat_header_concurrent_getitem() -> None:
 
     assert errors == []
     assert results == [b'ABCD'] * 4
+
+
+class _ForwardOnly(BytesIO):
+    '''A stream that records the offsets it is read from.'''
+
+    def __init__(self: Self, data: bytes) -> None:
+        super().__init__(data)
+        self.reads: list[int] = []
+
+    def read(self: Self, size: int | None = -1, /) -> bytes:
+        self.reads.append(self.tell())
+        return super().read(size)
+
+
+@pytest.mark.parametrize('data, offset', (
+    (b'\x01\x5a\x00\x00\x02\x5a\x03\x00', 0x4),  # the first offset tried, 4 bytes before the end, validates
+    (b'\x01\x5a\x00\x00\x02\x00\x03\x00', 0),  # only the last offset tried validates
+))
+def test_offset_candidates_read_forward(data: bytes, offset: int) -> None:
+    '''Every candidate location MUST be read in ascending order before any is checked, and checked in the declared order.'''
+    stream = _ForwardOnly(data)
+    header = _EndRetryHeader(stream)
+    assert header.offset == offset
+    header_reads = [position for position in stream.reads if position in {0, 4, 6}]
+    assert header_reads == [0, 4, 6]

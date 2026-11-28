@@ -364,18 +364,22 @@ class FixedHeader(
             self.__init_fixed_header_from_data(file.read(self.META.size))
             self._offset = offset
         else:
-            for offset in self.META.offset:
-                if offset < 0:
-                    offset += size
+            candidates = tuple(
+                offset for offset in (offset + size if offset < 0 else offset for offset in self.META.offset)
+                if offset >= 0 and offset + self.META.size <= size
+            )
+            # Every candidate location is read up front, in ascending order, before any is checked, as seeking
+            # backwards in a stream that decompresses its data on the fly decompresses it again from the start.
+            regions: dict[int, bytes] = {}
 
-                if offset < 0 or offset + self.META.size > size:
-                    continue
-
+            for offset in sorted(set(candidates)):
                 file.seek(offset, os.SEEK_SET)
+                regions[offset] = file.read(self.META.size)
 
+            for offset in candidates:
                 try:
                     self._offset = offset
-                    self.__init_fixed_header_from_data(file.read(self.META.size))
+                    self.__init_fixed_header_from_data(regions[offset])
                     self._validate_required_fields()
                     break
                 except BadHeader:
