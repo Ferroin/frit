@@ -10,6 +10,7 @@ lazy from compression import zstd
 
 from ..node import WritableCompressedFile, get_node
 from ...types.format import PRIORITY_DIRECTORY
+lazy from ..sequential import SpooledSequentialFile
 lazy from ...util import file_size, write_all
 
 if TYPE_CHECKING:
@@ -41,13 +42,24 @@ class Zstd(
     def open(self: Self, mode: Literal['w']) -> WRBinaryFile: ...
 
     def open(self: Self, mode: Literal['r'] | Literal['w'] = 'r') -> ROBinaryFile | WRBinaryFile:
+        '''Open the compressed data for reading or writing.
+
+           Data opened for reading is decompressed only once, however it is
+           read, as described for SpooledSequentialFile, using the size
+           recorded_size() reports when there is one. Opening for writing
+           creates a new file, raising FileExistsError if the path already
+           exists.'''
         match mode:
             case 'r':
-                return cast('ROBinaryFile', zstd.open(self.path, mode='rb'))
+                size = self.recorded_size()
+                return SpooledSequentialFile(self.open_sequential(), size)
             case 'w':
                 return cast('WRBinaryFile', zstd.open(self.path, mode='xb'))
             case _:
                 raise RuntimeError
+
+    def open_sequential(self: Self) -> ROBinaryFile:
+        return cast('ROBinaryFile', zstd.open(self.path, mode='rb'))
 
     def recorded_size(self: Self) -> int | None:
         '''Return the uncompressed size recorded in the headers of the Zstd frames.

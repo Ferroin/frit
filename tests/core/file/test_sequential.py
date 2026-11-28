@@ -133,3 +133,31 @@ def test_zip_members(tmp_path: Path) -> None:
         assert member.read() == data[-4:]
         member.seek(0)
         assert member.read(4) == data[:4]
+
+
+def test_unknown_size_seek_end() -> None:
+    '''Without a size, seeking relative to the end MUST read the rest of the source once to find it.'''
+    data = bytes(range(0x100)) * (FILL_SIZE // 0x80)
+    source = _ForwardOnly(data)
+    file = SpooledSequentialFile(source, None)
+    assert file.read(4) == data[:4]
+    assert file.seek(-4, os.SEEK_END) == len(data) - 4
+    assert source.pos == len(data)
+    assert file.read() == data[-4:]
+    assert file.seek(0) == 0
+    assert file.read() == data
+    assert file.seek(0, os.SEEK_END) == len(data)
+    assert source.pos == len(data)
+
+
+def test_unknown_size_reads() -> None:
+    '''Without a size, sized reads MUST read only as far as needed, and reading the rest MUST read to the end.'''
+    data = bytes(range(0x100)) * (FILL_SIZE // 0x80)
+    source = _ForwardOnly(data)
+    file = SpooledSequentialFile(source, None)
+    assert file.read(0x10) == data[:0x10]
+    assert source.pos < len(data)
+    assert file.read() == data[0x10:]
+    assert file.read(1) == b''
+    file.seek(len(data) + 0x10)
+    assert file.read(4) == b''

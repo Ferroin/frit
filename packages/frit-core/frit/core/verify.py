@@ -110,7 +110,7 @@ def _container_checks(container: Container, step: Step) -> list[Check]:
             checks.append(Check(target=name, check='Archive metadata and member listing', passed=True, detail=''))
     elif isinstance(container, CompressedFile):
         with step(f'Verifying {name}'):
-            checks.extend(_check_payload(name, container._verification_hashes, lambda: container.open('r')))
+            checks.extend(_check_payload(name, container._verification_hashes, container.open_sequential))
     return checks
 
 

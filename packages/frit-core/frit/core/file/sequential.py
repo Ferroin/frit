@@ -33,9 +33,12 @@ class SpooledSequentialFile(ROFileBase):
        This reads the source stream strictly sequentially, and only as
        far as reads require, keeping the data read in a
        SpooledCompressedTempFile so that it can be read again without
-       touching the source stream. The size of the data must be known in
-       advance, such as from the directory of an archive, so that seeking
-       relative to the end does not require reading the whole stream.
+       touching the source stream. The size of the data SHOULD be given
+       when it is known in advance, such as from the directory of an
+       archive, so that seeking relative to the end does not require
+       reading the whole stream. If `size` is None, the first seek
+       relative to the end, or read of the remaining data, reads the rest
+       of the stream to find it.
 
        If the source stream ends before `size` bytes, reads past its end
        return no data. The source stream is closed along with this file.'''
@@ -48,7 +51,7 @@ class SpooledSequentialFile(ROFileBase):
         '__spool',
     )
 
-    def __init__(self: Self, source: ROBinaryFile, size: int, /) -> None:
+    def __init__(self: Self, source: ROBinaryFile, size: int | None, /) -> None:
         self.__source: ROBinaryFile | None = source
         self.__name = source.name
         self.__size = size
@@ -78,9 +81,19 @@ class SpooledSequentialFile(ROFileBase):
             self.__spool.write(data)
             self.__filled += len(data)
 
+    def __total(self: Self) -> int:
+        '''The size of the data, reading the rest of the source stream to find it if it is not known yet.'''
+        while self.__size is None:
+            self.__fill(self.__filled + FILL_SIZE)
+
+        return self.__size
+
     def read(self: Self, size: int = -1) -> bytes:
         self.__check()
-        end = self.__size if size < 0 else min(self.__size, self.__pos + size)
+        end = self.__total() if size < 0 else self.__pos + size
+
+        if self.__size is not None:
+            end = min(end, self.__size)
 
         if end <= self.__pos:
             return b''
@@ -101,7 +114,7 @@ class SpooledSequentialFile(ROFileBase):
             case os.SEEK_CUR:
                 position = self.__pos + offset
             case os.SEEK_END:
-                position = self.__size + offset
+                position = self.__total() + offset
             case _:
                 raise ValueError(f'Invalid whence value: {whence}')
 

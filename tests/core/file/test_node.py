@@ -45,6 +45,7 @@ if TYPE_CHECKING:
     from typing import Final
 
     from frit.core.file.node import Container, CreateFlagValue
+    from frit.core.types.file import ROBinaryFile
 
 
 def test_node_lock_exception(tmp_path: Path) -> None:
@@ -851,3 +852,90 @@ def test_archive_member_recorded_size(tmp_path: Path) -> None:
 
     with pytest.raises(KeyError):
         node.member_recorded_size('missing.bin')
+
+
+def _compressed(kind: str, path: Path, data: bytes) -> CompressedFile:
+    '''Write `data` compressed in one of the formats read through a SpooledSequentialFile.'''
+    import lzma
+
+    from compression import zstd
+
+    from frit.core.file.container.gzip import GZip
+    from frit.core.file.container.xz import XZ
+
+    match kind:
+        case 'gzip':
+            path.write_bytes(gzip.compress(data))
+            return GZip(path)
+        case 'xz':
+            path.write_bytes(lzma.compress(data))
+            return XZ(path)
+        case _:
+            path.write_bytes(zstd.compress(data))
+            return Zstd(path)
+
+
+@pytest.mark.parametrize('kind, recorded', (('gzip', False), ('xz', True), ('zstd', True)))
+def test_compressed_random_access(kind: str, recorded: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Compressed data MUST be decompressed once whatever order it is read in.
+
+       Its end MUST be found without decompressing it when the size is recorded.'''
+    from frit.core.file.sequential import SpooledSequentialFile
+
+    data = bytes(range(0x100)) * 0x2000
+    node = _compressed(kind, tmp_path / f'data.{kind}', data)
+    opened: list[int] = []
+    original = type(node).open_sequential
+
+    def open_sequential(self: CompressedFile) -> ROBinaryFile:
+        stream = original(self)
+        read = stream.read
+
+        def counted(size: int = -1, /) -> bytes:
+            ret = read(size)
+            opened.append(len(ret))
+            return ret
+
+        monkeypatch.setattr(stream, 'read', counted)
+        return stream
+
+    monkeypatch.setattr(type(node), 'open_sequential', open_sequential)
+
+    with node.open('r') as stream:
+        assert isinstance(stream, SpooledSequentialFile)
+        assert stream.seek(-4, os.SEEK_END) == len(data) - 4
+        assert (sum(opened) == 0) == recorded
+        assert stream.read() == data[-4:]
+        stream.seek(0)
+        assert stream.read(0x10) == data[:0x10]
+
+    assert sum(opened) == len(data)
+
+
+@pytest.mark.parametrize('kind', ('gzip', 'xz', 'zstd'))
+def test_compressed_copy_sequential(kind: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Copying compressed data MUST read it once from start to end, without a SpooledSequentialFile.'''
+    from io import BytesIO
+
+    from frit.core.file.sequential import SpooledSequentialFile
+
+    data = b'payload' * 0x100
+    node = _compressed(kind, tmp_path / f'data.{kind}', data)
+    assert not isinstance(node.open_sequential(), SpooledSequentialFile)
+    monkeypatch.setattr(type(node), 'open', lambda *_args: pytest.fail('open() used for a sequential copy'))
+    target = BytesIO()
+    node.copy_to(target)
+    assert target.getvalue() == data
+
+
+def test_compressed_open_sequential_default(tmp_path: Path) -> None:
+    '''Compressed formats without a sequential stream of their own MUST fall back to open('r').'''
+    import bz2
+
+    path = tmp_path / 'data.bz2'
+    path.write_bytes(bz2.compress(b'payload'))
+    node = get_node(path)
+    assert isinstance(node, CompressedFile)
+
+    with node.open_sequential() as stream:
+        assert stream.read() == b'payload'

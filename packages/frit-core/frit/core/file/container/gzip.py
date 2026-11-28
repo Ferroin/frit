@@ -11,6 +11,7 @@ lazy from shutil import copyfileobj
 
 from ..node import WritableCompressedFile, get_node
 from ...types.format import PRIORITY_DIRECTORY
+lazy from ..sequential import SpooledSequentialFile
 lazy from ...rom.hash import ContainerHash
 lazy from ...util import read_exact
 
@@ -44,9 +45,18 @@ class GZip(
     def open(self: Self, mode: Literal['r'] | Literal['w'] = 'r') -> ROBinaryFile | WRBinaryFile:
         '''Open the compressed data for reading or writing.
 
-           Opening for writing creates a new file, raising FileExistsError
-           if the path already exists.'''
-        return cast('ROBinaryFile | WRBinaryFile', gzip.open(self.path, 'xb' if mode == 'w' else 'rb'))
+           Data opened for reading is decompressed only once, however it is
+           read, as described for SpooledSequentialFile. GZip files do not
+           reliably record the size of their data, so finding it reads all
+           of the data. Opening for writing creates a new file, raising
+           FileExistsError if the path already exists.'''
+        if mode == 'w':
+            return cast('WRBinaryFile', gzip.open(self.path, 'xb'))
+
+        return SpooledSequentialFile(self.open_sequential(), None)
+
+    def open_sequential(self: Self) -> ROBinaryFile:
+        return cast('ROBinaryFile', gzip.open(self.path, 'rb'))
 
     def recorded_hashes(self: Self) -> Mapping[str, ContainerHash]:
         return {name: checksum for name, checksum in self._verification_hashes().items() if checksum.type == 'crc32'}

@@ -10,6 +10,7 @@ lazy import zlib
 
 from ..node import WritableCompressedFile, get_node
 from ...types.format import PRIORITY_DIRECTORY
+lazy from ..sequential import SpooledSequentialFile
 lazy from ...util import copy_file_data
 
 if TYPE_CHECKING:
@@ -47,11 +48,18 @@ class XZ(
     def open(self: Self, mode: Literal['r'] | Literal['w'] = 'r') -> ROBinaryFile | WRBinaryFile:
         '''Open the compressed data for reading or writing.
 
-           Opening for writing creates a new file, raising FileExistsError
-           if the path already exists.'''
+           Data opened for reading is decompressed only once, however it is
+           read, as described for SpooledSequentialFile, using the size
+           recorded_size() reports when there is one. Opening for writing
+           creates a new file, raising FileExistsError if the path already
+           exists.'''
         if mode == 'w':
             return cast('WRBinaryFile', lzma.open(self.path, 'xb', format=lzma.FORMAT_XZ))
 
+        size = self.recorded_size()
+        return SpooledSequentialFile(self.open_sequential(), size)
+
+    def open_sequential(self: Self) -> ROBinaryFile:
         return cast('ROBinaryFile', lzma.open(self.path, 'rb'))
 
     def recorded_size(self: Self) -> int | None:

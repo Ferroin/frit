@@ -542,6 +542,21 @@ class CompressedFile(
 
         return name[:-len(min(matches, key=len))] if matches else name
 
+    def open_sequential(self: Self) -> ROBinaryFile:
+        '''Open the uncompressed data for reading once from start to end.
+
+           open('r') may wrap the decompressed data so that it can be read
+           in any order without decompressing it more than once, which
+           costs a temporary copy of the data. This returns the data
+           without that wrapping, for callers that read it sequentially,
+           so seeking in the result may be slow. The default
+           implementation returns open('r').'''
+        return self.open('r')
+
+    def copy_to(self: Self, target: WRBinary) -> None:
+        with self.open_sequential() as source:
+            copy_file_data(source, target)
+
     def recorded_hashes(self: Self) -> Mapping[str, ContainerHash]:
         '''Return recorded and verified hashes for the compressed data, if available.'''
         return {}
