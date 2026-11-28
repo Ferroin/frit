@@ -574,11 +574,12 @@ def _generate(source: ROBinary, target: ROBinary) -> bytes:
                 src_relative = best_start + best_length
             else:
                 tgt_relative = best_start + best_length
-        # Index consumed regions too, so later copies can reuse their interior.
-        for pos in range(offset, offset + best_length):
-            if pos + 8 <= tsz:
-                key = zlib.crc32(target_read(pos, 8)) % buckets
-                target_index[key] = pos
+        # Index the consumed region only when later copies can reuse it.
+        if offset + best_length < tsz:
+            for pos in range(offset, offset + best_length):
+                if pos + 8 <= tsz:
+                    key = zlib.crc32(target_read(pos, 8)) % buckets
+                    target_index[key] = pos
         offset += best_length
         literal = offset
 

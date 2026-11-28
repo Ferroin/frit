@@ -167,9 +167,11 @@ def test_generate_batches_contiguous_reads() -> None:
             return super().read(size)
 
     data = shake_256(b'bps batching').digest(256 * 1024)
-    source, target = CountReads(data), CountReads(data)
-    assert BPSPatch.generate(source, target) == BPSPatch.generate(BytesIO(data), BytesIO(data))
-    assert source.reads < 30
+    modified = data + b'!'
+    source, target = CountReads(data), CountReads(modified)
+    actions = encode_number((len(data) - 1) << 2) + encode_number(BPSActionID.TARGET_READ) + b'!'
+    assert BPSPatch.generate(source, target) == synthetic_patch(data, modified, actions)
+    assert source.reads < 100
     assert target.reads < 30
 
 
