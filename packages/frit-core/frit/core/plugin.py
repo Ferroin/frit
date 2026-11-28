@@ -1509,12 +1509,13 @@ def discover_plugin_modules() -> tuple[str, ...]:
     return tuple(sorted(modules))
 
 
-#: The plugin modules providing the built-in formats of frit.core, in the order they are loaded.
+#: The plugin modules providing the built-in plugins of frit.core, in the order they are loaded.
 BUILTIN_MODULES: Final = (
     'frit.core.file.container',
     'frit.core.file.patch',
     'frit.core.formats',
     'frit.core.file.naming',
+    'frit.core.dat.formats',
     'frit.core.dat.databases',
 )
 

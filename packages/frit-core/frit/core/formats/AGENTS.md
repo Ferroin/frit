@@ -51,8 +51,8 @@ of the packages other than `frit.core.formats` are symbolic links to `packages/f
 
 ## Documentation
 
-- `doc/formats/` MUST be kept in sync with the non-compound formats implemented in `frit.core` and `frit.core.dat`. Any
-  commit that adds, removes, or changes a non-compound format's support, detection, ability to be read or written, the
-  formats ROMs can be converted to it from, file extensions, format ID, size constraints, or parsed data MUST update
+- `doc/formats/` MUST be kept in sync with the non-compound formats implemented in `frit.core`, including `frit.core.dat`.
+  Any commit that adds, removes, or changes a non-compound format's support, detection, ability to be read or written,
+  the formats ROMs can be converted to it from, file extensions, format ID, size constraints, or parsed data MUST update
   both the format's entry in `doc/formats/` and its row in the appropriate summary table in `doc/formats/README.md` to
   match, following the rules in `doc/formats/AGENTS.md`.

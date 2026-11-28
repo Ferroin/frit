@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 lazy from itertools import batched
 lazy from pathlib import Path
 
-from frit.core.plugin import PLUGIN_MANAGER, PluginKind
+from frit.core.plugin import PluginKind
 from frit.core.types.format import FormatMatch, LiteAutodetectionRegistry
 lazy from frit.core.types.exceptions import FRITException
 lazy from frit.core.util import path_fingerprint
@@ -110,8 +110,6 @@ def _archive_probe(archive: Archive, members: tuple[str, ...], /) -> _ArchivePro
 
 
 DATABASE_REGISTRY: Final = DatabaseRegistry(plugin_kind=PluginKind.DAT)
-
-PLUGIN_MANAGER.add_default_module('frit.core.dat.formats')
 
 __all__: Final = (
     'DATABASE_REGISTRY',

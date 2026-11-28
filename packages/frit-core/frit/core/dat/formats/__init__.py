@@ -7,6 +7,8 @@
    formats, with one plugin for each format module, named after that
    module, which is only imported when its plugin is loaded. The plugins
    are loaded when frit.core.dat.registry.DATABASE_REGISTRY is first read.
+   It is one of frit.core.plugin.BUILTIN_MODULES, like the other built-in
+   plugin modules of frit.core.
 
    The frit DAT cache format is used by the DAT disk cache, so it cannot be
    disabled. Importing this package registers it as a required format.'''

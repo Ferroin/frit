@@ -300,21 +300,21 @@ Arguments in capitals are values you supply; options are omitted here for readab
 | `container format detect CONTAINERFILE` | Detect container formats. |
 | `container info CONTAINERFILE` | Dump container metadata. |
 | `container verify CONTAINERFILE` | Verify a container and its payloads. |
-| `dat format list` | List DAT format IDs; `--aliases` includes aliases (when `frit.core.dat` is installed). |
-| `dat format info FORMAT_ID` | Describe a DAT format (when `frit.core.dat` is installed). |
-| `dat format detect DATFILE` | Detect DAT formats (when `frit.core.dat` is installed). |
-| `dat info DATFILE` | Dump DAT metadata (when `frit.core.dat` is installed). |
-| `dat cache [DATPATH]` | Pre-populate the DAT cache with a DAT file or directory of DAT files (when `frit.core.dat` is installed). |
-| `dat match [DATPATH] ROMFILE` | Match a ROM against a DAT file or directory of DAT files, or against managed databases with `--db` (when `frit.core.dat` is installed). When several entries match the ROM, the order of the matches is not guaranteed. |
-| `dat report [DATPATH] DIRECTORY [REPORTFILE]` | Write a CSV, YAML, or JSON report of the ROMs found under a directory that match DATs, or managed databases with `--db` (when `frit.core.dat` is installed). |
+| `dat format list` | List DAT format IDs; `--aliases` includes aliases. |
+| `dat format info FORMAT_ID` | Describe a DAT format. |
+| `dat format detect DATFILE` | Detect DAT formats. |
+| `dat info DATFILE` | Dump DAT metadata. |
+| `dat cache [DATPATH]` | Pre-populate the DAT cache with a DAT file or directory of DAT files. |
+| `dat match [DATPATH] ROMFILE` | Match a ROM against a DAT file or directory of DAT files, or against managed databases with `--db`. When several entries match the ROM, the order of the matches is not guaranteed. |
+| `dat report [DATPATH] DIRECTORY [REPORTFILE]` | Write a CSV, YAML, or JSON report of the ROMs found under a directory that match DATs, or managed databases with `--db`. |
 | `config check` | Load and validate the configuration file, including its plugin settings. |
 | `config dump yaml` / `toml` / `json` | Print effective configuration in the named format. |
 | `config setup [PATH]` | Edit a configuration file interactively with menus. |
-| `cache stat` | Report the number of entries and total apparent size of each cache (when `frit.core.dat` is installed). |
-| `cache prune` | Remove outdated and excess cache entries and report how many were removed and how much space was freed (when `frit.core.dat` is installed). |
+| `cache stat` | Report the number of entries and total apparent size of each cache. |
+| `cache prune` | Remove outdated and excess cache entries and report how many were removed and how much space was freed. |
 | `lr crc ROMFILE` | Print the libretro ID. |
-| `lr lookup ROMFILE` | Match a ROM against the local libretro database (when `frit.core.dat` is installed). |
-| `lr report DIRECTORY [REPORTFILE]` | Report libretro database matches for the ROMs under a directory (when `frit.core.dat` is installed). |
+| `lr lookup ROMFILE` | Match a ROM against the local libretro database. |
+| `lr report DIRECTORY [REPORTFILE]` | Report libretro database matches for the ROMs under a directory. |
 | `lr fetch` | Fetch and parse the libretro database; the same as `db update libretro`. |
 | `db list` | List the databases that FRIT manages and the state of their local copies. |
 | `db status DB_ID` | Report the state of a database, including where its files are kept and how much space they use. |

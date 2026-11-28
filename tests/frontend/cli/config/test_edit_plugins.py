@@ -8,8 +8,6 @@ import sys
 from dataclasses import dataclass, field
 from types import ModuleType, SimpleNamespace
 from typing import TYPE_CHECKING
-lazy import importlib.util
-
 lazy from pathlib import Path
 
 import pytest
@@ -116,12 +114,9 @@ def test_describe_module_errors() -> None:
     assert plugins.describe_module('json').error == 'is not a FRIT plugin module'
 
 
-@pytest.mark.parametrize('dat', (True, False))
-def test_describe_modules(monkeypatch: pytest.MonkeyPatch, dat: bool) -> None:
+def test_describe_modules(monkeypatch: pytest.MonkeyPatch) -> None:
     '''Default, advertised, and configured modules MUST be described, in that order, without duplicates.'''
     monkeypatch.setattr(plugins, 'discover_plugin_modules', lambda: ('json', MODULE))
-    if not dat:
-        monkeypatch.setattr(importlib.util, 'find_spec', lambda name: None)
     modules = plugins.describe_modules((MISSING, 'json'))
     assert list(modules) == [MODULE, 'json', MISSING]
     assert [x.available for x in modules.values()] == [True, True, False]

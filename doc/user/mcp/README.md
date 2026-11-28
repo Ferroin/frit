@@ -108,12 +108,11 @@ accept, which leaves out `blake3`, `xxh3_64`, and `xxh3_128` when the extras tha
 Native entries include an availability flag and describe the functionality each extension provides. Extensions that
 pick implementations for the features of the processor at runtime also have an `acceleration` mapping from each
 operation to the implementation in use, as described for [`frit features`](../cli/README.md#feature-availability):
-`generic` means that no hardware acceleration is used. If DAT
-processing is installed, the DAT mapping reports whether the default source was configured and is readable, whether
-local libretro RDB files and RetroAchievements snapshot indexes are present, whether RDB support is installed, and
-whether a Web API key is configured. Plugin entries describe each declared requirement, with `specified` indicating that
-an option was explicitly supplied, including when set to `null`. The result omits API keys, plugin option values, and
-local filesystem paths.
+`generic` means that no hardware acceleration is used. The DAT mapping reports whether the default source was configured
+and is readable, whether local libretro RDB files and RetroAchievements snapshot indexes are present, whether remote
+database access is installed, and whether a Web API key is configured. Plugin entries describe each declared
+requirement, with `specified` indicating that an option was explicitly supplied, including when set to `null`. The
+result omits API keys, plugin option values, and local filesystem paths.
 
 List tools accept `aliases` (default `false`). Info tools for formats take a single format ID. File info and filesystem
 tools accept optional `format` to select a format directly. Detection tools instead take optional `formats` (a list of

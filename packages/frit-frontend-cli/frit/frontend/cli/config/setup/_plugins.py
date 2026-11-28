@@ -11,7 +11,6 @@ from dataclasses import dataclass
 from enum import Enum, unique
 from typing import TYPE_CHECKING
 lazy import importlib
-lazy import importlib.util
 
 lazy from collections.abc import Mapping
 
@@ -21,10 +20,6 @@ lazy from ._document import UNSET, Document, Option, dataclass_options, get_valu
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
-    from typing import Final
-
-#: Modules that add default plugin modules to `PLUGIN_MANAGER` when imported, keyed by the package that provides them.
-_DEFAULT_MODULE_PROVIDERS: Final = frozendict({'frit.core.dat': 'frit.core.dat.registry'})
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -100,10 +95,6 @@ def describe_modules(configured: Iterable[str] = (), *, include_options: bool = 
     modules that are not otherwise available come last. Pass `include_options=False` to read plugin metadata without
     evaluating configuration dataclass defaults and annotations.
     '''
-    for package, provider in _DEFAULT_MODULE_PROVIDERS.items():
-        if importlib.util.find_spec(package) is not None:
-            importlib.import_module(provider)
-
     available = dict.fromkeys((*PLUGIN_MANAGER.default_modules, *discover_plugin_modules()))
     return {
         module: describe_module(module, available=module in available, include_options=include_options)

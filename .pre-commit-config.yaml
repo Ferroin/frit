@@ -132,7 +132,7 @@ repos:
         name: Ruff configuration import boundary
         args:
           - --config
-          - 'lint.flake8-tidy-imports.extend-banned-api = {"frit.native" = {msg = "Configuration may only import core and optionally DAT"}}'
+          - 'lint.flake8-tidy-imports.extend-banned-api = {"frit.native" = {msg = "Configuration may only import core"}}'
         files: '^packages/frit-config/frit/config/.+\.pyi?$'
       - id: annotate-method-receivers
         name: Annotate self and cls

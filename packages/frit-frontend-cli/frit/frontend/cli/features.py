@@ -30,7 +30,7 @@ _DAT_REMEDIES: Final = frozendict({
 
 @click.command()
 def features() -> None:
-    '''Report optional native features, DAT support, supported hashes, and plugin configuration requirements.
+    '''Report optional native features, DAT feature status, supported hashes, and plugin configuration requirements.
 
     Includes instructions for enabling unavailable features.
     '''
