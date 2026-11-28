@@ -425,15 +425,48 @@ def _hash_blocks(stream: ROBinary, size: int | None) -> Iterator[bytes]:
             size -= len(block)
 
 
+def _update_digest_group(digests: tuple[FullHash, ...], block: bytes) -> None:
+    for digest in digests:
+        digest.update(block)
+
+
+def _overlap_hashes(
+    stream: ROBinary,
+    blocks: Iterator[bytes],
+    digests: tuple[FullHash, ...],
+    workers: int,
+) -> None:
+    # Keep stream access on the caller, which may hold stream locks. Only
+    # one block of digest updates is outstanding while it decodes the next.
+    groups = tuple(digests[index::workers] for index in range(workers))
+    with ThreadPoolExecutor(max_workers=workers, thread_name_prefix='frit-hash') as executor:
+        block = next(blocks, None)
+        while block is not None:
+            position = stream.tell()
+            updates = tuple(executor.submit(_update_digest_group, group, block) for group in groups)
+            try:
+                block = next(blocks, None)
+            finally:
+                try:
+                    for update in updates:
+                        update.result()
+                except BaseException:
+                    # Leave the stream after the block whose update failed.
+                    stream.seek(position)
+                    raise
+
+
 def _update_hashes(stream: ROBinary, hashes: Collection[FullHash], *, size: int | None) -> None:
     digests = tuple(hashes)
     # Repeated references must be updated in their original order.
-    wanted = len(digests) - 1 if len({id(digest) for digest in digests}) == len(digests) else 0
+    distinct = len({id(digest) for digest in digests}) == len(digests)
+    wanted = max(0, len(digests) - 1) if distinct else 0
+    overlap = bool(digests) and distinct and getattr(stream, '_overlap_hashing', False) is True
     remaining = _hash_blocks(stream, size)
     for block in remaining:
         # Small blocks cost less to hash inline than to start workers for.
         # Reading first also lets the stream start its read-ahead workers.
-        if wanted > 0 and len(block) >= 256 * 1024:
+        if (wanted > 0 or overlap) and len(block) >= 256 * 1024:
             break
         for digest in digests:
             digest.update(block)
@@ -441,6 +474,12 @@ def _update_hashes(stream: ROBinary, hashes: Collection[FullHash], *, size: int 
         return
 
     blocks = chain((block,), remaining)
+    if overlap:
+        with reserve_threads(len(digests)) as reservation:
+            if reservation.count:
+                _overlap_hashes(stream, blocks, digests, reservation.count)
+                return
+
     with reserve_threads(wanted) as reservation:
         workers = reservation.count
         if not workers:

@@ -1065,6 +1065,7 @@ def open_image(f: ROBinary, *, wia: bool, disc_type: RVZDiscType) -> RVZFile:
 
 class RVZDiscStream:
     '''Seekable read-only ``ROBinary`` stream over a reconstructed RVZ disc image.'''
+    _overlap_hashing = True
     __slots__ = (
         '__chunk_size',
         '__group_cache',
@@ -1197,6 +1198,7 @@ class RVZDecryptedPartitionStream:
        The stream starts at the start of the partition data, which is the
        start of ``pd[0]``, and covers both of the partition's data entries.
        Sectors between them that neither covers read as zeroes.'''
+    _overlap_hashing = True
     __slots__ = (
         '__cache',
         '__entries',

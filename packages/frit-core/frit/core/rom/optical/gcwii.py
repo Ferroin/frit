@@ -116,7 +116,8 @@ class BlockStream:
 
        `read_block` is called with the index of a block, and returns its data, which may be shorter than `block_size`
        only for the last block. Blocks for which it returns None read as zeroes. The most recently read blocks are
-       cached. `complete` indicates whether the stream reproduces every block of the disc.'''
+       cached. `complete` indicates whether the stream reproduces every block of the disc.
+       Set `overlap_hashing` when reading a block requires substantial decoding work.'''
     __slots__ = (
         '__block_size',
         '__cache',
@@ -124,15 +125,29 @@ class BlockStream:
         '__pos',
         '__read_block',
         '__size',
+        '__overlap_hashing',
     )
 
-    def __init__(self: Self, size: int, block_size: int, read_block: Callable[[int], bytes | None], *, complete: bool = True) -> None:
+    def __init__(
+        self: Self,
+        size: int,
+        block_size: int,
+        read_block: Callable[[int], bytes | None],
+        *,
+        complete: bool = True,
+        overlap_hashing: bool = False,
+    ) -> None:
+        self.__overlap_hashing = overlap_hashing
         self.__complete = complete
         self.__size = size
         self.__block_size = block_size
         self.__read_block = read_block
         self.__pos = 0
         self.__cache = Cache[int, bytes](maxsize=_CACHE_BLOCKS)
+
+    @property
+    def _overlap_hashing(self: Self) -> bool:
+        return self.__overlap_hashing
 
     @property
     def complete(self: Self) -> bool:
@@ -297,7 +312,7 @@ class GCZFile:
 
     def open_disc(self: Self) -> BlockStream:
         '''Return a seekable read-only stream of the disc.'''
-        return BlockStream(self.__disc_size, self.__block_size, self.read_block)
+        return BlockStream(self.__disc_size, self.__block_size, self.read_block, overlap_hashing=True)
 
 
 class CISOFile:
@@ -604,4 +619,4 @@ class NFSFile:
     def open_disc(self: Self, size: int) -> BlockStream:
         '''Return a seekable read-only stream of the first `size` bytes of the disc.'''
         # NFS stores decrypted Wii partitions and cannot restore the original sectors.
-        return BlockStream(size, NFS_BLOCK_SIZE, self.read_block, complete=False)
+        return BlockStream(size, NFS_BLOCK_SIZE, self.read_block, complete=False, overlap_hashing=True)

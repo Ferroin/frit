@@ -322,6 +322,10 @@ class ROMFile(ROMPart):
         else:
             self.__size = min(size, max_size)
 
+    @property
+    def _overlap_hashing(self: Self) -> bool:
+        return getattr(self.__file, '_overlap_hashing', False) is True
+
     def read(self: Self, size: int = -1) -> bytes:
         remaining = max(0, self.__size - self.__offset)
         size = remaining if size is None or size < 0 else min(size, remaining)

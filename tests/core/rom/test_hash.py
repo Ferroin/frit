@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, ClassVar, Self, cast
 lazy import hashlib
 lazy import zlib
 
-lazy from threading import get_ident
+lazy from threading import Event, get_ident
 
 import pytest
 lazy import blake3
@@ -104,6 +104,60 @@ def test_update_hashes_uses_available_threads(hash_threads: None, held: int) -> 
     else:
         assert 1 <= len(offloaded) <= 2 - held
         assert caller not in digests[-1].threads
+
+
+def test_update_hashes_overlaps_decoded_rom_file(hash_threads: None) -> None:
+    from frit.core.rom.base import ROMFile
+
+    update_started = Event()
+    next_read = Event()
+    caller = get_ident()
+    first = b'a' * (1024 * 1024)
+
+    class DecodedStream(BytesIO):
+        _overlap_hashing = True
+
+        def read(self: Self, size: int | None = -1) -> bytes:
+            assert get_ident() == caller
+            if self.tell() == len(first):
+                assert update_started.wait(5)
+                next_read.set()
+            return super().read(size)
+
+    class WaitingHash(_RecordingHash, name='waiting'):
+        __slots__ = ()
+
+        def update(self: Self, data: bytes) -> None:
+            if len(data) == len(first):
+                update_started.set()
+                assert next_read.wait(5)
+            super().update(data)
+
+    stream = ROMFile(file=DecodedStream(first + b'b'), name='decoded')
+    digest = WaitingHash()
+    update_hashes(stream, (digest,))
+    assert all(thread != caller for thread in digest.threads)
+    assert digest.value == hashlib.sha256(first + b'b').hexdigest()
+
+
+def test_overlapped_hash_failure_restores_stream_position(hash_threads: None) -> None:
+    class DecodedStream(BytesIO):
+        _overlap_hashing = True
+
+    class FailingHash(_RecordingHash, name='failing overlap'):
+        __slots__ = ()
+
+        def update(self: Self, data: bytes) -> None:
+            raise OSError('digest failed')
+
+    data = bytes(1024 * 1024)
+    stream = DecodedStream(data + b'b')
+    with pytest.raises(OSError, match='digest failed'):
+        update_hashes(stream, (FailingHash(),))
+    assert stream.tell() == len(data)
+    assert stream.read() == b'b'
+    with reserve_threads(2) as reservation:
+        assert reservation.count == 2
 
 
 def test_update_hashes_repeated_digest(hash_threads: None) -> None:
