@@ -175,6 +175,28 @@ def test_generate_batches_contiguous_reads() -> None:
     assert target.reads < 30
 
 
+@pytest.mark.parametrize('short_reads', (False, True))
+def test_generate_indexes_seeds_across_batch_boundary(short_reads: bool) -> None:
+    '''A later copy MUST find seeds that straddle a batch boundary.'''
+    class ShortBlockReader(BoundedReader):
+        __slots__ = ()
+
+        def read(self: ShortBlockReader, size: int | None = -1, /) -> bytes:
+            return super().read(4096 if size == 65536 else size)
+
+    source = shake_256(b'bps seed boundary').digest(65544)
+    start = 65533
+    copied = source[start:]
+    target = source + copied
+    actions = (
+        encode_number((len(source) - 1) << 2)
+        + encode_number(((len(copied) - 1) << 2) | BPSActionID.TARGET_COPY)
+        + encode_number(start << 1)
+    )
+    target_reader = ShortBlockReader(target) if short_reads else BoundedReader(target)
+    assert BPSPatch.generate(BoundedReader(source), target_reader) == synthetic_patch(source, target, actions)
+
+
 def test_generate_relative_offsets(tmp_path: Path) -> None:
     '''Copies support backward source and target relative offsets.'''
     original = bytes(range(256))

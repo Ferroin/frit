@@ -576,10 +576,19 @@ def _generate(source: ROBinary, target: ROBinary) -> bytes:
                 tgt_relative = best_start + best_length
         # Index the consumed region only when later copies can reuse it.
         if offset + best_length < tsz:
-            for pos in range(offset, offset + best_length):
-                if pos + 8 <= tsz:
-                    key = zlib.crc32(target_read(pos, 8)) % buckets
-                    target_index[key] = pos
+            end = min(offset + best_length, tsz - 7)
+            seeds_per_block = _BLOCK_SIZE - 7
+            crc32 = zlib.crc32
+            for block_start in range(offset, end, seeds_per_block):
+                count = min(seeds_per_block, end - block_start)
+                # Read seven extra bytes so the last seed is complete.
+                block = target_read(block_start, count + 7)
+                if len(block) < count + 7:
+                    for pos in range(block_start, block_start + count):
+                        target_index[crc32(target_read(pos, 8)) % buckets] = pos
+                    continue
+                for index in range(count):
+                    target_index[crc32(block[index:index + 8]) % buckets] = block_start + index
         offset += best_length
         literal = offset
 
