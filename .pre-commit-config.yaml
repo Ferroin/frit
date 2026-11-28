@@ -83,6 +83,23 @@ repos:
                 error("\(input_filename):\(input_line_number): expected Yes, No, Conditional, or Not Applicable")
               else true end)
         files: '^doc/formats/(rom|patch|container|dat)/[^/]+\.md$'
+      - id: database-doc-support
+        name: Database documentation support items use Yes, No, or Conditional
+        language: system
+        entry: jq
+        args:
+          - --raw-input
+          - --null-input
+          - --exit-status
+          - --
+          - |
+            "^[[:blank:]]*- +\\*\\*(Fetch Support|Local Discovery|Remote Lookup)\\*\\*:" as $field |
+            all(inputs;
+              if test($field) and (test($field + " (Yes|No|Conditional|Not Applicable)[[:blank:]\\r]*$") | not) then
+                error("\(input_filename):\(input_line_number): expected Yes, No, Conditional, or Not Applicable")
+              else true end)
+        files: '^doc/databases/[^/]+\.md$'
+        exclude: '^doc/databases/(AGENTS|README|UNSUPPORTED)\.md$'
       - <<: &ruff-boundary
           language: system
           entry: >-
