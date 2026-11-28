@@ -638,19 +638,10 @@ Use `--report-format` to select CSV (the default), YAML, or JSON. Empty fields a
 If REPORTFILE is omitted, the command writes `frit-lr-report` with the selected format as its extension in the
 current directory. It prints counts of ROMs reported, ROMs with matches, paths ignored, and errors.
 
-<<<<<<< HEAD
-`lr fetch [PATH]` downloads the database archive from `libretro.db-source` and extracts it into `PATH` (or
-`libretro.local-db` when `PATH` is omitted). If files already exist in the target directory, it prompts before updating
-them unless `--force` is given. The command retries the download up to three times after a connection failure.
-With `--output-format human` and stdout attached to an interactive terminal, the
-command shows separate progress bars for the download size and the number of files extracted. The download total
-appears as `?` if the server does not provide it. See the
-[`libretro`](../CONFIG.md#libretro) configuration section for details.
-=======
 `lr fetch` is the same as `db update libretro`: it downloads the database archive from the `source_url` of the
 `libretro` [database plugin](../CONFIG.md#database-options), or from RetroArch's default URL, extracts the files that
 changed, and parses them. Use `lr fetch --glob 'Nintendo - *.rdb'` to extract only archive members whose filenames
-match the case-sensitive shell glob; the complete archive is still downloaded. With `--output-format human` and stdout
-attached to an interactive terminal, the command shows separate progress bars for the download size, the number of files
-extracted, and the number of files parsed. The download total appears as `?` if the server does not provide it.
->>>>>>> 597af9b (feat!: manage the libretro and RetroAchievements databases with database plugins)
+match the case-sensitive shell glob; the complete archive is still downloaded. The command retries the download up to
+three times after a connection failure. With `--output-format human` and stdout attached to an interactive terminal,
+the command shows separate progress bars for the download size, the number of files extracted, and the number of files
+parsed. The download total appears as `?` if the server does not provide it.
