@@ -347,8 +347,9 @@ class BPSPatch(
 
            Two fixed-size hash tables retain one source and one previous
            target offset per bucket. Source sampling bounds index memory
-           independently of file size. Hash collisions may lose matches,
-           but are verified against the files before emitting copies.
+           independently of file size. The source table is built only
+           when a source copy candidate is needed. Hash collisions may
+           lose matches, but matches are verified before emitting copies.
 
            Each step compares at most three candidates and consumes the
            longest useful match. Match extension therefore examines at
@@ -509,24 +510,17 @@ def _match_length(
 def _generate(source: ROBinary, target: ROBinary) -> bytes:
     '''Build actions directly in the output buffer, coalescing literal runs.'''
     buckets = 65536
-    source_index = [-1] * buckets
+    source_index: list[int] | None = None
     target_index = [-1] * buckets
     ssz, tsz = file_size(source), file_size(target)
     source_read = _PatchReadBuffer(source, ssz).read
     target_read = _PatchReadBuffer(target, tsz).read
-    stride = max(1, (ssz + buckets - 1) // buckets)
 
     def source_copy(start: int, size: int) -> bytes:
         return source_read(start, size, read_ahead=False)
 
     def target_copy(start: int, size: int) -> bytes:
         return target_read(start, size, read_ahead=False)
-
-    # Widely spaced samples would read mostly unused bytes into the buffer.
-    sample = source_read if stride <= 64 else source_copy
-    for offset in range(0, ssz - 7, stride):
-        seed = sample(offset, 8)
-        source_index[zlib.crc32(seed) % buckets] = offset
 
     ret = bytearray(BEATS_HEADER.pack((b'BPS1', ssz, tsz, b'')))
     offset = literal = src_relative = tgt_relative = 0
@@ -538,22 +532,36 @@ def _generate(source: ROBinary, target: ROBinary) -> bytes:
         best_length = 0
         best_start = 0
         best_action = BPSActionID.SOURCE_READ
-        candidates = (
-            (source_read, offset, BPSActionID.SOURCE_READ, ssz),
-            (source_copy, source_index[bucket], BPSActionID.SOURCE_COPY, ssz),
-            (target_copy, target_index[bucket], BPSActionID.TARGET_COPY, tsz),
-        )
-        for read, start, action, size in candidates:
-            if start < 0 or start + len(seed) > size:
-                continue
-            if read(start, len(seed)) != seed:
-                continue
-            limit = min(size - start, tsz - offset)
-            length = len(seed) if len(seed) < 8 else _match_length(read, target_read, start, offset, limit)
-            if length > best_length:
-                best_length, best_start, best_action = length, start, action
-                if best_length == tsz - offset:
-                    break
+        remaining = tsz - offset
+        if offset + len(seed) <= ssz and source_read(offset, len(seed)) == seed:
+            limit = min(ssz - offset, remaining)
+            best_length = len(seed) if len(seed) < 8 else _match_length(source_read, target_read, offset, offset, limit)
+            best_start = offset
+
+        if best_length < remaining:
+            if source_index is None:
+                source_index = [-1] * buckets
+                stride = max(1, (ssz + buckets - 1) // buckets)
+                # Widely spaced samples would read mostly unused bytes into the buffer.
+                sample = source_read if stride <= 64 else source_copy
+                for pos in range(0, ssz - 7, stride):
+                    source_index[zlib.crc32(sample(pos, 8)) % buckets] = pos
+
+            candidates = (
+                (source_copy, source_index[bucket], BPSActionID.SOURCE_COPY, ssz),
+                (target_copy, target_index[bucket], BPSActionID.TARGET_COPY, tsz),
+            )
+            for read, start, action, size in candidates:
+                if start < 0 or start + len(seed) > size:
+                    continue
+                if read(start, len(seed)) != seed:
+                    continue
+                limit = min(size - start, remaining)
+                length = len(seed) if len(seed) < 8 else _match_length(read, target_read, start, offset, limit)
+                if length > best_length:
+                    best_length, best_start, best_action = length, start, action
+                    if best_length == remaining:
+                        break
 
         # Short matches stay in the literal run to avoid fragmented actions.
         if best_length < 8 and not (best_action == BPSActionID.SOURCE_READ and best_length == tsz - offset):
