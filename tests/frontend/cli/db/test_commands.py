@@ -7,6 +7,7 @@ from importlib import import_module
 from typing import TYPE_CHECKING, Protocol, cast
 lazy import json
 lazy import os
+lazy import zipfile
 lazy import zlib
 
 import pytest
@@ -63,11 +64,13 @@ def test_list(config: Path) -> None:
         'format': 'libretro-rdb',
         'homepage': 'https://github.com/libretro/libretro-database',
         'remote': False,
+        'exportable': True,
         'fetched': False,
         'populated': False,
         'needs_update': False,
     }
     assert report['retroachievements']['remote'] is True
+    assert report['retroachievements']['exportable'] is False
 
 
 def test_status(config: Path, caplog: pytest.LogCaptureFixture) -> None:
@@ -81,6 +84,7 @@ def test_status(config: Path, caplog: pytest.LogCaptureFixture) -> None:
         'format': 'libretro-rdb',
         'homepage': 'https://github.com/libretro/libretro-database',
         'remote': False,
+        'exportable': True,
         'fetched': True,
         'populated': False,
         'needs_update': True,
@@ -351,3 +355,55 @@ def test_lost_level_archive_update_flags(config: Path, monkeypatch: pytest.Monke
     assert _invoke(config, 'update', 'lost_level_archive', '--glob', 'Example*.xml', '--include-legacy', '--force-zip') == {
         'database': 'lost_level_archive', 'updated': True, 'databases': 1, 'errors': [],
     }
+
+
+def _lr_files(config: Path) -> Path:
+    local = config.parent / 'lr_db'
+    (local / 'sub').mkdir(parents=True)
+    (local / 'A.rdb').write_bytes(_make_rdb('A'))
+    (local / 'sub' / 'B.rdb').write_bytes(_make_rdb('B'))
+    return local
+
+
+def test_export_directory(config: Path) -> None:
+    '''db export MUST copy the database files to a new directory, or into an existing one under the database ID.'''
+    local = _lr_files(config)
+    output = config.parent / 'out'
+    assert _invoke(config, 'export', 'libretro', str(output)) == {'database': 'libretro', 'path': str(output), 'files': 2}
+    assert (output / 'sub' / 'B.rdb').read_bytes() == (local / 'sub' / 'B.rdb').read_bytes()
+
+    assert cast('dict[str, object]', _invoke(config, 'export', 'libretro', str(output)))['path'] == str(output / 'libretro')
+    assert (output / 'libretro' / 'A.rdb').is_file()
+
+
+def test_export_archive(config: Path) -> None:
+    '''db export --archive MUST write the database files to an archive, named after the database in an existing directory.'''
+    _lr_files(config)
+    output = config.parent / 'out.zip'
+    assert _invoke(config, 'export', '--archive', 'zip', 'libretro', str(output)) == {
+        'database': 'libretro', 'path': str(output), 'files': 2,
+    }
+    with zipfile.ZipFile(output) as archive:
+        assert sorted(archive.namelist()) == ['A.rdb', 'sub/B.rdb']
+
+    report = cast('dict[str, object]', _invoke(config, 'export', '--archive', 'zip', 'libretro', str(config.parent)))
+    assert report['path'] == str(config.parent / 'libretro.zip')
+    assert [p.name for p in config.parent.iterdir() if p.name.startswith('.frit-')] == []
+
+
+@pytest.mark.parametrize(('args', 'status', 'message'), [
+    (('retroachievements', 'out'), 10, 'does not support exporting'),
+    (('missing', 'out'), 12, 'Unknown database'),
+    (('libretro', 'config.json'), 12, 'already exists'),
+    (('--archive', 'zip', 'libretro', 'config.json'), 12, 'already exists'),
+    (('--archive', 'gzip', 'libretro', 'out'), 2, 'not an archive format'),
+    (('--flags', 'x', 'libretro', 'out'), 2, 'require --archive'),
+])
+def test_export_errors(config: Path, caplog: pytest.LogCaptureFixture, args: tuple[str, ...], status: int, message: str) -> None:
+    '''db export MUST fail for unexportable or unknown databases, existing outputs, and invalid archive options.'''
+    _lr_files(config)
+    args = tuple(str(config.parent / arg) if arg in ('out', 'config.json') else arg for arg in args)
+    result = CliRunner().invoke(CLI, ('-c', str(config), 'db', 'export', *args))
+    assert result.exit_code == status, result.output
+    assert message in caplog.text + result.output
+    assert not (config.parent / 'out').exists()

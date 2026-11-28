@@ -1013,9 +1013,9 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         '''List the databases that FRIT manages, keyed by database ID.
 
         Each database has its description, the DAT format of its files, its homepage, whether it can be queried
-        remotely, and whether a local copy is fetched (downloaded, or found on the server), populated (parsed for
-        matching), and needs_update (fetched files changed since they were parsed). Pass a database ID to db_update
-        to fetch and parse it.
+        remotely, whether its files can be exported (exportable), and whether a local copy is fetched (downloaded, or
+        found on the server), populated (parsed for matching), and needs_update (fetched files changed since they were
+        parsed). Pass a database ID to db_update to fetch and parse it.
         '''
         from frit.core.dat.plugin import database_plugins
 

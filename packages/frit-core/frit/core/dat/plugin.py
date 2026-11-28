@@ -21,6 +21,10 @@
      described for frit.core.dat.formats.frit_cache. A generation is only
      deleted once no collection is reading it.
 
+   The files a database is parsed from can be copied out of frit with
+   `DatabasePlugin.export()`, unless the plugin was declared with
+   `exportable=False`.
+
    The loaded database plugins of a plugin manager are returned by
    `database_plugins()`, keyed by database ID.'''
 
@@ -200,6 +204,8 @@ class DatabaseInfo:
     '''URL of the primary web page of the database.'''
     remote: bool
     '''Whether the database can be accessed remotely, with `DatabasePlugin.remote_collection`.'''
+    exportable: bool = True
+    '''Whether the files of the database may be exported with `DatabasePlugin.export()`.'''
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
@@ -228,6 +234,58 @@ def _source_state(roots: Sequence[Path]) -> frozendict[str, tuple[int, int]]:
     return frozendict(state)
 
 
+def _source_files(sources: Sequence[Path]) -> dict[Path, Path]:
+    '''Map the relative path that each file under the given sources is exported as to the file.
+
+       A source that is a file is exported under its own name, and the
+       files in a source directory under their path relative to it. Files
+       whose names start with `.`, such as temporary files, are left out.
+       Raises DatabaseError if two files would be exported under the same
+       relative path.'''
+    files: dict[Path, Path] = {}
+
+    for root in sources:
+        found = sorted(file for file in root.rglob('*') if not file.name.startswith('.') and file.is_file()) if root.is_dir() else [root]
+
+        for file in found:
+            relative = file.relative_to(root) if file is not root else Path(root.name)
+
+            if relative in files:
+                raise DatabaseError(f'Both {files[relative]} and {file} would be exported as {relative}.')
+
+            files[relative] = file
+
+    return files
+
+
+def copy_sources(sources: Sequence[Path], target: Path, /, *, link: bool = False) -> int:
+    '''Copy the files under `sources` into the new directory `target`, and return how many were copied.
+
+       The files are laid out as described for `DatabasePlugin.export()`.
+       The parent of `target` is created if needed, but `target` itself
+       MUST NOT exist. With `link`, files are hard linked instead of copied
+       where possible, which MUST only be used when the copies will not be
+       modified. Raises DatabaseError if two files would be exported under
+       the same path, and FileExistsError if `target` exists.'''
+    files = _source_files(sources)
+    target.mkdir(parents=True)
+
+    for relative, file in files.items():
+        destination = target / relative
+        destination.parent.mkdir(parents=True, exist_ok=True)
+
+        if link:
+            try:
+                os.link(file, destination)
+                continue
+            except OSError:
+                pass
+
+        shutil.copy2(file, destination)
+
+    return len(files)
+
+
 def _write_atomic(path: Path, data: bytes, /) -> None:
     '''Write a file under a temporary name and move it into place.'''
     tmp = path.with_name(f'.{path.name}.{uuid.uuid4().hex}.tmp')
@@ -250,6 +308,10 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
 
        `class MyDatabase(DatabasePlugin, name='My database', db_id='mydb', description='My database', dat_format='logiqx',
        homepage='https://example.com/'):`
+
+       They MAY also give `exportable=False` for databases whose files
+       MUST NOT be copied out of frit with `export()`, such as databases
+       whose terms do not allow the data to be redistributed.
 
        They are recorded in `DB_INFO`, as described for DatabaseInfo.
        Database IDs MUST consist of lowercase ASCII letters, digits, `-`,
@@ -282,6 +344,7 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
         dat_format: str | None = None,
         homepage: str | None = None,
         remote: bool = False,
+        exportable: bool = True,
         requires: Sequence[PluginRef] = (),
         config_requirements: Mapping[str, str] = frozendict(),
     ) -> None:
@@ -294,7 +357,7 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
         super().__init_subclass__(name=name, config=config, requires=requires, config_requirements=config_requirements)
         params = (db_id, description, dat_format, homepage)
 
-        if all(param is None for param in params) and not remote:
+        if all(param is None for param in params) and not remote and exportable:
             if name is not None and not hasattr(cls, 'DB_INFO'):
                 raise PluginException('Database plugins must specify the db_id, description, dat_format, and homepage class parameters.')
 
@@ -309,6 +372,7 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
 
         cls.DB_INFO = DatabaseInfo(
             db_id=str(db_id), description=str(description), dat_format=str(dat_format), homepage=str(homepage), remote=bool(remote),
+            exportable=bool(exportable),
         )
 
     def __init__(self: Self, config: ConfigT) -> None:
@@ -420,6 +484,61 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
            These are `fetch_path` if it holds any files, and otherwise the
            paths returned by `_discover()`.'''
         return (self.fetch_path,) if self._fetched_files() else self._discover()
+
+    @contextmanager
+    def export_sources(self: Self) -> Iterator[tuple[Path, ...]]:
+        '''Yield the paths returned by `sources()`, which are not changed by `fetch()` until the context is exited.
+
+           Raises DatabaseError if the database is not exportable, as given
+           by `DB_INFO.exportable`, or if no files of it have been fetched
+           or found.'''
+        db_id = self.DB_INFO.db_id
+
+        if not self.DB_INFO.exportable:
+            raise DatabaseError(f'The {db_id} database does not support exporting its files.')
+
+        with self.__exclusive(_FETCH_LOCK):
+            sources = self.sources()
+
+            if not sources:
+                raise DatabaseError(f'No files of the {db_id} database have been fetched or found.')
+
+            yield sources
+
+    def export(self: Self, target: Path, /) -> int:
+        '''Copy the files of the database into the new directory `target`, and return how many were copied.
+
+           The files are those returned by `sources()`, in their own DAT
+           format. The files in a source directory keep their path relative
+           to it, and a source that is a file is copied under its own name.
+           Files whose names start with `.` are left out. `target` MUST NOT
+           exist; its parent is created if needed. The files are copied into
+           a temporary directory next to `target`, which is then renamed to
+           it, so that `target` only appears once every file is copied.
+
+           Raises DatabaseError as described for `export_sources()`, or if
+           two files would be exported under the same path, and
+           FileExistsError if `target` exists.'''
+        if target.exists() or target.is_symlink():
+            raise FileExistsError(f'{target} already exists')
+
+        with self.export_sources() as sources:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            staging = target.with_name(f'.{target.name}.{uuid.uuid4().hex}.tmp')
+
+            try:
+                count = copy_sources(sources, staging)
+
+                # A directory can only be renamed over an empty one on some platforms, so an existing target is checked for again.
+                if target.exists() or target.is_symlink():
+                    raise FileExistsError(f'{target} already exists')
+
+                os.rename(staging, target)
+            except BaseException:
+                shutil.rmtree(staging, ignore_errors=True)
+                raise
+
+        return count
 
     @property
     def fetched(self: Self) -> bool:
@@ -626,8 +745,8 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
     def status(self: Self, *, paths: bool = False) -> dict[str, object]:
         '''Describe the database and the state of its local copy, for reporting to users.
 
-           The description holds the `description`, `format`, `homepage`, and
-           `remote` of `DB_INFO`, and whether the database is `fetched`,
+           The description holds the `description`, `format`, `homepage`,
+           `remote`, and `exportable` of `DB_INFO`, and whether the database is `fetched`,
            `populated`, and `needs_update`. If `paths` is True, it also holds
            the `fetch_path`, the `parsed_path`, and the `sources` that are
            parsed, as strings. If the state cannot be determined, such as
@@ -639,6 +758,7 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
             'format': info.dat_format,
             'homepage': info.homepage,
             'remote': info.remote,
+            'exportable': info.exportable,
         }
 
         try:
@@ -651,7 +771,7 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
                     'sources': [str(source) for source in self.sources()],
                 }
         except (FRITException, OSError) as exc:
-            report = {key: value for key, value in report.items() if key in ('description', 'format', 'homepage', 'remote')}
+            report = {key: value for key, value in report.items() if key in ('description', 'format', 'homepage', 'remote', 'exportable')}
             report['error'] = str(exc)
 
         return report
@@ -722,6 +842,7 @@ __all__: Final = (
     'PopulateResult',
     'ProgressStep',
     'ProgressUnit',
+    'copy_sources',
     'database_plugin',
     'database_plugins',
 )

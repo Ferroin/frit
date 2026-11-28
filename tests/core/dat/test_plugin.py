@@ -26,6 +26,7 @@ from frit.core.dat.plugin import (
     DatabasePluginConfig,
     FetchOptions,
     ProgressUnit,
+    copy_sources,
     database_plugin,
     database_plugins,
 )
@@ -104,8 +105,8 @@ def plugin(tmp_path: Path, test_format: type[FileDatabase], monkeypatch: pytest.
 def test_metadata() -> None:
     '''The class parameters MUST be recorded in DB_INFO.'''
     info = _TestDatabase.DB_INFO
-    assert (info.db_id, info.description, info.dat_format, info.homepage, info.remote) == (
-        'test-db', 'A test database', 'frit-test-db', 'https://example.invalid/', False,
+    assert (info.db_id, info.description, info.dat_format, info.homepage, info.remote, info.exportable) == (
+        'test-db', 'A test database', 'frit-test-db', 'https://example.invalid/', False, True,
     )
     assert _TestDatabase.META.config is DatabasePluginConfig
 
@@ -462,7 +463,8 @@ def test_cleanup_keeps_undeletable_generation(plugin: _TestDatabase, monkeypatch
 
 def test_status(plugin: _TestDatabase, tmp_path: Path) -> None:
     '''The status MUST describe the database and its local copy, and report errors instead of the state.'''
-    info = {'description': 'A test database', 'format': 'frit-test-db', 'homepage': 'https://example.invalid/', 'remote': False}
+    info = {'description': 'A test database', 'format': 'frit-test-db', 'homepage': 'https://example.invalid/', 'remote': False,
+            'exportable': True}
     assert plugin.status() == {**info, 'fetched': False, 'populated': False, 'needs_update': False}
 
     plugin.fetch()
@@ -473,3 +475,112 @@ def test_status(plugin: _TestDatabase, tmp_path: Path) -> None:
 
     unconfigured = _TestDatabase(DatabasePluginConfig())
     assert unconfigured.status(paths=True) == {**info, 'error': 'No state directory is configured for the test-db database.'}
+
+
+def _unexportable() -> type[_TestDatabase]:
+    return cast('type[_TestDatabase]', type(
+        'Unexportable', (_TestDatabase,), {'__slots__': ()}, name='Unexportable', db_id='unexportable', description='d',
+        dat_format='frit-test-db', homepage='h', exportable=False,
+    ))
+
+
+def test_export(plugin: _TestDatabase, tmp_path: Path) -> None:
+    '''Exporting MUST copy the source files with their layout, leaving out hidden files, into a new directory.'''
+    plugin.fetch()
+    (plugin.fetch_path / 'sub').mkdir()
+    (plugin.fetch_path / 'sub' / 'c.testdb').write_text('c')
+    (plugin.fetch_path / '.partial.tmp').write_text('x')
+
+    target = tmp_path / 'out' / 'export'
+    assert plugin.export(target) == 3
+    assert sorted(str(p.relative_to(target)) for p in target.rglob('*') if p.is_file()) == ['a.testdb', 'b.testdb', 'sub/c.testdb']
+    assert (target / 'a.testdb').read_text() == _db('A', 'aaaaaaaa')
+    assert not (plugin.fetch_path / 'a.testdb').samefile(target / 'a.testdb')
+    assert [p.name for p in target.parent.iterdir()] == ['export']
+
+    with pytest.raises(FileExistsError):
+        plugin.export(target)
+
+
+def test_export_refused(plugin: _TestDatabase, tmp_path: Path) -> None:
+    '''Exporting MUST fail for databases that are not exportable or have no files, without creating the target.'''
+    with pytest.raises(DatabaseError, match='have been fetched or found'):
+        plugin.export(tmp_path / 'out')
+
+    unexportable = _unexportable()
+    assert not unexportable.DB_INFO.exportable
+    instance = unexportable(DatabasePluginConfig(state_dir=tmp_path / 'state'))
+    instance.fetch()
+
+    with pytest.raises(DatabaseError, match='does not support exporting'):
+        instance.export(tmp_path / 'out')
+
+    assert instance.status()['exportable'] is False
+    assert not (tmp_path / 'out').exists()
+
+
+def test_export_failure_cleans_up(plugin: _TestDatabase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A failed export MUST remove its staging directory, and MUST NOT replace a target that appeared while copying.'''
+    plugin.fetch()
+    target = tmp_path / 'out'
+    real = dbplugin.copy_sources
+
+    def racing(sources: tuple[Path, ...], staging: Path, /, **kwargs: bool) -> int:
+        count = real(sources, staging, **kwargs)
+        target.mkdir()
+        return count
+
+    monkeypatch.setattr(dbplugin, 'copy_sources', racing)
+
+    with pytest.raises(FileExistsError):
+        plugin.export(target)
+
+    assert list(tmp_path.glob('.out.*')) == []
+    assert list(target.iterdir()) == []
+
+
+def test_copy_sources(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Sources MUST be copied or linked under their relative paths, and clashing paths MUST be rejected.'''
+    first = tmp_path / 'first'
+    first.mkdir()
+    (first / 'a.dat').write_text('a')
+    single = tmp_path / 'b.dat'
+    single.write_text('b')
+
+    assert copy_sources((first, single), tmp_path / 'linked', link=True) == 2
+    assert (tmp_path / 'linked' / 'a.dat').samefile(first / 'a.dat')
+    assert (tmp_path / 'linked' / 'b.dat').read_text() == 'b'
+
+    def no_link(source: Path, destination: Path) -> None:
+        raise OSError('links are not supported')
+
+    monkeypatch.setattr(dbplugin.os, 'link', no_link)
+    assert copy_sources((first,), tmp_path / 'copied', link=True) == 1
+    assert not (tmp_path / 'copied' / 'a.dat').samefile(first / 'a.dat')
+
+    clash = tmp_path / 'clash'
+    clash.mkdir()
+    (clash / 'b.dat').write_text('other')
+
+    with pytest.raises(DatabaseError, match='would be exported as b.dat'):
+        copy_sources((single, clash), tmp_path / 'clashing')
+
+
+def test_export_sources_blocks_fetch(plugin: _TestDatabase) -> None:
+    '''The sources of an export MUST NOT be fetched again until the export finishes.'''
+    plugin.fetch()
+    fetched = threading.Event()
+
+    def fetch() -> None:
+        plugin.fetch()
+        fetched.set()
+
+    thread = threading.Thread(target=fetch)
+
+    with plugin.export_sources() as sources:
+        assert sources == (plugin.fetch_path,)
+        thread.start()
+        assert not fetched.wait(0.2)
+
+    thread.join()
+    assert fetched.is_set()

@@ -12,6 +12,7 @@ DB: Final = Group(
     help='Commands for the databases that FRIT manages.',
     callback=lambda x: None,
     lazy_commands=frozendict({
+        'export': 'frit.frontend.cli.db.export.export',
         'list': 'frit.frontend.cli.db.status.list_databases',
         'status': 'frit.frontend.cli.db.status.status',
         'update': 'frit.frontend.cli.db.update.update',

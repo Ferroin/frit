@@ -319,6 +319,7 @@ Arguments in capitals are values you supply; options are omitted here for readab
 | `db list` | List the databases that FRIT manages and the state of their local copies. |
 | `db status DB_ID` | Report the state of a database, including where its files are kept. |
 | `db update DB_ID` | Fetch a database and parse it for matching. |
+| `db export DB_ID DEST` | Copy the files of a database to a directory, or to an archive with `--archive FORMAT`. |
 
 Detection commands accept repeatable `--format FORMAT_ID`, `--all` to show all detection statuses,
 `--ignore-extensions`, and `--quiet` to use only the exit status. Detection failure is nonzero.
@@ -517,8 +518,8 @@ For other archives and extracted sets, FRIT rebuilds the TorrentZip using the `f
 
 FRIT can keep its own copies of some ROM databases, so that you do not need to find DAT files for them. Each database
 is provided by a [database plugin](../PLUGINS.md#databases) (see the [database catalog](../../databases/README.md) for
-the supported databases) and has an ID; `db list` lists them along with whether a local copy has been fetched or found,
-whether it has been parsed, and whether it changed since it was parsed:
+the supported databases) and has an ID; `db list` lists them along with whether their files can be exported, whether a
+local copy has been fetched or found, whether it has been parsed, and whether it changed since it was parsed:
 
 ```sh
 frit db list
@@ -562,6 +563,21 @@ step of the fetch and for parsing. HTTP downloads need the `remote` extra (`frit
 the directory it is parsed into, and the files or directories it is parsed from. A database that has not been fetched
 is parsed from a local copy found on your system, such as the libretro database kept by RetroArch. The options of each
 database, such as where it is fetched from, are described in [Database options](../CONFIG.md#database-options).
+
+`db export DB_ID DEST` copies the files a database is parsed from, in their own DAT format, so that you can use them with
+other tools. The files are copied to the new directory `DEST`, keeping their layout:
+
+```sh
+frit db export libretro ~/libretro-rdb
+frit db export --archive zip libretro ~/libretro-rdb.zip
+```
+
+With `--archive FORMAT`, the files are written to an archive in any container format that FRIT can create archives in
+instead, and `--flags` sets its creation flags, as for `container create`. If `DEST` is an existing directory, the
+export is written inside it, named after the database, such as `libretro` or `libretro.zip`. The command fails without
+changing anything if the output already exists, and prints where the export was written and how many files it holds.
+Some databases cannot be exported, such as `retroachievements`, whose snapshots are built from the RetroAchievements
+web API; `db list` reports this as `exportable`.
 
 ## RetroAchievements
 

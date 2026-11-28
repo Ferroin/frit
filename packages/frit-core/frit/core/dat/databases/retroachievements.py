@@ -125,6 +125,7 @@ class RetroAchievementsDatabasePlugin(
     dat_format='frit-ra-json',
     homepage='https://retroachievements.org/',
     remote=True,
+    exportable=False,
 ):
     '''The RetroAchievements game database.
 
@@ -135,7 +136,8 @@ class RetroAchievementsDatabasePlugin(
        `discover_paths` that holds console snapshots is used; there are
        none by default. With RetroAchievementsFetchOptions, only the
        consoles in its `console_ranges` are fetched. `remote_collection` reads the games from the web
-       API as they are needed. Both require `api_key`.'''
+       API as they are needed. Both require `api_key`. The snapshots are
+       built from web API data, so the database cannot be exported.'''
     __slots__ = ()
 
     def client(self: Self, *, api_key: str | None = None, shared_limit: bool = True, connection_retries: int = 0) -> RetroAchievementsClient:

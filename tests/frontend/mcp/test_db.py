@@ -57,6 +57,7 @@ def test_db_list(tools: dict[str, Callable[..., dict[str, object]]]) -> None:
         'format': 'libretro-rdb',
         'homepage': 'https://github.com/libretro/libretro-database',
         'remote': False,
+        'exportable': True,
         'fetched': False,
         'populated': False,
         'needs_update': False,

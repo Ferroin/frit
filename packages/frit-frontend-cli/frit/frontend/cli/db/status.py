@@ -26,8 +26,8 @@ def list_databases() -> None:
     '''List the databases that FRIT manages, by database ID.
 
        Each database is listed with its description, the DAT format of its
-       files, its homepage, whether it can be queried remotely, and whether
-       a local copy has been fetched or found, parsed, and needs to be
+       files, its homepage, whether it can be queried remotely, whether its
+       files can be exported with db export, and whether a local copy has been fetched or found, parsed, and needs to be
        parsed again.'''
     emit_output({db_id: plugin.status() for db_id, plugin in sorted(database_plugins().items())})
 
