@@ -660,8 +660,9 @@ case. For a chain of child images, place the whole chain together. Conversions t
 
 ## Container Formats
 
-File extensions are matched without regard to case. Some container formats are provided by more than one implementation,
-each with its own format ID; the implementation that is used depends on which optional packages are installed.
+File extensions are matched without regard to case. Self-extracting archives are not supported. Some container formats
+are provided by more than one implementation, each with its own format ID; the implementation that is used depends on
+which optional packages are installed.
 
 `frit container format detect` reports the container formats a file is detected as, and `frit container info` describes
 a container. Commands that detect containers accept `--exclude-container-formats`, which takes a comma-separated list of
@@ -684,7 +685,7 @@ providing it.
 | [TAR](./container/tar.md#tar) | ✅ | ✅ | ❌ |
 | [XAR](./container/xar.md#xar) | ⚠️ | ⚠️ | ❌ |
 | [XZ / LZMA](./container/xz.md#xz--lzma) | ✅ | ✅ | ⚠️ |
-| [ZIP / ZIP64 (including multi-volume)](./container/zip.md#zip--zip64) | ✅ | ✅ | ⚠️ |
+| [ZIP / ZIP64 (including multi-volume)](./container/zip.md#zip--zip64) | ⚠️ | ⚠️ | ⚠️ |
 | [Zstd](./container/zstd.md#zstd) | ✅ | ✅ | ✅ |
 
 ## Patch Formats
