@@ -433,6 +433,8 @@ package.
     `.github/dependabot.yml`, or the script itself has changed, or if any file has been removed or renamed
   - `uv lock --check` if any `pyproject.toml` file or `uv.lock` has changed
   - `uv run --locked reuse lint` for all changes
+- `uv run --locked pytest`, including the runs with other Python versions and free-threaded builds required below,
+  MAY be skipped when the only changes to code files are to docstrings or comments.
 - The pre-commit hooks and the CI workflows MUST run the required checks with the commands listed here. CI MAY instead
   run them with `uv run --no-sync` after a `uv sync --locked`, Prek MAY add options that only change output, and
   `pytest` MAY be given additional coverage reporting options.
