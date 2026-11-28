@@ -10,7 +10,7 @@ lazy from compression import zstd
 
 from ..node import WritableCompressedFile, get_node
 from ...types.format import PRIORITY_DIRECTORY
-lazy from ...util import copy_file_data
+lazy from ...util import file_size, write_all
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -70,14 +70,38 @@ class Zstd(
 
     @classmethod
     def _create_from_stream(cls: type[Zstd], source: ROBinary, target: Path, name: str = '') -> Zstd:
-        with zstd.open(target, mode='xb', level=22) as tgt:
-            # Starting a frame also ensures an empty source produces valid compressed data.
-            tgt.write(b'')
-            copy_file_data(source, tgt)
+        '''Compress the whole source into a single frame that records its content size.
+
+           Recording the size lets recorded_size() report it without
+           decompressing anything. The size of the source is pledged to
+           the compressor before any data is written, so a source that
+           changes size while it is read raises OSError instead of
+           producing a damaged frame.'''
+        size = file_size(source)
+        source.seek(0)
+        compressor = zstd.ZstdCompressor(level=22)
+        compressor.set_pledged_input_size(size)
+        written = 0
+
+        with target.open('xb') as tgt:
+            while chunk := source.read(_CHUNK_SIZE):
+                written += len(chunk)
+
+                if written > size:
+                    break
+
+                write_all(tgt, compressor.compress(chunk))
+
+            if written != size:
+                raise OSError(f'Source changed size while being compressed: expected {size} bytes, read at least {written}')
+
+            write_all(tgt, compressor.flush())
 
         return get_node(target, cls)
 
 
+_CHUNK_SIZE: Final = 0x10_0000
+'''How much of the source is compressed at a time when creating files.'''
 _ZSTD_MAGIC: Final = 0xFD2F_B528
 _ZSTD_SKIPPABLE_MASK: Final = 0xFFFF_FFF0
 _ZSTD_SKIPPABLE_MAGIC: Final = 0x184D_2A50

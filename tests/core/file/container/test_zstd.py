@@ -6,9 +6,9 @@
    Stream operations follow https://docs.python.org/3/library/compression.zstd.html
 '''
 
+from io import BytesIO
 from typing import TYPE_CHECKING, Final
 lazy from compression import zstd
-lazy from io import BytesIO
 
 import pytest
 
@@ -17,6 +17,7 @@ lazy from frit.core.file.container.zstd import Zstd
 if TYPE_CHECKING:
     from collections.abc import Iterator
     from pathlib import Path
+    from typing import Self
 
 
 @pytest.mark.parametrize('payload', (b'', b'compressed payload\0\xff' * 100))
@@ -149,3 +150,35 @@ def test_recorded_size_unavailable(data: bytes, tmp_path: Path) -> None:
     source = tmp_path / 'source.zst'
     source.write_bytes(data)
     assert Zstd(source).recorded_size() is None
+
+
+@pytest.mark.parametrize('payload', (b'', b'payload', _DATA * 0x10))
+def test_create_records_size(payload: bytes, tmp_path: Path) -> None:
+    '''Created files MUST hold one frame that records its content size (RFC 8878, section 3.1.1.1.4).'''
+    target = tmp_path / 'target.zst'
+    created = Zstd._create_from_stream(BytesIO(payload), target)
+    assert zstd.get_frame_info(target.read_bytes()).decompressed_size == len(payload)
+    assert zstd.get_frame_size(target.read_bytes()) == target.stat().st_size
+    assert created.recorded_size() == len(payload)
+    assert zstd.decompress(target.read_bytes()) == payload
+
+
+class _ChangingSource(BytesIO):
+    '''A stream that reports a size of `reported` bytes when seeking to its end, whatever it holds.'''
+
+    def __init__(self: Self, data: bytes, reported: int) -> None:
+        super().__init__(data)
+        self.reported = reported
+
+    def seek(self: Self, offset: int, whence: int = 0) -> int:
+        if whence == 2:
+            super().seek(0, 2)
+            return self.reported
+        return super().seek(offset, whence)
+
+
+@pytest.mark.parametrize('reported', (4, 0x20_0000))
+def test_create_source_changes_size(reported: int, tmp_path: Path) -> None:
+    '''A source that holds more or less data than its size when compression starts MUST fail instead of writing a bad frame.'''
+    with pytest.raises(OSError, match='changed size'):
+        Zstd._create_from_stream(_ChangingSource(_DATA * 0x10, reported), tmp_path / 'target.zst')
