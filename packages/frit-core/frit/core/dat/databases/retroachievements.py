@@ -164,11 +164,12 @@ class RetroAchievementsDatabasePlugin(
         remote = self.client(shared_limit=False, connection_retries=options.connection_retries)
 
         console_ranges = options.console_ranges if isinstance(options, RetroAchievementsFetchOptions) else None
+        consoles = None if console_ranges is None else sorted({console for ids in console_ranges for console in ids})
 
         with ExitStack() as stack:
             observer = None if progress is None else _DumpObserver(progress, stack)
             prepare_dump(
-                remote, target, console_ranges=console_ranges, hash_details=True, rate=self.config.requests_per_second,
+                remote, target, consoles=consoles, hash_details=True, rate=self.config.requests_per_second,
                 concurrency=self.config.max_outstanding_requests, observer=observer,
             )
 

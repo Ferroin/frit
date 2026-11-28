@@ -140,8 +140,8 @@ def test_fetch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     plugin.fetch()
     plugin.fetch(options=RetroAchievementsFetchOptions(console_ranges=(range(1, 2),)))
 
-    expected = {'root': plugin.fetch_path, 'console_ranges': None, 'hash_details': True, 'rate': 1.5, 'concurrency': 2}
-    assert calls == [expected, expected, {**expected, 'console_ranges': (range(1, 2),)}]
+    expected = {'root': plugin.fetch_path, 'consoles': None, 'hash_details': True, 'rate': 1.5, 'concurrency': 2}
+    assert calls == [expected, expected, {**expected, 'consoles': [1]}]
     assert [(step.label, step.updates, step.closed) for step in steps] == [
         ('Consoles', [(0, 2), (1, 2), (2, 2)], True),
         ('One ', [(0, None), (1, 2)], True),

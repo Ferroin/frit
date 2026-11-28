@@ -132,9 +132,11 @@ def test_offline(command: tuple[str, ...], override: bool, ra_config: Path, monk
         return object()
 
     def prepare(
-        remote: object, root: Path, *, hash_details: bool, rate: float, concurrency: int, observer: DumpProgressObserver | None,
+        remote: object, root: Path, *, consoles: list[int] | None, hash_details: bool, rate: float, concurrency: int,
+        observer: DumpProgressObserver | None,
     ) -> tuple[Path, ...]:
         assert observer is None
+        assert consoles == ([4, 10, 11, 12] if explicit else None)
         assert hash_details
         assert (rate, concurrency) == ((16.0, 6) if override else (8.5, 2))
         roots.append(root)

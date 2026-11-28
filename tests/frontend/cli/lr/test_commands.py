@@ -293,23 +293,22 @@ def test_fetch(command: tuple[str, ...], lr_config: Path, monkeypatch: pytest.Mo
     assert json.loads(result.stdout) == {'database': 'libretro', 'updated': True, 'databases': 1, 'errors': []}
     assert calls == [('https://example.com/database-rdb.zip', target, True)]
 
-    result = runner.invoke(CLI, (*args, '--force'))
+    glob = ('--glob', 'Sega*') if command[0] == 'lr' else ()
+    result = runner.invoke(CLI, (*args, '--force', *glob))
     assert result.exit_code == 0, result.output
+    assert patterns == [None, 'Sega*' if glob else None]
     assert calls[1] == ('https://example.com/database-rdb.zip', target, False)
 
     # -f alias MUST NOT exist
     assert runner.invoke(CLI, (*args, '-f')).exit_code != 0
 
-    # Explicit PATH argument
-    calls.clear()
-    custom = lr_config.parent / 'custom_db'
-    res6 = runner.invoke(CLI, ('-c', str(lr_config), 'lr', 'fetch', str(custom)))
-    assert res6.exit_code == 0, res6.output
-    assert calls == [('https://example.com/database-rdb.zip', custom)]
+    # A destination PATH argument MUST NOT be accepted
+    assert runner.invoke(CLI, (*args, str(lr_config.parent / 'custom_db'))).exit_code == 2
 
     # Fetch error exits non-zero
     def failing_fetch(
-        source_url: str, target_dir: Path, *, connection_retries: int, progress: FetchProgress | None,
+        source_url: str, target_dir: Path, *, pattern: str | None, connection_retries: int, progress: FetchProgress | None,
+        skip_unchanged: bool,
     ) -> tuple[Path, ...]:
         raise LibretroFetchError('download failed')
 

@@ -73,6 +73,15 @@ def test_fetch_database_extracts_files(tmp_path: Path) -> None:
     assert (dest / 'sub' / 'extra.rdb').read_bytes() == rdb
 
 
+def test_fetch_database_pattern(tmp_path: Path) -> None:
+    '''fetch_database MUST extract only members whose basenames match `pattern`, case-sensitively.'''
+    archive = _make_zip({'Sega - Master System.rdb': b'a', 'sub/Sega - Genesis.rdb': b'b', 'sega - lower.rdb': b'c', 'Nintendo.rdb': b'd'})
+    dest = tmp_path / 'lr_db'
+    extracted = fetch_database('https://example.com/db.zip', dest, pattern='Sega*', transport=lambda url: archive)
+    assert set(extracted) == {dest / 'Sega - Master System.rdb', dest / 'sub' / 'Sega - Genesis.rdb'}
+    assert sorted(p.relative_to(dest).as_posix() for p in dest.rglob('*.rdb')) == ['Sega - Master System.rdb', 'sub/Sega - Genesis.rdb']
+
+
 @pytest.mark.parametrize('url', ('', 'ftp://example.com/db.zip', 'https:///db.zip', 'not-a-url'))
 def test_fetch_database_invalid_url(url: str, tmp_path: Path) -> None:
     '''fetch_database MUST reject non-HTTP/HTTPS or malformed URLs.'''

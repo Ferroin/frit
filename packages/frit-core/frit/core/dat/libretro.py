@@ -11,7 +11,8 @@ lazy import zipfile
 lazy import zlib
 
 lazy from contextlib import nullcontext
-lazy from pathlib import Path
+lazy from fnmatch import fnmatchcase
+lazy from pathlib import Path, PurePosixPath
 lazy from urllib.parse import urlsplit
 
 lazy from niquests import ConnectionError, RequestException, Session, Timeout, TooManyRedirects
@@ -107,6 +108,7 @@ def fetch_database(
     target_dir: Path,
     /,
     *,
+    pattern: str | None = None,
     timeout: float = DEFAULT_TIMEOUT,
     connection_retries: int = 0,
     transport: Callable[[str], bytes] | None = None,
@@ -160,6 +162,8 @@ def fetch_database(
             members: list[tuple[zipfile.ZipInfo, Path]] = []
             for info in archive.infolist():
                 if info.is_dir():
+                    continue
+                if pattern is not None and not fnmatchcase(PurePosixPath(info.filename).name, pattern):
                     continue
                 member = Path(info.filename)
                 if member.is_absolute() or '..' in member.parts:
