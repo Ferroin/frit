@@ -13,7 +13,7 @@ lazy import zlib
 
 lazy from pathlib import Path
 
-from .base import CreatablePatch, check_limit, generation_observer, read_at
+from .base import CreatablePatch, GenerateFlag, check_limit, generation_observer, read_at
 from ...struct import Field, FieldType, Structure
 from ...types.info import InfoDict, ObjectInfo
 lazy from .exceptions import ApplyFailed, InvalidPatch, InvalidSource
@@ -121,6 +121,9 @@ class BPSPatch(
     id='bps',
     file_extensions=frozenset({
         '.bps',
+    }),
+    generate_flags=frozendict({
+        'prune-candidates': GenerateFlag(type=bool, default=False, doc='Skip match candidates that cannot improve the selected match.'),
     }),
 ):
     '''Class representing a BPS patch.
@@ -356,11 +359,13 @@ class BPSPatch(
            most a constant multiple of the target size, without recursive
            searches or collision chains. Reads and seeks trade IO for
            bounded working memory, excluding the returned patch itself.
-           Flags are currently unused. Input positions are restored even
-           when generation fails.'''
+           The boolean `prune-candidates` flag skips redundant match
+           candidates and defaults to False. Both settings produce the
+           same patch data. Input positions are restored even when
+           generation fails.'''
         scur, tcur = source.tell(), target.tell()
         try:
-            return _generate(source, target)
+            return _generate(source, target, bool(flags.get('prune-candidates', False)))
         finally:
             source.seek(scur)
             target.seek(tcur)
@@ -507,7 +512,7 @@ def _match_length(
     return length
 
 
-def _generate(source: ROBinary, target: ROBinary) -> bytes:
+def _generate(source: ROBinary, target: ROBinary, prune_candidates: bool) -> bytes:
     '''Build actions directly in the output buffer, coalescing literal runs.'''
     buckets = 65536
     source_index: list[int] | None = None
@@ -553,6 +558,9 @@ def _generate(source: ROBinary, target: ROBinary) -> bytes:
             )
             for read, start, action, size in candidates:
                 if start < 0 or start + len(seed) > size:
+                    continue
+                # Ties keep the earlier match, including a same-offset source read.
+                if prune_candidates and (size - start <= best_length or (start == offset and action == BPSActionID.SOURCE_COPY)):
                     continue
                 if read(start, len(seed)) != seed:
                     continue

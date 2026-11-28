@@ -8,7 +8,10 @@ This format is provided by the `bps` plugin in the `frit.core.file.patch` [plugi
 - **Read Support**: Yes
 - **Write Support**: Yes
 - **File Extensions**: `.bps`
-- **Generation Flags**: None
+- **Generation Flags**: `prune-candidates` (boolean, default `false`)
 - **Format ID**: `bps`
 
 Generated patches contain no metadata.
+
+Enable `prune-candidates` to skip match candidates that cannot improve the selected match.
+Both settings produce the same patch bytes.

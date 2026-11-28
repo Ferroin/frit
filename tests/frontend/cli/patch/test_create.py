@@ -84,6 +84,16 @@ def test_create_xdelta3_flag(fmt: str, flags: tuple[str, ...], adler: bool, tmp_
     assert bool(data[0x5] & 0x4) is adler
 
 
+def test_create_bps_prune_candidates_flag(tmp_path: Path) -> None:
+    '''The BPS pruning flag MUST preserve the generated patch bytes.'''
+    code, output, expected = _create(tmp_path, 'bps')
+    assert code == 0, output
+    code, output, pruned = _create(tmp_path, 'bps', 'prune-candidates')
+    assert code == 0, output
+    assert expected is not None
+    assert pruned == expected
+
+
 @pytest.mark.parametrize('fmt, flag, message', (
     ('ips', 'unknown', "Unknown flag 'unknown' for ips patches (supported: ips32)"),
     ('ups', 'ips32', "Unknown flag 'ips32' for ups patches (supported: none)"),

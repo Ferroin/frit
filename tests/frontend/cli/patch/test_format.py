@@ -25,6 +25,9 @@ if TYPE_CHECKING:
 
 
 @pytest.mark.parametrize('fmt, flags', (
+    ('bps', {'prune-candidates': {
+        'type': 'bool', 'default': False, 'description': 'Skip match candidates that cannot improve the selected match.',
+    }}),
     ('ips', {'ips32': {'type': 'bool', 'default': False, 'description': 'Write IPS32 even when classic IPS can address the files.'}}),
     ('xdelta3', {'xdelta3': {'type': 'bool', 'default': False, 'description': 'Write per-window Adler-32 checksums, as xdelta3 does.'}}),
     ('ups', {}),

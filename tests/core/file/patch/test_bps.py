@@ -8,11 +8,15 @@ from io import BytesIO
 from typing import TYPE_CHECKING, cast
 lazy import zlib
 
+lazy from unittest.mock import patch
+
 import pytest
 
 from frit.core.file.patch.base import PatchLimits
 from frit.core.file.patch.bps import BPSAction, BPSActionID, BPSPatch
 from frit.core.types.format import FormatMatch
+lazy import frit.core.file.patch.bps as bps
+
 lazy from frit.core.file import open_file
 lazy from frit.core.file.patch.exceptions import ApplyFailed, InvalidPatch, InvalidSource
 
@@ -195,6 +199,23 @@ def test_generate_indexes_seeds_across_batch_boundary(short_reads: bool) -> None
     )
     target_reader = ShortBlockReader(target) if short_reads else BoundedReader(target)
     assert BPSPatch.generate(BoundedReader(source), target_reader) == synthetic_patch(source, target, actions)
+
+
+@pytest.mark.parametrize('original, modified', (
+    (b'abcdefgh01234567', b'abcdefghB1234567'),
+    (b'abcdefgh01234567abcdefgh', b'abcdefgh01234567!'),
+))
+def test_generate_prunes_candidates_without_changing_patch(original: bytes, modified: bytes) -> None:
+    '''Pruning MUST preserve action order, offsets, and checksums.'''
+    with patch.object(bps, '_match_length', wraps=bps._match_length) as match_length:
+        expected = BPSPatch.generate(BytesIO(original), BytesIO(modified))
+        default_calls = match_length.call_count
+        match_length.reset_mock()
+        assert BPSPatch.generate(BytesIO(original), BytesIO(modified), {'prune-candidates': False}) == expected
+        assert match_length.call_count == default_calls
+        match_length.reset_mock()
+        assert BPSPatch.generate(BytesIO(original), BytesIO(modified), {'prune-candidates': True}) == expected
+        assert match_length.call_count < default_calls
 
 
 def test_generate_relative_offsets(tmp_path: Path) -> None:

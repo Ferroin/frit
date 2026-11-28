@@ -393,8 +393,10 @@ patch produces. When the source patch's format must be applied in full before it
 UPS and BPS, `patch convert` first shows the same bar as `patch apply` while applying it.
 
 Patch apply, create, convert, and auto apply require their destination file not to exist. Patch create and convert
-support repeatable `--flag NAME[=VALUE]` generation options; consult the target format information. ROM conversion
-availability depends on the input and output format pair. Use `frit rom format info OUTPUTFORMAT`
+support repeatable `--flag NAME[=VALUE]` generation options. For BPS, `--flag prune-candidates` enables optional
+match pruning and preserves the generated patch bytes. Use `frit patch format info FORMAT` to list the available flags.
+
+ROM conversion availability depends on the input and output format pair. Use `frit rom format info OUTPUTFORMAT`
 to list its supported inputs.
 
 For example, `frit rom convert game.chd sega-saturn-cue game.cue` writes a CUE sheet and one sibling BIN per track.
