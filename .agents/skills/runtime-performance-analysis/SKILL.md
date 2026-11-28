@@ -105,13 +105,36 @@ For each workload:
 4. Record wall time, CPU time, and peak memory (of the whole process tree for worker processes), and the throughput
    where it applies.
 5. Vary the conditions that users control and that the code claims to use: `concurrency.readers` and
-   `concurrency.workers` (see `doc/user/CONFIG.md`), cold and warm caches, and the presence or absence of each
-   `frit.native` package, since frit is required to work without them. A free-threaded build MAY be measured if one is
-   already installed.
+   `concurrency.workers` (see `doc/user/CONFIG.md`) and cold and warm caches. A free-threaded build MAY be measured if
+   one is already installed. The native extensions are compared separately, as described in the next section.
 6. Check that the output is the same under every condition. A speed-up that changes the output is a bug, not an
    optimization.
 
-### 5. Investigate
+### 5. Compare with and without the native extensions
+
+The `frit.native` packages are optional, and frit is required to keep working without them, with reduced performance
+or functionality where that cannot be avoided. Their effect MUST be measured explicitly:
+
+1. List the `frit.native` packages (`ls packages/frit-native-*/frit/native/`) and, for each, find the user-facing
+   workloads whose code paths use it and what frit falls back to without it.
+2. Run every workload that uses a native package at least twice under otherwise identical conditions: with all native
+   packages available, and with all of them disabled. Each workload that uses more than one package SHOULD also be run
+   with each of those packages disabled on its own, so that the effect of each is known.
+3. A package MUST be disabled by making it unimportable in every process the workload runs in, including worker
+   processes and the MCP server, for example with an import blocker installed through a `sitecustomize` module in
+   `$WORK`, or with a separate environment that lacks the package. The installed packages and `.venv` MUST NOT be
+   modified to do this. Before trusting a disabled run, the agent MUST confirm in that run that the package was really
+   unavailable and that the fallback path, not the native code, was taken.
+4. The comparison MUST include the fixed costs as well as the per-item costs, since native packages change import
+   time, and MUST use the same inputs, cache state, and concurrency settings on both sides.
+5. The output MUST be the same with and without each package, except where a feature is documented as needing it.
+   Workloads that fail or lose features without a package MUST be listed with the error or the missing feature.
+   Unexpected differences are correctness findings.
+6. Fallback paths that are much slower than the native path, or that scale worse with input size or concurrency,
+   SHOULD be investigated like any other slow workload. Native paths that are no faster than the fallback, or slower,
+   are findings as well.
+
+### 6. Investigate
 
 For the slowest workloads, the worst scaling, and every surprising result, profile to find where the time or memory
 goes, down to the responsible function or native call. The investigation SHOULD name the cause and estimate how much
@@ -132,7 +155,10 @@ MUST contain:
   with reasons;
 - results per workload and per path (CLI, MCP, Python API), with the conditions varied, as tables of medians and
   spread, wall and CPU time, peak memory, and throughput;
-- the scaling observed with input size, batch size, and concurrency settings, and the effect of the native packages;
+- the scaling observed with input size, batch size, and concurrency settings;
+- a native extension comparison: for each `frit.native` package, the workloads it affects, the results with and
+  without it side by side with the speed-up and the change in peak memory and fixed costs, how it was disabled and how
+  that was confirmed, and any failures, lost features, or output differences without it;
 - the investigation of each finding: its cause, the evidence, and the expected gain, with trial results marked as
   trials;
 - correctness problems found while measuring, such as output that differs between conditions, kept apart from the
