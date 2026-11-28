@@ -74,7 +74,7 @@ def test_list(config: Path) -> None:
 
 
 def test_status(config: Path, caplog: pytest.LogCaptureFixture) -> None:
-    '''db status MUST report the paths of a database, and fail for an unknown database.'''
+    '''db status MUST report database paths and sizes, and fail for an unknown database.'''
     local = config.parent / 'lr_db'
     local.mkdir()
     (local / 'A.rdb').write_bytes(_make_rdb('A'))
@@ -91,7 +91,19 @@ def test_status(config: Path, caplog: pytest.LogCaptureFixture) -> None:
         'fetch_path': str(state / 'dats'),
         'parsed_path': str(state / 'parsed'),
         'sources': [str(local)],
+        'dat_size': 0,
+        'parsed_size': 0,
     }
+
+    fetch = state / 'dats'
+    fetch.mkdir(parents=True)
+    dat_size = (fetch / 'B.rdb').write_bytes(_make_rdb('B'))
+    parsed = state / 'parsed' / 'generation'
+    parsed.mkdir(parents=True)
+    (parsed / 'data').write_bytes(b'test data')
+    report = cast('dict[str, object]', _invoke(config, 'status', 'libretro'))
+    assert report['dat_size'] == dat_size
+    assert report['parsed_size'] == 9
 
     result = CliRunner().invoke(CLI, ('-c', str(config), 'db', 'status', 'missing'))
     assert result.exit_code != 0

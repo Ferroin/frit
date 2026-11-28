@@ -317,7 +317,7 @@ Arguments in capitals are values you supply; options are omitted here for readab
 | `lr report DIRECTORY [REPORTFILE]` | Report libretro database matches for the ROMs under a directory (when `frit.core.dat` is installed). |
 | `lr fetch` | Fetch and parse the libretro database; the same as `db update libretro`. |
 | `db list` | List the databases that FRIT manages and the state of their local copies. |
-| `db status DB_ID` | Report the state of a database, including where its files are kept. |
+| `db status DB_ID` | Report the state of a database, including where its files are kept and how much space they use. |
 | `db update DB_ID` | Fetch a database and parse it for matching. |
 | `db export DB_ID DEST` | Copy the files of a database to a directory, or to an archive with `--archive FORMAT`. |
 
@@ -560,9 +560,12 @@ parsed. With `--output-format human` and stdout attached to an interactive termi
 step of the fetch and for parsing. HTTP downloads need the `remote` extra (`frit-frontend-cli[remote]`).
 
 `db status DB_ID` reports what `db list` does for one database, along with the directory its files are fetched to,
-the directory it is parsed into, and the files or directories it is parsed from. A database that has not been fetched
-is parsed from a local copy found on your system, such as the libretro database kept by RetroArch. The options of each
-database, such as where it is fetched from, are described in [Database options](../CONFIG.md#database-options).
+the directory it is parsed into, and the files or directories it is parsed from. It also reports the total sizes
+of the downloaded DAT files and the parsed data in FRIT's state directory. Machine-readable formats report these
+totals in bytes as `dat_size` and `parsed_size`, respectively. A database that has not been fetched is parsed from a local
+copy found on your system, such as the libretro database kept by RetroArch. For settings such as where FRIT fetches
+each database, see
+[Database options](../CONFIG.md#database-options).
 
 `db export DB_ID DEST` copies the files a database is parsed from, in their own DAT format, so that you can use them with
 other tools. The files are copied to the new directory `DEST`, keeping their layout:

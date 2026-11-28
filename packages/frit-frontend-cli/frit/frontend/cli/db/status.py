@@ -5,7 +5,9 @@
 
 import logging
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
+lazy from pathlib import Path
+lazy from stat import S_ISREG
 
 import rich_click as click
 
@@ -32,6 +34,22 @@ def list_databases() -> None:
     emit_output({db_id: plugin.status() for db_id, plugin in sorted(database_plugins().items())})
 
 
+def _files_size(root: Path) -> int:
+    '''Sum the size in bytes of the regular files under a managed directory.'''
+    total = 0
+
+    for path in root.rglob('*'):
+        try:
+            info = path.stat(follow_symlinks=False)
+        except FileNotFoundError:
+            continue
+
+        if S_ISREG(info.st_mode):
+            total += info.st_size
+
+    return total
+
+
 @click.command()
 @click.argument('DB_ID')
 @click.pass_context
@@ -40,11 +58,22 @@ def status(ctx: click.Context, db_id: str) -> None:
 
        Reports what db list does, along with the directories its files are
        fetched to and parsed into, and the files or directories it is
-       parsed from.'''
+       parsed from. Includes the total sizes of the downloaded DAT files and parsed
+       data.'''
     try:
         plugin = get_database(db_id)
     except FRITException as exc:
         log_message(_LOGGER, logging.ERROR, str(exc))
         ctx.exit(ExitStatus.BAD_DAT)
 
-    emit_output(plugin.status(paths=True))
+    report = plugin.status(paths=True)
+    if 'fetch_path' in report:
+        try:
+            report |= {
+                'dat_size': _files_size(Path(cast('str', report['fetch_path']))),
+                'parsed_size': _files_size(Path(cast('str', report['parsed_path']))),
+            }
+        except OSError as exc:
+            report['error'] = str(exc)
+
+    emit_output(report)
