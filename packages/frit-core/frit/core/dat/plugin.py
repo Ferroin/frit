@@ -321,7 +321,8 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
 
        Subclasses MUST implement `_fetch()`, and MAY override
        `_discover()`, `_default_discover_paths()`, `_remote_collection()`,
-       and `_parse_options()`. `plugin_load()` does nothing by default.
+       `_parse_paths()`, and `_parse_options()`. `plugin_load()` does
+       nothing by default.
 
        Fetching and populating are serialized across threads and
        processes, and readers of the parsed data are never affected by a
@@ -626,10 +627,21 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
            The default implementation returns none.'''
         return frozendict()
 
+    def _parse_paths(self: Self, sources: Sequence[Path], /) -> tuple[Path, ...]:
+        '''Return the files or directories that `populate()` scans for databases, given the paths returned by `sources()`.
+
+           Overrides MAY return paths inside the sources, such as the file
+           that a database is read from when it includes the other files of
+           its source directory. Every file under the sources is still
+           tracked by `needs_update` and copied by `export()`. The default
+           implementation returns the sources unchanged.'''
+        return tuple(sources)
+
     def populate(self: Self, progress: PopulateProgress | None = None, *, force: bool = False) -> PopulateResult:
         '''Parse the source files returned by `sources()` into `parsed_path`.
 
-           The sources are loaded with the format given by
+           The paths returned by `_parse_paths()` for the sources are
+           loaded with the format given by
            `DB_INFO.dat_format`, and each database found is written as a
            frit DAT cache in a new generation, which then replaces the
            current one. Nothing is done if the parsed data is up to date,
@@ -654,7 +666,7 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
             databases: list[ROMDatabase] = []
             errors: list[ScanError] = []
 
-            for source in sources:
+            for source in self._parse_paths(sources):
                 collection = DatabaseCollection.scan(source, formats=(self.DB_INFO.dat_format,), **self._parse_options())
                 databases.extend(collection)
                 errors.extend(collection.errors)

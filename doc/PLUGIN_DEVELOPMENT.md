@@ -63,7 +63,8 @@ fetched files into FRIT's own DAT caches, which `collection` matches against.
 A database plugin accepts the options of `frit.core.dat.plugin.DatabasePluginConfig`, including `source_url` to replace
 the URL the database is fetched from and `discover_paths` to replace the places searched for a local copy of it. Plugins
 that need options of their own subclass that dataclass. Override `_discover()` and `_default_discover_paths()` only when
-local copies of the database, such as one kept by an emulator, can be found reliably. Override `_remote_collection()`
+local copies of the database, such as one kept by an emulator, can be found reliably. Override `_parse_paths()` when
+only some of the source files are read directly, such as a file that includes the others. Override `_remote_collection()`
 for databases that can also be queried remotely, and give `remote=True` among the class parameters. Give
 `exportable=False` for databases whose files must not be copied out of FRIT with `DatabasePlugin.export()`, such as
 those whose data may not be redistributed.

@@ -295,6 +295,19 @@ def test_discover(plugin: _TestDatabase, tmp_path: Path) -> None:
     assert discovering.needs_update
 
 
+def test_parse_paths(plugin: _TestDatabase, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Only the paths returned by _parse_paths() MUST be parsed, while every source file MUST still be tracked.'''
+    plugin.fetch()
+    assert DatabasePlugin._parse_paths(plugin, plugin.sources()) == (plugin.fetch_path,)
+
+    monkeypatch.setattr(_TestDatabase, '_parse_paths', lambda self, sources: tuple(s / 'b.testdb' for s in sources), raising=False)
+    plugin.populate()
+    assert [db.name for db in plugin.collection or ()] == ['B']
+
+    (plugin.fetch_path / 'a.testdb').write_text(_db('A', 'aaaaaaab'))
+    assert plugin.needs_update
+
+
 def test_populate_without_sources(plugin: _TestDatabase) -> None:
     '''Populating without source files MUST raise DatabaseError.'''
     with pytest.raises(DatabaseError):
