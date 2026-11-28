@@ -340,7 +340,7 @@ def test_nointro_interactive_update(
     assert noninteractive.exit_code != 0
     assert 'No interactive callback' in caplog.text
 
-    monkeypatch.setattr(_NamedTextIOWrapper, 'isatty', lambda self: True)
+    monkeypatch.setattr(_NamedTextIOWrapper, 'isatty', lambda self: self.name == '<stdin>')
     declined = runner.invoke(CLI, command, input='n\n')
     assert declined.exit_code != 0
     assert 'Accept these terms?' in declined.stderr
