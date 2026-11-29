@@ -231,7 +231,7 @@ def test_builtin_database_plugins() -> None:
     from frit.core.dat import databases
     from frit.core.dat.plugin import DatabasePlugin
 
-    assert set(databases.FRIT_PLUGINS) == {'bizhawk', 'libretro', 'lost_level_archive', 'nointro', 'redump', 'retroachievements', 'tosec'}
+    assert set(databases.FRIT_PLUGINS) == {'bizhawk', 'fbneo', 'libretro', 'lost_level_archive', 'nointro', 'redump', 'retroachievements', 'tosec'}
     for plugin_id, plugin in databases.FRIT_PLUGINS.items():
         assert issubclass(plugin, DatabasePlugin)
         assert plugin.DB_INFO.db_id == plugin_id

@@ -34,6 +34,7 @@ documented in [UNSUPPORTED.md](./UNSUPPORTED.md).
 | Database | Fetch | Local Discovery | Remote Lookup |
 |:--- |:---:|:---:|:---:|
 | [BizHawk game database](./bizhawk.md#bizhawk-game-database) | ⚠️ | ✅ | — |
+| [FinalBurn Neo database](./fbneo.md#finalburn-neo-database) | ⚠️ | ⚠️ | — |
 | [libretro database](./libretro.md#libretro-database) | ⚠️ | ✅ | — |
 | [Lost Level Archive database](./lost_level_archive.md#lost-level-archive-database) | ⚠️ | ⚠️ | — |
 | [No-Intro database](./nointro.md#no-intro-database) | ⚠️ | ⚠️ | — |

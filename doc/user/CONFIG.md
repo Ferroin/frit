@@ -273,6 +273,16 @@ return a listing in the same form. Before it is fetched, it uses the first of it
 database file or a directory holding `gamedb.txt`, which by default are the `gamedb` directories of the usual BizHawk
 installs.
 
+The built-in `fbneo` plugin of `frit.core.dat.databases` reads the Logiqx DATs of the FinalBurn Neo libretro core. It
+is fetched from the GitHub contents API listing of the `dats` directory of its repository,
+`https://api.github.com/repos/libretro/FBNeo/contents/dats?ref=master`, by default; a `source_url` must return a
+listing in the same form. Before it is fetched, it uses the DATs in its `discover_paths`, files or directories searched
+recursively; there are none by default. It also accepts this option:
+
+- `pattern`: a case-sensitive shell glob matched against each DAT filename, such as
+  `'FinalBurn Neo (ClrMame Pro XML, Arcade only).dat'`. Defaults to `'*'`. The pattern applies to local discovery and
+  fetches, and fetching removes previously fetched DATs that no longer match it.
+
 The built-in `libretro` plugin of `frit.core.dat.databases` is fetched from RetroArch's default database archive,
 `https://buildbot.libretro.com/assets/frontend/database-rdb.zip`, by default. Before it is fetched, it uses the first of
 its `discover_paths` that holds RDB files, which by default are the directories where RetroArch keeps its database.

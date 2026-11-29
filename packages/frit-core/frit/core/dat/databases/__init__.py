@@ -8,6 +8,8 @@
 
    - `bizhawk`: the game database of the BizHawk emulator, provided by
      frit.core.dat.databases.bizhawk.BizHawkDatabasePlugin.
+   - `fbneo`: the DAT files of FinalBurn Neo, provided by
+     frit.core.dat.databases.fbneo.FBNeoDatabasePlugin.
    - `libretro`: the libretro game database, provided by
      frit.core.dat.databases.libretro.LibretroDatabasePlugin.
    - `lost_level_archive`: the Lost Level Archive game database.
@@ -26,6 +28,7 @@ from frit.core.plugin import PLUGIN_API_VERSION
 from frit.core.version import VERSION
 
 from .bizhawk import BizHawkDatabasePlugin
+from .fbneo import FBNeoDatabasePlugin
 from .libretro import LibretroDatabasePlugin
 from .lost_level_archive import LostLevelArchiveDatabasePlugin
 from .nointro import NoIntroDatabasePlugin
@@ -43,6 +46,7 @@ FRIT_PLUGIN_MODULE_NAME: Final = 'Built-in databases'
 FRIT_PLUGIN_VERSION: Final = VERSION
 FRIT_PLUGINS: Final[frozendict[str, type[DatabasePlugin[Any]]]] = frozendict({
     'bizhawk': BizHawkDatabasePlugin,
+    'fbneo': FBNeoDatabasePlugin,
     'libretro': LibretroDatabasePlugin,
     'lost_level_archive': LostLevelArchiveDatabasePlugin,
     'nointro': NoIntroDatabasePlugin,
@@ -53,6 +57,7 @@ FRIT_PLUGINS: Final[frozendict[str, type[DatabasePlugin[Any]]]] = frozendict({
 
 __all__: Final = (
     'BizHawkDatabasePlugin',
+    'FBNeoDatabasePlugin',
     'FRIT_PLUGINS',
     'FRIT_PLUGIN_API_VERSION',
     'FRIT_PLUGIN_MODULE_NAME',

@@ -148,12 +148,12 @@ class _Client:
 def fetch_directory(
     source: str, target: Path, label: str, download_label: str, wanted: Callable[[str], bool],
     progress: FetchProgress | None, options: FetchOptions, /, *,
-    check: Callable[[dict[str, tuple[str, str]]], None] | None = None,
+    check: Callable[[dict[str, tuple[str, str]]], None],
 ) -> dict[str, tuple[str, str]]:
     '''Download the files of the GitHub contents API listing at `source` that `wanted` accepts into `target`.
 
        The listing is parsed with parse_listing(), and passed to `check`,
-       if given, which MAY raise DatabaseError to reject it. Files whose
+       which MAY raise DatabaseError to reject it. Files whose
        blob ID in `target` matches the listing are not downloaded again
        unless `options.force` is set. Each downloaded file is verified
        against its blob ID and written with write_atomic(), and its
@@ -174,8 +174,7 @@ def fetch_directory(
         client = _Client(session, options.connection_retries)
         files = parse_listing(client.get(source, accept=LISTING_ACCEPT), label, wanted)
 
-        if check is not None:
-            check(files)
+        check(files)
 
         pending = {
             name: (sha, url) for name, (sha, url) in files.items() if options.force or local_blob_sha(target / name) != sha
