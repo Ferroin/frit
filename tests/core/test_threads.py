@@ -8,7 +8,7 @@ lazy from typing import cast
 
 import pytest
 
-lazy from frit.core.threads import ThreadReservation, get_max_threads, reserve_threads, set_max_threads
+lazy from frit.core.threads import ThreadReservation, get_max_threads, map_parallel, reserve_threads, set_max_threads
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -128,3 +128,67 @@ def test_reserve_threads_after_lowering_limit(four_threads: None) -> None:
 
     with reserve_threads(3) as reservation:
         assert reservation.count == 1
+
+
+def test_map_parallel_order_and_threads() -> None:
+    '''map_parallel() MUST return the results in order, run the calls at once on reserved threads, and release them.'''
+    from threading import Barrier, current_thread
+
+    barrier = Barrier(3, timeout=10)
+    names: list[str] = []
+
+    def call(value: int) -> int:
+        names.append(current_thread().name)
+        barrier.wait()
+        return value * 2
+
+    try:
+        set_max_threads(3)
+        assert map_parallel(call, (1, 2, 3), name='frit-test') == (2, 4, 6)
+        assert sum(name.startswith('frit-test') for name in names) == 2
+        with reserve_threads(2) as reservation:
+            assert reservation.count == 2
+    finally:
+        set_max_threads(None)
+
+
+def test_map_parallel_without_threads() -> None:
+    '''map_parallel() MUST make every call on the calling thread when no threads can be reserved.'''
+    from threading import current_thread
+
+    caller = current_thread()
+    threads: list[object] = []
+
+    def call(value: str) -> str:
+        threads.append(current_thread())
+        return value.upper()
+
+    try:
+        set_max_threads(1)
+        assert map_parallel(call, iter(('a', 'b'))) == ('A', 'B')
+        assert map_parallel(call, ()) == ()
+    finally:
+        set_max_threads(None)
+
+    assert threads == [caller, caller]
+
+
+@pytest.mark.parametrize('limit', (1, 4))
+def test_map_parallel_errors(limit: int) -> None:
+    '''map_parallel() MUST make every call even when some raise, then raise the first exception in the order of the items.'''
+    called: list[int] = []
+
+    def call(value: int) -> int:
+        called.append(value)
+        if value % 2:
+            raise ValueError(str(value))
+        return value
+
+    try:
+        set_max_threads(limit)
+        with pytest.raises(ValueError, match='^1$'):
+            map_parallel(call, range(4))
+    finally:
+        set_max_threads(None)
+
+    assert sorted(called) == [0, 1, 2, 3]

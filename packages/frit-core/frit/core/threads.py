@@ -19,7 +19,10 @@ from threading import Lock
 from typing import TYPE_CHECKING
 lazy import os
 
+lazy from concurrent.futures import ThreadPoolExecutor
+
 if TYPE_CHECKING:
+    from collections.abc import Callable, Iterable
     from types import TracebackType
     from typing import Final, Self
 
@@ -97,9 +100,55 @@ def reserve_threads(wanted: int) -> ThreadReservation:
     return ThreadReservation(count)
 
 
+def map_parallel[T, R](function: Callable[[T], R], items: Iterable[T], /, *, name: str = 'frit-worker') -> tuple[R, ...]:
+    '''Call `function` with each of `items` in parallel and return the results in the order of `items`.
+
+       The calling thread does part of the work, and up to one thread less
+       than the number of items is reserved with `reserve_threads()` for
+       the rest, so the calls are made one after another on the calling
+       thread when none can be reserved. `name` prefixes the names of the
+       threads. Every call is made even if some raise; the exception raised
+       by the first of them in the order of `items` is then raised again.'''
+    values = tuple(items)
+    results: dict[int, R] = {}
+    errors: dict[int, BaseException] = {}
+    lock = Lock()
+    pending = iter(range(len(values)))
+
+    def work() -> None:
+        while True:
+            with lock:
+                index = next(pending, None)
+
+            if index is None:
+                return
+
+            try:
+                results[index] = function(values[index])
+            except BaseException as exc:
+                errors[index] = exc
+
+    with reserve_threads(len(values) - 1) as reservation:
+        if reservation.count:
+            with ThreadPoolExecutor(max_workers=reservation.count, thread_name_prefix=name) as executor:
+                workers = tuple(executor.submit(work) for _ in range(reservation.count))
+                work()
+
+                for worker in workers:
+                    worker.result()
+        else:
+            work()
+
+    if errors:
+        raise errors[min(errors)]
+
+    return tuple(results[index] for index in range(len(values)))
+
+
 __all__: Final = (
     'ThreadReservation',
     'get_max_threads',
+    'map_parallel',
     'reserve_threads',
     'set_max_threads',
 )
