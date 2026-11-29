@@ -5,7 +5,7 @@ use pyo3::exceptions::{PyOverflowError, PyTypeError, PyValueError};
 use pyo3::ffi;
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyInt};
-use std::ffi::c_int;
+use std::{ffi::c_int, io, thread};
 
 const EDC_TABLE: [u32; 256] = edc_table();
 const ECC_TABLES: ([u8; 256], [u8; 256]) = ecc_tables();
@@ -94,7 +94,7 @@ impl SectorKind {
         }
     }
 
-    fn decode(self, payload: &[u8], output: &mut [u8], mut checksum: u32) -> u32 {
+    fn restore(self, payload: &[u8], output: &mut [u8]) {
         let (input_width, output_width) = self.widths();
         let mut sector = [0; 2352];
         for (source, dest) in payload
@@ -126,9 +126,39 @@ impl SectorKind {
                 parity(&mut sector, 0x8c8, 52, 43, 86, 88);
             }
             dest.copy_from_slice(&sector[output_start..]);
-            checksum = edc(dest, checksum);
         }
-        checksum
+    }
+
+    fn decode(
+        self,
+        payload: &[u8],
+        output: &mut [u8],
+        checksum: u32,
+        threads: usize,
+    ) -> io::Result<u32> {
+        let (input_width, output_width) = self.widths();
+        let sectors = payload.len() / input_width;
+        // Allow one thread per 32 sectors to limit the cost of starting workers.
+        let threads = threads.min(sectors / 32);
+        if threads <= 1 {
+            self.restore(payload, output);
+        } else {
+            let chunk_size = sectors.div_ceil(threads);
+            let mut chunks = payload
+                .chunks(chunk_size * input_width)
+                .zip(output.chunks_mut(chunk_size * output_width));
+            let caller = chunks.next().unwrap();
+            thread::scope(|scope| {
+                for (source, dest) in chunks {
+                    thread::Builder::new()
+                        .spawn_scoped(scope, move || self.restore(source, dest))?;
+                }
+                self.restore(caller.0, caller.1);
+                Ok::<_, io::Error>(())
+            })?;
+        }
+        // The image EDC covers reconstructed bytes in stream order.
+        Ok(edc(output, checksum))
     }
 }
 
@@ -171,20 +201,26 @@ fn running_checksum(value: &Bound<'_, PyAny>) -> PyResult<u32> {
     })
 }
 
-/// Decode a batch of complete ECM v1 record elements and update the running image EDC.
+/// Decode complete ECM v1 record elements and update the running image EDC.
+///
+/// threads is an upper bound including the calling thread and must be positive.
 #[pyfunction]
-#[pyo3(signature = (kind, payload, checksum = 0))]
+#[pyo3(signature = (kind, payload, checksum = 0, *, threads = 1))]
 fn decode_batch<'py>(
     py: Python<'py>,
     #[pyo3(from_py_with = record_kind)] kind: c_int,
     payload: &Bound<'py, PyBytes>,
     #[pyo3(from_py_with = running_checksum)] mut checksum: u32,
+    threads: usize,
 ) -> PyResult<(Bound<'py, PyBytes>, u32)> {
     if !payload.as_any().is_exact_instance_of::<PyBytes>() {
         return Err(PyTypeError::new_err(format!(
             "Argument 'payload' has incorrect type (expected bytes, got {})",
             payload.get_type().name()?,
         )));
+    }
+    if threads == 0 {
+        return Err(PyValueError::new_err("Thread count must be positive"));
     }
     let source = payload.as_bytes();
     let kind = match kind {
@@ -203,7 +239,7 @@ fn decode_batch<'py>(
         .filter(|&size| size <= isize::MAX as usize)
         .ok_or_else(|| PyOverflowError::new_err("Decoded ECM batch is too large"))?;
     let result = PyBytes::new_with(py, size, |dest| {
-        checksum = py.detach(|| kind.decode(source, dest, checksum));
+        checksum = py.detach(|| kind.decode(source, dest, checksum, threads))?;
         Ok(())
     })?;
     Ok((result, checksum))

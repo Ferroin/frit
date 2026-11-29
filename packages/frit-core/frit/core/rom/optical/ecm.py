@@ -10,6 +10,7 @@ lazy from .convert import edc32
 lazy from ..base import ROMFile
 lazy from ..exceptions import ROMTooSmall
 lazy from ...file.tempfile import SpooledCompressedTempFile
+lazy from ...threads import reserve_threads
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -21,6 +22,7 @@ _END: Final = 0xffff_ffff
 _INPUT_SIZES: Final = (1, 2051, 2052, 2328)
 _OUTPUT_SIZES: Final = (1, 2352, 2336, 2336)
 _BATCH_SECTORS: Final = 128
+_SECTORS_PER_THREAD: Final = 32
 
 
 def _read_exact(source: ROBinary, size: int) -> bytes:
@@ -80,7 +82,9 @@ def _decode(source: ROBinary, max_size: int) -> Iterator[bytes]:
     try:
         from frit.native.ecm import decode_batch
     except ImportError:
-        decode_batch = _decode_batch
+        decode_native = None
+    else:
+        decode_native = decode_batch
 
     size = checksum = 0
     while True:
@@ -93,7 +97,13 @@ def _decode(source: ROBinary, max_size: int) -> Iterator[bytes]:
         while count:
             batch = min(count, _BATCH_SECTORS if kind else 0x10_0000)
             payload = _read_exact(source, batch * _INPUT_SIZES[kind])
-            data, checksum = decode_batch(kind, payload, checksum)
+            if decode_native is None:
+                data, checksum = _decode_batch(kind, payload, checksum)
+            elif kind and batch >= 2 * _SECTORS_PER_THREAD:
+                with reserve_threads(batch // _SECTORS_PER_THREAD - 1) as reservation:
+                    data, checksum = decode_native(kind, payload, checksum, threads=reservation.count + 1)
+            else:
+                data, checksum = decode_native(kind, payload, checksum)
             yield data
             count -= batch
     if int.from_bytes(_read_exact(source, 4), 'little') != checksum:

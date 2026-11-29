@@ -82,8 +82,8 @@ def test_concurrent_batches() -> None:
         kind, data = batch
         split = width[kind] * 64
         barrier.wait(timeout=10)
-        first, checksum = decode_batch(kind, data[:split], kind)
-        second, checksum = decode_batch(kind, data[split:], checksum)
+        first, checksum = decode_batch(kind, data[:split], kind, threads=2)
+        second, checksum = decode_batch(kind, data[split:], checksum, threads=2)
         return first + second, checksum
 
     with ThreadPoolExecutor(max_workers=len(batches)) as executor:
@@ -99,3 +99,8 @@ def test_numeric_argument_conversion() -> None:
             return 1
 
     assert decode_batch(cast('int', Number()), b'', cast('int', 1.5)) == (b'', 1)
+
+
+def test_invalid_thread_count() -> None:
+    with pytest.raises(ValueError, match='Thread count must be positive'):
+        decode_batch(1, b'', threads=0)
