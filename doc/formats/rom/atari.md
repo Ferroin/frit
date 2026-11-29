@@ -123,7 +123,7 @@ rejected.
 - **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: Yes
-- **Filesystem Access**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: Audio-only tracks with the Atari boot signature after track 1
 - **File Extensions**: `.cue`
@@ -142,7 +142,7 @@ of type 1 are supported.
 - **Detect Support**: Conditional
 - **Read Support**: Conditional
 - **Write Support**: No
-- **Filesystem Access**: No
+- **Filesystem Access**: Not Applicable
 - **Conditions**: cdrdao TOC files with FIFO inputs, compressed audio, or Mode 0 tracks are not supported.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
@@ -158,7 +158,7 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 - **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: No
-- **Filesystem Access**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: Audio-only tracks with the Atari boot signature after track 1
 - **File Extensions**: `.ccd`
@@ -176,7 +176,7 @@ data of every track.
 - **Detect Support**: Conditional
 - **Read Support**: Conditional
 - **Write Support**: No
-- **Filesystem Access**: No
+- **Filesystem Access**: Not Applicable
 - **Conditions**: Only MDS version 1 files whose tracks are each stored in a single data file are supported; other MDS
   files are neither detected nor read.
 - **Verified Against Real Dumps**: No
@@ -196,7 +196,7 @@ file are supported.
 - **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: No
-- **Filesystem Access**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.nrg`
@@ -211,7 +211,7 @@ The Nero footer and metadata are excluded from the disc data.
 - **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: Yes
-- **Filesystem Access**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: Audio-only tracks with the Atari boot signature after track 1
 - **File Extensions**: `.chd`
@@ -227,7 +227,7 @@ a track after track 1. The signature can be stored in either 16-bit byte order.
 - **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: No
-- **Filesystem Access**: No
+- **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: Audio-only tracks with the Atari boot signature after track 1
 - **File Extensions**: `.cdi`

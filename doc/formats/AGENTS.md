@@ -29,9 +29,11 @@ They apply to `doc/formats/`. When it has to be kept in sync with the format imp
   columns MUST be centered, and each cell MUST be `✅` (supported), `❌` (not supported), `⚠️` (conditionally
   supported), `✴️` (requires a native extension for full functionality), or `—` (not applicable). The columns MUST be:
   - ROM formats: `Format`, `Detect`, `Read`, `Write`, `Filesystem Access`, `Verified Against Real Dumps`.
-    `Filesystem Access` MUST be `✅` when filesystems within the ROM can be listed and read, `❌` when the format can
-    hold filesystems that FRIT does not expose, and `—` for formats that cannot hold filesystems and for unsupported
-    formats. `Verified Against Real Dumps` MUST be `—` for unsupported formats.
+    `Filesystem Access` MUST be `—` for formats without an internal filesystem structure and for unsupported formats.
+    For formats with an internal filesystem structure, it MUST be `✅` when FRIT can list and read the files, or `❌`
+    when FRIT does not expose the filesystem. Assess the ROM format itself, including any supported filesystem
+    variants, and disregard the directory structure of external containers and any filesystem embedded as arbitrary
+    payload data. `Verified Against Real Dumps` MUST be `—` for unsupported formats.
   - Container formats: `Format`, `Detect`, `Read`, `Write`. Both the `Write` column and the `Write Support` item in
     the format details MUST describe single-volume output. Support for multi-volume or multi-part archives MUST be
     considered only for detection and reading.
@@ -57,7 +59,7 @@ They apply to `doc/formats/`. When it has to be kept in sync with the format imp
   `- **Read Support**:`, and `- **Write Support**:` items, in that order, directly after the heading, instead of a
   `- **Supported**:` item. Details of each supported ROM format MUST also list a `- **Filesystem Access**:` item directly
   after them. These items MUST use `Yes`, `No`, or `Conditional` as their value, matching `✅`, `❌`, and either `⚠️` or
-  `✴️` in the summary table, except that `- **Filesystem Access**:` MAY be `Not Applicable` (`—`). Any item that is
+  `✴️` in the summary table, and `- **Filesystem Access**:` MUST use `Not Applicable` for `—`. Any item that is
   `Conditional` MUST be explained in a `- **Conditions**:` item directly after these items, naming the
   configuration options or
   optional packages that are needed, or the unsupported forms of the format, and what is unavailable without them.

@@ -15,6 +15,7 @@ The tables use these symbols:
 - —: not applicable.
 
 For ✴️ and ⚠️, the `Conditions` item in the format details describes the requirements and limitations.
+In the `Filesystem Access` column, — also applies to formats without an internal filesystem structure.
 
 ## Current Generation Support
 
@@ -195,13 +196,13 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Apple Pippin disc image in ISO format](./UNSUPPORTED.md#apple-pippin-disc-image-in-iso-format) | ❌ | ❌ | ❌ | — | — |
 | [Apple Pippin disc image in MDS/MDF format](./UNSUPPORTED.md#apple-pippin-disc-image-in-mdsmdf-format) | ❌ | ❌ | ❌ | — | — |
 | [Apple Pippin disc image in Nero NRG format](./UNSUPPORTED.md#apple-pippin-disc-image-in-nero-nrg-format) | ❌ | ❌ | ❌ | — | — |
-| [Atari Jaguar CD disc image in BIN/CUE format](./rom/atari.md#atari-jaguar-cd-disc-image-in-bincue-format) | ✅ | ✅ | ✅ | ❌ | ❌ |
-| [Atari Jaguar CD disc image in cdrdao TOC format](./rom/atari.md#atari-jaguar-cd-disc-image-in-cdrdao-toc-format) | ⚠️ | ⚠️ | ❌ | ❌ | ❌ |
-| [Atari Jaguar CD disc image in CHD format](./rom/atari.md#atari-jaguar-cd-disc-image-in-chd-format) | ✅ | ✅ | ✅ | ❌ | ❌ |
-| [Atari Jaguar CD disc image in CloneCD format](./rom/atari.md#atari-jaguar-cd-disc-image-in-clonecd-format) | ✅ | ✅ | ❌ | ❌ | ❌ |
-| [Atari Jaguar CD disc image in DiscJuggler CDI format](./rom/atari.md#atari-jaguar-cd-disc-image-in-discjuggler-cdi-format) | ✅ | ✅ | ❌ | ❌ | ❌ |
-| [Atari Jaguar CD disc image in MDS/MDF format](./rom/atari.md#atari-jaguar-cd-disc-image-in-mdsmdf-format) | ⚠️ | ⚠️ | ❌ | ❌ | ❌ |
-| [Atari Jaguar CD disc image in Nero NRG format](./rom/atari.md#atari-jaguar-cd-disc-image-in-nero-nrg-format) | ✅ | ✅ | ❌ | ❌ | ❌ |
+| [Atari Jaguar CD disc image in BIN/CUE format](./rom/atari.md#atari-jaguar-cd-disc-image-in-bincue-format) | ✅ | ✅ | ✅ | — | ❌ |
+| [Atari Jaguar CD disc image in cdrdao TOC format](./rom/atari.md#atari-jaguar-cd-disc-image-in-cdrdao-toc-format) | ⚠️ | ⚠️ | ❌ | — | ❌ |
+| [Atari Jaguar CD disc image in CHD format](./rom/atari.md#atari-jaguar-cd-disc-image-in-chd-format) | ✅ | ✅ | ✅ | — | ❌ |
+| [Atari Jaguar CD disc image in CloneCD format](./rom/atari.md#atari-jaguar-cd-disc-image-in-clonecd-format) | ✅ | ✅ | ❌ | — | ❌ |
+| [Atari Jaguar CD disc image in DiscJuggler CDI format](./rom/atari.md#atari-jaguar-cd-disc-image-in-discjuggler-cdi-format) | ✅ | ✅ | ❌ | — | ❌ |
+| [Atari Jaguar CD disc image in MDS/MDF format](./rom/atari.md#atari-jaguar-cd-disc-image-in-mdsmdf-format) | ⚠️ | ⚠️ | ❌ | — | ❌ |
+| [Atari Jaguar CD disc image in Nero NRG format](./rom/atari.md#atari-jaguar-cd-disc-image-in-nero-nrg-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Audio CD Disc Image (BIN/CUE)](./rom/media.md#audio-cd-disc-image-bincue) | ✅ | ✅ | ✅ | — | ❌ |
 | [Audio CD Disc Image (cdrdao TOC)](./rom/media.md#audio-cd-disc-image-cdrdao-toc) | ⚠️ | ⚠️ | ❌ | — | ❌ |
 | [Audio CD Disc Image (CHD)](./rom/media.md#audio-cd-disc-image-chd) | ✅ | ✅ | ✅ | — | ❌ |
@@ -276,18 +277,18 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Microsoft Xbox disc image in CCI format](./rom/microsoft.md#microsoft-xbox-disc-image-in-cci-format) | ✅ | ✅ | ✅ | ✅ | ❌ |
 | [Microsoft Xbox disc image in ISO format](./rom/microsoft.md#microsoft-xbox-disc-image-in-iso-format) | ✅ | ✅ | ✅ | ✅ | ❌ |
 | [Microsoft Xbox disc image in XISO format](./rom/microsoft.md#microsoft-xbox-disc-image-in-xiso-format) | ✅ | ✅ | ✅ | ✅ | ❌ |
-| [NEC CD-ROM² / TurboGrafx-CD disc image in BIN/CUE format](./rom/nec.md#nec-cd-rom²--turbografx-cd-disc-image-in-bincue-format) | ✅ | ✅ | ✅ | ❌ | ✅ |
-| [NEC CD-ROM² / TurboGrafx-CD disc image in cdrdao TOC format](./rom/nec.md#nec-cd-rom²--turbografx-cd-disc-image-in-cdrdao-toc-format) | ⚠️ | ⚠️ | ❌ | ❌ | ❌ |
-| [NEC CD-ROM² / TurboGrafx-CD disc image in CHD format](./rom/nec.md#nec-cd-rom²--turbografx-cd-disc-image-in-chd-format) | ✅ | ✅ | ✅ | ❌ | ✅ |
-| [NEC CD-ROM² / TurboGrafx-CD disc image in CloneCD format](./rom/nec.md#nec-cd-rom²--turbografx-cd-disc-image-in-clonecd-format) | ✅ | ✅ | ❌ | ❌ | ❌ |
-| [NEC CD-ROM² / TurboGrafx-CD disc image in MDS/MDF format](./rom/nec.md#nec-cd-rom²--turbografx-cd-disc-image-in-mdsmdf-format) | ⚠️ | ⚠️ | ❌ | ❌ | ❌ |
-| [NEC CD-ROM² / TurboGrafx-CD disc image in Nero NRG format](./rom/nec.md#nec-cd-rom²--turbografx-cd-disc-image-in-nero-nrg-format) | ✅ | ✅ | ❌ | ❌ | ❌ |
-| [NEC PC-FX disc image in BIN/CUE format](./rom/nec.md#nec-pc-fx-disc-image-in-bincue-format) | ✅ | ✅ | ✅ | ❌ | ❌ |
-| [NEC PC-FX disc image in cdrdao TOC format](./rom/nec.md#nec-pc-fx-disc-image-in-cdrdao-toc-format) | ⚠️ | ⚠️ | ❌ | ❌ | ❌ |
-| [NEC PC-FX disc image in CHD format](./rom/nec.md#nec-pc-fx-disc-image-in-chd-format) | ✅ | ✅ | ✅ | ❌ | ❌ |
-| [NEC PC-FX disc image in CloneCD format](./rom/nec.md#nec-pc-fx-disc-image-in-clonecd-format) | ✅ | ✅ | ❌ | ❌ | ❌ |
-| [NEC PC-FX disc image in MDS/MDF format](./rom/nec.md#nec-pc-fx-disc-image-in-mdsmdf-format) | ⚠️ | ⚠️ | ❌ | ❌ | ❌ |
-| [NEC PC-FX disc image in Nero NRG format](./rom/nec.md#nec-pc-fx-disc-image-in-nero-nrg-format) | ✅ | ✅ | ❌ | ❌ | ❌ |
+| [NEC CD-ROM² / TurboGrafx-CD disc image in BIN/CUE format](./rom/nec.md#nec-cd-rom²--turbografx-cd-disc-image-in-bincue-format) | ✅ | ✅ | ✅ | — | ✅ |
+| [NEC CD-ROM² / TurboGrafx-CD disc image in cdrdao TOC format](./rom/nec.md#nec-cd-rom²--turbografx-cd-disc-image-in-cdrdao-toc-format) | ⚠️ | ⚠️ | ❌ | — | ❌ |
+| [NEC CD-ROM² / TurboGrafx-CD disc image in CHD format](./rom/nec.md#nec-cd-rom²--turbografx-cd-disc-image-in-chd-format) | ✅ | ✅ | ✅ | — | ✅ |
+| [NEC CD-ROM² / TurboGrafx-CD disc image in CloneCD format](./rom/nec.md#nec-cd-rom²--turbografx-cd-disc-image-in-clonecd-format) | ✅ | ✅ | ❌ | — | ❌ |
+| [NEC CD-ROM² / TurboGrafx-CD disc image in MDS/MDF format](./rom/nec.md#nec-cd-rom²--turbografx-cd-disc-image-in-mdsmdf-format) | ⚠️ | ⚠️ | ❌ | — | ❌ |
+| [NEC CD-ROM² / TurboGrafx-CD disc image in Nero NRG format](./rom/nec.md#nec-cd-rom²--turbografx-cd-disc-image-in-nero-nrg-format) | ✅ | ✅ | ❌ | — | ❌ |
+| [NEC PC-FX disc image in BIN/CUE format](./rom/nec.md#nec-pc-fx-disc-image-in-bincue-format) | ✅ | ✅ | ✅ | — | ❌ |
+| [NEC PC-FX disc image in cdrdao TOC format](./rom/nec.md#nec-pc-fx-disc-image-in-cdrdao-toc-format) | ⚠️ | ⚠️ | ❌ | — | ❌ |
+| [NEC PC-FX disc image in CHD format](./rom/nec.md#nec-pc-fx-disc-image-in-chd-format) | ✅ | ✅ | ✅ | — | ❌ |
+| [NEC PC-FX disc image in CloneCD format](./rom/nec.md#nec-pc-fx-disc-image-in-clonecd-format) | ✅ | ✅ | ❌ | — | ❌ |
+| [NEC PC-FX disc image in MDS/MDF format](./rom/nec.md#nec-pc-fx-disc-image-in-mdsmdf-format) | ⚠️ | ⚠️ | ❌ | — | ❌ |
+| [NEC PC-FX disc image in Nero NRG format](./rom/nec.md#nec-pc-fx-disc-image-in-nero-nrg-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Nintendo GameCube / Wii disc image in NKit format](./UNSUPPORTED.md#nintendo-gamecube--wii-disc-image-in-nkit-format) | ❌ | ❌ | ❌ | — | — |
 | [Nintendo GameCube embedded disc image in TGC format](./UNSUPPORTED.md#nintendo-gamecube-embedded-disc-image-in-tgc-format) | ❌ | ❌ | ❌ | — | — |
 | [Nintendo GameCube Game Disc image in CISO format](./rom/nintendo.md#nintendo-gamecube-game-disc-image-in-ciso-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
