@@ -49,7 +49,6 @@ if TYPE_CHECKING:
     from typing import Final, Self
 
     from frit.config import Config
-    from frit.core.dat.base import FileDatabase
     from frit.core.dat.collection import DatabaseCollection
     from frit.core.dat.databases.retroachievements import RetroAchievementsDatabasePlugin
     from frit.core.dat.diskcache import DiskCache
@@ -498,11 +497,6 @@ def _database_collection(db_id: str) -> DatabaseCollection:
         raise ToolError(f'The {db_id} database could not be parsed. Update it with the db_update tool.')
 
     return collection
-
-
-def _cache_paths(collection: DatabaseCollection) -> tuple[Path, ...]:
-    '''Return the paths of the headers of the frit DAT caches in the parsed collection of a managed database.'''
-    return tuple(cast('FileDatabase', database).path for database in collection)
 
 
 def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str, Callable[..., dict[str, Any]]]:
@@ -1666,12 +1660,11 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         The libretro database must have been fetched with db_update, or be kept by RetroArch on the server; it is
         parsed first if it changed. Automatic patch discovery is disabled, as for rom_info.
         '''
-        cfg = state.snapshot.config
         options = rom_options(format, exclude_rom_formats, exclude_container_formats)
-        caches = _cache_paths(_database_collection('libretro'))
+        collection = _database_collection('libretro')
 
         with submitted_file(data, filename, file_path) as (path, name):
-            return _worker.database_match(state.roms, path, name, options, caches, cfg.cache.dat.mem_entries, 'libretro database')
+            return _worker.database_match(state.roms, path, name, options, collection, 'libretro database')
 
     def ra_lookup(
         data: str | None = None,
@@ -1805,12 +1798,15 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
             raise ToolError(f'{min_match} is not a recognized match kind')
 
         if db_ids:
-            caches = tuple(path for db_id in dict.fromkeys(db_ids) for path in _cache_paths(_database_collection(db_id)))
+            from frit.core.dat.collection import DatabaseCollection
+
+            sources = tuple(_database_collection(db_id) for db_id in dict.fromkeys(db_ids))
+            collection = DatabaseCollection(database for source in sources for database in source)
             db_options = rom_options(format, exclude_rom_formats, exclude_container_formats)
 
             with submitted_file(data, filename, file_path) as (path, name):
                 return _worker.database_match(
-                    state.roms, path, name, db_options, caches, state.snapshot.config.cache.dat.mem_entries, 'managed databases', normalized_min,
+                    state.roms, path, name, db_options, collection, 'managed databases', normalized_min,
                 )
 
         snap = state.snapshot

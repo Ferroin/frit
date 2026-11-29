@@ -35,6 +35,7 @@ if TYPE_CHECKING:
     from pathlib import Path
     from typing import Final, Literal, Self
 
+    from frit.core.dat.collection import DatabaseCollection
     from frit.core.file.node import Container
     from frit.core.file.patch import Patch, PatchLimits
     from frit.core.rom.base import ROM, _CompoundROMMeta
@@ -249,22 +250,17 @@ def database_match(
     path: Path,
     filename: str,
     options: ROMOptions,
-    caches: tuple[Path, ...],
-    mem_entries: int,
+    collection: DatabaseCollection,
     label: str,
     min_match: str = 'IDENTIFIER',
 ) -> dict[str, Any]:
-    '''Match a ROM against the parsed data of managed databases, given as the headers of their frit DAT caches.
+    '''Match a ROM against the parsed collections of managed databases.
 
-       `label` names the databases in errors.'''
-    from frit.core.dat.collection import DatabaseCollection
-    from frit.core.dat.formats.frit_cache import DATCache
+       The collection is the one kept by the database plugins of the
+       calling process, so the connections to the match indexes of its
+       caches are reused across calls. `label` names the databases in
+       errors.'''
     from frit.core.dat.match import MatchKind
-
-    try:
-        collection = DatabaseCollection(DATCache(cache, mem_entries=mem_entries) for cache in caches)
-    except (FRITException, OSError, ValueError) as error:
-        raise ToolError(f'Could not load the {label}: {error}') from error
 
     with _rom(roms, path, filename, options) as rom:
         try:

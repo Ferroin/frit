@@ -17,7 +17,6 @@ lazy from frit.config import Config, load_plugin_modules
 lazy from frit.core.dat.databases import libretro as dblibretro
 lazy from frit.core.dat.databases.libretro import LibretroDatabasePlugin
 lazy from frit.core.dat.plugin import database_plugin
-lazy from frit.frontend.mcp import _worker
 lazy from frit.frontend.mcp.tools import create_tools
 
 from .helpers import IN_PROCESS
@@ -162,13 +161,36 @@ def test_lr_lookup_database_errors(
             tools['lr_lookup'](data=data, filename='game.sms')
 
 
-def test_worker_lr_lookup_missing_cache(tmp_path: Path) -> None:
-    '''A parsed database that disappeared MUST be reported as a tool error.'''
-    with pytest.raises(ToolError, match='Could not load the libretro database'):
-        _worker.database_match(
-            cast('_worker.ROMCache', None), tmp_path / 'rom', 'rom', (None, (), ()), (tmp_path / 'missing' / 'header.json',), 1,
-            'libretro database',
-        )
+@pytest.mark.parametrize('tool', ('lr_lookup', 'dat_match'))
+def test_database_lookup_reuses_connections(
+    tools: dict[str, Callable[..., dict[str, object]]], get_test_data: Callable[[str], Path], tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch, tool: str,
+) -> None:
+    '''Lookups in managed databases MUST reuse the connections to their match indexes across calls.'''
+    import sqlite3
+    import zlib
+
+    from unittest.mock import Mock
+
+    rom = get_test_data('synthetic.sms').read_bytes()
+    packer = cast('_Packer', import_module('msgpack'))
+    body = packer.packb({'name': 'Synthetic Game', 'crc': zlib.crc32(rom).to_bytes(4, 'big')}) + packer.packb(None)
+    (tmp_path / 'lr_db').mkdir()
+    (tmp_path / 'lr_db' / 'Sega - Master System.rdb').write_bytes(
+        b'RARCHDB\0' + (0x10 + len(body)).to_bytes(8, 'big') + body + packer.packb({'count': 1}),
+    )
+    data = base64.b64encode(rom).decode('ascii')
+    kwargs = {} if tool == 'lr_lookup' else {'db_ids': ['libretro']}
+    # The first call parses the database, which writes its match index.
+    tools[tool](data=data, filename='game.sms', **kwargs)
+    connect = Mock(wraps=sqlite3.connect)
+    monkeypatch.setattr(sqlite3, 'connect', connect)
+
+    for _ in range(3):
+        result = cast('dict[str, object]', tools[tool](data=data, filename='game.sms', **kwargs)['result'])
+        assert [match['entry'] for match in cast('list[dict[str, object]]', result['matches'])] == ['Synthetic Game']
+
+    connect.assert_not_called()
 
 
 def test_dat_match_db_ids(tools: dict[str, Callable[..., dict[str, object]]], get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
