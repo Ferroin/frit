@@ -17,11 +17,13 @@ lazy from rich.progress import MofNCompleteColumn
 from frit.core.dat.registry import DATABASE_REGISTRY
 lazy from frit.core.dat.collection import DatabaseCollection
 lazy from frit.core.dat.diskcache import DiskCache
+lazy from frit.core.threads import map_parallel
 lazy from frit.core.types.exceptions import FRITException
 
+from .._databases import split_database_ids
 from ..format_id import FormatIDType
 from ..util import ExitStatus, exclude_formats_option, get_config, log_message
-lazy from .._databases import database_collection, get_database
+lazy from .._databases import database_collection, databases_progress, get_database
 lazy from .._status import awaiting_input
 lazy from ..util import make_progress, show_progress
 
@@ -93,25 +95,9 @@ def resolve_dat_path(ctx: click.Context, datpath: Path | None) -> Path:
     return configured_dats
 
 
-def _database_ids(ctx: click.Context, param: click.Parameter, value: Sequence[str]) -> tuple[str, ...]:
-    '''Split each comma-separated value of the `--db` option into database IDs.'''
-    ids: list[str] = []
-
-    for item in value:
-        for db_id in item.split(','):
-            db_id = db_id.strip()
-
-            if not db_id:
-                raise click.BadParameter(f'Expected a comma-separated list of database IDs, got {item!r}', ctx=ctx, param=param)
-
-            ids.append(db_id)
-
-    return tuple(ids)
-
-
 #: Decorator adding the `--db` option to a command, which selects databases managed by database plugins to match against.
 DATABASE_OPTION: Final = click.option(
-    '--db', 'db_ids', multiple=True, default=(), metavar='DB_IDS', callback=_database_ids,
+    '--db', 'db_ids', multiple=True, default=(), metavar='DB_IDS', callback=split_database_ids,
     help='Match against the databases with these comma-separated IDs that FRIT manages, as listed by `frit db list`, instead '
          'of DAT files. May be given more than once.',
 )
@@ -120,15 +106,28 @@ DATABASE_OPTION: Final = click.option(
 def database_collections(ctx: click.Context, db_ids: Sequence[str]) -> DatabaseCollection:
     '''Return the parsed collections of the databases with the given IDs, parsing them first if their files changed.
 
-       Exit if a database is unknown or has not been fetched.'''
+       Several databases are loaded in parallel. Exit if a database is
+       unknown or has not been fetched.'''
+    ids = tuple(dict.fromkeys(db_ids))
+
+    with databases_progress(len(ids), f'Loading {len(ids)} databases') as display:
+        def load(db_id: str) -> DatabaseCollection | None:
+            with ctx.scope(cleanup=False):
+                try:
+                    return database_collection(get_database(db_id), label=f'Parsing {db_id} database', display=display, quiet=len(ids) > 1)
+                except (FRITException, OSError, ValueError) as exc:
+                    log_message(_LOGGER, logging.ERROR, f'Failed to load the {db_id} database: {exc}')
+                    return None
+
+        loaded = map_parallel(load, ids, name='frit-db')
+
     collection = DatabaseCollection()
 
-    for db_id in dict.fromkeys(db_ids):
-        try:
-            collection += database_collection(get_database(db_id), label=f'Parsing {db_id} database')
-        except (FRITException, OSError, ValueError) as exc:
-            log_message(_LOGGER, logging.ERROR, f'Failed to load the {db_id} database: {exc}')
+    for source in loaded:
+        if source is None:
             ctx.exit(ExitStatus.BAD_DAT)
+
+        collection += source
 
     return collection
 

@@ -3,8 +3,6 @@
 
 '''List the databases managed by database plugins and report their status.'''
 
-import logging
-
 from typing import TYPE_CHECKING, cast
 lazy from pathlib import Path
 lazy from stat import S_ISREG
@@ -14,13 +12,12 @@ import rich_click as click
 lazy from frit.core.dat.plugin import database_plugins
 lazy from frit.core.types.exceptions import FRITException
 
-lazy from .._databases import get_database
-lazy from ..util import ExitStatus, emit_output, log_message
+from .._databases import DATABASE_IDS_ARGUMENT
+lazy from .._databases import DatabaseFailure, get_database, run_for_databases
+lazy from ..util import ExitStatus, emit_output
 
 if TYPE_CHECKING:
-    from typing import Final
-
-_LOGGER: Final = logging.getLogger(__name__)
+    from collections.abc import Sequence
 
 
 @click.command('list')
@@ -52,29 +49,33 @@ def _files_size(root: Path) -> int:
 
 
 @click.command()
-@click.argument('DB_ID')
+@DATABASE_IDS_ARGUMENT
 @click.pass_context
-def status(ctx: click.Context, db_id: str) -> None:
-    '''Report the status of the database DB_ID.
+def status(ctx: click.Context, db_ids: Sequence[str]) -> None:
+    '''Report the status of the databases DB_IDS.
 
-       Reports what db list does, along with the directories its files are
-       fetched to and parsed into, and the files or directories it is
-       parsed from. Includes the total sizes of the downloaded DAT files and parsed
-       data.'''
-    try:
-        plugin = get_database(db_id)
-    except FRITException as exc:
-        log_message(_LOGGER, logging.ERROR, str(exc))
-        ctx.exit(ExitStatus.BAD_DAT)
-
-    report = plugin.status(paths=True)
-    if 'fetch_path' in report:
+       DB_IDS are one or more database IDs, each of which may be a
+       comma-separated list. Reports what db list does, along with the
+       directories the files of each database are fetched to and parsed
+       into, and the files or directories it is parsed from. Includes the
+       total sizes of the downloaded DAT files and parsed data. Several
+       databases are reported on in parallel, keyed by database ID.'''
+    def status_one(db_id: str) -> dict[str, object]:
         try:
-            report |= {
-                'dat_size': _files_size(Path(cast('str', report['fetch_path']))),
-                'parsed_size': _files_size(Path(cast('str', report['parsed_path']))),
-            }
-        except OSError as exc:
-            report['error'] = str(exc)
+            plugin = get_database(db_id)
+        except FRITException as exc:
+            raise DatabaseFailure(str(exc), ExitStatus.BAD_DAT) from exc
 
-    emit_output(report)
+        report = plugin.status(paths=True)
+        if 'fetch_path' in report:
+            try:
+                report |= {
+                    'dat_size': _files_size(Path(cast('str', report['fetch_path']))),
+                    'parsed_size': _files_size(Path(cast('str', report['parsed_path']))),
+                }
+            except OSError as exc:
+                report['error'] = str(exc)
+
+        return report
+
+    run_for_databases(ctx, db_ids, status_one)

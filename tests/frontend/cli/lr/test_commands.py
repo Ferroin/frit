@@ -26,6 +26,7 @@ lazy from frit.core.formats.sega.sms import SMSModern
 lazy from frit.core.rom.hash import LibRetroCRC
 lazy from frit.frontend.cli.core import CLI
 lazy from frit.frontend.cli.rom.info import info
+lazy from frit.frontend.cli.util import ExitStatus
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -300,8 +301,10 @@ def test_fetch(lr_config: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.
     # -f alias MUST NOT exist
     assert runner.invoke(CLI, (*args, '-f')).exit_code != 0
 
-    # A destination PATH argument MUST NOT be accepted
-    assert runner.invoke(CLI, (*args, str(lr_config.parent / 'custom_db'))).exit_code == 2
+    # A destination PATH argument MUST NOT be accepted; it is taken as the ID of another database, which is unknown
+    result = runner.invoke(CLI, (*args, str(lr_config.parent / 'custom_db')))
+    assert result.exit_code == ExitStatus.BAD_DAT
+    assert set(json.loads(result.stdout)) == {'libretro'}
 
     # Fetch error exits non-zero
     def failing_fetch(

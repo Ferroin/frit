@@ -25,7 +25,7 @@ lazy from frit.frontend.cli.core import CLI
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
     from pathlib import Path
-    from typing import Final, Self
+    from typing import Any, Final, Self
 
 
 
@@ -522,3 +522,226 @@ def test_export_errors(config: Path, caplog: pytest.LogCaptureFixture, args: tup
     assert result.exit_code == status, result.output
     assert message in caplog.text + result.output
     assert not (config.parent / 'out').exists()
+
+
+def _redump_files(config: Path) -> None:
+    '''Configure a local copy of the redump database holding one DAT.'''
+    local = config.parent / 'redump'
+    local.mkdir()
+    (local / 'Alpha.dat').write_text('''<?xml version="1.0"?>
+<datafile><header><name>Alpha</name><description>Alpha</description></header>
+<game name="Sample"><description>Sample</description><rom name="sample.bin" size="1" crc="d202ef8d"/></game>
+</datafile>''')
+    settings = json.loads(config.read_text())
+    settings['plugins']['frit.core.dat.databases']['redump'] = {'discover_paths': [str(local)]}
+    settings['concurrency'] = {'readers': 4}
+    config.write_text(json.dumps(settings))
+
+
+def test_several_databases_in_parallel(config: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Commands given several database IDs MUST run on them at once, keying the output by database ID.'''
+    from threading import Barrier
+
+    from frit.core.dat.plugin import DatabasePlugin
+
+    _lr_files(config)
+    _redump_files(config)
+    barrier = Barrier(2, timeout=10)
+    original = DatabasePlugin.clean
+
+    def clean(self: DatabasePlugin[Any], *, parsed: bool = False) -> None:
+        barrier.wait()
+        original(self, parsed=parsed)
+
+    monkeypatch.setattr(DatabasePlugin, 'clean', clean)
+    assert _invoke(config, 'clean', 'libretro,redump', '--parsed') == {
+        'libretro': {'database': 'libretro', 'parsed': True},
+        'redump': {'database': 'redump', 'parsed': True},
+    }
+
+    report = cast('dict[str, dict[str, object]]', _invoke(config, 'status', 'redump', 'libretro', 'redump'))
+    assert list(report) == ['redump', 'libretro']
+    assert report['redump']['sources'] == [str(config.parent / 'redump' / 'Alpha.dat')]
+    assert cast('dict[str, object]', _invoke(config, 'status', 'libretro,libretro'))['format'] == 'libretro-rdb'
+
+
+def test_update_several_databases(config: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''db update MUST update several databases into one shared progress display, and check flags against all of them.'''
+    def fetch(url: str, target: Path, /, **kwargs: object) -> tuple[Path, ...]:
+        (target / 'A.rdb').write_bytes(_make_rdb('A'))
+        return ()
+
+    monkeypatch.setattr(dblibretro, 'fetch_database', fetch)
+    _redump_files(config)
+    expected = {
+        'libretro': {'database': 'libretro', 'updated': True, 'databases': 1, 'errors': []},
+        'redump': {'database': 'redump', 'updated': True, 'databases': 1, 'errors': []},
+    }
+    result = CliRunner().invoke(CLI, ('-c', str(config), 'db', 'update', '--progress', 'libretro', 'redump'))
+    assert result.exit_code == 0, result.output
+    assert 'libretro: Parsing database files' in result.stdout
+    assert 'redump: Parsing database files' in result.stdout
+    assert _invoke(config, 'update', '--force', 'libretro,redump') == expected
+
+    for args, message in (
+        (('libretro', 'redump', '--include-legacy'), 'only supported for lost_level_archive'),
+        (('libretro', 'redump', '--regular'), 'only supported for nointro'),
+        (('redump', 'libretro', '--match', '*'), 'does not support match values'),
+    ):
+        result = CliRunner().invoke(CLI, ('-c', str(config), 'db', 'update', *args))
+        assert result.exit_code == 2
+        assert message in ' '.join(result.output.replace('│', ' ').split())
+
+
+def test_several_databases_failures(config: Path, caplog: pytest.LogCaptureFixture) -> None:
+    '''A failing database MUST NOT stop the others, and MUST give the exit status of the first failure.'''
+    _lr_files(config)
+    result = CliRunner().invoke(CLI, ('-c', str(config), '--output-format', 'json', 'db', 'status', 'missing', 'libretro'))
+    assert result.exit_code == 12
+    assert list(json.loads(result.stdout)) == ['libretro']
+    assert 'Unknown database' in caplog.text
+
+    result = CliRunner().invoke(CLI, ('-c', str(config), '--output-format', 'json', 'db', 'clean', 'missing', 'other'))
+    assert result.exit_code == 12
+    assert result.stdout == ''
+
+    for value in ('libretro,', ','):
+        result = CliRunner(env={'COLUMNS': '240'}).invoke(CLI, ('-c', str(config), 'db', 'status', value))
+        assert result.exit_code == 2
+        assert 'Expected a comma-separated list of database IDs' in result.output
+
+    assert CliRunner().invoke(CLI, ('-c', str(config), 'db', 'status')).exit_code == 2
+
+
+def test_export_several_databases(config: Path, caplog: pytest.LogCaptureFixture) -> None:
+    '''db export MUST export several databases into the directory DEST, creating it, each named after its database.'''
+    _lr_files(config)
+    _redump_files(config)
+    output = config.parent / 'out'
+    assert _invoke(config, 'export', 'libretro', 'redump', str(output)) == {
+        'libretro': {'database': 'libretro', 'path': str(output / 'libretro'), 'files': 2},
+        'redump': {'database': 'redump', 'path': str(output / 'redump'), 'files': 1},
+    }
+    assert (output / 'redump' / 'Alpha.dat').is_file()
+
+    archives = config.parent / 'archives'
+    result = CliRunner().invoke(CLI, (
+        '-c', str(config), '--output-format', 'json', 'db', 'export', '--progress', '--archive', 'zip',
+        'libretro,retroachievements', 'redump', str(archives),
+    ))
+    assert result.exit_code == 10
+    assert json.loads(result.stdout) == {
+        'libretro': {'database': 'libretro', 'path': str(archives / 'libretro.zip'), 'files': 2},
+        'redump': {'database': 'redump', 'path': str(archives / 'redump.zip'), 'files': 1},
+    }
+    assert 'does not support exporting' in caplog.text
+
+    result = CliRunner().invoke(CLI, ('-c', str(config), 'db', 'export', '--archive', 'zip', 'libretro', 'redump', str(archives)))
+    assert result.exit_code == 12
+    assert 'already exists' in caplog.text
+
+    result = CliRunner().invoke(CLI, ('-c', str(config), 'db', 'export', 'libretro', 'redump', str(config)))
+    assert result.exit_code == 2
+    assert 'Cannot create the directory' in result.output
+
+
+def test_dat_match_several_databases(config: Path, get_test_data: Callable[[str], Path], caplog: pytest.LogCaptureFixture) -> None:
+    '''dat match MUST load several databases given with --db, and fail if any of them cannot be loaded.'''
+    rom = get_test_data('synthetic.sms')
+    _local_database(config, rom)
+    _redump_files(config)
+    args = ('-c', str(config), '--output-format', 'json', 'dat', 'match', '--no-autopatch', '--progress')
+
+    result = CliRunner().invoke(CLI, (*args, '--db', 'libretro,redump', str(rom)))
+    assert result.exit_code == 0, result.output
+    assert [match['entry'] for match in json.loads(result.stdout[result.stdout.index('{'):])['matches']] == [
+        'Synthetic Game',
+    ]
+
+    result = CliRunner().invoke(CLI, (*args, '--db', 'redump,missing', str(rom)))
+    assert result.exit_code == 12
+    assert 'Failed to load the missing database' in caplog.text
+
+
+def test_terms_prompt_pauses_display(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The DAT-o-MATIC prompt MUST pause a shared progress display while it waits for an answer.'''
+    from frit.frontend.cli.db import update
+
+    calls: list[str] = []
+
+    class _Display:
+        __slots__ = ()
+
+        def stop(self: Self) -> None:
+            calls.append('stop')
+
+        def start(self: Self) -> None:
+            calls.append('start')
+
+    def confirm(url: str) -> bool:
+        calls.append(url)
+        return True
+
+    monkeypatch.setattr(update, '_confirm_dat_o_matic_terms', confirm)
+    assert update._terms_prompt(cast('Any', _Display()))('url') is True
+    assert update._terms_prompt(None)('other') is True
+    assert calls == ['stop', 'url', 'start', 'other']
+
+
+def test_databases_progress_status(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Several databases without a progress display MUST show a status, and one database MUST get no shared display.'''
+    labels: list[str] = []
+
+    @contextmanager
+    def status(label: str) -> Iterator[None]:
+        labels.append(label)
+        yield
+
+    monkeypatch.setattr(_databases, 'show_progress', lambda stream: False)
+    monkeypatch.setattr(_databases, 'processing_status', status)
+    with _databases.databases_progress(1, 'one') as display:
+        assert display is None
+    with _databases.databases_progress(2, 'two') as display:
+        assert display is None
+    assert labels == ['two']
+
+
+def test_prefixed_fetch_progress() -> None:
+    '''Fetch progress on a shared display MUST label each step with the database ID.'''
+    tasks: list[object] = []
+
+    class _Display:
+        __slots__ = ()
+
+        def add_task(self: Self, label: str, **kwargs: object) -> str:
+            tasks.append(('add', label))
+            return label
+
+        def update(self: Self, task: str, **kwargs: object) -> None:
+            tasks.append(('update', task))
+
+        def remove_task(self: Self, task: str) -> None:
+            tasks.append(('remove', task))
+
+    with _databases.fetch_progress(display=cast('Any', _Display()), prefix='redump') as progress:
+        assert progress is not None
+        with progress('Fetching', 1, _databases.ProgressUnit.ITEMS) as step:
+            step.advance()
+
+    assert tasks == [('add', 'redump: Fetching'), ('update', 'redump: Fetching'), ('remove', 'redump: Fetching')]
+
+
+def test_export_container_failure(config: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
+    '''db export MUST report a failure to write an archive for the database it happened for.'''
+    import rich_click as click
+
+    from frit.frontend.cli.db import export
+
+    def fail(*args: object) -> None:
+        raise click.ClickException('synthetic write failure')
+
+    _lr_files(config)
+    monkeypatch.setattr(export, '_write_container', fail)
+    result = CliRunner().invoke(CLI, ('-c', str(config), 'db', 'export', '--archive', 'zip', 'libretro', str(config.parent / 'x.zip')))
+    assert result.exit_code == 12
+    assert 'Exporting the libretro database failed: synthetic write failure' in caplog.text

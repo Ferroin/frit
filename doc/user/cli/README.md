@@ -529,6 +529,13 @@ frit db update libretro
 frit db status libretro
 ```
 
+`db update`, `db status`, `db clean`, and `db export` each accept several database IDs, given as separate arguments
+or as comma-separated lists, such as `frit db update libretro,redump tosec`. They then work on all of the databases in
+parallel, within the [`concurrency.readers`](../CONFIG.md#concurrency) limit, and print their output keyed by
+database ID. A database that fails does not stop the others: its error is logged, the output holds only the databases
+that succeeded, and the command exits with the status of the first database that failed. With progress bars, the
+updates of several databases share one display, with each bar labelled with its database ID.
+
 `--match` selects part of a database for an update, overriding the selection in the plugin's
 [configuration](../CONFIG.md#database-options) for that command. What it matches depends on the database:
 
@@ -571,7 +578,7 @@ Use `frit db update redump --match PSX --match PS2` to download only the DATs of
 redump.info. Each system code is the end of the system's DAT link on <https://redump.info/downloads>. Add a glob, such
 as `--match PSX --match '*(Europe)*'`, to also select the downloaded DATs by filename.
 
-`db update DB_ID` fetches the files of a database into its directory in the [state directory](../CONFIG.md#state-dir)
+`db update DB_IDS` fetches the files of a database into its directory in the [state directory](../CONFIG.md#state-dir)
 and parses them for matching, in one step. Files that are already up to date are not downloaded again when the
 database supports it, and the files are only parsed again when they changed. `--force` fetches every file again and
 parses the files even if they did not change. The command retries downloads up to three times after a connection
@@ -580,7 +587,7 @@ parsed. With `--output-format human` and stdout attached to an interactive termi
 step of the fetch and for parsing. HTTP downloads need the `remote` extra (`frit-frontend-cli[remote]`). Databases
 that cannot be fetched, such as `mame`, are only parsed from the local copy found on your system.
 
-`db status DB_ID` reports what `db list` does for one database, along with the directory its files are fetched to,
+`db status DB_IDS` reports what `db list` does for one database, along with the directory its files are fetched to,
 the directory it is parsed into, and the files or directories it is parsed from. It also reports the total sizes
 of the downloaded DAT files and the parsed data in FRIT's state directory. Machine-readable formats report these
 totals in bytes as `dat_size` and `parsed_size`, respectively. A database that has not been fetched is parsed from a local
@@ -588,12 +595,12 @@ copy found on your system, such as the libretro database kept by RetroArch. For 
 each database, see
 [Database options](../CONFIG.md#database-options).
 
-`db clean DB_ID` removes the DAT files FRIT downloaded for that database. DATs found elsewhere on your system are
+`db clean DB_IDS` removes the DAT files FRIT downloaded for those databases. DATs found elsewhere on your system are
 left in place. The parsed data remains available for matching by default. Use `db clean DB_ID --parsed` to clear
 the parsed data as well. If a running command is still using a parsed generation, a later clean or update will
 remove it once the reader has finished. Use `db update DB_ID` to fetch and parse the files again.
 
-`db export DB_ID DEST` copies the files a database is parsed from, in their own DAT format, so that you can use them with
+`db export DB_IDS DEST` copies the files a database is parsed from, in their own DAT format, so that you can use them with
 other tools. The files are copied to the new directory `DEST`, keeping their layout:
 
 ```sh
@@ -605,9 +612,11 @@ With `--archive FORMAT`, the files are written to an archive in any container fo
 instead, and `--flags` sets its creation flags, as for `container create`. If `DEST` is an existing directory, the
 export is written inside it, named after the database, such as `libretro` or `libretro.zip`. The command fails without
 changing anything if the output already exists, and prints where the export was written and how many files it holds.
-Some databases cannot be exported, such as `retroachievements`, whose snapshots are built from the RetroAchievements
-web API; `db list` reports this as `exportable`. Exporting `mame` writes the output of `mame -listxml`, with its
-configured pattern, as `mame.xml`.
+With several databases, `DEST` is a directory, which is created if it does not exist, and each database is
+exported inside it under its own name, such as `frit db export --archive zip libretro redump ~/exports`, which writes
+`libretro.zip` and `redump.zip`. Some databases cannot be exported, such as `retroachievements`, whose snapshots are
+built from the RetroAchievements web API; `db list` reports this as `exportable`. Exporting `mame` writes the output
+of `mame -listxml`, with its configured pattern, as `mame.xml`.
 
 ## RetroAchievements
 

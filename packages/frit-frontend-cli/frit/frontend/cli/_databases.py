@@ -3,21 +3,26 @@
 
 '''Access to the databases managed by database plugins, with terminal progress.'''
 
-from contextlib import contextmanager
+import logging
+
+from contextlib import contextmanager, nullcontext
 from typing import TYPE_CHECKING
 lazy import sys
 
 lazy from dataclasses import replace
 lazy from functools import partial
 
+import rich_click as click
+
 lazy from rich.progress import DownloadColumn, MofNCompleteColumn
 
 lazy from frit.core.dat.plugin import DatabaseError, FetchOptions, ProgressUnit, database_plugin
+lazy from frit.core.threads import map_parallel
 
-lazy from .util import make_progress, processing_status, show_progress
+lazy from .util import emit_output, log_message, make_progress, processing_status, show_progress
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
+    from collections.abc import Callable, Iterator, Sequence
     from typing import Any, Final, Self, TextIO
 
     from rich.progress import Progress, ProgressColumn, TaskID
@@ -25,8 +30,96 @@ if TYPE_CHECKING:
     from frit.core.dat.collection import DatabaseCollection
     from frit.core.dat.plugin import DatabasePlugin, FetchProgress, PopulateResult, ProgressStep
 
+_LOGGER: Final = logging.getLogger(__name__)
+
 CONNECTION_RETRIES: Final = 3
 '''How many times the CLI retries failed connections and interrupted downloads while fetching a database.'''
+
+
+def split_database_ids(ctx: click.Context, param: click.Parameter, value: Sequence[str]) -> tuple[str, ...]:
+    '''Split each comma-separated value of a parameter into database IDs, dropping repeated IDs.
+
+       This is a Click callback for parameters taking several values.'''
+    ids: dict[str, None] = {}
+
+    for item in value:
+        for db_id in item.split(','):
+            db_id = db_id.strip()
+
+            if not db_id:
+                raise click.BadParameter(f'Expected a comma-separated list of database IDs, got {item!r}', ctx=ctx, param=param)
+
+            ids[db_id] = None
+
+    return tuple(ids)
+
+
+#: Decorator adding the `DB_IDS` argument to a command, which takes one or more database IDs, each value a comma-separated list.
+DATABASE_IDS_ARGUMENT: Final = click.argument('DB_IDS', nargs=-1, required=True, callback=split_database_ids)
+
+
+class DatabaseFailure(Exception):
+    '''An operation on one database failed, with a message to log and the exit status of the command.'''
+    __slots__ = ('message', 'status')
+
+    def __init__(self: Self, message: str, status: int) -> None:
+        super().__init__(message)
+        self.message = message
+        self.status = status
+
+
+def run_for_databases(ctx: click.Context, db_ids: Sequence[str], function: Callable[[str], object], /) -> None:
+    '''Call `function` with each of `db_ids` in parallel, then emit the output and exit with the status of the first failure.
+
+       `function` returns the output for a database, or raises
+       DatabaseFailure, whose message is logged when it is raised. The
+       context `ctx` is current while it runs. For one database, its
+       output is emitted as it is; for several, the outputs of those that
+       did not fail are emitted keyed by database ID.'''
+    def call(db_id: str) -> tuple[object, DatabaseFailure | None]:
+        with ctx.scope(cleanup=False):
+            try:
+                return function(db_id), None
+            except DatabaseFailure as failure:
+                log_message(_LOGGER, logging.ERROR, failure.message)
+                return None, failure
+
+    outcomes = map_parallel(call, db_ids, name='frit-db')
+    failures = tuple(failure for _, failure in outcomes if failure is not None)
+
+    if len(db_ids) == 1:
+        if failures:
+            ctx.exit(failures[0].status)
+
+        emit_output(outcomes[0][0])
+        return
+
+    outputs = {db_id: output for db_id, (output, failure) in zip(db_ids, outcomes, strict=True) if failure is None}
+
+    if outputs:
+        emit_output(outputs)
+
+    if failures:
+        ctx.exit(failures[0].status)
+
+
+@contextmanager
+def databases_progress(count: int, label: str) -> Iterator[Progress | None]:
+    '''Provide one progress display shared by the operations on `count` databases run at once, or None.
+
+       There is no display for a single database, whose operation shows
+       its own progress. For several, there is one when show_progress()
+       allows it, and a status showing `label` is shown otherwise.'''
+    stdout = sys.stdout
+
+    if count < 2:
+        yield None
+    elif show_progress(stdout):
+        with make_progress(stdout, MofNCompleteColumn()) as display:
+            yield display
+    else:
+        with processing_status(label):
+            yield None
 
 
 def get_database(db_id: str, /, **overrides: Any) -> DatabasePlugin[Any]:
@@ -74,13 +167,24 @@ def _separate_step(stdout: TextIO, label: str, total: int | None, unit: Progress
 
 
 @contextmanager
-def fetch_progress(*, shared: bool = False) -> Iterator[FetchProgress | None]:
+def _prefixed_step(display: Progress, prefix: str, label: str, total: int | None, unit: ProgressUnit) -> Iterator[ProgressStep]:
+    with _step(display, f'{prefix}: {label}', total, unit) as step:
+        yield step
+
+
+@contextmanager
+def fetch_progress(*, shared: bool = False, display: Progress | None = None, prefix: str = '') -> Iterator[FetchProgress | None]:
     '''Provide a FetchProgress callback showing steps as progress bars when show_progress() allows it, or None.
 
        Each step gets its own display unless `shared` is True, in which
        case all steps are tasks of one display counting items, which suits
-       fetches with steps that overlap.'''
+       fetches with steps that overlap. With `display`, the steps are
+       tasks of that display instead, labelled with `prefix`.'''
     stdout = sys.stdout
+
+    if display is not None:
+        yield partial(_prefixed_step, display, prefix)
+        return
 
     if not show_progress(stdout):
         yield None
@@ -95,9 +199,29 @@ def fetch_progress(*, shared: bool = False) -> Iterator[FetchProgress | None]:
 
 
 @contextmanager
-def populate_progress(label: str) -> Iterator[Callable[[int, int], None] | None]:
-    '''Provide a PopulateProgress callback showing a progress bar when show_progress() allows it, or a status otherwise.'''
+def populate_progress(label: str, *, display: Progress | None = None, quiet: bool = False) -> Iterator[Callable[[int, int], None] | None]:
+    '''Provide a PopulateProgress callback showing a progress bar when show_progress() allows it, or a status otherwise.
+
+       With `display`, the progress bar is a task of that display instead.
+       Otherwise, `quiet` shows nothing and provides None.'''
     stdout = sys.stdout
+
+    if display is not None:
+        shared = display
+        task = shared.add_task(label, total=None)
+
+        def update_task(completed: int, total: int) -> None:
+            shared.update(task, completed=completed, total=total, refresh=True)
+
+        try:
+            yield update_task
+        finally:
+            shared.remove_task(task)
+        return
+
+    if quiet:
+        yield None
+        return
 
     if not show_progress(stdout):
         with processing_status(label):
@@ -116,28 +240,39 @@ def populate_progress(label: str) -> Iterator[Callable[[int, int], None] | None]
 
 def update_database(
     plugin: DatabasePlugin[Any], /, *, force: bool = False, shared_progress: bool = False,
-    options: type[FetchOptions] | None = None, **extra: Any,
+    options: type[FetchOptions] | None = None, display: Progress | None = None, quiet: bool = False, **extra: Any,
 ) -> PopulateResult:
     '''Fetch a database and parse what was fetched, showing progress on the terminal.
 
        Databases that cannot be fetched, as given by `DB_INFO.fetchable`,
        are only parsed from the local copy found on the system. With `force`, every file is fetched again and parsed even if it did
        not change. `options` is the FetchOptions subclass to fetch with,
-       given the fields in `extra` in addition to the common ones.'''
+       given the fields in `extra` in addition to the common ones. With
+       `display`, from databases_progress(), the progress is shown as
+       tasks of that display labelled with the database ID; otherwise,
+       `quiet` shows no progress.'''
     options_type = FetchOptions if options is None else options
+    db_id = plugin.DB_INFO.db_id
 
     if plugin.DB_INFO.fetchable:
-        with fetch_progress(shared=shared_progress) as progress:
+        with nullcontext(None) if quiet and display is None else fetch_progress(
+            shared=shared_progress, display=display, prefix=db_id,
+        ) as progress:
             plugin.fetch(progress, options_type(force=force, connection_retries=CONNECTION_RETRIES, **extra))
 
-    with populate_progress('Parsing database files') as progress:
+    label = 'Parsing database files' if display is None else f'{db_id}: Parsing database files'
+
+    with populate_progress(label, display=display, quiet=quiet) as progress:
         return plugin.populate(progress, force=force)
 
 
-def database_collection(plugin: DatabasePlugin[Any], /, *, label: str) -> DatabaseCollection:
+def database_collection(
+    plugin: DatabasePlugin[Any], /, *, label: str, display: Progress | None = None, quiet: bool = False,
+) -> DatabaseCollection:
     '''Return the parsed collection of a database, parsing its files first if they changed.
 
-       `label` describes the parsing for its progress display. Raises
+       `label` describes the parsing for its progress display, and
+       `display` and `quiet` are passed on to populate_progress(). Raises
        DatabaseError if the database has neither been fetched nor found.'''
     db_id = plugin.DB_INFO.db_id
 
@@ -148,7 +283,7 @@ def database_collection(plugin: DatabasePlugin[Any], /, *, label: str) -> Databa
         raise DatabaseError(f'The {db_id} database has not been fetched; run `frit db update {db_id}` first.')
 
     if plugin.needs_update:
-        with populate_progress(label) as progress:
+        with populate_progress(label, display=display, quiet=quiet) as progress:
             plugin.populate(progress)
 
     collection = plugin.collection
