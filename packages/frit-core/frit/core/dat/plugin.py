@@ -330,8 +330,9 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
 
        Subclasses MUST implement `_fetch()` unless they give
        `fetchable=False`, in which case they MUST NOT implement it and
-       MUST override `_discover()`. They MAY override `_discover()`, `_default_discover_paths()`, `_remote_collection()`,
-       `_parse_paths()`, and `_parse_options()`. `plugin_load()` does
+       MUST override `_discover()`. They MAY override `_discover()`,
+       `_default_discover_paths()`, `_remote_collection()`,
+       `_parse_paths()`, `_parse_sources()`, and `_parse_options()`. `plugin_load()` does
        nothing by default.
 
        Fetching and populating are serialized across threads and
@@ -666,10 +667,24 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
            implementation returns the sources unchanged.'''
         return tuple(sources)
 
+    @contextmanager
+    def _parse_sources(self: Self, sources: Sequence[Path], /) -> Iterator[tuple[Path, ...]]:
+        '''Yield the files or directories that `populate()` scans for databases, given the paths returned by `sources()`.
+
+           The paths are used until the parsed data has been written, and
+           the context is exited afterwards, so overrides MAY yield files
+           that they generate from the sources, such as the output of a
+           program, and remove them on exit. Generated files MUST have
+           names that are not used by any other `populate()` running at
+           the same time. Every file under the sources is still tracked by
+           `needs_update` and copied by `export()`. The default
+           implementation yields the paths returned by `_parse_paths()`.'''
+        yield self._parse_paths(sources)
+
     def populate(self: Self, progress: PopulateProgress | None = None, *, force: bool = False) -> PopulateResult:
         '''Parse the source files returned by `sources()` into `parsed_path`.
 
-           The paths returned by `_parse_paths()` for the sources are
+           The paths yielded by `_parse_sources()` for the sources are
            loaded with the format given by
            `DB_INFO.dat_format`, and each database found is written as a
            frit DAT cache in a new generation, which then replaces the
@@ -692,56 +707,57 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
             if not force and manifest is not None and manifest.sources == state:
                 return PopulateResult(updated=False, databases=0)
 
-            databases: list[ROMDatabase] = []
-            errors: list[ScanError] = []
+            with self._parse_sources(sources) as paths:
+                databases: list[ROMDatabase] = []
+                errors: list[ScanError] = []
 
-            for source in self._parse_paths(sources):
-                collection = DatabaseCollection.scan(source, formats=(self.DB_INFO.dat_format,), **self._parse_options())
-                databases.extend(collection)
-                errors.extend(collection.errors)
+                for source in paths:
+                    collection = DatabaseCollection.scan(source, formats=(self.DB_INFO.dat_format,), **self._parse_options())
+                    databases.extend(collection)
+                    errors.extend(collection.errors)
 
-            parsed = self.parsed_path
-            parsed.mkdir(parents=True, exist_ok=True)
-            generation = uuid.uuid4().hex
-            directory = parsed / generation
-            # The lock is held while the generation is written, so that it is not deleted by a concurrent cleanup.
-            lock = FileLock(parsed / f'{generation}.lock')
-            lock.acquire()
+                parsed = self.parsed_path
+                parsed.mkdir(parents=True, exist_ok=True)
+                generation = uuid.uuid4().hex
+                directory = parsed / generation
+                # The lock is held while the generation is written, so that it is not deleted by a concurrent cleanup.
+                lock = FileLock(parsed / f'{generation}.lock')
+                lock.acquire()
 
-            try:
-                directory.mkdir()
-
-                if progress is not None:
-                    progress(0, len(databases))
-
-                written = 0
-
-                for number, database in enumerate(databases):
-                    # Entries are loaded when the cache is written, so errors in them are only found here.
-                    try:
-                        write_cache(database, directory / f'{written:05d}', source={'name': database.name})
-                        written += 1
-                    except (FRITException, ValueError) as exc:
-                        shutil.rmtree(directory / f'{written:05d}', ignore_errors=True)
-                        path = getattr(database, 'path', Path(database.name))
-                        _LOGGER.warning(f'Could not parse {path} for the {self.DB_INFO.db_id} database: {exc}')
-                        errors.append(ScanError(path=path, error=exc))
+                try:
+                    directory.mkdir()
 
                     if progress is not None:
-                        progress(number + 1, len(databases))
+                        progress(0, len(databases))
 
-                with FileLock(parsed / _MANIFEST_LOCK):
-                    _write_atomic(parsed / MANIFEST, json.dumps({
-                        'version': _MANIFEST_VERSION,
-                        'generation': generation,
-                        'sources': {path: list(value) for path, value in state.items()},
-                    }, separators=(',', ':')).encode())
-                    self.__cleanup(generation)
-            except BaseException:
-                shutil.rmtree(directory, ignore_errors=True)
-                raise
-            finally:
-                lock.release()
+                    written = 0
+
+                    for number, database in enumerate(databases):
+                        # Entries are loaded when the cache is written, so errors in them are only found here.
+                        try:
+                            write_cache(database, directory / f'{written:05d}', source={'name': database.name})
+                            written += 1
+                        except (FRITException, ValueError) as exc:
+                            shutil.rmtree(directory / f'{written:05d}', ignore_errors=True)
+                            path = getattr(database, 'path', Path(database.name))
+                            _LOGGER.warning(f'Could not parse {path} for the {self.DB_INFO.db_id} database: {exc}')
+                            errors.append(ScanError(path=path, error=exc))
+
+                        if progress is not None:
+                            progress(number + 1, len(databases))
+
+                    with FileLock(parsed / _MANIFEST_LOCK):
+                        _write_atomic(parsed / MANIFEST, json.dumps({
+                            'version': _MANIFEST_VERSION,
+                            'generation': generation,
+                            'sources': {path: list(value) for path, value in state.items()},
+                        }, separators=(',', ':')).encode())
+                        self.__cleanup(generation)
+                except BaseException:
+                    shutil.rmtree(directory, ignore_errors=True)
+                    raise
+                finally:
+                    lock.release()
 
         with self.__lock:
             self.__collection = None
