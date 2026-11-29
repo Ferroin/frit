@@ -27,7 +27,6 @@ lazy from frit.core.dat.formats.frit_cache import (
     INDEX,
     INDEX_APPLICATION_ID,
     DATCache,
-    chunk_name,
     decode_entry,
     decode_extra,
     decode_metadata,
@@ -107,7 +106,7 @@ def test_round_trip(test_format: type[FileDatabase], get_test_data: Callable[[st
     cache = DATCache(header)
 
     assert header == tmp_path / 'cache' / HEADER
-    assert sorted(p.name for p in (tmp_path / 'cache').iterdir()) == sorted((HEADER, INDEX, *(chunk_name(n) for n in range(4))))
+    assert sorted(p.name for p in (tmp_path / 'cache').iterdir()) == sorted((HEADER, INDEX))
     assert json.loads(header.read_bytes())['format'] == FORMAT
     assert cache.metadata == database.metadata
     assert cache.name == database.name
@@ -120,13 +119,12 @@ def test_round_trip(test_format: type[FileDatabase], get_test_data: Callable[[st
     assert cache.entries_named('Exact') == database.entries_named('Exact')
     assert cache._entries == database._entries
     assert cache.chunk_size == 2
-    assert cache.chunk_files == tuple(tmp_path / 'cache' / chunk_name(n) for n in range(4))
     assert cache.source == {'path': '/x/db.testdb', 'format': 'frit-test-db'}
     assert cache.info['source'] == {'path': '/x/db.testdb', 'format': 'frit-test-db'}
     assert cache.info['entries'] == 7
 
     older_header = json.loads(header.read_bytes())
-    del older_header['inline_chunks'], older_header['match']
+    del older_header['match']
     header.write_text(json.dumps(older_header))
     assert tuple(DATCache(header)) == tuple(database)
 
@@ -148,12 +146,11 @@ def test_fallback_name(test_format: type[FileDatabase], tmp_path: Path) -> None:
 
 
 def test_empty(test_format: type[FileDatabase], tmp_path: Path) -> None:
-    '''A cache of a database with no entries MUST have no chunk files.'''
+    '''A cache of a database with no entries MUST have no chunks.'''
     cache = DATCache(write_cache(test_format(_write(tmp_path / 'db.testdb', 'name=Empty')), tmp_path / 'cache'))
 
     assert len(cache) == 0
     assert tuple(cache) == ()
-    assert cache.chunk_files == ()
 
 
 def test_registration(tmp_path: Path) -> None:
@@ -188,14 +185,20 @@ def test_invalid_header(tmp_path: Path, header: str) -> None:
 
 
 def test_invalid_files(test_format: type[FileDatabase], get_test_data: Callable[[str], Path], tmp_path: Path, small_chunks: int) -> None:
-    '''Chunk and index files that are corrupt or do not match the header MUST be rejected when read.'''
+    '''Chunks that are corrupt or do not match the header MUST be rejected when read.'''
+    import sqlite3
+
+    from contextlib import closing
+
     _, data = _rom(get_test_data, tmp_path)
     header = write_cache(_database(test_format, tmp_path, data), tmp_path / 'cache')
-    directory = header.parent
 
-    (directory / chunk_name(0)).write_bytes(b'garbage')
-    (directory / chunk_name(1)).write_bytes(zstd.compress(b'[{"name":"only one"}]'))
-    (directory / chunk_name(2)).write_bytes(zstd.compress(b'[{"nope":1},{"nope":2}]'))
+    with closing(sqlite3.connect(header.parent / INDEX, isolation_level=None)) as db:
+        db.executemany('UPDATE chunks SET data = ? WHERE id = ?', (
+            (b'garbage', 0),
+            (zstd.compress(b'[{"name":"only one"}]'), 1),
+            (zstd.compress(b'[{"nope":1},{"nope":2}]'), 2),
+        ))
     cache = DATCache(header)
 
     for index in (0, 2, 4):
@@ -331,11 +334,11 @@ def test_match(test_format: type[FileDatabase], get_test_data: Callable[[str], P
     assert all(match.database is cache for match in cache.match(rom))
 
 
-def test_disk_cache_inline_chunks(
+def test_disk_cache_chunks(
     test_format: type[FileDatabase], get_test_data: Callable[[str], Path], tmp_path: Path, small_chunks: int,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    '''Inline chunks MUST match the source, and the index MUST be reused across calls and threads.'''
+    '''Chunks MUST match the source, and the index MUST be reused across calls and threads.'''
     import sqlite3
 
     from concurrent.futures import ThreadPoolExecutor
@@ -348,7 +351,6 @@ def test_disk_cache_inline_chunks(
     assert {path.name for path in header.parent.iterdir()} == {HEADER, INDEX}
 
     cache = disk.load_cached(((database.path, test_format),))[0]
-    assert cache.chunk_files == ()
     assert tuple(cache) == tuple(database)
     assert cache[2] == database[2]
 
@@ -361,17 +363,16 @@ def test_disk_cache_inline_chunks(
     connect.assert_not_called()
 
 
-@pytest.mark.parametrize('inline', (False, True))
 def test_match_subjects_batches_queries_and_chunks(
     test_format: type[FileDatabase], get_test_data: Callable[[str], Path], tmp_path: Path, small_chunks: int,
-    inline: bool, monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     '''Bulk matching MUST preserve scalar results while sharing queries and candidate chunks.'''
     import sqlite3
 
     rom, data = _rom(get_test_data, tmp_path)
     database = _database(test_format, tmp_path, data)
-    header = write_cache(database, tmp_path / 'cache', inline_chunks=inline)
+    header = write_cache(database, tmp_path / 'cache')
     subjects = (MatchSubject(rom), MatchSubject(rom), MatchSubject(rom))
     expected = tuple(_summary(database.match_subject(subject, minimum=MatchKind.NAME)) for subject in subjects)
     statements: list[str] = []
@@ -389,7 +390,7 @@ def test_match_subjects_batches_queries_and_chunks(
     matches = cache.match_subjects(subjects, minimum=MatchKind.NAME)
     assert tuple(_summary(result) for result in matches) == expected
     assert sum('SELECT wanted.ord' in query for query in statements) == 1
-    assert sum('FROM chunks' in query for query in statements) == int(inline)
+    assert sum('FROM chunks' in query for query in statements) == 1
     assert all(match.database is cache for result in matches for match in result)
 
 
@@ -434,11 +435,11 @@ def test_match_reads_only_candidates(test_format: type[FileDatabase], get_test_d
     '''Matching MUST use chunks already in memory first, and MUST only read the chunks holding entries that may match.'''
     rom, data = _rom(get_test_data, tmp_path)
     cache = DATCache(write_cache(_database(test_format, tmp_path, data), tmp_path / 'cache'), mem_entries=1)
-    read: list[str] = []
+    read: list[int] = []
     original = getattr(DATCache, '_DATCache__load_chunk')
 
     def counted(self: DATCache, number: int, index: object = None) -> object:
-        read.append(chunk_name(number))
+        read.append(number)
         return original(self, number, index)
 
     monkeypatch.setattr(DATCache, '_DATCache__load_chunk', counted)
@@ -446,7 +447,7 @@ def test_match_reads_only_candidates(test_format: type[FileDatabase], get_test_d
     read.clear()
 
     assert [match.entry.name for match in cache.match(rom, minimum=MatchKind.IDENTIFIER)] == ['Exact', 'Partial', 'RA']
-    assert read == [chunk_name(1)]
+    assert read == [1]
 
 
 def test_match_without_candidates(test_format: type[FileDatabase], tmp_path: Path, small_chunks: int,
@@ -567,10 +568,9 @@ def test_invalid_source(tmp_path: Path) -> None:
             DATCache(path)
 
 
-@pytest.mark.parametrize('inline', (False, True))
 def test_load_without_detection(
     test_format: type[FileDatabase], get_test_data: Callable[[str], Path], tmp_path: Path, small_chunks: int,
-    inline: bool, monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     '''Loading a cache, reading its entries, and matching against it MUST NOT detect formats.'''
     from frit.core.dat import base
@@ -579,7 +579,7 @@ def test_load_without_detection(
     rom, data = _rom(get_test_data, tmp_path)
     database = _database(test_format, tmp_path, data)
     expected = _summary(database.match(rom, minimum=MatchKind.NAME))
-    header = write_cache(database, tmp_path / 'cache', inline_chunks=inline)
+    header = write_cache(database, tmp_path / 'cache')
 
     def fail(*args: object, **kwargs: object) -> None:
         raise AssertionError('format detection was used')

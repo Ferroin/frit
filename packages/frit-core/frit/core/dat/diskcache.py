@@ -97,7 +97,7 @@ lazy import uuid
 lazy from collections import defaultdict
 lazy from pathlib import Path, PurePath
 
-from frit.core.dat.formats.frit_cache import DEFAULT_MEM_ENTRIES, HEADER, INDEX, DATCache, chunk_count, chunk_name, write_cache
+from frit.core.dat.formats.frit_cache import DEFAULT_MEM_ENTRIES, HEADER, INDEX, DATCache, write_cache
 from frit.core.types.cache import KeyedLock
 lazy from frit.core.filelock import FileLock
 lazy from frit.core.types.exceptions import FRITException
@@ -298,22 +298,16 @@ def _tree_size(path: Path) -> int:
 
 
 def _complete(directory: Path) -> bool:
-    '''Return True if a cache directory holds every file its header and index name.
-
-       The directory is listed once, instead of checking each file on its
-       own, as large caches hold thousands of chunk files.'''
+    '''Return True if a cache directory holds both its match index and a header recording its entries.'''
     try:
         header = json.loads((directory / HEADER).read_bytes())
-        count = chunk_count(int(header['entries']), int(header['chunk_size']))
-        if header.get('inline_chunks') is True:
-            return (directory / INDEX).is_file()
-
-        with os.scandir(directory) as listing:
-            files = {entry.name for entry in listing if entry.is_file()}
-    except (OSError, ValueError, KeyError, TypeError, ZeroDivisionError):
+    except (OSError, ValueError):
         return False
 
-    return INDEX in files and all(chunk_name(n) in files for n in range(count))
+    return (
+        isinstance(header, dict) and type(header.get('entries')) is int and type(header.get('chunk_size')) is int
+        and (directory / INDEX).is_file()
+    )
 
 
 class _Lease:
@@ -1072,7 +1066,7 @@ class DiskCache:
         source_mtime = source.stat().st_mtime_ns
 
         try:
-            header = write_cache(database, directory, source={'path': key[0], 'format': key[1]}, inline_chunks=True)
+            header = write_cache(database, directory, source={'path': key[0], 'format': key[1]})
             dependencies = [_dependency(x) for x in database.dependencies]
         except BaseException:
             shutil.rmtree(directory, ignore_errors=True)
