@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 
 _LOGGER: Final = logging.getLogger(__name__)
 
-DEFAULT_COMPRESSION_LEVEL: Final = 3
+DEFAULT_COMPRESSION_LEVEL: Final = -16
 '''The default zstd compression level of temporary files, set by set_compression_level().'''
 
 DEFAULT_MAX_MEMORY_SIZE: Final = 128 << 20

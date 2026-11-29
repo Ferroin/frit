@@ -63,7 +63,7 @@ cache:
     mem-entries: 16
   file-check-interval: 10
 temp-files:
-  compression-level: 3
+  compression-level: -16
   max-memory-size: 128MiB
 state-dir: /var/lib/frit
 cli:
@@ -217,7 +217,7 @@ temporary directory on disk, where its data is compressed with zstd.
 
 - `temp-files.compression-level`: the zstd compression level of the data stored on disk. Higher levels use less disk
   space and more CPU time, negative levels trade more disk space for speed, and `0` selects the default level of zstd.
-  An integer within the range that zstd accepts; defaults to `3`.
+  An integer within the range that zstd accepts; defaults to `-16`.
 - `temp-files.max-memory-size`: the largest size of a temporary file kept in memory before it spills over to disk. A
   byte count or size string; `0` stores every temporary file on disk. Defaults to `128MiB`. A few operations that
   know how much memory their data needs use a limit of their own instead.

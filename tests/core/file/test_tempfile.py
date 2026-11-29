@@ -179,7 +179,7 @@ def test_spooled_closed_in_memory(operation: str, tmp_path: Path) -> None:
 
 def test_defaults() -> None:
     '''The compression level and rollover threshold MUST default to the documented values.'''
-    assert get_compression_level() == DEFAULT_COMPRESSION_LEVEL == 3
+    assert get_compression_level() == DEFAULT_COMPRESSION_LEVEL == -16
     assert get_max_memory_size() == DEFAULT_MAX_MEMORY_SIZE == 128 << 20
 
 

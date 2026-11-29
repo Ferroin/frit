@@ -515,7 +515,7 @@ def test_zero_file_check_interval() -> None:
 def test_temp_files() -> None:
     '''The `temp-files` section MUST default to the core defaults and accept levels and size strings.'''
     default = Config.model_validate({'version': 0}).temp_files
-    assert (default.compression_level, default.max_memory_size) == (3, 128 << 20)
+    assert (default.compression_level, default.max_memory_size) == (-16, 128 << 20)
     config = Config.model_validate({'version': 0, 'temp-files': {'compression-level': -7, 'max-memory-size': '16MiB'}})
     assert (config.temp_files.compression_level, config.temp_files.max_memory_size) == (-7, 16 << 20)
     assert Config.model_validate({'version': 0, 'temp-files': {'max-memory-size': 0}}).temp_files.max_memory_size == 0
