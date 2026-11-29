@@ -167,6 +167,7 @@ _BUILTIN_PLUGINS: Final = {
         'nintendo_gameboy',
         'nintendo_gamecube',
         'nintendo_gba',
+        'nintendo_n3ds',
         'nintendo_n64',
         'nintendo_nes',
         'nintendo_pokemon_mini',

@@ -122,6 +122,7 @@ _MODULES: Final = (
     ('nintendo', 'gameboy'),
     ('nintendo', 'gamecube'),
     ('nintendo', 'gba'),
+    ('nintendo', 'n3ds'),
     ('nintendo', 'n64'),
     ('nintendo', 'nes'),
     ('nintendo', 'pokemon_mini'),

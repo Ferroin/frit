@@ -58,6 +58,7 @@ class Platform(StrEnum):
     NEC_PC_ENGINE_SUPERGRAFX = 'NEC PC Engine SuperGrafx'
     NEC_PC_FX = 'NEC PC-FX'
     NEC_PC_8000_8800 = 'NEC PC-8000 / PC-8800'
+    NINTENDO_3DS = 'Nintendo 3DS'
     NINTENDO_64 = 'Nintendo 64'
     NINTENDO_DS = 'Nintendo DS'
     NINTENDO_DSI = 'Nintendo DSi'

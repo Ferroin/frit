@@ -24,6 +24,7 @@ lazy from .fds import FDS, FDSFWNES, FDSQD, FDSQDTNES, FDSDiskInfoHeader, QDDisk
 lazy from .gameboy import GameBoy, GameBoyColor, GBHeader
 lazy from .gamecube import NINTENDO_GAMECUBE, GameCubeCISO, GameCubeGCZ, GameCubeISO, GameCubeRVZ, GameCubeWIA
 lazy from .gba import GameBoyAdvance, GBAHeader
+lazy from .n3ds import Nintendo3DSCCI, Nintendo3DSZCCI
 lazy from .n64 import N64, N64DD, N64BSHeader, N64ByteSwapped, N64LittleEndian, N64LittleEndianHeader, N64Native, N64NativeHeader
 lazy from .nes import TNES, UNIF, TNESHeader, UNIFHeader, iNES, iNESHeader
 lazy from .pokemon_mini import MiniHeader, PokemonMini
@@ -73,6 +74,8 @@ __all__: Final = (
     'NINTENDO_WII',
     'NDSHeader',
     'NDSSuperCardHeader',
+    'Nintendo3DSCCI',
+    'Nintendo3DSZCCI',
     'NintendoDS',
     'NintendoDSi',
     'NintendoDSiDigital',

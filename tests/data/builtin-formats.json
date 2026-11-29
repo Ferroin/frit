@@ -2596,6 +2596,9 @@
    ".360": [
     "microsoft-msx-disk"
    ],
+   ".3ds": [
+    "nintendo-3ds-cci"
+   ],
    ".68k": [
     "sega-mega-drive",
     "sega-pico",
@@ -2694,7 +2697,8 @@
     "unknown-ccd"
    ],
    ".cci": [
-    "microsoft-xbox-cci"
+    "microsoft-xbox-cci",
+    "nintendo-3ds-cci"
    ],
    ".cdi": [
     "atari-jaguar-cd-cdi",
@@ -3382,8 +3386,14 @@
    ".xo8": [
     "chip8-bytecode"
    ],
+   ".z3ds": [
+    "nintendo-3ds-zcci"
+   ],
    ".z64": [
     "nintendo-64-native"
+   ],
+   ".zcci": [
+    "nintendo-3ds-zcci"
    ],
    ".zip": [
     "arcade"
@@ -3560,6 +3570,8 @@
    "nec-pc-fx-toc",
    "nec-supergrafx-copier",
    "nec-supergrafx-raw",
+   "nintendo-3ds-cci",
+   "nintendo-3ds-zcci",
    "nintendo-64-64dd",
    "nintendo-64-byte-swapped",
    "nintendo-64-little-endian",

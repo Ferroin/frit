@@ -357,6 +357,40 @@ must be between 1 kiB and 64 MiB in size. Filename structure and all internal he
 Uses Portable Sound Format version byte 0x22. Section sizes and the compressed program CRC are reported. Tags
 up to 1 MiB are parsed. Program data remains compressed and library references are reported as tags.
 
+## `nintendo_n3ds` plugin
+
+### Nintendo 3DS cartridge dump in CCI format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: No
+- **Verified Against Real Dumps**: Yes
+- **Detection**: NCSD and executable NCCH headers
+- **File Extensions**: `.cci`, `.3ds`
+- **Format ID**: `nintendo-3ds-cci`
+- **Converts From**: `nintendo-3ds-zcci`
+
+The [NCSD cartridge header](https://www.3dbrew.org/wiki/NCSD) identifies the image and gives the media unit size and
+partition extents. The image can be trimmed or padded and contain encrypted or decrypted NCCH partitions. The
+`data` part contains the complete cartridge image as stored.
+
+### Nintendo 3DS cartridge dump in ZCCI format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: No
+- **Verified Against Real Dumps**: Yes
+- **Detection**: Z3DS version 1 header declaring NCSD, seek table, and decoded cartridge headers
+- **File Extensions**: `.zcci`, `.z3ds`
+- **Format ID**: `nintendo-3ds-zcci`
+- **Converts From**: `nintendo-3ds-cci`
+
+[Azahar's Z3DS wrapper](https://github.com/azahar-emu/azahar/pull/1208) contains a seekable Zstandard stream. The
+`data` part exposes the complete decoded cartridge image. Optional wrapper metadata and seek-table checksums are
+skipped. Zstandard validates checksums embedded in compressed frames.
+
 ## `nintendo_n64` plugin
 
 ### Nintendo 64 cartridge dump in Big Endian format

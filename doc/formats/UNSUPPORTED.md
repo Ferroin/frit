@@ -1394,25 +1394,6 @@ Headerless raw cartridge ROM dumps; representative dumps are needed to establish
 
 ### Nintendo 3DS
 
-#### Nintendo 3DS decrypted cartridge dump in 3DS/CCI format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.3ds`, `.cci`
-
-NCSD container identified by the `NCSD` magic at offset `0x100`, partition table for up to eight decrypted NCCH
-partitions, and card info header.
-
-[3dbrew NCSD documentation](https://www.3dbrew.org/wiki/NCSD)
-
-#### Nintendo 3DS decrypted cartridge dump in ZCCI format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.zcci`
-
-Zstandard-compressed CCI container wrapping an NCSD cartridge image.
-
-[3dbrew NCSD documentation](https://www.3dbrew.org/wiki/NCSD)
-
 #### Nintendo 3DS encrypted distribution archive in CIA format
 
 - **Support Planned**: Yes
@@ -1422,16 +1403,6 @@ CTR Importable Archive starting with a `0x2020`-byte header giving sizes for the
 content data, and optional icon/metadata block, each aligned to 64 bytes.
 
 [3dbrew CIA documentation](https://www.3dbrew.org/wiki/CIA)
-
-#### Nintendo 3DS encrypted cartridge dump
-
-- **Support Planned**: Yes
-- **File Extensions**: `.3ds`, `.cci`
-
-NCSD cartridge image (`NCSD` magic at offset `0x100`) whose NCCH partitions remain encrypted; header metadata and
-partition layout are readable without decryption keys.
-
-[3dbrew NCSD documentation](https://www.3dbrew.org/wiki/NCSD)
 
 #### Nintendo 3DS executable in ELF format
 
