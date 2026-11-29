@@ -96,6 +96,7 @@
    ".exe": [
     "7z-native-sfx",
     "7z-py7zr-sfx",
+    "arj-sfx",
     "lha-sfx",
     "microsoft-cab-sfx",
     "rar-rars-sfx",
@@ -194,6 +195,7 @@
    "7z-py7zr",
    "7z-py7zr-sfx",
    "arj",
+   "arj-sfx",
    "bzip2",
    "gzip",
    "lha",

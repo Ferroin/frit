@@ -191,7 +191,7 @@ def test_without_native() -> None:
         sys.executable, '-c',
         'import sys; sys.modules["frit.native.7z._seven_zip"] = None; '
         'from frit.core.registry import CONTAINER_REGISTRY; '
-        'assert {"arj", "microsoft-cab", "microsoft-cab-sfx", "xar"}.isdisjoint(CONTAINER_REGISTRY.formats); '
+        'assert {"arj", "arj-sfx", "microsoft-cab", "microsoft-cab-sfx", "xar"}.isdisjoint(CONTAINER_REGISTRY.formats); '
         'assert "7z-py7zr" in CONTAINER_REGISTRY.formats',
     ), capture_output=True, text=True, check=False, timeout=15)
     assert result.returncode == 0, result.stderr
@@ -361,3 +361,87 @@ def test_cab_sfx_no_cabinet(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     path.write_bytes(executable_stub() + _cab())
     monkeypatch.setattr(cab, '_NATIVE', None)
     assert cab._find_sfx(path) is None
+
+
+def _arj_main(offset: int, value: bytes) -> bytes:
+    '''Return the archive from _arj() with the bytes at `offset` of its main header replaced, keeping its CRC.'''
+    data = bytearray(_arj())
+    data[offset:offset + len(value)] = value
+    return bytes(data)
+
+
+@pytest.mark.parametrize(('data', 'expected'), (
+    pytest.param(_arj(), True, id='valid'),
+    pytest.param(_arj()[:0x21], False, id='truncated'),
+    pytest.param(_arj()[:0x30], True, id='crc-not-present'),
+    pytest.param(_arj_main(0, b'\x60\xeb'), False, id='signature'),
+    pytest.param(_arj_main(2, pack('<H', 29)), False, id='block-too-small'),
+    pytest.param(_arj_main(2, pack('<H', 2601)), False, id='block-too-large'),
+    pytest.param(_arj_main(4, b'\x1d'), False, id='header-too-small'),
+    pytest.param(_arj_main(4, b'\xff'), False, id='header-past-block'),
+    pytest.param(_arj_main(0x0A, b'\1'), False, id='not-main-header'),
+    pytest.param(_arj_main(0x20, b'\x09'), False, id='encryption-version'),
+    pytest.param(_arj_main(0x0B, b'\1'), False, id='crc'),
+))
+def test_arj_sfx_header(data: bytes, expected: bool) -> None:
+    '''ARJ main headers MUST be checked as IsArc_Arj() in the 7-Zip ARJ handler does.'''
+    from frit.core.file.container.arj import _main_header
+
+    assert _main_header(memoryview(data)) is expected
+
+
+@requires_native('7z')
+@pytest.mark.parametrize('kind', ('dos', 'pe', 'elf64'))
+def test_arj_sfx(kind: str, tmp_path: Path) -> None:
+    '''Self-extracting ARJ archives MUST be read from the first valid main header at which an archive opens.'''
+    from frit.core.file.container.arj import ARJSFX
+
+    path = tmp_path / 'setup.exe'
+    # One decoy has a main header with a bad CRC, and the other a valid main header with no file headers after it.
+    main = _arj()[:_arj().index(b'archive.arj') + 0x10]
+    path.write_bytes(executable_stub(kind) + _arj_main(0x0B, b'\1')[:0x40] + main + _arj())
+    assert CONTAINER_REGISTRY.detect_format(path) == [(ARJSFX, FormatMatch.FULL_MATCH)]
+    node = get_node(path)
+    assert type(node) is ARJSFX
+    assert not isinstance(node, WritableArchive)
+    assert set(node.file_members) == {'first.bin', 'other/second.bin'}
+    assert _read(node, 'other/second.bin') == _SECOND
+    assert node.member_hashes('first.bin')['crc32'].valid
+
+
+@requires_native('7z')
+def test_arj_sfx_split(tmp_path: Path) -> None:
+    '''A self-extracting ARJ archive MUST be able to continue in further volumes.'''
+    from frit.core.file.container.arj import ARJSFX
+
+    path = tmp_path / 'archive.exe'
+    chunks = (_SECOND[:83], _SECOND[83:])
+    path.write_bytes(executable_stub() + _arj_volume(0, continues=True, parts=((b'split.bin', chunks[0], 4, 0),)))
+    (tmp_path / 'archive.a01').write_bytes(_arj_volume(1, continues=False, parts=((b'split.bin', chunks[1], 8, 83),)))
+    archive = get_node(path)
+    assert isinstance(archive, ARJSFX)
+    assert _read(archive, 'split.bin') == _SECOND
+    (tmp_path / 'archive.a01').unlink()
+    assert not ARJSFX.check_structure(path)
+
+
+@requires_native('7z')
+def test_arj_sfx_no_archive(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Executables MUST NOT match without an ARJ archive that opens, nor archives without a stub.'''
+    import frit.core.file.container.arj as arj
+
+    path = tmp_path / 'setup.exe'
+    path.write_bytes(executable_stub() + _arj()[:0x40])
+    assert arj.ARJSFX.file_match(path) is FormatMatch.NO_MATCH
+    with pytest.raises(OSError):
+        arj.ARJSFX(path)
+    # A main header cut off by the end of the file passes the header check, but the engine cannot open it.
+    path.write_bytes(executable_stub() + _arj()[:0x30])
+    with pytest.raises(OSError, match='No ARJ archive'):
+        arj.ARJSFX(path)
+    plain = tmp_path / 'archive.arj'
+    plain.write_bytes(_arj())
+    assert arj.ARJSFX.file_match(plain, ignore_extensions=True) is FormatMatch.NO_MATCH
+    path.write_bytes(executable_stub() + _arj())
+    monkeypatch.setattr(arj, '_NATIVE', None)
+    assert arj._find_sfx(path) is None

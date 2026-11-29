@@ -35,7 +35,7 @@ _SNAPSHOT: Final = Path(__file__).parents[1] / 'data' / 'builtin-formats.json'
 
 #: Formats that are only registered when their optional dependencies are available.
 _OPTIONAL: Final = frozenset({
-    'libretro-rdb', 'lha', 'lha-sfx', 'rar-rars', 'rar-rars-sfx', '7z-native', '7z-native-sfx', 'arj', 'microsoft-cab',
+    'libretro-rdb', 'lha', 'lha-sfx', 'rar-rars', 'rar-rars-sfx', '7z-native', '7z-native-sfx', 'arj', 'arj-sfx', 'microsoft-cab',
     'microsoft-cab-sfx', 'xar',
 })
 
