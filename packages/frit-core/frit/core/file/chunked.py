@@ -254,6 +254,7 @@ class ChunkedFile(RWFileBase):
 
         self.__block_cache: Final = _CFBlockCache(block_cache)
         self.__index_cache: Final = _CFIndexCache(index_cache, self.__idx_bits)
+        self.__empty_block: Final = b'\0' * block_size
 
         self.__offset = 0
         self.__size = 0
@@ -337,7 +338,7 @@ class ChunkedFile(RWFileBase):
 
         if not path.exists():
             _LOGGER.debug(f'{self.name}: Block is empty, returning null data')
-            return b'\0' * self.__blk_sz
+            return self.__empty_block
 
         data = zstd.decompress(path.read_bytes())
 
@@ -346,7 +347,7 @@ class ChunkedFile(RWFileBase):
 
     def __write_block(self: Self, idx: int, data: bytes) -> None:
         _LOGGER.debug(f'{self.name}: Writing block at index {idx}')
-        if data == (b'\0' * self.__blk_sz):
+        if data == self.__empty_block:
             _LOGGER.debug(f'{self.name}: Block to write is empty, dropping existing data')
             self.__del_block(idx)
         else:
