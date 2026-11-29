@@ -300,12 +300,12 @@ the plugin can discover loose DATs under configured `discover_paths`.
 The built-in `mame` plugin of `frit.core.dat.databases` reads the machine list of a locally installed copy of MAME by
 running `mame -listxml`, so it cannot be fetched and does not accept `source_url`. It uses the first of its
 `discover_paths` that is a MAME executable or a directory holding one, which by default are the directories on `PATH`
-followed by the usual MAME install locations. It also accepts this option:
+followed by the usual MAME install locations, including the commands that Flatpak exports on Linux. It also accepts
+this option:
 
 - `pattern`: a MAME shell glob matched against short machine names, such as `'pacman*'`, passed to `mame -listxml` to
   list only the matching machines, or `null` for every machine. Defaults to `null`. Patterns cannot start with `-`.
-  The database is only parsed again by itself when the MAME executable changes, so update it with `--force` after
-  changing the pattern.
+  The database is parsed again when the pattern changes.
 
 The built-in `nointro` plugin of `frit.core.dat.databases` reads No-Intro's Regular and Parent/Clone XML DATs.
 It downloads the selected pack from [DAT-o-MATIC](https://datomatic.no-intro.org/index.php?page=download&s=64&op=daily).

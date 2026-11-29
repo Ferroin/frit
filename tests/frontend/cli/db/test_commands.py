@@ -11,6 +11,8 @@ lazy import os
 lazy import zipfile
 lazy import zlib
 
+lazy from contextlib import contextmanager
+
 import pytest
 
 lazy from click.testing import CliRunner
@@ -21,7 +23,7 @@ lazy from frit.frontend.cli import _databases
 lazy from frit.frontend.cli.core import CLI
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterator
     from pathlib import Path
     from typing import Final, Self
 
@@ -296,6 +298,29 @@ def test_dat_report_db(config: Path, get_test_data: Callable[[str], Path], monke
     assert "Missing argument 'DIRECTORY'" in result.output
 
 
+def test_mame_glob(config: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''--glob MUST select the machines that MAME lists for mame.'''
+    from frit.core.dat.databases import mame
+
+    patterns: list[str | None] = []
+
+    @contextmanager
+    def parse_sources(plugin: mame.MAMEDatabasePlugin, sources: object, /) -> Iterator[tuple[Path, ...]]:
+        patterns.append(plugin.config.pattern)
+        path = config.parent / 'list.xml'
+        path.write_text('<mame build="1"><machine name="pacman"><rom name="a" size="1" crc="00000000"/></machine></mame>')
+        yield (path,)
+
+    executable = config.parent / 'bin' / mame.EXECUTABLE_NAMES[0]
+    executable.parent.mkdir()
+    executable.write_bytes(b'')
+    executable.chmod(0o755)
+    monkeypatch.setattr(mame.MAMEDatabasePlugin, '_parse_sources', parse_sources)
+    monkeypatch.setattr(mame.MAMEDatabasePlugin, '_default_discover_paths', lambda self: (executable,))
+    assert _invoke(config, 'update', 'mame', '--glob', 'pac*') == {'database': 'mame', 'updated': True, 'databases': 1, 'errors': []}
+    assert patterns == ['pac*']
+
+
 def test_redump_glob_override(config: Path) -> None:
     '''An update glob MUST override the configured pattern for the current command.'''
     local = config.parent / 'redump'
@@ -319,7 +344,7 @@ def test_redump_glob_override(config: Path) -> None:
 
     result = CliRunner().invoke(CLI, ('-c', str(config), 'db', 'update', 'libretro', '--glob', '*'))
     assert result.exit_code == 2
-    assert 'This database does not support filename globs.' in result.output
+    assert 'This database does not support globs.' in result.output
 
 
 def test_nointro_interactive_update(

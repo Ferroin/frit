@@ -15,9 +15,13 @@ Reads the machine list of a copy of MAME installed on your system, which FRIT ca
 executable it finds in the directories on `PATH` and the usual install locations that are not on it (or the configured
 [`discover_paths`](../user/CONFIG.md#database-options)): `/usr/games`, `/usr/games/bin`, `/usr/local/games`, and
 `/opt/mame` on Linux and other Unix-like platforms, the Homebrew directories and `/Applications/mame` on macOS, the
-Scoop install directory and `C:\mame` on Windows, and `mame` in the home directory on all platforms.
+Scoop install directory and `C:\mame` on Windows, and `mame` in the home directory on all platforms. On Linux, FRIT
+also uses the `org.mamedev.MAME` command that Flatpak exports for MAME from the per-user and system Flatpak
+installations.
 
-When the database is parsed, FRIT runs `mame -noreadconfig -listxml`, optionally with the configured machine name
-pattern, writes its output to a temporary file in the database's state directory, and removes the file once it has been
-parsed. The database is parsed again when the MAME executable changes, such as when MAME is upgraded. Its files cannot
-be exported, as its source is the MAME executable.
+When the database is parsed or exported, FRIT runs `mame -noreadconfig -listxml`, optionally with the configured
+machine name pattern, writes its output to a temporary file in the database's state directory, and removes the file
+once it has been parsed or exported. Exporting writes the output as `mame.xml`. The database is parsed again when the
+MAME executable or the pattern changes. Flatpak updates do not change the exported command, so for a Flatpak install
+FRIT checks the last entry for MAME in `flatpak history` instead, or, if the history cannot be read (such as on systems
+without the systemd journal), the commit of the active Flatpak deployment of MAME.

@@ -51,7 +51,8 @@ def export(ctx: click.Context, db_id: str, dest: Path, fmt: str | None = None, f
 
        The files that the database is parsed from, whether fetched by
        `frit db update` or found locally, are copied in their own DAT
-       format to the new directory DEST, keeping their layout. With
+       format to the new directory DEST, keeping their layout. For mame,
+       this is the output of `mame -listxml`, as mame.xml. With
        `--archive`, they are written to an archive of that format at DEST
        instead; `--flags` sets its creation flags, as for
        `frit container create`. If DEST is an existing directory, the

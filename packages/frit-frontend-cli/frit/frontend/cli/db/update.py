@@ -77,7 +77,8 @@ def _confirm_dat_o_matic_terms(url: str) -> bool:
 @click.command()
 @progress_option()
 @click.option('--force', is_flag=True, default=False, help='Fetch every file again, and parse the files even if they did not change.')
-@click.option('--glob', 'pattern', metavar='PATTERN', help='Include DAT filenames matching this shell glob.')
+@click.option('--glob', 'pattern', metavar='PATTERN',
+              help='Include what matches this shell glob: DAT filenames for most databases, short machine names for mame.')
 @click.option('--parent-clone/--regular', default=None, help='Select Parent/Clone or Regular No-Intro DATs.')
 @click.option('--include-source-code/--exclude-source-code', default=None, help='Include or exclude No-Intro Source Code DATs.')
 @click.option('--include-unofficial/--exclude-unofficial', default=None, help='Include or exclude No-Intro Unofficial DATs.')
@@ -100,9 +101,14 @@ def update(
        supports it, and the files are only parsed again if they changed.
        `frit db list` lists the databases. The command prints whether the
        parsed data was updated, how many databases it holds, and the files
-       that could not be parsed.'''
-    if pattern is not None and db_id not in ('lost_level_archive', 'nointro', 'redump', 'tosec'):
-        raise click.BadParameter('This database does not support filename globs.', ctx=ctx, param_hint='--glob')
+       that could not be parsed.
+
+       What `--glob` matches depends on the database: the filenames of
+       the DATs for lost_level_archive, nointro, redump, and tosec, and
+       the short names of the machines that `mame -listxml` lists for
+       mame.'''
+    if pattern is not None and db_id not in ('lost_level_archive', 'mame', 'nointro', 'redump', 'tosec'):
+        raise click.BadParameter('This database does not support globs.', ctx=ctx, param_hint='--glob')
     if db_id != 'lost_level_archive' and (include_legacy is not None or force_zip is not None):
         raise click.UsageError('Legacy DAT and ZIP fetch flags are only supported for lost_level_archive.', ctx=ctx)
     if db_id != 'redump' and systems:

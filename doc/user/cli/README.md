@@ -530,6 +530,11 @@ frit db update libretro
 frit db status libretro
 ```
 
+`--glob` selects part of a database for an update, overriding the `pattern` in the plugin's
+[configuration](../CONFIG.md#database-options) for that command. What it matches depends on the database: the
+filenames of the DATs for `lost_level_archive`, `nointro`, `redump`, and `tosec`, and the short names of the machines
+listed by MAME for `mame`, such as `frit db update mame --glob 'pacman*'`. Other databases do not accept it.
+
 Use `frit db update lost_level_archive --glob '*Game Boy*.xml'` to select Lost Level Archive DATs by filename.
 Add `--include-legacy` to include the legacy DATs, or `--force-zip` to download the repository ZIP even when Git
 is available. Use `--exclude-legacy` or `--auto-fetch` to override the corresponding setting in
@@ -594,7 +599,8 @@ instead, and `--flags` sets its creation flags, as for `container create`. If `D
 export is written inside it, named after the database, such as `libretro` or `libretro.zip`. The command fails without
 changing anything if the output already exists, and prints where the export was written and how many files it holds.
 Some databases cannot be exported, such as `retroachievements`, whose snapshots are built from the RetroAchievements
-web API; `db list` reports this as `exportable`.
+web API; `db list` reports this as `exportable`. Exporting `mame` writes the output of `mame -listxml`, with its
+configured pattern, as `mame.xml`.
 
 ## RetroAchievements
 

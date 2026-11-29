@@ -13,11 +13,19 @@ from typing import TYPE_CHECKING, cast
 import pytest
 
 from frit.core.dat.databases import FRIT_PLUGINS, mame as dbmame
-from frit.core.dat.databases.mame import EXECUTABLE_NAMES, MAMEDatabaseConfig, MAMEDatabasePlugin, mame_search_paths
+from frit.core.dat.databases.mame import (
+    EXECUTABLE_NAMES,
+    EXPORT_NAME,
+    FLATPAK_APP_ID,
+    MAMEDatabaseConfig,
+    MAMEDatabasePlugin,
+    flatpak_version,
+    mame_search_paths,
+)
 from frit.core.dat.plugin import DatabaseError
 
 if TYPE_CHECKING:
-    from typing import Any, Self
+    from typing import Any, Final, Self
 
 _LIST = (
     b'<?xml version="1.0"?>\n<!DOCTYPE mame [\n<!ELEMENT mame (machine+)>\n]>\n<mame build="0.999 (mame0999)" mameconfig="10">\n'
@@ -40,7 +48,7 @@ class _Runner:
 
     def __call__(self: Self, command: tuple[str, ...], /, *, stdout: Any, cwd: Path, **kwargs: object) -> subprocess.CompletedProcess[bytes]:
         output = Path(stdout.name)
-        self.calls.append((command, cwd, output.parent == cwd and output.name.startswith('.')))
+        self.calls.append((command, cwd, output.parent.parent == cwd and output.parent.name.startswith('.') and output.name == EXPORT_NAME))
         stdout.write(self.output)
         return subprocess.CompletedProcess(command, self.returncode, None, self.stderr)
 
@@ -61,11 +69,18 @@ def test_registered() -> None:
     '''The plugin MUST be provided by the built-in database module, and MUST only use local copies.'''
     assert FRIT_PLUGINS['mame'] is MAMEDatabasePlugin
     info = MAMEDatabasePlugin.DB_INFO
-    assert (info.db_id, info.dat_format, info.remote, info.exportable, info.fetchable) == ('mame', 'mame-listxml', False, False, False)
+    assert (info.db_id, info.dat_format, info.remote, info.exportable, info.fetchable) == ('mame', 'mame-listxml', False, True, False)
 
 
 @pytest.mark.parametrize('platform, env, extra', [
-    ('linux', {}, ('/usr/games', '/usr/games/bin', '/usr/local/games', '/opt/mame', '/home/u/mame')),
+    ('linux', {}, (
+        '/usr/games', '/usr/games/bin', '/usr/local/games', '/opt/mame', '/home/u/mame', '/home/u/.local/share/flatpak/exports/bin',
+        '/var/lib/flatpak/exports/bin',
+    )),
+    ('linux', {'XDG_DATA_HOME': '/data'}, (
+        '/usr/games', '/usr/games/bin', '/usr/local/games', '/opt/mame', '/home/u/mame', '/data/flatpak/exports/bin',
+        '/var/lib/flatpak/exports/bin',
+    )),
     ('darwin', {}, ('/opt/homebrew/bin', '/usr/local/bin', '/Applications/mame', '/home/u/mame')),
     ('win32', {'SCOOP': '/scoop'}, ('/scoop/apps/mame/current', '/home/u/mame', 'C:/mame')),
     ('win32', {}, ('/home/u/scoop/apps/mame/current', '/home/u/mame', 'C:/mame')),
@@ -76,6 +91,7 @@ def test_mame_search_paths(monkeypatch: pytest.MonkeyPatch, platform: str, env: 
     monkeypatch.setattr(Path, 'home', classmethod(lambda cls: Path('/home/u')))
     monkeypatch.setattr(os, 'get_exec_path', lambda: ['/bin', '', '/usr/bin'])
     monkeypatch.delenv('SCOOP', raising=False)
+    monkeypatch.delenv('XDG_DATA_HOME', raising=False)
     for name, value in env.items():
         monkeypatch.setenv(name, value)
 
@@ -127,12 +143,13 @@ def test_populate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert database.metadata.version == '0.999 (mame0999)'
     assert sorted(entry.name for entry in database) == ['other', 'testgame']
     assert runner.calls == [((str(executable), '-noreadconfig', '-listxml'), plugin.state_path, True)]
-    assert [p.name for p in plugin.state_path.iterdir() if p.name.endswith('.xml')] == []
+    assert [p.name for p in plugin.state_path.iterdir() if p.name.startswith('.listxml')] == []
     assert plugin.status()['needs_update'] is False
     assert plugin.populate().updated is False
 
     pattern = _plugin(tmp_path, discover_paths=(executable,), pattern='test*')
-    pattern.populate(force=True)
+    assert pattern.needs_update
+    assert pattern.populate().updated
     assert runner.calls[-1][0] == (str(executable), '-noreadconfig', '-listxml', 'test*')
 
     executable.write_bytes(b'#!/bin/sh\n# upgraded\n')
@@ -159,5 +176,100 @@ def test_populate_errors(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
     with pytest.raises(DatabaseError, match='Could not run .*denied'):
         plugin.populate()
 
-    assert [p.name for p in plugin.state_path.iterdir() if p.name.endswith('.xml')] == []
+    assert [p.name for p in plugin.state_path.iterdir() if p.name.startswith('.listxml')] == []
     assert not plugin.populated
+
+
+def test_export(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Exporting MUST write the output of `mame -listxml` as EXPORT_NAME, and remove the generated file afterwards.'''
+    executable = _install(tmp_path / 'bin')
+    monkeypatch.setattr(dbmame.subprocess, 'run', _Runner())
+    plugin = _plugin(tmp_path, discover_paths=(executable,))
+    assert plugin.export(tmp_path / 'out') == 1
+    assert (tmp_path / 'out' / EXPORT_NAME).read_bytes() == _LIST
+    assert [p.name for p in plugin.state_path.iterdir() if p.name.startswith('.listxml')] == []
+
+
+class _History:
+    '''Stands in for subprocess.run for `flatpak history`, recording each call.'''
+    __slots__ = ('calls', 'result')
+
+    def __init__(self: Self, result: subprocess.CompletedProcess[bytes] | Exception) -> None:
+        self.result = result
+        self.calls: list[tuple[str, ...]] = []
+
+    def __call__(self: Self, command: tuple[str, ...], /, **kwargs: object) -> subprocess.CompletedProcess[bytes]:
+        self.calls.append(command)
+        if isinstance(self.result, Exception):
+            raise self.result
+        return self.result
+
+
+def _flatpak(root: Path) -> Path:
+    '''Create a Flatpak installation of MAME at `root`, returning its exported command.'''
+    deploy = root / 'app' / FLATPAK_APP_ID / 'x86_64' / 'stable' / ('ab' * 32)
+    deploy.mkdir(parents=True)
+    (root / 'app' / FLATPAK_APP_ID / 'current').symlink_to('x86_64/stable')
+    (root / 'app' / FLATPAK_APP_ID / 'x86_64' / 'stable' / 'active').symlink_to('ab' * 32)
+    return _install(root / 'exports' / 'bin', FLATPAK_APP_ID)
+
+
+_ROWS: Final = (
+    'Nov 01 10:00:00\tdeploy install\torg.example.Other\tstable\t1111\n'
+    f'Nov 02 10:00:00\tdeploy install\t{FLATPAK_APP_ID}\tstable\t2222\n'
+    f'Nov 03 10:00:00\tdeploy update\t{FLATPAK_APP_ID}\tstable\t3333\n'
+).encode()
+
+
+@pytest.mark.skipif(sys.platform == 'win32', reason='Flatpak is only available on Linux')
+def test_flatpak_version(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Flatpak installs MUST be identified by their last history entry, or by their active deployment without one.'''
+    monkeypatch.setenv('XDG_DATA_HOME', str(tmp_path / 'data'))
+    user = _flatpak(tmp_path / 'data' / 'flatpak')
+    system = _flatpak(tmp_path / 'system')
+    monkeypatch.setattr(dbmame.shutil, 'which', lambda name: '/usr/bin/flatpak')
+
+    history = _History(subprocess.CompletedProcess((), 0, _ROWS, b''))
+    monkeypatch.setattr(dbmame.subprocess, 'run', history)
+    assert flatpak_version(user) == f'history:Nov 03 10:00:00\tdeploy update\t{FLATPAK_APP_ID}\tstable\t3333'
+    assert flatpak_version(system) is not None
+    assert [call[2] for call in history.calls] == ['--user', '--system']
+
+    deployment = f'deployment:{"ab" * 32}'
+    for result in (subprocess.CompletedProcess((), 0, b'', b''), subprocess.CompletedProcess((), 1, b'', b'no journal'),
+                   OSError('missing'), subprocess.TimeoutExpired('flatpak', 1)):
+        monkeypatch.setattr(dbmame.subprocess, 'run', _History(result))
+        assert flatpak_version(user) == deployment
+
+    monkeypatch.setattr(dbmame.shutil, 'which', lambda name: None)
+    assert flatpak_version(user) == deployment
+    (tmp_path / 'data' / 'flatpak' / 'app' / FLATPAK_APP_ID / 'current').unlink()
+    assert flatpak_version(user) is None
+
+    assert flatpak_version(_install(tmp_path / 'bin')) is None
+    assert flatpak_version(_install(tmp_path / 'other' / 'bin', FLATPAK_APP_ID)) is None
+    assert flatpak_version(_install(tmp_path / 'exports' / 'other', FLATPAK_APP_ID)) is None
+
+
+@pytest.mark.skipif(sys.platform == 'win32', reason='Flatpak is only available on Linux')
+def test_flatpak_discover_and_update(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The command Flatpak exports MUST be discovered, and a new history entry MUST make the parsed data out of date.'''
+    exported = _flatpak(tmp_path / 'flatpak')
+    plugin = _plugin(tmp_path, discover_paths=(exported.parent,))
+    assert plugin.sources() == (exported,)
+
+    rows = _ROWS
+    runner = _Runner()
+
+    def run(command: tuple[str, ...], /, **kwargs: Any) -> subprocess.CompletedProcess[bytes]:
+        if command[0] == '/usr/bin/flatpak':
+            return subprocess.CompletedProcess(command, 0, rows, b'')
+        return runner(command, **kwargs)
+
+    monkeypatch.setattr(dbmame.shutil, 'which', lambda name: '/usr/bin/flatpak')
+    monkeypatch.setattr(dbmame.subprocess, 'run', run)
+    assert plugin.populate().updated
+    assert plugin.status()['needs_update'] is False
+
+    rows += f'Nov 04 10:00:00\tdeploy update\t{FLATPAK_APP_ID}\tstable\t4444\n'.encode()
+    assert plugin.needs_update
