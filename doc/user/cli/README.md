@@ -534,7 +534,9 @@ or as comma-separated lists, such as `frit db update libretro,redump tosec`. The
 parallel, within the [`concurrency.readers`](../CONFIG.md#concurrency) limit, and print their output keyed by
 database ID. A database that fails does not stop the others: its error is logged, the output holds only the databases
 that succeeded, and the command exits with the status of the first database that failed. With progress bars, the
-updates of several databases share one display, with each bar labelled with its database ID.
+updates of several databases share one display, with each bar labelled with its database ID. The bars of each
+database stay together, in the order the databases were given, downloads are counted in bytes, and log messages are
+printed above the display instead of breaking it up.
 
 `--match` selects part of a database for an update, overriding the selection in the plugin's
 [configuration](../CONFIG.md#database-options) for that command. What it matches depends on the database:

@@ -94,3 +94,62 @@ def test_make_progress_uses_status(monkeypatch: pytest.MonkeyPatch) -> None:
     with util_module.make_progress(io.StringIO(), MofNCompleteColumn()) as display:
         display.advance(display.add_task('Work', total=2))
     assert _changes(status.reported) == [0, 50, None]
+
+
+def _rendered(display: object) -> list[str]:
+    '''Render the rows of a progress display as plain text.'''
+    from rich.console import Console
+
+    from frit.frontend.cli._progress import ReportingProgress as Shown
+
+    console = Console(file=io.StringIO(), width=100, color_system=None)
+    with console.capture() as capture:
+        for renderable in cast('Shown', display).get_renderables():
+            console.print(renderable)
+    return [line.rstrip() for line in capture.get().splitlines()]
+
+
+def test_grouped_progress_order() -> None:
+    '''Tasks MUST be shown together by group in the order of the groups, then tasks without a known group.'''
+    from rich.progress import TextColumn
+
+    from frit.frontend.cli._progress import GroupedProgress
+
+    display = GroupedProgress(TextColumn('{task.description}'), groups=('a', 'b'), console=None, status=None)
+    display.add_task('b1', group='b')
+    display.add_task('none')
+    first = display.add_task('a1', group='a')
+    display.add_task('other', group='c')
+    display.add_task('b2', group='b')
+    display.add_task('a2', group='a')
+    assert _rendered(display) == ['a1', 'a2', 'b1', 'b2', 'none', 'other']
+    display.remove_task(first)
+    display.add_task('a3', group='a')
+    assert _rendered(display) == ['a2', 'a3', 'b1', 'b2', 'none', 'other']
+
+
+def test_unit_count_column() -> None:
+    '''Tasks counting bytes MUST be shown as sizes, and other tasks as items done out of the total.'''
+    from rich.progress import TextColumn
+
+    from frit.frontend.cli._progress import UnitCountColumn
+
+    display = ReportingProgress(TextColumn('{task.description}'), UnitCountColumn(), console=None, status=None)
+    display.add_task('bytes', total=4_000_000, completed=2_000_000, unit='bytes')
+    display.add_task('items', total=20, completed=5, unit='items')
+    display.add_task('plain', total=3, completed=1)
+    assert [line.split() for line in _rendered(display)] == [['bytes', '2.0/4.0', 'MB'], ['items', '5/20'], ['plain', '1/3']]
+
+
+def test_make_progress_groups_and_redirect() -> None:
+    '''make_progress() MUST group tasks when given groups, and redirect stderr only when asked to.'''
+    import frit.frontend.cli.util as util_module
+
+    from frit.frontend.cli._progress import GroupedProgress
+
+    grouped = util_module.make_progress(io.StringIO(), MofNCompleteColumn(), groups=('a',), redirect_stderr=True)
+    assert isinstance(grouped, GroupedProgress)
+    assert grouped.live._redirect_stderr is True
+    plain = util_module.make_progress(io.StringIO(), MofNCompleteColumn())
+    assert not isinstance(plain, GroupedProgress)
+    assert plain.live._redirect_stderr is False

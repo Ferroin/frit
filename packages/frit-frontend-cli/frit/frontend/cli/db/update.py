@@ -146,7 +146,7 @@ def update(
 
     parallel = len(db_ids) > 1
 
-    with databases_progress(len(db_ids), f'Updating {len(db_ids)} databases') as display:
+    with databases_progress(db_ids, f'Updating {len(db_ids)} databases') as display:
         def run(db_id: str) -> dict[str, object]:
             common: dict[str, Any] = {'force': force, 'match_options': match_options[db_id], 'display': display, 'quiet': parallel}
 

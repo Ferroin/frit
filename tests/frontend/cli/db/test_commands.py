@@ -209,7 +209,7 @@ def test_shared_fetch_progress(monkeypatch: pytest.MonkeyPatch) -> None:
             step.update(2, 2)
 
     assert tasks == [
-        ('add', 'A B', {'total': 2, 'unit': 'items'}),
+        ('add', 'A B', {'total': 2, 'unit': 'items', 'group': None}),
         ('update', 'A B', {'advance': 1, 'refresh': True}),
         ('update', 'A B', {'completed': 2, 'total': 2, 'refresh': True}),
         ('remove', 'A B'),
@@ -699,9 +699,9 @@ def test_databases_progress_status(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(_databases, 'show_progress', lambda stream: False)
     monkeypatch.setattr(_databases, 'processing_status', status)
-    with _databases.databases_progress(1, 'one') as display:
+    with _databases.databases_progress(('a',), 'one') as display:
         assert display is None
-    with _databases.databases_progress(2, 'two') as display:
+    with _databases.databases_progress(('a', 'b'), 'two') as display:
         assert display is None
     assert labels == ['two']
 
@@ -745,3 +745,38 @@ def test_export_container_failure(config: Path, monkeypatch: pytest.MonkeyPatch,
     result = CliRunner().invoke(CLI, ('-c', str(config), 'db', 'export', '--archive', 'zip', 'libretro', str(config.parent / 'x.zip')))
     assert result.exit_code == 12
     assert 'Exporting the libretro database failed: synthetic write failure' in caplog.text
+
+
+@pytest.mark.parametrize('terminal', (True, False))
+def test_databases_progress_display(monkeypatch: pytest.MonkeyPatch, terminal: bool) -> None:
+    '''The shared display MUST group the rows of each database, and print stderr and Rich log records above it on a terminal.'''
+    import io
+    import logging
+    import sys
+
+    from rich.console import Console
+    from rich.logging import RichHandler
+
+    from frit.frontend.cli._progress import GroupedProgress
+
+    class _Stream(io.StringIO):
+        def isatty(self: Self) -> bool:
+            return terminal
+
+    stdout, stderr = _Stream(), _Stream()
+    monkeypatch.setattr(sys, 'stdout', stdout)
+    monkeypatch.setattr(sys, 'stderr', stderr)
+    monkeypatch.setattr(_databases, 'show_progress', lambda stream: True)
+    to_stderr = RichHandler(console=Console(stderr=True))
+    to_file = RichHandler(console=Console(file=io.StringIO()))
+    root = logging.getLogger()
+    monkeypatch.setattr(root, 'handlers', [to_stderr, to_file, logging.NullHandler()])
+    original = to_stderr.console
+
+    with _databases.databases_progress(('a', 'b'), 'label') as display:
+        assert isinstance(display, GroupedProgress)
+        assert (to_stderr.console is display.console) is terminal
+        assert to_file.console is not display.console
+        assert display.live._redirect_stderr is terminal
+
+    assert to_stderr.console is original

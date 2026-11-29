@@ -110,7 +110,7 @@ def database_collections(ctx: click.Context, db_ids: Sequence[str]) -> DatabaseC
        unknown or has not been fetched.'''
     ids = tuple(dict.fromkeys(db_ids))
 
-    with databases_progress(len(ids), f'Loading {len(ids)} databases') as display:
+    with databases_progress(ids, f'Loading {len(ids)} databases') as display:
         def load(db_id: str) -> DatabaseCollection | None:
             with ctx.scope(cleanup=False):
                 try:

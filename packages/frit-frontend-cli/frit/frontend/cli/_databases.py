@@ -19,6 +19,7 @@ lazy from rich.progress import DownloadColumn, MofNCompleteColumn
 lazy from frit.core.dat.plugin import DatabaseError, FetchOptions, ProgressUnit, database_plugin
 lazy from frit.core.threads import map_parallel
 
+lazy from ._progress import UnitCountColumn
 lazy from .util import emit_output, log_message, make_progress, processing_status, show_progress
 
 if TYPE_CHECKING:
@@ -104,19 +105,51 @@ def run_for_databases(ctx: click.Context, db_ids: Sequence[str], function: Calla
 
 
 @contextmanager
-def databases_progress(count: int, label: str) -> Iterator[Progress | None]:
-    '''Provide one progress display shared by the operations on `count` databases run at once, or None.
+def _logs_above(display: Progress) -> Iterator[None]:
+    '''Print the records of the Rich log handlers that write to stderr with the console of `display` while it is shown.
+
+       Rich prints them above the display then, instead of in the middle
+       of it, which would leave copies of its rows behind. This is only
+       done when stderr is the terminal that the display is shown on.'''
+    from rich.logging import RichHandler
+
+    handlers = tuple(
+        handler for handler in logging.getLogger().handlers if isinstance(handler, RichHandler) and handler.console.stderr
+    )
+    consoles = tuple(handler.console for handler in handlers)
+
+    for handler in handlers:
+        handler.console = display.console
+
+    try:
+        yield
+    finally:
+        for handler, console in zip(handlers, consoles, strict=True):
+            handler.console = console
+
+
+@contextmanager
+def databases_progress(db_ids: Sequence[str], label: str) -> Iterator[Progress | None]:
+    '''Provide one progress display shared by the operations on the databases `db_ids` run at once, or None.
 
        There is no display for a single database, whose operation shows
        its own progress. For several, there is one when show_progress()
-       allows it, and a status showing `label` is shown otherwise.'''
+       allows it, and a status showing `label` is shown otherwise. The
+       rows of each database are kept together in the order of `db_ids`,
+       steps are counted in their own units, and when stdout and stderr
+       are both terminals, what is written to stderr, such as log records,
+       is printed above the display instead of through it.'''
     stdout = sys.stdout
+    stderr = sys.stderr
 
-    if count < 2:
+    if len(db_ids) < 2:
         yield None
     elif show_progress(stdout):
-        with make_progress(stdout, MofNCompleteColumn()) as display:
-            yield display
+        redirect = stdout.isatty() and stderr is not None and stderr.isatty()
+
+        with make_progress(stdout, UnitCountColumn(), groups=db_ids, redirect_stderr=redirect) as display:
+            with _logs_above(display) if redirect else nullcontext():
+                yield display
     else:
         with processing_status(label):
             yield None
@@ -148,9 +181,9 @@ class _Step:
 
 
 @contextmanager
-def _step(display: Progress, label: str, total: int | None, unit: ProgressUnit) -> Iterator[ProgressStep]:
+def _step(display: Progress, label: str, total: int | None, unit: ProgressUnit, *, group: str | None = None) -> Iterator[ProgressStep]:
     printable = ''.join(character if character.isprintable() else ' ' for character in label)
-    task = display.add_task(printable, total=total, unit=unit.value)
+    task = display.add_task(printable, total=total, unit=unit.value, group=group)
 
     try:
         yield _Step(display, task)
@@ -168,7 +201,7 @@ def _separate_step(stdout: TextIO, label: str, total: int | None, unit: Progress
 
 @contextmanager
 def _prefixed_step(display: Progress, prefix: str, label: str, total: int | None, unit: ProgressUnit) -> Iterator[ProgressStep]:
-    with _step(display, f'{prefix}: {label}', total, unit) as step:
+    with _step(display, f'{prefix}: {label}', total, unit, group=prefix) as step:
         yield step
 
 
@@ -199,16 +232,19 @@ def fetch_progress(*, shared: bool = False, display: Progress | None = None, pre
 
 
 @contextmanager
-def populate_progress(label: str, *, display: Progress | None = None, quiet: bool = False) -> Iterator[Callable[[int, int], None] | None]:
+def populate_progress(
+    label: str, *, display: Progress | None = None, quiet: bool = False, group: str | None = None,
+) -> Iterator[Callable[[int, int], None] | None]:
     '''Provide a PopulateProgress callback showing a progress bar when show_progress() allows it, or a status otherwise.
 
-       With `display`, the progress bar is a task of that display instead.
-       Otherwise, `quiet` shows nothing and provides None.'''
+       With `display`, the progress bar is a task of that display instead,
+       in the group `group`. Otherwise, `quiet` shows nothing and provides
+       None.'''
     stdout = sys.stdout
 
     if display is not None:
         shared = display
-        task = shared.add_task(label, total=None)
+        task = shared.add_task(label, total=None, unit='items', group=group)
 
         def update_task(completed: int, total: int) -> None:
             shared.update(task, completed=completed, total=total, refresh=True)
@@ -262,7 +298,7 @@ def update_database(
 
     label = 'Parsing database files' if display is None else f'{db_id}: Parsing database files'
 
-    with populate_progress(label, display=display, quiet=quiet) as progress:
+    with populate_progress(label, display=display, quiet=quiet, group=db_id) as progress:
         return plugin.populate(progress, force=force)
 
 
@@ -283,7 +319,7 @@ def database_collection(
         raise DatabaseError(f'The {db_id} database has not been fetched; run `frit db update {db_id}` first.')
 
     if plugin.needs_update:
-        with populate_progress(label, display=display, quiet=quiet) as progress:
+        with populate_progress(label, display=display, quiet=quiet, group=db_id) as progress:
             plugin.populate(progress)
 
     collection = plugin.collection

@@ -36,11 +36,11 @@ lazy from frit.core.file.patch import observe_patching
 lazy from frit.core.file.tempfile import set_compression_level, set_max_memory_size
 lazy from frit.core.rom.hash import set_verify_recorded_hashes
 lazy from frit.core.threads import set_max_threads
-lazy from frit.frontend.cli._progress import ReportingProgress
+lazy from frit.frontend.cli._progress import GroupedProgress, ReportingProgress
 lazy from frit.frontend.cli._status import get_status
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Generator
+    from collections.abc import Callable, Generator, Sequence
     from multiprocessing.queues import Queue
     from pathlib import Path
     from typing import IO, Any, Final, Self, TextIO, TypeVar
@@ -229,7 +229,10 @@ def show_progress(stream: TextIO | None) -> bool:
     return stream.isatty() if forced is None else forced
 
 
-def make_progress(stdout: TextIO, counter: ProgressColumn, *columns: ProgressColumn) -> Progress:
+def make_progress(
+    stdout: TextIO, counter: ProgressColumn, *columns: ProgressColumn, groups: Sequence[str] | None = None,
+    redirect_stderr: bool = False,
+) -> Progress:
     '''Create a terminal display that refreshes on callbacks and from a background thread.
 
        The display is redrawn whenever a task is updated with
@@ -250,14 +253,21 @@ def make_progress(stdout: TextIO, counter: ProgressColumn, *columns: ProgressCol
        is only colored on a terminal.
 
        The overall progress of the tasks shown is also reported with the
-       status report of the invocation, if there is one.'''
-    return ReportingProgress(
+       status report of the invocation, if there is one. With `groups`,
+       the tasks are kept together by their `group` field, in the order of
+       `groups`, as described for GroupedProgress. With `redirect_stderr`,
+       what is written to `sys.stderr` while the display is shown is
+       printed above it, which suits a display on the same terminal.'''
+    arguments: dict[str, Any] = {
+        'console': Console(file=stdout, force_terminal=True, color_system='auto' if stdout.isatty() else None),
+        'auto_refresh': True, 'refresh_per_second': 4, 'redirect_stdout': False, 'redirect_stderr': redirect_stderr, 'expand': True,
+        'status': get_status(),
+    }
+    shown = (
         TextColumn('{task.description}', style='progress.description', markup=False), BarColumn(bar_width=None), counter, *columns,
         TimeElapsedColumn(), TimeRemainingColumn(),
-        console=Console(file=stdout, force_terminal=True, color_system='auto' if stdout.isatty() else None),
-        auto_refresh=True, refresh_per_second=4, redirect_stdout=False, redirect_stderr=False, expand=True,
-        status=get_status(),
     )
+    return ReportingProgress(*shown, **arguments) if groups is None else GroupedProgress(*shown, groups=groups, **arguments)
 
 
 @contextmanager
