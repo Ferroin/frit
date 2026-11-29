@@ -29,8 +29,9 @@ def list_databases() -> None:
 
        Each database is listed with its description, the DAT format of its
        files, its homepage, whether it can be queried remotely, whether its
-       files can be exported with db export, and whether a local copy has been fetched or found, parsed, and needs to be
-       parsed again.'''
+       files can be exported with db export, whether it can be fetched or
+       only found on this system, and whether a local copy has been
+       fetched or found, parsed, and needs to be parsed again.'''
     emit_output({db_id: plugin.status() for db_id, plugin in sorted(database_plugins().items())})
 
 

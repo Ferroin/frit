@@ -120,13 +120,15 @@ def update_database(
 ) -> PopulateResult:
     '''Fetch a database and parse what was fetched, showing progress on the terminal.
 
-       With `force`, every file is fetched again and parsed even if it did
+       Databases that cannot be fetched, as given by `DB_INFO.fetchable`,
+       are only parsed from the local copy found on the system. With `force`, every file is fetched again and parsed even if it did
        not change. `options` is the FetchOptions subclass to fetch with,
        given the fields in `extra` in addition to the common ones.'''
     options_type = FetchOptions if options is None else options
 
-    with fetch_progress(shared=shared_progress) as progress:
-        plugin.fetch(progress, options_type(force=force, connection_retries=CONNECTION_RETRIES, **extra))
+    if plugin.DB_INFO.fetchable:
+        with fetch_progress(shared=shared_progress) as progress:
+            plugin.fetch(progress, options_type(force=force, connection_retries=CONNECTION_RETRIES, **extra))
 
     with populate_progress('Parsing database files') as progress:
         return plugin.populate(progress, force=force)
@@ -140,6 +142,9 @@ def database_collection(plugin: DatabasePlugin[Any], /, *, label: str) -> Databa
     db_id = plugin.DB_INFO.db_id
 
     if not plugin.fetched and not plugin.populated:
+        if not plugin.DB_INFO.fetchable:
+            raise DatabaseError(f'No local copy of the {db_id} database was found; set the discover_paths option of its plugin.')
+
         raise DatabaseError(f'The {db_id} database has not been fetched; run `frit db update {db_id}` first.')
 
     if plugin.needs_update:

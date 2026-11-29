@@ -105,8 +105,8 @@ def plugin(tmp_path: Path, test_format: type[FileDatabase], monkeypatch: pytest.
 def test_metadata() -> None:
     '''The class parameters MUST be recorded in DB_INFO.'''
     info = _TestDatabase.DB_INFO
-    assert (info.db_id, info.description, info.dat_format, info.homepage, info.remote, info.exportable) == (
-        'test-db', 'A test database', 'frit-test-db', 'https://example.invalid/', False, True,
+    assert (info.db_id, info.description, info.dat_format, info.homepage, info.remote, info.exportable, info.fetchable) == (
+        'test-db', 'A test database', 'frit-test-db', 'https://example.invalid/', False, True, True,
     )
     assert _TestDatabase.META.config is DatabasePluginConfig
 
@@ -129,6 +129,44 @@ def test_missing_class_parameters() -> None:
 
     inherited = cast('type[_TestDatabase]', type('Sub', (_TestDatabase,), {'__slots__': ()}, name='Sub'))
     assert inherited.DB_INFO is _TestDatabase.DB_INFO
+
+
+def _local_only(**namespace: object) -> type[DatabasePlugin[Any]]:
+    return cast('type[DatabasePlugin[Any]]', type(
+        'LocalOnly', (DatabasePlugin,), {'__slots__': ()} | namespace, name='Local only', db_id='local-only', description='d',
+        dat_format='frit-test-db', homepage='h', fetchable=False,
+    ))
+
+
+def test_fetch_requirements() -> None:
+    '''Plugins MUST implement _fetch() exactly when fetchable, and local-only plugins MUST implement _discover().'''
+    with pytest.raises(PluginException, match='must implement _fetch'):
+        type('Bad', (DatabasePlugin,), {'__slots__': ()}, name='Bad', db_id='x', description='d', dat_format='f', homepage='h')
+
+    with pytest.raises(PluginException, match='must implement _fetch'):
+        _local_only(_fetch=lambda *a: None, _discover=lambda self: ())
+
+    with pytest.raises(PluginException, match='must implement _discover'):
+        _local_only()
+
+
+def test_local_only(tmp_path: Path, test_format: type[FileDatabase]) -> None:
+    '''A plugin that is not fetchable MUST refuse to fetch, and MUST parse the local copy it discovers.'''
+    local = tmp_path / 'local.testdb'
+    local.write_text(_db('L', 'cccccccc'))
+    cls = _local_only(_discover=lambda self: tuple(path for path in self.discover_paths if path.exists()))
+    instance = cls(DatabasePluginConfig(state_dir=tmp_path / 'state', discover_paths=(local,)))
+    assert not cls.DB_INFO.fetchable
+    assert instance.status()['fetchable'] is False
+
+    with pytest.raises(DatabaseError, match='cannot be fetched'):
+        instance.fetch()
+
+    with pytest.raises(NotImplementedError):
+        instance._fetch(tmp_path, None, FetchOptions())
+
+    assert instance.sources() == (local,)
+    assert instance.populate().databases == 1
 
 
 def test_config_must_subclass_base() -> None:
@@ -503,7 +541,7 @@ def test_cleanup_keeps_undeletable_generation(plugin: _TestDatabase, monkeypatch
 def test_status(plugin: _TestDatabase, tmp_path: Path) -> None:
     '''The status MUST describe the database and its local copy, and report errors instead of the state.'''
     info = {'description': 'A test database', 'format': 'frit-test-db', 'homepage': 'https://example.invalid/', 'remote': False,
-            'exportable': True}
+            'exportable': True, 'fetchable': True}
     assert plugin.status() == {**info, 'fetched': False, 'populated': False, 'needs_update': False}
 
     plugin.fetch()

@@ -5,6 +5,7 @@
 
 from importlib import import_module
 from typing import TYPE_CHECKING, Protocol, cast
+lazy import dataclasses
 lazy import json
 lazy import os
 lazy import zipfile
@@ -65,6 +66,7 @@ def test_list(config: Path) -> None:
         'homepage': 'https://github.com/libretro/libretro-database',
         'remote': False,
         'exportable': True,
+        'fetchable': True,
         'fetched': False,
         'populated': False,
         'needs_update': False,
@@ -85,6 +87,7 @@ def test_status(config: Path, caplog: pytest.LogCaptureFixture) -> None:
         'homepage': 'https://github.com/libretro/libretro-database',
         'remote': False,
         'exportable': True,
+        'fetchable': True,
         'fetched': True,
         'populated': False,
         'needs_update': True,
@@ -127,6 +130,25 @@ def test_update_reports_errors(config: Path, monkeypatch: pytest.MonkeyPatch) ->
     ]
     assert _invoke(config, 'update', 'libretro') == {'database': 'libretro', 'updated': False, 'databases': 0, 'errors': []}
     assert cast('dict[str, object]', _invoke(config, 'update', 'libretro', '--force'))['updated'] is True
+
+
+def test_update_local_only(config: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''db update MUST only parse the local copy of a database that is not fetchable, and report a missing copy.'''
+    def fetch(url: str, target: Path, /, **kwargs: object) -> tuple[Path, ...]:
+        raise AssertionError('fetched a database that is not fetchable')
+
+    monkeypatch.setattr(dblibretro, 'fetch_database', fetch)
+    plugin_type = dblibretro.LibretroDatabasePlugin
+    monkeypatch.setattr(plugin_type, 'DB_INFO', dataclasses.replace(plugin_type.DB_INFO, fetchable=False))
+    CliRunner().invoke(CLI, ('-c', str(config), 'db', 'list'))
+
+    with pytest.raises(DatabaseError, match='No local copy of the libretro database'):
+        _databases.database_collection(_databases.get_database('libretro'), label='Parsing')
+
+    local = config.parent / 'lr_db'
+    local.mkdir()
+    (local / 'A.rdb').write_bytes(_make_rdb('A'))
+    assert _invoke(config, 'update', 'libretro') == {'database': 'libretro', 'updated': True, 'databases': 1, 'errors': []}
 
 
 def test_get_database_overrides(config: Path) -> None:

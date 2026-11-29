@@ -224,9 +224,11 @@ the database, the tool returns an error. If the database loads and the ROM has n
 See the [database catalog](../../databases/README.md) for the built-in database IDs and the capabilities of each database.
 
 `db_list` lists the databases that FRIT manages, as `frit db list` does, including whether their files can be
-exported, without the paths of their files on the server. `db_update` fetches the database with the given `db_id` and
-parses it, as `frit db update` does; set `force` to fetch every file again and parse the files even if they did not
-change. Fetching can take a long time, and needs the `remote` extra (`frit-frontend-mcp[remote]`).
+exported and whether they can be fetched, without the paths of their files on the server. `db_update` fetches the
+database with the given `db_id` and parses it, as `frit db update` does; set `force` to fetch every file again and
+parse the files even if they did not change. Fetching can take a long time, and needs the `remote` extra
+(`frit-frontend-mcp[remote]`). Databases that cannot be fetched are only parsed from the local copy found on the
+server.
 
 ## RetroAchievements
 

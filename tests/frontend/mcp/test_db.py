@@ -6,6 +6,7 @@
 from importlib import import_module
 from typing import TYPE_CHECKING, Protocol, cast
 lazy import base64
+lazy import dataclasses
 lazy import os
 
 import pytest
@@ -59,6 +60,7 @@ def test_db_list(tools: dict[str, Callable[..., dict[str, object]]]) -> None:
         'homepage': 'https://github.com/libretro/libretro-database',
         'remote': False,
         'exportable': True,
+        'fetchable': True,
         'fetched': False,
         'populated': False,
         'needs_update': False,
@@ -97,6 +99,26 @@ def test_db_update(tools: dict[str, Callable[..., dict[str, object]]], monkeypat
 
     with pytest.raises(ToolError, match='Unknown database'):
         tools['db_update'](db_id='missing')
+
+
+def test_db_update_local_only(
+    tools: dict[str, Callable[..., dict[str, object]]], monkeypatch: pytest.MonkeyPatch, get_test_data: Callable[[str], Path],
+    tmp_path: Path,
+) -> None:
+    '''db_update MUST only parse the local copy of a database that is not fetchable, and lookups MUST report a missing copy.'''
+    def fetch(url: str, target: Path, /, **kwargs: object) -> tuple[Path, ...]:
+        raise AssertionError('fetched a database that is not fetchable')
+
+    monkeypatch.setattr(dblibretro, 'fetch_database', fetch)
+    monkeypatch.setattr(LibretroDatabasePlugin, 'DB_INFO', dataclasses.replace(LibretroDatabasePlugin.DB_INFO, fetchable=False))
+    data = base64.b64encode(get_test_data('synthetic.sms').read_bytes()).decode('ascii')
+
+    with pytest.raises(ToolError, match='No local copy of the libretro database'):
+        tools['lr_lookup'](data=data, filename='game.sms')
+
+    (tmp_path / 'lr_db').mkdir()
+    (tmp_path / 'lr_db' / 'A.rdb').write_bytes(_make_rdb('A'))
+    assert tools['db_update'](db_id='libretro')['result'] == {'database': 'libretro', 'updated': True, 'databases': 1, 'errors': []}
 
 
 def test_lr_lookup_database_errors(

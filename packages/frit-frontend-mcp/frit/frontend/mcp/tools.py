@@ -482,6 +482,9 @@ def _database_collection(db_id: str) -> DatabaseCollection:
 
     try:
         if not plugin.fetched and not plugin.populated:
+            if not plugin.DB_INFO.fetchable:
+                raise ToolError(f'No local copy of the {db_id} database was found on the server; it cannot be fetched.')
+
             raise ToolError(f'The {db_id} database has not been fetched. Fetch it with the db_update tool.')
 
         if plugin.needs_update:
@@ -1848,9 +1851,10 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         '''List the databases that FRIT manages, keyed by database ID.
 
         Each database has its description, the DAT format of its files, its homepage, whether it can be queried
-        remotely, whether its files can be exported (exportable), and whether a local copy is fetched (downloaded, or
-        found on the server), populated (parsed for matching), and needs_update (fetched files changed since they were
-        parsed). Pass a database ID to db_update to fetch and parse it.
+        remotely, whether its files can be exported (exportable), whether it can be downloaded (fetchable; databases
+        that cannot are only read from a local copy found on the server), and whether a local copy is fetched
+        (downloaded, or found on the server), populated (parsed for matching), and needs_update (fetched files changed
+        since they were parsed). Pass a database ID to db_update to fetch and parse it.
         '''
         from frit.core.dat.plugin import database_plugins
 
@@ -1860,7 +1864,8 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         '''Fetch a database listed by db_list and parse it for matching, in one step.
 
         Files that are up to date are not downloaded again where the database supports it, and the files are only
-        parsed again if they changed, unless force is True. Fetching can take a long time, especially for
+        parsed again if they changed, unless force is True. Databases that are not fetchable are only parsed from the
+        local copy found on the server. Fetching can take a long time, especially for
         retroachievements, which requires the api_key option of its plugin. Returns whether the parsed data was
         updated, how many databases it holds, and the files that could not be parsed.
         '''
@@ -1869,7 +1874,8 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         plugin = _database(db_id)
 
         try:
-            plugin.fetch(options=FetchOptions(force=force, connection_retries=3))
+            if plugin.DB_INFO.fetchable:
+                plugin.fetch(options=FetchOptions(force=force, connection_retries=3))
             result = plugin.populate(force=force)
         except (FRITException, OSError, ValueError) as error:
             raise ToolError(f'Updating the {db_id} database failed: {error}') from error

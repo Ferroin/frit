@@ -520,8 +520,9 @@ For other archives and extracted sets, FRIT rebuilds the TorrentZip using the `f
 
 FRIT can keep its own copies of some ROM databases, so that you do not need to find DAT files for them. Each database
 is provided by a [database plugin](../PLUGINS.md#databases) (see the [database catalog](../../databases/README.md) for
-the supported databases) and has an ID; `db list` lists them along with whether their files can be exported, whether a
-local copy has been fetched or found, whether it has been parsed, and whether it changed since it was parsed:
+the supported databases) and has an ID; `db list` lists them along with whether their files can be exported, whether
+they can be fetched (`fetchable`) or are only found on your system, whether a local copy has been fetched or found,
+whether it has been parsed, and whether it changed since it was parsed:
 
 ```sh
 frit db list
@@ -564,7 +565,8 @@ database supports it, and the files are only parsed again when they changed. `--
 parses the files even if they did not change. The command retries downloads up to three times after a connection
 failure, and prints whether the parsed data was updated, how many databases it holds, and the files that could not be
 parsed. With `--output-format human` and stdout attached to an interactive terminal, it shows progress bars for each
-step of the fetch and for parsing. HTTP downloads need the `remote` extra (`frit-frontend-cli[remote]`).
+step of the fetch and for parsing. HTTP downloads need the `remote` extra (`frit-frontend-cli[remote]`). Databases
+that cannot be fetched are only parsed from the local copy found on your system.
 
 `db status DB_ID` reports what `db list` does for one database, along with the directory its files are fetched to,
 the directory it is parsed into, and the files or directories it is parsed from. It also reports the total sizes
