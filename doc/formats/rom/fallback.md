@@ -10,7 +10,8 @@ detected.
 
 ## `fallback_disc` plugin
 
-Recognized top-level filesystems are exposed as `fs0`, `fs1`, and so on in ROM order, skipping unrecognized filesystems.
+Generic disc images expose filesystems only when their data contains a recognized ISO 9660 or UDF filesystem.
+Recognized filesystems are exposed as `fs0`, `fs1`, and so on in track order.
 These parts alias existing filesystem parts; nested filesystems receive no separate parts. ISO 9660 recording times and
 flags, and UDF file entry timestamps, ownership, permissions, link counts, and identifiers are parsed.
 
@@ -19,7 +20,8 @@ flags, and UDF file entry timestamps, ownership, permissions, link counts, and i
 - **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: Yes
-- **Filesystem Access**: Yes
+- **Filesystem Access**: Conditional
+- **Conditions**: Filesystem access requires a data track with a recognized ISO 9660 or UDF filesystem.
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
@@ -40,8 +42,9 @@ of type 1 are supported.
 - **Detect Support**: Conditional
 - **Read Support**: Conditional
 - **Write Support**: No
-- **Filesystem Access**: Yes
+- **Filesystem Access**: Conditional
 - **Conditions**: cdrdao TOC files with FIFO inputs, compressed audio, or Mode 0 tracks are not supported.
+  Filesystem access requires a data track with a recognized ISO 9660 or UDF filesystem.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.toc`
@@ -61,7 +64,8 @@ the [cdrdao manual](https://github.com/cdrdao/cdrdao/blob/master/dao/cdrdao.man)
 - **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: No
-- **Filesystem Access**: Yes
+- **Filesystem Access**: Conditional
+- **Conditions**: Filesystem access requires a data track with a recognized ISO 9660 or UDF filesystem.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.ccd`
@@ -77,7 +81,8 @@ file, if present, must hold the subchannel data of every track. Filename structu
 - **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: No
-- **Filesystem Access**: Yes
+- **Filesystem Access**: Conditional
+- **Conditions**: Filesystem access requires a data track with a recognized ISO 9660 or UDF filesystem.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.mds`
@@ -94,7 +99,8 @@ records a DVD. Filename structure is parsed.
 - **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: No
-- **Filesystem Access**: Yes
+- **Filesystem Access**: Conditional
+- **Conditions**: Filesystem access requires a data track with a recognized ISO 9660 or UDF filesystem.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.nrg`
@@ -113,7 +119,8 @@ FRIT skips CD-Text and track flags. The track layout follows the [libMirage NRG 
 - **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: Yes
-- **Filesystem Access**: Yes
+- **Filesystem Access**: Conditional
+- **Conditions**: Filesystem access requires a data track with a recognized ISO 9660 or UDF filesystem.
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -122,10 +129,10 @@ FRIT skips CD-Text and track flags. The track layout follows the [libMirage NRG 
   `unknown-udf`
 
 Detection requires a MAME CHD file holding a CD or GD-ROM, as created by `chdman createcd`, or a DVD, as created by
-`chdman createdvd`. Tracks of CDs and GD-ROMs are handled as for generic
-BIN/CUE disc images, and are reported as GD-ROMs when the CHD file holds one. The data of a DVD is exposed as its UDF or
-ISO 9660 filesystem, checked in that order, and its media type is reported as for generic ISO 9660 filesystem images,
-since `chdman createdvd` is also used for other media. Filename structure is parsed.
+`chdman createdvd`. FRIT handles CD and GD-ROM tracks as it does for generic BIN/CUE images and
+reports GD-ROMs as such. For DVD CHDs, FRIT checks the disc data for UDF first and then ISO 9660. FRIT estimates the
+DVD CHD’s media type as it does for generic ISO 9660 filesystem images, since `chdman createdvd` is also used for
+other media. Filename structure is parsed.
 
 ### Generic ISO 9660 filesystem images
 

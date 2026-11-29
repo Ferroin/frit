@@ -266,12 +266,12 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Fujitsu FM Towns disc image in ISO format](./UNSUPPORTED.md#fujitsu-fm-towns-disc-image-in-iso-format) | ❌ | ❌ | ❌ | — | — |
 | [Fujitsu FM Towns disc image in MDS/MDF format](./UNSUPPORTED.md#fujitsu-fm-towns-disc-image-in-mdsmdf-format) | ❌ | ❌ | ❌ | — | — |
 | [Fujitsu FM Towns disc image in Nero NRG format](./UNSUPPORTED.md#fujitsu-fm-towns-disc-image-in-nero-nrg-format) | ❌ | ❌ | ❌ | — | — |
-| [Generic BIN/CUE disc images](./rom/fallback.md#generic-bincue-disc-images) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Generic cdrdao TOC disc images](./rom/fallback.md#generic-cdrdao-toc-disc-images) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
-| [Generic CHD disc images](./rom/fallback.md#generic-chd-disc-images) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Generic CloneCD disc images](./rom/fallback.md#generic-clonecd-disc-images) | ✅ | ✅ | ❌ | ✅ | ❌ |
-| [Generic MDS/MDF disc images](./rom/fallback.md#generic-mdsmdf-disc-images) | ✅ | ✅ | ❌ | ✅ | ❌ |
-| [Generic Nero NRG disc images](./rom/fallback.md#generic-nero-nrg-disc-images) | ✅ | ✅ | ❌ | ✅ | ❌ |
+| [Generic BIN/CUE disc images](./rom/fallback.md#generic-bincue-disc-images) | ✅ | ✅ | ✅ | ⚠️ | ✅ |
+| [Generic cdrdao TOC disc images](./rom/fallback.md#generic-cdrdao-toc-disc-images) | ⚠️ | ⚠️ | ❌ | ⚠️ | ❌ |
+| [Generic CHD disc images](./rom/fallback.md#generic-chd-disc-images) | ✅ | ✅ | ✅ | ⚠️ | ✅ |
+| [Generic CloneCD disc images](./rom/fallback.md#generic-clonecd-disc-images) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
+| [Generic MDS/MDF disc images](./rom/fallback.md#generic-mdsmdf-disc-images) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
+| [Generic Nero NRG disc images](./rom/fallback.md#generic-nero-nrg-disc-images) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
 | [Microsoft Xbox 360 disc image in ISO format](./UNSUPPORTED.md#microsoft-xbox-360-disc-image-in-iso-format) | ❌ | ❌ | ❌ | — | — |
 | [Microsoft Xbox 360 disc image in XISO format](./UNSUPPORTED.md#microsoft-xbox-360-disc-image-in-xiso-format) | ❌ | ❌ | ❌ | — | — |
 | [Microsoft Xbox disc image in CCI format](./rom/microsoft.md#microsoft-xbox-disc-image-in-cci-format) | ✅ | ✅ | ✅ | ✅ | ❌ |
