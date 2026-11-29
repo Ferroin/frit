@@ -784,10 +784,12 @@ class DATCache(
         return super()._fallback_name if self.__fallback is None else self.__fallback
 
     def _retain_index(self: Self, release: Callable[[], None], /) -> None:
-        '''Allow reuse while the disk-cache directory is protected by a reader lock.
+        '''Allow reuse while the cache directory is protected by a reader lock.
 
-           Called only by DiskCache, before it shares the instance with callers.
-           The cache directory remains immutable until `release` is called.'''
+           Called only by the owners of such locks, DiskCache and the parsed
+           collections of database plugins, before they share the instance
+           with callers. The cache directory remains immutable until
+           `release` is called.'''
         token = object()
         weakref.finalize(self, _release_index, token, release)
         self.__index_token = token
@@ -836,7 +838,7 @@ class DATCache(
            The entries that the match index shows may match are taken from
            the chunks already in memory first, and the remaining chunks are
            then read one at a time.'''
-        # Only use the summary for caches verified and held immutable by DiskCache.
+        # Only use the summary for caches held immutable by a reader lock, as described for _retain_index().
         if self.__index_token is not None and not self._can_match(subject, minimum):
             return ()
 

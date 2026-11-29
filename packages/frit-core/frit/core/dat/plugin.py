@@ -225,6 +225,56 @@ class _ParsedCollection(DatabaseCollection):
     __slots__ = ('__weakref__',)
 
 
+class _SharedRelease:
+    '''Call a release function once every holder of a share has released it.
+
+       Each call of share() adds a holder and returns the function that
+       holder calls to release its share. Calling a returned function
+       more than once releases only one share. Instances are thread safe.'''
+    __slots__ = (
+        '__holders',
+        '__lock',
+        '__release',
+    )
+
+    def __init__(self: Self, release: Callable[[], None], /) -> None:
+        self.__release: Callable[[], None] | None = release
+        self.__holders = 0
+        self.__lock = Lock()
+
+    def share(self: Self) -> Callable[[], None]:
+        '''Add a holder, and return the function that releases its share.'''
+        with self.__lock:
+            if self.__release is None:
+                raise RuntimeError('Every share has already been released')
+
+            self.__holders += 1
+
+        released = False
+        guard = Lock()
+
+        def release() -> None:
+            nonlocal released
+
+            with guard:
+                if released:
+                    return
+
+                released = True
+
+            with self.__lock:
+                self.__holders -= 1
+                last = self.__release if self.__holders == 0 else None
+
+                if last is not None:
+                    self.__release = None
+
+            if last is not None:
+                last()
+
+        return release
+
+
 def _source_state(roots: Sequence[Path]) -> frozendict[str, tuple[int, int]]:
     '''Return the size and modification time of every file under the given roots, keyed by path.'''
     state: dict[str, tuple[int, int]] = {}
@@ -854,8 +904,9 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
            same collection is returned until the plugin is unloaded or
            `populate()` of this plugin writes the parsed data again, even if
            another process updates the parsed data in the meantime. The
-           parsed data that a collection reads is kept while the collection
-           exists.'''
+           parsed data that a collection reads is kept while the collection,
+           or any database in it, exists, so that the databases can keep
+           connections to their match indexes open between matches.'''
         with self.__lock:
             if self.__collection is not None:
                 return self.__collection
@@ -875,15 +926,25 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
                 reader = FileLock(self.parsed_path / f'{manifest.generation}.lock', shared=True)
                 reader.acquire()
 
+            # The generation is kept until the collection and every cache in it are gone, so that the caches can keep
+            # idle connections to their match indexes open between matches.
+            shared = _SharedRelease(reader.release)
+            hold = shared.share()
+
             try:
                 directory = self.parsed_path / manifest.generation
                 caches = sorted(p for p in directory.iterdir() if p.is_dir() and p.name.isdecimal())
-                collection = _ParsedCollection(DATCache(cache / HEADER) for cache in caches)
+                dats = tuple(DATCache(cache / HEADER) for cache in caches)
+
+                for dat in dats:
+                    dat._retain_index(shared.share())
+
+                collection = _ParsedCollection(dats)
             except BaseException:
-                reader.release()
+                hold()
                 raise
 
-            weakref.finalize(collection, reader.release)
+            weakref.finalize(collection, hold)
             self.__collection = collection
             return collection
 

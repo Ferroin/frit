@@ -491,6 +491,88 @@ def test_collection_failure_releases_lock(plugin: _TestDatabase, monkeypatch: py
     lock.release()
 
 
+def test_collection_reuses_index_connections(plugin: _TestDatabase, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Caches in a parsed collection MUST reuse the connections to their match indexes across matches.'''
+    import sqlite3
+
+    from unittest.mock import Mock
+
+    plugin.fetch()
+    plugin.populate()
+    collection = plugin.collection
+    assert collection is not None
+    connect = Mock(wraps=sqlite3.connect)
+    monkeypatch.setattr(sqlite3, 'connect', connect)
+
+    for _ in range(3):
+        for database in collection:
+            with cast('Any', database)._open_index():
+                pass
+
+    assert connect.call_count == len(tuple(collection))
+
+
+def test_collection_cache_keeps_generation(plugin: _TestDatabase) -> None:
+    '''A cache that outlives its collection MUST keep the generation locked until it is no longer used.'''
+    plugin.fetch()
+    plugin.populate()
+    generation, = _generations(plugin)
+    collection = plugin.collection
+    assert collection is not None
+    database = next(iter(collection))
+    with cast('Any', database)._open_index():
+        pass
+
+    plugin.plugin_unload()
+    del collection
+    gc.collect()
+    lock = FileLock(generation.with_suffix('.lock'))
+    assert not lock.acquire(blocking=False)
+
+    del database
+    gc.collect()
+    assert lock.acquire(blocking=False)
+    lock.release()
+
+
+def test_shared_release() -> None:
+    '''The release function MUST be called once, after every share has been released once.'''
+    calls: list[None] = []
+    shared = dbplugin._SharedRelease(lambda: calls.append(None))
+    first, second = shared.share(), shared.share()
+    first()
+    first()
+    assert calls == []
+    second()
+    assert calls == [None]
+    second()
+    assert calls == [None]
+    with pytest.raises(RuntimeError):
+        shared.share()
+
+
+def test_shared_release_threads() -> None:
+    '''Shares released from several threads at once MUST call the release function exactly once.'''
+    calls: list[None] = []
+    shared = dbplugin._SharedRelease(lambda: calls.append(None))
+    releases = [shared.share() for _ in range(64)]
+    barrier = threading.Barrier(8)
+
+    def run(chunk: list[Any]) -> None:
+        barrier.wait()
+        for release in chunk:
+            release()
+            release()
+
+    threads = [threading.Thread(target=run, args=(releases[n::8],)) for n in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert calls == [None]
+
+
 def test_concurrent_populate(plugin: _TestDatabase) -> None:
     '''Concurrent populates MUST be serialized, so that only one writes the parsed data.'''
     plugin.fetch()
