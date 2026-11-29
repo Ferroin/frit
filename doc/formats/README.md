@@ -9,10 +9,12 @@ The tables use these symbols:
 
 - ✅: supported.
 - ❌: not supported.
-- ⚠️: conditionally supported. The functionality needs specific configuration options or optional packages, or only
-  some forms of the format are supported. The `Conditions` item in the format's details says what is needed and what is
-  unavailable without it.
+- ✴️: full functionality requires an optional native extension.
+- ⚠️: conditionally supported. The functionality needs specific configuration options or other optional packages,
+  or only some forms of the format are supported.
 - —: not applicable.
+
+For ✴️ and ⚠️, the `Conditions` item in the format details describes the requirements and limitations.
 
 ## Current Generation Support
 
@@ -675,23 +677,23 @@ providing it.
 
 | Format | Detect | Read | Write |
 |:--- |:---:|:---:|:---:|
-| [7-Zip (including multi-volume)](./container/seven_zip.md#7-zip) | ⚠️ | ⚠️ | ⚠️ |
-| [ARJ (including multi-volume)](./container/arj.md#arj) | ⚠️ | ⚠️ | ❌ |
+| [7-Zip (including multi-volume)](./container/seven_zip.md#7-zip) | ✴️ | ✴️ | ⚠️ |
+| [ARJ (including multi-volume)](./container/arj.md#arj) | ✴️ | ⚠️ | ❌ |
 | [Bzip2](./container/bzip2.md#bzip2) | ✅ | ✅ | ✅ |
 | [GZip](./container/gzip.md#gzip) | ✅ | ✅ | ✅ |
-| [LHA / LZH, LArc, and PMarc](./container/lha.md#lha--lzh-larc-and-pmarc) | ⚠️ | ⚠️ | ❌ |
-| [Microsoft CAB (including multi-volume)](./container/cab.md#microsoft-cab) | ⚠️ | ⚠️ | ❌ |
-| [RAR (including multi-volume)](./container/rar.md#rar) | ⚠️ | ⚠️ | ❌ |
+| [LHA / LZH, LArc, and PMarc](./container/lha.md#lha--lzh-larc-and-pmarc) | ✴️ | ⚠️ | ❌ |
+| [Microsoft CAB (including multi-volume)](./container/cab.md#microsoft-cab) | ✴️ | ✴️ | ❌ |
+| [RAR (including multi-volume)](./container/rar.md#rar) | ✴️ | ⚠️ | ❌ |
 | [Self-extracting 7-Zip](./container/seven_zip.md#self-extracting-7-zip) | ⚠️ | ⚠️ | ❌ |
-| [Self-extracting ARJ](./container/arj.md#self-extracting-arj) | ⚠️ | ⚠️ | ❌ |
-| [Self-extracting LHA / LZH, LArc, and PMarc](./container/lha.md#self-extracting-lha--lzh-larc-and-pmarc) | ⚠️ | ⚠️ | ❌ |
-| [Self-extracting Microsoft CAB](./container/cab.md#self-extracting-microsoft-cab) | ⚠️ | ⚠️ | ❌ |
+| [Self-extracting ARJ](./container/arj.md#self-extracting-arj) | ✴️ | ⚠️ | ❌ |
+| [Self-extracting LHA / LZH, LArc, and PMarc](./container/lha.md#self-extracting-lha--lzh-larc-and-pmarc) | ✴️ | ⚠️ | ❌ |
+| [Self-extracting Microsoft CAB](./container/cab.md#self-extracting-microsoft-cab) | ✴️ | ✴️ | ❌ |
 | [Self-extracting RAR](./container/rar.md#self-extracting-rar) | ⚠️ | ⚠️ | ❌ |
 | [Self-extracting ZIP / ZIP64](./container/zip.md#self-extracting-zip--zip64) | ✅ | ✅ | ❌ |
 | [TAR](./container/tar.md#tar) | ✅ | ✅ | ❌ |
-| [XAR](./container/xar.md#xar) | ⚠️ | ⚠️ | ❌ |
+| [XAR](./container/xar.md#xar) | ✴️ | ⚠️ | ❌ |
 | [XZ / LZMA](./container/xz.md#xz--lzma) | ✅ | ✅ | ⚠️ |
-| [ZIP / ZIP64 (including multi-volume)](./container/zip.md#zip--zip64) | ✅ | ✅ | ⚠️ |
+| [ZIP / ZIP64 (including multi-volume)](./container/zip.md#zip--zip64) | ✅ | ✅ | ✴️ |
 | [Zstd](./container/zstd.md#zstd) | ✅ | ✅ | ✅ |
 
 ## Patch Formats
