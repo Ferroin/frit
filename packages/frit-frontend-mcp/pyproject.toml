@@ -21,6 +21,8 @@ dependencies = [
     "frit-config==0.0.1",
     "frit-core==0.0.1",
     "mcp (>=1.0.0)",
+    "pyyaml ~=6.0.3",
+    "tomli-w ~=1.2.0",
     "rich-click ~=1.9.9",
     "starlette",
     "uvicorn",

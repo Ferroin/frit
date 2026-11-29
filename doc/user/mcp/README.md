@@ -2,7 +2,7 @@
 
 Install `frit-frontend-mcp` in a Python 3.15 or newer environment. Configure your MCP client to start the `frit-mcp` executable
 with no arguments for the default stdio transport. Use `frit-mcp --help` for startup options.
-The server exposes inspection tools; it does not provide patch application, ROM conversion, or local extraction tools.
+The server provides ROM inspection, patching, conversion, container access, and database tools.
 Command-line help and usage errors are formatted with rich-click.
 
 ## Startup and configuration
@@ -77,7 +77,7 @@ files alongside the submitted file. See [CHD format support](../../formats/READM
 
 In the table, `file_path` can replace the pair `data` and `filename` when local file submissions are enabled.
 
-| Tool | Required arguments | `result` |
+| Tool | Main arguments | `result` |
 | --- | --- | --- |
 | `features` | None | Local file support, native extension, DAT, supported hash, and plugin configuration status. |
 | `rom_format_list` | None | Sorted ROM format IDs. |
@@ -108,6 +108,44 @@ In the table, `file_path` can replace the pair `data` and `filename` when local 
 | `dat_format_detect` | `data`, `filename` | Format ID to `{match, name}` mapping. |
 | `dat_info` | `data`, `filename` | DAT metadata. |
 | `dat_match` | `data`, `filename` | Match results (`matched`, `matches`, `errors`) against a submitted DAT (`dat_path` or `dat_data` and `dat_filename`), managed databases (`db_ids`), or configured `dats` path. DATs from the configured path use the [DAT cache](../cli/README.md#dat-cache). When several entries match the ROM, the order of `matches` is not guaranteed. |
+| `plugins` | None | Plugin modules, versions, enabled status, and configuration requirements. |
+| `config_check` | Optional configuration submission | Validation status, errors, and warnings. |
+| `config_dump` | Optional `format` (`json`, `toml`, or `yaml`) | Effective configuration text with plugin option values omitted. |
+| `config_setup` | None | Save configuration changes entered through MCP form elicitation. |
+| `cache_stat` | None | Entries, size in bytes, and path of each cache. |
+| `cache_prune` | None | Number of stale or excess cache entries removed and bytes freed. |
+| `rom_convert` | ROM submission, `output_format` | Converted ROM. |
+| `rom_fs_cp` | ROM submission, `path`, `destination` | Local path of the extracted file or directory. |
+| `patch_check` | Original and patch submissions | Whether the original file verifies against the patch. |
+| `patch_apply` | Original and patch submissions | Patched file. |
+| `patch_create` | Original and target submissions, `output_format` | Generated patch. |
+| `patch_convert` | Original and patch submissions, `output_format` | Converted patch. |
+| `patch_auto_list` | `file_path` | Discovered patches in application order. |
+| `patch_auto_apply` | `file_path`, `output_path` | Path and size of the patched file. |
+| `container_create` | File submission or local directory, `output_format` | Created container. |
+| `container_convert` | Container submission, `output_format` | Converted container. |
+| `container_ls` | Container submission, optional `path` | Entries and their types. |
+| `container_stat` | Container submission, optional `path` | Entry type and file size in bytes. |
+| `container_cat` | Container submission, `path` | Base64 file contents, optionally limited by offset and length. |
+| `container_cp` | Container submission, `path`, `destination` | Local path of the extracted file or directory. |
+| `dat_cache` | Optional DAT submission or local directory | Counts and parse errors from DAT cache population. |
+| `db_status` | `db_id` | Database status, paths, and on-disk sizes. |
+| `db_clean` | `db_id`, optional `parsed` | Database ID and whether parsed data was also removed. |
+| `db_export` | `db_id`, `destination` or `archive_format` | Exported directory or archive, or a Base64 archive. |
+| `rom_report`, `dat_report`, `lr_report`, `ra_report` | Local `directory` | Scan summary and report text (`json`, `yaml`, or `csv`), or the selected `output_path`. |
+
+The server registers `cache_prune`, `config_setup`, `container_cp`, `db_clean`, `db_update`, both `patch_auto` tools,
+`rom_fs_cp`, and the four report tools only when local files are enabled. The tool list updates when the configuration
+reloads.
+
+For patch operations with multiple inputs, the original uses `data` and `filename` or `file_path`. The patch uses
+`patch_data` and `patch_filename` or `patch_path`. The modified file for `patch_create` uses `target_data` and
+`target_filename` or `target_path`. Binary outputs are Base64, limited by `mcp.max-cat-size`, unless you provide a new
+server-local `output_path` where supported. Both automatic patch tools require a local input, and `patch_auto_apply`
+also requires a local output.
+
+`config_setup` asks for a JSON object of changes using MCP form elicitation. It preserves omitted settings and validates
+changes before writing them. Use a client that supports form elicitation and keep credentials out of the form.
 
 The `features` result contains `native`, `dat`, and `plugins` mappings, a `hashes` list, and a `local_files`
 boolean. The `hashes` list gives the names accepted by the `rom_info` argument `hashes` and the

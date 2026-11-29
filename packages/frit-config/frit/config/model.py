@@ -79,6 +79,12 @@ class _Model(BaseModel):
     model_config = ConfigDict(extra='forbid', frozen=True, serialize_by_alias=True)
 
 
+class ConfigChanges(_Model):
+    '''A JSON object containing changes to merge into an existing configuration document.'''
+
+    changes: str = Field(description='JSON object of configuration settings to update. Omit credentials.')
+
+
 def _resolve_path(value: Path | None, info: ValidationInfo) -> Path | None:
     '''Resolve a relative path against `BASE_DIR_KEY` in the validation context when both are present.'''
     base_dir = info.context.get(BASE_DIR_KEY) if isinstance(info.context, dict) else None

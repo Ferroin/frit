@@ -237,3 +237,11 @@ def test_symlinks(data: str, monkeypatch: pytest.MonkeyPatch) -> None:
     assert tools['rom_fs_list'](**arguments) == {'result': [{'name': 'rel', 'type': 'symlink', 'target': 'dir/f'}]}
     assert tools['rom_fs_stat'](**arguments)['result']['type'] == 'symlink'
     assert tools['rom_fs_cat'](**arguments) == {'result': base64.b64encode(b'data').decode('ascii')}
+
+
+def test_copy_directory(data: str, tmp_path: Path) -> None:
+    '''Copy a directory tree from a Base64 ROM into an existing destination directory.'''
+    copy = create_tools(Config(version=0, concurrency=IN_PROCESS))['rom_fs_cp']
+    result = copy(data=data, filename='game.dsk', path='fs0/SUB', destination=str(tmp_path), format=FORMAT)
+    assert result == {'result': {'path': str(tmp_path / 'SUB')}}
+    assert (tmp_path / 'SUB' / 'INNER').read_bytes() == CONTENTS

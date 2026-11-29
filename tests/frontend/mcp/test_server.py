@@ -56,7 +56,16 @@ _DAT_TOOL_NAMES: Final = frozenset({
     'db_update',
 })
 
-_ALL_TOOL_NAMES: Final = _CORE_TOOL_NAMES | _DAT_TOOL_NAMES
+_LOCAL_TOOLS: Final = frozenset({
+    'cache_prune', 'config_setup', 'container_cp', 'dat_report', 'db_clean', 'db_update', 'lr_report',
+    'patch_auto_apply', 'patch_auto_list', 'ra_report', 'rom_fs_cp', 'rom_report',
+})
+
+_ALL_TOOL_NAMES: Final = _CORE_TOOL_NAMES | _DAT_TOOL_NAMES | _LOCAL_TOOLS | frozenset({
+    'cache_stat', 'config_check', 'config_dump', 'container_cat', 'container_convert', 'container_create',
+    'container_ls', 'container_stat', 'dat_cache', 'db_export', 'db_status', 'patch_apply', 'patch_check',
+    'patch_convert', 'patch_create', 'plugins', 'rom_convert',
+})
 
 
 def test_create_server_defaults() -> None:
@@ -78,6 +87,28 @@ def test_create_server_disabled_tools() -> None:
     server = create_server(config)
     registered_tools = {tool.name for tool in server._tool_manager.list_tools()}
     assert registered_tools == _ALL_TOOL_NAMES - frozenset(disabled)
+
+
+def test_local_tools_follow_configuration(tmp_path: Path) -> None:
+    '''Local-only tools disappear from discovery and cannot be called while local access is disabled.'''
+    config = tmp_path / 'config.yaml'
+    config.write_text('version: 0\nmcp: {local-files: false, disabled-tools: [db_update]}\n')
+    controller = create_server_controller(config_file=config)
+    server = controller.server
+
+    async def check() -> None:
+        assert {tool.name for tool in server._tool_manager.list_tools()} == _ALL_TOOL_NAMES - _LOCAL_TOOLS
+        for name in _LOCAL_TOOLS:
+            with pytest.raises(ToolError):
+                await server.call_tool(name, {})
+        config.write_text('version: 0\nmcp: {local-files: true, disabled-tools: [db_update]}\n')
+        assert await controller.reload()
+        assert {tool.name for tool in server._tool_manager.list_tools()} == _ALL_TOOL_NAMES - {'db_update'}
+        config.write_text('version: 0\nmcp: {local-files: false}\n')
+        assert await controller.reload()
+        assert {tool.name for tool in server._tool_manager.list_tools()} == _ALL_TOOL_NAMES - _LOCAL_TOOLS
+
+    anyio.run(check)
 
 
 def test_server_call_tool() -> None:

@@ -1,12 +1,11 @@
 # Inspecting files inside a ROM through MCP
 
-The three filesystem tools share the virtual root and entry metadata described in the
-[common filesystem guide](../rom-fs.md) with the CLI, and return structured results for submitted ROMs. There is no
-MCP equivalent of `rom fs cp`.
+The filesystem tools share the virtual root and entry metadata described in the
+[common filesystem guide](../rom-fs.md) with the CLI and return structured results for submitted ROMs.
 
 ## Arguments
 
-All three tools require `path` and a ROM submission. Supply either `file_path` or the pair `data` and `filename`.
+All four tools require `path` and a ROM submission. Supply either `file_path` or the pair `data` and `filename`.
 
 | Argument | Meaning |
 | --- | --- |
@@ -86,3 +85,10 @@ Missing paths, file paths used as directories, paths above the virtual root, and
 errors (see [Errors](../rom-fs.md#errors)). `rom_fs_cat` rejects directories, including the virtual root. Tools can be
 disabled individually through `mcp.disabled-tools`; check your client's tool discovery if a tool is unavailable. See
 [server setup](README.md) for connection and configuration instructions.
+
+## Copy files to the server with `rom_fs_cp`
+
+Provide a local `destination` in addition to the ROM submission and virtual `path`. The server copies the selected file
+or directory tree. When the destination is already a directory, the selected entry is copied under its own name.
+The virtual root copies all of its entries into the destination. Existing files are never overwritten. Symbolic links
+are copied as text files containing their targets. The tool is available only when local files are enabled.

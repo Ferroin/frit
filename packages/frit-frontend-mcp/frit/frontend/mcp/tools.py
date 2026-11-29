@@ -9,9 +9,12 @@ import logging
 from concurrent.futures import CancelledError, Executor, Future, ProcessPoolExecutor, ThreadPoolExecutor
 from dataclasses import dataclass
 from threading import Lock
-from typing import TYPE_CHECKING, Any, TypedDict, cast
+from typing import TYPE_CHECKING, Any, Literal, TypedDict, cast
+lazy import base64
+lazy import errno
 lazy import functools
 lazy import multiprocessing
+lazy import ntpath
 lazy import os
 lazy import stat
 
@@ -19,17 +22,21 @@ lazy from concurrent.futures.process import BrokenProcessPool
 lazy from inspect import signature
 lazy from logging.handlers import QueueHandler, QueueListener
 lazy from pathlib import Path
+lazy from tempfile import TemporaryDirectory
 lazy from threading import Condition, Event, Thread
 
 lazy from frit.config import MCPConfig, load_plugin_modules
 lazy from frit.config.features import feature_report
 lazy from frit.core.file import set_change_check_interval
 lazy from frit.core.file.container import REGISTRY as CONTAINER_REGISTRY
+lazy from frit.core.file.node import Archive, WritableContainer
 lazy from frit.core.file.patch import REGISTRY as PATCH_REGISTRY
+lazy from frit.core.file.tempfile import SpooledCompressedTempFile
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.hash import apply_hash_selection, set_verify_recorded_hashes
 lazy from frit.core.threads import set_max_threads
 lazy from frit.core.types.exceptions import FRITException
+lazy from frit.core.util import copy_file_data
 lazy from mcp.server.mcpserver.exceptions import ToolError
 
 lazy from . import _worker
@@ -45,11 +52,20 @@ if TYPE_CHECKING:
     from frit.core.dat.base import FileDatabase
     from frit.core.dat.collection import DatabaseCollection
     from frit.core.dat.databases.retroachievements import RetroAchievementsDatabasePlugin
+    from frit.core.dat.diskcache import DiskCache
     from frit.core.dat.plugin import DatabasePlugin
-    from frit.core.file.patch import PatchLimits
+    from frit.core.file.patch import CreatablePatch, Patch, PatchLimits
+    from frit.core.rom.base import ROM
+    from frit.core.rom.fs.access import Node as ROMFSEntry
+    from frit.core.types.file import ROBinaryFile, RWBinaryFile
     from frit.core.types.format import AutodetectionRegistry, LiteAutodetectionRegistry
 
     from ._worker import ROMOptions
+
+LOCAL_ONLY_TOOLS: Final = frozenset({
+    'cache_prune', 'container_cp', 'rom_fs_cp', 'config_setup', 'db_clean', 'db_update', 'patch_auto_apply', 'patch_auto_list',
+    'rom_report', 'dat_report', 'lr_report', 'ra_report',
+})
 
 _LOGGER: Final = logging.getLogger(__name__)
 
@@ -510,7 +526,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
             raise ToolError('file_path must be nonempty')
 
         try:
-            local = Path(file_path).absolute()
+            local = local_path(file_path)
             mode = local.stat().st_mode
         except (OSError, ValueError) as e:
             raise ToolError(f'Cannot access local file {file_path}: {e}') from e
@@ -519,6 +535,723 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
             raise ToolError(f'Local path {file_path} must identify a regular file')
 
         yield local, local.name
+
+    def local_path(value: str) -> Path:
+        if not state.snapshot.local_files:
+            raise ToolError('Local file access is disabled by mcp.local_files')
+        if not value.strip():
+            raise ToolError('A local path must be nonempty')
+        return Path(value).absolute()
+
+    @contextlib.contextmanager
+    def output_file(output_path: str | None, filename: str = 'output') -> Generator[Path, None, None]:
+        destination = None if output_path is None else local_path(output_path)
+        if destination is not None and os.path.lexists(destination):
+            raise FileExistsError(f'Output already exists: {destination}')
+        parent = None if destination is None else destination.parent
+        with TemporaryDirectory(prefix='.frit-', dir=parent) as directory:
+            output = Path(directory) / (filename if destination is None else destination.name)
+            yield output
+            if destination is not None:
+                try:
+                    os.link(output, destination)
+                except OSError as error:
+                    if error.errno not in (errno.EOPNOTSUPP, errno.ENOSYS, errno.EPERM):
+                        raise
+                    with destination.open('xb'):
+                        pass
+                    try:
+                        os.replace(output, destination)
+                    except OSError:
+                        destination.unlink()
+                        raise
+
+    def file_result(output: Path, output_path: str | None) -> dict[str, Any]:
+        if output_path is not None:
+            return {'result': {'path': output_path, 'size': output.stat().st_size}}
+        with output.open('rb') as stream:
+            limit = state.snapshot.max_cat_size
+            data = stream.read() if limit is None else stream.read(limit + 1)
+        return binary_result(data)
+
+    def binary_result(data: bytes) -> dict[str, Any]:
+        if (limit := state.snapshot.max_cat_size) is not None and len(data) > limit:
+            raise ToolError('Binary output exceeds mcp.max-cat-size')
+        return {'result': base64.b64encode(data).decode('ascii')}
+
+    def dat_disk_cache() -> DiskCache:
+        from frit.core.dat.diskcache import DiskCache
+
+        cache = state.snapshot.config.cache
+        return DiskCache(cache.dat_path, max_entries=cache.dat.disk_entries)
+
+    def cache_stat() -> dict[str, Any]:
+        '''Report each cache's path, number of entries, and apparent size in bytes.'''
+        cache = dat_disk_cache()
+        stats = cache.stat()
+        return {'result': {'dat': {'path': str(cache.directory), 'entries': stats.entries, 'size': stats.size}}}
+
+    def cache_prune() -> dict[str, Any]:
+        '''Remove stale and excess cache entries. Return the number removed and bytes freed.'''
+        result = dat_disk_cache().prune()
+        return {'result': {'removed': result.removed, 'freed': result.freed}}
+
+    def db_clean(db_id: str, parsed: bool = False) -> dict[str, Any]:
+        '''Remove downloaded DATs for a managed database. Set parsed to also remove its parsed data.'''
+        _database(db_id).clean(parsed=parsed)
+        return {'result': {'database': db_id, 'parsed': parsed}}
+
+    def db_status(db_id: str) -> dict[str, Any]:
+        '''Report a managed database's status, paths, and on-disk sizes in bytes.'''
+        report = _database(db_id).status(paths=True)
+        for key, size_key in (('fetch_path', 'dat_size'), ('parsed_path', 'parsed_size')):
+            if isinstance(path := report.get(key), str):
+                total = 0
+                for entry in Path(path).rglob('*'):
+                    try:
+                        info = entry.stat(follow_symlinks=False)
+                    except FileNotFoundError:
+                        continue
+                    if stat.S_ISREG(info.st_mode):
+                        total += info.st_size
+                report[size_key] = total
+        return {'result': report}
+
+    def patch_exclusions(exclusions: list[str] | None) -> tuple[str, ...]:
+        return _excluded(PATCH_REGISTRY, exclusions, state.snapshot.default_exclude_patch)
+
+    def container_exclusions(exclusions: list[str] | None) -> tuple[str, ...]:
+        return _excluded(CONTAINER_REGISTRY, exclusions, state.snapshot.default_exclude_container)
+
+    @contextlib.contextmanager
+    def open_patch(
+        data: str | None, filename: str | None, file_path: str | None, format: str | None, exclusions: list[str] | None,
+    ) -> Generator[Patch, None, None]:
+        with submitted_file(data, filename, file_path) as (path, name):
+            patch = _worker._load_patch(path, name, format, patch_exclusions(exclusions), state.snapshot.patch_limits)
+            with contextlib.closing(patch):
+                yield patch
+
+    def patch_check(
+        data: str | None = None, filename: str | None = None, file_path: str | None = None, *,
+        patch_data: str | None = None, patch_filename: str | None = None, patch_path: str | None = None,
+        format: str | None = None, exclude_patch_formats: list[str] | None = None,
+    ) -> dict[str, Any]:
+        '''Verify the input against the patch. Supply each file as a local path or Base64 data and filename.'''
+        with (
+            submitted_file(data, filename, file_path) as (source, _),
+            open_patch(patch_data, patch_filename, patch_path, format, exclude_patch_formats) as patch,
+            source.open('rb') as stream,
+        ):
+            return {'result': patch.verify(cast('ROBinaryFile', stream))}
+
+    def patch_apply(
+        data: str | None = None, filename: str | None = None, file_path: str | None = None, *,
+        patch_data: str | None = None, patch_filename: str | None = None, patch_path: str | None = None,
+        format: str | None = None, exclude_patch_formats: list[str] | None = None, output_path: str | None = None,
+    ) -> dict[str, Any]:
+        '''Apply a patch. Supply each file as a local path or Base64 data and filename.
+
+        Return Base64 output up to mcp.max-cat-size, or write to a new server-local output_path.
+        '''
+        with (
+            output_file(output_path) as output,
+            submitted_file(data, filename, file_path) as (source, _),
+            open_patch(patch_data, patch_filename, patch_path, format, exclude_patch_formats) as patch,
+            source.open('rb') as stream,
+        ):
+            with output.open('w+b') as target:
+                patch.apply(cast('ROBinaryFile', stream), cast('RWBinaryFile', target))
+            return file_result(output, output_path)
+
+    def patch_writer(output_format: str) -> type[CreatablePatch]:
+        from frit.core.file.patch import CreatablePatch
+
+        cls = PATCH_REGISTRY[output_format]
+        if not issubclass(cls, CreatablePatch):
+            raise ToolError(f'{output_format} does not support patch creation')
+        return cls
+
+    def patch_create(
+        output_format: str, data: str | None = None, filename: str | None = None, file_path: str | None = None, *,
+        target_data: str | None = None, target_filename: str | None = None, target_path: str | None = None,
+        flags: dict[str, bool | int] | None = None, output_path: str | None = None,
+    ) -> dict[str, Any]:
+        '''Create a patch from an original and modified file, each submitted by path or by Base64 data and filename.
+
+        Return Base64 output or write to a new server-local output_path. flags maps generation option names to values.
+        '''
+        with (
+            submitted_file(data, filename, file_path) as (source, _),
+            submitted_file(target_data, target_filename, target_path) as (target, _),
+            source.open('rb') as original,
+            target.open('rb') as modified,
+            output_file(output_path) as output,
+        ):
+            cls = patch_writer(output_format)
+            output.write_bytes(cls.generate(cast('ROBinaryFile', original), cast('ROBinaryFile', modified), cls.check_flags(flags or {})))
+            return file_result(output, output_path)
+
+    def patch_convert(
+        output_format: str, data: str | None = None, filename: str | None = None, file_path: str | None = None, *,
+        patch_data: str | None = None, patch_filename: str | None = None, patch_path: str | None = None,
+        format: str | None = None, exclude_patch_formats: list[str] | None = None,
+        flags: dict[str, bool | int] | None = None, output_path: str | None = None,
+    ) -> dict[str, Any]:
+        '''Convert a patch using its original input file. Supply each by path or by Base64 data and filename.
+
+        Return Base64 output or write to a new server-local output_path.
+        '''
+        with (
+            submitted_file(data, filename, file_path) as (source, _),
+            open_patch(patch_data, patch_filename, patch_path, format, exclude_patch_formats) as patch,
+            source.open('rb') as stream,
+            output_file(output_path) as output,
+            patch.with_source(cast('ROBinaryFile', stream)) as attached,
+        ):
+            cls = patch_writer(output_format)
+            output.write_bytes(cls.convert(attached, cls.check_flags(flags or {})))
+            return file_result(output, output_path)
+
+    def patch_auto_list(
+        file_path: str, exclude_patch_formats: list[str] | None = None, exclude_container_formats: list[str] | None = None,
+    ) -> dict[str, Any]:
+        '''List automatically discovered patches for a local file in application order.'''
+        from frit.core.file.patch import get_autopatches
+
+        with submitted_file(None, None, file_path) as (path, _):
+            patches = get_autopatches(path, patch_exclusions(exclude_patch_formats),
+                                      skip_container_formats=container_exclusions(exclude_container_formats))
+            return {'result': list(map(str, patches))}
+
+    def patch_auto_apply(
+        file_path: str, output_path: str, exclude_patch_formats: list[str] | None = None, exclude_container_formats: list[str] | None = None,
+    ) -> dict[str, Any]:
+        '''Apply automatically discovered patches to a local file and write to a new local output_path.'''
+        from frit.core.file.patch import apply_autopatches
+
+        with output_file(output_path) as output, submitted_file(None, None, file_path) as (path, _), path.open('rb') as stream:
+            patches, result = apply_autopatches(
+                path, cast('ROBinaryFile', stream), SpooledCompressedTempFile, patch_exclusions(exclude_patch_formats),
+                skip_container_formats=container_exclusions(exclude_container_formats), limits=state.snapshot.patch_limits,
+            )
+            if not patches:
+                raise ToolError('No automatic patches could be applied')
+            with contextlib.ExitStack() as stack:
+                stack.callback(result.close)
+                for patch in patches:
+                    stack.callback(patch.close)
+                with output.open('wb') as target:
+                    copy_file_data(result, target)
+            return file_result(output, output_path)
+
+    @contextlib.contextmanager
+    def submitted_source(data: str | None, filename: str | None, file_path: str | None) -> Generator[tuple[Path, str], None, None]:
+        if file_path is not None and data is None and filename is None:
+            path = local_path(file_path)
+            if path.is_dir():
+                yield path, path.name
+                return
+        with submitted_file(data, filename, file_path) as source:
+            yield source
+
+    def container_writer(format: str, flags: dict[str, str | int | bool] | None) -> type[WritableContainer]:
+        cls = CONTAINER_REGISTRY[format]
+        if not issubclass(cls, WritableContainer):
+            raise ToolError(f'{format} is not writable')
+        cls.check_flags(flags or {})
+        return cls
+
+    def container_create(
+        output_format: str, data: str | None = None, filename: str | None = None, file_path: str | None = None, *,
+        flags: dict[str, str | int | bool] | None = None, output_path: str | None = None,
+    ) -> dict[str, Any]:
+        '''Create a container from a Base64 file submission or a local file or directory.
+
+        Provide filename with data. Return Base64 or write to a new local output_path.
+        flags maps creation option names to values.
+        '''
+        cls = container_writer(output_format, flags)
+        with submitted_source(data, filename, file_path) as (source, _), output_file(output_path) as output:
+            cls.create(source, output, flags or {})
+            return file_result(output, output_path)
+
+    def container_convert(
+        output_format: str, data: str | None = None, filename: str | None = None, file_path: str | None = None, *,
+        format: str | None = None, exclude_container_formats: list[str] | None = None,
+        flags: dict[str, str | int | bool] | None = None, output_path: str | None = None,
+    ) -> dict[str, Any]:
+        '''Convert a container submitted by local path or Base64 data and filename. Return Base64 or write output_path.'''
+        cls = container_writer(output_format, flags)
+        with submitted_file(data, filename, file_path) as (source, name), output_file(output_path) as output:
+            container = _worker._load_container(source, name, format, container_exclusions(exclude_container_formats))
+            container.convert(cls, output, flags or {})
+            return file_result(output, output_path)
+
+    @contextlib.contextmanager
+    def open_container(
+        data: str | None, filename: str | None, file_path: str | None, format: str | None,
+        exclude_container_formats: list[str] | None,
+    ) -> Generator[_worker.ContainerDirectory, None, None]:
+        with submitted_file(data, filename, file_path) as (source, name):
+            container = _worker._load_container(source, name, format, container_exclusions(exclude_container_formats))
+            yield _worker.container_root(container)
+
+    def container_ls(
+        data: str | None = None, filename: str | None = None, file_path: str | None = None, *,
+        path: str = '/', format: str | None = None, exclude_container_formats: list[str] | None = None,
+    ) -> dict[str, Any]:
+        '''List entries at a POSIX path inside a container, submitted by local path or Base64 data and filename.'''
+        with open_container(data, filename, file_path, format, exclude_container_formats) as root:
+            name, entry = _worker.resolve_container_entry(root, path)
+            entries = sorted(entry.items()) if isinstance(entry, dict) else [(name, entry)]
+            return {'result': [{'name': key, 'type': 'directory' if isinstance(value, dict) else 'file'} for key, value in entries]}
+
+    def container_stat(
+        data: str | None = None, filename: str | None = None, file_path: str | None = None, *,
+        path: str = '/', format: str | None = None, exclude_container_formats: list[str] | None = None,
+    ) -> dict[str, Any]:
+        '''Report the type and uncompressed size of an entry in a locally submitted or Base64-encoded container.'''
+        with open_container(data, filename, file_path, format, exclude_container_formats) as root:
+            name, entry = _worker.resolve_container_entry(root, path)
+            return {'result': {'name': name, 'type': 'directory' if isinstance(entry, dict) else 'file',
+                               'size': None if isinstance(entry, dict) else entry.size()}}
+
+    def container_cat(
+        data: str | None = None, filename: str | None = None, file_path: str | None = None, *,
+        path: str, format: str | None = None, exclude_container_formats: list[str] | None = None,
+        offset: int = 0, length: int | None = None,
+    ) -> dict[str, Any]:
+        '''Read a file inside a container as Base64. Submit a local path or Base64 data and filename.
+
+        offset and length select a byte range. Binary output is capped by mcp.max-cat-size.
+        '''
+        if offset < 0 or (length is not None and length < 0):
+            raise ToolError('offset and length must be nonnegative')
+        with open_container(data, filename, file_path, format, exclude_container_formats) as root:
+            _, entry = _worker.resolve_container_entry(root, path)
+            if isinstance(entry, dict):
+                raise IsADirectoryError(path)
+            limit = state.snapshot.max_cat_size
+            count = length if limit is None else min(length if length is not None else limit + 1, limit + 1)
+            with entry.opener() as stream:
+                remaining = offset
+                while remaining and (chunk := stream.read(min(remaining, 1024 * 1024))):
+                    remaining -= len(chunk)
+                return binary_result(stream.read() if count is None else stream.read(count))
+
+    def copy_name(name: str) -> str:
+        if name in ('', '.', '..') or Path(name).name != name or '\0' in name or (os.name == 'nt' and ntpath.isreserved(name)):
+            raise ToolError(f'Unsafe entry name: {name!r}')
+        return name
+
+    def copy_destination(destination: str, name: str) -> Path:
+        target = local_path(destination)
+        if target.is_symlink() or target.is_junction():
+            raise ToolError(f'Output is a link: {target}')
+        return target / copy_name(name) if target.is_dir() and name != '/' else target
+
+    def copy_tree(target: Path, tree: _worker.ContainerEntry) -> None:
+        plan: dict[Path, _worker.ContainerEntry] = {}
+
+        def visit(target: Path, tree: _worker.ContainerEntry) -> None:
+            if target.is_symlink() or target.is_junction() or target in plan:
+                raise ToolError(f'Unsafe output path: {target}')
+            if target.exists() and (not isinstance(tree, dict) or not target.is_dir()):
+                raise FileExistsError(f'Output already exists: {target}')
+            plan[target] = tree
+            if isinstance(tree, dict):
+                for name, child in tree.items():
+                    visit(target / copy_name(name), child)
+
+        visit(target, tree)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        for path, entry in plan.items():
+            if isinstance(entry, dict):
+                path.mkdir(exist_ok=True)
+            else:
+                with output_file(str(path)) as temporary, entry.opener() as source, temporary.open('wb') as output:
+                    copy_file_data(source, output)
+
+    def container_cp(
+        data: str | None = None, filename: str | None = None, file_path: str | None = None, *,
+        path: str, destination: str, format: str | None = None, exclude_container_formats: list[str] | None = None,
+    ) -> dict[str, Any]:
+        '''Copy a container file or directory tree to a server-local destination. Requires local file access.
+
+        Submit the container by local path or Base64 data and filename. Existing files are never overwritten.
+        '''
+        with open_container(data, filename, file_path, format, exclude_container_formats) as root:
+            name, entry = _worker.resolve_container_entry(root, path)
+            target = copy_destination(destination, name)
+            copy_tree(target, entry)
+            return {'result': {'path': str(target)}}
+
+    def rom_fs_cp(
+        data: str | None = None, filename: str | None = None, file_path: str | None = None, *,
+        path: str, destination: str, format: str | None = None, exclude_rom_formats: list[str] | None = None,
+        exclude_container_formats: list[str] | None = None,
+    ) -> dict[str, Any]:
+        '''Copy a ROM filesystem file or directory tree to a server-local destination. Requires local file access.
+
+        Submit the ROM by local path or Base64 data and filename. Symlinks are copied as text containing their targets.
+        '''
+        from io import BytesIO
+
+        from frit.core.rom.base import ROMFSDir, ROMFSFile
+        from frit.core.rom.fs.access import resolve_path, symlink_target
+
+        def tree(entry: ROMFSEntry) -> _worker.ContainerEntry:
+            if (link := symlink_target(entry)) is not None:
+                return _worker.ContainerFile(opener=lambda: BytesIO(link.encode('utf-8', 'surrogateescape')))
+            if isinstance(entry, ROMFSFile):
+                return _worker.ContainerFile(opener=lambda: _worker.rom_file_reader(entry))
+            children = entry.children if isinstance(entry, ROMFSDir) else entry
+            return {name: tree(child) for name, child in children.items()}
+
+        options = rom_options(format, exclude_rom_formats, exclude_container_formats)
+        with submitted_file(data, filename, file_path) as (source, name), _worker._rom(state.roms, source, name, options) as rom:
+            entry_name, entry = resolve_path(rom, path, follow=False)
+            target = copy_destination(destination, entry_name)
+            copy_tree(target, tree(entry))
+            return {'result': {'path': str(target)}}
+
+    def rom_convert(
+        output_format: str, data: str | None = None, filename: str | None = None, file_path: str | None = None, *,
+        format: str | None = None, exclude_rom_formats: list[str] | None = None,
+        exclude_container_formats: list[str] | None = None, output_path: str | None = None,
+        patches: list[SubmittedPatch] | None = None, patch_format: str | None = None, exclude_patch_formats: list[str] | None = None,
+    ) -> dict[str, Any]:
+        '''Convert a ROM to output_format. Submit by local path or Base64 data and filename.
+
+        Each optional patch is an object with file_path or Base64 data and filename. Patches are applied in order.
+        Return Base64 or write to a new server-local output_path. Automatic patch discovery is disabled.
+        '''
+        from frit.core.types.format import CompoundFormat
+
+        cls = FORMAT_REGISTRY[output_format]
+        options = rom_options(format, exclude_rom_formats, exclude_container_formats)
+        with contextlib.ExitStack() as stack:
+            source, name = stack.enter_context(submitted_source(data, filename, file_path))
+            if patches:
+                loaded = tuple(
+                    stack.enter_context(open_patch(
+                        patch.get('data'), patch.get('filename'), patch.get('file_path'), patch_format, exclude_patch_formats,
+                    ))
+                    for patch in patches
+                )
+                rom = _worker._load_rom(source, name, options, loaded, state.snapshot.patch_limits)
+            else:
+                rom = stack.enter_context(_worker._rom(state.roms, source, name, options))
+            if isinstance(cls, CompoundFormat) or cls.META.converter is None or rom.META.id not in cls.META.converter.formats:
+                raise ToolError(f'Conversion from {rom.META.id} to {output_format} is not supported')
+            output_name = 'output' + min(cls.META.file_extensions, default='')
+            with output_file(output_path, output_name) as output:
+                if cls.convert(rom, output) is NotImplemented:
+                    raise ToolError(f'Conversion from {rom.META.id} to {output_format} is not supported')
+                return file_result(output, output_path)
+
+    def dat_cache(
+        data: str | None = None, filename: str | None = None, file_path: str | None = None, *,
+        formats: list[str] | None = None, exclude_dat_formats: list[str] | None = None,
+        exclude_container_formats: list[str] | None = None, recursive: bool = True, strict: bool = False, force: bool = False,
+    ) -> dict[str, Any]:
+        '''Populate the DAT disk cache from a local file or directory, or Base64 data and filename.
+
+        With no source, use the configured DAT path. Returns counts and parse errors.
+        '''
+        from frit.core.dat.collection import populate_cache
+        from frit.core.dat.registry import DATABASE_REGISTRY
+
+        cfg = state.snapshot.config
+        with contextlib.ExitStack() as stack:
+            if all(value is None for value in (data, filename, file_path)):
+                if cfg.dats is None:
+                    raise ToolError('No default DAT path configured')
+                path = cfg.dats
+                name = str(path)
+            else:
+                path, name = stack.enter_context(submitted_source(data, filename, file_path))
+            result = populate_cache(
+                path, dat_disk_cache(), formats=tuple(formats or ()),
+                skip_formats=_excluded(DATABASE_REGISTRY, exclude_dat_formats, cfg.exclude_formats.dat),
+                skip_container_formats=container_exclusions(exclude_container_formats), recursive=recursive,
+                strict=strict, force=force, mem_entries=cfg.cache.dat.mem_entries,
+            )
+            return {'result': {
+                'added': result.added, 'updated': result.updated, 'evicted': result.evicted, 'broken': result.broken, 'missing': result.missing,
+                'errors': [{'file': str(error.path) if data is None else name, 'error': str(error.error)} for error in result.errors],
+            }}
+
+    def db_export(
+        db_id: str, destination: str | None = None, archive_format: str | None = None, flags: dict[str, str | int | bool] | None = None,
+    ) -> dict[str, Any]:
+        '''Export a managed database's source DATs to a local directory or archive.
+
+        Set archive_format to create an archive. Omit destination to return a Base64 archive.
+        '''
+        from frit.core.dat.plugin import copy_sources
+
+        plugin = _database(db_id)
+        if not plugin.DB_INFO.exportable:
+            raise ToolError(f'{db_id} does not support exporting source files')
+        path = None if destination is None else local_path(destination)
+        if archive_format is None:
+            if path is None or flags:
+                raise ToolError('Specify destination for directory export or archive_format for archive export')
+            if path.is_dir():
+                path /= db_id
+            return {'result': {'database': db_id, 'path': str(path), 'files': plugin.export(path)}}
+        cls = container_writer(archive_format, flags)
+        if not issubclass(cls, Archive):
+            raise ToolError(f'{archive_format} is not an archive format')
+        if path is not None and path.is_dir():
+            suffix = min(cls.META.file_extensions, key=lambda ext: (len(ext), ext), default='')
+            destination = str(path / (db_id + suffix))
+        with plugin.export_sources() as sources, TemporaryDirectory(prefix='.frit-') as directory, output_file(destination) as output:
+            source = Path(directory) / db_id
+            count = copy_sources(sources, source, link=True)
+            cls.create(source, output, flags or {})
+            if destination is None:
+                return file_result(output, None)
+            return {'result': {'database': db_id, 'path': destination, 'files': count}}
+
+    def plugins() -> dict[str, Any]:
+        '''List plugin modules and versions, including disabled ones, and the status of required settings.'''
+        from ._configuration import plugin_report
+
+        return {'result': plugin_report(state.snapshot.config)}
+
+    def config_check(file_path: str | None = None, data: str | None = None, filename: str | None = None) -> dict[str, Any]:
+        '''Validate the active configuration and plugin options, or check a submitted configuration file.
+
+        Supply a server-local file_path or Base64 data and its filename. Omit all three to check the active settings.
+        '''
+        from frit.config import ConfigError, load_config_file
+
+        from ._configuration import plugin_problems
+
+        try:
+            if all(value is None for value in (file_path, data, filename)):
+                cfg = state.snapshot.config
+            else:
+                with submitted_file(data, filename, file_path) as (path, name):
+                    cfg = load_config_file(path)
+        except ConfigError:
+            return {'result': {'valid': False, 'errors': [f'Could not parse or validate {name}'], 'warnings': []}}
+        errors, warnings = plugin_problems(cfg)
+        return {'result': {'valid': not errors, 'errors': errors, 'warnings': warnings}}
+
+    def config_dump(format: Literal['json', 'toml', 'yaml'] = 'json') -> dict[str, Any]:
+        '''Return effective configuration text as JSON, TOML or YAML. Configured plugin option values are omitted.'''
+        from ._configuration import serialize_config
+
+        cfg = state.snapshot.config.model_dump(mode='json', exclude_none=True, by_alias=True)
+        for module, settings in cfg['plugins'].items():
+            if isinstance(settings, dict):
+                cfg['plugins'][module] = {name: True if isinstance(value, dict) else value for name, value in settings.items()}
+        return {'result': serialize_config(cfg, format)}
+
+    def scan_report(
+        directory: str, describe: Callable[[ROM], dict[str, Any]], report_format: Literal['json', 'yaml', 'csv'], output_path: str | None,
+        *, min_match: str = 'POSSIBLE_MATCH', additional_rows: Callable[[], list[dict[str, Any]]] | None = None,
+    ) -> dict[str, Any]:
+        import csv
+        import json
+
+        from io import StringIO
+
+        from frit.core.file.node import Directory, DirectoryBase, get_node
+        from frit.core.types.format import FormatMatch
+
+        from ._configuration import serialize_config
+
+        root = local_path(directory)
+        if not root.is_dir():
+            raise ToolError(f'Not a directory: {root}')
+        minimum = FormatMatch[min_match.upper()]
+        rows = []
+        errors = []
+        ignored = 0
+        _, skip_rom, skip_container = rom_options(None, None, None)
+        archive_skip = tuple(key for key, value in FORMAT_REGISTRY.formats.items() if not value.META.multi_file)
+        pending = [root]
+        seen = set()
+
+        while pending:
+            path = pending.pop()
+            relative = path.relative_to(root).as_posix()
+            try:
+                node = get_node(path, skip_container_formats=skip_container)
+                threshold = max(minimum, FormatMatch.POSSIBLE_MATCH) if isinstance(node, DirectoryBase) else minimum
+                excluded = (*skip_rom, *archive_skip) if isinstance(node, Archive) else skip_rom
+                detected = FORMAT_REGISTRY.detect_format(
+                    path, return_all=True, skip_formats=excluded, skip_container_formats=skip_container, autopatch=False,
+                )
+                candidates = [(cls, score) for cls, score in detected if score >= threshold and score is not FormatMatch.UNDETECTABLE]
+                nonfallback = [(cls, score) for cls, score in candidates if not cls.META.fallback]
+                if candidates:
+                    cls, score = min(
+                        nonfallback or candidates, key=lambda x: (-x[1], FORMAT_REGISTRY.priority(x[0]), x[0].META.id),
+                    )
+                    options = (cls.META.id, skip_rom, skip_container)
+                    with _worker._rom(state.roms, path, path.name, options) as rom:
+                        row = describe(rom)
+                    if row:
+                        rows.append({**row, 'path': relative, 'format': cls.META.id, 'format_match': score.name})
+                    else:
+                        ignored += 1
+                elif isinstance(node, Directory):
+                    info = path.stat()
+                    key = (info.st_dev, info.st_ino)
+                    if key not in seen:
+                        seen.add(key)
+                        pending.extend(sorted((item for item in path.iterdir() if item.is_file() or item.is_dir()), reverse=True))
+                elif isinstance(node, DirectoryBase):
+                    pending.extend(sorted((child.path for child in node.children), reverse=True))
+                else:
+                    ignored += 1
+            except (ToolError, FRITException, OSError, ValueError) as error:
+                errors.append({'path': relative, 'error': str(error)})
+
+        if additional_rows is not None:
+            rows.extend(additional_rows())
+        if report_format == 'csv':
+            buffer = StringIO(newline='')
+            fields = ['path', *sorted({key for row in rows for key in row if key != 'path'})]
+            writer = csv.DictWriter(buffer, fieldnames=fields)
+            writer.writeheader()
+            for row in rows:
+                writer.writerow({key: json.dumps(value) if isinstance(value, (dict, list)) else value for key, value in row.items()})
+            report = buffer.getvalue()
+        else:
+            report = serialize_config({'rows': rows}, report_format)
+        result: dict[str, Any] = {'reported': len(rows), 'ignored': ignored, 'errors': errors}
+        if output_path is None:
+            result['report'] = report
+        else:
+            with output_file(output_path) as output:
+                output.write_text(report, encoding='utf-8', newline='')
+            result['path'] = output_path
+        return {'result': result}
+
+    def rom_report(
+        directory: str, min_match: str = 'POSSIBLE_MATCH', hashes: list[str] | None = None,
+        report_format: Literal['json', 'yaml', 'csv'] = 'json', output_path: str | None = None,
+    ) -> dict[str, Any]:
+        '''Scan a local directory for ROMs and report their format, metadata, and hashes.
+
+        Return report text as JSON, YAML, or CSV, or write it to a new local output_path.
+        '''
+        configured = state.snapshot.default_hashes
+        selected = configured if hashes is None else apply_hash_selection(hashes, configured)
+
+        def describe(rom: ROM) -> dict[str, Any]:
+            return {'rom': rom.serializable_info_with_hashes(selected)}
+
+        return scan_report(directory, describe, report_format, output_path, min_match=min_match)
+
+    def dat_report(
+        directory: str, dat_data: str | None = None, dat_filename: str | None = None, dat_path: str | None = None,
+        db_ids: list[str] | None = None, min_match: str = 'IDENTIFIER',
+        report_format: Literal['json', 'yaml', 'csv'] = 'json', output_path: str | None = None, *,
+        dat_formats: list[str] | None = None, exclude_dat_formats: list[str] | None = None,
+        recursive: bool = True, strict: bool = False,
+    ) -> dict[str, Any]:
+        '''Scan a local directory for ROMs and match them against DATs or managed databases.
+
+        Supply DATs by path or Base64 data and filename, or use managed db_ids. With no source, use configured DATs.
+        min_match accepts NAME, IDENTIFIER, PARTIAL, DERIVED, EXACT, or MISSING (include unmatched DAT entries).
+        Return report text as JSON, YAML, or CSV, or write it to a new local output_path.
+        '''
+        from frit.core.dat.collection import DatabaseCollection
+
+        cfg = state.snapshot.config
+        custom = any(value is not None for value in (dat_data, dat_filename, dat_path))
+        if db_ids and custom:
+            raise ToolError('Specify a DAT submission or db_ids')
+        include_missing = min_match.upper() == 'MISSING'
+        minimum = MatchKind.NAME if include_missing else MatchKind[min_match.upper()]
+        found: set[tuple[int, int]] = set()
+
+        def describe(rom: ROM) -> dict[str, Any]:
+            matches = collection.match(rom, minimum=minimum)
+            strongest = [match for match in matches if match.kind == matches[0].kind]
+            if include_missing:
+                found.update((id(match.database), match.index) for match in strongest)
+            return {'matches': [match.serializable_info for match in strongest]} if strongest else {}
+
+        def missing() -> list[dict[str, Any]]:
+            return [
+                {'path': '', 'kind': 'MISSING', 'database': database.name, 'entry': entry.name}
+                for database in collection for index, entry in enumerate(database) if (id(database), index) not in found
+            ]
+
+        with contextlib.ExitStack() as stack:
+            if db_ids:
+                sources = tuple(_database_collection(db_id) for db_id in dict.fromkeys(db_ids))
+                collection = DatabaseCollection(database for source in sources for database in source)
+            else:
+                path = stack.enter_context(submitted_source(dat_data, dat_filename, dat_path))[0] if custom else cfg.dats
+                if path is None:
+                    raise ToolError('No default DAT path configured')
+                collection = DatabaseCollection.scan(
+                    path, recursive=recursive, formats=tuple(dat_formats or ()), strict=strict,
+                    skip_formats=_excluded(DATABASE_REGISTRY, exclude_dat_formats, cfg.exclude_formats.dat),
+                    skip_container_formats=container_exclusions(None), mem_entries=cfg.cache.dat.mem_entries,
+                    disk_cache=None if dat_data is not None else dat_disk_cache(),
+                )
+            report = scan_report(directory, describe, report_format, output_path, additional_rows=missing if include_missing else None)
+            dat_errors = [error.serializable_info for error in collection.errors]
+            report['result']['dat_errors'] = _worker.sanitize_paths(dat_errors, dat_filename) if dat_filename is not None else dat_errors
+            return report
+
+    def lr_report(
+        directory: str, min_match: str = 'POSSIBLE_MATCH', report_format: Literal['json', 'yaml', 'csv'] = 'json',
+        output_path: str | None = None, database_path: str | None = None,
+    ) -> dict[str, Any]:
+        '''Scan a local directory and report libretro database matches as JSON, YAML, or CSV.
+
+        Optionally use a local database_path of RDB files in place of the managed libretro database.
+        '''
+        from frit.core.dat.libretro import load_database
+        from frit.core.dat.match import MatchSubject
+
+        if database_path is None:
+            collection = _database_collection('libretro')
+        else:
+            collection = load_database(
+                local_db=local_path(database_path), skip_container_formats=container_exclusions(None),
+                mem_entries=state.snapshot.config.cache.dat.mem_entries, disk_cache=dat_disk_cache(),
+            )
+
+        def describe(rom: ROM) -> dict[str, Any]:
+            subject = MatchSubject(rom)
+            return {'libretro_id': subject.identifier('libretro_crc'),
+                    'matches': [match.serializable_info for match in collection.match_subject(subject)]}
+
+        return scan_report(directory, describe, report_format, output_path, min_match=min_match)
+
+    def ra_report(
+        directory: str, min_match: str = 'POSSIBLE_MATCH', source: Literal['local', 'remote'] | None = None,
+        api_key: str | None = None, console: int | None = None,
+        report_format: Literal['json', 'yaml', 'csv'] = 'json', output_path: str | None = None,
+    ) -> dict[str, Any]:
+        '''Scan a local directory and report RetroAchievements matches as JSON, YAML, or CSV.
+
+        Select local snapshots or remote lookup with source. api_key and console are the same as in ra_lookup.
+        '''
+        from frit.core.dat.retroachievements.lookup import lookup
+
+        plugin = cast('RetroAchievementsDatabasePlugin', _database('retroachievements'))
+        key = plugin.config.api_key if api_key is None else api_key
+
+        def describe(rom: ROM) -> dict[str, Any]:
+            matches = lookup(rom, local_db=local_db, source=source, api_key=key, console=console, base_url=plugin.source_url)
+            return {'matches': [match.serializable_info for match in matches]}
+
+        with plugin.snapshot_sources() as local_db:
+            return scan_report(directory, describe, report_format, output_path, min_match=min_match)
 
     def features() -> dict[str, Any]:
         '''Report native extension availability, DAT feature status, supported hashes, and plugin configuration requirements.
@@ -1093,8 +1826,8 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
             disk_cache: tuple[Path, int] | None = None
 
             if dat_data is not None or dat_path is not None:
-                dat_file, dat_label = stack.enter_context(submitted_file(dat_data, dat_filename, dat_path))
-                dat_filename = dat_label
+                dat_file, dat_label = stack.enter_context(submitted_source(dat_data, dat_filename, dat_path))
+                dat_filename = dat_label if dat_data is not None else None
             else:
                 if cfg.dats is None:
                     raise ToolError('No DAT file specified and no default `dats` path configured')
@@ -1151,6 +1884,33 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
     tools.update({
         'db_list': db_list,
         'db_update': db_update,
+        'db_clean': db_clean,
+        'db_status': db_status,
+        'db_export': db_export,
+        'dat_cache': dat_cache,
+        'container_create': container_create,
+        'container_convert': container_convert,
+        'container_ls': container_ls,
+        'container_stat': container_stat,
+        'container_cat': container_cat,
+        'container_cp': container_cp,
+        'rom_convert': rom_convert,
+        'rom_report': rom_report,
+        'dat_report': dat_report,
+        'lr_report': lr_report,
+        'ra_report': ra_report,
+        'rom_fs_cp': rom_fs_cp,
+        'cache_stat': cache_stat,
+        'plugins': plugins,
+        'config_check': config_check,
+        'config_dump': config_dump,
+        'cache_prune': cache_prune,
+        'patch_check': patch_check,
+        'patch_apply': patch_apply,
+        'patch_create': patch_create,
+        'patch_convert': patch_convert,
+        'patch_auto_list': patch_auto_list,
+        'patch_auto_apply': patch_auto_apply,
         'dat_format_list': dat_format_list,
         'dat_format_info': dat_format_info,
         'dat_format_detect': dat_format_detect,
@@ -1166,8 +1926,13 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         @functools.wraps(fn)
         def wrapped(*args: Any, **kwargs: Any) -> dict[str, Any]:
             with state.read_lock():
+                if name in LOCAL_ONLY_TOOLS and not state.snapshot.local_files:
+                    raise ToolError(f'{name} requires mcp.local_files')
                 if state.workers == 0:
-                    return fn(*args, **kwargs)
+                    try:
+                        return fn(*args, **kwargs)
+                    except (FRITException, OSError, ValueError, KeyError, NotImplementedError) as error:
+                        raise ToolError(str(error)) from error
 
                 if dat_match_signature is not None:
                     arguments = dat_match_signature.bind(*args, **kwargs).arguments

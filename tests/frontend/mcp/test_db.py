@@ -15,6 +15,7 @@ lazy from mcp.server.mcpserver.exceptions import ToolError
 lazy from frit.config import Config, load_plugin_modules
 lazy from frit.core.dat.databases import libretro as dblibretro
 lazy from frit.core.dat.databases.libretro import LibretroDatabasePlugin
+lazy from frit.core.dat.plugin import database_plugin
 lazy from frit.frontend.mcp import _worker
 lazy from frit.frontend.mcp.tools import create_tools
 
@@ -154,3 +155,21 @@ def test_dat_match_db_ids(tools: dict[str, Callable[..., dict[str, object]]], ge
 
     with pytest.raises(ToolError, match='Unknown database'):
         tools['dat_match'](data=data, filename='game.sms', db_ids=['missing'])
+
+
+def test_db_status_export_clean(tools: dict[str, Callable[..., dict[str, object]]], tmp_path: Path) -> None:
+    '''Report managed DAT sizes, export the sources, and clean the downloaded copy.'''
+    plugin = cast('LibretroDatabasePlugin', database_plugin('libretro'))
+    plugin.fetch_path.mkdir(parents=True, exist_ok=True)
+    payload = _make_rdb('Example')
+    (plugin.fetch_path / 'Example.rdb').write_bytes(payload)
+    status = cast('dict[str, object]', tools['db_status'](db_id='libretro')['result'])
+    assert status['dat_size'] == len(payload)
+    assert status['parsed_size'] == 0
+    destination = tmp_path / 'exported'
+    assert tools['db_export'](db_id='libretro', destination=str(destination))['result'] == {
+        'database': 'libretro', 'path': str(destination), 'files': 1,
+    }
+    assert (destination / 'Example.rdb').read_bytes() == payload
+    assert tools['db_clean'](db_id='libretro', parsed=True)['result'] == {'database': 'libretro', 'parsed': True}
+    assert not (plugin.fetch_path / 'Example.rdb').exists()

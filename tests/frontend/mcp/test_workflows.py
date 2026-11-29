@@ -1,0 +1,174 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Tests for the MCP file and configuration workflows.'''
+
+from typing import TYPE_CHECKING
+lazy import base64
+lazy import json
+lazy import tomllib
+
+import pytest
+lazy import anyio
+lazy import yaml
+
+lazy from mcp.server.mcpserver import Context
+lazy from mcp.server.mcpserver.exceptions import ToolError
+lazy from mcp.types import CallToolResult
+
+lazy from frit.config import Config
+lazy from frit.frontend.mcp.server import create_server_controller
+lazy from frit.frontend.mcp.tools import create_tools
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from pathlib import Path
+    from typing import Any
+
+
+@pytest.fixture
+def workflows(tmp_path: Path) -> dict[str, Callable[..., dict[str, Any]]]:
+    return create_tools(Config.model_validate({
+        'version': 0, 'concurrency': {'workers': 0}, 'cache': {'path': str(tmp_path / 'cache')},
+    }))
+
+
+def test_patch_tools(workflows: dict[str, Callable[..., dict[str, Any]]], tmp_path: Path) -> None:
+    '''BPS creation, verification, application, conversion, and local discovery must interoperate.'''
+    original = {'data': 'YWJj', 'filename': 'game.bin'}
+    changed = {'target_data': 'YWJk', 'target_filename': 'changed.bin'}
+    bps = workflows['patch_create']('bps', **original, **changed)['result']
+    patch = {'patch_data': bps, 'patch_filename': 'game.bps'}
+    assert workflows['patch_check'](**original, **patch)['result'] is True
+    assert workflows['patch_check'](data='YWJk', filename='wrong.bin', **patch)['result'] is False
+    assert workflows['patch_apply'](**original, **patch)['result'] == 'YWJk'
+    ips = workflows['patch_convert']('ips', **original, **patch)['result']
+    assert workflows['patch_apply'](**original, patch_data=ips, patch_filename='game.ips')['result'] == 'YWJk'
+
+    source, patch_file, output = (tmp_path / name for name in ('game.bin', 'game.bps', 'patched.bin'))
+    source.write_bytes(b'abc')
+    patch_file.write_bytes(base64.b64decode(bps))
+    assert workflows['patch_auto_list'](str(source))['result'] == [str(patch_file)]
+    assert workflows['patch_auto_apply'](str(source), str(output))['result'] == {'path': str(output), 'size': 3}
+    assert output.read_bytes() == b'abd'
+    with pytest.raises(ToolError, match='Output already exists'):
+        workflows['patch_auto_apply'](str(source), str(output))
+
+
+def test_container_tools(workflows: dict[str, Callable[..., dict[str, Any]]], tmp_path: Path) -> None:
+    '''Create, convert, browse, read, and copy an archive with Base64 input.'''
+    original = {'data': 'YWJj', 'filename': 'game.bin'}
+    archive = workflows['container_create']('zip', **original)['result']
+    submitted = {'data': archive, 'filename': 'game.zip', 'format': 'zip'}
+    assert workflows['container_ls'](**submitted)['result'] == [{'name': 'game.bin', 'type': 'file'}]
+    assert workflows['container_stat'](path='game.bin', **submitted)['result'] == {'name': 'game.bin', 'type': 'file', 'size': 3}
+    assert workflows['container_cat'](path='game.bin', offset=1, length=2, **submitted)['result'] == 'YmM='
+    converted = workflows['container_convert']('zip', **submitted)['result']
+    assert workflows['container_cat'](path='game.bin', data=converted, filename='converted.zip', format='zip')['result'] == 'YWJj'
+
+    target = tmp_path / 'tree'
+    assert workflows['container_cp'](path='/', destination=str(target), **submitted)['result'] == {'path': str(target)}
+    assert (target / 'game.bin').read_bytes() == b'abc'
+    with pytest.raises(ToolError, match='Output already exists'):
+        workflows['container_cp'](path='/', destination=str(target), **submitted)
+
+
+def test_config_formats(workflows: dict[str, Callable[..., dict[str, Any]]]) -> None:
+    '''Config dump must serialize each format and the active config must validate.'''
+    for format, parse in (('json', json.loads), ('toml', tomllib.loads), ('yaml', yaml.safe_load)):
+        assert parse(workflows['config_dump'](format)['result'])['version'] == 0
+    assert workflows['config_check']()['result'] == {'valid': True, 'errors': [], 'warnings': []}
+
+
+def test_config_setup_elicits_then_writes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The registered MCP tool must ask for input, preserve omitted keys, and write only accepted changes.'''
+    from types import SimpleNamespace
+
+    path = tmp_path / 'config.json'
+    path.write_text('{"version": 0, "concurrency": {"workers": 0}}')
+    controller = create_server_controller(config_file=path)
+    action = 'decline'
+    proposed = '{"mcp": {"local-files": false}}'
+
+    async def elicit(ctx: Context[Any, Any], message: str, schema: type[Any]) -> Any:
+        assert 'configuration changes' in message
+        data = schema(changes=proposed) if action == 'accept' else None
+        return SimpleNamespace(action=action, data=data)
+
+    monkeypatch.setattr(Context, 'elicit', elicit)
+
+    async def check() -> None:
+        nonlocal action, proposed
+        result = await controller.server.call_tool('config_setup', {})
+        assert isinstance(result, CallToolResult)
+        assert result.structured_content == {'result': {'status': 'decline'}}
+        assert 'mcp' not in json.loads(path.read_text())
+        action = 'accept'
+        result = await controller.server.call_tool('config_setup', {})
+        assert isinstance(result, CallToolResult)
+        assert result.structured_content == {'result': {'status': 'saved', 'path': str(path), 'warnings': []}}
+        saved = json.loads(path.read_text())
+        assert saved == {'version': 0, 'concurrency': {'workers': 0}, 'mcp': {'local-files': False}}
+        proposed = '{"unknown": true}'
+        with pytest.raises(ToolError, match='Configuration changes did not validate'):
+            await controller.server.call_tool('config_setup', {})
+        assert json.loads(path.read_text()) == saved
+
+    anyio.run(check)
+
+
+def test_rom_report_scans_archive_members(workflows: dict[str, Callable[..., dict[str, Any]]], tmp_path: Path) -> None:
+    '''Directory reports must include ROMs stored inside archives and allow a local report destination.'''
+    from zipfile import ZipFile
+
+    roms = tmp_path / 'roms'
+    roms.mkdir()
+    with ZipFile(roms / 'games.zip', 'w') as archive:
+        archive.writestr('test.nes', b'NES\x1a' + bytes((1, 1)) + bytes(10 + 24 * 1024))
+    output = tmp_path / 'report.json'
+    result = workflows['rom_report'](str(roms), hashes=[], output_path=str(output))['result']
+    assert not result['errors']
+    assert result['reported'] == 1
+    row, = json.loads(output.read_text())['rows']
+    assert row['path'] == 'games.zip/test.nes'
+
+
+def test_dat_cache_tools(workflows: dict[str, Callable[..., dict[str, Any]]], tmp_path: Path) -> None:
+    '''Cache a local DAT, inspect the cache, and remove the stale entry after the source is deleted.'''
+    dat = tmp_path / 'test.dat'
+    dat.write_text('<?xml version="1.0"?><datafile><header><name>Test</name></header><game name="Test">'
+                   '<rom name="test.bin" size="3" crc="352441c2"/></game></datafile>')
+    assert workflows['dat_cache'](file_path=str(dat))['result']['added'] == 1
+    assert workflows['cache_stat']()['result']['dat']['entries'] == 1
+    dat.unlink()
+    assert workflows['cache_prune']()['result']['removed'] == 1
+    assert workflows['cache_stat']()['result']['dat']['entries'] == 0
+
+
+def test_rom_convert_and_dat_report(workflows: dict[str, Callable[..., dict[str, Any]]], tmp_path: Path) -> None:
+    '''Convert an iNES ROM, then report matching and missing entries from an uploaded DAT.'''
+    from zlib import crc32
+
+    payload = bytes(24 * 1024)
+    data = b'NES\x1a' + bytes((1, 1)) + bytes(10) + payload
+    result = workflows['rom_convert'](
+        'nintendo-entertainment-system-raw', data=base64.b64encode(data).decode('ascii'), filename='test.nes', format='ines',
+    )
+    assert base64.b64decode(result['result']) == payload
+
+    roms = tmp_path / 'roms'
+    roms.mkdir()
+    (roms / 'test.nes').write_bytes(data)
+    dat = (
+        '<?xml version="1.0"?><datafile><header><name>Test</name></header>'
+        f'<game name="Test"><rom name="test.nes" size="{len(data)}" crc="{crc32(data):08x}"/></game>'
+        '<game name="Missing"><rom name="missing.nes" size="3" crc="352441c2"/></game></datafile>'
+    )
+    report = workflows['dat_report'](
+        str(roms), dat_data=base64.b64encode(dat.encode()).decode('ascii'), dat_filename='test.dat', min_match='MISSING',
+    )['result']
+    assert report['errors'] == report['dat_errors'] == []
+    matched, missing = json.loads(report['report'])['rows']
+    assert matched['path'] == 'test.nes'
+    assert matched['matches'][0]['entry'] == 'Test'
+    assert missing == {'path': '', 'kind': 'MISSING', 'database': 'Test', 'entry': 'Missing'}

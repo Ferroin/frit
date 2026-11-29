@@ -15,11 +15,24 @@ lazy from weakref import WeakSet
 lazy import anyio
 lazy import watchfiles
 
-lazy from frit.config import CONFIG_FILE_NAMES, Config, ConfigError, MCPConfig, config_dir, load_config, load_plugin_modules, reload_plugin_modules
+lazy from frit.config import (
+    CONFIG_FILE_NAMES,
+    Config,
+    ConfigError,
+    MCPConfig,
+    config_dir,
+    find_config_file,
+    load_config,
+    load_plugin_modules,
+    reload_plugin_modules,
+)
+lazy from frit.config.model import ConfigChanges
 lazy from frit.core.version import VERSION
 lazy from mcp.server import MCPServer
+lazy from mcp.server.mcpserver import Context
+lazy from mcp.server.mcpserver.exceptions import ToolError
 
-lazy from .tools import ToolState, create_tools
+lazy from .tools import LOCAL_ONLY_TOOLS, ToolState, create_tools
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -32,6 +45,11 @@ if TYPE_CHECKING:
 
 _LOGGER: Final = logging.getLogger(__name__)
 _NON_RELOADABLE_MCP_FIELDS: Final = ('transport', 'host', 'port')
+
+
+def _disabled_tools(config: MCPConfig) -> frozenset[str]:
+    disabled = frozenset(config.disabled_tools)
+    return disabled if config.local_files else disabled | LOCAL_ONLY_TOOLS
 
 
 class _SessionTracker:
@@ -126,7 +144,7 @@ class MCPServerController:
         server: MCPServer,
         config: Config,
         tool_state: ToolState,
-        tools: dict[str, Callable[..., dict[str, Any]]],
+        tools: dict[str, Callable[..., dict[str, Any] | Awaitable[dict[str, Any]]]],
         sessions: _SessionTracker,
         *,
         config_file: Path | None = None,
@@ -184,8 +202,8 @@ class MCPServerController:
                 if getattr(old_mcp, field) != getattr(new_mcp, field):
                     _LOGGER.warning(f'Configuration option mcp.{field} changed; a restart is required for this change to take effect')
 
-            old_disabled = frozenset(old_mcp.disabled_tools)
-            new_disabled = frozenset(new_mcp.disabled_tools)
+            old_disabled = _disabled_tools(old_mcp)
+            new_disabled = _disabled_tools(new_mcp)
 
             for name in new_disabled - old_disabled:
                 if name in self.__tools:
@@ -200,7 +218,7 @@ class MCPServerController:
 
             self.__config = new_config
 
-            if old_disabled != new_disabled:
+            if (old_disabled ^ new_disabled).intersection(self.__tools):
                 for session in list(self.__sessions.sessions):
                     try:
                         await session.send_tool_list_changed()
@@ -310,8 +328,37 @@ def create_server_controller(
     tool_state = ToolState(resolved_config)
     # The configured DATs are cached in the background, and dat_match calls using them wait for it to finish.
     tool_state.start_caching_dats()
-    tools = create_tools(resolved_config, state=tool_state)
-    disabled = frozenset(resolved_config.mcp.disabled_tools) if resolved_config.mcp is not None else frozenset()
+    async def config_setup(ctx: Context[Any, Any]) -> dict[str, Any]:
+        '''Interactively update the server configuration file. Requires client support for MCP form elicitation.
+
+        Submit configuration changes as a JSON object. Omitted settings are preserved. The configuration is validated
+        before the server saves it. Do not enter passwords or API keys in the form.
+        '''
+        from ._configuration import update_config
+
+        def save(changes: str) -> dict[str, Any]:
+            with tool_state.read_lock():
+                if not tool_state.snapshot.local_files:
+                    raise ToolError('config_setup requires mcp.local_files')
+                path = config_file or find_config_file() or (config_dir() / 'config.json')
+                try:
+                    warnings = update_config(path, changes)
+                except (ConfigError, OSError, ValueError) as error:
+                    raise ToolError(str(error)) from error
+                return {'result': {'status': 'saved', 'path': str(path), 'warnings': warnings}}
+
+        with tool_state.read_lock():
+            if not tool_state.snapshot.local_files:
+                raise ToolError('config_setup requires mcp.local_files')
+        response = await ctx.elicit('Enter a JSON object of FRIT configuration changes to save.', ConfigChanges)
+        if response.action != 'accept' or response.data is None:
+            return {'result': {'status': response.action}}
+        return await anyio.to_thread.run_sync(save, response.data.changes)
+
+    tools: dict[str, Callable[..., dict[str, Any] | Awaitable[dict[str, Any]]]] = {
+        **create_tools(resolved_config, state=tool_state), 'config_setup': config_setup,
+    }
+    disabled = _disabled_tools(resolved_config.mcp or MCPConfig())
 
     for name, tool_func in tools.items():
         if name not in disabled:

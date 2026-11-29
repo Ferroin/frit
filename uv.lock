@@ -658,8 +658,10 @@ dependencies = [
     { name = "frit-config" },
     { name = "frit-core" },
     { name = "mcp" },
+    { name = "pyyaml" },
     { name = "rich-click" },
     { name = "starlette" },
+    { name = "tomli-w" },
     { name = "uvicorn" },
     { name = "watchfiles" },
 ]
@@ -675,8 +677,10 @@ requires-dist = [
     { name = "frit-core", editable = "packages/frit-core" },
     { name = "frit-core", extras = ["remote"], marker = "extra == 'remote'", editable = "packages/frit-core" },
     { name = "mcp", specifier = ">=1.0.0" },
+    { name = "pyyaml", specifier = "~=6.0.3" },
     { name = "rich-click", specifier = "~=1.9.9" },
     { name = "starlette" },
+    { name = "tomli-w", specifier = "~=1.2.0" },
     { name = "uvicorn" },
     { name = "watchfiles" },
 ]
