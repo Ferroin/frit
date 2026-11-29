@@ -1872,7 +1872,9 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         nointro, and tosec, give one shell glob matched against DAT filenames, such as ["Nintendo - Game Boy*.dat"].
         For redump, give Redump system codes, such as ["PSX", "PS2"], to download only those systems, and at most one
         shell glob matched against DAT filenames; values containing *, ?, or [ are globs. For mame, give one MAME glob
-        matched against short machine names, such as ["pacman*"]. Other databases reject match. Fetching can take a long time, especially for
+        matched against short machine names, such as ["pacman*"]. For retroachievements, give the IDs of the consoles whose
+        games are fetched, each value a comma-separated list of IDs or inclusive X-Y ranges, such as ["4,10-12"]. Other
+        databases reject match. Fetching can take a long time, especially for
         retroachievements, which requires the api_key option of its plugin. Returns whether the parsed data was
         updated, how many databases it holds, and the files that could not be parsed.
         '''

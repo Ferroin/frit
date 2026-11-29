@@ -377,6 +377,9 @@ there are none by default. It also accepts these options:
   are requested at once. They are pipelined over one connection when the server supports HTTP/2 or later.
 - `requests_per_second`: the largest number of API requests started per second while fetching the database. A number
   greater than 0 and at most 64; defaults to `4`.
+- `consoles`: a list of the IDs of the RetroAchievements consoles whose games are fetched, such as `[4, 10, 11]`, or
+  `null` for every console. Defaults to `null`. The CLI `db update --match` option and the MCP `db_update` `match`
+  argument override it for one update.
 
 Live lookups and fetches log an INFO message each time the API responds with HTTP 429 (Too Many Requests).
 

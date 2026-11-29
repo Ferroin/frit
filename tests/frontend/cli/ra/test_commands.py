@@ -146,6 +146,30 @@ def test_offline(ra_config: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert json.loads(result.stdout) == {'database': 'retroachievements', 'updated': True, 'databases': 1, 'errors': []}
 
 
+def test_offline_consoles(ra_config: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''--match MUST select the consoles that are fetched.'''
+    _write_config(ra_config, api_key=_CONFIGURED_KEY)
+    selected: list[list[int] | None] = []
+
+    def prepare(remote: object, root: Path, /, *, consoles: list[int] | None, **kwargs: object) -> tuple[()]:
+        selected.append(consoles)
+        _snapshot(root, Game(id=1, title='Game', console_id=11, hashes=(GameHash(md5='0' * 32),)))
+        return ()
+
+    monkeypatch.setattr(dbra, 'prepare_dump', prepare)
+    result = CliRunner().invoke(CLI, ('-c', str(ra_config), 'db', 'update', 'retroachievements', '--match', '4, 10 - 12', '--match', '2'))
+    assert result.exit_code == 0, result.output
+    assert selected == [[2, 4, 10, 11, 12]]
+
+
+@pytest.mark.parametrize('selection', ('', '4,', 'NES', '12-10', '-4', '1-2-3', '1' * 5000))
+def test_offline_invalid_consoles(selection: str, ra_config: Path) -> None:
+    '''Invalid console selections MUST be rejected as usage errors.'''
+    result = CliRunner().invoke(CLI, ('-c', str(ra_config), 'db', 'update', 'retroachievements', '--match', selection))
+    assert result.exit_code == 2
+    assert 'Invalid value for' in result.output
+
+
 @pytest.mark.parametrize(('output_format', 'interactive', 'visible'), (
     ('human', True, True),
     ('human', False, False),

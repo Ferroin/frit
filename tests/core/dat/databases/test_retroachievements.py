@@ -62,6 +62,11 @@ def test_registered() -> None:
     {'requests_per_second': float('nan')},
     {'requests_per_second': True},
     {'requests_per_second': '1'},
+    {'consoles': []},
+    {'consoles': 4},
+    {'consoles': [True]},
+    {'consoles': [-1]},
+    {'consoles': ['4']},
 ])
 def test_config_validation(options: dict[str, object]) -> None:
     '''Invalid options MUST be rejected.'''
@@ -75,6 +80,35 @@ def test_config_defaults() -> None:
     config = RetroAchievementsDatabaseConfig(api_key=hidden, requests_per_second=2)
     assert config.requests_per_second == 2.0 and isinstance(config.requests_per_second, float)
     assert hidden not in repr(config)
+    assert RetroAchievementsDatabaseConfig(consoles=cast('tuple[int, ...]', [12, 4, 12])).consoles == (4, 12)
+
+
+@pytest.mark.parametrize(('values', 'consoles'), [
+    (('4',), (4,)),
+    (('4, 10 - 12', '11', '2'), (2, 4, 10, 11, 12)),
+    (('0-0',), (0,)),
+])
+def test_match_options(values: tuple[str, ...], consoles: tuple[int, ...]) -> None:
+    '''Match values MUST select the consoles given as comma-separated IDs and inclusive ranges.'''
+    assert RetroAchievementsDatabasePlugin.match_options(values) == {'consoles': consoles}
+
+
+@pytest.mark.parametrize(('value', 'message'), [
+    ('', 'Expected a console ID'),
+    ('4,', 'Expected a console ID'),
+    ('NES', 'Expected a console ID'),
+    ('-4', 'Expected a console ID'),
+    ('1-2-3', 'Expected a console ID'),
+    ('1' * 5000, 'Expected a console ID'),
+    ('12-10', 'at least its start'),
+    ('0-65536', 'at most 65536'),
+])
+def test_invalid_match_options(value: str, message: str) -> None:
+    '''Invalid console selections MUST be rejected.'''
+    with pytest.raises(DatabaseConfigError, match=message):
+        RetroAchievementsDatabasePlugin.match_options((value,))
+
+    assert RetroAchievementsDatabasePlugin.match_options(('0-65535',))['consoles'] == tuple(range(0x1_0000))
 
 
 def test_client_requires_key(tmp_path: Path) -> None:
@@ -139,9 +173,12 @@ def test_fetch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     plugin.fetch(progress, FetchOptions(connection_retries=3))
     plugin.fetch()
     plugin.fetch(options=RetroAchievementsFetchOptions(console_ranges=(range(1, 2),)))
+    selected = _plugin(tmp_path, api_key=_KEY, max_outstanding_requests=2, requests_per_second=1.5, consoles=(4, 2))
+    selected.fetch()
+    selected.fetch(options=RetroAchievementsFetchOptions(console_ranges=(range(1, 2),)))
 
     expected = {'root': plugin.fetch_path, 'consoles': None, 'hash_details': True, 'rate': 1.5, 'concurrency': 2}
-    assert calls == [expected, expected, {**expected, 'consoles': [1]}]
+    assert calls == [expected, expected, {**expected, 'consoles': [1]}, {**expected, 'consoles': [2, 4]}, {**expected, 'consoles': [1]}]
     assert [(step.label, step.updates, step.closed) for step in steps] == [
         ('Consoles', [(0, 2), (1, 2), (2, 2)], True),
         ('One ', [(0, None), (1, 2)], True),

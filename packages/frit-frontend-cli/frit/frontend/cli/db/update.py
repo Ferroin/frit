@@ -61,7 +61,8 @@ def _confirm_dat_o_matic_terms(url: str) -> bool:
 @progress_option()
 @click.option('--force', is_flag=True, default=False, help='Fetch every file again, and parse the files even if they did not change.')
 @click.option('--match', 'match', metavar='VALUE', multiple=True,
-              help='Select what to include; what it matches depends on the database (see below). May be repeated for redump.')
+              help='Select what to include; what it matches depends on the database (see below). May be repeated for redump and '
+                   'retroachievements.')
 @click.option('--parent-clone/--regular', default=None, help='Select Parent/Clone or Regular No-Intro DATs.')
 @click.option('--include-source-code/--exclude-source-code', default=None, help='Include or exclude No-Intro Source Code DATs.')
 @click.option('--include-unofficial/--exclude-unofficial', default=None, help='Include or exclude No-Intro Unofficial DATs.')
@@ -92,6 +93,9 @@ def update(
          downloaded, and at most one shell glob matched against DAT
          filenames; values holding `*`, `?`, or `[` are globs.
        - mame: one MAME shell glob matched against short machine names.
+       - retroachievements: the IDs of the consoles whose games are
+         fetched, as comma-separated IDs or inclusive X-Y ranges, such as
+         4,10-12.
 
        Other databases do not accept it.'''
     try:
