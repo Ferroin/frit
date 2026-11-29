@@ -10,6 +10,7 @@ lazy import struct
 import pytest
 
 lazy from frit.core.formats.snk.neocd import NeoGeoCDCCD, NeoGeoCDCHD, NeoGeoCDCUE, NeoGeoCDMDS, NeoGeoCDNRG
+lazy from frit.core.rom.base import ROMFSFile, ROMFSImage
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.core.formats.sony.conftest import Disc, build_track
 lazy from tests.core.rom.optical.chd.builder import build_v5_uncompressed, cht2
@@ -43,6 +44,11 @@ def test_disc(tmp_path: Path, suffix: str, bootable: bool) -> None:
     if bootable:
         assert fmt.file_match(path) is FormatMatch.FULL_MATCH
         rom = fmt(path)
+        fs = rom['fs0']
+        assert isinstance(fs, ROMFSImage)
+        entry = fs.children['GAME.PRG']
+        assert isinstance(entry, ROMFSFile)
+        assert entry.read() == program
         assert rom.disc_regions == {'whole_disc': (rom['track01'],)}
         assert rom.hashes['retroachievements_hash'] == expected
     else:

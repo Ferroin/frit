@@ -5,12 +5,14 @@ plugin.
 
 ## `snk_neocd` plugin
 
+Neo Geo CD disc images expose the ISO 9660 filesystem from track 1 as `fs0`.
+
 ### SNK Neo Geo CD disc image in BIN/CUE format
 
 - **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: Yes
-- **Filesystem Access**: No
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: ISO 9660 startup file
 - **File Extensions**: `.cue`
@@ -28,7 +30,7 @@ of type 1 are supported.
 - **Detect Support**: Conditional
 - **Read Support**: Conditional
 - **Write Support**: No
-- **Filesystem Access**: No
+- **Filesystem Access**: Yes
 - **Conditions**: cdrdao TOC files with FIFO inputs, compressed audio, or Mode 0 tracks are not supported.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
@@ -44,7 +46,7 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 - **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: No
-- **Filesystem Access**: No
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: ISO 9660 startup file
 - **File Extensions**: `.ccd`
@@ -61,7 +63,7 @@ data of every track.
 - **Detect Support**: Conditional
 - **Read Support**: Conditional
 - **Write Support**: No
-- **Filesystem Access**: No
+- **Filesystem Access**: Yes
 - **Conditions**: Only MDS version 1 files whose tracks are each stored in a single data file are supported; other MDS
   files are neither detected nor read.
 - **Verified Against Real Dumps**: No
@@ -80,7 +82,7 @@ file are supported.
 - **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: No
-- **Filesystem Access**: No
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.nrg`
@@ -95,7 +97,7 @@ The Nero footer and metadata are excluded from the disc data.
 - **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: Yes
-- **Filesystem Access**: No
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: Yes
 - **Detection**: ISO 9660 startup file
 - **File Extensions**: `.chd`

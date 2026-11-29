@@ -247,12 +247,14 @@ The version 1 header provides track information, title, artist, copyright, entry
 
 ## `nintendo_gamecube` plugin
 
+GameCube disc images expose the filesystem from the disc’s file table as `fs0`.
+
 ### Nintendo GameCube Game Disc image in CISO format
 
 - **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: No
-- **Filesystem Access**: No
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.ciso`
@@ -268,7 +270,7 @@ Game Disc. The disc is validated and parsed as for the ISO format.
 - **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: No
-- **Filesystem Access**: No
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
 - **File Extensions**: `.gcz`
@@ -283,7 +285,7 @@ checked as it is read. The disc is validated and parsed as for the ISO format.
 - **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: Yes
-- **Filesystem Access**: No
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
@@ -299,7 +301,7 @@ The disc header, BI2 region code, and apploader build date are parsed.
 - **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: Yes
-- **Filesystem Access**: No
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.rvz`
@@ -314,7 +316,7 @@ the ISO format.
 - **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: No
-- **Filesystem Access**: No
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
 - **File Extensions**: `.wia`

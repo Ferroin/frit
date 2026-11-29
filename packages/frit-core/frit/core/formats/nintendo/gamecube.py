@@ -19,6 +19,7 @@ lazy import hashlib
 
 lazy from pathlib import Path
 
+from ._fst import _DiscFilesystem
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat, ROMFile
 from ...rom.hash import DeferredHash
@@ -32,7 +33,7 @@ lazy from ...types.format import FormatMatch, InvalidFormat
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Sequence
-    from typing import Any, Final, Self
+    from typing import Any, ClassVar, Final, Self
 
     from ...file import FileObjectInfo
     from ...file.patch import Patch
@@ -297,6 +298,13 @@ class LibRetroGameCubeSerial(
         return self.__value
 
 
+class _GameCubeFilesystem(_DiscFilesystem):
+    '''Read-only filesystem exposed by the GameCube disc's file table.'''
+    __slots__ = ()
+
+    FORMAT: ClassVar[str] = 'GameCubeFST'
+
+
 class GameCubeDisc(
     OpticalROM,
     meta=_OpticalROMMeta,
@@ -327,6 +335,15 @@ class GameCubeDisc(
         self._parts['raw'] = ROMFile(file=opened.unpatched_file, name=path.name)
         self._parts['data'] = ROMFile(file=self.__file, name='ROM data')
         self._parts['track01'] = ROMFile(file=self.__file, name='Track 01')
+
+        try:
+            self._parts['fs0'] = _GameCubeFilesystem(
+                self.__file, cast(int, self.header['fst_offset']), cast(int, self.header['fst_size']),
+                file_shift=0, encoding='shift_jis',
+            )
+        except (OSError, ValueError):
+            # A missing or unreadable FST does not prevent reading the other disc parts.
+            pass
 
     @classmethod
     def _load(cls: type[GameCubeDisc], file: FileObjectInfo) -> ROBinary:

@@ -34,6 +34,7 @@ lazy from frit.core.formats.nintendo.gamecube import (
     parse_header,
 )
 lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from frit.core.rom.base import ROMFSDir, ROMFSFile, ROMFSImage
 lazy from frit.core.rom.optical.base import OpticalMedia
 lazy from frit.core.rom.optical.gcwii import GAMECUBE_DISC_SIZE
 lazy from frit.core.rom.optical.rvz import RVZCompression, RVZDiscType
@@ -82,6 +83,9 @@ def build_image(
     offsets[7], sizes[7] = segments[1]
     # DOL header: file offsets, load addresses, and sizes of the 7 text and 11 data segments.
     data[DOL_OFFSET:DOL_OFFSET + 0xd8] = struct.pack('>54L', *offsets, *([0x8000_3100] * 18), *sizes)
+    # Root and nested directory entries end at the exclusive subtree index.
+    fst = struct.pack('>9I', 0x01000000, 0, 3, 0x01000000, 0, 3, 5, 0xe001, 3) + b'data\0file.bin\0'
+    data[0xc000:0xc040] = fst.ljust(0x40, b'\0')
     return bytes(data)
 
 
@@ -99,12 +103,24 @@ def image(tmp_path: Path) -> Path:
     return path
 
 
+def _check_filesystem(rom: ROM) -> None:
+    fs = rom['fs0']
+    assert isinstance(fs, ROMFSImage)
+    assert list(fs.children) == ['data']
+    directory = fs.children['data']
+    assert isinstance(directory, ROMFSDir)
+    entry = directory.children['file.bin']
+    assert isinstance(entry, ROMFSFile)
+    assert entry.read() == b'\x01\x02\x03'
+
+
 def test_parse(image: Path) -> None:
     data = image.read_bytes()
 
     assert GameCubeISO.file_match(image) is FormatMatch.FULL_MATCH
 
     rom = GameCubeISO(image)
+    _check_filesystem(rom)
     assert rom.serial == 'GTSE'
     assert rom.game_id == 'GTSE01'
     assert rom.region is GameCubeRegion.NTSC_U
@@ -126,7 +142,7 @@ def test_parse(image: Path) -> None:
         'region_code': 1,
         'apploader_date': '2003/01/01',
     }
-    assert sorted(rom) == ['data', 'raw', 'track01']
+    assert sorted(rom) == ['data', 'fs0', 'raw', 'track01']
     assert rom['data'].read() == rom['raw'].read() == rom['track01'].read() == data
     assert rom.disc_regions == {'whole_disc': (rom['track01'],)}
     assert rom.info['tracks'] == 1
@@ -134,6 +150,22 @@ def test_parse(image: Path) -> None:
     assert rom.hashes['sha1'] == hashlib.sha1(data).hexdigest()
     assert rom.hashes['retroachievements_hash'] == expected_ra_hash(data)
     assert rom.hashes['libretro_crc'] == 'DL-DOL-GTSE-USA|serial'
+
+
+@pytest.mark.parametrize(('offset', 'value'), [
+    (0x424, IMAGE_SIZE),  # FST extends past the image
+    (0xc000, 0),  # root entry is a file
+    (0xc014, 1),  # directory ends before its first child
+    (0xc018, 0xffffff),  # file name lies past the string table
+    (0xc01c, IMAGE_SIZE),  # file data lies past the image
+])
+def test_bad_filesystem(image: Path, offset: int, value: int) -> None:
+    data = bytearray(image.read_bytes())
+    struct.pack_into('>I', data, offset, value)
+    image.write_bytes(data)
+
+    assert GameCubeISO.file_match(image) is FormatMatch.FULL_MATCH
+    assert 'fs0' not in GameCubeISO(image)
 
 
 def test_ra_hash_limits_header(tmp_path: Path) -> None:
@@ -327,6 +359,7 @@ def test_gamecube_rvz_and_compound(tmp_path: Path) -> None:
     assert NINTENDO_GAMECUBE.file_match(rvz_path) is FormatMatch.FULL_MATCH
 
     rom = GameCubeRVZ(rvz_path)
+    _check_filesystem(rom)
     assert rom.game_id == 'GTSE01'
     assert rom.region is GameCubeRegion.NTSC_U
     assert rom.media is OpticalMedia.GCGD
@@ -379,6 +412,7 @@ def test_gamecube_container_formats(fmt: str, suffix: str, build: Callable[[byte
     assert FORMAT_REGISTRY[f'gc-{fmt}'] is cls
 
     rom = cast(GameCubeDisc, cls(path))
+    _check_filesystem(rom)
     assert rom.game_id == 'GTSE01'
     assert rom.media is OpticalMedia.GCGD
     assert rom.hashes['retroachievements_hash'] == expected_ra_hash(iso_data)

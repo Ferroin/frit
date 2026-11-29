@@ -18,8 +18,9 @@ lazy from ...rom.fs.iso9660 import ISO9660Image
 lazy from ...rom.optical.base import CDUserData, load_ccd, load_chd, load_cue, load_mds, load_nrg, load_toc
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
-    from typing import Final, Self
+    from collections.abc import Collection, Sequence
+    from pathlib import Path
+    from typing import Any, Final, Self
 
     from ...file import FileObjectInfo
     from ...rom.optical.base import DiscSource
@@ -33,6 +34,10 @@ _MODE1: Final = frozenset((CUETrackType.MODE1_2048, CUETrackType.MODE1_2352))
 class NeoGeoCDDisc(BootableCD, meta=_OpticalROMMeta, base=True):
     '''Base class for SNK Neo Geo CD disc images.'''
     __slots__ = ()
+
+    def __init__(self: Self, path: Path, /, *, skip_container_formats: Collection[str] = (), **kwargs: Any) -> None:
+        super().__init__(path, skip_container_formats=skip_container_formats, **kwargs)
+        self._parts['fs0'] = ISO9660Image(CDUserData(self._data_track))
 
     @classmethod
     def _identify(cls: type[NeoGeoCDDisc], tracks: Sequence[CUETrack]) -> CUETrack:

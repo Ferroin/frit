@@ -290,11 +290,11 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [NEC PC-FX disc image in Nero NRG format](./rom/nec.md#nec-pc-fx-disc-image-in-nero-nrg-format) | ✅ | ✅ | ❌ | ❌ | ❌ |
 | [Nintendo GameCube / Wii disc image in NKit format](./UNSUPPORTED.md#nintendo-gamecube--wii-disc-image-in-nkit-format) | ❌ | ❌ | ❌ | — | — |
 | [Nintendo GameCube embedded disc image in TGC format](./UNSUPPORTED.md#nintendo-gamecube-embedded-disc-image-in-tgc-format) | ❌ | ❌ | ❌ | — | — |
-| [Nintendo GameCube Game Disc image in CISO format](./rom/nintendo.md#nintendo-gamecube-game-disc-image-in-ciso-format) | ✅ | ✅ | ❌ | ❌ | ❌ |
-| [Nintendo GameCube Game Disc image in GCZ format](./rom/nintendo.md#nintendo-gamecube-game-disc-image-in-gcz-format) | ✅ | ✅ | ❌ | ❌ | ✅ |
-| [Nintendo GameCube Game Disc image in ISO format](./rom/nintendo.md#nintendo-gamecube-game-disc-image-in-iso-format) | ✅ | ✅ | ✅ | ❌ | ✅ |
-| [Nintendo GameCube Game Disc image in RVZ format](./rom/nintendo.md#nintendo-gamecube-game-disc-image-in-rvz-format) | ✅ | ✅ | ✅ | ❌ | ❌ |
-| [Nintendo GameCube Game Disc image in WIA format](./rom/nintendo.md#nintendo-gamecube-game-disc-image-in-wia-format) | ✅ | ✅ | ❌ | ❌ | ✅ |
+| [Nintendo GameCube Game Disc image in CISO format](./rom/nintendo.md#nintendo-gamecube-game-disc-image-in-ciso-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
+| [Nintendo GameCube Game Disc image in GCZ format](./rom/nintendo.md#nintendo-gamecube-game-disc-image-in-gcz-format) | ✅ | ✅ | ❌ | ✅ | ✅ |
+| [Nintendo GameCube Game Disc image in ISO format](./rom/nintendo.md#nintendo-gamecube-game-disc-image-in-iso-format) | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Nintendo GameCube Game Disc image in RVZ format](./rom/nintendo.md#nintendo-gamecube-game-disc-image-in-rvz-format) | ✅ | ✅ | ✅ | ✅ | ❌ |
+| [Nintendo GameCube Game Disc image in WIA format](./rom/nintendo.md#nintendo-gamecube-game-disc-image-in-wia-format) | ✅ | ✅ | ❌ | ✅ | ✅ |
 | [Nintendo Wii Optical Disk image in CISO format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-ciso-format) | ✅ | ⚠️ | ❌ | ⚠️ | ❌ |
 | [Nintendo Wii Optical Disk image in GCZ format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-gcz-format) | ✅ | ⚠️ | ❌ | ⚠️ | ✅ |
 | [Nintendo Wii Optical Disk image in ISO format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-iso-format) | ✅ | ⚠️ | ✅ | ⚠️ | ❌ |
@@ -345,12 +345,12 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Sega Saturn disc image in ISO format](./rom/sega.md#sega-saturn-disc-image-in-iso-format) | ✅ | ✅ | ✅ | ✅ | ❌ |
 | [Sega Saturn disc image in MDS/MDF format](./rom/sega.md#sega-saturn-disc-image-in-mdsmdf-format) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
 | [Sega Saturn disc image in Nero NRG format](./rom/sega.md#sega-saturn-disc-image-in-nero-nrg-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
-| [SNK Neo Geo CD disc image in BIN/CUE format](./rom/snk.md#snk-neo-geo-cd-disc-image-in-bincue-format) | ✅ | ✅ | ✅ | ❌ | ❌ |
-| [SNK Neo Geo CD disc image in cdrdao TOC format](./rom/snk.md#snk-neo-geo-cd-disc-image-in-cdrdao-toc-format) | ⚠️ | ⚠️ | ❌ | ❌ | ❌ |
-| [SNK Neo Geo CD disc image in CHD format](./rom/snk.md#snk-neo-geo-cd-disc-image-in-chd-format) | ✅ | ✅ | ✅ | ❌ | ✅ |
-| [SNK Neo Geo CD disc image in CloneCD format](./rom/snk.md#snk-neo-geo-cd-disc-image-in-clonecd-format) | ✅ | ✅ | ❌ | ❌ | ❌ |
-| [SNK Neo Geo CD disc image in MDS/MDF format](./rom/snk.md#snk-neo-geo-cd-disc-image-in-mdsmdf-format) | ⚠️ | ⚠️ | ❌ | ❌ | ❌ |
-| [SNK Neo Geo CD disc image in Nero NRG format](./rom/snk.md#snk-neo-geo-cd-disc-image-in-nero-nrg-format) | ✅ | ✅ | ❌ | ❌ | ❌ |
+| [SNK Neo Geo CD disc image in BIN/CUE format](./rom/snk.md#snk-neo-geo-cd-disc-image-in-bincue-format) | ✅ | ✅ | ✅ | ✅ | ❌ |
+| [SNK Neo Geo CD disc image in cdrdao TOC format](./rom/snk.md#snk-neo-geo-cd-disc-image-in-cdrdao-toc-format) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
+| [SNK Neo Geo CD disc image in CHD format](./rom/snk.md#snk-neo-geo-cd-disc-image-in-chd-format) | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [SNK Neo Geo CD disc image in CloneCD format](./rom/snk.md#snk-neo-geo-cd-disc-image-in-clonecd-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
+| [SNK Neo Geo CD disc image in MDS/MDF format](./rom/snk.md#snk-neo-geo-cd-disc-image-in-mdsmdf-format) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
+| [SNK Neo Geo CD disc image in Nero NRG format](./rom/snk.md#snk-neo-geo-cd-disc-image-in-nero-nrg-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Sony PlayStation 2 block dump in BDV2 format](./rom/sony.md#sony-playstation-2-block-dump-in-bdv2-format) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
 | [Sony PlayStation 2 disc image in BIN/CUE format](./rom/sony.md#sony-playstation-2-disc-image-in-bincue-format) | ✅ | ✅ | ✅ | ✅ | ❌ |
 | [Sony PlayStation 2 disc image in CD-style CHD format](./rom/sony.md#sony-playstation-2-disc-image-in-cd-style-chd-format) | ✅ | ✅ | ✅ | ✅ | ❌ |

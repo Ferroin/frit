@@ -11,16 +11,15 @@ from enum import IntEnum, StrEnum, unique
 from typing import TYPE_CHECKING, cast
 lazy import hashlib
 
-lazy from collections.abc import Mapping
 lazy from pathlib import Path
 
 lazy from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
+from ._fst import _DiscFilesystem
 from .wad import WiiFooter, WiiTMD, _ContentFS
 from .._platform import Platform
-from ...rom.base import CompoundROMFormat, ROMFile, ROMFSDir, ROMFSFile, ROMFSImage, ROMMedia
+from ...rom.base import CompoundROMFormat, ROMFile, ROMMedia
 from ...rom.flat import FlatROM
-from ...rom.fs._filesystem import _Children, _Directory, _Extent, _FilesystemFile, _Stream
 from ...rom.hash import DeferredHash, LibRetroCRC, RARequiresEncryptionKey
 from ...rom.optical.base import OpticalMedia, OpticalROM, _OpticalROMMeta, libretro_disc_suffix
 from ...rom.optical.convert import optical_converter
@@ -70,7 +69,6 @@ _REGION_OFFSET: Final = 0x4E000
 _DISC_HEADER_STRUCT: Final = struct.Struct('>4s2sBBBB14x4s4s64s')
 _PART_GROUP_STRUCT: Final = struct.Struct('>II')
 _PART_ENTRY_STRUCT: Final = struct.Struct('>II')
-_FST_ENTRY_STRUCT: Final = struct.Struct('>III')
 _APPLOADER_HEADER: Final = struct.Struct('>10s6xLLL4x')
 _BOOT_INFO: Final = struct.Struct('>LL24xLLLL')
 _BOOT_INFO_OFFSET: Final = 0x400
@@ -325,69 +323,16 @@ class _WiiPartitionStream:
         return bytes(out)
 
 
-class _WiiPartitionFS(_Stream, ROMFSImage):
+class _WiiPartitionFS(_DiscFilesystem):
     '''Read-only Wii partition filesystem parsed from its FST.'''
-    __slots__ = (
-        '__children',
-    )
+    __slots__ = ()
 
     FORMAT: ClassVar[str] = 'WiiFST'
 
-    def __init__(self: Self, source: ROBinary, *, name: str = '/') -> None:
-        size = source.seek(0, io.SEEK_END)
-        super().__init__(source, (_Extent(start=0, size=size),), name)
+    def __init__(self: Self, source: ROBinary) -> None:
         boot_bytes = _read_at(source, _BOOT_INFO_OFFSET, _BOOT_INFO.size)
-        _, _, _, fst_off4, fst_size4, _ = _BOOT_INFO.unpack(boot_bytes)
-        fst_off = fst_off4 << 2
-        fst_size = fst_size4 << 2
-        fst_data = _read_at(source, fst_off, fst_size)
-
-        if len(fst_data) < 12:
-            raise ValueError('Truncated Wii FST')
-
-        _, _, total_entries = _FST_ENTRY_STRUCT.unpack_from(fst_data, 0)
-        str_table_off = total_entries * 12
-
-        if total_entries == 0 or str_table_off > len(fst_data):
-            raise ValueError('Invalid Wii FST entry count')
-
-        str_table = fst_data[str_table_off:]
-
-        def _get_name(name_off: int) -> str:
-            end = str_table.find(b'\x00', name_off)
-            raw = str_table[name_off:] if end < 0 else str_table[name_off:end]
-            return raw.decode('utf-8', errors='replace')
-
-        def _build_dir(start_idx: int, end_idx: int) -> list[tuple[str, ROMFSDir | ROMFSFile]]:
-            entries: list[tuple[str, ROMFSDir | ROMFSFile]] = []
-            idx = start_idx
-
-            while idx < end_idx:
-                flags_name, val1, val2 = _FST_ENTRY_STRUCT.unpack_from(fst_data, idx * 12)
-                is_dir = bool(flags_name >> 24)
-                entry_name = _get_name(flags_name & 0xFFFFFF)
-
-                if is_dir:
-                    sub_end = min(val2, end_idx)
-                    sub_entries = _build_dir(idx + 1, sub_end)
-                    entries.append((entry_name, _Directory(self, iter(sub_entries), entry_name)))
-                    idx = max(idx + 1, sub_end)
-                else:
-                    file_off = val1 << 2
-                    entries.append((entry_name, _FilesystemFile(source, self, (_Extent(start=file_off, size=val2),), entry_name)))
-                    idx += 1
-
-            return entries
-
-        self.__children = _Children(iter(_build_dir(1, total_entries)))
-
-    @property
-    def fs_image(self: Self) -> Self:
-        return self
-
-    @property
-    def children(self: Self) -> Mapping[str, ROMFSDir | ROMFSFile]:
-        return self.__children
+        _, _, _, fst_offset, fst_size, _ = _BOOT_INFO.unpack(boot_bytes)
+        super().__init__(source, fst_offset << 2, fst_size << 2, file_shift=2, encoding='utf-8')
 
 
 def libretro_serial(game_code: str, path: Path) -> str | None:
