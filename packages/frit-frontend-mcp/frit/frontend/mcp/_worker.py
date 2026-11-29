@@ -1,41 +1,23 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''The work the tools of the frit MCP server do on submitted files.
-
-   The tools in frit.frontend.mcp.tools store submitted files and then run
-   one of the task functions of this module on them, either in a worker
-   process of a concurrent.futures.ProcessPoolExecutor or in the server
-   process itself, as selected by `concurrency.workers`. Task functions
-   take the ROMCache of the process they run in as their first argument,
-   followed by arguments that MUST be picklable, and return the result of
-   the tool or raise ToolError.
-
-   Worker processes are prepared by initialize(), and run task functions
-   through call(), which supplies the ROMCache of the worker process.'''
+'''Operations on submitted files shared by the MCP server and its worker processes.'''
 
 import contextlib
-import logging
 
-from threading import Lock
 from typing import TYPE_CHECKING, Any
 lazy import base64
 lazy import os
 
-lazy from logging.handlers import QueueHandler
 lazy from threading import RLock
 
 from frit.core.file.patch import DEFAULT_LIMITS
-lazy from frit.config import load_plugin_modules
-lazy from frit.core.file import set_change_check_interval
 lazy from frit.core.file.container import REGISTRY as CONTAINER_REGISTRY
 lazy from frit.core.file.patch import REGISTRY as PATCH_REGISTRY, UnreadablePatch, load_patch
 lazy from frit.core.formats._playlist import PlaylistROM
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.base import ROMFSFile
 lazy from frit.core.rom.fs.access import list_entries, resolve_path, stat_entry
-lazy from frit.core.rom.hash import set_verify_recorded_hashes
-lazy from frit.core.threads import set_max_threads
 lazy from frit.core.types.cache import Cache, KeyedLock
 lazy from frit.core.types.exceptions import FRITException
 lazy from frit.core.util import path_dependencies_unchanged, record_path_dependency, track_path_dependencies
@@ -46,11 +28,9 @@ lazy from .submissions import safe_filename
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
-    from multiprocessing.queues import Queue
     from pathlib import Path
     from typing import Final, Literal, Self
 
-    from frit.config import Config
     from frit.core.file.node import Container
     from frit.core.file.patch import Patch, PatchLimits
     from frit.core.rom.base import ROM, _CompoundROMMeta
@@ -126,48 +106,6 @@ class ROMCache:
             finally:
                 # Data read on demand, such as other files of the ROM, is only looked up while the ROM is used.
                 cached.dependencies |= used
-
-
-_ROMS: ROMCache | None = None
-_ROMS_LOCK: Final = Lock()
-
-
-def initialize(config: Config, log_queue: Queue[logging.LogRecord] | None, log_level: int, rom_cache_size: int) -> None:
-    '''Prepare a worker process to run task functions for a server using `config`.
-
-       Log records of at least `log_level` are sent to `log_queue`, so that
-       the server process can handle them, the plugin modules selected by
-       the configuration are loaded, and `concurrency.readers` is applied.
-       Up to `rom_cache_size` loaded ROMs are kept.'''
-    global _ROMS
-
-    root = logging.getLogger()
-
-    for handler in tuple(root.handlers):
-        root.removeHandler(handler)
-
-    if log_queue is not None:
-        root.addHandler(QueueHandler(log_queue))
-
-    root.setLevel(log_level)
-    load_plugin_modules(config)
-    set_max_threads(config.concurrency.reader_threads)
-    set_change_check_interval(config.cache.file_check_seconds)
-    set_verify_recorded_hashes(config.verify_container_hashes)
-
-    with _ROMS_LOCK:
-        _ROMS = ROMCache(rom_cache_size)
-
-
-def call[R](function: Callable[..., R], /, *args: Any) -> R:
-    '''Run a task function in a worker process prepared by initialize(), with the ROMCache of the process.'''
-    with _ROMS_LOCK:
-        roms = _ROMS
-
-    if roms is None:
-        raise RuntimeError('The worker process was not initialized')
-
-    return function(roms, *args)
 
 
 def sanitize_paths(obj: Any, client_filename: str) -> Any:
@@ -646,14 +584,12 @@ __all__: Final = (
     'FormatKind',
     'ROMCache',
     'ROMOptions',
-    'call',
     'container_info',
     'container_verify',
     'dat_info',
     'dat_match',
     'database_match',
     'detect',
-    'initialize',
     'lr_crc',
     'patch_info',
     'ra_hash',

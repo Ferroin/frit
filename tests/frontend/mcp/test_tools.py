@@ -33,7 +33,8 @@ lazy from tests.core.file.patch.helpers import detection_only_format
 from .helpers import IN_PROCESS
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Iterable, Iterator
+    from multiprocessing.queues import Queue
     from threading import Barrier
     from typing import Self
 
@@ -905,6 +906,69 @@ class _FakeFuture:
         return False
 
 
+@pytest.fixture
+def root_logger() -> Iterator[logging.Logger]:
+    '''Restore the handlers and level of the root logger after a test.'''
+    root = logging.getLogger()
+    handlers = tuple(root.handlers)
+    level = root.level
+
+    try:
+        yield root
+    finally:
+        for handler in tuple(root.handlers):
+            root.removeHandler(handler)
+
+        for handler in handlers:
+            root.addHandler(handler)
+
+        root.setLevel(level)
+
+
+def test_initialize(monkeypatch: pytest.MonkeyPatch, root_logger: logging.Logger) -> None:
+    '''initialize() MUST load plugins, apply core settings, and install tools and log forwarding.'''
+    import multiprocessing
+
+    from logging.handlers import QueueHandler
+
+    config = Config.model_validate({'version': 0, 'concurrency': {'readers': 3}, 'cache': {'file-check-interval': 25}})
+    loaded: list[Config] = []
+    threads: list[int | None] = []
+    intervals: list[float] = []
+    monkeypatch.setattr(tools_module, 'load_plugin_modules', loaded.append)
+    monkeypatch.setattr(tools_module, 'set_max_threads', threads.append)
+    monkeypatch.setattr(tools_module, 'set_change_check_interval', intervals.append)
+    monkeypatch.setattr(tools_module, '_WORKER_TOOLS', None)
+    queue = multiprocessing.get_context().Queue()
+    root_logger.addHandler(logging.NullHandler())
+
+    tools_module._initialize_worker(config, queue, logging.WARNING)
+
+    assert loaded == [config]
+    assert threads == [3]
+    assert intervals == [0.025]
+    assert root_logger.level == logging.WARNING
+    assert [type(x) for x in root_logger.handlers] == [QueueHandler]
+    assert tools_module._call_tool('rom_format_list', (), {})['result']
+
+    logging.getLogger('frit.test').warning('forwarded')
+    logging.getLogger('frit.test').info('dropped')
+    assert queue.get(timeout=5).getMessage() == 'forwarded'
+    logging.getLogger('frit.test').warning('last')
+    assert queue.get(timeout=5).getMessage() == 'last'
+
+    queue.close()
+    queue.join_thread()
+
+
+def test_call_uninitialized(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''call() MUST refuse to run tools in a process that was not initialized.'''
+    monkeypatch.setattr(tools_module, '_WORKER_TOOLS', None)
+
+    with pytest.raises(RuntimeError, match='not initialized'):
+        tools_module._call_tool('features', (), {})
+
+
 class _FakeExecutor:
     '''Stands in for ProcessPoolExecutor, running work in the test process and recording how it is used.'''
     __slots__ = ('barrier', 'broken', 'kwargs', 'shutdowns')
@@ -940,7 +1004,8 @@ def fake_pool(monkeypatch: pytest.MonkeyPatch) -> list[_FakeExecutor]:
     created: list[_FakeExecutor] = []
     monkeypatch.setattr(_FakeExecutor, 'created', created)
     monkeypatch.setattr(tools_module, 'ProcessPoolExecutor', _FakeExecutor)
-    monkeypatch.setattr(worker_module, '_ROMS', worker_module.ROMCache(4))
+    config = Config(version=0, concurrency=IN_PROCESS)
+    monkeypatch.setattr(tools_module, '_WORKER_TOOLS', create_tools(config))
     return created
 
 
@@ -952,18 +1017,18 @@ def test_pool_lifecycle(fake_pool: list[_FakeExecutor]) -> None:
     state = ToolState(config)
     tools = create_tools(config, state=state)
     assert state.workers == 3
-    assert tools['rom_format_list']()['result']
     assert fake_pool == []
+    assert tools['rom_format_list']()['result']
+    assert len(fake_pool) == 1
 
     assert 'atari-lynx-lnx' in tools['rom_format_detect'](data=rom_data, filename='game.lnx')['result']
     assert tools['rom_info'](data=rom_data, filename='game.lnx')['result']['format']
     (pool,) = fake_pool
     assert pool.kwargs['max_workers'] == 3
-    assert pool.kwargs['initializer'] is worker_module.initialize
+    assert pool.kwargs['initializer'] is tools_module._initialize_worker
     initargs = pool.kwargs['initargs']
     assert initargs[0] is config
     assert initargs[2] == logging.getLogger().getEffectiveLevel()
-    assert initargs[3] == state.submissions.max_entries
 
     with state.write_lock():
         state.update(Config.model_validate({'version': 0, 'concurrency': {'workers': 1}}))
@@ -1077,6 +1142,9 @@ def test_process_pool(caplog: pytest.LogCaptureFixture) -> None:
         ):
             assert tools[name](**args) == expected[name](**args)
 
+        assert tools['patch_format_list']()['result'] == []
+        assert expected['patch_format_list']()['result']
+
         with pytest.raises(ToolError, match='Could not determine format of patch.ips'):
             tools['patch_info'](data=patch_data, filename='patch.ips')
 
@@ -1086,6 +1154,45 @@ def test_process_pool(caplog: pytest.LogCaptureFixture) -> None:
 
     remote = [r for r in caplog.records if r.getMessage().startswith('Running format autodetection') and r.process != os.getpid()]
     assert remote
+
+
+def _initialize_parallel_test_worker(
+    config: Config, log_queue: Queue[logging.LogRecord], log_level: int, barrier: Barrier,
+) -> None:
+    '''Install a tool that can only finish after a second worker starts running it.'''
+    tools_module._initialize_worker(config, log_queue, log_level)
+
+    def features() -> dict[str, int]:
+        barrier.wait(timeout=10)
+        return {'result': os.getpid()}
+
+    tools = tools_module._WORKER_TOOLS
+    assert tools is not None
+    tools['features'] = features
+
+
+def test_parallel_complete_tool_calls(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Two complete tool calls MUST be able to run at the same time in distinct worker processes.'''
+    import multiprocessing
+
+    from concurrent.futures import ThreadPoolExecutor
+    from functools import partial
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[3]))
+    barrier = multiprocessing.get_context().Barrier(2)
+    monkeypatch.setattr(tools_module, '_initialize_worker', partial(_initialize_parallel_test_worker, barrier=barrier))
+    config = Config.model_validate({'version': 0, 'concurrency': {'workers': 2}})
+    state = ToolState(config)
+    features = create_tools(config, state=state)['features']
+
+    try:
+        with ThreadPoolExecutor(max_workers=2) as threads:
+            calls = (threads.submit(features), threads.submit(features))
+            pids = {call.result(timeout=15)['result'] for call in calls}
+        assert len(pids) == 2
+        assert os.getpid() not in pids
+    finally:
+        state.close()
 
 
 def _dats(tmp_path: Path) -> Path:
@@ -1187,7 +1294,8 @@ def test_cache_dats_broken_pool(
     assert len(fake_pool) == 3
 
 
-def test_dat_match_waits_for_cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize('workers', (0, 1))
+def test_dat_match_waits_for_cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, workers: int) -> None:
     '''dat_match calls using the configured DATs MUST wait for them to be cached, and other calls MUST NOT.'''
     from threading import Event, Thread
 
@@ -1198,7 +1306,7 @@ def test_dat_match_waits_for_cache(tmp_path: Path, monkeypatch: pytest.MonkeyPat
     rom_b64 = base64.b64encode(rom_bytes).decode('ascii')
     dats = _dats(tmp_path)
     config = Config.model_validate({
-        'version': 0, 'dats': str(dats), 'cache': {'path': str(tmp_path / 'cache')}, 'concurrency': {'workers': 0},
+        'version': 0, 'dats': str(dats), 'cache': {'path': str(tmp_path / 'cache')}, 'concurrency': {'workers': workers},
     })
     release = Event()
     real = collection_module.populate_cache

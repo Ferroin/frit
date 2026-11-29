@@ -451,7 +451,7 @@ def test_reload_waits_for_inflight_tool_calls(tmp_path: Path, monkeypatch: pytes
     import frit.frontend.mcp.tools as tools_module
 
     cfg = tmp_path / 'config.yaml'
-    cfg.write_text('version: 0\n')
+    cfg.write_text('version: 0\nconcurrency:\n  workers: 0\n')
     controller = create_server_controller(config_file=cfg)
 
     events: list[str] = []

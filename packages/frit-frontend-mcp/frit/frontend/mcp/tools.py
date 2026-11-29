@@ -8,16 +8,19 @@ import logging
 
 from concurrent.futures import CancelledError, Executor, Future, ProcessPoolExecutor, ThreadPoolExecutor
 from dataclasses import dataclass
+from threading import Lock
 from typing import TYPE_CHECKING, Any, TypedDict, cast
 lazy import functools
 lazy import multiprocessing
 lazy import os
 
 lazy from concurrent.futures.process import BrokenProcessPool
-lazy from logging.handlers import QueueListener
-lazy from threading import Condition, Event, Lock, Thread
+lazy from inspect import signature
+lazy from logging.handlers import QueueHandler, QueueListener
+lazy from threading import Condition, Event, Thread
 
 from frit.config.model import MAX_CAT_SIZE
+lazy from frit.config import load_plugin_modules
 lazy from frit.config.features import feature_report
 lazy from frit.core.file import set_change_check_interval
 lazy from frit.core.file.container import REGISTRY as CONTAINER_REGISTRY
@@ -188,11 +191,10 @@ class _ForwardHandler(logging.Handler):
 class ToolState:
     '''Mutable state shared by MCP tool functions, supporting atomic live configuration updates.
 
-       Tool calls run their work on submitted files with run(), in a pool
-       of `concurrency.workers` worker processes, or on the calling thread
-       when it is 0. The pool is started when it is first needed, and
-       replaced when the configuration is updated, so that its processes
-       load the plugins and apply the settings of the new configuration.
+       Complete tool calls run in a pool of `concurrency.workers` worker
+       processes, or on the calling thread when it is 0. The pool is
+       started when first needed and replaced on configuration updates.
+       Each worker loads the configured plugins and applies the core settings.
        Log records of worker processes are handled in this process.'''
 
     __slots__ = (
@@ -200,6 +202,7 @@ class ToolState:
         '__dats_done',
         '__dats_job',
         '__listener',
+        '__in_worker',
         '__pool',
         '__pool_lock',
         '__rwlock',
@@ -208,7 +211,8 @@ class ToolState:
         'submissions',
     )
 
-    def __init__(self: Self, config: Config) -> None:
+    def __init__(self: Self, config: Config, *, in_worker: bool = False) -> None:
+        self.__in_worker = in_worker
         self.__rwlock = _RWLock()
         self.__pool_lock = Lock()
         self.__pool: ProcessPoolExecutor | None = None
@@ -230,7 +234,7 @@ class ToolState:
     @property
     def workers(self: Self) -> int:
         '''The number of worker processes tool calls run their work in, or 0 if they run it on the calling thread.'''
-        return self.__config.concurrency.worker_processes
+        return 0 if self.__in_worker else self.__config.concurrency.worker_processes
 
     def read_lock(self: Self) -> contextlib.AbstractContextManager[None]:
         '''Acquire the shared reader lock for executing an MCP tool call.'''
@@ -299,8 +303,8 @@ class ToolState:
                     self.__pool = ProcessPoolExecutor(
                         max_workers=self.workers,
                         mp_context=context,
-                        initializer=_worker.initialize,
-                        initargs=(self.__config, queue, logging.getLogger().getEffectiveLevel(), self.submissions.max_entries),
+                        initializer=_initialize_worker,
+                        initargs=(self.__config, queue, logging.getLogger().getEffectiveLevel()),
                     )
                 except BaseException:
                     self.__stop(None, (listener, queue), wait=False)
@@ -399,22 +403,47 @@ class ToolState:
 
             done.set()
 
-    def run[R](self: Self, function: Callable[..., R], /, *args: Any) -> R:
-        '''Run a task function of frit.frontend.mcp._worker with `args`, in a worker process if there are any.
-
-           Raises ToolError if a worker process stops while running it, such
-           as when it crashes, in which case all worker processes are
-           replaced.'''
-        if self.workers == 0:
-            return function(self.roms, *args)
-
+    def run_tool(self: Self, name: str, args: tuple[Any, ...], kwargs: dict[str, Any]) -> dict[str, Any]:
+        '''Dispatch one complete tool call to the process pool.'''
         pool = self.__executor()
 
         try:
-            return pool.submit(_worker.call, function, *args).result()
+            return pool.submit(_call_tool, name, args, kwargs).result()
         except BrokenProcessPool as e:
             self.__discard(pool)
             raise ToolError('A worker process stopped unexpectedly while handling the call') from e
+
+
+_WORKER_TOOLS: dict[str, Callable[..., dict[str, Any]]] | None = None
+_WORKER_TOOLS_LOCK: Final = Lock()
+
+
+def _initialize_worker(config: Config, log_queue: Queue[logging.LogRecord], log_level: int) -> None:
+    '''Set up logging, plugins, and tool state once in each worker process.'''
+    global _WORKER_TOOLS
+
+    root = logging.getLogger()
+    for handler in tuple(root.handlers):
+        root.removeHandler(handler)
+    root.addHandler(QueueHandler(log_queue))
+    root.setLevel(log_level)
+
+    load_plugin_modules(config)
+    tools = create_tools(config, state=ToolState(config, in_worker=True))
+
+    with _WORKER_TOOLS_LOCK:
+        _WORKER_TOOLS = tools
+
+
+def _call_tool(name: str, args: tuple[Any, ...], kwargs: dict[str, Any]) -> dict[str, Any]:
+    '''Run a named tool using the state created by the worker initializer.'''
+    with _WORKER_TOOLS_LOCK:
+        tools = _WORKER_TOOLS
+
+    if tools is None:
+        raise RuntimeError('The worker process was not initialized')
+
+    return tools[name](*args, **kwargs)
 
 
 def _database(db_id: str) -> DatabasePlugin[Any]:
@@ -517,7 +546,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
                 'return_all': include_all,
                 'ignore_extensions': ignore_extensions,
             }
-            return state.run(_worker.detect, 'rom', path, filename, tuple(formats or ()), kwargs)
+            return _worker.detect(state.roms, 'rom', path, filename, tuple(formats or ()), kwargs)
 
     def rom_info(
         data: str,
@@ -554,7 +583,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
             raise ToolError(str(e)) from e
 
         with state.submissions.file(data, filename) as path:
-            return state.run(_worker.rom_info, path, filename, options, skip_hashes, selected)
+            return _worker.rom_info(state.roms, path, filename, options, skip_hashes, selected)
 
     def lr_crc(
         data: str,
@@ -571,7 +600,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         options = rom_options(format, exclude_rom_formats, exclude_container_formats)
 
         with state.submissions.file(data, filename) as path:
-            return state.run(_worker.lr_crc, path, filename, options)
+            return _worker.lr_crc(state.roms, path, filename, options)
 
     def ra_hash(
         data: str,
@@ -589,7 +618,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         options = rom_options(format, exclude_rom_formats, exclude_container_formats)
 
         with state.submissions.file(data, filename) as path:
-            return state.run(_worker.ra_hash, path, filename, options)
+            return _worker.ra_hash(state.roms, path, filename, options)
 
     def rom_fs_list(
         data: str,
@@ -609,7 +638,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         options = rom_options(format, exclude_rom_formats, exclude_container_formats)
 
         with state.submissions.file(data, filename) as stored:
-            return state.run(_worker.rom_fs_list, stored, filename, options, path)
+            return _worker.rom_fs_list(state.roms, stored, filename, options, path)
 
     def rom_fs_stat(
         data: str,
@@ -629,7 +658,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         options = rom_options(format, exclude_rom_formats, exclude_container_formats)
 
         with state.submissions.file(data, filename) as stored:
-            return state.run(_worker.rom_fs_stat, stored, filename, options, path)
+            return _worker.rom_fs_stat(state.roms, stored, filename, options, path)
 
     def rom_fs_cat(
         data: str,
@@ -656,7 +685,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         options = rom_options(format, exclude_rom_formats, exclude_container_formats)
 
         with state.submissions.file(data, filename) as stored:
-            return state.run(_worker.rom_fs_cat, stored, filename, options, path, offset, length, max_cat_size)
+            return _worker.rom_fs_cat(state.roms, stored, filename, options, path, offset, length, max_cat_size)
 
     def patch_format_list(aliases: bool = False) -> dict[str, Any]:
         '''List supported patch formats.
@@ -690,7 +719,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         with state.submissions.file(data, filename) as path:
             skip_patch = _excluded(PATCH_REGISTRY, exclude_patch_formats, state.snapshot.default_exclude_patch)
             kwargs = {'skip_formats': skip_patch, 'return_all': include_all, 'ignore_extensions': ignore_extensions}
-            return state.run(_worker.detect, 'patch', path, filename, tuple(formats or ()), kwargs)
+            return _worker.detect(state.roms, 'patch', path, filename, tuple(formats or ()), kwargs)
 
     def patch_info(
         data: str,
@@ -705,7 +734,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         with state.submissions.file(data, filename) as path:
             snap = state.snapshot
             skip_patch = _excluded(PATCH_REGISTRY, exclude_patch_formats, snap.default_exclude_patch)
-            return state.run(_worker.patch_info, path, filename, format, skip_patch, snap.patch_limits)
+            return _worker.patch_info(state.roms, path, filename, format, skip_patch, snap.patch_limits)
 
     def container_format_list(aliases: bool = False) -> dict[str, Any]:
         '''List supported container formats.
@@ -739,7 +768,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         with state.submissions.file(data, filename) as path:
             skip_container = _excluded(CONTAINER_REGISTRY, exclude_container_formats, state.snapshot.default_exclude_container)
             kwargs = {'skip_formats': skip_container, 'return_all': include_all, 'ignore_extensions': ignore_extensions}
-            return state.run(_worker.detect, 'container', path, filename, tuple(formats or ()), kwargs)
+            return _worker.detect(state.roms, 'container', path, filename, tuple(formats or ()), kwargs)
 
     def container_info(
         data: str,
@@ -753,7 +782,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         '''
         with state.submissions.file(data, filename) as path:
             skip_container = _excluded(CONTAINER_REGISTRY, exclude_container_formats, state.snapshot.default_exclude_container)
-            return state.run(_worker.container_info, path, filename, format, skip_container)
+            return _worker.container_info(state.roms, path, filename, format, skip_container)
 
     def container_verify(
         data: str,
@@ -767,7 +796,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         '''
         with state.submissions.file(data, filename) as path:
             skip_container = _excluded(CONTAINER_REGISTRY, exclude_container_formats, state.snapshot.default_exclude_container)
-            return state.run(_worker.container_verify, path, filename, format, skip_container)
+            return _worker.container_verify(state.roms, path, filename, format, skip_container)
 
     def rom_verify(
         data: str,
@@ -794,7 +823,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
                 (stack.enter_context(state.submissions.file(patch['data'], patch['filename'])), patch['filename'])
                 for patch in patches or ()
             )
-            return state.run(_worker.rom_verify, path, filename, options, patch_files, patch_format, skip_patch, snap.patch_limits)
+            return _worker.rom_verify(state.roms, path, filename, options, patch_files, patch_format, skip_patch, snap.patch_limits)
 
     tools: dict[str, Callable[..., dict[str, Any]]] = {
         'features': features,
@@ -840,7 +869,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         caches = _cache_paths(_database_collection('libretro'))
 
         with state.submissions.file(data, filename) as path:
-            return state.run(_worker.database_match, path, filename, options, caches, cfg.cache.dat.mem_entries, 'libretro database')
+            return _worker.database_match(state.roms, path, filename, options, caches, cfg.cache.dat.mem_entries, 'libretro database')
 
     def ra_lookup(
         data: str,
@@ -868,9 +897,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         key = plugin.config.api_key if api_key is None else api_key
 
         with state.submissions.file(data, filename) as path, plugin.snapshot_sources() as local_db:
-            return state.run(
-                _worker.ra_lookup, path, filename, options, local_db, source, key, console, plugin.source_url,
-            )
+            return _worker.ra_lookup(state.roms, path, filename, options, local_db, source, key, console, plugin.source_url)
 
     def dat_format_list(aliases: bool = False) -> dict[str, Any]:
         '''List supported DAT formats.
@@ -910,7 +937,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
                 'return_all': include_all,
                 'ignore_extensions': ignore_extensions,
             }
-            return state.run(_worker.detect, 'dat', path, filename, tuple(formats or ()), kwargs)
+            return _worker.detect(state.roms, 'dat', path, filename, tuple(formats or ()), kwargs)
 
     def dat_info(
         data: str,
@@ -927,7 +954,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
             snap = state.snapshot
             skip_dat = _excluded(DATABASE_REGISTRY, exclude_dat_formats, snap.default_exclude_dat)
             skip_container = _excluded(CONTAINER_REGISTRY, exclude_container_formats, snap.default_exclude_container)
-            return state.run(_worker.dat_info, path, filename, format, skip_dat, skip_container)
+            return _worker.dat_info(state.roms, path, filename, format, skip_dat, skip_container)
 
     def dat_match(
         data: str,
@@ -968,9 +995,8 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
             db_options = rom_options(format, exclude_rom_formats, exclude_container_formats)
 
             with state.submissions.file(data, filename) as path:
-                return state.run(
-                    _worker.database_match, path, filename, db_options, caches, state.snapshot.config.cache.dat.mem_entries,
-                    'managed databases', normalized_min,
+                return _worker.database_match(
+                    state.roms, path, filename, db_options, caches, state.snapshot.config.cache.dat.mem_entries, 'managed databases', normalized_min,
                 )
 
         snap = state.snapshot
@@ -1005,9 +1031,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
                 state.wait_for_dats()
 
             path = stack.enter_context(state.submissions.file(data, filename))
-            return state.run(
-                _worker.dat_match, path, filename, options, dat_path, dat_label, dat_filename, scan, disk_cache, normalized_min,
-            )
+            return _worker.dat_match(state.roms, path, filename, options, dat_path, dat_label, dat_filename, scan, disk_cache, normalized_min)
 
     def db_list() -> dict[str, Any]:
         '''List the databases that FRIT manages, keyed by database ID.
@@ -1058,12 +1082,23 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         'ra_lookup': ra_lookup,
     })
 
-    def _wrap_tool(fn: Callable[..., dict[str, Any]]) -> Callable[..., dict[str, Any]]:
+    def _wrap_tool(name: str, fn: Callable[..., dict[str, Any]]) -> Callable[..., dict[str, Any]]:
+        dat_match_signature = signature(fn) if name == 'dat_match' else None
+
         @functools.wraps(fn)
         def wrapped(*args: Any, **kwargs: Any) -> dict[str, Any]:
             with state.read_lock():
-                return fn(*args, **kwargs)
+                if state.workers == 0:
+                    return fn(*args, **kwargs)
+
+                if dat_match_signature is not None:
+                    arguments = dat_match_signature.bind(*args, **kwargs).arguments
+                    if arguments.get('dat_data') is None and arguments.get('dat_filename') is None and not arguments.get('db_ids'):
+                        # Wait before taking a worker so that DAT cache jobs can use the same pool.
+                        state.wait_for_dats()
+
+                return state.run_tool(name, args, kwargs)
 
         return wrapped
 
-    return {name: _wrap_tool(fn) for name, fn in tools.items()}
+    return {name: _wrap_tool(name, fn) for name, fn in tools.items()}
