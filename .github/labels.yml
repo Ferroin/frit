@@ -72,6 +72,10 @@
   description: Issues and PRs involving the frit-native-dolphin package.
   color: *package
 
+- name: package/native/dat
+  description: Issues and PRs involving the frit-native-dat package.
+  color: "0052cc"
+
 - name: package/native/ecm
   description: Issues and PRs involving the frit-native-ecm package.
   color: *package

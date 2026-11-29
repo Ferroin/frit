@@ -262,20 +262,20 @@ repos:
         name: Rust extension formatting
         language: system
         entry: >-
-          sh -ec 'for package in chd dolphin ecm struct; do
+          sh -ec 'for package in chd dat dolphin ecm struct; do
           cargo fmt --manifest-path "packages/frit-native-$package/Cargo.toml" --check;
           done'
-        files: '^packages/frit-native-(chd|dolphin|ecm|struct)/(src/.*\.rs|Cargo\.toml)$'
+        files: '^packages/frit-native-(chd|dat|dolphin|ecm|struct)/(src/.*\.rs|Cargo\.toml)$'
         pass_filenames: false
 
       - id: native-rust-clippy
         name: Rust extension lints
         language: system
         entry: >-
-          sh -ec 'for package in chd dolphin ecm struct; do
+          sh -ec 'for package in chd dat dolphin ecm struct; do
           uv run --locked cargo clippy --manifest-path "packages/frit-native-$package/Cargo.toml" --locked -- -D warnings;
           done'
-        files: '^packages/frit-native-(chd|dolphin|ecm|struct)/(src/.*\.rs|Cargo\.(toml|lock)|pyproject\.toml)$'
+        files: '^packages/frit-native-(chd|dat|dolphin|ecm|struct)/(src/.*\.rs|Cargo\.(toml|lock)|pyproject\.toml)$'
         pass_filenames: false
 
       - <<: *native
@@ -290,6 +290,13 @@ repos:
         name: Build frit-native-dolphin
         entry: uv build --package frit-native-dolphin
         files: ^(packages/frit-native-dolphin/|\.pre-commit-config\.yaml$)
+        exclude: '\.md$'
+        priority: 20
+      - <<: *native
+        id: build-dat
+        name: Build frit-native-dat
+        entry: uv build --package frit-native-dat
+        files: ^(packages/frit-native-dat/|\.pre-commit-config\.yaml$)
         exclude: '\.md$'
         priority: 20
       - <<: *native

@@ -1,0 +1,20 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: CC0-1.0
+
+[package]
+name = "frit-native-dat"
+version = "0.0.1"
+edition = "2024"
+rust-version = "1.89"
+publish = false
+description = "Native XML DAT parser for FRIT"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/Ferroin/frit"
+
+[lib]
+name = "_dat"
+crate-type = ["cdylib"]
+
+[dependencies]
+pyo3 = { version = "0.29", features = ["abi3t-py315"] }
+quick-xml = "0.39.4"

@@ -21,6 +21,7 @@ SPDX-License-Identifier = "CC-BY-SA-4.0"
 [[annotations]]
 path = [
     "packages/frit-native-dolphin/licenses/RUST-DEPENDENCIES.txt",
+    "packages/frit-native-dat/licenses/RUST-DEPENDENCIES.txt",
     "packages/frit-native-ecm/licenses/RUST-DEPENDENCIES.txt",
     "packages/frit-native-struct/licenses/RUST-DEPENDENCIES.txt",
 ]

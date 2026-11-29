@@ -21,8 +21,8 @@
    `category` elements to entries. These are supported, and any other
    attributes and elements are kept as extra data.
 
-   Files are parsed with defusedxml, which rejects entity definitions and
-   external references.'''
+   The optional native parser accelerates entry loading. XML entity
+   definitions and external references are rejected on both parsing paths.'''
 
 import re
 
@@ -34,8 +34,8 @@ from frit.core.dat.types import DatabaseEntry, DatabaseMetadata, DumpStatus, Ent
 lazy from frit.core.types.format import InvalidFormat
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
-    from typing import Final, Self
+    from collections.abc import Callable, Iterator
+    from typing import Final, Literal, Self
 
     from frit.core.types.file import ROBinary
     from frit.core.types.info import InfoProp
@@ -177,6 +177,58 @@ def _elements(file: ROBinary, root_tag: str = _ROOT) -> Iterator[tuple[str, _Ele
         raise InvalidFormat(f'Invalid XML: {exc}') from exc
 
 
+type _Declarations = dict[str, list[tuple[str, bool, str | None]]]
+
+
+def _xml_declarations(prolog: bytes, root: str) -> _Declarations:
+    '''Validate the XML prolog and collect the DTD's attribute declarations.'''
+    from xml.parsers.expat import ParserCreate
+
+    from frit.native.dat import DatXMLError
+
+    declarations: _Declarations = {}
+
+    def xml_decl(version: str, encoding: str | None, standalone: int) -> None:
+        if version != '1.0' or (encoding is not None and encoding.lower() not in ('utf-8', 'utf8')):
+            raise DatXMLError('The native DAT parser requires UTF-8 XML 1.0')
+
+    def attribute_decl(tag: str, name: str, kind: str, default: str | None, required: int) -> None:
+        if name == 'xmlns' or ':' in name:
+            raise DatXMLError('The native DAT parser does not handle XML namespaces')
+        declarations.setdefault(tag, []).append((name, kind == 'CDATA', default))
+
+    def entity_decl(*args: object) -> None:
+        raise DatXMLError('XML entity declarations are forbidden')
+
+    parser = ParserCreate(namespace_separator='}')
+    parser.XmlDeclHandler = xml_decl
+    parser.AttlistDeclHandler = attribute_decl
+    parser.EntityDeclHandler = entity_decl
+    parser.UnparsedEntityDeclHandler = entity_decl
+    parser.Parse(prolog + f'<{root}/>'.encode(), True)
+    return declarations
+
+
+def _load_xml_entries(
+    file: ROBinary, root: Literal['datafile', 'mame'], entry: Callable[[_Element], DatabaseEntry],
+) -> tuple[DatabaseEntry, ...]:
+    '''Use the native entry parser when available, retaining the Python parser as a fallback.'''
+    try:
+        from frit.native.dat import DatXMLError, parse_xml
+    except ImportError:
+        pass
+    else:
+        from xml.parsers.expat import ExpatError
+
+        position = file.tell()
+        try:
+            return parse_xml(file.read, root, _xml_declarations, DatabaseEntry, EntryItem, ItemKind, DumpStatus)
+        except (DatXMLError, ExpatError):
+            file.seek(position)
+
+    return tuple(entry(element) for event, element in _elements(file, root) if event == 'end' and element.tag in _ENTRIES)
+
+
 class LogiqxDAT(
     FileDatabase,
     name='Logiqx XML DAT file',
@@ -226,7 +278,7 @@ class LogiqxDAT(
         return DatabaseMetadata()
 
     def _load_entries(self: Self, file: ROBinary) -> tuple[DatabaseEntry, ...]:
-        return tuple(_entry(element) for event, element in _elements(file) if event == 'end' and element.tag in _ENTRIES)
+        return _load_xml_entries(file, _ROOT, _entry)
 
 
 #: The formats provided by this module.

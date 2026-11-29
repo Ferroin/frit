@@ -20,8 +20,8 @@
    are large and do not describe the files of a machine. The other
    attributes and elements are kept as extra data.
 
-   Files are parsed with defusedxml, which rejects entity definitions and
-   external references.'''
+   The optional native parser accelerates entry loading. XML entity
+   definitions and external references are rejected on both parsing paths.'''
 
 import re
 
@@ -30,7 +30,7 @@ from typing import TYPE_CHECKING
 from frit.core.dat.base import FileDatabase
 lazy from frit.core.dat.types import DatabaseEntry, DatabaseMetadata
 
-lazy from .logiqx import _children, _elements, _item
+lazy from .logiqx import _children, _elements, _item, _load_xml_entries
 
 if TYPE_CHECKING:
     from typing import Final, Self
@@ -40,7 +40,6 @@ if TYPE_CHECKING:
     from .logiqx import _Element
 
 _ROOT: Final = 'mame'
-_ENTRIES: Final = frozenset({'game', 'machine'})
 _FILES: Final = ('rom', 'disk', 'sample')
 _ENTRY_ATTRIBUTES: Final = frozenset({'name', 'cloneof'})
 _ENTRY_FIELDS: Final = frozenset({'description'})
@@ -100,7 +99,7 @@ class MAMEListXML(
         )
 
     def _load_entries(self: Self, file: ROBinary) -> tuple[DatabaseEntry, ...]:
-        return tuple(_entry(element) for event, element in _elements(file, _ROOT) if event == 'end' and element.tag in _ENTRIES)
+        return _load_xml_entries(file, _ROOT, _entry)
 
 
 #: The formats provided by this module.

@@ -54,6 +54,13 @@ package/native/dolphin:
               - packages/frit-native-dolphin/**
               - tests/native/dolphin/**
 
+package/native/dat:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - packages/frit-native-dat/**
+              - tests/native/dat/**
+
 package/native/ecm:
   - any:
       - changed-files:

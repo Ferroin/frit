@@ -36,6 +36,9 @@ Repository = "https://github.com/Ferroin/frit/"
 dolphin = [
     "frit-native-dolphin==0.0.1"
 ]
+dat = [
+    "frit-native-dat==0.0.1"
+]
 ecm = [
     "frit-native-ecm==0.0.1"
 ]

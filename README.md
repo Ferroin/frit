@@ -48,6 +48,7 @@ FRIT is split into multiple packages that share the `frit` namespace and a singl
   LHA/LZH, LArc, and PMarc archives.
 - [`frit-native-dolphin`](./packages/frit-native-dolphin/) provides the optional `frit.native.dolphin` package for
   RVZ packing, WIA PURGE decoding, and Wii and NFS sector processing, implemented in Rust.
+- [`frit-native-dat`](./packages/frit-native-dat/) provides the optional `frit.native.dat` package for faster XML DAT parsing.
 - [`frit-native-ecm`](./packages/frit-native-ecm/) provides the optional `frit.native.ecm` package for faster ECM disc image decoding.
 - [`frit-native-struct`](./packages/frit-native-struct/) accelerates byte permutations, BEATS decoding, and compound fields.
 - [`frit-native-zip`](./packages/frit-native-zip/) provides the `frit.native.zip` Python package, an optional native

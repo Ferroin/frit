@@ -14,6 +14,7 @@ frit-frontend-mcp = { workspace = true }
 frit-native-7z = { workspace = true, editable = false }
 frit-native-chd = { workspace = true, editable = false }
 frit-native-dolphin = { workspace = true, editable = false }
+frit-native-dat = { workspace = true, editable = false }
 frit-native-ecm = { workspace = true, editable = false }
 frit-native-lhasa = { workspace = true, editable = false }
 frit-native-struct = { workspace = true, editable = false }
@@ -25,7 +26,7 @@ default-groups = ["dev", "packages"]
 
 [dependency-groups]
 packages = [
-    "frit-core[7z,blake3,chd,dolphin,ecm,lha,libchdr,rars,remote,struct,xxhash,zip]",
+    "frit-core[7z,blake3,chd,dat,dolphin,ecm,lha,libchdr,rars,remote,struct,xxhash,zip]",
     "frit-frontend-cli[mount,remote]",
     "frit-frontend-mcp[remote]",
 ]
@@ -80,6 +81,7 @@ mypy_path = [
     "$MYPY_CONFIG_FILE_DIR/packages/frit-native-7z",
     "$MYPY_CONFIG_FILE_DIR/packages/frit-native-chd",
     "$MYPY_CONFIG_FILE_DIR/packages/frit-native-dolphin",
+    "$MYPY_CONFIG_FILE_DIR/packages/frit-native-dat",
     "$MYPY_CONFIG_FILE_DIR/packages/frit-native-ecm",
     "$MYPY_CONFIG_FILE_DIR/packages/frit-native-lhasa",
     "$MYPY_CONFIG_FILE_DIR/packages/frit-native-struct",

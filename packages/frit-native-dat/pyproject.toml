@@ -1,0 +1,79 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: CC0-1.0
+
+[project]
+name = "frit-native-dat"
+# The version MUST match the version of frit-core, including in the `dat` extra of frit-core.
+version = "0.0.1"
+description = "Ferroin's ROM Indexing Tool (native XML DAT parser)"
+authors = [
+    {name = "Austin S. Hemmelgarn",email = "austin@netdata.cloud"}
+]
+license = "GPL-3.0-or-later AND MIT"
+license-files = ["LICENSE.md", "licenses/*.txt"]
+readme = "README.md"
+requires-python = ">=3.15,<4.0"
+classifiers = [
+    "Programming Language :: Rust",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.15",
+]
+dependencies = []
+
+[project.urls]
+Repository = "https://github.com/Ferroin/frit/"
+
+[tool.maturin]
+module-name = "frit.native.dat._dat"
+python-source = "."
+locked = true
+include = [{ path = "licenses/*.txt", format = "sdist" }]
+
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "Cargo.toml" },
+    { file = "Cargo.lock" },
+    { file = "src/**/*.rs" },
+    { file = "frit/**/*.py" },
+    { file = "frit/**/*.pyi" },
+    { file = "frit/**/py.typed" },
+    { file = "README.md" },
+    { file = "LICENSE.md" },
+    { file = "licenses/*.txt" },
+]
+
+[tool.cibuildwheel]
+# cibuildwheel MUST be run from the repository root with this directory as the package directory, as the build and the
+# tests use files from outside of it.
+#
+# Build the dual-tagged wheel once. The review workflow also tests it on free-threaded CPython.
+build = ["cp315-*"]
+# Allow the CPython 3.15 module export, which abi3audit currently flags for dual-tagged wheels.
+audit-command = 'python "{project}/.github/scripts/audit-abi3t.py" "{abi3_wheel}"'
+build-frontend = "build"
+test-requires = ["pytest"]
+# Exactly the files listed in the docstring of tests/native/dat/conftest.py.
+test-sources = [
+    "tests/native/dat",
+]
+test-command = "pytest -W error tests/native/dat"
+
+[tool.cibuildwheel.linux]
+archs = ["auto"]
+before-all = "curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.89.0"
+environment = { PATH = "$HOME/.cargo/bin:$PATH" }
+
+[tool.cibuildwheel.macos]
+archs = ["native"]
+before-all = "rustup toolchain install 1.89.0 --profile minimal"
+environment = { RUSTUP_TOOLCHAIN = "1.89.0" }
+
+[tool.cibuildwheel.windows]
+archs = ["auto"]
+before-all = "rustup toolchain install 1.89.0 --profile minimal"
+environment = { RUSTUP_TOOLCHAIN = "1.89.0" }
+
+[build-system]
+requires = ["maturin>=1.16,<2"]
+build-backend = "maturin"
