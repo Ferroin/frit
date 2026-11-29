@@ -88,7 +88,8 @@ _TAG_BYTES: Final = '$bytes'
 _TAG_SET: Final = '$set'
 _TAG_MAP: Final = '$map'
 _MAX_HEADER_SIZES: Final = 512
-_MAX_IDLE_INDEXES: Final = 64
+# Each idle index holds one file descriptor, so this stays well below the common soft limit of 1024 open files.
+_MAX_IDLE_INDEXES: Final = 256
 _LOOKUP_BATCH_SIZE: Final = 128
 _CHUNK_BATCH_SIZE: Final = 8
 
