@@ -751,6 +751,7 @@ and read by FRIT itself, and are not intended to be created by other tools.
 | [Hardware Target Game Database and EverDrive SMDB](./dat/smdb.md#hardware-target-game-database-and-everdrive-smdb) | ✅ | ✅ | ❌ |
 | [libretro RDB database](./dat/libretro_rdb.md#libretro-rdb-database) | ✅ | ✅ | ❌ |
 | [Logiqx XML DAT file](./dat/logiqx.md#logiqx-xml-dat-file) | ✅ | ✅ | ❌ |
+| [MAME XML machine list](./dat/mame_listxml.md#mame-xml-machine-list) | ✅ | ✅ | ❌ |
 | [openMSX XML software database](./dat/openmsx.md#openmsx-xml-software-database) | ✅ | ✅ | ❌ |
 
 ## Filename Parsing Formats

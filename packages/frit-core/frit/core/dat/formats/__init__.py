@@ -20,7 +20,7 @@ from frit.core.version import VERSION
 
 from .frit_cache import DATCache
 from ..registry import DATABASE_REGISTRY
-lazy from . import ares_bml, bizhawk_gamedb, clrmamepro, doscenter, frit_cache, libretro_rdb, logiqx, openmsx, ra_json, smdb
+lazy from . import ares_bml, bizhawk_gamedb, clrmamepro, doscenter, frit_cache, libretro_rdb, logiqx, mame_listxml, openmsx, ra_json, smdb
 
 if TYPE_CHECKING:
     from typing import Final
@@ -39,7 +39,7 @@ FRIT_PLUGINS: Final[frozendict[str, type[FormatPlugin]]] = frozendict({
         registry=lambda: DATABASE_REGISTRY,
         modules=(f'{__name__}.{module}',),
     )
-    for module in ('ares_bml', 'bizhawk_gamedb', 'clrmamepro', 'doscenter', 'libretro_rdb', 'logiqx', 'openmsx', 'ra_json', 'smdb')
+    for module in ('ares_bml', 'bizhawk_gamedb', 'clrmamepro', 'doscenter', 'libretro_rdb', 'logiqx', 'mame_listxml', 'openmsx', 'ra_json', 'smdb')
 })
 
 __all__: Final = (
@@ -54,6 +54,7 @@ __all__: Final = (
     'frit_cache',
     'libretro_rdb',
     'logiqx',
+    'mame_listxml',
     'openmsx',
     'ra_json',
     'smdb',

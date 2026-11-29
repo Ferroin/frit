@@ -255,6 +255,7 @@
    ],
    ".xml": [
     "logiqx-xml",
+    "mame-listxml",
     "openmsx-xml"
    ]
   },
@@ -269,6 +270,7 @@
    "htgdb-smdb",
    "libretro-rdb",
    "logiqx-xml",
+   "mame-listxml",
    "openmsx-xml"
   ]
  },
