@@ -53,7 +53,7 @@ def tools(tmp_path: Path, database_manager: object) -> dict[str, Callable[..., d
 def test_db_list(tools: dict[str, Callable[..., dict[str, object]]]) -> None:
     '''db_list MUST describe every database without local paths.'''
     result = cast('dict[str, dict[str, object]]', tools['db_list']()['result'])
-    assert list(result) == ['bizhawk', 'fbneo', 'libretro', 'lost_level_archive', 'nointro', 'redump', 'retroachievements', 'tosec']
+    assert list(result) == ['bizhawk', 'fbneo', 'libretro', 'lost_level_archive', 'mame', 'nointro', 'redump', 'retroachievements', 'tosec']
     assert result['libretro'] == {
         'description': 'The libretro game database, as used by RetroArch',
         'format': 'libretro-rdb',

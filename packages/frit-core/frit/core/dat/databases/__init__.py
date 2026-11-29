@@ -13,6 +13,8 @@
    - `libretro`: the libretro game database, provided by
      frit.core.dat.databases.libretro.LibretroDatabasePlugin.
    - `lost_level_archive`: the Lost Level Archive game database.
+   - `mame`: the machine list of a locally installed copy of MAME,
+     provided by frit.core.dat.databases.mame.MAMEDatabasePlugin.
    - `nointro`: the No-Intro game database.
    - `redump`: the Redump optical disc database.
    - `retroachievements`: the RetroAchievements game database, provided by
@@ -31,6 +33,7 @@ from .bizhawk import BizHawkDatabasePlugin
 from .fbneo import FBNeoDatabasePlugin
 from .libretro import LibretroDatabasePlugin
 from .lost_level_archive import LostLevelArchiveDatabasePlugin
+from .mame import MAMEDatabasePlugin
 from .nointro import NoIntroDatabasePlugin
 from .redump import RedumpDatabasePlugin
 from .retroachievements import RetroAchievementsDatabasePlugin
@@ -49,6 +52,7 @@ FRIT_PLUGINS: Final[frozendict[str, type[DatabasePlugin[Any]]]] = frozendict({
     'fbneo': FBNeoDatabasePlugin,
     'libretro': LibretroDatabasePlugin,
     'lost_level_archive': LostLevelArchiveDatabasePlugin,
+    'mame': MAMEDatabasePlugin,
     'nointro': NoIntroDatabasePlugin,
     'redump': RedumpDatabasePlugin,
     'retroachievements': RetroAchievementsDatabasePlugin,
@@ -64,6 +68,7 @@ __all__: Final = (
     'FRIT_PLUGIN_VERSION',
     'LibretroDatabasePlugin',
     'LostLevelArchiveDatabasePlugin',
+    'MAMEDatabasePlugin',
     'NoIntroDatabasePlugin',
     'RedumpDatabasePlugin',
     'RetroAchievementsDatabasePlugin',

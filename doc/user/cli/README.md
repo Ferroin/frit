@@ -566,7 +566,7 @@ parses the files even if they did not change. The command retries downloads up t
 failure, and prints whether the parsed data was updated, how many databases it holds, and the files that could not be
 parsed. With `--output-format human` and stdout attached to an interactive terminal, it shows progress bars for each
 step of the fetch and for parsing. HTTP downloads need the `remote` extra (`frit-frontend-cli[remote]`). Databases
-that cannot be fetched are only parsed from the local copy found on your system.
+that cannot be fetched, such as `mame`, are only parsed from the local copy found on your system.
 
 `db status DB_ID` reports what `db list` does for one database, along with the directory its files are fetched to,
 the directory it is parsed into, and the files or directories it is parsed from. It also reports the total sizes
