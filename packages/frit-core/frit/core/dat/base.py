@@ -461,6 +461,12 @@ class FileDatabase(
     META: ClassVar[_DatabaseMeta]
     PROBE_SIZE: ClassVar[int] = 0x1000
     '''The number of bytes at the start of a file passed to _probe().'''
+    FILESYSTEM_ONLY: ClassVar[bool] = False
+    '''Whether databases of the class are only read from files on the filesystem.
+
+       If True, the file is opened directly, without detecting container
+       formats or applying patches, so databases cannot be loaded from
+       archive members or compressed files.'''
 
     def __init__(
         self: Self,
@@ -478,15 +484,15 @@ class FileDatabase(
         self.__path = path
         self.__skip_container_formats = frozenset(skip_container_formats)
 
-        if isinstance(get_node(path, skip_container_formats=self.__skip_container_formats), Archive):
+        if not self.FILESYSTEM_ONLY and isinstance(get_node(path, skip_container_formats=self.__skip_container_formats), Archive):
             raise InvalidFormat(f'{path} is an archive, which may hold more than one ROM database')
 
-        with self.__open() as info:
-            if not self._probe(info.file.read(self.PROBE_SIZE)):
+        with self.__open() as file:
+            if not self._probe(file.read(self.PROBE_SIZE)):
                 raise InvalidFormat(f'{path} is not a {self.META.name}')
 
-            info.file.seek(0)
-            self.__metadata = self._load_metadata(info.file)
+            file.seek(0)
+            self.__metadata = self._load_metadata(file)
 
     @classmethod
     def __init_subclass__(
@@ -512,8 +518,14 @@ class FileDatabase(
             **kwargs,
         )
 
-    def __open(self: Self) -> FileObjectInfo:
-        return open_file(self.__path, skip_container_formats=self.__skip_container_formats)
+    @contextmanager
+    def __open(self: Self) -> Iterator[ROBinary]:
+        if self.FILESYSTEM_ONLY:
+            with self.__path.open('rb') as file:
+                yield file
+        else:
+            with open_file(self.__path, skip_container_formats=self.__skip_container_formats) as info:
+                yield info.file
 
     @property
     def path(self: Self) -> Path:
@@ -553,8 +565,8 @@ class FileDatabase(
         return self.__loaded
 
     def __read_entries(self: Self) -> tuple[DatabaseEntry, ...]:
-        with self.__open() as info:
-            return self._load_entries(info.file)
+        with self.__open() as file:
+            return self._load_entries(file)
 
     @property
     def _fallback_name(self: Self) -> str:

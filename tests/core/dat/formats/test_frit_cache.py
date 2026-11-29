@@ -565,3 +565,44 @@ def test_invalid_source(tmp_path: Path) -> None:
 
         with pytest.raises(InvalidFormat, match='source'):
             DATCache(path)
+
+
+@pytest.mark.parametrize('inline', (False, True))
+def test_load_without_detection(
+    test_format: type[FileDatabase], get_test_data: Callable[[str], Path], tmp_path: Path, small_chunks: int,
+    inline: bool, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''Loading a cache, reading its entries, and matching against it MUST NOT detect formats.'''
+    from frit.core.dat import base
+    from frit.core.types.format import _RegistryBase
+
+    rom, data = _rom(get_test_data, tmp_path)
+    database = _database(test_format, tmp_path, data)
+    expected = _summary(database.match(rom, minimum=MatchKind.NAME))
+    header = write_cache(database, tmp_path / 'cache', inline_chunks=inline)
+
+    def fail(*args: object, **kwargs: object) -> None:
+        raise AssertionError('format detection was used')
+
+    monkeypatch.setattr(_RegistryBase, 'detect_format', fail)
+    monkeypatch.setattr(base, 'get_node', fail)
+    monkeypatch.setattr(base, 'open_file', fail)
+    cache = DATCache(header, mem_entries=1)
+    assert tuple(cache) == tuple(database)
+    assert cache[len(cache) - 1] == database[len(database) - 1]
+    assert cache._entries == tuple(database)
+    assert _summary(cache.match(rom, minimum=MatchKind.NAME)) == expected
+
+
+def test_load_from_archive_rejected(test_format: type[FileDatabase], get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''A cache header inside an archive MUST NOT be loaded, as caches are only read from the filesystem.'''
+    import zipfile
+
+    _, data = _rom(get_test_data, tmp_path)
+    header = write_cache(_database(test_format, tmp_path, data), tmp_path / 'cache')
+    archive = tmp_path / 'cache.zip'
+    with zipfile.ZipFile(archive, 'w') as zf:
+        zf.write(header, HEADER)
+
+    with pytest.raises(OSError):
+        DATCache(archive / HEADER)

@@ -54,7 +54,7 @@ lazy from frit.core.types.format import InvalidFormat
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
-    from typing import Any, Final, Self
+    from typing import Any, ClassVar, Final, Self
 
     from frit.core.dat.base import ROMDatabase
     from frit.core.dat.match import DatabaseMatch, MatchSubject
@@ -632,7 +632,8 @@ class DATCache(
        match. Chunks already in memory are checked before any other chunk
        file is read.
 
-       Caches are only read from the filesystem, not from archives.'''
+       Caches are only read from the filesystem, not from archives, so
+       their headers are opened without detecting container formats.'''
     __slots__ = (
         '__chunk_size',
         '__chunks',
@@ -644,6 +645,8 @@ class DATCache(
         '__source',
         '__weakref__',
     )
+
+    FILESYSTEM_ONLY: ClassVar[bool] = True
 
     def __init__(self: Self, path: Path, /, *, mem_entries: int | None = DEFAULT_MEM_ENTRIES, **kwargs: Any) -> None:
         self.__chunks: LRUCache[int, tuple[DatabaseEntry, ...]] = LRUCache(mem_entries)
