@@ -15,7 +15,7 @@ import pytest
 
 from niquests import ConnectionError as NiquestsConnectionError, RequestException
 
-from frit.core.dat.databases import FRIT_PLUGINS, bizhawk as dbbizhawk
+from frit.core.dat.databases import FRIT_PLUGINS, _github as dbgithub
 from frit.core.dat.databases.bizhawk import DEFAULT_SOURCE_URL, DOWNLOAD_LABEL, BizHawkDatabasePlugin, bizhawk_gamedb_paths
 from frit.core.dat.plugin import DatabaseConfigError, DatabaseError, DatabasePluginConfig, FetchOptions, ProgressUnit
 
@@ -77,8 +77,8 @@ def _serve(monkeypatch: pytest.MonkeyPatch, files: dict[str, bytes], *, listing_
     responses |= {f'https://raw.invalid/{name}': [_Response(name, data)] for name, data in files.items()}
     monkeypatch.setattr(_Session, 'responses', responses)
     monkeypatch.setattr(_Session, 'requests', [])
-    monkeypatch.setattr(dbbizhawk, 'Session', _Session)
-    monkeypatch.setattr(dbbizhawk, 'REMOTE_AVAILABLE', True)
+    monkeypatch.setattr(dbgithub, 'Session', _Session)
+    monkeypatch.setattr(dbgithub, 'REMOTE_AVAILABLE', True)
 
 
 def _plugin(tmp_path: Path, **options: object) -> BizHawkDatabasePlugin:
@@ -250,7 +250,7 @@ def test_fetch_errors(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(DatabaseConfigError):
         _plugin(tmp_path, source_url='ftp://example.invalid/').fetch()
 
-    monkeypatch.setattr(dbbizhawk, 'REMOTE_AVAILABLE', False)
+    monkeypatch.setattr(dbgithub, 'REMOTE_AVAILABLE', False)
     with pytest.raises(DatabaseError, match='remote'):
         _plugin(tmp_path).fetch()
 
@@ -262,7 +262,7 @@ def test_fetch_write_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     def fail(*args: object) -> None:
         raise OSError('disk full')
 
-    monkeypatch.setattr(dbbizhawk.os, 'replace', fail)
+    monkeypatch.setattr(dbgithub.os, 'replace', fail)
     plugin = _plugin(tmp_path)
     with pytest.raises(OSError, match='disk full'):
         plugin.fetch()

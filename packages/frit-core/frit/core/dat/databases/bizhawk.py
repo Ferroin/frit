@@ -7,22 +7,14 @@ import re
 import sys
 
 from typing import TYPE_CHECKING
-lazy import hashlib
-lazy import json
 lazy import os
-lazy import uuid
 
-lazy from contextlib import nullcontext
 lazy from pathlib import Path
-lazy from urllib.parse import urlsplit
-
-lazy from niquests import ConnectionError, RequestException, Session, Timeout
-lazy from niquests.exceptions import ChunkedEncodingError
 
 from frit.core.dat.plugin import DatabasePlugin
-from frit.core.version import VERSION
-lazy from frit.core.dat import REMOTE_AVAILABLE
-lazy from frit.core.dat.plugin import DatabaseConfigError, DatabaseError, ProgressUnit
+lazy from frit.core.dat.plugin import DatabaseError
+
+lazy from ._github import fetch_directory
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -40,10 +32,7 @@ DOWNLOAD_LABEL: Final = 'Downloading BizHawk game database files'
 '''The label of the download step reported while fetching.'''
 
 _FILE_NAME: Final = re.compile(r'gamedb[A-Za-z0-9_.-]*\.txt', re.IGNORECASE)
-_GIT_SHA: Final = re.compile(r'[0-9a-f]{40}')
-_TIMEOUT: Final = 60.0
-_MAX_REDIRECTS: Final = 5
-_USER_AGENT: Final = f'frit/{VERSION}'
+_LABEL: Final = 'BizHawk game database'
 _WINGET_PACKAGE: Final = 'TASEmulators.BizHawk_Microsoft.Winget.Source_8wekyb3d8bbwe'
 
 
@@ -80,100 +69,13 @@ def _entry_file(path: Path, /) -> Path:
     return path / ENTRY_FILE if path.is_dir() else path
 
 
-def _git_blob_sha(data: bytes, /) -> str:
-    '''Return the Git blob ID of `data`, as given for files by the GitHub contents API.'''
-    return hashlib.sha1(b'blob %d\0' % len(data) + data, usedforsecurity=False).hexdigest()
-
-
-def _local_sha(path: Path, /) -> str | None:
-    try:
-        return _git_blob_sha(path.read_bytes())
-    except OSError:
-        return None
-
-
-def _write_atomic(path: Path, data: bytes, /) -> None:
-    tmp = path.with_name(f'.{path.name}.{uuid.uuid4().hex}.tmp')
-
-    try:
-        tmp.write_bytes(data)
-        os.replace(tmp, path)
-    except BaseException:
-        tmp.unlink(missing_ok=True)
-        raise
-
-
-def _validate_url(url: str, what: str, /) -> None:
-    parsed = urlsplit(url)
-
-    if parsed.scheme not in ('http', 'https') or not parsed.netloc:
-        raise DatabaseConfigError(f'Invalid BizHawk game database {what}: {url!r}')
-
-
-def _listing(data: bytes, /) -> dict[str, tuple[str, str]]:
-    '''Return the game database files in a GitHub contents API listing, mapping their names to their Git blob IDs and URLs.'''
-    try:
-        items = json.loads(data)
-    except ValueError as exc:
-        raise DatabaseError(f'Invalid BizHawk game database listing: {exc}') from exc
-
-    if not isinstance(items, list):
-        raise DatabaseError('Invalid BizHawk game database listing: not a directory listing')
-
-    files: dict[str, tuple[str, str]] = {}
-
-    for item in items:
-        if not isinstance(item, dict) or item.get('type') != 'file':
-            continue
-
-        name, sha, url = item.get('name'), item.get('sha'), item.get('download_url')
-
-        if not isinstance(name, str) or _FILE_NAME.fullmatch(name) is None:
-            continue
-
-        if not isinstance(sha, str) or _GIT_SHA.fullmatch(sha) is None or not isinstance(url, str):
-            raise DatabaseError(f'Invalid BizHawk game database listing entry for {name!r}')
-
-        _validate_url(url, 'download URL')
-
-        if name.lower() in (other.lower() for other in files):
-            raise DatabaseError(f'Duplicate BizHawk game database file {name!r} in listing')
-
-        files[name] = (sha, url)
-
+def _check_listing(files: dict[str, tuple[str, str]], /) -> None:
     if ENTRY_FILE not in files:
         raise DatabaseError(f'The BizHawk game database listing does not include {ENTRY_FILE}')
 
-    return files
 
-
-class _Client:
-    '''Downloads files over one niquests session, retrying failed connections. Instances are not meant to be shared between threads.'''
-    __slots__ = ('retries', 'session')
-
-    def __init__(self: Self, session: Session, retries: int, /) -> None:
-        self.session = session
-        self.retries = retries
-
-    def get(self: Self, url: str, /, *, accept: str = '*/*') -> bytes:
-        retries = self.retries
-
-        while True:
-            try:
-                response = self.session.get(url, timeout=_TIMEOUT, headers={'Accept': accept})
-            except (ConnectionError, Timeout, ChunkedEncodingError) as exc:
-                if retries <= 0:
-                    raise DatabaseError(f'Failed to download {url}: {exc}') from exc
-
-                retries -= 1
-                continue
-            except RequestException as exc:
-                raise DatabaseError(f'Failed to download {url}: {exc}') from exc
-
-            if response.status_code != 200:
-                raise DatabaseError(f'Failed to download {response.url}: HTTP {response.status_code} {response.reason}')
-
-            return response.content or b''
+def _wanted(name: str, /) -> bool:
+    return _FILE_NAME.fullmatch(name) is not None
 
 
 class BizHawkDatabasePlugin(
@@ -212,31 +114,9 @@ class BizHawkDatabasePlugin(
         return tuple(_entry_file(source) for source in sources)
 
     def _fetch(self: Self, target: Path, progress: FetchProgress | None, options: FetchOptions, /) -> None:
-        if not REMOTE_AVAILABLE:
-            raise DatabaseError('Fetching the BizHawk game database requires the niquests package from the `remote` extra.')
-
-        source = self.source_url or DEFAULT_SOURCE_URL
-        _validate_url(source, 'source URL')
-
-        with Session(headers={'User-Agent': _USER_AGENT}, allow_incoming_cookies=False) as session:
-            session.max_redirects = _MAX_REDIRECTS
-            client = _Client(session, options.connection_retries)
-            files = _listing(client.get(source, accept='application/vnd.github+json'))
-            wanted = {
-                name: (sha, url) for name, (sha, url) in files.items() if options.force or _local_sha(target / name) != sha
-            }
-
-            with progress(DOWNLOAD_LABEL, len(wanted), ProgressUnit.ITEMS) if progress is not None else nullcontext() as step:
-                for name, (sha, url) in wanted.items():
-                    data = client.get(url)
-
-                    if _git_blob_sha(data) != sha:
-                        raise DatabaseError(f'Downloaded BizHawk game database file {name} does not match the listing')
-
-                    _write_atomic(target / name, data)
-
-                    if step is not None:
-                        step.advance()
+        files = fetch_directory(
+            self.source_url or DEFAULT_SOURCE_URL, target, _LABEL, DOWNLOAD_LABEL, _wanted, progress, options, check=_check_listing,
+        )
 
         for path in target.iterdir():
             if path.name not in files and _FILE_NAME.fullmatch(path.name) is not None and path.is_file():
