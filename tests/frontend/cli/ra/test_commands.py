@@ -102,26 +102,20 @@ def test_local(
     assert 'Querying RetroAchievements (web)' not in result.stderr
 
 
-@pytest.mark.parametrize('command', ('lookup', 'offline'))
+@pytest.mark.parametrize('command', (('ra', 'lookup'), ('db', 'update', 'retroachievements')))
 def test_missing_key(
-    command: str, ra_config: Path, get_test_data: Callable[[str], Path], caplog: pytest.LogCaptureFixture,
+    command: tuple[str, ...], ra_config: Path, get_test_data: Callable[[str], Path], caplog: pytest.LogCaptureFixture,
 ) -> None:
     '''Remote operations MUST explain where to obtain a missing API key.'''
-    args = ('--source', 'remote', str(get_test_data('synthetic.sms'))) if command == 'lookup' else ()
-    result = CliRunner().invoke(CLI, ('-c', str(ra_config), 'ra', command, *args))
+    args = ('--source', 'remote', str(get_test_data('synthetic.sms'))) if command[0] == 'ra' else ()
+    result = CliRunner().invoke(CLI, ('-c', str(ra_config), *command, *args))
     assert result.exit_code != 0
     assert 'https://retroachievements.org/settings?tab=applications' in result.output + caplog.text
 
 
-@pytest.mark.parametrize(('command', 'override'), (
-    (('ra', 'offline'), True),
-    (('ra', 'offline'), False),
-    (('db', 'update', 'retroachievements'), False),
-))
-def test_offline(command: tuple[str, ...], override: bool, ra_config: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    '''Offline MUST fetch with the selected key, consoles, and configured or overridden request limits, and parse what it fetched.'''
+def test_offline(ra_config: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Updating MUST fetch with the configured key and request limits, and parse what it fetched.'''
     _write_config(ra_config, api_key=_CONFIGURED_KEY, max_outstanding_requests=2, requests_per_second=8.5, source_url='https://ra.invalid')
-    explicit = override
     keys: list[tuple[str, str | None]] = []
     roots: list[Path] = []
 
@@ -136,32 +130,22 @@ def test_offline(command: tuple[str, ...], override: bool, ra_config: Path, monk
         observer: DumpProgressObserver | None,
     ) -> tuple[Path, ...]:
         assert observer is None
-        assert consoles == ([4, 10, 11, 12] if explicit else None)
+        assert consoles is None
         assert hash_details
-        assert (rate, concurrency) == ((16.0, 6) if override else (8.5, 2))
+        assert (rate, concurrency) == (8.5, 2)
         roots.append(root)
         _snapshot(root, Game(id=1, title='Game', console_id=11, hashes=(GameHash(md5='0' * 32),)))
         return ()
 
     monkeypatch.setattr(dbra, 'client', client)
     monkeypatch.setattr(dbra, 'prepare_dump', prepare)
-    args: tuple[str, ...] = ('--api-key', 'override-key', '--max-outstanding-requests', '6', '--requests-per-second', '16') if override else ()
-    args += ('--consoles', '4, 10 - 12') if explicit else ()
-    result = CliRunner().invoke(CLI, ('-c', str(ra_config), '--output-format', 'json', *command, *args))
+    result = CliRunner().invoke(CLI, ('-c', str(ra_config), '--output-format', 'json', 'db', 'update', 'retroachievements'))
     assert result.exit_code == 0, result.output
-    assert keys == [('override-key' if override else _CONFIGURED_KEY, 'https://ra.invalid')]
+    assert keys == [(_CONFIGURED_KEY, 'https://ra.invalid')]
     assert roots == [ra_config.parent / 'state' / 'retroachievements' / 'dats']
     assert json.loads(result.stdout) == {'database': 'retroachievements', 'updated': True, 'databases': 1, 'errors': []}
 
 
-@pytest.mark.parametrize('selection', ('', '4,', 'NES', '12-10', '-4', '1-2-3', '1' * 5000))
-def test_offline_invalid_consoles(selection: str, ra_config: Path) -> None:
-    result = CliRunner().invoke(CLI, ('-c', str(ra_config), 'ra', 'offline', '--consoles', selection))
-    assert result.exit_code == 2
-    assert 'Invalid value for' in result.output
-
-
-@pytest.mark.parametrize('command', (('ra', 'offline'), ('db', 'update', 'retroachievements')))
 @pytest.mark.parametrize(('output_format', 'interactive', 'visible'), (
     ('human', True, True),
     ('human', False, False),
@@ -170,9 +154,9 @@ def test_offline_invalid_consoles(selection: str, ra_config: Path) -> None:
     ('yaml', True, False),
 ))
 def test_offline_progress(
-    command: tuple[str, ...], output_format: str, interactive: bool, visible: bool, ra_config: Path, monkeypatch: pytest.MonkeyPatch,
+    output_format: str, interactive: bool, visible: bool, ra_config: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    '''Both commands MUST show progress levels on separate, full-width rows for human output on a terminal.'''
+    '''Updating MUST show progress levels on separate, full-width rows for human output on a terminal.'''
     from click import unstyle
     from click.testing import _NamedTextIOWrapper
 
@@ -200,7 +184,7 @@ def test_offline_progress(
     monkeypatch.setenv('TTY_INTERACTIVE', '1')
     monkeypatch.setattr(dbra, 'prepare_dump', prepare)
     _write_config(ra_config, api_key=_CONFIGURED_KEY)
-    result = CliRunner().invoke(CLI, ('-c', str(ra_config), '--output-format', output_format, *command))
+    result = CliRunner().invoke(CLI, ('-c', str(ra_config), '--output-format', output_format, 'db', 'update', 'retroachievements'))
     assert result.exit_code == 0, result.output
     assert ('Loading plugins' in result.stderr) is visible
     if visible:
@@ -275,7 +259,8 @@ def test_offline_failure(ra_config: Path, monkeypatch: pytest.MonkeyPatch, caplo
     def fail(*args: object, **kwargs: object) -> None:
         raise OSError('synthetic failure')
     monkeypatch.setattr(dbra, 'prepare_dump', fail)
-    result = CliRunner().invoke(CLI, ('-c', str(ra_config), 'ra', 'offline', '--api-key', 'synthetic-key'))
+    _write_config(ra_config, api_key=_CONFIGURED_KEY)
+    result = CliRunner().invoke(CLI, ('-c', str(ra_config), 'db', 'update', 'retroachievements'))
     assert result.exit_code != 0
     assert 'synthetic failure' in result.output + caplog.text
 

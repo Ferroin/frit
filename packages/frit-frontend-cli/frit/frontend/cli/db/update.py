@@ -6,15 +6,11 @@
 import logging
 
 from typing import TYPE_CHECKING
-lazy import re
 lazy import sys
 
 import rich_click as click
 
-from frit.core.dat.retroachievements.api import MAX_REQUEST_RATE
-lazy from frit.core.dat.databases.libretro import LibretroFetchOptions
 lazy from frit.core.dat.databases.nointro import NoIntroFetchOptions
-lazy from frit.core.dat.databases.retroachievements import RetroAchievementsFetchOptions
 lazy from frit.core.dat.plugin import DatabaseConfigError, database_plugin
 lazy from frit.core.types.exceptions import FRITException
 
@@ -55,25 +51,6 @@ def run_update(
         'databases': result.databases,
         'errors': [error.serializable_info for error in result.errors],
     })
-
-
-def _console_ranges(ctx: click.Context, param: click.Parameter, value: str | None) -> tuple[range, ...] | None:
-    if value is None:
-        return None
-    ranges = []
-    for item in value.split(','):
-        match = re.fullmatch(r'([0-9]+)(?:\s*-\s*([0-9]+))?', item.strip())
-        if match is None:
-            raise click.BadParameter(f'Expected a console ID or an inclusive X-Y range, got {item!r}', ctx=ctx, param=param)
-        try:
-            start = int(match[1])
-            end = start if match[2] is None else int(match[2])
-        except ValueError as exc:
-            raise click.BadParameter(f'Invalid console ID in {item!r}', ctx=ctx, param=param) from exc
-        if end < start:
-            raise click.BadParameter(f'Range end must be at least its start, got {item!r}', ctx=ctx, param=param)
-        ranges.append(range(start, end + 1))
-    return tuple(ranges)
 
 
 def _confirm_dat_o_matic_terms(url: str) -> bool:
@@ -141,41 +118,3 @@ def update(
     else:
         run_update(ctx, db_id, force=force, shared_progress=db_id == 'retroachievements', match_options=match_options)
 
-
-@click.command('offline')
-@progress_option()
-@click.option('--consoles', 'console_ranges', metavar='IDS', callback=_console_ranges,
-              help='Include only these comma-separated console IDs or inclusive X-Y ranges.')
-@click.option('--api-key', default=None, help='RetroAchievements web API key; overrides configuration.')
-@click.option('--max-outstanding-requests', type=click.IntRange(min=1), help='Maximum outstanding API requests; overrides configuration.')
-@click.option('--requests-per-second', type=click.FloatRange(min=0, max=MAX_REQUEST_RATE, min_open=True),
-              help='Maximum API request starts per second; overrides configuration.')
-@click.pass_context
-def ra_offline(
-    ctx: click.Context, api_key: str | None = None, max_outstanding_requests: int | None = None, requests_per_second: float | None = None,
-    console_ranges: tuple[range, ...] | None = None,
-) -> None:
-    '''Fetch the RetroAchievements database for offline lookup and parse it.
-
-       This is the same as `frit db update retroachievements`, with options
-       replacing the configured options of the retroachievements database
-       plugin. Requests are rate limited, and an interrupted fetch resumes
-       where it stopped.'''
-    run_update(
-        ctx, 'retroachievements', shared_progress=True, options=RetroAchievementsFetchOptions,
-        fetch_options={'console_ranges': console_ranges}, api_key=api_key, max_outstanding_requests=max_outstanding_requests,
-        requests_per_second=requests_per_second,
-    )
-
-
-@click.command('fetch')
-@progress_option()
-@click.option('--glob', 'pattern', metavar='PATTERN', help='Include only archive members whose filenames match this shell glob.')
-@click.option('--force', is_flag=True, default=False, help='Download every database file again, even those that are up to date.')
-@click.pass_context
-def lr_fetch(ctx: click.Context, force: bool = False, pattern: str | None = None) -> None:
-    '''Download and parse the libretro database.
-
-       This is the same as `frit db update libretro`, except that `--glob`
-       can limit the files that are extracted.'''
-    run_update(ctx, 'libretro', force=force, options=LibretroFetchOptions, fetch_options={'pattern': pattern})

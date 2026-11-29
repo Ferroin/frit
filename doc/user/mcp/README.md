@@ -249,4 +249,4 @@ tool error. A local database that has no match for the submitted ROM returns `ma
 Remote requests retry HTTP 429 responses up to five times, using `Retry-After` when supplied and exponential backoff otherwise.
 Local lookup accepts no filesystem path from the client and never falls back to remote access.
 Querying the web API requires the `remote` extra (`frit-frontend-mcp[remote]`). Use `db_update` with the
-`retroachievements` database ID, or the CLI `ra offline` command, to fetch the local snapshots.
+`retroachievements` database ID, or the CLI `db update retroachievements` command, to fetch the local snapshots.

@@ -265,9 +265,8 @@ def test_report_missing_database(lr_config: Path) -> None:
     assert not output.exists()
 
 
-@pytest.mark.parametrize('command', (('lr', 'fetch'), ('db', 'update', 'libretro')))
-def test_fetch(command: tuple[str, ...], lr_config: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
-    '''lr fetch MUST fetch the libretro database from the configured URL and parse it, as db update does.'''
+def test_fetch(lr_config: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
+    '''db update MUST fetch the libretro database from the configured URL and parse it.'''
     calls: list[tuple[str, Path, bool]] = []
     patterns: list[str | None] = []
     target = lr_config.parent / 'state' / 'libretro' / 'dats'
@@ -286,17 +285,16 @@ def test_fetch(command: tuple[str, ...], lr_config: Path, monkeypatch: pytest.Mo
 
     monkeypatch.setattr(dblibretro, 'fetch_database', fake_fetch)
     runner = CliRunner()
-    args = ('-c', str(lr_config), '--output-format', 'json', *command)
+    args = ('-c', str(lr_config), '--output-format', 'json', 'db', 'update', 'libretro')
 
     result = runner.invoke(CLI, args)
     assert result.exit_code == 0, result.output
     assert json.loads(result.stdout) == {'database': 'libretro', 'updated': True, 'databases': 1, 'errors': []}
     assert calls == [('https://example.com/database-rdb.zip', target, True)]
 
-    glob = ('--glob', 'Sega*') if command[0] == 'lr' else ()
-    result = runner.invoke(CLI, (*args, '--force', *glob))
+    result = runner.invoke(CLI, (*args, '--force'))
     assert result.exit_code == 0, result.output
-    assert patterns == [None, 'Sega*' if glob else None]
+    assert patterns == [None, None]
     assert calls[1] == ('https://example.com/database-rdb.zip', target, False)
 
     # -f alias MUST NOT exist
@@ -343,7 +341,7 @@ def test_fetch_progress(
     monkeypatch.setenv('TTY_COMPATIBLE', '1')
     monkeypatch.setenv('TTY_INTERACTIVE', '1')
 
-    result = CliRunner().invoke(CLI, ('-c', str(lr_config), '--output-format', output_format, 'lr', 'fetch'))
+    result = CliRunner().invoke(CLI, ('-c', str(lr_config), '--output-format', output_format, 'db', 'update', 'libretro'))
     assert result.exit_code == 0, result.output
     assert ('Loading plugins' in result.stderr) is visible
     lines = unstyle(result.stdout).splitlines()

@@ -644,9 +644,9 @@ def test_wii_plugin_config(startup_manager: PluginManager, monkeypatch: pytest.M
 @pytest.mark.parametrize('path', (
     ('container', 'convert'), ('container', 'cp'), ('container', 'create'),
     ('dat', 'cache'), ('dat', 'info'), ('dat', 'match'), ('dat', 'report'),
-    ('lr', 'fetch'), ('lr', 'lookup'), ('lr', 'report'),
+    ('db', 'update'), ('lr', 'lookup'), ('lr', 'report'),
     ('patch', 'apply'), ('patch', 'convert'), ('patch', 'create'),
-    ('ra', 'offline'), ('ra', 'report'),
+    ('ra', 'report'),
     ('rom', 'fs', 'cp'), ('rom', 'report'),
 ))
 def test_progress_option_commands(path: tuple[str, ...]) -> None:
