@@ -43,8 +43,12 @@ With no disabled tools, all 24 tools are registered.
 
 ## Submitting files and reading results
 
-File-taking tools require `data` (a Base64 string containing the complete file bytes) and `filename` (a required,
-nonempty filename). The filename supplies identification context, such as an extension; it does not select a local file.
+When `features` reports `local_files: true`, pass `file_path` to open a regular file on the server. Relative paths
+are interpreted from the server's working directory. For example, call `rom_info` with
+`{"file_path": "/roms/game.nes"}`. The server reads the file in place using its own filesystem permissions.
+
+To upload a file, pass `data` (the complete file bytes encoded as Base64) and `filename` (a nonempty name that
+supplies identification context such as the extension). Provide exactly one of these two submission forms.
 The server stores the decoded file under its basename in a disk cache, and rejects files larger than
 `mcp.max-submission-size`. The cache keeps recently submitted files, as configured by
 [`mcp.submission-cache`](../CONFIG.md#mcp-server-options), so repeated calls with the same `data` and `filename` reuse
@@ -65,14 +69,17 @@ and failed loading produce tool errors. If loading finds multiple candidate form
 the server never prompts interactively. ROM loading disables automatic patch discovery and inspects the submitted bytes.
 There is no `--output-format` equivalent for MCP tools.
 
-Each submitted file has its own cache directory. A child CHD submitted on its own needs a sibling parent, which
-is unavailable even if the parent was submitted in a separate call. See [CHD format support](../../formats/README.md#optical-media-formats).
+Each Base64 upload has its own cache directory. A child CHD submitted on its own needs a sibling parent, which
+is unavailable even if the parent was submitted in a separate call. With `file_path`, the server can find sibling
+files alongside the submitted file. See [CHD format support](../../formats/README.md#optical-media-formats).
 
 ## Tools
 
+In the table, `file_path` can replace the pair `data` and `filename` when local file submissions are enabled.
+
 | Tool | Required arguments | `result` |
 | --- | --- | --- |
-| `features` | None | Native extension, DAT, supported hash, and plugin configuration status. |
+| `features` | None | Local file support, native extension, DAT, supported hash, and plugin configuration status. |
 | `rom_format_list` | None | Sorted ROM format IDs. |
 | `rom_format_info` | `format_id` | ROM format metadata. |
 | `rom_format_detect` | `data`, `filename` | Format ID to `{match, name}` mapping. |
@@ -100,11 +107,12 @@ is unavailable even if the parent was submitted in a separate call. See [CHD for
 | `dat_format_info` | `format_id` | DAT format metadata. |
 | `dat_format_detect` | `data`, `filename` | Format ID to `{match, name}` mapping. |
 | `dat_info` | `data`, `filename` | DAT metadata. |
-| `dat_match` | `data`, `filename` | Match results (`matched`, `matches`, `errors`) against a submitted DAT (`dat_data`, `dat_filename`), managed databases (`db_ids`), or configured `dats` path. DATs from the configured path use the [DAT cache](../cli/README.md#dat-cache). When several entries match the ROM, the order of `matches` is not guaranteed. |
+| `dat_match` | `data`, `filename` | Match results (`matched`, `matches`, `errors`) against a submitted DAT (`dat_path` or `dat_data` and `dat_filename`), managed databases (`db_ids`), or configured `dats` path. DATs from the configured path use the [DAT cache](../cli/README.md#dat-cache). When several entries match the ROM, the order of `matches` is not guaranteed. |
 
-The `features` result contains `native`, `dat`, and `plugins` mappings and a `hashes` list. The `hashes` list holds
-the hash names that the `rom_info` argument `hashes` and the [`hashes` configuration option](../CONFIG.md#hashes)
-accept, which leaves out `blake3`, `xxh3_64`, and `xxh3_128` when the extras that provide them are not installed.
+The `features` result contains `native`, `dat`, and `plugins` mappings, a `hashes` list, and a `local_files`
+boolean. The `hashes` list gives the names accepted by the `rom_info` argument `hashes` and the
+[`hashes` configuration option](../CONFIG.md#hashes). The list includes `blake3`, `xxh3_64`, and `xxh3_128`
+when their extras are installed.
 Native entries include an availability flag and describe the functionality each extension provides. Extensions that
 pick implementations for the features of the processor at runtime also have an `acceleration` mapping from each
 operation to the implementation in use, as described for [`frit features`](../cli/README.md#feature-availability):
@@ -135,10 +143,10 @@ results.
 
 ROM detection, info, and filesystem tools accept `exclude_rom_formats` and `exclude_container_formats`. Patch detection
 and info accept `exclude_patch_formats`. Container detection and info accept `exclude_container_formats`. DAT detection
-and info accept `exclude_dat_formats` and `exclude_container_formats`. `dat_match` accepts optional `dat_data` and
-`dat_filename` (both required together) to match against a submitted DAT file, or `db_ids`, a list of the IDs of
-[managed databases](#databases) to match against instead, and falls back to the configured `dats` path when they are
-omitted; it also accepts `format`, `exclude_rom_formats`, `exclude_container_formats`, `dat_formats`,
+and info accept `exclude_dat_formats` and `exclude_container_formats`. `dat_match` accepts `dat_path` for a
+server-local DAT or `dat_data` and `dat_filename` for a Base64 upload. To match against
+[managed databases](#databases), pass their IDs in `db_ids`. The tool uses the configured `dats` path when you omit
+these options. It also accepts `format`, `exclude_rom_formats`, `exclude_container_formats`, `dat_formats`,
 `exclude_dat_formats`, `min_match` (default `'IDENTIFIER'`), `recursive` (default `true`), and `strict` (default `false`).
 Omit these exclusion lists or pass `null` to use the [configured defaults](../CONFIG.md#exclude-formats); pass `[]` to
 clear a configured exclusion. Excluded IDs and aliases are matched ignoring case, and unknown IDs are logged as a
@@ -156,8 +164,9 @@ payload integrity, including stored checksums supported by the format reader.
 
 `rom_verify` accepts the format and exclusion options of `rom_info`. It checks the containers that store the
 ROM and verifies the internal checks supported by its format. An optional `patches` array supplies patches in
-application order. Each entry is an object with Base64 `data` and a `filename`. Use `patch_format` to specify the
-format of the submitted patches or `exclude_patch_formats` to restrict their autodetection. Automatic patch
+application order. Each entry is an object with `file_path` or with Base64 `data` and a `filename`. Use
+`patch_format` to specify the format of the submitted patches or `exclude_patch_formats` to restrict their
+autodetection. Automatic patch
 discovery is disabled. The ROM checks use the patched data and container checks use the original stored data.
 
 Both tools return `format`, `passed`, and `checks` under `result`. Each check has a `target`, a `check` name, a

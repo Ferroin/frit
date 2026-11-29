@@ -680,6 +680,14 @@ def test_dat_match_custom_and_configured(tmp_path: Path, monkeypatch: pytest.Mon
     assert res['matches'][0]['entry'] == 'Sample Game'
     assert res['errors'] == []
 
+    rom_path = tmp_path / 'sample.lnx'
+    rom_path.write_bytes(rom_bytes)
+    dat_path = tmp_path / 'custom.dat'
+    dat_path.write_bytes(dat_bytes)
+    assert tools_no_dats['dat_match'](
+        file_path=str(rom_path), dat_path=str(dat_path), dat_formats=['logiqx-xml'], min_match='exact',
+    )['result'] == res
+
     # Custom DAT no match
     no_match = tools_no_dats['dat_match'](
         data=other_rom_b64,
@@ -1413,7 +1421,7 @@ def test_container_verify(valid: bool) -> None:
     ]
 
 
-def test_rom_verify_with_patch() -> None:
+def test_rom_verify_with_patch(tmp_path: Path) -> None:
     '''ROM verification MUST check stored bytes and validate the patched ROM header.'''
     tools = create_tools(Config(version=0, concurrency=IN_PROCESS))
     raw = _lynx_rom_bytes()
@@ -1433,3 +1441,34 @@ def test_rom_verify_with_patch() -> None:
     checks = {check['check']: check['passed'] for check in result['checks']}
     assert checks['crc32'] is True
     assert checks['Rotation'] is False
+
+    patch_path = tmp_path / 'rotation.ips'
+    patch_path.write_bytes(patch)
+    assert tools['rom_verify'](**options, patches=[{'file_path': str(patch_path)}])['result'] == result
+
+
+def test_local_file_submission(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Use the server working directory for local submissions and honor the configuration switch.'''
+    monkeypatch.chdir(tmp_path)
+    rom = tmp_path / 'game.lnx'
+    rom.write_bytes(_lynx_rom_bytes())
+    upload = {'data': base64.b64encode(rom.read_bytes()).decode('ascii'), 'filename': rom.name}
+    tools = create_tools(Config(version=0, concurrency=IN_PROCESS))
+    detect = tools['rom_format_detect']
+
+    assert detect(file_path=rom.name) == detect(**upload)
+    with pytest.raises(ToolError, match='together'):
+        detect(file_path=rom.name, **upload)
+    with pytest.raises(ToolError, match='both data and filename'):
+        detect(filename=rom.name)
+    with pytest.raises(ToolError, match='nonempty'):
+        detect(file_path='')
+    with pytest.raises(ToolError, match='regular file'):
+        detect(file_path='.')
+    with pytest.raises(ToolError, match='Cannot access local file'):
+        detect(file_path='missing.lnx')
+
+    disabled = create_tools(Config.model_validate({'version': 0, 'concurrency': {'workers': 0}, 'mcp': {'local_files': False}}))
+    with pytest.raises(ToolError, match='Local file submissions are disabled'):
+        disabled['rom_format_detect'](file_path=rom.name)
+    assert disabled['rom_format_detect'](**upload) == detect(**upload)

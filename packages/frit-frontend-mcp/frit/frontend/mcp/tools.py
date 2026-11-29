@@ -13,14 +13,15 @@ from typing import TYPE_CHECKING, Any, TypedDict, cast
 lazy import functools
 lazy import multiprocessing
 lazy import os
+lazy import stat
 
 lazy from concurrent.futures.process import BrokenProcessPool
 lazy from inspect import signature
 lazy from logging.handlers import QueueHandler, QueueListener
+lazy from pathlib import Path
 lazy from threading import Condition, Event, Thread
 
-from frit.config.model import MAX_CAT_SIZE
-lazy from frit.config import load_plugin_modules
+lazy from frit.config import MCPConfig, load_plugin_modules
 lazy from frit.config.features import feature_report
 lazy from frit.core.file import set_change_check_interval
 lazy from frit.core.file.container import REGISTRY as CONTAINER_REGISTRY
@@ -38,7 +39,6 @@ lazy from .submissions import SubmissionStore
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
     from multiprocessing.queues import Queue
-    from pathlib import Path
     from typing import Final, Self
 
     from frit.config import Config
@@ -65,11 +65,12 @@ def _excluded(registry: _ExclusionRegistry, ids: list[str] | None, default: tupl
     return registry.normalize_excluded(default if ids is None else ids)
 
 
-class SubmittedPatch(TypedDict):
+class SubmittedPatch(TypedDict, total=False):
     '''One patch submitted to rom_verify.'''
 
     data: str
     filename: str
+    file_path: str
 
 
 @dataclass(frozen=True, kw_only=True, slots=True)
@@ -84,10 +85,12 @@ class _ToolSnapshot:
     default_hashes: tuple[str, ...]
     patch_limits: PatchLimits
     max_cat_size: int | None
+    local_files: bool
 
     @classmethod
     def from_config(cls: type[_ToolSnapshot], config: Config) -> _ToolSnapshot:
         '''Build a _ToolSnapshot from `config`.'''
+        mcp = MCPConfig() if config.mcp is None else config.mcp
         return cls(
             config=config,
             default_exclude_rom=config.exclude_formats.rom,
@@ -96,7 +99,8 @@ class _ToolSnapshot:
             default_exclude_dat=config.exclude_formats.dat,
             default_hashes=config.hashes,
             patch_limits=config.limits.patch.to_patch_limits(),
-            max_cat_size=config.mcp.max_cat_size if config.mcp is not None else MAX_CAT_SIZE,
+            max_cat_size=mcp.max_cat_size,
+            local_files=mcp.local_files,
         )
 
 
@@ -486,6 +490,36 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
     '''Create all MCP tool functions configured with the provided Config.'''
     state = ToolState(config) if state is None else state
 
+    @contextlib.contextmanager
+    def submitted_file(data: str | None, filename: str | None, file_path: str | None) -> Generator[tuple[Path, str], None, None]:
+        '''Open a server-local path or keep a Base64 submission cached for the duration of the call.'''
+        if file_path is None:
+            if data is None or filename is None:
+                raise ToolError('Specify both data and filename, or specify file_path')
+
+            with state.submissions.file(data, filename) as stored:
+                yield stored, filename
+
+            return
+
+        if not state.snapshot.local_files:
+            raise ToolError('Local file submissions are disabled by mcp.local_files')
+        if data is not None or filename is not None:
+            raise ToolError('file_path cannot be given together with data or filename')
+        if not file_path.strip():
+            raise ToolError('file_path must be nonempty')
+
+        try:
+            local = Path(file_path).absolute()
+            mode = local.stat().st_mode
+        except (OSError, ValueError) as e:
+            raise ToolError(f'Cannot access local file {file_path}: {e}') from e
+
+        if not stat.S_ISREG(mode):
+            raise ToolError(f'Local path {file_path} must identify a regular file')
+
+        yield local, local.name
+
     def features() -> dict[str, Any]:
         '''Report native extension availability, DAT feature status, supported hashes, and plugin configuration requirements.
 
@@ -497,9 +531,11 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         hardware acceleration, or else the name of the processor feature it uses, such as aesni or armv8-sha1.
 
         The DAT mapping includes the default DAT source status and whether remote database access is installed.
-        Plugin options are marked as explicitly supplied or omitted. The result contains no configuration values.
+        Plugin options are marked as explicitly supplied or omitted.
+        local_files indicates whether tools accept server-local file paths.
         '''
-        return {'result': feature_report(state.snapshot.config)}
+        snap = state.snapshot
+        return {'result': {**feature_report(snap.config), 'local_files': snap.local_files}}
 
     def rom_options(format: str | None, exclude_rom_formats: list[str] | None, exclude_container_formats: list[str] | None) -> ROMOptions:
         '''Return the options to load a ROM with, normalizing the excluded format IDs.'''
@@ -526,19 +562,21 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         return {'result': meta.serializable_info}
 
     def rom_format_detect(
-        data: str,
-        filename: str,
+        data: str | None = None,
+        filename: str | None = None,
         formats: list[str] | None = None,
         include_all: bool = False,
         ignore_extensions: bool = False,
         exclude_rom_formats: list[str] | None = None,
         exclude_container_formats: list[str] | None = None,
+        *,
+        file_path: str | None = None,
     ) -> dict[str, Any]:
         '''Run ROM format autodetection on submitted file data.
 
-        data must be a base64-encoded file representation. filename is required.
+        Provide file_path on the server when features.local_files is true, or provide Base64 data and filename.
         '''
-        with state.submissions.file(data, filename) as path:
+        with submitted_file(data, filename, file_path) as (path, name):
             _, skip_rom, skip_container = rom_options(None, exclude_rom_formats, exclude_container_formats)
             kwargs = {
                 'skip_formats': skip_rom,
@@ -546,20 +584,22 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
                 'return_all': include_all,
                 'ignore_extensions': ignore_extensions,
             }
-            return _worker.detect(state.roms, 'rom', path, filename, tuple(formats or ()), kwargs)
+            return _worker.detect(state.roms, 'rom', path, name, tuple(formats or ()), kwargs)
 
     def rom_info(
-        data: str,
-        filename: str,
+        data: str | None = None,
+        filename: str | None = None,
         format: str | None = None,
         exclude_rom_formats: list[str] | None = None,
         exclude_container_formats: list[str] | None = None,
         skip_hashes: bool = False,
         hashes: list[str] | None = None,
+        *,
+        file_path: str | None = None,
     ) -> dict[str, Any]:
         '''Dump all information about a ROM from submitted file data.
 
-        data must be a Base64-encoded file representation. filename is required.
+        Provide file_path on the server when features.local_files is true, or provide Base64 data and filename.
         Set skip_hashes to True to skip computing hashes and return empty hash mappings; it takes precedence over hashes.
         hashes is a list of strings selecting the hashes to compute for the ROM and its components, from crc32, md5,
         sha1, sha224, sha256, sha384, sha512, sha3_224, sha3_256, sha3_384, sha3_512, blake2b, blake2s, blake3,
@@ -582,97 +622,107 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         except ValueError as e:
             raise ToolError(str(e)) from e
 
-        with state.submissions.file(data, filename) as path:
-            return _worker.rom_info(state.roms, path, filename, options, skip_hashes, selected)
+        with submitted_file(data, filename, file_path) as (path, name):
+            return _worker.rom_info(state.roms, path, name, options, skip_hashes, selected)
 
     def lr_crc(
-        data: str,
-        filename: str,
+        data: str | None = None,
+        filename: str | None = None,
         format: str | None = None,
         exclude_rom_formats: list[str] | None = None,
         exclude_container_formats: list[str] | None = None,
+        *,
+        file_path: str | None = None,
     ) -> dict[str, Any]:
         '''Return the libretro CRC identifier of submitted ROM bytes.
 
-        data is Base64 file content and filename is required.
+        Provide file_path on the server when features.local_files is true, or provide Base64 data and filename.
         Automatic patch discovery is disabled, as for rom_info.
         '''
         options = rom_options(format, exclude_rom_formats, exclude_container_formats)
 
-        with state.submissions.file(data, filename) as path:
-            return _worker.lr_crc(state.roms, path, filename, options)
+        with submitted_file(data, filename, file_path) as (path, name):
+            return _worker.lr_crc(state.roms, path, name, options)
 
     def ra_hash(
-        data: str,
-        filename: str,
+        data: str | None = None,
+        filename: str | None = None,
         format: str | None = None,
         exclude_rom_formats: list[str] | None = None,
         exclude_container_formats: list[str] | None = None,
+        *,
+        file_path: str | None = None,
     ) -> dict[str, Any]:
         '''Return the RetroAchievements hash of submitted ROM bytes.
 
-        data must be Base64 file content; filename is required.
+        Provide file_path on the server when features.local_files is true, or provide Base64 data and filename.
         For M3U, submit the media named by the first entry.
         Automatic patch discovery is disabled, as for rom_info.
         '''
         options = rom_options(format, exclude_rom_formats, exclude_container_formats)
 
-        with state.submissions.file(data, filename) as path:
-            return _worker.ra_hash(state.roms, path, filename, options)
+        with submitted_file(data, filename, file_path) as (path, name):
+            return _worker.ra_hash(state.roms, path, name, options)
 
     def rom_fs_list(
-        data: str,
-        filename: str,
-        path: str,
+        data: str | None = None,
+        filename: str | None = None,
         format: str | None = None,
         exclude_rom_formats: list[str] | None = None,
         exclude_container_formats: list[str] | None = None,
+        *,
+        path: str,
+        file_path: str | None = None,
     ) -> dict[str, object]:
         '''List ROM filesystem entries as name/type mappings (the CLI rom fs ls command).
 
-        data is Base64 ROM content; filename is required and does not identify a local file.
+        Provide file_path on the server when features.local_files is true, or provide Base64 data and filename.
         path uses POSIX separators beneath a virtual root containing all named filesystem parts.
         A leading / is accepted; / or . selects the root. Directories list immediate children;
         file paths list only the file itself. Paths cannot escape the virtual root.
         '''
         options = rom_options(format, exclude_rom_formats, exclude_container_formats)
 
-        with state.submissions.file(data, filename) as stored:
-            return _worker.rom_fs_list(state.roms, stored, filename, options, path)
+        with submitted_file(data, filename, file_path) as (stored, name):
+            return _worker.rom_fs_list(state.roms, stored, name, options, path)
 
     def rom_fs_stat(
-        data: str,
-        filename: str,
-        path: str,
+        data: str | None = None,
+        filename: str | None = None,
         format: str | None = None,
         exclude_rom_formats: list[str] | None = None,
         exclude_container_formats: list[str] | None = None,
+        *,
+        path: str,
+        file_path: str | None = None,
     ) -> dict[str, object]:
         '''Return ROM entry metadata, including name, type, size, and recorded timestamps.
 
-        data is Base64 ROM content; filename is required and does not identify a local file.
+        Provide file_path on the server when features.local_files is true, or provide Base64 data and filename.
         path uses the same virtual root and POSIX path rules as rom_fs_list.
         Unknown directory sizes are null. Additional metadata depends on the filesystem;
         valid recorded timestamps use ISO 8601 strings, retaining timezone and date-only precision.
         '''
         options = rom_options(format, exclude_rom_formats, exclude_container_formats)
 
-        with state.submissions.file(data, filename) as stored:
-            return _worker.rom_fs_stat(state.roms, stored, filename, options, path)
+        with submitted_file(data, filename, file_path) as (stored, name):
+            return _worker.rom_fs_stat(state.roms, stored, name, options, path)
 
     def rom_fs_cat(
-        data: str,
-        filename: str,
-        path: str,
+        data: str | None = None,
+        filename: str | None = None,
         format: str | None = None,
         exclude_rom_formats: list[str] | None = None,
         exclude_container_formats: list[str] | None = None,
         offset: int = 0,
         length: int | None = None,
+        *,
+        path: str,
+        file_path: str | None = None,
     ) -> dict[str, object]:
         '''Return a ROM file's exact bytes as a Base64 string in result; directories are errors.
 
-        data is Base64 ROM content; filename is required and does not identify a local file.
+        Provide file_path on the server when features.local_files is true, or provide Base64 data and filename.
         path uses the same virtual root and POSIX path rules as rom_fs_list.
         offset and length select a byte range, by default the whole file; a range past the end is shortened.
         Reads larger than the configured mcp.max-cat-size are errors, so large files must be read in ranges.
@@ -684,8 +734,8 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         max_cat_size = state.snapshot.max_cat_size
         options = rom_options(format, exclude_rom_formats, exclude_container_formats)
 
-        with state.submissions.file(data, filename) as stored:
-            return _worker.rom_fs_cat(state.roms, stored, filename, options, path, offset, length, max_cat_size)
+        with submitted_file(data, filename, file_path) as (stored, name):
+            return _worker.rom_fs_cat(state.roms, stored, name, options, path, offset, length, max_cat_size)
 
     def patch_format_list(aliases: bool = False) -> dict[str, Any]:
         '''List supported patch formats.
@@ -705,36 +755,40 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         return {'result': meta.serializable_info}
 
     def patch_format_detect(
-        data: str,
-        filename: str,
+        data: str | None = None,
+        filename: str | None = None,
         formats: list[str] | None = None,
         include_all: bool = False,
         ignore_extensions: bool = False,
         exclude_patch_formats: list[str] | None = None,
+        *,
+        file_path: str | None = None,
     ) -> dict[str, Any]:
         '''Run patch format autodetection on submitted file data.
 
-        data must be a base64-encoded file representation. filename is required.
+        Provide file_path on the server when features.local_files is true, or provide Base64 data and filename.
         '''
-        with state.submissions.file(data, filename) as path:
+        with submitted_file(data, filename, file_path) as (path, name):
             skip_patch = _excluded(PATCH_REGISTRY, exclude_patch_formats, state.snapshot.default_exclude_patch)
             kwargs = {'skip_formats': skip_patch, 'return_all': include_all, 'ignore_extensions': ignore_extensions}
-            return _worker.detect(state.roms, 'patch', path, filename, tuple(formats or ()), kwargs)
+            return _worker.detect(state.roms, 'patch', path, name, tuple(formats or ()), kwargs)
 
     def patch_info(
-        data: str,
-        filename: str,
+        data: str | None = None,
+        filename: str | None = None,
         format: str | None = None,
         exclude_patch_formats: list[str] | None = None,
+        *,
+        file_path: str | None = None,
     ) -> dict[str, Any]:
         '''Dump information about a patch from submitted file data.
 
-        data must be a base64-encoded file representation. filename is required.
+        Provide file_path on the server when features.local_files is true, or provide Base64 data and filename.
         '''
-        with state.submissions.file(data, filename) as path:
+        with submitted_file(data, filename, file_path) as (path, name):
             snap = state.snapshot
             skip_patch = _excluded(PATCH_REGISTRY, exclude_patch_formats, snap.default_exclude_patch)
-            return _worker.patch_info(state.roms, path, filename, format, skip_patch, snap.patch_limits)
+            return _worker.patch_info(state.roms, path, name, format, skip_patch, snap.patch_limits)
 
     def container_format_list(aliases: bool = False) -> dict[str, Any]:
         '''List supported container formats.
@@ -754,63 +808,73 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         return {'result': meta.serializable_info}
 
     def container_format_detect(
-        data: str,
-        filename: str,
+        data: str | None = None,
+        filename: str | None = None,
         formats: list[str] | None = None,
         include_all: bool = False,
         ignore_extensions: bool = False,
         exclude_container_formats: list[str] | None = None,
+        *,
+        file_path: str | None = None,
     ) -> dict[str, Any]:
         '''Run container format autodetection on submitted file data.
 
-        data must be a base64-encoded file representation. filename is required.
+        Provide file_path on the server when features.local_files is true, or provide Base64 data and filename.
         '''
-        with state.submissions.file(data, filename) as path:
+        with submitted_file(data, filename, file_path) as (path, name):
             skip_container = _excluded(CONTAINER_REGISTRY, exclude_container_formats, state.snapshot.default_exclude_container)
             kwargs = {'skip_formats': skip_container, 'return_all': include_all, 'ignore_extensions': ignore_extensions}
-            return _worker.detect(state.roms, 'container', path, filename, tuple(formats or ()), kwargs)
+            return _worker.detect(state.roms, 'container', path, name, tuple(formats or ()), kwargs)
 
     def container_info(
-        data: str,
-        filename: str,
+        data: str | None = None,
+        filename: str | None = None,
         format: str | None = None,
         exclude_container_formats: list[str] | None = None,
+        *,
+        file_path: str | None = None,
     ) -> dict[str, Any]:
         '''Dump information about a container from submitted file data.
 
-        data must be a base64-encoded file representation. filename is required.
+        Provide file_path on the server when features.local_files is true, or provide Base64 data and filename.
         '''
-        with state.submissions.file(data, filename) as path:
+        with submitted_file(data, filename, file_path) as (path, name):
             skip_container = _excluded(CONTAINER_REGISTRY, exclude_container_formats, state.snapshot.default_exclude_container)
-            return _worker.container_info(state.roms, path, filename, format, skip_container)
+            return _worker.container_info(state.roms, path, name, format, skip_container)
 
     def container_verify(
-        data: str,
-        filename: str,
+        data: str | None = None,
+        filename: str | None = None,
         format: str | None = None,
         exclude_container_formats: list[str] | None = None,
+        *,
+        file_path: str | None = None,
     ) -> dict[str, Any]:
         '''Verify container structure, payload integrity, and stored checksums.
 
-        Submit Base64 data and a filename. Each check reports passed as true, false, or null when it cannot be performed.
+        Provide file_path on the server when features.local_files is true, or provide Base64 data and filename.
+        Each check reports passed as true, false, or null when it cannot be performed.
         '''
-        with state.submissions.file(data, filename) as path:
+        with submitted_file(data, filename, file_path) as (path, name):
             skip_container = _excluded(CONTAINER_REGISTRY, exclude_container_formats, state.snapshot.default_exclude_container)
-            return _worker.container_verify(state.roms, path, filename, format, skip_container)
+            return _worker.container_verify(state.roms, path, name, format, skip_container)
 
     def rom_verify(
-        data: str,
-        filename: str,
+        data: str | None = None,
+        filename: str | None = None,
         format: str | None = None,
         exclude_rom_formats: list[str] | None = None,
         exclude_container_formats: list[str] | None = None,
         patches: list[SubmittedPatch] | None = None,
         patch_format: str | None = None,
         exclude_patch_formats: list[str] | None = None,
+        *,
+        file_path: str | None = None,
     ) -> dict[str, Any]:
         '''Verify ROM storage and the internal checks defined by its format.
 
-        Submit Base64 data and a filename. Each patch is an object with Base64 data and a filename. Patches are applied in
+        Provide file_path on the server when features.local_files is true, or provide Base64 data and filename.
+        Each patch is an object with file_path or with Base64 data and filename. Patches are applied in
         order before checking ROM structures. Automatic patch discovery is disabled. Each check reports passed as true,
         false, or null when it cannot be performed.
         '''
@@ -818,12 +882,12 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         snap = state.snapshot
         skip_patch = _excluded(PATCH_REGISTRY, exclude_patch_formats, snap.default_exclude_patch)
         with contextlib.ExitStack() as stack:
-            path = stack.enter_context(state.submissions.file(data, filename))
+            path, name = stack.enter_context(submitted_file(data, filename, file_path))
             patch_files = tuple(
-                (stack.enter_context(state.submissions.file(patch['data'], patch['filename'])), patch['filename'])
+                stack.enter_context(submitted_file(patch.get('data'), patch.get('filename'), patch.get('file_path')))
                 for patch in patches or ()
             )
-            return _worker.rom_verify(state.roms, path, filename, options, patch_files, patch_format, skip_patch, snap.patch_limits)
+            return _worker.rom_verify(state.roms, path, name, options, patch_files, patch_format, skip_patch, snap.patch_limits)
 
     tools: dict[str, Callable[..., dict[str, Any]]] = {
         'features': features,
@@ -852,15 +916,17 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
     from frit.core.dat.registry import DATABASE_REGISTRY
 
     def lr_lookup(
-        data: str,
-        filename: str,
+        data: str | None = None,
+        filename: str | None = None,
         format: str | None = None,
         exclude_rom_formats: list[str] | None = None,
         exclude_container_formats: list[str] | None = None,
+        *,
+        file_path: str | None = None,
     ) -> dict[str, Any]:
         '''Look up submitted ROM bytes in the libretro database.
 
-        data is Base64 file content and filename is required.
+        Provide file_path on the server when features.local_files is true, or provide Base64 data and filename.
         The libretro database must have been fetched with db_update, or be kept by RetroArch on the server; it is
         parsed first if it changed. Automatic patch discovery is disabled, as for rom_info.
         '''
@@ -868,22 +934,24 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         options = rom_options(format, exclude_rom_formats, exclude_container_formats)
         caches = _cache_paths(_database_collection('libretro'))
 
-        with state.submissions.file(data, filename) as path:
-            return _worker.database_match(state.roms, path, filename, options, caches, cfg.cache.dat.mem_entries, 'libretro database')
+        with submitted_file(data, filename, file_path) as (path, name):
+            return _worker.database_match(state.roms, path, name, options, caches, cfg.cache.dat.mem_entries, 'libretro database')
 
     def ra_lookup(
-        data: str,
-        filename: str,
+        data: str | None = None,
+        filename: str | None = None,
         format: str | None = None,
         exclude_rom_formats: list[str] | None = None,
         exclude_container_formats: list[str] | None = None,
         source: str | None = None,
         api_key: str | None = None,
         console: int | None = None,
+        *,
+        file_path: str | None = None,
     ) -> dict[str, Any]:
         '''Look up submitted ROM bytes in RetroAchievements.
 
-        data must be Base64 file content; filename is required.
+        Provide file_path on the server when features.local_files is true, or provide Base64 data and filename.
         source accepts local or remote, defaulting to local when the
         database fetched with db_update contains console snapshots, otherwise remote.
         console restricts lookup to one RetroAchievements console ID.
@@ -896,8 +964,8 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         plugin = cast('RetroAchievementsDatabasePlugin', _database('retroachievements'))
         key = plugin.config.api_key if api_key is None else api_key
 
-        with state.submissions.file(data, filename) as path, plugin.snapshot_sources() as local_db:
-            return _worker.ra_lookup(state.roms, path, filename, options, local_db, source, key, console, plugin.source_url)
+        with submitted_file(data, filename, file_path) as (path, name), plugin.snapshot_sources() as local_db:
+            return _worker.ra_lookup(state.roms, path, name, options, local_db, source, key, console, plugin.source_url)
 
     def dat_format_list(aliases: bool = False) -> dict[str, Any]:
         '''List supported DAT formats.
@@ -917,19 +985,21 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         return {'result': meta.serializable_info}
 
     def dat_format_detect(
-        data: str,
-        filename: str,
+        data: str | None = None,
+        filename: str | None = None,
         formats: list[str] | None = None,
         include_all: bool = False,
         ignore_extensions: bool = False,
         exclude_dat_formats: list[str] | None = None,
         exclude_container_formats: list[str] | None = None,
+        *,
+        file_path: str | None = None,
     ) -> dict[str, Any]:
         '''Run DAT format autodetection on submitted file data.
 
-        data must be a base64-encoded file representation. filename is required.
+        Provide file_path on the server when features.local_files is true, or provide Base64 data and filename.
         '''
-        with state.submissions.file(data, filename) as path:
+        with submitted_file(data, filename, file_path) as (path, name):
             snap = state.snapshot
             kwargs = {
                 'skip_formats': _excluded(DATABASE_REGISTRY, exclude_dat_formats, snap.default_exclude_dat),
@@ -937,28 +1007,30 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
                 'return_all': include_all,
                 'ignore_extensions': ignore_extensions,
             }
-            return _worker.detect(state.roms, 'dat', path, filename, tuple(formats or ()), kwargs)
+            return _worker.detect(state.roms, 'dat', path, name, tuple(formats or ()), kwargs)
 
     def dat_info(
-        data: str,
-        filename: str,
+        data: str | None = None,
+        filename: str | None = None,
         format: str | None = None,
         exclude_dat_formats: list[str] | None = None,
         exclude_container_formats: list[str] | None = None,
+        *,
+        file_path: str | None = None,
     ) -> dict[str, Any]:
         '''Dump information about a DAT file from submitted file data.
 
-        data must be a base64-encoded file representation. filename is required.
+        Provide file_path on the server when features.local_files is true, or provide Base64 data and filename.
         '''
-        with state.submissions.file(data, filename) as path:
+        with submitted_file(data, filename, file_path) as (path, name):
             snap = state.snapshot
             skip_dat = _excluded(DATABASE_REGISTRY, exclude_dat_formats, snap.default_exclude_dat)
             skip_container = _excluded(CONTAINER_REGISTRY, exclude_container_formats, snap.default_exclude_container)
-            return _worker.dat_info(state.roms, path, filename, format, skip_dat, skip_container)
+            return _worker.dat_info(state.roms, path, name, format, skip_dat, skip_container)
 
     def dat_match(
-        data: str,
-        filename: str,
+        data: str | None = None,
+        filename: str | None = None,
         dat_data: str | None = None,
         dat_filename: str | None = None,
         format: str | None = None,
@@ -970,11 +1042,14 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         recursive: bool = True,
         strict: bool = False,
         db_ids: list[str] | None = None,
+        *,
+        file_path: str | None = None,
+        dat_path: str | None = None,
     ) -> dict[str, Any]:
         '''Match a ROM from submitted file data against a submitted DAT file, managed databases, or the configured dats path.
 
-        data must be a base64-encoded ROM representation and filename is required.
-        To match against a custom DAT file, provide both dat_data (base64-encoded) and dat_filename.
+        Provide file_path on the server when features.local_files is true, or provide Base64 data and filename.
+        To match against a custom DAT file, provide dat_path on the server or both dat_data (Base64) and dat_filename.
         To match against databases that FRIT manages, list their IDs from db_list in db_ids instead; they are parsed
         first if their files changed, and dat_formats, exclude_dat_formats, recursive, and strict do not apply.
         If all are omitted, the configured `dats` path is used instead, and the DAT files under it are cached on disk.
@@ -983,8 +1058,11 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         if (dat_data is None) != (dat_filename is None):
             raise ToolError('Both dat_data and dat_filename must be specified when providing a custom DAT file')
 
-        if db_ids and dat_data is not None:
-            raise ToolError('db_ids cannot be given together with dat_data and dat_filename')
+        if dat_path is not None and (dat_data is not None or dat_filename is not None):
+            raise ToolError('dat_path cannot be given together with dat_data or dat_filename')
+
+        if db_ids and (dat_data is not None or dat_path is not None):
+            raise ToolError('db_ids cannot be given together with dat_data and dat_filename or with dat_path')
 
         normalized_min = min_match.upper()
         if normalized_min not in MatchKind.__members__:
@@ -994,9 +1072,9 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
             caches = tuple(path for db_id in dict.fromkeys(db_ids) for path in _cache_paths(_database_collection(db_id)))
             db_options = rom_options(format, exclude_rom_formats, exclude_container_formats)
 
-            with state.submissions.file(data, filename) as path:
+            with submitted_file(data, filename, file_path) as (path, name):
                 return _worker.database_match(
-                    state.roms, path, filename, db_options, caches, state.snapshot.config.cache.dat.mem_entries, 'managed databases', normalized_min,
+                    state.roms, path, name, db_options, caches, state.snapshot.config.cache.dat.mem_entries, 'managed databases', normalized_min,
                 )
 
         snap = state.snapshot
@@ -1014,9 +1092,9 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         with contextlib.ExitStack() as stack:
             disk_cache: tuple[Path, int] | None = None
 
-            if dat_data is not None and dat_filename is not None:
-                dat_path = stack.enter_context(state.submissions.file(dat_data, dat_filename))
-                dat_label = dat_filename
+            if dat_data is not None or dat_path is not None:
+                dat_file, dat_label = stack.enter_context(submitted_file(dat_data, dat_filename, dat_path))
+                dat_filename = dat_label
             else:
                 if cfg.dats is None:
                     raise ToolError('No DAT file specified and no default `dats` path configured')
@@ -1024,14 +1102,14 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
                     raise ToolError(f'Configured DAT path {cfg.dats} does not exist')
                 if not os.access(cfg.dats, os.R_OK):
                     raise ToolError(f'Configured DAT path {cfg.dats} is not readable')
-                dat_path = cfg.dats
+                dat_file = cfg.dats
                 dat_label = str(cfg.dats)
                 disk_cache = (cfg.cache.dat_path, cfg.cache.dat.disk_entries)
                 # The configured DATs are loaded from the cache once they are cached in the background.
                 state.wait_for_dats()
 
-            path = stack.enter_context(state.submissions.file(data, filename))
-            return _worker.dat_match(state.roms, path, filename, options, dat_path, dat_label, dat_filename, scan, disk_cache, normalized_min)
+            path, name = stack.enter_context(submitted_file(data, filename, file_path))
+            return _worker.dat_match(state.roms, path, name, options, dat_file, dat_label, dat_filename, scan, disk_cache, normalized_min)
 
     def db_list() -> dict[str, Any]:
         '''List the databases that FRIT manages, keyed by database ID.
@@ -1093,7 +1171,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
 
                 if dat_match_signature is not None:
                     arguments = dat_match_signature.bind(*args, **kwargs).arguments
-                    if arguments.get('dat_data') is None and arguments.get('dat_filename') is None and not arguments.get('db_ids'):
+                    if all(arguments.get(key) is None for key in ('dat_data', 'dat_filename', 'dat_path')) and not arguments.get('db_ids'):
                         # Wait before taking a worker so that DAT cache jobs can use the same pool.
                         state.wait_for_dats()
 

@@ -113,15 +113,16 @@ def test_features_tool(tmp_path: Path, database_manager: object) -> None:
         assert report['hashes'] == list(HASH_SELECTORS)
         assert 'fake-credential' not in str(report)
         assert 'remedies' not in report
-        return report['dat']['default_source_configured']
+        return report['dat']['default_source_configured'], report['local_files']
 
     async def _test() -> None:
-        assert await _report() is False
+        assert await _report() == (False, True)
         config_file.write_text(
-            f'version: 0\ndats: {tmp_path / "dats"}\nplugins:\n  frit.core.dat.databases:\n    retroachievements:\n      api_key: fake-credential\n',
+            f'version: 0\ndats: {tmp_path / "dats"}\nmcp:\n  local-files: false\n'
+            'plugins:\n  frit.core.dat.databases:\n    retroachievements:\n      api_key: fake-credential\n',
         )
         assert await controller.reload()
-        assert await _report() is True
+        assert await _report() == (True, False)
 
     anyio.run(_test)
 

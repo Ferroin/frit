@@ -203,12 +203,16 @@ def test_container_exclusions(data: str, monkeypatch: pytest.MonkeyPatch) -> Non
     assert calls == [('zip',), ()]
 
 
-def test_server_call(data: str) -> None:
+def test_server_call(data: str, tmp_path: Path) -> None:
     '''Registered tools MUST expose required input schemas and return structured MCP responses.'''
     server = create_server(Config(version=0, concurrency=IN_PROCESS))
     for tool in server._tool_manager.list_tools():
         if tool.name in TOOLS:
-            assert set(tool.parameters['required']) == {'data', 'filename', 'path'}
+            assert tool.parameters['required'] == ['path']
+            assert {'data', 'filename', 'file_path'} <= tool.parameters['properties'].keys()
+
+    rom = tmp_path / 'game.dsk'
+    rom.write_bytes(base64.b64decode(data))
 
     async def run() -> None:
         for tool in TOOLS:
@@ -216,7 +220,10 @@ def test_server_call(data: str) -> None:
             assert isinstance(response, CallToolResult)
             assert not response.is_error
             assert response.structured_content is not None
-            assert 'result' in response.structured_content
+            local = await server.call_tool(tool, {'file_path': str(rom), 'path': 'fs0/FILE', 'format': FORMAT})
+            assert isinstance(local, CallToolResult)
+            assert not local.is_error
+            assert local.structured_content == response.structured_content
 
     anyio.run(run)
 

@@ -71,6 +71,7 @@ mcp:
   port: 8000
   disabled-tools: []
   max-cat-size: 16MiB
+  local-files: true
   max-submission-size: 16GiB
   submission-cache:
     path: null
@@ -556,6 +557,8 @@ The `mcp` section only applies to the MCP server.
 - `mcp.disabled-tools`: names of tools to disable. Disabled tools are omitted from discovery and cannot be called.
   Defaults to an empty list.
 - `mcp.max-cat-size`: a limit on how many bytes `rom_fs_cat` returns in one call. Defaults to `16MiB`.
+- `mcp.local-files` (`mcp.local_files` in Python) allows tools to open files on the server by path. Defaults to `true`.
+  Set it to `false` for clients that should only submit Base64 uploads. The `features` tool reports it as `local_files`.
 - `mcp.max-submission-size`: a limit on the size of each file submitted to a tool, after Base64 decoding. Larger files
   are rejected before they are decoded. Defaults to `16GiB`.
 - `mcp.submission-cache` configures the disk cache of

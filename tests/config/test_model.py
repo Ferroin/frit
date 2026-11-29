@@ -238,6 +238,7 @@ def test_mcp_config() -> None:
         'transport': 'http',
         'host': '0.0.0.0',
         'port': 9000,
+        'local-files': True,
         'max-cat-size': 16 << 20,
         'max-submission-size': 16 << 30,
         'submission-cache': {'path': None, 'max-entries': None, 'max-disk-usage': None},

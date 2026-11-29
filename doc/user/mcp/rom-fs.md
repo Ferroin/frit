@@ -1,15 +1,16 @@
 # Inspecting files inside a ROM through MCP
 
 The three filesystem tools share the virtual root and entry metadata described in the
-[common filesystem guide](../rom-fs.md) with the CLI, but accept submitted ROM bytes and return
-structured results. They never take a local ROM path. There is no MCP equivalent of `rom fs cp`.
+[common filesystem guide](../rom-fs.md) with the CLI, and return structured results for submitted ROMs. There is no
+MCP equivalent of `rom fs cp`.
 
 ## Arguments
 
-All three tools require:
+All three tools require `path` and a ROM submission. Supply either `file_path` or the pair `data` and `filename`.
 
 | Argument | Meaning |
 | --- | --- |
+| `file_path` | ROM path on the server when `features` reports `local_files: true`. |
 | `data` | Base64 encoding of the complete ROM file. |
 | `filename` | Nonempty submitted filename, including its extension where available. |
 | `path` | POSIX path within the ROM's virtual filesystem root. |
