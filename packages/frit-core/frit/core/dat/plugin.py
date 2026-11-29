@@ -179,6 +179,11 @@ class DatabasePluginConfig:
         'Paths searched for a local copy of the database files when none have been fetched, replacing the default '
         'locations, or `null` for the default locations.'
     ))
+    mem_entries: int | None = field(default=None, doc=(
+        'Largest number of chunks of entries that each DAT in the parsed data of the database keeps in memory while '
+        'matching, or `null` for the default of frit DAT caches. Defaults to the `cache.dat.mem-entries` option of the '
+        'configuration.'
+    ))
 
     def __post_init__(self: Self) -> None:
         if self.state_dir is not None:
@@ -191,6 +196,13 @@ class DatabasePluginConfig:
             raise TypeError(f'source_url must be a string, not {self.source_url!r}')
 
         object.__setattr__(self, 'discover_paths', _paths(self.discover_paths, 'discover_paths'))
+
+        if self.mem_entries is not None:
+            if type(self.mem_entries) is not int:
+                raise TypeError(f'mem_entries must be an integer, not {self.mem_entries!r}')
+
+            if self.mem_entries < 1:
+                raise ValueError(f'mem_entries must be at least 1, not {self.mem_entries}')
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
@@ -934,7 +946,8 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
             try:
                 directory = self.parsed_path / manifest.generation
                 caches = sorted(p for p in directory.iterdir() if p.is_dir() and p.name.isdecimal())
-                dats = tuple(DATCache(cache / HEADER) for cache in caches)
+                memory = {} if self.config.mem_entries is None else {'mem_entries': self.config.mem_entries}
+                dats = tuple(DATCache(cache / HEADER, **memory) for cache in caches)
 
                 for dat in dats:
                     dat._retain_index(shared.share())

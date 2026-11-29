@@ -196,9 +196,10 @@ the other digests of the ROM, and the container checksum reports whether the two
   path by the MCP server, holds more DATs than this, as they cannot all stay cached and some are parsed again each time
   they are used.
 - `cache.dat.mem-entries`: limits memory use while matching. Each DAT in the `frit-dat-cache-v0` format, including DATs
-  from the disk cache, and each RetroAchievements snapshot in the `frit-ra-json` format keeps at most this many chunks
-  of up to 100 entries in memory, and at most this many other DATs have their entries loaded at once. A positive
-  integer; defaults to `16`.
+  from the disk cache and the parsed data of managed databases, and each RetroAchievements snapshot in the
+  `frit-ra-json` format keeps at most this many chunks of up to 100 entries in memory, and at most this many other DATs
+  have their entries loaded at once. It is also the default of the `mem_entries` option of every database plugin (see
+  [Database options](#database-options)). A positive integer; defaults to `16`.
 
 `cache.file-check-interval` sets the smallest interval, in milliseconds, between checks of whether a file that FRIT
 keeps open in memory for reuse, or a patch file applied to it, has changed on disk. Within this time of the last check,
@@ -265,6 +266,9 @@ Every [database plugin](PLUGINS.md#databases) accepts the following options (see
   default URL.
 - `discover_paths`: a list of paths searched for a local copy of the database when it has not been fetched, replacing
   the default locations. Defaults to `null`, which searches the default locations.
+- `mem_entries`: the largest number of chunks of up to 100 entries that each DAT in the parsed data of the database keeps
+  in memory while matching. A positive integer, or `null` for the built-in default of `16`. Defaults to
+  [`cache.dat.mem-entries`](#cache).
 
 The built-in `bizhawk` plugin of `frit.core.dat.databases` is fetched from the GitHub contents API listing of the game
 database directory of the BizHawk repository,

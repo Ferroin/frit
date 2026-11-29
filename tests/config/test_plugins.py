@@ -109,18 +109,24 @@ def test_plugin_settings(manager: PluginManager) -> None:
 
 
 def test_database_state_dir(monkeypatch: pytest.MonkeyPatch, manager: PluginManager, tmp_path: Path) -> None:
-    '''Database plugins MUST get the configured state directory unless their settings give one, and excluded plugins MUST NOT.'''
+    '''Database plugins MUST get the configured state directory and chunk limit unless their settings give them.
+
+    Excluded plugins MUST NOT get them.
+    '''
     _install(monkeypatch, _FIRST, {'db': _Database, 'other': _Database, 'excluded': _Database, 'plain': _PlainPlugin})
-    config = Config.model_validate({'version': 0, 'state-dir': str(tmp_path), 'plugins': {
-        _FIRST: {'other': {'state_dir': str(tmp_path / 'other'), 'source_url': 'https://example.invalid/'}, 'excluded': False},
+    config = Config.model_validate({'version': 0, 'state-dir': str(tmp_path), 'cache': {'dat': {'mem-entries': 5}}, 'plugins': {
+        _FIRST: {
+            'other': {'state_dir': str(tmp_path / 'other'), 'source_url': 'https://example.invalid/', 'mem_entries': 2},
+            'excluded': False,
+        },
         _SECOND: False,
     }})
 
     load_plugin_modules(config, manager)
 
     assert _loaded(manager) == {
-        (_FIRST, 'db'): DatabasePluginConfig(state_dir=tmp_path),
-        (_FIRST, 'other'): DatabasePluginConfig(state_dir=tmp_path / 'other', source_url='https://example.invalid/'),
+        (_FIRST, 'db'): DatabasePluginConfig(state_dir=tmp_path, mem_entries=5),
+        (_FIRST, 'other'): DatabasePluginConfig(state_dir=tmp_path / 'other', source_url='https://example.invalid/', mem_entries=2),
         (_FIRST, 'plain'): None,
     }
 

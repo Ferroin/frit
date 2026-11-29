@@ -194,9 +194,33 @@ def test_config_validation(tmp_path: Path) -> None:
     assert config.state_dir == tmp_path
     assert config.discover_paths == (tmp_path,)
 
-    for bad in ({'state_dir': 1}, {'source_url': 1}, {'discover_paths': 'x'}, {'discover_paths': [1]}):
+    assert DatabasePluginConfig(mem_entries=1).mem_entries == 1
+
+    for bad in ({'state_dir': 1}, {'source_url': 1}, {'discover_paths': 'x'}, {'discover_paths': [1]}, {'mem_entries': '1'},
+                {'mem_entries': True}):
         with pytest.raises(TypeError):
             DatabasePluginConfig(**cast('dict[str, Any]', bad))
+
+    for value in (0, -1):
+        with pytest.raises(ValueError, match='at least 1'):
+            DatabasePluginConfig(mem_entries=value)
+
+
+@pytest.mark.parametrize('mem_entries', (None, 3))
+def test_collection_mem_entries(tmp_path: Path, test_format: type[FileDatabase], monkeypatch: pytest.MonkeyPatch,
+                                mem_entries: int | None) -> None:
+    '''The caches of a parsed collection MUST keep the configured number of chunks in memory, or the default if none is set.'''
+    from frit.core.dat.formats.frit_cache import DEFAULT_MEM_ENTRIES
+
+    monkeypatch.setattr(_TestDatabase, 'fetch_files', {'a.testdb': _db('A', 'aaaaaaaa')})
+    monkeypatch.setattr(_TestDatabase, 'fetches', [])
+    plugin = _TestDatabase(DatabasePluginConfig(state_dir=tmp_path / 'state', mem_entries=mem_entries))
+    plugin.fetch()
+    plugin.populate()
+    collection = plugin.collection
+    assert collection is not None
+    expected = DEFAULT_MEM_ENTRIES if mem_entries is None else mem_entries
+    assert [cast('Any', database).mem_entries for database in collection] == [expected]
 
 
 def test_paths(plugin: _TestDatabase, tmp_path: Path) -> None:

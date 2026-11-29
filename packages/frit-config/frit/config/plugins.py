@@ -43,8 +43,8 @@ def _database_plugins(modname: str) -> tuple[str, ...]:
 def _module_args(config: Config, modname: str) -> _ModuleArgs | None:
     '''Return the plugin configuration and excluded plugin IDs for a module, or None if the module is disabled.
 
-    Database plugins of the module that are not excluded get the `state-dir` option of the configuration as their `state_dir`
-    unless their settings give one.
+    Database plugins of the module that are not excluded get the `state-dir` option of the configuration as their `state_dir`,
+    and its `cache.dat.mem-entries` option as their `mem_entries`, unless their settings give them.
     '''
     settings = config.plugins.get(modname, True)
 
@@ -59,7 +59,7 @@ def _module_args(config: Config, modname: str) -> _ModuleArgs | None:
 
     for pid in _database_plugins(modname):
         if pid not in exclude:
-            plugin_config[pid] = {'state_dir': config.state_dir, **plugin_config.get(pid, {})}
+            plugin_config[pid] = {'state_dir': config.state_dir, 'mem_entries': config.cache.dat.mem_entries, **plugin_config.get(pid, {})}
 
     return (plugin_config, exclude)
 
