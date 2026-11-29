@@ -530,17 +530,24 @@ frit db update libretro
 frit db status libretro
 ```
 
-`--glob` selects part of a database for an update, overriding the `pattern` in the plugin's
-[configuration](../CONFIG.md#database-options) for that command. What it matches depends on the database: the
-filenames of the DATs for `lost_level_archive`, `nointro`, `redump`, and `tosec`, and the short names of the machines
-listed by MAME for `mame`, such as `frit db update mame --glob 'pacman*'`. Other databases do not accept it.
+`--match` selects part of a database for an update, overriding the selection in the plugin's
+[configuration](../CONFIG.md#database-options) for that command. What it matches depends on the database:
 
-Use `frit db update lost_level_archive --glob '*Game Boy*.xml'` to select Lost Level Archive DATs by filename.
+| Database | `--match` values |
+|:--- |:--- |
+| `fbneo`, `lost_level_archive`, `nointro`, `tosec` | One shell glob matched against DAT filenames, replacing `pattern` |
+| `redump` | Redump system codes, replacing `systems`, and at most one shell glob matched against DAT filenames, replacing `pattern`; values containing `*`, `?`, or `[` are globs |
+| `mame` | One MAME shell glob matched against short machine names, replacing `pattern` |
+
+Other databases do not accept it. Repeat `--match` to give several values, such as several Redump systems. For
+example, `frit db update mame --match 'pacman*'` lists only the matching MAME machines.
+
+Use `frit db update lost_level_archive --match '*Game Boy*.xml'` to select Lost Level Archive DATs by filename.
 Add `--include-legacy` to include the legacy DATs, or `--force-zip` to download the repository ZIP even when Git
 is available. Use `--exclude-legacy` or `--auto-fetch` to override the corresponding setting in
 [plugin configuration](../CONFIG.md#database-options).
 
-Use `frit db update nointro --glob 'Nintendo - Game Boy*.dat'` to select No-Intro DATs by filename.
+Use `frit db update nointro --match 'Nintendo - Game Boy*.dat'` to select No-Intro DATs by filename.
 No-Intro defaults to Parent/Clone DATs. Pass `--regular` to select Regular DATs or `--parent-clone` to select
 Parent/Clone DATs explicitly. Each extra category has paired flags:
 
@@ -555,14 +562,13 @@ These flags override the [No-Intro plugin configuration](../CONFIG.md#database-o
 On the first interactive download from DAT-o-MATIC, FRIT asks you to accept the published terms. It records
 your acceptance in the state directory and asks again only when the terms change or the record is missing.
 
-Use `frit db update redump --glob 'Sega - Dreamcast*.dat'` or
-`frit db update tosec --glob 'Commodore Amiga -*.dat'` to select DATs by filename for an update. The quoted glob
-overrides the plugin's [configured pattern](../CONFIG.md#database-options) for that command.
+Use `frit db update redump --match 'Sega - Dreamcast*.dat'` or
+`frit db update tosec --match 'Commodore Amiga -*.dat'` to select DATs by filename for an update. Quote globs so that
+your shell does not expand them.
 
-Use `frit db update redump --system PSX --system PS2` to download only the DATs of these Redump systems from
-redump.info. Each `--system` takes the system code from the end of the system's DAT link on
-<https://redump.info/downloads>, and overrides the plugin's [configured systems](../CONFIG.md#database-options)
-for that command.
+Use `frit db update redump --match PSX --match PS2` to download only the DATs of these Redump systems from
+redump.info. Each system code is the end of the system's DAT link on <https://redump.info/downloads>. Add a glob, such
+as `--match PSX --match '*(Europe)*'`, to also select the downloaded DATs by filename.
 
 `db update DB_ID` fetches the files of a database into its directory in the [state directory](../CONFIG.md#state-dir)
 and parses them for matching, in one step. Files that are already up to date are not downloaded again when the

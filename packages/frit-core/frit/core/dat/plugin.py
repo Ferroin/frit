@@ -334,7 +334,7 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
        MUST override `_discover()`. They MAY override `_discover()`,
        `_default_discover_paths()`, `_remote_collection()`,
        `_parse_paths()`, `_parse_sources()`, `_parse_options()`,
-       `_source_key()`, and `_export_sources()`. `plugin_load()` does
+       `_source_key()`, `_export_sources()`, and `_match_options()`. `plugin_load()` does
        nothing by default.
 
        Fetching and populating are serialized across threads and
@@ -408,6 +408,27 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
     @property
     def plugin_provides_databases(self: Self) -> bool:
         return True
+
+    @classmethod
+    def match_options(cls: type[Self], values: Sequence[str], /) -> frozendict[str, object]:
+        '''Return the configuration options that select the parts of the database matched by `values`.
+
+           What the values match depends on the database, as described for
+           `_match_options()`, which is only called when there are values.
+           Frontends use this to let users select part of a database for one
+           update. Raises DatabaseConfigError if the database does not
+           support match values, or if they are invalid for it.'''
+        return cls._match_options(tuple(values)) if values else frozendict()
+
+    @classmethod
+    def _match_options(cls: type[Self], values: tuple[str, ...], /) -> frozendict[str, object]:
+        '''Return the configuration options that select the parts of the database matched by the non-empty `values`.
+
+           Overrides SHOULD map the values to the options that filter the
+           database, such as a filename pattern. The default implementation
+           raises DatabaseConfigError, as the database does not support
+           match values.'''
+        raise DatabaseConfigError(f'The {cls.DB_INFO.db_id} database does not support match values.')
 
     def plugin_load(self: Self) -> None:
         '''Do nothing. Database plugins do their work when they are used.'''

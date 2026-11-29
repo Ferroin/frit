@@ -18,7 +18,7 @@ lazy import uuid
 lazy from pathlib import Path
 
 from frit.core.dat.plugin import DatabasePlugin, DatabasePluginConfig
-lazy from frit.core.dat.plugin import DatabaseError
+lazy from frit.core.dat.plugin import DatabaseConfigError, DatabaseError
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence
@@ -175,6 +175,14 @@ class MAMEDatabasePlugin(
        pattern changes, or, for the command that Flatpak exports for MAME,
        whenever the key returned by flatpak_version() changes.'''
     __slots__ = ()
+
+    @classmethod
+    def _match_options(cls: type[Self], values: tuple[str, ...], /) -> frozendict[str, object]:
+        '''Use a single value as the `pattern` matched against short machine names.'''
+        if len(values) != 1:
+            raise DatabaseConfigError(f'The mame database accepts only one match value, a machine name glob, not {len(values)}.')
+
+        return frozendict({'pattern': values[0]})
 
     def _default_discover_paths(self: Self) -> tuple[Path, ...]:
         return mame_search_paths()

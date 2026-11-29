@@ -38,6 +38,14 @@ class DATPackConfig(DatabasePluginConfig):
             raise TypeError(f'pattern must be a string, not {self.pattern!r}')
 
 
+def _single(db_id: str, values: tuple[str, ...], /) -> str:
+    '''Return the only value of `values`, raising DatabaseConfigError if there is more than one.'''
+    if len(values) != 1:
+        raise DatabaseConfigError(f'The {db_id} database accepts only one match value, a shell glob, not {len(values)}.')
+
+    return values[0]
+
+
 def _zip_members(archive: zipfile.ZipFile, /) -> dict[str, tuple[int, int]]:
     return {info.filename: (info.file_size, info.CRC) for info in archive.infolist()}
 
@@ -56,6 +64,11 @@ class LogiqxDatabasePlugin[ConfigT: DATPackConfig = DATPackConfig](DatabasePlugi
 
     DEFAULT_SOURCE_URL: ClassVar[str | None] = None
     DAT_EXTENSIONS: ClassVar[tuple[str, ...]] = ('.dat',)
+
+    @classmethod
+    def _match_options(cls: type[Self], values: tuple[str, ...], /) -> frozendict[str, object]:
+        '''Use a single value as the `pattern` matched against DAT filenames.'''
+        return frozendict({'pattern': _single(cls.DB_INFO.db_id, values)})
 
     def _matches(self: Self, path: PurePath, /) -> bool:
         name = path.name

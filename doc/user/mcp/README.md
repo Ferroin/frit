@@ -86,7 +86,7 @@ In the table, `file_path` can replace the pair `data` and `filename` when local 
 | `lr_crc` | `data`, `filename` | Libretro CRC identifier. |
 | `lr_lookup` | `data`, `filename` | Local libretro match results (`matched`, `matches`, `errors`). |
 | `db_list` | None | The databases that FRIT manages, keyed by database ID, with the state of their local copies. |
-| `db_update` | `db_id` | Fetch a database and parse it for matching; optional `force`. Returns whether the parsed data was updated, how many databases it holds, and the files that could not be parsed. |
+| `db_update` | `db_id` | Fetch a database and parse it for matching; optional `force` and `match`. Returns whether the parsed data was updated, how many databases it holds, and the files that could not be parsed. |
 | `ra_hash` | `data`, `filename` | RetroAchievements hash string. |
 | `ra_lookup` | `data`, `filename` | RetroAchievements match results (`matched`, `matches`, `errors`). |
 | `rom_info` | `data`, `filename` | ROM metadata. |
@@ -225,10 +225,11 @@ See the [database catalog](../../databases/README.md) for the built-in database 
 
 `db_list` lists the databases that FRIT manages, as `frit db list` does, including whether their files can be
 exported and whether they can be fetched, without the paths of their files on the server. `db_update` fetches the
-database with the given `db_id` and parses it, as `frit db update` does; set `force` to fetch every file again and
-parse the files even if they did not change. Fetching can take a long time, and needs the `remote` extra
-(`frit-frontend-mcp[remote]`). Databases that cannot be fetched are only parsed from the local copy found on the
-server.
+database with the given `db_id` and parses it, as `frit db update` does; set `match` to a list of values that select
+part of the database, as for the [`--match` option](../cli/README.md#databases) of `frit db update`, and set `force` to
+fetch every file again and parse the files even if they did not change. Fetching can take a long time, and needs the
+`remote` extra (`frit-frontend-mcp[remote]`). Databases that cannot be fetched are only parsed from the local copy
+found on the server.
 
 ## RetroAchievements
 

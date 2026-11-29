@@ -12,6 +12,9 @@ import pytest
 
 from frit.core.dat.databases import _logiqx
 from frit.core.dat.databases._logiqx import DATPackConfig, LogiqxDatabasePlugin
+from frit.core.dat.databases.fbneo import FBNeoDatabasePlugin
+from frit.core.dat.databases.lost_level_archive import LostLevelArchiveDatabasePlugin
+from frit.core.dat.databases.nointro import NoIntroDatabasePlugin
 from frit.core.dat.databases.redump import RedumpDatabaseConfig, RedumpDatabasePlugin
 from frit.core.dat.databases.tosec import TOSECDatabasePlugin
 from frit.core.dat.plugin import DatabaseConfigError, DatabaseError, FetchOptions
@@ -100,3 +103,13 @@ def test_invalid_tosec_archive(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, 
     with pytest.raises(DatabaseError):
         plugin.fetch()
     assert not plugin.fetched
+
+
+@pytest.mark.parametrize('plugin', [FBNeoDatabasePlugin, LostLevelArchiveDatabasePlugin, NoIntroDatabasePlugin, TOSECDatabasePlugin])
+def test_match_options(plugin: type[LogiqxDatabasePlugin]) -> None:
+    '''One match value MUST select the filename pattern of a DAT pack, and more than one MUST be rejected.'''
+    assert plugin.match_options(('Nintendo*',)) == {'pattern': 'Nintendo*'}
+    assert plugin.match_options([]) == {}
+
+    with pytest.raises(DatabaseConfigError, match='only one match value'):
+        plugin.match_options(('A*', 'B*'))

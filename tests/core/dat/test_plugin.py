@@ -169,6 +169,14 @@ def test_local_only(tmp_path: Path, test_format: type[FileDatabase]) -> None:
     assert instance.populate().databases == 1
 
 
+def test_match_options() -> None:
+    '''Databases MUST reject match values by default, and MUST accept no values.'''
+    assert _TestDatabase.match_options(()) == {}
+
+    with pytest.raises(DatabaseConfigError, match='does not support match values'):
+        _TestDatabase.match_options(('*',))
+
+
 def test_config_must_subclass_base() -> None:
     '''Database plugin configuration MUST subclass DatabasePluginConfig.'''
     @dataclass(frozen=True, kw_only=True, slots=True)

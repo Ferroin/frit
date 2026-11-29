@@ -15,6 +15,7 @@ from frit.core.dat.retroachievements.api import MAX_REQUEST_RATE
 lazy from frit.core.dat.databases.libretro import LibretroFetchOptions
 lazy from frit.core.dat.databases.nointro import NoIntroFetchOptions
 lazy from frit.core.dat.databases.retroachievements import RetroAchievementsFetchOptions
+lazy from frit.core.dat.plugin import DatabaseConfigError, database_plugin
 lazy from frit.core.types.exceptions import FRITException
 
 from ..util import progress_option
@@ -22,6 +23,7 @@ lazy from .._databases import get_database, update_database
 lazy from ..util import ExitStatus, emit_output, log_message
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from typing import Any, Final
 
     from frit.core.dat.plugin import FetchOptions
@@ -31,13 +33,17 @@ _LOGGER: Final = logging.getLogger(__name__)
 
 def run_update(
     ctx: click.Context, db_id: str, /, *, force: bool = False, shared_progress: bool = False,
-    options: type[FetchOptions] | None = None, fetch_options: dict[str, Any] | None = None, **overrides: object,
+    options: type[FetchOptions] | None = None, fetch_options: dict[str, Any] | None = None,
+    match_options: Mapping[str, object] | None = None, **overrides: object,
 ) -> None:
     '''Fetch and parse a database, with plugin options in `overrides` that are not None replacing its configuration.
 
-       `options` and `fetch_options` are passed on to update_database().'''
+       `match_options` are the plugin options returned by
+       DatabasePlugin.match_options(), which replace its configuration as
+       well. `options` and `fetch_options` are passed on to
+       update_database().'''
     try:
-        plugin = get_database(db_id, **overrides)
+        plugin = get_database(db_id, **(match_options or {}), **overrides)
         result = update_database(plugin, force=force, shared_progress=shared_progress, options=options, **(fetch_options or {}))
     except (FRITException, OSError, ValueError) as exc:
         log_message(_LOGGER, logging.ERROR, f'Updating the {db_id} database failed: {exc}')
@@ -77,8 +83,8 @@ def _confirm_dat_o_matic_terms(url: str) -> bool:
 @click.command()
 @progress_option()
 @click.option('--force', is_flag=True, default=False, help='Fetch every file again, and parse the files even if they did not change.')
-@click.option('--glob', 'pattern', metavar='PATTERN',
-              help='Include what matches this shell glob: DAT filenames for most databases, short machine names for mame.')
+@click.option('--match', 'match', metavar='VALUE', multiple=True,
+              help='Select what to include; what it matches depends on the database (see below). May be repeated for redump.')
 @click.option('--parent-clone/--regular', default=None, help='Select Parent/Clone or Regular No-Intro DATs.')
 @click.option('--include-source-code/--exclude-source-code', default=None, help='Include or exclude No-Intro Source Code DATs.')
 @click.option('--include-unofficial/--exclude-unofficial', default=None, help='Include or exclude No-Intro Unofficial DATs.')
@@ -86,14 +92,11 @@ def _confirm_dat_o_matic_terms(url: str) -> bool:
 @click.option('--include-non-game/--exclude-non-game', default=None, help='Include or exclude No-Intro Non-Game DATs.')
 @click.option('--include-legacy/--exclude-legacy', default=None, help='Include or exclude Lost Level Archive legacy DATs.')
 @click.option('--force-zip/--auto-fetch', default=None, help='Use the Lost Level Archive ZIP or prefer Git when available.')
-@click.option('--system', 'systems', metavar='CODE', multiple=True,
-              help='Download the Redump DAT of this system code, such as PSX; may be repeated.')
 @click.argument('DB_ID')
 @click.pass_context
 def update(
-    ctx: click.Context, db_id: str, force: bool = False, pattern: str | None = None,
-    include_legacy: bool | None = None, force_zip: bool | None = None, systems: tuple[str, ...] = (),
-    **nointro_options: bool | None,
+    ctx: click.Context, db_id: str, force: bool = False, match: tuple[str, ...] = (),
+    include_legacy: bool | None = None, force_zip: bool | None = None, **nointro_options: bool | None,
 ) -> None:
     '''Fetch the database DB_ID and parse it for matching.
 
@@ -103,32 +106,40 @@ def update(
        parsed data was updated, how many databases it holds, and the files
        that could not be parsed.
 
-       What `--glob` matches depends on the database: the filenames of
-       the DATs for lost_level_archive, nointro, redump, and tosec, and
-       the short names of the machines that `mame -listxml` lists for
-       mame.'''
-    if pattern is not None and db_id not in ('lost_level_archive', 'mame', 'nointro', 'redump', 'tosec'):
-        raise click.BadParameter('This database does not support globs.', ctx=ctx, param_hint='--glob')
+       `--match` replaces the configured selection of the database for
+       this update, and what it matches depends on the database:
+
+       - fbneo, lost_level_archive, nointro, and tosec: one shell glob
+         matched against DAT filenames.
+       - redump: Redump system codes, such as PSX, whose DATs are
+         downloaded, and at most one shell glob matched against DAT
+         filenames; values holding `*`, `?`, or `[` are globs.
+       - mame: one MAME shell glob matched against short machine names.
+
+       Other databases do not accept it.'''
+    try:
+        match_options = dict(type(database_plugin(db_id)).match_options(match))
+    except DatabaseConfigError as exc:
+        raise click.BadParameter(str(exc), ctx=ctx, param_hint='--match') from exc
+    except FRITException:
+        # An unknown database is reported when the update runs.
+        match_options = {}
     if db_id != 'lost_level_archive' and (include_legacy is not None or force_zip is not None):
         raise click.UsageError('Legacy DAT and ZIP fetch flags are only supported for lost_level_archive.', ctx=ctx)
-    if db_id != 'redump' and systems:
-        raise click.UsageError('System selection is only supported for redump.', ctx=ctx)
     if db_id != 'nointro' and any(value is not None for value in nointro_options.values()):
         raise click.UsageError('DAT variant and category flags are only supported for nointro.', ctx=ctx)
     if db_id == 'nointro':
         accept_terms = _confirm_dat_o_matic_terms if sys.stdin is not None and sys.stdin.isatty() else None
         run_update(
             ctx, db_id, force=force, options=NoIntroFetchOptions, fetch_options={'accept_terms': accept_terms},
-            pattern=pattern, parent_clone=nointro_options.get('parent_clone'),
+            match_options=match_options, parent_clone=nointro_options.get('parent_clone'),
             include_source_code=nointro_options.get('include_source_code'), include_unofficial=nointro_options.get('include_unofficial'),
             include_non_redump=nointro_options.get('include_non_redump'), include_non_game=nointro_options.get('include_non_game'),
         )
-    elif db_id == 'redump':
-        run_update(ctx, db_id, force=force, pattern=pattern, systems=systems or None)
     elif db_id == 'lost_level_archive':
-        run_update(ctx, db_id, force=force, pattern=pattern, include_legacy=include_legacy, force_zip=force_zip)
+        run_update(ctx, db_id, force=force, match_options=match_options, include_legacy=include_legacy, force_zip=force_zip)
     else:
-        run_update(ctx, db_id, force=force, shared_progress=db_id == 'retroachievements', pattern=pattern)
+        run_update(ctx, db_id, force=force, shared_progress=db_id == 'retroachievements', match_options=match_options)
 
 
 @click.command('offline')

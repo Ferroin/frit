@@ -299,7 +299,7 @@ def test_dat_report_db(config: Path, get_test_data: Callable[[str], Path], monke
 
 
 def test_mame_glob(config: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    '''--glob MUST select the machines that MAME lists for mame.'''
+    '''--match MUST select the machines that MAME lists for mame.'''
     from frit.core.dat.databases import mame
 
     patterns: list[str | None] = []
@@ -317,12 +317,12 @@ def test_mame_glob(config: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     executable.chmod(0o755)
     monkeypatch.setattr(mame.MAMEDatabasePlugin, '_parse_sources', parse_sources)
     monkeypatch.setattr(mame.MAMEDatabasePlugin, '_default_discover_paths', lambda self: (executable,))
-    assert _invoke(config, 'update', 'mame', '--glob', 'pac*') == {'database': 'mame', 'updated': True, 'databases': 1, 'errors': []}
+    assert _invoke(config, 'update', 'mame', '--match', 'pac*') == {'database': 'mame', 'updated': True, 'databases': 1, 'errors': []}
     assert patterns == ['pac*']
 
 
 def test_redump_glob_override(config: Path) -> None:
-    '''An update glob MUST override the configured pattern for the current command.'''
+    '''A glob given to --match MUST override the configured pattern for the current command.'''
     local = config.parent / 'redump'
     local.mkdir()
     for name in ('Alpha', 'Beta'):
@@ -337,14 +337,23 @@ def test_redump_glob_override(config: Path) -> None:
 
     status = cast('dict[str, object]', _invoke(config, 'status', 'redump'))
     assert status['sources'] == [str(local / 'Alpha.dat')]
-    assert _invoke(config, 'update', 'redump', '--glob', 'Beta*') == {
+    assert _invoke(config, 'update', 'redump', '--match', 'Beta*') == {
         'database': 'redump', 'updated': True, 'databases': 1, 'errors': [],
     }
     assert _invoke(config, 'update', 'redump') == {'database': 'redump', 'updated': True, 'databases': 1, 'errors': []}
 
-    result = CliRunner().invoke(CLI, ('-c', str(config), 'db', 'update', 'libretro', '--glob', '*'))
-    assert result.exit_code == 2
-    assert 'This database does not support globs.' in result.output
+    for args, message in (
+        (('libretro', '--match', '*'), 'does not support match values'),
+        (('tosec', '--match', 'A*', '--match', 'B*'), 'accepts only one match value'),
+        (('redump', '--match', 'A*', '--match', 'B*'), 'accepts only one shell glob'),
+    ):
+        result = CliRunner().invoke(CLI, ('-c', str(config), 'db', 'update', *args))
+        assert result.exit_code == 2
+        assert message in ' '.join(result.output.replace('│', ' ').split())
+
+    result = CliRunner().invoke(CLI, ('-c', str(config), 'db', 'update', 'missing', '--match', '*'))
+    assert result.exit_code != 0
+    assert 'does not support match values' not in result.output
 
 
 def test_nointro_interactive_update(
@@ -379,7 +388,7 @@ def test_nointro_interactive_update(
     monkeypatch.setattr(nointro, 'download_daily_pack', download)
     command = (
         '-c', str(config), '--output-format', 'json', 'db', 'update', 'nointro',
-        '--glob', 'Example*', '--regular', '--include-source-code', '--exclude-unofficial', '--exclude-non-redump', '--include-non-game',
+        '--match', 'Example*', '--regular', '--include-source-code', '--exclude-unofficial', '--exclude-non-redump', '--include-non-game',
     )
     runner = CliRunner()
     monkeypatch.setattr(_NamedTextIOWrapper, 'isatty', lambda self: False)
@@ -411,29 +420,26 @@ def test_lost_level_archive_update_flags(config: Path, monkeypatch: pytest.Monke
 </datafile>''')
 
     monkeypatch.setattr(lost_level_archive.LostLevelArchiveDatabasePlugin, '_fetch', fetch)
-    assert _invoke(config, 'update', 'lost_level_archive', '--glob', 'Example*.xml', '--include-legacy', '--force-zip') == {
+    assert _invoke(config, 'update', 'lost_level_archive', '--match', 'Example*.xml', '--include-legacy', '--force-zip') == {
         'database': 'lost_level_archive', 'updated': True, 'databases': 1, 'errors': [],
     }
 
 
 def test_redump_system_override(config: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    '''Repeated --system options MUST select the Redump systems, and MUST be rejected for other databases.'''
+    '''Repeated --match values without glob characters MUST select the Redump systems, alongside a filename glob.'''
     from frit.core.dat.databases import redump
 
     def fetch(plugin: redump.RedumpDatabasePlugin, target: Path, progress: object, options: object, /) -> None:
         assert plugin.config.systems == ('PSX', 'PS2')
+        assert plugin.config.pattern == 'Example*'
         (target / 'Example.dat').write_text('''<datafile><header><name>Example</name><description>Example</description></header>
 <game name="Sample"><description>Sample</description><rom name="sample.bin" size="1" crc="d202ef8d"/></game>
 </datafile>''')
 
     monkeypatch.setattr(redump.RedumpDatabasePlugin, '_fetch', fetch)
-    assert _invoke(config, 'update', 'redump', '--system', 'psx', '--system', 'PS2') == {
+    assert _invoke(config, 'update', 'redump', '--match', 'psx', '--match', 'Example*', '--match', 'PS2') == {
         'database': 'redump', 'updated': True, 'databases': 1, 'errors': [],
     }
-
-    result = CliRunner().invoke(CLI, ('-c', str(config), 'db', 'update', 'tosec', '--system', 'PSX'))
-    assert result.exit_code == 2
-    assert 'System selection is only supported for redump.' in result.output
 
 
 def _lr_files(config: Path) -> Path:

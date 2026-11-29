@@ -12,7 +12,7 @@ lazy import zipfile
 
 lazy from urllib.parse import urljoin, urlsplit
 
-lazy from frit.core.dat.plugin import DatabaseError
+lazy from frit.core.dat.plugin import DatabaseConfigError, DatabaseError
 
 from ._logiqx import DATPackConfig, LogiqxDatabasePlugin
 lazy from ._logiqx import _download_zip
@@ -22,6 +22,8 @@ if TYPE_CHECKING:
 
     from frit.core.dat.plugin import FetchOptions, FetchProgress
 
+
+_GLOB_CHARACTERS: Final = frozenset('*?[')
 
 DOWNLOADS_URL: Final = 'https://redump.info/downloads'
 '''The Redump downloads page that links the DAT of each system.'''
@@ -82,6 +84,17 @@ class RedumpDatabasePlugin(
 ):
     '''Manage Redump DATs from redump.info, another ZIP, or loose local DATs.'''
     __slots__ = ()
+
+    @classmethod
+    def _match_options(cls: type[Self], values: tuple[str, ...], /) -> frozendict[str, object]:
+        '''Use values holding shell glob characters as the `pattern` matched against DAT filenames, and others as `systems`.'''
+        globs = tuple(value for value in values if _GLOB_CHARACTERS & set(value))
+        systems = tuple(value for value in values if value not in globs)
+
+        if len(globs) > 1:
+            raise DatabaseConfigError(f'The redump database accepts only one shell glob as a match value, not {len(globs)}.')
+
+        return frozendict({'pattern': globs[0]} if globs else {}) | frozendict({'systems': systems} if systems else {})
 
     def _pack_source(self: Self) -> str | None:
         # Configurations that only discover local DATs keep working offline unless systems are selected for download.

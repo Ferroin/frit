@@ -101,6 +101,24 @@ def test_db_update(tools: dict[str, Callable[..., dict[str, object]]], monkeypat
         tools['db_update'](db_id='missing')
 
 
+def test_db_update_match(tools: dict[str, Callable[..., dict[str, object]]], monkeypatch: pytest.MonkeyPatch) -> None:
+    '''db_update MUST apply match values with the semantics of the database, and report invalid ones as tool errors.'''
+    from frit.core.dat.databases import redump
+
+    def fetch(plugin: redump.RedumpDatabasePlugin, target: Path, progress: object, options: object, /) -> None:
+        assert (plugin.config.systems, plugin.config.pattern) == (('PSX',), 'Example*')
+        (target / 'Example.dat').write_text('''<datafile><header><name>Example</name><description>Example</description></header>
+<game name="Sample"><description>Sample</description><rom name="sample.bin" size="1" crc="d202ef8d"/></game>
+</datafile>''')
+
+    monkeypatch.setattr(redump.RedumpDatabasePlugin, '_fetch', fetch)
+    result = tools['db_update'](db_id='redump', match=['PSX', 'Example*'])['result']
+    assert result == {'database': 'redump', 'updated': True, 'databases': 1, 'errors': []}
+
+    with pytest.raises(ToolError, match='does not support match values'):
+        tools['db_update'](db_id='libretro', match=['*'])
+
+
 def test_db_update_local_only(
     tools: dict[str, Callable[..., dict[str, object]]], monkeypatch: pytest.MonkeyPatch, get_test_data: Callable[[str], Path],
     tmp_path: Path,

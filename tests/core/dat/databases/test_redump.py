@@ -13,7 +13,7 @@ import pytest
 
 from frit.core.dat.databases import redump
 from frit.core.dat.databases.redump import DOWNLOADS_URL, RedumpDatabaseConfig, RedumpDatabasePlugin
-from frit.core.dat.plugin import DatabaseError, FetchOptions
+from frit.core.dat.plugin import DatabaseConfigError, DatabaseError, FetchOptions
 
 
 def _dat(name: str) -> bytes:
@@ -138,3 +138,15 @@ def test_systems_with_source_url(tmp_path: Path) -> None:
     '''Systems MUST NOT be combined with a source URL.'''
     with pytest.raises(ValueError, match='only one of systems and source_url'):
         RedumpDatabaseConfig(state_dir=tmp_path, systems=('PSX',), source_url='https://example.org/redump.zip')
+
+
+def test_match_options() -> None:
+    '''Match values with glob characters MUST select the filename pattern, and other values the systems.'''
+    assert RedumpDatabasePlugin.match_options(()) == {}
+    assert RedumpDatabasePlugin.match_options(('PSX', 'Sony*', 'ps2')) == {'pattern': 'Sony*', 'systems': ('PSX', 'ps2')}
+    assert RedumpDatabasePlugin.match_options(('[A-Z]*',)) == {'pattern': '[A-Z]*'}
+    assert RedumpDatabasePlugin.match_options(('dc?',)) == {'pattern': 'dc?'}
+    assert RedumpDatabasePlugin.match_options(('DC',)) == {'systems': ('DC',)}
+
+    with pytest.raises(DatabaseConfigError, match='only one shell glob'):
+        RedumpDatabasePlugin.match_options(('A*', 'B*'))

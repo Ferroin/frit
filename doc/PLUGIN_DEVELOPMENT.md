@@ -88,7 +88,9 @@ only some of the source files are read directly, such as a file that includes th
 the files that are parsed have to be generated from the sources first, such as the output of a program, and removed
 once they have been parsed. Override `_export_sources()` in the same way when the files that are exported have to be
 generated. Override `_source_key()` when the parsed data also depends on state that the size and modification time of
-the source files do not reflect, such as an option that changes what is parsed or the version of a program. Override `_remote_collection()`
+the source files do not reflect, such as an option that changes what is parsed or the version of a program. Override
+`_match_options()` to map the values that users give to select part of the database for one update, such as with the
+`--match` option of `frit db update`, to the options of the plugin that filter it. Override `_remote_collection()`
 for databases that can also be queried remotely, and give `remote=True` among the class parameters. Give
 `exportable=False` for databases whose files must not be copied out of FRIT with `DatabasePlugin.export()`, such as
 those whose data may not be redistributed.

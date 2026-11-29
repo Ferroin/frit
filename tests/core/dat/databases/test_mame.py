@@ -22,7 +22,7 @@ from frit.core.dat.databases.mame import (
     flatpak_version,
     mame_search_paths,
 )
-from frit.core.dat.plugin import DatabaseError
+from frit.core.dat.plugin import DatabaseConfigError, DatabaseError
 
 if TYPE_CHECKING:
     from typing import Any, Final, Self
@@ -273,3 +273,11 @@ def test_flatpak_discover_and_update(tmp_path: Path, monkeypatch: pytest.MonkeyP
 
     rows += f'Nov 04 10:00:00\tdeploy update\t{FLATPAK_APP_ID}\tstable\t4444\n'.encode()
     assert plugin.needs_update
+
+
+def test_match_options() -> None:
+    '''One match value MUST select the machine name pattern, and more than one MUST be rejected.'''
+    assert MAMEDatabasePlugin.match_options(('pacman*',)) == {'pattern': 'pacman*'}
+
+    with pytest.raises(DatabaseConfigError, match='only one match value'):
+        MAMEDatabasePlugin.match_options(('a*', 'b*'))
