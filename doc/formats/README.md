@@ -124,8 +124,8 @@ verification status.
 | [NEC SuperGrafx card dump with copier header](./rom/nec.md#nec-supergrafx-card-dump-with-copier-header) | ✅ | ✅ | ❌ | — | ❌ |
 | [NEC SuperGrafx raw card dump](./rom/nec.md#nec-supergrafx-raw-card-dump) | ✅ | ✅ | ✅ | — | ✅ |
 | [Nichibutsu My Vision cartridge dump](./UNSUPPORTED.md#nichibutsu-my-vision-cartridge-dump) | ❌ | ❌ | ❌ | — | — |
-| [Nintendo 3DS cartridge dump in CCI format](./rom/nintendo.md#nintendo-3ds-cartridge-dump-in-cci-format) | ✅ | ✅ | ✅ | ❌ | ✅ |
-| [Nintendo 3DS cartridge dump in ZCCI format](./rom/nintendo.md#nintendo-3ds-cartridge-dump-in-zcci-format) | ✅ | ✅ | ✅ | ❌ | ✅ |
+| [Nintendo 3DS cartridge dump in CCI format](./rom/nintendo.md#nintendo-3ds-cartridge-dump-in-cci-format) | ✅ | ✅ | ✅ | ⚠️ | ✅ |
+| [Nintendo 3DS cartridge dump in ZCCI format](./rom/nintendo.md#nintendo-3ds-cartridge-dump-in-zcci-format) | ✅ | ✅ | ✅ | ⚠️ | ✅ |
 | [Nintendo 64 cartridge dump in Big Endian format](./rom/nintendo.md#nintendo-64-cartridge-dump-in-big-endian-format) | ✅ | ✅ | ✅ | — | ✅ |
 | [Nintendo 64 cartridge dump in Byte Swapped format](./rom/nintendo.md#nintendo-64-cartridge-dump-in-byte-swapped-format) | ✅ | ✅ | ✅ | — | ❌ |
 | [Nintendo 64 cartridge dump in Little Endian format](./rom/nintendo.md#nintendo-64-cartridge-dump-in-little-endian-format) | ✅ | ✅ | ✅ | — | ❌ |

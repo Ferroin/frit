@@ -12,6 +12,8 @@ import pytest
 
 lazy from frit.core.formats.nintendo.n3ds import Nintendo3DSCCI, Nintendo3DSZCCI
 lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from frit.core.rom.base import ROMFSDir, ROMFSFile, ROMFSImage
+lazy from frit.core.rom.fs.access import resolve_path
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 
 if TYPE_CHECKING:
@@ -123,3 +125,98 @@ def test_corrupt_later_frame_aborts_conversion(tmp_path: Path) -> None:
         Nintendo3DSCCI.convert(rom, restored)
     assert not restored.exists()
     assert rom['data'].tell() == 19
+
+
+def _cci_filesystems() -> bytearray:
+    # NCCH section offsets are relative to their partition, in 512-byte media units.
+    data = bytearray(_cci())
+    ncch = 0x4000
+    data[ncch + 0x18f] = 4  # No encryption.
+    struct.pack_into('<I', data, ncch + 0x104, 0x100)
+    struct.pack_into('<II', data, ncch + 0x1a0, 2, 2)
+    struct.pack_into('<II', data, ncch + 0x1b0, 4, 0x10)
+    exefs = ncch + 0x400
+    struct.pack_into('<8sII', data, exefs, b'.code', 0, 4)
+    data[exefs + 0x200:exefs + 0x204] = b'code'
+
+    # CTR IVFC places level 3 after the header and master hashes, rounded to its block size.
+    romfs = ncch + 0x800
+    struct.pack_into('<4sII', data, romfs, b'IVFC', 0x10000, 0x20)
+    struct.pack_into('<QQI', data, romfs + 0x3c, 0, 0x103, 12)
+    level3 = romfs + 0x1000
+    struct.pack_into('<10I', data, level3, 0x28, 0x28, 4, 0x2c, 0x38, 0x64, 4, 0x68, 0x30, 0x100)
+    end = 0xffff_ffff
+    directory = level3 + 0x2c
+    struct.pack_into('<6I', data, directory, 0, end, 0x18, end, end, 0)
+    struct.pack_into('<6I', data, directory + 0x18, 0, end, end, 0, end, 6)
+    data[directory + 0x30:directory + 0x36] = 'sub'.encode('utf-16-le')
+    file_entry = level3 + 0x68
+    name = 'é.txt'.encode('utf-16-le')
+    struct.pack_into('<IIQQII', data, file_entry, 0x18, end, 0, 3, end, len(name))
+    data[file_entry + 0x20:file_entry + 0x20 + len(name)] = name
+    data[level3 + 0x100:level3 + 0x103] = b'ctr'
+
+    # A second plaintext partition containing ExeFS only.
+    struct.pack_into('<II', data, 0x128, 0x120, 4)
+    data[0x24000:0x24800] = data[0x4000:0x4800]
+    struct.pack_into('<I', data, 0x24104, 4)
+    struct.pack_into('<II', data, 0x241b0, 0, 0)
+    return data
+
+
+@pytest.mark.parametrize('wrapped', (False, True))
+def test_cartridge_filesystems(tmp_path: Path, wrapped: bool) -> None:
+    data = bytes(_cci_filesystems())
+    path = tmp_path / ('game.zcci' if wrapped else 'game.cci')
+    path.write_bytes(_zcci(data) if wrapped else data)
+    fmt = Nintendo3DSZCCI if wrapped else Nintendo3DSCCI
+    rom = fmt(path)
+
+    assert sorted(rom) == ['data', 'fs0', 'fs1', 'fs2', 'raw']
+    assert [rom[f'fs{index}'].name for index in range(3)] == ['Partition 0 ExeFS', 'Partition 0 RomFS', 'Partition 1 ExeFS']
+    exe = rom['fs0']
+    assert isinstance(exe, ROMFSImage)
+    code = exe.children['.code']
+    assert isinstance(code, ROMFSFile)
+    assert code.read() == b'code'
+
+    fs = rom['fs1']
+    assert isinstance(fs, ROMFSImage)
+    assert isinstance(fs.children['sub'], ROMFSDir)
+    _, member = resolve_path(rom, '/fs1/sub/é.txt')
+    assert isinstance(member, ROMFSFile)
+    assert member.fs_image is fs
+    member.seek(1)
+    assert member.read() == b'tr'
+    assert rom['data'].read() == data
+
+
+@pytest.mark.parametrize('encrypted', (False, True))
+def test_missing_partition_filesystems(tmp_path: Path, encrypted: bool) -> None:
+    data = _cci_filesystems()
+    if encrypted:
+        data[0x418f] = 0
+    else:
+        struct.pack_into('<I', data, 0x41a0, 0x100)  # ExeFS begins beyond the primary partition.
+        data[0x4800:0x4804] = b'bad!'  # RomFS is unrecognizable.
+    path = tmp_path / 'game.cci'
+    path.write_bytes(data)
+    assert Nintendo3DSCCI.file_match(path) is FormatMatch.FULL_MATCH
+
+    rom = Nintendo3DSCCI(path)
+    assert rom['fs0'].name == 'Partition 1 ExeFS'
+    assert 'fs1' not in rom
+    assert rom['data'].read() == data
+
+
+def test_romfs_cyclic_file_list(tmp_path: Path) -> None:
+    data = _cci_filesystems()
+    struct.pack_into('<I', data, 0x5800 + 0x68 + 4, 0)
+    path = tmp_path / 'game.cci'
+    path.write_bytes(data)
+    fs = Nintendo3DSCCI(path)['fs1']
+    assert isinstance(fs, ROMFSImage)
+    directory = fs.children['sub']
+    assert isinstance(directory, ROMFSDir)
+    with pytest.raises(ValueError, match='Cyclic RomFS file link'):
+        list(directory.children)

@@ -361,12 +361,16 @@ up to 1 MiB are parsed. Program data remains compressed and library references a
 
 ## `nintendo_n3ds` plugin
 
+Recognized filesystems are exposed read-only as `fs0`, `fs1`, and so on, in NCSD partition order, with ExeFS
+before RomFS within each partition. ExeFS files are read as stored. FRIT does not verify the RomFS IVFC hashes.
+
 ### Nintendo 3DS cartridge dump in CCI format
 
 - **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: Yes
-- **Filesystem Access**: No
+- **Filesystem Access**: Conditional
+- **Conditions**: Filesystem access requires a decrypted NCCH partition with a readable ExeFS or RomFS.
 - **Verified Against Real Dumps**: Yes
 - **Detection**: NCSD and executable NCCH headers
 - **File Extensions**: `.cci`, `.3ds`
@@ -382,7 +386,8 @@ partition extents. The image can be trimmed or padded and contain encrypted or d
 - **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: Yes
-- **Filesystem Access**: No
+- **Filesystem Access**: Conditional
+- **Conditions**: Filesystem access requires a decrypted NCCH partition with a readable ExeFS or RomFS.
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Z3DS version 1 header declaring NCSD, seek table, and decoded cartridge headers
 - **File Extensions**: `.zcci`, `.z3ds`

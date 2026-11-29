@@ -16,15 +16,16 @@ from ...rom.base import ROM, ROMFile, ROMMedia
 from ...rom.convert import ROMConverter
 from ...rom.hash import LibRetroCRC, RANotSupported
 lazy from ...file import open_file
+lazy from ...rom.fs.ctr import CTRRomFSImage, ExeFSImage
 lazy from ...types.exceptions import FRITException
 lazy from ...types.format import FormatMatch, InvalidFormat
 lazy from ...util import copy_file_data, stream_lock
 
 if TYPE_CHECKING:
-    from collections.abc import Collection
+    from collections.abc import Collection, Iterator
 
     from ...file import FileObjectInfo
-    from ...rom.base import ROMPart
+    from ...rom.base import ROMFSImage, ROMPart
     from ...types.file import ROBinary
 
 _CCI_ID: Final = 'nintendo-3ds-cci'
@@ -37,6 +38,8 @@ _SEEK_MAGIC: Final = 0x184d_2a5e
 _FOOTER_MAGIC: Final = 0x8f92_eab1
 _FRAME_SIZE: Final = 256 * 1024
 _NCSD_HEADER_SIZE: Final = 0x200
+_NCCH_HEADER_SIZE: Final = 0x200
+_MEDIA_EXTENT: Final = Struct('<II')
 
 
 def _read_at(file: ROBinary, offset: int, size: int) -> bytes:
@@ -62,7 +65,7 @@ def _size(file: ROBinary) -> int:
             file.seek(previous)
 
 
-def _validate_ncsd(file: ROBinary) -> None:
+def _validate_ncsd(file: ROBinary) -> tuple[tuple[int, int], ...]:
     header = _read_at(file, 0, _NCSD_HEADER_SIZE)
     if header[0x100:0x104] != b'NCSD':
         raise ValueError('Expected an NCSD cartridge header')
@@ -73,18 +76,55 @@ def _validate_ncsd(file: ROBinary) -> None:
 
     size = _size(file)
     media_size = int.from_bytes(header[0x104:0x108], 'little') << (9 + unit_shift)
-    partitions = tuple(_FRAME_ENTRY.iter_unpack(header[0x120:0x160]))
+    partitions = tuple(
+        (start << (9 + unit_shift), length << (9 + unit_shift))
+        for start, length in _MEDIA_EXTENT.iter_unpack(header[0x120:0x160])
+    )
 
     if not partitions[0][1]:
         raise ValueError('NCSD cartridge has no executable partition')
 
     for start, length in partitions:
-        if length and (not start or (start + length) << (9 + unit_shift) > min(size, media_size)):
+        if length and (not start or start + length > min(size, media_size)):
             raise ValueError('NCSD partition extends beyond the cartridge image')
 
-    executable = partitions[0][0] << (9 + unit_shift)
+    executable = partitions[0][0]
     if _read_at(file, executable + 0x100, 4) != b'NCCH':
         raise ValueError('NCSD cartridge is missing its executable NCCH header')
+    return partitions
+
+
+def _cartridge_filesystems(file: ROBinary, partitions: tuple[tuple[int, int], ...]) -> Iterator[ROMFSImage]:
+    for index, (start, length) in enumerate(partitions):
+        if length < _NCCH_HEADER_SIZE:
+            continue
+        try:
+            header = _read_at(file, start, _NCCH_HEADER_SIZE)
+        except (OSError, ValueError):
+            continue
+        if header[0x100:0x104] != b'NCCH' or not header[0x18f] & 0x04:
+            continue
+
+        unit_shift = header[0x18e]
+        if unit_shift > 22:
+            continue
+        unit = 1 << (9 + unit_shift)
+        content_size = int.from_bytes(header[0x104:0x108], 'little') * unit
+        limit = min(length, content_size)
+        for label, parser, offset in (('ExeFS', ExeFSImage, 0x1a0), ('RomFS', CTRRomFSImage, 0x1b0)):
+            if label == 'RomFS' and header[0x18f] & 0x02:
+                continue
+            offset_units, size_units = _MEDIA_EXTENT.unpack_from(header, offset)
+            section_start = offset_units * unit
+            section_size = size_units * unit
+            if not section_size or section_start < _NCCH_HEADER_SIZE or section_start + section_size > limit:
+                continue
+            name = f'Partition {index} {label}'
+            section = ROMFile(file=file, start=start + section_start, size=section_size, name=name)
+            try:
+                yield parser(section, name=name)
+            except (OSError, ValueError):
+                continue
 
 
 class _ZCCIStream:
@@ -241,9 +281,11 @@ class _Cartridge(ROM, base=True):
             opened = open_file(path, skip_container_formats=skip_container_formats)
             try:
                 data = self._load(opened.file)
-                _validate_ncsd(data)
+                partitions = _validate_ncsd(data)
                 self._parts['raw'] = ROMFile(file=opened.unpatched_file, name=path.name)
                 self._parts['data'] = ROMFile(file=data, name='ROM data')
+                for index, filesystem in enumerate(_cartridge_filesystems(data, partitions)):
+                    self._parts[f'fs{index}'] = filesystem
             except BaseException:
                 opened.close()
                 raise
