@@ -32,7 +32,9 @@ They apply to `doc/formats/`. When it has to be kept in sync with the format imp
     `Filesystem Access` MUST be `✅` when filesystems within the ROM can be listed and read, `❌` when the format can
     hold filesystems that FRIT does not expose, and `—` for formats that cannot hold filesystems and for unsupported
     formats. `Verified Against Real Dumps` MUST be `—` for unsupported formats.
-  - Container formats: `Format`, `Detect`, `Read`, `Write`.
+  - Container formats: `Format`, `Detect`, `Read`, `Write`. Both the `Write` column and the `Write Support` item in
+    the format details MUST describe single-volume output. Support for multi-volume or multi-part archives MUST be
+    considered only for detection and reading.
   - Patch formats: `Format`, `Detect`, `Read`, `Write`.
   - DAT formats: `Format`, `Detect`, `Read`, `Write`. Formats internal to FRIT MUST be marked `(internal)` in the
     `Format` column.

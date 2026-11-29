@@ -666,6 +666,9 @@ implementation, each with its own format ID; the implementation that is used dep
 installed. Self-extracting archives have formats of their own, which are read-only and only match executables that
 an archive is found in.
 
+FRIT writes archives as single files. The container table’s `Write` column applies to single-volume output.
+Multi-volume and multi-part archives are supported for detection and reading where indicated.
+
 `frit container format detect` reports the container formats a file is detected as, and `frit container info` describes
 a container. Commands that detect containers accept `--exclude-container-formats`, which takes a comma-separated list of
 container format IDs or aliases that are never used. A file in an excluded format is handled as a plain file, and a path
@@ -677,7 +680,7 @@ providing it.
 
 | Format | Detect | Read | Write |
 |:--- |:---:|:---:|:---:|
-| [7-Zip (including multi-volume)](./container/seven_zip.md#7-zip) | ✴️ | ✴️ | ⚠️ |
+| [7-Zip (including multi-volume)](./container/seven_zip.md#7-zip) | ✴️ | ✴️ | ✴️ |
 | [ARJ (including multi-volume)](./container/arj.md#arj) | ✴️ | ⚠️ | ❌ |
 | [Bzip2](./container/bzip2.md#bzip2) | ✅ | ✅ | ✅ |
 | [GZip](./container/gzip.md#gzip) | ✅ | ✅ | ✅ |
