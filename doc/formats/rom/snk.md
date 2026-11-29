@@ -94,9 +94,9 @@ The Nero footer and metadata are excluded from the disc data.
 
 - **Detect Support**: Conditional
 - **Read Support**: Conditional
-- **Write Support**: Conditional
+- **Write Support**: Yes
 - **Filesystem Access**: No
-- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required for child images. CHD output is standalone.
+- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required to detect and read a child image.
 - **Verified Against Real Dumps**: Yes
 - **Detection**: ISO 9660 startup file
 - **File Extensions**: `.chd`

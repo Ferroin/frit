@@ -45,7 +45,9 @@ They apply to `doc/formats/`. When it has to be kept in sync with the format imp
   configuration options or other optional packages, or only some forms of the format are supported with all optional
   packages installed.
   `Filesystem Access` follows the same rules. For ROM formats, `Write` MUST be `✅`, `✴️`, or `⚠️` exactly when ROMs
-  in at least one other format can be converted to that format.
+  in at least one other format can be converted to that format. For CHD formats, the `Write` column and the
+  `Write Support` item MUST describe standalone output. Parent/clone support MUST be considered only for detection
+  and reading.
 - Rows in each summary table in `doc/formats/README.md` MUST be sorted alphabetically by the text of the `Format`
   column.
 - Format details in `doc/formats/` MUST NOT include format ID aliases; only the canonical format ID MUST be given. A

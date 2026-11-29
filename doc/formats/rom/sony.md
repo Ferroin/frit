@@ -104,9 +104,9 @@ The Nero footer and metadata are excluded from the disc data.
 
 - **Detect Support**: Conditional
 - **Read Support**: Conditional
-- **Write Support**: Conditional
+- **Write Support**: Yes
 - **Filesystem Access**: Yes
-- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required for child images. CHD output is standalone.
+- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required to detect and read a child image.
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -322,9 +322,9 @@ from size; CD-ROM images in ISO format are reported as single-layer DVD-ROMs.
 
 - **Detect Support**: Conditional
 - **Read Support**: Conditional
-- **Write Support**: Conditional
+- **Write Support**: Yes
 - **Filesystem Access**: Yes
-- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required for child images. CHD output is standalone.
+- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required to detect and read a child image.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -341,9 +341,9 @@ count is estimated from decoded size.
 
 - **Detect Support**: Conditional
 - **Read Support**: Conditional
-- **Write Support**: Conditional
+- **Write Support**: Yes
 - **Filesystem Access**: Yes
-- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required for child images. CHD output is standalone.
+- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required to detect and read a child image.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -514,9 +514,9 @@ larger than 1 MiB are rejected. UMD Video and UMD Audio are unsupported.
 
 - **Detect Support**: Conditional
 - **Read Support**: Conditional
-- **Write Support**: Conditional
+- **Write Support**: Yes
 - **Filesystem Access**: Yes
-- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required for child images. CHD output is standalone.
+- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required to detect and read a child image.
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -534,7 +534,7 @@ the same as for ISO images.
 - **Read Support**: Conditional
 - **Write Support**: No
 - **Filesystem Access**: Yes
-- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required for child images.
+- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required to detect and read a child image.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
