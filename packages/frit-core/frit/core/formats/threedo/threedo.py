@@ -10,7 +10,7 @@
    starts with a volume header with record type 1, five 0x5a sync bytes, and record version 1. Other tracks may be of
    any type.
 
-   The contents of the filesystem are not checked, as the requirements of the boot ROM for them are not documented.
+   Detection uses the volume header, as the requirements of the boot ROM for them are not documented.
    3DO discs carry no serial number.
 '''
 
@@ -47,6 +47,7 @@ from ...rom.optical.convert import optical_converter
 from ...rom.optical.cue import CUETrackType
 from ...types.format import PRIORITY_MULTI_FILE
 lazy from ...file import open_file
+lazy from ...rom.fs.operafs import OperaFSImage
 lazy from ...types.exceptions import FRITException
 lazy from ...types.format import FormatMatch, InvalidFormat
 
@@ -275,9 +276,9 @@ class ThreeDODisc(
 ):
     '''Base class for 3DO disc images.
 
-       In addition to the parts required by OpticalROM, `track01` and the other tracks are the raw track data, as
-       the Opera filesystem is not supported as a ROM filesystem. The `data` part is the data of the files making up
-       the image, joined in the order they are used, and is also the data hashed by the standard hashes.
+       The `track01` part and the other tracks hold raw track data. The `fs0` part exposes the Opera filesystem
+       on track 1 when its root directory is readable. The `data` part joins the files making up the image in the
+       order they are used and supplies the data hashed by the standard hashes.
 
        RetroArch's database scanner has no serial number detection for 3DO discs, so their libretro ID is always
        the CRC32 of the primary data track for CUE and CHD images, as described for frit.core.rom.optical.base.LibRetroSerial.
@@ -310,6 +311,20 @@ class ThreeDODisc(
 
         for track in self.__disc.tracks:
             self._parts[f'track{track.number:02}'] = track
+
+        header = self.volume_header
+        try:
+            self._parts['fs0'] = OperaFSImage(
+                CDUserData(self.__disc.tracks[0]),
+                block_size=cast(int, header['block_size']),
+                block_count=cast(int, header['block_count']),
+                root_block_size=cast(int, header['root_directory_block_size']),
+                root_blocks=cast(int, header['root_directory_blocks']),
+                root_avatars=cast(tuple[int, ...], header['root_directory_locations']),
+            )
+        except (OSError, ValueError):
+            # A damaged directory does not prevent reading the disc's tracks.
+            pass
 
     @classmethod
     def _load(cls: type[ThreeDODisc], file: FileObjectInfo) -> DiscSource:

@@ -17,6 +17,7 @@
 from typing import TYPE_CHECKING, cast
 lazy import hashlib
 lazy import shutil
+lazy import struct
 lazy import zlib
 
 lazy from io import BytesIO
@@ -42,7 +43,7 @@ lazy from frit.core.formats.sony import PLAYSTATION
 lazy from frit.core.formats.threedo import THREEDO, ThreeDOCHD, ThreeDOCooked, ThreeDOCUE, ThreeDODisc, ThreeDOISO
 lazy from frit.core.formats.threedo.threedo import RAThreeDOHash, ThreeDOCCD, ThreeDOMDS, ThreeDONRG, parse_volume_header, retroachievements_hash
 lazy from frit.core.registry import FORMAT_REGISTRY
-lazy from frit.core.rom.base import ROM, ROMPart
+lazy from frit.core.rom.base import ROM, ROMFSDir, ROMFSFile, ROMFSImage, ROMPart
 lazy from frit.core.rom.optical.base import CDUserData
 lazy from frit.core.rom.optical.cue import CUESheet, CUETrack, CUETrackType
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
@@ -92,10 +93,20 @@ def _hash(disc: Disc) -> str:
     return retroachievements_hash(CDUserData(sheet.tracks[0]))
 
 
+def _check_filesystem(rom: ROM) -> None:
+    fs = rom['fs0']
+    assert isinstance(fs, ROMFSImage)
+    assert list(fs.children) == ['LaunchMe', 'readme.txt']
+    launch = fs.children['LaunchMe']
+    assert isinstance(launch, ROMFSFile)
+    assert _read(launch) == LAUNCHME
+
+
 def _check_disc(rom: ThreeDODisc) -> None:
     '''Check the values all images of the default synthetic disc share.'''
     track = build_track()
 
+    _check_filesystem(rom)
     assert rom.serial is None
     assert rom.volume_label == 'CD-ROM'
     assert rom.volume_header == VOLUME_HEADER
@@ -123,7 +134,7 @@ def test_chd(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
     rom = THREEDO(path)
     assert type(rom) is ThreeDOCHD
     _check_disc(rom)
-    assert sorted(rom) == ['data', 'raw', 'track01', 'track02']
+    assert sorted(rom) == ['data', 'fs0', 'raw', 'track01', 'track02']
     assert _read(rom['raw']) == path.read_bytes()
     assert _read(rom['data']) == build_track() + AUDIO
     assert rom.hashes['sha1'] == hashlib.sha1(build_track() + AUDIO).hexdigest()
@@ -138,7 +149,7 @@ def test_cue(write_disc: DiscWriter) -> None:
     rom = THREEDO(cue)
     assert type(rom) is ThreeDOCUE
     _check_disc(rom)
-    assert sorted(rom) == ['data', 'file01', 'raw', 'track01', 'track02']
+    assert sorted(rom) == ['data', 'file01', 'fs0', 'raw', 'track01', 'track02']
     assert _read(rom['raw']) == cue.read_bytes()
     assert rom['file01'].name == 'disc.bin'
     assert _read(rom['data']) == build_track() + AUDIO
@@ -160,9 +171,10 @@ def test_single_track(tmp_path: Path, extension: str, raw: bool) -> None:
 
     rom = THREEDO(path)
     assert type(rom) is reader
+    _check_filesystem(rom)
     assert rom.volume_header == VOLUME_HEADER
     assert rom.info['tracks'] == 1
-    assert sorted(rom) == ['data', 'raw', 'track01']
+    assert sorted(rom) == ['data', 'fs0', 'raw', 'track01']
     assert isinstance(rom['track01'], CUETrack)
     expected_type = CUETrackType.MODE1_2352 if raw else CUETrackType.MODE1_2048
     assert rom['track01'].track_type is expected_type
@@ -172,6 +184,49 @@ def test_single_track(tmp_path: Path, extension: str, raw: bool) -> None:
     assert rom.hashes['sha1'] == hashlib.sha1(track).hexdigest()
     assert rom.hashes['retroachievements_hash'] == _expected_hash(Disc())
     assert rom.hashes['libretro_crc'] == 'Not Supported'
+
+
+def test_opera_directories_and_avatars(tmp_path: Path) -> None:
+    '''Read a nested interleaved file after switching to the readable root avatar.'''
+    directory = Entry(name=b'data', data=bytes(BLOCK), flags=DIRECTORY_FLAG, entry_type=b'*dir')
+    disc = Disc(blocks=((directory,), (OTHER,)), extra_blocks=4)
+    image = bytearray(build_track(disc, raw=False))
+
+    # The two root blocks link by directory-relative block index.
+    child_block = ROOT_BLOCK + 2
+    data_block = child_block + 2
+    nested = user_data(Disc(blocks=((Entry(name=b'a/b%z', location=data_block, size=BLOCK + 3, copies=1),),)))
+    child_offset = child_block * BLOCK
+    image[child_offset:child_offset + BLOCK] = nested[ROOT_BLOCK]
+    struct.pack_into('>II', image, child_offset + 0x14 + 0x18, 1, 1)  # One data block, then one gap block.
+    struct.pack_into('>I', image, child_offset + 0x14 + 0x44, len(image) // BLOCK)  # Broken first file avatar.
+    struct.pack_into('>I', image, 0x64, len(image) // BLOCK)  # Root falls back to its second copy.
+    image[data_block * BLOCK:(data_block + 1) * BLOCK] = b'x' * BLOCK
+    tail = (data_block + 2) * BLOCK
+    image[tail:tail + 3] = b'end'
+    path = tmp_path / 'disc.iso'
+    path.write_bytes(image)
+
+    fs = ThreeDOCooked(path)['fs0']
+    assert isinstance(fs, ROMFSImage)
+    assert list(fs.children) == ['data', 'other.dat']
+    directory_part = fs.children['data']
+    assert isinstance(directory_part, ROMFSDir)
+    entry = directory_part.children['a%2Fb%25z']
+    assert isinstance(entry, ROMFSFile)
+    entry.seek(BLOCK - 1)
+    assert entry.read() == b'xend'
+
+
+def test_opera_cyclic_root(tmp_path: Path) -> None:
+    disc = Disc(blocks=((OTHER,), (OTHER,)), next_blocks=(0, -1))
+    path = tmp_path / 'disc.iso'
+    path.write_bytes(build_track(disc, raw=False))
+
+    assert ThreeDOCooked.file_match(path) is FormatMatch.FULL_MATCH
+    rom = ThreeDOCooked(path)
+    assert 'fs0' not in rom
+    assert _read(rom['track01']) == path.read_bytes()
 
 
 @pytest.mark.parametrize('raw', (True, False))
@@ -236,7 +291,7 @@ def test_separate_files_and_cooked_tracks(write_disc: DiscWriter) -> None:
     larger = bytes(BLOCK) * 32
     rom = ThreeDOCUE(write_disc((('MODE1/2048', track), ('MODE1/2048', larger), ('AUDIO', AUDIO)), separate=True))
 
-    assert sorted(rom) == ['data', 'file01', 'file02', 'file03', 'raw', 'track01', 'track02', 'track03']
+    assert sorted(rom) == ['data', 'file01', 'file02', 'file03', 'fs0', 'raw', 'track01', 'track02', 'track03']
     assert rom['file03'].name == 'disc (Track 3).bin'
     assert rom.info['tracks'] == 3
     assert rom.hashes['retroachievements_hash'] == _expected_hash(Disc())
