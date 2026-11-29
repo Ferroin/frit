@@ -939,13 +939,22 @@ def test_initialize(monkeypatch: pytest.MonkeyPatch, root_logger: logging.Logger
 
     from logging.handlers import QueueHandler
 
-    config = Config.model_validate({'version': 0, 'concurrency': {'readers': 3}, 'cache': {'file-check-interval': 25}})
+    config = Config.model_validate({
+        'version': 0,
+        'concurrency': {'readers': 3},
+        'cache': {'file-check-interval': 25},
+        'temp-files': {'compression-level': 5, 'max-memory-size': '1MiB'},
+    })
     loaded: list[Config] = []
     threads: list[int | None] = []
     intervals: list[float] = []
     monkeypatch.setattr(tools_module, 'load_plugin_modules', loaded.append)
     monkeypatch.setattr(tools_module, 'set_max_threads', threads.append)
     monkeypatch.setattr(tools_module, 'set_change_check_interval', intervals.append)
+    levels: list[int] = []
+    sizes: list[int] = []
+    monkeypatch.setattr(tools_module, 'set_compression_level', levels.append)
+    monkeypatch.setattr(tools_module, 'set_max_memory_size', sizes.append)
     monkeypatch.setattr(tools_module, '_WORKER_TOOLS', None)
     queue = multiprocessing.get_context().Queue()
     root_logger.addHandler(logging.NullHandler())
@@ -955,6 +964,8 @@ def test_initialize(monkeypatch: pytest.MonkeyPatch, root_logger: logging.Logger
     assert loaded == [config]
     assert threads == [3]
     assert intervals == [0.025]
+    assert levels == [5]
+    assert sizes == [1 << 20]
     assert root_logger.level == logging.WARNING
     assert [type(x) for x in root_logger.handlers] == [QueueHandler]
     assert tools_module._call_tool('rom_format_list', (), {})['result']

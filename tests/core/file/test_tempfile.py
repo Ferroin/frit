@@ -3,13 +3,23 @@
 
 '''Tests for compressed and spooled temporary stream lifecycles.'''
 
+from typing import cast
 lazy import os
 
 lazy from pathlib import Path
 
 import pytest
 
-lazy from frit.core.file.tempfile import CompressedTempFile, SpooledCompressedTempFile
+lazy from frit.core.file.tempfile import (
+    DEFAULT_COMPRESSION_LEVEL,
+    DEFAULT_MAX_MEMORY_SIZE,
+    CompressedTempFile,
+    SpooledCompressedTempFile,
+    get_compression_level,
+    get_max_memory_size,
+    set_compression_level,
+    set_max_memory_size,
+)
 
 
 @pytest.mark.parametrize('spooled', (False, True))
@@ -165,3 +175,64 @@ def test_spooled_closed_in_memory(operation: str, tmp_path: Path) -> None:
         calls[operation]()
 
     assert not any(tmp_path.iterdir())
+
+
+def test_defaults() -> None:
+    '''The compression level and rollover threshold MUST default to the documented values.'''
+    assert get_compression_level() == DEFAULT_COMPRESSION_LEVEL == 3
+    assert get_max_memory_size() == DEFAULT_MAX_MEMORY_SIZE == 128 << 20
+
+
+@pytest.mark.parametrize('level', (-1 << 30, 1 << 30, True, 1.5, '3'))
+def test_set_compression_level_invalid(level: object) -> None:
+    '''Compression levels outside of the bounds of zstd, and non-integers, MUST be rejected.'''
+    with pytest.raises(ValueError, match='compression level'):
+        set_compression_level(cast('int', level))
+
+    assert get_compression_level() == DEFAULT_COMPRESSION_LEVEL
+
+
+@pytest.mark.parametrize('size', (-1, True, 1.5, '4'))
+def test_set_max_memory_size_invalid(size: object) -> None:
+    '''Negative and non-integer rollover thresholds MUST be rejected.'''
+    with pytest.raises(ValueError, match='maximum memory size'):
+        set_max_memory_size(cast('int', size))
+
+    assert get_max_memory_size() == DEFAULT_MAX_MEMORY_SIZE
+
+
+def test_spooled_uses_configured_defaults(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Spooled files that are not given a limit or level MUST use the ones set when they are created.'''
+    from collections.abc import Callable
+
+    import frit.core.file.tempfile as tempfile_module
+
+    from frit.core.file.chunked import ChunkedFile
+
+    levels: list[object] = []
+
+    def record(**kwargs: object) -> ChunkedFile:
+        levels.append(kwargs['compression_level'])
+        return cast('Callable[..., ChunkedFile]', ChunkedFile)(**kwargs)
+
+    monkeypatch.setattr(tempfile_module, 'ChunkedFile', record)
+    set_compression_level(-5)
+    set_max_memory_size(4)
+
+    with SpooledCompressedTempFile(dir=str(tmp_path)) as file:
+        set_compression_level(9)
+        set_max_memory_size(1 << 20)
+        file.write(b'1234')
+        assert not any(tmp_path.iterdir())
+        file.write(b'5')
+        assert any(tmp_path.iterdir())
+        file.seek(0)
+        assert file.read() == b'12345'
+
+    with SpooledCompressedTempFile(dir=str(tmp_path), max_size=0, compression_level=7) as file:
+        file.write(b'x')
+
+    with CompressedTempFile(dir=str(tmp_path)) as plain:
+        plain.write(b'y')
+
+    assert levels == [-5, 7, 9]

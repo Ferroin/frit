@@ -31,7 +31,7 @@ lazy from frit.core.file import set_change_check_interval
 lazy from frit.core.file.container import REGISTRY as CONTAINER_REGISTRY
 lazy from frit.core.file.node import Archive, WritableContainer
 lazy from frit.core.file.patch import REGISTRY as PATCH_REGISTRY
-lazy from frit.core.file.tempfile import SpooledCompressedTempFile
+lazy from frit.core.file.tempfile import SpooledCompressedTempFile, set_compression_level, set_max_memory_size
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.hash import apply_hash_selection, set_verify_recorded_hashes
 lazy from frit.core.threads import set_max_threads
@@ -243,6 +243,8 @@ class ToolState:
         set_max_threads(config.concurrency.reader_threads)
         set_change_check_interval(config.cache.file_check_seconds)
         set_verify_recorded_hashes(config.verify_container_hashes)
+        set_compression_level(config.temp_files.compression_level)
+        set_max_memory_size(config.temp_files.max_memory_size)
         self.__config = config
         self.__dats_done = Event()
         self.__dats_done.set()

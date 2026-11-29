@@ -512,6 +512,33 @@ def test_zero_file_check_interval() -> None:
     assert Config.model_validate({'version': 0, 'cache': {'file-check-interval': 0}}).cache.file_check_seconds == 0
 
 
+def test_temp_files() -> None:
+    '''The `temp-files` section MUST default to the core defaults and accept levels and size strings.'''
+    default = Config.model_validate({'version': 0}).temp_files
+    assert (default.compression_level, default.max_memory_size) == (3, 128 << 20)
+    config = Config.model_validate({'version': 0, 'temp-files': {'compression-level': -7, 'max-memory-size': '16MiB'}})
+    assert (config.temp_files.compression_level, config.temp_files.max_memory_size) == (-7, 16 << 20)
+    assert Config.model_validate({'version': 0, 'temp-files': {'max-memory-size': 0}}).temp_files.max_memory_size == 0
+
+
+@pytest.mark.parametrize('temp_files', (
+    {'compression-level': 1 << 30},
+    {'compression-level': -1 << 30},
+    {'compression-level': '3'},
+    {'compression-level': True},
+    {'max-memory-size': -1},
+    {'max-memory-size': -2},
+    {'max-memory-size': None},
+    {'max-memory-size': True},
+    {'max-memory-size': '1 parsec'},
+    {'spool': 1},
+))
+def test_invalid_temp_files(temp_files: dict[str, object]) -> None:
+    '''Out of range levels, negative or missing sizes, and unknown keys MUST be rejected.'''
+    with pytest.raises(ValidationError):
+        Config.model_validate({'version': 0, 'temp-files': temp_files})
+
+
 def test_plugins() -> None:
     '''The `plugins` section MUST accept module settings and plugin settings, and MUST store `null` as `false`.'''
     config = Config.model_validate({'version': 0, 'plugins': {

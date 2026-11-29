@@ -62,6 +62,9 @@ cache:
     disk-entries: 1000
     mem-entries: 16
   file-check-interval: 10
+temp-files:
+  compression-level: 3
+  max-memory-size: 128MiB
 state-dir: /var/lib/frit
 cli:
   autopatch: true
@@ -205,6 +208,22 @@ the other digests of the ROM, and the container checksum reports whether the two
 keeps open in memory for reuse, or a patch file applied to it, has changed on disk. Within this time of the last check,
 the data already in memory is reused without looking at the file again, so a change made in that time may not be
 noticed until it passes. A nonnegative number; `0` checks the file every time it is used. Defaults to `10`.
+
+### `temp-files`
+
+FRIT stores intermediate data, such as decompressed archive members and the output of patches, in temporary files.
+Each one is kept in memory until it grows larger than `temp-files.max-memory-size`, and then spills over to a
+temporary directory on disk, where its data is compressed with zstd.
+
+- `temp-files.compression-level`: the zstd compression level of the data stored on disk. Higher levels use less disk
+  space and more CPU time, negative levels trade more disk space for speed, and `0` selects the default level of zstd.
+  An integer within the range that zstd accepts; defaults to `3`.
+- `temp-files.max-memory-size`: the largest size of a temporary file kept in memory before it spills over to disk. A
+  byte count or size string; `0` stores every temporary file on disk. Defaults to `128MiB`. A few operations that
+  know how much memory their data needs use a limit of their own instead.
+
+Each temporary file uses the values in effect when it is created, so when the MCP server reloads its configuration,
+temporary files that are already open keep their old values.
 
 ### `state-dir`
 

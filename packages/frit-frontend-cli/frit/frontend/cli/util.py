@@ -33,6 +33,7 @@ lazy from rich.tree import Tree
 lazy from frit.config import Config, load_plugin_modules
 lazy from frit.core.file import set_change_check_interval
 lazy from frit.core.file.patch import observe_patching
+lazy from frit.core.file.tempfile import set_compression_level, set_max_memory_size
 lazy from frit.core.rom.hash import set_verify_recorded_hashes
 lazy from frit.core.threads import set_max_threads
 lazy from frit.frontend.cli._progress import ReportingProgress
@@ -322,6 +323,8 @@ def _initialize_worker(config: Config, log_queue: Queue[logging.LogRecord], log_
     set_max_threads(config.concurrency.reader_threads)
     set_change_check_interval(config.cache.file_check_seconds)
     set_verify_recorded_hashes(config.verify_container_hashes)
+    set_compression_level(config.temp_files.compression_level)
+    set_max_memory_size(config.temp_files.max_memory_size)
 
 
 def _shutdown(pool: ProcessPoolExecutor, listener: QueueListener, log_queue: Queue[logging.LogRecord]) -> None:

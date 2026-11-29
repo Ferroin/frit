@@ -22,6 +22,7 @@ lazy import platformdirs
 
 from frit.core.file import DEFAULT_CHANGE_CHECK_INTERVAL
 from frit.core.file.patch import DEFAULT_LIMITS, PatchLimits
+from frit.core.file.tempfile import DEFAULT_COMPRESSION_LEVEL, DEFAULT_MAX_MEMORY_SIZE
 from frit.core.rom.hash import DEFAULT_HASHES, HASH_SELECTORS, OPTIONAL_HASHES, normalize_hash_names
 
 lazy from . import SizeUnit
@@ -455,6 +456,39 @@ class CacheConfig(_Model):
         return self.file_check_interval / 1000
 
 
+class TempFilesConfig(_Model):
+    '''Configuration of the compressed temporary files that FRIT stores intermediate data in.'''
+
+    model_config = ConfigDict(extra='forbid', frozen=True, populate_by_name=True, serialize_by_alias=True)
+
+    compression_level: StrictInt = Field(default=DEFAULT_COMPRESSION_LEVEL, alias='compression-level', description=(
+        'zstd compression level of the data that temporary files store on disk. Higher levels use less disk space and more '
+        'CPU time, negative levels are faster still, and `0` selects the default level of zstd.'
+    ))
+    max_memory_size: int = Field(default=DEFAULT_MAX_MEMORY_SIZE, alias='max-memory-size', description=(
+        f'Largest size of a temporary file kept in memory before it spills over to disk. {_SIZE_DESCRIPTION}, or `0` to '
+        'store every temporary file on disk.'
+    ))
+
+    @field_validator('compression_level', mode='after')
+    @classmethod
+    def _check_compression_level(cls: type[TempFilesConfig], value: int) -> int:
+        from compression.zstd import CompressionParameter
+
+        low, high = CompressionParameter.compression_level.bounds()
+
+        if not low <= value <= high:
+            raise ValueError(f'compression-level must be from {low} to {high}')
+        return value
+
+    @field_validator('max_memory_size', mode='before')
+    @classmethod
+    def _check_max_memory_size(cls: type[TempFilesConfig], value: object) -> int:
+        if value is None or value == -1:
+            raise ValueError('max-memory-size must be a nonnegative integer or size string')
+        return cast('int', _parse_size_limit(value))
+
+
 class Config(_Model):
     '''Top-level frit configuration.'''
 
@@ -488,6 +522,9 @@ class Config(_Model):
     mcp: MCPConfig | None = Field(default=None, description='Options that only apply to the MCP server.')
     cli: CliConfig = Field(default=CliConfig(), description='Options that only apply to the command-line interface.')
     cache: CacheConfig = Field(default_factory=CacheConfig, description='Location and limits of the caches of FRIT.')
+    temp_files: TempFilesConfig = Field(default=TempFilesConfig(), alias='temp-files', description=(
+        'Compression and memory use of the temporary files holding intermediate data.'
+    ))
     state_dir: Path = Field(default_factory=lambda: platformdirs.user_state_path('frit', None), alias='state-dir', description=(
         'Directory holding the databases that FRIT manages, by default the user state directory of FRIT. It is the default '
         '`state_dir` of every database plugin. Relative paths are relative to the directory of the configuration file.'

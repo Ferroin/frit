@@ -75,6 +75,7 @@ def test_dump_default(name: str, load: Callable[[str], object]) -> None:
         'limits': DEFAULT_LIMITS_DUMP,
         'hashes': DEFAULT_HASHES_DUMP,
         'verify-container-hashes': False,
+        'temp-files': {'compression-level': 3, 'max-memory-size': 134217728},
         'cli': {'autopatch': True, 'units': 'iec'},
         'plugins': {},
     }
@@ -101,6 +102,7 @@ def test_dump_config_file(name: str, load: Callable[[str], object], config_home:
         'limits': DEFAULT_LIMITS_DUMP,
         'hashes': DEFAULT_HASHES_DUMP,
         'verify-container-hashes': False,
+        'temp-files': {'compression-level': 3, 'max-memory-size': 134217728},
         'cli': {'autopatch': False, 'units': 'MiB'},
         'plugins': {'frit.core.formats': {'nintendo_wii': {'wii_common_key': '00112233445566778899aabbccddeeff'}}},  # pragma: allowlist secret
     }
@@ -122,6 +124,7 @@ def test_dump_options(name: str, load: Callable[[str], object], config_home: Pat
         'limits': DEFAULT_LIMITS_DUMP,
         'hashes': DEFAULT_HASHES_DUMP,
         'verify-container-hashes': False,
+        'temp-files': {'compression-level': 3, 'max-memory-size': 134217728},
         'cli': {'autopatch': True, 'units': 'kB'},
         'plugins': {},
     }
@@ -179,6 +182,7 @@ def test_dump_standalone(name: str, load: Callable[[str], object]) -> None:
         'limits': DEFAULT_LIMITS_DUMP,
         'hashes': DEFAULT_HASHES_DUMP,
         'verify-container-hashes': False,
+        'temp-files': {'compression-level': 3, 'max-memory-size': 134217728},
         'cli': {'autopatch': True, 'units': 'iec'},
         'plugins': {},
     }

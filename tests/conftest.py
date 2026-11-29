@@ -19,6 +19,7 @@ lazy import platformdirs
 
 lazy import frit.config.plugins as config_plugins_module
 lazy import frit.core.file as file_module
+lazy import frit.core.file.tempfile as tempfile_module
 lazy import frit.core.filelock as filelock_module
 lazy import frit.core.plugin as plugin_module
 lazy import frit.core.rom.hash as hash_module
@@ -67,6 +68,20 @@ def get_test_data(tmp_path_factory: pytest.TempPathFactory) -> Callable[[str], P
         raise RuntimeError(f'Requested test data {name} does not exist')
 
     return f
+
+
+@pytest.fixture(autouse=True)
+def restore_temp_file_defaults() -> Iterator[None]:
+    '''Restore the temporary file defaults that frontends set from their configuration after each test.'''
+    level = tempfile_module.get_compression_level()
+    size = tempfile_module.get_max_memory_size()
+
+    try:
+        yield
+    finally:
+        # Assigned directly, as set_compression_level() needs zstd, which some tests make unavailable.
+        tempfile_module._compression_level = level
+        tempfile_module._max_memory_size = size
 
 
 @pytest.fixture(autouse=True)

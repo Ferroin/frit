@@ -21,12 +21,69 @@ if TYPE_CHECKING:
 
 _LOGGER: Final = logging.getLogger(__name__)
 
+DEFAULT_COMPRESSION_LEVEL: Final = 3
+'''The default zstd compression level of temporary files, set by set_compression_level().'''
+
+DEFAULT_MAX_MEMORY_SIZE: Final = 128 << 20
+'''The default rollover threshold of spooled temporary files, set by set_max_memory_size().'''
+
+# These are only rebound as a whole, and read once by each temporary
+# file that uses them, so they need no lock.
+_compression_level = DEFAULT_COMPRESSION_LEVEL
+_max_memory_size = DEFAULT_MAX_MEMORY_SIZE
+
+
+def set_compression_level(level: int) -> None:
+    '''Set the zstd compression level used by temporary files that are not given one.
+
+       `level` MUST be an integer within the bounds of
+       `compression.zstd.CompressionParameter.compression_level`, where
+       `0` selects the default level of zstd. The default is
+       DEFAULT_COMPRESSION_LEVEL. Files that already exist keep the
+       level they were created with.'''
+    global _compression_level
+
+    from compression.zstd import CompressionParameter
+
+    low, high = CompressionParameter.compression_level.bounds()
+
+    if isinstance(level, bool) or not isinstance(level, int) or not low <= level <= high:
+        raise ValueError(f'compression level must be an integer from {low} to {high}: {level!r}')
+
+    _compression_level = level
+
+
+def get_compression_level() -> int:
+    '''Return the compression level set by set_compression_level().'''
+    return _compression_level
+
+
+def set_max_memory_size(size: int) -> None:
+    '''Set how many bytes spooled temporary files that are not given a limit keep in memory.
+
+       A SpooledCompressedTempFile rolls over to disk once its size
+       exceeds `size`, which MUST be a nonnegative integer. `0` stores
+       all data on disk. The default is DEFAULT_MAX_MEMORY_SIZE. Files
+       that already exist keep the limit they were created with.'''
+    global _max_memory_size
+
+    if isinstance(size, bool) or not isinstance(size, int) or size < 0:
+        raise ValueError(f'maximum memory size must be a nonnegative integer: {size!r}')
+
+    _max_memory_size = size
+
+
+def get_max_memory_size() -> int:
+    '''Return the rollover threshold set by set_max_memory_size().'''
+    return _max_memory_size
+
 
 class CompressedTempFile(RWFileBase):
     '''Class for compressed temporary files.
 
        Internally this uses a frit.core.file.chunked.ChunkedFile() instance
-       for the data storage.'''
+       for the data storage. `compression_level` defaults to the level set
+       by set_compression_level().'''
     __slots__ = (
         '__dir',
         '__file',
@@ -44,8 +101,11 @@ class CompressedTempFile(RWFileBase):
         leaf_characters: int = 2,
         hash_characters: int = 2,
         hash_levels: int = 2,
-        compression_level: int = 3,
+        compression_level: int | None = None,
     ) -> None:
+        if compression_level is None:
+            compression_level = _compression_level
+
         self.__dir = TemporaryDirectory(
             suffix=suffix,
             prefix=prefix,
@@ -120,9 +180,16 @@ class SpooledCompressedTempFile(RWFileBase):
        in memory create nothing on disk, and leave nothing behind for
        garbage collection to clean up if they are not closed.
 
+       `max_size` is the number of bytes kept in memory before rolling
+       over, and `compression_level` is the zstd compression level of the
+       on-disk storage. They default to the values set by
+       set_max_memory_size() and set_compression_level() when the file is
+       created.
+
        Like other file-like objects, instances are not synchronized, and
        MUST NOT be used from several threads at once.'''
     __slots__ = (
+        '__compression_level',
         '__dir',
         '__disk',
         '__max_size',
@@ -140,14 +207,16 @@ class SpooledCompressedTempFile(RWFileBase):
         suffix: str | None = None,
         prefix: str | None = 'frit-',
         dir: str | None = None,
-        max_size: int = 1024 * 1024 * 128,
+        max_size: int | None = None,
+        compression_level: int | None = None,
     ) -> None:
+        self.__compression_level = _compression_level if compression_level is None else compression_level
         self.__suffix = suffix
         self.__prefix = prefix
         self.__dir = dir
         self.__disk: CompressedTempFile | None = None
         self.__mem = BytesIO(b'')
-        self.__max_size = max_size
+        self.__max_size = _max_memory_size if max_size is None else max_size
         # The logical size of the in-memory file. Bytes past the end of
         # the buffer up to this size are zero and not stored.
         self.__size = 0
@@ -167,6 +236,7 @@ class SpooledCompressedTempFile(RWFileBase):
                 suffix=self.__suffix,
                 prefix=self.__prefix,
                 dir=self.__dir,
+                compression_level=self.__compression_level,
             )
 
         return disk
