@@ -86,7 +86,9 @@ that need options of their own subclass that dataclass. Override `_discover()` a
 local copies of the database, such as one kept by an emulator, can be found reliably. Override `_parse_paths()` when
 only some of the source files are read directly, such as a file that includes the others, and `_parse_sources()` when
 the files that are parsed have to be generated from the sources first, such as the output of a program, and removed
-once they have been parsed. Override `_remote_collection()`
+once they have been parsed. Override `_export_sources()` in the same way when the files that are exported have to be
+generated. Override `_source_key()` when the parsed data also depends on state that the size and modification time of
+the source files do not reflect, such as an option that changes what is parsed or the version of a program. Override `_remote_collection()`
 for databases that can also be queried remotely, and give `remote=True` among the class parameters. Give
 `exportable=False` for databases whose files must not be copied out of FRIT with `DatabasePlugin.export()`, such as
 those whose data may not be redistributed.

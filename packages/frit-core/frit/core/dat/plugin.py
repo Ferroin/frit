@@ -217,6 +217,7 @@ class _Manifest:
     '''The contents of the manifest of the parsed data of a database.'''
     generation: str
     sources: frozendict[str, tuple[int, int]]
+    source_key: str | None = None
 
 
 class _ParsedCollection(DatabaseCollection):
@@ -332,7 +333,8 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
        `fetchable=False`, in which case they MUST NOT implement it and
        MUST override `_discover()`. They MAY override `_discover()`,
        `_default_discover_paths()`, `_remote_collection()`,
-       `_parse_paths()`, `_parse_sources()`, and `_parse_options()`. `plugin_load()` does
+       `_parse_paths()`, `_parse_sources()`, `_parse_options()`,
+       `_source_key()`, and `_export_sources()`. `plugin_load()` does
        nothing by default.
 
        Fetching and populating are serialized across threads and
@@ -550,8 +552,21 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
         return (self.fetch_path,) if self._fetched_files() else self._discover()
 
     @contextmanager
+    def _export_sources(self: Self, sources: Sequence[Path], /) -> Iterator[tuple[Path, ...]]:
+        '''Yield the files or directories that are exported, given the paths returned by `sources()`.
+
+           Overrides MAY yield files that they generate from the sources,
+           such as the output of a program, and remove them on exit, in
+           the same way as for `_parse_sources()`. The default
+           implementation yields the sources unchanged.'''
+        yield tuple(sources)
+
+    @contextmanager
     def export_sources(self: Self) -> Iterator[tuple[Path, ...]]:
-        '''Yield the paths returned by `sources()`, which are not changed by `fetch()` until the context is exited.
+        '''Yield the paths that are exported, which are not changed by `fetch()` until the context is exited.
+
+           These are the paths yielded by `_export_sources()` for the
+           paths returned by `sources()`.
 
            Raises DatabaseError if the database is not exportable, as given
            by `DB_INFO.exportable`, or if no files of it have been fetched
@@ -567,13 +582,14 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
             if not sources:
                 raise DatabaseError(f'No files of the {db_id} database have been fetched or found.')
 
-            yield sources
+            with self._export_sources(sources) as exported:
+                yield exported
 
     def export(self: Self, target: Path, /) -> int:
         '''Copy the files of the database into the new directory `target`, and return how many were copied.
 
-           The files are those returned by `sources()`, in their own DAT
-           format. The files in a source directory keep their path relative
+           The files are those yielded by `export_sources()`, in their own
+           DAT format. The files in a source directory keep their path relative
            to it, and a source that is a file is copied under its own name.
            Files whose names start with `.` are left out. `target` MUST NOT
            exist; its parent is created if needed. The files are copied into
@@ -624,6 +640,10 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
                 raise ValueError('unknown version or invalid generation')
 
             sources = frozendict({str(path): (int(size), int(mtime)) for path, (size, mtime) in data['sources'].items()})
+            source_key = data.get('source_key')
+
+            if source_key is not None and not isinstance(source_key, str):
+                raise TypeError('invalid source key')
         except (KeyError, TypeError, ValueError, AttributeError) as exc:
             _LOGGER.warning(f'Ignoring invalid manifest of the {self.DB_INFO.db_id} database: {exc}')
             return None
@@ -631,7 +651,7 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
         if not (self.parsed_path / data['generation']).is_dir():
             return None
 
-        return _Manifest(generation=data['generation'], sources=sources)
+        return _Manifest(generation=data['generation'], sources=sources, source_key=source_key)
 
     @property
     def populated(self: Self) -> bool:
@@ -643,13 +663,27 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
         '''Whether the source files differ from those the parsed data was made from.
 
            This is True if any source file was added, removed, or changed
-           since the parsed data was written, or if there is no parsed data
-           but there are source files. Returns False when no sources are
-           available, so existing parsed data can still be used.'''
+           since the parsed data was written, if the key returned by
+           `_source_key()` changed, or if there is no parsed data but there
+           are source files. Returns False when no sources are available,
+           so existing parsed data can still be used.'''
         manifest = self.__manifest()
         sources = self.sources()
 
-        return bool(sources) and (manifest is None or _source_state(sources) != manifest.sources)
+        if not sources:
+            return False
+
+        return manifest is None or _source_state(sources) != manifest.sources or self._source_key(sources) != manifest.source_key
+
+    def _source_key(self: Self, sources: Sequence[Path], /) -> str | None:
+        '''Return a key describing the state of the sources that the size and modification time of their files do not reflect.
+
+           The parsed data is made again whenever the key changes, as
+           described for `needs_update`. Overrides MAY include options that
+           change what is parsed, or the version of a program that the
+           parsed files are generated by. The default implementation
+           returns None.'''
+        return None
 
     def _parse_options(self: Self) -> Mapping[str, Any]:
         '''Return extra keyword arguments for frit.core.dat.collection.DatabaseCollection.scan() when parsing the sources.
@@ -702,9 +736,10 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
                 raise DatabaseError(f'No files of the {self.DB_INFO.db_id} database have been fetched or found.')
 
             state = _source_state(sources)
+            source_key = self._source_key(sources)
             manifest = self.__manifest()
 
-            if not force and manifest is not None and manifest.sources == state:
+            if not force and manifest is not None and manifest.sources == state and manifest.source_key == source_key:
                 return PopulateResult(updated=False, databases=0)
 
             with self._parse_sources(sources) as paths:
@@ -751,6 +786,7 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
                             'version': _MANIFEST_VERSION,
                             'generation': generation,
                             'sources': {path: list(value) for path, value in state.items()},
+                            'source_key': source_key,
                         }, separators=(',', ':')).encode())
                         self.__cleanup(generation)
                 except BaseException:
