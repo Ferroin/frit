@@ -64,11 +64,10 @@ for descriptor support.
 
 ### Sega Dreamcast disc image in CHD format
 
-- **Detect Support**: Conditional
-- **Read Support**: Conditional
+- **Detect Support**: Yes
+- **Read Support**: Yes
 - **Write Support**: Yes
 - **Filesystem Access**: Yes
-- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required to detect and read a child image.
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -190,11 +189,10 @@ The Nero footer and metadata are excluded from the disc data.
 
 ### Sega Dreamcast MIL-CD disc image in CHD format
 
-- **Detect Support**: Conditional
-- **Read Support**: Conditional
+- **Detect Support**: Yes
+- **Read Support**: Yes
 - **Write Support**: Yes
 - **Filesystem Access**: Yes
-- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required to detect and read a child image.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -334,11 +332,10 @@ The Nero footer and metadata are excluded from the disc data.
 
 ### Sega CD / Mega CD disc images in CHD format
 
-- **Detect Support**: Conditional
-- **Read Support**: Conditional
+- **Detect Support**: Yes
+- **Read Support**: Yes
 - **Write Support**: Yes
 - **Filesystem Access**: Yes
-- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required to detect and read a child image.
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc structure
 - **File Extensions**: `.chd`
@@ -603,11 +600,10 @@ The Nero footer and metadata are excluded from the disc data.
 
 ### Sega Saturn disc image in CHD format
 
-- **Detect Support**: Conditional
-- **Read Support**: Conditional
+- **Detect Support**: Yes
+- **Read Support**: Yes
 - **Write Support**: Yes
 - **Filesystem Access**: Yes
-- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required to detect and read a child image.
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`

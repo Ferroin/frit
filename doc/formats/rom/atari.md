@@ -208,11 +208,10 @@ The Nero footer and metadata are excluded from the disc data.
 
 ### Atari Jaguar CD disc image in CHD format
 
-- **Detect Support**: Conditional
-- **Read Support**: Conditional
+- **Detect Support**: Yes
+- **Read Support**: Yes
 - **Write Support**: Yes
 - **Filesystem Access**: No
-- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required to detect and read a child image.
 - **Verified Against Real Dumps**: No
 - **Detection**: Audio-only tracks with the Atari boot signature after track 1
 - **File Extensions**: `.chd`

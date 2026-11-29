@@ -114,11 +114,10 @@ The Nero footer and metadata are excluded from the disc data.
 
 ### Philips CD-i disc image in CHD format
 
-- **Detect Support**: Conditional
-- **Read Support**: Conditional
+- **Detect Support**: Yes
+- **Read Support**: Yes
 - **Write Support**: Yes
 - **Filesystem Access**: Conditional
-- **Conditions**: A [matching parent CHD](../README.md#optical-media-formats) is required to detect and read a child image.
   Tracks stored with 2048-byte sectors hold no subheaders, so only the first 2048 bytes of their Form 2 sectors are
   readable from the filesystem.
 - **Verified Against Real Dumps**: No
