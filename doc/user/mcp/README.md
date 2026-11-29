@@ -86,7 +86,7 @@ In the table, `file_path` can replace the pair `data` and `filename` when local 
 | `lr_crc` | `data`, `filename` | Libretro CRC identifier. |
 | `lr_lookup` | `data`, `filename` | Local libretro match results (`matched`, `matches`, `errors`). |
 | `db_list` | None | The databases that FRIT manages, keyed by database ID, with the state of their local copies. |
-| `db_update` | `db_id` | Fetch a database and parse it for matching; optional `force` and `match`. Returns whether the parsed data was updated, how many databases it holds, and the files that could not be parsed. |
+| `db_update` | `db_id` (one ID or a list) | Fetch a database and parse it for matching; optional `force` and `match`. Returns whether the parsed data was updated, how many databases it holds, and the files that could not be parsed. |
 | `ra_hash` | `data`, `filename` | RetroAchievements hash string. |
 | `ra_lookup` | `data`, `filename` | RetroAchievements match results (`matched`, `matches`, `errors`). |
 | `rom_info` | `data`, `filename` | ROM metadata. |
@@ -129,9 +129,9 @@ In the table, `file_path` can replace the pair `data` and `filename` when local 
 | `container_cat` | Container submission, `path` | Base64 file contents, optionally limited by offset and length. |
 | `container_cp` | Container submission, `path`, `destination` | Local path of the extracted file or directory. |
 | `dat_cache` | Optional DAT submission or local directory | Counts and parse errors from DAT cache population. |
-| `db_status` | `db_id` | Database status, paths, and on-disk sizes. |
-| `db_clean` | `db_id`, optional `parsed` | Database ID and whether parsed data was also removed. |
-| `db_export` | `db_id`, `destination` or `archive_format` | Exported directory or archive, or a Base64 archive. |
+| `db_status` | `db_id` (one ID or a list) | Database status, paths, and on-disk sizes. |
+| `db_clean` | `db_id` (one ID or a list), optional `parsed` | Database ID and whether parsed data was also removed. |
+| `db_export` | `db_id` (one ID or a list), `destination` or `archive_format` | Exported directory or archive, or a Base64 archive. |
 | `rom_report`, `dat_report`, `lr_report`, `ra_report` | Local `directory` | Scan summary and report text (`json`, `yaml`, or `csv`), or the selected `output_path`. |
 
 The server registers `cache_prune`, `config_setup`, `container_cp`, `db_clean`, `db_update`, both `patch_auto` tools,
@@ -230,6 +230,13 @@ part of the database, as for the [`--match` option](../cli/README.md#databases) 
 fetch every file again and parse the files even if they did not change. Fetching can take a long time, and needs the
 `remote` extra (`frit-frontend-mcp[remote]`). Databases that cannot be fetched are only parsed from the local copy
 found on the server.
+
+`db_update`, `db_status`, `db_clean`, and `db_export` also accept a list of database IDs in `db_id`. They then work on
+all of the databases in parallel, within the [`concurrency.readers`](../CONFIG.md#concurrency) limit, and return their
+results keyed by database ID; a database that fails has `{"error": "..."}` in place of its result, and does not stop
+the others. `db_update` applies `match` to each database in the list. `db_export` needs a local `destination`
+directory for a list, which it creates if it does not exist, and exports each database inside it under its own name.
+`dat_match` and `dat_report` load the databases listed in `db_ids` in parallel.
 
 ## RetroAchievements
 

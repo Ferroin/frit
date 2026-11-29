@@ -34,7 +34,7 @@ lazy from frit.core.file.patch import REGISTRY as PATCH_REGISTRY
 lazy from frit.core.file.tempfile import SpooledCompressedTempFile, set_compression_level, set_max_memory_size
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.hash import apply_hash_selection, set_verify_recorded_hashes
-lazy from frit.core.threads import set_max_threads
+lazy from frit.core.threads import map_parallel, set_max_threads
 lazy from frit.core.types.exceptions import FRITException
 lazy from frit.core.util import copy_file_data
 lazy from mcp.server.mcpserver.exceptions import ToolError
@@ -501,6 +501,33 @@ def _database_collection(db_id: str) -> DatabaseCollection:
     return collection
 
 
+def _for_databases(db_id: str | list[str], function: Callable[[str], dict[str, Any]]) -> dict[str, Any]:
+    '''Return the result of `function` for one database ID, or the results for a list of IDs, run in parallel.
+
+    The results for a list are keyed by database ID, and each database that fails has an error message instead.
+    '''
+    if isinstance(db_id, str):
+        return function(db_id)
+
+    ids = tuple(dict.fromkeys(db_id))
+
+    if not ids:
+        raise ToolError('db_id must hold at least one database ID')
+
+    def call(each: str) -> object:
+        try:
+            return function(each)['result']
+        except (ToolError, FRITException, OSError, ValueError) as error:
+            return {'error': str(error)}
+
+    return {'result': dict(zip(ids, map_parallel(call, ids, name='frit-db'), strict=True))}
+
+
+def _database_collections(db_ids: list[str]) -> tuple[DatabaseCollection, ...]:
+    '''Return the parsed collections of the databases with the given IDs, loaded in parallel, or raise ToolError.'''
+    return map_parallel(_database_collection, dict.fromkeys(db_ids), name='frit-db')
+
+
 def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str, Callable[..., dict[str, Any]]]:
     '''Create all MCP tool functions configured with the provided Config.'''
     state = ToolState(config) if state is None else state
@@ -595,26 +622,40 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         result = dat_disk_cache().prune()
         return {'result': {'removed': result.removed, 'freed': result.freed}}
 
-    def db_clean(db_id: str, parsed: bool = False) -> dict[str, Any]:
-        '''Remove downloaded DATs for a managed database. Set parsed to also remove its parsed data.'''
-        _database(db_id).clean(parsed=parsed)
-        return {'result': {'database': db_id, 'parsed': parsed}}
+    def db_clean(db_id: str | list[str], parsed: bool = False) -> dict[str, Any]:
+        '''Remove downloaded DATs for a managed database. Set parsed to also remove its parsed data.
 
-    def db_status(db_id: str) -> dict[str, Any]:
-        '''Report a managed database's status, paths, and on-disk sizes in bytes.'''
-        report = _database(db_id).status(paths=True)
-        for key, size_key in (('fetch_path', 'dat_size'), ('parsed_path', 'parsed_size')):
-            if isinstance(path := report.get(key), str):
-                total = 0
-                for entry in Path(path).rglob('*'):
-                    try:
-                        info = entry.stat(follow_symlinks=False)
-                    except FileNotFoundError:
-                        continue
-                    if stat.S_ISREG(info.st_mode):
-                        total += info.st_size
-                report[size_key] = total
-        return {'result': report}
+        db_id may be a list of database IDs, which are cleaned in parallel; the results are then keyed by database ID,
+        with an error message for each database that failed.
+        '''
+        def clean_one(each: str) -> dict[str, Any]:
+            _database(each).clean(parsed=parsed)
+            return {'result': {'database': each, 'parsed': parsed}}
+
+        return _for_databases(db_id, clean_one)
+
+    def db_status(db_id: str | list[str]) -> dict[str, Any]:
+        '''Report a managed database's status, paths, and on-disk sizes in bytes.
+
+        db_id may be a list of database IDs, which are reported on in parallel; the results are then keyed by database
+        ID, with an error message for each database that failed.
+        '''
+        def status_one(each: str) -> dict[str, Any]:
+            report = _database(each).status(paths=True)
+            for key, size_key in (('fetch_path', 'dat_size'), ('parsed_path', 'parsed_size')):
+                if isinstance(path := report.get(key), str):
+                    total = 0
+                    for entry in Path(path).rglob('*'):
+                        try:
+                            info = entry.stat(follow_symlinks=False)
+                        except FileNotFoundError:
+                            continue
+                        if stat.S_ISREG(info.st_mode):
+                            total += info.st_size
+                    report[size_key] = total
+            return {'result': report}
+
+        return _for_databases(db_id, status_one)
 
     def patch_exclusions(exclusions: list[str] | None) -> tuple[str, ...]:
         return _excluded(PATCH_REGISTRY, exclusions, state.snapshot.default_exclude_patch)
@@ -983,12 +1024,34 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
             }}
 
     def db_export(
-        db_id: str, destination: str | None = None, archive_format: str | None = None, flags: dict[str, str | int | bool] | None = None,
+        db_id: str | list[str], destination: str | None = None, archive_format: str | None = None,
+        flags: dict[str, str | int | bool] | None = None,
     ) -> dict[str, Any]:
         '''Export a managed database's source DATs to a local directory or archive.
 
         Set archive_format to create an archive. Omit destination to return a Base64 archive.
+        db_id may be a list of database IDs, which are exported in parallel into the local directory destination, created
+        if it does not exist, each named after its database; the results are then keyed by database ID, with an error
+        message for each database that failed.
         '''
+        if isinstance(db_id, str):
+            return export_one(db_id, destination, archive_format, flags)
+
+        if destination is None:
+            raise ToolError('Specify destination to export a list of databases')
+
+        path = local_path(destination)
+
+        try:
+            path.mkdir(parents=True, exist_ok=True)
+        except OSError as error:
+            raise ToolError(f'Cannot create the directory {destination}: {error}') from error
+
+        return _for_databases(db_id, lambda each: export_one(each, str(path), archive_format, flags))
+
+    def export_one(
+        db_id: str, destination: str | None, archive_format: str | None, flags: dict[str, str | int | bool] | None,
+    ) -> dict[str, Any]:
         from frit.core.dat.plugin import copy_sources
 
         plugin = _database(db_id)
@@ -1188,7 +1251,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
 
         with contextlib.ExitStack() as stack:
             if db_ids:
-                sources = tuple(_database_collection(db_id) for db_id in dict.fromkeys(db_ids))
+                sources = _database_collections(db_ids)
                 collection = DatabaseCollection(database for source in sources for database in source)
             else:
                 path = stack.enter_context(submitted_source(dat_data, dat_filename, dat_path))[0] if custom else cfg.dats
@@ -1802,7 +1865,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         if db_ids:
             from frit.core.dat.collection import DatabaseCollection
 
-            sources = tuple(_database_collection(db_id) for db_id in dict.fromkeys(db_ids))
+            sources = _database_collections(db_ids)
             collection = DatabaseCollection(database for source in sources for database in source)
             db_options = rom_options(format, exclude_rom_formats, exclude_container_formats)
 
@@ -1852,14 +1915,17 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         remotely, whether its files can be exported (exportable), whether it can be downloaded (fetchable; databases
         that cannot are only read from a local copy found on the server), and whether a local copy is fetched
         (downloaded, or found on the server), populated (parsed for matching), and needs_update (fetched files changed
-        since they were parsed). Pass a database ID to db_update to fetch and parse it.
+        since they were parsed). Pass one or more database IDs to db_update to fetch and parse them.
         '''
         from frit.core.dat.plugin import database_plugins
 
         return {'result': {db_id: plugin.status() for db_id, plugin in sorted(database_plugins().items())}}
 
-    def db_update(db_id: str, force: bool = False, match: list[str] | None = None) -> dict[str, Any]:
+    def db_update(db_id: str | list[str], force: bool = False, match: list[str] | None = None) -> dict[str, Any]:
         '''Fetch a database listed by db_list and parse it for matching, in one step.
+
+        db_id may be a list of database IDs, which are updated in parallel, with match applied to each of them; the
+        results are then keyed by database ID, with an error message for each database that failed.
 
         Files that are up to date are not downloaded again where the database supports it, and the files are only
         parsed again if they changed, unless force is True. Databases that are not fetchable are only parsed from the
@@ -1876,6 +1942,9 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         retroachievements, which requires the api_key option of its plugin. Returns whether the parsed data was
         updated, how many databases it holds, and the files that could not be parsed.
         '''
+        return _for_databases(db_id, lambda each: update_one(each, force, match))
+
+    def update_one(db_id: str, force: bool, match: list[str] | None) -> dict[str, Any]:
         from frit.core.dat.plugin import FetchOptions
 
         plugin = _database(db_id)
