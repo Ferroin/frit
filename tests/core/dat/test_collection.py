@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, NoReturn, cast
 lazy import gzip
 lazy import json
 lazy import os
+lazy import threading
 
 lazy from concurrent.futures import ThreadPoolExecutor
 lazy from zipfile import ZipFile
@@ -308,6 +309,162 @@ def test_scan_reuses_builtin_detection(tmp_path: Path, monkeypatch: pytest.Monke
     assert not DatabaseCollection.scan(root, disk_cache=DiskCache(cache_path), skip_formats=('logiqx-xml',))
     assert probed == [plain, archive, added]
 
+
+
+def _xml(name: str) -> str:
+    return f'<?xml version="1.0"?>\n<datafile><header><name>{name}</name></header></datafile>'
+
+
+@pytest.fixture
+def probed(monkeypatch: pytest.MonkeyPatch) -> list[Path]:
+    '''Record the files that format detection runs on.'''
+    original = collection._detect
+    files: list[Path] = []
+    lock = threading.Lock()
+
+    def detect(path: Path, skip: Collection[str], options: Mapping[str, object]) -> tuple[tuple[str, type[FileDatabase]], ...]:
+        with lock:
+            files.append(path)
+        return original(path, skip, options)
+
+    monkeypatch.setattr(collection, '_detect', detect)
+    return files
+
+
+def test_detection_reused_across_scans(tmp_path: Path, probed: list[Path]) -> None:
+    '''Recorded formats MUST be reused for unchanged files by any scan, including scans of a single file.'''
+    root = tmp_path / 'dats'
+    (root / 'sub').mkdir(parents=True)
+    plain, nested = root / 'a.dat', root / 'sub' / 'b.dat'
+    plain.write_text(_xml('Plain'))
+    nested.write_text(_xml('Nested'))
+    cache = DiskCache(tmp_path / 'cache')
+
+    assert [db.name for db in DatabaseCollection.scan(root / 'sub', disk_cache=cache)] == ['Nested']
+    assert [db.name for db in DatabaseCollection.scan(plain, disk_cache=cache)] == ['Plain']
+    assert sorted(probed) == [plain, nested]
+
+    probed.clear()
+    assert [db.name for db in DatabaseCollection.scan(root, disk_cache=cache)] == ['Plain', 'Nested']
+    assert [db.name for db in DatabaseCollection.scan(nested, disk_cache=cache)] == ['Nested']
+    assert probed == []
+
+    # A file whose size changed is checked again, even if its modification time is the same.
+    stat = plain.stat()
+    plain.write_text(_xml('Plain, longer'))
+    os.utime(plain, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+    DatabaseCollection.scan(root, disk_cache=cache)
+    assert probed == [plain]
+
+    entries = json.loads((tmp_path / 'cache' / INDEX_FILE).read_bytes())['entries']
+    assert {entry['detection']['source'] for entry in entries} == {str(plain.absolute()), str(nested.absolute())}
+    assert all(entry['detection']['found'] == [['', 'logiqx-xml']] for entry in entries)
+
+
+def test_detection_reused_by_populate(tmp_path: Path, probed: list[Path], executor: Executor | None) -> None:
+    '''populate_cache() MUST record the formats it finds, and reuse them for unchanged files.'''
+    root = tmp_path / 'dats'
+    root.mkdir()
+    (root / 'a.dat').write_text(_xml('A'))
+    with ZipFile(root / 'b.zip', 'w') as output:
+        output.writestr('x/b.dat', _xml('B'))
+        output.writestr('c.dat', _xml('C'))
+    cache = DiskCache(tmp_path / 'cache')
+
+    assert populate_cache(root, cache, executor=executor).added == 3
+    assert sorted(probed) == [root / 'a.dat', root / 'b.zip']
+
+    probed.clear()
+    assert populate_cache(root, cache, executor=executor).added == 0
+    assert sorted(db.name for db in DatabaseCollection.scan(root, disk_cache=cache, executor=executor)) == ['A', 'B', 'C']
+    assert probed == []
+
+
+def test_detection_kept_only_for_cached_files(tmp_path: Path, probed: list[Path]) -> None:
+    '''Formats MUST only be recorded for files with databases in the cache, and the old manifest MUST be removed.'''
+    root = tmp_path / 'dats'
+    root.mkdir()
+    (root / 'a.dat').write_text(_xml('A'))
+    (root / 'b.dat').write_text(_xml('B'))
+    write_cache(DatabaseCollection.scan(root / 'a.dat')[0], tmp_path / 'parsed')
+    (root / HEADER).symlink_to(tmp_path / 'parsed' / HEADER)
+    cache_path = tmp_path / 'cache'
+    cache_path.mkdir()
+    (cache_path / '.detection.json').write_text('{}')
+    cache = DiskCache(cache_path, max_entries=1)
+
+    DatabaseCollection.scan(root, disk_cache=cache)
+    assert not (cache_path / '.detection.json').exists()
+    probed.clear()
+    DatabaseCollection.scan(root, disk_cache=cache)
+    # One of the two XML DATs is not kept in the cache, nor is the frit DAT cache, so their formats are checked again.
+    assert len(probed) == 2 and root / HEADER in probed
+
+
+@pytest.mark.parametrize('found', ([['../x.dat', 'logiqx-xml']], [['', 'no-such-format']], []))
+def test_invalid_detection_ignored(tmp_path: Path, probed: list[Path], found: list[list[str]]) -> None:
+    '''Recorded formats that are unsafe, unknown, or empty MUST NOT be used.'''
+    root = tmp_path / 'dats'
+    root.mkdir()
+    (root / 'a.dat').write_text(_xml('A'))
+    cache = DiskCache(tmp_path / 'cache')
+    DatabaseCollection.scan(root, disk_cache=cache)
+
+    index_path = tmp_path / 'cache' / INDEX_FILE
+    index = json.loads(index_path.read_bytes())
+    index['entries'][0]['detection']['found'] = found
+    index_path.write_text(json.dumps(index))
+    probed.clear()
+    assert [db.name for db in DatabaseCollection.scan(root, disk_cache=cache)] == ['A']
+    assert probed == [root / 'a.dat']
+
+
+def test_detection_record_failures(tmp_path: Path, probed: list[Path], monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Failures to read or record formats MUST only make files be checked again.'''
+    root = tmp_path / 'dats'
+    root.mkdir()
+    (root / 'a.dat').write_text(_xml('A'))
+    cache = DiskCache(tmp_path / 'cache')
+
+    def fail(*args: object) -> NoReturn:
+        raise OSError('unreadable')
+
+    with monkeypatch.context() as patch:
+        patch.setattr(DiskCache, '_record_detections', fail)
+        assert [db.name for db in DatabaseCollection.scan(root, disk_cache=cache)] == ['A']
+
+    DatabaseCollection.scan(root, disk_cache=cache)
+    probed.clear()
+    monkeypatch.setattr(DiskCache, '_detections', fail)
+    assert [db.name for db in DatabaseCollection.scan(root, disk_cache=cache)] == ['A']
+    assert probed == [root / 'a.dat']
+
+
+def test_detection_without_cache_directory(tmp_path: Path) -> None:
+    '''Reading or recording formats MUST NOT create a missing cache directory.'''
+    cache = DiskCache(tmp_path / 'cache')
+    assert cache._detections('key') == {}
+    cache._record_detections('key', {str(tmp_path / 'a.dat'): [[0, 0, 0], [['', 'logiqx-xml']]]})
+    assert not (tmp_path / 'cache').exists()
+
+
+@pytest.mark.parametrize('detection', (
+    'x', {'key': 1}, {'key': 'k', 'source': 'relative', 'state': [1, 2, 3], 'found': []},
+    {'key': 'k', 'source': '/x', 'state': [1, 2], 'found': []}, {'key': 'k', 'source': '/x', 'state': [1, 2, 3], 'found': [['a']]},
+))
+def test_invalid_detection_entry(tmp_path: Path, detection: object) -> None:
+    '''Index entries with a malformed detection result MUST be discarded.'''
+    root = tmp_path / 'dats'
+    root.mkdir()
+    (root / 'a.dat').write_text(_xml('A'))
+    cache = DiskCache(tmp_path / 'cache')
+    DatabaseCollection.scan(root, disk_cache=cache)
+
+    index_path = tmp_path / 'cache' / INDEX_FILE
+    index = json.loads(index_path.read_bytes())
+    index['entries'][0]['detection'] = detection
+    index_path.write_text(json.dumps(index))
+    assert cache.stat().entries == 0
 
 
 def test_scan_executor_ignored(test_format: type[FileDatabase], tmp_path: Path) -> None:

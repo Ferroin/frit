@@ -31,9 +31,18 @@
      frit.core.util.path_fingerprint(), or null if no such path existed.
      It is left out for databases read from a single file.
 
-   An optional detection manifest records successful probes from the last
-   directory scan. It is keyed by the scan options and built-in format
-   implementations and can be discarded independently of the index.
+   - `detection`: The formats found in the file the database was loaded
+     from, or in the archive holding it, the last time it was checked, so
+     that unchanged files need not be checked again. It is an object with
+     the `key` identifying the detection options and format
+     implementations the formats were found with, the absolute path of
+     the file as `source`, its `state`, a list of its mode, size in bytes,
+     and modification time in nanoseconds since the epoch, and the
+     databases `found` in it, as a list of pairs of the name of the
+     archive member, or an empty string for the file itself, and the ID of
+     its format. It is recorded on every entry for a database from that
+     file, and is left out until the file is checked with a disk cache
+     that is not limited to 0 entries.
 
    The index may also have `pending`, a list of the names of subdirectories
    that are no longer used, but that could not be deleted yet, as they were
@@ -86,7 +95,7 @@ lazy import time
 lazy import uuid
 
 lazy from collections import defaultdict
-lazy from pathlib import Path
+lazy from pathlib import Path, PurePath
 
 from frit.core.dat.formats.frit_cache import DEFAULT_MEM_ENTRIES, HEADER, INDEX, DATCache, chunk_count, chunk_name, write_cache
 from frit.core.types.cache import KeyedLock
@@ -108,7 +117,8 @@ _LOGGER: Final = logging.getLogger(__name__)
 # Libretro RDB caches written before revision 1 may substitute a missing name or ROM name.
 _FORMAT_REVISIONS: Final = frozendict({'libretro-rdb': 1})
 
-_DETECTION_FILE: Final = '.detection.json'
+# The name of the detection manifest written by earlier versions, which is removed when detection results are recorded.
+_LEGACY_DETECTION_FILE: Final = '.detection.json'
 
 INDEX_FILE: Final = 'index.json'
 '''The name of the index of a disk cache.'''
@@ -138,6 +148,14 @@ class _Dependency(TypedDict):
     state: _State
 
 
+class _Detection(TypedDict):
+    '''The formats found in the file that the database of an entry of the index of a disk cache was loaded from.'''
+    key: str
+    source: str
+    state: list[int]
+    found: list[list[str]]
+
+
 class _Entry(TypedDict):
     '''An entry of the index of a disk cache.'''
     path: str
@@ -148,6 +166,7 @@ class _Entry(TypedDict):
     source_mtime: NotRequired[int]
     format_revision: NotRequired[int]
     dependencies: NotRequired[list[_Dependency]]
+    detection: NotRequired[_Detection]
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
@@ -222,6 +241,22 @@ def _valid_dependency(value: object) -> bool:
     )
 
 
+def _valid_detection(value: object) -> bool:
+    '''Return True if a value read from an index is a valid detection result of an index entry.
+
+       The member names and format IDs are checked when the result is used.'''
+    if not isinstance(value, dict) or not isinstance(value.get('key'), str) or not isinstance(value.get('source'), str):
+        return False
+
+    state, found = value.get('state'), value.get('found')
+    return (
+        Path(value['source']).is_absolute()
+        and isinstance(state, list) and len(state) == 3 and all(type(x) is int for x in state)
+        and isinstance(found, list)
+        and all(isinstance(x, list) and len(x) == 2 and all(isinstance(y, str) for y in x) for x in found)
+    )
+
+
 def _valid_entry(value: object) -> bool:
     '''Return True if a value read from an index is a valid index entry.'''
     if not isinstance(value, dict):
@@ -234,8 +269,9 @@ def _valid_entry(value: object) -> bool:
     revision = type(value.get('format_revision', 0)) is int
     dependencies = value.get('dependencies', [])
     dependencies = isinstance(dependencies, list) and all(_valid_dependency(x) for x in dependencies)
+    detection = 'detection' not in value or _valid_detection(value['detection'])
     # Directories are deleted when their entries are removed, so names that lead out of the cache are rejected.
-    return strings and times and revision and dependencies and _valid_dir_name(value['dir'])
+    return strings and times and revision and dependencies and detection and _valid_dir_name(value['dir'])
 
 
 def _current(entry: _Entry, source: Path) -> bool:
@@ -737,24 +773,48 @@ class DiskCache:
         finally:
             tmp.unlink(missing_ok=True)
 
-    def _read_detection_manifest(self: Self, key: str, /) -> dict[str, object]:
-        '''Read the most recent detection manifest if it was written for this scan.'''
-        try:
-            data = json.loads((self.__directory / _DETECTION_FILE).read_bytes())
-        except (OSError, ValueError):
+    def _detections(self: Self, key: str, /) -> dict[str, list[object]]:
+        '''Return the detection results recorded with `key`, by the absolute path of their files.
+
+           Each result is a pair of the state of the file and the databases
+           found in it, as recorded in the `detection` of the index entries.'''
+        if not self.__directory.exists():
             return {}
 
-        if not isinstance(data, dict) or data.get('key') != key or not isinstance(data.get('files'), dict):
-            return {}
+        ret: dict[str, list[object]] = {}
 
-        return cast('dict[str, object]', data['files'])
+        with self.__locked() as index:
+            for entry in index.entries:
+                detection = entry.get('detection')
 
-    def _write_detection_manifest(self: Self, key: str, files: Mapping[str, object], /) -> None:
-        '''Atomically replace the detection manifest. Only the most recent scan is kept.'''
-        with _DIR_LOCKS.hold(self.__directory.resolve()):
-            self.__directory.mkdir(parents=True, exist_ok=True)
-            with FileLock(self.__directory / LOCK_FILE):
-                self.__replace(_DETECTION_FILE, json.dumps({'files': files, 'key': key}, separators=(',', ':')))
+                if detection is not None and detection['key'] == key:
+                    ret.setdefault(detection['source'], [detection['state'], detection['found']])
+
+        return ret
+
+    def _record_detections(self: Self, key: str, results: Mapping[str, list[object]], /) -> None:
+        '''Record detection results, given as described for _detections(), in the entries for databases from their files.
+
+           Results for files without entries are not kept. The detection
+           manifest written by earlier versions is removed.'''
+        if not self.__directory.exists():
+            return
+
+        with self.__locked() as index:
+            (self.__directory / _LEGACY_DETECTION_FILE).unlink(missing_ok=True)
+
+            for entry in index.entries:
+                path = PurePath(entry['path'])
+                source = next((str(p) for p in (path, *path.parents) if str(p) in results), None)
+
+                if source is None:
+                    continue
+
+                state, found = results[source]
+                detection = cast('_Detection', {'key': key, 'source': source, 'state': state, 'found': found})
+
+                if entry.get('detection') != detection:
+                    entry['detection'] = detection
 
     def __remove(self: Self, index: _Index, remove: Collection[int]) -> PruneResult:
         '''Remove the entries at the given positions from the index and delete their directories.
