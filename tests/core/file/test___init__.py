@@ -977,3 +977,69 @@ def test_recorded_size_failure_closes_streams(data_file: Path, opened_streams: l
 
     assert len(opened_streams) == 1
     assert opened_streams[0].closed
+
+
+def test_open_file_size_cached(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The size of the data MUST be reused by later opens of the same file with other options, until the file changes.'''
+    import lzma
+
+    path = tmp_path / 'data.xz'
+    path.write_bytes(lzma.compress(DATA))
+    streams = _count_end_seeks(path, monkeypatch)
+    monkeypatch.setattr(type(export_module.get_node(path)), 'recorded_size', lambda _self: None)
+
+    with open_file(path) as info:
+        assert info.unpatched_file.seek(0, os.SEEK_END) == len(DATA)
+
+    with open_file(path, autopatch=True) as info:
+        assert info.unpatched_file.seek(0, os.SEEK_END) == len(DATA)
+
+    assert [stream.end_seeks for stream in streams] == [1, 0]
+
+    path.write_bytes(lzma.compress(DATA[:-8]))
+    export_module._OPEN_FILE_CACHE.clear()
+
+    with open_file(path) as info:
+        assert info.unpatched_file.seek(0, os.SEEK_END) == len(DATA) - 8
+
+    assert [stream.end_seeks for stream in streams] == [1, 0, 1]
+
+
+def test_unpatched_size_without_dependencies(tmp_path: Path) -> None:
+    '''A size determined without any recorded path dependencies MUST NOT be cached, as it could never be invalidated.'''
+    import lzma
+
+    path = tmp_path / 'data.xz'
+    path.write_bytes(lzma.compress(DATA))
+    node = cast('FileBase', export_module.get_node(path))
+
+    with node.open('r') as file:
+        assert export_module._unpatched_size(path, frozenset(), node, file, frozenset()) == len(DATA)
+
+    assert (path, frozenset()) not in export_module._SIZE_CACHE
+
+
+def test_plain_file_size_not_cached(data_file: Path) -> None:
+    '''The size of a plain file MUST NOT be cached, as seeking to its end is cheaper than checking a cache entry.'''
+    with open_file(data_file) as info:
+        assert info.file.seek(0, os.SEEK_END) == len(DATA)
+
+    assert (data_file, frozenset()) not in export_module._SIZE_CACHE
+
+
+def test_open_file_size_cache_concurrent(tmp_path: Path) -> None:
+    '''Opening the same file with different options from several threads at once MUST report its size consistently.'''
+    import lzma
+
+    path = tmp_path / 'data.xz'
+    path.write_bytes(lzma.compress(DATA))
+
+    def measure(autopatch: bool) -> int:
+        with open_file(path, autopatch=autopatch) as info:
+            return info.unpatched_file.seek(0, os.SEEK_END)
+
+    with ThreadPoolExecutor(max_workers=8) as executor:
+        sizes = tuple(executor.map(measure, (idx % 2 == 0 for idx in range(32))))
+
+    assert sizes == (len(DATA),) * 32
+    assert export_module._SIZE_CACHE[(path, frozenset())][1] == len(DATA)

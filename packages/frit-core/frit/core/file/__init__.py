@@ -26,7 +26,7 @@ from ..types.cache import Cache, KeyedLock
 from ..types.file import ROBinaryFile, ROFileBase
 from ..util import PathDependency, PathFingerprint, path_dependencies_unchanged, path_fingerprint, record_path_dependency, track_path_dependencies
 lazy from . import container
-lazy from .node import FileBase, Node, get_node
+lazy from .node import File, FileBase, Node, get_node
 lazy from ..types.exceptions import InvalidPath, SoftPatchFailed
 
 if TYPE_CHECKING:
@@ -79,7 +79,9 @@ class _OpenFileState:
        It also records the size of the data of each stream, determined
        once when the streams are opened, so that views do not have to seek
        to the end of streams that decompress their data on the fly, which
-       would decompress all of it every time.
+       would decompress all of it every time. The size of the unpatched
+       data is also kept in _SIZE_CACHE, so that states created for
+       other cache keys of the same file can reuse it.
 
        __weakref__ is included in __slots__ because weakref.finalize()
        requires weak references to the state.'''
@@ -552,6 +554,50 @@ def open_file(
         return opened
 
 
+type _SizeKey = tuple[Path, frozenset[str]]
+
+_SIZE_CACHE: Final[Cache[_SizeKey, tuple[frozenset[PathDependency], int]]] = Cache(maxsize=1024)
+'''The sizes of the unpatched data of files opened by open_file(), with the paths they depend on.
+
+   Entries are keyed by the path opened and the container formats
+   excluded, and are only used while every path that was looked up when
+   resolving the node of the file still has the fingerprint recorded for
+   it. This outlives the open_file() cache, so that opening the same
+   file again with different patches, or after it has been evicted, does
+   not have to determine the size of its data again, which for streams
+   that decompress their data on the fly means decompressing all of it.'''
+
+
+def _unpatched_size(filename: Path, skip_containers: frozenset[str], node: FileBase, file: ROBinaryFile,
+                    dependencies: frozenset[PathDependency]) -> int:
+    '''Determine the size of the data of `file`, opened from `node`, reusing the size cached in _SIZE_CACHE if valid.
+
+       `dependencies` are the paths looked up when resolving `node`. The
+       size is not cached when there are none, as nothing would show when
+       it becomes stale, nor for regular files, as seeking to their end
+       is cheaper than checking whether a cached size is still valid.
+       Concurrent callers may each determine the size
+       and store it; whichever is stored last is still only used while
+       the paths it was determined from are unchanged.'''
+    key = (filename, skip_containers)
+    cacheable = bool(dependencies) and not isinstance(node, File)
+
+    if cacheable and (cached := _SIZE_CACHE.get(key)) is not None and path_dependencies_unchanged(cached[0]):
+        return cached[1]
+
+    # Seeking to the end of a stream that decompresses its data on the fly decompresses all of it, so the size the
+    # format records is used instead when there is one.
+    size = node.recorded_size()
+
+    if size is None:
+        size = file.seek(0, os.SEEK_END)
+
+    if cacheable:
+        _SIZE_CACHE[key] = (dependencies, size)
+
+    return size
+
+
 def _open_file(
     filename: Path,
     patches: Sequence[str | Path | patch.Patch],
@@ -561,13 +607,15 @@ def _open_file(
     patch_limits: patch.PatchLimits,
 ) -> tuple[FileObjectInfo, _OpenFileState]:
     '''Open a file as described for open_file(), without using its cache.'''
-    node = get_node(filename, skip_container_formats=skip_containers)
-    fingerprint = path_fingerprint(filename)
+    with track_path_dependencies() as node_dependencies:
+        node = get_node(filename, skip_container_formats=skip_containers)
 
-    if isinstance(node, FileBase):
-        file = node.open('r')
-    else:
-        raise InvalidPath
+        if isinstance(node, FileBase):
+            file = node.open('r')
+        else:
+            raise InvalidPath
+
+    fingerprint = path_fingerprint(filename)
 
     applied_patches: list[patch.Patch] = []
     owned_patches: list[patch.Patch] = []
@@ -576,12 +624,7 @@ def _open_file(
     # Nothing owns the streams and patches opened so far until the state is created, so they MUST be closed here if
     # anything fails before that. Patches given as objects belong to the caller, and are left open.
     try:
-        # Seeking to the end of a stream that decompresses its data on the fly decompresses all of it, so the size the
-        # format records is used instead when there is one.
-        unpatched_size = node.recorded_size()
-
-        if unpatched_size is None:
-            unpatched_size = file.seek(0, os.SEEK_END)
+        unpatched_size = _unpatched_size(filename, skip_containers, node, file, frozenset(node_dependencies))
 
         if autopatch:
             autopatches, patched = patch.apply_autopatches(
