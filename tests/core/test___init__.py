@@ -48,6 +48,7 @@ assert {name for name in sys.modules if name.startswith('frit.core.formats.')} <
     'frit.core.formats._helpers',
     'frit.core.formats._helpers.chd_plugin',
     'frit.core.formats.nintendo',
+    'frit.core.formats.nintendo._ds_plugin',
     'frit.core.formats.nintendo._rvz_plugin',
     'frit.core.formats.nintendo._wii_plugin',
     'frit.core.formats.snk',

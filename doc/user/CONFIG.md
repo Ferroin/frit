@@ -414,6 +414,20 @@ Entries matching a bundled chip set can rename its files while retaining its boa
 numbered socket labels and linear banks with paired C lanes. FRIT skips unusable entries. A missing dependency, unreadable
 DAT or catalog with no usable layouts causes conversion to fail. Reload the plugin to reread an edited DAT.
 
+#### DSi Common Key
+
+The built-in `frit.core.formats` plugin `nintendo_ds` accepts `dsi_common_key`, an optional hexadecimal string encoding
+16 bytes. It defaults to `null`. Set it to the common key corresponding to the installable TAD files you want to read.
+The title metadata remains available without a key. Invalid values are logged at `WARNING` level and treated as `null`.
+Reopen a TAD after changing the configured key.
+
+```yaml
+plugins:
+  frit.core.formats:
+    nintendo_ds:
+      dsi_common_key: null
+```
+
 #### Wii Common Key
 
 The built-in `frit.core.formats` plugin `nintendo_wii` accepts `wii_common_key`, an optional hexadecimal string encoding

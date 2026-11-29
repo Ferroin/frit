@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Nintendo Wii installable WAD archives.'''
+'''Shared structures and filesystem for installable Wii WAD and DSi TAD archives.'''
 
 import re
 import struct
@@ -9,13 +9,15 @@ import struct
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+lazy from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+
 from ...rom.base import ROMFSImage
 from ...rom.fs._filesystem import _Extent, _FilesystemFile, _Stream
 from ...rom.header.core import VariableHeader
 from ...rom.header.data import HeaderData, HeaderDataMeta
 from ...rom.header.fields import FieldType, HeaderFieldMeta, HeaderFields
-lazy from .wii import _aes_cbc_decrypt
 lazy from ...rom.header.exceptions import BadHeader
+lazy from ...util import stream_lock
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -37,15 +39,21 @@ _LANGUAGES: Final = ('Japanese', 'English', 'German', 'French', 'Spanish', 'Ital
                      'Traditional Chinese', 'Korean')
 
 
+def _aes_cbc_decrypt(key: bytes, iv: bytes, data: bytes) -> bytes:
+    decryptor = Cipher(algorithms.AES(key), modes.CBC(iv)).decryptor()
+    return decryptor.update(data) + decryptor.finalize()
+
+
 def _align(size: int, boundary: int = 64) -> int:
     return (size + boundary - 1) & -boundary
 
 
 def _read(file: ROBinary, start: int, size: int) -> bytes:
-    file.seek(start)
-    data = file.read(size)
+    with stream_lock(file):
+        file.seek(start)
+        data = file.read(size)
     if len(data) != size:
-        raise BadHeader('Truncated WAD section')
+        raise BadHeader('Truncated installable archive section')
     return data
 
 
@@ -60,17 +68,45 @@ class _Layout:
     footer_size: int
 
     @classmethod
-    def read(cls: type[Self], file: ROBinary) -> Self:
+    def read(cls: type[Self], file: ROBinary, *, tad: bool = False) -> Self:
         header, kind, cert, crl, ticket, tmd, data, footer = struct.unpack('>I4s6I', _read(file, 0, 32))
-        if header != 32 or kind not in (b'Is\0\0', b'ib\0\0') or ticket < 0x2A4 or not _TMD.size <= tmd <= 0x49E4:
-            raise BadHeader('Invalid installable Wii WAD header')
+        kinds = (b'Is\0\0',) if tad else (b'Is\0\0', b'ib\0\0')
+        if header != 32 or kind not in kinds or ticket < 0x2A4 or not _TMD.size <= tmd <= 0x49E4:
+            raise BadHeader('Invalid installable archive header')
         tik = _align(header) + _align(cert) + _align(crl)
         metadata = tik + _align(ticket)
         start = metadata + _align(tmd)
         end = start + _align(data)
-        if (end + footer if footer else start + data) > file.seek(0, 2):
-            raise BadHeader('WAD sections exceed file size')
+        content_size = _align(data, 16) if tad else data
+        required = end + footer if footer else start + content_size
+        if tad and footer:
+            required = min(required, start + _align(footer) + content_size)
+        with stream_lock(file):
+            length = file.seek(0, 2)
+        if required > length:
+            raise BadHeader('Installable archive sections exceed file size')
         return cls(ticket=tik, tmd=metadata, tmd_size=tmd, data=start, data_size=data, footer=end, footer_size=footer)
+
+
+def _is_dsi_title(title_id: int) -> bool:
+    return title_id >> 48 == 3
+
+
+def _parse_contents(raw: bytes, data_size: int) -> HeaderFieldSequence:
+    count = int.from_bytes(raw[0x1DE:0x1E0])
+    end = _TMD.size + count * _ENTRY.size
+    if len(raw) < end:
+        raise BadHeader('Truncated title metadata content table')
+    entries: HeaderFieldSequence = []
+    ids = set()
+    offset = 0
+    for cid, index, kind, size, digest in _ENTRY.iter_unpack(raw[_TMD.size:end]):
+        if cid in ids or offset + _align(size, 16) > data_size:
+            raise BadHeader('Invalid installable archive content record')
+        ids.add(cid)
+        entries.append({'Content ID': cid, 'Index': index, 'Type': kind, 'Size': size, 'SHA-1': digest})
+        offset += _align(size)
+    return entries
 
 
 class WiiTMD(VariableHeader, name='Title Metadata', min_offset=0, min_size=_TMD.size, max_size=0x49E4,
@@ -83,19 +119,9 @@ class WiiTMD(VariableHeader, name='Title Metadata', min_offset=0, min_size=_TMD.
         self._offset = layout.tmd
         self._raw = _read(file, layout.tmd, layout.tmd_size)
         fields: HeaderFieldMap = dict(zip(_FIELDS, _TMD.unpack_from(self._raw), strict=True))
-        count = int.from_bytes(self._raw[0x1DE:0x1E0])
-        if fields['Signature Type'] != 0x10001 or layout.tmd_size < _TMD.size + count * _ENTRY.size:
+        if fields['Signature Type'] != 0x10001 or _is_dsi_title(int.from_bytes(self._raw[0x18C:0x194])):
             raise BadHeader('Invalid Wii TMD')
-        entries: HeaderFieldSequence = []
-        ids = set()
-        offset = 0
-        for cid, index, kind, size, digest in _ENTRY.iter_unpack(self._raw[_TMD.size:_TMD.size + count * _ENTRY.size]):
-            if cid in ids or offset + _align(size, 16) > layout.data_size:
-                raise BadHeader('Invalid WAD content record')
-            ids.add(cid)
-            entries.append({'Content ID': cid, 'Index': index, 'Type': kind, 'Size': size, 'SHA-1': digest})
-            offset += _align(size)
-        fields['Contents'] = entries
+        fields['Contents'] = _parse_contents(self._raw, layout.data_size)
         self._fields = HeaderFields(fields)
 
 
@@ -172,11 +198,11 @@ class _Content(_FilesystemFile['_ContentFS']):
 class _ContentFS(_Stream, ROMFSImage):
     __slots__ = ('_children_map',)
 
-    def __init__(self: Self, file: ROBinary, tmd: WiiTMD, key: bytes) -> None:
-        offset = tmd.layout.data
-        super().__init__(file, (_Extent(start=offset, size=tmd.layout.data_size),), '/')
+    def __init__(self: Self, file: ROBinary, start: int, size: int, fields: HeaderFields, key: bytes) -> None:
+        super().__init__(file, (_Extent(start=start, size=size),), '/')
         children = {}
-        for item in tmd.fields.get_sequence('Contents'):
+        offset = start
+        for item in fields.get_sequence('Contents'):
             name = f'{item.get_value(int, "Content ID"):08x}.app'
             size = item.get_value(int, 'Size')
             child = _Content(file, self, (_Extent(start=offset, size=size),), name)

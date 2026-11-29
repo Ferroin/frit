@@ -3289,6 +3289,9 @@
     "super-nintendo-entertainment-system-raw",
     "super-nintendo-entertainment-system-swc"
    ],
+   ".tad": [
+    "nintendo-dsi-tad"
+   ],
    ".tic": [
     "tic80-tic80"
    ],
@@ -3582,6 +3585,7 @@
    "nintendo-dsi-decrypted-supercard",
    "nintendo-dsi-digital-decrypted",
    "nintendo-dsi-digital-decrypted-supercard",
+   "nintendo-dsi-tad",
    "nintendo-entertainment-system-ines",
    "nintendo-entertainment-system-nes2.0",
    "nintendo-entertainment-system-nsf",

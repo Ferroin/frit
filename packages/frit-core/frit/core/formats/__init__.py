@@ -16,6 +16,7 @@
 from typing import TYPE_CHECKING
 
 from ._helpers.chd_plugin import chd_plugin
+from .nintendo._ds_plugin import DSPlugin
 from .nintendo._rvz_plugin import GameCubePlugin
 from .nintendo._wii_plugin import WiiPlugin
 from .snk._neosd_plugin import NeoSDPlugin
@@ -177,6 +178,7 @@ _CHD_PLUGINS: Final = frozendict({
     ('threedo', 'threedo'): (True, False),
 })
 _CONFIGURED_PLUGINS: Final = frozendict({
+    ('nintendo', 'ds'): DSPlugin,
     ('nintendo', 'gamecube'): GameCubePlugin,
     ('nintendo', 'wii'): WiiPlugin,
     ('snk', 'neosd'): NeoSDPlugin,

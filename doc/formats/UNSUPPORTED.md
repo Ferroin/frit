@@ -1439,18 +1439,6 @@ code, and offsets for ExHeader, ExeFS, and RomFS.
 
 [3dbrew NCCH documentation](https://www.3dbrew.org/wiki/NCCH)
 
-### Nintendo DSi
-
-#### Nintendo DSi digital distribution archive in TAD format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.tad`
-
-DSiWare installable package with a 32-byte header (`Is` type) followed by 64-byte-aligned certificate chain, CRL,
-ticket, TMD, encrypted SRL/NDS content, and footer.
-
-[GBATEK documentation](https://problemkaputt.de/gbatek.htm)
-
 ### Nintendo GameCube
 
 #### Nintendo GameCube embedded disc image in TGC format

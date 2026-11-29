@@ -115,6 +115,27 @@ bytes to be 0x2E, 0x00, 0x00, 0xEA and the four bytes at offset 0xB0 to be 0x44,
 SuperCard header, the ROM is matched and parsed in the same way as for Nintendo DSi digital titles without it, with all
 size requirements increased by 512 bytes.
 
+### Nintendo DSi digital distribution archive in TAD format
+
+- **Detect Support**: Yes
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Conditional
+- **Conditions**: Decrypted content requires the matching [DSi common key](../../user/CONFIG.md#dsi-common-key).
+  Title metadata is available without the key.
+- **Verified Against Real Dumps**: No
+- **Detection**: Installable archive header and matching DSi title IDs in the ticket and title metadata
+- **File Extensions**: `.tad`
+- **Format ID**: `nintendo-dsi-tad`
+- **Converts From**: None
+
+Parses the title ID, version, and content table, including content IDs, indices, sizes, and SHA-1 digests. The read-only
+`fs0` filesystem exposes one decrypted `.app` file per content record, named by its eight-digit hexadecimal ID.
+This format covers installable TAD packages. Console-bound DSiWare SD card exports use a separate format.
+
+See the [TAD Delivery Tool parser](https://github.com/rvtr/TDT/blob/master/arm9/src/tad.c) and
+[libTWLPy TAD implementation](https://github.com/NinjaCheetah/libTWLPy/blob/main/src/libTWLPy/tad.py).
+
 ## `nintendo_fds` plugin
 
 ### Nintendo Famicom Disk System disk image in plain QD format

@@ -13,10 +13,8 @@ lazy import hashlib
 
 lazy from pathlib import Path
 
-lazy from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
-
 from ._fst import _DiscFilesystem
-from .wad import WiiFooter, WiiTMD, _ContentFS
+from .wad import WiiFooter, WiiTMD, _aes_cbc_decrypt, _ContentFS
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat, ROMFile, ROMMedia
 from ...rom.flat import FlatROM
@@ -215,11 +213,6 @@ def _analyze(file: ROBinary) -> _DiscInfo:
         partitions=partitions,
         disc_size=disc_size,
     )
-
-
-def _aes_cbc_decrypt(key: bytes, iv: bytes, data: bytes) -> bytes:
-    decryptor = Cipher(algorithms.AES(key), modes.CBC(iv)).decryptor()
-    return decryptor.update(data) + decryptor.finalize()
 
 
 class _WiiPartitionStream:
@@ -884,7 +877,7 @@ class WiiWAD(
         if index < len(keys) and (key := keys[index]) is not None:
             iv = ticket[0x1DC:0x1E4] + bytes(8)
             title_key = _aes_cbc_decrypt(key, iv, ticket[0x1BF:0x1CF])
-            self._parts['fs0'] = _ContentFS(file, tmd, title_key)
+            self._parts['fs0'] = _ContentFS(file, tmd.layout.data, tmd.layout.data_size, tmd.fields, title_key)
 
 
 NINTENDO_WII: Final = CompoundROMFormat(

@@ -36,15 +36,18 @@ from enum import StrEnum
 from typing import TYPE_CHECKING
 lazy import hashlib
 
+from .tad import DSiTMD
 from .._platform import Platform
 from ...rom.base import ROM, FileSizeConstraint, ROMConverter, ROMMedia
 from ...rom.flat import FlatROM, HeaderROM, convert_strip_header
-from ...rom.hash import DeferredHash, LibRetroCRC
+from ...rom.hash import DeferredHash, LibRetroCRC, RANotSupported
 from ...rom.header.core import BaseHeader, FixedHeader, VariableHeader
 from ...rom.header.data import HeaderDataMeta, ValidationStatus, parse_ascii, validate_via_header_regex
+from ...types.format import PRIORITY_DIRECTORY, FormatMatch
+lazy from ._ds_plugin import dsi_common_key
+lazy from .tad import open_tad_contents
 lazy from ...rom.fs.nitro import NitroROMImage
 lazy from ...rom.header.fields import FieldType, HeaderFieldMeta
-lazy from ...types.format import FormatMatch
 lazy from ...util import file_size
 
 if TYPE_CHECKING:
@@ -1268,6 +1271,24 @@ class NintendoDSiDigitalSuperCard(
         return _dsi_digital_match_checks(headers, result)
 
 
+class NintendoDSiTAD(
+    FlatROM, name='Nintendo DSi digital distribution archive in TAD format', id='nintendo-dsi-tad',
+    priority=PRIORITY_DIRECTORY, file_extensions=frozenset({'.tad'}), platform=Platform.NINTENDO_DSI,
+    media_types=(ROMMedia.DIGITAL_ARCHIVE,), headers=(DSiTMD,), ra_hash=RANotSupported, lr_crc=LibRetroCRC,
+):
+    '''Installable DSi titles with optional access to decrypted content.'''
+
+    __slots__ = ()
+
+    def __init__(self: Self, path: Path, /, **kwargs: Any) -> None:
+        super().__init__(path, **kwargs)
+        tmd = self.headers['Title Metadata']
+        assert isinstance(tmd, DSiTMD)
+        if (key := dsi_common_key()) is not None:
+            if (contents := open_tad_contents(self._parts['patched'], tmd, key)) is not None:
+                self._parts['fs0'] = contents
+
+
 #: The formats provided by this module.
 FORMATS: Final = (
     NintendoDS,
@@ -1276,4 +1297,5 @@ FORMATS: Final = (
     NintendoDSiSuperCard,
     NintendoDSiDigital,
     NintendoDSiDigitalSuperCard,
+    NintendoDSiTAD,
 )

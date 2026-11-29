@@ -17,6 +17,7 @@ lazy from .ds import (
     NintendoDSiDigital,
     NintendoDSiDigitalSuperCard,
     NintendoDSiSuperCard,
+    NintendoDSiTAD,
     NintendoDSSuperCard,
     SuperCardHeader,
 )
@@ -81,6 +82,7 @@ __all__: Final = (
     'NintendoDSiDigital',
     'NintendoDSiDigitalSuperCard',
     'NintendoDSiSuperCard',
+    'NintendoDSiTAD',
     'NintendoDSSuperCard',
     'PokemonMini',
     'Satellaview',
