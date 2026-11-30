@@ -10,7 +10,7 @@
    - Instead of limiting language codes to those officially listed in the standard, all ISO 639-1 language codes
      are accepted.
    - Date processing is relatively naive and will also match a number of invalid date formats.
-   - Multi Image Sets are not supported, only the first image of the set will have its flags parsed.'''
+   - Multi Image Sets are not supported; only the first image of the set will have its flags parsed.'''
 
 import re
 
