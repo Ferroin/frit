@@ -18,12 +18,13 @@ lazy import frit.core.rom.optical.chd._native as native_module
 lazy from frit.core.rom.optical.chd._native import NativeHunks, decode_map_v5, extract_frames
 lazy from frit.core.rom.optical.chd.file import _MAP_CACHE, CHDFile, CHDHeaderV5, ChecksumType, HunkStorage, _NativeHunkMap, read_header
 lazy from frit.core.threads import reserve_threads, set_max_threads
+lazy from frit.core.util import stream_lock
 
 from .builder import V5Hunk, _Bits, build_legacy, build_v5, compressed_hunk, deflate
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Sequence
-    from typing import BinaryIO, Final
+    from typing import BinaryIO, Final, Self
 
 HUNK: Final = 0x100
 
@@ -87,6 +88,25 @@ def test_open(chd_fixture: Callable[[str], BinaryIO]) -> None:
     assert open_native(chd_fixture('dvd-zlib')) is not None
     assert open_native(chd_fixture('dvd-zlib'), hunk_bytes=0x800) is None
     assert open_native(BytesIO(bytes(0x1000))) is None
+
+
+@requires_native('chd')
+def test_source_uses_core_stream_lock(chd_fixture: Callable[[str], BinaryIO]) -> None:
+    class LockedSource(BytesIO):
+        __slots__ = ()
+
+        def read(self: Self, size: int | None = -1) -> bytes:
+            assert stream_lock(self).locked()
+            return super().read(size)
+
+        def seek(self: Self, offset: int, whence: int = 0) -> int:
+            assert stream_lock(self).locked()
+            return super().seek(offset, whence)
+
+    source = LockedSource(chd_fixture('dvd-zlib').read())
+    reader = open_native(source)
+    assert reader is not None
+    assert len(reader.read(0) or b'') == 0x1000
 
 
 @requires_native('chd')

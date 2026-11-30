@@ -21,6 +21,8 @@ from dataclasses import dataclass
 from functools import cache
 from typing import TYPE_CHECKING
 
+lazy from frit.core.util import stream_lock
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
     from typing import Final, Self
@@ -115,7 +117,9 @@ class NativeHunks:
             return None
         reader_type, error = loaded.reader, loaded.error
         try:
-            reader = reader_type(file, parent=parent._reader if has_parent and parent is not None else None)
+            reader = reader_type(
+                file, parent=parent._reader if has_parent and parent is not None else None, source_lock=stream_lock(file),
+            )
         except error as exc:
             _LOGGER.debug('Native decoder cannot open CHD: %s', exc)
             return None

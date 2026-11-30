@@ -45,7 +45,7 @@ lazy from ._native import NativeHunks, NativeMap, decode_map_v5
 lazy from .codec import LEGACY_CODECS, get_codec
 lazy from ...hash import ContainerHash
 lazy from ....threads import reserve_threads
-lazy from ....util import read_exact
+lazy from ....util import preserve_stream_position, read_exact
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -470,17 +470,18 @@ def read_header(file: ROBinary) -> CHDHeader:
     '''Parse the header of a CHD file, raising ValueError if it is not one.
 
        Recognized but unsupported versions raise NotImplementedError.'''
-    file.seek(0)
-    prefix = file.read(0x10)
-    if len(prefix) < 0x10 or prefix[:8] != MAGIC:
-        raise ValueError('Not a CHD file')
-    length, version = struct.unpack_from('>II', prefix, 8)
-    if version not in HEADER_VERSIONS:
-        raise NotImplementedError(f'Unsupported CHD version: {version}')
-    header_type = HEADER_VERSIONS[version]
-    if length != header_type.LENGTH:
-        raise ValueError('Invalid CHD header length')
-    return header_type.parse(prefix + read_exact(file, length - 0x10))
+    with preserve_stream_position(file):
+        file.seek(0)
+        prefix = file.read(0x10)
+        if len(prefix) < 0x10 or prefix[:8] != MAGIC:
+            raise ValueError('Not a CHD file')
+        length, version = struct.unpack_from('>II', prefix, 8)
+        if version not in HEADER_VERSIONS:
+            raise NotImplementedError(f'Unsupported CHD version: {version}')
+        header_type = HEADER_VERSIONS[version]
+        if length != header_type.LENGTH:
+            raise ValueError('Invalid CHD header length')
+        return header_type.parse(prefix + read_exact(file, length - 0x10))
 
 
 def _read_metadata(file: ROBinary, offset: int) -> tuple[MetadataEntry, ...]:
@@ -533,7 +534,7 @@ class CHDFile:
        read completely cannot be verified, and are not checked.'''
     __slots__ = (
         '_file', '_header', '_map', '_metadata', '_parent', '_codecs',
-        '_cache', '_partial_cache', '_native', '_cache_hunks', '_lock', '_tuning',
+        '_cache', '_partial_cache', '_native', '_cache_hunks', '_lock', '_tuning', '__weakref__',
     )
 
     def __init__(
@@ -555,8 +556,9 @@ class CHDFile:
                 raise ValueError('CHD parent does not match')
         self._parent = parent if self._header.has_parent else None
         self._codecs = tuple(map(lambda tag: get_codec(tag, self._header.hunk_bytes), self._header.codecs))
-        self._map = self._header.read_map(file)
-        self._metadata = _read_metadata(file, self._header.meta_offset)
+        with preserve_stream_position(file):
+            self._map = self._header.read_map(file)
+            self._metadata = _read_metadata(file, self._header.meta_offset)
         self._cache_hunks = max(cache_hunks, 1)
         self._cache: Cache[int, bytes] = Cache(maxsize=self._cache_hunks)
         self._partial_cache: Cache[int, bytes] = Cache(maxsize=cache_hunks)
@@ -657,13 +659,13 @@ class CHDFile:
                     native = None if self._native is None else self._native.read(index)
                 if native is not None and (entry.checksum_type is ChecksumType.CRC16 or self._valid(entry, native)):
                     return native, True
-                with self._lock:
+                with preserve_stream_position(self._file):
                     self._file.seek(entry.offset)
                     compressed = read_exact(self._file, entry.length)
                 codec = self._codecs[entry.codec]
                 data, complete = codec.decompress_partial(compressed, size) if partial else (codec.decompress(compressed, size), True)
             case HunkStorage.UNCOMPRESSED:
-                with self._lock:
+                with preserve_stream_position(self._file):
                     self._file.seek(entry.offset)
                     data = read_exact(self._file, size)
             case HunkStorage.MINI:

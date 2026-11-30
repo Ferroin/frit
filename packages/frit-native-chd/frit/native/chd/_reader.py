@@ -3,15 +3,16 @@
 
 '''Python stream and lifetime management for the Rust CHD decoder.'''
 
+from contextlib import contextmanager
 from threading import Lock, RLock
 from typing import TYPE_CHECKING, Final, final
-from weakref import WeakValueDictionary
+from weakref import ReferenceType, ref
 lazy import os
 
 lazy from concurrent.futures import ThreadPoolExecutor
-lazy from contextlib import ExitStack, contextmanager
+lazy from contextlib import ExitStack
+lazy from functools import partial
 lazy from operator import index as as_index
-lazy from weakref import ref
 
 lazy from ._chd import Image
 
@@ -22,26 +23,39 @@ if TYPE_CHECKING:
 
     from ._chd import Decoder, Source
 
-_STREAM_LOCKS: Final[WeakValueDictionary[int, RLock]] = WeakValueDictionary()
-_STREAM_LOCKS_LOCK: Final = Lock()
+_STREAM_LOCKS: Final[dict[int, tuple[ReferenceType[object], RLock]]] = {}
+_STREAM_LOCKS_LOCK: Final = RLock()
+_SHARED_STREAM_LOCK: Final = RLock()
 
 
-def _stream_lock(source: Source) -> RLock:
+def _forget_stream(key: int, source_ref: ReferenceType[object]) -> None:
     with _STREAM_LOCKS_LOCK:
-        identity = id(source)
-        lock = _STREAM_LOCKS.get(identity)
-        if lock is None:
-            lock = RLock()
-            _STREAM_LOCKS[identity] = lock
+        entry = _STREAM_LOCKS.get(key)
+        if entry is not None and entry[0] is source_ref:
+            del _STREAM_LOCKS[key]
+
+
+def _stream_lock(source: object) -> RLock:
+    key = id(source)
+    with _STREAM_LOCKS_LOCK:
+        entry = _STREAM_LOCKS.get(key)
+        if entry is not None and entry[0]() is source:
+            return entry[1]
+        try:
+            source_ref = ref(source, partial(_forget_stream, key))
+        except TypeError:
+            return _SHARED_STREAM_LOCK
+        lock = RLock()
+        _STREAM_LOCKS[key] = source_ref, lock
         return lock
 
 
 class _Stream:
     __slots__ = ('_source', '_lock', '__weakref__')
 
-    def __init__(self: Self, source: Source) -> None:
+    def __init__(self: Self, source: Source, lock: RLock | None) -> None:
         self._source = source
-        self._lock = _stream_lock(source)
+        self._lock = _stream_lock(source) if lock is None else lock
 
     def size(self: Self) -> int:
         with self._lock:
@@ -65,19 +79,22 @@ class ChdReader:
        The caller retains ownership of supplied streams and parent readers. Keep
        them open while the reader is in use. Readers sharing the same Python
        stream serialize seek and read operations on that stream. An individual
-       reader rejects reentrant or concurrent operations.
+       reader rejects reentrant or concurrent operations. Supply `source_lock`
+       when other consumers use their own lock to serialize access to the
+       source stream. All readers of that stream must use the same lock.
     '''
     __slots__ = ('_image', '_decoder', '_parent', '_busy', '_geometry', '_stream')
 
     def __init__(
-        self: Self, source: str | bytes | os.PathLike[str] | os.PathLike[bytes] | Source, /, *, parent: ChdReader | None = None,
+        self: Self, source: str | bytes | os.PathLike[str] | os.PathLike[bytes] | Source, /, *,
+        parent: ChdReader | None = None, source_lock: RLock | None = None,
     ) -> None:
         self._busy = Lock()
         self._parent = parent
         if isinstance(source, (str, bytes, os.PathLike)):
             path, stream = os.fsdecode(source), None
         else:
-            path, stream = None, _Stream(source)
+            path, stream = None, _Stream(source, source_lock)
         if parent is not None and not isinstance(parent, ChdReader):
             raise TypeError('CHD parent must be a ChdReader')
         with ExitStack() as stack:

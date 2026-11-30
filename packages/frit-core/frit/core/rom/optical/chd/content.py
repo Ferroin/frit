@@ -10,6 +10,7 @@
 
 from contextlib import ExitStack
 from typing import TYPE_CHECKING
+lazy from weakref import finalize
 
 from .cd import CHDCD
 from .dvd import CHDDVD
@@ -84,14 +85,24 @@ def open_chd_file(
        the streams opened for the parent chain for lazy reads. Keep `file`
        open while using the returned view.'''
     header = read_header(file.file)
-    chd = _load_chd(file, header, frozenset(), parent_path=parent_path, tuning=tuning)
-    return _content_view(chd, file.path.name)
+    with ExitStack() as stack:
+        chd = _load_chd(file, header, frozenset(), stack, parent_path=parent_path, tuning=tuning)
+        view = _content_view(chd, file.path.name)
+        if header.has_parent:
+            owned = stack.pop_all()
+            try:
+                finalize(chd, owned.close)
+            except BaseException:
+                owned.close()
+                raise
+        return view
 
 
 def _load_chd(
     file: FileObjectInfo,
     header: CHDHeader,
     ancestors: frozenset[Path],
+    owned: ExitStack,
     *,
     parent_path: Path | None = None,
     tuning: CHDTuning | None = None,
@@ -112,8 +123,8 @@ def _load_chd(
                 raise CHDParentError(f'CHD parent {parent_path} does not match {file.path}')
             if parent.path in ancestors:
                 raise CHDParentError(f'CHD parent chain is cyclic at {parent.path}')
-            chd = CHDFile(file.file, parent=_load_chd(parent, parent_header, ancestors, tuning=tuning), tuning=tuning)
-            stack.pop_all()
+            chd = CHDFile(file.file, parent=_load_chd(parent, parent_header, ancestors, stack, tuning=tuning), tuning=tuning)
+            owned.enter_context(stack.pop_all())
             return chd
 
     digests = ', '.join(digest.hex() for digest in (header.parent_sha1, header.parent_md5) if digest is not None)
@@ -136,12 +147,12 @@ def _load_chd(
                 chain_error = CHDParentError(f'CHD parent chain is cyclic at {parent.path}')
                 continue
             try:
-                parent_chd = _load_chd(parent, parent_header, ancestors, tuning=tuning)
+                parent_chd = _load_chd(parent, parent_header, ancestors, stack, tuning=tuning)
             except CHDParentError as exc:
                 chain_error = exc
                 continue
             chd = CHDFile(file.file, parent=parent_chd, tuning=tuning)
-            stack.pop_all()
+            owned.enter_context(stack.pop_all())
             return chd
 
     if chain_error is not None:

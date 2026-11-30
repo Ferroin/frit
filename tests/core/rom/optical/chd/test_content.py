@@ -9,6 +9,7 @@
 '''
 
 from typing import TYPE_CHECKING
+lazy import gc
 lazy import hashlib
 lazy import zipfile
 
@@ -41,6 +42,7 @@ if TYPE_CHECKING:
     from pathlib import Path
     from typing import BinaryIO
 
+    from frit.core.file import FileObjectInfo
     from frit.core.rom.hash import FullHash
 
 
@@ -100,6 +102,41 @@ def test_dvd_parent_lookup(
     assert GenericCHD.file_match(child) is FormatMatch.FULL_MATCH
     rom = GenericCHD(child)
     assert hashlib.sha1(rom['data'].read(), usedforsecurity=False).hexdigest() == CHILD_SHA1
+
+
+def test_parent_handle_lifetime(chd_fixture: Callable[[str], BinaryIO], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from frit.core.rom.optical.chd import content
+
+    parent = tmp_path / 'parent.chd'
+    child = tmp_path / 'child.chd'
+    parent.write_bytes(chd_fixture('dvd-parent').read())
+    child.write_bytes(chd_fixture('dvd-child').read())
+    parents: list[FileObjectInfo] = []
+
+    def record(path: Path, *, skip_container_formats: Collection[str]) -> FileObjectInfo:
+        handle = open_file(path, skip_container_formats=skip_container_formats)
+        parents.append(handle)
+        return handle
+
+    monkeypatch.setattr(content, 'open_file', record)
+    with open_file(child) as opened:
+        view = open_chd_file(opened, parent_path=parent)
+        assert [handle.closed for handle in parents] == [False]
+        assert isinstance(view, CHDDVD)
+        assert hashlib.sha1(view.read(), usedforsecurity=False).hexdigest() == CHILD_SHA1
+        del view
+        gc.collect()
+        assert parents[-1].closed
+        assert not opened.closed
+
+        def fail(*_args: object) -> None:
+            raise ValueError('bad content')
+
+        monkeypatch.setattr(content, '_content_view', fail)
+        with pytest.raises(ValueError, match='bad content'):
+            open_chd_file(opened, parent_path=parent)
+        assert parents[-1].closed
+        assert not opened.closed
 
 
 def test_cd_parent_chain_in_archive(tmp_path: Path) -> None:
