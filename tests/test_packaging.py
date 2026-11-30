@@ -5,17 +5,21 @@
 
 from pathlib import Path
 from typing import TYPE_CHECKING
+lazy import sys
 lazy import tomllib
 
 lazy from base64 import urlsafe_b64encode
 lazy from hashlib import sha256
 lazy from runpy import run_path
+lazy from sysconfig import get_config_var
 lazy from zipfile import ZipFile
 
 lazy from frit.core.version import VERSION
 
 if TYPE_CHECKING:
     from typing import Any, Final
+
+    import pytest
 
 PACKAGES: Final = Path(__file__).parents[1] / 'packages'
 
@@ -96,3 +100,38 @@ def test_pex_regular_abi_wheels(tmp_path: Path) -> None:
     digest = urlsafe_b64encode(sha256(metadata).digest()).rstrip(b'=').decode('ascii')
     assert f'native-1.0.dist-info/WHEEL,sha256={digest},{len(metadata)}\n' in record
     assert record.startswith('native/__init__.py,,\n')
+
+
+def check_standalone() -> dict[str, Any]:
+    '''Return the globals of the script that checks the native extensions of a standalone executable.'''
+    return run_path(str(PACKAGES.parent / '.github' / 'scripts' / 'check-standalone.py'))
+
+
+def test_standalone_check_passes() -> None:
+    '''The installed native extensions MUST pass the check, which MUST only object to a free-threaded interpreter.'''
+    import frit.native
+
+    problems = check_standalone()['check'](frit.native.__path__, 'frit.native')
+    assert problems == ([f'the bundled interpreter is a free-threaded build: {sys.version}'] if get_config_var('Py_GIL_DISABLED')
+                        else [])
+
+
+def test_standalone_check_abi_mismatch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Extension modules built for another ABI MUST be found and reported as failing to import.'''
+    package = tmp_path / 'abi_mismatch'
+    (package / 'sub').mkdir(parents=True)
+    (package / '__init__.py').write_text('')
+    (package / 'sub' / '__init__.py').write_text('')
+    (package / 'sub' / '_ext.cpython-299-foreign.so').write_bytes(b'')
+    (package / '_win.cp299-win_foreign.pyd').write_bytes(b'')
+    monkeypatch.syspath_prepend(str(tmp_path))
+    script = check_standalone()
+    assert script['extension_modules']([str(package)], 'abi_mismatch') == ['abi_mismatch._win', 'abi_mismatch.sub._ext']
+    problems = [problem for problem in script['check']([str(package)], 'abi_mismatch') if 'free-threaded' not in problem]
+    assert [problem.split(' cannot', 1)[0] for problem in problems] == ['abi_mismatch._win', 'abi_mismatch.sub._ext']
+
+
+def test_standalone_check_no_extensions(tmp_path: Path) -> None:
+    '''A package without extension modules MUST be reported, as a missing build would otherwise pass.'''
+    problems = check_standalone()['check']([str(tmp_path)], 'empty')
+    assert 'no extension modules were found in empty' in problems

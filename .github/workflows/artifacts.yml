@@ -161,18 +161,25 @@ jobs:
               python -m pip install --target /tmp/pex pex==2.107.1
               PYTHONPATH=/tmp/pex python -m pex.cli interpreter inspect --markers --tags -o platform.json
             '
-      - name: Bundle the interpreter and smoke-test both frontends
+      - name: Bundle the interpreter and smoke-test both frontends and the native extensions
         run: |
           # PEX 2.107.1 needs platform-file-suffix to pass the cross-build target to scie.
           uv run --python 3.15 build-pex.py --complete-platform dist/platform.json \
             --scie-platform "$PLATFORM" --scie-name-style platform-file-suffix
           binary="dist/frit-$PLATFORM$SUFFIX"
+          # The frontends import native extensions lazily, so the check script imports each of them to catch extensions
+          # built for a different ABI than the bundled interpreter.
           if [[ "$PLATFORM" == linux-armv7l ]]; then
-            docker run --rm --platform linux/arm/v7 -v "$PWD/dist:/dist:ro" debian:bookworm-slim \
-              sh -ec '/dist/frit-linux-armv7l --help && /dist/frit-linux-armv7l mcp --help'
+            docker run --rm --platform linux/arm/v7 -v "$PWD/dist:/dist:ro" \
+              -v "$PWD/.github/scripts:/scripts:ro" debian:bookworm-slim sh -ec '
+                /dist/frit-linux-armv7l --help
+                /dist/frit-linux-armv7l mcp --help
+                PEX_INTERPRETER=1 /dist/frit-linux-armv7l -c "$(cat /scripts/check-standalone.py)"
+              '
           else
             "$binary" --help
             "$binary" mcp --help
+            PEX_INTERPRETER=1 "$binary" -c "$(cat .github/scripts/check-standalone.py)"
           fi
           mkdir release
           mv "$binary" "release/frit-$VERSION-$PLATFORM$SUFFIX"
