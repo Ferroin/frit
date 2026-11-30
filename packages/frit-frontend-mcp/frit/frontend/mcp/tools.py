@@ -1238,6 +1238,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
                 for database in collection for index, entry in enumerate(database) if (id(database), index) not in found
             ]
 
+        path = None
         with contextlib.ExitStack() as stack:
             if db_ids:
                 sources = _database_collections(db_ids)
@@ -1254,7 +1255,10 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
                 )
             report = scan_report(directory, describe, report_format, output_path, additional_rows=missing if include_missing else None)
             dat_errors = [error.serializable_info for error in collection.errors]
-            report['result']['dat_errors'] = _worker.sanitize_paths(dat_errors, dat_filename) if dat_filename is not None else dat_errors
+            report['result']['dat_errors'] = (
+                _worker.sanitize_paths(dat_errors, path, dat_filename)
+                if dat_data is not None and dat_filename is not None and path is not None else dat_errors
+            )
             return report
 
     def lr_report(

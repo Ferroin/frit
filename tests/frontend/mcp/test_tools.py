@@ -65,17 +65,22 @@ def _zip_container_bytes() -> bytes:
     return buf.getvalue()
 
 
-def testsanitize_paths() -> None:
-    '''sanitize_paths MUST replace path strings with the client filename.'''
+def test_sanitize_paths() -> None:
+    '''Rewrite staged source paths while preserving metadata names and member paths.'''
+    source = Path('/tmp/temporary/Mario')
     data = {
-        'path': '/tmp/temporary/file.rom',
-        'sub': [{'path': '/tmp/temporary/file.rom', 'other': 123}],
-        'name': 'file.rom',
+        'path': str(source),
+        'sub': [{'path': str(source / 'game.rom')}, {'path': 'other.rom'}],
+        'name': 'Super Mario World (USA)',
+        'error': f'Could not open {source}',
     }
-    sanitized = sanitize_paths(data, 'client.rom')
-    assert sanitized['path'] == 'client.rom'
-    assert sanitized['sub'][0]['path'] == 'client.rom'
-    assert sanitized['name'] == 'file.rom'
+    sanitized = sanitize_paths(data, source, 'client/Mario')
+    assert sanitized == {
+        'path': 'Mario',
+        'sub': [{'path': str(Path('Mario') / 'game.rom')}, {'path': 'other.rom'}],
+        'name': 'Super Mario World (USA)',
+        'error': 'Could not open Mario',
+    }
 
 
 def test_rom_format_list() -> None:
@@ -620,6 +625,11 @@ def test_dat_info(monkeypatch: pytest.MonkeyPatch) -> None:
     explicit_info = tools['dat_info'](data=dat_b64, filename='test.dat', format='logiqx-xml')['result']
     assert explicit_info['name'] == 'Test System'
 
+    nes_data = base64.b64encode(dat_bytes.replace(b'Test System', b'Nintendo - NES')).decode('ascii')
+    nes_info = tools['dat_info'](data=nes_data, filename='NES', format='logiqx-xml')['result']
+    assert nes_info['name'] == 'Nintendo - NES'
+    assert nes_info['path'] == 'NES'
+
     with pytest.raises(ToolError, match='is not a recognized DAT format ID'):
         tools['dat_info'](data=dat_b64, filename='test.dat', format='bogus')
 
@@ -747,18 +757,17 @@ def test_dat_match_custom_and_configured(tmp_path: Path, monkeypatch: pytest.Mon
     monkeypatch.undo()
 
     # ScanError path sanitization for custom DAT
-    fake_collection = DatabaseCollection(
-        (),
-        errors=(ScanError(path=Path('/tmp/secret/custom.dat'), error=ValueError('bad entry')),),
-    )
-    monkeypatch.setattr(DatabaseCollection, 'scan', classmethod(lambda cls, *args, **kwargs: fake_collection))
+    def scan_failure(_cls: type[DatabaseCollection], path: Path, **_kwargs: object) -> DatabaseCollection:
+        return DatabaseCollection((), errors=(ScanError(path=path, error=ValueError(f'bad entry in {path}')),))
+
+    monkeypatch.setattr(DatabaseCollection, 'scan', classmethod(scan_failure))
     err_res = tools_no_dats['dat_match'](
         data=rom_b64,
         filename='sample.lnx',
         dat_data=dat_b64,
         dat_filename='custom.dat',
     )['result']
-    assert err_res['errors'][0]['path'] == 'custom.dat'
+    assert err_res['errors'][0] == {'path': 'custom.dat', 'error': 'bad entry in custom.dat'}
 
     # DatabaseCollection.scan failure
     monkeypatch.setattr(DatabaseCollection, 'scan', classmethod(lambda cls, *args, **kwargs: (_ for _ in ()).throw(OSError('scan fail'))))

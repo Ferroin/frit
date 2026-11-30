@@ -110,21 +110,29 @@ class ROMCache:
                 cached.dependencies |= used
 
 
-def sanitize_paths(obj: Any, client_filename: str) -> Any:
-    '''Replace the paths of submitted files in serializable metadata dictionaries with the client filename.'''
-    if isinstance(obj, dict):
-        new_dict: dict[str, Any] = {}
-        for k, v in obj.items():
-            if k == 'path' and isinstance(v, str):
-                new_dict[k] = client_filename
-            elif k == 'name' and isinstance(v, str) and (client_filename in v or v.endswith(client_filename)):
-                new_dict[k] = client_filename
-            else:
-                new_dict[k] = sanitize_paths(v, client_filename)
-        return new_dict
-    elif isinstance(obj, list):
-        return [sanitize_paths(item, client_filename) for item in obj]
-    return obj
+def sanitize_paths(obj: Any, source_path: Path, client_filename: str) -> Any:
+    '''Show the source path using its display filename in response metadata.'''
+    source = str(source_path)
+    display = safe_filename(client_filename)
+
+    def sanitize(value: Any) -> Any:
+        if isinstance(value, dict):
+            result: dict[str, Any] = {}
+            for key, item in value.items():
+                if key == 'path' and isinstance(item, str):
+                    if item == source:
+                        item = display
+                    elif item.startswith(source + os.sep):
+                        item = display + item[len(source):]
+                elif key == 'error' and isinstance(item, str):
+                    item = item.replace(source, display)
+                result[key] = sanitize(item)
+            return result
+        if isinstance(value, list):
+            return [sanitize(item) for item in value]
+        return value
+
+    return sanitize(obj)
 
 
 def _registry(kind: FormatKind) -> Any:
@@ -229,7 +237,7 @@ def rom_info(
     '''Dump all information about a ROM, reporting only the hashes named in `hashes`, or none if `skip_hashes` is true.'''
     with _rom(roms, path, filename, options) as rom:
         info = rom.serializable_info_without_hashes() if skip_hashes else rom.serializable_info_with_hashes(hashes)
-        return {'result': sanitize_paths(info, safe_filename(filename))}
+        return {'result': sanitize_paths(info, path, filename)}
 
 
 def lr_crc(roms: ROMCache, path: Path, filename: str, options: ROMOptions) -> dict[str, Any]:
@@ -400,10 +408,15 @@ def _load_patch(path: Path, filename: str, format: str | None, skip_patch: tuple
     return patch
 
 
-def patch_info(_roms: ROMCache, path: Path, filename: str, format: str | None, skip_patch: tuple[str, ...], limits: PatchLimits) -> dict[str, Any]:
+def patch_info(
+    _roms: ROMCache, path: Path, filename: str, format: str | None, skip_patch: tuple[str, ...], limits: PatchLimits,
+) -> dict[str, Any]:
     '''Dump information about a patch.'''
     patch = _load_patch(path, filename, format, skip_patch, limits)
-    return {'result': sanitize_paths(patch.serializable_info, safe_filename(filename))}
+    info = patch.serializable_info
+    if isinstance(info, dict) and info.get('name') == str(path):
+        info['name'] = safe_filename(filename)
+    return {'result': sanitize_paths(info, path, filename)}
 
 
 def _load_container(
@@ -446,10 +459,13 @@ def _load_container(
     return container
 
 
-def container_info(_roms: ROMCache, path: Path, filename: str, format: str | None, skip_container: tuple[str, ...]) -> dict[str, Any]:
+def container_info(
+    _roms: ROMCache, path: Path, filename: str, format: str | None, skip_container: tuple[str, ...],
+) -> dict[str, Any]:
     '''Dump information about a container.'''
     container = _load_container(path, filename, format, skip_container)
-    return {'result': sanitize_paths(container.serializable_info, safe_filename(filename))}
+    info = container.serializable_info
+    return {'result': sanitize_paths(info, path, filename)}
 
 
 def container_verify(_roms: ROMCache, path: Path, filename: str, format: str | None, skip_container: tuple[str, ...]) -> dict[str, Any]:
@@ -529,7 +545,8 @@ def dat_info(
                 format_ids = ', '.join(x[0].META.id for x in formats)
                 raise ToolError(f'Multiple DAT formats detected for {filename}: {format_ids}. Please specify a format.')
 
-    return {'result': sanitize_paths(dat.serializable_info, safe_filename(filename))}
+    info = dat.serializable_info
+    return {'result': sanitize_paths(info, path, filename)}
 
 
 def dat_match(
@@ -572,7 +589,7 @@ def dat_match(
     }
 
     if dat_filename is not None:
-        output = sanitize_paths(output, safe_filename(dat_filename))
+        output = sanitize_paths(output, dat_path, dat_filename)
 
     return {'result': output}
 
