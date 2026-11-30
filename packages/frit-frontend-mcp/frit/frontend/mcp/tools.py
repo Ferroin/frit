@@ -20,23 +20,24 @@ lazy import stat
 
 lazy from concurrent.futures.process import BrokenProcessPool
 lazy from inspect import signature
-lazy from logging.handlers import QueueHandler, QueueListener
+lazy from logging.handlers import QueueListener
 lazy from pathlib import Path
 lazy from tempfile import TemporaryDirectory
 lazy from threading import Condition, Event, Thread
 
 lazy from frit.config import MCPConfig, load_plugin_modules
 lazy from frit.config.features import feature_report
-lazy from frit.core.file import set_change_check_interval
 lazy from frit.core.file.container import REGISTRY as CONTAINER_REGISTRY
 lazy from frit.core.file.node import Archive, WritableContainer
 lazy from frit.core.file.patch import REGISTRY as PATCH_REGISTRY
-lazy from frit.core.file.tempfile import SpooledCompressedTempFile, set_compression_level, set_max_memory_size
+lazy from frit.core.file.tempfile import SpooledCompressedTempFile
 lazy from frit.core.registry import FORMAT_REGISTRY
-lazy from frit.core.rom.hash import apply_hash_selection, set_verify_recorded_hashes
-lazy from frit.core.threads import map_parallel, set_max_threads
+lazy from frit.core.rom.hash import apply_hash_selection
+lazy from frit.core.threads import map_parallel
 lazy from frit.core.types.exceptions import FRITException
 lazy from frit.core.util import copy_file_data
+lazy from frit.frontend._common.container import File as ContainerFile, UnsupportedContainerError, container_tree, resolve_entry
+lazy from frit.frontend._common.workers import ForwardHandler, apply_core_settings, send_logs_to_queue
 lazy from mcp.server.mcpserver.exceptions import ToolError
 
 lazy from . import _worker
@@ -58,6 +59,7 @@ if TYPE_CHECKING:
     from frit.core.rom.fs.access import Node as ROMFSEntry
     from frit.core.types.file import ROBinaryFile, RWBinaryFile
     from frit.core.types.format import AutodetectionRegistry, LiteAutodetectionRegistry
+    from frit.frontend._common.container import Directory as ContainerDirectory, Entry as ContainerEntry
 
     from ._worker import ROMOptions
 
@@ -199,14 +201,6 @@ class _CancellableExecutor(Executor):
             future.cancel()
 
 
-class _ForwardHandler(logging.Handler):
-    '''Handles log records received from worker processes with the logger of the same name in this process.'''
-    __slots__ = ()
-
-    def emit(self: Self, record: logging.LogRecord) -> None:
-        logging.getLogger(record.name).handle(record)
-
-
 class ToolState:
     '''Mutable state shared by MCP tool functions, supporting atomic live configuration updates.
 
@@ -240,11 +234,7 @@ class ToolState:
         self.__apply(config)
 
     def __apply(self: Self, config: Config) -> None:
-        set_max_threads(config.concurrency.reader_threads)
-        set_change_check_interval(config.cache.file_check_seconds)
-        set_verify_recorded_hashes(config.verify_container_hashes)
-        set_compression_level(config.temp_files.compression_level)
-        set_max_memory_size(config.temp_files.max_memory_size)
+        apply_core_settings(config)
         self.__config = config
         self.__dats_done = Event()
         self.__dats_done.set()
@@ -317,7 +307,7 @@ class ToolState:
             if self.__pool is None:
                 context = multiprocessing.get_context()
                 queue: Queue[logging.LogRecord] = context.Queue()
-                listener = QueueListener(queue, _ForwardHandler())
+                listener = QueueListener(queue, ForwardHandler())
                 listener.start()
 
                 try:
@@ -443,12 +433,7 @@ def _initialize_worker(config: Config, log_queue: Queue[logging.LogRecord], log_
     '''Set up logging, plugins, and tool state once in each worker process.'''
     global _WORKER_TOOLS
 
-    root = logging.getLogger()
-    for handler in tuple(root.handlers):
-        root.removeHandler(handler)
-    root.addHandler(QueueHandler(log_queue))
-    root.setLevel(log_level)
-
+    send_logs_to_queue(log_queue, log_level)
     load_plugin_modules(config)
     tools = create_tools(config, state=ToolState(config, in_worker=True))
 
@@ -832,10 +817,14 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
     def open_container(
         data: str | None, filename: str | None, file_path: str | None, format: str | None,
         exclude_container_formats: list[str] | None,
-    ) -> Generator[_worker.ContainerDirectory, None, None]:
+    ) -> Generator[ContainerDirectory, None, None]:
         with submitted_file(data, filename, file_path) as (source, name):
             container = _worker._load_container(source, name, format, container_exclusions(exclude_container_formats))
-            yield _worker.container_root(container)
+            try:
+                root = container_tree(container)
+            except UnsupportedContainerError as error:
+                raise ToolError(str(error)) from error
+            yield root
 
     def container_ls(
         data: str | None = None, filename: str | None = None, file_path: str | None = None, *,
@@ -843,7 +832,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
     ) -> dict[str, Any]:
         '''List entries at a POSIX path inside a container, submitted by local path or Base64 data and filename.'''
         with open_container(data, filename, file_path, format, exclude_container_formats) as root:
-            name, entry = _worker.resolve_container_entry(root, path)
+            name, entry = resolve_entry(root, path)
             entries = sorted(entry.items()) if isinstance(entry, dict) else [(name, entry)]
             return {'result': [{'name': key, 'type': 'directory' if isinstance(value, dict) else 'file'} for key, value in entries]}
 
@@ -853,7 +842,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
     ) -> dict[str, Any]:
         '''Report the type and uncompressed size of an entry in a locally submitted or Base64-encoded container.'''
         with open_container(data, filename, file_path, format, exclude_container_formats) as root:
-            name, entry = _worker.resolve_container_entry(root, path)
+            name, entry = resolve_entry(root, path)
             return {'result': {'name': name, 'type': 'directory' if isinstance(entry, dict) else 'file',
                                'size': None if isinstance(entry, dict) else entry.size()}}
 
@@ -869,7 +858,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         if offset < 0 or (length is not None and length < 0):
             raise ToolError('offset and length must be nonnegative')
         with open_container(data, filename, file_path, format, exclude_container_formats) as root:
-            _, entry = _worker.resolve_container_entry(root, path)
+            _, entry = resolve_entry(root, path)
             if isinstance(entry, dict):
                 raise IsADirectoryError(path)
             limit = state.snapshot.max_cat_size
@@ -891,10 +880,10 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
             raise ToolError(f'Output is a link: {target}')
         return target / copy_name(name) if target.is_dir() and name != '/' else target
 
-    def copy_tree(target: Path, tree: _worker.ContainerEntry) -> None:
-        plan: dict[Path, _worker.ContainerEntry] = {}
+    def copy_tree(target: Path, tree: ContainerEntry) -> None:
+        plan: dict[Path, ContainerEntry] = {}
 
-        def visit(target: Path, tree: _worker.ContainerEntry) -> None:
+        def visit(target: Path, tree: ContainerEntry) -> None:
             if target.is_symlink() or target.is_junction() or target in plan:
                 raise ToolError(f'Unsafe output path: {target}')
             if target.exists() and (not isinstance(tree, dict) or not target.is_dir()):
@@ -922,7 +911,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         Submit the container by local path or Base64 data and filename. Existing files are never overwritten.
         '''
         with open_container(data, filename, file_path, format, exclude_container_formats) as root:
-            name, entry = _worker.resolve_container_entry(root, path)
+            name, entry = resolve_entry(root, path)
             target = copy_destination(destination, name)
             copy_tree(target, entry)
             return {'result': {'path': str(target)}}
@@ -941,11 +930,11 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         from frit.core.rom.base import ROMFSDir, ROMFSFile
         from frit.core.rom.fs.access import resolve_path, symlink_target
 
-        def tree(entry: ROMFSEntry) -> _worker.ContainerEntry:
+        def tree(entry: ROMFSEntry) -> ContainerEntry:
             if (link := symlink_target(entry)) is not None:
-                return _worker.ContainerFile(opener=lambda: BytesIO(link.encode('utf-8', 'surrogateescape')))
+                return ContainerFile(opener=lambda: BytesIO(link.encode('utf-8', 'surrogateescape')))
             if isinstance(entry, ROMFSFile):
-                return _worker.ContainerFile(opener=lambda: _worker.rom_file_reader(entry))
+                return ContainerFile(opener=lambda: _worker.rom_file_reader(entry))
             children = entry.children if isinstance(entry, ROMFSDir) else entry
             return {name: tree(child) for name, child in children.items()}
 
@@ -1080,7 +1069,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
 
     def plugins() -> dict[str, Any]:
         '''List plugin modules and versions, including disabled ones, and the status of required settings.'''
-        from ._configuration import plugin_report
+        from frit.frontend._common.plugins import plugin_report
 
         return {'result': plugin_report(state.snapshot.config)}
 

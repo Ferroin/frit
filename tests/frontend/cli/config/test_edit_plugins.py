@@ -18,6 +18,8 @@ lazy from click.testing import CliRunner, Result
 from frit.core.plugin import PLUGIN_API_VERSION, FormatPlugin, FritPlugin, PluginKind
 lazy from frit.config import Config
 lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from frit.frontend._common import plugins as common_plugins
+lazy from frit.frontend._common.plugins import describe_module
 lazy from frit.frontend.cli.config.setup import _plugins as plugins
 lazy from frit.frontend.cli.config.setup._document import options
 lazy from frit.frontend.cli.core import CLI
@@ -80,8 +82,8 @@ def plugin_module(monkeypatch: pytest.MonkeyPatch) -> None:
     ):
         setattr(module, name, value)
     monkeypatch.setitem(sys.modules, MODULE, module)
-    monkeypatch.setattr(plugins, 'PLUGIN_MANAGER', SimpleNamespace(default_modules=(MODULE,)))
-    monkeypatch.setattr(plugins, 'discover_plugin_modules', lambda: ())
+    monkeypatch.setattr(common_plugins, 'PLUGIN_MANAGER', SimpleNamespace(default_modules=(MODULE,)))
+    monkeypatch.setattr(common_plugins, 'discover_plugin_modules', lambda: ())
 
 
 def _run(path: Path, *lines: str) -> Result:
@@ -94,32 +96,12 @@ def _saved(path: Path) -> object:
     return yaml.safe_load(path.read_text()).get('plugins')
 
 
-def test_describe_module() -> None:
-    '''Plugin modules MUST be described with their plugins and the options of the plugins.'''
-    description = plugins.describe_module(MODULE, available=True)
-    assert (description.name, description.version, description.available, description.error) == ('Test plugins', '1.0', True, None)
-    assert list(description.plugins) == ['conf', 'plain']
-    conf = description.plugins['conf']
-    assert (conf.name, conf.config, [x.key for x in conf.options]) == ('Configurable plugin', _Config, ['size', 'key', 'undocumented'])
-    assert description.plugins['plain'].options == ()
-    assert description.plugins['plain'].config is None
-
-
-def test_describe_module_errors() -> None:
-    '''Modules that cannot be imported, or are not plugin modules, MUST be described with the reason.'''
-    missing = plugins.describe_module(MISSING)
-    assert missing.error is not None
-    assert missing.error.startswith(f"cannot be imported: No module named '{MISSING}'")
-    assert missing.plugins == {}
-    assert plugins.describe_module('json').error == 'is not a FRIT plugin module'
-
-
-def test_describe_modules(monkeypatch: pytest.MonkeyPatch) -> None:
-    '''Default, advertised, and configured modules MUST be described, in that order, without duplicates.'''
-    monkeypatch.setattr(plugins, 'discover_plugin_modules', lambda: ('json', MODULE))
-    modules = plugins.describe_modules((MISSING, 'json'))
-    assert list(modules) == [MODULE, 'json', MISSING]
-    assert [x.available for x in modules.values()] == [True, True, False]
+def test_plugin_options() -> None:
+    '''The options of plugins MUST be read from their configuration dataclasses, hiding secrets of non-format plugins.'''
+    description = describe_module(MODULE, available=True)
+    conf = plugins.plugin_options(description.plugins['conf'])
+    assert [(x.key, x.secret) for x in conf] == [('size', False), ('key', True), ('undocumented', False)]
+    assert plugins.plugin_options(description.plugins['plain']) == ()
 
 
 def test_states() -> None:
@@ -133,22 +115,6 @@ def test_states() -> None:
     assert [plugins.plugin_state(doc, 'd', x) for x in 'xyzw'] == [
         plugins.State.CONFIGURED, plugins.State.DISABLED, plugins.State.ENABLED, plugins.State.DEFAULT,
     ]
-
-
-def test_plugin_errors() -> None:
-    '''Options that plugins do not accept MUST be reported, while unknown modules and plugins are not checked.'''
-    modules = {MODULE: plugins.describe_module(MODULE)}
-    assert plugins.plugin_errors({'version': 0}, modules) == []
-    assert plugins.plugin_errors({'plugins': {MODULE: True, 'other': {'conf': {'bad': 1}}}}, modules) == []
-    doc: dict[str, object] = {'plugins': {MODULE: {'conf': {'size': -1}, 'plain': {'x': 1}, 'gone': {'x': 1}}}}
-    assert plugins.plugin_errors(doc, modules) == [
-        f'plugins.{MODULE}.conf: size must not be negative',
-        f'plugins.{MODULE}.plain: the plugin does not accept any options',
-    ]
-    assert plugins.plugin_errors({'plugins': {MODULE: {'conf': True, 'plain': {}}}}, modules) == []
-    unknown = plugins.plugin_errors({'plugins': {MODULE: {'conf': {'bad': 1}}}}, modules)
-    assert len(unknown) == 1
-    assert "unexpected keyword argument 'bad'" in unknown[0]
 
 
 def test_menu_lists_plugins(tmp_path: Path) -> None:

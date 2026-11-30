@@ -25,6 +25,13 @@ package/frontend/cli:
               - packages/frit-frontend-cli/**
               - tests/frontend/cli/**
 
+package/frontend/common:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - packages/frit-frontend-common/**
+              - tests/frontend/_common/**
+
 package/frontend/mcp:
   - any:
       - changed-files:

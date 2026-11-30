@@ -59,6 +59,9 @@
 - name: package/frontend/cli
   description: Issues and PRs involving the frit-frontend-cli package.
   color: *package
+- name: package/frontend/common
+  description: Issues and PRs involving the frit-frontend-common package.
+  color: *package
 - name: package/frontend/mcp
   description: Issues and PRs involving the frit-frontend-mcp package.
   color: *package

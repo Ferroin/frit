@@ -3,8 +3,7 @@
 
 '''Commands for accessing the contents of containers.'''
 
-from dataclasses import dataclass
-from functools import partial
+from contextlib import ExitStack
 from pathlib import Path
 from threading import Lock
 from typing import TYPE_CHECKING
@@ -13,12 +12,10 @@ lazy import itertools
 lazy import ntpath
 lazy import os
 
-lazy from io import UnsupportedOperation
-
 import rich_click as click
 
-lazy from frit.core.file.node import Archive, CompressedFile
 lazy from frit.core.util import write_all
+lazy from frit.frontend._common.container import File, UnsupportedContainerError, container_tree, resolve_entry
 
 from .util import CONTAINER_ID_TYPE, EXCLUDE_CONTAINER_FORMATS, get_container
 from ..util import progress_option
@@ -30,87 +27,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Sequence
     from typing import Final, Self
 
-    from frit.core.file.node import Container
     from frit.core.types.file import ROBinaryFile
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class File:
-    '''A file whose uncompressed contents can be opened independently.'''
-
-    opener: Callable[[], ROBinaryFile]
-    recorded_size: Callable[[], int | None] | None = None
-    '''Returns the size recorded by the container format, or None if it does not record one.'''
-
-    def size(self: Self) -> int:
-        '''Measure the uncompressed size, including for streams without end-relative seeks.
-
-           The size recorded by the container format is used when there is
-           one, so that the data does not have to be decompressed.'''
-        if self.recorded_size is not None and (recorded := self.recorded_size()) is not None:
-            return recorded
-
-        with self.opener() as stream:
-            try:
-                return stream.seek(0, os.SEEK_END)
-            except (UnsupportedOperation, NotImplementedError):
-                return sum(map(len, iter(lambda: stream.read(1024 * 1024), b'')))
-
-
-type Directory = dict[str, Directory | File]
-type Entry = Directory | File
-
-
-def _root(container: Container) -> Directory:
-    '''Build a directory tree without opening member data.'''
-    if isinstance(container, CompressedFile):
-        return {container.file_name or container.name: File(opener=lambda: container.open('r'), recorded_size=container.recorded_size)}
-    if not isinstance(container, Archive):
-        raise click.ClickException(f'Cannot access the contents of {container.path}')
-
-    root: Directory = {}
-    for member in container.members:
-        path = member.replace(os.sep, '/')
-        parts = tuple(part for part in path.split('/') if part and part != '.')
-        if path.startswith('/') or not parts or '..' in parts or '\0' in path:
-            continue
-        is_directory = path.endswith('/')
-        directory = root
-        for part in parts if is_directory else parts[:-1]:
-            child = directory.setdefault(part, {})
-            if isinstance(child, File):
-                raise ValueError(f'Conflicting archive paths: {member}')
-            directory = child
-        if not is_directory:
-            if parts[-1] in directory and isinstance(directory[parts[-1]], dict):
-                raise ValueError(f'Conflicting archive paths: {member}')
-            directory[parts[-1]] = File(
-                opener=partial(container.open_member, member),
-                recorded_size=partial(container.member_recorded_size, member),
-            )
-    return root
-
-
-def _resolve(root: Directory, path: str) -> tuple[str, Entry]:
-    '''Resolve a POSIX path beneath the container root.'''
-    entries: list[tuple[str, Entry]] = [('/', root)]
-    for component in path.split('/'):
-        if not component:
-            continue
-        name, entry = entries[-1]
-        if isinstance(entry, File):
-            raise NotADirectoryError(f'Not a directory: {name}')
-        if component == '..':
-            if len(entries) == 1:
-                raise ValueError('Path escapes the container root')
-            entries.pop()
-        elif component != '.':
-            if component not in entry:
-                raise FileNotFoundError(f'No such container path: {path}')
-            entries.append((component, entry[component]))
-    if path.endswith('/') and isinstance(entries[-1][1], File):
-        raise NotADirectoryError(f'Not a directory: {path}')
-    return entries[-1]
+    from frit.frontend._common.container import Directory, Entry
 
 
 def _describe(name: str, entry: Entry) -> dict[str, str]:
@@ -175,7 +93,7 @@ class ContainerTree:
     def __init__(self: Self, root: Directory, modified: int) -> None:
         self._root = root
         self._time = modified
-        self._handles: dict[int, ROBinaryFile] = {}
+        self._handles: dict[int, tuple[ROBinaryFile, ExitStack]] = {}
         self._sizes: dict[File, int] = {}
         self._lock = Lock()
         self._counter = itertools.count(1)
@@ -222,33 +140,35 @@ class ContainerTree:
     def open(self: Self, entry: Entry) -> int:
         if not isinstance(entry, File):
             raise IsADirectoryError(errno.EISDIR, 'Is a directory')
-        stream = entry.opener()
-        with self._lock:
-            handle = next(self._counter)
-            self._handles[handle] = stream
+        with ExitStack() as stack:
+            stream = stack.enter_context(entry.opener())
+            with self._lock:
+                handle = next(self._counter)
+                self._handles[handle] = (stream, stack.pop_all())
         return handle
 
     def read(self: Self, handle: int, offset: int, size: int) -> bytes:
         with self._lock:
-            stream = self._handles.get(handle)
-            if stream is None:
+            opened = self._handles.get(handle)
+            if opened is None:
                 raise OSError(errno.EBADF, 'Bad file descriptor')
+            stream = opened[0]
             stream.seek(offset)
             return stream.read(size)
 
     def release(self: Self, handle: int) -> None:
         with self._lock:
-            stream = self._handles.pop(handle, None)
-        if stream is not None:
-            stream.close()
+            opened = self._handles.pop(handle, None)
+        if opened is not None:
+            opened[1].close()
 
     def close(self: Self) -> None:
         '''Release any handles left open when the mount backend exits.'''
         with self._lock:
-            streams = tuple(self._handles.values())
+            opened = tuple(self._handles.values())
             self._handles.clear()
-        for stream in streams:
-            stream.close()
+        for _stream, stack in opened:
+            stack.close()
 
 
 def _container_options[F: Callable[..., None]](callback: F) -> F:
@@ -268,7 +188,7 @@ def _command(name: str, help_text: str) -> click.Command:
         result: dict[str, str | int | None] | list[dict[str, str]]
         try:
             with processing_status('Accessing Container Contents', quiet=name == 'cat'):
-                entry_name, entry = _resolve(_root(container), path)
+                entry_name, entry = resolve_entry(container_tree(container), path)
                 if name == 'cp':
                     assert destination is not None
                     plan = _plan(entry_name, entry, destination)
@@ -320,11 +240,13 @@ def _mount(
     try:
         status = containerfile.stat()
         with processing_status('Accessing Container Contents'):
-            tree = ContainerTree(_root(container), status.st_mtime_ns)
+            tree = ContainerTree(container_tree(container), status.st_mtime_ns)
         try:
             mount_tree(tree, containerfile, mountpoint, status)
         finally:
             tree.close()
+    except UnsupportedContainerError as error:
+        raise click.ClickException(str(error)) from error
     except ImportError as error:
         raise click.ClickException('Mounting requires the mount extra of frit-frontend-cli') from error
     except OSError as error:

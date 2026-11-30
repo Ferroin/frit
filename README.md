@@ -39,7 +39,11 @@ FRIT is split into multiple packages that share the `frit` namespace and a singl
 - [`frit-core`](./packages/frit-core/) provides the `frit.core` Python package, which implements all of the
   functionality of FRIT.
 - [`frit-frontend-cli`](./packages/frit-frontend-cli/) provides the `frit.frontend.cli` Python package and the `frit` command-line tool, and
-  depends on `frit-core` and `frit-config`.
+  depends on `frit-core`, `frit-config`, and `frit-frontend-common`.
+- [`frit-frontend-mcp`](./packages/frit-frontend-mcp/) provides the `frit.frontend.mcp` Python package and the `frit-mcp`
+  MCP server, and depends on `frit-core`, `frit-config`, and `frit-frontend-common`.
+- [`frit-frontend-common`](./packages/frit-frontend-common/) provides the `frit.frontend._common` Python package, which
+  holds code shared by the frontends, and depends on `frit-core` and `frit-config`.
 - [`frit-config`](./packages/frit-config/) provides the `frit.config` Python package, which handles configuration
   parsing for the command-line tool and future frontends, and depends on `frit-core`.
 - [`frit-native-7z`](./packages/frit-native-7z/) provides the optional `frit.native.7z` package for reading and

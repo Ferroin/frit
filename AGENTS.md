@@ -115,8 +115,9 @@ package.
 | `pyproject.toml` | Not a package; workspace definition, development dependencies, shared linting and testing configuration |
 | `packages/frit-core/` | `frit-core` distribution, with `frit.core` under `frit/core/`; the core library used by every frontend |
 | `packages/frit-config/` | `frit-config` distribution, with `frit.config` under `frit/config/`; configuration parsing for `frit.frontend.cli` and future frontends; depends on `frit-core` |
-| `packages/frit-frontend-cli/` | `frit-frontend-cli` distribution, with `frit.frontend.cli` under `frit/frontend/cli/`; the CLI; depends on `frit-core` and `frit-config` |
-| `packages/frit-frontend-mcp/` | `frit-frontend-mcp` distribution, with `frit.frontend.mcp` under `frit/frontend/mcp/`; the MCP server; depends on `frit-core` and `frit-config` |
+| `packages/frit-frontend-cli/` | `frit-frontend-cli` distribution, with `frit.frontend.cli` under `frit/frontend/cli/`; the CLI; depends on `frit-core`, `frit-config`, and `frit-frontend-common` |
+| `packages/frit-frontend-common/` | `frit-frontend-common` distribution, with `frit.frontend._common` under `frit/frontend/_common/`; code shared by the frontends, with no stable public interface; depends on `frit-core` and `frit-config` |
+| `packages/frit-frontend-mcp/` | `frit-frontend-mcp` distribution, with `frit.frontend.mcp` under `frit/frontend/mcp/`; the MCP server; depends on `frit-core`, `frit-config`, and `frit-frontend-common` |
 | `packages/frit-core/frit/core/formats/` | ROM format implementations |
 | `packages/frit-core/frit/core/dat/` | `frit.core.dat`; DAT parsing and matching ROMs against DAT files and other data sources |
 | `packages/frit-native-7z/` | `frit-native-7z` distribution with bindings to the official 7-Zip archive engine |
@@ -132,7 +133,7 @@ package.
 | `native/` | Not a package; build support shared by all `frit.native` distributions (see `native/README.md`) |
 | `native/cmake/` | CMake modules that build the shared vendored libraries and Cython extension modules, and build files for vendored libraries that lack a usable one |
 | `native/vendor/` | Git submodules pinning the third-party libraries that are shared between `frit.native` distributions |
-| `tests/` | Test suite shared by all distributions: `tests/core/` for `frit.core`, `tests/frontend/cli/` for `frit.frontend.cli`, `tests/frontend/mcp/` for `frit.frontend.mcp`, `tests/native/` for `frit.native` |
+| `tests/` | Test suite shared by all distributions: `tests/core/` for `frit.core`, `tests/frontend/_common/` for `frit.frontend._common`, `tests/frontend/cli/` for `frit.frontend.cli`, `tests/frontend/mcp/` for `frit.frontend.mcp`, `tests/native/` for `frit.native` |
 | `doc/` | Documentation outside of the Python code (see [Documentation](#documentation)) |
 | `.github/labels.yml`, `.github/labeler.yml` | Automatic labeling configuration |
 | `.agents/skills/` | Agent skills shared by all coding agents, one directory per skill |
@@ -167,6 +168,12 @@ package.
   FRIT, such as a command-line interface or a server, MUST live under it, in a package named after the frontend and
   distributed as its own independently publishable distribution named `frit-frontend-<name>`, from
   `packages/frit-frontend-<name>/`. `frit.frontend` itself MUST NOT contain an `__init__.py` or any other files directly.
+- `frit.frontend._common` is the one package under `frit.frontend` that is not a frontend. It holds code shared by more
+  than one frontend, is distributed as `frit-frontend-common` from `packages/frit-frontend-common/`, and has no stable
+  public interface. Code that two or more frontends need SHOULD be placed in it instead of being duplicated, and code
+  specific to a single frontend, or to the way a frontend reports errors or presents output, MUST NOT be. It MUST NOT
+  import from any other package under `frit.frontend`, and MUST NOT depend on libraries used only to implement a
+  particular kind of interface, such as `click`, `rich`, or `mcp`.
 - `frit.native` is a namespace package nested in the `frit` namespace. It is reserved for packages that provide native
   extensions, written in C, C++, or Rust, that accelerate specific parts of frit. Each package under it MUST be its own
   independently publishable distribution, and `frit.native` itself MUST NOT contain an `__init__.py` or any other files
@@ -175,9 +182,10 @@ package.
   performance or reduced functionality where unavoidable, when they are not installed.
 - Dependencies MUST be declared by each distribution that imports them directly.
 - All distributions MUST use the same version, which MUST match `frit.core.version.VERSION`. `frit-frontend-cli` and
-  `frit-frontend-mcp` MUST each depend on exactly that version of `frit-core` and `frit-config`, `frit-config` MUST
-  depend on exactly that version of `frit-core`, and any dependency of
-  `frit-core` on a `frit.native` distribution MUST be on exactly that version and MUST be an optional extra.
+  `frit-frontend-mcp` MUST each depend on exactly that version of `frit-core`, `frit-config`, and
+  `frit-frontend-common`, `frit-frontend-common` MUST depend on exactly that version of `frit-core` and
+  `frit-config`, `frit-config` MUST depend on exactly that version of `frit-core`, and any dependency of `frit-core` on
+  a `frit.native` distribution MUST be on exactly that version and MUST be an optional extra.
 - Submodules MUST be initialized (`git submodule update --init --recursive`) before the development environment is
   created.
 - Project skills MUST be discoverable from the repository root by Claude Code, Codex, Antigravity, and GitHub Copilot.

@@ -5,18 +5,14 @@
 
 import contextlib
 
-from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 lazy import base64
 lazy import os
 
-lazy from functools import partial
-lazy from io import UnsupportedOperation
 lazy from threading import RLock
 
 from frit.core.file.patch import DEFAULT_LIMITS
 lazy from frit.core.file.container import REGISTRY as CONTAINER_REGISTRY
-lazy from frit.core.file.node import Archive, CompressedFile
 lazy from frit.core.file.patch import REGISTRY as PATCH_REGISTRY, UnreadablePatch, load_patch
 lazy from frit.core.formats._playlist import PlaylistROM
 lazy from frit.core.registry import FORMAT_REGISTRY
@@ -603,84 +599,6 @@ __all__: Final = (
     'sanitize_paths',
 )
 
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class ContainerFile:
-    '''A file whose uncompressed contents can be opened independently.'''
-
-    opener: Callable[[], contextlib.AbstractContextManager[ROBinaryFile]]
-    recorded_size: Callable[[], int | None] | None = None
-    '''Returns the size recorded by the container format, or None if it does not record one.'''
-
-    def size(self: Self) -> int:
-        '''Measure the uncompressed size, including for streams without end-relative seeks.
-
-           The size recorded by the container format is used when there is
-           one, so that the data does not have to be decompressed.'''
-        if self.recorded_size is not None and (recorded := self.recorded_size()) is not None:
-            return recorded
-
-        with self.opener() as stream:
-            try:
-                return stream.seek(0, os.SEEK_END)
-            except (UnsupportedOperation, NotImplementedError):
-                return sum(map(len, iter(lambda: stream.read(1024 * 1024), b'')))
-
-
-type ContainerDirectory = dict[str, ContainerDirectory | ContainerFile]
-type ContainerEntry = ContainerDirectory | ContainerFile
-
-
-def container_root(container: Container) -> ContainerDirectory:
-    '''Build a directory tree without opening member data.'''
-    if isinstance(container, CompressedFile):
-        return {container.file_name or container.name: ContainerFile(opener=lambda: container.open('r'), recorded_size=container.recorded_size)}
-    if not isinstance(container, Archive):
-        raise ToolError(f'Cannot access the contents of {container.path}')
-
-    root: ContainerDirectory = {}
-    for member in container.members:
-        path = member.replace(os.sep, '/')
-        parts = tuple(part for part in path.split('/') if part and part != '.')
-        if path.startswith('/') or not parts or '..' in parts or '\0' in path:
-            continue
-        is_directory = path.endswith('/')
-        directory = root
-        for part in parts if is_directory else parts[:-1]:
-            child = directory.setdefault(part, {})
-            if isinstance(child, ContainerFile):
-                raise ValueError(f'Conflicting archive paths: {member}')
-            directory = child
-        if not is_directory:
-            if parts[-1] in directory and isinstance(directory[parts[-1]], dict):
-                raise ValueError(f'Conflicting archive paths: {member}')
-            directory[parts[-1]] = ContainerFile(
-                opener=partial(container.open_member, member),
-                recorded_size=partial(container.member_recorded_size, member),
-            )
-    return root
-
-
-def resolve_container_entry(root: ContainerDirectory, path: str) -> tuple[str, ContainerEntry]:
-    '''Resolve a POSIX path beneath the container root.'''
-    entries: list[tuple[str, ContainerEntry]] = [('/', root)]
-    for component in path.split('/'):
-        if not component:
-            continue
-        name, entry = entries[-1]
-        if isinstance(entry, ContainerFile):
-            raise NotADirectoryError(f'Not a directory: {name}')
-        if component == '..':
-            if len(entries) == 1:
-                raise ValueError('Path escapes the container root')
-            entries.pop()
-        elif component != '.':
-            if component not in entry:
-                raise FileNotFoundError(f'No such container path: {path}')
-            entries.append((component, entry[component]))
-    if path.endswith('/') and isinstance(entries[-1][1], ContainerFile):
-        raise NotADirectoryError(f'Not a directory: {path}')
-    return entries[-1]
 
 @contextlib.contextmanager
 def rom_file_reader(entry: ROMFSFile) -> Generator[ROBinaryFile, None, None]:

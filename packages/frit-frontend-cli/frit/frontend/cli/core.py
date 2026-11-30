@@ -19,10 +19,7 @@ lazy from rich.console import Console
 
 from frit.config import SizeUnit
 lazy from frit.config import Config, ConfigError, LoggingConfig, load_config, load_plugin_modules
-lazy from frit.core.file import set_change_check_interval
-lazy from frit.core.file.tempfile import set_compression_level, set_max_memory_size
-lazy from frit.core.rom.hash import set_verify_recorded_hashes
-lazy from frit.core.threads import set_max_threads
+lazy from frit.frontend._common.workers import apply_core_settings
 
 from ._group import Group
 from ._help import HelpCommand
@@ -163,11 +160,7 @@ def cb(
         log_file = config.logging.file if log_file_from_config else log_file
         log_level = log_level if given('log_level') else config.logging.level
         units = units if given('units') else config.cli.units
-        set_max_threads(config.concurrency.reader_threads)
-        set_change_check_interval(config.cache.file_check_seconds)
-        set_verify_recorded_hashes(config.verify_container_hashes)
-        set_compression_level(config.temp_files.compression_level)
-        set_max_memory_size(config.temp_files.max_memory_size)
+        apply_core_settings(config)
         # Log file paths from the command line are made absolute, so that dumped configurations do not resolve them
         # against the directory containing the configuration file when they are loaded.
         ctx.meta[CONFIG_KEY] = config.model_copy(update={

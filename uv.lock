@@ -7,6 +7,7 @@ members = [
     "frit-config",
     "frit-core",
     "frit-frontend-cli",
+    "frit-frontend-common",
     "frit-frontend-mcp",
     "frit-native-7z",
     "frit-native-chd",
@@ -624,6 +625,7 @@ source = { editable = "packages/frit-frontend-cli" }
 dependencies = [
     { name = "frit-config" },
     { name = "frit-core" },
+    { name = "frit-frontend-common" },
     { name = "osc7501" },
     { name = "pyyaml" },
     { name = "rich" },
@@ -644,6 +646,7 @@ requires-dist = [
     { name = "frit-config", editable = "packages/frit-config" },
     { name = "frit-core", editable = "packages/frit-core" },
     { name = "frit-core", extras = ["remote"], marker = "extra == 'remote'", editable = "packages/frit-core" },
+    { name = "frit-frontend-common", editable = "packages/frit-frontend-common" },
     { name = "mfusepy", marker = "sys_platform != 'win32' and extra == 'mount'", specifier = "~=3.1.1" },
     { name = "osc7501", specifier = "~=1.0.2" },
     { name = "pyyaml", specifier = "~=6.0.3" },
@@ -654,12 +657,28 @@ requires-dist = [
 provides-extras = ["remote", "mount"]
 
 [[package]]
+name = "frit-frontend-common"
+version = "0.0.1"
+source = { editable = "packages/frit-frontend-common" }
+dependencies = [
+    { name = "frit-config" },
+    { name = "frit-core" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "frit-config", editable = "packages/frit-config" },
+    { name = "frit-core", editable = "packages/frit-core" },
+]
+
+[[package]]
 name = "frit-frontend-mcp"
 version = "0.0.1"
 source = { editable = "packages/frit-frontend-mcp" }
 dependencies = [
     { name = "frit-config" },
     { name = "frit-core" },
+    { name = "frit-frontend-common" },
     { name = "mcp" },
     { name = "pyyaml" },
     { name = "rich-click" },
@@ -679,6 +698,7 @@ requires-dist = [
     { name = "frit-config", editable = "packages/frit-config" },
     { name = "frit-core", editable = "packages/frit-core" },
     { name = "frit-core", extras = ["remote"], marker = "extra == 'remote'", editable = "packages/frit-core" },
+    { name = "frit-frontend-common", editable = "packages/frit-frontend-common" },
     { name = "mcp", specifier = ">=1.0.0" },
     { name = "pyyaml", specifier = "~=6.0.3" },
     { name = "rich-click", specifier = "~=1.9.9" },

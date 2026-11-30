@@ -1,0 +1,99 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Tests for the worker process support shared by the frontends.'''
+
+import logging
+
+from typing import TYPE_CHECKING
+
+import pytest
+
+lazy from frit.config import Config
+lazy from frit.frontend._common import workers
+lazy from frit.frontend._common.workers import ForwardHandler, initialize_worker
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+    from multiprocessing.queues import Queue
+
+_CONFIG: dict[str, object] = {
+    'version': 0,
+    'concurrency': {'readers': 3},
+    'cache': {'file-check-interval': 25},
+    'temp-files': {'compression-level': 5, 'max-memory-size': '1MiB'},
+    'verify-container-hashes': False,
+}
+
+
+@pytest.fixture
+def settings(monkeypatch: pytest.MonkeyPatch) -> dict[str, list[object]]:
+    '''Record the values passed to the setters of the process-wide settings of `frit.core`.'''
+    recorded: dict[str, list[object]] = {}
+    for name in ('set_max_threads', 'set_change_check_interval', 'set_verify_recorded_hashes', 'set_compression_level',
+                 'set_max_memory_size'):
+        monkeypatch.setattr(workers, name, recorded.setdefault(name, []).append)
+    return recorded
+
+
+@pytest.fixture
+def root_logger() -> Iterator[logging.Logger]:
+    '''Restore the handlers and level of the root logger after the test.'''
+    root = logging.getLogger()
+    handlers = tuple(root.handlers)
+    level = root.level
+    try:
+        yield root
+    finally:
+        for handler in tuple(root.handlers):
+            root.removeHandler(handler)
+        for handler in handlers:
+            root.addHandler(handler)
+        root.setLevel(level)
+
+
+def test_apply_core_settings(settings: dict[str, list[object]]) -> None:
+    '''The options configuring `frit.core` MUST be applied to the whole process.'''
+    workers.apply_core_settings(Config.model_validate(_CONFIG))
+    assert settings == {
+        'set_max_threads': [3],
+        'set_change_check_interval': [0.025],
+        'set_verify_recorded_hashes': [False],
+        'set_compression_level': [5],
+        'set_max_memory_size': [1 << 20],
+    }
+
+
+def test_initialize_worker(monkeypatch: pytest.MonkeyPatch, settings: dict[str, list[object]], root_logger: logging.Logger) -> None:
+    '''Worker processes MUST forward log records, load the configured plugins, and apply the core settings.'''
+    import multiprocessing
+
+    from logging.handlers import QueueHandler
+
+    config = Config.model_validate(_CONFIG)
+    loaded: list[Config] = []
+    monkeypatch.setattr(workers, 'load_plugin_modules', loaded.append)
+    queue: Queue[logging.LogRecord] = multiprocessing.get_context().Queue()
+
+    try:
+        root_logger.addHandler(logging.NullHandler())
+        initialize_worker(config, queue, logging.WARNING)
+        assert [type(x) for x in root_logger.handlers] == [QueueHandler]
+        assert root_logger.level == logging.WARNING
+        logging.getLogger('frit.test').info('dropped')
+        logging.getLogger('frit.test').warning('forwarded')
+        assert queue.get(timeout=5).getMessage() == 'forwarded'
+    finally:
+        queue.close()
+        queue.join_thread()
+
+    assert loaded == [config]
+    assert settings['set_max_threads'] == [3]
+
+
+def test_forward_handler(caplog: pytest.LogCaptureFixture) -> None:
+    '''Records received from worker processes MUST be handled by the logger of the same name.'''
+    record = logging.LogRecord('frit.test.forward', logging.WARNING, __file__, 1, 'from a worker', None, None)
+    with caplog.at_level(logging.WARNING, logger='frit.test.forward'):
+        ForwardHandler().handle(record)
+    assert [(x.name, x.getMessage()) for x in caplog.records] == [('frit.test.forward', 'from a worker')]

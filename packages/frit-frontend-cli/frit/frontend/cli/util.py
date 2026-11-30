@@ -17,7 +17,7 @@ lazy import re
 lazy import sys
 
 lazy from concurrent.futures import ProcessPoolExecutor
-lazy from logging.handlers import QueueHandler, QueueListener
+lazy from logging.handlers import QueueListener
 lazy from tempfile import NamedTemporaryFile
 
 lazy import rich_click as click
@@ -30,12 +30,9 @@ lazy from rich.syntax import Syntax
 lazy from rich.text import Text
 lazy from rich.tree import Tree
 
-lazy from frit.config import Config, load_plugin_modules
-lazy from frit.core.file import set_change_check_interval
+lazy from frit.config import Config
 lazy from frit.core.file.patch import observe_patching
-lazy from frit.core.file.tempfile import set_compression_level, set_max_memory_size
-lazy from frit.core.rom.hash import set_verify_recorded_hashes
-lazy from frit.core.threads import set_max_threads
+lazy from frit.frontend._common.workers import ForwardHandler, initialize_worker
 lazy from frit.frontend.cli._progress import GroupedProgress, ReportingProgress
 lazy from frit.frontend.cli._status import get_status
 
@@ -43,7 +40,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Sequence
     from multiprocessing.queues import Queue
     from pathlib import Path
-    from typing import IO, Any, Final, Self, TextIO, TypeVar
+    from typing import IO, Any, Final, TextIO, TypeVar
 
     from rich.status import Status
 
@@ -308,35 +305,6 @@ def get_config() -> Config:
     return Config(version=0) if config is None else cast(Config, config)
 
 
-class _ForwardHandler(logging.Handler):
-    '''Handles log records received from worker processes with the logger of the same name in this process.'''
-    __slots__ = ()
-
-    def emit(self: Self, record: logging.LogRecord) -> None:
-        logging.getLogger(record.name).handle(record)
-
-
-def _initialize_worker(config: Config, log_queue: Queue[logging.LogRecord], log_level: int) -> None:
-    '''Prepare a worker process of the pool returned by get_executor().
-
-       Log records of at least `log_level` are sent to `log_queue`, so that
-       the CLI process can handle them, the plugin modules selected by the
-       configuration are loaded, and `concurrency.readers` is applied.'''
-    root = logging.getLogger()
-
-    for handler in tuple(root.handlers):
-        root.removeHandler(handler)
-
-    root.addHandler(QueueHandler(log_queue))
-    root.setLevel(log_level)
-    load_plugin_modules(config)
-    set_max_threads(config.concurrency.reader_threads)
-    set_change_check_interval(config.cache.file_check_seconds)
-    set_verify_recorded_hashes(config.verify_container_hashes)
-    set_compression_level(config.temp_files.compression_level)
-    set_max_memory_size(config.temp_files.max_memory_size)
-
-
 def _shutdown(pool: ProcessPoolExecutor, listener: QueueListener, log_queue: Queue[logging.LogRecord]) -> None:
     '''Stop a pool created by get_executor() and the forwarding of the log records of its worker processes.'''
     pool.shutdown(wait=True, cancel_futures=True)
@@ -374,14 +342,14 @@ def get_executor() -> ProcessPoolExecutor | None:
         if pool is None:
             context = multiprocessing.get_context()
             log_queue: Queue[logging.LogRecord] = context.Queue()
-            listener = QueueListener(log_queue, _ForwardHandler())
+            listener = QueueListener(log_queue, ForwardHandler())
             listener.start()
 
             try:
                 pool = ProcessPoolExecutor(
                     max_workers=workers,
                     mp_context=context,
-                    initializer=_initialize_worker,
+                    initializer=initialize_worker,
                     initargs=(config, log_queue, logging.getLogger().getEffectiveLevel()),
                 )
             except BaseException:

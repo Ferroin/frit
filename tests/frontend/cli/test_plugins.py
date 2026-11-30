@@ -15,7 +15,7 @@ lazy from click.testing import CliRunner
 from frit.core.plugin import FritPlugin
 lazy from frit.core.plugin import PLUGIN_API_VERSION
 lazy from frit.core.version import VERSION
-lazy from frit.frontend.cli.config.setup import _plugins as discovery
+lazy from frit.frontend._common import plugins as discovery
 lazy from frit.frontend.cli.core import CLI
 
 if TYPE_CHECKING:

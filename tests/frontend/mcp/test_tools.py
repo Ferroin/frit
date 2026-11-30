@@ -25,6 +25,7 @@ lazy from frit.core.file import DEFAULT_CHANGE_CHECK_INTERVAL, get_change_check_
 lazy from frit.core.formats.atari.lynx import AtariLynxHeadered
 lazy from frit.core.threads import get_max_threads, set_max_threads
 lazy from frit.core.types.format import LiteAutodetectionRegistry
+lazy from frit.frontend._common import workers as workers_module
 lazy from frit.frontend.mcp import _worker as worker_module, tools as tools_module
 lazy from frit.frontend.mcp._worker import sanitize_paths
 lazy from frit.frontend.mcp.tools import ToolState, create_tools
@@ -949,12 +950,12 @@ def test_initialize(monkeypatch: pytest.MonkeyPatch, root_logger: logging.Logger
     threads: list[int | None] = []
     intervals: list[float] = []
     monkeypatch.setattr(tools_module, 'load_plugin_modules', loaded.append)
-    monkeypatch.setattr(tools_module, 'set_max_threads', threads.append)
-    monkeypatch.setattr(tools_module, 'set_change_check_interval', intervals.append)
+    monkeypatch.setattr(workers_module, 'set_max_threads', threads.append)
+    monkeypatch.setattr(workers_module, 'set_change_check_interval', intervals.append)
     levels: list[int] = []
     sizes: list[int] = []
-    monkeypatch.setattr(tools_module, 'set_compression_level', levels.append)
-    monkeypatch.setattr(tools_module, 'set_max_memory_size', sizes.append)
+    monkeypatch.setattr(workers_module, 'set_compression_level', levels.append)
+    monkeypatch.setattr(workers_module, 'set_max_memory_size', sizes.append)
     monkeypatch.setattr(tools_module, '_WORKER_TOOLS', None)
     queue = multiprocessing.get_context().Queue()
     root_logger.addHandler(logging.NullHandler())

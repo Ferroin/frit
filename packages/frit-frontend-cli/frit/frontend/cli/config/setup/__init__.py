@@ -45,7 +45,7 @@ lazy from ._document import (
     with_value,
     without_value,
 )
-lazy from ._plugins import State, describe_module, describe_modules, module_state, plugin_errors, plugin_state
+lazy from ._plugins import State, describe_module, describe_modules, module_state, plugin_errors, plugin_options, plugin_state
 lazy from ..._status import awaiting_input
 lazy from ...util import CONFIG_FILE_KEY
 
@@ -399,7 +399,7 @@ class _Editor:
         state = self._state(module, plugin_id)
         if plugin is None:
             return f'{plugin_id} = {state}', 'Not provided by the module.'
-        return f'{plugin_id} = {state}', plugin.name + ('' if plugin.options else ' (no options)')
+        return f'{plugin_id} = {state}', plugin.name + ('' if plugin_options(plugin) else ' (no options)')
 
     def _plugin(self: Self, module: str, plugin_id: str) -> None:
         '''Show the menu of the options of the plugin `plugin_id` of `module` until the user goes back.'''
@@ -418,9 +418,9 @@ class _Editor:
         while True:
             state = plugin_state(self._doc, module, plugin_id)
             info = f'  Plugin: {self._state(module, plugin_id)}'
-            if plugin.options and state in (State.DISABLED, State.MODULE_DISABLED):
+            if plugin_options(plugin) and state in (State.DISABLED, State.MODULE_DISABLED):
                 info += '\n  Setting an option enables the plugin' + (' and its module.' if state is State.MODULE_DISABLED else '.')
-            items = [self._describe((*path, x.key), x) for x in plugin.options]
+            items = [self._describe((*path, x.key), x) for x in plugin_options(plugin)]
             choice = self._choose(title, items, commands, info)
             if self._common(choice):
                 continue
@@ -439,7 +439,7 @@ class _Editor:
                 case 'r':
                     self._apply(without_value(self._doc, path))
                 case _:
-                    option = plugin.options[int(choice) - 1]
+                    option = plugin_options(plugin)[int(choice) - 1]
                     self._edit((*path, option.key), option)
 
     def _save(self: Self) -> None:

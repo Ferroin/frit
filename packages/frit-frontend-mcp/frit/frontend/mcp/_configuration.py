@@ -4,13 +4,11 @@
 '''Configuration inspection and editing for MCP tools.'''
 
 from typing import TYPE_CHECKING
-lazy import importlib
 lazy import json
 lazy import os
 lazy import stat
 lazy import tomllib
 
-lazy from collections.abc import Mapping
 lazy from pathlib import Path
 lazy from tempfile import NamedTemporaryFile
 
@@ -20,78 +18,10 @@ lazy import yaml
 lazy from frit.config import Config, ConfigError
 lazy from frit.config.model import BASE_DIR_KEY
 lazy from frit.core.filelock import FileLock
-lazy from frit.core.plugin import PLUGIN_MANAGER, FritPluginModule, discover_plugin_modules
+lazy from frit.frontend._common.plugins import plugin_problems
 
 if TYPE_CHECKING:
     from typing import Any
-
-
-def _module(name: str) -> FritPluginModule:
-    module = importlib.import_module(name)
-    if not isinstance(module, FritPluginModule) or not isinstance(module.FRIT_PLUGINS, Mapping):
-        raise ConfigError(f'{name} is not a FRIT plugin module')
-    return module
-
-
-def plugin_report(config: Config) -> dict[str, Any]:
-    '''Describe installed and configured plugin modules without reporting option values.'''
-    report: dict[str, Any] = {}
-    for name in dict.fromkeys((*PLUGIN_MANAGER.default_modules, *discover_plugin_modules(), *config.plugins)):
-        settings = config.plugins.get(name, True)
-        enabled = settings is not False and settings is not None
-        entry: dict[str, Any] = {'status': 'enabled' if enabled else 'disabled'}
-        report[name] = entry
-        try:
-            module = _module(name)
-        except Exception as error:  # noqa: BLE001
-            entry['error'] = str(error)
-            continue
-        plugins = {}
-        for identifier, plugin in module.FRIT_PLUGINS.items():
-            options = settings.get(identifier, True) if isinstance(settings, Mapping) else settings
-            meta = getattr(plugin, 'META', None)
-            plugins[identifier] = {
-                'name': getattr(meta, 'name', identifier),
-                'status': 'disabled' if not enabled or options is False or options is None else 'enabled',
-                'config_requirements': {
-                    key: {'status': 'specified' if isinstance(options, Mapping) and key in options else 'unspecified',
-                          'description': description}
-                    for key, description in getattr(meta, 'config_requirements', {}).items()
-                },
-            }
-        entry.update(name=module.FRIT_PLUGIN_MODULE_NAME, version=module.FRIT_PLUGIN_VERSION, plugins=plugins)
-    return report
-
-
-def plugin_problems(config: Config) -> tuple[list[str], list[str]]:
-    '''Check configured plugin options without loading the plugins into the manager.'''
-    errors = []
-    warnings = []
-    for name, settings in config.plugins.items():
-        if settings is False or settings is None:
-            continue
-        try:
-            plugins = _module(name).FRIT_PLUGINS
-        except Exception as error:  # noqa: BLE001
-            errors.append(f'plugins.{name}: {error}')
-            continue
-        if not isinstance(settings, Mapping):
-            continue
-        for identifier, options in settings.items():
-            if identifier not in plugins:
-                warnings.append(f'plugins.{name}.{identifier}: the module does not provide this plugin')
-                continue
-            if not isinstance(options, Mapping) or not options:
-                continue
-            settings_type = getattr(getattr(plugins[identifier], 'META', None), 'config', None)
-            if settings_type is None:
-                errors.append(f'plugins.{name}.{identifier}: the plugin does not accept options')
-                continue
-            try:
-                settings_type(**options)
-            except Exception:  # noqa: BLE001
-                errors.append(f'plugins.{name}.{identifier}: invalid plugin options')
-    return errors, warnings
 
 
 def serialize_config(config: dict[str, Any], format: str) -> str:

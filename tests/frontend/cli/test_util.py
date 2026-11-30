@@ -26,13 +26,13 @@ lazy from rich.progress import MofNCompleteColumn
 
 from frit.core.threads import get_max_threads, reserve_threads
 from frit.core.types.format import FormatBase, FormatMatch, LiteAutodetectionRegistry, _FormatMeta
+from frit.frontend._common.workers import initialize_worker
 from frit.frontend.cli.util import (
     CONFIG_KEY,
     EXECUTOR_KEY,
     OUTPUT_FORMAT_KEY,
     OutputFormat,
     _format_size,
-    _initialize_worker,
     autopatch_option,
     emit_output,
     exclude_formats_option,
@@ -49,7 +49,6 @@ lazy import frit.frontend.cli.util
 lazy from frit.config import Config
 
 if TYPE_CHECKING:
-    from multiprocessing.queues import Queue
     from typing import Any, Final, Self
 
     from frit.config import SizeUnit
@@ -517,7 +516,7 @@ def test_get_executor(monkeypatch: pytest.MonkeyPatch) -> None:
         assert shutdowns == []
 
     assert [x['max_workers'] for x in created] == [3]
-    assert created[0]['initializer'] is _initialize_worker
+    assert created[0]['initializer'] is initialize_worker
     assert shutdowns == [(True, True)]
 
 
@@ -543,59 +542,6 @@ def test_get_executor_failure(monkeypatch: pytest.MonkeyPatch) -> None:
 
     assert stopped == [True]
     assert EXECUTOR_KEY not in ctx.meta
-
-
-def test_initialize_worker(monkeypatch: pytest.MonkeyPatch) -> None:
-    '''Worker processes MUST forward log records, load the configured plugins, and apply `concurrency.readers`.'''
-    import multiprocessing
-
-    from logging.handlers import QueueHandler
-
-    config = Config.model_validate({
-        'version': 0,
-        'concurrency': {'readers': 3},
-        'cache': {'file-check-interval': 25},
-        'temp-files': {'compression-level': 5, 'max-memory-size': '1MiB'},
-    })
-    loaded: list[Config] = []
-    threads: list[int | None] = []
-    intervals: list[float] = []
-    monkeypatch.setattr(frit.frontend.cli.util, 'load_plugin_modules', loaded.append)
-    monkeypatch.setattr(frit.frontend.cli.util, 'set_max_threads', threads.append)
-    monkeypatch.setattr(frit.frontend.cli.util, 'set_change_check_interval', intervals.append)
-    levels: list[int] = []
-    sizes: list[int] = []
-    monkeypatch.setattr(frit.frontend.cli.util, 'set_compression_level', levels.append)
-    monkeypatch.setattr(frit.frontend.cli.util, 'set_max_memory_size', sizes.append)
-    root = logging.getLogger()
-    handlers = tuple(root.handlers)
-    level = root.level
-    queue: Queue[logging.LogRecord] = multiprocessing.get_context().Queue()
-
-    try:
-        root.addHandler(logging.NullHandler())
-        _initialize_worker(config, queue, logging.WARNING)
-        assert [type(x) for x in root.handlers] == [QueueHandler]
-        assert root.level == logging.WARNING
-        logging.getLogger('frit.test').info('dropped')
-        logging.getLogger('frit.test').warning('forwarded')
-        assert queue.get(timeout=5).getMessage() == 'forwarded'
-    finally:
-        for handler in tuple(root.handlers):
-            root.removeHandler(handler)
-
-        for handler in handlers:
-            root.addHandler(handler)
-
-        root.setLevel(level)
-        queue.close()
-        queue.join_thread()
-
-    assert loaded == [config]
-    assert threads == [3]
-    assert intervals == [0.025]
-    assert levels == [5]
-    assert sizes == [1 << 20]
 
 
 def test_make_progress_times() -> None:
