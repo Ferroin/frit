@@ -49,6 +49,17 @@ of the packages other than `frit.core.formats` are symbolic links to `packages/f
 - A change to a format's priority that changes which formats autodetection reports for some file, including making
   formats that used to tie no longer tie, MUST be confirmed with the user before it is made.
 
+## RetroAchievements and libretro Hashes
+
+- Every ROM format whose metadata defines a RetroAchievements hash (`ra_hash`) other than `RANotSupported` or
+  `RARequiresEncryptionKey` MUST have a test in the test suite that confirms that the value it computes for that format
+  matches the hash RetroAchievements computes for the same data with `rc_hash` from rcheevos.
+- Every ROM format whose metadata defines a libretro CRC (`lr_crc`) MUST have a test in the test suite that confirms that
+  the value it computes for that format matches the CRC or serial the RetroArch database scanner computes for the same
+  data.
+- These tests MUST exercise each format individually, even when it shares its hash class with other formats, and their
+  expected values MUST be derived from the behavior of rcheevos or RetroArch respectively, not from the output of frit.
+
 ## Documentation
 
 - `doc/formats/` MUST be kept in sync with the non-compound formats implemented in `frit.core`, including `frit.core.dat`.
