@@ -462,7 +462,7 @@ class Atari7800Headered(
         minimum=(4 * 1024) + 128,
         maximum=(1024 * 1024) + 128,
     ),
-    ra_hash=RAFullMD5,
+    ra_hash=A78RAHash,
     lr_crc=LibRetroCRC,
 ):
     '''Class for Atari 7800 format ROMs with A78 Headers.
