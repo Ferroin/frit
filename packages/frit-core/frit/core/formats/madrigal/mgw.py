@@ -8,8 +8,6 @@ import re
 from typing import TYPE_CHECKING, cast
 lazy import bz2
 
-lazy from io import BytesIO
-
 from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
@@ -29,59 +27,92 @@ if TYPE_CHECKING:
 
 _BLOCK: Final = 512
 _LIMIT: Final = 64 * 1024 * 1024
+# Allow enough input for a full 900 KiB bzip2 block, including its overhead.
+_PROBE_INPUT: Final = 1024 * 1024
+_PROBE_OUTPUT: Final = 64 * 1024
+_BZIP2_MAGIC: Final = re.compile(rb'BZh[1-9]')
 _END: Final = b'\0' * _BLOCK
 _NAME: Final = re.compile(rb'[ -~]{1,100}')
 _OCTAL: Final = re.compile(rb'[0-7]{1,12}')
 
 
-def _tar_directory(file: ROBinary, size: int) -> list[str] | None:
-    '''Read the GW core's TAR v7 records, which may have zeroed checksums.'''
-    if size % _BLOCK:
+def _tar_entry(block: bytes) -> tuple[bytes, int] | None:
+    if len(block) != _BLOCK:
         return None
+    name = block[:100].split(b'\0', 1)[0]
+    length = block[0x7c:0x88].split(b'\0', 1)[0].strip()
+    if not _NAME.fullmatch(name) or not _OCTAL.fullmatch(length):
+        return None
+    return name, int(length, 8)
 
+
+def _next_header(offset: int, member_size: int) -> int:
+    return offset + _BLOCK + ((member_size + _BLOCK - 1) // _BLOCK) * _BLOCK
+
+
+def _valid_trailer(file: ROBinary, remaining: int) -> bool:
+    end = file.read(_BLOCK)
+    if end != _END:
+        return False
+
+    length = _BLOCK
+    while data := file.read(min(8192, remaining - length + 1)):
+        length += len(data)
+        if length > remaining or data.strip(b'\0'):
+            return False
+    return length <= remaining and length % _BLOCK == 0
+
+
+def _tar_directory(file: ROBinary, limit: int, *, compressed: bool = False) -> list[str] | None:
+    '''Read GW TAR v7 records, which may have zeroed checksums.'''
     offset = 0
     names: list[str] = []
     main_script = False
-    while offset + _BLOCK <= size:
-        file.seek(offset)
+    while offset + _BLOCK <= limit:
         block = file.read(_BLOCK)
         if block == _END:
-            if offset + 2 * _BLOCK > size or file.read(size - offset - _BLOCK).strip(b'\0'):
-                return None
-            return names if main_script else None
+            return names if main_script and _valid_trailer(file, limit - offset - _BLOCK) else None
 
-        name = block[:100].split(b'\0', 1)[0]
-        length = block[0x7c:0x88].split(b'\0', 1)[0].strip()
-        if not _NAME.fullmatch(name) or not _OCTAL.fullmatch(length):
+        entry = _tar_entry(block)
+        if entry is None:
             return None
 
-        member_size = int(length, 8)
+        name, member_size = entry
         main_script |= name == b'main.bs' and member_size > 0
         names.append(name.decode('ascii'))
-        offset += _BLOCK + ((member_size + _BLOCK - 1) // _BLOCK) * _BLOCK
+        next_header = _next_header(offset, member_size)
+        if next_header + 2 * _BLOCK > limit:
+            return None
+
+        if compressed:
+            remaining = next_header - offset - _BLOCK
+            while remaining:
+                data = file.read(min(8192, remaining))
+                if not data:
+                    return None
+                remaining -= len(data)
+        else:
+            file.seek(next_header)
+        offset = next_header
 
     return None
 
 
 def _members(header: BaseHeader, file: ROBinary) -> list[str] | None:
+    prefix = cast(bytes, header.fields['Prefix'])
     with stream_lock(file):
         size = file_size(file)
         if size > _LIMIT:
             return None
-        if not cast(bytes, header.fields['Prefix']).startswith(b'BZh'):
-            return _tar_directory(file, size)
-
         file.seek(0)
+        if not _BZIP2_MAGIC.fullmatch(prefix):
+            return _tar_directory(file, size) if size % _BLOCK == 0 else None
+
         try:
             with bz2.BZ2File(cast('BinaryIO', file)) as compressed:
-                data = compressed.read(_LIMIT + 1)
+                return _tar_directory(cast('ROBinary', compressed), _LIMIT, compressed=True)
         except (OSError, EOFError):
             return None
-
-    if len(data) > _LIMIT:
-        return None
-
-    return _tar_directory(BytesIO(data), len(data))
 
 
 def _valid_members(members: list[str] | None) -> ValidationStatus:
@@ -116,6 +147,37 @@ class MGW(
 ):
     '''A GW simulator bundle with a main.bs entry point.'''
     __slots__ = ()
+
+    @classmethod
+    def _probe_structure(cls: type[FlatROM], file: ROBinary, size: int) -> bool:
+        prefix = file.read(4)
+        if not _BZIP2_MAGIC.fullmatch(prefix):
+            if size < 4 * _BLOCK or size % _BLOCK:
+                return False
+            entry = _tar_entry(prefix + file.read(_BLOCK - len(prefix)))
+            return entry is not None and _next_header(0, entry[1]) <= size - 2 * _BLOCK
+
+        decoder = bz2.BZ2Decompressor()
+        remaining = _PROBE_INPUT - len(prefix)
+        data = bytearray()
+        chunk = prefix
+        try:
+            while chunk:
+                data.extend(decoder.decompress(chunk, max_length=_PROBE_OUTPUT - len(data)))
+                if decoder.eof or len(data) == _PROBE_OUTPUT:
+                    break
+                chunk = file.read(min(8192, remaining))
+                remaining -= len(chunk)
+        except OSError:
+            return False
+
+        offset = 0
+        while entry := _tar_entry(bytes(data[offset:offset + _BLOCK])):
+            name, member_size = entry
+            offset = _next_header(offset, member_size)
+            if name == b'main.bs' and member_size > 0:
+                return True
+        return False
 
 
 FORMATS: Final = (MGW,)

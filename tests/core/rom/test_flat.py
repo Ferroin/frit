@@ -14,10 +14,13 @@ lazy from zipfile import ZipFile
 
 import pytest
 
+from frit.core.file import SharedFileView, open_file
+from frit.core.formats.doom.doom import BEX, DeHackEd
+from frit.core.formats.j2me.midp import JAD
+from frit.core.formats.lowresnx.lowresnx import LowResNX
 from frit.core.formats.nintendo.gameboy import GameBoyColor
 from frit.core.formats.sega.sms import SMSModern
 from frit.core.types.format import FormatMatch
-lazy from frit.core.file import open_file
 lazy from frit.core.file.container.gzip import GZip
 lazy from frit.core.file.patch.ips import IPSPatch
 lazy from frit.core.formats.atari.a2600 import Atari2600
@@ -266,3 +269,27 @@ def test_zip_member_recorded_crc(tmp_path: Path) -> None:
     patched = Atari2600(member, patches=(patch,))
     assert patched._whole_storage_digests == {}
     assert patched.hashes.container == {'game.a26:crc32': ContainerHash(type='crc32', value=crc, valid=True)}
+
+
+@pytest.mark.parametrize('ignore_extensions', (False, True))
+def test_text_probes_bound_reads_and_restore_cursor(
+    ignore_extensions: bool, monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+) -> None:
+    path = tmp_path / 'ordinary.txt'
+    path.write_bytes(b'Generic-Attribute: ordinary text\n' * 8192)
+    read = SharedFileView.read
+    bytes_read = 0
+
+    def count_read(view: SharedFileView, size: int = -1) -> bytes:
+        nonlocal bytes_read
+        data = read(view, size)
+        bytes_read += len(data)
+        return data
+
+    with open_file(path) as info:
+        monkeypatch.setattr(SharedFileView, 'read', count_read)
+        info.file.seek(23)
+        for fmt in (BEX, DeHackEd, JAD, LowResNX):
+            assert fmt.file_match(info, ignore_extensions=ignore_extensions) == FormatMatch.NO_MATCH
+            assert info.file.tell() == 23
+        assert bytes_read <= 52 * 1024

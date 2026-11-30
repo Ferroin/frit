@@ -6,10 +6,11 @@ These formats are provided by the built-in `frit.core.formats` [plugin module](.
 
 ### Java ME application descriptor in JAD format
 
-- **Detect Support**: Yes
+- **Detect Support**: Conditional
 - **Read Support**: Yes
 - **Write Support**: No
 - **Filesystem Access**: Not Applicable
+- **Conditions**: Descriptors with late JAR attributes require the `.jad` extension.
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Required MIDlet attributes
 - **File Extensions**: `.jad`
@@ -17,7 +18,8 @@ These formats are provided by the built-in `frit.core.formats` [plugin module](.
 - **Converts From**: None
 
 The parser reports the suite name, version, vendor, optional runtime and MIDlet declarations, and the URL and size
-of the associated JAR. Descriptors must be no more than 1 MiB. The URL is reported as stored.
+of the associated JAR. Without the `.jad` suffix, a JAR URL or size attribute must appear within the first 16 KiB.
+Descriptors must be no more than 1 MiB. The URL is reported as stored.
 
 ### Java ME application archive in JAR format
 

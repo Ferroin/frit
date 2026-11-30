@@ -9,10 +9,12 @@
 
 from typing import TYPE_CHECKING
 lazy from bz2 import compress
+lazy from hashlib import shake_256
 lazy from io import BytesIO
 
 import pytest
 
+from frit.core.file import SharedFileView, open_file
 from frit.core.formats.madrigal.mgw import MGW, MGWHeader
 from frit.core.types.format import FormatMatch
 lazy import frit.core.formats.madrigal.mgw as mgw
@@ -42,6 +44,10 @@ def test_mgw(compressed: bool, tmp_path: Path) -> None:
     rom = MGW(path)
     assert rom.headers[MGWHeader.META.name]['Members'].value == ['main.bs', 'image.rle']
     assert rom['data'].read() == data
+
+    renamed = tmp_path / 'game.dat'
+    renamed.write_bytes(data)
+    assert MGW.file_match(renamed) == FormatMatch.STRUCTURE_MATCH
 
 
 @pytest.mark.parametrize('failure', ('missing', 'empty', 'length', 'name', 'too-short', 'alignment', 'trailer', 'bz2'))
@@ -77,3 +83,21 @@ def test_mgw_size_limit(compressed: bool, monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setattr(mgw, '_LIMIT', 1024)
     with pytest.raises(BadHeader):
         MGWHeader(BytesIO(data))
+
+
+def test_unrelated_bzip2_probe_bounds_input(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    path = tmp_path / 'unrelated.dat'
+    path.write_bytes(compress(shake_256(b'MGW probe').digest(2 * 1024 * 1024)))
+    read = SharedFileView.read
+    bytes_read = 0
+
+    def count_read(view: SharedFileView, size: int = -1) -> bytes:
+        nonlocal bytes_read
+        data = read(view, size)
+        bytes_read += len(data)
+        return data
+
+    with open_file(path) as info:
+        monkeypatch.setattr(SharedFileView, 'read', count_read)
+        assert MGW.file_match(info) == FormatMatch.NO_MATCH
+        assert 0 < bytes_read <= 1024 * 1024

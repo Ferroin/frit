@@ -27,13 +27,28 @@ if TYPE_CHECKING:
     from ...rom.header.core import BaseHeader, VariableHeader
     from ...types.file import ROBinary
 
+_PROBE_SIZE: Final = 16 * 1024
 _TEXT_LIMIT: Final = 1024 * 1024
 _ROM_LIMIT: Final = 32 * 1024
 _ENTRY: Final = re.compile(rb'#([0-9]{1,2}):(.*)')
 _HEX: Final = re.compile(rb'[0-9a-fA-F]*')
 _TAG: Final = re.compile(rb"'[ \t]*(TITLE|AUTHOR)[ \t]*:[ \t]*(.*)", re.IGNORECASE)
+# Detect complete command forms. In particular, a keyword followed by a
+# colon or arbitrary prose is not enough evidence to identify renamed files.
+_PAIR: Final = rb'-?\d+[ \t]*,[ \t]*-?\d+'
+_NEXT_NUMBER: Final = rb'[ \t]*,[ \t]*-?\d+'
 _NX_STATEMENT: Final = re.compile(
-    rb'(?:WAIT[ \t]+VBL|ON[ \t]+(?:VBL|RASTER)|BG[ \t]+(?:COPY|SCROLL)|GAMEPAD|TOUCHSCREEN|SPRITE|CELL(?:\.A|\.C)?)(?:[ \t:]|$)',
+    rb'(?:WAIT[ \t]+VBL|ON[ \t]+(?:VBL|RASTER)[ \t]+(?:GOSUB|CALL)[ \t]+[A-Z0-9_]+'
+    rb'|GAMEPAD[ \t]+[12]|TOUCHSCREEN|SPRITE[ \t]+VIEW[ \t]+(?:ON|OFF)'
+    rb'|(?:SPRITE|CELL)[ \t]+' + _PAIR + rb'(?:' + _NEXT_NUMBER + rb'){1,3}'
+    rb'|CELL(?:\.A|\.C|[ \t]+SIZE)[ \t]+' + _PAIR +
+    rb'|BG[ \t]+COPY[ \t]+' + _PAIR + _NEXT_NUMBER + _NEXT_NUMBER + rb'[ \t]+TO[ \t]+' + _PAIR +
+    rb'|BG[ \t]+SCROLL[ \t]+' + _PAIR + rb'[ \t]+TO[ \t]+' + _PAIR + rb'[ \t]+STEP[ \t]+' + _PAIR +
+    rb')(?:[ \t]*\'.*)?',
+    re.IGNORECASE,
+)
+_NX_COMMAND: Final = re.compile(
+    rb'(?:ON[ \t]+(?:VBL|RASTER)|GAMEPAD|TOUCHSCREEN|SPRITE|CELL(?:\.A|\.C)?)(?:[ \t]|$)',
     re.IGNORECASE,
 )
 _BASIC_STATEMENT: Final = re.compile(
@@ -52,7 +67,7 @@ class _Program:
     strong_match: bool
 
 
-def _read_program(data: bytes) -> _Program:
+def _read_program(data: bytes, *, partial: bool = False) -> _Program:
     if len(data) > _TEXT_LIMIT or re.search(rb'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]', data):
         raise BadHeader('LowRes NX files must be text and fit the size limit')
 
@@ -78,13 +93,13 @@ def _read_program(data: bytes) -> _Program:
             tags.setdefault(tag[1].upper(), tag[2].strip().decode('utf-8', errors='replace'))
         else:
             statement = line.strip()
-            strong |= bool(_NX_STATEMENT.match(statement))
-            basic |= bool(_BASIC_STATEMENT.match(statement))
+            strong |= bool(_NX_STATEMENT.fullmatch(statement))
+            basic |= bool(_BASIC_STATEMENT.match(statement) or _NX_COMMAND.match(statement))
 
-    if any(length % 2 for length in entries.values()) or sum(entries.values()) > _ROM_LIMIT * 2:
+    if any(length % 2 for entry, length in entries.items() if not partial or entry != current) or sum(entries.values()) > _ROM_LIMIT * 2:
         raise BadHeader('Incomplete or oversized LowRes NX ROM data')
-    strong |= bool(entries)
-    if not basic and not strong:
+    strong |= any(length >= 2 for length in entries.values())
+    if not basic and not strong and not entries:
         raise BadHeader('No recognizable LowRes NX program or ROM entries')
     return _Program(title=tags.get(b'TITLE'), author=tags.get(b'AUTHOR'), entries=tuple(entries), strong_match=strong)
 
@@ -139,6 +154,17 @@ class LowResNX(
 ):
     '''LowRes NX source text with optional inline cartridge data.'''
     __slots__ = ()
+
+    @classmethod
+    def _probe_structure(cls: type[FlatROM], file: ROBinary, size: int) -> bool:
+        data = file.read(_PROBE_SIZE)
+        partial = len(data) < size
+        if partial:
+            data = data.rpartition(b'\n')[0]
+        try:
+            return _read_program(data, partial=partial).strong_match
+        except BadHeader:
+            return False
 
     @classmethod
     def _extra_match_checks(

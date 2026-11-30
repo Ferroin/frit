@@ -152,6 +152,8 @@ class PK3Header(
     __slots__ = ()
 
 
+_PATCH_SIGNATURE_SIZE: Final = 4096
+_PATCH_PROBE_SIZE: Final = 16 * 1024
 _PATCH_SIZE: Final = 1024 * 1024
 _PATCH_SIGNATURE: Final = re.compile(rb'Patch File for DeHackEd v(\d+(?:\.\d+)+)', re.IGNORECASE)
 _CLASSIC_SECTION: Final = re.compile(
@@ -163,22 +165,34 @@ _EXTENDED_SECTION: Final = re.compile(rb'\[(STRINGS|PARS|CODEPTR|HELPER|SPRITES|
 _INCLUDE: Final = re.compile(rb'INCLUDE\s+\S.*', re.IGNORECASE)
 
 
+# Use recognizable patch records as evidence when there is no signature or
+# usable extension. In particular, arbitrary INI keys are not BEX evidence.
+_BEX_RECORDS: Final = {
+    b'[STRINGS]': re.compile(
+        rb'(?:[PT]?HUSTR_[A-Z0-9_]+|GOT[A-Z0-9]+|PD_[A-Z0-9_]+|[ECTP]\d+TEXT|QUITMSG)'
+        rb'[ \t]*=[ \t]*\S.*', re.IGNORECASE,
+    ),
+    b'[CODEPTR]': re.compile(rb'FRAME[ \t]+\d+[ \t]*=[ \t]*[A-Z_][A-Z0-9_]*', re.IGNORECASE),
+    b'[HELPER]': re.compile(rb'TYPE[ \t]*=[ \t]*\d+', re.IGNORECASE),
+    b'[PARS]': re.compile(rb'PAR[ \t]+\d+[ \t]+\d+(?:[ \t]+\d+)?', re.IGNORECASE),
+}
+
+
+def _patch_signature(first_line: bytes) -> re.Match[bytes] | None:
+    return _PATCH_SIGNATURE.fullmatch(first_line.removeprefix(b'\xef\xbb\xbf').strip())
+
+
 def _patch_version(_header: BaseHeader, file: ROBinary) -> str | None:
     with stream_lock(file):
         file.seek(0)
-        first_line = file.read(4096).partition(b'\n')[0]
+        first_line = file.read(_PATCH_SIGNATURE_SIZE).partition(b'\n')[0]
 
-    if signature := _PATCH_SIGNATURE.fullmatch(first_line.removeprefix(b'\xef\xbb\xbf').strip()):
-        return signature[1].decode('ascii')
-    return None
+    signature = _patch_signature(first_line)
+    return signature[1].decode('ascii') if signature else None
 
 
-def _patch_sections(_header: BaseHeader, file: ROBinary) -> list[str]:
-    '''Read recognized section names, skipping DeHackEd text records and BEX continuation lines.'''
-    with stream_lock(file):
-        file.seek(0)
-        data = file.read(_PATCH_SIZE + 1)
-
+def _scan_patch(data: bytes, *, partial: bool = False) -> tuple[list[str], bool]:
+    '''Index sections and find distinctive BEX records outside of text payloads.'''
     if len(data) > _PATCH_SIZE or b'\0' in data:
         raise BadHeader('Patch is not text or exceeds the size limit')
 
@@ -186,7 +200,8 @@ def _patch_sections(_header: BaseHeader, file: ROBinary) -> list[str]:
     sections = []
     pos = 0
     continuation = False
-    in_strings = False
+    extended = b''
+    distinctive = False
 
     while pos < len(data):
         end = data.find(b'\n', pos)
@@ -198,22 +213,35 @@ def _patch_sections(_header: BaseHeader, file: ROBinary) -> list[str]:
             continuation = line.endswith(b'\\')
         elif section := _EXTENDED_SECTION.fullmatch(line):
             sections.append(section[0].decode('ascii').upper())
-            in_strings = section[1].upper() == b'STRINGS'
+            extended = section[0].upper()
         elif section := _CLASSIC_SECTION.fullmatch(line):
             sections.append(section[1].decode('ascii').title())
-            in_strings = False
+            extended = b''
         elif section := _TEXT_SECTION.fullmatch(line):
             sections.append('Text')
-            in_strings = False
+            extended = b''
             pos += int(section[1]) + int(section[2])
             if pos > len(data):
+                if partial:
+                    break
                 raise BadHeader('Truncated DeHackEd text replacement')
         elif _INCLUDE.fullmatch(line):
             sections.append('INCLUDE')
-        elif in_strings and b'=' in line and not line.startswith(b'#'):
-            continuation = line.endswith(b'\\')
+        elif line.startswith(b'[') and line.endswith(b']'):
+            extended = b''
+        elif extended:
+            record = _BEX_RECORDS.get(extended)
+            distinctive |= record is not None and record.fullmatch(line.rstrip(b'\\').rstrip()) is not None
+            if extended == b'[STRINGS]' and b'=' in line and not line.startswith(b'#'):
+                continuation = line.endswith(b'\\')
 
-    return sections
+    return sections, distinctive
+
+
+def _patch_sections(_header: BaseHeader, file: ROBinary) -> list[str]:
+    with stream_lock(file):
+        file.seek(0)
+        return _scan_patch(file.read(_PATCH_SIZE + 1))[0]
 
 
 def _uses_bex(sections: Sequence[object]) -> bool:
@@ -263,6 +291,19 @@ class BEX(
     __slots__ = ()
 
     @classmethod
+    def _probe_structure(cls: type[FlatROM], file: ROBinary, size: int) -> bool:
+        data = file.read(_PATCH_PROBE_SIZE)
+        if _patch_signature(data[:_PATCH_SIGNATURE_SIZE].partition(b'\n')[0]):
+            return True
+        partial = len(data) < size
+        if partial:
+            data = data.rpartition(b'\n')[0]
+        try:
+            return _scan_patch(data, partial=partial)[1]
+        except BadHeader:
+            return False
+
+    @classmethod
     def _extra_match_checks(
         cls: type[FlatROM],
         headers: Mapping[str, FixedHeader | VariableHeader],
@@ -288,6 +329,10 @@ class DeHackEd(
 ):
     '''A classic text-format DeHackEd patch.'''
     __slots__ = ()
+
+    @classmethod
+    def _probe_structure(cls: type[FlatROM], file: ROBinary, size: int) -> bool:
+        return _patch_signature(file.read(_PATCH_SIGNATURE_SIZE).partition(b'\n')[0]) is not None
 
     @classmethod
     def _extra_match_checks(

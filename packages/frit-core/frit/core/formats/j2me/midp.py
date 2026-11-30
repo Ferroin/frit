@@ -26,6 +26,8 @@ if TYPE_CHECKING:
     from ...rom.header.core import BaseHeader
     from ...types.file import ROBinary
 
+_PROBE_SIZE: Final = 16 * 1024
+_JAD_ATTRIBUTE: Final = re.compile(rb'(?:^|[\r\n])MIDlet-Jar-(?:URL|Size):')
 _TEXT_LIMIT: Final = 1024 * 1024
 _SUITE: Final = ('MIDlet-Name', 'MIDlet-Version', 'MIDlet-Vendor')
 _RUNTIME: Final = ('MicroEdition-Profile', 'MicroEdition-Configuration')
@@ -160,6 +162,10 @@ class JAD(
 ):
     '''A standalone application descriptor for a MIDlet suite.'''
     __slots__ = ()
+
+    @classmethod
+    def _probe_structure(cls: type[FlatROM], file: ROBinary, size: int) -> bool:
+        return _JAD_ATTRIBUTE.search(file.read(_PROBE_SIZE).removeprefix(b'\xef\xbb\xbf')) is not None
 
 
 class JAR(

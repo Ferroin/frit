@@ -6,10 +6,11 @@ These formats are provided by the built-in `frit.core.formats` [plugin module](.
 
 ### Boom Extended DeHackEd patch
 
-- **Detect Support**: Yes
+- **Detect Support**: Conditional
 - **Read Support**: Yes
 - **Write Support**: No
 - **Filesystem Access**: Not Applicable
+- **Conditions**: Some headerless patches require the `.bex` extension.
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Text structure and filename
 - **File Extensions**: `.bex`
@@ -18,7 +19,8 @@ These formats are provided by the built-in `frit.core.formats` [plugin module](.
 
 Detection recognizes Boom extensions such as `[STRINGS]`, `[PARS]`, `[CODEPTR]`, and `INCLUDE`, and accepts classic
 DeHackEd syntax with the `.bex` extension. The parser reports the DeHackEd version if present and the recognized
-sections in file order. Files must be no more than 1 MiB. Include targets remain unopened.
+sections in file order. Without the `.bex` suffix or a DeHackEd signature, autodetection requires a distinctive BEX
+record within the first 16 KiB. Files must be no more than 1 MiB. Include targets remain unopened.
 
 ### DeHackEd patch
 

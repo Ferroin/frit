@@ -538,7 +538,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Arduboy FX program in Intel HEX format](./rom/arduboy.md#arduboy-fx-program-in-intel-hex-format) | ✅ | ✅ | ❌ | — | ✅ |
 | [Arduboy game package](./rom/arduboy.md#arduboy-game-package) | ✅ | ✅ | ❌ | — | ❌ |
 | [Arduboy program in Intel HEX format](./rom/arduboy.md#arduboy-program-in-intel-hex-format) | ✅ | ✅ | ❌ | — | ✅ |
-| [Boom Extended DeHackEd patch](./rom/doom.md#boom-extended-dehacked-patch) | ✅ | ✅ | ❌ | — | ✅ |
+| [Boom Extended DeHackEd patch](./rom/doom.md#boom-extended-dehacked-patch) | ⚠️ | ✅ | ❌ | — | ✅ |
 | [ChaiLove game package](./rom/chailove.md#chailove-game-package) | ✅ | ✅ | ❌ | — | ✅ |
 | [CHIP-8 / S-CHIP / XO-CHIP bytecode program](./rom/chip8.md#chip-8--s-chip--xo-chip-bytecode-program) | ✅ | ✅ | ❌ | — | ✅ |
 | [Commodore Amiga WHDLoad package in LHA format](./UNSUPPORTED.md#commodore-amiga-whdload-package-in-lha-format) | ❌ | ❌ | ❌ | — | — |
@@ -548,10 +548,10 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [DOSBox Pure configuration overlay in DOSC format](./UNSUPPORTED.md#dosbox-pure-configuration-overlay-in-dosc-format) | ❌ | ❌ | ❌ | — | — |
 | [DOSBox Pure game package in DOSZ format](./UNSUPPORTED.md#dosbox-pure-game-package-in-dosz-format) | ❌ | ❌ | ❌ | — | — |
 | [GamePark GP32 executable in FXE format](./UNSUPPORTED.md#gamepark-gp32-executable-in-fxe-format) | ❌ | ❌ | ❌ | — | — |
-| [Handheld electronic game simulator bundle in MGW format](./rom/madrigal.md#handheld-electronic-game-simulator-bundle-in-mgw-format) | ✅ | ✅ | ❌ | — | ✅ |
+| [Handheld electronic game simulator bundle in MGW format](./rom/madrigal.md#handheld-electronic-game-simulator-bundle-in-mgw-format) | ⚠️ | ✅ | ❌ | — | ✅ |
 | [Java ME application archive in JAR format](./rom/j2me.md#java-me-application-archive-in-jar-format) | ✅ | ✅ | ❌ | — | ✅ |
-| [Java ME application descriptor in JAD format](./rom/j2me.md#java-me-application-descriptor-in-jad-format) | ✅ | ✅ | ❌ | — | ✅ |
-| [LowRes NX program](./rom/lowresnx.md#lowres-nx-program) | ✅ | ✅ | ❌ | — | ✅ |
+| [Java ME application descriptor in JAD format](./rom/j2me.md#java-me-application-descriptor-in-jad-format) | ⚠️ | ✅ | ❌ | — | ✅ |
+| [LowRes NX program](./rom/lowresnx.md#lowres-nx-program) | ⚠️ | ✅ | ❌ | — | ✅ |
 | [Lutro game package](./rom/lutro.md#lutro-game-package) | ✅ | ✅ | ❌ | — | ✅ |
 | [MS-DOS batch script](./UNSUPPORTED.md#ms-dos-batch-script) | ❌ | ❌ | ❌ | — | — |
 | [MS-DOS executable in MZ format](./UNSUPPORTED.md#ms-dos-executable-in-mz-format) | ❌ | ❌ | ❌ | — | — |

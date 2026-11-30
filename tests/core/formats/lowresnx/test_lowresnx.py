@@ -35,6 +35,10 @@ def test_lowres_nx_metadata(tmp_path: Path) -> None:
 @pytest.mark.parametrize(('data', 'suffix', 'result'), (
     (b'PRINT 42\n', '.nx', FormatMatch.FULL_MATCH),
     (b'PRINT 42\n', '.bas', FormatMatch.NO_MATCH),
+    (b'GAMEPAD: enabled\nSPRITE: icon\nCELL: value\nTOUCHSCREEN: disabled\n', '.yaml', FormatMatch.NO_MATCH),
+    (b'SPRITE config\nCELL display\n', '.txt', FormatMatch.NO_MATCH),
+    (b'#0:Empty\n', '.dat', FormatMatch.NO_MATCH),
+    (b'BG SCROLL 0,0 TO 19,15 STEP -1,0\n', '.bas', FormatMatch.STRUCTURE_MATCH),
     (b'GAMEPAD 1\n', '.bas', FormatMatch.STRUCTURE_MATCH),
     (b'#0:Data\n12\n34', '.dat', FormatMatch.STRUCTURE_MATCH),
     (b'An ordinary text file.\n', '.nx', FormatMatch.BAD_STRUCTURE),

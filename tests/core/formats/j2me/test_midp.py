@@ -86,3 +86,19 @@ def test_invalid_jad(data: bytes, tmp_path: Path) -> None:
     path = tmp_path / 'invalid.jad'
     path.write_bytes(data)
     assert JAD.file_match(path) == FormatMatch.BAD_STRUCTURE
+
+
+@pytest.mark.parametrize('newline', (b'\n', b'\r\n', b'\r'))
+def test_jad_probe_matches_renamed_descriptor(newline: bytes, tmp_path: Path) -> None:
+    path = tmp_path / 'suite.txt'
+    path.write_bytes(b'\xef\xbb\xbf' + _DESCRIPTOR.replace(b'\n', newline))
+    assert JAD.file_match(path) == FormatMatch.STRUCTURE_MATCH
+
+
+def test_jad_suffix_allows_late_attributes(tmp_path: Path) -> None:
+    path = tmp_path / 'late.jad'
+    path.write_bytes(b'Description: ' + b'x' * (16 * 1024) + b'\n' + _DESCRIPTOR)
+
+    assert JAD.file_match(path) == FormatMatch.FULL_MATCH
+    assert JAD.file_match(path, ignore_extensions=True) == FormatMatch.NO_MATCH
+    assert JAD(path).headers[JADHeader.META.name]['MIDlet-Jar-Size'].value == 1234

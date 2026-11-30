@@ -46,6 +46,12 @@ Several formats can match equally well at the same priority, and their relative 
 Choose a format's `priority` from the `PRIORITY_*` constants in `frit.core.types.format`, following the tiers described
 in [Format priorities](user/CONFIG.md#format-priorities).
 
+## ROM structure probes
+
+Formats based on `frit.core.rom.flat.FlatROM` can override
+[`FlatROM._probe_structure()`](../packages/frit-core/frit/core/rom/flat.py)
+to screen files cheaply before parsing headers during autodetection without a matching extension.
+
 ## ROM format tuning
 
 ROM format classes can declare a `tuning` metadata key with a `frit.core.rom.base.ROMTuning` value. For a

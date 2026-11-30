@@ -341,6 +341,17 @@ class FlatROM(
         return result
 
     @classmethod
+    def _probe_structure(cls: type[FlatROM], file: ROBinary, size: int) -> bool:
+        '''Screen files for header parsing when the extension supplies no evidence.
+
+           The stream is positioned at the start of the data and locked for the
+           duration of the probe. Implementations should bound the amount of
+           input they read and any decoding they perform. Returning False
+           skips header parsing and rejects the match. Returning True only
+           permits normal header validation. The default permits all files.'''
+        return True
+
+    @classmethod
     def _heuristic_match(cls: type[FlatROM], file: ROBinary, size: int) -> bool:
         '''Hook for heuristic matching of formats without headers.
 
@@ -408,9 +419,7 @@ class FlatROM(
                 patch_limits=patch_limits,
             )
 
-        cur = file.file.tell()
-
-        try:
+        with preserve_stream_position(file.file):
             size = file.file.seek(0, os.SEEK_END)
             file.file.seek(0, os.SEEK_SET)
 
@@ -425,6 +434,11 @@ class FlatROM(
                     return FormatMatch.HEURISTIC_MATCH
 
                 return base_match
+
+            if base_match == FormatMatch.NO_MATCH:
+                if not cls._probe_structure(file.file, size):
+                    return FormatMatch.NO_MATCH
+                file.file.seek(0)
 
             for hdr in cls.META.headers:
                 try:
@@ -478,8 +492,6 @@ class FlatROM(
                 file,
                 ret,
             )
-        finally:
-            file.file.seek(cur)
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)

@@ -167,3 +167,17 @@ def test_bex_extensions(preamble: bytes, tmp_path: Path) -> None:
 def test_bad_patch(patch: bytes) -> None:
     with pytest.raises(BadHeader):
         DoomPatchHeader(BytesIO(patch))
+
+
+@pytest.mark.parametrize('data', (
+    b'[strings]\nhello = world\n',
+    b'[sounds]\nvolume = 50\n',
+    b'[strings]\nDISPLAY_NAME = sample\n',
+    b'[STRINGS]\n[other]\nHUSTR_1 = config value\n',
+    b'INCLUDE common.ini\n',
+    b'Text 0 30\n[STRINGS]\nHUSTR_1 = fake text\n',
+))
+def test_bex_probe_rejects_ordinary_text(data: bytes, tmp_path: Path) -> None:
+    path = tmp_path / 'settings.ini'
+    path.write_bytes(data)
+    assert BEX.file_match(path) == FormatMatch.NO_MATCH
