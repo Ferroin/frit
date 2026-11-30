@@ -157,3 +157,37 @@ def test_valid_redump_names(n: str, f: set[str]) -> None:
     for field in f:
         assert field in info
         assert info[field], f'Field {field} is not valid'
+
+
+@pytest.mark.parametrize('name, expected_codes, expected_supp', (
+    ('Legend of ReDump, The (World)', (), None),
+    ('Legend of Redump, The (World) (1M)', ('1M',), None),
+    ('Legend of ReDump, The (World) (Disc 2) (Bonus Disc) (11S)', ('11S',), 'Bonus Disc'),
+    ('Legend of ReDump, The (World) (Disc 2) (1M Bonus Disc) (11S)', ('11S',), '1M Bonus Disc'),
+    ('Legend of ReDump, The (World) (2B, 3B, 5B)', ('2B', '3B', '5B'), None),
+))
+def test_redump_mastering_codes_and_supplementary_title(
+    name: str, expected_codes: tuple[str, ...], expected_supp: str | None,
+) -> None:
+    '''Mastering codes MUST be captured into a tuple and MUST NOT collide with supplementary titles.'''
+    info = ReDumpInfo(name)
+
+    assert info['mastering_codes'] == expected_codes
+    assert info.get('supplementary_title') == expected_supp
+    if expected_codes:
+        assert 'mastering_codes' in info.fields
+    else:
+        assert 'mastering_codes' not in info.fields
+
+
+@pytest.mark.parametrize('name', (
+    'Legend of ReDump, The (World) trailing',
+    'Legend of ReDump, The (World) (Beta)',
+    'Legend of ReDump, The (World) (Bonus Disc)',
+    'Legend of ReDump, The (World) (Disc 2) (Bonus Disc) (Extra) (11S)',
+    'Legend of ReDump, The (World) (0M)',
+))
+def test_invalid_redump_names(name: str) -> None:
+    '''Names with unparsed trailing tags or invalid mastering codes MUST raise ValueError.'''
+    with pytest.raises(ValueError, match='Name does not match required format'):
+        ReDumpInfo(name)

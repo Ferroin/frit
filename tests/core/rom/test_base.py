@@ -327,8 +327,11 @@ def test_match_file_objects_with_patches(patched_first: bool, get_test_data: Cal
 
 
 @pytest.mark.parametrize('name, expected', (
+    ('Legend of No-Intro, The (USA) (Rev 1).nes', (
+        {'filename_format': 'redump', 'region': ('USA',), 'version': 'Rev 1'},
+        {'filename_format': 'no-intro', 'region': ('USA',), 'version': 'Rev 1'},
+    )),
     ('Legend of No-Intro, The (USA) (Beta).nes', (
-        {'filename_format': 'redump', 'region': ('USA',)},
         {'filename_format': 'no-intro', 'region': ('USA',), 'development_status': 'Beta'},
     )),
     ('game.nes', ()),

@@ -45,13 +45,13 @@ LANG_REGEX: Final = f'(?: \\((?P<language>(?:{_LANG_TAGS})(?:,(?:{_LANG_TAGS}))*
 MASTERING_CODE_REGEX: Final = r'[1-9][0-9]*[A-Z](?:, [1-9][0-9]*[A-Z])*'
 
 REDUMP_REGEX: Final = re.compile(
-    r'^(?P<title>.+?)' +                                                                    # Title
-    REGION_REGEX +                                                                          # Region tag
-    LANG_REGEX +                                                                            # Language tag
-    r'(?: \(Disc (?P<disc_index>0?[1-9]|[1-9][0-9]|[A-Z])\))?' +                            # Disc index
-    r'(?: \((?P<version>Rev [A-Z0-9]|v[0-9]\.[0-9]{2})\))?' +                               # Revision tag
-    f'(?(disc_index)(?: \\((?P<supplementary_title>(?!{MASTERING_CODE_REGEX}).+?)\\))?)' +  # Supplementary title
-    f'(?: \\((?P<mastering_codes>){MASTERING_CODE_REGEX}\\))?',                             # Mastering code
+    r'^(?P<title>.+?)' +                                                                          # Title
+    REGION_REGEX +                                                                                # Region tag
+    LANG_REGEX +                                                                                  # Language tag
+    r'(?: \(Disc (?P<disc_index>0?[1-9]|[1-9][0-9]|[A-Z])\))?' +                                  # Disc index
+    r'(?: \((?P<version>Rev [A-Z0-9]|v[0-9]\.[0-9]{2})\))?' +                                     # Revision tag
+    f'(?(disc_index)(?: \\((?P<supplementary_title>(?!{MASTERING_CODE_REGEX}\\))[^()]+)\\))?)' +  # Supplementary title
+    f'(?: \\((?P<mastering_codes>{MASTERING_CODE_REGEX})\\))?\\Z',                                # Mastering code
 )
 
 

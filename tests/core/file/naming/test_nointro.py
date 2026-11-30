@@ -114,9 +114,38 @@ _NO_INTRO_REQUIRED_FIELDS: Final = {
         },
     ),
     (
+        'Legend of No-Intro, The (World) (Rumble Version)',
+        _NO_INTRO_REQUIRED_FIELDS | {
+            'additional',
+        },
+    ),
+    (
+        'Legend of No-Intro, The (World) (Doritos Promo) (NP)',
+        _NO_INTRO_REQUIRED_FIELDS | {
+            'additional',
+            'special1',
+        },
+    ),
+    (
+        'Legend of No-Intro, The (World) (Rumble Version) (ST) (NP)',
+        _NO_INTRO_REQUIRED_FIELDS | {
+            'additional',
+            'special1',
+            'special2',
+        },
+    ),
+    (
         'Legend of No-Intro, The (World) (Unl)',
         _NO_INTRO_REQUIRED_FIELDS | {
             'unlicensed',
+        },
+    ),
+    (
+        'Legend of No-Intro, The (World) (Rumble Version) (Unl) [b]',
+        _NO_INTRO_REQUIRED_FIELDS | {
+            'additional',
+            'unlicensed',
+            'bad_dump',
         },
     ),
     (
@@ -138,3 +167,37 @@ def test_valid_no_intro_names(n: str, f: set[str]) -> None:
     for field in f:
         assert field in info
         assert info[field], f'Field {field} is not valid'
+
+
+def test_no_intro_additional_and_special_tags() -> None:
+    '''Optional additional and special tags MUST be captured left-to-right without swallowing `(Unl)`.'''
+    single = NoIntroInfo('Legend of No-Intro, The (USA) (Virtual Console)')
+    assert single['additional'] == 'Virtual Console'
+    assert 'special1' not in single
+    assert 'special2' not in single
+    assert single['unlicensed'] is False
+
+    two = NoIntroInfo('Legend of No-Intro, The (USA) (Rumble Version) (NP) (Unl)')
+    assert two['additional'] == 'Rumble Version'
+    assert two['special1'] == 'NP'
+    assert 'special2' not in two
+    assert two['unlicensed'] is True
+
+    three = NoIntroInfo('Legend of No-Intro, The (USA) (Rumble Version) (ST) (NP) (Unl) [b]')
+    assert three['additional'] == 'Rumble Version'
+    assert three['special1'] == 'ST'
+    assert three['special2'] == 'NP'
+    assert three['unlicensed'] is True
+    assert three['bad_dump'] is True
+
+
+@pytest.mark.parametrize('name', (
+    'Legend of No-Intro, The (World) trailing',
+    'Legend of No-Intro, The (World) [c]',
+    'Legend of No-Intro, The (World) (One) (Two) (Three) (Four)',
+    'Legend of No-Intro, The (World) (Unl) (Extra)',
+))
+def test_invalid_no_intro_names(name: str) -> None:
+    '''Names with unparsed trailing text or more than three free-text tags MUST raise ValueError.'''
+    with pytest.raises(ValueError, match='Name does not match required format'):
+        NoIntroInfo(name)

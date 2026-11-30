@@ -60,11 +60,11 @@ NO_INTRO_REGEX: Final = re.compile(
     LANG_REGEX +                                                               # Language tag
     r'(?: \((?P<version>Rev [A-Z0-9]|v[0-9]\.[0-9]{2})\))?' +                  # Revision tag
     r'(?: \((?P<development_status>(?:Beta|Proto|Sample)(?: ?[0-9]+)?)\))?' +  # Commercial status tag
-    f'(?: \\((?P<additional>{_VALID_CHARS}+)\\))??' +                          # Additional tag
-    f'(?: \\((?P<special1>{_VALID_CHARS}+)\\))??' +                            # Special tag 1
-    f'(?: \\((?P<special2>{_VALID_CHARS}+)\\))??' +                            # Special tag 2
+    f'(?: \\((?P<additional>(?!Unl\\)){_VALID_CHARS}+)\\))?' +                 # Additional tag
+    f'(?: \\((?P<special1>(?!Unl\\)){_VALID_CHARS}+)\\))?' +                   # Special tag 1
+    f'(?: \\((?P<special2>(?!Unl\\)){_VALID_CHARS}+)\\))?' +                   # Special tag 2
     r'(?: \((?P<unlicensed>Unl)\))?' +                                         # Unlicensed flag
-    r'(?: (?P<bad_dump>\[b\]))?',                                              # Bad dump flag
+    r'(?: (?P<bad_dump>\[b\]))?\Z',                                            # Bad dump flag
 )
 
 

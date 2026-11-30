@@ -16,5 +16,4 @@ Other parsed fields retain their text.
 Based on the 2007-10-30 naming convention. Region and language ordering is not enforced, some nonstandard region
 combinations are accepted, and all ISO 639-1 language codes are recognized. Development status numbers may have a
 separating space. An ambiguous special tag without a preceding additional tag is treated as additional information.
-Title and free-text tags use a restricted ASCII character set. A recognized prefix can match even when trailing text is
-not parsed.
+Title and free-text tags use a restricted ASCII character set.

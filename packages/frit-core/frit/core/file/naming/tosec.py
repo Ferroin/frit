@@ -9,8 +9,9 @@
      codes are accepted (as well as the special EU code that TOSEC uses for Europe).
    - Instead of limiting language codes to those officially listed in the standard, all ISO 639-1 language codes
      are accepted.
-   - Date processing is relatively naive and will also match a number of invalid date formats.
-   - Multi Image Sets are not supported; only the first image of the set will have its flags parsed.'''
+   - Date processing is pattern-based and will also match calendar-invalid dates such as February 30.
+   - Multi Image Sets are not supported; names with trailing global flags do not match, and other multi-image names leave
+     earlier entries in `title` and parse only the last image's fields.'''
 
 import re
 
@@ -75,6 +76,7 @@ TOSEC_SYSTEM_TAGS: Final = (
     'OCS',
     'OCS-AGA',
     'ORCH80',
+    'Osborne 1',
     'Osbourne 1',
     'PIANO90',
     'PlayChoice-10',
@@ -123,35 +125,38 @@ TOSEC_FLAGS: Final = frozendict({
 })
 
 VALID_CHARACTERS: Final = r'[^/\\?:*"<>|]'
+_PAREN_CHARS: Final = r'[^/\\?:*"<>|()]'
+_BRACKET_CHARS: Final = r'[^/\\?:*"<>|\[\]]'
+_DATE_REGEX: Final = r'[1-9][0-9][0-9x][0-9x](?:-(?:0[1-9x]|1[0-2x]|xx)(?:-(?:0[1-9x]|[12][0-9x]|3[01x]|xx))?)?'
 _COUNTRY_REGEX: Final = '|'.join(TOSEC_COUNTRY_TAGS)
 _LANG_REGEX: Final = '|'.join(TOSEC_LANGUAGE_TAGS)
 TOSEC_REGEX: Final = re.compile(
-    f'^(?P<title>{VALID_CHARACTERS}+?)' +                                                          # ROM title
-    r'(?: (?P<version>Rev [0-9a-zA-Z]+|v[0-9]+\.[0-9]+[a-z]?|v[1-9][0-9]*))?' +                    # ROM version
-    r'(?: \((?P<demo>demo(?:-(?:kiosk|playable|rolling|slideshow))?)\))?' +                        # Demo flag
-    r'(?: \((?P<date>[1-9][0-9][0-9x][0-9x](?:-[0-2][1-9])?(?:-[0-3][1-9x])?)\))' +                # Date
-    f'\\((?P<publisher>{VALID_CHARACTERS}+?)\\)' +                                                 # Publisher
-    f'(?:\\((?P<system>{"|".join(TOSEC_SYSTEM_TAGS)})\\))?' +                                      # System tag
-    f'(?:\\((?P<video>{"|".join(TOSEC_VIDEO_TAGS)})\\))?' +                                        # Video flag
-    f'(?:\\((?P<country>(?:{_COUNTRY_REGEX})(?:-(?:{_COUNTRY_REGEX}))*)\\))?' +                    # Country tag
-    f'(?:\\((?P<language>(?:{_LANG_REGEX})(?:-(?:{_LANG_REGEX}))?|M[0-9]+)\\))?' +                 # Language tag
-    f'(?:\\((?P<copyright_status>{"|".join(TOSEC_COPYRIGHT_TAGS.keys())})\\))?' +                  # Copyright status tag
-    r'(?:\((?P<development_status>alpha|beta|preview|pre-release|proto)\))?' +                     # Development status tag
-    f'(?:\\((?P<media>(?:Dis[ck]|File|Part|Side|Tape) {VALID_CHARACTERS}*?)\\))?' +                # Media flag
-    f'(?:\\((?P<label>{VALID_CHARACTERS}+?)\\))?' +                                                # Media label
-    f'(?:\\[(?P<cracked>cr(?:[1-9][0-9]*)?(?: {VALID_CHARACTERS}+?)?)\\])?' +                      # Cracked flag
-    f'(?:\\[(?P<fixed>f(?:[1-9][0-9]*)?(?: {VALID_CHARACTERS}+?)?)\\])?' +                         # Fixed flag
-    f'(?:\\[(?P<hacked>h(?:[1-9][0-9]*)?(?: {VALID_CHARACTERS}+?)?)\\])?' +                        # Hacked flag
-    f'(?:\\[(?P<modified>m(?:[1-9][0-9]*)?(?: {VALID_CHARACTERS}+?)?)\\])?' +                      # Modified flag
-    f'(?:\\[(?P<pirated>p(?:[1-9][0-9]*)?(?: {VALID_CHARACTERS}+?)?)\\])?' +                       # Pirated flag
-    f'(?:\\[(?P<trained>t(?:[1-9][0-9]*)?(?: {VALID_CHARACTERS}+?)?)\\])?' +                       # Trained flag
-    f'(?:\\[(?P<translated>tr(?:[1-9][0-9]*)?(?: (?:{_LANG_REGEX}){VALID_CHARACTERS}*?)?)\\])?' +  # Translated flag
-    r'(?:\[(?P<overdump>o(?:[1-9][0-9]*)?)\])?' +                                                  # Overdump flag
-    r'(?:\[(?P<underdump>u(?:[1-9][0-9]*)?)\])?' +                                                 # Underdump flag
-    f'(?:\\[(?P<virus>v(?:[1-9][0-9]*)?(?: {VALID_CHARACTERS}+?)?)\\])?' +                         # Virus flag
-    f'(?:\\[(?P<bad_dump>b(?:[1-9][0-9]*)?(?: {VALID_CHARACTERS}+?)?)\\])?' +                      # Bad dump flag
-    f'(?:\\[(?P<alternate>a(?:[1-9][0-9]*)?(?: {VALID_CHARACTERS}+?)?)\\])?' +                     # Alternate version flag
-    r'(?:\[(?P<verified_dump>!)\])?',                                                              # Verified dump flag
+    f'^(?P<title>{VALID_CHARACTERS}+?)' +                                                         # ROM title
+    r'(?: (?P<version>Rev [0-9a-zA-Z]+|v[0-9]+\.[0-9]+[a-z]?|v[1-9][0-9]*))?' +                   # ROM version
+    r'(?: \((?P<demo>demo(?:-(?:kiosk|playable|rolling|slideshow))?)\))?' +                       # Demo flag
+    f'(?: \\((?P<date>{_DATE_REGEX})\\))' +                                                       # Date
+    f'\\((?P<publisher>{_PAREN_CHARS}+)\\)' +                                                     # Publisher
+    f'(?:\\((?P<system>{"|".join(TOSEC_SYSTEM_TAGS)})\\))?' +                                     # System tag
+    f'(?:\\((?P<video>{"|".join(TOSEC_VIDEO_TAGS)})\\))?' +                                       # Video flag
+    f'(?:\\((?P<country>(?:{_COUNTRY_REGEX})(?:-(?:{_COUNTRY_REGEX}))*)\\))?' +                   # Country tag
+    f'(?:\\((?P<language>(?:{_LANG_REGEX})(?:-(?:{_LANG_REGEX}))?|M[0-9]+)\\))?' +                # Language tag
+    f'(?:\\((?P<copyright_status>{"|".join(TOSEC_COPYRIGHT_TAGS.keys())})\\))?' +                 # Copyright status tag
+    r'(?:\((?P<development_status>alpha|beta|preview|pre-release|proto)\))?' +                    # Development status tag
+    f'(?:\\((?P<media>(?:Dis[ck]|File|Part|Side|Tape) {_PAREN_CHARS}*)\\))?' +                    # Media flag
+    f'(?:\\((?P<label>{_PAREN_CHARS}+)\\))?' +                                                    # Media label
+    f'(?:\\[(?P<cracked>cr(?:[1-9][0-9]*)?(?: {_BRACKET_CHARS}+)?)\\])?' +                        # Cracked flag
+    f'(?:\\[(?P<fixed>f(?:[1-9][0-9]*)?(?: {_BRACKET_CHARS}+)?)\\])?' +                           # Fixed flag
+    f'(?:\\[(?P<hacked>h(?:[1-9][0-9]*)?(?: {_BRACKET_CHARS}+)?)\\])?' +                          # Hacked flag
+    f'(?:\\[(?P<modified>m(?:[1-9][0-9]*)?(?: {_BRACKET_CHARS}+)?)\\])?' +                        # Modified flag
+    f'(?:\\[(?P<pirated>p(?:[1-9][0-9]*)?(?: {_BRACKET_CHARS}+)?)\\])?' +                         # Pirated flag
+    f'(?:\\[(?P<trained>t(?:[1-9][0-9]*)?(?: {_BRACKET_CHARS}+)?)\\])?' +                         # Trained flag
+    f'(?:\\[(?P<translated>tr(?:[1-9][0-9]*)?(?: (?:{_LANG_REGEX}){_BRACKET_CHARS}*)?)\\])?' +    # Translated flag
+    r'(?:\[(?P<overdump>o(?:[1-9][0-9]*)?)\])?' +                                                 # Overdump flag
+    r'(?:\[(?P<underdump>u(?:[1-9][0-9]*)?)\])?' +                                                # Underdump flag
+    f'(?:\\[(?P<virus>v(?:[1-9][0-9]*)?(?: {_BRACKET_CHARS}+)?)\\])?' +                           # Virus flag
+    f'(?:\\[(?P<bad_dump>b(?:[1-9][0-9]*)?(?: {_BRACKET_CHARS}+)?)\\])?' +                        # Bad dump flag
+    f'(?:\\[(?P<alternate>a(?:[1-9][0-9]*)?(?: {_BRACKET_CHARS}+)?)\\])?' +                       # Alternate version flag
+    r'(?:\[(?P<verified_dump>!)\])?\Z',                                                           # Verified dump flag
 )
 
 

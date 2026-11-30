@@ -83,3 +83,16 @@ def test_explicit_format_parse_failure() -> None:
     info = REGISTRY.parse_name('Example (USA)', 'no-intro')
     assert info is not None
     assert info.name == 'Example (USA)'
+
+
+def test_regex_parser_requires_full_match() -> None:
+    import re
+
+    from frit.core.file.naming._base import NameInfo
+
+    class _PrefixOnly(NameInfo, id='prefix-only', regex=re.compile(r'(?P<title>[A-Za-z]+)')):
+        __slots__ = ()
+
+    assert _PrefixOnly('Example')['title'] == 'Example'
+    with pytest.raises(ValueError, match='Name does not match required format'):
+        _PrefixOnly('Example trailing')

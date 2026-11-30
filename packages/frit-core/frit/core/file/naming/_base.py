@@ -178,7 +178,8 @@ class NameInfo(Mapping[str, NameInfoValue], ObjectInfo):
     '''Parsed filename information and extensible parser base.
 
        Subclasses declare id, priority (default PRIORITY_DEFAULT from
-       frit.core.types.format), and optionally regex.
+       frit.core.types.format), and optionally regex (matched against the
+       entire name with re.Pattern.fullmatch()).
        Without a regex they MUST override _parse_fields(). Parsing hooks raise
        ValueError for a non-match. Classes are registered explicitly by plugins,
        and can be listed in a module's FORMATS tuple for FormatPlugin.
@@ -249,7 +250,7 @@ class NameInfo(Mapping[str, NameInfoValue], ObjectInfo):
         if self._REGEX is None:
             raise NotImplementedError('Name parsers without a regex must implement _parse_fields')
 
-        match = self._REGEX.match(name)
+        match = self._REGEX.fullmatch(name)
 
         if match is None:
             raise ValueError('Name does not match required format')

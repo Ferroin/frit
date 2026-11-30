@@ -546,6 +546,58 @@ _TOSEC_REQUIRED_FIELDS: Final = {
         },
     ),
     (
+        'Legend of TOSEC, The (2001-10)(Devstudio)',
+        _TOSEC_REQUIRED_FIELDS,
+    ),
+    (
+        'Legend of TOSEC, The (1986-10-10)(Devstudio)',
+        _TOSEC_REQUIRED_FIELDS,
+    ),
+    (
+        'Legend of TOSEC, The (1986-10-20)(Devstudio)',
+        _TOSEC_REQUIRED_FIELDS,
+    ),
+    (
+        'Legend of TOSEC, The (1986-10-30)(Devstudio)',
+        _TOSEC_REQUIRED_FIELDS,
+    ),
+    (
+        'Legend of TOSEC, The (1986-10-31)(Devstudio)',
+        _TOSEC_REQUIRED_FIELDS,
+    ),
+    (
+        'Legend of TOSEC, The (2000-01-0x)(Devstudio)',
+        _TOSEC_REQUIRED_FIELDS,
+    ),
+    (
+        'Legend of TOSEC, The (19xx-0x)(Devstudio)',
+        _TOSEC_REQUIRED_FIELDS,
+    ),
+    (
+        'Legend of TOSEC, The (19xx-1x)(Devstudio)',
+        _TOSEC_REQUIRED_FIELDS,
+    ),
+    (
+        'Legend of TOSEC, The (19xx-xx-xx)(Devstudio)',
+        _TOSEC_REQUIRED_FIELDS,
+    ),
+    (
+        'Legend of TOSEC, The (19xx-12-3x)(Devstudio)',
+        _TOSEC_REQUIRED_FIELDS,
+    ),
+    (
+        'Legend of TOSEC, The (1986)(Devstudio)(Osborne 1)',
+        _TOSEC_REQUIRED_FIELDS | {
+            'system',
+        },
+    ),
+    (
+        'Legend of TOSEC, The (1986)(Devstudio)(Osbourne 1)',
+        _TOSEC_REQUIRED_FIELDS | {
+            'system',
+        },
+    ),
+    (
         'Legend of TOSEC, The (1986)(Devstudio)(US)[cr PDX][h TRSi]',
         _TOSEC_REQUIRED_FIELDS | {
             'country',
@@ -566,3 +618,34 @@ def test_valid_tosec_names(n: str, f: set[str]) -> None:
     for field in f:
         assert field in info
         assert info[field], f'Field {field} is not valid'
+
+
+def test_tosec_dates_and_osborne_system_tags() -> None:
+    '''TOSEC date and Osborne system fields MUST preserve their exact parsed text.'''
+    oct_info = TOSECInfo('Legend of TOSEC, The (1986-10-30)(Devstudio)(Osborne 1)')
+    assert oct_info['date'] == '1986-10-30'
+    assert oct_info['system'] == 'Osborne 1'
+
+    legacy_info = TOSECInfo('Legend of TOSEC, The (2000-01-0x)(Devstudio)(Osbourne 1)')
+    assert legacy_info['date'] == '2000-01-0x'
+    assert legacy_info['system'] == 'Osbourne 1'
+
+
+@pytest.mark.parametrize('name', (
+    'Legend of TOSEC, The (1986-00)(Devstudio)',
+    'Legend of TOSEC, The (1986-13)(Devstudio)',
+    'Legend of TOSEC, The (1986-21)(Devstudio)',
+    'Legend of TOSEC, The (1986-29)(Devstudio)',
+    'Legend of TOSEC, The (1986-25)(Devstudio)',
+    'Legend of TOSEC, The (1986-06-00)(Devstudio)',
+    'Legend of TOSEC, The (1986-06-32)(Devstudio)',
+    'Legend of TOSEC, The (1986-06-39)(Devstudio)',
+    'Legend of TOSEC, The (1986)(Devstudio) trailing',
+    'Legend of TOSEC, The (1986)(Devstudio)(Disk 1 of 2)(Program)(Extra)',
+    'Legend of TOSEC, The (1986)(Devstudio)[!][extra]',
+    'Legend of TOSEC, The (1986)(Devstudio) & Second Title (1986)(Devstudio) - [!]',
+))
+def test_invalid_tosec_names(name: str) -> None:
+    '''Names with invalid month/day ranges or unparsed trailing text MUST raise ValueError.'''
+    with pytest.raises(ValueError, match='Name does not match required format'):
+        TOSECInfo(name)
