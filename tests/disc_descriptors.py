@@ -1,7 +1,8 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Writers for synthetic CloneCD (CCD/IMG), Alcohol 120% (MDS/MDF), and Nero (NRG) disc images, shared between test modules.
+'''Writers for synthetic CloneCD (CCD/IMG), Alcohol 120% (MDS/MDF), Nero (NRG), cdrdao (TOC), and DiscJuggler (CDI) disc
+   images, shared between test modules.
 
    None of these formats has a published specification. The layouts written here follow the descriptions of the
    formats in libMirage: images/image-ccd/parser.c for CloneCD images, images/image-mds/image-mds.h and parser.c for
@@ -20,7 +21,12 @@
    tag and length header: a CUEX chunk holding the signed LBA of each index of each track, a DAOX chunk holding the
    sector size, mode, and pregap, start, and end offsets of each track, an SINF chunk holding the number of tracks of
    each session, an MTYP chunk holding the medium type, and an empty END! chunk. A NER5 footer holds the offset of the
-   first chunk.'''
+   first chunk.
+
+   TOC files follow the grammar of cdrdao's trackdb/TocParser.g, in which raw PCM audio is big-endian unless the
+   `SWAP` modifier is given. DiscJuggler images follow the track tables described by psx-spx, holding the sectors of
+   every track, including its pregap, followed by the descriptor and an 8-byte footer giving the image version and the
+   size of the descriptor.'''
 
 import struct
 import zlib
@@ -242,16 +248,127 @@ def convert_cue(cue: Path, *, name: str | None = None) -> tuple[Path, Path]:
     return write_ccd(cue.parent, tracks, name=stem), write_mds(cue.parent, tracks, name=stem)
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CDITrack:
+    '''A track of a synthetic version 3.5 DiscJuggler image.
+
+       `data` holds every sector of the track, including its pregap of `pregap` sectors, and `address` is the LBA of
+       the start of its pregap plus 150. `mode` is 0 for audio, 1 for mode 1, and 2 for mode 2 tracks, and
+       `read_mode` selects a sector size of 2048, 2336, 2352, 2368, or 2448 bytes. `extra_index` adds a third index
+       one sector before the end of the track, and `text` gives the track a CD-Text block.'''
+    data: bytes
+    address: int
+    mode: int = 0
+    read_mode: int = 2
+    pregap: int = 0
+    extra_index: bool = False
+    text: bytes = b''
+
+    @property
+    def total(self: CDITrack) -> int:
+        return len(self.data) // (2048, 2336, 2352, 2368, 2448)[self.read_mode]
+
+
+CDI_V35: Final = 0x8000_0006
+CDI_MARK: Final = bytes.fromhex('000001000000ffffffff')
+
+
+def cdi_image(sessions: Sequence[Sequence[CDITrack]]) -> bytes:
+    '''Return a version 3.5 DiscJuggler image holding `sessions`, each a sequence of its tracks.'''
+    # https://psx-spx.consoledev.net/dev/ps1/cdr/cdromfileformats/diskimages/#cdrom-disk-images-cdi-discjuggler
+    descriptor = bytearray((len(sessions),))
+    track_number = 0
+    for session, tracks in enumerate(sessions):
+        descriptor += bytes((0, len(tracks))) + bytes.fromhex('0000000000000001000000ffff')
+        for track in tracks:
+            filename = b'embedded-file.cdi'
+            start = bytearray(0x30)
+            start[:12] = b'\xff\xff' + CDI_MARK
+            start[0xf:0x11] = bytes((sum(map(len, sessions)), len(filename)))
+            start[0x2e:0x30] = b'\x98\0'
+            descriptor += start[:0x11] + filename + start[0x11:]
+            program = track.total - track.pregap
+            if track.extra_index:
+                descriptor += struct.pack('<HIII', 3, track.pregap, 1, program - 1)
+            else:
+                descriptor += struct.pack('<HII', 2, track.pregap, program)
+            descriptor += struct.pack('<I', bool(track.text))
+            if track.text:
+                descriptor += bytes((len(track.text),)) + track.text + bytes(17)
+            fields = bytearray(0xe4 - 0x36)
+            struct.pack_into('<I', fields, 0x38 - 0x36, track.mode)
+            struct.pack_into('<4I', fields, 0x40 - 0x36, session, track_number, track.address, track.total)
+            struct.pack_into('<I', fields, 0x60 - 0x36, track.read_mode)
+            struct.pack_into('<I', fields, 0x69 - 0x36, track.total)
+            descriptor += fields
+            track_number += 1
+    data = b''.join(track.data for tracks in sessions for track in tracks)
+    return data + descriptor + struct.pack('<II', CDI_V35, len(descriptor) + 8)
+
+
+_CDI_MODES: Final = frozendict({'AUDIO': 0, 'MODE1': 1, 'MODE2': 2})
+
+
+def write_cdi(directory: Path, tracks: Sequence[DescriptorTrack], *, name: str = 'disc') -> Path:
+    '''Write a DiscJuggler image of `tracks`, which MUST hold raw sectors, and return its path.
+
+       Pregaps are written as zero sectors at the start of each track.'''
+    sessions = [
+        [
+            CDITrack(
+                data=bytes(track.pregap * RAW_SECTOR) + track.data, address=track.lba - track.pregap + 150,
+                mode=_CDI_MODES[track.mode], pregap=track.pregap,
+            )
+            for track in tracks if track.session == session
+        ]
+        for session in sorted({track.session for track in tracks})
+    ]
+    cdi = directory / f'{name}.cdi'
+    cdi.write_bytes(cdi_image(sessions))
+    return cdi
+
+
+def _toc_length(sectors: int) -> str:
+    minutes, rest = divmod(sectors, 75 * 60)
+    seconds, frames = divmod(rest, 75)
+    return f'{minutes:02}:{seconds:02}:{frames:02}'
+
+
+def write_toc(directory: Path, tracks: Sequence[DescriptorTrack], *, name: str = 'disc') -> Path:
+    '''Write a cdrdao TOC file of `tracks`, which MUST hold raw sectors, with their data in one BIN file, and return its path.
+
+       Pregaps are not stored in the BIN file, and are given as `PREGAP` statements. Audio tracks hold little-endian PCM
+       like BIN/CUE images, so they are given the `SWAP` modifier.'''
+    lines = ['CD_ROM_XA' if any(track.mode == 'MODE2' for track in tracks) else 'CD_ROM']
+    offset = 0
+    for track in tracks:
+        length = _toc_length(len(track.data) // RAW_SECTOR)
+        lines.append(f'TRACK {track.mode if track.mode == "AUDIO" else track.mode + "_RAW"}')
+        if track.pregap:
+            lines.append(f'PREGAP {_toc_length(track.pregap)}')
+        if track.mode == 'AUDIO':
+            lines.append(f'AUDIOFILE "{name}.bin" SWAP #{offset} 0 {length}')
+        else:
+            lines.append(f'DATAFILE "{name}.bin" #{offset} {length}')
+        offset += len(track.data)
+    (directory / f'{name}.bin').write_bytes(b''.join(track.data for track in tracks))
+    toc = directory / f'{name}.toc'
+    toc.write_text('\n'.join(lines) + '\n')
+    return toc
+
+
 def check_descriptor_formats(
     cue: Path, cue_format: type[OpticalROM], ccd_format: type[OpticalROM], mds_format: type[OpticalROM], *, ra_hash: bool = False,
-    nrg_format: type[OpticalROM] | None = None,
+    nrg_format: type[OpticalROM] | None = None, toc_format: type[OpticalROM] | None = None,
+    cdi_format: type[OpticalROM] | None = None,
 ) -> None:
     '''Check that CloneCD and MDS/MDF images converted from a BIN/CUE image match their formats and describe the same disc.
 
-       If `nrg_format` is given, an NRG image converted from the BIN/CUE image is checked the same way. The libretro ID
-       of each is the CRC32 of the descriptor or image file, as RetroArch identifies files that it does not read as
-       disc images. The RetroAchievements hash is the same as that of the BIN/CUE image if `ra_hash`, and otherwise
-       not supported.'''
+       If `nrg_format`, `toc_format`, or `cdi_format` is given, an NRG, TOC, or DiscJuggler image converted from the
+       BIN/CUE image is checked the same way. The libretro ID of each is the CRC32 of the descriptor or image file, as
+       RetroArch's extension_to_file_type() in tasks/task_database.c does not read files with these extensions as disc
+       images, and identifies them by the CRC32 of the file that was scanned. The RetroAchievements hash is the same
+       as that of the BIN/CUE image if `ra_hash`, and otherwise not supported.'''
     expected = cue_format(cue)
     ccd, mds = convert_cue(cue)
     images: list[tuple[Path, type[OpticalROM], str | None]] = [
@@ -259,6 +376,10 @@ def check_descriptor_formats(
     ]
     if nrg_format is not None:
         images.append((write_nrg(cue.parent, tracks_from_cue(cue), name=cue.stem), nrg_format, None))
+    if toc_format is not None:
+        images.append((write_toc(cue.parent, tracks_from_cue(cue), name=f'{cue.stem}-toc'), toc_format, f'{cue.stem}-toc.bin'))
+    if cdi_format is not None:
+        images.append((write_cdi(cue.parent, tracks_from_cue(cue), name=cue.stem), cdi_format, None))
 
     for path, fmt, data_file in images:
         assert fmt.file_match(path) is FormatMatch.FULL_MATCH

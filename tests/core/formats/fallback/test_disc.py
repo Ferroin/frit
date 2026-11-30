@@ -25,7 +25,7 @@ from frit.core.rom.fs.udf import UDFImage
 from frit.core.rom.optical.base import OPTICAL_MEDIA_TYPES, OpticalMedia
 lazy from frit.core.file import open_file
 lazy from frit.core.formats import REGISTRY
-lazy from frit.core.formats.fallback.disc import _GenericDescriptorImage, _image_filesystem, image_media
+lazy from frit.core.formats.fallback.disc import GenericNRG, GenericTOC, _GenericDescriptorImage, _image_filesystem, image_media
 lazy from frit.core.formats.sega import DreamcastCHD
 lazy from frit.core.formats.sony import PlayStationCHD, PlayStationCUE
 lazy from frit.core.rom.hash import select_hashes
@@ -443,7 +443,7 @@ def _write_raw_cue(tmp_path: Path, iso: bytes) -> Path:
 def test_ccd_mds(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
     '''CloneCD and MDS/MDF images matching no other format describe the same disc as their BIN/CUE image.'''
     cue = _write_raw_cue(tmp_path, get_test_data('iso9660-plain.iso').read_bytes())
-    check_descriptor_formats(cue, GenericCUE, GenericCCD, GenericMDS)
+    check_descriptor_formats(cue, GenericCUE, GenericCCD, GenericMDS, nrg_format=GenericNRG, toc_format=GenericTOC)
 
     rom = GenericCCD(tmp_path / 'disc.ccd')
     assert REGISTRY.detect_format(tmp_path / 'disc.ccd') == [(GenericCCD, FormatMatch.FULL_MATCH)]

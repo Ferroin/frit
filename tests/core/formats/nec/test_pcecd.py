@@ -27,7 +27,7 @@ import pytest
 from tests.core.formats.nec.conftest import AUDIO_SECTORS, BLOCK, PROGRAM, RAW_SECTOR, Disc, build_track, ipl_block, user_data
 lazy from frit.core.file import open_file
 lazy from frit.core.formats.nec import CD_ROM2, CDROM2CHD, CDROM2CUE, CDROM2Disc
-lazy from frit.core.formats.nec.pcecd import CDROM2CCD, CDROM2MDS, CDROM2NRG, RACDROM2Hash, parse_ipl, retroachievements_hash
+lazy from frit.core.formats.nec.pcecd import CDROM2CCD, CDROM2MDS, CDROM2NRG, CDROM2TOC, RACDROM2Hash, parse_ipl, retroachievements_hash
 lazy from frit.core.formats.sega import MEGA_CD, SATURN
 lazy from frit.core.formats.sony import PLAYSTATION
 lazy from frit.core.formats.threedo import THREEDO
@@ -398,4 +398,4 @@ def test_parse_ipl() -> None:
 def test_ccd_mds_nrg(write_disc: DiscWriter) -> None:
     '''CloneCD, MDS/MDF, and NRG images describe the same disc as the BIN/CUE image, with the same RetroAchievements hash.'''
     cue = write_disc((('AUDIO', AUDIO), ('MODE1/2352', build_track()), ('AUDIO', AUDIO)))
-    check_descriptor_formats(cue, CDROM2CUE, CDROM2CCD, CDROM2MDS, ra_hash=True, nrg_format=CDROM2NRG)
+    check_descriptor_formats(cue, CDROM2CUE, CDROM2CCD, CDROM2MDS, ra_hash=True, nrg_format=CDROM2NRG, toc_format=CDROM2TOC)

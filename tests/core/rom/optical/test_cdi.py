@@ -3,13 +3,13 @@
 
 '''DiscJuggler fixtures based on the psx-spx track tables and CDIrip's legacy layout.'''
 
-from dataclasses import dataclass
 from io import BytesIO
-from struct import pack, pack_into
+from struct import pack
 from typing import TYPE_CHECKING
 
 import pytest
 
+from tests.disc_descriptors import CDI_MARK, CDI_V35, CDITrack, cdi_image
 lazy from frit.core.formats.atari import AtariJaguarCDCDI, AtariJaguarCDCHD, AtariJaguarCDCUE
 lazy from frit.core.formats.sega import MILCDCDI, MILCDCHD, MILCDCUE, MILCDISO, DreamcastCDI, DreamcastCHD, DreamcastCUE, DreamcastGDI
 lazy from frit.core.registry import FORMAT_REGISTRY
@@ -24,62 +24,14 @@ if TYPE_CHECKING:
 
     from frit.core.rom.base import ROMPart
 
-_V35: Final = 0x8000_0006
-_MARK: Final = bytes.fromhex('000001000000ffffffff')
 _BOOT: Final = b'SEGA SEGAKATANA '.ljust(2048, b'\0')
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class _Track:
-    data: bytes
-    address: int
-    mode: int = 0
-    read_mode: int = 2
-    pregap: int = 0
-    extra_index: bool = False
-    text: bytes = b''
-
-    @property
-    def total(self: _Track) -> int:
-        return len(self.data) // (2048, 2336, 2352, 2368, 2448)[self.read_mode]
-
-
-def _extended(sessions: tuple[tuple[_Track, ...], ...]) -> bytes:
-    # https://psx-spx.consoledev.net/dev/ps1/cdr/cdromfileformats/diskimages/#cdrom-disk-images-cdi-discjuggler
-    descriptor = bytearray((len(sessions),))
-    track_number = 0
-    for session, tracks in enumerate(sessions):
-        descriptor += bytes((0, len(tracks))) + bytes.fromhex('0000000000000001000000ffff')
-        for track in tracks:
-            filename = b'embedded-file.cdi'
-            start = bytearray(0x30)
-            start[:12] = b'\xff\xff' + _MARK
-            start[0xf:0x11] = bytes((sum(map(len, sessions)), len(filename)))
-            start[0x2e:0x30] = b'\x98\0'
-            descriptor += start[:0x11] + filename + start[0x11:]
-            program = track.total - track.pregap
-            if track.extra_index:
-                descriptor += pack('<HIII', 3, track.pregap, 1, program - 1)
-            else:
-                descriptor += pack('<HII', 2, track.pregap, program)
-            descriptor += pack('<I', bool(track.text))
-            if track.text:
-                descriptor += bytes((len(track.text),)) + track.text + bytes(17)
-            fields = bytearray(0xe4 - 0x36)
-            pack_into('<I', fields, 0x38 - 0x36, track.mode)
-            pack_into('<4I', fields, 0x40 - 0x36, session, track_number, track.address, track.total)
-            pack_into('<I', fields, 0x60 - 0x36, track.read_mode)
-            pack_into('<I', fields, 0x69 - 0x36, track.total)
-            descriptor += fields
-            track_number += 1
-    return b''.join(track.data for tracks in sessions for track in tracks) + descriptor + pack('<II', _V35, len(descriptor) + 8)
 
 
 def _legacy(version: int, *, extension: bool) -> bytes:
     # https://github.com/flyinghead/flycast/blob/master/core/deps/chdpsr/cdipsr.cpp
     sector = b'a' * 2352
     prelude = pack('<I', 1) + bytes(8) if extension else bytes(4)
-    header = pack('<HH', 1, 1) + prelude + _MARK * 2 + bytes(4)
+    header = pack('<HH', 1, 1) + prelude + CDI_MARK * 2 + bytes(4)
     header += b'\x01x' + bytes(19)
     header += pack('<I', 0x8000_0000) + bytes(8) if extension else bytes(4)
     header += pack('<HII', 2, 0, 1) + bytes(6) + pack('<I', 0) + bytes(12)
@@ -87,11 +39,11 @@ def _legacy(version: int, *, extension: bool) -> bytes:
     if version != 0x8000_0004:
         header += bytes(5) + (b'\xff' * 4 + bytes(78) if extension else bytes(4))
     header += bytes(12 if version == 0x8000_0004 else 13)
-    offset = len(header) + 8 if version == _V35 else len(sector)
+    offset = len(header) + 8 if version == CDI_V35 else len(sector)
     return sector + header + pack('<II', version, offset)
 
 
-@pytest.mark.parametrize(('version', 'extension'), ((0x8000_0004, False), (0x8000_0005, True), (_V35, False)))
+@pytest.mark.parametrize(('version', 'extension'), ((0x8000_0004, False), (0x8000_0005, True), (CDI_V35, False)))
 def test_cdi_legacy(version: int, extension: bool) -> None:
     source = BytesIO(_legacy(version, extension=extension))
     source.seek(23)
@@ -107,9 +59,9 @@ def test_cdi_sectors_and_indexes(read_mode: int, sub_size: int) -> None:
     sector = b'a' * 2352
     subcode = b's' * sub_size
     packet = sector + subcode
-    image = _extended((
-        (_Track(data=packet * 151, address=0, read_mode=read_mode, pregap=150),),
-        (_Track(data=packet * 4, address=312, read_mode=read_mode, pregap=1, extra_index=True, text=b'x'),),
+    image = cdi_image((
+        (CDITrack(data=packet * 151, address=0, read_mode=read_mode, pregap=150),),
+        (CDITrack(data=packet * 4, address=312, read_mode=read_mode, pregap=1, extra_index=True, text=b'x'),),
     ))
     tracks, lbas, sessions = read_cdi(BytesIO(image), name='disc.cdi')
     assert lbas == (0, 163)
@@ -127,10 +79,10 @@ def test_cdi_sectors_and_indexes(read_mode: int, sub_size: int) -> None:
 @pytest.mark.parametrize(('source', 'message'), (
     (b'CDI', 'Truncated CDI footer'),
     (bytes(8), 'Invalid CDI footer version'),
-    (pack('<II', _V35, 1), 'Invalid CDI descriptor location'),
-    (b'a' + bytes(20) + pack('<II', _V35, 28), 'Invalid CDI session count'),
-    (b'a' + b'\x01' + pack('<II', _V35, 9), 'Truncated CDI descriptor'),
-    (b'a' + b'\x01' + bytes(15) + pack('<II', _V35, 24), 'CDI descriptor contains no tracks'),
+    (pack('<II', CDI_V35, 1), 'Invalid CDI descriptor location'),
+    (b'a' + bytes(20) + pack('<II', CDI_V35, 28), 'Invalid CDI session count'),
+    (b'a' + b'\x01' + pack('<II', CDI_V35, 9), 'Truncated CDI descriptor'),
+    (b'a' + b'\x01' + bytes(15) + pack('<II', CDI_V35, 24), 'CDI descriptor contains no tracks'),
 ))
 def test_cdi_bad_footer(source: bytes, message: str) -> None:
     with pytest.raises(ValueError, match=message):
@@ -138,13 +90,13 @@ def test_cdi_bad_footer(source: bytes, message: str) -> None:
 
 
 @pytest.mark.parametrize(('track', 'message'), (
-    (_Track(data=b'a' * 2352, address=151, mode=3), 'Unsupported CDI track mode'),
-    (_Track(data=b'a' * 2352, address=149, pregap=0), 'outside the image or overlaps'),
-    (_Track(data=b'a' * 2352 * 2, address=150, pregap=1), 'pregap overlaps'),
-    (_Track(data=b'a' * 2352, address=152, extra_index=True), 'index lengths do not match'),
+    (CDITrack(data=b'a' * 2352, address=151, mode=3), 'Unsupported CDI track mode'),
+    (CDITrack(data=b'a' * 2352, address=149, pregap=0), 'outside the image or overlaps'),
+    (CDITrack(data=b'a' * 2352 * 2, address=150, pregap=1), 'pregap overlaps'),
+    (CDITrack(data=b'a' * 2352, address=152, extra_index=True), 'index lengths do not match'),
 ))
-def test_cdi_bad_track(track: _Track, message: str) -> None:
-    source = _extended(((_Track(data=b'a' * 2352, address=150), track),))
+def test_cdi_bad_track(track: CDITrack, message: str) -> None:
+    source = cdi_image(((CDITrack(data=b'a' * 2352, address=150), track),))
     with pytest.raises(ValueError, match=message):
         read_cdi(BytesIO(source), name='bad.cdi')
 
@@ -158,7 +110,7 @@ def test_cdi_bad_track(track: _Track, message: str) -> None:
 ))
 def test_cdi_invalid_descriptor_fields(offset: int, value: bytes, message: str) -> None:
     sector = b'a' * 2352
-    image = bytearray(_extended(((_Track(data=sector, address=150),),)))
+    image = bytearray(cdi_image(((CDITrack(data=sector, address=150),),)))
     start = len(sector) + offset
     image[start:start + len(value)] = value
     with pytest.raises(ValueError, match=message):
@@ -179,9 +131,9 @@ def _read_part(part: ROMPart) -> bytes:
 
 def test_dreamcast_gd_cdi(tmp_path: Path) -> None:
     path = tmp_path / 'gd.cdi'
-    path.write_bytes(_extended((
-        (_Track(data=b'a' * 2048, address=150, mode=1, read_mode=0), _Track(data=b'b' * 2352, address=151)),
-        (_Track(data=bytes(2048) + _BOOT, address=45149, mode=1, read_mode=0, pregap=1),),
+    path.write_bytes(cdi_image((
+        (CDITrack(data=b'a' * 2048, address=150, mode=1, read_mode=0), CDITrack(data=b'b' * 2352, address=151)),
+        (CDITrack(data=bytes(2048) + _BOOT, address=45149, mode=1, read_mode=0, pregap=1),),
     )))
     assert FORMAT_REGISTRY.detect_format(path) == [(DreamcastCDI, FormatMatch.FULL_MATCH)]
     rom = DreamcastCDI(path)
@@ -201,9 +153,9 @@ def test_dreamcast_gd_cdi(tmp_path: Path) -> None:
 def test_dreamcast_mil_cd_cdi(tmp_path: Path, first_mode: int) -> None:
     path = tmp_path / 'mil.cdi'
     boot = bytes(8) + _BOOT + bytes(280)
-    path.write_bytes(_extended((
-        (_Track(data=b'a' * 2352, address=150, mode=first_mode),),
-        (_Track(data=b'p' * 2336 + boot, address=11401, mode=2, read_mode=1, pregap=1),),
+    path.write_bytes(cdi_image((
+        (CDITrack(data=b'a' * 2352, address=150, mode=first_mode),),
+        (CDITrack(data=b'p' * 2336 + boot, address=11401, mode=2, read_mode=1, pregap=1),),
     )))
     assert FORMAT_REGISTRY.detect_format(path) == [(MILCDCDI, FormatMatch.FULL_MATCH)]
     rom = MILCDCDI(path)
@@ -221,7 +173,7 @@ def test_dreamcast_mil_cd_cdi(tmp_path: Path, first_mode: int) -> None:
     with pytest.raises(InvalidFormat, match='requires one data track'):
         MILCDISO.convert(rom, iso)
     assert not iso.exists()
-    path.write_bytes(_extended(((_Track(data=bytes(2048) + _BOOT, address=149, mode=1, read_mode=0, pregap=1),),)))
+    path.write_bytes(cdi_image(((CDITrack(data=bytes(2048) + _BOOT, address=149, mode=1, read_mode=0, pregap=1),),)))
     assert MILCDISO.convert(MILCDCDI(path), iso) is None
     assert iso.read_bytes() == _BOOT
 
@@ -231,9 +183,9 @@ def test_jaguar_cd_cdi(tmp_path: Path) -> None:
     header = b'TARA IPARPVODED TA AEHDARE'.ljust(2352, b'\0')
     pregap = b'p' * 2352
     path = tmp_path / 'jaguar.cdi'
-    path.write_bytes(_extended((
-        (_Track(data=b'a' * 2352, address=150),),
-        (_Track(data=pregap + header, address=11551, pregap=1),),
+    path.write_bytes(cdi_image((
+        (CDITrack(data=b'a' * 2352, address=150),),
+        (CDITrack(data=pregap + header, address=11551, pregap=1),),
     )))
     assert FORMAT_REGISTRY.detect_format(path) == [(AtariJaguarCDCDI, FormatMatch.FULL_MATCH)]
     rom = AtariJaguarCDCDI(path)

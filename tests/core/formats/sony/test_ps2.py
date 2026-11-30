@@ -28,6 +28,8 @@ lazy from frit.core.formats.sony.ps2 import (
     PlayStation2CCD,
     PlayStation2CSO,
     PlayStation2MDS,
+    PlayStation2NRG,
+    PlayStation2TOC,
     PlayStation2ZSO,
     _PlayStation2Raw,
 )
@@ -619,7 +621,10 @@ def test_invalid_edge_cases(tmp_path: Path, write_disc: DiscWriter) -> None:
 def test_ccd_mds(write_disc: DiscWriter) -> None:
     '''CloneCD and MDS/MDF images of a disc describe the same disc as its BIN/CUE image.'''
     cue = write_disc(Disc(files=DEFAULT_FILES), name='game')
-    check_descriptor_formats(cue, PlayStation2CUE, PlayStation2CCD, PlayStation2MDS, ra_hash=True)
+    check_descriptor_formats(
+        cue, PlayStation2CUE, PlayStation2CCD, PlayStation2MDS, ra_hash=True, nrg_format=PlayStation2NRG,
+        toc_format=PlayStation2TOC,
+    )
 
 
 def test_mds_dvd(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

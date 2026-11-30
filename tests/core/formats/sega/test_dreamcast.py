@@ -69,7 +69,7 @@ lazy from frit.core.formats.sega import (
     DreamcastGDI,
     MILCDDisc,
 )
-lazy from frit.core.formats.sega.dreamcast import MILCDCCD, MILCDMDS
+lazy from frit.core.formats.sega.dreamcast import MILCDCCD, MILCDMDS, MILCDNRG, MILCDTOC
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.base import ROM, ROMFSFile, ROMPart
 lazy from frit.core.rom.fs.iso9660 import ISO9660Image
@@ -687,7 +687,9 @@ def test_mil_cd_filesystem_and_invalid(tmp_path: Path, write_disc: DiscWriter) -
 def test_mil_cd_ccd_mds(write_disc: DiscWriter) -> None:
     '''CloneCD and MDS/MDF images of a disc describe the same disc as its BIN/CUE image.'''
     cue = write_disc([('AUDIO', bytes(4 * RAW_SECTOR)), ('MODE1/2352', dreamcast_tracks(filesystem=False)[2].data)], name='milcd')
-    check_descriptor_formats(cue, MILCDCUE, MILCDCCD, MILCDMDS, ra_hash=True)
+    check_descriptor_formats(
+        cue, MILCDCUE, MILCDCCD, MILCDMDS, ra_hash=True, nrg_format=MILCDNRG, toc_format=MILCDTOC,
+    )
 
 
 @pytest.mark.parametrize('source', ('chd', 'cue'))

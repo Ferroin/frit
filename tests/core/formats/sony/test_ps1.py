@@ -31,7 +31,9 @@ lazy from frit.core.formats.sony import PlayStationRaw
 lazy from frit.core.formats.sony.ps1 import (
     PlayStationCCD,
     PlayStationMDS,
+    PlayStationNRG,
     PlayStationPBP,
+    PlayStationTOC,
     RAPlayStationHash,
     libretro_serial,
     parse_boot_path,
@@ -663,7 +665,9 @@ def test_ccd_mds(write_disc: DiscWriter) -> None:
        DuckStation, which is approved for hardcore mode, reads both formats, so they have the same RetroAchievements
        hash.'''
     cue = write_disc(_bootable(audio=(b'\x01' * RAW_SECTOR * 2,)))
-    check_descriptor_formats(cue, PlayStationCUE, PlayStationCCD, PlayStationMDS, ra_hash=True)
+    check_descriptor_formats(
+        cue, PlayStationCUE, PlayStationCCD, PlayStationMDS, ra_hash=True, nrg_format=PlayStationNRG, toc_format=PlayStationTOC,
+    )
 
 
 @pytest.mark.romtest

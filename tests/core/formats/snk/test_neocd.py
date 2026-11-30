@@ -9,7 +9,7 @@ lazy import struct
 
 import pytest
 
-lazy from frit.core.formats.snk.neocd import NeoGeoCDCCD, NeoGeoCDCHD, NeoGeoCDCUE, NeoGeoCDMDS, NeoGeoCDNRG
+lazy from frit.core.formats.snk.neocd import NeoGeoCDCCD, NeoGeoCDCHD, NeoGeoCDCUE, NeoGeoCDMDS, NeoGeoCDNRG, NeoGeoCDTOC
 lazy from frit.core.rom.base import ROMFSFile, ROMFSImage
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.core.formats.sony.conftest import Disc, build_track
@@ -63,4 +63,4 @@ def test_ccd_mds_nrg(tmp_path: Path) -> None:
     (tmp_path / 'disc.bin').write_bytes(raw)
     cue = tmp_path / 'disc.cue'
     cue.write_text('FILE "disc.bin" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n')
-    check_descriptor_formats(cue, NeoGeoCDCUE, NeoGeoCDCCD, NeoGeoCDMDS, ra_hash=True, nrg_format=NeoGeoCDNRG)
+    check_descriptor_formats(cue, NeoGeoCDCUE, NeoGeoCDCCD, NeoGeoCDMDS, ra_hash=True, nrg_format=NeoGeoCDNRG, toc_format=NeoGeoCDTOC)

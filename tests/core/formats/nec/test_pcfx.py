@@ -9,7 +9,7 @@ lazy import struct
 
 import pytest
 
-lazy from frit.core.formats.nec.pcfx import PCFXCCD, PCFXCHD, PCFXCUE, PCFXMDS, PCFXNRG
+lazy from frit.core.formats.nec.pcfx import PCFXCCD, PCFXCHD, PCFXCUE, PCFXMDS, PCFXNRG, PCFXTOC
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.core.rom.optical.chd.builder import build_v5_uncompressed, cht2
 lazy from tests.disc_descriptors import check_descriptor_formats
@@ -67,4 +67,4 @@ def test_ccd_mds_nrg(tmp_path: Path) -> None:
     '''CloneCD, MDS/MDF, and NRG images describe the same disc as the BIN/CUE image, with the same RetroAchievements hash.'''
     header = bytes(32) + struct.pack('<II', 2, 1) + bytes(88)
     sectors = [b'PC-FX:Hu_CD-ROM'.ljust(2048, b'\0'), header.ljust(2048, b'\0'), b'example program'.ljust(2048, b'\0')]
-    check_descriptor_formats(_raw_cue(tmp_path, sectors), PCFXCUE, PCFXCCD, PCFXMDS, ra_hash=True, nrg_format=PCFXNRG)
+    check_descriptor_formats(_raw_cue(tmp_path, sectors), PCFXCUE, PCFXCCD, PCFXMDS, ra_hash=True, nrg_format=PCFXNRG, toc_format=PCFXTOC)
