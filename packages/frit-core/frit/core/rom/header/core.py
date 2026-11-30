@@ -20,7 +20,7 @@ from ...types.meta import MetaBase, _BaseMetaInfo
 lazy from .exceptions import BadHeader, HeaderValidationError
 lazy from .fields import HeaderFieldMap, HeaderFieldMeta, HeaderFields, HeaderFieldSequence, HeaderFieldSequenceMeta
 lazy from ...struct import Structure
-lazy from ...util import file_size
+lazy from ...util import file_size, preserve_stream_position
 
 if TYPE_CHECKING:
     import re
@@ -352,41 +352,42 @@ class FixedHeader(
         )
 
     def _init_header(self: Self, file: ROBinary) -> None:
-        size = file_size(file)
+        with preserve_stream_position(file):
+            size = file_size(file)
 
-        if isinstance(self.META.offset, int):
-            offset = self.META.offset + size if self.META.offset < 0 else self.META.offset
+            if isinstance(self.META.offset, int):
+                offset = self.META.offset + size if self.META.offset < 0 else self.META.offset
 
-            if offset < 0:
-                raise BadHeader('File is too small to hold the header')
+                if offset < 0:
+                    raise BadHeader('File is too small to hold the header')
 
-            file.seek(offset, os.SEEK_SET)
-            self.__init_fixed_header_from_data(file.read(self.META.size))
-            self._offset = offset
-        else:
-            candidates = tuple(
-                offset for offset in (offset + size if offset < 0 else offset for offset in self.META.offset)
-                if offset >= 0 and offset + self.META.size <= size
-            )
-            # Every candidate location is read up front, in ascending order, before any is checked, as seeking
-            # backwards in a stream that decompresses its data on the fly decompresses it again from the start.
-            regions: dict[int, bytes] = {}
-
-            for offset in sorted(set(candidates)):
                 file.seek(offset, os.SEEK_SET)
-                regions[offset] = file.read(self.META.size)
-
-            for offset in candidates:
-                try:
-                    self._offset = offset
-                    self.__init_fixed_header_from_data(regions[offset])
-                    self._validate_required_fields()
-                    break
-                except BadHeader:
-                    # Values parsed or validated at a failed offset MUST NOT be reused.
-                    self._reset()
+                self.__init_fixed_header_from_data(file.read(self.META.size))
+                self._offset = offset
             else:
-                raise BadHeader('Failed to parse header')
+                candidates = tuple(
+                    offset for offset in (offset + size if offset < 0 else offset for offset in self.META.offset)
+                    if offset >= 0 and offset + self.META.size <= size
+                )
+                # Every candidate location is read up front, in ascending order, before any is checked, as seeking
+                # backwards in a stream that decompresses its data on the fly decompresses it again from the start.
+                regions: dict[int, bytes] = {}
+
+                for offset in sorted(set(candidates)):
+                    file.seek(offset, os.SEEK_SET)
+                    regions[offset] = file.read(self.META.size)
+
+                for offset in candidates:
+                    try:
+                        self._offset = offset
+                        self.__init_fixed_header_from_data(regions[offset])
+                        self._validate_required_fields()
+                        break
+                    except BadHeader:
+                        # Values parsed or validated at a failed offset MUST NOT be reused.
+                        self._reset()
+                else:
+                    raise BadHeader('Failed to parse header')
 
     def __init_fixed_header_from_data(self: Self, data: bytes) -> None:
         if len(data) != self.META.size:
@@ -486,8 +487,9 @@ class VariableHeader(
         )
 
     def _init_header(self: Self, file: ROBinary) -> None:
-        file.seek(self.META.min_offset, os.SEEK_SET)
-        data = file.read(self.META.max_size)
+        with preserve_stream_position(file):
+            file.seek(self.META.min_offset, os.SEEK_SET)
+            data = file.read(self.META.max_size)
 
         if (header := self.META.regex.search(data)) is None:
             raise BadHeader('No valid header data found matching required format')

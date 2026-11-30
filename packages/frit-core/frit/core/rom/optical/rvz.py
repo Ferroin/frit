@@ -1285,6 +1285,7 @@ class RVZDecryptedPartitionStream:
        Sectors between them that neither covers read as zeroes.'''
     _overlap_hashing = True
     __slots__ = (
+        '__weakref__',
         '__cache',
         '__entries',
         '__part_idx',

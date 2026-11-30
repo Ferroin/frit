@@ -19,7 +19,7 @@ lazy from itertools import pairwise
 lazy from lz4.block import LZ4BlockError, decompress as lz4_decompress
 
 lazy from ._pbp import BlockImage, block_disc_source, read_at, read_extents
-lazy from ...util import stream_lock
+lazy from ...util import file_size
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -89,14 +89,13 @@ def load_ciso(file: FileObjectInfo, *, max_size: int, lz4: bool = False) -> Disc
     count = (size + block_size - 1) // block_size
     table_size = (count + 1) * _INDEX.size
     table_end = _HEADER.size + table_size
-    with stream_lock(stream):
-        file_size = stream.seek(0, 2)
-    if table_end > file_size:
+    source_size = file_size(stream)
+    if table_end > source_size:
         raise ValueError('Truncated CSO index')
     table = read_at(stream, _HEADER.size, table_size)
     entries = tuple(entry for entry, in _INDEX.iter_unpack(table))
     offsets = tuple((entry & (_STORED - 1)) << shift for entry in entries)
-    if offsets[0] < table_end or offsets[-1] > file_size or any(a >= b for a, b in pairwise(offsets)):
+    if offsets[0] < table_end or offsets[-1] > source_size or any(a >= b for a, b in pairwise(offsets)):
         raise ValueError('Invalid CSO block offsets')
     # The largest possible LZ4 encoding of a block, as given by LZ4_COMPRESSBOUND() in liblz4.
     lz4_bound = block_size + block_size // 255 + 16

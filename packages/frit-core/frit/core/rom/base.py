@@ -26,7 +26,7 @@ lazy from ..file import FileObjectInfo, FileSource, file_source
 lazy from ..file.naming import REGISTRY as NAME_REGISTRY
 lazy from ..file.node import Archive, ArchiveMemberFile, CompressedFile, Node, get_node
 lazy from ..registry import FORMAT_REGISTRY
-lazy from ..util import _read_ahead, has_extension, stream_lock
+lazy from ..util import _read_ahead, file_size, has_extension, stream_lock
 
 if TYPE_CHECKING:
     from contextlib import AbstractContextManager
@@ -387,11 +387,7 @@ class ROMFile(ROMPart):
         return None
 
     def _file_size(self: Self) -> int:
-        cur = self.__file.tell()
-        try:
-            return self.__file.seek(0, 2)
-        finally:
-            self.__file.seek(cur, 0)
+        return file_size(self.__file)
 
 
 @unique

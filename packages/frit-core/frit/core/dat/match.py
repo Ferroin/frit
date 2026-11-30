@@ -14,6 +14,7 @@ lazy from frit.core.rom.base import ROMViewRole
 lazy from frit.core.rom.hash import CRC32, HashlibHash
 
 from .types import FILE_HASHES, DumpStatus, ItemKind, SupportStatus, info_mapping
+lazy from ..util import preserve_stream_position
 
 if TYPE_CHECKING:
     from typing import Final, Self
@@ -102,11 +103,12 @@ class SubjectView(ObjectInfo):
                     'crc32': CRC32(),
                 }
                 data = self.__view.data
-                data.seek(0)
+                with preserve_stream_position(data):
+                    data.seek(0)
 
-                while block := data.read(_BLOCK_SIZE):
-                    for state in states.values():
-                        state.update(block)
+                    while block := data.read(_BLOCK_SIZE):
+                        for state in states.values():
+                            state.update(block)
 
                 self.__hashes = frozendict({k: v.value for k, v in states.items()})
 

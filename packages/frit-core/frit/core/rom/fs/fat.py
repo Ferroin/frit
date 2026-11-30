@@ -26,6 +26,7 @@ from typing import TYPE_CHECKING
 from ._filesystem import _Children, _Directory, _DirectoryReader, _Extent, _FilesystemFile, _Stream
 from ..base import ROMFSDir, ROMFSFile, ROMFSImage
 lazy from ._timestamps import fat_timestamps
+lazy from ...util import file_size
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping
@@ -102,7 +103,7 @@ class FATImage(_Stream, ROMFSImage):
 
     def __init__(self: Self, source: ROBinary, *, media_fallback: bool = False,
                  geometries: Mapping[int, FATGeometry] = MEDIA_GEOMETRY) -> None:
-        size = source.seek(0, 2)
+        size = file_size(source)
         super().__init__(source, (_Extent(start=0, size=size),), '')
         if size < 0x200:
             raise ValueError('Image too small for a FAT volume')

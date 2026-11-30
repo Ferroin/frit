@@ -210,17 +210,19 @@ def test_subject_view_hashes_concurrent() -> None:
                 self.inside -= 1
 
     stream = SlowStream(payload)
-    sv = SubjectView(ROMView(name='game.bin', role=ROMViewRole.STORED, part='data', data=cast('ROMPart', stream)))
+    stream.seek(42)
+    rom_view = ROMView(name='game.bin', role=ROMViewRole.STORED, part='data', data=cast('ROMPart', stream))
+    subjects = tuple(SubjectView(rom_view) for _ in range(2))
     expected_sha256 = sha256(payload).hexdigest()
 
     barrier = Barrier(4)
     results: list[frozendict[str, str]] = []
 
-    def worker() -> None:
+    def worker(subject: SubjectView) -> None:
         barrier.wait()
-        results.append(sv.hashes)
+        results.append(subject.hashes)
 
-    threads = [Thread(target=worker) for _ in range(4)]
+    threads = [Thread(target=worker, args=(subject,)) for subject in subjects * 2]
     for thread in threads:
         thread.start()
     for thread in threads:
@@ -229,7 +231,8 @@ def test_subject_view_hashes_concurrent() -> None:
     assert stream.overlaps == 0
     assert len(results) == 4
     assert all(r['sha256'] == expected_sha256 for r in results)
-    assert all(r is results[0] for r in results)
+    assert stream.tell() == 42
+    assert all(sum(other is result for other in results) == 2 for result in results)
 
 
 def test_match_subject_identifier_concurrent() -> None:

@@ -60,6 +60,7 @@ lazy import zlib
 from ._filesystem import _Children, _Directory, _DirectoryReader, _Extent, _FilesystemFile, _Stream
 from ..base import ROMFSDir, ROMFSFile, ROMFSImage
 lazy from ._timestamps import iso_long_timestamp, iso_short_timestamp, iso_timestamp
+lazy from ...util import file_size
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping
@@ -289,7 +290,7 @@ class ISO9660Image(_Stream, ROMFSImage):
     def __init__(self: Self, file: ROBinary, *, session_start: int = 0) -> None:
         if session_start < 0 or session_start % 0x800:
             raise ValueError('Invalid ISO 9660 session start')
-        size = file.seek(0, 2)
+        size = file_size(file)
         super().__init__(file, (_Extent(start=0, size=size),), '')
         self._warned: set[str] = set()
         self._susp_skip = 0
@@ -676,57 +677,58 @@ class ISO9660Image(_Stream, ROMFSImage):
            Continuation Area, so continuations form a single chain. Visited locations
            stop cycles, and the chain length and total size are bounded because an
            area may be up to 4 GiB long.'''
-        initial = self._susp_skip
-        if data[0xe:0x10] == b'SP':  # CD-ROM XA prefix
-            initial = 0xe
-        elif data.startswith(b'SP'):
-            initial = 0
-        entries, end = self._old_apple(data)
-        area = data
-        offset = max(initial, end) if entries else initial
-        seen: set[int] = set()
-        areas = 0
-        remaining = _MAX_CONTINUATION_BYTES
-        selected = True
-        while True:
-            continuation: tuple[int, int] | None = None
-            while offset + 4 <= len(area):
-                signature = area[offset:offset + 2]
-                length = area[offset + 2]
-                if length < 4 or offset + length > len(area):
+        with self._source_lock:
+            initial = self._susp_skip
+            if data[0xe:0x10] == b'SP':  # CD-ROM XA prefix
+                initial = 0xe
+            elif data.startswith(b'SP'):
+                initial = 0
+            entries, end = self._old_apple(data)
+            area = data
+            offset = max(initial, end) if entries else initial
+            seen: set[int] = set()
+            areas = 0
+            remaining = _MAX_CONTINUATION_BYTES
+            selected = True
+            while True:
+                continuation: tuple[int, int] | None = None
+                while offset + 4 <= len(area):
+                    signature = area[offset:offset + 2]
+                    length = area[offset + 2]
+                    if length < 4 or offset + length > len(area):
+                        break
+                    entry = area[offset:offset + length]
+                    offset += length
+                    if signature == b'ST':
+                        break
+                    if signature == b'PD':
+                        continue
+                    if signature == b'SP':
+                        if entry[4:6] == b'\xbe\xef' and length == 7:
+                            self._susp_skip = entry[6]
+                    elif signature == b'CE':
+                        if length == 0x1c and continuation is None:
+                            continuation = (self._both(entry, 4, 4) * self._block_size + self._both(entry, 0xc, 4), self._both(entry, 0x14, 4))
+                    elif signature == b'ES':
+                        if length == 5:
+                            sequence = entry[4]
+                            selected = sequence < len(self._susp_extensions) and self._susp_extensions[sequence] in _EXTENSION_NAMES
+                    elif signature == b'ER' or selected:
+                        entries.append((signature, entry))
+                if continuation is None or continuation[0] in seen:
                     break
-                entry = area[offset:offset + length]
-                offset += length
-                if signature == b'ST':
+                start, count = continuation
+                if areas == _MAX_CONTINUATION_AREAS:
+                    warnings.warn(f'Ignoring SUSP continuation areas beyond the first {_MAX_CONTINUATION_AREAS}', RuntimeWarning, stacklevel=3)
                     break
-                if signature == b'PD':
-                    continue
-                if signature == b'SP':
-                    if entry[4:6] == b'\xbe\xef' and length == 7:
-                        self._susp_skip = entry[6]
-                elif signature == b'CE':
-                    if length == 0x1c and continuation is None:
-                        continuation = (self._both(entry, 4, 4) * self._block_size + self._both(entry, 0xc, 4), self._both(entry, 0x14, 4))
-                elif signature == b'ES':
-                    if length == 5:
-                        sequence = entry[4]
-                        selected = sequence < len(self._susp_extensions) and self._susp_extensions[sequence] in _EXTENSION_NAMES
-                elif signature == b'ER' or selected:
-                    entries.append((signature, entry))
-            if continuation is None or continuation[0] in seen:
-                break
-            start, count = continuation
-            if areas == _MAX_CONTINUATION_AREAS:
-                warnings.warn(f'Ignoring SUSP continuation areas beyond the first {_MAX_CONTINUATION_AREAS}', RuntimeWarning, stacklevel=3)
-                break
-            if count > remaining:
-                warnings.warn(f'Ignoring SUSP continuation areas beyond {_MAX_CONTINUATION_BYTES} bytes in total', RuntimeWarning, stacklevel=3)
-                break
-            seen.add(start)
-            areas += 1
-            remaining -= count
-            area, offset = self._at(start, count), 0
-        return entries
+                if count > remaining:
+                    warnings.warn(f'Ignoring SUSP continuation areas beyond {_MAX_CONTINUATION_BYTES} bytes in total', RuntimeWarning, stacklevel=3)
+                    break
+                seen.add(start)
+                areas += 1
+                remaining -= count
+                area, offset = self._at(start, count), 0
+            return entries
 
     @staticmethod
     def _old_apple(data: bytes) -> tuple[list[tuple[bytes, bytes]], int]:

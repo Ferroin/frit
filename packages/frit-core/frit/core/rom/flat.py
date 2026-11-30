@@ -19,7 +19,7 @@ from ..file.patch import DEFAULT_LIMITS
 lazy from .header.exceptions import BadHeader
 lazy from ..file import FileObjectInfo, open_file
 lazy from ..types.format import FormatMatch
-lazy from ..util import copy_file_data
+lazy from ..util import copy_file_data, preserve_stream_position
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Mapping, Sequence
@@ -619,10 +619,7 @@ class HeaderROM(
 
 def convert_strip_header(rom: ROM, target: Path) -> None:
     '''Converter function to strip copier/emulator headers from HeaderROM instances.'''
-    cur = rom['data'].tell()
-    rom['data'].seek(0, os.SEEK_SET)
-
-    with target.open('xb') as t:
-        copy_file_data(rom['data'], t)
-
-    rom['data'].seek(cur, os.SEEK_SET)
+    data = rom['data']
+    with target.open('xb') as t, preserve_stream_position(data):
+        data.seek(0, os.SEEK_SET)
+        copy_file_data(data, t)

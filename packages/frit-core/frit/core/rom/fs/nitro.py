@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING
 
 from ._filesystem import _Children, _Directory, _Extent, _FilesystemFile, _Stream
 from ..base import ROMFile, ROMFSDir, ROMFSFile, ROMFSImage
-lazy from ...util import stream_lock
+lazy from ...util import file_size, stream_lock
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping, Sequence
@@ -212,7 +212,7 @@ class NitroARCImage(_NitroImage):
     FORMAT: ClassVar[str] = 'NitroARC'
 
     def __init__(self: Self, file: ROBinary, *, name: str = '') -> None:
-        size = file.seek(0, 2)
+        size = file_size(file)
         super().__init__(file, (_Extent(start=0, size=size),), name)
         if size < _NARC_HEADER_SIZE:
             raise ValueError('Truncated NitroARC header')
@@ -312,7 +312,7 @@ class NitroROMImage(_NitroImage):
     FORMAT: ClassVar[str] = 'NitroROM'
 
     def __init__(self: Self, file: ROBinary, *, name: str = '') -> None:
-        size = file.seek(0, 2)
+        size = file_size(file)
         super().__init__(file, (_Extent(start=0, size=size),), name)
         if size < 0x60:
             raise ValueError('Truncated NitroROM header')

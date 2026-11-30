@@ -223,6 +223,7 @@ class _WiiPartitionStream:
        header. If `common_key` is None, the data is stored unencrypted. If `hashed` is false, the data is stored
        contiguously, without hash headers or encryption.'''
     __slots__ = (
+        '__weakref__',
         '__cache',
         '__data_offset',
         '__data_size',

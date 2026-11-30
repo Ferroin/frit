@@ -143,7 +143,7 @@ class BlockImage(ROMPart):
     '''A decoded disc image that reads blocks in batches and caches the last one.
 
        Each view has its own position and must be used by only one thread at a time.'''
-    __slots__ = ('_block_size', '_size', '_read_blocks', '_name', '_position', '_cache')
+    __slots__ = ('__weakref__', '_block_size', '_size', '_read_blocks', '_name', '_position', '_cache')
 
     def __init__(
         self: Self, read_blocks: Callable[[int, int], Iterable[bytes]], *, block_size: int, size: int, name: str,

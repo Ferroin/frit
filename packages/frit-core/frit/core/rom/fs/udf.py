@@ -18,6 +18,7 @@ lazy from binascii import crc_hqx
 from ._filesystem import _Children, _Directory, _DirectoryReader, _Extent, _FilesystemFile, _Stream
 from ..base import ROMFSDir, ROMFSFile, ROMFSImage
 lazy from ._timestamps import udf_timestamp
+lazy from ...util import file_size
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping
@@ -134,7 +135,7 @@ class UDFImage(_Stream, ROMFSImage):
     FORMAT: ClassVar[str] = 'UDF'
 
     def __init__(self: Self, file: ROBinary) -> None:
-        size = file.seek(0, 2)
+        size = file_size(file)
         super().__init__(file, (_Extent(start=0, size=size),), '')
         self._maps: tuple[_Partition, ...] = ()
         self._entry_cache: dict[tuple[int, int], _Entry] = {}

@@ -30,6 +30,7 @@ lazy from ...rom.optical.gcwii import BlockStream, CISOFile, GCZFile, standard_d
 lazy from ...rom.optical.rvz import RVZDiscType, open_image
 lazy from ...types.exceptions import FRITException
 lazy from ...types.format import FormatMatch, InvalidFormat
+lazy from ...util import preserve_stream_position
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Sequence
@@ -213,19 +214,20 @@ def retroachievements_hash(file: ROBinary, disc: _Disc) -> str:
        apploader size rcheevos would wrap to a smaller 32-bit value, are rejected by format detection, so the cases
        where rcheevos hashes stale buffer contents do not arise.'''
     header_size = min(_BOOT_SIZE + disc.apploader_size, _RA_MAX_HEADER_SIZE)
-    file.seek(0)
-    digest = hashlib.md5(file.read(header_size), usedforsecurity=False)
+    with preserve_stream_position(file):
+        file.seek(0)
+        digest = hashlib.md5(file.read(header_size), usedforsecurity=False)
 
-    for offset, length in disc.dol_segments:
-        if not length:
-            continue
+        for offset, length in disc.dol_segments:
+            if not length:
+                continue
 
-        file.seek(offset)
+            file.seek(offset)
 
-        while length:
-            chunk = file.read(min(length, 0x10_0000))
-            digest.update(chunk)
-            length -= len(chunk)
+            while length:
+                chunk = file.read(min(length, 0x10_0000))
+                digest.update(chunk)
+                length -= len(chunk)
 
     return digest.hexdigest()
 

@@ -10,7 +10,7 @@ lazy import types
 lazy from functools import partial
 
 lazy from ..struct import byte_order_transform
-lazy from ..util import copy_file_data
+lazy from ..util import copy_file_data, preserve_stream_position
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -58,19 +58,9 @@ def convert_byte_order(transform: Sequence[int]) -> Callable[[ROM, Path], None]:
        The generated functions convert the whole ROM file with any
        softpatches applied.'''
     def f(source: ROM, target: Path) -> None:
-        cur = source['patched'].tell()
-        source['patched'].seek(0, os.SEEK_SET)
-
-        with target.open('xb') as t:
-            copy_file_data(
-                source['patched'],
-                t,
-                transform=partial(
-                    byte_order_transform,
-                    transform=transform,
-                ),
-            )
-
-        source['patched'].seek(cur, os.SEEK_SET)
+        data = source['patched']
+        with target.open('xb') as t, preserve_stream_position(data):
+            data.seek(0, os.SEEK_SET)
+            copy_file_data(data, t, transform=partial(byte_order_transform, transform=transform))
 
     return f

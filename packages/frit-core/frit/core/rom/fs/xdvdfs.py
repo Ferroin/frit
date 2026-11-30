@@ -26,6 +26,7 @@ from typing import TYPE_CHECKING
 from ._filesystem import _Children, _Directory, _Extent, _FilesystemFile, _Stream
 from ._timestamps import filetime_timestamp
 from ..base import ROMFSDir, ROMFSFile, ROMFSImage
+lazy from ...util import file_size, preserve_stream_position
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping
@@ -46,11 +47,10 @@ _MAX_TABLE_SIZE: Final = 0x200_0000
 
 
 def has_volume_descriptor(stream: ROBinary, offset: int = 0) -> bool:
-    '''Whether an XDVDFS volume descriptor, with both of its magic strings, starts 0x10000 bytes after `offset`.
-
-       The position of the stream is not preserved.'''
-    stream.seek(offset + VOLUME_OFFSET)
-    sector = stream.read(SECTOR_SIZE)
+    '''Whether an XDVDFS volume descriptor, with both of its magic strings, starts 0x10000 bytes after `offset`.'''
+    with preserve_stream_position(stream):
+        stream.seek(offset + VOLUME_OFFSET)
+        sector = stream.read(SECTOR_SIZE)
     return (len(sector) == SECTOR_SIZE and sector.startswith(XDVDFS_MAGIC)
             and sector[_TRAILING_MAGIC_OFFSET:_TRAILING_MAGIC_OFFSET + len(XDVDFS_MAGIC)] == XDVDFS_MAGIC)
 
@@ -92,7 +92,7 @@ class XDVDFSImage(_Stream, ROMFSImage):
     FORMAT: ClassVar[str] = 'XDVDFS'
 
     def __init__(self: Self, file: ROBinary, *, name: str = '') -> None:
-        size = file.seek(0, 2)
+        size = file_size(file)
         super().__init__(file, (_Extent(start=0, size=size),), name)
 
         if size < VOLUME_OFFSET + SECTOR_SIZE:

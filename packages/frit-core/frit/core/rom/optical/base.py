@@ -34,7 +34,7 @@ lazy from .subchannel import SUBCHANNEL_SIZE, channel_subchannel, parse_sbi, syn
 lazy from .toc import TOCSheet
 lazy from ...file import file_source, open_file
 lazy from ...types.exceptions import FRITException
-lazy from ...util import stream_lock
+lazy from ...util import preserve_stream_position, stream_lock
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -554,10 +554,11 @@ class LibRetroSerial(
             return
 
         crc = 0
-        data.seek(0)
+        with preserve_stream_position(data):
+            data.seek(0)
 
-        while block := data.read(0x10_0000):
-            crc = zlib.crc32(block, crc)
+            while block := data.read(0x10_0000):
+                crc = zlib.crc32(block, crc)
 
         self.__value = f'{crc:08X}|crc'
 
@@ -587,10 +588,11 @@ class LibRetroDescriptorCRC(
     def update(self: Self, rom: ROM) -> None:
         crc = 0
         data = rom['raw']
-        data.seek(0)
+        with preserve_stream_position(data):
+            data.seek(0)
 
-        while block := data.read(0x10_0000):
-            crc = zlib.crc32(block, crc)
+            while block := data.read(0x10_0000):
+                crc = zlib.crc32(block, crc)
 
         self.__value = f'{crc:08X}|crc'
 

@@ -136,10 +136,8 @@ def has_extension(name: str, extensions: Iterable[str]) -> bool:
 
 def file_size(file: ROBinary) -> int:
     '''Determine the size of a file.'''
-    cur = file.tell()
-    size = file.seek(0, os.SEEK_END)
-    file.seek(cur)
-    return size
+    with preserve_stream_position(file):
+        return file.seek(0, os.SEEK_END)
 
 
 # Signatures are cached only for as long as their callables exist.
@@ -233,6 +231,17 @@ def stream_lock(stream: object) -> RLock:
         lock = RLock()
         _STREAM_LOCKS[key] = (ref, lock)
         return lock
+
+
+@contextmanager
+def preserve_stream_position(stream: ROBinary) -> Iterator[None]:
+    '''Hold the shared stream lock and restore its cursor when leaving the context.'''
+    with stream_lock(stream):
+        position = stream.tell()
+        try:
+            yield
+        finally:
+            stream.seek(position)
 
 
 def _stream_position(stream: ROBinary | WRBinary) -> int | None:

@@ -119,6 +119,7 @@ class BlockStream:
        cached. `complete` indicates whether the stream reproduces every block of the disc.
        Set `overlap_hashing` when reading a block requires substantial decoding work.'''
     __slots__ = (
+        '__weakref__',
         '__block_size',
         '__cache',
         '__complete',
