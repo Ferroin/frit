@@ -81,7 +81,7 @@ def test_full_image(tmp_path: Path) -> None:
     assert rom.info['file_size'] == len(data)
     assert rom.info['cartridge_banks'] == tuple(range(32))
     assert rom.layout.problems == ()
-    assert rom.hashes['libretro_crc'] == f'{zlib.crc32(data):08x}|crc'
+    assert rom.hashes['libretro_crc'] == f'{zlib.crc32(data):08X}|crc'
     assert rom.hashes['retroachievements_hash'] == 'Not Supported'
     assert tuple((view.part, view.role) for view in rom.match_views) == (('raw', ROMViewRole.STORED), ('data', ROMViewRole.DERIVED))
 

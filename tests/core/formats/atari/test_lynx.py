@@ -168,7 +168,7 @@ def test_synthetic_headered_cartridge(tmp_path: Path) -> None:
     assert rom['data'].size == 0x1_0000
     assert rom.hashes['md5'] == hashlib.md5(raw).hexdigest()
     assert rom.hashes['retroachievements_hash'] == hashlib.md5(data).hexdigest()
-    assert rom.hashes['libretro_crc'] == f'{zlib.crc32(raw):08x}|crc'
+    assert rom.hashes['libretro_crc'] == f'{zlib.crc32(raw):08X}|crc'
 
 
 def test_truncated_headered_cartridge(tmp_path: Path) -> None:
@@ -245,7 +245,7 @@ def test_headerless_cartridge(tmp_path: Path) -> None:
     assert type(rom) is AtariLynxHeaderless
     assert rom['data'].size == 0x2_0000
     assert rom.hashes['retroachievements_hash'] == hashlib.md5(data).hexdigest()
-    assert rom.hashes['libretro_crc'] == f'{zlib.crc32(data):08x}|crc'
+    assert rom.hashes['libretro_crc'] == f'{zlib.crc32(data):08X}|crc'
 
 
 def _build_raw(size: int, *, count: int = 0xff, block: bytes | None = None) -> bytes:

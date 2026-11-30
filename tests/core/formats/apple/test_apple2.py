@@ -97,7 +97,7 @@ def test_d13_rom(extension: str, release: int, filesystem: str, tmp_path: Path) 
     assert extracted.read() == b''.join(payload)
     assert rom.hashes['sha1'] == hashlib.sha1(data, usedforsecurity=False).hexdigest()
     assert rom.hashes['retroachievements_hash'] == hashlib.md5(data, usedforsecurity=False).hexdigest()
-    assert rom.hashes['libretro_crc'] == f'{rom.hashes["crc32"]}|crc'
+    assert rom.hashes['libretro_crc'] == f'{str(rom.hashes["crc32"]).upper()}|crc'
 
 
 @pytest.mark.parametrize('extension', ('d13', 'dsk'))

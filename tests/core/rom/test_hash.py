@@ -349,7 +349,7 @@ def test_hashes_populate() -> None:
     assert len(hashes) == len(HASH_SELECTORS)
     assert 'md5' in hashes
     assert hashes['md5'] == hashlib.md5(b'abc', usedforsecurity=False).hexdigest()
-    assert hashes.info['libretro_crc'] == f'{hashes["crc32"]}|crc'
+    assert hashes.info['libretro_crc'] == f'{str(hashes["crc32"]).upper()}|crc'
     assert hashes['crc32'] == crc
     assert set(hashes.info) == {*(HASH_SELECTORS[name] for name in DEFAULT_HASHES), 'components', 'container'}
 
@@ -500,7 +500,7 @@ def test_hashes_computed_on_demand() -> None:
     assert stream.reads == 0
 
     # The libretro CRC uses the CRC32, which computes every full hash.
-    assert hashes['libretro_crc'] == f'{zlib.crc32(data):08x}|crc'
+    assert hashes['libretro_crc'] == f'{zlib.crc32(data):08X}|crc'
     reads = stream.reads
     assert reads == 3
     assert hashes['sha256'] == hashlib.sha256(data, usedforsecurity=False).hexdigest()
@@ -570,7 +570,7 @@ def test_hashes_retry_after_read_failure() -> None:
         hashes['md5']
 
     assert hashes['md5'] == hashlib.md5(data, usedforsecurity=False).hexdigest()
-    assert hashes['libretro_crc'] == f'{hashes["crc32"]}|crc'
+    assert hashes['libretro_crc'] == f'{str(hashes["crc32"]).upper()}|crc'
 
 
 def test_hashes_concurrent_full_and_deferred() -> None:
@@ -757,7 +757,7 @@ def test_select_hashes_info(hashlib_names: list[str]) -> None:
         assert hashes.info == {
             'crc32': crc,
             'retroachievements_hash': SKIPPED,
-            'libretro_crc': f'{crc}|crc',
+            'libretro_crc': f'{crc.upper()}|crc',
             'components': {},
             'container': {},
         }
@@ -829,7 +829,7 @@ def test_select_hashes_components_and_identifiers(hashlib_names: list[str]) -> N
     standard = ('crc32', 'md5', 'sha1', 'sha256')
     info = hashes.info
     assert info['components'] == {'part': _digests(b'part', standard), 'all': _digests(b'whole', standard)}
-    assert info['libretro_crc'] == f'{zlib.crc32(b"legacy"):08x}|crc'
+    assert info['libretro_crc'] == f'{zlib.crc32(b"legacy"):08X}|crc'
     assert {k: info[k] for k in standard} == _digests(b'whole', standard)
 
     # Digests of the identifier input and of components are kept, so they are not computed again.

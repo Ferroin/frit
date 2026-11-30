@@ -74,7 +74,7 @@ def test_heuristic(ext: str, size: int, jumps: int, tmp_path: Path) -> None:
     assert tuple(map(lambda x: x[0], FORMAT_REGISTRY.detect_format(path))) == (Odyssey2,)
     rom = Odyssey2(path)
     assert rom.hashes['retroachievements_hash'] == rom.hashes['md5']
-    assert rom.hashes['libretro_crc'] == f'{rom.hashes["crc32"]}|crc'
+    assert rom.hashes['libretro_crc'] == f'{str(rom.hashes["crc32"]).upper()}|crc'
 
 
 def test_heuristic_size_not_power_of_two(tmp_path: Path) -> None:

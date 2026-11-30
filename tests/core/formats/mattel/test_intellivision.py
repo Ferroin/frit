@@ -54,7 +54,7 @@ def test_heuristic(ext: str, extra: tuple[tuple[int, int], ...], tmp_path: Path)
     assert tuple(map(lambda x: x[0], FORMAT_REGISTRY.detect_format(path))) == (Intellivision,)
     rom = Intellivision(path)
     assert rom.hashes['retroachievements_hash'] == rom.hashes['md5']
-    assert rom.hashes['libretro_crc'] == f'{rom.hashes["crc32"]}|crc'
+    assert rom.hashes['libretro_crc'] == f'{str(rom.hashes["crc32"]).upper()}|crc'
 
 
 @pytest.mark.parametrize('extra, wide', (

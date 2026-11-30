@@ -79,7 +79,7 @@ def test_j64_valid_and_hashes(tmp_path: Path, ext: str) -> None:
     assert header['Skip Boot Logo'].value is True
 
     expected_md5 = hashlib.md5(data, usedforsecurity=False).hexdigest()
-    expected_crc = f'{zlib.crc32(data):08x}|crc'
+    expected_crc = f'{zlib.crc32(data):08X}|crc'
     assert rom.hashes['retroachievements_hash'] == expected_md5
     assert rom.hashes['libretro_crc'] == expected_crc
 
@@ -139,7 +139,7 @@ def test_jaguar_server_executable(tmp_path: Path) -> None:
     assert header['Payload Length'].value == 64
 
     expected_md5 = hashlib.md5(data, usedforsecurity=False).hexdigest()
-    expected_crc = f'{zlib.crc32(data):08x}|crc'
+    expected_crc = f'{zlib.crc32(data):08X}|crc'
     assert rom.hashes['retroachievements_hash'] == expected_md5
     assert rom.hashes['libretro_crc'] == expected_crc
 
@@ -165,7 +165,7 @@ def test_dri_alcyon_executable(tmp_path: Path) -> None:
     assert header['Symbol Table Size'].value == 8
 
     expected_md5 = hashlib.md5(data, usedforsecurity=False).hexdigest()
-    expected_crc = f'{zlib.crc32(data):08x}|crc'
+    expected_crc = f'{zlib.crc32(data):08X}|crc'
     assert rom.hashes['retroachievements_hash'] == expected_md5
     assert rom.hashes['libretro_crc'] == expected_crc
 

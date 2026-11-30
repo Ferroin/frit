@@ -105,7 +105,7 @@ def test_detection(ext: str, expected: FormatMatch, dependency: bytes, tmp_path:
     rom = Uzebox(path)
     assert rom.headers[_HEADER_NAME]['Name'].value == 'FRIT Test'
     assert rom.hashes['retroachievements_hash'] == rom.hashes['md5']
-    assert rom.hashes['libretro_crc'] == f'{rom.hashes["crc32"]}|crc'
+    assert rom.hashes['libretro_crc'] == f'{str(rom.hashes["crc32"]).upper()}|crc'
 
 
 @pytest.mark.parametrize('marker', (b'uzebox', b'UZEBOY', b'\0' * 6))

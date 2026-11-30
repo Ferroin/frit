@@ -48,7 +48,7 @@ def test_program(start: int, execution: int, size: int, tmp_path: Path) -> None:
     assert rom['raw'].read() == data
     assert rom.info['rom_size'] == size
     assert rom.hashes['retroachievements_hash'] == rom.hashes['md5']
-    assert rom.hashes['libretro_crc'] == f'{rom.hashes["crc32"]}|crc'
+    assert rom.hashes['libretro_crc'] == f'{str(rom.hashes["crc32"]).upper()}|crc'
 
 
 @pytest.mark.parametrize('start, execution, size', (

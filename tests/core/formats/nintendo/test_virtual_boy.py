@@ -89,7 +89,7 @@ def test_detection(ext: str, expected: FormatMatch, size: int, tmp_path: Path) -
     rom = VirtualBoy(path)
     assert rom.headers[_HEADER_NAME]['Game Code'].value == 'VFTE'
     assert rom.hashes['retroachievements_hash'] == rom.hashes['md5']
-    assert rom.hashes['libretro_crc'] == f'{rom.hashes["crc32"]}|crc'
+    assert rom.hashes['libretro_crc'] == f'{str(rom.hashes["crc32"]).upper()}|crc'
 
 
 @pytest.mark.parametrize('reserved', (b'\0\0\0\0\x01', b'\x01\0\0\0\0', b'     ', b'\xff' * 5))

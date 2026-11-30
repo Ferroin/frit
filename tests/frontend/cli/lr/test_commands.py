@@ -173,8 +173,8 @@ def test_report(
 
     output = tmp / f'frit-lr-report.{report_format}'
     archive_path = os.path.join('archive.zip', 'game.sms')
-    identifier = None if report_format == 'yaml' else f'{crc.hex()}|crc'
-    other_id = None if report_format == 'yaml' else f'{zlib.crc32(other):08x}|crc'
+    identifier = None if report_format == 'yaml' else f'{crc.hex().upper()}|crc'
+    other_id = None if report_format == 'yaml' else f'{zlib.crc32(other):08X}|crc'
     columns = ['path', 'libretro_id', 'database', 'name', 'rom_name']
     expected = [
         [archive_path, identifier, 'Master System', 'Game', 'original.sms'],

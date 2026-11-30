@@ -43,7 +43,7 @@ def test_detection(extension: str, size: int, tmp_path: Path) -> None:
     rom = Arcadia2001(path)
     assert rom['data'].read() == data
     assert rom.hashes['retroachievements_hash'] == rom.hashes['md5']
-    assert rom.hashes['libretro_crc'] == f'{rom.hashes["crc32"]}|crc'
+    assert rom.hashes['libretro_crc'] == f'{str(rom.hashes["crc32"]).upper()}|crc'
     assert not rom.headers
 
 

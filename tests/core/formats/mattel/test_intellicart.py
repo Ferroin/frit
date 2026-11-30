@@ -118,7 +118,7 @@ def test_intellicart_detection(ext: str, expected: FormatMatch, segments: tuple[
     assert tuple(map(lambda x: x[0], FORMAT_REGISTRY.detect_format(path))) == (Intellicart,)
     rom = Intellicart(path)
     assert rom.hashes['retroachievements_hash'] == rom.hashes['md5']
-    assert rom.hashes['libretro_crc'] == f'{rom.hashes["crc32"]}|crc'
+    assert rom.hashes['libretro_crc'] == f'{str(rom.hashes["crc32"]).upper()}|crc'
 
 
 @pytest.mark.parametrize('baud, mode', ((0x41, 'Standard'), (0x61, 'Advanced')))

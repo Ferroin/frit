@@ -130,7 +130,7 @@ def test_detection(signature: bytes, ext: str, expected: FormatMatch, tmp_path: 
     rom = ColecoVision(path)
     assert rom.headers[ColecoVisionHeader.META.name]['Start Address'].value == 0x8040
     assert rom.hashes['retroachievements_hash'] == rom.hashes['md5']
-    assert rom.hashes['libretro_crc'] == f'{rom.hashes["crc32"]}|crc'
+    assert rom.hashes['libretro_crc'] == f'{str(rom.hashes["crc32"]).upper()}|crc'
 
 
 @pytest.mark.parametrize('signature', (b'\xaa\xaa', b'\x55\x55', b'\0\0', b'\xf3\xed'))
@@ -201,7 +201,7 @@ def test_banked_detection(size: int, last_bank: bool, signature: bytes, tmp_path
     assert header['Title'].value == ('FRIT TEST™ PRESENTS' if signature == _TITLE_SCREEN else None)
     assert header['Year'].value == ('1984' if signature == _TITLE_SCREEN else None)
     assert rom.hashes['retroachievements_hash'] == rom.hashes['md5']
-    assert rom.hashes['libretro_crc'] == f'{rom.hashes["crc32"]}|crc'
+    assert rom.hashes['libretro_crc'] == f'{str(rom.hashes["crc32"]).upper()}|crc'
 
 
 def test_initial_header_precedence(tmp_path: Path) -> None:

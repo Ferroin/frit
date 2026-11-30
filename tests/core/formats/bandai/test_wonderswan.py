@@ -156,7 +156,7 @@ def test_detection_by_extension(ext: str, mono: FormatMatch, color: FormatMatch,
     rom = expected(path)
     assert rom.headers[_HEADER_NAME]['Color Support'].value is bool(flag)
     assert rom.hashes['retroachievements_hash'] == rom.hashes['md5']
-    assert rom.hashes['libretro_crc'] == f'{rom.hashes["crc32"]}|crc'
+    assert rom.hashes['libretro_crc'] == f'{str(rom.hashes["crc32"]).upper()}|crc'
 
 
 @pytest.mark.parametrize('flag, mono, color', (

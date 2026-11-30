@@ -87,7 +87,7 @@ def test_heuristic(newline: bytes, record_size: int, tmp_path: Path) -> None:
     assert tuple(map(lambda x: x[0], FORMAT_REGISTRY.detect_format(path))) == (ArduboyHex,)
     rom = ArduboyHex(path)
     assert rom.hashes['retroachievements_hash'] == hashlib.md5(_build_hex(record_size=record_size), usedforsecurity=False).hexdigest()
-    assert rom.hashes['libretro_crc'] == f'{rom.hashes["crc32"]}|crc'
+    assert rom.hashes['libretro_crc'] == f'{str(rom.hashes["crc32"]).upper()}|crc'
 
 
 @pytest.mark.parametrize('program', (
@@ -110,7 +110,7 @@ def test_fx_heuristic(program: bytes, tmp_path: Path) -> None:
     assert tuple(map(lambda x: x[0], FORMAT_REGISTRY.detect_format(path))) == (ArduboyFXHex,)
     rom = ArduboyFXHex(path)
     assert rom.hashes['retroachievements_hash'] == hashlib.md5(_build_hex(program), usedforsecurity=False).hexdigest()
-    assert rom.hashes['libretro_crc'] == f'{rom.hashes["crc32"]}|crc'
+    assert rom.hashes['libretro_crc'] == f'{str(rom.hashes["crc32"]).upper()}|crc'
 
 
 @pytest.mark.parametrize('code', (

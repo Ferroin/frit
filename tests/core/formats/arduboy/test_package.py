@@ -133,7 +133,7 @@ def test_detection(ext: str, expected: FormatMatch, compression: int, tmp_path: 
     assert rom.headers[_HEADER_NAME]['Title'].value == 'FRIT Test'
     assert rom.headers[_HEADER_NAME]['Flash Data'].value is False
     assert rom.hashes['retroachievements_hash'] == _hash(_FILES)
-    assert rom.hashes['libretro_crc'] == f'{rom.hashes["crc32"]}|crc'
+    assert rom.hashes['libretro_crc'] == f'{str(rom.hashes["crc32"]).upper()}|crc'
 
 
 @pytest.mark.parametrize('binary', (

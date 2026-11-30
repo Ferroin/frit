@@ -85,7 +85,7 @@ def test_detection(extension: str, expected: FormatMatch, sizes: tuple[int, ...]
     assert NeoGeoAESNeoSD in tuple(fmt for fmt, _match in FORMAT_REGISTRY.detect_format(path))
     rom = NeoGeoAESNeoSD(path)
     assert rom.hashes['retroachievements_hash'] == hashlib.md5(data[0x1000:], usedforsecurity=False).hexdigest()
-    assert rom.hashes['libretro_crc'] == f'{rom.hashes["crc32"]}|crc'
+    assert rom.hashes['libretro_crc'] == f'{str(rom.hashes["crc32"]).upper()}|crc'
 
 
 @pytest.mark.parametrize('magic', (b'neo\x01', b'NEO\0', b'NEO\x02', b'BAD\x01'))

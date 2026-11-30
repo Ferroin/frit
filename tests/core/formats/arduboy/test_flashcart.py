@@ -126,7 +126,7 @@ def test_detection(ext: str, expected: FormatMatch, terminator: bytes, tmp_path:
     assert rom.headers[_HEADER_NAME]['Categories'].value == 1
     assert rom.headers[_HEADER_NAME]['Titles'].value == ['FRIT Test', 'Café']
     assert rom.hashes['retroachievements_hash'] == 'Not Supported'
-    assert rom.hashes['libretro_crc'] == f'{rom.hashes["crc32"]}|crc'
+    assert rom.hashes['libretro_crc'] == f'{str(rom.hashes["crc32"]).upper()}|crc'
 
 
 @pytest.mark.parametrize('text, expected', (

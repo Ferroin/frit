@@ -85,7 +85,7 @@ def test_detection(prefix: bytes, extension: str, tmp_path: Path) -> None:
     assert rom['data'].read() == _build_rom()
     assert rom.headers_ok is True
     assert rom.hashes['retroachievements_hash'] == hashlib.md5(_build_rom(), usedforsecurity=False).hexdigest()
-    assert rom.hashes['libretro_crc'] == f'{rom.hashes["crc32"]}|crc'
+    assert rom.hashes['libretro_crc'] == f'{str(rom.hashes["crc32"]).upper()}|crc'
     assert fmt in tuple(match[0] for match in FORMAT_REGISTRY.detect_format(path))
 
 

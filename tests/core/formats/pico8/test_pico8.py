@@ -196,7 +196,7 @@ def test_text_detection(ext: str, expected: FormatMatch, newline: bytes, version
     assert rom.headers[_TEXT_HEADER_NAME]['Version'].value == version
     assert rom.headers[_TEXT_HEADER_NAME]['Sections'].value == ['lua', 'gfx', 'sfx']
     assert rom.hashes['retroachievements_hash'] == 'Not Supported'
-    assert rom.hashes['libretro_crc'] == f'{rom.hashes["crc32"]}|crc'
+    assert rom.hashes['libretro_crc'] == f'{str(rom.hashes["crc32"]).upper()}|crc'
 
 
 @pytest.mark.parametrize('sections', (
@@ -275,7 +275,7 @@ def test_png_detection(name: str, expected: FormatMatch, filters: tuple[int, ...
     assert rom.headers[_PNG_HEADER_NAME]['Version'].value == 0x29
     assert rom.headers[_PNG_HEADER_NAME]['Code Format'].value == 'Plain text'
     assert rom.hashes['retroachievements_hash'] == 'Not Supported'
-    assert rom.hashes['libretro_crc'] == f'{rom.hashes["crc32"]}|crc'
+    assert rom.hashes['libretro_crc'] == f'{str(rom.hashes["crc32"]).upper()}|crc'
 
 
 @pytest.mark.parametrize('version', (0x00, 0x01, 0x1b, 0x40, 0x6c, 0x80, 0xff))
@@ -381,7 +381,7 @@ def test_rom_heuristic(code: bytes, tmp_path: Path) -> None:
     assert tuple(map(lambda x: x[0], FORMAT_REGISTRY.detect_format(path))) == (PICO8ROM,)
     rom = PICO8ROM(path)
     assert rom.hashes['retroachievements_hash'] == 'Not Supported'
-    assert rom.hashes['libretro_crc'] == f'{rom.hashes["crc32"]}|crc'
+    assert rom.hashes['libretro_crc'] == f'{str(rom.hashes["crc32"]).upper()}|crc'
 
 
 @pytest.mark.parametrize('code', (

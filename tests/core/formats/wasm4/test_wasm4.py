@@ -123,7 +123,7 @@ def test_detection(ext: str, expected: FormatMatch, memory: bytes, tmp_path: Pat
     assert header['Version'].value == 1
     assert header['Memory Import'].value is True
     assert rom.hashes['retroachievements_hash'] == rom.hashes['md5']
-    assert rom.hashes['libretro_crc'] == f'{rom.hashes["crc32"]}|crc'
+    assert rom.hashes['libretro_crc'] == f'{str(rom.hashes["crc32"]).upper()}|crc'
 
 
 def test_imported_functions() -> None:

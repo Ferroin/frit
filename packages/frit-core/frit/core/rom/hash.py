@@ -389,7 +389,10 @@ class LibRetroCRC(
     DeferredHash,
     name='CRC32 of ROM',
 ):
-    '''Deferred hash for libretro CRC key as CRC32 of ROM.'''
+    '''Deferred hash for libretro CRC key as CRC32 of ROM.
+
+       The value is recorded as `<CRC32>|crc` with the CRC32 written as 8
+       uppercase hexadecimal digits, as RetroArch's database scanner does.'''
     __slots__ = (
         '__value',
     )
@@ -400,7 +403,7 @@ class LibRetroCRC(
     def update(self: Self, rom: ROM) -> None:
         value = rom.hashes._legacy_digest('crc32')
         assert value is not None
-        self.__value = value
+        self.__value = value.upper()
 
     @property
     def value(self: Self) -> str:
