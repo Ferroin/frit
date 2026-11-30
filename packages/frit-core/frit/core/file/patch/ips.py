@@ -414,11 +414,17 @@ class IPSPatch(
 
     def _apply(self: Self, source: ROBinary, target: RWBinaryFile) -> None:
         '''Replace the contents of target with the patched output, written in a single pass.'''
+        if not self.verify(source):
+            raise InvalidSource('Source file too large')
+
         target.seek(0, os.SEEK_SET)
         target.truncate()
         self._overlay.write(source, target, max(file_size(source), self._overlay.extent))
 
     def _apply_in_place(self: Self, source: RWBinaryFile) -> None:
+        if not self.verify(source):
+            raise InvalidSource('Source file too large')
+
         for idx, record in enumerate(self._records):
             _LOGGER.debug(f'Applying patch {idx} from {self.name} to {source.name}')
             source.seek(record.offset)

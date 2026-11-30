@@ -27,9 +27,9 @@ lazy from bisect import bisect_left
 
 from .base import Patch, Payload, Reader, check_limit, read_at
 from ...types.info import InfoDict, ObjectInfo
-lazy from .exceptions import InvalidPatch
+lazy from .exceptions import InvalidPatch, InvalidSource
 lazy from .util import RecordOverlay, combine_match, patch_stream, range_overlap, read_padded
-lazy from ...util import file_size, read_exact, write_all
+lazy from ...util import file_size, preserve_stream_position, read_exact, write_all
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -308,6 +308,10 @@ class APSGBAFormat(
 
     def _apply(self: Self, source: ROBinary, target: RWBinaryFile) -> None:
         '''Replace the contents of target with the patched output, written in a single pass.'''
+        with preserve_stream_position(source):
+            if not self.verify(source):
+                raise InvalidSource('Source file size or block checksum does not match APS patch.')
+
         source_size = file_size(source)
         position = source.tell()
         target.seek(0, os.SEEK_SET)
@@ -505,6 +509,10 @@ class APSN64Format(
 
     def _apply(self: Self, source: ROBinary, target: RWBinaryFile) -> None:
         '''Replace the contents of target with the patched output, written in a single pass.'''
+        with preserve_stream_position(source):
+            if not self.verify(source):
+                raise InvalidSource('Source cartridge ID or header CRC does not match APS patch.')
+
         target.seek(0, os.SEEK_SET)
         target.truncate()
         self._overlay.write(source, target, self._target_size)

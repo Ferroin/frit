@@ -140,6 +140,19 @@ def test_apply_fallback(tmp_path: Path) -> None:
     assert tuple(type(x) for x in info.patches) == (BPSPatch,)
 
 
+def test_apply_fallback_after_ips_source_rejection(tmp_path: Path) -> None:
+    rom = tmp_path / 'game.sfc'
+    source = bytes(1 << 24)
+    target = b'B' + source[1:]
+    rom.write_bytes(source)
+    write_patch(tmp_path / 'game.ips', IPSPatch, b'A', b'C')
+    write_patch(tmp_path / 'game.ups', UPSPatch, source, target)
+
+    info = open_file(rom, autopatch=True)
+    assert info.file.read() == target
+    assert tuple(type(patch) for patch in info.patches) == (UPSPatch,)
+
+
 def test_apply_failed_slot_ends_chain(tmp_path: Path) -> None:
     '''A slot where nothing applies MUST end application.'''
     rom = tmp_path / 'game.sfc'

@@ -521,3 +521,20 @@ def test_apply_truncates_target(tmp_path: Path) -> None:
         patch.apply(BytesIO(b'abcd'), cast('RWBinaryFile', target))
 
     assert target.getvalue() == b'aXcd'
+
+
+@pytest.mark.parametrize('in_place', (False, True))
+def test_apply_rejects_oversized_source(in_place: bool, tmp_path: Path) -> None:
+    path = tmp_path / 'patch.ips'
+    path.write_bytes(IPSPatch.generate(BytesIO(b'A'), BytesIO(b'B')))
+    original = bytes(1 << 24)
+    source = BytesIO(original)
+    target = source if in_place else BytesIO(b'original target')
+    source.seek(2)
+    target.seek(2)
+    with IPSPatch(path) as patch, pytest.raises(InvalidSource):
+        patch.apply(cast('RWBinaryFile', source), cast('RWBinaryFile', target))
+
+    assert source.getvalue() == original
+    assert target.getvalue() == (original if in_place else b'original target')
+    assert source.tell() == target.tell() == 2

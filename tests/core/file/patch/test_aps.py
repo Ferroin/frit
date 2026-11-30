@@ -193,8 +193,8 @@ def test_gba_apply(size: int, tmp_path: Path) -> None:
 
 def test_gba_overlapping_records(tmp_path: Path) -> None:
     '''Overlapping APS (GBA) records MUST each XOR the source, with later records taking precedence.'''
-    record = (0x8000).to_bytes(4, 'little') + bytes(4) + b'\x01' * 0x10000
-    later = (0x10000).to_bytes(4, 'little') + bytes(4) + b'\x02' * 0x10000
+    record = (0x8000).to_bytes(4, 'little') + crc(SOURCE[0x8000:0x18000]).to_bytes(2, 'little') + bytes(2) + b'\x01' * 0x10000
+    later = (0x10000).to_bytes(4, 'little') + crc(SOURCE[0x10000:0x20000]).to_bytes(2, 'little') + bytes(2) + b'\x02' * 0x10000
     data = b'APS1' + len(SOURCE).to_bytes(4, 'little') * 2 + record + later
     path = write(tmp_path, 'patch.aps', data)
 
@@ -381,3 +381,29 @@ def test_n64_equality(tmp_path: Path) -> None:
 
         with APSN64Format(write(tmp_path, 'c.aps', n64_patch(1, image_format=0))) as c:
             assert a != c
+
+
+@pytest.mark.parametrize('in_place', (False, True))
+@pytest.mark.parametrize('variant', ('gba-size', 'gba-crc', 'n64-cart-id', 'n64-crc'))
+def test_apply_rejects_invalid_source(variant: str, in_place: bool, tmp_path: Path) -> None:
+    patch_type: type[APSGBAFormat | APSN64Format]
+    if variant.startswith('gba'):
+        data = gba_build(SOURCE, bytes(len(SOURCE)), (0,))
+        patch_type = APSGBAFormat
+        invalid = SOURCE[:-1] if variant == 'gba-size' else b'X' + SOURCE[1:]
+    else:
+        data = n64_build(b'', len(ROM), 1)
+        patch_type = APSN64Format
+        offset = 0x3c if variant == 'n64-cart-id' else 0x10
+        invalid = ROM[:offset] + b'X' + ROM[offset + 1:]
+
+    source = BytesIO(invalid)
+    target = source if in_place else BytesIO(b'original target')
+    source.seek(2)
+    target.seek(2)
+    with patch_type(write(tmp_path, 'patch.aps', data)) as patch, pytest.raises(InvalidSource):
+        patch.apply(rw(source), rw(target))
+
+    assert source.getvalue() == invalid
+    assert target.getvalue() == (invalid if in_place else b'original target')
+    assert source.tell() == target.tell() == 2
