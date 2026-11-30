@@ -464,7 +464,8 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
 
     def __init__(self: Self, config: ConfigT) -> None:
         super().__init__(config)
-        self.__collection: DatabaseCollection | None = None
+        # The generation the collection reads, and the collection.
+        self.__collection: tuple[str, DatabaseCollection] | None = None
         self.__lock = Lock()
 
     @property
@@ -913,19 +914,19 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
         '''The databases in the parsed data written by `populate()`, or None if it has not been populated.
 
            The collection is created the first time this is read, and the
-           same collection is returned until the plugin is unloaded or
-           `populate()` of this plugin writes the parsed data again, even if
-           another process updates the parsed data in the meantime. The
-           parsed data that a collection reads is kept while the collection,
-           or any database in it, exists, so that the databases can keep
-           connections to their match indexes open between matches.'''
+           same collection is returned until the plugin is unloaded or the
+           parsed data is written again by `populate()` of this or any other
+           plugin instance or process sharing `parsed_path`, after which the
+           next read returns a collection of the new parsed data. The parsed
+           data that a collection reads is kept while the collection, or any
+           database in it, exists, even after it has been replaced, so that
+           collections returned earlier stay usable and the databases can
+           keep connections to their match indexes open between matches.'''
         with self.__lock:
-            if self.__collection is not None:
-                return self.__collection
-
             parsed = self.parsed_path
 
             if not parsed.is_dir():
+                self.__collection = None
                 return None
 
             # The manifest lock keeps the generation from being deleted between reading the manifest and locking the generation.
@@ -933,7 +934,11 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
                 manifest = self.__manifest()
 
                 if manifest is None:
+                    self.__collection = None
                     return None
+
+                if self.__collection is not None and self.__collection[0] == manifest.generation:
+                    return self.__collection[1]
 
                 reader = FileLock(self.parsed_path / f'{manifest.generation}.lock', shared=True)
                 reader.acquire()
@@ -958,7 +963,7 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
                 raise
 
             weakref.finalize(collection, hold)
-            self.__collection = collection
+            self.__collection = (manifest.generation, collection)
             return collection
 
     def status(self: Self, *, paths: bool = False) -> dict[str, object]:

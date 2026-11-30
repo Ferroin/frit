@@ -38,6 +38,7 @@ if TYPE_CHECKING:
     from typing import Self
 
     from frit.core.dat.base import FileDatabase
+    from frit.core.dat.collection import DatabaseCollection
     from frit.core.dat.plugin import FetchProgress
 
 _MODNAME = 'tests_db_plugins'
@@ -557,6 +558,58 @@ def test_collection_cache_keeps_generation(plugin: _TestDatabase) -> None:
     gc.collect()
     assert lock.acquire(blocking=False)
     lock.release()
+
+
+def test_collection_follows_other_populate(plugin: _TestDatabase, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The collection MUST follow parsed data written by another instance, while collections returned earlier stay usable.'''
+    plugin.fetch()
+    plugin.populate()
+    old = plugin.collection
+    assert old is not None
+    assert plugin.collection is old
+    old_generation, = _generations(plugin)
+
+    other = _TestDatabase(plugin.config)
+    monkeypatch.setattr(_TestDatabase, 'fetch_files', {'c.testdb': _db('New file', 'cccccccc')})
+    (plugin.fetch_path / 'a.testdb').unlink()
+    (plugin.fetch_path / 'b.testdb').unlink()
+    other.fetch()
+    assert other.populate().updated
+    assert not plugin.needs_update
+
+    new = plugin.collection
+    assert new is not None
+    assert new is not old
+    assert [database.name for database in new] == ['New file']
+    assert plugin.collection is new
+    # The replaced generation is kept, and still read, while the old collection exists.
+    assert sorted(database.name for database in old) == ['A', 'B']
+    assert all(len(tuple(database)) == 1 for database in old)
+    assert old_generation.is_dir()
+
+    del old
+    gc.collect()
+    other.populate(force=True)
+    assert old_generation not in _generations(plugin)
+
+
+def _collection(plugin: _TestDatabase) -> DatabaseCollection | None:
+    '''Read `plugin.collection` without letting mypy narrow it across reads.'''
+    return plugin.collection
+
+
+def test_collection_cleared_when_parsed_data_removed(plugin: _TestDatabase) -> None:
+    '''The collection MUST be None once the parsed data has been removed by another instance.'''
+    plugin.fetch()
+    plugin.populate()
+    assert _collection(plugin) is not None
+    (plugin.parsed_path / MANIFEST).unlink()
+    assert _collection(plugin) is None
+    plugin.populate()
+    assert _collection(plugin) is not None
+    other = _TestDatabase(plugin.config)
+    other.clean(parsed=True)
+    assert _collection(plugin) is None
 
 
 def test_shared_release() -> None:
