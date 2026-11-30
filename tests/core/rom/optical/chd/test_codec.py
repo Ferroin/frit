@@ -146,6 +146,11 @@ def test_cd_codec_errors() -> None:
         codec.decompress(b'\0\0\x10', CD_FRAME_SIZE)
 
 
+def test_flac_codec_compress_rejects_partial_samples() -> None:
+    with pytest.raises(ValueError, match='Invalid CHD FLAC hunk'):
+        get_codec('flac', 4096).compress(b'\0' * 6)
+
+
 def test_cd_codec_partial() -> None:
     '''Partial decompression restores the sync pattern of flagged sectors, but leaves their parity zeroed.'''
     frames = 8

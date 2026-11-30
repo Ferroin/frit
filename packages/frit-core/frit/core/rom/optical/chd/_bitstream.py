@@ -21,12 +21,13 @@ class BitReader:
        Reads past the end of the data return zero bits, matching MAME's
        bitstream behavior, and set `overflowed` so callers can reject
        truncated input once decoding is complete.'''
-    __slots__ = ('_data', '_position', '_limit')
+    __slots__ = ('_data', '_position', '_limit', '_text')
 
     def __init__(self: Self, data: bytes, offset: int = 0) -> None:
         self._data = data
         self._position = offset * 8
         self._limit = len(data) * 8
+        self._text: str | None = None
 
     def peek(self: Self, count: int) -> int:
         '''Return the next `count` bits without consuming them.'''
@@ -89,6 +90,16 @@ class BitReader:
     @property
     def overflowed(self: Self) -> bool:
         return self._position > self._limit
+
+    @property
+    def text(self: Self) -> str:
+        '''The data as a string of '0' and '1' characters, indexed by bit position.
+
+           The string is padded with 64 zero bits, so fields read from it past the end of the data read as zero as
+           with read(). It is built on first use.'''
+        if self._text is None:
+            self._text = (format(int.from_bytes(self._data, 'big'), f'0{self._limit}b') if self._data else '') + '0' * 64
+        return self._text
 
     @property
     def data(self: Self) -> bytes:

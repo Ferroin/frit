@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from frit.core.rom.optical.chd import _bitstream, _ecc, _flac, _flac_av, _flac_backend, _native
+from frit.core.rom.optical.chd import _bitstream, _ecc, _flac, _native
 from frit.core.rom.optical.chd.cd import CHDCD, write_cd_chd
 from frit.core.rom.optical.chd.codec import CD_FRAME_SIZE, HuffmanCodec, get_codec
 from frit.core.rom.optical.chd.dvd import CHDDVD, write_dvd_chd
@@ -68,23 +68,14 @@ def test_strip_cd_ecc_parity(without_native: None) -> None:
         _ecc.strip_cd_ecc(b'short')
 
 
-def test_flac_encode_backends() -> None:
-    '''Both PyAV and pure-Python FLAC encoders MUST round-trip 16-bit stereo PCM.'''
+def test_flac_encode_roundtrip() -> None:
+    '''The FLAC encoder MUST round-trip 16-bit stereo PCM in either byte order.'''
     pcm = b'\x00\x00\x00\x00' * 256 + bytes((i * 19) & 0xff for i in range(1024))
     for big_endian in (False, True):
-        for encoder in (_flac_av.encode, _flac.encode):
-            encoded = encoder(pcm, big_endian=big_endian)
-            decoded, consumed = _flac.decode(encoded, len(pcm) // 4, big_endian=big_endian)
-            assert decoded == pcm
-            assert consumed == len(encoded)
-
-    assert _flac.encode(b'', big_endian=False) == b''
-    with pytest.raises(ValueError, match='stereo'):
-        _flac.encode(b'\x00\x00\x00', big_endian=False)
-    with pytest.raises(ValueError, match='stereo'):
-        _flac_av.encode(b'\x00\x00\x00', big_endian=False)
-    name, _ = _flac_backend.select_encoder()
-    assert name in ('PyAV', 'Python')
+        encoded = _flac.encode(pcm, big_endian=big_endian)
+        decoded, consumed = _flac.decode(encoded, len(pcm) // 4, big_endian=big_endian)
+        assert decoded == pcm
+        assert consumed == len(encoded)
 
 
 @pytest.mark.parametrize('tag', ('zlib', 'zstd', 'lzma', 'huff', 'flac'))

@@ -3,25 +3,22 @@
 
 '''Selection of the FLAC decoder used for CHD hunks.
 
-   Backends are tried in the order listed in `BACKENDS`: FFmpeg through PyAV,
-   then the system libFLAC through ctypes, and finally the pure Python decoder, which is always
+   Decoding backends are tried in the order listed in `BACKENDS`: the system
+   libFLAC through ctypes, then the pure Python decoder, which is always
    available. The first backend that loads is used for the rest of the
    process. Every backend produces identical output for valid data.
+   Encoding always uses frit.core.rom.optical.chd._flac.encode().
 '''
 
 import logging
 
 from functools import cache
 from typing import TYPE_CHECKING, Protocol
-lazy from importlib import import_module
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
     from typing import Final, Self
 
 _LOGGER: Final = logging.getLogger(__name__)
-
-type _Trailer = Callable[[bytes], bool]
 
 
 class FLACDecode(Protocol):
@@ -29,33 +26,10 @@ class FLACDecode(Protocol):
 
        Decodes `samples` interleaved 16-bit stereo sample pairs from `data`,
        returning the PCM data in the requested byte order and the number of
-       bytes used by the FLAC frames. Backends that cannot track their input
-       position use `trailer`, which must accept exactly the bytes following
-       the frames, to locate the end of the frames. Without `trailer`, such
-       backends assume all of `data` is FLAC frames.'''
+       bytes used by the FLAC frames.'''
     __slots__ = ()
 
-    def __call__(self: Self, data: bytes, samples: int, *, big_endian: bool, trailer: _Trailer | None = None) -> tuple[bytes, int]: ...
-
-
-class FLACEncode(Protocol):
-    '''Signature shared by the `encode()` functions of FLAC encoder backends.'''
-    __slots__ = ()
-
-    def __call__(self: Self, data: bytes, *, big_endian: bool) -> bytes: ...
-
-
-def _pyav() -> FLACDecode:
-    # Importing PyAV here surfaces a missing or broken installation immediately.
-    import_module('av')
-    from ._flac_av import decode
-    return decode
-
-
-def _pyav_encode() -> FLACEncode:
-    import_module('av')
-    from ._flac_av import encode
-    return encode
+    def __call__(self: Self, data: bytes, samples: int, *, big_endian: bool) -> tuple[bytes, int]: ...
 
 
 def _libflac() -> FLACDecode:
@@ -69,20 +43,9 @@ def _python() -> FLACDecode:
     return decode
 
 
-def _python_encode() -> FLACEncode:
-    from ._flac import encode
-    return encode
-
-
 BACKENDS: Final = (
-    ('PyAV', _pyav),
     ('libFLAC', _libflac),
     ('Python', _python),
-)
-
-ENCODE_BACKENDS: Final = (
-    ('PyAV', _pyav_encode),
-    ('Python', _python_encode),
 )
 
 
@@ -97,14 +60,3 @@ def select() -> tuple[str, FLACDecode]:
     name, loader = BACKENDS[-1]
     return name, loader()
 
-
-@cache
-def select_encoder() -> tuple[str, FLACEncode]:
-    '''Return the name and encode function of the first available encoder backend.'''
-    for name, loader in ENCODE_BACKENDS[:-1]:
-        try:
-            return name, loader()
-        except (ImportError, OSError) as exc:
-            _LOGGER.debug('FLAC encoder backend %s unavailable: %s', name, exc)
-    name, loader = ENCODE_BACKENDS[-1]
-    return name, loader()

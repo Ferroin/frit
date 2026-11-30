@@ -14,7 +14,6 @@ lazy import hashlib
 import pytest
 
 from frit.core.rom.optical.chd._flac_backend import BACKENDS, select
-lazy import frit.core.rom.optical.chd._flac_backend as backend_module
 lazy import frit.core.rom.optical.chd._flac_libflac as libflac_module
 lazy import frit.core.rom.optical.chd.codec as codec_module
 
@@ -24,7 +23,6 @@ from .libflac import requires_libflac
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
-    from types import ModuleType
     from typing import BinaryIO
 
 
@@ -36,30 +34,20 @@ def fresh_selection() -> Iterator[None]:
 
 
 def test_order() -> None:
-    assert [name for name, _loader in BACKENDS] == ['PyAV', 'libFLAC', 'Python']
+    assert [name for name, _loader in BACKENDS] == ['libFLAC', 'Python']
 
 
-def test_prefers_pyav(fresh_selection: None) -> None:
-    assert select()[0] == 'PyAV'
+@requires_libflac
+def test_prefers_libflac(fresh_selection: None) -> None:
+    assert select()[0] == 'libFLAC'
     assert select() is select()
-
-
-def missing(name: str) -> ModuleType:
-    raise ImportError(name)
 
 
 def no_library() -> None:
     raise OSError('simulated missing libFLAC')
 
 
-@requires_libflac
-def test_falls_back_to_libflac(fresh_selection: None, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(backend_module, 'import_module', missing)
-    assert select()[0] == 'libFLAC'
-
-
 def test_falls_back_to_python(fresh_selection: None, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(backend_module, 'import_module', missing)
     monkeypatch.setattr(libflac_module, 'load', no_library)
     assert select()[0] == 'Python'
 

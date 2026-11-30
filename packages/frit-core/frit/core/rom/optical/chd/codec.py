@@ -23,7 +23,8 @@ lazy from compression import zstd
 
 lazy from ._bitstream import BitReader, HuffmanDecoder
 lazy from ._ecc import SYNC, regenerate_many
-lazy from ._flac_backend import select as select_flac, select_encoder as select_flac_encoder
+lazy from ._flac import encode as flac_encode
+lazy from ._flac_backend import select as select_flac
 lazy from ._native import encode_huff, extract_frames, strip_cd_ecc
 
 if TYPE_CHECKING:
@@ -180,16 +181,6 @@ class HuffmanCodec(CHDCodec):
         return encode_huff(data)
 
 
-def _is_deflate(data: bytes, length: int) -> bool:
-    '''Whether `data` is exactly one raw Deflate stream decompressing to `length` bytes.'''
-    decompressor = zlib.decompressobj(-15)
-    try:
-        output = decompressor.decompress(data, length + 1)
-    except zlib.error:
-        return False
-    return decompressor.eof and not decompressor.unused_data and len(output) == length
-
-
 def _flac_endianness(marker: int) -> bool:
     if marker not in b'LB':
         raise ValueError('Invalid CHD FLAC byte order marker')
@@ -199,15 +190,15 @@ def _flac_endianness(marker: int) -> bool:
 class FLACCodec(CHDCodec):
     '''FLAC-compressed 16-bit stereo samples preceded by a byte order marker.
 
-       Decoding uses the backend chosen by frit.core.rom.optical.chd._flac_backend.'''
-    __slots__ = ('_decode', '_encode')
+       Decoding uses the backend chosen by frit.core.rom.optical.chd._flac_backend,
+       and encoding the pure Python encoder.'''
+    __slots__ = ('_decode',)
 
     TAG = 'flac'
 
     def __init__(self: Self, hunk_bytes: int) -> None:
         super().__init__(hunk_bytes)
         self._decode = select_flac()[1]
-        self._encode = select_flac_encoder()[1]
 
     def decompress(self: Self, data: bytes, length: int) -> bytes:
         if not data or length % 4:
@@ -217,7 +208,7 @@ class FLACCodec(CHDCodec):
     def compress(self: Self, data: bytes) -> bytes:
         if len(data) % 4:
             raise ValueError('Invalid CHD FLAC hunk')
-        return b'L' + self._encode(data, big_endian=False)
+        return b'L' + flac_encode(data, big_endian=False)
 
 
 class _CDCodec(CHDCodec):
@@ -334,11 +325,9 @@ class CDLZMACodec(_CDGenericCodec):
 class CDFLACCodec(_CDCodec):
     '''Big-endian FLAC sector data followed by Deflate-compressed subcode.
 
-       Decoding uses the backend chosen by frit.core.rom.optical.chd._flac_backend. For
-       backends that cannot report where the FLAC frames end, the subcode is
-       identified as a complete Deflate stream ending exactly at the end of
-       the hunk.'''
-    __slots__ = ('_subcode', '_decode', '_encode')
+       Decoding uses the backend chosen by frit.core.rom.optical.chd._flac_backend,
+       and encoding the pure Python encoder with MAME's CD block size.'''
+    __slots__ = ('_subcode', '_decode')
 
     TAG = 'cdfl'
 
@@ -346,19 +335,18 @@ class CDFLACCodec(_CDCodec):
         super().__init__(hunk_bytes)
         self._subcode = ZlibCodec(self._frames(hunk_bytes) * CD_SUBCODE_SIZE)
         self._decode = select_flac()[1]
-        self._encode = select_flac_encoder()[1]
 
     def decompress(self: Self, data: bytes, length: int) -> bytes:
         frames = self._frames(length)
         size = frames * CD_SUBCODE_SIZE
-        sectors, consumed = self._decode(data, frames * CD_SECTOR_SIZE // 4, big_endian=True, trailer=lambda rest: _is_deflate(rest, size))
+        sectors, consumed = self._decode(data, frames * CD_SECTOR_SIZE // 4, big_endian=True)
         subcode = self._subcode.decompress(data[consumed:], size)
         return bytes(self._interleave(sectors, subcode, frames))
 
     def compress(self: Self, data: bytes) -> bytes:
         self._frames(len(data))
         sectors, subcode = self._deinterleave(data)
-        return self._encode(sectors, big_endian=True) + self._subcode.compress(subcode)
+        return flac_encode(sectors, big_endian=True, block_limit=CD_SECTOR_SIZE) + self._subcode.compress(subcode)
 
 
 CODECS: Final = frozendict({

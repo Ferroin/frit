@@ -25,7 +25,6 @@ lazy from ctypes.util import find_library
 lazy from ._flac import STREAM_HEADER
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
     from typing import Final, Self
 
 NAME: Final = 'libFLAC'
@@ -155,11 +154,10 @@ class _Decoder:
             library.FLAC__stream_decoder_delete(decoder)
 
 
-def decode(data: bytes, samples: int, *, big_endian: bool, trailer: Callable[[bytes], bool] | None = None) -> tuple[bytes, int]:
+def decode(data: bytes, samples: int, *, big_endian: bool) -> tuple[bytes, int]:
     '''Decode `samples` interleaved 16-bit stereo sample pairs.
 
-       Returns the PCM data and the number of bytes used by the FLAC frames.
-       `trailer` is unused, since libFLAC reports its position exactly.'''
+       Returns the PCM data and the number of bytes used by the FLAC frames.'''
     pcm, consumed = _Decoder(data).run(load(), samples)
     if big_endian != (sys.byteorder == 'big'):
         swapped = array('h', pcm)

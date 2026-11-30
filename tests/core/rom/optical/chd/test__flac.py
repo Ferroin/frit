@@ -1,17 +1,29 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Tests for the CHD FLAC frame decoder.
+'''Tests for the CHD FLAC frame decoder and encoder.
 
-   Frames are written by the flac_writer helper following RFC 9639.
+   Frames for the decoder tests are written by the flac_writer helper
+   following RFC 9639. Encoder output is checked by decoding it with both
+   the pure Python decoder and, where it is available, libFLAC.
 '''
 
+import math
+import random
+
+from typing import TYPE_CHECKING
 
 import pytest
 
-lazy from frit.core.rom.optical.chd._flac import STREAM_HEADER, _crc16, decode, locate_end
+from frit.core.rom.optical.chd import _flac
+lazy from frit.core.rom.optical.chd._bitstream import BitReader
+lazy from frit.core.rom.optical.chd._flac import STREAM_HEADER, _crc16, block_size, decode, encode
 
 from .flac_writer import footer, header, pack, residual, stereo, subframe, u, utf8, verbatim
+from .libflac import requires_libflac
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 def test_independent_verbatim_and_constant() -> None:
@@ -49,6 +61,21 @@ def test_lpc_and_partitions() -> None:
     for value in [1] * 15 + [-1] * 16:
         left.append(left[-1] + value)
     assert pcm == stereo(left, [2] * 32)
+
+
+@pytest.mark.parametrize('coefficients', [(1, 1, -1), (1, 0, 0, 0, 0, 0, 0, 0, 1, -1)], ids=['unrolled', 'generic'])
+def test_lpc_orders(coefficients: tuple[int, ...]) -> None:
+    '''LPC subframes MUST decode for orders handled by the unrolled loop and for higher orders.'''
+    order = len(coefficients)
+    warmup = list(range(1, order + 1))
+    residuals = [1, -1] * ((32 - order) // 2) + [0] * ((32 - order) % 2)
+    body = ''.join(u(sample, 16) for sample in warmup) + u(3, 4) + u(0, 5) + ''.join(u(c, 4) for c in coefficients)
+    lpc = subframe(31 + order, body + residual([(2, residuals)]))
+    data = pack(footer(header(block_code=6, block_extra=u(31, 8)) + lpc + subframe(0, u(0, 16))))
+    expected = list(warmup)
+    for value in residuals:
+        expected.append(value + sum(c * expected[-1 - lag] for lag, c in enumerate(coefficients)))
+    assert decode(data, 32, big_endian=False)[0] == stereo(expected, [0] * 32)
 
 
 def test_decorrelation_and_wasted_bits() -> None:
@@ -129,33 +156,6 @@ def test_stream_header() -> None:
     assert (info >> 164) & 0x1f == 15
 
 
-def constant_frame(number: int, value: int, *, variable: int = 0) -> str:
-    # The verbatim sample -8 (0xfff8) in the left channel mimics a frame sync code.
-    return footer(header(number=utf8(number), variable=variable) + verbatim([-8] + [value] * 255, 16) + subframe(0, u(value, 16)))
-
-
-@pytest.mark.parametrize('variable, numbers', [(0, (0, 1, 2)), (1, (0, 256, 512))])
-def test_locate_end(variable: int, numbers: tuple[int, ...]) -> None:
-    frames = pack(''.join(constant_frame(number, index, variable=variable) for index, number in enumerate(numbers)))
-    data = frames + b'TAIL'
-    assert locate_end(data, [256] * 3, lambda rest: rest == b'TAIL') == len(frames)
-    with pytest.raises(ValueError, match='end'):
-        locate_end(data, [256] * 3, lambda rest: False)
-    with pytest.raises(ValueError, match='boundaries'):
-        locate_end(data, [256] * 4, lambda rest: rest == b'TAIL')
-
-
-def test_locate_end_rejects_false_sync() -> None:
-    # A header with the wrong frame number, a truncated header, and a lone 0xff are skipped.
-    first = pack(constant_frame(0, 1))
-    wrong = pack(header(number=u(5, 8)))
-    second = pack(constant_frame(1, 2))
-    data = first + second + wrong + b'\xff\xf8\x00' + b'\xff'
-    assert locate_end(first + wrong + second, [256, 256], lambda rest: rest == b'') == len(first + wrong + second)
-    with pytest.raises(ValueError, match='boundaries'):
-        locate_end(data, [256, 256, 256], lambda rest: True)
-
-
 def _bitwise_crc16(data: bytes) -> int:
     '''CRC-16 with polynomial x^16 + x^15 + x^2 + 1 and a zero initial value, as specified for FLAC frames.'''
     value = 0
@@ -174,3 +174,183 @@ def test_crc16() -> None:
     for length in (1, 2, 3, 255, 256, 767):
         assert _crc16(data[:length]) == _bitwise_crc16(data[:length])
         assert _crc16(memoryview(data)[:length]) == _bitwise_crc16(data[:length])
+
+
+def _pcm(left: list[int], right: list[int]) -> bytes:
+    return stereo(left, right)
+
+
+def _signals() -> dict[str, Callable[[int], tuple[list[int], list[int]]]]:
+    noise = random.Random(1234)
+
+    def sine(count: int) -> tuple[list[int], list[int]]:
+        left = [round(12000 * math.sin(index / 9) + 3000 * math.sin(index / 2.3)) for index in range(count)]
+        return left, [round(value * 0.8) + 5 for value in left]
+
+    def walk(count: int) -> tuple[list[int], list[int]]:
+        left, right, a, b = [], [], 0, 0
+        for _ in range(count):
+            a = max(-32768, min(32767, a + noise.randint(-400, 400)))
+            b = max(-32768, min(32767, b + noise.randint(-60, 60)))
+            left.append(a)
+            right.append(b)
+        return left, right
+
+    return {
+        'silence': lambda count: ([0] * count, [0] * count),
+        'constant': lambda count: ([-7] * count, [12345] * count),
+        'identical': lambda count: (sine(count)[0], sine(count)[0]),
+        'sine': sine,
+        'walk': walk,
+        'noise': lambda count: ([noise.randint(-32768, 32767) for _ in range(count)], [noise.randint(-32768, 32767) for _ in range(count)]),
+        'extremes': lambda count: ([-32768 if index % 3 else 32767 for index in range(count)],
+                                   [32767 if index % 5 else -32768 for index in range(count)]),
+        'ramp': lambda count: ([(index * 37) % 65536 - 32768 for index in range(count)], [index - count for index in range(count)]),
+    }
+
+
+@pytest.mark.parametrize('signal', list(_signals()))
+@pytest.mark.parametrize('samples', [1, 2, 3, 5, 17, 588 * 8, 4097])
+@pytest.mark.parametrize('big_endian', [False, True])
+def test_encode_roundtrip(signal: str, samples: int, big_endian: bool) -> None:
+    '''Encoded PCM MUST decode to the original data, using every byte of the output.'''
+    left, right = _signals()[signal](samples)
+    pcm = _pcm(left, right)
+    if big_endian:
+        pcm = b''.join(pcm[index + 1:index + 2] + pcm[index:index + 1] for index in range(0, len(pcm), 2))
+    encoded = encode(pcm, big_endian=big_endian, block_limit=2352)
+    assert decode(encoded, samples, big_endian=big_endian) == (pcm, len(encoded))
+
+
+@requires_libflac
+@pytest.mark.parametrize('signal', list(_signals()))
+def test_encode_libflac(signal: str) -> None:
+    '''libFLAC, which MAME uses, MUST decode encoded frames to the original data.'''
+    from frit.core.rom.optical.chd._flac_libflac import decode as libflac_decode
+    left, right = _signals()[signal](4704)
+    pcm = _pcm(left, right)
+    encoded = encode(pcm, big_endian=False, block_limit=2352)
+    assert libflac_decode(encoded, 4704, big_endian=False) == (pcm, len(encoded))
+
+
+def _assignments(encoded: bytes) -> list[int]:
+    bits = BitReader(encoded)
+    assignments = []
+    while bits.byte_position < len(encoded):
+        start = bits.position
+        header = _flac._header(BitReader(encoded, start >> 3))
+        assignments.append(encoded[(start >> 3) + 3] >> 4)
+        bits = BitReader(encoded, start >> 3)
+        _flac._frame(bits)
+        assert header.number == len(assignments) - 1
+    return assignments
+
+
+def test_encode_compresses() -> None:
+    '''Predictable audio MUST compress, and correlated channels MUST use stereo decorrelation.'''
+    left, right = _signals()['sine'](4704)
+    pcm = _pcm(left, right)
+    encoded = encode(pcm, big_endian=False, block_limit=2352)
+    assert len(encoded) < len(pcm) // 2
+    assert set(_assignments(encoded)) <= {8, 9, 10}
+    silence = encode(bytes(4704 * 4), big_endian=False, block_limit=2352)
+    assert len(silence) < 40
+
+
+@pytest.mark.parametrize('samples, limit, expected', [
+    (4704, 2352, 2352),
+    (4704, 2048, 1176),
+    (1024, 2048, 1024),
+    (8192, 2048, 2048),
+    (0, 2048, 1),
+])
+def test_block_size(samples: int, limit: int, expected: int) -> None:
+    assert block_size(samples, limit) == expected
+
+
+def test_encode_block_sizes() -> None:
+    '''Frames MUST use MAME's block size, with a shorter final frame if needed.'''
+    encoded = encode(bytes(range(256)) * (4097 * 4 // 256) + bytes(4), big_endian=False)
+    bits = BitReader(encoded)
+    sizes = []
+    while bits.byte_position < len(encoded):
+        sizes.append(len(_flac._frame(bits)[0]))
+    assert sizes == [2048, 2048, 1]
+
+
+def test_encode_invalid() -> None:
+    assert encode(b'', big_endian=False) == b''
+    with pytest.raises(ValueError, match='stereo'):
+        encode(b'\x00\x00\x00', big_endian=False)
+
+
+@pytest.mark.parametrize('parameter', [0, 3, 12, 20])
+def test_rice_roundtrip(parameter: int) -> None:
+    '''Residuals MUST round-trip with each Rice coding method and both Rice suffix paths.'''
+    values = [(1 << parameter) * 3 + 5, 0, 1, -(1 << parameter), 7, -1, 2, 1 << parameter]
+    zigzag = _flac._zigzag(values)
+    plan = _flac._Residual(1, (parameter, parameter), 0)
+    out: list[str] = []
+    _flac._write_residual(out, zigzag, 8, 0, plan)
+    text = ''.join(out)
+    bits = BitReader(pack(text))
+    decoded: list[int] = []
+    _flac._residual(bits, 8, 0, decoded)
+    assert decoded == values
+    assert bits.position == len(text)
+
+
+def test_rice_parameter() -> None:
+    assert _flac._rice_parameter(0, 0) == 0
+    assert _flac._rice_parameter(3, 10) == 0
+    assert _flac._rice_parameter(1 << 40, 1) == 30
+    assert _flac._rice_parameter(1000, 10) == 6
+
+
+def test_plan_residual() -> None:
+    '''Partitions MUST be split when their statistics differ, and never be shorter than the predictor order.'''
+    values = [0] * 64 + [5000] * 64
+    plan = _flac._plan_residual(values, 128, 0)
+    assert plan.partition_order >= 1
+    assert plan.parameters[0] < plan.parameters[-1]
+    assert _flac._plan_residual([1] * 6, 8, 2).partition_order <= 1
+    assert _flac._plan_residual([1] * 7, 7, 0).partition_order == 0
+
+
+def test_lpc_helpers() -> None:
+    assert _flac._window(3) == (1.0, 1.0, 1.0)
+    assert _flac._lpc_candidates([0] * 32, 8) == []
+    assert len(_flac._lpc_candidates(list(range(64)), 8)) == 8
+    assert _flac._quantize([0.0, 0.0]) is None
+    assert _flac._quantize([1e9]) is None
+    result = _flac._quantize([1.5, -0.5])
+    assert result is not None
+    quantized, shift = result
+    assert quantized == [round(1.5 * (1 << shift)), round(-0.5 * (1 << shift))]
+    samples = [random.Random(5).randint(-30000, 30000) for _ in range(64)]
+    coefficients, shift = [700, -300, 0, 25], 9
+    expected = [samples[index] - (sum(c * samples[index - lag] for lag, c in enumerate(coefficients, 1)) >> shift) for index in range(4, 64)]
+    assert _flac._lpc_residual(samples, coefficients, shift) == expected
+
+
+def test_encode_frame_numbers() -> None:
+    '''Frame numbers of 128 and above MUST use the multi-byte UTF-8 style coding.'''
+    pcm = bytes(range(256)) * (3000 * 16 * 4 // 256)
+    encoded = encode(pcm, big_endian=False, block_limit=16)
+    assert decode(encoded, 3000 * 16, big_endian=False) == (pcm, len(encoded))
+    assert _flac._utf8_encode(2999) == bytes((0xe0, 0xae, 0xb7))
+
+
+def test_encode_unquantizable_lpc(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Subframes MUST fall back to fixed predictors when the LPC coefficients cannot be quantized.'''
+    monkeypatch.setattr(_flac, '_quantize', lambda coefficients: None)
+    left, right = _signals()['sine'](2352)
+    pcm = _pcm(left, right)
+    encoded = encode(pcm, big_endian=False, block_limit=2352)
+    assert decode(encoded, 2352, big_endian=False) == (pcm, len(encoded))
+
+
+@pytest.mark.parametrize('parameter', [0, 4])
+def test_unterminated_rice(parameter: int) -> None:
+    with pytest.raises(ValueError, match='Unterminated'):
+        _flac._residual(BitReader(pack('00' + '0000' + u(parameter, 4) + '0' * 8)), 4, 0, [])
