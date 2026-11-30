@@ -59,6 +59,9 @@ of the packages other than `frit.core.formats` are symbolic links to `packages/f
   data.
 - These tests MUST exercise each format individually, even when it shares its hash class with other formats, and their
   expected values MUST be derived from the behavior of rcheevos or RetroArch respectively, not from the output of frit.
+- The source of truth for RetroAchievements and libretro behavior, in these tests and wherever else frit is compared
+  against them, is the current `master` branch of [rcheevos](https://github.com/RetroAchievements/rcheevos) and of
+  [RetroArch](https://github.com/libretro/RetroArch) respectively, not their releases or their documentation.
 
 ## Documentation
 
