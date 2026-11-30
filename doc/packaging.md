@@ -18,6 +18,9 @@ uvx --python 3.15 --from pex==2.107.1 pex3 interpreter inspect --markers --tags 
 PEX selects the locked regular-ABI cryptography wheel during assembly. The separate wheel build covers dependencies
 distributed as source archives.
 
+The Rust extension wheels are tagged for both the regular and free-threaded stable ABIs (`abi3.abi3t`). PEX would
+bundle a free-threaded interpreter for them, so `build-pex.py` retags copies of them as `abi3` before assembly.
+
 To assemble the executable on a different build host, copy the target’s `dist/wheels` and `dist/platform.json` to the
 same paths in a checkout of the same revision. Use a fresh wheel directory for each target OS, architecture, and ABI.
 
