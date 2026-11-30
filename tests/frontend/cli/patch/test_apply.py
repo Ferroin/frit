@@ -72,6 +72,8 @@ def test_apply_progress(
     from click.testing import _NamedTextIOWrapper
 
     monkeypatch.setattr(_NamedTextIOWrapper, 'isatty', lambda self: terminal)
+    # The assertions cover colored output, which NO_COLOR in the caller's environment disables.
+    monkeypatch.delenv('NO_COLOR', raising=False)
     monkeypatch.setenv('TERM', 'xterm')
     monkeypatch.setenv('COLUMNS', '100')
     monkeypatch.setenv('TTY_COMPATIBLE', '1')

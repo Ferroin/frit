@@ -206,6 +206,8 @@ def test_offline_progress(
     monkeypatch.setenv('LINES', '24')
     monkeypatch.setenv('TTY_COMPATIBLE', '1')
     monkeypatch.setenv('TTY_INTERACTIVE', '1')
+    # The bar widths asserted below change when NO_COLOR in the caller's environment disables color.
+    monkeypatch.delenv('NO_COLOR', raising=False)
     monkeypatch.setattr(dbra, 'prepare_dump', prepare)
     _write_config(ra_config, api_key=_CONFIGURED_KEY)
     result = CliRunner().invoke(CLI, ('-c', str(ra_config), '--output-format', output_format, 'db', 'update', 'retroachievements'))

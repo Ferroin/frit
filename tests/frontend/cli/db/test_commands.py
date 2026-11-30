@@ -572,6 +572,9 @@ def test_update_several_databases(config: Path, monkeypatch: pytest.MonkeyPatch)
         return ()
 
     monkeypatch.setattr(dblibretro, 'fetch_database', fetch)
+    # Rich draws no live frames on a dumb terminal, which the caller's TERM may select.
+    monkeypatch.setenv('TERM', 'xterm')
+    monkeypatch.setenv('COLUMNS', '100')
     _redump_files(config)
     expected = {
         'libretro': {'database': 'libretro', 'updated': True, 'databases': 1, 'errors': []},
@@ -591,6 +594,23 @@ def test_update_several_databases(config: Path, monkeypatch: pytest.MonkeyPatch)
         result = CliRunner().invoke(CLI, ('-c', str(config), 'db', 'update', *args))
         assert result.exit_code == 2
         assert message in ' '.join(result.output.replace('│', ' ').split())
+
+
+def test_update_progress_dumb_terminal(config: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''db update --progress MUST succeed on a dumb terminal without drawing live progress rows.'''
+    def fetch(url: str, target: Path, /, **kwargs: object) -> tuple[Path, ...]:
+        (target / 'A.rdb').write_bytes(_make_rdb('A'))
+        return ()
+
+    monkeypatch.setattr(dblibretro, 'fetch_database', fetch)
+    monkeypatch.setenv('TERM', 'dumb')
+    monkeypatch.setenv('COLUMNS', '100')
+    _redump_files(config)
+    result = CliRunner().invoke(CLI, ('-c', str(config), 'db', 'update', '--progress', 'libretro', 'redump'))
+    assert result.exit_code == 0, result.output
+    assert 'Parsing database files' not in result.stdout
+    assert 'libretro' in result.stdout
+    assert 'redump' in result.stdout
 
 
 def test_several_databases_failures(config: Path, caplog: pytest.LogCaptureFixture) -> None:
