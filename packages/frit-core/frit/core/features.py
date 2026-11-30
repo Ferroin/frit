@@ -29,7 +29,7 @@ class NativeFeature(TypedDict):
 _NATIVE_FEATURES: Final = (
     ('7z', '7z._seven_zip', 'Read and write 7-Zip archives.', None),
     ('lha', 'lhasa._lhasa', 'Read LHA/LZH, LArc, and PMarc archives.', None),
-    ('libchdr', 'chd._chd', 'Accelerate CHD reading and CD sector processing.', None),
+    ('chd', 'chd._chd', 'Accelerate CHD reading and CD sector processing.', None),
     (
         'dolphin', 'dolphin._dolphin', 'Accelerate RVZ reading and writing, Wii partition processing, and Wii NFS decryption.',
         'crypto_implementations',

@@ -26,7 +26,7 @@ default-groups = ["dev", "packages"]
 
 [dependency-groups]
 packages = [
-    "frit-core[7z,blake3,chd,dat,dolphin,ecm,lha,libchdr,rars,remote,struct,xxhash,zip]",
+    "frit-core[7z,blake3,chd,dat,dolphin,ecm,lha,rars,remote,struct,xxhash,zip]",
     "frit-frontend-cli[mount,remote]",
     "frit-frontend-mcp[remote]",
 ]

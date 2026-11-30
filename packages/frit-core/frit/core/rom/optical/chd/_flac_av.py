@@ -3,7 +3,7 @@
 
 '''FLAC decoding for CHD hunks using FFmpeg through PyAV.
 
-   Requires the optional `chd` dependency group. All frames of a hunk are
+   All frames of a hunk are
    passed to FFmpeg as a single packet along with the synthesized STREAMINFO
    as codec extradata; FFmpeg decodes every frame and ignores data that
    follows them. Since FFmpeg does not report how much of the packet it

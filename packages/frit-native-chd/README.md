@@ -5,7 +5,7 @@ files. It supports parent images for reads, parallel hunk decoding, and the ten 
 bindings accept paths and seekable binary streams for reading. The writer accepts paths for the raw input
 and CHD output.
 
-FRIT uses the extension as an optional accelerator. Install the `frit-core[libchdr]` extra to enable it.
+FRIT uses the extension as an optional accelerator. Install the `frit-core[chd]` extra to enable it.
 The extra retains its existing name for compatibility. The extension supports CPython's regular interpreter
 and uses PyO3, which disallows loading it in subinterpreters.
 

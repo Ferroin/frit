@@ -3,9 +3,8 @@
 
 '''Selection of the FLAC decoder used for CHD hunks.
 
-   Backends are tried in the order listed in `BACKENDS`: FFmpeg through PyAV
-   (from the optional `chd` dependency group), then the system libFLAC
-   through ctypes, and finally the pure Python decoder, which is always
+   Backends are tried in the order listed in `BACKENDS`: FFmpeg through PyAV,
+   then the system libFLAC through ctypes, and finally the pure Python decoder, which is always
    available. The first backend that loads is used for the rest of the
    process. Every backend produces identical output for valid data.
 '''

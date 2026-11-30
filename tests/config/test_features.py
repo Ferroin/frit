@@ -57,7 +57,7 @@ def test_native_availability(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(native, 'import_module', probe)
     report = native.native_features()
     assert {name: status['available'] for name, status in report.items()} == {
-        '7z': False, 'lha': True, 'libchdr': True, 'dolphin': True, 'ecm': True, 'zip': True,
+        '7z': False, 'lha': True, 'chd': True, 'dolphin': True, 'ecm': True, 'zip': True,
     }
     assert set(imports) == {
         failure, 'frit.native.lhasa._lhasa', 'frit.native.chd._chd', 'frit.native.dolphin._dolphin', 'frit.native.ecm._ecm', 'frit.native.zip._zip',

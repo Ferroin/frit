@@ -45,7 +45,7 @@ dev = [
     { name = "yamllint", specifier = ">=1.38.0,<2.0.0" },
 ]
 packages = [
-    { name = "frit-core", extras = ["7z", "blake3", "chd", "dat", "dolphin", "ecm", "lha", "libchdr", "rars", "remote", "struct", "xxhash", "zip"], editable = "packages/frit-core" },
+    { name = "frit-core", extras = ["7z", "blake3", "chd", "dat", "dolphin", "ecm", "lha", "rars", "remote", "struct", "xxhash", "zip"], editable = "packages/frit-core" },
     { name = "frit-frontend-cli", extras = ["mount", "remote"], editable = "packages/frit-frontend-cli" },
     { name = "frit-frontend-mcp", extras = ["remote"], editable = "packages/frit-frontend-mcp" },
 ]
@@ -542,6 +542,7 @@ name = "frit-core"
 version = "0.0.1"
 source = { editable = "packages/frit-core" }
 dependencies = [
+    { name = "av" },
     { name = "cryptography" },
     { name = "defusedxml" },
     { name = "lz4" },
@@ -560,7 +561,7 @@ blake3 = [
     { name = "blake3" },
 ]
 chd = [
-    { name = "av" },
+    { name = "frit-native-chd" },
 ]
 dat = [
     { name = "frit-native-dat" },
@@ -573,9 +574,6 @@ ecm = [
 ]
 lha = [
     { name = "frit-native-lhasa" },
-]
-libchdr = [
-    { name = "frit-native-chd" },
 ]
 rars = [
     { name = "rars" },
@@ -595,12 +593,12 @@ zip = [
 
 [package.metadata]
 requires-dist = [
-    { name = "av", marker = "extra == 'chd'", specifier = "~=19.0.2" },
+    { name = "av", specifier = "~=19.0.2" },
     { name = "blake3", marker = "extra == 'blake3'", specifier = ">=1.0.11,<2.0.0" },
     { name = "cryptography", specifier = ">=46.0.0,<51.0.0" },
     { name = "defusedxml", specifier = ">=0.7.1,<0.8.0" },
     { name = "frit-native-7z", marker = "extra == '7z'", directory = "packages/frit-native-7z" },
-    { name = "frit-native-chd", marker = "extra == 'libchdr'", directory = "packages/frit-native-chd" },
+    { name = "frit-native-chd", marker = "extra == 'chd'", directory = "packages/frit-native-chd" },
     { name = "frit-native-dat", marker = "extra == 'dat'", directory = "packages/frit-native-dat" },
     { name = "frit-native-dolphin", marker = "extra == 'dolphin'", directory = "packages/frit-native-dolphin" },
     { name = "frit-native-ecm", marker = "extra == 'ecm'", directory = "packages/frit-native-ecm" },
@@ -617,7 +615,7 @@ requires-dist = [
     { name = "rars", marker = "extra == 'rars'", specifier = "~=0.13.1" },
     { name = "xxhash", marker = "extra == 'xxhash'", specifier = ">=4.1.0,<5.0.0" },
 ]
-provides-extras = ["dolphin", "dat", "ecm", "lha", "rars", "7z", "libchdr", "struct", "zip", "chd", "remote", "blake3", "xxhash"]
+provides-extras = ["dolphin", "dat", "ecm", "lha", "rars", "7z", "chd", "struct", "zip", "remote", "blake3", "xxhash"]
 
 [[package]]
 name = "frit-frontend-cli"

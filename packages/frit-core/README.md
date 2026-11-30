@@ -20,9 +20,8 @@ provides the `frit.frontend.cli` package and the `frit` command.
 - `frit-core[ecm]` accelerates ECM disc image decoding through `frit.native.ecm`.
 - `frit-core[rars]` reads RAR archives with [`rars`](https://pypi.org/project/rars/). FRIT uses the base `rarfile`
   backend when this extra is absent.
-- `frit-core[libchdr]`: Native Rust acceleration for CHD files through
+- `frit-core[chd]`: Native Rust acceleration for CHD files through
   [`frit-native-chd`](https://pypi.org/project/frit-native-chd/).
-- `frit-core[chd]`: Support for decoding FLAC-compressed CHD data through PyAV.
 - `frit-core[blake3]`: Support for BLAKE3 hashes (`blake3`) through
   [`blake3`](https://pypi.org/project/blake3/).
 - `frit-core[xxhash]`: Support for 64 and 128 bit XXH3 hashes (`xxh3_64` and `xxh3_128`) through
