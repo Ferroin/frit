@@ -8,6 +8,7 @@
 from typing import TYPE_CHECKING, cast
 lazy import gzip
 lazy import hashlib
+lazy import os
 lazy import zlib
 
 lazy from io import BytesIO
@@ -15,10 +16,10 @@ lazy from shutil import copyfile
 lazy from types import new_class
 lazy from zipfile import ZipFile
 
-lazy import pytest
+import pytest
 
 from frit.core.dat import collection
-lazy from frit.core.dat.base import FileDatabase, ROMDatabase
+lazy from frit.core.dat.base import FileDatabase, ROMDatabase, SourceChanged
 lazy from frit.core.dat.lru import LRUCache
 lazy from frit.core.dat.match import MatchKind, MatchSubject
 lazy from frit.core.dat.registry import DATABASE_REGISTRY
@@ -28,6 +29,7 @@ lazy from frit.core.file.patch.ips import IPSPatch
 lazy from frit.core.formats.sega.sms import SMSModern
 lazy from frit.core.rom.base import ROMFile, ROMView, ROMViewRole
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
+lazy from frit.core.util import path_fingerprint
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -90,6 +92,47 @@ def test_load(test_format: type[FileDatabase], tmp_path: Path) -> None:
         'metadata': database.metadata.info,
         'entries': 3,
     }
+
+
+@pytest.mark.parametrize('replace', [False, True])
+def test_entries_from_changed_file(test_format: type[FileDatabase], tmp_path: Path, replace: bool) -> None:
+    '''Entries MUST NOT be read from a file that has changed since the metadata of the database was read.'''
+    path = _write(tmp_path / 'a.testdb', 'name=Old', 'entry|Old game|||')
+    database = test_format(path)
+    assert database.source_fingerprint == path_fingerprint(path)
+    st = path.stat()
+
+    if replace:
+        # Replacing the file while keeping its modification time and size is noticed as well.
+        _write(tmp_path / 'b.testdb', 'name=New', 'entry|New game|||').replace(path)
+        os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns))
+    else:
+        _write(path, 'name=New', 'entry|New game|||')
+        os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns + 1_000_000_000))
+
+    with pytest.raises(SourceChanged, match='has changed'):
+        tuple(database)
+
+    reloaded = test_format(path)
+    assert reloaded.name == 'New'
+    assert [e.name for e in reloaded] == ['New game']
+
+
+def test_file_changed_while_entries_read(test_format: type[FileDatabase], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Entries MUST NOT be returned if the file changes while they are read.'''
+    path = _write(tmp_path / 'a.testdb', 'name=Old', 'entry|Old game|||')
+    database = test_format(path)
+    load_entries = test_format._load_entries
+
+    def change(self: FileDatabase, file: ROBinary) -> tuple[DatabaseEntry, ...]:
+        entries = load_entries(self, file)
+        _write(tmp_path / 'b.testdb', 'name=New').replace(path)
+        return entries
+
+    monkeypatch.setattr(test_format, '_load_entries', change)
+
+    with pytest.raises(SourceChanged):
+        tuple(database)
 
 
 def test_entries_loaded_lazily(test_format: type[FileDatabase], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

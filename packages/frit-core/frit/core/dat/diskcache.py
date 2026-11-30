@@ -63,8 +63,11 @@
    filesystem, such as 2 seconds on FAT, or a clock tick of the kernel on
    systems that set timestamps at that granularity, and rewrites whose
    modification time is restored afterwards, such as by copying tools
-   that preserve it. Changes made after the database was loaded but
-   before its cache was written are not detected either.
+   that preserve it. The modification time recorded is the one the file
+   had before the metadata of the database was read. A change to the
+   file or its dependencies that is made before the entry is written,
+   including one that replaces the file while keeping its modification
+   time, keeps the entry from being written.
 
    Changes to the index are written to a temporary file that then
    replaces the index. An advisory lock on `index.lock` keeps threads and
@@ -102,6 +105,7 @@ lazy from pathlib import Path, PurePath
 
 from frit.core.dat.formats.frit_cache import DEFAULT_MEM_ENTRIES, HEADER, INDEX, DATCache, write_cache
 from frit.core.types.cache import KeyedLock
+lazy from frit.core.dat.base import FileDatabase, SourceChanged
 lazy from frit.core.filelock import FileLock
 lazy from frit.core.types.exceptions import FRITException
 lazy from frit.core.util import path_fingerprint
@@ -110,7 +114,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
     from typing import Final, Self
 
-    from frit.core.dat.base import FileDatabase
     from frit.core.dat.lru import LRUCache
     from frit.core.dat.types import DatabaseEntry
     from frit.core.util import PathDependency, PathFingerprint
@@ -275,6 +278,16 @@ def _valid_entry(value: object) -> bool:
     detection = 'detection' not in value or _valid_detection(value['detection'])
     # Directories are deleted when their entries are removed, so names that lead out of the cache are rejected.
     return strings and times and revision and dependencies and detection and _valid_dir_name(value['dir'])
+
+
+def _check_unchanged(database: FileDatabase) -> None:
+    '''Raise SourceChanged unless the files a database was read from still have the fingerprints recorded when they were read.'''
+    if path_fingerprint(database.path) != database.source_fingerprint:
+        raise SourceChanged(f'{database.path} has changed since the {database.META.name} was loaded from it')
+
+    for path, fingerprint in database.dependencies:
+        if path_fingerprint(path) != fingerprint:
+            raise SourceChanged(f'{path} has changed since the entries of {database.path} were read from it')
 
 
 def _current(entry: _Entry, source: Path) -> bool:
@@ -1078,17 +1091,27 @@ class DiskCache:
         name = uuid.uuid4().hex
         directory = self.__directory / name
         started = time.time()
-        source_mtime = source.stat().st_mtime_ns
+        fingerprint = database.source_fingerprint
+
+        # The modification time recorded before the metadata was read is stored, so that a change made after that is
+        # never taken to be cached.
+        if fingerprint is None or fingerprint[0] != source:
+            raise SourceChanged(f'{source} did not exist when the {database.META.name} was loaded from {path}')
+
+        source_mtime = fingerprint[5]
 
         try:
             header = write_cache(database, directory, source={'path': key[0], 'format': key[1]})
             dependencies = [_dependency(x) for x in database.dependencies]
+            _check_unchanged(database)
         except BaseException:
             shutil.rmtree(directory, ignore_errors=True)
             raise
 
         try:
             with self.__locked() as index:
+                # Checked again while the index is locked, as a change made since may otherwise be cached.
+                _check_unchanged(database)
                 existing = [n for n, e in enumerate(index.entries) if (e['path'], e['format']) == key]
                 self.__remove(index, existing)
                 prune = self.__prune(index, 1, verify=verify)
@@ -1117,7 +1140,9 @@ class DiskCache:
            recently used entries are removed to make space, which suits
            storing many databases right after a prune(). Every entry of the
            database is read. Raises ValueError if the database cannot be
-           cached.'''
+           cached, and frit.core.dat.base.SourceChanged, without writing an
+           entry, if the file it was loaded from, or a file listed in its
+           `dependencies`, has changed since it was read.'''
         return self.__store(database, verify=verify)
 
     def store(self: Self, database: FileDatabase, /) -> Path:
@@ -1125,7 +1150,9 @@ class DiskCache:
 
            Space is freed first as described for prune(). Every entry of
            the database is read. Raises ValueError if the database cannot be
-           cached.'''
+           cached, and frit.core.dat.base.SourceChanged, without writing an
+           entry, if the file it was loaded from, or a file listed in its
+           `dependencies`, has changed since it was read.'''
         return self.__store(database).header
 
     def flush(self: Self) -> None:
@@ -1163,8 +1190,11 @@ class DiskCache:
            chunks of entries in memory, as described for
            frit.core.dat.formats.frit_cache.DATCache. Databases in the
            frit DAT cache format, and databases that are not on the
-           filesystem, are loaded directly and never cached. Failures to
-           use or write the cache are logged and otherwise ignored.'''
+           filesystem, are loaded directly and never cached. If the file
+           changes while the cache is written, the database is loaded from
+           it again, and a cache of the reloaded database is written
+           instead. Failures to use or write the cache are logged and
+           otherwise ignored.'''
         loader = fmt if load is None else load
 
         if issubclass(fmt, DATCache) or source_file(path) is None:
@@ -1176,6 +1206,16 @@ class DiskCache:
             return cached[0]
 
         database = loader(path, skip_container_formats=skip_container_formats, entry_cache=entry_cache, mem_entries=mem_entries)
+
+        try:
+            self.store(database)
+            return database
+        except SourceChanged:
+            # The entries of the database can no longer be read, so it is loaded again from the changed file.
+            database = loader(path, skip_container_formats=skip_container_formats, entry_cache=entry_cache, mem_entries=mem_entries)
+        except (FRITException, OSError, ValueError) as exc:
+            _LOGGER.warning(f'Could not cache {path}: {exc}')
+            return database
 
         try:
             self.store(database)

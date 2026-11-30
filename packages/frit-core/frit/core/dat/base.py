@@ -13,12 +13,12 @@ from typing import TYPE_CHECKING, overload
 lazy from collections import defaultdict
 lazy from pathlib import Path, PurePosixPath
 
+from frit.core.types.exceptions import FRITException
 from frit.core.types.format import FormatBase, FormatMatch, InvalidFormat, _FormatMeta
 from frit.core.types.info import ObjectInfo
 lazy from frit.core.file import FileObjectInfo, open_file
 lazy from frit.core.file.node import Archive, ArchiveMemberFile, get_node
-lazy from frit.core.types.exceptions import FRITException
-lazy from frit.core.util import has_extension, record_path_dependency, stream_lock, track_path_dependencies
+lazy from frit.core.util import has_extension, path_fingerprint, record_path_dependency, stream_lock, track_path_dependencies
 
 from .match import IDENTIFIERS, DatabaseMatch, ItemMatch, MatchKind, MatchSubject, ROMMatcher, entry_kind, item_matches_view
 from .types import FILE_HASHES, DatabaseEntry, DatabaseMetadata, DumpStatus, SupportStatus
@@ -30,7 +30,7 @@ if TYPE_CHECKING:
     from frit.core.file.node import Node
     from frit.core.types.file import ROBinary
     from frit.core.types.info import InfoDict
-    from frit.core.util import PathDependency
+    from frit.core.util import PathDependency, PathFingerprint
 
     from .lru import LRUCache
 
@@ -419,6 +419,14 @@ class _DatabaseMeta(_FormatMeta):
     '''Meta information about a ROM database file format.'''
 
 
+class SourceChanged(FRITException):
+    '''Raised when the file a database was loaded from has changed since its metadata was read.
+
+       The entries of the database are not read from the changed file, so
+       that they are not combined with metadata from an earlier version of
+       it. Loading the database again reads both from the current file.'''
+
+
 class FileDatabase(
     FormatBase, ROMDatabase,
     meta=_DatabaseMeta,
@@ -441,7 +449,9 @@ class FileDatabase(
        to load all of the databases in an archive.
 
        Only the metadata of the database is read when it is loaded. The
-       entries are read the first time they are needed. They are then kept
+       entries are read the first time they are needed, and SourceChanged
+       is raised instead if the file, or the archive holding it, no longer
+       has the `source_fingerprint` recorded before the metadata was read. They are then kept
        for the life of the database, unless an `entry_cache` is given, in
        which case they are kept in that cache, keyed by the database, and
        read again if the cache has discarded them. Sharing one
@@ -456,6 +466,7 @@ class FileDatabase(
         '__metadata',
         '__path',
         '__skip_container_formats',
+        '__source_fingerprint',
     )
 
     META: ClassVar[_DatabaseMeta]
@@ -483,6 +494,8 @@ class FileDatabase(
         self.__loaded: tuple[DatabaseEntry, ...] | None = None
         self.__path = path
         self.__skip_container_formats = frozenset(skip_container_formats)
+        # Recorded before anything is read, so that a change made while the metadata is read is noticed as well.
+        self.__source_fingerprint = path_fingerprint(path)
 
         if not self.FILESYSTEM_ONLY and isinstance(get_node(path, skip_container_formats=self.__skip_container_formats), Archive):
             raise InvalidFormat(f'{path} is an archive, which may hold more than one ROM database')
@@ -538,6 +551,15 @@ class FileDatabase(
         return self.__skip_container_formats
 
     @property
+    def source_fingerprint(self: Self) -> PathFingerprint:
+        '''The fingerprint of `path` recorded before the metadata was read, as given by frit.core.util.path_fingerprint().
+
+           For a database in an archive, or in a file that is not on the
+           filesystem, it is the fingerprint of the nearest enclosing file
+           or directory that is.'''
+        return self.__source_fingerprint
+
+    @property
     def dependencies(self: Self) -> tuple[PathDependency, ...]:
         '''The files other than `path` that the entries were last read from, with their state when they were read.
 
@@ -565,8 +587,18 @@ class FileDatabase(
         return self.__loaded
 
     def __read_entries(self: Self) -> tuple[DatabaseEntry, ...]:
+        # Checked once the file is open, so that it is not read if it has already changed, and again once it has been
+        # read, as it may have been changed or replaced while it was opened or read.
         with self.__open() as file:
-            return self._load_entries(file)
+            self.__check_source()
+            entries = self._load_entries(file)
+
+        self.__check_source()
+        return entries
+
+    def __check_source(self: Self) -> None:
+        if path_fingerprint(self.__path) != self.__source_fingerprint:
+            raise SourceChanged(f'{self.__path} has changed since the {self.META.name} was loaded from it')
 
     @property
     def _fallback_name(self: Self) -> str:
@@ -633,4 +665,5 @@ class FileDatabase(
 __all__: Final = (
     'FileDatabase',
     'ROMDatabase',
+    'SourceChanged',
 )

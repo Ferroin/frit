@@ -15,6 +15,7 @@ lazy from zipfile import ZipFile
 import pytest
 
 lazy from frit.core.dat import diskcache
+lazy from frit.core.dat.base import SourceChanged
 lazy from frit.core.dat.collection import DatabaseCollection
 lazy from frit.core.dat.diskcache import DIR_LOCK_SUFFIX, INDEX_FILE, CacheStats, DiskCache, PruneResult, source_file
 lazy from frit.core.dat.formats import bizhawk_gamedb
@@ -27,6 +28,7 @@ if TYPE_CHECKING:
     from typing import Any
 
     from frit.core.dat.base import FileDatabase
+    from frit.core.util import PathFingerprint
 
     from ...conftest import FakeMsvcrt
 
@@ -215,9 +217,15 @@ def test_dependencies(test_format: type[FileDatabase], tmp_path: Path) -> None:
 
 def test_dependency_without_state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''A dependency with no existing path among it and its ancestors MUST be recorded without a state.'''
-    monkeypatch.setattr(diskcache, 'path_fingerprint', lambda path: None)
-    monkeypatch.setattr(bizhawk_gamedb, 'path_fingerprint', lambda path: None)
     dat = _gamedb(tmp_path / 'db')
+    fingerprint = diskcache.path_fingerprint
+
+    # The file the database is loaded from keeps its fingerprint, which is checked before an entry is written.
+    def dependency_fingerprint(path: Path) -> PathFingerprint:
+        return fingerprint(path) if path == dat else None
+
+    monkeypatch.setattr(diskcache, 'path_fingerprint', dependency_fingerprint)
+    monkeypatch.setattr(bizhawk_gamedb, 'path_fingerprint', dependency_fingerprint)
     cache = DiskCache(tmp_path / 'cache')
     cache.load(dat, BizHawkGameDB)
 
@@ -1330,6 +1338,140 @@ def test_second_index_write_failure_logged(
 
     cache.prune()
     assert _pending(cache_dir) == []
+
+
+def _rewrite(path: Path, name: str, *entries: str) -> Path:
+    '''Replace a test database with a new file, keeping its modification time, so that only its identity changes.'''
+    st = path.stat()
+    _write(path.with_name(f'{path.name}.new'), name, *entries).replace(path)
+    os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns))
+    return path
+
+
+def test_store_changed_source(test_format: type[FileDatabase], tmp_path: Path) -> None:
+    '''A database whose file has changed since it was loaded MUST NOT be cached, so that the next load reads the new file.'''
+    cache_dir = tmp_path / 'cache'
+    cache = DiskCache(cache_dir)
+    dat = _write(tmp_path / 'a.testdb', 'Old', 'Old game')
+    database = test_format(dat)
+    assert [e.name for e in database] == ['Old game']
+    _rewrite(dat, 'New', 'New game')
+
+    with pytest.raises(SourceChanged):
+        cache.put(database)
+
+    assert not (cache_dir / INDEX_FILE).exists()
+    assert not cache_dir.exists() or _cache_dirs(cache_dir) == []
+    loaded = cache.load(dat, test_format)
+    assert loaded.name == 'New'
+    assert [e.name for e in loaded] == ['New game']
+
+
+@pytest.mark.parametrize('when', ['write', 'locked'])
+def test_store_source_changed_while_storing(
+    test_format: type[FileDatabase], tmp_path: Path, monkeypatch: pytest.MonkeyPatch, when: str,
+) -> None:
+    '''A change to the file while its cache is written, or before the index is locked, MUST keep the entry from being written.'''
+    cache_dir = tmp_path / 'cache'
+    cache = DiskCache(cache_dir)
+    dat = _write(tmp_path / 'a.testdb', 'Old', 'Old game')
+    write_cache = diskcache.write_cache
+    read_index = cast('Callable[..., object]', vars(DiskCache)['_DiskCache__read_index'])
+
+    def change_on_write(*args: Any, **kwargs: Any) -> Path:
+        header = write_cache(*args, **kwargs)
+        _rewrite(dat, 'New', 'New game')
+        return header
+
+    def change_on_lock(self: DiskCache, *args: Any) -> object:
+        _rewrite(dat, 'New', 'New game')
+        return read_index(self, *args)
+
+    if when == 'write':
+        monkeypatch.setattr(diskcache, 'write_cache', change_on_write)
+    else:
+        monkeypatch.setattr(DiskCache, '_DiskCache__read_index', change_on_lock)
+
+    with pytest.raises(SourceChanged):
+        cache.put(test_format(dat))
+
+    monkeypatch.undo()
+    assert not (cache_dir / INDEX_FILE).exists() or _index(cache_dir) == []
+    assert _cache_dirs(cache_dir) == []
+    assert cache.load(dat, test_format).name == 'New'
+
+
+def test_store_dependency_changed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A change to a file a database depends on while its cache is written MUST keep the entry from being written.'''
+    dat = _gamedb(tmp_path / 'db')
+    cache = DiskCache(tmp_path / 'cache')
+    write_cache = diskcache.write_cache
+
+    def change(*args: Any, **kwargs: Any) -> Path:
+        header = write_cache(*args, **kwargs)
+        (dat.parent / 'gamedb_user.txt').write_text(f'{"1" * 40}\t\tUser\tSYS\n')
+        return header
+
+    monkeypatch.setattr(diskcache, 'write_cache', change)
+
+    with pytest.raises(SourceChanged, match='gamedb_user.txt'):
+        cache.put(BizHawkGameDB(dat))
+
+    assert _cache_dirs(tmp_path / 'cache') == []
+
+
+def test_load_reloads_changed_source(test_format: type[FileDatabase], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''load() MUST load a database again, and cache that, if its file changes while its cache is written.'''
+    cache_dir = tmp_path / 'cache'
+    cache = DiskCache(cache_dir)
+    dat = _write(tmp_path / 'a.testdb', 'Old', 'Old game')
+    write_cache = diskcache.write_cache
+    calls = 0
+
+    def change_once(*args: Any, **kwargs: Any) -> Path:
+        nonlocal calls
+        calls += 1
+        header = write_cache(*args, **kwargs)
+
+        if calls == 1:
+            _rewrite(dat, 'New', 'New game')
+
+        return header
+
+    monkeypatch.setattr(diskcache, 'write_cache', change_once)
+    loaded = cache.load(dat, test_format)
+    assert calls == 2
+    assert loaded.name == 'New'
+    assert [e.name for e in loaded] == ['New game']
+    monkeypatch.undo()
+
+    assert len(_index(cache_dir)) == 1
+    assert _cache_dirs(cache_dir) == [e['dir'] for e in _index(cache_dir)]
+    cached = cache.load(dat, test_format)
+    assert isinstance(cached, DATCache)
+    assert cached.name == 'New'
+
+
+def test_load_source_keeps_changing(
+    test_format: type[FileDatabase], tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+) -> None:
+    '''load() MUST return the reloaded database without caching it if the file changes again while it is cached.'''
+    cache_dir = tmp_path / 'cache'
+    cache = DiskCache(cache_dir)
+    dat = _write(tmp_path / 'a.testdb', 'Old', 'Old game')
+    write_cache = diskcache.write_cache
+    names = iter(('Second', 'Third'))
+
+    def change(*args: Any, **kwargs: Any) -> Path:
+        header = write_cache(*args, **kwargs)
+        _rewrite(dat, next(names), 'Game')
+        return header
+
+    monkeypatch.setattr(diskcache, 'write_cache', change)
+    loaded = cache.load(dat, test_format)
+    assert loaded.name == 'Second'
+    assert 'Could not cache' in caplog.text
+    assert _cache_dirs(cache_dir) == []
 
 
 def test_load_interrupted_releases_directory(test_format: type[FileDatabase], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
