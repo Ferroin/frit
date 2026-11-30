@@ -1,13 +1,17 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''FLAC decoding for CHD hunks using the system libFLAC through ctypes.
+'''FLAC decoding and encoding for CHD hunks using the system libFLAC through ctypes.
 
    This mirrors MAME's own FLAC handling: the synthesized stream header is
    followed by the hunk's frames, frames are decoded one at a time until
    the hunk is complete, and libFLAC reports the position just past the
    last decoded frame. libFLAC verifies frame CRCs, and any error it
    reports is treated as corrupt data.
+
+   Encoding uses libFLAC's highest compression level with the fixed block
+   size MAME uses for the hunk, and keeps only the frames libFLAC writes,
+   dropping the stream header and metadata, as MAME does.
 
    `load()` locates and loads the library, raising OSError if it is
    unavailable.
@@ -22,7 +26,7 @@ lazy import sys
 lazy from array import array
 lazy from ctypes.util import find_library
 
-lazy from ._flac import STREAM_HEADER
+lazy from ._flac import STREAM_HEADER, block_size, encode as python_encode
 
 if TYPE_CHECKING:
     from typing import Final, Self
@@ -44,6 +48,14 @@ _WriteCallback: Final = ctypes.CFUNCTYPE(
     ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p, ctypes.POINTER(ctypes.POINTER(ctypes.c_int32)), ctypes.c_void_p,
 )
 _ErrorCallback: Final = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p)
+_EncoderWriteCallback: Final = ctypes.CFUNCTYPE(
+    ctypes.c_int, ctypes.c_void_p, ctypes.POINTER(ctypes.c_char), ctypes.c_size_t, ctypes.c_uint, ctypes.c_uint, ctypes.c_void_p,
+)
+
+# FLAC__StreamEncoderWriteStatus value, and the libFLAC compression level used for encoding.
+_ENCODER_WRITE_OK: Final = 0
+_COMPRESSION_LEVEL: Final = 8
+_MIN_BLOCK_SIZE: Final = 16
 
 
 class _FrameHeader(ctypes.Structure):
@@ -72,6 +84,16 @@ def load() -> ctypes.CDLL:
         'FLAC__stream_decoder_get_state': (ctypes.c_int, (pointer,)),
         'FLAC__stream_decoder_get_decode_position': (ctypes.c_int, (pointer, ctypes.POINTER(ctypes.c_uint64))),
         'FLAC__stream_decoder_finish': (ctypes.c_int, (pointer,)),
+        'FLAC__stream_encoder_new': (pointer, ()),
+        'FLAC__stream_encoder_delete': (None, (pointer,)),
+        'FLAC__stream_encoder_set_channels': (ctypes.c_int, (pointer, ctypes.c_uint)),
+        'FLAC__stream_encoder_set_bits_per_sample': (ctypes.c_int, (pointer, ctypes.c_uint)),
+        'FLAC__stream_encoder_set_sample_rate': (ctypes.c_int, (pointer, ctypes.c_uint)),
+        'FLAC__stream_encoder_set_compression_level': (ctypes.c_int, (pointer, ctypes.c_uint)),
+        'FLAC__stream_encoder_set_blocksize': (ctypes.c_int, (pointer, ctypes.c_uint)),
+        'FLAC__stream_encoder_init_stream': (ctypes.c_int, (pointer,) * 6),
+        'FLAC__stream_encoder_process_interleaved': (ctypes.c_int, (pointer, ctypes.POINTER(ctypes.c_int32), ctypes.c_uint)),
+        'FLAC__stream_encoder_finish': (ctypes.c_int, (pointer,)),
     }
     for name, (restype, argtypes) in signatures.items():
         function = getattr(library, name)
@@ -164,3 +186,65 @@ def decode(data: bytes, samples: int, *, big_endian: bool) -> tuple[bytes, int]:
         swapped.byteswap()
         pcm = swapped.tobytes()
     return pcm, consumed
+
+
+class _Encoder:
+    '''State for encoding the frames of one hunk.'''
+    __slots__ = ('_frames',)
+
+    def __init__(self: Self) -> None:
+        self._frames: list[bytes] = []
+
+    def write(self: Self, _encoder: int | None, buffer: ctypes._Pointer[ctypes.c_char], size: int, samples: int, _frame: int,
+              _client: int | None) -> int:
+        # Writes without samples are the stream header and metadata, which CHD does not store.
+        if samples:
+            self._frames.append(ctypes.string_at(buffer, size))
+        return _ENCODER_WRITE_OK
+
+    def run(self: Self, library: ctypes.CDLL, pcm: array[int], block: int) -> bytes:
+        callback = _EncoderWriteCallback(self.write)
+        encoder = library.FLAC__stream_encoder_new()
+        if not encoder:
+            raise MemoryError('Unable to allocate a libFLAC encoder')
+        try:
+            # The compression level resets the block size, so it is set first.
+            settings = (
+                (library.FLAC__stream_encoder_set_channels, 2),
+                (library.FLAC__stream_encoder_set_bits_per_sample, 16),
+                (library.FLAC__stream_encoder_set_sample_rate, 44_100),
+                (library.FLAC__stream_encoder_set_compression_level, _COMPRESSION_LEVEL),
+                (library.FLAC__stream_encoder_set_blocksize, block),
+            )
+            if not all(setter(encoder, value) for setter, value in settings):
+                raise ValueError('Unable to configure libFLAC encoder')
+            if library.FLAC__stream_encoder_init_stream(encoder, callback, None, None, None, None):
+                raise ValueError('Unable to initialize libFLAC encoder')
+            samples = (ctypes.c_int32 * len(pcm)).from_buffer(pcm)
+            if not library.FLAC__stream_encoder_process_interleaved(encoder, samples, len(pcm) // 2):
+                raise ValueError('libFLAC failed to encode FLAC data')
+            if not library.FLAC__stream_encoder_finish(encoder):
+                raise ValueError('libFLAC failed to finish encoding FLAC data')
+            return b''.join(self._frames)
+        finally:
+            library.FLAC__stream_encoder_delete(encoder)
+
+
+def encode(data: bytes, *, big_endian: bool, block_limit: int = 2048) -> bytes:
+    '''Encode 16-bit stereo PCM `data` as bare FLAC frames, as stored in CHD hunks.
+
+       Frames use the block size given by frit.core.rom.optical.chd._flac.block_size() with `block_limit`, which
+       MAME requires. libFLAC cannot use blocks of fewer than 16 samples, so those hunks are encoded by the pure
+       Python encoder instead.'''
+    if len(data) % 4:
+        raise ValueError('FLAC PCM data must be a whole number of 16-bit stereo samples')
+    if not data:
+        return b''
+    samples = array('h', data)
+    if big_endian != (sys.byteorder == 'big'):
+        samples.byteswap()
+    pcm = array('i', samples)
+    block = block_size(len(pcm) // 2, block_limit)
+    if block < _MIN_BLOCK_SIZE:
+        return python_encode(data, big_endian=big_endian, block_limit=block_limit)
+    return _Encoder().run(load(), pcm, block)

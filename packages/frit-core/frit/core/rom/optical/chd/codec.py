@@ -23,8 +23,7 @@ lazy from compression import zstd
 
 lazy from ._bitstream import BitReader, HuffmanDecoder
 lazy from ._ecc import SYNC, regenerate_many
-lazy from ._flac import encode as flac_encode
-lazy from ._flac_backend import select as select_flac
+lazy from ._flac_backend import select as select_flac, select_encoder as select_flac_encoder
 lazy from ._native import encode_huff, extract_frames, strip_cd_ecc
 
 if TYPE_CHECKING:
@@ -190,15 +189,16 @@ def _flac_endianness(marker: int) -> bool:
 class FLACCodec(CHDCodec):
     '''FLAC-compressed 16-bit stereo samples preceded by a byte order marker.
 
-       Decoding uses the backend chosen by frit.core.rom.optical.chd._flac_backend,
-       and encoding the pure Python encoder.'''
-    __slots__ = ('_decode',)
+       Decoding and encoding use the backends chosen by
+       frit.core.rom.optical.chd._flac_backend.'''
+    __slots__ = ('_decode', '_encode')
 
     TAG = 'flac'
 
     def __init__(self: Self, hunk_bytes: int) -> None:
         super().__init__(hunk_bytes)
         self._decode = select_flac()[1]
+        self._encode = select_flac_encoder()[1]
 
     def decompress(self: Self, data: bytes, length: int) -> bytes:
         if not data or length % 4:
@@ -208,7 +208,7 @@ class FLACCodec(CHDCodec):
     def compress(self: Self, data: bytes) -> bytes:
         if len(data) % 4:
             raise ValueError('Invalid CHD FLAC hunk')
-        return b'L' + flac_encode(data, big_endian=False)
+        return b'L' + self._encode(data, big_endian=False)
 
 
 class _CDCodec(CHDCodec):
@@ -325,9 +325,9 @@ class CDLZMACodec(_CDGenericCodec):
 class CDFLACCodec(_CDCodec):
     '''Big-endian FLAC sector data followed by Deflate-compressed subcode.
 
-       Decoding uses the backend chosen by frit.core.rom.optical.chd._flac_backend,
-       and encoding the pure Python encoder with MAME's CD block size.'''
-    __slots__ = ('_subcode', '_decode')
+       Decoding and encoding use the backends chosen by
+       frit.core.rom.optical.chd._flac_backend, encoding with MAME's CD block size.'''
+    __slots__ = ('_subcode', '_decode', '_encode')
 
     TAG = 'cdfl'
 
@@ -335,6 +335,7 @@ class CDFLACCodec(_CDCodec):
         super().__init__(hunk_bytes)
         self._subcode = ZlibCodec(self._frames(hunk_bytes) * CD_SUBCODE_SIZE)
         self._decode = select_flac()[1]
+        self._encode = select_flac_encoder()[1]
 
     def decompress(self: Self, data: bytes, length: int) -> bytes:
         frames = self._frames(length)
@@ -346,7 +347,7 @@ class CDFLACCodec(_CDCodec):
     def compress(self: Self, data: bytes) -> bytes:
         self._frames(len(data))
         sectors, subcode = self._deinterleave(data)
-        return flac_encode(sectors, big_endian=True, block_limit=CD_SECTOR_SIZE) + self._subcode.compress(subcode)
+        return self._encode(sectors, big_endian=True, block_limit=CD_SECTOR_SIZE) + self._subcode.compress(subcode)
 
 
 CODECS: Final = frozendict({
