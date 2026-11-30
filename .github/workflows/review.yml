@@ -340,16 +340,16 @@ jobs:
         package:
           - frit-native-7z
           - frit-native-chd
-          - frit-native-dolphin
           - frit-native-dat
+          - frit-native-dolphin
           - frit-native-ecm
           - frit-native-lhasa
           - frit-native-struct
           - frit-native-zip
         include:
           - {package: frit-native-chd, rust: true, free-threaded: true}
-          - {package: frit-native-dolphin, rust: true, free-threaded: true}
           - {package: frit-native-dat, rust: true, free-threaded: true}
+          - {package: frit-native-dolphin, rust: true, free-threaded: true}
           - {package: frit-native-ecm, rust: true, free-threaded: true}
           - {package: frit-native-struct, rust: true, free-threaded: true}
           # Cython cannot yet build Limited API extensions for free-threaded builds, so the free-threaded wheel of each
@@ -429,16 +429,16 @@ jobs:
         package:
           - 7z
           - chd
-          - dolphin
           - dat
+          - dolphin
           - ecm
           - lhasa
           - struct
           - zip
         include:
           - {package: chd, rust: true}
-          - {package: dolphin, rust: true}
           - {package: dat, rust: true}
+          - {package: dolphin, rust: true}
           - {package: ecm, rust: true}
           - {package: struct, rust: true}
     steps:

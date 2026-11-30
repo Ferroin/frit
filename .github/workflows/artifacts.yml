@@ -61,7 +61,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        package: [7z, chd, dolphin, ecm, lhasa, struct, zip]
+        package: [7z, chd, dat, dolphin, ecm, lhasa, struct, zip]
         target:
           - {id: linux-x86_64, runner: ubuntu-24.04, arch: x86_64}
           - {id: linux-aarch64, runner: ubuntu-24.04-arm, arch: aarch64}
@@ -71,6 +71,7 @@ jobs:
           - {id: macos-aarch64, runner: macos-15, arch: arm64}
         include:
           - {package: chd, rust: true}
+          - {package: dat, rust: true}
           - {package: dolphin, rust: true}
           - {package: ecm, rust: true}
           - {package: struct, rust: true}
