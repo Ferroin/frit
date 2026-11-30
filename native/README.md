@@ -7,7 +7,7 @@ not a package and is never installed.
 |------|----------|
 | `cmake/FritNativeDependencies.cmake` | CMake module that builds the vendored libraries statically and exposes them to a package |
 | `cmake/FritNativeCheckGenerated.cmake` | CMake script that rejects generated modules keeping Python objects in C globals |
-| `cmake/FritNativeModule.cmake` | CMake module that builds a Cython extension module against the stable ABI |
+| `cmake/FritNativeModule.cmake` | CMake module that builds a version-specific Cython extension module |
 | `cmake/bzip2/` | CMake build for bzip2, which does not ship one |
 | `tsan.supp` | ThreadSanitizer suppressions for `.github/scripts/native-tsan.py`, which runs the tests of each package under ThreadSanitizer |
 | `include/LICENSE.md` | The MITNFA license of the helpers under `include/`, which every package linking them ships |

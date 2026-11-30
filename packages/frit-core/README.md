@@ -14,6 +14,10 @@ provides the `frit.frontend.cli` package and the `frit` command.
 - `frit-core[7z]` reads and writes 7-Zip archives with the official 7-Zip engine. FRIT uses `py7zr` for reading
   when this extra is absent.
 - `frit-core[lha]` reads LHA/LZH, LArc, and PMarc archives with lhasa.
+- `frit-core[dolphin]` accelerates RVZ packing, WIA PURGE decoding, and Wii and NFS sector processing through
+  `frit.native.dolphin`.
+- `frit-core[dat]` accelerates XML DAT parsing through `frit.native.dat`.
+- `frit-core[ecm]` accelerates ECM disc image decoding through `frit.native.ecm`.
 - `frit-core[rars]` reads RAR archives with [`rars`](https://pypi.org/project/rars/). FRIT uses the base `rarfile`
   backend when this extra is absent.
 - `frit-core[libchdr]`: Native Rust acceleration for CHD files through
@@ -26,5 +30,7 @@ provides the `frit.frontend.cli` package and the `frit` command.
 - `frit-core[remote]`: Downloading libretro databases and querying the RetroAchievements web API through
   [`niquests`](https://pypi.org/project/niquests/).
 - `frit-core[struct]` accelerates byte permutations, BEATS integer decoding, and compound fields through `frit.native.struct`.
+- `frit-core[zip]` provides the zlib and zstd compressors used to write TorrentZip and RVZSTD archives through
+  `frit.native.zip`.
 
 See the [project repository](https://github.com/Ferroin/frit/) for full documentation.
