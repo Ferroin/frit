@@ -1229,6 +1229,109 @@ def test_undeletable_directory_stays_pending(test_format: type[FileDatabase], tm
     assert _pending(cache_dir) == []
 
 
+def _cache_dirs(cache_dir: Path) -> list[str]:
+    '''Return the names of the cache directories in a disk cache, not counting the lease directory.'''
+    return sorted(p.name for p in cache_dir.iterdir() if p.is_dir() and p.name != 'readers')
+
+
+def _fail_index_write(monkeypatch: pytest.MonkeyPatch, *, after: int = 0) -> None:
+    '''Make every write of a disk cache index after the first `after` raise OSError.'''
+    replace = cast('Callable[[DiskCache, str, str], None]', vars(DiskCache)['_DiskCache__replace'])
+    calls = 0
+
+    def fail(self: DiskCache, name: str, data: str, /) -> None:
+        nonlocal calls
+
+        if name == INDEX_FILE:
+            calls += 1
+
+            if calls > after:
+                raise OSError('cannot write index')
+
+        replace(self, name, data)
+
+    monkeypatch.setattr(DiskCache, '_DiskCache__replace', fail)
+
+
+@pytest.mark.parametrize('leased', [False, True])
+@pytest.mark.parametrize('replace', [False, True])
+def test_index_write_failure_keeps_entries(
+    test_format: type[FileDatabase], tmp_path: Path, monkeypatch: pytest.MonkeyPatch, leased: bool, replace: bool,
+) -> None:
+    '''A failure to write the index MUST leave every entry it names usable, and MUST NOT leave an unindexed directory.'''
+    cache_dir = tmp_path / 'cache'
+    cache = DiskCache(cache_dir, max_entries=2)
+    dat_a = _write(tmp_path / 'a.testdb', 'A', 'Game A')
+    dat_b = _write(tmp_path / 'b.testdb', 'B', 'Game B')
+    cache.put(test_format(dat_a))
+    cache.put(test_format(dat_b))
+    reader = cache.load(dat_a, test_format) if leased else None
+    entries = _index(cache_dir)
+    dirs = _cache_dirs(cache_dir)
+
+    # Replacing the entry for B, or storing C, which evicts the least recently used entry, removes an entry.
+    stored = dat_b if replace else _write(tmp_path / 'c.testdb', 'C', 'Game C')
+    _fail_index_write(monkeypatch)
+
+    with pytest.raises(OSError, match='cannot write index'):
+        cache.put(test_format(stored))
+
+    monkeypatch.undo()
+    assert _index(cache_dir) == entries
+    assert _cache_dirs(cache_dir) == dirs
+
+    for dat, name in ((dat_a, 'Game A'), (dat_b, 'Game B')):
+        loaded = cache.load(dat, test_format)
+        assert isinstance(loaded, DATCache)
+        assert [e.name for e in loaded] == [name]
+
+    del reader
+
+
+def test_removed_directories_deleted_after_index_write(
+    test_format: type[FileDatabase], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''The directory of a removed entry MUST be deleted, but only once the index without the entry has been written.'''
+    cache_dir = tmp_path / 'cache'
+    cache = DiskCache(cache_dir, max_entries=1)
+    old = cache.store(test_format(_write(tmp_path / 'a.testdb', 'A', 'Game A'))).parent
+    replace = cast('Callable[[DiskCache, str, str], None]', vars(DiskCache)['_DiskCache__replace'])
+    seen: list[bool] = []
+
+    def record(self: DiskCache, name: str, data: str, /) -> None:
+        if name == INDEX_FILE:
+            seen.append(old.exists())
+
+        replace(self, name, data)
+
+    monkeypatch.setattr(DiskCache, '_DiskCache__replace', record)
+    cache.store(test_format(_write(tmp_path / 'b.testdb', 'B', 'Game B')))
+    assert seen[0]
+    assert not old.exists()
+    assert not old.with_name(f'{old.name}{DIR_LOCK_SUFFIX}').exists()
+    assert _pending(cache_dir) == []
+    assert _cache_dirs(cache_dir) == [e['dir'] for e in _index(cache_dir)]
+
+
+def test_second_index_write_failure_logged(
+    test_format: type[FileDatabase], tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+) -> None:
+    '''A failure to write the index after deleting the removed directories MUST be logged, and the names left pending dropped later.'''
+    cache_dir = tmp_path / 'cache'
+    cache = DiskCache(cache_dir, max_entries=1)
+    old = cache.store(test_format(_write(tmp_path / 'a.testdb', 'A', 'Game A'))).parent
+    _fail_index_write(monkeypatch, after=1)
+    new = cache.store(test_format(_write(tmp_path / 'b.testdb', 'B', 'Game B'))).parent
+    monkeypatch.undo()
+    assert 'cannot write index' in caplog.text
+    assert not old.exists()
+    assert _pending(cache_dir) == [old.name]
+    assert [e['dir'] for e in _index(cache_dir)] == [new.name]
+
+    cache.prune()
+    assert _pending(cache_dir) == []
+
+
 def test_load_interrupted_releases_directory(test_format: type[FileDatabase], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''An error other than a failure to read the cache MUST propagate from load() without leaving the directory locked.'''
     class Interrupted(BaseException):

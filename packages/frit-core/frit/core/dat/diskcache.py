@@ -77,9 +77,12 @@
    only deleted while no lease that is held names it, and while the lock
    file next to it, named after it with `.lock` appended, can be taken
    exclusively, as older versions of frit took a shared lock on that file
-   for each reader instead. Subdirectories that are being read when their
-   entries are removed are added to `pending` instead, and deleted by a
-   later use of the cache once they are not.'''
+   for each reader instead. The subdirectories of removed entries are
+   added to `pending`, and are only deleted once the index without those
+   entries has been written, so that an index is never left naming a
+   deleted subdirectory. Those that are still being read then stay in
+   `pending`, and are deleted by a later use of the cache once they are
+   not.'''
 
 import json
 import logging
@@ -721,7 +724,12 @@ class DiskCache:
         '''Lock the index and yield its contents. Changes made to them are written back.
 
            Pending subdirectories that are no longer being read are deleted
-           first.'''
+           first, and again once the changes have been written, so that
+           the subdirectories of entries removed by the caller are only
+           deleted once the index no longer names them. Failing to write
+           the index again after that second deletion is logged, as the
+           deleted names left in `pending` are harmless, and are dropped
+           by the next use of the cache.'''
         with _DIR_LOCKS.hold(self.__directory.resolve()):
             self.__directory.mkdir(parents=True, exist_ok=True)
 
@@ -732,8 +740,18 @@ class DiskCache:
                 index.pending[:] = [name for name in index.pending if not _delete_dir(self.__directory / name, index.in_use)]
                 yield index
 
-                if index.entries != before_entries or index.pending != before_pending:
-                    self.__write_index(index)
+                if index.entries == before_entries and index.pending == before_pending:
+                    return
+
+                self.__write_index(index)
+                pending = len(index.pending)
+                index.pending[:] = [name for name in index.pending if not _delete_dir(self.__directory / name, index.in_use)]
+
+                if len(index.pending) != pending:
+                    try:
+                        self.__write_index(index)
+                    except OSError as exc:
+                        _LOGGER.warning(f'Could not update the DAT cache index in {self.__directory}: {exc}')
 
     def __read_index(self: Self, in_use: _InUse, /) -> _Index:
         try:
@@ -811,19 +829,16 @@ class DiskCache:
                     entry['detection'] = detection
 
     def __remove(self: Self, index: _Index, remove: Collection[int]) -> PruneResult:
-        '''Remove the entries at the given positions from the index and delete their directories.
+        '''Remove the entries at the given positions from the index, adding their directories to its pending directories.
 
-           Directories that are being read are added to the pending
-           directories of the index instead.'''
+           The directories are deleted by __locked() once the index without
+           the entries has been written.'''
         freed = 0
 
         for n in sorted(remove, reverse=True):
             name = index.entries.pop(n)['dir']
-            directory = self.__directory / name
-            freed += _tree_size(directory)
-
-            if not _delete_dir(directory, index.in_use):
-                index.pending.append(name)
+            freed += _tree_size(self.__directory / name)
+            index.pending.append(name)
 
         return PruneResult(removed=len(remove), freed=freed)
 
@@ -1072,19 +1087,25 @@ class DiskCache:
             shutil.rmtree(directory, ignore_errors=True)
             raise
 
-        with self.__locked() as index:
-            existing = [n for n, e in enumerate(index.entries) if (e['path'], e['format']) == key]
-            self.__remove(index, existing)
-            prune = self.__prune(index, 1, verify=verify)
-            entry: _Entry = {
-                'path': key[0], 'format': key[1], 'dir': name, 'modified': started, 'read': started, 'source_mtime': source_mtime,
-                'format_revision': _FORMAT_REVISIONS.get(key[1], 0),
-            }
+        try:
+            with self.__locked() as index:
+                existing = [n for n, e in enumerate(index.entries) if (e['path'], e['format']) == key]
+                self.__remove(index, existing)
+                prune = self.__prune(index, 1, verify=verify)
+                entry: _Entry = {
+                    'path': key[0], 'format': key[1], 'dir': name, 'modified': started, 'read': started, 'source_mtime': source_mtime,
+                    'format_revision': _FORMAT_REVISIONS.get(key[1], 0),
+                }
 
-            if dependencies:
-                entry['dependencies'] = dependencies
+                if dependencies:
+                    entry['dependencies'] = dependencies
 
-            index.entries.append(entry)
+                index.entries.append(entry)
+        except BaseException:
+            # The index still names only the directories it had before, and no reader can know of this one, so it is
+            # deleted even though the lock is no longer held.
+            shutil.rmtree(directory, ignore_errors=True)
+            raise
 
         return StoreResult(header=header, updated=bool(existing), prune=prune)
 
