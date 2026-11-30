@@ -758,6 +758,89 @@ def test_manifest_write_failure(plugin: _TestDatabase, monkeypatch: pytest.Monke
     assert [p.name for p in plugin.parsed_path.iterdir() if not p.name.endswith('.lock')] == []
 
 
+def test_cleanup_failure_keeps_published_generation(
+    plugin: _TestDatabase, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+) -> None:
+    '''A failure to delete old generations after the manifest is replaced MUST NOT remove or unpublish the new generation.'''
+    plugin.fetch()
+    plugin.populate()
+    old_generation, = _generations(plugin)
+    unlink = Path.unlink
+
+    def fail(self: Path, missing_ok: bool = False) -> None:
+        if self.suffix == '.lock' and self.parent == plugin.parsed_path:
+            raise OSError('cannot unlink')
+        unlink(self, missing_ok=missing_ok)
+
+    monkeypatch.setattr(Path, 'unlink', fail)
+    result = plugin.populate(force=True)
+    monkeypatch.setattr(Path, 'unlink', unlink)
+    assert result.updated
+    assert 'cannot unlink' in caplog.text
+
+    manifest = json.loads((plugin.parsed_path / MANIFEST).read_bytes())
+    assert (plugin.parsed_path / manifest['generation']).is_dir()
+    assert manifest['generation'] != old_generation.name
+    reader = _TestDatabase(plugin.config)
+    collection = reader.collection
+    assert collection is not None
+    assert sorted(database.name for database in collection) == ['A', 'B']
+
+    # The leftover lock file of the deleted generation is removed by the next populate.
+    assert (plugin.parsed_path / f'{old_generation.name}.lock').exists()
+    del collection
+    gc.collect()
+    plugin.populate(force=True)
+    assert not (plugin.parsed_path / f'{old_generation.name}.lock').exists()
+
+
+def test_cleanup_failure_continues(plugin: _TestDatabase, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A generation that cannot be deleted MUST NOT keep the other old generations from being deleted.'''
+    plugin.fetch()
+    plugin.populate()
+    monkeypatch.setattr(dbplugin.shutil, 'rmtree', lambda path, ignore_errors=False: None)
+    plugin.populate(force=True)
+    monkeypatch.undo()
+    first, second = sorted(_generations(plugin))
+    rmtree = dbplugin.shutil.rmtree
+
+    def fail(path: Path, ignore_errors: bool = False) -> None:
+        if Path(path) == first:
+            raise OSError('cannot delete')
+        rmtree(path, ignore_errors=ignore_errors)
+
+    monkeypatch.setattr(dbplugin.shutil, 'rmtree', fail)
+    plugin.populate(force=True)
+    remaining = _generations(plugin)
+    assert first in remaining
+    assert second not in remaining
+    assert len(remaining) == 2
+
+
+def test_clean_removes_orphaned_lock_files(plugin: _TestDatabase) -> None:
+    '''clean() MUST remove generation lock files whose generations no longer exist.'''
+    plugin.fetch()
+    plugin.populate()
+    orphan = plugin.parsed_path / f'{"0" * 32}.lock'
+    orphan.touch()
+    plugin.clean(parsed=True)
+    assert not orphan.exists()
+    assert _generations(plugin) == []
+
+
+def test_clean_raises_cleanup_failure(plugin: _TestDatabase, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''clean() MUST report a generation that cannot be deleted.'''
+    plugin.fetch()
+    plugin.populate()
+
+    def fail(path: Path, ignore_errors: bool = False) -> None:
+        raise OSError('cannot delete')
+
+    monkeypatch.setattr(dbplugin.shutil, 'rmtree', fail)
+    with pytest.raises(OSError, match='cannot delete'):
+        plugin.clean(parsed=True)
+
+
 def test_cleanup_keeps_undeletable_generation(plugin: _TestDatabase, monkeypatch: pytest.MonkeyPatch) -> None:
     '''A generation that cannot be deleted MUST keep its lock file.'''
     plugin.fetch()

@@ -842,6 +842,8 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
                 # The lock is held while the generation is written, so that it is not deleted by a concurrent cleanup.
                 lock = FileLock(parsed / f'{generation}.lock')
                 lock.acquire()
+                # Once the manifest names the new generation it is published, and MUST NOT be removed on failure.
+                published = False
 
                 try:
                     directory.mkdir()
@@ -872,9 +874,17 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
                             'sources': {path: list(value) for path, value in state.items()},
                             'source_key': source_key,
                         }, separators=(',', ':')).encode())
-                        self.__cleanup(generation)
+                        published = True
+
+                        # Generations left behind by a failure here are deleted by a later populate() or clean().
+                        try:
+                            self.__cleanup(generation)
+                        except OSError as exc:
+                            _LOGGER.warning(f'Could not delete old parsed data of the {self.DB_INFO.db_id} database: {exc}')
                 except BaseException:
-                    shutil.rmtree(directory, ignore_errors=True)
+                    if not published:
+                        shutil.rmtree(directory, ignore_errors=True)
+
                     raise
                 finally:
                     lock.release()
@@ -885,29 +895,45 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
         return PopulateResult(updated=True, databases=written, errors=tuple(errors))
 
     def __cleanup(self: Self, current: str | None, /) -> None:
-        '''Delete the generations other than `current` that no collection is reading.
+        '''Delete the generations other than `current` that no collection is reading, and their lock files.
 
-           The caller MUST hold the manifest lock, so that no reader can start reading a generation once this has.'''
+           Lock files left without a generation, such as by an earlier
+           cleanup that failed, are deleted as well. If `current` is given, a
+           generation that cannot be deleted is logged and skipped, so that
+           the others are still deleted, and it is tried again by the next
+           cleanup. Otherwise the error is raised.
+
+           The caller MUST hold the manifest lock, so that no reader can start
+           reading a generation once this has, and the populate lock, so that
+           no generation is being created.'''
         parsed = self.parsed_path
+        names = {entry.name.removesuffix('.lock') for entry in parsed.iterdir()}
 
-        for entry in parsed.iterdir():
-            name = entry.name
-
+        for name in sorted(names):
             if name == current or _GENERATION.fullmatch(name) is None:
                 continue
 
+            entry = parsed / name
             lock = FileLock(parsed / f'{name}.lock')
 
-            if not lock.acquire(blocking=False):
-                continue
-
             try:
-                shutil.rmtree(entry, ignore_errors=current is not None)
-            finally:
-                lock.release()
+                if not lock.acquire(blocking=False):
+                    continue
 
-            if not entry.exists():
-                (parsed / f'{name}.lock').unlink(missing_ok=True)
+                try:
+                    if entry.exists():
+                        shutil.rmtree(entry, ignore_errors=current is not None)
+                finally:
+                    lock.release()
+
+                if not entry.exists():
+                    (parsed / f'{name}.lock').unlink(missing_ok=True)
+            except OSError as exc:
+                # The other generations are still deleted, and this one is tried again by the next cleanup.
+                if current is None:
+                    raise
+
+                _LOGGER.warning(f'Could not delete the parsed data in {entry}: {exc}')
 
     @property
     def collection(self: Self) -> DatabaseCollection | None:
