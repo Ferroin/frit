@@ -15,10 +15,43 @@ lazy from io import BytesIO
 import pytest
 
 if TYPE_CHECKING:
-    from typing import Final
+    from typing import Final, Self
 
 _ENGINE: Final = import_module('frit.native.7z')
 _CONTENT: Final = b'stored example data' * 128
+
+
+@pytest.mark.parametrize(('size', 'data', 'error'), (
+    (0, b'', None),
+    (3, b'abc', None),
+    (3, b'ab', 'ended before'),
+    (3, b'abcd', 'exceeds'),
+    (0, b'a', 'exceeds'),
+))
+def test_write_source_size(size: int, data: bytes, error: str | None) -> None:
+    class PartialSource:
+        __slots__ = ('_input',)
+
+        def __init__(self: Self, payload: bytes) -> None:
+            self._input = BytesIO(payload)
+
+        def read(self: Self, count: int) -> bytes:
+            return self._input.read(min(count, 1))
+
+        @property
+        def bytes_read(self: Self) -> int:
+            return self._input.tell()
+
+    archive = BytesIO()
+    source = PartialSource(data)
+    entry = _ENGINE.WriteMember(member=_ENGINE.Member(name='bounded', size=size), source=source)
+    if error is None:
+        _ENGINE.write(archive, (entry,))
+        assert _ENGINE.members(archive)[0].size == size
+    else:
+        with pytest.raises(OSError, match=f'bounded.*{error}'):
+            _ENGINE.write(archive, (entry,))
+        assert source.bytes_read <= size + 1
 
 
 @pytest.mark.parametrize('method', ('Copy', 'LZMA', 'LZMA2', 'BZip2', 'Deflate', 'Deflate64', 'PPMd'))

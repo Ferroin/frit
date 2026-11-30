@@ -129,6 +129,42 @@ cdef class _Streams:
             raise ArchiveError(f'Could not {operation} {label} archive')
 
 
+cdef class _WriteSource:
+    cdef object source
+    cdef str name
+    cdef uint64_t remaining
+    cdef bint checked_end
+
+    def __init__(self, object source, str name, uint64_t size):
+        self.source = source
+        self.name = name
+        self.remaining = size
+
+    cdef void check_end(self) except *:
+        if self.remaining:
+            raise OSError(f'7-Zip member {self.name!r} ended before its declared size')
+        if not self.checked_end:
+            if self.source.read(1):
+                raise OSError(f'7-Zip member {self.name!r} exceeds its declared size')
+            self.checked_end = True
+
+    def read(self, uint32_t size):
+        cdef bytes data
+        if not size:
+            return b''
+        if not self.remaining:
+            self.check_end()
+            return b''
+        size = min(size, self.remaining)
+        data = self.source.read(size)
+        if not data:
+            raise OSError(f'7-Zip member {self.name!r} ended before its declared size')
+        if len(data) > size:
+            raise OSError(f'7-Zip member {self.name!r} returned more bytes than requested')
+        self.remaining -= <uint64_t>len(data)
+        return data
+
+
 cdef int _read(void *context, uint32_t index, void *buffer, uint32_t size, uint32_t *count) noexcept with gil:
     cdef _Streams streams
     cdef bytes data
@@ -331,9 +367,9 @@ def write(target, entries, /, *, properties=None, password=None, sfx_stub=b''):
             elif entry.source is None:
                 raise ValueError('A file must have a data stream')
             names.append(name)
-            inputs.append(entry.source)
             info[index].name = PyBytes_AsString(name)
             info[index].size = member.size
+            inputs.append(None if entry.source is None else _WriteSource(entry.source, member.name, info[index].size))
             if member.directory:
                 info[index].flags |= FRIT_NATIVE_SEVEN_ZIP_DIRECTORY
             if member.anti:
@@ -373,6 +409,9 @@ def write(target, entries, /, *, properties=None, password=None, sfx_stub=b''):
         with nogil:
             result = frit_native_seven_zip_write(&streams.io, password_ptr, info, count, options, property_count)
         streams.check(result, 'write')
+        for source in inputs:
+            if source is not None:
+                (<_WriteSource>source).check_end()
     finally:
         free(info)
         free(options)
