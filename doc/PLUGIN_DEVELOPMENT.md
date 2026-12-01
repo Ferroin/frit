@@ -25,6 +25,10 @@ my-plugins = "my_package.frit_plugins"
 Advertised modules are loaded automatically unless a user disables them in their configuration. Users can also load
 modules that are not advertised by listing them in the `plugins` configuration section.
 
+FRIT prepares plugin and format module declarations before it registers them. During module initialization, a registry
+lookup may only see formats whose declarations are already available. Use the plugin's load hook or later application
+code for work that needs formats from the module being initialized.
+
 ## The plugin API
 
 The plugin API is documented in the docstrings of `frit.core.plugin`, which are the authoritative reference for plugin

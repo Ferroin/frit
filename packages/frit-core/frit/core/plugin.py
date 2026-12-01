@@ -13,6 +13,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field, fields, is_dataclass
 from enum import Enum
+from types import ModuleType
 from typing import Any, ClassVar, Final, Protocol, Self, cast, runtime_checkable
 lazy from importlib import import_module
 lazy from importlib.metadata import entry_points
@@ -294,6 +295,34 @@ class FormatPluginConfig:
         object.__setattr__(self, 'priorities', frozendict(self.priorities))
 
 
+@dataclass(frozen=True, kw_only=True, slots=True)
+class _FormatDeclaration:
+    registry: FormatRegistry
+    formats: tuple[Any, ...]
+
+
+_FORMAT_IMPORTS: Final[ContextVar[Mapping[type[FormatPlugin[Any]], _FormatDeclaration | Exception | None] | None]] = ContextVar(
+    'frit.core.plugin.format_imports', default=None,
+)
+
+
+def _import_complete_module(name: str) -> ModuleType | None:
+    module = import_module(name)
+    # CPython can return a partially initialized module to its initializer or
+    # during a cross-thread import cycle. Its declarations are not ready to use.
+    return None if getattr(module.__spec__, '_initializing', False) else module
+
+
+def _read_formats(cls: type[FormatPlugin[Any]]) -> _FormatDeclaration | None:
+    formats = []
+    for name in cls.MODULES:
+        module = _import_complete_module(name)
+        if module is None:
+            return None
+        formats.extend(module.FORMATS)
+    return _FormatDeclaration(registry=cls.REGISTRY(), formats=tuple(formats))
+
+
 class FormatPlugin[ConfigT = FormatPluginConfig | None](FritPlugin[ConfigT]):
     '''Base class for plugins that provide formats defined in Python modules.
 
@@ -396,19 +425,25 @@ class FormatPlugin[ConfigT = FormatPluginConfig | None](FritPlugin[ConfigT]):
 
     def plugin_load(self: Self) -> None:
         cls = type(self)
-        registry = cls.REGISTRY()
+        prepared = _FORMAT_IMPORTS.get()
+        declaration = _read_formats(cls) if prepared is None else prepared[cls]
+        if isinstance(declaration, Exception):
+            raise declaration
+        if declaration is None:
+            raise PluginException('Format declarations are still being imported.')
+
+        registry = declaration.registry
         priorities: Mapping[str, int] = getattr(self.config, 'priorities', frozendict())
         unused = set(priorities)
 
         try:
-            for modname in cls.MODULES:
-                for fmt in import_module(modname).FORMATS:
-                    if priorities:
-                        fmt_id = fmt.ID if cls.KIND is PluginKind.NAMING else fmt.META.id
-                        unused.discard(fmt_id)
-                        registry.register(fmt, owner=self, priority=priorities.get(fmt_id))
-                    else:
-                        registry.register(fmt, owner=self)
+            for fmt in declaration.formats:
+                if priorities:
+                    fmt_id = fmt.ID if cls.KIND is PluginKind.NAMING else fmt.META.id
+                    unused.discard(fmt_id)
+                    registry.register(fmt, owner=self, priority=priorities.get(fmt_id))
+                else:
+                    registry.register(fmt, owner=self)
 
             if unused:
                 raise PluginException(f'Priorities given for formats not provided by the plugin: {", ".join(sorted(unused))}')
@@ -600,6 +635,27 @@ def _validate_plugin(modname: str, pid: object, plugin: object) -> None:
         raise PluginException(f'Plugin "{pid}" from "{modname}" requires itself.')
 
 
+def _read_plugin_module(name: str) -> FritPluginModule | None:
+    ref = _import_complete_module(name)
+    if ref is None:
+        return None
+
+    if not isinstance(ref, FritPluginModule):
+        _LOGGER.error(f'"{name}" is not a FRIT plugin module.')
+        raise PluginException(f'Requested plugin module "{name}" is not a FRIT plugin module.')
+
+    api_version = ref.FRIT_PLUGIN_API_VERSION
+    if type(api_version) is not int or api_version != PLUGIN_API_VERSION:
+        raise PluginException(
+            f'Plugin module "{name}" requires plugin API version {api_version!r}, but version {PLUGIN_API_VERSION} is provided.',
+        )
+
+    for pid, plugin in ref.FRIT_PLUGINS.items():
+        _validate_plugin(name, pid, plugin)
+
+    return ref
+
+
 def _build_config(plugin: type[FritPlugin[Any]], values: Mapping[str, Any] | None) -> object:
     '''Construct the configuration for a plugin from the given values.
 
@@ -641,6 +697,42 @@ class _Result(Enum):
     '''The dependency is not available.'''
     MISSING = 'missing'
     '''The module of the dependency is loaded, but does not provide it.'''
+
+
+type _ImportRequest = str | type[FormatPlugin[Any]]
+type _ModuleLoad = tuple[Mapping[str, Mapping[str, Any]], Collection[str]]
+
+_PREPARING: Final[ContextVar[frozenset[_ImportRequest]]] = ContextVar('frit.core.plugin.preparing', default=frozenset())
+
+
+@dataclass(kw_only=True, slots=True)
+class _PreparedImports:
+    '''Import results for one operation, including failures to report during application.'''
+    modules: dict[str, FritPluginModule | Exception | None] = field(default_factory=dict)
+    formats: dict[type[FormatPlugin[Any]], _FormatDeclaration | Exception | None] = field(default_factory=dict)
+
+    deferred_modules: dict[str, _ModuleLoad] = field(default_factory=dict)
+
+    @property
+    def complete(self: Self) -> bool:
+        return all(value is not None for value in (*self.modules.values(), *self.formats.values()))
+
+    def read(self: Self, request: _ImportRequest) -> None:
+        preparing = _PREPARING.get()
+        token = _PREPARING.set(preparing | {request})
+        try:
+            if isinstance(request, str):
+                try:
+                    self.modules[request] = None if request in preparing else _read_plugin_module(request)
+                except Exception as error:
+                    self.modules[request] = error
+            else:
+                try:
+                    self.formats[request] = None if request in preparing else _read_formats(request)
+                except Exception as error:
+                    self.formats[request] = error
+        finally:
+            _PREPARING.reset(token)
 
 
 class PluginManager:
@@ -708,6 +800,7 @@ class PluginManager:
         '_modules',
         '_pending',
         '_plugins',
+        '_prepared',
         '_registries',
         '_registries_lock',
         '_resume',
@@ -730,6 +823,7 @@ class PluginManager:
         self._modules: dict[str, FritPluginModule] = dict()
         self._pending: list[_Ident] = list()
         self._plugins: dict[_Ident, FritPlugin] = dict()
+        self._prepared = _PreparedImports()
         self._registries: dict[int, weakref[TrackedRegistry]] = dict()
         self._registries_lock = Lock()
         self._resume: set[_Ident] = set()
@@ -745,21 +839,142 @@ class PluginManager:
             self._settle()
 
     @contextmanager
-    def _operation(self: Self) -> Iterator[None]:
-        '''Hold the lock for a public operation, loading the plugins queued by it once the outermost operation completes.'''
-        with self._locked():
-            self._depth += 1
+    def _operation(
+        self: Self, *, module: str | None = None, exclude: Collection[str] = (), defaults: bool = False,
+        kinds: tuple[PluginKind, ...] = (), reload_module: bool = False, reload: Collection[_Ident] = (),
+        retry_pending: bool = True,
+    ) -> Iterator[None]:
+        '''Stage imports between locked planning passes, then apply under the lock.
 
-            try:
-                yield
+           Each pass plans against current state, since a concurrent operation or
+           a module initializer may have changed it while the lock was released.
+           Reentrant calls from lifecycle hooks can use the prepared imports.
+           '''
+        imports = _PreparedImports()
+        pending = False
+        try:
+            while True:
+                with self._lock:
+                    outermost = self._depth == 0
+                    needed = self._imports_needed(
+                        imports, module=module, exclude=exclude, defaults=defaults, kinds=kinds,
+                        reload_module=reload_module, reload=reload,
+                    ) if outermost else ()
+                    if not needed:
+                        if outermost:
+                            self._prepared = imports
+                        self._depth += 1
+                        try:
+                            yield
+                            if outermost:
+                                self._drain()
+                                pending = bool(self._pending) and imports.complete
+                        finally:
+                            self._depth -= 1
+                            if outermost:
+                                self._prepared = _PreparedImports()
+                        break
 
-                if self._depth == 1:
-                    self._drain()
-            finally:
-                self._depth -= 1
+                for request in needed:
+                    imports.read(request)
+
+            for name, (config, excluded) in imports.deferred_modules.items():
+                try:
+                    self.load_plugin_module(name, config, excluded)
+                except Exception:
+                    _LOGGER.exception(f'Exception encountered while loading deferred plugin module {name}')
+
+            if pending and retry_pending:
+                with self._operation(retry_pending=False):
+                    pass
+        finally:
+            self._settle()
+
+    def _imports_needed(
+        self: Self, imports: _PreparedImports, *, module: str | None, exclude: Collection[str], defaults: bool,
+        kinds: tuple[PluginKind, ...], reload_module: bool, reload: Collection[_Ident],
+    ) -> tuple[_ImportRequest, ...]:
+        '''Plan imports against current state. The caller holds the lock.'''
+        if self._closed:
+            return ()
+        needed: dict[_ImportRequest, None] = {}
+        candidates: dict[_Ident, type[FritPlugin[Any]]] = {}
+        default_names = self.default_modules
+        advertised = None
+
+        def declaration(name: str) -> FritPluginModule | None:
+            if name in self._disabled:
+                return None
+            if name in self._modules:
+                return self._modules[name]
+            if name not in imports.modules:
+                needed[name] = None
+                return None
+            ref = imports.modules[name]
+            return None if isinstance(ref, Exception) else ref
+
+        def may_provide(cls: type[FritPlugin[Any]]) -> bool:
+            base = FormatPlugin if issubclass(cls, FormatPlugin) else FritPlugin
+            return (issubclass(cls, FormatPlugin) and cls.KIND in kinds) or any(
+                getattr(cls, _PROVIDES_PROPERTIES[kind]) is not getattr(base, _PROVIDES_PROPERTIES[kind]) for kind in kinds
+            )
+
+        reload_targets = set(reload)
+        if module is not None:
+            ref = declaration(module)
+            if reload_module and ref is not None:
+                candidates.update(((module, pid), cls) for pid, cls in ref.FRIT_PLUGINS.items() if pid not in exclude)
+                reload_targets.update(ident for ident in self._states if ident[0] == module)
+
+        if defaults:
+            for name in default_names:
+                ref = declaration(name)
+                if kinds and ref is not None and name not in self._modules:
+                    candidates.update(((name, pid), cls) for pid, cls in ref.FRIT_PLUGINS.items() if may_provide(cls))
+
+        for ident, plugin in self._plugins.items():
+            if ident in self._resume or ident in self._pending or (
+                kinds and self._states[ident] is PluginState.UNLOADED
+                and may_provide(type(plugin))
+            ):
+                candidates[ident] = type(plugin)
+        for ident in reload:
+            if ident[0] in self._modules and (cls := self._modules[ident[0]].FRIT_PLUGINS.get(ident[1])) is not None:
+                candidates[ident] = cls
+        if reload_targets:
+            for ident in self._dependents(reload_targets):
+                if self._states[ident] is PluginState.LOADED:
+                    candidates[ident] = type(self._plugins[ident])
+
+        visited: set[_Ident] = set()
+        remaining = list(candidates.items())
+        while remaining:
+            ident, cls = remaining.pop()
+            if ident in visited:
+                continue
+            visited.add(ident)
+            if issubclass(cls, FormatPlugin) and cls not in imports.formats:
+                needed[cls] = None
+            for dep in cls.META.requires:
+                dependency = _ident(dep)
+                if dependency in visited:
+                    continue
+                state = self._states.get(dependency)
+                if dependency not in candidates and state in (PluginState.LOADED, PluginState.LOADING, PluginState.REMOVED, PluginState.FAILED):
+                    continue
+                if dep.module not in self._modules and dep.module not in default_names:
+                    if advertised is None:
+                        advertised = self._advertised_modules()
+                    if dep.module not in advertised:
+                        continue
+                ref = declaration(dep.module)
+                if ref is not None and (required := ref.FRIT_PLUGINS.get(dep.plugin_id)) is not None:
+                    remaining.append((dependency, required))
+        return tuple(needed)
 
     def _drain(self: Self) -> None:
         '''Retry blocked plugins if default modules were added, and load the queued plugins. The caller MUST hold the lock.'''
+        deferred = []
         while True:
             with self._defaults_lock:
                 changed = self._defaults_changed
@@ -773,39 +988,36 @@ class PluginManager:
 
                 if self._states.get(ident) is PluginState.UNLOADED:
                     self._load(ident, (), immediate=True)
+                    if self._states.get(ident) is PluginState.UNLOADED:
+                        deferred.append(ident)
             elif not changed:
                 break
 
-    def _settle(self: Self) -> None:
-        '''Process default modules added by add_default_module() while another thread held the lock.
+        self._pending.extend(deferred)
 
-           add_default_module() never waits for the lock, as it can be called
-           while importing a module that the thread holding the lock is also
-           importing. Instead, every thread calls this after releasing the
-           lock, so the last thread to release it after a module is added
-           processes the addition. Nothing is done while this thread is inside
-           an operation, which processes it once it completes.'''
+    def _settle(self: Self) -> None:
+        '''Process default modules added while another thread held the lock.'''
         while True:
             with self._defaults_lock:
                 if not self._defaults_changed:
                     return
 
             if not self._lock.acquire(blocking=False):
-                # The thread holding the lock calls this again once it releases it.
                 return
 
             try:
                 if self._depth:
                     return
-
-                self._depth += 1
-
-                try:
-                    self._drain()
-                finally:
-                    self._depth -= 1
+                with self._defaults_lock:
+                    self._defaults_changed = False
+                self._retry_blocked()
+                pending = bool(self._pending)
             finally:
                 self._lock.release()
+
+            if pending:
+                with self._operation():
+                    pass
 
     def _check_not_in_hook(self: Self) -> None:
         '''Raise PluginException if a plugin hook is running.'''
@@ -949,58 +1161,55 @@ class PluginManager:
 
            Plugins waiting for plugins from the module are unblocked once
            it is loaded, as described for the class.'''
-        with self._operation():
+        with self._operation(module=modname):
             self._check_open()
+            if self._depth > 1 and modname not in self._modules and modname not in self._disabled and modname not in self._prepared.modules:
+                self._prepared.deferred_modules.setdefault(modname, (frozendict(config), tuple(exclude)))
+            else:
+                self._load_module(modname, config, exclude)
 
-            if modname in self._modules:
-                return
+    def _load_module(
+        self: Self, modname: str, config: Mapping[str, Mapping[str, Any]] = frozendict(), exclude: Collection[str] = (),
+        *, imported: FritPluginModule | None = None,
+    ) -> None:
+        '''Publish an imported plugin module while holding the manager lock.'''
+        if modname in self._modules:
+            return
+        if modname in self._disabled:
+            raise PluginException(f'Plugin module "{modname}" is disabled.')
 
-            if modname in self._disabled:
-                raise PluginException(f'Plugin module "{modname}" is disabled.')
+        ref = self._prepared.modules.get(modname) if imported is None else imported
+        if ref is None:
+            return
+        _LOGGER.info(f'Loading plugin module: {modname}')
+        if isinstance(ref, Exception):
+            raise ref
 
-            _LOGGER.info(f'Loading plugin module: {modname}')
+        _LOGGER.info(f'Plugin module: {ref.FRIT_PLUGIN_MODULE_NAME} ({ref.FRIT_PLUGIN_VERSION})')
 
-            ref = import_module(modname)
+        for pid in (set(config) | set(exclude)) - set(ref.FRIT_PLUGINS):
+            _LOGGER.warning(f'Plugin module "{modname}" does not provide a plugin with ID "{pid}".')
 
-            if not isinstance(ref, FritPluginModule):
-                _LOGGER.error(f'"{modname}" is not a FRIT plugin module.')
-                raise PluginException(f'Requested plugin module "{modname}" is not a FRIT plugin module.')
+        self._modules[modname] = ref
 
-            _LOGGER.info(f'Plugin module: {ref.FRIT_PLUGIN_MODULE_NAME} ({ref.FRIT_PLUGIN_VERSION})')
+        for pid, plugin in ref.FRIT_PLUGINS.items():
+            if pid in exclude:
+                _LOGGER.info(f'Skipping {plugin.META.name} ({pid}) from {ref.FRIT_PLUGIN_MODULE_NAME}')
+                continue
 
-            api_version = ref.FRIT_PLUGIN_API_VERSION
+            _LOGGER.debug(f'Initializing {plugin.META.name} ({pid}) from {ref.FRIT_PLUGIN_MODULE_NAME}')
 
-            if type(api_version) is not int or api_version != PLUGIN_API_VERSION:
-                raise PluginException(
-                    f'Plugin module "{modname}" requires plugin API version {api_version!r}, but version {PLUGIN_API_VERSION} is provided.',
-                )
+            try:
+                self._instantiate((modname, pid), config.get(pid))
+            except _ConfigError as e:
+                _LOGGER.error(f'Invalid configuration for plugin {pid} from {modname}: {e}')
+            except PluginUnavailable as e:
+                _LOGGER.info(f'Plugin {pid} from {modname} is unavailable: {e}')
+            except Exception:
+                _LOGGER.exception(f'Exception encountered while initializing plugin {pid} from {modname}')
 
-            for pid, plugin in ref.FRIT_PLUGINS.items():
-                _validate_plugin(modname, pid, plugin)
-
-            for pid in (set(config) | set(exclude)) - set(ref.FRIT_PLUGINS):
-                _LOGGER.warning(f'Plugin module "{modname}" does not provide a plugin with ID "{pid}".')
-
-            self._modules[modname] = ref
-
-            for pid, plugin in ref.FRIT_PLUGINS.items():
-                if pid in exclude:
-                    _LOGGER.info(f'Skipping {plugin.META.name} ({pid}) from {ref.FRIT_PLUGIN_MODULE_NAME}')
-                    continue
-
-                _LOGGER.debug(f'Initializing {plugin.META.name} ({pid}) from {ref.FRIT_PLUGIN_MODULE_NAME}')
-
-                try:
-                    self._instantiate((modname, pid), config.get(pid))
-                except _ConfigError as e:
-                    _LOGGER.error(f'Invalid configuration for plugin {pid} from {modname}: {e}')
-                except PluginUnavailable as e:
-                    _LOGGER.info(f'Plugin {pid} from {modname} is unavailable: {e}')
-                except Exception:
-                    _LOGGER.exception(f'Exception encountered while initializing plugin {pid} from {modname}')
-
-            self._retry_blocked()
-            _LOGGER.debug(f'Finished loading plugin module: {ref.FRIT_PLUGIN_MODULE_NAME}')
+        self._retry_blocked()
+        _LOGGER.debug(f'Finished loading plugin module: {ref.FRIT_PLUGIN_MODULE_NAME}')
 
     @property
     def default_modules(self: Self) -> tuple[str, ...]:
@@ -1047,7 +1256,7 @@ class PluginManager:
            This is called by `load_plugins()`. A default module that
            cannot be loaded is logged and disabled, so that it is not
            tried again.'''
-        with self._operation():
+        with self._operation(defaults=True):
             self._check_open()
 
             for modname in self.default_modules:
@@ -1055,7 +1264,7 @@ class PluginManager:
                     continue
 
                 try:
-                    self.load_plugin_module(modname)
+                    self._load_module(modname)
                 except Exception:
                     _LOGGER.exception(f'Exception encountered while loading default plugin module {modname}')
                     self._disabled.add(modname)
@@ -1069,10 +1278,13 @@ class PluginManager:
                 return _Result.BLOCKED
 
             try:
-                self.load_plugin_module(modname)
+                self._load_module(modname)
             except Exception as e:
                 _LOGGER.warning(f'Failed to load plugin module {modname}, which provides a plugin required by {stack[-1][1]}: {e}')
                 return _Result.BLOCKED
+
+        if modname not in self._modules:
+            return _Result.DEFERRED
 
         if pid not in self._modules[modname].FRIT_PLUGINS:
             return _Result.MISSING
@@ -1092,7 +1304,7 @@ class PluginManager:
         match self._states.get(dep):
             case PluginState.LOADED:
                 return _Result.LOADED
-            case PluginState.LOADING:
+            case PluginState.LOADING | PluginState.UNLOADED:
                 return _Result.DEFERRED
             case _:
                 return _Result.BLOCKED
@@ -1105,6 +1317,8 @@ class PluginManager:
            BLOCKED, it is loaded as soon as it is unblocked.'''
         modname, pid = ident
         plugin = self._plugins[ident]
+        if isinstance(plugin, FormatPlugin) and self._prepared.formats.get(type(plugin)) is None:
+            return
         stack = (*stack, ident)
         results = {ref: self._resolve(_ident(ref), stack) for ref in plugin.META.requires}
 
@@ -1136,6 +1350,7 @@ class PluginManager:
         self._states[ident] = PluginState.LOADING
         self._hooks += 1
 
+        token = _FORMAT_IMPORTS.set(self._prepared.formats)
         try:
             plugin.plugin_load()
         except PluginUnavailable as e:
@@ -1150,6 +1365,7 @@ class PluginManager:
             self._states[ident] = PluginState.LOADED
             self._load_order.append(ident)
         finally:
+            _FORMAT_IMPORTS.reset(token)
             self._hooks -= 1
 
     def load_plugins(self: Self, *kinds: PluginKind) -> None:
@@ -1165,7 +1381,7 @@ class PluginManager:
            in which case the plugin being loaded is skipped, and plugins
            requiring it are loaded by a later call. Default modules are
            loaded first, with `load_default_modules()`.'''
-        with self._operation():
+        with self._operation(defaults=True, kinds=kinds):
             self._check_open()
             self.load_default_modules()
 
@@ -1298,12 +1514,15 @@ class PluginManager:
            does not provide the plugin.'''
         errors: list[str] = []
 
-        with self._operation():
+        with self._operation(reload=changes):
             self._check_open()
             self._check_not_in_hook()
 
             for ident in changes:
                 self._check_plugin(ident)
+
+            if not self._prepared.complete:
+                raise PluginException('Cannot reload plugins while their declarations are being imported.')
 
             _LOGGER.info(f'Reloading plugins: {", ".join(str(_ref(x)) for x in changes)}')
             self._unload(tuple(changes))
@@ -1380,14 +1599,18 @@ class PluginManager:
            that is initialized, and every plugin requiring them that was
            loaded before, is loaded immediately. A module that is not
            loaded is just loaded.'''
-        with self._operation():
+        with self._operation(module=modname, exclude=exclude, reload_module=True):
             self._check_open()
             self._check_not_in_hook()
 
-            if modname in self._modules:
+            if not self._prepared.complete:
+                raise PluginException('Cannot reload a plugin module while its declarations are being imported.')
+
+            imported = self._modules.get(modname)
+            if imported is not None:
                 self.unload_plugin_module(modname)
 
-            self.load_plugin_module(modname, config, exclude)
+            self._load_module(modname, config, exclude, imported=imported)
 
             for ident, state in tuple(self._states.items()):
                 if ident[0] == modname and state is PluginState.UNLOADED:

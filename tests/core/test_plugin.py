@@ -36,7 +36,8 @@ lazy from frit.core.plugin import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping
+    from pathlib import Path
 
 _MODNAME: Final = '_frit_test_plugins'
 
@@ -1784,6 +1785,180 @@ def test_import_time_calls_do_not_deadlock(monkeypatch: pytest.MonkeyPatch, mana
     assert dep_mod in manager.default_modules
     # The active operation drained _defaults_changed and unblocked waiter before returning.
     assert _pids(manager, PluginState.UNLOADED) >= {'waiter'}
+
+
+@pytest.mark.parametrize('operation', ('module', 'default', 'format', 'disable'))
+def test_module_initializer_can_read_registry_during_load(
+    operation: str, manager: PluginManager, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''A concurrent real import MUST be able to query manager state and a lazy registry.'''
+    from threading import Event, Lock, Thread
+
+    from frit.core.registry import ROMAutodetectionRegistry
+
+    name = f'{_MODNAME}_initializer_{operation}'
+    support = f'{name}_support'
+    path = tmp_path / f'{name}.py'
+    path.write_text(f'from {support} import initialize\ninitialize(globals())\n', encoding='utf-8')
+    monkeypatch.syspath_prepend(str(tmp_path))
+    monkeypatch.setitem(sys.modules, name, None)
+    monkeypatch.delitem(sys.modules, name)
+    registry = ROMAutodetectionRegistry(plugin_kind=PluginKind.ROM, plugin_manager=manager)
+    format_registry = _ListRegistry()
+
+    if operation == 'format':
+        plugin = format_plugin(
+            'test', module=_MODNAME, name='Test', kind=PluginKind.ROM, registry=lambda: format_registry, modules=(name,),
+        )
+        _install_module(monkeypatch, {'test': plugin})
+        manager.load_plugin_module(_MODNAME)
+    elif operation == 'default':
+        manager.add_default_module(name)
+
+    initializer_started = Event()
+    manager_import_started = Event()
+    import_lock = Lock()
+    imports_started = 0
+    loader_count = 2 if operation == 'module' else 1
+    instances: list[_GoodPlugin] = []
+    failed: list[BaseException] = []
+    disabled: list[PluginException] = []
+    real_import = export_module.import_module
+
+    class _CountingPlugin(_GoodPlugin, name='Counting'):
+        __slots__ = ()
+
+        def __init__(self: Self, config: None) -> None:
+            super().__init__(config)
+            instances.append(self)
+
+    def observed_import(modname: str, package: str | None = None) -> ModuleType:
+        nonlocal imports_started
+        if modname == name:
+            with import_lock:
+                imports_started += 1
+                if imports_started == loader_count:
+                    manager_import_started.set()
+        return real_import(modname, package)
+
+    def initialize(namespace: dict[str, object]) -> None:
+        initializer_started.set()
+        assert manager_import_started.wait(timeout=5)
+        assert all(info.state is PluginState.UNLOADED for info in manager.plugins())
+        assert not registry.formats
+        if operation == 'disable':
+            manager.disable_module(name)
+        namespace.update(
+            FORMATS=('format',),
+            FRIT_PLUGIN_API_VERSION=PLUGIN_API_VERSION,
+            FRIT_PLUGINS={'test': _CountingPlugin},
+            FRIT_PLUGIN_VERSION='1.0',
+            FRIT_PLUGIN_MODULE_NAME='Import test',
+        )
+
+    def load() -> None:
+        try:
+            if operation in ('default', 'format'):
+                manager.load_plugins(PluginKind.ROM)
+            else:
+                manager.load_plugin_module(name)
+        except PluginException as error:
+            disabled.append(error)
+
+    def run(fn: Callable[[], object]) -> None:
+        try:
+            fn()
+        except BaseException as error:
+            failed.append(error)
+
+    support_module = ModuleType(support)
+    vars(support_module)['initialize'] = initialize
+    monkeypatch.setitem(sys.modules, support, support_module)
+    monkeypatch.setattr(export_module, 'import_module', observed_import)
+    importer = Thread(target=run, args=(lambda: import_module(name),), daemon=True)
+    loaders = [Thread(target=run, args=(load,), daemon=True) for _ in range(loader_count)]
+    importer.start()
+    assert initializer_started.wait(timeout=5)
+    for loader in loaders:
+        loader.start()
+    for thread in (importer, *loaders):
+        thread.join(timeout=5)
+        assert not thread.is_alive()
+
+    assert failed == []
+    if operation == 'disable':
+        assert len(disabled) == 1 and 'disabled' in str(disabled[0])
+        assert manager.modules() == ()
+    else:
+        assert disabled == []
+        if operation == 'module':
+            assert len(instances) == 1
+            manager.load_plugins(PluginKind.ROM)
+        assert _pids(manager, PluginState.LOADED) == {'test'}
+    if operation == 'format':
+        assert format_registry.formats == ['format']
+
+
+def test_format_import_failure_does_not_register_partial_declarations(
+    monkeypatch: pytest.MonkeyPatch, manager: PluginManager,
+) -> None:
+    '''Every format module MUST be prepared before the plugin registers formats.'''
+    registry = _ListRegistry()
+    _id_formats(monkeypatch, '_frit_test_formats_a', 'a')
+    plugin = format_plugin(
+        'test', module=_MODNAME, name='Test', kind=PluginKind.PATCH, registry=lambda: registry,
+        modules=('_frit_test_formats_a', '_frit_test_formats_missing'),
+    )
+    _install_module(monkeypatch, {'test': plugin})
+    manager.load_plugin_module(_MODNAME)
+    manager.load_plugins(PluginKind.PATCH)
+    assert _pids(manager, PluginState.FAILED) == {'test'}
+    assert registry.formats == registry.priorities == []
+
+
+@pytest.mark.parametrize('reload_module', (False, True))
+def test_reload_prepares_loaded_format_dependents_before_unloading(
+    reload_module: bool, monkeypatch: pytest.MonkeyPatch, manager: PluginManager,
+) -> None:
+    '''A reload MUST keep its old registrations active while the replacement is being prepared.'''
+    registry = _ListRegistry()
+    format_module = '_frit_test_reload_formats'
+    _id_formats(monkeypatch, format_module, 'a')
+    name = f'{_MODNAME}_format_dependent'
+    plugin = format_plugin(
+        'test', module=name, name='Test', kind=PluginKind.PATCH, registry=lambda: registry,
+        modules=(format_module,), requires=(PluginRef(module=_MODNAME, plugin_id='root'),),
+    )
+    _install_module(monkeypatch, {'root': _GoodPlugin})
+    _install_module(monkeypatch, {'test': plugin}, modname=name)
+    manager.load_plugin_module(_MODNAME)
+    manager.load_plugin_module(name)
+    manager.load_plugins(PluginKind.PATCH)
+    root = manager.loaded_plugin(_MODNAME, 'root')
+    dependent = manager.loaded_plugin(name, 'test')
+    assert root is not None and dependent is not None
+
+    imports = []
+    real_import = export_module.import_module
+
+    def observe(modname: str) -> ModuleType:
+        if modname == format_module:
+            assert manager.loaded_plugin(_MODNAME, 'root') is root
+            assert manager.loaded_plugin(name, 'test') is dependent
+            assert registry.formats
+            imports.append(modname)
+        return real_import(modname)
+
+    monkeypatch.setattr(export_module, 'import_module', observe)
+    if reload_module:
+        manager.reload_plugin_module(_MODNAME)
+    else:
+        manager.reload_plugin(_MODNAME, 'root')
+
+    assert imports == [format_module]
+    assert _pids(manager, PluginState.LOADED) == {'root', 'test'}
+    assert manager.loaded_plugin(name, 'test') is not dependent
+    assert len(registry.formats) == 1
 
 
 def _blocked_waiter(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> str:
