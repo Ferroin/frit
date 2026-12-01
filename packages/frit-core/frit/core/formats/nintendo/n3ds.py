@@ -7,6 +7,8 @@ import io
 
 from struct import Struct
 from typing import TYPE_CHECKING, Any, Final, Self
+lazy import zlib
+
 lazy from bisect import bisect_right
 lazy from compression.zstd import CompressionParameter, ZstdDecompressor, ZstdError, compress
 lazy from pathlib import Path
@@ -14,12 +16,12 @@ lazy from pathlib import Path
 from .._platform import Platform
 from ...rom.base import ROM, ROMFile, ROMMedia
 from ...rom.convert import ROMConverter
-from ...rom.hash import LibRetroCRC, RANotSupported
+from ...rom.hash import DeferredHash, RANotSupported
 lazy from ...file import open_file
 lazy from ...rom.fs.ctr import CTRRomFSImage, ExeFSImage
 lazy from ...types.exceptions import FRITException
 lazy from ...types.format import FormatMatch, InvalidFormat
-lazy from ...util import copy_file_data, stream_lock
+lazy from ...util import copy_file_data, preserve_stream_position, stream_lock
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterator
@@ -329,6 +331,63 @@ class _Cartridge(ROM, base=True):
         return self._parts['data']
 
 
+def _libretro_product_code(file: ROBinary) -> str | None:
+    '''Read the product code the way RetroArch's detect_3ds_game() does, or return None if it would find none.'''
+    try:
+        header = _read_at(file, 0, _NCCH_HEADER_SIZE)
+        if header[0x100:0x104] == b'NCSD':
+            ncch = int.from_bytes(header[0x120:0x124], 'little') << (9 + header[0x18e])
+            if header[0x18e] > 15 or not ncch:
+                return None
+            header = _read_at(file, ncch, _NCCH_HEADER_SIZE)
+    except ValueError:
+        return None
+
+    if header[0x100:0x104] != b'NCCH':
+        return None
+
+    code = header[0x150:0x160].split(b'\0', 1)[0]
+    if not code or any(byte <= 0x20 or byte > 0x7e for byte in code):
+        return None
+    return code.decode('ascii')
+
+
+class LibRetro3DSID(
+    DeferredHash,
+    name='Product code, or CRC32 of the file',
+):
+    '''Deferred hash for the libretro playlist ID of a 3DS cartridge image.
+
+       RetroArch's database scanner identifies `.3ds` and `.cci` files by the product code in the header of their
+       executable NCCH partition, recorded as `<product code>|serial`. Files with no readable product code, and
+       files with other extensions, such as Z3DS images, are identified by the CRC32 of the file as stored,
+       recorded as `<CRC32>|crc` with the CRC32 written as 8 uppercase hexadecimal digits.'''
+    __slots__ = (
+        '__value',
+    )
+
+    def __init__(self: Self) -> None:
+        self.__value = ''
+
+    def update(self: Self, rom: ROM) -> None:
+        data = rom['raw']
+        with preserve_stream_position(data):
+            if rom.path.suffix.lower() in {'.3ds', '.cci'} and (code := _libretro_product_code(data)) is not None:
+                self.__value = f'{code}|serial'
+                return
+
+            crc = 0
+            data.seek(0)
+            while block := data.read(0x10_0000):
+                crc = zlib.crc32(block, crc)
+
+        self.__value = f'{crc:08X}|crc'
+
+    @property
+    def value(self: Self) -> str:
+        return self.__value
+
+
 class Nintendo3DSCCI(
     _Cartridge,
     name='Nintendo 3DS Cartridge Dump (CCI)',
@@ -337,7 +396,7 @@ class Nintendo3DSCCI(
     platform=Platform.NINTENDO_3DS,
     media_types=(ROMMedia.CARTRIDGE,),
     ra_hash=RANotSupported,
-    lr_crc=LibRetroCRC,
+    lr_crc=LibRetro3DSID,
     supports_softpatching=False,
     converter=ROMConverter({_ZCCI_ID: _to_cci}),
 ):
@@ -354,7 +413,7 @@ class Nintendo3DSZCCI(
     platform=Platform.NINTENDO_3DS,
     media_types=(ROMMedia.CARTRIDGE,),
     ra_hash=RANotSupported,
-    lr_crc=LibRetroCRC,
+    lr_crc=LibRetro3DSID,
     supports_softpatching=False,
     converter=ROMConverter({_CCI_ID: _to_zcci}),
 ):

@@ -4,13 +4,15 @@
 '''Tests for NCSD cartridge images and the Azahar Z3DS wrapper.'''
 
 from typing import TYPE_CHECKING
+lazy import io
 lazy import struct
+lazy import zlib
 
 lazy from compression.zstd import CompressionParameter, compress, decompress
 
 import pytest
 
-lazy from frit.core.formats.nintendo.n3ds import Nintendo3DSCCI, Nintendo3DSZCCI
+lazy from frit.core.formats.nintendo.n3ds import Nintendo3DSCCI, Nintendo3DSZCCI, _libretro_product_code
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.base import ROMFSDir, ROMFSFile, ROMFSImage
 lazy from frit.core.rom.fs.access import resolve_path
@@ -125,6 +127,44 @@ def test_corrupt_later_frame_aborts_conversion(tmp_path: Path) -> None:
         Nintendo3DSCCI.convert(rom, restored)
     assert not restored.exists()
     assert rom['data'].tell() == 19
+
+
+@pytest.mark.parametrize('code, name, expected', (
+    (b'CTR-P-ABCE', 'game.3ds', 'CTR-P-ABCE|serial'),
+    (b'CTR-P-ABCE', 'game.CCI', 'CTR-P-ABCE|serial'),
+    (b'CTR-P-ABCE\0junk', 'game.cci', 'CTR-P-ABCE|serial'),
+    (b'0123456789abcdef', 'game.cci', '0123456789abcdef|serial'),
+    (b'', 'game.cci', None),
+    (b'CTR P', 'game.cci', None),
+    (b'CTR-\x7f', 'game.cci', None),
+    (b'CTR-P-ABCE', 'game.z3ds', None),
+))
+def test_libretro_id(tmp_path: Path, code: bytes, name: str, expected: str | None) -> None:
+    # RetroArch's detect_3ds_game() reads the product code of the NCCH partition that NCSD partition 0 points at.
+    data = bytearray(_cci())
+    data[0x4150:0x4150 + len(code)] = code
+    stored = _zcci(bytes(data)) if name.endswith('.z3ds') else bytes(data)
+    path = tmp_path / name
+    path.write_bytes(stored)
+    rom = (Nintendo3DSZCCI if name.endswith('.z3ds') else Nintendo3DSCCI)(path)
+    rom['raw'].seek(5)
+    assert rom.hashes['libretro_crc'] == (expected or f'{zlib.crc32(stored):08X}|crc')
+    assert rom['raw'].tell() == 5
+
+
+def test_libretro_id_unreadable_header() -> None:
+    # Partitions RetroArch cannot read, which frit rejects as cartridges, have no product code.
+    data = bytearray(_cci())
+    data[0x4150:0x415a] = b'CTR-P-ABCE'
+    assert _libretro_product_code(io.BytesIO(data)) == 'CTR-P-ABCE'
+    assert _libretro_product_code(io.BytesIO(data[0x4000:])) == 'CTR-P-ABCE'
+    assert _libretro_product_code(io.BytesIO(data[:0x100])) is None
+    assert _libretro_product_code(io.BytesIO(data[:0x4100])) is None
+    for changes in ({0x18e: 16}, {0x120: 0, 0x121: 0}, {0x4100: 0}):
+        damaged = bytearray(data)
+        for offset, value in changes.items():
+            damaged[offset] = value
+        assert _libretro_product_code(io.BytesIO(damaged)) is None
 
 
 def _cci_filesystems() -> bytearray:
