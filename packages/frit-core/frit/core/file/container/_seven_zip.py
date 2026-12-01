@@ -45,6 +45,9 @@ class _Member(Protocol):
     def directory(self: Self) -> bool: ...
 
     @property
+    def anti(self: Self) -> bool: ...
+
+    @property
     def crc32(self: Self) -> int | None: ...
 
     @property
@@ -99,6 +102,7 @@ class NativeArchive(Archive, base=True):
         return {
             entry.name.rstrip('/') + '/' if entry.directory else entry.name: ((path, index, entry),)
             for index, entry in enumerate(cls._entries(path, password))
+            if not entry.anti
         }
 
     def __init__(

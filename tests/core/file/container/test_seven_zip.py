@@ -368,3 +368,21 @@ def test_sfx_native_no_archive(tmp_path: Path) -> None:
     path.write_bytes(executable_stub() + archive[:0x20])
     assert fmt.file_match(path) is FormatMatch.NO_MATCH
     assert not fmt.check_structure(tmp_path / 'missing.exe')
+
+
+@requires_native('7z')
+def test_anti_items_are_not_visible_and_keep_extraction_indices(tmp_path: Path) -> None:
+    from importlib import import_module
+    from io import BytesIO
+
+    native = import_module('frit.native.7z')
+    path = tmp_path / 'anti.7z'
+    with path.open('w+b') as destination:
+        native.write(destination, [
+            native.WriteMember(member=native.Member(name='a-removed', anti=True), source=None),
+            native.WriteMember(member=native.Member(name='z-live', size=4), source=BytesIO(b'live')),
+        ])
+    archive = get_node(path, seven_zip.NativeSevenZip)
+    assert archive.members == ('z-live',)
+    with archive.open_member('z-live') as stream:
+        assert stream.read() == b'live'
