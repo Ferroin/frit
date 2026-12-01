@@ -140,6 +140,40 @@ def test_config_setup_elicits_then_writes(tmp_path: Path, monkeypatch: pytest.Mo
     anyio.run(check)
 
 
+@pytest.mark.parametrize('existing', (False, True))
+def test_config_setup_default_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, existing: bool) -> None:
+    '''Setup discovers existing files or creates config.yaml and then reloads it.'''
+    from types import SimpleNamespace
+
+    from frit.config import loader
+    from frit.frontend.mcp import server
+
+    monkeypatch.setattr(loader, 'config_dir', lambda: tmp_path)
+    monkeypatch.setattr(server, 'config_dir', lambda: tmp_path)
+    path = tmp_path / ('config.json' if existing else 'config.yaml')
+    if existing:
+        path.write_text('{"version": 0, "concurrency": {"workers": 0}}')
+
+    config = Config.model_validate({'version': 0, 'concurrency': {'workers': 0}, 'cache': {'path': str(tmp_path / 'cache')}})
+    controller = create_server_controller(config)
+
+    async def elicit(ctx: Context[Any, Any], message: str, schema: type[Any]) -> Any:
+        return SimpleNamespace(action='accept', data=schema(changes='{"concurrency": {"workers": 0}, "mcp": {"local-files": false}}'))
+
+    monkeypatch.setattr(Context, 'elicit', elicit)
+
+    async def check() -> None:
+        result = await controller.server.call_tool('config_setup', {})
+        assert isinstance(result, CallToolResult)
+        assert result.structured_content == {'result': {'status': 'saved', 'path': str(path), 'warnings': []}}
+        parse = json.loads if existing else yaml.safe_load
+        assert parse(path.read_text()) == {'version': 0, 'concurrency': {'workers': 0}, 'mcp': {'local-files': False}}
+        assert await controller.reload()
+        assert controller.config.mcp is not None and controller.config.mcp.local_files is False
+
+    anyio.run(check)
+
+
 def test_rom_report_scans_archive_members(workflows: dict[str, Callable[..., dict[str, Any]]], tmp_path: Path) -> None:
     '''Directory reports must include ROMs stored inside archives and allow a local report destination.'''
     from zipfile import ZipFile

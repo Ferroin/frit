@@ -26,6 +26,7 @@ lazy from rich.console import Console
 lazy from rich.table import Table
 lazy from rich.text import Text, TextType
 
+from frit.config import CONFIG_FILE_NAMES
 lazy from frit.config import Config, ConfigError, config_dir, find_config_file
 
 lazy from ._document import (
@@ -55,7 +56,7 @@ if TYPE_CHECKING:
     from pydantic import BaseModel
 
 #: Name of the configuration file created when no configuration file exists.
-DEFAULT_FILE_NAME: Final = 'config.yaml'
+DEFAULT_FILE_NAME: Final = CONFIG_FILE_NAMES[0]
 
 #: Largest number of characters of a value shown in a menu.
 _MAX_VALUE_WIDTH: Final = 60

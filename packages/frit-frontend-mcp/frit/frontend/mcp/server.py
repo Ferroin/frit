@@ -342,7 +342,8 @@ def create_server_controller(
         '''Interactively update the server configuration file. Requires client support for MCP form elicitation.
 
         Submit configuration changes as a JSON object. Omitted settings are preserved. The configuration is validated
-        before the server saves it. For TOML files, null clears settings with an equivalent default, and disables
+        before the server saves it. If no configuration file exists and no path was given, the server creates config.yaml.
+        For TOML files, null clears settings with an equivalent default, and disables
         plugin or module selectors. Do not enter passwords or API keys in the form.
         '''
         from ._configuration import update_config
@@ -351,7 +352,7 @@ def create_server_controller(
             with tool_state.read_lock():
                 if not tool_state.snapshot.local_files:
                     raise ToolError('config_setup requires mcp.local_files')
-                path = config_file or find_config_file() or (config_dir() / 'config.json')
+                path = config_file or find_config_file() or (config_dir() / CONFIG_FILE_NAMES[0])
                 try:
                     warnings = update_config(path, changes)
                 except (ConfigError, OSError, ValueError) as error:
