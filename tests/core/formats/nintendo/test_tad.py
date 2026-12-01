@@ -11,6 +11,7 @@ import pytest
 
 lazy from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
+from tests.upstream_ids import check_ids
 lazy from frit.core.formats.nintendo import NintendoDSiTAD, WiiWAD
 lazy from frit.core.formats.nintendo._ds_plugin import DSPluginConfig
 lazy from frit.core.registry import FORMAT_REGISTRY
@@ -61,6 +62,7 @@ def test_tad_filesystem(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, meta: b
     path.write_bytes(_tad(meta, meta_first=meta_first))
     with private_rom_plugin(monkeypatch, 'nintendo_ds') as manager:
         rom = NintendoDSiTAD(path)
+        check_ids(rom, path.read_bytes())
         assert 'fs0' not in rom
         tmd = rom.headers['Title Metadata']
         assert tmd['Title ID'].value == int.from_bytes(_TITLE_ID)

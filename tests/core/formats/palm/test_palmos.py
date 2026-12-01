@@ -14,6 +14,7 @@ import pytest
 
 from frit.core.formats.palm.palmos import PDB, PRC, PDBHeader, PRCHeader
 from frit.core.types.format import FormatMatch
+from tests.upstream_ids import check_ids
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.header.exceptions import BadHeader
 
@@ -38,6 +39,7 @@ def test_palm_database(resource: bool, tmp_path: Path) -> None:
     path.write_bytes(data)
     assert FORMAT_REGISTRY.detect_format(path) == [(fmt, FormatMatch.FULL_MATCH)]
     rom = fmt(path)
+    check_ids(rom, data)
     header = rom.headers[header_type.META.name]
     assert header['Name'].value == 'My Palm Archive'
     assert header['Creator'].value == b'Test'

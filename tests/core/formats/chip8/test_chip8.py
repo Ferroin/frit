@@ -13,6 +13,7 @@ import pytest
 
 from frit.core.formats.chip8.chip8 import CHIP8
 from frit.core.types.format import FormatMatch
+from tests.upstream_ids import check_ids
 lazy from frit.core.registry import FORMAT_REGISTRY
 
 if TYPE_CHECKING:
@@ -38,6 +39,7 @@ def test_chip8(extension: str, data: bytes, tmp_path: Path) -> None:
     path.write_bytes(data)
     assert FORMAT_REGISTRY.detect_format(path) == [(CHIP8, FormatMatch.HEURISTIC_MATCH)]
     assert CHIP8(path)['data'].read() == data
+    check_ids(CHIP8(path), data)
 
 
 @pytest.mark.parametrize('data', (b'\xf0\x00', b'\xff\xff', b'\x00\x00', b'\x80\xf9', b'\x90\x13', b'\xe0\x6a', b'\x50\x11'))

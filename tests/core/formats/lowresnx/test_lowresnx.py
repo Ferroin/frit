@@ -13,6 +13,7 @@ import pytest
 
 from frit.core.formats.lowresnx.lowresnx import LowResNX, LowResNXHeader
 from frit.core.types.format import FormatMatch
+from tests.upstream_ids import check_ids
 lazy from frit.core.registry import FORMAT_REGISTRY
 
 if TYPE_CHECKING:
@@ -25,6 +26,7 @@ def test_lowres_nx_metadata(tmp_path: Path) -> None:
     path.write_bytes(code)
     assert FORMAT_REGISTRY.detect_format(path) == [(LowResNX, FormatMatch.FULL_MATCH)]
     rom = LowResNX(path)
+    check_ids(rom, code)
     header = rom.headers[LowResNXHeader.META.name]
     assert header['Title'].value == 'Sample'
     assert header['Author'].value == 'Example'

@@ -26,6 +26,7 @@ from frit.core.formats.nintendo.ds import (
     NintendoDSiSuperCard,
     NintendoDSSuperCard,
 )
+from tests.upstream_ids import check_ids
 lazy from frit.core.formats.nintendo import ds
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.base import ROMFile, ROMFSFile, ROMFSImage
@@ -107,9 +108,11 @@ def test_file_match(name: str, expected: type[FlatROM], cls: type[FlatROM], get_
 @pytest.mark.romtest
 @pytest.mark.parametrize('name, cls', _ROMS)
 def test_instantiate(name: str, cls: type[FlatROM], get_test_data: Callable[[str], Path]) -> None:
-    '''Creating ROM instances MUST work, and the headers MUST validate.'''
-    rom = cls(get_test_data(name))
+    '''Creating ROM instances MUST work, the headers MUST validate, and RetroArch MUST identify them by the CRC32 of the file.'''
+    path = get_test_data(name)
+    rom = cls(path)
     assert rom.headers_ok is True
+    check_ids(rom, path.read_bytes())
 
 
 def test_godmode9i_header(get_test_data: Callable[[str], Path]) -> None:
@@ -157,11 +160,13 @@ def test_synthetic_headers(get_test_data: Callable[[str], Path]) -> None:
     assert dsiware['Title ID File Type'].value == 'DSiWare'
 
 
-@pytest.mark.parametrize('name', ('synthetic-ds.nds', 'synthetic-dsi.nds'))
-def test_ra_hash(name: str, get_test_data: Callable[[str], Path]) -> None:
+@pytest.mark.parametrize('name, cls', (
+    ('synthetic-ds.nds', NintendoDS), ('synthetic-dsi.nds', NintendoDSi), ('synthetic-dsiware.nds', NintendoDSiDigital),
+))
+def test_ra_hash(name: str, cls: type[FlatROM], get_test_data: Callable[[str], Path]) -> None:
     '''The RetroAchievements hash MUST cover the header, ARM9 and ARM7 binaries, and icon/title data.'''
     path = get_test_data(name)
-    rom = NintendoDS(path) if name == 'synthetic-ds.nds' else NintendoDSi(path)
+    rom = cls(path)
     assert rom.hashes['retroachievements_hash'] == _expected_ra_hash(path.read_bytes())
 
 

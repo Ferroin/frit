@@ -14,6 +14,7 @@ import pytest
 
 from frit.core.formats.chailove.chailove import ChaiLove, ChaiLoveHeader
 from frit.core.types.format import FormatMatch
+from tests.upstream_ids import check_ids
 lazy from frit.core.registry import FORMAT_REGISTRY
 
 if TYPE_CHECKING:
@@ -28,6 +29,7 @@ def test_chailove(tmp_path: Path) -> None:
         archive.writestr('assets/picture.png', b'')
     assert FORMAT_REGISTRY.detect_format(path) == [(ChaiLove, FormatMatch.FULL_MATCH)]
     rom = ChaiLove(path)
+    check_ids(rom, path.read_bytes())
     assert rom.headers[ChaiLoveHeader.META.name]['Members'].value == ['main.chai', 'assets/picture.png']
     assert rom['data'].read() == path.read_bytes()
 

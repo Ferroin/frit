@@ -14,6 +14,7 @@ import pytest
 
 from frit.core.formats.j2me.midp import JAD, JAR, JADHeader, JARHeader
 from frit.core.types.format import FormatMatch
+from tests.upstream_ids import check_ids
 lazy from frit.core.registry import FORMAT_REGISTRY
 
 if TYPE_CHECKING:
@@ -36,6 +37,7 @@ def test_jar(tmp_path: Path) -> None:
 
     assert FORMAT_REGISTRY.detect_format(path) == [(JAR, FormatMatch.FULL_MATCH)]
     rom = JAR(path)
+    check_ids(rom, path.read_bytes())
     header = rom.headers[JARHeader.META.name]
     assert header['MIDlet-Name'].value == 'Test é'
     assert header['MIDlets'].value == ['Sample,, test.Example']
@@ -68,7 +70,9 @@ def test_jad_without_local_jar(tmp_path: Path) -> None:
     path = tmp_path / 'suite.jad'
     path.write_bytes(b'\xef\xbb\xbf' + _DESCRIPTOR.replace(b'\n', b'\r\n'))
     assert FORMAT_REGISTRY.detect_format(path) == [(JAD, FormatMatch.FULL_MATCH)]
-    header = JAD(path).headers[JADHeader.META.name]
+    rom = JAD(path)
+    check_ids(rom, path.read_bytes())
+    header = rom.headers[JADHeader.META.name]
     assert header['MIDlet-Vendor'].value == 'Example'
     assert header['MIDlet-Jar-URL'].value == 'sub/example.jar'
     assert header['MIDlet-Jar-Size'].value == 1234

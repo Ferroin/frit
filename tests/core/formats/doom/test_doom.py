@@ -23,6 +23,7 @@ import pytest
 
 from frit.core.formats.doom.doom import BEX, PK3, WAD, DeHackEd, DoomPatchHeader, PK3Header, WADHeader
 from frit.core.types.format import FormatMatch
+from tests.upstream_ids import check_ids
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.header.exceptions import BadHeader
 
@@ -48,6 +49,7 @@ def test_wad(signature: bytes, tmp_path: Path) -> None:
 
     assert FORMAT_REGISTRY.detect_format(path) == [(WAD, FormatMatch.FULL_MATCH)]
     rom = WAD(path)
+    check_ids(rom, wad)
     header = rom.headers[WADHeader.META.name]
     assert header['Signature'].value == signature
     assert header['Directory Offset'].value == 0x10
@@ -107,6 +109,7 @@ def test_pk3(resource: str, tmp_path: Path) -> None:
 
     assert FORMAT_REGISTRY.detect_format(path) == [(PK3, FormatMatch.FULL_MATCH)]
     rom = PK3(path)
+    check_ids(rom, path.read_bytes())
     assert rom.headers[PK3Header.META.name]['Members'].value == ['README.txt', resource]
     assert rom['data'].read() == path.read_bytes()
 
@@ -140,6 +143,7 @@ def test_shared_patch_syntax(extension: str, tmp_path: Path) -> None:
         (DeHackEd, FormatMatch.STRUCTURE_MATCH),
     ]
     rom = fmt(path)
+    check_ids(rom, data)
     header = rom.headers[DoomPatchHeader.META.name]
     assert header['DeHackEd Version'].value == '3.0'
     assert header['Sections'].value == ['Thing', 'Text', 'Frame']

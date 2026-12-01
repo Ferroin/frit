@@ -17,6 +17,7 @@ import pytest
 from frit.core.file import SharedFileView, open_file
 from frit.core.formats.madrigal.mgw import MGW, MGWHeader
 from frit.core.types.format import FormatMatch
+from tests.upstream_ids import check_ids
 lazy import frit.core.formats.madrigal.mgw as mgw
 
 lazy from frit.core.registry import FORMAT_REGISTRY
@@ -42,6 +43,7 @@ def test_mgw(compressed: bool, tmp_path: Path) -> None:
     path.write_bytes(data)
     assert FORMAT_REGISTRY.detect_format(path) == [(MGW, FormatMatch.FULL_MATCH)]
     rom = MGW(path)
+    check_ids(rom, data)
     assert rom.headers[MGWHeader.META.name]['Members'].value == ['main.bs', 'image.rle']
     assert rom['data'].read() == data
 

@@ -15,6 +15,7 @@ import pytest
 
 from frit.core.formats.vircon32.vircon32 import Vircon32, Vircon32Header
 from frit.core.types.format import FormatMatch
+from tests.upstream_ids import check_ids
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.header.exceptions import BadHeader
 
@@ -41,6 +42,7 @@ def test_v32(signature: bytes, media: bool, tmp_path: Path) -> None:
     path.write_bytes(data)
     assert FORMAT_REGISTRY.detect_format(path) == [(Vircon32, FormatMatch.FULL_MATCH)]
     rom = Vircon32(path)
+    check_ids(rom, data)
     header = rom.headers[Vircon32Header.META.name]
     assert header['Title'].value == 'Example'
     assert header['Signature'].value == signature

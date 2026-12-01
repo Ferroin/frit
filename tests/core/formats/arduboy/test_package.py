@@ -29,6 +29,7 @@ import pytest
 
 from frit.core.formats.arduboy import ARDUBOY, ARDUBOY_FX, ArduboyFXPackage, ArduboyPackage, ArduboyPackageHeader
 from frit.core.types.format import FormatMatch
+from tests.upstream_ids import check_ids
 lazy from frit.core.registry import FORMAT_REGISTRY
 
 if TYPE_CHECKING:
@@ -152,6 +153,7 @@ def test_fx_detection(binary: dict[str, str], tmp_path: Path) -> None:
     rom = ArduboyFXPackage(path)
     assert rom.headers[_HEADER_NAME]['Flash Data'].value is True
     assert rom.hashes['retroachievements_hash'] == _hash(_FILES)
+    check_ids(rom, path.read_bytes())
 
 
 @pytest.mark.parametrize('device', ('ArduboyFX', 'ArduboyMini'))

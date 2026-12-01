@@ -26,6 +26,7 @@ from frit.core.formats.nintendo.nes import (
     UNIFTVStandard,
     iNES,
 )
+from tests.upstream_ids import check_ids
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.base import ROMFile
 lazy from frit.core.rom.header.exceptions import BadHeader
@@ -378,8 +379,11 @@ def _nes_rom(prg_size: int, chr_size: int = 0, *, vector: int = 0xc000, entry: i
 def test_headerless_heuristic(prg_size: int, chr_size: int, vector: int, entry: int, tmp_path: Path) -> None:
     '''Headerless ROMs that start properly and access the PPU MUST be heuristic matches.'''
     path = tmp_path / 'game.nes'
-    path.write_bytes(_nes_rom(prg_size, chr_size, vector=vector, entry=entry))
+    data = _nes_rom(prg_size, chr_size, vector=vector, entry=entry)
+    path.write_bytes(data)
     assert NESRaw.file_match(path) == FormatMatch.HEURISTIC_MATCH
+    # rc_hash_nes() hashes files without an iNES or FDS header as a whole.
+    check_ids(NESRaw(path), data, ra_data=data)
 
 
 @pytest.mark.parametrize('prg_size, chr_size, vector, entry, code', (
@@ -462,6 +466,7 @@ def test_unif_compound_format_detection(tmp_path: Path) -> None:
     path.write_bytes(raw)
     detected = tuple(map(lambda x: x[0], FORMAT_REGISTRY.detect_format(path)))
     assert detected == (UNIF,)
+    check_ids(UNIF(path), raw)
 
 
 def test_unif_header_fields_and_metadata(tmp_path: Path) -> None:
@@ -1037,6 +1042,7 @@ def test_tnes_header_and_metadata(tmp_path: Path) -> None:
     path.write_bytes(raw)
 
     rom = TNES(path)
+    check_ids(rom, raw)
     header = rom.headers['TNES emulator header']
 
     assert header['TNES magic number'].value == b'TNES'

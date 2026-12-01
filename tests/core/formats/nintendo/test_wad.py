@@ -18,6 +18,7 @@ from frit.core.formats.nintendo.wii import WiiWAD
 from frit.core.rom.base import ROMFSFile, ROMFSImage
 from frit.core.rom.header.exceptions import BadHeader
 from tests.helpers import private_rom_plugin
+from tests.upstream_ids import check_ids
 
 _CONTENT: Final = bytes(range(35))
 _TITLE: Final = 0x0001000141424344
@@ -119,6 +120,7 @@ def test_wiiware_hash(tmp_path: Path) -> None:
     path.write_bytes(data)
     digest = hashlib.md5(data[0x300:0x540] + data[0x540:0x550] + data[0x580:0x5B0], usedforsecurity=False)
     assert WiiWAD(path).hashes['retroachievements_hash'] == digest.hexdigest()
+    check_ids(WiiWAD(path), data)
     path.write_bytes(data[:4] + b'ib' + data[6:])
     assert WiiWAD(path).hashes['retroachievements_hash'] == 'Not Supported'
 
