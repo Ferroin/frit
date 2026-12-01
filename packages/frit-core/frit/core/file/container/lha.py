@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from ...types.file import WRBinary
 
 try:
-    from frit.native.lhasa._lhasa import extract, is_archive, members, read_prefixes
+    from frit.native.lhasa import extract, is_archive, members, read_prefixes
 
     class _LHAReader(Archive, base=True):
         '''Read LHA/LZH, LArc, and PMarc archives through lhasa.

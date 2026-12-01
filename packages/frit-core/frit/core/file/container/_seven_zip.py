@@ -26,7 +26,9 @@ if TYPE_CHECKING:
 
 def _load_native() -> ModuleType | None:
     try:
-        return import_module('frit.native.7z._seven_zip')
+        backend = import_module('frit.native.7z')
+        # The public package defers the extension import until an export is accessed.
+        return backend if callable(backend.members) else None
     except ImportError:
         return None
 

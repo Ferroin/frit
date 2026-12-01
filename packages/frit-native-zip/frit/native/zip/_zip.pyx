@@ -158,6 +158,7 @@ cdef class _Compressor:
             self._free()
 
 
+@cython.final
 cdef class DeflateCompressor(_Compressor):
     '''A compressor for raw deflate streams, as stored in ZIP archives.
 
@@ -245,6 +246,7 @@ cdef class DeflateCompressor(_Compressor):
             self._release()
 
 
+@cython.final
 cdef class ZstdCompressor(_Compressor):
     '''A compressor for single zstd frames.
 

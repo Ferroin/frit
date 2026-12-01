@@ -4,13 +4,23 @@
 '''Seekable input for archives split into numbered volumes.'''
 
 from contextlib import contextmanager
-from typing import TYPE_CHECKING, Self
+from typing import TYPE_CHECKING, Protocol, Self
 lazy from bisect import bisect_right
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
     from pathlib import Path
     from typing import BinaryIO
+
+
+class ArchiveSource(Protocol):
+    '''Seekable binary input returned by open_source().'''
+
+    __slots__ = ()
+
+    def read(self: Self, size: int = -1, /) -> bytes: ...
+    def seek(self: Self, offset: int, whence: int = 0, /) -> int: ...
+    def close(self: Self) -> None: ...
 
 
 class _Volumes:
@@ -78,7 +88,7 @@ class _Volumes:
 
 
 @contextmanager
-def open_source(path: Path, /) -> Iterator[BinaryIO | _Volumes]:
+def open_source(path: Path, /) -> Iterator[ArchiveSource]:
     '''Open a 7-Zip file or the first (.001) of its numbered volumes.'''
     if path.suffix != '.001':
         with path.open('rb') as stream:

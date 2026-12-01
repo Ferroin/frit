@@ -6,7 +6,6 @@
    Self-extracting 7-Zip archives are read by a read-only format of their own.'''
 
 from functools import cache
-from importlib import import_module
 from typing import TYPE_CHECKING, Final, Self, cast
 lazy import os
 
@@ -14,6 +13,7 @@ lazy from io import BytesIO
 lazy from struct import error as StructError
 lazy from zlib import crc32
 
+from ._seven_zip import NativeArchive, _load_native
 from ._sfx import SFXArchive
 from ..node import Archive, CreateFlag, WritableArchive
 from ...types.format import PRIORITY_DIRECTORY
@@ -89,12 +89,9 @@ class _StagedMember:
         return data
 
 
-try:
-    _NATIVE: Final = import_module('frit.native.7z._seven_zip')
-except ImportError:
-    pass
+_BACKEND: Final = _load_native()
 
-if '_NATIVE' not in globals():
+if _BACKEND is None:
     lazy import py7zr
 
     type _PyHandle = tuple[py7zr.SevenZipFile, IO[bytes]]
@@ -310,9 +307,7 @@ if '_NATIVE' not in globals():
                 return False
 
 else:
-    from ._seven_zip import NativeArchive
-
-    _METADATA: Final = import_module('frit.native.7z._metadata')
+    _NATIVE: Final = _BACKEND
 
     class _Writer:
         '''Stage the inputs that the 7-Zip engine must be able to read together.'''
@@ -336,8 +331,8 @@ else:
                 copy_file_data(source, self._staging, target_offset=start)
                 self._end = self._staging.seek(0, 2)
                 staged = _StagedMember(self._staging, start, self._end - start)
-            member = _METADATA.Member(name=name.rstrip('/'), directory=directory, size=self._end - start)
-            self._entries.append(_METADATA.WriteMember(member=member, source=staged))
+            member = _NATIVE.Member(name=name.rstrip('/'), directory=directory, size=self._end - start)
+            self._entries.append(_NATIVE.WriteMember(member=member, source=staged))
 
         def close(self: Self) -> None:
             if self._target.closed:

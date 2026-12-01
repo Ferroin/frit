@@ -18,20 +18,22 @@
 #include <new>
 #include <vector>
 
-// The official decoder is also used for the Zstandard method assigned
-// by the 7-Zip ZS extension. The engine has no corresponding encoder.
+/*
+ * The official decoder is also used for the Zstandard method assigned
+ * by the 7-Zip ZS extension. The engine has no corresponding encoder.
+ */
 namespace NCompress::NZstd
 {
 REGISTER_CODEC_CREATE(create_zstd_decoder, CDecoder())
 REGISTER_CODEC_2(FritZstd, create_zstd_decoder, nullptr, 0x04F71101, "ZSTD")
-} // namespace NCompress::NZstd
+} /* namespace NCompress::NZstd */
 
 namespace
 {
 
 using NWindows::NCOM::CPropVariant;
 
-// Upstream handlers register during shared library initialization. Only readers access this table afterward.
+/* Upstream handlers register during shared library initialization. Only readers access this table afterward. */
 const CArcInfo *registered_formats[256] = {};
 
 constexpr UInt32 archive_index = UINT32_MAX;
@@ -410,7 +412,7 @@ HRESULT open_archive(const frit_native_seven_zip_io &io, uint8_t format, const c
         auto *seven_zip = new NArchive::N7z::CHandler;
         handler = seven_zip;
         RINOK(set_properties(*seven_zip, nullptr, 0, false))
-        // Search for the signature after a self-extracting stub as the 7-Zip CLI does.
+        /* Search for the signature after a self-extracting stub as the 7-Zip CLI does. */
         search_limit = 1 << 23;
     } else {
         const CArcInfo *registered = registered_formats[format];
@@ -437,7 +439,7 @@ HRESULT member_count(IInArchive &handler, uint8_t format, UInt32 &count)
 {
     RINOK(handler.GetNumberOfItems(&count))
     if (format == FRIT_NATIVE_SEVEN_ZIP_FORMAT_XAR && count != 0) {
-        // The upstream handler appends a virtual TOC item with no directory property.
+        /* The upstream handler appends a virtual TOC item with no directory property. */
         CPropVariant directory;
         RINOK(handler.GetProperty(count - 1, kpidIsDir, &directory))
         if (directory.vt == VT_EMPTY) {
@@ -491,7 +493,7 @@ HRESULT visit_member(IInArchive &archive, UInt32 index, void *context, frit_nati
     return visit(context, &member) == 0 ? S_OK : E_ABORT;
 }
 
-} // namespace
+} /* namespace */
 
 void RegisterArc(const CArcInfo *format) noexcept
 {
@@ -554,7 +556,7 @@ int frit_native_seven_zip_write(const frit_native_seven_zip_io *io, const char *
 {
     try {
         NArchive::N7z::CHandler handler;
-        // The single-thread mixer cannot encode some branching graphs such as BCJ2 plus LZMA2.
+        /* The single-thread mixer cannot encode some branching graphs such as BCJ2 plus LZMA2. */
         const HRESULT configured = set_properties(handler, properties, property_count, true);
         if (configured != S_OK) {
             return status(configured);

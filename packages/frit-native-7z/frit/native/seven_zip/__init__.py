@@ -6,7 +6,7 @@
 from typing import Final
 
 lazy from ._metadata import Member, WriteMember
-lazy from ._volumes import open_source
 lazy from ._seven_zip import ArchiveError, ChecksumError, extract, members, write
+lazy from ._volumes import ArchiveSource, open_source
 
-__all__: Final = ('ArchiveError', 'ChecksumError', 'Member', 'WriteMember', 'extract', 'members', 'open_source', 'write')
+__all__: Final = ('ArchiveError', 'ArchiveSource', 'ChecksumError', 'Member', 'WriteMember', 'extract', 'members', 'open_source', 'write')

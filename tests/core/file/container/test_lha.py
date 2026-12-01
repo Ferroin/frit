@@ -137,7 +137,7 @@ def test_optional_native_backend_unavailable(monkeypatch: pytest.MonkeyPatch) ->
 
     from importlib.util import module_from_spec, spec_from_file_location
 
-    monkeypatch.setitem(sys.modules, 'frit.native.lhasa._lhasa', None)
+    monkeypatch.setitem(sys.modules, 'frit.native.lhasa', None)
     name = 'frit.core.file.container._lha_test'
     assert lha_module.__file__ is not None
     spec = spec_from_file_location(name, lha_module.__file__)
