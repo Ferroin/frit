@@ -709,6 +709,16 @@ def _ident(ref: PluginRef) -> _Ident:
     return (ref.module, ref.plugin_id)
 
 
+class PluginReloadError(PluginException):
+    '''One or more requested plugins failed to initialize or load during a batch reload.'''
+    __slots__ = ('failures',)
+
+    def __init__(self: Self, failures: Mapping[PluginRef, str], /) -> None:
+        self.failures = frozendict(failures)
+        details = '; '.join(f'{ref}: {reason}' for ref, reason in self.failures.items())
+        super().__init__(f'Failed to reload plugins: {details}')
+
+
 class _ConfigError(PluginException):
     '''Raised when the configuration of a plugin cannot be constructed.'''
     __slots__ = ()
@@ -1535,11 +1545,11 @@ class PluginManager:
 
            If any of the plugins cannot be initialized or loaded, it ends up
            FAILED or BLOCKED, and once all the others have been handled,
-           PluginException is raised listing every such failure. Failures of
+           PluginReloadError is raised listing every such failure. Failures of
            plugins requiring them are only logged. PluginException is also
            raised, before anything is changed, if a module is not loaded or
            does not provide the plugin.'''
-        errors: list[str] = []
+        errors: dict[PluginRef, str] = {}
 
         with self._operation(reload=changes):
             self._check_open()
@@ -1560,7 +1570,7 @@ class PluginManager:
                     self._instantiate(ident, self._configs.get(ident) if values is KEEP else values)
                 except Exception as e:
                     _LOGGER.error(f'Failed to initialize plugin {ident[1]} from {ident[0]}: {e}')
-                    errors.append(f'{_ref(ident)}: {e}')
+                    errors[_ref(ident)] = str(e)
                     self._states[ident] = PluginState.FAILED
                 else:
                     loaded.append(ident)
@@ -1572,11 +1582,11 @@ class PluginManager:
                     self._load(ident, (), immediate=True)
 
                 if self._states[ident] is not PluginState.LOADED:
-                    errors.append(f'{_ref(ident)}: {self._states[ident].value}')
+                    errors[_ref(ident)] = self._states[ident].value
 
         # Raised once the operation has completed, so that the plugins requiring the reloaded plugins are still loaded again.
         if errors:
-            raise PluginException(f'Failed to reload plugins: {"; ".join(errors)}')
+            raise PluginReloadError(errors)
 
     def reload_plugin(self: Self, modname: str, plugin_id: str, config: _ConfigValues | _Keep = KEEP) -> None:
         '''Reload one plugin, as `reload_plugins({(modname, plugin_id): config})` does.'''
@@ -1859,6 +1869,7 @@ __all__: Final = (
     'PluginManager',
     'PluginModuleInfo',
     'PluginRef',
+    'PluginReloadError',
     'PluginState',
     'PluginUnavailable',
     'TrackedRegistry',

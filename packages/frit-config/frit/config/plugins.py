@@ -10,7 +10,7 @@ lazy from importlib import import_module
 
 from frit.core.types.cache import KeyedLock
 lazy from frit.core.dat.plugin import DatabasePlugin
-lazy from frit.core.plugin import PLUGIN_MANAGER, PluginException, PluginManager, PluginState, discover_plugin_modules
+lazy from frit.core.plugin import PLUGIN_MANAGER, PluginException, PluginManager, PluginReloadError, PluginState, discover_plugin_modules
 
 lazy from .loader import ConfigError
 
@@ -197,6 +197,13 @@ def reload_plugin_modules(old: Config, new: Config, manager: PluginManager | Non
         if changes:
             try:
                 manager.reload_plugins(changes)
+            except PluginReloadError as e:
+                fatal = {ref: reason for ref, reason in e.failures.items() if ref.module in required}
+                for ref, reason in e.failures.items():
+                    if ref.module not in required:
+                        _LOGGER.warning(f'Failed to reload advertised plugin {ref}: {reason}')
+                if fatal:
+                    raise ConfigError(str(PluginReloadError(fatal))) from e
             except PluginException as e:
                 if any(modname in required for modname, _ in changes):
                     raise ConfigError(str(e)) from e

@@ -446,3 +446,30 @@ def test_concurrent_reload_is_serialized(monkeypatch: pytest.MonkeyPatch, manage
     assert not errors
     assert not overlapped
     assert {i.module for i in manager.modules()} == {_FIRST, _SECOND}
+
+
+@pytest.mark.parametrize('required_fails', (False, True))
+def test_mixed_reload_failure_attribution(
+    required_fails: bool, monkeypatch: pytest.MonkeyPatch, manager: PluginManager, caplog: pytest.LogCaptureFixture,
+) -> None:
+    from frit.core.plugin import PluginReloadError
+
+    _install(monkeypatch, _FIRST, {'database': _Database})
+    manager.add_default_module(_FIRST)
+    monkeypatch.setattr(plugins_module, 'discover_plugin_modules', lambda: (_DISCOVERED,))
+    old = _config({_DISCOVERED: {'configured': {'value': 1}}})
+    new = Config.model_validate({'version': 0, 'cache': {'dat': {'mem-entries': 11}}})
+    load_plugin_modules(old, manager)
+
+    def fail(self: PluginManager, changes: Mapping[tuple[str, str], Any]) -> None:
+        assert set(changes) == {(_FIRST, 'database'), (_DISCOVERED, 'configured')}
+        ref = PluginRef(module=_FIRST, plugin_id='database') if required_fails else PluginRef(module=_DISCOVERED, plugin_id='configured')
+        raise PluginReloadError({ref: 'failed'})
+
+    monkeypatch.setattr(PluginManager, 'reload_plugins', fail)
+    if required_fails:
+        with pytest.raises(ConfigError, match=f'{_FIRST}:database'):
+            reload_plugin_modules(old, new, manager)
+    else:
+        reload_plugin_modules(old, new, manager)
+        assert f'{_DISCOVERED}:configured' in caplog.text
