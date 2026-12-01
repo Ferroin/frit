@@ -93,6 +93,9 @@ class ArcadeRAHash(DeferredHash, name='Arcade set name'):
     '''The filename-based identifier from rcheevos rc_hash_arcade().'''
     __slots__ = ('__value',)
 
+    def __init__(self: Self) -> None:
+        self.__value = ''
+
     def update(self: Self, rom: ROM) -> None:
         name = os.fsencode(rom.path.name)
         stem, dot, extension = name.rpartition(b'.')
@@ -114,6 +117,9 @@ class ArcadeLibretroCRC(DeferredHash, name='CRC32 of canonical TorrentZip'):
        Reuse an archive whose TorrentZip comment matches its central
        directory CRC. Other sets require native compression to rebuild.'''
     __slots__ = ('__value',)
+
+    def __init__(self: Self) -> None:
+        self.__value = ''
 
     def update(self: Self, rom: ROM) -> None:
         assert isinstance(rom, ArcadeROM)

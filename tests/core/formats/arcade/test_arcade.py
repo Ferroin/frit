@@ -298,3 +298,9 @@ def test_archive_part_size(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, reco
         monkeypatch.setattr(Zip, 'member_recorded_size', lambda _self, _member: None)
     assert rom['201-c1.c1'].size == 9
     assert opened == ([] if recorded else ['201-c1.c1'])
+
+
+@pytest.mark.parametrize('name', ('ArcadeRAHash', 'ArcadeLibretroCRC'))
+def test_hash_value_before_update(name: str) -> None:
+    '''A deferred hash MUST have an empty value before update() is called.'''
+    assert getattr(arcade_module, name)().value == ''
