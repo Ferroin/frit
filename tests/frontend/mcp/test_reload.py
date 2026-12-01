@@ -16,9 +16,10 @@ lazy import anyio
 
 lazy from mcp.server.mcpserver.exceptions import ToolError
 
+lazy import frit.frontend.mcp.logging as logging_module
 lazy import frit.frontend.mcp.server as server_module
 
-lazy from frit.config import Config
+lazy from frit.config import Config, ConfigError
 lazy from frit.frontend.mcp.logging import LogManager
 lazy from frit.frontend.mcp.server import (
     MCPServerController,
@@ -34,7 +35,7 @@ lazy from frit.frontend.mcp.tools import ToolState
 
 if TYPE_CHECKING:
     from pathlib import Path
-    from typing import Final
+    from typing import Final, Self
 
 _MINIMAL_NES_ROM: Final = b'NES\x1a\x01\x01\x00\x00' + (b'\x00' * 8) + (b'\xff' * (16384 + 8192))
 
@@ -46,7 +47,7 @@ def _file_handlers(tmp_path: Path) -> list[logging.FileHandler]:
 
 def test_log_manager_keeps_unchanged_and_switches_changed(tmp_path: Path) -> None:
     '''LogManager MUST keep an unchanged log file open, switch on path change, and close on NONE.'''
-    log1 = tmp_path / 'one.log'
+    log1 = tmp_path / 'nested' / 'logs' / 'one.log'
     log2 = tmp_path / 'two.log'
     manager = LogManager()
 
@@ -261,6 +262,87 @@ def test_controller_reload_errors_preserve_state(
         assert anyio.run(controller.reload) is False
     assert controller.config is original_config
     assert 'Failed to reload plugins' in caplog.text
+
+
+def test_reload_logging_failure_preserves_state(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+) -> None:
+    '''A bad log path MUST leave the current log, config, and tools active and allow a successful retry.'''
+    cfg_path = tmp_path / 'config.yaml'
+    old_path = tmp_path / 'old.log'
+    new_path = tmp_path / 'nested' / 'new.log'
+    new_path.parent.touch()
+    cfg_path.write_text(f'version: 0\nlogging:\n  level: INFO\n  file: {old_path}\n')
+    manager = LogManager()
+    controller = create_server_controller(config_file=cfg_path, log_manager=manager)
+    initial_config = controller.config
+    root = logging.getLogger()
+    initial_level = root.level
+
+    reloads: list[Config] = []
+    monkeypatch.setattr(server_module, 'reload_plugin_modules', lambda old, new: reloads.append(new))
+    try:
+        manager.configure(initial_config)
+        old_handler, = _file_handlers(tmp_path)
+        old_stream = old_handler.stream
+        cfg_path.write_text(
+            f'version: 0\nlogging:\n  level: DEBUG\n  file: {new_path}\nmcp:\n  disabled-tools:\n    - rom_info\n'
+        )
+
+        assert anyio.run(controller.reload) is False
+        assert 'Failed to reload logging' in caplog.text
+        assert controller.config is initial_config
+        assert not reloads
+        assert 'rom_info' in {tool.name for tool in controller.server._tool_manager.list_tools()}
+        assert _file_handlers(tmp_path) == [old_handler]
+        assert old_handler.stream is old_stream
+        assert root.level == logging.INFO
+
+        new_path.parent.unlink()
+        assert anyio.run(controller.reload) is True
+        assert reloads == [controller.config]
+        assert 'rom_info' not in {tool.name for tool in controller.server._tool_manager.list_tools()}
+        new_handler, = _file_handlers(tmp_path)
+        assert new_handler.baseFilename == str(new_path)
+        assert new_path.is_file()
+        assert old_stream is not None and old_stream.closed
+    finally:
+        manager.close()
+        root.setLevel(initial_level)
+
+
+def test_plugin_reload_failure_closes_staged_log(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A plugin reload failure MUST close its staged log handler.'''
+    cfg_path = tmp_path / 'config.yaml'
+    cfg_path.write_text('version: 0\n')
+    manager = LogManager()
+    controller = create_server_controller(config_file=cfg_path, log_manager=manager)
+    initial_config = controller.config
+    staged_handlers: list[logging.FileHandler] = []
+
+    class TrackedHandler(logging_module._ManagedFileHandler):
+        __slots__ = ()
+
+        def __init__(self: Self, filename: str) -> None:
+            super().__init__(filename)
+            staged_handlers.append(self)
+
+    def fail_reload(old: Config, new: Config) -> None:
+        raise ConfigError('Plugin reload failed')
+
+    monkeypatch.setattr(logging_module, '_ManagedFileHandler', TrackedHandler)
+    monkeypatch.setattr(server_module, 'reload_plugin_modules', fail_reload)
+    log_path = tmp_path / 'new.log'
+    cfg_path.write_text(f'version: 0\nlogging:\n  level: INFO\n  file: {log_path}\n')
+
+    try:
+        assert anyio.run(controller.reload) is False
+        assert controller.config is initial_config
+        staged, = staged_handlers
+        assert staged.stream is None
+        assert not _file_handlers(tmp_path)
+    finally:
+        manager.close()
 
 
 def test_watch_targets_missing_dir_and_symlink(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

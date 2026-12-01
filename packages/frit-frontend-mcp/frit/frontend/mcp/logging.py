@@ -5,14 +5,16 @@
 
 import logging
 
+from contextlib import contextmanager
 from typing import TYPE_CHECKING
 lazy import os
 lazy import sys
 
+lazy from pathlib import Path
 lazy from threading import Lock
 
 if TYPE_CHECKING:
-    from pathlib import Path
+    from collections.abc import Callable, Iterator
     from typing import Final, Self, TextIO
 
     from frit.config import Config
@@ -90,48 +92,65 @@ class LogManager:
 
     def configure(self: Self, config: Config) -> None:
         '''Apply logging settings from `config`, honoring CLI overrides and keeping unchanged log files open.'''
+        with self.prepare(config) as apply:
+            apply()
+
+    @contextmanager
+    def prepare(self: Self, config: Config) -> Iterator[Callable[[], None]]:
+        '''Open a replacement file before changing the active settings.
+
+           Call the returned function once to apply the settings. An unused
+           replacement handler is closed when this context exits.'''
         level = self.__cli_level if self.__cli_level is not None else config.logging.level
         log_file = self.__cli_file if self.__cli_file is not None else config.logging.file
         normalized_level = level.upper()
         root = logging.getLogger()
 
+        target = os.path.abspath(log_file) if log_file is not None and normalized_level != 'NONE' else None
+
         with self.__lock:
-            if normalized_level == 'NONE':
-                self._close_file_handler(root)
-                self._close_console_handler(root)
-                return
+            replacement = None
+            if target is not None and (self.__file_handler is None or self.__file_handler.baseFilename != target):
+                Path(target).parent.mkdir(parents=True, exist_ok=True)
+                replacement = _ManagedFileHandler(target)
 
-            formatter = self._get_formatter()
-            console_level = 'ERROR' if log_file is not None else normalized_level
-
-            if self.__console_handler is None:
-                console = logging.StreamHandler(sys.stderr)
-                console.setFormatter(formatter)
-                console.setLevel(console_level)
-                root.addHandler(console)
-                self.__console_handler = console
-            else:
-                self.__console_handler.setLevel(console_level)
-
-            if log_file is None:
-                self._close_file_handler(root)
-            else:
-                target = os.path.abspath(log_file)
-
-                if self.__file_handler is not None and self.__file_handler.baseFilename != target:
+            def apply() -> None:
+                nonlocal replacement
+                if normalized_level == 'NONE':
                     self._close_file_handler(root)
+                    self._close_console_handler(root)
+                    return
 
-                if self.__file_handler is None:
-                    file_handler = _ManagedFileHandler(target)
-                    file_handler.setFormatter(formatter)
-                    file_handler.setLevel(normalized_level)
-                    root.addHandler(file_handler)
-                    self.__file_handler = file_handler
+                formatter = self._get_formatter()
+                console_level = 'ERROR' if target is not None else normalized_level
+                if self.__console_handler is None:
+                    console = logging.StreamHandler(sys.stderr)
+                    console.setFormatter(formatter)
+                    console.setLevel(console_level)
+                    root.addHandler(console)
+                    self.__console_handler = console
                 else:
+                    self.__console_handler.setLevel(console_level)
+
+                if target is None or replacement is not None:
+                    self._close_file_handler(root)
+                if replacement is not None:
+                    replacement.setFormatter(formatter)
+                    replacement.setLevel(normalized_level)
+                    root.addHandler(replacement)
+                    self.__file_handler = replacement
+                    replacement = None
+                elif self.__file_handler is not None:
                     self.__file_handler.setLevel(normalized_level)
 
-            root_level = 'ERROR' if log_file is not None and normalized_level == 'CRITICAL' else normalized_level
-            root.setLevel(root_level)
+                root_level = 'ERROR' if target is not None and normalized_level == 'CRITICAL' else normalized_level
+                root.setLevel(root_level)
+
+            try:
+                yield apply
+            finally:
+                if replacement is not None:
+                    replacement.close()
 
     def reopen(self: Self) -> None:
         '''Flush, close, and reopen the active log file handler, if one is open.'''

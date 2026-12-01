@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any, Literal
 lazy import os
 lazy import signal
 
+lazy from contextlib import ExitStack
 lazy from pathlib import Path
 lazy from weakref import WeakSet
 
@@ -172,7 +173,7 @@ class MCPServerController:
     async def reload(self: Self) -> bool:
         '''Reload configuration and plugins as a single operation.
 
-        Returns True if the reload succeeded, or False if loading configuration or plugins failed.
+        Returns True if the reload succeeded, or False if configuration, logging, or plugins could not be prepared.
         '''
         async with self.__reload_lock:
             _LOGGER.info('Reloading configuration and plugins')
@@ -183,14 +184,26 @@ class MCPServerController:
                 _LOGGER.error(f'Failed to reload configuration: {e}')
                 return False
 
-            def _apply_reload() -> None:
-                with self.__tool_state.write_lock():
+            def _apply_reload() -> bool:
+                with self.__tool_state.write_lock(), ExitStack() as stack:
+                    apply_logging = None
+                    if self.__log_manager is not None:
+                        try:
+                            apply_logging = stack.enter_context(self.__log_manager.prepare(new_config))
+                        except OSError as e:
+                            _LOGGER.error(f'Failed to reload logging: {e}')
+                            return False
+
                     reload_plugin_modules(self.__config, new_config)
                     self.__tool_state.update(new_config)
                     self.__tool_state.start_caching_dats()
+                    if apply_logging is not None:
+                        apply_logging()
+                    return True
 
             try:
-                await anyio.to_thread.run_sync(_apply_reload)
+                if not await anyio.to_thread.run_sync(_apply_reload):
+                    return False
             except ConfigError as e:
                 _LOGGER.error(f'Failed to reload plugins: {e}')
                 return False
@@ -212,9 +225,6 @@ class MCPServerController:
             for name in old_disabled - new_disabled:
                 if (tool_func := self.__tools.get(name)) is not None:
                     self.__server.add_tool(tool_func, name=name, description=tool_func.__doc__)
-
-            if self.__log_manager is not None:
-                self.__log_manager.configure(new_config)
 
             self.__config = new_config
 
@@ -298,7 +308,7 @@ async def _watch_signals(
         async for signum in signal_stream:
             if hasattr(signal, 'SIGHUP') and signum == signal.SIGHUP:
                 if log_manager is not None:
-                    log_manager.reopen()
+                    await anyio.to_thread.run_sync(log_manager.reopen)
             elif hasattr(signal, 'SIGUSR1') and signum == signal.SIGUSR1:
                 await controller.reload()
 
