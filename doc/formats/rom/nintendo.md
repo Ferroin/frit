@@ -840,7 +840,8 @@ Validation inspects only the unencrypted portions of the disc (Wii magic word, p
 setting at `0x4E000`). With a [configured Wii Common Key](../../user/CONFIG.md#wii-common-key), encrypted partitions are
 decrypted on the fly to expose their filesystems (`fsX` parts). Existing ROM objects retain their partition access when
 the configured key changes; reopen the ROM to apply it. Partitions of discs whose header disables encryption, or hashing
-and encryption, are read without the key.
+and encryption, are read without the key. Across Wii disc image formats, the four-character game code is exposed as
+a serial only when it consists of ASCII letters and digits.
 
 ### Nintendo Wii Optical Disk image in NFS format
 

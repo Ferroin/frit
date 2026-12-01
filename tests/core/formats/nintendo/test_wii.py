@@ -352,6 +352,17 @@ def test_wii_registry_and_errors(tmp_path: Path) -> None:
         WiiDisc._load(opened)
 
 
+@pytest.mark.parametrize('game_code, serial', ((b'RSTE', 'RSTE'), (b'RS!E', None), (b'RS\xffE', None)))
+def test_wii_serial(tmp_path: Path, game_code: bytes, serial: str | None) -> None:
+    '''Only ASCII alphanumeric game codes are serials.'''
+    iso_bytes, _, _ = _build_wii_iso()
+    path = tmp_path / 'game.iso'
+    path.write_bytes(game_code + iso_bytes[4:])
+    rom = WiiISO(path)
+    assert rom.serial == serial
+    assert rom.game_id == game_code.decode('ascii', errors='replace') + '01'
+
+
 def test_wii_extra_coverage(tmp_path: Path, wii_manager: PluginManager) -> None:
     import io
 

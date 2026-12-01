@@ -527,9 +527,10 @@ class WiiDisc(
         return cast(str, self.__disc.header['game_code']) + cast(str, self.__disc.header['maker_code'])
 
     @property
-    def serial(self: Self) -> str:
-        '''The four-character game code from the disc header.'''
-        return cast(str, self.__disc.header['game_code'])
+    def serial(self: Self) -> str | None:
+        '''The four-character game code if it consists of ASCII letters and digits.'''
+        code = cast(str, self.__disc.header['game_code'])
+        return code if code.isascii() and code.isalnum() else None
 
     @property
     def region(self: Self) -> WiiRegion:
