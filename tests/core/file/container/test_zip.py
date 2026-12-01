@@ -282,7 +282,12 @@ def test_split_zip(tmp_path: Path, zip64: bool) -> None:
     first.write_bytes(b'PK\x07\x08' + data[:boundary])
     path.write_bytes(data[boundary:directory] + first_cd + tail)
 
+    from frit.core.util import track_path_dependencies
+
     node = get_node(path)
+    with track_path_dependencies() as dependencies:
+        assert get_node(path) is node
+    assert first in {volume for volume, _ in dependencies}
     assert isinstance(node, Zip)
     assert node.members == ('first.bin', 'second.bin')
     for name, expected in (('first.bin', payload), ('second.bin', b'second')):
@@ -291,6 +296,7 @@ def test_split_zip(tmp_path: Path, zip64: bool) -> None:
             assert source.read() == expected[2:]
         assert node.member_hashes(name)['crc32'].valid
     first.unlink()
+    assert get_node(path) is not node
     assert not Zip.check_structure(path)
     with pytest.raises(BadZipFile, match='Missing ZIP volume'):
         Zip(path)

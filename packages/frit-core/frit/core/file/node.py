@@ -27,7 +27,15 @@ from ..types.cache import Cache, KeyedLock
 from ..types.format import FormatBase, FormatMatch, _FormatMeta
 from ..types.info import InfoDict, ObjectInfo
 lazy from ..registry import CONTAINER_REGISTRY
-lazy from ..util import PathFingerprint, copy_file_data, path_fingerprint, record_path_dependency
+lazy from ..util import (
+    PathDependency,
+    PathFingerprint,
+    copy_file_data,
+    path_dependencies_unchanged,
+    path_fingerprint,
+    record_path_dependency,
+    track_path_dependencies,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Generator, Iterable, Iterator, Mapping, Sequence
@@ -38,7 +46,7 @@ if TYPE_CHECKING:
 
 _LOGGER: Final = logging.getLogger(__name__)
 
-_NODE_CACHE: Final[Cache[tuple[Path, frozenset[str]], tuple[Node, PathFingerprint]]] = Cache(maxsize=4096)
+_NODE_CACHE: Final[Cache[tuple[Path, frozenset[str]], tuple[Node, PathFingerprint, frozenset[PathDependency]]]] = Cache(maxsize=4096)
 _NODE_CACHE_KEYS: Final[KeyedLock[Path]] = KeyedLock()
 
 
@@ -1236,53 +1244,59 @@ def get_node(path: Path, node_type: type[N] | None = None, *, skip_container_for
        a cached Node is reused only while the on-disk state it was
        created from appears unchanged, as described for
        frit.core.util.path_fingerprint(). The path is recorded with that
-       fingerprint for frit.core.util.track_path_dependencies().'''
+       fingerprint for frit.core.util.track_path_dependencies(), along with
+       any dependencies observed while identifying or opening the node.'''
     skip = frozenset(skip_container_formats)
     key = (path, skip)
 
     with _node_lock(path):
         fingerprint = path_fingerprint(path)
         record_path_dependency(path, fingerprint)
-        cached = _NODE_CACHE.get(key, None)
-        ret = cached[0] if cached is not None and cached[1] == fingerprint else None
+        cached = _NODE_CACHE.get(key)
+        if cached is not None:
+            node, original, prior_dependencies = cached
+            if original == fingerprint and path_dependencies_unchanged(prior_dependencies):
+                if node_type is not None and not isinstance(node, node_type):
+                    raise ValueError(f'Invalid node type for path {path}')
+                for dependency, observed in prior_dependencies:
+                    record_path_dependency(dependency, observed)
+                return node
 
-        if ret is not None:
-            if node_type is not None and not isinstance(ret, node_type):
-                raise ValueError(f'Invalid node type for path {path}')
-        elif node_type is not None:
-            ret = node_type(path, skip_container_formats=skip)
-        elif path.is_dir():
-            ret = Directory(path, skip_container_formats=skip)
-        elif path.is_file():
-            fmts = CONTAINER_REGISTRY.detect_format(path, skip_formats=skip)
+        ret: Node | None = None
+        with track_path_dependencies() as dependencies:
+            if node_type is not None:
+                ret = node_type(path, skip_container_formats=skip)
+            elif path.is_dir():
+                ret = Directory(path, skip_container_formats=skip)
+            elif path.is_file():
+                fmts = CONTAINER_REGISTRY.detect_format(path, skip_formats=skip)
 
-            if fmts:
-                fmt, match = min(fmts, key=lambda result: result[0].META.id)
+                if fmts:
+                    fmt, match = min(fmts, key=lambda result: result[0].META.id)
 
-                if match >= FormatMatch.PARTIAL_STRUCTURE_MATCH:
-                    ret = fmt(path, skip_container_formats=skip)
+                    if match >= FormatMatch.PARTIAL_STRUCTURE_MATCH:
+                        ret = fmt(path, skip_container_formats=skip)
+
+                if ret is None:
+                    ret = File(path, skip_container_formats=skip)
+            elif not path.exists():
+                archive = ArchiveMemberBase._get_archive(path, skip)
+
+                if archive is not None:
+                    members = archive.members
+                    member_path = ArchiveMemberBase._member_path(path, archive)
+
+                    if member_path in members:
+                        ret = ArchiveMemberFile(path, skip_container_formats=skip)
+                    elif any(Path(member_path) == Path(x) or Path(member_path) in Path(x).parents for x in members):
+                        ret = ArchiveMemberDirectory(path, skip_container_formats=skip)
+                    else:
+                        raise ValueError('Path does not exist within archive.')
 
             if ret is None:
-                ret = File(path, skip_container_formats=skip)
-        elif not path.exists():
-            archive = ArchiveMemberBase._get_archive(path, skip)
+                ret = Node(path, skip_container_formats=skip)
 
-            if archive is not None:
-                members = archive.members
-                member_path = ArchiveMemberBase._member_path(path, archive)
-
-                if member_path in members:
-                    ret = ArchiveMemberFile(path, skip_container_formats=skip)
-                elif any(Path(member_path) == Path(x) or Path(member_path) in Path(x).parents for x in members):
-                    ret = ArchiveMemberDirectory(path, skip_container_formats=skip)
-                else:
-                    raise ValueError('Path does not exist within archive.')
-
-        if ret is None:
-            ret = Node(path, skip_container_formats=skip)
-
-        _NODE_CACHE[key] = (ret, fingerprint)
-
+        _NODE_CACHE[key] = (ret, fingerprint, frozenset(item for item in dependencies if item[0] != path))
         return ret
 
 

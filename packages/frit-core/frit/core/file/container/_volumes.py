@@ -8,6 +8,8 @@ from typing import TYPE_CHECKING, Self
 lazy from bisect import bisect_right
 lazy from itertools import accumulate, count
 
+lazy from ...util import record_path_dependency
+
 if TYPE_CHECKING:
     from pathlib import Path
     from typing import BinaryIO
@@ -19,6 +21,7 @@ def numbered_paths(first: Path) -> tuple[Path, ...]:
     stem = first.name.removesuffix('.001')
     for number in count(2):
         path = first.with_name(f'{stem}.{number:03d}')
+        record_path_dependency(path)
         if not path.is_file():
             break
         paths.append(path)
@@ -36,6 +39,8 @@ class VolumeFile(BufferedIOBase):
 
     def __init__(self: Self, paths: tuple[Path, ...]) -> None:
         self._paths = paths
+        for path in paths:
+            record_path_dependency(path)
         self._ends = tuple(accumulate(path.stat().st_size for path in paths))
         self._offset = 0
         self._file: BinaryIO | None = None

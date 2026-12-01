@@ -13,6 +13,7 @@ from ._sfx import SFXArchive
 from ...types.format import PRIORITY_DIRECTORY
 lazy from ._seven_zip import _Part
 lazy from ._sfx import OffsetFile, archive_offset, find_archive
+lazy from ...util import record_path_dependency
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -60,8 +61,10 @@ def _volumes(first: Path) -> Iterator[Path]:
         extensions = (f'.a{n % 100:02d}' for n in range(2 if extension == '.a01' else 1, 100 if extension == '.a00' else 101))
     for ext in extensions:
         path = first.with_suffix(ext)
+        record_path_dependency(path)
         if not path.is_file():
             path = first.with_suffix(ext.upper())
+            record_path_dependency(path)
         yield path
     raise OSError('Too many ARJ volumes')
 

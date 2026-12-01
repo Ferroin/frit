@@ -9,6 +9,7 @@ lazy import struct
 lazy from zipfile import BadZipFile
 
 lazy from ._volumes import VolumeFile, numbered_paths
+lazy from ...util import record_path_dependency
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -64,8 +65,11 @@ def open_volumes(path: Path) -> VolumeFile | None:
     for number in range(1, disk + 1):
         name = f'{stem}.z{number:02d}'
         volume = path.with_name(name)
+        record_path_dependency(volume)
         if not volume.is_file():
+            record_path_dependency(path.parent)
             volume = names.get(name.lower(), volume)
+            record_path_dependency(volume)
         if not volume.is_file():
             raise BadZipFile(f'Missing ZIP volume {name}')
         paths.append(volume)
