@@ -27,7 +27,7 @@ if TYPE_CHECKING:
 DATA: Final = b'frit test data'
 
 
-@dataclass
+@dataclass(slots=True, kw_only=True)
 class FakeROM:
     '''Stand-in for a ROM providing only what MatchSubject uses.'''
     views: tuple[ROMView, ...] = ()
@@ -164,6 +164,8 @@ def test_rom_matcher_match() -> None:
     calls = []
 
     class Matcher(ROMMatcher):
+        __slots__ = ()
+
         def match_subject(self: Self, subject: MatchSubject, /, *, minimum: MatchKind = MatchKind.IDENTIFIER) -> tuple[()]:
             calls.append((subject.rom, minimum))
             return ()
@@ -243,6 +245,8 @@ def test_match_subject_identifier_concurrent() -> None:
     calls = 0
 
     class CountingHashes(dict[str, str]):
+        __slots__ = ()
+
         def __getitem__(self: Self, key: str) -> str:
             nonlocal calls
             calls += 1

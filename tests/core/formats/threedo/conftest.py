@@ -13,7 +13,7 @@
    `AUDIO_SECTORS` sectors of the byte 0x5a, is the source of tests/data/3do-synthetic.chd (see tests/data/3do.md).
 '''
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Final, Protocol, Self
 
 import pytest
@@ -35,7 +35,7 @@ LAST_IN_BLOCK: Final = 0x4000_0000
 LAST_IN_DIRECTORY: Final = 0x8000_0000
 
 
-@dataclass(kw_only=True, frozen=True)
+@dataclass(slots=True, kw_only=True, frozen=True)
 class Entry:
     '''A directory entry. Files are stored in consecutive blocks after the directory unless `location` is given.'''
     name: bytes
@@ -47,7 +47,7 @@ class Entry:
     size: int | None = None
 
 
-@dataclass(kw_only=True, frozen=True)
+@dataclass(slots=True, kw_only=True, frozen=True)
 class Disc:
     '''A synthetic disc. `blocks` lists the entries of each block of the root directory, which are stored in
        consecutive blocks starting at block `ROOT_BLOCK`. `next_blocks` overrides the next block field of each
@@ -118,7 +118,7 @@ def user_data(disc: Disc = Disc()) -> list[bytes]:
 
         for number, (entry, location) in enumerate(zip(block, block_locations, strict=True)):
             last = LAST_IN_BLOCK | (LAST_IN_DIRECTORY if index == count - 1 else 0) if number == len(block) - 1 else 0
-            entries += _entry(Entry(**{**entry.__dict__, 'flags': entry.flags | last}), location)
+            entries += _entry(replace(entry, flags=entry.flags | last), location)
 
         default_next = index + 1 if index < count - 1 else -1
         next_value = default_next if disc.next_blocks is None else disc.next_blocks[index]

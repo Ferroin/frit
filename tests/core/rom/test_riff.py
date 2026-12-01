@@ -109,6 +109,8 @@ def test_short_stream_chunk_header() -> None:
     '''A stream that ends while a chunk header is read MUST be reported as a truncated chunk header.'''
 
     class Short(BytesIO):
+        __slots__ = ()
+
         def read(self: Short, size: int | None = -1, /) -> bytes:
             return super().read(size)[:4] if self.tell() >= 0xc else super().read(size)
 

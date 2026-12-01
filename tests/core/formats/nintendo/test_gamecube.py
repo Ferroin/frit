@@ -22,6 +22,7 @@ lazy from zipfile import ZipFile
 
 import pytest
 
+from tests.dolphin_images import APPLOADER_BODY, APPLOADER_TRAILER, DOL_OFFSET, IMAGE_SIZE, SEGMENTS
 lazy from frit.core.file import open_file
 lazy from frit.core.formats.nintendo import NINTENDO_GAMECUBE, GameCubeCISO, GameCubeGCZ, GameCubeISO, GameCubeRVZ, GameCubeWIA
 lazy from frit.core.formats.nintendo.gamecube import (
@@ -39,55 +40,13 @@ lazy from frit.core.rom.optical.base import OpticalMedia
 lazy from frit.core.rom.optical.gcwii import GAMECUBE_DISC_SIZE
 lazy from frit.core.rom.optical.rvz import RVZCompression, RVZDiscType
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
-lazy from tests.dolphin_images import build_ciso, build_gcz, build_wia
+lazy from tests.dolphin_images import build_ciso, build_gamecube_image as build_image, build_gcz, build_wia
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
-    from typing import Final
 
     from frit.core.rom.base import ROM
-
-IMAGE_SIZE: Final = 0x1_0000
-DOL_OFFSET: Final = 0x8000
-APPLOADER_BODY: Final = 0x100
-APPLOADER_TRAILER: Final = 0x40
-# Text segment 0 and data segment 0, as offsets from the start of the disc, where rcheevos reads them.
-SEGMENTS: Final = ((0x9000, 0x300), (0xa000, 0x120))
-
-
-def build_image(
-    *,
-    game_code: bytes = b'GTSE',
-    region_code: int = 1,
-    name: bytes = b'Test Game',
-    apploader_body: int = APPLOADER_BODY,
-    segments: tuple[tuple[int, int], ...] = SEGMENTS,
-    size: int = IMAGE_SIZE,
-) -> bytes:
-    '''Build a synthetic GameCube disc image whose bytes outside the structures are a counting pattern.'''
-    data = bytearray(bytes(range(256)) * (size // 256))
-    # Disc header: game code, maker code, disc number, version, audio streaming, stream buffer size.
-    data[0:0xa] = game_code + b'01' + bytes((1, 2, 1, 0xa))
-    data[0xa:0x1c] = bytes(0x12)
-    data[0x1c:0x20] = b'\xc2\x33\x9f\x3d'
-    data[0x20:0x400] = name.ljust(0x3e0, b'\0')
-    # Debug monitor offset and load address, reserved, DOL offset, FST offset, FST size, maximum FST size.
-    data[0x400:0x430] = struct.pack('>LL24xLLLL', 0x1234, 0x8040_0000, DOL_OFFSET, 0xc000, 0x40, 0x80)
-    data[0x458:0x45c] = region_code.to_bytes(4, 'big')
-    # Apploader header: date, padding, entry point, size, trailer size, padding.
-    data[0x2440:0x2460] = struct.pack('>10s6xLLL4x', b'2003/01/01', 0x8120_0000, apploader_body, APPLOADER_TRAILER)
-    offsets = [0] * 18
-    sizes = [0] * 18
-    offsets[0], sizes[0] = segments[0]
-    offsets[7], sizes[7] = segments[1]
-    # DOL header: file offsets, load addresses, and sizes of the 7 text and 11 data segments.
-    data[DOL_OFFSET:DOL_OFFSET + 0xd8] = struct.pack('>54L', *offsets, *([0x8000_3100] * 18), *sizes)
-    # Root and nested directory entries end at the exclusive subtree index.
-    fst = struct.pack('>9I', 0x01000000, 0, 3, 0x01000000, 0, 3, 5, 0xe001, 3) + b'data\0file.bin\0'
-    data[0xc000:0xc040] = fst.ljust(0x40, b'\0')
-    return bytes(data)
-
 
 def expected_ra_hash(data: bytes) -> str:
     '''The RetroAchievements hash of a synthetic image, from the header, apploader, and DOL segments as built.'''

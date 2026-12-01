@@ -35,6 +35,8 @@ if TYPE_CHECKING:
 
 
 class _Packer(Protocol):
+    __slots__ = ()
+
     def packb(self: Self, value: object, /) -> bytes: ...
 
 

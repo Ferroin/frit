@@ -14,19 +14,27 @@ from frit.core.formats.nintendo._wii_plugin import WiiPluginConfig
 from frit.core.formats.nintendo.gamecube import GameCubeCISO, GameCubeGCZ, GameCubeISO, GameCubeRVZ, GameCubeWIA
 from frit.core.formats.nintendo.wii import WiiCISO, WiiGCZ, WiiISO, WiiNFS, WiiRVZ, WiiWBFS, WiiWIA
 from frit.core.rom.optical.rvz import RVZ_DEFAULT_CHUNK_SIZE, RVZ_DEFAULT_COMPRESSION, RVZCompression, RVZDiscType, RVZFile
-from tests.core.formats.nintendo.test_gamecube import build_image as build_gc_image
-from tests.core.formats.nintendo.test_wii import (
+from tests.dolphin_images import (
     DUMMY_COMMON_KEY,
     DUMMY_COMMON_KEY_HEX,
     DUMMY_TITLE_ID,
     DUMMY_TITLE_KEY,
     PART_DATA_REL_OFF,
     PART_OFFSET,
-    _aes_encrypt,
-    _build_decrypted_partition_sectors,
+    WBFS_SECTOR,
+    build_ciso,
+    build_gcz,
+    build_wbfs,
+    build_wia,
+    nfs_block,
+    nfs_header,
 )
-from tests.dolphin_images import WBFS_SECTOR, build_ciso, build_gcz, build_wbfs, build_wia, nfs_block, nfs_header
 from tests.helpers import private_rom_plugin
+lazy from tests.dolphin_images import (
+    aes_cbc_encrypt as _aes_encrypt,
+    build_decrypted_wii_partition_sectors as _build_decrypted_partition_sectors,
+    build_gamecube_image as build_gc_image,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path

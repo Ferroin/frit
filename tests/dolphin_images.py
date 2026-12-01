@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Writers for synthetic GCZ, CISO, WBFS, NFS, and WIA GameCube and Wii disc images, shared between test modules.
+'''Shared builders for synthetic GameCube and Wii disc images and decrypted Wii partition sectors.
 
    The images are built as described by Dolphin's readers for these formats (Source/Core/DiscIO/CompressedBlob.h and
    CompressedBlob.cpp for GCZ, CISOBlob.h and CISOBlob.cpp for CISO, WbfsBlob.h and WbfsBlob.cpp for WBFS, and NFSBlob.h
@@ -19,6 +19,8 @@ lazy import zlib
 lazy from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
 from frit.core.rom.optical.rvz import RVZCompression, RVZDiscType
+lazy from frit.core.formats.nintendo.wii import WII_MAGIC
+lazy from frit.core.rom.optical.rvz import WII_SECTOR_DATA_SIZE
 
 if TYPE_CHECKING:
     from typing import Final
@@ -255,3 +257,107 @@ def nfs_header(ranges: list[tuple[int, int]], *, count: int | None = None, magic
 def nfs_block(key: bytes, index: int, data: bytes) -> bytes:
     '''Encrypt block `index` of an NFS image with its key, using the big endian index of the block as its IV.'''
     return aes_cbc_encrypt(key, bytes(8) + index.to_bytes(8, 'big'), data)
+
+
+# Purely synthetic dummy key for unit tests only.
+DUMMY_COMMON_KEY_HEX: Final = '00112233445566778899AABBCCDDEEFF'  # pragma: allowlist secret
+DUMMY_COMMON_KEY: Final = bytes.fromhex(DUMMY_COMMON_KEY_HEX)
+DUMMY_TITLE_KEY: Final = bytes.fromhex('FFEEDDCCBBAA99887766554433221100')
+DUMMY_TITLE_ID: Final = b'RSTE01\x00\x00'
+
+PART_OFFSET: Final = 0x50000
+PART_DATA_REL_OFF: Final = 0x10000  # relative to PART_OFFSET -> 0x60000
+
+
+IMAGE_SIZE: Final = 0x1_0000
+DOL_OFFSET: Final = 0x8000
+APPLOADER_BODY: Final = 0x100
+APPLOADER_TRAILER: Final = 0x40
+# Text segment 0 and data segment 0, as offsets from the start of the disc, where rcheevos reads them.
+SEGMENTS: Final = ((0x9000, 0x300), (0xa000, 0x120))
+
+
+def build_gamecube_image(
+    *,
+    game_code: bytes = b'GTSE',
+    region_code: int = 1,
+    name: bytes = b'Test Game',
+    apploader_body: int = APPLOADER_BODY,
+    segments: tuple[tuple[int, int], ...] = SEGMENTS,
+    size: int = IMAGE_SIZE,
+) -> bytes:
+    '''Build a synthetic GameCube disc image whose bytes outside the structures are a counting pattern.'''
+    data = bytearray(bytes(range(256)) * (size // 256))
+    # Disc header: game code, maker code, disc number, version, audio streaming, stream buffer size.
+    data[0:0xa] = game_code + b'01' + bytes((1, 2, 1, 0xa))
+    data[0xa:0x1c] = bytes(0x12)
+    data[0x1c:0x20] = b'\xc2\x33\x9f\x3d'
+    data[0x20:0x400] = name.ljust(0x3e0, b'\0')
+    # Debug monitor offset and load address, reserved, DOL offset, FST offset, FST size, maximum FST size.
+    data[0x400:0x430] = struct.pack('>LL24xLLLL', 0x1234, 0x8040_0000, DOL_OFFSET, 0xc000, 0x40, 0x80)
+    data[0x458:0x45c] = region_code.to_bytes(4, 'big')
+    # Apploader header: date, padding, entry point, size, trailer size, padding.
+    data[0x2440:0x2460] = struct.pack('>10s6xLLL4x', b'2003/01/01', 0x8120_0000, apploader_body, APPLOADER_TRAILER)
+    offsets = [0] * 18
+    sizes = [0] * 18
+    offsets[0], sizes[0] = segments[0]
+    offsets[7], sizes[7] = segments[1]
+    # DOL header: file offsets, load addresses, and sizes of the 7 text and 11 data segments.
+    data[DOL_OFFSET:DOL_OFFSET + 0xd8] = struct.pack('>54L', *offsets, *([0x8000_3100] * 18), *sizes)
+    # Root and nested directory entries end at the exclusive subtree index.
+    fst = struct.pack('>9I', 0x01000000, 0, 3, 0x01000000, 0, 3, 5, 0xe001, 3) + b'data\0file.bin\0'
+    data[0xc000:0xc040] = fst.ljust(0x40, b'\0')
+    return bytes(data)
+
+
+def build_decrypted_wii_partition_sectors() -> tuple[bytes, bytes]:
+    '''Build 2 decrypted 0x7C00-byte Wii partition sectors containing boot, apploader, DOL, FST, and a file.'''
+    buf = bytearray(2 * WII_SECTOR_DATA_SIZE)
+    # Boot header
+    buf[0:6] = b'RSTE01'
+    buf[0x18:0x1C] = WII_MAGIC
+    buf[0x20:0x29] = b'Test Wii\x00'
+
+    # Boot info at 0x400: dol_off4, fst_off4, fst_size4
+    dol_off = 0x3000
+    fst_off = 0x4000
+    file_off = 0x8000  # in sector 1!
+
+    file_content = b'Hello Wii Filesystem!'
+
+    # Build FST: root(0), dir "sys"(1), file "boot.txt"(2)
+    str_table = b'sys\x00boot.txt\x00'
+    fst_entries = (
+        struct.pack('>III', 0x01000000, 0, 3)
+        + struct.pack('>III', 0x01000000 | 0, 0, 3)
+        + struct.pack('>III', 0x00000000 | 4, file_off >> 2, len(file_content))
+    )
+    fst_bytes = fst_entries + str_table
+
+    buf[0x400:0x430] = struct.pack('>LL24xLLLL', 0, 0, dol_off >> 2, fst_off >> 2, len(fst_bytes) >> 2, 0x100)
+    # The FST size is stored divided by 4, so the FST is padded to a multiple of 4 bytes.
+    while len(fst_bytes) % 4:
+        fst_bytes += b'\x00'
+    buf[0x400:0x430] = struct.pack('>LL24xLLLL', 0, 0, dol_off >> 2, fst_off >> 2, len(fst_bytes) >> 2, 0x100)
+    buf[fst_off:fst_off + len(fst_bytes)] = fst_bytes
+
+    # Apploader at 0x2440
+    app_body = 0x40
+    app_trailer = 0x20
+    buf[0x2440:0x2460] = struct.pack('>10s6xLLL4x', b'2007/01/01', 0x81200000, app_body, app_trailer)
+    buf[0x2460:0x2460 + app_body + app_trailer] = b'\xAA' * (app_body + app_trailer)
+
+    # DOL at 0x3000: text0 at 0x3400 size 0x100
+    offsets = [0] * 18
+    sizes = [0] * 18
+    offsets[0] = 0x3400
+    sizes[0] = 0x100
+    buf[dol_off:dol_off + 0xD8] = struct.pack('>54L', *offsets, *([0x80003100] * 18), *sizes)
+    buf[0x3400:0x3500] = b'\x55' * 0x100
+
+    # The file is in sector 1, which starts at 0x7C00.
+    buf[file_off:file_off + len(file_content)] = file_content
+
+    sec0 = bytes(buf[:WII_SECTOR_DATA_SIZE])
+    sec1 = bytes(buf[WII_SECTOR_DATA_SIZE:2 * WII_SECTOR_DATA_SIZE])
+    return sec0, sec1

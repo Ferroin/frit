@@ -502,6 +502,8 @@ def test_get_executor(monkeypatch: pytest.MonkeyPatch) -> None:
     shutdowns: list[tuple[bool, bool]] = []
 
     class _Pool(ProcessPoolExecutor):
+        __slots__ = ()
+
         def __init__(self: Self, **kwargs: Any) -> None:
             created.append(kwargs)
             super().__init__(**kwargs)

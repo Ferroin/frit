@@ -46,7 +46,7 @@ WARNING_DATA: Final = b'THIS DISC IS FOR USE ONLY ON A DREAMCAST\n'
 BOOT_DATA: Final = bytes(range(256)) * 12
 
 
-@dataclass(kw_only=True, frozen=True)
+@dataclass(slots=True, kw_only=True, frozen=True)
 class BootSector:
     '''The fields of a boot sector, with the values described in appendices 2 and 3.'''
     identifier: bytes = b'SEGADISCSYSTEM  '
@@ -93,7 +93,7 @@ def boot_sector(fields: BootSector = BootSector()) -> bytes:
     return bytes(data)
 
 
-@dataclass(kw_only=True, frozen=True)
+@dataclass(slots=True, kw_only=True, frozen=True)
 class SaturnSystemID:
     '''The fields of a Saturn system ID, with the values described for table 4.2.'''
     hardware_identifier: bytes = b'SEGA SEGASATURN '
@@ -201,7 +201,7 @@ def build_track(
     return b''.join(raw_sector(lba, data) for lba, data in enumerate(sectors))
 
 
-@dataclass(kw_only=True, frozen=True)
+@dataclass(slots=True, kw_only=True, frozen=True)
 class DreamcastSystemID:
     '''The fields of a Dreamcast system ID, with the values described for IP0000.BIN.
 
@@ -281,7 +281,7 @@ def volume_sectors(
     return [bytes(pvd), b'\xffCD001\x01'.ljust(BLOCK, b'\0'), directory.ljust(BLOCK, b'\0')]
 
 
-@dataclass(kw_only=True, frozen=True)
+@dataclass(slots=True, kw_only=True, frozen=True)
 class GDTrack:
     '''A track of a GD-ROM: its CUE mode, the logical block address of its data, its data, and the number of pregap sectors before it.'''
     mode: str

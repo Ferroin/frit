@@ -164,6 +164,8 @@ def test_generate_progress_furthest(monkeypatch: pytest.MonkeyPatch) -> None:
     updates: list[int] = []
 
     class _Display:
+        __slots__ = ()
+
         def __enter__(self: _Display) -> _Display:
             return self
 

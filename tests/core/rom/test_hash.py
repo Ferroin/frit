@@ -115,6 +115,8 @@ def test_update_hashes_overlaps_decoded_rom_file(hash_threads: None) -> None:
     first = b'a' * (1024 * 1024)
 
     class DecodedStream(BytesIO):
+        __slots__ = ()
+
         _overlap_hashing = True
 
         def read(self: Self, size: int | None = -1) -> bytes:
@@ -142,6 +144,8 @@ def test_update_hashes_overlaps_decoded_rom_file(hash_threads: None) -> None:
 
 def test_overlapped_hash_failure_restores_stream_position(hash_threads: None) -> None:
     class DecodedStream(BytesIO):
+        __slots__ = ()
+
         _overlap_hashing = True
 
     class FailingHash(_RecordingHash, name='failing overlap'):

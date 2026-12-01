@@ -30,6 +30,8 @@ if TYPE_CHECKING:
 
 
 class _Packer(Protocol):
+    __slots__ = ()
+
     def packb(self: Self, value: object, /) -> bytes: ...
 
 
@@ -800,6 +802,8 @@ def test_databases_progress_display(monkeypatch: pytest.MonkeyPatch, terminal: b
     from frit.frontend.cli._progress import GroupedProgress
 
     class _Stream(io.StringIO):
+        __slots__ = ()
+
         def isatty(self: Self) -> bool:
             return terminal
 

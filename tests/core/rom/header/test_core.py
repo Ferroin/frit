@@ -314,6 +314,8 @@ def test_flat_header_concurrent_getitem() -> None:
 class _ForwardOnly(BytesIO):
     '''A stream that records the offsets it is read from.'''
 
+    __slots__ = ('reads',)
+
     def __init__(self: Self, data: bytes) -> None:
         super().__init__(data)
         self.reads: list[int] = []

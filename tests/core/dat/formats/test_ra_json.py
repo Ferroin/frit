@@ -295,6 +295,8 @@ def test_match_without_hash(tmp_path: Path) -> None:
         match_unreproducible: frozenset[str] = frozenset()
 
         class META:
+            __slots__ = ()
+
             id = 'synthetic'
             platform = 'Sega Master System / Mark III'
 

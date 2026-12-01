@@ -104,6 +104,8 @@ def test_get_dat_autodetect_multiple(dat_file: Path, monkeypatch: pytest.MonkeyP
 def test_get_dat_autodetect_bad_dat(dat_file: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''get_dat MUST exit with BAD_DAT when loading the autodetected format fails.'''
     class _BrokenDAT:
+        __slots__ = ()
+
         META = LogiqxDAT.META
 
         def __init__(self: Self, *a: object, **kw: object) -> None:

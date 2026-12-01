@@ -142,6 +142,8 @@ def http_server(monkeypatch: pytest.MonkeyPatch) -> Iterator[HTTPServerStub]:
     stub: HTTPServerStub | None = None
 
     class Handler(BaseHTTPRequestHandler):
+        __slots__ = ()
+
         protocol_version = 'HTTP/1.1'
 
         def do_GET(self: Self) -> None:  # noqa: N802

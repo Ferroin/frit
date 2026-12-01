@@ -58,7 +58,7 @@ def exe(body: bytes = b'\x01' * BLOCK, *, size: int | None = None, marker: bytes
     return bytes(header) + body
 
 
-@dataclass(kw_only=True)
+@dataclass(slots=True, kw_only=True)
 class Disc:
     '''Description of a synthetic disc.
 

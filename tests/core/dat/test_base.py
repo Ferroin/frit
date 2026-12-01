@@ -341,6 +341,8 @@ def test_match_identifiers(test_format: type[FileDatabase], get_test_data: Calla
 class _FakeROM:
     '''Stand-in for a ROM with a serial number and no usable identifiers.'''
 
+    __slots__ = ('hashes', 'match_unreproducible', 'match_views', 'path', 'serial')
+
     def __init__(self: Self, path: Path, views: tuple[ROMView, ...] = (), unreproducible: frozenset[str] = frozenset()) -> None:
         self.path = path
         self.serial = 'SLUS-00001'

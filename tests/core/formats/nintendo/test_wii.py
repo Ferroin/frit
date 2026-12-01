@@ -15,8 +15,7 @@ lazy from io import BytesIO
 
 import pytest
 
-lazy from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
-
+from tests.dolphin_images import DUMMY_COMMON_KEY, DUMMY_COMMON_KEY_HEX, DUMMY_TITLE_ID, DUMMY_TITLE_KEY, PART_DATA_REL_OFF, PART_OFFSET
 lazy import frit.core.formats.nintendo.wii as wii_module
 
 lazy from frit.core.file import open_file
@@ -40,7 +39,16 @@ lazy from frit.core.rom.optical.rvz import (
     open_image as rvz_open_image,
 )
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
-lazy from tests.dolphin_images import build_ciso, build_gcz, build_wbfs, build_wia, nfs_block, nfs_header
+lazy from tests.dolphin_images import (
+    aes_cbc_encrypt as _aes_encrypt,
+    build_ciso,
+    build_decrypted_wii_partition_sectors as _build_decrypted_partition_sectors,
+    build_gcz,
+    build_wbfs,
+    build_wia,
+    nfs_block,
+    nfs_header,
+)
 lazy from tests.helpers import private_rom_plugin
 lazy from tests.upstream_ids import check_libretro_id, libretro_crc, retroarch_serial
 
@@ -52,16 +60,6 @@ if TYPE_CHECKING:
     from frit.core.plugin import PluginManager
     from frit.core.rom.base import ROM
 
-# Purely synthetic dummy key for unit tests only.
-DUMMY_COMMON_KEY_HEX: Final = '00112233445566778899AABBCCDDEEFF'  # pragma: allowlist secret
-DUMMY_COMMON_KEY: Final = bytes.fromhex(DUMMY_COMMON_KEY_HEX)
-DUMMY_TITLE_KEY: Final = bytes.fromhex('FFEEDDCCBBAA99887766554433221100')
-DUMMY_TITLE_ID: Final = b'RSTE01\x00\x00'
-
-PART_OFFSET: Final = 0x50000
-PART_DATA_REL_OFF: Final = 0x10000  # relative to PART_OFFSET -> 0x60000
-
-
 @pytest.fixture(autouse=True)
 def wii_manager(monkeypatch: pytest.MonkeyPatch) -> Iterator[PluginManager]:
     with private_rom_plugin(monkeypatch, 'nintendo_wii') as manager:
@@ -70,64 +68,6 @@ def wii_manager(monkeypatch: pytest.MonkeyPatch) -> Iterator[PluginManager]:
 
 def _configured_key() -> bytes | None:
     return wii_keys()[0]
-
-
-def _aes_encrypt(key: bytes, iv: bytes, data: bytes) -> bytes:
-    enc = Cipher(algorithms.AES(key), modes.CBC(iv)).encryptor()
-    return enc.update(data) + enc.finalize()
-
-
-def _build_decrypted_partition_sectors() -> tuple[bytes, bytes]:
-    '''Build 2 decrypted 0x7C00-byte Wii partition sectors containing boot, apploader, DOL, FST, and a file.'''
-    buf = bytearray(2 * WII_SECTOR_DATA_SIZE)
-    # Boot header
-    buf[0:6] = b'RSTE01'
-    buf[0x18:0x1C] = WII_MAGIC
-    buf[0x20:0x29] = b'Test Wii\x00'
-
-    # Boot info at 0x400: dol_off4, fst_off4, fst_size4
-    dol_off = 0x3000
-    fst_off = 0x4000
-    file_off = 0x8000  # in sector 1!
-
-    file_content = b'Hello Wii Filesystem!'
-
-    # Build FST: root(0), dir "sys"(1), file "boot.txt"(2)
-    str_table = b'sys\x00boot.txt\x00'
-    fst_entries = (
-        struct.pack('>III', 0x01000000, 0, 3)
-        + struct.pack('>III', 0x01000000 | 0, 0, 3)
-        + struct.pack('>III', 0x00000000 | 4, file_off >> 2, len(file_content))
-    )
-    fst_bytes = fst_entries + str_table
-
-    buf[0x400:0x430] = struct.pack('>LL24xLLLL', 0, 0, dol_off >> 2, fst_off >> 2, len(fst_bytes) >> 2, 0x100)
-    # The FST size is stored divided by 4, so the FST is padded to a multiple of 4 bytes.
-    while len(fst_bytes) % 4:
-        fst_bytes += b'\x00'
-    buf[0x400:0x430] = struct.pack('>LL24xLLLL', 0, 0, dol_off >> 2, fst_off >> 2, len(fst_bytes) >> 2, 0x100)
-    buf[fst_off:fst_off + len(fst_bytes)] = fst_bytes
-
-    # Apploader at 0x2440
-    app_body = 0x40
-    app_trailer = 0x20
-    buf[0x2440:0x2460] = struct.pack('>10s6xLLL4x', b'2007/01/01', 0x81200000, app_body, app_trailer)
-    buf[0x2460:0x2460 + app_body + app_trailer] = b'\xAA' * (app_body + app_trailer)
-
-    # DOL at 0x3000: text0 at 0x3400 size 0x100
-    offsets = [0] * 18
-    sizes = [0] * 18
-    offsets[0] = 0x3400
-    sizes[0] = 0x100
-    buf[dol_off:dol_off + 0xD8] = struct.pack('>54L', *offsets, *([0x80003100] * 18), *sizes)
-    buf[0x3400:0x3500] = b'\x55' * 0x100
-
-    # The file is in sector 1, which starts at 0x7C00.
-    buf[file_off:file_off + len(file_content)] = file_content
-
-    sec0 = bytes(buf[:WII_SECTOR_DATA_SIZE])
-    sec1 = bytes(buf[WII_SECTOR_DATA_SIZE:2 * WII_SECTOR_DATA_SIZE])
-    return sec0, sec1
 
 
 def _expected_wii_ra_hash(sec0: bytes, sec1: bytes) -> str:

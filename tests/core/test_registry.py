@@ -233,6 +233,8 @@ def test_match_ignore_extensions(tmp_path: Path) -> None:
     seen: list[bool] = []
 
     class _Recording(_Fake):
+        __slots__ = ()
+
         @classmethod
         def file_match(cls: type[_Recording], file: Path | FileObjectInfo, *args: Any, **kwargs: Any) -> FormatMatch:
             seen.append(bool(kwargs.get('ignore_extensions', False)))

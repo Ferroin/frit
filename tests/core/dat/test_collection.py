@@ -131,6 +131,8 @@ def test_match(test_format: type[FileDatabase], tmp_path: Path) -> None:
     found = DatabaseCollection.scan(root)
 
     class FakeROM:
+        __slots__ = ()
+
         path = root / 'game.bin'
         serial = 'SER-1'
         hashes = {'retroachievements_hash': '', 'libretro_crc': ''}
@@ -247,6 +249,8 @@ def test_scan_submits_only_uncached(test_format: type[FileDatabase], tmp_path: P
     submitted: list[Path] = []
 
     class Counting(ThreadPoolExecutor):
+        __slots__ = ()
+
         def submit[T](self: Self, fn: Callable[..., T], /, *args: object, **kwargs: object) -> Future[T]:
             submitted.append(cast('Path', args[0]))
             return super().submit(fn, *args, **kwargs)
@@ -542,6 +546,8 @@ def test_invalid_detection_entry(tmp_path: Path, detection: object) -> None:
 def test_scan_executor_ignored(test_format: type[FileDatabase], tmp_path: Path) -> None:
     '''The executor MUST NOT be used without a disk cache that may hold entries.'''
     class _Unused(ThreadPoolExecutor):
+        __slots__ = ()
+
         def submit(self: _Unused, *args: object, **kwargs: object) -> NoReturn:
             raise AssertionError('The executor MUST NOT be used')
 

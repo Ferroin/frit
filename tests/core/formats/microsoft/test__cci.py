@@ -179,6 +179,8 @@ def test_write_bad_size(data: bytes) -> None:
 
 def test_write_truncated_source() -> None:
     class Short(BytesIO):
+        __slots__ = ()
+
         def read(self: Self, size: int | None = -1, /) -> bytes:
             return super().read(size)[:-1]
 

@@ -44,6 +44,8 @@ class _Options:
 
 class _Model(BaseModel):
     '''A model.'''
+    __slots__ = ()
+
     value: int = Field(default=1, description='Documented with a description.')
 
 

@@ -42,6 +42,8 @@ class _Increments(list[int]):
 
 
 class _Packer(Protocol):
+    __slots__ = ()
+
     def packb(self: Self, value: object, /) -> bytes: ...
 
 
@@ -241,6 +243,8 @@ def test_lookup_database_executor(tmp_path: Path, get_test_data: Callable[[str],
     submitted: list[Path] = []
 
     class Executor(ThreadPoolExecutor):
+        __slots__ = ()
+
         def submit[T](self: Self, fn: Callable[..., T], /, *args: object, **kwargs: object) -> Future[T]:
             submitted.append(cast('Path', args[0]))
             return super().submit(fn, *args, **kwargs)
@@ -355,6 +359,8 @@ def test_fetch_database_skip_unchanged_unreadable(tmp_path: Path, monkeypatch: p
     os.utime(dest / 'a.rdb', ns=(1, 1))
 
     class _Failing:
+        __slots__ = ()
+
         @staticmethod
         def crc32(data: bytes, value: int = 0) -> int:
             raise OSError('unreadable')

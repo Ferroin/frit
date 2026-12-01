@@ -19,6 +19,8 @@ if TYPE_CHECKING:
 class _Unseekable(BytesIO):
     '''A stream that cannot seek relative to its end.'''
 
+    __slots__ = ()
+
     def seek(self: Self, offset: int, whence: int = 0, /) -> int:
         if whence == 2:
             raise NotImplementedError

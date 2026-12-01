@@ -166,6 +166,8 @@ def test_create_records_size(payload: bytes, tmp_path: Path) -> None:
 class _ChangingSource(BytesIO):
     '''A stream that reports a size of `reported` bytes when seeking to its end, whatever it holds.'''
 
+    __slots__ = ('reported',)
+
     def __init__(self: Self, data: bytes, reported: int) -> None:
         super().__init__(data)
         self.reported = reported

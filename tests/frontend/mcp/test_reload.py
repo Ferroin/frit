@@ -195,6 +195,8 @@ def test_controller_reload_config_plugins_tools_and_sessions(
     assert 'patch_info' in registered
 
     class _FakeSession:
+        __slots__ = ('__weakref__', 'fail', 'notified')
+
         def __init__(self: Any, *, fail: bool = False) -> None:
             self.notified = 0
             self.fail = fail

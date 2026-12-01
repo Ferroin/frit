@@ -28,7 +28,7 @@ COPYRIGHT: Final = b'Copyright HUDSON SOFT / NEC Home Electronics,Ltd.\0'
 PROGRAM: Final = b''.join(bytes((value,)) * BLOCK for value in (0xa1, 0xb2, 0xc3))
 
 
-@dataclass(kw_only=True, frozen=True)
+@dataclass(slots=True, kw_only=True, frozen=True)
 class Disc:
     '''A synthetic data track. The program is stored from sector `program_sector`, and the track is padded with
        zeroed sectors to `sectors` sectors if it would otherwise be shorter. `program_sectors` overrides the

@@ -854,9 +854,11 @@ def test_lease_closed_while_acquiring(test_format: type[FileDatabase], tmp_path:
 
     class Stale(dict[object, object]):
         '''Return the deleted lease once, as if it was looked up just before it was deleted.'''
+        __slots__ = ('seen',)
+
         def get(self: Stale, k: object, default: object = None) -> object:
             if k == key and not hasattr(self, 'seen'):
-                setattr(self, 'seen', True)
+                self.seen = True
                 return lease
             return super().get(k, default)
 

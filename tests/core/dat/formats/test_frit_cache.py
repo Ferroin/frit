@@ -465,6 +465,8 @@ def test_match_without_candidates(test_format: type[FileDatabase], tmp_path: Pat
     monkeypatch.setattr(DATCache, '_DATCache__load_chunk', counted)
 
     class _Subject:
+        __slots__ = ()
+
         views = ()
         serial = None
         rom = type('R', (), {'path': tmp_path / 'nothing.bin'})()
