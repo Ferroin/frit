@@ -4,6 +4,10 @@
 '''Lutro opens .lutro ZIP archives and loads main.lua or main.luac.
 
    https://github.com/libretro/libretro-lutro/blob/master/lutro.c
+
+RetroArch's database scanner records every Lutro package as 00000000|crc.
+
+   https://github.com/libretro/RetroArch/blob/master/tasks/task_database.c
 '''
 
 from typing import TYPE_CHECKING
@@ -32,6 +36,7 @@ def test_lutro_in_zip(entry: str, tmp_path: Path) -> None:
     rom = Lutro(path)
     assert rom.headers[LutroHeader.META.name]['Members'].value == [entry, 'readme.txt']
     assert rom['data'].read() == inner.read_bytes()
+    assert rom.hashes['libretro_crc'] == '00000000|crc'
 
 
 def test_damaged_lutro(tmp_path: Path) -> None:

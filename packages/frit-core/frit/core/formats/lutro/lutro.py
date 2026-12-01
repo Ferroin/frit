@@ -3,18 +3,20 @@
 
 '''Lutro game packages.'''
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Self
 
 from .._helpers.zip_package import ZIP_SIGNATURE, ZIP_SIGNATURE_FIELDS, script_members
 from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
-from ...rom.hash import LibRetroCRC, RANotSupported
+from ...rom.hash import DeferredHash, RANotSupported
 from ...rom.header.core import FixedHeader
 from ...types.format import PRIORITY_DIRECTORY
 
 if TYPE_CHECKING:
     from typing import Final
+
+    from ...rom.base import ROM
 
 
 class LutroHeader(
@@ -28,6 +30,22 @@ class LutroHeader(
     __slots__ = ()
 
 
+class LutroLibRetroID(
+    DeferredHash,
+    name='Lutro libretro ID',
+):
+    '''Deferred hash for the libretro ID of a Lutro game package.
+
+       The Lutro database has no CRCs or serial numbers, so RetroArch's
+       database scanner records every Lutro package as `00000000|crc`.'''
+    __slots__ = ()
+    def update(self: Self, rom: ROM) -> None: ...
+
+    @property
+    def value(self: Self) -> str:
+        return '00000000|crc'
+
+
 class Lutro(
     FlatROM,
     name='Lutro Game Package',
@@ -39,7 +57,7 @@ class Lutro(
     file_size=FileSizeConstraint(minimum=22),
     headers=(LutroHeader,),
     ra_hash=RANotSupported,
-    lr_crc=LibRetroCRC,
+    lr_crc=LutroLibRetroID,
 ):
     '''A ZIP package with a Lutro entry script at its root.'''
     __slots__ = ()
