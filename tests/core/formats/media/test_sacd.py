@@ -14,7 +14,7 @@ lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.optical.base import OpticalMedia
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.disc_descriptors import write_iso_toc
-lazy from tests.upstream_ids import check_ids, check_libretro_id
+lazy from tests.upstream_ids import check_ids, check_libretro_id, retroarch_single_track_id
 
 lazy from ._builder import SECTOR_SIZE, build_cd_chd, build_dvd_chd, write_cue
 
@@ -60,7 +60,8 @@ def test_sacd_formats(tmp_path: Path, kind: str, fmt: type[SACDCUE | SACDCHD | S
     assert fmt in SACD.formats
     assert OpticalMedia.SACD_HYBRID in fmt.META.media
 
-    path = _write_sacd(tmp_path, kind, _sacd_image())
+    image = _sacd_image()
+    path = _write_sacd(tmp_path, kind, image)
     assert fmt.file_match(path) is FormatMatch.FULL_MATCH
     with open_file(path) as opened:
         assert fmt.file_match(opened) is FormatMatch.FULL_MATCH
@@ -70,9 +71,7 @@ def test_sacd_formats(tmp_path: Path, kind: str, fmt: type[SACDCUE | SACDCHD | S
     assert rom.media is OpticalMedia.DVD_5
     assert rom.serial is None
     assert rom.disc_regions['whole_disc'] == (rom['track01'],)
-    if kind == 'iso':
-        # RetroArch only looks for a serial number in ISO images, and finds none.
-        check_libretro_id(rom, None)
+    check_libretro_id(rom, retroarch_single_track_id(kind, path, image))
 
     detected = FORMAT_REGISTRY.detect_format(path)
     assert detected == [(fmt, FormatMatch.FULL_MATCH)]

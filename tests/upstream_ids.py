@@ -138,6 +138,24 @@ def retroarch_chd_crc(tracks: Sequence[tuple[str, bytes]]) -> str | None:
     return None if selected is None else libretro_crc(selected)
 
 
+def retroarch_single_track_id(kind: str, path: Path, data: bytes) -> str | None:
+    '''The libretro ID RetroArch records for an image of a disc with one data track holding `data` in 2048-byte sectors.
+
+       `kind` is `iso`, `cue`, `chd` for a DVD-style CHD image, or `chd-cd` for a CD-style one, and `path` is the image.
+       No serial number is expected to be found. RetroArch records no ID for ISO images without one, and otherwise
+       identifies the image by the CRC32 of the data track it selects.'''
+    assert retroarch_serial(data, path.name) is None
+    match kind:
+        case 'iso':
+            return None
+        case 'cue':
+            return retroarch_cue_crc(path)
+        case 'chd':
+            return retroarch_chd_crc([('DVD', data)])
+        case _:
+            return retroarch_chd_crc([('MODE1', data)])
+
+
 def check_libretro_id(rom: ROM, expected: str | None) -> None:
     '''Check that the libretro ID of `rom` is `expected`, or `Not Supported` if RetroArch records no ID for it.'''
     assert rom.hashes['libretro_crc'] == ('Not Supported' if expected is None else expected)

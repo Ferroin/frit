@@ -14,7 +14,7 @@ lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.optical.base import OpticalMedia
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.disc_descriptors import write_iso_toc
-lazy from tests.upstream_ids import check_ids, check_libretro_id, retroarch_serial
+lazy from tests.upstream_ids import check_ids, check_libretro_id, retroarch_serial, retroarch_single_track_id
 
 lazy from ._builder import build_cd_chd, build_dvd_chd, build_iso9660, build_sfo, write_cue
 
@@ -60,7 +60,8 @@ def test_umd_video_formats(tmp_path: Path, kind: str, fmt: type[UMDVideoCUE | UM
     assert fmt.META.fallback is False
     assert fmt in UMD_VIDEO.formats
 
-    path = _write_umd(tmp_path, kind, _umd_iso(region=2))
+    image = _umd_iso(region=2)
+    path = _write_umd(tmp_path, kind, image)
     assert fmt.file_match(path) is FormatMatch.FULL_MATCH
     with open_file(path) as opened:
         assert fmt.file_match(opened) is FormatMatch.FULL_MATCH
@@ -71,6 +72,7 @@ def test_umd_video_formats(tmp_path: Path, kind: str, fmt: type[UMDVideoCUE | UM
     assert rom.serial == 'ULUS90001'
     assert rom.info['region'] == 2
     assert rom['fs0'] is rom['track01']
+    check_libretro_id(rom, retroarch_single_track_id(kind, path, image))
     assert FORMAT_REGISTRY.detect_format(path) == [(fmt, FormatMatch.FULL_MATCH)]
 
 

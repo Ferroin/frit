@@ -31,6 +31,7 @@ from ...rom.optical.base import (
 from ...rom.optical.convert import optical_converter
 from ...rom.optical.cue import CUETrack, CUETrackType
 from ...types.format import PRIORITY_MEDIA
+lazy from .._helpers import retroarch
 lazy from ...file import open_file
 lazy from ...rom.fs.iso9660 import ISO9660Image
 lazy from ...rom.fs.udf import UDFImage
@@ -342,6 +343,17 @@ class _CDMediaDisc(OpticalROM, meta=_OpticalROMMeta, base=True):
     @property
     def serial(self: Self) -> None:
         return None
+
+    @property
+    def _libretro_serial(self: Self) -> str | None:
+        # LibRetroSerial adds the disc suffix.
+        assert self._disc_source is not None
+        return retroarch.disc_serial(self._disc_source, self.path.name)
+
+    @property
+    def _libretro_crc_data(self: Self) -> ROMPart | None:
+        assert self._disc_source is not None
+        return retroarch.disc_crc_data(self._disc_source, self.path.name)
 
     @property
     def disc_regions(self: Self) -> frozendict[str, tuple[ROMPart, ...]]:

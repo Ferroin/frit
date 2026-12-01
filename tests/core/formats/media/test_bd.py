@@ -14,7 +14,7 @@ lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.optical.base import OpticalMedia
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.disc_descriptors import write_iso_toc
-lazy from tests.upstream_ids import check_ids, check_libretro_id
+lazy from tests.upstream_ids import check_ids, check_libretro_id, retroarch_single_track_id
 
 lazy from ._builder import build_cd_chd, build_dvd_chd, build_iso9660, write_cue
 
@@ -64,9 +64,7 @@ def test_bd_video_formats(tmp_path: Path, kind: str, fmt: type[BDVideoCUE | BDVi
     assert rom.media is OpticalMedia.BD_SL
     assert rom.serial is None
     assert rom['fs0'] is rom['track01']
-    if kind == 'iso':
-        # RetroArch only looks for a serial number in ISO images, and finds none.
-        check_libretro_id(rom, None)
+    check_libretro_id(rom, retroarch_single_track_id(kind, path, iso))
     assert FORMAT_REGISTRY.detect_format(path) == [(fmt, FormatMatch.FULL_MATCH)]
 
 

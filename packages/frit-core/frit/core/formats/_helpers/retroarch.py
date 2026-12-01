@@ -1,10 +1,12 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Ports of the serial number detection of RetroArch's database scanner, shared by formats of several platforms.
+'''Ports of the disc identification of RetroArch's database scanner, shared by formats of several platforms.
 
    These replicate detect_system(), intfstream_get_serial(), and the detect_*_game() functions they use in RetroArch
-   (tasks/task_database_cue.c), which read the serial number from the start of a file or data track as it is stored.'''
+   (tasks/task_database_cue.c), which read the serial number from the start of a file or data track as it is stored,
+   and the selection of the data track RetroArch reads from BIN/CUE images by cue_find_track_internal() in the same
+   file and from CHD images by chdstream_find_special_track() (libretro-common/streams/chd_stream.c).'''
 
 import re
 
@@ -15,11 +17,18 @@ from ...rom.hash import DeferredHash
 lazy from ..nintendo import gamecube
 lazy from ..sega import dreamcast, mcd, saturn
 lazy from ..sony import ps1
+lazy from ...rom.base import ROMFile
 lazy from ...rom.optical.base import OpticalROM, libretro_disc_suffix
+lazy from ...rom.optical.cue import CUETrackType
 lazy from ...util import preserve_stream_position
 
 if TYPE_CHECKING:
-    from ...rom.base import ROM
+    from collections.abc import Iterator, Mapping, Sequence
+
+    from ...rom.base import ROM, ROMPart
+    from ...rom.optical.base import DiscSource
+    from ...rom.optical.cue import CUETrack
+    from ...types.file import ROBinary
 
 #: The largest amount of data any of the detectors reads, which is what detect_ps2_game() reads.
 SCAN_SIZE: Final = 600_000
@@ -199,3 +208,240 @@ class LibRetroBareImage(
     @property
     def value(self: Self) -> str:
         return self.__value
+
+
+#: The sync pattern starting every raw CD sector, by which RetroArch recognizes the data of CD-i discs in AUDIO tracks.
+_CD_SYNC: Final = b'\0' + b'\xff' * 10 + b'\0'
+#: The longest token task_database_cue_get_token() returns, longer ones being split.
+_MAX_TOKEN_LEN: Final = 255
+#: The most data intfstream_file_get_serial_fd() reads from a data track that is not a whole file.
+_SERIAL_PROBE_SPAN: Final = 600 * 1024
+
+
+def _cue_tokens(sheet: bytes) -> Iterator[bytes]:
+    '''The tokens task_database_cue_get_token() reads from `sheet`, which drops a token that the sheet ends in.'''
+    token = bytearray()
+    quoted = False
+
+    for byte in sheet:
+        if byte in b' \t\r\n' and not quoted:
+            if token:
+                yield bytes(token)
+                token.clear()
+            continue
+
+        if byte == 0x22:
+            if not token:
+                quoted = True
+                continue
+            yield bytes(token)
+            token.clear()
+            quoted = False
+            continue
+
+        token.append(byte)
+        if len(token) == _MAX_TOKEN_LEN - 1:
+            yield bytes(token)
+            token.clear()
+            quoted = False
+
+
+def _size(file: ROBinary) -> int:
+    with preserve_stream_position(file):
+        return file.seek(0, 2)
+
+
+def _index_offset(value: bytes) -> int | None:
+    '''The byte offset of a CUE INDEX time, or None if RetroArch rejects it.
+
+       Each field is read with strtol(), which reads an empty field as 0 but rejects a sign without digits.'''
+    match = re.fullmatch(rb'((?:[+-]?\d+)?):((?:[+-]?\d+)?):((?:[+-]?\d+)?)', value)
+    if match is None:
+        return None
+    minutes, seconds, frames = (int(field or b'0') for field in match.groups())
+    return ((minutes * 60 + seconds) * 75 + frames) * 2352
+
+
+def cue_track(sheet: bytes, files: Mapping[str, ROBinary], *, first: bool) -> tuple[str, int, int] | None:
+    '''The data track span cue_find_track_internal() selects from a CUE sheet, as the file name, offset, and size.
+
+       `files` maps the file names used in the sheet to their data; files missing from it are treated as missing.
+       Every INDEX is converted to a byte offset as if sectors held 2352 bytes, and a data track spans from its first
+       INDEX to the next INDEX of another track or the end of its file. A first AUDIO track starting with the sync
+       pattern of a raw sector counts as a data track, as CD-i discs store their data in such tracks. If `first`, the
+       first data track with a span is selected, as for reading the serial number, and otherwise the one with the
+       largest span, the earliest of equally large ones, as for computing the CRC32. If there is no data track, the
+       span of the first track of the second session is selected when computing the CRC32. None is returned if no
+       span is selected, or if the sheet has a malformed INDEX.'''
+    tokens = _cue_tokens(sheet)
+    largest = 0
+    selected: tuple[str, int, int] | None = None
+    last_file = ''
+    file_size = last_index = cand_index = cand_track = -1
+    track = 0
+    session = 1
+    is_data = has_data = session2_seen = after_rem = False
+    fb_track = 0
+    fb_start = fb_end = -1
+    fb_in_file = False
+    fb_file = ''
+
+    def update() -> bool:
+        nonlocal cand_index, largest, selected
+        if cand_index == -1:
+            return False
+        updated = last_index >= cand_index and last_index - cand_index > largest
+        if updated:
+            largest = last_index - cand_index
+            selected = (last_file, cand_index, largest)
+        cand_index = -1
+        return updated
+
+    for token in tokens:
+        rem, after_rem = after_rem, token.upper() == b'REM'
+        keyword = token.upper()
+
+        if rem and keyword == b'SESSION':
+            value = next(tokens, b'')
+            session = int(m[0]) if (m := re.match(rb'\s*[+-]?\d+', value)) else 0
+        elif keyword == b'FILE':
+            if file_size != -1:
+                last_index = file_size
+            if fb_in_file:
+                if fb_end == -1:
+                    fb_end = last_index
+                fb_in_file = False
+            if update() and first:
+                return selected
+            last_file = next(tokens, b'').decode('latin-1')
+            data = files.get(last_file)
+            file_size = -1 if data is None else _size(data)
+            next(tokens, None)
+        elif keyword == b'TRACK':
+            next(tokens, None)
+            is_data = next(tokens, b'').upper() != b'AUDIO'
+            track += 1
+            if not is_data and track == 1 and (data := files.get(last_file)) is not None:
+                with preserve_stream_position(data):
+                    data.seek(0)
+                    is_data = data.read(len(_CD_SYNC)) == _CD_SYNC
+            if is_data:
+                has_data = True
+            elif session >= 2 and not session2_seen and not has_data and not first:
+                fb_track = track
+            if session >= 2:
+                session2_seen = True
+        elif keyword == b'INDEX':
+            next(tokens, None)
+            offset = _index_offset(next(tokens, b''))
+            if offset is None:
+                return None
+            last_index = offset
+            if fb_track:
+                if track == fb_track:
+                    if fb_start == -1 and not has_data:
+                        fb_start = last_index
+                        fb_in_file = True
+                        fb_file = last_file
+                elif fb_in_file and fb_end == -1:
+                    fb_end = last_index
+            if cand_track != -1 and track != cand_track and update() and first:
+                return selected
+            if is_data and cand_index == -1:
+                cand_index = last_index
+                cand_track = track
+
+    if file_size != -1:
+        last_index = file_size
+    update()
+
+    if fb_in_file and fb_end == -1:
+        fb_end = last_index
+
+    if selected is None and not has_data and fb_start != -1 and fb_end > fb_start:
+        return (fb_file, fb_start, fb_end - fb_start)
+
+    return selected
+
+
+def chd_track(tracks: Sequence[CUETrack], *, first: bool) -> CUETrack | None:
+    '''The track RetroArch reads from a CHD image holding `tracks`, or None if it reads none.
+
+       The first track is read if it starts with the sync pattern of a raw sector, as CD-i discs store their data in
+       AUDIO tracks. Otherwise, if `first`, the first track that is not an AUDIO track is read for the serial number,
+       as by CHDSTREAM_TRACK_FIRST_DATA, and if not, the track that is not an AUDIO track with the most sectors, the
+       first of equally large ones, is read for the CRC32, as by CHDSTREAM_TRACK_PRIMARY.'''
+    if not tracks:
+        return None
+
+    with preserve_stream_position(tracks[0]):
+        tracks[0].seek(0)
+        if tracks[0].read(len(_CD_SYNC)) == _CD_SYNC:
+            return tracks[0]
+
+    data = [track for track in tracks if track.track_type is not CUETrackType.AUDIO]
+
+    if not data:
+        return None
+
+    if first:
+        return data[0]
+
+    return max(data, key=lambda track: (track.size // track.sector_size, -track.number))
+
+
+def disc_serial(source: DiscSource, name: str) -> str | None:
+    '''The serial number RetroArch reads from the BIN/CUE, CHD, or ISO image `source` loaded from the file `name`.
+
+       The serial number is read as described for serial(), without a disc suffix, from the span cue_track() selects
+       for BIN/CUE images, the track chd_track() selects for CHD images, and the whole file for ISO images. None is
+       returned for other images, which RetroArch does not read the serial number of.'''
+    suffix = name.lower().rpartition('.')[2]
+
+    if source.chd is not None:
+        track = chd_track(source.tracks, first=True)
+        if track is None:
+            return None
+        data: ROBinary = track
+        offset, size = 0, SCAN_SIZE
+    elif suffix == 'cue':
+        span = cue_track(_read_all(source.raw), source.files, first=True)
+        if span is None or (file := source.files.get(span[0])) is None:
+            return None
+        data, offset, size = file, span[1], min(span[2], _SERIAL_PROBE_SPAN)
+    elif suffix == 'iso':
+        data, offset, size = source.raw, 0, SCAN_SIZE
+    else:
+        return None
+
+    with preserve_stream_position(data):
+        data.seek(offset)
+        return serial(data.read(min(size, SCAN_SIZE)), '')
+
+
+def disc_crc_data(source: DiscSource, name: str) -> ROMPart | None:
+    '''The data RetroArch computes the CRC32 of for the BIN/CUE or CHD image `source` loaded from the file `name`.
+
+       This is the span cue_track() selects for BIN/CUE images, and the track chd_track() selects for CHD images.
+       None is returned for other images, which RetroArch identifies only by serial number or by the CRC32 of the
+       whole file, and if no data is selected.'''
+    if source.chd is not None:
+        return chd_track(source.tracks, first=False)
+
+    if not name.lower().endswith('.cue'):
+        return None
+
+    span = cue_track(_read_all(source.raw), source.files, first=False)
+
+    if span is None or (file := source.files.get(span[0])) is None:
+        return None
+
+    file_name, offset, size = span
+    available = max(0, _size(file) - offset)
+    return ROMFile(file=file, start=min(offset, _size(file)), size=min(size, available), name=file_name)
+
+
+def _read_all(part: ROBinary) -> bytes:
+    with preserve_stream_position(part):
+        part.seek(0)
+        return part.read()

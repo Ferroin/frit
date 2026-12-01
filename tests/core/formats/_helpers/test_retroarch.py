@@ -11,7 +11,8 @@
    https://github.com/libretro/RetroArch/blob/master/tasks/task_database.c
 '''
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
+lazy import io
 lazy import zlib
 
 import pytest
@@ -22,10 +23,15 @@ lazy from frit.core.formats.nintendo import gamecube
 lazy from frit.core.formats.sega import dreamcast, mcd, saturn
 lazy from frit.core.formats.sony import ps1
 lazy from frit.core.formats.sony.ps1 import PlayStationRaw
+lazy from frit.core.rom.base import ROMFile
+lazy from frit.core.rom.optical.base import DiscSource
+lazy from frit.core.rom.optical.cue import CUETrack, CUETrackType
 lazy from tests.core.formats.sony.conftest import Disc, build_track, exe
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from frit.core.rom.optical.chd.file import CHDFile
 
 
 def _at(offset: int, data: bytes, size: int = 0x10000) -> bytes:
@@ -153,3 +159,153 @@ def test_bare_image_value(tmp_path: Path) -> None:
         rom['raw'].seek(7)
         assert rom.hashes['libretro_crc'] == expected
         assert rom['raw'].tell() == 7
+
+
+def _sheet(*lines: str) -> bytes:
+    return ''.join(f'{line}\n' for line in lines).encode()
+
+
+def test_cue_tokens() -> None:
+    tokens = retroarch._cue_tokens(b'FILE "a b.bin" BINARY\r\n\tTRACK x"y" "' + b'z' * 300 + b'" END')
+    assert list(tokens) == [b'FILE', b'a b.bin', b'BINARY', b'TRACK', b'x', b'y', b'z' * 254, b'z' * 46]
+
+
+@pytest.mark.parametrize('value, expected', (
+    (b'00:00:01', 2352), (b'01:02:03', ((60 + 2) * 75 + 3) * 2352), (b'::', 0), (b'+1:-0:2', (75 * 60 + 2) * 2352),
+    (b'00:00', None), (b'+:00:00', None), (b'00:00:00x', None),
+))
+def test_index_offset(value: bytes, expected: int | None) -> None:
+    assert retroarch._index_offset(value) == expected
+
+
+def test_cue_track_spans() -> None:
+    files = {'a.bin': io.BytesIO(bytes(10 * 2352)), 'b.bin': io.BytesIO(bytes(3 * 2352))}
+    sheet = _sheet(
+        'FILE "a.bin" BINARY', 'TRACK 01 MODE1/2352', 'INDEX 01 00:00:00', 'TRACK 02 AUDIO', 'INDEX 00 00:00:02',
+        'INDEX 01 00:00:03', 'TRACK 03 MODE2/2352', 'INDEX 01 00:00:04', 'FILE "b.bin" BINARY', 'TRACK 04 MODE1/2048',
+        'INDEX 01 00:00:00',
+    )
+    # Track 1 spans to track 2's first INDEX, track 3 to the end of a.bin, and track 4 all of b.bin.
+    assert retroarch.cue_track(sheet, files, first=True) == ('a.bin', 0, 2 * 2352)
+    assert retroarch.cue_track(sheet, files, first=False) == ('a.bin', 4 * 2352, 6 * 2352)
+    later = _sheet('FILE "b.bin" BINARY', 'TRACK 01 AUDIO', 'INDEX 01 00:00:00', 'FILE "a.bin" BINARY', 'TRACK 02 MODE1/2352',
+                   'INDEX 01 00:00:00')
+    assert retroarch.cue_track(later, files, first=True) == ('a.bin', 0, 10 * 2352)
+    two_files = _sheet('FILE "b.bin" BINARY', 'TRACK 01 MODE1/2352', 'INDEX 01 00:00:00', 'FILE "a.bin" BINARY', 'TRACK 02 MODE1/2352',
+                       'INDEX 01 00:00:00')
+    assert retroarch.cue_track(two_files, files, first=True) == ('b.bin', 0, 3 * 2352)
+    assert retroarch.cue_track(two_files, files, first=False) == ('a.bin', 0, 10 * 2352)
+
+
+def test_cue_track_without_span() -> None:
+    files = {'a.bin': io.BytesIO(bytes(4 * 2352))}
+    assert retroarch.cue_track(_sheet('FILE "a.bin" BINARY', 'TRACK 01 AUDIO', 'INDEX 01 00:00:00'), files, first=False) is None
+    # A missing file has no size, so its last track has no span, and a malformed INDEX fails the whole sheet.
+    assert retroarch.cue_track(_sheet('FILE "x.bin" BINARY', 'TRACK 01 MODE1/2352', 'INDEX 01 00:00:00'), files, first=False) is None
+    assert retroarch.cue_track(_sheet('FILE "a.bin" BINARY', 'TRACK 01 MODE1/2352', 'INDEX 01 00:00'), files, first=False) is None
+    # An INDEX running backwards gives no span, and the last token of a sheet without a final newline is dropped.
+    backwards = _sheet('FILE "a.bin" BINARY', 'TRACK 01 MODE1/2352', 'INDEX 01 00:00:03', 'TRACK 02 AUDIO', 'INDEX 01 00:00:01')
+    assert retroarch.cue_track(backwards, files, first=False) is None
+    assert retroarch.cue_track(b'FILE "a.bin" BINARY\nTRACK 01 MODE1/2352\nINDEX 01 00:00:00', files, first=False) is None
+
+
+def test_cue_track_cdi() -> None:
+    sync = b'\0' + b'\xff' * 10 + b'\0'
+    sheet = _sheet('FILE "a.bin" BINARY', 'TRACK 01 AUDIO', 'INDEX 01 00:00:00')
+    assert retroarch.cue_track(sheet, {'a.bin': io.BytesIO(sync + bytes(2340))}, first=False) == ('a.bin', 0, 2352)
+    assert retroarch.cue_track(sheet, {'a.bin': io.BytesIO(bytes(2352))}, first=False) is None
+    second = _sheet('FILE "a.bin" BINARY', 'TRACK 01 MODE1/2352', 'INDEX 01 00:00:00', 'TRACK 02 AUDIO', 'INDEX 01 00:00:01')
+    assert retroarch.cue_track(second, {'a.bin': io.BytesIO(sync + bytes(4692))}, first=False) == ('a.bin', 0, 2352)
+
+
+@pytest.mark.parametrize('lines, expected', (
+    # The first track of the second session spans to the end of its file, the next track, or the next file.
+    (('REM SESSION 02', 'TRACK 02 AUDIO', 'INDEX 01 00:00:02'), ('a.bin', 2 * 2352, 2 * 2352)),
+    (('REM SESSION 02', 'TRACK 02 AUDIO', 'INDEX 01 00:00:01', 'TRACK 03 AUDIO', 'INDEX 01 00:00:03'), ('a.bin', 2352, 2 * 2352)),
+    (('REM SESSION 02', 'TRACK 02 AUDIO', 'INDEX 01 00:00:01', 'FILE "b.bin" BINARY', 'TRACK 03 AUDIO', 'INDEX 01 00:00:00'),
+     ('a.bin', 2352, 3 * 2352)),
+    (('REM SESSION 02', 'TRACK 02 AUDIO', 'INDEX 00 00:00:01', 'INDEX 01 00:00:02'), ('a.bin', 2352, 3 * 2352)),
+    (('REM SESSION 02', 'TRACK 02 AUDIO', 'INDEX 01 00:00:01', 'TRACK 03 AUDIO', 'INDEX 01 00:00:02', 'FILE "b.bin" BINARY',
+      'TRACK 04 AUDIO', 'INDEX 01 00:00:00'), ('a.bin', 2352, 2352)),
+    # A data track, a third session, or a malformed session number leaves it out.
+    (('REM SESSION 02', 'TRACK 02 MODE1/2352', 'INDEX 01 00:00:01'), ('a.bin', 2352, 3 * 2352)),
+    (('REM SESSION x', 'TRACK 02 AUDIO', 'INDEX 01 00:00:01'), None),
+    # The sheet is read as tokens, ignoring line breaks.
+    (('REM', 'SESSION 02', 'TRACK 02 AUDIO', 'INDEX 01 00:00:01'), ('a.bin', 2352, 3 * 2352)),
+    (('SESSION 02', 'TRACK 02 AUDIO', 'INDEX 01 00:00:01'), None),
+    (('REM SESSION 02', 'TRACK 02 AUDIO', 'INDEX 01 00:00:04'), None),
+))
+def test_cue_track_second_session(lines: tuple[str, ...], expected: tuple[str, int, int] | None) -> None:
+    files = {'a.bin': io.BytesIO(bytes(4 * 2352)), 'b.bin': io.BytesIO(bytes(2352))}
+    sheet = _sheet('FILE "a.bin" BINARY', 'TRACK 01 AUDIO', 'INDEX 01 00:00:00', *lines)
+    assert retroarch.cue_track(sheet, files, first=False) == expected
+    if expected is not None and expected[2] == 3 * 2352 and 'MODE1' in ''.join(lines):
+        assert retroarch.cue_track(sheet, files, first=True) == expected
+    else:
+        assert retroarch.cue_track(sheet, files, first=True) is None
+
+
+def _track(number: int, track_type: CUETrackType, data: bytes) -> CUETrack:
+    return CUETrack(io.BytesIO(data), start=0, size=len(data), number=number, track_type=track_type)
+
+
+def test_chd_track() -> None:
+    audio = _track(1, CUETrackType.AUDIO, bytes(2 * 2352))
+    small = _track(2, CUETrackType.MODE1_2048, bytes(2 * 2048))
+    large = _track(3, CUETrackType.MODE2_2352, bytes(3 * 2352))
+    tie = _track(4, CUETrackType.MODE1_2048, bytes(3 * 2048))
+    assert retroarch.chd_track((), first=False) is None
+    assert retroarch.chd_track((audio,), first=False) is None
+    assert retroarch.chd_track((audio, small, large, tie), first=True) is small
+    assert retroarch.chd_track((audio, small, large, tie), first=False) is large
+    cdi = _track(1, CUETrackType.AUDIO, b'\0' + b'\xff' * 10 + b'\0' + bytes(2340))
+    assert retroarch.chd_track((cdi, large), first=False) is cdi
+
+
+def _source(name: str, raw: bytes, files: dict[str, bytes], tracks: tuple[CUETrack, ...] = (), *, chd: bool = False) -> DiscSource:
+    return DiscSource(
+        raw=ROMFile(file=io.BytesIO(raw), name=name), files=frozendict({key: io.BytesIO(value) for key, value in files.items()}),
+        separate_files=not chd, tracks=tracks, libretro_source=name, lbas=tuple(0 for _ in tracks),
+        chd=cast('CHDFile', object()) if chd else None,
+    )
+
+
+def test_disc_serial_and_crc_data() -> None:
+    track = bytearray(0x10000)
+    track[0x8008:0x8010] = b'PSP GAME'
+    track[0x9000:0x900a] = b'ULUS-10041'
+    data = bytes(track)
+    sheet = _sheet('FILE "a.bin" BINARY', 'TRACK 01 MODE1/2048', 'INDEX 01 00:00:00')
+
+    cue = _source('disc.CUE', sheet, {'a.bin': data})
+    assert retroarch.disc_serial(cue, 'disc.CUE') == 'ULUS-10041'
+    crc_data = retroarch.disc_crc_data(cue, 'disc.CUE')
+    assert crc_data is not None
+    assert crc_data.read() == data
+
+    # The span from a 2048-byte sector track's INDEX is computed as if sectors held 2352 bytes, and cut at the end of its file.
+    offset = _sheet('FILE "a.bin" BINARY', 'TRACK 01 MODE1/2048', 'INDEX 01 00:00:01')
+    crc_data = retroarch.disc_crc_data(_source('disc.cue', offset, {'a.bin': data}), 'disc.cue')
+    assert crc_data is not None
+    assert crc_data.read() == data[2352:]
+
+    missing = _source('disc.cue', sheet, {})
+    assert retroarch.disc_serial(missing, 'disc.cue') is None
+    assert retroarch.disc_crc_data(missing, 'disc.cue') is None
+    no_data = _source('disc.cue', _sheet('FILE "a.bin" BINARY', 'TRACK 01 AUDIO', 'INDEX 01 00:00:00'), {'a.bin': bytes(2352)})
+    assert retroarch.disc_serial(no_data, 'disc.cue') is None
+    assert retroarch.disc_crc_data(no_data, 'disc.cue') is None
+
+    chd_track = _track(1, CUETrackType.MODE1_2048, data)
+    chd = _source('disc.chd', b'MComprHD', {}, (chd_track,), chd=True)
+    assert retroarch.disc_serial(chd, 'disc.chd') == 'ULUS-10041'
+    assert retroarch.disc_crc_data(chd, 'disc.chd') is chd_track
+    audio_chd = _source('disc.chd', b'MComprHD', {}, (_track(1, CUETrackType.AUDIO, bytes(2352)),), chd=True)
+    assert retroarch.disc_serial(audio_chd, 'disc.chd') is None
+
+    iso = _source('disc.iso', data, {'disc.iso': data})
+    assert retroarch.disc_serial(iso, 'disc.iso') == 'ULUS-10041'
+    assert retroarch.disc_crc_data(iso, 'disc.iso') is None
+    toc = _source('disc.toc', b'CD_ROM\n', {'a.bin': data})
+    assert retroarch.disc_serial(toc, 'disc.toc') is None
+    assert retroarch.disc_crc_data(toc, 'disc.toc') is None

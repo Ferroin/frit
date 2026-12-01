@@ -22,10 +22,8 @@ from ...rom.optical.base import (
 )
 from ...rom.optical.convert import optical_converter
 from ...types.format import PRIORITY_MEDIA
-lazy from .._helpers import retroarch
 lazy from ...rom.fs.iso9660 import ISO9660Image
 lazy from ...rom.optical.cue import CUETrackType
-lazy from ...util import preserve_stream_position
 
 if TYPE_CHECKING:
     from typing import Final, Self
@@ -72,17 +70,6 @@ class _UMDVideoDisc(SingleTrackMediaDisc, meta=_OpticalROMMeta, base=True):
         parameters = cast('frozendict[str, InfoProp]', self._extra_info['parameters'])
         value = parameters.get('DISC_ID')
         return value if isinstance(value, str) and value else None
-
-    @property
-    def _libretro_serial(self: Self) -> str | None:
-        # RetroArch detects the system and serial number from the data track as stored, as for UMD game discs. An empty
-        # name gives no disc suffix, which LibRetroSerial adds.
-        source = self._disc_source
-        assert source is not None
-        track = source.tracks[0]
-        with preserve_stream_position(track):
-            track.seek(0)
-            return retroarch.serial(track.read(retroarch.SCAN_SIZE), '')
 
     @property
     def media(self: Self) -> OpticalMedia:

@@ -47,7 +47,7 @@ lazy from frit.core.rom.hash import ContainerHash, RecordedDigest, set_verify_re
 lazy from frit.core.rom.optical.base import OpticalMedia
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.disc_descriptors import DescriptorTrack, check_descriptor_formats, write_ccd, write_mds, write_nrg, write_toc
-lazy from tests.upstream_ids import check_libretro_id, retroarch_chd_crc
+lazy from tests.upstream_ids import check_libretro_id, retroarch_chd_crc, retroarch_cue_crc
 
 lazy from ._builder import CHD_FRAME_SIZE, RAW_SECTOR_SIZE, build_cd_chd, build_iso9660, write_cue
 
@@ -150,9 +150,8 @@ def test_cdg_and_cdeg(
         assert AudioCDCHD.file_match(path) is FormatMatch.BAD_STRUCTURE
         rom = fmt(path)
         assert rom.media is OpticalMedia.CD
-        if path == chd:
-            # RetroArch finds no data track in the CHD image to identify the disc by.
-            check_libretro_id(rom, retroarch_chd_crc([('AUDIO', audio), ('AUDIO', audio)]))
+        # RetroArch reads the CDG track of the BIN/CUE image as a data track, but finds none in the CHD image.
+        check_libretro_id(rom, retroarch_cue_crc(cue) if path == cue else retroarch_chd_crc([('AUDIO', audio), ('AUDIO', audio)]))
         assert FORMAT_REGISTRY.detect_format(path) == [(fmt, FormatMatch.FULL_MATCH)]
 
 
@@ -181,6 +180,7 @@ def test_filesystem_cd_formats(
         assert rom.media is OpticalMedia.CD
         assert rom['fs0'] is rom['track01']
         assert rom.disc_regions['whole_disc'] == (rom['track01'], rom['track02'])
+        check_libretro_id(rom, retroarch_cue_crc(cue) if path == cue else retroarch_chd_crc([('MODE2_RAW', raw), ('AUDIO', audio)]))
         assert FORMAT_REGISTRY.detect_format(path) == [(fmt, FormatMatch.FULL_MATCH)]
 
 
@@ -197,6 +197,7 @@ def test_enhanced_cd(tmp_path: Path) -> None:
         rom = fmt(path)
         assert rom.media is OpticalMedia.CD
         assert rom['fs0'] is rom['track02']
+        check_libretro_id(rom, retroarch_cue_crc(cue) if path == cue else retroarch_chd_crc([('AUDIO', audio), ('MODE1', iso)]))
         assert FORMAT_REGISTRY.detect_format(path) == [(fmt, FormatMatch.FULL_MATCH)]
 
 
