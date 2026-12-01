@@ -162,7 +162,6 @@ repos:
           - --extra-arg-before=c
           - --extra-arg=-std=c11
           - --extra-arg=-Inative/include
-          - --extra-arg=-isystemnative/vendor/xz/src/liblzma/api
         files: '^(native/include|packages/frit-native-[^/]+/frit/native)/.+\.[ch]$'
 
       # Each hook runs when the files that its condition in AGENTS.md covers have changed, including its own
@@ -248,14 +247,14 @@ repos:
         id: build-7z
         name: Build frit-native-7z
         entry: uv build --package frit-native-7z -C cmake.define.FRIT_NATIVE_WERROR=ON
-        files: ^(native/cmake/FritNative(Module|CheckGenerated|SevenZip)\.cmake$|packages/frit-native-7z/|\.pre-commit-config\.yaml$)
+        files: ^(native/|packages/frit-native-7z/|\.pre-commit-config\.yaml$)
         exclude: '\.md$'
 
       - <<: *native
         id: build-lhasa
         name: Build frit-native-lhasa
         entry: uv build --package frit-native-lhasa -C cmake.define.FRIT_NATIVE_WERROR=ON
-        files: ^(native/cmake/FritNative(Module|CheckGenerated|Lhasa)\.cmake$|packages/frit-native-lhasa/|\.pre-commit-config\.yaml$)
+        files: ^(native/|packages/frit-native-lhasa/|\.pre-commit-config\.yaml$)
         exclude: '\.md$'
 
       - id: native-rust-fmt
@@ -265,7 +264,7 @@ repos:
           sh -ec 'for package in chd dat dolphin ecm struct; do
           cargo fmt --manifest-path "packages/frit-native-$package/Cargo.toml" --check;
           done'
-        files: '^packages/frit-native-(chd|dat|dolphin|ecm|struct)/(src/.*\.rs|Cargo\.toml)$'
+        files: '^\.pre-commit-config\.yaml$|^packages/frit-native-(chd|dat|dolphin|ecm|struct)/(src/.*\.rs|Cargo\.toml)$'
         pass_filenames: false
 
       - id: native-rust-clippy
@@ -275,42 +274,42 @@ repos:
           sh -ec 'for package in chd dat dolphin ecm struct; do
           uv run --locked cargo clippy --manifest-path "packages/frit-native-$package/Cargo.toml" --locked -- -D warnings;
           done'
-        files: '^packages/frit-native-(chd|dat|dolphin|ecm|struct)/(src/.*\.rs|Cargo\.(toml|lock)|pyproject\.toml)$'
+        files: '^\.pre-commit-config\.yaml$|^packages/frit-native-(chd|dat|dolphin|ecm|struct)/(src/.*\.rs|Cargo\.(toml|lock)|pyproject\.toml)$'
         pass_filenames: false
 
       - <<: *native
         id: build-chd
         name: Build frit-native-chd
         entry: uv build --package frit-native-chd
-        files: ^(packages/frit-native-chd/|\.pre-commit-config\.yaml$)
+        files: ^(native/|packages/frit-native-chd/|\.pre-commit-config\.yaml$)
         exclude: '\.md$'
         priority: 20
       - <<: *native
         id: build-dolphin
         name: Build frit-native-dolphin
         entry: uv build --package frit-native-dolphin
-        files: ^(packages/frit-native-dolphin/|\.pre-commit-config\.yaml$)
+        files: ^(native/|packages/frit-native-dolphin/|\.pre-commit-config\.yaml$)
         exclude: '\.md$'
         priority: 20
       - <<: *native
         id: build-dat
         name: Build frit-native-dat
         entry: uv build --package frit-native-dat
-        files: ^(packages/frit-native-dat/|\.pre-commit-config\.yaml$)
+        files: ^(native/|packages/frit-native-dat/|\.pre-commit-config\.yaml$)
         exclude: '\.md$'
         priority: 20
       - <<: *native
         id: build-ecm
         name: Build frit-native-ecm
         entry: uv build --package frit-native-ecm
-        files: ^(packages/frit-native-ecm/|\.pre-commit-config\.yaml$)
+        files: ^(native/|packages/frit-native-ecm/|\.pre-commit-config\.yaml$)
         exclude: '\.md$'
         priority: 20
       - <<: *native
         id: build-struct
         name: Build frit-native-struct
         entry: uv build --package frit-native-struct
-        files: ^(packages/frit-native-struct/|\.pre-commit-config\.yaml$)
+        files: ^(native/|packages/frit-native-struct/|\.pre-commit-config\.yaml$)
         exclude: '\.md$'
         priority: 20
       - <<: *native
@@ -357,7 +356,7 @@ repos:
         files: |
           (?x)^(?:
             \.claude/skills/[^/]+(?:/.*)? |
-            packages/(?:frit-native-[^/]+/(?:AGENTS\.md|native(?:/.*)?)|frit-native-dolphin/LICENSE\.md) |
+            packages/(?:frit-native-[^/]+/(?:AGENTS\.md|native(?:/.*)?)|frit-native-(?:chd|dat|dolphin|ecm|struct)/LICENSE\.md) |
             packages/(?:frit-core|frit-config|frit-frontend-[^/]+)/LICENSE\.md |
             packages/frit-core/frit/core/file/(?:container|naming|patch)/AGENTS\.md |
             packages/frit-core/frit/core/dat/formats/AGENTS\.md
@@ -371,14 +370,14 @@ repos:
           - --multiline
           - '\A(?:\z|(?:\#![^\r\n]+\r?\n(?:\r?\n)?)?\# Copyright \(c\) [^\r\n]+\r?\n\# SPDX-License-Identifier: \S[^\r\n]*)'
       - id: require-pattern
-        name: Handwritten C files start with a copyright and SPDX block comment
-        files: '^(native/include|packages/frit-native-[^/]+/frit/native)/.+\.[ch]$'
+        name: Handwritten C and C++ files start with a copyright and SPDX block comment
+        files: '^(native/include|packages/frit-native-[^/]+/frit/native)/.+\.(?:[ch]|cpp)$'
         args:
           - --multiline
           - '\A/\*\r?\n \* Copyright \(c\) [^\r\n]+\r?\n \* SPDX-License-Identifier: \S[^\r\n]*\r?\n \*/'
       - id: deny-pattern
-        name: Handwritten C lines are at most 149 characters
-        files: '^(native/include|packages/frit-native-[^/]+/frit/native)/.+\.[ch]$'
+        name: Handwritten C and C++ lines are at most 149 characters
+        files: '^(native/include|packages/frit-native-[^/]+/frit/native)/.+\.(?:[ch]|cpp)$'
         args: ['^[^\r\n]{150}']
       - id: require-pattern
         name: "Conventional Commits v1.0.0 (type(scope)!: description)"
