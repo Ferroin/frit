@@ -338,9 +338,9 @@ package.
   base classes, or runtime guards MUST remain eager. Future imports and imports inside functions, class bodies, or
   `try`/`except`/`finally` blocks are exempt because Python does not support lazy imports in those contexts. Imports
   guarded by `if TYPE_CHECKING:` MUST remain ordinary imports.
-- Classes MUST use `__slots__` unless doing so would prevent the code from working correctly. `__dict__` MAY be included
-  in `__slots__` when required by cached properties or another demonstrated runtime requirement; the reason MUST be
-  documented.
+- Classes MUST use `__slots__` unless they are exception or warning classes (subclasses of `Exception` or `Warning`)
+  or using slots would prevent the code from working correctly. `__dict__` MAY be included in `__slots__` when required
+  by cached properties or another demonstrated runtime requirement. The reason MUST be documented.
 - Dataclasses SHOULD use `slots=True` to meet the `__slots__` rule, `kw_only=True`, and `frozen=True` unless there is a
   specific need for mutability. Dataclass protocols MAY omit `frozen=True` when freezing would prevent recognizing
   supported mutable dataclasses; tests MUST cover both mutable and frozen implementations.
