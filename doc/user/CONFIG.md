@@ -187,6 +187,8 @@ reported with `valid` set to `null`, because it was not checked. A damaged membe
 have instead of the one it has. When this is `true`, the CRC32 is computed from the member data, in the same pass as
 the other digests of the ROM, and the container checksum reports whether the two match.
 
+Set this option to the boolean `true` or `false`.
+
 ### `cache`
 
 `cache.path` sets the directory holding FRIT's caches. It defaults to the user cache directory returned by
@@ -613,7 +615,8 @@ The `mcp` section only applies to the MCP server.
 - `mcp.transport`: the default transport, `stdio` (the default) or `http`, which selects streamable HTTP. The
   `--transport` option overrides it, and also accepts `streamable-http` (the same as `http`) and `sse`.
 - `mcp.host`: the host the HTTP transports listen on. Defaults to `127.0.0.1`. The `--host` option overrides it.
-- `mcp.port`: the port the HTTP transports listen on. Defaults to `8000`. The `--port` option overrides it.
+- `mcp.port` sets the HTTP listening port to an integer from 1 through 65535. It defaults to `8000`. The `--port`
+  option overrides it within the same range.
 - `mcp.disabled-tools`: names of tools to disable. Disabled tools are omitted from discovery and cannot be called.
   Defaults to an empty list.
 - `mcp.max-cat-size`: a limit on how many bytes `rom_fs_cat` returns in one call. Defaults to `16MiB`.

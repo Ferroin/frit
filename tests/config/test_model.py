@@ -603,3 +603,20 @@ def test_state_dir(path: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     config = Config.model_validate({'version': 0, 'state-dir': path}, context={BASE_DIR_KEY: tmp_path})
     assert config.state_dir == tmp_path / path
     assert config.model_dump(mode='json')['state-dir'] == str(tmp_path / path)
+
+
+@pytest.mark.parametrize('port', (True, '8000', -1, 0, 65536))
+def test_mcp_port_requires_bounded_integer(port: object) -> None:
+    with pytest.raises(ValueError):
+        MCPConfig.model_validate({'port': port})
+
+
+@pytest.mark.parametrize('port', (1, 65535))
+def test_mcp_port_accepts_boundaries(port: int) -> None:
+    assert MCPConfig.model_validate({'port': port}).port == port
+
+
+@pytest.mark.parametrize('value', ('true', 1))
+def test_verify_container_hashes_requires_boolean(value: object) -> None:
+    with pytest.raises(ValueError):
+        Config.model_validate({'version': 0, 'verify-container-hashes': value})

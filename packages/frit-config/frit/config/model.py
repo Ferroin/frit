@@ -375,7 +375,7 @@ class MCPConfig(_Model):
         'Default transport: `stdio`, or `http` for streamable HTTP. The `--transport` option overrides it.'
     ))
     host: str = Field(default='127.0.0.1', description='Host the HTTP transports listen on. The `--host` option overrides it.')
-    port: int = Field(default=8000, description='Port the HTTP transports listen on. The `--port` option overrides it.')
+    port: StrictInt = Field(default=8000, ge=1, le=65535, description='Port the HTTP transports listen on. The `--port` option overrides it.')
     local_files: StrictBool = Field(default=True, alias='local-files', description=(
         'Allow tools to open server-local files by path.'
     ))
@@ -513,7 +513,7 @@ class Config(_Model):
         'them is installed. The default for the `hashes` option of the CLI `rom info` command and the MCP `rom_info` '
         'tool.'
     ))
-    verify_container_hashes: bool = Field(default=False, alias='verify-container-hashes', description=(
+    verify_container_hashes: StrictBool = Field(default=False, alias='verify-container-hashes', description=(
         'Whether digests that a container records for a ROM or its component files, such as the CRC32 of a ZIP or 7-Zip '
         'member, are verified '
         'by computing them from the data. When `false`, they are used as the digests of the ROM without reading it, and '

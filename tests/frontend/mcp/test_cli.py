@@ -189,3 +189,10 @@ def test_cli_logging_keeps_existing_loggers(tmp_path: Path, monkeypatch: Any, lo
 
     assert result.exit_code == 0, result.output
     assert not existing.disabled
+
+
+@pytest.mark.parametrize('port', ('0', '65536'))
+def test_cli_rejects_out_of_range_port(port: str) -> None:
+    result = CliRunner().invoke(main, ('--port', port))
+    assert result.exit_code == 2
+    assert '--port' in result.output

@@ -64,7 +64,7 @@ class _ServerCommand(click.RichCommand):
 )
 @click.option(
     '--port', '-p',
-    type=int,
+    type=click.IntRange(1, 65535),
     default=None,
     help='Port number to listen on for HTTP transport. Overrides configuration file setting.',
 )
