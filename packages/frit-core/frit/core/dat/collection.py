@@ -16,6 +16,7 @@ lazy import sys
 
 lazy from concurrent.futures import as_completed
 lazy from hashlib import sha256
+lazy from itertools import batched
 lazy from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from frit.core.types.info import ObjectInfo
@@ -141,8 +142,10 @@ class DatabaseCollection(ROMMatcher, ObjectInfo, Sequence['ROMDatabase']):
            frit.core.dat.diskcache.DiskCache.load_cached(). If `executor` is given
            along with a `disk_cache` that may hold entries, the other
            databases are then parsed and stored in the disk cache in
-           parallel as tasks of the executor, and loaded from it. Nothing is
-           submitted to the executor when every database is already cached.
+           parallel as tasks of the executor after one cache prune. Each
+           batch is loaded before the next is submitted so that evictions
+           preserve the backing files for databases already opened. Nothing
+           is submitted when every database is already cached.
            With a process pool, its worker processes MUST have the same
            formats registered, such as by loading the same plugins.
            When no `executor` is given, `executor_factory` may supply it.
@@ -194,16 +197,24 @@ class DatabaseCollection(ROMMatcher, ObjectInfo, Sequence['ROMDatabase']):
                 executor = executor_factory()
 
             if missing and executor is not None:
-                stored = _store_in_parallel(
-                    [found[n] for n in missing], disk_cache, skip_container_formats, executor,
-                    strict=strict, mem_entries=mem_entries, advance=advance if progress is not None else None,
-                )
-                if progress is not None:
-                    processed.update(missing)
-                failed.update((missing[i], error) for i, error in stored.items() if error is not None)
-                done = [n for i, n in enumerate(missing) if stored[i] is None]
-                reloaded = disk_cache.load_cached([found[n] for n in done], mem_entries=mem_entries, touch=True)
-                loaded.update((done[i], database) for i, database in reloaded.items())
+                try:
+                    disk_cache.prune()
+                except OSError as exc:
+                    _LOGGER.warning(f'Could not prune the DAT cache in {disk_cache.directory}: {exc}')
+
+                for batch in batched(missing, disk_cache.max_entries):
+                    stored = _store_in_parallel(
+                        [found[n] for n in batch], disk_cache, skip_container_formats, executor,
+                        strict=strict, mem_entries=mem_entries, advance=advance if progress is not None else None,
+                    )
+                    if progress is not None:
+                        processed.update(batch)
+                    failed.update((batch[i], error) for i, error in stored.items() if error is not None)
+                    done = [n for i, n in enumerate(batch) if stored[i] is None]
+                    if done:
+                        # Open readers now so that later batches can evict the index entries without deleting the data.
+                        reloaded = disk_cache.load_cached([found[n] for n in done], mem_entries=mem_entries, touch=True)
+                        loaded.update((done[i], database) for i, database in reloaded.items())
 
         for n, (target, fmt) in enumerate(found):
             try:
@@ -748,7 +759,8 @@ def _store_database(
 
        Returns the error loading the database, which is raised instead
        when `strict` is True, or None. Errors storing it are logged and
-       otherwise ignored, so that it is loaded directly instead.'''
+       otherwise ignored, so that it is loaded directly instead. The
+       caller prunes the cache once before submitting workers.'''
     try:
         database = fmt(target, skip_container_formats=skip_container_formats, mem_entries=mem_entries)
     except (FRITException, OSError, ValueError) as exc:
@@ -758,7 +770,7 @@ def _store_database(
         return exc
 
     try:
-        DiskCache(disk_cache[0], max_entries=disk_cache[1]).put(database)
+        DiskCache(disk_cache[0], max_entries=disk_cache[1]).put(database, verify=False)
     except (FRITException, OSError, ValueError) as exc:
         _LOGGER.warning(f'Could not cache {target}: {exc}')
 

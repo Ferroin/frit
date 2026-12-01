@@ -9,7 +9,8 @@ lazy import json
 lazy import os
 lazy import threading
 
-lazy from concurrent.futures import ThreadPoolExecutor
+lazy from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+lazy from multiprocessing import get_context
 lazy from zipfile import ZipFile
 
 import pytest
@@ -17,7 +18,8 @@ import pytest
 from frit.core.dat import collection
 lazy from frit.core.dat.collection import DatabaseCollection, ScanError, populate_cache
 lazy from frit.core.dat.diskcache import INDEX_FILE, DiskCache
-lazy from frit.core.dat.formats.frit_cache import HEADER, write_cache
+lazy from frit.core.dat.formats.frit_cache import HEADER, DATCache, write_cache
+lazy from frit.core.dat.formats.logiqx import LogiqxDAT
 lazy from frit.core.dat.match import MatchKind, MatchSubject
 lazy from frit.core.types.exceptions import FRITException
 
@@ -28,6 +30,7 @@ if TYPE_CHECKING:
     from typing import Self
 
     from frit.core.dat.base import FileDatabase
+    from frit.core.dat.diskcache import PruneResult, StoreResult
     from frit.core.rom.base import ROM
 
 
@@ -261,6 +264,75 @@ def test_scan_submits_only_uncached(test_format: type[FileDatabase], tmp_path: P
         os.utime(root / 'b.testdb', ns=(0, 1))
         assert [database.name for database in DatabaseCollection.scan(root, disk_cache=cache, executor=pool)] == ['A', 'B2', 'D', 'E', 'C']
         assert submitted == [root / 'b.testdb']
+
+
+@pytest.mark.parametrize('processes', (False, True))
+def test_scan_parallel_over_cache_capacity(
+    processes: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''Over-capacity scans MUST use one full prune and keep every returned database readable.'''
+    root = tmp_path / 'dats'
+    root.mkdir()
+    paths = [root / f'{number}.dat' for number in range(5)]
+    for number, path in enumerate(paths):
+        dat = _xml(f'Database {number}').replace(
+            '</datafile>', f'<game name="Game {number}"><rom name="file.bin" size="1"/></game></datafile>',
+        )
+        path.write_text(dat, encoding='utf-8')
+
+    cache = DiskCache(tmp_path / 'cache', max_entries=2)
+    cache.load(paths[0], LogiqxDAT)
+    prune_calls: list[int] = []
+    puts: list[tuple[Path, bool]] = []
+    progress: list[tuple[int, int]] = []
+    original_prune, original_put = DiskCache.prune, DiskCache.put
+
+    def prune(instance: DiskCache, required: int = 0) -> PruneResult:
+        prune_calls.append(required)
+        return original_prune(instance, required)
+
+    def put(instance: DiskCache, database: FileDatabase, /, *, verify: bool = True) -> StoreResult:
+        puts.append((database.path, verify))
+        return original_put(instance, database, verify=verify)
+
+    def unexpected_load(*args: object, **kwargs: object) -> NoReturn:
+        raise AssertionError('A worker result should already be available through its cache reader')
+
+    monkeypatch.setattr(DiskCache, 'prune', prune)
+    monkeypatch.setattr(DiskCache, 'put', put)
+    monkeypatch.setattr(DiskCache, 'load', unexpected_load)
+    pool = ProcessPoolExecutor(max_workers=2, mp_context=get_context('spawn')) if processes else ThreadPoolExecutor(max_workers=2)
+    with pool:
+        found = DatabaseCollection.scan(
+            root, disk_cache=cache, executor=pool, progress=lambda complete, total: progress.append((complete, total)),
+        )
+
+    assert prune_calls == [0]
+    if not processes:
+        assert sorted(puts) == [(path, False) for path in paths[1:]]
+    assert progress == [(number, 5) for number in range(6)]
+    assert found.errors == ()
+    assert all(isinstance(database, DATCache) for database in found)
+    assert [database.name for database in found] == [f'Database {number}' for number in range(5)]
+    assert cache.stat().entries == 2
+    assert [database[0].name for database in found] == [f'Game {number}' for number in range(5)]
+
+
+def test_scan_parallel_prune_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
+    '''A cache prune failure MUST be logged and leave the scan usable.'''
+    source = tmp_path / 'source.dat'
+    source.write_text(_xml('Source'), encoding='utf-8')
+    cache = DiskCache(tmp_path / 'cache')
+
+    def fail(*args: object, **kwargs: object) -> NoReturn:
+        raise OSError('prune failed')
+
+    monkeypatch.setattr(DiskCache, 'prune', fail)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        found = DatabaseCollection.scan(source, disk_cache=cache, executor=pool, strict=True)
+    assert [database.name for database in found] == ['Source']
+    assert cache.stat().entries == 1
+    assert 'Could not prune the DAT cache' in caplog.text
 
 
 def test_scan_reuses_builtin_detection(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
