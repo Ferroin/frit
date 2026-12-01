@@ -245,8 +245,9 @@ Run `frit mcp --help` or see the [MCP server guide](../mcp/README.md) for startu
 
 Run `frit features` to see which native extensions are working, whether remote database access is installed, which
 hashes `rom info --hashes` and the [`hashes` configuration option](../CONFIG.md#hashes) accept, and which options needed
-by initialized plugins were supplied. The report also checks the default DAT source. Plugin entries describe each
-requirement and indicate whether its option was explicitly supplied, including options set to `null`. The report
+by initialized plugins were supplied. The report also checks the default DAT source. Plugin entries give configured
+`status` and runtime `state`. Requirements use the same `specified` or `unspecified` status strings as `frit plugins`,
+alongside the `specified` boolean. An option explicitly set to `null` counts as specified. The report
 includes steps for installing missing extensions and the extras of missing hashes, configuring the default DAT source,
 and configuring missing options.
 

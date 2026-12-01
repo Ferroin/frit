@@ -13,6 +13,7 @@ lazy import importlib
 
 lazy from collections.abc import Mapping
 
+lazy from frit.config.plugins import configured_plugin_settings, plugin_status, requirement_status
 lazy from frit.core.plugin import (
     PLUGIN_MANAGER,
     FormatPlugin,
@@ -190,13 +191,13 @@ def plugin_report(config: Config) -> dict[str, object]:
         entries: dict[str, object] = {}
 
         for plugin_id, plugin in description.plugins.items():
-            plugin_settings = module_settings.get(plugin_id, True) if isinstance(module_settings, Mapping) else enabled
+            plugin_settings = configured_plugin_settings(config, module, plugin_id)
             entries[plugin_id] = {
                 'name': plugin.name,
-                'status': 'disabled' if plugin_settings is False or plugin_settings is None else 'enabled',
+                'status': plugin_status(plugin_settings),
                 'config_requirements': {
                     option: {
-                        'status': 'specified' if isinstance(plugin_settings, Mapping) and option in plugin_settings else 'unspecified',
+                        'status': requirement_status(isinstance(plugin_settings, Mapping) and option in plugin_settings),
                         'description': detail,
                     }
                     for option, detail in plugin.config_requirements.items()

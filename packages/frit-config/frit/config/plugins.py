@@ -16,16 +16,32 @@ lazy from .loader import ConfigError
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
-    from typing import Any, Final
+    from typing import Any, Final, Literal
 
     from frit.core.plugin import PluginRef
 
-    from .model import Config
+    from .model import Config, PluginSettings
 
 _LOGGER: Final = logging.getLogger(__name__)
 _MANAGER_LOCKS: Final[KeyedLock[int]] = KeyedLock()
 
 type _ModuleArgs = tuple[Mapping[str, Mapping[str, Any]], tuple[str, ...]]
+
+
+def configured_plugin_settings(config: Config, module: str, plugin_id: str, /) -> PluginSettings:
+    '''Return the configured selector or options for a plugin, including its module's default.'''
+    settings = config.plugins.get(module, True)
+    return settings.get(plugin_id, True) if isinstance(settings, frozendict) else settings
+
+
+def plugin_status(settings: PluginSettings, /) -> Literal['enabled', 'disabled']:
+    '''Report whether a plugin is enabled in the configuration.'''
+    return 'disabled' if settings is False or settings is None else 'enabled'
+
+
+def requirement_status(specified: bool, /) -> Literal['specified', 'unspecified']:
+    '''Report whether a configuration option was explicitly supplied.'''
+    return 'specified' if specified else 'unspecified'
 
 
 def _database_plugins(modname: str) -> tuple[str, ...]:

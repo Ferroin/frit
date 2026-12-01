@@ -3,13 +3,15 @@
 
 '''Feature availability for the active frontend configuration.'''
 
-from typing import TYPE_CHECKING, TypedDict
+from typing import TYPE_CHECKING, Literal, TypedDict
 lazy from os import R_OK, X_OK, access
 
 lazy from frit.core.dat import REMOTE_AVAILABLE
 lazy from frit.core.features import native_features
 lazy from frit.core.plugin import PluginState, active_plugin_manager
 lazy from frit.core.rom.hash import available_hashes
+
+lazy from .plugins import configured_plugin_settings, plugin_status, requirement_status
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -27,11 +29,13 @@ class _DatFeatures(TypedDict):
 
 class _PluginRequirement(TypedDict):
     description: str
+    status: Literal['specified', 'unspecified']
     specified: bool
 
 
 class _PluginFeatures(TypedDict):
     name: str
+    status: Literal['enabled', 'disabled']
     state: str
     config_requirements: dict[str, _PluginRequirement]
 
@@ -73,9 +77,14 @@ def feature_report(config: Config) -> FeatureReport:
         if plugin.config_requirements and plugin.state not in (PluginState.REMOVED, PluginState.SHUT_DOWN):
             plugins.setdefault(plugin.module, {})[plugin.plugin_id] = {
                 'name': plugin.name,
+                'status': plugin_status(configured_plugin_settings(config, plugin.module, plugin.plugin_id)),
                 'state': plugin.state.value,
                 'config_requirements': {
-                    option: {'description': requirement.description, 'specified': requirement.specified}
+                    option: {
+                        'description': requirement.description,
+                        'status': requirement_status(requirement.specified),
+                        'specified': requirement.specified,
+                    }
                     for option, requirement in plugin.config_requirements.items()
                 },
             }

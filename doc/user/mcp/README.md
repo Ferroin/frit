@@ -158,9 +158,9 @@ Native entries include an availability flag and describe the functionality each 
 pick implementations for the features of the processor at runtime also have an `acceleration` mapping from each
 operation to the implementation in use, as described for [`frit features`](../cli/README.md#feature-availability):
 `generic` means that no hardware acceleration is used. The DAT mapping reports whether the default source was configured
-and is readable and whether remote database access is installed. Plugin entries describe each declared
-requirement, with `specified` indicating that an option was explicitly supplied, including when set to `null`. The
-result omits API keys, plugin option values, and local filesystem paths.
+and is readable and whether remote database access is installed. Plugin entries give the configured `status` and
+runtime `state`. Each requirement has a `status` of `specified` or `unspecified` and a `specified` boolean. An option
+explicitly set to `null` counts as specified. The result omits API keys, plugin option values, and local filesystem paths.
 
 List tools accept `aliases` (default `false`). Info tools for formats take a single format ID. File info and filesystem
 tools accept optional `format` to select a format directly. Detection tools instead take optional `formats` (a list of

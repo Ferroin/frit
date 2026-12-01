@@ -151,12 +151,25 @@ def test_plugin_requirements(monkeypatch: pytest.MonkeyPatch) -> None:
             report = feature_report(Config(version=0))
         assert report['plugins'][mod.__name__] == {'feature': {
             'name': 'Feature test',
+            'status': 'enabled',
             'state': 'unloaded',
             'config_requirements': {
-                'endpoint': {'description': 'Remote lookup.', 'specified': True},
-                'token': {'description': 'Authentication.', 'specified': False},
+                'endpoint': {'description': 'Remote lookup.', 'status': 'specified', 'specified': True},
+                'token': {'description': 'Authentication.', 'status': 'unspecified', 'specified': False},
             },
         }}
+        from dataclasses import replace
+
+        from frit.core.plugin import PluginState
+
+        (plugin,) = manager.plugins()
+        with monkeypatch.context() as patch, manager.activate():
+            patch.setattr(PluginManager, 'plugins', lambda self: (replace(plugin, state=PluginState.FAILED),))
+            failed = feature_report(Config(version=0))['plugins'][mod.__name__]['feature']
+            assert (failed['status'], failed['state']) == ('enabled', 'failed')
+            disabled = Config.model_validate({'version': 0, 'plugins': {mod.__name__: {'feature': False}}})
+            assert feature_report(disabled)['plugins'][mod.__name__]['feature']['status'] == 'disabled'
+
         manager.unload_plugin(mod.__name__, 'feature')
         with manager.activate():
             assert mod.__name__ not in feature_report(Config(version=0))['plugins']
