@@ -314,8 +314,8 @@ def copy_file_data(
     source: ROBinary,
     target: WRBinary,
     /, *,
-    source_offset: int = 0,
-    target_offset: int = 0,
+    source_offset: int | None = 0,
+    target_offset: int | None = 0,
     buffer_size: int = -1,
     truncate: bool = False,
     transform: Callable[[bytes], bytes] | None = None,
@@ -330,8 +330,9 @@ def copy_file_data(
 
        If buffer_size is -1, a sane default will be used.
 
-       If either stream is not seekable, then the respective offset
-       will be ignored.
+       If either stream is not seekable, its offset is ignored. Pass None
+       for an offset to start at the current position and leave that
+       stream advanced without seeking.
 
        If truncate is True and the target stream has a truncate method,
        it will be called without any arguments after the copy is done
@@ -345,36 +346,38 @@ def copy_file_data(
     elif buffer_size <= 0:
         raise ValueError('Buffer size must be at least 1.')
 
-    if source_offset < 0 or target_offset < 0:
+    if (source_offset is not None and source_offset < 0) or (target_offset is not None and target_offset < 0):
         raise ValueError('Offsets must be at least 0.')
 
-    scur = _stream_position(source)
+    scur = None
+    if source_offset is not None:
+        scur = _stream_position(source)
+        if scur is not None:
+            src_sz = source.seek(0, os.SEEK_END)
 
-    if scur is not None:
-        src_sz = source.seek(0, os.SEEK_END)
+            if source_offset > src_sz:
+                source.seek(scur, os.SEEK_SET)
+                raise ValueError('Offset is beyond end of source file')
 
-        if source_offset > src_sz:
-            source.seek(scur, os.SEEK_SET)
-            raise ValueError('Offset is beyond end of source file')
+            source.seek(source_offset, os.SEEK_SET)
+        elif source_offset != 0:
+            warnings.warn(
+                'Non-zero source offset specified for non-seekable source stream.',
+                RuntimeWarning,
+                stacklevel=2,
+            )
 
-        source.seek(source_offset, os.SEEK_SET)
-    elif source_offset != 0:
-        warnings.warn(
-            'Non-zero source offset specified for non-seekable source stream.',
-            RuntimeWarning,
-            stacklevel=2,
-        )
-
-    tcur = _stream_position(target)
-
-    if tcur is not None:
-        cast('WRBinaryFile', target).seek(target_offset, os.SEEK_SET)
-    elif target_offset != 0:
-        warnings.warn(
-            'Non-zero target offset specified for non-seekable target stream.',
-            RuntimeWarning,
-            stacklevel=2,
-        )
+    tcur = None
+    if target_offset is not None:
+        tcur = _stream_position(target)
+        if tcur is not None:
+            cast('WRBinaryFile', target).seek(target_offset, os.SEEK_SET)
+        elif target_offset != 0:
+            warnings.warn(
+                'Non-zero target offset specified for non-seekable target stream.',
+                RuntimeWarning,
+                stacklevel=2,
+            )
 
     with _read_ahead(source):
         while buf := source.read(buffer_size):

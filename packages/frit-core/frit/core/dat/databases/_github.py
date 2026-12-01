@@ -12,8 +12,6 @@ import re
 from typing import TYPE_CHECKING
 lazy import hashlib
 lazy import json
-lazy import os
-lazy import uuid
 
 lazy from contextlib import nullcontext
 lazy from urllib.parse import urlsplit
@@ -23,7 +21,7 @@ lazy from niquests.exceptions import ChunkedEncodingError
 
 from frit.core.version import VERSION
 lazy from frit.core.dat import REMOTE_AVAILABLE
-lazy from frit.core.dat.plugin import DatabaseConfigError, DatabaseError, ProgressUnit
+lazy from frit.core.dat.plugin import DatabaseConfigError, DatabaseError, ProgressUnit, _write_atomic as write_atomic
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -52,18 +50,6 @@ def local_blob_sha(path: Path, /) -> str | None:
         return git_blob_sha(path.read_bytes())
     except OSError:
         return None
-
-
-def write_atomic(path: Path, data: bytes, /) -> None:
-    '''Write `data` to `path` under a temporary name and move it into place.'''
-    tmp = path.with_name(f'.{path.name}.{uuid.uuid4().hex}.tmp')
-
-    try:
-        tmp.write_bytes(data)
-        os.replace(tmp, path)
-    except BaseException:
-        tmp.unlink(missing_ok=True)
-        raise
 
 
 def validate_url(url: str, what: str, /) -> None:

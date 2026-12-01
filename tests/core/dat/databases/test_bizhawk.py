@@ -262,7 +262,9 @@ def test_fetch_write_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     def fail(*args: object) -> None:
         raise OSError('disk full')
 
-    monkeypatch.setattr(dbgithub.os, 'replace', fail)
+    import os
+
+    monkeypatch.setattr(os, 'replace', fail)
     plugin = _plugin(tmp_path)
     with pytest.raises(OSError, match='disk full'):
         plugin.fetch()

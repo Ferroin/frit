@@ -17,7 +17,7 @@ lazy from frit.core.file.node import Directory, File, Node, get_node
 
 if TYPE_CHECKING:
     from pathlib import Path
-    from typing import Final
+    from typing import Final, Self
 
 PAYLOAD: Final = b'compressed payload\0\xff' * 100
 
@@ -216,3 +216,23 @@ def test_write_existing_destination(kind: str, method: str, tmp_path: Path) -> N
     else:
         assert target.is_symlink()
         assert not linked.exists()
+
+
+@pytest.mark.parametrize('seekable', (False, True))
+def test_create_from_current_position(tmp_path: Path, seekable: bool) -> None:
+    '''Creation copies from the current source cursor, including on sequential streams.'''
+    class Sequential(BytesIO):
+        __slots__ = ()
+
+        def tell(self: Self) -> int:
+            raise OSError('not seekable')
+
+        def seek(self: Self, offset: int, whence: int = 0, /) -> int:
+            raise OSError('not seekable')
+
+    source = BytesIO(b'prefixpayload') if seekable else Sequential(b'prefixpayload')
+    assert source.read(6) == b'prefix'
+    compressed = GZip._create_from_stream(source, tmp_path / 'result.gz')
+    with compressed.open('r') as stream:
+        assert stream.read() == b'payload'
+    assert source.read() == b''

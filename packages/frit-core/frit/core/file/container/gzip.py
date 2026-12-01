@@ -7,13 +7,11 @@ from typing import TYPE_CHECKING, Final, Literal, Self, cast, overload
 lazy import gzip
 lazy import zlib
 
-lazy from shutil import copyfileobj
-
 from ..node import WritableCompressedFile, get_node
 from ...types.format import PRIORITY_DIRECTORY
 lazy from ..sequential import SpooledSequentialFile
 lazy from ...rom.hash import ContainerHash
-lazy from ...util import new_output, read_exact
+lazy from ...util import copy_file_data, new_output, read_exact
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -91,7 +89,7 @@ class GZip(
     def _create_from_stream(cls: type[GZip], source: ROBinary, target: Path, name: str = '') -> GZip:
         with new_output(target) as tgt:
             with gzip.GzipFile(filename=name, mode='wb', fileobj=tgt) as gz:
-                copyfileobj(source, gz)
+                copy_file_data(source, gz, source_offset=None, target_offset=None)
 
         return get_node(target, cls)
 
