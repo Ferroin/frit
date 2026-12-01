@@ -225,7 +225,7 @@ size. Filename structure and all internal header fields are parsed.
 - **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Internal ROM header
-- **File Extensions**: `.gb`, `.sgb`
+- **File Extensions**: `.gb`, `.gbc`, `.sgb`
 - **Format ID**: `nintendo-gameboy-cgb-supported`
 - **Converts From**: None
 
@@ -783,9 +783,8 @@ file per content, named with its eight-digit hexadecimal ID and `.app`.
 - **Filesystem Access**: Conditional
 - **Conditions**: A configured [Wii Common Key](../../user/CONFIG.md#wii-common-key) (`wii_common_key` in the
   `nintendo_wii` plugin configuration) is required to decrypt the encrypted partitions of the disc. Without it, the
-  unencrypted disc header and the raw disc data can be read, but partition filesystems (`fsX` parts) and
-  RetroAchievements hashes of encrypted partitions are unavailable. Discs whose header disables encryption do not need
-  the key.
+  unencrypted disc header and raw disc data remain readable. Partition filesystems (`fsX` parts) require the key
+  when the disc header enables encryption.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.ciso`
@@ -805,9 +804,8 @@ the configured Wii Common Key, as for the ISO format.
 - **Filesystem Access**: Conditional
 - **Conditions**: A configured [Wii Common Key](../../user/CONFIG.md#wii-common-key) (`wii_common_key` in the
   `nintendo_wii` plugin configuration) is required to decrypt the encrypted partitions of the disc. Without it, the
-  unencrypted disc header and the raw disc data can be read, but partition filesystems (`fsX` parts) and
-  RetroAchievements hashes of encrypted partitions are unavailable. Discs whose header disables encryption do not need
-  the key.
+  unencrypted disc header and raw disc data remain readable. Partition filesystems (`fsX` parts) require the key
+  when the disc header enables encryption.
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
 - **File Extensions**: `.gcz`
@@ -826,9 +824,8 @@ for the ISO format.
 - **Filesystem Access**: Conditional
 - **Conditions**: A configured [Wii Common Key](../../user/CONFIG.md#wii-common-key) (`wii_common_key` in the
   `nintendo_wii` plugin configuration) is required to decrypt the encrypted partitions of the disc. Without it, the
-  unencrypted disc header and the raw disc data can be read, but partition filesystems (`fsX` parts) and
-  RetroAchievements hashes of encrypted partitions are unavailable. Discs whose header disables encryption do not need
-  the key.
+  unencrypted disc header and raw disc data remain readable. Partition filesystems (`fsX` parts) require the key
+  when the disc header enables encryption.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
@@ -859,8 +856,8 @@ Reads the NFS images of Wii titles released for the Wii U. The image is detected
 named `hif_000000.nfs` and be in a directory named `content`; the remaining `hif_NNNNNN.nfs` files are read from the
 same directory, and the title key from `code/htk.bin` next to it. NFS images do not record the size of the disc, so the
 data is that of the smallest single-layer or dual-layer disc holding every stored block. NFS images store the Wii
-partitions unencrypted, so partition filesystems (`fsX` parts) and RetroAchievements hashing do not require the Wii
-Common Key, and the data does not match that of an ISO image of the same disc.
+partitions unencrypted, so partition filesystems (`fsX` parts) can be read without the Wii Common Key. The data differs
+from that of an ISO image of the same disc.
 
 ### Nintendo Wii Optical Disk image in RVZ format
 
@@ -876,8 +873,7 @@ Common Key, and the data does not match that of an ISO image of the same disc.
   `nintendo-wii-wbfs`, `nintendo-wii-wia`
 
 Reads RVZ-compressed Wii Optical Disc images, validating the unencrypted disc header, partition table, and region
-setting, and exposing partition filesystems (`fsX` parts) and RetroAchievements hashing from the decrypted partition
-data stored in the RVZ image.
+setting, and exposing partition filesystems (`fsX` parts) from the decrypted partition data stored in the RVZ image.
 
 ### Nintendo Wii Optical Disk image in WBFS format
 
@@ -887,9 +883,8 @@ data stored in the RVZ image.
 - **Filesystem Access**: Conditional
 - **Conditions**: A configured [Wii Common Key](../../user/CONFIG.md#wii-common-key) (`wii_common_key` in the
   `nintendo_wii` plugin configuration) is required to decrypt the encrypted partitions of the disc. Without it, the
-  unencrypted disc header and the raw disc data can be read, but partition filesystems (`fsX` parts) and
-  RetroAchievements hashes of encrypted partitions are unavailable. Discs whose header disables encryption do not need
-  the key. WBFS images split into several files are not supported.
+  unencrypted disc header and raw disc data remain readable. Partition filesystems (`fsX` parts) require the key
+  when the disc header enables encryption. WBFS images split into several files are not supported.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.wbfs`
@@ -914,5 +909,4 @@ The disc is validated, and its partitions are decrypted with the configured Wii 
 
 Reads WIA images compressed with any of the methods WIA supports (none, PURGE, bzip2, LZMA, or LZMA2), checking the
 SHA-1 hashes of the WIA headers and of PURGE-compressed data. The disc is validated as for the ISO format, and partition
-filesystems (`fsX` parts) and RetroAchievements hashing use the decrypted partition data stored in the image, so they do
-not require the Wii Common Key.
+filesystems (`fsX` parts) use the decrypted partition data stored in the image and can be read without the Wii Common Key.

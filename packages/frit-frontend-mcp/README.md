@@ -14,7 +14,7 @@ See the [project repository](https://github.com/Ferroin/frit/) for full document
 
 ## ROM filesystem tools
 
-`rom_fs_list`, `rom_fs_stat`, and `rom_fs_cat` mirror the CLI filesystem inspection commands. Each takes `path` (an
+`rom_fs_list`, `rom_fs_stat`, `rom_fs_cat`, and `rom_fs_cp` mirror the CLI filesystem commands. Each takes `path` (an
 entry inside the ROM) and a ROM submission. Supply `file_path` when local files are enabled, or pass `data`
 (Base64 ROM bytes) and `filename`. Tools accept optional `format`, `exclude_rom_formats`, and
 `exclude_container_formats`, following the same defaults as `rom_info`. Explicit empty exclusion lists
@@ -25,16 +25,18 @@ aliases. For example, `fs0/path/file.bin` accesses a file in `fs0`. `/` and `.` 
 is accepted. `.` and `..` work within the virtual root; paths cannot escape it. A trailing `/` requires a directory.
 ROMs with no recognized filesystems have an empty virtual root.
 
-All three return a mapping with a `result` field:
+All four return a mapping with a `result` field:
 
 | Tool | `result` |
 | --- | --- |
-| `rom_fs_list` | List of mappings with `name` and `type` (`file` or `directory`). Directories list immediate children; files list only themselves. |
+| `rom_fs_list` | List of mappings with `name` and `type` (`file`, `directory`, or `symlink`). Symlinks include `target`. Directories list immediate children; other entries list only themselves. |
 | `rom_fs_stat` | Mapping with `name`, `type`, `size` in bytes, and available filesystem-specific metadata and ISO 8601 timestamps. Unknown directory sizes are `null`. |
-| `rom_fs_cat` | Base64 string containing the exact file bytes. No text decoding or newline is added. Empty files return an empty string. |
+| `rom_fs_cat` | Base64 string containing the exact file bytes selected by the optional `offset` and `length`. Empty files return an empty string. |
+| `rom_fs_cp` | Local path of the copied file or directory. Requires local files to be enabled and a `destination`. |
 
 Missing paths, traversing a file as a directory, and malformed filesystem data return tool errors.
-`rom_fs_cat` rejects directories. Tools may be disabled individually through `mcp.disabled-tools`.
+`rom_fs_cat` rejects directories. `mcp.max-cat-size` limits the bytes returned in a single call. Tools may be disabled
+individually through `mcp.disabled-tools`.
 See [ROM filesystem commands](../../doc/user/rom-fs.md) for metadata and timestamp details.
 
 See the [MCP user guide](../../doc/user/mcp/README.md) for setup and all tools, and the

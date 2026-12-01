@@ -25,7 +25,7 @@ Images contain 35 tracks of thirteen 256-byte sectors in DOS order, for a total 
 Apple DOS VTOC at track 17, sector 0 and exposes files from DOS 3.1, 3.2, and 3.2.1 volumes. Images without a
 recognized filesystem remain readable as raw sector data.
 
-[Apple DOS 3.2 reference manual](https://mirrors.apple2.org.za/ftp.apple.asimov.net/documentation/os/dos/DOS%203.2%20Instructional%20and%20Reference%20Manual.pdf)
+[Apple DOS 3.2 reference manual][apple-dos-3-2-reference-manual]
 
 ### Apple II disk image in DOS order
 
@@ -95,3 +95,6 @@ WOZ 1 and WOZ 2 images are identified by their header, and the CRC-32 is validat
 chunks are parsed. 16-sector 5.25-inch disks are decoded from the whole tracks in the TMAP chunk, and DOS 3.3 and ProDOS
 filesystems are parsed. 13-sector (DOS 3.2) disks, 3.5-inch disks, and FLUX chunks are not decoded, so no filesystem is
 parsed for them.
+
+[apple-dos-3-2-reference-manual]:
+  https://mirrors.apple2.org.za/ftp.apple.asimov.net/documentation/os/dos/DOS%203.2%20Instructional%20and%20Reference%20Manual.pdf

@@ -262,6 +262,7 @@ Arguments in capitals are values you supply; options are omitted here for readab
 
 | Command | Purpose |
 | --- | --- |
+| `help [COMMAND...]` | Show help for the CLI or a command. |
 | `features` | Report optional feature availability and how to enable missing features. |
 | `version` | Print the installed version. |
 | `plugins` | List plugins, their versions, and the status of options needed for particular features. |
@@ -312,6 +313,9 @@ Arguments in capitals are values you supply; options are omitted here for readab
 | `config setup [PATH]` | Edit a configuration file interactively with menus. |
 | `cache stat` | Report the number of entries and total apparent size of each cache. |
 | `cache prune` | Remove outdated and excess cache entries and report how many were removed and how much space was freed. |
+| `ra hash ROMFILE` | Print the RetroAchievements hash. |
+| `ra lookup ROMFILE` | Look up a ROM in RetroAchievements data. |
+| `ra report DIRECTORY [REPORTFILE]` | Report RetroAchievements matches for ROMs under a directory. |
 | `lr crc ROMFILE` | Print the libretro ID. |
 | `lr lookup ROMFILE` | Match a ROM against the local libretro database. |
 | `lr report DIRECTORY [REPORTFILE]` | Report libretro database matches for the ROMs under a directory. |

@@ -380,7 +380,7 @@ discs accurately.
 A single 2352-byte Mode 1 track with no descriptor. The first sector has the CD sync pattern and a Sega CD boot header
 in its user data. When present, the ISO 9660 filesystem is exposed as `fs0`.
 
-[Genesis Plus GX raw and cooked disc reader](https://github.com/libretro/Genesis-Plus-GX/blob/099c962e7374eb84cae9bba180c9e0e49e767b40/core/cd_hw/cdd.c#L579)
+[Genesis Plus GX raw and cooked disc reader][genesis-plus-gx-raw-and-cooked-disc-reader]
 
 ## `sega_md` plugin
 
@@ -717,3 +717,6 @@ Heuristic detection requires that the reset address has a plausible opcode prese
 it shows traits common to Master System code. ROMs must be between 8 kiB and 8 MiB in size. Only filename structure is
 parsed. This format covers both Japanese Master System / Mark III dumps that lack the internal header, and Master System
 BIOS images with embedded games.
+
+[genesis-plus-gx-raw-and-cooked-disc-reader]:
+  https://github.com/libretro/Genesis-Plus-GX/blob/099c962e7374eb84cae9bba180c9e0e49e767b40/core/cd_hw/cdd.c#L579

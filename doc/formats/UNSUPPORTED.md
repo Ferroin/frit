@@ -436,7 +436,7 @@ symbol table sizes and relocation flags.
 
 [Hatari GEMDOS implementation](https://github.com/hatari/hatari/blob/96c722839fa4cf6dad87cb90d8b377deec28f0fa/src/gemdos.c)
 
-Freely licensed samples: [xbiostst.prg](https://raw.githubusercontent.com/hatari/hatari/96c722839fa4cf6dad87cb90d8b377deec28f0fa/tests/xbios/xbiostst.prg)
+Freely licensed samples: [xbiostst.prg][xbiostst-prg]
 (`GPL-2.0-or-later`, [license](https://github.com/hatari/hatari/blob/96c722839fa4cf6dad87cb90d8b377deec28f0fa/gpl.txt)),
 [gmdostst.tos](https://raw.githubusercontent.com/hatari/hatari/96c722839fa4cf6dad87cb90d8b377deec28f0fa/tests/gemdos/gmdostst.tos)
 (`GPL-2.0-or-later`, [license](https://github.com/hatari/hatari/blob/96c722839fa4cf6dad87cb90d8b377deec28f0fa/gpl.txt))
@@ -1280,7 +1280,7 @@ registers and emulator configuration in the `0x2000–0x23FF` shadow block.
 Complete optical disc image including the video and security partitions and an XDVDFS game partition (`MICROSOFT*XBOX*MEDIA`
 at sector 32 of the game partition), as catalogued by Redump.
 
-[Xenia disc image reader](https://github.com/xenia-project/xenia/blob/95a5c3ee250f80c3b9d139658649d9ffb6db3eec/src/xenia/vfs/devices/disc_image_file.cc)
+[Xenia disc image reader][xenia-disc-image-reader]
 
 #### Microsoft Xbox 360 disc image in XISO format
 
@@ -1290,7 +1290,7 @@ at sector 32 of the game partition), as catalogued by Redump.
 Image of only the XDVDFS game partition, identified by the `MICROSOFT*XBOX*MEDIA` magic string at offset `0x10000`
 (sector 32) and `0x107EC`.
 
-[Xenia disc image reader](https://github.com/xenia-project/xenia/blob/95a5c3ee250f80c3b9d139658649d9ffb6db3eec/src/xenia/vfs/devices/disc_image_file.cc)
+[Xenia disc image reader][xenia-disc-image-reader]
 
 #### Microsoft Xbox 360 game archive in ZAR format
 
@@ -1310,7 +1310,7 @@ disc image or extracted game directory.
 Native Xbox 360 executable starting with the big-endian `XEX2` signature, module flags, PE and security info offsets,
 and optional headers (including the Execution ID `0x00040006` carrying Title ID, Media ID, and region flags).
 
-[Xenia XEX2 header definitions](https://github.com/xenia-project/xenia/blob/95a5c3ee250f80c3b9d139658649d9ffb6db3eec/src/xenia/kernel/util/xex2_info.h)
+[Xenia XEX2 header definitions][xenia-xex2-header-definitions]
 
 ### NEC PC-9800 / PC-9801
 
@@ -1578,9 +1578,9 @@ NUL-terminated filename. The header records the type, auto-run flags, and big-en
 that determine the payload length. An image can hold multiple blocks.
 
 [Oricutron tape reader](https://github.com/pete-gordon/oricutron/blob/002279fce9fa756d1d63cdc40ae97939eb7de7ed/tape.c#L146),
-[Euphoric TAP reader](https://github.com/oric-international/oric-tools/blob/520cd4ba1464656f484df401fbeaa86c4bf1cf4e/euphoric-tools/tape_tools/wav_format/tap2wav.c#L149)
+[Euphoric TAP reader][euphoric-tap-reader]
 
-Freely licensed samples: [`locifm.tap` and `libdemo.tap` in the LOCI File Manager release archive](https://github.com/xahmol/locifilemanager-v2/releases/download/v2.0.1/locifm-v2.0.1-20260622-120327.zip)
+Freely licensed samples: [`locifm.tap` and `libdemo.tap` in the LOCI File Manager release archive][locifm-tap-and-libdemo-tap-in-the-loci-file-manager-release-archive]
 (`GPL-3.0-only`, [license grant](https://github.com/xahmol/locifilemanager-v2/blob/v2.0.1/README.md#license))
 
 ### Pioneer LaserActive
@@ -1875,7 +1875,7 @@ flag, data offset, and ATA IDENTIFY DEVICE block.
 
 [libspectrum IDE HDF reader](https://github.com/fuse-emulator/libspectrum/blob/77c003f9b1c9896fbb3ac9c8fa8272146463174c/ide.c)
 
-Freely licensed samples: [file.hdf](https://raw.githubusercontent.com/fuse-emulator/libspectrum/77c003f9b1c9896fbb3ac9c8fa8272146463174c/test/file.hdf)
+Freely licensed samples: [file.hdf][file-hdf]
 (`GPL-2.0-or-later`, [license](https://github.com/fuse-emulator/libspectrum/blob/77c003f9b1c9896fbb3ac9c8fa8272146463174c/COPYING))
 
 #### Sinclair ZX Spectrum Microdrive cartridge image in MDR format
@@ -1899,7 +1899,7 @@ data), payload, and XOR checksum byte.
 [World of Spectrum file formats reference](https://worldofspectrum.org/faq/reference/formats.htm), [libspectrum TAP
 reader](https://github.com/fuse-emulator/libspectrum/blob/77c003f9b1c9896fbb3ac9c8fa8272146463174c/tap.c)
 
-Freely licensed samples: [fuse-rom-recording.tap](https://raw.githubusercontent.com/fuse-emulator/libspectrum/77c003f9b1c9896fbb3ac9c8fa8272146463174c/test/fuse-rom-recording.tap)
+Freely licensed samples: [fuse-rom-recording.tap][fuse-rom-recording-tap]
 (`GPL-2.0-or-later`, [license](https://github.com/fuse-emulator/libspectrum/blob/77c003f9b1c9896fbb3ac9c8fa8272146463174c/COPYING))
 
 #### Sinclair ZX Spectrum cassette image in Warajevo TAP format
@@ -1922,7 +1922,7 @@ archive metadata blocks.
 
 [TZX v1.20 specification](https://worldofspectrum.net/TZXformat.html)
 
-Freely licensed samples: [jump.tzx](https://raw.githubusercontent.com/fuse-emulator/libspectrum/77c003f9b1c9896fbb3ac9c8fa8272146463174c/test/jump.tzx)
+Freely licensed samples: [jump.tzx][jump-tzx]
 (`GPL-2.0-or-later`, [license](https://github.com/fuse-emulator/libspectrum/blob/77c003f9b1c9896fbb3ac9c8fa8272146463174c/COPYING))
 
 #### Sinclair ZX Spectrum cassette image in PZX format
@@ -1935,7 +1935,7 @@ stop blocks.
 
 [libspectrum PZX reader](https://github.com/fuse-emulator/libspectrum/blob/77c003f9b1c9896fbb3ac9c8fa8272146463174c/pzx_read.c)
 
-Freely licensed samples: [fuse-rom-recording.pzx](https://raw.githubusercontent.com/fuse-emulator/libspectrum/77c003f9b1c9896fbb3ac9c8fa8272146463174c/test/fuse-rom-recording.pzx)
+Freely licensed samples: [fuse-rom-recording.pzx][fuse-rom-recording-pzx]
 (`GPL-2.0-or-later`, [license](https://github.com/fuse-emulator/libspectrum/blob/77c003f9b1c9896fbb3ac9c8fa8272146463174c/COPYING))
 
 #### Sinclair ZX Spectrum cassette image in CSW format
@@ -1948,7 +1948,7 @@ Compressed Square Wave tape image starting with the 23-byte `Compressed Square W
 
 [MAME CSW reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/csw_cas.cpp)
 
-Freely licensed samples: [empty.csw](https://raw.githubusercontent.com/fuse-emulator/libspectrum/77c003f9b1c9896fbb3ac9c8fa8272146463174c/test/empty.csw)
+Freely licensed samples: [empty.csw][empty-csw]
 (`GPL-2.0-or-later`, [license](https://github.com/fuse-emulator/libspectrum/blob/77c003f9b1c9896fbb3ac9c8fa8272146463174c/COPYING))
 
 #### Sinclair ZX Spectrum cassette image in SPC format
@@ -2010,7 +2010,7 @@ an extended header length of 23, 54, or 55 bytes) and optionally `0xED 0xED` RLE
 
 [World of Spectrum file formats reference](https://worldofspectrum.org/faq/reference/formats.htm)
 
-Freely licensed samples: [empty.z80](https://raw.githubusercontent.com/fuse-emulator/libspectrum/77c003f9b1c9896fbb3ac9c8fa8272146463174c/test/empty.z80)
+Freely licensed samples: [empty.z80][empty-z80]
 (`GPL-2.0-or-later`, [license](https://github.com/fuse-emulator/libspectrum/blob/77c003f9b1c9896fbb3ac9c8fa8272146463174c/COPYING))
 
 #### Sinclair ZX Spectrum snapshot in SZX format
@@ -2023,7 +2023,7 @@ by 4-character chunk blocks (`CRTR`, `Z80R`, `SPCR`, `RAMP`, and peripheral stat
 
 [libspectrum SZX reader](https://github.com/fuse-emulator/libspectrum/blob/77c003f9b1c9896fbb3ac9c8fa8272146463174c/szx.c)
 
-Freely licensed samples: [empty.szx](https://raw.githubusercontent.com/fuse-emulator/libspectrum/77c003f9b1c9896fbb3ac9c8fa8272146463174c/test/empty.szx)
+Freely licensed samples: [empty.szx][empty-szx]
 (`GPL-2.0-or-later`, [license](https://github.com/fuse-emulator/libspectrum/blob/77c003f9b1c9896fbb3ac9c8fa8272146463174c/COPYING))
 
 #### Sinclair ZX Spectrum multi-load snapshot in SLT format
@@ -2446,3 +2446,28 @@ No freely licensed sample archive was found.
 SSP (Sega Saturn Patcher) is a proprietary, undocumented format used by the closed-source Sega Saturn Patcher tool.
 Rather than operating on a single flat binary stream, SSP packages disc-level modifications—such as ISO 9660 file
 replacements, multi-track layout handling, and disc rebuilding—that are incompatible with how FRIT handles patches.
+
+[xbiostst-prg]:
+  https://raw.githubusercontent.com/hatari/hatari/96c722839fa4cf6dad87cb90d8b377deec28f0fa/tests/xbios/xbiostst.prg
+[xenia-disc-image-reader]:
+  https://github.com/xenia-project/xenia/blob/95a5c3ee250f80c3b9d139658649d9ffb6db3eec/src/xenia/vfs/devices/disc_image_file.cc
+[xenia-xex2-header-definitions]:
+  https://github.com/xenia-project/xenia/blob/95a5c3ee250f80c3b9d139658649d9ffb6db3eec/src/xenia/kernel/util/xex2_info.h
+[euphoric-tap-reader]:
+  https://github.com/oric-international/oric-tools/blob/520cd4ba1464656f484df401fbeaa86c4bf1cf4e/euphoric-tools/tape_tools/wav_format/tap2wav.c#L149
+[locifm-tap-and-libdemo-tap-in-the-loci-file-manager-release-archive]:
+  https://github.com/xahmol/locifilemanager-v2/releases/download/v2.0.1/locifm-v2.0.1-20260622-120327.zip
+[file-hdf]:
+  https://raw.githubusercontent.com/fuse-emulator/libspectrum/77c003f9b1c9896fbb3ac9c8fa8272146463174c/test/file.hdf
+[fuse-rom-recording-tap]:
+  https://raw.githubusercontent.com/fuse-emulator/libspectrum/77c003f9b1c9896fbb3ac9c8fa8272146463174c/test/fuse-rom-recording.tap
+[jump-tzx]:
+  https://raw.githubusercontent.com/fuse-emulator/libspectrum/77c003f9b1c9896fbb3ac9c8fa8272146463174c/test/jump.tzx
+[fuse-rom-recording-pzx]:
+  https://raw.githubusercontent.com/fuse-emulator/libspectrum/77c003f9b1c9896fbb3ac9c8fa8272146463174c/test/fuse-rom-recording.pzx
+[empty-csw]:
+  https://raw.githubusercontent.com/fuse-emulator/libspectrum/77c003f9b1c9896fbb3ac9c8fa8272146463174c/test/empty.csw
+[empty-z80]:
+  https://raw.githubusercontent.com/fuse-emulator/libspectrum/77c003f9b1c9896fbb3ac9c8fa8272146463174c/test/empty.z80
+[empty-szx]:
+  https://raw.githubusercontent.com/fuse-emulator/libspectrum/77c003f9b1c9896fbb3ac9c8fa8272146463174c/test/empty.szx

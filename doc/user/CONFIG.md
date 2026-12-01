@@ -68,6 +68,7 @@ temp-files:
 state-dir: /var/lib/frit
 cli:
   autopatch: true
+  units: iec
 mcp:
   transport: stdio
   host: 127.0.0.1
@@ -477,8 +478,8 @@ plugins:
 For WAD archives, ticket indices 0, 1, and 2 select `wii_common_key`, `wii_korean_common_key`, and `vwii_common_key`
 respectively. All three settings accept the same hexadecimal encoding. Reopen a WAD to use updated keys.
 
-The key is installed when the plugin loads and cleared when it unloads. Configuration reloads replace the key through
-the plugin lifecycle. The format classes and their configured key are shared across the process.
+FRIT resolves Wii keys from the active plugin manager when opening a ROM. Configuration reloads update the keys used
+for subsequent opens in that manager.
 
 Key changes affect only newly constructed ROM objects. An existing ISO object opened without a key does not gain
 decrypted partitions when a key is added. Objects opened with a key retain their partition streams and derived title

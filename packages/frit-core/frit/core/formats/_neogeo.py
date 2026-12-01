@@ -30,7 +30,8 @@ _REGIONS: Final = ('p', 's', 'm', 'v1', 'v2', 'c')
 _SOCKET: Final = re.compile(r'(?:^|[._-])([psmvc])([0-9]{1,2})(?:\.(?:bin|rom))?$', re.I)
 _GENERIC_LABEL: Final = re.compile(r'([0-9a-f]{3,8})-([psmvc][0-9]+)\.\2')
 _BIOS: Final = re.compile(r'(?:uni-bios[_-][0-9][._0-9a-z]*\.rom|sp-(?:s[123]?|u2|e|j[23]|45)\.sp1|sp-1v1_3db8c\.bin|'
-                          r'sp1-(?:j3\.bin|u[234](?:\.bin)?)|sp1\.jipan\.1024|neo-(?:epo|po)\.bin|neodebug\.bin|neopen\.sp1|japan-j3\.bin|vs-bios\.rom|'
+                          r'sp1-(?:j3\.bin|u[234](?:\.bin)?)|sp1\.jipan\.1024|neo-(?:epo|po)\.bin|neodebug\.bin|'
+                          r'neopen\.sp1|japan-j3\.bin|vs-bios\.rom|'
                           r'000-lo\.lo|sfix\.sfix|sm1\.sm1)', re.I)
 
 

@@ -112,7 +112,7 @@ track-at-once layouts, track indexes and session boundaries. Tracks exclude the 
 Without a media-type chunk, a single 2048-byte data track larger than CD capacity is treated as a DVD.
 Data tracks containing an ISO 9660 or UDF filesystem are exposed as that filesystem. Filename structure is parsed.
 
-FRIT skips CD-Text and track flags. The track layout follows the [libMirage NRG parser](https://github.com/cdemu/cdemu/blob/master/libmirage/images/image-nrg/parser.c).
+FRIT skips CD-Text and track flags. The track layout follows the [libMirage NRG parser][libmirage-nrg-parser].
 
 ### Generic CHD disc images
 
@@ -188,3 +188,6 @@ stored compressed program CRC. Tags up to 1 MiB are parsed. Program data remains
 reported as tags.
 
 [PSFLIB parser](https://github.com/kode54/psflib/blob/master/psflib.c).
+
+[libmirage-nrg-parser]:
+  https://github.com/cdemu/cdemu/blob/master/libmirage/images/image-nrg/parser.c

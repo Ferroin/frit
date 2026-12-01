@@ -90,6 +90,7 @@ if [ "$leaks" -eq 0 ]; then
     rm "$run/leaks.txt"
 fi
 
-summary=$(grep -E '^(=+ )?[0-9]+ (passed|failed|error|skipped|deselected)|no tests ran' "$run/output.log" | tail -n 1 | sed -e 's/^=* //' -e 's/ =*$//' || true)
+summary=$(grep -E '^(=+ )?[0-9]+ (passed|failed|error|skipped|deselected)|no tests ran' "$run/output.log" |
+    tail -n 1 | sed -e 's/^=* //' -e 's/ =*$//' || true)
 echo "$label.$n: exit $status; ${summary:-no pytest summary, see output.log}; $leaks leaked path(s)"
 exit "$status"

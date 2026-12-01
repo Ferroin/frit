@@ -690,7 +690,7 @@ providing it.
 | [GZip](./container/gzip.md#gzip) | ✅ | ✅ | ✅ |
 | [LHA / LZH, LArc, and PMarc](./container/lha.md#lha--lzh-larc-and-pmarc) | ✴️ | ⚠️ | ❌ |
 | [Microsoft CAB (including multi-volume)](./container/cab.md#microsoft-cab) | ✴️ | ✴️ | ❌ |
-| [RAR (including multi-volume)](./container/rar.md#rar) | ✴️ | ⚠️ | ❌ |
+| [RAR (including multi-volume)](./container/rar.md#rar) | ⚠️ | ⚠️ | ❌ |
 | [Self-extracting 7-Zip](./container/seven_zip.md#self-extracting-7-zip) | ⚠️ | ⚠️ | ❌ |
 | [Self-extracting ARJ](./container/arj.md#self-extracting-arj) | ✴️ | ⚠️ | ❌ |
 | [Self-extracting LHA / LZH, LArc, and PMarc](./container/lha.md#self-extracting-lha--lzh-larc-and-pmarc) | ✴️ | ⚠️ | ❌ |

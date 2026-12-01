@@ -202,7 +202,7 @@ A single 2352-byte Mode 1 or Mode 2 track with no descriptor. The sector sync an
 The ISO 9660 filesystem must contain a valid PlayStation boot executable named by `SYSTEM.CNF` or the fallback
 `PSX.EXE`. The filesystem is exposed as `fs0`.
 
-[DuckStation single-file track reader](https://github.com/stenzek/duckstation/blob/0403d3c45a33c7a7e2b3d5c27db364e6c2e08da0/src/util/cd_image_cue.cpp#L879)
+[DuckStation single-file track reader][duckstation-single-file-track-reader]
 
 ## `sony_ps2` plugin
 
@@ -621,3 +621,6 @@ decoded. Game detection, parsed fields, size constraints, and layer estimation f
 
 Packages must contain a memory stick game PARAM.SFO and an unencrypted ELF payload in DATA.PSP. Typed PARAM.SFO entries
 are parsed and nonempty package sections are exposed by name.
+
+[duckstation-single-file-track-reader]:
+  https://github.com/stenzek/duckstation/blob/0403d3c45a33c7a7e2b3d5c27db364e6c2e08da0/src/util/cd_image_cue.cpp#L879

@@ -1,6 +1,8 @@
 ---
 name: retroachievements-format-audit
-description: Audit FRIT's ROM format coverage against RetroAchievements and report missing or partially supported formats, including publicly released formats and unreleased formats with implemented hashing.
+description: >-
+  Audit FRIT's ROM format coverage against RetroAchievements and report missing or partially supported formats,
+  including publicly released formats and unreleased formats with implemented hashing.
 ---
 
 # Audit RetroAchievements ROM format coverage
