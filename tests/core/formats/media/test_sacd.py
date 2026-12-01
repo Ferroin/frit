@@ -9,9 +9,12 @@ import pytest
 
 from frit.core.formats.media import SACD, SACDCHD, SACDCHDCD, SACDCUE, SACDISO
 lazy from frit.core.file import open_file
+lazy from frit.core.formats.media.sacd import SACDTOC
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.optical.base import OpticalMedia
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
+lazy from tests.disc_descriptors import write_iso_toc
+lazy from tests.upstream_ids import check_ids, check_libretro_id
 
 lazy from ._builder import SECTOR_SIZE, build_cd_chd, build_dvd_chd, write_cue
 
@@ -67,6 +70,9 @@ def test_sacd_formats(tmp_path: Path, kind: str, fmt: type[SACDCUE | SACDCHD | S
     assert rom.media is OpticalMedia.DVD_5
     assert rom.serial is None
     assert rom.disc_regions['whole_disc'] == (rom['track01'],)
+    if kind == 'iso':
+        # RetroArch only looks for a serial number in ISO images, and finds none.
+        check_libretro_id(rom, None)
 
     detected = FORMAT_REGISTRY.detect_format(path)
     assert detected == [(fmt, FormatMatch.FULL_MATCH)]
@@ -83,3 +89,10 @@ def test_sacd_invalid(tmp_path: Path, kind: str, fmt: type[SACDCUE | SACDCHD | S
     assert fmt.file_match(path) is FormatMatch.BAD_STRUCTURE
     with pytest.raises(InvalidFormat):
         fmt(path)
+
+
+def test_toc(tmp_path: Path) -> None:
+    '''RetroArch identifies Super Audio CD images described by TOC files, which it does not read as disc images, by the CRC32 of the TOC file.'''
+    path = write_iso_toc(tmp_path, _sacd_image())
+    assert SACDTOC.file_match(path) is FormatMatch.FULL_MATCH
+    check_ids(SACDTOC(path), path.read_bytes())

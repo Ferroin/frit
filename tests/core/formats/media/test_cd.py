@@ -3,6 +3,7 @@
 
 '''Tests for CD-based generic optical media formats.'''
 
+from dataclasses import replace
 from typing import TYPE_CHECKING, cast
 lazy import zlib
 
@@ -45,7 +46,8 @@ lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.hash import ContainerHash, RecordedDigest, set_verify_recorded_hashes
 lazy from frit.core.rom.optical.base import OpticalMedia
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
-lazy from tests.disc_descriptors import DescriptorTrack, check_descriptor_formats, write_ccd, write_mds
+lazy from tests.disc_descriptors import DescriptorTrack, check_descriptor_formats, write_ccd, write_mds, write_nrg, write_toc
+lazy from tests.upstream_ids import check_libretro_id, retroarch_chd_crc
 
 lazy from ._builder import CHD_FRAME_SIZE, RAW_SECTOR_SIZE, build_cd_chd, build_iso9660, write_cue
 
@@ -108,6 +110,8 @@ def test_audio_cd(tmp_path: Path) -> None:
         rom = fmt(path)
         assert rom.media is OpticalMedia.CD
         assert rom.serial is None
+        # RetroArch finds no data track to identify the disc by.
+        check_libretro_id(rom, None)
         assert rom.disc_regions['whole_disc'] == (rom['track01'], rom['track02'])
         assert FORMAT_REGISTRY.detect_format(path) == [(fmt, FormatMatch.FULL_MATCH)]
 
@@ -146,6 +150,9 @@ def test_cdg_and_cdeg(
         assert AudioCDCHD.file_match(path) is FormatMatch.BAD_STRUCTURE
         rom = fmt(path)
         assert rom.media is OpticalMedia.CD
+        if path == chd:
+            # RetroArch finds no data track in the CHD image to identify the disc by.
+            check_libretro_id(rom, retroarch_chd_crc([('AUDIO', audio), ('AUDIO', audio)]))
         assert FORMAT_REGISTRY.detect_format(path) == [(fmt, FormatMatch.FULL_MATCH)]
 
 
@@ -260,18 +267,18 @@ def _descriptor_tracks(kind: str) -> list[tuple[str, bytes]]:
     return [('MODE2/2352', _mode2_raw_from_iso(build_iso9660(files[kind]))), audio]
 
 
-@pytest.mark.parametrize(('kind', 'names'), (
-    ('audio', ('AudioCDCUE', 'AudioCDCCD', 'AudioCDMDS')),
-    ('vcd', ('VideoCDCUE', 'VideoCDCCD', 'VideoCDMDS')),
-    ('svcd', ('SuperVideoCDCUE', 'SuperVideoCDCCD', 'SuperVideoCDMDS')),
-    ('pcd', ('PhotoCDCUE', 'PhotoCDCCD', 'PhotoCDMDS')),
-    ('enhanced', ('EnhancedCDCUE', 'EnhancedCDCCD', 'EnhancedCDMDS')),
+@pytest.mark.parametrize(('kind', 'prefix'), (
+    ('audio', 'AudioCD'), ('vcd', 'VideoCD'), ('svcd', 'SuperVideoCD'), ('pcd', 'PhotoCD'), ('enhanced', 'EnhancedCD'),
 ))
-def test_ccd_mds(tmp_path: Path, kind: str, names: tuple[str, str, str]) -> None:
-    '''CloneCD and MDS/MDF images of a disc describe the same disc as its BIN/CUE image.'''
-    cue_fmt, ccd_fmt, mds_fmt = cast('tuple[type[_CDMediaDisc], type[_CDMediaDisc], type[_CDMediaDisc]]', tuple(getattr(cd, name) for name in names))
-    assert {ccd_fmt, mds_fmt} < set(FORMAT_REGISTRY.compound[cue_fmt.META.id.rsplit('-', 1)[0]].formats)
-    check_descriptor_formats(write_cue(tmp_path, _descriptor_tracks(kind)), cue_fmt, ccd_fmt, mds_fmt)
+def test_ccd_mds(tmp_path: Path, kind: str, prefix: str) -> None:
+    '''CloneCD, MDS/MDF, NRG, and TOC images of a disc describe the same disc as its BIN/CUE image.'''
+    cue_fmt, ccd_fmt, mds_fmt, nrg_fmt, toc_fmt = cast(
+        'tuple[type[_CDMediaDisc], ...]', tuple(getattr(cd, prefix + suffix) for suffix in ('CUE', 'CCD', 'MDS', 'NRG', 'TOC')),
+    )
+    assert {ccd_fmt, mds_fmt, nrg_fmt, toc_fmt} < set(FORMAT_REGISTRY.compound[cue_fmt.META.id.rsplit('-', 1)[0]].formats)
+    check_descriptor_formats(
+        write_cue(tmp_path, _descriptor_tracks(kind)), cue_fmt, ccd_fmt, mds_fmt, nrg_format=nrg_fmt, toc_format=toc_fmt,
+    )
 
 
 def _linear(interleaved: bytes) -> bytes:
@@ -307,6 +314,19 @@ def test_cdg_ccd_mds(
     )
     ccd = write_ccd(tmp_path, tracks, name='karaoke', sub=_linear(q_only + graphics))
     mds = write_mds(tmp_path, tracks, name='karaoke')
+    # A TOC file can only give subchannel data to a track by making it a CD+G track, so the first track has none.
+    graphics_only = (replace(tracks[0], subcode=None), tracks[1])
+    nrg = write_nrg(tmp_path, graphics_only, name='karaoke')
+    toc = write_toc(tmp_path, graphics_only, name='karaoke')
+    nrg_fmt, toc_fmt, other_nrg, other_toc = (
+        (cd.CDEGNRG, cd.CDEGTOC, cd.CDGNRG, cd.CDGTOC) if mode == 2 else (cd.CDGNRG, cd.CDGTOC, cd.CDEGNRG, cd.CDEGTOC)
+    )
+
+    # RetroArch identifies NRG and TOC images, which it does not read as disc images, by the CRC32 of the file.
+    for image, image_fmt, other_image_fmt in ((nrg, nrg_fmt, other_nrg), (toc, toc_fmt, other_toc)):
+        assert image_fmt.file_match(image) is FormatMatch.FULL_MATCH
+        assert other_image_fmt.file_match(image) is FormatMatch.BAD_STRUCTURE
+        assert image_fmt(image).hashes['libretro_crc'] == f'{zlib.crc32(image.read_bytes()):08X}|crc'
 
     for path, fmt, other in ((ccd, ccd_fmt, other_ccd), (mds, mds_fmt, other_mds)):
         assert fmt.file_match(path) is FormatMatch.FULL_MATCH

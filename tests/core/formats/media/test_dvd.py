@@ -12,10 +12,12 @@ import pytest
 
 from frit.core.formats.media import DVD_VIDEO, DVDVideoCHD, DVDVideoCHDCD, DVDVideoCUE, DVDVideoISO, DVDVideoMDS
 lazy from frit.core.file import open_file
+lazy from frit.core.formats.media.dvd import DVDVideoTOC
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.optical.base import OpticalMedia
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
-lazy from tests.disc_descriptors import DescriptorTrack, write_mds
+lazy from tests.disc_descriptors import DescriptorTrack, write_iso_toc, write_mds
+lazy from tests.upstream_ids import check_ids, check_libretro_id
 
 lazy from ._builder import build_cd_chd, build_dvd_chd, build_iso9660, write_cue
 
@@ -70,6 +72,9 @@ def test_dvd_video_formats(tmp_path: Path, kind: str, fmt: type[DVDVideoCUE | DV
     assert rom.serial is None
     assert rom['fs0'] is rom['track01']
     assert rom.info['regions'] == (1,)
+    if kind == 'iso':
+        # RetroArch only looks for a serial number in ISO images, and finds none.
+        check_libretro_id(rom, None)
     assert FORMAT_REGISTRY.detect_format(path) == [(fmt, FormatMatch.FULL_MATCH)]
 
 
@@ -147,3 +152,10 @@ def test_dvd_video_mds(tmp_path: Path) -> None:
 
     cd = write_mds(tmp_path, (DescriptorTrack(number=1, mode='MODE1', data=iso, lba=0, sector_size=2048),), name='cd')
     assert DVDVideoMDS.file_match(cd) is FormatMatch.BAD_STRUCTURE
+
+
+def test_toc(tmp_path: Path) -> None:
+    '''RetroArch identifies DVD-Video images described by TOC files, which it does not read as disc images, by the CRC32 of the TOC file.'''
+    path = write_iso_toc(tmp_path, build_iso9660({'VIDEO_TS/VIDEO_TS.IFO': _ifo(0xfe)}))
+    assert DVDVideoTOC.file_match(path) is FormatMatch.FULL_MATCH
+    check_ids(DVDVideoTOC(path), path.read_bytes())

@@ -9,9 +9,12 @@ import pytest
 
 from frit.core.formats.media import UMD_VIDEO, UMDVideoCHD, UMDVideoCHDCD, UMDVideoCUE, UMDVideoISO
 lazy from frit.core.file import open_file
+lazy from frit.core.formats.media.umd import UMDVideoTOC
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.optical.base import OpticalMedia
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
+lazy from tests.disc_descriptors import write_iso_toc
+lazy from tests.upstream_ids import check_ids
 
 lazy from ._builder import build_cd_chd, build_dvd_chd, build_iso9660, build_sfo, write_cue
 
@@ -91,3 +94,10 @@ def test_umd_video_rejects_oversized_sfo(tmp_path: Path) -> None:
 
     missing = _write_umd(tmp_path, 'iso', build_iso9660({'OTHER/FILE.BIN': b'x'}))
     assert UMDVideoISO.file_match(missing) is FormatMatch.BAD_STRUCTURE
+
+
+def test_toc(tmp_path: Path) -> None:
+    '''RetroArch identifies UMD Video images described by TOC files, which it does not read as disc images, by the CRC32 of the TOC file.'''
+    path = write_iso_toc(tmp_path, _umd_iso())
+    assert UMDVideoTOC.file_match(path) is FormatMatch.FULL_MATCH
+    check_ids(UMDVideoTOC(path), path.read_bytes())

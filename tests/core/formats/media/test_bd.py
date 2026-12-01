@@ -9,9 +9,12 @@ import pytest
 
 from frit.core.formats.media import BD_VIDEO, BDVideoCHD, BDVideoCHDCD, BDVideoCUE, BDVideoISO
 lazy from frit.core.file import open_file
+lazy from frit.core.formats.media.bd import BDVideoTOC
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.optical.base import OpticalMedia
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
+lazy from tests.disc_descriptors import write_iso_toc
+lazy from tests.upstream_ids import check_ids, check_libretro_id
 
 lazy from ._builder import build_cd_chd, build_dvd_chd, build_iso9660, write_cue
 
@@ -61,6 +64,9 @@ def test_bd_video_formats(tmp_path: Path, kind: str, fmt: type[BDVideoCUE | BDVi
     assert rom.media is OpticalMedia.BD_SL
     assert rom.serial is None
     assert rom['fs0'] is rom['track01']
+    if kind == 'iso':
+        # RetroArch only looks for a serial number in ISO images, and finds none.
+        check_libretro_id(rom, None)
     assert FORMAT_REGISTRY.detect_format(path) == [(fmt, FormatMatch.FULL_MATCH)]
 
 
@@ -74,3 +80,13 @@ def test_bd_video_invalid(tmp_path: Path, files: dict[str, bytes]) -> None:
     assert BDVideoISO.file_match(path) is FormatMatch.BAD_STRUCTURE
     with pytest.raises(InvalidFormat):
         BDVideoISO(path)
+
+
+def test_toc(tmp_path: Path) -> None:
+    '''RetroArch identifies BD-Video images described by TOC files, which it does not read as disc images, by the CRC32 of the TOC file.'''
+    path = write_iso_toc(tmp_path, build_iso9660({
+        'BDMV/index.bdmv': b'INDX0200' + bytes(32),
+        'BDMV/MovieObject.bdmv': b'MOBJ0200' + bytes(32),
+    }))
+    assert BDVideoTOC.file_match(path) is FormatMatch.FULL_MATCH
+    check_ids(BDVideoTOC(path), path.read_bytes())

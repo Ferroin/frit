@@ -54,7 +54,10 @@ SUBCODE_SIZE: Final = 96
 _MDS_MODES: Final = frozendict({'AUDIO': 0xA9, 'MODE1': 0xAA, 'MODE2': 0xAB})
 _CCD_MODES: Final = frozendict({'AUDIO': 0, 'MODE1': 1, 'MODE2': 2})
 # NRG track modes from libMirage's image-nrg.h, by mode and sector size.
-_NRG_MODES: Final = frozendict({('MODE1', 2048): 0x00, ('MODE1', RAW_SECTOR): 0x05, ('MODE2', RAW_SECTOR): 0x06, ('AUDIO', RAW_SECTOR): 0x07})
+_NRG_MODES: Final = frozendict({
+    ('MODE1', 2048): 0x00, ('MODE1', RAW_SECTOR): 0x05, ('MODE2', RAW_SECTOR): 0x06, ('AUDIO', RAW_SECTOR): 0x07,
+    ('MODE1', RAW_SECTOR + SUBCODE_SIZE): 0x0f, ('AUDIO', RAW_SECTOR + SUBCODE_SIZE): 0x10, ('MODE2', RAW_SECTOR + SUBCODE_SIZE): 0x11,
+})
 _NRG_CD: Final = 0x01
 
 
@@ -190,25 +193,36 @@ def _bcd(value: int) -> int:
     return value // 10 * 16 + value % 10
 
 
+def _stored_sectors(track: DescriptorTrack) -> bytes:
+    '''The sectors of `track` as NRG and TOC images store them, each followed by its subchannel data if it has any.'''
+    if track.subcode is None:
+        return track.data
+    size = track.sector_size
+    return b''.join(
+        track.data[sector * size:(sector + 1) * size] + track.subcode[sector * SUBCODE_SIZE:(sector + 1) * SUBCODE_SIZE]
+        for sector in range(len(track.data) // size)
+    )
+
+
 def write_nrg(directory: Path, tracks: Sequence[DescriptorTrack], *, name: str = 'disc') -> Path:
     '''Write a version 2 disc-at-once NRG image of `tracks` and return its path.
 
-       Pregaps are written as zero bytes before each track, and given an INDEX 00 entry in the CUEX chunk.'''
+       Pregaps are written as zero bytes before each track, and given an INDEX 00 entry in the CUEX chunk. Tracks with
+       subchannel data are stored in the modes for raw sectors followed by 96 bytes of it.'''
     data = bytearray()
     cue = [struct.pack('>BBBxi', 0x41, 0, 0, -150)]
     dao = []
     for track in tracks:
         control = 0x01 if track.mode == 'AUDIO' else 0x41
+        stored = track.sector_size + (SUBCODE_SIZE if track.subcode is not None else 0)
         pregap = len(data)
-        data += bytes(track.pregap * track.sector_size)
+        data += bytes(track.pregap * stored)
         start = len(data)
-        data += track.data
+        data += _stored_sectors(track)
         if track.pregap:
             cue.append(struct.pack('>BBBxi', control, _bcd(track.number), 0, track.lba - track.pregap))
         cue.append(struct.pack('>BBBxi', control, _bcd(track.number), 1, track.lba))
-        dao.append(struct.pack(
-            '>12xHBBHQQQ', track.sector_size, _NRG_MODES[track.mode, track.sector_size], 0, 1, pregap, start, len(data),
-        ))
+        dao.append(struct.pack('>12xHBBHQQQ', stored, _NRG_MODES[track.mode, stored], 0, 1, pregap, start, len(data)))
     last = tracks[-1]
     cue.append(struct.pack('>BBBxi', 0x01, 0xAA, 1, last.lba + len(last.data) // last.sector_size))
     sessions = [sum(1 for track in tracks if track.session == session) for session in sorted({track.session for track in tracks})]
@@ -338,20 +352,23 @@ def write_toc(directory: Path, tracks: Sequence[DescriptorTrack], *, name: str =
     '''Write a cdrdao TOC file of `tracks`, which MUST hold raw sectors, with their data in one BIN file, and return its path.
 
        Pregaps are not stored in the BIN file, and are given as `PREGAP` statements. Audio tracks hold little-endian PCM
-       like BIN/CUE images, so they are given the `SWAP` modifier.'''
+       like BIN/CUE images, so they are given the `SWAP` modifier. Tracks with subchannel data are given the `RW_RAW`
+       subchannel mode and stored with `DATAFILE`, as cdrdao requires, and each of their sectors is followed by 96 bytes
+       of it.'''
     lines = ['CD_ROM_XA' if any(track.mode == 'MODE2' for track in tracks) else 'CD_ROM']
     offset = 0
     for track in tracks:
         length = _toc_length(len(track.data) // RAW_SECTOR)
-        lines.append(f'TRACK {track.mode if track.mode == "AUDIO" else track.mode + "_RAW"}')
+        mode = track.mode if track.mode == 'AUDIO' else track.mode + '_RAW'
+        lines.append(f'TRACK {mode}{" RW_RAW" if track.subcode is not None else ""}')
         if track.pregap:
             lines.append(f'PREGAP {_toc_length(track.pregap)}')
-        if track.mode == 'AUDIO':
+        if track.mode == 'AUDIO' and track.subcode is None:
             lines.append(f'AUDIOFILE "{name}.bin" SWAP #{offset} 0 {length}')
         else:
             lines.append(f'DATAFILE "{name}.bin" #{offset} {length}')
-        offset += len(track.data)
-    (directory / f'{name}.bin').write_bytes(b''.join(track.data for track in tracks))
+        offset += len(_stored_sectors(track))
+    (directory / f'{name}.bin').write_bytes(b''.join(map(_stored_sectors, tracks)))
     toc = directory / f'{name}.toc'
     toc.write_text('\n'.join(lines) + '\n')
     return toc
@@ -408,3 +425,11 @@ def check_descriptor_formats(
 def _contents(part: ROMPart) -> bytes:
     part.seek(0)
     return part.read()
+
+
+def write_iso_toc(directory: Path, data: bytes, *, name: str = 'disc') -> Path:
+    '''Write a cdrdao TOC file describing a single mode 1 track of 2048-byte sectors holding `data`, and return its path.'''
+    (directory / f'{name}.iso').write_bytes(data)
+    toc = directory / f'{name}.toc'
+    toc.write_text(f'CD_ROM\nTRACK MODE1\nDATAFILE "{name}.iso"\n')
+    return toc
