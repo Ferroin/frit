@@ -20,16 +20,7 @@ lazy import frit.core.formats.nintendo.wii as wii_module
 lazy from frit.core.file import open_file
 lazy from frit.core.formats.nintendo import NINTENDO_WII, WiiCISO, WiiGCZ, WiiISO, WiiNFS, WiiRVZ, WiiWBFS, WiiWIA
 lazy from frit.core.formats.nintendo._wii_plugin import WiiPlugin, WiiPluginConfig, wii_keys
-lazy from frit.core.formats.nintendo.wii import (
-    WII_MAGIC,
-    WII_SL_SIZE,
-    LibRetroWiiSerial,
-    RAWiiHash,
-    WiiDisc,
-    WiiPartitionType,
-    WiiRegion,
-    libretro_serial,
-)
+lazy from frit.core.formats.nintendo.wii import WII_MAGIC, WII_SL_SIZE, LibRetroWiiSerial, RAWiiHash, WiiDisc, WiiPartitionType, WiiRegion
 lazy from frit.core.registry import ROMAutodetectionRegistry
 lazy from frit.core.rom.base import ROMFSDir, ROMFSFile, ROMFSImage
 lazy from frit.core.rom.optical.base import OpticalMedia
@@ -49,6 +40,7 @@ lazy from frit.core.rom.optical.rvz import (
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.dolphin_images import build_ciso, build_gcz, build_wbfs, build_wia, nfs_block, nfs_header
 lazy from tests.helpers import private_rom_plugin
+lazy from tests.upstream_ids import check_libretro_id, libretro_crc, retroarch_serial
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -278,7 +270,8 @@ def test_wii_iso_without_and_with_key(tmp_path: Path, wii_manager: PluginManager
     assert rom_no_key.media is OpticalMedia.WOD_SL
     assert 'fs0' not in rom_no_key
     assert rom_no_key.hashes['retroachievements_hash'] == 'Requires Encryption Key'
-    assert rom_no_key.hashes['libretro_crc'] == 'RVL-RSTE-USA|serial'
+    assert retroarch_serial(iso_bytes, iso_path.name) == 'RSTE01'
+    check_libretro_id(rom_no_key, 'RSTE01|serial')
 
     wii_manager.reload_plugin('frit.core.formats', 'nintendo_wii', {'wii_common_key': DUMMY_COMMON_KEY_HEX})
     rom_with_key = WiiISO(iso_path)
@@ -325,6 +318,8 @@ def test_wii_rvz_and_dual_layer_media(tmp_path: Path) -> None:
     assert isinstance(rvz_boot, ROMFSFile)
     assert rvz_boot.read() == b'Hello Wii Filesystem!'
     assert rom.hashes['retroachievements_hash'] == _expected_wii_ra_hash(sec0, sec1)
+    assert retroarch_serial(rvz_path.read_bytes(), rvz_path.name) == 'RSTE01'
+    check_libretro_id(rom, 'RSTE01|serial')
 
     dl_path = tmp_path / 'dual.rvz'
     dl_path.write_bytes(_build_wii_rvz(iso_bytes, sec0, sec1, apparent_size=WII_SL_SIZE + 0x8000))
@@ -340,9 +335,6 @@ def test_wii_registry_and_errors(tmp_path: Path) -> None:
         assert registry[alias] is WiiRVZ
     for alias in ('nintendo-wii', 'wii'):
         assert registry[alias] is NINTENDO_WII
-
-    assert libretro_serial('BAD', tmp_path / 'x.iso') is None
-    assert libretro_serial('RSTK', tmp_path / 'x.iso') is None
 
     bad_path = tmp_path / 'bad.iso'
     bad_path.write_bytes(b'\x00' * 0x100)
@@ -627,6 +619,14 @@ def test_wii_encrypted_container_formats(
     assert data.seek(0, 2) == size
     data.seek(0)
     assert data.read(len(iso_bytes)) == iso_bytes
+    # RetroArch identifies GCZ images by their CRC32, reads WBFS images as stored, and decodes the start of CISO images.
+    stored = path.read_bytes()
+    if suffix == '.gcz':
+        check_libretro_id(rom, libretro_crc(stored))
+    else:
+        serial = retroarch_serial(iso_bytes[:0x440] if suffix == '.ciso' else stored, path.name)
+        assert serial == 'RSTE01'
+        check_libretro_id(rom, f'{serial}|serial')
 
     wii_manager.reload_plugin('frit.core.formats', 'nintendo_wii', {'wii_common_key': DUMMY_COMMON_KEY_HEX})
     rom = cls(path)
@@ -653,6 +653,8 @@ def test_wii_wia(tmp_path: Path) -> None:
     assert rom.game_id == 'RSTE01'
     _check_boot_file(rom)
     assert rom.hashes['retroachievements_hash'] == _expected_wii_ra_hash(sec0, sec1)
+    assert retroarch_serial(path.read_bytes(), path.name) == 'RSTE01'
+    check_libretro_id(rom, 'RSTE01|serial')
 
     rvz = tmp_path / 'game.rvz'
     rvz.write_bytes(_build_wii_rvz(iso_bytes, sec0, sec1))
@@ -740,6 +742,8 @@ def test_wii_nfs(tmp_path: Path) -> None:
     assert data.seek(0, 2) == WII_SL_DISC_SIZE
     data.seek(0)
     assert data.read(len(iso_bytes)) == iso_bytes
+    # RetroArch does not read NFS images as discs, and identifies each file by its CRC32.
+    check_libretro_id(rom, libretro_crc(path.read_bytes()))
 
 
 def test_nfs_conversion(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

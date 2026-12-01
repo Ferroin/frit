@@ -235,6 +235,8 @@ def build_wbfs(sectors: dict[int, bytes], *, hd_shift: int = 9, wbfs_shift: int 
 
     data.extend(bytes(extra))
     data[0:0xD] = b'WBFS' + struct.pack('>IBB2xB', len(data) >> hd_shift, hd_shift, wbfs_shift, discs)
+    # The disc information of the first disc starts with a copy of its disc header, followed by its block table.
+    data[0x200:0x300] = sectors.get(0, b'')[:0x100].ljust(0x100, b'\0')
     data[0x300:0x300 + WBFS_TABLE_SIZE * 2] = struct.pack(f'>{WBFS_TABLE_SIZE}H', *table)
     return bytes(data)
 

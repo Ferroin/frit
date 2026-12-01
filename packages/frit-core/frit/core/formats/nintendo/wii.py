@@ -19,11 +19,12 @@ from .._platform import Platform
 from ...rom.base import CompoundROMFormat, ROMFile, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import DeferredHash, LibRetroCRC, RARequiresEncryptionKey
-from ...rom.optical.base import OpticalMedia, OpticalROM, _OpticalROMMeta, libretro_disc_suffix
+from ...rom.optical.base import LibRetroDescriptorCRC, OpticalMedia, OpticalROM, _OpticalROMMeta
 from ...rom.optical.convert import optical_converter
 from ...types.format import PRIORITY_DIRECTORY
 lazy from ._wii_plugin import wii_keys
-lazy from .gamecube import _LIBRETRO_REGIONS, _RA_MAX_HEADER_SIZE, parse_dol_header
+lazy from .gamecube import _RA_MAX_HEADER_SIZE, parse_dol_header
+lazy from .._helpers import retroarch
 lazy from ...file import open_file
 lazy from ...rom.optical.base import SiblingFiles
 lazy from ...rom.optical.gcwii import (
@@ -42,6 +43,7 @@ lazy from ...rom.optical.rvz import WII_SECTOR_DATA_SIZE, WII_SECTOR_HEADER_SIZE
 lazy from ...types.cache import Cache
 lazy from ...types.exceptions import FRITException
 lazy from ...types.format import FormatMatch, InvalidFormat
+lazy from ...util import preserve_stream_position
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Sequence
@@ -79,6 +81,7 @@ _ENCRYPTION_DISABLED_OFFSET: Final = 0x61
 
 #: The number of sectors decrypted at once by partition streams.
 _DECRYPT_SECTORS: Final = 16
+_LIBRETRO_CISO_PROBE_SIZE: Final = 0x440
 
 _TICKET_KEY_OFFSET: Final = 0x1BF
 _TICKET_TITLE_ID_OFFSET: Final = 0x1DC
@@ -329,24 +332,17 @@ class _WiiPartitionFS(_DiscFilesystem):
         super().__init__(source, fst_offset << 2, fst_size << 2, file_shift=2, encoding='utf-8')
 
 
-def libretro_serial(game_code: str, path: Path) -> str | None:
-    '''Return the LibRetro serial for a Wii disc, or ``None`` if not recognized.'''
-    if len(game_code) != 4 or not game_code.isascii() or not game_code.isalnum():
-        return None
-
-    region = _LIBRETRO_REGIONS.get(game_code[3])
-
-    if region is None:
-        return None
-
-    return f'RVL-{game_code}{libretro_disc_suffix(path.name)}-{region}'
-
-
 class LibRetroWiiSerial(
     DeferredHash,
-    name='LibRetro Serial',
+    name='Disc ID',
 ):
-    '''Deferred hash computing the LibRetro serial for Wii Optical Discs.'''
+    '''Deferred hash for the libretro playlist ID of Wii disc images that RetroArch reads the serial number of.
+
+       RetroArch's database scanner reads the serial number of ISO, WBFS, RVZ, and WIA images from the start of the
+       file as it is stored, and that of CISO images from the start of the disc they hold, as described for
+       frit.core.formats._helpers.retroarch.serial(). For Wii discs, this is the 6-character disc ID followed by the
+       multi-disc suffix, recorded as `<serial>|serial`. RetroArch records no ID for images it finds no serial number
+       in, so the value is then `Not Supported`.'''
     __slots__ = (
         '__value',
     )
@@ -358,8 +354,14 @@ class LibRetroWiiSerial(
         if not isinstance(rom, WiiDisc):
             raise TypeError(f'LibRetroWiiSerial only supports WiiDisc, got {type(rom).__name__}')
 
-        serial = libretro_serial(cast(str, rom.header['game_code']), rom.path)
-        self.__value = f'{serial}|serial' if serial is not None else ''
+        # RetroArch only decodes the first 0x440 bytes of CISO images.
+        data, size = (rom['data'], _LIBRETRO_CISO_PROBE_SIZE) if isinstance(rom, WiiCISO) else (rom['raw'], retroarch.SCAN_SIZE)
+
+        with preserve_stream_position(data):
+            data.seek(0)
+            serial = retroarch.serial(data.read(size), rom._libretro_source)
+
+        self.__value = 'Not Supported' if serial is None else f'{serial}|serial'
 
     @property
     def value(self: Self) -> str:
@@ -630,7 +632,7 @@ class WiiGCZ(
         OpticalMedia.WOD_DL,
     ),
     ra_hash=RAWiiHash,
-    lr_crc=LibRetroWiiSerial,
+    lr_crc=LibRetroDescriptorCRC,
 ):
     '''Nintendo Wii Optical Disc images in Dolphin's GCZ format.'''
     __slots__ = ()
@@ -813,7 +815,7 @@ class WiiNFS(
         OpticalMedia.WOD_DL,
     ),
     ra_hash=RAWiiHash,
-    lr_crc=LibRetroWiiSerial,
+    lr_crc=LibRetroDescriptorCRC,
 ):
     '''Nintendo Wii Optical Disc images in the NFS format of Wii titles released for the Wii U.
 

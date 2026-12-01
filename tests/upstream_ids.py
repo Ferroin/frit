@@ -242,12 +242,23 @@ def _psp_serial(data: bytes) -> str | None:
     return None
 
 
+def _wii_serial(data: bytes) -> str | None:
+    if data[:4] == b'WBFS':
+        data = data[0x200:]
+    elif data[:3] in (b'RVZ', b'WIA'):
+        data = data[0x58:]
+    game_id = data[:6].split(b'\0')[0]
+    if not game_id or game_id[:1] == b' ':
+        return None
+    return game_id.decode('latin-1')
+
+
 def retroarch_serial(data: bytes, filename: str) -> str | None:
     '''The serial number RetroArch's intfstream_get_serial() reads from the data track or disc image holding `data`.
 
        `filename` is the name of the file it is read from, which gives the disc suffix. The system is detected as by
        detect_system() from the first entry of MAGIC_NUMBERS that matches, and only the serial numbers of PlayStation,
-       PlayStation 2, and PlayStation Portable discs are read; NotImplementedError is raised for the systems of other
+       PlayStation 2, PlayStation Portable, and Wii discs are read; NotImplementedError is raised for the systems of other
        entries that read a serial number. None is returned if no serial number is found.'''
     for system, magic, offset in _MAGIC_NUMBERS:
         if data[offset:offset + len(magic)] == magic:
@@ -261,6 +272,8 @@ def retroarch_serial(data: bytes, filename: str) -> str | None:
             serial = _ps2_serial(data)
         case 'Sony - PlayStation Portable':
             serial = _psp_serial(data)
+        case 'Nintendo - Wii':
+            serial = _wii_serial(data)
         case 'Philips - CD-i':
             serial = None
         case _:
