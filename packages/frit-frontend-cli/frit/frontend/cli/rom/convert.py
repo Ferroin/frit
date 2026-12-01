@@ -11,7 +11,8 @@ from typing import TYPE_CHECKING
 import rich_click as click
 
 lazy from frit.core.registry import FORMAT_REGISTRY
-lazy from frit.core.types.format import CompoundFormat, InvalidFormat
+lazy from frit.core.types.exceptions import FRITException
+lazy from frit.core.types.format import CompoundFormat
 
 from .util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE, get_rom
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
@@ -118,6 +119,9 @@ def convert(
     try:
         with processing_status('Generating ROM'):
             R.convert(rom, outputfile)
-    except InvalidFormat as exc:
+    except OSError as exc:
+        log_message(_LOGGER, logging.ERROR, str(exc))
+        ctx.exit(ExitStatus.FAILED_TO_OPEN_FILE)
+    except (FRITException, ValueError) as exc:
         log_message(_LOGGER, logging.ERROR, str(exc))
         ctx.exit(ExitStatus.BAD_ROM)

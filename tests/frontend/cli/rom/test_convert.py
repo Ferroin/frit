@@ -9,9 +9,8 @@ import pytest
 
 lazy from click.testing import CliRunner
 
+from frit.frontend.cli.util import ExitStatus
 lazy import frit.frontend.cli.rom.convert as convert_module
-
-lazy from frit.frontend.cli.util import ExitStatus
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -60,3 +59,23 @@ def test_convert_arcade_directory(tmp_path: Path) -> None:
     (source / '100-c2.c2').unlink()
     result = runner.invoke(convert_module.convert, (str(source), 'neosd', str(tmp_path / 'bad.neo')))
     assert result.exit_code == ExitStatus.BAD_ROM
+
+
+@pytest.mark.parametrize(('error', 'status'), (
+    (ValueError('conversion failed'), ExitStatus.BAD_ROM),
+    (OSError('conversion failed'), ExitStatus.FAILED_TO_OPEN_FILE),
+))
+def test_conversion_reports_expected_errors(
+    error: Exception, status: ExitStatus, get_test_data: Callable[[str], Path],
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+) -> None:
+    def fail(*args: object) -> None:
+        raise error
+
+    monkeypatch.setattr(convert_module.FORMAT_REGISTRY[RAW], 'convert', fail)
+    source = get_test_data('240pee.nes')
+    output = tmp_path / 'output.nes'
+    result = CliRunner().invoke(convert_module.convert, ('--input-format', INES, '--no-autopatch', str(source), RAW, str(output)))
+    assert result.exit_code == status, result.output
+    assert 'conversion failed' in caplog.text
+    assert not output.exists()
