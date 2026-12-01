@@ -13,11 +13,11 @@ import pytest
 
 from frit.core.plugin import PLUGIN_API_VERSION, FritPlugin
 lazy from frit.config import Config
-lazy from frit.core.plugin import PluginException, PluginManager
+lazy from frit.core.plugin import PluginException, PluginKind, PluginManager, format_plugin
 lazy from frit.frontend._common import plugins
 
 if TYPE_CHECKING:
-    from typing import Final, Self
+    from typing import Final, NoReturn, Self
 
 #: Name of the synthetic plugin module used by the tests.
 MODULE: Final = 'frit_test_common_plugins'
@@ -135,6 +135,34 @@ def test_plugin_errors() -> None:
     unknown = plugins.plugin_errors({'plugins': {MODULE: {'conf': {'bad': 1}}}}, modules)
     assert len(unknown) == 1
     assert "unexpected keyword argument 'bad'" in unknown[0]
+
+
+@pytest.mark.parametrize('naming', (False, True))
+def test_format_priority_ids(naming: bool, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Configured priorities MUST use the plugin's canonical IDs, without registering formats.'''
+    name = f'{MODULE}_formats'
+    format_module = ModuleType(name)
+    vars(format_module)['FORMATS'] = (SimpleNamespace(ID='naming-id', META=SimpleNamespace(id='format-id')),)
+
+    def registry() -> NoReturn:
+        pytest.fail('Configuration validation must not acquire a registry')
+
+    plugin = format_plugin(
+        'format', module=MODULE, name='Format test', kind=PluginKind.NAMING if naming else PluginKind.ROM,
+        registry=registry, modules=(name,),
+    )
+    monkeypatch.setattr(sys.modules[MODULE], 'FRIT_PLUGINS', {'format': plugin})
+
+    def check(priorities: dict[str, int]) -> tuple[list[str], list[str]]:
+        return plugins.plugin_problems(_config({MODULE: {'format': {'priorities': priorities}}}))
+
+    assert check({}) == ([], [])
+    monkeypatch.setitem(sys.modules, name, format_module)
+    canonical_id, other_id = ('naming-id', 'format-id') if naming else ('format-id', 'naming-id')
+    assert check({canonical_id: 42}) == ([], [])
+    errors, warnings = check({canonical_id: 42, other_id: 41, 'unknown': 5})
+    assert errors == [f'plugins.{MODULE}.format: Priorities given for formats not provided by the plugin: {other_id}, unknown']
+    assert warnings == []
 
 
 def test_plugin_problems() -> None:

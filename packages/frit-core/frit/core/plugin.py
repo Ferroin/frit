@@ -313,14 +313,40 @@ def _import_complete_module(name: str) -> ModuleType | None:
     return None if getattr(module.__spec__, '_initializing', False) else module
 
 
-def _read_formats(cls: type[FormatPlugin[Any]]) -> _FormatDeclaration | None:
+def _read_format_classes(cls: type[FormatPlugin[Any]]) -> tuple[Any, ...] | None:
     formats = []
     for name in cls.MODULES:
         module = _import_complete_module(name)
         if module is None:
             return None
         formats.extend(module.FORMATS)
-    return _FormatDeclaration(registry=cls.REGISTRY(), formats=tuple(formats))
+    return tuple(formats)
+
+
+def _read_formats(cls: type[FormatPlugin[Any]]) -> _FormatDeclaration | None:
+    formats = _read_format_classes(cls)
+    return None if formats is None else _FormatDeclaration(registry=cls.REGISTRY(), formats=formats)
+
+
+def _format_id(kind: PluginKind, fmt: Any) -> str:
+    return cast(str, fmt.ID if kind is PluginKind.NAMING else fmt.META.id)
+
+
+def _check_priority_ids(kind: PluginKind, configured: set[str], formats: tuple[Any, ...]) -> None:
+    if configured and (unknown := configured.difference(_format_id(kind, fmt) for fmt in formats)):
+        raise PluginException(f'Priorities given for formats not provided by the plugin: {", ".join(sorted(unknown))}')
+
+
+def validate_format_priorities(plugin: type[FormatPlugin[Any]], config: object, /) -> None:
+    '''Check configured priority IDs against the plugin's formats without registering them.'''
+    configured = set(getattr(config, 'priorities', frozendict()))
+    if not configured:
+        return
+
+    formats = _read_format_classes(plugin)
+    if formats is None:
+        raise PluginException('Format declarations are still being imported.')
+    _check_priority_ids(plugin.KIND, configured, formats)
 
 
 class FormatPlugin[ConfigT = FormatPluginConfig | None](FritPlugin[ConfigT]):
@@ -434,19 +460,13 @@ class FormatPlugin[ConfigT = FormatPluginConfig | None](FritPlugin[ConfigT]):
 
         registry = declaration.registry
         priorities: Mapping[str, int] = getattr(self.config, 'priorities', frozendict())
-        unused = set(priorities)
-
         try:
+            _check_priority_ids(cls.KIND, set(priorities), declaration.formats)
             for fmt in declaration.formats:
                 if priorities:
-                    fmt_id = fmt.ID if cls.KIND is PluginKind.NAMING else fmt.META.id
-                    unused.discard(fmt_id)
-                    registry.register(fmt, owner=self, priority=priorities.get(fmt_id))
+                    registry.register(fmt, owner=self, priority=priorities.get(_format_id(cls.KIND, fmt)))
                 else:
                     registry.register(fmt, owner=self)
-
-            if unused:
-                raise PluginException(f'Priorities given for formats not provided by the plugin: {", ".join(sorted(unused))}')
         except BaseException:
             registry.unregister_owner(self)
             raise
@@ -1851,5 +1871,6 @@ __all__: Final = (
     'reload_plugins',
     'unload_plugin',
     'unload_plugin_module',
+    'validate_format_priorities',
     'validate_plugin_module',
 )

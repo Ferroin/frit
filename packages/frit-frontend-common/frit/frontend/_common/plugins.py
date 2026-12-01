@@ -13,7 +13,14 @@ lazy import importlib
 
 lazy from collections.abc import Mapping
 
-lazy from frit.core.plugin import PLUGIN_MANAGER, PluginException, discover_plugin_modules, validate_plugin_module
+lazy from frit.core.plugin import (
+    PLUGIN_MANAGER,
+    FormatPlugin,
+    PluginException,
+    discover_plugin_modules,
+    validate_format_priorities,
+    validate_plugin_module,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -133,9 +140,11 @@ def plugin_errors(doc: Mapping[str, object], modules: Mapping[str, ModuleDescrip
                     errors.append(f'plugins.{module}.{plugin_id}: the plugin does not accept any options')
                 continue
             try:
-                plugin.config(**values)
+                config = plugin.config(**values)
+                if issubclass(plugin.plugin, FormatPlugin):
+                    validate_format_priorities(plugin.plugin, config)
             except Exception as e:  # noqa: BLE001
-                # Configuration dataclasses of plugins may reject values in any way.
+                # Plugin configuration and format imports can fail in several ways.
                 errors.append(f'plugins.{module}.{plugin_id}: {e}')
     return errors
 
@@ -144,7 +153,8 @@ def plugin_problems(config: Config) -> tuple[list[str], list[str]]:
     '''Return the errors and warnings in the `plugins` section of `config`.
 
        The modules enabled in the section are imported to check it, but
-       their plugins are not initialized or loaded. Modules that cannot be
+       format declarations are imported as needed to check priorities. The
+       plugins are not initialized or loaded. Modules that cannot be
        imported or are not plugin modules, and plugin options that the
        plugins do not accept, are errors, as frit fails to start or to load
        the plugin with them. Plugin IDs that their module does not provide
