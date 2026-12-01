@@ -11,10 +11,11 @@ from ...rom.optical.cue import CUETrack, CUETrackType
 from ...types.exceptions import FRITException
 from ...types.format import PRIORITY_MEDIA
 lazy from .._helpers import retroarch
-lazy from ...file import open_file
+lazy from ...file import open_file, retain_opened_file
 lazy from ...rom.base import ROMFile, ROMFSDir, ROMFSFile, ROMFSImage
 lazy from ...rom.fs.iso9660 import ISO9660Image
 lazy from ...rom.fs.udf import UDFImage
+lazy from ...rom.optical.base import retain_disc_sources
 lazy from ...rom.optical.chd.content import open_chd_file
 lazy from ...rom.optical.chd.dvd import CHDDVD
 lazy from ...types.format import FormatMatch, InvalidFormat
@@ -124,9 +125,11 @@ class SingleTrackMediaDisc(OpticalROM, meta=_OpticalROMMeta, base=True):
         super().__init__(path, skip_container_formats=skip_container_formats)
 
         try:
-            self.__source = self._load(open_file(path, skip_container_formats=skip_container_formats))
-            self._disc_source = self.__source
-            self.__track_part, self.__extra_info = self._analyze(self.__source)
+            with retain_opened_file(open_file(path, skip_container_formats=skip_container_formats)) as opened:
+                self.__source = self._load(opened)
+                self._disc_source = self.__source
+                with retain_disc_sources(self.__source):
+                    self.__track_part, self.__extra_info = self._analyze(self.__source)
         except ERRORS as exc:
             raise InvalidFormat(f'{path} is not a {self.META.name}: {exc}') from exc
 

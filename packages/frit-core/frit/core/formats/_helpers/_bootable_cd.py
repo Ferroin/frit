@@ -9,7 +9,8 @@ lazy from pathlib import Path
 from ...rom.base import ROMFile
 from ...rom.hash import DeferredHash
 from ...rom.optical.base import ConcatenatedROMPart, OpticalROM, _OpticalROMMeta
-lazy from ...file import open_file
+lazy from ...file import open_file, retain_opened_file
+lazy from ...rom.optical.base import retain_disc_sources
 lazy from ...rom.optical.cue import CUETrackType
 lazy from ...types.exceptions import FRITException
 lazy from ...types.format import FormatMatch, InvalidFormat
@@ -41,11 +42,12 @@ class BootableCD(
         super().__init__(path, skip_container_formats=skip_container_formats)
 
         try:
-            # The opened file backs the parts of the ROM, so it is not closed here.
-            self.__source = self._load(open_file(path, skip_container_formats=skip_container_formats))
-            self._disc_source = self.__source
+            with retain_opened_file(open_file(path, skip_container_formats=skip_container_formats)) as opened:
+                self.__source = self._load(opened)
+                self._disc_source = self.__source
 
-            self._data_track = self._identify(self.__source.tracks)
+                with retain_disc_sources(self.__source):
+                    self._data_track = self._identify(self.__source.tracks)
         except (FRITException, KeyError, NotImplementedError, OSError, ValueError) as exc:
             raise InvalidFormat(f'{path} is not a {self.META.name}: {exc}') from exc
 

@@ -30,7 +30,7 @@ lazy from .node import File, FileBase, Node, get_node
 lazy from ..types.exceptions import InvalidPath, SoftPatchFailed
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Generator, Sequence
+    from collections.abc import Collection, Generator, Iterator, Sequence
     from typing import Final, Self
 
 _LOGGER: Final = logging.getLogger(__name__)
@@ -269,6 +269,33 @@ class FileObjectInfo:
     def closed(self: Self) -> bool:
         '''True if the patched file object of this result has been closed.'''
         return self.file.closed
+
+
+@contextlib.contextmanager
+def retain_loaded_resources(*resources: object, borrowed: tuple[object, ...] = ()) -> Iterator[None]:
+    '''Transfer loaded resources on success and close owned resources on failure.'''
+    try:
+        yield
+    except BaseException:
+        closed = {id(resource) for resource in borrowed}
+        for resource in reversed(resources):
+            if id(resource) in closed:
+                continue
+            closed.add(id(resource))
+            close = getattr(resource, 'close', None)
+            if callable(close):
+                try:
+                    close()
+                except Exception:
+                    _LOGGER.debug('Could not close a resource after loading failed', exc_info=True)
+        raise
+
+
+@contextlib.contextmanager
+def retain_opened_file(file: FileObjectInfo, /, *, owned: bool = True) -> Iterator[FileObjectInfo]:
+    '''Keep a file for a successful load, closing its owned views if loading fails.'''
+    with retain_loaded_resources(file, borrowed=() if owned else (file,)):
+        yield file
 
 
 def _new_info(state: _OpenFileState, path: Path, node: Node) -> FileObjectInfo:
@@ -705,6 +732,8 @@ __all__: Final = (
     'hold_open_files',
     'open_file',
     'patch',
+    'retain_loaded_resources',
+    'retain_opened_file',
     'set_change_check_interval',
     'SharedFileView',
     'SourcedFile',

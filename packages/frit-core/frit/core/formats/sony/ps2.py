@@ -60,10 +60,11 @@ from ...types.format import PRIORITY_MULTI_FILE
 lazy from ._ciso import load_ciso
 lazy from ._pbp import BlockImage
 lazy from .ps1 import _lookup, parse_boot_path, parse_system_config, serial_from_executable
-lazy from ...file import open_file
+lazy from ...file import open_file, retain_opened_file
 lazy from ...rom.executable.elf import EM_MIPS, ET_EXEC, PT_LOAD, InvalidELF, parse_elf
 lazy from ...rom.fs.iso9660 import ISO9660Image
 lazy from ...rom.header.exceptions import BadHeader
+lazy from ...rom.optical.base import retain_disc_sources
 lazy from ...rom.optical.chd.content import open_chd_file
 lazy from ...rom.optical.chd.dvd import CHDDVD
 lazy from ...types.exceptions import FRITException
@@ -289,10 +290,11 @@ class PlayStation2Disc(
         super().__init__(path, skip_container_formats=skip_container_formats)
 
         try:
-            # The opened file backs the parts of the ROM, so it is not closed here.
-            self.__source = self._load(open_file(path, skip_container_formats=skip_container_formats))
-            self._disc_source = self.__source
-            self.__disc = _analyze(self.__source.tracks)
+            with retain_opened_file(open_file(path, skip_container_formats=skip_container_formats)) as opened:
+                self.__source = self._load(opened)
+                self._disc_source = self.__source
+                with retain_disc_sources(self.__source):
+                    self.__disc = _analyze(self.__source.tracks)
         except (FRITException, KeyError, NotImplementedError, OSError, ValueError) as exc:
             raise InvalidFormat(f'{path} is not a PlayStation 2 disc image: {exc}') from exc
 

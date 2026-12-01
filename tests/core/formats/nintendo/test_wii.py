@@ -790,3 +790,18 @@ def test_wii_nfs_requires_layout(options: dict[str, Any], message: str, tmp_path
 
     with pytest.raises(InvalidFormat, match=message):
         WiiNFS(path)
+
+
+@pytest.mark.parametrize('separate_decoder', (False, True))
+def test_wii_constructor_closes_input_on_failure(
+    separate_decoder: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    path = tmp_path / 'bad.iso'
+    path.write_bytes(b'bad image')
+    opened = open_file(path)
+    monkeypatch.setattr(wii_module, 'open_file', lambda *args, **kwargs: opened)
+    decoder = BytesIO(b'bad data') if separate_decoder else opened.file
+    monkeypatch.setattr(WiiISO, '_load', classmethod(lambda cls, file: decoder))
+    with pytest.raises(InvalidFormat):
+        WiiISO(path)
+    assert decoder.closed and opened.file.closed and opened.unpatched_file.closed

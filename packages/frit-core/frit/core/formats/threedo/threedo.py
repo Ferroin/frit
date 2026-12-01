@@ -46,8 +46,9 @@ from ...rom.optical.base import (
 from ...rom.optical.convert import optical_converter
 from ...rom.optical.cue import CUETrackType
 from ...types.format import PRIORITY_MULTI_FILE
-lazy from ...file import open_file
+lazy from ...file import open_file, retain_opened_file
 lazy from ...rom.fs.operafs import OperaFSImage
+lazy from ...rom.optical.base import retain_disc_sources
 lazy from ...types.exceptions import FRITException
 lazy from ...types.format import FormatMatch, InvalidFormat
 
@@ -293,11 +294,12 @@ class ThreeDODisc(
         super().__init__(path, skip_container_formats=skip_container_formats)
 
         try:
-            # The opened file backs the parts of the ROM, so it is not closed here.
-            self.__source = self._load(open_file(path, skip_container_formats=skip_container_formats))
-            self._disc_source = self.__source
+            with retain_opened_file(open_file(path, skip_container_formats=skip_container_formats)) as opened:
+                self.__source = self._load(opened)
+                self._disc_source = self.__source
 
-            self.__disc = _analyze(self.__source.tracks)
+                with retain_disc_sources(self.__source):
+                    self.__disc = _analyze(self.__source.tracks)
         except (FRITException, KeyError, NotImplementedError, OSError, ValueError) as exc:
             raise InvalidFormat(f'{path} is not a 3DO disc image: {exc}') from exc
 

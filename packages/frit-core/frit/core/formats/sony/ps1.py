@@ -56,8 +56,9 @@ from ...rom.optical.convert import optical_converter
 from ...rom.optical.cue import CUETrackType
 from ...types.format import PRIORITY_MULTI_FILE
 lazy from ._pbp import BlockImage, build_sfo, raw_part, read_at, sections, write_pbp_header
-lazy from ...file import open_file
+lazy from ...file import open_file, retain_opened_file
 lazy from ...rom.fs.iso9660 import ISO9660File, ISO9660Image
+lazy from ...rom.optical.base import retain_disc_sources
 lazy from ...rom.optical.chd._ecc import SYNC, regenerate_many
 lazy from ...rom.optical.convert import edc32, open_output, track_stream
 lazy from ...rom.optical.cue import CUETrack
@@ -518,11 +519,12 @@ class PlayStationDisc(
         super().__init__(path, skip_container_formats=skip_container_formats)
 
         try:
-            # The opened file backs the parts of the ROM, so it is not closed here.
-            self.__sources = sources = self._load_sources(open_file(path, skip_container_formats=skip_container_formats))
-            self.__source = self._disc_source = sources[0]
-            discs = tuple(_analyze(source.tracks, self._data_track_types) for source in sources)
-            self.__disc = discs[0]
+            with retain_opened_file(open_file(path, skip_container_formats=skip_container_formats)) as opened:
+                self.__sources = sources = self._load_sources(opened)
+                self.__source = self._disc_source = sources[0]
+                with retain_disc_sources(*sources):
+                    discs = tuple(_analyze(source.tracks, self._data_track_types) for source in sources)
+                    self.__disc = discs[0]
         except (FRITException, KeyError, NotImplementedError, OSError, ValueError) as exc:
             raise InvalidFormat(f'{path} is not a PlayStation disc image: {exc}') from exc
 

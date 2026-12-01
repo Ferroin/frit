@@ -32,12 +32,13 @@ lazy from .mds import MDS_SIGNATURE, InterleavedTrack, MDSDescriptor
 lazy from .nrg import read_nrg
 lazy from .subchannel import SUBCHANNEL_SIZE, channel_subchannel, parse_sbi, synthesize_subchannel, track_sectors
 lazy from .toc import TOCSheet
-lazy from ...file import file_source, open_file
+lazy from ...file import file_source, open_file, retain_loaded_resources
 lazy from ...types.exceptions import FRITException
 lazy from ...util import preserve_stream_position, stream_lock
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
+    from contextlib import AbstractContextManager
     from threading import RLock
 
     from .chd.file import CHDFile, CHDTuning
@@ -941,6 +942,14 @@ class DiscSource:
     auxiliary_files: frozendict[str, ROBinary] = frozendict()
     chd: CHDFile | None = None
     has_raw_sectors: bool = True
+
+
+def retain_disc_sources(*sources: DiscSource, borrowed: tuple[object, ...] = ()) -> AbstractContextManager[None]:
+    '''Close owned streams and decoders if analysis of the loaded discs fails.'''
+    return retain_loaded_resources(
+        *(resource for source in sources for resource in (*source.files.values(), *source.auxiliary_files.values(), source.chd)),
+        borrowed=borrowed,
+    )
 
 
 def track_stream(track: CUETrack) -> ROBinary:

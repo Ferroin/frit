@@ -32,9 +32,10 @@ from ...rom.optical.convert import optical_converter
 from ...rom.optical.cue import CUETrack, CUETrackType
 from ...types.format import PRIORITY_MEDIA
 lazy from .._helpers import retroarch
-lazy from ...file import open_file
+lazy from ...file import open_file, retain_opened_file
 lazy from ...rom.fs.iso9660 import ISO9660Image
 lazy from ...rom.fs.udf import UDFImage
+lazy from ...rom.optical.base import retain_disc_sources
 lazy from ...rom.optical.chd.cd import CHDCD
 lazy from ...rom.optical.chd.codec import CD_FRAME_SIZE, CD_SECTOR_SIZE, CD_SUBCODE_SIZE
 lazy from ...rom.optical.chd.content import open_chd_file
@@ -262,10 +263,12 @@ class _CDMediaDisc(OpticalROM, meta=_OpticalROMMeta, base=True):
         super().__init__(path, skip_container_formats=skip_container_formats)
 
         try:
-            self.__source, subcodes = self._load(open_file(path, skip_container_formats=skip_container_formats))
-            self._disc_source = self.__source
-            self.__subcodes = subcodes
-            self.__track_parts = self._analyze(self.__source, subcodes)
+            with retain_opened_file(open_file(path, skip_container_formats=skip_container_formats)) as opened:
+                self.__source, subcodes = self._load(opened)
+                self._disc_source = self.__source
+                self.__subcodes = subcodes
+                with retain_disc_sources(self.__source):
+                    self.__track_parts = self._analyze(self.__source, subcodes)
         except ERRORS as exc:
             raise InvalidFormat(f'{path} is not a {self.META.name}: {exc}') from exc
 

@@ -25,7 +25,7 @@ from ...types.format import PRIORITY_DIRECTORY
 lazy from ._wii_plugin import wii_keys
 lazy from .gamecube import _RA_MAX_HEADER_SIZE, parse_dol_header
 lazy from .._helpers import retroarch
-lazy from ...file import open_file
+lazy from ...file import open_file, retain_loaded_resources, retain_opened_file
 lazy from ...rom.optical.base import SiblingFiles
 lazy from ...rom.optical.gcwii import (
     NFS_FIRST_FILE,
@@ -432,8 +432,10 @@ class WiiDisc(
 
         try:
             opened = open_file(path, skip_container_formats=skip_container_formats)
-            self.__file = self._load(opened)
-            self.__disc = _analyze(self.__file)
+            with retain_opened_file(opened):
+                self.__file = self._load(opened)
+                with retain_loaded_resources(self.__file, borrowed=(opened.file, opened.unpatched_file)):
+                    self.__disc = _analyze(self.__file)
         except (FRITException, NotImplementedError, OSError, ValueError) as exc:
             raise InvalidFormat(f'{path} is not a Wii disc image: {exc}') from exc
 

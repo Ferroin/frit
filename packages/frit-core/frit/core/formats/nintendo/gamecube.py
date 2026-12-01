@@ -25,7 +25,7 @@ from ...rom.base import CompoundROMFormat, ROMFile
 from ...rom.hash import DeferredHash
 from ...rom.optical.base import OpticalMedia, OpticalROM, _OpticalROMMeta, libretro_disc_suffix
 from ...rom.optical.convert import optical_converter
-lazy from ...file import open_file
+lazy from ...file import open_file, retain_loaded_resources, retain_opened_file
 lazy from ...rom.optical.gcwii import BlockStream, CISOFile, GCZFile, standard_disc_size
 lazy from ...rom.optical.rvz import RVZDiscType, open_image
 lazy from ...types.exceptions import FRITException
@@ -327,10 +327,11 @@ class GameCubeDisc(
         super().__init__(path, skip_container_formats=skip_container_formats)
 
         try:
-            # The opened file backs the parts of the ROM, so it is not closed here.
             opened = open_file(path, skip_container_formats=skip_container_formats)
-            self.__file = self._load(opened)
-            self.__disc = _analyze(self.__file)
+            with retain_opened_file(opened):
+                self.__file = self._load(opened)
+                with retain_loaded_resources(self.__file, borrowed=(opened.file, opened.unpatched_file)):
+                    self.__disc = _analyze(self.__file)
         except (FRITException, NotImplementedError, OSError, ValueError) as exc:
             raise InvalidFormat(f'{path} is not a GameCube disc image: {exc}') from exc
 

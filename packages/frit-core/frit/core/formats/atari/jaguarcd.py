@@ -27,7 +27,8 @@ from ...rom.optical.base import (
 )
 from ...rom.optical.convert import optical_converter
 from ...types.format import PRIORITY_MULTI_FILE
-lazy from ...file import FileObjectInfo, open_file
+lazy from ...file import FileObjectInfo, open_file, retain_opened_file
+lazy from ...rom.optical.base import retain_disc_sources
 lazy from ...rom.optical.chd.cd import CHDCD
 lazy from ...rom.optical.chd.content import open_chd_file
 lazy from ...rom.optical.cue import CUETrackType
@@ -185,9 +186,12 @@ class AtariJaguarCDDisc(OpticalROM, meta=_OpticalROMMeta, base=True):
 
         try:
             opened = open_file(file, skip_container_formats=skip_container_formats) if isinstance(file, Path) else file
-            self.__source = self._load(opened)
-            self._disc_source = self.__source if isinstance(self.__source, DiscSource) else None
-            self.__data_index = _analyze_jaguar_cd(self.__source)
+            with retain_opened_file(opened, owned=isinstance(file, Path)):
+                self.__source = self._load(opened)
+                self._disc_source = self.__source if isinstance(self.__source, DiscSource) else None
+                sources = (self.__source,) if isinstance(self.__source, DiscSource) else ()
+                with retain_disc_sources(*sources, borrowed=(opened.file, opened.unpatched_file)):
+                    self.__data_index = _analyze_jaguar_cd(self.__source)
         except (FRITException, KeyError, NotImplementedError, OSError, ValueError) as exc:
             raise InvalidFormat(f'{file} is not a {self.META.name}: {exc}') from exc
 

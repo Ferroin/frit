@@ -40,8 +40,9 @@ lazy from ._lzrc import decompress_lzrc
 lazy from ._npdrm import NPUMDCipher
 lazy from ._pbp import BlockImage, block_disc_source, raw_part, read_at, read_extents, sections, write_pbp_header
 lazy from ._psp_plugin import npdrm_keys
-lazy from ...file import open_file
+lazy from ...file import open_file, retain_opened_file
 lazy from ...rom.fs.iso9660 import ISO9660Image
+lazy from ...rom.optical.base import retain_disc_sources
 lazy from ...rom.optical.chd.content import open_chd_file
 lazy from ...rom.optical.chd.dvd import CHDDVD
 lazy from ...rom.optical.convert import open_output
@@ -220,9 +221,11 @@ class PSPDisc(OpticalROM, meta=_OpticalROMMeta, base=True):
         super().__init__(path, skip_container_formats=skip_container_formats)
 
         try:
-            self.__source = self._load(open_file(path, skip_container_formats=skip_container_formats))
-            self._disc_source = self.__source
-            self.__filesystem, self.__parameters = _analyze(self.__source)
+            with retain_opened_file(open_file(path, skip_container_formats=skip_container_formats)) as opened:
+                self.__source = self._load(opened)
+                self._disc_source = self.__source
+                with retain_disc_sources(self.__source):
+                    self.__filesystem, self.__parameters = _analyze(self.__source)
         except (FRITException, KeyError, NotImplementedError, OSError, ValueError) as exc:
             raise InvalidFormat(f'{path} is not a PSP game UMD image: {exc}') from exc
 

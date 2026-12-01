@@ -29,7 +29,7 @@ from ...rom.optical.base import OPTICAL_MEDIA_TYPES, LibRetroDescriptorCRC, Opti
 from ...types.exceptions import FRITException
 from ...types.format import PRIORITY_MULTI_FILE
 lazy from ._cci import open_cci, split_part_name, write_cci
-lazy from ...file import open_file
+lazy from ...file import open_file, retain_loaded_resources, retain_opened_file
 lazy from ...rom.fs.xdvdfs import XDVDFSImage, has_volume_descriptor, lookup
 lazy from ...rom.optical.convert import open_output
 lazy from ...types.format import FormatMatch, InvalidFormat
@@ -231,10 +231,11 @@ class XboxDisc(
         super().__init__(path, skip_container_formats=skip_container_formats)
 
         try:
-            # The opened file backs the parts of the ROM, so it is not closed here.
             opened = open_file(path, skip_container_formats=skip_container_formats)
-            self.__data, files = self._load(opened, skip_container_formats=skip_container_formats)
-            self.__disc = _analyze(self.__data, self._PARTITION_OFFSETS)
+            with retain_opened_file(opened):
+                self.__data, files = self._load(opened, skip_container_formats=skip_container_formats)
+                with retain_loaded_resources(self.__data, *(stream for _, stream in files), borrowed=(opened.file, opened.unpatched_file)):
+                    self.__disc = _analyze(self.__data, self._PARTITION_OFFSETS)
         except _ERRORS as exc:
             raise InvalidFormat(f'{path} is not an Xbox game disc image: {exc}') from exc
 
