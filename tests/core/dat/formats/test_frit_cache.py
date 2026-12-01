@@ -550,7 +550,13 @@ def test_load_entries(test_format: type[FileDatabase], tmp_path: Path) -> None:
         assert cache._load_entries(file) == tuple(database)
 
 
-@pytest.mark.parametrize('value', ({'$map': [[1.5, 'float key']]}, {'$map': [[['list'], 'list key']]}))
+@pytest.mark.parametrize('value', (
+    {'$map': [[1.5, 'float key']]}, {'$map': [[['list'], 'list key']]},
+    {'$map': [None]}, {'$map': [['short']]}, {'$map': ['ab']}, {'$map': None},
+    {'$set': None}, {'$set': [object()]}, {'$bytes': None}, {'$bytes': '!'},
+    {'$unknown': 'value'}, {'$map': [], 'other': 1}, {1: 'integer object key'},
+    object(), b'bytes', (1, 2),
+))
 def test_extra_invalid(value: object) -> None:
     '''Stored extra metadata that encode_extra() cannot produce MUST be rejected.'''
     with pytest.raises(InvalidFormat):

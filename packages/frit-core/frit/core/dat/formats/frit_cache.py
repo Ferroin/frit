@@ -133,24 +133,38 @@ def decode_extra(value: object) -> InfoProp:
        Arrays become tuples, sets become frozensets, and mappings become
        frozendicts, as used by frozen ROM database objects. Raises
        InvalidFormat if the value is not one that encode_extra() produces.'''
+    if value is None or type(value) in (bool, int, float, str):
+        return cast('InfoProp', value)
+
     if isinstance(value, list):
-        return tuple(decode_extra(x) for x in value)
+        return tuple(decode_extra(item) for item in value)
 
     if isinstance(value, dict):
         if len(value) == 1:
             tag, data = next(iter(value.items()))
 
             if tag == _TAG_BYTES and isinstance(data, str):
-                return b64decode(data)
+                try:
+                    return b64decode(data, validate=True)
+                except ValueError as exc:
+                    raise InvalidFormat('Invalid Base64 in DAT cache extra metadata') from exc
             if tag == _TAG_SET and isinstance(data, list):
-                return frozenset(decode_extra(x) for x in data)
+                return frozenset(decode_extra(item) for item in data)
             if tag == _TAG_MAP and isinstance(data, list):
-                return frozendict({_key(decode_extra(k)): decode_extra(v) for k, v in data})
+                return frozendict(_extra_pair(pair) for pair in data)
 
-        return frozendict({str(k): decode_extra(v) for k, v in value.items()})
+        if all(isinstance(key, str) and not key.startswith('$') for key in value):
+            return frozendict({key: decode_extra(item) for key, item in value.items()})
 
-    # JSON values other than arrays and objects are strings, numbers, booleans, and null, which are restored as they are.
-    return cast('InfoProp', value)
+    raise InvalidFormat('Invalid value in DAT cache extra metadata')
+
+
+def _extra_pair(pair: object) -> tuple[str | int, InfoProp]:
+    if not isinstance(pair, list) or len(pair) != 2:
+        raise InvalidFormat('A DAT cache extra metadata map entry must be a two-element array')
+
+    key, value = pair
+    return _key(decode_extra(key)), decode_extra(value)
 
 
 def _key(value: InfoProp) -> str | int:
