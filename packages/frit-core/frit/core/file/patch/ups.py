@@ -16,7 +16,7 @@ from .base import CreatablePatch, check_limit, generation_observer, read_at
 from ...struct import Field, FieldType, Structure
 from ...types.info import InfoDict, ObjectInfo
 lazy from .exceptions import ApplyFailed, InvalidPatch, InvalidSource
-lazy from .util import diff_runs, file_crc32, read_padded, read_patch_data
+lazy from .util import combine_match, diff_runs, file_crc32, match_patch_crc, read_padded
 lazy from ...types.format import FormatMatch
 lazy from ...util import file_size, write_all
 
@@ -254,31 +254,11 @@ class UPSPatch(
         *,
         ignore_extensions: bool = False,
     ) -> FormatMatch:
-        patch_data = read_patch_data(file)
-
-        if len(patch_data) < 18:
-            return FormatMatch.NO_MATCH
-
-        magic = patch_data[:4]
-        trailer = UPS_TRAILER.unpack(patch_data[-0xc:])
-        csum = cast(int, trailer['patch_checksum'])
-
-        head_match = magic == b'UPS1'
-        csum_valid = csum == zlib.crc32(patch_data[:-4])
         ext_match = super()._match_format(
             file if isinstance(file, Path) else file.path,
             ignore_extensions=ignore_extensions,
         )
-
-        match (head_match and csum_valid, ext_match > FormatMatch.NO_MATCH):
-            case (True, True):
-                return FormatMatch.FULL_MATCH
-            case (True, False):
-                return FormatMatch.STRUCTURE_MATCH
-            case (False, _):
-                return FormatMatch.BAD_STRUCTURE
-            case _:
-                return FormatMatch.NO_MATCH
+        return combine_match(match_patch_crc(file, b'UPS1', 18), ext_match)
 
     def verify(self: Self, file: ROBinary | None = None) -> bool:
         if file is None:

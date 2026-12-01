@@ -363,9 +363,9 @@ def test_source_validation(source: bytes, valid: bool, message: str, tmp_path: P
 @pytest.mark.parametrize('suffix, corruption, expected', (
     ('.bps', 'none', FormatMatch.FULL_MATCH),
     ('.bin', 'none', FormatMatch.STRUCTURE_MATCH),
-    ('.bps', 'short', FormatMatch.NO_MATCH),
+    ('.bps', 'short', FormatMatch.BAD_STRUCTURE),
     ('.bps', 'magic', FormatMatch.BAD_STRUCTURE),
-    ('.bin', 'checksum', FormatMatch.BAD_STRUCTURE),
+    ('.bin', 'checksum', FormatMatch.NO_MATCH),
 ))
 @pytest.mark.parametrize('file_info', (False, True))
 def test_format_detection(suffix: str, corruption: str, expected: FormatMatch, file_info: bool, tmp_path: Path) -> None:

@@ -215,6 +215,28 @@ def read_patch_data(file: Path | FileObjectInfo) -> bytes:
         file.file.seek(position, os.SEEK_SET)
 
 
+def match_patch_crc(file: Path | FileObjectInfo, magic: bytes, minimum: int) -> bool:
+    '''Check a trailing little-endian CRC32 using bounded reads.'''
+    with patch_stream(file) as stream:
+        stream.seek(0, os.SEEK_SET)
+        if stream.read(len(magic)) != magic:
+            return False
+        size = stream.seek(0, os.SEEK_END)
+        if size < minimum:
+            return False
+        stream.seek(0, os.SEEK_SET)
+        crc = 0
+        remaining = size - 4
+        while remaining:
+            data = stream.read(min(remaining, CRC32_BLOCK_SIZE))
+            if not data:
+                return False
+            crc = zlib.crc32(data, crc)
+            remaining -= len(data)
+        trailer = stream.read(4)
+        return len(trailer) == 4 and int.from_bytes(trailer, 'little') == crc
+
+
 def combine_match(structure: bool, ext_match: FormatMatch) -> FormatMatch:
     '''Combine the result of checking the structure of a patch with the result of matching its file extension.'''
     if not structure:
