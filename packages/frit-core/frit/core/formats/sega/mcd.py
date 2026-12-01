@@ -540,7 +540,7 @@ class MegaCDTOC(
         OpticalMedia.CD,
     ),
     ra_hash=RAMegaCDHash,
-    lr_crc=LibRetroMegaCDSerial,
+    lr_crc=LibRetroDescriptorCRC,
 ):
     '''Disc images described by a cdrdao TOC file.'''
     __slots__ = ()

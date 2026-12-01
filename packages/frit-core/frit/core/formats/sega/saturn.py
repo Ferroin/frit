@@ -486,7 +486,7 @@ class SaturnTOC(
         OpticalMedia.CD,
     ),
     ra_hash=RASaturnHash,
-    lr_crc=LibRetroSaturnSerial,
+    lr_crc=LibRetroDescriptorCRC,
 ):
     '''Disc images described by a cdrdao TOC file.'''
     __slots__ = ()

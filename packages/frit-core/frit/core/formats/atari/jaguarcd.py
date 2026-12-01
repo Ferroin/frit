@@ -473,7 +473,7 @@ class AtariJaguarCDCDI(
     platform=PLATFORM,
     media_types=(OpticalMedia.CD,),
     ra_hash=RAJaguarCDHash,
-    lr_crc=LibRetroSerial,
+    lr_crc=LibRetroDescriptorCRC,
 ):
     '''Atari Jaguar CD disc images in DiscJuggler CDI format.'''
     __slots__ = ()

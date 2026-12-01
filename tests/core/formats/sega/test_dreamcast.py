@@ -77,7 +77,7 @@ lazy from frit.core.rom.optical.base import CDUserData, OpticalMedia
 lazy from frit.core.rom.optical.cue import CUETrack, CUETrackType
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.core.rom.optical.chd.builder import V5Hunk, build_v5, cht2, deflate
-lazy from tests.disc_descriptors import DescriptorTrack, check_descriptor_formats, tracks_from_cue, write_cdi
+lazy from tests.disc_descriptors import DescriptorTrack, check_descriptor_formats, write_cdi
 lazy from tests.upstream_ids import check_libretro_id, libretro_crc
 
 if TYPE_CHECKING:
@@ -240,8 +240,7 @@ def test_toc(write_gd_toc: GDWriter, write_gd_cue: GDWriter) -> None:
 def test_cdi_ra_hash(tmp_path: Path) -> None:
     '''DiscJuggler images have the RetroAchievements hash of the disc they hold.
 
-       Their libretro ID is not checked, as frit reports the serial number of the disc, while RetroArch, which does not
-       read them as disc images, identifies them by the CRC32 of the file.'''
+       Their libretro ID is the CRC32 of the file, as RetroArch does not read them as disc images.'''
     tracks = tuple(
         DescriptorTrack(
             number=number, mode='AUDIO' if track.mode == 'AUDIO' else 'MODE1', data=track.data, lba=track.lba, pregap=track.pregap,
@@ -249,9 +248,11 @@ def test_cdi_ra_hash(tmp_path: Path) -> None:
         )
         for number, track in enumerate(dreamcast_tracks(), 1)
     )
-    rom = DreamcastCDI(write_cdi(tmp_path, tracks))
+    path = write_cdi(tmp_path, tracks)
+    rom = DreamcastCDI(path)
     assert rom.serial == 'T12345N'
     assert rom.hashes['retroachievements_hash'] == _ra_hash()
+    assert rom.hashes['libretro_crc'] == f'{zlib.crc32(path.read_bytes()):08X}|crc'
 
 
 def test_registry_ids() -> None:
@@ -732,10 +733,8 @@ def test_mil_cd_ccd_mds(write_disc: DiscWriter, tmp_path: Path) -> None:
     cue = write_disc([('AUDIO', bytes(lba * RAW_SECTOR)), ('MODE1/2352', data)], name='milcd')
     assert MILCDCUE(cue).hashes['retroachievements_hash'] == _ra_hash()
     check_descriptor_formats(
-        cue, MILCDCUE, MILCDCCD, MILCDMDS, ra_hash=True, nrg_format=MILCDNRG, toc_format=MILCDTOC,
+        cue, MILCDCUE, MILCDCCD, MILCDMDS, ra_hash=True, nrg_format=MILCDNRG, toc_format=MILCDTOC, cdi_format=MILCDCDI,
     )
-    cdi = MILCDCDI(write_cdi(tmp_path, tracks_from_cue(cue), name='milcd'))
-    assert cdi.hashes['retroachievements_hash'] == _ra_hash()
 
 
 @pytest.mark.parametrize('source', ('chd', 'cue'))

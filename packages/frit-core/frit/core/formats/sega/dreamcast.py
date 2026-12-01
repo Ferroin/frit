@@ -817,7 +817,7 @@ class DreamcastCDI(
     platform=PLATFORM,
     media_types=(OpticalMedia.GD_ROM,),
     ra_hash=RADreamcastHash,
-    lr_crc=LibRetroDreamcastSerial,
+    lr_crc=LibRetroDescriptorCRC,
 ):
     '''DiscJuggler images with a Dreamcast GD-ROM track layout.'''
     __slots__ = ()
@@ -1143,7 +1143,7 @@ class MILCDCDI(
     platform=PLATFORM,
     media_types=(OpticalMedia.CD,),
     ra_hash=RADreamcastHash,
-    lr_crc=LibRetroSerial,
+    lr_crc=LibRetroDescriptorCRC,
 ):
     '''Dreamcast MIL-CD disc images in DiscJuggler CDI format.'''
     __slots__ = ()
