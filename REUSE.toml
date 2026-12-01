@@ -44,9 +44,9 @@ path = "packages/frit-native-lhasa/LICENSE.md"
 SPDX-FileCopyrightText = "Copyright (c) 2026 Austin S. Hemmelgarn"
 SPDX-License-Identifier = "ISC"
 
-# The BSD license text for the BSD-licensed CHD binding files.
+# The preserved BSD notice for the earlier CHD Python bindings.
 [[annotations]]
-path = "packages/frit-native-chd/LICENSE.md"
+path = "packages/frit-native-chd/licenses/BSD-3-Clause.txt"
 SPDX-FileCopyrightText = "Copyright (c) 2026 Austin S. Hemmelgarn"
 SPDX-License-Identifier = "BSD-3-Clause"
 

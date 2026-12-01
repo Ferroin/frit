@@ -24,5 +24,5 @@ uv run --locked pytest tests/native/chd
 
 For platform wheel builds and isolated wheel tests, run `cibuildwheel packages/frit-native-chd`.
 
-Rust sources are GPL-3.0-or-later. The package includes the BSD license for the Python binding files and
-the licenses of the linked Rust crates.
+The CHD extension and its Python bindings are licensed under GPL-3.0-or-later. The package preserves the BSD notice
+for the earlier Python bindings and includes the licenses of the linked Rust crates.

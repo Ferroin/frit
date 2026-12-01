@@ -1,5 +1,5 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
-# SPDX-License-Identifier: BSD-3-Clause
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 '''Type information for the Rust CHD extension.'''
 
