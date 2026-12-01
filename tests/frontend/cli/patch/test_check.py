@@ -4,6 +4,8 @@
 '''Tests for the patch check command.'''
 
 from typing import TYPE_CHECKING
+lazy import logging
+
 lazy from io import BytesIO
 
 import pytest
@@ -14,6 +16,7 @@ from frit.frontend.cli.util import ExitStatus
 lazy import frit.frontend.cli.patch.check as check_module
 
 lazy from frit.core.file.patch.ups import UPSPatch
+lazy from frit.frontend.cli.core import CLI
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -35,3 +38,36 @@ def test_check(
     assert result.exit_code == status, result.output
     valid = 'a valid' if status == ExitStatus.SUCCESS else 'not a valid'
     assert messages == [f'{path} is {valid} input file for {patch}']
+
+
+@pytest.mark.parametrize('level, has_file, valid, console, recorded', (
+    ('NONE', False, True, False, False),
+    ('NONE', True, False, True, False),
+    ('ERROR', False, True, False, False),
+    ('ERROR', True, False, True, True),
+    ('INFO', False, True, True, False),
+    ('INFO', True, True, False, True),
+    ('CRITICAL', False, False, True, False),
+    ('CRITICAL', True, False, True, False),
+))
+def test_check_logging(
+    level: str, has_file: bool, valid: bool, console: bool, recorded: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''The invocation filters logs, but reports command errors once even at NONE and CRITICAL.'''
+    root = logging.getLogger()
+    monkeypatch.setattr(root, 'handlers', root.handlers.copy())
+    monkeypatch.setattr(root, 'level', root.level)
+    monkeypatch.setenv('COLUMNS', '220')
+    patch = tmp_path / 'test.ups'
+    patch.write_bytes(UPSPatch.generate(BytesIO(b'abcdef'), BytesIO(b'abXYef')))
+    path = tmp_path / 'input.bin'
+    path.write_bytes(b'abcdef' if valid else b'wrong!')
+    config = tmp_path / 'config.json'
+    config.write_text('{"version":0,"concurrency":{"workers":0}}')
+    log = tmp_path / 'messages.log'
+    flags = ('--log-file', str(log)) if has_file else ()
+    result = CliRunner().invoke(CLI, ('-c', str(config), '--log-level', level, *flags, 'patch', 'check', str(path), str(patch)))
+    assert result.exit_code == (ExitStatus.SUCCESS if valid else ExitStatus.PATCH_FAILED), result.output
+    message = 'is a valid input file' if valid else 'is not a valid input file'
+    assert result.stderr.count(message) == int(console)
+    assert (log.read_text() if log.exists() else '').count(message) == int(recorded)

@@ -77,7 +77,7 @@ def test_crc_and_options(get_test_data: Callable[[str], Path]) -> None:
     assert loading_options <= {p.name for p in module.lookup.params}
 
 
-def test_lookup(lr_config: Path, get_test_data: Callable[[str], Path], caplog: pytest.LogCaptureFixture) -> None:
+def test_lookup(lr_config: Path, get_test_data: Callable[[str], Path]) -> None:
     '''lr lookup MUST match ROMs against the libretro database kept by RetroArch, and fail when there is none.'''
     path = get_test_data('synthetic.sms')
     rom = SMSModern(path, autopatch=False)
@@ -85,7 +85,7 @@ def test_lookup(lr_config: Path, get_test_data: Callable[[str], Path], caplog: p
 
     missing = runner.invoke(CLI, ('-c', str(lr_config), 'lr', 'lookup', '--no-autopatch', str(path)))
     assert missing.exit_code != 0
-    assert 'frit db update libretro' in caplog.text
+    assert 'frit db update libretro' in missing.stderr
 
     root = lr_config.parent / 'lr_db'
     root.mkdir()
@@ -266,7 +266,7 @@ def test_report_missing_database(lr_config: Path) -> None:
     assert not output.exists()
 
 
-def test_fetch(lr_config: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
+def test_fetch(lr_config: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''db update MUST fetch the libretro database from the configured URL and parse it.'''
     calls: list[tuple[str, Path, bool]] = []
     patterns: list[str | None] = []
@@ -316,7 +316,7 @@ def test_fetch(lr_config: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.
     monkeypatch.setattr(dblibretro, 'fetch_database', failing_fetch)
     result = runner.invoke(CLI, args)
     assert result.exit_code != 0
-    assert 'Updating the libretro database failed: download failed' in caplog.text
+    assert 'Updating the libretro database failed: download failed' in result.stderr
 
 
 @pytest.mark.parametrize(('output_format', 'interactive', 'visible'), (

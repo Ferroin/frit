@@ -202,7 +202,7 @@ Command-line options override configuration values. See the [configuration guide
 files are found and every option they accept, including the [plugins](../PLUGINS.md) to load. `--log-level` and
 `--log-file` control logging. The default log level is `NONE`. Console logs are formatted with Rich and sent to stderr.
 When a log file is configured, the console displays errors and critical messages. Missing directories leading to the
-log file are created.
+log file are created. Command errors appear on stderr even when logging is disabled or set to `CRITICAL`.
 
 `frit config dump yaml`, `toml`, or `json` prints the effective configuration, including applicable global overrides.
 `frit config check` loads and validates the file given with `--config-file`, or else the file found in the user

@@ -131,6 +131,9 @@ class OutputFormat(Enum):
 
 OUTPUT_FORMAT_KEY: Final = 'frit.frontend.cli.output_format'
 
+#: Effective logging thresholds (log and console), or None when logging is disabled.
+LOG_THRESHOLDS_KEY: Final = 'frit.frontend.cli.log_thresholds'
+
 #: Value of the `--exclude-*-formats` options that excludes no formats.
 NO_FORMATS: Final = 'none'
 
@@ -511,11 +514,21 @@ def dump_yaml(data: Any) -> str:
 
 
 def log_message(log: logging.Logger, level: int, msg: str) -> None:
-    '''Log a message either via the logger or to stderr.'''
-    if bool(logging.getLogger().handlers):
+    '''Log an invocation diagnostic, always displaying command errors on stderr.'''
+    ctx = click.get_current_context(silent=True)
+    if ctx is None or LOG_THRESHOLDS_KEY not in ctx.meta:
         log.log(level, msg)
-    else:
-        click.echo(msg, err=True)
+        return
+
+    thresholds: tuple[int, int] | None = ctx.meta[LOG_THRESHOLDS_KEY]
+    if level >= logging.ERROR:
+        if thresholds is None or level < thresholds[1] or not log.isEnabledFor(level):
+            click.echo(msg, err=True)
+            return
+    elif thresholds is None or level < thresholds[0]:
+        return
+
+    log.log(level, msg)
 
 
 def exclude_formats_option(

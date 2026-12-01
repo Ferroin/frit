@@ -77,7 +77,7 @@ def test_list(config: Path) -> None:
     assert report['retroachievements']['exportable'] is False
 
 
-def test_status(config: Path, caplog: pytest.LogCaptureFixture) -> None:
+def test_status(config: Path) -> None:
     '''db status MUST report database paths and sizes, and fail for an unknown database.'''
     local = config.parent / 'lr_db'
     local.mkdir()
@@ -112,7 +112,7 @@ def test_status(config: Path, caplog: pytest.LogCaptureFixture) -> None:
 
     result = CliRunner().invoke(CLI, ('-c', str(config), 'db', 'status', 'missing'))
     assert result.exit_code != 0
-    assert 'Unknown database' in caplog.text
+    assert 'Unknown database' in result.stderr
 
 
 def test_update_reports_errors(config: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -232,7 +232,7 @@ def _local_database(config: Path, rom: Path) -> None:
     (local / 'Sega - Master System.rdb').write_bytes(b'RARCHDB\0' + (0x10 + len(body)).to_bytes(8, 'big') + body + _MSGPACK.packb({'count': 1}))
 
 
-def test_dat_match_db(config: Path, get_test_data: Callable[[str], Path], caplog: pytest.LogCaptureFixture) -> None:
+def test_dat_match_db(config: Path, get_test_data: Callable[[str], Path]) -> None:
     '''dat match MUST match against managed databases listed with --db, and reject a DATPATH or an unknown database with it.'''
     rom = get_test_data('synthetic.sms')
     _local_database(config, rom)
@@ -255,7 +255,7 @@ def test_dat_match_db(config: Path, get_test_data: Callable[[str], Path], caplog
 
     result = runner.invoke(CLI, (*args, '--db', 'libretro,missing', str(rom)))
     assert result.exit_code != 0
-    assert 'Failed to load the missing database: Unknown database' in caplog.text
+    assert 'Failed to load the missing database: Unknown database' in result.stderr
 
     result = runner.invoke(CLI, (*args, '--db', 'libretro', str(rom), str(rom)))
     assert result.exit_code == 2
@@ -263,7 +263,7 @@ def test_dat_match_db(config: Path, get_test_data: Callable[[str], Path], caplog
 
     result = runner.invoke(CLI, (*args, '--db', 'missing', str(rom)))
     assert result.exit_code != 0
-    assert 'Failed to load the missing database: Unknown database' in caplog.text
+    assert 'Failed to load the missing database: Unknown database' in result.stderr
 
 
 def test_dat_report_db(config: Path, get_test_data: Callable[[str], Path], monkeypatch: pytest.MonkeyPatch) -> None:
@@ -357,7 +357,7 @@ def test_redump_glob_override(config: Path) -> None:
 
 
 def test_nointro_interactive_update(
-    config: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+    config: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     '''The CLI MUST pass No-Intro overrides and prompt on a terminal only.'''
     from click.testing import _NamedTextIOWrapper
@@ -394,7 +394,7 @@ def test_nointro_interactive_update(
     monkeypatch.setattr(_NamedTextIOWrapper, 'isatty', lambda self: False)
     noninteractive = runner.invoke(CLI, command)
     assert noninteractive.exit_code != 0
-    assert 'No interactive callback' in caplog.text
+    assert 'No interactive callback' in noninteractive.stderr
 
     monkeypatch.setattr(_NamedTextIOWrapper, 'isatty', lambda self: self.name == '<stdin>')
     declined = runner.invoke(CLI, command, input='n\n')
@@ -450,7 +450,7 @@ def _lr_files(config: Path) -> Path:
     return local
 
 
-def test_clean(config: Path, caplog: pytest.LogCaptureFixture) -> None:
+def test_clean(config: Path) -> None:
     '''db clean MUST remove only managed files and include parsed data only on request.'''
     local = _lr_files(config)
     state = config.parent / 'state'
@@ -477,7 +477,7 @@ def test_clean(config: Path, caplog: pytest.LogCaptureFixture) -> None:
 
     result = cli.invoke(CLI, (*args, 'clean', 'missing'))
     assert result.exit_code == 12
-    assert 'Unknown database' in caplog.text
+    assert 'Unknown database' in result.stderr
 
 
 def test_export_directory(config: Path) -> None:
@@ -514,13 +514,13 @@ def test_export_archive(config: Path) -> None:
     (('--archive', 'gzip', 'libretro', 'out'), 2, 'not an archive format'),
     (('--flags', 'x', 'libretro', 'out'), 2, 'require --archive'),
 ])
-def test_export_errors(config: Path, caplog: pytest.LogCaptureFixture, args: tuple[str, ...], status: int, message: str) -> None:
+def test_export_errors(config: Path, args: tuple[str, ...], status: int, message: str) -> None:
     '''db export MUST fail for unexportable or unknown databases, existing outputs, and invalid archive options.'''
     _lr_files(config)
     args = tuple(str(config.parent / arg) if arg in ('out', 'config.json') else arg for arg in args)
     result = CliRunner().invoke(CLI, ('-c', str(config), 'db', 'export', *args))
     assert result.exit_code == status, result.output
-    assert message in caplog.text + result.output
+    assert message in result.stderr
     assert not (config.parent / 'out').exists()
 
 
@@ -613,13 +613,13 @@ def test_update_progress_dumb_terminal(config: Path, monkeypatch: pytest.MonkeyP
     assert 'redump' in result.stdout
 
 
-def test_several_databases_failures(config: Path, caplog: pytest.LogCaptureFixture) -> None:
+def test_several_databases_failures(config: Path) -> None:
     '''A failing database MUST NOT stop the others, and MUST give the exit status of the first failure.'''
     _lr_files(config)
     result = CliRunner().invoke(CLI, ('-c', str(config), '--output-format', 'json', 'db', 'status', 'missing', 'libretro'))
     assert result.exit_code == 12
     assert list(json.loads(result.stdout)) == ['libretro']
-    assert 'Unknown database' in caplog.text
+    assert 'Unknown database' in result.stderr
 
     result = CliRunner().invoke(CLI, ('-c', str(config), '--output-format', 'json', 'db', 'clean', 'missing', 'other'))
     assert result.exit_code == 12
@@ -633,7 +633,7 @@ def test_several_databases_failures(config: Path, caplog: pytest.LogCaptureFixtu
     assert CliRunner().invoke(CLI, ('-c', str(config), 'db', 'status')).exit_code == 2
 
 
-def test_export_several_databases(config: Path, caplog: pytest.LogCaptureFixture) -> None:
+def test_export_several_databases(config: Path) -> None:
     '''db export MUST export several databases into the directory DEST, creating it, each named after its database.'''
     _lr_files(config)
     _redump_files(config)
@@ -654,18 +654,18 @@ def test_export_several_databases(config: Path, caplog: pytest.LogCaptureFixture
         'libretro': {'database': 'libretro', 'path': str(archives / 'libretro.zip'), 'files': 2},
         'redump': {'database': 'redump', 'path': str(archives / 'redump.zip'), 'files': 1},
     }
-    assert 'does not support exporting' in caplog.text
+    assert 'does not support exporting' in result.stderr
 
     result = CliRunner().invoke(CLI, ('-c', str(config), 'db', 'export', '--archive', 'zip', 'libretro', 'redump', str(archives)))
     assert result.exit_code == 12
-    assert 'already exists' in caplog.text
+    assert 'already exists' in result.stderr
 
     result = CliRunner().invoke(CLI, ('-c', str(config), 'db', 'export', 'libretro', 'redump', str(config)))
     assert result.exit_code == 2
     assert 'Cannot create the directory' in result.output
 
 
-def test_dat_match_several_databases(config: Path, get_test_data: Callable[[str], Path], caplog: pytest.LogCaptureFixture) -> None:
+def test_dat_match_several_databases(config: Path, get_test_data: Callable[[str], Path]) -> None:
     '''dat match MUST load several databases given with --db, and fail if any of them cannot be loaded.'''
     rom = get_test_data('synthetic.sms')
     _local_database(config, rom)
@@ -680,7 +680,7 @@ def test_dat_match_several_databases(config: Path, get_test_data: Callable[[str]
 
     result = CliRunner().invoke(CLI, (*args, '--db', 'redump,missing', str(rom)))
     assert result.exit_code == 12
-    assert 'Failed to load the missing database' in caplog.text
+    assert 'Failed to load the missing database' in result.stderr
 
 
 def test_terms_prompt_pauses_display(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -751,7 +751,7 @@ def test_prefixed_fetch_progress() -> None:
     assert tasks == [('add', 'redump: Fetching'), ('update', 'redump: Fetching'), ('remove', 'redump: Fetching')]
 
 
-def test_export_container_failure(config: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
+def test_export_container_failure(config: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''db export MUST report a failure to write an archive for the database it happened for.'''
     import rich_click as click
 
@@ -764,7 +764,7 @@ def test_export_container_failure(config: Path, monkeypatch: pytest.MonkeyPatch,
     monkeypatch.setattr(export, '_write_container', fail)
     result = CliRunner().invoke(CLI, ('-c', str(config), 'db', 'export', '--archive', 'zip', 'libretro', str(config.parent / 'x.zip')))
     assert result.exit_code == 12
-    assert 'Exporting the libretro database failed: synthetic write failure' in caplog.text
+    assert 'Exporting the libretro database failed: synthetic write failure' in result.stderr
 
 
 @pytest.mark.parametrize('terminal', (True, False))

@@ -194,11 +194,17 @@ def test_log_message_handlers(caplog: pytest.LogCaptureFixture, capsys: pytest.C
     assert capsys.readouterr().err == ''
 
 
-def test_log_message_stderr(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
-    '''Messages MUST be written to stderr when no logging handlers are configured.'''
-    monkeypatch.setattr(logging.getLogger(), 'handlers', [])
-    log_message(logging.getLogger('frit.test'), logging.WARNING, 'message')
-    assert capsys.readouterr().err == 'message\n'
+def test_log_message_stderr(caplog: pytest.LogCaptureFixture, capsys: pytest.CaptureFixture[str]) -> None:
+    '''An invocation with logging disabled MUST ignore ambient logging and still report command errors.'''
+    caplog.set_level(logging.INFO)
+    logger = logging.getLogger('frit.test')
+    with click.Context(click.Command('test')) as ctx:
+        ctx.meta[frit.frontend.cli.util.LOG_THRESHOLDS_KEY] = None
+        log_message(logger, logging.INFO, 'info')
+        log_message(logger, logging.WARNING, 'warning')
+        log_message(logger, logging.ERROR, 'error')
+    assert not caplog.records
+    assert capsys.readouterr().err == 'error\n'
 
 
 def _emit(output_format: OutputFormat | None, data: object, capsys: pytest.CaptureFixture[str]) -> str:

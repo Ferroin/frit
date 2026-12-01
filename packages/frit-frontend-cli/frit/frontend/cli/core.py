@@ -24,7 +24,7 @@ lazy from frit.frontend._common.workers import apply_core_settings
 from ._group import Group
 from ._help import HelpCommand
 from ._status import STATUS_KEY, start_status
-from .util import CONFIG_FILE_KEY, CONFIG_KEY, OUTPUT_FORMAT_KEY, OutputFormat, processing_status
+from .util import CONFIG_FILE_KEY, CONFIG_KEY, LOG_THRESHOLDS_KEY, OUTPUT_FORMAT_KEY, OutputFormat, processing_status
 
 if TYPE_CHECKING:
     from typing import Final
@@ -170,7 +170,11 @@ def cb(
             'cli': config.cli.model_copy(update={'units': units}),
         })
 
+    ctx.meta[LOG_THRESHOLDS_KEY] = None
+
     if log_level != 'NONE':
+        threshold = logging.getLevelNamesMapping()[log_level] if isinstance(log_level, str) else log_level
+        ctx.meta[LOG_THRESHOLDS_KEY] = (threshold, logging.ERROR if log_file is not None else threshold)
         handlers: dict[str, dict[str, object]] = {
             'console': {
                 'class': 'rich.logging.RichHandler',
