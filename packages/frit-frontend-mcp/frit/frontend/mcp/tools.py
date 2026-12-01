@@ -1077,19 +1077,20 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         '''Validate the active configuration and plugin options, or check a submitted configuration file.
 
         Supply a server-local file_path or Base64 data and its filename. Omit all three to check the active settings.
+        Submitted files that cannot be loaded report their filename and the parse or validation problem.
         '''
         from frit.config import ConfigError, load_config_file
 
         from ._configuration import plugin_problems
 
-        try:
-            if all(value is None for value in (file_path, data, filename)):
-                cfg = state.snapshot.config
-            else:
-                with submitted_file(data, filename, file_path) as (path, name):
+        if all(value is None for value in (file_path, data, filename)):
+            cfg = state.snapshot.config
+        else:
+            with submitted_file(data, filename, file_path) as (path, name):
+                try:
                     cfg = load_config_file(path)
-        except ConfigError:
-            return {'result': {'valid': False, 'errors': [f'Could not parse or validate {name}'], 'warnings': []}}
+                except ConfigError as error:
+                    return {'result': {'valid': False, 'errors': [f'{name}: {error.reason}'], 'warnings': []}}
         errors, warnings = plugin_problems(cfg)
         return {'result': {'valid': not errors, 'errors': errors, 'warnings': warnings}}
 

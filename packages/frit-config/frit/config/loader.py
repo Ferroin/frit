@@ -8,7 +8,7 @@ platform-specific user configuration directory for frit. When several exist, the
 `config.yaml`, `config.yml`, `config.toml`, `config.json` is used.
 '''
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Self
 lazy import json
 lazy import tomllib
 
@@ -18,6 +18,7 @@ lazy import platformdirs
 lazy import yaml
 
 lazy from pydantic import ValidationError
+lazy from yaml.error import MarkedYAMLError
 
 lazy from .model import BASE_DIR_KEY, Config
 
@@ -30,6 +31,45 @@ CONFIG_FILE_NAMES: Final = ('config.yaml', 'config.yml', 'config.toml', 'config.
 
 class ConfigError(Exception):
     '''Raised when a configuration file cannot be read, parsed, or validated.'''
+    __slots__ = ('reason',)
+
+    def __init__(self: Self, message: str, *, reason: str = 'Could not load configuration') -> None:
+        super().__init__(message)
+        self.reason = reason
+        '''The path-free diagnostic suitable for reporting a file submission error.'''
+
+
+def _parse_reason(error: Exception, /) -> str:
+    if isinstance(error, json.JSONDecodeError):
+        return f'{error.msg} (line {error.lineno}, column {error.colno})'
+    if isinstance(error, tomllib.TOMLDecodeError):
+        # TOML messages can include a submitted character or key.
+        reason = 'Duplicate TOML table declaration' if error.msg.startswith('Cannot declare ') else 'Invalid TOML syntax'
+        return f'{reason} (line {error.lineno}, column {error.colno})'
+    if isinstance(error, MarkedYAMLError) and (mark := error.problem_mark) is not None:
+        # YAML errors can quote source text, key names, or scalar values.
+        return f'Invalid YAML ({type(error).__name__}) at line {mark.line + 1}, column {mark.column + 1}'
+    if isinstance(error, OSError):
+        return 'Could not read the configuration file'
+    if isinstance(error, UnicodeDecodeError):
+        return f'Invalid UTF-8 at byte {error.start + 1}'
+    return 'Invalid configuration syntax'
+
+
+def _validation_reason(error: ValidationError, /) -> str:
+    details: list[str] = []
+    for issue in error.errors(include_input=False, include_context=False, include_url=False):
+        loc = issue['loc']
+        # Extra keys and plugin mapping keys come from the submitted data.
+        if issue['type'] == 'extra_forbidden':
+            loc = loc[:-1]
+        if loc and loc[0] == 'plugins':
+            loc = loc[:1]
+        field = '.'.join(map(str, loc)) or 'configuration'
+        # Custom validators can interpolate submitted values in their messages.
+        msg = 'Invalid value' if issue['type'] == 'value_error' else issue['msg']
+        details.append(f'{field}: {msg}')
+    return '; '.join(dict.fromkeys(details))
 
 
 def config_dir() -> Path:
@@ -60,14 +100,17 @@ def load_config_file(path: Path) -> Config:
             case '.json':
                 data = json.loads(path.read_text(encoding='utf-8'))
             case _:
-                raise ConfigError(f'{path}: unsupported configuration file extension {path.suffix!r}')
+                raise ConfigError(
+                    f'{path}: unsupported configuration file extension {path.suffix!r}',
+                    reason='Unsupported configuration file extension (use YAML, TOML, or JSON)',
+                )
     except (OSError, UnicodeDecodeError, ValueError, yaml.YAMLError) as e:
-        raise ConfigError(f'{path}: {e}') from e
+        raise ConfigError(f'{path}: {e}', reason=_parse_reason(e)) from e
 
     try:
         return Config.model_validate(data, context={BASE_DIR_KEY: path.parent})
     except ValidationError as e:
-        raise ConfigError(f'{path}: {e}') from e
+        raise ConfigError(f'{path}: {e}', reason=_validation_reason(e)) from e
 
 
 def load_config(path: Path | None = None) -> Config:

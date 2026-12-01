@@ -80,6 +80,29 @@ def test_config_formats(workflows: dict[str, Callable[..., dict[str, Any]]]) -> 
     assert workflows['config_check']()['result'] == {'valid': True, 'errors': [], 'warnings': []}
 
 
+@pytest.mark.parametrize('suffix, data, reason', (
+    ('json', b'{"version": 0,\n"api_key": !}', 'Expecting value (line 2, column 12)'),
+    ('toml', b'version = 0\napi_key = !', 'Invalid TOML syntax (line 2, column 11)'),
+    ('toml', b'version = 0\n["private-value"]\n["private-value"]', 'Duplicate TOML table declaration'),
+    ('yaml', b'version: 0\napi_key: [private-value', 'Invalid YAML'),
+    ('json', b'{"version": 0, "logging": {"level": "private-value"}}', 'logging.level: Input should be'),
+    ('json', b'{"version": 0, "plugins": {"private-value/": true}}', 'plugins: Invalid value'),
+    ('json', b'{"version": 0, "private-value": true}', 'Extra inputs are not permitted'),
+    ('json', b'\xff', 'Invalid UTF-8 at byte 1'),
+    ('txt', b'version: 0', 'Unsupported configuration file extension'),
+))
+def test_config_check_submission(workflows: dict[str, Callable[..., dict[str, Any]]], suffix: str, data: bytes, reason: str) -> None:
+    '''Validation reports the submitted name and safe diagnostics for parse and validation failures.'''
+    filename = f'submitted.{suffix}'
+    result = workflows['config_check'](data=base64.b64encode(data).decode('ascii'), filename=filename)['result']
+    assert result['valid'] is False
+    assert result['warnings'] == []
+    (error,) = result['errors']
+    assert error.startswith(f'{filename}: ')
+    assert reason in error
+    assert 'private-value' not in error
+
+
 def test_config_setup_elicits_then_writes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''The registered MCP tool must ask for input, preserve omitted keys, and write only accepted changes.'''
     from types import SimpleNamespace
