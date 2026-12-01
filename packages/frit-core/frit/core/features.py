@@ -27,14 +27,16 @@ class NativeFeature(TypedDict):
 # The name of each feature, the package providing it, a description, and the function of the compiled module that reports
 # the implementations it selected for the processor, if any.
 _NATIVE_FEATURES: Final = (
-    ('7z', '7z._seven_zip', 'Read and write 7-Zip archives.', None),
+    ('7z', '7z._seven_zip', 'Read and write 7-Zip archives and read ARJ, CAB, and XAR archives.', None),
     ('lha', 'lhasa._lhasa', 'Read LHA/LZH, LArc, and PMarc archives.', None),
-    ('chd', 'chd._chd', 'Accelerate CHD reading and CD sector processing.', None),
+    ('chd', 'chd._chd', 'Accelerate CHD reading, V5 CHD writing, and CD sector processing.', None),
+    ('dat', 'dat._dat', 'Accelerate XML DAT parsing.', None),
     (
         'dolphin', 'dolphin._dolphin', 'Accelerate RVZ reading and writing, Wii partition processing, and Wii NFS decryption.',
         'crypto_implementations',
     ),
     ('ecm', 'ecm._ecm', 'Accelerate reading ECM disc images.', None),
+    ('struct', 'struct._struct', 'Accelerate byte permutations, BEATS integer decoding, and compound field packing.', None),
     ('zip', 'zip._zip', 'Write deterministic TorrentZip and RVZSTD archives and compute canonical TorrentZip CRCs.', None),
 )
 

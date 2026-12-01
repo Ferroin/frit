@@ -45,22 +45,23 @@ class _Plugin(
 
 def test_native_availability(monkeypatch: pytest.MonkeyPatch) -> None:
     '''Report each compiled extension, including one that fails to import.'''
-    failure = 'frit.native.7z._seven_zip'
+    failures = {'frit.native.7z._seven_zip', 'frit.native.dat._dat', 'frit.native.struct._struct'}
     imports = []
 
     def probe(name: str) -> SimpleNamespace:
         imports.append(name)
-        if name == failure:
+        if name in failures:
             raise ImportError('missing shared library')
         return SimpleNamespace(crypto_implementations=lambda: {'aes': 'generic'})
 
     monkeypatch.setattr(native, 'import_module', probe)
     report = native.native_features()
     assert {name: status['available'] for name, status in report.items()} == {
-        '7z': False, 'lha': True, 'chd': True, 'dolphin': True, 'ecm': True, 'zip': True,
+        '7z': False, 'lha': True, 'chd': True, 'dat': False, 'dolphin': True, 'ecm': True, 'struct': False, 'zip': True,
     }
     assert set(imports) == {
-        failure, 'frit.native.lhasa._lhasa', 'frit.native.chd._chd', 'frit.native.dolphin._dolphin', 'frit.native.ecm._ecm', 'frit.native.zip._zip',
+        *failures, 'frit.native.lhasa._lhasa', 'frit.native.chd._chd', 'frit.native.dolphin._dolphin',
+        'frit.native.ecm._ecm', 'frit.native.zip._zip',
     }
     # Only extensions that select implementations for the processor report them.
     assert {name for name, status in report.items() if 'acceleration' in status} == {'dolphin'}
