@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 lazy import os
 
 lazy from io import BytesIO
+lazy from operator import index
 lazy from pathlib import Path
 lazy from tempfile import TemporaryDirectory
 
@@ -169,6 +170,7 @@ class SpooledCompressedTempFile(RWFileBase):
        - It uses a CompressedTempFile instance for the on-disk storage.
        - It does not provide a fileno() method.
        - It has no way to force rollover.
+       - Relative seeks before the start clamp to zero, even after rollover.
        - Truncating to a size larger than the in-memory buffer extends
          the file with zero bytes. While the file is in memory, those
          bytes are not stored, and rollover is deferred until data is
@@ -221,6 +223,10 @@ class SpooledCompressedTempFile(RWFileBase):
         # the buffer up to this size are zero and not stored.
         self.__size = 0
 
+    def __check_open(self: Self) -> None:
+        if self.closed:
+            raise ValueError('I/O operation on closed file')
+
     def __storage(self: Self) -> CompressedTempFile:
         '''Return the on-disk storage, creating it if it does not exist yet.
 
@@ -257,6 +263,7 @@ class SpooledCompressedTempFile(RWFileBase):
         self.__mem.close()
 
     def read(self: Self, size: int = -1) -> bytes:
+        self.__check_open()
         if not self.__mem.closed:
             pos = self.__mem.tell()
             available = max(self.__size - pos, 0)
@@ -268,27 +275,39 @@ class SpooledCompressedTempFile(RWFileBase):
         return self.__storage().read(size)
 
     def seek(self: Self, offset: int, whence: int = 0) -> int:
+        self.__check_open()
+        whence = index(whence)
+        if whence not in (os.SEEK_SET, os.SEEK_CUR, os.SEEK_END):
+            raise ValueError(f'Invalid whence: {whence}')
+        offset = index(offset)
+
         if not self.__mem.closed:
             if whence == os.SEEK_END:
                 return self.__mem.seek(self.__size + offset, os.SEEK_SET)
 
             return self.__mem.seek(offset, whence)
 
-        return self.__storage().seek(offset, whence)
+        disk = self.__storage()
+        if whence == os.SEEK_CUR:
+            return disk.seek(max(0, disk.tell() + offset), os.SEEK_SET)
+        return disk.seek(offset, whence)
 
     def tell(self: Self) -> int:
+        self.__check_open()
         if not self.__mem.closed:
             return self.__mem.tell()
 
         return self.__storage().tell()
 
     def truncate(self: Self, size: int | None = None) -> None:
-        if not self.__mem.closed:
-            size = self.__mem.tell() if size is None else size
-
+        self.__check_open()
+        if size is not None:
+            size = index(size)
             if size < 0:
                 raise ValueError(f'Negative size value {size}')
 
+        if not self.__mem.closed:
+            size = self.__mem.tell() if size is None else size
             with self.__mem.getbuffer() as buffer:
                 stored = buffer.nbytes
 
@@ -299,6 +318,7 @@ class SpooledCompressedTempFile(RWFileBase):
         self.__storage().truncate(size)
 
     def write(self: Self, data: bytes) -> int:
+        self.__check_open()
         if not self.__mem.closed:
             end = self.__mem.tell() + len(data)
 
@@ -315,10 +335,9 @@ class SpooledCompressedTempFile(RWFileBase):
         return self.__storage().write(data)
 
     def flush(self: Self) -> None:
+        self.__check_open()
         if self.__disk is not None:
             self.__disk.flush()
-        elif self.__mem.closed:
-            raise ValueError('I/O operation on closed file')
 
     def close(self: Self) -> None:
         self.__mem.close()
@@ -330,7 +349,7 @@ class SpooledCompressedTempFile(RWFileBase):
     def name(self: Self) -> str | Path:
         '''The path of the on-disk storage, which is created if the file is still in memory.
 
-           ValueError is raised if the file was closed while still in memory.'''
+           ValueError is raised if the file was closed before storage was allocated.'''
         return self.__storage().name
 
     @property

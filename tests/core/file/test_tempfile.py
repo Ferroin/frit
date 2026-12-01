@@ -7,6 +7,7 @@ from typing import cast
 lazy import os
 
 lazy from pathlib import Path
+lazy from unittest.mock import Mock
 
 import pytest
 
@@ -114,10 +115,35 @@ def test_spooled_truncate_defers_rollover(tmp_path: Path) -> None:
         assert file.seek(0, os.SEEK_END) == 0x8
 
 
-def test_spooled_truncate_negative(tmp_path: Path) -> None:
-    '''Truncating to a negative size MUST fail.'''
-    with SpooledCompressedTempFile(dir=str(tmp_path)) as file, pytest.raises(ValueError):
-        file.truncate(-1)
+@pytest.mark.parametrize('max_size', (4, 1))
+def test_spooled_seek_and_truncate_bounds(max_size: int, tmp_path: Path) -> None:
+    '''Invalid arguments and negative relative seeks MUST behave the same after rollover.'''
+    with SpooledCompressedTempFile(dir=str(tmp_path), max_size=max_size) as file:
+        file.write(b'ab')
+        assert _in_memory(file) == (max_size >= 2)
+        assert file.seek(-1, os.SEEK_CUR) == 1
+
+        for offset, whence in ((-1, os.SEEK_SET), (-3, os.SEEK_END), (0, 99)):
+            with pytest.raises(ValueError):
+                file.seek(offset, whence)
+            assert file.tell() == 1
+
+        with pytest.raises(ValueError, match='Negative size'):
+            file.truncate(-1)
+        assert file.tell() == 1
+        assert file.seek(-3, os.SEEK_CUR) == 0
+        assert file.read() == b'ab'
+
+
+def test_spooled_disk_error_propagates(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A rolled file MUST propagate errors from its disk backend.'''
+    with SpooledCompressedTempFile(dir=str(tmp_path), max_size=1) as file:
+        file.write(b'ab')
+        error = OSError('disk read failed')
+        monkeypatch.setattr(CompressedTempFile, 'read', Mock(side_effect=error))
+        with pytest.raises(OSError) as raised:
+            file.read()
+        assert raised.value is error
 
 
 def test_spooled_in_memory_creates_nothing(tmp_path: Path) -> None:
@@ -152,28 +178,26 @@ def test_spooled_name_creates_storage(tmp_path: Path) -> None:
     assert not name.exists()
 
 
-@pytest.mark.parametrize('operation', ('read', 'seek', 'tell', 'truncate', 'write', 'flush', 'name'))
-def test_spooled_closed_in_memory(operation: str, tmp_path: Path) -> None:
-    '''A spooled file closed while still in memory MUST be closed, and MUST NOT create anything on disk when used.'''
-    file = SpooledCompressedTempFile(dir=str(tmp_path), max_size=4)
+@pytest.mark.parametrize('storage', ('memory', 'named', 'rolled'))
+def test_spooled_closed(storage: str, tmp_path: Path) -> None:
+    '''Closed spool I/O MUST raise ValueError without allocating storage.'''
+    file = SpooledCompressedTempFile(dir=str(tmp_path), max_size=1 if storage == 'rolled' else 4)
     file.write(b'ab')
+    name = None if storage == 'memory' else Path(file.name)
+    assert _in_memory(file) == (storage != 'rolled')
     file.close()
     file.close()
     assert file.closed
 
-    calls = {
-        'read': lambda: file.read(),
-        'seek': lambda: file.seek(0),
-        'tell': lambda: file.tell(),
-        'truncate': lambda: file.truncate(0),
-        'write': lambda: file.write(b'abcdef'),
-        'flush': lambda: file.flush(),
-        'name': lambda: file.name,
-    }
+    for call in (file.read, lambda: file.seek(0), file.tell, file.truncate, lambda: file.write(b''), file.flush):
+        with pytest.raises(ValueError, match='closed file'):
+            call()
 
-    with pytest.raises(ValueError, match='closed file'):
-        calls[operation]()
-
+    if name is None:
+        with pytest.raises(ValueError, match='closed file'):
+            _ = file.name
+    else:
+        assert Path(file.name) == name
     assert not any(tmp_path.iterdir())
 
 
