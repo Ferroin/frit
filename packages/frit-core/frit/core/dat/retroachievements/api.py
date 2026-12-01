@@ -200,12 +200,11 @@ def _objects(value: object, what: str) -> list[Mapping[str, object]]:
 
 class _HTTPTransport:
     '''A transport performing requests to `base_url` with niquests, as created by _https_transport().'''
-    __slots__ = ('__base_url', '__session', '__timeout')
+    __slots__ = ('__base_url', '__timeout')
 
     def __init__(self: Self, timeout: float, base_url: str) -> None:
         self.__base_url = base_url
         self.__timeout = timeout
-        self.__session = self.__open(multiplexed=False)
 
     def __open(self: Self, *, multiplexed: bool) -> Session:
         return Session(base_url=self.__base_url, timeout=self.__timeout, multiplexed=multiplexed, allow_incoming_cookies=False)
@@ -248,7 +247,8 @@ class _HTTPTransport:
             return response.content or b''
 
     def __call__(self: Self, path: str, headers: Mapping[str, str]) -> bytes:
-        return self.__start(self.__session, path, headers)()
+        with self.__open(multiplexed=False) as session:
+            return self.__start(session, path, headers)()
 
     @contextmanager
     def pipeline(self: Self) -> Iterator[Pipeline]:
@@ -264,8 +264,8 @@ class _HTTPTransport:
 def _https_transport(timeout: float, *, base_url: str = f'https://{API_HOST}') -> Transport:
     '''Create a transport performing requests to `base_url` with niquests, which can pipeline requests.
 
-       Requests made outside of pipelines share one session, so that
-       connections are reused. Redirects are not followed, so that the API
+       Each non-pipelined request uses its own session. Redirects are not
+       followed, so that the API
        key cannot be sent to another host, and error messages never include
        the query string.'''
     return _HTTPTransport(timeout, base_url)

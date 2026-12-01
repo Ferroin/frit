@@ -16,7 +16,6 @@ from frit.core.dat.plugin import DatabaseConfigError, DatabasePlugin, DatabasePl
 from frit.core.dat.retroachievements.api import MAX_REQUEST_RATE
 lazy from frit.core.dat.plugin import ProgressUnit
 lazy from frit.core.dat.retroachievements.api import RetroAchievementsClient
-lazy from frit.core.dat.retroachievements.database import RetroAchievementsLive
 lazy from frit.core.dat.retroachievements.lookup import client
 lazy from frit.core.dat.retroachievements.snapshot import INDEX, prepare_dump
 
@@ -55,7 +54,7 @@ class RetroAchievementsDatabaseConfig(DatabasePluginConfig):
         f'{MAX_REQUEST_RATE}.'
     ))
     consoles: tuple[int, ...] | None = field(default=None, doc=(
-        'IDs of the RetroAchievements consoles whose games are fetched, or `null` for every console.'
+        'IDs of the RetroAchievements consoles included when fetching or building the live collection, or `null` for no filter.'
     ))
 
     def __post_init__(self: Self) -> None:
@@ -155,10 +154,16 @@ class RetroAchievementsDatabasePlugin(
        none by default. Only the consoles in the `console_ranges` of
        RetroAchievementsFetchOptions, if given, or else in the configured
        `consoles`, if any, are fetched. Match values select the consoles
-       as described for `_match_options()`. `remote_collection` reads the
-       games from the web API as they are needed. Both require `api_key`. The snapshots are
-       built from web API data, so the database cannot be exported.'''
-    __slots__ = ()
+       as described for `_match_options()`. `remote_collection` caches its console
+       catalog per plugin instance, applies the configured console filter, and
+       reads games from the web API as they are needed. Both require `api_key`.
+       The snapshots are built from web API data, so the database cannot be exported.'''
+    __slots__ = ('__remote_collection_cache', '__remote_collection_lock')
+
+    def __init__(self: Self, config: RetroAchievementsDatabaseConfig) -> None:
+        super().__init__(config)
+        self.__remote_collection_cache: DatabaseCollection | None = None
+        self.__remote_collection_lock = Lock()
 
     @classmethod
     def _match_options(cls: type[Self], values: tuple[str, ...], /) -> frozendict[str, object]:
@@ -233,7 +238,20 @@ class RetroAchievementsDatabasePlugin(
             )
 
     def _remote_collection(self: Self) -> DatabaseCollection:
-        return RetroAchievementsLive.collection(self.client())
+        from frit.core.dat.retroachievements.consoles import MATCHABLE_CONSOLE_IDS
+        from frit.core.dat.retroachievements.database import RetroAchievementsLive
+
+        with self.__remote_collection_lock:
+            if self.__remote_collection_cache is None:
+                remote = self.client()
+                allowed = self.config.consoles
+                consoles = (
+                    console for console in remote.consoles()
+                    if console.id in MATCHABLE_CONSOLE_IDS and (allowed is None or console.id in allowed)
+                )
+                self.__remote_collection_cache = RetroAchievementsLive.collection(remote, consoles=consoles)
+
+            return self.__remote_collection_cache
 
 
 __all__: Final = (

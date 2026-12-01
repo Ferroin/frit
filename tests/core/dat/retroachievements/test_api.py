@@ -244,6 +244,30 @@ def test_https_transport(api_key: str, http_server: HTTPServerStub) -> None:
         unreachable('/API/API_GetConsoleIDs.php', {})
 
 
+def test_https_transport_closes_sessions(
+    api_key: str, http_server: HTTPServerStub, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''Each ordinary request MUST close its session, including after an HTTP error.'''
+    closed: list[object] = []
+
+    class TrackedSession(api.Session):
+        __slots__ = ()
+
+        def close(self: Self) -> None:
+            closed.append(self)
+            super().close()
+
+    monkeypatch.setattr(api, 'Session', TrackedSession)
+    client = RetroAchievementsClient(api_key, transport=api._https_transport(5.0, base_url=http_server.url)).limited()
+    http_server.responses[:] = [(200, {}, b'[]'), (401, {}, b'{}')]
+    assert client.consoles() == ()
+    assert len(closed) == 1
+    with pytest.raises(RetroAchievementsError, match='HTTP status 401'):
+        client.consoles()
+    assert len(closed) == 2
+    assert closed[0] is not closed[1]
+
+
 @pytest.mark.parametrize(('failures', 'status', 'attempts'), ((3, 200, 4), (4, 200, 4), (0, 401, 1)))
 def test_connection_retries(
     failures: int, status: int, attempts: int, api_key: str, http_server: HTTPServerStub, clock: _Clock,

@@ -3,7 +3,9 @@
 
 '''Tests for frit.core.dat.databases.retroachievements.'''
 
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+from threading import Barrier
 from typing import TYPE_CHECKING, Any, Final, cast
 
 import pytest
@@ -11,7 +13,7 @@ import pytest
 from frit.core.dat.databases import FRIT_PLUGINS, retroachievements as dbra
 from frit.core.dat.databases.retroachievements import RetroAchievementsDatabaseConfig, RetroAchievementsDatabasePlugin, RetroAchievementsFetchOptions
 from frit.core.dat.plugin import DatabaseConfigError, FetchOptions, ProgressUnit
-from frit.core.dat.retroachievements.api import Console, Game, GameHash, RetroAchievementsClient
+from frit.core.dat.retroachievements.api import Console, Game, GameHash, RetroAchievementsClient, RetroAchievementsError
 from frit.core.dat.retroachievements.database import RetroAchievementsLive
 from frit.core.dat.retroachievements.snapshot import Snapshot, write_snapshot
 
@@ -186,8 +188,8 @@ def test_fetch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     ]
 
 
-def test_populate_and_remote(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    '''Fetched snapshots MUST be parsed into a collection, and the remote collection MUST read the web API.'''
+def test_populate(tmp_path: Path) -> None:
+    '''Fetched snapshots MUST be parsed into a collection.'''
     plugin = _plugin(tmp_path, api_key=_KEY)
     assert plugin.snapshot_path == plugin.fetch_path
 
@@ -202,14 +204,39 @@ def test_populate_and_remote(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     assert collection is not None
     assert [entry.name for entry in collection[0]] == ['Game']
 
-    clients: list[RetroAchievementsClient] = []
-    def live(cls: type[RetroAchievementsLive], client: RetroAchievementsClient) -> object:
-        clients.append(client)
-        return collection
 
-    monkeypatch.setattr(RetroAchievementsLive, 'collection', classmethod(live))
-    assert plugin.remote_collection is collection
-    assert len(clients) == 1
+@pytest.mark.parametrize(('configured', 'expected'), [(None, [1, 11]), ((11, 9999), [11])])
+def test_remote_collection_cache(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, configured: tuple[int, ...] | None, expected: list[int],
+) -> None:
+    '''Concurrent readers MUST share one successful, filtered catalog, and a failed request MUST be retryable.'''
+    plugin = _plugin(tmp_path, api_key=_KEY, consoles=configured)
+    calls: list[RetroAchievementsClient] = []
+
+    def consoles(self: RetroAchievementsClient) -> tuple[Console, ...]:
+        calls.append(self)
+        if len(calls) == 1:
+            raise RetroAchievementsError('Catalog unavailable')
+        return (Console(id=1, name='Mega Drive'), Console(id=11, name='Master System'), Console(id=9999, name='Other'))
+
+    monkeypatch.setattr(RetroAchievementsClient, 'consoles', consoles)
+    with pytest.raises(RetroAchievementsError, match='Catalog unavailable'):
+        plugin.remote_collection
+
+    barrier = Barrier(2)
+
+    def read() -> object:
+        barrier.wait(timeout=5)
+        return plugin.remote_collection
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        first, second = executor.submit(read), executor.submit(read)
+        collection = plugin.remote_collection
+        assert first.result() is second.result() is collection
+
+    assert collection is not None
+    assert [database.console.id for database in collection if isinstance(database, RetroAchievementsLive)] == expected
+    assert len(calls) == 2
 
 
 def test_discover(tmp_path: Path) -> None:

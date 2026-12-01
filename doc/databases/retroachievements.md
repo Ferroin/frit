@@ -24,7 +24,8 @@ requests within the configured rate and concurrency limits, and resume from save
 When no snapshots have been fetched, FRIT uses the first directory in
 [`discover_paths`](../user/CONFIG.md#database-options) that contains numeric console snapshot directories with
 `index.json` files. Remote lookups query the web API on demand for consoles that map to the ROM's platform, fetching
-game hash details when a game matches.
+game hash details when a game matches. The plugin’s live collection honors the configured console filter described in
+[Database options](../user/CONFIG.md#database-options).
 
 The plugin is declared with `exportable=False`, because the snapshots are built from web API data, so `frit db export`
 refuses to export this database.
