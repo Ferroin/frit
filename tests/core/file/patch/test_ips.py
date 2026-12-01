@@ -538,3 +538,25 @@ def test_apply_rejects_oversized_source(in_place: bool, tmp_path: Path) -> None:
     assert source.getvalue() == original
     assert target.getvalue() == (original if in_place else b'original target')
     assert source.tell() == target.tell() == 2
+
+
+def test_match_ips32_and_apply_classic_truncation_footer(tmp_path: Path) -> None:
+    path = tmp_path / 'resize.ips'
+    path.write_bytes(b'IPS32EEOF')
+    assert IPSPatch.file_match(path) is FormatMatch.FULL_MATCH
+
+    path.write_bytes(b'PATCHEOF\x00\x00\x02')
+    assert IPSPatch.file_match(path) is FormatMatch.FULL_MATCH
+    with IPSPatch(path, BytesIO(b'1234')) as patch:
+        assert patch.size == 2
+        assert patch.read() == b'12'
+        target = BytesIO()
+        patch.apply(BytesIO(b'1234'), cast('RWBinaryFile', target))
+        assert target.getvalue() == b'12'
+        original = BytesIO(b'1234')
+        patch.apply(cast('RWBinaryFile', original))
+        assert original.getvalue() == b'12'
+
+    unrelated = tmp_path / 'raw.bin'
+    unrelated.write_bytes(b'123456789')
+    assert IPSPatch.file_match(unrelated) is FormatMatch.NO_MATCH

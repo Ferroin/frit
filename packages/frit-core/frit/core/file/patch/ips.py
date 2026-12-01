@@ -16,7 +16,7 @@ from .base import CreatablePatch, GenerateFlag, check_limit, generation_observer
 from ...struct import Field, FieldType, Structure
 from ...types.info import InfoDict, ObjectInfo
 lazy from .exceptions import InvalidPatch, InvalidSource, InvalidTarget
-lazy from .util import RecordOverlay, diff_runs, read_patch_data
+lazy from .util import RecordOverlay, combine_match, diff_runs, patch_stream
 lazy from ...types.format import FormatMatch
 lazy from ...util import file_size, read_exact
 
@@ -277,6 +277,7 @@ class IPSPatch(
     __slots__ = (
         '_records',
         '_overlay',
+        '_truncated_size',
     )
 
     def _parse(self: Self) -> None:
@@ -335,13 +336,23 @@ class IPSPatch(
 
             offset += d.size
 
+        tail = data[offset + len(eof_marker):]
+        self._truncated_size = None
+        if tail:
+            if self._variant is not IPSType.CLASSIC or len(tail) != 3:
+                raise InvalidPatch('Invalid IPS footer')
+            self._truncated_size = int.from_bytes(tail, 'big')
+            check_limit(self._truncated_size, self._limits.max_output_size, 'IPS output')
+
         self._overlay = RecordOverlay(self._records, _MAX_RECORD, str(self.name))
 
         # Records may write past the end of the source, extending the patched file.
         extent = self._overlay.extent
         check_limit(extent, self._limits.max_output_size, 'IPS output')
 
-        if self._source_size is not None:
+        if self._truncated_size is not None:
+            self._size = self._truncated_size
+        elif self._source_size is not None:
             self._size = max(self._source_size, extent)
 
     def _attach(self: Self) -> None:
@@ -355,11 +366,12 @@ class IPSPatch(
 
         return (
             self.variant == other.variant and
+            self._truncated_size == other._truncated_size and
             self.records == other.records
         )
 
     def __hash__(self: Self) -> int:
-        return hash((self.variant, self.records))
+        return hash((self.variant, self._truncated_size, self.records))
 
     @property
     def records(self: Self) -> tuple[IPSRecord | IPSRLERecord, ...]:
@@ -383,25 +395,24 @@ class IPSPatch(
         *,
         ignore_extensions: bool = False,
     ) -> FormatMatch:
-        patch_data = read_patch_data(file)
-        magic = patch_data[:5]
-        eof = patch_data[-3:]
-
-        head_match = magic in {b'PATCH', b'IPS32'} and eof == b'EOF'
         ext_match = super()._match_format(
             file if isinstance(file, Path) else file.path,
             ignore_extensions=ignore_extensions,
         )
+        with patch_stream(file) as stream:
+            stream.seek(0, os.SEEK_SET)
+            magic = stream.read(5)
+            size = stream.seek(0, os.SEEK_END)
+            valid = False
+            if magic == b'PATCH' and size >= 8:
+                stream.seek(max(5, size - 6), os.SEEK_SET)
+                tail = stream.read(6)
+                valid = tail.endswith(b'EOF') or (len(tail) == 6 and tail.startswith(b'EOF'))
+            elif magic == b'IPS32' and size >= 9:
+                stream.seek(size - 4, os.SEEK_SET)
+                valid = stream.read(4) == b'EEOF'
 
-        match (head_match, ext_match > FormatMatch.NO_MATCH):
-            case (True, True):
-                return FormatMatch.FULL_MATCH
-            case (True, False):
-                return FormatMatch.STRUCTURE_MATCH
-            case (False, _):
-                return FormatMatch.BAD_STRUCTURE
-            case _:
-                return FormatMatch.NO_MATCH
+        return combine_match(valid, ext_match)
 
     def verify(self: Self, file: ROBinary | None = None) -> bool:
         if file is None:
@@ -419,9 +430,16 @@ class IPSPatch(
 
         target.seek(0, os.SEEK_SET)
         target.truncate()
-        self._overlay.write(source, target, max(file_size(source), self._overlay.extent))
+        size = self._truncated_size
+        if size is None:
+            size = max(file_size(source), self._overlay.extent)
+        self._overlay.write(source, target, size)
 
     def _apply_in_place(self: Self, source: RWBinaryFile) -> None:
+        if self._truncated_size is not None:
+            super()._apply_in_place(source)
+            return
+
         if not self.verify(source):
             raise InvalidSource('Source file too large')
 
@@ -447,8 +465,8 @@ class IPSPatch(
            to True.
 
            RLE records are handled specially to optimize for patch size.
-           Shrinking targets raise InvalidTarget because truncation extensions
-           are not supported.
+           Shrinking targets raise InvalidTarget because generation does not emit
+           the optional classic IPS truncation footer.
 
            Records whose offset would encode as the EOF marker are started
            one byte earlier so that readers do not end the patch there.'''
