@@ -121,7 +121,8 @@ if TYPE_CHECKING:
 _LOGGER: Final = logging.getLogger(__name__)
 
 # Libretro RDB caches written before revision 1 may substitute a missing name or ROM name.
-_FORMAT_REVISIONS: Final = frozendict({'libretro-rdb': 1})
+# RetroAchievements snapshots cached before revision 1 did not track their chunk files.
+_FORMAT_REVISIONS: Final = frozendict({'frit-ra-json': 1, 'libretro-rdb': 1})
 
 # The name of the detection manifest written by earlier versions, which is removed when detection results are recorded.
 _LEGACY_DETECTION_FILE: Final = '.detection.json'

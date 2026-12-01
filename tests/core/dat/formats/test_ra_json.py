@@ -14,11 +14,12 @@ lazy from io import BytesIO
 lazy from shutil import copyfile
 lazy from zipfile import ZipFile
 
-lazy import pytest
+import pytest
 
 from frit.core.dat.registry import DATABASE_REGISTRY
 from frit.core.dat.retroachievements.api import Console, Game, GameHash
 lazy from frit.core.dat.collection import DatabaseCollection
+lazy from frit.core.dat.diskcache import DiskCache
 lazy from frit.core.dat.formats import ra_json
 lazy from frit.core.dat.formats.ra_json import RetroAchievementsSnapshot
 lazy from frit.core.dat.match import MatchKind, MatchSubject
@@ -26,6 +27,7 @@ lazy from frit.core.dat.retroachievements.snapshot import INDEX, Snapshot, encod
 lazy from frit.core.dat.types import SupportStatus
 lazy from frit.core.formats.sega.sms import SMSModern
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
+lazy from frit.core.util import path_fingerprint
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection
@@ -112,6 +114,33 @@ def test_load(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert len(games) == 152
     assert games[-2].hashes == (GameHash(md5='a' * 32, name='Game.sms'), GameHash(md5='f' * 32))
     assert database.entries_named('Patched')[0].identifiers == {'game_id': '2'}
+
+
+@pytest.mark.parametrize('remove', (False, True))
+def test_chunk_dependencies(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, remove: bool) -> None:
+    '''A changed or missing chunk invalidates a cached snapshot without changing the index.'''
+    directory = write_snapshot(_snapshot(), tmp_path)
+    index = directory / INDEX
+    reads = _Reads(monkeypatch)
+    database = RetroAchievementsSnapshot(index)
+    paths = tuple(directory / chunk.name for chunk in database.snapshot_index.files)
+    assert database.dependencies == tuple((path, path_fingerprint(path)) for path in paths)
+    assert reads.names == []
+
+    cache = DiskCache(tmp_path / 'cache')
+    cache.store(database)
+    candidates = ((index, RetroAchievementsSnapshot),)
+    assert len(cache.load_cached(candidates)) == 1
+
+    if remove:
+        paths[0].unlink()
+    else:
+        with paths[0].open('ab') as stream:
+            stream.write(b'changed')
+
+    assert database.source_fingerprint == path_fingerprint(index)
+    assert not cache.load_cached(candidates)
+    assert RetroAchievementsSnapshot(index).dependencies[0] == (paths[0], path_fingerprint(paths[0]))
 
 
 def test_mem_entries(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

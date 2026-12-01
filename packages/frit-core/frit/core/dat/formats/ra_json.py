@@ -22,6 +22,7 @@ from frit.core.dat.retroachievements.snapshot import FORMAT, InvalidSnapshot, Sn
 lazy from frit.core.dat.lru import LRUCache
 lazy from frit.core.dat.types import DatabaseEntry, DatabaseMetadata
 lazy from frit.core.file import open_file
+lazy from frit.core.util import path_fingerprint
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -30,6 +31,7 @@ if TYPE_CHECKING:
 
     from frit.core.dat.retroachievements.api import Console, Game
     from frit.core.types.file import ROBinary
+    from frit.core.util import PathDependency
 
 _PROBE: Final = re.compile(rb'\A\s*\{\s*"format"\s*:\s*"' + re.escape(FORMAT.encode('ascii')) + rb'"')
 
@@ -61,6 +63,7 @@ class RetroAchievementsSnapshot(
        metadata.'''
     __slots__ = (
         '__chunks',
+        '__dependencies',
         '__index',
         '__offsets',
     )
@@ -75,6 +78,8 @@ class RetroAchievementsSnapshot(
 
     def _load_metadata(self: Self, file: ROBinary) -> DatabaseMetadata:
         self.__index = SnapshotIndex.from_json(file.read())
+        paths = (self.path.parent / chunk.name for chunk in self.__index.files)
+        self.__dependencies = tuple((path, path_fingerprint(path)) for path in paths)
         self.__offsets = (0, *accumulate(f.count for f in self.__index.files))
 
         return DatabaseMetadata(
@@ -84,6 +89,11 @@ class RetroAchievementsSnapshot(
             date=self.__index.created,
             extra=frozendict({'console_id': self.__index.console.id, 'created': self.__index.created}),
         )
+
+    @property
+    def dependencies(self: Self) -> tuple[PathDependency, ...]:
+        '''The chunk files and their fingerprints at the time the index was read.'''
+        return self.__dependencies
 
     def __load_chunk(self: Self, number: int) -> tuple[SnapshotEntry, ...]:
         '''Read the entries of a chunk from its chunk file.'''
