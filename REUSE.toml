@@ -60,11 +60,6 @@ path = "packages/frit-native-chd/licenses/RUST-DEPENDENCIES.txt"
 SPDX-FileCopyrightText = "The upstream copyright holders listed in the file"
 SPDX-License-Identifier = "Apache-2.0 AND BSD-3-Clause AND MIT AND Zlib"
 
-[[annotations]]
-path = ["packages/frit-native-ecm/licenses/RUST-DEPENDENCIES.txt", "packages/frit-native-struct/licenses/RUST-DEPENDENCIES.txt"]
-SPDX-FileCopyrightText = "The upstream copyright holders listed in the files"
-SPDX-License-Identifier = "MIT"
-
 # The license text shipped with the native ZIP compressors, which use the license of zstd itself.
 [[annotations]]
 path = "packages/frit-native-zip/LICENSE.md"
