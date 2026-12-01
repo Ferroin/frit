@@ -1024,7 +1024,7 @@ class SNESHeadered(
         SNESCartHeader,
     ),
     file_size=FileSizeConstraint(
-        minimum=0x81ff,
+        minimum=0x8200,
         maximum=(16 * 1024 * 1024) + 512,
         alignment=8192,
         alignment_offset=0x200,
@@ -1058,7 +1058,7 @@ class SNESRaw(
         SNESCartHeader,
     ),
     file_size=FileSizeConstraint(
-        minimum=0x7fff,
+        minimum=0x8000,
         maximum=16 * 1024 * 1024,
     ),
     ra_hash=SNESRAHash,

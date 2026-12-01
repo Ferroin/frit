@@ -367,3 +367,12 @@ def test_oversized_rom_still_matches(get_test_data: Callable[[str], Path], tmp_p
     rom = SNESRaw(path)
     assert rom.headers[snes.SNESCartHeader.META.name]['ROM Size'].valid is False
     assert SNESRaw.file_match(path) >= FormatMatch.PARTIAL_STRUCTURE_MATCH
+
+
+def test_snes_minimum_sizes() -> None:
+    from frit.core.formats.nintendo.snes import SNESHeadered, SNESRaw
+
+    assert 0x8000 in SNESRaw.META.file_size
+    assert 0x7fff not in SNESRaw.META.file_size
+    assert 0x8200 in SNESHeadered.META.file_size
+    assert 0x81ff not in SNESHeadered.META.file_size

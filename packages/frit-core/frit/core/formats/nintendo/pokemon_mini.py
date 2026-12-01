@@ -160,7 +160,7 @@ class PokemonMini(
         MiniHeader,
     ),
     file_size=FileSizeConstraint(
-        minimum=0x21cf,
+        minimum=0x21d0,
         maximum=2 * 1024 * 1024,
     ),
     ra_hash=RAFullMD5,

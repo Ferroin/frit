@@ -74,3 +74,8 @@ def test_ids(tmp_path: Path) -> None:
     path = _write_mini(tmp_path, b'TEST GAME\0\0\0')
     data = path.read_bytes()
     check_ids(PokemonMini(path), data, ra_data=data)
+
+
+def test_pokemon_mini_minimum_size() -> None:
+    assert 0x21d0 in PokemonMini.META.file_size
+    assert 0x21cf not in PokemonMini.META.file_size
