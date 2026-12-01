@@ -392,7 +392,7 @@ def _rice_parameter(total: int, count: int) -> int:
     return min((total // count).bit_length() - 1, _MAX_RICE_PARAMETER)
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class _Residual:
     partition_order: int
     parameters: tuple[int, ...]
@@ -420,7 +420,7 @@ def _plan_residual(values: list[int], size: int, order: int) -> _Residual:
             count * (parameter + 1) + (total >> parameter) for total, count, parameter in zip(sums, counts, parameters)
         )
         if best is None or bits < best.bits:
-            best = _Residual(partition_order, parameters, bits)
+            best = _Residual(partition_order=partition_order, parameters=parameters, bits=bits)
         sums = [a + b for a, b in zip(sums[::2], sums[1::2])]
         counts = [a + b for a, b in zip(counts[::2], counts[1::2])]
     assert best is not None

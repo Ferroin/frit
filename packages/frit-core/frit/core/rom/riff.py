@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 lazy import os
 
+from ..types.exceptions import FRITException
 lazy from ..util import stream_lock
 
 if TYPE_CHECKING:
@@ -43,7 +44,7 @@ RIFF_IDS: Final = frozendict({
 })
 
 
-class NotRIFF(ValueError):
+class NotRIFF(FRITException, ValueError):
     '''Raised when a file does not start with a RIFF or RIFX header.'''
 
 

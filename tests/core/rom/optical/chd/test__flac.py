@@ -289,7 +289,7 @@ def test_rice_roundtrip(parameter: int) -> None:
     '''Residuals MUST round-trip with each Rice coding method and both Rice suffix paths.'''
     values = [(1 << parameter) * 3 + 5, 0, 1, -(1 << parameter), 7, -1, 2, 1 << parameter]
     zigzag = _flac._zigzag(values)
-    plan = _flac._Residual(1, (parameter, parameter), 0)
+    plan = _flac._Residual(partition_order=1, parameters=(parameter, parameter), bits=0)
     out: list[str] = []
     _flac._write_residual(out, zigzag, 8, 0, plan)
     text = ''.join(out)

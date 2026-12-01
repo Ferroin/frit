@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from struct import Struct
 from typing import TYPE_CHECKING, Final, Self
 
+from ...types.exceptions import FRITException
 lazy from ...util import read_exact, stream_lock
 
 if TYPE_CHECKING:
@@ -26,7 +27,7 @@ _LAYOUTS: Final = frozendict({
 })
 
 
-class InvalidELF(ValueError):
+class InvalidELF(FRITException, ValueError):
     '''Raised when an ELF header or its program headers are invalid or unsupported.'''
     __slots__ = ()
 

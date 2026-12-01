@@ -26,9 +26,9 @@ from .file import (
     CHDFile,
     read_header,
 )
+from ....types.exceptions import FRITException
 lazy from ....file import open_file
 lazy from ....file.node import FileBase
-lazy from ....types.exceptions import FRITException
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -64,7 +64,7 @@ def open_chd(
     return _content_view(CHDFile(file, parent=parent, tuning=tuning), name)
 
 
-class CHDParentError(ValueError):
+class CHDParentError(FRITException, ValueError):
     '''A CHD parent could not be resolved.'''
 
 

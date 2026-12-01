@@ -30,6 +30,7 @@ lazy from threading import Lock
 
 lazy from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
+from ...types.exceptions import FRITException
 lazy from ...types.cache import Cache
 
 if TYPE_CHECKING:
@@ -80,7 +81,7 @@ _NFS_END_MAGIC_OFFSET: Final = 0x1FC
 _CACHE_BLOCKS: Final = 8
 
 
-class DiscImageError(ValueError):
+class DiscImageError(FRITException, ValueError):
     '''Raised when a GCZ, CISO, WBFS, or NFS image is malformed or unsupported.'''
     __slots__ = ()
 

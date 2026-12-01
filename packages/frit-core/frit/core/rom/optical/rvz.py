@@ -26,6 +26,7 @@ lazy from threading import Lock
 
 lazy from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
+from ...types.exceptions import FRITException
 lazy from ...threads import get_max_threads, reserve_threads
 lazy from ...types.cache import Cache
 
@@ -87,7 +88,7 @@ _U16_STRUCT: Final = struct.Struct('>H')
 _LFG_OUTPUT_STRUCT: Final = struct.Struct(f'>{_LFG_BUFFER_SIZE}I')
 
 
-class RVZError(ValueError):
+class RVZError(FRITException, ValueError):
     '''Raised when a WIA or RVZ image is malformed or unsupported.'''
 
 
@@ -157,6 +158,7 @@ def validate_rvz_chunk_size(value: object) -> int:
     return value
 
 
+# The parsed record types below are exposed by RVZFile. Keep their positional constructors for callers.
 @dataclass(slots=True, frozen=True)
 class RVZFileHeader:
     '''Parsed ``wia_file_head_t`` header.'''
@@ -1078,7 +1080,7 @@ def open_image(f: ROBinary, *, wia: bool, disc_type: RVZDiscType) -> RVZFile:
     return image
 
 
-@dataclass(slots=True)
+@dataclass(slots=True, kw_only=True)
 class _GroupReadAhead:
     executor: ThreadPoolExecutor
     count: int
@@ -1187,7 +1189,7 @@ class RVZDiscStream:
                 yield
                 return
             executor = ThreadPoolExecutor(max_workers=reservation.count, thread_name_prefix='frit-rvz')
-            token = self.__ahead.set(_GroupReadAhead(executor, reservation.count, end, {}))
+            token = self.__ahead.set(_GroupReadAhead(executor=executor, count=reservation.count, stop=end, pending={}))
             try:
                 yield
             finally:
