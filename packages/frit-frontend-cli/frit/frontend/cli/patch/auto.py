@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Final, cast
 
 import rich_click as click
 
-lazy from frit.core.file.patch import apply_autopatches, get_autopatches
+lazy from frit.core.file.patch import apply_autopatches, autopatch_candidates, get_autopatches
 lazy from frit.core.file.tempfile import SpooledCompressedTempFile
 lazy from frit.core.util import copy_file_data
 
@@ -94,18 +94,17 @@ def auto_apply(
        can list the patches that would be applied using the `patch auto
        list` command.'''
     with processing_status('Detecting automatic patches'):
-        candidates = get_autopatches(inputfile, exclude_patch_formats, skip_container_formats=exclude_container_formats)
+        candidates = autopatch_candidates(inputfile, exclude_patch_formats, skip_container_formats=exclude_container_formats)
     if not candidates:
         log_message(_LOGGER, logging.ERROR, f'No patches found for {inputfile}')
         ctx.exit(ExitStatus.NO_PATCHES)
 
-    with processing_status('Detecting automatic patches'), inputfile.open('rb') as infile:
+    with processing_status('Applying automatic patches'), inputfile.open('rb') as infile:
         applied, result = apply_autopatches(
             inputfile,
             cast('ROBinaryFile', infile),
             SpooledCompressedTempFile,
-            exclude_patch_formats,
-            skip_container_formats=exclude_container_formats,
+            candidates=candidates,
             limits=get_config().limits.patch.to_patch_limits(),
         )
 

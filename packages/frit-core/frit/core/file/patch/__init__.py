@@ -158,12 +158,15 @@ def _is_candidate_file(path: Path) -> bool:
     return path.is_file()
 
 
+type AutopatchCandidates = tuple[tuple[tuple[Path, type[Patch]], ...], ...]
+
+
 def autopatch_candidates(
     path: Path | Node,
     skip_formats: Collection[str] = (),
     *,
     skip_container_formats: Collection[str] = (),
-) -> tuple[tuple[tuple[Path, type[Patch]], ...], ...]:
+) -> AutopatchCandidates:
     '''Return existing softpatch files for each slot, in lookup order.
 
        Slot 0 uses `<base><extension>`, and slots 1 to 9 append the slot
@@ -232,6 +235,7 @@ def apply_autopatches(
     *,
     skip_container_formats: Collection[str] = (),
     limits: PatchLimits = DEFAULT_LIMITS,
+    candidates: AutopatchCandidates | None = None,
 ) -> tuple[tuple[Patch, ...], ROBinaryFile]:
     '''Apply automatically detected softpatches to a source stream.
 
@@ -242,9 +246,12 @@ def apply_autopatches(
        patches and the final stream, which is `source` if none applied.
        Files and container formats are excluded based on `skip_formats`
        and `skip_container_formats` as for autopatch_candidates().
-       Patches are loaded with the given `limits`.'''
-    with patch_stage('checking'):
-        candidates = autopatch_candidates(path, skip_formats, skip_container_formats=skip_container_formats)
+       Patches are loaded with the given `limits`. If `candidates` is
+       supplied, use the groups already returned by autopatch_candidates()
+       and skip discovery. The skip options only apply to discovery.'''
+    if candidates is None:
+        with patch_stage('checking'):
+            candidates = autopatch_candidates(path, skip_formats, skip_container_formats=skip_container_formats)
 
     if not candidates:
         return (), source
@@ -255,7 +262,7 @@ def apply_autopatches(
 
 def _apply_autopatch_candidates(
     path: Path | Node,
-    candidates: tuple[tuple[tuple[Path, type[Patch]], ...], ...],
+    candidates: AutopatchCandidates,
     source: ROBinaryFile,
     new_target: Callable[[], RWBinaryFile],
     limits: PatchLimits,
@@ -314,6 +321,7 @@ def load_patch(path: Path | FileObjectInfo, cls: type[PatchFormat], *, limits: P
 
 
 __all__: Final = (
+    'AutopatchCandidates',
     'FRIT_PLUGINS',
     'FRIT_PLUGIN_API_VERSION',
     'FRIT_PLUGIN_MODULE_NAME',

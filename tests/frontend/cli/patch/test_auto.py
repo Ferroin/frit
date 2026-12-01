@@ -13,6 +13,8 @@ lazy from frit.frontend.cli.patch.auto import AUTO_CMD, auto_apply, auto_list
 if TYPE_CHECKING:
     from pathlib import Path
 
+    import pytest
+
 
 def test_auto_preserves_input(source_file: Path, ips_file: Path) -> None:
     '''Automatic patching MUST reject an output that aliases its input.'''
@@ -22,12 +24,21 @@ def test_auto_preserves_input(source_file: Path, ips_file: Path) -> None:
     assert source_file.read_bytes() == b'abcdef'
 
 
-def test_auto_new_output(source_file: Path, ips_file: Path, tmp_path: Path) -> None:
-    '''Automatic patching MUST publish a complete new file.'''
+def test_auto_new_output(source_file: Path, ips_file: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Automatic patching MUST discover candidates once and publish a complete new file.'''
+    from unittest.mock import Mock
+
+    from frit.core.file import patch
+    from frit.frontend.cli.patch import auto
+
+    discover = Mock(wraps=patch.autopatch_candidates)
+    monkeypatch.setattr(patch, 'autopatch_candidates', discover)
+    monkeypatch.setattr(auto, 'autopatch_candidates', discover)
     output = tmp_path / 'output'
     result = CliRunner().invoke(auto_apply, (str(source_file), str(output)))
     assert result.exit_code == 0, result.output
     assert output.read_bytes() == b'abXYef'
+    discover.assert_called_once()
     assert source_file.read_bytes() == b'abcdef'
     assert not tuple(tmp_path.glob('.frit-*'))
 
