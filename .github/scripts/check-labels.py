@@ -260,8 +260,7 @@ def check_dependabot_labels(labels: Collection[str], dependabot_config: Mapping[
             missing_labels = {x for x in entry['labels'] if x not in labels}
 
             if missing_labels:
-                print('!!! Missing labels found in dependabot config entry { idx }:' +  # noqa: T201
-                      f'{str(missing_labels)}')
+                print(f'!!! Missing labels found in dependabot config entry {idx}: {sorted(missing_labels)}')  # noqa: T201
                 ret = False
 
     if ret:
@@ -285,7 +284,7 @@ except (YAMLError, IOError, OSError):
 try:
     DEPENDABOT_CONFIG: Final = YAML.load(SRC_DIR / '.github' / 'dependabot.yml')
 except (YAMLError, IOError, OSError):
-    print('!!! Failed to load labeler configuration file.')  # noqa: T201
+    print('!!! Failed to load dependabot.yml configuration file.')  # noqa: T201
     sys.exit(1)
 
 if not all((

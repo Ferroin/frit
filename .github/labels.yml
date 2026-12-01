@@ -77,7 +77,7 @@
 
 - name: package/native/dat
   description: Issues and PRs involving the frit-native-dat package.
-  color: "0052cc"
+  color: *package
 
 - name: package/native/ecm
   description: Issues and PRs involving the frit-native-ecm package.

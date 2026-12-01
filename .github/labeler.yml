@@ -94,6 +94,7 @@ package/native/zip:
   - any:
       - changed-files:
           - any-glob-to-any-file:
+              - native/cmake/zlib-1.1.3/**
               - packages/frit-native-zip/**
               - tests/native/zip/**
 
@@ -422,9 +423,12 @@ infra/packaging:
       - changed-files:
           - any-glob-to-any-file:
               - uv.lock
+              - build-pex.py
               - pyproject.toml
               - native/**
               - packages/*/CMakeLists.txt
+              - packages/*/Cargo.toml
+              - packages/*/Cargo.lock
               - packages/*/LICENSE.md
               - packages/*/pyproject.toml
 
