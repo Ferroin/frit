@@ -447,3 +447,37 @@ def write_gd_cue(tmp_path: Path) -> GDWriter:
         return cue
 
     return write
+
+
+_TOC_MODES: Final = frozendict({'MODE1/2352': 'MODE1_RAW', 'MODE1/2048': 'MODE1', 'AUDIO': 'AUDIO'})
+
+
+@pytest.fixture
+def write_gd_toc(tmp_path: Path) -> GDWriter:
+    '''Write a cdrdao TOC file from the tracks of a GD-ROM and return its path.
+
+       Each track is stored in its own file without its pregap, which is given as a `PREGAP` statement. Audio tracks
+       hold little-endian PCM, so they are given the `SWAP` modifier. The high-density area is marked with the
+       `// HIGH-DENSITY AREA` comment that cdrdao writes for GD-ROMs.'''
+    def write(tracks: Sequence[GDTrack], /, *, name: str = 'disc') -> Path:
+        lines = ['CD_ROM']
+
+        for number, track in enumerate(tracks, 1):
+            if track.lba - track.pregap == HIGH_DENSITY_LBA:
+                lines.append('// HIGH-DENSITY AREA')
+
+            file_name = f'{name}-toc{number:02}.bin'
+            (tmp_path / file_name).write_bytes(track.data)
+            lines.append(f'TRACK {_TOC_MODES[track.mode]}')
+            if track.pregap:
+                lines.append(f'PREGAP {_msf(track.pregap)}')
+            if track.mode == 'AUDIO':
+                lines.append(f'AUDIOFILE "{file_name}" SWAP 0')
+            else:
+                lines.append(f'DATAFILE "{file_name}"')
+
+        toc = tmp_path / f'{name}.toc'
+        toc.write_text('\n'.join(lines) + '\n')
+        return toc
+
+    return write

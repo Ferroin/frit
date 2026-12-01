@@ -141,3 +141,128 @@ def retroarch_chd_crc(tracks: Sequence[tuple[str, bytes]]) -> str | None:
 def check_libretro_id(rom: ROM, expected: str | None) -> None:
     '''Check that the libretro ID of `rom` is `expected`, or `Not Supported` if RetroArch records no ID for it.'''
     assert rom.hashes['libretro_crc'] == ('Not Supported' if expected is None else expected)
+
+
+#: RetroArch's MAGIC_NUMBERS table in tasks/task_database_cue.c, in order: system name, magic number, and offset.
+_MAGIC_NUMBERS: Final = (
+    ('Nintendo - GameCube', b'\xc2\x33\x9f\x3d', 0x1c),
+    ('Nintendo - GameCube', b'\xc2\x33\x9f\x3d', 0x74),
+    ('Nintendo - Wii', b'\x5d\x1c\x9e\xa3', 0x18),
+    ('Nintendo - Wii', b'\x5d\x1c\x9e\xa3', 0x218),
+    ('Nintendo - Wii', b'\x5d\x1c\x9e\xa3', 0x70),
+    ('Sega - Dreamcast', b'SEGA SEGAKATANA', 0x10),
+    ('Sega - Mega-CD - Sega CD', b'SEGADISCSYSTEM', 0x10),
+    ('Sega - Saturn', b'SEGA SEGASATURN', 0x10),
+    ('Sony - PlayStation', b'Sony Computer ', 0x24f8),
+    ('Sony - PlayStation 2', b'PLAYSTATION', 0x9320),
+    ('Sony - PlayStation 2', b'PLAYSTATION', 0x8008),
+    ('Sony - PlayStation 2', b'           ', 0x8008),
+    ('Sony - PlayStation Portable', b'PSP GAME', 0x8008),
+    ('Philips - CD-i', b'\xff' * 10 + b'\0', 0x1),
+)
+_PS1_PREFIXES: Final = (
+    b'SCUS_', b'SLUS_', b'SLES_', b'SCED_', b'SLPS_', b'SLPM_', b'SCPS_', b'SLED_', b'SIPS_', b'ESPM_', b'SCES_', b'SLKA_', b'SCAJ_',
+)
+_PS2_PREFIXES: Final = tuple(f'{prefix}_'.encode() for prefix in (
+    'SLPM', 'SLES', 'SCES', 'SLUS', 'SLPS', 'SCED', 'SCUS', 'SCPS', 'SCAJ', 'SLKA', 'SCKA', 'SLAJ', 'TCPS', 'KOEI', 'PBPX', 'PCPX',
+    'PAPX', 'SCCS', 'ALCH', 'TCES', 'CPCS', 'SLED', 'TLES', 'GUST', 'CF00', 'SCPN', 'SCPM', 'PSXC', 'SLPN', 'ULKS', 'LDTL', 'PKP2',
+    'WLFD', 'CZP2', 'HAKU', 'SRPM', 'MTP2', 'NMP2', 'ARZE', 'VUGJ', 'ARP2', 'ROSE',
+))
+_PSP_PREFIXES: Final = tuple(f'{prefix}-'.encode() for prefix in (
+    'ULES', 'ULUS', 'ULJS', 'ULEM', 'ULUM', 'ULJM', 'UCES', 'UCUS', 'UCJS', 'UCAS', 'UCKS', 'ULKS', 'ULAS', 'NPEH', 'NPUH', 'NPJH',
+    'NPHH', 'NPEG', 'NPUG', 'NPJG', 'NPHG', 'NPEZ', 'NPUZ', 'NPJZ',
+))
+
+
+def _disc_suffix(filename: str) -> str:
+    '''cue_append_multi_disc_suffix(): `-<N - 1>` for a filename naming disc N with `(Disc N)` or a variant of it.'''
+    match = re.search(r'\((?:Disc|disc|Disk|disk) (.)', filename)
+    if match is None:
+        return ''
+    letter = match[1]
+    number = 'abcdefghi'.index(letter.lower()) + 1 if letter.lower() in 'abcdefghi' else ord(letter) - ord('0')
+    return f'-{number - 1}' if number >= 1 else ''
+
+
+def _c_string(data: bytes, pos: int, size: int) -> bytearray:
+    '''The bytes strlcpy() copies from `data` at `pos` into a buffer of `size` bytes, padded with NUL bytes to `size`.'''
+    end = data.find(b'\0', pos, pos + size - 1)
+    return bytearray(data[pos:end if end != -1 else pos + size - 1].ljust(size, b'\0'))
+
+
+def _ps1_boots_psx_exe(data: bytes) -> bool:
+    if re.search(rb'(?i)cdrom:\\*PSX\.EXE', data):
+        return True
+    return b'PSX.EXE' in data and b'SYSTEM.CNF' not in data
+
+
+def _ps1_serial(data: bytes) -> str | None:
+    data = data[:60000]
+    if _ps1_boots_psx_exe(data):
+        return None
+    for pos in range(len(data)):
+        game_id = _c_string(data, pos, 50)
+        game_id[12:] = bytes(len(game_id) - 12)
+        if game_id[:1] in (b'S', b'E') and bytes(game_id[:5]) in _PS1_PREFIXES:
+            game_id[4:5] = b'-'
+            if game_id[8:9] == b'.':
+                game_id[8:10] = game_id[9:11]
+            elif game_id[7:8] == b'.':
+                game_id[7:10] = game_id[8:11]
+            return bytes(game_id[:10]).split(b'\0')[0].translate(None, b' \t\r\n\v\f').decode('latin-1')
+        if bytes(game_id[:4]) == b'LSP-':
+            return bytes(game_id[:10]).split(b'\0')[0].translate(None, b' \t\r\n\v\f').decode('latin-1')
+    return None
+
+
+def _ps2_serial(data: bytes) -> str | None:
+    data = data[:600000 - 1]
+    for pos in range(len(data) - 11):
+        game_id = _c_string(data, pos, 13)
+        if bytes(game_id[:5]) in _PS2_PREFIXES:
+            game_id[4:5] = b'-'
+            if game_id[8:9] == b'.':
+                game_id[8:11] = bytes(game_id[9:11]) + b'\0'
+            elif game_id[7:8] == b'.':
+                game_id[7:11] = bytes(game_id[8:11]) + b'\0'
+            else:
+                game_id[10:11] = b'\0'
+            for index in (8, 9):
+                if game_id[index] == 0x12:
+                    game_id[index] = ord('3')
+            return bytes(game_id).split(b'\0')[0].translate(None, b' \t\r\n\v\f').decode('latin-1')
+    return None
+
+
+def _psp_serial(data: bytes) -> str | None:
+    data = data[:300000]
+    for pos in range(len(data) - 9):
+        if data[pos:pos + 5] in _PSP_PREFIXES:
+            return _c_string(data, pos, 11).split(b'\0')[0].decode('latin-1')
+    return None
+
+
+def retroarch_serial(data: bytes, filename: str) -> str | None:
+    '''The serial number RetroArch's intfstream_get_serial() reads from the data track or disc image holding `data`.
+
+       `filename` is the name of the file it is read from, which gives the disc suffix. The system is detected as by
+       detect_system() from the first entry of MAGIC_NUMBERS that matches, and only the serial numbers of PlayStation,
+       PlayStation 2, and PlayStation Portable discs are read; NotImplementedError is raised for the systems of other
+       entries that read a serial number. None is returned if no serial number is found.'''
+    for system, magic, offset in _MAGIC_NUMBERS:
+        if data[offset:offset + len(magic)] == magic:
+            break
+    else:
+        return None
+    match system:
+        case 'Sony - PlayStation':
+            serial = _ps1_serial(data)
+        case 'Sony - PlayStation 2':
+            serial = _ps2_serial(data)
+        case 'Sony - PlayStation Portable':
+            serial = _psp_serial(data)
+        case 'Philips - CD-i':
+            serial = None
+        case _:
+            raise NotImplementedError(f'Serial numbers of {system} discs are not read')
+    return None if serial is None else serial + _disc_suffix(filename)

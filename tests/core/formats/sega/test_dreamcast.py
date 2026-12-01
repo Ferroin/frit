@@ -69,7 +69,7 @@ lazy from frit.core.formats.sega import (
     DreamcastGDI,
     MILCDDisc,
 )
-lazy from frit.core.formats.sega.dreamcast import MILCDCCD, MILCDMDS, MILCDNRG, MILCDTOC
+lazy from frit.core.formats.sega.dreamcast import MILCDCCD, MILCDCDI, MILCDMDS, MILCDNRG, MILCDTOC, DreamcastTOC
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.base import ROM, ROMFSFile, ROMPart
 lazy from frit.core.rom.fs.iso9660 import ISO9660Image
@@ -77,7 +77,8 @@ lazy from frit.core.rom.optical.base import CDUserData, OpticalMedia
 lazy from frit.core.rom.optical.cue import CUETrack, CUETrackType
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.core.rom.optical.chd.builder import V5Hunk, build_v5, cht2, deflate
-lazy from tests.disc_descriptors import check_descriptor_formats
+lazy from tests.disc_descriptors import DescriptorTrack, check_descriptor_formats, tracks_from_cue, write_cdi
+lazy from tests.upstream_ids import check_libretro_id, libretro_crc
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -221,6 +222,36 @@ def test_cue(write_gd_cue: GDWriter) -> None:
     assert _read(rom['raw']) == cue.read_bytes()
     assert rom['file03'].name == 'disc (Track 3).bin'
     assert _read(rom['data']) == _joined(dreamcast_tracks())
+
+
+def test_toc(write_gd_toc: GDWriter, write_gd_cue: GDWriter) -> None:
+    '''TOC images have the RetroAchievements hash of the BIN/CUE image, and RetroArch, which does not read them as disc
+       images, identifies them by the CRC32 of the TOC file.'''
+    toc = write_gd_toc(dreamcast_tracks())
+
+    assert DreamcastTOC.file_match(toc) is FormatMatch.FULL_MATCH
+    rom = DreamcastTOC(toc)
+    assert rom.serial == 'T12345N'
+    assert DreamcastCUE(write_gd_cue(dreamcast_tracks())).hashes['retroachievements_hash'] == _ra_hash()
+    assert rom.hashes['retroachievements_hash'] == _ra_hash()
+    check_libretro_id(rom, libretro_crc(toc.read_bytes()))
+
+
+def test_cdi_ra_hash(tmp_path: Path) -> None:
+    '''DiscJuggler images have the RetroAchievements hash of the disc they hold.
+
+       Their libretro ID is not checked, as frit reports the serial number of the disc, while RetroArch, which does not
+       read them as disc images, identifies them by the CRC32 of the file.'''
+    tracks = tuple(
+        DescriptorTrack(
+            number=number, mode='AUDIO' if track.mode == 'AUDIO' else 'MODE1', data=track.data, lba=track.lba, pregap=track.pregap,
+            session=2 if track.lba >= HIGH_DENSITY_LBA else 1,
+        )
+        for number, track in enumerate(dreamcast_tracks(), 1)
+    )
+    rom = DreamcastCDI(write_cdi(tmp_path, tracks))
+    assert rom.serial == 'T12345N'
+    assert rom.hashes['retroachievements_hash'] == _ra_hash()
 
 
 def test_registry_ids() -> None:
@@ -684,12 +715,27 @@ def test_mil_cd_filesystem_and_invalid(tmp_path: Path, write_disc: DiscWriter) -
         MILCDDisc._load(opened)
 
 
-def test_mil_cd_ccd_mds(write_disc: DiscWriter) -> None:
-    '''CloneCD and MDS/MDF images of a disc describe the same disc as its BIN/CUE image.'''
-    cue = write_disc([('AUDIO', bytes(4 * RAW_SECTOR)), ('MODE1/2352', dreamcast_tracks(filesystem=False)[2].data)], name='milcd')
+def test_mil_cd_ccd_mds(write_disc: DiscWriter, tmp_path: Path) -> None:
+    '''CloneCD, MDS/MDF, NRG, TOC, and DiscJuggler images of a disc describe the same disc as its BIN/CUE image.
+
+       The data track follows 4 sectors of audio, and holds the system ID, bootstrap data, and a filesystem holding the
+       boot file, so that the disc has a RetroAchievements hash. The libretro ID of the DiscJuggler image is not
+       checked, as frit reports the serial number of the disc, while RetroArch, which does not read DiscJuggler images
+       as disc images, identifies them by the CRC32 of the file.'''
+    lba = 4
+    sectors = [
+        dreamcast_boot_sector(), *(bytes((index,)) * BLOCK for index in range(1, 16)),
+        *volume_sectors(lba + 18, ((b'1ST_READ.BIN;1', lba + 19, len(BOOT_DATA)),)),
+        *(BOOT_DATA[offset:offset + BLOCK].ljust(BLOCK, b'\0') for offset in range(0, len(BOOT_DATA), BLOCK)),
+    ]
+    data = b''.join(raw_sector(lba + index, sector) for index, sector in enumerate(sectors))
+    cue = write_disc([('AUDIO', bytes(lba * RAW_SECTOR)), ('MODE1/2352', data)], name='milcd')
+    assert MILCDCUE(cue).hashes['retroachievements_hash'] == _ra_hash()
     check_descriptor_formats(
         cue, MILCDCUE, MILCDCCD, MILCDMDS, ra_hash=True, nrg_format=MILCDNRG, toc_format=MILCDTOC,
     )
+    cdi = MILCDCDI(write_cdi(tmp_path, tracks_from_cue(cue), name='milcd'))
+    assert cdi.hashes['retroachievements_hash'] == _ra_hash()
 
 
 @pytest.mark.parametrize('source', ('chd', 'cue'))

@@ -28,6 +28,7 @@
    every track, including its pregap, followed by the descriptor and an 8-byte footer giving the image version and the
    size of the descriptor.'''
 
+import re
 import struct
 import zlib
 
@@ -387,6 +388,8 @@ def check_descriptor_formats(
        images, and identifies them by the CRC32 of the file that was scanned. The RetroAchievements hash is the same
        as that of the BIN/CUE image if `ra_hash`, and otherwise not supported.'''
     expected = cue_format(cue)
+    if ra_hash:
+        assert re.fullmatch('[0-9a-f]{32}', expected.hashes['retroachievements_hash'])
     ccd, mds = convert_cue(cue)
     images: list[tuple[Path, type[OpticalROM], str | None]] = [
         (ccd, ccd_format, f'{cue.stem}.img'), (mds, mds_format, f'{cue.stem}.mdf'),

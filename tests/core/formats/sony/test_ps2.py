@@ -20,6 +20,7 @@ import pytest
 
 from frit.core.formats.sony.ps2 import PlayStation2Raw2336, PlayStation2Raw2352, PlayStation2Raw2448
 from tests.core.formats.sony.conftest import BLOCK, RAW_SECTOR, Disc, build_track, exe
+from tests.upstream_ids import check_libretro_id, retroarch_serial
 lazy from frit.core.file import open_file
 lazy from frit.core.formats.sony import PLAYSTATION_2, PlayStation2CHD, PlayStation2CHDCD, PlayStation2CUE, PlayStation2Disc, PlayStation2ISO, ps2
 lazy from frit.core.formats.sony.ps2 import (
@@ -278,6 +279,8 @@ def test_chd_cd(tmp_path: Path, backend: str, compressed: bool, mode: int, track
     assert set(rom) == {'raw', 'data', 'track01', 'track02', 'fs0'}
     assert rom.disc_regions['whole_disc'] == (rom['track01'], rom['track02'])
     assert rom.hashes['libretro_crc'] == 'SLUS-20001|serial'
+    # rcheevos hashes the name of the boot ELF and its contents.
+    assert rom.hashes['retroachievements_hash'] == hashlib.md5(b'SLUS_200.01' + ELF_EXECUTABLE, usedforsecurity=False).hexdigest()
 
 
 def test_iso(tmp_path: Path) -> None:
@@ -701,6 +704,11 @@ def test_bare_raw_disc(tmp_path: Path, suffix: str, reader: type[_PlayStation2Ra
     assert rom['raw'].read() == data
     assert rom['data'].read() == data
     assert rom.hashes['retroachievements_hash'] == hashlib.md5(b'SLUS_200.01' + ELF_EXECUTABLE, usedforsecurity=False).hexdigest()
+    if suffix == '.iso' and reader is PlayStation2Raw2352 and mode == 2:
+        # RetroArch only looks for a serial number in ISO images. The other cases are not checked, as frit reports a
+        # serial number where RetroArch finds none or identifies the file by its CRC32.
+        assert retroarch_serial(data, path.name) == 'SLUS-20001'
+        check_libretro_id(rom, 'SLUS-20001|serial')
     assert rom._disc_source is not None
     track = rom._disc_source.tracks[0]
     if reader.sector_size == 2448:

@@ -13,12 +13,12 @@ import pytest
 
 lazy from frit.core.file import open_file
 lazy from frit.core.formats.atari import ATARI_JAGUAR_CD, AtariJaguarCDCHD, AtariJaguarCDCUE, AtariJaguarCDDisc
-lazy from frit.core.formats.atari.jaguarcd import AtariJaguarCDCCD, AtariJaguarCDMDS, AtariJaguarCDNRG, AtariJaguarCDTOC
+lazy from frit.core.formats.atari.jaguarcd import AtariJaguarCDCCD, AtariJaguarCDCDI, AtariJaguarCDMDS, AtariJaguarCDNRG, AtariJaguarCDTOC
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.optical.base import OpticalMedia
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.core.rom.optical.chd.builder import V5Hunk, build_v5, cht2, deflate
-lazy from tests.disc_descriptors import check_descriptor_formats
+lazy from tests.disc_descriptors import check_descriptor_formats, tracks_from_cue, write_cdi
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -191,6 +191,10 @@ def test_ccd_mds(tmp_path: Path) -> None:
         cue, AtariJaguarCDCUE, AtariJaguarCDCCD, AtariJaguarCDMDS, ra_hash=True, nrg_format=AtariJaguarCDNRG,
         toc_format=AtariJaguarCDTOC,
     )
+    # The libretro ID of DiscJuggler images is not checked, as frit's differs from the CRC32 of the file that RetroArch
+    # identifies them by.
+    cdi = AtariJaguarCDCDI(write_cdi(tmp_path, tracks_from_cue(cue), name='jagcd'))
+    assert cdi.hashes['retroachievements_hash'] == AtariJaguarCDCUE(cue).hashes['retroachievements_hash']
 
 
 def test_jaguar_cd_without_separate_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

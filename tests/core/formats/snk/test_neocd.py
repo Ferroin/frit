@@ -15,6 +15,7 @@ lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.core.formats.sony.conftest import Disc, build_track
 lazy from tests.core.rom.optical.chd.builder import build_v5_uncompressed, cht2
 lazy from tests.disc_descriptors import check_descriptor_formats
+lazy from tests.upstream_ids import check_libretro_id, retroarch_chd_crc, retroarch_cue_crc
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -51,6 +52,8 @@ def test_disc(tmp_path: Path, suffix: str, bootable: bool) -> None:
         assert entry.read() == program
         assert rom.disc_regions == {'whole_disc': (rom['track01'],)}
         assert rom.hashes['retroachievements_hash'] == expected
+        # RetroArch detects no serial number on Neo Geo CD discs, and identifies them by the CRC32 of their data track.
+        check_libretro_id(rom, retroarch_cue_crc(path) if suffix == 'cue' else retroarch_chd_crc([('MODE1', b''.join(sectors))]))
     else:
         assert fmt.file_match(path) is FormatMatch.BAD_STRUCTURE
         with pytest.raises(InvalidFormat):

@@ -36,13 +36,13 @@ from frit.core.formats.sega.saturn import (
 from tests.core.formats.sega.conftest import AUDIO_SECTORS, BLOCK, FILE_DATA, RAW_SECTOR, SaturnSystemID, build_track, raw_sector, saturn_boot_sector
 lazy from frit.core.file import open_file
 lazy from frit.core.formats.sega import MEGA_CD, SATURN, MegaCDISO, SaturnCHD, SaturnCUE, SaturnDisc, SaturnISO
-lazy from frit.core.formats.sega.saturn import SaturnCCD, SaturnMDS, SaturnNRG
+lazy from frit.core.formats.sega.saturn import SaturnCCD, SaturnMDS, SaturnNRG, SaturnTOC
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.base import ROM, ROMFSFile, ROMPart
 lazy from frit.core.rom.fs.iso9660 import ISO9660Image
 lazy from frit.core.rom.optical.cue import CUETrack
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
-lazy from tests.disc_descriptors import check_descriptor_formats
+lazy from tests.disc_descriptors import check_descriptor_formats, tracks_from_cue, write_toc
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -419,6 +419,9 @@ def test_parse_system_id() -> None:
 
 def test_ccd_mds_nrg(write_disc: DiscWriter) -> None:
     '''CloneCD, MDS/MDF, and NRG images describe the same disc as the BIN/CUE image, with the same RetroAchievements hash.'''
-    check_descriptor_formats(
-        write_disc((('MODE1/2352', _track()), ('AUDIO', AUDIO))), SaturnCUE, SaturnCCD, SaturnMDS, ra_hash=True, nrg_format=SaturnNRG,
-    )
+    cue = write_disc((('MODE1/2352', _track()), ('AUDIO', AUDIO)))
+    check_descriptor_formats(cue, SaturnCUE, SaturnCCD, SaturnMDS, ra_hash=True, nrg_format=SaturnNRG)
+    # The libretro ID of TOC images is not checked, as frit's differs from the CRC32 of the TOC file that RetroArch
+    # identifies them by.
+    toc = SaturnTOC(write_toc(cue.parent, tracks_from_cue(cue), name='disc-toc'))
+    assert toc.hashes['retroachievements_hash'] == SaturnCUE(cue).hashes['retroachievements_hash']

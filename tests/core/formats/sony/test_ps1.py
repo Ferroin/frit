@@ -46,6 +46,7 @@ lazy from frit.core.rom.base import ROM
 lazy from frit.core.rom.fs.iso9660 import ISO9660Image
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.disc_descriptors import check_descriptor_formats
+lazy from tests.upstream_ids import check_libretro_id, libretro_crc, retroarch_serial
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -694,3 +695,11 @@ def test_bare_raw_disc(tmp_path: Path, suffix: str, mode: int) -> None:
     assert type(rom) is PlayStationRaw
     assert rom['raw'].read() == data
     assert rom.hashes['retroachievements_hash'] == hashlib.md5(b'SLUS_007.12' + executable, usedforsecurity=False).hexdigest()
+    # RetroArch only looks for a serial number in ISO images, and identifies files with other extensions by their CRC32.
+    # The serial number of mode 1 ISO images and the CRC32 of mode 2 images with other extensions are not checked, as frit
+    # reports a CRC32 for the former and a serial number for the latter.
+    if suffix == '.iso' and mode == 2:
+        assert retroarch_serial(data, path.name) == 'SLUS-00712'
+        check_libretro_id(rom, 'SLUS-00712|serial')
+    elif suffix != '.iso' and mode == 1:
+        check_libretro_id(rom, libretro_crc(data))
