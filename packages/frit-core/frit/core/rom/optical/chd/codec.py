@@ -8,8 +8,8 @@
    are mapped onto the equivalent v5 codecs by `LEGACY_CODECS`.
 
    Codecs are instantiated per CHD file with its hunk size, allowing them to
-   retain state between hunks. Only decompression is currently implemented;
-   a future writer can extend `CHDCodec` with a matching `compress()` method.
+   retain state between hunks. Implemented codecs decompress hunks for readers
+   and compress hunks for V5 writers.
    The `avhu` A/V Huffman codec is recognized by `CODEC_NAMES` but has no
    implementation, so `get_codec()` raises NotImplementedError for it.
 '''

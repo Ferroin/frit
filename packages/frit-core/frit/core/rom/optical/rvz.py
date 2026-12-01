@@ -1,11 +1,12 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Pure-Python reader for WIA and Dolphin RVZ disc images.
+'''Read WIA and Dolphin RVZ disc images and write RVZ images.
 
    RVZ is closely based on WIA, and both are read as described in Dolphin's WIA/RVZ documentation
    (docs/WiaAndRvz.md), which names the structures used here. The differences between them are handled by
-   RVZFile, which reads both.'''
+   RVZFile, which reads both. The optional Rust extension accelerates RVZ packing and unpacking,
+   WIA PURGE decoding, and Wii partition sector processing.'''
 
 import io
 import struct

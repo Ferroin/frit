@@ -1,4 +1,8 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Pure Python reader for MAME CHD (Compressed Hunks of Data) files.'''
+'''Read MAME CHD (Compressed Hunks of Data) files and write V5 CHDs.
+
+   Python implements the reader and writer. The optional Rust extension
+   accelerates hunk decompression, map decoding, and V5 writing.
+'''
