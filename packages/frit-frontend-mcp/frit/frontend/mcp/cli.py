@@ -91,6 +91,12 @@ def main(
     '''Run the FRIT MCP server frontend.'''
     raise_open_file_limit()
 
+    ctx = click.get_current_context(silent=True)
+    if config_file is None and ctx is not None and ctx.parent is not None:
+        parent_config = ctx.parent.params.get('config_file')
+        if isinstance(parent_config, Path):
+            config_file = parent_config
+
     try:
         config = load_config(config_file)
     except ConfigError as e:

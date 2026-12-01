@@ -658,3 +658,26 @@ def test_progress_option_commands(path: tuple[str, ...]) -> None:
             assert found is not None, name
             command = found
     assert any('--progress' in param.opts and '--no-progress' in param.secondary_opts for param in command.params)
+
+
+@pytest.mark.parametrize('child_override', (False, True))
+def test_nested_mcp_inherits_root_config(
+    child_override: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import frit.frontend.mcp.cli as mcp_cli
+
+    root = tmp_path / 'root.yaml'
+    root.write_text('version: 0\n')
+    child = tmp_path / 'child.yaml'
+    child.write_text('version: 0\n')
+    loaded = []
+
+    def stop(path: Path | None) -> None:
+        loaded.append(path)
+        raise click.ClickException('stop after loading configuration')
+
+    monkeypatch.setattr(mcp_cli, 'load_config', stop)
+    options = ('-c', str(child)) if child_override else ()
+    result = CliRunner().invoke(CLI, ('-c', str(root), 'mcp', *options))
+    assert 'stop after loading configuration' in result.output
+    assert loaded == [child if child_override else root]

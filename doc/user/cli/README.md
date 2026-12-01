@@ -238,6 +238,7 @@ since it was opened.
 If `frit-frontend-mcp` is installed in the same Python environment, `frit help` lists `mcp`.
 Use `frit mcp` to start the server.
 Put server options after `mcp`, for example `frit mcp --transport http --port 8000`.
+The server also accepts the root `--config-file` option. A server-specific `--config-file` takes precedence.
 Run `frit mcp --help` or see the [MCP server guide](../mcp/README.md) for startup options.
 
 ## Feature availability

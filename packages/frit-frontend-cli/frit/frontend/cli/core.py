@@ -48,8 +48,6 @@ class _RootGroup(Group):
         args = args or ['help']
         if isinstance(ctx, click.RichContext) and (sys.stdout is None or not sys.stdout.isatty() or os.environ.get('NO_COLOR')):
             ctx.help_config = replace(ctx.help_config, color_system=None)
-        if args and args[0] == _MCP_COMMAND and _MCP_COMMAND in self.lazy_commands:
-            ctx.meta[_MCP_INVOCATION_KEY] = True
         return super().parse_args(ctx, args)
 
     def _generate_rich_help_config(self: Self) -> click.RichHelpConfiguration:
@@ -61,6 +59,7 @@ class _RootGroup(Group):
     def resolve_command(self: Self, ctx: click.Context, args: list[str]) -> tuple[str | None, click.Command | None, list[str]]:
         # Click invokes the root callback before parsing subcommand options.
         name, command, remaining = super().resolve_command(ctx, args)
+        ctx.meta[_MCP_INVOCATION_KEY] = name == _MCP_COMMAND and name in self.lazy_commands
         path, leaf, leaf_args = self._resolve_path(ctx, name, command, remaining)
         option_args = leaf_args[:leaf_args.index('--')] if '--' in leaf_args else leaf_args
         help_requested = 'help' in path or '--help' in path or '--help' in option_args
