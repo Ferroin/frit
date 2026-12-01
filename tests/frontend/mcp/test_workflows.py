@@ -172,3 +172,44 @@ def test_rom_convert_and_dat_report(workflows: dict[str, Callable[..., dict[str,
     assert matched['path'] == 'test.nes'
     assert matched['matches'][0]['entry'] == 'Test'
     assert missing == {'path': '', 'kind': 'MISSING', 'database': 'Test', 'entry': 'Missing'}
+
+
+@pytest.mark.parametrize('extension', ('toml', 'json', 'yaml'))
+def test_config_setup_serializes_nullable_settings(extension: str, tmp_path: Path) -> None:
+    from frit.frontend.mcp._configuration import serialize_config, update_config
+
+    path = tmp_path / f'config.{extension}'
+    path.write_text(serialize_config({'version': 0, 'dats': 'old'}, extension))
+    update_config(path, json.dumps({
+        'dats': None, 'plugins': {'frit.core.file.patch': None, 'frit.core.formats': {'nintendo_wii': None}},
+    }))
+    if extension == 'toml':
+        saved = tomllib.loads(path.read_text())
+        assert 'dats' not in saved
+        assert saved['plugins'] == {'frit.core.file.patch': False, 'frit.core.formats': {'nintendo_wii': False}}
+    else:
+        saved = (json.loads if extension == 'json' else yaml.safe_load)(path.read_text())
+        assert saved['dats'] is None
+        assert saved['plugins'] == {'frit.core.file.patch': None, 'frit.core.formats': {'nintendo_wii': None}}
+
+
+def test_toml_config_setup_rejects_unrepresentable_null(tmp_path: Path) -> None:
+    from frit.config import ConfigError
+    from frit.frontend.mcp._configuration import update_config
+
+    path = tmp_path / 'config.toml'
+    original = 'version = 0\n'
+    path.write_text(original)
+    with pytest.raises(ConfigError, match=r'unknown.items\[0\]'):
+        update_config(path, json.dumps({'plugins': {'frit.core.formats': {'unknown': {'items': [None]}}}}))
+    assert path.read_text() == original
+
+
+
+def test_toml_config_setup_can_clear_a_nullable_plugin_option(tmp_path: Path) -> None:
+    from frit.frontend.mcp._configuration import update_config
+
+    path = tmp_path / 'config.toml'
+    path.write_text('version = 0\n[plugins."frit.core.formats".nintendo_ds]\n')
+    update_config(path, json.dumps({'plugins': {'frit.core.formats': {'nintendo_ds': {'dsi_common_key': None}}}}))
+    assert tomllib.loads(path.read_text())['plugins']['frit.core.formats']['nintendo_ds'] == {}

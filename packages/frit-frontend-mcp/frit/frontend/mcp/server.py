@@ -342,7 +342,8 @@ def create_server_controller(
         '''Interactively update the server configuration file. Requires client support for MCP form elicitation.
 
         Submit configuration changes as a JSON object. Omitted settings are preserved. The configuration is validated
-        before the server saves it. Do not enter passwords or API keys in the form.
+        before the server saves it. For TOML files, null clears settings with an equivalent default, and disables
+        plugin or module selectors. Do not enter passwords or API keys in the form.
         '''
         from ._configuration import update_config
 

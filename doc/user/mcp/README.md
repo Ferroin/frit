@@ -146,6 +146,8 @@ also requires a local output.
 
 `config_setup` asks for a JSON object of changes using MCP form elicitation. It preserves omitted settings and validates
 changes before writing them. Use a client that supports form elicitation and keep credentials out of the form.
+For TOML files, `null` clears a nullable setting when omitting it preserves the same value.
+A `null` plugin or module selector is written as `false`.
 
 The `features` result contains `native`, `dat`, and `plugins` mappings, a `hashes` list, and a `local_files`
 boolean. The `hashes` list gives the names accepted by the `rom_info` argument `hashes` and the
