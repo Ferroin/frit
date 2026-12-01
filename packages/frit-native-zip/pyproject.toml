@@ -56,6 +56,12 @@ cache-keys = [
     { file = "vendor/zstd/lib/**/*.[chS]" },
     { file = "vendor/zlib/*.[ch]" },
     { file = "native/cmake/**" },
+    { file = "README.md" },
+    { file = "LICENSE.md" },
+    { file = "frit/**/py.typed" },
+    { file = "native/include/**" },
+    { file = "vendor/zstd/LICENSE" },
+    { file = "vendor/zlib/README" },
 ]
 
 [tool.cibuildwheel]

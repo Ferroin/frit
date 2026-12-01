@@ -47,10 +47,15 @@ cache-keys = [
     { file = "pyproject.toml" },
     { file = "CMakeLists.txt" },
     { file = "frit/**" },
-    { file = "vendor/7zip/C/7zVersion.h" },
     { file = "native/cmake/FritNativeModule.cmake" },
     { file = "native/cmake/FritNativeCheckGenerated.cmake" },
     { file = "native/cmake/FritNativeSevenZip.cmake" },
+    { file = "README.md" },
+    { file = "LICENSE.md" },
+    { file = "vendor/7zip/C/**" },
+    { file = "vendor/7zip/CPP/**" },
+    { file = "vendor/7zip/DOC/License.txt" },
+    { file = "native/include/**" },
 ]
 
 [tool.cibuildwheel]

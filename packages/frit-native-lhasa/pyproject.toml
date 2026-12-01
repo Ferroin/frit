@@ -31,6 +31,10 @@ cache-keys = [
     { file = "native/cmake/FritNativeModule.cmake" },
     { file = "native/cmake/FritNativeCheckGenerated.cmake" },
     { file = "native/cmake/FritNativeLhasa.cmake" },
+    { file = "README.md" },
+    { file = "LICENSE.md" },
+    { file = "vendor/lhasa/COPYING.md" },
+    { file = "native/include/**" },
 ]
 
 [tool.cibuildwheel]
