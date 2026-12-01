@@ -116,7 +116,8 @@ def get_patch(
        from the detected formats. Formats listed in skip_formats are
        not checked during autodetection.
 
-       `limits` overrides the configured patch resource limits when given.
+       The command context closes the patch on exit. `limits` overrides
+       the configured patch resource limits when given.
 
        If autodetection fails, the patch can't be parsed as a given
        format, or the format can only be detected and not read, exit.'''
@@ -126,7 +127,7 @@ def get_patch(
         if fmt in REGISTRY:
             try:
                 _LOGGER.info(f'Parsing {path} as a {fmt} patch')
-                return load_patch(path, REGISTRY[fmt], limits=limits)
+                return ctx.with_resource(load_patch(path, REGISTRY[fmt], limits=limits))
             except UnreadablePatch as error:
                 log_message(_LOGGER, logging.ERROR, str(error))
                 ctx.exit(ExitStatus.INVALID_FORMAT)
@@ -160,7 +161,7 @@ def get_patch(
 
         try:
             _LOGGER.info(f'Parsing {path} as a {f.META.id} patch')
-            return load_patch(path, f, limits=limits)
+            return ctx.with_resource(load_patch(path, f, limits=limits))
         except UnreadablePatch as error:
             log_message(_LOGGER, logging.ERROR, str(error))
             ctx.exit(ExitStatus.INVALID_FORMAT)

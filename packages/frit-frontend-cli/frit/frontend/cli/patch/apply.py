@@ -5,6 +5,7 @@
 
 import logging
 
+from contextlib import nullcontext
 from pathlib import Path
 lazy from typing import Final, cast
 
@@ -87,7 +88,8 @@ def apply(
 
             # Some formats can only determine the patched size once the source is known.
             if total is None:
-                with patch.with_source(cast(ROBinaryFile, infile)) as attached:
+                attached = patch.with_source(cast(ROBinaryFile, infile))
+                with nullcontext(attached) if attached is patch else attached:
                     total = attached.size
 
             with write_progress(total) as progress:

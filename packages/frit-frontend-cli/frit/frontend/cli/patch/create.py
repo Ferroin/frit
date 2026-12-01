@@ -3,27 +3,47 @@
 
 '''Patch creation commands for frit.'''
 
+import logging
 import sys
 
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Final, cast
 
 import rich_click as click
 
 lazy from rich.progress import DownloadColumn
 
-lazy from frit.core.file.patch import observe_generation
+lazy from frit.core.file.patch import ApplyFailed, InvalidSource, observe_generation
+lazy from frit.core.file.patch.exceptions import InvalidTarget
 lazy from frit.core.util import file_size, write_all
 
 from .util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE, CountingOutput, get_creatable_patch, get_patch, parse_generate_flags, write_progress
 from ..util import progress_option
-lazy from ..util import make_progress, new_output, processing_status, show_progress
+lazy from ..util import ExitStatus, log_message, make_progress, new_output, processing_status, show_progress
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
     from frit.core.types.file import RWBinaryFile
+
+
+_LOGGER: Final = logging.getLogger(__name__)
+
+
+@contextmanager
+def _patch_errors(ctx: click.Context) -> Iterator[None]:
+    try:
+        yield
+    except InvalidSource as exc:
+        log_message(_LOGGER, logging.ERROR, str(exc) or 'Source file is not valid for patch')
+        ctx.exit(ExitStatus.INVALID_SOURCE)
+    except (ApplyFailed, InvalidTarget) as exc:
+        log_message(_LOGGER, logging.ERROR, str(exc) or 'Failed to apply patch correctly')
+        ctx.exit(ExitStatus.PATCH_FAILED)
+    except OSError as exc:
+        log_message(_LOGGER, logging.ERROR, str(exc))
+        ctx.exit(ExitStatus.FAILED_TO_OPEN_FILE)
 
 
 @contextmanager
@@ -115,12 +135,13 @@ def create(
     cls = get_creatable_patch(ctx, fmt)
     options = parse_generate_flags(cls, fmt, flags)
 
-    with inputfile.open('rb') as f1, outputfile.open('rb') as f2:
-        with _generate_progress(file_size(f2)):
-            data = cls.generate(f1, f2, options)
+    with _patch_errors(ctx):
+        with inputfile.open('rb') as f1, outputfile.open('rb') as f2:
+            with _generate_progress(file_size(f2)):
+                data = cls.generate(f1, f2, options)
 
-    with processing_status('Writing Patch'), new_output(patchfile) as output:
-        write_all(output, data)
+        with processing_status('Writing Patch'), new_output(patchfile) as output:
+            write_all(output, data)
 
 
 @click.command('convert')
@@ -193,17 +214,18 @@ def convert(
     options = parse_generate_flags(cls, fmt, flags)
     patch = get_patch(ctx, patchfile, sfmt, exclude_patch_formats)
 
-    with inputfile.open('rb') as f:
-        patch = patch.with_source(f)
+    with _patch_errors(ctx):
+        with inputfile.open('rb') as f, ExitStack() as stack:
+            attached = patch.with_source(f)
+            if attached is not patch:
+                stack.enter_context(attached)
 
-        # Some formats apply the whole source patch on the first read, so do that with its own bar.
-        if patch.requires_application:
-            with write_progress(patch.size) as progress:
-                patch.populate(None if progress is None else lambda target: cast('RWBinaryFile', CountingOutput(target, progress)))
+            if attached.requires_application:
+                with write_progress(attached.size) as progress:
+                    attached.populate(None if progress is None else lambda target: cast('RWBinaryFile', CountingOutput(target, progress)))
 
-        # Generators measure the patched file the same way.
-        with _generate_progress(file_size(patch)):
-            data = cls.convert(patch, options)
+            with _generate_progress(file_size(attached)):
+                data = cls.convert(attached, options)
 
-    with processing_status('Writing Patch'), new_output(outputfile) as output:
-        write_all(output, data)
+        with processing_status('Writing Patch'), new_output(outputfile) as output:
+            write_all(output, data)

@@ -18,6 +18,7 @@ lazy import frit.frontend.cli.patch.util as patch_util
 
 if TYPE_CHECKING:
     from pathlib import Path
+    from typing import Any
 
     from frit.core.types.file import ROBinary, RWBinaryFile
 
@@ -148,3 +149,20 @@ def test_counting_output() -> None:
     assert output.truncate() == 1
     assert buffer.getvalue() == b'a'
     assert reports == [4, 6, 3, 1]
+
+
+def test_apply_closes_command_owned_patch(source_file: Path, ips_file: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from frit.frontend.cli.patch import util
+
+    original = util.load_patch
+    opened = []
+
+    def load(*args: Any, **kwargs: Any) -> Any:
+        patch = original(*args, **kwargs)
+        opened.append(patch)
+        return patch
+
+    monkeypatch.setattr(util, 'load_patch', load)
+    result = CliRunner().invoke(apply_module.apply, (str(source_file), str(ips_file), str(tmp_path / 'output')))
+    assert result.exit_code == 0, result.output
+    assert len(opened) == 1 and opened[0].closed
