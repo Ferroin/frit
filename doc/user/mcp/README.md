@@ -39,7 +39,7 @@ single DAT file, or any DATs when `concurrency.workers` is `0`, by a background 
 shutdown skips the DAT files that have not been started yet. Failures are logged as warnings, and reported again by
 `dat_match` calls using the DATs.
 
-With no disabled tools, all 24 tools are registered.
+When no tools are listed as disabled in the configuration, then all available tools will be registered.
 
 ## Submitting files and reading results
 

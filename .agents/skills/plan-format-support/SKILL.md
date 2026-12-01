@@ -119,7 +119,6 @@ entries:
 ```markdown
 #### <Platform> <kind of file> in <format name> format
 
-- **Supported**: No
 - **Support Planned**: <Yes | Documentation Required | Actual ROMs Required | No>
 - **File Extensions**: `.ext1`, `.ext2`
 
@@ -133,8 +132,7 @@ URL>) (`<SPDX ID>`, [license](<license URL>))
 ```
 
 - Entries MUST go under the right `##` kind and `###` platform section, creating the platform section in alphabetical
-  order if it does not exist. Entries for patch and container formats MUST use the `Read Support` and
-  `Write Support` items in place of `Supported`, as the existing patch entries do.
+  order if it does not exist.
 - The first paragraph of links MUST point only to documentation sources that were read, and MUST be omitted when
   none were found.
 - The `Freely licensed samples:` paragraph MUST list only samples whose free license was established in step 3, each

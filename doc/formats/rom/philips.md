@@ -118,8 +118,8 @@ The Nero footer and metadata are excluded from the disc data.
 - **Read Support**: Yes
 - **Write Support**: Yes
 - **Filesystem Access**: Conditional
-  Tracks stored with 2048-byte sectors hold no subheaders, so only the first 2048 bytes of their Form 2 sectors are
-  readable from the filesystem.
+- **Conditions**: Tracks stored with 2048-byte sectors hold no subheaders, so only the first 2048 bytes of their
+  Form 2 sectors are readable from the filesystem.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc label
 - **File Extensions**: `.chd`
