@@ -320,3 +320,35 @@ def test_close_stores_pending(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     file.close()
     assert compressions.count == 1
     assert len(_block_files(tmp_path)) == 1
+
+
+@pytest.mark.parametrize('leaf, hashed, offset, parts', (
+    (1, 3, 0x2a, ('002', 'A')),
+    (3, 1, 0x2a0b, ('2', 'A0B')),
+    (2, 2, 0x2a0b, ('2A', '0B')),
+))
+def test_chunk_path(tmp_path: Path, leaf: int, hashed: int, offset: int, parts: tuple[str, ...]) -> None:
+    '''The stored path uses the configured number of digits for each component.'''
+    with ChunkedFile(tmp_path, block_size=1, leaf_characters=leaf, hash_characters=hashed, hash_levels=1) as file:
+        file.seek(offset)
+        assert file.write(b'a') == 1
+        file.flush()
+        assert tmp_path.joinpath(*parts).is_file()
+        file.seek(offset)
+        assert file.read() == b'a'
+
+
+def test_chunk_capacity(tmp_path: Path) -> None:
+    '''The last block is writable even with a one-byte block size.'''
+    with ChunkedFile(tmp_path, block_size=1, leaf_characters=1, hash_characters=1, hash_levels=1) as file:
+        assert file.seek(0xff) == 0xff
+        assert file.write(b'a') == 1
+        file.flush()
+        assert (tmp_path / 'F' / 'F').is_file()
+        with pytest.raises(ValueError):
+            file.write(b'b')
+        with pytest.raises(ValueError):
+            file.truncate(0x101)
+        file.truncate(0x100)
+        file.seek(0xff)
+        assert file.read() == b'a'

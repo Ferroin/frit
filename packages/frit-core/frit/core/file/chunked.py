@@ -204,14 +204,16 @@ class ChunkedFile(RWFileBase):
         '__block_cache',
         '__empty_block',
         '__hash_bits',
+        '__hash_characters',
         '__hash_levels',
         '__hash_mask',
         '__idx_bits',
         '__idx_mask',
         '__index_cache',
         '__leaf_bits',
+        '__leaf_characters',
         '__leaf_mask',
-        '__max_sz',
+        '__capacity',
         '__offset',
         '__pending',
         '__pending_index',
@@ -244,12 +246,14 @@ class ChunkedFile(RWFileBase):
         self.__blk_sz: Final = block_size
         self.__idx_mask: Final = block_size - 1
         self.__idx_bits: Final = self.__idx_mask.bit_length()
+        self.__leaf_characters: Final = leaf_characters
         self.__leaf_mask: Final = int(f'0x{"f" * leaf_characters}', base=16)
         self.__leaf_bits: Final = self.__leaf_mask.bit_length()
+        self.__hash_characters: Final = hash_characters
         self.__hash_mask: Final = int(f'0x{"f" * hash_characters}', base=16)
         self.__hash_bits: Final = self.__hash_mask.bit_length()
         self.__hash_levels: Final = hash_levels
-        self.__max_sz: Final = (2 ** (self.__idx_bits + self.__leaf_bits + (self.__hash_bits * self.__hash_levels))) - 1
+        self.__capacity: Final = 1 << (self.__idx_bits + self.__leaf_bits + self.__hash_bits * self.__hash_levels)
         self.__zstd_level: Final = compression_level
 
         self.__block_cache: Final = _CFBlockCache(block_cache)
@@ -269,7 +273,7 @@ class ChunkedFile(RWFileBase):
         self.close()
 
     def __index_to_path(self: Self, idx: int) -> Path:
-        if idx not in range(0, self.__max_sz):
+        if not 0 <= idx < self.__capacity:
             raise ValueError
 
         try:
@@ -280,13 +284,12 @@ class ChunkedFile(RWFileBase):
         _LOGGER.debug(f'{self.name}: Converting index {idx} to path')
 
         v = idx >> self.__idx_bits
-        p = Path(f'{v & self.__leaf_mask:02X}')
-        v = v >> self.__leaf_bits
-        p = Path(f'{v & self.__hash_mask:02X}') / p
+        p = Path(f'{v & self.__leaf_mask:0{self.__leaf_characters}X}')
+        v >>= self.__leaf_bits
 
-        for i in range(0, self.__hash_levels - 1):
-            v = v >> self.__hash_bits
-            p = Path(f'{v & self.__hash_mask:02X}') / p
+        for _ in range(self.__hash_levels):
+            p = Path(f'{v & self.__hash_mask:0{self.__hash_characters}X}') / p
+            v >>= self.__hash_bits
 
         self.__index_cache.add(idx, p)
 
@@ -433,6 +436,9 @@ class ChunkedFile(RWFileBase):
 
         if size < 0:
             raise OSError('Cannot create file with negative size.')
+
+        if size > self.__capacity:
+            raise ValueError('Size exceeds the ChunkedFile capacity.')
 
         if size < self.__size:
             boundary = (size >> self.__idx_bits) << self.__idx_bits
