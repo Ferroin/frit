@@ -5,10 +5,10 @@
 
 from typing import TYPE_CHECKING
 
-from .arduboy import ARDUBOY, ARDUBOY_FX
-from .flashcart import ArduboyFXFlashCart, ArduboyFXFlashCartHeader
-from .hex import ArduboyFXHex, ArduboyHex
-from .package import ArduboyFXPackage, ArduboyPackage, ArduboyPackageHeader, RAArduboyPackageMD5
+lazy from .arduboy import ARDUBOY, ARDUBOY_FX
+lazy from .flashcart import ArduboyFXFlashCart, ArduboyFXFlashCartHeader
+lazy from .hex import ArduboyFXHex, ArduboyHex
+lazy from .package import ArduboyFXPackage, ArduboyPackage, ArduboyPackageHeader, RAArduboyPackageMD5
 
 if TYPE_CHECKING:
     from typing import Final

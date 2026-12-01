@@ -5,7 +5,7 @@
 
 from typing import TYPE_CHECKING
 
-from .odyssey2 import Odyssey2
+lazy from .odyssey2 import Odyssey2
 
 if TYPE_CHECKING:
     from typing import Final

@@ -3,9 +3,9 @@
 
 '''A small thread-safe least-recently-used cache for loaded ROM database entries.'''
 
-from collections import OrderedDict
-from threading import RLock
 from typing import TYPE_CHECKING
+lazy from collections import OrderedDict
+lazy from threading import RLock
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Hashable

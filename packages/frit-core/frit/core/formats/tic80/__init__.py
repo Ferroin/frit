@@ -5,7 +5,7 @@
 
 from typing import TYPE_CHECKING
 
-from .tic80 import TIC80
+lazy from .tic80 import TIC80
 
 if TYPE_CHECKING:
     from typing import Final

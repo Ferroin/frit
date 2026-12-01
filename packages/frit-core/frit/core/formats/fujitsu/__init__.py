@@ -5,7 +5,7 @@
 
 from typing import TYPE_CHECKING
 
-from .fmtowns import FMTownsD88, FMTownsHDM
+lazy from .fmtowns import FMTownsD88, FMTownsHDM
 
 if TYPE_CHECKING:
     from typing import Final

@@ -6,8 +6,9 @@
 from typing import TYPE_CHECKING
 
 from . import bd, cd, dvd, sacd, umd
-from .bd import BD_VIDEO, BDVideoCHD, BDVideoCHDCD, BDVideoCUE, BDVideoISO, BDVideoTOC
-from .cd import (
+lazy from . import m3u
+lazy from .bd import BD_VIDEO, BDVideoCHD, BDVideoCHDCD, BDVideoCUE, BDVideoISO, BDVideoTOC
+lazy from .cd import (
     AUDIO_CD,
     CDEG,
     CDEGCCD,
@@ -58,11 +59,10 @@ from .cd import (
     VideoCDNRG,
     VideoCDTOC,
 )
-from .dvd import DVD_VIDEO, DVDVideoCHD, DVDVideoCHDCD, DVDVideoCUE, DVDVideoISO, DVDVideoMDS, DVDVideoNRG, DVDVideoTOC
-from .sacd import SACD, SACDCHD, SACDCHDCD, SACDCUE, SACDISO, SACDTOC
-from .umd import UMD_VIDEO, UMDVideoCHD, UMDVideoCHDCD, UMDVideoCUE, UMDVideoISO, UMDVideoTOC
-lazy from . import m3u
+lazy from .dvd import DVD_VIDEO, DVDVideoCHD, DVDVideoCHDCD, DVDVideoCUE, DVDVideoISO, DVDVideoMDS, DVDVideoNRG, DVDVideoTOC
 lazy from .m3u import M3UPlaylist
+lazy from .sacd import SACD, SACDCHD, SACDCHDCD, SACDCUE, SACDISO, SACDTOC
+lazy from .umd import UMD_VIDEO, UMDVideoCHD, UMDVideoCHDCD, UMDVideoCUE, UMDVideoISO, UMDVideoTOC
 
 if TYPE_CHECKING:
     from typing import Final

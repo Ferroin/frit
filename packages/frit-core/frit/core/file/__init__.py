@@ -9,12 +9,12 @@
 import contextlib
 import logging
 import os
-import time
 
 from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
+lazy import time
 lazy import weakref
 
 lazy from threading import Lock, RLock

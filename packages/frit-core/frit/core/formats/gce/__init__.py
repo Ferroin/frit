@@ -5,7 +5,7 @@
 
 from typing import TYPE_CHECKING
 
-from .vectrex import Vectrex, VectrexHeader
+lazy from .vectrex import Vectrex, VectrexHeader
 
 if TYPE_CHECKING:
     from typing import Final

@@ -5,7 +5,7 @@
 
 from typing import TYPE_CHECKING
 
-from .channel_f import FAIRCHILD_CHANNEL_F, ChannelF, Videocart, VideocartHeader
+lazy from .channel_f import FAIRCHILD_CHANNEL_F, ChannelF, Videocart, VideocartHeader
 
 if TYPE_CHECKING:
     from typing import Final

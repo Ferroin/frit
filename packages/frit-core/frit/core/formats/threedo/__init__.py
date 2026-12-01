@@ -5,7 +5,7 @@
 
 from typing import TYPE_CHECKING
 
-from .threedo import THREEDO, ThreeDOCCD, ThreeDOCHD, ThreeDOCooked, ThreeDOCUE, ThreeDODisc, ThreeDOISO, ThreeDOMDS, ThreeDONRG, ThreeDOTOC
+lazy from .threedo import THREEDO, ThreeDOCCD, ThreeDOCHD, ThreeDOCooked, ThreeDOCUE, ThreeDODisc, ThreeDOISO, ThreeDOMDS, ThreeDONRG, ThreeDOTOC
 
 if TYPE_CHECKING:
     from typing import Final

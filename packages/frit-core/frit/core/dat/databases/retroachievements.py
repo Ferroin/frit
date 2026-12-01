@@ -3,13 +3,13 @@
 
 '''Database plugin for the RetroAchievements game database.'''
 
-import math
 import re
 
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 lazy import json
+lazy import math
 
 lazy from contextlib import ExitStack
 lazy from threading import Lock

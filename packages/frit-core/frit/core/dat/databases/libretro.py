@@ -3,11 +3,10 @@
 
 '''Database plugin for the libretro game database, as used by RetroArch.'''
 
-import sys
-
 from dataclasses import dataclass, field, fields
 from typing import TYPE_CHECKING
 lazy import os
+lazy import sys
 
 lazy from pathlib import Path
 

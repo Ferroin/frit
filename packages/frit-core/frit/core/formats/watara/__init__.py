@@ -5,7 +5,7 @@
 
 from typing import TYPE_CHECKING
 
-from .supervision import Supervision
+lazy from .supervision import Supervision
 
 if TYPE_CHECKING:
     from typing import Final

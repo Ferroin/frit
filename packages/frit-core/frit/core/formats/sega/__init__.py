@@ -5,7 +5,7 @@
 
 from typing import TYPE_CHECKING
 
-from .dreamcast import (
+lazy from .dreamcast import (
     DREAMCAST,
     MIL_CD,
     MILCDCCD,
@@ -24,11 +24,11 @@ from .dreamcast import (
     DreamcastTOC,
     MILCDDisc,
 )
-from .mcd import MEGA_CD, MegaCDCCD, MegaCDCHD, MegaCDCUE, MegaCDDisc, MegaCDISO, MegaCDMDS, MegaCDNRG, MegaCDRaw, MegaCDTOC
-from .md import MCDBoot, MDHeader, MegaDrive, Pico, Sega32X, TeraDrive, TeraDrive68k, TeraDrivex86, TMSSBoot
-from .saturn import SATURN, SaturnCCD, SaturnCHD, SaturnCUE, SaturnDisc, SaturnISO, SaturnMDS, SaturnNRG, SaturnTOC
-from .sg1k import SG1000
-from .sms import SMS, CodemastersHeader, GameGear, SDSCHeader, SMSHeader, SMSLegacy, SMSModern
+lazy from .mcd import MEGA_CD, MegaCDCCD, MegaCDCHD, MegaCDCUE, MegaCDDisc, MegaCDISO, MegaCDMDS, MegaCDNRG, MegaCDRaw, MegaCDTOC
+lazy from .md import MCDBoot, MDHeader, MegaDrive, Pico, Sega32X, TeraDrive, TeraDrive68k, TeraDrivex86, TMSSBoot
+lazy from .saturn import SATURN, SaturnCCD, SaturnCHD, SaturnCUE, SaturnDisc, SaturnISO, SaturnMDS, SaturnNRG, SaturnTOC
+lazy from .sg1k import SG1000
+lazy from .sms import SMS, CodemastersHeader, GameGear, SDSCHeader, SMSHeader, SMSLegacy, SMSModern
 
 if TYPE_CHECKING:
     from typing import Final

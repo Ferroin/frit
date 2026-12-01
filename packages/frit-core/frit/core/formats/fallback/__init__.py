@@ -5,12 +5,15 @@
 
 from typing import TYPE_CHECKING
 
-from .disc import GenericCCD, GenericCHD, GenericCUE, GenericISO9660, GenericMDS, GenericNRG, GenericTOC, GenericUDF
+lazy from .disc import GenericCCD, GenericCHD, GenericCUE, GenericISO9660, GenericMDS, GenericNRG, GenericTOC, GenericUDF
+lazy from .psf import GenericPSF, GenericPSFHeader
 
 if TYPE_CHECKING:
     from typing import Final
 
 __all__: Final = (
+    'GenericPSF',
+    'GenericPSFHeader',
     'GenericCHD',
     'GenericCUE',
     'GenericTOC',

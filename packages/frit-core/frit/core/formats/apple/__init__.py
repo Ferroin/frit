@@ -5,7 +5,7 @@
 
 from typing import TYPE_CHECKING
 
-from .apple2 import AppleIID13, AppleIIDOSOrder, AppleIINIB, AppleIIProDOSOrder, AppleIIWOZ, WOZHeader
+lazy from .apple2 import AppleIID13, AppleIIDOSOrder, AppleIINIB, AppleIIProDOSOrder, AppleIIWOZ, WOZHeader
 
 if TYPE_CHECKING:
     from typing import Final

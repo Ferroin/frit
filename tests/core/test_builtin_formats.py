@@ -310,3 +310,19 @@ def test_builtin_naming_formats() -> None:
     assert len(declared) == len({id(x) for x in declared})
     assert {x.ID for x in declared} == set(registry)
     assert all(registry[x.ID] is x for x in declared)
+
+
+def test_manufacturer_exports_load_only_requested_modules() -> None:
+    '''Manufacturer namespaces and their public exports defer loading unrelated sibling formats.'''
+    from subprocess import run
+
+    run((sys.executable, '-c', '''
+import sys
+from frit.core.formats import fallback, nec
+for name in ('nec.pcfx', 'nec.pc88', 'nec.pce', 'fallback.psf', 'fallback.disc'):
+    assert f'frit.core.formats.{name}' not in sys.modules, name
+assert nec.PCFXCUE.META.id == 'nec-pc-fx-cue'
+assert fallback.GenericPSF.META.id == 'unknown-portable-sound-format'
+for name in ('nec.pc88', 'nec.pce', 'fallback.disc'):
+    assert f'frit.core.formats.{name}' not in sys.modules, name
+'''), check=True)

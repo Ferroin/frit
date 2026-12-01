@@ -5,11 +5,11 @@
 
 from typing import TYPE_CHECKING
 
-from .a2600 import Atari2600
-from .a5200 import Atari5200
-from .a7800 import A78Header, Atari7800
-from .jaguar import ATARI_JAGUAR, AtariJaguarDRI, AtariJaguarJ64, AtariJaguarServer, JaguarCartHeader, JaguarDRIHeader, JaguarServerHeader
-from .jaguarcd import (
+lazy from .a2600 import Atari2600
+lazy from .a5200 import Atari5200
+lazy from .a7800 import A78Header, Atari7800
+lazy from .jaguar import ATARI_JAGUAR, AtariJaguarDRI, AtariJaguarJ64, AtariJaguarServer, JaguarCartHeader, JaguarDRIHeader, JaguarServerHeader
+lazy from .jaguarcd import (
     ATARI_JAGUAR_CD,
     AtariJaguarCDCCD,
     AtariJaguarCDCDI,
@@ -20,7 +20,7 @@ from .jaguarcd import (
     AtariJaguarCDNRG,
     AtariJaguarCDTOC,
 )
-from .lynx import ATARI_LYNX, AtariLynxHeadered, AtariLynxHeaderless, LNXHeader
+lazy from .lynx import ATARI_LYNX, AtariLynxHeadered, AtariLynxHeaderless, LNXHeader
 
 if TYPE_CHECKING:
     from typing import Final

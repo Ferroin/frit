@@ -5,7 +5,7 @@
 
 from typing import TYPE_CHECKING
 
-from .arcadia2001 import Arcadia2001
+lazy from .arcadia2001 import Arcadia2001
 
 if TYPE_CHECKING:
     from typing import Final

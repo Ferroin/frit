@@ -5,7 +5,7 @@
 
 from typing import Final
 
-from ._dat import DatXMLError, parse_xml
+lazy from ._dat import DatXMLError, parse_xml
 
 __all__: Final = (
     'DatXMLError',

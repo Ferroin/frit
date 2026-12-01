@@ -5,8 +5,8 @@
 
 from typing import TYPE_CHECKING
 
-from .cpc import CPCDSK, CPCDSKHeader, CPCExtendedDSK, CPCExtendedDSKHeader
-from .gx4000 import GX4000CPR, CPRCartridgeImage, CPRHeader, CPRLayout, bank_number, read_cpr
+lazy from .cpc import CPCDSK, CPCDSKHeader, CPCExtendedDSK, CPCExtendedDSKHeader
+lazy from .gx4000 import GX4000CPR, CPRCartridgeImage, CPRHeader, CPRLayout, bank_number, read_cpr
 
 if TYPE_CHECKING:
     from typing import Final

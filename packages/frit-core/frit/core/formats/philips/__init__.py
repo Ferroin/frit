@@ -5,7 +5,7 @@
 
 from typing import TYPE_CHECKING
 
-from .cdi import CD_I, CDiCCD, CDiCHD, CDiCUE, CDiDisc, CDiMDS, CDiNRG, CDiTOC
+lazy from .cdi import CD_I, CDiCCD, CDiCHD, CDiCUE, CDiDisc, CDiMDS, CDiNRG, CDiTOC
 
 if TYPE_CHECKING:
     from typing import Final

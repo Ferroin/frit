@@ -29,12 +29,12 @@
    that JSON cannot represent directly are tagged as described for
    encode_extra().'''
 
-import json
 import re
 
 from contextlib import closing, contextmanager
 from threading import Lock
 from typing import TYPE_CHECKING, cast, overload
+lazy import json
 lazy import os
 lazy import sqlite3
 lazy import weakref

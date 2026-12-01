@@ -199,3 +199,16 @@ class TOSECInfo(
 
 
 FORMATS: Final = (TOSECInfo,)
+
+__all__: Final = (
+    'FORMATS',
+    'TOSECInfo',
+    'TOSEC_COPYRIGHT_TAGS',
+    'TOSEC_COUNTRY_TAGS',
+    'TOSEC_FLAGS',
+    'TOSEC_LANGUAGE_TAGS',
+    'TOSEC_REGEX',
+    'TOSEC_SYSTEM_TAGS',
+    'TOSEC_VIDEO_TAGS',
+    'VALID_CHARACTERS',
+)

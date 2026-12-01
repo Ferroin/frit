@@ -5,7 +5,7 @@
 
 from typing import TYPE_CHECKING
 
-from .wasm4 import WASM4, WASM4Header
+lazy from .wasm4 import WASM4, WASM4Header
 
 if TYPE_CHECKING:
     from typing import Final

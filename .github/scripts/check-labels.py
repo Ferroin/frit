@@ -5,11 +5,12 @@
 
 '''Validate GitHub label configuration.'''
 
-import sys
-
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Annotated, Any, Final
+lazy import sys
+
+lazy from collections.abc import Collection
 
 from pydantic import BaseModel, Discriminator, Field, Tag, TypeAdapter
 from ruamel.yaml import YAML as Yaml, YAMLError

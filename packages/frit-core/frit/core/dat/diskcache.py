@@ -87,7 +87,6 @@
    `pending`, and are deleted by a later use of the cache once they are
    not.'''
 
-import json
 import logging
 import re
 
@@ -95,6 +94,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from threading import Lock, RLock
 from typing import TYPE_CHECKING, NotRequired, TypedDict, cast
+lazy import json
 lazy import os
 lazy import shutil
 lazy import time

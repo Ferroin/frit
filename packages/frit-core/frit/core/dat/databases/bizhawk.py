@@ -4,10 +4,10 @@
 '''Database plugin for the game database of the BizHawk emulator.'''
 
 import re
-import sys
 
 from typing import TYPE_CHECKING
 lazy import os
+lazy import sys
 
 lazy from pathlib import Path
 

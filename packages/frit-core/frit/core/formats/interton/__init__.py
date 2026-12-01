@@ -5,7 +5,7 @@
 
 from typing import TYPE_CHECKING
 
-from .vc4000 import VC4000
+lazy from .vc4000 import VC4000
 
 if TYPE_CHECKING:
     from typing import Final

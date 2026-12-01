@@ -5,7 +5,7 @@
 
 from typing import TYPE_CHECKING
 
-from .colecovision import ColecoVision, ColecoVisionHeader
+lazy from .colecovision import ColecoVision, ColecoVisionHeader
 
 if TYPE_CHECKING:
     from typing import Final

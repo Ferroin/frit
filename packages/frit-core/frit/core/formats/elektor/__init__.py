@@ -5,7 +5,7 @@
 
 from typing import TYPE_CHECKING
 
-from .tvgc import TVGamesComputer
+lazy from .tvgc import TVGamesComputer
 
 if TYPE_CHECKING:
     from typing import Final

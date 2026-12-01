@@ -5,7 +5,7 @@
 
 from typing import TYPE_CHECKING
 
-from .megaduck import MegaDuck
+lazy from .megaduck import MegaDuck
 
 if TYPE_CHECKING:
     from typing import Final

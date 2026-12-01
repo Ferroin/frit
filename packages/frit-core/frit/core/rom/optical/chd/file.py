@@ -22,20 +22,20 @@
    and DVDs, are built on top of CHDFile in other modules.
 '''
 
-import hashlib
 import struct
 
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
-from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
 from dataclasses import dataclass
 from enum import IntEnum, unique
 from typing import TYPE_CHECKING, ClassVar, overload
+lazy import hashlib
 lazy import zlib
 
 lazy from binascii import crc_hqx
+lazy from concurrent.futures import ThreadPoolExecutor
 lazy from threading import RLock
 
 from ....types.cache import Cache

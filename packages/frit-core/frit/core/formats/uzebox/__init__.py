@@ -5,7 +5,7 @@
 
 from typing import TYPE_CHECKING
 
-from .uzebox import Uzebox, UzeboxHeader
+lazy from .uzebox import Uzebox, UzeboxHeader
 
 if TYPE_CHECKING:
     from typing import Final
