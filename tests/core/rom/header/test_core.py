@@ -190,6 +190,37 @@ def test_header_recursion() -> None:
         RecursiveHeader(BytesIO(b'\x12\x34'))['Value']
 
 
+@pytest.mark.parametrize(('pattern', 'capture', 'error'), (
+    (rb'prefix([A-Z]+)', b'AB', None),
+    (rb'prefix([A-Z]+)', b'A', 'too short'),
+    (rb'prefix([A-Z]+)?', b'', 'did not capture'),
+    (rb'prefix', b'', 'did not capture'),
+))
+def test_variable_header_capture(pattern: bytes, capture: bytes, error: str | None) -> None:
+    '''The first capture determines the header bytes, offset, and minimum size.'''
+    class CapturedHeader(
+        VariableHeader,
+        name='Captured header',
+        regex=re.compile(pattern),
+        min_offset=4, min_size=2, max_size=16,
+        fields=(HeaderFieldMeta(name='Value', type=FieldType.INTEGER, size=1),),
+        data=(HeaderDataMeta(name='Value', parser=parse_direct(int, 'Value')),),
+    ):
+        __slots__ = ()
+
+    stream = BytesIO(b'----!!prefix' + capture + b'.')
+    stream.seek(1)
+    if error is None:
+        header = CapturedHeader(stream)
+        assert header.offset == 12
+        assert header.raw == capture
+        assert header.fields['Value'] == ord('A')
+    else:
+        with pytest.raises(BadHeader, match=error):
+            CapturedHeader(stream)
+    assert stream.tell() == 1
+
+
 @pytest.mark.parametrize('max_count', (None, 0, 1, 2))
 def test_variable_header_repetition(max_count: int | None) -> None:
     from frit.core.rom.header.fields import HeaderFieldSequenceMeta

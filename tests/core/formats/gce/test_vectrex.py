@@ -13,6 +13,7 @@ import pytest
 lazy import yaml
 
 lazy from frit.core.formats.gce.vectrex import Vectrex, VectrexHeader, _parse_vectrex_game_title
+lazy from frit.core.rom.header.exceptions import BadHeader
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -33,6 +34,16 @@ def test_variable_header() -> None:
     header = VectrexHeader(BytesIO(raw))
     assert header['Game Title'].value == 'HELLO'
     assert header['Startup Music Address'].value == 0x1234
+
+
+def test_variable_header_minimum() -> None:
+    '''The Vectrex header MUST enforce its declared 19-byte minimum.'''
+    prefix = b'g GCE\x80\x12\x34\xf8\x50\x00\x00'
+    raw = prefix + b'TITLE\x80\0'
+    assert len(raw) == VectrexHeader.META.min_size == 19
+    assert VectrexHeader(BytesIO(raw))['Game Title'].value == 'TITLE'
+    with pytest.raises(BadHeader, match='too short'):
+        VectrexHeader(BytesIO(prefix + b'TEST\x80\0'))
 
 
 @pytest.mark.parametrize('size, expected', (

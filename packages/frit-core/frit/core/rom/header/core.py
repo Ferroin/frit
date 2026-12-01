@@ -415,8 +415,8 @@ class _VariableHeaderMeta(_FlatHeaderMeta):
        search() method of this object will be called on the expected
        header data (the contents of the file from `min_offset` to
        `min_offset` + `max_size`), and if the data contains a header
-       should return a re.Match object with a single capture group
-       containing the header data.
+       should return a re.Match object whose first capture group
+       contains the header data.
 
        `min_offset` is the earliest offset in the file where the header
        might be found.
@@ -494,9 +494,13 @@ class VariableHeader(
         if (header := self.META.regex.search(data)) is None:
             raise BadHeader('No valid header data found matching required format')
 
-        data = header[1]
+        if header.re.groups < 1 or (data := header[1]) is None:
+            raise BadHeader('Header match did not capture header data')
+        if len(data) < self.META.min_size:
+            raise BadHeader('Captured header data is too short')
+
         fields: HeaderFieldMap = dict()
-        self._offset = header.start() + self.META.min_offset
+        self._offset = self.META.min_offset + header.start(1)
         self._raw = data
 
         for f in self.META.fields:
