@@ -20,7 +20,7 @@ import pytest
 
 from frit.core.formats.sony.ps2 import PlayStation2Raw2336, PlayStation2Raw2352, PlayStation2Raw2448
 from tests.core.formats.sony.conftest import BLOCK, RAW_SECTOR, Disc, build_track, exe
-from tests.upstream_ids import check_libretro_id, retroarch_serial
+from tests.upstream_ids import check_libretro_id, libretro_crc, retroarch_serial
 lazy from frit.core.file import open_file
 lazy from frit.core.formats.sony import PLAYSTATION_2, PlayStation2CHD, PlayStation2CHDCD, PlayStation2CUE, PlayStation2Disc, PlayStation2ISO, ps2
 lazy from frit.core.formats.sony.ps2 import (
@@ -704,11 +704,15 @@ def test_bare_raw_disc(tmp_path: Path, suffix: str, reader: type[_PlayStation2Ra
     assert rom['raw'].read() == data
     assert rom['data'].read() == data
     assert rom.hashes['retroachievements_hash'] == hashlib.md5(b'SLUS_200.01' + ELF_EXECUTABLE, usedforsecurity=False).hexdigest()
-    if suffix == '.iso' and reader is PlayStation2Raw2352 and mode == 2:
-        # RetroArch only looks for a serial number in ISO images. The other cases are not checked, as frit reports a
-        # serial number where RetroArch finds none or identifies the file by its CRC32.
-        assert retroarch_serial(data, path.name) == 'SLUS-20001'
-        check_libretro_id(rom, 'SLUS-20001|serial')
+    # RetroArch only looks for a serial number in ISO images, records no ID for those it finds none in, and identifies
+    # files with other extensions by their CRC32. It finds the PlayStation 2 system ID only where mode 2 sectors of
+    # 2352 bytes have it.
+    if suffix == '.iso':
+        serial = retroarch_serial(data, path.name)
+        assert serial == ('SLUS-20001' if reader is PlayStation2Raw2352 and mode == 2 else None)
+        check_libretro_id(rom, None if serial is None else f'{serial}|serial')
+    else:
+        check_libretro_id(rom, libretro_crc(data))
     assert rom._disc_source is not None
     track = rom._disc_source.tracks[0]
     if reader.sector_size == 2448:
@@ -732,6 +736,9 @@ def test_bare_raw_pregap(tmp_path: Path, reader: type[_PlayStation2Raw], padding
     rom = reader(path)
     assert rom.hashes['retroachievements_hash'] == hashlib.md5(b'SLUS_200.01' + ELF_EXECUTABLE, usedforsecurity=False).hexdigest()
     assert rom['raw'].read() == prefix + data
+    # The pregap moves the system ID away from where RetroArch looks for it.
+    assert retroarch_serial(prefix + data, path.name) is None
+    check_libretro_id(rom, None)
 
 
 @pytest.mark.parametrize('reader', (PlayStation2Raw2336, PlayStation2Raw2352, PlayStation2Raw2448))

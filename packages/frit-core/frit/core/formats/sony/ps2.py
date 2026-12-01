@@ -23,6 +23,7 @@ lazy import hashlib
 
 lazy from pathlib import Path
 
+from .._helpers.retroarch import LibRetroBareImage
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat, ROMFile, ROMFSFile, ROMMedia, ROMTuning
 from ...rom.executable.elf import ELF_MAGIC
@@ -887,7 +888,7 @@ class PlayStation2Raw2336(
     platform=PLATFORM,
     media_types=(OpticalMedia.CD,),
     ra_hash=RAPlayStation2Hash,
-    lr_crc=LibRetroSerial,
+    lr_crc=LibRetroBareImage,
 ):
     '''A descriptorless PlayStation 2 CD image with 2336-byte sectors.'''
     __slots__ = ()
@@ -903,7 +904,7 @@ class PlayStation2Raw2352(
     platform=PLATFORM,
     media_types=(OpticalMedia.CD,),
     ra_hash=RAPlayStation2Hash,
-    lr_crc=LibRetroSerial,
+    lr_crc=LibRetroBareImage,
 ):
     '''A descriptorless PlayStation 2 CD image with 2352-byte sectors.'''
     __slots__ = ()
@@ -919,7 +920,7 @@ class PlayStation2Raw2448(
     platform=PLATFORM,
     media_types=(OpticalMedia.CD,),
     ra_hash=RAPlayStation2Hash,
-    lr_crc=LibRetroSerial,
+    lr_crc=LibRetroBareImage,
 ):
     '''A descriptorless PlayStation 2 CD image with 2448-byte sectors.'''
     __slots__ = ()

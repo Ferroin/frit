@@ -28,6 +28,7 @@ lazy from itertools import takewhile
 lazy from pathlib import Path
 
 from ._pbp import LibRetroPBP
+from .._helpers.retroarch import LibRetroBareImage
 from .._helpers.sound import PSFHeader, SoundRip
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMConverter, ROMFile, ROMFSDir, ROMFSFile
@@ -1188,7 +1189,7 @@ class PlayStationRaw(
     platform=PLATFORM,
     media_types=(OpticalMedia.CD,),
     ra_hash=RAPlayStationHash,
-    lr_crc=LibRetroSerial,
+    lr_crc=LibRetroBareImage,
 ):
     '''A descriptorless 2352-byte raw Mode 1 or Mode 2 disc image.'''
     __slots__ = ()
