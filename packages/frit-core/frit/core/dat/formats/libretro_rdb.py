@@ -147,12 +147,12 @@ class LibretroRDB(
         file.seek(offset)
         try:
             metadata = _unpacker(file).unpack()
-        except (MSGPACK.UnpackException, ValueError) as exc:
+        except (MSGPACK.UnpackException, TypeError, ValueError) as exc:
             raise InvalidFormat(f'Invalid RDB metadata: {exc}') from exc
 
         count = metadata.get('count') if isinstance(metadata, dict) else None
 
-        return DatabaseMetadata(extra=frozendict({'count': count}) if isinstance(count, int) else frozendict())
+        return DatabaseMetadata(extra=frozendict({'count': count}) if isinstance(count, int) and not isinstance(count, bool) else frozendict())
 
     def _load_entries(self: Self, file: ROBinary) -> tuple[DatabaseEntry, ...]:
         file.seek(_HEADER_SIZE)
@@ -164,7 +164,7 @@ class LibretroRDB(
                     return tuple(entries)
 
                 entries.append(_entry(record))
-        except (MSGPACK.UnpackException, ValueError) as exc:
+        except (MSGPACK.UnpackException, TypeError, ValueError) as exc:
             raise InvalidFormat(f'Invalid RDB record: {exc}') from exc
 
         raise InvalidFormat('RDB records are not terminated')

@@ -97,8 +97,14 @@ def read_dsk(source: ROBinary) -> DSKImage:
     tracks, sides = header[0x30], header[0x31]
     if not tracks or sides not in (1, 2):
         raise ValueError('Invalid DSK geometry')
-    sizes = [header[0x34 + i] * _BLOCK for i in range(tracks * sides)] if extended else \
-        [int.from_bytes(header[0x32:0x34], 'little')] * (tracks * sides)
+    track_count = tracks * sides
+    if extended:
+        table_end = 0x34 + track_count
+        if table_end > _BLOCK:
+            raise ValueError('Extended DSK track-size table exceeds the header')
+        sizes = [blocks * _BLOCK for blocks in header[0x34:table_end]]
+    else:
+        sizes = [int.from_bytes(header[0x32:0x34], 'little')] * track_count
     track_map: dict[tuple[int, int], tuple[DSKSector, ...]] = {}
     offset = _BLOCK
     for index, track_size in enumerate(sizes):

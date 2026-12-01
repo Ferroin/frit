@@ -157,9 +157,10 @@ class BPSPatch(
         self._actions: list[BPSAction] = []
         limits = self._limits
         data = read_at(self.storage, 0, self._patch_size)
+        body = data[:-BEATS_TRAILER_SIZE]
 
         try:
-            header = BEATS_HEADER.unpack(data)
+            header = BEATS_HEADER.unpack(body)
         except ValueError as error:
             raise InvalidPatch('Invalid BPS header') from error
 
@@ -176,8 +177,6 @@ class BPSPatch(
         self._patch_checksum = cast(int, trailer['patch_checksum'])
         offset = header.size
         output = 0
-
-        body = data[:-BEATS_TRAILER_SIZE]
 
         while offset < len(body):
             check_limit(len(self._actions) + 1, limits.max_records, 'BPS action count')

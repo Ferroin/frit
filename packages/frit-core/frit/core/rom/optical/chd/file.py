@@ -397,6 +397,8 @@ class CHDHeaderV5(CHDHeader):
                     entry_offset = last_parent
                 case _:
                     raise ValueError(f'Invalid CHD map entry type: {code}')
+            if entry_length >= 1 << 24 or entry_offset >= 1 << 48:
+                raise ValueError('CHD map entry length or offset exceeds its field width')
             # The map checksum covers MAME's 12-byte in-memory map entries.
             stored = {HunkStorage.SELF: _V5Code.SELF, HunkStorage.PARENT: _V5Code.PARENT}.get(storage, code)
             raw += bytes((stored,)) + entry_length.to_bytes(3, 'big') + entry_offset.to_bytes(6, 'big') + crc.to_bytes(2, 'big')

@@ -12,10 +12,11 @@
 
 import builtins
 import importlib
+import operator
 import os
 
 from cpython.bytes cimport PyBytes_AsString, PyBytes_FromStringAndSize
-from libc.stdint cimport UINT32_MAX, int64_t, uint8_t, uint32_t, uint64_t
+from libc.stdint cimport UINT32_MAX, UINT64_MAX, int64_t, uint8_t, uint32_t, uint64_t
 from libc.stdlib cimport calloc, free
 from libc.string cimport memcpy
 
@@ -293,6 +294,21 @@ def members(source, /, *, password=None, archive_type='7z', volume_name='', open
     return builtins.tuple(streams.members)
 
 
+cdef object _member_index(object index):
+    index = operator.index(index)
+    # UINT32_MAX is the bridge's archive-stream sentinel.
+    if index < 0 or index >= UINT32_MAX:
+        raise IndexError(f'7-Zip member index out of range: {index}')
+    return index
+
+
+cdef object _unsigned_field(object value, object maximum, str field):
+    value = operator.index(value)
+    if value < 0 or value > maximum:
+        raise ValueError(f'7-Zip {field} out of range: {value}')
+    return value
+
+
 def extract(source, targets, /, *, password=None, archive_type='7z', volume_name='', open_volume=None):
     '''Extract selected indices to writable streams and verify each decoded member.
 
@@ -302,8 +318,9 @@ def extract(source, targets, /, *, password=None, archive_type='7z', volume_name
     cdef uint8_t format_id = _format_id(archive_type)
     cdef bytes secret = None if password is None else _encode(password)
     cdef const char *password_ptr = _optional_string(secret)
-    cdef _Streams streams = _Streams(source, outputs=builtins.dict(targets))
-    cdef uint32_t count = len(streams.outputs)
+    cdef dict outputs = {_member_index(index): target for index, target in builtins.dict(targets).items()}
+    cdef _Streams streams = _Streams(source, outputs=outputs)
+    cdef uint32_t count = _unsigned_field(len(outputs), UINT32_MAX, 'extraction count')
     cdef uint32_t *indices
     cdef uint32_t position = 0
     cdef int result
@@ -339,8 +356,8 @@ def write(target, entries, /, *, properties=None, password=None, sfx_stub=b''):
     cdef list names = []
     cdef list inputs = []
     cdef list settings
-    cdef uint32_t count = len(entries_list)
-    cdef uint32_t property_count = 0 if properties is None else len(properties)
+    cdef uint32_t count = _unsigned_field(len(entries_list), UINT32_MAX, 'member count')
+    cdef uint32_t property_count = 0 if properties is None else _unsigned_field(len(properties), UINT32_MAX, 'property count')
     cdef frit_native_seven_zip_member *info = NULL
     cdef frit_native_seven_zip_property *options = NULL
     cdef uint32_t index
@@ -368,18 +385,18 @@ def write(target, entries, /, *, properties=None, password=None, sfx_stub=b''):
                 raise ValueError('A file must have a data stream')
             names.append(name)
             info[index].name = PyBytes_AsString(name)
-            info[index].size = member.size
+            info[index].size = _unsigned_field(member.size, UINT64_MAX, 'member size')
             inputs.append(None if entry.source is None else _WriteSource(entry.source, member.name, info[index].size))
             if member.directory:
                 info[index].flags |= FRIT_NATIVE_SEVEN_ZIP_DIRECTORY
             if member.anti:
                 info[index].flags |= FRIT_NATIVE_SEVEN_ZIP_ANTI
             if member.attributes is not None:
-                info[index].attributes = member.attributes
+                info[index].attributes = _unsigned_field(member.attributes, UINT32_MAX, 'member attributes')
                 info[index].flags |= FRIT_NATIVE_SEVEN_ZIP_ATTRIBUTES
             for time_index, value in builtins.enumerate((member.ctime, member.atime, member.mtime)):
                 if value is not None:
-                    info[index].times[time_index] = value
+                    info[index].times[time_index] = _unsigned_field(value, UINT64_MAX, 'member timestamp')
                     info[index].flags |= FRIT_NATIVE_SEVEN_ZIP_CTIME << time_index
 
         if property_count:
@@ -398,7 +415,7 @@ def write(target, entries, /, *, properties=None, password=None, sfx_stub=b''):
                     options[index].number = value
                 elif builtins.isinstance(value, builtins.int):
                     options[index].kind = FRIT_NATIVE_SEVEN_ZIP_PROPERTY_NUMBER
-                    options[index].number = value
+                    options[index].number = _unsigned_field(value, UINT32_MAX, 'property value')
                 elif value is not None:
                     raise TypeError('Invalid 7-Zip property value')
 

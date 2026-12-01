@@ -254,6 +254,8 @@ def _read_png_cart(file: ROBinary) -> bytes | None:
         length = int.from_bytes(data[pos:pos + 4], 'big')
         chunk_type = data[pos + 4:pos + 8]
         chunk_end = pos + 8 + length
+        if chunk_end + 4 > len(data):
+            return None
 
         if chunk_type == b'IEND':
             break
@@ -265,6 +267,8 @@ def _read_png_cart(file: ROBinary) -> bytes | None:
             compressed += data[pos + 8:chunk_end]
 
         pos = chunk_end + 4
+    else:
+        return None
 
     expected = _PNG_HEIGHT * (_PNG_STRIDE + 1)
 

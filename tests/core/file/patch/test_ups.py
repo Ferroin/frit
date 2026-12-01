@@ -176,6 +176,18 @@ def _ups_patch(source: bytes, target: bytes, body: bytes, target_checksum: int |
     return data + zlib.crc32(data).to_bytes(4, 'little')
 
 
+def test_header_stops_at_checksum_trailer(tmp_path: Path) -> None:
+    '''A UPS size integer MUST terminate within the body.'''
+    path = tmp_path / 'header.ups'
+    data = b'UPS1\x80\x00\x80' + bytes(7)
+    path.write_bytes(data + zlib.crc32(data).to_bytes(4, 'little'))
+    with pytest.raises(InvalidPatch, match='Invalid UPS header'):
+        UPSPatch(path)
+
+    path.write_bytes(_ups_patch(b'', b'', b''))
+    with UPSPatch(path) as patch:
+        assert not patch.records
+
 def test_apply_discards_records_past_target(tmp_path: Path) -> None:
     '''Record bytes beyond the target size MUST NOT be written to the output.'''
     path = tmp_path / 'shrink.ups'

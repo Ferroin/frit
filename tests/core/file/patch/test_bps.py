@@ -297,6 +297,18 @@ def synthetic_patch(source: bytes, target: bytes, actions: bytes, metadata: byte
     return data + zlib.crc32(data).to_bytes(4, 'little')
 
 
+def test_metadata_stops_at_checksum_trailer(tmp_path: Path) -> None:
+    '''BPS metadata MUST fit within the body.'''
+    path = tmp_path / 'metadata.bps'
+    data = b'BPS1\x80\x80\x82x' + bytes(8)
+    path.write_bytes(data + zlib.crc32(data).to_bytes(4, 'little'))
+    with pytest.raises(InvalidPatch, match='Invalid BPS header'):
+        BPSPatch(path)
+
+    path.write_bytes(synthetic_patch(b'', b'', b'', metadata=b'x'))
+    with BPSPatch(path) as patch:
+        assert patch.metadata == b'x'
+
 def test_parse_actions_and_info(tmp_path: Path) -> None:
     '''Decode all four specified wire actions, metadata, and exposed information.'''
     source, target = b'abcdef', b'abXYefXY'

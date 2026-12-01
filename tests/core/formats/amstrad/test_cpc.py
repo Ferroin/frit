@@ -121,6 +121,16 @@ def _read(fs: object, name: str) -> CPMFile:
     return node
 
 
+def test_extended_track_size_table_bounds(tmp_path: Path) -> None:
+    '''The extended table MUST fit in the disk information block.'''
+    image = bytearray(dsk([None] * (0x100 - 0x34), sides=2, extended=True))
+    assert not read_dsk(BytesIO(image)).track_map
+    image[0x30] += 1
+    with pytest.raises(ValueError, match='track-size table exceeds the header'):
+        read_dsk(BytesIO(image))
+    rom = CPCExtendedDSK(_write(tmp_path, bytes(image)))
+    assert (rom.dsk, rom.filesystem) == (None, None)
+
 @pytest.mark.parametrize('cls, extended', ((CPCDSK, False), (CPCExtendedDSK, True)))
 def test_data_format(cls: type[CPCDSK], extended: bool, tmp_path: Path) -> None:
     '''Data format disks MUST expose their files, joining extents in order and truncating to the record count.'''

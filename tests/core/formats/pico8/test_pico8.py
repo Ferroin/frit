@@ -347,6 +347,17 @@ def test_png_truncated(tmp_path: Path) -> None:
     assert PICO8PNG.file_match(path) == FormatMatch.BAD_STRUCTURE
 
 
+@pytest.mark.parametrize('tail', (
+    b'\x00\x00\x00\x10tEXtshort',
+    _png_chunk(b'tEXt', b'example')[:-2],
+    _png_chunk(b'IEND', b'')[:-1],
+))
+def test_png_truncated_chunk_after_image(tail: bytes, tmp_path: Path) -> None:
+    '''A complete image stream MUST still have complete chunks through IEND.'''
+    path = tmp_path / 'game.p8.png'
+    path.write_bytes(_build_png()[:-12] + tail)
+    assert PICO8PNG.file_match(path) == FormatMatch.BAD_STRUCTURE
+
 def test_png_excess_image_data() -> None:
     '''Image data beyond the size of the picture MUST be ignored.'''
     data = _build_png(_build_cart(version=8), excess=bytes(0x1000))

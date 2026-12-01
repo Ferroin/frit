@@ -114,6 +114,31 @@ def test_selected_member_crc_and_callback_error() -> None:
         _ENGINE.extract(archive, {0: target})
 
 
+@pytest.mark.parametrize(('index', 'error'), (
+    (-1, IndexError), ((1 << 32) - 1, IndexError), (1 << 32, IndexError), ('0', TypeError),
+))
+def test_extract_invalid_member_index(index: int | str, error: type[Exception]) -> None:
+    target = BytesIO(b'unchanged')
+    with pytest.raises(error):
+        _ENGINE.extract(BytesIO(), {index: target})
+    assert target.getvalue() == b'unchanged'
+
+
+@pytest.mark.parametrize(('field', 'value', 'message'), (
+    ('size', -1, 'member size'), ('size', 1 << 64, 'member size'),
+    ('attributes', -1, 'member attributes'), ('attributes', 1 << 32, 'member attributes'),
+    ('ctime', -1, 'member timestamp'), ('mtime', 1 << 64, 'member timestamp'),
+    ('property', -1, 'property value'), ('property', 1 << 32, 'property value'),
+))
+def test_write_out_of_range_integer(field: str, value: int, message: str) -> None:
+    options = {} if field == 'property' else {field: value}
+    props = {'x': value} if field == 'property' else None
+    member = _ENGINE.Member(name='file', **options)
+    target = BytesIO(b'unchanged')
+    with pytest.raises(ValueError, match=message):
+        _ENGINE.write(target, [_ENGINE.WriteMember(member=member, source=BytesIO())], properties=props)
+    assert target.getvalue() == b'unchanged'
+
 def test_concurrent_encrypted_round_trips() -> None:
     with ThreadPoolExecutor(max_workers=4) as executor:
         for future in [executor.submit(test_encrypted_solid_archive) for _ in range(4)]:

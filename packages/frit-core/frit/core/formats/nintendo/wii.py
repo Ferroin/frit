@@ -390,19 +390,23 @@ class RAWiiHash(
             self.__value = None
             return
 
-        _, _, app_size, app_trailer = _APPLOADER_HEADER.unpack(_read_at(part, _APPLOADER_OFFSET, _APPLOADER_HEADER_SIZE))
-        hdr_size = min(_RA_MAX_HEADER_SIZE, _APPLOADER_OFFSET + _APPLOADER_HEADER_SIZE + app_size + app_trailer)
+        try:
+            _, _, app_size, app_trailer = _APPLOADER_HEADER.unpack(_read_at(part, _APPLOADER_OFFSET, _APPLOADER_HEADER_SIZE))
+            hdr_size = min(_RA_MAX_HEADER_SIZE, _APPLOADER_OFFSET + _APPLOADER_HEADER_SIZE + app_size + app_trailer)
 
-        digest = hashlib.md5(usedforsecurity=False)
-        digest.update(_read_at(part, 0, hdr_size))
+            digest = hashlib.md5(usedforsecurity=False)
+            digest.update(_read_at(part, 0, hdr_size))
 
-        dol_off4 = int.from_bytes(_read_at(part, 0x420, 4), 'big')
-        dol_off = dol_off4 << 2
-        dol_hdr = _read_at(part, dol_off, _DOL_HEADER_SIZE)
+            dol_off4 = int.from_bytes(_read_at(part, 0x420, 4), 'big')
+            dol_off = dol_off4 << 2
+            dol_hdr = _read_at(part, dol_off, _DOL_HEADER_SIZE)
 
-        for seg_off, seg_size in parse_dol_header(dol_hdr):
-            if seg_size > 0:
-                digest.update(_read_at(part, seg_off, seg_size))
+            for seg_off, seg_size in parse_dol_header(dol_hdr):
+                if seg_size > 0:
+                    digest.update(_read_at(part, seg_off, seg_size))
+        except ValueError:
+            self.__value = 'Not Supported'
+            return
 
         self.__value = digest.hexdigest()
 

@@ -11,6 +11,8 @@ lazy import compression.zstd
 lazy import hashlib
 lazy import struct
 
+lazy from io import BytesIO
+
 import pytest
 
 lazy from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
@@ -573,6 +575,24 @@ def test_wii_iso_without_encryption(hashed: bool, tmp_path: Path) -> None:
     _check_boot_file(rom)
     assert rom.hashes['retroachievements_hash'] == _expected_wii_ra_hash(sec0, sec1)
 
+
+@pytest.mark.parametrize('partition_size', (0x2441, 0x3001, 0x3401))
+def test_ra_hash_truncated_partition(
+    partition_size: int, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''A truncated partition MUST clear any earlier digest and report an unavailable hash.'''
+    image, sec0, sec1 = _plain_wii_iso(hashed=False)
+    path = tmp_path / 'game.iso'
+    path.write_bytes(image)
+    rom = WiiISO(path)
+    hasher = RAWiiHash()
+    hasher.update(rom)
+    assert hasher.value == _expected_wii_ra_hash(sec0, sec1)
+
+    part = BytesIO((sec0 + sec1)[:partition_size])
+    monkeypatch.setattr(WiiDisc, '_data_partition', property(lambda self: part))
+    hasher.update(rom)
+    assert hasher.value == 'Not Supported'
 
 def _wii_gcz(iso: bytes) -> bytes:
     return build_gcz([iso[i:i + 0x8000] for i in range(0, len(iso), 0x8000)], len(iso), 0x8000)

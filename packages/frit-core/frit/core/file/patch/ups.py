@@ -160,8 +160,12 @@ class UPSPatch(
     def _parse(self: Self) -> None:
         self._records: list[UPSRecord] = []
         data = read_at(self.storage, 0, self._patch_size)
+        body = data[:-UPS_TRAILER_SIZE]
 
-        header = UPS_HEADER.unpack(data)
+        try:
+            header = UPS_HEADER.unpack(body)
+        except ValueError as error:
+            raise InvalidPatch('Invalid UPS header') from error
         trailer = UPS_TRAILER.unpack(data[-UPS_TRAILER_SIZE:])
 
         self._source_checksum = cast(int, trailer['source_checksum'])
@@ -171,7 +175,6 @@ class UPSPatch(
         self._source_size = cast(int, header['source_size'])
         self._size = cast(int, header['target_size'])
         check_limit(self._size, self._limits.max_output_size, 'UPS output')
-        body = data[:-UPS_TRAILER_SIZE]
         offset = header.size
         patch_offset = 0
 

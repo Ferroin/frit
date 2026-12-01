@@ -110,6 +110,7 @@ def test_without_metadata(tmp_path: Path) -> None:
 
     assert database.metadata.extra == {}
     assert len(database) == 1
+    assert LibretroRDB(_write(tmp_path / 'boolean.rdb', _rdb(metadata={'count': True}))).metadata.extra == {}
     assert LibretroRDB(_write(tmp_path / 'other.rdb', _rdb(metadata=['not', 'a', 'map']))).metadata.extra == {}
 
 
@@ -118,6 +119,7 @@ def test_without_metadata(tmp_path: Path) -> None:
     _rdb(['not', 'a', 'map']),
     _rdb({1: 'integer key'}),
     _rdb(raw_records=b'\xc1'),
+    _rdb(raw_records=b'\x81\x90\xc0'),
 ))
 def test_invalid_records(data: bytes, tmp_path: Path) -> None:
     '''Malformed records MUST be rejected when the entries are read.'''
@@ -127,9 +129,10 @@ def test_invalid_records(data: bytes, tmp_path: Path) -> None:
         len(database)
 
 
-def test_invalid_metadata(tmp_path: Path) -> None:
+@pytest.mark.parametrize('metadata', (b'\xc1', b'\x81\x90\xc0'))
+def test_invalid_metadata(metadata: bytes, tmp_path: Path) -> None:
     '''Malformed metadata MUST be rejected when the file is loaded.'''
-    data = libretro_rdb.MAGIC + (0x11).to_bytes(8, 'big') + MSGPACK.packb(None) + b'\xc1'
+    data = libretro_rdb.MAGIC + (0x11).to_bytes(8, 'big') + MSGPACK.packb(None) + metadata
 
     with pytest.raises(InvalidFormat):
         LibretroRDB(_write(tmp_path / 'test.rdb', data))

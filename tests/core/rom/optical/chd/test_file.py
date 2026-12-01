@@ -272,6 +272,25 @@ def test_v5_map_errors(hunks: list[V5Hunk], symbols: list[int], kwargs: dict[str
         v5(hunks, symbols, map_crc=kwargs.get('map_crc'), unit_bytes=kwargs.get('unit_bytes', 0x80))
 
 
+@pytest.mark.parametrize('overflow', ('length', 'offset'))
+def test_v5_map_field_bounds(overflow: str) -> None:
+    '''Both decoders MUST report unrepresentable map entries as ValueError.'''
+    if overflow == 'length':
+        data = build_v5(
+            hunk_bytes=1 << 24, unit_bytes=HUNK, codecs=(b'zlib',),
+            symbols=[4], hunks=[V5Hunk(code=4)],
+        )
+    else:
+        image = bytearray(build_v5(
+            hunk_bytes=HUNK, unit_bytes=HUNK, codecs=(b'zlib',),
+            symbols=[0, 0], hunks=[zhunk(A), zhunk(B)],
+        ))
+        map_offset = int.from_bytes(image[40:48], 'big')
+        image[map_offset + 4:map_offset + 10] = ((1 << 48) - 1).to_bytes(6, 'big')
+        data = bytes(image)
+    with pytest.raises(ValueError, match='CHD map entry length or offset'):
+        CHDFile(BytesIO(data))
+
 def test_v5_hunk_crc() -> None:
     chd = v5([V5Hunk(code=0, data=deflate(A), plain=A, crc=crc_hqx(A, 0xffff) ^ 1)], [0])
     with pytest.raises(ValueError, match='checksum'):
