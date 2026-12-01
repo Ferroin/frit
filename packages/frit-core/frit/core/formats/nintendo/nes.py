@@ -60,7 +60,7 @@ from ...types.format import PRIORITY_DEFAULT, PRIORITY_HEURISTIC, PRIORITY_STEP
 lazy from .._helpers.sound import sound_text
 lazy from ...rom.header.exceptions import BadHeader
 lazy from ...types.format import FormatMatch
-lazy from ...util import copy_file_data, file_size
+lazy from ...util import copy_file_data, file_size, new_output
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -1923,7 +1923,7 @@ def _extract_unif_payload(source: ROM) -> tuple[UNIFFileInfo, bytes, bytes]:
 def _convert_unif_to_raw(source: ROM, target: Path) -> None:
     '''Convert UNIF ROM to headerless NESRaw format.'''
     _, prg, chr_rom = _extract_unif_payload(source)
-    with target.open('xb') as f:
+    with new_output(target) as f:
         f.write(prg)
         f.write(chr_rom)
 
@@ -1962,7 +1962,7 @@ def _convert_unif_to_ines(source: ROM, target: Path) -> None:
     header[6] = flags6
     header[7] = flags7
 
-    with target.open('xb') as f:
+    with new_output(target) as f:
         f.write(header)
         f.write(prg)
         f.write(chr_rom)
@@ -2016,7 +2016,7 @@ def _convert_tnes_to_ines(source: ROM, target: Path) -> None:
     ines_hdr[6] = flags6
     ines_hdr[7] = flags7
 
-    with target.open('xb') as f:
+    with new_output(target) as f:
         f.write(ines_hdr)
         copy_file_data(source['data'], f, target_offset=16)
 
@@ -2066,7 +2066,7 @@ def _convert_tnes_to_nes2(source: ROM, target: Path) -> None:
     nes2_hdr[10] = prg_nvram | prg_ram
     nes2_hdr[11] = chr_ram
 
-    with target.open('xb') as f:
+    with new_output(target) as f:
         f.write(nes2_hdr)
         copy_file_data(source['data'], f, target_offset=16)
 
@@ -2130,7 +2130,7 @@ def _convert_unif_to_nes2(source: ROM, target: Path) -> None:
     header[12] = timing
     header[15] = expansion
 
-    with target.open('xb') as f:
+    with new_output(target) as f:
         f.write(header)
         f.write(prg)
         f.write(chr_rom)

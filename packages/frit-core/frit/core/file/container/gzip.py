@@ -13,7 +13,7 @@ from ..node import WritableCompressedFile, get_node
 from ...types.format import PRIORITY_DIRECTORY
 lazy from ..sequential import SpooledSequentialFile
 lazy from ...rom.hash import ContainerHash
-lazy from ...util import read_exact
+lazy from ...util import new_output, read_exact
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -89,7 +89,7 @@ class GZip(
 
     @classmethod
     def _create_from_stream(cls: type[GZip], source: ROBinary, target: Path, name: str = '') -> GZip:
-        with target.open('xb') as tgt:
+        with new_output(target) as tgt:
             with gzip.GzipFile(filename=name, mode='wb', fileobj=tgt) as gz:
                 copyfileobj(source, gz)
 

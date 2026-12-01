@@ -36,7 +36,7 @@ from ...rom.header.data import HeaderDataMeta, parse_ascii, validate_via_header_
 from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...rom.magnetic import MagneticMedia, MagneticROM, _MagneticROMMeta
 lazy from ...file.tempfile import SpooledCompressedTempFile
-lazy from ...util import copy_file_data
+lazy from ...util import copy_file_data, new_output
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -428,7 +428,7 @@ def _convert_disk(rom: ROM, target: Path, *, to_qd: bool = False, fwnes: bool = 
             raise ValueError('A fwNES header can represent at most 255 sides')
         prefix = b'FDS\x1a' + count.to_bytes(1) + bytes(11) if fwnes else b''
         if disk._CRC == to_qd:
-            with target.open('xb') as output:
+            with new_output(target) as output:
                 output.write(prefix)
                 copy_file_data(source, output, source_offset=disk._START, target_offset=len(prefix))
             return
@@ -441,7 +441,7 @@ def _convert_disk(rom: ROM, target: Path, *, to_qd: bool = False, fwnes: bool = 
             converted.write(prefix)
             for side in filesystem.sides:
                 converted.write(_convert_side(source.read(disk._SIDE), side, to_qd=to_qd))
-            with target.open('xb') as output:
+            with new_output(target) as output:
                 copy_file_data(converted, output)
     finally:
         source.seek(position)

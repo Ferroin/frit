@@ -19,11 +19,14 @@ lazy import sys
 lazy import warnings
 lazy import weakref
 
+lazy from uuid import uuid4
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator
     from contextlib import AbstractContextManager
     from pathlib import Path
     from types import EllipsisType
+    from typing import BinaryIO
 
     from .types.file import ROBinary, WRBinary, WRBinaryFile
 
@@ -442,6 +445,40 @@ def track_path_dependencies() -> Iterator[set[PathDependency]]:
             enclosing.update(dependencies)
 
 
+def publish_new_output(temporary: str | Path, target: Path) -> None:
+    '''Publish a closed temporary output without replacing an existing destination.'''
+    try:
+        os.link(temporary, target)
+        return
+    except FileExistsError:
+        raise
+    except OSError:
+        # A filesystem without hard links needs an exclusive reservation.
+        os.close(os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666))
+
+    try:
+        os.replace(temporary, target)
+    except OSError:
+        target.unlink(missing_ok=True)
+        raise
+
+
+@contextmanager
+def new_output(target: Path) -> Iterator[BinaryIO]:
+    '''Write a new output beside its destination and publish it after successful close.'''
+    if os.path.lexists(target):
+        raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), target)
+
+    temporary = target.with_name(f'.frit-{uuid4().hex}')
+    stream = temporary.open('x+b')
+    try:
+        with stream:
+            yield stream
+        publish_new_output(temporary, target)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
 def record_path_dependency(path: Path, fingerprint: PathFingerprint | EllipsisType = ...) -> None:
     '''Record that the code running depends on the on-disk state of a path, for track_path_dependencies().
 
@@ -472,7 +509,9 @@ __all__: Final = (
     'is_n_adic',
     'is_power_of_two',
     'path_dependencies_unchanged',
+    'new_output',
     'path_fingerprint',
+    'publish_new_output',
     'PathDependency',
     'PathFingerprint',
     'read_exact',

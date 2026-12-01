@@ -11,7 +11,7 @@ lazy from compression import zstd
 from ..node import WritableCompressedFile, get_node
 from ...types.format import PRIORITY_DIRECTORY
 lazy from ..sequential import SpooledSequentialFile
-lazy from ...util import file_size, write_all
+lazy from ...util import file_size, new_output, write_all
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -95,7 +95,7 @@ class Zstd(
         compressor.set_pledged_input_size(size)
         written = 0
 
-        with target.open('xb') as tgt:
+        with new_output(target) as tgt:
             while chunk := source.read(_CHUNK_SIZE):
                 written += len(chunk)
 

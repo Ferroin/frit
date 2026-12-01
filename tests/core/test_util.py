@@ -610,3 +610,20 @@ def test_raise_open_file_limit_process() -> None:
         'assert after == before[1] or after >= before[0]\n'
     )
     subprocess.run([sys.executable, '-c', script], check=True)
+
+
+def test_new_output_cleanup_and_exclusive_publish(tmp_path: Path) -> None:
+    from frit.core.util import new_output
+
+    path = tmp_path / 'output'
+    with pytest.raises(OSError, match='write failed'), new_output(path) as output:
+        output.write(b'partial')
+        assert not path.exists()
+        raise OSError('write failed')
+    assert not list(tmp_path.iterdir())
+
+    with new_output(path) as output:
+        output.write(b'complete')
+    with pytest.raises(FileExistsError), new_output(path):
+        pytest.fail('a pre-existing file must not be replaced')
+    assert path.read_bytes() == b'complete'

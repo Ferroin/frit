@@ -8,7 +8,7 @@ lazy import bz2
 
 from ..node import WritableCompressedFile, get_node
 from ...types.format import PRIORITY_DIRECTORY
-lazy from ...util import copy_file_data
+lazy from ...util import copy_file_data, new_output
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -55,7 +55,7 @@ class Bzip2(
 
     @classmethod
     def _create_from_stream(cls: type[Bzip2], source: ROBinary, target: Path, name: str = '') -> Bzip2:
-        with bz2.BZ2File(target, mode='xb') as tgt:
+        with new_output(target) as output, bz2.BZ2File(output, mode='wb') as tgt:
             copy_file_data(source, tgt)
 
         return get_node(target, cls)

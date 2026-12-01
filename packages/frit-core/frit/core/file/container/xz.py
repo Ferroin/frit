@@ -11,7 +11,7 @@ lazy import zlib
 from ..node import WritableCompressedFile, get_node
 from ...types.format import PRIORITY_DIRECTORY
 lazy from ..sequential import SpooledSequentialFile
-lazy from ...util import copy_file_data
+lazy from ...util import copy_file_data, new_output
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -83,7 +83,7 @@ class XZ(
 
     @classmethod
     def _create_from_stream(cls: type[XZ], source: ROBinary, target: Path, name: str = '') -> XZ:
-        with lzma.open(target, 'xb', format=lzma.FORMAT_XZ, preset=9 | lzma.PRESET_EXTREME) as tgt:
+        with new_output(target) as output, lzma.open(output, 'wb', format=lzma.FORMAT_XZ, preset=9 | lzma.PRESET_EXTREME) as tgt:
             copy_file_data(source, tgt)
 
         return get_node(target, cls)

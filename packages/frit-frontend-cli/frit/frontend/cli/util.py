@@ -32,6 +32,7 @@ lazy from rich.tree import Tree
 
 lazy from frit.config import Config
 lazy from frit.core.file.patch import observe_patching
+lazy from frit.core.util import publish_new_output as publish_core_output
 lazy from frit.frontend._common.workers import ForwardHandler, initialize_worker
 lazy from frit.frontend.cli._progress import GroupedProgress, ReportingProgress
 lazy from frit.frontend.cli._status import get_status
@@ -83,26 +84,10 @@ def new_output(path: Path) -> Generator[IO[bytes], None, None]:
 def publish_new_output(temporary: str, path: Path) -> None:
     '''Publish a completed temporary file on the same filesystem without replacing an existing file.'''
     try:
-        os.link(temporary, path)
-    except FileExistsError as error:
-        raise click.ClickException(f'Output already exists: {path}') from error
-    except OSError:
-        _publish_without_link(temporary, path)
-
-
-def _publish_without_link(temporary: str, path: Path) -> None:
-    '''Publish a temporary file by reserving the destination and then replacing the reservation.'''
-    try:
-        os.close(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666))
+        publish_core_output(temporary, path)
     except FileExistsError as error:
         raise click.ClickException(f'Output already exists: {path}') from error
     except OSError as error:
-        raise click.ClickException(f'Unable to create output {path}: {error.strerror}') from error
-
-    try:
-        os.replace(temporary, path)
-    except OSError as error:
-        os.unlink(path)
         raise click.ClickException(f'Unable to create output {path}: {error.strerror}') from error
 
 
