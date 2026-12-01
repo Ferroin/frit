@@ -14,7 +14,7 @@ lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.optical.base import OpticalMedia
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.disc_descriptors import write_iso_toc
-lazy from tests.upstream_ids import check_ids
+lazy from tests.upstream_ids import check_ids, check_libretro_id, retroarch_serial
 
 lazy from ._builder import build_cd_chd, build_dvd_chd, build_iso9660, build_sfo, write_cue
 
@@ -72,6 +72,32 @@ def test_umd_video_formats(tmp_path: Path, kind: str, fmt: type[UMDVideoCUE | UM
     assert rom.info['region'] == 2
     assert rom['fs0'] is rom['track01']
     assert FORMAT_REGISTRY.detect_format(path) == [(fmt, FormatMatch.FULL_MATCH)]
+
+
+@pytest.mark.parametrize('kind,fmt', (
+    ('cue', UMDVideoCUE),
+    ('chd', UMDVideoCHD),
+    ('chd-cd', UMDVideoCHDCD),
+    ('iso', UMDVideoISO),
+))
+def test_umd_video_libretro_serial(tmp_path: Path, kind: str, fmt: type[UMDVideoCUE | UMDVideoCHD | UMDVideoCHDCD | UMDVideoISO]) -> None:
+    '''RetroArch reads the serial number of discs with the PSP system ID as it does for UMD game discs, not PARAM.SFO.'''
+    data = bytearray(build_iso9660({
+        'UMD_DATA.BIN': b'UCUS-98612|0001|G',
+        'UMD_VIDEO/PARAM.SFO': build_sfo([('CATEGORY', 0x0204, b'UV\0'), ('DISC_ID', 0x0204, b'ULUS90001\0')]),
+    }))
+    data[0x8008:0x8010] = b'PSP GAME'
+    # The data track is stored with 2048-byte sectors in each of these images.
+    serial = retroarch_serial(bytes(data), '')
+    assert serial == 'UCUS-98612'
+    check_libretro_id(fmt(_write_umd(tmp_path, kind, bytes(data))), f'{serial}|serial')
+
+
+def test_umd_video_iso_without_serial(tmp_path: Path) -> None:
+    '''RetroArch records no ID for ISO images it finds no serial number in.'''
+    data = _umd_iso()
+    assert retroarch_serial(data, 'umd.iso') is None
+    check_libretro_id(UMDVideoISO(_write_umd(tmp_path, 'iso', data)), None)
 
 
 def test_umd_video_without_region(tmp_path: Path) -> None:
