@@ -4,4 +4,4 @@
 [bandit]
 # Keep the default command consistent with tool.bandit in pyproject.toml.
 skips = B101
-exclude = ./tests,./.cache,./.venv,./native/vendor,./packages/frit-native-*/native/*,./packages/frit-native-*/vendor/*
+exclude = ./tests,./.cache,./.venv,./native/vendor,./packages/frit-native-7z/native,./packages/frit-native-7z/vendor,./packages/frit-native-lhasa/native,./packages/frit-native-lhasa/vendor,./packages/frit-native-zip/native,./packages/frit-native-zip/vendor
