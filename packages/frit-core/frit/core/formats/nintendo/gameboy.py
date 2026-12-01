@@ -8,7 +8,6 @@ import re
 
 from enum import Flag, FlagBoundary, StrEnum, auto
 from typing import TYPE_CHECKING
-lazy import struct
 
 from .._helpers.sound import SoundHeader, SoundRip, sound_text
 from .._platform import Platform
@@ -169,7 +168,7 @@ def _gb_parse_manufacturer_code(header: BaseHeader) -> str:
     if bool(cgb & 0x80) and all(tuple(map(lambda x: x in range(65, 91) or x in range(48, 58), mfg_code))):
         return mfg_code.decode('ascii')
 
-    return f'{struct.unpack(">I", mfg_code)[0]:04X}'
+    return mfg_code.hex().upper()
 
 
 def _gb_parse_cgb_flag(header: BaseHeader) -> CGB:
@@ -318,7 +317,7 @@ def _gb_validate_header_checksum(csum: int, header: BaseHeader, _file: ROBinary)
     if csum == actual:
         return (True, '')
 
-    return (False, f'Invalid header checksum (expected: {csum:#40x}, actual: {actual:#40x})')
+    return (False, f'Invalid header checksum (expected: {csum:#04x}, actual: {actual:#04x})')
 
 
 def gb_cart_checksum(rom: ROBinary) -> int:
@@ -357,7 +356,7 @@ def _gb_validate_cart_checksum(csum: int, _header: BaseHeader, file: ROBinary) -
     if csum == actual:
         return (True, '')
 
-    return (False, f'Invalid cartridge checksum (expected: {csum:#40x}, actual: {actual:#40x})')
+    return (False, f'Invalid cartridge checksum (expected: {csum:#06x}, actual: {actual:#06x})')
 
 
 class GBHeader(

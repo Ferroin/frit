@@ -155,7 +155,7 @@ def test_invalid_cgb_title(header_factory: HeaderFactory) -> None:
 @pytest.mark.parametrize('flag, manufacturer, expected', (
     (128, b'AB12', 'AB12'),
     (0, b'AB12', '41423132'),
-    (128, b'\x00\x00\x00\x01', '0001'),
+    (128, b'\x00\x00\x00\x01', '00000001'),
 ))
 def test_manufacturer_code(flag: int, manufacturer: bytes, expected: str, header_factory: HeaderFactory) -> None:
     '''Manufacturer strings MUST be recognized only for CGB-compatible headers.'''
@@ -233,7 +233,8 @@ def test_checksum_and_size_validation(valid: bool, header_factory: HeaderFactory
     raw = b'\0' * 0x50
     header = header_factory(frozendict(), raw=raw)
     assert gb.gb_header_checksum(raw) == 0xe7
-    assert gb._gb_validate_header_checksum(0xe7 if valid else 0, header, BytesIO())[0] is valid
+    expected_header = '' if valid else 'Invalid header checksum (expected: 0x00, actual: 0xe7)'
+    assert gb._gb_validate_header_checksum(0xe7 if valid else 0, header, BytesIO()) == (valid, expected_header)
     data = bytearray(0x200)
     data[0x14d] = 7
     data[0x14e:0x150] = b'\xff\xff'
@@ -241,7 +242,8 @@ def test_checksum_and_size_validation(valid: bool, header_factory: HeaderFactory
     stream.seek(0x3)
     assert gb.gb_cart_checksum(stream) == 7
     assert stream.tell() == 0x3
-    assert gb._gb_validate_cart_checksum(7 if valid else 0, header, stream)[0] is valid
+    expected_cart = '' if valid else 'Invalid cartridge checksum (expected: 0x0000, actual: 0x0007)'
+    assert gb._gb_validate_cart_checksum(7 if valid else 0, header, stream) == (valid, expected_cart)
     assert gb._gb_validate_rom_size(len(data) if valid else 1, header, stream)[0] is valid
 
 
