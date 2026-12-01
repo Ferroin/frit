@@ -8,7 +8,7 @@ import logging
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from ...plugin import FormatPlugin, PluginKind, active_plugin_config
+from ...plugin import FormatPlugin, FormatPluginConfig, PluginKind, active_plugin_config
 lazy from ...registry import FORMAT_REGISTRY
 
 if TYPE_CHECKING:
@@ -18,14 +18,15 @@ _LOGGER: Final = logging.getLogger(__name__)
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
-class DSPluginConfig:
-    '''Optional common key for installable DSi archives.'''
+class DSPluginConfig(FormatPluginConfig):
+    '''Priorities for DS and DSi formats and an optional common key for DSi archives.'''
 
     dsi_common_key: str | None = field(default=None, repr=False, doc=(
         'The common key for the DSi TAD being opened, as a hexadecimal string encoding 16 bytes.'
     ))
 
     def __post_init__(self: Self) -> None:
+        super(DSPluginConfig, self).__post_init__()
         value = self.dsi_common_key
         if value is None:
             return

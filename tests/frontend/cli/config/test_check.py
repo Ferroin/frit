@@ -112,6 +112,14 @@ def test_check_plugins_valid(tmp_path: Path) -> None:
     assert MODULE not in {x.module for x in PLUGIN_MANAGER.modules()}
 
 
+def test_check_ds_format_priorities(tmp_path: Path) -> None:
+    '''Config check MUST accept priority overrides for formats provided by the DS plugin.'''
+    config, result = _check(tmp_path, {'frit.core.formats': {'nintendo_ds': {'priorities': {'nintendo-dsi-tad': 7}}}})
+    assert result.exit_code == 0, result.output
+    assert result.stdout == f'{config} is valid\n'
+    assert result.stderr == ''
+
+
 @pytest.mark.parametrize(('plugins', 'messages'), (
     ({MODULE: {'conf': {'size': -1}}}, (f'plugins.{MODULE}.conf: size must not be negative',)),
     ({MODULE: {'plain': {'x': 1}}}, (f'plugins.{MODULE}.plain: the plugin does not accept any options',)),

@@ -13,8 +13,8 @@ lazy from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, mode
 
 from tests.upstream_ids import check_ids
 lazy from frit.core.formats.nintendo import NintendoDSiTAD, WiiWAD
-lazy from frit.core.formats.nintendo._ds_plugin import DSPluginConfig
-lazy from frit.core.registry import FORMAT_REGISTRY
+lazy from frit.core.formats.nintendo._ds_plugin import DSPlugin, DSPluginConfig, dsi_common_key
+lazy from frit.core.registry import FORMAT_REGISTRY, ROMAutodetectionRegistry
 lazy from frit.core.rom.base import ROMFSFile, ROMFSImage
 lazy from frit.core.rom.header.exceptions import BadHeader
 lazy from frit.core.types.format import FormatMatch
@@ -111,6 +111,22 @@ def test_tad_with_metadata_and_wrong_key(tmp_path: Path, monkeypatch: pytest.Mon
     path.write_bytes(_tad(b'build metadata'))
     with private_rom_plugin(monkeypatch, 'nintendo_ds', {'dsi_common_key': bytes(16).hex()}):
         assert 'fs0' not in NintendoDSiTAD(path)
+
+
+def test_ds_plugin_applies_priorities_and_normalizes_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The DS plugin MUST apply configured priorities alongside the DSi common key.'''
+    priorities = {'nintendo-dsi-tad': 7}
+    with private_rom_plugin(monkeypatch, 'nintendo_ds', {
+        'priorities': priorities, 'dsi_common_key': _COMMON_KEY.hex().upper(),
+    }) as manager:
+        plugin = manager.loaded_plugin('frit.core.formats', 'nintendo_ds')
+        assert isinstance(plugin, DSPlugin)
+        assert isinstance(plugin.config.priorities, frozendict)
+        assert plugin.config.priorities == priorities
+        assert dsi_common_key() == _COMMON_KEY
+        registry = DSPlugin.REGISTRY()
+        assert isinstance(registry, ROMAutodetectionRegistry)
+        assert registry.priority(NintendoDSiTAD) == 7
 
 
 @pytest.mark.parametrize('value', ('xyz', '0123'))
