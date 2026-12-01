@@ -14,7 +14,8 @@ import pytest
 
 from frit.core.formats.arcade.arcade import ArcadeROM
 from frit.core.registry import FORMAT_REGISTRY
-from frit.core.types.format import FormatMatch
+from frit.core.rom.base import ROMMedia
+from frit.core.types.format import FormatMatch, InvalidFormat
 from tests.helpers import requires_native
 lazy import frit.core.formats.arcade.arcade as arcade_module
 
@@ -304,3 +305,43 @@ def test_archive_part_size(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, reco
 def test_hash_value_before_update(name: str) -> None:
     '''A deferred hash MUST have an empty value before update() is called.'''
     assert getattr(arcade_module, name)().value == ''
+
+
+def _write_set(path: Path, prefix: str) -> None:
+    with zipfile.ZipFile(path, 'w') as archive:
+        archive.writestr('other.txt', b'other')
+        archive.writestr(prefix + 'sub/', b'')
+        for name in ('861m01.k18', '861m02.k16', '861d01.d9'):
+            archive.writestr(prefix + name, name.encode())
+
+
+def test_archive_member_directory(tmp_path: Path) -> None:
+    '''A set directory inside an archive MUST be read through the archive.'''
+    outer = tmp_path / 'collection.zip'
+    _write_set(outer, 'games/test/')
+    path = outer / 'games' / 'test'
+    assert FORMAT_REGISTRY.match(ArcadeROM, path) == FormatMatch.HEURISTIC_MATCH
+    rom = ArcadeROM(path)
+    assert rom.media == ROMMedia.DIGITAL_DIR
+    assert sorted(rom) == ['861d01.d9', '861m01.k18', '861m02.k16']
+    assert rom.directory_entries == ('sub/',)
+    assert rom['861m02.k16'].read() == b'861m02.k16'
+    assert rom['861m02.k16'].size == len(b'861m02.k16')
+    assert rom.hashes.components['861d01.d9']['sha256'] == hashlib.sha256(b'861d01.d9').hexdigest()
+    extracted = tmp_path / 'extracted'
+    with zipfile.ZipFile(outer) as archive:
+        archive.extractall(extracted)
+    assert rom.hashes['libretro_crc'] == ArcadeROM(extracted / 'games' / 'test').hashes['libretro_crc']
+
+
+def test_nested_archive_rejected(tmp_path: Path) -> None:
+    '''A set archive nested in another archive is not supported and MUST be rejected as an invalid format.'''
+    inner = tmp_path / 'inner.zip'
+    _write_set(inner, '')
+    outer = tmp_path / 'collection.zip'
+    with zipfile.ZipFile(outer, 'w') as archive:
+        archive.write(inner, 'test.zip')
+    path = outer / 'test.zip'
+    assert FORMAT_REGISTRY.match(ArcadeROM, path) == FormatMatch.NO_MATCH
+    with pytest.raises(InvalidFormat):
+        ArcadeROM(path)

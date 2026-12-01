@@ -12,7 +12,8 @@ These formats are provided by the `frit.core.formats` [plugin module](../../user
 - **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Member filenames
-- **File Extensions**: Commonly `.zip` or `.7z`; extracted directories are also supported.
+- **File Extensions**: Commonly `.zip` or `.7z`; extracted directories, including directories within an archive, are also
+  supported. Set archives nested within another archive are not supported.
 - **Format ID**: `arcade`
 - **Converts From**: `snk-neo-geo-aes-neosd`
 

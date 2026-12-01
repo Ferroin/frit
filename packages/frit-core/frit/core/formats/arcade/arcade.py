@@ -21,7 +21,7 @@ from ...rom.convert import ROMConverter
 from ...rom.hash import DeferredHash
 from ...types.format import PRIORITY_HEURISTIC
 lazy from ...file.container import _torrentzip
-lazy from ...file.node import Archive, Directory, get_node
+lazy from ...file.node import Archive, ArchiveMemberDirectory, Directory, get_node
 lazy from ...rom.base import ROMView, ROMViewRole
 lazy from ...rom.hash import CRC32, update_hashes
 lazy from ...types.format import FormatMatch, InvalidFormat
@@ -74,9 +74,17 @@ def _classify(names: Iterable[str]) -> tuple[FormatMatch, str]:
     return FormatMatch.NO_MATCH, Platform.ARCADE
 
 
-def _entries(node: Archive | Directory) -> tuple[str, ...]:
+def _member_entries(node: ArchiveMemberDirectory) -> tuple[str, ...]:
+    '''List the members of the archive below `node`, relative to it.'''
+    prefix = Path(node.member_path).as_posix() + '/'
+    return tuple(member.removeprefix(prefix) for member in node.archive.members if member.startswith(prefix) and member != prefix)
+
+
+def _entries(node: Archive | ArchiveMemberDirectory | Directory) -> tuple[str, ...]:
     if isinstance(node, Archive):
         return tuple(node.members)
+    if isinstance(node, ArchiveMemberDirectory):
+        return _member_entries(node)
     names = []
     for path in node.path.rglob('*'):
         if path.is_symlink():
@@ -123,8 +131,9 @@ class ArcadeLibretroCRC(DeferredHash, name='CRC32 of canonical TorrentZip'):
 
     def update(self: Self, rom: ROM) -> None:
         assert isinstance(rom, ArcadeROM)
-        if rom.media == ROMMedia.DIGITAL_ARCHIVE:
-            with rom.path.open('rb') as stream:
+        if (whole := rom._hash_data) is not None:
+            assert isinstance(whole, _SetFile)
+            with whole.open() as stream:
                 if _torrentzip.has_torrentzip_comment(stream):
                     stream.seek(0)
                     self.__hash(stream)
@@ -163,20 +172,25 @@ class ArcadeLibretroCRC(DeferredHash, name='CRC32 of canonical TorrentZip'):
 
 
 class _SetFile(ROMPart):
-    '''An independently seekable part. Open its stream on demand and release it at EOF.'''
-    __slots__ = ('__archive', '__name', '__offset', '__path', '__size', '__stream')
+    '''An independently seekable part. Open its stream on demand and release it at EOF.
 
-    def __init__(self: Self, path: Path, name: str, archive: Archive | None = None) -> None:
-        self.__archive = archive
+       `source` is either a physical file, or the archive holding the
+       part as the member `member`, which defaults to `name`.'''
+    __slots__ = ('__archive', '__member', '__name', '__offset', '__path', '__size', '__stream')
+
+    def __init__(self: Self, name: str, source: Path | Archive, member: str | None = None) -> None:
+        self.__archive = source if isinstance(source, Archive) else None
+        self.__path = None if isinstance(source, Archive) else source
+        self.__member = name if member is None else member
         self.__name = name
-        self.__path = path
         self.__offset = 0
         self.__size: int | None = None
         self.__stream: ROBinaryFile | None = None
 
     def open(self: Self) -> ROBinaryFile:
         if self.__archive is not None:
-            return self.__archive.open_member(self.__name)
+            return self.__archive.open_member(self.__member)
+        assert self.__path is not None
         return self.__path.open('rb')
 
     @property
@@ -186,7 +200,7 @@ class _SetFile(ROMPart):
     @property
     def size(self: Self) -> int:
         if self.__size is None and self.__archive is not None:
-            self.__size = self.__archive.member_recorded_size(self.__name)
+            self.__size = self.__archive.member_recorded_size(self.__member)
         if self.__size is None:
             with self.open() as stream:
                 self.__size = stream.seek(0, os.SEEK_END)
@@ -250,6 +264,8 @@ class ArcadeROM(
         node = get_node(file, skip_container_formats=skip_container_formats) if isinstance(file, Path) else file.node
         if isinstance(node, Archive):
             return _classify(node.members)[0]
+        if isinstance(node, ArchiveMemberDirectory):
+            return _classify(_member_entries(node))[0]
         if isinstance(node, Directory):
             # A physical directory may be a collection of separate games. Inspect the root, or the single directory it
             # wraps if it holds nothing else, so that a collection holding one set alongside other files is not a set.
@@ -268,7 +284,7 @@ class ArcadeROM(
     def __init__(self: Self, path: Path, **kwargs: Any) -> None:
         super().__init__(path, **kwargs)
         node = get_node(path, skip_container_formats=self.skip_container_formats)
-        if not isinstance(node, (Directory, Archive)):
+        if not isinstance(node, (Directory, Archive, ArchiveMemberDirectory)):
             raise InvalidFormat('An arcade ROM set requires an archive or directory')
         entries = _entries(node)
         self.directory_entries = tuple(name for name in entries if name.endswith('/'))
@@ -276,10 +292,14 @@ class ArcadeROM(
         if len(set(names)) != len(names):
             raise InvalidFormat('Arcade ROM set contains duplicate member paths')
         _, self.__platform = _classify(names)
-        self.__archive = _SetFile(path, path.name) if isinstance(node, Archive) else None
-        archive = node if isinstance(node, Archive) else None
+        self.__archive = _SetFile(path.name, path) if isinstance(node, Archive) else None
         for name in names:
-            self._parts[name] = _SetFile(path / name, name, archive)
+            if isinstance(node, Archive):
+                self._parts[name] = _SetFile(name, node)
+            elif isinstance(node, ArchiveMemberDirectory):
+                self._parts[name] = _SetFile(name, node.archive, f'{Path(node.member_path).as_posix()}/{name}')
+            else:
+                self._parts[name] = _SetFile(name, path / name)
 
     @property
     def _hash_data(self: Self) -> ROMPart | None:
@@ -287,7 +307,7 @@ class ArcadeROM(
 
     @property
     def media(self: Self) -> str:
-        return ROMMedia.DIGITAL_ARCHIVE if self.__archive else ROMMedia.DIGITAL_DIR
+        return ROMMedia.DIGITAL_DIR if self.__archive is None else ROMMedia.DIGITAL_ARCHIVE
 
     @property
     def match_views(self: Self) -> tuple[ROMView, ...]:
