@@ -469,6 +469,28 @@ def test_unif_compound_format_detection(tmp_path: Path) -> None:
     check_ids(UNIF(path), raw)
 
 
+def test_unif_header_parses_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''UNIF header fields reuse the parsed banks and checksum results.'''
+    from unittest.mock import Mock
+
+    prg = b'contents'
+    source = BytesIO(_make_unif((
+        (b'MAPR', b'NES-NROM-128\0'),
+        (b'PRG0', prg),
+        (b'PCK0', zlib.crc32(prg).to_bytes(4, 'little')),
+    )))
+    source.seek(3)
+    parse = Mock(wraps=nes._parse_unif_file)
+    monkeypatch.setattr(nes, '_parse_unif_file', parse)
+    header = nes.UNIFHeader(source)
+    assert header['Board Identifier'].value == 'NES-NROM-128'
+    assert header['PRG ROM Size'].value == len(prg)
+    assert header['Bank CRC Errors'].value == []
+    assert header['Bank CRC Errors'].valid
+    parse.assert_called_once_with(source)
+    assert source.tell() == 3
+
+
 def test_unif_header_fields_and_metadata(tmp_path: Path) -> None:
     '''UNIF headers MUST parse all standard chunks and validate cleanly.'''
     prg0_data = b'P0' * 16

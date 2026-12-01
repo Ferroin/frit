@@ -91,9 +91,17 @@ def _build_image(
     return bytes(image) + terminator
 
 
-def test_header_fields() -> None:
+def test_header_fields(monkeypatch: pytest.MonkeyPatch) -> None:
     '''Every field of the first slot MUST be read from its offset, and the slots of the image MUST be counted.'''
-    header = ArduboyFXFlashCartHeader(BytesIO(_build_image(_SLOTS[1:])))
+    from unittest.mock import Mock
+
+    import frit.core.formats.arduboy.flashcart as implementation
+
+    source = BytesIO(_build_image(_SLOTS[1:]))
+    source.seek(3)
+    parse = Mock(wraps=implementation._read_chain)
+    monkeypatch.setattr(implementation, '_read_chain', parse)
+    header = ArduboyFXFlashCartHeader(source)
     assert len(header.raw) == _PAGE
     assert header.fields['Magic'] == b'ARDUBOY'
     assert header.fields['List'] == 0
@@ -110,6 +118,8 @@ def test_header_fields() -> None:
     assert header['Programs'].valid is True
     assert header['Categories'].value == 0
     assert header['Titles'].value == ['FRIT Test', 'Café']
+    parse.assert_called_once_with(source)
+    assert source.tell() == 3
 
 
 @pytest.mark.parametrize('ext, expected', (('.bin', FormatMatch.FULL_MATCH), ('.img', FormatMatch.STRUCTURE_MATCH)))

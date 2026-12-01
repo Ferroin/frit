@@ -90,9 +90,17 @@ def _hash(files: Mapping[str, bytes]) -> str:
     return hashlib.md5(b''.join(records), usedforsecurity=False).hexdigest()
 
 
-def test_header_fields() -> None:
+def test_header_fields(monkeypatch: pytest.MonkeyPatch) -> None:
     '''Every data entry MUST be read from the description of the game.'''
-    header = ArduboyPackageHeader(BytesIO(_build_package(_FX_INFO)))
+    from unittest.mock import Mock
+
+    import frit.core.formats.arduboy.package as implementation
+
+    source = BytesIO(_build_package(_FX_INFO))
+    source.seek(3)
+    parse = Mock(wraps=implementation._read_package)
+    monkeypatch.setattr(implementation, '_read_package', parse)
+    header = ArduboyPackageHeader(source)
     assert header.raw == b'PK\x03\x04'
     assert header['Binaries'].value == ['game.hex', 'game-mini.hex', 'game.hex']
     assert header['Schema Version'].value == '3'
@@ -104,6 +112,8 @@ def test_header_fields() -> None:
     assert header['Flash Data'].value is True
     assert header['Missing Files'].value == []
     assert header['Missing Files'].valid is True
+    parse.assert_called_once_with(source)
+    assert source.tell() == 3
 
 
 @pytest.mark.parametrize('info, schema, title, date', (

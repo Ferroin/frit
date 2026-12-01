@@ -126,7 +126,7 @@ def test_detection(ext: str, expected: FormatMatch, memory: bytes, tmp_path: Pat
     assert rom.hashes['libretro_crc'] == f'{str(rom.hashes["crc32"]).upper()}|crc'
 
 
-def test_imported_functions() -> None:
+def test_imported_functions(monkeypatch: pytest.MonkeyPatch) -> None:
     '''The functions imported from the console MUST be listed in the order of their imports.'''
     imports = (
         _import('env', 'blit', _FUNCTION),
@@ -139,9 +139,20 @@ def test_imported_functions() -> None:
         _import('env', 'tag', b'\x04\x00\x00'),  # an exception tag with type index 0
         _import('env', 'textUtf8', _FUNCTION),
     )
-    header = WASM4Header(BytesIO(_build_cart(imports=imports)))
+    from unittest.mock import Mock
+
+    import frit.core.formats.wasm4.wasm4 as implementation
+
+    source = BytesIO(_build_cart(imports=imports))
+    source.seek(3)
+    parse = Mock(wraps=implementation._read_module)
+    monkeypatch.setattr(implementation, '_read_module', parse)
+    header = WASM4Header(source)
     assert header['Memory Import'].value is True
     assert header['Imported Functions'].value == ['blit', 'tone', 'textUtf8']
+    assert header['Callbacks'].value == ['start', 'update']
+    parse.assert_called_once_with(source)
+    assert source.tell() == 3
 
 
 @pytest.mark.parametrize('exports, expected', (

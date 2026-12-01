@@ -12,8 +12,9 @@ lazy from frit.core.rom.header.data import HeaderData
 lazy from frit.core.rom.header.fields import HeaderFields, ImmutableHeaderFieldMap
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping
 
+    from frit.core.types.file import ROBinary
     from frit.core.types.info import InfoProp
 
 
@@ -33,6 +34,10 @@ class _ParsedHeader(FixedHeader, base=True, fields=()):
         self._raw = raw
         self._offset = offset
         self.__values = frozendict({name: HeaderData(value=value, valid=None) for name, value in data.items()})
+
+    def _parse_file_once[T](self: Self, file: ROBinary, parser: Callable[[ROBinary], T], /) -> T:
+        # This test double has no backing stream.
+        return parser(file)
 
     def __getitem__(self: Self, key: str) -> HeaderData:
         return self.__values[key]

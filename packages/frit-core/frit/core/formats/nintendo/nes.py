@@ -38,6 +38,8 @@ from typing import TYPE_CHECKING, Final, cast
 lazy import os
 lazy import zlib
 
+lazy from dataclasses import replace
+
 from .._helpers.mos6502 import ABS_STORE, ENTRY_OPCODES, has_matches
 from .._helpers.sound import METADATA_LIMIT, SoundHeader, SoundRip
 from .._platform import Platform
@@ -1081,14 +1083,24 @@ def _parse_unif_file(file: ROBinary) -> UNIFFileInfo:
         file.seek(cur, os.SEEK_SET)
 
 
-def _parse_unif_board(_header: BaseHeader, file: ROBinary) -> str | None:
+def _parse_unif_header_info(file: ROBinary) -> UNIFFileInfo:
+    '''Read metadata and checksum results without retaining every ROM bank.'''
+    return replace(_parse_unif_file(file), chunks=())
+
+
+def _unif_info(header: BaseHeader, file: ROBinary) -> UNIFFileInfo:
+    '''Return the file data shared by the header's field hooks.'''
+    return cast('FixedHeader', header)._parse_file_once(file, _parse_unif_header_info)
+
+
+def _parse_unif_board(header: BaseHeader, file: ROBinary) -> str | None:
     '''Parse the board identifier from the MAPR chunk of a UNIF file.'''
-    return _parse_unif_file(file).board
+    return _unif_info(header, file).board
 
 
-def _validate_unif_board(value: str | None, _header: BaseHeader, file: ROBinary) -> ValidationStatus:
+def _validate_unif_board(value: str | None, header: BaseHeader, file: ROBinary) -> ValidationStatus:
     '''Validate that the MAPR chunk is present in a UNIF file.'''
-    info = _parse_unif_file(file)
+    info = _unif_info(header, file)
     if info.error:
         return (False, info.error)
     if not value:
@@ -1096,14 +1108,14 @@ def _validate_unif_board(value: str | None, _header: BaseHeader, file: ROBinary)
     return (True, '')
 
 
-def _parse_unif_prg_rom_size(_header: BaseHeader, file: ROBinary) -> int:
+def _parse_unif_prg_rom_size(header: BaseHeader, file: ROBinary) -> int:
     '''Parse total PRG ROM size from all PRGn chunks in a UNIF file.'''
-    return _parse_unif_file(file).prg_rom_size
+    return _unif_info(header, file).prg_rom_size
 
 
-def _validate_unif_prg_rom_size(size: int, _header: BaseHeader, file: ROBinary) -> ValidationStatus:
+def _validate_unif_prg_rom_size(size: int, header: BaseHeader, file: ROBinary) -> ValidationStatus:
     '''Validate that at least PRG0 is present in a UNIF file.'''
-    info = _parse_unif_file(file)
+    info = _unif_info(header, file)
     if info.error:
         return (False, info.error)
     if size <= 0:
@@ -1111,69 +1123,69 @@ def _validate_unif_prg_rom_size(size: int, _header: BaseHeader, file: ROBinary) 
     return (True, '')
 
 
-def _parse_unif_chr_rom_size(_header: BaseHeader, file: ROBinary) -> int:
+def _parse_unif_chr_rom_size(header: BaseHeader, file: ROBinary) -> int:
     '''Parse total CHR ROM size from all CHRn chunks in a UNIF file.'''
-    return _parse_unif_file(file).chr_rom_size
+    return _unif_info(header, file).chr_rom_size
 
 
-def _parse_unif_name(_header: BaseHeader, file: ROBinary) -> str | None:
+def _parse_unif_name(header: BaseHeader, file: ROBinary) -> str | None:
     '''Parse game name from NAME chunk in a UNIF file.'''
-    return _parse_unif_file(file).name
+    return _unif_info(header, file).name
 
 
-def _parse_unif_writer(_header: BaseHeader, file: ROBinary) -> str | None:
+def _parse_unif_writer(header: BaseHeader, file: ROBinary) -> str | None:
     '''Parse writer / ripper from WRTR chunk in a UNIF file.'''
-    return _parse_unif_file(file).writer
+    return _unif_info(header, file).writer
 
 
-def _parse_unif_readme(_header: BaseHeader, file: ROBinary) -> str | None:
+def _parse_unif_readme(header: BaseHeader, file: ROBinary) -> str | None:
     '''Parse comments / readme from READ chunk in a UNIF file.'''
-    return _parse_unif_file(file).readme
+    return _unif_info(header, file).readme
 
 
-def _parse_unif_dumper_name(_header: BaseHeader, file: ROBinary) -> str | None:
+def _parse_unif_dumper_name(header: BaseHeader, file: ROBinary) -> str | None:
     '''Parse dumper name from DINF chunk in a UNIF file.'''
-    return _parse_unif_file(file).dumper_name
+    return _unif_info(header, file).dumper_name
 
 
-def _parse_unif_dump_date(_header: BaseHeader, file: ROBinary) -> str | None:
+def _parse_unif_dump_date(header: BaseHeader, file: ROBinary) -> str | None:
     '''Parse dump date from DINF chunk in a UNIF file.'''
-    return _parse_unif_file(file).dump_date
+    return _unif_info(header, file).dump_date
 
 
-def _parse_unif_dump_tool(_header: BaseHeader, file: ROBinary) -> str | None:
+def _parse_unif_dump_tool(header: BaseHeader, file: ROBinary) -> str | None:
     '''Parse dump tool from DINF chunk in a UNIF file.'''
-    return _parse_unif_file(file).dump_tool
+    return _unif_info(header, file).dump_tool
 
 
-def _parse_unif_mirroring(_header: BaseHeader, file: ROBinary) -> UNIFMirroring | None:
+def _parse_unif_mirroring(header: BaseHeader, file: ROBinary) -> UNIFMirroring | None:
     '''Parse mirroring mode from MIRR chunk in a UNIF file.'''
-    return _parse_unif_file(file).mirroring
+    return _unif_info(header, file).mirroring
 
 
-def _parse_unif_tv_standard(_header: BaseHeader, file: ROBinary) -> UNIFTVStandard | None:
+def _parse_unif_tv_standard(header: BaseHeader, file: ROBinary) -> UNIFTVStandard | None:
     '''Parse TV compatibility mode from TVCI chunk in a UNIF file.'''
-    return _parse_unif_file(file).tv_standard
+    return _unif_info(header, file).tv_standard
 
 
-def _parse_unif_controllers(_header: BaseHeader, file: ROBinary) -> UNIFControllers | None:
+def _parse_unif_controllers(header: BaseHeader, file: ROBinary) -> UNIFControllers | None:
     '''Parse compatible controller types from CTRL chunk in a UNIF file.'''
-    return _parse_unif_file(file).controllers
+    return _unif_info(header, file).controllers
 
 
-def _parse_unif_battery(_header: BaseHeader, file: ROBinary) -> bool:
+def _parse_unif_battery(header: BaseHeader, file: ROBinary) -> bool:
     '''Parse battery backup flag from BATR chunk in a UNIF file.'''
-    return _parse_unif_file(file).battery
+    return _unif_info(header, file).battery
 
 
-def _parse_unif_vror(_header: BaseHeader, file: ROBinary) -> bool:
+def _parse_unif_vror(header: BaseHeader, file: ROBinary) -> bool:
     '''Parse VRAM override flag from VROR chunk in a UNIF file.'''
-    return _parse_unif_file(file).vror
+    return _unif_info(header, file).vror
 
 
-def _parse_unif_crc_errors(_header: BaseHeader, file: ROBinary) -> list[str]:
+def _parse_unif_crc_errors(header: BaseHeader, file: ROBinary) -> list[str]:
     '''Parse any failed PCKn or CCKn chunk checksums in a UNIF file.'''
-    info = _parse_unif_file(file)
+    info = _unif_info(header, file)
     errors: list[str] = []
     if info.prg_crc_errors:
         errors.extend(f'{b} CRC mismatch' for b in info.prg_crc_errors)
@@ -1182,9 +1194,9 @@ def _parse_unif_crc_errors(_header: BaseHeader, file: ROBinary) -> list[str]:
     return errors
 
 
-def _validate_unif_crc_errors(errors: list[str], _header: BaseHeader, file: ROBinary) -> ValidationStatus:
+def _validate_unif_crc_errors(errors: list[str], header: BaseHeader, file: ROBinary) -> ValidationStatus:
     '''Validate that all PCKn / CCKn checksums match their respective banks.'''
-    info = _parse_unif_file(file)
+    info = _unif_info(header, file)
     if info.error:
         return (False, info.error)
     if errors:
@@ -1192,14 +1204,14 @@ def _validate_unif_crc_errors(errors: list[str], _header: BaseHeader, file: ROBi
     return (True, '')
 
 
-def _parse_unif_duplicate_banks(_header: BaseHeader, file: ROBinary) -> list[str]:
+def _parse_unif_duplicate_banks(header: BaseHeader, file: ROBinary) -> list[str]:
     '''Parse list of duplicate ROM banks in a UNIF file.'''
-    return list(_parse_unif_file(file).duplicate_banks)
+    return list(_unif_info(header, file).duplicate_banks)
 
 
-def _validate_unif_duplicate_banks(banks: list[str], _header: BaseHeader, file: ROBinary) -> ValidationStatus:
+def _validate_unif_duplicate_banks(banks: list[str], header: BaseHeader, file: ROBinary) -> ValidationStatus:
     '''Validate that no duplicate ROM banks exist in a UNIF file.'''
-    info = _parse_unif_file(file)
+    info = _unif_info(header, file)
     if info.error:
         return (False, info.error)
     if banks:

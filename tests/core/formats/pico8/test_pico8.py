@@ -243,9 +243,17 @@ def test_text_header_not_at_start(tmp_path: Path) -> None:
     assert PICO8Text.file_match(path) == FormatMatch.BAD_STRUCTURE
 
 
-def test_png_header_fields() -> None:
+def test_png_header_fields(monkeypatch: pytest.MonkeyPatch) -> None:
     '''The image header MUST be read from the start of the file, and the version from the byte hidden after the cartridge data.'''
-    header = PICO8PNGHeader(BytesIO(_build_png(_build_cart(version=8))))
+    from unittest.mock import Mock
+
+    import frit.core.formats.pico8.pico8 as implementation
+
+    source = BytesIO(_build_png(_build_cart(version=8)))
+    source.seek(3)
+    parse = Mock(wraps=implementation._read_png_cart)
+    monkeypatch.setattr(implementation, '_read_png_cart', parse)
+    header = PICO8PNGHeader(source)
     assert header.offset == 0
     assert len(header.raw) == 33
     assert header['PNG Signature'].value == b'\x89PNG\r\n\x1a\n'
@@ -256,6 +264,8 @@ def test_png_header_fields() -> None:
     assert header['Version'].value == 8
     assert header['Version'].valid is True
     assert header['Code Format'].value == 'Plain text'
+    parse.assert_called_once_with(source)
+    assert source.tell() == 3
 
 
 @pytest.mark.parametrize('name, expected', (

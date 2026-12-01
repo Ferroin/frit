@@ -15,7 +15,7 @@
 import re
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 lazy import os
 
 from .._platform import Platform
@@ -120,26 +120,31 @@ def _read_chain(file: ROBinary) -> _Chain:
     return _Chain(titles=tuple(titles), categories=categories)
 
 
-def _parse_programs(_header: BaseHeader, file: ROBinary) -> int:
+def _chain_info(header: BaseHeader, file: ROBinary) -> _Chain:
+    '''Return the file data shared by the header's field hooks.'''
+    return cast('FixedHeader', header)._parse_file_once(file, _read_chain)
+
+
+def _parse_programs(header: BaseHeader, file: ROBinary) -> int:
     '''Parse the number of slots that hold a game.'''
-    return len(_read_chain(file).titles)
+    return len(_chain_info(header, file).titles)
 
 
-def _validate_programs(_programs: int, _header: BaseHeader, file: ROBinary) -> ValidationStatus:
+def _validate_programs(_programs: int, header: BaseHeader, file: ROBinary) -> ValidationStatus:
     '''Validate that the chain of slots is intact.'''
-    error = _read_chain(file).error
+    error = _chain_info(header, file).error
 
     return (False, error) if error else (True, '')
 
 
-def _parse_categories(_header: BaseHeader, file: ROBinary) -> int:
+def _parse_categories(header: BaseHeader, file: ROBinary) -> int:
     '''Parse the number of slots that hold a category.'''
-    return _read_chain(file).categories
+    return _chain_info(header, file).categories
 
 
-def _parse_titles(_header: BaseHeader, file: ROBinary) -> list[str]:
+def _parse_titles(header: BaseHeader, file: ROBinary) -> list[str]:
     '''Parse the titles of the games, in the order of their slots.'''
-    return list(_read_chain(file).titles)
+    return list(_chain_info(header, file).titles)
 
 
 class ArduboyFXFlashCartHeader(

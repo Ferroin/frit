@@ -15,7 +15,7 @@ import zipfile
 import zlib
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 lazy import hashlib
 lazy import json
 lazy import os
@@ -121,9 +121,14 @@ def _read_package(file: ROBinary) -> _Package:
     )
 
 
-def _parse_binaries(_header: BaseHeader, file: ROBinary) -> list[str]:
+def _package_info(header: BaseHeader, file: ROBinary) -> _Package:
+    '''Return the file data shared by the header's field hooks.'''
+    return cast('FixedHeader', header)._parse_file_once(file, _read_package)
+
+
+def _parse_binaries(header: BaseHeader, file: ROBinary) -> list[str]:
     '''Parse the names of the programs of the package.'''
-    return [str(x['filename']) for x in _read_package(file).binaries]
+    return [str(x['filename']) for x in _package_info(header, file).binaries]
 
 
 def _validate_binaries(binaries: list[str]) -> ValidationStatus:
@@ -136,27 +141,27 @@ def _validate_binaries(binaries: list[str]) -> ValidationStatus:
 
 def _parse_text(key: str) -> Callable[[BaseHeader, ROBinary], str | None]:
     '''Factory function for creating parsing functions for values of the description of the game.'''
-    def f(_header: BaseHeader, file: ROBinary) -> str | None:
-        value = _read_package(file).info.get(key)
+    def f(header: BaseHeader, file: ROBinary) -> str | None:
+        value = _package_info(header, file).info.get(key)
 
         return str(value) if isinstance(value, (str, int, float)) else None
 
     return f
 
 
-def _parse_devices(_header: BaseHeader, file: ROBinary) -> list[str]:
+def _parse_devices(header: BaseHeader, file: ROBinary) -> list[str]:
     '''Parse the devices that the programs of the package are built for, without duplicates.'''
-    return list(dict.fromkeys([str(x['device']) for x in _read_package(file).binaries if isinstance(x.get('device'), str)]))
+    return list(dict.fromkeys([str(x['device']) for x in _package_info(header, file).binaries if isinstance(x.get('device'), str)]))
 
 
-def _parse_flash_data(_header: BaseHeader, file: ROBinary) -> bool:
+def _parse_flash_data(header: BaseHeader, file: ROBinary) -> bool:
     '''Parse whether a program of the package keeps data in the flash memory chip of the Arduboy FX.'''
-    return any(isinstance(x.get(k), str) for x in _read_package(file).binaries for k in _FLASH_KEYS)
+    return any(isinstance(x.get(k), str) for x in _package_info(header, file).binaries for k in _FLASH_KEYS)
 
 
-def _parse_missing_files(_header: BaseHeader, file: ROBinary) -> list[str]:
+def _parse_missing_files(header: BaseHeader, file: ROBinary) -> list[str]:
     '''Parse the names of the programs and flash memory data that the package refers to but does not hold.'''
-    package = _read_package(file)
+    package = _package_info(header, file)
     names = [x[k] for x in package.binaries for k in ('filename', *_FLASH_KEYS) if isinstance(x.get(k), str)]
 
     return list(dict.fromkeys([str(x) for x in names if x not in package.members]))

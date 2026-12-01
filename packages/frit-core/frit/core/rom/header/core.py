@@ -25,6 +25,8 @@ lazy from ...util import file_size, preserve_stream_position
 if TYPE_CHECKING:
     import re
 
+    from collections.abc import Callable
+
     from ...types.file import ROBinary
 
 _LOGGER: Final = logging.getLogger(__name__)
@@ -122,6 +124,7 @@ class _FlatHeader(
         '_fields',
         '__file',
         '__lock',
+        '__parsed_files',
         '_offset',
         '_raw',
         '__rcheck_keys',
@@ -133,6 +136,7 @@ class _FlatHeader(
         self.__data: dict[str, HeaderData] = dict()
         self.__file = file
         self.__lock = RLock()
+        self.__parsed_files: dict[Callable[[ROBinary], object], object] | None = None
         self._fields = HeaderFields(dict())
         self._offset = 0
         self._raw = b''
@@ -169,9 +173,29 @@ class _FlatHeader(
     def _reset(self: Self) -> None:
         '''Discard any header data parsed so far, such as after a candidate offset fails.'''
         self.__data.clear()
+        self.__parsed_files = None
         self._fields = HeaderFields(dict())
         self._offset = 0
         self._raw = b''
+
+    def _parse_file_once[T](self: Self, file: ROBinary, parser: Callable[[ROBinary], T], /) -> T:
+        '''Reuse the result of a whole-file parser for this header's field hooks.
+
+           Successful results, including None, are shared between fields.
+           Parsers read with the stream cursor protected and restored.
+        '''
+        if file is not self.__file:
+            with preserve_stream_position(file):
+                return parser(file)
+
+        with self.__lock:
+            if self.__parsed_files is None:
+                self.__parsed_files = {}
+            cache = self.__parsed_files
+            if parser not in cache:
+                with preserve_stream_position(file):
+                    cache[parser] = parser(file)
+            return cast('T', cache[parser])
 
     def _validate_required_fields(self: Self) -> None:
         for item in self.META.data:

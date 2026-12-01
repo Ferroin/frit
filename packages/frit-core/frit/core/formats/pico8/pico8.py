@@ -19,7 +19,7 @@
 
 import re
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 lazy import os
 lazy import zlib
 
@@ -291,9 +291,14 @@ def _read_png_cart(file: ROBinary) -> bytes | None:
     )
 
 
-def _parse_png_version(_header: BaseHeader, file: ROBinary) -> int | None:
+def _png_cart(header: BaseHeader, file: ROBinary) -> bytes | None:
+    '''Return the file data shared by the header's field hooks.'''
+    return cast('FixedHeader', header)._parse_file_once(file, _read_png_cart)
+
+
+def _parse_png_version(header: BaseHeader, file: ROBinary) -> int | None:
     '''Parse the version of the format, which is None if the picture cannot be decoded.'''
-    cart = _read_png_cart(file)
+    cart = _png_cart(header, file)
 
     return None if cart is None else cart[_VERSION_OFFSET]
 
@@ -306,9 +311,9 @@ def _validate_png_version(version: int | None) -> ValidationStatus:
     return (True, '')
 
 
-def _parse_png_code_format(_header: BaseHeader, file: ROBinary) -> str | None:
+def _parse_png_code_format(header: BaseHeader, file: ROBinary) -> str | None:
     '''Parse how the program is stored, which is None if the picture cannot be decoded.'''
-    cart = _read_png_cart(file)
+    cart = _png_cart(header, file)
 
     return None if cart is None else _code_format(cart[_CODE_OFFSET:_CART_SIZE])
 

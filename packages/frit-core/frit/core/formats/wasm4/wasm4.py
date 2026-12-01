@@ -14,7 +14,7 @@
 import re
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 lazy import os
 
 from .._platform import Platform
@@ -185,9 +185,14 @@ def _read_module(file: ROBinary) -> _Module | None:
     return _Module(imports=imports, exports=exports)
 
 
-def _parse_memory_import(_header: BaseHeader, file: ROBinary) -> bool:
+def _module_info(header: BaseHeader, file: ROBinary) -> _Module | None:
+    '''Return the file data shared by the header's field hooks.'''
+    return cast('FixedHeader', header)._parse_file_once(file, _read_module)
+
+
+def _parse_memory_import(header: BaseHeader, file: ROBinary) -> bool:
     '''Parse whether the module imports the memory that the console provides.'''
-    module = _read_module(file)
+    module = _module_info(header, file)
 
     return module is not None and (_ENV_MODULE, _MEMORY_NAME, _KIND_MEMORY) in module.imports
 
@@ -200,9 +205,9 @@ def _validate_memory_import(imported: bool) -> ValidationStatus:
     return (False, f'Module does not import {_ENV_MODULE}.{_MEMORY_NAME}')
 
 
-def _parse_callbacks(_header: BaseHeader, file: ROBinary) -> list[str]:
+def _parse_callbacks(header: BaseHeader, file: ROBinary) -> list[str]:
     '''Parse which of the functions that the console calls are exported by the module.'''
-    module = _read_module(file)
+    module = _module_info(header, file)
 
     if module is None:
         return []
@@ -210,9 +215,9 @@ def _parse_callbacks(_header: BaseHeader, file: ROBinary) -> list[str]:
     return [x for x in _CALLBACKS if (x, _KIND_FUNCTION) in module.exports]
 
 
-def _parse_imported_functions(_header: BaseHeader, file: ROBinary) -> list[str]:
+def _parse_imported_functions(header: BaseHeader, file: ROBinary) -> list[str]:
     '''Parse the names of the functions of the console that the module imports.'''
-    module = _read_module(file)
+    module = _module_info(header, file)
 
     if module is None:
         return []
