@@ -14,7 +14,7 @@ lazy import rarfile
 
 from ._sfx import SFXArchive
 from ..node import Archive
-from ...types.format import PRIORITY_DIRECTORY, PRIORITY_EXTENSION, PRIORITY_STEP
+from ...types.format import PRIORITY_DIRECTORY, PRIORITY_STEP
 lazy from ..sequential import SpooledSequentialFile
 lazy from ...types.format import FormatMatch
 
@@ -105,7 +105,7 @@ class RAR(
     file_extensions=frozenset({
         '.rar',
     }),
-    priority=PRIORITY_EXTENSION,
+    priority=PRIORITY_DIRECTORY,
 ):
     '''Container class for handling of RAR archive files.
 
@@ -228,7 +228,7 @@ try:
         @classmethod
         def _structure_match(cls: type[RarsRAR], path: Path) -> bool:
             try:
-                return rars.is_rarfile(path) or rars.is_rarfile_sfx(path)
+                return rars.is_rarfile(path)
             except OSError:
                 return False
 

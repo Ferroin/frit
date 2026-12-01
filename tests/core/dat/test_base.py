@@ -59,6 +59,23 @@ def _hashes(data: bytes) -> dict[str, str]:
     }
 
 
+def test_default_detection_priority(test_format: type[FileDatabase], tmp_path: Path) -> None:
+    '''A DAT with an explicit preferred priority wins over the default when both match.'''
+    from frit.core.types.format import PRIORITY_DEFAULT, PRIORITY_STEP
+
+    path = _write(tmp_path / 'db.testdb')
+    registry = collection.DATABASE_REGISTRY
+    assert test_format.META.priority == PRIORITY_DEFAULT
+    assert registry.best_format(path) is test_format
+
+    preferred = new_class('Preferred', (test_format,), {
+        'name': 'Preferred DAT', 'id': 'preferred-dat', 'file_extensions': frozenset({'.testdb'}),
+        'priority': PRIORITY_DEFAULT - PRIORITY_STEP,
+    }, lambda ns: ns.update({'__slots__': ()}))
+    registry.register(preferred)
+    assert registry.best_format(path) is preferred
+
+
 def test_load(test_format: type[FileDatabase], tmp_path: Path) -> None:
     '''Databases MUST read their metadata when loaded and act as a sequence of their entries.'''
     path = _write(

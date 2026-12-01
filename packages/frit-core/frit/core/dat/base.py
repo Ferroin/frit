@@ -14,7 +14,7 @@ lazy from collections import defaultdict
 lazy from pathlib import Path, PurePosixPath
 
 from frit.core.types.exceptions import FRITException
-from frit.core.types.format import FormatBase, FormatMatch, InvalidFormat, _FormatMeta
+from frit.core.types.format import PRIORITY_DEFAULT, FormatBase, FormatMatch, InvalidFormat, _FormatMeta
 from frit.core.types.info import ObjectInfo
 lazy from frit.core.file import FileObjectInfo, open_file
 lazy from frit.core.file.node import Archive, ArchiveMemberFile, get_node
@@ -517,7 +517,7 @@ class FileDatabase(
         id: str | None = None,
         aliases: frozenset[str] = frozenset(),
         file_extensions: frozenset[str] = frozenset(),
-        priority: int = 100,
+        priority: int = PRIORITY_DEFAULT,
         **kwargs: Any,
     ) -> None:
         super().__init_subclass__(

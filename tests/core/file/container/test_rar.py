@@ -234,13 +234,18 @@ def _rar(tmp_path: Path) -> bytes:
 @pytest.mark.parametrize('kind', ('dos', 'pe', 'elf64'))
 def test_rars_sfx(kind: str, tmp_path: Path) -> None:
     '''Self-extracting RAR archives MUST be detected and read by rars after any valid executable stub.'''
-    from frit.core.file.container.rar import RarsRARSFX
+    from frit.core.file.container.rar import RarsRAR, RarsRARSFX
     from frit.core.file.node import get_node
     from frit.core.registry import CONTAINER_REGISTRY
 
     path = tmp_path / 'setup.exe'
     path.write_bytes(executable_stub(kind) + _rar(tmp_path))
     assert CONTAINER_REGISTRY.detect_format(path, skip_formats=('rar-sfx',)) == [(RarsRARSFX, FormatMatch.FULL_MATCH)]
+    assert RarsRAR.file_match(path, ignore_extensions=True) is FormatMatch.NO_MATCH
+    assert CONTAINER_REGISTRY.detect_format(path, formats=('rar-rars', 'rar-rars-sfx'), ignore_extensions=True) == [
+        (RarsRARSFX, FormatMatch.STRUCTURE_MATCH),
+    ]
+    assert RarsRAR.file_match(tmp_path / 'payload.rar', ignore_extensions=True) is FormatMatch.STRUCTURE_MATCH
     assert not RarsRARSFX.META.writable
     archive = get_node(path, RarsRARSFX)
     assert set(archive.members) == {'empty/', 'nested/member.txt'}
