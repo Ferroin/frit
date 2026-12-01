@@ -853,56 +853,6 @@ class N64BSMD5(
         return self.__state.digest().hex()
 
 
-class N64LELRCRC(
-    FullHash,
-    name='Libretro CRC of big endian ROM',
-):
-    __slots__ = (
-        '__state',
-    )
-
-    def __init__(self: Self) -> None:
-        self.__state = 0
-
-    def update(self: Self, data: bytes) -> None:
-        self.__state = zlib.crc32(
-            byte_order_transform(
-                data,
-                (3, 2, 1, 0),
-            ),
-            self.__state,
-        )
-
-    @property
-    def value(self: Self) -> str:
-        return f'{self.__state:08X}|crc'
-
-
-class N64BSLRCRC(
-    FullHash,
-    name='Libretro CRC of big endian ROM',
-):
-    __slots__ = (
-        '__state',
-    )
-
-    def __init__(self: Self) -> None:
-        self.__state = 0
-
-    def update(self: Self, data: bytes) -> None:
-        self.__state = zlib.crc32(
-            byte_order_transform(
-                data,
-                (1, 0, 3, 2),
-            ),
-            self.__state,
-        )
-
-    @property
-    def value(self: Self) -> str:
-        return f'{self.__state:08X}|crc'
-
-
 class N64Native(
     FlatROM,
     name='Nintendo 64 Cartridge Dump (Native Format)',
@@ -961,7 +911,7 @@ class N64LittleEndian(
     ),
     file_size=N64_FILE_SIZE,
     ra_hash=N64LEMD5,
-    lr_crc=N64LELRCRC,
+    lr_crc=LibRetroCRC,
     converter=ROMConverter({
         'nintendo-64-native': convert_byte_order((3, 2, 1, 0)),
         'nintendo-64-byte-swapped': convert_byte_order((2, 3, 0, 1)),
@@ -1002,7 +952,7 @@ class N64ByteSwapped(
     ),
     file_size=N64_FILE_SIZE,
     ra_hash=N64BSMD5,
-    lr_crc=N64BSLRCRC,
+    lr_crc=LibRetroCRC,
     converter=ROMConverter({
         'nintendo-64-native': convert_byte_order((1, 0, 3, 2)),
         'nintendo-64-little-endian': convert_byte_order((2, 3, 0, 1)),

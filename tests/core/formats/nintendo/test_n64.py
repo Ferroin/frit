@@ -197,12 +197,9 @@ def test_endian_hashes(little: bool) -> None:
     width = 4 if little else 2
     raw = b''.join(native[index:index + width][::-1] for index in range(0, len(native), width))
     md5 = n64.N64LEMD5() if little else n64.N64BSMD5()
-    crc = n64.N64LELRCRC() if little else n64.N64BSLRCRC()
     for block in (raw[:0x8], raw[0x8:]):
         md5.update(block)
-        crc.update(block)
     assert md5.value == hashlib.md5(native, usedforsecurity=False).hexdigest()
-    assert crc.value == f'{zlib.crc32(native):08X}|crc'
 
 
 @pytest.mark.parametrize('order, format_class, extension', (
@@ -236,8 +233,7 @@ def test_synthetic_cartridges(order: str, format_class: type[FlatROM],
     assert rom['data'].size == len(native)
     # rc_hash_n64() hashes cartridges in native byte order, and RetroArch's scanner CRCs the file as it is stored.
     assert rom.hashes['retroachievements_hash'] == hashlib.md5(native, usedforsecurity=False).hexdigest()
-    if order == 'native':
-        assert rom.hashes['libretro_crc'] == f'{zlib.crc32(raw):08X}|crc'
+    assert rom.hashes['libretro_crc'] == f'{zlib.crc32(raw):08X}|crc'
 
 
 @pytest.mark.parametrize('target_class, width', ((n64.N64LittleEndian, 4), (n64.N64ByteSwapped, 2)))
