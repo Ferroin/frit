@@ -1938,16 +1938,25 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         return _for_databases(db_id, lambda each: update_one(each, force, match))
 
     def update_one(db_id: str, force: bool, match: list[str] | None) -> dict[str, Any]:
+        from frit.core.dat.databases.retroachievements import RetroAchievementsDatabasePlugin, RetroAchievementsFetchOptions
         from frit.core.dat.plugin import FetchOptions
 
         plugin = _database(db_id)
 
         try:
+            options = FetchOptions(force=force, connection_retries=3)
             if match:
-                plugin = type(plugin)(replace(plugin.config, **type(plugin).match_options(match)))
+                selection = type(plugin).match_options(match)
+                if isinstance(plugin, RetroAchievementsDatabasePlugin):
+                    consoles = cast('tuple[int, ...]', selection['consoles'])
+                    options = RetroAchievementsFetchOptions(
+                        force=force, connection_retries=3, console_ranges=tuple(range(console, console + 1) for console in consoles),
+                    )
+                else:
+                    plugin = type(plugin)(replace(plugin.config, **selection))
 
             if plugin.DB_INFO.fetchable:
-                plugin.fetch(options=FetchOptions(force=force, connection_retries=3))
+                plugin.fetch(options=options)
             result = plugin.populate(force=force)
         except (FRITException, OSError, ValueError) as error:
             raise ToolError(f'Updating the {db_id} database failed: {error}') from error

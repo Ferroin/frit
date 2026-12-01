@@ -86,6 +86,9 @@ if TYPE_CHECKING:
 
 FORMAT: Final = 'frit-ra-json'
 VERSION: Final = 1
+ACTIVE_CONSOLES: Final = '.consoles.json'
+'''The managed snapshot root's list of console IDs published by its last full or configured fetch.'''
+
 INDEX: Final = 'index.json'
 LOCK: Final = '.lock'
 CHUNK_EXTENSION: Final = '.json.zst'
@@ -586,6 +589,24 @@ class _DumpProgress:
             os.replace(self.directory, Path(staging) / 'data')
 
 
+def active_consoles(root: Path, /) -> tuple[int, ...] | None:
+    '''Return the active console IDs or None for a snapshot root without a published selection.'''
+    try:
+        data = (root / ACTIVE_CONSOLES).read_bytes()
+    except FileNotFoundError:
+        return None
+
+    try:
+        consoles = json.loads(data)
+    except (UnicodeError, ValueError) as exc:
+        raise InvalidSnapshot('Invalid RetroAchievements console selection') from exc
+
+    if not isinstance(consoles, list) or any(type(console) is not int or console < 0 for console in consoles):
+        raise InvalidSnapshot('Invalid RetroAchievements console selection')
+
+    return tuple(sorted(set(consoles)))
+
+
 def prepare_dump(
     client: RetroAchievementsClient,
     root: Path,
@@ -699,6 +720,7 @@ def _prepare_dump(
 
 
 __all__: Final = (
+    'ACTIVE_CONSOLES',
     'CHUNK_EXTENSION',
     'DUMP_RATE',
     'ENTRIES_PER_FILE',
@@ -710,6 +732,7 @@ __all__: Final = (
     'Snapshot',
     'SnapshotEntry',
     'SnapshotIndex',
+    'active_consoles',
     'chunk_entries',
     'decode_chunk',
     'encode_chunk',

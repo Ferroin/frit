@@ -40,9 +40,9 @@ def _write_config(path: Path, **options: object) -> None:
     }))
 
 
-def _snapshot(root: Path, *games: Game) -> None:
+def _snapshot(root: Path, *games: Game) -> Path:
     root.mkdir(parents=True, exist_ok=True)
-    write_snapshot(Snapshot(console=Console(id=11, name='Master System'), created='2026-01-01', games=games), root)
+    return write_snapshot(Snapshot(console=Console(id=11, name='Master System'), created='2026-01-01', games=games), root)
 
 
 @pytest.fixture
@@ -134,8 +134,7 @@ def test_offline(ra_config: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         assert hash_details
         assert (rate, concurrency) == (8.5, 2)
         roots.append(root)
-        _snapshot(root, Game(id=1, title='Game', console_id=11, hashes=(GameHash(md5='0' * 32),)))
-        return ()
+        return (_snapshot(root, Game(id=1, title='Game', console_id=11, hashes=(GameHash(md5='0' * 32),))),)
 
     monkeypatch.setattr(dbra, 'client', client)
     monkeypatch.setattr(dbra, 'prepare_dump', prepare)
@@ -148,18 +147,24 @@ def test_offline(ra_config: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_offline_consoles(ra_config: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''--match MUST select the consoles that are fetched.'''
-    _write_config(ra_config, api_key=_CONFIGURED_KEY)
+    _write_config(ra_config, api_key=_CONFIGURED_KEY, consoles=[11])
     selected: list[list[int] | None] = []
 
-    def prepare(remote: object, root: Path, /, *, consoles: list[int] | None, **kwargs: object) -> tuple[()]:
+    from frit.core.dat.retroachievements.snapshot import active_consoles
+
+    def prepare(remote: object, root: Path, /, *, consoles: list[int] | None, **kwargs: object) -> tuple[Path, ...]:
         selected.append(consoles)
-        _snapshot(root, Game(id=1, title='Game', console_id=11, hashes=(GameHash(md5='0' * 32),)))
-        return ()
+        return (_snapshot(root, Game(id=1, title='Game', console_id=11, hashes=(GameHash(md5='0' * 32),))),)
 
     monkeypatch.setattr(dbra, 'prepare_dump', prepare)
-    result = CliRunner().invoke(CLI, ('-c', str(ra_config), 'db', 'update', 'retroachievements', '--match', '4, 10 - 12', '--match', '2'))
+    runner = CliRunner()
+    command = ('-c', str(ra_config), 'db', 'update', 'retroachievements')
+    result = runner.invoke(CLI, command)
     assert result.exit_code == 0, result.output
-    assert selected == [[2, 4, 10, 11, 12]]
+    result = runner.invoke(CLI, (*command, '--match', '4, 10 - 12', '--match', '2'))
+    assert result.exit_code == 0, result.output
+    assert selected == [[11], [2, 4, 10, 11, 12]]
+    assert active_consoles(ra_config.parent / 'state' / 'retroachievements' / 'dats') == (11,)
 
 
 @pytest.mark.parametrize('selection', ('', '4,', 'NES', '12-10', '-4', '1-2-3', '1' * 5000))
@@ -184,8 +189,8 @@ def test_offline_progress(
     from click import unstyle
     from click.testing import _NamedTextIOWrapper
 
-    def prepare(remote: object, root: Path, /, *, observer: DumpProgressObserver | None, **kwargs: object) -> tuple[()]:
-        _snapshot(root, Game(id=1, title='Game', console_id=11, hashes=(GameHash(md5='0' * 32),)))
+    def prepare(remote: object, root: Path, /, *, observer: DumpProgressObserver | None, **kwargs: object) -> tuple[Path, ...]:
+        snapshot = _snapshot(root, Game(id=1, title='Game', console_id=11, hashes=(GameHash(md5='0' * 32),)))
         assert (observer is not None) is visible
         if observer is not None:
             master_system = Console(id=11, name='Master System')
@@ -198,7 +203,7 @@ def test_offline_progress(
             observer.consoles(1, 2, master_system)
             observer.games(game_gear, 0, 0)
             observer.consoles(2, 2, game_gear)
-        return ()
+        return (snapshot,)
 
     monkeypatch.setattr(_NamedTextIOWrapper, 'isatty', lambda self: interactive)
     monkeypatch.setenv('TERM', 'xterm')

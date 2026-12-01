@@ -205,6 +205,67 @@ def test_populate(tmp_path: Path) -> None:
     assert [entry.name for entry in collection[0]] == ['Game']
 
 
+def test_active_snapshots(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Only a successful regular fetch replaces the published console set.'''
+    from frit.core.dat.formats.ra_json import RetroAchievementsSnapshot
+    from frit.core.dat.retroachievements.lookup import console_database, default_source
+    from frit.core.dat.retroachievements.snapshot import ACTIVE_CONSOLES, INDEX, active_consoles
+    from frit.core.types.format import InvalidFormat
+
+    fail = False
+
+    def prepare(client: RetroAchievementsClient, root: Path, /, *, consoles: list[int] | None, **kwargs: object) -> tuple[Path, ...]:
+        def write(console_id: int) -> Path:
+            console = Console(id=console_id, name=f'Console {console_id}')
+            game = Game(id=console_id, title=f'Game {console_id}', console_id=console_id, hashes=(GameHash(md5=_MD5),))
+            return write_snapshot(Snapshot(console=console, created='2026-01-01T00:00:00+00:00', games=(game,)), root)
+
+        paths = tuple(map(write, (1, 11) if consoles is None else consoles))
+        if fail:
+            raise RuntimeError('interrupted fetch')
+        return paths
+
+    monkeypatch.setattr(dbra, 'prepare_dump', prepare)
+    plugin = _plugin(tmp_path, api_key=_KEY)
+    plugin.fetch()
+    root = plugin.fetch_path
+    assert active_consoles(root) == (1, 11)
+    assert plugin.populate().databases == 2
+    retained = RetroAchievementsSnapshot(root / '1' / INDEX)
+
+    narrowed = _plugin(tmp_path, api_key=_KEY, consoles=(11,))
+    fail = True
+    with pytest.raises(RuntimeError, match='interrupted fetch'):
+        narrowed.fetch()
+    assert active_consoles(root) == (1, 11)
+
+    fail = False
+    narrowed.fetch()
+    assert active_consoles(root) == (11,)
+    assert narrowed.needs_update
+    assert narrowed.populate().databases == 1
+    assert retained[0].name == 'Game 1'
+    assert (root / '1' / INDEX).exists()
+    assert default_source(root) == 'local'
+    assert console_database(1, 'Test', local_db=root, remote=None) is None
+    assert console_database(11, 'Test', local_db=root, remote=None) is not None
+
+    narrowed.fetch(options=RetroAchievementsFetchOptions(console_ranges=(range(3, 4),)))
+    assert active_consoles(root) == (11,)
+    assert (root / '3' / INDEX).exists()
+    assert plugin.populate().databases == 1
+
+    (root / ACTIVE_CONSOLES).write_text('[]')
+    assert default_source(root) == 'remote'
+    assert plugin.needs_update
+    assert plugin.populate().databases == 0
+
+    for malformed in (b'broken', b'[true]', b'["../3"]', b'{}'):
+        (root / ACTIVE_CONSOLES).write_bytes(malformed)
+        with pytest.raises(InvalidFormat, match='Invalid RetroAchievements console selection'):
+            active_consoles(root)
+
+
 @pytest.mark.parametrize(('configured', 'expected'), [(None, [1, 11]), ((11, 9999), [11])])
 def test_remote_collection_cache(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, configured: tuple[int, ...] | None, expected: list[int],

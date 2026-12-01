@@ -19,7 +19,9 @@ This database is provided by the `retroachievements` plugin in the `frit.core.da
 Fetches game lists and per-game hash details (including patch requirements and labels) from the RetroAchievements web
 API and writes one [`frit-ra-json`](../formats/dat/ra_json.md#retroachievements-snapshot) snapshot directory per
 console, named after the numeric console ID. Fetches can be restricted to specific console ID ranges, pipeline game hash
-requests within the configured rate and concurrency limits, and resume from saved progress if interrupted.
+requests within the configured rate and concurrency limits, and resume from saved progress if interrupted. A successful
+regular fetch publishes the active console set for local lookup and parsing. Old snapshot directories remain available to
+existing readers. One-off selections such as `db update --match` refresh files without replacing the published set.
 
 When no snapshots have been fetched, FRIT uses the first directory in
 [`discover_paths`](../user/CONFIG.md#database-options) that contains numeric console snapshot directories with

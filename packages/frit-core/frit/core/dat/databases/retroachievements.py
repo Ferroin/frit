@@ -9,18 +9,20 @@ import re
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
+lazy import json
+
 lazy from contextlib import ExitStack
 lazy from threading import Lock
 
 from frit.core.dat.plugin import DatabaseConfigError, DatabasePlugin, DatabasePluginConfig, FetchOptions
 from frit.core.dat.retroachievements.api import MAX_REQUEST_RATE
-lazy from frit.core.dat.plugin import ProgressUnit
+lazy from frit.core.dat.plugin import ProgressUnit, _write_atomic
 lazy from frit.core.dat.retroachievements.api import RetroAchievementsClient
 lazy from frit.core.dat.retroachievements.lookup import client
-lazy from frit.core.dat.retroachievements.snapshot import INDEX, prepare_dump
+lazy from frit.core.dat.retroachievements.snapshot import ACTIVE_CONSOLES, INDEX, active_consoles, prepare_dump
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Iterator, Sequence
     from pathlib import Path
     from typing import Final, Self
 
@@ -92,7 +94,12 @@ class RetroAchievementsFetchOptions(FetchOptions):
 
 
 def _has_snapshot(path: Path) -> bool:
-    return path.is_dir() and any(child.name.isdecimal() and (child / INDEX).is_file() for child in path.iterdir())
+    if not path.is_dir():
+        return False
+
+    active = active_consoles(path)
+    directories = (path / str(console) for console in active) if active is not None else path.iterdir()
+    return any(child.name.isdecimal() and (child / INDEX).is_file() for child in directories)
 
 
 class _DumpObserver:
@@ -154,7 +161,11 @@ class RetroAchievementsDatabasePlugin(
        none by default. Only the consoles in the `console_ranges` of
        RetroAchievementsFetchOptions, if given, or else in the configured
        `consoles`, if any, are fetched. Match values select the consoles
-       as described for `_match_options()`. `remote_collection` caches its console
+       as described for `_match_options()`. A regular fetch publishes the
+       active console IDs for local use. A one-off selection can refresh
+       snapshots without changing which consoles are active. The old
+       snapshot directories are retained for readers using them.
+       `remote_collection` caches its console
        catalog per plugin instance, applies the configured console filter, and
        reads games from the web API as they are needed. Both require `api_key`.
        The snapshots are built from web API data, so the database cannot be exported.'''
@@ -220,6 +231,24 @@ class RetroAchievementsDatabasePlugin(
         '''Return the first of `discover_paths` holding a console snapshot, which is none by default.'''
         return next(((path,) for path in self.discover_paths if _has_snapshot(path)), ())
 
+    def _fetched_files(self: Self) -> bool:
+        # An empty published selection is still managed state and takes precedence over discovery.
+        return (self.fetch_path / ACTIVE_CONSOLES).is_file() or super()._fetched_files()
+
+    def _source_key(self: Self, sources: Sequence[Path], /) -> str | None:
+        # The generic source scan skips dotfiles, including the active console list.
+        return json.dumps(tuple(active_consoles(root) for root in sources))
+
+    def _parse_paths(self: Self, sources: Sequence[Path], /) -> tuple[Path, ...]:
+        paths: list[Path] = []
+        for root in sources:
+            active = active_consoles(root)
+            if active is None:
+                paths.append(root)
+            else:
+                paths.extend(index for console in active if (index := root / str(console) / INDEX).is_file())
+        return tuple(paths)
+
     def _fetch(self: Self, target: Path, progress: FetchProgress | None, options: FetchOptions, /) -> None:
         remote = self.client(shared_limit=False, connection_retries=options.connection_retries)
 
@@ -232,10 +261,14 @@ class RetroAchievementsDatabasePlugin(
 
         with ExitStack() as stack:
             observer = None if progress is None else _DumpObserver(progress, stack)
-            prepare_dump(
+            snapshots = prepare_dump(
                 remote, target, consoles=consoles, hash_details=True, rate=self.config.requests_per_second,
                 concurrency=self.config.max_outstanding_requests, observer=observer,
             )
+
+        if console_ranges is None:
+            active = sorted(int(path.name) for path in snapshots)
+            _write_atomic(target / ACTIVE_CONSOLES, json.dumps(active).encode('utf-8'))
 
     def _remote_collection(self: Self) -> DatabaseCollection:
         from frit.core.dat.retroachievements.consoles import MATCHABLE_CONSOLE_IDS

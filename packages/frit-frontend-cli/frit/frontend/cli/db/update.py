@@ -5,12 +5,13 @@
 
 
 from threading import Lock
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 lazy import sys
 
 import rich_click as click
 
 lazy from frit.core.dat.databases.nointro import NoIntroFetchOptions
+lazy from frit.core.dat.databases.retroachievements import RetroAchievementsFetchOptions
 lazy from frit.core.dat.plugin import DatabaseConfigError, database_plugin
 lazy from frit.core.types.exceptions import FRITException
 
@@ -160,6 +161,13 @@ def update(
                 )
             if db_id == 'lost_level_archive':
                 return update_one(db_id, include_legacy=include_legacy, force_zip=force_zip, **common)
+            if db_id == 'retroachievements' and match:
+                consoles = cast('tuple[int, ...]', match_options[db_id]['consoles'])
+                common['match_options'] = {}
+                return update_one(
+                    db_id, shared_progress=True, options=RetroAchievementsFetchOptions,
+                    fetch_options={'console_ranges': tuple(range(console, console + 1) for console in consoles)}, **common,
+                )
             return update_one(db_id, shared_progress=db_id == 'retroachievements', **common)
 
         run_for_databases(ctx, db_ids, run)

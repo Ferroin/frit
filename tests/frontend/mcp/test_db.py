@@ -118,6 +118,36 @@ def test_db_update_match(tools: dict[str, Callable[..., dict[str, object]]], mon
         tools['db_update'](db_id='libretro', match=['*'])
 
 
+def test_db_update_ra_match(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, database_manager: object) -> None:
+    '''A one-off MCP refresh overrides the fetch selection and preserves the published console set.'''
+    from frit.core.dat.databases import retroachievements as dbra
+    from frit.core.dat.retroachievements.api import Console
+    from frit.core.dat.retroachievements.snapshot import Snapshot, active_consoles, write_snapshot
+
+    config = Config.model_validate({
+        'version': 0, 'concurrency': IN_PROCESS, 'state-dir': str(tmp_path),
+        'plugins': {'frit.core.dat.databases': {'retroachievements': {'consoles': [11]}}},
+    })
+    load_plugin_modules(config)
+    tools = create_tools(config)
+
+    def prepare(remote: object, root: Path, /, *, consoles: list[int] | None, **kwargs: object) -> tuple[Path, ...]:
+        assert consoles is not None
+        return tuple(
+            write_snapshot(Snapshot(console=Console(id=console, name='Test'), created='2026-01-01', games=()), root)
+            for console in consoles
+        )
+
+    monkeypatch.setattr(dbra, 'client', lambda *args, **kwargs: object())
+    monkeypatch.setattr(dbra, 'prepare_dump', prepare)
+    root = tmp_path / 'retroachievements' / 'dats'
+    tools['db_update']('retroachievements')
+    assert active_consoles(root) == (11,)
+    tools['db_update']('retroachievements', match=['3'])
+    assert active_consoles(root) == (11,)
+    assert (root / '3' / 'index.json').is_file()
+
+
 def test_db_update_local_only(
     tools: dict[str, Callable[..., dict[str, object]]], monkeypatch: pytest.MonkeyPatch, get_test_data: Callable[[str], Path],
     tmp_path: Path,

@@ -13,6 +13,7 @@ from .api import DEFAULT_REQUEST_RATE, RateLimiter
 lazy from .api import DEFAULT_TIMEOUT, Console, RetroAchievementsClient, _https_transport
 lazy from .consoles import console_ids
 lazy from .database import HASH, RetroAchievementsLive
+lazy from .snapshot import INDEX, active_consoles
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -48,8 +49,15 @@ def client(
 
 
 def default_source(local_db: Path) -> str:
-    '''Prefer local data when at least one numerical console directory exists.'''
-    return 'local' if local_db.is_dir() and any(p.is_dir() and p.name.isdecimal() for p in local_db.iterdir()) else 'remote'
+    '''Prefer local data when at least one active console directory exists.'''
+    if not local_db.is_dir():
+        return 'remote'
+    active = active_consoles(local_db)
+    if active is None:
+        found = any(path.is_dir() and path.name.isdecimal() for path in local_db.iterdir())
+    else:
+        found = any((local_db / str(console) / INDEX).is_file() for console in active)
+    return 'local' if found else 'remote'
 
 
 def console_database(
@@ -60,7 +68,10 @@ def console_database(
         return RetroAchievementsLive(remote, Console(id=console, name=_CONSOLE_NAMES.get(console, platform)))
     if not local_db.is_dir():
         raise ValueError(f'Local RetroAchievements database directory does not exist: {local_db}')
-    index = local_db / str(console) / 'index.json'
+    active = active_consoles(local_db)
+    if active is not None and console not in active:
+        return None
+    index = local_db / str(console) / INDEX
     return RetroAchievementsSnapshot(index) if index.exists() else None
 
 
