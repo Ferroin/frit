@@ -372,6 +372,8 @@ def _match_console(
     headers: Mapping[str, FixedHeader | VariableHeader],
     file: FileObjectInfo,
     result: FormatMatch,
+    *,
+    ignore_extensions: bool,
 ) -> FormatMatch:
     '''Decide whether a file with a valid header is for the console of `cls` instead of that of `other`.
 
@@ -379,10 +381,10 @@ def _match_console(
        Otherwise the file is for the console of `cls` if the color
        support flag of its header is equal to `color`.'''
     # The match of the grandparent class only considers the file extension.
-    if super(FlatROM, cls)._match_format(file) > FormatMatch.NO_MATCH:
+    if super(FlatROM, cls)._match_format(file, ignore_extensions=ignore_extensions) > FormatMatch.NO_MATCH:
         return result
 
-    if super(FlatROM, other)._match_format(file) > FormatMatch.NO_MATCH:
+    if super(FlatROM, other)._match_format(file, ignore_extensions=ignore_extensions) > FormatMatch.NO_MATCH:
         return FormatMatch.NO_MATCH
 
     if headers[WonderSwanHeader.META.name]['Color Support'].value is not color:
@@ -429,13 +431,15 @@ class WonderSwan(
     __slots__ = ()
 
     @classmethod
-    def _extra_match_checks(
+    def _finish_match(
         cls: type[FlatROM],
         headers: Mapping[str, FixedHeader | VariableHeader],
         file: FileObjectInfo,
-        result: FormatMatch
+        result: FormatMatch,
+        *,
+        ignore_extensions: bool,
     ) -> FormatMatch:
-        return _match_console(cls, WonderSwanColor, False, headers, file, result)
+        return _match_console(cls, WonderSwanColor, False, headers, file, result, ignore_extensions=ignore_extensions)
 
 
 class WonderSwanColor(
@@ -468,13 +472,15 @@ class WonderSwanColor(
     __slots__ = ()
 
     @classmethod
-    def _extra_match_checks(
+    def _finish_match(
         cls: type[FlatROM],
         headers: Mapping[str, FixedHeader | VariableHeader],
         file: FileObjectInfo,
-        result: FormatMatch
+        result: FormatMatch,
+        *,
+        ignore_extensions: bool,
     ) -> FormatMatch:
-        return _match_console(cls, WonderSwan, True, headers, file, result)
+        return _match_console(cls, WonderSwan, True, headers, file, result, ignore_extensions=ignore_extensions)
 
 
 class WSRHeader(SoundHeader, name='WSR footer', signature=b'WSRF', size=0x20, offset=-0x20):

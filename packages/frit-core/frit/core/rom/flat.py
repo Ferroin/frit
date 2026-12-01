@@ -341,6 +341,18 @@ class FlatROM(
         return result
 
     @classmethod
+    def _finish_match(
+        cls: type[FlatROM],
+        headers: Mapping[str, FixedHeader | VariableHeader],
+        file: FileObjectInfo,
+        result: FormatMatch,
+        *,
+        ignore_extensions: bool,
+    ) -> FormatMatch:
+        '''Apply the header checks with the caller's extension policy available.'''
+        return cls._extra_match_checks(headers, file, result)
+
+    @classmethod
     def _probe_structure(cls: type[FlatROM], file: ROBinary, size: int) -> bool:
         '''Screen files for header parsing when the extension supplies no evidence.
 
@@ -487,10 +499,11 @@ class FlatROM(
             if ret <= FormatMatch.NO_MATCH or not headers:
                 return ret
 
-            return cls._extra_match_checks(
+            return cls._finish_match(
                 headers,
                 file,
                 ret,
+                ignore_extensions=ignore_extensions,
             )
 
 

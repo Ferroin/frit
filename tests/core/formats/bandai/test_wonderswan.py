@@ -250,3 +250,10 @@ def test_rom_size_validation(size: int, code: int, expected: FormatMatch, tmp_pa
 def test_size_limits(fmt: type[FlatROM], size: int, expected: bool) -> None:
     '''ROMs MUST be a whole number of 64 KiB banks of at most 64 MiB.'''
     assert (size in fmt.META.file_size) is expected
+
+
+def test_detection_can_ignore_opposite_console_extension(tmp_path: Path) -> None:
+    path = tmp_path / 'game.ws'
+    path.write_bytes(_build_rom(color=1))
+    assert WonderSwanColor.file_match(path, ignore_extensions=True) is FormatMatch.STRUCTURE_MATCH
+    assert WonderSwan.file_match(path, ignore_extensions=True) is FormatMatch.BAD_STRUCTURE
