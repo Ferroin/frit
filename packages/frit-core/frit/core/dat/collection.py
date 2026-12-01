@@ -151,7 +151,8 @@ class DatabaseCollection(ROMMatcher, ObjectInfo, Sequence['ROMDatabase']):
            When no `executor` is given, `executor_factory` may supply it.
            The factory is called only if there are cacheable misses and
            the disk cache is enabled. Without a disk cache, loaded databases
-           cannot be passed back from the workers.
+           cannot be passed back from the workers. The caller is responsible
+           for shutting down the executor, including one supplied by the factory.
 
            If given, `progress` receives the number of databases processed
            and the total detected. It is called in the scanning thread,

@@ -849,11 +849,7 @@ class RVZFile:
     @property
     def file_header(self: Self) -> RVZFileHeader:
         '''Return the parsed RVZ file header.'''
-        return self.__disc_header_guard(self.__file_header)
-
-    @staticmethod
-    def __disc_header_guard(hdr: RVZFileHeader) -> RVZFileHeader:
-        return hdr
+        return self.__file_header
 
     @property
     def is_wia(self: Self) -> bool:

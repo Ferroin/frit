@@ -99,7 +99,7 @@ def test_invalid_compound_layout(layout: bytes) -> None:
     ((), b'', ValueError, 'Size must be a positive integer'),
     ((1,), b'\x00', TypeError, 'Incorrect subfield type'),
     ((1.0,), b'\x47', TypeError, 'Incorrect subfield type'),
-    ((-1,), b'\x87', ValueError, 'Integer subfield 0 must be'),
+    ((-1,), b'\x87', ValueError, 'Integer subfield 0 must be a non-negative integer'),
     ((256,), b'\x47', ValueError, 'too large to pack into an integer'),
     ((100,), b'\x87', ValueError, 'too large to pack into a BCD'),
 ))

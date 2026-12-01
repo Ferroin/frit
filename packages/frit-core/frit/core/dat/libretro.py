@@ -220,7 +220,9 @@ def load_database(
     '''Load a collection of RDB files from the local libretro database directory.
 
        The cache, executor, and progress options are passed on to
-       frit.core.dat.collection.DatabaseCollection.scan().'''
+       frit.core.dat.collection.DatabaseCollection.scan(). The caller is
+       responsible for shutting down the executor, including one created by
+       `executor_factory`.'''
     if not local_db.is_dir():
         raise ValueError(f'Local libretro database directory does not exist: {local_db}')
     return DatabaseCollection.scan(

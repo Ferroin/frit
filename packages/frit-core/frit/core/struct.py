@@ -589,7 +589,7 @@ def _pack_compound(value: Sequence[bool | int], field: Field) -> bytes:
                     raise TypeError(f'Incorrect subfield type for subfield {idx}')
 
                 if subfield_value < 0:
-                    raise ValueError(f'Integer subfield {idx} must be a positive integers')
+                    raise ValueError(f'Integer subfield {idx} must be a non-negative integer')
 
                 if subfield_value.bit_length() > subfield_type.size:
                     raise ValueError(f'{subfield_value} is too large to pack into an integer subfield of {subfield_type.size} bits')
@@ -601,7 +601,7 @@ def _pack_compound(value: Sequence[bool | int], field: Field) -> bytes:
                     raise TypeError(f'Incorrect subfield type for subfield {idx}')
 
                 if subfield_value < 0:
-                    raise ValueError(f'Integer subfield {idx} must be a positive integers')
+                    raise ValueError(f'Integer subfield {idx} must be a non-negative integer')
 
                 tmp = str(subfield_value)
 

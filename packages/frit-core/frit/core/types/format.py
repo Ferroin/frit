@@ -401,14 +401,7 @@ class CompoundFormat(ObjectInfo, Generic[T, M]):
        The file_match() method for a CompoundFormat will return the
        highest FormatMatch value returned by _format_match() for any of
        the formats specified when creating the CompoundFormat instance.'''
-    __slots__ = (
-        '__aliases',
-        '__formats',
-        '__id',
-        '__meta',
-        '__meta_info_attrs',
-        '__name',
-    )
+    __slots__ = ('__formats', '__meta')
 
     def __init__(
         self: Self,

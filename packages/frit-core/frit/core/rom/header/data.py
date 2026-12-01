@@ -161,8 +161,6 @@ def validate_magic_number[T](v: HeaderFieldValue | set[HeaderFieldValue], t: typ
 
         return f
 
-    raise RuntimeError
-
 
 def validate_via_header_regex(_value: HeaderDataValue, _header: BaseHeader, _file: ROBinary) -> ValidationStatus:
     '''Validation function for fields validated by the header regex.

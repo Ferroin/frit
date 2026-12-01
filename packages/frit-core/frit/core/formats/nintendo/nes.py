@@ -366,7 +366,7 @@ class UNIFControllers(Flag, boundary=FlagBoundary.STRICT):
 def __parse_nes2_exp_size(value: int) -> int:
     '''Parse a NES 2.0 style exponential size value.'''
     mult = (value & 0x3) * 2 + 1
-    exp = (value ^ 0x3) >> 2
+    exp = value >> 2
 
     return int((2 ** exp) * mult)
 

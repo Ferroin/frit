@@ -328,7 +328,7 @@ fn encode_field(
     }
     if value.lt(0)? {
         return Err(PyValueError::new_err(format!(
-            "Integer subfield {index} must be a positive integers"
+            "Integer subfield {index} must be a non-negative integer"
         )));
     }
     if kind == COMPOUND_INT {
