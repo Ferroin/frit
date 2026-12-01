@@ -13,6 +13,7 @@ import pytest
 
 from frit.core.plugin import PLUGIN_API_VERSION, FritPlugin
 lazy from frit.config import Config
+lazy from frit.core.plugin import PluginException, PluginManager
 lazy from frit.frontend._common import plugins
 
 if TYPE_CHECKING:
@@ -89,6 +90,27 @@ def test_describe_module_errors() -> None:
     assert missing.error.startswith(f"cannot be imported: No module named '{MISSING}'")
     assert missing.plugins == {}
     assert plugins.describe_module('json').error == 'is not a FRIT plugin module'
+
+
+@pytest.mark.parametrize(('attribute', 'value', 'message'), (
+    ('FRIT_PLUGIN_API_VERSION', 2, 'requires plugin API version 2'),
+    ('FRIT_PLUGIN_API_VERSION', True, 'requires plugin API version True'),
+    ('FRIT_PLUGINS', (), 'is not a FRIT plugin module'),
+    ('FRIT_PLUGINS', {'invalid.id': _Plain}, 'invalid ID'),
+    ('FRIT_PLUGINS', {'invalid': object}, 'is not a FritPlugin subclass'),
+))
+def test_invalid_plugin_declarations(
+    attribute: str, value: object, message: str, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''Configuration checking and startup MUST reject the same invalid declarations.'''
+    monkeypatch.setattr(sys.modules[MODULE], attribute, value)
+    manager = PluginManager()
+    errors, warnings = plugins.plugin_problems(_config({MODULE: True}))
+    assert len(errors) == 1 and message in errors[0]
+    assert not warnings
+    with pytest.raises(PluginException, match=message):
+        manager.load_plugin_module(MODULE)
+    assert manager.modules() == manager.plugins() == ()
 
 
 def test_describe_modules(monkeypatch: pytest.MonkeyPatch) -> None:

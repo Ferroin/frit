@@ -13,7 +13,7 @@ lazy import importlib
 
 lazy from collections.abc import Mapping
 
-lazy from frit.core.plugin import PLUGIN_MANAGER, FritPluginModule, discover_plugin_modules
+lazy from frit.core.plugin import PLUGIN_MANAGER, PluginException, discover_plugin_modules, validate_plugin_module
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -76,20 +76,22 @@ def _describe_plugin(plugin_id: str, plugin: type) -> PluginDescription:
 def describe_module(module: str, *, available: bool = False) -> ModuleDescription:
     '''Import the plugin module `module` and describe it, recording why it is not usable instead if it cannot be imported.'''
     try:
-        ref = importlib.import_module(module)
+        imported = importlib.import_module(module)
     except Exception as e:  # noqa: BLE001
         # Plugin modules may fail to import in any way, which is reported to the user instead.
         return ModuleDescription(module=module, available=available, error=f'cannot be imported: {e}')
 
-    if not isinstance(ref, FritPluginModule) or not isinstance(ref.FRIT_PLUGINS, Mapping):
-        return ModuleDescription(module=module, available=available, error='is not a FRIT plugin module')
+    try:
+        ref = validate_plugin_module(module, imported)
+    except PluginException as e:
+        return ModuleDescription(module=module, available=available, error=str(e))
 
     return ModuleDescription(
         module=module,
         name=str(ref.FRIT_PLUGIN_MODULE_NAME),
         version=str(ref.FRIT_PLUGIN_VERSION),
         available=available,
-        plugins=frozendict({pid: _describe_plugin(pid, cls) for pid, cls in ref.FRIT_PLUGINS.items() if isinstance(pid, str)}),
+        plugins=frozendict({pid: _describe_plugin(pid, cls) for pid, cls in ref.FRIT_PLUGINS.items()}),
     )
 
 

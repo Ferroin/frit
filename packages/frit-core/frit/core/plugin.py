@@ -620,19 +620,36 @@ class PluginInfo:
 def _validate_plugin(modname: str, pid: object, plugin: object) -> None:
     '''Check that an entry in the `FRIT_PLUGINS` mapping of a plugin module is valid, raising PluginException if not.'''
     if not isinstance(pid, str) or _PLUGIN_ID.fullmatch(pid) is None:
-        raise PluginException(f'Plugin module "{modname}" provides a plugin with an invalid ID: {pid!r}')
+        raise PluginException(f'provides a plugin with an invalid ID: {pid!r}')
 
     if not isinstance(plugin, type) or not issubclass(plugin, FritPlugin):
-        raise PluginException(f'Plugin "{pid}" from "{modname}" is not a FritPlugin subclass.')
+        raise PluginException(f'provides plugin "{pid}", which is not a FritPlugin subclass.')
 
     if 'META' not in vars(plugin):
-        raise PluginException(f'Plugin "{pid}" from "{modname}" does not define a name.')
+        raise PluginException(f'provides plugin "{pid}", which does not define a name.')
 
     if isabstract(plugin):
-        raise PluginException(f'Plugin "{pid}" from "{modname}" does not implement all abstract methods.')
+        raise PluginException(f'provides plugin "{pid}", which does not implement all abstract methods.')
 
     if PluginRef(module=modname, plugin_id=pid) in plugin.META.requires:
-        raise PluginException(f'Plugin "{pid}" from "{modname}" requires itself.')
+        raise PluginException(f'provides plugin "{pid}", which requires itself.')
+
+
+def validate_plugin_module(name: str, ref: object, /) -> FritPluginModule:
+    '''Validate an imported plugin module and return it, or raise PluginException with the reason it is unusable.'''
+    if not isinstance(ref, FritPluginModule) or not isinstance(ref.FRIT_PLUGINS, Mapping):
+        raise PluginException('is not a FRIT plugin module')
+
+    api_version = ref.FRIT_PLUGIN_API_VERSION
+    if type(api_version) is not int or api_version != PLUGIN_API_VERSION:
+        raise PluginException(
+            f'requires plugin API version {api_version!r}, but version {PLUGIN_API_VERSION} is provided',
+        )
+
+    for pid, plugin in ref.FRIT_PLUGINS.items():
+        _validate_plugin(name, pid, plugin)
+
+    return ref
 
 
 def _read_plugin_module(name: str) -> FritPluginModule | None:
@@ -640,20 +657,10 @@ def _read_plugin_module(name: str) -> FritPluginModule | None:
     if ref is None:
         return None
 
-    if not isinstance(ref, FritPluginModule):
-        _LOGGER.error(f'"{name}" is not a FRIT plugin module.')
-        raise PluginException(f'Requested plugin module "{name}" is not a FRIT plugin module.')
-
-    api_version = ref.FRIT_PLUGIN_API_VERSION
-    if type(api_version) is not int or api_version != PLUGIN_API_VERSION:
-        raise PluginException(
-            f'Plugin module "{name}" requires plugin API version {api_version!r}, but version {PLUGIN_API_VERSION} is provided.',
-        )
-
-    for pid, plugin in ref.FRIT_PLUGINS.items():
-        _validate_plugin(name, pid, plugin)
-
-    return ref
+    try:
+        return validate_plugin_module(name, ref)
+    except PluginException as exc:
+        raise PluginException(f'Plugin module "{name}" {exc}') from exc
 
 
 def _build_config(plugin: type[FritPlugin[Any]], values: Mapping[str, Any] | None) -> object:
@@ -1844,4 +1851,5 @@ __all__: Final = (
     'reload_plugins',
     'unload_plugin',
     'unload_plugin_module',
+    'validate_plugin_module',
 )
