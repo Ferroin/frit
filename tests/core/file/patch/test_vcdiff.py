@@ -324,7 +324,7 @@ def test_truncated_copy_data(tmp_path: Path) -> None:
     with VCDIFFPatch(path, ShortReader(b'abcd')) as patch:
         with pytest.raises(InvalidPatch, match='Unavailable copy data'):
             patch.read()
-        assert patch._output is None
+        assert patch.requires_application
 
 
 def table_bytes(entries: tuple[tuple[tuple[int, int, int], tuple[int, int, int]], ...]) -> bytes:
@@ -553,3 +553,23 @@ def test_seek_requires_source(tmp_path: Path) -> None:
             detached.seek(0)
         with detached.with_source(BytesIO(b'')) as attached:
             assert attached.seek(1) == 1
+
+
+def test_populate_uses_wrapped_output(tmp_path: Path) -> None:
+    path = tmp_path / 'patch.vcdiff'
+    path.write_bytes(_MAGIC + window(4, b'test', b'\x05', b''))
+    wrapped = []
+
+    def wrap(target: RWBinaryFile) -> RWBinaryFile:
+        wrapped.append(target)
+        return target
+
+    def requires_application(patch: VCDIFFPatch) -> bool:
+        return patch.requires_application
+
+    with VCDIFFPatch(path, BytesIO()) as patch:
+        assert requires_application(patch)
+        patch.populate(wrap)
+        assert not requires_application(patch)
+        assert len(wrapped) == 1
+        assert patch.read() == b'test'

@@ -129,11 +129,10 @@ class VCDIFFPatch(
     secondary decompressed data.
     '''
     __slots__ = (
-        '_windows', '_digest', '_application_header', '_output', '_compressor', '_table', '_near_size', '_same_size',
+        '_windows', '_digest', '_application_header', '_compressor', '_table', '_near_size', '_same_size',
     )
 
     def _parse(self: Self) -> None:
-        self._output: RWBinaryFile | None = None
         limits = self._limits
         reader = _Section(self.storage, 0, self._patch_size)
         reader.read(4)  # The format match has already validated the magic and version.
@@ -188,30 +187,6 @@ class VCDIFFPatch(
     def application_header(self: Self) -> bytes:
         '''Return the optional xdelta3 application header.'''
         return _read_at(self.storage, *self._application_header)
-
-    def close(self: Self) -> None:
-        try:
-            if self._output is not None:
-                self._output.close()
-        finally:
-            super().close()
-
-    def _read(self: Self, size: int, /) -> bytes:
-        # Apply the whole patch once into a spooled temporary file, then
-        # serve reads from it.
-        assert self._source is not None
-        if self._output is None:
-            output = SpooledCompressedTempFile()
-            try:
-                self._apply(self._source, output)
-            except BaseException:
-                output.close()
-                raise
-            self._output = output
-        self._output.seek(self._offset)
-        result = self._output.read(size)
-        self._offset += len(result)
-        return result
 
     @classmethod
     def _match_format(
