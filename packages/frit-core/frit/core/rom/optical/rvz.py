@@ -582,25 +582,31 @@ def _reconstruct_wii_sectors(
     n_sectors: int,
 ) -> bytes:
     '''Reconstruct a Wii hash group using the optional accelerator when possible.'''
-    try:
-        from frit.native.dolphin import CryptoError, DecodeError, reconstruct_wii_sectors
-    except ImportError:
-        return _reconstruct_wii_sectors_python(part_key, decrypted_data, exceptions, n_sectors)
+    if len(part_key) != 16:
+        raise RVZError('Invalid Wii partition key length')
+    if not 0 <= n_sectors <= WII_GROUP_SECTORS:
+        raise RVZError('Invalid Wii hash group sector count')
 
-    if len(part_key) != 16 or not 0 <= n_sectors <= WII_GROUP_SECTORS:
-        return _reconstruct_wii_sectors_python(part_key, decrypted_data, exceptions, n_sectors)
-
-    packed_exceptions = bytearray()
+    active_exceptions = []
     for offset, digest in exceptions:
         sector, header_offset = divmod(offset, WII_SECTOR_HEADER_SIZE)
         if not 0 <= sector < n_sectors:
             continue
-        if len(digest) != 20 or header_offset > WII_SECTOR_HEADER_SIZE - 20:
-            return _reconstruct_wii_sectors_python(part_key, decrypted_data, exceptions, n_sectors)
-        packed_exceptions.extend(_EXCEPT_ENTRY_STRUCT.pack(offset, digest))
+        if len(digest) != 20:
+            raise RVZError('Invalid Wii hash exception length')
+        if header_offset > WII_SECTOR_HEADER_SIZE - 20:
+            raise RVZError('Wii hash exception lies outside a sector header')
+        active_exceptions.append((offset, digest))
 
     try:
-        return reconstruct_wii_sectors(part_key, decrypted_data, bytes(packed_exceptions), n_sectors)
+        from frit.native.dolphin import CryptoError, DecodeError, reconstruct_wii_sectors
+    except ImportError:
+        return _reconstruct_wii_sectors_python(part_key, decrypted_data, active_exceptions, n_sectors)
+
+    packed_exceptions = b''.join(_EXCEPT_ENTRY_STRUCT.pack(offset, digest) for offset, digest in active_exceptions)
+
+    try:
+        return reconstruct_wii_sectors(part_key, decrypted_data, packed_exceptions, n_sectors)
     # The arguments are checked above, so this is only reached if the accelerator rejects them anyway.
     except (CryptoError, DecodeError) as exc:  # pragma: no cover
         raise RVZError(str(exc)) from exc
@@ -1420,12 +1426,24 @@ def _find_lfg_seed_python(block: bytes) -> bytes | None:
     return seed
 
 
+_RVZ_JUNK_FLAG: Final = 0x8000_0000
+_RVZ_MAX_LITERAL: Final = _RVZ_JUNK_FLAG - 1
+
+
+def _append_rvz_literals(out: bytearray, data: memoryview, start: int, stop: int) -> None:
+    for offset in range(start, stop, _RVZ_MAX_LITERAL):
+        end = min(offset + _RVZ_MAX_LITERAL, stop)
+        out.extend(_U32_STRUCT.pack(end - offset))
+        out.extend(data[offset:end])
+
+
 def _pack_rvz_python(data: bytes, data_offset: int) -> bytes | None:
     '''Pure-Python RVZ LFG junk-data packer. Returns None if no junk blocks are found.'''
     total = len(data)
     if total < _LFG_BUFFER_SIZE * 4:
         return None
 
+    view = memoryview(data)
     offset = data_offset % _LFG_RESTART_INTERVAL
     pos = 0
     lit_start = 0
@@ -1439,10 +1457,8 @@ def _pack_rvz_python(data: bytes, data_offset: int) -> bytes | None:
             if seed is not None:
                 if out is None:
                     out = bytearray()
-                if pos > lit_start:
-                    out.extend(_U32_STRUCT.pack(pos - lit_start))
-                    out.extend(data[lit_start:pos])
-                out.extend(_U32_STRUCT.pack(0x80000000 | block_len))
+                _append_rvz_literals(out, view, lit_start, pos)
+                out.extend(_U32_STRUCT.pack(_RVZ_JUNK_FLAG | block_len))
                 out.extend(seed)
                 pos += block_len
                 lit_start = pos
@@ -1451,9 +1467,7 @@ def _pack_rvz_python(data: bytes, data_offset: int) -> bytes | None:
 
     if out is None:
         return None
-    if pos > lit_start:
-        out.extend(_U32_STRUCT.pack(pos - lit_start))
-        out.extend(data[lit_start:pos])
+    _append_rvz_literals(out, view, lit_start, pos)
     return bytes(out)
 
 
@@ -1533,6 +1547,14 @@ def _deconstruct_wii_sectors_python(part_key: bytes, encrypted_data: bytes) -> t
 
 def _deconstruct_wii_sectors(part_key: bytes, encrypted_data: bytes) -> tuple[bytes, bytes]:
     '''Decrypt a Wii hash group and extract hash exceptions, using the native accelerator when available.'''
+    if len(part_key) != 16:
+        raise RVZError('Invalid Wii partition key length')
+    n_sectors, remainder = divmod(len(encrypted_data), WII_SECTOR_SIZE)
+    if remainder:
+        raise RVZError('Wii sector data is not a whole number of sectors')
+    if n_sectors > WII_GROUP_SECTORS:
+        raise RVZError('Invalid Wii hash group sector count')
+
     try:
         from frit.native.dolphin import CryptoError, DecodeError, deconstruct_wii_sectors
     except ImportError:

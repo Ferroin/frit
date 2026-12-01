@@ -16,7 +16,7 @@ lazy from zlib import crc32
 
 from ._sfx import SFXArchive
 from ..node import Archive, CreateFlag, WritableArchive
-from ...types.format import PRIORITY_DIRECTORY, PRIORITY_STEP
+from ...types.format import PRIORITY_DIRECTORY
 lazy from ._sfx import OffsetFile, archive_offset, find_archive
 lazy from ._volumes import VolumeFile, numbered_paths
 lazy from ..tempfile import SpooledCompressedTempFile
@@ -264,12 +264,9 @@ if '_NATIVE' not in globals():
 
     class _PySevenZip(
         _PySevenZipReader,
-        name='7-zip archive',
-        id='7z-py7zr',
-        aliases=frozenset({
-            '7-zip-py7zr',
-            '7zip-py7zr',
-        }),
+        name='7-Zip archive',
+        id='7z',
+        aliases=frozenset({'7-zip', '7zip'}),
         file_extensions=frozenset({
             '.7z',
             '.7z.001',
@@ -291,8 +288,9 @@ if '_NATIVE' not in globals():
 
     class _PySevenZipSFX(
         SFXArchive, _PySevenZipReader,
-        name='self-extracting 7-Zip archive',
-        id='7z-py7zr-sfx',
+        name='Self-extracting 7-Zip archive',
+        id='7z-sfx',
+        aliases=frozenset({'7-zip-sfx', '7zip-sfx'}),
         file_extensions=frozenset({'.exe'}),
         priority=PRIORITY_DIRECTORY,
     ):
@@ -355,11 +353,10 @@ else:
     class NativeSevenZip(
         NativeArchive, WritableArchive,
         name='7-Zip archive',
-        id='7z-native',
-        aliases=frozenset({'7z-libarchive', '7-zip-libarchive', '7zip-libarchive'}),
+        id='7z',
+        aliases=frozenset({'7-zip', '7zip'}),
         file_extensions=frozenset({'.7z', '.7z.001'}),
-        # Prefer the native engine when another container format also matches.
-        priority=PRIORITY_DIRECTORY - PRIORITY_STEP,
+        priority=PRIORITY_DIRECTORY,
         create_flags=frozendict({
             'method': CreateFlag(type=str, default='LZMA2', doc='7-Zip compression method.'),
             'level': CreateFlag(type=int, default=5, doc='7-Zip compression level from 0 through 9.'),
@@ -406,11 +403,11 @@ else:
 
     class NativeSevenZipSFX(
         SFXArchive, NativeArchive,
-        name='self-extracting 7-Zip archive',
-        id='7z-native-sfx',
+        name='Self-extracting 7-Zip archive',
+        id='7z-sfx',
+        aliases=frozenset({'7-zip-sfx', '7zip-sfx'}),
         file_extensions=frozenset({'.exe'}),
-        # Prefer the native engine when another container format also matches.
-        priority=PRIORITY_DIRECTORY - PRIORITY_STEP,
+        priority=PRIORITY_DIRECTORY,
     ):
         '''Read self-extracting 7-Zip archives through the official archive engine.
 

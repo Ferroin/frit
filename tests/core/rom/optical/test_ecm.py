@@ -3,7 +3,7 @@
 
 '''ECM v1 record tests based on Neill Corlett's format.txt and reference tools.'''
 
-from typing import Final
+from typing import TYPE_CHECKING, Final
 lazy import hashlib
 lazy import sys
 
@@ -13,6 +13,9 @@ import pytest
 
 lazy from frit.core.rom.optical.ecm import read_ecm
 
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
 _END: Final = bytes.fromhex('fcffffff3f')
 _MAX_SIZE: Final = 847_000_000
 
@@ -21,6 +24,28 @@ _MAX_SIZE: Final = 847_000_000
 def ecm_backend(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
     if not request.param:
         monkeypatch.setitem(sys.modules, 'frit.native.ecm', None)
+
+
+@pytest.mark.parametrize(('kind', 'message'), (
+    (-1, 'Invalid ECM record kind'),
+    (4, 'Invalid ECM record kind'),
+    (1, 'Incomplete ECM sector'),
+    (2, 'Incomplete ECM sector'),
+    (3, 'Incomplete ECM sector'),
+))
+def test_invalid_batch(kind: int, message: str) -> None:
+    decode: Callable[[int, bytes], tuple[bytes, int]]
+    try:
+        from frit.native.ecm import decode_batch
+    except ImportError:
+        from frit.core.rom.optical.ecm import _decode_batch
+
+        decode = _decode_batch
+    else:
+        decode = decode_batch
+
+    with pytest.raises(ValueError, match=message):
+        decode(kind, b'x')
 
 
 def test_all_record_types() -> None:

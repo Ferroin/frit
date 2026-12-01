@@ -1159,23 +1159,65 @@ def test_rvz_unpack_size_mismatch(packed: bytes, size: int) -> None:
         _unpack_rvz(packed, 0, size)
 
 
-def test_rvz_reconstruction_fallbacks() -> None:
-    '''Arguments the native reconstruction does not accept MUST be handled as by the Python implementation.'''
+def test_rvz_reconstruction_exception_at_header_end() -> None:
     from frit.core.rom.optical.rvz import _reconstruct_wii_sectors, _reconstruct_wii_sectors_python
 
-    data = b'\x11' * WII_SECTOR_DATA_SIZE
-    key = bytes(range(16))
+    key, data = bytes(range(16)), b'\x11' * WII_SECTOR_DATA_SIZE
+    active = [(0x3EC, b'\xAA' * 20)]
+    # A partial group does not emit the header for sector 1.
+    actual = _reconstruct_wii_sectors(key, data, [*active, (0x400, bytes(20))], 1)
+    assert actual == _reconstruct_wii_sectors_python(key, data, active, 1)
+    assert len(actual) == WII_SECTOR_SIZE
 
-    for args in (
-        (bytes(24), data, [], 1),
-        (key, data, [(0x400, b'\xAA' * 20)], 1),
-    ):
-        assert _reconstruct_wii_sectors(*args) == _reconstruct_wii_sectors_python(*args)
 
-    # Exceptions that do not fit in a sector header are rejected by the Python implementation in both cases.
-    for exceptions in ([(0, b'\xAA' * 19)], [(0x3F0, b'\xAA' * 20)]):
-        with pytest.raises(ValueError):
-            _reconstruct_wii_sectors(key, data, exceptions, 1)
+@pytest.mark.parametrize(('key', 'exceptions', 'count', 'error'), (
+    (bytes(24), [], 1, 'Invalid Wii partition key length'),
+    (bytes(16), [], -1, 'Invalid Wii hash group sector count'),
+    (bytes(16), [], 65, 'Invalid Wii hash group sector count'),
+    (bytes(16), [(0, bytes(19))], 1, 'Invalid Wii hash exception length'),
+    (bytes(16), [(0x3ED, bytes(20))], 1, 'outside a sector header'),
+    (bytes(16), [(0x3FC, bytes(20))], 1, 'outside a sector header'),
+))
+def test_rvz_reconstruction_invalid(
+    key: bytes, exceptions: list[tuple[int, bytes]], count: int, error: str,
+) -> None:
+    from frit.core.rom.optical.rvz import _reconstruct_wii_sectors
+
+    with pytest.raises(RVZError, match=error):
+        _reconstruct_wii_sectors(key, b'', exceptions, count)
+
+
+@pytest.mark.parametrize(('key', 'length', 'error'), (
+    (bytes(24), 0, 'Invalid Wii partition key length'),
+    (bytes(16), 1, 'not a whole number of sectors'),
+    (bytes(16), 65 * WII_SECTOR_SIZE, 'Invalid Wii hash group sector count'),
+))
+def test_rvz_deconstruction_invalid(key: bytes, length: int, error: str) -> None:
+    from frit.core.rom.optical.rvz import _deconstruct_wii_sectors
+
+    with pytest.raises(RVZError, match=error):
+        _deconstruct_wii_sectors(key, bytes(length))
+
+
+def test_rvz_python_literal_runs_are_split(monkeypatch: pytest.MonkeyPatch) -> None:
+    from frit.core.rom.optical import rvz
+
+    # Use a small literal limit to exercise splitting before and after a junk block.
+    limit = 16
+    prefix = b'A' * (limit + 1)
+    suffix = b'B' * (limit + 2)
+    seed = bytes(68)
+    junk = rvz._LFG(seed).generate(rvz._LFG_RESTART_INTERVAL)
+    data = prefix + junk + suffix
+    offset = rvz._LFG_RESTART_INTERVAL - len(prefix)
+    monkeypatch.setattr(rvz, '_RVZ_MAX_LITERAL', limit)
+
+    expected = (
+        struct.pack('>I', limit) + prefix[:limit] + struct.pack('>I', 1) + prefix[limit:]
+        + struct.pack('>I', 0x80000000 | len(junk)) + seed
+        + struct.pack('>I', limit) + suffix[:limit] + struct.pack('>I', 2) + suffix[limit:]
+    )
+    assert rvz._pack_rvz_python(data, offset) == expected
 
 
 @pytest.mark.parametrize('codec', [

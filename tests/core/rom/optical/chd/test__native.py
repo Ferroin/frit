@@ -269,6 +269,25 @@ def test_map_unavailable(monkeypatch: pytest.MonkeyPatch) -> None:
     assert extract_frames(data, frame_size=6, offset=1, size=2) == native == bytes((1, 2, 7, 8))
 
 
+@pytest.mark.parametrize(('frame_size', 'offset', 'size', 'error'), (
+    (0, 0, 0, 'Invalid frame layout'),
+    (-1, 0, 0, 'Invalid frame layout'),
+    (4, -1, 0, 'Invalid frame layout'),
+    (4, 0, -1, 'Invalid frame layout'),
+    (4, 5, 0, 'Invalid frame layout'),
+    (4, 3, 2, 'Invalid frame layout'),
+    (4, 1, 2, 'Data does not contain whole frames'),
+))
+def test_extract_frames_invalid(
+    monkeypatch: pytest.MonkeyPatch, frame_size: int, offset: int, size: int, error: str,
+) -> None:
+    with pytest.raises(ValueError, match=error):
+        extract_frames(bytes(5), frame_size=frame_size, offset=offset, size=size)
+    without_native(monkeypatch)
+    with pytest.raises(ValueError, match=error):
+        extract_frames(bytes(5), frame_size=frame_size, offset=offset, size=size)
+
+
 @requires_native('chd')
 @pytest.mark.parametrize(('count', 'expected_threads'), ((64, 1), (65, 2), (192, 3), (193, 4), (257, 4)))
 def test_batch(

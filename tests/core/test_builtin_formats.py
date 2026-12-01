@@ -35,7 +35,7 @@ _SNAPSHOT: Final = Path(__file__).parents[1] / 'data' / 'builtin-formats.json'
 
 #: Formats that are only registered when their optional dependencies are available.
 _OPTIONAL: Final = frozenset({
-    'libretro-rdb', 'lha', 'lha-sfx', 'rar-rars', 'rar-rars-sfx', '7z-native', '7z-native-sfx', 'arj', 'arj-sfx', 'microsoft-cab',
+    'libretro-rdb', 'lha', 'lha-sfx', 'rar-rars', 'rar-rars-sfx', 'arj', 'arj-sfx', 'microsoft-cab',
     'microsoft-cab-sfx', 'xar',
 })
 
@@ -66,8 +66,6 @@ def _snapshot(registry: Any) -> dict[str, Any]:
 def _without_unavailable(expected: dict[str, Any], registry: Any) -> dict[str, Any]:
     '''Remove optional formats that are not registered, as their dependencies are not available, from a snapshot.'''
     missing = {x for x in _OPTIONAL if x not in registry.formats}
-    if '7z-native' in registry.formats:
-        missing |= {'7z-py7zr', '7z-py7zr-sfx'}
     return {
         **expected,
         'formats': [x for x in expected['formats'] if x not in missing],

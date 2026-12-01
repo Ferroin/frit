@@ -83,6 +83,10 @@ def encode_huff(data: bytes) -> bytes:
 
 def extract_frames(data: bytes, *, frame_size: int, offset: int, size: int) -> bytes:
     '''Return the `size` bytes at `offset` within each frame of `frame_size` bytes in `data`, joined together.'''
+    if frame_size <= 0 or offset < 0 or size < 0 or offset > frame_size or size > frame_size - offset:
+        raise ValueError('Invalid frame layout')
+    if len(data) % frame_size:
+        raise ValueError('Data does not contain whole frames')
     loaded = _load()
     if loaded is not None:
         return loaded.extract_frames(data, frame_size, offset, size)

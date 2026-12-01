@@ -2,24 +2,20 @@
  "container": {
   "aliases": [
    [
-    "7-zip-libarchive",
-    "7z-native"
+    "7-zip",
+    "7z"
    ],
    [
-    "7-zip-py7zr",
-    "7z-py7zr"
+    "7-zip-sfx",
+    "7z-sfx"
    ],
    [
-    "7z-libarchive",
-    "7z-native"
+    "7zip",
+    "7z"
    ],
    [
-    "7zip-libarchive",
-    "7z-native"
-   ],
-   [
-    "7zip-py7zr",
-    "7z-py7zr"
+    "7zip-sfx",
+    "7z-sfx"
    ],
    [
     "bz2",
@@ -71,12 +67,10 @@
     "arj"
    ],
    ".7z": [
-    "7z-native",
-    "7z-py7zr"
+    "7z"
    ],
    ".7z.001": [
-    "7z-native",
-    "7z-py7zr"
+    "7z"
    ],
    ".a00": [
     "arj"
@@ -94,8 +88,7 @@
     "microsoft-cab"
    ],
    ".exe": [
-    "7z-native-sfx",
-    "7z-py7zr-sfx",
+    "7z-sfx",
     "arj-sfx",
     "lha-sfx",
     "microsoft-cab-sfx",
@@ -190,10 +183,8 @@
    ]
   },
   "formats": [
-   "7z-native",
-   "7z-native-sfx",
-   "7z-py7zr",
-   "7z-py7zr-sfx",
+   "7z",
+   "7z-sfx",
    "arj",
    "arj-sfx",
    "bzip2",

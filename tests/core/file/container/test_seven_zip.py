@@ -178,7 +178,7 @@ def test_io_adapter(fallback_seven_zip: ModuleType) -> None:
 
 
 def test_optional_native_backend_unavailable(fallback_seven_zip: ModuleType) -> None:
-    assert fallback_seven_zip.SevenZip.META.id == '7z-py7zr'
+    assert tuple(fmt.META.id for fmt in fallback_seven_zip.FORMATS) == ('7z', '7z-sfx')
     assert not hasattr(fallback_seven_zip, 'NativeSevenZip')
     assert fallback_seven_zip.FORMATS == (fallback_seven_zip.SevenZip, fallback_seven_zip._PySevenZipSFX)
 
@@ -211,8 +211,10 @@ def test_native_backend_excludes_py7zr(tmp_path: Path) -> None:
     assert isinstance(get_node(path), seven_zip.NativeSevenZip)
     assert seven_zip.SevenZip is seven_zip.NativeSevenZip
     assert seven_zip.FORMATS == (seven_zip.NativeSevenZip, seven_zip.NativeSevenZipSFX)
-    assert '7z-py7zr' not in CONTAINER_REGISTRY
-    assert all(fmt is not seven_zip.NativeSevenZip for fmt, _ in CONTAINER_REGISTRY.detect_format(path, skip_formats=('7z-native',)))
+    assert CONTAINER_REGISTRY.formats['7z'] is seven_zip.NativeSevenZip
+    assert CONTAINER_REGISTRY.formats['7z-sfx'] is seven_zip.NativeSevenZipSFX
+    for selector in ('7z', '7-zip', '7zip'):
+        assert not isinstance(get_node(path, skip_container_formats=(selector,)), seven_zip.NativeSevenZip)
     archive = seven_zip.NativeSevenZip(path)
     assert archive.read_member_prefixes(('b.bin', 'sub/c.dat'), 2) == {'b.bin': b'BB', 'sub/c.dat': b'CC'}
     assert archive.member_hashes('b.bin')['crc32'].valid

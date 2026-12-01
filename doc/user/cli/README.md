@@ -438,7 +438,7 @@ have been measured.
 Conversion to a compressed-file format requires exactly one file in the source archive. Use `--input-format`
 (or `--source-format`) to specify the source container format.
 
-`frit container create 7z-native assets assets.7z` creates a 7-Zip archive when `frit-core[7z]` is installed.
+`frit container create 7z assets assets.7z` creates a 7-Zip archive when `frit-core[7z]` is installed.
 
 Container paths use POSIX separators. Use `/` or `.` for the container root. Archives expose their files and
 directories, and a compressed file exposes one file named after the input with the compression extension removed.

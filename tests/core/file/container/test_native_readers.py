@@ -185,14 +185,26 @@ def test_wrong_engine_format() -> None:
         engine.extract(BytesIO(_xar()), {3: BytesIO()}, archive_type='xar')
 
 
-def test_without_native() -> None:
+def test_without_native(tmp_path: Path) -> None:
     '''The read-only formats MUST be omitted when the native engine is unavailable.'''
+    from py7zr import SevenZipFile
+
+    path = tmp_path / 'archive.7z'
+    with SevenZipFile(path, 'w') as archive:
+        archive.writestr(b'content', 'member')
     result = subprocess.run((
         sys.executable, '-c',
         'import sys; sys.modules["frit.native.7z._seven_zip"] = None; '
         'from frit.core.registry import CONTAINER_REGISTRY; '
         'assert {"arj", "arj-sfx", "microsoft-cab", "microsoft-cab-sfx", "xar"}.isdisjoint(CONTAINER_REGISTRY.formats); '
-        'assert "7z-py7zr" in CONTAINER_REGISTRY.formats',
+        'from pathlib import Path; '
+        'from frit.core.file.node import File, get_node; '
+        'from frit.core.file.container.seven_zip import FORMATS; '
+        'assert tuple(CONTAINER_REGISTRY.formats[key] for key in ("7z", "7z-sfx")) == FORMATS; '
+        'path = Path(sys.argv[1]); '
+        'assert isinstance(get_node(path), FORMATS[0]); '
+        'assert all(type(get_node(path, skip_container_formats=(key,))) is File for key in ("7z", "7-zip", "7zip"))',
+        str(path),
     ), capture_output=True, text=True, check=False, timeout=15)
     assert result.returncode == 0, result.stderr
 

@@ -74,6 +74,10 @@ def _restore(kind: int, records: bytes) -> bytes:
 
 
 def _decode_batch(kind: int, payload: bytes, checksum: int = 0) -> tuple[bytes, int]:
+    if not 0 <= kind < len(_INPUT_SIZES):
+        raise ValueError('Invalid ECM record kind')
+    if len(payload) % _INPUT_SIZES[kind]:
+        raise ValueError('Incomplete ECM sector')
     data = _restore(kind, payload) if kind else payload
     return data, edc32(data, checksum)
 
