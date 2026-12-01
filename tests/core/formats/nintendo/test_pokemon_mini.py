@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from tests.upstream_ids import check_ids
 lazy from frit.core.formats.nintendo.pokemon_mini import PokemonMini
 lazy from frit.core.types.format import FormatMatch
 
@@ -66,3 +67,10 @@ def test_nul_padded_game_id(game_id: bytes, expected: str, tmp_path: Path) -> No
 def test_invalid_game_id(game_id: bytes, tmp_path: Path) -> None:
     '''Game IDs with NUL bytes outside of trailing padding in the final two bytes MUST NOT match.'''
     assert PokemonMini.file_match(_write_mini(tmp_path, b'TEST GAME\0\0\0', game_id)) == FormatMatch.BAD_STRUCTURE
+
+
+def test_ids(tmp_path: Path) -> None:
+    '''rcheevos hashes Pokemon Mini ROMs as a whole file, and RetroArch identifies them by the CRC32 of the file.'''
+    path = _write_mini(tmp_path, b'TEST GAME\0\0\0')
+    data = path.read_bytes()
+    check_ids(PokemonMini(path), data, ra_data=data)

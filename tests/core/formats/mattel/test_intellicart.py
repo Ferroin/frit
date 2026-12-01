@@ -21,6 +21,7 @@ lazy from io import BytesIO
 import pytest
 
 from frit.core.types.format import FormatMatch
+from tests.upstream_ids import check_ids
 lazy from frit.core.formats.mattel import CuttleCart3, CuttleCart3Header, Intellicart, IntellicartHeader, Intellivision
 lazy from frit.core.registry import FORMAT_REGISTRY
 
@@ -125,11 +126,15 @@ def test_intellicart_detection(ext: str, expected: FormatMatch, segments: tuple[
 def test_cuttle_cart_3_detection(baud: int, mode: str, tmp_path: Path) -> None:
     '''Cuttle Cart 3 images MUST be detected by their header, and report the mode given by the auto-baud byte.'''
     path = tmp_path / 'game.rom'
-    path.write_bytes(_build_image(baud=baud))
+    data = _build_image(baud=baud)
+    path.write_bytes(data)
     assert CuttleCart3.file_match(path) == FormatMatch.FULL_MATCH
     assert Intellicart.file_match(path) == FormatMatch.BAD_STRUCTURE
     assert tuple(map(lambda x: x[0], FORMAT_REGISTRY.detect_format(path))) == (CuttleCart3,)
-    header = CuttleCart3(path).headers[CuttleCart3Header.META.name]
+    rom = CuttleCart3(path)
+    # rcheevos hashes Intellivision images as a whole file, and RetroArch identifies them by the CRC32 of the file.
+    check_ids(rom, data, ra_data=data)
+    header = rom.headers[CuttleCart3Header.META.name]
     assert header['Mode'].value == mode
     assert header['Segments'].value == ['$5000-$5FFF', '$D000-$D0FF']
 

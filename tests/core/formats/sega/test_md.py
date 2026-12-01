@@ -4,6 +4,9 @@
 '''Tests for frit.core.formats.sega.md'''
 
 from typing import TYPE_CHECKING
+lazy import hashlib
+lazy import zlib
+
 lazy from io import BytesIO
 
 import pytest
@@ -11,6 +14,7 @@ import pytest
 from frit.core.formats.sega import md
 from frit.core.formats.sega.md import MegaDrive, Pico, Sega32X
 from frit.core.types.format import FormatMatch
+from tests.upstream_ids import check_ids
 lazy import frit.core.formats.sega.md as format_module
 
 lazy from frit.core.file import file_source, open_file
@@ -70,8 +74,12 @@ def test_MegaDrive_file_match(n: str, get_test_data: Callable[[str], Path]) -> N
 @pytest.mark.romtest
 @pytest.mark.parametrize('n', MD_ROMS)
 def test_MegaDrive_instantiate(n: str, get_test_data: Callable[[str], Path]) -> None:
-    '''Test that creating MegaDrive ROM instances works.'''
-    MegaDrive(get_test_data(n))
+    '''Test that creating MegaDrive ROM instances works and that their IDs match rcheevos and RetroArch.'''
+    path = get_test_data(n)
+    rom = MegaDrive(path)
+    data = path.read_bytes()
+    assert rom.hashes['retroachievements_hash'] == hashlib.md5(data, usedforsecurity=False).hexdigest()
+    assert rom.hashes['libretro_crc'] == f'{zlib.crc32(data):08X}|crc'
 
 
 @pytest.mark.romtest
@@ -85,7 +93,10 @@ def test_Sega32X_file_match(n: str, get_test_data: Callable[[str], Path]) -> Non
 @pytest.mark.parametrize('n', S32X_ROMS)
 def test_Sega32X_instantiate(n: str, get_test_data: Callable[[str], Path]) -> None:
     '''Test that creating Sega32X ROM instances works.'''
-    rom = Sega32X(get_test_data(n))
+    path = get_test_data(n)
+    rom = Sega32X(path)
+    data = path.read_bytes()
+    check_ids(rom, data, ra_data=data)
     header = rom.headers['Sega Mega Drive / Genesis / 32X cartridge header']
     assert header['System Type'].value == 'Sega 32X'
     assert header['ROM End Address'].value == 0x3ff
@@ -103,7 +114,9 @@ def test_Pico_file_match(n: str, get_test_data: Callable[[str], Path]) -> None:
 @pytest.mark.parametrize('n', PICO_ROMS)
 def test_Pico_instantiate(n: str, get_test_data: Callable[[str], Path]) -> None:
     '''Test that creating Pico ROM instances works.'''
-    rom = Pico(get_test_data(n))
+    path = get_test_data(n)
+    rom = Pico(path)
+    check_ids(rom, path.read_bytes())
     header = rom.headers['Sega Mega Drive / Genesis / 32X cartridge header']
     assert header['System Type'].value == 'Sega Pico'
     assert header['ROM End Address'].value == 0x3ff
@@ -563,3 +576,19 @@ def test_checksum_cache_used_when_opening(tmp_path: Path, monkeypatch: pytest.Mo
 def test_word_checksum_layouts(payload: bytes, expected: int) -> None:
     '''The checksum MUST sum big-endian words after offset 0x200, adding a trailing odd byte as its value.'''
     assert md._md_checksum(BytesIO(b'\0' * 0x200 + payload)) == expected
+
+
+@pytest.mark.parametrize('format_class, name, system, serial', (
+    (md.TMSSBoot, 'tmss.bin', b'SEGA MEGA DRIVE ', b'OS 00000000-00'),
+    (md.MCDBoot, 'mcd.bin', b'SEGA MEGA DRIVE ', b'BR 00000000-00'),
+    (md.TeraDrive68k, 'tera.68k', b'SEGA TERA68K    ', b'GM 00000000-00'),
+    (md.TeraDrivex86, 'tera.bin', b'SEGA TERA286    ', b'GM 00000000-00'),
+))
+def test_special_platform_ids(format_class: type[FlatROM], name: str, system: bytes, serial: bytes, tmp_path: Path) -> None:
+    '''Boot ROMs and Tera Drive cartridges MUST be identified by RetroArch by the CRC32 of the file.'''
+    path = _write_md(tmp_path, system=system, serial=serial, name=name)
+    minimum = format_class.META.file_size.minimum
+    if minimum is not None and minimum > path.stat().st_size:
+        path.write_bytes(path.read_bytes().ljust(minimum, b'\0'))
+    assert format_class.file_match(path) == FormatMatch.FULL_MATCH
+    check_ids(format_class(path), path.read_bytes())

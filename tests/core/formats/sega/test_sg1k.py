@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from tests.core.formats.sega import z80
+from tests.upstream_ids import check_ids
 lazy from frit.core.formats.sega.sg1k import SG1000
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.types.format import FormatMatch
@@ -90,3 +91,11 @@ def test_size_limits() -> None:
     assert 0x2000 in SG1000.META.file_size
     assert 0x8_0000 in SG1000.META.file_size
     assert 0x8_0001 not in SG1000.META.file_size
+
+
+def test_ids(tmp_path: Path) -> None:
+    '''rcheevos hashes SG-1000 dumps as a whole file, and RetroArch identifies them by the CRC32 of the file.'''
+    path = tmp_path / 'game.sg'
+    data = z80.build_rom(0x8000)
+    path.write_bytes(data)
+    check_ids(SG1000(path), data, ra_data=data)

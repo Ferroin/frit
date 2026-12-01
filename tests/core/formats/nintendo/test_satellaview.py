@@ -10,6 +10,8 @@
 '''
 
 from typing import TYPE_CHECKING
+lazy import hashlib
+lazy import zlib
 
 import pytest
 
@@ -59,6 +61,11 @@ def test_pack(tmp_path: Path, offset: int, copier: bool) -> None:
     assert header['Version'].value == 0
     assert header['Checksum'].value == 0
     assert header['Checksum Complement'].value == 0
+    # RetroAchievements hashes Satellaview packs as SNES ROMs, which rc_hash_snes() hashes without the 512 bytes past a
+    # multiple of 8 KiB, and RetroArch's scanner CRCs the whole file.
+    data = path.read_bytes()
+    assert rom.hashes['retroachievements_hash'] == hashlib.md5(data[0x200:] if copier else data, usedforsecurity=False).hexdigest()
+    assert rom.hashes['libretro_crc'] == f'{zlib.crc32(data):08X}|crc'
 
 
 @pytest.mark.parametrize('month,day', ((0xff, 0xff), (0, 0), (0x10, 0x08), (0xc0, 0xf8)))

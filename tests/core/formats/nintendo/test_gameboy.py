@@ -4,6 +4,9 @@
 '''Tests for frit.core.formats.nintendo.gameboy'''
 
 from typing import TYPE_CHECKING
+lazy import hashlib
+lazy import zlib
+
 lazy from io import BytesIO
 
 import pytest
@@ -57,8 +60,12 @@ def test_GameBoyCGBSupported_file_match(n: str, get_test_data: Callable[[str], P
 @pytest.mark.romtest
 @pytest.mark.parametrize('n', CGB_SUPPORTED_ROMS)
 def test_GameBoyCGBSupported_instantiate(n: str, get_test_data: Callable[[str], Path]) -> None:
-    '''Test that creating GameBoyCGBSupported ROM instances works.'''
-    GameBoyCGBSupported(get_test_data(n))
+    '''Test that creating GameBoyCGBSupported ROM instances works and that their IDs match rcheevos and RetroArch.'''
+    path = get_test_data(n)
+    rom = GameBoyCGBSupported(path)
+    data = path.read_bytes()
+    assert rom.hashes['retroachievements_hash'] == hashlib.md5(data, usedforsecurity=False).hexdigest()
+    assert rom.hashes['libretro_crc'] == f'{zlib.crc32(data):08X}|crc'
 
 
 @pytest.mark.romtest
@@ -71,8 +78,12 @@ def test_GameBoyCGBUnsupported_file_match(n: str, get_test_data: Callable[[str],
 @pytest.mark.romtest
 @pytest.mark.parametrize('n', CGB_UNSUPPORTED_ROMS)
 def test_GameBoyCGBUnsupported_instantiate(n: str, get_test_data: Callable[[str], Path]) -> None:
-    '''Test that creating GameBoyCGBUnsupported ROM instances works.'''
-    GameBoyCGBUnsupported(get_test_data(n))
+    '''Test that creating GameBoyCGBUnsupported ROM instances works and that their IDs match rcheevos and RetroArch.'''
+    path = get_test_data(n)
+    rom = GameBoyCGBUnsupported(path)
+    data = path.read_bytes()
+    assert rom.hashes['retroachievements_hash'] == hashlib.md5(data, usedforsecurity=False).hexdigest()
+    assert rom.hashes['libretro_crc'] == f'{zlib.crc32(data):08X}|crc'
 
 
 GBC_ROMS: Final = (
@@ -91,8 +102,12 @@ def test_GameBoyColor_file_match(n: str, get_test_data: Callable[[str], Path]) -
 @pytest.mark.romtest
 @pytest.mark.parametrize('n', GBC_ROMS)
 def test_GameBoyColor_instantiate(n: str, get_test_data: Callable[[str], Path]) -> None:
-    '''Test that creating GameBoyColor ROM instances works.'''
-    GameBoyColor(get_test_data(n))
+    '''Test that creating GameBoyColor ROM instances works and that their IDs match rcheevos and RetroArch.'''
+    path = get_test_data(n)
+    rom = GameBoyColor(path)
+    data = path.read_bytes()
+    assert rom.hashes['retroachievements_hash'] == hashlib.md5(data, usedforsecurity=False).hexdigest()
+    assert rom.hashes['libretro_crc'] == f'{zlib.crc32(data):08X}|crc'
 
 
 def test_public_format_alias() -> None:

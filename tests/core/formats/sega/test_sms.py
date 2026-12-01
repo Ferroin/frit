@@ -12,6 +12,7 @@ import pytest
 from frit.core.formats.sega import sms
 from frit.core.types.format import FormatMatch
 from tests.core.formats.sega import z80
+from tests.upstream_ids import check_ids
 lazy from frit.core.formats.sega.sms import SMS, GameGear, SMSLegacy, SMSModern
 lazy from frit.core.registry import FORMAT_REGISTRY
 
@@ -71,7 +72,10 @@ def test_GameGear_file_match(n: str, get_test_data: Callable[[str], Path]) -> No
 @pytest.mark.parametrize('n', GG_ROMS)
 def test_GameGear_instantiate(n: str, get_test_data: Callable[[str], Path]) -> None:
     '''Test that creating GameGear ROM instances works.'''
-    rom = GameGear(get_test_data(n))
+    path = get_test_data(n)
+    rom = GameGear(path)
+    data = path.read_bytes()
+    check_ids(rom, data, ra_data=data)
     header = rom.headers['Sega Master System / Game Gear cartridge header']
     assert header['System Type'].value == 'Game Gear'
     assert header['Region'].value == ('Japan', 'Export', 'International')[GG_ROMS.index(n)]
@@ -387,7 +391,10 @@ def test_compound_selects_legacy(tmp_path: Path) -> None:
     path.write_bytes(b'\xff' * 0x8000)
     assert [fmt for fmt, _ in FORMAT_REGISTRY.detect_format(path)] == [SMSLegacy]
     assert SMS.file_match(path) == FormatMatch.EXTENSION_MATCH
-    assert type(SMS(path)) is SMSLegacy
+    rom = SMS(path)
+    assert type(rom) is SMSLegacy
+    # rcheevos hashes Master System ROMs as a whole file, and RetroArch identifies them by the CRC32 of the file.
+    check_ids(rom, b'\xff' * 0x8000, ra_data=b'\xff' * 0x8000)
 
 
 def test_compound_selects_modern(tmp_path: Path) -> None:

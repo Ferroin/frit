@@ -5,6 +5,7 @@
 
 from typing import TYPE_CHECKING
 lazy import hashlib
+lazy import zlib
 
 lazy from io import BytesIO
 
@@ -87,6 +88,9 @@ def test_SNESHeadered_instantiate(n: str, get_test_data: Callable[[str], Path]) 
     assert header['External Cartridge Memory Image'].value is False
     assert rom['data'].size == len(path.read_bytes()) - 0x200
     assert rom['data'].read() == path.read_bytes()[0x200:]
+    # rc_hash_snes() ignores the 512 bytes past a multiple of 8 KiB, and RetroArch's scanner CRCs the whole file.
+    assert rom.hashes['retroachievements_hash'] == hashlib.md5(path.read_bytes()[0x200:], usedforsecurity=False).hexdigest()
+    assert rom.hashes['libretro_crc'] == f'{zlib.crc32(path.read_bytes()):08X}|crc'
 
 
 @pytest.mark.romtest
@@ -99,8 +103,12 @@ def test_SNESRaw_file_match(n: str, get_test_data: Callable[[str], Path]) -> Non
 @pytest.mark.romtest
 @pytest.mark.parametrize('n', SNES_RAW_ROMS)
 def test_SNESRaw_instantiate(n: str, get_test_data: Callable[[str], Path]) -> None:
-    '''Test that creating SNESRaw ROM instances works.'''
-    SNESRaw(get_test_data(n))
+    '''Test that creating SNESRaw ROM instances works and that their IDs match rcheevos and RetroArch.'''
+    path = get_test_data(n)
+    rom = SNESRaw(path)
+    data = path.read_bytes()
+    assert rom.hashes['retroachievements_hash'] == hashlib.md5(data, usedforsecurity=False).hexdigest()
+    assert rom.hashes['libretro_crc'] == f'{zlib.crc32(data):08X}|crc'
 
 
 @pytest.mark.romtest

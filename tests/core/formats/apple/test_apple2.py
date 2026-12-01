@@ -10,6 +10,7 @@ import pytest
 
 from frit.core.rom.base import ROMFSFile, ROMMedia
 from frit.core.rom.magnetic import MagneticMedia
+from tests.upstream_ids import check_ids
 lazy from frit.core.formats import REGISTRY
 lazy from frit.core.formats.apple._filesystem import DOS13Image, DOS33Image, ProDOSFile, ProDOSImage
 lazy from frit.core.formats.apple.apple2 import AppleIID13, AppleIIDOSOrder, AppleIINIB, AppleIIProDOSOrder, AppleIIWOZ
@@ -72,6 +73,13 @@ def test_heuristic_levels(tmp_path: Path) -> None:
     assert AppleIIDOSOrder.file_match(path) == FormatMatch.HEURISTIC_MATCH
     assert AppleIIProDOSOrder.file_match(path) == FormatMatch.EXTENSION_MATCH
     assert AppleIIProDOSOrder.file_match(_write(tmp_path, 'odd.po', bytes(3 * BLOCK + DISK_525))) == FormatMatch.EXTENSION_MATCH
+
+
+@pytest.mark.parametrize('name, data', (('prodos-po.dsk', _prodos_disk()), ('dos.po', swap_order(_dos_disk()))))
+def test_prodos_order_ids(name: str, data: bytes, tmp_path: Path) -> None:
+    '''rcheevos hashes Apple II disks as a whole file, without reordering sectors, and RetroArch identifies them by the
+       CRC32 of the file.'''
+    check_ids(AppleIIProDOSOrder(_write(tmp_path, name, data)), data, ra_data=data)
 
 
 @pytest.mark.parametrize('extension', ('d13', 'dsk'))

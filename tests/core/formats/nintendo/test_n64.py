@@ -234,6 +234,10 @@ def test_synthetic_cartridges(order: str, format_class: type[FlatROM],
     assert format_class.file_match(path) == (FormatMatch.FULL_MATCH if matches else FormatMatch.BAD_STRUCTURE)
     rom = format_class(path)
     assert rom['data'].size == len(native)
+    # rc_hash_n64() hashes cartridges in native byte order, and RetroArch's scanner CRCs the file as it is stored.
+    assert rom.hashes['retroachievements_hash'] == hashlib.md5(native, usedforsecurity=False).hexdigest()
+    if order == 'native':
+        assert rom.hashes['libretro_crc'] == f'{zlib.crc32(raw):08X}|crc'
 
 
 @pytest.mark.parametrize('target_class, width', ((n64.N64LittleEndian, 4), (n64.N64ByteSwapped, 2)))

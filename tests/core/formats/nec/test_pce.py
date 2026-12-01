@@ -25,6 +25,7 @@ import pytest
 
 from frit.core.formats.nec import PC_ENGINE, SUPERGRAFX, PCEngineHeadered, PCEngineRaw, SuperGrafxHeadered, SuperGrafxRaw
 from frit.core.types.format import FormatMatch
+from tests.upstream_ids import check_ids
 lazy from frit.core.formats.nec.pce import HuCardRAHash
 lazy from frit.core.registry import FORMAT_REGISTRY
 
@@ -252,3 +253,19 @@ def test_ra_hash_chunking(chunk: int, header: bytes) -> None:
         state.update(data[offset:offset + chunk])
 
     assert state.value == hashlib.md5(payload, usedforsecurity=False).hexdigest()
+
+
+@pytest.mark.parametrize('ext, compound, headered, raw', _CONSOLES)
+@pytest.mark.parametrize('with_header', (False, True))
+def test_ids(
+    ext: str, compound: CompoundROMFormat, headered: type[HeaderROM], raw: type[FlatROM], with_header: bool, tmp_path: Path,
+) -> None:
+    '''rc_hash_pce() ignores the 512 bytes past a multiple of 8 KiB for both consoles, which RetroAchievements groups
+       together, and RetroArch identifies the cards by the CRC32 of the whole file.'''
+    payload = _build_rom()
+    data = _build_header(size=len(payload)) + payload if with_header else payload
+    path = tmp_path / f'game{ext}'
+    path.write_bytes(data)
+    rom = compound(path)
+    assert type(rom) is (headered if with_header else raw)
+    check_ids(rom, data, ra_data=payload)

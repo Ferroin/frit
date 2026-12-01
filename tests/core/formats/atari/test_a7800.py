@@ -8,6 +8,7 @@ lazy from io import BytesIO
 
 import pytest
 
+from tests.upstream_ids import check_ids
 lazy from frit.core.formats.atari import a7800 as a78
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.types.format import FormatMatch
@@ -144,6 +145,8 @@ def test_synthetic_headered_cartridge(tmp_path: Path) -> None:
     assert rom.copier_header['Cart Title'].value == 'SYNTHETIC A78'
     assert rom.copier_header['ROM Size'].value == 0x1000
     assert rom['data'].size == 0x1000
+    # rc_hash_7800() ignores the 128-byte header when ATARI7800 follows its first byte.
+    check_ids(rom, bytes(raw), ra_data=bytes(raw[0x80:]))
 
 
 # Synthetic headerless ROMs below follow the 7800 memory map from the
@@ -175,8 +178,10 @@ def _a78_rom(size: int, *, vector: int = 0xc000, entry: int = 0x78, code: bytes 
 def test_headerless_heuristic(size: int, vector: int, name: str, tmp_path: Path) -> None:
     '''Headerless ROMs that start properly and set up MARIA MUST be heuristic matches.'''
     path = tmp_path / name
-    path.write_bytes(_a78_rom(size, vector=vector))
+    data = _a78_rom(size, vector=vector)
+    path.write_bytes(data)
     assert a78.Atari7800Headerless.file_match(path) == FormatMatch.HEURISTIC_MATCH
+    check_ids(a78.Atari7800Headerless(path), data, ra_data=data)
 
 
 @pytest.mark.parametrize('vector, entry, code', (

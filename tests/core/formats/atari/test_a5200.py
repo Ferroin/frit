@@ -9,10 +9,10 @@
    at $E800.'''
 
 from typing import TYPE_CHECKING
-lazy import hashlib
 
 import pytest
 
+from tests.upstream_ids import check_ids
 lazy from frit.core.formats.atari.a5200 import Atari5200
 lazy from frit.core.types.format import FormatMatch
 
@@ -55,7 +55,7 @@ def test_heuristic(size: int, start: int, name: str, tmp_path: Path) -> None:
     '''ROMs that start properly and access the 5200 custom chips MUST be heuristic matches.'''
     data = _rom(size, start=start)
     assert _match(tmp_path, data, name) == FormatMatch.HEURISTIC_MATCH
-    assert Atari5200(tmp_path / name).hashes['retroachievements_hash'] == hashlib.md5(data, usedforsecurity=False).hexdigest()
+    check_ids(Atari5200(tmp_path / name), data, ra_data=data)
 
 
 @pytest.mark.parametrize('code', (

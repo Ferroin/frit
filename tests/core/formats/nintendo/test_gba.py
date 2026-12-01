@@ -4,6 +4,9 @@
 '''Tests for frit.core.formats.nintendo.gba'''
 
 from typing import TYPE_CHECKING
+lazy import hashlib
+lazy import zlib
+
 lazy from io import BytesIO
 
 import pytest
@@ -35,8 +38,12 @@ def test_GameBoyAdvance_file_match(n: str, get_test_data: Callable[[str], Path])
 @pytest.mark.romtest
 @pytest.mark.parametrize('n', GBA_ROMS)
 def test_GameBoyAdvance_instantiate(n: str, get_test_data: Callable[[str], Path]) -> None:
-    '''Test that creating GameBoyAdvance ROM instances works.'''
-    GameBoyAdvance(get_test_data(n))
+    '''Test that creating GameBoyAdvance ROM instances works and that their IDs match rcheevos and RetroArch.'''
+    path = get_test_data(n)
+    rom = GameBoyAdvance(path)
+    data = path.read_bytes()
+    assert rom.hashes['retroachievements_hash'] == hashlib.md5(data, usedforsecurity=False).hexdigest()
+    assert rom.hashes['libretro_crc'] == f'{zlib.crc32(data):08X}|crc'
 
 
 # Game-code fields and checksum: GBATEK, GBA Cartridge Header.
