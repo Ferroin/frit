@@ -118,6 +118,7 @@ def update(
 
        - fbneo, lost_level_archive, nointro, and tosec: one shell glob
          matched against DAT filenames.
+       - libretro: one case-sensitive shell glob matched against archive member basenames.
        - redump: Redump system codes, such as PSX, whose DATs are
          downloaded, and at most one shell glob matched against DAT
          filenames; values holding `*`, `?`, or `[` are globs.

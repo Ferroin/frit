@@ -231,7 +231,7 @@ database with the given `db_id` and parses it, as `frit db update` does; set `ma
 part of the database, as for the [`--match` option](../cli/README.md#databases) of `frit db update`, and set `force` to
 fetch every file again and parse the files even if they did not change. Fetching can take a long time, and needs the
 `remote` extra (`frit-frontend-mcp[remote]`). Databases that cannot be fetched are only parsed from the local copy
-found on the server.
+found on the server. For Libretro, give one case-sensitive archive basename glob, such as `match=["Nintendo*.rdb"]`.
 
 `db_update`, `db_status`, `db_clean`, and `db_export` also accept a list of database IDs in `db_id`. They then work on
 all of the databases in parallel, within the [`concurrency.readers`](../CONFIG.md#concurrency) limit, and return their

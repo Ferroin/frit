@@ -115,7 +115,27 @@ def test_db_update_match(tools: dict[str, Callable[..., dict[str, object]]], mon
     assert result == {'database': 'redump', 'updated': True, 'databases': 1, 'errors': []}
 
     with pytest.raises(ToolError, match='does not support match values'):
-        tools['db_update'](db_id='libretro', match=['*'])
+        tools['db_update'](db_id='bizhawk', match=['*'])
+
+
+def test_db_update_libretro_match(
+    tools: dict[str, Callable[..., dict[str, object]]], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''A libretro update accepts one archive basename glob.'''
+    patterns: list[object] = []
+
+    def fetch(url: str, target: Path, /, **kwargs: object) -> tuple[Path, ...]:
+        patterns.append(kwargs['pattern'])
+        path = target / 'Game.rdb'
+        path.write_bytes(_make_rdb('Game'))
+        return (path,)
+
+    monkeypatch.setattr(dblibretro, 'fetch_database', fetch)
+    result = tools['db_update'](db_id='libretro', match=['Nintendo*.rdb'])['result']
+    assert result == {'database': 'libretro', 'updated': True, 'databases': 1, 'errors': []}
+    with pytest.raises(ToolError, match='accepts only one match value'):
+        tools['db_update'](db_id='libretro', match=['Nintendo*', 'Sega*'])
+    assert patterns == ['Nintendo*.rdb']
 
 
 def test_db_update_ra_match(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, database_manager: object) -> None:

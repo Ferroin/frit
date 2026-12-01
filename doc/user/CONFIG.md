@@ -312,6 +312,10 @@ The built-in `libretro` plugin of `frit.core.dat.databases` is fetched from Retr
 `https://buildbot.libretro.com/assets/frontend/database-rdb.zip`, by default. Before it is fetched, it uses the first of
 its `discover_paths` that holds RDB files, which by default are the directories where RetroArch keeps its database.
 
+- `pattern`: a case-sensitive shell glob matched against archive member basenames during extraction. Defaults to `null`,
+  which extracts every file. CLI `db update --match` and MCP `db_update` with `match` override it for one update.
+  Local discovery and previously extracted files are unaffected by this filter.
+
 The built-in `lost_level_archive` plugin of `frit.core.dat.databases` reads Logiqx DATs from the
 [Lost Level Archive repository](https://github.com/televandalist/lost-level-archive). By default it uses a sparse Git
 checkout when `git` is available and downloads the repository ZIP otherwise. ZIP downloads require the `remote` extra.

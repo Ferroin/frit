@@ -15,7 +15,8 @@ This database is provided by the `libretro` plugin in the `frit.core.dat.databas
 Fetches RetroArch's RDB ZIP archive (`https://buildbot.libretro.com/assets/frontend/database-rdb.zip` by default) and
 extracts `.rdb` files into the database's `dats` directory. Existing files whose size and CRC32 match the archive
 members are left untouched unless a forced update is requested, and fetches can restrict extracted members with a
-case-sensitive shell glob matched against member basenames.
+case-sensitive shell glob matched against member basenames. The glob can be configured in
+[Database options](../user/CONFIG.md#database-options) or selected for one update with `--match`.
 
 When no files have been fetched, FRIT searches RetroArch's default database directories on the current platform (or the
 configured [`discover_paths`](../user/CONFIG.md#database-options)) and uses the first directory that contains `.rdb`

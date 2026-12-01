@@ -545,6 +545,7 @@ printed above the display instead of breaking it up.
 | Database | `--match` values |
 |:--- |:--- |
 | `fbneo`, `lost_level_archive`, `nointro`, `tosec` | One shell glob matched against DAT filenames, replacing `pattern` |
+| `libretro` | One case-sensitive shell glob matched against archive member basenames, replacing `pattern` |
 | `redump` | Redump system codes, replacing `systems`, and at most one shell glob matched against DAT filenames, replacing `pattern`; values containing `*`, `?`, or `[` are globs |
 | `mame` | One MAME shell glob matched against short machine names, replacing `pattern` |
 | `retroachievements` | Console IDs whose games are fetched, replacing `consoles`; each value is a comma-separated list of IDs or inclusive `X-Y` ranges |

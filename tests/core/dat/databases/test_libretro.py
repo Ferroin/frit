@@ -14,7 +14,13 @@ from typing import TYPE_CHECKING, Protocol, cast
 import pytest
 
 from frit.core.dat.databases import FRIT_PLUGINS, libretro as dblibretro
-from frit.core.dat.databases.libretro import DEFAULT_SOURCE_URL, LibretroDatabasePlugin, LibretroFetchOptions, retroarch_database_paths
+from frit.core.dat.databases.libretro import (
+    DEFAULT_SOURCE_URL,
+    LibretroDatabaseConfig,
+    LibretroDatabasePlugin,
+    LibretroFetchOptions,
+    retroarch_database_paths,
+)
 from frit.core.dat.plugin import DatabasePluginConfig, FetchOptions
 
 if TYPE_CHECKING:
@@ -35,7 +41,7 @@ def _make_rdb(records: tuple[dict[str, object], ...]) -> bytes:
 
 
 def _plugin(tmp_path: Path, **options: object) -> LibretroDatabasePlugin:
-    return LibretroDatabasePlugin(DatabasePluginConfig(state_dir=tmp_path / 'state', **cast('dict[str, Any]', options)))
+    return LibretroDatabasePlugin(LibretroDatabaseConfig(state_dir=tmp_path / 'state', **cast('dict[str, Any]', options)))
 
 
 def test_registered() -> None:
@@ -134,18 +140,29 @@ def test_fetch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, force: bool) -> 
         return ()
 
     monkeypatch.setattr(dblibretro, 'fetch_database', fetch)
-    plugin = _plugin(tmp_path)
+    plugin = LibretroDatabasePlugin(DatabasePluginConfig(state_dir=tmp_path / 'state'))
     plugin.fetch(options=FetchOptions(force=force, connection_retries=2))
     _plugin(tmp_path, source_url='https://example.invalid/db.zip').fetch()
-    plugin.fetch(options=LibretroFetchOptions(force=force, pattern='Sega - *.rdb'))
+    selected = _plugin(tmp_path, pattern='Nintendo*.rdb')
+    selected.fetch(options=LibretroFetchOptions(force=force))
+    selected.fetch(options=LibretroFetchOptions(force=force, pattern='Sega - *.rdb'))
 
     assert calls == [
         (DEFAULT_SOURCE_URL, plugin.fetch_path, {'pattern': None, 'connection_retries': 2, 'progress': None, 'skip_unchanged': not force}),
         ('https://example.invalid/db.zip', plugin.fetch_path, {'pattern': None, 'connection_retries': 0, 'progress': None, 'skip_unchanged': True}),
         (DEFAULT_SOURCE_URL, plugin.fetch_path, {
+            'pattern': 'Nintendo*.rdb', 'connection_retries': 0, 'progress': None, 'skip_unchanged': not force,
+        }),
+        (DEFAULT_SOURCE_URL, plugin.fetch_path, {
             'pattern': 'Sega - *.rdb', 'connection_retries': 0, 'progress': None, 'skip_unchanged': not force,
         }),
     ]
+
+
+def test_invalid_pattern(tmp_path: Path) -> None:
+    '''The configured pattern must be a string or null.'''
+    with pytest.raises(TypeError, match='pattern must be a string or None'):
+        _plugin(tmp_path, pattern=17)
 
 
 def test_fetch_and_populate(tmp_path: Path) -> None:
@@ -153,18 +170,23 @@ def test_fetch_and_populate(tmp_path: Path) -> None:
     rdb = _make_rdb(({'name': 'Test Game', 'crc': bytes.fromhex('12345678'), 'rom_name': 'Test Game.sms'},))
     archive = io.BytesIO()
     with zipfile.ZipFile(archive, 'w') as output:
-        output.writestr('Sega - Master System - Mark III.rdb', rdb)
+        output.writestr('nested/Sega - Master System - Mark III.rdb', rdb)
+        output.writestr('nested/sega - lower.rdb', rdb)
+        output.writestr('Nintendo.rdb', rdb)
 
-    plugin = _plugin(tmp_path, source_url='https://example.invalid/db.zip')
+    plugin = _plugin(tmp_path, source_url='https://example.invalid/db.zip', pattern='Sega*.rdb')
     original = dblibretro.fetch_database
 
-    def fetch(url: str, target: Path, /, **kwargs: object) -> tuple[Path, ...]:
-        return original(url, target, transport=lambda _: archive.getvalue())
+    def fetch(url: str, target: Path, /, *, pattern: str | None, **kwargs: object) -> tuple[Path, ...]:
+        return original(url, target, transport=lambda _: archive.getvalue(), pattern=pattern)
 
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(dblibretro, 'fetch_database', fetch)
         plugin.fetch()
 
+    assert tuple(path.relative_to(plugin.fetch_path).as_posix() for path in plugin.fetch_path.rglob('*.rdb')) == (
+        'nested/Sega - Master System - Mark III.rdb',
+    )
     result = plugin.populate()
     assert result.updated and result.databases == 1
     collection = plugin.collection

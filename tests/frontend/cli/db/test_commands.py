@@ -321,6 +321,25 @@ def test_mame_glob(config: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert patterns == ['pac*']
 
 
+def test_libretro_glob_override(config: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A libretro match overrides the configured archive glob for one update.'''
+    settings = json.loads(config.read_text())
+    settings['plugins']['frit.core.dat.databases']['libretro']['pattern'] = 'Sega*.rdb'
+    config.write_text(json.dumps(settings))
+    patterns: list[object] = []
+
+    def fetch(url: str, target: Path, /, **kwargs: object) -> tuple[Path, ...]:
+        patterns.append(kwargs['pattern'])
+        path = target / 'Game.rdb'
+        path.write_bytes(_make_rdb('Game'))
+        return (path,)
+
+    monkeypatch.setattr(dblibretro, 'fetch_database', fetch)
+    _invoke(config, 'update', 'libretro', '--match', 'Nintendo*.rdb')
+    _invoke(config, 'update', 'libretro')
+    assert patterns == ['Nintendo*.rdb', 'Sega*.rdb']
+
+
 def test_redump_glob_override(config: Path) -> None:
     '''A glob given to --match MUST override the configured pattern for the current command.'''
     local = config.parent / 'redump'
@@ -343,7 +362,8 @@ def test_redump_glob_override(config: Path) -> None:
     assert _invoke(config, 'update', 'redump') == {'database': 'redump', 'updated': True, 'databases': 1, 'errors': []}
 
     for args, message in (
-        (('libretro', '--match', '*'), 'does not support match values'),
+        (('bizhawk', '--match', '*'), 'does not support match values'),
+        (('libretro', '--match', 'A*', '--match', 'B*'), 'accepts only one match value'),
         (('tosec', '--match', 'A*', '--match', 'B*'), 'accepts only one match value'),
         (('redump', '--match', 'A*', '--match', 'B*'), 'accepts only one shell glob'),
     ):
@@ -589,7 +609,7 @@ def test_update_several_databases(config: Path, monkeypatch: pytest.MonkeyPatch)
     for args, message in (
         (('libretro', 'redump', '--include-legacy'), 'only supported for lost_level_archive'),
         (('libretro', 'redump', '--regular'), 'only supported for nointro'),
-        (('redump', 'libretro', '--match', '*'), 'does not support match values'),
+        (('redump', 'bizhawk', '--match', '*'), 'does not support match values'),
     ):
         result = CliRunner().invoke(CLI, ('-c', str(config), 'db', 'update', *args))
         assert result.exit_code == 2

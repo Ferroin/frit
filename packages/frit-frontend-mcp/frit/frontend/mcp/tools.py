@@ -1928,6 +1928,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         match replaces the configured selection of the database for this update, as the --match option of
         `frit db update` does, and what its values match depends on the database. For fbneo, lost_level_archive,
         nointro, and tosec, give one shell glob matched against DAT filenames, such as ["Nintendo - Game Boy*.dat"].
+        For libretro, give one case-sensitive shell glob matched against archive member basenames, such as ["Nintendo*.rdb"].
         For redump, give Redump system codes, such as ["PSX", "PS2"], to download only those systems, and at most one
         shell glob matched against DAT filenames; values containing *, ?, or [ are globs. For mame, give one MAME glob
         matched against short machine names, such as ["pacman*"]. For retroachievements, give the IDs of the consoles whose

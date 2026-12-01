@@ -5,13 +5,13 @@
 
 import sys
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field, fields
 from typing import TYPE_CHECKING
 lazy import os
 
 lazy from pathlib import Path
 
-from frit.core.dat.plugin import DatabasePlugin, FetchOptions
+from frit.core.dat.plugin import DatabaseConfigError, DatabasePlugin, DatabasePluginConfig, FetchOptions
 lazy from frit.core.dat.libretro import fetch_database
 
 if TYPE_CHECKING:
@@ -21,6 +21,19 @@ if TYPE_CHECKING:
 
 DEFAULT_SOURCE_URL: Final = 'https://buildbot.libretro.com/assets/frontend/database-rdb.zip'
 '''The URL the libretro database is fetched from by default, which is the one RetroArch uses.'''
+
+
+@dataclass(kw_only=True, frozen=True, slots=True)
+class LibretroDatabaseConfig(DatabasePluginConfig):
+    '''Configuration of the libretro database plugin.'''
+    pattern: str | None = field(default=None, doc=(
+        'Case-sensitive shell glob matched against archive member basenames when fetching, or `null` to extract all members.'
+    ))
+
+    def __post_init__(self: Self) -> None:
+        DatabasePluginConfig.__post_init__(self)
+        if self.pattern is not None and not isinstance(self.pattern, str):
+            raise TypeError('pattern must be a string or None')
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
@@ -77,7 +90,8 @@ def _has_rdb(path: Path) -> bool:
 
 
 class LibretroDatabasePlugin(
-    DatabasePlugin,
+    DatabasePlugin[LibretroDatabaseConfig],
+    config=LibretroDatabaseConfig,
     name='libretro database',
     db_id='libretro',
     description='The libretro game database, as used by RetroArch',
@@ -92,9 +106,24 @@ class LibretroDatabasePlugin(
 
        Fetching extracts the archive from `source_url`, or from
        DEFAULT_SOURCE_URL, leaving the files that are unchanged as they are
-       unless `force` is set. With LibretroFetchOptions, only the archive
-       members matching its `pattern` are extracted.'''
+       unless `force` is set. A fetch extracts the archive members matching
+       the configured `pattern`, which a non-None LibretroFetchOptions
+       pattern overrides for that fetch.'''
     __slots__ = ()
+
+    def __init__(self: Self, config: DatabasePluginConfig) -> None:
+        # Keep accepting the base configuration used by existing Python callers.
+        if not isinstance(config, LibretroDatabaseConfig):
+            config = LibretroDatabaseConfig(**{option.name: getattr(config, option.name) for option in fields(DatabasePluginConfig)})
+        super().__init__(config)
+
+    @classmethod
+    def _match_options(cls: type[Self], values: tuple[str, ...], /) -> frozendict[str, object]:
+        '''Use a single value as the basename glob for archive extraction.'''
+        if len(values) != 1:
+            raise DatabaseConfigError('The libretro database accepts only one match value, a shell glob.')
+
+        return frozendict({'pattern': values[0]})
 
     def _default_discover_paths(self: Self) -> tuple[Path, ...]:
         return retroarch_database_paths()
@@ -106,13 +135,14 @@ class LibretroDatabasePlugin(
         source = self.source_url or DEFAULT_SOURCE_URL
         pattern = options.pattern if isinstance(options, LibretroFetchOptions) else None
         fetch_database(
-            source, target, pattern=pattern, connection_retries=options.connection_retries, progress=progress,
-            skip_unchanged=not options.force,
+            source, target, pattern=self.config.pattern if pattern is None else pattern,
+            connection_retries=options.connection_retries, progress=progress, skip_unchanged=not options.force,
         )
 
 
 __all__: Final = (
     'DEFAULT_SOURCE_URL',
+    'LibretroDatabaseConfig',
     'LibretroDatabasePlugin',
     'LibretroFetchOptions',
     'retroarch_database_paths',
