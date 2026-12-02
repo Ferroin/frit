@@ -6,7 +6,7 @@
 import io
 
 from contextlib import ExitStack, contextmanager
-from typing import TYPE_CHECKING, Self
+from typing import TYPE_CHECKING, Self, cast
 lazy import errno
 lazy import os
 
@@ -202,7 +202,10 @@ def _convert_rvz(rom: OpticalROM, target: Path, *, plugin_id: str) -> None:
 
 
 class _NFSUnencryptedStream:
-    '''Wrap an NFS disc stream so byte 0x61 in the disc header marks partitions as unencrypted.'''
+    '''Wrap an NFS disc stream so byte 0x61 in the disc header marks partitions as unencrypted.
+
+       The position of the wrapper is its own, independent of the cursor
+       of the wrapped stream, which is positioned for each read.'''
     __slots__ = (
         '__pos',
         '__source',
@@ -214,14 +217,32 @@ class _NFSUnencryptedStream:
 
     @property
     def size(self: Self) -> int:
-        return self.__source.seek(0, io.SEEK_END)
+        '''The size of the wrapped stream, found without moving either position.'''
+        if (size := getattr(self.__source, 'size', None)) is not None:
+            return cast('int', size)
+        position = self.__source.tell()
+        try:
+            return self.__source.seek(0, io.SEEK_END)
+        finally:
+            self.__source.seek(position, io.SEEK_SET)
 
     def tell(self: Self) -> int:
         return self.__pos
 
     def seek(self: Self, offset: int, whence: int = io.SEEK_SET) -> int:
-        self.__pos = self.__source.seek(offset, whence)
-        return self.__pos
+        match whence:
+            case io.SEEK_SET:
+                position = offset
+            case io.SEEK_CUR:
+                position = self.__pos + offset
+            case io.SEEK_END:
+                position = self.size + offset
+            case _:
+                raise ValueError(f'Invalid whence value: {whence}')
+        if position < 0:
+            raise ValueError(f'Negative seek position {position}')
+        self.__pos = position
+        return position
 
     def read(self: Self, size: int = -1) -> bytes:
         start = self.__pos

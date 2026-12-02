@@ -3,7 +3,9 @@
 
 '''Optical conversion through the registered ROM formats.'''
 
-from typing import TYPE_CHECKING
+import io
+
+from typing import TYPE_CHECKING, Self
 
 import pytest
 
@@ -159,3 +161,49 @@ def test_iso_unpublished_until_checked(tmp_path: Path, monkeypatch: pytest.Monke
     with pytest.raises(InvalidFormat, match='udf'):
         GenericUDF.convert(rom, tmp_path / 'bad.iso')
     assert sorted(path.name for path in tmp_path.iterdir() if path.name.startswith(('.frit-', 'bad'))) == []
+
+
+class _SizedStream(io.BytesIO):
+    @property
+    def size(self: Self) -> int:
+        return len(self.getbuffer())
+
+
+@pytest.mark.parametrize('sized', (True, False))
+def test_nfs_stream_positions(sized: bool) -> None:
+    '''The NFS stream adapter MUST keep one position across size lookups, reads and seeks of every kind.'''
+    from frit.core.rom.optical.convert import _NFSUnencryptedStream
+
+    backing = (_SizedStream if sized else io.BytesIO)(b'abcdef')
+    stream = _NFSUnencryptedStream(backing)
+    assert stream.seek(1) == 1
+    assert stream.size == 6
+    assert stream.tell() == 1
+    assert stream.seek(1, io.SEEK_CUR) == 2
+    assert stream.read(2) == b'cd'
+    assert stream.size == 6
+    assert stream.seek(-1, io.SEEK_CUR) == 3
+    assert stream.read(1) == b'd'
+    assert stream.seek(-2, io.SEEK_END) == 4
+    assert stream.read() == b'ef'
+    assert stream.tell() == 6
+    with pytest.raises(ValueError, match='Negative'):
+        stream.seek(-7, io.SEEK_END)
+    with pytest.raises(ValueError, match='whence'):
+        stream.seek(0, 3)
+    assert stream.tell() == 6
+
+
+def test_nfs_stream_header_flag() -> None:
+    '''Byte 0x61 MUST read as 1 however the adapter reached it.'''
+    from frit.core.rom.optical.convert import _NFSUnencryptedStream
+
+    stream = _NFSUnencryptedStream(io.BytesIO(bytes(0x80)))
+    stream.seek(0x60)
+    assert stream.read(1) == b'\0'
+    _ = stream.size
+    stream.seek(0, io.SEEK_CUR)
+    assert stream.read(1) == b'\1'
+    stream.seek(-0x20, io.SEEK_END)
+    stream.seek(0x5f)
+    assert stream.read(4) == b'\0\0\1\0'
