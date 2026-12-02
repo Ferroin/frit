@@ -6,6 +6,7 @@
    https://github.com/carmiker/lithogen/blob/master/src/neowrite.c
 '''
 
+from contextlib import contextmanager
 from typing import TYPE_CHECKING
 lazy import runpy
 lazy import struct
@@ -26,7 +27,8 @@ lazy from frit.core.types.format import InvalidFormat
 lazy from tests.helpers import private_rom_plugin
 
 if TYPE_CHECKING:
-    from typing import Final
+    from collections.abc import Iterator
+    from typing import BinaryIO, Final
 
 CHIPS: Final = frozendict({
     '123-p1.p1': b'ABCD', '123-s1.s1': b'S', '123-m1.m1': b'M', '123-v11.v11': b'abc', '123-v21.v21': b'ef',
@@ -152,11 +154,39 @@ def test_invalid_image_and_output_error(tmp_path: Path) -> None:
     source = _image(tmp_path / 'bad.neo', b'')
     with pytest.raises(InvalidFormat, match='region sizes'):
         ArcadeROM.convert(source, target)
-    with pytest.raises(OSError):
-        with _neogeo._output(target) as output:
-            output.write(b'short')
-            raise OSError('simulated write failure')
-    assert not target.exists()
+    assert not list(tmp_path.glob('out*'))
+
+
+@pytest.mark.parametrize('direction', ('unpack', 'pack'))
+def test_output_staged(direction: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Conversion output MUST NOT be visible while written, and a failed conversion MUST leave nothing.'''
+    source: NeoGeoAESNeoSD | ArcadeROM = _image(tmp_path / 'source.neo')
+    if direction == 'pack':
+        ArcadeROM.convert(source, tmp_path / 'source.zip')
+        source = ArcadeROM(tmp_path / 'source.zip')
+    out = tmp_path / 'out'
+    out.mkdir()
+    target = out / ('game.zip' if direction == 'unpack' else 'game.neo')
+    real = _neogeo.new_output
+    fail = True
+
+    @contextmanager
+    def staged(path: Path) -> Iterator[BinaryIO]:
+        with real(path) as output:
+            yield output
+            assert not path.exists()
+            if fail:
+                raise OSError('write failed')
+
+    monkeypatch.setattr(_neogeo, 'new_output', staged)
+    convert = (ArcadeROM if direction == 'unpack' else NeoGeoAESNeoSD).convert
+    with pytest.raises(OSError, match='write failed'):
+        convert(source, target)
+    assert not list(out.iterdir())
+
+    fail = False
+    convert(source, target)
+    assert list(out.iterdir()) == [target]
 
 
 def test_shared_sample_bus(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

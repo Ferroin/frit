@@ -5,7 +5,6 @@
 
 import re
 
-from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from functools import cache
 from typing import TYPE_CHECKING
@@ -19,10 +18,11 @@ lazy from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 lazy from .snk._neosd_plugin import NeoSDPlugin
 lazy from ..plugin import active_plugin_manager
 lazy from ..types.format import InvalidFormat
+lazy from ..util import new_output
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Sequence
-    from typing import BinaryIO, Final, Self
+    from collections.abc import Sequence
+    from typing import Final, Self
 
     from ..rom.base import ROM, ROMPart
 
@@ -213,18 +213,6 @@ def _read(part: ROMPart) -> bytes:
         part.seek(position)
 
 
-@contextmanager
-def _output(target: Path) -> Iterator[BinaryIO]:
-    '''Create a new destination exclusively and remove partial writes on failure.'''
-    output = target.open('xb')
-    try:
-        with output:
-            yield output
-    except BaseException:
-        target.unlink(missing_ok=True)
-        raise
-
-
 def pack(source: ROM, target: Path) -> None:
     data = {}
     parents = set()
@@ -265,7 +253,7 @@ def pack(source: ROM, target: Path) -> None:
     struct.pack_into('<4s10I', header, 0, b'NEO\x01', *map(len, regions), year, 0, 0, ngh)
     header[0x2c:0x4d] = (layout.title or layout.name).encode('latin-1', 'replace')[:33].ljust(33, b'\0')
     header[0x4d:0x5e] = layout.publisher.encode('latin-1', 'replace')[:17].ljust(17, b'\0')
-    with _output(target) as output:
+    with new_output(target) as output:
         output.write(header)
         output.writelines(regions)
 
@@ -317,6 +305,6 @@ def unpack(source: ROM, target: Path) -> None:
         for lane, socket in enumerate(('c1', 'c2')):
             if sizes[5] > lane:
                 files[f'{prefix}-{socket}.{socket}'] = bytes(regions[5][lane::2])
-    with _output(target) as output, ZipFile(output, 'w') as archive:
+    with new_output(target) as output, ZipFile(output, 'w') as archive:
         for name, data in files.items():
             archive.writestr(ZipInfo(name), data, compress_type=ZIP_DEFLATED)
