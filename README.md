@@ -89,13 +89,20 @@ Actually dealing with that decryption is a legally complex issue, with overreach
 for emulation projects to be shut down.
 
 We have essentially the same fundamental stance about this as the Dolphin Emulator does: Decryption (and possible
-reencryption) of ROMs is a matter of platform migration, which is a generally protected activity in most countries
-IP laws (and most importantly, has an explicit exception allowing it in the DMCA).
+reencryption) of ROMs is a matter of platform migration, which is a generally protected activity in most countries’
+intellectual property laws (and most importantly, has an explicit exception allowing it in the DMCA).
 
-However, we take a slightly more conversvative stance as far as actually handling it. Encrypted formats are treated
-as wholly distinct formats from their decrypted equivalents, and users who want to use frit for the purpose of
-working with encrypted ROMs must supply their own decryption keys as part of the plugin configuration for the
-plugins that provide those ROM formats.
+However, we take a slightly more conversvative stance as far as actually handling it than Dolphin does. When possible, Encrypted formats are
+treated as wholly distinct formats from their decrypted equivalents, and users who want to use frit for the purpose of working with encrypted
+ROMs must supply their own decryption keys as part of the plugin configuration for the plugins that provide those ROM formats.
 
 Additionally, we officially do not endorse, condone, or in any other way support use of our handling of encrypted
 ROMs for the purpose of piracy or other forms of circumvention of DRM.
+
+## AI Disclosure
+
+Generative AI has been used extensively in the development of this project. If you don't like that then that is perfectly fine, and you have
+the option of choosing to not use the project at all.
+
+FRIT would likely never have happened without AI usage, and even if it did it probably wouldn’t have been anywhere near as feature-complete
+as it is now.
