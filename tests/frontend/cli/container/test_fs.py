@@ -4,24 +4,30 @@
 '''Tests for the container filesystem commands.'''
 
 from typing import TYPE_CHECKING
+lazy import errno
 lazy import json
 lazy import os
 
+lazy from io import BytesIO
 lazy from pathlib import Path
+lazy from types import SimpleNamespace
 lazy from zipfile import ZipFile
 
 import pytest
+lazy import rich_click as click
 
 lazy from click.testing import CliRunner
 
 lazy from frit.core.file.container.zip import Zip
-lazy from frit.frontend._common.container import container_tree, resolve_entry
+lazy from frit.frontend._common.container import File, UnsupportedContainerError, container_tree, resolve_entry
 lazy from frit.frontend.cli.container import fs
 lazy from frit.frontend.cli.core import CLI
 lazy from frit.frontend.cli.rom.mount._tree import Kind
 
 if TYPE_CHECKING:
     from os import stat_result
+
+    from frit.frontend._common.container import Directory
 
 
 def test_archive_paths_match_extraction(tmp_path: Path) -> None:
@@ -297,3 +303,140 @@ def test_stat_compressed_size(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, r
     assert result.exit_code == 0, result.output
     assert json.loads(result.stdout) == {'name': 'data.bin', 'type': 'file', 'size': 0x400}
     assert opened == ([] if recorded else ['r'])
+
+
+def _file(data: bytes = b'data') -> File:
+    return File(opener=lambda: BytesIO(data))
+
+
+@pytest.mark.parametrize('name', ('../game.bin', 'dir/game.bin'))
+def test_plan_unsafe_name(tmp_path: Path, name: str) -> None:
+    '''Copies MUST reject entry names that are not a single host path component.'''
+    with pytest.raises(ValueError, match='Unsafe container entry name'):
+        fs._plan(name, _file(), tmp_path / 'output')
+
+
+def test_plan_unsafe_child_name(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="Unsafe container entry name: 'a/b'"):
+        fs._plan('/', {'a/b': _file()}, tmp_path / 'output')
+
+
+def test_plan_link_destination(tmp_path: Path) -> None:
+    (tmp_path / 'real').mkdir()
+    (tmp_path / 'link').symlink_to(tmp_path / 'real', target_is_directory=True)
+    with pytest.raises(ValueError, match='Output is a link'):
+        fs._plan('/', {'a': _file()}, tmp_path / 'link')
+
+
+def test_plan_link_target(tmp_path: Path) -> None:
+    '''A link inside the destination MUST be rejected rather than followed.'''
+    output = tmp_path / 'output'
+    output.mkdir()
+    (output / 'a').symlink_to(tmp_path / 'elsewhere')
+    with pytest.raises(ValueError, match='Output is a link'):
+        fs._plan('/', {'a': _file()}, output)
+    assert not (tmp_path / 'elsewhere').exists()
+
+
+def test_plan_file_in_place_of_directory(tmp_path: Path) -> None:
+    output = tmp_path / 'output'
+    output.mkdir()
+    (output / 'd').write_bytes(b'')
+    with pytest.raises(ValueError, match='Not a directory'):
+        fs._plan('/', {'d': {}}, output)
+
+
+@pytest.fixture
+def tree() -> fs.ContainerTree:
+    root: Directory = {'dir': {'game.bin': _file()}, 'top.bin': _file(b'top')}
+    return fs.ContainerTree(root, 0x1234)
+
+
+def test_tree_lookup_errors(tree: fs.ContainerTree) -> None:
+    with pytest.raises(NotADirectoryError) as not_directory:
+        tree.lookup(('top.bin', 'x'))
+    assert not_directory.value.errno == errno.ENOTDIR
+    with pytest.raises(FileNotFoundError) as missing:
+        tree.lookup(('dir', 'missing.bin'))
+    assert missing.value.errno == errno.ENOENT
+
+
+@pytest.mark.parametrize(('name', 'found'), (('nt', True), ('posix', False)))
+def test_tree_lookup_case(tree: fs.ContainerTree, monkeypatch: pytest.MonkeyPatch, name: str, found: bool) -> None:
+    '''Lookups MUST ignore case only on Windows.'''
+    monkeypatch.setattr(fs, 'os', SimpleNamespace(name=name))
+    monkeypatch.setattr(fs.ntpath, 'isreserved', lambda _name: False)
+    if found:
+        assert tree.lookup(('DIR', 'GAME.BIN')) is tree.lookup(('dir', 'game.bin'))
+    else:
+        with pytest.raises(FileNotFoundError):
+            tree.lookup(('DIR',))
+
+
+def test_tree_file_operations(tree: fs.ContainerTree) -> None:
+    '''Directory and file entries MUST reject operations that only apply to the other kind.'''
+    directory = tree.lookup(('dir',))
+    file = tree.lookup(('top.bin',))
+    with pytest.raises(NotADirectoryError):
+        tree.entries(file)
+    with pytest.raises(IsADirectoryError) as is_directory:
+        tree.open(directory)
+    assert is_directory.value.errno == errno.EISDIR
+    with pytest.raises(OSError) as not_link:
+        tree.readlink(file)
+    assert not_link.value.errno == errno.EINVAL
+    attributes = tree.attributes(directory)
+    assert (attributes.kind, attributes.size, attributes.mode, attributes.created) == (Kind.DIRECTORY, 0, 0o555, None)
+
+
+def test_tree_close(tree: fs.ContainerTree) -> None:
+    '''Closing the tree MUST release handles that were not released.'''
+    handles = [tree.open(tree.lookup(('top.bin',))) for _ in range(2)]
+    tree.release(handles[0])
+    tree.release(handles[0])
+    tree.close()
+    with pytest.raises(OSError, match='Bad file descriptor'):
+        tree.read(handles[1], 0, 1)
+
+
+def test_click_errors_not_wrapped(zip_file: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def fail(*_args: object) -> None:
+        raise click.ClickException('original message')
+
+    monkeypatch.setattr(fs, 'resolve_entry', fail)
+    result = CliRunner().invoke(CLI, ('container', 'ls', str(zip_file), '/'))
+    assert result.exit_code == 1
+    assert 'original message' in result.stderr
+
+
+def test_mount_not_directory(zip_file: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A missing mount point MUST be rejected outside Windows, where it may be a drive letter.'''
+    monkeypatch.setattr(fs, 'os', SimpleNamespace(name='posix'))
+    target = tmp_path / 'missing'
+    result = CliRunner().invoke(CLI, ('container', 'mount', str(zip_file), str(target)))
+    assert result.exit_code != 0
+    assert 'Not a directory' in result.stderr
+
+
+def test_mount_unsupported_container(zip_file: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def unsupported(_container: object) -> None:
+        raise UnsupportedContainerError('cannot be browsed')
+
+    monkeypatch.setattr(fs, 'container_tree', unsupported)
+    result = CliRunner().invoke(CLI, ('container', 'mount', str(zip_file), str(tmp_path)))
+    assert result.exit_code != 0
+    assert 'cannot be browsed' in result.stderr
+
+
+def test_tree_caches_sizes() -> None:
+    '''File sizes MUST be measured once per tree.'''
+    measured: list[int] = []
+
+    def recorded_size() -> int:
+        measured.append(3)
+        return 3
+
+    file = File(opener=lambda: BytesIO(b'abc'), recorded_size=recorded_size)
+    tree = fs.ContainerTree({'a': file}, 0)
+    assert tree.attributes(file).size == tree.attributes(file).size == 3
+    assert measured == [3]
