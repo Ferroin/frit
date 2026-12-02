@@ -48,7 +48,7 @@ lazy import weakref
 lazy from pathlib import Path
 lazy from threading import Lock
 
-from frit.core.plugin import FritPlugin, PluginException
+from frit.core.plugin import FritPlugin, PluginException, _PluginMeta
 from frit.core.types.cache import KeyedLock
 from frit.core.types.exceptions import FRITException
 lazy from frit.core.filelock import FileLock
@@ -76,6 +76,9 @@ MANIFEST: Final = 'current.json'
 
 _MANIFEST_VERSION: Final = 0
 _FETCH_LOCK: Final = 'fetch.lock'
+#: Suffixes of the directories next to `fetch_path` that a staged fetch writes to and moves the previous files aside to.
+_STAGING_NEW: Final = '.new'
+_STAGING_OLD: Final = '.old'
 _POPULATE_LOCK: Final = 'populate.lock'
 _MANIFEST_LOCK: Final = 'manifest.lock'
 
@@ -203,6 +206,13 @@ class DatabasePluginConfig:
 
             if self.mem_entries < 1:
                 raise ValueError(f'mem_entries must be at least 1, not {self.mem_entries}')
+
+
+@dataclass(kw_only=True, frozen=True, slots=True)
+class _DatabasePluginMeta(_PluginMeta):
+    '''Metadata for a database plugin, given as class parameters of DatabasePlugin.'''
+    staged_fetch: bool = False
+    '''Whether `DatabasePlugin.fetch()` runs `_fetch()` on a staging copy of `fetch_path`, published only if it succeeds.'''
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
@@ -353,6 +363,14 @@ def copy_sources(sources: Sequence[Path], target: Path, /, *, link: bool = False
     return len(files)
 
 
+def _link_or_copy(source: str, destination: str, /) -> None:
+    '''Hard link `source` to `destination`, or copy it if it cannot be linked, as the `copy_function` of shutil.copytree().'''
+    try:
+        os.link(source, destination)
+    except OSError:
+        shutil.copy2(source, destination)
+
+
 def _write_atomic(path: Path, data: bytes, /) -> None:
     '''Write a file under a temporary name and move it into place.'''
     tmp = path.with_name(f'.{path.name}.{uuid.uuid4().hex}.tmp')
@@ -386,6 +404,17 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
        installed program.
 
        They are recorded in `DB_INFO`, as described for DatabaseInfo.
+
+       Plugins that fetch a set of files that MUST be used together, such
+       as files that include each other, SHOULD give `staged_fetch=True`,
+       which MUST NOT be combined with `fetchable=False`. `fetch()` then
+       runs `_fetch()` on a staging copy of `fetch_path`, and replaces
+       `fetch_path` with it only if `_fetch()` succeeds, so that readers
+       never see the files of a fetch that failed part way. Plugins that
+       rely on files kept from a failed fetch, such as to resume it, MUST
+       NOT give it. It is recorded in `META`, as described for
+       _DatabasePluginMeta, and like the other class parameters is not
+       inherited by subclasses.
        Database IDs MUST consist of lowercase ASCII letters, digits, `-`,
        and `_`, starting with a letter or digit. A plugin that does not
        declare its own configuration uses DatabasePluginConfig, and one
@@ -408,6 +437,7 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
         '__lock',
     )
 
+    META: ClassVar[_DatabasePluginMeta]
     DB_INFO: ClassVar[DatabaseInfo]
 
     def __init_subclass__(
@@ -422,8 +452,11 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
         remote: bool = False,
         exportable: bool = True,
         fetchable: bool = True,
+        staged_fetch: bool = False,
         requires: Sequence[PluginRef] = (),
         config_requirements: Mapping[str, str] = frozendict(),
+        meta: type[_DatabasePluginMeta] = _DatabasePluginMeta,
+        **kwargs: Any,
     ) -> None:
         if name is not None and config is None:
             config = DatabasePluginConfig
@@ -431,7 +464,13 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
         if config is not None and not (isinstance(config, type) and issubclass(config, DatabasePluginConfig)):
             raise PluginException('The configuration of database plugins must subclass DatabasePluginConfig.')
 
-        super().__init_subclass__(name=name, config=config, requires=requires, config_requirements=config_requirements)
+        if staged_fetch and not fetchable:
+            raise PluginException('Database plugins that give fetchable=False must not give staged_fetch=True.')
+
+        super().__init_subclass__(
+            name=name, config=config, requires=requires, config_requirements=config_requirements, meta=meta,
+            staged_fetch=bool(staged_fetch), **kwargs,
+        )
         params = (db_id, description, dat_format, homepage)
 
         if all(param is None for param in params) and not remote and exportable and fetchable:
@@ -566,6 +605,9 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
             raise DatabaseError(f'Cannot clean a symlinked database state directory: {self.state_path}')
 
         with self.__exclusive(_FETCH_LOCK):
+            # Files moved aside by an interrupted staged fetch are moved back first, so that they are removed as well.
+            self.__recover_fetch()
+
             try:
                 shutil.rmtree(self.fetch_path)
             except FileNotFoundError:
@@ -595,12 +637,78 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
         options = FetchOptions() if options is None else options
 
         with self.__exclusive(_FETCH_LOCK):
+            self.__recover_fetch()
             target = self.fetch_path
-            target.mkdir(parents=True, exist_ok=True)
-            self._fetch(target, progress, options)
+
+            if not type(self).META.staged_fetch:
+                target.mkdir(parents=True, exist_ok=True)
+                self._fetch(target, progress, options)
+                return
+
+            staging = self.__staging_path(_STAGING_NEW)
+            old = self.__staging_path(_STAGING_OLD)
+
+            try:
+                if target.is_dir():
+                    # Fetches only replace files, so unchanged files can be shared with the published ones.
+                    shutil.copytree(target, staging, symlinks=True, copy_function=_link_or_copy)
+                else:
+                    staging.mkdir(parents=True)
+
+                self._fetch(staging, progress, options)
+
+                if target.is_dir():
+                    os.rename(target, old)
+
+                os.rename(staging, target)
+            finally:
+                shutil.rmtree(staging, ignore_errors=True)
+
+            shutil.rmtree(old, ignore_errors=True)
+
+    def __staging_path(self: Self, suffix: str, /) -> Path:
+        '''Return the path next to `fetch_path` used to stage a fetch, as given by `suffix`.'''
+        target = self.fetch_path
+        return target.with_name(target.name + suffix)
+
+    def __recover_fetch(self: Self) -> None:
+        '''Restore the files of the last successful staged fetch and remove leftovers of failed ones.
+
+           The fetch lock MUST be held exclusively. A fetch interrupted
+           between moving `fetch_path` aside and moving the staging copy
+           into place leaves only the files moved aside, which are moved
+           back.'''
+        target = self.fetch_path
+        old = self.__staging_path(_STAGING_OLD)
+
+        if old.is_dir() and not old.is_symlink() and not os.path.lexists(target):
+            os.rename(old, target)
+
+        for leftover in (_STAGING_NEW, _STAGING_OLD):
+            path = self.__staging_path(leftover)
+
+            if path.is_symlink():
+                path.unlink()
+            else:
+                shutil.rmtree(path, ignore_errors=True)
+
+    def _published_fetch_path(self: Self) -> Path:
+        '''Return the directory holding the fetched files that readers use.
+
+           This is `fetch_path`, unless a staged fetch was interrupted while
+           publishing its files, in which case it is the directory holding
+           the files of the previous fetch until the next fetch or clean
+           moves them back.'''
+        target = self.fetch_path
+        old = self.__staging_path(_STAGING_OLD)
+        return old if not os.path.lexists(target) and old.is_dir() and not old.is_symlink() else target
 
     def _fetch(self: Self, target: Path, progress: FetchProgress | None, options: FetchOptions, /) -> None:
         '''Fetch the files of the database into `target`.
+
+           `target` is `fetch_path`, or a staging copy of it if the plugin
+           gives `staged_fetch=True`, so implementations MUST only write
+           beneath `target`, and MUST NOT access `fetch_path` directly.
 
            The files MUST be in a format that frit can load, normally the
            format given by `DB_INFO.dat_format`, and each MUST be written
@@ -625,15 +733,16 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
         return ()
 
     def _fetched_files(self: Self) -> bool:
-        target = self.fetch_path
+        target = self._published_fetch_path()
         return target.is_dir() and any(not p.name.startswith('.') and p.is_file() for p in target.rglob('*'))
 
     def sources(self: Self) -> tuple[Path, ...]:
         '''Return the files or directories that `populate()` parses.
 
-           These are `fetch_path` if it holds any files, and otherwise the
+           These are `fetch_path` if it holds any files, as given by
+           `_published_fetch_path()`, and otherwise the
            paths returned by `_discover()`.'''
-        return (self.fetch_path,) if self._fetched_files() else self._discover()
+        return (self._published_fetch_path(),) if self._fetched_files() else self._discover()
 
     @contextmanager
     def _export_sources(self: Self, sources: Sequence[Path], /) -> Iterator[tuple[Path, ...]]:

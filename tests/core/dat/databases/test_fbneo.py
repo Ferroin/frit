@@ -185,3 +185,26 @@ def test_fetch_errors(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(dbgithub, 'REMOTE_AVAILABLE', False)
     with pytest.raises(DatabaseError, match='remote'):
         _plugin(tmp_path).fetch()
+
+
+def test_fetch_failure_keeps_previous_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A fetch that fails after a changed DAT was downloaded MUST leave the previous DATs in place.'''
+    assert FBNeoDatabasePlugin.META.staged_fetch
+    old = {_ARCADE: _dat('arcade'), _NES: _dat('nes')}
+    _serve(monkeypatch, old)
+    plugin = _plugin(tmp_path)
+    plugin.fetch()
+
+    new = {_ARCADE: _dat('arcade2'), _NES: _dat('nes2')}
+    _serve(monkeypatch, new)
+    missing = _Session.responses[f'https://raw.invalid/{_NES}']
+    missing.status_code, missing.reason = 404, 'Not Found'
+
+    with pytest.raises(DatabaseError, match='HTTP 404'):
+        plugin.fetch()
+
+    assert {p.name: p.read_bytes() for p in plugin.fetch_path.iterdir()} == old
+
+    _serve(monkeypatch, new)
+    plugin.fetch()
+    assert {p.name: p.read_bytes() for p in plugin.fetch_path.iterdir()} == new

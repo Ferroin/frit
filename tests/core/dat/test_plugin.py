@@ -975,3 +975,145 @@ def test_export_sources_blocks_fetch(plugin: _TestDatabase) -> None:
 
     thread.join()
     assert fetched.is_set()
+
+
+class _StagedDatabase(
+    DatabasePlugin, name='Staged database', db_id='staged-db', description='A staged test database', dat_format='frit-test-db',
+    homepage='https://example.invalid/', staged_fetch=True,
+):
+    '''Writes `fetch_files` of the class and removes other files when fetched, failing after the first file if `fail` is set.'''
+    __slots__ = ()
+
+    fetch_files: dict[str, str] = {}
+    fail: bool = False
+
+    def _fetch(self: Self, target: Path, progress: FetchProgress | None, options: FetchOptions, /) -> None:
+        for name, data in self.fetch_files.items():
+            if (target / name).is_file() and (target / name).read_text() == data:
+                continue
+
+            dbplugin._write_atomic(target / name, data.encode())
+
+            if self.fail:
+                raise DatabaseError('Download failed')
+
+        for path in target.iterdir():
+            if path.name not in self.fetch_files and not path.name.startswith('.'):
+                path.unlink()
+
+
+def test_staged_fetch_metadata() -> None:
+    '''staged_fetch MUST be recorded in META, default to False, not be inherited, and be rejected for unfetchable databases.'''
+    assert type(_TestDatabase.META) is dbplugin._DatabasePluginMeta
+    assert not _TestDatabase.META.staged_fetch
+    assert _StagedDatabase.META.staged_fetch
+    assert _StagedDatabase.META.config is DatabasePluginConfig
+
+    sub = cast('type[_StagedDatabase]', type('Sub', (_StagedDatabase,), {'__slots__': ()}, name='Sub'))
+    assert not sub.META.staged_fetch
+
+    with pytest.raises(PluginException, match='must not give staged_fetch'):
+        type(
+            'Bad', (DatabasePlugin,), {'__slots__': (), '_discover': lambda self: ()}, name='Bad', db_id='bad', description='d',
+            dat_format='frit-test-db', homepage='h', fetchable=False, staged_fetch=True,
+        )
+
+
+@pytest.fixture
+def staged(tmp_path: Path, test_format: type[FileDatabase], monkeypatch: pytest.MonkeyPatch) -> _StagedDatabase:
+    monkeypatch.setattr(_StagedDatabase, 'fetch_files', {'a.testdb': _db('A', 'aaaaaaaa'), 'b.testdb': _db('B', 'bbbbbbbb')})
+    monkeypatch.setattr(_StagedDatabase, 'fail', False)
+    return _StagedDatabase(DatabasePluginConfig(state_dir=tmp_path / 'state'))
+
+
+def _contents(path: Path) -> dict[str, str]:
+    return {child.name: child.read_text() for child in path.iterdir()}
+
+
+def test_staged_fetch(staged: _StagedDatabase, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A staged fetch MUST only replace the fetched files if it succeeds, and MUST share unchanged files with the previous ones.'''
+    staged.fetch()
+    before = _contents(staged.fetch_path)
+    unchanged = (staged.fetch_path / 'b.testdb').stat().st_ino
+    (staged.fetch_path / '.hidden').write_text('kept')
+    assert sorted(p.name for p in staged.state_path.iterdir()) == ['dats', 'fetch.lock']
+
+    monkeypatch.setattr(_StagedDatabase, 'fetch_files', {'a.testdb': _db('A2', 'cccccccc'), 'c.testdb': _db('C', 'dddddddd')})
+    monkeypatch.setattr(_StagedDatabase, 'fail', True)
+
+    with pytest.raises(DatabaseError, match='Download failed'):
+        staged.fetch()
+
+    assert _contents(staged.fetch_path) == before | {'.hidden': 'kept'}
+    assert sorted(p.name for p in staged.state_path.iterdir()) == ['dats', 'fetch.lock']
+
+    monkeypatch.setattr(_StagedDatabase, 'fail', False)
+    monkeypatch.setattr(_StagedDatabase, 'fetch_files', {'a.testdb': _db('A2', 'cccccccc'), 'b.testdb': _db('B', 'bbbbbbbb')})
+    staged.fetch()
+    assert _contents(staged.fetch_path) == {'a.testdb': _db('A2', 'cccccccc'), 'b.testdb': _db('B', 'bbbbbbbb'), '.hidden': 'kept'}
+    assert (staged.fetch_path / 'b.testdb').stat().st_ino == unchanged
+    assert sorted(p.name for p in staged.state_path.iterdir()) == ['dats', 'fetch.lock']
+
+
+def test_staged_fetch_publish_failure(staged: _StagedDatabase, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A failure to move the staged files into place MUST leave the previous files in use.'''
+    staged.fetch()
+    before = _contents(staged.fetch_path)
+    monkeypatch.setattr(_StagedDatabase, 'fetch_files', {'a.testdb': _db('A2', 'cccccccc')})
+    real = os.rename
+    calls: list[str] = []
+
+    def rename(source: Path, target: Path) -> None:
+        calls.append(Path(target).name)
+        if len(calls) == 2:
+            raise OSError('rename failed')
+        real(source, target)
+
+    monkeypatch.setattr(os, 'rename', rename)
+
+    with pytest.raises(OSError, match='rename failed'):
+        staged.fetch()
+
+    monkeypatch.setattr(os, 'rename', real)
+    assert calls == ['dats.old', 'dats']
+    assert not staged.fetch_path.exists()
+    assert staged.sources() == (staged.fetch_path.with_name('dats.old'),)
+    assert _contents(staged.sources()[0]) == before
+    assert staged.populate().databases == 2
+
+    staged.fetch()
+    assert _contents(staged.fetch_path) == {'a.testdb': _db('A2', 'cccccccc')}
+    assert sorted(p.name for p in staged.state_path.iterdir()) == ['dats', 'fetch.lock', 'parsed', 'populate.lock']
+
+
+def test_staged_fetch_recovery(staged: _StagedDatabase) -> None:
+    '''Leftovers of an interrupted staged fetch MUST be ignored by readers and removed by the next fetch or clean.'''
+    staged.fetch()
+    leftover = staged.fetch_path.with_name('dats.new')
+    leftover.mkdir()
+    (leftover / 'x.testdb').write_text(_db('X', 'eeeeeeee'))
+    assert staged.sources() == (staged.fetch_path,)
+
+    staged.fetch_path.rename(staged.fetch_path.with_name('dats.old'))
+    staged.clean()
+    assert sorted(p.name for p in staged.state_path.iterdir()) == ['fetch.lock']
+    assert staged.sources() == ()
+
+    staged.fetch()
+    leftover.mkdir()
+    staged.fetch()
+    assert not leftover.exists()
+
+
+def test_unstaged_fetch_keeps_partial_files(plugin: _TestDatabase, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Plugins that do not give staged_fetch MUST fetch directly into fetch_path.'''
+    seen: list[Path] = []
+    real = _TestDatabase._fetch
+
+    def fetch(self: _TestDatabase, target: Path, progress: FetchProgress | None, options: FetchOptions, /) -> None:
+        seen.append(target)
+        real(self, target, progress, options)
+
+    monkeypatch.setattr(_TestDatabase, '_fetch', fetch)
+    plugin.fetch()
+    assert seen == [plugin.fetch_path]

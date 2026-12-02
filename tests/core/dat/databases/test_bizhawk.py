@@ -268,4 +268,29 @@ def test_fetch_write_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     plugin = _plugin(tmp_path)
     with pytest.raises(OSError, match='disk full'):
         plugin.fetch()
-    assert list(plugin.fetch_path.iterdir()) == []
+    assert not plugin.fetch_path.exists()
+    assert sorted(p.name for p in plugin.state_path.iterdir()) == ['fetch.lock']
+
+
+def test_fetch_failure_keeps_previous_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A fetch that fails after the entry file changed MUST leave the previous set of files in place.'''
+    assert BizHawkDatabasePlugin.META.staged_fetch
+    old = {'gamedb.txt': _ROOT, 'gamedb_a.txt': _SYSTEM}
+    _serve(monkeypatch, old)
+    plugin = _plugin(tmp_path)
+    plugin.fetch()
+
+    root = _ROOT + b'#include gamedb_b.txt\n'
+    new = {'gamedb.txt': root, 'gamedb_b.txt': _SYSTEM.replace(b'Example', b'Other')}
+    _serve(monkeypatch, new)
+    _Session.responses['https://raw.invalid/gamedb_b.txt'] = [_Response('gamedb_b.txt', None, 404)]
+
+    with pytest.raises(DatabaseError, match='HTTP 404'):
+        plugin.fetch()
+
+    assert {p.name: p.read_bytes() for p in plugin.fetch_path.iterdir()} == old
+    assert sorted(p.name for p in plugin.state_path.iterdir()) == ['dats', 'fetch.lock']
+
+    _serve(monkeypatch, new)
+    plugin.fetch()
+    assert {p.name: p.read_bytes() for p in plugin.fetch_path.iterdir()} == new

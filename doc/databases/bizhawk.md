@@ -15,7 +15,9 @@ This database is provided by the `bizhawk` plugin in the `frit.core.dat.database
 Fetches the `gamedb*.txt` files from the `Assets/gamedb` directory of the BizHawk repository on GitHub, using the
 GitHub contents API listing of that directory to find them, and stores them in the database's `dats` directory. Files
 whose Git blob ID matches the listing are left untouched unless a forced update is requested, and fetched files that
-are no longer listed are removed. All files are fetched, as `gamedb.txt` includes the files of every system.
+are no longer listed are removed. All files are fetched, as `gamedb.txt` includes the files of every system. A fetch
+only replaces the stored files once every file has been downloaded, so a failed fetch leaves the previous files in
+place.
 
 When no files have been fetched, FRIT searches the `gamedb` directories of the usual BizHawk installs (or the configured
 [`discover_paths`](../user/CONFIG.md#database-options)) and uses the first that contains `gamedb.txt`: the winget and

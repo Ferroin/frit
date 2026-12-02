@@ -145,7 +145,9 @@ def fetch_directory(
        against its blob ID and written with write_atomic(), and its
        download is reported as one item of a `download_label` step. Files
        already in `target` are not removed. The parsed listing is
-       returned.
+       returned. Files are written as they are downloaded, so plugins
+       using this SHOULD give `staged_fetch=True`, so that a failed fetch
+       does not leave a mixture of old and new files.
 
        Raises DatabaseError if niquests is unavailable, and as described
        for parse_listing(), and DatabaseConfigError if `source` is not an

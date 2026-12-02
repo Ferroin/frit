@@ -35,6 +35,7 @@ class FBNeoDatabasePlugin(
     description='The DAT files of the FinalBurn Neo emulator, as used by its libretro core',
     dat_format='logiqx',
     homepage='https://github.com/libretro/FBNeo',
+    staged_fetch=True,
 ):
     '''The DAT files of FinalBurn Neo, fetched from the libretro FinalBurn Neo repository on GitHub.
 
@@ -42,7 +43,9 @@ class FBNeoDatabasePlugin(
        at DEFAULT_SOURCE_URL, and downloads every DAT file in it whose
        name matches `pattern`. Files whose Git blob ID matches the listing
        are left as they are unless `force` is set, and fetched DAT files
-       that are no longer listed or no longer match `pattern` are removed.
+       that are no longer listed or no longer match `pattern` are removed. Fetches are
+       staged, so that the fetched DATs are only replaced if every DAT is
+       downloaded.
 
        If nothing has been fetched, the DAT files matching `pattern` in
        `discover_paths` are used, as described for LogiqxDatabasePlugin;

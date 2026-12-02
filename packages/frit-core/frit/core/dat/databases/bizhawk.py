@@ -85,6 +85,7 @@ class BizHawkDatabasePlugin(
     description='The game database of the BizHawk emulator',
     dat_format='bizhawk-gamedb',
     homepage='https://github.com/TASEmulators/BizHawk',
+    staged_fetch=True,
 ):
     '''The game database of BizHawk, fetched from the BizHawk repository on GitHub.
 
@@ -99,6 +100,10 @@ class BizHawkDatabasePlugin(
        are left as they are unless `force` is set, and fetched files that
        are no longer listed are removed. No files are filtered out, as the
        entry file includes the files of every system.
+
+       Fetches are staged, so that the fetched files are only replaced if
+       every file is downloaded, and the entry file is never used with
+       included files from a different revision.
 
        Only the entry file is parsed, as BizHawk does, and the files it
        includes are read through it.'''
