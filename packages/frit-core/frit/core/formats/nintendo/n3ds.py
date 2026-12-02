@@ -21,7 +21,7 @@ lazy from ...file import open_file
 lazy from ...rom.fs.ctr import CTRRomFSImage, ExeFSImage
 lazy from ...types.exceptions import FRITException
 lazy from ...types.format import FormatMatch, InvalidFormat
-lazy from ...util import copy_file_data, preserve_stream_position, stream_lock
+lazy from ...util import copy_file_data, new_output, preserve_stream_position, stream_lock
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterator
@@ -226,50 +226,40 @@ class _ZCCIStream:
 
 def _to_zcci(source: ROM, target: Path) -> None:
     data = source['data']
-    with target.open('xb') as output:
-        try:
-            output.write(bytes(_ZCCI_HEADER.size))
-            table = bytearray()
-            with stream_lock(data):
-                previous = data.tell()
-                try:
-                    data.seek(0)
-                    while chunk := data.read(_FRAME_SIZE):
-                        frame = compress(chunk, options={CompressionParameter.checksum_flag: 1})
-                        output.write(frame)
-                        table.extend(_FRAME_ENTRY.pack(len(frame), len(chunk)))
-                    size = data.tell()
-                finally:
-                    data.seek(previous)
+    with new_output(target) as output:
+        output.write(bytes(_ZCCI_HEADER.size))
+        table = bytearray()
+        with stream_lock(data):
+            previous = data.tell()
+            try:
+                data.seek(0)
+                while chunk := data.read(_FRAME_SIZE):
+                    frame = compress(chunk, options={CompressionParameter.checksum_flag: 1})
+                    output.write(frame)
+                    table.extend(_FRAME_ENTRY.pack(len(frame), len(chunk)))
+                size = data.tell()
+            finally:
+                data.seek(previous)
 
-            output.write(_SEEK_HEADER.pack(_SEEK_MAGIC, len(table) + _SEEK_FOOTER.size))
-            output.write(table)
-            output.write(_SEEK_FOOTER.pack(len(table) // _FRAME_ENTRY.size, 0, _FOOTER_MAGIC))
-            compressed_size = output.tell() - _ZCCI_HEADER.size
-            output.seek(0)
-            output.write(_ZCCI_HEADER.pack(b'Z3DS', b'NCSD', 1, _ZCCI_HEADER.size, 0, compressed_size, size))
-        except BaseException:
-            output.close()
-            target.unlink()
-            raise
+        output.write(_SEEK_HEADER.pack(_SEEK_MAGIC, len(table) + _SEEK_FOOTER.size))
+        output.write(table)
+        output.write(_SEEK_FOOTER.pack(len(table) // _FRAME_ENTRY.size, 0, _FOOTER_MAGIC))
+        compressed_size = output.tell() - _ZCCI_HEADER.size
+        output.seek(0)
+        output.write(_ZCCI_HEADER.pack(b'Z3DS', b'NCSD', 1, _ZCCI_HEADER.size, 0, compressed_size, size))
 
 
 def _to_cci(source: ROM, target: Path) -> None:
     data = source['data']
-    with target.open('xb') as output:
-        try:
-            with stream_lock(data):
-                previous = data.tell()
-                try:
-                    copy_file_data(data, output)
-                finally:
-                    data.seek(previous)
-        except BaseException as exc:
-            output.close()
-            target.unlink()
-            if isinstance(exc, ValueError):
-                raise InvalidFormat(f'Cannot decode ZCCI: {exc}') from exc
-            raise
+    try:
+        with new_output(target) as output, stream_lock(data):
+            previous = data.tell()
+            try:
+                copy_file_data(data, output)
+            finally:
+                data.seek(previous)
+    except ValueError as exc:
+        raise InvalidFormat(f'Cannot decode ZCCI: {exc}') from exc
 
 
 class _Cartridge(ROM, base=True):

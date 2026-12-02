@@ -20,6 +20,7 @@ lazy from frit.core.types.format import FormatMatch, InvalidFormat
 
 if TYPE_CHECKING:
     from pathlib import Path
+    from typing import Any
 
 
 def _cci() -> bytes:
@@ -260,3 +261,42 @@ def test_romfs_cyclic_file_list(tmp_path: Path) -> None:
     assert isinstance(directory, ROMFSDir)
     with pytest.raises(ValueError, match='Cyclic RomFS file link'):
         list(directory.children)
+
+
+@pytest.mark.parametrize('destination', ('zcci', 'cci'))
+def test_conversion_staged(destination: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Conversion output MUST NOT be visible while written, and a failed conversion MUST leave nothing.'''
+    from frit.core.formats.nintendo import n3ds
+
+    source = tmp_path / 'source'
+    source.mkdir()
+    (source / 'game.3ds').write_bytes(_cci())
+    rom: object = Nintendo3DSCCI(source / 'game.3ds')
+    if destination == 'cci':
+        Nintendo3DSZCCI.convert(rom, source / 'game.zcci')  # type: ignore[arg-type]
+        rom = Nintendo3DSZCCI(source / 'game.zcci')
+    out = tmp_path / 'out'
+    out.mkdir()
+    target = out / f'game.{destination}'
+    seen: list[bool] = []
+    name = 'compress' if destination == 'zcci' else 'copy_file_data'
+    real = getattr(n3ds, name)
+    fail = True
+
+    def step(*args: Any, **kwargs: Any) -> Any:
+        seen.append(target.exists())
+        if fail:
+            raise OSError('write failed')
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(n3ds, name, step)
+    convert = (Nintendo3DSZCCI if destination == 'zcci' else Nintendo3DSCCI).convert
+    with pytest.raises(OSError, match='write failed'):
+        convert(rom, target)  # type: ignore[arg-type]
+    assert not list(out.iterdir())
+
+    fail = False
+    seen.clear()
+    convert(rom, target)  # type: ignore[arg-type]
+    assert seen and not any(seen)
+    assert target.exists()
