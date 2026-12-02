@@ -126,7 +126,7 @@ In the table, `file_path` can replace the pair `data` and `filename` when local 
 | `config_setup` | None | Save configuration changes entered through MCP form elicitation. |
 | `cache_stat` | None | Entries, size in bytes, and path of each cache. |
 | `cache_prune` | None | Number of stale or excess cache entries removed and bytes freed. |
-| `rom_convert` | ROM submission, `output_format` | Converted ROM. |
+| `rom_convert` | ROM submission, `output_format` | Converted ROM. Output formats made of several files return `{primary, files}`, mapping each filename to Base64 data, in the same form as a `files` submission. With `output_path`, the other files are written beside it, `files` lists the path and size of each, and no file is written unless all can be. |
 | `rom_fs_cp` | ROM submission, `path`, `destination` | Local path of the extracted file or directory. |
 | `patch_check` | Original and patch submissions | Whether the original file verifies against the patch. |
 | `patch_apply` | Original and patch submissions | Patched file. |

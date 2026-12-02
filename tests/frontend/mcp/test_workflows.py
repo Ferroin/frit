@@ -8,6 +8,8 @@ lazy import base64
 lazy import json
 lazy import tomllib
 
+lazy from pathlib import Path
+
 import pytest
 lazy import anyio
 lazy import yaml
@@ -17,13 +19,13 @@ lazy from mcp.server.mcpserver.exceptions import ToolError
 lazy from mcp.types import CallToolResult
 
 lazy from frit.config import Config
+lazy from frit.frontend.mcp import tools as tools_module
 lazy from frit.frontend.mcp.server import create_server_controller
 lazy from frit.frontend.mcp.tools import create_tools
 lazy from tests.core.formats.threedo.conftest import RAW_SECTOR, build_track
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-    from pathlib import Path
     from typing import Any
 
 
@@ -264,6 +266,75 @@ def test_multi_file_submission(workflows: dict[str, Callable[..., dict[str, Any]
         workflows['rom_info'](files=files)
     with pytest.raises(ToolError, match='must be one of the submitted files'):
         workflows['rom_info'](files=files, filename='other.cue')
+
+
+def test_rom_convert_multi_file_base64(workflows: dict[str, Callable[..., dict[str, Any]]]) -> None:
+    '''Return every file of a multi-file output, and accept the result again as a submission.'''
+    track = build_track()
+    single = workflows['rom_convert']('3do-3do-cue', data=_b64(track), filename='disc.iso')['result']
+    assert single['primary'] == 'output.cue'
+    assert sorted(single['files']) == ['output.bin', 'output.cue']
+    assert _sheet_files(base64.b64decode(single['files']['output.cue'])) == ['output.bin']
+    back = workflows['rom_convert']('3do-3do-iso', files=single['files'], filename=single['primary'])
+    assert base64.b64decode(back['result']) == track
+
+    chd = workflows['rom_convert']('3do-3do-chd', files=_two_track_disc(), filename='disc.cue')['result']
+    result = workflows['rom_convert']('3do-3do-cue', data=chd, filename='disc.chd')['result']
+    names = _sheet_files(base64.b64decode(result['files'][result['primary']]))
+    assert names == ['output (Track 01).bin', 'output (Track 02).bin']
+    assert sorted(result['files']) == sorted([*names, 'output.cue'])
+    assert base64.b64decode(result['files'][names[0]]) == track
+    assert workflows['rom_convert']('3do-3do-chd', files=result['files'], filename=result['primary'])['result'] == chd
+
+
+def test_rom_convert_multi_file_size_limit(tmp_path: Path) -> None:
+    '''mcp.max-cat-size MUST limit the total size of the files of a multi-file output.'''
+    track = build_track()
+    tools = create_tools(Config.model_validate({
+        'version': 0, 'concurrency': {'workers': 0}, 'cache': {'path': str(tmp_path / 'cache')},
+        'mcp': {'local-files': False, 'max-cat-size': len(track) + 1},
+    }))
+    with pytest.raises(ToolError, match='exceeds mcp.max-cat-size'):
+        tools['rom_convert']('3do-3do-cue', data=_b64(track), filename='disc.iso')
+    assert isinstance(tools['rom_convert']('3do-3do-chd', data=_b64(track), filename='disc.iso')['result'], str)
+
+
+def test_rom_convert_multi_file_local(workflows: dict[str, Callable[..., dict[str, Any]]], tmp_path: Path) -> None:
+    '''Publish every file of a multi-file output, or none of them.'''
+    out = tmp_path / 'out'
+    out.mkdir()
+    disc = {'disc.chd': workflows['rom_convert']('3do-3do-chd', files=_two_track_disc(), filename='disc.cue')['result']}
+    names = ['converted (Track 01).bin', 'converted (Track 02).bin', 'converted.cue']
+
+    (out / names[1]).write_bytes(b'existing')
+    with pytest.raises(ToolError, match='Track 02'):
+        workflows['rom_convert']('3do-3do-cue', files=disc, filename='disc.chd', output_path=str(out / 'converted.cue'))
+    assert sorted(x.name for x in out.iterdir()) == [names[1]]
+    (out / names[1]).unlink()
+
+    calls: list[Path] = []
+    real = tools_module.publish_new_output
+
+    def failing(temporary: Path, target: Path) -> None:
+        calls.append(target)
+        if len(calls) == 2:
+            raise OSError('publication failed')
+        real(temporary, target)
+
+    with pytest.MonkeyPatch.context() as monkeypatch:
+        monkeypatch.setattr(tools_module, 'publish_new_output', failing)
+        with pytest.raises(ToolError, match='publication failed'):
+            workflows['rom_convert']('3do-3do-cue', files=disc, filename='disc.chd', output_path=str(out / 'converted.cue'))
+    assert list(out.iterdir()) == []
+
+    result = workflows['rom_convert']('3do-3do-cue', files=disc, filename='disc.chd', output_path=str(out / 'converted.cue'))['result']
+    assert result['path'] == str(out / 'converted.cue')
+    assert [Path(each['path']).name for each in result['files']] == names
+    assert sorted(x.name for x in out.iterdir()) == names
+    assert all(each['size'] == Path(each['path']).stat().st_size for each in result['files'])
+    assert _sheet_files((out / 'converted.cue').read_bytes()) == names[:2]
+    assert (out / names[0]).read_bytes() == build_track()
+    assert workflows['rom_info'](file_path=str(out / 'converted.cue'), skip_hashes=True)['result']['format'].endswith('(BIN/CUE)')
 
 
 @pytest.mark.parametrize('extension', ('toml', 'json', 'yaml'))

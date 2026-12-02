@@ -35,7 +35,7 @@ lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.hash import apply_hash_selection
 lazy from frit.core.threads import map_parallel
 lazy from frit.core.types.exceptions import FRITException
-lazy from frit.core.util import copy_file_data
+lazy from frit.core.util import copy_file_data, publish_new_output
 lazy from frit.frontend._common.container import File as ContainerFile, UnsupportedContainerError, container_tree, resolve_entry
 lazy from frit.frontend._common.workers import ForwardHandler, apply_core_settings, send_logs_to_queue
 lazy from mcp.server.mcpserver.exceptions import ToolError
@@ -594,6 +594,65 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
                         destination.unlink()
                         raise
 
+    @contextlib.contextmanager
+    def output_files(output_path: str | None, filename: str = 'output') -> Generator[Path, None, None]:
+        '''Like output_file(), but for outputs made of several files written next to the yielded path.
+
+        The files are named after the yielded path, which is the primary file, as converters name them. Every file is
+        published, the primary file last, so that its appearance means the set is complete. If any of them exists
+        already, or publishing fails, nothing is left at the destination.
+        '''
+        destination = None if output_path is None else local_path(output_path)
+        if destination is not None and os.path.lexists(destination):
+            raise FileExistsError(f'Output already exists: {destination}')
+        parent = None if destination is None else destination.parent
+        with TemporaryDirectory(prefix='.frit-', dir=parent) as directory:
+            output = Path(directory) / (filename if destination is None else destination.name)
+            yield output
+            if destination is not None:
+                files = output_set(output)
+                targets = [destination.parent / each.name for each in files]
+                for target in targets:
+                    if os.path.lexists(target):
+                        raise FileExistsError(f'Output already exists: {target}')
+                published: list[Path] = []
+                try:
+                    for each, target in zip(files, targets, strict=True):
+                        publish_new_output(each, target)
+                        published.append(target)
+                except BaseException:
+                    for target in published:
+                        target.unlink(missing_ok=True)
+                    raise
+
+    def output_set(output: Path) -> list[Path]:
+        '''Return the regular files written to the directory of output by output_files(), with output itself last.'''
+        companions = sorted(
+            each for each in output.parent.iterdir() if each != output and stat.S_ISREG(each.lstat().st_mode)
+        )
+        return [*companions, output]
+
+    def files_result(output: Path, output_path: str | None) -> dict[str, Any]:
+        '''Report an output written by output_files() as file_result() does, listing every file when there are several.
+
+        With no output_path, several files are returned as a mapping of filenames to Base64 data, together with the
+        name of the primary file, and mcp.max-cat-size limits their total size.
+        '''
+        files = output_set(output)
+        if len(files) == 1:
+            return file_result(output, output_path)
+        if output_path is not None:
+            parent = Path(output_path).parent
+            result = file_result(output, output_path)
+            result['result']['files'] = [{'path': str(parent / each.name), 'size': each.stat().st_size} for each in files]
+            return result
+        if (limit := state.snapshot.max_cat_size) is not None and sum(each.stat().st_size for each in files) > limit:
+            raise ToolError('Binary output exceeds mcp.max-cat-size')
+        return {'result': {
+            'primary': output.name,
+            'files': {each.name: base64.b64encode(each.read_bytes()).decode('ascii') for each in files},
+        }}
+
     def file_result(output: Path, output_path: str | None) -> dict[str, Any]:
         if output_path is not None:
             return {'result': {'path': output_path, 'size': output.stat().st_size}}
@@ -978,6 +1037,10 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
 
         Each optional patch is an object with file_path or Base64 data and filename. Patches are applied in order.
         Return Base64 or write to a new server-local output_path. Automatic patch discovery is disabled.
+        Formats made of several files, such as CUE sheets with their track files, return a mapping of filenames to
+        Base64 data in files, with the name of the primary file in primary, in place of Base64 data. With output_path,
+        the other files are written next to it under names derived from it, and all files are listed in files; existing
+        files are never overwritten, and no file is written unless all are.
         For a ROM made of several files, such as a CUE sheet and its tracks, provide files mapping each plain filename to
         its Base64 data instead of data, with filename naming the primary file.
         '''
@@ -1000,10 +1063,11 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
             if isinstance(cls, CompoundFormat) or cls.META.converter is None or rom.META.id not in cls.META.converter.formats:
                 raise ToolError(f'Conversion from {rom.META.id} to {output_format} is not supported')
             output_name = 'output' + min(cls.META.file_extensions, default='')
-            with output_file(output_path, output_name) as output:
+            with output_files(output_path, output_name) as output:
                 if cls.convert(rom, output) is NotImplemented:
                     raise ToolError(f'Conversion from {rom.META.id} to {output_format} is not supported')
-                return file_result(output, output_path)
+                result = files_result(output, output_path)
+            return result
 
     def dat_cache(
         data: str | None = None, filename: str | None = None, file_path: str | None = None, *,
