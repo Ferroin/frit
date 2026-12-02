@@ -448,16 +448,45 @@ def track_path_dependencies() -> Iterator[set[PathDependency]]:
             enclosing.update(dependencies)
 
 
+def _links_unsupported(error: OSError, /) -> bool:
+    '''Return whether a failed hard link failed because the filesystem does not support hard links to the file.'''
+    return error.errno in {
+        errno.EPERM, errno.EOPNOTSUPP, getattr(errno, 'ENOTSUP', errno.EOPNOTSUPP), errno.ENOSYS, errno.EMLINK, errno.EXDEV,
+    }
+
+
 def publish_new_output(temporary: str | Path, target: Path) -> None:
-    '''Publish a closed temporary output without replacing an existing destination.'''
+    '''Publish a closed temporary output file as `target`, without replacing an existing destination.
+
+       `temporary` MUST be on the same filesystem as `target`, normally in
+       the same directory. It is hard linked to `target`, so the complete
+       output appears at once, and FileExistsError is raised if `target`
+       exists. The temporary file is left for the caller to remove.
+
+       Only if hard links are not supported, as given by
+       _links_unsupported(), is the output published in another way. On Windows
+       it is renamed to `target`, which also appears at once and never
+       replaces an existing file. Elsewhere `target` is first created
+       exclusively as an empty file, which the temporary file then
+       replaces, so an existing destination is still never replaced, but
+       `target` is briefly visible with no data, and is left empty if the
+       process is interrupted at that point. An empty `target` is removed
+       if replacing it fails. Other errors are raised without publishing
+       anything.'''
     try:
         os.link(temporary, target)
         return
     except FileExistsError:
         raise
-    except OSError:
-        # A filesystem without hard links needs an exclusive reservation.
-        os.close(os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666))
+    except OSError as exc:
+        if not _links_unsupported(exc):
+            raise
+
+    if sys.platform == 'win32':
+        os.rename(temporary, target)
+        return
+
+    os.close(os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666))
 
     try:
         os.replace(temporary, target)
@@ -468,7 +497,15 @@ def publish_new_output(temporary: str | Path, target: Path) -> None:
 
 @contextmanager
 def new_output(target: Path) -> Iterator[BinaryIO]:
-    '''Write a new output beside its destination and publish it after successful close.'''
+    '''Write a new output beside its destination, and publish it as `target` once the block exits without an exception.
+
+       The stream is a new temporary file in the directory of `target`,
+       opened for reading and writing, so that writers MAY seek back to
+       update or check what they wrote. It is published with
+       publish_new_output() after it is closed, so `target` does not exist
+       while it is written, and the temporary file is always removed.
+       Raises FileExistsError if `target` exists, before anything is
+       written.'''
     if os.path.lexists(target):
         raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), target)
 

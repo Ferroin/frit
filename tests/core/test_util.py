@@ -3,10 +3,11 @@
 
 '''Tests for frit.core.util'''
 
+import errno
 import sys
 
 from io import BytesIO, UnsupportedOperation
-from typing import TYPE_CHECKING, Final, Self, cast
+from typing import TYPE_CHECKING, Any, Final, Self, cast
 lazy import gc
 lazy import os
 lazy import weakref
@@ -626,4 +627,88 @@ def test_new_output_cleanup_and_exclusive_publish(tmp_path: Path) -> None:
         output.write(b'complete')
     with pytest.raises(FileExistsError), new_output(path):
         pytest.fail('a pre-existing file must not be replaced')
+    assert path.read_bytes() == b'complete'
+
+
+def _link_error(monkeypatch: pytest.MonkeyPatch, code: int) -> None:
+    def link(*args: object, **kwargs: object) -> None:
+        raise OSError(code, os.strerror(code))
+
+    monkeypatch.setattr(os, 'link', link)
+
+
+@pytest.mark.parametrize('code', (errno.EPERM, errno.EOPNOTSUPP, errno.ENOSYS, errno.EMLINK, errno.EXDEV))
+def test_publish_new_output_without_links(code: int, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Outputs MUST still be published completely when hard links are not supported.'''
+    from frit.core.util import new_output
+
+    _link_error(monkeypatch, code)
+    path = tmp_path / 'output'
+    with new_output(path) as output:
+        output.write(b'complete')
+    assert path.read_bytes() == b'complete'
+    assert list(tmp_path.iterdir()) == [path]
+
+
+@pytest.mark.parametrize('code', (errno.EACCES, errno.ENOSPC, errno.EIO))
+def test_publish_new_output_other_errors(code: int, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Link failures other than missing hard link support MUST be raised without publishing anything.'''
+    from frit.core.util import new_output
+
+    _link_error(monkeypatch, code)
+    path = tmp_path / 'output'
+    with pytest.raises(OSError, match=os.strerror(code)), new_output(path) as output:
+        output.write(b'complete')
+    assert not list(tmp_path.iterdir())
+
+
+def test_publish_new_output_replace_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The reservation MUST be removed when replacing it fails.'''
+    from frit.core.util import new_output
+
+    _link_error(monkeypatch, errno.EPERM)
+
+    def replace(*args: object) -> None:
+        raise OSError(errno.EIO, 'Input/output error')
+
+    monkeypatch.setattr(os, 'replace', replace)
+    with pytest.raises(OSError, match='Input/output error'), new_output(tmp_path / 'output') as output:
+        output.write(b'complete')
+    assert not list(tmp_path.iterdir())
+
+
+def test_publish_new_output_windows(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''On Windows the fallback MUST rename without a reservation, and MUST NOT replace an existing destination.'''
+    from frit.core import util
+
+    _link_error(monkeypatch, errno.EPERM)
+    monkeypatch.setattr(util.sys, 'platform', 'win32')
+    opened: list[object] = []
+    real_open = os.open
+
+    def open_(path: str | os.PathLike[str], *args: Any, **kwargs: Any) -> int:
+        opened.append(path)
+        return real_open(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, 'open', open_)
+    real_rename = os.rename
+
+    def rename(source: str, target: Path) -> None:
+        # rename() replaces existing files on POSIX, but not on Windows.
+        if os.path.lexists(target):
+            raise FileExistsError(errno.EEXIST, 'File exists', str(target))
+        real_rename(source, target)
+
+    monkeypatch.setattr(os, 'rename', rename)
+    temporary = tmp_path / 'temporary'
+    temporary.write_bytes(b'complete')
+    path = tmp_path / 'output'
+    util.publish_new_output(temporary, path)
+    assert path.read_bytes() == b'complete'
+    assert not temporary.exists()
+    assert opened == []
+
+    temporary.write_bytes(b'new')
+    with pytest.raises(FileExistsError):
+        util.publish_new_output(temporary, path)
     assert path.read_bytes() == b'complete'
