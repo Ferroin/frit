@@ -10,7 +10,7 @@ lazy import os
 lazy from functools import partial
 lazy from io import UnsupportedOperation
 
-lazy from frit.core.file.node import Archive, CompressedFile
+lazy from frit.core.file.node import Archive, CompressedFile, archive_member_path
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -76,11 +76,7 @@ def container_tree(container: Container) -> Directory:
 
     root: Directory = {}
     for member in container.members:
-        path = member.replace(os.sep, '/')
-        parts = tuple(part for part in path.split('/') if part and part != '.')
-        if path.startswith('/') or not parts or '..' in parts or '\0' in path:
-            continue
-        is_directory = path.endswith('/')
+        parts, is_directory = archive_member_path(member)
         directory = root
         for part in parts if is_directory else parts[:-1]:
             child = directory.setdefault(part, {})
@@ -88,7 +84,7 @@ def container_tree(container: Container) -> Directory:
                 raise ValueError(f'Conflicting archive paths: {member}')
             directory = child
         if not is_directory:
-            if parts[-1] in directory and isinstance(directory[parts[-1]], dict):
+            if parts[-1] in directory:
                 raise ValueError(f'Conflicting archive paths: {member}')
             directory[parts[-1]] = File(
                 opener=partial(container.open_member, member),

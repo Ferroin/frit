@@ -894,23 +894,36 @@ class Archive(
         if isinstance(target, Node):
             target = target.path
 
-        self._extract_members(target, ((member, member) for member in self.members))
+        self._extract_members(target, ((member, *archive_member_path(member)) for member in self.members))
 
     def extract_directory(self: Self, directory: Path, target: Path) -> None:
         '''Extract the contents of the specified archive directory into target.
 
            The directory is relative to the root of the archive. Its
            descendants retain their paths relative to that directory.'''
-        members = [(member, Path(member)) for member in self.members if Path(member).is_relative_to(directory)]
-        if not any(path != directory or member.endswith(('/', os.path.sep)) for member, path in members):
+        prefix = directory.parts
+        members = []
+        found = False
+        file_at_root = False
+        for member in self.members:
+            parts, is_directory = archive_member_path(member)
+            if parts[:len(prefix)] != prefix:
+                continue
+            relative = parts[len(prefix):]
+            if relative:
+                members.append((member, relative, is_directory))
+            elif not is_directory:
+                file_at_root = True
+            found |= bool(relative) or is_directory
+        if found and file_at_root:
+            raise ValueError(f'Conflicting archive paths: {directory}')
+        if not found:
             raise ValueError(f'Directory {directory} does not exist in {self.path}')
 
-        self._extract_members(target, (
-            (member, str(path.relative_to(directory))) for member, path in members if path != directory
-        ))
+        self._extract_members(target, members)
 
-    def _extract_members(self: Self, target: Path, members: Iterable[tuple[str, str]]) -> None:
-        '''Extract pairs of source member names and relative destination names.'''
+    def _extract_members(self: Self, target: Path, members: Iterable[tuple[str, tuple[str, ...], bool]]) -> None:
+        '''Extract members with their destination components and directory flags.'''
         if target.is_symlink() or target.is_junction():
             raise ValueError('Extraction directory must not be a link')
         target.mkdir(parents=True, exist_ok=True)
@@ -921,19 +934,15 @@ class Archive(
             flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
             root = os.open(target, flags)
             try:
-                for member, destination in members:
-                    self._extract_confined_member(root, member, destination, flags)
+                for member, parts, directory in members:
+                    self._extract_confined_member(root, member, parts, directory, flags)
             finally:
                 os.close(root)
             return
 
         # On hosts without directory-relative opens, reject existing links
         # in every component and create files exclusively.
-        for member, destination in members:
-            parts = Path(clean_member_path(destination)).parts
-            if not parts:
-                raise ValueError('Archive member has an empty destination')
-            directory = member.endswith(('/', os.path.sep))
+        for member, parts, directory in members:
             parent = target
             for part in parts if directory else parts[:-1]:
                 parent = parent / part
@@ -944,12 +953,10 @@ class Archive(
                 with (parent / parts[-1]).open('xb') as output:
                     self.extract_member(member, output)
 
-    def _extract_confined_member(self: Self, root: int, member: str, destination: str, flags: int) -> None:
+    def _extract_confined_member(
+        self: Self, root: int, member: str, parts: tuple[str, ...], directory: bool, flags: int,
+    ) -> None:
         '''Extract a member relative to an open directory without following links.'''
-        parts = Path(clean_member_path(destination)).parts
-        if not parts:
-            raise ValueError('Archive member has an empty destination')
-        directory = member.endswith(('/', os.path.sep))
         with contextlib.ExitStack() as stack:
             parent = root
             for part in parts if directory else parts[:-1]:
@@ -1333,3 +1340,13 @@ def clean_member_path(member: str) -> str:
         ret = os.path.sep.join(x for x in parts if x)
 
     return ret
+
+
+def archive_member_path(member: str) -> tuple[tuple[str, ...], bool]:
+    '''Return a member's normalized destination components and whether it denotes a directory.'''
+    if '\0' in member:
+        raise ValueError('Archive member name contains NUL')
+    parts = Path(clean_member_path(member)).parts
+    if not parts:
+        raise ValueError('Archive member has an empty destination')
+    return parts, member.endswith(('/', os.path.sep))

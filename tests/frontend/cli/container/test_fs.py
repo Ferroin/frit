@@ -7,19 +7,66 @@ from typing import TYPE_CHECKING
 lazy import json
 lazy import os
 
+lazy from pathlib import Path
 lazy from zipfile import ZipFile
 
 import pytest
 
 lazy from click.testing import CliRunner
 
+lazy from frit.core.file.container.zip import Zip
+lazy from frit.frontend._common.container import container_tree, resolve_entry
 lazy from frit.frontend.cli.container import fs
 lazy from frit.frontend.cli.core import CLI
 lazy from frit.frontend.cli.rom.mount._tree import Kind
 
 if TYPE_CHECKING:
     from os import stat_result
-    from pathlib import Path
+
+
+def test_archive_paths_match_extraction(tmp_path: Path) -> None:
+    '''Tree paths and extracted paths MUST use the same normalized destinations.'''
+    source = tmp_path / 'odd.zip'
+    with ZipFile(source, 'w') as archive:
+        for name in ('/dir/', 'dir/./', '/dir/../game.bin'):
+            archive.writestr(name, b'data')
+    node = Zip(source)
+    tree = container_tree(node)
+    assert tuple(tree) == ('dir',)
+    assert resolve_entry(tree, 'dir/game.bin')[0] == 'game.bin'
+
+    node.extract_all(tmp_path / 'whole')
+    assert (tmp_path / 'whole' / 'dir' / 'game.bin').read_bytes() == b'data'
+    node.extract_directory(Path('dir'), tmp_path / 'subtree')
+    assert (tmp_path / 'subtree' / 'game.bin').read_bytes() == b'data'
+
+
+@pytest.mark.parametrize('member', ('dir/./game.bin', 'dir/game.bin/'))
+def test_archive_normalized_collision(tmp_path: Path, member: str) -> None:
+    '''Browsing and extraction MUST reject conflicting normalized destinations.'''
+    source = tmp_path / 'collision.zip'
+    with ZipFile(source, 'w') as archive:
+        archive.writestr('dir/game.bin', b'first')
+        archive.writestr(member, b'second')
+    node = Zip(source)
+    with pytest.raises(ValueError, match='Conflicting archive paths'):
+        container_tree(node)
+    with pytest.raises(OSError):
+        node.extract_all(tmp_path / 'output')
+
+
+def test_archive_nul_destination(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A member containing NUL MUST be rejected before it is opened.'''
+    source = tmp_path / 'invalid.zip'
+    with ZipFile(source, 'w'):
+        pass
+    node = Zip(source)
+    # ZipFile truncates NUL when writing names. Simulate an adapter that returns the original name.
+    monkeypatch.setattr(Zip, 'members', property(lambda self: ('a\0b',)))
+    with pytest.raises(ValueError, match='contains NUL'):
+        container_tree(node)
+    with pytest.raises(ValueError, match='contains NUL'):
+        node.extract_all(tmp_path / 'output')
 
 
 @pytest.mark.parametrize(('member', 'files', 'empty'), (
@@ -121,7 +168,11 @@ def test_archive_listing_and_stat(tmp_path: Path) -> None:
         assert result.exit_code == 0, result.output
         return json.loads(result.stdout)
 
-    assert query('ls', '/') == [{'name': 'dir', 'type': 'directory'}, {'name': 'empty', 'type': 'directory'}]
+    assert query('ls', '/') == [
+        {'name': 'dir', 'type': 'directory'},
+        {'name': 'empty', 'type': 'directory'},
+        {'name': 'escape', 'type': 'file'},
+    ]
     assert query('ls', '/dir/file') == [{'name': 'file', 'type': 'file'}]
     assert query('ls', '/empty') == []
     assert query('stat', '/dir') == {'name': 'dir', 'type': 'directory', 'size': None}

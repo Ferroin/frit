@@ -37,10 +37,11 @@ def _archive(*members: str, recorded: int | None = None) -> MagicMock:
 
 
 def test_archive_tree() -> None:
-    '''Archive members MUST form a directory tree, skipping unsafe paths, without opening member data.'''
-    archive = _archive('a/b.bin', 'a/c/', 'd.bin', './e.bin', '/abs.bin', '../up.bin', 'x/../y.bin', 'nul\0.bin', '.')
+    '''Archive members MUST form a directory tree, using normalized destinations, without opening member data.'''
+    archive = _archive('a/b.bin', 'a/c/', 'd.bin', './e.bin', '/abs.bin', '../up.bin', 'x/../y.bin')
     root = container_tree(archive)
-    assert set(root) == {'a', 'd.bin', 'e.bin'}
+    assert set(root) == {'a', 'abs.bin', 'd.bin', 'e.bin', 'up.bin', 'x'}
+    assert resolve_entry(root, '/x/y.bin')[0] == 'y.bin'
     a = root['a']
     assert isinstance(a, dict)
     assert a['c'] == {}
@@ -51,9 +52,9 @@ def test_archive_tree() -> None:
         assert stream.read() == b'a/b.bin'
 
 
-@pytest.mark.parametrize('members', (('a', 'a/b'), ('a/b', 'a'), ('a/', 'a')))
+@pytest.mark.parametrize('members', (('a', 'a/b'), ('a/b', 'a'), ('a/', 'a'), ('a', 'a')))
 def test_archive_conflicts(members: tuple[str, ...]) -> None:
-    '''A path that is both a file and a directory MUST be rejected.'''
+    '''Duplicate files and paths used as both files and directories MUST be rejected.'''
     with pytest.raises(ValueError, match='Conflicting archive paths'):
         container_tree(_archive(*members))
 
