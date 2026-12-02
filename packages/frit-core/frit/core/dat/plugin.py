@@ -38,7 +38,7 @@ from collections.abc import Callable
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Protocol, cast
 lazy import json
 lazy import os
 lazy import shutil
@@ -53,6 +53,7 @@ from frit.core.types.cache import KeyedLock
 from frit.core.types.exceptions import FRITException
 lazy from frit.core.filelock import FileLock
 lazy from frit.core.plugin import PluginKind, PluginState, active_plugin_manager
+lazy from frit.core.util import path_dependencies_unchanged
 
 from .collection import DatabaseCollection
 lazy from .collection import ScanError
@@ -63,6 +64,7 @@ if TYPE_CHECKING:
     from typing import Any, ClassVar, Final, Self
 
     from frit.core.plugin import PluginManager, PluginRef
+    from frit.core.util import PathDependency
 
     from .base import ROMDatabase
 
@@ -256,6 +258,15 @@ class _Manifest:
     source_key: str | None = None
     incomplete: bool = False
     errors: tuple[tuple[str, str], ...] = ()
+    dependencies: tuple[PathDependency, ...] | None = None
+    '''Files outside the sources that the databases were read from, or None if the manifest predates recording them.'''
+
+    def current(self: Self, sources: frozendict[str, tuple[int, int]], source_key: str | None, /) -> bool:
+        '''Whether the parsed data was made from sources in the state `sources`, with `source_key`, and other files as they are now.'''
+        return (
+            self.sources == sources and self.source_key == source_key and self.dependencies is not None
+            and path_dependencies_unchanged(self.dependencies)
+        )
 
 
 class _ParsedCollection(DatabaseCollection):
@@ -861,6 +872,14 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
                 raise TypeError('invalid incomplete flag')
 
             errors = tuple((str(error['path']), str(error['error'])) for error in data.get('errors', ()))
+            # Manifests written before dependencies were recorded may be out of date, so None makes them so.
+            dependencies = None if (recorded := data.get('dependencies')) is None else tuple(
+                (Path(path), None if state is None else (Path(state[0]), *(int(value) for value in state[1:])))
+                for path, state in recorded
+            )
+
+            if dependencies is not None and any(state is not None and len(state) != 6 for _, state in dependencies):
+                raise ValueError('invalid dependency fingerprint')
         except (KeyError, TypeError, ValueError, AttributeError) as exc:
             _LOGGER.warning(f'Ignoring invalid manifest of the {self.DB_INFO.db_id} database: {exc}')
             return None
@@ -868,7 +887,10 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
         if not (self.parsed_path / data['generation']).is_dir():
             return None
 
-        return _Manifest(generation=data['generation'], sources=sources, source_key=source_key, incomplete=incomplete, errors=errors)
+        return _Manifest(
+            generation=data['generation'], sources=sources, source_key=source_key, incomplete=incomplete, errors=errors,
+            dependencies=cast('tuple[PathDependency, ...] | None', dependencies),
+        )
 
     @property
     def populated(self: Self) -> bool:
@@ -903,7 +925,10 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
         '''Whether the source files differ from those the parsed data was made from.
 
            This is True if any source file was added, removed, or changed
-           since the parsed data was written, if the key returned by
+           since the parsed data was written, if any file outside the
+           sources that a database was read from, such as a file it
+           includes, changed or appeared, or if the parsed data was written
+           before such files were recorded, if the key returned by
            `_source_key()` changed, or if there is no parsed data but there
            are source files. Returns False when no sources are available,
            so existing parsed data can still be used.'''
@@ -913,7 +938,7 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
         if not sources:
             return False
 
-        return manifest is None or _source_state(sources) != manifest.sources or self._source_key(sources) != manifest.source_key
+        return manifest is None or not manifest.current(_source_state(sources), self._source_key(sources))
 
     def _source_key(self: Self, sources: Sequence[Path], /) -> str | None:
         '''Return a key describing the state of the sources that the size and modification time of their files do not reflect.
@@ -985,10 +1010,7 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
             source_key = self._source_key(sources)
             manifest = self.__manifest()
 
-            if (
-                not force and manifest is not None and not manifest.incomplete and manifest.sources == state
-                and manifest.source_key == source_key
-            ):
+            if not force and manifest is not None and not manifest.incomplete and manifest.current(state, source_key):
                 return PopulateResult(updated=False, databases=0)
 
             with self._parse_sources(sources) as paths:
@@ -1017,12 +1039,21 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
                         progress(0, len(databases))
 
                     written = 0
+                    roots = tuple(source.absolute() for source in sources)
+                    dependencies: dict[PathDependency, None] = {}
 
                     for number, database in enumerate(databases):
                         # Entries are loaded when the cache is written, so errors in them are only found here.
                         try:
                             write_cache(database, directory / f'{written:05d}', source={'name': database.name})
                             written += 1
+
+                            # Files under the sources are already tracked by their state.
+                            for dependency in getattr(database, 'dependencies', ()):
+                                absolute = dependency[0].absolute()
+
+                                if not any(absolute == root or absolute.is_relative_to(root) for root in roots):
+                                    dependencies[dependency] = None
                         except (FRITException, ValueError) as exc:
                             shutil.rmtree(directory / f'{written:05d}', ignore_errors=True)
                             path = getattr(database, 'path', Path(database.name))
@@ -1048,6 +1079,10 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
                             'source_key': source_key,
                             'incomplete': bool(errors),
                             'errors': [{'path': str(error.path), 'error': str(error.error)} for error in errors],
+                            'dependencies': sorted(
+                                ([str(path), None if state is None else [str(state[0]), *state[1:]]] for path, state in dependencies),
+                                key=json.dumps,
+                            ),
                         }, separators=(',', ':')).encode())
                         published = True
 

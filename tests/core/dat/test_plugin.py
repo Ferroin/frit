@@ -33,6 +33,7 @@ from frit.core.dat.plugin import (
 )
 from frit.core.filelock import FileLock
 from frit.core.plugin import PLUGIN_API_VERSION, FritPlugin, PluginException, PluginKind, PluginManager
+from frit.core.util import path_fingerprint
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -562,6 +563,48 @@ def test_populate_complete_manifest_without_flags(plugin: _TestDatabase) -> None
     manifest['incomplete'] = 'yes'
     (plugin.parsed_path / MANIFEST).write_text(json.dumps(manifest))
     assert not plugin.populated
+
+
+def _stale(plugin: DatabasePlugin[Any]) -> bool:
+    '''Return needs_update, through a call so that type checkers do not narrow it between assertions.'''
+    return plugin.needs_update
+
+
+def test_manifest_dependencies(plugin: _TestDatabase, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    '''Files outside the sources that databases were read from MUST be recorded, and manifests without them MUST be out of date.'''
+    outside = tmp_path / 'outside.txt'
+    outside.write_text('one')
+    inside_path = plugin.fetch_path / 'a.testdb'
+    real = dbplugin.write_cache
+
+    def write(database: Any, path: Path, **kwargs: Any) -> None:
+        real(database, path, **kwargs)
+        # The test format reads no other files, so the dependencies of a format that does are given here.
+        object.__setattr__(database, '_dependencies', ((outside, path_fingerprint(outside)), (inside_path, path_fingerprint(inside_path))))
+
+    monkeypatch.setattr(dbplugin, 'write_cache', write)
+    plugin.fetch()
+
+    from frit.core.dat.base import FileDatabase
+
+    monkeypatch.setattr(FileDatabase, 'dependencies', property(lambda self: getattr(self, '_dependencies', ())))
+    plugin.populate()
+    manifest = json.loads((plugin.parsed_path / MANIFEST).read_bytes())
+    assert [path for path, _ in manifest['dependencies']] == [str(outside)]
+    assert not _stale(plugin)
+
+    outside.write_text('changed')
+    os.utime(outside, ns=(1, 1))
+    assert _stale(plugin)
+    plugin.populate()
+    assert not _stale(plugin)
+
+    manifest = json.loads((plugin.parsed_path / MANIFEST).read_bytes())
+    del manifest['dependencies']
+    (plugin.parsed_path / MANIFEST).write_text(json.dumps(manifest))
+    assert plugin.populated
+    assert _stale(plugin)
+    assert plugin.populate().updated
 
 
 def test_populate_reports_errors(plugin: _TestDatabase, monkeypatch: pytest.MonkeyPatch) -> None:

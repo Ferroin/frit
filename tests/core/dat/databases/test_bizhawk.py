@@ -5,6 +5,7 @@
 
 import hashlib
 import json
+import os
 import sys
 
 from contextlib import contextmanager
@@ -294,3 +295,45 @@ def test_fetch_failure_keeps_previous_files(tmp_path: Path, monkeypatch: pytest.
     _serve(monkeypatch, new)
     plugin.fetch()
     assert {p.name: p.read_bytes() for p in plugin.fetch_path.iterdir()} == new
+
+
+def _nested_gamedb(directory: Path) -> None:
+    '''Write a game database whose entry file includes a file that includes another in a subdirectory, and a missing user file.'''
+    (directory / 'sub').mkdir(parents=True)
+    (directory / 'gamedb.txt').write_bytes(b'#include gamedb_a.txt\n#includeuser gamedb_user.txt\n')
+    (directory / 'gamedb_a.txt').write_bytes(b'#include sub/gamedb_b.txt\n')
+    (directory / 'sub' / 'gamedb_b.txt').write_bytes(_SYSTEM)
+
+
+def _names(plugin: BizHawkDatabasePlugin) -> list[str]:
+    return sorted(entry.name for database in plugin.collection or () for entry in database)
+
+
+def _stale(plugin: BizHawkDatabasePlugin) -> bool:
+    '''Return needs_update, through a call so that type checkers do not narrow it between assertions.'''
+    return plugin.needs_update
+
+
+@pytest.mark.parametrize('form', ('file', 'directory'))
+def test_included_file_changes(tmp_path: Path, form: str) -> None:
+    '''Changes to included files, including creating a missing optional one, MUST make the parsed data out of date.'''
+    install = tmp_path / 'install'
+    _nested_gamedb(install)
+    plugin = _plugin(tmp_path, discover_paths=(install / 'gamedb.txt' if form == 'file' else install,))
+    plugin.populate()
+    assert _names(plugin) == ['Example Game']
+    assert not _stale(plugin)
+
+    nested = install / 'sub' / 'gamedb_b.txt'
+    nested.write_bytes(_SYSTEM.replace(b'Example', b'Changed'))
+    os.utime(nested, ns=(1, 1))
+    assert _stale(plugin)
+    assert plugin.populate().updated
+    assert _names(plugin) == ['Changed Game']
+    assert not _stale(plugin)
+
+    (install / 'gamedb_user.txt').write_bytes(b'FEDCBA9876543210FEDCBA9876543210\t\tUser Game\tNES\n')
+    assert _stale(plugin)
+    plugin.populate()
+    assert _names(plugin) == ['Changed Game', 'User Game']
+    assert not plugin.populate().updated
