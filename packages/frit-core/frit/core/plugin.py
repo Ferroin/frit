@@ -99,6 +99,12 @@ class FritPlugin[ConfigT = None](ABC):
 
        `class MyPlugin(FritPlugin, name='My Custom Plugin', requires=(PluginRef(module='other.plugins', plugin_id='other'),)):`
 
+       Base classes for kinds of plugins MAY add metadata of their own by subclassing `_PluginMeta`, as format classes do with
+       their metadata classes. They pass the subclass as the `meta` class parameter, together with the values of its additional
+       fields as further keyword arguments, which are given to it when it is constructed for `META`. Like the other class
+       parameters, these are only used for classes that define a name, and are ignored for other classes, so that base
+       classes MAY always pass them on.
+
        Required plugins are always loaded before the plugin, whatever functionality they provide, and a plugin is unloaded whenever any
        plugin it requires is unloaded. See `PluginManager` for how dependencies are resolved.
 
@@ -145,6 +151,8 @@ class FritPlugin[ConfigT = None](ABC):
         config: type[object] | None = None,
         requires: Sequence[PluginRef] = (),
         config_requirements: Mapping[str, str] = frozendict(),
+        meta: type[_PluginMeta] = _PluginMeta,
+        **kwargs: Any,
     ) -> None:
         if name is None:
             if config is not None:
@@ -188,11 +196,12 @@ class FritPlugin[ConfigT = None](ABC):
         if len(set(requires)) != len(requires):
             raise PluginException('FRIT plugin dependencies must not be listed more than once.')
 
-        cls.META = _PluginMeta(
+        cls.META = meta(
             name=name,
             config=config,
             requires=tuple(requires),
             config_requirements=frozendict(config_requirements),
+            **kwargs,
         )
 
     def __init__(self: Self, config: ConfigT) -> None:
@@ -407,11 +416,12 @@ class FormatPlugin[ConfigT = FormatPluginConfig | None](FritPlugin[ConfigT]):
         kind: PluginKind | None = None,
         registry: Callable[[], FormatRegistry] | None = None,
         modules: Sequence[str] = (),
+        **kwargs: Any,
     ) -> None:
         if name is not None and config is None:
             config = FormatPluginConfig
 
-        super().__init_subclass__(name=name, config=config, requires=requires, config_requirements=config_requirements)
+        super().__init_subclass__(name=name, config=config, requires=requires, config_requirements=config_requirements, **kwargs)
 
         if kind is None and registry is None and not modules:
             if name is not None and not hasattr(cls, 'KIND'):

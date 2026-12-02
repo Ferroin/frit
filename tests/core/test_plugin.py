@@ -32,6 +32,7 @@ lazy from frit.core.plugin import (
     PluginManager,
     PluginModuleInfo,
     PluginState,
+    _PluginMeta,
     format_plugin,
 )
 
@@ -2174,3 +2175,30 @@ def test_builtin_plugin_option_docs() -> None:
         for info in fields(config):
             assert info.doc, f'{config.__name__}.{info.name}'
             assert '`None`' not in info.doc, f'{config.__name__}.{info.name}'
+
+
+def test_custom_meta() -> None:
+    '''A base class MUST be able to choose the metadata class of its plugins, and pass on values for its fields.'''
+    @dataclass(kw_only=True, frozen=True, slots=True)
+    class _Meta(_PluginMeta):
+        extra: int = 0
+
+    class _Base(FritPlugin):
+        __slots__ = ()
+
+        def __init_subclass__(cls: type[Self], /, *, extra: int = 0, **kwargs: Any) -> None:
+            super().__init_subclass__(meta=_Meta, extra=extra, **kwargs)
+
+    class _Plain(FritPlugin, name='Plain'):
+        __slots__ = ()
+
+    class _Extended(_Base, name='Extended', extra=3):
+        __slots__ = ()
+
+    class _Default(_Base, name='Default'):
+        __slots__ = ()
+
+    assert type(_Plain.META) is _PluginMeta
+    assert _Extended.META == _Meta(name='Extended', config=None, extra=3)
+    assert cast('_Meta', _Default.META).extra == 0
+    assert not hasattr(_Base, 'META')
