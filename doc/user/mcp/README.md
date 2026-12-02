@@ -121,7 +121,6 @@ In the table, `file_path` can replace the pair `data` and `filename` when local 
 | `dat_info` | `data`, `filename` | DAT metadata. |
 | `dat_match` | `data`, `filename` | Match results (`matched`, `matches`, `errors`) against a submitted DAT (`dat_path` or `dat_data` and `dat_filename`), managed databases (`db_ids`), or configured `dats` path. DATs from the configured path use the [DAT cache](../cli/README.md#dat-cache). When several entries match the ROM, the order of `matches` is not guaranteed. |
 | `plugins` | None | Plugin modules, versions, enabled status, and configuration requirements. |
-| `config_check` | Optional configuration submission | Validation status, errors, and warnings. Unreadable or invalid submissions include the filename and diagnostic. |
 | `config_dump` | Optional `format` (`json`, `toml`, or `yaml`) | Effective configuration text with plugin option values omitted. |
 | `config_setup` | None | Save configuration changes entered through MCP form elicitation. |
 | `cache_stat` | None | Entries, size in bytes, and path of each cache. |

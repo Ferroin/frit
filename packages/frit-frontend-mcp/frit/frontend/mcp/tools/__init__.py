@@ -62,7 +62,6 @@ _TOOL_ORDER: Final = (
     'rom_fs_cp',
     'cache_stat',
     'plugins',
-    'config_check',
     'config_dump',
     'cache_prune',
     'patch_check',

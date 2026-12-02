@@ -62,7 +62,7 @@ _LOCAL_TOOLS: Final = frozenset({
 })
 
 _ALL_TOOL_NAMES: Final = _CORE_TOOL_NAMES | _DAT_TOOL_NAMES | _LOCAL_TOOLS | frozenset({
-    'cache_stat', 'config_check', 'config_dump', 'container_cat', 'container_convert', 'container_create',
+    'cache_stat', 'config_dump', 'container_cat', 'container_convert', 'container_create',
     'container_ls', 'container_stat', 'dat_cache', 'db_export', 'db_status', 'patch_apply', 'patch_check',
     'patch_convert', 'patch_create', 'plugins', 'rom_convert',
 })
