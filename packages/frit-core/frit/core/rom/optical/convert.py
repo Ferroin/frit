@@ -7,6 +7,9 @@ import io
 
 from contextlib import ExitStack, contextmanager
 from typing import TYPE_CHECKING, Self
+lazy import errno
+lazy import os
+
 lazy from functools import partial
 
 from .base import OpticalMedia, OpticalROM
@@ -25,7 +28,7 @@ lazy from ...formats._platform import Platform
 lazy from ...formats.nintendo._rvz_plugin import get_rvz_options
 lazy from ...formats.nintendo._wii_plugin import wii_keys
 lazy from ...types.format import InvalidFormat
-lazy from ...util import copy_file_data
+lazy from ...util import copy_file_data, new_output
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -38,14 +41,19 @@ if TYPE_CHECKING:
 
 @contextmanager
 def open_output(path: Path) -> Iterator[BinaryIO]:
-    '''Open a new output file exclusively, removing it if writing fails.'''
-    stream = path.open('xb')
-    try:
-        with stream:
-            yield stream
-    except BaseException:
-        path.unlink()
-        raise
+    '''Write a new output file, which only appears at `path` once it is complete.
+
+       This is frit.core.util.new_output(), so the stream MAY be read from
+       and repositioned, an existing file is never replaced, and nothing is
+       left at `path` if writing fails.'''
+    with new_output(path) as stream:
+        yield stream
+
+
+def _check_new(path: Path, /) -> None:
+    '''Raise FileExistsError if `path` exists, before any of the files of a multi-file output are written.'''
+    if os.path.lexists(path):
+        raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), str(path))
 
 
 def _msf(frames: int) -> str:
@@ -263,10 +271,11 @@ def _convert(rom: ROM, target: Path, *, destination: str, plugin_id: str = '') -
         with open_output(target) as output:
             _write_iso(tracks[0], output, raw=destination == 'raw')
             if destination in ('iso9660', 'udf'):
+                # The output is only published once checked, so the check reads it back through the stream.
                 output.flush()
+                output.seek(0)
                 try:
-                    with target.open('rb') as check:
-                        (ISO9660Image if destination == 'iso9660' else UDFImage)(check)
+                    (ISO9660Image if destination == 'iso9660' else UDFImage)(output)
                 except (NotImplementedError, ValueError) as exc:
                     raise InvalidFormat(f'Disc does not contain a {destination} filesystem') from exc
         return
@@ -281,24 +290,26 @@ def _convert(rom: ROM, target: Path, *, destination: str, plugin_id: str = '') -
 def _write_gdi(tracks: tuple[CUETrack, ...], lbas: tuple[int, ...], target: Path) -> None:
     lines = [str(len(tracks))]
     end = 0
+    _check_new(target)
     with ExitStack() as cleanup:
+        for number, (track, lba) in enumerate(zip(tracks, lbas, strict=True), 1):
+            if track.number != number or number > 99 or lba < end or not track.size or track.size % track.sector_size:
+                raise InvalidFormat('Track layout cannot be represented in a GDI sheet')
+            if track.track_type not in (CUETrackType.MODE1_2048, CUETrackType.MODE1_2352, CUETrackType.AUDIO):
+                raise InvalidFormat(f'Cannot store {track.track_type} track in a GDI image')
+            audio = track.track_type is CUETrackType.AUDIO
+            suffix = 'raw' if audio else 'bin'
+            binary = target.with_name(f'{target.stem} (Track {number:02}).{suffix}')
+            if '"' in binary.name or binary.name.splitlines() != [binary.name]:
+                raise InvalidFormat('Output filename cannot be quoted in a GDI sheet')
+            offset = track.stored_pregap * track.sector_size
+            lines.append(f'{number} {lba} {0 if audio else 4} {track.sector_size} "{binary.name}" {offset}')
+            with open_output(binary) as output:
+                copy_file_data(track_stream(track), output)
+            cleanup.callback(binary.unlink)
+            end = lba + track.size // track.sector_size
+        # The sheet is published last, so that it only appears once every track file is in place.
         with open_output(target) as sheet:
-            for number, (track, lba) in enumerate(zip(tracks, lbas, strict=True), 1):
-                if track.number != number or number > 99 or lba < end or not track.size or track.size % track.sector_size:
-                    raise InvalidFormat('Track layout cannot be represented in a GDI sheet')
-                if track.track_type not in (CUETrackType.MODE1_2048, CUETrackType.MODE1_2352, CUETrackType.AUDIO):
-                    raise InvalidFormat(f'Cannot store {track.track_type} track in a GDI image')
-                audio = track.track_type is CUETrackType.AUDIO
-                suffix = 'raw' if audio else 'bin'
-                binary = target.with_name(f'{target.stem} (Track {number:02}).{suffix}')
-                if '"' in binary.name or binary.name.splitlines() != [binary.name]:
-                    raise InvalidFormat('Output filename cannot be quoted in a GDI sheet')
-                offset = track.stored_pregap * track.sector_size
-                lines.append(f'{number} {lba} {0 if audio else 4} {track.sector_size} "{binary.name}" {offset}')
-                with open_output(binary) as output:
-                    copy_file_data(track_stream(track), output)
-                cleanup.callback(binary.unlink)
-                end = lba + track.size // track.sector_size
             sheet.write(('\n'.join(lines) + '\n').encode())
         cleanup.pop_all()
 
@@ -317,49 +328,51 @@ def _write_cue(
     flag_bits = (('DCP', CONTROL_DCP), ('4CH', CONTROL_4CH), ('PRE', CONTROL_PRE))
     end = 0
     sessions = dict(zip(session_starts, range(1, len(session_starts) + 1))) if not gd_rom and len(session_starts) > 1 else {}
+    _check_new(target)
     with ExitStack() as cleanup:
+        for track, lba in zip(tracks, lbas, strict=True):
+            suffix = '' if len(tracks) == 1 else f' (Track {track.number:02})'
+            binary = target.with_name(f'{target.stem}{suffix}.bin')
+            if '"' in binary.name or binary.name.splitlines() != [binary.name]:
+                raise InvalidFormat('Output filename cannot be quoted in a CUE sheet')
+            stored = track.stored_pregap
+            gap = lba - end - stored
+            if gd_rom and lba >= HIGH_DENSITY_LBA and (not lines or end <= HIGH_DENSITY_LBA):
+                lines.append('REM HIGH-DENSITY AREA')
+                gap = lba - HIGH_DENSITY_LBA - stored
+            if gap < 0 or track.size % track.sector_size:
+                raise InvalidFormat('Track layout cannot be represented in a CUE sheet')
+            if track.number in sessions:
+                lines.append(f'REM SESSION {sessions[track.number]:02}')
+            packed = track.packed_data if cd_graphics and track.track_type is CUETrackType.AUDIO else None
+            kind = CUETrackType.CDG if packed is not None else track.track_type
+            lines.extend((f'FILE "{binary.name}" BINARY', f'  TRACK {track.number:02} {kind}'))
+            control = track.control
+            if packed is None and track.subchannel is not None:
+                recorded = recorded_control(track)
+                control = track.control if recorded is None else recorded
+                replacements.update(q_differences(track, lba, control=control))
+            if flags := [name for name, bit in flag_bits if control & bit]:
+                lines.append(f'    FLAGS {" ".join(flags)}')
+            if gap:
+                lines.append(f'    PREGAP {_msf(gap)}')
+            if stored:
+                lines.append('    INDEX 00 00:00:00')
+            lines.append(f'    INDEX 01 {_msf(stored)}')
+            lines.extend(f'    INDEX {index:02} {_msf(stored + offset)}' for index, offset in enumerate(track.indexes, 2))
+            with open_output(binary) as output:
+                copy_file_data(track_stream(track) if packed is None else packed, output)
+            cleanup.callback(binary.unlink)
+            if track.postgap:
+                lines.append(f'    POSTGAP {_msf(track.postgap)}')
+            end = lba + track.size // track.sector_size + track.postgap
+        if replacements:
+            sbi = target.with_name(f'{target.stem}.sbi')
+            with open_output(sbi) as output:
+                output.write(sbi_data(replacements))
+            cleanup.callback(sbi.unlink)
+        # The sheet is published last, so that it only appears once every other file is in place.
         with open_output(target) as sheet:
-            for track, lba in zip(tracks, lbas, strict=True):
-                suffix = '' if len(tracks) == 1 else f' (Track {track.number:02})'
-                binary = target.with_name(f'{target.stem}{suffix}.bin')
-                if '"' in binary.name or binary.name.splitlines() != [binary.name]:
-                    raise InvalidFormat('Output filename cannot be quoted in a CUE sheet')
-                stored = track.stored_pregap
-                gap = lba - end - stored
-                if gd_rom and lba >= HIGH_DENSITY_LBA and (not lines or end <= HIGH_DENSITY_LBA):
-                    lines.append('REM HIGH-DENSITY AREA')
-                    gap = lba - HIGH_DENSITY_LBA - stored
-                if gap < 0 or track.size % track.sector_size:
-                    raise InvalidFormat('Track layout cannot be represented in a CUE sheet')
-                if track.number in sessions:
-                    lines.append(f'REM SESSION {sessions[track.number]:02}')
-                packed = track.packed_data if cd_graphics and track.track_type is CUETrackType.AUDIO else None
-                kind = CUETrackType.CDG if packed is not None else track.track_type
-                lines.extend((f'FILE "{binary.name}" BINARY', f'  TRACK {track.number:02} {kind}'))
-                control = track.control
-                if packed is None and track.subchannel is not None:
-                    recorded = recorded_control(track)
-                    control = track.control if recorded is None else recorded
-                    replacements.update(q_differences(track, lba, control=control))
-                if flags := [name for name, bit in flag_bits if control & bit]:
-                    lines.append(f'    FLAGS {" ".join(flags)}')
-                if gap:
-                    lines.append(f'    PREGAP {_msf(gap)}')
-                if stored:
-                    lines.append('    INDEX 00 00:00:00')
-                lines.append(f'    INDEX 01 {_msf(stored)}')
-                lines.extend(f'    INDEX {index:02} {_msf(stored + offset)}' for index, offset in enumerate(track.indexes, 2))
-                with open_output(binary) as output:
-                    copy_file_data(track_stream(track) if packed is None else packed, output)
-                cleanup.callback(binary.unlink)
-                if track.postgap:
-                    lines.append(f'    POSTGAP {_msf(track.postgap)}')
-                end = lba + track.size // track.sector_size + track.postgap
-            if replacements:
-                sbi = target.with_name(f'{target.stem}.sbi')
-                with open_output(sbi) as output:
-                    output.write(sbi_data(replacements))
-                cleanup.callback(sbi.unlink)
             sheet.write(('\n'.join(lines) + '\n').encode())
         cleanup.pop_all()
 

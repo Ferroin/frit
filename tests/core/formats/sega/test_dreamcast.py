@@ -83,7 +83,7 @@ lazy from tests.upstream_ids import check_libretro_id, libretro_crc
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
     from pathlib import Path
-    from typing import Final
+    from typing import Any, Final
 
     from tests.core.formats.sega.conftest import DiscWriter, GDWriter
 
@@ -799,3 +799,33 @@ def test_mil_cd_hash(write_disc: DiscWriter, split: bool, monkeypatch: pytest.Mo
         cue = write_disc([('MODE1/2352', first_track)])
 
     assert MILCDCUE(cue).hashes['retroachievements_hash'] == _ra_hash()
+
+
+def test_gdi_sheet_published_last(write_gd_cue: GDWriter, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The GDI sheet MUST only appear after its track files, and a failed track write MUST leave no files.'''
+    from frit.core.rom.optical import convert as convert_module
+
+    rom = DreamcastCUE(write_gd_cue(dreamcast_tracks()))
+    out = tmp_path / 'out'
+    out.mkdir()
+    sheet = out / 'export.gdi'
+    real = convert_module.copy_file_data
+    seen: list[bool] = []
+
+    def copy(*args: Any, **kwargs: Any) -> Any:
+        seen.append(sheet.exists())
+        if fail and len(seen) == 2:
+            raise OSError('write failed')
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(convert_module, 'copy_file_data', copy)
+    fail = True
+    with pytest.raises(OSError, match='write failed'):
+        DreamcastGDI.convert(rom, sheet)
+    assert not list(out.iterdir())
+
+    fail = False
+    seen.clear()
+    DreamcastGDI.convert(rom, sheet)
+    assert seen and not any(seen)
+    assert sheet.exists()

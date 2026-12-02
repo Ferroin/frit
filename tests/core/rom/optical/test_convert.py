@@ -16,6 +16,7 @@ lazy from tests.disc_descriptors import DescriptorTrack, write_ccd, write_mds
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
+    from typing import Any
 
 
 @pytest.mark.parametrize('mode', ('MODE1/2048', 'MODE1/2352', 'MODE2/2048', 'MODE2/2336', 'MODE2/2352'))
@@ -84,3 +85,77 @@ def test_platform_chd(get_test_data: Callable[[str], Path], tmp_path: Path) -> N
     with pytest.raises(InvalidFormat, match='filename'):
         SaturnCUE.convert(source, tmp_path / 'bad"name.cue')
     assert GenericCUE.convert(source, sheet) is NotImplemented
+
+
+def _track_writes(monkeypatch: pytest.MonkeyPatch, sheet: Path, fail: int | None = None) -> list[bool]:
+    '''Record whether `sheet` exists as each track file is written, failing the write numbered `fail`.'''
+    from frit.core.rom.optical import convert as convert_module
+
+    seen: list[bool] = []
+    real = convert_module.copy_file_data
+
+    def copy(*args: Any, **kwargs: Any) -> Any:
+        seen.append(sheet.exists())
+        if len(seen) == fail:
+            raise OSError('write failed')
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(convert_module, 'copy_file_data', copy)
+    return seen
+
+
+def _mixed_image(tmp_path: Path) -> GenericCCD:
+    tracks = (
+        DescriptorTrack(number=1, mode='MODE1', data=bytes([0x11]) * 2352, lba=0),
+        DescriptorTrack(number=2, mode='AUDIO', data=bytes([0x22]) * 2352, lba=6, pregap=5),
+    )
+    return GenericCCD(write_ccd(tmp_path / 'source', tracks))
+
+
+def test_cue_sheet_published_last(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The CUE sheet MUST only appear after its track files, and a failed write MUST leave no files.'''
+    (tmp_path / 'source').mkdir()
+    image = _mixed_image(tmp_path)
+    out = tmp_path / 'out'
+    out.mkdir()
+    sheet = out / 'result.cue'
+    with pytest.MonkeyPatch.context() as context:
+        _track_writes(context, sheet, fail=2)
+        with pytest.raises(OSError, match='write failed'):
+            GenericCUE.convert(image, sheet)
+    assert not list(out.iterdir())
+
+    seen = _track_writes(monkeypatch, sheet)
+    GenericCUE.convert(image, sheet)
+    assert seen == [False, False]
+    assert sorted(path.name for path in out.iterdir()) == ['result (Track 01).bin', 'result (Track 02).bin', 'result.cue']
+
+    for path in out.iterdir():
+        path.unlink()
+    sheet.write_bytes(b'existing')
+    with pytest.raises(FileExistsError):
+        GenericCUE.convert(image, sheet)
+    assert list(out.iterdir()) == [sheet]
+
+
+def test_iso_unpublished_until_checked(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''ISO outputs MUST be checked before they appear, and a failed check MUST leave nothing.'''
+    from frit.core.rom.optical import convert as convert_module
+
+    iso = build_iso9660({'DATA.TXT': b'staged'})
+    rom = GenericCUE(write_cue(tmp_path, [('MODE1/2048', iso)]))
+    output = tmp_path / 'result.iso'
+    real = convert_module.ISO9660Image
+    seen: list[bool] = []
+
+    def check(stream: Any) -> Any:
+        seen.append(output.exists())
+        return real(stream)
+
+    monkeypatch.setattr(convert_module, 'ISO9660Image', check)
+    GenericISO9660.convert(rom, output)
+    assert seen == [False]
+    assert output.read_bytes() == iso
+    with pytest.raises(InvalidFormat, match='udf'):
+        GenericUDF.convert(rom, tmp_path / 'bad.iso')
+    assert sorted(path.name for path in tmp_path.iterdir() if path.name.startswith(('.frit-', 'bad'))) == []
