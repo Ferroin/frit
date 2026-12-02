@@ -423,11 +423,15 @@ def test_edit_save_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
     assert 'disk full' in result.output
 
 
-def test_edit_unsupported_file(tmp_path: Path) -> None:
+def test_edit_unsupported_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''Files in unsupported formats MUST be reported as errors.'''
-    result = _run(tmp_path / 'config.ini')
+    path = tmp_path / 'config.ini'
+    message = "unsupported configuration file extension '.ini'"
+    # Leave room for the path prefix and the Rich panel borders and padding.
+    monkeypatch.setenv('COLUMNS', str(len(f'{path}: {message}') + 20))
+    result = _run(path)
     assert result.exit_code == 1
-    assert "unsupported configuration file extension '.ini'" in result.output
+    assert message in result.output
 
 
 def test_default_path(tmp_path: Path, config_home: Path) -> None:
