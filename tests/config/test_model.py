@@ -312,6 +312,14 @@ def test_cli_autopatch(value: bool) -> None:
     assert Config.model_validate(data) == config
 
 
+@pytest.mark.parametrize(('value', 'expected'), (('8GiB', 8 << 30), (-1, None), (None, None), (0, 0)))
+def test_max_expanded_size(value: object, expected: int | None) -> None:
+    '''Expanded size limits accept size strings, byte counts, and the disable values.'''
+    assert Config(version=0).limits.max_expanded_size == 16 << 30
+    config = Config.model_validate({'version': 0, 'limits': {'max-expanded-size': value}})
+    assert config.limits.max_expanded_size == expected
+
+
 def test_limits_patch_defaults() -> None:
     '''The `limits.patch` section MUST default to `PatchLimits()` values and convert to `DEFAULT_LIMITS`.'''
     from frit.core.file.patch import DEFAULT_LIMITS

@@ -30,6 +30,7 @@ from ...rom.header.core import BaseHeader, FixedHeader
 from ...rom.header.data import HeaderDataMeta, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...types.format import PRIORITY_DIRECTORY
+lazy from ...file.expansion import open_zip_entry
 lazy from ...types.format import FormatMatch
 
 if TYPE_CHECKING:
@@ -104,7 +105,8 @@ def _read_package(file: ROBinary) -> _Package:
             if member.file_size > _MAX_INFO_SIZE:
                 return _Package()
 
-            info = json.loads(archive.read(member))
+            with open_zip_entry(archive, member) as stream:
+                info = json.load(stream)
             members = frozenset(archive.namelist())
     except (*_ARCHIVE_ERRORS, KeyError, RecursionError):
         return _Package()

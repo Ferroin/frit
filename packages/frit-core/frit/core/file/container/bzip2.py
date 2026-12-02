@@ -8,6 +8,7 @@ lazy import bz2
 
 from ..node import WritableCompressedFile, get_node
 from ...types.format import PRIORITY_DIRECTORY
+lazy from ..expansion import LimitedExpansionReader
 lazy from ...util import copy_file_data, new_output
 
 if TYPE_CHECKING:
@@ -41,7 +42,12 @@ class Bzip2(
 
            Opening for writing creates a new file, raising FileExistsError
            if the path already exists.'''
-        return cast('ROBinaryFile | WRBinaryFile', bz2.open(self.path, 'xb' if mode == 'w' else 'rb'))
+        if mode == 'w':
+            return cast('WRBinaryFile', bz2.open(self.path, 'xb'))
+        return self.open_sequential()
+
+    def open_sequential(self: Self) -> ROBinaryFile:
+        return LimitedExpansionReader(cast('ROBinaryFile', bz2.open(self.path, 'rb')))
 
     @classmethod
     def _structure_match(cls: type[Bzip2], path: Path) -> bool:

@@ -16,6 +16,7 @@ from ...rom.header.core import FixedHeader
 from ...rom.header.data import HeaderDataMeta
 from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...types.format import PRIORITY_DIRECTORY
+lazy from ...file.expansion import LimitedExpansionReader, check_expanded_size, get_max_expanded_size
 lazy from ...util import file_size, stream_lock
 
 if TYPE_CHECKING:
@@ -23,7 +24,7 @@ if TYPE_CHECKING:
 
     from ...rom.header.core import BaseHeader
     from ...rom.header.data import ValidationStatus
-    from ...types.file import ROBinary
+    from ...types.file import ROBinary, ROBinaryFile
 
 _BLOCK: Final = 512
 _LIMIT: Final = 64 * 1024 * 1024
@@ -110,7 +111,7 @@ def _members(header: BaseHeader, file: ROBinary) -> list[str] | None:
 
         try:
             with bz2.BZ2File(cast('BinaryIO', file)) as compressed:
-                return _tar_directory(cast('ROBinary', compressed), _LIMIT, compressed=True)
+                return _tar_directory(LimitedExpansionReader(cast('ROBinaryFile', compressed)), _LIMIT, compressed=True)
         except (OSError, EOFError):
             return None
 
@@ -157,14 +158,17 @@ class MGW(
             entry = _tar_entry(prefix + file.read(_BLOCK - len(prefix)))
             return entry is not None and _next_header(0, entry[1]) <= size - 2 * _BLOCK
 
+        limit = get_max_expanded_size()
+        probe_size = _PROBE_OUTPUT if limit is None else min(_PROBE_OUTPUT, limit + 1)
         decoder = bz2.BZ2Decompressor()
         remaining = _PROBE_INPUT - len(prefix)
         data = bytearray()
         chunk = prefix
         try:
             while chunk:
-                data.extend(decoder.decompress(chunk, max_length=_PROBE_OUTPUT - len(data)))
-                if decoder.eof or len(data) == _PROBE_OUTPUT:
+                data.extend(decoder.decompress(chunk, max_length=probe_size - len(data)))
+                check_expanded_size(len(data))
+                if decoder.eof or len(data) == probe_size:
                     break
                 chunk = file.read(min(8192, remaining))
                 remaining -= len(chunk)

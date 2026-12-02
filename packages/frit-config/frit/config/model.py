@@ -21,6 +21,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictFloat, Stri
 lazy import platformdirs
 
 from frit.core.file import DEFAULT_CHANGE_CHECK_INTERVAL
+from frit.core.file.expansion import DEFAULT_MAX_EXPANDED_SIZE
 from frit.core.file.patch import DEFAULT_LIMITS, PatchLimits
 from frit.core.file.tempfile import DEFAULT_COMPRESSION_LEVEL, DEFAULT_MAX_MEMORY_SIZE
 from frit.core.rom.hash import DEFAULT_HASHES, HASH_SELECTORS, OPTIONAL_HASHES, normalize_hash_names
@@ -308,6 +309,18 @@ class ConcurrencyConfig(_Model):
 
 class LimitsConfig(_Model):
     '''Resource limits configuration.'''
+
+    max_expanded_size: StrictInt | None = Field(
+        default=DEFAULT_MAX_EXPANDED_SIZE, alias='max-expanded-size', ge=0, description=(
+            f'Maximum decoded size of a compressed stream, archive member, or ROM payload. {_SIZE_DESCRIPTION}. '
+            'Defaults to 16 GiB. Use `-1` or `null` to disable the limit.'
+        ),
+    )
+
+    @field_validator('max_expanded_size', mode='before')
+    @classmethod
+    def _check_max_expanded_size(cls: type[LimitsConfig], value: object) -> int | None:
+        return _parse_size_limit(value)
 
     patch: PatchLimitsConfig = Field(default=PatchLimitsConfig(), description='Limits on the resources used to handle patches.')
 

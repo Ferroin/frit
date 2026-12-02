@@ -192,6 +192,24 @@ def test_structure_match(tmp_path: Path, fallback_seven_zip: ModuleType) -> None
     assert not fallback_seven_zip.SevenZip._structure_match(tmp_path / 'missing.7z')
 
 
+@pytest.mark.parametrize('native', (False, pytest.param(True, marks=requires_native('7z'))))
+def test_solid_expansion_limit(tmp_path: Path, fallback_seven_zip: ModuleType, native: bool) -> None:
+    '''Reading a small solid member still checks any larger member the decoder must traverse.'''
+    from frit.core.file.expansion import ExpansionLimitError, get_max_expanded_size, set_max_expanded_size
+
+    path = make_archive(tmp_path)
+    archive = (seven_zip if native else fallback_seven_zip).SevenZip(path)
+    previous = get_max_expanded_size()
+    try:
+        set_max_expanded_size(4)
+        with archive.open_member('a.txt') as member:
+            assert member.read() == b'AAAA'
+        with pytest.raises(ExpansionLimitError):
+            archive.open_member('sub/c.dat')
+    finally:
+        set_max_expanded_size(previous)
+
+
 def test_detection_without_py7zr(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''Checking a 7-Zip signature MUST defer loading py7zr even when the native backend is absent.'''
     import sys

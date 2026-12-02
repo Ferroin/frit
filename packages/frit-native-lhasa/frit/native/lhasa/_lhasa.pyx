@@ -121,12 +121,15 @@ cdef class _Reader:
         self.check()
         return entry
 
-    cdef void extract(self, LHAFileHeader *entry, object target, object limit) except *:
+    cdef void extract(self, LHAFileHeader *entry, object target, object limit, object check_size) except *:
         cdef LHADecoder *decoder
         cdef LHADecoder *payload
         cdef uint8_t buffer[65536]
         cdef size_t count
+        cdef uint64_t total = 0
 
+        if check_size is not None:
+            check_size(entry.length)
         if strcmp(entry.compress_method, '-lhd-') == 0:
             return
 
@@ -150,6 +153,9 @@ cdef class _Reader:
                 self.check()
                 if count == 0:
                     break
+                if check_size is not None:
+                    total += count
+                    check_size(total)
                 if limit is not None:
                     count = builtins.min(count, limit)
                     limit -= count
@@ -233,7 +239,7 @@ def members(path, /):
     return builtins.tuple(names)
 
 
-def extract(path, index, target, /):
+def extract(path, index, target, /, *, check_size=None):
     '''Write the indexed member to a binary stream and verify its checksum.'''
     cdef _Reader reader
     cdef LHAFileHeader *entry
@@ -244,14 +250,14 @@ def extract(path, index, target, /):
         entry = reader.next_header()
         while entry != NULL:
             if remaining == 0:
-                reader.extract(entry, target, None)
+                reader.extract(entry, target, None, check_size)
                 return
             remaining -= 1
             entry = reader.next_header()
         raise IndexError(index)
 
 
-def read_prefixes(path, indices, size, /):
+def read_prefixes(path, indices, size, /, *, check_size=None):
     '''Read selected member prefixes and verify the complete members in one pass.'''
     cdef _Reader reader
     cdef LHAFileHeader *entry = NULL
@@ -271,6 +277,6 @@ def read_prefixes(path, indices, size, /):
                     raise IndexError(index)
                 ordinal += 1
             with io.BytesIO() as output:
-                reader.extract(entry, output, size)
+                reader.extract(entry, output, size, check_size)
                 result[index] = output.getvalue()
     return result

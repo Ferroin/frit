@@ -16,6 +16,7 @@ from ...rom.header.core import FixedHeader
 from ...rom.header.data import HeaderDataMeta
 from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...types.format import PRIORITY_DIRECTORY
+lazy from ...file.expansion import open_zip_entry
 lazy from ...rom.header.exceptions import BadHeader
 lazy from ...util import stream_lock
 
@@ -107,7 +108,7 @@ class JARHeader(
     def _init_header(self: Self, file: ROBinary) -> None:
         super()._init_header(file)
         try:
-            with open_rom_zip(file) as archive, archive.open(_MANIFEST) as manifest:
+            with open_rom_zip(file) as archive, open_zip_entry(archive, archive.getinfo(_MANIFEST)) as manifest:
                 data = manifest.read(_TEXT_LIMIT + 1)
                 members = frozenset(archive.namelist())
         except (*ZIP_ERRORS, KeyError) as error:

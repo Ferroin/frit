@@ -10,6 +10,7 @@ lazy from logging.handlers import QueueHandler
 
 lazy from frit.config import load_plugin_modules
 lazy from frit.core.file import set_change_check_interval
+lazy from frit.core.file.expansion import set_max_expanded_size
 lazy from frit.core.file.tempfile import set_compression_level, set_max_memory_size
 lazy from frit.core.rom.hash import set_verify_recorded_hashes
 lazy from frit.core.threads import set_max_threads
@@ -31,6 +32,7 @@ __all__: Final = (
 def apply_core_settings(config: Config) -> None:
     '''Apply the options of `config` that configure `frit.core` for the whole process.'''
     set_max_threads(config.concurrency.reader_threads)
+    set_max_expanded_size(config.limits.max_expanded_size)
     set_change_check_interval(config.cache.file_check_seconds)
     set_verify_recorded_hashes(config.verify_container_hashes)
     set_compression_level(config.temp_files.compression_level)

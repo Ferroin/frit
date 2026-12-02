@@ -44,6 +44,7 @@ lazy from ._bitstream import BitReader, BitWriter, HuffmanDecoder, HuffmanEncode
 lazy from ._native import NativeHunks, NativeMap, decode_map_v5
 lazy from .codec import LEGACY_CODECS, get_codec
 lazy from ...hash import ContainerHash
+lazy from ....file.expansion import check_expanded_size
 lazy from ....threads import reserve_threads
 lazy from ....util import preserve_stream_position, read_exact
 
@@ -321,6 +322,7 @@ class CHDHeaderV5(CHDHeader):
         file.seek(self.map_offset)
         if not self.codecs:
             return read_exact(file, self.hunk_count * 4)
+        check_expanded_size(self.hunk_count * 12)
         header = read_exact(file, 0x10)
         return header + read_exact(file, int.from_bytes(header[0:4], 'big'))
 
@@ -551,6 +553,8 @@ class CHDFile:
         self._tuning = _DEFAULT_TUNING if tuning is None else tuning
         self._lock = RLock()
         self._header = read_header(file)
+        if self._header.codecs:
+            check_expanded_size(max(self._header.logical_bytes, self._header.hunk_bytes))
         if self._header.has_parent:
             if parent is None:
                 raise ValueError('CHD requires a parent')

@@ -105,9 +105,10 @@ def data_file(tmp_path: Path) -> Path:
 
 
 def _cache_key(path: Path) -> export_module._OpenFileKey:
+    from frit.core.file.expansion import get_max_expanded_size
     from frit.core.file.patch import DEFAULT_LIMITS
 
-    return (path, (), False, frozenset(), frozenset(), DEFAULT_LIMITS)
+    return (path, (), False, frozenset(), frozenset(), DEFAULT_LIMITS, get_max_expanded_size())
 
 
 def cached_state(path: Path) -> export_module._OpenFileState:

@@ -145,6 +145,10 @@ arguments of MCP tools.
 
 ### `limits`
 
+`limits.max-expanded-size` limits decoded data to 16 GiB by default. It applies to compressed streams, archive
+members, and compressed ROM data such as disc images and compressed files inside disc filesystems. Set it to a
+byte count or a size string such as `8GiB`. Use `-1` or `null` to disable the limit.
+
 `limits.patch` configures resource budgets for patch handling. Each option is a limit:
 
 | Option | Default | Limits |

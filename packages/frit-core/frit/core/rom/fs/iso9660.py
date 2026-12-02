@@ -60,6 +60,7 @@ lazy import zlib
 from ._filesystem import _Children, _Directory, _DirectoryReader, _Extent, _FilesystemFile, _Stream
 from ..base import ROMFSDir, ROMFSFile, ROMFSImage
 lazy from ._timestamps import iso_long_timestamp, iso_short_timestamp, iso_timestamp
+lazy from ...file.expansion import check_expanded_size
 lazy from ...util import file_size
 
 if TYPE_CHECKING:
@@ -156,6 +157,7 @@ class ISO9660CompressedFile(ISO9660File):
                                    compression='zisofs' if zisofs.version == 1 else f'zisofs2-{zisofs.algorithm}')
 
     def read(self: Self, size: int = -1) -> bytes:
+        check_expanded_size(self.size)
         remaining = max(0, self.size - self._position)
         if size >= 0:
             remaining = min(size, remaining)

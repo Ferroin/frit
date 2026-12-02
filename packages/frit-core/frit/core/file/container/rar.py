@@ -15,6 +15,7 @@ lazy import rarfile
 from ._sfx import SFXArchive
 from ..node import Archive
 from ...types.format import PRIORITY_DIRECTORY, PRIORITY_STEP
+lazy from ..expansion import LimitedExpansionReader, check_expanded_size, get_max_expanded_size
 lazy from ..sequential import SpooledSequentialFile
 lazy from ...types.format import FormatMatch
 
@@ -90,8 +91,16 @@ class _RarfileReader(Archive, base=True):
         # Member streams decompress again from the start to seek backwards, so they are wrapped to only be read sequentially.
         with self._handle() as handle:
             archive = cast(rarfile.RarFile, handle)
+            entry = archive.getinfo(member)
+            size = cast(int, entry.file_size)
+            if archive.is_solid():
+                for predecessor in archive.infolist():
+                    if predecessor is entry:
+                        break
+                    check_expanded_size(cast(int, predecessor.file_size))
+            check_expanded_size(size)
             stream = cast('ROBinaryFile', archive.open(member, mode='r'))
-            return SpooledSequentialFile(stream, cast(int, archive.getinfo(member).file_size))
+            return SpooledSequentialFile(LimitedExpansionReader(stream), size)
 
     def member_recorded_size(self: Self, member: str) -> int | None:
         with self._handle() as handle:
@@ -208,8 +217,18 @@ try:
             entry = self.__members[member]
             if entry.is_dir():
                 return _MemberFile(member, b'')
+            check_expanded_size(entry.file_size)
+            limit = get_max_expanded_size()
+            options = None if limit is None else rars.ReadOptions(max_member_output_bytes=limit)
             with self._handle() as handle:
-                contents = cast(rars.RarFile, handle).read(entry)
+                archive = cast(rars.RarFile, handle)
+                if entry.is_solid:
+                    for predecessor in archive.infolist():
+                        if predecessor == entry:
+                            break
+                        check_expanded_size(predecessor.file_size)
+                contents = archive.read(entry, options=options)
+            check_expanded_size(len(contents))
             return _MemberFile(member, contents)
 
     class RarsRAR(

@@ -9,6 +9,7 @@ lazy import zlib
 
 from ..node import WritableCompressedFile, get_node
 from ...types.format import PRIORITY_DIRECTORY
+lazy from ..expansion import LimitedExpansionReader, check_expanded_size, get_max_expanded_size
 lazy from ..sequential import SpooledSequentialFile
 lazy from ...rom.hash import ContainerHash
 lazy from ...util import copy_file_data, new_output, read_exact
@@ -54,7 +55,7 @@ class GZip(
         return SpooledSequentialFile(self.open_sequential(), None)
 
     def open_sequential(self: Self) -> ROBinaryFile:
-        return cast('ROBinaryFile', gzip.open(self.path, 'rb'))
+        return LimitedExpansionReader(cast('ROBinaryFile', gzip.open(self.path, 'rb')))
 
     def recorded_hashes(self: Self) -> Mapping[str, ContainerHash]:
         return {name: checksum for name, checksum in self._verification_hashes().items() if checksum.type == 'crc32'}
@@ -64,11 +65,13 @@ class GZip(
         with self.open_raw('r') as file:
             first = file.read(1)
             index = 0
+            total = 0
             if not first:
                 raise gzip.BadGzipFile('Missing GZip member')
             while first:
                 index += 1
-                for name, checksum in _member_checks(file, first).items():
+                checks, total = _member_checks(file, first, total)
+                for name, checksum in checks.items():
                     entries[f'member{index:02}:{name}'] = checksum
                 first = file.read(1)
                 while first == b'\0':
@@ -94,7 +97,7 @@ class GZip(
         return get_node(target, cls)
 
 
-def _member_checks(file: ROBinary, first: bytes) -> dict[str, ContainerHash]:
+def _member_checks(file: ROBinary, first: bytes, total: int) -> tuple[dict[str, ContainerHash], int]:
     '''Check the optional header CRC, payload CRC, and uncompressed size of one GZip member.'''
     header = first + read_exact(file, 9)
     if header[:3] != b'\x1f\x8b\x08' or header[3] & 0xE0:
@@ -122,14 +125,17 @@ def _member_checks(file: ROBinary, first: bytes) -> dict[str, ContainerHash]:
     crc = 0
     size = 0
     pending = b''
+    limit = get_max_expanded_size()
     while not decoder.eof:
         if not pending:
             pending = file.read(0x1_0000)
             if not pending:
                 raise EOFError('Truncated GZIP member')
-        data = decoder.decompress(pending, 0x10_0000)
+        remaining = 0x10_0000 if limit is None else min(0x10_0000, limit - total - size + 1)
+        data = decoder.decompress(pending, max(1, remaining))
         crc = zlib.crc32(data, crc)
         size += len(data)
+        check_expanded_size(total + size)
         pending = decoder.unconsumed_tail
     file.seek(-len(decoder.unused_data), 1)
     trailer = read_exact(file, 8)
@@ -137,7 +143,7 @@ def _member_checks(file: ROBinary, first: bytes) -> dict[str, ContainerHash]:
     expected_size = int.from_bytes(trailer[4:], 'little')
     result['crc32'] = ContainerHash(type='crc32', value=f'{stored:08x}', valid=stored == crc)
     result['size'] = ContainerHash(type='size', value=str(expected_size), valid=expected_size == size & 0xFFFF_FFFF)
-    return result
+    return result, total + size
 
 
 #: The formats provided by this module.

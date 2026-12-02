@@ -34,6 +34,7 @@ lazy from ._sfx import find_archive
 lazy from ._torrentzip import RVZSTD, TORRENTZIP, TorrentZipWriter, available as deterministic_available, has_torrentzip_comment
 lazy from ._volumes import VolumeFile
 lazy from ._zip_volumes import open_volumes, rebase_members
+lazy from ..expansion import open_zip_entry
 lazy from ..sequential import SpooledSequentialFile
 lazy from ...rom.hash import CRC32, ContainerHash, RecordedDigest, update_hashes
 lazy from ...util import copy_file_data
@@ -122,7 +123,8 @@ class _ZipReader(Archive, base=True):
         # wrapped to only be read sequentially.
         with self._handle() as handle:
             archive = cast(zipfile.ZipFile, handle)
-            return SpooledSequentialFile(archive.open(member, mode='r'), archive.getinfo(member).file_size)
+            entry = archive.getinfo(member)
+            return SpooledSequentialFile(open_zip_entry(archive, entry), entry.file_size)
 
     def member_recorded_size(self: Self, member: str) -> int | None:
         with self._handle() as handle:
@@ -143,7 +145,7 @@ class _ZipReader(Archive, base=True):
         checksum = f'{entry.CRC:08x}'
         crc = CRC32()
         try:
-            with archive.open(entry, mode='r') as stream:
+            with open_zip_entry(archive, entry) as stream:
                 update_hashes(stream, (crc,))
         except zipfile.BadZipFile:
             valid = False
@@ -157,7 +159,7 @@ class _ZipReader(Archive, base=True):
         with self._handle() as handle:
             archive = cast(zipfile.ZipFile, handle)
             for entry in archive.infolist():
-                yield entry.filename, partial(self._verify_entry, archive, entry), partial(archive.open, entry)
+                yield entry.filename, partial(self._verify_entry, archive, entry), partial(open_zip_entry, archive, entry)
 
     def _verification_hashes(self: Self) -> Mapping[str, ContainerHash]:
         with self._handle() as handle:

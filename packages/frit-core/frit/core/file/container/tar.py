@@ -10,16 +10,18 @@
 
 import tarfile
 
-from typing import IO, TYPE_CHECKING, Final, Self, cast
+from typing import IO, TYPE_CHECKING, Any, Final, Literal, Self, cast
 lazy from functools import partial
 
 from ..node import Archive
 from ...types.format import PRIORITY_DIRECTORY, PRIORITY_STEP
+lazy from ..expansion import ExpansionLimitError, LimitedExpansionReader, check_expanded_size
 lazy from ..tempfile import SpooledCompressedTempFile
 lazy from ...util import copy_file_data
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
+    from os import PathLike
     from pathlib import Path
 
     from ...rom.hash import ContainerHash
@@ -70,6 +72,21 @@ def _no_digests() -> Mapping[str, ContainerHash]:
     return {}
 
 
+class _LimitedTarFile(tarfile.TarFile):
+    '''Bound the decoded TAR stream before tarfile reads headers or skips data.'''
+
+    __slots__ = ()
+
+    @classmethod
+    def taropen(
+        cls: type[Self], name: str | bytes | PathLike[str] | PathLike[bytes] | None,
+        mode: Literal['r', 'a', 'w', 'x'] = 'r', fileobj: object | None = None, **kwargs: Any,
+    ) -> Self:
+        if fileobj is not None and mode == 'r':
+            fileobj = LimitedExpansionReader(cast('ROBinaryFile', fileobj))
+        return super().taropen(name, mode, cast('Any', fileobj), **kwargs)
+
+
 class TAR(
     Archive,
     name='TAR archive',
@@ -114,7 +131,7 @@ class TAR(
         self.__members = frozendict(members)
 
     def _open_handle(self: Self) -> tarfile.TarFile:
-        return tarfile.open(self.path, mode='r:*')
+        return _LimitedTarFile.open(self.path, mode='r:*')
 
     @staticmethod
     def _close_handle(handle: object) -> None:
@@ -136,6 +153,8 @@ class TAR(
            is copied out while the handle is leased. Directory members
            produce an empty file.'''
         info = self.__members[member]
+        if info.sparse is not None:
+            check_expanded_size(info.size)
         ret = SpooledCompressedTempFile()
 
         try:
@@ -157,9 +176,11 @@ class TAR(
     ) -> Iterator[tuple[str, Callable[[], Mapping[str, ContainerHash]], Callable[[], ROBinaryFile]]]:
         # Open a separate handle so all headers are walked, including
         # those of entries with duplicate names and special entries.
-        with tarfile.open(self.path, mode='r:*', tarinfo=_VerifiedTarInfo) as archive:
+        with _LimitedTarFile.open(self.path, mode='r:*', tarinfo=_VerifiedTarInfo) as archive:
             for info in archive:
                 if info.isreg():
+                    if info.sparse is not None:
+                        check_expanded_size(info.size)
                     open_payload = cast('Callable[[], ROBinaryFile]', partial(archive.extractfile, info))
                     yield info.name, _no_digests, open_payload
 
@@ -171,7 +192,11 @@ class TAR(
 
     @classmethod
     def _structure_match(cls: type[TAR], path: Path) -> bool:
-        return tarfile.is_tarfile(path)
+        try:
+            with _LimitedTarFile.open(path, mode='r:*'):
+                return True
+        except (tarfile.TarError, ExpansionLimitError):
+            return False
 
 
 #: The formats provided by this module.

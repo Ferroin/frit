@@ -219,11 +219,12 @@ class ExtractCallback final : public IArchiveExtractCallback, public ICryptoGetT
 
     const frit_native_seven_zip_io &io_;
     const char *password_;
+    IInArchive &archive_;
 
   public:
     int result = FRIT_NATIVE_SEVEN_ZIP_OK;
 
-    ExtractCallback(const frit_native_seven_zip_io &io, const char *password) : io_(io), password_(password)
+    ExtractCallback(const frit_native_seven_zip_io &io, const char *password, IInArchive &archive) : io_(io), password_(password), archive_(archive)
     {
     }
 };
@@ -242,6 +243,14 @@ Z7_COM7F_IMF(ExtractCallback::GetStream(UInt32 index, ISequentialOutStream **str
 {
     COM_TRY_BEGIN
     *stream = nullptr;
+    if (io_.check_size) {
+        CPropVariant property;
+        RINOK(archive_.GetProperty(index, kpidSize, &property))
+        const UInt64 size = property.vt == VT_UI8 ? property.uhVal.QuadPart : property.vt == VT_UI4 ? property.ulVal : 0;
+        if (io_.check_size(io_.context, size) != 0) {
+            return E_ABORT;
+        }
+    }
     if (mode == NArchive::NExtract::NAskMode::kExtract) {
         CMyComPtr<ISequentialOutStream> output(new Output(io_, index));
         *stream = output.Detach();
@@ -540,7 +549,7 @@ int frit_native_seven_zip_extract(const frit_native_seven_zip_io *io, uint8_t fo
         if (counted != S_OK || count == 0 || indices[count - 1] >= item_count) {
             return counted == S_OK ? FRIT_NATIVE_SEVEN_ZIP_ERROR : status(counted);
         }
-        auto *extract = new ExtractCallback(*io, password);
+        auto *extract = new ExtractCallback(*io, password, *handler);
         CMyComPtr<IArchiveExtractCallback> callback(extract);
         const HRESULT extracted = handler->Extract(indices, count, 0, callback);
         return extract->result == FRIT_NATIVE_SEVEN_ZIP_OK ? status(extracted) : extract->result;

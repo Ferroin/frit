@@ -35,7 +35,8 @@ LOADERS: Final[tuple[tuple[str, Callable[[str], object]], ...]] = (
 DEFAULT_CONCURRENCY_DUMP: Final = {'readers': -1, 'workers': -1}
 #: Dumped value of the `exclude-formats` key when no formats are excluded.
 NO_EXCLUDES: Final[dict[str, list[str]]] = {'rom': [], 'patch': [], 'container': [], 'dat': []}
-DEFAULT_LIMITS_DUMP: Final[dict[str, dict[str, int]]] = {
+DEFAULT_LIMITS_DUMP: Final[dict[str, int | dict[str, int]]] = {
+    'max-expanded-size': 16 << 30,
     'patch': {
         'max-patch-size': 1 << 30,
         'max-decoded-size': 1 << 30,

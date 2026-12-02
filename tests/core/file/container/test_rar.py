@@ -141,6 +141,7 @@ def test_rar_delegation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
     path.write_bytes(RAR5)
     backend = Mock()
     backend.namelist.return_value = ['member']
+    backend.is_solid.return_value = False
     stream = BytesIO(b'contents')
     stream.name = 'member'
     backend.open.return_value = stream

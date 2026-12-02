@@ -28,6 +28,7 @@ def members(
 def extract(
     source: _Source, targets: Mapping[int, SupportsWrite[bytes]], /, *, password: str | None = ..., archive_type: _ArchiveType = ...,
     volume_name: str = ..., open_volume: Callable[[str], _Source] | None = ...,
+    check_size: Callable[[int], None] | None = ...,
 ) -> None: ...
 def write(
     target: IO[bytes], entries: Iterable[WriteMember], /, *, properties: Mapping[str, str | int | bool | None] | None = ...,

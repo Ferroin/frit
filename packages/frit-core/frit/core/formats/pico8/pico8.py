@@ -31,6 +31,7 @@ from ...rom.header.core import BaseHeader, FixedHeader, VariableHeader
 from ...rom.header.data import HeaderDataMeta, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...types.format import PRIORITY_HEURISTIC
+lazy from ...file.expansion import check_expanded_size
 
 if TYPE_CHECKING:
     from typing import Final
@@ -273,6 +274,7 @@ def _read_png_cart(file: ROBinary) -> bytes | None:
     expected = _PNG_HEIGHT * (_PNG_STRIDE + 1)
 
     try:
+        check_expanded_size(expected)
         raw = zlib.decompressobj().decompress(bytes(compressed), expected)
     except zlib.error:
         return None

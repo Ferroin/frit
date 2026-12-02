@@ -1015,6 +1015,26 @@ def test_zisofs(algorithm: bytes, compression: str) -> None:
     assert child.read() == b''
 
 
+def test_zisofs_expansion_limit() -> None:
+    '''A compressed file inside a plain ROM image is subject to the expansion limit.'''
+    from frit.core.file.expansion import ExpansionLimitError, get_max_expanded_size, set_max_expanded_size
+
+    payload = b'a' * 32768
+    entry, content = zisofs(b'pz', (payload,), len(payload))
+    image = zisofs_image(entry, content)
+    child = image.children['PACKED']
+    assert isinstance(child, ISO9660File)
+    previous = get_max_expanded_size()
+    try:
+        set_max_expanded_size(len(payload) - 1)
+        with pytest.raises(ExpansionLimitError):
+            child.read(1)
+        set_max_expanded_size(len(payload))
+        assert child.read() == payload
+    finally:
+        set_max_expanded_size(previous)
+
+
 def test_zisofs2_z2_signature() -> None:
     '''zisofs2 "Z2 System Use Entry Format": the Z2 signature is otherwise identical to a version 2 ZF entry.'''
     entry, content = zisofs(b'PZ', (b'data',), 4)

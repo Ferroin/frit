@@ -10,6 +10,7 @@ lazy import zlib
 
 from ..node import WritableCompressedFile, get_node
 from ...types.format import PRIORITY_DIRECTORY
+lazy from ..expansion import LimitedExpansionReader, check_expanded_size
 lazy from ..sequential import SpooledSequentialFile
 lazy from ...util import copy_file_data, new_output
 
@@ -57,10 +58,12 @@ class XZ(
             return cast('WRBinaryFile', lzma.open(self.path, 'xb', format=lzma.FORMAT_XZ))
 
         size = self.recorded_size()
+        if size is not None:
+            check_expanded_size(size)
         return SpooledSequentialFile(self.open_sequential(), size)
 
     def open_sequential(self: Self) -> ROBinaryFile:
-        return cast('ROBinaryFile', lzma.open(self.path, 'rb'))
+        return LimitedExpansionReader(cast('ROBinaryFile', lzma.open(self.path, 'rb')))
 
     def recorded_size(self: Self) -> int | None:
         '''Return the uncompressed size recorded in the indexes of the XZ streams.

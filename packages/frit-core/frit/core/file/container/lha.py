@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Final, Self
 from ._sfx import SFXArchive
 from ..node import Archive
 from ...types.format import PRIORITY_DIRECTORY
+lazy from ..expansion import check_expanded_size
 lazy from ..tempfile import SpooledCompressedTempFile
 
 if TYPE_CHECKING:
@@ -49,11 +50,11 @@ try:
             return output
 
         def extract_member(self: Self, member: str, target: WRBinary) -> None:
-            extract(self.path, self.__members[member], target)
+            extract(self.path, self.__members[member], target, check_size=check_expanded_size)
 
         def read_member_prefixes(self: Self, members: Sequence[str], size: int, /) -> Mapping[str, bytes]:
             indices = tuple(self.__members[name] for name in members)
-            prefixes = read_prefixes(self.path, indices, size)
+            prefixes = read_prefixes(self.path, indices, size, check_size=check_expanded_size)
             return {name: prefixes[index] for name, index in zip(members, indices, strict=True)}
 
     class LHA(

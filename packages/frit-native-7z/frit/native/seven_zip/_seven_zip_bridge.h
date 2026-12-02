@@ -20,6 +20,7 @@ typedef struct {
     int (*truncate)(void *, uint64_t);
     const char *volume_name;
     int (*open_volume)(void *, const char *, uint32_t *);
+    int (*check_size)(void *, uint64_t);
 } frit_native_seven_zip_io;
 
 typedef struct {

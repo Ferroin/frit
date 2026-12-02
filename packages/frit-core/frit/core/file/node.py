@@ -26,6 +26,7 @@ lazy from threading import Lock, RLock
 from ..types.cache import Cache, KeyedLock
 from ..types.format import FormatBase, FormatMatch, _FormatMeta
 from ..types.info import InfoDict, ObjectInfo
+lazy from .expansion import get_max_expanded_size
 lazy from ..registry import CONTAINER_REGISTRY
 lazy from ..util import (
     PathDependency,
@@ -46,7 +47,7 @@ if TYPE_CHECKING:
 
 _LOGGER: Final = logging.getLogger(__name__)
 
-_NODE_CACHE: Final[Cache[tuple[Path, frozenset[str]], tuple[Node, PathFingerprint, frozenset[PathDependency]]]] = Cache(maxsize=4096)
+_NODE_CACHE: Final[Cache[tuple[Path, frozenset[str], int | None], tuple[Node, PathFingerprint, frozenset[PathDependency]]]] = Cache(maxsize=4096)
 _NODE_CACHE_KEYS: Final[KeyedLock[Path]] = KeyedLock()
 
 
@@ -1247,7 +1248,7 @@ def get_node(path: Path, node_type: type[N] | None = None, *, skip_container_for
        fingerprint for frit.core.util.track_path_dependencies(), along with
        any dependencies observed while identifying or opening the node.'''
     skip = frozenset(skip_container_formats)
-    key = (path, skip)
+    key = (path, skip, get_max_expanded_size())
 
     with _node_lock(path):
         fingerprint = path_fingerprint(path)

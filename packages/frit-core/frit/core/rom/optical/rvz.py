@@ -15,7 +15,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar, copy_context
 from dataclasses import dataclass
 from enum import IntEnum
-from typing import TYPE_CHECKING, Final, Self
+from typing import TYPE_CHECKING, Final, Self, cast
 lazy import bisect
 lazy import bz2
 lazy import compression.zstd
@@ -28,6 +28,7 @@ lazy from threading import Lock
 lazy from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
 from ...types.exceptions import FRITException
+lazy from ...file.expansion import LimitedExpansionReader, check_expanded_size
 lazy from ...threads import get_max_threads, reserve_threads
 lazy from ...types.cache import Cache
 
@@ -36,7 +37,7 @@ if TYPE_CHECKING:
     from concurrent.futures import Future
     from typing import BinaryIO
 
-    from ...types.file import ROBinary
+    from ...types.file import ROBinary, ROBinaryFile
 
 RVZ_MAGIC: Final[bytes] = b'RVZ\x01'
 RVZ_VERSION: Final[int] = 0x01000000
@@ -368,6 +369,7 @@ def _unpack_rvz(data: bytes, data_offset: int, expected_size: int | None = None)
 
 def _unpack_group(data: bytes, packed_size: int, data_offset: int, expected_size: int, description: str) -> bytes:
     '''Decode the RVZ-packed data of a group, which `packed_size` (the group's `rvz_packed_size`) gives the size of.'''
+    check_expanded_size(expected_size)
     if len(data) != packed_size:
         raise RVZError(f'{description} holds {len(data)} bytes of packed data instead of {packed_size}')
 
@@ -424,6 +426,7 @@ def _unpack_purge(data: bytes, start: int, expected_size: int) -> bytes:
        The ``wia_segment_t`` structs start at offset `start` of `data`, after any uncompressed exception lists, and
        are followed by the SHA-1 hash of everything before it, including the exception lists, which is checked.
        Bytes not covered by a segment are zeroes.'''
+    check_expanded_size(expected_size)
     try:
         from frit.native.dolphin import CryptoError, DecodeError, unpack_purge
     except ImportError:
@@ -467,31 +470,30 @@ def _unpack_purge(data: bytes, start: int, expected_size: int) -> bytes:
 
 
 def _decompress(data: bytes, codec: RVZCompression, compr_data: bytes, expected_size: int) -> bytes:
-    '''Decompress a payload of the given decompressed size using the disc compression codec.
-
-       Only PURGE needs `expected_size`; the data decompressed with other codecs is checked by the callers.'''
+    '''Decode a payload, bounded by the configured limit and its format-specific maximum.'''
     if codec is RVZCompression.NONE:
         return data
-    elif codec is RVZCompression.PURGE:
+    if codec is RVZCompression.PURGE:
         return _unpack_purge(data, 0, expected_size)
-    elif codec is RVZCompression.BZIP2:
-        return bz2.decompress(data)
+
+    source = io.BytesIO(data)
+    decoder: bz2.BZ2File | lzma.LZMAFile | compression.zstd.ZstdFile
+    if codec is RVZCompression.BZIP2:
+        decoder = bz2.BZ2File(source)
     elif codec is RVZCompression.LZMA:
-        return lzma.decompress(
-            data,
-            format=lzma.FORMAT_RAW,
-            filters=[_decode_lzma1_filter(compr_data)],
-        )
+        decoder = lzma.LZMAFile(source, format=lzma.FORMAT_RAW, filters=[_decode_lzma1_filter(compr_data)])
     elif codec is RVZCompression.LZMA2:
-        return lzma.decompress(
-            data,
-            format=lzma.FORMAT_RAW,
-            filters=[_decode_lzma2_filter(compr_data)],
-        )
+        decoder = lzma.LZMAFile(source, format=lzma.FORMAT_RAW, filters=[_decode_lzma2_filter(compr_data)])
     elif codec is RVZCompression.ZSTD:
-        return compression.zstd.decompress(data)
+        decoder = compression.zstd.ZstdFile(source)
     else:  # pragma: no cover
         raise RVZError(f'Unsupported RVZ compression codec: {codec}')
+
+    with LimitedExpansionReader(cast('ROBinaryFile', decoder)) as stream:
+        result = stream.read(expected_size + 1)
+    if len(result) > expected_size:
+        raise RVZError('Oversized decompressed RVZ payload')
+    return result
 
 
 def _raw_data_start(entry: RVZRawDataEntry) -> int:
@@ -651,6 +653,7 @@ class RVZFile:
         if magic not in (RVZ_MAGIC, WIA_MAGIC):
             raise RVZError(f'Invalid RVZ magic: {magic!r}')
 
+        check_expanded_size(iso_file_size)
         self.__is_wia: bool = magic == WIA_MAGIC
         kind = 'WIA' if self.__is_wia else 'RVZ'
 
@@ -974,7 +977,9 @@ class RVZFile:
 
         # PURGE stores the exception lists uncompressed, so they are decompressed along with the data below.
         if grp.compressed and not purge:
-            raw = _decompress(raw, self.__disc_header.compression, self.__disc_header.compr_data, 0)
+            payload_size = grp.rvz_packed_size or n_sectors * WII_SECTOR_DATA_SIZE
+            max_exceptions = n_lists * (2 + 0xFFFF * _EXCEPT_ENTRY_STRUCT.size)
+            raw = _decompress(raw, self.__disc_header.compression, self.__disc_header.compr_data, payload_size + max_exceptions)
 
         exception_lists: list[list[tuple[int, bytes]]] = []
         exc_bytes = 0

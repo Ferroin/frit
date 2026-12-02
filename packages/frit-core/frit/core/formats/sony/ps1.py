@@ -57,6 +57,7 @@ from ...rom.optical.cue import CUETrackType
 from ...types.format import PRIORITY_MULTI_FILE
 lazy from ._pbp import BlockImage, build_sfo, raw_part, read_at, sections, write_pbp_header
 lazy from ...file import open_file, retain_opened_file
+lazy from ...file.expansion import check_expanded_size
 lazy from ...rom.fs.iso9660 import ISO9660File, ISO9660Image
 lazy from ...rom.optical.base import retain_disc_sources
 lazy from ...rom.optical.chd._ecc import SYNC, regenerate_many
@@ -1010,6 +1011,8 @@ def _pbp_disc(file: FileObjectInfo, disc: ROMFile) -> DiscSource:
     first_start = tracks[0][2]
     stored_pregap = first_start - max(0, min(tracks[0][1], first_start))
     size = sectors * _PBP_SECTOR_SIZE
+    check_expanded_size(size)
+    check_expanded_size(_PBP_BLOCK_SIZE)
     name = disc.name
     image = BlockImage.from_extents(disc, tuple(blocks), block_size=_PBP_BLOCK_SIZE, size=size, decode=_inflate_pbp, name=name)
     sectors_tracks = []

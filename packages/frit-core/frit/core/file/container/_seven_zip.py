@@ -9,6 +9,7 @@ lazy from contextlib import ExitStack
 lazy from zlib import crc32_combine
 
 from ..node import Archive
+lazy from ..expansion import LimitedExpansionWriter, check_expanded_size
 lazy from ..tempfile import SpooledCompressedTempFile
 lazy from ...rom.hash import ContainerHash, RecordedDigest
 lazy from ...types.format import FormatMatch
@@ -139,19 +140,25 @@ class NativeArchive(Archive, base=True):
             source = stack.enter_context(self._source(path))
             self._backend.extract(
                 source, targets, password=self.__password, archive_type=self._ARCHIVE_TYPE,
-                open_volume=self._volume_opener(path, stack),
+                open_volume=self._volume_opener(path, stack), check_size=check_expanded_size,
             )
 
     def extract_member(self: Self, member: str, target: WRBinary) -> None:
-        for path, index, _ in self.__members[member]:
-            self._extract(path, {index: target})
+        parts = self.__members[member]
+        check_expanded_size(sum(entry.size for _, _, entry in parts))
+        output = LimitedExpansionWriter(target)
+        for path, index, _ in parts:
+            self._extract(path, {index: output})
 
     def read_member_prefixes(self: Self, members: Sequence[str], size: int, /) -> Mapping[str, bytes] | None:
         prefixes = {name: _Prefix(size) for name in members}
         volumes: dict[Path, dict[int, WRBinary]] = {}
         for name, prefix in prefixes.items():
-            for path, index, _ in self.__members[name]:
-                volumes.setdefault(path, {})[index] = prefix
+            parts = self.__members[name]
+            check_expanded_size(sum(entry.size for _, _, entry in parts))
+            output = LimitedExpansionWriter(prefix)
+            for path, index, _ in parts:
+                volumes.setdefault(path, {})[index] = output
         # A caller can request a later member first. Process volumes in archive order
         # so that bytes of a member that spans volumes reach its sink in order.
         try:

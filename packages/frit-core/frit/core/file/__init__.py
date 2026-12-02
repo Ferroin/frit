@@ -26,6 +26,7 @@ from ..types.cache import Cache, KeyedLock
 from ..types.file import ROBinaryFile, ROFileBase
 from ..util import PathDependency, PathFingerprint, path_dependencies_unchanged, path_fingerprint, record_path_dependency, track_path_dependencies
 lazy from . import container
+lazy from .expansion import get_max_expanded_size
 lazy from .node import File, FileBase, Node, get_node
 lazy from ..types.exceptions import InvalidPath, SoftPatchFailed
 
@@ -334,7 +335,7 @@ def file_source(file: object) -> FileSource | None:
             return None
 
 
-type _OpenFileKey = tuple[Path, tuple[str | Path | patch.Patch, ...], bool, frozenset[str], frozenset[str], patch.PatchLimits]
+type _OpenFileKey = tuple[Path, tuple[str | Path | patch.Patch, ...], bool, frozenset[str], frozenset[str], patch.PatchLimits, int | None]
 
 
 DEFAULT_CHANGE_CHECK_INTERVAL: Final = 0.01
@@ -537,6 +538,7 @@ def open_file(
         skip,
         skip_containers,
         patch_limits,
+        get_max_expanded_size(),
     )
 
     held = _HELD_FILES.get()

@@ -41,6 +41,7 @@ lazy from ._npdrm import NPUMDCipher
 lazy from ._pbp import BlockImage, block_disc_source, raw_part, read_at, read_extents, sections, write_pbp_header
 lazy from ._psp_plugin import npdrm_keys
 lazy from ...file import open_file, retain_opened_file
+lazy from ...file.expansion import check_expanded_size
 lazy from ...rom.fs.iso9660 import ISO9660Image
 lazy from ...rom.optical.base import retain_disc_sources
 lazy from ...rom.optical.chd.content import open_chd_file
@@ -493,6 +494,7 @@ def _load_npumd(file: FileObjectInfo, keys: NPDRMKeys | None) -> DiscSource:
         raise ValueError('Invalid NPUMDIMG header')
 
     block_size = sectors_per_block * 2048
+    check_expanded_size(size)
     table_size = ((sectors + sectors_per_block - 1) // sectors_per_block) * _NPUMD_BLOCK.size
     if table_offset < len(header) or table_offset + table_size > psar.size:
         raise ValueError('Invalid NPUMDIMG block table offset')
@@ -519,7 +521,10 @@ def _load_npumd(file: FileObjectInfo, keys: NPDRMKeys | None) -> DiscSource:
         for (offset, length, encrypted), data in zip(batch, read_extents(psar, extents), strict=True):
             if encrypted and cipher is not None:
                 data = cipher.decrypt(data, offset >> 4)
-            yield data if length == block_size else decompress_lzrc(data, block_size)
+            if length != block_size:
+                check_expanded_size(block_size)
+                data = decompress_lzrc(data, block_size)
+            yield data
 
     image = BlockImage(read_blocks, block_size=block_size, size=size, name=file.path.name)
     return block_disc_source(file, image)

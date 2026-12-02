@@ -10,6 +10,7 @@ lazy from compression import zstd
 
 from ..node import WritableCompressedFile, get_node
 from ...types.format import PRIORITY_DIRECTORY
+lazy from ..expansion import LimitedExpansionReader, check_expanded_size
 lazy from ..sequential import SpooledSequentialFile
 lazy from ...util import file_size, new_output, write_all
 
@@ -52,6 +53,8 @@ class Zstd(
         match mode:
             case 'r':
                 size = self.recorded_size()
+                if size is not None:
+                    check_expanded_size(size)
                 return SpooledSequentialFile(self.open_sequential(), size)
             case 'w':
                 return cast('WRBinaryFile', zstd.open(self.path, mode='xb'))
@@ -59,7 +62,7 @@ class Zstd(
                 raise RuntimeError
 
     def open_sequential(self: Self) -> ROBinaryFile:
-        return cast('ROBinaryFile', zstd.open(self.path, mode='rb'))
+        return LimitedExpansionReader(cast('ROBinaryFile', zstd.open(self.path, mode='rb')))
 
     def recorded_size(self: Self) -> int | None:
         '''Return the uncompressed size recorded in the headers of the Zstd frames.

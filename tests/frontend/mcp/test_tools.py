@@ -1442,6 +1442,29 @@ def test_container_verify(valid: bool) -> None:
     ]
 
 
+@pytest.mark.parametrize('workers', (0, 1))
+def test_container_verify_expansion_limit(workers: int) -> None:
+    '''The configured limit applies to submitted archives in server and worker processes.'''
+    from frit.core.file.expansion import get_max_expanded_size, set_max_expanded_size
+
+    config = Config.model_validate({'version': 0, 'concurrency': {'workers': workers}, 'limits': {'max-expanded-size': 32}})
+    archive = io.BytesIO()
+    with zipfile.ZipFile(archive, 'w', compression=zipfile.ZIP_DEFLATED) as writer:
+        writer.writestr('oversized', b'x' * 33)
+
+    previous = get_max_expanded_size()
+    state = ToolState(config)
+    try:
+        tools = create_tools(config, state=state)
+        data = base64.b64encode(archive.getvalue()).decode('ascii')
+        result = tools['container_verify'](data=data, filename='test.zip')['result']
+        assert result['passed'] is False
+        assert any('configured limit of 32 bytes' in check['detail'] for check in result['checks'])
+    finally:
+        state.close()
+        set_max_expanded_size(previous)
+
+
 def test_rom_verify_with_patch(tmp_path: Path) -> None:
     '''ROM verification MUST check stored bytes and validate the patched ROM header.'''
     tools = create_tools(Config(version=0, concurrency=IN_PROCESS))

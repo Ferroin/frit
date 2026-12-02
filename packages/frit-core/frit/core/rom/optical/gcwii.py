@@ -31,6 +31,7 @@ lazy from threading import Lock
 lazy from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
 from ...types.exceptions import FRITException
+lazy from ...file.expansion import check_expanded_size
 lazy from ...types.cache import Cache
 
 if TYPE_CHECKING:
@@ -243,6 +244,7 @@ class GCZFile:
             raise DiscImageError('GCZ disc size exceeds the size of its blocks')
 
         table = _read_exact(file, _GCZ_HEADER.size, n_blocks * 12, 'GCZ block table')
+        check_expanded_size(disc_size)
         self.__data_offset = _GCZ_HEADER.size + n_blocks * 12
 
         if self.__data_offset + compressed_size > size:
@@ -302,6 +304,7 @@ class GCZFile:
             return data
 
         try:
+            check_expanded_size(self.__block_size)
             decompressor = zlib.decompressobj()
             block = decompressor.decompress(data, self.__block_size)
         except zlib.error as exc:
@@ -382,6 +385,7 @@ class CISOFile:
 
     def open_disc(self: Self, size: int) -> BlockStream:
         '''Return a seekable read-only stream of the first `size` bytes of the disc.'''
+        check_expanded_size(size)
         blocks = -(-size // self.__block_size)
         complete = blocks <= len(self.__map) and all(index is not None for index in self.__map[:blocks])
         return BlockStream(size, self.__block_size, self.read_block, complete=complete)
@@ -456,6 +460,7 @@ class WBFSFile:
 
     def open_disc(self: Self, size: int) -> BlockStream:
         '''Return a seekable read-only stream of the first `size` bytes of the disc.'''
+        check_expanded_size(size)
         sectors = -(-size // self.__sector_size)
         complete = sectors <= len(self.__table) and all(self.__table[:sectors])
         return BlockStream(size, self.__sector_size, self.read_block, complete=complete)

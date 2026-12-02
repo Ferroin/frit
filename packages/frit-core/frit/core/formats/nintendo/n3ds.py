@@ -18,6 +18,7 @@ from ...rom.base import ROM, ROMFile, ROMMedia
 from ...rom.convert import ROMConverter
 from ...rom.hash import DeferredHash, RANotSupported
 lazy from ...file import open_file
+lazy from ...file.expansion import check_expanded_size
 lazy from ...rom.fs.ctr import CTRRomFSImage, ExeFSImage
 lazy from ...types.exceptions import FRITException
 lazy from ...types.format import FormatMatch, InvalidFormat
@@ -141,6 +142,7 @@ class _ZCCIStream:
         if magic != b'Z3DS' or image_type != b'NCSD' or version != 1:
             raise ValueError('Expected a version 1 ZCCI header')
 
+        check_expanded_size(size)
         start = header_size + metadata_size
         end = start + compressed_size
         if header_size < _ZCCI_HEADER.size or end != _size(file) or compressed_size < _SEEK_HEADER.size + _SEEK_FOOTER.size:
@@ -167,6 +169,7 @@ class _ZCCIStream:
                 raise ValueError('Empty compressed ZCCI frame')
             compressed.append(compressed[-1] + packed)
             decoded.append(decoded[-1] + unpacked)
+            check_expanded_size(decoded[-1])
 
         if compressed[-1] != table_start or decoded[-1] != size:
             raise ValueError('ZCCI frame sizes disagree with the header')

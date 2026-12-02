@@ -45,7 +45,6 @@ if TYPE_CHECKING:
     from typing import Final
 
     from frit.core.file.node import Container, CreateFlagValue
-    from frit.core.types.file import ROBinaryFile
 
 
 def test_node_lock_exception(tmp_path: Path) -> None:
@@ -880,26 +879,20 @@ def test_compressed_random_access(kind: str, recorded: bool, tmp_path: Path, mon
     '''Compressed data MUST be decompressed once whatever order it is read in.
 
        Its end MUST be found without decompressing it when the size is recorded.'''
+    from frit.core.file.expansion import LimitedExpansionReader
     from frit.core.file.sequential import SpooledSequentialFile
 
     data = bytes(range(0x100)) * 0x2000
     node = _compressed(kind, tmp_path / f'data.{kind}', data)
     opened: list[int] = []
-    original = type(node).open_sequential
+    original = LimitedExpansionReader.read
 
-    def open_sequential(self: CompressedFile) -> ROBinaryFile:
-        stream = original(self)
-        read = stream.read
+    def counted(self: LimitedExpansionReader, size: int = -1) -> bytes:
+        ret = original(self, size)
+        opened.append(len(ret))
+        return ret
 
-        def counted(size: int = -1, /) -> bytes:
-            ret = read(size)
-            opened.append(len(ret))
-            return ret
-
-        monkeypatch.setattr(stream, 'read', counted)
-        return stream
-
-    monkeypatch.setattr(type(node), 'open_sequential', open_sequential)
+    monkeypatch.setattr(LimitedExpansionReader, 'read', counted)
 
     with node.open('r') as stream:
         assert isinstance(stream, SpooledSequentialFile)

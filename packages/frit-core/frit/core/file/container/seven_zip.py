@@ -19,6 +19,7 @@ from ..node import Archive, CreateFlag, WritableArchive
 from ...types.format import PRIORITY_DIRECTORY
 lazy from ._sfx import OffsetFile, archive_offset, find_archive
 lazy from ._volumes import VolumeFile, numbered_paths
+lazy from ..expansion import check_expanded_size
 lazy from ..tempfile import SpooledCompressedTempFile
 lazy from ...rom.hash import CRC32, ContainerHash, RecordedDigest, update_hashes
 lazy from ...util import copy_file_data, stream_lock
@@ -107,13 +108,17 @@ if _BACKEND is None:
             __slots__ = (
                 '__file',
                 '__limit',
+                '__written',
             )
 
             def __init__(self: Self, file: SpooledCompressedTempFile | BytesIO, limit: int | None) -> None:
                 self.__file = file
                 self.__limit = limit
+                self.__written = 0
 
             def write(self: Self, data: bytes | bytearray) -> int:
+                self.__written += len(data)
+                check_expanded_size(self.__written)
                 limit = self.__limit
                 if limit is None:
                     return self.__file.write(bytes(data))
@@ -153,6 +158,17 @@ if _BACKEND is None:
                 return _7zIO(self.__files[filename], self.__limit)
 
         return Factory
+
+
+    def _check_members(archive: py7zr.SevenZipFile, names: Collection[str]) -> None:
+        # Solid folders also decode preceding members to reach a requested entry.
+        largest: dict[int, int] = {}
+        for entry in archive.files:
+            folder = id(entry.folder)
+            if not entry.emptystream:
+                largest[folder] = max(largest.get(folder, 0), entry.uncompressed)
+            if entry.filename in names:
+                check_expanded_size(largest.get(folder, 0))
 
 
     class _PySevenZipReader(Archive, base=True):
@@ -213,6 +229,7 @@ if _BACKEND is None:
                     archive = cast('_PyHandle', handle)[0]
                     try:
                         archive.reset()
+                        _check_members(archive, {name})
                         archive.extract(targets=[name], factory=_factory_type()({name: ret}, None))
                     finally:
                         # py7zr requires a reset before the archive can be read again.
@@ -234,6 +251,7 @@ if _BACKEND is None:
             # The factory only retains the prefix, while py7zr checks the CRC.
             try:
                 with self._source(self.path) as source, py7zr.SevenZipFile(source, mode='r') as archive:
+                    _check_members(archive, files.keys())
                     archive.extract(targets=list(files), factory=_factory_type()(files, size))
             except py7zr.exceptions.ArchiveError:
                 # Let the caller reopen members individually to report which one failed.

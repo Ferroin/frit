@@ -19,6 +19,7 @@ lazy from itertools import pairwise
 lazy from lz4.block import LZ4BlockError, decompress as lz4_decompress
 
 lazy from ._pbp import BlockImage, block_disc_source, read_at, read_extents
+lazy from ...file.expansion import check_expanded_size
 lazy from ...util import file_size
 
 if TYPE_CHECKING:
@@ -38,6 +39,7 @@ _DEFLATE_READ_SIZE: Final = 0x1_0000
 
 def _inflate(stream: ROBinary, data: bytes, start: int, end: int, block_size: int) -> bytes:
     # Alignment padding may be large. Feed the inflater incrementally and stop at the end of the stream.
+    check_expanded_size(block_size)
     inflater = zlib.decompressobj(-zlib.MAX_WBITS)
     output = bytearray()
     try:
@@ -58,6 +60,7 @@ def _inflate(stream: ROBinary, data: bytes, start: int, end: int, block_size: in
 
 def _unpack_lz4(data: bytes, expected: int, block_size: int) -> bytes:
     # LZ4 blocks may be followed by NUL alignment padding, which PCSX2 ignores by decoding them with
+    check_expanded_size(block_size)
     # LZ4_decompress_safe_partial(). That is not available here, and decoding a raw LZ4 block requires its exact
     # length, because its last literals MUST end exactly at the end of the input. The block therefore ends after the
     # last non-NUL byte, or after one of the NUL bytes that follow it if its last literals are NUL bytes. Only the
@@ -86,6 +89,7 @@ def load_ciso(file: FileObjectInfo, *, max_size: int, lz4: bool = False) -> Disc
             or size % 2048 or not 2048 <= block_size <= _MAX_BLOCK or block_size & (block_size - 1)):
         raise ValueError(f'Invalid or unsupported {"ZSO" if lz4 else "CSO"} header')
 
+    check_expanded_size(size)
     count = (size + block_size - 1) // block_size
     table_size = (count + 1) * _INDEX.size
     table_end = _HEADER.size + table_size

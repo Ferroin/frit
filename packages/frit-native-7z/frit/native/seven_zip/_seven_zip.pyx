@@ -32,6 +32,7 @@ cdef extern from '_seven_zip_bridge.h' nogil:
         int (*truncate)(void *, uint64_t) noexcept nogil
         const char *volume_name
         int (*open_volume)(void *, const char *, uint32_t *) noexcept nogil
+        int (*check_size)(void *, uint64_t) noexcept nogil
 
     ctypedef struct frit_native_seven_zip_member:
         const char *name
@@ -95,6 +96,7 @@ cdef class _Streams:
     cdef list members
     cdef object error
     cdef object open_volume
+    cdef object check_size
     cdef bytes volume_name
     cdef frit_native_seven_zip_io io
 
@@ -309,7 +311,18 @@ cdef object _unsigned_field(object value, object maximum, str field):
     return value
 
 
-def extract(source, targets, /, *, password=None, archive_type='7z', volume_name='', open_volume=None):
+cdef int _check_size(void *context, uint64_t size) noexcept nogil:
+    with gil:
+        streams = <_Streams>context
+        try:
+            streams.check_size(size)
+            return 0
+        except BaseException as error:
+            streams.error = error
+            return -1
+
+
+def extract(source, targets, /, *, password=None, archive_type='7z', volume_name='', open_volume=None, check_size=None):
     '''Extract selected indices to writable streams and verify each decoded member.
 
        The source and target streams are used exclusively during this call.
@@ -326,6 +339,9 @@ def extract(source, targets, /, *, password=None, archive_type='7z', volume_name
     cdef int result
     if count == 0:
         return
+    if check_size is not None:
+        streams.check_size = check_size
+        streams.io.check_size = _check_size
     streams.set_volumes(volume_name, open_volume)
     indices = <uint32_t *>calloc(count, sizeof(uint32_t))
     if indices == NULL:

@@ -9,6 +9,7 @@ lazy from .chd._ecc import SYNC, regenerate_many
 lazy from .convert import edc32
 lazy from ..base import ROMFile
 lazy from ..exceptions import ROMTooSmall
+lazy from ...file.expansion import check_expanded_size
 lazy from ...file.tempfile import SpooledCompressedTempFile
 lazy from ...threads import reserve_threads
 
@@ -98,6 +99,7 @@ def _decode(source: ROBinary, max_size: int) -> Iterator[bytes]:
         size += count * _OUTPUT_SIZES[kind]
         if size > max_size:
             raise ValueError('Decoded ECM image exceeds the maximum CD size')
+        check_expanded_size(size)
         while count:
             batch = min(count, _BATCH_SECTORS if kind else 0x10_0000)
             payload = _read_exact(source, batch * _INPUT_SIZES[kind])
