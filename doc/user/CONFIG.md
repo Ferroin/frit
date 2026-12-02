@@ -625,7 +625,10 @@ The `mcp` section only applies to the MCP server.
 - `mcp.disabled-tools`: names of tools to disable. Disabled tools are omitted from discovery and cannot be called.
   Defaults to an empty list.
 - `mcp.max-cat-size`: a limit on how many bytes `rom_fs_cat` returns in one call. Defaults to `16MiB`.
-- `mcp.local-files` (`mcp.local_files` in Python) allows tools to open files on the server by path. Defaults to `true`.
+- `mcp.local-files` (`mcp.local_files` in Python) allows tools to open files on the server by path.
+  It defaults to `true` for stdio and `false` for network transports, including when `--transport` overrides the configuration.
+  Enabling it for a network transport logs a warning because anyone with access to the MCP server socket can access
+  any files that the account running the server can access.
   Set it to `false` for clients that should only submit Base64 uploads. The `features` tool reports it as `local_files`.
 - `mcp.max-submission-size`: a limit on the size of each file submitted to a tool, after Base64 decoding. Larger files
   are rejected before they are decoded. Defaults to `16GiB`.

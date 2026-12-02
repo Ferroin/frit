@@ -53,6 +53,21 @@ def _disabled_tools(config: MCPConfig) -> frozenset[str]:
     return disabled if config.local_files else disabled | LOCAL_ONLY_TOOLS
 
 
+def _effective_config(config: Config, *, stdio: bool | None) -> Config:
+    mcp = config.mcp or MCPConfig()
+    if stdio is None or 'local_files' in mcp.model_fields_set or mcp.local_files == stdio:
+        return config
+    return config.model_copy(update={'mcp': mcp.model_copy(update={'local_files': stdio})})
+
+
+def _warn_local_files(config: MCPConfig, *, stdio: bool) -> None:
+    if config.local_files and not stdio:
+        _LOGGER.warning(
+            'mcp.local_files is enabled for a network transport. Anyone with access to the MCP server socket '
+            'can access any files that the account running the MCP server can access.'
+        )
+
+
 class _SessionTracker:
     '''MCP middleware that tracks active client sessions weakly so they can be notified on tool changes.'''
 
@@ -136,6 +151,7 @@ class MCPServerController:
         '__reload_lock',
         '__server',
         '__sessions',
+        '__stdio',
         '__tool_state',
         '__tools',
     )
@@ -151,6 +167,7 @@ class MCPServerController:
         config_file: Path | None = None,
         log_manager: LogManager | None = None,
     ) -> None:
+        self.__stdio: bool | None = None
         self.__server = server
         self.__config = config
         self.__tool_state = tool_state
@@ -168,7 +185,7 @@ class MCPServerController:
     @property
     def config(self: Self) -> Config:
         '''The currently active Config instance.'''
-        return self.__config
+        return self.__tool_state.snapshot.config
 
     async def reload(self: Self) -> bool:
         '''Reload configuration and plugins as a single operation.
@@ -184,6 +201,10 @@ class MCPServerController:
                 _LOGGER.error(f'Failed to reload configuration: {e}')
                 return False
 
+            effective_config = _effective_config(new_config, stdio=self.__stdio)
+            old_disabled = _disabled_tools(self.config.mcp or MCPConfig())
+            effective_mcp = effective_config.mcp or MCPConfig()
+
             def _apply_reload() -> bool:
                 with self.__tool_state.write_lock(), ExitStack() as stack:
                     apply_logging = None
@@ -195,7 +216,7 @@ class MCPServerController:
                             return False
 
                     reload_plugin_modules(self.__config, new_config)
-                    self.__tool_state.update(new_config)
+                    self.__tool_state.update(effective_config)
                     self.__tool_state.start_caching_dats()
                     if apply_logging is not None:
                         apply_logging()
@@ -215,16 +236,9 @@ class MCPServerController:
                 if getattr(old_mcp, field) != getattr(new_mcp, field):
                     _LOGGER.warning(f'Configuration option mcp.{field} changed; a restart is required for this change to take effect')
 
-            old_disabled = _disabled_tools(old_mcp)
-            new_disabled = _disabled_tools(new_mcp)
-
-            for name in new_disabled - old_disabled:
-                if name in self.__tools:
-                    self.__server.remove_tool(name)
-
-            for name in old_disabled - new_disabled:
-                if (tool_func := self.__tools.get(name)) is not None:
-                    self.__server.add_tool(tool_func, name=name, description=tool_func.__doc__)
+            _warn_local_files(effective_mcp, stdio=self.__stdio if self.__stdio is not None else new_mcp.transport == 'stdio')
+            new_disabled = _disabled_tools(effective_mcp)
+            self.__update_tools(old_disabled, new_disabled)
 
             self.__config = new_config
 
@@ -237,6 +251,15 @@ class MCPServerController:
 
             return True
 
+    def __update_tools(self: Self, old_disabled: frozenset[str], new_disabled: frozenset[str]) -> None:
+        for name in new_disabled - old_disabled:
+            if name in self.__tools:
+                self.__server.remove_tool(name)
+
+        for name in old_disabled - new_disabled:
+            if (tool_func := self.__tools.get(name)) is not None:
+                self.__server.add_tool(tool_func, name=name, description=tool_func.__doc__)
+
     async def run_async(
         self: Self,
         transport: Literal['stdio', 'sse', 'streamable-http'] = 'stdio',
@@ -247,6 +270,18 @@ class MCPServerController:
         stop_event = anyio.Event()
 
         try:
+            async with self.__reload_lock:
+                self.__stdio = transport == 'stdio'
+                effective_config = _effective_config(self.__config, stdio=self.__stdio)
+                effective_mcp = effective_config.mcp or MCPConfig()
+                if effective_config != self.config:
+                    old_disabled = _disabled_tools(self.config.mcp or MCPConfig())
+                    with self.__tool_state.write_lock():
+                        self.__tool_state.update(effective_config)
+                        self.__tool_state.start_caching_dats()
+                    self.__update_tools(old_disabled, _disabled_tools(effective_mcp))
+                _warn_local_files(effective_mcp, stdio=self.__stdio)
+
             async with anyio.create_task_group() as tg:
                 tg.start_soon(_watch_config, self, self.__config_file, stop_event)
                 if signals := _available_signals():

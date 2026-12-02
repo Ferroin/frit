@@ -249,10 +249,10 @@ class _Editor:
     def _section(self: Self, path: KeyPath, model: type[BaseModel], description: str = '') -> None:
         '''Show the menu of the section at `path`, whose options are described by `model`, until the user goes back.'''
         title = ': '.join(filter(None, ('.'.join(path) or 'frit configuration', summary(description))))
-        section_options = options(model)
         commands = {'s': 'save', 'q': 'quit'} if not path else {'r': 'reset section', **_NAVIGATION}
 
         while True:
+            section_options = options(model, get_value(self._doc, path))
             items = [self._describe((*path, x.key), x) for x in section_options]
             choice = self._choose(title, items, commands)
             if self._common(choice):

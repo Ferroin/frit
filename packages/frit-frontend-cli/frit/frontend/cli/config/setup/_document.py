@@ -153,9 +153,9 @@ def _classify(annotation: object) -> tuple[Kind, bool, tuple[str, ...]]:
     return kind, nullable, ()
 
 
-def _option(name: str, info: FieldInfo) -> Option:
+def _option(name: str, info: FieldInfo, data: dict[str, object]) -> Option:
     kind, nullable, choices = _classify(info.annotation)
-    default = info.get_default(call_default_factory=True, validated_data={})
+    default = info.get_default(call_default_factory=True, validated_data=data)
     section = cast('type[BaseModel]', _unwrap(info.annotation)[0]) if kind is Kind.SECTION else None
     if section is not None and default is None:
         default = UNSET
@@ -163,12 +163,25 @@ def _option(name: str, info: FieldInfo) -> Option:
                   description=info.description or '', secret=not info.repr)
 
 
-def options(model: type[BaseModel]) -> tuple[Option, ...]:
+def options(model: type[BaseModel], values: object = UNSET) -> tuple[Option, ...]:
     '''Return the editable options of the configuration section described by `model`, in declaration order.
 
     Required options, such as `version`, are not editable, as they have only one valid value.
+    Data-dependent defaults use the section's earlier settings and their defaults.
     '''
-    return tuple(_option(name, info) for name, info in model.model_fields.items() if not info.is_required())
+    section = values if isinstance(values, Mapping) else {}
+    data: dict[str, object] = {}
+    result: list[Option] = []
+    for name, info in model.model_fields.items():
+        key = info.alias or name
+        if info.is_required():
+            if key in section or name in section:
+                data[name] = section.get(key, section.get(name))
+            continue
+        option = _option(name, info, data)
+        result.append(option)
+        data[name] = section.get(key, section.get(name, option.default))
+    return tuple(result)
 
 
 def dataclass_options(cls: type, *, hide_secrets: bool = True) -> tuple[Option, ...]:

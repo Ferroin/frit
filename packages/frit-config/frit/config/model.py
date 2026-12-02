@@ -376,9 +376,11 @@ class MCPConfig(_Model):
     ))
     host: str = Field(default='127.0.0.1', description='Host the HTTP transports listen on. The `--host` option overrides it.')
     port: StrictInt = Field(default=8000, ge=1, le=65535, description='Port the HTTP transports listen on. The `--port` option overrides it.')
-    local_files: StrictBool = Field(default=True, alias='local-files', description=(
-        'Allow tools to open server-local files by path.'
-    ))
+    local_files: StrictBool = Field(
+        default_factory=lambda data: data.get('transport', 'stdio') == 'stdio',
+        alias='local-files',
+        description='Allow tools to open server-local files by path. Defaults to true for stdio and false otherwise.',
+    )
     # Limits are `None` when there is no limit, which is written as `-1` or `null` in configuration files.
     max_cat_size: int | None = Field(default=MAX_CAT_SIZE, alias='max-cat-size', description=(
         f'Largest number of bytes that `rom_fs_cat` returns in one call. {_SIZE_DESCRIPTION}, or `-1` for no limit.'

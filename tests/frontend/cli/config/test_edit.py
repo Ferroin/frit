@@ -82,6 +82,15 @@ def test_options() -> None:
     assert _option(concurrency, 'readers').kind is document.Kind.VALUE
 
 
+def test_editor_updates_local_files_default(tmp_path: Path) -> None:
+    path = tmp_path / 'config.yaml'
+    path.write_text('version: 0\nmcp: {transport: http}\n')
+    result = _run(path, TOP['mcp'], MCP['transport'], 'stdio', 'q', 'y')
+    assert result.exit_code == 0, result.output
+    assert 'local-files = false (default)' in result.output
+    assert 'local-files = true (default)' in result.output
+
+
 def test_unwrap_union() -> None:
     '''Unions of several types other than `None` MUST be kept, with their nullability.'''
     annotation, nullable = document._unwrap(PluginSettings)

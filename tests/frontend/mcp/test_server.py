@@ -5,8 +5,8 @@
 
 from typing import TYPE_CHECKING
 
+import pytest
 lazy import anyio
-lazy import pytest
 
 lazy from mcp.server.mcpserver.exceptions import ToolError
 lazy from mcp.types import CallToolResult
@@ -19,7 +19,7 @@ lazy from frit.frontend.mcp.server import create_server, create_server_controlle
 
 if TYPE_CHECKING:
     from pathlib import Path
-    from typing import Final
+    from typing import Final, Literal
 
 _CORE_TOOL_NAMES: Final = frozenset({
     'features',
@@ -87,6 +87,49 @@ def test_create_server_disabled_tools() -> None:
     server = create_server(config)
     registered_tools = {tool.name for tool in server._tool_manager.list_tools()}
     assert registered_tools == _ALL_TOOL_NAMES - frozenset(disabled)
+
+
+@pytest.mark.parametrize(
+    ('transport', 'configured_transport', 'local_files', 'enabled', 'warns'),
+    (
+        ('streamable-http', 'stdio', '', False, False),
+        ('streamable-http', 'http', '', False, False),
+        ('streamable-http', 'http', ', local-files: true', True, True),
+        ('streamable-http', 'http', ', local-files: false', False, False),
+        ('stdio', 'http', '', True, False),
+        ('stdio', 'stdio', ', local-files: true', True, False),
+    ),
+)
+def test_local_files_follow_active_transport(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    transport: Literal['stdio', 'streamable-http'],
+    configured_transport: str,
+    local_files: str,
+    enabled: bool,
+    warns: bool,
+) -> None:
+    path = tmp_path / 'config.yaml'
+    path.write_text(f'version: 0\nmcp: {{transport: {configured_transport}{local_files}}}\n')
+    controller = create_server_controller(config_file=path)
+
+    async def serve(**_kwargs: int | str) -> None:
+        assert ('config_setup' in {tool.name for tool in controller.server._tool_manager.list_tools()}) is enabled
+        result = await controller.server.call_tool('features', {})
+        assert isinstance(result, CallToolResult)
+        assert result.structured_content is not None
+        assert result.structured_content['result']['local_files'] is enabled
+        assert ('Anyone with access to the MCP server socket' in caplog.text) is warns
+
+        caplog.clear()
+        assert await controller.reload()
+        assert ('config_setup' in {tool.name for tool in controller.server._tool_manager.list_tools()}) is enabled
+        assert ('Anyone with access to the MCP server socket' in caplog.text) is warns
+
+    monkeypatch.setattr(controller.server, 'run_stdio_async', serve)
+    monkeypatch.setattr(controller.server, 'run_streamable_http_async', serve)
+    anyio.run(lambda: controller.run_async(transport=transport))
 
 
 def test_local_tools_follow_configuration(tmp_path: Path) -> None:
