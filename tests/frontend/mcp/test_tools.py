@@ -26,7 +26,7 @@ lazy from frit.core.formats.atari.lynx import AtariLynxHeadered
 lazy from frit.core.threads import get_max_threads, set_max_threads
 lazy from frit.core.types.format import LiteAutodetectionRegistry
 lazy from frit.frontend._common import workers as workers_module
-lazy from frit.frontend.mcp import _worker as worker_module, tools as tools_module
+lazy from frit.frontend.mcp import _dispatch as dispatch_module, _worker as worker_module
 lazy from frit.frontend.mcp._worker import sanitize_paths
 lazy from frit.frontend.mcp.tools import ToolState, create_tools
 lazy from tests.core.file.patch.helpers import detection_only_format
@@ -958,18 +958,18 @@ def test_initialize(monkeypatch: pytest.MonkeyPatch, root_logger: logging.Logger
     loaded: list[Config] = []
     threads: list[int | None] = []
     intervals: list[float] = []
-    monkeypatch.setattr(tools_module, 'load_plugin_modules', loaded.append)
+    monkeypatch.setattr(dispatch_module, 'load_plugin_modules', loaded.append)
     monkeypatch.setattr(workers_module, 'set_max_threads', threads.append)
     monkeypatch.setattr(workers_module, 'set_change_check_interval', intervals.append)
     levels: list[int] = []
     sizes: list[int] = []
     monkeypatch.setattr(workers_module, 'set_compression_level', levels.append)
     monkeypatch.setattr(workers_module, 'set_max_memory_size', sizes.append)
-    monkeypatch.setattr(tools_module, '_WORKER_TOOLS', None)
+    monkeypatch.setattr(dispatch_module, '_WORKER_TOOLS', None)
     queue = multiprocessing.get_context().Queue()
     root_logger.addHandler(logging.NullHandler())
 
-    tools_module._initialize_worker(config, queue, logging.WARNING)
+    dispatch_module._initialize_worker(config, queue, logging.WARNING)
 
     assert loaded == [config]
     assert threads == [3]
@@ -978,7 +978,7 @@ def test_initialize(monkeypatch: pytest.MonkeyPatch, root_logger: logging.Logger
     assert sizes == [1 << 20]
     assert root_logger.level == logging.WARNING
     assert [type(x) for x in root_logger.handlers] == [QueueHandler]
-    assert tools_module._call_tool('rom_format_list', (), {})['result']
+    assert dispatch_module._call_tool('rom_format_list', (), {})['result']
 
     logging.getLogger('frit.test').warning('forwarded')
     logging.getLogger('frit.test').info('dropped')
@@ -992,10 +992,10 @@ def test_initialize(monkeypatch: pytest.MonkeyPatch, root_logger: logging.Logger
 
 def test_call_uninitialized(monkeypatch: pytest.MonkeyPatch) -> None:
     '''call() MUST refuse to run tools in a process that was not initialized.'''
-    monkeypatch.setattr(tools_module, '_WORKER_TOOLS', None)
+    monkeypatch.setattr(dispatch_module, '_WORKER_TOOLS', None)
 
     with pytest.raises(RuntimeError, match='not initialized'):
-        tools_module._call_tool('features', (), {})
+        dispatch_module._call_tool('features', (), {})
 
 
 class _FakeExecutor:
@@ -1032,9 +1032,9 @@ def fake_pool(monkeypatch: pytest.MonkeyPatch) -> list[_FakeExecutor]:
     '''Replace the process pool of the tools with _FakeExecutor, with workers initialized in the test process.'''
     created: list[_FakeExecutor] = []
     monkeypatch.setattr(_FakeExecutor, 'created', created)
-    monkeypatch.setattr(tools_module, 'ProcessPoolExecutor', _FakeExecutor)
+    monkeypatch.setattr(dispatch_module, 'ProcessPoolExecutor', _FakeExecutor)
     config = Config(version=0, concurrency=IN_PROCESS)
-    monkeypatch.setattr(tools_module, '_WORKER_TOOLS', create_tools(config))
+    monkeypatch.setattr(dispatch_module, '_WORKER_TOOLS', create_tools(config))
     return created
 
 
@@ -1054,7 +1054,7 @@ def test_pool_lifecycle(fake_pool: list[_FakeExecutor]) -> None:
     assert tools['rom_info'](data=rom_data, filename='game.lnx')['result']['format']
     (pool,) = fake_pool
     assert pool.kwargs['max_workers'] == 3
-    assert pool.kwargs['initializer'] is tools_module._initialize_worker
+    assert pool.kwargs['initializer'] is dispatch_module._initialize_worker
     initargs = pool.kwargs['initargs']
     assert initargs[0] is config
     assert initargs[2] == logging.getLogger().getEffectiveLevel()
@@ -1140,7 +1140,7 @@ def test_pool_start_failure(monkeypatch: pytest.MonkeyPatch) -> None:
         raise OSError('too many processes')
 
     monkeypatch.setattr(QueueListener, 'stop', stop)
-    monkeypatch.setattr(tools_module, 'ProcessPoolExecutor', fail)
+    monkeypatch.setattr(dispatch_module, 'ProcessPoolExecutor', fail)
     rom_data = base64.b64encode(_lynx_rom_bytes()).decode('ascii')
     tools = create_tools(Config.model_validate({'version': 0, 'concurrency': {'workers': 1}}))
 
@@ -1189,13 +1189,13 @@ def _initialize_parallel_test_worker(
     config: Config, log_queue: Queue[logging.LogRecord], log_level: int, barrier: Barrier,
 ) -> None:
     '''Install a tool that can only finish after a second worker starts running it.'''
-    tools_module._initialize_worker(config, log_queue, log_level)
+    dispatch_module._initialize_worker(config, log_queue, log_level)
 
     def features() -> dict[str, int]:
         barrier.wait(timeout=10)
         return {'result': os.getpid()}
 
-    tools = tools_module._WORKER_TOOLS
+    tools = dispatch_module._WORKER_TOOLS
     assert tools is not None
     tools['features'] = features
 
@@ -1209,7 +1209,7 @@ def test_parallel_complete_tool_calls(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[3]))
     barrier = multiprocessing.get_context().Barrier(2)
-    monkeypatch.setattr(tools_module, '_initialize_worker', partial(_initialize_parallel_test_worker, barrier=barrier))
+    monkeypatch.setattr(dispatch_module, '_initialize_worker', partial(_initialize_parallel_test_worker, barrier=barrier))
     config = Config.model_validate({'version': 0, 'concurrency': {'workers': 2}})
     state = ToolState(config)
     features = create_tools(config, state=state)['features']
@@ -1313,7 +1313,7 @@ def test_cache_dats_broken_pool(
         return pool
 
     with monkeypatch.context() as patch:
-        patch.setattr(tools_module, 'ProcessPoolExecutor', broken_pool)
+        patch.setattr(dispatch_module, 'ProcessPoolExecutor', broken_pool)
         state.start_caching_dats()
         state.wait_for_dats()
     assert 'A worker process stopped unexpectedly while caching' in caplog.text
@@ -1375,7 +1375,7 @@ def test_close_stops_caching(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ca
     from threading import Event, Thread
 
     import frit.core.dat.collection as collection_module
-    import frit.frontend.mcp.tools as module
+    import frit.frontend.mcp._dispatch as module
 
 
     caplog.set_level(logging.INFO, 'frit.frontend.mcp.tools')
@@ -1418,7 +1418,7 @@ def test_cancellable_executor() -> None:
     '''Tasks submitted after cancel() MUST be cancelled without running, and the underlying executor MUST keep running.'''
     from concurrent.futures import ThreadPoolExecutor
 
-    from frit.frontend.mcp.tools import _CancellableExecutor
+    from frit.frontend.mcp._dispatch import _CancellableExecutor
 
     with ThreadPoolExecutor(max_workers=1) as pool:
         executor = _CancellableExecutor(pool)
