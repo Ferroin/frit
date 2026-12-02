@@ -1,0 +1,192 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Tests for the MCP directory report tools.'''
+
+from contextlib import contextmanager
+from types import SimpleNamespace
+from typing import TYPE_CHECKING
+lazy import base64
+lazy import csv
+lazy import json
+
+lazy from io import StringIO
+
+import pytest
+
+lazy from mcp.server.mcpserver.exceptions import ToolError
+
+lazy import frit.core.dat.libretro as libretro_module
+lazy import frit.core.dat.retroachievements.lookup as ra_lookup_module
+lazy import frit.core.file.node as node_module
+lazy import frit.frontend.mcp.tools.report as report_module
+
+lazy from frit.config import Config
+lazy from frit.frontend.mcp.tools import create_tools
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterator
+    from pathlib import Path
+    from typing import Any, Final, Self
+
+    type Tools = dict[str, Callable[..., dict[str, Any]]]
+
+NES: Final = b'NES\x1a' + bytes((1, 1)) + bytes(10 + 24 * 1024)
+
+
+class FakeCollection:
+    '''Database collection that never matches.'''
+
+    __slots__ = ('subjects',)
+
+    def __init__(self: Self) -> None:
+        self.subjects: list[object] = []
+
+    def match_subject(self: Self, subject: object) -> list[object]:
+        self.subjects.append(subject)
+        return []
+
+
+@pytest.fixture
+def tools(tmp_path: Path) -> Tools:
+    return create_tools(Config.model_validate({
+        'version': 0, 'concurrency': {'workers': 0}, 'cache': {'path': str(tmp_path / 'cache')},
+    }))
+
+
+@pytest.fixture
+def roms(tmp_path: Path) -> Path:
+    '''Directory with one NES ROM.'''
+    path = tmp_path / 'roms'
+    path.mkdir()
+    (path / 'test.nes').write_bytes(NES)
+    return path
+
+
+def test_not_a_directory(tools: Tools, roms: Path) -> None:
+    with pytest.raises(ToolError, match='Not a directory'):
+        tools['rom_report'](str(roms / 'test.nes'))
+
+
+def test_csv_report(tools: Tools, roms: Path) -> None:
+    '''CSV reports MUST put path first, sort the other columns, and encode nested values as JSON.'''
+    result = tools['rom_report'](str(roms), hashes=['crc32'], report_format='csv')['result']
+    assert result['reported'] == 1
+    row, = csv.DictReader(StringIO(result['report'], newline=''))
+    assert list(row) == ['path', 'format', 'format_match', 'rom']
+    assert row['path'] == 'test.nes'
+    assert isinstance(json.loads(row['rom']), dict)
+
+
+def test_unrecognized_files_ignored(tools: Tools, roms: Path) -> None:
+    (roms / 'notes').write_bytes(b'')
+    result = tools['rom_report'](str(roms), hashes=[])['result']
+    assert (result['reported'], result['ignored'], result['errors']) == (1, 1, [])
+
+
+def test_errors_collected(tools: Tools, roms: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''An error opening one entry MUST be reported without ending the scan.'''
+    (roms / 'bad.nes').write_bytes(NES)
+    get_node = node_module.get_node
+
+    def failing(path: Path, **kwargs: Any) -> object:
+        if path.name == 'bad.nes':
+            raise OSError('unreadable')
+        return get_node(path, **kwargs)
+
+    monkeypatch.setattr(node_module, 'get_node', failing)
+    result = tools['rom_report'](str(roms), hashes=[])['result']
+    assert result['reported'] == 1
+    assert result['errors'] == [{'path': 'bad.nes', 'error': 'unreadable'}]
+
+
+def test_dat_report_unmatched_ignored(tools: Tools, roms: Path) -> None:
+    dat = ('<?xml version="1.0"?><datafile><header><name>Test</name></header>'
+           '<game name="Other"><rom name="other.bin" size="3" crc="352441c2"/></game></datafile>')
+    result = tools['dat_report'](str(roms), dat_data=base64.b64encode(dat.encode()).decode('ascii'), dat_filename='t.dat')['result']
+    assert (result['reported'], result['ignored']) == (0, 1)
+
+
+def test_dat_report_source_conflict(tools: Tools, roms: Path) -> None:
+    with pytest.raises(ToolError, match='Specify a DAT submission or db_ids'):
+        tools['dat_report'](str(roms), dat_path=str(roms), db_ids=['redump'])
+
+
+def test_dat_report_without_default(tools: Tools, roms: Path) -> None:
+    with pytest.raises(ToolError, match='No default DAT path configured'):
+        tools['dat_report'](str(roms))
+
+
+def test_dat_report_db_ids(tools: Tools, roms: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Managed databases MUST be combined into one collection.'''
+    requested: list[list[str]] = []
+
+    def collections(db_ids: list[str]) -> tuple[tuple[()], ...]:
+        requested.append(db_ids)
+        return ((), ())
+
+    monkeypatch.setattr(report_module, '_database_collections', collections)
+    result = tools['dat_report'](str(roms), db_ids=['a', 'b'])['result']
+    assert requested == [['a', 'b']]
+    assert (result['reported'], result['ignored'], result['dat_errors']) == (0, 1, [])
+
+
+def test_lr_report_managed(tools: Tools, roms: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    collection = FakeCollection()
+    monkeypatch.setattr(report_module, '_database_collection', lambda db_id: collection if db_id == 'libretro' else None)
+    result = tools['lr_report'](str(roms))['result']
+    assert result['reported'] == 1
+    row, = json.loads(result['report'])['rows']
+    assert row['matches'] == []
+    assert 'libretro_id' in row
+    assert len(collection.subjects) == 1
+
+
+def test_lr_report_local(tools: Tools, roms: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    loaded: list[dict[str, Any]] = []
+
+    def load_database(**kwargs: Any) -> FakeCollection:
+        loaded.append(kwargs)
+        return FakeCollection()
+
+    monkeypatch.setattr(libretro_module, 'load_database', load_database)
+    tools['lr_report'](str(roms), database_path=str(tmp_path))
+    assert loaded[0]['local_db'] == tmp_path
+
+
+class FakeRAPlugin:
+    '''RetroAchievements plugin with a configured API key and no snapshots.'''
+
+    __slots__ = ()
+    config = SimpleNamespace(api_key='configured')
+    source_url = 'https://example.invalid/'
+
+    @contextmanager
+    def snapshot_sources(self: Self) -> Iterator[str]:
+        yield 'snapshots'
+
+
+@pytest.mark.parametrize(('api_key', 'expected'), [(None, 'configured'), ('given', 'given')])
+def test_ra_report(tools: Tools, roms: Path, monkeypatch: pytest.MonkeyPatch, api_key: str | None, expected: str) -> None:
+    '''ra_report MUST look up each ROM with the given or configured API key and the local snapshots.'''
+    calls: list[dict[str, Any]] = []
+
+    def lookup(_rom: object, **kwargs: Any) -> list[object]:
+        calls.append(kwargs)
+        return [SimpleNamespace(serializable_info={'id': 1})]
+
+    monkeypatch.setattr(report_module, '_database', lambda _db_id: FakeRAPlugin())
+    monkeypatch.setattr(ra_lookup_module, 'lookup', lookup)
+    result = tools['ra_report'](str(roms), api_key=api_key, console=7, source='local')['result']
+    row, = json.loads(result['report'])['rows']
+    assert row['matches'] == [{'id': 1}]
+    assert calls == [{
+        'local_db': 'snapshots', 'source': 'local', 'api_key': expected, 'console': 7, 'base_url': 'https://example.invalid/',
+    }]
+
+
+def test_directory_cycle(tools: Tools, roms: Path) -> None:
+    '''A directory reached again through a symbolic link MUST be scanned only once.'''
+    (roms / 'loop').symlink_to(roms, target_is_directory=True)
+    result = tools['rom_report'](str(roms), hashes=[])['result']
+    assert (result['reported'], result['errors']) == (1, [])
