@@ -79,6 +79,37 @@ def test_container_tools(workflows: dict[str, Callable[..., dict[str, Any]]], tm
         workflows['container_cp'](path='/', destination=str(target), **submitted)
 
 
+@pytest.mark.parametrize(('recorded', 'opens'), ((6, 0), (None, 1), (2, 1)))
+def test_container_cat_limit(recorded: int | None, opens: int, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The cat limit MUST preflight known sizes and bound reads even with missing or understated sizes.'''
+    from zipfile import ZipFile
+
+    from frit.core.file.container.zip import Zip
+
+    source = tmp_path / 'game.zip'
+    with ZipFile(source, 'w') as archive:
+        archive.writestr('game.bin', b'abcdef')
+    cat = create_tools(Config.model_validate({
+        'version': 0, 'concurrency': {'workers': 0}, 'mcp': {'max-cat-size': 2},
+        'cache': {'path': str(tmp_path / 'cache')},
+    }))['container_cat']
+    opened: list[str] = []
+    original_open = Zip.open_member
+
+    def open_member(self: Zip, member: str) -> Any:
+        opened.append(member)
+        return original_open(self, member)
+
+    monkeypatch.setattr(Zip, 'open_member', open_member)
+    monkeypatch.setattr(Zip, 'member_recorded_size', lambda self, member: recorded)
+    arguments = {'file_path': str(source), 'path': 'game.bin', 'format': 'zip'}
+    with pytest.raises(ToolError, match='use offset and length'):
+        cat(**arguments, offset=1)
+    assert len(opened) == opens
+    assert cat(**arguments, offset=4, length=100)['result'] == 'ZWY='
+    assert cat(**arguments, offset=7)['result'] == ''
+
+
 def test_config_formats(workflows: dict[str, Callable[..., dict[str, Any]]]) -> None:
     '''Config dump must serialize each supported format.'''
     for format, parse in (('json', json.loads), ('toml', tomllib.loads), ('yaml', yaml.safe_load)):
@@ -357,11 +388,15 @@ def test_toml_config_setup_can_clear_a_nullable_plugin_option(tmp_path: Path) ->
     assert tomllib.loads(path.read_text())['plugins']['frit.core.formats']['nintendo_ds'] == {}
 
 
-@pytest.mark.parametrize(('code', 'published'), ((errno.EPERM, True), (errno.EOPNOTSUPP, True), (errno.EACCES, False)))
+@pytest.mark.parametrize(('code', 'message'), (
+    (errno.EPERM, 'Cannot publish output atomically without hard links'),
+    (errno.EOPNOTSUPP, 'Cannot publish output atomically without hard links'),
+    (errno.EACCES, None),
+))
 def test_output_file_without_links(
-    code: int, published: bool, workflows: dict[str, Callable[..., dict[str, Any]]], tmp_path: Path,
+    code: int, message: str | None, workflows: dict[str, Callable[..., dict[str, Any]]], tmp_path: Path,
 ) -> None:
-    '''Single file outputs MUST be published as multi-file outputs are when hard links fail.'''
+    '''A POSIX publication failure MUST leave no output or temporary file.'''
     original = {'data': 'YWJj', 'filename': 'game.bin'}
     bps = workflows['patch_create']('bps', **original, target_data='YWJk', target_filename='changed.bin')['result']
     output = tmp_path / 'out' / 'patched.bin'
@@ -370,13 +405,11 @@ def test_output_file_without_links(
     def link(*args: object, **kwargs: object) -> None:
         raise OSError(code, os.strerror(code))
 
+    from frit.core import util
+
     with pytest.MonkeyPatch.context() as monkeypatch:
+        monkeypatch.setattr(util.sys, 'platform', 'linux')
         monkeypatch.setattr(os, 'link', link)
-        if published:
+        with pytest.raises(ToolError, match=message or os.strerror(code)):
             workflows['patch_apply'](**original, patch_data=bps, patch_filename='game.bps', output_path=str(output))
-        else:
-            with pytest.raises(ToolError, match=os.strerror(code)):
-                workflows['patch_apply'](**original, patch_data=bps, patch_filename='game.bps', output_path=str(output))
-    assert list(output.parent.iterdir()) == ([output] if published else [])
-    if published:
-        assert output.read_bytes() == b'abd'
+    assert not list(output.parent.iterdir())

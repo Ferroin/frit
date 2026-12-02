@@ -163,9 +163,10 @@ or guarantee emulator compatibility. Arcade sets do not store NeoSD menu metadat
 
 ## Output and configuration
 
-Files that commands write never replace an existing file, and only appear once they are complete, so an interrupted
-or failed command leaves nothing behind. On filesystems without hard links, such as FAT and exFAT, a new output is
-briefly visible as an empty file while it is put in place, and an interruption at that moment can leave it empty.
+Output files appear at their final paths only once complete. Commands preserve existing files. On non-Windows systems,
+publishing a new output requires hard-link support from the destination filesystem. Windows can publish by renaming
+the completed file when hard links are unavailable. When a command copies several files, a failure can leave earlier
+completed files and directories in place.
 
 Global options precede the command group, for example `frit --output-format json rom info game.nes`.
 `--output-format` accepts `human` (default), `yaml`, `json`, `json-terse`, and `shell`.

@@ -142,48 +142,30 @@ def _no_links(monkeypatch: pytest.MonkeyPatch) -> None:
     def link(*args: object, **kwargs: object) -> None:
         raise PermissionError(errno.EPERM, 'Operation not permitted')
 
+    monkeypatch.setattr(sys, 'platform', 'linux')
     monkeypatch.setattr(os, 'link', link)
 
 
 def test_new_output_without_links(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    '''Filesystems without hard links MUST still publish complete outputs and remove temporary data.'''
+    '''A POSIX link failure MUST report the publication error and remove temporary data.'''
     _no_links(monkeypatch)
     path = tmp_path / 'output'
-    with new_output(path) as stream:
-        stream.write(b'complete')
-    assert path.read_bytes() == b'complete'
-    assert tuple(tmp_path.iterdir()) == (path,)
+    with pytest.raises(click.ClickException, match='Cannot publish output atomically without hard links'):
+        with new_output(path) as stream:
+            stream.write(b'complete')
+    assert not tuple(tmp_path.iterdir())
 
 
 def test_new_output_without_links_race(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''Without hard links, a destination created during processing MUST survive unchanged.'''
     _no_links(monkeypatch)
     path = tmp_path / 'output'
-    with pytest.raises(click.ClickException, match='already exists'):
+    with pytest.raises(click.ClickException, match='Cannot publish output atomically without hard links'):
         with new_output(path) as stream:
             stream.write(b'new')
             path.write_bytes(b'concurrent')
     assert path.read_bytes() == b'concurrent'
     assert tuple(tmp_path.iterdir()) == (path,)
-
-
-@pytest.mark.parametrize('failing', ('open', 'replace'))
-def test_new_output_without_links_failure(failing: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    '''Publication failures MUST be reported without leaving a reservation or temporary data behind.'''
-    _no_links(monkeypatch)
-    original = getattr(os, failing)
-
-    def fail(target: object, *args: object, **kwargs: object) -> object:
-        if failing == 'open' and target != tmp_path / 'output':
-            return original(target, *args, **kwargs)
-        raise OSError(errno.EIO, 'Input/output error')
-
-    monkeypatch.setattr(os, failing, fail)
-    path = tmp_path / 'output'
-    with pytest.raises(click.ClickException, match='Unable to create output .*: Input/output error'):
-        with new_output(path) as stream:
-            stream.write(b'new')
-    assert not tuple(tmp_path.iterdir())
 
 
 def test_log_message_handlers(caplog: pytest.LogCaptureFixture, capsys: pytest.CaptureFixture[str]) -> None:

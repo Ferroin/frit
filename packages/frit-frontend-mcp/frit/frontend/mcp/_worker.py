@@ -342,6 +342,12 @@ def rom_fs_stat(roms: ROMCache, path: Path, filename: str, options: ROMOptions, 
             raise ToolError(str(error)) from error
 
 
+def check_cat_size(count: int, limit: int) -> None:
+    '''Reject an oversized range of a file requested through a cat tool.'''
+    if count > limit:
+        raise ToolError(f'Reading {count} bytes exceeds the limit of {limit} bytes; use offset and length to read in parts')
+
+
 def rom_fs_cat(
     roms: ROMCache,
     path: Path,
@@ -360,10 +366,8 @@ def rom_fs_cat(
                 raise ToolError(f'Is a directory: {fs_path}')
             count = max(entry.seek(0, os.SEEK_END) - offset, 0)
             count = count if length is None else min(count, length)
-            if max_cat_size is not None and count > max_cat_size:
-                raise ToolError(
-                    f'Reading {count} bytes exceeds the limit of {max_cat_size} bytes; use offset and length to read in parts',
-                )
+            if max_cat_size is not None:
+                check_cat_size(count, max_cat_size)
             entry.seek(offset)
             return {'result': base64.b64encode(entry.read(count)).decode('ascii')}
         except (OSError, ValueError, FRITException, NotImplementedError) as error:

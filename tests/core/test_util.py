@@ -639,15 +639,14 @@ def _link_error(monkeypatch: pytest.MonkeyPatch, code: int) -> None:
 
 @pytest.mark.parametrize('code', (errno.EPERM, errno.EOPNOTSUPP, errno.ENOSYS, errno.EMLINK, errno.EXDEV))
 def test_publish_new_output_without_links(code: int, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    '''Outputs MUST still be published completely when hard links are not supported.'''
-    from frit.core.util import new_output
+    '''On POSIX missing hard-link support MUST fail before creating the destination.'''
+    from frit.core import util
 
+    monkeypatch.setattr(util.sys, 'platform', 'linux')
     _link_error(monkeypatch, code)
-    path = tmp_path / 'output'
-    with new_output(path) as output:
+    with pytest.raises(OSError, match='Cannot publish output atomically without hard links'), util.new_output(tmp_path / 'output') as output:
         output.write(b'complete')
-    assert path.read_bytes() == b'complete'
-    assert list(tmp_path.iterdir()) == [path]
+    assert not list(tmp_path.iterdir())
 
 
 @pytest.mark.parametrize('code', (errno.EACCES, errno.ENOSPC, errno.EIO))
@@ -658,21 +657,6 @@ def test_publish_new_output_other_errors(code: int, tmp_path: Path, monkeypatch:
     _link_error(monkeypatch, code)
     path = tmp_path / 'output'
     with pytest.raises(OSError, match=os.strerror(code)), new_output(path) as output:
-        output.write(b'complete')
-    assert not list(tmp_path.iterdir())
-
-
-def test_publish_new_output_replace_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    '''The reservation MUST be removed when replacing it fails.'''
-    from frit.core.util import new_output
-
-    _link_error(monkeypatch, errno.EPERM)
-
-    def replace(*args: object) -> None:
-        raise OSError(errno.EIO, 'Input/output error')
-
-    monkeypatch.setattr(os, 'replace', replace)
-    with pytest.raises(OSError, match='Input/output error'), new_output(tmp_path / 'output') as output:
         output.write(b'complete')
     assert not list(tmp_path.iterdir())
 

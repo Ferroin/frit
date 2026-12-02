@@ -32,6 +32,7 @@ lazy from ..util import (
     PathDependency,
     PathFingerprint,
     copy_file_data,
+    new_output,
     path_dependencies_unchanged,
     path_fingerprint,
     record_path_dependency,
@@ -890,7 +891,9 @@ class Archive(
             copy_file_data(src, target)
 
     def extract_all(self: Self, target: Path | Node) -> None:
-        '''Extract members without overwriting files or following existing destination links.'''
+        '''Extract members without overwriting files or following existing destination links.
+
+           If extraction fails, directories and complete members already extracted may remain.'''
         if isinstance(target, Node):
             target = target.path
 
@@ -900,7 +903,8 @@ class Archive(
         '''Extract the contents of the specified archive directory into target.
 
            The directory is relative to the root of the archive. Its
-           descendants retain their paths relative to that directory.'''
+           descendants retain their paths relative to that directory. If extraction fails,
+           directories and complete members already extracted may remain.'''
         prefix = directory.parts
         members = []
         found = False
@@ -926,6 +930,23 @@ class Archive(
         '''Extract members with their destination components and directory flags.'''
         if target.is_symlink() or target.is_junction():
             raise ValueError('Extraction directory must not be a link')
+        plan = tuple(members)
+        destinations: dict[Path, bool] = {}
+        for _, parts, directory in plan:
+            path = target
+            for index, part in enumerate(parts, start=1):
+                path = path / part
+                needs_directory = directory or index < len(parts)
+                if path in destinations:
+                    if not needs_directory or not destinations[path]:
+                        raise FileExistsError(errno.EEXIST, 'Conflicting archive paths', path)
+                    continue
+                if path.is_symlink() or path.is_junction():
+                    raise ValueError('Extraction path must not contain links')
+                if path.exists() and (not needs_directory or not path.is_dir()):
+                    raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), path)
+                destinations[path] = needs_directory
+
         target.mkdir(parents=True, exist_ok=True)
 
         # Directory-relative descriptors keep traversal confined even if a
@@ -934,7 +955,7 @@ class Archive(
             flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
             root = os.open(target, flags)
             try:
-                for member, parts, directory in members:
+                for member, parts, directory in plan:
                     self._extract_confined_member(root, member, parts, directory, flags)
             finally:
                 os.close(root)
@@ -942,7 +963,7 @@ class Archive(
 
         # On hosts without directory-relative opens, reject existing links
         # in every component and create files exclusively.
-        for member, parts, directory in members:
+        for member, parts, directory in plan:
             parent = target
             for part in parts if directory else parts[:-1]:
                 parent = parent / part
@@ -950,7 +971,7 @@ class Archive(
                     raise ValueError('Extraction path must not contain links')
                 parent.mkdir(exist_ok=True)
             if not directory:
-                with (parent / parts[-1]).open('xb') as output:
+                with new_output(parent / parts[-1]) as output:
                     self.extract_member(member, output)
 
     def _extract_confined_member(
@@ -967,8 +988,7 @@ class Archive(
                 parent = os.open(part, flags, dir_fd=parent)
                 stack.callback(os.close, parent)
             if not directory:
-                fd = os.open(parts[-1], os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666, dir_fd=parent)
-                with os.fdopen(fd, 'wb') as output:
+                with new_output(Path(parts[-1]), dir_fd=parent) as output:
                     self.extract_member(member, output)
 
     @property

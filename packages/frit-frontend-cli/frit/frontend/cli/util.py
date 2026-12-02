@@ -59,8 +59,8 @@ def new_output(path: Path) -> Generator[IO[bytes], None, None]:
        This is frit.core.util.new_output(): the output is written to a
        temporary file beside `path` and published without replacing an
        existing destination, so `path` only appears once the output is
-       complete, except on filesystems without hard links, where it is
-       briefly empty. Temporary data is always removed.'''
+       complete. Publication requires hard links or a Windows no-replace
+       rename. Temporary data is removed when the context exits.'''
     if os.path.lexists(path):
         raise click.ClickException(f'Output already exists: {path}')
 

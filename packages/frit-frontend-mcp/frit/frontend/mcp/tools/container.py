@@ -162,12 +162,22 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
             if isinstance(entry, dict):
                 raise IsADirectoryError(path)
             limit = state.snapshot.max_cat_size
-            count = length if limit is None else min(length if length is not None else limit + 1, limit + 1)
+            count = length
+            if limit is not None:
+                if entry.recorded_size is not None and (size := entry.recorded_size()) is not None:
+                    available = max(size - offset, 0)
+                    _worker.check_cat_size(available if length is None else min(available, length), limit)
+                count = limit + 1 if length is None else min(length, limit + 1)
+            if count == 0:
+                return binary_result(b'')
             with entry.opener() as stream:
                 remaining = offset
                 while remaining and (chunk := stream.read(min(remaining, 1024 * 1024))):
                     remaining -= len(chunk)
-                return binary_result(stream.read() if count is None else stream.read(count))
+                payload = stream.read() if count is None else stream.read(count)
+            if limit is not None:
+                _worker.check_cat_size(len(payload), limit)
+            return binary_result(payload)
 
     def container_cp(
         data: str | None = None, filename: str | None = None, file_path: str | None = None, *,

@@ -45,6 +45,7 @@ if TYPE_CHECKING:
     from typing import Final
 
     from frit.core.file.node import Container, CreateFlagValue
+    from frit.core.types.file import WRBinary
 
 
 def test_node_lock_exception(tmp_path: Path) -> None:
@@ -177,6 +178,50 @@ def test_extract_empty_destination(portable: bool, tmp_path: Path, monkeypatch: 
         archive.writestr('../', b'')
     with pytest.raises(ValueError, match='empty destination'):
         Zip(path).extract_all(tmp_path / 'target')
+
+
+@pytest.mark.parametrize('collision', ('archive', 'destination'))
+def test_extract_preflights_late_conflict(collision: str, tmp_path: Path) -> None:
+    '''Path conflicts MUST be detected before any archive member is written.'''
+    source = tmp_path / 'conflict.zip'
+    target = tmp_path / 'target'
+    target.mkdir()
+    with ZipFile(source, 'w') as archive:
+        archive.writestr('nested/first', b'first')
+        archive.writestr('second', b'second')
+        if collision == 'archive':
+            archive.writestr('./second', b'duplicate')
+        else:
+            (target / 'second').write_bytes(b'existing')
+    with pytest.raises(FileExistsError):
+        Zip(source).extract_all(target)
+    assert not (target / 'nested').exists()
+    if collision == 'destination':
+        assert (target / 'second').read_bytes() == b'existing'
+
+
+@pytest.mark.parametrize('portable', (False, True))
+def test_extract_discards_failed_member(portable: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A failed member MUST leave neither a partial output nor a staging file.'''
+    if portable:
+        monkeypatch.setattr(os, 'supports_dir_fd', set())
+    source = tmp_path / 'tree.zip'
+    target = tmp_path / 'target'
+    with ZipFile(source, 'w') as archive:
+        archive.writestr('first', b'data')
+        archive.writestr('second', b'data')
+
+    def extract_member(self: Zip, member: str, output: WRBinary) -> None:
+        assert not (target / member).exists()
+        output.write(b'data')
+        if member == 'second':
+            raise OSError('write failed')
+
+    monkeypatch.setattr(Zip, 'extract_member', extract_member)
+    with pytest.raises(OSError, match='write failed'):
+        Zip(source).extract_all(target)
+    assert list(target.iterdir()) == [target / 'first']
+    assert (target / 'first').read_bytes() == b'data'
 
 
 def test_get_node_reentrant(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

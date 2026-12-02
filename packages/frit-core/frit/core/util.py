@@ -484,68 +484,61 @@ def _links_unsupported(error: OSError, /) -> bool:
     }
 
 
-def publish_new_output(temporary: str | Path, target: Path) -> None:
-    '''Publish a closed temporary output file as `target`, without replacing an existing destination.
+def publish_new_output(temporary: str | Path, target: Path, *, dir_fd: int | None = None) -> None:
+    '''Publish a closed temporary output file atomically without replacing an existing destination.
 
-       `temporary` MUST be on the same filesystem as `target`, normally in
-       the same directory. It is hard linked to `target`, so the complete
-       output appears at once, and FileExistsError is raised if `target`
-       exists. The temporary file is left for the caller to remove.
-
-       Only if hard links are not supported, as given by
-       _links_unsupported(), is the output published in another way. On Windows
-       it is renamed to `target`, which also appears at once and never
-       replaces an existing file. Elsewhere `target` is first created
-       exclusively as an empty file, which the temporary file then
-       replaces, so an existing destination is still never replaced, but
-       `target` is briefly visible with no data, and is left empty if the
-       process is interrupted at that point. An empty `target` is removed
-       if replacing it fails. Other errors are raised without publishing
-       anything.'''
+       Both paths MUST be on the same filesystem. When dir_fd is supplied,
+       both paths are relative to that open directory. A successful hard
+       link leaves the temporary file for the caller to remove. On Windows,
+       a no-replace rename is used if hard links are unavailable. Elsewhere,
+       failure to create a hard link leaves the destination untouched.'''
     try:
-        os.link(temporary, target)
-        return
-    except FileExistsError:
-        raise
+        if dir_fd is None:
+            os.link(temporary, target)
+        else:
+            os.link(temporary, target, src_dir_fd=dir_fd, dst_dir_fd=dir_fd)
     except OSError as exc:
         if not _links_unsupported(exc):
             raise
-
-    if sys.platform == 'win32':
-        os.rename(temporary, target)
-        return
-
-    os.close(os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666))
-
-    try:
-        os.replace(temporary, target)
-    except OSError:
-        target.unlink(missing_ok=True)
-        raise
+        if sys.platform == 'win32':
+            os.rename(temporary, target)
+        else:
+            raise OSError(
+                exc.errno, 'Cannot publish output atomically without hard links', target,
+            ) from exc
 
 
 @contextmanager
-def new_output(target: Path) -> Iterator[BinaryIO]:
-    '''Write a new output beside its destination, and publish it as `target` once the block exits without an exception.
+def new_output(target: Path, *, dir_fd: int | None = None) -> Iterator[BinaryIO]:
+    '''Write a temporary file beside target and publish it atomically on successful exit.
 
-       The stream is a new temporary file in the directory of `target`,
-       opened for reading and writing, so that writers MAY seek back to
-       update or check what they wrote. It is published with
-       publish_new_output() after it is closed, so `target` does not exist
-       while it is written, and the temporary file is always removed.
-       Raises FileExistsError if `target` exists, before anything is
-       written.'''
-    if os.path.lexists(target):
+       The stream supports reads, writes, and seeks. The temporary file is
+       removed on exit. Raises FileExistsError if target already exists.
+       When supplied, dir_fd anchors all operations to an open directory
+       and target MUST be a single filename.'''
+    if dir_fd is None:
+        exists = os.path.lexists(target)
+    else:
+        try:
+            os.stat(target, dir_fd=dir_fd, follow_symlinks=False)
+        except FileNotFoundError:
+            exists = False
+        else:
+            exists = True
+    if exists:
         raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), target)
 
     temporary = target.with_name(f'.frit-{uuid4().hex}')
-    stream = temporary.open('x+b')
+    fd = os.open(temporary, os.O_RDWR | os.O_CREAT | os.O_EXCL | getattr(os, 'O_BINARY', 0), 0o666, dir_fd=dir_fd)
     try:
-        with stream:
+        with os.fdopen(fd, 'w+b') as stream:
             yield stream
-        publish_new_output(temporary, target)
+        publish_new_output(temporary, target, dir_fd=dir_fd)
     finally:
-        temporary.unlink(missing_ok=True)
+        try:
+            os.unlink(temporary, dir_fd=dir_fd)
+        except FileNotFoundError:
+            pass
 
 
 def record_path_dependency(path: Path, fingerprint: PathFingerprint | EllipsisType = ...) -> None:
