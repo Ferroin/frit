@@ -388,7 +388,7 @@ def test_implicit_parse_failures(
     tools: dict[str, Callable[..., dict[str, object]]], monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
 ) -> None:
     '''Implicit parsing MUST keep using the previous data if no file can be parsed, and warn about it and incomplete data.'''
-    from frit.frontend.mcp.tools import _database_collection
+    from frit.frontend.mcp.tools._context import _database_collection
 
     def fetch(url: str, target: Path, /, **kwargs: object) -> tuple[Path, ...]:
         (target / 'Good.rdb').write_bytes(_make_rdb('Good'))

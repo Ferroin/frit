@@ -532,7 +532,7 @@ def test_reload_waits_for_inflight_tool_calls(tmp_path: Path, monkeypatch: pytes
     from threading import Barrier, Event, Thread
 
     import frit.frontend.mcp.server as server_module
-    import frit.frontend.mcp.tools as tools_module
+    import frit.frontend.mcp.tools.rom as tools_module
 
     cfg = tmp_path / 'config.yaml'
     cfg.write_text('version: 0\nconcurrency:\n  workers: 0\n')
