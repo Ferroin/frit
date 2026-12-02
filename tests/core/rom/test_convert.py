@@ -16,6 +16,7 @@ lazy from frit.core.rom.convert import ROMConverter
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
+    from typing import Any
 
     from frit.core.rom.base import ROM
 
@@ -109,3 +110,29 @@ def test_byte_order_conversion_patched(get_test_data: Callable[[str], Path], tmp
     assert raw.tell() == 0x5
     raw.seek(0)
     assert raw.read() == original
+
+
+def test_byte_order_conversion_staged(source_rom: ROM, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Byte-order conversion output MUST NOT be visible while written, and a failed conversion MUST leave nothing.'''
+    from frit.core.rom import convert as convert_module
+
+    target = tmp_path / 'swapped.gb'
+    real = convert_module.copy_file_data
+    seen: list[bool] = []
+
+    def copy(*args: Any, **kwargs: Any) -> Any:
+        seen.append(target.exists())
+        if fail:
+            raise OSError('write failed')
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(convert_module, 'copy_file_data', copy)
+    fail = True
+    with pytest.raises(OSError, match='write failed'):
+        convert_module.convert_byte_order((1, 0))(source_rom, target)
+    assert not list(tmp_path.iterdir())
+
+    fail = False
+    convert_module.convert_byte_order((1, 0))(source_rom, target)
+    assert seen == [False, False]
+    assert target.exists()
