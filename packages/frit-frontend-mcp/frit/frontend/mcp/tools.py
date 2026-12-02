@@ -11,7 +11,6 @@ from dataclasses import dataclass, replace
 from threading import Lock
 from typing import TYPE_CHECKING, Any, Literal, TypedDict, cast
 lazy import base64
-lazy import errno
 lazy import functools
 lazy import multiprocessing
 lazy import ntpath
@@ -604,18 +603,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
             output = Path(directory) / (filename if destination is None else destination.name)
             yield output
             if destination is not None:
-                try:
-                    os.link(output, destination)
-                except OSError as error:
-                    if error.errno not in (errno.EOPNOTSUPP, errno.ENOSYS, errno.EPERM):
-                        raise
-                    with destination.open('xb'):
-                        pass
-                    try:
-                        os.replace(output, destination)
-                    except OSError:
-                        destination.unlink()
-                        raise
+                publish_new_output(output, destination)
 
     @contextlib.contextmanager
     def output_files(output_path: str | None, filename: str = 'output') -> Generator[Path, None, None]:

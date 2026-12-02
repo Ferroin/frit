@@ -18,7 +18,6 @@ lazy import sys
 
 lazy from concurrent.futures import ProcessPoolExecutor
 lazy from logging.handlers import QueueListener
-lazy from tempfile import NamedTemporaryFile
 
 lazy import rich_click as click
 lazy import yaml
@@ -32,7 +31,7 @@ lazy from rich.tree import Tree
 
 lazy from frit.config import Config
 lazy from frit.core.file.patch import observe_patching
-lazy from frit.core.util import publish_new_output as publish_core_output
+lazy from frit.core.util import new_output as core_new_output, publish_new_output as publish_core_output
 lazy from frit.frontend._common.workers import ForwardHandler, initialize_worker
 lazy from frit.frontend.cli._progress import GroupedProgress, ReportingProgress
 lazy from frit.frontend.cli._status import get_status
@@ -55,30 +54,28 @@ if TYPE_CHECKING:
 
 @contextmanager
 def new_output(path: Path) -> Generator[IO[bytes], None, None]:
-    '''Publish a completed output exclusively, cleaning up failed attempts.
+    '''Write a new output and publish it once complete, reporting failures as command errors.
 
-       The output is written to a temporary file in the destination
-       directory, which is then hard linked to the destination, so the
-       complete output appears atomically and an existing destination is
-       never replaced. On filesystems without hard links, the destination
-       name is first reserved by exclusively creating an empty file, which
-       the temporary file then atomically replaces. In that case an
-       existing destination is still never replaced, and the destination
-       only ever holds no data or the complete output.'''
+       This is frit.core.util.new_output(): the output is written to a
+       temporary file beside `path` and published without replacing an
+       existing destination, so `path` only appears once the output is
+       complete, except on filesystems without hard links, where it is
+       briefly empty. Temporary data is always removed.'''
     if os.path.lexists(path):
         raise click.ClickException(f'Output already exists: {path}')
 
-    # A named file on the destination filesystem is required for atomic publication.
-    temporary = NamedTemporaryFile(mode='w+b', prefix='.frit-', dir=path.parent, delete=False)
+    written = False
     try:
-        with temporary:
-            yield temporary.file
-        publish_new_output(temporary.name, path)
-    finally:
-        try:
-            os.unlink(temporary.name)
-        except FileNotFoundError:
-            pass
+        with core_new_output(path) as stream:
+            yield stream
+            written = True
+    except OSError as error:
+        # Errors from the caller's block are its own to report.
+        if not written:
+            raise
+        if isinstance(error, FileExistsError):
+            raise click.ClickException(f'Output already exists: {path}') from error
+        raise click.ClickException(f'Unable to create output {path}: {error.strerror}') from error
 
 
 def publish_new_output(temporary: str, path: Path) -> None:

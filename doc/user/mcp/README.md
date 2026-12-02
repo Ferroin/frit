@@ -156,6 +156,10 @@ For patch operations with multiple inputs, the original uses `data` and `filenam
 server-local `output_path` where supported. Both automatic patch tools require a local input, and `patch_auto_apply`
 also requires a local output.
 
+Outputs written to an `output_path` never replace an existing file, and only appear once they are complete, so a
+failed tool call leaves nothing behind. On filesystems without hard links, such as FAT and exFAT, a new output is
+briefly visible as an empty file while it is put in place.
+
 `config_setup` asks for a JSON object of changes using MCP form elicitation. It preserves omitted settings and validates
 changes before writing them. Use a client that supports form elicitation and keep credentials out of the form.
 For TOML files, `null` clears a nullable setting when omitting it preserves the same value.

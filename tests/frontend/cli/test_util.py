@@ -641,3 +641,13 @@ def test_make_progress_forced(terminal: bool, monkeypatch: pytest.MonkeyPatch) -
         display.refresh()
         assert (display.console.color_system is not None) is terminal
     assert 'Work' in stream.getvalue()
+
+
+def test_new_output_block_errors(tmp_path: Path) -> None:
+    '''Errors raised while writing MUST propagate unchanged, without publishing partial output.'''
+    with pytest.raises(OSError, match='disk failed') as raised:
+        with new_output(tmp_path / 'output') as stream:
+            stream.write(b'partial')
+            raise OSError(errno.EIO, 'disk failed')
+    assert not isinstance(raised.value, click.ClickException)
+    assert not tuple(tmp_path.iterdir())

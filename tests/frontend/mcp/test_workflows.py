@@ -3,9 +3,12 @@
 
 '''Tests for the MCP file and configuration workflows.'''
 
+import errno
+
 from typing import TYPE_CHECKING
 lazy import base64
 lazy import json
+lazy import os
 lazy import tomllib
 
 lazy from pathlib import Path
@@ -376,3 +379,28 @@ def test_toml_config_setup_can_clear_a_nullable_plugin_option(tmp_path: Path) ->
     path.write_text('version = 0\n[plugins."frit.core.formats".nintendo_ds]\n')
     update_config(path, json.dumps({'plugins': {'frit.core.formats': {'nintendo_ds': {'dsi_common_key': None}}}}))
     assert tomllib.loads(path.read_text())['plugins']['frit.core.formats']['nintendo_ds'] == {}
+
+
+@pytest.mark.parametrize(('code', 'published'), ((errno.EPERM, True), (errno.EOPNOTSUPP, True), (errno.EACCES, False)))
+def test_output_file_without_links(
+    code: int, published: bool, workflows: dict[str, Callable[..., dict[str, Any]]], tmp_path: Path,
+) -> None:
+    '''Single file outputs MUST be published as multi-file outputs are when hard links fail.'''
+    original = {'data': 'YWJj', 'filename': 'game.bin'}
+    bps = workflows['patch_create']('bps', **original, target_data='YWJk', target_filename='changed.bin')['result']
+    output = tmp_path / 'out' / 'patched.bin'
+    output.parent.mkdir()
+
+    def link(*args: object, **kwargs: object) -> None:
+        raise OSError(code, os.strerror(code))
+
+    with pytest.MonkeyPatch.context() as monkeypatch:
+        monkeypatch.setattr(os, 'link', link)
+        if published:
+            workflows['patch_apply'](**original, patch_data=bps, patch_filename='game.bps', output_path=str(output))
+        else:
+            with pytest.raises(ToolError, match=os.strerror(code)):
+                workflows['patch_apply'](**original, patch_data=bps, patch_filename='game.bps', output_path=str(output))
+    assert list(output.parent.iterdir()) == ([output] if published else [])
+    if published:
+        assert output.read_bytes() == b'abd'
