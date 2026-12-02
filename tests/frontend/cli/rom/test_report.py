@@ -280,6 +280,30 @@ def test_archives(workers: int, nes_data: bytes, tmp_path: Path) -> None:
     ]
 
 
+@pytest.mark.parametrize('worker_count', (0, 1))
+def test_rom_report_expansion_limit(worker_count: int, config_home: Path, nes_data: bytes, tmp_path: Path) -> None:
+    '''ROM reports MUST use the configured limit in both the CLI process and spawned workers.'''
+    import gzip
+
+    from frit.core.file.expansion import get_max_expanded_size, set_max_expanded_size
+
+    (config_home / 'config.yaml').write_text(
+        f'version: 0\nconcurrency:\n  workers: {worker_count}\nlimits:\n  max-expanded-size: {len(nes_data)}\n',
+        encoding='utf-8',
+    )
+    roms = tmp_path / 'roms'
+    roms.mkdir()
+    (roms / 'allowed.nes.gz').write_bytes(gzip.compress(nes_data))
+    (roms / 'oversized.nes.gz').write_bytes(gzip.compress(nes_data + b'x'))
+    output = tmp_path / 'roms.csv'
+    previous = get_max_expanded_size()
+    try:
+        assert _summary(_invoke(str(roms), str(output))) == (1, 0, 1)
+        assert [row['path'] for row in _read_csv(output)] == ['allowed.nes.gz']
+    finally:
+        set_max_expanded_size(previous)
+
+
 def test_rom_directory(workers: int, nes_data: bytes, tmp_path: Path) -> None:
     '''Directories that match as ROMs MUST be listed as one ROM without scanning their contents.'''
     roms = tmp_path / 'roms'

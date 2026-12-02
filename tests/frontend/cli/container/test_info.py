@@ -71,6 +71,33 @@ def test_verify_gzip_checks_trailer(tmp_path: Path) -> None:
     }
 
 
+def test_verify_expansion_limit(tmp_path: Path) -> None:
+    '''Container verification MUST honor the limit loaded from the CLI configuration file.'''
+    import gzip
+
+    from frit.core.file.expansion import get_max_expanded_size, set_max_expanded_size
+
+    config = tmp_path / 'config.yaml'
+    config.write_text('version: 0\nlimits:\n  max-expanded-size: 32\n', encoding='utf-8')
+    path = tmp_path / 'test.gz'
+    args = ('--config-file', str(config), '--output-format', 'json', 'container', 'verify', '--format', 'gz', str(path))
+    previous = get_max_expanded_size()
+    try:
+        path.write_bytes(gzip.compress(b'x' * 32))
+        result = CliRunner().invoke(CLI, args)
+        assert result.exit_code == ExitStatus.SUCCESS, result.output
+        assert json.loads(result.stdout)['passed'] is True
+
+        path.write_bytes(gzip.compress(b'x' * 33))
+        result = CliRunner().invoke(CLI, args)
+        assert result.exit_code == ExitStatus.BAD_CONTAINER, result.output
+        report = json.loads(result.stdout)
+        assert report['passed'] is False
+        assert any('configured limit of 32 bytes' in check['detail'] for check in report['checks'])
+    finally:
+        set_max_expanded_size(previous)
+
+
 @pytest.mark.parametrize('flag', ('--progress', '--no-progress'))
 def test_verify_progress(zip_file: Path, flag: str) -> None:
     '''The progress override MUST control the display without changing the verification.'''
