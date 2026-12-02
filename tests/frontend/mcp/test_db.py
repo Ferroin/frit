@@ -64,6 +64,7 @@ def test_db_list(tools: dict[str, Callable[..., dict[str, object]]]) -> None:
         'fetchable': True,
         'fetched': False,
         'populated': False,
+        'incomplete': False,
         'needs_update': False,
     }
 
@@ -87,7 +88,11 @@ def test_db_update(tools: dict[str, Callable[..., dict[str, object]]], monkeypat
     assert [error['file'] for error in errors] == ['Bad.rdb']
     assert str(tmp_path) not in str(errors)
     assert calls == [{'pattern': None, 'connection_retries': 3, 'progress': None, 'skip_unchanged': True}]
-    assert tools['db_update'](db_id='libretro')['result'] == {'database': 'libretro', 'updated': False, 'databases': 0, 'errors': []}
+    # Parsed data that is missing a database is parsed again by every update.
+    again = cast('dict[str, object]', tools['db_update'](db_id='libretro')['result'])
+    assert (again['updated'], again['databases'], [error['file'] for error in cast('list[dict[str, str]]', again['errors'])]) == (
+        True, 1, ['Bad.rdb'],
+    )
     assert cast('dict[str, object]', tools['db_update'](db_id='libretro', force=True)['result'])['updated'] is True
     assert calls[-1] == {'pattern': None, 'connection_retries': 3, 'progress': None, 'skip_unchanged': False}
 

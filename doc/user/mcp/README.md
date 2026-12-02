@@ -245,6 +245,10 @@ part of the database, as for the [`--match` option](../cli/README.md#databases) 
 fetch every file again and parse the files even if they did not change. Fetching can take a long time, and needs the
 `remote` extra (`frit-frontend-mcp[remote]`). Databases that cannot be fetched are only parsed from the local copy
 found on the server. For Libretro, give one case-sensitive archive basename glob, such as `match=["Nintendo*.rdb"]`.
+Parsing follows the same rules as `frit db update`: if some files cannot be parsed, the result lists them in `errors`,
+`db_status` and `db_list` report the parsed data as `incomplete`, `db_status` lists the files in `parse_errors`, and
+each later `db_update` parses the files again; if none can be parsed, `db_update` fails and the previous parsed data
+stays in use.
 
 `db_update`, `db_status`, `db_clean`, and `db_export` also accept a list of database IDs in `db_id`. They then work on
 all of the databases in parallel, within the [`concurrency.readers`](../CONFIG.md#concurrency) limit, and return their

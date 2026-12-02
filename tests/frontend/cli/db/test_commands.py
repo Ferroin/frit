@@ -73,6 +73,7 @@ def test_list(config: Path) -> None:
         'fetchable': True,
         'fetched': False,
         'populated': False,
+        'incomplete': False,
         'needs_update': False,
     }
     assert report['retroachievements']['remote'] is True
@@ -94,10 +95,12 @@ def test_status(config: Path) -> None:
         'fetchable': True,
         'fetched': True,
         'populated': False,
+        'incomplete': False,
         'needs_update': True,
         'fetch_path': str(state / 'dats'),
         'parsed_path': str(state / 'parsed'),
         'sources': [str(local)],
+        'parse_errors': [],
         'dat_size': 0,
         'parsed_size': 0,
     }
@@ -118,7 +121,7 @@ def test_status(config: Path) -> None:
 
 
 def test_update_reports_errors(config: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    '''db update MUST report files that could not be parsed, and parse again only when files change or with --force.'''
+    '''db update MUST report files that could not be parsed, and parse again while any could not be parsed.'''
     def fetch(url: str, target: Path, /, **kwargs: object) -> tuple[Path, ...]:
         (target / 'Good.rdb').write_bytes(_make_rdb('Good'))
         (target / 'Bad.rdb').write_bytes(b'RARCHDB\0' + bytes(8))
@@ -132,7 +135,7 @@ def test_update_reports_errors(config: Path, monkeypatch: pytest.MonkeyPatch) ->
     assert [error['path'] for error in cast('list[dict[str, str]]', first['errors'])] == [
         str(config.parent / 'state' / 'libretro' / 'dats' / 'Bad.rdb'),
     ]
-    assert _invoke(config, 'update', 'libretro') == {'database': 'libretro', 'updated': False, 'databases': 0, 'errors': []}
+    assert _invoke(config, 'update', 'libretro') == first
     assert cast('dict[str, object]', _invoke(config, 'update', 'libretro', '--force'))['updated'] is True
 
 

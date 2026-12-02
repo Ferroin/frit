@@ -161,6 +161,8 @@ class PopulateResult:
     '''The number of databases in the parsed data, or 0 if it was not written again.'''
     errors: tuple[ScanError, ...] = ()
     '''The source files that were detected as databases but could not be parsed.'''
+    incomplete: bool = False
+    '''Whether the parsed data was written without the databases of `errors`, as for `DatabasePlugin.incomplete`.'''
 
 
 def _paths(value: object, name: str) -> tuple[Path, ...] | None:
@@ -252,6 +254,8 @@ class _Manifest:
     generation: str
     sources: frozendict[str, tuple[int, int]]
     source_key: str | None = None
+    incomplete: bool = False
+    errors: tuple[tuple[str, str], ...] = ()
 
 
 class _ParsedCollection(DatabaseCollection):
@@ -849,6 +853,14 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
 
             if source_key is not None and not isinstance(source_key, str):
                 raise TypeError('invalid source key')
+
+            # Manifests written before these were recorded describe complete parsed data.
+            incomplete = data.get('incomplete', False)
+
+            if not isinstance(incomplete, bool):
+                raise TypeError('invalid incomplete flag')
+
+            errors = tuple((str(error['path']), str(error['error'])) for error in data.get('errors', ()))
         except (KeyError, TypeError, ValueError, AttributeError) as exc:
             _LOGGER.warning(f'Ignoring invalid manifest of the {self.DB_INFO.db_id} database: {exc}')
             return None
@@ -856,12 +868,35 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
         if not (self.parsed_path / data['generation']).is_dir():
             return None
 
-        return _Manifest(generation=data['generation'], sources=sources, source_key=source_key)
+        return _Manifest(generation=data['generation'], sources=sources, source_key=source_key, incomplete=incomplete, errors=errors)
 
     @property
     def populated(self: Self) -> bool:
         '''Whether `parsed_path` holds parsed data.'''
         return self.__manifest() is not None
+
+    @property
+    def incomplete(self: Self) -> bool:
+        '''Whether the parsed data was written without some of the databases found in the sources, because they could not be parsed.
+
+           Such data is still used, but `populate()` parses the sources
+           again even if `needs_update` is False, until it succeeds for
+           every database. `parse_errors` lists the files that failed.'''
+        manifest = self.__manifest()
+        return manifest is not None and manifest.incomplete
+
+    @property
+    def parse_errors(self: Self) -> tuple[ScanError, ...]:
+        '''The source files that could not be parsed when the parsed data was written, if it is `incomplete`.
+
+           The errors are recorded as their messages, and are given as
+           DatabaseError instances holding them.'''
+        manifest = self.__manifest()
+
+        if manifest is None:
+            return ()
+
+        return tuple(ScanError(path=Path(path), error=DatabaseError(message)) for path, message in manifest.errors)
 
     @property
     def needs_update(self: Self) -> bool:
@@ -928,7 +963,10 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
            `DB_INFO.dat_format`, and each database found is written as a
            frit DAT cache in a new generation, which then replaces the
            current one. Nothing is done if the parsed data is up to date,
-           as described for `needs_update`, unless `force` is set.
+           as described for `needs_update`, and is not `incomplete`, unless
+           `force` is set. If some databases cannot be parsed, the others
+           are still written, and the parsed data is marked `incomplete`,
+           with the errors recorded for `parse_errors`.
 
            If given, `progress` receives the number of databases written
            and the total. Concurrent populates of the same database are
@@ -947,7 +985,10 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
             source_key = self._source_key(sources)
             manifest = self.__manifest()
 
-            if not force and manifest is not None and manifest.sources == state and manifest.source_key == source_key:
+            if (
+                not force and manifest is not None and not manifest.incomplete and manifest.sources == state
+                and manifest.source_key == source_key
+            ):
                 return PopulateResult(updated=False, databases=0)
 
             with self._parse_sources(sources) as paths:
@@ -1005,6 +1046,8 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
                             'generation': generation,
                             'sources': {path: list(value) for path, value in state.items()},
                             'source_key': source_key,
+                            'incomplete': bool(errors),
+                            'errors': [{'path': str(error.path), 'error': str(error.error)} for error in errors],
                         }, separators=(',', ':')).encode())
                         published = True
 
@@ -1024,7 +1067,7 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
         with self.__lock:
             self.__collection = None
 
-        return PopulateResult(updated=True, databases=written, errors=tuple(errors))
+        return PopulateResult(updated=True, databases=written, errors=tuple(errors), incomplete=bool(errors))
 
     def __cleanup(self: Self, current: str | None, /) -> None:
         '''Delete the generations other than `current` that no collection is reading, and their lock files.
@@ -1129,9 +1172,10 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
 
            The description holds the `description`, `format`, `homepage`,
            `remote`, `exportable`, and `fetchable` of `DB_INFO`, and whether the database is `fetched`,
-           `populated`, and `needs_update`. If `paths` is True, it also holds
+           `populated`, `incomplete`, and `needs_update`. If `paths` is True, it also holds
            the `fetch_path`, the `parsed_path`, and the `sources` that are
-           parsed, as strings. If the state cannot be determined, such as
+           parsed, as strings, and the `parse_errors` of incomplete parsed
+           data, as `path` and `error` strings. If the state cannot be determined, such as
            because no state directory is configured, it holds the `error`
            instead.'''
         info = self.DB_INFO
@@ -1145,13 +1189,16 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
         }
 
         try:
-            report |= {'fetched': self.fetched, 'populated': self.populated, 'needs_update': self.needs_update}
+            report |= {
+                'fetched': self.fetched, 'populated': self.populated, 'incomplete': self.incomplete, 'needs_update': self.needs_update,
+            }
 
             if paths:
                 report |= {
                     'fetch_path': str(self.fetch_path),
                     'parsed_path': str(self.parsed_path),
                     'sources': [str(source) for source in self.sources()],
+                    'parse_errors': [{'path': str(error.path), 'error': str(error.error)} for error in self.parse_errors],
                 }
         except (FRITException, OSError) as exc:
             static = ('description', 'format', 'homepage', 'remote', 'exportable', 'fetchable')

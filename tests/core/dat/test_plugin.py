@@ -518,6 +518,52 @@ def test_populate_parse_failure_without_old_data(plugin: _TestDatabase, monkeypa
     assert _generations(plugin) == []
 
 
+def test_populate_incomplete(plugin: _TestDatabase, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Parsed data missing databases that failed MUST be published and marked incomplete, and parsed again by every populate.'''
+    plugin.fetch()
+
+    with pytest.MonkeyPatch.context() as patch:
+        _failing_write_cache(patch, 'B')
+        result = plugin.populate()
+
+    assert (result.updated, result.databases, result.incomplete, len(result.errors)) == (True, 1, True, 1)
+    assert plugin.incomplete
+    assert [error.path.name for error in plugin.parse_errors] == [result.errors[0].path.name]
+    assert str(plugin.parse_errors[0].error) == 'cannot write'
+    assert not plugin.needs_update
+    status = plugin.status(paths=True)
+    assert status['incomplete'] is True
+    assert status['parse_errors'] == [{'path': str(result.errors[0].path), 'error': 'cannot write'}]
+    assert [len(database) for database in plugin.collection or ()] == [1]
+
+    reopened = _TestDatabase(plugin.config)
+    assert reopened.incomplete
+    assert len(reopened.parse_errors) == 1
+
+    retried = reopened.populate()
+    assert (retried.updated, retried.databases, retried.incomplete, retried.errors) == (True, 2, False, ())
+    assert reopened.status(paths=True)['parse_errors'] == []
+    assert not cast('bool', reopened.status()['incomplete'])
+    assert reopened.populate().updated is False
+
+
+def test_populate_complete_manifest_without_flags(plugin: _TestDatabase) -> None:
+    '''Manifests written without the incomplete flag MUST describe complete parsed data.'''
+    plugin.fetch()
+    plugin.populate()
+    manifest = json.loads((plugin.parsed_path / MANIFEST).read_bytes())
+    assert manifest['incomplete'] is False
+    del manifest['incomplete'], manifest['errors']
+    (plugin.parsed_path / MANIFEST).write_text(json.dumps(manifest))
+    assert plugin.populated
+    assert not plugin.incomplete
+    assert plugin.populate().updated is False
+
+    manifest['incomplete'] = 'yes'
+    (plugin.parsed_path / MANIFEST).write_text(json.dumps(manifest))
+    assert not plugin.populated
+
+
 def test_populate_reports_errors(plugin: _TestDatabase, monkeypatch: pytest.MonkeyPatch) -> None:
     '''Source files that cannot be parsed MUST be reported in the result.'''
     monkeypatch.setitem(_TestDatabase.fetch_files, 'bad.testdb', 'FRITTESTDB\nitem|x|1||||\n')
@@ -907,12 +953,13 @@ def test_status(plugin: _TestDatabase, tmp_path: Path) -> None:
     '''The status MUST describe the database and its local copy, and report errors instead of the state.'''
     info = {'description': 'A test database', 'format': 'frit-test-db', 'homepage': 'https://example.invalid/', 'remote': False,
             'exportable': True, 'fetchable': True}
-    assert plugin.status() == {**info, 'fetched': False, 'populated': False, 'needs_update': False}
+    assert plugin.status() == {**info, 'fetched': False, 'populated': False, 'incomplete': False, 'needs_update': False}
 
     plugin.fetch()
     assert plugin.status(paths=True) == {
-        **info, 'fetched': True, 'populated': False, 'needs_update': True,
+        **info, 'fetched': True, 'populated': False, 'incomplete': False, 'needs_update': True,
         'fetch_path': str(plugin.fetch_path), 'parsed_path': str(plugin.parsed_path), 'sources': [str(plugin.fetch_path)],
+        'parse_errors': [],
     }
 
     unconfigured = _TestDatabase(DatabasePluginConfig())

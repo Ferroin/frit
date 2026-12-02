@@ -527,7 +527,8 @@ FRIT can keep its own copies of some ROM databases, so that you do not need to f
 is provided by a [database plugin](../PLUGINS.md#databases) (see the [database catalog](../../databases/README.md) for
 the supported databases) and has an ID; `db list` lists them along with whether their files can be exported, whether
 they can be fetched (`fetchable`) or are only found on your system, whether a local copy has been fetched or found,
-whether it has been parsed, and whether it changed since it was parsed:
+whether it has been parsed, whether some of its files could not be parsed (`incomplete`), and whether it changed since
+it was parsed:
 
 ```sh
 frit db list
@@ -558,6 +559,11 @@ printed above the display instead of breaking it up.
 Other databases do not accept it. Repeat `--match` to give several values, such as several Redump systems or
 RetroAchievements console ranges. For
 example, `frit db update mame --match 'pacman*'` lists only the matching MAME machines.
+
+If some files of a database cannot be parsed, `db update` keeps the databases of the others, marks the parsed data as
+`incomplete`, and lists the files that failed in `errors`; `db status` lists them in `parse_errors` until an update
+parses every file. Each later `db update` parses the files again, even if they did not change. If none of the files can
+be parsed, the update fails and the previously parsed data, if any, stays in use.
 
 Use `frit db update lost_level_archive --match '*Game Boy*.xml'` to select Lost Level Archive DATs by filename.
 Add `--include-legacy` to include the legacy DATs, or `--force-zip` to download the repository ZIP even when Git
