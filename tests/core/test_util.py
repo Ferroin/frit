@@ -43,7 +43,7 @@ lazy from frit.core.util import (
 lazy from ..helpers import ShortStream
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Buffer, Callable
     from pathlib import Path
 
     from frit.core.types.file import ROBinary, WRBinary
@@ -712,3 +712,136 @@ def test_publish_new_output_windows(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     with pytest.raises(FileExistsError):
         util.publish_new_output(temporary, path)
     assert path.read_bytes() == b'complete'
+
+
+class _FailingStream(BytesIO):
+    '''A stream whose named operation fails, optionally only once it has been called `after` times.'''
+
+    def __init__(self: Self, data: bytes = b'', *, fail: str = '', after: int = 0) -> None:
+        super().__init__(data)
+        self.fail = fail
+        self.after = after
+
+    def __check(self: Self, name: str) -> None:
+        if name == self.fail:
+            if self.after <= 0:
+                raise OSError(f'{name} failed')
+            self.after -= 1
+
+    def read(self: Self, size: int | None = -1, /) -> bytes:
+        self.__check('read')
+        return super().read(size)
+
+    def write(self: Self, data: Buffer, /) -> int:
+        self.__check('write')
+        return super().write(data)
+
+    def tell(self: Self) -> int:
+        self.__check('tell')
+        return super().tell()
+
+    def seek(self: Self, offset: int, whence: int = 0, /) -> int:
+        self.__check('seek')
+        return super().seek(offset, whence)
+
+    def truncate(self: Self, size: int | None = None, /) -> int:
+        self.__check('truncate')
+        return super().truncate(size)
+
+
+def _fail_transform(data: bytes) -> bytes:
+    raise ValueError('transform failed')
+
+
+def test_copy_restores_positions_after_transform_error() -> None:
+    '''A failed transform MUST leave both streams at their original positions.'''
+    source, target = BytesIO(b'abcdef'), BytesIO(b'xyz')
+    source.seek(2)
+    target.seek(1)
+    with pytest.raises(ValueError, match='transform failed'):
+        copy_file_data(source, target, source_offset=3, target_offset=0, transform=_fail_transform)
+    assert (source.tell(), target.tell()) == (2, 1)
+
+
+@pytest.mark.parametrize(('side', 'fail'), (('source', 'read'), ('target', 'write')))
+def test_copy_restores_positions_after_io_error(side: str, fail: str) -> None:
+    '''Read and write errors MUST leave both streams at their original positions.'''
+    source = _FailingStream(b'abcdef', fail=fail if side == 'source' else '', after=1)
+    target = _FailingStream(b'xyz', fail=fail if side == 'target' else '', after=1)
+    source.seek(2)
+    target.seek(1)
+    with pytest.raises(OSError, match=f'{fail} failed'):
+        copy_file_data(source, target, buffer_size=2)
+    source.fail = target.fail = ''
+    assert (source.tell(), target.tell()) == (2, 1)
+
+
+@pytest.mark.parametrize('fail', ('seek', 'tell'))
+def test_copy_restores_source_after_target_setup_error(fail: str) -> None:
+    '''A target that cannot be positioned MUST NOT leave the source displaced.'''
+    source = BytesIO(b'abcdef')
+    source.seek(2)
+    # tell() is only called once and seek() once while saving the position, so the first positioning seek fails.
+    target = _FailingStream(b'xyz', fail=fail, after=0 if fail == 'tell' else 1)
+    if fail == 'tell':
+        # A failed tell() makes the target non-seekable, so the copy succeeds without positioning it.
+        copy_file_data(source, target)
+    else:
+        with pytest.raises(OSError, match='seek failed'):
+            copy_file_data(source, target)
+    assert source.tell() == 2
+
+
+def test_copy_restores_positions_after_truncate_error() -> None:
+    '''A failed truncation MUST still restore both positions.'''
+    source, target = BytesIO(b'abc'), _FailingStream(b'xyzxyz', fail='truncate')
+    source.seek(1)
+    target.seek(2)
+    with pytest.raises(OSError, match='truncate failed'):
+        copy_file_data(source, target, truncate=True)
+    assert (source.tell(), target.tell()) == (1, 2)
+    assert target.getvalue() == b'abcxyz'
+
+
+def test_copy_failure_is_not_truncated() -> None:
+    '''A failed copy MUST NOT truncate the target.'''
+    target = BytesIO(b'xyzxyz')
+    with pytest.raises(ValueError, match='transform failed'):
+        copy_file_data(BytesIO(b'abc'), target, truncate=True, transform=_fail_transform)
+    assert target.getvalue() == b'xyzxyz'
+
+
+def test_copy_restore_failure_keeps_original_error() -> None:
+    '''A restoration failure MUST NOT replace the original error, and MUST NOT stop other restorations.'''
+    source = BytesIO(b'abcdef')
+    source.seek(2)
+    # The target saves its position with one seek and positions itself with another, then restoring it fails.
+    target = _FailingStream(b'xyz', fail='seek', after=2)
+    target.seek(1)
+    target.after = 2
+    with pytest.raises(ValueError, match='transform failed') as raised:
+        copy_file_data(source, target, transform=_fail_transform)
+    assert any('seek failed' in note for note in raised.value.__notes__)
+    assert source.tell() == 2
+
+
+def test_copy_restore_failure_after_success() -> None:
+    '''A restoration failure after a successful copy MUST be raised once every other stream is restored.'''
+    source = BytesIO(b'abcdef')
+    source.seek(2)
+    target = _FailingStream(b'xyz', fail='seek', after=2)
+    with pytest.raises(OSError, match='seek failed'):
+        copy_file_data(source, target)
+    assert source.tell() == 2
+    assert target.getvalue() == b'abcdef'
+
+
+def test_copy_none_offset_advances_after_failure() -> None:
+    '''A stream given no offset MUST stay advanced after a failure, while the other is restored.'''
+    source, target = BytesIO(b'abcdef'), _FailingStream(fail='write', after=1)
+    source.seek(1)
+    with pytest.raises(OSError, match='write failed'):
+        copy_file_data(source, target, source_offset=None, target_offset=0, buffer_size=2)
+    target.fail = ''
+    assert source.tell() == 5
+    assert target.tell() == 0

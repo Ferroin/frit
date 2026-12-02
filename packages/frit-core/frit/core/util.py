@@ -337,7 +337,13 @@ def copy_file_data(
        If truncate is True and the target stream has a truncate method,
        it will be called without any arguments after the copy is done
        before possibly restoring the original seek offset for the target
-       stream.'''
+       stream.
+
+       The position of each seekable stream given an explicit offset is
+       restored on every exit, including when the copy fails. A failed
+       copy does not truncate the target or undo the data already written
+       to it. If restoring a position fails while another exception is
+       raised, that exception is raised with a note about it.'''
     if buffer_size == -1:
         if transform is not None:
             buffer_size = 128 * 1024
@@ -349,51 +355,74 @@ def copy_file_data(
     if (source_offset is not None and source_offset < 0) or (target_offset is not None and target_offset < 0):
         raise ValueError('Offsets must be at least 0.')
 
-    scur = None
-    if source_offset is not None:
-        scur = _stream_position(source)
-        if scur is not None:
-            src_sz = source.seek(0, os.SEEK_END)
+    # Positions saved for explicit offsets, restored target first on every exit.
+    saved: list[tuple[ROBinary | WRBinary, int]] = []
+    failure: BaseException | None = None
 
-            if source_offset > src_sz:
-                source.seek(scur, os.SEEK_SET)
-                raise ValueError('Offset is beyond end of source file')
+    try:
+        if source_offset is not None:
+            scur = _stream_position(source)
+            if scur is not None:
+                saved.append((source, scur))
+                src_sz = source.seek(0, os.SEEK_END)
 
-            source.seek(source_offset, os.SEEK_SET)
-        elif source_offset != 0:
-            warnings.warn(
-                'Non-zero source offset specified for non-seekable source stream.',
-                RuntimeWarning,
-                stacklevel=2,
-            )
+                if source_offset > src_sz:
+                    raise ValueError('Offset is beyond end of source file')
 
-    tcur = None
-    if target_offset is not None:
-        tcur = _stream_position(target)
-        if tcur is not None:
-            cast('WRBinaryFile', target).seek(target_offset, os.SEEK_SET)
-        elif target_offset != 0:
-            warnings.warn(
-                'Non-zero target offset specified for non-seekable target stream.',
-                RuntimeWarning,
-                stacklevel=2,
-            )
+                source.seek(source_offset, os.SEEK_SET)
+            elif source_offset != 0:
+                warnings.warn(
+                    'Non-zero source offset specified for non-seekable source stream.',
+                    RuntimeWarning,
+                    stacklevel=2,
+                )
 
-    with _read_ahead(source):
-        while buf := source.read(buffer_size):
-            if transform is not None:
-                buf = transform(buf)
+        if target_offset is not None:
+            tcur = _stream_position(target)
+            if tcur is not None:
+                saved.append((target, tcur))
+                cast('WRBinaryFile', target).seek(target_offset, os.SEEK_SET)
+            elif target_offset != 0:
+                warnings.warn(
+                    'Non-zero target offset specified for non-seekable target stream.',
+                    RuntimeWarning,
+                    stacklevel=2,
+                )
 
-            write_all(target, buf, buffer_size=buffer_size)
+        with _read_ahead(source):
+            while buf := source.read(buffer_size):
+                if transform is not None:
+                    buf = transform(buf)
 
-    if scur is not None:
-        source.seek(scur, os.SEEK_SET)
+                write_all(target, buf, buffer_size=buffer_size)
 
-    if truncate and hasattr(target, 'truncate'):
-        target.truncate()
+        if truncate and hasattr(target, 'truncate'):
+            target.truncate()
+    except BaseException as exc:
+        failure = exc
+        raise
+    finally:
+        _restore_positions(saved, failure)
 
-    if tcur is not None:
-        cast('WRBinaryFile', target).seek(tcur, os.SEEK_SET)
+
+def _restore_positions(saved: list[tuple[ROBinary | WRBinary, int]], failure: BaseException | None, /) -> None:
+    '''Seek each saved stream back to its position, the most recently saved first.
+
+       Every stream is restored even if restoring another fails. If the
+       copy failed with `failure`, restoration errors are attached to it
+       as notes. Otherwise the first restoration error is raised.'''
+    error: OSError | None = None
+    for stream, position in reversed(saved):
+        try:
+            cast('WRBinaryFile', stream).seek(position, os.SEEK_SET)
+        except OSError as exc:
+            if failure is not None:
+                failure.add_note(f'Restoring the stream position also failed: {exc!r}')
+            elif error is None:
+                error = exc
+
+    if error is not None:
+        raise error
 
 
 def path_fingerprint(path: Path) -> PathFingerprint:
