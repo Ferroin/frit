@@ -12,7 +12,8 @@
 import builtins
 import io
 
-from cpython.bytes cimport PyBytes_AsString, PyBytes_FromStringAndSize
+from cpython.bytes cimport PyBytes_AsStringAndSize, PyBytes_FromStringAndSize
+from libc.limits cimport INT_MAX
 from libc.stdint cimport uint8_t, uint16_t, uint64_t
 from libc.string cimport memcpy, strcmp
 
@@ -163,12 +164,20 @@ cdef class _Reader:
 
 
 cdef int _read(void *context, void *buffer, size_t size) noexcept nogil:
+    cdef char *data_buffer = NULL
+    cdef Py_ssize_t count = 0
+
     with gil:
         reader = <_Reader>context
         try:
             data = reader.source.read(size)
-            memcpy(buffer, PyBytes_AsString(data), len(data))
-            return <int>len(data)
+            PyBytes_AsStringAndSize(data, &data_buffer, &count)
+            if <size_t>count > size:
+                raise OSError('Source returned more bytes than requested')
+            if count > INT_MAX:
+                raise OverflowError('Source read exceeds the lhasa callback return range')
+            memcpy(buffer, data_buffer, <size_t>count)
+            return <int>count
         except BaseException as error:
             reader.failure = error
             return -1

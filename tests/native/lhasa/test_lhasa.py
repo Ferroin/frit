@@ -3,7 +3,10 @@
 
 '''Test the public lhasa binding with synthetic level 0 LHA headers.'''
 
+from __future__ import annotations
+
 from typing import TYPE_CHECKING
+lazy import io
 lazy import struct
 lazy import subprocess
 lazy import sys
@@ -40,6 +43,47 @@ def test_read_archive(tmp_path: Path, method: bytes) -> None:
     path.write_bytes(header + b'012345678' + b'\0')
     with BytesIO() as output, pytest.raises(ArchiveError, match='integrity'):
         extract(path, 0, output)
+
+
+def test_read_uses_bytes_buffer_length(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    class ReadResult(bytes):
+        __slots__ = ()
+
+        def __len__(self: ReadResult) -> int:
+            raise AssertionError('Use the underlying bytes buffer length')
+
+    class Source(BytesIO):
+        __slots__ = ()
+
+        def read(self: Source, size: int | None = -1, /) -> bytes:
+            return ReadResult(super().read(size))
+
+    body = struct.pack('<5sIIIBBBcH', b'-lh0-', 9, 9, 0, 0x20, 0, 1, b'a', 0xBB3D)
+    source = Source(bytes((len(body), sum(body) % 256)) + body + b'123456789\0')
+    monkeypatch.setattr(io, 'open', lambda *_args: source)
+    assert members(tmp_path / 'archive.bin') == ('a',)
+
+
+@pytest.mark.parametrize('result', (bytearray(), memoryview(b'')))
+def test_read_rejects_non_bytes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, result: bytearray | memoryview) -> None:
+    class Source:
+        __slots__ = ()
+
+        def __enter__(self: Source) -> Source:
+            return self
+
+        def __exit__(self: Source, *_exc: object) -> None:
+            pass
+
+        def seek(self: Source, _offset: int, _whence: int = 0, /) -> int:
+            return 0
+
+        def read(self: Source, _size: int, /) -> bytearray | memoryview:
+            return result
+
+    monkeypatch.setattr(io, 'open', lambda *_args: Source())
+    with pytest.raises(TypeError, match='bytes'):
+        members(tmp_path / 'archive.bin')
 
 
 def test_unrecognized(tmp_path: Path) -> None:
