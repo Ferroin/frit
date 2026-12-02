@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import sys
+import tempfile
 
 from contextlib import contextmanager
 from pathlib import Path
@@ -337,3 +338,24 @@ def test_included_file_changes(tmp_path: Path, form: str) -> None:
     plugin.populate()
     assert _names(plugin) == ['Changed Game', 'User Game']
     assert not plugin.populate().updated
+
+
+@pytest.mark.parametrize('form', ('file', 'directory'))
+def test_export_includes(tmp_path: Path, form: str) -> None:
+    '''Exports MUST hold the entry file and the files it includes at their relative paths, and load as the same database.'''
+    install = tmp_path / 'install'
+    _nested_gamedb(install)
+    (install / 'unrelated.dat').write_bytes(b'')
+    plugin = _plugin(tmp_path, discover_paths=(install / 'gamedb.txt' if form == 'file' else install,))
+    plugin.populate()
+    export = tmp_path / 'export'
+    plugin.export(export)
+
+    exported = sorted(str(path.relative_to(export)) for path in export.rglob('*') if path.is_file())
+    expected = ['gamedb.txt', 'gamedb_a.txt', 'sub/gamedb_b.txt']
+    assert exported == (expected if form == 'file' else sorted([*expected, 'unrelated.dat']))
+
+    copy = _plugin(tmp_path / 'copy', discover_paths=(export,))
+    copy.populate()
+    assert _names(copy) == _names(plugin) == ['Example Game']
+    assert not list(Path(tempfile.gettempdir()).glob('.frit-bizhawk-*'))

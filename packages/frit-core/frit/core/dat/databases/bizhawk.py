@@ -5,11 +5,15 @@
 
 import re
 
+from contextlib import contextmanager
 from typing import TYPE_CHECKING
 lazy import os
+lazy import shutil
 lazy import sys
 
+lazy from contextlib import ExitStack
 lazy from pathlib import Path
+lazy from tempfile import TemporaryDirectory
 
 from frit.core.dat.plugin import DatabasePlugin
 lazy from frit.core.dat.plugin import DatabaseError
@@ -17,7 +21,7 @@ lazy from frit.core.dat.plugin import DatabaseError
 lazy from ._github import fetch_directory
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Iterator, Sequence
     from typing import Final, Self
 
     from frit.core.dat.plugin import FetchOptions, FetchProgress
@@ -69,6 +73,42 @@ def _entry_file(path: Path, /) -> Path:
     return path / ENTRY_FILE if path.is_dir() else path
 
 
+@contextmanager
+def _with_includes(entry: Path, /) -> Iterator[Path]:
+    '''Yield a temporary directory holding the game database file `entry` and the files it includes, at their relative paths.
+
+       Included files are found as the parser finds them, below the
+       directory holding `entry`. An included file read from an archive is
+       given as the archive, and included files that are missing are left
+       out. Files are hard linked where possible, and copied otherwise.'''
+    from frit.core.dat.formats.bizhawk_gamedb import BizHawkGameDB
+
+    root = entry.parent.absolute()
+    files = {Path(entry.name): entry}
+
+    for _, fingerprint in BizHawkGameDB(entry).dependencies:
+        # A missing file is given with the fingerprint of the nearest directory that exists, which is not exported.
+        if fingerprint is None or not fingerprint[0].is_file():
+            continue
+
+        found = fingerprint[0].absolute()
+
+        if found.is_relative_to(root):
+            files[found.relative_to(root)] = found
+
+    with TemporaryDirectory(prefix='.frit-bizhawk-') as directory:
+        for relative, source in files.items():
+            target = Path(directory) / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+
+            try:
+                os.link(source, target)
+            except OSError:
+                shutil.copy2(source, target)
+
+        yield Path(directory)
+
+
 def _check_listing(files: dict[str, tuple[str, str]], /) -> None:
     if ENTRY_FILE not in files:
         raise DatabaseError(f'The BizHawk game database listing does not include {ENTRY_FILE}')
@@ -106,7 +146,10 @@ class BizHawkDatabasePlugin(
        included files from a different revision.
 
        Only the entry file is parsed, as BizHawk does, and the files it
-       includes are read through it.'''
+       includes are read through it. When the database is a game database
+       file found by `discover_paths`, the files it includes are tracked
+       for changes, and are exported with it at their paths relative to
+       it.'''
     __slots__ = ()
 
     def _default_discover_paths(self: Self) -> tuple[Path, ...]:
@@ -117,6 +160,12 @@ class BizHawkDatabasePlugin(
 
     def _parse_paths(self: Self, sources: Sequence[Path], /) -> tuple[Path, ...]:
         return tuple(_entry_file(source) for source in sources)
+
+    @contextmanager
+    def _export_sources(self: Self, sources: Sequence[Path], /) -> Iterator[tuple[Path, ...]]:
+        # A game database file is exported with the files it includes, which the directory holding it is not limited to.
+        with ExitStack() as stack:
+            yield tuple(source if source.is_dir() else stack.enter_context(_with_includes(source)) for source in sources)
 
     def _fetch(self: Self, target: Path, progress: FetchProgress | None, options: FetchOptions, /) -> None:
         files = fetch_directory(

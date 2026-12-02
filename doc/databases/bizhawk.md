@@ -25,4 +25,6 @@ Scoop install directories and `C:\BizHawk` on Windows, `/opt/bizhawk` (as used b
 platforms, and `BizHawk` in the home directory on all platforms.
 
 Only `gamedb.txt` is parsed, as in BizHawk, and the files it includes are read through it, so the database is parsed as
-a single DAT.
+a single DAT. When a game database file is configured in `discover_paths` instead of a directory, the files it
+includes are still checked for changes, including optional files that do not exist yet, and are exported with it at
+their paths relative to it.
