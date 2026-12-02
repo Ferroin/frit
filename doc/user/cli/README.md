@@ -560,10 +560,12 @@ Other databases do not accept it. Repeat `--match` to give several values, such 
 RetroAchievements console ranges. For
 example, `frit db update mame --match 'pacman*'` lists only the matching MAME machines.
 
-If some files of a database cannot be parsed, `db update` keeps the databases of the others, marks the parsed data as
-`incomplete`, and lists the files that failed in `errors`; `db status` lists them in `parse_errors` until an update
+If some files of a database cannot be parsed, `db update` keeps the databases of the others, reports the parsed data
+as `incomplete`, and lists the files that failed in `errors`; `db status` lists them in `parse_errors` until an update
 parses every file. Each later `db update` parses the files again, even if they did not change. If none of the files can
-be parsed, the update fails and the previously parsed data, if any, stays in use.
+be parsed, the update fails and the previously parsed data, if any, stays in use. Commands that parse a database's
+changed files before using it, such as `lr lookup`, log a warning in both cases, and use the previously parsed data
+when none of the files can be parsed.
 
 Use `frit db update lost_level_archive --match '*Game Boy*.xml'` to select Lost Level Archive DATs by filename.
 Add `--include-legacy` to include the legacy DATs, or `--force-zip` to download the repository ZIP even when Git

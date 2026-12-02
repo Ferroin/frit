@@ -295,7 +295,7 @@ def test_fetch(lr_config: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
     result = runner.invoke(CLI, args)
     assert result.exit_code == 0, result.output
-    assert json.loads(result.stdout) == {'database': 'libretro', 'updated': True, 'databases': 1, 'errors': []}
+    assert json.loads(result.stdout) == {'database': 'libretro', 'updated': True, 'databases': 1, 'incomplete': False, 'errors': []}
     assert calls == [('https://example.com/database-rdb.zip', target, True)]
 
     result = runner.invoke(CLI, (*args, '--force'))

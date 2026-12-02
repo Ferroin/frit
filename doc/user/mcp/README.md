@@ -98,7 +98,7 @@ In the table, `file_path` can replace the pair `data` and `filename` when local 
 | `lr_crc` | `data`, `filename` | Libretro CRC identifier. |
 | `lr_lookup` | `data`, `filename` | Local libretro match results (`matched`, `matches`, `errors`). |
 | `db_list` | None | The databases that FRIT manages, keyed by database ID, with the state of their local copies. |
-| `db_update` | `db_id` (one ID or a list) | Fetch a database and parse it for matching; optional `force` and `match`. Returns whether the parsed data was updated, how many databases it holds, and the files that could not be parsed. |
+| `db_update` | `db_id` (one ID or a list) | Fetch a database and parse it for matching; optional `force` and `match`. Returns whether the parsed data was updated, how many databases it holds, whether it is `incomplete`, and the files that could not be parsed. |
 | `ra_hash` | `data`, `filename` | RetroAchievements hash string. |
 | `ra_lookup` | `data`, `filename` | RetroAchievements match results (`matched`, `matches`, `errors`). |
 | `rom_info` | `data`, `filename` | ROM metadata. |
@@ -245,10 +245,11 @@ part of the database, as for the [`--match` option](../cli/README.md#databases) 
 fetch every file again and parse the files even if they did not change. Fetching can take a long time, and needs the
 `remote` extra (`frit-frontend-mcp[remote]`). Databases that cannot be fetched are only parsed from the local copy
 found on the server. For Libretro, give one case-sensitive archive basename glob, such as `match=["Nintendo*.rdb"]`.
-Parsing follows the same rules as `frit db update`: if some files cannot be parsed, the result lists them in `errors`,
-`db_status` and `db_list` report the parsed data as `incomplete`, `db_status` lists the files in `parse_errors`, and
-each later `db_update` parses the files again; if none can be parsed, `db_update` fails and the previous parsed data
-stays in use.
+Parsing follows the same rules as `frit db update`: if some files cannot be parsed, the result reports `incomplete`
+and lists them in `errors`, `db_status` and `db_list` report the parsed data as `incomplete`, `db_status` lists the
+files in `parse_errors`, and each later `db_update` parses the files again; if none can be parsed, `db_update` fails
+and the previous parsed data stays in use. Tools that parse a database's changed files before using it, such as
+`lr_lookup`, log a warning in both cases, and use the previously parsed data when none of the files can be parsed.
 
 `db_update`, `db_status`, `db_clean`, and `db_export` also accept a list of database IDs in `db_id`. They then work on
 all of the databases in parallel, within the [`concurrency.readers`](../CONFIG.md#concurrency) limit, and return their

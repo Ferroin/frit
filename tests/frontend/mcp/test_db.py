@@ -84,7 +84,7 @@ def test_db_update(tools: dict[str, Callable[..., dict[str, object]]], monkeypat
     monkeypatch.setattr(dblibretro, 'fetch_database', fetch)
     result = cast('dict[str, object]', tools['db_update'](db_id='libretro')['result'])
     errors = cast('list[dict[str, str]]', result.pop('errors'))
-    assert result == {'database': 'libretro', 'updated': True, 'databases': 1}
+    assert result == {'database': 'libretro', 'updated': True, 'databases': 1, 'incomplete': True}
     assert [error['file'] for error in errors] == ['Bad.rdb']
     assert str(tmp_path) not in str(errors)
     assert calls == [{'pattern': None, 'connection_retries': 3, 'progress': None, 'skip_unchanged': True}]
@@ -119,7 +119,7 @@ def test_db_update_match(tools: dict[str, Callable[..., dict[str, object]]], mon
 
     monkeypatch.setattr(redump.RedumpDatabasePlugin, '_fetch', fetch)
     result = tools['db_update'](db_id='redump', match=['PSX', 'Example*'])['result']
-    assert result == {'database': 'redump', 'updated': True, 'databases': 1, 'errors': []}
+    assert result == {'database': 'redump', 'updated': True, 'databases': 1, 'incomplete': False, 'errors': []}
 
     with pytest.raises(ToolError, match='does not support match values'):
         tools['db_update'](db_id='bizhawk', match=['*'])
@@ -139,7 +139,7 @@ def test_db_update_libretro_match(
 
     monkeypatch.setattr(dblibretro, 'fetch_database', fetch)
     result = tools['db_update'](db_id='libretro', match=['Nintendo*.rdb'])['result']
-    assert result == {'database': 'libretro', 'updated': True, 'databases': 1, 'errors': []}
+    assert result == {'database': 'libretro', 'updated': True, 'databases': 1, 'incomplete': False, 'errors': []}
     with pytest.raises(ToolError, match='accepts only one match value'):
         tools['db_update'](db_id='libretro', match=['Nintendo*', 'Sega*'])
     assert patterns == ['Nintendo*.rdb']
@@ -192,7 +192,9 @@ def test_db_update_local_only(
 
     (tmp_path / 'lr_db').mkdir()
     (tmp_path / 'lr_db' / 'A.rdb').write_bytes(_make_rdb('A'))
-    assert tools['db_update'](db_id='libretro')['result'] == {'database': 'libretro', 'updated': True, 'databases': 1, 'errors': []}
+    assert tools['db_update'](db_id='libretro')['result'] == {
+        'database': 'libretro', 'updated': True, 'databases': 1, 'incomplete': False, 'errors': [],
+    }
 
 
 def test_lr_lookup_database_errors(
@@ -344,8 +346,8 @@ def test_db_tools_several_databases(
     assert report['libretro']['format'] == 'libretro-rdb'
 
     result = cast('dict[str, dict[str, object]]', tools['db_update'](db_id=['libretro', 'redump', 'missing'])['result'])
-    assert result['libretro'] == {'database': 'libretro', 'updated': True, 'databases': 1, 'errors': []}
-    assert result['redump'] == {'database': 'redump', 'updated': True, 'databases': 1, 'errors': []}
+    assert result['libretro'] == {'database': 'libretro', 'updated': True, 'databases': 1, 'incomplete': False, 'errors': []}
+    assert result['redump'] == {'database': 'redump', 'updated': True, 'databases': 1, 'incomplete': False, 'errors': []}
     assert 'Unknown database' in str(result['missing']['error'])
 
     destination = tmp_path / 'exported'
@@ -380,3 +382,46 @@ def test_dat_match_several_db_ids(parallel_tools: dict[str, Callable[..., dict[s
 
     with pytest.raises(ToolError, match='Unknown database'):
         parallel_tools['dat_match'](data=data, filename='game.sms', db_ids=['redump', 'missing'])
+
+
+def test_implicit_parse_failures(
+    tools: dict[str, Callable[..., dict[str, object]]], monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+) -> None:
+    '''Implicit parsing MUST keep using the previous data if no file can be parsed, and warn about it and incomplete data.'''
+    from frit.frontend.mcp.tools import _database_collection
+
+    def fetch(url: str, target: Path, /, **kwargs: object) -> tuple[Path, ...]:
+        (target / 'Good.rdb').write_bytes(_make_rdb('Good'))
+        return ()
+
+    monkeypatch.setattr(dblibretro, 'fetch_database', fetch)
+    tools['db_update'](db_id='libretro')
+    plugin = database_plugin('libretro')
+    good = plugin.fetch_path / 'Good.rdb'
+    good.write_bytes(b'RARCHDB\0' + bytes(8))
+    os.utime(good, ns=(1, 1))
+
+    assert [database.name for database in _database_collection('libretro')] == ['Good']
+    assert 'previously parsed data is used' in caplog.text
+
+    (plugin.fetch_path / 'Other.rdb').write_bytes(_make_rdb('Other'))
+    caplog.clear()
+    assert [database.name for database in _database_collection('libretro')] == ['Other']
+    assert 'is incomplete, as 1 of its files could not be parsed' in caplog.text
+
+    (plugin.fetch_path / 'Other.rdb').unlink()
+    plugin.clean(parsed=True)
+    good.parent.mkdir(parents=True, exist_ok=True)
+    good.write_bytes(b'RARCHDB\0' + bytes(8))
+
+    with pytest.raises(ToolError, match=r'could not be parsed \(None of the files'):
+        _database_collection('libretro')
+
+    def fetch_bad(url: str, target: Path, /, **kwargs: object) -> tuple[Path, ...]:
+        (target / 'Good.rdb').write_bytes(b'RARCHDB\0' + bytes(8))
+        return ()
+
+    monkeypatch.setattr(dblibretro, 'fetch_database', fetch_bad)
+
+    with pytest.raises(ToolError, match='Updating the libretro database failed: None of the files'):
+        tools['db_update'](db_id='libretro', force=True)

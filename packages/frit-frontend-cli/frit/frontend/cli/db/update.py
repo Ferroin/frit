@@ -58,6 +58,7 @@ def update_one(
         'database': db_id,
         'updated': result.updated,
         'databases': result.databases,
+        'incomplete': result.incomplete,
         'errors': [error.serializable_info for error in result.errors],
     }
 

@@ -21,6 +21,7 @@ lazy from frit.core.dat.databases import libretro as dblibretro
 lazy from frit.core.dat.plugin import DatabaseError
 lazy from frit.frontend.cli import _databases
 lazy from frit.frontend.cli.core import CLI
+lazy from frit.frontend.cli.util import ExitStatus
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -131,7 +132,7 @@ def test_update_reports_errors(config: Path, monkeypatch: pytest.MonkeyPatch) ->
 
     monkeypatch.setattr(dblibretro, 'fetch_database', fetch)
     first = cast('dict[str, object]', _invoke(config, 'update', 'libretro'))
-    assert (first['updated'], first['databases']) == (True, 1)
+    assert (first['updated'], first['databases'], first['incomplete']) == (True, 1, True)
     assert [error['path'] for error in cast('list[dict[str, str]]', first['errors'])] == [
         str(config.parent / 'state' / 'libretro' / 'dats' / 'Bad.rdb'),
     ]
@@ -155,7 +156,7 @@ def test_update_local_only(config: Path, monkeypatch: pytest.MonkeyPatch) -> Non
     local = config.parent / 'lr_db'
     local.mkdir()
     (local / 'A.rdb').write_bytes(_make_rdb('A'))
-    assert _invoke(config, 'update', 'libretro') == {'database': 'libretro', 'updated': True, 'databases': 1, 'errors': []}
+    assert _invoke(config, 'update', 'libretro') == {'database': 'libretro', 'updated': True, 'databases': 1, 'incomplete': False, 'errors': []}
 
 
 def test_get_database_overrides(config: Path) -> None:
@@ -322,7 +323,9 @@ def test_mame_glob(config: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     executable.chmod(0o755)
     monkeypatch.setattr(mame.MAMEDatabasePlugin, '_parse_sources', parse_sources)
     monkeypatch.setattr(mame.MAMEDatabasePlugin, '_default_discover_paths', lambda self: (executable,))
-    assert _invoke(config, 'update', 'mame', '--match', 'pac*') == {'database': 'mame', 'updated': True, 'databases': 1, 'errors': []}
+    assert _invoke(config, 'update', 'mame', '--match', 'pac*') == {
+        'database': 'mame', 'updated': True, 'databases': 1, 'incomplete': False, 'errors': [],
+    }
     assert patterns == ['pac*']
 
 
@@ -362,9 +365,9 @@ def test_redump_glob_override(config: Path) -> None:
     status = cast('dict[str, object]', _invoke(config, 'status', 'redump'))
     assert status['sources'] == [str(local / 'Alpha.dat')]
     assert _invoke(config, 'update', 'redump', '--match', 'Beta*') == {
-        'database': 'redump', 'updated': True, 'databases': 1, 'errors': [],
+        'database': 'redump', 'updated': True, 'databases': 1, 'incomplete': False, 'errors': [],
     }
-    assert _invoke(config, 'update', 'redump') == {'database': 'redump', 'updated': True, 'databases': 1, 'errors': []}
+    assert _invoke(config, 'update', 'redump') == {'database': 'redump', 'updated': True, 'databases': 1, 'incomplete': False, 'errors': []}
 
     for args, message in (
         (('bizhawk', '--match', '*'), 'does not support match values'),
@@ -446,7 +449,7 @@ def test_lost_level_archive_update_flags(config: Path, monkeypatch: pytest.Monke
 
     monkeypatch.setattr(lost_level_archive.LostLevelArchiveDatabasePlugin, '_fetch', fetch)
     assert _invoke(config, 'update', 'lost_level_archive', '--match', 'Example*.xml', '--include-legacy', '--force-zip') == {
-        'database': 'lost_level_archive', 'updated': True, 'databases': 1, 'errors': [],
+        'database': 'lost_level_archive', 'updated': True, 'databases': 1, 'incomplete': False, 'errors': [],
     }
 
 
@@ -463,7 +466,7 @@ def test_redump_system_override(config: Path, monkeypatch: pytest.MonkeyPatch) -
 
     monkeypatch.setattr(redump.RedumpDatabasePlugin, '_fetch', fetch)
     assert _invoke(config, 'update', 'redump', '--match', 'psx', '--match', 'Example*', '--match', 'PS2') == {
-        'database': 'redump', 'updated': True, 'databases': 1, 'errors': [],
+        'database': 'redump', 'updated': True, 'databases': 1, 'incomplete': False, 'errors': [],
     }
 
 
@@ -602,8 +605,8 @@ def test_update_several_databases(config: Path, monkeypatch: pytest.MonkeyPatch)
     monkeypatch.setenv('COLUMNS', '100')
     _redump_files(config)
     expected = {
-        'libretro': {'database': 'libretro', 'updated': True, 'databases': 1, 'errors': []},
-        'redump': {'database': 'redump', 'updated': True, 'databases': 1, 'errors': []},
+        'libretro': {'database': 'libretro', 'updated': True, 'databases': 1, 'incomplete': False, 'errors': []},
+        'redump': {'database': 'redump', 'updated': True, 'databases': 1, 'incomplete': False, 'errors': []},
     }
     result = CliRunner().invoke(CLI, ('-c', str(config), 'db', 'update', '--progress', 'libretro', 'redump'))
     assert result.exit_code == 0, result.output
@@ -827,3 +830,44 @@ def test_databases_progress_display(monkeypatch: pytest.MonkeyPatch, terminal: b
         assert display.live._redirect_stderr is terminal
 
     assert to_stderr.console is original
+
+
+def test_implicit_parse_failures(config: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
+    '''Implicit parsing MUST keep using the previous data if no file can be parsed, and warn about it and incomplete data.'''
+    def fetch(url: str, target: Path, /, **kwargs: object) -> tuple[Path, ...]:
+        (target / 'Good.rdb').write_bytes(_make_rdb('Good'))
+        return ()
+
+    monkeypatch.setattr(dblibretro, 'fetch_database', fetch)
+    assert cast('dict[str, object]', _invoke(config, 'update', 'libretro'))['databases'] == 1
+    plugin = _databases.get_database('libretro')
+    good = plugin.fetch_path / 'Good.rdb'
+    good.write_bytes(b'RARCHDB\0' + bytes(8))
+    os.utime(good, ns=(1, 1))
+
+    collection = _databases.database_collection(plugin, label='Parsing', quiet=True)
+    assert [database.name for database in collection] == ['Good']
+    assert 'previously parsed data is used' in caplog.text
+
+    (plugin.fetch_path / 'Other.rdb').write_bytes(_make_rdb('Other'))
+    caplog.clear()
+    collection = _databases.database_collection(plugin, label='Parsing', quiet=True)
+    assert [database.name for database in collection] == ['Other']
+    assert 'is incomplete, as 1 of its files could not be parsed' in caplog.text
+
+    (plugin.fetch_path / 'Other.rdb').unlink()
+    plugin.clean(parsed=True)
+    good.parent.mkdir(parents=True, exist_ok=True)
+    good.write_bytes(b'RARCHDB\0' + bytes(8))
+
+    with pytest.raises(DatabaseError, match=r'could not be parsed \(None of the files'):
+        _databases.database_collection(plugin, label='Parsing', quiet=True)
+
+    def fetch_bad(url: str, target: Path, /, **kwargs: object) -> tuple[Path, ...]:
+        (target / 'Good.rdb').write_bytes(b'RARCHDB\0' + bytes(8))
+        return ()
+
+    monkeypatch.setattr(dblibretro, 'fetch_database', fetch_bad)
+    result = CliRunner().invoke(CLI, ('-c', str(config), '--output-format', 'json', 'db', 'update', 'libretro', '--force'))
+    assert result.exit_code == ExitStatus.BAD_DAT
+    assert 'None of the files' in result.output

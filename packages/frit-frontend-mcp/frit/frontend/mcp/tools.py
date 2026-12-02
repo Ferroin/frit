@@ -463,7 +463,13 @@ def _database(db_id: str) -> DatabasePlugin[Any]:
 
 
 def _database_collection(db_id: str) -> DatabaseCollection:
-    '''Return the parsed collection of a database, parsing its files first if they changed, or raise ToolError.'''
+    '''Return the parsed collection of a database, parsing its files first if they changed, or raise ToolError.
+
+    If none of the changed files can be parsed, the previously parsed data is used, and a warning is logged, as it is when
+    some files could not be parsed and the parsed data is incomplete.
+    '''
+    from frit.core.dat.plugin import DatabaseParseError
+
     plugin = _database(db_id)
 
     try:
@@ -473,15 +479,32 @@ def _database_collection(db_id: str) -> DatabaseCollection:
 
             raise ToolError(f'The {db_id} database has not been fetched. Fetch it with the db_update tool.')
 
+        failure: DatabaseParseError | None = None
+
         if plugin.needs_update:
-            plugin.populate()
+            try:
+                plugin.populate()
+            except DatabaseParseError as error:
+                failure = error
 
         collection = plugin.collection
+        incomplete = plugin.incomplete
+        failed = len(plugin.parse_errors)
     except (FRITException, OSError, ValueError) as error:
         raise ToolError(f'Could not load the {db_id} database: {error}') from error
 
     if collection is None:
-        raise ToolError(f'The {db_id} database could not be parsed. Update it with the db_update tool.')
+        detail = '' if failure is None else f' ({failure})'
+        raise ToolError(f'The {db_id} database could not be parsed{detail}. Update it with the db_update tool.')
+
+    if failure is not None:
+        _LOGGER.warning(f'None of the changed files of the {db_id} database could be parsed, so the previously parsed data is used: {failure}')
+
+    if incomplete:
+        _LOGGER.warning(
+            f'The parsed data of the {db_id} database is incomplete, as {failed} of its files could not be parsed; '
+            'update it with the db_update tool to parse them again.',
+        )
 
     return collection
 
@@ -2089,6 +2112,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
             'database': db_id,
             'updated': result.updated,
             'databases': result.databases,
+            'incomplete': result.incomplete,
             'errors': [{'file': error.path.name, 'error': str(error.error)} for error in result.errors],
         }}
 

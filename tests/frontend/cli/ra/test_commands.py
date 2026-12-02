@@ -142,7 +142,7 @@ def test_offline(ra_config: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert result.exit_code == 0, result.output
     assert keys == [(_CONFIGURED_KEY, 'https://ra.invalid')]
     assert roots == [ra_config.parent / 'state' / 'retroachievements' / 'dats']
-    assert json.loads(result.stdout) == {'database': 'retroachievements', 'updated': True, 'databases': 1, 'errors': []}
+    assert json.loads(result.stdout) == {'database': 'retroachievements', 'updated': True, 'databases': 1, 'incomplete': False, 'errors': []}
 
 
 def test_offline_consoles(ra_config: Path, monkeypatch: pytest.MonkeyPatch) -> None:
