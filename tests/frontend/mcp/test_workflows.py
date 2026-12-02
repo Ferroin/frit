@@ -19,6 +19,7 @@ lazy from mcp.types import CallToolResult
 lazy from frit.config import Config
 lazy from frit.frontend.mcp.server import create_server_controller
 lazy from frit.frontend.mcp.tools import create_tools
+lazy from tests.core.formats.threedo.conftest import RAW_SECTOR, build_track
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -229,6 +230,40 @@ def test_rom_convert_and_dat_report(workflows: dict[str, Callable[..., dict[str,
     assert matched['path'] == 'test.nes'
     assert matched['matches'][0]['entry'] == 'Test'
     assert missing == {'path': '', 'kind': 'MISSING', 'database': 'Test', 'entry': 'Missing'}
+
+
+
+def _b64(data: bytes) -> str:
+    return base64.b64encode(data).decode('ascii')
+
+
+def _two_track_disc() -> dict[str, str]:
+    '''Return a synthetic 3DO BIN/CUE image with a data and an audio track, as a mapping of filenames to Base64 data.'''
+    data = build_track()
+    sheet = (
+        'FILE "disc.bin" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n'
+        f'  TRACK 02 AUDIO\n    INDEX 01 00:00:{len(data) // RAW_SECTOR:02}\n'
+    )
+    return {'disc.cue': _b64(sheet.encode()), 'disc.bin': _b64(data + b'\x5a' * RAW_SECTOR * 4)}
+
+
+def _sheet_files(sheet: bytes) -> list[str]:
+    return [line.split('"')[1] for line in sheet.decode().splitlines() if line.startswith('FILE ')]
+
+
+def test_multi_file_submission(workflows: dict[str, Callable[..., dict[str, Any]]]) -> None:
+    '''Accept a ROM made of several files as one submission, with filename naming its primary file.'''
+    files = _two_track_disc()
+    info = workflows['rom_info'](files=files, filename='disc.cue', skip_hashes=True)['result']
+    assert info['format'].endswith('(BIN/CUE)')
+    assert info['tracks'] == 2
+
+    with pytest.raises(ToolError, match='together with data or file_path'):
+        workflows['rom_info'](data=files['disc.bin'], filename='disc.cue', files=files)
+    with pytest.raises(ToolError, match='Specify filename'):
+        workflows['rom_info'](files=files)
+    with pytest.raises(ToolError, match='must be one of the submitted files'):
+        workflows['rom_info'](files=files, filename='other.cue')
 
 
 @pytest.mark.parametrize('extension', ('toml', 'json', 'yaml'))

@@ -553,3 +553,63 @@ def test_trim_error(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, stored: boo
     lock = FileLock(tmp_path / f'{entry.name}{DIR_LOCK_SUFFIX}')
     assert lock.acquire(blocking=False)
     lock.release()
+
+
+def test_files(tmp_path: Path) -> None:
+    '''A set of files MUST be stored together under their names, and be reused regardless of the order of its names.'''
+    store = _store(tmp_path)
+    files = {'disc.cue': _b64(b'sheet'), 'disc.bin': _b64(b'track')}
+
+    with store.files('disc.cue', files) as primary:
+        assert primary.name == 'disc.cue'
+        assert primary.read_bytes() == b'sheet'
+        assert (primary.parent / 'disc.bin').read_bytes() == b'track'
+
+    with store.files('disc.bin', dict(reversed(files.items()))) as other:
+        assert other == primary.with_name('disc.bin')
+
+    with store.files('disc.cue', {**files, 'disc.bin': _b64(b'other')}) as changed:
+        assert changed.parent != primary.parent
+        assert (changed.parent / 'disc.bin').read_bytes() == b'other'
+
+    with store.files('a.bin', {'a.bin': _b64(b'one')}) as single, store.file(_b64(b'one'), 'a.bin') as same:
+        assert single == same
+
+    assert len(_entries(tmp_path)) == 3
+
+
+@pytest.mark.parametrize(('primary', 'files', 'message'), (
+    ('a.bin', {}, 'must not be empty'),
+    ('a.bin', {'b.bin': 'AA=='}, 'must be one of the submitted files'),
+    ('a.bin', {'a.bin': 'AA==', 'dir/b.bin': 'AA=='}, 'not a plain filename'),
+    ('a.bin', {'a.bin': 'AA==', '..': 'AA=='}, 'not a plain filename'),
+    ('a.bin', {'a.bin': 'AA==', ' b.bin': 'AA=='}, 'not a plain filename'),
+    ('a.bin', {'a.bin': 'AA==', '': 'AA=='}, 'non-empty filename'),
+    ('a.bin', {'a.bin': 'AA==', 'b.bin': 'QUJDRA=='}, 'b.bin is 4 bytes, more than the limit of 3 bytes'),
+))
+def test_files_invalid(tmp_path: Path, primary: str, files: dict[str, str], message: str) -> None:
+    '''Invalid sets MUST be rejected without storing anything.'''
+    with pytest.raises(ToolError, match=message), _store(tmp_path, max_size=3).files(primary, files):
+        pass
+
+    assert not tmp_path.exists() or not _entries(tmp_path)
+
+
+def test_files_damaged_and_evicted(tmp_path: Path) -> None:
+    '''A stored set missing a file MUST be stored again, and a set MUST be evicted as one entry.'''
+    store = _store(tmp_path, max_entries=1)
+    files = {'disc.cue': _b64(b'sheet'), 'disc.bin': _b64(b'track')}
+
+    with store.files('disc.cue', files) as primary:
+        pass
+
+    (primary.parent / 'disc.bin').unlink()
+
+    with store.files('disc.cue', files) as again:
+        assert again == primary
+        assert (again.parent / 'disc.bin').read_bytes() == b'track'
+
+    with store.file(_b64(b'one'), 'a.bin') as other:
+        pass
+
+    assert _entries(tmp_path) == [other.parent]

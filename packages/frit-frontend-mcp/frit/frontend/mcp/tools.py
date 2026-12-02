@@ -518,8 +518,25 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
     state = ToolState(config) if state is None else state
 
     @contextlib.contextmanager
-    def submitted_file(data: str | None, filename: str | None, file_path: str | None) -> Generator[tuple[Path, str], None, None]:
-        '''Open a server-local path or keep a Base64 submission cached for the duration of the call.'''
+    def submitted_file(
+        data: str | None, filename: str | None, file_path: str | None, files: dict[str, str] | None = None,
+    ) -> Generator[tuple[Path, str], None, None]:
+        '''Open a server-local path or keep a Base64 submission cached for the duration of the call.
+
+        files maps the filenames of a set of files submitted together to their Base64 data, with filename naming the
+        primary file of the set, which is the one provided.
+        '''
+        if files is not None:
+            if data is not None or file_path is not None:
+                raise ToolError('files cannot be given together with data or file_path')
+            if filename is None:
+                raise ToolError('Specify filename to name the primary file of files')
+
+            with state.submissions.files(filename, files) as stored:
+                yield stored, filename
+
+            return
+
         if file_path is None:
             if data is None or filename is None:
                 raise ToolError('Specify both data and filename, or specify file_path')
@@ -771,13 +788,15 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
             return file_result(output, output_path)
 
     @contextlib.contextmanager
-    def submitted_source(data: str | None, filename: str | None, file_path: str | None) -> Generator[tuple[Path, str], None, None]:
-        if file_path is not None and data is None and filename is None:
+    def submitted_source(
+        data: str | None, filename: str | None, file_path: str | None, files: dict[str, str] | None = None,
+    ) -> Generator[tuple[Path, str], None, None]:
+        if file_path is not None and data is None and filename is None and files is None:
             path = local_path(file_path)
             if path.is_dir():
                 yield path, path.name
                 return
-        with submitted_file(data, filename, file_path) as source:
+        with submitted_file(data, filename, file_path, files) as source:
             yield source
 
     def container_writer(format: str, flags: dict[str, str | int | bool] | None) -> type[WritableContainer]:
@@ -918,12 +937,15 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
 
     def rom_fs_cp(
         data: str | None = None, filename: str | None = None, file_path: str | None = None, *,
+        files: dict[str, str] | None = None,
         path: str, destination: str, format: str | None = None, exclude_rom_formats: list[str] | None = None,
         exclude_container_formats: list[str] | None = None,
     ) -> dict[str, Any]:
         '''Copy a ROM filesystem file or directory tree to a server-local destination. Requires local file access.
 
         Submit the ROM by local path or Base64 data and filename. Symlinks are copied as text containing their targets.
+        For a ROM made of several files, such as a CUE sheet and its tracks, provide files mapping each plain filename to
+        its Base64 data instead of data, with filename naming the primary file.
         '''
         from io import BytesIO
 
@@ -939,7 +961,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
             return {name: tree(child) for name, child in children.items()}
 
         options = rom_options(format, exclude_rom_formats, exclude_container_formats)
-        with submitted_file(data, filename, file_path) as (source, name), _worker._rom(state.roms, source, name, options) as rom:
+        with submitted_file(data, filename, file_path, files) as (source, name), _worker._rom(state.roms, source, name, options) as rom:
             entry_name, entry = resolve_path(rom, path, follow=False)
             target = copy_destination(destination, entry_name)
             copy_tree(target, tree(entry))
@@ -947,6 +969,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
 
     def rom_convert(
         output_format: str, data: str | None = None, filename: str | None = None, file_path: str | None = None, *,
+        files: dict[str, str] | None = None,
         format: str | None = None, exclude_rom_formats: list[str] | None = None,
         exclude_container_formats: list[str] | None = None, output_path: str | None = None,
         patches: list[SubmittedPatch] | None = None, patch_format: str | None = None, exclude_patch_formats: list[str] | None = None,
@@ -955,13 +978,15 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
 
         Each optional patch is an object with file_path or Base64 data and filename. Patches are applied in order.
         Return Base64 or write to a new server-local output_path. Automatic patch discovery is disabled.
+        For a ROM made of several files, such as a CUE sheet and its tracks, provide files mapping each plain filename to
+        its Base64 data instead of data, with filename naming the primary file.
         '''
         from frit.core.types.format import CompoundFormat
 
         cls = FORMAT_REGISTRY[output_format]
         options = rom_options(format, exclude_rom_formats, exclude_container_formats)
         with contextlib.ExitStack() as stack:
-            source, name = stack.enter_context(submitted_source(data, filename, file_path))
+            source, name = stack.enter_context(submitted_source(data, filename, file_path, files))
             if patches:
                 loaded = tuple(
                     stack.enter_context(open_patch(
@@ -1360,12 +1385,15 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         exclude_container_formats: list[str] | None = None,
         *,
         file_path: str | None = None,
+        files: dict[str, str] | None = None,
     ) -> dict[str, Any]:
         '''Run ROM format autodetection on submitted file data.
 
         Provide file_path on the server when features.local_files is true, or provide Base64 data and filename.
+        For a ROM made of several files, such as a CUE sheet and its tracks, provide files mapping each plain filename to
+        its Base64 data instead of data, with filename naming the primary file.
         '''
-        with submitted_file(data, filename, file_path) as (path, name):
+        with submitted_file(data, filename, file_path, files) as (path, name):
             _, skip_rom, skip_container = rom_options(None, exclude_rom_formats, exclude_container_formats)
             kwargs = {
                 'skip_formats': skip_rom,
@@ -1385,6 +1413,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         hashes: list[str] | None = None,
         *,
         file_path: str | None = None,
+        files: dict[str, str] | None = None,
     ) -> dict[str, Any]:
         '''Dump all information about a ROM from submitted file data.
 
@@ -1402,6 +1431,8 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         Unselected standard digests are left out, while unselected retroachievements_hash and libretro_crc values are
         "Skipped". Container checksums are always reported. Omit hashes or pass null to use the hashes configuration
         key; pass [] to select no hashes.
+        For a ROM made of several files, such as a CUE sheet and its tracks, provide files mapping each plain filename to
+        its Base64 data instead of data, with filename naming the primary file.
         '''
         options = rom_options(format, exclude_rom_formats, exclude_container_formats)
         configured = state.snapshot.default_hashes
@@ -1411,7 +1442,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         except ValueError as e:
             raise ToolError(str(e)) from e
 
-        with submitted_file(data, filename, file_path) as (path, name):
+        with submitted_file(data, filename, file_path, files) as (path, name):
             return _worker.rom_info(state.roms, path, name, options, skip_hashes, selected)
 
     def lr_crc(
@@ -1422,15 +1453,18 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         exclude_container_formats: list[str] | None = None,
         *,
         file_path: str | None = None,
+        files: dict[str, str] | None = None,
     ) -> dict[str, Any]:
         '''Return the libretro CRC identifier of submitted ROM bytes.
 
         Provide file_path on the server when features.local_files is true, or provide Base64 data and filename.
         Automatic patch discovery is disabled, as for rom_info.
+        For a ROM made of several files, such as a CUE sheet and its tracks, provide files mapping each plain filename to
+        its Base64 data instead of data, with filename naming the primary file.
         '''
         options = rom_options(format, exclude_rom_formats, exclude_container_formats)
 
-        with submitted_file(data, filename, file_path) as (path, name):
+        with submitted_file(data, filename, file_path, files) as (path, name):
             return _worker.lr_crc(state.roms, path, name, options)
 
     def ra_hash(
@@ -1441,16 +1475,19 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         exclude_container_formats: list[str] | None = None,
         *,
         file_path: str | None = None,
+        files: dict[str, str] | None = None,
     ) -> dict[str, Any]:
         '''Return the RetroAchievements hash of submitted ROM bytes.
 
         Provide file_path on the server when features.local_files is true, or provide Base64 data and filename.
         For M3U, submit the media named by the first entry.
         Automatic patch discovery is disabled, as for rom_info.
+        For a ROM made of several files, such as a CUE sheet and its tracks, provide files mapping each plain filename to
+        its Base64 data instead of data, with filename naming the primary file.
         '''
         options = rom_options(format, exclude_rom_formats, exclude_container_formats)
 
-        with submitted_file(data, filename, file_path) as (path, name):
+        with submitted_file(data, filename, file_path, files) as (path, name):
             return _worker.ra_hash(state.roms, path, name, options)
 
     def rom_fs_list(
@@ -1462,6 +1499,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         *,
         path: str,
         file_path: str | None = None,
+        files: dict[str, str] | None = None,
     ) -> dict[str, object]:
         '''List ROM filesystem entries as name/type mappings (the CLI rom fs ls command).
 
@@ -1469,10 +1507,12 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         path uses POSIX separators beneath a virtual root containing all named filesystem parts.
         A leading / is accepted; / or . selects the root. Directories list immediate children;
         file paths list only the file itself. Paths cannot escape the virtual root.
+        For a ROM made of several files, such as a CUE sheet and its tracks, provide files mapping each plain filename to
+        its Base64 data instead of data, with filename naming the primary file.
         '''
         options = rom_options(format, exclude_rom_formats, exclude_container_formats)
 
-        with submitted_file(data, filename, file_path) as (stored, name):
+        with submitted_file(data, filename, file_path, files) as (stored, name):
             return _worker.rom_fs_list(state.roms, stored, name, options, path)
 
     def rom_fs_stat(
@@ -1484,6 +1524,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         *,
         path: str,
         file_path: str | None = None,
+        files: dict[str, str] | None = None,
     ) -> dict[str, object]:
         '''Return ROM entry metadata, including name, type, size, and recorded timestamps.
 
@@ -1491,10 +1532,12 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         path uses the same virtual root and POSIX path rules as rom_fs_list.
         Unknown directory sizes are null. Additional metadata depends on the filesystem;
         valid recorded timestamps use ISO 8601 strings, retaining timezone and date-only precision.
+        For a ROM made of several files, such as a CUE sheet and its tracks, provide files mapping each plain filename to
+        its Base64 data instead of data, with filename naming the primary file.
         '''
         options = rom_options(format, exclude_rom_formats, exclude_container_formats)
 
-        with submitted_file(data, filename, file_path) as (stored, name):
+        with submitted_file(data, filename, file_path, files) as (stored, name):
             return _worker.rom_fs_stat(state.roms, stored, name, options, path)
 
     def rom_fs_cat(
@@ -1508,6 +1551,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         *,
         path: str,
         file_path: str | None = None,
+        files: dict[str, str] | None = None,
     ) -> dict[str, object]:
         '''Return a ROM file's exact bytes as a Base64 string in result; directories are errors.
 
@@ -1516,6 +1560,8 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         offset and length select a byte range, by default the whole file; a range past the end is shortened.
         Reads larger than the configured mcp.max-cat-size are errors, so large files must be read in ranges.
         The result is always Base64 binary data, without text decoding or an added newline.
+        For a ROM made of several files, such as a CUE sheet and its tracks, provide files mapping each plain filename to
+        its Base64 data instead of data, with filename naming the primary file.
         '''
         if offset < 0 or (length is not None and length < 0):
             raise ToolError('offset and length must be nonnegative')
@@ -1523,7 +1569,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         max_cat_size = state.snapshot.max_cat_size
         options = rom_options(format, exclude_rom_formats, exclude_container_formats)
 
-        with submitted_file(data, filename, file_path) as (stored, name):
+        with submitted_file(data, filename, file_path, files) as (stored, name):
             return _worker.rom_fs_cat(state.roms, stored, name, options, path, offset, length, max_cat_size)
 
     def patch_format_list(aliases: bool = False) -> dict[str, Any]:
@@ -1659,6 +1705,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         exclude_patch_formats: list[str] | None = None,
         *,
         file_path: str | None = None,
+        files: dict[str, str] | None = None,
     ) -> dict[str, Any]:
         '''Verify ROM storage and the internal checks defined by its format.
 
@@ -1666,12 +1713,14 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         Each patch is an object with file_path or with Base64 data and filename. Patches are applied in
         order before checking ROM structures. Automatic patch discovery is disabled. Each check reports passed as true,
         false, or null when it cannot be performed.
+        For a ROM made of several files, such as a CUE sheet and its tracks, provide files mapping each plain filename to
+        its Base64 data instead of data, with filename naming the primary file.
         '''
         options = rom_options(format, exclude_rom_formats, exclude_container_formats)
         snap = state.snapshot
         skip_patch = _excluded(PATCH_REGISTRY, exclude_patch_formats, snap.default_exclude_patch)
         with contextlib.ExitStack() as stack:
-            path, name = stack.enter_context(submitted_file(data, filename, file_path))
+            path, name = stack.enter_context(submitted_file(data, filename, file_path, files))
             patch_files = tuple(
                 stack.enter_context(submitted_file(patch.get('data'), patch.get('filename'), patch.get('file_path')))
                 for patch in patches or ()
@@ -1712,17 +1761,20 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         exclude_container_formats: list[str] | None = None,
         *,
         file_path: str | None = None,
+        files: dict[str, str] | None = None,
     ) -> dict[str, Any]:
         '''Look up submitted ROM bytes in the libretro database.
 
         Provide file_path on the server when features.local_files is true, or provide Base64 data and filename.
         The libretro database must have been fetched with db_update, or be kept by RetroArch on the server; it is
         parsed first if it changed. Automatic patch discovery is disabled, as for rom_info.
+        For a ROM made of several files, such as a CUE sheet and its tracks, provide files mapping each plain filename to
+        its Base64 data instead of data, with filename naming the primary file.
         '''
         options = rom_options(format, exclude_rom_formats, exclude_container_formats)
         collection = _database_collection('libretro')
 
-        with submitted_file(data, filename, file_path) as (path, name):
+        with submitted_file(data, filename, file_path, files) as (path, name):
             return _worker.database_match(state.roms, path, name, options, collection, 'libretro database')
 
     def ra_lookup(
@@ -1736,6 +1788,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         console: int | None = None,
         *,
         file_path: str | None = None,
+        files: dict[str, str] | None = None,
     ) -> dict[str, Any]:
         '''Look up submitted ROM bytes in RetroAchievements.
 
@@ -1747,12 +1800,14 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         The tool returns an error if neither a local snapshot nor a web API key is available.
         For M3U, submit the media named by the first entry.
         Automatic patch discovery is disabled, as for rom_info.
+        For a ROM made of several files, such as a CUE sheet and its tracks, provide files mapping each plain filename to
+        its Base64 data instead of data, with filename naming the primary file.
         '''
         options = rom_options(format, exclude_rom_formats, exclude_container_formats)
         plugin = cast('RetroAchievementsDatabasePlugin', _database('retroachievements'))
         key = plugin.config.api_key if api_key is None else api_key
 
-        with submitted_file(data, filename, file_path) as (path, name), plugin.snapshot_sources() as local_db:
+        with submitted_file(data, filename, file_path, files) as (path, name), plugin.snapshot_sources() as local_db:
             return _worker.ra_lookup(state.roms, path, name, options, local_db, source, key, console, plugin.source_url)
 
     def dat_format_list(aliases: bool = False) -> dict[str, Any]:
@@ -1832,6 +1887,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         db_ids: list[str] | None = None,
         *,
         file_path: str | None = None,
+        files: dict[str, str] | None = None,
         dat_path: str | None = None,
     ) -> dict[str, Any]:
         '''Match a ROM from submitted file data against a submitted DAT file, managed databases, or the configured dats path.
@@ -1842,6 +1898,8 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         first if their files changed, and dat_formats, exclude_dat_formats, recursive, and strict do not apply.
         If all are omitted, the configured `dats` path is used instead, and the DAT files under it are cached on disk.
         When several DAT entries match the ROM, the order of the entries in matches is not guaranteed.
+        For a ROM made of several files, such as a CUE sheet and its tracks, provide files mapping each plain filename to
+        its Base64 data instead of data, with filename naming the primary file.
         '''
         if (dat_data is None) != (dat_filename is None):
             raise ToolError('Both dat_data and dat_filename must be specified when providing a custom DAT file')
@@ -1863,7 +1921,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
             collection = DatabaseCollection(database for source in sources for database in source)
             db_options = rom_options(format, exclude_rom_formats, exclude_container_formats)
 
-            with submitted_file(data, filename, file_path) as (path, name):
+            with submitted_file(data, filename, file_path, files) as (path, name):
                 return _worker.database_match(
                     state.roms, path, name, db_options, collection, 'managed databases', normalized_min,
                 )
@@ -1899,7 +1957,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
                 # The configured DATs are loaded from the cache once they are cached in the background.
                 state.wait_for_dats()
 
-            path, name = stack.enter_context(submitted_file(data, filename, file_path))
+            path, name = stack.enter_context(submitted_file(data, filename, file_path, files))
             return _worker.dat_match(state.roms, path, name, options, dat_file, dat_label, dat_filename, scan, disk_cache, normalized_min)
 
     def db_list() -> dict[str, Any]:

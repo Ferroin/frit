@@ -73,9 +73,21 @@ Each Base64 upload has its own cache directory. A child CHD submitted on its own
 is unavailable even if the parent was submitted in a separate call. With `file_path`, the server can find sibling
 files alongside the submitted file. See [CHD format support](../../formats/README.md#optical-media-formats).
 
+Tools that take a ROM also accept a ROM made of several files, such as a CUE sheet and its track files, as one
+submission: pass `files`, mapping each filename to its Base64 data, in place of `data`, and name the primary file of
+the set, such as the CUE sheet, in `filename`. The files are stored together in one cache directory under their names,
+so each name must be a plain filename that the other files refer to, without directory parts or surrounding
+whitespace. `mcp.max-submission-size` applies to each file of the set.
+
+```python
+files = {name: base64.b64encode(Path(name).read_bytes()).decode('ascii') for name in ('game.cue', 'game.bin')}
+arguments = {'files': files, 'filename': 'game.cue'}
+```
+
 ## Tools
 
-In the table, `file_path` can replace the pair `data` and `filename` when local file submissions are enabled.
+In the table, `file_path` can replace the pair `data` and `filename` when local file submissions are enabled, and
+`files` can replace `data` for tools that take a ROM.
 
 | Tool | Main arguments | `result` |
 | --- | --- | --- |

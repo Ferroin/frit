@@ -17,7 +17,11 @@
    require decoding the data. Identical contents that are encoded
    differently are stored separately, which is harmless. Each subdirectory
    holds only the file, under its sanitized filename, so that the name a
-   file was submitted with is kept for format detection. Files are never
+   file was submitted with is kept for format detection. A set of files
+   submitted together, such as a CUE sheet and its track files, is stored
+   the same way in one subdirectory holding every file of the set, named
+   after a digest of the names and Base64 digests of all of them, and is
+   stored, used and evicted as one entry. Files are never
    modified once stored, so a reused path always holds the submitted data.
    The modification time of each subdirectory records when it was last
    used, which is updated when a call starts and ends using it.
@@ -63,7 +67,7 @@ lazy from frit.core.filelock import FileLock
 lazy from mcp.server.mcpserver.exceptions import ToolError
 
 if TYPE_CHECKING:
-    from collections.abc import Generator, Iterator
+    from collections.abc import Generator, Iterable, Iterator, Mapping
     from typing import Final, Self
 
     from frit.config import Config
@@ -163,10 +167,20 @@ def _delete_dir(directory: Path) -> bool:
     return True
 
 
-def _stored_file(directory: Path, name: str) -> bool:
-    '''Return True if a subdirectory of the cache is a directory holding a regular file named `name`.'''
+def set_filename(filename: str) -> str:
+    '''Check that filename is usable unchanged as the name of a file in a submitted set, and return it.
+
+       Files of a set refer to each other by name, so names that would be
+       changed by safe_filename() are rejected instead of being changed.'''
+    if filename in ('.', '..') or safe_filename(filename) != filename:
+        raise ToolError(f'{filename!r} is not a plain filename, as required for each file of a submitted set')
+    return filename
+
+
+def _stored_file(directory: Path, *names: str) -> bool:
+    '''Return True if a subdirectory of the cache is a directory holding a regular file for each of `names`.'''
     try:
-        return stat.S_ISDIR(os.lstat(directory).st_mode) and stat.S_ISREG(os.lstat(directory / name).st_mode)
+        return stat.S_ISDIR(os.lstat(directory).st_mode) and all(stat.S_ISREG(os.lstat(directory / name).st_mode) for name in names)
     except OSError:
         return False
 
@@ -280,19 +294,62 @@ class SubmissionStore:
            Raises ToolError if the data is not valid Base64, or decodes to
            more than `max_size` bytes.'''
         name = safe_filename(filename)
-        size = decoded_size(data)
 
-        if self.__max_size is not None and size > self.__max_size:
-            raise ToolError(f'{name} is {size} bytes, more than the limit of {self.__max_size} bytes for submitted files')
+        with self.__entry({name: data}) as entry:
+            yield entry / name
 
-        entry = self.__directory / hashlib.sha256(text_digest(data) + b'/' + name.encode('utf-8')).hexdigest()
-        reader = self.__open(entry, name)
+    @contextlib.contextmanager
+    def files(self: Self, primary: str, files: Mapping[str, str]) -> Generator[Path, None, None]:
+        '''Provide the path of the stored file named `primary` of a set mapping filenames to Base64 data.
+
+           The files are stored together in one directory under their
+           names, so that files of the set that refer to each other by name,
+           such as a CUE sheet and its track files, can be found. Each name
+           MUST be a plain filename, and `primary` MUST be one of them. The
+           set is identified, stored and kept as file() does for one file,
+           and a set of one file is the same entry as that file.
+
+           Raises ToolError if a name is invalid, `primary` is not in the
+           set, data is not valid Base64, or a file decodes to more than
+           `max_size` bytes.'''
+        if not files:
+            raise ToolError('A submitted set of files must not be empty')
+
+        for name in files:
+            set_filename(name)
+
+        if primary not in files:
+            raise ToolError(f'{primary!r} must be one of the submitted files')
+
+        with self.__entry(files) as entry:
+            yield entry / primary
+
+    @contextlib.contextmanager
+    def __entry(self: Self, files: Mapping[str, str]) -> Generator[Path, None, None]:
+        '''Provide the stored directory holding files mapping sanitized names to Base64 data.'''
+        for name, data in files.items():
+            size = decoded_size(data)
+
+            if self.__max_size is not None and size > self.__max_size:
+                raise ToolError(f'{name} is {size} bytes, more than the limit of {self.__max_size} bytes for submitted files')
+
+        if len(files) == 1:
+            ((name, data),) = files.items()
+            key = text_digest(data) + b'/' + name.encode('utf-8')
+        else:
+            # NUL cannot occur in a filename, and the digests have a fixed length, so this encoding is unambiguous.
+            key = b'set\0' + b''.join(
+                name.encode('utf-8') + b'\0' + text_digest(data) for name, data in sorted(files.items())
+            )
+
+        entry = self.__directory / hashlib.sha256(key).hexdigest()
+        reader = self.__open(entry, files.keys())
 
         if reader is None:
-            reader = self.__store(entry, name, data)
+            reader = self.__store(entry, files)
 
         try:
-            yield entry / name
+            yield entry
         finally:
             with self.__locked():
                 reader.release()
@@ -303,10 +360,10 @@ class SubmissionStore:
 
                 self.__trim()
 
-    def __open(self: Self, entry: Path, name: str) -> FileLock | None:
+    def __open(self: Self, entry: Path, names: Iterable[str]) -> FileLock | None:
         '''Return a shared lock on a stored file, marking it as used, or None if it is not stored.'''
         with self.__locked():
-            if not _stored_file(entry, name):
+            if not _stored_file(entry, *names):
                 return None
 
             return self.__use(entry)
@@ -325,7 +382,7 @@ class SubmissionStore:
 
         return reader
 
-    def __store(self: Self, entry: Path, name: str, data: str) -> FileLock:
+    def __store(self: Self, entry: Path, files: Mapping[str, str]) -> FileLock:
         '''Decode and store a file, returning a shared lock on it.
 
            If another caller stored the same file in the meantime, that one
@@ -343,12 +400,13 @@ class SubmissionStore:
                 raise
 
         try:
-            with (temp / name).open('xb') as output:
-                for chunk in decode_chunks(data):
-                    output.write(chunk)
+            for name, data in files.items():
+                with (temp / name).open('xb') as output:
+                    for chunk in decode_chunks(data):
+                        output.write(chunk)
 
             with self.__locked():
-                if not _stored_file(entry, name):
+                if not _stored_file(entry, *files):
                     # A damaged entry is replaced, unless it is in use, in which case the rename below fails.
                     if os.path.lexists(entry):
                         _delete_dir(entry)
@@ -437,5 +495,6 @@ __all__: Final = (
     'decode_chunks',
     'decoded_size',
     'safe_filename',
+    'set_filename',
     'text_digest',
 )
