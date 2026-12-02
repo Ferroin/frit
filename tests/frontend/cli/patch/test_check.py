@@ -52,16 +52,27 @@ def test_check(
 ))
 def test_check_logging(
     level: str, has_file: bool, valid: bool, console: bool, recorded: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    request: pytest.FixtureRequest,
 ) -> None:
     '''The invocation filters logs, but reports command errors once even at NONE and CRITICAL.'''
     root = logging.getLogger()
-    monkeypatch.setattr(root, 'handlers', root.handlers.copy())
+    original_handlers = root.handlers
+    monkeypatch.setattr(root, 'handlers', original_handlers.copy())
     monkeypatch.setattr(root, 'level', root.level)
-    monkeypatch.setenv('COLUMNS', '220')
+
+    def close_invocation_handlers() -> None:
+        for handler in root.handlers.copy():
+            if handler not in original_handlers:
+                root.removeHandler(handler)
+                handler.close()
+
+    request.addfinalizer(close_invocation_handlers)
     patch = tmp_path / 'test.ups'
     patch.write_bytes(UPSPatch.generate(BytesIO(b'abcdef'), BytesIO(b'abXYef')))
     path = tmp_path / 'input.bin'
     path.write_bytes(b'abcdef' if valid else b'wrong!')
+    # Leave room for both paths, the message, and the Rich logging columns.
+    monkeypatch.setenv('COLUMNS', str(len(str(path)) + len(str(patch)) + 100))
     config = tmp_path / 'config.json'
     config.write_text('{"version":0,"concurrency":{"workers":0}}')
     log = tmp_path / 'messages.log'
