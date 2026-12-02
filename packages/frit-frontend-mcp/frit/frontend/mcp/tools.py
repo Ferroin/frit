@@ -10,7 +10,6 @@ from concurrent.futures import CancelledError, Executor, Future, ProcessPoolExec
 from dataclasses import dataclass, replace
 from threading import Lock
 from typing import TYPE_CHECKING, Any, Literal, TypedDict, cast
-lazy import base64
 lazy import functools
 lazy import multiprocessing
 lazy import ntpath
@@ -34,12 +33,13 @@ lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.hash import apply_hash_selection
 lazy from frit.core.threads import map_parallel
 lazy from frit.core.types.exceptions import FRITException
-lazy from frit.core.util import copy_file_data, publish_new_output
-lazy from frit.frontend._common.container import File as ContainerFile, UnsupportedContainerError, container_tree, resolve_entry
+lazy from frit.core.util import copy_file_data
+lazy from frit.frontend._common.container import File as ContainerFile, resolve_entry
 lazy from frit.frontend._common.workers import ForwardHandler, apply_core_settings, send_logs_to_queue
 lazy from mcp.server.mcpserver.exceptions import ToolError
 
 lazy from . import _worker
+lazy from ._io import ToolInputs, ToolOutputs, excluded
 lazy from ._worker import ROMCache
 lazy from .submissions import SubmissionStore
 
@@ -53,12 +53,11 @@ if TYPE_CHECKING:
     from frit.core.dat.databases.retroachievements import RetroAchievementsDatabasePlugin
     from frit.core.dat.diskcache import DiskCache
     from frit.core.dat.plugin import DatabasePlugin
-    from frit.core.file.patch import CreatablePatch, Patch, PatchLimits
+    from frit.core.file.patch import CreatablePatch, PatchLimits
     from frit.core.rom.base import ROM
     from frit.core.rom.fs.access import Node as ROMFSEntry
     from frit.core.types.file import ROBinaryFile, RWBinaryFile
-    from frit.core.types.format import AutodetectionRegistry, LiteAutodetectionRegistry
-    from frit.frontend._common.container import Directory as ContainerDirectory, Entry as ContainerEntry
+    from frit.frontend._common.container import Entry as ContainerEntry
 
     from ._worker import ROMOptions
 
@@ -68,18 +67,6 @@ LOCAL_ONLY_TOOLS: Final = frozenset({
 })
 
 _LOGGER: Final = logging.getLogger(__name__)
-
-#: A format registry whose excluded format IDs can be normalized.
-type _ExclusionRegistry = AutodetectionRegistry[Any, Any] | LiteAutodetectionRegistry[Any]
-
-
-def _excluded(registry: _ExclusionRegistry, ids: list[str] | None, default: tuple[str, ...]) -> tuple[str, ...]:
-    '''Return the format IDs to exclude, given by a tool call or else taken from the configuration, normalized by the registry.
-
-    Normalizing loads the plugins providing formats for the registry, and logs a warning for and drops unknown IDs.
-    '''
-    return registry.normalize_excluded(default if ids is None else ids)
-
 
 class SubmittedPatch(TypedDict, total=False):
     '''One patch submitted to rom_verify.'''
@@ -539,143 +526,20 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
     '''Create all MCP tool functions configured with the provided Config.'''
     state = ToolState(config) if state is None else state
 
-    @contextlib.contextmanager
-    def submitted_file(
-        data: str | None, filename: str | None, file_path: str | None, files: dict[str, str] | None = None,
-    ) -> Generator[tuple[Path, str], None, None]:
-        '''Open a server-local path or keep a Base64 submission cached for the duration of the call.
-
-        files maps the filenames of a set of files submitted together to their Base64 data, with filename naming the
-        primary file of the set, which is the one provided.
-        '''
-        if files is not None:
-            if data is not None or file_path is not None:
-                raise ToolError('files cannot be given together with data or file_path')
-            if filename is None:
-                raise ToolError('Specify filename to name the primary file of files')
-
-            with state.submissions.files(filename, files) as stored:
-                yield stored, filename
-
-            return
-
-        if file_path is None:
-            if data is None or filename is None:
-                raise ToolError('Specify both data and filename, or specify file_path')
-
-            with state.submissions.file(data, filename) as stored:
-                yield stored, filename
-
-            return
-
-        if not state.snapshot.local_files:
-            raise ToolError('Local file submissions are disabled by mcp.local_files')
-        if data is not None or filename is not None:
-            raise ToolError('file_path cannot be given together with data or filename')
-        if not file_path.strip():
-            raise ToolError('file_path must be nonempty')
-
-        try:
-            local = local_path(file_path)
-            mode = local.stat().st_mode
-        except (OSError, ValueError) as e:
-            raise ToolError(f'Cannot access local file {file_path}: {e}') from e
-
-        if not stat.S_ISREG(mode):
-            raise ToolError(f'Local path {file_path} must identify a regular file')
-
-        yield local, local.name
-
-    def local_path(value: str) -> Path:
-        if not state.snapshot.local_files:
-            raise ToolError('Local file access is disabled by mcp.local_files')
-        if not value.strip():
-            raise ToolError('A local path must be nonempty')
-        return Path(value).absolute()
-
-    @contextlib.contextmanager
-    def output_file(output_path: str | None, filename: str = 'output') -> Generator[Path, None, None]:
-        destination = None if output_path is None else local_path(output_path)
-        if destination is not None and os.path.lexists(destination):
-            raise FileExistsError(f'Output already exists: {destination}')
-        parent = None if destination is None else destination.parent
-        with TemporaryDirectory(prefix='.frit-', dir=parent) as directory:
-            output = Path(directory) / (filename if destination is None else destination.name)
-            yield output
-            if destination is not None:
-                publish_new_output(output, destination)
-
-    @contextlib.contextmanager
-    def output_files(output_path: str | None, filename: str = 'output') -> Generator[Path, None, None]:
-        '''Like output_file(), but for outputs made of several files written next to the yielded path.
-
-        The files are named after the yielded path, which is the primary file, as converters name them. Every file is
-        published, the primary file last, so that its appearance means the set is complete. If any of them exists
-        already, or publishing fails, nothing is left at the destination.
-        '''
-        destination = None if output_path is None else local_path(output_path)
-        if destination is not None and os.path.lexists(destination):
-            raise FileExistsError(f'Output already exists: {destination}')
-        parent = None if destination is None else destination.parent
-        with TemporaryDirectory(prefix='.frit-', dir=parent) as directory:
-            output = Path(directory) / (filename if destination is None else destination.name)
-            yield output
-            if destination is not None:
-                files = output_set(output)
-                targets = [destination.parent / each.name for each in files]
-                for target in targets:
-                    if os.path.lexists(target):
-                        raise FileExistsError(f'Output already exists: {target}')
-                published: list[Path] = []
-                try:
-                    for each, target in zip(files, targets, strict=True):
-                        publish_new_output(each, target)
-                        published.append(target)
-                except BaseException:
-                    for target in published:
-                        target.unlink(missing_ok=True)
-                    raise
-
-    def output_set(output: Path) -> list[Path]:
-        '''Return the regular files written to the directory of output by output_files(), with output itself last.'''
-        companions = sorted(
-            each for each in output.parent.iterdir() if each != output and stat.S_ISREG(each.lstat().st_mode)
-        )
-        return [*companions, output]
-
-    def files_result(output: Path, output_path: str | None) -> dict[str, Any]:
-        '''Report an output written by output_files() as file_result() does, listing every file when there are several.
-
-        With no output_path, several files are returned as a mapping of filenames to Base64 data, together with the
-        name of the primary file, and mcp.max-cat-size limits their total size.
-        '''
-        files = output_set(output)
-        if len(files) == 1:
-            return file_result(output, output_path)
-        if output_path is not None:
-            parent = Path(output_path).parent
-            result = file_result(output, output_path)
-            result['result']['files'] = [{'path': str(parent / each.name), 'size': each.stat().st_size} for each in files]
-            return result
-        if (limit := state.snapshot.max_cat_size) is not None and sum(each.stat().st_size for each in files) > limit:
-            raise ToolError('Binary output exceeds mcp.max-cat-size')
-        return {'result': {
-            'primary': output.name,
-            'files': {each.name: base64.b64encode(each.read_bytes()).decode('ascii') for each in files},
-        }}
-
-    def file_result(output: Path, output_path: str | None) -> dict[str, Any]:
-        if output_path is not None:
-            return {'result': {'path': output_path, 'size': output.stat().st_size}}
-        with output.open('rb') as stream:
-            limit = state.snapshot.max_cat_size
-            data = stream.read() if limit is None else stream.read(limit + 1)
-        return binary_result(data)
-
-    def binary_result(data: bytes) -> dict[str, Any]:
-        if (limit := state.snapshot.max_cat_size) is not None and len(data) > limit:
-            raise ToolError('Binary output exceeds mcp.max-cat-size')
-        return {'result': base64.b64encode(data).decode('ascii')}
+    inputs = ToolInputs(state)
+    outputs = ToolOutputs(state, inputs)
+    submitted_file = inputs.file
+    submitted_source = inputs.source
+    local_path = inputs.local_path
+    patch_exclusions = inputs.patch_exclusions
+    container_exclusions = inputs.container_exclusions
+    open_patch = inputs.patch
+    open_container = inputs.container
+    output_file = outputs.file
+    output_files = outputs.files
+    file_result = outputs.file_result
+    files_result = outputs.files_result
+    binary_result = outputs.binary_result
 
     def dat_disk_cache() -> DiskCache:
         from frit.core.dat.diskcache import DiskCache
@@ -728,21 +592,6 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
             return {'result': report}
 
         return _for_databases(db_id, status_one)
-
-    def patch_exclusions(exclusions: list[str] | None) -> tuple[str, ...]:
-        return _excluded(PATCH_REGISTRY, exclusions, state.snapshot.default_exclude_patch)
-
-    def container_exclusions(exclusions: list[str] | None) -> tuple[str, ...]:
-        return _excluded(CONTAINER_REGISTRY, exclusions, state.snapshot.default_exclude_container)
-
-    @contextlib.contextmanager
-    def open_patch(
-        data: str | None, filename: str | None, file_path: str | None, format: str | None, exclusions: list[str] | None,
-    ) -> Generator[Patch, None, None]:
-        with submitted_file(data, filename, file_path) as (path, name):
-            patch = _worker._load_patch(path, name, format, patch_exclusions(exclusions), state.snapshot.patch_limits)
-            with contextlib.closing(patch):
-                yield patch
 
     def patch_check(
         data: str | None = None, filename: str | None = None, file_path: str | None = None, *,
@@ -857,18 +706,6 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
                     copy_file_data(result, target)
             return file_result(output, output_path)
 
-    @contextlib.contextmanager
-    def submitted_source(
-        data: str | None, filename: str | None, file_path: str | None, files: dict[str, str] | None = None,
-    ) -> Generator[tuple[Path, str], None, None]:
-        if file_path is not None and data is None and filename is None and files is None:
-            path = local_path(file_path)
-            if path.is_dir():
-                yield path, path.name
-                return
-        with submitted_file(data, filename, file_path, files) as source:
-            yield source
-
     def container_writer(format: str, flags: dict[str, str | int | bool] | None) -> type[WritableContainer]:
         cls = CONTAINER_REGISTRY[format]
         if not issubclass(cls, WritableContainer):
@@ -901,19 +738,6 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
             container = _worker._load_container(source, name, format, container_exclusions(exclude_container_formats))
             container.convert(cls, output, flags or {})
             return file_result(output, output_path)
-
-    @contextlib.contextmanager
-    def open_container(
-        data: str | None, filename: str | None, file_path: str | None, format: str | None,
-        exclude_container_formats: list[str] | None,
-    ) -> Generator[ContainerDirectory, None, None]:
-        with submitted_file(data, filename, file_path) as (source, name):
-            container = _worker._load_container(source, name, format, container_exclusions(exclude_container_formats))
-            try:
-                root = container_tree(container)
-            except UnsupportedContainerError as error:
-                raise ToolError(str(error)) from error
-            yield root
 
     def container_ls(
         data: str | None = None, filename: str | None = None, file_path: str | None = None, *,
@@ -1103,7 +927,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
                 path, name = stack.enter_context(submitted_source(data, filename, file_path))
             result = populate_cache(
                 path, dat_disk_cache(), formats=tuple(formats or ()),
-                skip_formats=_excluded(DATABASE_REGISTRY, exclude_dat_formats, cfg.exclude_formats.dat),
+                skip_formats=excluded(DATABASE_REGISTRY, exclude_dat_formats, cfg.exclude_formats.dat),
                 skip_container_formats=container_exclusions(exclude_container_formats), recursive=recursive,
                 strict=strict, force=force, mem_entries=cfg.cache.dat.mem_entries,
             )
@@ -1350,7 +1174,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
                     raise ToolError('No default DAT path configured')
                 collection = DatabaseCollection.scan(
                     path, recursive=recursive, formats=tuple(dat_formats or ()), strict=strict,
-                    skip_formats=_excluded(DATABASE_REGISTRY, exclude_dat_formats, cfg.exclude_formats.dat),
+                    skip_formats=excluded(DATABASE_REGISTRY, exclude_dat_formats, cfg.exclude_formats.dat),
                     skip_container_formats=container_exclusions(None), mem_entries=cfg.cache.dat.mem_entries,
                     disk_cache=None if dat_data is not None else dat_disk_cache(),
                 )
@@ -1429,8 +1253,8 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
     def rom_options(format: str | None, exclude_rom_formats: list[str] | None, exclude_container_formats: list[str] | None) -> ROMOptions:
         '''Return the options to load a ROM with, normalizing the excluded format IDs.'''
         snap = state.snapshot
-        skip_rom = _excluded(FORMAT_REGISTRY, exclude_rom_formats, snap.default_exclude_rom)
-        skip_container = _excluded(CONTAINER_REGISTRY, exclude_container_formats, snap.default_exclude_container)
+        skip_rom = excluded(FORMAT_REGISTRY, exclude_rom_formats, snap.default_exclude_rom)
+        skip_container = excluded(CONTAINER_REGISTRY, exclude_container_formats, snap.default_exclude_container)
         return (format, skip_rom, skip_container)
 
     def rom_format_list(aliases: bool = False) -> dict[str, Any]:
@@ -1679,7 +1503,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         Provide file_path on the server when features.local_files is true, or provide Base64 data and filename.
         '''
         with submitted_file(data, filename, file_path) as (path, name):
-            skip_patch = _excluded(PATCH_REGISTRY, exclude_patch_formats, state.snapshot.default_exclude_patch)
+            skip_patch = excluded(PATCH_REGISTRY, exclude_patch_formats, state.snapshot.default_exclude_patch)
             kwargs = {'skip_formats': skip_patch, 'return_all': include_all, 'ignore_extensions': ignore_extensions}
             return _worker.detect(state.roms, 'patch', path, name, tuple(formats or ()), kwargs)
 
@@ -1697,7 +1521,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         '''
         with submitted_file(data, filename, file_path) as (path, name):
             snap = state.snapshot
-            skip_patch = _excluded(PATCH_REGISTRY, exclude_patch_formats, snap.default_exclude_patch)
+            skip_patch = excluded(PATCH_REGISTRY, exclude_patch_formats, snap.default_exclude_patch)
             return _worker.patch_info(state.roms, path, name, format, skip_patch, snap.patch_limits)
 
     def container_format_list(aliases: bool = False) -> dict[str, Any]:
@@ -1732,7 +1556,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         Provide file_path on the server when features.local_files is true, or provide Base64 data and filename.
         '''
         with submitted_file(data, filename, file_path) as (path, name):
-            skip_container = _excluded(CONTAINER_REGISTRY, exclude_container_formats, state.snapshot.default_exclude_container)
+            skip_container = excluded(CONTAINER_REGISTRY, exclude_container_formats, state.snapshot.default_exclude_container)
             kwargs = {'skip_formats': skip_container, 'return_all': include_all, 'ignore_extensions': ignore_extensions}
             return _worker.detect(state.roms, 'container', path, name, tuple(formats or ()), kwargs)
 
@@ -1749,7 +1573,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         Provide file_path on the server when features.local_files is true, or provide Base64 data and filename.
         '''
         with submitted_file(data, filename, file_path) as (path, name):
-            skip_container = _excluded(CONTAINER_REGISTRY, exclude_container_formats, state.snapshot.default_exclude_container)
+            skip_container = excluded(CONTAINER_REGISTRY, exclude_container_formats, state.snapshot.default_exclude_container)
             return _worker.container_info(state.roms, path, name, format, skip_container)
 
     def container_verify(
@@ -1766,7 +1590,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         Each check reports passed as true, false, or null when it cannot be performed.
         '''
         with submitted_file(data, filename, file_path) as (path, name):
-            skip_container = _excluded(CONTAINER_REGISTRY, exclude_container_formats, state.snapshot.default_exclude_container)
+            skip_container = excluded(CONTAINER_REGISTRY, exclude_container_formats, state.snapshot.default_exclude_container)
             return _worker.container_verify(state.roms, path, name, format, skip_container)
 
     def rom_verify(
@@ -1793,7 +1617,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         '''
         options = rom_options(format, exclude_rom_formats, exclude_container_formats)
         snap = state.snapshot
-        skip_patch = _excluded(PATCH_REGISTRY, exclude_patch_formats, snap.default_exclude_patch)
+        skip_patch = excluded(PATCH_REGISTRY, exclude_patch_formats, snap.default_exclude_patch)
         with contextlib.ExitStack() as stack:
             path, name = stack.enter_context(submitted_file(data, filename, file_path, files))
             patch_files = tuple(
@@ -1920,8 +1744,8 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         with submitted_file(data, filename, file_path) as (path, name):
             snap = state.snapshot
             kwargs = {
-                'skip_formats': _excluded(DATABASE_REGISTRY, exclude_dat_formats, snap.default_exclude_dat),
-                'skip_container_formats': _excluded(CONTAINER_REGISTRY, exclude_container_formats, snap.default_exclude_container),
+                'skip_formats': excluded(DATABASE_REGISTRY, exclude_dat_formats, snap.default_exclude_dat),
+                'skip_container_formats': excluded(CONTAINER_REGISTRY, exclude_container_formats, snap.default_exclude_container),
                 'return_all': include_all,
                 'ignore_extensions': ignore_extensions,
             }
@@ -1942,8 +1766,8 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         '''
         with submitted_file(data, filename, file_path) as (path, name):
             snap = state.snapshot
-            skip_dat = _excluded(DATABASE_REGISTRY, exclude_dat_formats, snap.default_exclude_dat)
-            skip_container = _excluded(CONTAINER_REGISTRY, exclude_container_formats, snap.default_exclude_container)
+            skip_dat = excluded(DATABASE_REGISTRY, exclude_dat_formats, snap.default_exclude_dat)
+            skip_container = excluded(CONTAINER_REGISTRY, exclude_container_formats, snap.default_exclude_container)
             return _worker.dat_info(state.roms, path, name, format, skip_dat, skip_container)
 
     def dat_match(
@@ -2007,7 +1831,7 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
         scan = {
             'recursive': recursive,
             'formats': tuple(dat_formats) if dat_formats is not None else (),
-            'skip_formats': _excluded(DATABASE_REGISTRY, exclude_dat_formats, snap.default_exclude_dat),
+            'skip_formats': excluded(DATABASE_REGISTRY, exclude_dat_formats, snap.default_exclude_dat),
             'skip_container_formats': options[2],
             'strict': strict,
             'mem_entries': cfg.cache.dat.mem_entries,

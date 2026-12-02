@@ -22,7 +22,7 @@ lazy from mcp.server.mcpserver.exceptions import ToolError
 lazy from mcp.types import CallToolResult
 
 lazy from frit.config import Config
-lazy from frit.frontend.mcp import tools as tools_module
+lazy from frit.frontend.mcp import _io as io_module
 lazy from frit.frontend.mcp.server import create_server_controller
 lazy from frit.frontend.mcp.tools import create_tools
 lazy from tests.core.formats.threedo.conftest import RAW_SECTOR, build_track
@@ -316,7 +316,7 @@ def test_rom_convert_multi_file_local(workflows: dict[str, Callable[..., dict[st
     (out / names[1]).unlink()
 
     calls: list[Path] = []
-    real = tools_module.publish_new_output
+    real = io_module.publish_new_output
 
     def failing(temporary: Path, target: Path) -> None:
         calls.append(target)
@@ -325,7 +325,7 @@ def test_rom_convert_multi_file_local(workflows: dict[str, Callable[..., dict[st
         real(temporary, target)
 
     with pytest.MonkeyPatch.context() as monkeypatch:
-        monkeypatch.setattr(tools_module, 'publish_new_output', failing)
+        monkeypatch.setattr(io_module, 'publish_new_output', failing)
         with pytest.raises(ToolError, match='publication failed'):
             workflows['rom_convert']('3do-3do-cue', files=disc, filename='disc.chd', output_path=str(out / 'converted.cue'))
     assert list(out.iterdir()) == []
