@@ -21,6 +21,7 @@ from frit.core.dat.databases.libretro import (
     LibretroFetchOptions,
     retroarch_database_paths,
 )
+from frit.core.dat.libretro import LibretroFetchError
 from frit.core.dat.plugin import DatabasePluginConfig, FetchOptions
 
 if TYPE_CHECKING:
@@ -149,13 +150,14 @@ def test_fetch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, force: bool) -> 
     selected.fetch(options=LibretroFetchOptions(force=force))
     selected.fetch(options=LibretroFetchOptions(force=force, pattern='Sega - *.rdb'))
 
+    staging = plugin.fetch_path.with_name('dats.new')
     assert calls == [
-        (DEFAULT_SOURCE_URL, plugin.fetch_path, {'pattern': None, 'connection_retries': 2, 'progress': None, 'skip_unchanged': not force}),
-        ('https://example.invalid/db.zip', plugin.fetch_path, {'pattern': None, 'connection_retries': 0, 'progress': None, 'skip_unchanged': True}),
-        (DEFAULT_SOURCE_URL, plugin.fetch_path, {
+        (DEFAULT_SOURCE_URL, staging, {'pattern': None, 'connection_retries': 2, 'progress': None, 'skip_unchanged': not force}),
+        ('https://example.invalid/db.zip', staging, {'pattern': None, 'connection_retries': 0, 'progress': None, 'skip_unchanged': True}),
+        (DEFAULT_SOURCE_URL, staging, {
             'pattern': 'Nintendo*.rdb', 'connection_retries': 0, 'progress': None, 'skip_unchanged': not force,
         }),
-        (DEFAULT_SOURCE_URL, plugin.fetch_path, {
+        (DEFAULT_SOURCE_URL, staging, {
             'pattern': 'Sega - *.rdb', 'connection_retries': 0, 'progress': None, 'skip_unchanged': not force,
         }),
     ]
@@ -195,3 +197,30 @@ def test_fetch_and_populate(tmp_path: Path) -> None:
     assert collection is not None
     assert [db.name for db in collection] == ['Sega - Master System - Mark III']
     assert [entry.name for entry in collection[0]] == ['Test Game']
+
+
+def test_fetch_failure_keeps_previous_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A fetch that fails after some members were extracted MUST leave the previous files in place.'''
+    assert LibretroDatabasePlugin.META.staged_fetch
+    contents = {'A.rdb': b'old a', 'B.rdb': b'old b'}
+
+    def fetch(url: str, target: Path, /, **kwargs: object) -> tuple[Path, ...]:
+        for name, data in contents.items():
+            (target / f'.{name}.tmp').write_bytes(data)
+            (target / f'.{name}.tmp').replace(target / name)
+
+            if data.startswith(b'new'):
+                raise LibretroFetchError('Archive truncated')
+
+        return ()
+
+    monkeypatch.setattr(dblibretro, 'fetch_database', fetch)
+    plugin = _plugin(tmp_path)
+    plugin.fetch()
+    contents = {'A.rdb': b'new a', 'B.rdb': b'new b'}
+
+    with pytest.raises(LibretroFetchError, match='truncated'):
+        plugin.fetch()
+
+    assert {p.name: p.read_bytes() for p in plugin.fetch_path.iterdir()} == {'A.rdb': b'old a', 'B.rdb': b'old b'}
+    assert sorted(p.name for p in plugin.state_path.iterdir()) == ['dats', 'fetch.lock']

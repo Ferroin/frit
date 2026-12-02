@@ -96,6 +96,7 @@ class LibretroDatabasePlugin(
     description='The libretro game database, as used by RetroArch',
     dat_format='libretro-rdb',
     homepage='https://github.com/libretro/libretro-database',
+    staged_fetch=True,
 ):
     '''The libretro game database, fetched as an archive of RDB files.
 
@@ -107,7 +108,8 @@ class LibretroDatabasePlugin(
        DEFAULT_SOURCE_URL, leaving the files that are unchanged as they are
        unless `force` is set. A fetch extracts the archive members matching
        the configured `pattern`, which a non-None LibretroFetchOptions
-       pattern overrides for that fetch.'''
+       pattern overrides for that fetch. Fetches are staged, so that the
+       fetched files are only replaced if every member is extracted.'''
     __slots__ = ()
 
     def __init__(self: Self, config: DatabasePluginConfig) -> None:

@@ -272,7 +272,8 @@ def test_fetch(lr_config: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''db update MUST fetch the libretro database from the configured URL and parse it.'''
     calls: list[tuple[str, Path, bool]] = []
     patterns: list[str | None] = []
-    target = lr_config.parent / 'state' / 'libretro' / 'dats'
+    # The libretro database is fetched into a staging copy of its fetch directory.
+    target = lr_config.parent / 'state' / 'libretro' / 'dats.new'
 
     def fake_fetch(
         source_url: str, target_dir: Path, *, pattern: str | None, connection_retries: int, progress: FetchProgress | None, skip_unchanged: bool,
@@ -282,6 +283,8 @@ def test_fetch(lr_config: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         calls.append((source_url, target_dir, skip_unchanged))
         patterns.append(pattern)
         out = target_dir / 'Test.rdb'
+        # Staged files may be shared with the published ones, so they are replaced rather than written in place.
+        out.unlink(missing_ok=True)
         out.write_bytes(_make_rdb(({'name': 'Game', 'crc': bytes(4)},)))
         os.utime(out, ns=(len(calls), len(calls)))
         return (out,)
