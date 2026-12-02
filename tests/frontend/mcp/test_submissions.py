@@ -92,6 +92,7 @@ def test_safe_filename() -> None:
     assert safe_filename('test.bin') == 'test.bin'
     assert safe_filename('/path/to/game.nes') == 'game.nes'
     assert safe_filename('../../secret.rom') == 'secret.rom'
+    assert safe_filename(r'C:\path\game.nes') == 'game.nes'
 
     with pytest.raises(ToolError, match='A valid, non-empty filename must be specified'):
         safe_filename('')
@@ -578,11 +579,22 @@ def test_files(tmp_path: Path) -> None:
     assert len(_entries(tmp_path)) == 3
 
 
+@pytest.mark.parametrize('filename', ('.', ' .. ', 'dir/..', 'invalid\0/name.bin'))
+def test_file_invalid_name(tmp_path: Path, filename: str) -> None:
+    '''Invalid names MUST fail before creating the submission cache.'''
+    cache = tmp_path / 'cache'
+    with pytest.raises(ToolError), _store(cache).file('AA==', filename):
+        pass
+    assert not cache.exists()
+
+
 @pytest.mark.parametrize(('primary', 'files', 'message'), (
     ('a.bin', {}, 'must not be empty'),
     ('a.bin', {'b.bin': 'AA=='}, 'must be one of the submitted files'),
     ('a.bin', {'a.bin': 'AA==', 'dir/b.bin': 'AA=='}, 'not a plain filename'),
     ('a.bin', {'a.bin': 'AA==', '..': 'AA=='}, 'not a plain filename'),
+    ('a.bin', {'a.bin': 'AA==', r'dir\b.bin': 'AA=='}, 'not a plain filename'),
+    ('a.bin', {'a.bin': 'AA==', 'bad\0.bin': 'AA=='}, 'NUL'),
     ('a.bin', {'a.bin': 'AA==', ' b.bin': 'AA=='}, 'not a plain filename'),
     ('a.bin', {'a.bin': 'AA==', '': 'AA=='}, 'non-empty filename'),
     ('a.bin', {'a.bin': 'AA==', 'b.bin': 'QUJDRA=='}, 'b.bin is 4 bytes, more than the limit of 3 bytes'),

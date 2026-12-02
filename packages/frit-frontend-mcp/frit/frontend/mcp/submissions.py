@@ -127,8 +127,10 @@ def text_digest(data: str) -> bytes:
 
 def safe_filename(filename: str) -> str:
     '''Sanitize filename to a secure basename.'''
-    name = Path(filename).name.strip()
-    if not name:
+    if '\0' in filename:
+        raise ToolError('A filename must not contain NUL')
+    name = filename.replace('\\', '/').rsplit('/', 1)[-1].strip()
+    if not name or name in ('.', '..') or Path(name).name != name:
         raise ToolError('A valid, non-empty filename must be specified')
     return name
 

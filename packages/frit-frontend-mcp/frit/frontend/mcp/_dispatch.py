@@ -12,6 +12,8 @@ from threading import Lock
 from typing import TYPE_CHECKING, Any, cast
 lazy import functools
 lazy import multiprocessing
+lazy import os
+lazy import re
 
 lazy from concurrent.futures.process import BrokenProcessPool
 lazy from inspect import signature
@@ -26,7 +28,7 @@ lazy from frit.frontend._common.workers import ForwardHandler, apply_core_settin
 lazy from mcp.server.mcpserver.exceptions import ToolError
 
 lazy from ._worker import ROMCache
-lazy from .submissions import SubmissionStore
+lazy from .submissions import TEMP_PREFIX, SubmissionStore
 lazy from .tools import create_tools
 
 if TYPE_CHECKING:
@@ -418,6 +420,17 @@ def _waits_for_dats(arguments: Mapping[str, Any], /) -> bool:
     return all(arguments.get(key) is None for key in ('dat_data', 'dat_filename', 'dat_path')) and not arguments.get('db_ids')
 
 
+def _redact_submission_paths(message: str, directory: Path) -> str:
+    '''Use submitted filenames in client errors and hide private cache paths.'''
+    for root in dict.fromkeys((str(directory.absolute()), str(directory))):
+        for path, sep in ((root, os.sep), (root.replace('\\', '\\\\'), os.sep.replace('\\', '\\\\'))):
+            separator = re.escape(sep)
+            entry = rf'{separator}(?:[0-9a-f]{{64}}|{re.escape(TEMP_PREFIX)}[0-9a-f]{{32}}){separator}'
+            matcher = rf'{re.escape(path)}(?P<entry>{entry})?'
+            message = re.sub(matcher, lambda match: '' if match['entry'] else '<submission cache>', message)
+    return message
+
+
 def wrap_tool(state: ToolState, name: str, fn: Callable[..., dict[str, Any]], /) -> Callable[..., dict[str, Any]]:
     '''Wrap the tool `fn` named `name` so that calls are checked and run as configured for `state`.
 
@@ -433,17 +446,22 @@ def wrap_tool(state: ToolState, name: str, fn: Callable[..., dict[str, Any]], /)
         with state.read_lock():
             if name in LOCAL_ONLY_TOOLS and not state.snapshot.local_files:
                 raise ToolError(f'{name} requires mcp.local_files')
-            if state.workers == 0:
-                try:
+            inline = state.workers == 0
+            try:
+                if inline:
                     return fn(*args, **kwargs)
-                except (FRITException, OSError, ValueError, KeyError, NotImplementedError) as error:
-                    raise ToolError(str(error)) from error
 
-            if dat_match_signature is not None and _waits_for_dats(dat_match_signature.bind(*args, **kwargs).arguments):
-                # Wait before taking a worker so that DAT cache jobs can use the same pool.
-                state.wait_for_dats()
+                if dat_match_signature is not None and _waits_for_dats(dat_match_signature.bind(*args, **kwargs).arguments):
+                    # Wait before taking a worker so that DAT cache jobs can use the same pool.
+                    state.wait_for_dats()
 
-            return state.run_tool(name, args, kwargs)
+                return state.run_tool(name, args, kwargs)
+            except (ToolError, FRITException, OSError, ValueError, KeyError, NotImplementedError) as error:
+                detail = str(error)
+                message = _redact_submission_paths(detail, state.submissions.directory)
+                if message == detail and (isinstance(error, ToolError) or not inline):
+                    raise
+                raise ToolError(message) from error
 
     return wrapped
 

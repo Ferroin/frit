@@ -8,6 +8,7 @@ import contextlib
 from dataclasses import dataclass, field
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, cast
+lazy from pathlib import Path
 
 import pytest
 
@@ -26,6 +27,7 @@ if TYPE_CHECKING:
 class _State:
     workers: int = 0
     local_files: bool = True
+    submissions: SimpleNamespace = field(default_factory=lambda: SimpleNamespace(directory=Path('/private/submissions')))
     calls: list[tuple[str, tuple[Any, ...], dict[str, Any]]] = field(default_factory=list)
     events: list[str] = field(default_factory=list)
 
@@ -68,6 +70,26 @@ def test_in_process_calls() -> None:
 
     with pytest.raises(RuntimeError, match='bug'):
         _wrap(state, 'features', crash)()
+
+
+@pytest.mark.parametrize('workers', (0, 2))
+@pytest.mark.parametrize('storage_failure', (False, True))
+def test_submission_errors_are_redacted(workers: int, storage_failure: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Tool errors MUST identify submitted files without exposing the cache directory.'''
+    cache = tmp_path / 'private-cache'
+    state = _State(workers=workers, local_files=False, submissions=SimpleNamespace(directory=cache))
+
+    def fail(*args: Any) -> dict[str, Any]:
+        if storage_failure:
+            raise OSError(13, 'Permission denied', str(cache))
+        companion = cache / ('a' * 64) / 'track.bin'
+        raise ToolError(f'Could not read {companion}')
+
+    monkeypatch.setattr(state, 'run_tool', fail)
+    with pytest.raises(ToolError) as caught:
+        _wrap(state, 'rom_info', fail)()
+    assert str(cache.parent) not in str(caught.value)
+    assert ('<submission cache>' if storage_failure else 'track.bin') in str(caught.value)
 
 
 def test_local_only_tools() -> None:
