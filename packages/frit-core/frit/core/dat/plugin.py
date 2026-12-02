@@ -96,6 +96,18 @@ class DatabaseConfigError(DatabaseError):
     __slots__ = ()
 
 
+class DatabaseParseError(DatabaseError):
+    '''Raised by `DatabasePlugin.populate()` when none of the databases found in the sources could be parsed.
+
+       `errors` holds the source files that could not be parsed, as
+       for `PopulateResult.errors`.'''
+    __slots__ = ('errors',)
+
+    def __init__(self: Self, message: str, errors: Sequence[ScanError], /) -> None:
+        super().__init__(message)
+        self.errors = tuple(errors)
+
+
 class ProgressUnit(Enum):
     '''What the counts of a progress step measure.'''
     ITEMS = 'items'
@@ -920,7 +932,10 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
 
            If given, `progress` receives the number of databases written
            and the total. Concurrent populates of the same database are
-           serialized. Raises DatabaseError if there are no source files.'''
+           serialized. Raises DatabaseError if there are no source files,
+           and DatabaseParseError if databases were found in them but none
+           could be parsed, in which case the previous parsed data, if any,
+           is kept and is still used.'''
         # Keep source files stable between scanning and writing the parsed generation.
         with self.__exclusive(_FETCH_LOCK), self.__exclusive(_POPULATE_LOCK):
             sources = self.sources()
@@ -975,6 +990,14 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
 
                         if progress is not None:
                             progress(number + 1, len(databases))
+
+                    if not written and errors:
+                        # Publishing nothing would replace the previous parsed data, which stays in use until a parse succeeds.
+                        raise DatabaseParseError(
+                            f'None of the files of the {self.DB_INFO.db_id} database could be parsed, the first error being for '
+                            f'{errors[0].path}: {errors[0].error}',
+                            errors,
+                        )
 
                     with FileLock(parsed / _MANIFEST_LOCK):
                         _write_atomic(parsed / MANIFEST, json.dumps({
@@ -1194,6 +1217,7 @@ __all__: Final = (
     'MANIFEST',
     'DatabaseConfigError',
     'DatabaseError',
+    'DatabaseParseError',
     'DatabaseInfo',
     'DatabasePlugin',
     'DatabasePluginConfig',

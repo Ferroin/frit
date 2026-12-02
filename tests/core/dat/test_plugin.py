@@ -22,6 +22,7 @@ from frit.core.dat.plugin import (
     MANIFEST,
     DatabaseConfigError,
     DatabaseError,
+    DatabaseParseError,
     DatabasePlugin,
     DatabasePluginConfig,
     FetchOptions,
@@ -465,6 +466,56 @@ def test_populate_failure_keeps_old_data(plugin: _TestDatabase, monkeypatch: pyt
         name for name in before if not name.endswith('.lock')
     ]
     assert plugin.populated
+
+
+def _failing_write_cache(monkeypatch: pytest.MonkeyPatch, *names: str) -> None:
+    '''Make writing the cache of the databases named `names`, or of every database if none are given, raise ValueError.'''
+    real = dbplugin.write_cache
+
+    def write(database: Any, path: Path, **kwargs: Any) -> None:
+        if not names or database.name in names:
+            raise ValueError('cannot write')
+
+        real(database, path, **kwargs)
+
+    monkeypatch.setattr(dbplugin, 'write_cache', write)
+
+
+def test_populate_parse_failure_keeps_old_data(plugin: _TestDatabase, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A populate that cannot parse any database MUST keep the previous parsed data, and MUST be retried by the next populate.'''
+    plugin.fetch()
+    plugin.populate()
+    manifest = (plugin.parsed_path / MANIFEST).read_bytes()
+    generations = _generations(plugin)
+    monkeypatch.setitem(_TestDatabase.fetch_files, 'a.testdb', _db('A', 'cccccccc'))
+    plugin.fetch()
+    with pytest.MonkeyPatch.context() as patch, pytest.raises(DatabaseParseError, match='None of the files') as info:
+        _failing_write_cache(patch)
+        plugin.populate()
+
+    assert len(info.value.errors) == 2
+    assert (plugin.parsed_path / MANIFEST).read_bytes() == manifest
+    assert _generations(plugin) == generations
+    assert _state(plugin) == (True, True, True, True)
+    assert sorted(len(database) for database in plugin.collection or ()) == [1, 1]
+
+    result = plugin.populate()
+    assert result.updated
+    assert result.databases == 2
+    assert not plugin.needs_update
+
+
+def test_populate_parse_failure_without_old_data(plugin: _TestDatabase, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A first populate that cannot parse any database MUST publish nothing.'''
+    plugin.fetch()
+    _failing_write_cache(monkeypatch)
+
+    with pytest.raises(DatabaseParseError):
+        plugin.populate()
+
+    assert not plugin.populated
+    assert plugin.collection is None
+    assert _generations(plugin) == []
 
 
 def test_populate_reports_errors(plugin: _TestDatabase, monkeypatch: pytest.MonkeyPatch) -> None:
