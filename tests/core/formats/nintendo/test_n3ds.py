@@ -385,3 +385,16 @@ def test_zcci_stream_seek() -> None:
     with pytest.raises(ValueError, match='Negative seek position'):
         stream.seek(-1)
     assert stream.tell() == 0x144
+
+
+@pytest.mark.parametrize('wrapped', (False, True))
+def test_cartridge_hashes(tmp_path: Path, wrapped: bool) -> None:
+    '''Standard digests MUST cover the decompressed cartridge image, including for Z3DS-wrapped images.'''
+    import hashlib
+
+    data = _cci()
+    path = tmp_path / ('game.zcci' if wrapped else 'game.cci')
+    path.write_bytes(_zcci(data) if wrapped else data)
+    rom = (Nintendo3DSZCCI if wrapped else Nintendo3DSCCI)(path)
+    assert rom.hashes['crc32'] == f'{zlib.crc32(data):08x}'
+    assert rom.hashes['sha1'] == hashlib.sha1(data, usedforsecurity=False).hexdigest()
