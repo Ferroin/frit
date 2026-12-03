@@ -26,10 +26,11 @@ packages.
   headers next to them and those under ``native/include/``. The module is
   then also linked against the threads library of the platform.
 
-  The module is built for the version of CPython running the build, and
-  for its free-threaded variant when that is a free-threaded build, as
-  Cython cannot yet build Limited API modules for free-threaded builds.
-  Only its initialization function
+  When scikit-build-core builds a wheel against the stable ABI, as selected
+  by ``wheel.py-api``, the module is built against CPython's Limited API for
+  that version (``abi3``). Otherwise, as for free-threaded builds, which
+  Cython cannot yet build Limited API modules for, the module is built for
+  the version of CPython running the build. Only its initialization function
   is exported, so that libraries linked statically into it cannot clash
   with other copies of them in the process. Its Python state is kept per
   module object, so that it can declare support for subinterpreters with
@@ -83,7 +84,8 @@ endif()
 
 option(FRIT_NATIVE_WERROR "Treat Cython and C compiler warnings in the bindings as errors." OFF)
 
-find_package(Python REQUIRED COMPONENTS Interpreter Development.Module)
+# scikit-build-core names the component of the stable ABI when wheel.py-api selects it, and its version.
+find_package(Python REQUIRED COMPONENTS Interpreter Development.Module ${SKBUILD_SABI_COMPONENT})
 
 # The check of the generated C source of every module.
 set(_FRIT_NATIVE_CHECK_GENERATED "${CMAKE_CURRENT_LIST_DIR}/FritNativeCheckGenerated.cmake")
@@ -144,7 +146,11 @@ function(frit_native_add_module target)
         VERBATIM
     )
 
-    python_add_library(${target} MODULE WITH_SOABI "${output}")
+    if(SKBUILD_SABI_COMPONENT)
+        python_add_library(${target} MODULE USE_SABI ${SKBUILD_SABI_VERSION} WITH_SOABI "${output}")
+    else()
+        python_add_library(${target} MODULE WITH_SOABI "${output}")
+    endif()
     # Cython only declares the subinterpreter support of a module when its state is kept per module object. Outside of
     # the Limited API, Cython also defines extension types statically by default, which shares them between every
     # interpreter of the process, so they are created from type specs for each module object instead.

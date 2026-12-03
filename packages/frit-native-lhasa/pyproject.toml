@@ -19,6 +19,8 @@ minimum-version = "build-system.requires"
 cmake.version = ">=3.26"
 wheel.packages = ["frit"]
 wheel.exclude = ["**.pyx"]
+# Wheels are built against the stable ABI of CPython 3.15 (abi3).
+wheel.py-api = "cp315"
 sdist.include = ["vendor/lhasa/COPYING.md", "vendor/lhasa/lib/**", "native/cmake/**"]
 sdist.exclude = ["AGENTS.md", "native/vendor/**", "vendor/lhasa/test/**"]
 
@@ -38,9 +40,9 @@ cache-keys = [
 ]
 
 [tool.cibuildwheel]
-# Cython cannot yet build Limited API extensions for free-threaded builds, so a wheel is built and tested for every
-# supported version, with and without the GIL, as selected by `requires-python`.
-build = ["cp3*-*"]
+# One wheel is built against the Limited API of the minimum supported version, which every later version with the GIL
+# can load. Cython cannot yet build Limited API extensions for free-threaded builds, so no wheel is built for them.
+build = ["cp315-*"]
 build-frontend = "build"
 test-requires = ["pytest"]
 test-sources = ["tests/native/lhasa"]

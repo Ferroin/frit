@@ -38,6 +38,8 @@ build.verbose = true
 wheel.packages = ["frit"]
 # Cython sources are compiled into the extension module and are not needed at runtime.
 wheel.exclude = ["**.pyx", "**.pxd"]
+# Wheels are built against the stable ABI of CPython 3.15 (abi3).
+wheel.py-api = "cp315"
 # The vendored sources are git submodules, and parts of them match patterns in the `.gitignore` file of this repository.
 sdist.include = ["vendor/zlib/**", "vendor/zstd/**", "native/cmake/**"]
 # The AGENTS.md symbolic link points outside the project directory, which makes the sdist unextractable, and is not needed to build.
@@ -68,9 +70,9 @@ cache-keys = [
 # cibuildwheel MUST be run from the repository root with this directory as the package directory, as the build and the
 # tests use files from outside of it.
 #
-# Cython cannot yet build Limited API extensions for free-threaded builds, so a wheel is built and tested for every
-# supported version, with and without the GIL, as selected by `requires-python`.
-build = ["cp3*-*"]
+# One wheel is built against the Limited API of the minimum supported version, which every later version with the GIL
+# can load. Cython cannot yet build Limited API extensions for free-threaded builds, so no wheel is built for them.
+build = ["cp315-*"]
 build-frontend = "build"
 test-requires = ["pytest"]
 # Exactly the files listed in the docstring of tests/native/zip/conftest.py.

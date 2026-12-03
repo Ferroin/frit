@@ -36,11 +36,12 @@ are symbolic links to `native/AGENTS.md`.
   tagged as both `abi3` and `abi3t`, so that one wheel per platform serves every supported version, with and without
   the GIL. They MUST NOT use any C API outside of it, and their file name MUST use a suffix that every supported version
   recognizes for the stable ABI.
-- Cython extension modules MUST be built as version-specific (non-Limited API) extensions, and wheels for them MUST be
-  built and tested for every supported Python version, including the free-threaded build of each version that has one,
-  for as long as the Cython release the project uses cannot build Limited API extensions for free-threaded builds
-  (`abi3t`). They SHOULD NOT use any C API outside of the Limited API for the minimum supported Python version, so that
-  they can be moved to it without other changes.
+- Cython extension modules MUST be built against CPython's Limited API for the minimum supported Python version and
+  tagged as `abi3`, with `wheel.py-api` in the `[tool.scikit-build]` configuration of their distribution, so that one
+  wheel per platform serves every supported version with the GIL. They MUST NOT use any C API outside of it. For as
+  long as the Cython release the project uses cannot build Limited API extensions for free-threaded builds (`abi3t`),
+  no wheels are built for free-threaded builds, and builds from source with a free-threaded interpreter MUST produce
+  version-specific extensions that still support free-threaded Python.
 - When the project is updated to a Cython release that can build `abi3t` extensions, Cython extension modules MUST be
   moved in the same change to Limited API builds tagged as both `abi3` and `abi3t`, under the same rules as Rust
   extension modules, and the rule above MUST be removed.
