@@ -3,8 +3,10 @@
 
 '''Regression tests for GZip construction, creation, and extraction.'''
 
+import gzip
+
 from typing import TYPE_CHECKING
-lazy import gzip
+lazy import zlib
 
 lazy from io import BytesIO
 lazy from zipfile import ZipFile
@@ -236,3 +238,65 @@ def test_create_from_current_position(tmp_path: Path, seekable: bool) -> None:
     with compressed.open('r') as stream:
         assert stream.read() == b'payload'
     assert source.read() == b''
+
+
+def _member(payload: bytes, *, flags: int = 0, extra: bytes = b'', name: bytes = b'', comment: bytes = b'',
+            header_crc: int | None = None, crc: int | None = None) -> bytes:
+    '''Build a GZip member as described in RFC 1952, section 2.3.'''
+    header = b'\x1f\x8b\x08' + bytes((flags,)) + bytes(4) + b'\x00\xff'
+    if flags & 4:
+        header += len(extra).to_bytes(2, 'little') + extra
+    if flags & 8:
+        header += name + b'\0'
+    if flags & 16:
+        header += comment + b'\0'
+    if flags & 2:
+        header += (zlib.crc32(header) & 0xFFFF if header_crc is None else header_crc).to_bytes(2, 'little')
+    compressor = zlib.compressobj(wbits=-15)
+    body = compressor.compress(payload) + compressor.flush()
+    trailer = (zlib.crc32(payload) if crc is None else crc).to_bytes(4, 'little') + len(payload).to_bytes(4, 'little')
+    return header + body + trailer
+
+
+def _hashes(tmp_path: Path, data: bytes) -> dict[str, tuple[str, str, bool | None]]:
+    path = tmp_path / 'test.gz'
+    path.write_bytes(data)
+    return {name: (value.type, value.value, value.valid) for name, value in GZip(path)._verification_hashes().items()}
+
+
+@pytest.mark.parametrize('valid', (True, False))
+def test_optional_header_fields(tmp_path: Path, valid: bool) -> None:
+    '''FEXTRA, FNAME, and FCOMMENT MUST be skipped, and FHCRC MUST cover every header byte before it.'''
+    member = _member(PAYLOAD, flags=2 | 4 | 8 | 16, extra=b'AB\x02\x00xy', name=b'name.bin', comment=b'comment')
+    damaged = bytearray(member)
+    if not valid:
+        damaged[0x1e] ^= 0xFF
+    hashes = _hashes(tmp_path, bytes(damaged))
+    assert hashes['member01:header_crc16'][2] is valid
+    assert hashes['member01:crc32'] == ('crc32', f'{zlib.crc32(PAYLOAD):08x}', True)
+    assert hashes['member01:size'] == ('size', str(len(PAYLOAD)), True)
+
+
+def test_multiple_members_and_padding(tmp_path: Path) -> None:
+    '''Every member MUST be checked, ignoring zero padding between members.'''
+    large = bytes(0x20_0000)
+    data = _member(large) + bytes(3) + _member(b'second', crc=0)
+    hashes = _hashes(tmp_path, data)
+    assert hashes['member01:crc32'][2] is True
+    assert hashes['member01:size'] == ('size', str(len(large)), True)
+    assert hashes['member02:crc32'] == ('crc32', '00000000', False)
+    path = tmp_path / 'test.gz'
+    assert {name: value.valid for name, value in GZip(path).recorded_hashes().items()} == {
+        'member01:crc32': True, 'member02:crc32': False,
+    }
+
+
+@pytest.mark.parametrize(('data', 'error', 'message'), (
+    (b'', gzip.BadGzipFile, 'Missing GZip member'),
+    (b'\x1f\x8b\x08\x20' + bytes(6), gzip.BadGzipFile, 'Invalid GZip member header'),
+    (b'\x1f\x8b\x07\x00' + bytes(6), gzip.BadGzipFile, 'Invalid GZip member header'),
+    (b'\x1f\x8b\x08\x00' + bytes(6) + b'\x02', EOFError, 'Truncated GZIP member'),
+))
+def test_invalid_members(tmp_path: Path, data: bytes, error: type[Exception], message: str) -> None:
+    with pytest.raises(error, match=message):
+        _hashes(tmp_path, data)
