@@ -103,3 +103,51 @@ def test_unrelated_bzip2_probe_bounds_input(monkeypatch: pytest.MonkeyPatch, tmp
         monkeypatch.setattr(SharedFileView, 'read', count_read)
         assert MGW.file_match(info) == FormatMatch.NO_MATCH
         assert 0 < bytes_read <= 1024 * 1024
+
+
+@pytest.mark.parametrize('compressed', (False, True))
+def test_mgw_main_script_later_and_long_trailer(compressed: bool, tmp_path: Path) -> None:
+    '''main.bs MAY follow other members, and the end of archive MAY be followed by further zero blocks.'''
+    archive = _entry(b'image.rle', b'graphics') + _entry(b'main.bs', b'script') + bytes(4 * 512)
+    path = tmp_path / 'game.mgw'
+    path.write_bytes(compress(archive) if compressed else archive)
+    assert MGW.file_match(path) == FormatMatch.FULL_MATCH
+    assert MGW(path).headers[MGWHeader.META.name]['Members'].value == ['image.rle', 'main.bs']
+    renamed = tmp_path / 'game.dat'
+    renamed.write_bytes(path.read_bytes())
+    assert MGW.file_match(renamed) == FormatMatch.STRUCTURE_MATCH
+
+
+@pytest.mark.parametrize(('failure', 'probe'), (
+    ('trailer-data', FormatMatch.BAD_STRUCTURE),
+    ('missing', FormatMatch.NO_MATCH),
+    ('truncated-member', FormatMatch.BAD_STRUCTURE),
+    ('truncated-stream', FormatMatch.NO_MATCH),
+    ('bz2-corrupt', FormatMatch.NO_MATCH),
+    ('short', FormatMatch.NO_MATCH),
+))
+def test_invalid_compressed_mgw(failure: str, probe: FormatMatch, tmp_path: Path) -> None:
+    '''Bundles MUST hold a complete TAR archive with main.bs and only zero blocks after its end.
+
+       Without the extension, the structure probe rejects bundles whose first records do not include main.bs.'''
+    match failure:
+        case 'trailer-data':
+            data = compress(_entry(b'main.bs', b'script') + bytes(2048) + b'\x01' + bytes(511))
+        case 'missing':
+            data = compress(_entry(b'info.txt', b'other') + bytes(1024))
+        case 'truncated-member':
+            data = compress(_entry(b'main.bs', b'script' * 200)[:0x300])
+        case 'truncated-stream':
+            data = compress(_entry(b'main.bs', b'script') + bytes(1024))[:-0x10]
+        case 'short':
+            data = _entry(b'main.bs', b'script') + bytes(512)
+        case _:
+            data = b'BZh9' + b'\xff' * 0x100
+    path = tmp_path / 'bad.mgw'
+    path.write_bytes(data)
+    assert MGW.file_match(path) == FormatMatch.BAD_STRUCTURE
+    with pytest.raises(BadHeader):
+        MGWHeader(BytesIO(data))
+    renamed = tmp_path / 'bad.dat'
+    renamed.write_bytes(data)
+    assert MGW.file_match(renamed) == probe
