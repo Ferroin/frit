@@ -104,9 +104,10 @@ Durable AI-facing artifacts (instruction files, specs, skills) SHOULD state enfo
   new package under it MUST get a `package/frontend/` label, such as `package/frontend/cli` for `frit.frontend.cli`.
 - Every CI matrix in `.github/workflows/` that lists distributions or packages MUST be updated in the same change
   whenever a distribution is added, removed, or renamed, or a property that the matrix selects on changes, such as
-  whether a `frit.native` package is built with Rust or is compatible with free-threaded builds. Each entry MUST use a
-  name that the job consuming it accepts, such as the package names that `.github/scripts/native-tsan.py` accepts for
-  the `native-tsan` job, and every package the job applies to MUST be listed.
+  whether a `frit.native` package is built with Rust or has wheels tagged `abi3t` that free-threaded builds can load.
+  Each entry MUST use a name that the job consuming it accepts, such as the package names that
+  `.github/scripts/native-tsan.py` accepts for the `native-tsan` job, and every package the job applies to MUST be
+  listed. The platforms of the `pytest` job matrix MUST be ids of wheel targets in `artifacts.yml`.
 
 ## Repository structure
 

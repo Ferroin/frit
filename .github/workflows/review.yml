@@ -34,7 +34,8 @@ jobs:
     outputs:
       build: ${{ steps.build.outputs.build }}
       hooks: ${{ steps.hooks.outputs.hooks }}
-      native-build: ${{ steps.native.outputs.native-build }}
+      native-abi3t: ${{ steps.native.outputs.native-abi3t }}
+      native-rust: ${{ steps.native.outputs.native-rust }}
       native-tsan: ${{ steps.native.outputs.native-tsan }}
       prek-hooks: ${{ steps.hooks.outputs.prek-hooks }}
     steps:
@@ -89,17 +90,18 @@ jobs:
         id: native
         env:
           HOOKS: ${{ steps.hooks.outputs.hooks }}
-          # Every frit.native distribution, with the properties that the native-build and native-tsan jobs select on.
+          # Every frit.native distribution, with the properties that the native jobs select on: whether it is built with
+          # Rust, and whether its wheels are tagged abi3t, so that free-threaded builds can load them.
           NATIVE: >-
             [
-              {"package": "7z", "rust": false, "free-threaded": true},
-              {"package": "chd", "rust": true, "free-threaded": true},
-              {"package": "dat", "rust": true, "free-threaded": true},
-              {"package": "dolphin", "rust": true, "free-threaded": true},
-              {"package": "ecm", "rust": true, "free-threaded": true},
-              {"package": "lhasa", "rust": false, "free-threaded": true},
-              {"package": "struct", "rust": true, "free-threaded": true},
-              {"package": "zip", "rust": false, "free-threaded": true}
+              {"package": "7z", "rust": false, "abi3t": false},
+              {"package": "chd", "rust": true, "abi3t": true},
+              {"package": "dat", "rust": true, "abi3t": true},
+              {"package": "dolphin", "rust": true, "abi3t": true},
+              {"package": "ecm", "rust": true, "abi3t": true},
+              {"package": "lhasa", "rust": false, "abi3t": false},
+              {"package": "struct", "rust": true, "abi3t": true},
+              {"package": "zip", "rust": false, "abi3t": false}
             ]
         # A distribution is selected when its build hook is, or when its native tests or the scripts that run them change.
         run: |
@@ -112,10 +114,14 @@ jobs:
               fi
             } | jq -Rnc '[inputs]'
           )"
-          echo "native-build=$(jq -c --argjson selected "$selected" \
-            'map(select(.package | IN($selected[])) | .package |= "frit-native-" + .)' <<< "$NATIVE")" >> "$GITHUB_OUTPUT"
-          echo "native-tsan=$(jq -c --argjson selected "$selected" \
-            'map(select(.package | IN($selected[])) | {package, rust})' <<< "$NATIVE")" >> "$GITHUB_OUTPUT"
+          select_native() {
+            jq -c --argjson selected "$selected" "map(select(.package | IN(\$selected[]))) | $1" <<< "$NATIVE"
+          }
+          {
+            echo "native-abi3t=$(select_native 'map(select(.abi3t) | .package)')"
+            echo "native-rust=$(select_native 'map(select(.rust) | .package)')"
+            echo "native-tsan=$(select_native 'map({package, rust})')"
+          } >> "$GITHUB_OUTPUT"
       - name: Select the build
         id: build
         # The build is needed for the same changes as pytest in AGENTS.md, and for changes to the workflow that runs it.
@@ -398,34 +404,51 @@ jobs:
       - name: Run mypy
         run: uv run --no-sync mypy
 
+  # Runs the test suite against the wheels of the native distributions that the build job built and tested, instead of
+  # building them again. Each entry of the matrix selects the platform whose wheels are installed, which MUST be the id
+  # of a wheel target in artifacts.yml, the runner it is tested on, and the Python version.
   pytest:
-    name: pytest
-    runs-on: ubuntu-latest
+    needs: [changes, build]
+    if: github.event_name == 'pull_request' && needs.changes.outputs.build == 'true'
+    name: pytest (${{ matrix.platform }}, ${{ matrix.python }})
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
     strategy:
       fail-fast: false
       matrix:
-        python:
-          - '3.15'
+        include:
+          - {platform: linux-x86_64, runner: ubuntu-24.04, python: '3.15'}
     steps:
       - name: Clone repository
         uses: actions/checkout@v7
         with:
-          submodules: recursive
           lfs: true
       - name: Setup Python
         uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
-      - name: Install native build dependencies
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ${{ env.NATIVE_BUILD_DEPS }}
       - name: Install uv
         uses: astral-sh/setup-uv@v10
         with:
           version: ${{ env.UV_VERSION }}
           python-version: ${{ matrix.python }}
           enable-cache: true
+      - name: Download the native wheels
+        uses: actions/download-artifact@v8
+        with:
+          pattern: pypi-${{ matrix.platform }}-*
+          path: native-wheels
+          merge-multiple: true
       - name: Install python dependencies
-        run: uv sync --locked --all-extras
+        run: |
+          native=()
+          for package in packages/frit-native-*; do
+            native+=(--no-install-package "${package##*/}")
+          done
+          uv sync --locked --all-extras "${native[@]}"
+          uv pip install --no-deps native-wheels/*.whl
       - name: Run pytest
         run: uv run --no-sync pytest --cov --cov-report=term-missing
       - name: Publish coverage summary
@@ -524,66 +547,70 @@ jobs:
       - name: Run gersemi
         run: git ls-files -z '*CMakeLists.txt' '*.cmake' | xargs -0 uv run --no-sync gersemi --check
 
-  native-build:
+  # The lints of the Rust distributions, with the minimum supported Rust version. Their wheels are built by the build job.
+  native-rust-lint:
     needs: changes
-    if: needs.changes.outputs.native-build != '[]'
-    name: native-build
+    if: needs.changes.outputs.native-rust != '[]'
+    name: native-rust-lint (${{ matrix.package }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        # The distributions are listed in the native step of the changes job. Cython cannot yet build Limited API
-        # extensions for free-threaded builds, so the free-threaded wheel of each Cython package is built separately.
-        include: ${{ fromJSON(needs.changes.outputs.native-build) }}
+        # The distributions are listed in the native step of the changes job.
+        package: ${{ fromJSON(needs.changes.outputs.native-rust) }}
+    steps:
+      - name: Clone repository
+        uses: actions/checkout@v7
+      - name: Install minimum Rust toolchain
+        run: rustup toolchain install 1.89.0 --profile minimal --component rustfmt --component clippy
+      - name: Check frit-native-${{ matrix.package }}
+        env:
+          MANIFEST: packages/frit-native-${{ matrix.package }}/Cargo.toml
+          RUSTUP_TOOLCHAIN: '1.89.0'
+        run: |
+          cargo fmt --manifest-path "$MANIFEST" --check
+          cargo clippy --manifest-path "$MANIFEST" --locked -- -D warnings
+
+  # cibuildwheel tests each wheel with the interpreter it is built with, which has the GIL, so the abi3t wheels that the
+  # build job built are also tested on free-threaded CPython, in the same way as the required check in
+  # tests/native/AGENTS.md.
+  native-free-threaded:
+    needs: [changes, build]
+    if: needs.build.result == 'success' && needs.changes.outputs.native-abi3t != '[]'
+    name: native-free-threaded (${{ matrix.package }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        # The distributions are listed in the native step of the changes job.
+        package: ${{ fromJSON(needs.changes.outputs.native-abi3t) }}
     steps:
       - name: Clone repository
         uses: actions/checkout@v7
         with:
-          submodules: recursive
           lfs: true
-      # The free-threaded build is used to test the wheels. The last version listed is the default.
       - name: Setup Python
         uses: actions/setup-python@v7
         with:
-          python-version: |
-            ${{ env.PYTHON_VERSION }}t
-            ${{ env.PYTHON_VERSION }}
-      - name: Install native build dependencies
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ${{ env.NATIVE_BUILD_DEPS }}
+          python-version: ${{ env.PYTHON_VERSION }}t
       - name: Install uv
         uses: astral-sh/setup-uv@v10
         with:
           version: ${{ env.UV_VERSION }}
-          python-version: ${{ env.PYTHON_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}t
           enable-cache: true
-      - name: Install minimum Rust toolchain
-        if: matrix.rust
-        run: rustup toolchain install 1.89.0 --profile minimal --component rustfmt --component clippy
-      - name: Check and build ${{ matrix.package }}
-        if: matrix.rust
-        env:
-          RUSTUP_TOOLCHAIN: '1.89.0'
-        run: |
-          cargo fmt --manifest-path "packages/${{ matrix.package }}/Cargo.toml" --check
-          cargo clippy --manifest-path "packages/${{ matrix.package }}/Cargo.toml" --locked -- -D warnings
-          uv build --package "${{ matrix.package }}"
+      - name: Download the wheel
+        uses: actions/download-artifact@v8
+        with:
+          name: pypi-linux-x86_64-${{ matrix.package }}
+          path: native-wheels
       - name: Test the wheel on free-threaded CPython
-        if: matrix.free-threaded
         env:
           PACKAGE: ${{ matrix.package }}
-          RUST: ${{ matrix.rust }}
         run: |
           test_dir="$(mktemp -d)"
-          package="${PACKAGE#frit-native-}"
-          if [ "$RUST" = true ]; then
-            wheel_dir=dist
-          else
-            wheel_dir="$test_dir/dist"
-            uv build --wheel --python "${PYTHON_VERSION}t" --package "$PACKAGE" -o "$wheel_dir" \
-              -C cmake.define.FRIT_NATIVE_WERROR=ON
-          fi
           uv venv --python "${PYTHON_VERSION}t" "$test_dir/venv"
-          uv pip install --python "$test_dir/venv" "$wheel_dir"/*.whl pytest
+          uv pip install --python "$test_dir/venv" native-wheels/*.whl pytest
           "$test_dir/venv/bin/python" -c "import sysconfig; assert sysconfig.get_config_var('Py_GIL_DISABLED')"
           "$test_dir/venv/bin/python" -c '
           import pathlib, shutil, sys, tomllib
@@ -595,12 +622,9 @@ jobs:
                   shutil.copytree(source, target, ignore=shutil.ignore_patterns("__pycache__"))
               else:
                   shutil.copy2(source, target)
-          ' "packages/$PACKAGE/pyproject.toml" "$test_dir"
+          ' "packages/frit-native-$PACKAGE/pyproject.toml" "$test_dir"
           cd "$test_dir"
-          "$test_dir/venv/bin/pytest" -W error "tests/native/$package"
-      - name: Build ${{ matrix.package }} with warnings treated as errors
-        if: ${{ !matrix.rust }}
-        run: uv build --package ${{ matrix.package }} -C cmake.define.FRIT_NATIVE_WERROR=ON
+          "$test_dir/venv/bin/pytest" -W error "tests/native/$PACKAGE"
 
   native-tsan:
     needs: changes

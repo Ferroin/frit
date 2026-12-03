@@ -87,7 +87,7 @@ jobs:
         uses: docker/setup-qemu-action@v4
         with:
           platforms: arm
-      - uses: pypa/cibuildwheel@v4
+      - uses: pypa/cibuildwheel@v4.3.5
         with:
           package-dir: packages/frit-native-${{ matrix.package }}
         env:
