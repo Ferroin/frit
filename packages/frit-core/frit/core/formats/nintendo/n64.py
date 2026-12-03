@@ -28,7 +28,6 @@
 
    This does not apply to 64DD disk images, which are always native (big endian).'''
 
-import logging
 import re
 
 from enum import StrEnum
@@ -64,8 +63,6 @@ if TYPE_CHECKING:
     from ._n64dd import MFSImage
     from ...file.patch import Patch, PatchLimits
     from ...types.file import ROBinary
-
-_LOGGER: Final = logging.getLogger(__name__)
 
 _N64_CHECKSUM_CACHE: Final[Cache[tuple[FileSource, N64CIC], int]] = Cache(maxsize=256)
 

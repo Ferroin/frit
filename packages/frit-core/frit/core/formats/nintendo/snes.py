@@ -3,7 +3,6 @@
 
 '''ROM classes for Super Nintendo Entertainment System ROMs.'''
 
-import logging
 import re
 
 from enum import Flag, FlagBoundary, IntEnum, StrEnum, auto
@@ -40,8 +39,6 @@ if TYPE_CHECKING:
 
     from ...types.file import ROBinary
     from ...types.info import InfoDict
-
-_LOGGER: Final = logging.getLogger(__name__)
 
 SWC_HEADER_REGEX: Final = re.compile(rb'''
 ..         # ROM size in 8k increments

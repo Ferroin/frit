@@ -3,7 +3,6 @@
 
 '''Base classes for all patch types.'''
 
-import logging
 import os
 
 from abc import ABC, abstractmethod
@@ -27,8 +26,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Mapping
 
     from .. import FileObjectInfo
-
-_LOGGER: Final = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

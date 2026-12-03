@@ -29,7 +29,6 @@
    A majority of dumps in the wild are in iNES or NES 2.0 format, with
    a small handful only available in UNIF format.'''
 
-import logging
 import re
 
 from dataclasses import dataclass
@@ -73,8 +72,6 @@ if TYPE_CHECKING:
     from ...rom.base import ROM
     from ...types.file import ROBinary
     from ...types.info import InfoDict
-
-_LOGGER: Final = logging.getLogger(__name__)
 
 INES_HEADER_REGEX: Final = re.compile(rb'''
 NES\x1a # Header magic number

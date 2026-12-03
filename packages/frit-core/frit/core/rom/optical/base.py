@@ -9,8 +9,6 @@
    The image loaders locate and open tracks in BIN/CUE, cdrdao TOC, CHD, CloneCD (CCD/IMG), CDI, GDI, ISO, MDS/MDF, and NRG images.
    Checking that the tracks have the structure a particular platform needs is left to the ROM format using them.'''
 
-import logging
-
 from abc import abstractmethod
 from collections.abc import Collection, Iterator, Mapping
 from dataclasses import dataclass
@@ -45,8 +43,6 @@ if TYPE_CHECKING:
     from ...file import FileObjectInfo
     from ...types.file import ROBinary
     from ...types.info import InfoDict
-
-_LOGGER: Final = logging.getLogger(__name__)
 
 CD_USER_DATA_SIZE: Final = 0x800
 

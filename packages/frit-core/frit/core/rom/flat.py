@@ -6,8 +6,6 @@
    A flat ROM is one that consists of a single file which is processed
    as is instead of being handled as an archive.'''
 
-import logging
-
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 lazy import os
@@ -23,15 +21,13 @@ lazy from ..util import copy_file_data, new_output, preserve_stream_position
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Mapping, Sequence
-    from typing import Any, ClassVar, Final, Never, Self
+    from typing import Any, ClassVar, Never, Self
 
     from .hash import DeferredHash, FullHash
     from .header.core import FixedHeader, VariableHeader
     from ..file.patch import Patch, PatchLimits
     from ..types.file import ROBinary
     from ..types.info import InfoDict
-
-_LOGGER: Final = logging.getLogger(__name__)
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)

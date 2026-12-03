@@ -3,7 +3,6 @@
 
 '''ROM classes for Sega Master System / Game Gear ROMs.'''
 
-import logging
 import re
 
 from enum import StrEnum
@@ -29,8 +28,6 @@ if TYPE_CHECKING:
 
     from ...file import FileObjectInfo
     from ...types.file import ROBinary
-
-_LOGGER: Final = logging.getLogger(__name__)
 
 # One packed BCD byte, holding two decimal digits.
 _BCD_BYTE: Final = rb'[\x00-\x09\x10-\x19\x20-\x29\x30-\x39\x40-\x49\x50-\x59\x60-\x69\x70-\x79\x80-\x89\x90-\x99]'

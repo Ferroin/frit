@@ -3,7 +3,6 @@
 
 '''ROM classes for Sega MegaDrive/Genesis/32X/Pico ROMs.'''
 
-import logging
 import re
 
 from enum import Flag, FlagBoundary, StrEnum, auto
@@ -26,8 +25,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
     from ...types.file import ROBinary
-
-_LOGGER: Final = logging.getLogger(__name__)
 
 _MD_CHECKSUM_CACHE: Final[Cache[FileSource, int]] = Cache(maxsize=256)
 
