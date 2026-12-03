@@ -492,6 +492,7 @@ class GBHeader(
         HeaderDataMeta(
             name='Destination Code',
             type=int,
+            parser=_gb_parse_dest_code,
         ),
         HeaderDataMeta(
             name='Old Licensee Code',
