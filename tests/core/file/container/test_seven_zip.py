@@ -6,6 +6,8 @@
 from typing import TYPE_CHECKING
 lazy import zlib
 
+lazy from io import BytesIO
+
 import pytest
 lazy import py7zr
 
@@ -404,3 +406,97 @@ def test_anti_items_are_not_visible_and_keep_extraction_indices(tmp_path: Path) 
     assert archive.members == ('z-live',)
     with archive.open_member('z-live') as stream:
         assert stream.read() == b'live'
+
+
+def test_prefix_writer_limit(fallback_seven_zip: ModuleType) -> None:
+    '''Prefix writers MUST keep only the requested prefix while accepting all written data.'''
+    with SpooledCompressedTempFile() as file:
+        writer = fallback_seven_zip._factory_type()({'a.txt': file}, 3).create('a.txt')
+        assert writer.write(b'ab') == 2
+        assert writer.write(b'cd') == 2
+        assert writer.write(b'ef') == 2
+        file.seek(0)
+        assert file.read() == b'abc'
+
+
+def test_open_handle_failure_closes_source(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fallback_seven_zip: ModuleType) -> None:
+    path = make_archive(tmp_path)
+    opened: list[BytesIO] = []
+
+    def source(path: Path) -> BytesIO:
+        opened.append(BytesIO(path.read_bytes()))
+        return opened[-1]
+
+    def fail(*_args: object, **_kwargs: object) -> None:
+        raise py7zr.exceptions.Bad7zFile('damaged')
+
+    monkeypatch.setattr(fallback_seven_zip.SevenZip, '_source', staticmethod(source))
+    monkeypatch.setattr(py7zr, 'SevenZipFile', fail)
+    with pytest.raises(py7zr.exceptions.Bad7zFile):
+        fallback_seven_zip.SevenZip(path)
+    assert opened
+    assert all(stream.closed for stream in opened)
+
+
+def test_member_prefixes_archive_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fallback_seven_zip: ModuleType) -> None:
+    '''Prefix reads MUST return None when extraction fails, so members can be read individually.'''
+    def fail(*_args: object, **_kwargs: object) -> None:
+        raise py7zr.exceptions.CrcError(0, 1, 'a.txt')
+
+    archive = fallback_seven_zip.SevenZip(make_archive(tmp_path))
+    monkeypatch.setattr(py7zr.SevenZipFile, 'extract', fail)
+    assert archive.read_member_prefixes(('a.txt',), 4) is None
+
+
+def test_member_hashes_crc_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fallback_seven_zip: ModuleType) -> None:
+    def fail(_self: object, _member: str) -> None:
+        raise py7zr.exceptions.CrcError(0, 1, 'a.txt')
+
+    archive = fallback_seven_zip.SevenZip(make_archive(tmp_path))
+    monkeypatch.setattr(fallback_seven_zip.SevenZip, 'open_member', fail)
+    assert archive.member_hashes('a.txt')['crc32'].valid is False
+
+
+@requires_native('7z')
+def test_native_writer_directories_and_close(tmp_path: Path) -> None:
+    '''Directory members MUST be written without data, and closing a writer again MUST do nothing.'''
+    path = tmp_path / 'created.7z'
+    writer = seven_zip.NativeSevenZip._new_archive(path, seven_zip.NativeSevenZip.check_flags({}))
+    seven_zip.NativeSevenZip._new_member(writer, 'empty/', BytesIO())
+    seven_zip.NativeSevenZip._new_member(writer, 'a.txt', BytesIO(b'contents'))
+    writer.close()
+    writer.close()
+    archive = seven_zip.NativeSevenZip(path)
+    assert set(archive.members) == {'empty/', 'a.txt'}
+    with archive.open_member('a.txt') as member:
+        assert member.read() == b'contents'
+
+
+@requires_native('7z')
+def test_native_invalid_level() -> None:
+    with pytest.raises(ValueError, match='between 0 and 9'):
+        seven_zip.NativeSevenZip.check_flags({'level': 10})
+
+
+@requires_native('7z')
+def test_native_writer_failure_removes_output(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def fail(*_args: object) -> None:
+        raise MemoryError
+
+    monkeypatch.setattr(seven_zip, '_Writer', fail)
+    path = tmp_path / 'created.7z'
+    with pytest.raises(MemoryError):
+        seven_zip.NativeSevenZip._new_archive(path, seven_zip.NativeSevenZip.check_flags({}))
+    assert not path.exists()
+
+
+@requires_native('7z')
+def test_native_split_structure_match(tmp_path: Path) -> None:
+    '''The first volume of a numbered split MUST match by opening the whole set.'''
+    data = make_archive(tmp_path).read_bytes()
+    first = tmp_path / 'split.7z.001'
+    first.write_bytes(data[:17])
+    (tmp_path / 'split.7z.002').write_bytes(data[17:])
+    assert seven_zip.NativeSevenZip._structure_match(first)
+    (tmp_path / 'split.7z.002').write_bytes(b'damaged')
+    assert not seven_zip.NativeSevenZip._structure_match(first)
