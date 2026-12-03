@@ -387,38 +387,35 @@ class ProDOSImage(_Stream, ROMFSImage):
 
     def _file_extents(self: Self, storage: int, entry: bytes) -> tuple[_Extent, ...]:
         pointer = int.from_bytes(entry[0x11:0x13], 'little')
-        match storage:
-            case 1 | 2 | 3:
-                return self._fork_extents(storage, pointer, int.from_bytes(entry[0x15:0x18], 'little'))
-            case 4:
-                count = int.from_bytes(entry[0x13:0x15], 'little')
-                if pointer + count > self._blocks:
-                    raise ValueError('ProDOS Pascal area outside volume')
-                return (_Extent(start=pointer * BLOCK_SIZE, size=count * BLOCK_SIZE),)
-            case 5:
-                fork = self._block(pointer)
-                return self._fork_extents(fork[0] & 0xf, int.from_bytes(fork[1:3], 'little'), int.from_bytes(fork[5:8], 'little'))
-            case _:
-                raise ValueError('Unsupported ProDOS storage type')
+        if storage in (_SEEDLING, _SAPLING, _TREE):
+            return self._fork_extents(storage, pointer, int.from_bytes(entry[0x15:0x18], 'little'))
+        if storage == _PASCAL:
+            count = int.from_bytes(entry[0x13:0x15], 'little')
+            if pointer + count > self._blocks:
+                raise ValueError('ProDOS Pascal area outside volume')
+            return (_Extent(start=pointer * BLOCK_SIZE, size=count * BLOCK_SIZE),)
+        if storage == _EXTENDED:
+            fork = self._block(pointer)
+            return self._fork_extents(fork[0] & 0xf, int.from_bytes(fork[1:3], 'little'), int.from_bytes(fork[5:8], 'little'))
+        raise ValueError('Unsupported ProDOS storage type')
 
     def _fork_extents(self: Self, storage: int, key: int, eof: int) -> tuple[_Extent, ...]:
         count = -(-eof // BLOCK_SIZE)
-        match storage:
-            case 1:
-                if count > 1:
-                    raise ValueError('ProDOS seedling file too large')
-                pointers = [key]
-            case 2:
-                if count > 0x100:
-                    raise ValueError('ProDOS sapling file too large')
-                pointers = self._index(key)
-            case 3:
-                # A 24-bit end of file never needs more than the 128 index blocks a master index block holds.
-                pointers = []
-                for index in self._index(key)[:-(-count // 0x100)]:
-                    pointers.extend(self._index(index) if index else [0] * 0x100)
-            case _:
-                raise ValueError('Unsupported ProDOS fork storage type')
+        if storage == _SEEDLING:
+            if count > 1:
+                raise ValueError('ProDOS seedling file too large')
+            pointers = [key]
+        elif storage == _SAPLING:
+            if count > 0x100:
+                raise ValueError('ProDOS sapling file too large')
+            pointers = self._index(key)
+        elif storage == _TREE:
+            # A 24-bit end of file never needs more than the 128 index blocks a master index block holds.
+            pointers = []
+            for index in self._index(key)[:-(-count // 0x100)]:
+                pointers.extend(self._index(index) if index else [0] * 0x100)
+        else:
+            raise ValueError('Unsupported ProDOS fork storage type')
         extents: list[_Extent] = []
         for number, pointer in enumerate(pointers[:count]):
             size = min(BLOCK_SIZE, eof - number * BLOCK_SIZE)
