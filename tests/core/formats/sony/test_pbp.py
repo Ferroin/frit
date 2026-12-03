@@ -47,7 +47,7 @@ lazy from tests.disc_descriptors import DescriptorTrack, write_ccd, write_mds
 lazy from tests.helpers import private_rom_plugin
 
 lazy from .ciso_builder import ciso
-lazy from .conftest import RAW_SECTOR, Disc, build_track, exe
+lazy from .conftest import RAW_SECTOR, Disc, DiscWriter, build_track, exe
 lazy from .psp_builder import chd as psp_chd, image, sfo
 
 if TYPE_CHECKING:
@@ -515,3 +515,89 @@ def test_convert_to_ps1_pbp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     check_bad((t_ok, t_two), (0, 0), 'Track layout')
     t_huge = CUETrack(iso_rom['data'], start=0, size=450000 * 2048, number=1, track_type=CUETrackType.MODE2_2048)
     check_bad((t_huge,), (0,), 'exceeds')
+
+
+def _write_ps1_pbp(tmp_path: Path, disc: bytes) -> Path:
+    path = tmp_path / 'Synthetic.pbp'
+    path.write_bytes(_pbp(sfo((('DISC_ID', 0x0204, b'SLUS00000\0'),)), archive=disc))
+    return path
+
+
+def _toc_entry(index: int, field: int) -> int:
+    '''Offset in a PSISOIMG disc of byte `field` of TOC entry `index`: A0, A1, A2, then the tracks.'''
+    return 0x800 + index * 10 + field
+
+
+def _psiso_with(changes: dict[int, bytes]) -> bytes:
+    disc = bytearray(_psiso(build_track(Disc(files={'PSX.EXE': exe()})), b'\x7f' * RAW_SECTOR, 0))
+    for offset, value in changes.items():
+        disc[offset:offset + len(value)] = value
+    return bytes(disc)
+
+
+@pytest.mark.parametrize(('changes', 'message'), [
+    pytest.param({_toc_entry(2, 9): b'\x7a'}, 'Invalid BCD in PBP table of contents', id='bcd'),
+    pytest.param({_toc_entry(2, 8): b'\x60'}, 'Invalid time in PBP table of contents', id='time'),
+    pytest.param({_toc_entry(0, 2): b'\xa3'}, 'Invalid PlayStation PBP table of contents', id='points'),
+    pytest.param({0x807: b'\x02'}, 'Invalid PlayStation PBP table of contents', id='first-track'),
+    pytest.param({0x811: b'\x00'}, 'PlayStation PBP has no tracks', id='no-tracks'),
+    pytest.param({0xbfc: struct.pack('<I', 0x4000)}, 'Invalid PlayStation PBP block table', id='data-start'),
+    # Blocks hold 16 raw 2352-byte sectors.
+    pytest.param({0x4004: struct.pack('<I', 16 * 2352 + 1)}, 'Invalid PlayStation PBP block extent', id='block-length'),
+    pytest.param({_toc_entry(2, 7): _msf(152)}, 'lead-out does not match its block table', id='lead-out'),
+    pytest.param({_toc_entry(3, 2): b'\x02'}, 'Invalid PlayStation PBP track number', id='track-number'),
+    pytest.param({_toc_entry(4, 3): _msf(140)}, 'Invalid PlayStation PBP track extent', id='pregap'),
+])
+def test_invalid_playstation_pbp_disc(tmp_path: Path, changes: dict[int, bytes], message: str) -> None:
+    '''PSISOIMG discs MUST be rejected unless their TOC and block table are consistent.'''
+    path = _write_ps1_pbp(tmp_path, _psiso_with(changes))
+    assert PlayStationPBP.file_match(path) is FormatMatch.BAD_STRUCTURE
+    with pytest.raises(InvalidFormat) as raised:
+        PlayStationPBP(path)
+    assert message in f'{raised.value} {raised.value.__cause__}'
+
+
+@pytest.mark.parametrize('corrupt', ('garbage', 'short'))
+def test_invalid_playstation_pbp_block(tmp_path: Path, corrupt: str) -> None:
+    '''Blocks that do not decode to a whole block as raw or zlib-wrapped DEFLATE data MUST be rejected when read.'''
+    disc = bytearray(_psiso(build_track(Disc(files={'PSX.EXE': exe()})), b'\x7f' * RAW_SECTOR, -15))
+    start = 0x10_0000
+    length, = struct.unpack_from('<I', disc, 0x4004)
+    if corrupt == 'garbage':
+        block = b'\xff' * length
+    else:
+        encoder = zlib.compressobj(wbits=-15)
+        block = (encoder.compress(b'short') + encoder.flush()).ljust(length, b'\0')
+    disc[start:start + length] = block
+    rom = PlayStationPBP(_write_ps1_pbp(tmp_path, bytes(disc)))
+    with pytest.raises(ValueError, match='Invalid compressed PlayStation PBP block'):
+        rom['data'].read()
+
+
+@pytest.mark.parametrize(('starts', 'message'), [
+    pytest.param((0x200,), 'Invalid or encrypted PlayStation PBP disc table', id='inside-header'),
+    pytest.param((0x8000, 0), 'Invalid or encrypted PlayStation PBP disc table', id='gap'),
+    pytest.param((), 'Invalid or encrypted PlayStation PBP disc table', id='empty'),
+    pytest.param((0x9000, 0x8000), 'Invalid PlayStation PBP disc order', id='order'),
+])
+def test_invalid_playstation_pbp_disc_table(tmp_path: Path, starts: tuple[int, ...], message: str) -> None:
+    disc = _psiso(build_track(Disc(files={'PSX.EXE': exe()})), b'\x7f' * RAW_SECTOR, 0)
+    header = bytearray(0x8000)
+    header[:16] = b'PSTITLEIMG000000'
+    entries = (0x8000, 0, 0x8000) if starts == (0x8000, 0) else starts
+    struct.pack_into(f'<{len(entries)}I', header, 0x200, *entries)
+    path = _write_ps1_pbp(tmp_path, bytes(header) + disc + disc)
+    with pytest.raises(InvalidFormat) as raised:
+        PlayStationPBP(path)
+    assert message in f'{raised.value} {raised.value.__cause__}'
+
+
+def test_convert_to_ps1_pbp_whole_blocks(write_disc: DiscWriter, tmp_path: Path) -> None:
+    '''A disc filling a whole number of 16-sector blocks MUST NOT gain a padding block.'''
+    track = build_track(Disc(files={'PSX.EXE': exe()}))
+    audio = b'\x7f' * (32 * RAW_SECTOR - len(track))
+    rom = PlayStationCUE(write_disc(Disc(files={'PSX.EXE': exe()}, audio=(audio,))))
+    output = tmp_path / 'converted.pbp'
+    PlayStationPBP.convert(rom, output)
+    converted = PlayStationPBP(output)
+    assert converted['data'].read() == track + audio

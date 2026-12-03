@@ -703,3 +703,34 @@ def test_bare_raw_disc(tmp_path: Path, suffix: str, mode: int) -> None:
         check_libretro_id(rom, None if serial is None else f'{serial}|serial')
     else:
         check_libretro_id(rom, libretro_crc(data))
+
+
+def _edc(data: bytes) -> bytes:
+    '''Compute the ECMA-130 EDC that ECM v1 stores after the last record, least significant byte first.'''
+    crc = 0
+    for byte in data:
+        crc ^= byte
+        for _ in range(8):
+            crc = (crc >> 1) ^ (0xD801_8001 if crc & 1 else 0)
+    return crc.to_bytes(4, 'little')
+
+
+def test_ecm_edc_helper() -> None:
+    assert _edc(build_track(_bootable())).hex() == 'f51b8020'
+
+
+def test_ecm_mode2_without_volume_descriptor(tmp_path: Path) -> None:
+    '''A Mode 2 track without an ISO 9660 volume descriptor at sector 16 MUST NOT match.'''
+    sector = b'\x00' + b'\xff' * 10 + b'\x00' + b'\x00\x02\x16\x02'
+    data = bytes(16 * RAW_SECTOR) + sector.ljust(RAW_SECTOR, b'\0')
+    path = tmp_path / 'track.ecm'
+    path.write_bytes(_literal_ecm(data, _edc(data).hex()))
+    assert PlayStationECM.file_match(path) is FormatMatch.BAD_STRUCTURE
+
+
+def test_match_archive_undetectable(tmp_path: Path) -> None:
+    '''Archives hold no single disc image to check.'''
+    path = tmp_path / 'disc.zip'
+    with ZipFile(path, 'w') as archive:
+        archive.writestr('disc.iso', _cooked(build_track(_bootable())))
+    assert PlayStationISO._match_format(path) is FormatMatch.UNDETECTABLE
