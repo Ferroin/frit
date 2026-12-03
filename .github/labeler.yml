@@ -411,6 +411,7 @@ infra/ci:
           - any-glob-to-any-file:
               - .bandit
               - .gersemirc
+              - .github/ci.yml
               - .github/dependabot.yml
               - .github/scripts/**
               - .github/workflows/**

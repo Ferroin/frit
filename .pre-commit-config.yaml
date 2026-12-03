@@ -222,6 +222,11 @@ repos:
         entry: uv run --locked .github/scripts/check-labels.py
         files: ^(\.pre-commit-config\.yaml|uv\.lock)$|^\.github/(labels\.yml|labeler\.yml|dependabot\.yml|scripts/check-labels\.py)$
       - <<: *required
+        id: ci-config
+        name: ci-config
+        entry: uv run --locked .github/scripts/ci-config.py check
+        files: ^(\.pre-commit-config\.yaml|uv\.lock)$|^\.github/(ci\.yml|scripts/ci-config\.py)$|^packages/frit-native-[^/]+/(Cargo|pyproject)\.toml$
+      - <<: *required
         id: uv-lock
         name: uv lock
         entry: uv lock --check
@@ -261,20 +266,20 @@ repos:
         name: Rust extension formatting
         language: system
         entry: >-
-          sh -ec 'for package in chd dat dolphin ecm struct; do
-          cargo fmt --manifest-path "packages/frit-native-$package/Cargo.toml" --check;
+          sh -ec 'for manifest in packages/frit-native-*/Cargo.toml; do
+          cargo fmt --manifest-path "$manifest" --check;
           done'
-        files: '^\.pre-commit-config\.yaml$|^packages/frit-native-(chd|dat|dolphin|ecm|struct)/(src/.*\.rs|Cargo\.toml)$'
+        files: '^\.pre-commit-config\.yaml$|^packages/frit-native-[^/]+/(src/.*\.rs|Cargo\.toml)$'
         pass_filenames: false
 
       - id: native-rust-clippy
         name: Rust extension lints
         language: system
         entry: >-
-          sh -ec 'for package in chd dat dolphin ecm struct; do
-          uv run --locked cargo clippy --manifest-path "packages/frit-native-$package/Cargo.toml" --locked -- -D warnings;
+          sh -ec 'for manifest in packages/frit-native-*/Cargo.toml; do
+          uv run --locked cargo clippy --manifest-path "$manifest" --locked -- -D warnings;
           done'
-        files: '^\.pre-commit-config\.yaml$|^packages/frit-native-(chd|dat|dolphin|ecm|struct)/(src/.*\.rs|Cargo\.(toml|lock)|pyproject\.toml)$'
+        files: '^\.pre-commit-config\.yaml$|^packages/frit-native-[^/]+/(src/.*\.rs|Cargo\.(toml|lock)|pyproject\.toml)$'
         pass_filenames: false
 
       - <<: *native

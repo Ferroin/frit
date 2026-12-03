@@ -25,17 +25,50 @@ on:
       version:
         description: The version of the distributions.
         value: ${{ jobs.distributions.outputs.version }}
+      uv-version:
+        description: The version of uv from .github/ci.yml.
+        value: ${{ jobs.config.outputs.uv }}
 
 permissions:
   contents: read
 
-env:
-  UV_VERSION: '0.13.10'
-  SCCACHE_VERSION: 'v0.20.1'
-
 jobs:
+  # Reads the tool versions and the platforms and distributions to build from .github/ci.yml.
+  config:
+    name: Configuration
+    runs-on: ubuntu-slim
+    outputs:
+      python: ${{ steps.config.outputs.python }}
+      python-tag: ${{ steps.config.outputs.python-tag }}
+      uv: ${{ steps.config.outputs.uv }}
+      sccache: ${{ steps.config.outputs.sccache }}
+      pex: ${{ steps.config.outputs.pex }}
+      armv7l-build-image: ${{ steps.config.outputs.armv7l-build-image }}
+      armv7l-manylinux: ${{ steps.config.outputs.armv7l-manylinux }}
+      armv7l-test-image: ${{ steps.config.outputs.armv7l-test-image }}
+      wheels: ${{ steps.config.outputs.wheels }}
+      standalone: ${{ steps.config.outputs.standalone }}
+    steps:
+      - uses: actions/checkout@v7
+      # The pattern MUST match BOOTSTRAP_REGEX in ci-config.py, which checks that it finds both versions.
+      - id: bootstrap
+        run: |
+          sed -n -E "s/^  (python|uv): '([^']+)'$/\1=\2/p" .github/ci.yml >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ steps.bootstrap.outputs.python }}
+      - uses: astral-sh/setup-uv@v10
+        with:
+          version: ${{ steps.bootstrap.outputs.uv }}
+          python-version: ${{ steps.bootstrap.outputs.python }}
+          enable-cache: true
+      - run: uv sync --locked --only-dev
+      - id: config
+        run: uv run --no-sync .github/scripts/ci-config.py outputs
+
   distributions:
     name: Source distributions and pure Python wheels
+    needs: config
     runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.version.outputs.version }}
@@ -45,8 +78,8 @@ jobs:
           submodules: recursive
       - uses: astral-sh/setup-uv@v10
         with:
-          version: ${{ env.UV_VERSION }}
-          python-version: '3.15'
+          version: ${{ needs.config.outputs.uv }}
+          python-version: ${{ needs.config.outputs.python }}
       - id: version
         run: echo "version=$(uv version --package frit-core --short)" >> "$GITHUB_OUTPUT"
       - run: |
@@ -64,25 +97,16 @@ jobs:
           if-no-files-found: error
 
   wheels:
-    name: Wheels / ${{ matrix.target.id }} / ${{ matrix.package }}
+    name: Wheels / ${{ matrix.platform }} / ${{ matrix.package }}
+    needs: config
     strategy:
       fail-fast: false
       matrix:
-        package: [7z, chd, dat, dolphin, ecm, lhasa, struct, zip]
-        target:
-          - {id: linux-x86_64, runner: ubuntu-24.04, arch: x86_64}
-          - {id: linux-aarch64, runner: ubuntu-24.04-arm, arch: aarch64}
-          - {id: linux-armv7l, runner: ubuntu-24.04-arm, arch: armv7l}
-          - {id: windows-x86_64, runner: windows-2025, arch: AMD64}
-          - {id: windows-aarch64, runner: windows-11-arm, arch: ARM64}
-          - {id: macos-aarch64, runner: macos-15, arch: arm64}
-        include:
-          - {package: chd, rust: true}
-          - {package: dat, rust: true}
-          - {package: dolphin, rust: true}
-          - {package: ecm, rust: true}
-          - {package: struct, rust: true}
-    runs-on: ${{ matrix.target.runner }}
+        # Every native distribution on every platform listed in .github/ci.yml.
+        include: ${{ fromJSON(needs.config.outputs.wheels) }}
+    runs-on: ${{ matrix.runner }}
+    env:
+      SCCACHE_VERSION: ${{ needs.config.outputs.sccache }}
     steps:
       - if: runner.os == 'Windows'
         run: git config --global core.symlinks true
@@ -90,7 +114,7 @@ jobs:
         with:
           submodules: recursive
           lfs: true
-      - if: matrix.target.arch == 'armv7l'
+      - if: matrix.arch == 'armv7l'
         uses: docker/setup-qemu-action@v4
         with:
           platforms: arm
@@ -104,7 +128,7 @@ jobs:
       # static build of sccache for the target architecture is put in the checkout for it.
       - if: inputs.sccache && runner.os == 'Linux'
         env:
-          ARCH: ${{ matrix.target.arch }}
+          ARCH: ${{ matrix.arch }}
         run: |
           case "$ARCH" in
             x86_64) triple=x86_64-unknown-linux-musl ;;
@@ -123,7 +147,7 @@ jobs:
         with:
           package-dir: packages/frit-native-${{ matrix.package }}
         env:
-          CIBW_ARCHS: ${{ matrix.target.arch }}
+          CIBW_ARCHS: ${{ matrix.arch }}
           # The Cython builds use a fixed build directory, so that the paths sccache hashes are the same in every run.
           CIBW_CONFIG_SETTINGS: >-
             ${{ !matrix.rust && format('build-dir=build/{{wheel_tag}}{0}',
@@ -144,22 +168,18 @@ jobs:
             ${{ inputs.sccache && (runner.os == 'Linux' && '/project/.sccache-bin/sccache' || 'sccache') || '' }}
       - uses: actions/upload-artifact@v7
         with:
-          name: pypi-${{ matrix.target.id }}-${{ matrix.package }}
+          name: pypi-${{ matrix.platform }}-${{ matrix.package }}
           path: wheelhouse/*.whl
           if-no-files-found: error
 
   standalone:
     name: Standalone / ${{ matrix.platform }}
-    needs: [distributions, wheels]
+    needs: [config, distributions, wheels]
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {platform: linux-x86_64, runner: ubuntu-24.04}
-          - {platform: linux-aarch64, runner: ubuntu-24.04-arm}
-          - {platform: linux-armv7l, runner: ubuntu-24.04-arm}
-          - {platform: macos-aarch64, runner: macos-15}
-          - {platform: windows-x86_64, runner: windows-2025, suffix: .exe}
+        # The platforms listed in .github/ci.yml with a standalone executable.
+        include: ${{ fromJSON(needs.config.outputs.standalone) }}
     runs-on: ${{ matrix.runner }}
     defaults:
       run:
@@ -168,12 +188,18 @@ jobs:
       PLATFORM: ${{ matrix.platform }}
       SUFFIX: ${{ matrix.suffix }}
       VERSION: ${{ needs.distributions.outputs.version }}
+      PYTHON_VERSION: ${{ needs.config.outputs.python }}
+      PYTHON_TAG: ${{ needs.config.outputs.python-tag }}
+      PEX_VERSION: ${{ needs.config.outputs.pex }}
+      BUILD_IMAGE: ${{ needs.config.outputs.armv7l-build-image }}
+      MANYLINUX: ${{ needs.config.outputs.armv7l-manylinux }}
+      TEST_IMAGE: ${{ needs.config.outputs.armv7l-test-image }}
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10
         with:
-          version: ${{ env.UV_VERSION }}
-          python-version: '3.15'
+          version: ${{ needs.config.outputs.uv }}
+          python-version: ${{ needs.config.outputs.python }}
       - uses: actions/download-artifact@v8
         with:
           name: pypi-common
@@ -186,8 +212,9 @@ jobs:
       - run: uv export --locked --only-group packages --no-emit-workspace --no-emit-package cryptography -o dist/requirements.txt
       - if: matrix.platform != 'linux-armv7l'
         run: |
-          uvx --python 3.15 --from pip pip wheel --no-deps -r dist/requirements.txt -w dist/wheels
-          uvx --python 3.15 --from pex==2.107.1 pex3 interpreter inspect --markers --tags -o dist/platform.json
+          uvx --python "$PYTHON_VERSION" --from pip pip wheel --no-deps -r dist/requirements.txt -w dist/wheels
+          uvx --python "$PYTHON_VERSION" --from "pex==$PEX_VERSION" pex3 interpreter inspect --markers --tags \
+            -o dist/platform.json
       - if: matrix.platform == 'linux-armv7l'
         uses: docker/setup-qemu-action@v4
         with:
@@ -196,31 +223,31 @@ jobs:
         name: Build dependency wheels and inspect the 32-bit interpreter
         run: |
           docker run --rm --platform linux/arm/v7 -v "$PWD/dist:/dist" -w /dist \
-            quay.io/pypa/manylinux_2_31_armv7l linux32 bash -ec '
-              export PATH=/opt/python/cp315-cp315/bin:$PATH
+            -e PYTHON_TAG -e PEX_VERSION -e MANYLINUX "$BUILD_IMAGE" linux32 bash -ec '
+              export PATH=/opt/python/$PYTHON_TAG-$PYTHON_TAG/bin:$PATH
               python -m pip wheel --no-deps -r requirements.txt -w wheels
               # Bundle shared libraries needed by dependencies built from source (for example libffi).
               for wheel in wheels/*-linux_armv7l.whl; do
                 test -f "$wheel" || continue
                 # PyYAML can produce a platform-tagged wheel using only its Python fallback.
                 unzip -Z1 "$wheel" | grep -E "[.]so([.]|$)" > /dev/null || continue
-                auditwheel repair --plat manylinux_2_31_armv7l "$wheel" -w wheels
+                auditwheel repair --plat "$MANYLINUX" "$wheel" -w wheels
                 rm "$wheel"
               done
-              python -m pip install --target /tmp/pex pex==2.107.1
+              python -m pip install --target /tmp/pex "pex==$PEX_VERSION"
               PYTHONPATH=/tmp/pex python -m pex.cli interpreter inspect --markers --tags -o platform.json
             '
       - name: Bundle the interpreter and smoke-test both frontends and the native extensions
         run: |
-          # PEX 2.107.1 needs platform-file-suffix to pass the cross-build target to scie.
-          uv run --python 3.15 build-pex.py --complete-platform dist/platform.json \
+          # PEX needs platform-file-suffix to pass the cross-build target to scie.
+          uv run --python "$PYTHON_VERSION" build-pex.py --complete-platform dist/platform.json \
             --scie-platform "$PLATFORM" --scie-name-style platform-file-suffix
           binary="dist/frit-$PLATFORM$SUFFIX"
           # The frontends import native extensions lazily, so the check script imports each of them to catch extensions
           # built for a different ABI than the bundled interpreter.
           if [[ "$PLATFORM" == linux-armv7l ]]; then
             docker run --rm --platform linux/arm/v7 -v "$PWD/dist:/dist:ro" \
-              -v "$PWD/.github/scripts:/scripts:ro" debian:bookworm-slim sh -ec '
+              -v "$PWD/.github/scripts:/scripts:ro" "$TEST_IMAGE" sh -ec '
                 /dist/frit-linux-armv7l --help
                 /dist/frit-linux-armv7l mcp --help
                 PEX_INTERPRETER=1 /dist/frit-linux-armv7l -c "$(cat /scripts/check-standalone.py)"

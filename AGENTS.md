@@ -102,12 +102,12 @@ Durable AI-facing artifacts (instruction files, specs, skills) SHOULD state enfo
   MUST NOT get a label of its own; instead, each new package under it MUST get a `package/native/` label, such as
   `package/native/lhasa` for `frit.native.lhasa`. The `frit.frontend` namespace is exempt in the same way, and each
   new package under it MUST get a `package/frontend/` label, such as `package/frontend/cli` for `frit.frontend.cli`.
-- Every CI matrix in `.github/workflows/` that lists distributions or packages MUST be updated in the same change
-  whenever a distribution is added, removed, or renamed, or a property that the matrix selects on changes, such as
-  whether a `frit.native` package is built with Rust or has wheels tagged `abi3t` that free-threaded builds can load.
-  Each entry MUST use a name that the job consuming it accepts, such as the package names that
-  `.github/scripts/native-tsan.py` accepts for the `native-tsan` job, and every package the job applies to MUST be
-  listed. The platforms of the `pytest` job matrix MUST be ids of wheel targets in `artifacts.yml`.
+- The platforms, distributions, tool versions, and job matrices of the CI workflows MUST be configured in
+  `.github/ci.yml`, which the workflows read through `.github/scripts/ci-config.py`, and MUST NOT be listed in the
+  workflows themselves. Action versions are exempt, as the workflows MUST fix them. `.github/ci.yml` MUST be updated in
+  the same change whenever a `frit.native` distribution is added, removed, or renamed, or a property that it lists
+  changes, such as whether a distribution is built with Rust or has wheels tagged `abi3t` that free-threaded builds
+  can load.
 
 ## Repository structure
 
@@ -140,6 +140,7 @@ package.
 | `tests/` | Test suite shared by all distributions: `tests/core/` for `frit.core`, `tests/frontend/_common/` for `frit.frontend._common`, `tests/frontend/cli/` for `frit.frontend.cli`, `tests/frontend/mcp/` for `frit.frontend.mcp`, `tests/native/` for `frit.native` |
 | `doc/` | Documentation outside of the Python code (see [Documentation](#documentation)) |
 | `.github/labels.yml`, `.github/labeler.yml` | Automatic labeling configuration |
+| `.github/ci.yml` | CI configuration: tool versions, build platforms, and native distributions, read by `.github/scripts/ci-config.py` |
 | `.agents/skills/` | Agent skills shared by all coding agents, one directory per skill |
 | `.claude/skills/` | Symbolic links to the skills in `.agents/skills/`, for agents that only look there |
 
@@ -446,6 +447,8 @@ package.
   - `uv run --locked typos .` for all changes
   - `uv run --locked .github/scripts/check-labels.py` if `.github/labels.yml`, `.github/labeler.yml`,
     `.github/dependabot.yml`, or the script itself has changed, or if any file has been removed or renamed
+  - `uv run --locked .github/scripts/ci-config.py check` if `.github/ci.yml`, the script itself, or the `Cargo.toml` or
+    `pyproject.toml` file of a `frit.native` distribution has changed
   - `uv lock --check` if any `pyproject.toml` file or `uv.lock` has changed
   - `uv run --locked reuse lint` for all changes
 - `uv run --locked pytest`, including the runs with other Python versions and free-threaded builds required below,

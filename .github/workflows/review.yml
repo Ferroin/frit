@@ -14,45 +14,53 @@ concurrency:
   group: review-${{ github.ref }}
   cancel-in-progress: true
 
+# The tool versions and the matrices of the jobs are read from .github/ci.yml by the changes job.
 env:
-  PYTHON_VERSION: '3.15'
-  UV_VERSION: '0.13.10'
-  SCCACHE_VERSION: 'v0.20.1'
   UV_PYTHON_DOWNLOADS: never
   # Packages needed to build the native extensions under packages/frit-native-*.
   NATIVE_BUILD_DEPS: build-essential cmake ninja-build
-  # Versions of the tools that the handwritten C and C++ hooks use from PATH.
-  CLANG_FORMAT_VERSION: '23.1.5'
-  CLANG_TIDY_VERSION: '23.1.6'
 
 jobs:
-  # Selects the checks to run. The hooks in .pre-commit-config.yaml define the files each check is needed for, so a pull
-  # request runs the checks whose hooks select a file it changes. Pushes, and pull requests that change this workflow,
-  # run every check.
+  # Selects the checks to run, and reads the tool versions and job matrices from .github/ci.yml. The hooks in
+  # .pre-commit-config.yaml define the files each check is needed for, so a pull request runs the checks whose hooks
+  # select a file it changes. Pushes, and pull requests that change this workflow or the CI configuration, run every
+  # check.
   changes:
     name: changes
     runs-on: ubuntu-slim
     outputs:
       build: ${{ steps.build.outputs.build }}
       hooks: ${{ steps.hooks.outputs.hooks }}
-      native-abi3t: ${{ steps.native.outputs.native-abi3t }}
-      native-rust: ${{ steps.native.outputs.native-rust }}
-      native-tsan: ${{ steps.native.outputs.native-tsan }}
       prek-hooks: ${{ steps.hooks.outputs.prek-hooks }}
+      python: ${{ steps.config.outputs.python }}
+      uv: ${{ steps.config.outputs.uv }}
+      sccache: ${{ steps.config.outputs.sccache }}
+      rust-msrv: ${{ steps.config.outputs.rust-msrv }}
+      clang-format: ${{ steps.config.outputs.clang-format }}
+      clang-tidy: ${{ steps.config.outputs.clang-tidy }}
+      pytest: ${{ steps.config.outputs.pytest }}
+      native-free-threaded: ${{ steps.config.outputs.native-free-threaded }}
+      native-rust: ${{ steps.config.outputs.native-rust }}
+      native-tsan: ${{ steps.config.outputs.native-tsan }}
     steps:
       - name: Clone repository
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
+      # The pattern MUST match BOOTSTRAP_REGEX in ci-config.py, which checks that it finds both versions.
+      - name: Read the Python and uv versions
+        id: bootstrap
+        run: |
+          sed -n -E "s/^  (python|uv): '([^']+)'$/\1=\2/p" .github/ci.yml >> "$GITHUB_OUTPUT"
       - name: Setup Python
         uses: actions/setup-python@v7
         with:
-          python-version: ${{ env.PYTHON_VERSION }}
+          python-version: ${{ steps.bootstrap.outputs.python }}
       - name: Install uv
         uses: astral-sh/setup-uv@v10
         with:
-          version: ${{ env.UV_VERSION }}
-          python-version: ${{ env.PYTHON_VERSION }}
+          version: ${{ steps.bootstrap.outputs.uv }}
+          python-version: ${{ steps.bootstrap.outputs.python }}
           enable-cache: true
       - name: Install dependencies
         run: uv sync --locked --only-dev
@@ -61,13 +69,14 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
-          # Hooks with a job of their own below. The prek job runs every other hook.
+          # Hooks with a job of their own below, besides the build-* hooks of the native distributions, which the build
+          # job runs. The prek job runs every other hook.
           DEDICATED: >-
-            actionlint bandit build-7z build-chd build-dat build-dolphin build-ecm build-lhasa build-struct build-zip
-            check-labels cython-lint detect-secrets gersemi mypy native-rust-clippy native-rust-fmt reuse ruff rumdl
-            typos yamllint
+            actionlint bandit check-labels cython-lint detect-secrets gersemi mypy native-rust-clippy native-rust-fmt
+            reuse ruff rumdl typos yamllint
         run: |
-          if [ "$GITHUB_EVENT_NAME" = pull_request ] && git diff --quiet "$BASE...$HEAD" -- .github/workflows/review.yml
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] &&
+            git diff --quiet "$BASE...$HEAD" -- .github/workflows/review.yml .github/ci.yml .github/scripts/ci-config.py
           then
             selection=(--from-ref "$BASE" --to-ref "$HEAD")
             git diff --name-only --no-renames "$BASE...$HEAD" > "$RUNNER_TEMP/changed"
@@ -85,44 +94,14 @@ jobs:
           hooks="$(sort -u <<< "$hooks" | jq -Rnc '[inputs | select(length > 0)]')"
           echo "Selected hooks: $hooks"
           echo "hooks=$hooks" >> "$GITHUB_OUTPUT"
-          echo "prek-hooks=$(jq -c --arg skip "$DEDICATED" '($skip | split(" ")) as $skip | map(select(IN($skip[]) | not))' \
+          echo "prek-hooks=$(jq -c --arg skip "$DEDICATED" '($skip | split(" ")) as $skip | map(select(startswith("build-") or IN($skip[]) | not))' \
             <<< "$hooks")" >> "$GITHUB_OUTPUT"
-      - name: Select native distributions
-        id: native
+      # The native jobs are limited to the distributions that the change selects: see select_native in ci-config.py.
+      - name: Read the CI configuration
+        id: config
         env:
           HOOKS: ${{ steps.hooks.outputs.hooks }}
-          # Every frit.native distribution, with the properties that the native jobs select on: whether it is built with
-          # Rust, and whether its wheels are tagged abi3t, so that free-threaded builds can load them.
-          NATIVE: >-
-            [
-              {"package": "7z", "rust": false, "abi3t": false},
-              {"package": "chd", "rust": true, "abi3t": true},
-              {"package": "dat", "rust": true, "abi3t": true},
-              {"package": "dolphin", "rust": true, "abi3t": true},
-              {"package": "ecm", "rust": true, "abi3t": true},
-              {"package": "lhasa", "rust": false, "abi3t": false},
-              {"package": "struct", "rust": true, "abi3t": true},
-              {"package": "zip", "rust": false, "abi3t": false}
-            ]
-        # A distribution is selected when its build hook is, or when its native tests or the scripts that run them change.
-        run: |
-          selected="$(
-            {
-              jq -r '.[] | select(startswith("build-")) | ltrimstr("build-")' <<< "$HOOKS"
-              sed -n 's|^tests/native/\([^/]*\)/.*|\1|p' "$RUNNER_TEMP/changed"
-              if grep -q -E '^(tests/native/[^/]*|\.github/scripts/native-tsan\.py)$' "$RUNNER_TEMP/changed"; then
-                jq -r '.[].package' <<< "$NATIVE"
-              fi
-            } | jq -Rnc '[inputs]'
-          )"
-          select_native() {
-            jq -c --argjson selected "$selected" "map(select(.package | IN(\$selected[]))) | $1" <<< "$NATIVE"
-          }
-          {
-            echo "native-abi3t=$(select_native 'map(select(.abi3t) | .package)')"
-            echo "native-rust=$(select_native 'map(select(.rust) | .package)')"
-            echo "native-tsan=$(select_native 'map({package, rust})')"
-          } >> "$GITHUB_OUTPUT"
+        run: uv run --no-sync .github/scripts/ci-config.py outputs --hooks "$HOOKS" --changed "$RUNNER_TEMP/changed"
       - name: Select the build
         id: build
         # The build is needed for the same changes as pytest in AGENTS.md, and for changes to the workflow that runs it.
@@ -130,7 +109,7 @@ jobs:
           build=false
           while IFS= read -r file; do
             case "$file" in
-              tests/* | .github/scripts/* | .github/workflows/artifacts.yml) build=true ;;
+              tests/* | .github/scripts/* | .github/ci.yml | .github/workflows/artifacts.yml) build=true ;;
               *.md | REUSE.toml | LICENSES/* | .github/*) ;;
               .bandit | .gersemirc | .pre-commit-config.yaml | .rumdl.toml | .yamllint.yml | _typos.toml) ;;
               *) build=true ;;
@@ -156,17 +135,20 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@v7
         with:
-          python-version: ${{ env.PYTHON_VERSION }}
+          python-version: ${{ needs.changes.outputs.python }}
       - name: Install uv
         uses: astral-sh/setup-uv@v10
         with:
-          version: ${{ env.UV_VERSION }}
-          python-version: ${{ env.PYTHON_VERSION }}
+          version: ${{ needs.changes.outputs.uv }}
+          python-version: ${{ needs.changes.outputs.python }}
           enable-cache: true
       - name: Install dependencies
         run: uv sync --locked --only-dev
       - name: Install clang-format and clang-tidy
         if: startsWith(matrix.hook, 'native-c')
+        env:
+          CLANG_FORMAT_VERSION: ${{ needs.changes.outputs.clang-format }}
+          CLANG_TIDY_VERSION: ${{ needs.changes.outputs.clang-tidy }}
         run: |
           uv tool install "clang-format==$CLANG_FORMAT_VERSION"
           uv tool install "clang-tidy==$CLANG_TIDY_VERSION"
@@ -179,6 +161,7 @@ jobs:
 
   # Equivalent to the commit-msg hook, for every commit of a pull request.
   commit-messages:
+    needs: changes
     if: github.event_name == 'pull_request'
     name: commit-messages
     runs-on: ubuntu-slim
@@ -190,12 +173,12 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@v7
         with:
-          python-version: ${{ env.PYTHON_VERSION }}
+          python-version: ${{ needs.changes.outputs.python }}
       - name: Install uv
         uses: astral-sh/setup-uv@v10
         with:
-          version: ${{ env.UV_VERSION }}
-          python-version: ${{ env.PYTHON_VERSION }}
+          version: ${{ needs.changes.outputs.uv }}
+          python-version: ${{ needs.changes.outputs.python }}
           enable-cache: true
       - name: Install dependencies
         run: uv sync --locked --only-dev
@@ -243,12 +226,12 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@v7
         with:
-          python-version: ${{ env.PYTHON_VERSION }}
+          python-version: ${{ needs.changes.outputs.python }}
       - name: Install uv
         uses: astral-sh/setup-uv@v10
         with:
-          version: ${{ env.UV_VERSION }}
-          python-version: ${{ env.PYTHON_VERSION }}
+          version: ${{ needs.changes.outputs.uv }}
+          python-version: ${{ needs.changes.outputs.python }}
           enable-cache: true
       - name: Install dependencies
         run: uv sync --locked --only-dev
@@ -266,12 +249,12 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@v7
         with:
-          python-version: ${{ env.PYTHON_VERSION }}
+          python-version: ${{ needs.changes.outputs.python }}
       - name: Install uv
         uses: astral-sh/setup-uv@v10
         with:
-          version: ${{ env.UV_VERSION }}
-          python-version: ${{ env.PYTHON_VERSION }}
+          version: ${{ needs.changes.outputs.uv }}
+          python-version: ${{ needs.changes.outputs.python }}
           enable-cache: true
       - name: Install dependencies
         run: uv sync --locked --only-dev
@@ -291,12 +274,12 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@v7
         with:
-          python-version: ${{ env.PYTHON_VERSION }}
+          python-version: ${{ needs.changes.outputs.python }}
       - name: Install uv
         uses: astral-sh/setup-uv@v10
         with:
-          version: ${{ env.UV_VERSION }}
-          python-version: ${{ env.PYTHON_VERSION }}
+          version: ${{ needs.changes.outputs.uv }}
+          python-version: ${{ needs.changes.outputs.python }}
           enable-cache: true
       - name: Install dependencies
         run: uv sync --locked --only-dev
@@ -318,12 +301,12 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@v7
         with:
-          python-version: ${{ env.PYTHON_VERSION }}
+          python-version: ${{ needs.changes.outputs.python }}
       - name: Install uv
         uses: astral-sh/setup-uv@v10
         with:
-          version: ${{ env.UV_VERSION }}
-          python-version: ${{ env.PYTHON_VERSION }}
+          version: ${{ needs.changes.outputs.uv }}
+          python-version: ${{ needs.changes.outputs.python }}
           enable-cache: true
       - name: Install dependencies
         run: uv sync --locked --only-dev
@@ -341,12 +324,12 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@v7
         with:
-          python-version: ${{ env.PYTHON_VERSION }}
+          python-version: ${{ needs.changes.outputs.python }}
       - name: Install uv
         uses: astral-sh/setup-uv@v10
         with:
-          version: ${{ env.UV_VERSION }}
-          python-version: ${{ env.PYTHON_VERSION }}
+          version: ${{ needs.changes.outputs.uv }}
+          python-version: ${{ needs.changes.outputs.python }}
           enable-cache: true
       - name: Install dependencies
         run: uv sync --locked --only-dev
@@ -364,12 +347,12 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@v7
         with:
-          python-version: ${{ env.PYTHON_VERSION }}
+          python-version: ${{ needs.changes.outputs.python }}
       - name: Install uv
         uses: astral-sh/setup-uv@v10
         with:
-          version: ${{ env.UV_VERSION }}
-          python-version: ${{ env.PYTHON_VERSION }}
+          version: ${{ needs.changes.outputs.uv }}
+          python-version: ${{ needs.changes.outputs.python }}
           enable-cache: true
       - name: Install python dependencies
         run: uv sync --locked --only-dev
@@ -388,17 +371,17 @@ jobs:
         id: setup-python
         uses: actions/setup-python@v7
         with:
-          python-version: ${{ env.PYTHON_VERSION }}
+          python-version: ${{ needs.changes.outputs.python }}
       - name: Handle mypy Cache
         uses: actions/cache@v6
         with:
           path: .mypy_cache
-          key: mypy-${{ runner.os }}-${{ env.PYTHON_VERSION }}-${{ hashFiles('**/uv.lock') }}
+          key: mypy-${{ runner.os }}-${{ needs.changes.outputs.python }}-${{ hashFiles('**/uv.lock') }}
       - name: Install uv
         uses: astral-sh/setup-uv@v10
         with:
-          version: ${{ env.UV_VERSION }}
-          python-version: ${{ env.PYTHON_VERSION }}
+          version: ${{ needs.changes.outputs.uv }}
+          python-version: ${{ needs.changes.outputs.python }}
           enable-cache: true
       - name: Install python dependencies
         run: uv sync --locked --all-extras --no-install-workspace
@@ -406,11 +389,11 @@ jobs:
         run: uv run --no-sync mypy
 
   # Runs the test suite against the wheels of the native distributions that the build job built and tested, instead of
-  # building them again. Each entry of the matrix selects the platform whose wheels are installed, which MUST be the id
-  # of a wheel target in artifacts.yml, the runner it is tested on, and the Python version.
+  # building them again, for each platform and Python version listed for pytest in .github/ci.yml.
   pytest:
     needs: [changes, build]
-    if: github.event_name == 'pull_request' && needs.changes.outputs.build == 'true'
+    if: >-
+      github.event_name == 'pull_request' && needs.changes.outputs.build == 'true' && needs.changes.outputs.pytest != '[]'
     name: pytest (${{ matrix.platform }}, ${{ matrix.python }})
     runs-on: ${{ matrix.runner }}
     defaults:
@@ -419,8 +402,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {platform: linux-x86_64, runner: ubuntu-24.04, python: '3.15'}
+        include: ${{ fromJSON(needs.changes.outputs.pytest) }}
     steps:
       - name: Clone repository
         uses: actions/checkout@v7
@@ -433,7 +415,7 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@v10
         with:
-          version: ${{ env.UV_VERSION }}
+          version: ${{ needs.changes.outputs.uv }}
           python-version: ${{ matrix.python }}
           enable-cache: true
       - name: Download the native wheels
@@ -467,12 +449,12 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@v7
         with:
-          python-version: ${{ env.PYTHON_VERSION }}
+          python-version: ${{ needs.changes.outputs.python }}
       - name: Install uv
         uses: astral-sh/setup-uv@v10
         with:
-          version: ${{ env.UV_VERSION }}
-          python-version: ${{ env.PYTHON_VERSION }}
+          version: ${{ needs.changes.outputs.uv }}
+          python-version: ${{ needs.changes.outputs.python }}
           enable-cache: true
       - name: Install python dependencies
         run: uv sync --locked --only-dev
@@ -490,12 +472,12 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@v7
         with:
-          python-version: ${{ env.PYTHON_VERSION }}
+          python-version: ${{ needs.changes.outputs.python }}
       - name: Install uv
         uses: astral-sh/setup-uv@v10
         with:
-          version: ${{ env.UV_VERSION }}
-          python-version: ${{ env.PYTHON_VERSION }}
+          version: ${{ needs.changes.outputs.uv }}
+          python-version: ${{ needs.changes.outputs.python }}
           enable-cache: true
       - name: Install python dependencies
         run: uv sync --locked --only-dev
@@ -513,12 +495,12 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@v7
         with:
-          python-version: ${{ env.PYTHON_VERSION }}
+          python-version: ${{ needs.changes.outputs.python }}
       - name: Install uv
         uses: astral-sh/setup-uv@v10
         with:
-          version: ${{ env.UV_VERSION }}
-          python-version: ${{ env.PYTHON_VERSION }}
+          version: ${{ needs.changes.outputs.uv }}
+          python-version: ${{ needs.changes.outputs.python }}
           enable-cache: true
       - name: Install python dependencies
         run: uv sync --locked --only-dev
@@ -536,12 +518,12 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@v7
         with:
-          python-version: ${{ env.PYTHON_VERSION }}
+          python-version: ${{ needs.changes.outputs.python }}
       - name: Install uv
         uses: astral-sh/setup-uv@v10
         with:
-          version: ${{ env.UV_VERSION }}
-          python-version: ${{ env.PYTHON_VERSION }}
+          version: ${{ needs.changes.outputs.uv }}
+          python-version: ${{ needs.changes.outputs.python }}
           enable-cache: true
       - name: Install python dependencies
         run: uv sync --locked --only-dev
@@ -557,17 +539,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The distributions are listed in the native step of the changes job.
+        # The Rust distributions in .github/ci.yml that the change selects.
         package: ${{ fromJSON(needs.changes.outputs.native-rust) }}
     steps:
       - name: Clone repository
         uses: actions/checkout@v7
       - name: Install minimum Rust toolchain
-        run: rustup toolchain install 1.89.0 --profile minimal --component rustfmt --component clippy
+        env:
+          RUST_MSRV: ${{ needs.changes.outputs.rust-msrv }}
+        run: rustup toolchain install "$RUST_MSRV" --profile minimal --component rustfmt --component clippy
       - name: Check frit-native-${{ matrix.package }}
         env:
           MANIFEST: packages/frit-native-${{ matrix.package }}/Cargo.toml
-          RUSTUP_TOOLCHAIN: '1.89.0'
+          RUSTUP_TOOLCHAIN: ${{ needs.changes.outputs.rust-msrv }}
         run: |
           cargo fmt --manifest-path "$MANIFEST" --check
           cargo clippy --manifest-path "$MANIFEST" --locked -- -D warnings
@@ -577,14 +561,17 @@ jobs:
   # tests/native/AGENTS.md.
   native-free-threaded:
     needs: [changes, build]
-    if: needs.build.result == 'success' && needs.changes.outputs.native-abi3t != '[]'
-    name: native-free-threaded (${{ matrix.package }})
-    runs-on: ubuntu-24.04
+    if: needs.build.result == 'success' && needs.changes.outputs.native-free-threaded != '[]'
+    name: native-free-threaded (${{ matrix.platform }}, ${{ matrix.package }})
+    runs-on: ${{ matrix.runner }}
+    env:
+      PYTHON_VERSION: ${{ needs.changes.outputs.python }}
     strategy:
       fail-fast: false
       matrix:
-        # The distributions are listed in the native step of the changes job.
-        package: ${{ fromJSON(needs.changes.outputs.native-abi3t) }}
+        # The abi3t distributions in .github/ci.yml that the change selects, on the platforms listed for free-threaded
+        # tests.
+        include: ${{ fromJSON(needs.changes.outputs.native-free-threaded) }}
     steps:
       - name: Clone repository
         uses: actions/checkout@v7
@@ -593,17 +580,17 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@v7
         with:
-          python-version: ${{ env.PYTHON_VERSION }}t
+          python-version: ${{ needs.changes.outputs.python }}t
       - name: Install uv
         uses: astral-sh/setup-uv@v10
         with:
-          version: ${{ env.UV_VERSION }}
-          python-version: ${{ env.PYTHON_VERSION }}t
+          version: ${{ needs.changes.outputs.uv }}
+          python-version: ${{ needs.changes.outputs.python }}t
           enable-cache: true
       - name: Download the wheel
         uses: actions/download-artifact@v8
         with:
-          name: pypi-linux-x86_64-${{ matrix.package }}
+          name: pypi-${{ matrix.platform }}-${{ matrix.package }}
           path: native-wheels
       - name: Test the wheel on free-threaded CPython
         env:
@@ -635,7 +622,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The distributions are listed in the native step of the changes job.
+        # The distributions in .github/ci.yml that the change selects.
         include: ${{ fromJSON(needs.changes.outputs.native-tsan) }}
     steps:
       - name: Clone repository
@@ -646,7 +633,7 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@v7
         with:
-          python-version: ${{ env.PYTHON_VERSION }}
+          python-version: ${{ needs.changes.outputs.python }}
       # The debug symbols of the C library let ThreadSanitizer name its internal functions, which suppressions match.
       - name: Install native build dependencies and C library debug symbols
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ${{ env.NATIVE_BUILD_DEPS }} libc6-dbg
@@ -657,15 +644,15 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@v10
         with:
-          version: ${{ env.UV_VERSION }}
-          python-version: ${{ env.PYTHON_VERSION }}
+          version: ${{ needs.changes.outputs.uv }}
+          python-version: ${{ needs.changes.outputs.python }}
           enable-cache: true
       # Only the Rust builds are cached, as the Cython builds use a new build directory in every run.
       - name: Install sccache
         if: matrix.rust
         uses: mozilla-actions/sccache-action@v0.0.11
         with:
-          version: ${{ env.SCCACHE_VERSION }}
+          version: ${{ needs.changes.outputs.sccache }}
       - name: Install Rust for ThreadSanitizer
         if: matrix.rust
         run: rustup toolchain install nightly --profile minimal --component rust-src

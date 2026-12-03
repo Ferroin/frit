@@ -16,9 +16,6 @@ concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: false
 
-env:
-  UV_VERSION: '0.13.10'
-
 jobs:
   build:
     uses: ./.github/workflows/artifacts.yml
@@ -37,7 +34,7 @@ jobs:
           merge-multiple: true
       - uses: astral-sh/setup-uv@v10
         with:
-          version: ${{ env.UV_VERSION }}
+          version: ${{ needs.build.outputs.uv-version }}
           enable-cache: false
       - run: uv publish --trusted-publishing always --check-url https://pypi.org/simple/
 
