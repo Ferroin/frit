@@ -541,10 +541,13 @@ jobs:
         with:
           submodules: recursive
           lfs: true
+      # The free-threaded build is used to test the wheels. The last version listed is the default.
       - name: Setup Python
         uses: actions/setup-python@v7
         with:
-          python-version: ${{ env.PYTHON_VERSION }}
+          python-version: |
+            ${{ env.PYTHON_VERSION }}t
+            ${{ env.PYTHON_VERSION }}
       - name: Install native build dependencies
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ${{ env.NATIVE_BUILD_DEPS }}
       - name: Install uv
