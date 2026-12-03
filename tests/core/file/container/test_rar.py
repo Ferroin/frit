@@ -22,6 +22,7 @@ from tests.helpers import executable_stub
 lazy from frit.core.types.format import FormatMatch
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
     from pathlib import Path
     from types import ModuleType
     from typing import Final, Self
@@ -294,3 +295,70 @@ def test_rarfile_sfx_unreadable(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
     path = tmp_path / 'setup.exe'
     path.write_bytes(executable_stub())
     assert not module.RARSFX.check_structure(path)
+
+
+@pytest.fixture
+def solid_rar(tmp_path: Path) -> Iterator[Path]:
+    '''A solid archive whose first member is larger than the expansion limit set for the test.'''
+    import rars
+
+    from frit.core.file.expansion import get_max_expanded_size, set_max_expanded_size
+
+    builder = rars.RarBuilder(level=0, solid=True)
+    builder.add_bytes(bytes(0x100), 'first.bin')
+    builder.add_bytes(b'second', 'second.bin')
+    path = tmp_path / 'solid.rar'
+    builder.write(path)
+    previous = get_max_expanded_size()
+    set_max_expanded_size(0x80)
+    try:
+        yield path
+    finally:
+        set_max_expanded_size(previous)
+
+
+def test_rars_solid_expansion_limit(solid_rar: Path) -> None:
+    '''Members of solid archives MUST count the members decompressed before them against the expansion limit.'''
+    from frit.core.file.container.rar import RarsRAR
+    from frit.core.file.expansion import ExpansionLimitError
+
+    archive = RarsRAR(solid_rar)
+    with pytest.raises(ExpansionLimitError):
+        archive.open_member('first.bin')
+    with pytest.raises(ExpansionLimitError):
+        archive.open_member('second.bin')
+
+
+def test_rarfile_solid_expansion_limit(solid_rar: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from frit.core.file.expansion import ExpansionLimitError, set_max_expanded_size
+
+    archive = load_backend(monkeypatch).RAR(solid_rar)
+    with pytest.raises(ExpansionLimitError):
+        archive.open_member('second.bin')
+    set_max_expanded_size(0x100)
+    with archive.open_member('first.bin') as member:
+        assert member.read() == bytes(0x100)
+    with archive.open_member('second.bin') as member:
+        assert member.read() == b'second'
+
+
+def test_rars_solid_within_limit(solid_rar: Path) -> None:
+    from frit.core.file.container.rar import RarsRAR
+    from frit.core.file.expansion import set_max_expanded_size
+
+    set_max_expanded_size(0x200)
+    archive = RarsRAR(solid_rar)
+    with archive.open_member('second.bin') as member:
+        assert member.read() == b'second'
+
+
+def test_rars_structure_match_os_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import rars
+
+    from frit.core.file.container.rar import RarsRAR
+
+    def unreadable(_path: Path) -> bool:
+        raise OSError('unreadable')
+
+    monkeypatch.setattr(rars, 'is_rarfile', unreadable)
+    assert not RarsRAR._structure_match(tmp_path / 'archive.rar')
