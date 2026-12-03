@@ -30,7 +30,7 @@ jobs:
   # run every check.
   changes:
     name: changes
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     outputs:
       build: ${{ steps.build.outputs.build }}
       hooks: ${{ steps.hooks.outputs.hooks }}
@@ -136,7 +136,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.prek-hooks != '[]'
     name: prek (${{ matrix.hook }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     strategy:
       fail-fast: false
       matrix:
@@ -174,7 +174,7 @@ jobs:
   commit-messages:
     if: github.event_name == 'pull_request'
     name: commit-messages
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     steps:
       - name: Clone repository
         uses: actions/checkout@v7
@@ -215,7 +215,7 @@ jobs:
       contents: read
       pull-requests: write
     name: actionlint
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     steps:
       - name: Clone repository
         uses: actions/checkout@v7
@@ -229,7 +229,7 @@ jobs:
     needs: changes
     if: contains(fromJSON(needs.changes.outputs.hooks), 'rumdl')
     name: rumdl
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     steps:
       - name: Clone repository
         uses: actions/checkout@v7
@@ -252,7 +252,7 @@ jobs:
     needs: changes
     if: contains(fromJSON(needs.changes.outputs.hooks), 'typos')
     name: typos
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     steps:
       - name: Clone repository
         uses: actions/checkout@v7
@@ -275,7 +275,7 @@ jobs:
     needs: changes
     if: contains(fromJSON(needs.changes.outputs.hooks), 'detect-secrets')
     name: detect-secrets
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     steps:
       - name: Clone repository
         uses: actions/checkout@v7
@@ -302,7 +302,7 @@ jobs:
     needs: changes
     if: contains(fromJSON(needs.changes.outputs.hooks), 'check-labels')
     name: check-labels
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     steps:
       - name: Clone repository
         uses: actions/checkout@v7
@@ -327,7 +327,7 @@ jobs:
     needs: changes
     if: contains(fromJSON(needs.changes.outputs.hooks), 'yamllint')
     name: yamllint
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     steps:
       - name: Clone repository
         uses: actions/checkout@v7
@@ -350,7 +350,7 @@ jobs:
     needs: changes
     if: contains(fromJSON(needs.changes.outputs.hooks), 'ruff')
     name: ruff
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     steps:
       - name: Clone repository
         uses: actions/checkout@v7
@@ -373,7 +373,7 @@ jobs:
     needs: changes
     if: contains(fromJSON(needs.changes.outputs.hooks), 'mypy')
     name: mypy
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     steps:
       - name: Clone repository
         uses: actions/checkout@v7
@@ -436,7 +436,7 @@ jobs:
     needs: changes
     if: contains(fromJSON(needs.changes.outputs.hooks), 'bandit')
     name: bandit
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     steps:
       - name: Clone repository
         uses: actions/checkout@v7
@@ -459,7 +459,7 @@ jobs:
     needs: changes
     if: contains(fromJSON(needs.changes.outputs.hooks), 'reuse')
     name: reuse
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     steps:
       - name: Clone repository
         uses: actions/checkout@v7
@@ -482,7 +482,7 @@ jobs:
     needs: changes
     if: contains(fromJSON(needs.changes.outputs.hooks), 'cython-lint')
     name: cython-lint
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     steps:
       - name: Clone repository
         uses: actions/checkout@v7
@@ -505,7 +505,7 @@ jobs:
     needs: changes
     if: contains(fromJSON(needs.changes.outputs.hooks), 'gersemi')
     name: gersemi
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     steps:
       - name: Clone repository
         uses: actions/checkout@v7
