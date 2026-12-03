@@ -168,3 +168,6 @@ CLAUDE.local.md
 
 # Rust build artifacts
 /packages/frit-native-chd/target/
+
+# sccache binary put in the checkout for cibuildwheel containers in CI
+.sccache-bin/

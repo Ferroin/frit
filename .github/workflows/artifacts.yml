@@ -15,6 +15,12 @@ on:
         description: Treat Cython and C compiler warnings in the native extensions as errors.
         type: boolean
         default: false
+      sccache:
+        description: >-
+          Cache the native compilations with sccache in the GitHub Actions cache. Release builds MUST NOT enable it, so
+          that published wheels are compiled from scratch.
+        type: boolean
+        default: false
     outputs:
       version:
         description: The version of the distributions.
@@ -25,6 +31,7 @@ permissions:
 
 env:
   UV_VERSION: '0.13.10'
+  SCCACHE_VERSION: 'v0.20.1'
 
 jobs:
   distributions:
@@ -87,12 +94,54 @@ jobs:
         uses: docker/setup-qemu-action@v4
         with:
           platforms: arm
+      # sccache caches the Rust and C/C++ compilations in the GitHub Actions cache. The action installs it on the runner,
+      # and exports the cache service URL and token for it.
+      - if: inputs.sccache
+        uses: mozilla-actions/sccache-action@v0.0.11
+        with:
+          version: ${{ env.SCCACHE_VERSION }}
+      # On Linux the wheels are built in a container, which cibuildwheel copies the checkout into as /project, so a
+      # static build of sccache for the target architecture is put in the checkout for it.
+      - if: inputs.sccache && runner.os == 'Linux'
+        env:
+          ARCH: ${{ matrix.target.arch }}
+        run: |
+          case "$ARCH" in
+            x86_64) triple=x86_64-unknown-linux-musl ;;
+            aarch64) triple=aarch64-unknown-linux-musl ;;
+            armv7l) triple=armv7-unknown-linux-musleabi ;;
+            *) echo "No sccache build for $ARCH" >&2; exit 1 ;;
+          esac
+          name="sccache-$SCCACHE_VERSION-$triple"
+          url="https://github.com/mozilla/sccache/releases/download/$SCCACHE_VERSION/$name.tar.gz"
+          curl -fsSLO "$url"
+          echo "$(curl -fsSL "$url.sha256")  $name.tar.gz" | sha256sum -c -
+          mkdir -p .sccache-bin
+          tar -xzf "$name.tar.gz" --strip-components=1 -C .sccache-bin "$name/sccache"
+          rm "$name.tar.gz"
       - uses: pypa/cibuildwheel@v4.3.5
         with:
           package-dir: packages/frit-native-${{ matrix.package }}
         env:
           CIBW_ARCHS: ${{ matrix.target.arch }}
-          CIBW_CONFIG_SETTINGS: ${{ inputs.werror && !matrix.rust && 'cmake.define.FRIT_NATIVE_WERROR=ON' || '' }}
+          # The Cython builds use a fixed build directory, so that the paths sccache hashes are the same in every run.
+          CIBW_CONFIG_SETTINGS: >-
+            ${{ !matrix.rust && format('build-dir=build/{{wheel_tag}}{0}',
+            inputs.werror && ' cmake.define.FRIT_NATIVE_WERROR=ON' || '') || '' }}
+          CIBW_ENVIRONMENT_PASS_LINUX: >-
+            ACTIONS_CACHE_SERVICE_V2 ACTIONS_RESULTS_URL ACTIONS_RUNTIME_TOKEN SCCACHE_GHA_ENABLED
+            SCCACHE_IGNORE_SERVER_IO_ERROR SCCACHE_BASEDIRS RUSTC_WRAPPER CMAKE_C_COMPILER_LAUNCHER
+            CMAKE_CXX_COMPILER_LAUNCHER
+          SCCACHE_GHA_ENABLED: ${{ inputs.sccache }}
+          # Compile without the cache instead of failing when the cache service cannot be reached.
+          SCCACHE_IGNORE_SERVER_IO_ERROR: '1'
+          SCCACHE_BASEDIRS: ${{ runner.os == 'Linux' && '/project' || github.workspace }}
+          RUSTC_WRAPPER: >-
+            ${{ inputs.sccache && (runner.os == 'Linux' && '/project/.sccache-bin/sccache' || 'sccache') || '' }}
+          CMAKE_C_COMPILER_LAUNCHER: >-
+            ${{ inputs.sccache && (runner.os == 'Linux' && '/project/.sccache-bin/sccache' || 'sccache') || '' }}
+          CMAKE_CXX_COMPILER_LAUNCHER: >-
+            ${{ inputs.sccache && (runner.os == 'Linux' && '/project/.sccache-bin/sccache' || 'sccache') || '' }}
       - uses: actions/upload-artifact@v7
         with:
           name: pypi-${{ matrix.target.id }}-${{ matrix.package }}
