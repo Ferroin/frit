@@ -280,7 +280,7 @@ def file_crc32(file: ROBinary) -> int:
     block = file.read(CRC32_BLOCK_SIZE)
     crc = zlib.crc32(block)
 
-    for idx in range(1, blocks):
+    for _ in range(1, blocks):
         block = file.read(CRC32_BLOCK_SIZE)
         crc = zlib.crc32(block, crc)
 

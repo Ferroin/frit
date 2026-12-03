@@ -184,7 +184,7 @@ class TOSECInfo(
         else:
             ret['language'] = tuple()
 
-        for flag, name in TOSEC_FLAGS.items():
+        for _, name in TOSEC_FLAGS.items():
             if (value := fields.get(name, None)) is None:
                 ret[name] = False
             else:
