@@ -120,12 +120,10 @@ class HashlibHash(
 ):
     '''Class for hashes using hashlib.'''
     __slots__ = (
-        '__name',
         '__state',
     )
 
     def __init__(self: Self, name: str) -> None:
-        self.__name = name
         self.__state = hashlib.new(name, usedforsecurity=False)
 
     def update(self: Self, data: bytes) -> None:

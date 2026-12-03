@@ -217,7 +217,6 @@ class ChunkedFile(RWFileBase):
         '__offset',
         '__pending',
         '__pending_index',
-        '__root',
         '__root_path',
         '__size',
         '__zstd_level',
