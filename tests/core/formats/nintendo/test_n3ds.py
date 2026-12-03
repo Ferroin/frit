@@ -12,7 +12,8 @@ lazy from compression.zstd import CompressionParameter, compress, decompress
 
 import pytest
 
-lazy from frit.core.formats.nintendo.n3ds import Nintendo3DSCCI, Nintendo3DSZCCI, _libretro_product_code
+lazy from frit.core.file import open_file
+lazy from frit.core.formats.nintendo.n3ds import Nintendo3DSCCI, Nintendo3DSZCCI, _libretro_product_code, _ZCCIStream
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.base import ROMFSDir, ROMFSFile, ROMFSImage
 lazy from frit.core.rom.fs.access import resolve_path
@@ -34,9 +35,10 @@ def _cci() -> bytes:
     return bytes(data)
 
 
-def _zcci(data: bytes, *, corrupt: bool = False) -> bytes:
+def _zcci(data: bytes, *, corrupt: bool = False, boundaries: tuple[int, int] = (0x140, 0x4200)) -> bytes:
     # Independently assemble the documented wrapper and seek table, including metadata and checksums.
-    chunks = (data[:0x140], data[0x140:0x4200], data[0x4200:])
+    first, second = boundaries
+    chunks = (data[:first], data[first:second], data[second:])
     frames = [compress(chunk, options={CompressionParameter.checksum_flag: 1}) for chunk in chunks]
     table = b''.join(
         struct.pack('<II', len(frame), len(chunk)) + frame[-4:] for frame, chunk in zip(frames, chunks, strict=True)
@@ -300,3 +302,86 @@ def test_conversion_staged(destination: str, tmp_path: Path, monkeypatch: pytest
     convert(rom, target)  # type: ignore[arg-type]
     assert seen and not any(seen)
     assert target.exists()
+
+
+def test_no_executable_partition(tmp_path: Path) -> None:
+    '''Partition 0 holds the executable content and MUST be present.'''
+    image = bytearray(_cci())
+    struct.pack_into('<I', image, 0x124, 0)
+    path = tmp_path / 'bad.cci'
+    path.write_bytes(image)
+    assert Nintendo3DSCCI.file_match(path) is FormatMatch.BAD_STRUCTURE
+    with pytest.raises(InvalidFormat):
+        Nintendo3DSCCI(path)
+
+
+def test_match_opened_file_and_archive(tmp_path: Path) -> None:
+    from zipfile import ZipFile
+
+    path = tmp_path / 'game.cci'
+    path.write_bytes(_cci())
+    with open_file(path) as opened:
+        assert Nintendo3DSCCI.file_match(opened) is FormatMatch.FULL_MATCH
+    archive = tmp_path / 'games.zip'
+    with ZipFile(archive, 'w') as output:
+        output.writestr('game.cci', _cci())
+    assert Nintendo3DSCCI._match_format(archive) is FormatMatch.UNDETECTABLE
+
+
+@pytest.mark.parametrize(('offset', 'value', 'expected'), (
+    pytest.param(0x418e, 23, ['Partition 1 ExeFS'], id='media-unit-too-large'),
+    pytest.param(0x418f, 4 | 2, ['Partition 0 ExeFS', 'Partition 1 ExeFS'], id='no-romfs'),
+))
+def test_partition_filesystem_flags(tmp_path: Path, offset: int, value: int, expected: list[str]) -> None:
+    '''Partitions with an unsupported media unit size MUST be skipped, and RomFS MUST be skipped when flagged as absent.'''
+    data = _cci_filesystems()
+    data[offset] = value
+    path = tmp_path / 'game.cci'
+    path.write_bytes(data)
+    rom = Nintendo3DSCCI(path)
+    assert [rom[name].name for name in sorted(rom) if name.startswith('fs')] == expected
+
+
+def test_unreadable_partition_header(tmp_path: Path) -> None:
+    '''Partitions whose headers cannot be decompressed MUST be skipped.'''
+    path = tmp_path / 'game.zcci'
+    path.write_bytes(_zcci(bytes(_cci_filesystems()), corrupt=True, boundaries=(0x140, 0x24000)))
+    rom = Nintendo3DSZCCI(path)
+    assert [rom[name].name for name in sorted(rom) if name.startswith('fs')] == ['Partition 0 ExeFS', 'Partition 0 RomFS']
+
+
+def _seek_table_entry(image: bytearray, index: int) -> int:
+    '''Return the offset of entry `index` of the three-entry seek table with checksums at the end of `image`.'''
+    return len(image) - 9 - (3 - index) * 12
+
+
+def test_empty_zcci_frame() -> None:
+    image = bytearray(_zcci(_cci()))
+    struct.pack_into('<I', image, _seek_table_entry(image, 1), 0)
+    with pytest.raises(ValueError, match='Empty compressed ZCCI frame'):
+        _ZCCIStream(io.BytesIO(image))
+
+
+def test_zcci_frame_size_mismatch() -> None:
+    '''A frame whose decompressed size differs from its seek table entry MUST be rejected when read.'''
+    image = bytearray(_zcci(_cci()))
+    first = _seek_table_entry(image, 0) + 4
+    second = _seek_table_entry(image, 1) + 4
+    struct.pack_into('<I', image, first, struct.unpack_from('<I', image, first)[0] + 1)
+    struct.pack_into('<I', image, second, struct.unpack_from('<I', image, second)[0] - 1)
+    stream = _ZCCIStream(io.BytesIO(image))
+    with pytest.raises(ValueError, match='ZCCI frame does not match its seek table entry'):
+        stream.read(1)
+
+
+def test_zcci_stream_seek() -> None:
+    data = _cci()
+    stream = _ZCCIStream(io.BytesIO(_zcci(data)))
+    assert stream.seek(0x100) == 0x100
+    assert stream.seek(0x40, io.SEEK_CUR) == 0x140
+    assert stream.read(4) == data[0x140:0x144]
+    with pytest.raises(ValueError, match='Invalid whence'):
+        stream.seek(0, 3)
+    with pytest.raises(ValueError, match='Negative seek position'):
+        stream.seek(-1)
+    assert stream.tell() == 0x144
