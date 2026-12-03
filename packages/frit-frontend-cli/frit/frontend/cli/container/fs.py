@@ -36,7 +36,9 @@ def _describe(name: str, entry: Entry) -> dict[str, str]:
 
 
 def _host_name(name: str) -> bool:
-    return Path(name).name == name and (os.name != 'nt' or not ntpath.isreserved(name))
+    '''Return whether `name` is a single path component that names a new entry on the host.'''
+    # Path('..').name and Path('').name return the name unchanged, so they are rejected explicitly.
+    return name not in ('', '..') and Path(name).name == name and (os.name != 'nt' or not ntpath.isreserved(name))
 
 
 def _plan(name: str, entry: Entry, destination: Path) -> dict[Path, Entry]:

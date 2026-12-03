@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 lazy import errno
 lazy import json
 lazy import os
+lazy import re
 
 lazy from io import BytesIO
 lazy from pathlib import Path
@@ -309,16 +310,28 @@ def _file(data: bytes = b'data') -> File:
     return File(opener=lambda: BytesIO(data))
 
 
-@pytest.mark.parametrize('name', ('../game.bin', 'dir/game.bin'))
+@pytest.mark.parametrize('name', ('../game.bin', 'dir/game.bin', '..', '.', ''))
 def test_plan_unsafe_name(tmp_path: Path, name: str) -> None:
     '''Copies MUST reject entry names that are not a single host path component.'''
     with pytest.raises(ValueError, match='Unsafe container entry name'):
         fs._plan(name, _file(), tmp_path / 'output')
 
 
-def test_plan_unsafe_child_name(tmp_path: Path) -> None:
-    with pytest.raises(ValueError, match="Unsafe container entry name: 'a/b'"):
-        fs._plan('/', {'a/b': _file()}, tmp_path / 'output')
+@pytest.mark.parametrize('name', ('a/b', '..', '.', ''))
+def test_plan_unsafe_child_name(tmp_path: Path, name: str) -> None:
+    '''Child names that would leave or alias their directory MUST be rejected before anything is copied.'''
+    with pytest.raises(ValueError, match=f'Unsafe container entry name: {re.escape(repr(name))}'):
+        fs._plan('/', {name: _file()}, tmp_path / 'output')
+    assert not (tmp_path / 'output').exists()
+
+
+@pytest.mark.parametrize('name', ('..', ''))
+def test_tree_hides_special_names(name: str) -> None:
+    '''Mount trees MUST neither list nor look up entries that would leave or alias their directory.'''
+    tree = fs.ContainerTree({name: _file(), 'a.bin': _file()}, 0)
+    assert [entry for entry, _ in tree.entries(tree.lookup(()))] == ['a.bin']
+    with pytest.raises(FileNotFoundError):
+        tree.lookup((name,))
 
 
 def test_plan_link_destination(tmp_path: Path) -> None:
