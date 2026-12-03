@@ -139,8 +139,9 @@ class FDSFile(_FilesystemFile['FDSImage']):
     def __init__(self: Self, image: FDSImage, entry: FDSFileEntry, name: str) -> None:
         super().__init__(image._source, image, (_Extent(start=entry.offset, size=entry.size),), name)
         self._entry = entry
+        file_type_name = _FILE_TYPES[entry.file_type] if 0 <= entry.file_type < len(_FILE_TYPES) else None
         self._stat_metadata.update(number=entry.number, file_id=entry.file_id, address=entry.address,
-                                   file_type=entry.file_type, offset=entry.offset, hidden=entry.hidden)
+                                   file_type=entry.file_type, file_type_name=file_type_name, offset=entry.offset, hidden=entry.hidden)
 
     @property
     def entry(self: Self) -> FDSFileEntry:

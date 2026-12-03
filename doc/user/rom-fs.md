@@ -58,6 +58,8 @@ and identifiers. Fields that FRIT does not recognize or that a filesystem does n
 - **Rock Ridge** also records `backed_up`, `expires`, and `effective` times, POSIX attributes (`mode`, `nlink`, `uid`,
   `gid`, `ino`, and `rdev`), and `symlink_target` for symbolic links. Amiga Rock Ridge records `amiga_protection` (the
   AmigaOS protection bits) and `amiga_comment`.
+- **Famicom Disk System** files report the numeric `file_type` and a `file_type_name` of `PRG`, `CHR`, or `VRAM`.
+  The name is `null` for an unrecognized code.
 - **Apple ISO 9660 extensions** record `file_type` and `aux_type` (ProDOS), or `hfs_type`, `hfs_creator`, and
   `finder_flags` (HFS). A resource fork, recorded as an associated file, is reported as its size,
   `resource_fork_size`; it cannot be read or copied.

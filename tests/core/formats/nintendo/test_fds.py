@@ -21,6 +21,7 @@ import pytest
 from frit.core.formats.nintendo.fds import FDS, FDSFWNES, FDSQD, FDSQDTNES
 lazy from frit.core.formats import REGISTRY
 lazy from frit.core.formats.nintendo.fds import FDSFile, FDSImage, FDSSideDirectory, kermit_crc
+lazy from frit.core.rom.fs.access import stat_entry
 lazy from frit.core.rom.magnetic import MagneticMedia
 lazy from frit.core.types.format import FormatMatch
 
@@ -136,6 +137,17 @@ def test_names_and_hidden_files(tmp_path: Path) -> None:
     directory = _side(rom.filesystem)
     assert list(directory.children) == ['SAME', 'SAME~1', '~2', 'HIDDEN']
     assert _file(directory, 'HIDDEN').entry.hidden
+
+
+@pytest.mark.parametrize(('code', 'name'), ((0, 'PRG'), (1, 'CHR'), (2, 'VRAM'), (255, None)))
+def test_file_type_stat(tmp_path: Path, code: int, name: str | None) -> None:
+    '''Stat MUST report the raw file type and the name of any recognized type.'''
+    blocks = side_blocks(((b'FILE', b'data'),))
+    blocks[2] = blocks[2][:-1] + bytes((code,))
+    rom = FDS(_write(tmp_path, 'game.fds', fds_side(blocks)))
+    details = stat_entry('FILE', _file(_side(rom.filesystem), 'FILE'))
+    assert details['file_type'] == code
+    assert details['file_type_name'] == name
 
 
 def test_hidden_header_without_data(tmp_path: Path) -> None:
