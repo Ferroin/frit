@@ -17,7 +17,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  UV_VERSION: '0.13.7'
+  UV_VERSION: '0.13.10'
 
 jobs:
   build:
@@ -35,7 +35,7 @@ jobs:
           pattern: pypi-*
           path: dist
           merge-multiple: true
-      - uses: astral-sh/setup-uv@v10.3.3
+      - uses: astral-sh/setup-uv@v10
         with:
           version: ${{ env.UV_VERSION }}
           enable-cache: false
