@@ -575,6 +575,18 @@ class GameBoyCGBUnsupported(
     '''Class for GameBoy format ROMs that only support original hardware.'''
     __slots__ = ()
 
+    @classmethod
+    def _extra_match_checks(
+        cls: type[FlatROM],
+        headers: Mapping[str, FixedHeader | VariableHeader],
+        file: FileObjectInfo,
+        result: FormatMatch,
+    ) -> FormatMatch:
+        if headers[GBHeader.META.name]['CGB'].value in {CGB.SUPPORTED, CGB.EXCLUSIVE}:
+            return FormatMatch.BAD_STRUCTURE
+
+        return result
+
 
 class GameBoyCGBSupported(
     FlatROM,
@@ -660,7 +672,7 @@ class GameBoyColor(
         file: FileObjectInfo,
         result: FormatMatch
     ) -> FormatMatch:
-        if headers[GBHeader.META.name]['CGB'].value == CGB.UNSUPPORTED:
+        if headers[GBHeader.META.name]['CGB'].value != CGB.EXCLUSIVE:
             return FormatMatch.BAD_STRUCTURE
 
         return result

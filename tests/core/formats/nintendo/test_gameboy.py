@@ -23,6 +23,7 @@ if TYPE_CHECKING:
     from pathlib import Path
     from typing import Final
 
+    from frit.core.rom.flat import FlatROM
     from tests.core.formats.conftest import HeaderFactory
 
 CGB_UNSUPPORTED_ROMS: Final = (
@@ -88,8 +89,21 @@ def test_GameBoyCGBUnsupported_instantiate(n: str, get_test_data: Callable[[str]
 
 GBC_ROMS: Final = (
     'synthetic-cgb.gbc',
-    'gb240p.gb',
 )
+
+
+@pytest.mark.romtest
+@pytest.mark.parametrize(('name', 'n'), [
+    ('GameBoyCGBUnsupported', 'gb240p.gb'),
+    ('GameBoyCGBUnsupported', 'synthetic-cgb.gbc'),
+    ('GameBoyCGBSupported', 'synthetic-dmg.gb'),
+    ('GameBoyColor', 'synthetic-dmg.gb'),
+    ('GameBoyColor', 'gb240p.gb'),
+])
+def test_cgb_flag_mismatch(name: str, n: str, get_test_data: Callable[[str], Path]) -> None:
+    '''Each Game Boy format MUST reject ROMs whose CGB flag belongs to another one.'''
+    cls: type[FlatROM] = getattr(gb, name)
+    assert cls.file_match(get_test_data(n)) <= FormatMatch.EXTENSION_MATCH
 
 
 @pytest.mark.romtest
