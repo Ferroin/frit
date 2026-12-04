@@ -21,7 +21,7 @@ from ...rom.flat import FlatROM
 from ...rom.hash import DeferredHash, LibRetroCRC, RARequiresEncryptionKey
 from ...rom.optical.base import LibRetroDescriptorCRC, OpticalMedia, OpticalROM, _OpticalROMMeta
 from ...rom.optical.convert import optical_converter
-from ...types.format import PRIORITY_DIRECTORY
+from ...types.format import PRIORITY_DIRECTORY, PRIORITY_MULTI_FILE
 lazy from ._wii_plugin import wii_keys
 lazy from .gamecube import _RA_MAX_HEADER_SIZE, parse_dol_header
 lazy from .._helpers import retroarch
@@ -810,12 +810,14 @@ class WiiNFS(
     meta=_OpticalROMMeta,
     name='Nintendo Wii Optical Disc Image (NFS)',
     id='nintendo-wii-nfs',
+    priority=PRIORITY_MULTI_FILE,
     aliases=frozenset({
         'wii-nfs',
     }),
     file_extensions=frozenset({
         '.nfs',
     }),
+    multi_file=True,
     platform=PLATFORM,
     media_types=(
         OpticalMedia.WOD_SL,

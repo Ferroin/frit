@@ -701,6 +701,7 @@ def test_wii_nfs(tmp_path: Path) -> None:
     registry = cast(ROMAutodetectionRegistry, WiiPlugin.REGISTRY())
     assert registry['nintendo-wii-nfs'] is WiiNFS
     assert registry['wii-nfs'] is WiiNFS
+    assert WiiNFS.META.multi_file
     assert WiiNFS.file_match(path) is FormatMatch.FULL_MATCH
     assert NINTENDO_WII.file_match(path) is FormatMatch.FULL_MATCH
 
