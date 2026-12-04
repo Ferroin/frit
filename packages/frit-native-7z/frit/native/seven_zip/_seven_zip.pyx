@@ -5,9 +5,10 @@
 
 '''Python stream adapters for the official 7-Zip archive engine.
 
-   Each call keeps its native state to itself, and the engine runs
-   single-threaded with global tables that are set up when the module is
-   loaded, so the module is compatible with free-threaded builds. Streams
+   Each call keeps its native state to itself, and the engine's global
+   tables are set up when the module is loaded, so the module is
+   compatible with free-threaded builds. Writes use one thread unless an
+   `mt` property is passed. Streams
    passed to a call MUST NOT be used by anything else while it runs.'''
 
 import builtins

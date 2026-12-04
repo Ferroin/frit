@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping
-    from typing import IO, Literal, Protocol, Self
+    from typing import Literal, Protocol, Self
 
     from _typeshed import SupportsRead, SupportsWrite
 
@@ -15,6 +15,13 @@ if TYPE_CHECKING:
         __slots__ = ()
 
         def seek(self: Self, offset: int, whence: int = 0, /) -> int: ...
+
+    class _Target(Protocol):
+        __slots__ = ()
+
+        def write(self: Self, data: bytes, /) -> int: ...
+        def seek(self: Self, offset: int, whence: int = 0, /) -> int: ...
+        def truncate(self: Self, size: int | None = None, /) -> int: ...
 
     type _ArchiveType = Literal['7z', 'arj', 'cab', 'xar']
 
@@ -31,6 +38,6 @@ def extract(
     check_size: Callable[[int], None] | None = ...,
 ) -> None: ...
 def write(
-    target: IO[bytes], entries: Iterable[WriteMember], /, *, properties: Mapping[str, str | int | bool | None] | None = ...,
+    target: _Target, entries: Iterable[WriteMember], /, *, properties: Mapping[str, str | int | bool | None] | None = ...,
     password: str | None = ..., sfx_stub: bytes = ...,
 ) -> None: ...

@@ -3,10 +3,9 @@
 
 '''Type information for the Rust CHD extension.'''
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from os import PathLike
 from typing import Protocol, Self
-from weakref import ReferenceType
 
 class Source(Protocol):
     def read(self: Self, size: int = -1, /) -> bytes: ...
@@ -25,7 +24,9 @@ class ChdError(OSError): ...
 class Prefetch: ...
 
 class Image:
-    def __init__(self: Self, path: str | None, stream: ReferenceType[_PositionalSource] | None, parent: Image | None) -> None: ...
+    def __init__(
+        self: Self, path: str | PathLike[str] | None, stream: Callable[[], _PositionalSource | None] | None, parent: Image | None,
+    ) -> None: ...
     @property
     def version(self: Self) -> int: ...
     @property
