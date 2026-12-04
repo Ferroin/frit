@@ -10,6 +10,7 @@ lazy import os
 lazy from pathlib import Path, PurePath
 
 from frit.core.dat.plugin import FetchOptions
+from frit.core.plugin import PATH_OPTION
 
 from ._logiqx import DATPackConfig, LogiqxDatabasePlugin
 lazy from ._datomatic import DAILY_URL, download_daily_pack
@@ -39,7 +40,7 @@ class NoIntroDatabaseConfig(DATPackConfig):
     include_unofficial: bool = field(default=True, doc='Include Unofficial DATs.')
     include_non_redump: bool = field(default=True, doc='Include Non-Redump DATs.')
     include_non_game: bool = field(default=False, doc='Include Non-Game DATs.')
-    source_path: Path | None = field(default=None, doc='Local ZIP to import in place of downloading a DAT pack.')
+    source_path: Path | None = field(default=None, metadata=PATH_OPTION, doc='Local ZIP to import in place of downloading a DAT pack.')
 
     def __post_init__(self: Self) -> None:
         DATPackConfig.__post_init__(self)

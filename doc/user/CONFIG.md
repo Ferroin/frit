@@ -420,8 +420,8 @@ there are none by default. It also accepts these options:
 
 Live lookups and fetches log an INFO message each time the API responds with HTTP 429 (Too Many Requests).
 
-Relative paths in the `state_dir` and `discover_paths` options of database plugins resolve against the directory of the
-configuration file. See the [CLI database documentation](cli/README.md#databases) for how the databases are used.
+Relative paths in the `state_dir` and `discover_paths` options of database plugins, and in the `source_path` option of
+`nointro`, resolve against the directory of the configuration file. See the [CLI database documentation](cli/README.md#databases) for how the databases are used.
 
 For example, this sets the API key and fetches the libretro database from a mirror:
 
