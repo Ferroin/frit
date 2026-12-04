@@ -121,7 +121,7 @@ class FieldType(Enum):
        parameter is a count of bytes in the integer. Parsed to an int.
 
        BEATS_VARIABLE_INTEGER indicates a bit-packed variable-width integer as used
-       in UPS or BPS patches. The size parameter is ignored. Parsed to
+       in UPS or BPS patches. The size parameter must be 0. Parsed to
        an int. Endianness is ignored. Encodings are limited to 10 bytes,
        so values must be less than 2 ** 70.
 
@@ -144,7 +144,7 @@ class FieldType(Enum):
        VARIABLE_STRING indicates a variable-length byte string using a
        fixed byte value to indicate the end of the string (functionally,
        a C-style string with an arbitrary terminator byte). The size
-       parameter is ignored. The extra parameter indicates the exact
+       parameter must be 0. The extra parameter indicates the exact
        byte value that terminates the string. Parsed to a bytes object
        _without_ the terminator byte. Endianness is ignored.
 
@@ -157,15 +157,16 @@ class FieldType(Enum):
 
        BEATS_STRING indicates a variable length byte string with the
        length encoded as a BEATS_VARIABLE_INTEGER at the start of the
-       string. The size and extra parameters are ignored. Parsed to a
+       string. The size parameter must be 0, and the extra parameter is
+       ignored. Parsed to a
        bytes object without the length bytes. Endianness is ignored.
 
        COMPOUND indicates a fixed-width unsigned integer that should be
        parsed as a series of bit-packed sub-fields. The size parameter
-       is inferred from sum of the sizes of the subfields rounded up
-       to the nearest byte. The extra parameter must be a sequence of
+       must be 0, as the size is inferred from the sum of the sizes of
+       the subfields rounded up to the nearest byte. The extra parameter must be a sequence of
        CompoundField instances describing the individual subfields. Parsed
-       to a CompoundFieldData instance. COMPOUND fields are always
+       to a CompoundData instance. COMPOUND fields are always
        parsed as big-endian, and the subfields are always processed in
        that order as well. Endianness is ignored.
        '''
@@ -778,7 +779,7 @@ _FIELD_TYPES: Final[frozendict[FieldType, type | tuple[type, ...]]] = frozendict
 
 
 class Data(_BaseData[int | float | bytes | CompoundData]):
-    '''Dataclass representing processed structure data.
+    '''Class representing processed structure data.
 
        Data instances map from field names or indices to the values of
        the corresponding fields.

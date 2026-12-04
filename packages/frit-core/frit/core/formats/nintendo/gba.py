@@ -303,12 +303,20 @@ class GBAHeader(
        - 1 byte for a header checksum.
        - 2 reserved bytes which must be 0x00.
 
-       When validating the header, this class checks that:
+       When validating the header, this class requires that:
 
        - The header is exactly 0xC0 bytes long.
-       - The Nintendo logo at offset 0x04 is correct.
+       - The Nintendo logo at offset 0x04 is correct, allowing the
+         variations of its final bytes that enable debugging features.
+       - The game title holds only printable ASCII characters and null
+         bytes, and the game and maker codes only uppercase letters,
+         digits, and null bytes.
        - The fixed value byte at offset 0xb2 has a value of 0x96.
-       - The header checksum is correct.'''
+       - The reserved bytes are 0x00.
+       - The header checksum is correct.
+
+       A ROM whose cartridge type or region is not recognized is only a
+       partial match.'''
     __slots__ = ()
 
 

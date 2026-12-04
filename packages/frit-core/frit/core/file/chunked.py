@@ -192,7 +192,7 @@ class ChunkedFile(RWFileBase):
 
        The `leaf_characters`, `hash_characters`, and `hash_levels`
        parameters control the specifics of the directory hashing
-       structure. The default settings allow storing 16777215 blocks,
+       structure. The default settings allow storing 16777216 blocks,
        translating to a 16 TiB file size limit with the default 1 MiB
        block size, and provide good lookup performance for blocks on
        essentially all systems.

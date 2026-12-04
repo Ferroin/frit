@@ -623,13 +623,13 @@ class _OpticalROMMeta(_ROMMeta):
        used for the ROM format. If the format is a multi-file format,
        then only the extensions for the primary file should be listed
        (for example, for optical media formats that support bin/cue,
-       only 'cue' should be listed).
+       only '.cue' should be listed).
 
        `platform` is a string describing the platform the ROM is for.
 
-       `media_types` is a tuple of strings describing the media types
-       supported for this ROM format. OpticalMedia instances should be
-       used when possible.
+       `media` is a tuple of strings describing the media types
+       supported for this ROM format, given as `media_types` when
+       subclassing. OpticalMedia instances should be used when possible.
 
        `supports_softpatching` is a boolean indicating whether the format
        supports soft patching.
@@ -639,11 +639,6 @@ class _OpticalROMMeta(_ROMMeta):
 
        `multi_file` is a boolean indicating whether a ROM in this format
        may consist of more than one file. It defaults to False.
-
-       `description` is an optional, user-facing description of the ROM
-       format. For platforms that include multiple ROM formats, this
-       should explain what makes this format different (and possibly
-       why it exists).
 
        `ra_hash` is a DeferredHash or FullHash subclass that implements the
        RetroAchievements hash for the ROM format.

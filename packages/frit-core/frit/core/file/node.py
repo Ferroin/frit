@@ -67,15 +67,9 @@ class Node(ObjectInfo):
        with subclasses instead.
 
        Node instances should not be instantiated directly, but instead
-       the from_path() static method should be used.
-
-       Subclasses are expected to specify a priority, which is used to
-       determine the search order for selecting an appropriate class
-       for a given path in the from_path() static method as well as any
-       methods and properties that return Node objects. Smaller numbers
-       for the priority indicate the subclass being placed earlier in
-       the search order. Subclasses with the same priority are searched
-       in the order they were defined.
+       get_node() should be used, which selects the class for a path
+       from its type and, for files, from the container formats
+       registered in CONTAINER_REGISTRY that match it.
 
        Each node records the container formats that were excluded when it
        was looked up, as described for get_node(), and the nodes it
@@ -634,9 +628,10 @@ class WritableCompressedFile(
            CompressedFile will be created from the contents of that
            archive.
 
-           If the source is a File, then that file will be compressed.
+           If the source is a File or a Path, then that file will be
+           compressed.
 
-           Otherwise, an error will be thrown.
+           Otherwise, ValueError is raised.
 
            The target MUST NOT exist. If it does, including as a dangling
            symbolic link, FileExistsError is raised and the target is left

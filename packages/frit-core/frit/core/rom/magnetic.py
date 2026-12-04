@@ -60,13 +60,13 @@ class _MagneticROMMeta(_FlatROMMeta):
        used for the ROM format. If the format is a multi-file format,
        then only the extensions for the primary file should be listed
        (for example, for optical media formats that support bin/cue,
-       only 'cue' should be listed).
+       only '.cue' should be listed).
 
        `platform` is a string describing the platform the ROM is for.
 
-       `media_types` is a tuple of strings describing the media types
-       supported for this ROM format. MagneticMedia instances should be
-       used when possible.
+       `media` is a tuple of strings describing the media types
+       supported for this ROM format, given as `media_types` when
+       subclassing. MagneticMedia instances should be used when possible.
 
        `supports_softpatching` is a boolean indicating whether the format
        supports soft patching.
@@ -81,11 +81,6 @@ class _MagneticROMMeta(_FlatROMMeta):
        is expected to potentially be one part of a set of ROMs, such as
        a single floppy disk image for a game consisting of multiple
        disks. Defaults to False.
-
-       `description` is an optional, user-facing description of the ROM
-       format. For platforms that include multiple ROM formats, this
-       should explain what makes this format different (and possibly
-       why it exists).
 
        `ra_hash` is a DeferredHash or FullHash subclass that implements the
        RetroAchievements hash for the ROM format.
@@ -102,7 +97,7 @@ class MagneticROM(
 ):
     '''Base class for magnetic media ROMs.
 
-       Provides the same named parts as FlatROM, except that the `data` part should be a ROMFilesystem instance if the format actually contains
+       Provides the same named parts as FlatROM, except that the `data` part should be a ROMFSImage instance if the format actually contains
        a filesystem that gets parsed.
 
        Subclasses must provide the following properties in addition to those required by the FlatROM base class:

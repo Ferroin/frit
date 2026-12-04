@@ -764,9 +764,7 @@ class CreatablePatch(
            this method. Implementations SHOULD report their progress
            through the target with `report_generated()` or the observer
            returned by `generation_observer()`, as described for
-           `observe_generation()`.
-
-           The default implementation returns NotImplemented.'''
+           `observe_generation()`.'''
 
     @classmethod
     def convert(cls: type[CreatablePatch], patch: Patch, flags: Mapping[str, bool | int] = frozendict()) -> bytes:

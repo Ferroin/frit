@@ -65,11 +65,12 @@ class HeaderFields(Mapping[str, ImmutableHeaderFieldEntry]):
         return f
 
     def get_sequence(self: Self, field: str) -> tuple[HeaderFields, ...]:
-        '''Get a sequence of values of the specified type from the specified field.
+        '''Get the entries of the sequence in the specified field, each as HeaderFields.
 
-           Raises KeyError if the field and/or subfield do not exist.
+           Raises KeyError if the field does not exist.
 
-           Raises RuntimeError if the value in the field is not a sequence.'''
+           Raises RuntimeError if the value in the field is not a sequence
+           of structures.'''
         if isinstance(self.__data, Data):
             raise RuntimeError
 

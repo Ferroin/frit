@@ -195,7 +195,7 @@ def _entry(game: _Node, *, per_rom: bool) -> DatabaseEntry:
 
 
 class _AresBML(FileDatabase, base=True):
-    ''''Common BML parsing for ares whole-ROM and per-ROM manifests.'''
+    '''Common BML parsing for ares whole-ROM and per-ROM manifests.'''
 
     __slots__ = ()
     PER_ROM: ClassVar[bool] = False

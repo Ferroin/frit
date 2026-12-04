@@ -828,18 +828,24 @@ class MDHeader(
        All padding in this format consists of ASCII space characters (0x20)
 
        When validating the header, this class checks that:
-       - The exact bytes `SEGA` are present at the start of the header
+       - The exact bytes `SEGA` are present at the start of the header,
+         or one byte after it
        - The copyright field matches an accepted layout, with or without
          the ASCII copyright symbol
        - The system type is a recognized value
+       - The software type, serial number, and revision hold only
+         printable ASCII characters or null bytes, and the modem support
+         field only printable ASCII characters
        - The ROM end address is no larger than 0x003FFFFF (this is the
          max size of the ROM region of the memory map)
-       - The ROM start address and RAM end address are valid
+       - The ROM start address and the RAM start and end addresses are
+         valid
+       - The extra memory field is blank, zeroed, or starts with `RA`
 
-       An unrecognized software type, an invalid modem support field,
-       or an invalid region only cause the corresponding
-       data to fail validation, and do not prevent the header from
-       matching.'''
+       An unrecognized software type, an invalid ROM checksum, device
+       support list, extra memory, or modem support field, or an invalid
+       region only cause the corresponding data to fail validation, and
+       do not prevent the header from matching.'''
     __slots__ = ()
 
 

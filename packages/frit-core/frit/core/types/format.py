@@ -1097,8 +1097,8 @@ class _RegistryBase(Generic[T, M]):
            among the results. _detection_order() MUST therefore order
            formats by registered priority, lowest value first.
 
-           Only formats with their ID listed in `formats` will be
-           checked. If `formats` is empty (the default), then all
+           Only formats with their ID or an alias listed in `formats`
+           will be checked. If `formats` is empty (the default), then all
            registered formats will be checked.
 
            Formats whose ID or an alias is listed in `skip_formats`

@@ -52,7 +52,7 @@ class PC88D88(
 
        Files are reported as heuristic matches if a disk in them is a 2D or 1D disk, or
        holds an N88-BASIC filesystem. The filesystem is read from 2D, 1D, and 2HD disks,
-       using the layout for their media type; 2DD disks are not supported.'''
+       using the layout for their media type; 1DD and 2DD disks are not supported.'''
     __slots__ = ()
 
     @classmethod

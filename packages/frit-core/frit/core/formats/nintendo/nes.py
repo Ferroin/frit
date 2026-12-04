@@ -1331,7 +1331,7 @@ class UNIFHeader(
        consisting of:
        - The 4-byte ASCII signature b'UNIF'
        - 4-byte little-endian minimum version number
-       - 24 reserved zero bytes
+       - 24 reserved bytes, which should be zero but are not checked
 
        This is followed by variable Type-Length-Value chunks including:
        - MAPR: Null-terminated board identifier (required)
@@ -1346,7 +1346,12 @@ class UNIFHeader(
        - TVCI: TV standard compatibility (NTSC, PAL, Dual)
        - CTRL: Controller bitmask
        - BATR: Battery-backed RAM present
-       - VROR: Treat CHR-ROM as RAM'''
+       - VROR: Treat CHR-ROM as RAM
+
+       When validating the header, this class requires the magic number,
+       a board identifier, and PRG ROM banks. A ROM whose mirroring or TV
+       standard is not recognized, or whose banks fail their checksums or
+       are duplicated, is only a partial match.'''
     __slots__ = ()
 
 
@@ -1645,8 +1650,11 @@ class iNESHeader(
            - 1 byte to indicate the number of miscellaneous ROMs present.
            - 1 byte for indicating the default controller type the ROM expects.
 
-       When validating the header, this class checks that:
-       - The magic number at the start of the header is correct.'''
+       When validating the header, this class requires that the magic
+       number at the start of the header is correct. A ROM whose console
+       type, CPU/PPU timing, or default expansion device is not
+       recognized, or whose size does not match the header, is only a
+       partial match.'''
     __slots__ = ()
 
 

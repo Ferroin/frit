@@ -261,7 +261,8 @@ class ROMFSImage(ROMPart, ROMFSDir):
     '''Base class representing a filesystem embedded in a ROM.
 
        Implementations are expected to provide the same seekable file-like interface as a regular ROMPart for direct access to the underlying
-       filesystem data, as well as methods for listing paths within the filesystem and obtaining ROMFSFile objects referencing individual files.'''
+       filesystem data, and act as the ROMFSDir for the root directory of the filesystem, whose children are ROMFSDir and ROMFSFile
+       objects.'''
     __slots__ = ()
 
 
@@ -484,7 +485,7 @@ class ROM(
        used for the ROM format. If the format is a multi-file format,
        then only the extensions for the primary file should be listed
        (for example, for optical media formats that support bin/cue,
-       only 'cue' should be listed).
+       only '.cue' should be listed).
        An extension may consist of more than one part, such as
        '.p8.png', in which case it only matches file names that end
        with all of its parts.
@@ -493,10 +494,10 @@ class ROM(
 
        - `media` is a tuple of strings describing the media format for the ROM.
 
-       - `ra_hash` is a CustomHash class that implements the
+       - `ra_hash` is a DeferredHash or FullHash class that implements the
        RetroAchievements hash for the ROM format.
 
-       - `lr_crc` is a CustomHash class that implements the libretro
+       - `lr_crc` is a DeferredHash or FullHash class that implements the libretro
        'crc32' ID for the ROM format.
 
        - `supports_softpatching` is a boolean indicating whether frit
@@ -512,6 +513,9 @@ class ROM(
        may be part of a collection of multiple ROMs for the same software
        that must be loaded together to run (as opposed to booting off
        of one ROM and then swapping them at runtime). Defaults to False.
+
+       - `tuning` is an optional ROMTuning instance with performance
+       settings for the format, such as those for CHD-backed formats.
 
        A ROM type may be instantiated with the path of an archive as a
        whole instead of the path of a member of it, in which case the

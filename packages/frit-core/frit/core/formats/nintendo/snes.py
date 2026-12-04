@@ -262,7 +262,8 @@ class SWCHeader(
        When validating the header, this class checks that:
        - The parts that are supposed to be null bytes are indeed null bytes.
        - The magic numbers are correct.
-       - The ROM size is correct.'''
+
+       The ROM size the header reports is parsed but not checked.'''
     __slots__ = ()
 
 
@@ -947,8 +948,9 @@ class SNESCartHeader(
        - The reset vector in the interrupt vectors points to a location
          within ROM data in bank 0x00 (that is, it is in the range
          0x8000-0xFFFE).
-       - The specified ROM size is at least as large as the file size
-         (minus any header).
+       - The file size (minus any header) is at least half of the
+         specified ROM size and no more than 511 bytes larger than it.
+         A ROM failing only this check is reported as a size mismatch.
        - Both the specified ROM size and specified RAM size are no
          larger than 16 MiB (this is a hard upper limit due to addressing
          constraints).

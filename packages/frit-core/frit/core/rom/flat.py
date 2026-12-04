@@ -55,14 +55,14 @@ class _FlatROMMeta(_ROMMeta):
        used for the ROM format. If the format is a multi-file format,
        then only the extensions for the primary file should be listed
        (for example, for optical media formats that support bin/cue,
-       only 'cue' should be listed).
+       only '.cue' should be listed).
 
        `platform` is a string describing the platform the ROM is for.
 
        `file_size` is a FileSizeConstraint instance describing
        constraints on the size of the ROM file.
 
-       `headers` is a tuple of ROMHeader classes, one for each header
+       `headers` is a tuple of FixedHeader or VariableHeader classes, one for each header
        the ROM format has.
 
        `supports_softpatching` is a boolean indicating whether frit
@@ -74,15 +74,10 @@ class _FlatROMMeta(_ROMMeta):
        `multi_file` is a boolean indicating whether a ROM in this format
        may consist of more than one file. It defaults to False.
 
-       `description` is an optional, user-facing description of the ROM
-       format. For platforms that include multiple ROM formats, this
-       should explain what makes this format different (and possibly
-       why it exists).
-
-       `ra_hash` is a CustomHash class that implements the
+       `ra_hash` is a DeferredHash or FullHash class that implements the
        RetroAchievements hash for the ROM format.
 
-       `lr_crc` is a CustomHash class that implements the libretro
+       `lr_crc` is a DeferredHash or FullHash class that implements the libretro
        'crc32' ID for the ROM format.'''
     file_size: FileSizeConstraint = FileSizeConstraint()
     headers: tuple[type[FixedHeader | VariableHeader], ...] | tuple[Never] = tuple()
@@ -115,7 +110,7 @@ class FlatROM(
 
        Supports the following subclass properties in addition to those supported by the ROM base class:
 
-       - `headers` is a tuple of ROMHeader classes, one for each header
+       - `headers` is a tuple of FixedHeader or VariableHeader classes, one for each header
        the ROM format has. Defaults to an empty tuple.
        '''
     __slots__ = (
@@ -325,7 +320,7 @@ class FlatROM(
         '''Hook for additional validation of the matching of the ROM.
 
            This is called after all other format matching logic has
-           run and will be passed a list of parsed ROM headers, the
+           run and will be passed a mapping of header names to parsed ROM headers, the
            ROM file itself, and the evaluation so far of the format
            matching. It should return a final verdict regarding the
            format match status.
@@ -510,7 +505,7 @@ class _HeaderROMMeta(_FlatROMMeta):
        Supports all the properties of the FlatROMMeta class, plus one
        additional property.
 
-       `copier_header` is a ROMHeader instance describing the actual
+       `copier_header` is a FixedHeader or VariableHeader class describing the actual
        copier header.
 
        The `headers` property should not include the `copier_header`,

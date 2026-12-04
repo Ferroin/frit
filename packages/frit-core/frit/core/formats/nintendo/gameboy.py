@@ -543,11 +543,17 @@ class GBHeader(
        - 2 bytes for a ROM checksum (excluding these two checksum bytes,
          not checked by the boot ROM).
 
-       When validating the header, this class checks that:
+       When validating the header, this class requires that:
 
        - The header is exactly 0x50 bytes long.
-       - The first 24 bytes of the Nintendo logo at offset 0x04 are correct.
-       - The header checksum is correct.'''
+       - The whole Nintendo logo at offset 0x04 is correct.
+       - The game title holds only printable ASCII characters and null
+         bytes.
+       - The header checksum is correct.
+
+       A ROM whose cartridge type, CGB flag, or manufacturer code is not
+       recognized, whose ROM size does not match the file, or whose ROM
+       checksum is wrong is only a partial match.'''
     __slots__ = ()
 
 

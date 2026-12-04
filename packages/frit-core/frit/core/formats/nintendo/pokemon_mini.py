@@ -139,7 +139,12 @@ class MiniHeader(
 
        - ‘MN’ is found in the right place.
        - ‘NINTENDO’ is found in the right place.
-       - ‘2P’ is found in the right place'''
+       - The game ID holds printable ASCII characters, with its last two
+         bytes optionally null padding.
+       - The game title holds 1 to 12 printable ASCII or half-width
+         katakana characters, padded with null or 0xff bytes.
+       - ‘2P’ is found in the right place.
+       - The padding is made of null or 0xff bytes.'''
     __slots__ = ()
 
 

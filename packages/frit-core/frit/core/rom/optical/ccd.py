@@ -108,7 +108,7 @@ def _key(section: dict[str, str], key: str, what: str) -> int:
 class CCDImage:
     '''Expose the tracks of a CloneCD image, sorted by track number, and their LBAs.
 
-       Example: CCDImage(ccd_stream, image=img_stream, name='disc.ccd').
+       Example: CCDImage(ccd_stream, image=img_stream, image_name='disc.img').
        The CCD file is read using `encoding`. Files containing a null byte are rejected before they are decoded,
        unless the encoding is one, such as UTF-16, that uses null bytes to encode ASCII text. Invalid files, and
        tracks that lie outside the IMG file, raise ValueError.'''

@@ -245,8 +245,7 @@ class NameInfo(Mapping[str, NameInfoValue], ObjectInfo):
         '''Extract raw fields, using regex by default.
 
            Override this hook to implement a parser without a regular expression.
-           The returned keys are counted for automatic detection before
-           _process_fields() converts values or supplies defaults.'''
+           _process_fields() then converts values or supplies defaults.'''
         if self._REGEX is None:
             raise NotImplementedError('Name parsers without a regex must implement _parse_fields')
 

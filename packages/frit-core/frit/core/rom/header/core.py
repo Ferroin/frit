@@ -116,9 +116,10 @@ class _FlatHeader(
 ):
     '''Base class used to represent a flat header in a ROM file.
 
-       Subclasses should override the META class variable with a valid
-       FixedHeaderMeta or VariableHeaderMeta instance describing the
-       header.'''
+       Subclasses describe the header with keyword arguments in their
+       class definition, which are used to populate their META class
+       variable, as described for the META classes of FixedHeader and
+       VariableHeader.'''
     __slots__ = (
         '__data',
         '_fields',
