@@ -27,7 +27,8 @@ They apply to `doc/formats/`. When it has to be kept in sync with the format imp
   sections, with one row per documented format in that category, whether supported or not. The first column MUST be
   headed `Format`, left-aligned, and each cell MUST be a link to that format's heading in its detail file. The remaining
   columns MUST be centered, and each cell MUST be `✅` (supported), `❌` (not supported), `⚠️` (conditionally
-  supported), `✴️` (requires a native extension for full functionality), or `—` (not applicable). The columns MUST be:
+  supported), `✴️` (requires a native extension for full functionality), `🔒` (requires user-supplied keys for full
+  functionality), or `—` (not applicable). The columns MUST be:
   - ROM formats: `Format`, `Detect`, `Read`, `Write`, `Filesystem Access`, `Verified Against Real Dumps`.
     `Filesystem Access` MUST be `—` for formats without an internal filesystem structure and for unsupported formats.
     For formats with an internal filesystem structure, it MUST be `✅` when FRIT can list and read the files, or `❌`
@@ -43,11 +44,13 @@ They apply to `doc/formats/`. When it has to be kept in sync with the format imp
 - `Detect`, `Read`, and `Write` in the summary tables MUST be `✅` exactly when FRIT can, respectively, identify files in
   that format, extract data from or otherwise process them, and create them in every form of the format, without
   configuration options or optional packages, and `❌` when it cannot. They MUST be `✴️` when optional native
-  extensions are the only requirement for full functionality. They MUST be `⚠️` when full functionality needs specific
-  configuration options or other optional packages, or only some forms of the format are supported with all optional
-  packages installed.
-  `Filesystem Access` follows the same rules. For ROM formats, `Write` MUST be `✅`, `✴️`, or `⚠️` exactly when ROMs
-  in at least one other format can be converted to that format. For CHD formats, the `Write` column and the
+  extensions are the only requirement for full functionality. They MUST be `🔒` when decryption or encryption keys
+  supplied by the user in the configuration are the only requirement for full functionality; keys needed only to read
+  an encrypted source format while converting to the format MUST NOT be considered for `Write`. They MUST be `⚠️`
+  when full functionality needs specific configuration options or other optional packages, or only some forms of the
+  format are supported with all optional packages installed.
+  `Filesystem Access` follows the same rules. For ROM formats, `Write` MUST be `✅`, `✴️`, `🔒`, or `⚠️` exactly when
+  ROMs in at least one other format can be converted to that format. For CHD formats, the `Write` column and the
   `Write Support` item MUST describe standalone output. The `Detect` and `Read` columns and their corresponding
   support items MUST assess detection and reading with all required parent CHDs available.
 - Rows in each summary table in `doc/formats/README.md` MUST be sorted alphabetically by the text of the `Format`
@@ -58,8 +61,8 @@ They apply to `doc/formats/`. When it has to be kept in sync with the format imp
 - Details of each supported ROM, patch, container, and DAT format MUST list `- **Detect Support**:`,
   `- **Read Support**:`, and `- **Write Support**:` items, in that order, directly after the heading, instead of a
   `- **Supported**:` item. Details of each supported ROM format MUST also list a `- **Filesystem Access**:` item directly
-  after them. These items MUST use `Yes`, `No`, or `Conditional` as their value, matching `✅`, `❌`, and either `⚠️` or
-  `✴️` in the summary table, and `- **Filesystem Access**:` MUST use `Not Applicable` for `—`. Any item that is
+  after them. These items MUST use `Yes`, `No`, or `Conditional` as their value, matching `✅`, `❌`, and any of `⚠️`,
+  `✴️`, or `🔒` in the summary table, and `- **Filesystem Access**:` MUST use `Not Applicable` for `—`. Any item that is
   `Conditional` MUST be explained in a `- **Conditions**:` item directly after these items, naming the
   configuration options or
   optional packages that are needed, or the unsupported forms of the format, and what is unavailable without them.

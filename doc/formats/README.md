@@ -10,6 +10,7 @@ The tables use these symbols:
 - ✅: supported.
 - ❌: not supported.
 - ✴️: full functionality requires an optional native extension.
+- 🔒: full functionality requires keys supplied by the user in the configuration.
 - ⚠️: conditionally supported. The functionality needs specific configuration options or other optional packages,
   or only some forms of the format are supported.
 - —: not applicable.
@@ -297,11 +298,11 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Nintendo GameCube Game Disc image in ISO format](./rom/nintendo.md#nintendo-gamecube-game-disc-image-in-iso-format) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Nintendo GameCube Game Disc image in RVZ format](./rom/nintendo.md#nintendo-gamecube-game-disc-image-in-rvz-format) | ✅ | ✅ | ✅ | ✅ | ❌ |
 | [Nintendo GameCube Game Disc image in WIA format](./rom/nintendo.md#nintendo-gamecube-game-disc-image-in-wia-format) | ✅ | ✅ | ❌ | ✅ | ✅ |
-| [Nintendo Wii Optical Disk image in CISO format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-ciso-format) | ✅ | ⚠️ | ❌ | ⚠️ | ❌ |
-| [Nintendo Wii Optical Disk image in GCZ format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-gcz-format) | ✅ | ⚠️ | ❌ | ⚠️ | ✅ |
-| [Nintendo Wii Optical Disk image in ISO format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-iso-format) | ✅ | ⚠️ | ✅ | ⚠️ | ❌ |
+| [Nintendo Wii Optical Disk image in CISO format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-ciso-format) | ✅ | 🔒 | ❌ | 🔒 | ❌ |
+| [Nintendo Wii Optical Disk image in GCZ format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-gcz-format) | ✅ | 🔒 | ❌ | 🔒 | ✅ |
+| [Nintendo Wii Optical Disk image in ISO format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-iso-format) | ✅ | 🔒 | ✅ | 🔒 | ❌ |
 | [Nintendo Wii Optical Disk image in NFS format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-nfs-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
-| [Nintendo Wii Optical Disk image in RVZ format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-rvz-format) | ✅ | ✅ | ✅ | ⚠️ | ❌ |
+| [Nintendo Wii Optical Disk image in RVZ format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-rvz-format) | ✅ | ✅ | ✅ | 🔒 | ❌ |
 | [Nintendo Wii Optical Disk image in WBFS format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-wbfs-format) | ⚠️ | ⚠️ | ❌ | ⚠️ | ❌ |
 | [Nintendo Wii Optical Disk image in WIA format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-wia-format) | ✅ | ✅ | ❌ | ⚠️ | ✅ |
 | [Nintendo Wii U disc image in WUD format](./UNSUPPORTED.md#nintendo-wii-u-disc-image-in-wud-format) | ❌ | ❌ | ❌ | — | — |
@@ -382,7 +383,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Sony PlayStation Portable disc image in CHD format](./rom/sony.md#sony-playstation-portable-disc-image-in-chd-format) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Sony PlayStation Portable disc image in CSO format](./rom/sony.md#sony-playstation-portable-disc-image-in-cso-format) | ⚠️ | ⚠️ | ❌ | ✅ | ✅ |
 | [Sony PlayStation Portable disc image in ISO format](./rom/sony.md#sony-playstation-portable-disc-image-in-iso-format) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Sony PlayStation Portable disc image in NPDRM PBP format](./rom/sony.md#sony-playstation-portable-disc-image-in-npdrm-pbp-format) | ⚠️ | ⚠️ | ❌ | ⚠️ | ❌ |
+| [Sony PlayStation Portable disc image in NPDRM PBP format](./rom/sony.md#sony-playstation-portable-disc-image-in-npdrm-pbp-format) | 🔒 | 🔒 | ❌ | 🔒 | ❌ |
 | [Sony PlayStation Portable disc image in PBP format](./rom/sony.md#sony-playstation-portable-disc-image-in-pbp-format) | ✅ | ✅ | ✅ | ✅ | ❌ |
 | [Sony PlayStation Portable disc image in ZSO format](./rom/sony.md#sony-playstation-portable-disc-image-in-zso-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Sony PlayStation standalone raw 2352-byte disc image](./rom/sony.md#sony-playstation-standalone-raw-2352-byte-disc-image) | ✅ | ✅ | ❌ | ✅ | ✅ |
@@ -563,10 +564,10 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Nintendo 3DS standalone NCCH executable content in CXI format](./UNSUPPORTED.md#nintendo-3ds-standalone-ncch-executable-content-in-cxi-format) | ❌ | ❌ | ❌ | — | — |
 | [Nintendo DSi decrypted digital title in NDS format](./rom/nintendo.md#nintendo-dsi-decrypted-digital-title-in-nds-format) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Nintendo DSi decrypted digital title in NDS format with SuperCard header](./rom/nintendo.md#nintendo-dsi-decrypted-digital-title-in-nds-format-with-supercard-header) | ✅ | ✅ | ❌ | ✅ | ❌ |
-| [Nintendo DSi digital distribution archive in TAD format](./rom/nintendo.md#nintendo-dsi-digital-distribution-archive-in-tad-format) | ✅ | ⚠️ | ❌ | ⚠️ | ❌ |
+| [Nintendo DSi digital distribution archive in TAD format](./rom/nintendo.md#nintendo-dsi-digital-distribution-archive-in-tad-format) | ✅ | 🔒 | ❌ | 🔒 | ❌ |
 | [Nintendo GameCube / Wii executable in DOL format](./UNSUPPORTED.md#nintendo-gamecube--wii-executable-in-dol-format) | ❌ | ❌ | ❌ | — | — |
 | [Nintendo GameCube / Wii executable in ELF format](./UNSUPPORTED.md#nintendo-gamecube--wii-executable-in-elf-format) | ❌ | ❌ | ❌ | — | — |
-| [Nintendo Wii digital distribution archive in WAD format](./rom/nintendo.md#nintendo-wii-digital-distribution-archive-in-wad-format) | ✅ | ⚠️ | ❌ | ⚠️ | ✅ |
+| [Nintendo Wii digital distribution archive in WAD format](./rom/nintendo.md#nintendo-wii-digital-distribution-archive-in-wad-format) | ✅ | 🔒 | ❌ | 🔒 | ✅ |
 | [Nintendo Wii U executable in RPX format](./UNSUPPORTED.md#nintendo-wii-u-executable-in-rpx-format) | ❌ | ❌ | ❌ | — | — |
 | [Nintendo Wii U homebrew bundle in WUHB format](./UNSUPPORTED.md#nintendo-wii-u-homebrew-bundle-in-wuhb-format) | ❌ | ❌ | ❌ | — | — |
 | [Nokia N-Gage 2.0 game package](./UNSUPPORTED.md#nokia-n-gage-20-game-package) | ❌ | ❌ | ❌ | — | — |
