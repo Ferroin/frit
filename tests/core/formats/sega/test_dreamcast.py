@@ -291,9 +291,14 @@ def test_single_track_high_density_area(write_gdi: GDWriter, write_gd_cue: GDWri
 def test_cooked_tracks(write_gdi: GDWriter) -> None:
     '''Tracks with 2048-byte sectors boot, but RetroArch only finds the hardware identifier in raw sectors.'''
     tracks = dreamcast_tracks(raw=False)
-    rom = DreamcastGDI(write_gdi(tracks))
+    gdi = write_gdi(tracks)
+    rom = DreamcastGDI(gdi)
 
     assert rom.serial == 'T12345N'
+    # The track files are the secondary paths of the image.
+    assert rom.primary_path == gdi
+    names = (f'disc{number:02}.{"raw" if track.mode == "AUDIO" else "bin"}' for number, track in enumerate(tracks, 1))
+    assert rom.secondary_paths == tuple(map(gdi.with_name, names))
     assert rom.hashes['retroachievements_hash'] == _ra_hash()
     # Tracks 1 and 3 are the largest data tracks, and the earliest of them is used.
     assert rom.hashes['libretro_crc'] == f'{zlib.crc32(tracks[0].data):08X}|crc'

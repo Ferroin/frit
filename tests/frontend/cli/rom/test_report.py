@@ -299,6 +299,57 @@ def test_multi_file_rom(workers: int, nes_data: bytes, tmp_path: Path) -> None:
     ]
 
 
+@pytest.mark.parametrize('workers', (0, 2), indirect=True)
+def test_multi_file_rom_families(workers: int, get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''Each kind of multi-file ROM MUST be listed once, without its other files being listed or counted.'''
+    from tests.disc_descriptors import tracks_from_cue, write_ccd, write_mds, write_toc
+    from tests.dolphin_images import build_minimal_wii_disc, nfs_block, nfs_header, write_split_wbfs
+
+    roms = tmp_path / 'roms'
+    iso = get_test_data('iso9660-plain.iso').read_bytes()
+    sync = b'\x00' + b'\xff' * 10 + b'\x00'
+    cue = roms / 'cue' / 'disc.cue'
+    cue.parent.mkdir(parents=True)
+    (cue.parent / 'data.bin').write_bytes(b''.join(sync + b'\x00\x02\x00\x01' + iso[i:i + 2048] + bytes(288) for i in range(0, len(iso), 2048)))
+    (cue.parent / 'audio.bin').write_bytes(bytes(2352 * 4))
+    cue.write_text(
+        'FILE "data.bin" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n'
+        'FILE "audio.bin" BINARY\n  TRACK 02 AUDIO\n    INDEX 01 00:00:00\n',
+    )
+    tracks = tracks_from_cue(cue)
+
+    for directory, write in (('ccd', write_ccd), ('mds', write_mds), ('toc', write_toc)):
+        (roms / directory).mkdir()
+        write(roms / directory, tracks)
+
+    sectors = (roms / 'ccd' / 'disc.img').stat().st_size // 2352
+    write_ccd(roms / 'ccd', tracks, sub=bytes(sectors * 96))
+    (roms / 'wbfs').mkdir()
+    write_split_wbfs(roms / 'wbfs')
+    # An NFS image whose key file is found in a directory scanned before the directory holding the image.
+    key = bytes(range(0x40, 0x50))
+    disc = build_minimal_wii_disc()
+    blocks = [index for index in range(len(disc) // 0x8000) if any(disc[index * 0x8000:(index + 1) * 0x8000])]
+    nfs = roms / 'nfs' / 'content' / 'hif_000000.nfs'
+    nfs.parent.mkdir(parents=True)
+    nfs.write_bytes(nfs_header([(index, 1) for index in blocks]) + b''.join(
+        nfs_block(key, index, disc[index * 0x8000:(index + 1) * 0x8000]) for index in blocks
+    ))
+    (roms / 'nfs' / 'code').mkdir()
+    (roms / 'nfs' / 'code' / 'htk.bin').write_bytes(key)
+    output = tmp_path / 'report.csv'
+
+    assert _summary(_invoke(str(roms), str(output))) == (6, 0, 0)
+    assert [row['path'] for row in _read_csv(output)] == [
+        os.path.join('ccd', 'disc.ccd'),
+        os.path.join('cue', 'disc.cue'),
+        os.path.join('mds', 'disc.mds'),
+        os.path.join('nfs', 'content', 'hif_000000.nfs'),
+        os.path.join('toc', 'disc.toc'),
+        os.path.join('wbfs', 'game.wbfs'),
+    ]
+
+
 @pytest.mark.parametrize('worker_count', (0, 1))
 def test_rom_report_expansion_limit(worker_count: int, config_home: Path, nes_data: bytes, tmp_path: Path) -> None:
     '''ROM reports MUST use the configured limit in both the CLI process and spawned workers.'''

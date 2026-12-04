@@ -216,6 +216,8 @@ def test_split_cci(tmp_path: Path) -> None:
     assert sorted(rom) == ['data', 'file01', 'fs0', 'raw', 'track01']
     assert rom['file01'].name == 'Game.2.cci'
     assert rom['file01'].read() == second.read_bytes()
+    assert rom.primary_path == first
+    assert rom.secondary_paths == (second,)
     assert rom['data'].read() == data
     assert rom.hashes['libretro_crc'] == f'{zlib.crc32(first.read_bytes()):08X}|crc'
 
