@@ -801,7 +801,7 @@ def test_write_stream_requires_size() -> None:
 @pytest.mark.parametrize('threads', (1, 4))
 def test_write_short_source(threads: int) -> None:
     '''A source stream that ends early MUST raise OSError.'''
-    with pytest.raises(OSError, match='unexpected end'):
+    with pytest.raises(OSError, match='Unexpected end of source stream'):
         write_chd(BytesIO(bytes(4096)), BytesIO(), hunk_bytes=4096, unit_bytes=512, logical_bytes=8192, codecs=('zlib',), threads=threads)
 
 

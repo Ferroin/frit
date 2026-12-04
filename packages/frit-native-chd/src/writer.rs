@@ -102,7 +102,7 @@ fn read_exact(source: &Py<PyAny>, buffer: &mut [u8]) -> PyResult<()> {
             let data = source.call_method1(py, "read", (buffer.len() - filled,))?;
             let data = data.cast_bound::<PyBytes>(py)?.as_bytes();
             if data.is_empty() {
-                return Err(PyOSError::new_err("unexpected end of CHD source stream"));
+                return Err(PyOSError::new_err("Unexpected end of source stream"));
             }
             buffer
                 .get_mut(filled..filled + data.len())
