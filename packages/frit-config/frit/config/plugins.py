@@ -7,10 +7,20 @@ import logging
 
 from typing import TYPE_CHECKING
 lazy from importlib import import_module
+lazy from os import PathLike
+lazy from pathlib import Path
 
 from frit.core.types.cache import KeyedLock
 lazy from frit.core.dat.plugin import DatabasePlugin
-lazy from frit.core.plugin import PLUGIN_MANAGER, PluginException, PluginManager, PluginReloadError, PluginState, discover_plugin_modules
+lazy from frit.core.plugin import (
+    PLUGIN_MANAGER,
+    PluginException,
+    PluginManager,
+    PluginReloadError,
+    PluginState,
+    discover_plugin_modules,
+    path_options,
+)
 
 lazy from .loader import ConfigError
 
@@ -56,11 +66,50 @@ def _database_plugins(modname: str) -> tuple[str, ...]:
         return ()
 
 
+def _resolve_path(value: Any, base_dir: Path, /) -> Any:
+    '''Resolve a relative path, or each relative path in a list or tuple, against `base_dir`, keeping its type.
+
+    Paths that are absolute once `~` is expanded are returned unchanged, leaving `~` for the plugin to expand, and so are
+    values of other types, for the plugin to reject.
+    '''
+    if isinstance(value, (list, tuple)):
+        return type(value)(_resolve_path(each, base_dir) for each in value)
+
+    if not isinstance(value, (str, PathLike)):
+        return value
+
+    path = Path(value).expanduser()
+
+    if path.is_absolute():
+        return value
+
+    return str(base_dir / path) if isinstance(value, str) else base_dir / path
+
+
+def _resolve_path_options(modname: str, plugin_config: dict[str, Mapping[str, Any]], base_dir: Path, /) -> None:
+    '''Resolve the options marked with `PATH_OPTION` in the plugin configuration of a module against `base_dir`, in place.
+
+    Nothing is resolved if the module cannot be imported; loading it reports the error.
+    '''
+    try:
+        plugins = import_module(modname).FRIT_PLUGINS
+    except Exception:
+        return
+
+    for pid, values in plugin_config.items():
+        meta = getattr(plugins.get(pid), 'META', None)
+        schema = getattr(meta, 'config', None)
+
+        if schema is not None and (names := path_options(schema) & values.keys()):
+            plugin_config[pid] = {**values, **{name: _resolve_path(values[name], base_dir) for name in names}}
+
+
 def _module_args(config: Config, modname: str) -> _ModuleArgs | None:
     '''Return the plugin configuration and excluded plugin IDs for a module, or None if the module is disabled.
 
     Database plugins of the module that are not excluded get the `state-dir` option of the configuration as their `state_dir`,
-    and its `cache.dat.mem-entries` option as their `mem_entries`, unless their settings give them.
+    and its `cache.dat.mem-entries` option as their `mem_entries`, unless their settings give them. Relative paths given for
+    plugin options marked with `PATH_OPTION` are resolved against the directory of the configuration file.
     '''
     settings = config.plugins.get(modname, True)
 
@@ -72,6 +121,9 @@ def _module_args(config: Config, modname: str) -> _ModuleArgs | None:
         pid: value for pid, value in plugins.items() if not isinstance(value, bool) and value is not None
     }
     exclude = tuple(pid for pid, value in plugins.items() if value is False or value is None)
+
+    if plugin_config and config.base_dir is not None:
+        _resolve_path_options(modname, plugin_config, config.base_dir)
 
     for pid in _database_plugins(modname):
         if pid not in exclude:

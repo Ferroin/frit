@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any, Final, Self
 lazy import sys
 lazy import threading
 
+lazy from pathlib import Path
 lazy from types import ModuleType
 
 import pytest
@@ -19,13 +20,12 @@ from frit.core.plugin import FritPlugin, PluginRef
 lazy import frit.config.plugins as plugins_module
 
 lazy from frit.config import ConfigError
-lazy from frit.config.model import Config
+lazy from frit.config.model import BASE_DIR_KEY, Config
 lazy from frit.config.plugins import load_plugin_modules, reload_plugin_modules
 lazy from frit.core.plugin import PLUGIN_API_VERSION, PluginException, PluginKind, PluginManager, PluginState
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
-    from pathlib import Path
 
     from frit.core.dat.plugin import FetchOptions, FetchProgress
 
@@ -129,6 +129,39 @@ def test_database_state_dir(monkeypatch: pytest.MonkeyPatch, manager: PluginMana
         (_FIRST, 'other'): DatabasePluginConfig(state_dir=tmp_path / 'other', source_url='https://example.invalid/', mem_entries=2),
         (_FIRST, 'plain'): None,
     }
+
+
+def test_relative_plugin_paths(monkeypatch: pytest.MonkeyPatch, manager: PluginManager, tmp_path: Path) -> None:
+    '''Relative paths in plugin options marked with PATH_OPTION MUST resolve against the directory of the configuration file.
+
+    Absolute paths, paths starting with `~`, and options that are not marked MUST be passed on unchanged.
+    '''
+    _install(monkeypatch, _FIRST, {'db': _Database, 'other': _Database})
+    config = Config.model_validate({'version': 0, 'state-dir': str(tmp_path), 'plugins': {_FIRST: {
+        'db': {'state_dir': 'state', 'discover_paths': ['dats', str(tmp_path / 'abs')], 'source_url': 'relative/url'},
+        'other': {'discover_paths': ['~/dats']},
+    }}}, context={BASE_DIR_KEY: tmp_path / 'conf'})
+
+    load_plugin_modules(config, manager)
+
+    loaded = _loaded(manager)
+    assert loaded[(_FIRST, 'db')] == DatabasePluginConfig(
+        state_dir=tmp_path / 'conf' / 'state', discover_paths=(tmp_path / 'conf' / 'dats', tmp_path / 'abs'),
+        source_url='relative/url', mem_entries=config.cache.dat.mem_entries,
+    )
+    other = loaded[(_FIRST, 'other')]
+    assert isinstance(other, DatabasePluginConfig)
+    assert other.discover_paths == (Path('~/dats'),)
+
+
+def test_relative_plugin_paths_without_file(monkeypatch: pytest.MonkeyPatch, manager: PluginManager, tmp_path: Path) -> None:
+    '''Plugin options MUST be passed on unchanged when the configuration was not loaded from a file.'''
+    _install(monkeypatch, _FIRST, {'db': _Database})
+    config = Config.model_validate({'version': 0, 'state-dir': str(tmp_path), 'plugins': {_FIRST: {'db': {'state_dir': 'state'}}}})
+
+    load_plugin_modules(config, manager)
+
+    assert _loaded(manager)[(_FIRST, 'db')] == DatabasePluginConfig(state_dir=Path('state'), mem_entries=config.cache.dat.mem_entries)
 
 
 def test_database_state_dir_import_failure(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:

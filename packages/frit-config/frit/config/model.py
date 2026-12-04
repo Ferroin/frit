@@ -17,7 +17,7 @@ lazy import os
 lazy from decimal import Decimal
 lazy from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictFloat, StrictInt, ValidationInfo, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, StrictBool, StrictFloat, StrictInt, ValidationInfo, field_validator, model_validator
 lazy import platformdirs
 
 from frit.core.file import DEFAULT_CHANGE_CHECK_INTERVAL
@@ -549,6 +549,25 @@ class Config(_Model):
         'Plugin modules to load and the settings of their plugins, keyed by module name. Installed plugin modules are '
         'loaded unless they are set to `false` here.'
     ))
+    _base_dir: Path | None = PrivateAttr(default=None)
+
+    @model_validator(mode='after')
+    def _record_base_dir(self: Self, info: ValidationInfo) -> Self:
+        base_dir = info.context.get(BASE_DIR_KEY) if isinstance(info.context, dict) else None
+        self._base_dir = None if base_dir is None else Path(base_dir)
+        return self
+
+    def __eq__(self: Self, other: object) -> bool:
+        # Configurations with the same options are equal wherever they were loaded from.
+        if not isinstance(other, BaseModel):
+            return NotImplemented
+
+        return type(self) is type(other) and self.__dict__ == other.__dict__
+
+    @property
+    def base_dir(self: Self) -> Path | None:
+        '''Directory of the configuration file, which relative paths in plugin options resolve against, or None.'''
+        return self._base_dir
 
     @model_validator(mode='before')
     @classmethod

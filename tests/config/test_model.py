@@ -628,3 +628,13 @@ def test_mcp_port_accepts_boundaries(port: int) -> None:
 def test_verify_container_hashes_requires_boolean(value: object) -> None:
     with pytest.raises(ValueError):
         Config.model_validate({'version': 0, 'verify-container-hashes': value})
+
+
+def test_base_dir(tmp_path: Path) -> None:
+    '''The directory relative paths resolve against MUST be recorded, without affecting equality.'''
+    loaded = Config.model_validate({'version': 0}, context={BASE_DIR_KEY: tmp_path})
+    assert loaded.base_dir == tmp_path
+    assert loaded.model_copy().base_dir == tmp_path
+    assert Config(version=0).base_dir is None
+    assert loaded == Config(version=0)
+    assert hash(loaded) == hash(Config(version=0))

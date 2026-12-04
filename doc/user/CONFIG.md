@@ -13,7 +13,8 @@ The file format is selected by the extension: `.yaml` or `.yml` for YAML, `.toml
 examples in this document use YAML; the other formats use the same structure. Unknown keys and invalid values are
 rejected, and the frontend exits with a configuration error.
 
-Relative paths in a configuration file resolve against the directory containing that file.
+Relative paths in a configuration file resolve against the directory containing that file, including those in plugin
+options that hold paths.
 
 Command-line options override configuration values. `frit config dump yaml`, `toml`, or `json` prints the effective
 configuration, including applicable global overrides from the command line.
@@ -418,8 +419,8 @@ there are none by default. It also accepts these options:
 
 Live lookups and fetches log an INFO message each time the API responds with HTTP 429 (Too Many Requests).
 
-Paths in the options of database plugins are not resolved against the directory of the configuration file, so they
-should be absolute. See the [CLI database documentation](cli/README.md#databases) for how the databases are used.
+Relative paths in the `state_dir` and `discover_paths` options of database plugins resolve against the directory of the
+configuration file. See the [CLI database documentation](cli/README.md#databases) for how the databases are used.
 
 For example, this sets the API key and fetches the libretro database from a mirror:
 
@@ -434,7 +435,8 @@ plugins:
 
 #### Neo Geo layout catalog
 
-The `snk_neosd` plugin accepts `layout_dat`, a path to a local DAT. The default is `null`, which uses the bundled
+The `snk_neosd` plugin accepts `layout_dat`, a path to a local DAT, which may be relative to the directory of the
+configuration file. The default is `null`, which uses the bundled
 MAME chip layouts. The configured DAT replaces the recognized set list in both directions.
 
 ```yaml
