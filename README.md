@@ -1,24 +1,36 @@
 # FRIT: Ferroin’s ROM Indexing Tool
 
-FRIT is a cross-platform Python module and command-line tool for working with ROM collections and emulation tooling. It
-was originally intended to supplement a ‘regular’ ROM manager like [igir](https://igir.io/) or
-[ROMVault](https://www.romvault.com/), covering an assortment of functionality not commonly found in ROM managers, but
-has since grown beyond that original purpose and has some overlap with functionality commonly found in ROM managers.
+FRIT is a cross-platform Python module, command-line tool, and MCP server for working with ROM collections and emulation tooling. It is not
+currently a ROM manager (though that functionality is planned for a future release). It was originally intended to supplement a ‘regular’
+ROM manager like [igir](https://igir.io/) or [ROMVault](https://www.romvault.com/), covering an assortment of functionality not commonly
+found in ROM managers, but has since grown well beyond that original purpose.
 
-FRIT’s ‘core’ feature is that it can determine what type of ROM a file is without needing a collection of DAT files or a
-database to tell it. It does this by actually parsing the structure of the ROM files, falling back to heuristic analysis
-of the file when internal structures aren’t available. This works pretty reliably for a majority of supported file
-formats, and the required parsing allows for some interesting functionality such as identifying what the ROM itself
-thinks it is, and even directly accessing filesystems within ROMs.
+Unlike most ROM managers and ROM conversion tools, FRIT does detailed structural and heuristic analysis of the ROM files it works with,
+which has a couple of interesting benefits:
+
+- The type/platform of a ROM can be identified, usually with a very high degree of confidence, without needing DAT files or a database to
+  match against.
+- Invalid ROMs that would be rejected by emulators or real hardware can be properly recognized as being invalid.
+- Information embedded in the ROM itself can be queried. Depending on the type of ROM this could be nothing at all, or it could be a massive
+  amount of metadata.
+- Because filesystem structures often need to be inspected to positively identify many ROM formats that embed them, FRIT is generally able
+  to process embedded filesystems in full, and thus can list and extract files from them.
+
+The structural analysis is extremely reliable in most cases, with near zero false negatives or false positives. Heuristic matching is somewhat
+less reliable, but still pretty good with near zero false negatives and fairly few false positives, with false positives mostly limited to
+similar systems).
 
 ## Features
 
+- Identification of ROM formats based on structural and heuristic matching.
 - Parsing of information from filenames based on No-Intro, Redump, and TOSEC naming conventions.
 - Parsing of internal ROM headers and external copier/emulator headers, including extraction of most of the embedded
   data.
-- Calculation of [RetroAchievements](https://retroachievements.org) file hashes.
-- Calculation of [libretro](https://www.libretro.com/) database IDs (the value of the `crc32` key in libretro
-  playlists).
+- Calculation of [RetroAchievements](https://retroachievements.org) file hashes, and lookups of ROMs on RetroAchievements based on their
+  RetroAchievements hash.
+- Calculation of [libretro](https://www.libretro.com/) database IDs (the value of the `crc32` key in libretro playlists), and lookups of ROMs
+  in the official libretro databases.
+- Support for parsing of a number of common DAT and database formats, and matching of ROMs against those DATs and databases.
 - Mostly transparent handling of archive files and compressed ROMs, with libretro-style path handling (such as
   `archive.zip#rom.bin` to indicate `rom.bin` within `archive.zip`).
 - Support for creation, conversion, and extraction of a variety of archive and compression formats in ways that
