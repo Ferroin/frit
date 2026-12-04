@@ -230,6 +230,52 @@ def test_run_scan_tied(threads: int, interactive: bool, batch_size: int, tmp_pat
         assert all('one of them has to be chosen interactively' in message for message in messages)
 
 
+@pytest.mark.parametrize(('threads', 'batch_size'), ((0, 1), (0, 3), (2, 1), (2, 3)))
+def test_run_scan_claims(threads: int, batch_size: int, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Paths claimed by the ROMs found MUST NOT be reported or counted, whether they are scanned before or after the ROM.'''
+    from concurrent.futures import ThreadPoolExecutor
+
+    # The last path is claimed, so that no request is left to scan once it is skipped.
+    names = ('a.bad', 'a.wbf1', 'a.wbfs', 'other', 'single', 'a.wbf2')
+    claims = tuple(tmp_path / name for name in ('a.bad', 'a.wbf1', 'a.wbf2'))
+    scanned: list[str] = []
+
+    def scan(path: Path, *, chosen: str | None = None) -> report_module.ScanResult[str]:
+        if path == tmp_path:
+            return report_module.ScanResult(children=tuple(tmp_path / name for name in names))
+
+        scanned.append(path.name)
+
+        match path.name:
+            case 'a.bad':
+                return report_module.ScanResult(error='Failed to process a.bad')
+            case 'a.wbfs':
+                return report_module.ScanResult(items=(path.name,), claims=claims)
+            case 'other':
+                return report_module.ScanResult(ignored=True)
+            case _:
+                return report_module.ScanResult(items=(path.name,))
+
+    def scan_batch(requests: tuple[report_module.ScanRequest, ...]) -> tuple[report_module.ScanResult[str], ...]:
+        assert 0 < len(requests) <= batch_size
+        return tuple(scan(path, chosen=chosen) for path, chosen in requests)
+
+    monkeypatch.setattr(report_module, 'log_message', lambda log, level, msg: None)
+
+    # With one task pending at a time, each result is recorded before the next paths are taken, as without an executor.
+    with ThreadPoolExecutor(threads) if threads else nullcontext() as executor:
+        report = report_module.run_scan(tmp_path, None, executor, scan_batch=scan_batch, batch_size=batch_size, max_pending=1)
+
+    assert sorted(report.items) == ['a.wbfs', 'single']
+    assert report.ignored == 1
+    assert report.errors == 0
+    assert report.claimed(tmp_path / 'a.wbf2')
+    assert not report.claimed(tmp_path / 'a.wbfs')
+
+    # The paths after the ROM claiming them are not scanned at all.
+    assert scanned == ['a.bad', 'a.wbf1', 'a.wbfs', 'other', 'single']
+
+
 def test_run_scan_bounds_pending(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''A wide directory MUST keep the future window bounded and still scan every child.'''
     from concurrent.futures import ThreadPoolExecutor

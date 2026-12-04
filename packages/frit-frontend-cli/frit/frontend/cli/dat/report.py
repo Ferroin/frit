@@ -170,15 +170,16 @@ def _scan_batch(
         if not scanned_path.items:
             results.append(ScanResult(
                 ignored=scanned_path.ignored, error=scanned_path.error, tied=scanned_path.tied,
-                children=scanned_path.children, directory=scanned_path.directory,
+                children=scanned_path.children, directory=scanned_path.directory, claims=scanned_path.claims,
             ))
             continue
 
         result = next(matches)
+        claims = scanned_path.claims
         if isinstance(result, Exception):
-            results.append(ScanResult(error=f'Failed to process {path}: {result}'))
+            results.append(ScanResult(error=f'Failed to process {path}: {result}', claims=claims))
         elif not result:
-            results.append(ScanResult(ignored=True))
+            results.append(ScanResult(ignored=True, claims=claims))
         else:
             try:
                 relative = str(path.relative_to(options.root))
@@ -187,9 +188,9 @@ def _scan_batch(
                     for m in result if m.kind == result[0].kind
                 )
             except (FRITException, OSError, ValueError) as exc:
-                results.append(ScanResult(error=f'Failed to process {path}: {exc}'))
+                results.append(ScanResult(error=f'Failed to process {path}: {exc}', claims=claims))
             else:
-                results.append(ScanResult(items=items))
+                results.append(ScanResult(items=items, claims=claims))
     return tuple(results)
 
 
@@ -276,7 +277,9 @@ def report(
        A directory, or an archive that matches a ROM format whose ROMs may
        consist of more than one file, that matches a ROM format itself is
        matched as one ROM, and its contents are not scanned. The members
-       of other archives are each matched on their own.
+       of other archives are each matched on their own. The other files
+       of a ROM made up of several files, such as the tracks named by a
+       CUE sheet, are not matched or counted on their own.
 
        When several formats match a ROM better than NO_MATCH and equally
        well at the same priority, the command asks which of them to load

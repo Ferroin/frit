@@ -48,6 +48,9 @@ def test_archive_parts(tmp_path: Path) -> None:
     rom = ArcadeROM(path)
     assert rom.info['platform'] == 'SNK Neo Geo'
     assert rom.info['file_count'] == 4
+    # The files of a whole set are held by the archive at its path, so it has no secondary paths.
+    assert rom.primary_path == path
+    assert rom.secondary_paths == ()
     assert rom['wrapper/201-c1.c1'].read() == b'201-c1.c1'
     assert rom['empty'].size == 0
     assert rom.hashes['sha256'] is None

@@ -280,6 +280,25 @@ def test_archives(workers: int, nes_data: bytes, tmp_path: Path) -> None:
     ]
 
 
+@pytest.mark.parametrize('workers', (0, 2), indirect=True)
+def test_multi_file_rom(workers: int, nes_data: bytes, tmp_path: Path) -> None:
+    '''The other files of a multi-file ROM MUST NOT be listed or counted, even when they are scanned before the ROM.'''
+    from tests.dolphin_images import write_split_wbfs
+
+    roms = tmp_path / 'roms'
+    roms.mkdir()
+    # The later files of the image sort before its .wbfs file, so they are scanned first.
+    write_split_wbfs(roms)
+    (roms / 'other.nes').write_bytes(nes_data)
+    output = tmp_path / 'report.csv'
+
+    assert _summary(_invoke(str(roms), str(output))) == (2, 0, 0)
+    assert [(row['path'], row['formats']) for row in _read_csv(output)] == [
+        ('game.wbfs', 'nintendo-wii-wbfs'),
+        ('other.nes', NES_FORMATS),
+    ]
+
+
 @pytest.mark.parametrize('worker_count', (0, 1))
 def test_rom_report_expansion_limit(worker_count: int, config_home: Path, nes_data: bytes, tmp_path: Path) -> None:
     '''ROM reports MUST use the configured limit in both the CLI process and spawned workers.'''

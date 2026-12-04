@@ -119,7 +119,9 @@ def report(
        archive that matches a format whose ROMs may consist of more than
        one file, that matches as a ROM itself is listed as one ROM, and
        its contents are not scanned. The members of other archives are
-       each checked on their own.
+       each checked on their own. The other files of a ROM made up of
+       several files, such as the tracks named by a CUE sheet, are not
+       listed or counted on their own.
 
        When several formats match a ROM better than NO_MATCH and equally
        well at the same priority, the command asks which of them to load

@@ -203,6 +203,21 @@ def test_rom_report_scans_archive_members(workflows: dict[str, Callable[..., dic
     assert row['path'] == 'games.zip/test.nes'
 
 
+def test_rom_report_multi_file_rom(workflows: dict[str, Callable[..., dict[str, Any]]], tmp_path: Path) -> None:
+    '''The other files of a multi-file ROM must not be reported or counted, even when they are scanned before the ROM.'''
+    from tests.dolphin_images import write_split_wbfs
+
+    roms = tmp_path / 'roms'
+    roms.mkdir()
+    write_split_wbfs(roms)
+    (roms / 'test.nes').write_bytes(b'NES\x1a' + bytes((1, 1)) + bytes(10 + 24 * 1024))
+    (roms / 'readme.txt').write_text('readme', encoding='utf-8')
+    result = workflows['rom_report'](str(roms), hashes=[], min_match='FULL_MATCH')['result']
+    assert result['errors'] == []
+    assert result['ignored'] == 1
+    assert sorted(row['path'] for row in json.loads(result['report'])['rows']) == ['game.wbfs', 'test.nes']
+
+
 def test_dat_cache_tools(workflows: dict[str, Callable[..., dict[str, Any]]], tmp_path: Path) -> None:
     '''Cache a local DAT, inspect the cache, and remove the stale entry after the source is deleted.'''
     dat = tmp_path / 'test.dat'

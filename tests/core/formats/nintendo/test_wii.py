@@ -646,6 +646,8 @@ def test_wii_wbfs_split(tmp_path: Path, wii_manager: PluginManager) -> None:
     assert 'file03' not in rom
     assert [view.name for view in rom.match_views if view.role is ROMViewRole.STORED] == ['game.wbfs', 'game.wbf1', 'game.wbf2']
     assert rom._storage_hash_paths == tuple(paths)
+    assert rom.primary_path == paths[0]
+    assert rom.secondary_paths == (paths[1], paths[2])
     serial = retroarch_serial(paths[0].read_bytes(), paths[0].name)
     assert serial == 'RSTE01'
     check_libretro_id(rom, f'{serial}|serial')
@@ -697,6 +699,9 @@ def test_wii_wbfs_split_opened_from_later_file(tmp_path: Path, wii_manager: Plug
     assert rom['file01'].name == 'game.wbfs'
     assert rom['file02'].name == 'game.wbf2'
     assert set(rom._storage_hash_paths) == set(paths)
+    # The ROM is the one read from the .wbfs file, so the file it was loaded from is one of its secondary paths.
+    assert rom.primary_path == paths[0]
+    assert rom.secondary_paths == (paths[1], paths[2])
 
     paths[0].unlink()
     assert WiiWBFS.file_match(paths[1]) is FormatMatch.BAD_STRUCTURE
@@ -730,6 +735,7 @@ def test_wii_wbfs_split_missing_files(tmp_path: Path, wii_manager: PluginManager
 
     # The later file is not used, as the files are found in order until one is missing.
     assert 'file01' not in rom
+    assert rom.secondary_paths == ()
     assert rom.game_id == 'RSTE01'
     assert rom.region is WiiRegion.NTSC_U
     _check_boot_file(rom)
@@ -777,6 +783,8 @@ def test_wii_wbfs_other_name(tmp_path: Path) -> None:
     rom = WiiWBFS(path)
     assert rom['data'].read(len(iso_bytes)) == iso_bytes
     assert 'file01' not in rom
+    assert rom.primary_path == path
+    assert rom.secondary_paths == ()
 
 
 def test_wii_disc_base_load_files(tmp_path: Path) -> None:
@@ -789,6 +797,11 @@ def test_wii_disc_base_load_files(tmp_path: Path) -> None:
         data, files = WiiISO._load_files(opened, report=True)
         assert files == ()
         assert data.read(6) == b'RSTE01'
+
+    # ROMs in formats that are not multi-file have no secondary paths.
+    rom = WiiISO(path)
+    assert rom.primary_path == path
+    assert rom.secondary_paths == ()
 
 
 def test_wii_wia(tmp_path: Path) -> None:

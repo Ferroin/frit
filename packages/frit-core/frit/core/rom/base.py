@@ -790,6 +790,31 @@ class ROM(
         return self.__path
 
     @property
+    def primary_path(self: Self) -> Path:
+        '''The path of the file that the ROM is read from first, which is normally the path used to load it.
+
+           Formats whose ROMs can be loaded from a file other than their
+           first, such as a later file of a split image, return the path of
+           the first file here, so that the ROMs loaded from each of the
+           files can be recognized as the same ROM.'''
+        return self.path
+
+    @property
+    def secondary_paths(self: Self) -> tuple[Path, ...]:
+        '''The paths of the files that make up a ROM in a multi-file format, other than primary_path.
+
+           These are the source paths of the files of the ROM, as for the
+           storage checksums of the ROM, in order and without duplicates.
+           They are empty for ROMs in formats that are not multi-file, and
+           for ROMs in whole-set formats, whose files are all held by the
+           directory or archive at their path.'''
+        if not self.META.multi_file or self.whole_set:
+            return ()
+
+        primary = self.primary_path
+        return tuple(dict.fromkeys(path for path in self._storage_hash_paths if path != primary))
+
+    @property
     def skip_container_formats(self: Self) -> frozenset[str]:
         '''The IDs and aliases of the container formats excluded when loading the ROM.
 

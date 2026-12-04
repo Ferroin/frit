@@ -44,7 +44,9 @@ frit rom report --report-format json --min-match FULL_MATCH /path/to/roms report
 report listing every file whose best matching ROM format matches at least as well as `--min-match`. A directory that
 matches as a ROM itself is listed as a single ROM, and its contents are not scanned. An archive is only listed as a
 single ROM when it matches a format whose ROMs may consist of more than one file, such as a CUE sheet with its tracks or
-an arcade set; otherwise every member of the archive is checked on its own. `--min-match` takes a
+an arcade set; otherwise every member of the archive is checked on its own. The other files of a ROM made up of
+several files, such as the tracks named by a CUE sheet or the `.wbf1` and later files of a split WBFS image, are not
+listed or counted on their own, whether or not they are scanned before the ROM is found. `--min-match` takes a
 detection level name other than `UNDETECTABLE`, ignoring case, and defaults to `POSSIBLE_MATCH`. Directories and
 archives are only listed as ROMs when they match at least as well as `POSSIBLE_MATCH`, so that lower levels still list
 the files inside them. Special files such as named pipes are skipped, and a directory reached again through a symbolic
@@ -101,7 +103,8 @@ frit dat report --db libretro /path/to/roms
 DAT found by recursively scanning the directory `DATPATH`, and writes a collated report of the DAT entries they match.
 `DIRECTORY` is scanned as `rom report` scans it: files and the members of archives are matched when their best matching
 ROM format matches at least as well as `POSSIBLE_MATCH`, and a directory, or an archive holding a multi-file ROM, that
-matches a ROM format itself is matched as a single ROM without scanning its contents. With `--db DB_IDS`, a
+matches a ROM format itself is matched as a single ROM without scanning its contents, and the other files of a ROM made
+up of several files are not matched on their own. With `--db DB_IDS`, a
 comma-separated list of database IDs such as `--db libretro,retroachievements` that can be given more than once, the ROMs
 are matched against [databases](#databases) that FRIT manages instead, and `DATPATH` is omitted;
 `dat match --db DB_IDS ROMFILE` does the same for a single ROM. A database is parsed first if its files changed.

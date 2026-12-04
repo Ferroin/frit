@@ -757,6 +757,12 @@ class WiiWBFS(
        data that is missing is unavailable: reading it raises an error.'''
     __slots__ = ()
 
+    @property
+    def primary_path(self: Self) -> Path:
+        '''The path of the `.wbfs` file of the image, which differs from the path used to load it when that is a later file.'''
+        name = self.path.name
+        return self.path if _wbfs_file_index(name) in {0, None} else self.path.with_name(_wbfs_file_name(name, 0))
+
     @classmethod
     def _primary_member(cls: type[WiiWBFS], archive: Archive) -> str | None:
         '''Return the only `.wbfs` file in an archive, or None if there is not exactly one.'''

@@ -6,6 +6,7 @@
 import logging
 
 from contextlib import AbstractContextManager, contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
@@ -53,6 +54,9 @@ REPORT_FORMAT_OPTION: Final = click.option(
 
 type Row = tuple[str | int | bool | None, ...]
 type ScanRequest = tuple[Path, str | None]
+
+#: The secondary paths of the ROMs loaded by load_rom() during the current call of scan_path(), or None outside it.
+_CLAIMS: Final[ContextVar[list[Path] | None]] = ContextVar('_CLAIMS', default=None)
 
 
 class Describe[T](Protocol):
@@ -111,13 +115,19 @@ class ScanResult[T]:
        identifies it by its device and inode numbers if it is a
        directory on the filesystem. `tied` holds the IDs of the formats
        that the path is a ROM in, as given by FormatChoiceRequired, when
-       one of them has to be chosen before it can be loaded.'''
+       one of them has to be chosen before it can be loaded.
+
+       `claims` holds the secondary paths of the ROMs that were loaded
+       from their primary paths while scanning the path, as given by
+       frit.core.rom.base.ROM.secondary_paths. They are files of those
+       ROMs, so they are not ROMs of their own and are not reported.'''
     items: tuple[T, ...] = ()
     ignored: bool = False
     error: str | None = None
     tied: tuple[str, ...] = ()
     children: tuple[Path, ...] = ()
     directory: tuple[int, int] | None = None
+    claims: tuple[Path, ...] = ()
 
 
 def best_formats(results: Sequence[tuple[type[ROM], FormatMatch]]) -> tuple[FormatMatch | None, tuple[type[ROM], ...]]:
@@ -152,7 +162,9 @@ def load_rom(path: Path, formats: tuple[type[ROM], ...], options: ScanOptions, *
        other priorities, and the other formats it tied with are not tried.
 
        If the ROM cannot be loaded as any of the formats, the error from
-       the first format is raised.'''
+       the first format is raised. When called while scan_path() scans a
+       path, the secondary paths of a ROM loaded from its primary path are
+       recorded in ScanResult.claims.'''
     error: FRITException | None = None
     top = FORMAT_REGISTRY.priority(formats[0]) if formats else None
     tied = tuple(f for f in formats if FORMAT_REGISTRY.priority(f) == top)
@@ -167,7 +179,7 @@ def load_rom(path: Path, formats: tuple[type[ROM], ...], options: ScanOptions, *
 
     for fmt in formats:
         try:
-            return fmt(
+            rom = fmt(
                 path,
                 autopatch=options.autopatch,
                 skip_patch_formats=options.skip_patch_formats,
@@ -176,6 +188,13 @@ def load_rom(path: Path, formats: tuple[type[ROM], ...], options: ScanOptions, *
             )
         except FRITException as exc:
             error = exc if error is None else error
+        else:
+            claims = _CLAIMS.get()
+
+            if claims is not None and rom.primary_path == rom.path:
+                claims.extend(rom.secondary_paths)
+
+            return rom
 
     raise error if error is not None else FRITException(f'No format to load {path} as')
 
@@ -204,7 +223,12 @@ def scan_path[T](
        matches are not worth asking about.
 
        Only directories and regular files are listed as children of a
-       directory, so that special files are never opened.'''
+       directory, so that special files are never opened. The secondary
+       paths of the ROMs loaded with load_rom() while describing the path
+       are returned in ScanResult.claims.'''
+    claims: list[Path] = []
+    token = _CLAIMS.set(claims)
+
     try:
         node = get_node(path, skip_container_formats=options.skip_container_formats)
         skip_formats = options.skip_formats
@@ -233,7 +257,7 @@ def scan_path[T](
 
                 items = describe(path, level, formats, chosen=exc.formats[0])
 
-            return ScanResult(items=items) if items else ScanResult(ignored=True)
+            return ScanResult(items=items, claims=tuple(claims)) if items else ScanResult(ignored=True, claims=tuple(claims))
 
         if not isinstance(node, DirectoryBase):
             return ScanResult(ignored=True)
@@ -246,37 +270,64 @@ def scan_path[T](
         return ScanResult(children=tuple(sorted(child.path for child in node.children)))
     except (FRITException, OSError, ValueError) as exc:
         return ScanResult(error=f'Failed to process {path}: {exc}')
+    finally:
+        _CLAIMS.reset(token)
 
 
 class ScanReport[T]:
     '''Collects the results of scanning the paths under a directory.
 
+       Paths claimed by the ROMs found, as given by ScanResult.claims, are
+       files of those ROMs, so their results are left out of `items`,
+       `ignored`, and `errors`, whether they were scanned before or after
+       the ROM claiming them. Errors are still logged as they are added.
+
        Instances are not meant to be used from several threads at once.'''
     __slots__ = (
-        'errors',
-        'ignored',
-        'items',
+        '__claimed',
+        '__results',
         '__seen',
     )
 
     def __init__(self: Self) -> None:
-        self.items: list[T] = []
-        self.ignored = 0
-        self.errors = 0
+        self.__claimed: set[Path] = set()
+        self.__results: dict[Path, ScanResult[T]] = {}
         self.__seen: set[tuple[int, int]] = set()
 
-    def add(self: Self, result: ScanResult[T]) -> tuple[Path, ...]:
+    def __counted(self: Self) -> Iterator[ScanResult[T]]:
+        return (result for path, result in self.__results.items() if path not in self.__claimed)
+
+    @property
+    def items(self: Self) -> list[T]:
+        '''The items described for the ROMs found, in the order their paths were added.'''
+        return [item for result in self.__counted() for item in result.items]
+
+    @property
+    def ignored(self: Self) -> int:
+        '''The number of paths ignored.'''
+        return sum(1 for result in self.__counted() if result.ignored)
+
+    @property
+    def errors(self: Self) -> int:
+        '''The number of paths that could not be scanned.'''
+        return sum(1 for result in self.__counted() if result.error is not None)
+
+    def claimed(self: Self, path: Path) -> bool:
+        '''Whether a path is claimed by a ROM found so far, so that it does not have to be scanned.'''
+        return path in self.__claimed
+
+    def add(self: Self, path: Path, result: ScanResult[T]) -> tuple[Path, ...]:
         '''Record the result of scanning a path, returning the paths that have to be scanned next.
 
            The children of a directory that was already scanned, such as
            through a symbolic link, are not scanned again.'''
+        self.__claimed.update(result.claims)
+
         if result.error is not None:
-            self.errors += 1
             log_message(_LOGGER, logging.ERROR, result.error)
-        elif result.items:
-            self.items.extend(result.items)
-        elif result.ignored:
-            self.ignored += 1
+
+        if result.error is not None or result.items or result.ignored:
+            self.__results[path] = result
         elif result.directory in self.__seen:
             _LOGGER.info(f'Skipping directory already scanned: {result.directory}')
         else:
@@ -443,7 +494,7 @@ def run_scan[T](
                     'and one of them has to be chosen interactively'
                 ))
 
-            children = report.add(result)
+            children = report.add(path, result)
             display.advance(len(children))
             return children, None
 
@@ -452,7 +503,18 @@ def run_scan[T](
         def take_batch(slots: int = 1) -> tuple[ScanRequest, ...]:
             # Keep workers supplied even when a directory has fewer paths than a full batch per slot.
             count = min(batch_size, (len(queue) + slots - 1) // slots)
-            return tuple(queue.popleft() for _ in range(count))
+            requests: list[ScanRequest] = []
+
+            while queue and len(requests) < count:
+                request = queue.popleft()
+
+                # Paths claimed by the ROMs found so far are files of those ROMs, so they are not scanned.
+                if report.claimed(request[0]):
+                    display.advance(0)
+                else:
+                    requests.append(request)
+
+            return tuple(requests)
 
         def record_batch(requests: tuple[ScanRequest, ...], results: tuple[ScanResult[T], ...]) -> None:
             for (path, _), result in zip(requests, results, strict=True):
@@ -463,16 +525,16 @@ def run_scan[T](
 
         if executor is None:
             while queue:
-                requests = take_batch()
-                record_batch(requests, scan_batch(requests))
+                if requests := take_batch():
+                    record_batch(requests, scan_batch(requests))
         else:
             futures: dict[Future[tuple[ScanResult[T], ...]], tuple[ScanRequest, ...]] = {}
 
             try:
                 while queue or futures:
                     while queue and len(futures) < max_pending:
-                        requests = take_batch(max_pending - len(futures))
-                        futures[executor.submit(scan_batch, requests)] = requests
+                        if requests := take_batch(max_pending - len(futures)):
+                            futures[executor.submit(scan_batch, requests)] = requests
 
                     done, _ = wait(futures, return_when=FIRST_COMPLETED)
                     for future in done:

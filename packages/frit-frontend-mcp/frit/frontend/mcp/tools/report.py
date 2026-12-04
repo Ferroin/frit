@@ -21,6 +21,7 @@ lazy from .._io import excluded
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from pathlib import Path
 
     from frit.core.dat.databases.retroachievements import RetroAchievementsDatabasePlugin
     from frit.core.rom.base import ROM
@@ -56,9 +57,10 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         if not root.is_dir():
             raise ToolError(f'Not a directory: {root}')
         minimum = FormatMatch[min_match.upper()]
-        rows = []
-        errors = []
-        ignored = 0
+        # The outcome of each path scanned, which is a row, an error, or None for a path that was ignored. Paths claimed
+        # as secondary files of the ROMs found are files of those ROMs, so they are left out, whenever they were scanned.
+        outcomes: dict[Path, tuple[str, dict[str, Any]] | None] = {}
+        claimed: set[Path] = set()
         _, skip_rom, skip_container = rom_options(None, None, None)
         archive_skip = tuple(key for key, value in FORMAT_REGISTRY.formats.items() if not value.META.multi_file)
         pending = [root]
@@ -66,6 +68,8 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
 
         while pending:
             path = pending.pop()
+            if path in claimed:
+                continue
             relative = path.relative_to(root).as_posix()
             try:
                 node = get_node(path, skip_container_formats=skip_container)
@@ -82,11 +86,13 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
                     )
                     options = (cls.META.id, skip_rom, skip_container)
                     with _worker._rom(state.roms, path, path.name, options) as rom:
+                        if rom.primary_path == rom.path:
+                            claimed.update(rom.secondary_paths)
                         row = describe(rom)
                     if row:
-                        rows.append({**row, 'path': relative, 'format': cls.META.id, 'format_match': score.name})
+                        outcomes[path] = ('row', {**row, 'path': relative, 'format': cls.META.id, 'format_match': score.name})
                     else:
-                        ignored += 1
+                        outcomes[path] = None
                 elif isinstance(node, Directory):
                     info = path.stat()
                     key = (info.st_dev, info.st_ino)
@@ -96,9 +102,14 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
                 elif isinstance(node, DirectoryBase):
                     pending.extend(sorted((child.path for child in node.children), reverse=True))
                 else:
-                    ignored += 1
+                    outcomes[path] = None
             except (ToolError, FRITException, OSError, ValueError) as error:
-                errors.append({'path': relative, 'error': str(error)})
+                outcomes[path] = ('error', {'path': relative, 'error': str(error)})
+
+        counted = [outcome for path, outcome in outcomes.items() if path not in claimed]
+        rows = [outcome[1] for outcome in counted if outcome is not None and outcome[0] == 'row']
+        errors = [outcome[1] for outcome in counted if outcome is not None and outcome[0] == 'error']
+        ignored = sum(1 for outcome in counted if outcome is None)
 
         if additional_rows is not None:
             rows.extend(additional_rows())

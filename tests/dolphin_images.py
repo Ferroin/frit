@@ -23,6 +23,7 @@ lazy from frit.core.formats.nintendo.wii import WII_MAGIC
 lazy from frit.core.rom.optical.rvz import WII_SECTOR_DATA_SIZE
 
 if TYPE_CHECKING:
+    from pathlib import Path
     from typing import Final
 
 WIA_CHUNK: Final = 0x200000
@@ -361,3 +362,27 @@ def build_decrypted_wii_partition_sectors() -> tuple[bytes, bytes]:
     sec0 = bytes(buf[:WII_SECTOR_DATA_SIZE])
     sec1 = bytes(buf[WII_SECTOR_DATA_SIZE:2 * WII_SECTOR_DATA_SIZE])
     return sec0, sec1
+
+
+def build_minimal_wii_disc() -> bytes:
+    '''Build the start of a Wii disc with game ID RSTE01, no partitions, and the NTSC-U region setting at 0x4E000.'''
+    disc = bytearray(0x50000)
+    disc[0:6] = b'RSTE01'
+    disc[0x18:0x1C] = WII_MAGIC
+    disc[0x20:0x29] = b'Test Wii\x00'
+    disc[0x4E000:0x4E004] = struct.pack('>I', 1)
+    return bytes(disc)
+
+
+def write_split_wbfs(directory: Path, stem: str = 'game') -> list[Path]:
+    '''Write a WBFS image holding build_minimal_wii_disc() split into a `.wbfs`, a `.wbf1`, and a `.wbf2` file.
+
+       The files are split within the WBFS sector holding the disc, so all of them are needed to read it.'''
+    data = build_wbfs({0: build_minimal_wii_disc()})
+    bounds = (0, WBFS_SECTOR + 0x100, WBFS_SECTOR + 0x48000, len(data))
+    paths = [directory / f'{stem}.{extension}' for extension in ('wbfs', 'wbf1', 'wbf2')]
+
+    for path, start, end in zip(paths, bounds, bounds[1:], strict=False):
+        path.write_bytes(data[start:end])
+
+    return paths
