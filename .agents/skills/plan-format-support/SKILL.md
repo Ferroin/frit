@@ -143,7 +143,8 @@ URL>) (`<SPDX ID>`, [license](<license URL>))
   freely licensed sample was found, and MUST NOT mention local dumps or samples without a free license.
 - Each ROM format MUST get a row in the summary table of its media category in `doc/formats/README.md`, and each
   other format a row in the table of its kind, in alphabetical order, linking to its heading in `UNSUPPORTED.md`,
-  with `❌` in the `Detect`, `Read`, and `Write` columns and `—` in `Verified Against Real Dumps`. The anchor MUST be
+  with `❌` in the `Detect`, `Read`, and `Write` columns and, for ROM formats, `—` in `Filesystem Access` and
+  `Verified Against Real Dumps`. The anchor MUST be
   derived from the heading as GitHub does, including its numeric suffix if an earlier heading has the same text.
 - The changes SHOULD be committed as one `docs(formats): ...` commit per platform or per related group of formats,
   after the required checks for Markdown changes in the root `AGENTS.md` have passed.

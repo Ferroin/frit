@@ -115,8 +115,10 @@ For each workload:
 The `frit.native` packages are optional, and frit is required to keep working without them, with reduced performance
 or functionality where that cannot be avoided. Their effect MUST be measured explicitly:
 
-1. List the `frit.native` packages (`ls packages/frit-native-*/frit/native/`) and, for each, find the user-facing
-   workloads whose code paths use it and what frit falls back to without it.
+1. List the installed `frit.native` packages
+   (`uv run python -c 'import frit.native, pkgutil; print([m.name for m in pkgutil.iter_modules(frit.native.__path__)])'`),
+   which can differ from the source directories (`frit.native.seven_zip` is installed as `frit.native.7z`), and, for
+   each, find the user-facing workloads whose code paths use it and what frit falls back to without it.
 2. Run every workload that uses a native package at least twice under otherwise identical conditions: with all native
    packages available, and with all of them disabled. Each workload that uses more than one package SHOULD also be run
    with each of those packages disabled on its own, so that the effect of each is known.
