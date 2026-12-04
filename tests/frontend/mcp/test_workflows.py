@@ -203,6 +203,9 @@ def test_rom_report_scans_archive_members(workflows: dict[str, Callable[..., dic
     assert row['path'] == 'games.zip/test.nes'
 
 
+@pytest.mark.filterwarnings(
+    r'ignore:game\.wbf[12] is not the first file of a split WBFS image, reading the image from game\.wbfs$:UserWarning',
+)
 def test_rom_report_multi_file_rom(workflows: dict[str, Callable[..., dict[str, Any]]], tmp_path: Path) -> None:
     '''The other files of a multi-file ROM must not be reported or counted, even when they are scanned before the ROM.'''
     from tests.dolphin_images import write_split_wbfs

@@ -281,6 +281,9 @@ def test_archives(workers: int, nes_data: bytes, tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize('workers', (0, 2), indirect=True)
+@pytest.mark.filterwarnings(
+    r'ignore:game\.wbf[12] is not the first file of a split WBFS image, reading the image from game\.wbfs$:UserWarning',
+)
 def test_multi_file_rom(workers: int, nes_data: bytes, tmp_path: Path) -> None:
     '''The other files of a multi-file ROM MUST NOT be listed or counted, even when they are scanned before the ROM.'''
     from tests.dolphin_images import write_split_wbfs
@@ -300,6 +303,9 @@ def test_multi_file_rom(workers: int, nes_data: bytes, tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize('workers', (0, 2), indirect=True)
+@pytest.mark.filterwarnings(
+    r'ignore:game\.wbf[12] is not the first file of a split WBFS image, reading the image from game\.wbfs$:UserWarning',
+)
 def test_multi_file_rom_families(workers: int, get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
     '''Each kind of multi-file ROM MUST be listed once, without its other files being listed or counted.'''
     from tests.disc_descriptors import tracks_from_cue, write_ccd, write_mds, write_toc
