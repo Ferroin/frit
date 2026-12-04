@@ -70,7 +70,7 @@ def format_info(
 )
 @click.option(
     '--quiet', is_flag=True, default=False,
-    help='Only use exit code to indicate if the ROM is recognized as one of the requested formats.',
+    help='Only use exit code to indicate if the patch is recognized as one of the requested formats.',
 )
 @click.option(
     '--ignore-extensions', is_flag=True, default=False,

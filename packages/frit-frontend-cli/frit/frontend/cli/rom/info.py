@@ -188,7 +188,8 @@ def rahash(
 
        In the human output format, the value is printed as a raw,
        unquoted string on a line by itself, so it is not interpreted as
-       YAML. Other output formats print it as a quoted string.
+       YAML. The shell output format also prints it unquoted, and other
+       output formats print it as a quoted string.
 
        If the ROM format is not supported by RetroAchievements, exit with a non-zero exit status.
 
@@ -268,7 +269,8 @@ def lrid(
 
        In the human output format, the value is printed as a raw,
        unquoted string on a line by itself, so it is not interpreted as
-       YAML. Other output formats print it as a quoted string.
+       YAML. The shell output format also prints it unquoted, and other
+       output formats print it as a quoted string.
 
        This command supports softpatching of ROM images. The output will
        reflect the values after the ROM is modified by any patches for the
