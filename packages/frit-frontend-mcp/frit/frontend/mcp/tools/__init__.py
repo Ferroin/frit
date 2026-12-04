@@ -81,7 +81,7 @@ _TOOL_ORDER: Final = (
 
 
 class SubmittedPatch(TypedDict, total=False):
-    '''One patch submitted to rom_verify.'''
+    '''One patch submitted to a tool.'''
 
     data: str
     filename: str

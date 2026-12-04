@@ -19,6 +19,7 @@ lazy from .model import (
     CliConfig,
     ConcurrencyConfig,
     Config,
+    ConfigChanges,
     DatCacheConfig,
     ExcludeFormatsConfig,
     LimitsConfig,
@@ -29,8 +30,9 @@ lazy from .model import (
     PluginModuleSettings,
     PluginSettings,
     SubmissionCacheConfig,
+    TempFilesConfig,
 )
-lazy from .plugins import load_plugin_modules, reload_plugin_modules
+lazy from .plugins import configured_plugin_settings, load_plugin_modules, plugin_status, reload_plugin_modules, requirement_status
 
 if TYPE_CHECKING:
     from typing import Final
@@ -43,6 +45,7 @@ __all__: Final = (
     'CliConfig',
     'ConcurrencyConfig',
     'Config',
+    'ConfigChanges',
     'ConfigError',
     'DatCacheConfig',
     'ExcludeFormatsConfig',
@@ -55,10 +58,14 @@ __all__: Final = (
     'PluginSettings',
     'SizeUnit',
     'SubmissionCacheConfig',
+    'TempFilesConfig',
     'config_dir',
+    'configured_plugin_settings',
     'find_config_file',
     'load_config',
     'load_config_file',
     'load_plugin_modules',
+    'plugin_status',
     'reload_plugin_modules',
+    'requirement_status',
 )

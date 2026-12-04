@@ -39,6 +39,10 @@ FRIT_PLUGINS: Final = frozendict({
 })
 
 __all__: Final = (
+    'FRIT_PLUGINS',
+    'FRIT_PLUGIN_API_VERSION',
+    'FRIT_PLUGIN_MODULE_NAME',
+    'FRIT_PLUGIN_VERSION',
     'REGISTRY',
     'NameInfo',
     'NameInfoRegistry',

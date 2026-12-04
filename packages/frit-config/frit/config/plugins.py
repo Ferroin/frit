@@ -289,6 +289,9 @@ def reload_plugin_modules(old: Config, new: Config, manager: PluginManager | Non
 
 
 __all__: Final = (
+    'configured_plugin_settings',
     'load_plugin_modules',
+    'plugin_status',
     'reload_plugin_modules',
+    'requirement_status',
 )

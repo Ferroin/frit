@@ -4,7 +4,8 @@
 '''Components for running frit from the command line.
 
    This package is distributed separately from frit.core as `frit-frontend-cli`,
-   and depends on both `frit-core` and Click. It shares a namespace and
+   and depends on `frit-core`, `frit-config`, `frit-frontend-common`,
+   rich-click, Rich, osc7501, PyYAML, and tomli-w. It shares a namespace and
    a version number with frit.core, and each release requires the
    matching release of `frit-core`.
 
