@@ -92,7 +92,7 @@ We have essentially the same fundamental stance about this as the Dolphin Emulat
 reencryption) of ROMs is a matter of platform migration, which is a generally protected activity in most countries’
 intellectual property laws (and most importantly, has an explicit exception allowing it in the DMCA).
 
-However, we take a slightly more conversvative stance as far as actually handling it than Dolphin does. When possible, Encrypted formats are
+However, we take a slightly more conservative stance as far as actually handling it than Dolphin does. When possible, encrypted formats are
 treated as wholly distinct formats from their decrypted equivalents, and users who want to use frit for the purpose of working with encrypted
 ROMs must supply their own decryption keys as part of the plugin configuration for the plugins that provide those ROM formats.
 
