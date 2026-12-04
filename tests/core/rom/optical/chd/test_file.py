@@ -439,10 +439,12 @@ def test_partial_parent_and_self_references() -> None:
     assert [chd.read_hunk(i) for i in range(3)] == expected
 
 
-def test_write_chd_respects_max_threads(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_write_chd_respects_max_threads(monkeypatch: pytest.MonkeyPatch, chd_backend: str) -> None:
     '''write_chd MUST count the calling thread toward get_max_threads().'''
     from concurrent.futures import ThreadPoolExecutor
+    from dataclasses import replace
 
+    import frit.core.rom.optical.chd._native as native_module
     import frit.core.rom.optical.chd.file as chd_file
 
     from frit.core.rom.optical.chd.file import write_chd
@@ -456,6 +458,21 @@ def test_write_chd_respects_max_threads(monkeypatch: pytest.MonkeyPatch) -> None
         return orig_executor(max_workers=max_workers)
 
     monkeypatch.setattr(chd_file, 'ThreadPoolExecutor', tracking_executor)
+
+    if chd_backend == 'libchdr':
+        # The native writer compresses on the calling thread and `threads - 1` reserved ones, without an executor.
+        loaded = native_module._load()
+        assert loaded is not None
+        native_write = loaded.write_chd
+
+        def tracking_write(*args: object, threads: int, **kwargs: object) -> None:
+            if threads > 1:
+                recorded.append(threads - 1)
+            native_write(*args, threads=threads, **kwargs)
+
+        tracked = replace(loaded, write_chd=tracking_write)
+        monkeypatch.setattr(native_module, '_load', lambda: tracked)
+
     previous = get_max_threads()
     payload = bytes(range(256)) * 16  # 4096 bytes = 4 hunks of 1024 bytes
 

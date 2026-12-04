@@ -41,7 +41,7 @@ lazy from threading import RLock
 from ....types.cache import Cache
 from ....types.file import ROFileBase
 lazy from ._bitstream import BitReader, BitWriter, HuffmanDecoder, HuffmanEncoder
-lazy from ._native import NativeHunks, NativeMap, decode_map_v5
+lazy from ._native import NativeHunks, NativeMap, decode_map_v5, write_chd as native_write_chd
 lazy from .codec import LEGACY_CODECS, get_codec
 lazy from ...hash import ContainerHash
 lazy from ....file.expansion import check_expanded_size
@@ -1114,7 +1114,9 @@ def write_chd(
        `output` must be a seekable binary stream opened for writing.
        `codecs` selects up to four compression codec tags (empty for
        uncompressed). `hunk_bytes` must be a positive multiple of
-       `unit_bytes`.'''
+       `unit_bytes`. frit.native.chd writes the file when it is installed,
+       with the same data, metadata, and SHA-1 hashes as the Python
+       writer, but not necessarily the same layout.'''
     if logical_bytes <= 0:
         raise ValueError('CHD logical size must be positive')
     if hunk_bytes <= 0 or unit_bytes <= 0 or hunk_bytes % unit_bytes:
@@ -1123,6 +1125,10 @@ def write_chd(
         raise ValueError('CHD v5 supports at most four codecs')
 
     codec_objs = tuple(get_codec(tag, hunk_bytes) for tag in codecs)
+    if native_write_chd(
+        output, data, logical_bytes=logical_bytes, hunk_bytes=hunk_bytes, unit_bytes=unit_bytes, codecs=codecs, metadata=metadata,
+    ):
+        return
     hunk_count = -(-logical_bytes // hunk_bytes)
     raw_hash = hashlib.sha1(usedforsecurity=False)
     data.seek(0)
