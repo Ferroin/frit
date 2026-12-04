@@ -175,7 +175,8 @@ It displays sizes with one decimal digit, choosing the largest IEC unit whose va
 For example, `frit --units MB rom info game.nes` reports sizes in megabytes. See the [unit settings](../CONFIG.md#cli-options)
 for all choices. Header values retain their recorded values, and structured output reports byte counts as integers.
 It may include status messages on a terminal connected to stderr and progress bars, which fill the width of the terminal,
-on a terminal connected to stdout. Each progress bar ends with the time elapsed and the estimated time remaining, which
+on a terminal connected to the stream they are shown on: stderr, except for the progress of fetching and parsing managed
+databases, which is shown on stdout. Each progress bar ends with the time elapsed and the estimated time remaining, which
 is shown as `-:--:--` until it can be estimated and is left blank when the total is unknown.
 Every command that may show a progress bar accepts `--progress` and `--no-progress` after the command name.
 `--progress` shows its progress bars even when their stream is not a terminal, for example when stderr is redirected to
@@ -327,10 +328,10 @@ Arguments in capitals are values you supply; options are omitted here for readab
 | `lr lookup ROMFILE` | Match a ROM against the local libretro database. |
 | `lr report DIRECTORY [REPORTFILE]` | Report libretro database matches for the ROMs under a directory. |
 | `db list` | List the databases that FRIT manages and the state of their local copies. |
-| `db status DB_ID` | Report the state of a database, including where its files are kept and how much space they use. |
-| `db update DB_ID` | Fetch a database and parse it for matching. |
-| `db clean DB_ID` | Remove downloaded DATs, and remove parsed data too with `--parsed`. |
-| `db export DB_ID DEST` | Copy the files of a database to a directory, or to an archive with `--archive FORMAT`. |
+| `db status DB_IDS...` | Report the state of a database, including where its files are kept and how much space they use. |
+| `db update DB_IDS...` | Fetch a database and parse it for matching. |
+| `db clean DB_IDS...` | Remove downloaded DATs, and remove parsed data too with `--parsed`. |
+| `db export DB_IDS... DEST` | Copy the files of a database to a directory, or to an archive with `--archive FORMAT`. |
 
 Detection commands accept repeatable `--format FORMAT_ID`, `--all` to show all detection statuses,
 `--ignore-extensions`, and `--quiet` to use only the exit status. Detection failure is nonzero.
@@ -476,6 +477,12 @@ The copy leaves existing output files intact.
 With human output and stderr attached to a terminal, `dat info`, `dat match`, and `dat report` show a progress bar
 counting DATs processed during loading. `dat cache` shows how many input files it has checked, counting each archive
 as one input file. `dat match --quiet` suppresses the progress bar.
+
+`dat cache` and `dat match` use the configured [`dats`](../CONFIG.md#dats) path when `DATPATH` is omitted. Both scan
+directories recursively unless `--no-recursive` is given, and with `--strict` fail if a DAT file they find cannot be
+loaded instead of skipping it. `dat cache` also accepts `--format` to check only the given DAT formats,
+`--exclude-dat-formats` and `--exclude-container-formats` to leave formats out of autodetection, and `--force` to parse
+and store DAT files again even when their cache entries are up to date.
 
 DAT files loaded from the filesystem by `dat info`, `dat match`, `dat report`, and `dat cache` are stored in a disk
 cache in the `dats` subdirectory of `cache.path`, in the `frit-dat-cache-v0` format. Later commands load them from the
