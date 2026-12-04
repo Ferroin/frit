@@ -128,7 +128,7 @@ def test_update_reports_errors(config: Path, monkeypatch: pytest.MonkeyPatch) ->
         (target / 'Bad.rdb').write_bytes(b'RARCHDB\0' + bytes(8))
         for path in target.iterdir():
             os.utime(path, ns=(1, 1))
-        return ()
+        return tuple(target.rglob('*.rdb'))
 
     monkeypatch.setattr(dblibretro, 'fetch_database', fetch)
     first = cast('dict[str, object]', _invoke(config, 'update', 'libretro'))
@@ -597,7 +597,7 @@ def test_update_several_databases(config: Path, monkeypatch: pytest.MonkeyPatch)
     '''db update MUST update several databases into one shared progress display, and check flags against all of them.'''
     def fetch(url: str, target: Path, /, **kwargs: object) -> tuple[Path, ...]:
         (target / 'A.rdb').write_bytes(_make_rdb('A'))
-        return ()
+        return tuple(target.rglob('*.rdb'))
 
     monkeypatch.setattr(dblibretro, 'fetch_database', fetch)
     # Rich draws no live frames on a dumb terminal, which the caller's TERM may select.
@@ -628,7 +628,7 @@ def test_update_progress_dumb_terminal(config: Path, monkeypatch: pytest.MonkeyP
     '''db update --progress MUST succeed on a dumb terminal without drawing live progress rows.'''
     def fetch(url: str, target: Path, /, **kwargs: object) -> tuple[Path, ...]:
         (target / 'A.rdb').write_bytes(_make_rdb('A'))
-        return ()
+        return tuple(target.rglob('*.rdb'))
 
     monkeypatch.setattr(dblibretro, 'fetch_database', fetch)
     monkeypatch.setenv('TERM', 'dumb')
@@ -836,7 +836,7 @@ def test_implicit_parse_failures(config: Path, monkeypatch: pytest.MonkeyPatch, 
     '''Implicit parsing MUST keep using the previous data if no file can be parsed, and warn about it and incomplete data.'''
     def fetch(url: str, target: Path, /, **kwargs: object) -> tuple[Path, ...]:
         (target / 'Good.rdb').write_bytes(_make_rdb('Good'))
-        return ()
+        return tuple(target.rglob('*.rdb'))
 
     monkeypatch.setattr(dblibretro, 'fetch_database', fetch)
     assert cast('dict[str, object]', _invoke(config, 'update', 'libretro'))['databases'] == 1
@@ -865,7 +865,7 @@ def test_implicit_parse_failures(config: Path, monkeypatch: pytest.MonkeyPatch, 
 
     def fetch_bad(url: str, target: Path, /, **kwargs: object) -> tuple[Path, ...]:
         (target / 'Good.rdb').write_bytes(b'RARCHDB\0' + bytes(8))
-        return ()
+        return tuple(target.rglob('*.rdb'))
 
     monkeypatch.setattr(dblibretro, 'fetch_database', fetch_bad)
     result = CliRunner().invoke(CLI, ('-c', str(config), '--output-format', 'json', 'db', 'update', 'libretro', '--force'))

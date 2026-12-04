@@ -79,7 +79,7 @@ def test_db_update(tools: dict[str, Callable[..., dict[str, object]]], monkeypat
         (target / 'Bad.rdb').write_bytes(b'RARCHDB\0' + bytes(8))
         for path in target.iterdir():
             os.utime(path, ns=(1, 1))
-        return ()
+        return tuple(target.rglob('*.rdb'))
 
     monkeypatch.setattr(dblibretro, 'fetch_database', fetch)
     result = cast('dict[str, object]', tools['db_update'](db_id='libretro')['result'])
@@ -328,7 +328,7 @@ def test_db_tools_several_databases(
 
     def fetch(url: str, target: Path, /, **kwargs: object) -> tuple[Path, ...]:
         (target / 'A.rdb').write_bytes(_make_rdb('A'))
-        return ()
+        return tuple(target.rglob('*.rdb'))
 
     monkeypatch.setattr(dblibretro, 'fetch_database', fetch)
     tools = parallel_tools
@@ -392,7 +392,7 @@ def test_implicit_parse_failures(
 
     def fetch(url: str, target: Path, /, **kwargs: object) -> tuple[Path, ...]:
         (target / 'Good.rdb').write_bytes(_make_rdb('Good'))
-        return ()
+        return tuple(target.rglob('*.rdb'))
 
     monkeypatch.setattr(dblibretro, 'fetch_database', fetch)
     tools['db_update'](db_id='libretro')
@@ -419,7 +419,7 @@ def test_implicit_parse_failures(
 
     def fetch_bad(url: str, target: Path, /, **kwargs: object) -> tuple[Path, ...]:
         (target / 'Good.rdb').write_bytes(b'RARCHDB\0' + bytes(8))
-        return ()
+        return tuple(target.rglob('*.rdb'))
 
     monkeypatch.setattr(dblibretro, 'fetch_database', fetch_bad)
 

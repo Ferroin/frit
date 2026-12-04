@@ -163,6 +163,28 @@ def test_fetch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, force: bool) -> 
     ]
 
 
+def test_fetch_removes_stale_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''RDB files that a fetch does not extract MUST be removed, leaving other files alone.'''
+    def fetch(url: str, target: Path, /, **kwargs: object) -> tuple[Path, ...]:
+        kept = target / 'sub' / 'Kept.rdb'
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        kept.write_bytes(b'kept')
+        return (kept,)
+
+    monkeypatch.setattr(dblibretro, 'fetch_database', fetch)
+    plugin = _plugin(tmp_path)
+    plugin.fetch_path.mkdir(parents=True)
+    (plugin.fetch_path / 'Removed.rdb').write_bytes(b'old')
+    (plugin.fetch_path / 'Excluded.RDB').write_bytes(b'old')
+    (plugin.fetch_path / 'notes.txt').write_bytes(b'other')
+
+    plugin.fetch()
+
+    assert sorted(str(path.relative_to(plugin.fetch_path)) for path in plugin.fetch_path.rglob('*') if path.is_file()) == [
+        'notes.txt', 'sub/Kept.rdb',
+    ]
+
+
 def test_invalid_pattern(tmp_path: Path) -> None:
     '''The configured pattern must be a string or null.'''
     with pytest.raises(TypeError, match='pattern must be a string or None'):
@@ -212,7 +234,7 @@ def test_fetch_failure_keeps_previous_files(tmp_path: Path, monkeypatch: pytest.
             if data.startswith(b'new'):
                 raise LibretroFetchError('Archive truncated')
 
-        return ()
+        return tuple(target / name for name in contents)
 
     monkeypatch.setattr(dblibretro, 'fetch_database', fetch)
     plugin = _plugin(tmp_path)

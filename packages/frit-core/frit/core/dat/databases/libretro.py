@@ -135,10 +135,16 @@ class LibretroDatabasePlugin(
     def _fetch(self: Self, target: Path, progress: FetchProgress | None, options: FetchOptions, /) -> None:
         source = self.source_url or DEFAULT_SOURCE_URL
         pattern = options.pattern if isinstance(options, LibretroFetchOptions) else None
-        fetch_database(
+        extracted = {path.resolve() for path in fetch_database(
             source, target, pattern=self.config.pattern if pattern is None else pattern,
             connection_retries=options.connection_retries, progress=progress, skip_unchanged=not options.force,
-        )
+        )}
+
+        # The fetch starts from the previous files, so RDB files no longer in the archive or excluded by a changed pattern
+        # are removed.
+        for path in tuple(target.rglob('*')):
+            if path.suffix.lower() == '.rdb' and not path.name.startswith('.') and path.is_file() and path.resolve() not in extracted:
+                path.unlink()
 
 
 __all__: Final = (
