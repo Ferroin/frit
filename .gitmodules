@@ -1,18 +1,6 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: CC0-1.0
 
-[submodule "native/vendor/zlib"]
-	path = native/vendor/zlib
-	url = https://github.com/madler/zlib
-[submodule "native/vendor/bzip2"]
-	path = native/vendor/bzip2
-	url = https://sourceware.org/git/bzip2.git
-[submodule "native/vendor/xz"]
-	path = native/vendor/xz
-	url = https://github.com/tukaani-project/xz
-[submodule "native/vendor/zstd"]
-	path = native/vendor/zstd
-	url = https://github.com/facebook/zstd
 [submodule "packages/frit-native-zip/vendor/zstd"]
 	path = packages/frit-native-zip/vendor/zstd
 	url = https://github.com/facebook/zstd

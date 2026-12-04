@@ -136,7 +136,6 @@ package.
 | `packages/frit-native-zip/vendor/zlib/`, `packages/frit-native-zip/vendor/zstd/` | Git submodules pinning the zlib and zstd releases that TorrentZip and RVZSTD archives require, which are linked into `frit.native.zip` |
 | `native/` | Not a package; build support shared by all `frit.native` distributions (see `native/README.md`) |
 | `native/cmake/` | CMake modules that build the shared vendored libraries and Cython extension modules, and build files for vendored libraries that lack a usable one |
-| `native/vendor/` | Git submodules pinning the third-party libraries that are shared between `frit.native` distributions |
 | `tests/` | Test suite shared by all distributions: `tests/core/` for `frit.core`, `tests/frontend/_common/` for `frit.frontend._common`, `tests/frontend/cli/` for `frit.frontend.cli`, `tests/frontend/mcp/` for `frit.frontend.mcp`, `tests/config/` for `frit.config`, `tests/native/` for `frit.native` |
 | `doc/` | Documentation outside of the Python code (see [Documentation](#documentation)) |
 | `.github/labels.yml`, `.github/labeler.yml` | Automatic labeling configuration |

@@ -7,7 +7,6 @@ extends: default
 
 ignore:
   - .venv/
-  - native/vendor/
   - packages/*/native/
   - packages/*/vendor/
 

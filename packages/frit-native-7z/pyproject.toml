@@ -42,7 +42,7 @@ sdist.include = [
     "vendor/7zip/DOC/License.txt",
     "native/cmake/**",
 ]
-sdist.exclude = ["AGENTS.md", "native/vendor/**", "vendor/7zip/**"]
+sdist.exclude = ["AGENTS.md", "vendor/7zip/**"]
 
 [tool.uv]
 cache-keys = [

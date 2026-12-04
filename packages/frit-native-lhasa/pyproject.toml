@@ -22,7 +22,7 @@ wheel.exclude = ["**.pyx"]
 # Wheels are built against the stable ABI of CPython 3.15 (abi3).
 wheel.py-api = "cp315"
 sdist.include = ["vendor/lhasa/COPYING.md", "vendor/lhasa/lib/**", "native/cmake/**"]
-sdist.exclude = ["AGENTS.md", "native/vendor/**", "vendor/lhasa/test/**"]
+sdist.exclude = ["AGENTS.md", "vendor/lhasa/test/**"]
 
 [tool.uv]
 cache-keys = [

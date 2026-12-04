@@ -20,7 +20,7 @@ are symbolic links to `native/AGENTS.md`.
   dependency.
 - A vendored library that only one distribution can reasonably use belongs under the `vendor/` directory of that
   distribution. General purpose libraries, such as compression libraries, MUST instead be vendored under
-  `native/vendor/` and built through `native/cmake/FritNativeDependencies.cmake`, so that every `frit.native`
+  `native/vendor/` and built through a shared CMake module under `native/cmake/`, so that every `frit.native`
   distribution uses the same copy and build configuration. The only exceptions are the copies of zlib and zstd under
   `packages/frit-native-zip/vendor/`, which MUST remain pinned to the releases required by the TorrentZip and RVZSTD
   formats, and MUST NOT be used by any other distribution. Only the deflate code of that zlib, built through
@@ -172,6 +172,7 @@ are symbolic links to `native/AGENTS.md`.
   - `uv build --package <distribution>` for each affected `frit.native` distribution, with
     `-C cmake.define.FRIT_NATIVE_WERROR=ON` for CMake-based distributions. The output directory MAY be
     redirected with `-o`. Built artifacts MUST NOT be committed.
+  - `cargo fmt --check` and `cargo clippy --locked -- -D warnings` for each affected Rust-based distribution.
 - A `frit.native` distribution is affected by changes to files under its own `packages/frit-native-*/` directory and by
   changes to the files under `native/` that its build uses. Files under `native/` are used as follows, and a changed
   file under `native/` whose users are not listed here or are otherwise unclear affects every `frit.native`

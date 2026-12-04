@@ -253,14 +253,26 @@ repos:
         name: Build frit-native-7z
         entry: uv build --package frit-native-7z -C cmake.define.FRIT_NATIVE_WERROR=ON
         files: ^(native/|packages/frit-native-7z/|\.pre-commit-config\.yaml$)
-        exclude: '\.md$'
+        # Shared files under native/ that this distribution does not use; see native/AGENTS.md.
+        exclude: |
+          (?x)\.md$|^native/(?:
+            cmake/(?:FritNativeLhasa\.cmake$|zlib-1\.1\.3/)
+            | include/
+            | tsan\.supp$
+          )
 
       - <<: *native
         id: build-lhasa
         name: Build frit-native-lhasa
         entry: uv build --package frit-native-lhasa -C cmake.define.FRIT_NATIVE_WERROR=ON
         files: ^(native/|packages/frit-native-lhasa/|\.pre-commit-config\.yaml$)
-        exclude: '\.md$'
+        # Shared files under native/ that this distribution does not use; see native/AGENTS.md.
+        exclude: |
+          (?x)\.md$|^native/(?:
+            cmake/(?:FritNativeSevenZip\.cmake$|zlib-1\.1\.3/)
+            | include/
+            | tsan\.supp$
+          )
 
       - id: native-rust-fmt
         name: Rust extension formatting
@@ -286,35 +298,35 @@ repos:
         id: build-chd
         name: Build frit-native-chd
         entry: uv build --package frit-native-chd
-        files: ^(native/|packages/frit-native-chd/|\.pre-commit-config\.yaml$)
+        files: ^(packages/frit-native-chd/|\.pre-commit-config\.yaml$)
         exclude: '\.md$'
         priority: 20
       - <<: *native
         id: build-dolphin
         name: Build frit-native-dolphin
         entry: uv build --package frit-native-dolphin
-        files: ^(native/|packages/frit-native-dolphin/|\.pre-commit-config\.yaml$)
+        files: ^(packages/frit-native-dolphin/|\.pre-commit-config\.yaml$)
         exclude: '\.md$'
         priority: 20
       - <<: *native
         id: build-dat
         name: Build frit-native-dat
         entry: uv build --package frit-native-dat
-        files: ^(native/|packages/frit-native-dat/|\.pre-commit-config\.yaml$)
+        files: ^(packages/frit-native-dat/|\.pre-commit-config\.yaml$)
         exclude: '\.md$'
         priority: 20
       - <<: *native
         id: build-ecm
         name: Build frit-native-ecm
         entry: uv build --package frit-native-ecm
-        files: ^(native/|packages/frit-native-ecm/|\.pre-commit-config\.yaml$)
+        files: ^(packages/frit-native-ecm/|\.pre-commit-config\.yaml$)
         exclude: '\.md$'
         priority: 20
       - <<: *native
         id: build-struct
         name: Build frit-native-struct
         entry: uv build --package frit-native-struct
-        files: ^(native/|packages/frit-native-struct/|\.pre-commit-config\.yaml$)
+        files: ^(packages/frit-native-struct/|\.pre-commit-config\.yaml$)
         exclude: '\.md$'
         priority: 20
       - <<: *native
@@ -325,10 +337,9 @@ repos:
         # Shared files under native/ that this distribution does not use; see native/AGENTS.md.
         exclude: |
           (?x)\.md$|^native/(?:
-            cmake/(?:bzip2/|FritNativeDependencies\.cmake$)
+            cmake/(?:FritNativeLhasa\.cmake$|FritNativeSevenZip\.cmake$)
             | include/
             | tsan\.supp$
-            | vendor/(?:bzip2|xz|zlib|zstd)$
           )
         priority: 20
 

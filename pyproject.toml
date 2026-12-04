@@ -66,7 +66,6 @@ exclude = [
     '^.git/*',
     '^.cache/*',
     '^.venv/*',
-    '^native/vendor/',
     '^packages/[^/]+/(native|vendor)/',
 ]
 explicit_package_bases = true
@@ -122,7 +121,6 @@ target-version = "py315"
 line-length = 149
 # Vendored third-party sources are not ours to lint.
 extend-exclude = [
-    "native/vendor",
     "packages/*/native",
     "packages/*/vendor",
 ]
@@ -212,7 +210,6 @@ exclude_dirs = [
     './tests',
     './.cache',
     './.venv',
-    './native/vendor',
     './packages/frit-native-7z/native',
     './packages/frit-native-7z/vendor',
     './packages/frit-native-lhasa/native',
