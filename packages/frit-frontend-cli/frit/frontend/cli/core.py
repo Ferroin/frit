@@ -64,7 +64,7 @@ class _RootGroup(Group):
         option_args = leaf_args[:leaf_args.index('--')] if '--' in leaf_args else leaf_args
         help_requested = 'help' in path or '--help' in path or '--help' in option_args
         ctx.meta[_QUIET_INVOCATION_KEY] = (
-            help_requested or path in (('version',), ('rom', 'fs', 'cat')) or '--quiet' in option_args
+            help_requested or path in (('version',), ('rom', 'fs', 'cat'), ('container', 'cat')) or '--quiet' in option_args
         )
         # Help and incomplete or unknown command paths only show help or report a usage error.
         runs_command = not (help_requested or leaf is None or isinstance(leaf, click.Group))

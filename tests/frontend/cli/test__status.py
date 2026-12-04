@@ -175,6 +175,8 @@ def test_concurrent_reports(monkeypatch: pytest.MonkeyPatch) -> None:
     (('help',), [], None),
     (('features', '--help'), [], None),
     (('rom',), [], None),
+    (('rom', 'fs', 'cat', 'missing.bin', 'fs0/FILE'), [], None),
+    (('container', 'cat', 'missing.gz', '/game.bin'), [], None),
 ))
 def test_cli_reports(arguments: tuple[str, ...], states: list[str], title: str | None, monkeypatch: pytest.MonkeyPatch) -> None:
     '''Invoked commands MUST report their status for human output, unlike help, incomplete, and quiet commands.'''

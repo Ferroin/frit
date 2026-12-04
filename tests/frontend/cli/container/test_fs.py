@@ -186,11 +186,19 @@ def test_archive_listing_and_stat(tmp_path: Path) -> None:
     assert query('stat', '/dir/file') == {'name': 'file', 'type': 'file', 'size': 4}
 
 
-def test_cat(gzip_file: Path) -> None:
-    '''Cat MUST write only the decompressed bytes even when JSON output was selected.'''
+@pytest.mark.parametrize('terminal', (False, True))
+def test_cat(gzip_file: Path, terminal: bool, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Cat MUST write only the decompressed bytes even when JSON output was selected, without status output.'''
+    from click.testing import _NamedTextIOWrapper
+
+    monkeypatch.setattr(_NamedTextIOWrapper, 'isatty', lambda stream: terminal and stream.name == '<stderr>')
+    monkeypatch.setenv('TERM', 'xterm')
+    monkeypatch.setenv('TTY_COMPATIBLE', '1')
+    monkeypatch.setenv('TTY_INTERACTIVE', '1')
     result = CliRunner().invoke(CLI, ('--output-format', 'json', 'container', 'cat', str(gzip_file), '/game.bin'))
     assert result.exit_code == 0, result.output
     assert result.stdout_bytes == b'data'
+    assert result.stderr == ''
 
     result = CliRunner().invoke(CLI, ('container', 'cat', str(gzip_file), '/'))
     assert result.exit_code != 0
