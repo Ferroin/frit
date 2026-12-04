@@ -3352,6 +3352,33 @@
    ".wasm": [
     "wasm4-wasm4"
    ],
+   ".wbf1": [
+    "nintendo-wii-wbfs"
+   ],
+   ".wbf2": [
+    "nintendo-wii-wbfs"
+   ],
+   ".wbf3": [
+    "nintendo-wii-wbfs"
+   ],
+   ".wbf4": [
+    "nintendo-wii-wbfs"
+   ],
+   ".wbf5": [
+    "nintendo-wii-wbfs"
+   ],
+   ".wbf6": [
+    "nintendo-wii-wbfs"
+   ],
+   ".wbf7": [
+    "nintendo-wii-wbfs"
+   ],
+   ".wbf8": [
+    "nintendo-wii-wbfs"
+   ],
+   ".wbf9": [
+    "nintendo-wii-wbfs"
+   ],
    ".wbfs": [
     "nintendo-wii-wbfs"
    ],

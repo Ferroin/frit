@@ -10,12 +10,14 @@ from typing import TYPE_CHECKING, cast
 lazy import compression.zstd
 lazy import hashlib
 lazy import struct
+lazy import warnings
 
 lazy from io import BytesIO
+lazy from zipfile import ZipFile
 
 import pytest
 
-from tests.dolphin_images import DUMMY_COMMON_KEY, DUMMY_COMMON_KEY_HEX, DUMMY_TITLE_ID, DUMMY_TITLE_KEY, PART_DATA_REL_OFF, PART_OFFSET
+from tests.dolphin_images import DUMMY_COMMON_KEY, DUMMY_COMMON_KEY_HEX, DUMMY_TITLE_ID, DUMMY_TITLE_KEY, PART_DATA_REL_OFF, PART_OFFSET, WBFS_SECTOR
 lazy import frit.core.formats.nintendo.wii as wii_module
 
 lazy from frit.core.file import open_file
@@ -23,9 +25,9 @@ lazy from frit.core.formats.nintendo import NINTENDO_WII, WiiCISO, WiiGCZ, WiiIS
 lazy from frit.core.formats.nintendo._wii_plugin import WiiPlugin, WiiPluginConfig, wii_keys
 lazy from frit.core.formats.nintendo.wii import WII_MAGIC, WII_SL_SIZE, LibRetroWiiSerial, RAWiiHash, WiiDisc, WiiPartitionType, WiiRegion
 lazy from frit.core.registry import ROMAutodetectionRegistry
-lazy from frit.core.rom.base import ROMFSDir, ROMFSFile, ROMFSImage
+lazy from frit.core.rom.base import ROMFSDir, ROMFSFile, ROMFSImage, ROMViewRole
 lazy from frit.core.rom.optical.base import OpticalMedia
-lazy from frit.core.rom.optical.gcwii import WII_SL_DISC_SIZE
+lazy from frit.core.rom.optical.gcwii import WII_SL_DISC_SIZE, DiscImageError
 lazy from frit.core.rom.optical.rvz import (
     RVZ_MAGIC,
     RVZ_MIN_CHUNK_SIZE,
@@ -603,6 +605,190 @@ def test_wii_encrypted_container_formats(
     rom = cls(path)
     _check_boot_file(rom)
     assert rom.hashes['retroachievements_hash'] == _expected_wii_ra_hash(sec0, sec1)
+
+
+# The disc is stored from the second WBFS sector of the image, and these split points put the disc header, partition
+# table, and ticket in the first file, the partition data in the second file, and the rest of the image in the third.
+_WBFS_SPLITS: Final = (WBFS_SECTOR + PART_OFFSET + PART_DATA_REL_OFF + 0x100, WBFS_SECTOR + PART_OFFSET + PART_DATA_REL_OFF + 0x9000)
+
+
+def _write_split_wbfs(directory: Path, stem: str = 'game', extension: str = '.wbfs') -> tuple[list[Path], bytes, bytes, bytes]:
+    '''Write a split WBFS image holding the test disc, named as Dolphin names the files of split images.'''
+    iso_bytes, sec0, sec1 = _build_wii_iso()
+    data = build_wbfs({0: iso_bytes})
+    bounds = (0, *_WBFS_SPLITS, len(data))
+    paths = [directory / f'{stem}{extension if index == 0 else extension[:-1] + str(index)}' for index in range(3)]
+
+    for path, start, end in zip(paths, bounds, bounds[1:], strict=False):
+        path.write_bytes(data[start:end])
+
+    return paths, iso_bytes, sec0, sec1
+
+
+def test_wii_wbfs_split(tmp_path: Path, wii_manager: PluginManager) -> None:
+    '''Split WBFS images MUST be read from all of their files, which MUST be exposed as parts and hashed.'''
+    wii_manager.reload_plugin('frit.core.formats', 'nintendo_wii', {'wii_common_key': DUMMY_COMMON_KEY_HEX})
+    paths, iso_bytes, sec0, sec1 = _write_split_wbfs(tmp_path)
+    assert WiiWBFS.META.multi_file
+
+    with warnings.catch_warnings():
+        warnings.simplefilter('error')
+        assert WiiWBFS.file_match(paths[0]) is FormatMatch.FULL_MATCH
+        rom = WiiWBFS(paths[0])
+
+    assert rom.game_id == 'RSTE01'
+    data = rom['data']
+    assert data.read(len(iso_bytes)) == iso_bytes
+    _check_boot_file(rom)
+    assert rom.hashes['retroachievements_hash'] == _expected_wii_ra_hash(sec0, sec1)
+    assert rom['file01'].name == 'game.wbf1'
+    assert rom['file02'].name == 'game.wbf2'
+    assert 'file03' not in rom
+    assert [view.name for view in rom.match_views if view.role is ROMViewRole.STORED] == ['game.wbfs', 'game.wbf1', 'game.wbf2']
+    assert rom._storage_hash_paths == tuple(paths)
+    serial = retroarch_serial(paths[0].read_bytes(), paths[0].name)
+    assert serial == 'RSTE01'
+    check_libretro_id(rom, f'{serial}|serial')
+
+
+def test_wii_wbfs_split_ten_files(tmp_path: Path) -> None:
+    '''Split WBFS images MUST be read from up to ten files, the `.wbfs` file and `.wbf1` through `.wbf9`.'''
+    iso_bytes, _, _ = _build_wii_iso()
+    data = build_wbfs({0: iso_bytes})
+    step = -(-len(data) // 10)
+    paths = [tmp_path / ('game.wbfs' if index == 0 else f'game.wbf{index}') for index in range(10)]
+
+    for index, path in enumerate(paths):
+        path.write_bytes(data[index * step:(index + 1) * step])
+
+    rom = WiiWBFS(paths[0])
+    assert rom['data'].read(len(iso_bytes)) == iso_bytes
+    assert rom['file09'].name == 'game.wbf9'
+    assert 'file10' not in rom
+
+
+def test_wii_wbfs_split_upper_case(tmp_path: Path) -> None:
+    '''The files of a split WBFS image MUST be found with the case of the name of the opened file.'''
+    paths, iso_bytes, _, _ = _write_split_wbfs(tmp_path, 'GAME', '.WBFS')
+    assert [path.name for path in paths] == ['GAME.WBFS', 'GAME.WBF1', 'GAME.WBF2']
+    rom = WiiWBFS(paths[0])
+    assert rom['data'].read(len(iso_bytes)) == iso_bytes
+
+    with pytest.warns(UserWarning, match='reading the image from GAME.WBFS'):
+        assert WiiWBFS(paths[2])['data'].read(len(iso_bytes)) == iso_bytes
+
+
+def test_wii_wbfs_split_opened_from_later_file(tmp_path: Path, wii_manager: PluginManager) -> None:
+    '''Opening a later file of a split WBFS image MUST warn and read the image from its first file.'''
+    wii_manager.reload_plugin('frit.core.formats', 'nintendo_wii', {'wii_common_key': DUMMY_COMMON_KEY_HEX})
+    paths, iso_bytes, _, _ = _write_split_wbfs(tmp_path)
+
+    with warnings.catch_warnings():
+        warnings.simplefilter('error')
+        assert WiiWBFS.file_match(paths[1]) is FormatMatch.FULL_MATCH
+        assert NINTENDO_WII.file_match(paths[1]) is FormatMatch.FULL_MATCH
+
+    with pytest.warns(UserWarning, match=r'game\.wbf1 is not the first file of a split WBFS image, reading the image from game\.wbfs'):
+        rom = WiiWBFS(paths[1])
+
+    assert rom['data'].read(len(iso_bytes)) == iso_bytes
+    _check_boot_file(rom)
+    assert rom['raw'].name == 'game.wbf1'
+    assert rom['file01'].name == 'game.wbfs'
+    assert rom['file02'].name == 'game.wbf2'
+    assert set(rom._storage_hash_paths) == set(paths)
+
+    paths[0].unlink()
+    assert WiiWBFS.file_match(paths[1]) is FormatMatch.BAD_STRUCTURE
+
+    with pytest.warns(UserWarning, match='not the first file'), pytest.raises(InvalidFormat, match='Missing WBFS image file: game.wbfs'):
+        WiiWBFS(paths[1])
+
+
+def test_wii_wbfs_split_missing_files(tmp_path: Path, wii_manager: PluginManager) -> None:
+    '''Split WBFS images with missing files MUST be detected and read with a warning, with the missing data unavailable.
+
+       WBFS sectors are read whole, so a sector that is not held entirely by the files is unavailable.'''
+    wii_manager.reload_plugin('frit.core.formats', 'nintendo_wii', {'wii_common_key': DUMMY_COMMON_KEY_HEX})
+    iso_bytes, _, _ = _build_wii_iso()
+    data = build_wbfs({0: iso_bytes, 1: b'\x01' * 4, 2: b'\x02' * 4})
+    # The first file holds the header sector and disc sector 0, the missing second file holds disc sector 1 and half
+    # of disc sector 2, and the third file holds the rest of disc sector 2.
+    paths = (tmp_path / 'game.wbfs', tmp_path / 'game.wbf2')
+    paths[0].write_bytes(data[:2 * WBFS_SECTOR])
+    paths[1].write_bytes(data[3 * WBFS_SECTOR + WBFS_SECTOR // 2:])
+
+    with warnings.catch_warnings():
+        warnings.simplefilter('error')
+        assert WiiWBFS.file_match(paths[0]) is FormatMatch.FULL_MATCH
+        assert NINTENDO_WII.file_match(paths[0]) is FormatMatch.FULL_MATCH
+
+    message = rf'WBFS image game\.wbfs is missing {len(data) - 2 * WBFS_SECTOR} bytes of data, which are unavailable: game\.wbf1 is missing'
+
+    with pytest.warns(UserWarning, match=message):
+        rom = WiiWBFS(paths[0])
+
+    # The later file is not used, as the files are found in order until one is missing.
+    assert 'file01' not in rom
+    assert rom.game_id == 'RSTE01'
+    assert rom.region is WiiRegion.NTSC_U
+    _check_boot_file(rom)
+    stream = rom['data']
+    assert stream.read(len(iso_bytes)) == iso_bytes
+
+    for sector in (1, 2):
+        stream.seek(sector * WBFS_SECTOR)
+
+        with pytest.raises(DiscImageError, match=f'WBFS sector {sector} is stored in a missing file'):
+            stream.read(4)
+
+    assert rom._whole_hash_data is None
+
+
+def test_wii_wbfs_in_archive(tmp_path: Path) -> None:
+    '''A split WBFS image in an archive MUST be found from its `.wbfs` file.'''
+    paths, iso_bytes, _, _ = _write_split_wbfs(tmp_path)
+    archive = tmp_path / 'game.zip'
+
+    with ZipFile(archive, 'w') as zf:
+        for path in paths:
+            zf.write(path, path.name)
+
+    assert WiiWBFS.file_match(archive) is FormatMatch.FULL_MATCH
+    rom = WiiWBFS(archive)
+    assert rom['data'].read(len(iso_bytes)) == iso_bytes
+    assert rom['file02'].name == 'game.wbf2'
+
+    ambiguous = tmp_path / 'ambiguous.zip'
+
+    with ZipFile(ambiguous, 'w') as zf:
+        zf.write(paths[0], 'a.wbfs')
+        zf.write(paths[0], 'b.wbfs')
+
+    assert WiiWBFS.file_match(ambiguous) is FormatMatch.UNDETECTABLE
+
+
+def test_wii_wbfs_other_name(tmp_path: Path) -> None:
+    '''WBFS images that are not named as WBFS files MUST be read from the opened file alone.'''
+    paths, iso_bytes, _, _ = _write_split_wbfs(tmp_path)
+    path = tmp_path / 'game.img'
+    path.write_bytes(b''.join(path.read_bytes() for path in paths))
+    assert WiiWBFS.file_match(path) is FormatMatch.STRUCTURE_MATCH
+    rom = WiiWBFS(path)
+    assert rom['data'].read(len(iso_bytes)) == iso_bytes
+    assert 'file01' not in rom
+
+
+def test_wii_disc_base_load_files(tmp_path: Path) -> None:
+    '''The default WiiDisc._load_files() MUST return the data from _load() and no other files.'''
+    iso_bytes, _, _ = _build_wii_iso()
+    path = tmp_path / 'game.iso'
+    path.write_bytes(iso_bytes)
+
+    with open_file(path) as opened:
+        data, files = WiiISO._load_files(opened, report=True)
+        assert files == ()
+        assert data.read(6) == b'RSTE01'
 
 
 def test_wii_wia(tmp_path: Path) -> None:

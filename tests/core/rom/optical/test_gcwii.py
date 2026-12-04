@@ -191,8 +191,9 @@ def test_ciso_rejects_malformed_images(data: bytes, message: str) -> None:
 
 
 def testbuild_wbfs() -> None:
-    image = WBFSFile(io.BytesIO(build_wbfs({0: b'\x01' * 4, 2: b'\x02' * 4})))
+    image = WBFSFile((io.BytesIO(build_wbfs({0: b'\x01' * 4, 2: b'\x02' * 4})),))
     assert image.sector_size == WBFS_SECTOR
+    assert image.missing_size == 0
     assert image.used_size == 3 * WBFS_SECTOR
     assert image.read_block(1) is None
     assert image.read_block(WBFS_TABLE_SIZE) is None
@@ -206,20 +207,86 @@ def testbuild_wbfs() -> None:
     stream.seek(2 * WBFS_SECTOR)
     assert stream.read(5) == b'\x02' * 4 + b'\0'
 
-    assert WBFSFile(io.BytesIO(build_wbfs({}))).used_size == 0
+    assert WBFSFile((io.BytesIO(build_wbfs({})),)).used_size == 0
+
+
+def _split(data: bytes, *offsets: int) -> tuple[io.BytesIO, ...]:
+    '''Split the data of a WBFS image into files at the given offsets.'''
+    bounds = (0, *offsets, len(data))
+    return tuple(io.BytesIO(data[start:end]) for start, end in zip(bounds, bounds[1:], strict=False))
+
+
+def test_wbfs_split_image() -> None:
+    '''The files of a split image MUST be read as their concatenated data, even where a sector spans two files.'''
+    sectors = {0: b'\x01' * WBFS_SECTOR, 1: bytes(range(256)) * (WBFS_SECTOR // 256), 3: b'\x03' * 4}
+    data = build_wbfs(sectors)
+    # The header sector is followed by disc sectors 0, 1, and 3, so the second file starts within disc sector 1.
+    image = WBFSFile(_split(data, 2 * WBFS_SECTOR + 0x123, 3 * WBFS_SECTOR, 3 * WBFS_SECTOR + 1))
+    assert image.missing_size == 0
+    assert image.used_size == 4 * WBFS_SECTOR
+
+    for index in range(4):
+        assert image.read_block(index) == WBFSFile((io.BytesIO(data),)).read_block(index)
+
+    assert image.open_disc(2 * WBFS_SECTOR).complete
+
+
+def test_wbfs_missing_files() -> None:
+    '''Images whose files hold less data than the WBFS partition MUST be read, with the missing sectors unavailable.'''
+    data = build_wbfs({0: b'\x01' * 4, 1: b'\x02' * 4, 2: b'\x03' * 4})
+    # Only the header sector, disc sector 0, and half of disc sector 1 are held by the files.
+    image = WBFSFile(_split(data[:2 * WBFS_SECTOR + WBFS_SECTOR // 2], WBFS_SECTOR))
+    assert image.missing_size == len(data) - 2 * WBFS_SECTOR - WBFS_SECTOR // 2
+    assert image.used_size == 3 * WBFS_SECTOR
+    assert image.read_block(0) == b'\x01' * 4 + bytes(WBFS_SECTOR - 4)
+    assert image.open_disc(WBFS_SECTOR).complete
+    assert not image.open_disc(2 * WBFS_SECTOR).complete
+
+    for index in (1, 2):
+        with pytest.raises(DiscImageError, match=f'WBFS sector {index} is stored in a missing file'):
+            image.read_block(index)
+
+    stream = image.open_disc(3 * WBFS_SECTOR)
+    assert stream.read(4) == b'\x01' * 4
+    stream.seek(WBFS_SECTOR)
+    with pytest.raises(DiscImageError, match='missing file'):
+        stream.read(4)
+
+
+class _ShortFile(io.BytesIO):
+    '''A file that reports a larger size than the data it returns when read.'''
+    __slots__ = ()
+
+    def seek(self: Self, offset: int, whence: int = io.SEEK_SET) -> int:
+        position = super().seek(offset, whence)
+        return position + 0x10 if whence == io.SEEK_END else position
+
+
+def test_wbfs_short_read() -> None:
+    data = build_wbfs({0: b'\x01' * 4})
+    image = WBFSFile((io.BytesIO(data[:WBFS_SECTOR]), _ShortFile(data[WBFS_SECTOR:-0x10])))
+
+    with pytest.raises(DiscImageError, match='Truncated WBFS sector 0'):
+        image.read_block(0)
 
 
 def test_wbfs_rejects_malformed_images() -> None:
     def check(data: bytes, message: str) -> None:
         with pytest.raises(DiscImageError, match=message):
-            WBFSFile(io.BytesIO(data))
+            WBFSFile((io.BytesIO(data),))
+
+    with pytest.raises(DiscImageError, match='has no files'):
+        WBFSFile(())
+
+    with pytest.raises(DiscImageError, match='at most 10 files'):
+        WBFSFile(_split(build_wbfs({}), *range(1, 11)))
 
     check(b'WBFS', 'Truncated WBFS header')
     check(b'WBFX' + build_wbfs({})[4:], 'Invalid WBFS magic')
     check(build_wbfs({}, hd_shift=8), 'Invalid WBFS sector sizes')
     check(build_wbfs({}, hd_shift=22), 'Invalid WBFS sector sizes')
     check(build_wbfs({}, wbfs_shift=64), 'Invalid WBFS sector sizes')
-    check(build_wbfs({}, extra=0x200)[:-1], 'does not match the size of the image')
+    check(build_wbfs({}) + bytes(0x200), 'does not match the size of the image')
     check(build_wbfs({}, wbfs_shift=14), 'smaller than Wii sectors')
     check(build_wbfs({}, discs=0), 'holds no disc')
 

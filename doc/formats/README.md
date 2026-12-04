@@ -303,7 +303,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Nintendo Wii Optical Disk image in ISO format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-iso-format) | ✅ | 🔒 | ✅ | 🔒 | ❌ |
 | [Nintendo Wii Optical Disk image in NFS format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-nfs-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Nintendo Wii Optical Disk image in RVZ format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-rvz-format) | ✅ | ✅ | ✅ | 🔒 | ❌ |
-| [Nintendo Wii Optical Disk image in WBFS format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-wbfs-format) | ⚠️ | ⚠️ | ❌ | ⚠️ | ❌ |
+| [Nintendo Wii Optical Disk image in WBFS format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-wbfs-format) | ✅ | 🔒 | ❌ | 🔒 | ❌ |
 | [Nintendo Wii Optical Disk image in WIA format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-wia-format) | ✅ | ✅ | ❌ | ⚠️ | ✅ |
 | [Nintendo Wii U disc image in WUD format](./UNSUPPORTED.md#nintendo-wii-u-disc-image-in-wud-format) | ❌ | ❌ | ❌ | — | — |
 | [Nintendo Wii U disc image in WUX format](./UNSUPPORTED.md#nintendo-wii-u-disc-image-in-wux-format) | ❌ | ❌ | ❌ | — | — |

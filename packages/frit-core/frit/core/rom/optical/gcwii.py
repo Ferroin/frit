@@ -33,6 +33,7 @@ lazy from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, mode
 from ...types.exceptions import FRITException
 lazy from ...file.expansion import check_expanded_size
 lazy from ...types.cache import Cache
+lazy from ...util import stream_lock
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -42,6 +43,8 @@ if TYPE_CHECKING:
 GCZ_MAGIC: Final = 0xB10BC001
 CISO_MAGIC: Final = b'CISO'
 WBFS_MAGIC: Final = b'WBFS'
+WBFS_MAX_FILES: Final = 10
+'''The largest number of files that a WBFS image can be split into.'''
 NFS_MAGIC: Final = b'EGGS'
 NFS_END_MAGIC: Final = b'SGGE'
 
@@ -394,19 +397,42 @@ class CISOFile:
 class WBFSFile:
     '''Parser for WBFS images holding a single disc.
 
-       Images split into several files are not supported.'''
+       `files` holds the opened files of the image in order, starting with the `.wbfs` file, which holds the WBFS
+       header. As for Dolphin, the data of the files is concatenated, and the size of the WBFS partition given in the
+       header must not exceed the size of the files together. Images split into several files are named with the
+       extensions `.wbfs` and `.wbf1` through `.wbf9`, so there can be at most `WBFS_MAX_FILES` files.
+
+       If the files hold less data than the WBFS partition, as when files of the image are missing, the image is
+       still parsed, `missing_size` is the size of the data that is missing, and WBFS sectors of the disc that lie in
+       that data raise DiscImageError when they are read.'''
     __slots__ = (
-        '__file',
-        '__file_lock',
+        '__ranges',
         '__sector_size',
+        '__size',
+        '__stored',
         '__table',
     )
 
-    def __init__(self: Self, file: ROBinary) -> None:
-        self.__file = file
-        self.__file_lock = Lock()
-        size = file.seek(0, io.SEEK_END)
-        magic, hd_sectors, hd_shift, wbfs_shift = _WBFS_HEADER.unpack(_read_exact(file, 0, _WBFS_HEADER.size, 'WBFS header'))
+    def __init__(self: Self, files: Sequence[ROBinary]) -> None:
+        if not files:
+            raise DiscImageError('WBFS image has no files')
+
+        if len(files) > WBFS_MAX_FILES:
+            raise DiscImageError(f'WBFS images have at most {WBFS_MAX_FILES} files')
+
+        ranges = []
+        stored = 0
+
+        for file in files:
+            with stream_lock(file):
+                size = file.seek(0, io.SEEK_END)
+
+            ranges.append((stored, size, file))
+            stored += size
+
+        self.__ranges: tuple[tuple[int, int, ROBinary], ...] = tuple(ranges)
+        self.__stored = stored
+        magic, hd_sectors, hd_shift, wbfs_shift = _WBFS_HEADER.unpack(self.__read(0, _WBFS_HEADER.size, 'WBFS header'))
 
         if magic != WBFS_MAGIC:
             raise DiscImageError('Invalid WBFS magic')
@@ -416,25 +442,63 @@ class WBFSFile:
 
         hd_sector_size = 1 << hd_shift
         sector_size = 1 << wbfs_shift
+        partition_size = hd_sectors * hd_sector_size
 
-        if hd_sectors * hd_sector_size != size:
+        if partition_size < stored:
             raise DiscImageError('WBFS partition size does not match the size of the image')
 
         if sector_size < WII_SECTOR_SIZE:
             raise DiscImageError('WBFS sectors are smaller than Wii sectors')
 
-        if _read_exact(file, _WBFS_HEADER.size, 1, 'WBFS disc table')[0] == 0:
+        if self.__read(_WBFS_HEADER.size, 1, 'WBFS disc table')[0] == 0:
             raise DiscImageError('WBFS image holds no disc')
 
         n_sectors = -(-_WBFS_DISC_SECTORS * WII_SECTOR_SIZE // sector_size)
-        table_data = _read_exact(file, hd_sector_size + _WBFS_DISC_HEADER_SIZE, n_sectors * 2, 'WBFS sector table')
+        table_data = self.__read(hd_sector_size + _WBFS_DISC_HEADER_SIZE, n_sectors * 2, 'WBFS sector table')
         table = struct.unpack(f'>{n_sectors}H', table_data)
 
-        if any(entry * sector_size + sector_size > size for entry in table):
+        if any(entry * sector_size + sector_size > partition_size for entry in table):
             raise DiscImageError('WBFS sector lies beyond the end of the image')
 
+        self.__size: int = partition_size
         self.__sector_size: int = sector_size
         self.__table: tuple[int, ...] = table
+
+    def __read(self: Self, offset: int, size: int, description: str) -> bytes:
+        '''Read exactly `size` bytes at an offset in the concatenated data of the files of the image.
+
+           Raises DiscImageError if the data is not held by the files.'''
+        out = bytearray()
+
+        for base, length, file in self.__ranges:
+            if len(out) == size:
+                break
+
+            position = offset + len(out)
+
+            if not base <= position < base + length:
+                continue
+
+            count = min(size - len(out), base + length - position)
+
+            with stream_lock(file):
+                file.seek(position - base)
+                chunk = file.read(count)
+
+            out.extend(chunk)
+
+            if len(chunk) != count:
+                break
+
+        if len(out) != size:
+            raise DiscImageError(f'Truncated {description}')
+
+        return bytes(out)
+
+    @property
+    def missing_size(self: Self) -> int:
+        '''The size of the data of the WBFS partition that the files of the image do not hold.'''
+        return self.__size - self.__stored
 
     @property
     def sector_size(self: Self) -> int:
@@ -446,23 +510,31 @@ class WBFSFile:
         '''The offset of the end of the last WBFS sector of the disc that the image stores.'''
         return max((index + 1 for index, entry in enumerate(self.__table) if entry), default=0) * self.__sector_size
 
+    def __available(self: Self, entry: int) -> bool:
+        return entry * self.__sector_size + self.__sector_size <= self.__stored
+
     def read_block(self: Self, index: int) -> bytes | None:
         '''Read one WBFS sector of the disc, or return None if the image does not store it.
 
-           Sector 0 of the partition holds the WBFS header, so a table entry of 0 marks a sector that is not stored.'''
+           Sector 0 of the partition holds the WBFS header, so a table entry of 0 marks a sector that is not stored.
+           Raises DiscImageError if the sector is stored in data that the files of the image do not hold.'''
         entry = self.__table[index] if index < len(self.__table) else 0
 
         if entry == 0:
             return None
 
-        with self.__file_lock:
-            return _read_exact(self.__file, entry * self.__sector_size, self.__sector_size, f'WBFS sector {index}')
+        if not self.__available(entry):
+            raise DiscImageError(f'WBFS sector {index} is stored in a missing file of the image')
+
+        return self.__read(entry * self.__sector_size, self.__sector_size, f'WBFS sector {index}')
 
     def open_disc(self: Self, size: int) -> BlockStream:
-        '''Return a seekable read-only stream of the first `size` bytes of the disc.'''
+        '''Return a seekable read-only stream of the first `size` bytes of the disc.
+
+           The stream is complete only if it reproduces every block of the disc, so that no sectors are missing.'''
         check_expanded_size(size)
         sectors = -(-size // self.__sector_size)
-        complete = sectors <= len(self.__table) and all(self.__table[:sectors])
+        complete = sectors <= len(self.__table) and all(entry and self.__available(entry) for entry in self.__table[:sectors])
         return BlockStream(size, self.__sector_size, self.read_block, complete=complete)
 
 

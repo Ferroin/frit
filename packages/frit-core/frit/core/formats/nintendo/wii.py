@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from enum import IntEnum, StrEnum, unique
 from typing import TYPE_CHECKING, cast
 lazy import hashlib
+lazy import warnings
 
 lazy from pathlib import Path
 
@@ -30,6 +31,7 @@ lazy from ...rom.optical.base import SiblingFiles
 lazy from ...rom.optical.gcwii import (
     NFS_FIRST_FILE,
     NFS_KEY_PATH,
+    WBFS_MAX_FILES,
     BlockStream,
     CISOFile,
     DiscImageError,
@@ -50,6 +52,7 @@ if TYPE_CHECKING:
     from typing import Any, ClassVar, Final, Self
 
     from ...file import FileObjectInfo
+    from ...file.node import Archive
     from ...file.patch import Patch
     from ...rom.base import ROM, ROMPart
     from ...types.file import ROBinary
@@ -433,13 +436,17 @@ class WiiDisc(
         try:
             opened = open_file(path, skip_container_formats=skip_container_formats)
             with retain_opened_file(opened):
-                self.__file = self._load(opened)
-                with retain_loaded_resources(self.__file, borrowed=(opened.file, opened.unpatched_file)):
+                self.__file, files = self._load_files(opened, report=True)
+                with retain_loaded_resources(self.__file, *(stream for _, stream in files), borrowed=(opened.file, opened.unpatched_file)):
                     self.__disc = _analyze(self.__file)
         except (FRITException, NotImplementedError, OSError, ValueError) as exc:
             raise InvalidFormat(f'{path} is not a Wii disc image: {exc}') from exc
 
         self._parts['raw'] = ROMFile(file=opened.unpatched_file, name=path.name)
+
+        for index, (name, stream) in enumerate(files, 1):
+            self._parts[f'file{index:02}'] = ROMFile(file=stream, name=name)
+
         self._parts['data'] = ROMFile(file=self.__file, name='ROM data')
         self._parts['track01'] = ROMFile(file=self.__file, name='Track 01')
 
@@ -453,7 +460,20 @@ class WiiDisc(
 
     @classmethod
     def _load(cls: type[WiiDisc], file: FileObjectInfo) -> ROBinary:
+        '''Return the decoded disc data of an image opened by frit.core.file.open_file().'''
         raise NotImplementedError
+
+    @classmethod
+    def _load_files(
+        cls: type[WiiDisc], file: FileObjectInfo, *, report: bool = False,
+    ) -> tuple[ROBinary, tuple[tuple[str, ROBinary], ...]]:
+        '''Return the decoded disc data of an image opened by frit.core.file.open_file(), and any other files it uses.
+
+           The other files are given as pairs of their names and data, leaving out the file that was opened. Problems
+           that do not prevent the image from being read are reported as warnings only if `report` is True, so that
+           they are reported when a ROM is loaded but not when files are checked against the format. The default
+           implementation returns the data returned by _load() and no other files.'''
+        return cls._load(file), ()
 
     def _open_decrypted_partitions(self: Self, opened: FileObjectInfo) -> list[tuple[int, ROBinary]]:
         raise NotImplementedError
@@ -680,17 +700,42 @@ class WiiCISO(
         return ciso.open_disc(standard_disc_size(ciso.used_size, ciso.block_size, wii=True))
 
 
+def _wbfs_file_name(name: str, index: int) -> str:
+    '''The name of file `index` of the split WBFS image that has a file named `name`.
+
+       As for Dolphin, the names differ only in their last character, which is the index of the file, or `s` for the
+       first file. The case of the name is kept.'''
+    first = 'S' if name[-4:-1].isupper() else 's'
+    return name[:-1] + (first if index == 0 else str(index))
+
+
+def _wbfs_file_index(name: str) -> int | None:
+    '''The index of a file of a WBFS image in the image, from its name, or None if it is not named as one.'''
+    extension = name[-5:].lower()
+
+    if extension == '.wbfs':
+        return 0
+
+    if extension[:4] == '.wbf' and extension[4] in '123456789':
+        return int(extension[4])
+
+    return None
+
+
 class WiiWBFS(
     _EncryptedWiiDisc,
     meta=_OpticalROMMeta,
     name='Nintendo Wii Optical Disc Image (WBFS)',
     id='nintendo-wii-wbfs',
+    priority=PRIORITY_MULTI_FILE,
     aliases=frozenset({
         'wii-wbfs',
     }),
     file_extensions=frozenset({
         '.wbfs',
+        *(f'.wbf{index}' for index in range(1, 10)),
     }),
+    multi_file=True,
     platform=PLATFORM,
     media_types=(
         OpticalMedia.WOD_SL,
@@ -702,13 +747,75 @@ class WiiWBFS(
     '''Nintendo Wii Optical Disc images in WBFS format.
 
        WBFS images do not record the size of the disc, so it is read as the smallest Wii Optical Disc that holds all
-       of the data in the image. Images split into several files are not supported.'''
+       of the data in the image.
+
+       As for Dolphin, an image may be split into several files: the `.wbfs` file, which holds the WBFS header, and
+       files with the same name but the extensions `.wbf1` through `.wbf9`, which are found next to it in order until
+       one is missing. `file01` and onwards are the files of the image other than the one that was opened. An image
+       opened from one of its later files is read from its `.wbfs` file, with a warning. If the files hold less data
+       than the WBFS header gives, as when some of them are missing, the image is still read with a warning, and the
+       data that is missing is unavailable: reading it raises an error.'''
     __slots__ = ()
 
     @classmethod
+    def _primary_member(cls: type[WiiWBFS], archive: Archive) -> str | None:
+        '''Return the only `.wbfs` file in an archive, or None if there is not exactly one.'''
+        members = tuple(filter(lambda x: not x.endswith('/') and _wbfs_file_index(Path(x).name) == 0, archive.members))
+        return members[0] if len(members) == 1 else None
+
+    @classmethod
     def _load(cls: type[WiiWBFS], file: FileObjectInfo) -> ROBinary:
-        wbfs = WBFSFile(file.file)
-        return wbfs.open_disc(standard_disc_size(wbfs.used_size, wbfs.sector_size, wii=True))
+        return cls._load_files(file)[0]
+
+    @classmethod
+    def _load_files(
+        cls: type[WiiWBFS], file: FileObjectInfo, *, report: bool = False,
+    ) -> tuple[ROBinary, tuple[tuple[str, ROBinary], ...]]:
+        name = file.path.name
+        opened = _wbfs_file_index(name)
+        files: list[tuple[str, ROBinary | None]] = []
+
+        if opened is None:
+            files.append((name, None))
+        else:
+            siblings = SiblingFiles(file.path.parent, file.node.skip_container_formats)
+            first = _wbfs_file_name(name, 0)
+
+            if opened != 0:
+                if report:
+                    warnings.warn(f'{name} is not the first file of a split WBFS image, reading the image from {first}', UserWarning, stacklevel=2)
+
+                try:
+                    files.append((first, siblings[first]))
+                except KeyError as exc:
+                    raise DiscImageError(f'Missing WBFS image file: {first}') from exc
+            else:
+                files.append((name, None))
+
+            for index in range(1, WBFS_MAX_FILES):
+                part = _wbfs_file_name(name, index)
+
+                if index == opened:
+                    files.append((part, None))
+                    continue
+
+                try:
+                    files.append((part, siblings[part]))
+                except KeyError:
+                    break
+
+        wbfs = WBFSFile(tuple(file.file if stream is None else stream for _, stream in files))
+
+        if report and wbfs.missing_size:
+            warnings.warn(
+                f'WBFS image {files[0][0]} is missing {wbfs.missing_size} bytes of data, which are unavailable: '
+                f'{_wbfs_file_name(name, len(files))} is missing, or a file of the image is truncated',
+                UserWarning,
+                stacklevel=2,
+            )
+
+        others = tuple((part, stream) for part, stream in files if stream is not None)
+        return wbfs.open_disc(standard_disc_size(wbfs.used_size, wbfs.sector_size, wii=True)), others
 
 
 def _open_rvz_partitions(image: RVZFile, partitions: Sequence[_PartitionInfo]) -> list[tuple[int, ROBinary]]:

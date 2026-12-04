@@ -884,23 +884,27 @@ setting, and exposing partition filesystems (`fsX` parts) from the decrypted par
 
 ### Nintendo Wii Optical Disk image in WBFS format
 
-- **Detect Support**: Conditional
+- **Detect Support**: Yes
 - **Read Support**: Conditional
 - **Write Support**: No
 - **Filesystem Access**: Conditional
 - **Conditions**: A configured [Wii Common Key](../../user/CONFIG.md#wii-common-key) (`wii_common_key` in the
   `nintendo_wii` plugin configuration) is required to decrypt the encrypted partitions of the disc. Without it, the
   unencrypted disc header and raw disc data remain readable. Partition filesystems (`fsX` parts) require the key
-  when the disc header enables encryption. WBFS images split into several files are not supported.
+  when the disc header enables encryption.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
-- **File Extensions**: `.wbfs`
+- **File Extensions**: `.wbfs`, `.wbf1`, `.wbf2`, `.wbf3`, `.wbf4`, `.wbf5`, `.wbf6`, `.wbf7`, `.wbf8`, `.wbf9`
 - **Format ID**: `nintendo-wii-wbfs`
 - **Converts From**: None
 
-Reads WBFS images holding a single disc; images split into several files are not supported. WBFS images do not record
-the size of the disc, so the data is that of the smallest single-layer or dual-layer disc holding every stored sector.
-The disc is validated, and its partitions are decrypted with the configured Wii Common Key, as for the ISO format.
+Reads WBFS images holding a single disc. Images may be split into up to ten files: the `.wbfs` file, which holds the
+WBFS header, and files with the same name and the extensions `.wbf1` through `.wbf9`, which are found in order until one
+is missing. An image opened from a later file is read from its `.wbfs` file, with a warning. If the files hold less data
+than the WBFS header gives, the image is read with a warning, and WBFS sectors not held entirely by the files are
+unavailable. WBFS images do not record the size of the disc, so the data is that of the smallest single-layer or
+dual-layer disc holding every stored sector. The disc is validated, and its partitions are decrypted with the
+configured Wii Common Key, as for the ISO format.
 
 ### Nintendo Wii Optical Disk image in WIA format
 
