@@ -15,7 +15,7 @@ ISO 9660 entry recording times and flags are parsed.
 - **Read Support**: Yes
 - **Write Support**: Yes
 - **Filesystem Access**: Yes
-- **Verified Against Real Dumps**: No
+- **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
 - **Format ID**: `sony-playstation-1-cue`

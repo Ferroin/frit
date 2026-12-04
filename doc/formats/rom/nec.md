@@ -5,7 +5,7 @@ plugin.
 
 Recognized top-level filesystems are exposed as `fs0`, `fs1`, and so on in ROM order, skipping unrecognized filesystems.
 These parts alias existing filesystem parts; nested filesystems receive no separate parts. N88-BASIC entry attributes
-are exposed. FAT entry attributes and creation, modification, and access timestamps are parsed where applicable.
+are exposed.
 
 ## `nec_pc88` plugin
 
@@ -15,7 +15,7 @@ are exposed. FAT entry attributes and creation, modification, and access timesta
 - **Read Support**: Yes
 - **Write Support**: No
 - **Filesystem Access**: Conditional
-- **Conditions**: Filesystems are not available for 2DD disks.
+- **Conditions**: Filesystems are not available for 1DD and 2DD disks.
 - **Verified Against Real Dumps**: No
 - **Detection**: Heuristic (media type and filesystem)
 - **File Extensions**: `.d88`
@@ -24,7 +24,7 @@ are exposed. FAT entry attributes and creation, modification, and access timesta
 
 D88 images holding several disks are supported. Images are heuristic matches if a disk is 2D or 1D or holds an N88-BASIC
 filesystem. Disk headers and sectors are parsed, and N88-BASIC filesystems on 2D, 1D, and 2HD disks are parsed.
-N88-BASIC filesystems on 2DD disks are not parsed.
+N88-BASIC filesystems on 1DD and 2DD disks are not parsed.
 
 ## `nec_pce` plugin
 

@@ -254,12 +254,12 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [DVD Video Disc Image (ISO)](./rom/media.md#dvd-video-disc-image-iso) | ✅ | ✅ | ✅ | ✅ | ❌ |
 | [DVD Video Disc Image (MDS/MDF)](./rom/media.md#dvd-video-disc-image-mdsmdf) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
 | [DVD Video Disc Image (Nero NRG)](./rom/media.md#dvd-video-disc-image-nero-nrg) | ✅ | ✅ | ❌ | ✅ | ❌ |
-| [Enhanced CD Disc Image (BIN/CUE)](./rom/media.md#enhanced-cd-disc-image-bincue) | ✅ | ✅ | ✅ | ✅ | ❌ |
-| [Enhanced CD Disc Image (cdrdao TOC)](./rom/media.md#enhanced-cd-disc-image-cdrdao-toc) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
-| [Enhanced CD Disc Image (CHD)](./rom/media.md#enhanced-cd-disc-image-chd) | ✅ | ✅ | ✅ | ✅ | ❌ |
-| [Enhanced CD Disc Image (CloneCD)](./rom/media.md#enhanced-cd-disc-image-clonecd) | ✅ | ✅ | ❌ | ✅ | ❌ |
-| [Enhanced CD Disc Image (MDS/MDF)](./rom/media.md#enhanced-cd-disc-image-mdsmdf) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
-| [Enhanced CD Disc Image (Nero NRG)](./rom/media.md#enhanced-cd-disc-image-nero-nrg) | ✅ | ✅ | ❌ | ✅ | ❌ |
+| [Enhanced CD Disc Image (BIN/CUE)](./rom/media.md#enhanced-cd-disc-image-bincue) | ✅ | ✅ | ✅ | ⚠️ | ❌ |
+| [Enhanced CD Disc Image (cdrdao TOC)](./rom/media.md#enhanced-cd-disc-image-cdrdao-toc) | ⚠️ | ⚠️ | ❌ | ⚠️ | ❌ |
+| [Enhanced CD Disc Image (CHD)](./rom/media.md#enhanced-cd-disc-image-chd) | ✅ | ✅ | ✅ | ⚠️ | ❌ |
+| [Enhanced CD Disc Image (CloneCD)](./rom/media.md#enhanced-cd-disc-image-clonecd) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
+| [Enhanced CD Disc Image (MDS/MDF)](./rom/media.md#enhanced-cd-disc-image-mdsmdf) | ⚠️ | ⚠️ | ❌ | ⚠️ | ❌ |
+| [Enhanced CD Disc Image (Nero NRG)](./rom/media.md#enhanced-cd-disc-image-nero-nrg) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
 | [Fujitsu FM Towns disc image in BIN/CUE format](./UNSUPPORTED.md#fujitsu-fm-towns-disc-image-in-bincue-format) | ❌ | ❌ | ❌ | — | — |
 | [Fujitsu FM Towns disc image in cdrdao TOC format](./UNSUPPORTED.md#fujitsu-fm-towns-disc-image-in-cdrdao-toc-format) | ❌ | ❌ | ❌ | — | — |
 | [Fujitsu FM Towns disc image in CHD format](./UNSUPPORTED.md#fujitsu-fm-towns-disc-image-in-chd-format) | ❌ | ❌ | ❌ | — | — |
@@ -301,9 +301,9 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Nintendo Wii Optical Disk image in GCZ format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-gcz-format) | ✅ | ⚠️ | ❌ | ⚠️ | ✅ |
 | [Nintendo Wii Optical Disk image in ISO format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-iso-format) | ✅ | ⚠️ | ✅ | ⚠️ | ❌ |
 | [Nintendo Wii Optical Disk image in NFS format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-nfs-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
-| [Nintendo Wii Optical Disk image in RVZ format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-rvz-format) | ✅ | ✅ | ✅ | ✅ | ❌ |
+| [Nintendo Wii Optical Disk image in RVZ format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-rvz-format) | ✅ | ✅ | ✅ | ⚠️ | ❌ |
 | [Nintendo Wii Optical Disk image in WBFS format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-wbfs-format) | ⚠️ | ⚠️ | ❌ | ⚠️ | ❌ |
-| [Nintendo Wii Optical Disk image in WIA format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-wia-format) | ✅ | ✅ | ❌ | ✅ | ✅ |
+| [Nintendo Wii Optical Disk image in WIA format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-wia-format) | ✅ | ✅ | ❌ | ⚠️ | ✅ |
 | [Nintendo Wii U disc image in WUD format](./UNSUPPORTED.md#nintendo-wii-u-disc-image-in-wud-format) | ❌ | ❌ | ❌ | — | — |
 | [Nintendo Wii U disc image in WUX format](./UNSUPPORTED.md#nintendo-wii-u-disc-image-in-wux-format) | ❌ | ❌ | ❌ | — | — |
 | [Philips CD-i disc image in BIN/CUE format](./rom/philips.md#philips-cd-i-disc-image-in-bincue-format) | ✅ | ✅ | ✅ | ⚠️ | ❌ |
@@ -369,7 +369,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Sony PlayStation 2 standalone raw 2448-byte disc image](./rom/sony.md#sony-playstation-2-standalone-raw-2448-byte-disc-image) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Sony PlayStation 3 disc image in DVD-style CHD format](./UNSUPPORTED.md#sony-playstation-3-disc-image-in-dvd-style-chd-format) | ❌ | ❌ | ❌ | — | — |
 | [Sony PlayStation 3 disc image in ISO format](./UNSUPPORTED.md#sony-playstation-3-disc-image-in-iso-format) | ❌ | ❌ | ❌ | — | — |
-| [Sony PlayStation disc image in BIN/CUE format](./rom/sony.md#sony-playstation-disc-image-in-bincue-format) | ✅ | ✅ | ✅ | ✅ | ❌ |
+| [Sony PlayStation disc image in BIN/CUE format](./rom/sony.md#sony-playstation-disc-image-in-bincue-format) | ✅ | ✅ | ✅ | ✅ |✅ |
 | [Sony PlayStation disc image in cdrdao TOC format](./rom/sony.md#sony-playstation-disc-image-in-cdrdao-toc-format) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
 | [Sony PlayStation disc image in CHD format](./rom/sony.md#sony-playstation-disc-image-in-chd-format) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Sony PlayStation disc image in CloneCD format](./rom/sony.md#sony-playstation-disc-image-in-clonecd-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
@@ -473,7 +473,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [NEC PC-9800 / PC-9801 hard disk image in NHD format](./UNSUPPORTED.md#nec-pc-9800--pc-9801-hard-disk-image-in-nhd-format) | ❌ | ❌ | ❌ | — | — |
 | [NEC PC-9800 / PC-9801 hard disk image in THD format](./UNSUPPORTED.md#nec-pc-9800--pc-9801-hard-disk-image-in-thd-format) | ❌ | ❌ | ❌ | — | — |
 | [NEC PC-9800 / PC-9801 raw floppy disk image](./UNSUPPORTED.md#nec-pc-9800--pc-9801-raw-floppy-disk-image) | ❌ | ❌ | ❌ | — | — |
-| [Nintendo 64 64DD disk image](./rom/nintendo.md#nintendo-64-64dd-disk-image) | ✅ | ✅ | ❌ | ✅ | ❌ |
+| [Nintendo 64 64DD disk image](./rom/nintendo.md#nintendo-64-64dd-disk-image) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
 | [Nintendo Famicom Disk System disk image in FDS format](./rom/nintendo.md#nintendo-famicom-disk-system-disk-image-in-fds-format) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Nintendo Famicom Disk System disk image in FDS format with fwNES header](./rom/nintendo.md#nintendo-famicom-disk-system-disk-image-in-fds-format-with-fwnes-header) | ✅ | ✅ | ✅ | ✅ | ❌ |
 | [Nintendo Famicom Disk System disk image in plain QD format](./rom/nintendo.md#nintendo-famicom-disk-system-disk-image-in-plain-qd-format) | ✅ | ✅ | ✅ | ✅ | ❌ |

@@ -238,7 +238,7 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 - **Format ID**: `media-cdeg-ccd`
 - **Converts From**: None
 
-Detection requires a CUE sheet whose tracks are all `AUDIO` or `CDG`, with at least one `CDG` track containing Extended
+Detection requires a CCD file whose tracks are all `AUDIO` or `CDG`, with at least one `CDG` track containing Extended
 Graphics (Mode 2) R-W subchannel packs.
 
 The IMG file must be next to the CCD file and have the same name. The SUB file is optional, but if present must hold the
@@ -258,7 +258,7 @@ subchannel data of every track; tracks are only treated as having subcodes when 
 - **Format ID**: `media-cdeg-mds`
 - **Converts From**: None
 
-Detection requires a CUE sheet whose tracks are all `AUDIO` or `CDG`, with at least one `CDG` track containing Extended
+Detection requires an MDS file whose tracks are all `AUDIO` or `CDG`, with at least one `CDG` track containing Extended
 Graphics (Mode 2) R-W subchannel packs.
 
 The MDF file is the one named in the MDS file. Only MDS version 1 files whose tracks are each stored in a single data
@@ -340,7 +340,7 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 - **Format ID**: `media-cdg-ccd`
 - **Converts From**: None
 
-Detection requires a CUE sheet whose tracks are all `AUDIO` or `CDG`, with at least one `CDG` track and no Extended
+Detection requires a CCD file whose tracks are all `AUDIO` or `CDG`, with at least one `CDG` track and no Extended
 Graphics (Mode 2) R-W subchannel packs.
 
 The IMG file must be next to the CCD file and have the same name. The SUB file is optional, but if present must hold the
@@ -360,7 +360,7 @@ subchannel data of every track; tracks are only treated as having subcodes when 
 - **Format ID**: `media-cdg-mds`
 - **Converts From**: None
 
-Detection requires a CUE sheet whose tracks are all `AUDIO` or `CDG`, with at least one `CDG` track and no Extended
+Detection requires an MDS file whose tracks are all `AUDIO` or `CDG`, with at least one `CDG` track and no Extended
 Graphics (Mode 2) R-W subchannel packs.
 
 The MDF file is the one named in the MDS file. Only MDS version 1 files whose tracks are each stored in a single data
@@ -401,7 +401,8 @@ carrying R-W subcode data and no Extended Graphics (Mode 2) packs.
 - **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: Yes
-- **Filesystem Access**: Yes
+- **Filesystem Access**: Conditional
+- **Conditions**: Filesystems are only exposed for data tracks holding ISO 9660 or UDF.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
@@ -420,8 +421,9 @@ of type 1 are supported.
 - **Detect Support**: Conditional
 - **Read Support**: Conditional
 - **Write Support**: No
-- **Filesystem Access**: Yes
-- **Conditions**: cdrdao TOC files with FIFO inputs, compressed audio, or Mode 0 tracks are not supported.
+- **Filesystem Access**: Conditional
+- **Conditions**: cdrdao TOC files with FIFO inputs, compressed audio, or Mode 0 tracks are not supported. Filesystems are only exposed
+  for data tracks holding ISO 9660 or UDF.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.toc`
@@ -436,14 +438,15 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 - **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: No
-- **Filesystem Access**: Yes
+- **Filesystem Access**: Conditional
+- **Conditions**: Filesystems are only exposed for data tracks holding ISO 9660 or UDF.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.ccd`
 - **Format ID**: `media-enhanced-cd-ccd`
 - **Converts From**: None
 
-Detection requires a CUE sheet with at least two tracks consisting of one or more `AUDIO` tracks followed by exactly one
+Detection requires a CCD file with at least two tracks consisting of one or more `AUDIO` tracks followed by exactly one
 data track. If the data track contains an ISO 9660 or UDF filesystem, it is exposed as `fs0` and as that track's part.
 
 The IMG file must be next to the CCD file and have the same name. The SUB file, if present, must hold the subchannel
@@ -454,16 +457,17 @@ data of every track.
 - **Detect Support**: Conditional
 - **Read Support**: Conditional
 - **Write Support**: No
-- **Filesystem Access**: Yes
+- **Filesystem Access**: Conditional
 - **Conditions**: Only MDS version 1 files whose tracks are each stored in a single data file are supported; other MDS
-  files are neither detected nor read.
+  files are neither detected nor read. Filesystems are only exposed
+  for data tracks holding ISO 9660 or UDF.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.mds`
 - **Format ID**: `media-enhanced-cd-mds`
 - **Converts From**: None
 
-Detection requires a CUE sheet with at least two tracks consisting of one or more `AUDIO` tracks followed by exactly one
+Detection requires an MDS file with at least two tracks consisting of one or more `AUDIO` tracks followed by exactly one
 data track. If the data track contains an ISO 9660 or UDF filesystem, it is exposed as `fs0` and as that track's part.
 
 The MDF file is the one named in the MDS file. Only MDS version 1 files whose tracks are each stored in a single data
@@ -474,7 +478,8 @@ file are supported.
 - **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: No
-- **Filesystem Access**: Yes
+- **Filesystem Access**: Conditional
+- **Conditions**: Filesystems are only exposed for data tracks holding ISO 9660 or UDF.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.nrg`
@@ -489,7 +494,8 @@ The Nero footer and metadata are excluded from the disc data.
 - **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: Yes
-- **Filesystem Access**: Yes
+- **Filesystem Access**: Conditional
+- **Conditions**: Filesystems are only exposed for data tracks holding ISO 9660 or UDF.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -546,7 +552,7 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 - **Format ID**: `media-pcd-ccd`
 - **Converts From**: None
 
-Detection requires a CUE sheet whose first track is a data track containing an ISO 9660 filesystem with
+Detection requires a CCD file whose first track is a data track containing an ISO 9660 filesystem with
 `PHOTO_CD/INFO.PCD`, and whose remaining tracks (if any) are data or `AUDIO` tracks.
 
 The IMG file must be next to the CCD file and have the same name. The SUB file, if present, must hold the subchannel
@@ -566,7 +572,7 @@ data of every track.
 - **Format ID**: `media-pcd-mds`
 - **Converts From**: None
 
-Detection requires a CUE sheet whose first track is a data track containing an ISO 9660 filesystem with
+Detection requires an MDS file whose first track is a data track containing an ISO 9660 filesystem with
 `PHOTO_CD/INFO.PCD`, and whose remaining tracks (if any) are data or `AUDIO` tracks.
 
 The MDF file is the one named in the MDS file. Only MDS version 1 files whose tracks are each stored in a single data
@@ -648,7 +654,7 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 - **Format ID**: `media-svcd-ccd`
 - **Converts From**: None
 
-Detection requires a CUE sheet whose first track is a data track containing an ISO 9660 filesystem with `SVCD/INFO.SVD`
+Detection requires a CCD file whose first track is a data track containing an ISO 9660 filesystem with `SVCD/INFO.SVD`
 and `SVCD/ENTRIES.SVD`, and whose remaining tracks (if any) are Mode 2 or `AUDIO` tracks.
 
 The IMG file must be next to the CCD file and have the same name. The SUB file, if present, must hold the subchannel
@@ -668,7 +674,7 @@ data of every track.
 - **Format ID**: `media-svcd-mds`
 - **Converts From**: None
 
-Detection requires a CUE sheet whose first track is a data track containing an ISO 9660 filesystem with `SVCD/INFO.SVD`
+Detection requires an MDS file whose first track is a data track containing an ISO 9660 filesystem with `SVCD/INFO.SVD`
 and `SVCD/ENTRIES.SVD`, and whose remaining tracks (if any) are Mode 2 or `AUDIO` tracks.
 
 The MDF file is the one named in the MDS file. Only MDS version 1 files whose tracks are each stored in a single data
@@ -750,7 +756,7 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 - **Format ID**: `media-vcd-ccd`
 - **Converts From**: None
 
-Detection requires a CUE sheet whose first track is a data track containing an ISO 9660 filesystem with `VCD/INFO.VCD`
+Detection requires a CCD file whose first track is a data track containing an ISO 9660 filesystem with `VCD/INFO.VCD`
 and `VCD/ENTRIES.VCD`, and whose remaining tracks (if any) are Mode 2 or `AUDIO` tracks.
 
 The IMG file must be next to the CCD file and have the same name. The SUB file, if present, must hold the subchannel
@@ -770,7 +776,7 @@ data of every track.
 - **Format ID**: `media-vcd-mds`
 - **Converts From**: None
 
-Detection requires a CUE sheet whose first track is a data track containing an ISO 9660 filesystem with `VCD/INFO.VCD`
+Detection requires an MDS file whose first track is a data track containing an ISO 9660 filesystem with `VCD/INFO.VCD`
 and `VCD/ENTRIES.VCD`, and whose remaining tracks (if any) are Mode 2 or `AUDIO` tracks.
 
 The MDF file is the one named in the MDS file. Only MDS version 1 files whose tracks are each stored in a single data

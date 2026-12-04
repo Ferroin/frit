@@ -477,7 +477,9 @@ bytes between 1 MiB and 240 MiB in size. Filename structure and most header fiel
 - **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: No
-- **Filesystem Access**: Yes
+- **Filesystem Access**: Conditional
+- **Conditions**: Only areas formatted with the Nintendo MultiFileSystem (MFS) are exposed, and images detected only by a
+  legacy cartridge-style header expose no filesystems.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disk system data and image size, or a legacy cartridge-style header
 - **File Extensions**: `.d64`, `.ndd`
@@ -524,8 +526,8 @@ ROMs must be between 1 kiB and 1 MiB in size. Only filename structure is parsed.
 - **Format ID**: `nintendo-entertainment-system-ines`
 - **Converts From**: `nintendo-entertainment-system-tnes`, `nintendo-entertainment-system-unif`
 
-iNES header detection requires the iNES magic number to be present at the correct location. ROMs must be between 1 kiB
-and 1 MiB in size. Filename structure and most iNES header fields are parsed. NES 2.0 header matching takes precedence
+iNES header detection requires the iNES magic number to be present at the correct location. Files must be between 1 KiB
+and 1 MiB in size, plus the 16-byte header. Filename structure and most iNES header fields are parsed. NES 2.0 header matching takes precedence
 over iNES header matching.
 
 ### Nintendo Entertainment System / Family Computer raw cartridge dump with NES 2.0 emulator header
@@ -540,8 +542,8 @@ over iNES header matching.
 - **Format ID**: `nintendo-entertainment-system-nes2.0`
 - **Converts From**: `nintendo-entertainment-system-tnes`, `nintendo-entertainment-system-unif`
 
-NES 2.0 header detection requires the iNES magic number to be present at the correct location. ROMs must be between 1
-kiB and 1 MiB in size. Filename structure and most NES 2.0 header fields are parsed. NES 2.0 header matching takes
+NES 2.0 header detection requires the iNES magic number to be present at the correct location. Files must be between 1
+KiB and 1 MiB in size, plus the 16-byte header. Filename structure and most NES 2.0 header fields are parsed. NES 2.0 header matching takes
 precedence over iNES header matching.
 
 ### Nintendo Entertainment System / Family Computer cartridge dump in TNES format
@@ -625,7 +627,7 @@ expansion audio flags, program size, and text from auth and tlbl chunks up to 1 
 - **Converts From**: None
 
 Internal header detection requires the MN, NINTENDO, and 2P magic numbers to show up in the right locations. ROMs must
-be between 8655 bytes and 2 MiB in size. Filename structure and most header fields are parsed.
+be between 8656 bytes and 2 MiB in size. Filename structure and most header fields are parsed.
 
 ## `nintendo_satellaview` plugin
 
@@ -864,7 +866,9 @@ from that of an ISO image of the same disc.
 - **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: Yes
-- **Filesystem Access**: Yes
+- **Filesystem Access**: Conditional
+- **Conditions**: Partitions stored without being decrypted, as in images converted without a configured Wii Common Key,
+  need a configured [Wii Common Key](../../user/CONFIG.md#wii-common-key) (`wii_common_key` in the `nintendo_wii` plugin configuration).
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.rvz`
@@ -900,7 +904,8 @@ The disc is validated, and its partitions are decrypted with the configured Wii 
 - **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: No
-- **Filesystem Access**: Yes
+- **Filesystem Access**: Conditional
+- **Conditions**: Partitions stored without being decrypted are not exposed as filesystems.
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
 - **File Extensions**: `.wia`
