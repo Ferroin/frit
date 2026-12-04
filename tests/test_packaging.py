@@ -34,10 +34,9 @@ def project_metadata(name: str) -> dict[str, Any]:
 
 def test_shared_version() -> None:
     '''All distributions MUST use the version reported by frit.core.version.'''
-    assert project_metadata('frit-core')['version'] == VERSION
-    assert project_metadata('frit-frontend-cli')['version'] == VERSION
-    assert project_metadata('frit-config')['version'] == VERSION
-    assert project_metadata('frit-frontend-mcp')['version'] == VERSION
+    names = sorted(path.parent.name for path in PACKAGES.glob('*/pyproject.toml'))
+    assert len(names) > 4
+    assert {name: project_metadata(name)['version'] for name in names} == dict.fromkeys(names, VERSION)
 
 
 def test_cli_requires_matching_core() -> None:
