@@ -14,5 +14,6 @@ This database is provided by the `lost_level_archive` plugin in the `frit.core.d
 - **Homepage**: <https://github.com/televandalist/lost-level-archive>
 
 FRIT fetches the current DATs through a sparse Git checkout or from the repository ZIP. It can include legacy DATs,
-discover loose DATs, and match ROMs locally. Fetched DATs are stored together under `lost_level_archive/dats/`.
+discover loose DATs, and match ROMs locally. Fetched DATs are stored together as a single
+`lost_level_archive/dats/catalog.zip`, which is only rewritten when its members change.
 See [Database options](../user/CONFIG.md#database-options).

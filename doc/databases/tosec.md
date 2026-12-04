@@ -13,5 +13,5 @@ This database is provided by the `tosec` plugin in the `frit.core.dat.databases`
 - **Homepage**: <https://tosecdev.org/>
 
 FRIT fetches the official complete DAT pack, including TOSEC, TOSEC-ISO, and TOSEC-PIX, and stores the selected DATs
-under `tosec/dats/`. It can also discover local DATs and matches ROMs locally.
-See [Database options](../user/CONFIG.md#database-options).
+as a single `tosec/dats/catalog.zip`, which is only rewritten when its members change. It can also discover local DATs
+and matches ROMs locally. See [Database options](../user/CONFIG.md#database-options).

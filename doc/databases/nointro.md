@@ -14,6 +14,6 @@ This database is provided by the `nointro` plugin in the `frit.core.dat.database
 - **DAT Format**: [`logiqx-xml`](../formats/dat/logiqx.md#logiqx-xml-dat-file)
 - **Homepage**: <https://datomatic.no-intro.org/>
 
-FRIT fetches the selected XML DAT pack from DAT-o-MATIC by default and stores the selected DATs under `nointro/dats/`.
-It can import a local ZIP or discover loose DATs and matches ROMs locally.
-See [Database options](../user/CONFIG.md#database-options).
+FRIT fetches the selected XML DAT pack from DAT-o-MATIC by default and stores the selected DATs as a single
+`nointro/dats/catalog.zip`, which is only rewritten when its members change. It can import a local ZIP or discover loose
+DATs and matches ROMs locally. See [Database options](../user/CONFIG.md#database-options).
