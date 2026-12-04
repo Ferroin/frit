@@ -71,7 +71,7 @@ exclude = [
 ]
 explicit_package_bases = true
 # Directories are searched recursively, which, unlike glob patterns, honors `exclude`.
-files = [".github/scripts/*.py", "packages", "tests"]
+files = [".agents/skills/test-suite-stress/scripts/*.py", ".github/scripts/*.py", "build-pex.py", "packages", "tests"]
 # Each workspace member contributes one portion of the `frit` namespace package.
 mypy_path = [
     "$MYPY_CONFIG_FILE_DIR/packages/frit-config",

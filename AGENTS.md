@@ -137,7 +137,7 @@ package.
 | `native/` | Not a package; build support shared by all `frit.native` distributions (see `native/README.md`) |
 | `native/cmake/` | CMake modules that build the shared vendored libraries and Cython extension modules, and build files for vendored libraries that lack a usable one |
 | `native/vendor/` | Git submodules pinning the third-party libraries that are shared between `frit.native` distributions |
-| `tests/` | Test suite shared by all distributions: `tests/core/` for `frit.core`, `tests/frontend/_common/` for `frit.frontend._common`, `tests/frontend/cli/` for `frit.frontend.cli`, `tests/frontend/mcp/` for `frit.frontend.mcp`, `tests/native/` for `frit.native` |
+| `tests/` | Test suite shared by all distributions: `tests/core/` for `frit.core`, `tests/frontend/_common/` for `frit.frontend._common`, `tests/frontend/cli/` for `frit.frontend.cli`, `tests/frontend/mcp/` for `frit.frontend.mcp`, `tests/config/` for `frit.config`, `tests/native/` for `frit.native` |
 | `doc/` | Documentation outside of the Python code (see [Documentation](#documentation)) |
 | `.github/labels.yml`, `.github/labeler.yml` | Automatic labeling configuration |
 | `.github/ci.yml` | CI configuration: tool versions, build platforms, and native distributions, read by `.github/scripts/ci-config.py` |
@@ -183,7 +183,8 @@ package.
   extensions, written in C, C++, or Rust, that accelerate specific parts of frit. Each package under it MUST be its own
   independently publishable distribution, and `frit.native` itself MUST NOT contain an `__init__.py` or any other files
   directly.
-- Packages under `frit.native` MUST be optional: code in `frit.core` and `frit.frontend.cli` MUST keep working, with reduced
+- Packages under `frit.native` MUST be optional: code in `frit.core`, `frit.frontend.cli`, and `frit.frontend.mcp` MUST keep
+  working, with reduced
   performance or reduced functionality where unavoidable, when they are not installed.
 - Dependencies MUST be declared by each distribution that imports them directly.
 - All distributions MUST use the same version, which MUST match `frit.core.version.VERSION`. `frit-frontend-cli` and
