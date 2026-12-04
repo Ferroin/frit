@@ -30,19 +30,10 @@ files that FRIT loads without being given a format, such as those used to match 
 
 ## Configuring plugins
 
-The [`plugins` configuration section](CONFIG.md#plugins) selects which plugin modules and plugins are loaded and
-supplies the configuration of each plugin. A whole module or an individual plugin can be disabled, and unlisted plugins
-of a loaded module are loaded without configuration. The options a plugin accepts are defined by that plugin.
-
-Every plugin that provides formats, including all of the built-in ones, accepts a `priorities` option that changes the
-[autodetection priorities](CONFIG.md#format-priorities) of its formats.
-
-The built-in `nintendo_wii` plugin also manages the [Wii common keys](CONFIG.md#wii-common-key), including their load,
-unload, and reload lifecycle. It reports the Wii common keys as requirements for the encrypted content each key
-unlocks. The built-in `sony_psp` plugin reports all six [PSP NPDRM keys](CONFIG.md#psp-npdrm-keys) as requirements
-for decrypting fixed-key NPUMDIMG archives in PBP disc images.
-
-Both `nintendo_gamecube` and `nintendo_wii` accept [RVZ conversion options](CONFIG.md#rvz-conversion-options).
+How plugins are selected and configured, and the options of the built-in plugins, are described under
+[`plugins`](CONFIG.md#plugins) in the configuration documentation. Options that a plugin accepts are defined by that
+plugin, and options that leave part of its functionality unavailable when they are omitted are reported as its
+requirements.
 
 ## Databases
 

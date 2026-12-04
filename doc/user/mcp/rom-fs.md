@@ -73,7 +73,7 @@ newline. An empty file returns `{"result":""}`. This differs from CLI `cat`, whi
 
 The optional `offset` and `length` arguments select a byte range; by default the whole file is returned. A range that
 extends past the end of the file is shortened, and an `offset` at or past the end returns `{"result":""}`. Reads larger
-than `mcp.max-cat-size` (16 MiB by default) are tool errors, so larger files must be read in ranges:
+than [`mcp.max-cat-size`](../CONFIG.md#mcp-server-options) are tool errors, so larger files must be read in ranges:
 
 ```json
 {"data":"ROM_BASE64","filename":"image.rom","path":"fs0/file.bin","offset":16777216,"length":16777216}

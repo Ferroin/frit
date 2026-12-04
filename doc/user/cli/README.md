@@ -508,7 +508,7 @@ the highest value the system allows when they start.
 
 When `dat cache` is given a directory, its DAT files are checked, parsed, and cached in parallel by
 [`concurrency.workers`](../CONFIG.md#concurrency) worker processes. When `dat match` or `dat report` is given a
-directory, and for `lr lookup`, the DAT files that are not cached yet are parsed and cached in parallel by them, and all
+directory, the DAT files that are not cached yet are parsed and cached in parallel by them, and all
 of them are then loaded from the cache; no worker processes are used when every DAT file is already cached. A single DAT
 file is always handled by the command itself.
 

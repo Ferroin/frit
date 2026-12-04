@@ -396,7 +396,8 @@ class MCPConfig(_Model):
     )
     # Limits are `None` when there is no limit, which is written as `-1` or `null` in configuration files.
     max_cat_size: int | None = Field(default=MAX_CAT_SIZE, alias='max-cat-size', description=(
-        f'Largest number of bytes that `rom_fs_cat` returns in one call. {_SIZE_DESCRIPTION}, or `-1` for no limit.'
+        'Largest number of bytes of file data that a tool returns in one call, including `rom_fs_cat`, `container_cat`, and '
+        f'tools that return files as Base64 data. {_SIZE_DESCRIPTION}, or `-1` for no limit.'
     ))
     max_submission_size: int | None = Field(default=MAX_SUBMISSION_SIZE, alias='max-submission-size', description=(
         f'Largest size of a file submitted to a tool, after Base64 decoding. {_SIZE_DESCRIPTION}, or `-1` for no limit.'
@@ -525,8 +526,8 @@ class Config(_Model):
         f'ignoring case. Defaults to {", ".join(f"`{x}`" for x in DEFAULT_HASHES)}. Standard digests that are left out are not '
         'reported, while a left out RetroAchievements hash (`ra_hash`) or libretro identifier (`lr_crc`) is reported as '
         f'`Skipped`. {", ".join(f"`{x}`" for x in OPTIONAL_HASHES)} are an error unless the frit-core extra that provides '
-        'them is installed. The default for the `hashes` option of the CLI `rom info` command and the MCP `rom_info` '
-        'tool.'
+        'them is installed. The default for the `hashes` option of the CLI `rom info` command and of the MCP `rom_info` '
+        'and `rom_report` tools.'
     ))
     verify_container_hashes: StrictBool = Field(default=False, alias='verify-container-hashes', description=(
         'Whether digests that a container records for a ROM or its component files, such as the CRC32 of a ZIP or 7-Zip '

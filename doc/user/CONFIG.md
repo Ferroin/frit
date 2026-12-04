@@ -48,6 +48,7 @@ exclude-formats:
   container: []
   dat: []
 limits:
+  max-expanded-size: 16GiB
   patch:
     max-patch-size: 1GiB
     max-decoded-size: 1GiB
@@ -114,17 +115,16 @@ of the range of those defaults.
   addition to the threads running them. Operations started while the others hold all of these threads run on their
   own thread alone.
 - `concurrency.workers`: the largest number of worker processes used to process requests and files in parallel, such
-  as the DAT files in a directory given to the CLI `dat match`, `dat report`, and `dat cache` commands, the libretro
-  databases that the CLI `lr lookup` command caches, the files scanned by the CLI `rom report` and `dat report`
-  commands, and MCP tool calls. The default is the number of CPUs, but at most `4`. `0` does this work in the FRIT
-  process itself, while `1` still hands it to a single worker process. Each worker process applies `concurrency.readers`
-  on its own.
+  as the DAT files in a directory given to the CLI `dat match`, `dat report`, and `dat cache` commands, the files
+  scanned by the CLI `rom report`, `dat report`, `lr report`, and `ra report` commands, and MCP tool calls. The
+  default is the number of CPUs, but at most `4`. `0` does this work in the FRIT process itself, while `1` still hands
+  it to a single worker process. Each worker process applies `concurrency.readers` on its own.
 
 ### `dats`
 
-A default DAT file or directory of DAT files, used by the CLI `dat match` command when `DATPATH` is omitted and by the
-MCP `dat_match` tool when no DAT is submitted. The MCP server caches it in the background when it starts and after each
-reload, as described in the [MCP documentation](mcp/README.md). Defaults to `null` (unset).
+A default DAT file or directory of DAT files, used by the CLI `dat match` and `dat cache` commands when `DATPATH` is
+omitted, and by the MCP `dat_match`, `dat_cache`, and `dat_report` tools when no DAT is given. The MCP server caches it
+in the background when it starts and after each reload, as described in the [MCP documentation](mcp/README.md). Defaults to `null` (unset).
 
 ### `logging`
 
@@ -177,8 +177,8 @@ nor reported, for the ROM as a whole and for its components, while the RetroAchi
 reported as `Skipped`. Container checksums are always reported. The `features` CLI command and MCP tool list the
 hash names that can be used with the extras that are installed.
 
-This list is the default for the CLI `rom info --hashes` option and for the `hashes` argument of the MCP `rom_info`
-tool, which can add hashes to it, remove hashes from it, select the default hashes with `default`, or select all
+This list is the default for the CLI `rom info --hashes` option and for the `hashes` argument of the MCP `rom_info` and
+`rom_report` tools, which can add hashes to it, remove hashes from it, select the default hashes with `default`, or select all
 available hashes with `all`. Unlike those, this option does not accept `+` or `-` prefixes, `default`, or `all`.
 
 ### `verify-container-hashes`
@@ -265,9 +265,10 @@ are not listed are logged as warnings. A plugin whose options it does not accept
 error, and a plugin that its module does not provide is logged as a warning.
 
 `frit config check` reports listed modules that cannot be loaded and plugin options that are not accepted as errors, and
-plugins that their module does not provide as warnings. It imports the modules that are not disabled to check them, but
-does not load their plugins, so problems that plugins only find when they are loaded, such as
-[format priorities](#format-priorities) for formats that a plugin does not provide, are not reported.
+plugins that their module does not provide as warnings. It imports the modules that are not disabled to check them, and
+checks that the [format priorities](#format-priorities) of each plugin only list formats that the plugin provides, but
+does not load the plugins, so problems that plugins only find when they are loaded, such as formats of different plugins
+that share an ID or alias and are given the same priority, are not reported.
 
 FRIT's [built-in plugins](PLUGINS.md#built-in-plugins) are configured and disabled in the same way. For example, this
 disables the Sony PlayStation 2 formats and all built-in patch formats:
@@ -631,7 +632,9 @@ The `mcp` section only applies to the MCP server.
   option overrides it within the same range.
 - `mcp.disabled-tools`: names of tools to disable. Disabled tools are omitted from discovery and cannot be called.
   Defaults to an empty list.
-- `mcp.max-cat-size`: a limit on how many bytes `rom_fs_cat` returns in one call. Defaults to `16MiB`.
+- `mcp.max-cat-size`: a limit on how many bytes of file data a tool returns in one call, which applies to `rom_fs_cat`,
+  `container_cat`, and every tool that returns a file as Base64 data, such as `rom_convert`, `container_create`,
+  `container_convert`, `patch_apply`, `patch_create`, `patch_convert`, and `db_export`. Defaults to `16MiB`.
 - `mcp.local-files` (`mcp.local_files` in Python) allows tools to open files on the server by path.
   It defaults to `true` for stdio and `false` for network transports, including when `--transport` overrides the configuration.
   Enabling it for a network transport logs a warning because anyone with access to the MCP server socket can access

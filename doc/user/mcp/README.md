@@ -19,8 +19,8 @@ selects SSE. The default HTTP host is `127.0.0.1` and port is `8000`. `--config-
 `NONE` and console logs use stderr so stdio protocol output stays separate.
 
 The server uses the [same configuration file as the CLI](../CONFIG.md), including the
-[`mcp` section](../CONFIG.md#mcp-server-options) for server-specific options such as disabled tools and the `rom_fs_cat`
-size limit. Plugin modules selected by the [`plugins` section](../CONFIG.md#plugins) are loaded when the server starts;
+[`mcp` section](../CONFIG.md#mcp-server-options) for server-specific options such as disabled tools and the size limit
+for returned file data. Plugin modules selected by the [`plugins` section](../CONFIG.md#plugins) are loaded when the server starts;
 the server does not start if a listed module cannot be loaded. The server
 [reloads its configuration](../CONFIG.md#reloading) when the configuration file changes or on `SIGUSR1`, and reopens its
 log file on `SIGHUP`.
