@@ -22,7 +22,7 @@ jobs:
 
   publish:
     needs: build
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-slim
     environment: pypi
     permissions:
       id-token: write
