@@ -19,6 +19,9 @@ from frit.core.threads import get_max_threads, set_max_threads
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
+# The writer and the codecs MUST give the same results with and without frit.native.chd.
+pytestmark = pytest.mark.usefixtures('chd_backend')
+
 
 @pytest.fixture
 def without_native(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
@@ -235,3 +238,19 @@ def test_write_cd_chd_subchannel() -> None:
     t1.subchannel = BytesIO(sub1[:96])
     with pytest.raises(ValueError, match='Truncated'):
         write_cd_chd(BytesIO(), (t1,), (0,), hunk_bytes=4 * CD_FRAME_SIZE, codecs=('cdzl',))
+
+
+def test_write_chd_short_source() -> None:
+    '''A source that ends before `logical_bytes` MUST raise the same OSError with either backend.'''
+    with pytest.raises(OSError, match='Unexpected end of source stream'):
+        write_chd(BytesIO(), BytesIO(bytes(4096)), logical_bytes=8192, hunk_bytes=4096, unit_bytes=2048, codecs=('zlib',))
+
+
+def test_write_chd_large_hunks(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Hunks larger than frit.native.chd accepts MUST be written by the Python writer.'''
+    monkeypatch.setattr(_native, '_MAX_NATIVE_HUNK_BYTES', 2048)
+    data = bytes(range(256)) * 32
+    buf = BytesIO()
+    write_chd(buf, BytesIO(data), logical_bytes=len(data), hunk_bytes=4096, unit_bytes=2048, codecs=('zlib',))
+    buf.seek(0)
+    assert CHDFile(buf).read_logical(0, len(data)) == data

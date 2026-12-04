@@ -43,6 +43,9 @@ _LOGGER: Final = logging.getLogger(__name__)
 # frit.native.chd.write_chd() compresses on at most this many threads.
 _MAX_WRITE_THREADS: Final = 4
 
+# The largest hunk size frit.native.chd.write_chd() accepts.
+_MAX_NATIVE_HUNK_BYTES: Final = 0xff_ffff
+
 # The flag of a CHD metadata entry that includes it in the overall SHA-1.
 _METADATA_CHECKSUM: Final = 1
 
@@ -120,9 +123,10 @@ def write_chd(
        `data` is read from its start. Compression runs on the calling
        thread and on up to three threads reserved with reserve_threads().
        False is returned without writing anything if frit.native.chd is
-       not installed.'''
+       not installed, or if it cannot write the file as requested.'''
     loaded = _load()
-    if loaded is None:
+    if loaded is None or hunk_bytes > _MAX_NATIVE_HUNK_BYTES or any(len(entry.tag) != 4 for entry in metadata):
+        # The Python writer handles what the extension rejects, so that the errors do not depend on it.
         return False
     wanted = min(_MAX_WRITE_THREADS, -(-logical_bytes // hunk_bytes)) - 1 if codecs else 0
     data.seek(0)
