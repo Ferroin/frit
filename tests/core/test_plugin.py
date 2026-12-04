@@ -2202,3 +2202,15 @@ def test_custom_meta() -> None:
     assert _Extended.META == _Meta(name='Extended', config=None, extra=3)
     assert cast('_Meta', _Default.META).extra == 0
     assert not hasattr(_Base, 'META')
+
+
+def test_path_options() -> None:
+    '''Plugin configuration fields holding paths MUST be marked with PATH_OPTION.'''
+    from frit.core.dat.plugin import DatabasePluginConfig
+    from frit.core.formats.snk._neosd_plugin import NeoSDConfig
+    from frit.core.plugin import FormatPluginConfig, path_options
+
+    assert path_options(DatabasePluginConfig) == {'state_dir', 'discover_paths'}
+    assert path_options(NeoSDConfig) == {'layout_dat'}
+    assert path_options(FormatPluginConfig) == frozenset()
+    assert path_options(int) == frozenset()

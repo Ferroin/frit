@@ -8,7 +8,7 @@ from threading import Lock
 from typing import TYPE_CHECKING
 lazy from pathlib import Path
 
-from ...plugin import FormatPlugin, FormatPluginConfig, PluginKind
+from ...plugin import PATH_OPTION, FormatPlugin, FormatPluginConfig, PluginKind
 lazy from .. import _neogeo
 lazy from ...registry import FORMAT_REGISTRY
 
@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 
 @dataclass(kw_only=True, frozen=True, slots=True)
 class NeoSDConfig(FormatPluginConfig):
-    layout_dat: str | None = field(default=None, doc=(
+    layout_dat: str | None = field(default=None, metadata=PATH_OPTION, doc=(
         'Path to a local DAT whose chip layouts replace the bundled MAME layouts, or `null` to use the bundled layouts.'
     ))
 

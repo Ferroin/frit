@@ -37,6 +37,10 @@ base classes, the plugin lifecycle, dependencies between plugins, and how a plug
 Plugins that accept configuration declare it as a dataclass. Describe each field for users with the `doc` argument of
 `dataclasses.field()`, which `frit config setup` shows when the plugin is configured.
 
+Give fields that hold a path, or a sequence of paths, `metadata=frit.core.plugin.PATH_OPTION`. Frontends resolve
+relative paths given for them in a configuration file against the directory of that file, and pass on paths starting
+with `~` unchanged for the plugin to expand.
+
 When omitting an option leaves part of the plugin's functionality unavailable, give the option a default and declare it
 in `config_requirements` on the plugin class. Describe the functionality users will lose when they omit the option.
 Frontends can read each description and check whether the option was explicitly supplied through

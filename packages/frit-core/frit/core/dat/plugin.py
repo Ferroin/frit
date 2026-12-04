@@ -48,7 +48,7 @@ lazy import weakref
 lazy from pathlib import Path
 lazy from threading import Lock
 
-from frit.core.plugin import FritPlugin, PluginException, _PluginMeta
+from frit.core.plugin import PATH_OPTION, FritPlugin, PluginException, _PluginMeta
 from frit.core.types.cache import KeyedLock
 from frit.core.types.exceptions import FRITException
 lazy from frit.core.filelock import FileLock
@@ -187,14 +187,14 @@ class DatabasePluginConfig:
     '''Configuration accepted by every database plugin.
 
        Plugins that need options of their own SHOULD subclass this.'''
-    state_dir: Path | None = field(default=None, doc=(
+    state_dir: Path | None = field(default=None, metadata=PATH_OPTION, doc=(
         'Directory holding the fetched and parsed data of the database, in a subdirectory named after its ID. '
         'Defaults to the `state-dir` option of the configuration.'
     ))
     source_url: str | None = field(default=None, doc=(
         'URL the database is fetched from, replacing the default URL of the database, or `null` for the default.'
     ))
-    discover_paths: tuple[Path, ...] | None = field(default=None, doc=(
+    discover_paths: tuple[Path, ...] | None = field(default=None, metadata=PATH_OPTION, doc=(
         'Paths searched for a local copy of the database files when none have been fetched, replacing the default '
         'locations, or `null` for the default locations.'
     ))

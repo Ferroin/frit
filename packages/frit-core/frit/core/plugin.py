@@ -281,6 +281,16 @@ class FormatRegistry(TrackedRegistry, Protocol):
     def register(self: Self, fmt: Any, /, *, owner: object = None, priority: int | None = None) -> None: ...
 
 
+#: Metadata marking a field of a plugin configuration dataclass that holds a path, or a sequence of paths. Frontends
+#: resolve relative paths given for such fields in a configuration file against the directory of that file.
+PATH_OPTION: Final = frozendict({'frit.path': True})
+
+
+def path_options(schema: type, /) -> frozenset[str]:
+    '''Return the names of the fields of a plugin configuration dataclass that are marked with `PATH_OPTION`.'''
+    return frozenset(f.name for f in fields(schema) if f.metadata.get('frit.path')) if is_dataclass(schema) else frozenset()
+
+
 @dataclass(kw_only=True, frozen=True, slots=True)
 class FormatPluginConfig:
     '''Configuration accepted by format plugins that do not declare their own configuration.'''
@@ -1867,6 +1877,7 @@ __all__: Final = (
     'PLUGIN_API_VERSION',
     'PLUGIN_ENTRY_POINT_GROUP',
     'PLUGIN_MANAGER',
+    'PATH_OPTION',
     'FritPlugin',
     'FormatPlugin',
     'FormatPluginConfig',
@@ -1887,6 +1898,7 @@ __all__: Final = (
     'format_plugin',
     'load_plugin_module',
     'load_plugins',
+    'path_options',
     'reload_plugin',
     'reload_plugin_module',
     'reload_plugins',
