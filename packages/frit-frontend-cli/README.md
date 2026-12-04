@@ -6,14 +6,16 @@ provides the underlying `frit.core` library.
 
 It requires Python 3.15 or newer.
 
-Each release of `frit-frontend-cli` requires the release of `frit-core` with the same version number. Optional features
-of the library are enabled by installing the matching extras of `frit-core` alongside `frit-frontend-cli`, for example
-`pip install frit-frontend-cli 'frit-core[chd]'`.
+Each release of `frit-frontend-cli` requires the releases of `frit-core`, `frit-config`, and `frit-frontend-common` with the
+same version number. Optional features of the library are enabled by installing the matching extras of `frit-core`
+alongside `frit-frontend-cli`, for example `pip install frit-frontend-cli 'frit-core[chd]'`. The `remote` extra
+(`frit-frontend-cli[remote]`) installs `frit-core[remote]`, which features that download data over the network, such
+as fetching managed databases, require.
 
 See the [project repository](https://github.com/Ferroin/frit/) for full documentation.
 
 Use `frit rom fs ls`, `stat`, `cat`, and `cp` to inspect and extract embedded filesystems, and `frit rom fs mount` to
 mount them read-only, which requires the `mount` extra (`frit-frontend-cli[mount]`) on UNIX-like systems and Dokany 2.x
-on Windows. See [ROM filesystem commands](../../doc/user/cli/rom-fs.md) for path rules, output, copying, and mounting.
+on Windows. See [ROM filesystem commands](https://github.com/Ferroin/frit/blob/main/doc/user/cli/rom-fs.md) for path rules, output, copying, and mounting.
 
-See the [CLI user guide](../../doc/user/cli/README.md) for configuration, output formats, and the command reference.
+See the [CLI user guide](https://github.com/Ferroin/frit/blob/main/doc/user/cli/README.md) for configuration, output formats, and the command reference.
