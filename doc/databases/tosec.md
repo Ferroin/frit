@@ -9,7 +9,7 @@ This database is provided by the `tosec` plugin in the `frit.core.dat.databases`
 - **Remote Lookup**: Not Applicable
 - **Conditions**: Fetching requires the `remote` extra. Local discovery requires `discover_paths`.
 - **Database ID**: `tosec`
-- **DAT Format**: [Logiqx](../formats/dat/logiqx.md#logiqx-xml-dat-file)
+- **DAT Format**: [`logiqx-xml`](../formats/dat/logiqx.md#logiqx-xml-dat-file)
 - **Homepage**: <https://tosecdev.org/>
 
 FRIT fetches the official complete DAT pack, including TOSEC, TOSEC-ISO, and TOSEC-PIX, and stores the selected DATs

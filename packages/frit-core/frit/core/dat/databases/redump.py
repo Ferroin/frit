@@ -79,7 +79,7 @@ class RedumpDatabasePlugin(
     config=RedumpDatabaseConfig,
     db_id='redump',
     description='The Redump optical disc database',
-    dat_format='logiqx',
+    dat_format='logiqx-xml',
     homepage='https://redump.info/',
 ):
     '''Manage Redump DATs from redump.info, another ZIP, or loose local DATs.'''

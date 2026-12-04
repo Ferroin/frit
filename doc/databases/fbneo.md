@@ -9,7 +9,7 @@ This database is provided by the `fbneo` plugin in the `frit.core.dat.databases`
 - **Remote Lookup**: Not Applicable
 - **Conditions**: Fetching requires the `remote` extra (`frit-core[remote]`). Local discovery requires `discover_paths`.
 - **Database ID**: `fbneo`
-- **DAT Format**: [Logiqx](../formats/dat/logiqx.md#logiqx-xml-dat-file)
+- **DAT Format**: [`logiqx-xml`](../formats/dat/logiqx.md#logiqx-xml-dat-file)
 - **Homepage**: <https://github.com/libretro/FBNeo>
 
 Fetches the DAT files that the FinalBurn Neo libretro core used by RetroArch publishes in the `dats` directory of its

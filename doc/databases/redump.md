@@ -9,7 +9,7 @@ This database is provided by the `redump` plugin in the `frit.core.dat.databases
 - **Remote Lookup**: Not Applicable
 - **Conditions**: Fetching requires the `remote` extra. Local discovery requires `discover_paths`.
 - **Database ID**: `redump`
-- **DAT Format**: [Logiqx](../formats/dat/logiqx.md#logiqx-xml-dat-file)
+- **DAT Format**: [`logiqx-xml`](../formats/dat/logiqx.md#logiqx-xml-dat-file)
 - **Homepage**: <https://redump.info/>
 
 FRIT downloads the DAT of each selected system from <https://redump.info/downloads> unless only local discovery is

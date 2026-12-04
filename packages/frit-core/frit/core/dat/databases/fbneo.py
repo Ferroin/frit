@@ -33,7 +33,7 @@ class FBNeoDatabasePlugin(
     config=DATPackConfig,
     db_id='fbneo',
     description='The DAT files of the FinalBurn Neo emulator, as used by its libretro core',
-    dat_format='logiqx',
+    dat_format='logiqx-xml',
     homepage='https://github.com/libretro/FBNeo',
     staged_fetch=True,
 ):

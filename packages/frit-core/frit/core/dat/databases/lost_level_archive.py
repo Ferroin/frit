@@ -68,7 +68,7 @@ class LostLevelArchiveDatabasePlugin(
     config=LostLevelArchiveDatabaseConfig,
     db_id='lost_level_archive',
     description='The Lost Level Archive game database',
-    dat_format='logiqx',
+    dat_format='logiqx-xml',
     homepage=_REPOSITORY,
 ):
     '''Fetch the current DATs, optionally including legacy DATs.'''

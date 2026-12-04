@@ -12,7 +12,7 @@ class TOSECDatabasePlugin(
     config=DATPackConfig,
     db_id='tosec',
     description='The Old School Emulation Center database',
-    dat_format='logiqx',
+    dat_format='logiqx-xml',
     homepage='https://tosecdev.org/',
 ):
     '''Manage TOSEC DATs from the official DAT pack or from a local copy.'''

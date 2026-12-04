@@ -11,7 +11,7 @@ This database is provided by the `nointro` plugin in the `frit.core.dat.database
   A local ZIP can be imported through `source_path`.
   Discovery of loose DATs requires `discover_paths`.
 - **Database ID**: `nointro`
-- **DAT Format**: [Logiqx](../formats/dat/logiqx.md#logiqx-xml-dat-file)
+- **DAT Format**: [`logiqx-xml`](../formats/dat/logiqx.md#logiqx-xml-dat-file)
 - **Homepage**: <https://datomatic.no-intro.org/>
 
 FRIT fetches the selected XML DAT pack from DAT-o-MATIC by default and stores the selected DATs under `nointro/dats/`.

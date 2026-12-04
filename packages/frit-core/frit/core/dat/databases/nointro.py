@@ -62,7 +62,7 @@ class NoIntroDatabasePlugin(
     config=NoIntroDatabaseConfig,
     db_id='nointro',
     description='The No-Intro game database',
-    dat_format='logiqx',
+    dat_format='logiqx-xml',
     homepage='https://datomatic.no-intro.org/',
 ):
     '''Manage No-Intro DATs from DAT-o-MATIC, another ZIP, or loose local DATs.'''

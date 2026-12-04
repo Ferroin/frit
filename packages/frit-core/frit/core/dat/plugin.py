@@ -418,7 +418,7 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
        together with `name`, and MAY give `remote`, which defaults to
        False, and the other class parameters of FritPlugin:
 
-       `class MyDatabase(DatabasePlugin, name='My database', db_id='mydb', description='My database', dat_format='logiqx',
+       `class MyDatabase(DatabasePlugin, name='My database', db_id='mydb', description='My database', dat_format='logiqx-xml',
        homepage='https://example.com/'):`
 
        They MAY also give `exportable=False` for databases whose files

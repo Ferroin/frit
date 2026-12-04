@@ -104,7 +104,7 @@ def test_registered() -> None:
     '''The plugin MUST be provided by the built-in database module.'''
     assert FRIT_PLUGINS['fbneo'] is FBNeoDatabasePlugin
     info = FBNeoDatabasePlugin.DB_INFO
-    assert (info.db_id, info.dat_format, info.remote, info.exportable) == ('fbneo', 'logiqx', False, True)
+    assert (info.db_id, info.dat_format, info.remote, info.exportable) == ('fbneo', 'logiqx-xml', False, True)
 
 
 def test_discover_and_populate(tmp_path: Path) -> None:

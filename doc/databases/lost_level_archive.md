@@ -10,7 +10,7 @@ This database is provided by the `lost_level_archive` plugin in the `frit.core.d
 - **Conditions**: Fetching requires Git or the `remote` extra. ZIP downloads specifically require the `remote` extra.
   Local discovery requires `discover_paths`.
 - **Database ID**: `lost_level_archive`
-- **DAT Format**: [Logiqx](../formats/dat/logiqx.md#logiqx-xml-dat-file)
+- **DAT Format**: [`logiqx-xml`](../formats/dat/logiqx.md#logiqx-xml-dat-file)
 - **Homepage**: <https://github.com/televandalist/lost-level-archive>
 
 FRIT fetches the current DATs through a sparse Git checkout or from the repository ZIP. It can include legacy DATs,
