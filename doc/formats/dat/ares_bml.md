@@ -14,7 +14,7 @@ Both formats are provided by the `ares_bml` plugin in the `frit.core.dat.formats
 Reads Arcade and Vs. System game manifests and databases. Each top-level game becomes an entry, and each named ROM
 load becomes a file with its size, CRC32, SHA-1, and dump status where present. Continuation lengths are added to
 the corresponding file size. Fill and reload directives are skipped. A game can name a parent set. FRIT records the
-first database revision and preserves the ROM-set and driver fields when present.
+first database revision and preserves the ROM-set and drivers fields when present.
 
 ## ares BML whole-ROM game manifest
 

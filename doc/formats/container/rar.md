@@ -1,28 +1,57 @@
 # `rar` plugin
 
-This format is provided by the `rar` plugin in the `frit.core.file.container` [plugin module](../../user/PLUGINS.md).
+These formats are provided by the `rar` plugin in the `frit.core.file.container` [plugin module](../../user/PLUGINS.md).
+RAR archives are read through `rars` when the `frit-core[rars]` extra is installed, and otherwise through the base
+`rarfile` dependency, which needs an external tool such as `unrar`. Encrypted archives are not supported.
 
-## RAR
+## RAR (rars)
 
 - **Detect Support**: Conditional
 - **Read Support**: Conditional
 - **Write Support**: No
-- **Conditions**: Install `frit-core[rars]` to detect and read RAR archives directly. When this extra is absent,
-  FRIT uses the base `rarfile` dependency with a supported tool such as `unrar`. Supply passwords
-  directly through the underlying RAR library. For multi-volume archives, open the first `.rar` file and
-  keep the remaining `.partNN.rar` or legacy `.r00`, `.r01`, … files alongside it.
+- **Conditions**: Requires `frit-core[rars]`. Without it, RAR archives are handled as [RAR (rarfile)](#rar-rarfile).
+- **Reading multi-volume archives**: Open the first `.rar` file and keep the remaining `.partNN.rar` or legacy `.r00`,
+  `.r01`, … files alongside it.
 - **File Extensions**: `.rar`
-- **Format IDs**: `rar-rars`, `rar`
+- **Format ID**: `rar-rars`
 
-## Self-extracting RAR
+`rars` must recognize the file as a RAR archive. This format is preferred to `rar` when both are available.
+
+## RAR (rarfile)
 
 - **Detect Support**: Conditional
 - **Read Support**: Conditional
 - **Write Support**: No
-- **Conditions**: Install `frit-core[rars]` to detect and read these archives directly. When this extra is absent, FRIT
-  uses the base `rarfile` dependency with a supported tool such as `unrar`.
+- **Conditions**: Requires an external tool that `rarfile` supports, such as `unrar`. Without one, files are not
+  detected as RAR archives.
+- **Reading multi-volume archives**: Open the first `.rar` file and keep the remaining `.partNN.rar` or legacy `.r00`,
+  `.r01`, … files alongside it.
+- **File Extensions**: `.rar`
+- **Format ID**: `rar`
+
+The file must start with a RAR 1.5–4.x or RAR 5.0 signature.
+
+## Self-extracting RAR (rars)
+
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Conditions**: Requires `frit-core[rars]`. Without it, these archives are handled as
+  [Self-extracting RAR (rarfile)](#self-extracting-rar-rarfile).
 - **Detection**: The file must start with a header that appears to be a valid DOS, Windows (PE, NE, LE, or LX), ELF, or
-  Mach-O executable, whatever program the stub is. With rars, the archive starts at the first RAR signature within the
-  first 8 MiB, and its headers must be readable. With `rarfile`, the signature must be within the first 2 MiB.
+  Mach-O executable, whatever program the stub is. The archive starts at the first RAR signature within the first
+  8 MiB, and its headers must be readable, so executables that only contain the signature are not matched.
 - **File Extensions**: `.exe`
-- **Format IDs**: `rar-rars-sfx`, `rar-sfx`
+- **Format ID**: `rar-rars-sfx`
+
+## Self-extracting RAR (rarfile)
+
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Conditions**: Requires an external tool that `rarfile` supports, such as `unrar`. Without one, files are not
+  detected as self-extracting RAR archives.
+- **Detection**: The file must start with a header that appears to be a valid DOS, Windows (PE, NE, LE, or LX), ELF, or
+  Mach-O executable, whatever program the stub is, and the RAR signature must be within the first 2 MiB.
+- **File Extensions**: `.exe`
+- **Format ID**: `rar-sfx`

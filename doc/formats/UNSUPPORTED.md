@@ -2439,9 +2439,8 @@ No freely licensed sample archive was found.
 
 #### SSP
 
-- **Read Support**: No
-- **Write Support**: No
 - **Support Planned**: No
+- **File Extensions**: `.ssp`
 
 SSP (Sega Saturn Patcher) is a proprietary, undocumented format used by the closed-source Sega Saturn Patcher tool.
 Rather than operating on a single flat binary stream, SSP packages disc-level modifications—such as ISO 9660 file

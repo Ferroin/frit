@@ -1,4 +1,4 @@
-# DOSCenter plugin
+# `doscenter` plugin
 
 The `frit.core.dat.formats` [plugin module](../../user/PLUGINS.md) provides this format through the `doscenter` plugin.
 

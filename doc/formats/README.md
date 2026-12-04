@@ -62,7 +62,8 @@ several match equally well.
 
 ROM information includes a `filename` entry listing the fields parsed from the ROM file name (without its extension) by
 each of the No-Intro, Redump, and TOSEC naming conventions that it matches, each along with the matched convention in
-`filename_format`. The list is empty when the name matches none of these conventions.
+`filename_format`. The list is empty when the name matches none of these conventions. Only the final extension is
+removed, so `Game (USA).nes.gz` is parsed as `Game (USA).nes`.
 
 Details of each format, including how it is identified, the file extensions it is matched by, and the data that is
 parsed from it, can be found by following the link for that format in the tables below. Supported formats are documented
@@ -684,23 +685,25 @@ providing it.
 
 | Format | Detect | Read | Write |
 |:--- |:---:|:---:|:---:|
-| [7-Zip (including multi-volume)](./container/seven_zip.md#7-zip) | ✴️ | ✴️ | ✴️ |
+| [7-Zip (including multi-volume)](./container/seven_zip.md#7-zip) | ✴️ | ⚠️ | ⚠️ |
 | [ARJ (including multi-volume)](./container/arj.md#arj) | ✴️ | ⚠️ | ❌ |
 | [Bzip2](./container/bzip2.md#bzip2) | ✅ | ✅ | ✅ |
 | [GZip](./container/gzip.md#gzip) | ✅ | ✅ | ✅ |
 | [LHA / LZH, LArc, and PMarc](./container/lha.md#lha--lzh-larc-and-pmarc) | ✴️ | ⚠️ | ❌ |
 | [Microsoft CAB (including multi-volume)](./container/cab.md#microsoft-cab) | ✴️ | ✴️ | ❌ |
-| [RAR (including multi-volume)](./container/rar.md#rar) | ⚠️ | ⚠️ | ❌ |
+| [RAR (rarfile, including multi-volume)](./container/rar.md#rar-rarfile) | ⚠️ | ⚠️ | ❌ |
+| [RAR (rars, including multi-volume)](./container/rar.md#rar-rars) | ⚠️ | ⚠️ | ❌ |
 | [Self-extracting 7-Zip](./container/seven_zip.md#self-extracting-7-zip) | ⚠️ | ⚠️ | ❌ |
 | [Self-extracting ARJ](./container/arj.md#self-extracting-arj) | ✴️ | ⚠️ | ❌ |
 | [Self-extracting LHA / LZH, LArc, and PMarc](./container/lha.md#self-extracting-lha--lzh-larc-and-pmarc) | ✴️ | ⚠️ | ❌ |
 | [Self-extracting Microsoft CAB](./container/cab.md#self-extracting-microsoft-cab) | ✴️ | ✴️ | ❌ |
-| [Self-extracting RAR](./container/rar.md#self-extracting-rar) | ⚠️ | ⚠️ | ❌ |
-| [Self-extracting ZIP / ZIP64](./container/zip.md#self-extracting-zip--zip64) | ✅ | ✅ | ❌ |
+| [Self-extracting RAR (rarfile)](./container/rar.md#self-extracting-rar-rarfile) | ⚠️ | ⚠️ | ❌ |
+| [Self-extracting RAR (rars)](./container/rar.md#self-extracting-rar-rars) | ⚠️ | ⚠️ | ❌ |
+| [Self-extracting ZIP / ZIP64](./container/zip.md#self-extracting-zip--zip64) | ⚠️ | ⚠️ | ❌ |
 | [TAR](./container/tar.md#tar) | ✅ | ✅ | ❌ |
 | [XAR](./container/xar.md#xar) | ✴️ | ⚠️ | ❌ |
 | [XZ / LZMA](./container/xz.md#xz--lzma) | ✅ | ✅ | ⚠️ |
-| [ZIP / ZIP64 (including multi-volume)](./container/zip.md#zip--zip64) | ✅ | ✅ | ✴️ |
+| [ZIP / ZIP64 (including multi-volume)](./container/zip.md#zip--zip64) | ✅ | ⚠️ | ✴️ |
 | [Zstd](./container/zstd.md#zstd) | ✅ | ✅ | ✅ |
 
 ## Patch Formats
