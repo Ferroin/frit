@@ -50,14 +50,15 @@ five-byte file is `{"name":"file.bin","type":"file","size":5}`.
 The additional fields depend on the filesystem, and include attributes, file types, addresses, ownership, permissions,
 and identifiers. Fields that FRIT does not recognize or that a filesystem does not record are omitted.
 
-- **Timestamps** are ISO 8601 strings under `created`, `modified`, `accessed`, `changed`, or `recorded`, as
-  appropriate. Timezone offsets and date-only precision are preserved; local times have no timezone suffix. Missing and
-  invalid timestamps are omitted. Timestamps are parsed from FAT, ISO 9660 directory recording times, Rock Ridge time
-  stamps, UDF file entries, ProDOS, and CP/M Plus SFCBs. Unsupported filesystem extensions, such as third-party CP/M
-  timestamp schemes, remain unsupported.
+- **Timestamps** are ISO 8601 strings under `created`, `modified`, `accessed`, `changed`, or `recorded`, as appropriate.
+  Timezone offsets and date-only precision are preserved; local times have no timezone suffix. Missing and invalid
+  timestamps are omitted. Timestamps are parsed from FAT, ISO 9660 directory recording times, Rock Ridge time stamps,
+  UDF file entries, Philips CD-i (CD-RTOS) directory records, the Xbox XDVDFS volume header, Nintendo 64DD MFS, ProDOS,
+  and CP/M Plus SFCBs. Unsupported filesystem extensions, such as third-party CP/M timestamp schemes, remain
+  unsupported.
 - **Rock Ridge** also records `backed_up`, `expires`, and `effective` times, POSIX attributes (`mode`, `nlink`, `uid`,
-  `gid`, `ino`, and `rdev`), and `symlink_target` for symbolic links. Amiga Rock Ridge records `amiga_protection` (the
-  AmigaOS protection bits) and `amiga_comment`.
+  `gid`, `ino`, and `rdev`), and symbolic links, whose target is reported as `target` like that of every symbolic link.
+  Amiga Rock Ridge records `amiga_protection` (the AmigaOS protection bits) and `amiga_comment`.
 - **Famicom Disk System** files report the numeric `file_type` and a `file_type_name` of `PRG`, `CHR`, or `VRAM`.
   The name is `null` for an unrecognized code.
 - **Apple ISO 9660 extensions** record `file_type` and `aux_type` (ProDOS), or `hfs_type`, `hfs_creator`, and
