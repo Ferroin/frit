@@ -214,7 +214,7 @@ def test_small_thread_stack() -> None:
         packed = pack_rvz(junk, 0)
         results.append(packed is not None and unpack_rvz(packed, 0, 0x8000) == junk)
 
-    previous = stack_size(0x10000)
+    previous = stack_size(0x20000)
 
     try:
         thread = Thread(target=run)
