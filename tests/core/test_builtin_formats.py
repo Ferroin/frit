@@ -35,7 +35,7 @@ _SNAPSHOT: Final = Path(__file__).parents[1] / 'data' / 'builtin-formats.json'
 
 #: Formats that are only registered when their optional dependencies are available.
 _OPTIONAL: Final = frozenset({
-    'libretro-rdb', 'lha', 'lha-sfx', 'rar-rars', 'rar-rars-sfx', 'arj', 'arj-sfx', 'microsoft-cab',
+    'lha', 'lha-sfx', 'rar-rars', 'rar-rars-sfx', 'arj', 'arj-sfx', 'microsoft-cab',
     'microsoft-cab-sfx', 'xar',
 })
 
@@ -326,3 +326,9 @@ assert fallback.GenericPSF.META.id == 'unknown-portable-sound-format'
 for name in ('nec.pc88', 'nec.pce', 'fallback.disc'):
     assert f'frit.core.formats.{name}' not in sys.modules, name
 '''), check=True)
+
+
+def test_test_rom_formats() -> None:
+    '''Each ROM recorded in tests/data/roms.json MUST name the canonical ID of a registered format.'''
+    roms = json.loads((_SNAPSHOT.parent / 'roms.json').read_text(encoding='utf-8'))
+    assert [rom['format'] for rom in roms if rom['format'] not in FORMAT_REGISTRY.formats] == []

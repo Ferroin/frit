@@ -73,28 +73,28 @@
     },
     {
         "author": "Artemio Urbina",
-        "format": "pce",
+        "format": "nec-pc-engine-raw",
         "license": "GPL-2.0-or-later",
         "path": "240pSuite.pce.zst",
         "source": "https://artemiourbina.itch.io/240p-test-suite"
     },
     {
         "author": "Artemio Urbina",
-        "format": "snes",
+        "format": "super-nintendo-entertainment-system-raw",
         "license": "GPL-2.0-or-later",
         "path": "240pSuite.sfc.zst",
         "source": "https://github.com/ArtemioUrbina/240pTestSuite"
     },
     {
         "author": "Artemio Urbina",
-        "format": "md",
+        "format": "sega-mega-drive",
         "license": "GPL-2.0-or-later",
         "path": "240pSuite_emu.md.zst",
         "source": "https://github.com/ArtemioUrbina/240pTestSuite"
     },
     {
         "author": "Artemio Urbina, Filip Aláč",
-        "format": "sony-ps1-cue",
+        "format": "sony-playstation-1-cue",
         "license": "GPL-2.0-or-later",
         "notes": "Unmodified from 240pTestSuitePS1-EMU.zip in the release, compressed with zstd --ultra --long -22.",
         "path": "240pTestSuitePS1-EMU.bin.zst",
@@ -102,7 +102,7 @@
     },
     {
         "author": "Artemio Urbina, Filip Aláč",
-        "format": "sony-ps1-chd",
+        "format": "sony-playstation-1-chd",
         "license": "GPL-2.0-or-later",
         "notes": "chdman 0.284 createcd conversion of the BIN/CUE image in 240pTestSuitePS1-EMU.zip, compressed with zstd --ultra --long -22.",
         "path": "240pTestSuitePS1-EMU.chd.zst",
@@ -110,7 +110,7 @@
     },
     {
         "author": "Artemio Urbina, Filip Aláč",
-        "format": "sony-ps1-cue",
+        "format": "sony-playstation-1-cue",
         "license": "GPL-2.0-or-later",
         "notes": "Unmodified from 240pTestSuitePS1-EMU.zip in the release.",
         "path": "240pTestSuitePS1-EMU.cue",
@@ -118,7 +118,7 @@
     },
     {
         "author": "Artemio Urbina, Filip Aláč",
-        "format": "sony-ps1-cue",
+        "format": "sony-playstation-1-cue",
         "license": "GPL-2.0-or-later",
         "notes": "Unmodified from 240pTestSuitePS1.zip in the release, compressed with zstd --ultra --long -22.",
         "path": "240pTestSuitePS1.bin.zst",
@@ -126,7 +126,7 @@
     },
     {
         "author": "Artemio Urbina, Filip Aláč",
-        "format": "sony-ps1-chd",
+        "format": "sony-playstation-1-chd",
         "license": "GPL-2.0-or-later",
         "notes": "chdman 0.284 createcd conversion of the BIN/CUE image in 240pTestSuitePS1.zip, compressed with zstd --ultra --long -22.",
         "path": "240pTestSuitePS1.chd.zst",
@@ -134,7 +134,7 @@
     },
     {
         "author": "Artemio Urbina, Filip Aláč",
-        "format": "sony-ps1-cue",
+        "format": "sony-playstation-1-cue",
         "license": "GPL-2.0-or-later",
         "notes": "Unmodified from 240pTestSuitePS1.zip in the release.",
         "path": "240pTestSuitePS1.cue",
@@ -142,14 +142,14 @@
     },
     {
         "author": "pinobatch",
-        "format": "nes",
+        "format": "nintendo-entertainment-system-nes2.0",
         "license": "GPL-2.0-or-later",
         "path": "240pee.nes.zst",
         "source": "https://github.com/pinobatch/240p-test-mini"
     },
     {
         "author": "pinobatch",
-        "format": "gba",
+        "format": "nintendo-gameboy-advance",
         "license": "GPL-2.0-or-later",
         "path": "240pee_mb.gba.zst",
         "source": "https://github.com/pinobatch/240p-test-mini"
@@ -164,14 +164,14 @@
     },
     {
         "author": "pinobatch",
-        "format": "gb",
+        "format": "nintendo-gameboy-cgb-supported",
         "license": "GPL-2.0-or-later",
         "path": "gb240p.gb.zst",
         "source": "https://github.com/pinobatch/240p-test-mini"
     },
     {
         "author": "Hpmason",
-        "format": "gba",
+        "format": "nintendo-gameboy-advance",
         "license": "Apache-2.0 OR MIT OR Zlib",
         "path": "gba-dvd.gba.zst",
         "source": "https://github.com/Hpmason/gba-dvd"
