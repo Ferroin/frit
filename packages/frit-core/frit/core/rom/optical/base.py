@@ -792,11 +792,11 @@ class OpticalROM(
         paths = [self.path]
         sources = self._hash_disc_sources
         if not sources:
-            paths.extend(self.path.parent / part.name for name, part in self.items() if name.startswith('file'))
+            paths.extend(self._sibling_path(part.name) for name, part in self.items() if name.startswith('file'))
         for source in sources:
             if source.separate_files:
-                paths.extend(self.path.parent / name for name in source.files)
-            paths.extend(self.path.parent / name for name in source.auxiliary_files)
+                paths.extend(self._sibling_path(name) for name in source.files)
+            paths.extend(self._sibling_path(name) for name in source.auxiliary_files)
         return tuple(dict.fromkeys(paths))
 
     @property

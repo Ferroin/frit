@@ -11,6 +11,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field as dc_field
 from enum import StrEnum, unique
 from typing import TYPE_CHECKING, Any, ClassVar, Final, Self, TypeVar, cast
+lazy import os
 lazy import types
 
 lazy from pathlib import Path
@@ -711,13 +712,21 @@ class ROM(
                 result.update((f'{node.name}:{name}', digest) for name, digest in node.recorded_hashes().items())
         return result
 
+    def _sibling_path(self: Self, name: str) -> Path:
+        '''The path of a file of the ROM given by its name relative to the directory holding the path of the ROM.
+
+           `.` and `..` components are resolved lexically, as for
+           os.path.normpath(), so that the path is the one the file is found
+           at when the directory holding it is listed.'''
+        return Path(os.path.normpath(self.path.parent / name))
+
     @property
     def _storage_hash_paths(self: Self) -> tuple[Path, ...]:
         '''The source paths of the files that make up the ROM.'''
         if self.META.multi_file:
             if self.whole_set:
                 return tuple(self.path / name for name in self)
-            return tuple(self.path.parent / name for name in self._hash_components)
+            return tuple(self._sibling_path(name) for name in self._hash_components)
         return (self.path,)
 
     @property

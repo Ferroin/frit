@@ -32,7 +32,7 @@ lazy from frit.core.rom.hash import select_hashes
 lazy from frit.core.rom.optical.cue import CUETrack
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.core.rom.optical.chd.builder import LegacyHunk, build_legacy
-lazy from tests.disc_descriptors import DescriptorTrack, check_descriptor_formats, write_mds
+lazy from tests.disc_descriptors import DescriptorTrack, check_descriptor_formats, tracks_from_cue, write_ccd, write_mds, write_toc
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -451,6 +451,31 @@ def test_ccd_mds(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
     assert rom.serial is None
     assert rom.disc_regions == {'whole_disc': (rom['track01'], rom['track02'])}
     assert rom['file01'].name == 'disc.img'
+
+
+def test_secondary_paths(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''The secondary paths of descriptor images MUST be their data files and companion files, with `.` and `..` resolved.'''
+    cue = _write_raw_cue(tmp_path, get_test_data('iso9660-plain.iso').read_bytes())
+    tracks = tracks_from_cue(cue)
+    ccd = write_ccd(tmp_path, tracks, name='clone')
+    sectors = (tmp_path / 'clone.img').stat().st_size // 2352
+    write_ccd(tmp_path, tracks, name='clone', sub=bytes(sectors * 96))
+    mds = write_mds(tmp_path, tracks, name='alcohol')
+    toc = write_toc(tmp_path, tracks, name='cdrdao')
+    sub = tmp_path / 'sub'
+    sub.mkdir()
+    dotted = sub / 'dotted.cue'
+    dotted.write_text(cue.read_text().replace('"data.bin"', '"./../data.bin"').replace('"audio.bin"', '"../sub/../audio.bin"'))
+
+    for rom, expected in (
+        (GenericCUE(cue), ('data.bin', 'audio.bin')),
+        (GenericCCD(ccd), ('clone.img', 'clone.sub')),
+        (GenericMDS(mds), ('alcohol.mdf',)),
+        (GenericTOC(toc), ('cdrdao.bin',)),
+        (GenericCUE(dotted), ('data.bin', 'audio.bin')),
+    ):
+        assert rom.primary_path == rom.path
+        assert rom.secondary_paths == tuple(tmp_path / name for name in expected)
 
 
 def test_mds_dvd(get_test_data: Callable[[str], Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
