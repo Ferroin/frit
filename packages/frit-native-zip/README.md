@@ -24,8 +24,9 @@ git submodule update --init --recursive
 
 The build additionally requires a C compiler and CMake 3.26 or newer, and nothing else from the system.
 
-The extension is built for a specific Python version, so each supported Python version, including its free-threaded
-build, needs a wheel of its own. Release wheels are built and tested with [cibuildwheel](https://cibuildwheel.pypa.io/),
+One Limited API (`abi3`) wheel per platform serves CPython 3.15 and later. No wheels are built for free-threaded
+builds, because Cython cannot yet build Limited API extensions for them; building from source with a free-threaded
+interpreter produces an extension for that Python version only. Release wheels are built and tested with [cibuildwheel](https://cibuildwheel.pypa.io/),
 which has to be run from the root of the repository:
 
 ```sh

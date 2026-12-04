@@ -7,7 +7,7 @@ not a package and is never installed.
 |------|----------|
 | `cmake/FritNativeDependencies.cmake` | CMake module that builds the vendored libraries statically and exposes them to a package. The current Cython packages use the package-specific helpers below. |
 | `cmake/FritNativeCheckGenerated.cmake` | CMake script that rejects generated modules keeping Python objects in C globals |
-| `cmake/FritNativeModule.cmake` | CMake module that builds a version-specific Cython extension module |
+| `cmake/FritNativeModule.cmake` | CMake module that builds a Cython extension module against CPython's Limited API (`abi3`) when `wheel.py-api` is set, or for one Python version otherwise, as for free-threaded builds |
 | `cmake/FritNativeSevenZip.cmake` | Builds the vendored 7-Zip engine for `frit-native-7z` |
 | `cmake/FritNativeLhasa.cmake` | Builds the vendored Lhasa library for `frit-native-lhasa` |
 | `cmake/bzip2/` | CMake build for bzip2, which does not ship one |
