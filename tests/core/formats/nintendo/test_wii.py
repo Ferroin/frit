@@ -870,8 +870,12 @@ def test_wii_rvz_and_wia_open_image_once(tmp_path: Path, monkeypatch: pytest.Mon
 NFS_TEST_KEY: Final = bytes(range(0x40, 0x50))
 
 
-def _write_nfs(root: Path, disc: bytes, *, key: bool = True, name: str = 'hif_000000.nfs', directory: str = 'content') -> Path:
-    '''Write the disc as an NFS image holding the blocks it does not leave empty, and the key of the title.'''
+def _write_nfs(
+    root: Path, disc: bytes, *, key: bool = True, name: str = 'hif_000000.nfs', directory: str = 'content', file_size: int | None = None,
+) -> Path:
+    '''Write the disc as an NFS image holding the blocks it does not leave empty, and the key of the title.
+
+       If `file_size` is given, the image is split into files of that size, named as the files of an NFS image are.'''
     blocks = [disc[i:i + 0x8000].ljust(0x8000, b'\0') for i in range(0, len(disc), 0x8000)]
     used = [index for index, block in enumerate(blocks) if any(block)]
     ranges: list[tuple[int, int]] = []
@@ -884,7 +888,11 @@ def _write_nfs(root: Path, disc: bytes, *, key: bool = True, name: str = 'hif_00
 
     path = root / directory / name
     path.parent.mkdir(parents=True)
-    path.write_bytes(nfs_header(ranges) + b''.join(nfs_block(NFS_TEST_KEY, index, blocks[index]) for index in used))
+    data = nfs_header(ranges) + b''.join(nfs_block(NFS_TEST_KEY, index, blocks[index]) for index in used)
+    size = len(data) if file_size is None else file_size
+
+    for index, offset in enumerate(range(0, len(data), size)):
+        path.with_name(name if index == 0 else f'hif_{index:06}.nfs').write_bytes(data[offset:offset + size])
 
     if key:
         (root / 'code').mkdir()
@@ -926,6 +934,57 @@ def test_nfs_conversion(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
     WiiISO.convert(WiiNFS(path), target)
     assert target.read_bytes() == iso[:0x61] + bytes([1]) + iso[0x62:]
     _check_boot_file(WiiISO(target))
+
+
+def test_wii_nfs_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The other files of an NFS image and the key of its title MUST be exposed as parts and secondary paths.'''
+    # Split the image into files much smaller than the 250 MB files of real images.
+    monkeypatch.setattr('frit.core.rom.optical.gcwii.NFS_MAX_FILE_SIZE', 0x10000)
+    iso_bytes, _, _ = _plain_wii_iso()
+    path = _write_nfs(tmp_path / 'title', iso_bytes, file_size=0x10000)
+    later = sorted(path.parent.glob('hif_*.nfs'))[1:]
+    assert len(later) > 1
+    key = tmp_path / 'title' / 'code' / 'htk.bin'
+
+    rom = WiiNFS(path)
+    _check_boot_file(rom)
+    names = [rom[f'file{index:02}'].name for index in range(1, len(later) + 2)]
+    assert names == [*(file.name for file in later), '../code/htk.bin']
+    assert f'file{len(later) + 2:02}' not in rom
+    assert rom.primary_path == path
+    # The key is found at its own path, without the `..` of its name.
+    assert rom.secondary_paths == (*later, key)
+    assert rom._storage_hash_paths == (path, *later, key)
+
+    # A missing later file prevents the image from being read.
+    later[-1].unlink()
+    assert WiiNFS.file_match(path) is FormatMatch.BAD_STRUCTURE
+
+
+def test_wii_nfs_in_archive(tmp_path: Path) -> None:
+    '''An NFS image in an archive MUST be found from its only content/hif_000000.nfs file.'''
+    iso_bytes, _, _ = _plain_wii_iso()
+    title = tmp_path / 'title'
+    path = _write_nfs(title, iso_bytes)
+    archive = tmp_path / 'title.zip'
+
+    with ZipFile(archive, 'w') as zf:
+        zf.write(path, 'title/content/hif_000000.nfs')
+        zf.write(title / 'code' / 'htk.bin', 'title/code/htk.bin')
+        zf.writestr('title/meta/meta.xml', '<menu/>')
+
+    assert WiiNFS.file_match(archive) is FormatMatch.FULL_MATCH
+    rom = WiiNFS(archive)
+    _check_boot_file(rom)
+    assert rom.secondary_paths == (archive / 'title' / 'code' / 'htk.bin',)
+
+    ambiguous = tmp_path / 'ambiguous.zip'
+
+    with ZipFile(ambiguous, 'w') as zf:
+        zf.write(path, 'a/content/hif_000000.nfs')
+        zf.write(path, 'b/content/hif_000000.nfs')
+
+    assert WiiNFS.file_match(ambiguous) is FormatMatch.UNDETECTABLE
 
 
 @pytest.mark.parametrize(('options', 'message'), [

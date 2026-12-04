@@ -897,11 +897,13 @@ class WiiWIA(
         return _open_rvz_partitions(cast(RVZDiscStream, self._disc_file).image, self._partitions)
 
 
-def _open_nfs(file: FileObjectInfo) -> NFSFile:
-    '''Open the NFS image whose first file is `file`.
+def _open_nfs(file: FileObjectInfo) -> tuple[NFSFile, tuple[tuple[str, ROBinary], ...]]:
+    '''Open the NFS image whose first file is `file`, returning it and its other files.
 
        As for Dolphin, the first file must be named `hif_000000.nfs` and be in a directory named `content`, and the key
-       is read from the `code/htk.bin` file next to that directory.'''
+       is read from the `code/htk.bin` file next to that directory. The other files are given as pairs of their names
+       relative to the directory of the first file and their data: the later `hif_NNNNNN.nfs` files in order, followed
+       by `../code/htk.bin`.'''
     if file.path.name != NFS_FIRST_FILE or file.path.parent.name != 'content':
         raise DiscImageError(f'NFS images must start with content/{NFS_FIRST_FILE}')
 
@@ -910,12 +912,13 @@ def _open_nfs(file: FileObjectInfo) -> NFSFile:
     count = NFSFile.file_count(file.file)
 
     try:
-        files = [file.file] + [siblings[f'hif_{index:06}.nfs'] for index in range(1, count)]
+        files = [(name, siblings[name]) for name in (f'hif_{index:06}.nfs' for index in range(1, count))]
         key_file = SiblingFiles(file.path.parent.parent, skip)[NFS_KEY_PATH]
     except KeyError as exc:
         raise DiscImageError(f'Missing NFS image file: {exc.args[0]}') from exc
 
-    return NFSFile(files, _read_at(key_file, 0, 16))
+    nfs = NFSFile((file.file, *(stream for _, stream in files)), _read_at(key_file, 0, 16))
+    return nfs, (*files, (f'../{NFS_KEY_PATH}', key_file))
 
 
 class WiiNFS(
@@ -943,13 +946,30 @@ class WiiNFS(
 
        NFS images do not record the size of the disc, so it is read as the smallest Wii Optical Disc that holds all of
        the data in the image. Their Wii partitions are stored decrypted, so the data of the disc does not match that
-       of an ISO image of the same disc, and the partitions are read without the common key.'''
+       of an ISO image of the same disc, and the partitions are read without the common key.
+
+       `file01` and onwards are the other files of the image, as described for _open_nfs(): the later
+       `hif_NNNNNN.nfs` files, followed by the `htk.bin` file holding the key of the title. An archive holds an NFS
+       image if it holds exactly one `content/hif_000000.nfs` file.'''
     __slots__ = ()
 
     @classmethod
+    def _primary_member(cls: type[WiiNFS], archive: Archive) -> str | None:
+        '''Return the only `content/hif_000000.nfs` file in an archive, or None if there is not exactly one.'''
+        first = f'content/{NFS_FIRST_FILE}'
+        members = tuple(filter(lambda x: x == first or x.endswith(f'/{first}'), archive.members))
+        return members[0] if len(members) == 1 else None
+
+    @classmethod
     def _load(cls: type[WiiNFS], file: FileObjectInfo) -> ROBinary:
-        nfs = _open_nfs(file)
-        return nfs.open_disc(standard_disc_size(nfs.used_size, WII_SECTOR_SIZE, wii=True))
+        return cls._load_files(file)[0]
+
+    @classmethod
+    def _load_files(
+        cls: type[WiiNFS], file: FileObjectInfo, *, report: bool = False,
+    ) -> tuple[ROBinary, tuple[tuple[str, ROBinary], ...]]:
+        nfs, files = _open_nfs(file)
+        return nfs.open_disc(standard_disc_size(nfs.used_size, WII_SECTOR_SIZE, wii=True)), files
 
     def _open_decrypted_partitions(self: Self, opened: FileObjectInfo) -> list[tuple[int, ROBinary]]:
         return _open_disc_partitions(self._disc_file, self._partitions, None, encrypted=False)
