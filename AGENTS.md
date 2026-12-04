@@ -118,7 +118,7 @@ package.
 |------|----------|
 | `pyproject.toml` | Not a package; workspace definition, development dependencies, shared linting and testing configuration |
 | `packages/frit-core/` | `frit-core` distribution, with `frit.core` under `frit/core/`; the core library used by every frontend |
-| `packages/frit-config/` | `frit-config` distribution, with `frit.config` under `frit/config/`; configuration parsing for `frit.frontend.cli` and future frontends; depends on `frit-core` |
+| `packages/frit-config/` | `frit-config` distribution, with `frit.config` under `frit/config/`; configuration parsing for `frit.frontend.cli` and `frit.frontend.mcp`; depends on `frit-core` |
 | `packages/frit-frontend-cli/` | `frit-frontend-cli` distribution, with `frit.frontend.cli` under `frit/frontend/cli/`; the CLI; depends on `frit-core`, `frit-config`, and `frit-frontend-common` |
 | `packages/frit-frontend-common/` | `frit-frontend-common` distribution, with `frit.frontend._common` under `frit/frontend/_common/`; code shared by the frontends, with no stable public interface; depends on `frit-core` and `frit-config` |
 | `packages/frit-frontend-mcp/` | `frit-frontend-mcp` distribution, with `frit.frontend.mcp` under `frit/frontend/mcp/`; the MCP server; depends on `frit-core`, `frit-config`, and `frit-frontend-common` |
