@@ -85,7 +85,8 @@ parsed.
 - **Converts From**: None
 
 ROMs must have an even size between 1 MiB and 6 MiB, must not carry a Jaguar Server `JAGR` header, and have their
-internal boot configuration header at `$800400` parsed.
+internal boot configuration header at file offset `0x400` (`$800400`) parsed. Without a valid ROM width and an entry
+point between `$800000` and `$DFFFFF` in that header, files only match by extension.
 
 ### Atari Jaguar executable in Jaguar Server format
 
@@ -131,7 +132,7 @@ rejected.
 - **Converts From**: `atari-jaguar-cd-ccd`, `atari-jaguar-cd-cdi`, `atari-jaguar-cd-chd`, `atari-jaguar-cd-mds`,
   `atari-jaguar-cd-nrg`, `atari-jaguar-cd-toc`
 
-Requires at least two audio-type tracks with `ATARI APPROVED DATA HEADER` in the first sector of a track after track 1.
+Requires at least two tracks, all audio-type, with `ATARI APPROVED DATA HEADER` in the first sector of a track after track 1.
 The signature can be stored in either 16-bit byte order.
 
 An SBI file next to the CUE sheet with the same name, if present, holds Q subchannel data for the tracks; only entries
@@ -165,7 +166,7 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 - **Format ID**: `atari-jaguar-cd-ccd`
 - **Converts From**: None
 
-Requires at least two audio-type tracks with `ATARI APPROVED DATA HEADER` in the first sector of a track after track 1.
+Requires at least two tracks, all audio-type, with `ATARI APPROVED DATA HEADER` in the first sector of a track after track 1.
 The signature can be stored in either 16-bit byte order.
 
 The IMG file must be next to the CCD file and have the same name. The SUB file, if present, must hold the subchannel
@@ -185,7 +186,7 @@ data of every track.
 - **Format ID**: `atari-jaguar-cd-mds`
 - **Converts From**: None
 
-Requires at least two audio-type tracks with `ATARI APPROVED DATA HEADER` in the first sector of a track after track 1.
+Requires at least two tracks, all audio-type, with `ATARI APPROVED DATA HEADER` in the first sector of a track after track 1.
 The signature can be stored in either 16-bit byte order.
 
 The MDF file is the one named in the MDS file. Only MDS version 1 files whose tracks are each stored in a single data
@@ -219,7 +220,7 @@ The Nero footer and metadata are excluded from the disc data.
 - **Converts From**: `atari-jaguar-cd-ccd`, `atari-jaguar-cd-cdi`, `atari-jaguar-cd-cue`, `atari-jaguar-cd-mds`,
   `atari-jaguar-cd-nrg`, `atari-jaguar-cd-toc`
 
-Requires a CD-ROM CHD image with at least two audio-type tracks and `ATARI APPROVED DATA HEADER` in the first sector of
+Requires a CD-ROM CHD image with at least two tracks, all audio-type, and `ATARI APPROVED DATA HEADER` in the first sector of
 a track after track 1. The signature can be stored in either 16-bit byte order.
 
 ### Atari Jaguar CD disc image in DiscJuggler CDI format
@@ -234,7 +235,7 @@ a track after track 1. The signature can be stored in either 16-bit byte order.
 - **Format ID**: `atari-jaguar-cd-cdi`
 - **Converts From**: None
 
-Requires a DiscJuggler descriptor and at least two audio-type tracks with `ATARI APPROVED DATA HEADER` in the first sector
+Requires a DiscJuggler descriptor and at least two tracks, all audio-type, with `ATARI APPROVED DATA HEADER` in the first sector
 of a track after track 1. The signature can be stored in either 16-bit byte order. The descriptor gives the session,
 address, and indexes of each track. The initial lead-in remains available in the original image.
 

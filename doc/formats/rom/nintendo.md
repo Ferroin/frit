@@ -1,7 +1,7 @@
 # Nintendo ROM Formats
 
-These formats are provided by plugins in the `frit.core.formats` [plugin module](../../user/PLUGINS.md), with one section per
-plugin.
+These formats are provided by plugins in the `frit.core.formats` [plugin module](../../user/PLUGINS.md), with one
+section per plugin.
 
 Recognized top-level filesystems are exposed as `fs0`, `fs1`, and so on in ROM order, skipping unrecognized filesystems.
 These parts alias existing filesystem parts; nested filesystems receive no separate parts.
@@ -195,8 +195,8 @@ block is parsed, and the files of every side, including hidden files, are expose
 - **Format ID**: `nintendo-fds-fwnes`
 - **Converts From**: `nintendo-fds`, `nintendo-fds-qd`, `nintendo-fds-qd-tnes`
 
-A 16-byte fwNES header precedes one or more whole 65,500-byte FDS sides. The header signature and first disk
-information block identify the image. The declared side count is exposed alongside the standard FDS disk metadata and files.
+A 16-byte fwNES header precedes one or more whole 65,500-byte FDS sides. The header signature and first disk information
+block identify the image. The declared side count is exposed alongside the standard FDS disk metadata and files.
 
 ## `nintendo_gameboy` plugin
 
@@ -434,9 +434,10 @@ skipped. Zstandard validates checksums embedded in compressed frames.
 - **Converts From**: `nintendo-64-byte-swapped`, `nintendo-64-little-endian`
 
 Internal ROM header parsing requires the high byte of the first 32-bit word of the header to be 0x80, requires most
-header fields to have recognized values, requires the IPL3 checksum to be valid for the indicated type of CIC chip for
-the cartridge, and requires the media type to not indicate that the ROM is a 64DD disk image. ROMs must be an exact
-multiple of four bytes between 1 MiB and 240 MiB in size. Filename structure and most header fields are parsed.
+header fields to have recognized values, and requires the media type to not indicate that the ROM is a 64DD disk image.
+An IPL3 checksum that is invalid for the indicated type of CIC chip only reduces the match to a partial one. ROMs must
+be an exact multiple of four bytes between 1 MiB and 240 MiB in size. Filename structure and most header fields are
+parsed.
 
 ### Nintendo 64 cartridge dump in Little Endian format
 
@@ -451,9 +452,9 @@ multiple of four bytes between 1 MiB and 240 MiB in size. Filename structure and
 - **Converts From**: `nintendo-64-byte-swapped`, `nintendo-64-native`
 
 Internal header parsing requires the first 32-bit word to have the exact value 0x40123780, requires most header fields
-to have recognized values, requires the IPL3 checksum to be valid for the indicated type of CIC chip for the cartridge,
-and requires the media type to not indicate that the ROM is a 64DD disk image. ROMs must be an exact multiple of four
-bytes between 1 MiB and 240 MiB in size. Filename structure and most header fields are parsed.
+to have recognized values, and requires the media type to not indicate that the ROM is a 64DD disk image. An IPL3
+checksum that is invalid for the indicated type of CIC chip only reduces the match to a partial one. ROMs must be an
+exact multiple of four bytes between 1 MiB and 240 MiB in size. Filename structure and most header fields are parsed.
 
 ### Nintendo 64 cartridge dump in Byte Swapped format
 
@@ -468,9 +469,9 @@ bytes between 1 MiB and 240 MiB in size. Filename structure and most header fiel
 - **Converts From**: `nintendo-64-little-endian`, `nintendo-64-native`
 
 Internal header parsing requires the first 32-bit word to have the exact value 0x37804012, requires most header fields
-to have recognized values, requires the IPL3 checksum to be valid for the indicated type of CIC chip for the cartridge,
-and requires the media type to not indicate that the ROM is a 64DD disk image. ROMs must be an exact multiple of four
-bytes between 1 MiB and 240 MiB in size. Filename structure and most header fields are parsed.
+to have recognized values, and requires the media type to not indicate that the ROM is a 64DD disk image. An IPL3
+checksum that is invalid for the indicated type of CIC chip only reduces the match to a partial one. ROMs must be an
+exact multiple of four bytes between 1 MiB and 240 MiB in size. Filename structure and most header fields are parsed.
 
 ### Nintendo 64 64DD disk image
 
@@ -527,8 +528,8 @@ ROMs must be between 1 kiB and 1 MiB in size. Only filename structure is parsed.
 - **Converts From**: `nintendo-entertainment-system-tnes`, `nintendo-entertainment-system-unif`
 
 iNES header detection requires the iNES magic number to be present at the correct location. Files must be between 1 KiB
-and 1 MiB in size, plus the 16-byte header. Filename structure and most iNES header fields are parsed. NES 2.0 header matching takes precedence
-over iNES header matching.
+and 1 MiB in size, plus the 16-byte header. Filename structure and most iNES header fields are parsed. NES 2.0 header
+matching takes precedence over iNES header matching.
 
 ### Nintendo Entertainment System / Family Computer raw cartridge dump with NES 2.0 emulator header
 
@@ -543,8 +544,8 @@ over iNES header matching.
 - **Converts From**: `nintendo-entertainment-system-tnes`, `nintendo-entertainment-system-unif`
 
 NES 2.0 header detection requires the iNES magic number to be present at the correct location. Files must be between 1
-KiB and 1 MiB in size, plus the 16-byte header. Filename structure and most NES 2.0 header fields are parsed. NES 2.0 header matching takes
-precedence over iNES header matching.
+KiB and 1 MiB in size, plus the 16-byte header. Filename structure and most NES 2.0 header fields are parsed. NES 2.0
+header matching takes precedence over iNES header matching.
 
 ### Nintendo Entertainment System / Family Computer cartridge dump in TNES format
 
@@ -681,9 +682,10 @@ The SWC header's magic bytes and reserved padding must match the SNES copier-hea
 - **Converts From**: `super-nintendo-entertainment-system-swc`
 
 Internal header detection requires the map mode in the header to match the location of the header within the file,
-requires the reset vector to point to a location between 0x8000 and 0xFFFE, requires the ROM size field in the header to
-be greater than or equal to the actual file size, and requires the specified ROM and RAM sizes to be no larger than 16
-MiB each. ROMs must be between 32 kiB and 16 MiB in size. Filename structure and most header fields are parsed.
+requires the reset vector to point to a location between 0x8000 and 0xFFFE, requires the file size to be at least half
+of the ROM size field in the header and no more than 511 bytes larger than it, or else the match is reported as a size
+mismatch, and requires the specified ROM and RAM sizes to be no larger than 16 MiB each. ROMs must be between 32 kiB and
+16 MiB in size. Filename structure and most header fields are parsed.
 
 ### Super Nintendo Entertainment System / Super Famicom cartridge dump with SWC/SMC copier header
 
@@ -697,12 +699,13 @@ MiB each. ROMs must be between 32 kiB and 16 MiB in size. Filename structure and
 - **Format ID**: `super-nintendo-entertainment-system-swc`
 - **Converts From**: None
 
-Copier header detection requires the reported ROM size to be correct, and requires all padding bytes and magic numbers
-to be correct. Internal header detection requires the map mode in the header to match the location of the header within
-the file, requires the reset vector to point to a location between 0x8000 and 0xFFFE, requires the ROM size field in the
-header to be greater than or equal to the actual file size minus the copier header, and requires the specified ROM and
-RAM sizes to be no larger than 16 MiB each. ROMs must be exactly 512 bytes larger than an exact multiple of 8 kiB
-between 32 kiB and 16 MiB in size. Filename structure and most header fields are parsed.
+Copier header detection requires all padding bytes and magic numbers to be correct; the ROM size it reports is not
+checked. Internal header detection requires the map mode in the header to match the location of the header within the
+file, requires the reset vector to point to a location between 0x8000 and 0xFFFE, requires the file size minus the
+copier header to be at least half of the ROM size field in the header and no more than 511 bytes larger than it, or else
+the match is reported as a size mismatch, and requires the specified ROM and RAM sizes to be no larger than 16 MiB each.
+ROMs must be exactly 512 bytes larger than an exact multiple of 8 kiB between 32 kiB and 16 MiB in size. Filename
+structure and most header fields are parsed.
 
 ### Super NES sound rip in SNSF format
 
@@ -914,4 +917,5 @@ The disc is validated, and its partitions are decrypted with the configured Wii 
 
 Reads WIA images compressed with any of the methods WIA supports (none, PURGE, bzip2, LZMA, or LZMA2), checking the
 SHA-1 hashes of the WIA headers and of PURGE-compressed data. The disc is validated as for the ISO format, and partition
-filesystems (`fsX` parts) use the decrypted partition data stored in the image and can be read without the Wii Common Key.
+filesystems (`fsX` parts) use the decrypted partition data stored in the image and can be read without the Wii Common
+Key.

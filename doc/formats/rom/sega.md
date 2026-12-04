@@ -417,8 +417,9 @@ least 1 kiB in size. Filename structure and most header fields that look correct
 Internal header detection accepts known variations in commercial ROM headers. Invalid header fields may prevent
 identification.
 
-ROMs that use this same type of header are differentiated based on the system type field in the header. ROMs must be
-exactly 128 kiB in size. Filename structure and most header fields that look correct are parsed.
+ROMs that use this same type of header are differentiated based on the software type field in the header (`BR` or `OS`)
+and their size. ROMs must be exactly 128 kiB in size. Filename structure and most header fields that look correct are
+parsed.
 
 ### Sega Genesis / Mega Drive cartridge dump
 
@@ -505,7 +506,7 @@ least 1 kiB in size. Filename structure and most header fields that look correct
 Internal header detection accepts known variations in commercial ROM headers. Invalid header fields may prevent
 identification.
 
-ROMs that use this same type of header are differentiated based on the system type field in the header. ROMs must be
+ROMs that use this same type of header are differentiated based on the software type field in the header (`BR` or `OS`) and their size. ROMs must be
 exactly 2 kiB in size. Filename structure and most header fields that look correct are parsed.
 
 ## `sega_saturn` plugin
@@ -661,9 +662,9 @@ up to 1 MiB are parsed. Program data remains compressed and library references a
 - **Format ID**: `sega-sg-1000`
 - **Converts From**: None
 
-Heuristic detection requires that the reset address has a plausible opcode present, that the VDP is accessed, and that
-it does not show any traits common to Master System code. ROMs must be between 8 kiB and 512 kiB in size. Only filename
-structure is parsed.
+Heuristic detection is only attempted for files of up to 48 kiB, and requires that the reset address has a plausible
+opcode present, that the VDP is accessed, and that it does not show any traits common to Master System code. ROMs must
+be between 8 kiB and 512 kiB in size. Only filename structure is parsed.
 
 ## `sega_sms` plugin
 
