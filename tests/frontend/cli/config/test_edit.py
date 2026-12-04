@@ -57,8 +57,8 @@ def test_options() -> None:
     assert 'version' not in by_key
     assert by_key['concurrency'].kind is document.Kind.SECTION
     assert by_key['mcp'].kind is document.Kind.SECTION
-    assert by_key['mcp'].default is document.UNSET
-    assert by_key['mcp'].nullable
+    assert by_key['mcp'].default == MCPConfig()
+    assert not by_key['mcp'].nullable
     assert by_key['dats'].kind is document.Kind.TEXT
     assert by_key['dats'].nullable
     assert by_key['exclude-formats'].kind is document.Kind.SECTION

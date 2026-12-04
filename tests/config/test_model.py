@@ -31,7 +31,7 @@ def test_defaults() -> None:
     assert config.dats is None
     assert config.logging == LoggingConfig(file=None, level='NONE')
     assert config.exclude_formats == ExcludeFormatsConfig(rom=(), patch=(), container=(), dat=())
-    assert config.mcp is None
+    assert config.mcp == MCPConfig()
     assert config.cli == CliConfig(autopatch=True)
     assert config.plugins == frozendict()
 

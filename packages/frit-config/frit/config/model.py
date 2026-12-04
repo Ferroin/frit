@@ -534,7 +534,7 @@ class Config(_Model):
         'by computing them from the data. When `false`, they are used as the digests of the ROM without reading it, and '
         'their container checksums are reported as unverified.'
     ))
-    mcp: MCPConfig | None = Field(default=None, description='Options that only apply to the MCP server.')
+    mcp: MCPConfig = Field(default=MCPConfig(), description='Options that only apply to the MCP server.')
     cli: CliConfig = Field(default=CliConfig(), description='Options that only apply to the command-line interface.')
     cache: CacheConfig = Field(default_factory=CacheConfig, description='Location and limits of the caches of FRIT.')
     temp_files: TempFilesConfig = Field(default=TempFilesConfig(), alias='temp-files', description=(

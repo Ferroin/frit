@@ -62,7 +62,6 @@ lazy import uuid
 
 lazy from pathlib import Path
 
-lazy from frit.config import MCPConfig
 lazy from frit.core.filelock import FileLock
 lazy from mcp.server.mcpserver.exceptions import ToolError
 
@@ -242,7 +241,7 @@ class SubmissionStore:
            The default limit on disk usage depends on the size of the
            filesystem holding the cache directory, or the nearest existing
            ancestor of it, at the time this is called.'''
-        mcp = config.mcp if config.mcp is not None else MCPConfig()
+        mcp = config.mcp
         settings = mcp.submission_cache
         directory = settings.cache_path(config.cache)
         disk_usage = settings.disk_usage

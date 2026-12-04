@@ -16,7 +16,7 @@ import yaml
 
 lazy from click.testing import CliRunner
 
-lazy from frit.config import Config, load_config_file
+lazy from frit.config import Config, MCPConfig, load_config_file
 lazy from frit.frontend.cli.config.dump import DUMP
 lazy from frit.frontend.cli.core import CLI
 
@@ -50,6 +50,11 @@ DEFAULT_LIMITS_DUMP: Final[dict[str, int | dict[str, int]]] = {
 DEFAULT_HASHES_DUMP: Final = ['crc32', 'md5', 'sha1', 'sha256', 'ra_hash', 'lr_crc']
 
 
+def _default_mcp() -> dict[str, object]:
+    '''Return the dumped value of the `mcp` key with its default values.'''
+    return MCPConfig().model_dump(mode='json', exclude_none=True)
+
+
 def _default_cache() -> dict[str, object]:
     '''Return the dump of the default cache configuration.'''
     return {'path': str(Config(version=0).cache.path), 'dat': {'disk-entries': 1000, 'mem-entries': 16}, 'file-check-interval': 10.0}
@@ -78,6 +83,7 @@ def test_dump_default(name: str, load: Callable[[str], object]) -> None:
         'verify-container-hashes': False,
         'temp-files': {'compression-level': -16, 'max-memory-size': 134217728},
         'cli': {'autopatch': True, 'units': 'iec'},
+        'mcp': _default_mcp(),
         'plugins': {},
     }
 
@@ -105,6 +111,7 @@ def test_dump_config_file(name: str, load: Callable[[str], object], config_home:
         'verify-container-hashes': False,
         'temp-files': {'compression-level': -16, 'max-memory-size': 134217728},
         'cli': {'autopatch': False, 'units': 'MiB'},
+        'mcp': _default_mcp(),
         'plugins': {'frit.core.formats': {'nintendo_wii': {'wii_common_key': '00112233445566778899aabbccddeeff'}}},  # pragma: allowlist secret
     }
 
@@ -127,6 +134,7 @@ def test_dump_options(name: str, load: Callable[[str], object], config_home: Pat
         'verify-container-hashes': False,
         'temp-files': {'compression-level': -16, 'max-memory-size': 134217728},
         'cli': {'autopatch': True, 'units': 'kB'},
+        'mcp': _default_mcp(),
         'plugins': {},
     }
 
@@ -185,6 +193,7 @@ def test_dump_standalone(name: str, load: Callable[[str], object]) -> None:
         'verify-container-hashes': False,
         'temp-files': {'compression-level': -16, 'max-memory-size': 134217728},
         'cli': {'autopatch': True, 'units': 'iec'},
+        'mcp': _default_mcp(),
         'plugins': {},
     }
 

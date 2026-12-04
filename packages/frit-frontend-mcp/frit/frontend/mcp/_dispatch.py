@@ -21,7 +21,7 @@ lazy from logging.handlers import QueueListener
 lazy from pathlib import Path
 lazy from threading import Condition, Event, Thread
 
-lazy from frit.config import MCPConfig, load_plugin_modules
+lazy from frit.config import load_plugin_modules
 lazy from frit.core.file.container import REGISTRY as CONTAINER_REGISTRY
 lazy from frit.core.types.exceptions import FRITException
 lazy from frit.frontend._common.workers import ForwardHandler, apply_core_settings, send_logs_to_queue
@@ -67,7 +67,7 @@ class _ToolSnapshot:
     @classmethod
     def from_config(cls: type[_ToolSnapshot], config: Config) -> _ToolSnapshot:
         '''Build a _ToolSnapshot from `config`.'''
-        mcp = MCPConfig() if config.mcp is None else config.mcp
+        mcp = config.mcp
         return cls(
             config=config,
             default_exclude_rom=config.exclude_formats.rom,

@@ -54,7 +54,7 @@ def _disabled_tools(config: MCPConfig) -> frozenset[str]:
 
 
 def _effective_config(config: Config, *, stdio: bool | None) -> Config:
-    mcp = config.mcp or MCPConfig()
+    mcp = config.mcp
     if stdio is None or 'local_files' in mcp.model_fields_set or mcp.local_files == stdio:
         return config
     return config.model_copy(update={'mcp': mcp.model_copy(update={'local_files': stdio})})
@@ -202,8 +202,8 @@ class MCPServerController:
                 return False
 
             effective_config = _effective_config(new_config, stdio=self.__stdio)
-            old_disabled = _disabled_tools(self.config.mcp or MCPConfig())
-            effective_mcp = effective_config.mcp or MCPConfig()
+            old_disabled = _disabled_tools(self.config.mcp)
+            effective_mcp = effective_config.mcp
 
             def _apply_reload() -> bool:
                 with self.__tool_state.write_lock(), ExitStack() as stack:
@@ -229,8 +229,8 @@ class MCPServerController:
                 _LOGGER.error(f'Failed to reload plugins: {e}')
                 return False
 
-            old_mcp = self.__config.mcp if self.__config.mcp is not None else MCPConfig()
-            new_mcp = new_config.mcp if new_config.mcp is not None else MCPConfig()
+            old_mcp = self.__config.mcp
+            new_mcp = new_config.mcp
 
             for field in _NON_RELOADABLE_MCP_FIELDS:
                 if getattr(old_mcp, field) != getattr(new_mcp, field):
@@ -273,9 +273,9 @@ class MCPServerController:
             async with self.__reload_lock:
                 self.__stdio = transport == 'stdio'
                 effective_config = _effective_config(self.__config, stdio=self.__stdio)
-                effective_mcp = effective_config.mcp or MCPConfig()
+                effective_mcp = effective_config.mcp
                 if effective_config != self.config:
-                    old_disabled = _disabled_tools(self.config.mcp or MCPConfig())
+                    old_disabled = _disabled_tools(self.config.mcp)
                     with self.__tool_state.write_lock():
                         self.__tool_state.update(effective_config)
                         self.__tool_state.start_caching_dats()
@@ -405,7 +405,7 @@ def create_server_controller(
     tools: dict[str, Callable[..., dict[str, Any] | Awaitable[dict[str, Any]]]] = {
         **create_tools(resolved_config, state=tool_state), 'config_setup': config_setup,
     }
-    disabled = _disabled_tools(resolved_config.mcp or MCPConfig())
+    disabled = _disabled_tools(resolved_config.mcp)
 
     for name, tool_func in tools.items():
         if name not in disabled:

@@ -13,7 +13,7 @@ lazy from dataclasses import replace
 import rich_click as click
 lazy import anyio
 
-lazy from frit.config import ConfigError, MCPConfig, load_config
+lazy from frit.config import ConfigError, load_config
 lazy from frit.core.util import raise_open_file_limit
 
 lazy from .logging import LogManager
@@ -102,7 +102,7 @@ def main(
     except ConfigError as e:
         raise click.ClickException(str(e)) from e
 
-    mcp_cfg = config.mcp if config.mcp is not None else MCPConfig()
+    mcp_cfg = config.mcp
     chosen_transport = transport.lower() if transport is not None else mcp_cfg.transport
     chosen_host = host if host is not None else mcp_cfg.host
     chosen_port = port if port is not None else mcp_cfg.port
