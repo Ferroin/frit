@@ -5,7 +5,8 @@
 
 from typing import TYPE_CHECKING, Final
 lazy from binascii import crc_hqx
-lazy from os import replace
+lazy from contextlib import ExitStack
+lazy from os import PathLike, replace
 lazy from pathlib import Path
 lazy from tempfile import TemporaryDirectory
 
@@ -15,7 +16,8 @@ lazy from ._reader import ChdReader
 
 if TYPE_CHECKING:
     from collections.abc import Buffer, Sequence
-    from os import PathLike
+
+    from ._chd import Sink, Source
 
 CODECS: Final = frozenset({'avhu', 'cdfl', 'cdlz', 'cdzl', 'cdzs', 'flac', 'huff', 'lzma', 'zlib', 'zstd'})
 
@@ -56,28 +58,47 @@ def strip_cd_ecc(data: Buffer, /) -> tuple[bytes, bytes]:
 
 
 def write_chd(
-    source: str | PathLike[str],
-    output: str | PathLike[str],
+    source: str | PathLike[str] | Source,
+    output: str | PathLike[str] | Sink,
     /,
     *,
     hunk_bytes: int,
     unit_bytes: int,
+    logical_bytes: int | None = None,
     codecs: Sequence[str] = (),
     metadata: Sequence[tuple[bytes, bytes, bool]] = (),
     threads: int = 1,
 ) -> None:
-    '''Write a V5 CHD from a raw file, using up to four codecs and threads.
+    '''Write a V5 CHD from raw data, using up to four codecs and threads.
+
+       `source` is a path or a binary stream read from its current position,
+       and `output` is a path or a seekable binary stream written from its
+       start. `logical_bytes` is the amount of raw data, and defaults to the
+       size of a source path; it is required for a source stream, which must
+       hold at least that much data. The GIL is released while hunks are
+       compressed, and taken for each call to a stream.
 
        Metadata entries are (four-byte tag, contents, include in overall SHA-1).
-       The output is published atomically after the writer finishes.
+       An output path is published atomically after the writer finishes.
     '''
     tags = []
     for tag, data, checksum in metadata:
         if len(tag) != 4:
             raise ValueError('CHD metadata tags must contain four bytes')
         tags.append((int.from_bytes(tag, 'big'), data, checksum))
-    target = Path(output)
-    with TemporaryDirectory(dir=target.parent) as temporary:
+    with ExitStack() as stack:
+        if isinstance(source, (str, PathLike)):
+            if logical_bytes is None:
+                logical_bytes = Path(source).stat().st_size
+            source = stack.enter_context(open(source, 'rb'))
+        elif logical_bytes is None:
+            raise TypeError('logical_bytes is required when the source is a stream')
+        if not isinstance(output, (str, PathLike)):
+            _chd.write_chd(source, output, logical_bytes, (hunk_bytes, unit_bytes), codecs, tags, threads)
+            return
+        target = Path(output)
+        temporary = stack.enter_context(TemporaryDirectory(dir=target.parent))
         stage = Path(temporary) / 'image.chd'
-        _chd.write_chd(source, stage, (hunk_bytes, unit_bytes), codecs, tags, threads)
+        with stage.open('xb') as stream:
+            _chd.write_chd(source, stream, logical_bytes, (hunk_bytes, unit_bytes), codecs, tags, threads)
         replace(stage, target)

@@ -2,8 +2,8 @@
 
 `frit-native-chd` provides `frit.native.chd`, a Rust extension for reading V3–V5 CHD files and writing V5 CHD
 files. It supports parent images for reads, parallel hunk decoding, and the ten chdman codecs. The Python
-bindings accept paths and seekable binary streams for reading. The writer accepts paths for the raw input
-and CHD output.
+bindings accept paths and seekable binary streams for reading. The writer accepts paths or binary streams for
+the raw input, and paths or seekable binary streams for the CHD output.
 
 FRIT uses the extension as an optional accelerator. Install the `frit-core[chd]` extra to enable it.
 The extension supports both regular and free-threaded CPython and uses PyO3, which disallows loading it in

@@ -14,6 +14,7 @@ lazy import sys
 lazy import sysconfig
 
 lazy from binascii import crc_hqx
+lazy from concurrent.futures import ThreadPoolExecutor
 lazy from hashlib import sha1
 lazy from threading import Thread
 lazy from time import sleep
@@ -771,3 +772,71 @@ def test_write(codec: str, chd_data: Callable[[str], Path], tmp_path: Path) -> N
         assert reader.version == 5 and reader.logical_bytes == len(data)
         assert b''.join(hunk or b'' for hunk in reader.read_hunks(range(reader.hunk_count), threads=4))[:len(data)] == data
     assert b'TEST' in image.read_bytes()
+
+
+@pytest.mark.parametrize('threads', (1, 4))
+def test_write_streams(chd_data: Callable[[str], Path], threads: int) -> None:
+    '''Write a V5 image from a source stream into an output stream.'''
+    with ChdReader(chd_data('dvd-zlib')) as reader:
+        hunk_bytes, unit_bytes = reader.hunk_bytes, reader.unit_bytes
+        data = logical(reader)
+    source, output = BytesIO(b'skipped' + data + b'trailing'), BytesIO()
+    source.seek(len(b'skipped'))
+    write_chd(
+        source, output, hunk_bytes=hunk_bytes, unit_bytes=unit_bytes, logical_bytes=len(data), codecs=('zlib', 'huff'),
+        metadata=((b'TEST', b'data', True),), threads=threads,
+    )
+    assert source.tell() == len(b'skipped') + len(data)
+    with ChdReader(BytesIO(output.getvalue())) as reader:
+        assert reader.version == 5 and reader.logical_bytes == len(data)
+        assert logical(reader) == data
+
+
+def test_write_stream_requires_size() -> None:
+    '''A source stream MUST come with its logical size.'''
+    with pytest.raises(TypeError, match='logical_bytes'):
+        write_chd(BytesIO(bytes(4096)), BytesIO(), hunk_bytes=4096, unit_bytes=512)
+
+
+@pytest.mark.parametrize('threads', (1, 4))
+def test_write_short_source(threads: int) -> None:
+    '''A source stream that ends early MUST raise OSError.'''
+    with pytest.raises(OSError, match='unexpected end'):
+        write_chd(BytesIO(bytes(4096)), BytesIO(), hunk_bytes=4096, unit_bytes=512, logical_bytes=8192, codecs=('zlib',), threads=threads)
+
+
+class FailingSink(BytesIO):
+    '''An output stream whose writes raise a distinctive exception.'''
+
+    def write(self: Self, data: object, /) -> int:
+        raise KeyError('sink failed')
+
+
+def test_write_output_failure() -> None:
+    '''An exception raised by the output stream MUST reach the caller unchanged.'''
+    with pytest.raises(KeyError, match='sink failed'):
+        write_chd(BytesIO(bytes(8192)), FailingSink(), hunk_bytes=4096, unit_bytes=512, logical_bytes=8192, codecs=('zlib',))
+
+
+def test_write_source_failure() -> None:
+    '''An exception raised by the source stream MUST reach the caller unchanged.'''
+    source = BytesIO(bytes(8192))
+    source.close()
+    with pytest.raises(ValueError, match='closed file'):
+        write_chd(source, BytesIO(), hunk_bytes=4096, unit_bytes=512, logical_bytes=8192)
+
+
+def test_write_threads() -> None:
+    '''Streams MUST be writable from several threads at once.'''
+    data = bytes(range(256)) * 64
+
+    def write(_: int) -> bytes:
+        output = BytesIO()
+        write_chd(BytesIO(data), output, hunk_bytes=4096, unit_bytes=512, logical_bytes=len(data), codecs=('zlib',), threads=2)
+        return output.getvalue()
+
+    with ThreadPoolExecutor(max_workers=4) as executor:
+        images = list(executor.map(write, range(8)))
+    for image in images:
+        with ChdReader(BytesIO(image)) as reader:
+            assert logical(reader) == data
