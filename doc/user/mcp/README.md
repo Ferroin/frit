@@ -63,7 +63,6 @@ arguments = {'data': data, 'filename': 'game.nes'}
 ```
 
 Send `arguments` to `rom_info` using your MCP client's tool-call interface.
-If you disabled the tool under its former name, update that entry in `mcp.disabled-tools` to `rom_info`.
 Successful tool results contain a `result` field in structured content. Invalid Base64, unknown selected formats,
 and failed loading produce tool errors. If loading finds multiple candidate formats, specify `format` and retry;
 the server never prompts interactively. ROM loading disables automatic patch discovery and inspects the submitted bytes.
@@ -103,7 +102,7 @@ In the table, `file_path` can replace the pair `data` and `filename` when local 
 | `ra_lookup` | `data`, `filename` | RetroAchievements match results (`matched`, `matches`, `errors`). |
 | `rom_info` | `data`, `filename` | ROM metadata. |
 | `rom_verify` | `data`, `filename` | ROM and container verification results. |
-| `rom_fs_list` | `data`, `filename`, `path` | List of `{name, type}` entries. |
+| `rom_fs_list` | `data`, `filename`, `path` | List of `{name, type}` entries, with `target` added for symbolic links. |
 | `rom_fs_stat` | `data`, `filename`, `path` | Entry metadata. |
 | `rom_fs_cat` | `data`, `filename`, `path` | Exact file contents, or the range selected by `offset` and `length`, as a Base64 string. |
 | `patch_format_list` | None | Sorted patch format IDs. |
@@ -142,8 +141,8 @@ In the table, `file_path` can replace the pair `data` and `filename` when local 
 | `dat_cache` | Optional DAT submission or local directory | Counts and parse errors from DAT cache population. |
 | `db_status` | `db_id` (one ID or a list) | Database status, paths, and on-disk sizes. |
 | `db_clean` | `db_id` (one ID or a list), optional `parsed` | Database ID and whether parsed data was also removed. |
-| `db_export` | `db_id` (one ID or a list), `destination` or `archive_format` | Exported directory or archive, or a Base64 archive. |
-| `rom_report`, `dat_report`, `lr_report`, `ra_report` | Local `directory` | Scan summary and report text (`json`, `yaml`, or `csv`), or the selected `output_path`. |
+| `db_export` | `db_id` (one ID or a list), `destination` or `archive_format` | Exported directory or archive, or a Base64 archive. Available without local files, but `destination` requires them; without `destination`, `archive_format` is required and the archive is limited by `mcp.max-cat-size`. |
+| `rom_report`, `dat_report`, `lr_report`, `ra_report` | Local `directory` | Scan summary and report text (`json`, `yaml`, or `csv`), or the selected `output_path`. JSON and YAML reports hold the rows under `rows`. `lr_report` and `ra_report` include a row for each ROM without matches, as the CLI does, while `dat_report` counts such ROMs as `ignored`. Each report scans its directory in the worker handling the call, one file at a time. |
 
 The server registers `cache_prune`, `config_setup`, `container_cp`, `db_clean`, `db_update`, both `patch_auto` tools,
 `rom_fs_cp`, and the four report tools only when local files are enabled. The tool list updates when the configuration
@@ -248,6 +247,10 @@ part of the database, as for the [`--match` option](../cli/README.md#databases) 
 fetch every file again and parse the files even if they did not change. Fetching can take a long time, and needs the
 `remote` extra (`frit-frontend-mcp[remote]`). Databases that cannot be fetched are only parsed from the local copy
 found on the server. For Libretro, give one case-sensitive archive basename glob, such as `match=["Nintendo*.rdb"]`.
+`db_update` has no arguments for the other update options of `frit db update`, such as those of `nointro` and
+`lost_level_archive`; set them through the options of the database plugins in the [configuration](../CONFIG.md#plugins).
+It cannot ask you to accept the DAT-o-MATIC terms for `nointro`, and fails until they have been accepted by running
+`frit db update nointro` interactively.
 Parsing follows the same rules as `frit db update`: if some files cannot be parsed, the result reports `incomplete`
 and lists them in `errors`, `db_status` and `db_list` report the parsed data as `incomplete`, `db_status` lists the
 files in `parse_errors`, and each later `db_update` parses the files again; if none can be parsed, `db_update` fails

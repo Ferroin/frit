@@ -255,7 +255,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         file_path: str | None = None,
         files: dict[str, str] | None = None,
     ) -> dict[str, object]:
-        '''List ROM filesystem entries as name/type mappings (the CLI rom fs ls command).
+        '''List ROM filesystem entries as name/type mappings, adding target for symbolic links (the CLI rom fs ls command).
 
         Provide file_path on the server when features.local_files is true, or provide Base64 data and filename.
         path uses POSIX separators beneath a virtual root containing all named filesystem parts.

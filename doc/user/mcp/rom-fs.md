@@ -5,13 +5,15 @@ The filesystem tools share the virtual root and entry metadata described in the
 
 ## Arguments
 
-All four tools require `path` and a ROM submission. Supply either `file_path` or the pair `data` and `filename`.
+All four tools require `path` and a ROM submission. Supply either `file_path`, the pair `data` and `filename`, or, for a
+ROM made of several files, `files` and `filename`.
 
 | Argument | Meaning |
 | --- | --- |
 | `file_path` | ROM path on the server when `features` reports `local_files: true`. |
 | `data` | Base64 encoding of the complete ROM file. |
-| `filename` | Nonempty submitted filename, including its extension where available. |
+| `files` | For a ROM made of several files, such as a CUE sheet and its tracks, a mapping of each plain filename to the Base64 encoding of that file, in place of `data`. |
+| `filename` | Nonempty submitted filename, including its extension where available. With `files`, the name of the primary file, such as the CUE sheet. |
 | `path` | POSIX path within the ROM's virtual filesystem root. |
 
 Optional `format` selects a ROM format ID. Without it, the server detects the format; ambiguous results require another

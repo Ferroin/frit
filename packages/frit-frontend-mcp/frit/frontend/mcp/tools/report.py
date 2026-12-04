@@ -127,6 +127,8 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
     ) -> dict[str, Any]:
         '''Scan a local directory for ROMs and report their format, metadata, and hashes.
 
+        JSON and YAML reports hold the rows under rows.
+
         Return report text as JSON, YAML, or CSV, or write it to a new local output_path.
         '''
         configured = state.snapshot.default_hashes
@@ -145,6 +147,8 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         recursive: bool = True, strict: bool = False,
     ) -> dict[str, Any]:
         '''Scan a local directory for ROMs and match them against DATs or managed databases.
+
+        JSON and YAML reports hold the rows under rows. ROMs without matches are counted as ignored.
 
         Supply DATs by path or Base64 data and filename, or use managed db_ids. With no source, use configured DATs.
         min_match accepts NAME, IDENTIFIER, PARTIAL, DERIVED, EXACT, or MISSING (include unmatched DAT entries).
@@ -202,6 +206,8 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
     ) -> dict[str, Any]:
         '''Scan a local directory and report libretro database matches as JSON, YAML, or CSV.
 
+        JSON and YAML reports hold the rows under rows. ROMs without matches get a row with no matches.
+
         Optionally use a local database_path of RDB files in place of the managed libretro database.
         '''
         from frit.core.dat.libretro import load_database
@@ -228,6 +234,8 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         report_format: Literal['json', 'yaml', 'csv'] = 'json', output_path: str | None = None,
     ) -> dict[str, Any]:
         '''Scan a local directory and report RetroAchievements matches as JSON, YAML, or CSV.
+
+        JSON and YAML reports hold the rows under rows. ROMs without matches get a row with no matches.
 
         Select local snapshots or remote lookup with source. api_key and console are the same as in ra_lookup.
         '''

@@ -255,7 +255,9 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         shell glob matched against DAT filenames; values containing *, ?, or [ are globs. For mame, give one MAME glob
         matched against short machine names, such as ["pacman*"]. For retroachievements, give the IDs of the consoles whose
         games are fetched, each value a comma-separated list of IDs or inclusive X-Y ranges, such as ["4,10-12"]. Other
-        databases reject match. Fetching can take a long time, especially for
+        databases reject match. Other update options, such as those of nointro and lost_level_archive, are set through
+        the options of the database plugins in the configuration. The DAT-o-MATIC terms for nointro cannot be accepted
+        here; run frit db update nointro interactively first. Fetching can take a long time, especially for
         retroachievements, which requires the api_key option of its plugin. Returns whether the parsed data was
         updated, how many databases it holds, and the files that could not be parsed.
         '''
@@ -334,7 +336,8 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
     ) -> dict[str, Any]:
         '''Export a managed database's source DATs to a local directory or archive.
 
-        Set archive_format to create an archive. Omit destination to return a Base64 archive.
+        Set archive_format to create an archive. Omit destination to return a Base64 archive, which requires
+        archive_format and is limited by mcp.max-cat-size; destination requires local files to be enabled.
         db_id may be a list of database IDs, which are exported in parallel into the local directory destination, created
         if it does not exist, each named after its database; the results are then keyed by database ID, with an error
         message for each database that failed.
