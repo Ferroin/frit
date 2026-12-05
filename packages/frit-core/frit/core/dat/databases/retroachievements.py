@@ -10,11 +10,13 @@ from typing import TYPE_CHECKING
 lazy import math
 lazy import shutil
 
+lazy from contextlib import nullcontext, suppress
+
 from frit.core.dat.plugin import DatabaseConfigError, DatabaseError, DatabasePlugin, DatabasePluginConfig, FetchOptions
 from frit.core.dat.retroachievements.api import MAX_REQUEST_RATE
 lazy from frit.core.dat.collection import DatabaseCollection
 lazy from frit.core.dat.plugin import PopulateResult, ProgressUnit
-lazy from frit.core.dat.retroachievements.api import RateLimiter
+lazy from frit.core.dat.retroachievements.api import RateLimiter, RetroAchievementsError
 lazy from frit.core.dat.retroachievements.cache import RetroAchievementsCache
 lazy from frit.core.dat.retroachievements.consoles import MATCHABLE_CONSOLE_IDS
 lazy from frit.core.dat.retroachievements.lookup import client, console_database
@@ -168,13 +170,22 @@ class RetroAchievementsDatabasePlugin(
         cache = self.cache(connection_retries=options.connection_retries)
         with cache.access():
             selected = self._fetch_selection(cache, options)
-            for console in selected:
-                if progress is None:
-                    cache.ensure_inventory(console, force=True)
-                else:
-                    with progress(str(console), 1, ProgressUnit.ITEMS) as step:
+            with nullcontext() if progress is None else progress('Fetching consoles', len(selected), ProgressUnit.ITEMS) as overall:
+                names = cache.catalog_names() if progress is not None and selected else {}
+                if progress is not None and any(console not in names for console in selected):
+                    # A filtered update can run before the catalog is cached.
+                    with suppress(RetroAchievementsError):
+                        names.update((console.id, console.name) for console in cache.consoles())
+
+                for console in selected:
+                    if progress is None:
                         cache.ensure_inventory(console, force=True)
-                        step.update(1, 1)
+                    else:
+                        with progress(names.get(console) or f'Console {console}', 1, ProgressUnit.ITEMS) as step:
+                            cache.ensure_inventory(console, force=True)
+                            step.advance()
+                        if overall is not None:
+                            overall.advance()
             if not isinstance(options, RetroAchievementsFetchOptions) or options.console_ranges is None:
                 cache.publish(selected)
 

@@ -624,6 +624,32 @@ def test_update_several_databases(config: Path, monkeypatch: pytest.MonkeyPatch)
         assert message in ' '.join(result.output.replace('│', ' ').split())
 
 
+@pytest.mark.parametrize('selection', [(), ('--match', '1,11')])
+def test_update_retroachievements_progress(config: Path, monkeypatch: pytest.MonkeyPatch, selection: tuple[str, ...]) -> None:
+    '''RetroAchievements updates MUST show console names and count completed consoles.'''
+    from frit.core.dat.retroachievements.api import HTTPReply, RetroAchievementsClient
+
+    def request(
+        self: RetroAchievementsClient, endpoint: str, *, last_modified: str | None = None, **params: int,
+    ) -> tuple[HTTPReply, object]:
+        if endpoint == 'API_GetConsoleIDs.php':
+            return HTTPReply(body=b''), [{'ID': 1, 'Name': 'Mega Drive'}, {'ID': 11, 'Name': 'Master System'}]
+        return HTTPReply(body=b''), []
+
+    monkeypatch.setattr(RetroAchievementsClient, 'request_cached', request)
+    monkeypatch.setenv('TERM', 'xterm')
+    monkeypatch.setenv('COLUMNS', '100')
+    settings = json.loads(config.read_text())
+    settings['plugins']['frit.core.dat.databases']['retroachievements'] = {'api_key': 'k' * 4}
+    config.write_text(json.dumps(settings))
+    result = CliRunner().invoke(CLI, ('-c', str(config), 'db', 'update', '--progress', *selection, 'retroachievements'))
+    assert result.exit_code == 0, result.output
+    assert 'Mega Drive' in result.stdout
+    assert 'Master System' in result.stdout
+    assert any('Fetching consoles' in line and '1/2' in line for line in result.stdout.splitlines())
+    assert any('Fetching consoles' in line and '2/2' in line for line in result.stdout.splitlines())
+
+
 def test_update_progress_dumb_terminal(config: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''db update --progress MUST succeed on a dumb terminal without drawing live progress rows.'''
     def fetch(url: str, target: Path, /, **kwargs: object) -> tuple[Path, ...]:
