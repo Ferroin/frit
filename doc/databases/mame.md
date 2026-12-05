@@ -11,7 +11,7 @@ This database is provided by the `mame` plugin in the `frit.core.dat.databases` 
 - **DAT Format**: [`mame-listxml`](../formats/dat/mame_listxml.md#mame-xml-machine-list)
 - **Homepage**: <https://www.mamedev.org/>
 
-Reads the machine list of a copy of MAME installed on your system, which FRIT cannot fetch. FRIT uses the first MAME
+Reads the machine list of a copy of MAME installed on your system. FRIT uses the first MAME
 executable (`mame`, or `mame.exe` or `mame64.exe` on Windows) it finds in the directories on `PATH` and the usual
 install locations that are not on it (or the configured [`discover_paths`](../user/CONFIG.md#database-options)):
 `/usr/games`, `/usr/games/bin`, `/usr/local/games`, and `/opt/mame` on Linux and other Unix-like platforms, the Homebrew

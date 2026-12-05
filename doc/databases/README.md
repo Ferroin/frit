@@ -31,14 +31,16 @@ Details of each database can be found by following the link for that database in
 databases are documented in a file named after the plugin providing them, and databases that are not supported yet are
 documented in [UNSUPPORTED.md](./UNSUPPORTED.md).
 
-| Database | Fetch | Local Discovery | Remote Lookup |
+Remote operations require the `remote` extra for `frit.core`.
+
+| Database | Remote Fetch | Local Discovery | Remote Lookup |
 |:--- |:---:|:---:|:---:|
-| [BizHawk game database](./bizhawk.md#bizhawk-game-database) | ⚠️ | ✅ | — |
-| [FinalBurn Neo database](./fbneo.md#finalburn-neo-database) | ⚠️ | ⚠️ | — |
-| [libretro database](./libretro.md#libretro-database) | ⚠️ | ✅ | — |
+| [BizHawk game database](./bizhawk.md#bizhawk-game-database) | ✅ | ✅ | — |
+| [FinalBurn Neo database](./fbneo.md#finalburn-neo-database) | ✅ | ⚠️ | — |
+| [libretro database](./libretro.md#libretro-database) | ✅ | ✅ | — |
 | [Lost Level Archive database](./lost_level_archive.md#lost-level-archive-database) | ⚠️ | ⚠️ | — |
 | [MAME database](./mame.md#mame-database) | ❌ | ✅ | — |
-| [No-Intro database](./nointro.md#no-intro-database) | ⚠️ | ⚠️ | — |
-| [Redump database](./redump.md#redump-database) | ⚠️ | ⚠️ | — |
+| [No-Intro database](./nointro.md#no-intro-database) | ✅ | ⚠️ | — |
+| [Redump database](./redump.md#redump-database) | ✅ | ⚠️ | — |
 | [RetroAchievements database](./retroachievements.md#retroachievements-database) | ⚠️ | ⚠️ | ⚠️ |
-| [TOSEC database](./tosec.md#tosec-database) | ⚠️ | ⚠️ | — |
+| [TOSEC database](./tosec.md#tosec-database) | ✅ | ⚠️ | — |

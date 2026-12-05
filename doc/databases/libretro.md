@@ -4,7 +4,7 @@ This database is provided by the `libretro` plugin in the `frit.core.dat.databas
 
 ## libretro database
 
-- **Fetch Support**: Conditional
+- **Fetch Support**: Yes
 - **Local Discovery**: Yes
 - **Remote Lookup**: Not Applicable
 - **Conditions**: Fetching requires the `remote` extra (`frit-core[remote]`).

@@ -4,7 +4,7 @@ This database is provided by the `redump` plugin in the `frit.core.dat.databases
 
 ## Redump database
 
-- **Fetch Support**: Conditional
+- **Fetch Support**: Yes
 - **Local Discovery**: Conditional
 - **Remote Lookup**: Not Applicable
 - **Conditions**: Fetching requires the `remote` extra. Local discovery requires `discover_paths`; while it is set,

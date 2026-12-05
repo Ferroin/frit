@@ -7,9 +7,8 @@ This database is provided by the `nointro` plugin in the `frit.core.dat.database
 - **Fetch Support**: Conditional
 - **Local Discovery**: Conditional
 - **Remote Lookup**: Not Applicable
-- **Conditions**: Downloading requires the `remote` extra and, for DAT-o-MATIC, acceptance of its current terms.
-  A local ZIP can be imported through `source_path`.
-  Discovery of loose DATs requires `discover_paths`.
+- **Conditions**: Downloading requires manual acceptance of the current terms of use for DAT-o-MATIC.
+  A local ZIP can be imported through `source_path`. Discovery of loose DATs requires user-configured `discover_paths`.
 - **Database ID**: `nointro`
 - **DAT Format**: [`logiqx-xml`](../formats/dat/logiqx.md#logiqx-xml-dat-file)
 - **Homepage**: <https://datomatic.no-intro.org/>

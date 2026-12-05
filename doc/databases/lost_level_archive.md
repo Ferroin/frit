@@ -4,11 +4,10 @@ This database is provided by the `lost_level_archive` plugin in the `frit.core.d
 
 ## Lost Level Archive database
 
-- **Fetch Support**: Conditional
+- **Fetch Support**: Yes
 - **Local Discovery**: Conditional
 - **Remote Lookup**: Not Applicable
-- **Conditions**: Fetching requires Git or the `remote` extra. ZIP downloads specifically require the `remote` extra.
-  Local discovery requires `discover_paths`.
+- **Conditions**: Fetching requires Git or the `remote` extra. Local discovery requires user-configured `discover_paths`.
 - **Database ID**: `lost_level_archive`
 - **DAT Format**: [`logiqx-xml`](../formats/dat/logiqx.md#logiqx-xml-dat-file)
 - **Homepage**: <https://github.com/televandalist/lost-level-archive>

@@ -4,10 +4,9 @@ This database is provided by the `bizhawk` plugin in the `frit.core.dat.database
 
 ## BizHawk game database
 
-- **Fetch Support**: Conditional
+- **Fetch Support**: Yes
 - **Local Discovery**: Yes
 - **Remote Lookup**: Not Applicable
-- **Conditions**: Fetching requires the `remote` extra (`frit-core[remote]`).
 - **Database ID**: `bizhawk`
 - **DAT Format**: [`bizhawk-gamedb`](../formats/dat/bizhawk_gamedb.md#bizhawk-game-database)
 - **Homepage**: <https://github.com/TASEmulators/BizHawk>

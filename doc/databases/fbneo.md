@@ -4,10 +4,10 @@ This database is provided by the `fbneo` plugin in the `frit.core.dat.databases`
 
 ## FinalBurn Neo database
 
-- **Fetch Support**: Conditional
+- **Fetch Support**: Yes
 - **Local Discovery**: Conditional
 - **Remote Lookup**: Not Applicable
-- **Conditions**: Fetching requires the `remote` extra (`frit-core[remote]`). Local discovery requires `discover_paths`.
+- **Conditions**: Local discovery requires user configured `discover_paths`.
 - **Database ID**: `fbneo`
 - **DAT Format**: [`logiqx-xml`](../formats/dat/logiqx.md#logiqx-xml-dat-file)
 - **Homepage**: <https://github.com/libretro/FBNeo>

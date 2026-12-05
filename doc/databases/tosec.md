@@ -4,10 +4,10 @@ This database is provided by the `tosec` plugin in the `frit.core.dat.databases`
 
 ## TOSEC database
 
-- **Fetch Support**: Conditional
+- **Fetch Support**: Yes
 - **Local Discovery**: Conditional
 - **Remote Lookup**: Not Applicable
-- **Conditions**: Fetching requires the `remote` extra. Local discovery requires `discover_paths`.
+- **Conditions**: Local discovery requires user configured `discover_paths`.
 - **Database ID**: `tosec`
 - **DAT Format**: [`logiqx-xml`](../formats/dat/logiqx.md#logiqx-xml-dat-file)
 - **Homepage**: <https://tosecdev.org/>
