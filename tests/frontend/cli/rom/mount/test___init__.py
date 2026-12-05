@@ -26,7 +26,9 @@ if TYPE_CHECKING:
 
 
 @pytest.mark.parametrize('platform', ('posix', 'nt'))
-def test_mount_rom(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, platform: str) -> None:
+def test_mount_rom(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], platform: str,
+) -> None:
     '''ROMs MUST be mounted with FUSE on UNIX-like systems and Dokany on Windows, using the ROM file for defaults.'''
     romfile = tmp_path / 'image.rom'
     romfile.write_bytes(b'12345')
@@ -36,7 +38,7 @@ def test_mount_rom(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, platform: st
     monkeypatch.setattr(mount_module, 'os', SimpleNamespace(name=platform, fsencode=os.fsencode))
     monkeypatch.setattr(fuse, 'mount', lambda tree, mountpoint, **kwargs: calls.append((tree, mountpoint, kwargs)))
     monkeypatch.setattr(dokan, 'mount', lambda tree, mountpoint, **kwargs: calls.append((tree, mountpoint, kwargs)))
-    image = MemoryImage({'File': b''})
+    image = MemoryImage({'File': b'', 'colon:name': b''})
     mount_module.mount_rom(cast('ROM', {'fs0': image}), romfile, tmp_path / 'mnt', symlinks='resolve')
     [(tree, mountpoint, kwargs)] = calls
     assert mountpoint == str(tmp_path / 'mnt')
@@ -44,7 +46,14 @@ def test_mount_rom(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, platform: st
     if platform == 'nt':
         assert kwargs == {'name': 'image.rom', 'size': 5, 'serial': zlib.crc32(b'image.rom')}
         assert tree.lookup(('FS0', 'file'))
+        assert tree.lookup(('fs0', 'colon_name'))
+        warnings = capsys.readouterr().err.splitlines()
+        assert len(warnings) == 1
+        assert warnings[0].startswith('Warning: ')
+        assert '/fs0.sanitized_paths.json' in warnings[0]
     else:
         assert kwargs == {'name': 'image.rom', 'size': 5}
+        assert tree.lookup(('fs0', 'colon:name'))
+        assert capsys.readouterr().err == ''
         with pytest.raises(FileNotFoundError):
             tree.lookup(('FS0',))

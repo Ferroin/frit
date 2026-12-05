@@ -10,6 +10,8 @@ from typing import TYPE_CHECKING
 lazy import os
 lazy import zlib
 
+lazy import click
+
 lazy from ._tree import MountTree
 lazy from ...util import processing_status
 
@@ -29,14 +31,18 @@ def mount_rom(rom: ROM, romfile: Path, mountpoint: Path, *, symlinks: str) -> No
        times use that of `romfile`. Raises ImportError if the FUSE bindings are not
        installed, OSError if FUSE or Dokany cannot be loaded, and RuntimeError if
        mounting fails.'''
-    status = romfile.stat()
-    with processing_status('Accessing ROM Filesystem'):
-        if os.name == 'nt':
-            from ._dokan import UNSAFE_CHARACTERS
+    def warn(message: str) -> None:
+        click.echo(f'Warning: {message}', err=True)
 
-            tree = MountTree(rom, symlinks=symlinks, default_time=status.st_mtime_ns, unsafe=UNSAFE_CHARACTERS, casefold=True)
-        else:
-            tree = MountTree(rom, symlinks=symlinks, default_time=status.st_mtime_ns)
+    status = romfile.stat()
+    windows = os.name == 'nt'
+    unsafe = ''
+    if windows:
+        from ._dokan import UNSAFE_CHARACTERS
+
+        unsafe = UNSAFE_CHARACTERS
+    with processing_status('Accessing ROM Filesystem'):
+        tree = MountTree(rom, symlinks=symlinks, default_time=status.st_mtime_ns, unsafe=unsafe, casefold=windows, warn=warn)
     mount_tree(tree, romfile, mountpoint, status)
 
 

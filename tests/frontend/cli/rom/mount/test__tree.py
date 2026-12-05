@@ -6,6 +6,7 @@
 import errno
 
 from typing import TYPE_CHECKING, cast
+lazy import json
 lazy import threading
 
 lazy from datetime import datetime, timezone
@@ -14,7 +15,7 @@ import pytest
 
 from frit.frontend.cli.rom.mount._tree import Kind, MountTree, link_target, timestamp_ns
 lazy from frit.core.rom.fs.access import resolve_entries
-lazy from tests.core.rom.fs.helpers import LINKED_TREE, MemoryFile, MemoryImage
+lazy from tests.core.rom.fs.helpers import LINKED_TREE, MemoryDir, MemoryFile, MemoryImage
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -138,24 +139,105 @@ def test_lookup_errors(components: tuple[str, ...], error: type[OSError], code: 
 
 
 def test_casefold() -> None:
-    '''Names MUST be matched ignoring case only when requested, preferring exact matches.'''
+    '''Names MUST be addressable ignoring case, including names that originally collided.'''
     image = MemoryImage({'Name': b'upper', 'name': b'lower', 'Other': b'other'})
     tree = MountTree(cast('ROM', {'fs0': image}), symlinks='link', default_time=0, casefold=True)
-    assert tree.read(tree.open(tree.lookup(('FS0', 'name'))), 0, 10) == b'lower'
+    assert tree.read(tree.open(tree.lookup(('FS0', 'name_1'))), 0, 10) == b'lower'
     assert tree.read(tree.open(tree.lookup(('fs0', 'NAME'))), 0, 10) == b'upper'
     assert tree.read(tree.open(tree.lookup(('fs0', 'other'))), 0, 10) == b'other'
 
 
-@pytest.mark.parametrize('unsafe, hidden', (('', {'a\\b'}), ('\\', set())))
-def test_unsafe_names(unsafe: str, hidden: set[str]) -> None:
-    '''Names that cannot be represented on the host MUST be hidden and not found.'''
-    names = ('', '.', '..', 'a/b', 'a\0b', 'a\\b', 'ok')
-    image = MemoryImage({name: b'' for name in names})
-    tree = MountTree(cast('ROM', {'fs0': image}), symlinks='link', default_time=0, unsafe=unsafe)
-    assert {name for name, _ in tree.entries(tree.lookup(('fs0',)))} == {'ok'} | hidden
-    for name in set(names) - {'ok'} - hidden:
-        with pytest.raises(FileNotFoundError):
-            tree.lookup(('fs0', name))
+def test_sanitized_paths(caplog: pytest.LogCaptureFixture) -> None:
+    '''Mounting MUST scan nested entries and publish one warning and report per changed part.'''
+    image = MemoryImage({'nested': {'dir/name': {'child': b'data'}}, 'dir_name': b'', 'dir/name': b'other'})
+    other = MemoryImage({'a\0b': b'zero', '..': b'dots', '.': b'dot', '': b'empty', 'a\\b': b'backslash'})
+    tree = MountTree(cast('ROM', {'fs0': image, 'fs1': other, 'clean': MemoryImage({'file': b''})}), symlinks='link', default_time=0)
+    expected = {
+        'fs0': {
+            '/fs0/dir_name_1': '/fs0/dir/name',
+            '/fs0/nested/dir_name': '/fs0/nested/dir/name',
+            '/fs0/nested/dir_name/child': '/fs0/nested/dir/name/child',
+        },
+        'fs1': {'/fs1/a_b': '/fs1/a\0b', '/fs1/__': '/fs1/..', '/fs1/_': '/fs1/.', '/fs1/__1': '/fs1/'},
+    }
+    root = dict(tree.entries(tree.lookup(())))
+    assert set(root) == {'clean', 'fs0', 'fs1', 'fs0.sanitized_paths.json', 'fs1.sanitized_paths.json'}
+    for part, paths in expected.items():
+        report = tree.lookup((f'{part}.sanitized_paths.json',))
+        attributes = tree.attributes(report)
+        assert (attributes.kind, attributes.mode) == (Kind.FILE, 0o444)
+        handle = tree.open(report)
+        data = tree.read(handle, 0, attributes.size)
+        assert len(data) == attributes.size
+        assert json.loads(data) == paths
+        tree.release(handle)
+    assert tree.read(tree.open(tree.lookup(('fs0', 'nested', 'dir_name', 'child'))), 0, 4) == b'data'
+    assert tree.read(tree.open(tree.lookup(('fs0', 'dir_name_1'))), 0, 5) == b'other'
+    assert tree.lookup(('fs1', 'a\\b'))
+    with pytest.raises(FileNotFoundError):
+        tree.lookup(('fs1', 'a\0b'))
+    assert [record.levelname for record in caplog.records] == ['WARNING', 'WARNING']
+    assert all(f'/fs{i}.sanitized_paths.json' in record.message for i, record in enumerate(caplog.records))
+
+
+def test_windows_names() -> None:
+    '''Windows aliases MUST replace prohibited characters and avoid reserved names.'''
+    image = MemoryImage({'a\\b:c<d>e?f*g"h|i\x1f': b'', 'CON.txt': b'', 'end. ': b'', 'lone\ud800': b''})
+    tree = MountTree(
+        cast('ROM', {'part:name': image}), symlinks='resolve', default_time=0, unsafe='\\:*?"<>|', casefold=True,
+    )
+    assert {name for name, _ in tree.entries(tree.lookup(('PART_NAME',)))} == {'a_b_c_d_e_f_g_h_i_', '_CON.txt', 'end__', 'lone_'}
+    report = tree.lookup(('part_name.sanitized_paths.json',))
+    assert json.loads(tree.read(tree.open(report), 0, tree.attributes(report).size))['/part_name'] == '/part:name'
+
+
+@pytest.mark.parametrize('casefold, length', ((False, 63), (True, 127)))
+def test_long_components(casefold: bool, length: int) -> None:
+    '''Long components MUST fit the platform limit and remain distinct from existing names.'''
+    intact = '😀' * length
+    original = intact + '😀' + 'tail'
+    image = MemoryImage({original: b'long', intact: b'valid'})
+    tree = MountTree(cast('ROM', {'fs0': image}), symlinks='link', default_time=0, casefold=casefold)
+    alias = ('😀' * (length - int(casefold))) + '_1'
+    assert tree.read(tree.open(tree.lookup(('fs0', alias))), 0, 4) == b'long'
+    assert tree.read(tree.open(tree.lookup(('fs0', intact))), 0, 5) == b'valid'
+
+
+def test_deep_paths() -> None:
+    '''Scanning MUST cover paths deeper than the Python recursion limit.'''
+    image = MemoryImage({})
+    directory: MemoryDir = image
+    for _ in range(1200):
+        child = MemoryDir(image, 'nest', {})
+        directory._children['nest'] = child
+        directory = child
+    directory._children['bad\0name'] = MemoryFile(image, 'bad\0name', b'deep')
+    tree = MountTree(cast('ROM', {'fs0': image}), symlinks='link', default_time=0)
+    assert tree.lookup(('fs0', *(('nest',) * 1200), 'bad_name'))
+    report = tree.lookup(('fs0.sanitized_paths.json',))
+    prefix = '/fs0' + '/nest' * 1200
+    assert json.loads(tree.read(tree.open(report), 0, tree.attributes(report).size)) == {
+        f'{prefix}/bad_name': f'{prefix}/bad\0name',
+    }
+
+
+def test_sanitized_link_targets() -> None:
+    '''Links MUST use mounted aliases and a dangling target MUST stay dangling.'''
+    image = MemoryImage({'dir\0': {'f\0': b'data'}, 'via': 'dir\0', 'link': '/via/f\0', 'dangling': 'dir_'})
+    tree = MountTree(cast('ROM', {'fs0': image}), symlinks='link', default_time=0)
+    assert tree.readlink(tree.lookup(('fs0', 'via'))) == 'dir_'
+    assert tree.readlink(tree.lookup(('fs0', 'link'))) == 'via/f_'
+    dangling = tree.readlink(tree.lookup(('fs0', 'dangling')))
+    with pytest.raises(FileNotFoundError):
+        tree.lookup(('fs0', dangling))
+
+
+def test_report_collision() -> None:
+    '''A report MUST remain readable when its usual name collides with a part.'''
+    image = MemoryImage({'a\0': b''})
+    tree = MountTree(cast('ROM', {'fs0': image, 'fs0.sanitized_paths.json': MemoryImage({})}), symlinks='link', default_time=0)
+    assert tree.kind(tree.lookup(('fs0.sanitized_paths.json',))) is Kind.DIRECTORY
+    assert tree.kind(tree.lookup(('fs0_1.sanitized_paths.json',))) is Kind.FILE
 
 
 def test_symlink_attributes() -> None:

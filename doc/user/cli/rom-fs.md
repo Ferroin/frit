@@ -99,9 +99,25 @@ by the ROM file name.
 
 On Windows, `mount` uses [Dokany](https://github.com/dokan-dev/dokany) 2.x, which must be installed separately; no extra
 is needed. The mount point is a drive letter, such as `M:\`, or an empty directory on an NTFS volume. The volume is
-labeled with the ROM file name. Names are matched ignoring case, as Windows expects, preferring an exact match, and
-entries whose names contain `\`, `:`, `*`, `?`, `"`, `<`, `>`, or `|`, or are longer than 259 UTF-16 code units, are
-hidden because Windows cannot open them.
+labeled with the ROM file name. Names are matched ignoring case on Windows.
+
+On mount, frit scans each filesystem part and replaces invalid characters in names with `_`. It also adjusts reserved
+Windows names and shortens components longer than 255 bytes on FUSE or 255 UTF-16 code units on Dokany. If names
+would collide, frit keeps valid names where possible and appends numeric suffixes to distinguish entries. Each
+affected part produces one warning and a read-only `NAME.sanitized_paths.json` file at the virtual root, where
+`NAME` is the mounted name of the part. The report maps changed absolute virtual paths to their original paths.
+Report names can also be shortened or given a numeric suffix. The host still applies its full-path limits when
+opening a path in a single operation.
+
+For example, on Windows, `fs0.sanitized_paths.json` could contain the following mapping for a renamed directory and
+a file inside it.
+
+```json
+{
+  "/fs0/sound_fx": "/fs0/sound:fx",
+  "/fs0/sound_fx/intro.wav": "/fs0/sound:fx/intro.wav"
+}
+```
 
 Writes are rejected. Files and directories belong to the user running `mount`, and their permissions are read-only:
 recorded POSIX permissions, such as those recorded by Rock Ridge, are kept without their write bits, and other entries
@@ -110,16 +126,14 @@ the recorded `modified`, `accessed`, `changed`, and `created` timestamps, with `
 when no modification time is recorded. Missing access and change times use the modification time, and entries without
 any recorded time use the modification time of the ROM file. Local times without a timezone are taken to be in the
 local timezone, and dates without a time are taken to be at midnight. Directory sizes are reported as 0, and the size of
-the filesystem is that of the ROM file, with no free space. Other metadata reported by `stat` is not presented. Entries
-whose names cannot be used in a local path, such as names containing `/`, are hidden.
+the filesystem is that of the ROM file, with no free space. Other metadata reported by `stat` is not presented.
 
 `mount --symlinks` selects how symbolic links are presented:
 
 - `link` presents them as symbolic links. Their targets are rewritten so that the host resolves them as frit does:
   absolute targets are made relative to the link, so that they start from the root of the filesystem containing it,
-  and leading `..` components that would leave that filesystem are dropped. `..` components later in a target, such as
-  after another symbolic link, are left unchanged and are resolved by the host. It is an error on platforms where frit
-  does not present symbolic links, which currently includes Windows.
+  and `..` components that would leave that filesystem are dropped. Targets use sanitized names where needed.
+  It is an error on platforms where frit does not present symbolic links, which currently includes Windows.
 - `resolve` presents what they refer to. Dangling links and links that exceed the link limit are hidden, and links to
   directories present those directories, including links to a directory that contains them.
 - `contents` presents each link as a regular file holding its target.

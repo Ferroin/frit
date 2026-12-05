@@ -11,15 +11,19 @@ from threading import Lock
 from typing import TYPE_CHECKING, Protocol
 lazy import errno
 lazy import itertools
+lazy import json
+lazy import ntpath
 
 lazy from datetime import datetime, timedelta, timezone
+lazy from io import BytesIO
 
-lazy from frit.core.rom.base import ROMFSDir, ROMFSFile
+from frit.core.rom.base import ROMFile, ROMFSFile
+lazy from frit.core.rom.base import ROMFSDir, ROMFSImage
 lazy from frit.core.rom.fs.access import follow_link, resolve_entries, symlink_target
 lazy from frit.core.util import stream_lock
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping, Sequence
+    from collections.abc import Callable, Iterator, Mapping, Sequence
     from typing import Final, Self
 
     from frit.core.rom.base import ROM
@@ -34,6 +38,21 @@ SYMLINK_MODE: Final = 0o777
 
 #: Characters that cannot appear in a name in a path on any platform.
 _UNSAFE_CHARACTERS: Final = frozenset('/\0')
+MAX_NAME_LENGTH: Final = 255
+_REPORT_SUFFIX: Final = '.sanitized_paths.json'
+
+
+class _PathReport(ROMFile, ROMFSFile):
+    '''A read-only JSON file associated with the ROM filesystem it describes.'''
+    __slots__ = ('_image',)
+
+    def __init__(self: Self, image: ROMFSImage, name: str, paths: Mapping[str, str]) -> None:
+        self._image = image
+        super().__init__(file=BytesIO((json.dumps(paths, indent=2, sort_keys=True) + '\n').encode()), name=name)
+
+    @property
+    def fs_image(self: Self) -> ROMFSImage:
+        return self._image
 
 
 @unique
@@ -122,16 +141,21 @@ class MountTree:
        as regular files holding their recorded targets, and `resolve` as what they
        refer to, hiding dangling links and links that exceed the link limit.
 
-       Names that cannot be represented on the host, such as names containing
-       `/` or any of `unsafe` and the names `.` and `..`, are hidden. When
-       `casefold` is set, names that do not match exactly are also looked up
-       ignoring case, as Windows expects.
+       The tree is scanned before mounting. Invalid characters are replaced with
+       underscores, long components are shortened, and aliases that collide receive
+       numeric suffixes. Each changed filesystem has a JSON report at the virtual
+       root. Windows rules apply when `casefold` is set.
 
-       Instances are safe to use from several threads at once.'''
-    __slots__ = ('_root', '_symlinks', '_unsafe', '_casefold', '_default_time', '_handles', '_handles_lock', '_counter')
+       Instances are safe to use from several threads at once. The name index is
+       built during construction and read-only thereafter.'''
+    __slots__ = (
+        '_root', '_symlinks', '_unsafe', '_casefold', '_names', '_lookup_names', '_reports',
+        '_default_time', '_handles', '_handles_lock', '_counter',
+    )
 
     def __init__(
         self: Self, rom: ROM, *, symlinks: str, default_time: int, unsafe: str = '', casefold: bool = False,
+        warn: Callable[[str], None] = _LOGGER.warning,
     ) -> None:
         if symlinks not in ('link', 'contents', 'resolve'):
             raise ValueError(f'Unknown symbolic link handling: {symlinks}')
@@ -140,12 +164,104 @@ class MountTree:
         self._unsafe = _UNSAFE_CHARACTERS | frozenset(unsafe)
         self._casefold = casefold
         self._default_time = default_time
+        self._names: dict[tuple[str, ...], dict[str, str]] = {}
+        self._lookup_names: dict[tuple[str, ...], dict[str, str]] = {}
+        self._reports: dict[str, _PathReport] = {}
         self._handles: dict[int, ROMFSFile | bytes] = {}
         self._handles_lock = Lock()
         self._counter = itertools.count(1)
+        self._scan(warn)
 
-    def _safe(self: Self, name: str) -> bool:
-        return bool(name) and name not in ('.', '..') and self._unsafe.isdisjoint(name)
+    def _name_key(self: Self, name: str) -> str:
+        return name.casefold() if self._casefold else name
+
+    def _width(self: Self, character: str) -> int:
+        return len(character.encode('utf-16-le')) // 2 if self._casefold else len(character.encode('utf-8', 'surrogateescape'))
+
+    def _fit(self: Self, name: str, suffix: str = '') -> str:
+        remaining = MAX_NAME_LENGTH - len(suffix)
+        for index, character in enumerate(name):
+            remaining -= self._width(character)
+            if remaining < 0:
+                prefix = name[:index]
+                candidate = prefix + suffix
+                if self._casefold and ntpath.isreserved(candidate):
+                    stem = candidate.rstrip(' .')
+                    candidate = stem + '_' * (len(candidate) - len(stem))
+                    if ntpath.isreserved(candidate):
+                        candidate = '_' + candidate[1:]
+                return candidate
+        return name + suffix
+
+    def _sanitize(self: Self, name: str) -> str:
+        output = []
+        for character in name:
+            if character in self._unsafe or (self._casefold and ord(character) < 32):
+                output.append('_')
+                continue
+            try:
+                self._width(character)
+            except UnicodeEncodeError:
+                output.append('_')
+            else:
+                output.append(character)
+        result = ''.join(output)
+        if self._casefold:
+            stem = result.rstrip(' .')
+            result = stem + '_' * (len(result) - len(stem))
+            if ntpath.isreserved(result):
+                result = '_' + result
+        if result in ('', '.', '..'):
+            result = '_' * max(1, len(result))
+        return result
+
+    def _claim(self: Self, name: str, used: set[str], ending: str = '') -> str:
+        alias = self._fit(name, ending)
+        for number in itertools.count(1):
+            if self._name_key(alias) not in used:
+                break
+            alias = self._fit(name, f'_{number}{ending}')
+        used.add(self._name_key(alias))
+        return alias
+
+    def _index(self: Self, path: tuple[str, ...], node: Node) -> dict[str, str]:
+        sanitized = {name: self._sanitize(name) for name in self._children(node)}
+        aliases = {}
+        used: set[str] = set()
+        # Reserve valid names first so renamed entries cannot shadow them.
+        for name, candidate in sanitized.items():
+            if name == candidate and name == self._fit(candidate) and self._name_key(name) not in used:
+                aliases[name] = name
+                used.add(self._name_key(name))
+        for name, candidate in sanitized.items():
+            if name not in aliases:
+                aliases[name] = self._claim(candidate, used)
+        self._names[path] = aliases
+        self._lookup_names[path] = {self._name_key(alias): name for name, alias in aliases.items()}
+        return aliases
+
+    def _scan(self: Self, warn: Callable[[str], None]) -> None:
+        root = self._root[-1][1]
+        aliases = self._index((), root)
+        used = {self._name_key(alias) for alias in aliases.values()}
+        for name, image in self._children(root).items():
+            alias = aliases[name]
+            paths: dict[str, str] = {}
+            pending: list[tuple[str, tuple[str, ...], ROMFSDir | ROMFSFile]] = [(f'/{alias}', (name,), image)]
+            while pending:
+                mounted, path, node = pending.pop()
+                original = '/' + '/'.join(path)
+                if mounted != original:
+                    paths[mounted] = original
+                if isinstance(node, ROMFSDir) and not isinstance(node, ROMFSFile):
+                    child_names = self._index(path, node)
+                    pending.extend((f'{mounted}/{child_names[key]}', (*path, key), child) for key, child in node.children.items())
+            if paths:
+                assert isinstance(image, ROMFSImage)
+                name_report = self._claim(alias, used, _REPORT_SUFFIX)
+                self._reports[self._name_key(name_report)] = _PathReport(image, name_report, paths)
+                report_path = f'/{name_report}'
+                warn(f'Sanitized paths in ROM filesystem {name!r}. See {report_path!r} for the original paths.')
 
     def _present(self: Self, stack: Stack) -> Stack:
         '''Return what is presented for the entry at the end of `stack`, raising FileNotFoundError if it is hidden.'''
@@ -167,28 +283,35 @@ class MountTree:
 
            Raises FileNotFoundError if it is missing or hidden, and NotADirectoryError
            if a component other than the last is not a directory.'''
-        stack = self._root
+        stack = self._root.copy()
         for component in components:
-            children = self._children(stack[-1][1])
-            name = component if component in children else None
-            if name is None and self._casefold:
-                folded = component.casefold()
-                name = next((key for key in children if key.casefold() == folded), None)
-            if name is None or not self._safe(name):
-                raise FileNotFoundError(errno.ENOENT, f'No such ROM path: {component}')
-            stack = self._present([*stack, (name, children[name])])
+            node = stack[-1][1]
+            children = self._children(node)
+            key = self._name_key(component)
+            path = tuple(name for name, _ in stack[1:])
+            name = self._lookup_names[path].get(key)
+            if name is not None:
+                stack.append((name, children[name]))
+                stack = self._present(stack)
+                continue
+            if not path and (report := self._reports.get(key)) is not None:
+                stack.append((report.name, report))
+                continue
+            raise FileNotFoundError(errno.ENOENT, f'No such ROM path: {component}')
         return stack
 
     def entries(self: Self, stack: Stack) -> Iterator[tuple[str, Stack]]:
         '''Yield the name and presented entry of each visible child of the directory at the end of `stack`.'''
-        for name, child in self._children(stack[-1][1]).items():
-            if not self._safe(name):
-                _LOGGER.debug('Hiding ROM entry with an unsafe name: %r', name)
-                continue
+        children = self._children(stack[-1][1])
+        path = tuple(name for name, _ in stack[1:])
+        for name, child in children.items():
             try:
-                yield name, self._present([*stack, (name, child)])
+                yield self._names[path][name], self._present([*stack, (name, child)])
             except FileNotFoundError:
                 continue
+        if not path:
+            for report in self._reports.values():
+                yield report.name, [*stack, (report.name, report)]
 
     def kind(self: Self, stack: Stack) -> Kind:
         '''Report the kind of the presented entry at the end of `stack`.'''
@@ -239,7 +362,36 @@ class MountTree:
         '''Return the rewritten target of the presented symbolic link at the end of `stack`.'''
         if self.kind(stack) is not Kind.SYMLINK:
             raise OSError(errno.EINVAL, 'Not a symbolic link')
-        return link_target(stack)
+        target = link_target(stack)
+        original = stack[:-1]
+        output: list[str] = []
+        components = target.split('/')
+        for index, component in enumerate(components):
+            if component == '..':
+                if len(original) <= 2:
+                    continue
+                original.pop()
+            elif component not in ('', '.'):
+                parent = original[-1][1]
+                path = tuple(name for name, _ in original[1:])
+                try:
+                    child = self._children(parent)[component]
+                except (NotADirectoryError, KeyError):
+                    # This target already dangles in the source filesystem.
+                    if isinstance(parent, ROMFSFile) or self._name_key(component) not in self._lookup_names[path]:
+                        return '/'.join([*output, *components[index:]])
+                    missing = self._claim(self._sanitize(component), set(self._lookup_names[path]))
+                    return '/'.join([*output, missing, *components[index + 1:]])
+                output.append(self._names[path][component])
+                original.append((component, child))
+                if index + 1 < len(components) and symlink_target(child) is not None:
+                    try:
+                        original = follow_link(original)
+                    except ValueError:
+                        return '/'.join([*output, *components[index + 1:]])
+                continue
+            output.append(component)
+        return '/'.join(output) or '.'
 
     def open(self: Self, stack: Stack) -> int:
         '''Open the presented file at the end of `stack` for reading, returning a nonzero handle.'''

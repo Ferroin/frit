@@ -191,9 +191,9 @@ def test_find_files(callbacks: dokan.DokanCallbacks) -> None:
     directory, readonly = dokan.FILE_ATTRIBUTE_DIRECTORY, dokan.FILE_ATTRIBUTE_READONLY
     assert found == [
         ('dir', directory, 0), ('rel', readonly, 4), ('dirlink', directory, 0), ('chain', readonly, 4), ('root', directory, 0),
-        ('Upper', readonly, 5), ('long', directory, 0), ('meta', readonly, 5),
+        ('Upper', readonly, 5), ('bad_name', readonly, 0), ('long', directory, 0), ('meta', readonly, 5),
     ]
-    assert find(callbacks, '\\fs0\\long') == (dokan.STATUS_SUCCESS, [('y' * 259, readonly, 2)])
+    assert find(callbacks, '\\fs0\\long') == (dokan.STATUS_SUCCESS, [('x' * 255, readonly, 0), ('y' * 255, readonly, 2)])
 
 
 @pytest.mark.parametrize('name, status', (('\\missing', dokan.STATUS_OBJECT_NAME_NOT_FOUND), ('\\fs0\\rel', dokan.STATUS_NOT_A_DIRECTORY)))
