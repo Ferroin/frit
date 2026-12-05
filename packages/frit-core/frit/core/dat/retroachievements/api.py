@@ -38,7 +38,7 @@ lazy from math import isfinite
 lazy from threading import BoundedSemaphore, Lock
 lazy from urllib.parse import urlencode
 
-lazy from niquests import ConnectionError, RequestException, Session, Timeout
+lazy from niquests import ConnectionError, RequestException, Session, Timeout, __version__ as niquests_version
 lazy from niquests.exceptions import ChunkedEncodingError, MultiplexingError
 
 from frit.core.types.exceptions import FRITException
@@ -74,7 +74,7 @@ _LOGGER: Final = logging.getLogger(__name__)
 
 API_HOST: Final = 'retroachievements.org'
 API_PATH: Final = '/API/'
-USER_AGENT: Final = f'frit/{VERSION}'
+USER_AGENT: Final = f'FRIT/{VERSION}'
 DEFAULT_TIMEOUT: Final = 60.0
 DEFAULT_CONCURRENCY: Final = 4
 DEFAULT_REQUEST_RATE: Final = 4
@@ -198,6 +198,17 @@ def _objects(value: object, what: str) -> list[Mapping[str, object]]:
     return value
 
 
+@dataclass(kw_only=True, frozen=True, slots=True)
+class HTTPReply:
+    '''HTTP representation and metadata for cache validation.'''
+
+    body: bytes
+    status: int = 200
+    cache_control: str | None = None
+    last_modified: str | None = None
+    age: str | None = None
+
+
 class _HTTPTransport:
     '''A transport performing requests to `base_url` with niquests, as created by _https_transport().'''
     __slots__ = ('__base_url', '__timeout')
@@ -224,12 +235,12 @@ class _HTTPTransport:
             raise error(f'Request to RetroAchievements failed: {message}') from None
 
     @classmethod
-    def __start(cls: type[Self], session: Session, path: str, headers: Mapping[str, str]) -> Callable[[], bytes]:
+    def __start(cls: type[Self], session: Session, path: str, headers: Mapping[str, str]) -> Callable[[], HTTPReply]:
         '''Start a request, returning a function that waits for the response, as for Pipeline.'''
         with cls.__errors(path):
-            response = session.get(path, headers=dict(headers), allow_redirects=False)
+            response = session.get(path, headers={**headers, 'User-Agent': f'{USER_AGENT} niquests/{niquests_version}'}, allow_redirects=False)
 
-        def result() -> bytes:
+        def result() -> HTTPReply:
             # Responses of multiplexed sessions are only received here.
             with cls.__errors(path):
                 return cls.__body(response)
@@ -237,16 +248,24 @@ class _HTTPTransport:
         return result
 
     @staticmethod
-    def __body(response: Response) -> bytes:
+    def __body(response: Response) -> HTTPReply:
         '''Wait for a response and return its body.'''
         with response:
             if response.status_code == 429:
                 raise _RateLimited(response.headers.get('Retry-After'))
-            if response.status_code != 200:
+            if response.status_code not in (200, 304):
                 raise RetroAchievementsError(f'RetroAchievements returned HTTP status {response.status_code} {response.reason}')
-            return response.content or b''
+            return HTTPReply(
+                body=response.content or b'', status=response.status_code,
+                cache_control=response.headers.get('Cache-Control'), last_modified=response.headers.get('Last-Modified'),
+                age=response.headers.get('Age'),
+            )
 
     def __call__(self: Self, path: str, headers: Mapping[str, str]) -> bytes:
+        return self.response(path, headers).body
+
+    def response(self: Self, path: str, headers: Mapping[str, str]) -> HTTPReply:
+        '''Return the body, status and caching headers.'''
         with self.__open(multiplexed=False) as session:
             return self.__start(session, path, headers)()
 
@@ -258,7 +277,11 @@ class _HTTPTransport:
            server supports HTTP/2 or later, and otherwise waits for each
            response before the next request is sent.'''
         with self.__open(multiplexed=True) as session:
-            yield lambda path, headers: self.__start(session, path, headers)
+            def start(path: str, headers: Mapping[str, str]) -> Callable[[], bytes]:
+                pending = self.__start(session, path, headers)
+                return lambda: pending().body
+
+            yield start
 
 
 def _https_transport(timeout: float, *, base_url: str = f'https://{API_HOST}') -> Transport:
@@ -426,12 +449,14 @@ class RetroAchievementsClient:
 
     def __fetch(
         self: Self, path: str, headers: Mapping[str, str], *, rate_retries: int = 0, connection_retries: int = 0,
-    ) -> bytes:
+    ) -> HTTPReply:
         '''Retry rate limits and connection failures through the same limiters.'''
         while True:
             with RateLimiter._slots(self.__limiters):
                 try:
-                    return self.__transport(path, headers)
+                    if isinstance(self.__transport, _HTTPTransport):
+                        return self.__transport.response(path, headers)
+                    return HTTPReply(body=self.__transport(path, headers))
                 except _RateLimited as exc:
                     delay = self.__retry_delay(exc, rate_retries)
                 except _ConnectionFailed:
@@ -453,7 +478,7 @@ class RetroAchievementsClient:
            requests are retried as by __fetch() once they are the oldest.'''
         pipeline: Callable[[], AbstractContextManager[Pipeline]] | None = getattr(self.__transport, 'pipeline', None)
         if pipeline is None or window < 2:
-            yield from (self.__fetch(path, headers) for path in paths)
+            yield from (self.__fetch(path, headers).body for path in paths)
             return
 
         def finish(path: str, result: Callable[[], bytes] | _ConnectionFailed, slots: ExitStack) -> bytes:
@@ -473,7 +498,7 @@ class RetroAchievementsClient:
                     connection_retries = 1
 
             self.__wait(delay)
-            return self.__fetch(path, headers, rate_retries=rate_retries, connection_retries=connection_retries)
+            return self.__fetch(path, headers, rate_retries=rate_retries, connection_retries=connection_retries).body
 
         pending: deque[tuple[str, Callable[[], bytes] | _ConnectionFailed, ExitStack]] = deque()
         with pipeline() as start:
@@ -516,7 +541,17 @@ class RetroAchievementsClient:
 
     def request(self: Self, endpoint: str, /, **params: int | str) -> object:
         '''Request an endpoint, such as `API_GetGameList.php`, with the given query parameters, returning the decoded JSON response.'''
-        return self.__decode(endpoint, self.__fetch(self.__path(endpoint, params), _HEADERS))
+        return self.__decode(endpoint, self.__fetch(self.__path(endpoint, params), _HEADERS).body)
+
+    def request_cached(
+        self: Self, endpoint: str, /, *, last_modified: str | None = None, **params: int | str,
+    ) -> tuple[HTTPReply, object]:
+        '''Build a conditional request and decode a successful response.'''
+        headers = dict(_HEADERS)
+        if last_modified is not None:
+            headers['If-Modified-Since'] = last_modified
+        reply = self.__fetch(self.__path(endpoint, params), headers)
+        return reply, self.__decode(endpoint, reply.body) if reply.status == 200 else None
 
     def request_many(self: Self, endpoint: str, params: Iterable[Mapping[str, int | str]], /, *, window: int) -> Generator[object]:
         '''Request an endpoint once for each set of query parameters, yielding the decoded JSON responses in order.
@@ -536,33 +571,13 @@ class RetroAchievementsClient:
         '''List the RetroAchievements consoles, optionally only active ones, and by default only game systems.'''
         response = self.request('API_GetConsoleIDs.php', a=int(active_only), g=int(game_systems_only))
 
-        return tuple(
-            Console(
-                id=_field(item, 'ID', int),
-                name=_field(item, 'Name', str),
-                active=_field(item, 'Active', bool, True),
-                game_system=_field(item, 'IsGameSystem', bool, True),
-            )
-            for item in _objects(response, 'consoles')
-        )
+        return decode_consoles(response)
 
     def games(self: Self, console_id: int, /, *, achievements_only: bool = False) -> tuple[Game, ...]:
         '''List the games for a console with their supported hashes, optionally only the games that have achievements.'''
         response = self.request('API_GetGameList.php', i=console_id, h=1, f=int(achievements_only))
 
-        return tuple(
-            Game(
-                id=_field(item, 'ID', int),
-                title=_field(item, 'Title', str),
-                console_id=_field(item, 'ConsoleID', int, console_id),
-                achievements=_field(item, 'NumAchievements', int, 0),
-                leaderboards=_field(item, 'NumLeaderboards', int, 0),
-                points=_field(item, 'Points', int, 0),
-                modified=_optional(item, 'DateModified'),
-                hashes=tuple(GameHash(md5=md5.lower()) for md5 in _strings(item.get('Hashes', []), 'Hashes')),
-            )
-            for item in _objects(response, 'games')
-        )
+        return decode_games(response, console_id)
 
     def game_hashes(self: Self, game_id: int, /) -> tuple[GameHash, ...]:
         '''List the hashes linked to a game, with their details.'''
@@ -575,6 +590,36 @@ class RetroAchievementsClient:
             yield from map(_game_hashes, responses)
         finally:
             responses.close()
+
+
+def decode_consoles(response: object) -> tuple[Console, ...]:
+    '''Decode the corresponding Web API representation.'''
+    return tuple(
+        Console(
+            id=_field(item, 'ID', int),
+            name=_field(item, 'Name', str),
+            active=_field(item, 'Active', bool, True),
+            game_system=_field(item, 'IsGameSystem', bool, True),
+        )
+        for item in _objects(response, 'consoles')
+    )
+
+
+def decode_games(response: object, console_id: int) -> tuple[Game, ...]:
+    '''Decode the corresponding Web API representation.'''
+    return tuple(
+        Game(
+            id=_field(item, 'ID', int),
+            title=_field(item, 'Title', str),
+            console_id=_field(item, 'ConsoleID', int, console_id),
+            achievements=_field(item, 'NumAchievements', int, 0),
+            leaderboards=_field(item, 'NumLeaderboards', int, 0),
+            points=_field(item, 'Points', int, 0),
+            modified=_optional(item, 'DateModified'),
+            hashes=tuple(GameHash(md5=md5.lower()) for md5 in _strings(item.get('Hashes', []), 'Hashes')),
+        )
+        for item in _objects(response, 'games')
+    )
 
 
 def _game_hashes(response: object) -> tuple[GameHash, ...]:

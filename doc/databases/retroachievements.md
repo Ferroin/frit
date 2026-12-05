@@ -6,28 +6,19 @@ This database is provided by the `retroachievements` plugin in the `frit.core.da
 ## RetroAchievements database
 
 - **Fetch Support**: Conditional
-- **Local Discovery**: Conditional
+- **Local Discovery**: Not Applicable
 - **Remote Lookup**: Conditional
-- **Conditions**: Fetching and remote lookups require the `remote` extra (`frit-core[remote]`) and a RetroAchievements
-  web API key configured on the plugin (see [Database options](../user/CONFIG.md#database-options)) or passed to the
-  frontend. Local discovery searches no paths by default and requires [`discover_paths`](../user/CONFIG.md#database-options)
-  to be configured.
+- **Conditions**: Refreshing expired or missing entries requires the `remote` extra (`frit-core[remote]`) and a
+  [RetroAchievements Web API key](../user/CONFIG.md#database-options).
 - **Database ID**: `retroachievements`
-- **DAT Format**: [`frit-ra-json`](../formats/dat/ra_json.md#retroachievements-snapshot)
+- **DAT Format**: [Managed SQLite cache](../formats/dat/ra_json.md#managed-retroachievements-cache)
 - **Homepage**: <https://retroachievements.org/>
 
-Fetches game lists and per-game hash details (including patch requirements and labels) from the RetroAchievements web
-API and writes one [`frit-ra-json`](../formats/dat/ra_json.md#retroachievements-snapshot) snapshot directory per
-console, named after the numeric console ID. Fetches can be restricted to specific console ID ranges, pipeline game hash
-requests within the configured rate and concurrency limits, and resume from saved progress if interrupted. A successful
-regular fetch publishes the active console set for local lookup and parsing. Old snapshot directories remain available to
-existing readers. One-off selections such as `db update --match` refresh files without replacing the published set.
+Fetch, parse, and ROM lookup share a cache with one SQLite database per console. A refresh requests pages of up to
+1,000 games, including all compatible hashes, and commits the complete console inventory together. Match details such
+as filenames, labels, and patch URLs are cached when requested. Parsing checks each selected database for reusable pages
+and runs `VACUUM` when they account for at least 10% of its pages.
 
-When no snapshots have been fetched, FRIT uses the first directory in
-[`discover_paths`](../user/CONFIG.md#database-options) that contains numeric console snapshot directories with
-`index.json` files. Remote lookups query the web API on demand for consoles that map to the ROM's platform, fetching
-game hash details when a game matches. The plugin’s live collection honors the configured console filter described in
-[Database options](../user/CONFIG.md#database-options).
-
-The plugin is declared with `exportable=False`, because the snapshots are built from web API data, so `frit db export`
-refuses to export this database.
+Regular fetches publish the selected console IDs. A one-off selection such as `db update --match` refreshes only those
+consoles and leaves the published selection in place. An upgrade starts with an empty SQLite cache. FRIT does not export
+the cache because it contains Web API data.

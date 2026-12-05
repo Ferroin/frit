@@ -17,7 +17,7 @@ from frit.core.dat.retroachievements.database import HASH
 from frit.core.types.format import FormatMatch
 lazy from frit.core.dat.match import INVALID_IDENTIFIERS
 lazy from frit.core.dat.retroachievements.consoles import console_ids
-lazy from frit.core.dat.retroachievements.lookup import console_database, default_source
+lazy from frit.core.dat.retroachievements.lookup import console_database
 lazy from frit.core.dat.types import SupportStatus
 lazy from frit.core.formats._playlist import retroachievements_target
 lazy from frit.core.types.exceptions import FRITException
@@ -36,7 +36,7 @@ if TYPE_CHECKING:
 
     from frit.core.dat.databases.retroachievements import RetroAchievementsDatabasePlugin
     from frit.core.dat.match import DatabaseMatch
-    from frit.core.dat.retroachievements.api import RetroAchievementsClient
+    from frit.core.dat.retroachievements.cache import RetroAchievementsCache
     from frit.core.dat.retroachievements.database import RetroAchievementsDatabase
     from frit.core.rom.base import ROM
 
@@ -63,11 +63,11 @@ def _describe(
 
 
 @contextmanager
-def _query_progress(roms: Sequence[_HashedROM], *, web: bool) -> Iterator[Iterable[_HashedROM]]:
+def _query_progress(roms: Sequence[_HashedROM]) -> Iterator[Iterable[_HashedROM]]:
     '''Track ROMs processed during database matching when human output goes to a terminal.'''
     stdout = sys.stdout
     if not roms or not show_progress(stdout):
-        label = 'Querying RetroAchievements (web)' if web else 'Querying RetroAchievements (local)'
+        label = 'Querying RetroAchievements'
         with processing_status(label, quiet=not roms):
             yield roms
         return
@@ -77,7 +77,7 @@ def _query_progress(roms: Sequence[_HashedROM], *, web: bool) -> Iterator[Iterab
 
 
 def _rows(
-    roms: Iterable[_HashedROM], local_db: Path, remote: RetroAchievementsClient | None,
+    roms: Iterable[_HashedROM], cache: RetroAchievementsCache, consoles: tuple[int, ...] | None,
 ) -> tuple[list[Row], int]:
     '''Match the scanned hashes with one database per console and count the ROMs with matches.'''
     databases: dict[int, RetroAchievementsDatabase | None] = {}
@@ -89,8 +89,10 @@ def _rows(
 
         if md5 is not None:
             for console in console_ids(platform, format_id=format_id):
+                if consoles is not None and console not in consoles:
+                    continue
                 if console not in databases:
-                    databases[console] = console_database(console, platform, local_db=local_db, remote=remote)
+                    databases[console] = console_database(cache, console, platform)
 
                 database = databases[console]
                 if database is not None and database.console.id == console:
@@ -120,8 +122,6 @@ def _rows(
 @EXCLUDE_ROM_FORMATS
 @EXCLUDE_PATCH_FORMATS
 @EXCLUDE_CONTAINER_FORMATS
-@click.option('--source', type=click.Choice(('remote', 'local')), default=None,
-              help='Database source. Defaults to local when console directories exist, otherwise remote.')
 @click.option('--api-key', default=None, help='RetroAchievements web API key. Overrides configuration.')
 @click.argument('DIRECTORY', type=click.Path(exists=True, file_okay=False, readable=True, path_type=Path))
 @click.argument('REPORTFILE', required=False, type=click.Path(dir_okay=False, path_type=Path))
@@ -134,7 +134,6 @@ def report(
     exclude_rom_formats: Sequence[str] = (),
     exclude_patch_formats: Sequence[str] = (),
     exclude_container_formats: Sequence[str] = (),
-    source: str | None = None,
     api_key: str | None = None,
 ) -> None:
     '''Report RetroAchievements support for the ROMs found by recursively scanning DIRECTORY.
@@ -150,7 +149,7 @@ def report(
        frit-ra-report in the current directory with the selected format
        as its extension.
 
-       Source selection and credentials work as in ra lookup. ROMs are
+       The cache and credentials work as in ra lookup. ROMs are
        scanned by the configured worker processes, and the main process
        handles database requests. The command prints the counts of ROMs
        listed, ROMs with matches, paths ignored, and scan errors.'''
@@ -170,18 +169,10 @@ def report(
 
     try:
         plugin = cast('RetroAchievementsDatabasePlugin', get_database('retroachievements'))
-        with plugin.snapshot_sources() as local_db:
-            source = default_source(local_db) if source is None else source
-            remote = None
-            if source == 'remote':
-                remote = plugin.client(api_key=api_key, connection_retries=3)
-
-            if remote is None and not local_db.is_dir():
-                raise ValueError(f'Local RetroAchievements database directory does not exist: {local_db}')
-
-            result = run_scan(directory, scan, get_executor(), description='Scanning paths and hashing ROMs')
-            with _query_progress(sorted(result.items, key=lambda rom: rom[0]), web=remote is not None) as roms:
-                rows, matched = _rows(roms, local_db, remote)
+        cache = plugin.cache(api_key=api_key)
+        result = run_scan(directory, scan, get_executor(), description='Scanning paths and hashing ROMs')
+        with _query_progress(sorted(result.items, key=lambda rom: rom[0])) as roms:
+            rows, matched = _rows(roms, cache, plugin.config.consoles)
     except (FRITException, OSError, ValueError) as exc:
         raise click.ClickException(f'RetroAchievements report failed: {exc}') from exc
 

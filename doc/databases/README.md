@@ -42,5 +42,5 @@ Remote operations require the `remote` extra for `frit.core`.
 | [MAME database](./mame.md#mame-database) | ❌ | ✅ | — |
 | [No-Intro database](./nointro.md#no-intro-database) | ✅ | ⚠️ | — |
 | [Redump database](./redump.md#redump-database) | ✅ | ⚠️ | — |
-| [RetroAchievements database](./retroachievements.md#retroachievements-database) | ⚠️ | ⚠️ | ⚠️ |
+| [RetroAchievements database](./retroachievements.md#retroachievements-database) | ⚠️ | — | ⚠️ |
 | [TOSEC database](./tosec.md#tosec-database) | ✅ | ⚠️ | — |

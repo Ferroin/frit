@@ -290,15 +290,20 @@ def update_database(
     options_type = FetchOptions if options is None else options
     db_id = plugin.DB_INFO.db_id
 
+    from frit.core.dat.databases.retroachievements import RetroAchievementsDatabasePlugin
+
+    fetch_options = options_type(force=force, connection_retries=CONNECTION_RETRIES, **extra)
     if plugin.DB_INFO.fetchable:
         with nullcontext(None) if quiet and display is None else fetch_progress(
             shared=shared_progress, display=display, prefix=db_id,
         ) as progress:
-            plugin.fetch(progress, options_type(force=force, connection_retries=CONNECTION_RETRIES, **extra))
+            plugin.fetch(progress, fetch_options)
 
     label = 'Parsing database files' if display is None else f'{db_id}: Parsing database files'
 
     with populate_progress(label, display=display, quiet=quiet, group=db_id) as progress:
+        if isinstance(plugin, RetroAchievementsDatabasePlugin):
+            return plugin.finish_update(progress, fetch_options)
         return plugin.populate(progress, force=force)
 
 

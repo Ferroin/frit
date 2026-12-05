@@ -50,7 +50,6 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         format: str | None = None,
         exclude_rom_formats: list[str] | None = None,
         exclude_container_formats: list[str] | None = None,
-        source: str | None = None,
         api_key: str | None = None,
         console: int | None = None,
         *,
@@ -60,11 +59,8 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         '''Look up submitted ROM bytes in RetroAchievements.
 
         Provide file_path on the server when features.local_files is true, or provide Base64 data and filename.
-        source accepts local or remote, defaulting to local when the
-        database fetched with db_update contains console snapshots, otherwise remote.
+        The cache refreshes on demand using the configured Web API key or api_key.
         console restricts lookup to one RetroAchievements console ID.
-        api_key overrides the api_key option of the retroachievements database plugin for remote access.
-        The tool returns an error if neither a local snapshot nor a web API key is available.
         For M3U, submit the media named by the first entry.
         Automatic patch discovery is disabled, as for rom_info.
         For a ROM made of several files, such as a CUE sheet and its tracks, provide files mapping each plain filename to
@@ -72,10 +68,11 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         '''
         options = rom_options(format, exclude_rom_formats, exclude_container_formats)
         plugin = cast('RetroAchievementsDatabasePlugin', _database('retroachievements'))
-        key = plugin.config.api_key if api_key is None else api_key
 
-        with submitted_file(data, filename, file_path, files) as (path, name), plugin.snapshot_sources() as local_db:
-            return _worker.ra_lookup(state.roms, path, name, options, local_db, source, key, console, plugin.source_url)
+        with submitted_file(data, filename, file_path, files) as (path, name):
+            return _worker.ra_lookup(
+                state.roms, path, name, options, plugin.cache(api_key=api_key), console, plugin.config.consoles,
+            )
 
     return {
         'lr_lookup': lr_lookup,

@@ -647,16 +647,15 @@ export is written inside it, named after the database, such as `libretro` or `li
 changing anything if the output already exists, and prints where the export was written and how many files it holds.
 With several databases, `DEST` is a directory, which is created if it does not exist, and each database is
 exported inside it under its own name, such as `frit db export --archive zip libretro redump ~/exports`, which writes
-`libretro.zip` and `redump.zip`. Some databases cannot be exported, such as `retroachievements`, whose snapshots are
+`libretro.zip` and `redump.zip`. Some databases cannot be exported, such as `retroachievements`, whose cache is
 built from the RetroAchievements web API; `db list` reports this as `exportable`. Exporting `mame` writes the output
 of `mame -listxml`, with its configured pattern, as `mame.xml`.
 
 ## RetroAchievements
 
-`ra lookup` and `ra report` need the `remote` extra (`frit-frontend-cli[remote]`) to query the
-RetroAchievements web API, as does `db update retroachievements` to fetch the local snapshots of the
-`retroachievements` [database](#databases). Without it, `ra lookup` and `ra report` can still use existing local
-snapshots. `ra hash ROMFILE` prints the RetroAchievements hash of a ROM.
+`ra lookup`, `ra report`, and `db update retroachievements` share a local SQLite cache. Refreshing missing or expired
+entries requires the `remote` extra (`frit-frontend-cli[remote]`) and a Web API key. Fresh entries can be read without API
+access. `ra hash ROMFILE` prints the RetroAchievements hash of a ROM.
 PC-FX and Neo Geo CD disc hashes can be matched against their respective RetroAchievements consoles.
 Neo Geo AES `.neo` cartridge hashes are matched against Arcade. PlayStation 2 disc hashes use the boot ELF.
 Jaguar CD disc hashes use the boot payload, including the track 2 executable on supported homebrew discs.
@@ -670,17 +669,17 @@ and a playlist in an archive can refer to another member of that archive.
 
 ```sh
 frit ra hash game.nes
-frit ra lookup --source remote --api-key YOUR_KEY game.nes
+frit ra lookup --api-key YOUR_KEY game.nes
 frit db update retroachievements
-frit ra lookup --source local game.nes
-frit ra report --source local --report-format json /path/to/roms report.json
+frit ra lookup game.nes
+frit ra report --report-format json /path/to/roms report.json
 ```
 
 `ra lookup` accepts all ROM loading, softpatching, and format exclusion options of `rom info`. It returns the
 `dat match` structure: `matched`, `matches`, and `errors`. Match records include game ID, achievements, leaderboards,
 points, hash details, and support status. No match returns `matched: false` with a successful exit status. Lookup
 failures return a nonzero status. With human output on a terminal, a spinner on stderr shows when the command hashes
-the ROM and whether it queries the local snapshot or the web API.
+the ROM and when it queries the database.
 
 `ra report DIRECTORY [REPORTFILE]` scans a directory recursively using the same ROM detection, archive handling,
 and softpatching options as `rom report`. The first column is the `path` relative to DIRECTORY, followed by
@@ -696,30 +695,12 @@ With human output on a terminal, one progress bar counts paths scanned while has
 ROMs processed while querying the database.
 
 The API key is set by the `api_key` option of the `retroachievements` [database plugin](../CONFIG.md#database-options).
-Use `--api-key` to override the configured key for lookups and reports. Remote lookups, remote reports, and offline
-dumping require a key. Local lookups and reports can run without a key, and use the snapshots fetched by
-`db update retroachievements`, or the first of the `discover_paths` of the plugin that holds snapshots if none were
-fetched. `db update retroachievements` fetches per-console snapshots one console at a time, pipelining the requests
-for the hash details of the games of the current console, within the request limits configured for the plugin, and
-then parses them for matching with `dat match` and the other DAT commands. A full dump can take a long time. With
-`--output-format human` and stdout attached to an interactive terminal, the command shows the number of consoles handled
-out of the total on one row and a game progress bar on a separate row for each console being dumped. A parsing progress
-bar follows the download. A game total appears as `?` while the console's game list is loading.
+Use `--api-key` to override the configured key for lookups and reports. `db update retroachievements` revalidates the
+selected console inventories, requesting at most 1,000 games per page, and makes them available to DAT commands.
+A failed refresh leaves the previous complete inventory available for a later retry.
 
-Use `db update retroachievements --match 4,10-12` to refresh only consoles whose snapshot IDs are listed. A range
-includes both endpoints, so this example selects IDs 4, 10, 11, and 12. FRIT requests game data only for matching
-consoles. The [`consoles` option](../CONFIG.md#database-options) of the plugin selects consoles in the same way for
-every update.
-
-Run `db update retroachievements` again with the same console selection to resume an interrupted dump. FRIT saves
-completed API responses and published console snapshots as it goes. A successful dump clears its progress. The next
-run fetches a fresh copy.
-Offline dumps and remote lookups and reports retry each request up to three times after a connection failure. They also
-retry HTTP 429 responses up to five times, using `Retry-After` when supplied and exponential backoff otherwise.
-
-Without `--source`, lookup and reporting use `local` when the local database contains at least one numerical
-console directory. Otherwise they use `remote`. With `--source local`, an absent console snapshot yields no matches,
-and an absent database directory or invalid snapshot produces an error.
+Use `db update retroachievements --match 4,10-12` to refresh only consoles 4, 10, 11, and 12 for one update.
+The [`consoles` option](../CONFIG.md#database-options) selects consoles for regular use.
 
 ## Libretro
 

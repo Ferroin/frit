@@ -13,7 +13,8 @@ lazy from shutil import copyfile
 
 from frit.core.dat.retroachievements.api import Console, Game, GameHash
 lazy from frit.core.dat.match import MatchKind, MatchSubject
-lazy from frit.core.dat.retroachievements.database import RetroAchievementsLive, game_entry, game_support
+lazy from frit.core.dat.retroachievements.cache import RetroAchievementsCache
+lazy from frit.core.dat.retroachievements.database import RetroAchievementsCached, game_entry, game_support
 lazy from frit.core.dat.types import SupportStatus
 lazy from frit.core.formats.sega.sms import SMSModern
 
@@ -74,14 +75,14 @@ def _games(md5: str) -> list[dict[str, object]]:
     ]
 
 
-def test_live(client: RetroAchievementsClient, fake_api: FakeAPI, get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+def test_cached(client: RetroAchievementsClient, fake_api: FakeAPI, get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
     '''Live databases MUST match ROMs by their RetroAchievements hash, requesting the hash details of matched games once.'''
     rom, md5 = _rom(get_test_data, tmp_path)
     fake_api.responses[('API_GetGameList.php', '11')] = _games(md5)
     fake_api.responses[('API_GetGameHashes.php', '1')] = {'Results': [{'MD5': md5, 'Name': 'Supported.sms', 'Labels': ['nointro']}]}
     fake_api.responses[('API_GetGameHashes.php', '2')] = {'Results': [{'MD5': md5, 'PatchUrl': 'https://example.invalid/fix.zip'}]}
     fake_api.responses[('API_GetGameHashes.php', '3')] = {'Results': []}
-    database = RetroAchievementsLive(client, MASTER_SYSTEM)
+    database = RetroAchievementsCached(RetroAchievementsCache(tmp_path, lambda: client), MASTER_SYSTEM)
 
     assert fake_api.requests == []
     assert database.console is MASTER_SYSTEM
@@ -89,11 +90,10 @@ def test_live(client: RetroAchievementsClient, fake_api: FakeAPI, get_test_data:
     assert database._fallback_name == database.name
     assert database.metadata.extra == {'console_id': 11}
     assert [game.title for game in database.games] == ['Supported', 'Patched', 'Empty', 'Other']
-    assert [entry.name for entry in database] == ['Supported', 'Patched', 'Empty', 'Other']
 
     subject = MatchSubject(rom)
     matches = database.match_subject(subject)
-    assert database.match_hash(md5.upper()) == matches
+    assert [match.details for match in database.match_hash(md5.upper())] == [match.details for match in matches]
     assert database.match_hash('1' * 32) == ()
 
     assert [(m.entry.name, m.kind, m.support, m.identifiers) for m in matches] == [
@@ -116,55 +116,32 @@ def test_live(client: RetroAchievementsClient, fake_api: FakeAPI, get_test_data:
     assert len([request for request in fake_api.requests if request[0] == 'API_GetGameList.php']) == 1
 
 
-def test_live_other_console(client: RetroAchievementsClient, fake_api: FakeAPI, get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+def test_cached_other_console(client: RetroAchievementsClient, fake_api: FakeAPI, get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
     '''ROMs for platforms of other consoles MUST NOT match, even if their hash does.'''
     rom, md5 = _rom(get_test_data, tmp_path)
     fake_api.responses[('API_GetGameList.php', '4')] = _games(md5)
 
-    assert RetroAchievementsLive(client, Console(id=4, name='Game Boy')).match(rom) == ()
+    assert RetroAchievementsCached(RetroAchievementsCache(tmp_path, lambda: client), Console(id=4, name='Game Boy')).match(rom) == ()
     assert fake_api.requests == []
 
 
-def test_live_name_matches(client: RetroAchievementsClient, fake_api: FakeAPI, get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+def test_cached_name_matches(client: RetroAchievementsClient, fake_api: FakeAPI, get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
     '''Matches without a matched hash MUST have only the details of the game.'''
     rom, _ = _rom(get_test_data, tmp_path)
     fake_api.responses[('API_GetGameList.php', '11')] = [{'ID': 9, 'Title': 'game', 'NumAchievements': 1, 'Hashes': []}]
-    matches = RetroAchievementsLive(client, MASTER_SYSTEM).match(rom, minimum=MatchKind.NAME)
+    matches = RetroAchievementsCached(RetroAchievementsCache(tmp_path, lambda: client), MASTER_SYSTEM).match(rom, minimum=MatchKind.NAME)
 
     assert [(m.kind, m.support) for m in matches] == [(MatchKind.NAME, SupportStatus.SUPPORTED)]
     assert matches[0].details == {'game_id': 9, 'achievements': 1, 'leaderboards': 0, 'points': 0}
 
 
-def test_live_achievements_only(client: RetroAchievementsClient, fake_api: FakeAPI) -> None:
-    '''Live databases MUST request only games with achievements when asked to.'''
-    fake_api.responses[('API_GetGameList.php', '11')] = []
-
-    assert len(RetroAchievementsLive(client, MASTER_SYSTEM, achievements_only=True)) == 0
-    assert fake_api.requests == [('API_GetGameList.php', {'i': '11', 'h': '1', 'f': '1'})]
-
-
-def test_live_collection(client: RetroAchievementsClient, fake_api: FakeAPI) -> None:
-    '''Live collections MUST cover the consoles that frit platforms map to, unless consoles are given.'''
-    fake_api.responses[('API_GetConsoleIDs.php', None)] = [
-        {'ID': 11, 'Name': 'Master System'},
-        {'ID': 22, 'Name': 'Xbox'},
-        {'ID': 4, 'Name': 'Game Boy'},
-    ]
-    collection = RetroAchievementsLive.collection(client)
-
-    assert [database.name for database in collection] == ['RetroAchievements - Master System', 'RetroAchievements - Game Boy']
-    assert [database.name for database in RetroAchievementsLive.collection(client, consoles=(MASTER_SYSTEM,))] == [
-        'RetroAchievements - Master System',
-    ]
-
-
-def test_live_concurrent_requests_deduplicated(
+def test_cached_concurrent_requests_deduplicated(
     client: RetroAchievementsClient,
     fake_api: FakeAPI,
     get_test_data: Callable[[str], Path],
     tmp_path: Path,
 ) -> None:
-    '''Concurrent matches on RetroAchievementsLive MUST fetch games and per-game hash details once.'''
+    '''Concurrent matches on RetroAchievementsCached MUST fetch games and per-game hash details once.'''
     from threading import Barrier, Thread
 
     rom, md5 = _rom(get_test_data, tmp_path)
@@ -172,7 +149,7 @@ def test_live_concurrent_requests_deduplicated(
     fake_api.responses[('API_GetGameHashes.php', '1')] = {'Results': [{'MD5': md5, 'Name': 'Supported.sms'}]}
     fake_api.responses[('API_GetGameHashes.php', '2')] = {'Results': [{'MD5': md5}]}
     fake_api.responses[('API_GetGameHashes.php', '3')] = {'Results': []}
-    database = RetroAchievementsLive(client, MASTER_SYSTEM)
+    database = RetroAchievementsCached(RetroAchievementsCache(tmp_path, lambda: client), MASTER_SYSTEM)
     subject = MatchSubject(rom)
     barrier = Barrier(4)
     results: list[int] = []

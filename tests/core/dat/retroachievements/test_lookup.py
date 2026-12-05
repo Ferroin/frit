@@ -9,14 +9,14 @@ lazy import importlib
 
 import pytest
 
-lazy from frit.core.dat.retroachievements.api import Console, Game, GameHash
-lazy from frit.core.dat.retroachievements.lookup import client as make_client, default_source, lookup
-lazy from frit.core.dat.retroachievements.snapshot import Snapshot, write_snapshot
+lazy from frit.core.dat.retroachievements.api import Game, GameHash
+lazy from frit.core.dat.retroachievements.lookup import client as make_client, lookup
 lazy from frit.core.formats.nec.pcfx import PCFXCUE
 lazy from frit.core.formats.sega.sms import SMSModern
 lazy from frit.core.formats.snk.neocd import NeoGeoCDCUE
 lazy from frit.core.formats.snk.neosd import NeoGeoAESNeoSD
-lazy from frit.core.types.exceptions import FRITException
+
+from .helpers import seed_cache
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -25,19 +25,6 @@ if TYPE_CHECKING:
     from frit.core.dat.retroachievements.api import RetroAchievementsClient
 
     from .conftest import FakeAPI
-
-
-def test_sources(tmp_path: Path) -> None:
-    '''Only numerical console directories MUST select the local source.'''
-    root = tmp_path / 'db'
-    assert default_source(root) == 'remote'
-    root.mkdir()
-    assert default_source(root) == 'remote'
-    (root / 'notes').mkdir()
-    (root / '25').write_text('not a directory')
-    assert default_source(root) == 'remote'
-    (root / '11').mkdir()
-    assert default_source(root) == 'local'
 
 
 def test_client() -> None:
@@ -80,23 +67,15 @@ def test_lookup(
     module = importlib.import_module('frit.core.dat.retroachievements.lookup')
     monkeypatch.setattr(module, 'client', lambda key, *, connection_retries=0, base_url=None: client)
     completed: list[int] = []
-    remote = lookup(rom, local_db=tmp_path, source='remote', api_key='test-api-key', progress=completed.append)
+    remote = lookup(rom, local_db=tmp_path, api_key='test-api-key', progress=completed.append)
     assert completed == [0, 1, 2]
     assert len(remote) == 1
     assert remote[0].details['game_id'] == 42
     assert remote[0].details['hash_name'] == 'Synthetic.sms'
-    games = client.games(11)
-    write_snapshot(Snapshot(console=Console(id=11, name='Master System'), created='2026-01-01', games=games), tmp_path)
+    requests = tuple(fake_api.requests)
     local = lookup(rom, local_db=tmp_path)
     assert local[0].entry.name == remote[0].entry.name
-    with pytest.raises(ValueError, match='directory does not exist'):
-        lookup(rom, local_db=tmp_path / 'missing', source='local')
-    assert lookup(rom, local_db=tmp_path / '11', source='local') == ()
-    with pytest.raises(ValueError, match='source must'):
-        lookup(rom, local_db=tmp_path, source='invalid')
-    (tmp_path / '11' / 'index.json').write_text('{}')
-    with pytest.raises(FRITException, match='snapshot'):
-        lookup(rom, local_db=tmp_path, source='local')
+    assert tuple(fake_api.requests) == requests
 
 
 @pytest.mark.parametrize('unsupported_hash', (True, False))
@@ -111,7 +90,7 @@ def test_unsupported(unsupported_hash: bool, tmp_path: Path) -> None:
         platform='Sega Master System / Mark III' if unsupported_hash else 'Unknown',
         ra_hash=SimpleNamespace(NAME='Not Supported'),
     )))
-    assert lookup(rom, local_db=tmp_path, source='local') == ()
+    assert lookup(rom, local_db=tmp_path) == ()
 
 
 @pytest.mark.parametrize('console', (49, 56))
@@ -146,8 +125,7 @@ def test_disc_lookup(
     monkeypatch.setattr(module, 'client', lambda key, *, connection_retries=0, base_url=None: client)
 
     rom = reader(path)
-    assert lookup(rom, local_db=tmp_path, source='remote', api_key=api_key)[0].details['game_id'] == 42
-    write_snapshot(Snapshot(console=Console(id=console, name='Synthetic Console'), created='2026-01-01', games=client.games(console)), tmp_path)
+    assert lookup(rom, local_db=tmp_path, api_key=api_key)[0].details['game_id'] == 42
     assert lookup(rom, local_db=tmp_path)[0].details['game_id'] == 42
 
 
@@ -162,7 +140,7 @@ def test_geolith_lookup(tmp_path: Path) -> None:
     digest = hashlib.md5(payload, usedforsecurity=False).hexdigest()
     assert rom.hashes['retroachievements_hash'] == digest
     game = Game(id=42, title='Synthetic Game', console_id=27, achievements=1, hashes=(GameHash(md5=digest),))
-    write_snapshot(Snapshot(console=Console(id=27, name='Arcade'), created='2026-01-01', games=(game,)), tmp_path)
+    seed_cache(tmp_path, 27, game)
     assert lookup(rom, local_db=tmp_path)[0].details['game_id'] == 42
 
 
@@ -182,10 +160,10 @@ def test_shared_dsk_lookup(tmp_path: Path, extended: bool) -> None:
 
     for console in (59, 37):
         game = Game(id=console, title='Synthetic Game', console_id=console, achievements=1, hashes=(GameHash(md5=digest),))
-        write_snapshot(Snapshot(console=Console(id=console, name='Synthetic Console'), created='2026-01-01', games=(game,)), tmp_path)
+        seed_cache(tmp_path, console, game)
         assert lookup(rom, local_db=tmp_path, console=console)[0].details['game_id'] == console
         if console == 59:
-            assert tuple(match.details['game_id'] for match in lookup(rom, local_db=tmp_path)) == (59,)
+            assert tuple(match.details['game_id'] for match in lookup(rom, local_db=tmp_path, consoles=(59,))) == (59,)
 
     assert tuple(match.details['game_id'] for match in lookup(rom, local_db=tmp_path)) == (37, 59)
     assert lookup(rom, local_db=tmp_path, console=27) == ()
@@ -193,7 +171,6 @@ def test_shared_dsk_lookup(tmp_path: Path, extended: bool) -> None:
 
 def test_playlist_lookup(tmp_path: Path, get_test_data: Callable[[str], Path]) -> None:
     '''A playlist MUST match the first media file using that ROM's console.'''
-    from frit.core.dat.formats.ra_json import RetroAchievementsSnapshot
     from frit.core.formats.media.m3u import M3UPlaylist
 
     data = get_test_data('synthetic.sms').read_bytes()
@@ -202,10 +179,8 @@ def test_playlist_lookup(tmp_path: Path, get_test_data: Callable[[str], Path]) -
     playlist.write_text('# first disc\ngame.sms\nmissing.sms\n')
     digest = hashlib.md5(data, usedforsecurity=False).hexdigest()
     game = Game(id=42, title='Synthetic Game', console_id=11, achievements=1, hashes=(GameHash(md5=digest),))
-    write_snapshot(Snapshot(console=Console(id=11, name='Master System'), created='2026-01-01', games=(game,)), tmp_path)
+    seed_cache(tmp_path, 11, game)
     rom = M3UPlaylist(playlist)
     assert lookup(rom, local_db=tmp_path)[0].details['game_id'] == 42
-    database = RetroAchievementsSnapshot(tmp_path / '11' / 'index.json')
-    assert database.match(rom)[0].details['game_id'] == 42
     playlist.write_text('missing.sms\ngame.sms\n')
     assert lookup(M3UPlaylist(playlist), local_db=tmp_path) == ()

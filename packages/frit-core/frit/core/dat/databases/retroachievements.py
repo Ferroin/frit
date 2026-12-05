@@ -5,30 +5,26 @@
 
 import re
 
-from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
-lazy import json
 lazy import math
+lazy import shutil
 
-lazy from contextlib import ExitStack
-lazy from threading import Lock
-
-from frit.core.dat.plugin import DatabaseConfigError, DatabasePlugin, DatabasePluginConfig, FetchOptions
+from frit.core.dat.plugin import DatabaseConfigError, DatabaseError, DatabasePlugin, DatabasePluginConfig, FetchOptions
 from frit.core.dat.retroachievements.api import MAX_REQUEST_RATE
-lazy from frit.core.dat.plugin import ProgressUnit, _write_atomic
-lazy from frit.core.dat.retroachievements.api import RetroAchievementsClient
-lazy from frit.core.dat.retroachievements.lookup import client
-lazy from frit.core.dat.retroachievements.snapshot import ACTIVE_CONSOLES, INDEX, active_consoles, prepare_dump
+lazy from frit.core.dat.collection import DatabaseCollection
+lazy from frit.core.dat.plugin import PopulateResult, ProgressUnit
+lazy from frit.core.dat.retroachievements.api import RateLimiter
+lazy from frit.core.dat.retroachievements.cache import RetroAchievementsCache
+lazy from frit.core.dat.retroachievements.consoles import MATCHABLE_CONSOLE_IDS
+lazy from frit.core.dat.retroachievements.lookup import client, console_database
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Sequence
     from pathlib import Path
     from typing import Final, Self
 
-    from frit.core.dat.collection import DatabaseCollection
-    from frit.core.dat.plugin import FetchProgress, ProgressStep
-    from frit.core.dat.retroachievements.api import Console, RetroAchievementsClient
+    from frit.core.dat.plugin import FetchProgress, PopulateProgress
+    from frit.core.dat.retroachievements.api import RetroAchievementsClient
 
 API_KEY_URL: Final = 'https://retroachievements.org/settings?tab=applications'
 '''Where users can obtain a RetroAchievements web API key.'''
@@ -45,7 +41,7 @@ class RetroAchievementsDatabaseConfig(DatabasePluginConfig):
 
        `source_url` replaces the base URL of the web API, `https://retroachievements.org`.'''
     api_key: str | None = field(default=None, repr=False, doc=(
-        f'RetroAchievements web API key used to fetch the database and for remote lookups, or `null` for none. Obtain one from '
+        f'RetroAchievements web API key used to fetch the database and for refreshing cached data, or `null` for none. Obtain one from '
         f'{API_KEY_URL}.'
     ))
     max_outstanding_requests: int = field(default=4, doc=(
@@ -55,8 +51,11 @@ class RetroAchievementsDatabaseConfig(DatabasePluginConfig):
         f'Maximum number of web API requests started per second while fetching the database. Must be greater than 0 and at most '
         f'{MAX_REQUEST_RATE}.'
     ))
+    max_cache_ttl_seconds: int | None = field(default=None, doc=(
+        'Maximum lifetime of cached responses in seconds, or null to use the response or endpoint default.'
+    ))
     consoles: tuple[int, ...] | None = field(default=None, doc=(
-        'IDs of the RetroAchievements consoles included when fetching or building the live collection, or `null` for no filter.'
+        'IDs of the RetroAchievements consoles included when fetching or building a collection, or `null` for no filter.'
     ))
 
     def __post_init__(self: Self) -> None:
@@ -68,6 +67,10 @@ class RetroAchievementsDatabaseConfig(DatabasePluginConfig):
         if isinstance(self.max_outstanding_requests, bool) or not isinstance(self.max_outstanding_requests, int) \
                 or self.max_outstanding_requests < 1:
             raise TypeError(f'max_outstanding_requests must be an integer of at least 1, not {self.max_outstanding_requests!r}')
+
+        cap = self.max_cache_ttl_seconds
+        if cap is not None and (type(cap) is not int or not 0 <= cap <= 2**63 - 1):
+            raise TypeError('max_cache_ttl_seconds must be a non-negative integer or null')
 
         rate = self.requests_per_second
 
@@ -93,50 +96,6 @@ class RetroAchievementsFetchOptions(FetchOptions):
     '''If given, only consoles whose IDs are in one of these ranges are fetched.'''
 
 
-def _has_snapshot(path: Path) -> bool:
-    if not path.is_dir():
-        return False
-
-    active = active_consoles(path)
-    directories = (path / str(console) for console in active) if active is not None else path.iterdir()
-    return any(child.name.isdecimal() and (child / INDEX).is_file() for child in directories)
-
-
-class _DumpObserver:
-    '''Reports the progress of a dump as one step for the consoles and one step for the games of each console being dumped.'''
-    __slots__ = ('__active', '__consoles', '__lock', '__progress', '__stack')
-
-    def __init__(self: Self, progress: FetchProgress, stack: ExitStack) -> None:
-        self.__progress = progress
-        self.__stack = stack
-        self.__consoles: ProgressStep | None = None
-        self.__active: dict[int, tuple[ExitStack, ProgressStep]] = {}
-        self.__lock = Lock()
-
-    def consoles(self: Self, handled: int, total: int, finished: Console | None = None) -> None:
-        with self.__lock:
-            if self.__consoles is None:
-                self.__consoles = self.__stack.enter_context(self.__progress('Consoles', total, ProgressUnit.ITEMS))
-
-            if finished is not None and finished.id in self.__active:
-                self.__active.pop(finished.id)[0].close()
-
-            self.__consoles.update(handled, total)
-
-    def games(self: Self, console: Console, handled: int, total: int | None) -> None:
-        with self.__lock:
-            active = self.__active.get(console.id)
-
-            if active is None:
-                stack = ExitStack()
-                label = ''.join(character if character.isprintable() else ' ' for character in console.name)
-                active = (stack, stack.enter_context(self.__progress(label, total, ProgressUnit.ITEMS)))
-                self.__active[console.id] = active
-                self.__stack.push(stack.__exit__)
-
-            active[1].update(handled, total)
-
-
 class RetroAchievementsDatabasePlugin(
     DatabasePlugin[RetroAchievementsDatabaseConfig],
     name='RetroAchievements database',
@@ -146,35 +105,17 @@ class RetroAchievementsDatabasePlugin(
     }),
     db_id='retroachievements',
     description='The games supported by RetroAchievements, identified by their RetroAchievements hashes',
-    dat_format='frit-ra-json',
+    dat_format='sqlite',
     homepage='https://retroachievements.org/',
     remote=True,
     exportable=False,
 ):
-    '''The RetroAchievements game database.
-
-       Fetching dumps every game system from the web API as snapshots, as
-       described for frit.core.dat.retroachievements.snapshot.prepare_dump(),
-       including the details of every hash. An interrupted fetch resumes
-       where it stopped. Before it is fetched, the first of
-       `discover_paths` that holds console snapshots is used; there are
-       none by default. Only the consoles in the `console_ranges` of
-       RetroAchievementsFetchOptions, if given, or else in the configured
-       `consoles`, if any, are fetched. Match values select the consoles
-       as described for `_match_options()`. A regular fetch publishes the
-       active console IDs for local use. A one-off selection can refresh
-       snapshots without changing which consoles are active. The old
-       snapshot directories are retained for readers using them.
-       `remote_collection` caches its console
-       catalog per plugin instance, applies the configured console filter, and
-       reads games from the web API as they are needed. Both require `api_key`.
-       The snapshots are built from web API data, so the database cannot be exported.'''
-    __slots__ = ('__remote_collection_cache', '__remote_collection_lock')
+    '''The RetroAchievements game database, backed by a shared SQLite cache.'''
+    __slots__ = ('_limiter',)
 
     def __init__(self: Self, config: RetroAchievementsDatabaseConfig) -> None:
         super().__init__(config)
-        self.__remote_collection_cache: DatabaseCollection | None = None
-        self.__remote_collection_lock = Lock()
+        self._limiter = RateLimiter(config.requests_per_second, config.max_outstanding_requests)
 
     @classmethod
     def _match_options(cls: type[Self], values: tuple[str, ...], /) -> frozendict[str, object]:
@@ -215,76 +156,116 @@ class RetroAchievementsDatabasePlugin(
         except ValueError as exc:
             raise DatabaseConfigError(str(exc)) from exc
 
-    @property
-    def snapshot_path(self: Self) -> Path:
-        '''The directory holding the console snapshots, which is the first source if there is one, and otherwise `fetch_path`.'''
-        sources = self.sources()
-        return sources[0] if sources else self.fetch_path
-
-    @contextmanager
-    def snapshot_sources(self: Self) -> Iterator[Path]:
-        '''Yield the snapshot directory while holding the lock on fetched files.'''
-        with self._hold_fetch_files():
-            yield self.snapshot_path
-
-    def _discover(self: Self) -> tuple[Path, ...]:
-        '''Return the first of `discover_paths` holding a console snapshot, which is none by default.'''
-        return next(((path,) for path in self.discover_paths if _has_snapshot(path)), ())
-
-    def _fetched_files(self: Self) -> bool:
-        # An empty published selection is still managed state and takes precedence over discovery.
-        return (self.fetch_path / ACTIVE_CONSOLES).is_file() or super()._fetched_files()
-
-    def _source_key(self: Self, sources: Sequence[Path], /) -> str | None:
-        # The generic source scan skips dotfiles, including the active console list.
-        return json.dumps(tuple(active_consoles(root) for root in sources))
-
-    def _parse_paths(self: Self, sources: Sequence[Path], /) -> tuple[Path, ...]:
-        paths: list[Path] = []
-        for root in sources:
-            active = active_consoles(root)
-            if active is None:
-                paths.append(root)
-            else:
-                paths.extend(index for console in active if (index := root / str(console) / INDEX).is_file())
-        return tuple(paths)
-
-    def _fetch(self: Self, target: Path, progress: FetchProgress | None, options: FetchOptions, /) -> None:
-        remote = self.client(shared_limit=False, connection_retries=options.connection_retries)
-
-        console_ranges = options.console_ranges if isinstance(options, RetroAchievementsFetchOptions) else None
-
-        configured = self.config.consoles
-        consoles = sorted({console for ids in console_ranges for console in ids}) if console_ranges is not None else (
-            None if configured is None else list(configured)
+    def cache(self: Self, *, api_key: str | None = None, connection_retries: int = 3) -> RetroAchievementsCache:
+        '''Open the cache and defer creating a Web API client until a request is needed.'''
+        return RetroAchievementsCache(
+            self.fetch_path,
+            lambda: self.client(api_key=api_key, shared_limit=False, connection_retries=connection_retries).with_limiter(self._limiter),
+            base_url=self.source_url, max_cache_ttl_seconds=self.config.max_cache_ttl_seconds,
         )
 
-        with ExitStack() as stack:
-            observer = None if progress is None else _DumpObserver(progress, stack)
-            snapshots = prepare_dump(
-                remote, target, consoles=consoles, hash_details=True, rate=self.config.requests_per_second,
-                concurrency=self.config.max_outstanding_requests, observer=observer,
-            )
+    def _fetch(self: Self, target: Path, progress: FetchProgress | None, options: FetchOptions, /) -> None:
+        cache = self.cache(connection_retries=options.connection_retries)
+        with cache.access():
+            selected = self._fetch_selection(cache, options)
+            for console in selected:
+                if progress is None:
+                    cache.ensure_inventory(console, force=True)
+                else:
+                    with progress(str(console), 1, ProgressUnit.ITEMS) as step:
+                        cache.ensure_inventory(console, force=True)
+                        step.update(1, 1)
+            if not isinstance(options, RetroAchievementsFetchOptions) or options.console_ranges is None:
+                cache.publish(selected)
 
-        if console_ranges is None:
-            active = sorted(int(path.name) for path in snapshots)
-            _write_atomic(target / ACTIVE_CONSOLES, json.dumps(active).encode('utf-8'))
+    def _fetch_selection(self: Self, cache: RetroAchievementsCache, options: FetchOptions) -> tuple[int, ...]:
+        ranges = options.console_ranges if isinstance(options, RetroAchievementsFetchOptions) else None
+        if ranges is not None:
+            return tuple(sorted({console for group in ranges for console in group}))
+        if self.config.consoles is not None:
+            return self.config.consoles
+        return tuple(console.id for console in cache.consoles(force=True))
+
+    def finish_update(self: Self, progress: PopulateProgress | None, options: FetchOptions) -> PopulateResult:
+        '''Compact inventories just validated by fetch, including one-off selections.'''
+        cache = self.cache()
+        with cache.access():
+            if isinstance(options, RetroAchievementsFetchOptions) and options.console_ranges is not None:
+                selected = self._fetch_selection(cache, options)
+            else:
+                selected = cache.selection() or ()
+                cache.compact_catalog()
+            for index, console in enumerate(selected, 1):
+                cache.compact_inventory(console)
+                if progress is not None:
+                    progress(index, len(selected))
+        return PopulateResult(updated=True, databases=len(selected))
+
+    def clean(self: Self, *, parsed: bool = False) -> None:
+        '''Remove the SQLite cache once in-flight readers and writers have finished.'''
+        if self.state_path.is_symlink():
+            raise DatabaseError(f'Cannot clean a symlinked database state directory: {self.state_path}')
+        with self.cache().access(shared=False):
+            try:
+                shutil.rmtree(self.fetch_path)
+            except FileNotFoundError:
+                pass
+
+    def _fetched_files(self: Self) -> bool:
+        return self.cache().selection() is not None
+
+    def _selected(self: Self, cache: RetroAchievementsCache, *, compact: bool = False) -> tuple[int, ...]:
+        configured = self.config.consoles
+        if configured is not None:
+            return configured
+        published = cache.selection()
+        if published is not None:
+            if compact:
+                cache.compact_catalog()
+            return published
+        return tuple(console.id for console in cache.consoles(compact=compact))
+
+    @property
+    def populated(self: Self) -> bool:
+        cache = self.cache()
+        selected = self.config.consoles if self.config.consoles is not None else cache.selection()
+        return selected is not None and all(cache.inventory_exists(console) for console in selected)
+
+    @property
+    def needs_update(self: Self) -> bool:
+        cache = self.cache()
+        selected = self.config.consoles if self.config.consoles is not None else cache.selection()
+        return selected is not None and any(not cache.inventory_fresh(console) for console in selected)
+
+    def populate(self: Self, progress: PopulateProgress | None = None, *, force: bool = False) -> PopulateResult:
+        '''Refresh and compact the SQLite databases for the selected consoles.'''
+        cache = self.cache()
+        with cache.access():
+            selected = self._selected(cache, compact=True)
+            updated = cache.selection() is None or force
+            for index, console in enumerate(selected, 1):
+                updated |= cache.ensure_inventory(console, force=force, compact=True)
+                if progress is not None:
+                    progress(index, len(selected))
+            if cache.selection() is None:
+                cache.publish(selected, only_if_missing=True)
+            return PopulateResult(updated=updated, databases=len(selected) if updated else 0)
+
+    @property
+    def collection(self: Self) -> DatabaseCollection | None:
+        if not self.populated:
+            return None
+        cache = self.cache()
+        return self._collection(cache, self._selected(cache))
+
+    @staticmethod
+    def _collection(cache: RetroAchievementsCache, selected: tuple[int, ...]) -> DatabaseCollection:
+        names = cache.catalog_names()
+        return DatabaseCollection(console_database(cache, console, names.get(console, '')) for console in selected)
 
     def _remote_collection(self: Self) -> DatabaseCollection:
-        from frit.core.dat.retroachievements.consoles import MATCHABLE_CONSOLE_IDS
-        from frit.core.dat.retroachievements.database import RetroAchievementsLive
-
-        with self.__remote_collection_lock:
-            if self.__remote_collection_cache is None:
-                remote = self.client()
-                allowed = self.config.consoles
-                consoles = (
-                    console for console in remote.consoles()
-                    if console.id in MATCHABLE_CONSOLE_IDS and (allowed is None or console.id in allowed)
-                )
-                self.__remote_collection_cache = RetroAchievementsLive.collection(remote, consoles=consoles)
-
-            return self.__remote_collection_cache
+        cache = self.cache()
+        return self._collection(cache, tuple(console for console in self._selected(cache) if console in MATCHABLE_CONSOLE_IDS))
 
 
 __all__: Final = (

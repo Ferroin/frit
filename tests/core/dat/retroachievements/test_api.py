@@ -73,7 +73,7 @@ def test_request(client: RetroAchievementsClient, fake_api: FakeAPI) -> None:
 
     assert client.request('API_GetGameHashes.php', i=7) == GAME_HASHES
     assert fake_api.requests == [('API_GetGameHashes.php', {'i': '7'})]
-    assert fake_api.headers == {'User-Agent': f'frit/{VERSION}', 'Accept': 'application/json'}
+    assert fake_api.headers == {'User-Agent': f'FRIT/{VERSION}', 'Accept': 'application/json'}
 
 
 def test_request_invalid_json(client: RetroAchievementsClient, fake_api: FakeAPI) -> None:
@@ -223,7 +223,7 @@ def test_https_transport(api_key: str, http_server: HTTPServerStub) -> None:
     method, target, headers = http_server.requests[0]
     assert method == 'GET'
     assert target.startswith('/API/API_GetConsoleIDs.php?')
-    assert (headers['User-Agent'], headers['Accept']) == (f'frit/{VERSION}', 'application/json')
+    assert (headers['User-Agent'], headers['Accept']) == (f'FRIT/{VERSION} niquests/{api.niquests_version}', 'application/json')
     with pytest.raises(RetroAchievementsError, match='Invalid JSON'):
         client.consoles()
 
@@ -350,7 +350,7 @@ def test_game_hashes_many(window: int, concurrency: int | None, peak: int, api_k
     assert _names(client.game_hashes_many(range(6), window=window)) == [f'Game {i}' for i in range(6)]
     assert (pipelined_api.peak, pipelined_api.outstanding, pipelined_api.open) == (peak, 0, False)
     assert [params for _, params in pipelined_api.requests] == [{'i': str(i)} for i in range(6)]
-    assert pipelined_api.headers == {'User-Agent': f'frit/{VERSION}', 'Accept': 'application/json'}
+    assert pipelined_api.headers == {'User-Agent': f'FRIT/{VERSION}', 'Accept': 'application/json'}
 
 
 def test_game_hashes_many_without_pipelining(client: RetroAchievementsClient, fake_api: FakeAPI) -> None:

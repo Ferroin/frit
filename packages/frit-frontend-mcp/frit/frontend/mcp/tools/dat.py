@@ -283,7 +283,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
 
             if plugin.DB_INFO.fetchable:
                 plugin.fetch(options=options)
-            result = plugin.populate(force=force)
+            result = plugin.finish_update(None, options) if isinstance(plugin, RetroAchievementsDatabasePlugin) else plugin.populate(force=force)
         except (FRITException, OSError, ValueError) as error:
             raise ToolError(f'Updating the {db_id} database failed: {error}') from error
 

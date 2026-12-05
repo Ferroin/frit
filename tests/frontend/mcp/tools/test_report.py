@@ -3,7 +3,6 @@
 
 '''Tests for the MCP directory report tools.'''
 
-from contextlib import contextmanager
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 lazy import base64
@@ -25,7 +24,7 @@ lazy from frit.config import Config
 lazy from frit.frontend.mcp.tools import create_tools
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
+    from collections.abc import Callable
     from pathlib import Path
     from typing import Any, Final, Self
 
@@ -158,12 +157,11 @@ class FakeRAPlugin:
     '''RetroAchievements plugin with a configured API key and no snapshots.'''
 
     __slots__ = ()
-    config = SimpleNamespace(api_key='configured')
+    config = SimpleNamespace(consoles=(7,))
     source_url = 'https://example.invalid/'
 
-    @contextmanager
-    def snapshot_sources(self: Self) -> Iterator[str]:
-        yield 'snapshots'
+    def cache(self: Self, *, api_key: str | None = None) -> str:
+        return api_key or 'configured'
 
 
 @pytest.mark.parametrize(('api_key', 'expected'), [(None, 'configured'), ('given', 'given')])
@@ -177,11 +175,11 @@ def test_ra_report(tools: Tools, roms: Path, monkeypatch: pytest.MonkeyPatch, ap
 
     monkeypatch.setattr(report_module, '_database', lambda _db_id: FakeRAPlugin())
     monkeypatch.setattr(ra_lookup_module, 'lookup', lookup)
-    result = tools['ra_report'](str(roms), api_key=api_key, console=7, source='local')['result']
+    result = tools['ra_report'](str(roms), api_key=api_key, console=7)['result']
     row, = json.loads(result['report'])['rows']
     assert row['matches'] == [{'id': 1}]
     assert calls == [{
-        'local_db': 'snapshots', 'source': 'local', 'api_key': expected, 'console': 7, 'base_url': 'https://example.invalid/',
+        'cache': expected, 'consoles': (7,), 'console': 7,
     }]
 
 

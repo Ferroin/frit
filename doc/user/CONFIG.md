@@ -401,24 +401,21 @@ plugins:
       pattern: 'Sony - PlayStation - Datfile*.dat'
 ```
 
-The built-in `retroachievements` plugin of `frit.core.dat.databases` is fetched from the RetroAchievements web API, and
-its `source_url` replaces the base URL of the API, `https://retroachievements.org`. Before it is fetched, it uses the
-first of its `discover_paths` that holds console snapshots, such as a directory written by an earlier version of FRIT;
-there are none by default. It also accepts these options:
+The built-in `retroachievements` plugin of `frit.core.dat.databases` caches RetroAchievements Web API data in SQLite.
+Its `source_url` replaces the API base URL, `https://retroachievements.org`. Each API origin has its own cache.
+The plugin accepts these options:
 
-- `api_key`: the RetroAchievements web API key used to fetch the database and to look up ROMs remotely, or `null` for
-  none. Obtain a key from <https://retroachievements.org/settings?tab=applications>. The CLI `--api-key` option and the
-  MCP `api_key` argument override it.
-- `max_outstanding_requests`: the largest number of API requests in flight while fetching the database. An integer of
-  at least 1; defaults to `4`. Consoles are fetched one at a time, so only the hash details of the games of one console
-  are requested at once. They are pipelined over one connection when the server supports HTTP/2 or later.
-- `requests_per_second`: the largest number of API requests started per second while fetching the database. A number
-  greater than 0 and at most 64; defaults to `4`.
-- `consoles`: a list of the IDs of the RetroAchievements consoles to fetch or include in the live database collection,
-  such as `[4, 10, 11]`, or `null` for no filter. Defaults to `null`. The CLI `db update --match` option and the MCP
-  `db_update` `match` argument override it for one update.
+- `api_key` is the RetroAchievements Web API key used to refresh the cache. Obtain a key from
+  <https://retroachievements.org/settings?tab=applications>. CLI `--api-key` and MCP `api_key` override it for lookups and reports.
+- `max_outstanding_requests` limits concurrent API requests through the plugin. It defaults to `4` and must be at least `1`.
+- `requests_per_second` limits the rate of API requests. It defaults to `4` and must be greater than zero and at most 64.
+- `consoles` selects the IDs to fetch, parse, and query, such as `[4, 10, 11]`. It defaults to `null` for no filter.
+  The CLI `db update --match` option and MCP `db_update` `match` argument select consoles for one update.
+- `max_cache_ttl_seconds` caps the lifetime of cached responses in seconds. It defaults to `null` for no cap.
+  FRIT honors a response's `Cache-Control: max-age`. Without that directive, the console catalog and inventory pages
+  expire after seven days and per-game hash details expire after 24 hours. A cap of `0` revalidates entries on every use.
 
-Live lookups and fetches log an INFO message each time the API responds with HTTP 429 (Too Many Requests).
+FRIT sends `If-Modified-Since` when an endpoint supplies `Last-Modified` and logs an INFO message when it receives HTTP 429.
 
 Relative paths in the `state_dir` and `discover_paths` options of database plugins, and in the `source_path` option of
 `nointro`, resolve against the directory of the configuration file. See the [CLI database documentation](cli/README.md#databases) for how the databases are used.

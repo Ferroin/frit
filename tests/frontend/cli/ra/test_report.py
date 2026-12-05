@@ -17,9 +17,8 @@ import yaml
 
 lazy from click.testing import CliRunner
 
-lazy from frit.core.dat.databases import retroachievements as dbra
-lazy from frit.core.dat.retroachievements.api import Console, Game, GameHash
-lazy from frit.core.dat.retroachievements.snapshot import Snapshot, write_snapshot
+from tests.core.dat.retroachievements.helpers import seed_cache
+lazy from frit.core.dat.retroachievements.api import Game, GameHash, HTTPReply, RetroAchievementsClient
 lazy from frit.frontend.cli.core import CLI
 
 if TYPE_CHECKING:
@@ -32,7 +31,6 @@ def _config(tmp_path: Path) -> dict[str, object]:
     return {
         'version': 0,
         'state-dir': str(tmp_path / 'state'),
-        'plugins': {'frit.core.dat.databases': {'retroachievements': {'discover_paths': [str(tmp_path / 'db')]}}},
     }
 
 
@@ -86,9 +84,7 @@ def test_local(
 
     (roms / 'pico.p8').write_bytes(b'pico-8 cartridge // http://www.pico-8.com\nversion 41\n__lua__\nprint(1)\n')
     (roms / 'readme.txt').write_text('not a ROM', encoding='utf-8')
-    root = tmp_path / 'db'
-    root.mkdir()
-    write_snapshot(Snapshot(console=Console(id=11, name='Master System'), created='2026-01-01', games=tuple(games)), root)
+    seed_cache(tmp_path / 'state' / 'retroachievements' / 'dats', 11, *games)
     config = tmp_path / 'config.json'
     config.write_text(json.dumps({**_config(tmp_path), 'concurrency': {'workers': workers}}))
     output = tmp_path / f'frit-ra-report.{report_format}'
@@ -133,19 +129,15 @@ def test_local(
     assert duplicate.exit_code != 0
 
 
-@pytest.mark.parametrize(
-    ('source', 'message'),
-    (('local', 'database directory does not exist'), ('remote', 'API key is required')),
-)
-def test_source_error(source: str, message: str, tmp_path: Path) -> None:
-    '''An unavailable database source MUST produce an error without writing the report.'''
+def test_missing_key(tmp_path: Path, get_test_data: Callable[[str], Path]) -> None:
+    '''A cold cache without credentials MUST produce an error without writing the report.'''
     config = tmp_path / 'config.json'
     config.write_text(json.dumps(_config(tmp_path)))
+    copyfile(get_test_data('synthetic.sms'), tmp_path / 'game.sms')
     output = tmp_path / 'report.csv'
-    result = CliRunner(env={'COLUMNS': '240'}).invoke(CLI, ('-c', str(config), 'ra', 'report', '--source', source, str(tmp_path), str(output)))
-
+    result = CliRunner(env={'COLUMNS': '240'}).invoke(CLI, ('-c', str(config), 'ra', 'report', str(tmp_path), str(output)))
     assert result.exit_code != 0
-    assert message in result.output
+    assert 'API key is required' in result.output
     assert not output.exists()
 
 
@@ -158,36 +150,26 @@ def test_remote(tmp_path: Path, get_test_data: Callable[[str], Path], monkeypatc
     for name in ('game.sms', 'other.sms'):
         copyfile(source, roms / name)
 
-    class Remote:
-        __slots__ = ()
-
-        def games(self: Remote, console: int, /, *, achievements_only: bool = False) -> tuple[Game, ...]:
-            assert console == 11
-            assert achievements_only is False
-            requests.append(('games', console))
-            return (Game(id=42, title='Game', console_id=11, achievements=5, hashes=(GameHash(md5=md5),)),)
-
-        def game_hashes(self: Remote, game: int, /) -> tuple[GameHash, ...]:
-            requests.append(('hashes', game))
-            return (GameHash(md5=md5, patch_url='https://example.invalid/fix'),)
-
     requests: list[tuple[str, int]] = []
 
-    def client(key: str, *, shared_limit: bool, connection_retries: int, base_url: str | None) -> Remote:
-        assert key == 'cli-key'
-        assert shared_limit
-        assert connection_retries == 3
-        assert base_url is None
-        return Remote()
+    def request(self: RetroAchievementsClient, endpoint: str, **params: int) -> tuple[HTTPReply, object]:
+        requests.append((endpoint, params['i']))
+        response: object = (
+            [{'ID': 42, 'Title': 'Game', 'NumAchievements': 5, 'Hashes': [md5]}]
+            if endpoint == 'API_GetGameList.php' else {'Results': [{'MD5': md5, 'PatchUrl': 'https://example.invalid/fix'}]}
+        )
+        return HTTPReply(body=b''), response
 
-    monkeypatch.setattr(dbra, 'client', client)
+    config = tmp_path / 'config.json'
+    config.write_text(json.dumps(_config(tmp_path)))
+    monkeypatch.setattr(RetroAchievementsClient, 'request_cached', request)
     output = tmp_path / 'report.yaml'
     result = CliRunner().invoke(CLI, (
-        'ra', 'report', '--source', 'remote', '--api-key', 'cli-key', '--report-format', 'yaml', str(roms), str(output),
+        '-c', str(config), 'ra', 'report', '--api-key', 'cli-key', '--report-format', 'yaml', str(roms), str(output),
     ))
 
     assert result.exit_code == 0, result.output
-    assert requests == [('games', 11), ('hashes', 42)]
+    assert requests == [('API_GetGameList.php', 11), ('API_GetGameHashes.php', 42)]
     assert yaml.safe_load(output.read_text(encoding='utf-8')) == [
         {'path': name, 'retroachievements_hash': md5, 'status': 'unsupported', 'game_id': 42, 'patch_required': True}
         for name in ('game.sms', 'other.sms')

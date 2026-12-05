@@ -386,6 +386,10 @@ package.
   - Readers MUST never observe partially written data. Files MUST be written under a temporary or otherwise unused
     name and moved into place with a single atomic `os.replace()`, or published by atomically replacing the file that
     refers to them.
+  - Persistent SQLite databases MAY publish changes in place through SQLite transaction commits, including transactions
+    managed internally by SQLite. Each logical update MUST commit atomically. All connections MUST use SQLite's concurrency
+    controls, and SQLite MUST manage its own journal and WAL files. FRIT MUST hold the applicable cross-process advisory
+    lock while writing or running maintenance that modifies the database.
   - Concurrent modifications MUST be serialized with advisory file locks that work across processes on every
     supported platform, such as `frit.core.filelock.FileLock`, in addition to any locks used within
     the process.

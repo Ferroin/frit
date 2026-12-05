@@ -7,23 +7,22 @@ from abc import abstractmethod
 from functools import cached_property
 from typing import TYPE_CHECKING
 lazy from dataclasses import replace
-lazy from threading import Lock
 
 from frit.core.dat.base import ROMDatabase
 from frit.core.dat.match import DatabaseMatch, ItemMatch, MatchKind, MatchSubject
-lazy from frit.core.dat.collection import DatabaseCollection
 lazy from frit.core.dat.types import DatabaseEntry, DatabaseMetadata, EntryItem, SupportStatus
 lazy from frit.core.formats._playlist import retroachievements_target
 
-lazy from .api import Console, Game, GameHash, RetroAchievementsClient
-lazy from .consoles import MATCHABLE_CONSOLE_IDS, console_ids
+lazy from .api import Console, Game, GameHash
+lazy from .consoles import console_ids
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
     from typing import Final, Self
 
     from frit.core.rom.base import ROM
     from frit.core.types.info import InfoProp
+
+    from .cache import RetroAchievementsCache
 
 HASH: Final = 'retroachievements_hash'
 '''The name of the identifier of a ROM that RetroAchievements identifies games by.'''
@@ -197,84 +196,75 @@ class RetroAchievementsDatabase(ROMDatabase):
         return replace(match, support=game_support(game, game_hash), details=frozendict(details))
 
 
-class RetroAchievementsLive(RetroAchievementsDatabase):
-    '''The RetroAchievements games for a console, read from the web API.
+class _CachedGameSelection(RetroAchievementsDatabase):
+    '''An immutable selection used to build match results.'''
 
-       The games and their supported hashes are requested with `client` the
-       first time they are needed. The details of the hashes of a game,
-       including whether they require a patch, are requested the first time
-       a ROM matches the game. Only games with achievements are included if
-       `achievements_only` is True.'''
-    __slots__ = (
-        '__achievements_only',
-        '__client',
-        '__console',
-        '__details',
-        '__games',
-        '__lock',
-    )
+    __slots__ = ('_cache', '_console', '_selected')
 
-    def __init__(self: Self, client: RetroAchievementsClient, console: Console, /, *, achievements_only: bool = False) -> None:
-        self.__client = client
-        self.__console = console
-        self.__achievements_only = achievements_only
-        self.__details: dict[int, frozendict[str, GameHash]] = {}
-        self.__games: tuple[Game, ...] | None = None
-        self.__lock = Lock()
-
-    @classmethod
-    def collection(
-        cls: type[RetroAchievementsLive],
-        client: RetroAchievementsClient,
-        /, *,
-        consoles: Iterable[Console] | None = None,
-        achievements_only: bool = False,
-    ) -> DatabaseCollection:
-        '''Create a collection of live databases for the given consoles.
-
-           By default, the collection covers every console requested from
-           the API that a frit platform maps to.'''
-        if consoles is None:
-            consoles = (console for console in client.consoles() if console.id in MATCHABLE_CONSOLE_IDS)
-
-        return DatabaseCollection(cls(client, console, achievements_only=achievements_only) for console in consoles)
+    def __init__(self: Self, cache: RetroAchievementsCache, console: Console, games: tuple[Game, ...]) -> None:
+        self._cache = cache
+        self._console = console
+        self._selected = games
 
     @property
     def console(self: Self) -> Console:
-        return self.__console
+        return self._console
 
     @property
     def _games(self: Self) -> tuple[Game, ...]:
-        games = self.__games
-
-        if games is not None:
-            return games
-
-        with self.__lock:
-            if self.__games is None:
-                self.__games = self.__client.games(self.__console.id, achievements_only=self.__achievements_only)
-
-            return self.__games
+        return self._selected
 
     def _hash_details(self: Self, game: Game, md5: str) -> GameHash:
-        '''Return the details of a hash of a game, requesting the details of the hashes of the game if they are not yet known.'''
-        details = self.__details.get(game.id)
+        for detail in self._cache.details(self.console.id, game.id):
+            if detail.md5 == md5:
+                return detail
+        return super()._hash_details(game, md5)
 
-        if details is None:
-            with self.__lock:
-                details = self.__details.get(game.id)
 
-                if details is None:
-                    details = frozendict({game_hash.md5: game_hash for game_hash in self.__client.game_hashes(game.id)})
-                    self.__details[game.id] = details
+class RetroAchievementsCached(RetroAchievementsDatabase):
+    '''A console inventory backed by the shared SQLite cache.'''
 
-        return details.get(md5) or super()._hash_details(game, md5)
+    __slots__ = ('_cache', '_console')
+
+    def __init__(self: Self, cache: RetroAchievementsCache, console: Console) -> None:
+        self._cache = cache
+        self._console = console
+
+    @property
+    def console(self: Self) -> Console:
+        return self._console
+
+    @property
+    def _games(self: Self) -> tuple[Game, ...]:
+        return self._cache.games(self.console.id)
+
+    @property
+    def _entries(self: Self) -> tuple[DatabaseEntry, ...]:
+        entries = []
+        for game in self._games:
+            details = {detail.md5: detail for detail in self._cache.details(self.console.id, game.id)} if game.hashes else {}
+            entries.append(game_entry(replace(game, hashes=tuple(details.get(item.md5, item) for item in game.hashes))))
+        return tuple(entries)
+
+    def match_hash(self: Self, md5: str, /) -> tuple[DatabaseMatch, ...]:
+        selected = self._cache.games(self.console.id, md5)
+        return _CachedGameSelection(self._cache, self.console, selected).match_hash(md5)
+
+    def match_subject(self: Self, subject: MatchSubject, /, *, minimum: MatchKind = MatchKind.IDENTIFIER) -> tuple[DatabaseMatch, ...]:
+        target = self._target_subject(subject)
+        if target is None:
+            return ()
+        md5 = target.identifier(HASH)
+        if md5 is None and minimum > MatchKind.NAME:
+            return ()
+        selected = self._cache.games(self.console.id, None if minimum <= MatchKind.NAME else md5)
+        return _CachedGameSelection(self._cache, self.console, selected).match_subject(target, minimum=minimum)
 
 
 __all__: Final = (
     'HASH',
+    'RetroAchievementsCached',
     'RetroAchievementsDatabase',
-    'RetroAchievementsLive',
     'game_entry',
     'game_support',
 )

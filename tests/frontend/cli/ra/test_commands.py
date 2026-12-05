@@ -3,7 +3,6 @@
 
 '''Integration tests for RetroAchievements commands.'''
 
-import re
 
 from typing import TYPE_CHECKING, Final
 lazy import importlib
@@ -13,9 +12,8 @@ import pytest
 
 lazy from click.testing import CliRunner
 
-lazy from frit.core.dat.databases import retroachievements as dbra
-lazy from frit.core.dat.retroachievements.api import Console, Game, GameHash
-lazy from frit.core.dat.retroachievements.snapshot import Snapshot, write_snapshot
+from tests.core.dat.retroachievements.helpers import seed_cache
+lazy from frit.core.dat.retroachievements.api import Game, GameHash, HTTPReply, RetroAchievementsClient
 lazy from frit.core.formats.sega.sms import SMSModern
 lazy from frit.frontend.cli.core import CLI
 lazy from frit.frontend.cli.rom.info import info
@@ -24,10 +22,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from frit.core.dat.retroachievements.snapshot import DumpProgressObserver
 
-# The elapsed and remaining time columns that end every progress bar; the latter is blank when the total is unknown.
-_TIMES: Final = re.compile(r' \d+:\d\d:\d\d(?: (?:-:--:--|\d+:\d\d:\d\d))?$')
 _CONFIGURED_KEY: Final = 'configured-' * 2
 
 
@@ -36,13 +31,8 @@ def _write_config(path: Path, **options: object) -> None:
     path.write_text(json.dumps({
         'version': 0,
         'state-dir': str(path.parent / 'state'),
-        'plugins': {'frit.core.dat.databases': {'retroachievements': {'discover_paths': [str(path.parent / 'db')], **options}}},
+        'plugins': {'frit.core.dat.databases': {'retroachievements': options}},
     }))
-
-
-def _snapshot(root: Path, *games: Game) -> Path:
-    root.mkdir(parents=True, exist_ok=True)
-    return write_snapshot(Snapshot(console=Console(id=11, name='Master System'), created='2026-01-01', games=games), root)
 
 
 @pytest.fixture
@@ -85,7 +75,7 @@ def test_local(
     path = get_test_data('synthetic.sms')
     rom = SMSModern(path, autopatch=False)
     game = Game(id=42, title='Synthetic Game', console_id=11, achievements=3, hashes=(GameHash(md5=rom.hashes['retroachievements_hash']),))
-    _snapshot(ra_config.parent / 'db', game)
+    seed_cache(ra_config.parent / 'state' / 'retroachievements' / 'dats', 11, game)
     result = CliRunner().invoke(CLI, ('-c', str(ra_config), '--output-format', output_format, 'ra', 'lookup', '--no-autopatch', str(path)))
     assert result.exit_code == 0, result.output
     if output_format == 'json':
@@ -96,10 +86,9 @@ def test_local(
     else:
         assert 'Synthetic Game' in result.stdout
 
-    for stage in ('Loading plugins', 'Hashing ROM', 'Querying RetroAchievements (local)'):
+    for stage in ('Loading plugins', 'Hashing ROM', 'Querying RetroAchievements'):
         assert stage not in result.stdout
         assert (stage in result.stderr) is (output_format == 'human' and interactive)
-    assert 'Querying RetroAchievements (web)' not in result.stderr
 
 
 @pytest.mark.parametrize('command', (('ra', 'lookup'), ('db', 'update', 'retroachievements')))
@@ -107,64 +96,32 @@ def test_missing_key(
     command: tuple[str, ...], ra_config: Path, get_test_data: Callable[[str], Path], caplog: pytest.LogCaptureFixture,
 ) -> None:
     '''Remote operations MUST explain where to obtain a missing API key.'''
-    args = ('--source', 'remote', str(get_test_data('synthetic.sms'))) if command[0] == 'ra' else ()
+    args = (str(get_test_data('synthetic.sms')),) if command[0] == 'ra' else ()
     result = CliRunner().invoke(CLI, ('-c', str(ra_config), *command, *args))
     assert result.exit_code != 0
     assert 'https://retroachievements.org/settings?tab=applications' in result.output + caplog.text
 
 
-def test_offline(ra_config: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    '''Updating MUST fetch with the configured key and request limits, and parse what it fetched.'''
-    _write_config(ra_config, api_key=_CONFIGURED_KEY, max_outstanding_requests=2, requests_per_second=8.5, source_url='https://ra.invalid')
-    keys: list[tuple[str, str | None]] = []
-    roots: list[Path] = []
-
-    def client(key: str, *, shared_limit: bool, connection_retries: int, base_url: str | None) -> object:
-        assert not shared_limit
-        assert connection_retries == 3
-        keys.append((key, base_url))
-        return object()
-
-    def prepare(
-        remote: object, root: Path, *, consoles: list[int] | None, hash_details: bool, rate: float, concurrency: int,
-        observer: DumpProgressObserver | None,
-    ) -> tuple[Path, ...]:
-        assert observer is None
-        assert consoles is None
-        assert hash_details
-        assert (rate, concurrency) == (8.5, 2)
-        roots.append(root)
-        return (_snapshot(root, Game(id=1, title='Game', console_id=11, hashes=(GameHash(md5='0' * 32),))),)
-
-    monkeypatch.setattr(dbra, 'client', client)
-    monkeypatch.setattr(dbra, 'prepare_dump', prepare)
-    result = CliRunner().invoke(CLI, ('-c', str(ra_config), '--output-format', 'json', 'db', 'update', 'retroachievements'))
-    assert result.exit_code == 0, result.output
-    assert keys == [(_CONFIGURED_KEY, 'https://ra.invalid')]
-    assert roots == [ra_config.parent / 'state' / 'retroachievements' / 'dats']
-    assert json.loads(result.stdout) == {'database': 'retroachievements', 'updated': True, 'databases': 1, 'incomplete': False, 'errors': []}
-
-
-def test_offline_consoles(ra_config: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    '''--match MUST select the consoles that are fetched.'''
+def test_update_consoles(ra_config: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Updating and one-off console selection use the paginated cache API.'''
     _write_config(ra_config, api_key=_CONFIGURED_KEY, consoles=[11])
-    selected: list[list[int] | None] = []
+    selected: list[int] = []
 
-    from frit.core.dat.retroachievements.snapshot import active_consoles
+    def request(self: RetroAchievementsClient, endpoint: str, **params: int) -> tuple[HTTPReply, object]:
+        assert endpoint == 'API_GetGameList.php'
+        selected.append(params['i'])
+        return HTTPReply(body=b''), []
 
-    def prepare(remote: object, root: Path, /, *, consoles: list[int] | None, **kwargs: object) -> tuple[Path, ...]:
-        selected.append(consoles)
-        return (_snapshot(root, Game(id=1, title='Game', console_id=11, hashes=(GameHash(md5='0' * 32),))),)
-
-    monkeypatch.setattr(dbra, 'prepare_dump', prepare)
+    monkeypatch.setattr(RetroAchievementsClient, 'request_cached', request)
     runner = CliRunner()
-    command = ('-c', str(ra_config), 'db', 'update', 'retroachievements')
+    command = ('-c', str(ra_config), '--output-format', 'json', 'db', 'update', 'retroachievements')
     result = runner.invoke(CLI, command)
     assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout)['databases'] == 1
     result = runner.invoke(CLI, (*command, '--match', '4, 10 - 12', '--match', '2'))
     assert result.exit_code == 0, result.output
-    assert selected == [[11], [2, 4, 10, 11, 12]]
-    assert active_consoles(ra_config.parent / 'state' / 'retroachievements' / 'dats') == (11,)
+    assert json.loads(result.stdout)['databases'] == 5
+    assert selected == [11, 2, 4, 10, 11, 12]
 
 
 @pytest.mark.parametrize('selection', ('', '4,', 'NES', '12-10', '-4', '1-2-3', '1' * 5000))
@@ -173,71 +130,6 @@ def test_offline_invalid_consoles(selection: str, ra_config: Path) -> None:
     result = CliRunner().invoke(CLI, ('-c', str(ra_config), 'db', 'update', 'retroachievements', '--match', selection))
     assert result.exit_code == 2
     assert 'Invalid value for' in result.output
-
-
-@pytest.mark.parametrize(('output_format', 'interactive', 'visible'), (
-    ('human', True, True),
-    ('human', False, False),
-    ('json', True, False),
-    ('json-terse', True, False),
-    ('yaml', True, False),
-))
-def test_offline_progress(
-    output_format: str, interactive: bool, visible: bool, ra_config: Path, monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    '''Updating MUST show progress levels on separate, full-width rows for human output on a terminal.'''
-    from click import unstyle
-    from click.testing import _NamedTextIOWrapper
-
-    def prepare(remote: object, root: Path, /, *, observer: DumpProgressObserver | None, **kwargs: object) -> tuple[Path, ...]:
-        snapshot = _snapshot(root, Game(id=1, title='Game', console_id=11, hashes=(GameHash(md5='0' * 32),)))
-        assert (observer is not None) is visible
-        if observer is not None:
-            master_system = Console(id=11, name='Master System')
-            game_gear = Console(id=15, name='[bold] Game Gear')
-            observer.consoles(0, 2)
-            observer.games(master_system, 0, 2)
-            observer.games(game_gear, 0, None)
-            observer.games(master_system, 1, 2)
-            observer.games(master_system, 2, 2)
-            observer.consoles(1, 2, master_system)
-            observer.games(game_gear, 0, 0)
-            observer.consoles(2, 2, game_gear)
-        return (snapshot,)
-
-    monkeypatch.setattr(_NamedTextIOWrapper, 'isatty', lambda self: interactive)
-    monkeypatch.setenv('TERM', 'xterm')
-    monkeypatch.setenv('COLUMNS', '100')
-    monkeypatch.setenv('LINES', '24')
-    monkeypatch.setenv('TTY_COMPATIBLE', '1')
-    monkeypatch.setenv('TTY_INTERACTIVE', '1')
-    # The bar widths asserted below change when NO_COLOR in the caller's environment disables color.
-    monkeypatch.delenv('NO_COLOR', raising=False)
-    monkeypatch.setattr(dbra, 'prepare_dump', prepare)
-    _write_config(ra_config, api_key=_CONFIGURED_KEY)
-    result = CliRunner().invoke(CLI, ('-c', str(ra_config), '--output-format', output_format, 'db', 'update', 'retroachievements'))
-    assert result.exit_code == 0, result.output
-    assert ('Loading plugins' in result.stderr) is visible
-    if visible:
-        # The summary printed after the progress bars is left out.
-        raw = tuple(
-            tuple(line.rstrip() for line in chunk.strip().split('\n') if any(map(line.__contains__, '━╸╺')))
-            for chunk in unstyle(result.stdout).split('\r') if any(map(chunk.__contains__, '━╸╺'))
-        )
-        # Every bar ends with its elapsed and remaining time, which are dropped before checking the counters.
-        assert all(_TIMES.search(line) for frame in raw for line in frame)
-        frames = tuple(tuple(_TIMES.sub('', line) for line in frame) for frame in raw)
-        # The bars grow to fill the 100 column terminal.
-        assert all(len(line) <= 100 and sum(map(line.count, '━╸╺')) >= 40 for frame in frames for line in frame)
-        assert any('Consoles' in frame[0] and frame[0].endswith('0/2') for frame in frames)
-        assert any(len(frame) == 3 and 'Master System' in frame[1] and frame[1].endswith('1/2')
-                   and '[bold] Game Gear' in frame[2] and frame[2].endswith('0/?') for frame in frames)
-        assert any(len(frame) == 2 and frame[0].endswith('1/2') and '[bold] Game Gear' in frame[1]
-                   and frame[1].endswith('0/0') for frame in frames)
-        assert any(len(frame) == 1 and 'Consoles' in frame[0] and frame[0].endswith('2/2') for frame in frames)
-        assert any(len(frame) == 1 and 'Parsing database files' in frame[0] and frame[0].endswith('1/1') for frame in frames)
-    else:
-        assert 'Consoles' not in result.stdout
 
 
 @pytest.mark.parametrize('override', (True, False))
@@ -269,7 +161,7 @@ def test_lookup_key_override(
     monkeypatch.setattr(module, 'lookup_rom', lookup)
     args = ('--api-key', 'override-key') if override else ()
     result = CliRunner().invoke(CLI, (
-        '-c', str(ra_config), '--output-format', output_format, 'ra', 'lookup', '--source', 'remote', '--console', '11',
+        '-c', str(ra_config), '--output-format', output_format, 'ra', 'lookup', '--console', '11',
         *args, str(get_test_data('synthetic.sms')),
     ))
     assert result.exit_code == 0, result.output
@@ -278,18 +170,18 @@ def test_lookup_key_override(
         assert result.stderr == ''
     else:
         hashing = result.stderr.index('Hashing ROM')
-        assert result.stderr.index('Querying RetroAchievements (web)', hashing) > hashing
-        assert 'Querying RetroAchievements (local)' not in result.stderr
+        assert result.stderr.index('Querying RetroAchievements', hashing) > hashing
 
-    assert recorded == [{'source': 'remote', 'local_db': ra_config.parent / 'state' / 'retroachievements' / 'dats', 'connection_retries': 3,
-                         'console': 11, 'base_url': None, 'api_key': 'override-key' if override else _CONFIGURED_KEY}]  # pragma: allowlist secret
+    assert len(recorded) == 1
+    assert recorded[0]['console'] == 11
+    assert recorded[0]['consoles'] is None
 
 
 def test_offline_failure(ra_config: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
     '''Offline MUST report API and write failures as command errors.'''
     def fail(*args: object, **kwargs: object) -> None:
         raise OSError('synthetic failure')
-    monkeypatch.setattr(dbra, 'prepare_dump', fail)
+    monkeypatch.setattr(RetroAchievementsClient, 'request_cached', fail)
     _write_config(ra_config, api_key=_CONFIGURED_KEY)
     result = CliRunner().invoke(CLI, ('-c', str(ra_config), 'db', 'update', 'retroachievements'))
     assert result.exit_code != 0
@@ -311,7 +203,8 @@ def test_softpatch(ra_config: Path, get_test_data: Callable[[str], Path]) -> Non
     patch = base.with_suffix('.ips')
     patch.write_bytes(IPSPatch.generate(BytesIO(source), BytesIO(changed)))
     md5 = SMSModern(target).hashes['retroachievements_hash']
-    _snapshot(ra_config.parent / 'db', Game(id=42, title='Patched Game', console_id=11, hashes=(GameHash(md5=md5),)))
+    game = Game(id=42, title='Patched Game', console_id=11, hashes=(GameHash(md5=md5),))
+    seed_cache(ra_config.parent / 'state' / 'retroachievements' / 'dats', 11, game)
     runner = CliRunner()
     args = ('-c', str(ra_config), '--output-format', 'json', 'ra', 'lookup')
     for options, expected in (

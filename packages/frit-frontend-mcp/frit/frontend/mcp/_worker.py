@@ -32,6 +32,7 @@ if TYPE_CHECKING:
     from typing import Final, Literal, Self
 
     from frit.core.dat.collection import DatabaseCollection
+    from frit.core.dat.retroachievements.cache import RetroAchievementsCache
     from frit.core.file.node import Container
     from frit.core.file.patch import Patch, PatchLimits
     from frit.core.rom.base import ROM, _CompoundROMMeta
@@ -295,27 +296,16 @@ def ra_lookup(
     path: Path,
     filename: str,
     options: ROMOptions,
-    local_db: Path,
-    source: str | None,
-    api_key: str | None,
+    cache: RetroAchievementsCache,
     console: int | None = None,
-    base_url: str | None = None,
+    consoles: tuple[int, ...] | None = None,
 ) -> dict[str, Any]:
     '''Look up a ROM in RetroAchievements.'''
     from frit.core.dat.retroachievements.lookup import lookup
-    from frit.core.dat.retroachievements.snapshot import INDEX
 
     with _rom(roms, path, filename, options) as rom:
         try:
-            if not api_key and source in (None, 'local') and not (
-                local_db.is_dir() and any(p.name.isdecimal() and (p / INDEX).is_file() for p in local_db.iterdir())
-            ):
-                raise ToolError(
-                    'No local RetroAchievements database or web API key is available. Fetch the database with the '
-                    'db_update tool, or set the api_key option of the retroachievements database plugin or pass api_key '
-                    'to ra_lookup for remote access.',
-                )
-            matches = lookup(rom, local_db=local_db, source=source, api_key=api_key, console=console, base_url=base_url)
+            matches = lookup(rom, cache=cache, console=console, consoles=consoles)
         except (FRITException, OSError, ValueError) as error:
             raise ToolError(str(error)) from error
 

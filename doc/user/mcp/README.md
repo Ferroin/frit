@@ -270,16 +270,8 @@ directory for a list, which it creates if it does not exist, and exports each da
 `exclude_container_formats` arguments as `rom_info`. They inspect the submitted bytes with automatic patch
 discovery disabled. `ra_hash` returns a hash string and reports a tool error for unsupported formats.
 
-`ra_lookup` additionally accepts `source` (`local` or `remote`) and `api_key`.
-It uses the options of the `retroachievements` [database plugin](../CONFIG.md#database-options) and behaves like
-the [CLI](../cli/README.md#retroachievements), including the local snapshots, default source selection, and API-key
-fallback. An explicit `api_key` overrides configuration.
-Remote access requires a key from <https://retroachievements.org/settings?tab=applications>.
-Pass the optional `console` ID to restrict `ra_lookup`, such as 59 for ZX Spectrum DSK images.
+`ra_lookup` also accepts `api_key` to override the plugin's Web API key and `console` to restrict matching to one
+console ID, such as 59 for ZX Spectrum DSK images. Lookup and reports share the SQLite cache with the
+[CLI](../cli/README.md#retroachievements). A missing or expired entry requires Web API access.
 For M3U, submit the media named by the first entry to `ra_hash` or `ra_lookup`. The server only processes submitted data.
-If the local database contains no console snapshots and no API key is available, `ra_lookup` returns a
-tool error. A local database that has no match for the submitted ROM returns `matched: false`.
-Remote requests retry HTTP 429 responses up to five times, using `Retry-After` when supplied and exponential backoff otherwise.
-Local lookup accepts no filesystem path from the client and never falls back to remote access.
-Querying the web API requires the `remote` extra (`frit-frontend-mcp[remote]`). Use `db_update` with the
-`retroachievements` database ID, or the CLI `db update retroachievements` command, to fetch the local snapshots.
+Use `db_update` with the `retroachievements` database ID to revalidate selected console inventories ahead of lookup.

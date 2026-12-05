@@ -240,7 +240,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         return scan_report(directory, describe, report_format, output_path, min_match=min_match)
 
     def ra_report(
-        directory: str, min_match: str = 'POSSIBLE_MATCH', source: Literal['local', 'remote'] | None = None,
+        directory: str, min_match: str = 'POSSIBLE_MATCH',
         api_key: str | None = None, console: int | None = None,
         report_format: Literal['json', 'yaml', 'csv'] = 'json', output_path: str | None = None,
     ) -> dict[str, Any]:
@@ -248,19 +248,18 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
 
         JSON and YAML reports hold the rows under rows. ROMs without matches get a row with no matches.
 
-        Select local snapshots or remote lookup with source. api_key and console are the same as in ra_lookup.
+        The cache, api_key, and console work as in ra_lookup.
         '''
         from frit.core.dat.retroachievements.lookup import lookup
 
         plugin = cast('RetroAchievementsDatabasePlugin', _database('retroachievements'))
-        key = plugin.config.api_key if api_key is None else api_key
+        cache = plugin.cache(api_key=api_key)
 
         def describe(rom: ROM) -> dict[str, Any]:
-            matches = lookup(rom, local_db=local_db, source=source, api_key=key, console=console, base_url=plugin.source_url)
+            matches = lookup(rom, cache=cache, consoles=plugin.config.consoles, console=console)
             return {'matches': [match.serializable_info for match in matches]}
 
-        with plugin.snapshot_sources() as local_db:
-            return scan_report(directory, describe, report_format, output_path, min_match=min_match)
+        return scan_report(directory, describe, report_format, output_path, min_match=min_match)
 
     return {
         'rom_report': rom_report,

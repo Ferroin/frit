@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, cast
 
 import rich_click as click
 
-lazy from frit.core.dat.retroachievements.lookup import default_source, lookup as lookup_rom
+lazy from frit.core.dat.retroachievements.lookup import lookup as lookup_rom
 lazy from frit.core.types.exceptions import FRITException
 
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
@@ -64,8 +64,6 @@ _LOGGER: Final = logging.getLogger(__name__)
     allow_dash=False,
     path_type=Path,
 ))
-@click.option('--source', type=click.Choice(('remote', 'local')), default=None,
-              help='Database source; defaults to local when console directories exist, otherwise remote.')
 @click.option('--console', type=click.IntRange(min=1), help='Restrict lookup to this RetroAchievements console ID.')
 @click.option('--api-key', default=None, help='RetroAchievements web API key; overrides configuration.')
 @click.pass_context
@@ -79,32 +77,26 @@ def lookup(
     exclude_rom_formats: Sequence[str] = (),
     exclude_patch_formats: Sequence[str] = (),
     exclude_container_formats: Sequence[str] = (),
-    source: str | None = None,
     api_key: str | None = None,
     console: int | None = None,
 ) -> None:
     '''Look up a ROM by its RetroAchievements hash.
 
        Supports the same softpatching and format options as rom info.
-       Local lookups use the snapshots fetched by `frit db update
-       retroachievements`. Remote lookups require an API key from --api-key
-       or the configuration of the retroachievements database plugin.'''
+       The cache is refreshed on demand using --api-key or the configured Web API key.'''
     rom = get_rom(ctx, romfile, fmt, pfmt, patch, autopatch, exclude_rom_formats, exclude_patch_formats, exclude_container_formats)
     try:
         plugin = cast('RetroAchievementsDatabasePlugin', get_database('retroachievements'))
-        with plugin.snapshot_sources() as local_db:
-            source = default_source(local_db) if source is None else source
-            query = 'Querying RetroAchievements (local)' if source == 'local' else 'Querying RetroAchievements (web)'
-            with processing_status(query) as status:
-                def update(completed: int) -> None:
-                    if status is not None and completed < 2:
-                        # Supplying the spinner refreshes the display immediately.
-                        status.update('Hashing ROM' if completed == 0 else query, spinner='dots')
+        query = 'Querying RetroAchievements'
+        with processing_status(query) as status:
+            def update(completed: int) -> None:
+                if status is not None and completed < 2:
+                    status.update('Hashing ROM' if completed == 0 else query, spinner='dots')
 
-                matches = lookup_rom(
-                    rom, local_db=local_db, source=source, api_key=plugin.config.api_key if api_key is None else api_key,
-                    connection_retries=3, progress=update if status is not None else None, console=console, base_url=plugin.source_url,
-                )
+            matches = lookup_rom(
+                rom, cache=plugin.cache(api_key=api_key), consoles=plugin.config.consoles,
+                progress=update if status is not None else None, console=console,
+            )
     except (FRITException, OSError, ValueError) as exc:
         log_message(_LOGGER, logging.ERROR, f'RetroAchievements lookup failed: {exc}')
         ctx.exit(ExitStatus.BAD_DAT)

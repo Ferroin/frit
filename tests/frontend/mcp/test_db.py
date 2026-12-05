@@ -147,32 +147,31 @@ def test_db_update_libretro_match(
 
 def test_db_update_ra_match(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, database_manager: object) -> None:
     '''A one-off MCP refresh overrides the fetch selection and preserves the published console set.'''
-    from frit.core.dat.databases import retroachievements as dbra
-    from frit.core.dat.retroachievements.api import Console
-    from frit.core.dat.retroachievements.snapshot import Snapshot, active_consoles, write_snapshot
+    from frit.core.dat.databases.retroachievements import RetroAchievementsDatabasePlugin
+    from frit.core.dat.plugin import database_plugin
+    from frit.core.dat.retroachievements.api import HTTPReply, RetroAchievementsClient
+    from tests.core.dat.retroachievements.conftest import API_KEY
 
     config = Config.model_validate({
         'version': 0, 'concurrency': IN_PROCESS, 'state-dir': str(tmp_path),
-        'plugins': {'frit.core.dat.databases': {'retroachievements': {'consoles': [11]}}},
+        'plugins': {'frit.core.dat.databases': {'retroachievements': {'consoles': [11], 'api_key': API_KEY}}},
     })
     load_plugin_modules(config)
     tools = create_tools(config)
 
-    def prepare(remote: object, root: Path, /, *, consoles: list[int] | None, **kwargs: object) -> tuple[Path, ...]:
-        assert consoles is not None
-        return tuple(
-            write_snapshot(Snapshot(console=Console(id=console, name='Test'), created='2026-01-01', games=()), root)
-            for console in consoles
-        )
+    def request(self: RetroAchievementsClient, endpoint: str, **params: int) -> tuple[HTTPReply, object]:
+        assert endpoint == 'API_GetGameList.php'
+        return HTTPReply(body=b''), []
 
-    monkeypatch.setattr(dbra, 'client', lambda *args, **kwargs: object())
-    monkeypatch.setattr(dbra, 'prepare_dump', prepare)
-    root = tmp_path / 'retroachievements' / 'dats'
+    monkeypatch.setattr(RetroAchievementsClient, 'request_cached', request)
+    plugin = database_plugin('retroachievements')
+    assert isinstance(plugin, RetroAchievementsDatabasePlugin)
+    cache = plugin.cache()
     tools['db_update']('retroachievements')
-    assert active_consoles(root) == (11,)
+    assert cache.selection() == (11,)
     tools['db_update']('retroachievements', match=['3'])
-    assert active_consoles(root) == (11,)
-    assert (root / '3' / 'index.json').is_file()
+    assert cache.selection() == (11,)
+    assert cache.inventory_exists(3)
 
 
 def test_db_update_local_only(
