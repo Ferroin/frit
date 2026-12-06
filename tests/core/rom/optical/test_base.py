@@ -240,7 +240,7 @@ def test_cd_user_data_batches_unaligned_reads(native: bool, monkeypatch: pytest.
             return super().read(size)
 
     if native:
-        assert _native._load() is not None
+        pytest.importorskip('frit.native.chd')
     else:
         monkeypatch.setattr(_native, '_load', lambda: None)
 

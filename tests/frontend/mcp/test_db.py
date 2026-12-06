@@ -145,6 +145,7 @@ def test_db_update_libretro_match(
     assert patterns == ['Nintendo*.rdb']
 
 
+@pytest.mark.usefixtures('stub_ra_transport')
 def test_db_update_ra_match(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, database_manager: object) -> None:
     '''A one-off MCP refresh overrides the fetch selection and preserves the published console set.'''
     from frit.core.dat.databases.retroachievements import RetroAchievementsDatabasePlugin

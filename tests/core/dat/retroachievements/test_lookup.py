@@ -31,6 +31,7 @@ def test_client() -> None:
     '''Missing credentials MUST explain how to obtain a key, and created clients MUST share a rate limiter.'''
     with pytest.raises(ValueError, match='https://retroachievements.org/settings'):
         make_client(None)
+    pytest.importorskip('niquests')
     first = make_client('synthetic-key')
     second = make_client('synthetic-key')
     assert 'hidden' in repr(first)

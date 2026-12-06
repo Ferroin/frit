@@ -120,6 +120,7 @@ def test_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     ]
 
 
+@pytest.mark.usefixtures('stub_ra_transport')
 def test_fetch_and_populate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''A fetch publishes complete inventories, and a one-off fetch preserves the selection.'''
     calls: list[int] = []

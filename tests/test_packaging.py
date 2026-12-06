@@ -14,12 +14,12 @@ lazy from runpy import run_path
 lazy from sysconfig import get_config_var
 lazy from zipfile import ZipFile
 
+import pytest
+
 lazy from frit.core.version import VERSION
 
 if TYPE_CHECKING:
     from typing import Any, Final
-
-    import pytest
 
 PACKAGES: Final = Path(__file__).parents[1] / 'packages'
 
@@ -108,9 +108,9 @@ def check_standalone() -> dict[str, Any]:
 
 def test_standalone_check_passes() -> None:
     '''The installed native extensions MUST pass the check, which MUST only object to a free-threaded interpreter.'''
-    import frit.native
+    native = pytest.importorskip('frit.native')
 
-    problems = check_standalone()['check'](frit.native.__path__, 'frit.native')
+    problems = check_standalone()['check'](native.__path__, 'frit.native')
     assert problems == ([f'the bundled interpreter is a free-threaded build: {sys.version}'] if get_config_var('Py_GIL_DISABLED')
                         else [])
 

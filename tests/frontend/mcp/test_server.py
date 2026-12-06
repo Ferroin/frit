@@ -14,7 +14,8 @@ lazy from mcp.types import CallToolResult
 lazy import frit.frontend.mcp.server as server_module
 
 lazy from frit.config import Config, ConfigError
-lazy from frit.core.rom.hash import HASH_SELECTORS
+lazy from frit.core.dat import REMOTE_AVAILABLE
+lazy from frit.core.rom.hash import available_hashes
 lazy from frit.frontend.mcp.server import create_server, create_server_controller
 
 if TYPE_CHECKING:
@@ -183,8 +184,8 @@ def test_features_tool(tmp_path: Path, database_manager: object) -> None:
         assert not call.is_error
         assert call.structured_content is not None
         report = call.structured_content['result']
-        assert report['dat']['remote_supported']
-        assert report['hashes'] == list(HASH_SELECTORS)
+        assert report['dat']['remote_supported'] is REMOTE_AVAILABLE
+        assert report['hashes'] == list(available_hashes())
         assert 'fake-credential' not in str(report)
         assert 'remedies' not in report
         return report['dat']['default_source_configured'], report['local_files']

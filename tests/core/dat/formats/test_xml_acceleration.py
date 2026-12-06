@@ -31,6 +31,7 @@ _BODY: Final = '''<machine name="Test" cloneof="base" id="7" type="original">
 
 @pytest.mark.parametrize('root', ('datafile', 'mame'))
 def test_xml_entry_parity(tmp_path: Path, root: str) -> None:
+    pytest.importorskip('frit.native.dat')
     database_type: type[FileDatabase]
     if root == 'mame':
         database_type = mame_listxml.MAMEListXML

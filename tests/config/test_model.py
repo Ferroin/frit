@@ -186,6 +186,9 @@ def test_exclude_formats_dump() -> None:
 ))
 def test_hashes(raw: list[str], expected: tuple[str, ...]) -> None:
     '''Selected hashes MUST be matched ignoring case and kept once each in their canonical order, and MUST dump as a list.'''
+    if 'blake3' in expected:
+        pytest.importorskip('blake3')
+        pytest.importorskip('xxhash')
     config = Config.model_validate({'version': 0, 'hashes': raw})
     assert config.hashes == expected
     data = config.model_dump(mode='json')

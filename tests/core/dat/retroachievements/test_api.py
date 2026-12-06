@@ -89,7 +89,7 @@ def test_client_key(api_key: str) -> None:
     with pytest.raises(ValueError):
         RetroAchievementsClient('')
 
-    assert api_key not in repr(RetroAchievementsClient(api_key))
+    assert api_key not in repr(RetroAchievementsClient(api_key, transport=lambda path, headers: b''))
 
 
 def test_client_without_remote(api_key: str, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -196,6 +196,7 @@ class _Clock:
 @pytest.fixture
 def clock(http_server: HTTPServerStub, monkeypatch: pytest.MonkeyPatch) -> _Clock:
     '''Make default transports send requests to `http_server`, recording their start times on the returned clock.'''
+    pytest.importorskip('niquests')
     fake = _Clock()
     make = api._https_transport
 
@@ -215,6 +216,7 @@ def clock(http_server: HTTPServerStub, monkeypatch: pytest.MonkeyPatch) -> _Cloc
 
 def test_https_transport(api_key: str, http_server: HTTPServerStub) -> None:
     '''The default transport MUST make HTTPS GET requests to the API host, and report failures without the API key.'''
+    pytest.importorskip('niquests')
     assert api._https_transport.__kwdefaults__ == {'base_url': 'https://retroachievements.org'}
     client = RetroAchievementsClient(api_key, transport=api._https_transport(5.0, base_url=http_server.url))
 
@@ -248,6 +250,7 @@ def test_https_transport_closes_sessions(
     api_key: str, http_server: HTTPServerStub, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     '''Each ordinary request MUST close its session, including after an HTTP error.'''
+    pytest.importorskip('niquests')
     closed: list[object] = []
 
     class TrackedSession(api.Session):
@@ -417,6 +420,7 @@ def test_game_hashes_many_shared_limiter(api_key: str) -> None:
 
 def test_https_transport_pipeline(api_key: str, http_server: HTTPServerStub) -> None:
     '''The default transport MUST pipeline requests through its own session, and report failures without the API key.'''
+    pytest.importorskip('niquests')
     client = RetroAchievementsClient(api_key, transport=api._https_transport(5.0, base_url=http_server.url))
     # The third request is started before the rate-limited second request is retried.
     http_server.responses[:] = [
@@ -439,6 +443,7 @@ def test_https_transport_pipeline(api_key: str, http_server: HTTPServerStub) -> 
 
 def test_https_pipeline_connection_retry(api_key: str, http_server: HTTPServerStub) -> None:
     '''An interrupted pipelined request MUST retry at most three times and preserve the response order.'''
+    pytest.importorskip('niquests')
     transport = api._https_transport(5.0, base_url=http_server.url)
     client = RetroAchievementsClient(api_key, transport=transport, connection_retries=3)
     incomplete: tuple[int, dict[str, str | None], bytes] = (200, {'Content-Length': '3'}, b'[]')

@@ -6,6 +6,9 @@ These rules supplement the root `AGENTS.md`, whose requirement language and rule
   SHOULD be avoided when possible. If a dependency on external network services cannot be avoided for a test, it MUST be
   marked with the custom `network` mark for pytest, and MUST be automatically skipped if the required external services
   cannot be accessed for any reason.
+- Tests that require optional dependencies MUST skip automatically with a reason identifying the unavailable dependency.
+  Apply the skip to the affected cases, and guard imports so that a missing dependency cannot fail test collection.
+  Tests of fallback behavior and tests using substitutes for those dependencies MUST still run.
 - Individual tests MUST be completely deterministic unless otherwise indicated in these rules. Tests MAY depend on the
   specific platform they are running on or the status of external network services to determine whether they should be
   skipped or not.

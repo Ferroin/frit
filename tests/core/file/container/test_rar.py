@@ -162,7 +162,7 @@ def test_rar_delegation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
 
 
 def test_rars_precedence_and_member_streams(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    import rars
+    rars = pytest.importorskip('rars')
 
     from frit.core.file import open_file
     from frit.core.file.container.rar import RAR, RarsRAR
@@ -189,7 +189,7 @@ def test_rars_precedence_and_member_streams(tmp_path: Path, monkeypatch: pytest.
 def test_split_rar(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from random import Random
 
-    import rars
+    rars = pytest.importorskip('rars')
 
     from frit.core.file.container.rar import RarsRAR
     from frit.core.file.node import get_node
@@ -223,7 +223,7 @@ def test_split_rar(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 def _rar(tmp_path: Path) -> bytes:
     '''Build a RAR archive with stored members, which rarfile can read without an external tool.'''
-    import rars
+    rars = pytest.importorskip('rars')
 
     builder = rars.RarBuilder(level=0)
     builder.add_directory('empty')
@@ -236,6 +236,7 @@ def _rar(tmp_path: Path) -> bytes:
 @pytest.mark.parametrize('kind', ('dos', 'pe', 'elf64'))
 def test_rars_sfx(kind: str, tmp_path: Path) -> None:
     '''Self-extracting RAR archives MUST be detected and read by rars after any valid executable stub.'''
+    pytest.importorskip('rars')
     from frit.core.file.container.rar import RarsRAR, RarsRARSFX
     from frit.core.file.node import get_node
     from frit.core.registry import CONTAINER_REGISTRY
@@ -258,6 +259,7 @@ def test_rars_sfx(kind: str, tmp_path: Path) -> None:
 
 def test_rars_sfx_signature_only(tmp_path: Path) -> None:
     '''Executables that only contain a RAR signature, such as RAR tools, MUST NOT match.'''
+    pytest.importorskip('rars')
     from frit.core.file.container.rar import RarsRARSFX
 
     path = tmp_path / 'unrar.exe'
@@ -300,7 +302,7 @@ def test_rarfile_sfx_unreadable(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
 @pytest.fixture
 def solid_rar(tmp_path: Path) -> Iterator[Path]:
     '''A solid archive whose first member is larger than the expansion limit set for the test.'''
-    import rars
+    rars = pytest.importorskip('rars')
 
     from frit.core.file.expansion import get_max_expanded_size, set_max_expanded_size
 
@@ -353,7 +355,7 @@ def test_rars_solid_within_limit(solid_rar: Path) -> None:
 
 
 def test_rars_structure_match_os_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    import rars
+    rars = pytest.importorskip('rars')
 
     from frit.core.file.container.rar import RarsRAR
 

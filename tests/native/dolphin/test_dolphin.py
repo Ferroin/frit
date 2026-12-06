@@ -14,17 +14,22 @@ lazy from threading import Thread, stack_size
 
 import pytest
 
-from frit.native.dolphin import (
-    DecodeError,
-    crypto_implementations,
-    deconstruct_wii_sectors,
-    decrypt_nfs_blocks,
-    decrypt_wii_sectors,
-    pack_rvz,
-    reconstruct_wii_sectors,
-    unpack_purge,
-    unpack_rvz,
-)
+try:
+    from frit.native.dolphin import (
+        DecodeError,
+        crypto_implementations,
+        deconstruct_wii_sectors,
+        decrypt_nfs_blocks,
+        decrypt_wii_sectors,
+        pack_rvz,
+        reconstruct_wii_sectors,
+        unpack_purge,
+        unpack_rvz,
+    )
+except ModuleNotFoundError as exc:
+    if exc.name not in ('frit.native', 'frit.native.dolphin'):
+        raise
+    pytest.skip('frit.native.dolphin is unavailable', allow_module_level=True)
 
 if TYPE_CHECKING:
     from typing import Final

@@ -625,6 +625,7 @@ def test_update_several_databases(config: Path, monkeypatch: pytest.MonkeyPatch)
 
 
 @pytest.mark.parametrize('selection', [(), ('--match', '1,11')])
+@pytest.mark.usefixtures('stub_ra_transport')
 def test_update_retroachievements_progress(config: Path, monkeypatch: pytest.MonkeyPatch, selection: tuple[str, ...]) -> None:
     '''RetroAchievements updates MUST show console names and count completed consoles.'''
     from frit.core.dat.retroachievements.api import HTTPReply, RetroAchievementsClient

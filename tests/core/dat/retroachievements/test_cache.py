@@ -33,6 +33,7 @@ def _game(identifier: int) -> dict[str, object]:
 
 def test_paginated_revalidation(http_server: HTTPServerStub, tmp_path: Path) -> None:
     '''Each page has its own validator and an interrupted refresh preserves the preceding inventory.'''
+    pytest.importorskip('niquests')
     remote = RetroAchievementsClient('synthetic', transport=api._https_transport(5, base_url=http_server.url))
     cache = RetroAchievementsCache(tmp_path, lambda: remote)
     first = json.dumps([_game(i) for i in range(1, 1001)]).encode()
@@ -102,6 +103,7 @@ def test_response_lifetimes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     assert calls[-2:] == ['API_GetConsoleIDs.php', 'API_GetConsoleIDs.php']
 
 
+@pytest.mark.usefixtures('stub_ra_transport')
 def test_parse_compacts_fresh_cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''Parsing checks free pages even when the inventory needs no additional HTTP requests.'''
     plugin = RetroAchievementsDatabasePlugin(RetroAchievementsDatabaseConfig(state_dir=tmp_path, consoles=(11,), api_key='synthetic'))

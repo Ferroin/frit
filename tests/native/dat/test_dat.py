@@ -16,6 +16,8 @@ import pytest
 
 lazy from frit.native.dat import DatXMLError, parse_xml
 
+pytest.importorskip('frit.native.dat')
+
 
 def _declarations(prolog: bytes, root: str) -> dict[str, list[tuple[str, bool, str | None]]]:
     assert prolog in (b'', b'\xef\xbb\xbf<?xml version="1.0"?>\n')

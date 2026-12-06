@@ -248,7 +248,7 @@ def test_missing_data_file(tmp_path: Path) -> None:
 def test_interleaved_track_holds_stream_lock(native: bool, monkeypatch: pytest.MonkeyPatch) -> None:
     '''Interleaved tracks MUST position and read their file only while holding its stream_lock().'''
     if native:
-        assert _native._load() is not None
+        pytest.importorskip('frit.native.chd')
     else:
         monkeypatch.setattr(_native, '_load', lambda: None)
 

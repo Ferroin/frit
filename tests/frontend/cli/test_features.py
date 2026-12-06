@@ -13,7 +13,7 @@ lazy from click.testing import CliRunner
 lazy from frit.config import features as config_features, plugins
 lazy from frit.core import features as native
 lazy from frit.core.plugin import PluginManager
-lazy from frit.core.rom.hash import HASH_SELECTORS
+lazy from frit.core.rom.hash import OPTIONAL_HASHES, available_hashes
 lazy from frit.frontend.cli.core import CLI
 
 if TYPE_CHECKING:
@@ -51,8 +51,10 @@ def test_features_remedies(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
     assert _CREDENTIAL not in result.stdout
     report = json.loads(result.stdout)
     remedies = report['remedies']
-    assert report['hashes'] == list(HASH_SELECTORS)
-    assert not any(key.startswith('hashes.') for key in remedies)
+    assert report['hashes'] == list(available_hashes())
+    assert {key for key in remedies if key.startswith('hashes.')} == {
+        f'hashes.{name}' for name in OPTIONAL_HASHES if name not in report['hashes']
+    }
     assert 'frit-core[7z]' in remedies['native.7z']
     assert 'frit-core[lha]' in remedies['native.lha']
     assert set(report['dat']) == {'default_source_configured', 'default_source_available', 'remote_supported'}
@@ -83,5 +85,5 @@ def test_features_without_remote(monkeypatch: pytest.MonkeyPatch) -> None:
     assert result.exit_code == 0, result.exception
     report = json.loads(result.stdout)
     assert report['dat']['remote_supported'] is False
-    assert report['hashes'] == list(HASH_SELECTORS)
+    assert report['hashes'] == list(available_hashes())
     assert 'frit-frontend-cli[remote]' in report['remedies']['dat.remote_supported']

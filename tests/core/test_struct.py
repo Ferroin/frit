@@ -51,8 +51,8 @@ if TYPE_CHECKING:
 def binary_backend(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
     if request.param == 'python':
         monkeypatch.setattr(binary_struct, '_use_native_struct', False)
-    else:
-        assert binary_struct._use_native_struct
+    elif not binary_struct._use_native_struct:
+        pytest.skip('frit.native.struct is unavailable')
 
 
 @dataclass(kw_only=True, frozen=True, slots=True)
@@ -1532,6 +1532,7 @@ def test_compound_preserves_padding_and_int_subclasses() -> None:
 
 def test_all_transforms_dispatch_to_native(monkeypatch: pytest.MonkeyPatch) -> None:
     '''Empty, identity, and general transforms use the native entry point when installed.'''
+    pytest.importorskip('frit.native.struct')
     monkeypatch.setattr(binary_struct, '_use_native_struct', True)
     native = binary_struct._native_struct
     original = native.byte_order_transform

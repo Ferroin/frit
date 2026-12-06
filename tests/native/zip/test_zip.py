@@ -22,7 +22,12 @@ lazy from threading import Barrier, Thread
 
 import pytest
 
-from frit.native.zip import ZLIB_VERSION, ZSTD_VERSION, CompressionError, DeflateCompressor, ZstdCompressor
+try:
+    from frit.native.zip import ZLIB_VERSION, ZSTD_VERSION, CompressionError, DeflateCompressor, ZstdCompressor
+except ModuleNotFoundError as exc:
+    if exc.name not in ('frit.native', 'frit.native.zip'):
+        raise
+    pytest.skip('frit.native.zip is unavailable', allow_module_level=True)
 
 if TYPE_CHECKING:
     from collections.abc import Callable

@@ -79,7 +79,7 @@ def _serve(monkeypatch: pytest.MonkeyPatch, files: dict[str, bytes], *, listing_
     responses |= {f'https://raw.invalid/{name}': _Response(name, data) for name, data in files.items()}
     monkeypatch.setattr(_Session, 'responses', responses)
     monkeypatch.setattr(_Session, 'requests', [])
-    monkeypatch.setattr(dbgithub, 'Session', _Session)
+    monkeypatch.setitem(vars(dbgithub), 'Session', _Session)
     monkeypatch.setattr(dbgithub, 'REMOTE_AVAILABLE', True)
 
 

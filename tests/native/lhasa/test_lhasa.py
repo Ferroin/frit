@@ -24,6 +24,9 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
+pytest.importorskip('frit.native.lhasa')
+
+
 @pytest.mark.parametrize('method', (b'-lh0-', b'-lz4-', b'-pm0-'))
 def test_read_archive(tmp_path: Path, method: bytes) -> None:
     path = tmp_path / 'archive.bin'

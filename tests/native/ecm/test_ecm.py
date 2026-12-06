@@ -16,6 +16,8 @@ import pytest
 
 lazy from frit.native.ecm import decode_batch
 
+pytest.importorskip('frit.native.ecm')
+
 
 def test_decode_reference_image() -> None:
     data = bytes(range(256))

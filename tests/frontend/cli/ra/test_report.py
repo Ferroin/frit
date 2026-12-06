@@ -141,6 +141,7 @@ def test_missing_key(tmp_path: Path, get_test_data: Callable[[str], Path]) -> No
     assert not output.exists()
 
 
+@pytest.mark.usefixtures('stub_ra_transport')
 def test_remote(tmp_path: Path, get_test_data: Callable[[str], Path], monkeypatch: pytest.MonkeyPatch) -> None:
     '''A live report MUST reuse game lists and hash details across ROMs for the same console.'''
     roms = tmp_path / 'roms'

@@ -128,6 +128,7 @@ def test_fetch_database_unsafe_member(member: str, tmp_path: Path) -> None:
 
 def test_fetch_database_http_redirects_and_errors(http_server: HTTPServerStub, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     '''_download_archive MUST follow redirects and report HTTP/network errors.'''
+    pytest.importorskip('niquests')
     archive = _make_zip({'Test.rdb': b'data'})
     url = f'{http_server.url}/db.zip'
     http_server.responses[:] = [(302, {'Location': '/rdb.zip?v=1'}, b''), (200, {}, archive)]

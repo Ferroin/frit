@@ -33,6 +33,18 @@ if TYPE_CHECKING:
 TESTDATA: Final = Path(__file__).parent / 'data'
 
 
+@pytest.fixture
+def stub_ra_transport(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Allow clients whose requests are stubbed to initialize without the remote extra.'''
+    from frit.core.dat.retroachievements import api
+
+    def unexpected_request(path: str, headers: object) -> bytes:
+        pytest.fail('The test must stub RetroAchievements requests')
+
+    monkeypatch.setattr(api, 'REMOTE_AVAILABLE', True)
+    monkeypatch.setattr(api, '_https_transport', lambda timeout: unexpected_request)
+
+
 @pytest.fixture(scope='session')
 def get_test_data(tmp_path_factory: pytest.TempPathFactory) -> Callable[[str], Path]:
     '''Prepare the requested test data entry and return its path.'''

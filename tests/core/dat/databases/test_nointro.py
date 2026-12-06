@@ -99,8 +99,12 @@ def test_official_download_and_terms(tmp_path: Path, monkeypatch: pytest.MonkeyP
         prompts.append(url)
         return True
 
+    class RequestError(Exception):
+        pass
+
     monkeypatch.setattr(_datomatic, 'REMOTE_AVAILABLE', True)
-    monkeypatch.setattr(_datomatic, 'Session', Session)
+    monkeypatch.setitem(vars(_datomatic), 'Session', Session)
+    monkeypatch.setitem(vars(_datomatic), 'RequestException', RequestError)
     plugin = NoIntroDatabasePlugin(NoIntroDatabaseConfig(state_dir=tmp_path))
     with pytest.raises(DatabaseConfigError, match='require acceptance'):
         plugin.fetch()

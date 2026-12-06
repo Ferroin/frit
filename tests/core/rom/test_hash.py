@@ -350,7 +350,7 @@ def test_hashes_populate() -> None:
     _FailingHash.failures = 0
     hashes = _hashes(b'abc')
     crc = f'{zlib.crc32(b"abc"):08x}'
-    assert len(hashes) == len(HASH_SELECTORS)
+    assert len(hashes) == len(available_hashes())
     assert 'md5' in hashes
     assert hashes['md5'] == hashlib.md5(b'abc', usedforsecurity=False).hexdigest()
     assert hashes.info['libretro_crc'] == f'{str(hashes["crc32"]).upper()}|crc'
@@ -391,7 +391,6 @@ def test_hash_selectors_cover_hashlib() -> None:
     '''Every algorithm in hashlib.algorithms_guaranteed and the optional hashes MUST be selectable, before the identifiers.'''
     assert set(STANDARD) == {'crc32', *hashlib.algorithms_guaranteed, *OPTIONAL}
     assert OPTIONAL_HASHES == {'blake3': 'blake3', 'xxh3_64': 'xxhash', 'xxh3_128': 'xxhash'}
-    assert available_hashes() == tuple(HASH_SELECTORS)
     assert tuple(HASH_SELECTORS) == (*STANDARD, 'ra_hash', 'lr_crc')
     assert DEFAULT_HASHES == ('crc32', 'md5', 'sha1', 'sha256', 'ra_hash', 'lr_crc')
 
@@ -401,26 +400,31 @@ def test_all_standard_digests() -> None:
     _FailingHash.failures = 0
     data = b'abc' * 0x1000
     hashes = _hashes(data)
-    expected = {name: _standard_digest(name, data) for name in STANDARD}
+    names = tuple(name for name in STANDARD if name not in OPTIONAL)
+    expected = {name: _standard_digest(name, data) for name in names}
 
-    with select_hashes(HASH_SELECTORS):
+    with select_hashes(names):
         info = hashes.info
 
-    assert {name: info[name] for name in STANDARD} == expected
-    assert {name: hashes[name] for name in STANDARD} == expected
+    assert {name: info[name] for name in names} == expected
+    assert {name: hashes[name] for name in names} == expected
 
 
-def test_optional_digests() -> None:
+@pytest.mark.parametrize(('name', 'length'), (('blake3', 0x40), ('xxh3_64', 0x10), ('xxh3_128', 0x20)))
+def test_optional_digests(name: str, length: int) -> None:
     '''The optional digests MUST match one-shot hashing with their packages, and continue after being read.'''
-    digests = {'blake3': BLAKE3Hash(), 'xxh3_64': XXH3Hash(64), 'xxh3_128': XXH3Hash(128)}
+    pytest.importorskip(OPTIONAL_HASHES[name])
+    expected = _standard_digest(name, b'abc')
+    digest = BLAKE3Hash() if name == 'blake3' else XXH3Hash(64 if name == 'xxh3_64' else 128)
+    digest.update(b'a')
+    assert digest.value
+    digest.update(b'bc')
 
-    for digest in digests.values():
-        digest.update(b'a')
-        assert digest.value
-        digest.update(b'bc')
-
-    assert {name: digest.value for name, digest in digests.items()} == {name: _standard_digest(name, b'abc') for name in digests}
-    assert {name: len(digest.value) for name, digest in digests.items()} == {'blake3': 0x40, 'xxh3_64': 0x10, 'xxh3_128': 0x20}
+    assert digest.value == expected
+    assert len(digest.value) == length
+    assert name in available_hashes()
+    with select_hashes((name,)):
+        assert _hashes(b'abc').info[name] == expected
 
 
 @pytest.mark.usefixtures('missing_optional_hashes')
@@ -673,8 +677,8 @@ ALL: Final = DEFAULT_HASHES
     ('-md5,DEFAULT', ('md5',), ALL),
     ('crc32,default,-sha1', (), ('crc32', 'md5', 'sha256', 'ra_hash', 'lr_crc')),
     ('-crc32', (), ()),
-    ('all', ('md5',), tuple(HASH_SELECTORS)),
-    ('ALL,-ra_hash,-lr_crc', (), STANDARD),
+    ('all', ('md5',), available_hashes()),
+    ('ALL,-ra_hash,-lr_crc', (), tuple(name for name in STANDARD if name in available_hashes())),
     ('sha3_256,+BLAKE2B', ALL, ('sha3_256', 'blake2b')),
     ('+shake_256,-md5', ALL, ('crc32', 'sha1', 'sha256', 'shake_256', 'ra_hash', 'lr_crc')),
     ('all,default', (), ALL),
@@ -701,7 +705,7 @@ def test_parse_hash_selection_unknown(value: str) -> None:
     ((' sha1 ', 'CRC32'), ALL, ('crc32', 'sha1')),
     (('-md5', '+lr_crc'), ('md5', 'sha1'), ('sha1', 'lr_crc')),
     (('default', '-ra_hash'), (), ('crc32', 'md5', 'sha1', 'sha256', 'lr_crc')),
-    (('all', '-crc32'), (), (*STANDARD[1:], 'ra_hash', 'lr_crc')),
+    (('all', '-crc32'), (), tuple(name for name in available_hashes() if name != 'crc32')),
     (('sha512', 'shake_128'), ALL, ('sha512', 'shake_128')),
 ))
 def test_apply_hash_selection(items: tuple[str, ...], current: tuple[str, ...], expected: tuple[str, ...]) -> None:

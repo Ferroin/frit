@@ -15,8 +15,6 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from niquests import ConnectionError as NiquestsConnectionError, RequestException
-
 from frit.core.dat.databases import FRIT_PLUGINS, _github as dbgithub
 from frit.core.dat.databases.bizhawk import DEFAULT_SOURCE_URL, DOWNLOAD_LABEL, BizHawkDatabasePlugin, bizhawk_gamedb_paths
 from frit.core.dat.plugin import DatabaseConfigError, DatabaseError, DatabasePluginConfig, FetchOptions, ProgressUnit
@@ -79,7 +77,7 @@ def _serve(monkeypatch: pytest.MonkeyPatch, files: dict[str, bytes], *, listing_
     responses |= {f'https://raw.invalid/{name}': [_Response(name, data)] for name, data in files.items()}
     monkeypatch.setattr(_Session, 'responses', responses)
     monkeypatch.setattr(_Session, 'requests', [])
-    monkeypatch.setattr(dbgithub, 'Session', _Session)
+    monkeypatch.setitem(vars(dbgithub), 'Session', _Session)
     monkeypatch.setattr(dbgithub, 'REMOTE_AVAILABLE', True)
 
 
@@ -208,13 +206,14 @@ def test_fetch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_fetch_source_url_and_retries(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''The source URL MUST replace the default listing, and failed connections MUST be retried as configured.'''
+    niquests = pytest.importorskip('niquests')
     url = 'https://mirror.invalid/listing'
     _serve(monkeypatch, {'gamedb.txt': _SYSTEM}, listing_url=url)
-    _Session.responses[url].insert(0, NiquestsConnectionError('reset'))
+    _Session.responses[url].insert(0, niquests.ConnectionError('reset'))
     _plugin(tmp_path, source_url=url).fetch(options=FetchOptions(connection_retries=1))
     assert (tmp_path / 'state' / 'bizhawk' / 'dats' / 'gamedb.txt').read_bytes() == _SYSTEM
 
-    _Session.responses[url].insert(0, NiquestsConnectionError('reset'))
+    _Session.responses[url].insert(0, niquests.ConnectionError('reset'))
     with pytest.raises(DatabaseError, match='Failed to download'):
         _plugin(tmp_path, source_url=url).fetch()
 
@@ -239,19 +238,27 @@ def test_fetch_invalid_listing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, 
 
 
 def test_fetch_errors(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    '''HTTP errors, request errors, bad URLs, and a missing remote extra MUST raise DatabaseError.'''
+    '''HTTP errors and bad URLs MUST raise DatabaseError.'''
     _serve(monkeypatch, {'gamedb.txt': _SYSTEM})
     _Session.responses[DEFAULT_SOURCE_URL] = [_Response(DEFAULT_SOURCE_URL, None, 404)]
     with pytest.raises(DatabaseError, match='HTTP 404'):
         _plugin(tmp_path).fetch()
 
-    _Session.responses[DEFAULT_SOURCE_URL] = [RequestException('bad')]
-    with pytest.raises(DatabaseError, match='bad'):
-        _plugin(tmp_path).fetch()
-
     with pytest.raises(DatabaseConfigError):
         _plugin(tmp_path, source_url='ftp://example.invalid/').fetch()
 
+
+def test_fetch_request_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Request errors MUST be reported as database errors.'''
+    niquests = pytest.importorskip('niquests')
+    _serve(monkeypatch, {'gamedb.txt': _SYSTEM})
+    _Session.responses[DEFAULT_SOURCE_URL] = [niquests.RequestException('bad')]
+    with pytest.raises(DatabaseError, match='bad'):
+        _plugin(tmp_path).fetch()
+
+
+def test_fetch_without_remote(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Fetching without the remote extra MUST explain how to enable it.'''
     monkeypatch.setattr(dbgithub, 'REMOTE_AVAILABLE', False)
     with pytest.raises(DatabaseError, match='remote'):
         _plugin(tmp_path).fetch()

@@ -102,6 +102,7 @@ def test_missing_key(
     assert 'https://retroachievements.org/settings?tab=applications' in result.output + caplog.text
 
 
+@pytest.mark.usefixtures('stub_ra_transport')
 def test_update_consoles(ra_config: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''Updating and one-off console selection use the paginated cache API.'''
     _write_config(ra_config, api_key=_CONFIGURED_KEY, consoles=[11])
@@ -177,6 +178,7 @@ def test_lookup_key_override(
     assert recorded[0]['consoles'] is None
 
 
+@pytest.mark.usefixtures('stub_ra_transport')
 def test_offline_failure(ra_config: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
     '''Offline MUST report API and write failures as command errors.'''
     def fail(*args: object, **kwargs: object) -> None:

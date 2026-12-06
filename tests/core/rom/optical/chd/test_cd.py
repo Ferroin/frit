@@ -58,7 +58,7 @@ def test_fixture_tracks(
     chd_fixture: Callable[[str], BinaryIO], name: str, native_struct: bool, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     if native_struct:
-        assert binary_struct._use_native_struct
+        pytest.importorskip('frit.native.struct')
     else:
         # Audio samples are then swapped with array.byteswap().
         monkeypatch.setattr(binary_struct, '_use_native_struct', False)

@@ -17,8 +17,9 @@ lazy from frit.config import Config
 lazy from frit.config.features import feature_report
 lazy from frit.config.plugins import load_plugin_modules
 lazy from frit.core import features as native
+lazy from frit.core.dat import REMOTE_AVAILABLE
 lazy from frit.core.plugin import PLUGIN_API_VERSION, PluginManager
-lazy from frit.core.rom.hash import HASH_SELECTORS
+lazy from frit.core.rom.hash import HASH_SELECTORS, available_hashes
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -92,7 +93,7 @@ def test_native_acceleration_unavailable(monkeypatch: pytest.MonkeyPatch) -> Non
 
 def test_hashes() -> None:
     '''List every selectable hash name, independently of the configured hashes.'''
-    expected = tuple(HASH_SELECTORS)
+    expected = available_hashes()
     assert feature_report(Config(version=0))['hashes'] == expected
     assert feature_report(Config(version=0, hashes=('md5',)))['hashes'] == expected
     assert 'sha3_512' in expected
@@ -130,7 +131,7 @@ def test_dat_status(tmp_path: Path, source: str) -> None:
     assert _dat_report(options) == {
         'default_source_configured': source != 'unset',
         'default_source_available': source in ('file', 'directory'),
-        'remote_supported': True,
+        'remote_supported': REMOTE_AVAILABLE,
     }
 
 

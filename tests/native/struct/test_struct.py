@@ -16,6 +16,8 @@ import pytest
 
 lazy from frit.native.struct import byte_order_transform, pack_compound, unpack_beats_integer, unpack_compound
 
+pytest.importorskip('frit.native.struct')
+
 
 def test_transforms() -> None:
     rng = Random(137)

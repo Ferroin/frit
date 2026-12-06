@@ -17,7 +17,13 @@ import pytest
 if TYPE_CHECKING:
     from typing import Final, Self
 
-_ENGINE: Final = import_module('frit.native.7z')
+try:
+    _ENGINE: Final = import_module('frit.native.7z')
+except ModuleNotFoundError as exc:
+    if exc.name not in ('frit.native', 'frit.native.7z'):
+        raise
+    pytest.skip('frit.native.7z is unavailable', allow_module_level=True)
+
 _CONTENT: Final = b'stored example data' * 128
 
 

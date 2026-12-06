@@ -28,6 +28,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from typing import Final, Self
 
+pytest.importorskip('frit.native.chd')
+
 pytestmark = pytest.mark.romtest
 
 DVD_SHA1: Final = '0bf2ac64efe992e8a45836941c11a0aecd8eb89f'  # pragma: allowlist secret
