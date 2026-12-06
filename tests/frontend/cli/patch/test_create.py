@@ -95,7 +95,7 @@ def test_create_bps_prune_candidates_flag(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize('fmt, flag, message', (
-    ('ips', 'unknown', "Unknown flag 'unknown' for ips patches (supported: ips32)"),
+    ('ips', 'unknown', "Unknown flag 'unknown' for ips patches (supported: ips32, truncate)"),
     ('ups', 'ips32', "Unknown flag 'ips32' for ups patches (supported: none)"),
     ('ips', 'ips32=maybe', "Invalid boolean value 'maybe' for flag 'ips32'"),
 ))
@@ -190,3 +190,19 @@ def test_generate_progress_furthest(monkeypatch: pytest.MonkeyPatch) -> None:
             report_generated(position)
 
     assert updates == [4, 10, 10]
+
+
+@pytest.mark.parametrize('flags, works', (((), False), (('--flag', 'truncate=false'), False), (('--flag', 'truncate'), True)))
+def test_create_ips_truncation_flag(flags: tuple[str, ...], works: bool, tmp_path: Path) -> None:
+    source = tmp_path / 'source.bin'
+    source.write_bytes(b'abcd')
+    target = tmp_path / 'target.bin'
+    target.write_bytes(b'ab')
+    output = tmp_path / 'output.ips'
+    result = CliRunner().invoke(create_module.create, (*flags, 'ips', str(source), str(target), str(output)))
+    if works:
+        assert result.exit_code == 0, result.output
+        assert output.read_bytes() == b'PATCHEOF\x00\x00\x02'
+    else:
+        assert result.exit_code != 0
+        assert not output.exists()

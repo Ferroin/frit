@@ -540,23 +540,71 @@ def test_apply_rejects_oversized_source(in_place: bool, tmp_path: Path) -> None:
     assert source.tell() == target.tell() == 2
 
 
-def test_match_ips32_and_apply_classic_truncation_footer(tmp_path: Path) -> None:
+@pytest.mark.parametrize('magic, marker', ((b'PATCH', b'EOF'), (b'IPS32', b'EEOF')))
+@pytest.mark.parametrize('size, expected', ((0, b''), (2, b'aX')))
+def test_apply_truncation_footer(magic: bytes, marker: bytes, size: int, expected: bytes, tmp_path: Path) -> None:
+    path = tmp_path / 'resize.ips'
+    width = len(marker)
+    record = (1).to_bytes(width, 'big') + b'\x00\x03XYZ'
+    path.write_bytes(magic + record + marker + size.to_bytes(width, 'big'))
+    assert IPSPatch.file_match(path) is FormatMatch.FULL_MATCH
+
+    with IPSPatch(path, BytesIO(b'abcd')) as patch:
+        assert patch.size == size
+        assert patch.read() == expected
+        target = BytesIO(b'stale data')
+        patch.apply(BytesIO(b'abcd'), cast('RWBinaryFile', target))
+        assert target.getvalue() == expected
+        original = BytesIO(b'abcd')
+        patch.apply(cast('RWBinaryFile', original))
+        assert original.getvalue() == expected
+
+
+def test_match_ips32_without_truncation_footer(tmp_path: Path) -> None:
     path = tmp_path / 'resize.ips'
     path.write_bytes(b'IPS32EEOF')
     assert IPSPatch.file_match(path) is FormatMatch.FULL_MATCH
 
-    path.write_bytes(b'PATCHEOF\x00\x00\x02')
-    assert IPSPatch.file_match(path) is FormatMatch.FULL_MATCH
-    with IPSPatch(path, BytesIO(b'1234')) as patch:
-        assert patch.size == 2
-        assert patch.read() == b'12'
-        target = BytesIO()
-        patch.apply(BytesIO(b'1234'), cast('RWBinaryFile', target))
-        assert target.getvalue() == b'12'
-        original = BytesIO(b'1234')
-        patch.apply(cast('RWBinaryFile', original))
-        assert original.getvalue() == b'12'
-
     unrelated = tmp_path / 'raw.bin'
     unrelated.write_bytes(b'123456789')
     assert IPSPatch.file_match(unrelated) is FormatMatch.NO_MATCH
+
+
+@pytest.mark.parametrize('width', (3, 5))
+def test_reject_invalid_ips32_truncation_footer(width: int, tmp_path: Path) -> None:
+    path = tmp_path / 'bad.bin'
+    path.write_bytes(b'IPS32EEOF' + (2).to_bytes(width, 'big'))
+    assert IPSPatch.file_match(path) is FormatMatch.NO_MATCH
+    with pytest.raises(InvalidPatch):
+        IPSPatch(path)
+
+
+def test_ips32_truncation_footer_respects_output_limit(tmp_path: Path) -> None:
+    path = tmp_path / 'large.ips'
+    path.write_bytes(b'IPS32EEOF\x01\x00\x00\x02')
+    with pytest.raises(InvalidPatch, match='IPS output'):
+        IPSPatch(path, limits=PatchLimits(max_output_size=0x0100_0001))
+
+
+@pytest.mark.parametrize('ips32, magic, marker', ((False, b'PATCH', b'EOF'), (True, b'IPS32', b'EEOF')))
+@pytest.mark.parametrize('target', (b'', b'ab', b'aX'))
+def test_generate_truncation_footer(ips32: bool, magic: bytes, marker: bytes, target: bytes, tmp_path: Path) -> None:
+    source = b'abcd'
+    with pytest.raises(InvalidTarget):
+        IPSPatch.generate(BytesIO(source), BytesIO(target), {'ips32': ips32})
+
+    data = IPSPatch.generate(BytesIO(source), BytesIO(target), {'ips32': ips32, 'truncate': True})
+    width = len(marker)
+    record = (1).to_bytes(width, 'big') + b'\x00\x01X' if target == b'aX' else b''
+    assert data == magic + record + marker + len(target).to_bytes(width, 'big')
+
+    path = tmp_path / 'generated.ips'
+    path.write_bytes(data)
+    with IPSPatch(path, BytesIO(source)) as patch:
+        assert patch.read() == target
+
+
+@pytest.mark.parametrize('target', (b'abXY', b'abXYef'))
+def test_truncate_flag_preserves_nonshrinking_patches(target: bytes) -> None:
+    expected = IPSPatch.generate(BytesIO(b'abcd'), BytesIO(target))
+    assert IPSPatch.generate(BytesIO(b'abcd'), BytesIO(target), {'truncate': True}) == expected

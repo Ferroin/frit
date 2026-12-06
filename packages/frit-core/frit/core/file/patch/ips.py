@@ -118,7 +118,7 @@ _EOF_OFFSETS: Final = frozendict({
 })
 
 
-def _select_variant(ssz: int, tsz: int, ips32: bool) -> bool:
+def _select_variant(ssz: int, tsz: int, ips32: bool, *, truncate: bool = False) -> bool:
     '''Validate generation sizes and return whether IPS32 is required.
 
        Every record offset is below the target size, so the target size
@@ -126,7 +126,7 @@ def _select_variant(ssz: int, tsz: int, ips32: bool) -> bool:
     if ssz > (1 << 32) - 1:
         raise InvalidSource('Source is too large for IPS32')
 
-    if tsz < ssz or tsz > ssz + _MAX_RECORD:
+    if (tsz < ssz and not truncate) or tsz > ssz + _MAX_RECORD:
         raise InvalidTarget('Target size cannot be represented by IPS records')
 
     if tsz > 1 << 32:
@@ -175,7 +175,7 @@ def _ips_runs(
        back, so every offset it reports remains accurate.'''
     pending: range | None = None
 
-    for run in diff_runs(source, source_size, target, target_size, source_size, progress=progress):
+    for run in diff_runs(source, source_size, target, target_size, min(source_size, target_size), progress=progress):
         # Only a range reaching the end of the source can merge with the part past it.
         if run.stop == source_size:
             pending = run
@@ -250,6 +250,7 @@ class IPSPatch(
     }),
     generate_flags=frozendict({
         'ips32': GenerateFlag(type=bool, default=False, doc='Write IPS32 even when classic IPS can address the files.'),
+        'truncate': GenerateFlag(type=bool, default=False, doc='Allow smaller targets by writing a truncation footer.'),
     }),
 ):
     '''Class representing an IPS or IPS32 patch.
@@ -266,10 +267,13 @@ class IPSPatch(
        - A 16-bit big endian integer indicating the run length.
        - A single byte representing the value of the run.
 
+       Records end with 'EOF', optionally followed by a 24-bit big endian output size.
+
        The IPS32 format is structured in the same way, except:
 
        - It uses the exact string 'IPS32' instead of 'PATCH' as its file marker.
-       - It uses 32-bit big endian integers to indicate offsets instead of 24-bit big endian integers.
+       - It uses the exact string 'EEOF' instead of 'EOF' to end the records.
+       - It uses 32-bit big endian integers for offsets and the optional output size.
 
        This class supports both formats and auto-detects which to use
        based on the five character magic number at the start of the
@@ -339,7 +343,7 @@ class IPSPatch(
         tail = data[offset + len(eof_marker):]
         self._truncated_size = None
         if tail:
-            if self._variant is not IPSType.CLASSIC or len(tail) != 3:
+            if len(tail) != self._off_sz:
                 raise InvalidPatch('Invalid IPS footer')
             self._truncated_size = int.from_bytes(tail, 'big')
             check_limit(self._truncated_size, self._limits.max_output_size, 'IPS output')
@@ -404,13 +408,12 @@ class IPSPatch(
             magic = stream.read(5)
             size = stream.seek(0, os.SEEK_END)
             valid = False
-            if magic == b'PATCH' and size >= 8:
-                stream.seek(max(5, size - 6), os.SEEK_SET)
-                tail = stream.read(6)
-                valid = tail.endswith(b'EOF') or (len(tail) == 6 and tail.startswith(b'EOF'))
-            elif magic == b'IPS32' and size >= 9:
-                stream.seek(size - 4, os.SEEK_SET)
-                valid = stream.read(4) == b'EEOF'
+            marker = {b'PATCH': b'EOF', b'IPS32': b'EEOF'}.get(magic)
+            if marker is not None and size >= 5 + len(marker):
+                footer_size = 2 * len(marker)
+                stream.seek(max(5, size - footer_size), os.SEEK_SET)
+                tail = stream.read(footer_size)
+                valid = tail.endswith(marker) or (len(tail) == footer_size and tail.startswith(marker))
 
         return combine_match(valid, ext_match)
 
@@ -465,8 +468,8 @@ class IPSPatch(
            to True.
 
            RLE records are handled specially to optimize for patch size.
-           Shrinking targets raise InvalidTarget because generation does not emit
-           the optional classic IPS truncation footer.
+           Set 'truncate' to True to allow smaller targets and emit a truncation
+           footer when the target is smaller than the source.
 
            Records whose offset would encode as the EOF marker are started
            one byte earlier so that readers do not end the patch there.'''
@@ -477,7 +480,7 @@ class IPSPatch(
         tsz: Final = file_size(target)
         scur: Final = source.tell()
         tcur: Final = target.tell()
-        ips32 = _select_variant(ssz, tsz, bool(flags.get('ips32', False)))
+        ips32 = _select_variant(ssz, tsz, bool(flags.get('ips32', False)), truncate=bool(flags.get('truncate', False)))
 
         regions: list[IPSRecord | IPSRLERecord] = []
         changed_data = bytearray()
@@ -555,7 +558,10 @@ class IPSPatch(
                 case _:
                     raise RuntimeError
 
-        ret += bytearray(b'EEOF') if ips32 else bytearray(b'EOF')
+        marker = b'EEOF' if ips32 else b'EOF'
+        ret += marker
+        if tsz < ssz:
+            ret += tsz.to_bytes(len(marker), 'big')
 
         source.seek(scur, os.SEEK_SET)
         target.seek(tcur, os.SEEK_SET)

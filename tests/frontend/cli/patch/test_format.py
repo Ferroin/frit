@@ -28,7 +28,10 @@ if TYPE_CHECKING:
     ('bps', {'prune-candidates': {
         'type': 'bool', 'default': False, 'description': 'Skip match candidates that cannot improve the selected match.',
     }}),
-    ('ips', {'ips32': {'type': 'bool', 'default': False, 'description': 'Write IPS32 even when classic IPS can address the files.'}}),
+    ('ips', {
+        'ips32': {'type': 'bool', 'default': False, 'description': 'Write IPS32 even when classic IPS can address the files.'},
+        'truncate': {'type': 'bool', 'default': False, 'description': 'Allow smaller targets by writing a truncation footer.'},
+    }),
     ('xdelta3', {'xdelta3': {'type': 'bool', 'default': False, 'description': 'Write per-window Adler-32 checksums, as xdelta3 does.'}}),
     ('ups', {}),
 ))

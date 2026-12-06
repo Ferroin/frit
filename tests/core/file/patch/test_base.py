@@ -513,9 +513,9 @@ def test_extension_match(name: str, expected: FormatMatch, tmp_path: Path) -> No
 
 def test_check_flags() -> None:
     '''Generation flags MUST be validated against the format's declarations, with defaults filled in.'''
-    assert IPSPatch.check_flags({}) == {'ips32': False}
+    assert IPSPatch.check_flags({}) == {'ips32': False, 'truncate': False}
     checked = IPSPatch.check_flags({'ips32': True})
-    assert checked == {'ips32': True}
+    assert checked == {'ips32': True, 'truncate': False}
     assert isinstance(checked, frozendict)
     assert UPSPatch.check_flags({}) == {}
     with pytest.raises(ValueError, match="Unknown flag 'xdelta3' for ips patches"):
