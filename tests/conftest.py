@@ -5,7 +5,9 @@
 
 from pathlib import Path
 from typing import TYPE_CHECKING
+lazy import atexit
 lazy import errno
+lazy import gc
 lazy import logging
 lazy import os
 lazy import sys
@@ -175,6 +177,26 @@ def database_manager(monkeypatch: pytest.MonkeyPatch) -> Iterator[plugin_module.
         yield manager
     finally:
         manager.shutdown()
+
+
+def pytest_collection_finish(session: pytest.Session) -> None:
+    '''Move the objects that exist once collection is done to the permanent generation of the garbage collector.
+
+    The collected test items and the modules they come from live until the end of the session, so excluding them keeps
+    every later full collection from traversing them again. Objects created by the tests are collected as usual.
+    '''
+    gc.collect()
+    gc.freeze()
+
+
+def pytest_unconfigure(config: pytest.Config) -> None:
+    '''Freeze every remaining object at exit, so that the final garbage collection of the interpreter skips them.
+
+    Only the memory of a process that is about to exit is left uncollected, and finalizers that frit relies on are run
+    by the exit handlers and by reference counting rather than by that collection. This shortens interpreter shutdown,
+    which the pytest-xdist controller waits for in each worker, by several seconds.
+    '''
+    atexit.register(gc.freeze)
 
 
 @pytest.hookimpl(hookwrapper=True, tryfirst=True)
