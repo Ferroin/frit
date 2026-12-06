@@ -29,7 +29,7 @@ All packages ship `py.typed` markers (and `.pyi` stubs for compiled extensions) 
 | [`frit-config`](../packages/frit-config/) | `frit.config` | Configuration file discovery, validation, and plugin loading for frontends; depends on `frit-core`. |
 | [`frit-frontend-cli`](../packages/frit-frontend-cli/) | `frit.frontend.cli` | Command-line interface providing the `frit` command; depends on `frit-core`, `frit-config`, and `frit-frontend-common`. |
 | [`frit-frontend-mcp`](../packages/frit-frontend-mcp/) | `frit.frontend.mcp` | Model Context Protocol server providing the `frit-mcp` command; depends on `frit-core`, `frit-config`, and `frit-frontend-common`. |
-| [`frit-frontend-common`](../packages/frit-frontend-common/) | `frit.frontend._common` | Internal helpers shared by the frontends. Has no stable public interface; do not depend on it directly. |
+| [`frit-frontend-common`](../packages/frit-frontend-common/) | `frit.frontend._common` | Internal helpers shared by the frontends. Has no stable public interface; do not depend on it directly; depends on `frit-core` and `frit-config`. |
 | [`frit-native-7z`](../packages/frit-native-7z/) | `frit.native.seven_zip` | Optional Cython bindings to the official 7-Zip archive engine for reading and writing 7-Zip archives and reading ARJ, CAB, and XAR archives. |
 | [`frit-native-chd`](../packages/frit-native-chd/) | `frit.native.chd` | Optional Rust V3–V5 CHD reader and V5 CHD writer. |
 | [`frit-native-dat`](../packages/frit-native-dat/) | `frit.native.dat` | Optional Rust XML parser for Logiqx and MAME `listxml` DAT files. |
@@ -156,13 +156,13 @@ require an extra:
 
 | Extra | Installs | Effect and behavior when absent |
 | --- | --- | --- |
-| `7z` | `frit-native-7z` | Reads and writes 7-Zip archives and reads ARJ, CAB, and XAR archives with the official 7-Zip engine. Without it, 7-Zip archives are read-only via `py7zr`, and ARJ, CAB, and XAR archives are unavailable. |
+| `7z` | `frit-native-7z` | Reads and writes 7-Zip archives and reads ARJ, CAB, and XAR archives with the official 7-Zip engine. Without it, 7-Zip archives are read-only via `py7zr`, and ARJ, CAB, and XAR archives are detected but cannot be read. |
 | `blake3` | `blake3` | Enables `blake3` digest calculation in `frit.core.rom.hash`. |
 | `chd` | `frit-native-chd` | Accelerates V3–V5 CHD reading, V5 CHD writing, and CD sector processing in Rust. Python implementations are used when absent. |
 | `dat` | `frit-native-dat` | Accelerates Logiqx and MAME `listxml` XML DAT parsing in Rust. Falls back to the Python XML parser when absent or when XML features outside the native subset are used. |
 | `dolphin` | `frit-native-dolphin` | Accelerates RVZ reading and writing, WIA PURGE decoding, Wii partition hash group and sector processing, and Wii NFS decryption in Rust. Python implementations are used when absent. |
 | `ecm` | `frit-native-ecm` | Accelerates ECM disc image sector reconstruction and checksums in Rust. Python implementations are used when absent. |
-| `lha` | `frit-native-lhasa` | Enables reading LHA/LZH, LArc, and PMarc archives. Unavailable when absent. |
+| `lha` | `frit-native-lhasa` | Enables reading LHA/LZH, LArc, and PMarc archives, which are detected but cannot be read when absent. |
 | `rars` | `rars` | Reads RAR archives in process via `rars`. Falls back to `rarfile` when absent. |
 | `remote` | `niquests` | Enables HTTP/HTTPS access for fetching managed databases and querying the RetroAchievements web API (`frit.core.dat.REMOTE_AVAILABLE`). |
 | `struct` | `frit-native-struct` | Accelerates byte permutations, BEATS integer decoding, and compound binary field packing/unpacking in Rust. Python codecs are used when absent. |
@@ -172,7 +172,7 @@ require an extra:
 Note on free-threaded CPython (`3.15t` and newer): the Rust extensions (`chd`, `dat`, `dolphin`, `ecm`, `struct`) ship
 dual-tagged Limited API wheels (`abi3.abi3t`) that load on both regular and free-threaded interpreters without
 re-enabling the GIL, though PyO3 currently restricts `chd`, `dat`, `ecm`, and `struct` to the main interpreter. The
-Cython extensions (`7z`, `lhasa`, `zip`) publish `abi3` wheels for regular builds and build version-specific
+Cython extensions (`7z`, `lha`, `zip`) publish `abi3` wheels for regular builds and build version-specific
 free-threaded extensions from source (requiring a C/C++ compiler, CMake 3.26+, and initialized Git submodules when
 building from a repository checkout).
 
@@ -193,7 +193,8 @@ own. Library callers can discover and load them, or supply plugin options (such 
 ways:
 
 - Without `frit-config`, call `discover_plugin_modules()` and `load_plugin_module()` in `frit.core.plugin` (or create
-  an isolated `PluginManager` and activate it for the current context with `with manager.activate():`).
+  a separate `PluginManager` and make its plugin configuration active for the current context with
+  `with manager.activate():`; the format registries always use `PLUGIN_MANAGER`).
 - With `frit-config`, load a `Config` with `frit.config.load_config()` and pass it to
   `frit.config.load_plugin_modules()` before reading registries.
 
@@ -256,7 +257,7 @@ if len(matches) == 1:
   `frit.core.file.patch.load_patch(path, patch_cls)` (closing it when done), apply it with `patch.apply(source, target)`,
   and generate or convert patches on `CreatablePatch` subclasses with `generate()` and `convert()`.
 - **Filenames**: parse filename stems against all active naming conventions with
-  `frit.core.file.naming.REGISTRY.parse_names(stem)`, or a single convention with `parse_name(parser_id, stem)`.
+  `frit.core.file.naming.REGISTRY.parse_names(stem)`, or a single convention with `REGISTRY.parse_name(stem, parser_id)`.
 
 ### DATs and managed databases
 
@@ -270,17 +271,18 @@ from frit.core.dat.match import MatchKind
 from frit.core.registry import FORMAT_REGISTRY
 
 rom = FORMAT_REGISTRY['nes'](Path('game.nes'))
-with DiskCache(Path('/tmp/frit-dat-cache')) as cache:
-    collection = DatabaseCollection.scan(Path('/path/to/dats'), disk_cache=cache)
-    matches = collection.match_rom(rom, min_kind=MatchKind.IDENTIFIER)
+cache = DiskCache(Path('/tmp/frit-dat-cache'))
+collection = DatabaseCollection.scan(Path('/path/to/dats'), disk_cache=cache)
+matches = collection.match(rom, minimum=MatchKind.IDENTIFIER)
 ```
 
 - `DatabaseCollection.scan()` discovers and loads DAT files from a file, directory, or archive, optionally caching
   parsed databases in a `DiskCache`. When matching a single `ROM` against several databases or collections separately,
   wrap it in `frit.core.dat.match.MatchSubject(rom)` so its digests and identifiers are computed at most once.
 - Managed databases configured on a `PluginManager` are returned by `frit.core.dat.plugin.database_plugins()`, keyed by
-  database ID; each `DatabasePlugin` exposes `fetch()`, `populate()`, `status()`, `export()`, and a `collection`
-  property returning a `DatabaseCollection` (or `ROMMatcher` for remote lookups).
+  database ID; each `DatabasePlugin` exposes `fetch()`, `populate()`, `status()`, `export()`, and `collection`
+  and `remote_collection` properties returning a `DatabaseCollection` for the local copy and for remote lookups, or
+  `None` when unavailable.
 
 ### Concurrency, resource limits, and exceptions
 
