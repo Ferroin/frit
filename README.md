@@ -63,7 +63,7 @@ See the [list of supported ROM, patch, container, and DAT formats](./doc/formats
 
 ## Responsible Usage
 
-FRIT and it's author do not condone or endorse piracy. Ensure that you have legitimate legal access to any ROMs you are using FRIT to inspect
+FRIT and its author do not condone or endorse piracy. Ensure that you have legitimate legal access to any ROMs you are using FRIT to inspect
 or manage. In most cases this means you need to be working with dumps of games that you yourself actually own.
 
 Discussion of piracy, requests for ROMs, or information about where to obtain them (_including any detailed instructions regarding
