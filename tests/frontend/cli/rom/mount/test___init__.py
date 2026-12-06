@@ -57,3 +57,17 @@ def test_mount_rom(
         assert capsys.readouterr().err == ''
         with pytest.raises(FileNotFoundError):
             tree.lookup(('FS0',))
+
+
+def test_mount_rom_archive_member(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''ROMs inside archives MUST use the archive holding them for defaults.'''
+    archive = tmp_path / 'set.zip'
+    archive.write_bytes(b'1234567')
+    os.utime(archive, ns=(0, 5_000_000_000))
+    calls: list[tuple[MountTree, dict[str, object]]] = []
+    monkeypatch.setattr(mount_module, 'os', SimpleNamespace(name='posix', fsencode=os.fsencode, fspath=os.fspath))
+    monkeypatch.setattr(fuse, 'mount', lambda tree, mountpoint, **kwargs: calls.append((tree, kwargs)))
+    mount_module.mount_rom(cast('ROM', {'fs0': MemoryImage({'File': b''})}), archive / 'image.rom', tmp_path / 'mnt', symlinks='resolve')
+    [(tree, kwargs)] = calls
+    assert kwargs == {'name': 'image.rom', 'size': 7}
+    assert tree.attributes(tree.lookup(('fs0',))).modified == 5_000_000_000

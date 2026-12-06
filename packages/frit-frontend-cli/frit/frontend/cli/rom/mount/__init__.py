@@ -13,6 +13,7 @@ lazy import zlib
 lazy import click
 
 lazy from ._tree import MountTree
+lazy from ..._paths import split_container_path
 lazy from ...util import processing_status
 
 if TYPE_CHECKING:
@@ -28,13 +29,15 @@ def mount_rom(rom: ROM, romfile: Path, mountpoint: Path, *, symlinks: str) -> No
     '''Mount the virtual root of `rom`, loaded from `romfile`, read-only at `mountpoint` until it is unmounted.
 
        `symlinks` is passed to `MountTree`. Entries without recorded modification
-       times use that of `romfile`. Raises ImportError if the FUSE bindings are not
+       times use that of `romfile`, or of the archive holding it when `romfile` is
+       a path inside an archive. Raises ImportError if the FUSE bindings are not
        installed, OSError if FUSE or Dokany cannot be loaded, and RuntimeError if
        mounting fails.'''
     def warn(message: str) -> None:
         click.echo(f'Warning: {message}', err=True)
 
-    status = romfile.stat()
+    # Archive member paths do not exist on disk, so the archive holding the member provides the defaults instead.
+    status = (romfile if romfile.exists() else split_container_path(os.fspath(romfile))[0]).stat()
     windows = os.name == 'nt'
     unsafe = ''
     if windows:
