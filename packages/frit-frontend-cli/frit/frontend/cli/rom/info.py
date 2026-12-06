@@ -137,7 +137,7 @@ def info(
     emit_output(output)
 
 
-@click.command()
+@click.command(name='hash')
 @click.option(
     '--format', 'fmt', default=None,
     type=ROM_ID_TYPE, metavar='FORMAT',
@@ -218,7 +218,7 @@ def rahash(
     emit_output(output)
 
 
-@click.command()
+@click.command(name='crc')
 @click.option(
     '--format', 'fmt', default=None,
     type=ROM_ID_TYPE, metavar='FORMAT',

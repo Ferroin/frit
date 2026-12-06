@@ -681,3 +681,16 @@ def test_nested_mcp_inherits_root_config(
     result = CliRunner().invoke(CLI, ('-c', str(root), 'mcp', *options))
     assert 'stop after loading configuration' in result.output
     assert loaded == [child if child_override else root]
+
+
+def test_command_names() -> None:
+    '''Every subcommand MUST be named as it is invoked, so that help lists names that can be run.'''
+    def visit(group: click.Group, ctx: click.Context) -> None:
+        for name in group.list_commands(ctx):
+            command = group.get_command(ctx, name)
+            assert command is not None
+            assert command.name == name, ctx.command_path
+            if isinstance(command, click.Group):
+                visit(command, click.Context(command, info_name=name, parent=ctx))
+
+    visit(CLI, click.Context(CLI, info_name='frit'))
