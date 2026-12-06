@@ -90,7 +90,7 @@ tuning=ROMTuning(chd=CHDTuning(hash_window_bytes=4 * 1024 * 1024, hunks_per_thre
 ```
 
 `CHDTuning` is defined in `frit.core.rom.optical.chd.file`. Python callers can also pass it directly
-to `CHDFile()` or `open_chd()` to tune an individual reader. The defaults are a 32 MiB hash window
+to `CHDFile()`, or to `open_chd()` in `frit.core.rom.optical.chd.content`, to tune an individual reader. The defaults are a 32 MiB hash window
 and 64 compressed hunks per decode thread. See `CHDTuning` for the effective window and thread limits.
 
 ## DAT formats
