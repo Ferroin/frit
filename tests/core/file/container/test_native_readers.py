@@ -89,7 +89,7 @@ def _xar() -> bytes:
     return pack('>4sHHQQI', b'xar!', 28, 1, len(compressed_toc), len(toc), 0) + compressed_toc + first + second
 
 
-@requires_native('7z')
+@requires_native('seven_zip')
 @pytest.mark.parametrize(('format_id', 'extension', 'build', 'first'), (
     ('arj', '.ARJ', _arj, 'first.bin'),
     ('microsoft-cab', '.cab', _cab, 'first.bin'),
@@ -146,7 +146,7 @@ def _read(archive: Archive, member: str) -> bytes:
         return stream.read()
 
 
-@requires_native('7z')
+@requires_native('seven_zip')
 @pytest.mark.parametrize(('format_id', 'extension', 'signature'), (
     ('arj', 'arj', b'\x60\xea'),
     ('microsoft-cab', 'cab', b'MSCF'),
@@ -160,7 +160,7 @@ def test_incomplete_archive(tmp_path: Path, format_id: str, extension: str, sign
         assert CONTAINER_REGISTRY.detect_format(path, formats=(format_id,)) == []
 
 
-@requires_native('7z')
+@requires_native('seven_zip')
 def test_arj_crc(tmp_path: Path) -> None:
     path = tmp_path / 'archive.arj'
     path.write_bytes(_arj().replace(_FIRST, _FIRST[::-1]))
@@ -174,7 +174,7 @@ def test_arj_crc(tmp_path: Path) -> None:
         archive.open_member('first.bin')
 
 
-@requires_native('7z')
+@requires_native('seven_zip')
 def test_wrong_engine_format() -> None:
     engine = import_module('frit.native.seven_zip')
     with pytest.raises(ValueError, match='Unknown archive type'):
@@ -226,7 +226,7 @@ def _arj_volume(number: int, *, continues: bool, parts: tuple[tuple[bytes, bytes
     return archive + pack('<HH', 0xea60, 0)
 
 
-@requires_native('7z')
+@requires_native('seven_zip')
 @pytest.mark.parametrize('extensions', (('.arj', '.a01', '.A02'), ('.000', '.001', '.002')))
 def test_split_arj(tmp_path: Path, extensions: tuple[str, str, str]) -> None:
     first, middle, last = (tmp_path / f'archive{extension}' for extension in extensions)
@@ -262,7 +262,7 @@ def _cab_volume(index: int, compressed: bytes, unpacked_size: int, link: bytes) 
     return header + link + pack('<IHH', data_start, 1, 1) + entry + block
 
 
-@requires_native('7z')
+@requires_native('seven_zip')
 def test_split_cab(tmp_path: Path) -> None:
     first = tmp_path / 'disk1.cab'
     last = tmp_path / 'disk2.CAB'
@@ -283,7 +283,7 @@ def test_split_cab(tmp_path: Path) -> None:
         archive_type(first)
 
 
-@requires_native('7z')
+@requires_native('seven_zip')
 def test_cab_volume_path_is_local(tmp_path: Path) -> None:
     first = tmp_path / 'disk1.cab'
     first.write_bytes(_cab_volume(0, b'CK', 0, b'../disk2.cab\0disk 2\0'))
@@ -318,7 +318,7 @@ def test_cab_sfx_header(header: bytes, expected: bool) -> None:
     assert _cabinet_header(memoryview(header)) is expected
 
 
-@requires_native('7z')
+@requires_native('seven_zip')
 @pytest.mark.parametrize('kind', ('dos', 'pe', 'pe64'))
 def test_cab_sfx(kind: str, tmp_path: Path) -> None:
     '''Self-extracting cabinets MUST be read from the first marker with a valid header at which a cabinet opens.'''
@@ -338,7 +338,7 @@ def test_cab_sfx(kind: str, tmp_path: Path) -> None:
         assert [future.result() for future in futures] == [_SECOND, _FIRST]
 
 
-@requires_native('7z')
+@requires_native('seven_zip')
 def test_cab_sfx_spanned(tmp_path: Path) -> None:
     '''A self-extracting cabinet MUST be able to continue in the next cabinet file.'''
     from frit.core.file.container.cab import CabinetSFX
@@ -352,7 +352,7 @@ def test_cab_sfx_spanned(tmp_path: Path) -> None:
     assert _read(archive, 'split.bin') == _SECOND
 
 
-@requires_native('7z')
+@requires_native('seven_zip')
 def test_cab_sfx_no_cabinet(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''Executables MUST NOT match without a cabinet that opens, nor cabinets without a stub.'''
     import frit.core.file.container.cab as cab
@@ -402,7 +402,7 @@ def test_arj_sfx_header(data: bytes, expected: bool) -> None:
     assert _main_header(memoryview(data)) is expected
 
 
-@requires_native('7z')
+@requires_native('seven_zip')
 @pytest.mark.parametrize('kind', ('dos', 'pe', 'elf64'))
 def test_arj_sfx(kind: str, tmp_path: Path) -> None:
     '''Self-extracting ARJ archives MUST be read from the first valid main header at which an archive opens.'''
@@ -421,7 +421,7 @@ def test_arj_sfx(kind: str, tmp_path: Path) -> None:
     assert node.member_hashes('first.bin')['crc32'].valid
 
 
-@requires_native('7z')
+@requires_native('seven_zip')
 def test_arj_sfx_split(tmp_path: Path) -> None:
     '''A self-extracting ARJ archive MUST be able to continue in further volumes.'''
     from frit.core.file.container.arj import ARJSFX
@@ -437,7 +437,7 @@ def test_arj_sfx_split(tmp_path: Path) -> None:
     assert not ARJSFX.check_structure(path)
 
 
-@requires_native('7z')
+@requires_native('seven_zip')
 def test_arj_sfx_no_archive(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''Executables MUST NOT match without an ARJ archive that opens, nor archives without a stub.'''
     import frit.core.file.container.arj as arj

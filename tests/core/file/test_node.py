@@ -470,7 +470,7 @@ with ThreadPoolExecutor(max_workers=8) as executor:
 
 
 @pytest.mark.parametrize('backend, name', (
-    pytest.param('NativeSevenZip', 'case2.7z', marks=requires_native('7z')),
+    pytest.param('NativeSevenZip', 'case2.7z', marks=requires_native('seven_zip')),
     ('SevenZip', 'case2.7z'),
 ))
 def test_concurrent_member_reads(backend: str, name: str, get_test_data: Callable[[str], Path]) -> None:

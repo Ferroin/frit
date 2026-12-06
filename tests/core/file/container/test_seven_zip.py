@@ -194,7 +194,7 @@ def test_structure_match(tmp_path: Path, fallback_seven_zip: ModuleType) -> None
     assert not fallback_seven_zip.SevenZip._structure_match(tmp_path / 'missing.7z')
 
 
-@pytest.mark.parametrize('native', (False, pytest.param(True, marks=requires_native('7z'))))
+@pytest.mark.parametrize('native', (False, pytest.param(True, marks=requires_native('seven_zip'))))
 def test_solid_expansion_limit(tmp_path: Path, fallback_seven_zip: ModuleType, native: bool) -> None:
     '''Reading a small solid member still checks any larger member the decoder must traverse.'''
     from frit.core.file.expansion import ExpansionLimitError, get_max_expanded_size, set_max_expanded_size
@@ -223,7 +223,7 @@ def test_detection_without_py7zr(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     assert module.SevenZip.check_structure(path)
 
 
-@requires_native('7z')
+@requires_native('seven_zip')
 def test_native_backend_excludes_py7zr(tmp_path: Path) -> None:
     from frit.core.registry import CONTAINER_REGISTRY
 
@@ -244,7 +244,7 @@ def test_native_backend_excludes_py7zr(tmp_path: Path) -> None:
         assert directory.read() == b''
 
 
-@requires_native('7z')
+@requires_native('seven_zip')
 def test_native_open_without_py7zr(get_test_data: Callable[[str], Path]) -> None:
     '''Detect and extract a 7-Zip member with py7zr blocked in a fresh process.'''
     import subprocess
@@ -273,7 +273,7 @@ assert sys._is_gil_enabled() == gil_enabled
     assert result.returncode == 0, result.stderr
 
 
-@requires_native('7z')
+@requires_native('seven_zip')
 def test_native_archive_creation_and_split_detection(tmp_path: Path) -> None:
     source = tmp_path / 'source'
     source.mkdir()
@@ -364,7 +364,7 @@ def test_sfx_fallback_no_archive(tmp_path: Path, fallback_seven_zip: ModuleType)
     assert fmt.file_match(make_archive(tmp_path), ignore_extensions=True) is FormatMatch.NO_MATCH
 
 
-@requires_native('7z')
+@requires_native('seven_zip')
 @pytest.mark.parametrize('kind', ('pe', 'elf32', 'fat'))
 def test_sfx_native(kind: str, tmp_path: Path) -> None:
     '''The native engine MUST read self-extracting 7-Zip archives after the first signature header with a valid CRC.'''
@@ -376,7 +376,7 @@ def test_sfx_native(kind: str, tmp_path: Path) -> None:
     _check_sfx(seven_zip.NativeSevenZipSFX, path)
 
 
-@requires_native('7z')
+@requires_native('seven_zip')
 def test_sfx_native_no_archive(tmp_path: Path) -> None:
     '''Executables MUST NOT match without a signature header with a valid CRC, or an archive the engine can open.'''
     fmt = seven_zip.NativeSevenZipSFX
@@ -390,7 +390,7 @@ def test_sfx_native_no_archive(tmp_path: Path) -> None:
     assert not fmt.check_structure(tmp_path / 'missing.exe')
 
 
-@requires_native('7z')
+@requires_native('seven_zip')
 def test_anti_items_are_not_visible_and_keep_extraction_indices(tmp_path: Path) -> None:
     from io import BytesIO
 
@@ -456,7 +456,7 @@ def test_member_hashes_crc_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     assert archive.member_hashes('a.txt')['crc32'].valid is False
 
 
-@requires_native('7z')
+@requires_native('seven_zip')
 def test_native_writer_directories_and_close(tmp_path: Path) -> None:
     '''Directory members MUST be written without data, and closing a writer again MUST do nothing.'''
     path = tmp_path / 'created.7z'
@@ -471,13 +471,13 @@ def test_native_writer_directories_and_close(tmp_path: Path) -> None:
         assert member.read() == b'contents'
 
 
-@requires_native('7z')
+@requires_native('seven_zip')
 def test_native_invalid_level() -> None:
     with pytest.raises(ValueError, match='between 0 and 9'):
         seven_zip.NativeSevenZip.check_flags({'level': 10})
 
 
-@requires_native('7z')
+@requires_native('seven_zip')
 def test_native_writer_failure_removes_output(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     def fail(*_args: object) -> None:
         raise MemoryError
@@ -489,7 +489,7 @@ def test_native_writer_failure_removes_output(tmp_path: Path, monkeypatch: pytes
     assert not path.exists()
 
 
-@requires_native('7z')
+@requires_native('seven_zip')
 def test_native_split_structure_match(tmp_path: Path) -> None:
     '''The first volume of a numbered split MUST match by opening the whole set.'''
     data = make_archive(tmp_path).read_bytes()
