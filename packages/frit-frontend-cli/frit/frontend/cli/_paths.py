@@ -22,13 +22,16 @@ if TYPE_CHECKING:
 
 
 def split_container_path(value: str) -> tuple[Path, str]:
-    '''Split a CLI path at its on-disk container, preserving hashes in file and member names.'''
+    '''Split a CLI path at its on-disk container, preserving hashes in file and member names.
+
+       A trailing separator is kept on the member, so that it only names a directory, as it does with `#`.'''
     path = Path(value)
     if path.exists():
         return path, '/'
+    trailing = '/' if value.endswith(('/', os.sep)) else ''
     for parent in path.parents:
         if parent.is_file():
-            return parent, path.relative_to(parent).as_posix()
+            return parent, path.relative_to(parent).as_posix() + trailing
         if parent.is_dir():
             break
     offset = value.rfind('#')
@@ -47,7 +50,9 @@ class ArchivePath(click.Path):
 
     def convert(self: Self, value: str | PathLike[str], param: click.Parameter | None, ctx: click.Context | None) -> Path:
         path = Path(value)
-        if path.exists() and (self.file_okay or not path.is_file()):
+        # A file named with a trailing separator is an archive whose root is meant, which os.stat() rejects.
+        root = os.fspath(value).endswith(('/', os.sep)) and path.is_file()
+        if path.exists() and not root and (self.file_okay or not path.is_file()):
             return cast(Path, super().convert(value, param, ctx))
 
         container, member = split_container_path(os.fspath(value))
@@ -67,10 +72,12 @@ class ArchivePath(click.Path):
         except (FRITException, OSError, ValueError) as error:
             self.fail(f'Cannot access {str(path)!r}: {error}', param, ctx)
 
-        if self.file_okay and isinstance(node, ArchiveMemberFile):
+        if self.file_okay and isinstance(node, ArchiveMemberFile) and not member.endswith('/'):
             return candidate
         if self.dir_okay and isinstance(node, (ArchiveMemberDirectory, Archive)):
             return candidate
+        if root:
+            self.fail(f'Archive root {str(path)!r} is a directory.', param, ctx)
         return cast(Path, super().convert(value, param, ctx))
 
 

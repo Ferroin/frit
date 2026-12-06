@@ -84,3 +84,31 @@ def test_literal_hash_path(tmp_path: Path) -> None:
     host.write_bytes(b'PATCHEOF')
     result = CliRunner().invoke(CLI, ('patch', 'info', str(host)))
     assert result.exit_code == 0, result.output
+
+
+@pytest.mark.parametrize('separator', ('/', '#'))
+def test_trailing_separator(tmp_path: Path, separator: str) -> None:
+    '''A member path ending in a separator MUST only name a directory, however the member is separated.'''
+    archive = tmp_path / 'inputs.zip'
+    with ZipFile(archive, 'w') as output:
+        output.writestr('dir/rom.bin', b'abc')
+    runner = CliRunner()
+    for command in ('ls', 'cat'):
+        result = runner.invoke(CLI, ('container', command, f'{archive}{separator}dir/rom.bin/'))
+        assert result.exit_code != 0, result.output
+    result = runner.invoke(CLI, ('container', 'ls', f'{archive}{separator}dir/'))
+    assert result.exit_code == 0, result.output
+    result = runner.invoke(CLI, ('patch', 'info', f'{archive}{separator}dir/rom.bin/'))
+    assert result.exit_code == 2, result.output
+
+
+def test_archive_root_trailing_separator(tmp_path: Path) -> None:
+    '''An archive named with a trailing separator MUST be treated as its root, not rejected as missing.'''
+    archive = tmp_path / 'inputs.zip'
+    with ZipFile(archive, 'w') as output:
+        output.writestr('dir/rom.bin', b'abc')
+    result = CliRunner().invoke(CLI, ('patch', 'info', f'{archive}/'))
+    assert result.exit_code == 2, result.output
+    assert 'does not exist' not in result.output
+    result = CliRunner().invoke(CLI, ('container', 'ls', f'{archive}/'))
+    assert result.exit_code == 0, result.output
