@@ -1,17 +1,38 @@
 # `ppf` plugin
 
-This format is provided by the `ppf` plugin in the `frit.core.file.patch` [plugin module](../../user/PLUGINS.md).
+These formats are provided by the `ppf` plugin in the `frit.core.file.patch` [plugin module](../../user/PLUGINS.md).
 
-## PPF 1.0, 2.0, and 3.0
+## PPF 1.0
 
 - **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: No
 - **File Extensions**: `.ppf`
 - **Generation Flags**: None
-- **Format ID**: `ppf`
+- **Format ID**: `ppf-1`
 
-Supports PPF 1.0, 2.0, and 3.0 patches, including `FILE_ID.DIZ` trailers, PPF 2.0 source size and BIN block checks, and
-PPF 3.0 64-bit offsets, BIN (`0x9320`) and GI (`0x80a0`) block checks, and undo data (ignored during forward
-application). Records writing past the end of the source extend the output with zero-filled gaps. Description and
-`FILE_ID.DIZ` metadata are decoded as Latin-1.
+Matches the `PPF10` signature and encoding method 0. Records can extend the output with zero-filled gaps.
+
+## PPF 2.0
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **File Extensions**: `.ppf`
+- **Generation Flags**: None
+- **Format ID**: `ppf-2`
+
+Matches the `PPF20` signature and encoding method 1. Validates the source size and the BIN block at `0x9320` and reads
+optional `FILE_ID.DIZ` metadata.
+
+## PPF 3.0
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **File Extensions**: `.ppf`
+- **Generation Flags**: None
+- **Format ID**: `ppf-3`
+
+Matches the `PPF30` signature and encoding method 2. Supports 64-bit offsets, optional BIN (`0x9320`) and GI (`0x80a0`)
+block checks, and optional `FILE_ID.DIZ` metadata. Reads undo data and ignores it during forward application.

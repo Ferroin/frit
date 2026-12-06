@@ -292,7 +292,13 @@
     "vcdiff"
    ]
   ],
-  "compound": {},
+  "compound": {
+   "ppf": [
+    "ppf-1",
+    "ppf-2",
+    "ppf-3"
+   ]
+  },
   "extensions": {
    ".aps": [
     "aps-gba",
@@ -314,7 +320,9 @@
     "pmsr"
    ],
    ".ppf": [
-    "ppf"
+    "ppf-1",
+    "ppf-2",
+    "ppf-3"
    ],
    ".rup": [
     "rup"
@@ -343,7 +351,9 @@
    "bsdiff",
    "ips",
    "pmsr",
-   "ppf",
+   "ppf-1",
+   "ppf-2",
+   "ppf-3",
    "rup",
    "ups",
    "vcdiff",

@@ -432,6 +432,10 @@ class CompoundFormat(ObjectInfo, Generic[T, M]):
         )
 
     def __call__(self: Self, file: Path, *args: Any, **kwargs: Any) -> T:
+        return self.select_format(file)(file, *args, **kwargs)
+
+    def select_format(self: Self, file: Path | FileObjectInfo) -> type[T]:
+        '''Return the first member with the best match, or raise InvalidFormat.'''
         best_fmt = None
         best_match = FormatMatch.NO_MATCH
 
@@ -445,7 +449,7 @@ class CompoundFormat(ObjectInfo, Generic[T, M]):
         if best_fmt is None:
             raise InvalidFormat
 
-        return best_fmt(file, *args, **kwargs)
+        return best_fmt
 
     @property
     def META(self: Self) -> M:
@@ -1127,8 +1131,9 @@ class _RegistryBase(Generic[T, M]):
            FormatMatch.POSSIBLE_MATCH. When fallbacks are checked, they
            all compete on match quality and priority.
 
-           Registered CompoundFormat types will be skipped during
-           autodetection.
+           Compound IDs and aliases in `formats` or `skip_formats`
+           select their member formats. Autodetection results contain
+           only concrete formats.
 
            The on-disk state that cached match results depend on, as
            described for FormatBase.file_match(), is worked out once for
@@ -1161,6 +1166,12 @@ class _RegistryBase(Generic[T, M]):
         _LOGGER.info(f'Running format autodetection for {path}')
 
         with self._lock:
+            view = self._current()
+            for selected in (match_formats, skipped_formats):
+                for format_id in tuple(selected):
+                    if (compound := view.compound.get(view.aliases.get(format_id, format_id))) is not None:
+                        selected.update(member.META.id for member in compound.formats if view.formats.get(member.META.id) is member)
+
             candidates = [
                 (f, self.priority(f)) for f in self._detection_order()
                 if (not match_formats or f.META.id in match_formats or not f.META.aliases.isdisjoint(match_formats))

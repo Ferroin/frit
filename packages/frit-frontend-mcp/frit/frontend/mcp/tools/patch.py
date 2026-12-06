@@ -121,7 +121,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         from frit.core.file.patch import CreatablePatch
 
         cls = PATCH_REGISTRY[output_format]
-        if not issubclass(cls, CreatablePatch):
+        if not isinstance(cls, type) or not issubclass(cls, CreatablePatch):
             raise ToolError(f'{output_format} does not support patch creation')
         return cls
 

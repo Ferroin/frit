@@ -35,6 +35,7 @@ lazy from . import aps, bps, bsdiff, ips, pmsr, ppf, rup, ups, vcdiff, xdelta1
 lazy from .exceptions import ApplyFailed, InvalidPatch, InvalidSource, PatchError, UnreadablePatch
 lazy from ..node import Archive, ArchiveMemberBase, CompressedFile, Node, get_node
 lazy from ...registry import PATCH_REGISTRY as REGISTRY
+lazy from ...types.format import CompoundFormat, FormatMatch, InvalidFormat
 lazy from ...util import record_path_dependency
 
 if TYPE_CHECKING:
@@ -42,6 +43,7 @@ if TYPE_CHECKING:
     from contextlib import AbstractContextManager
     from typing import Final, Literal
 
+    from .base import _PatchMeta
     from .. import FileObjectInfo
     from ...types.file import ROBinaryFile, RWBinaryFile
 
@@ -139,7 +141,10 @@ def _autopatch_base(node: Node) -> Path | None:
     return directory / _strip_extension(name)
 
 
-def _is_skipped(patch_type: type[Patch], skip_formats: Collection[str]) -> bool:
+type _RegisteredPatchFormat = type[PatchFormat] | CompoundFormat[PatchFormat, _PatchMeta]
+
+
+def _is_skipped(patch_type: _RegisteredPatchFormat, skip_formats: Collection[str]) -> bool:
     '''Check if a patch type is excluded by its ID or one of its aliases being listed in `skip_formats`.'''
     return patch_type.META.id in skip_formats or not patch_type.META.aliases.isdisjoint(skip_formats)
 
@@ -158,7 +163,22 @@ def _is_candidate_file(path: Path) -> bool:
     return path.is_file()
 
 
-type AutopatchCandidates = tuple[tuple[tuple[Path, type[Patch]], ...], ...]
+def _is_candidate_skipped(path: Path, patch_type: _RegisteredPatchFormat, skip_formats: Collection[str]) -> bool:
+    '''Check whether an excluded compound member matches the candidate.'''
+    if not isinstance(patch_type, CompoundFormat):
+        return False
+
+    try:
+        return any(
+            _is_skipped(member, skip_formats) and member.file_match(path) > FormatMatch.NO_MATCH
+            for member in patch_type.formats
+        )
+    except OSError:
+        # Application handles candidates that cannot be opened.
+        return False
+
+
+type AutopatchCandidates = tuple[tuple[tuple[Path, _RegisteredPatchFormat], ...], ...]
 
 
 def autopatch_candidates(
@@ -190,17 +210,18 @@ def autopatch_candidates(
         return ()
 
     _LOGGER.info(f'Collecting autodetected patches for softpatching of {node.path}')
-    registered = REGISTRY.formats
     patch_types = tuple(
         (extension, patch_type) for extension, fmt in _AUTOPATCH_FORMATS
-        if (patch_type := registered.get(fmt)) is not None and issubclass(patch_type, Patch)
+        if (patch_type := REGISTRY.get(fmt)) is not None and patch_type.META.read and not _is_skipped(patch_type, skip_formats)
     )
     ret = []
 
     for slot in range(_AUTOPATCH_SLOTS):
         suffix = str(slot) if slot else ''
         candidates = tuple(filter(
-            lambda x: not _is_skipped(x[1], skip_formats) and _is_candidate_file(x[0]) and not _is_same_file(x[0], node),
+            lambda x: (
+                _is_candidate_file(x[0]) and not _is_same_file(x[0], node) and not _is_candidate_skipped(x[0], x[1], skip_formats)
+            ),
             ((base.with_name(f'{base.name}{extension}{suffix}'), patch_type) for extension, patch_type in patch_types),
         ))
 
@@ -276,7 +297,7 @@ def _apply_autopatch_candidates(
             target = new_target()
 
             try:
-                loaded = patch_type(candidate, limits=limits)
+                loaded = load_patch(candidate, patch_type, limits=limits)
             except (PatchError, OSError, ValueError) as error:
                 _LOGGER.warning(f'Skipping softpatch {candidate}: {error!r}')
                 target.close()
@@ -306,7 +327,7 @@ def _apply_autopatch_candidates(
     return tuple(applied), current
 
 
-def load_patch(path: Path | FileObjectInfo, cls: type[PatchFormat], *, limits: PatchLimits = DEFAULT_LIMITS) -> Patch:
+def load_patch(path: Path | FileObjectInfo, cls: _RegisteredPatchFormat, *, limits: PatchLimits = DEFAULT_LIMITS) -> Patch:
     '''Load a patch from a given path using the given resource `limits`.
 
        Each call returns a new Patch object, which is owned by the
@@ -314,10 +335,17 @@ def load_patch(path: Path | FileObjectInfo, cls: type[PatchFormat], *, limits: P
 
        Raises UnreadablePatch if `cls` is a format that can only be
        detected and not read.'''
+    if isinstance(cls, CompoundFormat):
+        try:
+            cls = cls.select_format(path)
+        except InvalidFormat as error:
+            raise InvalidPatch(f'File does not match {cls.META.name}') from error
+
     if not issubclass(cls, Patch):
         raise UnreadablePatch(f'{cls.META.name} files can be detected but not read')
 
     return cls(path, limits=limits)
+
 
 
 __all__: Final = (

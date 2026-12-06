@@ -6,9 +6,10 @@
 from typing import TYPE_CHECKING, cast
 lazy from io import BytesIO
 
-lazy import pytest
+import pytest
 
 lazy from frit.core.file import open_file
+lazy from frit.core.file.patch import REGISTRY, get_autopatches, load_patch
 lazy from frit.core.file.patch.base import PatchLimits, _Snapshot
 lazy from frit.core.file.patch.exceptions import InvalidPatch, InvalidSource
 lazy from frit.core.file.patch.ppf import PPFImageType, PPFPatch, PPFVersion
@@ -87,6 +88,53 @@ def _build_ppf3(
         out += b'@END_FILE_ID.DIZ'
         out += len(file_id_diz).to_bytes(4, 'little')
     return bytes(out)
+
+
+@pytest.mark.parametrize(('format_id', 'data'), (
+    ('ppf-1', _build_ppf1(((0, b'B'),))),
+    ('ppf-2', _build_ppf2(((0, b'B'),), expected_size=0xa000, block_check=bytes(0x400))),
+    ('ppf-3', _build_ppf3(((0, b'B', b''),))),
+))
+def test_ppf_version_detection_and_loading(format_id: str, data: bytes, tmp_path: Path) -> None:
+    '''Each version detects independently and the compound ID selects the matching reader.'''
+    path = tmp_path / 'game.ppf'
+    path.write_bytes(data)
+    expected = REGISTRY[format_id]
+    compound = REGISTRY['ppf']
+    assert compound.file_match(path) == FormatMatch.FULL_MATCH
+    assert REGISTRY.detect_format(path) == [(expected, FormatMatch.FULL_MATCH)]
+    assert REGISTRY.detect_format(path, formats=('ppf',)) == [(expected, FormatMatch.FULL_MATCH)]
+    assert REGISTRY.detect_format(path, skip_formats=('ppf',)) == []
+    assert REGISTRY.detect_format(path, skip_formats=(format_id,)) == []
+
+    for other_id in ('ppf-1', 'ppf-2', 'ppf-3'):
+        if other_id != format_id:
+            assert REGISTRY[other_id].file_match(path) == FormatMatch.BAD_STRUCTURE
+            with pytest.raises(InvalidPatch):
+                load_patch(path, REGISTRY[other_id])
+
+    with open_file(path) as info, load_patch(info, compound) as patch:
+        assert type(patch) is expected
+        assert patch.META.id == format_id
+
+    rom = tmp_path / 'game.sfc'
+    rom.write_bytes(bytes(0xa000))
+    assert get_autopatches(rom, ('ppf',)) == ()
+    assert get_autopatches(rom, (format_id,)) == ()
+    assert get_autopatches(rom, tuple(x for x in ('ppf-1', 'ppf-2', 'ppf-3') if x != format_id)) == (path,)
+    with open_file(rom, autopatch=True) as info:
+        assert info.file.read(1) == b'B'
+        assert tuple(type(patch) for patch in info.patches) == (expected,)
+
+
+def test_ppf_compound_rejects_unknown_header(tmp_path: Path) -> None:
+    '''The expected extension alone does not select a PPF reader.'''
+    path = tmp_path / 'bad.ppf'
+    path.write_bytes(b'PPF30\x01')
+    compound = REGISTRY['ppf']
+    assert compound.file_match(path) == FormatMatch.BAD_STRUCTURE
+    with pytest.raises(InvalidPatch):
+        load_patch(path, compound)
 
 
 def test_ppf1_apply_and_read(tmp_path: Path) -> None:

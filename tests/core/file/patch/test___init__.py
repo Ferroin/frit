@@ -18,7 +18,7 @@ lazy from frit.core.file.patch import UnreadablePatch, autopatch_candidates, get
 lazy from frit.core.file.patch.bps import BPSPatch
 lazy from frit.core.file.patch.bsdiff import BSDiffPatch
 lazy from frit.core.file.patch.ips import IPSPatch
-lazy from frit.core.file.patch.ppf import PPFPatch
+lazy from frit.core.file.patch.ppf import PPF
 lazy from frit.core.file.patch.rup import RUPPatch
 lazy from frit.core.file.patch.ups import UPSPatch
 lazy from frit.core.file.patch.vcdiff import VCDIFFPatch
@@ -95,7 +95,7 @@ def test_candidate_precedence(tmp_path: Path) -> None:
     (slot,) = autopatch_candidates(rom)
     assert tuple(path.name for path, _ in slot) == tuple(f'test{x}' for x in (*extensions, '.xdelta'))
     assert tuple(patch_type for _, patch_type in slot) == (
-        IPSPatch, BPSPatch, UPSPatch, VCDIFFPatch, VCDIFFPatch, VCDIFFPatch, VCDIFFPatch, BSDiffPatch, BSDiffPatch, RUPPatch, PPFPatch,
+        IPSPatch, BPSPatch, UPSPatch, VCDIFFPatch, VCDIFFPatch, VCDIFFPatch, VCDIFFPatch, BSDiffPatch, BSDiffPatch, RUPPatch, PPF,
         XDelta1Patch,
     )
 

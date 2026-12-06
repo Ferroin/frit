@@ -7,17 +7,18 @@ import logging
 
 from dataclasses import dataclass
 from enum import IntEnum
-from typing import TYPE_CHECKING, Final, Self
+from typing import TYPE_CHECKING, ClassVar, Final, Self
 lazy import os
 
 lazy from pathlib import Path
 
-from .base import Patch, Payload, Reader, check_limit, read_at
+from .base import Patch, PatchFormat, Payload, Reader, _PatchMeta, check_limit, read_at
+from ...types.format import CompoundFormat
 from ...types.info import InfoDict, ObjectInfo
 lazy from .exceptions import InvalidPatch, InvalidSource
 lazy from .util import RecordOverlay
 lazy from ...types.format import FormatMatch
-lazy from ...util import file_size, write_all
+lazy from ...util import file_size, stream_lock, write_all
 
 if TYPE_CHECKING:
     from .. import FileObjectInfo
@@ -41,6 +42,14 @@ class PPFVersion(IntEnum):
     PPF1 = 1
     PPF2 = 2
     PPF3 = 3
+
+
+_VERSIONS: Final = frozendict({
+    b'PPF10\x00': PPFVersion.PPF1,
+    b'PPF20\x01': PPFVersion.PPF2,
+    b'PPF30\x02': PPFVersion.PPF3,
+})
+_EXTENSIONS: Final = frozenset({'.ppf'})
 
 
 class PPFImageType(IntEnum):
@@ -81,9 +90,7 @@ class PPFPatch(
     Patch,
     name='PPF Patch',
     id='ppf',
-    file_extensions=frozenset({
-        '.ppf',
-    }),
+    file_extensions=_EXTENSIONS,
 ):
     '''Class representing a PPF 1.0, 2.0, or 3.0 patch.
 
@@ -104,20 +111,16 @@ class PPFPatch(
         '_version',
     )
 
+    _format_version: ClassVar[PPFVersion | None] = None
+
     def _parse(self: Self) -> None:
         reader = Reader(self.storage, 0, self._patch_size)
-        magic = reader.read(6)
+        version = _VERSIONS.get(reader.read(6))
 
-        match magic:
-            case b'PPF10\x00':
-                self._version = PPFVersion.PPF1
-            case b'PPF20\x01':
-                self._version = PPFVersion.PPF2
-            case b'PPF30\x02':
-                self._version = PPFVersion.PPF3
-            case _:
-                raise InvalidPatch('Invalid PPF magic or encoding method')
+        if version is None or (self._format_version is not None and version != self._format_version):
+            raise InvalidPatch('Invalid PPF magic or encoding method')
 
+        self._version = version
         self._description = reader.read(_DESCRIPTION_SIZE).split(b'\x00', 1)[0].rstrip(b' ').decode('latin-1')
         self._expected_size: int | None = None
         self._image_type: PPFImageType | None = None
@@ -300,19 +303,18 @@ class PPFPatch(
             with file.open('rb') as stream:
                 magic = stream.read(6)
         else:
-            position = file.file.tell()
+            with stream_lock(file.file):
+                position = file.file.tell()
+                try:
+                    file.file.seek(0)
+                    magic = file.file.read(6)
+                finally:
+                    file.file.seek(position)
 
-            try:
-                magic = read_at(file.file, 0, min(6, file_size(file.file)))
-            finally:
-                file.file.seek(position)
+        ext_match = super()._match_format(file, ignore_extensions=ignore_extensions)
+        version = _VERSIONS.get(magic)
 
-        ext_match = super()._match_format(
-            file if isinstance(file, Path) else file.path,
-            ignore_extensions=ignore_extensions,
-        )
-
-        if magic not in {b'PPF10\x00', b'PPF20\x01', b'PPF30\x02'}:
+        if version is None or (cls._format_version is not None and version != cls._format_version):
             return FormatMatch.BAD_STRUCTURE if ext_match > FormatMatch.NO_MATCH else FormatMatch.NO_MATCH
 
         return FormatMatch.FULL_MATCH if ext_match > FormatMatch.NO_MATCH else FormatMatch.STRUCTURE_MATCH
@@ -379,7 +381,28 @@ class PPFPatch(
         return ret
 
 
-#: The formats provided by this module.
-FORMATS: Final = (
-    PPFPatch,
+class PPF1Patch(PPFPatch, name='PPF 1.0 Patch', id='ppf-1', file_extensions=_EXTENSIONS):
+    __slots__ = ()
+    _format_version = PPFVersion.PPF1
+
+
+class PPF2Patch(PPFPatch, name='PPF 2.0 Patch', id='ppf-2', file_extensions=_EXTENSIONS):
+    __slots__ = ()
+    _format_version = PPFVersion.PPF2
+
+
+class PPF3Patch(PPFPatch, name='PPF 3.0 Patch', id='ppf-3', file_extensions=_EXTENSIONS):
+    __slots__ = ()
+    _format_version = PPFVersion.PPF3
+
+
+PPF: Final = CompoundFormat[PatchFormat, _PatchMeta](
+    meta=_PatchMeta,
+    name='PPF Patch',
+    id='ppf',
+    formats=(PPF1Patch, PPF2Patch, PPF3Patch),
+    read=True,
 )
+
+#: The formats provided by this module.
+FORMATS: Final = (PPF1Patch, PPF2Patch, PPF3Patch, PPF)

@@ -44,7 +44,7 @@ def get_creatable_patch(ctx: click.Context, fmt: str) -> type[CreatablePatch]:
     '''Get the registered patch class if it supports creation.'''
     p = REGISTRY[fmt]
 
-    if not issubclass(p, CreatablePatch):
+    if not isinstance(p, type) or not issubclass(p, CreatablePatch):
         log_message(_LOGGER, logging.ERROR, f'{fmt} does not support patch creation')
         ctx.exit(ExitStatus.INVALID_FORMAT)
 
@@ -157,7 +157,7 @@ def get_patch(
                         show_choices=True,
                         err=True,
                     )
-                f = REGISTRY[choice]
+                f = next(fmt for fmt, _ in formats if fmt.META.id == choice)
 
         try:
             _LOGGER.info(f'Parsing {path} as a {f.META.id} patch')
