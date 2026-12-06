@@ -21,12 +21,18 @@ distributed as source archives.
 The Rust extension wheels are tagged for both the regular and free-threaded stable ABIs (`abi3.abi3t`). PEX would
 bundle a free-threaded interpreter for them, so `build-pex.py` retags copies of them as `abi3` before assembly.
 
-To assemble the executable on a different build host, copy the target’s `dist/wheels` and `dist/platform.json` to the
-same paths in a checkout of the same revision. Use a fresh wheel directory for each target OS, architecture, and ABI.
+Then assemble the executable:
 
 ```sh
 uv run build-pex.py --complete-platform dist/platform.json --scie-name-style platform-file-suffix
 ```
+
+When the target Python is a macOS `universal2` build, also pass `--scie-platform` with the target architecture, such as
+`--scie-platform macos-aarch64`, so that PEX builds the executable for one architecture.
+
+To assemble the executable on a different build host, copy the target’s `dist/wheels` and `dist/platform.json` to the
+same paths in a checkout of the same revision, and run the command above there. Use a fresh wheel directory for each
+target OS, architecture, and ABI.
 
 PEX writes the executable under `dist/`, for example `dist/frit-linux-x86_64`,
 `dist/frit-windows-x86_64.exe`, or `dist/frit-macos-aarch64`. Run it with `--help` to verify the CLI and with
@@ -39,8 +45,8 @@ The reusable **Build** workflow (`artifacts.yml`) builds every workspace distrib
 that it marks for them, using
 `.github/scripts/check-standalone.py` to check that the bundled interpreter is not free-threaded and loads every native
 extension module. The **Review** workflow runs it on
-every pull request, with warnings in the native extensions treated as errors, and you can download the build artifacts
-from that run.
+every pull request that changes code or build configuration, with compiler warnings in the Cython and C/C++ extensions
+treated as errors (Rust warnings fail its Clippy job), and you can download the build artifacts from that run.
 
 To publish, select the release ref under **Actions → Build and publish → Run workflow**. The workflow uses the version
 in `frit-core` for the release tag (`v<version>`) and executable filenames. After the builds pass, it publishes all
