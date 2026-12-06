@@ -1,7 +1,7 @@
 # FRIT: Ferroin’s ROM Indexing Tool
 
 FRIT is a cross-platform Python module, command-line tool, and MCP server for working with ROM collections and emulation tooling. It is not
-currently a ROM manager (though that functionality is planned for a future release). It was originally intended to supplement a ‘regular’
+currently a ROM manager, though that functionality is planned for a future release. It was originally intended to supplement a ‘regular’
 ROM manager like [igir](https://igir.io/) or [ROMVault](https://www.romvault.com/), covering an assortment of functionality not commonly
 found in ROM managers, but has since grown well beyond that original purpose.
 
@@ -30,23 +30,26 @@ similar systems.
   RetroAchievements hash.
 - Calculation of [libretro](https://www.libretro.com/) database IDs (the value of the `crc32` key in libretro playlists), and lookups of ROMs
   in the official libretro databases.
-- Support for parsing of a number of common DAT and database formats, and matching of ROMs against those DATs and databases.
-- Mostly transparent handling of archive files and compressed ROMs, with libretro-style path handling (such as
-  `archive.zip#rom.bin` to indicate `rom.bin` within `archive.zip`).
-- Support for creation, conversion, and extraction of a variety of archive and compression formats in ways that
-  they would normally be used for ROMs.
+- Mostly transparent handling of archive files and compressed ROMs. Most things in FRIT that work with files are able to treat archives
+  (such as ZIP files) as if they were directories, and transparently handle compressed files. This handling supports both using the system’s
+  native path separator (and thus `foo.zip/bar.txt` would represent a file named `bar.txt` inside a ZIP archive named `foo.zip`) and using
+  `#` as a separator like libretro does (which would use `foo.zip#bar.txt` instead).
+- Support for creation, conversion, and extraction of a variety of archive and compression formats in ways that they would normally be used for ROMs.
 - Support for applying a number of common patch formats to ROM files.
 - Support for creation, conversion, and verification of some common patch formats.
 - Support for softpatching of ROM files, including libretro-style automatic softpatching.
-- Support for accessing files within embedded filesystems in ROM formats that embed filesystems (it's like ninfs,
-  chdmounter, or fuse-wiiu, but for a much wider variety of formats).
+- Support for parsing of a number of common DAT and database formats, and matching of ROMs against those DATs and databases.
 - Support for management of DAT files and databases for matching against. FRIT knows about a number of commonly used DAT collections and ROM
   databases, and has support for fetching/updating them for you so you don't have to manage the files yourself.
+- Support for accessing files within embedded filesystems in ROM formats that embed filesystems (it's like ninfs, chdmounter, or fuse-wiiu,
+  but for a much wider variety of formats).
 
 See the [list of supported ROM, patch, container, and DAT formats](./doc/formats/README.md) and the
 [list of managed databases](./doc/databases/README.md).
 
-## User Documentation
+## Documentation
+
+### For Users
 
 - [CLI commands](doc/user/cli/README.md)
 - [MCP server and tools](doc/user/mcp/README.md)
@@ -55,7 +58,7 @@ See the [list of supported ROM, patch, container, and DAT formats](./doc/formats
 - [supported formats](doc/formats/README.md)
 - [managed databases](doc/databases/README.md)
 
-## Developer Documentation
+### For Developers
 
 - [Using FRIT as a Python module](doc/DEVELOPERS.md)
 - [Plugin development](doc/PLUGIN_DEVELOPMENT.md)
