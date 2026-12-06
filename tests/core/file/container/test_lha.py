@@ -131,8 +131,11 @@ def test_extract_all_and_nodes(tmp_path: Path) -> None:
         assert file.read() == b'CCC'
 
 
-def test_optional_native_backend_unavailable(monkeypatch: pytest.MonkeyPatch) -> None:
-    '''Without frit.native.lhasa, the module MUST provide no formats.'''
+@pytest.mark.parametrize(('level', 'method'), ((0, b'-lh0-'), (1, b'-lz5-'), (2, b'-pm2-'), (3, b'-lh5-')))
+def test_optional_native_backend_unavailable(
+    level: int, method: bytes, monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+) -> None:
+    '''Plain LHA, LArc, and PMarc MUST match without frit.native.lhasa.'''
     import sys
 
     from importlib.util import module_from_spec, spec_from_file_location
@@ -145,8 +148,33 @@ def test_optional_native_backend_unavailable(monkeypatch: pytest.MonkeyPatch) ->
     module = module_from_spec(spec)
     monkeypatch.setitem(sys.modules, name, module)
     spec.loader.exec_module(module)
-    assert not hasattr(module, 'LHA')
-    assert module.FORMATS == ()
+    assert module.FORMATS == (module.LHA,)
+    assert not hasattr(module, 'LHASFX')
+
+    if level < 2:
+        size = 23 if level == 0 else 26
+        header = bytearray(size + 2)
+        header[0] = size
+        header[21:23] = b'\x01a'
+    else:
+        size = 32 if level == 3 else 26
+        header = bytearray(size)
+        struct.pack_into('<H', header, 0, 4 if level == 3 else size)
+        if level == 3:
+            struct.pack_into('<I', header, 24, size)
+    header[2:7] = method
+    header[20] = level
+    if level < 2:
+        header[1] = sum(header[2:]) & 0xff
+
+    path = tmp_path / 'archive.lzh'
+    path.write_bytes(header)
+    assert module.LHA.file_match(path) is FormatMatch.FULL_MATCH
+    assert module.LHA.file_match(path, ignore_extensions=True) is FormatMatch.STRUCTURE_MATCH
+    with pytest.raises(RuntimeError, match=r'Install frit-core\[lha\]'):
+        module.LHA(path)
+    path.write_bytes(header[:-1])
+    assert not module.LHA.check_structure(path)
 
 
 @requires_native('lhasa')

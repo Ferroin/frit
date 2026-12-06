@@ -80,7 +80,7 @@ def test_non_rar_detection_without_rarfile(tmp_path: Path, monkeypatch: pytest.M
 @pytest.mark.parametrize('signature', (RAR4, RAR5))
 @pytest.mark.parametrize('tools', (False, True))
 def test_detection(signature: bytes, tools: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    '''RAR archives MUST only be detected when tools to read them are available.'''
+    '''RAR signatures MUST be recognized regardless of tool availability.'''
     module = load_backend(monkeypatch)
     setup = set_tools(monkeypatch, tools=tools)
     named = tmp_path / 'archive.rar'
@@ -89,11 +89,11 @@ def test_detection(signature: bytes, tools: bool, tmp_path: Path, monkeypatch: p
     unnamed.write_bytes(signature + b'data')
     misnamed = tmp_path / 'other.rar'
     misnamed.write_bytes(b'not a RAR archive')
-    assert module.RAR.file_match(named) is (FormatMatch.FULL_MATCH if tools else FormatMatch.NO_MATCH)
+    assert module.RAR.file_match(named) is FormatMatch.FULL_MATCH
     assert module.RAR.file_match(unnamed) is FormatMatch.NO_MATCH
-    assert module.RAR.file_match(unnamed, ignore_extensions=True) is (FormatMatch.STRUCTURE_MATCH if tools else FormatMatch.NO_MATCH)
+    assert module.RAR.file_match(unnamed, ignore_extensions=True) is FormatMatch.STRUCTURE_MATCH
     assert module.RAR.file_match(misnamed) is (FormatMatch.EXTENSION_MATCH if tools else FormatMatch.NO_MATCH)
-    assert module.RAR.check_structure(unnamed) is tools
+    assert module.RAR.check_structure(unnamed)
     setup.assert_called_once_with()
 
 

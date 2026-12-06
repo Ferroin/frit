@@ -4,12 +4,13 @@ This format is provided by the `cab` plugin in the `frit.core.file.container` [p
 
 ## Microsoft CAB
 
-- **Detect Support**: Conditional
+- **Detect Support**: Yes
 - **Read Support**: Conditional
 - **Write Support**: No
-- **Conditions**: Install `frit-core[7z]` to detect and read this format.
+- **Conditions**: Install `frit-core[7z]` to read this format.
   FRIT reads cabinets using Store, MSZIP, LZX, or Quantum, including files that span cabinets.
   Keep the cabinets in the same directory under the names recorded in the cabinet headers.
+- **Detection**: FRIT identifies plain cabinets from the cabinet header.
 - **File Extensions**: `.cab`
 - **Format ID**: `microsoft-cab`
 

@@ -116,10 +116,7 @@ class RAR(
     }),
     priority=PRIORITY_DIRECTORY,
 ):
-    '''Container class for handling of RAR archive files.
-
-       Files are only detected as RAR archives when rarfile can find an
-       external command to read them with.'''
+    '''Container class for handling of RAR archive files.'''
     __slots__ = ()
 
     @classmethod
@@ -142,7 +139,7 @@ class RAR(
         except OSError:
             return False
 
-        return signature.startswith(_SIGNATURES) and _have_tools()
+        return signature.startswith(_SIGNATURES)
 
 
 class RARSFX(

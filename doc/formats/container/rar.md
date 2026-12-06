@@ -19,11 +19,10 @@ RAR archives are read through `rars` when the `frit-core[rars]` extra is install
 
 ## RAR (rarfile)
 
-- **Detect Support**: Conditional
+- **Detect Support**: Yes
 - **Read Support**: Conditional
 - **Write Support**: No
-- **Conditions**: Requires an external tool that `rarfile` supports, such as `unrar`. Without one, files are not
-  detected as RAR archives.
+- **Conditions**: Reading compressed members requires an external tool that `rarfile` supports, such as `unrar`.
 - **Reading multi-volume archives**: Open the first `.rar` file and keep the remaining `.partNN.rar` or legacy `.r00`,
   `.r01`, … files alongside it.
 - **File Extensions**: `.rar`

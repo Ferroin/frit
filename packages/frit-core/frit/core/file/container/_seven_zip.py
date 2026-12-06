@@ -197,7 +197,7 @@ class NativeArchive(Archive, base=True):
 
 
 class ReadOnlyNativeArchive(NativeArchive, base=True):
-    '''Detect read-only formats by checking their headers with the native reader.'''
+    '''Detect read-only formats by checking their headers and, when available, their native catalogs.'''
 
     __slots__ = ()
     _SIGNATURE: ClassVar[bytes]
@@ -213,11 +213,16 @@ class ReadOnlyNativeArchive(NativeArchive, base=True):
         return FormatMatch.NO_MATCH if match is FormatMatch.EXTENSION_MATCH else match
 
     @classmethod
+    def _header_match(cls: type[ReadOnlyNativeArchive], source: ROBinary) -> bool:
+        '''Check the header of a plain archive without the native engine.'''
+        raise NotImplementedError
+
+    @classmethod
     def _structure_match(cls: type[ReadOnlyNativeArchive], path: Path) -> bool:
-        if _NATIVE is None:
-            return False
         try:
             with path.open('rb') as source:
+                if _NATIVE is None:
+                    return cls._header_match(source)
                 if source.read(len(cls._SIGNATURE)) != cls._SIGNATURE:
                     return False
             cls._catalog(path, None)

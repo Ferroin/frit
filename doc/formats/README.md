@@ -686,13 +686,13 @@ providing it.
 
 | Format | Detect | Read | Write |
 |:--- |:---:|:---:|:---:|
-| [7-Zip (including multi-volume)](./container/seven_zip.md#7-zip) | ✴️ | ⚠️ | ⚠️ |
-| [ARJ (including multi-volume)](./container/arj.md#arj) | ✴️ | ⚠️ | ❌ |
+| [7-Zip (including multi-volume)](./container/seven_zip.md#7-zip) | ✅ | ⚠️ | ⚠️ |
+| [ARJ (including multi-volume)](./container/arj.md#arj) | ✅ | ⚠️ | ❌ |
 | [Bzip2](./container/bzip2.md#bzip2) | ✅ | ✅ | ✅ |
 | [GZip](./container/gzip.md#gzip) | ✅ | ✅ | ✅ |
-| [LHA / LZH, LArc, and PMarc](./container/lha.md#lha--lzh-larc-and-pmarc) | ✴️ | ⚠️ | ❌ |
-| [Microsoft CAB (including multi-volume)](./container/cab.md#microsoft-cab) | ✴️ | ✴️ | ❌ |
-| [RAR (rarfile, including multi-volume)](./container/rar.md#rar-rarfile) | ⚠️ | ⚠️ | ❌ |
+| [LHA / LZH, LArc, and PMarc](./container/lha.md#lha--lzh-larc-and-pmarc) | ✅ | ⚠️ | ❌ |
+| [Microsoft CAB (including multi-volume)](./container/cab.md#microsoft-cab) | ✅ | ✴️ | ❌ |
+| [RAR (rarfile, including multi-volume)](./container/rar.md#rar-rarfile) | ✅ | ⚠️ | ❌ |
 | [RAR (rars, including multi-volume)](./container/rar.md#rar-rars) | ⚠️ | ⚠️ | ❌ |
 | [Self-extracting 7-Zip](./container/seven_zip.md#self-extracting-7-zip) | ⚠️ | ⚠️ | ❌ |
 | [Self-extracting ARJ](./container/arj.md#self-extracting-arj) | ✴️ | ⚠️ | ❌ |
@@ -702,7 +702,7 @@ providing it.
 | [Self-extracting RAR (rars)](./container/rar.md#self-extracting-rar-rars) | ⚠️ | ⚠️ | ❌ |
 | [Self-extracting ZIP / ZIP64](./container/zip.md#self-extracting-zip--zip64) | ⚠️ | ⚠️ | ❌ |
 | [TAR](./container/tar.md#tar) | ✅ | ✅ | ❌ |
-| [XAR](./container/xar.md#xar) | ✴️ | ⚠️ | ❌ |
+| [XAR](./container/xar.md#xar) | ✅ | ⚠️ | ❌ |
 | [XZ / LZMA](./container/xz.md#xz--lzma) | ✅ | ✅ | ⚠️ |
 | [ZIP / ZIP64 (including multi-volume)](./container/zip.md#zip--zip64) | ✅ | ⚠️ | ✴️ |
 | [Zstd](./container/zstd.md#zstd) | ✅ | ✅ | ✅ |

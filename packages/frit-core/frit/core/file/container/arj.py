@@ -179,6 +179,11 @@ class ARJ(
 
     __slots__ = ()
 
+    @classmethod
+    def _header_match(cls: type[ARJ], source: ROBinary) -> bool:
+        header = _header(source)
+        return bool(header) and 30 <= header[0] <= len(header) and header[6] == 2 and header[28] <= 8
+
 
 class ARJSFX(
     SFXArchive, _ARJReader,
@@ -208,4 +213,4 @@ class ARJSFX(
         return True
 
 
-FORMATS: Final = (ARJ, ARJSFX) if AVAILABLE else ()
+FORMATS: Final = (ARJ, ARJSFX) if AVAILABLE else (ARJ,)

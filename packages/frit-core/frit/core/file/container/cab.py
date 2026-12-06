@@ -109,6 +109,16 @@ class Cabinet(
 
     __slots__ = ()
 
+    @classmethod
+    def _header_match(cls: type[Cabinet], source: ROBinary) -> bool:
+        header = source.read(_HEADER.size)
+        return (
+            header.startswith(_MARKER)
+            and _cabinet_header(memoryview(header))
+            and source.seek(0, 2) >= int.from_bytes(header[8:12], 'little')
+            and int.from_bytes(header[16:20], 'little') >= 36
+        )
+
 
 class CabinetSFX(
     SFXArchive, _CabinetReader,
@@ -135,4 +145,4 @@ class CabinetSFX(
             return False
 
 
-FORMATS: Final = (Cabinet, CabinetSFX) if AVAILABLE else ()
+FORMATS: Final = (Cabinet, CabinetSFX) if AVAILABLE else (Cabinet,)

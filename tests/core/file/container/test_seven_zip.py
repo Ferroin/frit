@@ -302,14 +302,21 @@ def test_native_archive_creation_and_split_detection(tmp_path: Path) -> None:
     assert path.read_bytes() == data
 
 
-def test_split_fallback(tmp_path: Path, fallback_seven_zip: ModuleType) -> None:
+def test_split_fallback(
+    tmp_path: Path, fallback_seven_zip: ModuleType, monkeypatch: pytest.MonkeyPatch,
+) -> None:
     path = make_archive(tmp_path)
     data = path.read_bytes()
     first = path.with_suffix('.7z.001')
     second = path.with_suffix('.7z.002')
     first.write_bytes(data[:35])
     second.write_bytes(data[35:])
-    assert fallback_seven_zip.SevenZip.check_structure(first)
+    with monkeypatch.context() as patch:
+        patch.setattr(fallback_seven_zip.py7zr, 'SevenZipFile', None)
+        assert fallback_seven_zip.SevenZip.check_structure(first)
+        second.write_bytes(data[35:-1] + bytes((data[-1] ^ 1,)))
+        assert not fallback_seven_zip.SevenZip.check_structure(first)
+    second.write_bytes(data[35:])
     archive = fallback_seven_zip.SevenZip(first)
     for name, contents in MEMBERS:
         with archive.open_member(name) as member:

@@ -56,6 +56,30 @@ def _start_header(data: memoryview) -> bool:
     return len(data) >= 0x20 and crc32(data[0x0C:0x20]) == int.from_bytes(data[0x08:0x0C], 'little')
 
 
+def _split_header_match(path: Path) -> bool:
+    '''Check the start and next header CRCs across numbered volumes.'''
+    try:
+        with _open_source(path) as source:
+            header = source.read(32)
+            if not header.startswith(_SIGNATURE + b'\0') or not _start_header(memoryview(header)):
+                return False
+            offset = 32 + int.from_bytes(header[12:20], 'little')
+            size = int.from_bytes(header[20:28], 'little')
+            if offset + size > source.seek(0, os.SEEK_END):
+                return False
+            source.seek(offset)
+            checksum = 0
+            while size:
+                data = source.read(min(size, 65536))
+                if not data:
+                    return False
+                checksum = crc32(data, checksum)
+                size -= len(data)
+            return checksum == int.from_bytes(header[28:32], 'little')
+    except OSError:
+        return False
+
+
 def _find_sfx(path: Path) -> int | None:
     '''Return the offset of the archive in a self-extracting 7-Zip archive, if one is found.
 
@@ -293,13 +317,7 @@ if _BACKEND is None:
 
         @classmethod
         def _structure_match(cls: type[_PySevenZip], path: Path) -> bool:
-            if path.suffix != '.001':
-                return _matches_signature(path)
-            try:
-                with _open_source(path) as source, py7zr.SevenZipFile(source, mode='r'):
-                    return True
-            except (OSError, EOFError, ValueError, StructError, py7zr.exceptions.ArchiveError):
-                return False
+            return _split_header_match(path) if path.suffix == '.001' else _matches_signature(path)
 
     class _PySevenZipSFX(
         SFXArchive, _PySevenZipReader,

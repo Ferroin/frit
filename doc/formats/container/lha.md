@@ -4,11 +4,12 @@ This format is provided by the `lha` plugin in the `frit.core.file.container` [p
 
 ## LHA / LZH, LArc, and PMarc
 
-- **Detect Support**: Conditional
+- **Detect Support**: Yes
 - **Read Support**: Conditional
 - **Write Support**: No
-- **Conditions**: Detection and reading require the `frit-core[lha]` extra. It supports the header variants and
+- **Conditions**: Reading requires the `frit-core[lha]` extra. It supports the header variants and
   compression methods that [lhasa](https://github.com/fragglet/lhasa) can read.
+- **Detection**: Without lhasa, FRIT identifies plain archives from the first member header at the start of the file.
 - **File Extensions**: `.lha`, `.lzh`, `.lzs`, `.pma`
 - **Format ID**: `lha`
 
