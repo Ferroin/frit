@@ -231,9 +231,10 @@ def _command(name: str, help_text: str) -> click.Command:
 
     callback = run
     if name == 'cp':
-        callback = click.argument('destination', required=False, metavar='[LEGACY_DESTINATION]')(callback)
+        # The destination of the older `cp CONTAINER MEMBER DESTINATION` form, which is left out of the usage line.
+        callback = click.argument('destination', required=False, metavar='')(callback)
         callback = progress_option()(callback)
-    metavar = '[DESTINATION]' if name == 'cp' else '[MEMBER]'
+    metavar = 'DESTINATION' if name == 'cp' else '[MEMBER]'
     callback = click.argument('path', required=False, metavar=metavar)(callback)
     callback = click.argument('source', metavar='CONTAINER[/MEMBER]')(callback)
     callback = EXCLUDE_CONTAINER_FORMATS(callback)
@@ -279,5 +280,6 @@ LS: Final = _command('ls', 'List directory entries as name/type mappings, or lis
 STAT: Final = _command('stat', 'Report the entry type and uncompressed size. Directory sizes are null.')
 CAT: Final = _command('cat', 'Write raw file bytes to stdout. Always ignores the selected output format. Directories are errors.')
 CP: Final = _command('cp', 'Copy recursively to DESTINATION without overwriting existing files. Existing directories are merged. '
-                           'Copying the container root copies its contents. Link destinations are rejected.')
+                           'Copying the container root copies its contents. Link destinations are rejected. '
+                           'The older form `cp CONTAINER MEMBER DESTINATION` is also accepted.')
 MOUNT: Final = _mount
