@@ -132,6 +132,8 @@ in the background when it starts and after each reload, as described in the [MCP
 - `logging.file`: a file to write log messages to, in addition to the console. Defaults to `null`, which only logs to
   the console. The `--log-file` option overrides it. Missing directories leading to the file are created when logging
   is enabled, and a file or directory that cannot be created or opened is reported as a usage error.
+  While it is set, the console only shows messages at `ERROR` level or above; when `logging.level` is `CRITICAL`,
+  `ERROR` messages are still shown on the console.
 - `logging.level`: the lowest level of log messages to emit (`DEBUG`, `INFO`, `WARNING`, `ERROR`, or `CRITICAL`), or
   `NONE`, the default, to disable logging. Matched ignoring case. The `--log-level` option overrides it.
 
@@ -263,7 +265,8 @@ module set to `true` or `{}` has all of its plugins loaded without configuration
 packages are also loaded unless disabled here. Plugin modules are loaded when the configuration is loaded, and the
 frontend exits with a configuration error if a listed module cannot be loaded; failures to load advertised modules that
 are not listed are logged as warnings. A plugin whose options it does not accept fails to load, which is logged as an
-error, and a plugin that its module does not provide is logged as a warning.
+error, and a plugin that its module does not provide is logged as a warning. `frit plugins` does not load plugin
+modules, so it lists modules that cannot be loaded instead of failing.
 
 `frit config check` reports listed modules that cannot be loaded and plugin options that are not accepted as errors, and
 plugins that their module does not provide as warnings. It imports the modules that are not disabled to check them, and
@@ -323,7 +326,8 @@ its `discover_paths` that holds RDB files, which by default are the directories 
 
 - `pattern`: a case-sensitive shell glob matched against archive member basenames during extraction. Defaults to `null`,
   which extracts every file. CLI `db update --match` and MCP `db_update` with `match` override it for one update.
-  Local discovery and previously extracted files are unaffected by this filter.
+  Local discovery is unaffected by this filter, but previously extracted RDB files that it excludes are removed when
+  the database is fetched.
 
 The built-in `lost_level_archive` plugin of `frit.core.dat.databases` reads Logiqx DATs from the
 [Lost Level Archive repository](https://github.com/televandalist/lost-level-archive). By default it uses a sparse Git
@@ -419,7 +423,8 @@ The plugin accepts these options:
 FRIT sends `If-Modified-Since` when an endpoint supplies `Last-Modified` and logs an INFO message when it receives HTTP 429.
 
 Relative paths in the `state_dir` and `discover_paths` options of database plugins, and in the `source_path` option of
-`nointro`, resolve against the directory of the configuration file. See the [CLI database documentation](cli/README.md#databases) for how the databases are used.
+`nointro`, resolve against the directory of the configuration file.
+See the [CLI database documentation](cli/README.md#databases) for how the databases are used.
 
 For example, this sets the API key and fetches the libretro database from a mirror:
 
@@ -454,7 +459,8 @@ DAT or catalog with no usable layouts causes conversion to fail. Reload the plug
 
 The built-in `frit.core.formats` plugin `nintendo_ds` accepts `dsi_common_key`, an optional hexadecimal string encoding
 16 bytes. It defaults to `null`. Set it to the common key corresponding to the installable TAD files you want to read.
-The title metadata remains available without a key. Invalid values are logged at `WARNING` level and treated as `null`.
+The title metadata remains available without a key. Whitespace and uppercase hexadecimal digits are accepted.
+Invalid values are logged at `WARNING` level and treated as `null`.
 Reopen a TAD after changing the configured key.
 
 ```yaml
@@ -468,8 +474,8 @@ plugins:
 
 The built-in `frit.core.formats` plugin `nintendo_wii` accepts `wii_common_key`, an optional hexadecimal string encoding
 16 bytes, defaulting to `null`. It enables decryption of the encrypted partitions of Wii ISO, GCZ, CISO, and WBFS
-images. RVZ, WIA, and NFS images store their partitions decrypted, so they do not require this key. Surrounding
-whitespace and uppercase hexadecimal digits are accepted. Invalid values are logged at `WARNING` level and treated as
+images. RVZ, WIA, and NFS images store their partitions decrypted, so they do not require this key.
+Whitespace and uppercase hexadecimal digits are accepted. Invalid values are logged at `WARNING` level and treated as
 `null`; the plugin and its formats remain available. The supplied key is not included in the warning.
 
 ```yaml
@@ -496,8 +502,8 @@ objects.
 #### PSP NPDRM keys
 
 The built-in `sony_psp` plugin can decrypt fixed-key NPUMDIMG archives inside PSP PBP disc images. Supply all six KIRK
-and AMCTRL values as 32-digit hexadecimal strings. Each defaults to `null`. Incomplete or invalid settings produce a
-warning without exposing the supplied values. Reopen an image to apply changed keys.
+and AMCTRL values as 32-digit hexadecimal strings. Each defaults to `null`. Whitespace and uppercase hexadecimal digits are accepted.
+Incomplete or invalid settings produce a warning without exposing the supplied values. Reopen an image to apply changed keys.
 
 ```yaml
 plugins:
@@ -638,6 +644,8 @@ The `mcp` section only applies to the MCP server.
   Enabling it for a network transport logs a warning because anyone with access to the MCP server socket can access
   any files that the account running the server can access.
   Set it to `false` for clients that should only submit Base64 uploads. The `features` tool reports it as `local_files`.
+  While it is `false`, tools that only work with server-local files, such as `rom_report` and `db_update`, are
+  disabled; see the [MCP documentation](mcp/README.md).
 - `mcp.max-submission-size`: a limit on the size of each file submitted to a tool, after Base64 decoding. Larger files
   are rejected before they are decoded. Defaults to `16GiB`.
 - `mcp.submission-cache` configures the disk cache of
