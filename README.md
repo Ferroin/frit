@@ -18,7 +18,7 @@ which has a couple of interesting benefits:
 
 The structural analysis is extremely reliable in most cases, with near zero false negatives or false positives. Heuristic matching is somewhat
 less reliable, but still pretty good with near zero false negatives and fairly few false positives, with false positives mostly limited to
-similar systems).
+similar systems.
 
 ## Features
 
@@ -40,6 +40,8 @@ similar systems).
 - Support for softpatching of ROM files, including libretro-style automatic softpatching.
 - Support for accessing files within embedded filesystems in ROM formats that embed filesystems (it's like ninfs,
   chdmounter, or fuse-wiiu, but for a much wider variety of formats).
+- Support for management of DAT files and databases for matching against. FRIT knows about a number of commonly used DAT collections and ROM
+  databases, and has support for fetching/updating them for you so you don't have to manage the files yourself.
 
 See the [list of supported ROM, patch, container, and DAT formats](./doc/formats/README.md) and the
 [list of managed databases](./doc/databases/README.md).
@@ -89,32 +91,37 @@ FRIT requires Python 3.15 or newer.
 - [Plugin development](doc/PLUGIN_DEVELOPMENT.md)
 - [Build a standalone executable with PEX](doc/packaging.md).
 
-Documentation for using FRIT as a Python module is in the docstrings of its modules, classes, and functions.
+Documentation for those looking to use FRIT as a Python module is located in the module, class, and function docstrings (and in some cases
+in comments in the code).
 
-## Encrypted ROMs
+## Responsible Usage
 
-All major consoles and handhelds from the seventh generation onwards have utilized some level of encryption or other
-obfuscation-based DRM for at least some of their software. However, most emulation software for these platforms
-explicitly requires decrypted ROMs, or possibly the decryption keys themselves.
+FRIT and it's author do not condone or endorse piracy. Ensure that you have legitimate legal access to any ROMs you are using FRIT to inspect
+or manage. In most cases this means you need to be working with dumps of games that you yourself actually own.
 
-Actually dealing with that decryption is a legally complex issue, with overreaching on this being a common reason
-for emulation projects to be shut down.
+Discussion of piracy, requests for ROMs, or information about where to obtain them (_including any detailed instructions regarding
+how to dump them yourself_) in any channels officially related to FRIT **WILL NOT BE TOLERATED**. Any such messages _will_ be removed, and
+repeat offenders _will_ be blocked/banned.
 
-We have essentially the same fundamental stance about this as the Dolphin Emulator does: Decryption (and possible
-reencryption) of ROMs is a matter of platform migration, which is a generally protected activity in most countries’
-intellectual property laws (and most importantly, has an explicit exception allowing it in the DMCA).
+### Encrypted ROMs
+
+All major consoles and handhelds from the seventh generation onwards have utilized some level of encryption or other obfuscation-based DRM
+for at least some of their software. However, most emulation software for these platforms explicitly requires decrypted ROMs, or possibly
+the decryption keys themselves.
+
+Actually dealing with that decryption is a legally complex issue, with overreaching on this being a common reason for emulation projects to
+be shut down.
+
+We have essentially the same fundamental stance about this as the Dolphin Emulator does: Decryption (and possible reencryption) of ROMs is
+a matter of interoperability and handling of obsolete and/or abandoned software, and thus is generally allowed under most IP laws provided
+the user has legal access to the ROMs in the first place.
 
 However, we take a slightly more conservative stance as far as actually handling it than Dolphin does. When possible, encrypted formats are
 treated as wholly distinct formats from their decrypted equivalents, and users who want to use frit for the purpose of working with encrypted
 ROMs must supply their own decryption keys as part of the plugin configuration for the plugins that provide those ROM formats.
 
-Additionally, we officially do not endorse, condone, or in any other way support use of our handling of encrypted
-ROMs for the purpose of piracy or other forms of circumvention of DRM.
-
 ## AI Disclosure
 
 Generative AI has been used extensively in the development of this project. If you don't like that then that is perfectly fine, and you have
-the option of choosing to not use the project at all.
-
-FRIT would likely never have happened without AI usage, and even if it did it probably wouldn’t have been anywhere near as feature-complete
-as it is now.
+the option of choosing to not use the project at all. That said, FRIT would likely never have happened without AI usage, and even if it did
+it probably wouldn’t have been anywhere near as feature-complete as it is now.
