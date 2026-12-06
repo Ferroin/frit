@@ -20,6 +20,7 @@ lazy from frit.core.plugin import (
     PluginState,
     discover_plugin_modules,
     path_options,
+    validate_plugin_module,
 )
 
 lazy from .loader import ConfigError
@@ -60,7 +61,7 @@ def _database_plugins(modname: str) -> tuple[str, ...]:
     Errors are left for loading the module to report.
     '''
     try:
-        plugins = import_module(modname).FRIT_PLUGINS
+        plugins = validate_plugin_module(modname, import_module(modname)).FRIT_PLUGINS
         return tuple(pid for pid, plugin in plugins.items() if isinstance(plugin, type) and issubclass(plugin, DatabasePlugin))
     except Exception:
         return ()
@@ -92,7 +93,7 @@ def _resolve_path_options(modname: str, plugin_config: dict[str, Mapping[str, An
     Nothing is resolved if the module cannot be imported; loading it reports the error.
     '''
     try:
-        plugins = import_module(modname).FRIT_PLUGINS
+        plugins = validate_plugin_module(modname, import_module(modname)).FRIT_PLUGINS
     except Exception:
         return
 

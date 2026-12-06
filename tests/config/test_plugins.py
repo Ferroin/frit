@@ -6,7 +6,7 @@
 import logging
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Final, Self
+from typing import TYPE_CHECKING, Any, Final, Self, cast
 lazy import sys
 lazy import threading
 
@@ -152,6 +152,30 @@ def test_relative_plugin_paths(monkeypatch: pytest.MonkeyPatch, manager: PluginM
     other = loaded[(_FIRST, 'other')]
     assert isinstance(other, DatabasePluginConfig)
     assert other.discover_paths == (Path('~/dats'),)
+
+
+def test_factory_module_options(monkeypatch: pytest.MonkeyPatch, manager: PluginManager, tmp_path: Path) -> None:
+    '''Modules providing FRIT_PLUGINS through a factory MUST get path resolution and database defaults like mappings do.'''
+    calls: list[tuple[int, int]] = []
+
+    def factory(major: int, minor: int, /) -> dict[str, type[FritPlugin[Any]]]:
+        calls.append((major, minor))
+        return {'db': _Database, 'other': _Database}
+
+    _install(monkeypatch, _FIRST, cast('Mapping[str, type[FritPlugin[Any]]]', factory))
+    config = Config.model_validate({'version': 1, 'state-dir': str(tmp_path), 'cache': {'dat': {'mem-entries': 5}}, 'plugins': {
+        _FIRST: {'other': {'state_dir': 'state'}},
+        _SECOND: False,
+    }}, context={BASE_DIR_KEY: tmp_path / 'conf'})
+
+    load_plugin_modules(config, manager)
+
+    assert calls
+    assert set(calls) == {PLUGIN_API_VERSION}
+    assert _loaded(manager) == {
+        (_FIRST, 'db'): DatabasePluginConfig(state_dir=tmp_path, mem_entries=5),
+        (_FIRST, 'other'): DatabasePluginConfig(state_dir=tmp_path / 'conf' / 'state', mem_entries=5),
+    }
 
 
 def test_relative_plugin_paths_without_file(monkeypatch: pytest.MonkeyPatch, manager: PluginManager, tmp_path: Path) -> None:
