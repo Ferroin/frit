@@ -169,14 +169,14 @@ def test_arj_crc(tmp_path: Path) -> None:
     assert not archive.member_hashes('first.bin')['crc32'].valid
     assert archive.member_digests('first.bin') == {'crc32': RecordedDigest(type='crc32', value=f'{zlib.crc32(_FIRST):08x}')}
     assert archive.read_member_prefixes(('first.bin',), 2) is None
-    engine = import_module('frit.native.7z')
+    import frit.native.seven_zip as engine
     with pytest.raises(engine.ChecksumError):
         archive.open_member('first.bin')
 
 
 @requires_native('7z')
 def test_wrong_engine_format() -> None:
-    engine = import_module('frit.native.7z')
+    engine = import_module('frit.native.seven_zip')
     with pytest.raises(ValueError, match='Unknown archive type'):
         engine.members(BytesIO(_arj()), archive_type='unknown')
     with pytest.raises(engine.ArchiveError, match='list'):
@@ -194,7 +194,7 @@ def test_without_native(tmp_path: Path) -> None:
         archive.writestr(b'content', 'member')
     result = subprocess.run((
         sys.executable, '-c',
-        'import sys; sys.modules["frit.native.7z._seven_zip"] = None; '
+        'import sys; sys.modules["frit.native.seven_zip._seven_zip"] = None; '
         'from frit.core.registry import CONTAINER_REGISTRY; '
         'assert {"arj", "arj-sfx", "microsoft-cab", "microsoft-cab-sfx", "xar"}.isdisjoint(CONTAINER_REGISTRY.formats); '
         'from pathlib import Path; '

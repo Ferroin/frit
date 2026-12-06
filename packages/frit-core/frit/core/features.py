@@ -27,7 +27,7 @@ class NativeFeature(TypedDict):
 # The name of each feature, the package providing it, a description, and the function of the compiled module that reports
 # the implementations it selected for the processor, if any.
 _NATIVE_FEATURES: Final = (
-    ('7z', '7z._seven_zip', 'Read and write 7-Zip archives and read ARJ, CAB, and XAR archives.', None),
+    ('7z', 'seven_zip._seven_zip', 'Read and write 7-Zip archives and read ARJ, CAB, and XAR archives.', None),
     ('lha', 'lhasa._lhasa', 'Read LHA/LZH, LArc, and PMarc archives.', None),
     ('chd', 'chd._chd', 'Accelerate CHD reading, V5 CHD writing, and CD sector processing.', None),
     ('dat', 'dat._dat', 'Accelerate XML DAT parsing.', None),

@@ -392,10 +392,9 @@ def test_sfx_native_no_archive(tmp_path: Path) -> None:
 
 @requires_native('7z')
 def test_anti_items_are_not_visible_and_keep_extraction_indices(tmp_path: Path) -> None:
-    from importlib import import_module
     from io import BytesIO
 
-    native = import_module('frit.native.7z')
+    import frit.native.seven_zip as native
     path = tmp_path / 'anti.7z'
     with path.open('w+b') as destination:
         native.write(destination, [

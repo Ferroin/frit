@@ -46,7 +46,7 @@ class _Plugin(
 
 def test_native_availability(monkeypatch: pytest.MonkeyPatch) -> None:
     '''Report each compiled extension, including one that fails to import.'''
-    failures = {'frit.native.7z._seven_zip', 'frit.native.dat._dat', 'frit.native.struct._struct'}
+    failures = {'frit.native.seven_zip._seven_zip', 'frit.native.dat._dat', 'frit.native.struct._struct'}
     imports = []
 
     def probe(name: str) -> SimpleNamespace:

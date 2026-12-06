@@ -29,7 +29,7 @@ lazy from argparse import ArgumentParser
 
 SRC_DIR: Final = Path(__file__).resolve().parent.parent.parent
 SUPPRESSIONS: Final = SRC_DIR / 'native' / 'tsan.supp'
-# Every frit.native distribution, by the name of its package under frit.native.
+# Every frit.native distribution, by its distribution name suffix.
 PACKAGES: Final = tuple(sorted(path.name.removeprefix('frit-native-')
                               for path in (SRC_DIR / 'packages').glob('frit-native-*') if path.is_dir()))
 # Without C11 threads, Cython locks its module state lookup with a pthread mutex, which ThreadSanitizer understands,

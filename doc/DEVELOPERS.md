@@ -30,7 +30,7 @@ All packages ship `py.typed` markers (and `.pyi` stubs for compiled extensions) 
 | [`frit-frontend-cli`](../packages/frit-frontend-cli/) | `frit.frontend.cli` | Command-line interface providing the `frit` command; depends on `frit-core`, `frit-config`, and `frit-frontend-common`. |
 | [`frit-frontend-mcp`](../packages/frit-frontend-mcp/) | `frit.frontend.mcp` | Model Context Protocol server providing the `frit-mcp` command; depends on `frit-core`, `frit-config`, and `frit-frontend-common`. |
 | [`frit-frontend-common`](../packages/frit-frontend-common/) | `frit.frontend._common` | Internal helpers shared by the frontends. Has no stable public interface; do not depend on it directly. |
-| [`frit-native-7z`](../packages/frit-native-7z/) | `frit.native.7z` | Optional Cython bindings to the official 7-Zip archive engine for reading and writing 7-Zip archives and reading ARJ, CAB, and XAR archives. |
+| [`frit-native-7z`](../packages/frit-native-7z/) | `frit.native.seven_zip` | Optional Cython bindings to the official 7-Zip archive engine for reading and writing 7-Zip archives and reading ARJ, CAB, and XAR archives. |
 | [`frit-native-chd`](../packages/frit-native-chd/) | `frit.native.chd` | Optional Rust V3–V5 CHD reader and V5 CHD writer. |
 | [`frit-native-dat`](../packages/frit-native-dat/) | `frit.native.dat` | Optional Rust XML parser for Logiqx and MAME `listxml` DAT files. |
 | [`frit-native-dolphin`](../packages/frit-native-dolphin/) | `frit.native.dolphin` | Optional Rust helpers for RVZ packing, WIA PURGE decoding, Wii hash group and sector processing, and Wii NFS decryption. |
@@ -45,8 +45,7 @@ plugin settings can additionally depend on `frit-config` and import from `frit.c
 
 `frit.core` and `frit.native` never import from `frit.config` or `frit.frontend`, and `frit.config` never imports from
 `frit.frontend` or `frit.native`. Every `frit.native` package is optional and tailored to `frit.core`; callers normally
-enable them through `frit-core` extras rather than importing `frit.native` directly (note that `frit.native.7z` starts
-with a digit and can only be imported directly via `importlib.import_module('frit.native.7z')`).
+enable them through `frit-core` extras rather than importing `frit.native` directly.
 
 ## Package structure
 

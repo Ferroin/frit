@@ -39,12 +39,12 @@ package/frontend/mcp:
               - packages/frit-frontend-mcp/**
               - tests/frontend/mcp/**
 
-package/native/7z:
+package/native/seven_zip:
   - any:
       - changed-files:
           - any-glob-to-any-file:
               - packages/frit-native-7z/**
-              - tests/native/7z/**
+              - tests/native/seven_zip/**
               - native/cmake/FritNativeSevenZip.cmake
 
 package/native/chd:

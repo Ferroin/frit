@@ -79,6 +79,7 @@ class Platform(Model):
 class Native(Model):
     rust: bool
     abi3t: bool
+    module: Name | None = None
 
 
 class Config(Model):
@@ -143,11 +144,12 @@ def select_native(config: Config, hooks: Collection[str], changed: Sequence[str]
     A distribution is selected when its build hook is in *hooks*, or when its native tests, or the native test
     infrastructure, are among the *changed* files.'''
     selected = {hook.removeprefix('build-') for hook in hooks if hook.startswith('build-')}
+    distributions = {entry.module or name: name for name, entry in config.native.items()}
     for file in changed:
         if re.match(ALL_NATIVE_REGEX, file):
             selected.update(config.native)
         elif match := re.match(NATIVE_TESTS_REGEX, file):
-            selected.add(match.group(1))
+            selected.add(distributions.get(match.group(1), match.group(1)))
     return selected & set(config.native)
 
 

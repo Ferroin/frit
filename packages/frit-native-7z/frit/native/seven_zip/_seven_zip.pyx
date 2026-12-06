@@ -12,7 +12,6 @@
    passed to a call MUST NOT be used by anything else while it runs.'''
 
 import builtins
-import importlib
 import operator
 import os
 
@@ -21,7 +20,7 @@ from libc.stdint cimport UINT32_MAX, UINT64_MAX, int64_t, uint8_t, uint32_t, uin
 from libc.stdlib cimport calloc, free
 from libc.string cimport memcpy
 
-Member = importlib.import_module('frit.native.7z._metadata').Member
+from ._metadata import Member
 
 
 cdef extern from '_seven_zip_bridge.h' nogil:
@@ -85,9 +84,6 @@ class ArchiveError(OSError):
 
 class ChecksumError(ArchiveError):
     '''A decoded archive member failed checksum verification.'''
-
-
-ArchiveError.__module__ = ChecksumError.__module__ = 'frit.native.7z._seven_zip'
 
 
 cdef class _Streams:

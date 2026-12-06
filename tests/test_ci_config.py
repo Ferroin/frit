@@ -28,7 +28,7 @@ platforms:
   - {id: windows-x86_64, runner: windows-2025, arch: AMD64, standalone: true}
   - {id: macos-aarch64, runner: macos-15, arch: arm64}
 native:
-  c: {rust: false, abi3t: false}
+  c: {rust: false, abi3t: false, module: c_engine}
   r: {rust: true, abi3t: true}
 '''
 
@@ -64,8 +64,9 @@ def test_check_consistent(script: dict[str, Any], tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(('old', 'new', 'problem'), [
-    ('  c: {rust: false, abi3t: false}\n', '', 'frit-native-c is not listed in native'),
-    ('  c: {rust: false, abi3t: false}\n', '  c: {rust: false, abi3t: false}\n  x: {rust: false, abi3t: false}\n',
+    ('  c: {rust: false, abi3t: false, module: c_engine}\n', '', 'frit-native-c is not listed in native'),
+    ('  c: {rust: false, abi3t: false, module: c_engine}\n',
+     '  c: {rust: false, abi3t: false, module: c_engine}\n  x: {rust: false, abi3t: false}\n',
      'native lists x, which has no distribution'),
     ('c: {rust: false', 'c: {rust: true', 'native c: rust must be false'),
     ('r: {rust: true, abi3t: true}', 'r: {rust: true, abi3t: false}', 'native r: abi3t must be true'),
@@ -106,6 +107,7 @@ def test_outputs(script: dict[str, Any], tmp_path: Path) -> None:
 @pytest.mark.parametrize(('hooks', 'changed', 'selected'), [
     ([], [], set()),
     (['build-c', 'ruff', 'build-unknown'], [], {'c'}),
+    ([], ['tests/native/c_engine/test_c.py'], {'c'}),
     ([], ['tests/native/r/test_r.py', 'tests/native/other/test.py'], {'r'}),
     ([], ['tests/native/conftest.py'], {'c', 'r'}),
     ([], ['.github/scripts/native-tsan.py'], {'c', 'r'}),

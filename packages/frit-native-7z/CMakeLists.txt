@@ -14,7 +14,7 @@ include("${FRIT_NATIVE_SHARED_DIR}/cmake/FritNativeModule.cmake")
 include("${FRIT_NATIVE_SHARED_DIR}/cmake/FritNativeSevenZip.cmake")
 frit_native_add_seven_zip("${CMAKE_CURRENT_SOURCE_DIR}/vendor/7zip")
 
-frit_native_add_module(_seven_zip PACKAGE frit.native.seven_zip INSTALL_PACKAGE frit.native.7z)
+frit_native_add_module(_seven_zip PACKAGE frit.native.seven_zip)
 set(bridge "${CMAKE_CURRENT_SOURCE_DIR}/frit/native/seven_zip")
 target_sources(_seven_zip PRIVATE "${bridge}/_seven_zip_bridge.cpp")
 target_include_directories(_seven_zip PRIVATE "${bridge}")
@@ -30,5 +30,5 @@ target_link_libraries(_seven_zip PRIVATE frit_seven_zip)
 
 install(
     FILES "${bridge}/__init__.py" "${bridge}/_metadata.py" "${bridge}/_seven_zip.pyi" "${bridge}/_volumes.py" "${bridge}/py.typed"
-    DESTINATION frit/native/7z
+    DESTINATION frit/native/seven_zip
 )

@@ -448,11 +448,11 @@ from pathlib import Path
 from zipfile import ZipFile
 
 if sys.argv[1] == 'SevenZip':
-    sys.modules['frit.native.7z._seven_zip'] = None
+    sys.modules['frit.native.seven_zip._seven_zip'] = None
 
 import frit.core.file.container.seven_zip
 
-# NativeSevenZip only exists with frit.native.7z.
+# NativeSevenZip only exists with frit.native.seven_zip.
 backend = getattr(frit.core.file.container.seven_zip, sys.argv[1])
 archive = backend(Path(sys.argv[2]))
 

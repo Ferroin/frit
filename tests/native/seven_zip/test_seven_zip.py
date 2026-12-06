@@ -18,11 +18,11 @@ if TYPE_CHECKING:
     from typing import Final, Self
 
 try:
-    _ENGINE: Final = import_module('frit.native.7z')
+    _ENGINE: Final = import_module('frit.native.seven_zip')
 except ModuleNotFoundError as exc:
-    if exc.name not in ('frit.native', 'frit.native.7z'):
+    if exc.name not in ('frit.native', 'frit.native.seven_zip'):
         raise
-    pytest.skip('frit.native.7z is unavailable', allow_module_level=True)
+    pytest.skip('frit.native.seven_zip is unavailable', allow_module_level=True)
 
 _CONTENT: Final = b'stored example data' * 128
 
@@ -157,8 +157,8 @@ def test_import_preserves_free_threading() -> None:
     if sysconfig.get_config_var('Py_GIL_DISABLED'):
         result = subprocess.run(
             (sys.executable, '-I', '-W', 'error', '-c',
-             'import importlib, sys; assert not sys._is_gil_enabled(); '
-             'importlib.import_module("frit.native.7z"); assert not sys._is_gil_enabled()'),
+             'import sys; assert not sys._is_gil_enabled(); '
+             'from frit.native.seven_zip import members; assert callable(members); assert not sys._is_gil_enabled()'),
             capture_output=True, text=True, check=False, timeout=15,
         )
         assert result.returncode == 0, result.stderr

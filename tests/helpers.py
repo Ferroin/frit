@@ -56,7 +56,7 @@ def load_seven_zip_fallback() -> ModuleType:
     assert spec is not None and spec.loader is not None
     module = module_from_spec(spec)
     with pytest.MonkeyPatch.context() as patch:
-        patch.setitem(sys.modules, 'frit.native.7z', None)
+        patch.setitem(sys.modules, 'frit.native.seven_zip', None)
         patch.setitem(sys.modules, name, module)
         spec.loader.exec_module(module)
     return module

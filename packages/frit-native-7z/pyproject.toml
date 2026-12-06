@@ -66,8 +66,8 @@ cache-keys = [
 build = ["cp315-*"]
 build-frontend = "build"
 test-requires = ["pytest"]
-test-sources = ["tests/native/7z"]
-test-command = "pytest -W error tests/native/7z"
+test-sources = ["tests/native/seven_zip"]
+test-command = "pytest -W error tests/native/seven_zip"
 
 [build-system]
 requires = ["cython>=3.3.1,<4.0.0", "scikit-build-core>=1.1.2,<1.2.0"]

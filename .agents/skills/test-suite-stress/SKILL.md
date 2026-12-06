@@ -135,14 +135,18 @@ label MUST name exactly one configuration.
 
 10. **Optional native modules**: the root `AGENTS.md` requires `frit.core` and `frit.frontend.cli` to keep working
     without the `frit.native` packages. From the repository root, derive the import names from the distribution
-    directory names. Block them all in one run, and at `deep` depth block each on its own:
+    directory names, mapping `frit-native-7z` to `frit.native.seven_zip`. Block them all in one run, and at `deep` depth block each on its own:
 
     ```sh
     (
         set --
         for manifest in packages/frit-native-*/pyproject.toml; do
             package=${manifest%/pyproject.toml}
-            module=frit.native.${package##*/frit-native-}
+            module=${package##*/frit-native-}
+            case "$module" in
+                7z) module=seven_zip ;;
+            esac
+            module=frit.native.$module
             set -- "$@" --stress-block "$module"
         done
         $RUN $RESULTS no-native "$@"

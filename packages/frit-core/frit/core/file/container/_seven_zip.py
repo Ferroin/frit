@@ -3,7 +3,6 @@
 
 '''Shared reader for archive formats provided by the optional 7-Zip engine.'''
 
-from importlib import import_module
 from typing import TYPE_CHECKING, Final, Protocol, Self, cast
 lazy from contextlib import ExitStack
 lazy from zlib import crc32_combine
@@ -27,7 +26,7 @@ if TYPE_CHECKING:
 
 def _load_native() -> ModuleType | None:
     try:
-        backend = import_module('frit.native.7z')
+        import frit.native.seven_zip as backend
         # The public package defers the extension import until an export is accessed.
         return backend if callable(backend.members) else None
     except ImportError:

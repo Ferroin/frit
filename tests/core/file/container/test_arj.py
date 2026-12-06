@@ -10,7 +10,7 @@
    file continued from the previous volume, which records its offset in the extended file position field.
 
    The member listing of the 7-Zip engine is replaced with the listing the archive is built from, so that the catalog
-   checks of the headers are tested without frit.native.7z.
+   checks of the headers are tested without frit.native.seven_zip.
 '''
 
 from dataclasses import dataclass
