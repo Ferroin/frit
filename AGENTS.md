@@ -422,6 +422,9 @@ package.
 
 ## Testing
 
+- If a change causes a previously passing test to be skipped without explicitly marking it as skipped, the agent MUST
+  investigate the cause and fix it if possible. If the agent cannot fix it, the agent MUST report the affected tests
+  and the cause of the skip, if known, to the user.
 - If the detect-secrets check fails, the agent MUST ask the user to review each finding, identify its file and line,
   and explain what the flagged value does and why it is needed, or state when its need cannot be established. The agent
   MUST obtain the user’s decision for each finding before adding an exclusion.
