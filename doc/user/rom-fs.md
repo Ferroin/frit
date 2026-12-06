@@ -71,7 +71,8 @@ and identifiers. Fields that FRIT does not recognize or that a filesystem does n
 ## Reading files
 
 Reading a file returns its exact bytes, undecoded and with no newline added. Reading a directory, including the virtual
-root, is an error. A final symbolic link is followed when reading.
+root, is an error. Whether a final symbolic link is followed when
+reading depends on the command, as described above.
 
 ## Errors
 
