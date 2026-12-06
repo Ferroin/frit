@@ -185,7 +185,7 @@ def test_builtin_default_disabled(monkeypatch: pytest.MonkeyPatch, manager: Plug
 def _install[ConfigT](monkeypatch: pytest.MonkeyPatch, plugin: type[FritPlugin[ConfigT]], module_name: str) -> None:
     module = ModuleType(module_name)
     vars(module).update(
-        FRIT_PLUGIN_API_VERSION=PLUGIN_API_VERSION, FRIT_PLUGIN_MODULE_NAME='Test naming', FRIT_PLUGIN_VERSION='1',
+        FRIT_PLUGIN_API_MIN_VERSION=PLUGIN_API_VERSION, FRIT_PLUGIN_MODULE_NAME='Test naming', FRIT_PLUGIN_VERSION='1',
         FRIT_PLUGINS={'parser': plugin}, FORMATS=(_Custom,),
     )
     monkeypatch.setitem(sys.modules, module_name, module)

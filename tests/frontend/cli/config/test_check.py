@@ -59,7 +59,7 @@ def plugin_module(monkeypatch: pytest.MonkeyPatch) -> None:
     '''Install the synthetic plugin module.'''
     module = ModuleType(MODULE)
     vars(module).update(
-        FRIT_PLUGIN_API_VERSION=PLUGIN_API_VERSION,
+        FRIT_PLUGIN_API_MIN_VERSION=PLUGIN_API_VERSION,
         FRIT_PLUGIN_MODULE_NAME='Test plugins',
         FRIT_PLUGIN_VERSION='1.0',
         FRIT_PLUGINS=frozendict({'conf': _Configurable, 'plain': _Plain}),

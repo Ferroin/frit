@@ -10,7 +10,7 @@
 
 from typing import TYPE_CHECKING
 
-from ...plugin import PLUGIN_API_VERSION, PluginKind, format_plugin
+from ...plugin import PluginKind, format_plugin
 from ...version import VERSION
 lazy from . import arj, bzip2, cab, gzip, lha, rar, seven_zip, tar, xar, xz, zip, zstd
 lazy from ...registry import CONTAINER_REGISTRY as REGISTRY
@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 #: The container format modules, in the order their plugins are loaded.
 _MODULES: Final = ('arj', 'bzip2', 'cab', 'gzip', 'lha', 'rar', 'seven_zip', 'tar', 'xar', 'xz', 'zip', 'zstd')
 
-FRIT_PLUGIN_API_VERSION: Final = PLUGIN_API_VERSION
+FRIT_PLUGIN_API_MIN_VERSION: Final = (1, 0)
 FRIT_PLUGIN_MODULE_NAME: Final = 'Built-in container formats'
 FRIT_PLUGIN_VERSION: Final = VERSION
 FRIT_PLUGINS: Final = frozendict({
@@ -38,7 +38,7 @@ FRIT_PLUGINS: Final = frozendict({
 
 __all__: Final = (
     'FRIT_PLUGINS',
-    'FRIT_PLUGIN_API_VERSION',
+    'FRIT_PLUGIN_API_MIN_VERSION',
     'FRIT_PLUGIN_MODULE_NAME',
     'FRIT_PLUGIN_VERSION',
     'REGISTRY',

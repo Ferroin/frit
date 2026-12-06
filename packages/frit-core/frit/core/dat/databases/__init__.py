@@ -26,7 +26,6 @@
 
 from typing import TYPE_CHECKING
 
-from frit.core.plugin import PLUGIN_API_VERSION
 from frit.core.version import VERSION
 
 from .bizhawk import BizHawkDatabasePlugin
@@ -44,7 +43,7 @@ if TYPE_CHECKING:
 
     from frit.core.dat.plugin import DatabasePlugin
 
-FRIT_PLUGIN_API_VERSION: Final = PLUGIN_API_VERSION
+FRIT_PLUGIN_API_MIN_VERSION: Final = (1, 0)
 FRIT_PLUGIN_MODULE_NAME: Final = 'Built-in databases'
 FRIT_PLUGIN_VERSION: Final = VERSION
 FRIT_PLUGINS: Final[frozendict[str, type[DatabasePlugin[Any]]]] = frozendict({
@@ -63,7 +62,7 @@ __all__: Final = (
     'BizHawkDatabasePlugin',
     'FBNeoDatabasePlugin',
     'FRIT_PLUGINS',
-    'FRIT_PLUGIN_API_VERSION',
+    'FRIT_PLUGIN_API_MIN_VERSION',
     'FRIT_PLUGIN_MODULE_NAME',
     'FRIT_PLUGIN_VERSION',
     'LibretroDatabasePlugin',

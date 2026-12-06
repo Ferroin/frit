@@ -862,7 +862,7 @@ def test_database_plugins(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplo
     '''Loaded database plugins MUST be returned by database ID, and duplicates ignored with a warning.'''
     module = ModuleType(_MODNAME)
     vars(module).update(
-        FRIT_PLUGIN_API_VERSION=PLUGIN_API_VERSION,
+        FRIT_PLUGIN_API_MIN_VERSION=PLUGIN_API_VERSION,
         FRIT_PLUGIN_MODULE_NAME='Test databases',
         FRIT_PLUGIN_VERSION='1',
         FRIT_PLUGINS=frozendict({'a': _TestDatabase, 'b': _Duplicate, 'c': _Failing, 'd': _NotDatabase}),

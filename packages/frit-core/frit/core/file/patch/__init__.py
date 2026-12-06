@@ -29,7 +29,7 @@ from .base import (
     observe_generation,
     report_generated,
 )
-from ...plugin import PLUGIN_API_VERSION, PluginKind, format_plugin
+from ...plugin import PluginKind, format_plugin
 from ...version import VERSION
 lazy from . import aps, bps, bsdiff, ips, pmsr, ppf, rup, ups, vcdiff, xdelta1
 lazy from .exceptions import ApplyFailed, InvalidPatch, InvalidSource, PatchError, UnreadablePatch
@@ -76,7 +76,7 @@ def patch_stage(stage: PatchStage) -> Iterator[None]:
 #: The patch format modules, in the order their plugins are loaded.
 _MODULES: Final = ('aps', 'bps', 'bsdiff', 'ips', 'pmsr', 'ppf', 'rup', 'ups', 'vcdiff', 'xdelta1')
 
-FRIT_PLUGIN_API_VERSION: Final = PLUGIN_API_VERSION
+FRIT_PLUGIN_API_MIN_VERSION: Final = (1, 0)
 FRIT_PLUGIN_MODULE_NAME: Final = 'Built-in patch formats'
 FRIT_PLUGIN_VERSION: Final = VERSION
 FRIT_PLUGINS: Final = frozendict({
@@ -323,7 +323,7 @@ def load_patch(path: Path | FileObjectInfo, cls: type[PatchFormat], *, limits: P
 __all__: Final = (
     'AutopatchCandidates',
     'FRIT_PLUGINS',
-    'FRIT_PLUGIN_API_VERSION',
+    'FRIT_PLUGIN_API_MIN_VERSION',
     'FRIT_PLUGIN_MODULE_NAME',
     'FRIT_PLUGIN_VERSION',
     'ApplyFailed',

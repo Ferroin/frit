@@ -75,7 +75,7 @@ def plugin_module(monkeypatch: pytest.MonkeyPatch) -> None:
     '''Make the synthetic plugin module the only plugin module that is available.'''
     module = ModuleType(MODULE)
     for name, value in (
-        ('FRIT_PLUGIN_API_VERSION', PLUGIN_API_VERSION),
+        ('FRIT_PLUGIN_API_MIN_VERSION', PLUGIN_API_VERSION),
         ('FRIT_PLUGIN_MODULE_NAME', 'Test plugins'),
         ('FRIT_PLUGIN_VERSION', '1.0'),
         ('FRIT_PLUGINS', frozendict({'conf': _Configurable, 'plain': _Plain})),

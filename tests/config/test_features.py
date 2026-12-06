@@ -139,7 +139,7 @@ def test_plugin_requirements(monkeypatch: pytest.MonkeyPatch) -> None:
     '''Include requirements from initialized plugins without exposing their configuration values.'''
     mod = ModuleType('frit_test_feature_plugin')
     vars(mod).update(
-        FRIT_PLUGIN_API_VERSION=PLUGIN_API_VERSION,
+        FRIT_PLUGIN_API_MIN_VERSION=PLUGIN_API_VERSION,
         FRIT_PLUGIN_MODULE_NAME='Test features',
         FRIT_PLUGIN_VERSION='test-version',
         FRIT_PLUGINS={'feature': _Plugin, 'disabled': _Plugin},

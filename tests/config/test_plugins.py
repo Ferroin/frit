@@ -70,7 +70,7 @@ def _install(monkeypatch: pytest.MonkeyPatch, modname: str, plugins: Mapping[str
     '''Install a synthetic plugin module under the given name.'''
     module = ModuleType(modname)
     vars(module).update(
-        FRIT_PLUGIN_API_VERSION=PLUGIN_API_VERSION,
+        FRIT_PLUGIN_API_MIN_VERSION=PLUGIN_API_VERSION,
         FRIT_PLUGINS=plugins,
         FRIT_PLUGIN_VERSION='1.0',
         FRIT_PLUGIN_MODULE_NAME=modname,

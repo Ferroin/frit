@@ -567,7 +567,7 @@ def startup_manager(monkeypatch: pytest.MonkeyPatch) -> PluginManager:
     manager = PluginManager()
     module = ModuleType(_STARTUP_MODULE)
     vars(module).update(
-        FRIT_PLUGIN_API_VERSION=PLUGIN_API_VERSION,
+        FRIT_PLUGIN_API_MIN_VERSION=PLUGIN_API_VERSION,
         FRIT_PLUGINS={'startup': _StartupPlugin},
         FRIT_PLUGIN_VERSION='1.0',
         FRIT_PLUGIN_MODULE_NAME='Startup Plugins',

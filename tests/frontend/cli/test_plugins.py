@@ -54,7 +54,7 @@ def test_plugins_reports_configuration(tmp_path: Path, monkeypatch: pytest.Monke
     '''The listing MUST show built-in, advertised, and configured modules and report option presence.'''
     module = ModuleType('frit_test_advertised')
     vars(module).update(
-        FRIT_PLUGIN_API_VERSION=PLUGIN_API_VERSION,
+        FRIT_PLUGIN_API_MIN_VERSION=PLUGIN_API_VERSION,
         FRIT_PLUGIN_MODULE_NAME='Test module',
         FRIT_PLUGIN_VERSION='test-version',
         FRIT_PLUGINS={'lookup': _Plugin, 'disabled': _Plugin, 'default': _Plugin},

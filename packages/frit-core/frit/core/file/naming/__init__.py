@@ -16,14 +16,14 @@
 
 from typing import Final
 
-from ...plugin import PLUGIN_API_VERSION, PluginKind, format_plugin
+from ...plugin import PluginKind, format_plugin
 from ...version import VERSION
 lazy from . import nointro, redump, tosec
 lazy from ._base import _REGISTRY as REGISTRY, NameInfo, NameInfoRegistry, NameInfoValue
 
 _MODULES: Final = ('nointro', 'redump', 'tosec')
 
-FRIT_PLUGIN_API_VERSION: Final = PLUGIN_API_VERSION
+FRIT_PLUGIN_API_MIN_VERSION: Final = (1, 0)
 FRIT_PLUGIN_MODULE_NAME: Final = 'Built-in filename parsers'
 FRIT_PLUGIN_VERSION: Final = VERSION
 FRIT_PLUGINS: Final = frozendict({
@@ -40,7 +40,7 @@ FRIT_PLUGINS: Final = frozendict({
 
 __all__: Final = (
     'FRIT_PLUGINS',
-    'FRIT_PLUGIN_API_VERSION',
+    'FRIT_PLUGIN_API_MIN_VERSION',
     'FRIT_PLUGIN_MODULE_NAME',
     'FRIT_PLUGIN_VERSION',
     'REGISTRY',

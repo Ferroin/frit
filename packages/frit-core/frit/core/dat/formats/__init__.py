@@ -15,7 +15,7 @@
 
 from typing import TYPE_CHECKING
 
-from frit.core.plugin import PLUGIN_API_VERSION, FormatPlugin, PluginKind, format_plugin
+from frit.core.plugin import FormatPlugin, PluginKind, format_plugin
 from frit.core.version import VERSION
 
 from .frit_cache import DATCache
@@ -27,7 +27,7 @@ if TYPE_CHECKING:
 
 DATABASE_REGISTRY.register(DATCache, required=True)
 
-FRIT_PLUGIN_API_VERSION: Final = PLUGIN_API_VERSION
+FRIT_PLUGIN_API_MIN_VERSION: Final = (1, 0)
 FRIT_PLUGIN_MODULE_NAME: Final = 'Built-in database formats'
 FRIT_PLUGIN_VERSION: Final = VERSION
 FRIT_PLUGINS: Final[frozendict[str, type[FormatPlugin]]] = frozendict({
@@ -44,7 +44,7 @@ FRIT_PLUGINS: Final[frozendict[str, type[FormatPlugin]]] = frozendict({
 
 __all__: Final = (
     'FRIT_PLUGINS',
-    'FRIT_PLUGIN_API_VERSION',
+    'FRIT_PLUGIN_API_MIN_VERSION',
     'FRIT_PLUGIN_MODULE_NAME',
     'FRIT_PLUGIN_VERSION',
     'ares_bml',

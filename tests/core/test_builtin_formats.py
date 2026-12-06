@@ -24,7 +24,7 @@ lazy import frit.core.formats.nintendo.nes as nes
 lazy from frit.core.dat.formats.frit_cache import DATCache
 lazy from frit.core.dat.registry import DATABASE_REGISTRY
 lazy from frit.core.file.node import Archive
-lazy from frit.core.plugin import BUILTIN_MODULES, PLUGIN_API_VERSION, PLUGIN_MANAGER, FormatPlugin, FritPluginModule
+lazy from frit.core.plugin import BUILTIN_MODULES, PLUGIN_MANAGER, FormatPlugin, FritPluginModule, validate_plugin_module
 lazy from frit.core.registry import CONTAINER_REGISTRY, FORMAT_REGISTRY, PATCH_REGISTRY
 lazy from frit.core.rom.base import ROM, CompoundROMFormat
 
@@ -217,15 +217,16 @@ def test_builtin_plugins(modname: str) -> None:
     module = importlib.import_module(modname)
 
     assert isinstance(module, FritPluginModule)
-    assert module.FRIT_PLUGIN_API_VERSION == PLUGIN_API_VERSION
-    assert set(module.FRIT_PLUGINS) == set(_BUILTIN_PLUGINS[modname])
+    assert module.FRIT_PLUGIN_API_MIN_VERSION == (1, 0)
+    plugins = validate_plugin_module(modname, module).FRIT_PLUGINS
+    assert set(plugins) == set(_BUILTIN_PLUGINS[modname])
 
-    for pid, plugin in module.FRIT_PLUGINS.items():
+    for pid, plugin in plugins.items():
         # ROM plugin IDs join the manufacturer package and the platform module with an underscore.
-        module = pid.replace('_', '.', 1) if modname == 'frit.core.formats' else pid
+        module_suffix = pid.replace('_', '.', 1) if modname == 'frit.core.formats' else pid
 
         assert issubclass(plugin, FormatPlugin)
-        assert plugin.MODULES == (f'{modname}.{module}',)
+        assert plugin.MODULES == (f'{modname}.{module_suffix}',)
 
 
 def test_builtin_database_plugins() -> None:

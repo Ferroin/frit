@@ -25,11 +25,13 @@ from .types.exceptions import FRITException
 
 _LOGGER: Final = logging.getLogger(__name__)
 
-PLUGIN_API_VERSION: Final = 1
-'''Version of the plugin API provided by this module.
+PLUGIN_API_VERSION: Final = (1, 0)
+'''Major and minor version of the plugin API provided by this module.
 
-   This is incremented whenever an incompatible change is made to the plugin API. Plugin modules declare the version they were written
-   for in `FRIT_PLUGIN_API_VERSION`, and are only loaded if it matches exactly.'''
+   Breaking changes increment the major and reset the minor to zero, and require a frit.core major release.
+   Backwards-compatible additions increment the minor and require at least a frit.core minor release.'''
+
+_MAX_PLUGIN_API_MINOR: Final = 2**32 - 1
 
 
 class PluginException(FRITException):
@@ -528,29 +530,29 @@ def format_plugin(
 class FritPluginModule(Protocol):
     '''Protocol for modules providing FRIT plugins.
 
-       Plugin modules are expected to provide four top level variables:
-
-       - `FRIT_PLUGIN_API_VERSION`: The version of the plugin API that
-       the module was written for, as an int. This MUST be equal to
-       `PLUGIN_API_VERSION` for the module to be loaded.
-
-       - `FRIT_PLUGINS`: Contains a mapping of plugin IDs to plugin
-       classes. Plugin IDs MUST be composed only of ASCII letters,
-       ASCII digits, `-`, and `_`, and MUST NOT be empty. Plugin classes
-       MUST be non-abstract subclasses of FritPlugin that define their
-       own name.
-       - `FRIT_PLUGIN_VERSION`: The version of the plugin module, as a
-       user-friendly string. This is what gets reported to the user when
-       they query the loaded plugins.
-       - `FRIT_PLUGIN_MODULE_NAME`: The name of the plugin module, as a
-       user-friendly string. This is what gets reported to the user when
-       they query the loaded plugins.
+       - `FRIT_PLUGIN_API_MIN_VERSION`: The minimum API version required, inclusive. A bare major implies minor zero.
+       - `FRIT_PLUGIN_API_MAX_VERSION`: The optional maximum API version supported, inclusive. A bare major implies
+         the largest minor (2**32 - 1). If omitted, it defaults to the minimum's major and the largest minor.
+       - `FRIT_PLUGINS`: A mapping of plugin IDs to plugin classes, or a function taking the host API major and minor
+         as two positional arguments and returning that mapping. IDs MUST contain only ASCII letters, ASCII digits,
+         `-`, and `_`, and MUST NOT be empty. Classes MUST be concrete subclasses of FritPlugin that define their own name.
+       - `FRIT_PLUGIN_VERSION`: The user-facing version of the module.
+       - `FRIT_PLUGIN_MODULE_NAME`: The display name of the module.
        '''
-    FRIT_PLUGIN_API_VERSION: int
-    # The configuration type varies between plugins, and is checked at runtime against META.config.
-    FRIT_PLUGINS: Mapping[str, type[FritPlugin[Any]]]
+    FRIT_PLUGIN_API_MIN_VERSION: int | tuple[int, int]
+    # The configuration type varies between plugins and is checked at runtime against META.config.
+    FRIT_PLUGINS: Mapping[str, type[FritPlugin[Any]]] | Callable[[int, int], Mapping[str, type[FritPlugin[Any]]]]
     FRIT_PLUGIN_VERSION: str
     FRIT_PLUGIN_MODULE_NAME: str
+
+
+@dataclass(kw_only=True, frozen=True, slots=True)
+class ValidatedPluginModule:
+    '''Plugin module metadata and its resolved declarations for the host API version.'''
+
+    FRIT_PLUGIN_MODULE_NAME: str
+    FRIT_PLUGIN_VERSION: str
+    FRIT_PLUGINS: Mapping[str, type[FritPlugin[Any]]]
 
 
 class PluginKind(Enum):
@@ -675,24 +677,61 @@ def _validate_plugin(modname: str, pid: object, plugin: object) -> None:
         raise PluginException(f'provides plugin "{pid}", which requires itself.')
 
 
-def validate_plugin_module(name: str, ref: object, /) -> FritPluginModule:
-    '''Validate an imported plugin module and return it, or raise PluginException with the reason it is unusable.'''
-    if not isinstance(ref, FritPluginModule) or not isinstance(ref.FRIT_PLUGINS, Mapping):
+def _parse_plugin_api_bound(value: object, default_minor: int, attribute: str) -> tuple[int, int]:
+    if type(value) is int:
+        major, minor = value, default_minor
+    elif isinstance(value, tuple) and len(value) == 2:
+        major, minor = value
+    else:
+        raise PluginException(f'has invalid {attribute}: {value!r}')
+
+    if type(major) is not int or type(minor) is not int or major < 1 or not 0 <= minor <= _MAX_PLUGIN_API_MINOR:
+        raise PluginException(f'has invalid {attribute}: {value!r}')
+    return major, minor
+
+
+def validate_plugin_module(name: str, ref: object, /) -> ValidatedPluginModule:
+    '''Resolve and validate an imported plugin module, or raise PluginException with the reason it is unusable.'''
+    if not isinstance(ref, FritPluginModule):
         raise PluginException('is not a FRIT plugin module')
 
-    api_version = ref.FRIT_PLUGIN_API_VERSION
-    if type(api_version) is not int or api_version != PLUGIN_API_VERSION:
+    minimum = _parse_plugin_api_bound(ref.FRIT_PLUGIN_API_MIN_VERSION, 0, 'FRIT_PLUGIN_API_MIN_VERSION')
+    maximum = _parse_plugin_api_bound(
+        getattr(ref, 'FRIT_PLUGIN_API_MAX_VERSION', minimum[0]), _MAX_PLUGIN_API_MINOR, 'FRIT_PLUGIN_API_MAX_VERSION',
+    )
+    if minimum > maximum:
+        raise PluginException('declares a minimum plugin API version greater than its maximum')
+
+    version = PLUGIN_API_VERSION
+    if not minimum <= version <= maximum:
         raise PluginException(
-            f'requires plugin API version {api_version!r}, but version {PLUGIN_API_VERSION} is provided',
+            f'supports plugin API versions {minimum[0]}.{minimum[1]} through {maximum[0]}.{maximum[1]}, '
+            f'but version {version[0]}.{version[1]} is provided',
         )
 
-    for pid, plugin in ref.FRIT_PLUGINS.items():
+    plugins = ref.FRIT_PLUGINS
+    if not isinstance(plugins, Mapping):
+        if not callable(plugins):
+            raise PluginException('is not a FRIT plugin module')
+        try:
+            plugins = plugins(*version)
+        except Exception as exc:  # noqa: BLE001
+            # Plugin factories can raise arbitrary exceptions, just like module imports.
+            raise PluginException(f'FRIT_PLUGINS factory failed: {exc}') from exc
+        if not isinstance(plugins, Mapping):
+            raise PluginException('FRIT_PLUGINS factory did not return a mapping')
+
+    for pid, plugin in plugins.items():
         _validate_plugin(name, pid, plugin)
 
-    return ref
+    return ValidatedPluginModule(
+        FRIT_PLUGIN_MODULE_NAME=ref.FRIT_PLUGIN_MODULE_NAME,
+        FRIT_PLUGIN_VERSION=ref.FRIT_PLUGIN_VERSION,
+        FRIT_PLUGINS=frozendict(plugins),
+    )
 
 
-def _read_plugin_module(name: str) -> FritPluginModule | None:
+def _read_plugin_module(name: str) -> ValidatedPluginModule | None:
     ref = _import_complete_module(name)
     if ref is None:
         return None
@@ -765,7 +804,7 @@ _PREPARING: Final[ContextVar[frozenset[_ImportRequest]]] = ContextVar('frit.core
 @dataclass(kw_only=True, slots=True)
 class _PreparedImports:
     '''Import results for one operation, including failures to report during application.'''
-    modules: dict[str, FritPluginModule | Exception | None] = field(default_factory=dict)
+    modules: dict[str, ValidatedPluginModule | Exception | None] = field(default_factory=dict)
     formats: dict[type[FormatPlugin[Any]], _FormatDeclaration | Exception | None] = field(default_factory=dict)
 
     deferred_modules: dict[str, _ModuleLoad] = field(default_factory=dict)
@@ -877,7 +916,7 @@ class PluginManager:
         self._hooks = 0
         self._load_order: list[_Ident] = list()
         self._lock = RLock()
-        self._modules: dict[str, FritPluginModule] = dict()
+        self._modules: dict[str, ValidatedPluginModule] = dict()
         self._pending: list[_Ident] = list()
         self._plugins: dict[_Ident, FritPlugin] = dict()
         self._prepared = _PreparedImports()
@@ -959,7 +998,7 @@ class PluginManager:
         default_names = self.default_modules
         advertised = None
 
-        def declaration(name: str) -> FritPluginModule | None:
+        def declaration(name: str) -> ValidatedPluginModule | None:
             if name in self._disabled:
                 return None
             if name in self._modules:
@@ -1227,7 +1266,7 @@ class PluginManager:
 
     def _load_module(
         self: Self, modname: str, config: Mapping[str, Mapping[str, Any]] = frozendict(), exclude: Collection[str] = (),
-        *, imported: FritPluginModule | None = None,
+        *, imported: ValidatedPluginModule | None = None,
     ) -> None:
         '''Publish an imported plugin module while holding the manager lock.'''
         if modname in self._modules:
@@ -1894,6 +1933,7 @@ __all__: Final = (
     'PluginState',
     'PluginUnavailable',
     'TrackedRegistry',
+    'ValidatedPluginModule',
     'discover_plugin_modules',
     'format_plugin',
     'load_plugin_module',

@@ -21,7 +21,7 @@ from .nintendo._rvz_plugin import GameCubePlugin
 from .nintendo._wii_plugin import WiiPlugin
 from .snk._neosd_plugin import NeoSDPlugin
 from .sony._psp_plugin import PSPPlugin
-from ..plugin import PLUGIN_API_VERSION, PluginKind, format_plugin
+from ..plugin import PluginKind, format_plugin
 from ..version import VERSION
 lazy from . import (
     amstrad,
@@ -155,7 +155,7 @@ _MODULES: Final = (
     ('welback', 'megaduck'),
 )
 
-FRIT_PLUGIN_API_VERSION: Final = PLUGIN_API_VERSION
+FRIT_PLUGIN_API_MIN_VERSION: Final = (1, 0)
 FRIT_PLUGIN_MODULE_NAME: Final = 'Built-in ROM formats'
 FRIT_PLUGIN_VERSION: Final = VERSION
 _CHD_PLUGINS: Final = frozendict({
@@ -209,7 +209,7 @@ FRIT_PLUGINS: Final = frozendict({
 
 __all__: Final = (
     'FRIT_PLUGINS',
-    'FRIT_PLUGIN_API_VERSION',
+    'FRIT_PLUGIN_API_MIN_VERSION',
     'FRIT_PLUGIN_MODULE_NAME',
     'FRIT_PLUGIN_VERSION',
     'REGISTRY',

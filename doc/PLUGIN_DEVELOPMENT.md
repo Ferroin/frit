@@ -10,10 +10,27 @@ concepts. For what plugins are and how users configure them, see the [plugin ove
 
 A plugin module is an ordinary Python module that defines the following names:
 
-- `FRIT_PLUGINS`: a mapping of plugin IDs to plugin classes.
-- `FRIT_PLUGIN_API_VERSION`: the version of the plugin API that the module was written for.
+- `FRIT_PLUGIN_API_MIN_VERSION`: the minimum required plugin API version.
+- `FRIT_PLUGIN_API_MAX_VERSION`: the optional maximum supported plugin API version.
+- `FRIT_PLUGINS`: a mapping of plugin IDs to plugin classes, or a function taking the host API major and minor as two
+  positional arguments and returning that mapping.
 - `FRIT_PLUGIN_MODULE_NAME`: the display name of the module.
 - `FRIT_PLUGIN_VERSION`: the version of the module.
+
+Declare each bound as a `(major, minor)` tuple or a bare major integer. The major must be positive, and the minor must
+be between 0 and `2**32 - 1`. A bare major implies minor 0 for the minimum and the largest minor for the maximum. If the
+maximum is omitted, it uses the minimum's major and the largest minor. Both bounds are inclusive, in major-minor
+order. For example, `FRIT_PLUGIN_API_MIN_VERSION = 1` with no maximum accepts every 1.x release.
+
+FRIT checks the version bounds after import and before calling the factory. The factory receives the version provided
+by the host, which is also available as `frit.core.plugin.PLUGIN_API_VERSION`. Keep imports of version-specific APIs
+inside the appropriate factory branch if those imports would fail on another supported version. Factories may be
+called during configuration inspection and during module loading, so keep registration and other side effects in plugin
+lifecycle hooks.
+
+The plugin API starts at 1.0. Breaking changes increment the API major, reset its minor to 0, and require a
+`frit.core` major release. Backwards-compatible additions increment the API minor and require at least a
+`frit.core` minor release. Patch releases preserve the plugin API version.
 
 Packages advertise plugin modules with entry points in the `frit.plugins` group, whose values are module names:
 

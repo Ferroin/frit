@@ -58,7 +58,7 @@ def plugin_module(monkeypatch: pytest.MonkeyPatch) -> None:
     '''Make the synthetic plugin module the only plugin module that is available.'''
     module = ModuleType(MODULE)
     vars(module).update(
-        FRIT_PLUGIN_API_VERSION=PLUGIN_API_VERSION,
+        FRIT_PLUGIN_API_MIN_VERSION=PLUGIN_API_VERSION,
         FRIT_PLUGIN_MODULE_NAME='Test plugins',
         FRIT_PLUGIN_VERSION='1.0',
         FRIT_PLUGINS=frozendict({'conf': _Configurable, 'plain': _Plain}),
@@ -93,8 +93,8 @@ def test_describe_module_errors() -> None:
 
 
 @pytest.mark.parametrize(('attribute', 'value', 'message'), (
-    ('FRIT_PLUGIN_API_VERSION', 2, 'requires plugin API version 2'),
-    ('FRIT_PLUGIN_API_VERSION', True, 'requires plugin API version True'),
+    ('FRIT_PLUGIN_API_MIN_VERSION', 2, 'but version 1.0 is provided'),
+    ('FRIT_PLUGIN_API_MIN_VERSION', True, 'invalid FRIT_PLUGIN_API_MIN_VERSION'),
     ('FRIT_PLUGINS', (), 'is not a FRIT plugin module'),
     ('FRIT_PLUGINS', {'invalid.id': _Plain}, 'invalid ID'),
     ('FRIT_PLUGINS', {'invalid': object}, 'is not a FritPlugin subclass'),

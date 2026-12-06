@@ -261,7 +261,7 @@ def test_detect_format_plugin_load_order(
             kind=PluginKind.ROM, registry=lambda: registry, modules=(formats_module.__name__,),
         )
     vars(module).update(
-        FRIT_PLUGIN_API_VERSION=PLUGIN_API_VERSION,
+        FRIT_PLUGIN_API_MIN_VERSION=PLUGIN_API_VERSION,
         FRIT_PLUGINS=plugins,
         FRIT_PLUGIN_VERSION='1.0',
         FRIT_PLUGIN_MODULE_NAME='Test Detection Plugins',
@@ -1089,7 +1089,7 @@ def test_registry_plugin_registration(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(_RegisteringPlugin, 'REGISTRY', registry)
     module = ModuleType('_frit_test_registry_plugins')
     vars(module).update(
-        FRIT_PLUGIN_API_VERSION=PLUGIN_API_VERSION,
+        FRIT_PLUGIN_API_MIN_VERSION=PLUGIN_API_VERSION,
         FRIT_PLUGINS={'registering': _RegisteringPlugin},
         FRIT_PLUGIN_VERSION='1.0',
         FRIT_PLUGIN_MODULE_NAME='Test Plugins',

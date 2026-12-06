@@ -129,14 +129,14 @@ def manager() -> PluginManager:
 
 def _install_module(
     monkeypatch: pytest.MonkeyPatch,
-    plugins: Mapping[str, type[FritPlugin[Any]]],
+    plugins: object,
     modname: str = _MODNAME,
     api_version: object = None,
 ) -> None:
     '''Install a synthetic plugin module under the given name, targeting the current plugin API version by default.'''
     module = ModuleType(modname)
     vars(module).update(
-        FRIT_PLUGIN_API_VERSION=PLUGIN_API_VERSION if api_version is None else api_version,
+        FRIT_PLUGIN_API_MIN_VERSION=PLUGIN_API_VERSION if api_version is None else api_version,
         FRIT_PLUGINS=plugins,
         FRIT_PLUGIN_VERSION='1.0',
         FRIT_PLUGIN_MODULE_NAME='Test Plugins',
@@ -495,22 +495,78 @@ def test_closed_manager(monkeypatch: pytest.MonkeyPatch, manager: PluginManager)
         manager.load_plugins(PluginKind.ROM)
 
 
-@pytest.mark.parametrize('api_version', (0, 2, '1', 1.0, True), ids=repr)
-def test_api_version_mismatch(monkeypatch: pytest.MonkeyPatch, manager: PluginManager, api_version: object) -> None:
-    '''A plugin module MUST be rejected unless it declares exactly the current plugin API version as an int.'''
-    monkeypatch.setattr(export_module, 'PLUGIN_API_VERSION', 1)
-    _install_module(monkeypatch, {'good': _GoodPlugin}, api_version=api_version)
+@pytest.mark.parametrize(('host', 'minimum', 'maximum', 'error'), (
+    ((1, 0), 1, None, None),
+    ((1, 3), (1, 3), (1, 3), None),
+    ((1, 2), (1, 3), 1, 'but version 1.2 is provided'),
+    ((1, 4), 1, (1, 3), 'but version 1.4 is provided'),
+    ((2, 0), 1, None, 'but version 2.0 is provided'),
+    ((2, 0), (1, 2), 2, None),
+    ((1, 2**32 - 1), 1, 1, None),
+    ((1, 0), (1, 3), (1, 2), 'minimum plugin API version greater than its maximum'),
+    ((1, 0), (1, 2**32), None, 'invalid FRIT_PLUGIN_API_MIN_VERSION'),
+    ((1, 0), (1, -1), None, 'invalid FRIT_PLUGIN_API_MIN_VERSION'),
+    ((1, 0), (True, 0), None, 'invalid FRIT_PLUGIN_API_MIN_VERSION'),
+    ((1, 0), 0, None, 'invalid FRIT_PLUGIN_API_MIN_VERSION'),
+    ((1, 0), '1', None, 'invalid FRIT_PLUGIN_API_MIN_VERSION'),
+    ((1, 0), 1.0, None, 'invalid FRIT_PLUGIN_API_MIN_VERSION'),
+    ((1, 0), True, None, 'invalid FRIT_PLUGIN_API_MIN_VERSION'),
+    ((1, 0), (1,), None, 'invalid FRIT_PLUGIN_API_MIN_VERSION'),
+    ((1, 0), 1, (1, False), 'invalid FRIT_PLUGIN_API_MAX_VERSION'),
+))
+def test_api_version_range(
+    monkeypatch: pytest.MonkeyPatch, manager: PluginManager, host: tuple[int, int],
+    minimum: object, maximum: object, error: str | None,
+) -> None:
+    '''Check bound normalization and ordering before invoking the factory.'''
+    calls: list[tuple[int, int]] = []
 
-    with pytest.raises(PluginException):
+    def factory(major: int, minor: int) -> Mapping[str, type[FritPlugin[Any]]]:
+        calls.append((major, minor))
+        return {'good': _GoodPlugin}
+
+    monkeypatch.setattr(export_module, 'PLUGIN_API_VERSION', host)
+    _install_module(monkeypatch, factory, api_version=minimum)
+    if maximum is not None:
+        monkeypatch.setattr(sys.modules[_MODNAME], 'FRIT_PLUGIN_API_MAX_VERSION', maximum, raising=False)
+
+    if error is None:
         manager.load_plugin_module(_MODNAME)
+        manager.load_plugins(PluginKind.ROM)
+        assert isinstance(_plugin(manager, 'good', _GoodPlugin), _GoodPlugin)
+        assert calls == [host]
+    else:
+        with pytest.raises(PluginException, match=error):
+            manager.load_plugin_module(_MODNAME)
+        assert calls == []
+        assert manager.modules() == ()
 
+
+@pytest.mark.parametrize(('result', 'error'), (
+    (None, 'factory did not return a mapping'),
+    ({'invalid.id': _GoodPlugin}, 'invalid ID'),
+    (ValueError('bad factory'), 'factory failed: bad factory'),
+))
+def test_invalid_plugin_factory(
+    monkeypatch: pytest.MonkeyPatch, manager: PluginManager, result: object, error: str,
+) -> None:
+    '''Reject malformed factory results and surface exceptions with the module name.'''
+    def factory(major: int, minor: int) -> object:
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    _install_module(monkeypatch, factory)
+    with pytest.raises(PluginException, match=error) as exc:
+        manager.load_plugin_module(_MODNAME)
+    assert _MODNAME in str(exc.value)
     assert manager.modules() == ()
 
 
 def test_api_version_missing(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
-    '''A module without FRIT_PLUGIN_API_VERSION MUST NOT be treated as a plugin module.'''
+    '''A module without FRIT_PLUGIN_API_MIN_VERSION MUST NOT be treated as a plugin module.'''
     _install_module(monkeypatch, {'good': _GoodPlugin})
-    monkeypatch.delattr(sys.modules[_MODNAME], 'FRIT_PLUGIN_API_VERSION')
+    monkeypatch.delattr(sys.modules[_MODNAME], 'FRIT_PLUGIN_API_MIN_VERSION')
 
     with pytest.raises(PluginException):
         manager.load_plugin_module(_MODNAME)
@@ -1851,7 +1907,7 @@ def test_module_initializer_can_read_registry_during_load(
             manager.disable_module(name)
         namespace.update(
             FORMATS=('format',),
-            FRIT_PLUGIN_API_VERSION=PLUGIN_API_VERSION,
+            FRIT_PLUGIN_API_MIN_VERSION=PLUGIN_API_VERSION,
             FRIT_PLUGINS={'test': _CountingPlugin},
             FRIT_PLUGIN_VERSION='1.0',
             FRIT_PLUGIN_MODULE_NAME='Import test',
