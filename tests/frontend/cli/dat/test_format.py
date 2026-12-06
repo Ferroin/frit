@@ -127,6 +127,6 @@ def test_detect_exclude_container_formats(dat_file: Path, tmp_path: Path) -> Non
 def test_detect_exclude_formats_config(arguments: tuple[str, ...], excluded: bool, dat_file: Path, tmp_path: Path) -> None:
     '''The `exclude-formats.dat` configuration key MUST be used unless --exclude-dat-formats is given.'''
     config = tmp_path / 'config.yaml'
-    config.write_text('version: 0\nexclude-formats:\n  dat: [LOGIQX]\n')
+    config.write_text('version: 1\nexclude-formats:\n  dat: [LOGIQX]\n')
     result = CliRunner().invoke(CLI, ('--config-file', str(config), 'dat', 'format', 'detect', *arguments, str(dat_file)))
     assert result.exit_code == (ExitStatus.AUTODETECTION_FAILED if excluded else ExitStatus.SUCCESS), result.output

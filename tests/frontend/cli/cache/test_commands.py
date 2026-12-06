@@ -78,7 +78,7 @@ def test_prune(cache_home: Path, tmp_path: Path, config_home: Path) -> None:
     assert json.loads(nothing.stdout)['removed'] == 1
 
     config = config_home / 'config.yaml'
-    config.write_text('version: 0\ncache:\n  dat:\n    disk-entries: 1\n')
+    config.write_text('version: 1\ncache:\n  dat:\n    disk-entries: 1\n')
     before = DiskCache(cache_home / 'dats').stat().size
     result = CliRunner().invoke(CLI, ('--output-format', 'json', 'cache', 'prune'))
     after = DiskCache(cache_home / 'dats').stat()
@@ -92,7 +92,7 @@ def test_prune(cache_home: Path, tmp_path: Path, config_home: Path) -> None:
 
 def test_configured_path(tmp_path: Path, config_home: Path) -> None:
     '''The DAT cache MUST be the `dats` subdirectory of the configured cache path, resolved against the configuration file.'''
-    (config_home / 'config.yaml').write_text('version: 0\ncache:\n  path: my-cache\n')
+    (config_home / 'config.yaml').write_text('version: 1\ncache:\n  path: my-cache\n')
     _fill(tmp_path)
     result = CliRunner().invoke(CLI, ('--output-format', 'json', 'cache', 'stat'))
 

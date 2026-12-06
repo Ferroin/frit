@@ -20,7 +20,7 @@ lazy import yaml
 lazy from pydantic import ValidationError
 lazy from yaml.error import MarkedYAMLError
 
-lazy from .model import BASE_DIR_KEY, Config
+lazy from .model import BASE_DIR_KEY, CONFIG_VERSION, Config
 
 if TYPE_CHECKING:
     from typing import Final
@@ -60,9 +60,7 @@ def _validation_reason(error: ValidationError, /) -> str:
     details: list[str] = []
     for issue in error.errors(include_input=False, include_context=False, include_url=False):
         loc = issue['loc']
-        # Extra keys and plugin mapping keys come from the submitted data.
-        if issue['type'] == 'extra_forbidden':
-            loc = loc[:-1]
+        # Plugin mapping keys come from the submitted data.
         if loc and loc[0] == 'plugins':
             loc = loc[:1]
         field = '.'.join(map(str, loc)) or 'configuration'
@@ -119,4 +117,4 @@ def load_config(path: Path | None = None) -> Config:
     The default configuration is returned when `path` is `None` and no configuration file is found.
     '''
     path = find_config_file() if path is None else path
-    return Config(version=0) if path is None else load_config_file(path)
+    return Config(version=CONFIG_VERSION) if path is None else load_config_file(path)

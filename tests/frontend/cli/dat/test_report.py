@@ -51,7 +51,7 @@ def nes_data(get_test_data: Callable[[str], Path]) -> bytes:
 def workers(request: pytest.FixtureRequest, config_home: Path) -> int:
     '''Configure the number of worker processes, which defaults to none.'''
     count = cast('int', getattr(request, 'param', 0))
-    (config_home / 'config.yaml').write_text(f'version: 0\nconcurrency:\n  workers: {count}\n', encoding='utf-8')
+    (config_home / 'config.yaml').write_text(f'version: 1\nconcurrency:\n  workers: {count}\n', encoding='utf-8')
     return count
 
 

@@ -29,7 +29,7 @@ lazy from rich.syntax import Syntax
 lazy from rich.text import Text
 lazy from rich.tree import Tree
 
-lazy from frit.config import Config
+lazy from frit.config import CONFIG_VERSION, Config
 lazy from frit.core.file.patch import observe_patching
 lazy from frit.core.util import new_output as core_new_output, publish_new_output as publish_core_output
 lazy from frit.frontend._common.workers import ForwardHandler, initialize_worker
@@ -287,7 +287,7 @@ def get_config() -> Config:
        top-level group, use the default configuration.'''
     ctx = click.get_current_context(silent=True)
     config = None if ctx is None else ctx.meta.get(CONFIG_KEY)
-    return Config(version=0) if config is None else cast(Config, config)
+    return Config(version=CONFIG_VERSION) if config is None else cast(Config, config)
 
 
 def _shutdown(pool: ProcessPoolExecutor, listener: QueueListener, log_queue: Queue[logging.LogRecord]) -> None:

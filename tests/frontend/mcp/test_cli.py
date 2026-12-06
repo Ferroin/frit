@@ -103,7 +103,7 @@ def test_cli_config_file(tmp_path: Path, monkeypatch: Any) -> None:
     '''The CLI MUST load defaults from the configuration file specified by --config-file.'''
     cfg_path = tmp_path / 'frit.yaml'
     cfg_path.write_text(
-        'version: 0\n'
+        'version: 1\n'
         'mcp:\n'
         '  transport: http\n'
         '  host: 192.168.1.5\n'
@@ -169,7 +169,7 @@ def test_main_module(monkeypatch: Any) -> None:
 def test_cli_plugin_failure(tmp_path: Path) -> None:
     '''The CLI MUST exit with an error naming the module when a configured plugin module cannot be loaded.'''
     cfg_path = tmp_path / 'config.yaml'
-    cfg_path.write_text('version: 0\nplugins:\n  _frit_test_missing_module: true\n')
+    cfg_path.write_text('version: 1\nplugins:\n  _frit_test_missing_module: true\n')
 
     result = CliRunner().invoke(main, ['--config-file', str(cfg_path)])
 

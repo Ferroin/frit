@@ -63,7 +63,7 @@ def test_plugins_reports_configuration(tmp_path: Path, monkeypatch: pytest.Monke
     monkeypatch.setattr(discovery, 'discover_plugin_modules', lambda: (module.__name__,))
     config = tmp_path / 'config.json'
     config.write_text(json.dumps({
-        'version': 0,
+        'version': 1,
         'plugins': {
             'frit.core.formats': False,
             module.__name__: {'lookup': {'port': None}, 'disabled': None},
@@ -99,7 +99,7 @@ def test_plugins_human_output(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setattr(discovery, 'discover_plugin_modules', lambda: ())
     config = tmp_path / 'config.json'
     config.write_text(json.dumps({
-        'version': 0,
+        'version': 1,
         'plugins': {'frit.core.formats': {'nintendo_wii': {'wii_common_key': 'test-value'}, 'sony_psp': False}},
     }))
     result = CliRunner().invoke(CLI, ('-c', str(config), 'plugins'))

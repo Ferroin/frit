@@ -35,7 +35,7 @@ if TYPE_CHECKING:
 @pytest.fixture
 def workflows(tmp_path: Path) -> dict[str, Callable[..., dict[str, Any]]]:
     return create_tools(Config.model_validate({
-        'version': 0, 'concurrency': {'workers': 0}, 'cache': {'path': str(tmp_path / 'cache')},
+        'version': 1, 'concurrency': {'workers': 0}, 'cache': {'path': str(tmp_path / 'cache')},
     }))
 
 
@@ -90,7 +90,7 @@ def test_container_cat_limit(recorded: int | None, opens: int, tmp_path: Path, m
     with ZipFile(source, 'w') as archive:
         archive.writestr('game.bin', b'abcdef')
     cat = create_tools(Config.model_validate({
-        'version': 0, 'concurrency': {'workers': 0}, 'mcp': {'max-cat-size': 2},
+        'version': 1, 'concurrency': {'workers': 0}, 'mcp': {'max-cat-size': 2},
         'cache': {'path': str(tmp_path / 'cache')},
     }))['container_cat']
     opened: list[str] = []
@@ -113,7 +113,7 @@ def test_container_cat_limit(recorded: int | None, opens: int, tmp_path: Path, m
 def test_config_formats(workflows: dict[str, Callable[..., dict[str, Any]]]) -> None:
     '''Config dump must serialize each supported format.'''
     for format, parse in (('json', json.loads), ('toml', tomllib.loads), ('yaml', yaml.safe_load)):
-        assert parse(workflows['config_dump'](format)['result'])['version'] == 0
+        assert parse(workflows['config_dump'](format)['result'])['version'] == 1
 
 
 def test_config_setup_elicits_then_writes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -121,7 +121,7 @@ def test_config_setup_elicits_then_writes(tmp_path: Path, monkeypatch: pytest.Mo
     from types import SimpleNamespace
 
     path = tmp_path / 'config.json'
-    path.write_text('{"version": 0, "concurrency": {"workers": 0}}')
+    path.write_text('{"version": 1, "concurrency": {"workers": 0}}')
     controller = create_server_controller(config_file=path)
     action = 'decline'
     proposed = '{"mcp": {"local-files": false}}'
@@ -144,8 +144,8 @@ def test_config_setup_elicits_then_writes(tmp_path: Path, monkeypatch: pytest.Mo
         assert isinstance(result, CallToolResult)
         assert result.structured_content == {'result': {'status': 'saved', 'path': str(path), 'warnings': []}}
         saved = json.loads(path.read_text())
-        assert saved == {'version': 0, 'concurrency': {'workers': 0}, 'mcp': {'local-files': False}}
-        proposed = '{"unknown": true}'
+        assert saved == {'version': 1, 'concurrency': {'workers': 0}, 'mcp': {'local-files': False}}
+        proposed = '{"mcp": {"local-files": "invalid"}}'
         with pytest.raises(ToolError, match='Configuration changes did not validate'):
             await controller.server.call_tool('config_setup', {})
         assert json.loads(path.read_text()) == saved
@@ -165,9 +165,9 @@ def test_config_setup_default_path(tmp_path: Path, monkeypatch: pytest.MonkeyPat
     monkeypatch.setattr(server, 'config_dir', lambda: tmp_path)
     path = tmp_path / ('config.json' if existing else 'config.yaml')
     if existing:
-        path.write_text('{"version": 0, "concurrency": {"workers": 0}}')
+        path.write_text('{"version": 1, "concurrency": {"workers": 0}}')
 
-    config = Config.model_validate({'version': 0, 'concurrency': {'workers': 0}, 'cache': {'path': str(tmp_path / 'cache')}})
+    config = Config.model_validate({'version': 1, 'concurrency': {'workers': 0}, 'cache': {'path': str(tmp_path / 'cache')}})
     controller = create_server_controller(config)
 
     async def elicit(ctx: Context[Any, Any], message: str, schema: type[Any]) -> Any:
@@ -180,7 +180,7 @@ def test_config_setup_default_path(tmp_path: Path, monkeypatch: pytest.MonkeyPat
         assert isinstance(result, CallToolResult)
         assert result.structured_content == {'result': {'status': 'saved', 'path': str(path), 'warnings': []}}
         parse = json.loads if existing else yaml.safe_load
-        assert parse(path.read_text()) == {'version': 0, 'concurrency': {'workers': 0}, 'mcp': {'local-files': False}}
+        assert parse(path.read_text()) == {'version': 1, 'concurrency': {'workers': 0}, 'mcp': {'local-files': False}}
         assert await controller.reload()
         assert controller.config.mcp is not None and controller.config.mcp.local_files is False
 
@@ -319,7 +319,7 @@ def test_rom_convert_multi_file_size_limit(tmp_path: Path) -> None:
     '''mcp.max-cat-size MUST limit the total size of the files of a multi-file output.'''
     track = build_track()
     tools = create_tools(Config.model_validate({
-        'version': 0, 'concurrency': {'workers': 0}, 'cache': {'path': str(tmp_path / 'cache')},
+        'version': 1, 'concurrency': {'workers': 0}, 'cache': {'path': str(tmp_path / 'cache')},
         'mcp': {'local-files': False, 'max-cat-size': len(track) + 1},
     }))
     with pytest.raises(ToolError, match='exceeds mcp.max-cat-size'):
@@ -370,7 +370,7 @@ def test_config_setup_serializes_nullable_settings(extension: str, tmp_path: Pat
     from frit.frontend.mcp._configuration import serialize_config, update_config
 
     path = tmp_path / f'config.{extension}'
-    path.write_text(serialize_config({'version': 0, 'dats': 'old'}, extension))
+    path.write_text(serialize_config({'version': 1, 'dats': 'old'}, extension))
     update_config(path, json.dumps({
         'dats': None, 'plugins': {'frit.core.file.patch': None, 'frit.core.formats': {'nintendo_wii': None}},
     }))
@@ -389,7 +389,7 @@ def test_toml_config_setup_rejects_unrepresentable_null(tmp_path: Path) -> None:
     from frit.frontend.mcp._configuration import update_config
 
     path = tmp_path / 'config.toml'
-    original = 'version = 0\n'
+    original = 'version = 1\n'
     path.write_text(original)
     with pytest.raises(ConfigError, match=r'unknown.items\[0\]'):
         update_config(path, json.dumps({'plugins': {'frit.core.formats': {'unknown': {'items': [None]}}}}))
@@ -401,7 +401,7 @@ def test_toml_config_setup_can_clear_a_nullable_plugin_option(tmp_path: Path) ->
     from frit.frontend.mcp._configuration import update_config
 
     path = tmp_path / 'config.toml'
-    path.write_text('version = 0\n[plugins."frit.core.formats".nintendo_ds]\n')
+    path.write_text('version = 1\n[plugins."frit.core.formats".nintendo_ds]\n')
     update_config(path, json.dumps({'plugins': {'frit.core.formats': {'nintendo_ds': {'dsi_common_key': None}}}}))
     assert tomllib.loads(path.read_text())['plugins']['frit.core.formats']['nintendo_ds'] == {}
 

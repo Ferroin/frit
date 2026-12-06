@@ -44,7 +44,7 @@ def _write_rdb(directory: Path, crc: str, mtime: int = 1) -> None:
 def _config(tmp_path: Path, local_db: Path, **options: object) -> Config:
     '''Return a configuration using `local_db` as the libretro database kept by RetroArch, and load its plugin modules.'''
     config = Config.model_validate({
-        'version': 0,
+        'version': 1,
         'cache': {'path': str(tmp_path / 'cache')},
         'state-dir': str(tmp_path / 'state'),
         'plugins': {'frit.core.dat.databases': {'libretro': {'discover_paths': [str(local_db)]}}},

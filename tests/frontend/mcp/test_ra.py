@@ -29,7 +29,7 @@ def _config(tmp_path: Path, **options: object) -> Config:
 
        `options` are the other options of the retroachievements database plugin.'''
     config = Config.model_validate({
-        'version': 0,
+        'version': 1,
         'concurrency': IN_PROCESS,
         'state-dir': str(tmp_path / 'state'),
         'plugins': {'frit.core.dat.databases': {'retroachievements': options}},
@@ -98,7 +98,7 @@ def test_unsupported_hash() -> None:
     '''The hash tool MUST reject formats whose RA hash is unsupported.'''
     data = base64.b64encode(b'\x00\xe0').decode()
     with pytest.raises(ToolError, match='not supported by RetroAchievements'):
-        create_tools(Config(version=0, concurrency=IN_PROCESS))['ra_hash'](data=data, filename='game.ch8', format='chip8-bytecode')
+        create_tools(Config(version=1, concurrency=IN_PROCESS))['ra_hash'](data=data, filename='game.ch8', format='chip8-bytecode')
 
 
 def test_hash_error(get_test_data: Callable[[str], Path], monkeypatch: pytest.MonkeyPatch) -> None:
@@ -109,12 +109,12 @@ def test_hash_error(get_test_data: Callable[[str], Path], monkeypatch: pytest.Mo
     monkeypatch.setattr(SMSModern, 'hashes', property(fail))
     data = base64.b64encode(get_test_data('synthetic.sms').read_bytes()).decode()
     with pytest.raises(ToolError, match='synthetic hash failure'):
-        create_tools(Config(version=0, concurrency=IN_PROCESS))['ra_hash'](data=data, filename='game.sms')
+        create_tools(Config(version=1, concurrency=IN_PROCESS))['ra_hash'](data=data, filename='game.sms')
 
 
 def test_playlist_does_not_read_server_files(get_test_data: Callable[[str], Path]) -> None:
     '''An uploaded playlist MUST NOT open another file on the MCP server.'''
     target = get_test_data('synthetic.sms')
     data = base64.b64encode(f'{target}\n'.encode()).decode()
-    tools = create_tools(Config(version=0, concurrency=IN_PROCESS))
+    tools = create_tools(Config(version=1, concurrency=IN_PROCESS))
     assert tools['ra_hash'](data=data, filename='game.m3u') == {'result': ''}

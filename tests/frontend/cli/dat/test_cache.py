@@ -89,7 +89,7 @@ def test_cache_directory_and_recursive(dat_file: Path, tmp_path: Path, cache_hom
 def test_cache_eviction_broken_missing(dat_file: Path, tmp_path: Path, cache_home: Path, config_home: Path) -> None:
     '''`dat cache` MUST report evicted, broken, and missing entries separately.'''
     # Which DAT is evicted depends on the order they are stored in, which is only fixed without worker processes.
-    (config_home / 'config.yaml').write_text('version: 0\nconcurrency:\n  workers: 0\ncache:\n  dat:\n    disk-entries: 2\n', encoding='utf-8')
+    (config_home / 'config.yaml').write_text('version: 1\nconcurrency:\n  workers: 0\ncache:\n  dat:\n    disk-entries: 2\n', encoding='utf-8')
     dat_dir = tmp_path / 'dats'
     dat_dir.mkdir()
     content = dat_file.read_text(encoding='utf-8')
@@ -135,14 +135,14 @@ def test_cache_configured_dats_fallback(dat_file: Path, tmp_path: Path, cache_ho
     assert no_cfg.exit_code == ExitStatus.BAD_ARGUMENTS
 
     missing_dir = tmp_path / 'does-not-exist'
-    (config_home / 'config.yaml').write_text(f'version: 0\ndats: {missing_dir}\n', encoding='utf-8')
+    (config_home / 'config.yaml').write_text(f'version: 1\ndats: {missing_dir}\n', encoding='utf-8')
     missing_cfg = CliRunner().invoke(CLI, ('dat', 'cache'))
     assert missing_cfg.exit_code == ExitStatus.BAD_CONFIGURATION
 
     dats_dir = tmp_path / 'configured-dats'
     dats_dir.mkdir()
     (dats_dir / 'a.dat').write_text(dat_file.read_text(encoding='utf-8'), encoding='utf-8')
-    (config_home / 'config.yaml').write_text(f'version: 0\ndats: {dats_dir}\n', encoding='utf-8')
+    (config_home / 'config.yaml').write_text(f'version: 1\ndats: {dats_dir}\n', encoding='utf-8')
 
     ok = CliRunner().invoke(CLI, ('--output-format', 'json', 'dat', 'cache'))
     assert ok.exit_code == ExitStatus.SUCCESS, ok.output
@@ -164,7 +164,7 @@ def test_cache_errors_and_strict(tmp_path: Path, cache_home: Path, config_home: 
     strict = CliRunner().invoke(CLI, ('dat', 'cache', '--strict', str(bad)))
     assert strict.exit_code == ExitStatus.BAD_DAT
 
-    (config_home / 'config.yaml').write_text('version: 0\ncache:\n  dat:\n    disk-entries: 0\n', encoding='utf-8')
+    (config_home / 'config.yaml').write_text('version: 1\ncache:\n  dat:\n    disk-entries: 0\n', encoding='utf-8')
     zero = CliRunner().invoke(CLI, ('dat', 'cache', str(tmp_path)))
     assert zero.exit_code == ExitStatus.BAD_DAT
 
@@ -180,7 +180,7 @@ def test_cache_worker_pool(workers: int, dat_file: Path, tmp_path: Path, cache_h
         (dat_dir / f'{name}.dat').write_text(content.replace('Test System', f'System {name}'), encoding='utf-8')
 
     (dat_dir / 'broken.dat').write_text('<?xml version="1.0"?>\n<datafile><broken', encoding='utf-8')
-    (config_home / 'config.yaml').write_text(f'version: 0\nconcurrency:\n  workers: {workers}\n')
+    (config_home / 'config.yaml').write_text(f'version: 1\nconcurrency:\n  workers: {workers}\n')
     result = CliRunner().invoke(CLI, ('--output-format', 'json', 'dat', 'cache', str(dat_dir)))
     assert result.exit_code == ExitStatus.SUCCESS, result.output
     output = json.loads(result.stdout)

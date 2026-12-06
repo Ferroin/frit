@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 
 def _config(tmp_path: Path, **mcp: object) -> Config:
     return Config.model_validate({
-        'version': 0, 'concurrency': {'workers': 0}, 'cache': {'path': str(tmp_path / 'cache')},
+        'version': 1, 'concurrency': {'workers': 0}, 'cache': {'path': str(tmp_path / 'cache')},
         'mcp': {'submission-cache': {'path': str(tmp_path / 'submissions')}, **mcp},
     })
 

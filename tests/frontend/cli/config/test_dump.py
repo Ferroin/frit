@@ -57,7 +57,7 @@ def _default_mcp() -> dict[str, object]:
 
 def _default_cache() -> dict[str, object]:
     '''Return the dump of the default cache configuration.'''
-    return {'path': str(Config(version=0).cache.path), 'dat': {'disk-entries': 1000, 'mem-entries': 16}, 'file-check-interval': 10.0}
+    return {'path': str(Config(version=1).cache.path), 'dat': {'disk-entries': 1000, 'mem-entries': 16}, 'file-check-interval': 10.0}
 
 
 @pytest.fixture(autouse=True)
@@ -72,10 +72,10 @@ def test_dump_default(name: str, load: Callable[[str], object]) -> None:
     result = CliRunner().invoke(CLI, ('config', 'dump', name))
     assert result.exit_code == 0, result.output
     assert load(result.stdout) == {
-        'version': 0,
+        'version': 1,
         'concurrency': DEFAULT_CONCURRENCY_DUMP,
         'cache': _default_cache(),
-        'state-dir': str(Config(version=0).state_dir),
+        'state-dir': str(Config(version=1).state_dir),
         'logging': {'level': 'NONE'},
         'exclude-formats': NO_EXCLUDES,
         'limits': DEFAULT_LIMITS_DUMP,
@@ -92,17 +92,17 @@ def test_dump_default(name: str, load: Callable[[str], object]) -> None:
 def test_dump_config_file(name: str, load: Callable[[str], object], config_home: Path) -> None:
     '''Values from the configuration file MUST be dumped.'''
     (config_home / 'config.yaml').write_text(
-        'version: 0\ndats: dats\nlogging:\n  level: info\n  file: frit.log\nexclude-formats:\n  rom: [GBA]\n  patch: [ips]\n'
+        'version: 1\ndats: dats\nlogging:\n  level: info\n  file: frit.log\nexclude-formats:\n  rom: [GBA]\n  patch: [ips]\n'
         'plugins:\n  frit.core.formats:\n    nintendo_wii:\n      wii_common_key: 00112233445566778899aabbccddeeff\n'
         'cli:\n  autopatch: false\n  units: MiB\n',
     )
     result = CliRunner().invoke(CLI, ('config', 'dump', name))
     assert result.exit_code == 0, result.output
     assert load(result.stdout) == {
-        'version': 0,
+        'version': 1,
         'concurrency': DEFAULT_CONCURRENCY_DUMP,
         'cache': _default_cache(),
-        'state-dir': str(Config(version=0).state_dir),
+        'state-dir': str(Config(version=1).state_dir),
         'dats': str(config_home / 'dats'),
         'logging': {'level': 'INFO', 'file': str(config_home / 'frit.log')},
         'exclude-formats': {'rom': ['GBA'], 'patch': ['ips'], 'container': [], 'dat': []},
@@ -119,14 +119,14 @@ def test_dump_config_file(name: str, load: Callable[[str], object], config_home:
 @pytest.mark.parametrize(('name', 'load'), LOADERS)
 def test_dump_options(name: str, load: Callable[[str], object], config_home: Path, tmp_path: Path) -> None:
     '''Global options given on the command line MUST be applied to the dumped configuration, with absolute paths.'''
-    (config_home / 'config.yaml').write_text('version: 0\nlogging:\n  level: info\ncli:\n  units: iso\n')
+    (config_home / 'config.yaml').write_text('version: 1\nlogging:\n  level: info\ncli:\n  units: iso\n')
     result = CliRunner().invoke(CLI, ('-l', 'debug', '--log-file', 'frit.log', '--units', 'kB', 'config', 'dump', name))
     assert result.exit_code == 0, result.output
     assert load(result.stdout) == {
-        'version': 0,
+        'version': 1,
         'concurrency': DEFAULT_CONCURRENCY_DUMP,
         'cache': _default_cache(),
-        'state-dir': str(Config(version=0).state_dir),
+        'state-dir': str(Config(version=1).state_dir),
         'logging': {'level': 'DEBUG', 'file': str(Path('frit.log').absolute())},
         'exclude-formats': NO_EXCLUDES,
         'limits': DEFAULT_LIMITS_DUMP,
@@ -144,10 +144,10 @@ def test_dump_round_trip(name: str, tmp_path: Path) -> None:
     '''Dumped configurations MUST load as the same configuration.'''
     source = tmp_path / 'source.json'
     source.write_text(json.dumps({
-        'version': 0,
+        'version': 1,
         'concurrency': DEFAULT_CONCURRENCY_DUMP,
         'cache': _default_cache(),
-        'state-dir': str(Config(version=0).state_dir),
+        'state-dir': str(Config(version=1).state_dir),
         'logging': {'level': 'error', 'file': 'logs/frit.log'},
         'exclude-formats': {'rom': ['nds'], 'container': ['zip']},
         'cli': {'autopatch': False},
@@ -182,10 +182,10 @@ def test_dump_standalone(name: str, load: Callable[[str], object]) -> None:
     result = CliRunner().invoke(DUMP, (name,))
     assert result.exit_code == 0, result.output
     assert load(result.stdout) == {
-        'version': 0,
+        'version': 1,
         'concurrency': DEFAULT_CONCURRENCY_DUMP,
         'cache': _default_cache(),
-        'state-dir': str(Config(version=0).state_dir),
+        'state-dir': str(Config(version=1).state_dir),
         'logging': {'level': 'NONE'},
         'exclude-formats': NO_EXCLUDES,
         'limits': DEFAULT_LIMITS_DUMP,

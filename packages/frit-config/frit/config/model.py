@@ -9,6 +9,7 @@ Every option is documented with the `description` of its field, which frontends 
 describes the option as it is written in configuration files, such as `null` and `-1` rather than `None`.
 '''
 
+import logging
 import re
 
 from typing import TYPE_CHECKING, Any, Literal, cast
@@ -55,7 +56,7 @@ DAT_DISK_ENTRIES: Final = 1000
 #: Default for `DatCacheConfig.mem_entries`.
 DAT_MEM_ENTRIES: Final = 16
 
-#: Top-level sections that have been removed, and where their options went, for the error raised when one is given.
+#: Top-level sections that have been removed, and where their options went.
 _REMOVED_SECTIONS: Final = frozendict({
     'libretro': (
         'configure the libretro database with the `libretro` plugin of `frit.core.dat.databases` in the `plugins` section, '
@@ -75,14 +76,34 @@ _SIZE_DESCRIPTION: Final = 'A byte count or a size string such as `64MiB`'
 BASE_DIR_KEY: Final = 'base_dir'
 
 
+_LOGGER: Final = logging.getLogger(__name__)
+
+#: Current configuration schema version.
+CONFIG_VERSION: Final[Literal[1]] = 1
+
+
 class _Model(BaseModel):
-    '''Base class for configuration models, which are immutable and reject unknown keys.'''
+    '''Base class for immutable configuration models that warn about unknown keys.'''
+
+    model_config = ConfigDict(extra='ignore', frozen=True, serialize_by_alias=True)
+
+    @model_validator(mode='before')
+    @classmethod
+    def _warn_unknown_keys(cls: type[Self], data: object) -> object:
+        if isinstance(data, dict):
+            known = {field.alias or name for name, field in cls.model_fields.items()}
+            if cls.model_config.get('populate_by_name'):
+                known.update(cls.model_fields)
+            for key in data:
+                if key not in known:
+                    _LOGGER.warning(f'Unrecognized configuration key {key!r} in {cls.__name__}')
+        return data
+
+
+class ConfigChanges(BaseModel):
+    '''A JSON object containing changes to merge into an existing configuration document.'''
 
     model_config = ConfigDict(extra='forbid', frozen=True, serialize_by_alias=True)
-
-
-class ConfigChanges(_Model):
-    '''A JSON object containing changes to merge into an existing configuration document.'''
 
     changes: str = Field(description='JSON object of configuration settings to update. Omit credentials.')
 
@@ -209,7 +230,7 @@ def _parse_size_limit(value: object) -> int | None:
 class PatchLimitsConfig(_Model):
     '''Resource limits for patch handling code.'''
 
-    model_config = ConfigDict(extra='forbid', frozen=True, populate_by_name=True, serialize_by_alias=True)
+    model_config = ConfigDict(populate_by_name=True)
 
     # Limits are `None` when there is no limit, which is written as `-1` or `null` in configuration files.
     max_patch_size: int | None = Field(default=DEFAULT_LIMITS.max_patch_size, alias='max-patch-size', description=(
@@ -328,7 +349,7 @@ class LimitsConfig(_Model):
 class SubmissionCacheConfig(_Model):
     '''Configuration of the disk cache of files submitted to the MCP server.'''
 
-    model_config = ConfigDict(extra='forbid', frozen=True, populate_by_name=True, serialize_by_alias=True)
+    model_config = ConfigDict(populate_by_name=True)
 
     path: Path | None = Field(default=None, description=(
         'Directory holding the cache, or `null` for the `mcp-submission` subdirectory of `cache.path`. Relative paths are '
@@ -379,7 +400,7 @@ class SubmissionCacheConfig(_Model):
 class MCPConfig(_Model):
     '''Configuration specific to the frit MCP server frontend.'''
 
-    model_config = ConfigDict(extra='forbid', frozen=True, populate_by_name=True, serialize_by_alias=True)
+    model_config = ConfigDict(populate_by_name=True)
 
     disabled_tools: tuple[str, ...] = Field(default=(), alias='disabled-tools', description=(
         'Names of tools to disable. Disabled tools are left out of discovery and cannot be called.'
@@ -429,7 +450,7 @@ class CliConfig(_Model):
 class DatCacheConfig(_Model):
     '''Configuration of the caching of DAT files.'''
 
-    model_config = ConfigDict(extra='forbid', frozen=True, populate_by_name=True, serialize_by_alias=True)
+    model_config = ConfigDict(populate_by_name=True)
 
     disk_entries: StrictInt = Field(default=DAT_DISK_ENTRIES, alias='disk-entries', ge=0, description=(
         'Largest number of DATs kept in the disk cache, or `0` to not cache DATs on disk.'
@@ -475,7 +496,7 @@ class CacheConfig(_Model):
 class TempFilesConfig(_Model):
     '''Configuration of the compressed temporary files that FRIT stores intermediate data in.'''
 
-    model_config = ConfigDict(extra='forbid', frozen=True, populate_by_name=True, serialize_by_alias=True)
+    model_config = ConfigDict(populate_by_name=True)
 
     compression_level: StrictInt = Field(default=DEFAULT_COMPRESSION_LEVEL, alias='compression-level', description=(
         'zstd compression level of the data that temporary files store on disk. Higher levels use less disk space and more '
@@ -508,7 +529,7 @@ class TempFilesConfig(_Model):
 class Config(_Model):
     '''Top-level frit configuration.'''
 
-    version: Literal[0] = Field(description='Version of the configuration format, which must be `0`.')
+    version: Literal[1] = Field(description=f'Configuration schema version, which must be `{CONFIG_VERSION}`.')
     concurrency: ConcurrencyConfig = Field(default=ConcurrencyConfig(), description=(
         'Limits on the threads and processes used to process data in parallel.'
     ))
@@ -573,10 +594,10 @@ class Config(_Model):
     @model_validator(mode='before')
     @classmethod
     def _check_removed(cls: type[Config], data: object) -> object:
-        if isinstance(data, dict):
-            for key, target in _REMOVED_SECTIONS.items():
-                if key in data:
-                    raise ValueError(f'The `{key}` section has been removed; {target}')
+        if isinstance(data, dict) and (removed := data.keys() & _REMOVED_SECTIONS):
+            for key in sorted(removed):
+                _LOGGER.warning(f'The `{key}` section has been removed. To migrate, {_REMOVED_SECTIONS[key]}')
+            return {key: value for key, value in data.items() if key not in removed}
         return data
 
     @field_validator('plugins', mode='after')
@@ -611,7 +632,7 @@ class Config(_Model):
     @field_validator('version', mode='before')
     @classmethod
     def _check_version_type(cls: type[Config], value: object) -> object:
-        # Lax validation would otherwise accept values such as `false` and `0.0` as version 0.
+        # Lax validation would otherwise accept values such as `true` and `1.0`.
         if type(value) is not int:
             raise ValueError('version must be an integer')
         return value

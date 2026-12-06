@@ -60,7 +60,7 @@ def data() -> str:
 ))
 def test_list(data: str, path: str, expected: object) -> None:
     '''Listings MUST mirror CLI names, types, alias roots, and file-versus-directory behavior.'''
-    result = create_tools(Config(version=0, concurrency=IN_PROCESS))['rom_fs_list'](data=data, filename='game.dsk', path=path, format=FORMAT)
+    result = create_tools(Config(version=1, concurrency=IN_PROCESS))['rom_fs_list'](data=data, filename='game.dsk', path=path, format=FORMAT)
     assert result == {'result': expected}
 
 
@@ -72,14 +72,14 @@ def test_list(data: str, path: str, expected: object) -> None:
 ))
 def test_stat(data: str, path: str, expected: object) -> None:
     '''Stat MUST retain filesystem metadata and timestamps without inventing directory sizes.'''
-    result = create_tools(Config(version=0, concurrency=IN_PROCESS))['rom_fs_stat'](data=data, filename='game.dsk', path=path, format=FORMAT)
+    result = create_tools(Config(version=1, concurrency=IN_PROCESS))['rom_fs_stat'](data=data, filename='game.dsk', path=path, format=FORMAT)
     assert result == {'result': expected}
 
 
 @pytest.mark.parametrize('path, expected', (('fs0/FILE', CONTENTS), ('data/SUB/INNER', CONTENTS), ('fs0/ZERO', b'')))
 def test_cat(data: str, path: str, expected: bytes) -> None:
     '''Cat MUST return exact binary bytes as Base64, including empty files and alias paths.'''
-    result = create_tools(Config(version=0, concurrency=IN_PROCESS))['rom_fs_cat'](data=data, filename='game.dsk', path=path, format=FORMAT)
+    result = create_tools(Config(version=1, concurrency=IN_PROCESS))['rom_fs_cat'](data=data, filename='game.dsk', path=path, format=FORMAT)
     assert result == {'result': base64.b64encode(expected).decode('ascii')}
 
 
@@ -89,7 +89,7 @@ def test_cat(data: str, path: str, expected: bytes) -> None:
 ))
 def test_cat_range(data: str, offset: int, length: int | None, expected: bytes) -> None:
     '''Cat MUST return the requested byte range, shortened at the end of the file.'''
-    result = create_tools(Config(version=0, concurrency=IN_PROCESS))['rom_fs_cat'](
+    result = create_tools(Config(version=1, concurrency=IN_PROCESS))['rom_fs_cat'](
         data=data, filename='game.dsk', path='fs0/FILE', format=FORMAT, offset=offset, length=length,
     )
     assert result == {'result': base64.b64encode(expected).decode('ascii')}
@@ -99,14 +99,14 @@ def test_cat_range(data: str, offset: int, length: int | None, expected: bytes) 
 def test_cat_negative_range(data: str, offset: int, length: int | None) -> None:
     '''Cat MUST reject negative offsets and lengths.'''
     with pytest.raises(ToolError, match='nonnegative'):
-        create_tools(Config(version=0, concurrency=IN_PROCESS))['rom_fs_cat'](
+        create_tools(Config(version=1, concurrency=IN_PROCESS))['rom_fs_cat'](
             data=data, filename='game.dsk', path='fs0/FILE', format=FORMAT, offset=offset, length=length,
         )
 
 
 def test_cat_limit(data: str) -> None:
     '''Cat MUST refuse reads larger than mcp.max-cat-size, which ranges can stay within.'''
-    cat = create_tools(Config.model_validate({'version': 0, 'concurrency': {'workers': 0}, 'mcp': {'max-cat-size': 4}}))['rom_fs_cat']
+    cat = create_tools(Config.model_validate({'version': 1, 'concurrency': {'workers': 0}, 'mcp': {'max-cat-size': 4}}))['rom_fs_cat']
     with pytest.raises(ToolError, match='exceeds the limit of 4 bytes'):
         cat(data=data, filename='game.dsk', path='fs0/FILE', format=FORMAT)
     with pytest.raises(ToolError, match='exceeds the limit'):
@@ -117,7 +117,7 @@ def test_cat_limit(data: str) -> None:
     assert cat(data=data, filename='game.dsk', path='fs0/FILE', format=FORMAT, offset=3) == {
         'result': base64.b64encode(CONTENTS[3:]).decode('ascii'),
     }
-    unlimited = create_tools(Config.model_validate({'version': 0, 'concurrency': {'workers': 0}, 'mcp': {'max-cat-size': -1}}))['rom_fs_cat']
+    unlimited = create_tools(Config.model_validate({'version': 1, 'concurrency': {'workers': 0}, 'mcp': {'max-cat-size': -1}}))['rom_fs_cat']
     assert unlimited(data=data, filename='game.dsk', path='fs0/FILE', format=FORMAT) == {
         'result': base64.b64encode(CONTENTS).decode('ascii'),
     }
@@ -131,20 +131,20 @@ def test_cat_limit(data: str) -> None:
 def test_invalid_paths(data: str, tool: str, path: str, message: str) -> None:
     '''Each tool MUST translate invalid virtual paths into MCP tool errors.'''
     with pytest.raises(ToolError, match=message):
-        create_tools(Config(version=0, concurrency=IN_PROCESS))[tool](data=data, filename='game.dsk', path=path, format=FORMAT)
+        create_tools(Config(version=1, concurrency=IN_PROCESS))[tool](data=data, filename='game.dsk', path=path, format=FORMAT)
 
 
 @pytest.mark.parametrize('path', ('/', 'fs0', 'fs0/SUB'))
 def test_cat_directory(data: str, path: str) -> None:
     '''Cat MUST reject both the virtual root and actual directories.'''
     with pytest.raises(ToolError, match='Is a directory'):
-        create_tools(Config(version=0, concurrency=IN_PROCESS))['rom_fs_cat'](data=data, filename='game.dsk', path=path, format=FORMAT)
+        create_tools(Config(version=1, concurrency=IN_PROCESS))['rom_fs_cat'](data=data, filename='game.dsk', path=path, format=FORMAT)
 
 
 @pytest.mark.parametrize('tool', TOOLS)
 def test_input_errors(data: str, tool: str) -> None:
     '''Tools MUST require submitted Base64 data, filenames, and known explicit formats.'''
-    function = create_tools(Config(version=0, concurrency=IN_PROCESS))[tool]
+    function = create_tools(Config(version=1, concurrency=IN_PROCESS))[tool]
     with pytest.raises(ToolError, match='Invalid base64'):
         function(data='invalid!', filename='game.dsk', path='fs0/FILE', format=FORMAT)
     with pytest.raises(ToolError, match='non-empty filename'):
@@ -156,7 +156,7 @@ def test_input_errors(data: str, tool: str) -> None:
 @pytest.mark.parametrize('tool', TOOLS)
 def test_autodetect_and_exclusions(data: str, tool: str) -> None:
     '''Tools MUST use shared ROM detection and configuration exclusions, with explicit empty overrides.'''
-    config = Config.model_validate({'version': 0, 'concurrency': {'workers': 0}, 'exclude-formats': {'rom': sorted(FORMAT_REGISTRY.formats)}})
+    config = Config.model_validate({'version': 1, 'concurrency': {'workers': 0}, 'exclude-formats': {'rom': sorted(FORMAT_REGISTRY.formats)}})
     function = create_tools(config)[tool]
     with pytest.raises(ToolError, match='Could not determine format'):
         function(data=data, filename='game.dsk', path='fs0/FILE')
@@ -172,12 +172,12 @@ def test_filesystem_errors(data: str, tool: str, monkeypatch: pytest.MonkeyPatch
 
     monkeypatch.setattr(worker_module, 'resolve_path', fail)
     with pytest.raises(ToolError, match='Malformed filesystem'):
-        create_tools(Config(version=0, concurrency=IN_PROCESS))[tool](data=data, filename='game.dsk', path='/', format=FORMAT)
+        create_tools(Config(version=1, concurrency=IN_PROCESS))[tool](data=data, filename='game.dsk', path='/', format=FORMAT)
 
 
 def test_no_local_access(data: str) -> None:
     '''A submitted filename MAY contain directories but MUST never select a local ROM file.'''
-    result = create_tools(Config(version=0, concurrency=IN_PROCESS))['rom_fs_cat'](
+    result = create_tools(Config(version=1, concurrency=IN_PROCESS))['rom_fs_cat'](
         data=data, filename='/does/not/exist/game.dsk', path='fs0/FILE', format=FORMAT,
     )
     assert result['result'] == base64.b64encode(CONTENTS).decode('ascii')
@@ -196,7 +196,7 @@ def test_container_exclusions(data: str, monkeypatch: pytest.MonkeyPatch) -> Non
         return original(self, file, skip_formats=skip_formats, skip_container_formats=skip_container_formats)
 
     monkeypatch.setattr(type(FORMAT_REGISTRY), 'detect_format', detect)
-    config = Config.model_validate({'version': 0, 'concurrency': {'workers': 0}, 'exclude-formats': {'container': ['zip']}})
+    config = Config.model_validate({'version': 1, 'concurrency': {'workers': 0}, 'exclude-formats': {'container': ['zip']}})
     function = create_tools(config)['rom_fs_list']
     function(data=data, filename='game.dsk', path='/')
     function(data=data, filename='game.dsk', path='/', exclude_container_formats=[])
@@ -205,7 +205,7 @@ def test_container_exclusions(data: str, monkeypatch: pytest.MonkeyPatch) -> Non
 
 def test_server_call(data: str, tmp_path: Path) -> None:
     '''Registered tools MUST expose required input schemas and return structured MCP responses.'''
-    server = create_server(Config(version=0, concurrency=IN_PROCESS))
+    server = create_server(Config(version=1, concurrency=IN_PROCESS))
     for tool in server._tool_manager.list_tools():
         if tool.name in TOOLS:
             assert tool.parameters['required'] == ['path']
@@ -232,7 +232,7 @@ def test_symlinks(data: str, monkeypatch: pytest.MonkeyPatch) -> None:
     '''Listing and stat MUST report a final symbolic link itself, and cat MUST follow it.'''
     rom = cast('ROM', {'fs0': MemoryImage(LINKED_TREE)})
     monkeypatch.setattr(worker_module, 'resolve_path', lambda _, path, **kwargs: resolve_path(rom, path, **kwargs))
-    tools = create_tools(Config(version=0, concurrency=IN_PROCESS))
+    tools = create_tools(Config(version=1, concurrency=IN_PROCESS))
     arguments = {'data': data, 'filename': 'game.dsk', 'path': 'fs0/rel', 'format': FORMAT}
     assert tools['rom_fs_list'](**arguments) == {'result': [{'name': 'rel', 'type': 'symlink', 'target': 'dir/f'}]}
     assert tools['rom_fs_stat'](**arguments)['result']['type'] == 'symlink'
@@ -241,7 +241,7 @@ def test_symlinks(data: str, monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_copy_directory(data: str, tmp_path: Path) -> None:
     '''Copy a directory tree from a Base64 ROM into an existing destination directory.'''
-    copy = create_tools(Config(version=0, concurrency=IN_PROCESS))['rom_fs_cp']
+    copy = create_tools(Config(version=1, concurrency=IN_PROCESS))['rom_fs_cp']
     result = copy(data=data, filename='game.dsk', path='fs0/SUB', destination=str(tmp_path), format=FORMAT)
     assert result == {'result': {'path': str(tmp_path / 'SUB')}}
     assert (tmp_path / 'SUB' / 'INNER').read_bytes() == CONTENTS

@@ -447,19 +447,19 @@ def test_from_config(monkeypatch: pytest.MonkeyPatch, cache_home: Path, tmp_path
 
     monkeypatch.setattr(submissions_module.shutil, 'disk_usage', disk_usage)
     monkeypatch.setattr(os, 'process_cpu_count', lambda: 3)
-    store = SubmissionStore.from_config(Config(version=0))
+    store = SubmissionStore.from_config(Config(version=1))
     assert store.directory == cache_home / 'mcp-submission'
     assert sizes == [cache_home]
     assert store.max_entries == 6
     assert store.max_disk_usage == 10 << 30
     assert store.max_size == 16 << 30
 
-    store = SubmissionStore.from_config(Config.model_validate({'version': 0, 'concurrency': {'workers': 0}}))
+    store = SubmissionStore.from_config(Config.model_validate({'version': 1, 'concurrency': {'workers': 0}}))
     assert store.max_entries == 2
 
     monkeypatch.setattr(submissions_module.shutil, 'disk_usage', lambda _path: SimpleNamespace(total=1 << 40))
     store = SubmissionStore.from_config(Config.model_validate({
-        'version': 0,
+        'version': 1,
         'mcp': {'max-submission-size': -1, 'submission-cache': {'path': str(tmp_path / 'sub'), 'max-entries': 3}},
     }))
     assert store.directory == tmp_path / 'sub'
@@ -467,7 +467,7 @@ def test_from_config(monkeypatch: pytest.MonkeyPatch, cache_home: Path, tmp_path
     assert store.max_disk_usage == 64 << 30
     assert store.max_size is None
 
-    store = SubmissionStore.from_config(Config.model_validate({'version': 0, 'mcp': {'submission-cache': {'max-disk-usage': '1MiB'}}}))
+    store = SubmissionStore.from_config(Config.model_validate({'version': 1, 'mcp': {'submission-cache': {'max-disk-usage': '1MiB'}}}))
     assert store.max_disk_usage == 1 << 20
 
 

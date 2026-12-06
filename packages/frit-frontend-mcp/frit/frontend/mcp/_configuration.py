@@ -16,7 +16,7 @@ lazy from tempfile import NamedTemporaryFile
 lazy import tomli_w
 lazy import yaml
 
-lazy from frit.config import Config, ConfigError
+lazy from frit.config import CONFIG_VERSION, Config, ConfigError
 lazy from frit.config.model import BASE_DIR_KEY
 lazy from frit.core.filelock import FileLock
 lazy from frit.frontend._common.plugins import describe_module, plugin_problems
@@ -133,7 +133,7 @@ def update_config(path: Path, changes: str) -> list[str]:
         try:
             original = path.read_text(encoding='utf-8')
         except FileNotFoundError:
-            settings = {'version': 0}
+            settings = {'version': CONFIG_VERSION}
             mode = None
         else:
             mode = stat.S_IMODE(path.stat().st_mode)

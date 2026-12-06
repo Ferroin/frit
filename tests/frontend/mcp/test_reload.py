@@ -52,7 +52,7 @@ def test_log_manager_keeps_unchanged_and_switches_changed(tmp_path: Path) -> Non
     manager = LogManager()
 
     try:
-        cfg1 = Config.model_validate({'version': 0, 'logging': {'level': 'INFO', 'file': str(log1)}})
+        cfg1 = Config.model_validate({'version': 1, 'logging': {'level': 'INFO', 'file': str(log1)}})
         manager.configure(cfg1)
 
         file_handlers = _file_handlers(tmp_path)
@@ -63,14 +63,14 @@ def test_log_manager_keeps_unchanged_and_switches_changed(tmp_path: Path) -> Non
         assert not getattr(first_stream, 'closed')
 
         # Reconfiguring with the same log file path keeps the handler and stream open.
-        cfg1_debug = Config.model_validate({'version': 0, 'logging': {'level': 'DEBUG', 'file': str(log1)}})
+        cfg1_debug = Config.model_validate({'version': 1, 'logging': {'level': 'DEBUG', 'file': str(log1)}})
         manager.configure(cfg1_debug)
         assert first_handler.stream is first_stream
         assert not getattr(first_stream, 'closed')
         assert first_handler.level == logging.DEBUG
 
         # Switching to a different log file closes the old stream and opens the new one.
-        cfg2 = Config.model_validate({'version': 0, 'logging': {'level': 'INFO', 'file': str(log2)}})
+        cfg2 = Config.model_validate({'version': 1, 'logging': {'level': 'INFO', 'file': str(log2)}})
         manager.configure(cfg2)
         assert getattr(first_stream, 'closed')
         file_handlers = _file_handlers(tmp_path)
@@ -83,7 +83,7 @@ def test_log_manager_keeps_unchanged_and_switches_changed(tmp_path: Path) -> Non
         assert not getattr(second_stream, 'closed')
 
         # Switching level to NONE closes the active log file.
-        cfg_none = Config.model_validate({'version': 0, 'logging': {'level': 'NONE', 'file': str(log2)}})
+        cfg_none = Config.model_validate({'version': 1, 'logging': {'level': 'NONE', 'file': str(log2)}})
         manager.configure(cfg_none)
         assert getattr(second_stream, 'closed')
         assert not _file_handlers(tmp_path)
@@ -103,7 +103,7 @@ def test_log_manager_logs_after_reopen(tmp_path: Path) -> None:
     logger = logging.getLogger('frit.test.reopen')
 
     try:
-        manager.configure(Config.model_validate({'version': 0, 'logging': {'level': 'INFO', 'file': str(log)}}))
+        manager.configure(Config.model_validate({'version': 1, 'logging': {'level': 'INFO', 'file': str(log)}}))
         logger.warning('before reopen')
         manager.reopen()
         logger.warning('after reopen')
@@ -124,7 +124,7 @@ def test_log_manager_reopen_and_cli_overrides(tmp_path: Path) -> None:
     try:
         manager.reopen()  # No-op before a file handler is configured.
 
-        cfg = Config.model_validate({'version': 0, 'logging': {'level': 'NONE', 'file': str(cfg_log)}})
+        cfg = Config.model_validate({'version': 1, 'logging': {'level': 'NONE', 'file': str(cfg_log)}})
         manager.configure(cfg)
 
         file_handlers = _file_handlers(tmp_path)
@@ -142,10 +142,10 @@ def test_log_manager_reopen_and_cli_overrides(tmp_path: Path) -> None:
 
         # Switching config to no file closes when no CLI override was passed.
         plain_manager = LogManager()
-        plain_manager.configure(Config.model_validate({'version': 0, 'logging': {'level': 'INFO', 'file': str(cfg_log)}}))
+        plain_manager.configure(Config.model_validate({'version': 1, 'logging': {'level': 'INFO', 'file': str(cfg_log)}}))
         plain_handlers = _file_handlers(tmp_path)
         plain_stream = plain_handlers[-1].stream
-        plain_manager.configure(Config.model_validate({'version': 0, 'logging': {'level': 'INFO', 'file': None}}))
+        plain_manager.configure(Config.model_validate({'version': 1, 'logging': {'level': 'INFO', 'file': None}}))
         assert plain_stream is not None and plain_stream.closed
         plain_manager.close()
     finally:
@@ -154,7 +154,7 @@ def test_log_manager_reopen_and_cli_overrides(tmp_path: Path) -> None:
 
 def test_tool_state_update_submissions(tmp_path: Path) -> None:
     '''ToolState.update MUST apply the new submission cache settings, keep stored files, and drop loaded ROMs.'''
-    state = ToolState(Config.model_validate({'version': 0, 'mcp': {'submission-cache': {'path': str(tmp_path / 'a')}}}))
+    state = ToolState(Config.model_validate({'version': 1, 'mcp': {'submission-cache': {'path': str(tmp_path / 'a')}}}))
     b64 = base64.b64encode(b'test-data').decode('ascii')
     roms = state.roms
 
@@ -162,7 +162,7 @@ def test_tool_state_update_submissions(tmp_path: Path) -> None:
         pass
 
     state.update(Config.model_validate({
-        'version': 0, 'mcp': {'max-submission-size': 4, 'submission-cache': {'path': str(tmp_path / 'b'), 'max-entries': 1}},
+        'version': 1, 'mcp': {'max-submission-size': 4, 'submission-cache': {'path': str(tmp_path / 'b'), 'max-entries': 1}},
     }))
     assert path.exists()
     assert state.roms is not roms
@@ -180,7 +180,7 @@ def test_controller_reload_config_plugins_tools_and_sessions(
 ) -> None:
     '''MCPServerController.reload MUST reload config & plugins together, update tools, notify sessions, and log at INFO.'''
     cfg_path = tmp_path / 'config.yaml'
-    cfg_path.write_text('version: 0\nmcp:\n  disabled-tools:\n    - rom_info\n')
+    cfg_path.write_text('version: 1\nmcp:\n  disabled-tools:\n    - rom_info\n')
 
     reload_calls: list[tuple[Config, Config]] = []
 
@@ -215,7 +215,7 @@ def test_controller_reload_config_plugins_tools_and_sessions(
     tracker.sessions.add(bad_session)  # type: ignore[arg-type]
 
     cfg_path.write_text(
-        'version: 0\n'
+        'version: 1\n'
         'mcp:\n'
         '  transport: http\n'
         '  host: 0.0.0.0\n'
@@ -247,7 +247,7 @@ def test_controller_reload_errors_preserve_state(
 ) -> None:
     '''Failed config or plugin reloads MUST log an error and preserve existing configuration.'''
     cfg_path = tmp_path / 'config.yaml'
-    cfg_path.write_text('version: 0\n')
+    cfg_path.write_text('version: 1\n')
     controller = create_server_controller(config_file=cfg_path)
     original_config = controller.config
 
@@ -259,7 +259,7 @@ def test_controller_reload_errors_preserve_state(
     assert 'Failed to reload configuration' in caplog.text
 
     # Valid config file, failing plugin reload
-    cfg_path.write_text('version: 0\nplugins:\n  _missing_mod: true\n')
+    cfg_path.write_text('version: 1\nplugins:\n  _missing_mod: true\n')
     with caplog.at_level(logging.ERROR, logger='frit.frontend.mcp.server'):
         assert anyio.run(controller.reload) is False
     assert controller.config is original_config
@@ -274,7 +274,7 @@ def test_reload_logging_failure_preserves_state(
     old_path = tmp_path / 'old.log'
     new_path = tmp_path / 'nested' / 'new.log'
     new_path.parent.touch()
-    cfg_path.write_text(f'version: 0\nlogging:\n  level: INFO\n  file: {old_path}\n')
+    cfg_path.write_text(f'version: 1\nlogging:\n  level: INFO\n  file: {old_path}\n')
     manager = LogManager()
     controller = create_server_controller(config_file=cfg_path, log_manager=manager)
     initial_config = controller.config
@@ -288,7 +288,7 @@ def test_reload_logging_failure_preserves_state(
         old_handler, = _file_handlers(tmp_path)
         old_stream = old_handler.stream
         cfg_path.write_text(
-            f'version: 0\nlogging:\n  level: DEBUG\n  file: {new_path}\nmcp:\n  disabled-tools:\n    - rom_info\n'
+            f'version: 1\nlogging:\n  level: DEBUG\n  file: {new_path}\nmcp:\n  disabled-tools:\n    - rom_info\n'
         )
 
         assert anyio.run(controller.reload) is False
@@ -316,7 +316,7 @@ def test_reload_logging_failure_preserves_state(
 def test_plugin_reload_failure_closes_staged_log(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''A plugin reload failure MUST close its staged log handler.'''
     cfg_path = tmp_path / 'config.yaml'
-    cfg_path.write_text('version: 0\n')
+    cfg_path.write_text('version: 1\n')
     manager = LogManager()
     controller = create_server_controller(config_file=cfg_path, log_manager=manager)
     initial_config = controller.config
@@ -335,7 +335,7 @@ def test_plugin_reload_failure_closes_staged_log(tmp_path: Path, monkeypatch: py
     monkeypatch.setattr(logging_module, '_ManagedFileHandler', TrackedHandler)
     monkeypatch.setattr(server_module, 'reload_plugin_modules', fail_reload)
     log_path = tmp_path / 'new.log'
-    cfg_path.write_text(f'version: 0\nlogging:\n  level: INFO\n  file: {log_path}\n')
+    cfg_path.write_text(f'version: 1\nlogging:\n  level: INFO\n  file: {log_path}\n')
 
     try:
         assert anyio.run(controller.reload) is False
@@ -365,7 +365,7 @@ def test_watch_targets_missing_dir_and_symlink(tmp_path: Path, monkeypatch: pyte
         real_dir.mkdir()
         link_dir.mkdir()
         real_cfg = real_dir / 'target.yaml'
-        real_cfg.write_text('version: 0\n')
+        real_cfg.write_text('version: 1\n')
         link_cfg = link_dir / 'config.yaml'
         link_cfg.symlink_to(real_cfg)
 
@@ -379,7 +379,7 @@ def test_watch_targets_missing_dir_and_symlink(tmp_path: Path, monkeypatch: pyte
 def test_watch_config_triggers_reload_on_change(tmp_path: Path) -> None:
     '''_watch_config MUST trigger controller.reload when the watched config file changes.'''
     cfg_path = tmp_path / 'config.yaml'
-    cfg_path.write_text('version: 0\n')
+    cfg_path.write_text('version: 1\n')
     controller = create_server_controller(config_file=cfg_path)
 
     async def _run() -> None:
@@ -388,7 +388,7 @@ def test_watch_config_triggers_reload_on_change(tmp_path: Path) -> None:
         async with anyio.create_task_group() as tg:
             tg.start_soon(_watch_config, controller, cfg_path, stop_event)
             await anyio.sleep(0.2)
-            cfg_path.write_text('version: 0\nmcp:\n  max-cat-size: 4096\n')
+            cfg_path.write_text('version: 1\nmcp:\n  max-cat-size: 4096\n')
 
             for _ in range(40):
                 if controller.config.mcp is not None and controller.config.mcp.max_cat_size == 4096:
@@ -409,10 +409,10 @@ def test_watch_signals_sighup_and_sigusr1(tmp_path: Path, monkeypatch: pytest.Mo
     '''_watch_signals MUST reopen log files on SIGHUP and reload config on SIGUSR1 on UNIX-like systems.'''
     cfg_path = tmp_path / 'config.yaml'
     log_path = tmp_path / 'server.log'
-    cfg_path.write_text(f'version: 0\nlogging:\n  level: INFO\n  file: {log_path}\n')
+    cfg_path.write_text(f'version: 1\nlogging:\n  level: INFO\n  file: {log_path}\n')
 
     log_manager = LogManager()
-    cfg = Config.model_validate({'version': 0, 'logging': {'level': 'INFO', 'file': str(log_path)}})
+    cfg = Config.model_validate({'version': 1, 'logging': {'level': 'INFO', 'file': str(log_path)}})
     log_manager.configure(cfg)
     controller = create_server_controller(cfg, config_file=cfg_path, log_manager=log_manager)
 
@@ -446,7 +446,7 @@ def test_watch_signals_sighup_and_sigusr1(tmp_path: Path, monkeypatch: pytest.Mo
                 assert old_stream is not None and old_stream.closed
                 assert handler.stream is not None and not handler.stream.closed
 
-                cfg_path.write_text(f'version: 0\nlogging:\n  level: DEBUG\n  file: {log_path}\n')
+                cfg_path.write_text(f'version: 1\nlogging:\n  level: DEBUG\n  file: {log_path}\n')
                 os.kill(os.getpid(), signal.SIGUSR1)
                 for _ in range(20):
                     if reloaded:
@@ -463,7 +463,7 @@ def test_watch_signals_sighup_and_sigusr1(tmp_path: Path, monkeypatch: pytest.Mo
 def test_controller_run_async_cancels_background_tasks(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''MCPServerController.run_async MUST run the transport, and cancel watcher/signal tasks and stop worker processes on exit.'''
     cfg_path = tmp_path / 'config.yaml'
-    cfg_path.write_text('version: 0\n')
+    cfg_path.write_text('version: 1\n')
     controller = create_server_controller(config_file=cfg_path)
     ran: list[str] = []
 
@@ -506,21 +506,21 @@ def test_wii_plugin_key_reload(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, 
     monkeypatch.setattr(plugins_module, 'discover_plugin_modules', lambda: ())
     monkeypatch.setattr(WiiPlugin, 'REGISTRY', lambda: registry)
     cfg = tmp_path / 'wii.yaml'
-    cfg.write_text('version: 0\nplugins:\n  frit.core.formats:\n    nintendo_wii:\n'
+    cfg.write_text('version: 1\nplugins:\n  frit.core.formats:\n    nintendo_wii:\n'
                    '      wii_common_key: 00112233445566778899aabbccddeeff\n')
     try:
         controller = create_server_controller(config_file=cfg)
         manager.load_plugins(PluginKind.ROM)
         assert configured_key() == bytes.fromhex('00112233445566778899aabbccddeeff')
-        cfg.write_text('version: 0\nplugins:\n  frit.core.formats:\n    nintendo_wii:\n      wii_common_key: invalid\n')
+        cfg.write_text('version: 1\nplugins:\n  frit.core.formats:\n    nintendo_wii:\n      wii_common_key: invalid\n')
         assert anyio.run(controller.reload) is True
         assert configured_key() is None
         assert 'Invalid Wii Common Key' in caplog.text
-        cfg.write_text('version: 0\nplugins:\n  frit.core.formats:\n    nintendo_wii:\n'
+        cfg.write_text('version: 1\nplugins:\n  frit.core.formats:\n    nintendo_wii:\n'
                        '      wii_common_key: ffeeddccbbaa99887766554433221100\n')
         assert anyio.run(controller.reload) is True
         assert configured_key() == bytes.fromhex('ffeeddccbbaa99887766554433221100')
-        cfg.write_text('version: 0\n')
+        cfg.write_text('version: 1\n')
         assert anyio.run(controller.reload) is True
         assert configured_key() is None
     finally:
@@ -535,7 +535,7 @@ def test_reload_waits_for_inflight_tool_calls(tmp_path: Path, monkeypatch: pytes
     import frit.frontend.mcp.tools.rom as tools_module
 
     cfg = tmp_path / 'config.yaml'
-    cfg.write_text('version: 0\nconcurrency:\n  workers: 0\n')
+    cfg.write_text('version: 1\nconcurrency:\n  workers: 0\n')
     controller = create_server_controller(config_file=cfg)
 
     events: list[str] = []
@@ -616,7 +616,7 @@ def test_controller_caches_dats(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
     monkeypatch.setattr(ToolState, 'update', update)
     monkeypatch.setattr(ToolState, 'start_caching_dats', lambda _self: events.append('start_caching_dats'))
     cfg_path = tmp_path / 'config.yaml'
-    cfg_path.write_text('version: 0\n')
+    cfg_path.write_text('version: 1\n')
     controller = create_server_controller(config_file=cfg_path)
     assert events == ['start_caching_dats']
     assert anyio.run(controller.reload) is True

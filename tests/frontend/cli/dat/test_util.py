@@ -178,7 +178,7 @@ def test_dat_load_progress(
     monkeypatch.setenv('COLUMNS', '100')
     monkeypatch.setenv('TTY_COMPATIBLE', '1')
     monkeypatch.setenv('TTY_INTERACTIVE', '1')
-    (config_home / 'config.yaml').write_text('version: 0\nconcurrency:\n  workers: 0\n', encoding='utf-8')
+    (config_home / 'config.yaml').write_text('version: 1\nconcurrency:\n  workers: 0\n', encoding='utf-8')
 
     dats = tmp_path / 'dats'
     dats.mkdir()

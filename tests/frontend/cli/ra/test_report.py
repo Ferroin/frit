@@ -29,7 +29,7 @@ if TYPE_CHECKING:
 def _config(tmp_path: Path) -> dict[str, object]:
     '''Return a configuration using `db` in `tmp_path` as the local RetroAchievements database.'''
     return {
-        'version': 0,
+        'version': 1,
         'state-dir': str(tmp_path / 'state'),
     }
 

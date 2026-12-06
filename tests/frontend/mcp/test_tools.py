@@ -85,7 +85,7 @@ def test_sanitize_paths() -> None:
 
 def test_rom_format_list() -> None:
     '''rom_format_list MUST return supported ROM formats, including aliases if requested.'''
-    tools = create_tools(Config(version=0, concurrency=IN_PROCESS))
+    tools = create_tools(Config(version=1, concurrency=IN_PROCESS))
     res_no_aliases = tools['rom_format_list'](aliases=False)['result']
     assert isinstance(res_no_aliases, list)
     assert 'atari-lynx-lnx' in res_no_aliases
@@ -97,7 +97,7 @@ def test_rom_format_list() -> None:
 
 def test_rom_format_info() -> None:
     '''rom_format_info MUST return metadata for valid format IDs and raise ToolError for invalid ones.'''
-    tools = create_tools(Config(version=0, concurrency=IN_PROCESS))
+    tools = create_tools(Config(version=1, concurrency=IN_PROCESS))
     info = tools['rom_format_info'](format_id='atari-lynx-lnx')['result']
     assert isinstance(info, dict)
     assert info['id'] == 'atari-lynx-lnx'
@@ -108,7 +108,7 @@ def test_rom_format_info() -> None:
 
 def test_rom_format_detect() -> None:
     '''rom_format_detect MUST detect valid ROM formats and honor exclusion filters.'''
-    tools = create_tools(Config(version=0, concurrency=IN_PROCESS))
+    tools = create_tools(Config(version=1, concurrency=IN_PROCESS))
     rom_data = base64.b64encode(_lynx_rom_bytes()).decode('ascii')
 
     res = tools['rom_format_detect'](data=rom_data, filename='game.lnx')['result']
@@ -138,7 +138,7 @@ def test_rom_format_detect() -> None:
 
 def test_rom_info() -> None:
     '''rom_info MUST dump metadata with sanitized paths and reject invalid requests.'''
-    tools = create_tools(Config(version=0, concurrency=IN_PROCESS))
+    tools = create_tools(Config(version=1, concurrency=IN_PROCESS))
     rom_data = base64.b64encode(_lynx_rom_bytes()).decode('ascii')
 
     res = tools['rom_info'](data=rom_data, filename='game.lnx')['result']
@@ -157,7 +157,7 @@ def test_rom_info() -> None:
 
 def test_rom_info_skip_hashes(monkeypatch: pytest.MonkeyPatch) -> None:
     '''The skip option MUST bypass hashing while preserving the sanitized metadata.'''
-    tools = create_tools(Config(version=0, concurrency=IN_PROCESS))
+    tools = create_tools(Config(version=1, concurrency=IN_PROCESS))
     args = {'data': base64.b64encode(_lynx_rom_bytes()).decode('ascii'), 'filename': 'game.lnx'}
 
     def fail(self: AtariLynxHeadered) -> None:
@@ -184,12 +184,12 @@ def test_rom_info_skip_hashes(monkeypatch: pytest.MonkeyPatch) -> None:
 ))
 def test_rom_info_hashes(configured: tuple[str, ...] | None, hashes: list[str] | None, expected: tuple[str, ...]) -> None:
     '''The hashes argument MUST select the reported hashes, starting from the configured hashes.'''
-    config = Config(version=0, concurrency=IN_PROCESS) if configured is None else Config(
-        version=0, concurrency=IN_PROCESS, hashes=configured,
+    config = Config(version=1, concurrency=IN_PROCESS) if configured is None else Config(
+        version=1, concurrency=IN_PROCESS, hashes=configured,
     )
     tools = create_tools(config)
     args = {'data': base64.b64encode(_lynx_rom_bytes()).decode('ascii'), 'filename': 'game.lnx'}
-    full = create_tools(Config(version=0, concurrency=IN_PROCESS))['rom_info'](**args)['result']
+    full = create_tools(Config(version=1, concurrency=IN_PROCESS))['rom_info'](**args)['result']
     result = tools['rom_info'](**args, hashes=hashes)['result']
     expected_hashes = {name: full['hashes'][name] for name in ('crc32', 'md5', 'sha1', 'sha256') if name in expected} | {
         'retroachievements_hash': full['hashes']['retroachievements_hash'] if 'ra_hash' in expected else 'Skipped',
@@ -205,7 +205,7 @@ def test_rom_info_hashes(configured: tuple[str, ...] | None, hashes: list[str] |
 
 def test_rom_info_hashes_invalid() -> None:
     '''Unknown hash names MUST produce tool errors, and skip_hashes MUST take precedence over hashes.'''
-    tools = create_tools(Config(version=0, concurrency=IN_PROCESS))
+    tools = create_tools(Config(version=1, concurrency=IN_PROCESS))
     args = {'data': base64.b64encode(_lynx_rom_bytes()).decode('ascii'), 'filename': 'game.lnx'}
 
     for hashes, name in ((['md5', 'bogus'], 'bogus'), (['md5,sha1'], 'md5,sha1'), (['md5', ''], ''), (['+-md5'], '-md5')):
@@ -225,7 +225,7 @@ class _FakeRegistry(dict[str, object]):
 
 def test_rom_reuse(monkeypatch: pytest.MonkeyPatch) -> None:
     '''Loaded ROMs MUST be reused for the same data, filename, and options, and only for those.'''
-    tools = create_tools(Config(version=0, concurrency=IN_PROCESS))
+    tools = create_tools(Config(version=1, concurrency=IN_PROCESS))
     rom_data = base64.b64encode(_lynx_rom_bytes()).decode('ascii')
     loads: list[object] = []
     real = worker_module.FORMAT_REGISTRY['atari-lynx-lnx']
@@ -245,7 +245,7 @@ def test_rom_reuse(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_patch_format_list() -> None:
     '''patch_format_list MUST return supported patch formats.'''
-    tools = create_tools(Config(version=0, concurrency=IN_PROCESS))
+    tools = create_tools(Config(version=1, concurrency=IN_PROCESS))
     res = tools['patch_format_list'](aliases=False)['result']
     assert 'ips' in res
 
@@ -255,7 +255,7 @@ def test_patch_format_list() -> None:
 
 def test_patch_format_info() -> None:
     '''patch_format_info MUST return patch format metadata or raise ToolError.'''
-    tools = create_tools(Config(version=0, concurrency=IN_PROCESS))
+    tools = create_tools(Config(version=1, concurrency=IN_PROCESS))
     info = tools['patch_format_info'](format_id='ips')['result']
     assert info['id'] == 'ips'
 
@@ -265,7 +265,7 @@ def test_patch_format_info() -> None:
 
 def test_patch_format_detect() -> None:
     '''patch_format_detect MUST detect patch formats and honor exclusion filters.'''
-    tools = create_tools(Config(version=0, concurrency=IN_PROCESS))
+    tools = create_tools(Config(version=1, concurrency=IN_PROCESS))
     patch_data = base64.b64encode(_ips_patch_bytes()).decode('ascii')
 
     res = tools['patch_format_detect'](data=patch_data, filename='patch.ips')['result']
@@ -288,7 +288,7 @@ def test_patch_format_detect() -> None:
 
 def test_patch_info() -> None:
     '''patch_info MUST dump patch metadata and reject invalid formats.'''
-    tools = create_tools(Config(version=0, concurrency=IN_PROCESS))
+    tools = create_tools(Config(version=1, concurrency=IN_PROCESS))
     patch_data = base64.b64encode(_ips_patch_bytes()).decode('ascii')
 
     res = tools['patch_info'](data=patch_data, filename='patch.ips')['result']
@@ -313,7 +313,7 @@ def test_patch_info_detection_only(fmt: str | None, monkeypatch: pytest.MonkeyPa
     registry: LiteAutodetectionRegistry[Any] = LiteAutodetectionRegistry(plugin_manager=None)
     registry.register(detection_only_format())
     monkeypatch.setattr(worker_module, 'PATCH_REGISTRY', registry)
-    tools = create_tools(Config(version=0, concurrency=IN_PROCESS))
+    tools = create_tools(Config(version=1, concurrency=IN_PROCESS))
     patch_data = base64.b64encode(b'patch').decode('ascii')
 
     with pytest.raises(ToolError, match='Detection-only patch files can be detected but not read'):
@@ -322,7 +322,7 @@ def test_patch_info_detection_only(fmt: str | None, monkeypatch: pytest.MonkeyPa
 
 def test_patch_info_limits() -> None:
     '''patch_info MUST enforce the configured `limits.patch` resource limits.'''
-    config = Config.model_validate({'version': 0, 'concurrency': {'workers': 0}, 'limits': {'patch': {'max-patch-size': 1}}})
+    config = Config.model_validate({'version': 1, 'concurrency': {'workers': 0}, 'limits': {'patch': {'max-patch-size': 1}}})
     tools = create_tools(config)
     patch_data = base64.b64encode(_ips_patch_bytes()).decode('ascii')
 
@@ -335,7 +335,7 @@ def test_patch_info_limits() -> None:
 
 def test_container_format_list() -> None:
     '''container_format_list MUST return supported container formats.'''
-    tools = create_tools(Config(version=0, concurrency=IN_PROCESS))
+    tools = create_tools(Config(version=1, concurrency=IN_PROCESS))
     res = tools['container_format_list'](aliases=False)['result']
     assert 'zip' in res
 
@@ -345,7 +345,7 @@ def test_container_format_list() -> None:
 
 def test_container_format_info() -> None:
     '''container_format_info MUST return container format metadata or raise ToolError.'''
-    tools = create_tools(Config(version=0, concurrency=IN_PROCESS))
+    tools = create_tools(Config(version=1, concurrency=IN_PROCESS))
     info = tools['container_format_info'](format_id='zip')['result']
     assert info['id'] == 'zip'
 
@@ -355,7 +355,7 @@ def test_container_format_info() -> None:
 
 def test_container_format_detect() -> None:
     '''container_format_detect MUST detect container formats and honor exclusion filters.'''
-    tools = create_tools(Config(version=0, concurrency=IN_PROCESS))
+    tools = create_tools(Config(version=1, concurrency=IN_PROCESS))
     container_data = base64.b64encode(_zip_container_bytes()).decode('ascii')
 
     res = tools['container_format_detect'](data=container_data, filename='test.zip')['result']
@@ -378,7 +378,7 @@ def test_container_format_detect() -> None:
 
 def test_container_info() -> None:
     '''container_info MUST dump container metadata and reject invalid formats.'''
-    tools = create_tools(Config(version=0, concurrency=IN_PROCESS))
+    tools = create_tools(Config(version=1, concurrency=IN_PROCESS))
     container_data = base64.b64encode(_zip_container_bytes()).decode('ascii')
 
     res = tools['container_info'](data=container_data, filename='test.zip')['result']
@@ -408,7 +408,7 @@ def test_tool_error_handling(monkeypatch: pytest.MonkeyPatch) -> None:
     from frit.core.types.exceptions import FRITException
     from frit.core.types.format import FormatMatch
 
-    tools = create_tools(Config(version=0, concurrency=IN_PROCESS))
+    tools = create_tools(Config(version=1, concurrency=IN_PROCESS))
     dummy_b64 = base64.b64encode(b'dummy data').decode('ascii')
 
     # rom_format_detect OSError
@@ -519,11 +519,11 @@ def test_tool_error_handling(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_readers_from_config() -> None:
     '''`create_tools` MUST apply `concurrency.readers` and `cache.file-check-interval`, using their defaults when unset.'''
     try:
-        create_tools(Config.model_validate({'version': 0, 'concurrency': {'workers': 0, 'readers': 2}, 'cache': {'file-check-interval': 25}}))
+        create_tools(Config.model_validate({'version': 1, 'concurrency': {'workers': 0, 'readers': 2}, 'cache': {'file-check-interval': 25}}))
         assert get_max_threads() == 2
         assert get_change_check_interval() == 0.025
 
-        create_tools(Config.model_validate({'version': 0, 'concurrency': {'workers': 0}}))
+        create_tools(Config.model_validate({'version': 1, 'concurrency': {'workers': 0}}))
         assert get_max_threads() == ConcurrencyConfig().reader_threads
         assert get_change_check_interval() == DEFAULT_CHANGE_CHECK_INTERVAL
     finally:
@@ -556,7 +556,7 @@ def _sample_rom_and_dat_bytes() -> tuple[bytes, bytes]:
 
 def test_dat_format_list() -> None:
     '''dat_format_list MUST return supported DAT formats, including aliases if requested.'''
-    tools = create_tools(Config(version=0, concurrency=IN_PROCESS))
+    tools = create_tools(Config(version=1, concurrency=IN_PROCESS))
     res_no_aliases = tools['dat_format_list'](aliases=False)['result']
     res_aliases = tools['dat_format_list'](aliases=True)['result']
     assert 'logiqx-xml' in res_no_aliases
@@ -565,7 +565,7 @@ def test_dat_format_list() -> None:
 
 def test_dat_format_info() -> None:
     '''dat_format_info MUST return format metadata or raise ToolError for unknown IDs.'''
-    tools = create_tools(Config(version=0, concurrency=IN_PROCESS))
+    tools = create_tools(Config(version=1, concurrency=IN_PROCESS))
     info = tools['dat_format_info'](format_id='logiqx-xml')['result']
     assert info['id'] == 'logiqx-xml'
 
@@ -578,7 +578,7 @@ def test_dat_format_detect(monkeypatch: pytest.MonkeyPatch) -> None:
     from frit.core.dat.registry import DATABASE_REGISTRY
     from frit.core.registry import FormatMatch
 
-    tools = create_tools(Config(version=0, concurrency=IN_PROCESS))
+    tools = create_tools(Config(version=1, concurrency=IN_PROCESS))
     _, dat_bytes = _sample_rom_and_dat_bytes()
     dat_b64 = base64.b64encode(dat_bytes).decode('ascii')
 
@@ -613,7 +613,7 @@ def test_dat_info(monkeypatch: pytest.MonkeyPatch) -> None:
     from frit.core.dat.registry import DATABASE_REGISTRY
     from frit.core.registry import FormatMatch
 
-    tools = create_tools(Config(version=0, concurrency=IN_PROCESS))
+    tools = create_tools(Config(version=1, concurrency=IN_PROCESS))
     _, dat_bytes = _sample_rom_and_dat_bytes()
     dat_b64 = base64.b64encode(dat_bytes).decode('ascii')
     bad_b64 = base64.b64encode(b'not a dat').decode('ascii')
@@ -675,7 +675,7 @@ def test_dat_match_custom_and_configured(tmp_path: Path, monkeypatch: pytest.Mon
     other_rom_b64 = base64.b64encode(bytes(other_rom)).decode('ascii')
     dat_b64 = base64.b64encode(dat_bytes).decode('ascii')
 
-    tools_no_dats = create_tools(Config(version=0, concurrency=IN_PROCESS))
+    tools_no_dats = create_tools(Config(version=1, concurrency=IN_PROCESS))
 
     # Custom DAT match
     res = tools_no_dats['dat_match'](
@@ -731,7 +731,7 @@ def test_dat_match_custom_and_configured(tmp_path: Path, monkeypatch: pytest.Mon
 
     # Nonexistent config.dats
     missing_dats = tmp_path / 'missing_dats'
-    tools_missing = create_tools(Config.model_validate({'version': 0, 'concurrency': {'workers': 0}, 'dats': str(missing_dats)}))
+    tools_missing = create_tools(Config.model_validate({'version': 1, 'concurrency': {'workers': 0}, 'dats': str(missing_dats)}))
     with pytest.raises(ToolError, match='does not exist'):
         tools_missing['dat_match'](data=rom_b64, filename='sample.lnx')
 
@@ -739,7 +739,7 @@ def test_dat_match_custom_and_configured(tmp_path: Path, monkeypatch: pytest.Mon
     dats_dir = tmp_path / 'dats'
     dats_dir.mkdir()
     (dats_dir / 'test.dat').write_bytes(dat_bytes)
-    tools_with_dats = create_tools(Config.model_validate({'version': 0, 'concurrency': {'workers': 0}, 'dats': str(dats_dir)}))
+    tools_with_dats = create_tools(Config.model_validate({'version': 1, 'concurrency': {'workers': 0}, 'dats': str(dats_dir)}))
 
     cfg_res = tools_with_dats['dat_match'](
         data=rom_b64,
@@ -792,7 +792,7 @@ def test_dat_match_disk_cache(tmp_path: Path, cache_home: Path) -> None:
     (dats_dir / 'test.dat').write_bytes(dat_bytes)
     cache_dir = tmp_path / 'cache'
     config = Config.model_validate({
-        'version': 0, 'concurrency': {'workers': 0}, 'dats': str(dats_dir), 'cache': {'path': str(cache_dir), 'dat': {'mem-entries': 2}},
+        'version': 1, 'concurrency': {'workers': 0}, 'dats': str(dats_dir), 'cache': {'path': str(cache_dir), 'dat': {'mem-entries': 2}},
     })
     tools = create_tools(config)
 
@@ -817,7 +817,7 @@ def test_dat_match_runs_concurrently(monkeypatch: pytest.MonkeyPatch) -> None:
     rom_bytes, dat_bytes = _sample_rom_and_dat_bytes()
     rom_b64 = base64.b64encode(rom_bytes).decode('ascii')
     dat_b64 = base64.b64encode(dat_bytes).decode('ascii')
-    tools = create_tools(Config(version=0, concurrency=IN_PROCESS))
+    tools = create_tools(Config(version=1, concurrency=IN_PROCESS))
     barrier = Barrier(2, timeout=5.0)
     scan = DatabaseCollection.scan
 
@@ -854,13 +854,13 @@ def test_rom_format_detect_exclusions_normalized(caplog: pytest.LogCaptureFixtur
     caplog.set_level(logging.WARNING)
     rom_data = base64.b64encode(_lynx_rom_bytes()).decode('ascii')
     configured = create_tools(Config.model_validate({
-        'version': 0, 'concurrency': {'workers': 0}, 'exclude-formats': {'rom': ['ATARI-LYNX-LNX', 'bogus']},
+        'version': 1, 'concurrency': {'workers': 0}, 'exclude-formats': {'rom': ['ATARI-LYNX-LNX', 'bogus']},
     }))
 
     assert 'atari-lynx-lnx' not in configured['rom_format_detect'](data=rom_data, filename='game.lnx')['result']
     assert 'atari-lynx-lnx' in configured['rom_format_detect'](data=rom_data, filename='game.lnx', exclude_rom_formats=[])['result']
 
-    tools = create_tools(Config(version=0, concurrency=IN_PROCESS))
+    tools = create_tools(Config(version=1, concurrency=IN_PROCESS))
     res = tools['rom_format_detect'](data=rom_data, filename='game.lnx', exclude_rom_formats=['Atari-Lynx-LNX', 'other'])['result']
 
     assert 'atari-lynx-lnx' not in res
@@ -873,7 +873,7 @@ def test_rom_format_detect_exclusions_normalized(caplog: pytest.LogCaptureFixtur
 def test_submission_cache_size_zero(cache_home: Path) -> None:
     '''Tool calls MUST work when mcp.submission-cache.max-entries is 0, deleting the submission only after use.'''
     rom_data = base64.b64encode(_lynx_rom_bytes()).decode('ascii')
-    tools = create_tools(Config.model_validate({'version': 0, 'concurrency': {'workers': 0}, 'mcp': {'submission-cache': {'max-entries': 0}}}))
+    tools = create_tools(Config.model_validate({'version': 1, 'concurrency': {'workers': 0}, 'mcp': {'submission-cache': {'max-entries': 0}}}))
 
     detected = tools['rom_format_detect'](data=rom_data, filename='game.lnx')['result']
     assert 'atari-lynx-lnx' in detected
@@ -886,11 +886,11 @@ def test_submission_cache_size_zero(cache_home: Path) -> None:
 def test_submission_cache_location(cache_home: Path, tmp_path: Path) -> None:
     '''Submissions MUST be stored in the `mcp-submission` subdirectory of `cache.path`, or in `mcp.submission-cache.path`.'''
     rom_data = base64.b64encode(_lynx_rom_bytes()).decode('ascii')
-    create_tools(Config(version=0, concurrency=IN_PROCESS))['rom_format_detect'](data=rom_data, filename='game.lnx')
+    create_tools(Config(version=1, concurrency=IN_PROCESS))['rom_format_detect'](data=rom_data, filename='game.lnx')
     assert [x.name for x in (cache_home / 'mcp-submission').iterdir() if x.is_dir()] != []
 
     custom = tmp_path / 'custom'
-    tools = create_tools(Config.model_validate({'version': 0, 'concurrency': {'workers': 0}, 'mcp': {'submission-cache': {'path': str(custom)}}}))
+    tools = create_tools(Config.model_validate({'version': 1, 'concurrency': {'workers': 0}, 'mcp': {'submission-cache': {'path': str(custom)}}}))
     tools['rom_format_detect'](data=rom_data, filename='game.lnx')
     assert [x / 'game.lnx' for x in custom.iterdir() if x.is_dir()][0].read_bytes() == _lynx_rom_bytes()
 
@@ -899,12 +899,12 @@ def test_max_submission_size() -> None:
     '''Files larger than mcp.max-submission-size MUST be rejected before they are decoded.'''
     rom_data = base64.b64encode(_lynx_rom_bytes()).decode('ascii')
     limit = len(_lynx_rom_bytes()) - 1
-    tools = create_tools(Config.model_validate({'version': 0, 'concurrency': {'workers': 0}, 'mcp': {'max-submission-size': limit}}))
+    tools = create_tools(Config.model_validate({'version': 1, 'concurrency': {'workers': 0}, 'mcp': {'max-submission-size': limit}}))
 
     with pytest.raises(ToolError, match=f'more than the limit of {limit} bytes'):
         tools['rom_format_detect'](data=rom_data, filename='game.lnx')
 
-    tools = create_tools(Config.model_validate({'version': 0, 'concurrency': {'workers': 0}, 'mcp': {'max-submission-size': limit + 1}}))
+    tools = create_tools(Config.model_validate({'version': 1, 'concurrency': {'workers': 0}, 'mcp': {'max-submission-size': limit + 1}}))
     assert 'atari-lynx-lnx' in tools['rom_format_detect'](data=rom_data, filename='game.lnx')['result']
 
 
@@ -950,7 +950,7 @@ def test_initialize(monkeypatch: pytest.MonkeyPatch, root_logger: logging.Logger
     from logging.handlers import QueueHandler
 
     config = Config.model_validate({
-        'version': 0,
+        'version': 1,
         'concurrency': {'readers': 3},
         'cache': {'file-check-interval': 25},
         'temp-files': {'compression-level': 5, 'max-memory-size': '1MiB'},
@@ -1033,7 +1033,7 @@ def fake_pool(monkeypatch: pytest.MonkeyPatch) -> list[_FakeExecutor]:
     created: list[_FakeExecutor] = []
     monkeypatch.setattr(_FakeExecutor, 'created', created)
     monkeypatch.setattr(dispatch_module, 'ProcessPoolExecutor', _FakeExecutor)
-    config = Config(version=0, concurrency=IN_PROCESS)
+    config = Config(version=1, concurrency=IN_PROCESS)
     monkeypatch.setattr(dispatch_module, '_WORKER_TOOLS', create_tools(config))
     return created
 
@@ -1042,7 +1042,7 @@ def test_pool_lifecycle(fake_pool: list[_FakeExecutor]) -> None:
     '''The pool MUST be started on first use with `concurrency.workers` processes, and replaced by update() and close().'''
 
     rom_data = base64.b64encode(_lynx_rom_bytes()).decode('ascii')
-    config = Config.model_validate({'version': 0, 'concurrency': {'workers': 3}})
+    config = Config.model_validate({'version': 1, 'concurrency': {'workers': 3}})
     state = ToolState(config)
     tools = create_tools(config, state=state)
     assert state.workers == 3
@@ -1060,7 +1060,7 @@ def test_pool_lifecycle(fake_pool: list[_FakeExecutor]) -> None:
     assert initargs[2] == logging.getLogger().getEffectiveLevel()
 
     with state.write_lock():
-        state.update(Config.model_validate({'version': 0, 'concurrency': {'workers': 1}}))
+        state.update(Config.model_validate({'version': 1, 'concurrency': {'workers': 1}}))
 
     assert pool.shutdowns == [(True, False)]
     assert state.workers == 1
@@ -1072,7 +1072,7 @@ def test_pool_lifecycle(fake_pool: list[_FakeExecutor]) -> None:
     assert fake_pool[1].shutdowns == [(True, False)]
 
     with state.write_lock():
-        state.update(Config.model_validate({'version': 0, 'concurrency': {'workers': 0}}))
+        state.update(Config.model_validate({'version': 1, 'concurrency': {'workers': 0}}))
 
     tools['rom_format_detect'](data=rom_data, filename='game.lnx')
     assert len(fake_pool) == 2
@@ -1081,7 +1081,7 @@ def test_pool_lifecycle(fake_pool: list[_FakeExecutor]) -> None:
 def test_pool_broken(fake_pool: list[_FakeExecutor]) -> None:
     '''A call whose worker process stops MUST fail with ToolError, and the next call MUST use a new pool.'''
     rom_data = base64.b64encode(_lynx_rom_bytes()).decode('ascii')
-    tools = create_tools(Config.model_validate({'version': 0, 'concurrency': {'workers': 2}}))
+    tools = create_tools(Config.model_validate({'version': 1, 'concurrency': {'workers': 2}}))
     tools['rom_format_detect'](data=rom_data, filename='game.lnx')
     fake_pool[0].broken = True
 
@@ -1098,7 +1098,7 @@ def test_pool_broken_concurrent(fake_pool: list[_FakeExecutor]) -> None:
     from threading import Barrier, Thread
 
     rom_data = base64.b64encode(_lynx_rom_bytes()).decode('ascii')
-    tools = create_tools(Config.model_validate({'version': 0, 'concurrency': {'workers': 2}}))
+    tools = create_tools(Config.model_validate({'version': 1, 'concurrency': {'workers': 2}}))
     tools['rom_format_detect'](data=rom_data, filename='game.lnx')
     fake_pool[0].broken = True
     fake_pool[0].barrier = Barrier(2, timeout=5.0)
@@ -1142,7 +1142,7 @@ def test_pool_start_failure(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(QueueListener, 'stop', stop)
     monkeypatch.setattr(dispatch_module, 'ProcessPoolExecutor', fail)
     rom_data = base64.b64encode(_lynx_rom_bytes()).decode('ascii')
-    tools = create_tools(Config.model_validate({'version': 0, 'concurrency': {'workers': 1}}))
+    tools = create_tools(Config.model_validate({'version': 1, 'concurrency': {'workers': 1}}))
 
     for count in (1, 2):
         with pytest.raises(OSError, match='too many processes'):
@@ -1157,10 +1157,10 @@ def test_process_pool(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level(logging.INFO)
     rom_data = base64.b64encode(_lynx_rom_bytes()).decode('ascii')
     patch_data = base64.b64encode(_ips_patch_bytes()).decode('ascii')
-    config = Config.model_validate({'version': 0, 'concurrency': {'workers': 2}, 'plugins': {'frit.core.file.patch': False}})
+    config = Config.model_validate({'version': 1, 'concurrency': {'workers': 2}, 'plugins': {'frit.core.file.patch': False}})
     state = ToolState(config)
     tools = create_tools(config, state=state)
-    expected = create_tools(Config(version=0, concurrency=IN_PROCESS))
+    expected = create_tools(Config(version=1, concurrency=IN_PROCESS))
 
     try:
         for name, args in (
@@ -1210,7 +1210,7 @@ def test_parallel_complete_tool_calls(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[3]))
     barrier = multiprocessing.get_context().Barrier(2)
     monkeypatch.setattr(dispatch_module, '_initialize_worker', partial(_initialize_parallel_test_worker, barrier=barrier))
-    config = Config.model_validate({'version': 0, 'concurrency': {'workers': 2}})
+    config = Config.model_validate({'version': 1, 'concurrency': {'workers': 2}})
     state = ToolState(config)
     features = create_tools(config, state=state)['features']
 
@@ -1254,7 +1254,7 @@ def test_cache_dats(workers: int, single: bool, pooled: bool, tmp_path: Path, ca
     dats = _dats(tmp_path)
     path = dats / 'a.dat' if single else dats
     _cache(ToolState(Config.model_validate({
-        'version': 0, 'dats': str(path), 'cache': {'path': str(tmp_path / 'cache')}, 'concurrency': {'workers': workers},
+        'version': 1, 'dats': str(path), 'cache': {'path': str(tmp_path / 'cache')}, 'concurrency': {'workers': workers},
     })))
 
     assert DiskCache(tmp_path / 'cache' / 'dats').stat().entries == (1 if single else 2)
@@ -1277,9 +1277,9 @@ def test_cache_dats_skipped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cap
     cache = {'path': str(tmp_path / 'cache')}
 
     for data in (
-        {'version': 0, 'concurrency': {'workers': 0}, 'cache': cache},
-        {'version': 0, 'concurrency': {'workers': 0}, 'dats': str(tmp_path), 'cache': {**cache, 'dat': {'disk-entries': 0}}},
-        {'version': 0, 'concurrency': {'workers': 0}, 'dats': str(tmp_path / 'missing'), 'cache': cache},
+        {'version': 1, 'concurrency': {'workers': 0}, 'cache': cache},
+        {'version': 1, 'concurrency': {'workers': 0}, 'dats': str(tmp_path), 'cache': {**cache, 'dat': {'disk-entries': 0}}},
+        {'version': 1, 'concurrency': {'workers': 0}, 'dats': str(tmp_path / 'missing'), 'cache': cache},
     ):
         _cache(ToolState(Config.model_validate(data)))
 
@@ -1290,7 +1290,7 @@ def test_cache_dats_skipped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cap
         raise OSError('cache unwritable')
 
     monkeypatch.setattr(collection_module, 'populate_cache', fail)
-    _cache(ToolState(Config.model_validate({'version': 0, 'concurrency': {'workers': 0}, 'dats': str(tmp_path), 'cache': cache})))
+    _cache(ToolState(Config.model_validate({'version': 1, 'concurrency': {'workers': 0}, 'dats': str(tmp_path), 'cache': cache})))
     assert f'Failed to cache the DAT files at {tmp_path}: cache unwritable' in caplog.text
 
 
@@ -1301,7 +1301,7 @@ def test_cache_dats_broken_pool(
     caplog.set_level(logging.WARNING, 'frit.frontend.mcp.tools')
     dats = _dats(tmp_path)
     state = ToolState(Config.model_validate({
-        'version': 0, 'dats': str(dats), 'cache': {'path': str(tmp_path / 'cache')}, 'concurrency': {'workers': 2},
+        'version': 1, 'dats': str(dats), 'cache': {'path': str(tmp_path / 'cache')}, 'concurrency': {'workers': 2},
     }))
     _cache(state)
     assert fake_pool[0].shutdowns == [(True, False)]
@@ -1335,7 +1335,7 @@ def test_dat_match_waits_for_cache(tmp_path: Path, monkeypatch: pytest.MonkeyPat
     rom_b64 = base64.b64encode(rom_bytes).decode('ascii')
     dats = _dats(tmp_path)
     config = Config.model_validate({
-        'version': 0, 'dats': str(dats), 'cache': {'path': str(tmp_path / 'cache')}, 'concurrency': {'workers': workers},
+        'version': 1, 'dats': str(dats), 'cache': {'path': str(tmp_path / 'cache')}, 'concurrency': {'workers': workers},
     })
     release = Event()
     real = collection_module.populate_cache
@@ -1399,7 +1399,7 @@ def test_close_stops_caching(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ca
     monkeypatch.setattr(collection_module, '_cache_file', cache_file)
     monkeypatch.setattr(module._CancellableExecutor, 'cancel', cancel)
     state = ToolState(Config.model_validate({
-        'version': 0, 'dats': str(_dats(tmp_path)), 'cache': {'path': str(tmp_path / 'cache')}, 'concurrency': {'workers': 0},
+        'version': 1, 'dats': str(_dats(tmp_path)), 'cache': {'path': str(tmp_path / 'cache')}, 'concurrency': {'workers': 0},
     }))
     state.start_caching_dats()
     assert entered.wait(timeout=10.0)
@@ -1431,7 +1431,7 @@ def test_cancellable_executor() -> None:
 @pytest.mark.parametrize('valid', (True, False))
 def test_container_verify(valid: bool) -> None:
     '''Verification MUST read member data and return the CRC result for it.'''
-    tools = create_tools(Config(version=0, concurrency=IN_PROCESS))
+    tools = create_tools(Config(version=1, concurrency=IN_PROCESS))
     archive = _zip_container_bytes()
     if not valid:
         archive = archive.replace(b'test data', b'bad  data')
@@ -1447,7 +1447,7 @@ def test_container_verify_expansion_limit(workers: int) -> None:
     '''The configured limit applies to submitted archives in server and worker processes.'''
     from frit.core.file.expansion import get_max_expanded_size, set_max_expanded_size
 
-    config = Config.model_validate({'version': 0, 'concurrency': {'workers': workers}, 'limits': {'max-expanded-size': 32}})
+    config = Config.model_validate({'version': 1, 'concurrency': {'workers': workers}, 'limits': {'max-expanded-size': 32}})
     archive = io.BytesIO()
     with zipfile.ZipFile(archive, 'w', compression=zipfile.ZIP_DEFLATED) as writer:
         writer.writestr('oversized', b'x' * 33)
@@ -1467,7 +1467,7 @@ def test_container_verify_expansion_limit(workers: int) -> None:
 
 def test_rom_verify_with_patch(tmp_path: Path) -> None:
     '''ROM verification MUST check stored bytes and validate the patched ROM header.'''
-    tools = create_tools(Config(version=0, concurrency=IN_PROCESS))
+    tools = create_tools(Config(version=1, concurrency=IN_PROCESS))
     raw = _lynx_rom_bytes()
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, 'w') as archive:
@@ -1497,7 +1497,7 @@ def test_local_file_submission(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     rom = tmp_path / 'game.lnx'
     rom.write_bytes(_lynx_rom_bytes())
     upload = {'data': base64.b64encode(rom.read_bytes()).decode('ascii'), 'filename': rom.name}
-    tools = create_tools(Config(version=0, concurrency=IN_PROCESS))
+    tools = create_tools(Config(version=1, concurrency=IN_PROCESS))
     detect = tools['rom_format_detect']
 
     assert detect(file_path=rom.name) == detect(**upload)
@@ -1512,7 +1512,7 @@ def test_local_file_submission(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     with pytest.raises(ToolError, match='Cannot access local file'):
         detect(file_path='missing.lnx')
 
-    disabled = create_tools(Config.model_validate({'version': 0, 'concurrency': {'workers': 0}, 'mcp': {'local_files': False}}))
+    disabled = create_tools(Config.model_validate({'version': 1, 'concurrency': {'workers': 0}, 'mcp': {'local_files': False}}))
     with pytest.raises(ToolError, match='Local file submissions are disabled'):
         disabled['rom_format_detect'](file_path=rom.name)
     assert disabled['rom_format_detect'](**upload) == detect(**upload)
@@ -1524,7 +1524,7 @@ def test_tool_families_cover_registered_tools(tmp_path: Path) -> None:
     from frit.frontend.mcp.tools import config, container, dat, lookup, patch, report, rom
     from frit.frontend.mcp.tools._context import ToolContext
 
-    config_ = Config.model_validate({'version': 0, 'concurrency': {'workers': 0}, 'cache': {'path': str(tmp_path)}})
+    config_ = Config.model_validate({'version': 1, 'concurrency': {'workers': 0}, 'cache': {'path': str(tmp_path)}})
     state = ToolState(config_)
     try:
         context = ToolContext(state)

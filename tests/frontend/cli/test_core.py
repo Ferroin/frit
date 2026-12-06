@@ -185,7 +185,7 @@ def _fail_to_open(config: object) -> None:
 
 def test_log_file_not_opened(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''Log files from the configuration file that cannot be opened MUST be reported as a usage error naming the option.'''
-    (config := tmp_path / 'config.yaml').write_text('version: 0\nlogging:\n  file: frit.log\n')
+    (config := tmp_path / 'config.yaml').write_text('version: 1\nlogging:\n  file: frit.log\n')
     monkeypatch.setattr(logging.config, 'dictConfig', _fail_to_open)
     result = CliRunner(env={'COLUMNS': '240'}).invoke(CLI, ('-c', str(config), '-l', 'info', *_CONFIG_COMMAND))
     assert result.exit_code == 2, result.output
@@ -300,7 +300,7 @@ def test_output_format_invalid() -> None:
 def test_config_file_logging(configs: list[object], tmp_path: Path) -> None:
     '''Logging settings from a configuration file given with `--config-file` MUST be used as defaults.'''
     config = tmp_path / 'frit.toml'
-    config.write_text('version = 0\n[logging]\nlevel = "info"\nfile = "frit.log"\n')
+    config.write_text('version = 1\n[logging]\nlevel = "info"\nfile = "frit.log"\n')
     result = CliRunner().invoke(CLI, ('--config-file', str(config), *_CONFIG_COMMAND))
     assert result.exit_code == 0, result.output
     assert len(configs) == 1
@@ -310,7 +310,7 @@ def test_config_file_logging(configs: list[object], tmp_path: Path) -> None:
 
 def test_config_file_search(configs: list[object], config_home: Path) -> None:
     '''A configuration file in the user configuration directory MUST be used when `--config-file` is not given.'''
-    (config_home / 'config.yaml').write_text('version: 0\nlogging:\n  level: warning\n')
+    (config_home / 'config.yaml').write_text('version: 1\nlogging:\n  level: warning\n')
     result = CliRunner().invoke(CLI, _CONFIG_COMMAND)
     assert result.exit_code == 0, result.output
     assert len(configs) == 1
@@ -319,9 +319,9 @@ def test_config_file_search(configs: list[object], config_home: Path) -> None:
 
 def test_config_file_override(configs: list[object], config_home: Path, tmp_path: Path) -> None:
     '''`-c` MUST replace the search, and command line options MUST take precedence over the configuration file.'''
-    (config_home / 'config.yaml').write_text('version: 0\nlogging:\n  level: warning\n')
+    (config_home / 'config.yaml').write_text('version: 1\nlogging:\n  level: warning\n')
     config = tmp_path / 'frit.json'
-    config.write_text(json.dumps({'version': 0, 'logging': {'level': 'debug', 'file': str(tmp_path / 'a.log')}}))
+    config.write_text(json.dumps({'version': 1, 'logging': {'level': 'debug', 'file': str(tmp_path / 'a.log')}}))
 
     result = CliRunner().invoke(CLI, ('-c', str(config), *_CONFIG_COMMAND))
     assert result.exit_code == 0, result.output
@@ -340,7 +340,7 @@ def test_config_file_override(configs: list[object], config_home: Path, tmp_path
     assert configs == []
 
 
-@pytest.mark.parametrize('content', ('version: 1\n', 'version: [0\n', 'logging: {}\n'))
+@pytest.mark.parametrize('content', ('version: 0\n', 'version: [0\n', 'logging: {}\n'))
 def test_config_file_invalid(content: str, config_home: Path, tmp_path: Path) -> None:
     '''Invalid configuration files MUST be rejected, whether given explicitly or found by searching.'''
     config = tmp_path / 'frit.yaml'
@@ -365,7 +365,7 @@ def test_config_not_loaded(arguments: tuple[str, ...], configs: list[object], co
     assert result.exit_code == 0, result.output
     assert configs == []
 
-    (config_home / 'config.yaml').write_text('version: 0\nlogging:\n  level: info\n')
+    (config_home / 'config.yaml').write_text('version: 1\nlogging:\n  level: info\n')
     result = CliRunner().invoke(CLI, arguments)
     assert result.exit_code == 0, result.output
     assert configs == []
@@ -398,7 +398,7 @@ def test_config_loaded(arguments: tuple[str, ...], config_home: Path) -> None:
 def test_log_file_from_config_directory_not_created(tmp_path: Path, configs: list[object]) -> None:
     '''Log files from the configuration file whose directory cannot be created MUST be reported naming the setting.'''
     (tmp_path / 'file').write_text('')
-    (config := tmp_path / 'config.yaml').write_text('version: 0\nlogging:\n  file: file/frit.log\n  level: info\n')
+    (config := tmp_path / 'config.yaml').write_text('version: 1\nlogging:\n  file: file/frit.log\n  level: info\n')
     result = CliRunner(env={'COLUMNS': '240'}).invoke(CLI, ('-c', str(config), *_CONFIG_COMMAND))
     assert result.exit_code == 2, result.output
     assert ("Invalid value for 'logging.file' in the configuration file: Cannot create the directory of log file "
@@ -473,7 +473,7 @@ def test_exclude_container_formats_option(path: tuple[str, ...]) -> None:
 def test_readers_from_config(tmp_path: Path) -> None:
     '''CLI MUST set the thread limit from `concurrency.readers`, and use its default when unset.'''
     cfg = tmp_path / 'config.yaml'
-    cfg.write_text('version: 0\nconcurrency:\n  readers: 3\ncache:\n  file-check-interval: 25\n')
+    cfg.write_text('version: 1\nconcurrency:\n  readers: 3\ncache:\n  file-check-interval: 25\n')
     try:
         result = CliRunner().invoke(CLI, ('-c', str(cfg), *_CONFIG_COMMAND))
         assert result.exit_code == 0, result.output
@@ -481,7 +481,7 @@ def test_readers_from_config(tmp_path: Path) -> None:
         assert get_change_check_interval() == 0.025
 
         empty_cfg = tmp_path / 'empty.yaml'
-        empty_cfg.write_text('version: 0\n')
+        empty_cfg.write_text('version: 1\n')
         result = CliRunner().invoke(CLI, ('-c', str(empty_cfg), *_CONFIG_COMMAND))
         assert result.exit_code == 0, result.output
         assert get_max_threads() == ConcurrencyConfig().reader_threads
@@ -514,7 +514,7 @@ def test_mcp_arguments(monkeypatch: pytest.MonkeyPatch, config_home: Path, tmp_p
     '''The MCP command MUST use the standalone parser and leave startup to the MCP frontend.'''
     (config_home / 'config.yaml').write_text('version: [0\n')
     config = tmp_path / 'mcp.yaml'
-    config.write_text('version: 0\n')
+    config.write_text('version: 1\n')
     log_file = tmp_path / 'mcp.log'
     calls: list[dict[str, object]] = []
 
@@ -583,7 +583,7 @@ def startup_manager(monkeypatch: pytest.MonkeyPatch) -> PluginManager:
 def test_plugins_loaded_at_startup(startup_manager: PluginManager, tmp_path: Path) -> None:
     '''Configured plugin modules MUST be loaded at startup, and their plugins loaded when a registry of their kind is read.'''
     config = tmp_path / 'config.yaml'
-    config.write_text(f'version: 0\nplugins:\n  {_STARTUP_MODULE}: true\n')
+    config.write_text(f'version: 1\nplugins:\n  {_STARTUP_MODULE}: true\n')
 
     result = CliRunner().invoke(CLI, ('-c', str(config), 'rom', 'format', 'list'))
 
@@ -595,7 +595,7 @@ def test_plugins_loaded_at_startup(startup_manager: PluginManager, tmp_path: Pat
 def test_plugins_disabled_at_startup(startup_manager: PluginManager, tmp_path: Path) -> None:
     '''Plugin modules disabled in the configuration MUST NOT be loaded at startup.'''
     config = tmp_path / 'config.yaml'
-    config.write_text(f'version: 0\nplugins:\n  {_STARTUP_MODULE}: false\n')
+    config.write_text(f'version: 1\nplugins:\n  {_STARTUP_MODULE}: false\n')
 
     result = CliRunner().invoke(CLI, ('-c', str(config), *_CONFIG_COMMAND))
 
@@ -606,7 +606,7 @@ def test_plugins_disabled_at_startup(startup_manager: PluginManager, tmp_path: P
 def test_plugin_failure_at_startup(startup_manager: PluginManager, tmp_path: Path) -> None:
     '''A configured plugin module that cannot be loaded MUST be reported as a usage error.'''
     config = tmp_path / 'config.yaml'
-    config.write_text('version: 0\nplugins:\n  _frit_test_missing_module: true\n')
+    config.write_text('version: 1\nplugins:\n  _frit_test_missing_module: true\n')
 
     result = CliRunner().invoke(CLI, ('-c', str(config), *_CONFIG_COMMAND))
 
@@ -628,7 +628,7 @@ def test_wii_plugin_config(startup_manager: PluginManager, monkeypatch: pytest.M
     registry = ROMAutodetectionRegistry(plugin_manager=startup_manager)
     monkeypatch.setattr(WiiPlugin, 'REGISTRY', lambda: registry)
     cfg = tmp_path / 'wii.yaml'
-    cfg.write_text('version: 0\nplugins:\n  frit.core.formats:\n    nintendo_wii:\n'
+    cfg.write_text('version: 1\nplugins:\n  frit.core.formats:\n    nintendo_wii:\n'
                    '      wii_common_key: 00112233445566778899aabbccddeeff\n')
     try:
         result = CliRunner().invoke(CLI, ('-c', str(cfg), *_CONFIG_COMMAND))
@@ -667,9 +667,9 @@ def test_nested_mcp_inherits_root_config(
     import frit.frontend.mcp.cli as mcp_cli
 
     root = tmp_path / 'root.yaml'
-    root.write_text('version: 0\n')
+    root.write_text('version: 1\n')
     child = tmp_path / 'child.yaml'
-    child.write_text('version: 0\n')
+    child.write_text('version: 1\n')
     loaded = []
 
     def stop(path: Path | None) -> None:

@@ -91,7 +91,7 @@ def test_info_hashes(
 ) -> None:
     '''The hashes option MUST select the reported hashes, starting from the configured hashes.'''
     config = tmp_path / 'config.yaml'
-    config.write_text(f'version: 0\n{configured}')
+    config.write_text(f'version: 1\n{configured}')
     path = get_test_data('240pee.nes')
     full = json.loads(iNES(path, autopatch=False).json)
     result = CliRunner().invoke(CLI, ('-c', str(config), '--output-format', 'json', 'rom', 'info', *options,
@@ -140,7 +140,7 @@ def test_info_skip_hashes_with_hashes(get_test_data: Callable[[str], Path]) -> N
 def test_info_units(configured: str, options: tuple[str, ...], expected: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''Human ROM info MUST apply the selected units while preserving header data and ordinary counts.'''
     config = tmp_path / 'config.yaml'
-    config.write_text(f'version: 0\n{configured}')
+    config.write_text(f'version: 1\n{configured}')
     output = {
         'file_size': 1536,
         'patches': [{'patched_file_size': 1536, 'records': 1536}],

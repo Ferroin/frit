@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Literal
 
 lazy from .loader import CONFIG_FILE_NAMES, ConfigError, config_dir, find_config_file, load_config, load_config_file
 lazy from .model import (
+    CONFIG_VERSION,
     CacheConfig,
     CliConfig,
     ConcurrencyConfig,
@@ -41,6 +42,7 @@ type SizeUnit = Literal['iec', 'iso', 'bytes', 'kiB', 'MiB', 'GiB', 'TiB', 'kB',
 
 __all__: Final = (
     'CONFIG_FILE_NAMES',
+    'CONFIG_VERSION',
     'CacheConfig',
     'CliConfig',
     'ConcurrencyConfig',

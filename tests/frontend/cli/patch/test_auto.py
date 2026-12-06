@@ -127,7 +127,7 @@ def test_auto_apply_patch_limits(source_file: Path, ips_file: Path, tmp_path: Pa
     from frit.frontend.cli.util import ExitStatus
 
     cfg = tmp_path / 'config.yaml'
-    cfg.write_text('version: 0\nlimits:\n  patch:\n    max-patch-size: 1\n', encoding='utf-8')
+    cfg.write_text('version: 1\nlimits:\n  patch:\n    max-patch-size: 1\n', encoding='utf-8')
 
     result = CliRunner().invoke(CLI, ('--config-file', str(cfg), 'patch', 'auto', 'apply', str(source_file), str(tmp_path / 'output')))
     assert result.exit_code == ExitStatus.PATCH_FAILED

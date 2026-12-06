@@ -42,7 +42,7 @@ def _make_rdb(name: str) -> bytes:
 @pytest.fixture
 def tools(tmp_path: Path, database_manager: object) -> dict[str, Callable[..., dict[str, object]]]:
     config = Config.model_validate({
-        'version': 0,
+        'version': 1,
         'concurrency': IN_PROCESS,
         'state-dir': str(tmp_path / 'state'),
         'plugins': {'frit.core.dat.databases': {'libretro': {'discover_paths': [str(tmp_path / 'lr_db')]}}},
@@ -154,7 +154,7 @@ def test_db_update_ra_match(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, dat
     from tests.core.dat.retroachievements.conftest import API_KEY
 
     config = Config.model_validate({
-        'version': 0, 'concurrency': IN_PROCESS, 'state-dir': str(tmp_path),
+        'version': 1, 'concurrency': IN_PROCESS, 'state-dir': str(tmp_path),
         'plugins': {'frit.core.dat.databases': {'retroachievements': {'consoles': [11], 'api_key': API_KEY}}},
     })
     load_plugin_modules(config)
@@ -306,7 +306,7 @@ def parallel_tools(tmp_path: Path, database_manager: object) -> dict[str, Callab
 <game name="Sample"><description>Sample</description><rom name="sample.bin" size="1" crc="d202ef8d"/></game>
 </datafile>''')
     config = Config.model_validate({
-        'version': 0,
+        'version': 1,
         'concurrency': {'workers': 0, 'readers': 4},
         'state-dir': str(tmp_path / 'state'),
         'plugins': {'frit.core.dat.databases': {

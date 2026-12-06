@@ -84,7 +84,7 @@ def test_options() -> None:
 
 def test_editor_updates_local_files_default(tmp_path: Path) -> None:
     path = tmp_path / 'config.yaml'
-    path.write_text('version: 0\nmcp: {transport: http}\n')
+    path.write_text('version: 1\nmcp: {transport: http}\n')
     result = _run(path, TOP['mcp'], MCP['transport'], 'stdio', 'q', 'y')
     assert result.exit_code == 0, result.output
     assert 'local-files = false (default)' in result.output
@@ -103,7 +103,7 @@ def test_unwrap_union() -> None:
 
 def test_get_value() -> None:
     '''Values MUST be looked up by their path, with `UNSET` for missing values.'''
-    doc = {'version': 0, 'a': {'b': 1}, 'c': 2}
+    doc = {'version': 1, 'a': {'b': 1}, 'c': 2}
     assert document.get_value(doc, ('a', 'b')) == 1
     assert document.get_value(doc, ('a', 'x')) is document.UNSET
     assert document.get_value(doc, ('c', 'b')) is document.UNSET
@@ -111,28 +111,27 @@ def test_get_value() -> None:
 
 def test_with_value() -> None:
     '''Setting a value MUST create the sections leading to it, without modifying the original document.'''
-    doc: document.Document = {'version': 0, 'a': 1}
-    assert document.with_value(doc, ('b', 'c'), [1]) == {'version': 0, 'a': 1, 'b': {'c': [1]}}
-    assert document.with_value(doc, ('a', 'c'), 2) == {'version': 0, 'a': {'c': 2}}
-    assert doc == {'version': 0, 'a': 1}
+    doc: document.Document = {'version': 1, 'a': 1}
+    assert document.with_value(doc, ('b', 'c'), [1]) == {'version': 1, 'a': 1, 'b': {'c': [1]}}
+    assert document.with_value(doc, ('a', 'c'), 2) == {'version': 1, 'a': {'c': 2}}
+    assert doc == {'version': 1, 'a': 1}
 
 
 def test_without_value() -> None:
     '''Removing a value MUST remove the sections left empty, without modifying the original document.'''
-    doc: document.Document = {'version': 0, 'a': {'b': {'c': 1}}, 'd': {'e': 1, 'f': 2}}
-    assert document.without_value(doc, ('a', 'b', 'c')) == {'version': 0, 'd': {'e': 1, 'f': 2}}
-    assert document.without_value(doc, ('d', 'e')) == {'version': 0, 'a': {'b': {'c': 1}}, 'd': {'f': 2}}
+    doc: document.Document = {'version': 1, 'a': {'b': {'c': 1}}, 'd': {'e': 1, 'f': 2}}
+    assert document.without_value(doc, ('a', 'b', 'c')) == {'version': 1, 'd': {'e': 1, 'f': 2}}
+    assert document.without_value(doc, ('d', 'e')) == {'version': 1, 'a': {'b': {'c': 1}}, 'd': {'f': 2}}
     assert document.without_value(doc, ('x', 'y')) == doc
-    assert document.without_value(doc, ('a',)) == {'version': 0, 'd': {'e': 1, 'f': 2}}
-    assert doc == {'version': 0, 'a': {'b': {'c': 1}}, 'd': {'e': 1, 'f': 2}}
+    assert document.without_value(doc, ('a',)) == {'version': 1, 'd': {'e': 1, 'f': 2}}
+    assert doc == {'version': 1, 'a': {'b': {'c': 1}}, 'd': {'e': 1, 'f': 2}}
 
 
 def test_validate(tmp_path: Path) -> None:
     '''Validation MUST describe each problem with its location.'''
-    assert document.validate({'version': 0, 'logging': {'file': 'x.log'}}, tmp_path) == ()
-    assert document.validate({'version': 0, 'logging': {'level': 'loud'}, 'bogus': 1}, tmp_path) == (
+    assert document.validate({'version': 1, 'logging': {'file': 'x.log'}}, tmp_path) == ()
+    assert document.validate({'version': 1, 'logging': {'level': 'loud'}, 'bogus': 1}, tmp_path) == (
         "logging.level: Input should be 'DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL' or 'NONE'",
-        'bogus: Extra inputs are not permitted',
     )
 
 
@@ -166,7 +165,7 @@ def test_candidates_choice() -> None:
 @pytest.mark.parametrize('suffix', ('.yaml', '.yml', '.toml', '.json'))
 def test_document_round_trip(tmp_path: Path, suffix: str) -> None:
     '''Documents MUST be saved in the format selected by the extension and load back unchanged.'''
-    doc: document.Document = {'version': 0, 'logging': {'level': 'INFO'}, 'exclude-formats': {'rom': ['nds']}}
+    doc: document.Document = {'version': 1, 'logging': {'level': 'INFO'}, 'exclude-formats': {'rom': ['nds']}}
     path = tmp_path / f'config{suffix}'
     contents = document.save_document(path, doc, None)
     assert path.read_bytes() == contents
@@ -176,13 +175,13 @@ def test_document_round_trip(tmp_path: Path, suffix: str) -> None:
 
 def test_load_document_missing(tmp_path: Path) -> None:
     '''Missing files MUST load as a new document without contents.'''
-    assert document.load_document(tmp_path / 'config.toml') == ({'version': 0}, None)
+    assert document.load_document(tmp_path / 'config.toml') == ({'version': 1}, None)
 
 
 def test_load_document_empty(tmp_path: Path) -> None:
     '''Empty YAML files MUST load as a new document.'''
     (path := tmp_path / 'config.yaml').write_text('')
-    assert document.load_document(path) == ({'version': 0}, b'')
+    assert document.load_document(path) == ({'version': 1}, b'')
 
 
 @pytest.mark.parametrize(('name', 'text', 'message'), (
@@ -211,8 +210,8 @@ def test_load_document_directory(tmp_path: Path) -> None:
 def test_save_document_new(tmp_path: Path) -> None:
     '''New files MUST be created with their parent directories, and only be accessible by their owner.'''
     path = tmp_path / 'a' / 'config.json'
-    document.save_document(path, {'version': 0}, None)
-    assert json.loads(path.read_text()) == {'version': 0}
+    document.save_document(path, {'version': 1}, None)
+    assert json.loads(path.read_text()) == {'version': 1}
     if os.name != 'nt':
         assert stat.S_IMODE(path.stat().st_mode) == 0o600
     assert [x.name for x in path.parent.iterdir() if x != path] == [document.lock_path(path).name]
@@ -221,23 +220,23 @@ def test_save_document_new(tmp_path: Path) -> None:
 @pytest.mark.skipif(os.name == 'nt', reason='POSIX permissions')
 def test_save_document_keeps_mode(tmp_path: Path) -> None:
     '''Existing files MUST keep their permissions.'''
-    (path := tmp_path / 'config.yaml').write_bytes(b'version: 0\n')
+    (path := tmp_path / 'config.yaml').write_bytes(b'version: 1\n')
     path.chmod(0o644)
-    document.save_document(path, {'version': 0, 'dats': 'x'}, b'version: 0\n')
+    document.save_document(path, {'version': 1, 'dats': 'x'}, b'version: 1\n')
     assert stat.S_IMODE(path.stat().st_mode) == 0o644
-    assert yaml.safe_load(path.read_text()) == {'version': 0, 'dats': 'x'}
+    assert yaml.safe_load(path.read_text()) == {'version': 1, 'dats': 'x'}
 
 
 def test_save_document_conflict(tmp_path: Path) -> None:
     '''Files changed since they were loaded MUST NOT be overwritten unless forced.'''
-    (path := tmp_path / 'config.toml').write_bytes(b'version = 0\n')
+    (path := tmp_path / 'config.toml').write_bytes(b'version = 1\n')
     with pytest.raises(document.ConflictError):
-        document.save_document(path, {'version': 0, 'dats': 'x'}, None)
+        document.save_document(path, {'version': 1, 'dats': 'x'}, None)
     with pytest.raises(document.ConflictError):
-        document.save_document(path, {'version': 0, 'dats': 'x'}, b'other')
-    assert path.read_bytes() == b'version = 0\n'
-    document.save_document(path, {'version': 0, 'dats': 'x'}, None, force=True)
-    assert tomllib.loads(path.read_text()) == {'version': 0, 'dats': 'x'}
+        document.save_document(path, {'version': 1, 'dats': 'x'}, b'other')
+    assert path.read_bytes() == b'version = 1\n'
+    document.save_document(path, {'version': 1, 'dats': 'x'}, None, force=True)
+    assert tomllib.loads(path.read_text()) == {'version': 1, 'dats': 'x'}
 
 
 def test_save_document_locks(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -252,21 +251,21 @@ def test_save_document_locks(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
         replace(source, destination)
 
     monkeypatch.setattr(os, 'replace', check)
-    document.save_document(path, {'version': 0}, None)
+    document.save_document(path, {'version': 1}, None)
     assert held == [True]
 
 
 def test_save_document_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''Failed saves MUST remove the temporary file and leave the file unchanged.'''
-    (path := tmp_path / 'config.yaml').write_bytes(b'version: 0\n')
+    (path := tmp_path / 'config.yaml').write_bytes(b'version: 1\n')
 
     def fail(source: str, destination: Path) -> None:
         raise OSError('failed')
 
     monkeypatch.setattr(os, 'replace', fail)
     with pytest.raises(OSError, match='failed'):
-        document.save_document(path, {'version': 0, 'dats': 'x'}, b'version: 0\n')
-    assert path.read_bytes() == b'version: 0\n'
+        document.save_document(path, {'version': 1, 'dats': 'x'}, b'version: 1\n')
+    assert path.read_bytes() == b'version: 1\n'
     assert sorted(x.name for x in tmp_path.iterdir()) == sorted((path.name, document.lock_path(path).name))
 
 
@@ -319,7 +318,7 @@ def test_edit_options(tmp_path: Path) -> None:
     assert '[bold]dats[/bold]' in result.output
     assert '\x1b[' not in result.output
     assert yaml.safe_load(path.read_text()) == {
-        'version': 0,
+        'version': 1,
         'logging': {'level': 'INFO', 'file': 'logs/frit.log'},
         'exclude-formats': {'rom': ['GBA', 'nds'], 'container': []},
         'cli': {'autopatch': False},
@@ -331,7 +330,7 @@ def test_edit_options(tmp_path: Path) -> None:
 
 def test_edit_shows_values(tmp_path: Path) -> None:
     '''Menus MUST show set values, defaults, and which sections are set.'''
-    (path := tmp_path / 'config.toml').write_text('version = 0\ndats = "dats"\n[logging]\nlevel = "INFO"\n')
+    (path := tmp_path / 'config.toml').write_text('version = 1\ndats = "dats"\n[logging]\nlevel = "INFO"\n')
     result = _run(path, TOP['logging'], 'b', 'q')
     assert result.exit_code == 0, result.output
     output = '\n'.join(line.rstrip() for line in result.output.splitlines())
@@ -362,7 +361,7 @@ def test_edit_quit_unsaved(tmp_path: Path) -> None:
 
 def test_edit_same_value(tmp_path: Path) -> None:
     '''Entering the current value MUST NOT count as a change.'''
-    (path := tmp_path / 'config.yaml').write_text('version: 0\ndats: x\n')
+    (path := tmp_path / 'config.yaml').write_text('version: 1\ndats: x\n')
     result = _run(path, TOP['dats'], 'x', 'q')
     assert result.exit_code == 0, result.output
     assert '(modified)' not in result.output
@@ -370,10 +369,10 @@ def test_edit_same_value(tmp_path: Path) -> None:
 
 def test_edit_reset_section(tmp_path: Path) -> None:
     '''Resetting a section MUST ask for confirmation, and remove all of its options.'''
-    (path := tmp_path / 'config.yaml').write_text('version: 0\nlogging:\n  level: INFO\n')
+    (path := tmp_path / 'config.yaml').write_text('version: 1\nlogging:\n  level: INFO\n')
     result = _run(path, TOP['logging'], 'r', 'n', 'r', 'y', 'b', 's', 'q')
     assert result.exit_code == 0, result.output
-    assert yaml.safe_load(path.read_text()) == {'version': 0}
+    assert yaml.safe_load(path.read_text()) == {'version': 1}
 
 
 def test_edit_optional_section(tmp_path: Path) -> None:
@@ -381,26 +380,26 @@ def test_edit_optional_section(tmp_path: Path) -> None:
     path = tmp_path / 'config.json'
     result = _run(path, TOP['mcp'], MCP['max-cat-size'], '1MiB', 'b', 's', 'q')
     assert result.exit_code == 0, result.output
-    assert json.loads(path.read_text()) == {'version': 0, 'mcp': {'max-cat-size': '1MiB'}}
+    assert json.loads(path.read_text()) == {'version': 1, 'mcp': {'max-cat-size': '1MiB'}}
 
 
 def test_edit_invalid_file(tmp_path: Path) -> None:
     '''Invalid files MUST be reported when opened, and MUST NOT be saved until they are fixed.'''
-    (path := tmp_path / 'config.yaml').write_text('version: 0\ndats: [1]\n')
+    (path := tmp_path / 'config.yaml').write_text('version: 1\ndats: [1]\n')
     result = _run(path, 's', TOP['dats'], 'x', 's', 'q')
     assert result.exit_code == 0, result.output
     assert 'The configuration is not valid, and must be fixed before it can be saved:\ndats:' in result.output
     assert 'The configuration is not valid and was not saved:\ndats:' in result.output
-    assert yaml.safe_load(path.read_text()) == {'version': 0, 'dats': 'x'}
+    assert yaml.safe_load(path.read_text()) == {'version': 1, 'dats': 'x'}
 
 
 def test_edit_invalid_config_file(tmp_path: Path) -> None:
     '''Invalid files given with `--config-file` MUST be opened, so that they can be fixed.'''
-    (path := tmp_path / 'config.yaml').write_text('version: 0\ndats: [1]\n')
+    (path := tmp_path / 'config.yaml').write_text('version: 1\ndats: [1]\n')
     result = _run(None, TOP['dats'], 'x', 's', 'q', args=('-c', str(path)))
     assert result.exit_code == 0, result.output
     assert 'The configuration is not valid, and must be fixed before it can be saved:\ndats:' in result.output
-    assert yaml.safe_load(path.read_text()) == {'version': 0, 'dats': 'x'}
+    assert yaml.safe_load(path.read_text()) == {'version': 1, 'dats': 'x'}
 
 
 @pytest.mark.parametrize(('answer', 'saved'), (('n', False), ('y', True)))
@@ -411,14 +410,14 @@ def test_edit_conflict(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, answer: 
 
     def change_first(path: Path, doc: document.Document, expected: bytes | None, *, force: bool = False) -> bytes:
         if not path.exists():
-            path.write_text('version: 0\n')
+            path.write_text('version: 1\n')
         return save(path, doc, expected, force=force)
 
     monkeypatch.setattr(setup_command, 'save_document', change_first)
     result = _run(path, TOP['dats'], 'x', 's', answer, 'q', 'y')
     assert result.exit_code == 0, result.output
     assert 'was changed by something else since it was loaded. Overwrite it?' in ' '.join(result.output.split())
-    assert yaml.safe_load(path.read_text()) == ({'version': 0, 'dats': 'x'} if saved else {'version': 0})
+    assert yaml.safe_load(path.read_text()) == ({'version': 1, 'dats': 'x'} if saved else {'version': 1})
 
 
 def test_edit_save_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -448,11 +447,11 @@ def test_default_path(tmp_path: Path, config_home: Path) -> None:
     result = _run(None, 'q')
     assert f'Editing {config_home / "config.yaml"} (new file)' in result.output
 
-    (found := config_home / 'config.toml').write_text('version = 0\n')
+    (found := config_home / 'config.toml').write_text('version = 1\n')
     result = _run(None, 'q')
     assert f'Editing {found}\n' in result.output
 
-    (given := tmp_path / 'other.json').write_text('{"version": 0}')
+    (given := tmp_path / 'other.json').write_text('{"version": 1}')
     result = _run(None, 'q', args=('-c', str(given)))
     assert f'Editing {given}\n' in result.output
 

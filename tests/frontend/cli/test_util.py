@@ -420,7 +420,7 @@ def _exclude_config_command(exclude_test_formats: tuple[str, ...]) -> None:
 ))
 def test_exclude_formats_config(arguments: tuple[str, ...], expected: tuple[str, ...], monkeypatch: pytest.MonkeyPatch) -> None:
     '''The configured exclusions MUST be used only when the option is not given, and `none` or empty MUST override them.'''
-    config = Config.model_validate({'version': 0, 'exclude-formats': {'rom': ['ALPHA']}})
+    config = Config.model_validate({'version': 1, 'exclude-formats': {'rom': ['ALPHA']}})
     monkeypatch.setattr(frit.frontend.cli.util, 'get_config', lambda: config)
     result = CliRunner().invoke(_exclude_config_command, arguments)
     assert result.exit_code == 0, result.output
@@ -454,7 +454,7 @@ def test_autopatch_option(
 ) -> None:
     '''`--autopatch/--no-autopatch` MUST default to the `cli.autopatch` configuration key, and MUST override it when given.'''
     if configured is not None:
-        config = Config.model_validate({'version': 0, 'cli': {'autopatch': configured}})
+        config = Config.model_validate({'version': 1, 'cli': {'autopatch': configured}})
         monkeypatch.setattr(frit.frontend.cli.util, 'get_config', lambda: config)
     result = CliRunner().invoke(_autopatch_command, arguments)
     assert result.exit_code == 0, result.output
@@ -464,7 +464,7 @@ def test_autopatch_option(
 def _context(workers: int) -> click.Context:
     '''Return a context for an invocation with `concurrency.workers` set to `workers`.'''
     ctx = click.Context(click.Command('test'))
-    ctx.meta[CONFIG_KEY] = Config.model_validate({'version': 0, 'concurrency': {'workers': workers}})
+    ctx.meta[CONFIG_KEY] = Config.model_validate({'version': 1, 'concurrency': {'workers': workers}})
     return ctx
 
 

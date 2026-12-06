@@ -69,7 +69,7 @@ def plugin_module(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _config(settings: dict[str, object]) -> Config:
-    return Config.model_validate({'version': 0, 'plugins': settings})
+    return Config.model_validate({'version': 1, 'plugins': settings})
 
 
 def test_describe_module() -> None:
@@ -124,7 +124,7 @@ def test_describe_modules(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_plugin_errors() -> None:
     '''Options that plugins do not accept MUST be reported, while unknown modules and plugins are not checked.'''
     modules = {MODULE: plugins.describe_module(MODULE)}
-    assert plugins.plugin_errors({'version': 0}, modules) == []
+    assert plugins.plugin_errors({'version': 1}, modules) == []
     assert plugins.plugin_errors({'plugins': {MODULE: True, 'other': {'conf': {'bad': 1}}}}, modules) == []
     doc: dict[str, object] = {'plugins': {MODULE: {'conf': {'size': -1}, 'plain': {'x': 1}, 'gone': {'x': 1}}}}
     assert plugins.plugin_errors(doc, modules) == [

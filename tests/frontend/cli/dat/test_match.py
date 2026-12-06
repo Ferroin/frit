@@ -183,7 +183,7 @@ def test_match_rom_options_patch_and_container(dat_file: Path, sample_rom: Path,
 
 def test_match_configured_dats(dat_file: Path, sample_rom: Path, config_home: Path) -> None:
     '''With one argument, match MUST use the `dats` path from configuration.'''
-    (config_home / 'config.yaml').write_text(f'version: 0\ndats: {dat_file}\n', encoding='utf-8')
+    (config_home / 'config.yaml').write_text(f'version: 1\ndats: {dat_file}\n', encoding='utf-8')
     result = CliRunner().invoke(CLI, ('--output-format', 'yaml', 'dat', 'match', '--format', 'a2600', str(sample_rom)))
     assert result.exit_code == ExitStatus.SUCCESS, result.output
     data = yaml.safe_load(result.stdout)
@@ -193,7 +193,7 @@ def test_match_configured_dats(dat_file: Path, sample_rom: Path, config_home: Pa
 
 def test_match_explicit_datpath_overrides_config(dat_file: Path, sample_rom: Path, config_home: Path, tmp_path: Path) -> None:
     '''An explicit DATPATH argument MUST override the configured `dats` path.'''
-    (config_home / 'config.yaml').write_text(f'version: 0\ndats: {tmp_path / "nonexistent"}\n', encoding='utf-8')
+    (config_home / 'config.yaml').write_text(f'version: 1\ndats: {tmp_path / "nonexistent"}\n', encoding='utf-8')
     result = CliRunner().invoke(CLI, ('--output-format', 'yaml', 'dat', 'match', '--format', 'a2600', str(dat_file), str(sample_rom)))
     assert result.exit_code == ExitStatus.SUCCESS, result.output
     assert yaml.safe_load(result.stdout)['matched'] is True
@@ -207,14 +207,14 @@ def test_match_missing_datpath_without_config(sample_rom: Path, config_home: Pat
 
 def test_match_configured_dats_missing_path(sample_rom: Path, config_home: Path, tmp_path: Path) -> None:
     '''With one argument and a nonexistent configured `dats` path, match MUST exit with BAD_CONFIGURATION.'''
-    (config_home / 'config.yaml').write_text(f'version: 0\ndats: {tmp_path / "missing"}\n', encoding='utf-8')
+    (config_home / 'config.yaml').write_text(f'version: 1\ndats: {tmp_path / "missing"}\n', encoding='utf-8')
     result = CliRunner().invoke(CLI, ('dat', 'match', '--format', 'a2600', str(sample_rom)))
     assert result.exit_code == ExitStatus.BAD_CONFIGURATION
 
 
 def test_match_configured_dats_unreadable(dat_file: Path, sample_rom: Path, config_home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''With one argument and an unreadable configured `dats` path, match MUST exit with BAD_CONFIGURATION.'''
-    (config_home / 'config.yaml').write_text(f'version: 0\ndats: {dat_file}\n', encoding='utf-8')
+    (config_home / 'config.yaml').write_text(f'version: 1\ndats: {dat_file}\n', encoding='utf-8')
     real_access = os.access
     monkeypatch.setattr(os, 'access', lambda path, mode: False if path == dat_file else real_access(path, mode))
     result = CliRunner().invoke(CLI, ('dat', 'match', '--format', 'a2600', str(sample_rom)))
@@ -249,7 +249,7 @@ def test_match_worker_pool(workers: int, dat_file: Path, sample_rom: Path, tmp_p
     shutil.copy(dat_file, dats / 'a.dat')
     shutil.copy(dat_file, dats / 'sub' / 'b.dat')
     (dats / 'bad.dat').write_text('<?xml version="1.0"?>\n<datafile><broken', encoding='utf-8')
-    (config_home / 'config.yaml').write_text(f'version: 0\nconcurrency:\n  workers: {workers}\n')
+    (config_home / 'config.yaml').write_text(f'version: 1\nconcurrency:\n  workers: {workers}\n')
     pools: list[object] = []
     real = match_module.get_executor
 

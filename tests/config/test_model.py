@@ -27,7 +27,7 @@ lazy from frit.config.model import (
 
 def test_defaults() -> None:
     '''Only the version MUST be required, and logging MUST be disabled by default.'''
-    config = Config.model_validate({'version': 0})
+    config = Config.model_validate({'version': 1})
     assert config.dats is None
     assert config.logging == LoggingConfig(file=None, level='NONE')
     assert config.exclude_formats == ExcludeFormatsConfig(rom=(), patch=(), container=(), dat=())
@@ -38,61 +38,48 @@ def test_defaults() -> None:
 
 @pytest.mark.parametrize('data', (
     {},
-    {'version': 1},
-    {'version': '0'},
-    {'version': False},
-    {'version': 0.0},
+    {'version': 0},
+    {'version': 2},
+    {'version': '1'},
+    {'version': True},
+    {'version': 1.0},
     {'version': None},
 ))
 def test_invalid_version(data: dict[str, object]) -> None:
-    '''The version MUST be present and MUST be the integer 0.'''
+    '''The version MUST be present and MUST be the integer 1.'''
     with pytest.raises(ValidationError):
         Config.model_validate(data)
 
 
 @pytest.mark.parametrize('data', (
-    {'version': 0, 'unknown': 1},
-    {'version': 0, 'dats': 123},
-    {'version': 0, 'dats': True},
-    {'version': 0, 'dats': []},
-    {'version': 0, 'logging': {'unknown': 1}},
-    {'version': 0, 'logging': {'level': 'VERBOSE'}},
-    {'version': 0, 'logging': {'level': 10}},
-    {'version': 0, 'logging': []},
-    {'version': 0, 'exclude_formats': {}},
-    {'version': 0, 'exclude-formats': {'unknown': []}},
-    {'version': 0, 'exclude-formats': {'rom': 'gba'}},
-    {'version': 0, 'exclude-formats': {'rom': [1]}},
-    {'version': 0, 'plugins': []},
-    {'version': 0, 'plugins': {'mod': 'yes'}},
-    {'version': 0, 'plugins': {'mod': 1}},
-    {'version': 0, 'plugins': {'mod': {'plugin': 'yes'}}},
-    {'version': 0, 'plugins': {'mod': {'plugin': 0}}},
-    {'version': 0, 'plugins': {'mod': {'plugin': []}}},
-    {'version': 0, 'plugins': {'': True}},
-    {'version': 0, 'plugins': {'.mod': True}},
-    {'version': 0, 'plugins': {'mod.': True}},
-    {'version': 0, 'plugins': {'mod..sub': True}},
-    {'version': 0, 'plugins': {'1mod': True}},
-    {'version': 0, 'plugins': {'mod-name': True}},
-    {'version': 0, 'plugins': {'mod:attr': True}},
-    {'version': 0, 'cli': {'unknown': 1}},
-    {'version': 0, 'cli': {'autopatch': 'false'}},
-    {'version': 0, 'cli': {'autopatch': 0}},
-    {'version': 0, 'cli': {'units': 'invalid'}},
-    {'version': 0, 'cli': []},
-    {'version': 0, 'keys': {}},
-    {'version': 0, 'keys': {'unknown': 1}},
-    {'version': 0, 'keys': {'wii_common_key': '00112233445566778899aabbccddeeff'}},  # pragma: allowlist secret
-    {'version': 0, 'keys': {'wii-common-key': 123}},
-    {'version': 0, 'keys': {'wii-common-key': ''}},
-    {'version': 0, 'keys': {'wii-common-key': '0011'}},
-    {'version': 0, 'keys': {'wii-common-key': '00' * 17}},
-    {'version': 0, 'keys': {'wii-common-key': 'z' * 32}},
-    {'version': 0, 'keys': []},
+    {'version': 1, 'dats': 123},
+    {'version': 1, 'dats': True},
+    {'version': 1, 'dats': []},
+    {'version': 1, 'logging': {'level': 'VERBOSE'}},
+    {'version': 1, 'logging': {'level': 10}},
+    {'version': 1, 'logging': []},
+    {'version': 1, 'exclude-formats': {'rom': 'gba'}},
+    {'version': 1, 'exclude-formats': {'rom': [1]}},
+    {'version': 1, 'plugins': []},
+    {'version': 1, 'plugins': {'mod': 'yes'}},
+    {'version': 1, 'plugins': {'mod': 1}},
+    {'version': 1, 'plugins': {'mod': {'plugin': 'yes'}}},
+    {'version': 1, 'plugins': {'mod': {'plugin': 0}}},
+    {'version': 1, 'plugins': {'mod': {'plugin': []}}},
+    {'version': 1, 'plugins': {'': True}},
+    {'version': 1, 'plugins': {'.mod': True}},
+    {'version': 1, 'plugins': {'mod.': True}},
+    {'version': 1, 'plugins': {'mod..sub': True}},
+    {'version': 1, 'plugins': {'1mod': True}},
+    {'version': 1, 'plugins': {'mod-name': True}},
+    {'version': 1, 'plugins': {'mod:attr': True}},
+    {'version': 1, 'cli': {'autopatch': 'false'}},
+    {'version': 1, 'cli': {'autopatch': 0}},
+    {'version': 1, 'cli': {'units': 'invalid'}},
+    {'version': 1, 'cli': []},
 ))
 def test_invalid(data: dict[str, object]) -> None:
-    '''Unknown keys and invalid values MUST be rejected.'''
+    '''Invalid values MUST be rejected.'''
     with pytest.raises(ValidationError):
         Config.model_validate(data)
 
@@ -100,63 +87,63 @@ def test_invalid(data: dict[str, object]) -> None:
 @pytest.mark.parametrize('level', ('debug', 'INFO', 'Warning', 'error', 'CRITICAL', 'none'))
 def test_level(level: str) -> None:
     '''Log levels MUST be matched case-insensitively and normalized to upper case.'''
-    config = Config.model_validate({'version': 0, 'logging': {'level': level}})
+    config = Config.model_validate({'version': 1, 'logging': {'level': level}})
     assert config.logging.level == level.upper()
 
 
 def test_file_without_context() -> None:
     '''Log file paths MUST be left unchanged when no base directory is given.'''
-    config = Config.model_validate({'version': 0, 'logging': {'file': 'frit.log'}})
+    config = Config.model_validate({'version': 1, 'logging': {'file': 'frit.log'}})
     assert config.logging.file == Path('frit.log')
 
 
 def test_file_relative(tmp_path: Path) -> None:
     '''Relative log file paths MUST be resolved against the base directory.'''
-    config = Config.model_validate({'version': 0, 'logging': {'file': 'frit.log'}}, context={BASE_DIR_KEY: tmp_path})
+    config = Config.model_validate({'version': 1, 'logging': {'file': 'frit.log'}}, context={BASE_DIR_KEY: tmp_path})
     assert config.logging.file == tmp_path / 'frit.log'
 
 
 def test_file_absolute(tmp_path: Path) -> None:
     '''Absolute log file paths MUST NOT be changed by the base directory.'''
     log_file = tmp_path / 'logs' / 'frit.log'
-    config = Config.model_validate({'version': 0, 'logging': {'file': str(log_file)}}, context={BASE_DIR_KEY: Path('/elsewhere')})
+    config = Config.model_validate({'version': 1, 'logging': {'file': str(log_file)}}, context={BASE_DIR_KEY: Path('/elsewhere')})
     assert config.logging.file == log_file
 
 
 def test_file_none_with_context(tmp_path: Path) -> None:
     '''An explicit null log file MUST remain unset when a base directory is given.'''
-    config = Config.model_validate({'version': 0, 'logging': {'file': None}}, context={BASE_DIR_KEY: tmp_path})
+    config = Config.model_validate({'version': 1, 'logging': {'file': None}}, context={BASE_DIR_KEY: tmp_path})
     assert config.logging.file is None
 
 
 def test_dats_without_context() -> None:
     '''DAT paths MUST be left unchanged when no base directory is given.'''
-    config = Config.model_validate({'version': 0, 'dats': 'dats'})
+    config = Config.model_validate({'version': 1, 'dats': 'dats'})
     assert config.dats == Path('dats')
 
 
 def test_dats_relative(tmp_path: Path) -> None:
     '''Relative DAT paths MUST be resolved against the base directory.'''
-    config = Config.model_validate({'version': 0, 'dats': 'dats'}, context={BASE_DIR_KEY: tmp_path})
+    config = Config.model_validate({'version': 1, 'dats': 'dats'}, context={BASE_DIR_KEY: tmp_path})
     assert config.dats == tmp_path / 'dats'
 
 
 def test_dats_absolute(tmp_path: Path) -> None:
     '''Absolute DAT paths MUST NOT be changed by the base directory.'''
     dats_dir = tmp_path / 'dats'
-    config = Config.model_validate({'version': 0, 'dats': str(dats_dir)}, context={BASE_DIR_KEY: Path('/elsewhere')})
+    config = Config.model_validate({'version': 1, 'dats': str(dats_dir)}, context={BASE_DIR_KEY: Path('/elsewhere')})
     assert config.dats == dats_dir
 
 
 def test_dats_none_with_context(tmp_path: Path) -> None:
     '''An explicit null DAT path MUST remain unset when a base directory is given.'''
-    config = Config.model_validate({'version': 0, 'dats': None}, context={BASE_DIR_KEY: tmp_path})
+    config = Config.model_validate({'version': 1, 'dats': None}, context={BASE_DIR_KEY: tmp_path})
     assert config.dats is None
 
 
 def test_frozen() -> None:
     '''Configuration objects MUST be immutable.'''
-    config = Config(version=0)
+    config = Config(version=1)
     with pytest.raises(ValidationError):
         setattr(config, 'version', 0)
 
@@ -164,7 +151,7 @@ def test_frozen() -> None:
 def test_exclude_formats() -> None:
     '''Excluded format IDs MUST be kept as given, without being checked against the known formats.'''
     config = Config.model_validate({
-        'version': 0,
+        'version': 1,
         'exclude-formats': {'rom': ['GBA', 'bogus'], 'patch': ['IPS'], 'container': ['none'], 'dat': ['custom-dat']},
     })
     assert config.exclude_formats == ExcludeFormatsConfig(rom=('GBA', 'bogus'), patch=('IPS',), container=('none',), dat=('custom-dat',))
@@ -172,7 +159,7 @@ def test_exclude_formats() -> None:
 
 def test_exclude_formats_dump() -> None:
     '''Excluded formats MUST be serialized under the `exclude-formats` key, so that dumps can be loaded again.'''
-    config = Config.model_validate({'version': 0, 'exclude-formats': {'patch': ['ips']}})
+    config = Config.model_validate({'version': 1, 'exclude-formats': {'patch': ['ips']}})
     data = config.model_dump(mode='json')
     assert data['exclude-formats'] == {'rom': [], 'patch': ['ips'], 'container': [], 'dat': []}
     assert Config.model_validate(data) == config
@@ -189,7 +176,7 @@ def test_hashes(raw: list[str], expected: tuple[str, ...]) -> None:
     if 'blake3' in expected:
         pytest.importorskip('blake3')
         pytest.importorskip('xxhash')
-    config = Config.model_validate({'version': 0, 'hashes': raw})
+    config = Config.model_validate({'version': 1, 'hashes': raw})
     assert config.hashes == expected
     data = config.model_dump(mode='json')
     assert data['hashes'] == list(expected)
@@ -198,7 +185,7 @@ def test_hashes(raw: list[str], expected: tuple[str, ...]) -> None:
 
 def test_hashes_default() -> None:
     '''The default hashes MUST be selected by default.'''
-    assert Config(version=0).hashes == ('crc32', 'md5', 'sha1', 'sha256', 'ra_hash', 'lr_crc')
+    assert Config(version=1).hashes == ('crc32', 'md5', 'sha1', 'sha256', 'ra_hash', 'lr_crc')
 
 
 @pytest.mark.parametrize('raw', ('crc32', 'crc32,md5', ['bogus'], ['default'], ['all'], ['+md5'], ['-md5'], [1], None))
@@ -206,22 +193,22 @@ def test_invalid_hashes(raw: object) -> None:
     '''The hashes option MUST be a list of known hash names, without the `default` and `all` values or the prefixes of the
        frontend options.'''
     with pytest.raises(ValidationError):
-        Config.model_validate({'version': 0, 'hashes': raw})
+        Config.model_validate({'version': 1, 'hashes': raw})
 
 
 @pytest.mark.usefixtures('missing_optional_hashes')
 def test_unavailable_hashes() -> None:
     '''The hashes option MUST reject hashes whose optional dependency is missing, naming the extra that provides them.'''
     with pytest.raises(ValidationError, match=r'install frit-core\[blake3\]'):
-        Config.model_validate({'version': 0, 'hashes': ['md5', 'blake3']})
+        Config.model_validate({'version': 1, 'hashes': ['md5', 'blake3']})
 
-    assert Config.model_validate({'version': 0, 'hashes': ['md5']}).hashes == ('md5',)
+    assert Config.model_validate({'version': 1, 'hashes': ['md5']}).hashes == ('md5',)
 
 
 def test_mcp_config() -> None:
     '''The `mcp` section MUST accept `disabled-tools`, `transport`, `host`, and `port`.'''
     config = Config.model_validate({
-        'version': 0,
+        'version': 1,
         'mcp': {
             'disabled-tools': ['rom_info', 'patch_info'],
             'transport': 'http',
@@ -257,19 +244,17 @@ def test_mcp_config() -> None:
 ))
 def test_mcp_max_cat_size(raw: object, expected: int | None) -> None:
     '''`mcp.max-cat-size` MUST accept the same size limits as the patch limits.'''
-    config = Config.model_validate({'version': 0, 'mcp': {'max-cat-size': raw}})
+    config = Config.model_validate({'version': 1, 'mcp': {'max-cat-size': raw}})
     assert config.mcp is not None
     assert config.mcp.max_cat_size == expected
 
 
 @pytest.mark.parametrize('data', (
-    {'version': 0, 'mcp': {'unknown': 1}},
-    {'version': 0, 'mcp': {'transport': 'grpc'}},
-    {'version': 0, 'mcp': {'port': 'not_an_int'}},
-    {'version': 0, 'mcp': {'max-cat-size': -2}},
-    {'version': 0, 'mcp': {'max-cat-size': 'invalid'}},
-    {'version': 0, 'mcp': {'max-submission-size': -2}},
-    {'version': 0, 'mcp': {'submission-cache-size': 4}},
+    {'version': 1, 'mcp': {'transport': 'grpc'}},
+    {'version': 1, 'mcp': {'port': 'not_an_int'}},
+    {'version': 1, 'mcp': {'max-cat-size': -2}},
+    {'version': 1, 'mcp': {'max-cat-size': 'invalid'}},
+    {'version': 1, 'mcp': {'max-submission-size': -2}},
 ))
 def test_invalid_mcp_config(data: dict[str, object]) -> None:
     '''Invalid MCP configurations MUST be rejected.'''
@@ -286,7 +271,7 @@ def test_invalid_mcp_config(data: dict[str, object]) -> None:
 ))
 def test_mcp_submission_disk_usage(raw: object, filesystem: int, expected: int) -> None:
     '''`mcp.submission-cache.max-disk-usage` MUST default to 10% of the filesystem, but at most 64 GiB.'''
-    config = Config.model_validate({'version': 0, 'mcp': {'submission-cache': {'max-disk-usage': raw}}})
+    config = Config.model_validate({'version': 1, 'mcp': {'submission-cache': {'max-disk-usage': raw}}})
     assert config.mcp is not None
     assert config.mcp.submission_cache.max_disk_usage(filesystem) == expected
 
@@ -297,18 +282,17 @@ def test_mcp_submission_disk_usage(raw: object, filesystem: int, expected: int) 
     {'max-entries': True},
     {'max-disk-usage': -2},
     {'max-disk-usage': 'lots'},
-    {'size': 4},
 ))
 def test_invalid_mcp_submission_cache(data: dict[str, object]) -> None:
     '''Invalid `mcp.submission-cache` configurations MUST be rejected.'''
     with pytest.raises(ValidationError):
-        Config.model_validate({'version': 0, 'mcp': {'submission-cache': data}})
+        Config.model_validate({'version': 1, 'mcp': {'submission-cache': data}})
 
 
 @pytest.mark.parametrize('value', (True, False))
 def test_cli_autopatch(value: bool) -> None:
     '''The `cli.autopatch` key MUST accept boolean values and round-trip through a dump.'''
-    config = Config.model_validate({'version': 0, 'cli': {'autopatch': value}})
+    config = Config.model_validate({'version': 1, 'cli': {'autopatch': value}})
     assert config.cli.autopatch is value
     data = config.model_dump(mode='json')
     assert data['cli'] == {'autopatch': value, 'units': 'iec'}
@@ -318,8 +302,8 @@ def test_cli_autopatch(value: bool) -> None:
 @pytest.mark.parametrize(('value', 'expected'), (('8GiB', 8 << 30), (-1, None), (None, None), (0, 0)))
 def test_max_expanded_size(value: object, expected: int | None) -> None:
     '''Expanded size limits accept size strings, byte counts, and the disable values.'''
-    assert Config(version=0).limits.max_expanded_size == 16 << 30
-    config = Config.model_validate({'version': 0, 'limits': {'max-expanded-size': value}})
+    assert Config(version=1).limits.max_expanded_size == 16 << 30
+    config = Config.model_validate({'version': 1, 'limits': {'max-expanded-size': value}})
     assert config.limits.max_expanded_size == expected
 
 
@@ -327,7 +311,7 @@ def test_limits_patch_defaults() -> None:
     '''The `limits.patch` section MUST default to `PatchLimits()` values and convert to `DEFAULT_LIMITS`.'''
     from frit.core.file.patch import DEFAULT_LIMITS
 
-    config = Config(version=0)
+    config = Config(version=1)
     assert config.limits.patch.to_patch_limits() == DEFAULT_LIMITS
 
 
@@ -358,7 +342,7 @@ def test_limits_patch_defaults() -> None:
 def test_limits_patch_size_values(raw: object, expected: int | None) -> None:
     '''Byte-size fields in `limits.patch` MUST accept nonnegative ints, size strings, `-1`, and `None`.'''
     config = Config.model_validate({
-        'version': 0,
+        'version': 1,
         'limits': {
             'patch': {
                 'max-patch-size': raw,
@@ -388,13 +372,12 @@ def test_limits_patch_size_values(raw: object, expected: int | None) -> None:
 ))
 def test_limits_patch_max_records(raw: int | None, expected: int | None) -> None:
     '''`limits.patch.max-records` MUST accept nonnegative ints, `-1`, and `None`.'''
-    config = Config.model_validate({'version': 0, 'limits': {'patch': {'max-records': raw}}})
+    config = Config.model_validate({'version': 1, 'limits': {'patch': {'max-records': raw}}})
     assert config.limits.patch.max_records == expected
     assert config.limits.patch.to_patch_limits().max_records == expected
 
 
 @pytest.mark.parametrize('patch_data', (
-    {'unknown': 1},
     {'max-patch-size': -2},
     {'max-patch-size': True},
     {'max-patch-size': False},
@@ -411,7 +394,7 @@ def test_limits_patch_max_records(raw: int | None, expected: int | None) -> None
 def test_invalid_limits_patch(patch_data: dict[str, object]) -> None:
     '''Invalid `limits.patch` configurations MUST be rejected.'''
     with pytest.raises(ValidationError):
-        Config.model_validate({'version': 0, 'limits': {'patch': patch_data}})
+        Config.model_validate({'version': 1, 'limits': {'patch': patch_data}})
 
 
 @pytest.mark.parametrize(('cpus', 'readers', 'workers'), (
@@ -426,7 +409,7 @@ def test_invalid_limits_patch(patch_data: dict[str, object]) -> None:
 def test_concurrency_defaults(monkeypatch: pytest.MonkeyPatch, cpus: int | None, readers: int, workers: int) -> None:
     '''By default, `readers` MUST be half the CPUs clamped to 2-8, and `workers` MUST be the CPUs up to 4.'''
     monkeypatch.setattr(model.os, 'process_cpu_count', lambda: cpus)
-    for config in (Config.model_validate({'version': 0}).concurrency, ConcurrencyConfig(readers=-1, workers=-1)):
+    for config in (Config.model_validate({'version': 1}).concurrency, ConcurrencyConfig(readers=-1, workers=-1)):
         assert (config.readers, config.workers) == (-1, -1)
         assert config.reader_threads == readers
         assert config.worker_processes == workers
@@ -441,7 +424,7 @@ def test_concurrency_defaults(monkeypatch: pytest.MonkeyPatch, cpus: int | None,
 def test_concurrency_values(monkeypatch: pytest.MonkeyPatch, raw: int, readers: int, workers: int) -> None:
     '''`readers` and `workers` MUST accept any nonnegative value, with `0` meaning in-process work.'''
     monkeypatch.setattr(model.os, 'process_cpu_count', lambda: 4)
-    config = Config.model_validate({'version': 0, 'concurrency': {'readers': raw, 'workers': raw}}).concurrency
+    config = Config.model_validate({'version': 1, 'concurrency': {'readers': raw, 'workers': raw}}).concurrency
     assert (config.readers, config.workers) == (raw, raw)
     assert config.reader_threads == readers
     assert config.worker_processes == workers
@@ -452,27 +435,23 @@ def test_concurrency_values(monkeypatch: pytest.MonkeyPatch, raw: int, readers: 
 def test_concurrency_invalid(option: str, raw: object) -> None:
     '''`readers` and `workers` MUST reject values other than integers of at least `-1`.'''
     with pytest.raises(ValidationError):
-        Config.model_validate({'version': 0, 'concurrency': {option: raw}})
-
-
-def test_max_threads_removed() -> None:
-    '''The removed `max-threads` option MUST be rejected.'''
-    with pytest.raises(ValidationError):
-        Config.model_validate({'version': 0, 'max-threads': 2})
+        Config.model_validate({'version': 1, 'concurrency': {option: raw}})
 
 
 @pytest.mark.parametrize(('section', 'plugin'), (('libretro', '`libretro` plugin'), ('retroachievements', '`retroachievements` plugin')))
-def test_removed_sections(section: str, plugin: str) -> None:
-    '''The removed database sections MUST be rejected with an error naming the plugin that replaces them.'''
-    with pytest.raises(ValidationError, match=f'The `{section}` section has been removed.*{plugin} of `frit.core.dat.databases`'):
-        Config.model_validate({'version': 0, section: {}})
+def test_removed_sections(section: str, plugin: str, caplog: pytest.LogCaptureFixture) -> None:
+    '''Removed database sections MUST log a warning naming the replacement plugin.'''
+    assert Config.model_validate({'version': 1, section: {}}) == Config(version=1)
+    assert f'The `{section}` section has been removed.' in caplog.text
+    assert f'{plugin} of `frit.core.dat.databases`' in caplog.text
+
 
 
 def test_cache_defaults(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     '''The cache MUST default to the platformdirs user cache directory, with the documented DAT cache limits.'''
     import platformdirs
     monkeypatch.setattr(platformdirs, 'user_cache_path', lambda *args: tmp_path)
-    config = Config(version=0)
+    config = Config(version=1)
 
     assert config.cache == CacheConfig(path=tmp_path, dat=DatCacheConfig.model_validate({'disk-entries': 1000, 'mem-entries': 16}))
     assert config.cache.dat_path == tmp_path / 'dats'
@@ -484,7 +463,7 @@ def test_cache_defaults(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None
 def test_cache(path: str, tmp_path: Path) -> None:
     '''Cache configuration MUST resolve relative paths against the configuration file and preserve aliases.'''
     config = Config.model_validate(
-        {'version': 0, 'cache': {'path': path, 'dat': {'disk-entries': 0, 'mem-entries': 1}, 'file-check-interval': 2.5}},
+        {'version': 1, 'cache': {'path': path, 'dat': {'disk-entries': 0, 'mem-entries': 1}, 'file-check-interval': 2.5}},
         context={BASE_DIR_KEY: tmp_path},
     )
 
@@ -503,33 +482,32 @@ def test_cache(path: str, tmp_path: Path) -> None:
     {'mem-entries': 0},
     {'disk-entries': True},
     {'mem-entries': '4'},
-    {'unknown': 1},
 ))
 def test_invalid_cache(dat: dict[str, object]) -> None:
-    '''Invalid DAT cache limits and unknown keys MUST be rejected.'''
+    '''Invalid DAT cache limits MUST be rejected.'''
     with pytest.raises(ValidationError):
-        Config.model_validate({'version': 0, 'cache': {'dat': dat}})
+        Config.model_validate({'version': 1, 'cache': {'dat': dat}})
 
 
 @pytest.mark.parametrize('interval', (-1, -0.5, '10', True, None))
 def test_invalid_file_check_interval(interval: object) -> None:
     '''Negative and non-numeric file check intervals MUST be rejected.'''
     with pytest.raises(ValidationError):
-        Config.model_validate({'version': 0, 'cache': {'file-check-interval': interval}})
+        Config.model_validate({'version': 1, 'cache': {'file-check-interval': interval}})
 
 
 def test_zero_file_check_interval() -> None:
     '''A file check interval of `0` MUST be accepted, to check files on every use.'''
-    assert Config.model_validate({'version': 0, 'cache': {'file-check-interval': 0}}).cache.file_check_seconds == 0
+    assert Config.model_validate({'version': 1, 'cache': {'file-check-interval': 0}}).cache.file_check_seconds == 0
 
 
 def test_temp_files() -> None:
     '''The `temp-files` section MUST default to the core defaults and accept levels and size strings.'''
-    default = Config.model_validate({'version': 0}).temp_files
+    default = Config.model_validate({'version': 1}).temp_files
     assert (default.compression_level, default.max_memory_size) == (-16, 128 << 20)
-    config = Config.model_validate({'version': 0, 'temp-files': {'compression-level': -7, 'max-memory-size': '16MiB'}})
+    config = Config.model_validate({'version': 1, 'temp-files': {'compression-level': -7, 'max-memory-size': '16MiB'}})
     assert (config.temp_files.compression_level, config.temp_files.max_memory_size) == (-7, 16 << 20)
-    assert Config.model_validate({'version': 0, 'temp-files': {'max-memory-size': 0}}).temp_files.max_memory_size == 0
+    assert Config.model_validate({'version': 1, 'temp-files': {'max-memory-size': 0}}).temp_files.max_memory_size == 0
 
 
 @pytest.mark.parametrize('temp_files', (
@@ -542,17 +520,16 @@ def test_temp_files() -> None:
     {'max-memory-size': None},
     {'max-memory-size': True},
     {'max-memory-size': '1 parsec'},
-    {'spool': 1},
 ))
 def test_invalid_temp_files(temp_files: dict[str, object]) -> None:
-    '''Out of range levels, negative or missing sizes, and unknown keys MUST be rejected.'''
+    '''Out of range levels and negative or missing sizes MUST be rejected.'''
     with pytest.raises(ValidationError):
-        Config.model_validate({'version': 0, 'temp-files': temp_files})
+        Config.model_validate({'version': 1, 'temp-files': temp_files})
 
 
 def test_plugins() -> None:
     '''The `plugins` section MUST accept module settings and plugin settings, and MUST store `null` as `false`.'''
-    config = Config.model_validate({'version': 0, 'plugins': {
+    config = Config.model_validate({'version': 1, 'plugins': {
         'pkg.plugins': {'a': {'path': '/x', 'nested': {'k': [1, 2]}}, 'b': True, 'c': False, 'd': None, 'e': {}},
         'other_pkg': True,
         'disabled': False,
@@ -574,12 +551,12 @@ def test_plugins() -> None:
 def test_plugins_invalid_message() -> None:
     '''Invalid plugin module names MUST be named in the validation error.'''
     with pytest.raises(ValidationError, match='Invalid plugin module names: a-b, c:d'):
-        Config.model_validate({'version': 0, 'plugins': {'ok': True, 'a-b': True, 'c:d': True}})
+        Config.model_validate({'version': 1, 'plugins': {'ok': True, 'a-b': True, 'c:d': True}})
 
 
 def test_plugins_dump() -> None:
     '''Plugin settings MUST round-trip through a JSON dump that leaves out `None` values, keeping disabled entries.'''
-    config = Config.model_validate({'version': 0, 'plugins': {'mod': {'a': {'x': 1}, 'b': None}, 'off': None}})
+    config = Config.model_validate({'version': 1, 'plugins': {'mod': {'a': {'x': 1}, 'b': None}, 'off': None}})
     data = config.model_dump(mode='json', exclude_none=True)
 
     assert data['plugins'] == {'mod': {'a': {'x': 1}, 'b': False}, 'off': False}
@@ -609,9 +586,9 @@ def test_state_dir(path: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     '''The state directory MUST default to the platformdirs user state directory and resolve relative paths.'''
     import platformdirs
     monkeypatch.setattr(platformdirs, 'user_state_path', lambda *args: tmp_path / 'default')
-    assert Config(version=0).state_dir == tmp_path / 'default'
+    assert Config(version=1).state_dir == tmp_path / 'default'
 
-    config = Config.model_validate({'version': 0, 'state-dir': path}, context={BASE_DIR_KEY: tmp_path})
+    config = Config.model_validate({'version': 1, 'state-dir': path}, context={BASE_DIR_KEY: tmp_path})
     assert config.state_dir == tmp_path / path
     assert config.model_dump(mode='json')['state-dir'] == str(tmp_path / path)
 
@@ -630,14 +607,14 @@ def test_mcp_port_accepts_boundaries(port: int) -> None:
 @pytest.mark.parametrize('value', ('true', 1))
 def test_verify_container_hashes_requires_boolean(value: object) -> None:
     with pytest.raises(ValueError):
-        Config.model_validate({'version': 0, 'verify-container-hashes': value})
+        Config.model_validate({'version': 1, 'verify-container-hashes': value})
 
 
 def test_base_dir(tmp_path: Path) -> None:
     '''The directory relative paths resolve against MUST be recorded, without affecting equality.'''
-    loaded = Config.model_validate({'version': 0}, context={BASE_DIR_KEY: tmp_path})
+    loaded = Config.model_validate({'version': 1}, context={BASE_DIR_KEY: tmp_path})
     assert loaded.base_dir == tmp_path
     assert loaded.model_copy().base_dir == tmp_path
-    assert Config(version=0).base_dir is None
-    assert loaded == Config(version=0)
-    assert hash(loaded) == hash(Config(version=0))
+    assert Config(version=1).base_dir is None
+    assert loaded == Config(version=1)
+    assert hash(loaded) == hash(Config(version=1))

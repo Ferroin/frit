@@ -169,12 +169,12 @@ def test_menu_module_state(tmp_path: Path) -> None:
     assert '  Module: enabled\n' in result.output
     assert result.output.count(f'Disabling {MODULE} removes the settings of its plugins. Continue?') == 2
     assert result.output.count(f'Saved {path}') == 3
-    assert yaml.safe_load(path.read_text()) == {'version': 0}
+    assert yaml.safe_load(path.read_text()) == {'version': 1}
 
 
 def test_menu_enable_configured_module(tmp_path: Path) -> None:
     '''Enabling a module with plugin settings MUST keep them.'''
-    (path := tmp_path / 'config.yaml').write_text(f'version: 0\nplugins:\n  {MODULE}:\n    plain: false\n')
+    (path := tmp_path / 'config.yaml').write_text(f'version: 1\nplugins:\n  {MODULE}:\n    plain: false\n')
     result = _run(path, '1', 'e', 'b', 'b', 'q')
     assert result.exit_code == 0, result.output
     assert '(modified)' not in result.output
@@ -188,12 +188,12 @@ def test_menu_plugin_state(tmp_path: Path) -> None:
     assert result.output.count('  Plugin: disabled\n  Setting an option enables the plugin.\n') == 2
     assert result.output.count('  Plugin: enabled, with settings\n') == 3
     assert 'Disabling conf removes its options. Continue?' in result.output
-    assert yaml.safe_load(path.read_text()) == {'version': 0}
+    assert yaml.safe_load(path.read_text()) == {'version': 1}
 
 
 def test_menu_plugin_of_disabled_module(tmp_path: Path) -> None:
     '''Plugins of disabled modules MUST NOT be disabled on their own, and enabling them MUST enable the module.'''
-    (path := tmp_path / 'config.yaml').write_text(f'version: 0\nplugins:\n  {MODULE}: false\n')
+    (path := tmp_path / 'config.yaml').write_text(f'version: 1\nplugins:\n  {MODULE}: false\n')
     result = _run(path, '1', '2', 'd', 'b', '1', 'e', 'b', 'b', 'b', 's', 'q')
     assert result.exit_code == 0, result.output
     assert f'{MODULE} is disabled, so all of its plugins are.' in result.output
@@ -222,7 +222,7 @@ def test_menu_add_module(tmp_path: Path) -> None:
 
 def test_menu_unknown_plugin(tmp_path: Path) -> None:
     '''Settings of plugins that the module does not provide MUST be listed and edited as YAML.'''
-    (path := tmp_path / 'config.yaml').write_text(f'version: 0\nplugins:\n  {MODULE}:\n    gone: true\n')
+    (path := tmp_path / 'config.yaml').write_text(f'version: 1\nplugins:\n  {MODULE}:\n    gone: true\n')
     result = _run(path, '1', '3', 'null', '3', '-', 'b', 'b', 's', 'q')
     assert result.exit_code == 0, result.output
     output = '\n'.join(line.rstrip() for line in result.output.splitlines())
@@ -233,7 +233,7 @@ def test_menu_unknown_plugin(tmp_path: Path) -> None:
 
 def test_menu_fix_one_problem_at_a_time(tmp_path: Path) -> None:
     '''Changes MUST be accepted if they add no problems, so that invalid files can be fixed one problem at a time.'''
-    (path := tmp_path / 'config.yaml').write_text(f'version: 0\nplugins:\n  {MODULE}:\n    conf: {{size: -1}}\n    plain: {{x: 1}}\n')
+    (path := tmp_path / 'config.yaml').write_text(f'version: 1\nplugins:\n  {MODULE}:\n    conf: {{size: -1}}\n    plain: {{x: 1}}\n')
     result = _run(path, '1', '1', '1', '2', 'b', 's', '2', 'r', 'b', 'b', 's', 'q')
     assert result.exit_code == 0, result.output
     assert 'The configuration is not valid, and must be fixed before it can be saved:' in result.output

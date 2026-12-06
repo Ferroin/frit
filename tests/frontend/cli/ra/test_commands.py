@@ -29,7 +29,7 @@ _CONFIGURED_KEY: Final = 'configured-' * 2
 def _write_config(path: Path, **options: object) -> None:
     '''Write a configuration using `db` next to it as the local RetroAchievements database, with extra plugin options.'''
     path.write_text(json.dumps({
-        'version': 0,
+        'version': 1,
         'state-dir': str(path.parent / 'state'),
         'plugins': {'frit.core.dat.databases': {'retroachievements': options}},
     }))

@@ -9,9 +9,9 @@ by the `frit-config` package. This document describes how that file is found and
 configuration folder (as returned by `platformdirs`) for `config.yaml`, `config.yml`, `config.toml`, then `config.json`,
 and uses the first one found. Without a configuration file, the defaults described below are used.
 
-The file format is selected by the extension: `.yaml` or `.yml` for YAML, `.toml` for TOML, and `.json` for JSON. The
-examples in this document use YAML; the other formats use the same structure. Unknown keys and invalid values are
-rejected, and the frontend exits with a configuration error.
+The file format is selected by the extension: `.yaml` or `.yml` for YAML, `.toml` for TOML, and `.json` for JSON.
+The examples in this document use YAML. The other formats use the same structure. FRIT logs a warning for each
+unrecognized key and ignores it. Invalid values for recognized keys cause a configuration error.
 
 Relative paths in a configuration file resolve against the directory containing that file, including those in plugin
 options that hold paths.
@@ -34,7 +34,7 @@ other options apply to every frontend that uses them.
 This example sets every option other than `plugins` to its default, except where a default depends on the platform:
 
 ```yaml
-version: 0
+version: 1
 concurrency:
   readers: -1
   workers: -1
@@ -96,7 +96,8 @@ mcp:
 
 ### `version`
 
-Required. The version of the configuration format, which must be the integer `0`.
+Required. The configuration schema version must be the integer `1`. FRIT increases this version only for
+backwards-incompatible changes to the configuration schema.
 
 ### `concurrency`
 

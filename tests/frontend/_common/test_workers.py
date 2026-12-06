@@ -18,7 +18,7 @@ if TYPE_CHECKING:
     from multiprocessing.queues import Queue
 
 _CONFIG: dict[str, object] = {
-    'version': 0,
+    'version': 1,
     'concurrency': {'readers': 3},
     'cache': {'file-check-interval': 25},
     'temp-files': {'compression-level': 5, 'max-memory-size': '1MiB'},

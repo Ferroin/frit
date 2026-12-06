@@ -78,7 +78,7 @@ def test_verify_expansion_limit(tmp_path: Path) -> None:
     from frit.core.file.expansion import get_max_expanded_size, set_max_expanded_size
 
     config = tmp_path / 'config.yaml'
-    config.write_text('version: 0\nlimits:\n  max-expanded-size: 32\n', encoding='utf-8')
+    config.write_text('version: 1\nlimits:\n  max-expanded-size: 32\n', encoding='utf-8')
     path = tmp_path / 'test.gz'
     args = ('--config-file', str(config), '--output-format', 'json', 'container', 'verify', '--format', 'gz', str(path))
     previous = get_max_expanded_size()

@@ -70,20 +70,20 @@ def plugin_module(monkeypatch: pytest.MonkeyPatch) -> None:
 def _check(tmp_path: Path, plugins: dict[str, object]) -> tuple[Path, Result]:
     '''Check a configuration file with `plugins` as its `plugins` section, returning its path and the result.'''
     config = tmp_path / 'frit.json'
-    config.write_text(json.dumps({'version': 0, 'plugins': plugins}))
+    config.write_text(json.dumps({'version': 1, 'plugins': plugins}))
     return config, CliRunner().invoke(CLI, ('-c', str(config), 'config', 'check'))
 
 
 def test_check_valid(tmp_path: Path) -> None:
     '''A valid configuration file given with `--config-file` MUST be reported as valid.'''
     config = tmp_path / 'frit.toml'
-    config.write_text('version = 0\n[logging]\nlevel = "info"\n')
+    config.write_text('version = 1\n[logging]\nlevel = "info"\n')
     result = CliRunner().invoke(CLI, ('-c', str(config), 'config', 'check'))
     assert result.exit_code == 0, result.output
     assert result.stdout == f'{config} is valid\n'
 
 
-@pytest.mark.parametrize('content', ('version: 1\n', 'version: [0\n', 'logging: {}\n'))
+@pytest.mark.parametrize('content', ('version: 0\n', 'version: [0\n', 'logging: {}\n'))
 def test_check_invalid(content: str, config_home: Path, tmp_path: Path) -> None:
     '''Invalid configuration files MUST be reported on stderr with the BAD_CONFIGURATION exit status.'''
     config = tmp_path / 'frit.yaml'
@@ -165,7 +165,7 @@ def test_check_unknown_plugins(tmp_path: Path) -> None:
 
 def test_check_search(config_home: Path) -> None:
     '''The configuration file found in the user configuration directory MUST be checked when none is given.'''
-    (config_home / 'config.json').write_text(json.dumps({'version': 0}))
+    (config_home / 'config.json').write_text(json.dumps({'version': 1}))
     for command, arguments in ((CLI, ('config', 'check')), (check, ())):
         result = CliRunner().invoke(command, arguments)
         assert result.exit_code == 0, result.output
@@ -182,7 +182,7 @@ def test_check_missing(config_home: Path) -> None:
 def test_check_output_format(tmp_path: Path) -> None:
     '''The result MUST be written in the selected output format.'''
     config = tmp_path / 'frit.yaml'
-    config.write_text('version: 0\n')
+    config.write_text('version: 1\n')
     result = CliRunner().invoke(CLI, ('--output-format', 'json', '-c', str(config), 'config', 'check'))
     assert result.exit_code == 0, result.output
     assert json.loads(result.stdout) == f'{config} is valid'

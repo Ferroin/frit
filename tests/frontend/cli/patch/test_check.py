@@ -74,7 +74,7 @@ def test_check_logging(
     # Leave room for both paths, the message, and the Rich logging columns.
     monkeypatch.setenv('COLUMNS', str(len(str(path)) + len(str(patch)) + 100))
     config = tmp_path / 'config.json'
-    config.write_text('{"version":0,"concurrency":{"workers":0}}')
+    config.write_text('{"version":1,"concurrency":{"workers":0}}')
     log = tmp_path / 'messages.log'
     flags = ('--log-file', str(log)) if has_file else ()
     result = CliRunner().invoke(CLI, ('-c', str(config), '--log-level', level, *flags, 'patch', 'check', str(path), str(patch)))

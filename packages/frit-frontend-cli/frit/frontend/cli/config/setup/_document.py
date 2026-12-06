@@ -31,7 +31,7 @@ lazy import yaml
 
 lazy from pydantic import BaseModel, ValidationError
 
-lazy from frit.config import Config, ConfigError
+lazy from frit.config import CONFIG_VERSION, Config, ConfigError
 lazy from frit.config.model import BASE_DIR_KEY
 lazy from frit.core.filelock import FileLock
 
@@ -45,8 +45,6 @@ type Document = dict[str, object]
 #: The keys leading from the top of a `Document` to an option.
 type KeyPath = tuple[str, ...]
 
-#: Version written to new configuration documents.
-CONFIG_VERSION: Final = 0
 #: Extensions of the configuration file formats the editor can read and write.
 EXTENSIONS: Final = ('.yaml', '.yml', '.toml', '.json')
 

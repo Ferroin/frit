@@ -80,7 +80,7 @@ def test_create_server_disabled_tools() -> None:
     '''create_server MUST NOT register tools listed in disabled_tools.'''
     disabled = ('features', 'rom_info', 'patch_info', 'container_info', 'rom_fs_list', 'rom_fs_stat', 'rom_fs_cat')
     config = Config.model_validate({
-        'version': 0,
+        'version': 1,
         'mcp': {
             'disabled-tools': list(disabled),
         },
@@ -112,7 +112,7 @@ def test_local_files_follow_active_transport(
     warns: bool,
 ) -> None:
     path = tmp_path / 'config.yaml'
-    path.write_text(f'version: 0\nmcp: {{transport: {configured_transport}{local_files}}}\n')
+    path.write_text(f'version: 1\nmcp: {{transport: {configured_transport}{local_files}}}\n')
     controller = create_server_controller(config_file=path)
 
     async def serve(**_kwargs: int | str) -> None:
@@ -136,7 +136,7 @@ def test_local_files_follow_active_transport(
 def test_local_tools_follow_configuration(tmp_path: Path) -> None:
     '''Local-only tools disappear from discovery and cannot be called while local access is disabled.'''
     config = tmp_path / 'config.yaml'
-    config.write_text('version: 0\nmcp: {local-files: false, disabled-tools: [db_update]}\n')
+    config.write_text('version: 1\nmcp: {local-files: false, disabled-tools: [db_update]}\n')
     controller = create_server_controller(config_file=config)
     server = controller.server
 
@@ -145,10 +145,10 @@ def test_local_tools_follow_configuration(tmp_path: Path) -> None:
         for name in _LOCAL_TOOLS:
             with pytest.raises(ToolError):
                 await server.call_tool(name, {})
-        config.write_text('version: 0\nmcp: {local-files: true, disabled-tools: [db_update]}\n')
+        config.write_text('version: 1\nmcp: {local-files: true, disabled-tools: [db_update]}\n')
         assert await controller.reload()
         assert {tool.name for tool in server._tool_manager.list_tools()} == _ALL_TOOL_NAMES - {'db_update'}
-        config.write_text('version: 0\nmcp: {local-files: false}\n')
+        config.write_text('version: 1\nmcp: {local-files: false}\n')
         assert await controller.reload()
         assert {tool.name for tool in server._tool_manager.list_tools()} == _ALL_TOOL_NAMES - _LOCAL_TOOLS
 
@@ -175,7 +175,7 @@ def test_server_call_tool() -> None:
 def test_features_tool(tmp_path: Path, database_manager: object) -> None:
     '''Report current configuration, including after a reload, without exposing the key or CLI remedies.'''
     config_file = tmp_path / 'config.yaml'
-    config_file.write_text('version: 0\n')
+    config_file.write_text('version: 1\n')
     controller = create_server_controller(config_file=config_file)
 
     async def _report() -> object:
@@ -193,7 +193,7 @@ def test_features_tool(tmp_path: Path, database_manager: object) -> None:
     async def _test() -> None:
         assert await _report() == (False, True)
         config_file.write_text(
-            f'version: 0\ndats: {tmp_path / "dats"}\nmcp:\n  local-files: false\n'
+            f'version: 1\ndats: {tmp_path / "dats"}\nmcp:\n  local-files: false\n'
             'plugins:\n  frit.core.dat.databases:\n    retroachievements:\n      api_key: fake-credential\n',
         )
         assert await controller.reload()
@@ -206,7 +206,7 @@ def test_create_server_loads_plugins(monkeypatch: pytest.MonkeyPatch) -> None:
     '''create_server MUST load the plugin modules selected by the configuration.'''
     loaded: list[Config] = []
     monkeypatch.setattr(server_module, 'load_plugin_modules', loaded.append)
-    config = Config.model_validate({'version': 0, 'plugins': {'some_module': False}})
+    config = Config.model_validate({'version': 1, 'plugins': {'some_module': False}})
 
     create_server(config)
 
@@ -216,4 +216,4 @@ def test_create_server_loads_plugins(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_create_server_plugin_failure() -> None:
     '''create_server MUST raise ConfigError when a configured plugin module cannot be loaded.'''
     with pytest.raises(ConfigError, match='_frit_test_missing_module'):
-        create_server(Config.model_validate({'version': 0, 'plugins': {'_frit_test_missing_module': True}}))
+        create_server(Config.model_validate({'version': 1, 'plugins': {'_frit_test_missing_module': True}}))

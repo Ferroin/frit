@@ -94,15 +94,15 @@ def test_native_acceleration_unavailable(monkeypatch: pytest.MonkeyPatch) -> Non
 def test_hashes() -> None:
     '''List every selectable hash name, independently of the configured hashes.'''
     expected = available_hashes()
-    assert feature_report(Config(version=0))['hashes'] == expected
-    assert feature_report(Config(version=0, hashes=('md5',)))['hashes'] == expected
+    assert feature_report(Config(version=1))['hashes'] == expected
+    assert feature_report(Config(version=1, hashes=('md5',)))['hashes'] == expected
     assert 'sha3_512' in expected
 
 
 @pytest.mark.usefixtures('missing_optional_hashes')
 def test_hashes_missing_optional() -> None:
     '''Leave out hashes whose optional dependency is missing.'''
-    assert feature_report(Config(version=0))['hashes'] == tuple(x for x in HASH_SELECTORS if x not in ('blake3', 'xxh3_64', 'xxh3_128'))
+    assert feature_report(Config(version=1))['hashes'] == tuple(x for x in HASH_SELECTORS if x not in ('blake3', 'xxh3_64', 'xxh3_128'))
 
 
 def _dat_report(options: dict[str, object]) -> object:
@@ -120,7 +120,7 @@ def _dat_report(options: dict[str, object]) -> object:
 def test_dat_status(tmp_path: Path, source: str) -> None:
     '''Report whether the default DAT source is configured and readable, and whether remote access is installed.'''
     dats = tmp_path / 'dats'
-    options: dict[str, object] = {'version': 0, 'state-dir': str(tmp_path / 'state')}
+    options: dict[str, object] = {'version': 1, 'state-dir': str(tmp_path / 'state')}
     if source != 'unset':
         options['dats'] = dats
     if source == 'file':
@@ -149,7 +149,7 @@ def test_plugin_requirements(monkeypatch: pytest.MonkeyPatch) -> None:
     try:
         manager.load_plugin_module(mod.__name__, {'feature': {'endpoint': None}}, ('disabled',))
         with manager.activate():
-            report = feature_report(Config(version=0))
+            report = feature_report(Config(version=1))
         assert report['plugins'][mod.__name__] == {'feature': {
             'name': 'Feature test',
             'status': 'enabled',
@@ -166,13 +166,13 @@ def test_plugin_requirements(monkeypatch: pytest.MonkeyPatch) -> None:
         (plugin,) = manager.plugins()
         with monkeypatch.context() as patch, manager.activate():
             patch.setattr(PluginManager, 'plugins', lambda self: (replace(plugin, state=PluginState.FAILED),))
-            failed = feature_report(Config(version=0))['plugins'][mod.__name__]['feature']
+            failed = feature_report(Config(version=1))['plugins'][mod.__name__]['feature']
             assert (failed['status'], failed['state']) == ('enabled', 'failed')
-            disabled = Config.model_validate({'version': 0, 'plugins': {mod.__name__: {'feature': False}}})
+            disabled = Config.model_validate({'version': 1, 'plugins': {mod.__name__: {'feature': False}}})
             assert feature_report(disabled)['plugins'][mod.__name__]['feature']['status'] == 'disabled'
 
         manager.unload_plugin(mod.__name__, 'feature')
         with manager.activate():
-            assert mod.__name__ not in feature_report(Config(version=0))['plugins']
+            assert mod.__name__ not in feature_report(Config(version=1))['plugins']
     finally:
         manager.shutdown()

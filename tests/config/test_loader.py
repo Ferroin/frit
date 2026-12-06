@@ -17,10 +17,10 @@ if TYPE_CHECKING:
 
 #: Configuration file contents that select the DEBUG log level, keyed by extension.
 CONTENTS: Final = (
-    ('.yaml', 'version: 0\nlogging:\n  level: debug\n'),
-    ('.yml', 'version: 0\nlogging:\n  level: debug\n'),
-    ('.toml', 'version = 0\n[logging]\nlevel = "debug"\n'),
-    ('.json', '{"version": 0, "logging": {"level": "debug"}}'),
+    ('.yaml', 'version: 1\nlogging:\n  level: debug\n'),
+    ('.yml', 'version: 1\nlogging:\n  level: debug\n'),
+    ('.toml', 'version = 1\n[logging]\nlevel = "debug"\n'),
+    ('.json', '{"version": 1, "logging": {"level": "debug"}}'),
 )
 
 
@@ -68,33 +68,33 @@ def test_load_formats(suffix: str, content: str, tmp_path: Path) -> None:
     '''Configuration files MUST be parsed according to their extension.'''
     path = tmp_path / f'config{suffix}'
     path.write_text(content)
-    assert load_config_file(path) == Config(version=0, logging=LoggingConfig(level='DEBUG'))
+    assert load_config_file(path) == Config(version=1, logging=LoggingConfig(level='DEBUG'))
 
 
 def test_load_uppercase_suffix(tmp_path: Path) -> None:
     '''Extensions MUST be matched case-insensitively.'''
     path = tmp_path / 'config.JSON'
-    path.write_text('{"version": 0}')
-    assert load_config_file(path) == Config(version=0)
+    path.write_text('{"version": 1}')
+    assert load_config_file(path) == Config(version=1)
 
 
 def test_load_relative_file(tmp_path: Path) -> None:
     '''Relative log file paths MUST be resolved against the directory containing the configuration file.'''
     path = tmp_path / 'config.toml'
-    path.write_text('version = 0\n[logging]\nfile = "logs/frit.log"\n')
+    path.write_text('version = 1\n[logging]\nfile = "logs/frit.log"\n')
     assert load_config_file(path).logging.file == tmp_path / 'logs' / 'frit.log'
 
 
 @pytest.mark.parametrize(('name', 'content'), (
-    ('config.ini', 'version = 0'),
-    ('config', 'version: 0'),
+    ('config.ini', 'version = 1'),
+    ('config', 'version: 1'),
     ('config.yaml', 'version: [0'),
     ('config.yaml', '{}'),
     ('config.yaml', ''),
     ('config.toml', 'version = '),
     ('config.json', '{'),
-    ('config.json', '{"version": 1}'),
-    ('config.json', '{"version": 0, "extra": true}'),
+    ('config.json', '{"version": 0}'),
+    ('config.json', '{"version": 2}'),
 ))
 def test_load_invalid(name: str, content: str, tmp_path: Path) -> None:
     '''Unsupported, malformed, and invalid configuration files MUST raise `ConfigError` naming the file.'''
@@ -102,6 +102,18 @@ def test_load_invalid(name: str, content: str, tmp_path: Path) -> None:
     path.write_text(content)
     with pytest.raises(ConfigError, match=str(path)):
         load_config_file(path)
+
+
+def test_load_unknown_keys(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    '''Unknown keys at any depth MUST warn and MUST NOT appear in the effective configuration.'''
+    path = tmp_path / 'config.yaml'
+    path.write_text('version: 1\nmax-threads: 2\nlogging: {level: debug, extra: secret-value}\ncache: {dat: {future: true}}\n')
+    assert load_config_file(path) == Config(version=1, logging=LoggingConfig(level='DEBUG'))
+    assert caplog.messages == [
+        "Unrecognized configuration key 'max-threads' in Config",
+        "Unrecognized configuration key 'extra' in LoggingConfig",
+        "Unrecognized configuration key 'future' in DatCacheConfig",
+    ]
 
 
 def test_load_invalid_encoding(tmp_path: Path) -> None:
@@ -122,19 +134,19 @@ def test_load_missing(tmp_path: Path) -> None:
 
 def test_load_config_default() -> None:
     '''The default configuration MUST be used when no configuration file is found.'''
-    assert load_config() == Config(version=0)
+    assert load_config() == Config(version=1)
 
 
 def test_load_config_search(config_home: Path) -> None:
     '''The configuration file found in the configuration directory MUST be loaded when no path is given.'''
-    (config_home / 'config.yml').write_text('version: 0\nlogging:\n  level: info\n')
-    (config_home / 'config.json').write_text('{"version": 0, "logging": {"level": "error"}}')
+    (config_home / 'config.yml').write_text('version: 1\nlogging:\n  level: info\n')
+    (config_home / 'config.json').write_text('{"version": 1, "logging": {"level": "error"}}')
     assert load_config().logging.level == 'INFO'
 
 
 def test_load_config_explicit(config_home: Path, tmp_path: Path) -> None:
     '''An explicitly given configuration file MUST be used instead of searching for one.'''
-    (config_home / 'config.yaml').write_text('version: 0\nlogging:\n  level: info\n')
+    (config_home / 'config.yaml').write_text('version: 1\nlogging:\n  level: info\n')
     path = tmp_path / 'other.json'
-    path.write_text('{"version": 0, "logging": {"level": "error"}}')
+    path.write_text('{"version": 1, "logging": {"level": "error"}}')
     assert load_config(path).logging.level == 'ERROR'

@@ -46,7 +46,7 @@ def nes_data(get_test_data: Callable[[str], Path]) -> bytes:
 def workers(request: pytest.FixtureRequest, config_home: Path) -> int:
     '''Configure the number of worker processes, which defaults to none.'''
     count = cast('int', getattr(request, 'param', 0))
-    (config_home / 'config.yaml').write_text(f'version: 0\nconcurrency:\n  workers: {count}\n', encoding='utf-8')
+    (config_home / 'config.yaml').write_text(f'version: 1\nconcurrency:\n  workers: {count}\n', encoding='utf-8')
     return count
 
 
@@ -364,7 +364,7 @@ def test_rom_report_expansion_limit(worker_count: int, config_home: Path, nes_da
     from frit.core.file.expansion import get_max_expanded_size, set_max_expanded_size
 
     (config_home / 'config.yaml').write_text(
-        f'version: 0\nconcurrency:\n  workers: {worker_count}\nlimits:\n  max-expanded-size: {len(nes_data)}\n',
+        f'version: 1\nconcurrency:\n  workers: {worker_count}\nlimits:\n  max-expanded-size: {len(nes_data)}\n',
         encoding='utf-8',
     )
     roms = tmp_path / 'roms'

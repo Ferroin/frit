@@ -127,7 +127,7 @@ def test_detect_exclude_formats(ips_file: Path) -> None:
 def test_detect_exclude_formats_config(arguments: tuple[str, ...], excluded: bool, ips_file: Path, tmp_path: Path) -> None:
     '''The `exclude-formats.patch` configuration key MUST be used unless --exclude-patch-formats is given.'''
     config = tmp_path / 'config.yaml'
-    config.write_text('version: 0\nexclude-formats:\n  patch: [IPS]\n')
+    config.write_text('version: 1\nexclude-formats:\n  patch: [IPS]\n')
     result = CliRunner().invoke(CLI, ('--output-format', 'yaml', '-c', str(config), 'patch', 'format', 'detect', '--all', *arguments, str(ips_file)))
     assert result.exit_code == ExitStatus.SUCCESS, result.output
     assert ('ips' not in yaml.safe_load(result.output)) == excluded
@@ -137,7 +137,7 @@ def test_exclude_formats_config_unknown(ips_file: Path, tmp_path: Path, caplog: 
     '''Unknown format IDs in the `exclude-formats` configuration key MUST be warned about and ignored.'''
     caplog.set_level(logging.WARNING)
     config = tmp_path / 'config.yaml'
-    config.write_text('version: 0\nexclude-formats:\n  patch: [bogus, IPS]\n')
+    config.write_text('version: 1\nexclude-formats:\n  patch: [bogus, IPS]\n')
     result = CliRunner().invoke(CLI, ('--output-format', 'yaml', '-c', str(config), 'patch', 'format', 'detect', '--all', str(ips_file)))
     assert result.exit_code == ExitStatus.SUCCESS, result.output
     assert 'ips' not in yaml.safe_load(result.stdout)

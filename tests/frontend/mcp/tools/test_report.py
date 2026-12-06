@@ -49,7 +49,7 @@ class FakeCollection:
 @pytest.fixture
 def tools(tmp_path: Path) -> Tools:
     return create_tools(Config.model_validate({
-        'version': 0, 'concurrency': {'workers': 0}, 'cache': {'path': str(tmp_path / 'cache')},
+        'version': 1, 'concurrency': {'workers': 0}, 'cache': {'path': str(tmp_path / 'cache')},
     }))
 
 

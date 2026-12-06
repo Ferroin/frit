@@ -55,7 +55,7 @@ def _make_rdb(records: tuple[dict[str, object], ...]) -> bytes:
 def lr_config(tmp_path: Path, database_manager: object) -> Path:
     config = tmp_path / 'config.json'
     config.write_text(json.dumps({
-        'version': 0,
+        'version': 1,
         'state-dir': str(tmp_path / 'state'),
         'plugins': {'frit.core.dat.databases': {'libretro': {
             'source_url': 'https://example.com/database-rdb.zip', 'discover_paths': [str(tmp_path / 'lr_db')],

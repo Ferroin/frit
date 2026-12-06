@@ -94,7 +94,7 @@ def _loaded(manager: PluginManager) -> dict[tuple[str, str], object]:
 
 def test_plugin_settings(manager: PluginManager) -> None:
     '''Plugins MUST receive mapping settings as configuration, be skipped when set to false or null, and be enabled otherwise.'''
-    config = Config.model_validate({'version': 0, 'plugins': {
+    config = Config.model_validate({'version': 1, 'plugins': {
         _FIRST: {'configured': {'value': 3}, 'plain': True},
         _SECOND: {'configured': None, 'plain': {}},
     }})
@@ -114,7 +114,7 @@ def test_database_state_dir(monkeypatch: pytest.MonkeyPatch, manager: PluginMana
     Excluded plugins MUST NOT get them.
     '''
     _install(monkeypatch, _FIRST, {'db': _Database, 'other': _Database, 'excluded': _Database, 'plain': _PlainPlugin})
-    config = Config.model_validate({'version': 0, 'state-dir': str(tmp_path), 'cache': {'dat': {'mem-entries': 5}}, 'plugins': {
+    config = Config.model_validate({'version': 1, 'state-dir': str(tmp_path), 'cache': {'dat': {'mem-entries': 5}}, 'plugins': {
         _FIRST: {
             'other': {'state_dir': str(tmp_path / 'other'), 'source_url': 'https://example.invalid/', 'mem_entries': 2},
             'excluded': False,
@@ -137,7 +137,7 @@ def test_relative_plugin_paths(monkeypatch: pytest.MonkeyPatch, manager: PluginM
     Absolute paths, paths starting with `~`, and options that are not marked MUST be passed on unchanged.
     '''
     _install(monkeypatch, _FIRST, {'db': _Database, 'other': _Database})
-    config = Config.model_validate({'version': 0, 'state-dir': str(tmp_path), 'plugins': {_FIRST: {
+    config = Config.model_validate({'version': 1, 'state-dir': str(tmp_path), 'plugins': {_FIRST: {
         'db': {'state_dir': 'state', 'discover_paths': ['dats', str(tmp_path / 'abs')], 'source_url': 'relative/url'},
         'other': {'discover_paths': ['~/dats']},
     }}}, context={BASE_DIR_KEY: tmp_path / 'conf'})
@@ -157,7 +157,7 @@ def test_relative_plugin_paths(monkeypatch: pytest.MonkeyPatch, manager: PluginM
 def test_relative_plugin_paths_without_file(monkeypatch: pytest.MonkeyPatch, manager: PluginManager, tmp_path: Path) -> None:
     '''Plugin options MUST be passed on unchanged when the configuration was not loaded from a file.'''
     _install(monkeypatch, _FIRST, {'db': _Database})
-    config = Config.model_validate({'version': 0, 'state-dir': str(tmp_path), 'plugins': {_FIRST: {'db': {'state_dir': 'state'}}}})
+    config = Config.model_validate({'version': 1, 'state-dir': str(tmp_path), 'plugins': {_FIRST: {'db': {'state_dir': 'state'}}}})
 
     load_plugin_modules(config, manager)
 
@@ -167,7 +167,7 @@ def test_relative_plugin_paths_without_file(monkeypatch: pytest.MonkeyPatch, man
 def test_database_state_dir_import_failure(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
     '''A module that cannot be imported MUST be reported by loading it, not by looking for its database plugins.'''
     monkeypatch.setitem(sys.modules, _FIRST, None)
-    config = Config.model_validate({'version': 0, 'plugins': {_FIRST: True}})
+    config = Config.model_validate({'version': 1, 'plugins': {_FIRST: True}})
 
     with pytest.raises(ConfigError, match=_FIRST):
         load_plugin_modules(config, manager)
@@ -176,7 +176,7 @@ def test_database_state_dir_import_failure(monkeypatch: pytest.MonkeyPatch, mana
 @pytest.mark.parametrize('settings', (True, {}), ids=('true', 'empty'))
 def test_module_enabled(manager: PluginManager, settings: object) -> None:
     '''A module set to true or an empty mapping MUST have all of its plugins enabled without configuration.'''
-    load_plugin_modules(Config.model_validate({'version': 0, 'plugins': {_FIRST: settings}}), manager)
+    load_plugin_modules(Config.model_validate({'version': 1, 'plugins': {_FIRST: settings}}), manager)
 
     assert _loaded(manager) == {(_FIRST, 'configured'): _Options(), (_FIRST, 'plain'): None}
 
@@ -186,7 +186,7 @@ def test_module_disabled(monkeypatch: pytest.MonkeyPatch, manager: PluginManager
     '''A module set to false or null MUST NOT be loaded, even when it is advertised by an installed distribution.'''
     monkeypatch.setattr(plugins_module, 'discover_plugin_modules', lambda: (_FIRST,))
 
-    load_plugin_modules(Config.model_validate({'version': 0, 'plugins': {_FIRST: settings}}), manager)
+    load_plugin_modules(Config.model_validate({'version': 1, 'plugins': {_FIRST: settings}}), manager)
 
     assert manager.modules() == ()
 
@@ -195,7 +195,7 @@ def test_module_order(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -
     '''Configured modules MUST be loaded in order, followed by advertised modules that are not configured.'''
     monkeypatch.setattr(plugins_module, 'discover_plugin_modules', lambda: (_DISCOVERED, _FIRST))
 
-    load_plugin_modules(Config.model_validate({'version': 0, 'plugins': {_SECOND: True, _FIRST: {'plain': False}}}), manager)
+    load_plugin_modules(Config.model_validate({'version': 1, 'plugins': {_SECOND: True, _FIRST: {'plain': False}}}), manager)
 
     assert [i.module for i in manager.modules()] == [_SECOND, _FIRST, _DISCOVERED]
     assert (_FIRST, 'plain') not in _loaded(manager)
@@ -205,7 +205,7 @@ def test_module_order(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -
 def test_configured_module_failure(manager: PluginManager, modname: str) -> None:
     '''A configured module that cannot be loaded MUST raise ConfigError naming it.'''
     with pytest.raises(ConfigError, match=f'Failed to load plugin module {modname}: '):
-        load_plugin_modules(Config.model_validate({'version': 0, 'plugins': {modname: True}}), manager)
+        load_plugin_modules(Config.model_validate({'version': 1, 'plugins': {modname: True}}), manager)
 
 
 def test_discovered_module_failure(monkeypatch: pytest.MonkeyPatch, manager: PluginManager, caplog: pytest.LogCaptureFixture) -> None:
@@ -213,7 +213,7 @@ def test_discovered_module_failure(monkeypatch: pytest.MonkeyPatch, manager: Plu
     caplog.set_level(logging.WARNING)
     monkeypatch.setattr(plugins_module, 'discover_plugin_modules', lambda: ('_frit_test_missing_module', _FIRST))
 
-    load_plugin_modules(Config.model_validate({'version': 0}), manager)
+    load_plugin_modules(Config.model_validate({'version': 1}), manager)
 
     assert [i.module for i in manager.modules()] == [_FIRST]
     assert [r.getMessage().split(':')[0] for r in caplog.records if r.levelname == 'WARNING'] == [
@@ -225,7 +225,7 @@ def test_default_manager(monkeypatch: pytest.MonkeyPatch, manager: PluginManager
     '''Modules MUST be loaded into PLUGIN_MANAGER when no manager is given.'''
     monkeypatch.setattr(plugins_module, 'PLUGIN_MANAGER', manager)
 
-    load_plugin_modules(Config.model_validate({'version': 0, 'plugins': {_FIRST: True}}))
+    load_plugin_modules(Config.model_validate({'version': 1, 'plugins': {_FIRST: True}}))
 
     assert [i.module for i in manager.modules()] == [_FIRST]
 
@@ -235,7 +235,7 @@ def test_default_modules_first(monkeypatch: pytest.MonkeyPatch, manager: PluginM
     monkeypatch.setattr(plugins_module, 'discover_plugin_modules', lambda: (_DISCOVERED,))
     manager.add_default_module(_SECOND)
 
-    load_plugin_modules(Config.model_validate({'version': 0, 'plugins': {_FIRST: True, _SECOND: {'configured': {'value': 2}}}}), manager)
+    load_plugin_modules(Config.model_validate({'version': 1, 'plugins': {_FIRST: True, _SECOND: {'configured': {'value': 2}}}}), manager)
 
     assert [i.module for i in manager.modules()] == [_SECOND, _FIRST, _DISCOVERED]
     assert _loaded(manager)[(_SECOND, 'configured')] == _Options(value=2)
@@ -245,7 +245,7 @@ def test_default_module_disabled(manager: PluginManager) -> None:
     '''A default module set to false MUST be disabled, so that it is not loaded when plugins are loaded later.'''
     manager.add_default_module(_FIRST)
 
-    load_plugin_modules(Config.model_validate({'version': 0, 'plugins': {_FIRST: False}}), manager)
+    load_plugin_modules(Config.model_validate({'version': 1, 'plugins': {_FIRST: False}}), manager)
     manager.load_plugins(PluginKind.ROM)
 
     assert manager.modules() == ()
@@ -256,7 +256,7 @@ def test_disable_loaded_module(manager: PluginManager) -> None:
     manager.load_plugin_module(_FIRST)
 
     with pytest.raises(ConfigError, match=f'Failed to disable plugin module {_FIRST}: '):
-        load_plugin_modules(Config.model_validate({'version': 0, 'plugins': {_FIRST: False}}), manager)
+        load_plugin_modules(Config.model_validate({'version': 1, 'plugins': {_FIRST: False}}), manager)
 
 
 def test_default_module_failure(manager: PluginManager) -> None:
@@ -264,7 +264,7 @@ def test_default_module_failure(manager: PluginManager) -> None:
     manager.add_default_module('_frit_test_missing_module')
 
     with pytest.raises(ConfigError, match='Failed to load plugin module _frit_test_missing_module: '):
-        load_plugin_modules(Config.model_validate({'version': 0}), manager)
+        load_plugin_modules(Config.model_validate({'version': 1}), manager)
 
 
 class _DependentPlugin(FritPlugin, name='Dependent', requires=(PluginRef(module=_FIRST, plugin_id='plain'),)):
@@ -277,7 +277,7 @@ class _DependentPlugin(FritPlugin, name='Dependent', requires=(PluginRef(module=
 
 def _config(plugins: Mapping[str, object]) -> Config:
     '''Build a configuration with the given plugins section.'''
-    return Config.model_validate({'version': 0, 'plugins': plugins})
+    return Config.model_validate({'version': 1, 'plugins': plugins})
 
 
 def _reload(manager: PluginManager, old: Mapping[str, object], new: Mapping[str, object]) -> None:
@@ -491,7 +491,7 @@ def test_mixed_reload_failure_attribution(
     manager.add_default_module(_FIRST)
     monkeypatch.setattr(plugins_module, 'discover_plugin_modules', lambda: (_DISCOVERED,))
     old = _config({_DISCOVERED: {'configured': {'value': 1}}})
-    new = Config.model_validate({'version': 0, 'cache': {'dat': {'mem-entries': 11}}})
+    new = Config.model_validate({'version': 1, 'cache': {'dat': {'mem-entries': 11}}})
     load_plugin_modules(old, manager)
 
     def fail(self: PluginManager, changes: Mapping[tuple[str, str], Any]) -> None:

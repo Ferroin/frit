@@ -27,7 +27,7 @@ def test_features_remedies(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
     '''Expose relevant remedies only, including plugin options omitted from effective configuration.'''
     config = tmp_path / 'config.json'
     config.write_text(json.dumps({
-        'version': 0,
+        'version': 1,
         'state-dir': str(tmp_path / 'state'),
         'plugins': {
             'frit.core.formats': {'nintendo_wii': {'wii_common_key': None}},

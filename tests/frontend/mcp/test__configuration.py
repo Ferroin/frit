@@ -61,7 +61,7 @@ def test_serialize_unsupported_format() -> None:
 ])
 def test_same_toml_config_plugins(old: dict[str, Any], new: dict[str, Any], same: bool) -> None:
     '''Plugin options MUST compare equal only when their validated configurations are equal.'''
-    assert _same_toml_config({'version': 0, 'plugins': old}, {'version': 0, 'plugins': new}) is same
+    assert _same_toml_config({'version': 1, 'plugins': old}, {'version': 1, 'plugins': new}) is same
 
 
 def test_same_toml_config_other_settings() -> None:
@@ -71,10 +71,10 @@ def test_same_toml_config_other_settings() -> None:
 def test_toml_null_changes_meaning(tmp_path: Path) -> None:
     '''A null whose omission restores a different default MUST be rejected for TOML.'''
     path = tmp_path / 'config.toml'
-    path.write_text('version = 0\n')
+    path.write_text('version = 1\n')
     with pytest.raises(ConfigError, match=r'TOML cannot represent null at limits\.patch\.max-patch-size'):
         update_config(path, json.dumps({'limits': {'patch': {'max-patch-size': None}}}))
-    assert path.read_text() == 'version = 0\n'
+    assert path.read_text() == 'version = 1\n'
 
 
 def test_toml_null_invalidates(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -93,7 +93,7 @@ def test_toml_null_invalidates(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     with pytest.raises(ConfigError, match='TOML cannot represent null at dats') as error:
         update_config(path, json.dumps({'dats': None}))
     assert isinstance(error.value.__cause__, ValueError)
-    assert calls[1] == {'version': 0}
+    assert calls[1] == {'version': 1}
     assert not path.exists()
 
 
@@ -104,7 +104,7 @@ def test_toml_plugin_settings_not_mapping() -> None:
 def test_new_toml_file(tmp_path: Path) -> None:
     path = tmp_path / 'sub' / 'config.toml'
     assert update_config(path, json.dumps({'dats': 'roms'})) == []
-    assert tomllib.loads(path.read_text()) == {'version': 0, 'dats': 'roms'}
+    assert tomllib.loads(path.read_text()) == {'version': 1, 'dats': 'roms'}
 
 
 def test_changes_not_object(tmp_path: Path) -> None:
@@ -114,7 +114,7 @@ def test_changes_not_object(tmp_path: Path) -> None:
 
 def test_unsupported_existing_format(tmp_path: Path) -> None:
     path = tmp_path / 'config.ini'
-    path.write_text('version = 0\n')
+    path.write_text('version = 1\n')
     with pytest.raises(ConfigError, match='Unsupported configuration format: ini'):
         update_config(path, '{}')
 

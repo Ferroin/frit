@@ -55,11 +55,11 @@ def test_info_exclude_formats(ips_file: Path) -> None:
 def test_info_patch_limits(ips_file: Path, tmp_path: Path) -> None:
     '''The info command MUST enforce the configured `limits.patch` resource limits.'''
     cfg = tmp_path / 'config.yaml'
-    cfg.write_text('version: 0\nlimits:\n  patch:\n    max-patch-size: 1\n', encoding='utf-8')
+    cfg.write_text('version: 1\nlimits:\n  patch:\n    max-patch-size: 1\n', encoding='utf-8')
 
     limited = CliRunner().invoke(CLI, ('--config-file', str(cfg), 'patch', 'info', str(ips_file)))
     assert limited.exit_code == ExitStatus.BAD_PATCH
 
-    cfg.write_text('version: 0\nlimits:\n  patch:\n    max-patch-size: -1\n', encoding='utf-8')
+    cfg.write_text('version: 1\nlimits:\n  patch:\n    max-patch-size: -1\n', encoding='utf-8')
     unlimited = CliRunner().invoke(CLI, ('--config-file', str(cfg), 'patch', 'info', str(ips_file)))
     assert unlimited.exit_code == 0, unlimited.output
