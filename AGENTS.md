@@ -203,8 +203,8 @@ package.
 ## Documentation
 
 - Documentation MUST be grouped into the following categories, each with the primary sources and target audience given:
-  - **Python Developer Documentation**: for developers using or developing FRIT as a Python module. The primary source
-    is the module, class, and function docstrings and the comments in the Python code.
+  - **Python Developer Documentation**: for developers using or developing FRIT as a Python module. The primary sources
+    are the module, class, and function docstrings and the comments in the Python code, and `doc/DEVELOPERS.md`.
   - **Plugin Developer Documentation**: for developers writing plugins. The primary source is
     `doc/PLUGIN_DEVELOPMENT.md`.
   - **CLI User Documentation**: for end users of `frit.frontend.cli`. The primary sources are the help text exposed by
@@ -215,7 +215,7 @@ package.
   - **Common Frontend Documentation**: for behavior common to all frontend interfaces. The primary sources are the
     documents in `doc/user/` outside of `doc/user/cli/` and `doc/user/mcp/`.
   - **Common Documentation**: for behavior relevant to both end users and developers. The primary sources are the
-    documents in `doc/` outside of `doc/user/`, other than `doc/PLUGIN_DEVELOPMENT.md`.
+    documents in `doc/` outside of `doc/user/`, other than `doc/DEVELOPERS.md` and `doc/PLUGIN_DEVELOPMENT.md`.
 - The documents outside of source code MUST be split between the following files by topic:
   - `doc/user/CONFIG.md`: how configuration files are found and loaded, and every configuration option, including the
     options of the `cli` and `mcp` sections. Configuration options MUST NOT be described in detail in other documents,
@@ -224,6 +224,9 @@ package.
     How plugins are configured MUST be described in `doc/user/CONFIG.md`, and `doc/user/PLUGINS.md` MUST link to it
     instead. How plugins are written MUST be described in `doc/PLUGIN_DEVELOPMENT.md`, and `doc/user/PLUGINS.md` MUST
     link to it instead.
+  - `doc/DEVELOPERS.md`: high-level overview of using FRIT as a Python module, including the distributions, package
+    structure, runtime dependencies, and optional extras. Details of developer-facing APIs MUST be in the docstrings of
+    the code, and this document SHOULD name them instead of repeating them.
   - `doc/PLUGIN_DEVELOPMENT.md`: how to write plugins and plugin modules. Details of the plugin API MUST be in the
     docstrings of the code, and this document SHOULD link to or name them instead of repeating them.
   - `doc/user/cli/README.md` and the other files in `doc/user/cli/`: usage of `frit.frontend.cli`.
@@ -233,13 +236,15 @@ package.
   - `doc/formats/`: the ROM, patch, container, and DAT formats FRIT supports or does not support, structured as
     described in `doc/formats/AGENTS.md`.
   - `doc/packaging.md`: building standalone executables.
-- Documentation for developer-facing APIs MUST be in docstrings and comments in the Python code, not in separate files.
+- Detailed documentation for developer-facing APIs MUST be in docstrings and comments in the Python code, not in
+  separate files.
 - The writing style for developer-facing AI generated documentation SHOULD mirror the style of the official Python
   standard library documentation and language specifications.
 - The writing style for user-facing AI generated documentation SHOULD mirror the style of the tutorials and
   ‘cookbooks’ found in the official Python documentation.
 - Any commit that makes a user-facing or developer-facing change MUST update the documents above that describe the
-  changed behavior in the same commit. This includes adding, removing, or changing configuration options, their
+  changed behavior in the same commit. This includes adding, removing, or changing distributions, packages, runtime
+  dependencies, or optional extras (`doc/DEVELOPERS.md`); adding, removing, or changing configuration options, their
   defaults, or their semantics (`doc/user/CONFIG.md`); adding, removing, or renaming built-in plugin modules or plugins,
   or changing how plugins are found, loaded, or configured (`doc/user/PLUGINS.md`, `doc/databases/` for built-in
   database plugins, and, for configuration, `doc/user/CONFIG.md`); changing the plugin API or how plugins are written

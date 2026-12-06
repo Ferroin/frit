@@ -46,37 +46,6 @@ similar systems.
 See the [list of supported ROM, patch, container, and DAT formats](./doc/formats/README.md) and the
 [list of managed databases](./doc/databases/README.md).
 
-## Structure
-
-FRIT is split into multiple packages that share the `frit` namespace and a single version number:
-
-- [`frit-core`](./packages/frit-core/) provides the `frit.core` Python package, which implements all of the
-  functionality of FRIT.
-- [`frit-frontend-cli`](./packages/frit-frontend-cli/) provides the `frit.frontend.cli` Python package and the `frit` command-line tool, and
-  depends on `frit-core`, `frit-config`, and `frit-frontend-common`.
-- [`frit-frontend-mcp`](./packages/frit-frontend-mcp/) provides the `frit.frontend.mcp` Python package and the `frit-mcp`
-  MCP server, and depends on `frit-core`, `frit-config`, and `frit-frontend-common`.
-- [`frit-frontend-common`](./packages/frit-frontend-common/) provides the `frit.frontend._common` Python package, which
-  holds code shared by the frontends, and depends on `frit-core` and `frit-config`.
-- [`frit-config`](./packages/frit-config/) provides the `frit.config` Python package, which handles configuration
-  parsing for the command-line and MCP frontends, and depends on `frit-core`.
-- [`frit-native-7z`](./packages/frit-native-7z/) provides the optional `frit.native.7z` package for reading and
-  writing 7-Zip archives.
-- [`frit-native-lhasa`](./packages/frit-native-lhasa/) provides the optional `frit.native.lhasa` package for reading
-  LHA/LZH, LArc, and PMarc archives.
-- [`frit-native-dolphin`](./packages/frit-native-dolphin/) provides the optional `frit.native.dolphin` package for
-  RVZ packing, WIA PURGE decoding, and Wii and NFS sector processing, implemented in Rust.
-- [`frit-native-dat`](./packages/frit-native-dat/) provides the optional `frit.native.dat` package for faster XML DAT parsing.
-- [`frit-native-ecm`](./packages/frit-native-ecm/) provides the optional `frit.native.ecm` package for faster ECM disc image decoding.
-- [`frit-native-struct`](./packages/frit-native-struct/) accelerates byte permutations, BEATS decoding, and compound fields.
-- [`frit-native-zip`](./packages/frit-native-zip/) provides the `frit.native.zip` Python package, an optional native
-  extension with the zlib and zstd compressors that `frit-core` uses to write reproducible TorrentZip and RVZSTD
-  archives.
-- [`frit-native-chd`](./packages/frit-native-chd/) provides the `frit.native.chd` Python package, an optional native
-  extension that implements CHD compression and decompression in Rust.
-
-FRIT requires Python 3.15 or newer.
-
 ## User Documentation
 
 - [CLI commands](doc/user/cli/README.md)
@@ -88,11 +57,9 @@ FRIT requires Python 3.15 or newer.
 
 ## Developer Documentation
 
+- [Using FRIT as a Python module](doc/DEVELOPERS.md)
 - [Plugin development](doc/PLUGIN_DEVELOPMENT.md)
-- [Build a standalone executable with PEX](doc/packaging.md).
-
-Documentation for those looking to use FRIT as a Python module is located in the module, class, and function docstrings (and in some cases
-in comments in the code).
+- [Build a standalone executable with PEX](doc/packaging.md)
 
 ## Responsible Usage
 

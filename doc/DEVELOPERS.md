@@ -1,0 +1,298 @@
+# Using FRIT as a Python module
+
+FRIT requires Python 3.15 or newer. Both standard and free-threaded CPython builds are supported.
+
+This document introduces FRIT's distributions, package structure, runtime dependencies, and primary entry points for
+Python callers. Detailed API documentation for modules, classes, and functions is maintained in the docstrings and
+comments of the Python code.
+
+For related topics, see:
+
+- [Plugin development](PLUGIN_DEVELOPMENT.md) for writing format, naming, and database plugins.
+- [Building a standalone executable](packaging.md) for building PEX executables.
+- [Configuration](user/CONFIG.md) and [FRIT plugins](user/PLUGINS.md) for frontend configuration and built-in plugins.
+- [File formats](formats/README.md) and [Managed databases](databases/README.md) for supported formats and databases.
+
+## Distributions and namespace layout
+
+FRIT is distributed as a set of independently publishable distributions that share the `frit` namespace package (along
+with the nested `frit.frontend` and `frit.native` namespace packages). None of `frit`, `frit.frontend`, or `frit.native`
+define an `__init__.py` module of their own. Every distribution shares the same version number, exposed as
+`frit.core.__version__` and `frit.core.version.VERSION`, and cross-package dependencies within `frit` require matching
+versions.
+
+All packages ship `py.typed` markers (and `.pyi` stubs for compiled extensions) for static type checking.
+
+| Distribution | Import package | Role |
+| --- | --- | --- |
+| [`frit-core`](../packages/frit-core/) | `frit.core` | Core library implementing format detection, ROM and header parsing, hashing, verification, conversion, containers, patching, filename parsing, DATs, and plugins. |
+| [`frit-config`](../packages/frit-config/) | `frit.config` | Configuration file discovery, validation, and plugin loading for frontends; depends on `frit-core`. |
+| [`frit-frontend-cli`](../packages/frit-frontend-cli/) | `frit.frontend.cli` | Command-line interface providing the `frit` command; depends on `frit-core`, `frit-config`, and `frit-frontend-common`. |
+| [`frit-frontend-mcp`](../packages/frit-frontend-mcp/) | `frit.frontend.mcp` | Model Context Protocol server providing the `frit-mcp` command; depends on `frit-core`, `frit-config`, and `frit-frontend-common`. |
+| [`frit-frontend-common`](../packages/frit-frontend-common/) | `frit.frontend._common` | Internal helpers shared by the frontends. Has no stable public interface; do not depend on it directly. |
+| [`frit-native-7z`](../packages/frit-native-7z/) | `frit.native.7z` | Optional Cython bindings to the official 7-Zip archive engine for reading and writing 7-Zip archives and reading ARJ, CAB, and XAR archives. |
+| [`frit-native-chd`](../packages/frit-native-chd/) | `frit.native.chd` | Optional Rust V3–V5 CHD reader and V5 CHD writer. |
+| [`frit-native-dat`](../packages/frit-native-dat/) | `frit.native.dat` | Optional Rust XML parser for Logiqx and MAME `listxml` DAT files. |
+| [`frit-native-dolphin`](../packages/frit-native-dolphin/) | `frit.native.dolphin` | Optional Rust helpers for RVZ packing, WIA PURGE decoding, Wii hash group and sector processing, and Wii NFS decryption. |
+| [`frit-native-ecm`](../packages/frit-native-ecm/) | `frit.native.ecm` | Optional Rust Error Code Modeler (ECM) sector decoder and checksum calculator. |
+| [`frit-native-lhasa`](../packages/frit-native-lhasa/) | `frit.native.lhasa` | Optional Cython bindings to `lhasa` for reading LHA/LZH, LArc, and PMarc archives. |
+| [`frit-native-struct`](../packages/frit-native-struct/) | `frit.native.struct` | Optional Rust codecs for byte permutations, BEATS integer decoding, and compound binary fields. |
+| [`frit-native-zip`](../packages/frit-native-zip/) | `frit.native.zip` | Optional Cython `zlib` 1.1.3 and `zstd` 1.5.5 compressors for reproducible TorrentZip and RVZSTD archives. |
+
+Applications that only need FRIT's library functionality should depend on `frit-core` (with any desired optional extras)
+and import from `frit.core`. Applications that also want to read FRIT's user configuration files and apply configured
+plugin settings can additionally depend on `frit-config` and import from `frit.config`.
+
+`frit.core` and `frit.native` never import from `frit.config` or `frit.frontend`, and `frit.config` never imports from
+`frit.frontend` or `frit.native`. Every `frit.native` package is optional and tailored to `frit.core`; callers normally
+enable them through `frit-core` extras rather than importing `frit.native` directly (note that `frit.native.7z` starts
+with a digit and can only be imported directly via `importlib.import_module('frit.native.7z')`).
+
+## Package structure
+
+### `frit.core`
+
+`frit.core` is organized into the following subpackages and modules:
+
+- `frit.core.registry`: global autodetection registries (`FORMAT_REGISTRY`, `CONTAINER_REGISTRY`, and `PATCH_REGISTRY`).
+- `frit.core.plugin`: plugin base classes (`FritPlugin`, `FormatPlugin`), `PluginManager`, `PLUGIN_MANAGER`, entry-point
+  discovery (`discover_plugin_modules()`), and module-level plugin loading helpers.
+- `frit.core.features`: `native_features()`, reporting which `frit.native` extensions are importable and any active
+  CPU-specific hardware acceleration backends.
+- `frit.core.threads`: process-wide cooperative thread limit (`set_max_threads()`, `get_max_threads()`,
+  `reserve_threads()`, and `map_parallel()`).
+- `frit.core.verify`: integrity and structure verification (`verify_rom()` and `verify_container()`).
+- `frit.core.struct`: declarative binary structure definitions (`Data`, `CompoundData`) and byte-order transforms.
+- `frit.core.file`: cached, thread-safe file opening with container and softpatch handling (`open_file()`,
+  `FileObjectInfo`, `SharedFileView`, and `hold_open_files()`).
+  - `frit.core.file.node`: `pathlib.Path`-like filesystem abstraction (`Node`, `File`, `Directory`, `Container`,
+    `Archive`, `CompressedFile`, `WritableContainer`, and `get_node()`) providing transparent access to archives and
+    compressed files.
+  - `frit.core.file.container`: built-in container format implementations and plugin module (`REGISTRY` aliases
+    `CONTAINER_REGISTRY`).
+  - `frit.core.file.patch`: patch base classes (`PatchFormat`, `Patch`, `CreatablePatch`, `PatchLimits`), `load_patch()`,
+    autopatch discovery and application (`autopatch_candidates()`, `apply_autopatches()`), and built-in patch plugins
+    (`REGISTRY` aliases `PATCH_REGISTRY`).
+  - `frit.core.file.naming`: filename convention parsers (`NameInfo`, `REGISTRY`) for No-Intro, Redump, and TOSEC names.
+  - `frit.core.file.expansion`: process-wide decompressed size limit (`set_max_expanded_size()`,
+    `get_max_expanded_size()`, and `ExpansionLimitError`).
+  - `frit.core.file.tempfile`: compressed temporary storage (`CompressedTempFile`, `SpooledCompressedTempFile`) and
+    their default memory rollover and compression settings.
+- `frit.core.rom`: ROM model classes and media helpers.
+  - `frit.core.rom.base`: `ROM`, `CompoundROMFormat`, `ROMPart`, `ROMFile`, `ROMFSImage`, `ROMFSDir`, `ROMFSFile`,
+    `ROMMedia`, and `ROMView`.
+  - `frit.core.rom.flat`, `frit.core.rom.optical`, `frit.core.rom.magnetic`, `frit.core.rom.executable`, and
+    `frit.core.rom.riff`: base classes and readers for cartridge/flat images, optical disc images (including CHD, RVZ,
+    WIA, ISO, BIN/CUE, GDI, CDI, MDS/MDF, NRG, TOC, CloneCD, and ECM), magnetic disk images, executables, and RIFF
+    containers.
+  - `frit.core.rom.header`: header parsing primitives and validation exceptions.
+  - `frit.core.rom.fs`: embedded filesystem implementations (ISO 9660, UDF, FAT, Nitro, CTR, XDVDFS, OperaFS, CD-RTOS)
+    and virtual-root path resolution (`frit.core.rom.fs.access`).
+  - `frit.core.rom.hash`: `Hashes`, `FullHash`, `DeferredHash`, `select_hashes()`, and `available_hashes()`.
+  - `frit.core.rom.convert`: `ROMConverter` and conversion helpers.
+- `frit.core.formats`: built-in ROM format implementations organized by manufacturer or category, and the built-in ROM
+  format plugin module (`REGISTRY` aliases `FORMAT_REGISTRY`).
+- `frit.core.dat`: ROM database parsing, caching, and matching (`REMOTE_AVAILABLE`).
+  - `frit.core.dat.base` and `frit.core.dat.types`: `ROMDatabase`, `FileDatabase`, `DatabaseEntry`, `EntryItem`, and
+    metadata types.
+  - `frit.core.dat.registry`: `DATABASE_REGISTRY` for DAT format detection and lookup.
+  - `frit.core.dat.match`: `MatchSubject`, `ROMMatcher`, `DatabaseMatch`, and `MatchKind`.
+  - `frit.core.dat.collection` and `frit.core.dat.diskcache`: `DatabaseCollection` (scanning directories or archives of
+    DATs and matching against them together) and `DiskCache` (persistent `frit-dat-cache-v0` cache).
+  - `frit.core.dat.plugin`: `DatabasePlugin` and `database_plugins()` for managed databases.
+  - `frit.core.dat.formats` and `frit.core.dat.databases`: built-in DAT format plugins and managed database plugins.
+  - `frit.core.dat.retroachievements` and `frit.core.dat.libretro`: RetroAchievements lookup/SQLite cache support and
+    libretro database helpers.
+- `frit.core.types`: foundational base classes and types, including `FRITException` (`frit.core.types.exceptions`),
+  `FormatBase`, `FormatMatch`, `AutodetectionRegistry`, and `PRIORITY_*` constants (`frit.core.types.format`), and
+  `ObjectInfo` (`frit.core.types.info`).
+- `frit.core.filelock` and `frit.core.util`: cross-process advisory `FileLock`, stream locking (`stream_lock()`), atomic
+  output helpers, and `raise_open_file_limit()`.
+
+### `frit.config`
+
+`frit.config` re-exports its public interface at the package root from three submodules, with feature reporting in a
+fourth:
+
+- `frit.config.model`: immutable Pydantic configuration models (`Config` and section models).
+- `frit.config.loader`: `config_dir()`, `find_config_file()`, `load_config()`, `load_config_file()`, and `ConfigError`.
+- `frit.config.plugins`: `load_plugin_modules()` and `reload_plugin_modules()`, applying a `Config`'s `plugins`,
+  `state_dir`, and DAT cache settings to a `PluginManager`.
+- `frit.config.features`: `feature_report()`, summarizing native extensions, DAT configuration, available hashes, and
+  plugin configuration requirements.
+
+## Dependencies
+
+### Required dependencies
+
+`frit-core` depends on Python's standard library (including Python 3.15's `compression.zstd` and builtin `frozendict`)
+and the following third-party packages:
+
+- `cryptography`: cryptographic primitives used by encrypted ROM and container formats.
+- `defusedxml`: safe XML parsing for XML-based DAT and metadata formats when the native DAT parser is absent or falls
+  back to Python.
+- `lz4`: LZ4 decompression used by compressed disc and container formats.
+- `msgpack`: compact serialization used by internal caches.
+- `py7zr`: pure-Python fallback for reading 7-Zip archives when `frit-native-7z` is not installed.
+- `pycountry`: ISO country and language lookups for header and naming metadata.
+- `pyyaml`: YAML serialization for `ObjectInfo.yaml` and YAML-based metadata.
+- `rarfile`: fallback RAR archive reader when `rars` is not installed (extracting RAR payloads through `rarfile` also
+  requires an external backend tool such as `unrar`, `unar`, or `bsdtar` on `PATH`).
+
+`frit-config` additionally requires `platformdirs`, `pydantic`, and `pyyaml`.
+
+The frontends add interface-specific dependencies:
+
+- `frit-frontend-cli` requires `osc7501`, `pyyaml`, `rich`, `rich-click`, and `tomli-w`. Its optional `mount` extra
+  installs `mfusepy` on non-Windows platforms for FUSE mounting (Windows uses Dokany 2.x through `ctypes`), and its
+  `remote` extra installs `frit-core[remote]`.
+- `frit-frontend-mcp` requires `mcp`, `pyyaml`, `rich-click`, `starlette`, `tomli-w`, `uvicorn`, and `watchfiles`, and
+  provides a `remote` extra that installs `frit-core[remote]`.
+
+### Optional extras of `frit-core`
+
+Every native extension and optional library used by `frit-core` is exposed as an extra on `frit-core`. `frit.core`
+remains functional without them, falling back to Python implementations where available or omitting features that
+require an extra:
+
+| Extra | Installs | Effect and behavior when absent |
+| --- | --- | --- |
+| `7z` | `frit-native-7z` | Reads and writes 7-Zip archives and reads ARJ, CAB, and XAR archives with the official 7-Zip engine. Without it, 7-Zip archives are read-only via `py7zr`, and ARJ, CAB, and XAR archives are unavailable. |
+| `blake3` | `blake3` | Enables `blake3` digest calculation in `frit.core.rom.hash`. |
+| `chd` | `frit-native-chd` | Accelerates V3–V5 CHD reading, V5 CHD writing, and CD sector processing in Rust. Python implementations are used when absent. |
+| `dat` | `frit-native-dat` | Accelerates Logiqx and MAME `listxml` XML DAT parsing in Rust. Falls back to the Python XML parser when absent or when XML features outside the native subset are used. |
+| `dolphin` | `frit-native-dolphin` | Accelerates RVZ reading and writing, WIA PURGE decoding, Wii partition hash group and sector processing, and Wii NFS decryption in Rust. Python implementations are used when absent. |
+| `ecm` | `frit-native-ecm` | Accelerates ECM disc image sector reconstruction and checksums in Rust. Python implementations are used when absent. |
+| `lha` | `frit-native-lhasa` | Enables reading LHA/LZH, LArc, and PMarc archives. Unavailable when absent. |
+| `rars` | `rars` | Reads RAR archives in process via `rars`. Falls back to `rarfile` when absent. |
+| `remote` | `niquests` | Enables HTTP/HTTPS access for fetching managed databases and querying the RetroAchievements web API (`frit.core.dat.REMOTE_AVAILABLE`). |
+| `struct` | `frit-native-struct` | Accelerates byte permutations, BEATS integer decoding, and compound binary field packing/unpacking in Rust. Python codecs are used when absent. |
+| `xxhash` | `xxhash` | Enables `xxh3_64` and `xxh3_128` digest calculation in `frit.core.rom.hash`. |
+| `zip` | `frit-native-zip` | Provides pinned `zlib` 1.1.3 and `zstd` 1.5.5 compressors required to write deterministic TorrentZip and RVZSTD archives and compute canonical TorrentZip CRCs for non-TorrentZip inputs. |
+
+Note on free-threaded CPython (`3.15t` and newer): the Rust extensions (`chd`, `dat`, `dolphin`, `ecm`, `struct`) ship
+dual-tagged Limited API wheels (`abi3.abi3t`) that load on both regular and free-threaded interpreters without
+re-enabling the GIL, though PyO3 currently restricts `chd`, `dat`, `ecm`, and `struct` to the main interpreter. The
+Cython extensions (`7z`, `lhasa`, `zip`) publish `abi3` wheels for regular builds and build version-specific
+free-threaded extensions from source (requiring a C/C++ compiler, CMake 3.26+, and initialized Git submodules when
+building from a repository checkout).
+
+At runtime, callers can inspect optional feature availability with `frit.core.features.native_features()`,
+`frit.core.rom.hash.available_hashes()`, and `frit.core.dat.REMOTE_AVAILABLE`.
+
+## Basic usage
+
+### Plugins and registries
+
+Built-in ROM, container, patch, filename, and DAT formats, along with managed databases, are provided by the plugin
+modules listed in `frit.core.plugin.BUILTIN_MODULES` and registered as default modules on
+`frit.core.plugin.PLUGIN_MANAGER`. Plugins are loaded lazily the first time a registry of the corresponding
+`PluginKind` is read, so basic usage requires no explicit initialization.
+
+Third-party plugin modules advertised via `frit.plugins` entry points are not loaded automatically by `frit.core` on its
+own. Library callers can discover and load them, or supply plugin options (such as encryption keys or API keys), in two
+ways:
+
+- Without `frit-config`, call `discover_plugin_modules()` and `load_plugin_module()` in `frit.core.plugin` (or create
+  an isolated `PluginManager` and activate it for the current context with `with manager.activate():`).
+- With `frit-config`, load a `Config` with `frit.config.load_config()` and pass it to
+  `frit.config.load_plugin_modules()` before reading registries.
+
+### Paths, containers, and softpatching
+
+Library APIs take `pathlib.Path` objects rather than the CLI's `archive.zip#member` syntax. A member inside an archive
+is addressed by joining its path inside the archive onto the archive's `Path` (for example,
+`Path('archive.zip') / 'game.nes'`).
+
+- `frit.core.file.node.get_node(path)` resolves a `Path` to a `Node` (`File`, `Directory`, `Archive`, `CompressedFile`,
+  `ArchiveMemberFile`, or `ArchiveMemberDirectory`) using `CONTAINER_REGISTRY`.
+- `frit.core.file.open_file(path, patches=..., autopatch=...)` opens a regular file, compressed file, or archive member,
+  optionally applying explicit patches or libretro-style automatic softpatches, and returns a `FileObjectInfo` context
+  manager with independent `SharedFileView` streams (`file` and `unpatched_file`).
+- Wrap batch scans that open many archive members or files repeatedly in `with frit.core.file.hold_open_files():` to
+  keep opened streams reusable across calls for the duration of the block.
+
+### Identifying and inspecting ROMs
+
+ROM format classes and compound formats are registered in `frit.core.registry.FORMAT_REGISTRY` (also exposed as
+`frit.core.formats.REGISTRY`):
+
+```python
+from pathlib import Path
+from frit.core.registry import FORMAT_REGISTRY
+
+path = Path('game.nes')
+matches = FORMAT_REGISTRY.detect_format(path)
+if len(matches) == 1:
+    rom_cls, match_level = matches[0]
+    rom = rom_cls(path)
+    metadata = rom.serializable_info_without_hashes()
+    ra_hash = rom.hashes['retroachievements_hash']
+```
+
+- `FORMAT_REGISTRY.detect_format(path)` returns `(rom_cls, FormatMatch)` pairs for the best matching formats at the
+  highest priority (lowest numeric priority value). Pass `return_all=True` to inspect all checked formats,
+  `formats=(...)` or `skip_formats=(...)` to restrict candidates, `ignore_extensions=True` to ignore filenames, or
+  `autopatch=True` / `patches=(...)` when softpatching.
+- Specific formats or compound formats can also be looked up by ID or alias with `FORMAT_REGISTRY['nes']` and
+  instantiated directly with a `Path`. Passing an archive path as a whole to a single-file or multi-file `ROM` class
+  resolves the matching member inside the archive automatically.
+- `ROM` inherits from `ObjectInfo` (`rom.info`, `rom.serializable_info`, `rom.json`, `rom.to_json()`, `rom.yaml`) and
+  implements `Mapping[str, ROMPart]` for reading raw, patched, headerless, track, or chip streams (`rom['patched']`,
+  `rom['data']`, and format-specific parts). Use `rom.serializable_info_without_hashes()` or
+  `rom.serializable_info_with_hashes(names)` when full digest calculation is not needed.
+- Recognized top-level embedded filesystems are exposed as `ROMFSImage` parts named `fs0`, `fs1`, and so on. Use their
+  `children` mappings directly or resolve POSIX paths across the virtual root with `frit.core.rom.fs.access`
+  (`resolve_path()`, `list_entries()`, `stat_entry()`).
+- Call `frit.core.verify.verify_rom(rom)` or `verify_container(container)` to validate container payloads and internal
+  ROM checksums/headers, and `target_cls.convert(rom, output_path)` to convert a loaded `ROM` to another format whose
+  `META.converter` supports it.
+
+### Containers, patches, and filename parsing
+
+- **Containers**: detect formats with `CONTAINER_REGISTRY.detect_format(path)` or inspect via `get_node(path)`. Extract
+  containers with `container.extract_all(dest)` and create or convert writable formats via `WritableContainer.create()`
+  or `container.convert()`.
+- **Patches**: detect patch files with `PATCH_REGISTRY.detect_format(path)`, load a readable patch with
+  `frit.core.file.patch.load_patch(path, patch_cls)` (closing it when done), apply it with `patch.apply(source, target)`,
+  and generate or convert patches on `CreatablePatch` subclasses with `generate()` and `convert()`.
+- **Filenames**: parse filename stems against all active naming conventions with
+  `frit.core.file.naming.REGISTRY.parse_names(stem)`, or a single convention with `parse_name(parser_id, stem)`.
+
+### DATs and managed databases
+
+DAT file formats are registered in `frit.core.dat.registry.DATABASE_REGISTRY`:
+
+```python
+from pathlib import Path
+from frit.core.dat.collection import DatabaseCollection
+from frit.core.dat.diskcache import DiskCache
+from frit.core.dat.match import MatchKind
+from frit.core.registry import FORMAT_REGISTRY
+
+rom = FORMAT_REGISTRY['nes'](Path('game.nes'))
+with DiskCache(Path('/tmp/frit-dat-cache')) as cache:
+    collection = DatabaseCollection.scan(Path('/path/to/dats'), disk_cache=cache)
+    matches = collection.match_rom(rom, min_kind=MatchKind.IDENTIFIER)
+```
+
+- `DatabaseCollection.scan()` discovers and loads DAT files from a file, directory, or archive, optionally caching
+  parsed databases in a `DiskCache`. When matching a single `ROM` against several databases or collections separately,
+  wrap it in `frit.core.dat.match.MatchSubject(rom)` so its digests and identifiers are computed at most once.
+- Managed databases configured on a `PluginManager` are returned by `frit.core.dat.plugin.database_plugins()`, keyed by
+  database ID; each `DatabasePlugin` exposes `fetch()`, `populate()`, `status()`, `export()`, and a `collection`
+  property returning a `DatabaseCollection` (or `ROMMatcher` for remote lookups).
+
+### Concurrency, resource limits, and exceptions
+
+- Public registries, caches, and `open_file()` views are safe for concurrent use across threads, including on
+  free-threaded builds. Individual stream-like instances with a read position (`SharedFileView`, `ROMPart`, `ROMFile`)
+  are not meant to be shared across threads simultaneously; open separate views or synchronize access with
+  `frit.core.util.stream_lock()`.
+- Parallel operations in `frit.core` honor the cooperative thread limit in `frit.core.threads` (`set_max_threads()`).
+  Process-wide resource limits for untrusted inputs can be configured with
+  `frit.core.file.expansion.set_max_expanded_size()` and `frit.core.file.tempfile` (`set_max_memory_size()`,
+  `set_compression_level()`), and per-call patch budgets with `frit.core.file.patch.PatchLimits`. Long-running processes
+  that open many cached DAT files at once on POSIX systems can call `frit.core.util.raise_open_file_limit()` at startup.
+- Domain-specific exceptions raised by `frit.core` inherit from `frit.core.types.exceptions.FRITException`
+  (`ConfigError` in `frit.config` derives directly from `Exception`).
