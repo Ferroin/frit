@@ -656,7 +656,8 @@ export is written inside it, named after the database, such as `libretro` or `li
 changing anything if the output already exists, and prints where the export was written and how many files it holds.
 With several databases, `DEST` is a directory, which is created if it does not exist, and each database is
 exported inside it under its own name, such as `frit db export --archive zip libretro redump ~/exports`, which writes
-`libretro.zip` and `redump.zip`. Some databases cannot be exported, such as `retroachievements`, whose cache is
+`libretro.zip` and `redump.zip`. When several databases are exported at once, a status is shown instead of progress
+bars, even with `--progress`. Some databases cannot be exported, such as `retroachievements`, whose cache is
 built from the RetroAchievements web API; `db list` reports this as `exportable`. Exporting `mame` writes the output
 of `mame -listxml`, with its configured pattern, as `mame.xml`.
 
