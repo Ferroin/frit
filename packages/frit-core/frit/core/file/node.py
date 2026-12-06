@@ -1166,7 +1166,10 @@ class ArchiveMemberBase(Node, ABC):
     @staticmethod
     def _member_path(path: Path, archive: Archive) -> str:
         '''The path to a specific member within the archive.'''
-        return str(path.relative_to(archive.path))
+        relative = path.relative_to(archive.path)
+        native = str(relative)
+        portable = relative.as_posix()
+        return native if native == portable or native in archive.members else portable
 
     @classmethod
     def _get_archive(cls: type[ArchiveMemberBase], path: Path, skip_container_formats: Collection[str] = frozenset()) -> Archive | None:

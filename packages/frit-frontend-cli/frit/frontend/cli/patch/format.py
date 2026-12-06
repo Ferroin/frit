@@ -14,6 +14,7 @@ lazy from frit.core.file.patch import REGISTRY
 
 from .util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE
 from .._group import Group
+from .._paths import ArchivePath, patch_input
 lazy from ..util import ExitStatus, emit_output, log_message
 
 if TYPE_CHECKING:
@@ -77,7 +78,7 @@ def format_info(
     help='Ignore file extensions during format detection.',
 )
 @EXCLUDE_PATCH_FORMATS
-@click.argument('PATCHFILE', type=click.Path(
+@click.argument('PATCHFILE', type=ArchivePath(
     exists=True,
     file_okay=True,
     dir_okay=False,
@@ -103,7 +104,7 @@ def detect(
        fields for each format, in the selected output format.'''
     try:
         detected = REGISTRY.detect_format(
-            file=patchfile,
+            file=patch_input(patchfile, ctx),
             formats=fmt,
             skip_formats=exclude_patch_formats,
             return_all=include_all,

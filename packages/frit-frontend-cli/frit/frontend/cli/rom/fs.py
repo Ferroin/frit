@@ -18,6 +18,7 @@ lazy from frit.core.rom.fs.access import follow_link, list_entries, resolve_entr
 lazy from frit.core.types.exceptions import FRITException
 
 from .._group import Group
+from .._paths import ArchivePath
 from ..util import progress_option
 lazy from .mount import mount_rom
 lazy from .util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE, get_rom
@@ -126,10 +127,10 @@ def _copy(plan: _Plan) -> None:
 
 def _rom_options[F: Callable[..., None]](callback: F) -> F:
     '''Add the ROMFILE argument and the standard ROM-loading options to a command callback.'''
-    callback = click.argument('romfile', type=click.Path(exists=True, dir_okay=False, readable=True, path_type=Path))(callback)
+    callback = click.argument('romfile', type=ArchivePath(exists=True, dir_okay=False, readable=True, path_type=Path))(callback)
     callback = EXCLUDE_CONTAINER_FORMATS(EXCLUDE_PATCH_FORMATS(EXCLUDE_ROM_FORMATS(autopatch_option()(callback))))
     callback = click.option('--format', 'fmt', type=ROM_ID_TYPE, help='Assume this ROM format.')(callback)
-    callback = click.option('--patch', '-p', multiple=True, type=click.Path(exists=True, dir_okay=False, path_type=Path),
+    callback = click.option('--patch', '-p', multiple=True, type=ArchivePath(exists=True, dir_okay=False, path_type=Path),
                             help='Softpatch the ROM with this patch; may be repeated.')(callback)
     return click.option('--patch-format', 'pfmt', type=PATCH_ID_TYPE, help='Assume this patch format.')(callback)
 

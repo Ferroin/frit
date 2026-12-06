@@ -15,6 +15,7 @@ lazy from frit.core.rom.header.exceptions import BadHeader
 lazy from frit.core.verify import Step, Verification, failed_rom_verification, verify_rom
 
 from .util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE, get_rom
+from .._paths import ArchivePath
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..patch.util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE
 from ..util import ExitStatus, autopatch_option, emit_output, get_config, log_message, processing_status, progress_option
@@ -62,7 +63,7 @@ def _parse_hashes(ctx: click.Context, param: click.Parameter, value: str | None)
 @click.option(
     '--patch', '-p', 'patch', default=(),
     multiple=True,
-    type=click.Path(
+    type=ArchivePath(
         exists=True,
         file_okay=True,
         dir_okay=False,
@@ -81,7 +82,7 @@ def _parse_hashes(ctx: click.Context, param: click.Parameter, value: str | None)
 @EXCLUDE_ROM_FORMATS
 @EXCLUDE_PATCH_FORMATS
 @EXCLUDE_CONTAINER_FORMATS
-@click.argument('ROMFILE', type=click.Path(
+@click.argument('ROMFILE', type=ArchivePath(
     exists=True,
     file_okay=True,
     dir_okay=True,
@@ -145,7 +146,7 @@ def info(
 @click.option(
     '--patch', '-p', 'patch', default=(),
     multiple=True,
-    type=click.Path(
+    type=ArchivePath(
         exists=True,
         file_okay=True,
         dir_okay=False,
@@ -164,7 +165,7 @@ def info(
 @EXCLUDE_ROM_FORMATS
 @EXCLUDE_PATCH_FORMATS
 @EXCLUDE_CONTAINER_FORMATS
-@click.argument('ROMFILE', type=click.Path(
+@click.argument('ROMFILE', type=ArchivePath(
     exists=True,
     file_okay=True,
     dir_okay=True,
@@ -226,7 +227,7 @@ def rahash(
 @click.option(
     '--patch', '-p', 'patch', default=(),
     multiple=True,
-    type=click.Path(
+    type=ArchivePath(
         exists=True,
         file_okay=True,
         dir_okay=False,
@@ -245,7 +246,7 @@ def rahash(
 @EXCLUDE_ROM_FORMATS
 @EXCLUDE_PATCH_FORMATS
 @EXCLUDE_CONTAINER_FORMATS
-@click.argument('ROMFILE', type=click.Path(
+@click.argument('ROMFILE', type=ArchivePath(
     exists=True,
     file_okay=True,
     dir_okay=True,
@@ -300,7 +301,7 @@ def lrid(
 @click.option(
     '--patch', '-p', 'patch', default=(),
     multiple=True,
-    type=click.Path(
+    type=ArchivePath(
         exists=True,
         file_okay=True,
         dir_okay=False,
@@ -319,7 +320,7 @@ def lrid(
 @EXCLUDE_ROM_FORMATS
 @EXCLUDE_PATCH_FORMATS
 @EXCLUDE_CONTAINER_FORMATS
-@click.argument('ROMFILE', type=click.Path(
+@click.argument('ROMFILE', type=ArchivePath(
     exists=True,
     file_okay=True,
     dir_okay=True,

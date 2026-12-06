@@ -19,6 +19,7 @@ lazy from frit.core.file.patch.exceptions import InvalidTarget
 lazy from frit.core.util import file_size, write_all
 
 from .util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE, CountingOutput, get_creatable_patch, get_patch, parse_generate_flags, write_progress
+from .._paths import ArchivePath, open_raw_input
 from ..util import progress_option
 lazy from ..util import ExitStatus, log_message, make_progress, new_output, processing_status, show_progress
 
@@ -84,7 +85,7 @@ def _generate_progress(total: int) -> Iterator[None]:
          'Run `frit patch format info FORMAT` to list the flags a format supports.',
 )
 @click.argument('fmt', metavar='FORMAT', type=PATCH_ID_TYPE)
-@click.argument('INPUTFILE', type=click.Path(
+@click.argument('INPUTFILE', type=ArchivePath(
     exists=True,
     file_okay=True,
     dir_okay=False,
@@ -92,7 +93,7 @@ def _generate_progress(total: int) -> Iterator[None]:
     allow_dash=False,
     path_type=Path,
 ))
-@click.argument('OUTPUTFILE', type=click.Path(
+@click.argument('OUTPUTFILE', type=ArchivePath(
     exists=True,
     file_okay=True,
     dir_okay=False,
@@ -136,7 +137,7 @@ def create(
     options = parse_generate_flags(cls, fmt, flags)
 
     with _patch_errors(ctx):
-        with inputfile.open('rb') as f1, outputfile.open('rb') as f2:
+        with open_raw_input(inputfile) as f1, open_raw_input(outputfile) as f2:
             with _generate_progress(file_size(f2)):
                 data = cls.generate(f1, f2, options)
 
@@ -158,7 +159,7 @@ def create(
 )
 @EXCLUDE_PATCH_FORMATS
 @click.argument('fmt', metavar='FORMAT', type=PATCH_ID_TYPE)
-@click.argument('INPUTFILE', type=click.Path(
+@click.argument('INPUTFILE', type=ArchivePath(
     exists=True,
     file_okay=True,
     dir_okay=False,
@@ -166,7 +167,7 @@ def create(
     allow_dash=False,
     path_type=Path,
 ))
-@click.argument('PATCHFILE', type=click.Path(
+@click.argument('PATCHFILE', type=ArchivePath(
     exists=True,
     file_okay=True,
     dir_okay=False,
@@ -215,7 +216,7 @@ def convert(
     patch = get_patch(ctx, patchfile, sfmt, exclude_patch_formats)
 
     with _patch_errors(ctx):
-        with inputfile.open('rb') as f, ExitStack() as stack:
+        with open_raw_input(inputfile) as f, ExitStack() as stack:
             attached = patch.with_source(f)
             if attached is not patch:
                 stack.enter_context(attached)

@@ -6,6 +6,11 @@ Install `frit-frontend-cli` in a Python 3.15 or newer environment. Run `frit --h
 same as `frit rom info --help`. Running `frit` without any arguments runs `frit help`.
 Command-line help and usage errors are formatted with rich-click.
 
+Use a slash to address a file or directory inside an archive, such as
+`frit rom info collection.zip/nes/game.nes`. The libretro spelling
+`frit rom info 'collection.zip#nes/game.nes'` selects the same member. Reports use slash-separated paths,
+and report scans can start at an archive or a directory inside it.
+
 ## Inspect a ROM
 
 ```sh
@@ -20,9 +25,9 @@ supported formats and their limitations, see the [format catalog](../../formats/
 `frit rom format info FORMAT_ID` describes one format, including available conversion information. When loading a ROM,
 ambiguous detection may prompt you to choose a format; supply `--format FORMAT_ID` to avoid that prompt.
 
-To inspect or convert an individual child CHD, place its parent chain in the same directory as the child. If the
-files are archived, extract the chain together first. `frit rom report` can scan archive members and find parents
-alongside the child inside the archive. See [CHD format support](../../formats/README.md#optical-media-formats).
+To inspect or convert an individual child CHD, place its parent chain in the same directory as the child.
+If the files share a directory inside an archive, specify the path to the child within that archive.
+See [CHD format support](../../formats/README.md#optical-media-formats).
 
 ROM information, conversion, and filesystem commands support softpatching. Automatic patch discovery is enabled by
 default. Use `--no-autopatch` to inspect the original image, and repeat `--patch FILE` to apply patches explicitly.
@@ -301,10 +306,10 @@ Arguments in capitals are values you supply; options are omitted here for readab
 | `patch auto list INPUTFILE` | List discovered patches in application order. |
 | `patch auto apply INPUTFILE OUTPUTFILE` | Apply discovered patches to a new output; fail if none can be applied. |
 | `container create FORMAT INPUT OUTPUT` | Create a container from a file or directory. |
-| `container ls CONTAINERFILE PATH` | List directory entries or a single file. |
-| `container stat CONTAINERFILE PATH` | Report an entry's type and uncompressed size. |
-| `container cat CONTAINERFILE PATH` | Write raw file bytes to stdout. |
-| `container cp CONTAINERFILE PATH DESTINATION` | Copy files or trees without overwriting existing files. |
+| `container ls CONTAINER[/MEMBER]` | List directory entries or a single file. |
+| `container stat CONTAINER[/MEMBER]` | Report an entry's type and uncompressed size. |
+| `container cat CONTAINER[/MEMBER]` | Write raw file bytes to stdout. |
+| `container cp CONTAINER[/MEMBER] DESTINATION` | Copy files or trees without overwriting existing files. |
 | `container mount CONTAINERFILE MOUNTPOINT` | Mount a container read-only until unmounted. |
 | `container convert INPUTFILE OUTPUTFORMAT OUTPUTFILE` | Convert a container to another format. |
 | `container format list` | List container format IDs; `--aliases` includes aliases. |
@@ -456,14 +461,16 @@ Conversion to a compressed-file format requires exactly one file in the source a
 
 `frit container create 7z assets assets.7z` creates a 7-Zip archive when `frit-core[7z]` is installed.
 
-Container paths use POSIX separators. Use `/` or `.` for the container root. Archives expose their files and
+Use `CONTAINER/MEMBER` or `CONTAINER#MEMBER` to select an entry. Give the container alone to select its root.
+The two-argument spelling `CONTAINER MEMBER` also works, with `/` or `.` for the container root.
+Member paths use POSIX separators. Archives expose their files and
 directories, and a compressed file exposes one file named after the input with the compression extension removed.
 
-- `frit container ls assets.zip /sprites` lists the immediate entries in `sprites`.
-- `frit container stat assets.zip /sprites/player.png` reports the file's uncompressed size in bytes.
-- `frit container cat game.bin.gz /game.bin` writes the decompressed bytes to stdout.
-- `frit container cp assets.zip / images` copies the root's contents into `images`.
-- `frit container cp assets.zip /sprites images` copies the directory. If `images` already exists as a directory,
+- `frit container ls assets.zip/sprites` lists the immediate entries in `sprites`.
+- `frit container stat assets.zip/sprites/player.png` reports the file's uncompressed size in bytes.
+- `frit container cat game.bin.gz/game.bin` writes the decompressed bytes to stdout.
+- `frit container cp assets.zip images` copies the root's contents into `images`.
+- `frit container cp assets.zip/sprites images` copies the directory. If `images` already exists as a directory,
   the copy goes into `images/sprites`. A single file can be copied to a filename or an existing directory.
 - For human output on a terminal, `container cp` shows a progress bar on stderr with the uncompressed bytes copied
   out of the total uncompressed size of the files being copied. When the uncompressed sizes can only be found by

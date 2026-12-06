@@ -14,6 +14,7 @@ from frit.core.types.format import FormatMatch
 lazy from frit.core.rom.flat import FlatROM
 
 from .util import EXCLUDE_ROM_FORMATS
+from .._paths import ArchivePath
 from .._report import REPORT_FORMAT_OPTION, ScanOptions, load_rom, report_output, run_scan, scan_path, write_report
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..patch.util import EXCLUDE_PATCH_FORMATS
@@ -57,7 +58,7 @@ def _describe(
     hashes = rom.hashes
 
     return ((
-        str(path.relative_to(options.root)),
+        path.relative_to(options.root).as_posix(),
         level.name,
         ':'.join(f.META.id for f in formats),
         isinstance(rom, FlatROM) and bool(rom.patches),
@@ -84,7 +85,7 @@ def _describe(
 @EXCLUDE_ROM_FORMATS
 @EXCLUDE_PATCH_FORMATS
 @EXCLUDE_CONTAINER_FORMATS
-@click.argument('DIRECTORY', type=click.Path(
+@click.argument('DIRECTORY', type=ArchivePath(
     exists=True,
     file_okay=False,
     dir_okay=True,

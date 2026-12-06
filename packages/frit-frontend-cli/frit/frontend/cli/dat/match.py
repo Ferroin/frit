@@ -15,6 +15,7 @@ lazy from frit.core.dat.collection import DatabaseCollection
 lazy from frit.core.types.exceptions import FRITException
 
 from .util import DAT_ID_TYPE, DATABASE_OPTION, EXCLUDE_DAT_FORMATS, dat_disk_cache, database_collections, resolve_dat_path
+from .._paths import ArchivePath
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..patch.util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE
 from ..rom.util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE, get_rom
@@ -42,7 +43,7 @@ _MATCH_KIND_TYPE: Final = click.Choice(tuple(m.name for m in MatchKind), case_se
 @click.option(
     '--patch', '-p', 'patch', default=(),
     multiple=True,
-    type=click.Path(
+    type=ArchivePath(
         exists=True,
         file_okay=True,
         dir_okay=False,
@@ -86,7 +87,7 @@ _MATCH_KIND_TYPE: Final = click.Choice(tuple(m.name for m in MatchKind), case_se
     help='Suppress normal output and exit with non-zero status if no match is found.',
 )
 @DATABASE_OPTION
-@click.argument('ARGS', nargs=-1, required=True, metavar='[DATPATH] ROMFILE', type=click.Path(
+@click.argument('ARGS', nargs=-1, required=True, metavar='[DATPATH] ROMFILE', type=ArchivePath(
     exists=True,
     file_okay=True,
     dir_okay=True,

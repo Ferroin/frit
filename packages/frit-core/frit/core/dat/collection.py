@@ -20,7 +20,7 @@ lazy from itertools import batched
 lazy from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from frit.core.types.info import ObjectInfo
-lazy from frit.core.file.node import Archive, get_node
+lazy from frit.core.file.node import Archive, ArchiveMemberDirectory, get_node
 lazy from frit.core.registry import CONTAINER_REGISTRY
 lazy from frit.core.types.exceptions import FRITException
 lazy from frit.core.util import path_fingerprint, record_path_dependency, track_path_dependencies
@@ -168,7 +168,7 @@ class DatabaseCollection(ROMMatcher, ObjectInfo, Sequence['ROMDatabase']):
         errors: list[ScanError] = []
         entry_cache: LRUCache[FileDatabase, tuple[DatabaseEntry, ...]] | None = None if mem_entries is None else LRUCache(mem_entries)
         detector = _Detector(disk_cache, skip_container_formats, detect)
-        found = tuple(_iter_detected(path, recursive, detector))
+        found = tuple(_iter_detected(path, recursive, detector, skip_container_formats))
         loaded: dict[int, FileDatabase] = {}
         failed: dict[int, Exception] = {}
         cacheable = 0
@@ -324,16 +324,30 @@ def _detect(file: Path, skip_container_formats: Collection[str], detect: Mapping
     return () if fmt is None else (('', fmt),)
 
 
-def _files(path: Path, recursive: bool) -> Iterator[Path]:
+def _files(path: Path, recursive: bool, skip_container_formats: Collection[str]) -> Iterator[Path]:
     '''Yield the files to check for ROM databases under a path, in sorted order.'''
     if not path.is_dir():
+        if not path.exists():
+            try:
+                node = get_node(path, skip_container_formats=skip_container_formats)
+            except (FRITException, OSError, ValueError):
+                pass  # Detection will handle failures for the original path.
+            else:
+                if isinstance(node, ArchiveMemberDirectory):
+                    for member in sorted(node.children):
+                        if isinstance(member, ArchiveMemberDirectory):
+                            if recursive:
+                                yield from _files(member.path, recursive, skip_container_formats)
+                        else:
+                            yield member.path
+                    return
         yield path
         return
 
     for child in sorted(path.iterdir()):
         if child.is_dir():
             if recursive:
-                yield from _files(child, recursive)
+                yield from _files(child, recursive, skip_container_formats)
         else:
             yield child
 
@@ -562,9 +576,11 @@ def _restore(saved: object, fingerprint: tuple[Path, int, int, int, int, int], f
     return tuple((member, formats[name]) for member, name in found)
 
 
-def _iter_detected(path: Path, recursive: bool, detector: _Detector) -> Iterator[tuple[Path, type[FileDatabase]]]:
+def _iter_detected(
+    path: Path, recursive: bool, detector: _Detector, skip_container_formats: Collection[str],
+) -> Iterator[tuple[Path, type[FileDatabase]]]:
     '''Yield `(target, format)` pairs for every detected ROM database under `path`.'''
-    for file in _files(path, recursive):
+    for file in _files(path, recursive, skip_container_formats):
         try:
             found = detector.detect(file)
         except (FRITException, OSError, ValueError) as exc:
@@ -713,7 +729,7 @@ def _cache_files(
        the `with` block. The disk cache is then passed to the tasks as its
        directory and largest number of entries, so that they can run in
        worker processes.'''
-    files = tuple(_files(path, recursive))
+    files = tuple(_files(path, recursive, skip_container_formats))
     known = tuple(detector.known(file) for file in files)
     record = detector.recording
 

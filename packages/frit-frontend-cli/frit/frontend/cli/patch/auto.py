@@ -6,7 +6,7 @@
 import logging
 
 from pathlib import Path
-from typing import TYPE_CHECKING, Final, cast
+from typing import Final
 
 import rich_click as click
 
@@ -16,11 +16,9 @@ lazy from frit.core.util import copy_file_data
 
 from .util import EXCLUDE_PATCH_FORMATS
 from .._group import Group
+from .._paths import ArchivePath, open_raw_input
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
 lazy from ..util import ExitStatus, emit_output, get_config, log_message, new_output, processing_status
-
-if TYPE_CHECKING:
-    from frit.core.types.file import ROBinaryFile
 
 _LOGGER: Final = logging.getLogger(__name__)
 
@@ -28,7 +26,7 @@ _LOGGER: Final = logging.getLogger(__name__)
 @click.command('list')
 @EXCLUDE_PATCH_FORMATS
 @EXCLUDE_CONTAINER_FORMATS
-@click.argument('INPUTFILE', type=click.Path(
+@click.argument('INPUTFILE', type=ArchivePath(
     exists=True,
     file_okay=True,
     dir_okay=False,
@@ -57,7 +55,7 @@ def auto_list(
 @click.command('apply')
 @EXCLUDE_PATCH_FORMATS
 @EXCLUDE_CONTAINER_FORMATS
-@click.argument('INPUTFILE', type=click.Path(
+@click.argument('INPUTFILE', type=ArchivePath(
     exists=True,
     file_okay=True,
     dir_okay=False,
@@ -99,10 +97,10 @@ def auto_apply(
         log_message(_LOGGER, logging.ERROR, f'No patches found for {inputfile}')
         ctx.exit(ExitStatus.NO_PATCHES)
 
-    with processing_status('Applying automatic patches'), inputfile.open('rb') as infile:
+    with processing_status('Applying automatic patches'), open_raw_input(inputfile) as infile:
         applied, result = apply_autopatches(
             inputfile,
-            cast('ROBinaryFile', infile),
+            infile,
             SpooledCompressedTempFile,
             candidates=candidates,
             limits=get_config().limits.patch.to_patch_limits(),

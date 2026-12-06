@@ -19,6 +19,7 @@ lazy from frit.frontend._common.container import File, UnsupportedContainerError
 
 from .util import CONTAINER_ID_TYPE, EXCLUDE_CONTAINER_FORMATS, get_container
 from ..util import progress_option
+lazy from .._paths import split_container_path
 lazy from ..rom.mount import mount_tree
 lazy from ..rom.mount._tree import DEFAULT_DIRECTORY_MODE, DEFAULT_FILE_MODE, Attributes, Kind
 lazy from ..util import copy_progress, emit_output, new_output, processing_status
@@ -183,9 +184,21 @@ def _container_options[F: Callable[..., None]](callback: F) -> F:
 def _command(name: str, help_text: str) -> click.Command:
     @click.pass_context
     def run(
-        ctx: click.Context, containerfile: Path, path: str, destination: Path | None = None,
+        ctx: click.Context, source: str, path: str | None, destination: str | None = None,
         fmt: str | None = None, exclude_container_formats: tuple[str, ...] = (),
     ) -> None:
+        if name == 'cp' and destination is None:
+            if path is None:
+                raise click.UsageError('Missing argument DESTINATION.', ctx=ctx)
+            destination, path = path, None
+        if path is None:
+            containerfile, path = split_container_path(source)
+        else:
+            containerfile = Path(source)
+        source_param = next(param for param in ctx.command.params if param.name == 'source')
+        click.Path(exists=True, dir_okay=False, readable=True).convert(str(containerfile), source_param, ctx)
+        if destination is not None:
+            click.Path().convert(destination, None, ctx)
         container = get_container(ctx, containerfile, fmt, exclude_container_formats)
         result: dict[str, str | int | None] | list[dict[str, str]]
         try:
@@ -193,7 +206,7 @@ def _command(name: str, help_text: str) -> click.Command:
                 entry_name, entry = resolve_entry(container_tree(container), path)
                 if name == 'cp':
                     assert destination is not None
-                    plan = _plan(entry_name, entry, destination)
+                    plan = _plan(entry_name, entry, Path(destination))
                 elif name == 'stat':
                     result = _describe(entry_name, entry) | {'size': entry.size() if isinstance(entry, File) else None}
                 elif name == 'ls':
@@ -216,11 +229,16 @@ def _command(name: str, help_text: str) -> click.Command:
         except Exception as error:
             raise click.ClickException(str(error)) from error
 
-    callback = _container_options(click.argument('path')(run))
-    command = click.command(name=name, help=help_text)(progress_option()(callback) if name == 'cp' else callback)
+    callback = run
     if name == 'cp':
-        command.params.append(click.Argument(('destination',), type=click.Path(path_type=Path)))
-    return command
+        callback = click.argument('destination', required=False, metavar='[LEGACY_DESTINATION]')(callback)
+        callback = progress_option()(callback)
+    metavar = '[DESTINATION]' if name == 'cp' else '[MEMBER]'
+    callback = click.argument('path', required=False, metavar=metavar)(callback)
+    callback = click.argument('source', metavar='CONTAINER[/MEMBER]')(callback)
+    callback = EXCLUDE_CONTAINER_FORMATS(callback)
+    callback = click.option('--format', 'fmt', type=CONTAINER_ID_TYPE, help='Assume this container format.')(callback)
+    return click.command(name=name, help=help_text)(callback)
 
 
 @click.command(name='mount')
@@ -257,7 +275,7 @@ def _mount(
         raise click.ClickException(f'Failed to mount {containerfile} at {mountpoint}: {error}') from error
 
 
-LS: Final = _command('ls', 'List directory entries as name/type mappings, or list a file itself. Use / for the container root.')
+LS: Final = _command('ls', 'List directory entries as name/type mappings, or list a file itself. Give the container alone to list its root.')
 STAT: Final = _command('stat', 'Report the entry type and uncompressed size. Directory sizes are null.')
 CAT: Final = _command('cat', 'Write raw file bytes to stdout. Always ignores the selected output format. Directories are errors.')
 CP: Final = _command('cp', 'Copy recursively to DESTINATION without overwriting existing files. Existing directories are merged. '

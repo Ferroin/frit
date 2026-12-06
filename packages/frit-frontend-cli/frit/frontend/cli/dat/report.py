@@ -25,6 +25,7 @@ lazy from frit.core.dat.registry import DATABASE_REGISTRY
 lazy from frit.core.types.exceptions import FRITException
 
 from .util import DAT_ID_TYPE, DATABASE_OPTION, EXCLUDE_DAT_FORMATS, dat_disk_cache, database_collections
+from .._paths import ArchivePath
 from .._report import REPORT_FORMAT_OPTION, ScanOptions, ScanResult, load_rom, report_output, run_scan, scan_path, write_report
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..patch.util import EXCLUDE_PATCH_FORMATS
@@ -182,7 +183,7 @@ def _scan_batch(
             results.append(ScanResult(ignored=True, claims=claims))
         else:
             try:
-                relative = str(path.relative_to(options.root))
+                relative = path.relative_to(options.root).as_posix()
                 items = tuple(
                     ((positions[id(m.database)], m.index), _row(m.database.name, m.entry, m.kind.name, relative))
                     for m in result if m.kind == result[0].kind
@@ -204,8 +205,8 @@ def _missing(collection: DatabaseCollection, found: set[tuple[int, int]]) -> lis
     ]
 
 
-_DATPATH_TYPE: Final = click.Path(exists=True, file_okay=True, dir_okay=True, readable=True, allow_dash=False, path_type=Path)
-_DIRECTORY_TYPE: Final = click.Path(exists=True, file_okay=False, dir_okay=True, readable=True, allow_dash=False, path_type=Path)
+_DATPATH_TYPE: Final = ArchivePath(exists=True, file_okay=True, dir_okay=True, readable=True, allow_dash=False, path_type=Path)
+_DIRECTORY_TYPE: Final = ArchivePath(exists=True, file_okay=False, dir_okay=True, readable=True, allow_dash=False, path_type=Path)
 _REPORTFILE_TYPE: Final = click.Path(dir_okay=False, allow_dash=False, path_type=Path)
 
 
@@ -221,7 +222,7 @@ def _paths(ctx: click.Context, args: tuple[str, ...], databases: bool) -> tuple[
 
     values = dict(zip(names, args, strict=False))
     types = {'DATPATH': _DATPATH_TYPE, 'DIRECTORY': _DIRECTORY_TYPE, 'REPORTFILE': _REPORTFILE_TYPE}
-    paths = {name: types[name].convert(value, None, ctx) for name, value in values.items()}
+    paths = {name: cast(Path, types[name].convert(value, None, ctx)) for name, value in values.items()}
     return paths.get('DATPATH'), paths['DIRECTORY'], paths.get('REPORTFILE')
 
 

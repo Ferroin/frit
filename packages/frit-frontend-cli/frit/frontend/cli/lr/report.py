@@ -17,6 +17,7 @@ lazy from frit.core.dat.match import MatchSubject
 lazy from frit.core.dat.plugin import database_plugin
 lazy from frit.core.types.exceptions import FRITException
 
+from .._paths import ArchivePath
 from .._report import REPORT_FORMAT_OPTION, ScanOptions, load_rom, report_output, run_scan, scan_path, write_report
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..dat.util import dat_disk_cache
@@ -73,7 +74,7 @@ def _describe(
         collection = _worker_collection(settings)
 
     subject = MatchSubject(load_rom(path, formats, options, chosen=chosen))
-    relative = str(path.relative_to(options.root))
+    relative = path.relative_to(options.root).as_posix()
     identifier = subject.identifier('libretro_crc')
     matches = collection.match_subject(subject)
 
@@ -105,7 +106,7 @@ def _describe(
     '--database-path', type=click.Path(exists=True, file_okay=False, readable=True, path_type=Path),
     help='Directory of libretro RDB files to match against instead of the libretro database that FRIT manages.',
 )
-@click.argument('DIRECTORY', type=click.Path(exists=True, file_okay=False, readable=True, path_type=Path))
+@click.argument('DIRECTORY', type=ArchivePath(exists=True, file_okay=False, readable=True, path_type=Path))
 @click.argument('REPORTFILE', required=False, type=click.Path(dir_okay=False, path_type=Path))
 def report(
     directory: Path,

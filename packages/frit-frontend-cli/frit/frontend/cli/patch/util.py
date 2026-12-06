@@ -18,6 +18,7 @@ lazy from frit.core.types.exceptions import FRITException
 
 from ..format_id import FormatIDType
 from ..util import ExitStatus, exclude_formats_option, get_config, log_message
+lazy from .._paths import patch_input
 lazy from .._status import awaiting_input
 lazy from ..util import make_progress, show_progress
 
@@ -127,7 +128,7 @@ def get_patch(
         if fmt in REGISTRY:
             try:
                 _LOGGER.info(f'Parsing {path} as a {fmt} patch')
-                return ctx.with_resource(load_patch(path, REGISTRY[fmt], limits=limits))
+                return ctx.with_resource(load_patch(patch_input(path, ctx), REGISTRY[fmt], limits=limits))
             except UnreadablePatch as error:
                 log_message(_LOGGER, logging.ERROR, str(error))
                 ctx.exit(ExitStatus.INVALID_FORMAT)
@@ -142,7 +143,8 @@ def get_patch(
             ctx.exit(ExitStatus.INVALID_FORMAT)
 
     try:
-        match REGISTRY.detect_format(path, skip_formats=skip_formats):
+        source = patch_input(path, ctx)
+        match REGISTRY.detect_format(source, skip_formats=skip_formats):
             case []:
                 log_message(_LOGGER, logging.ERROR, f'Could not determine format of {path}')
                 ctx.exit(ExitStatus.AUTODETECTION_FAILED)
@@ -161,7 +163,7 @@ def get_patch(
 
         try:
             _LOGGER.info(f'Parsing {path} as a {f.META.id} patch')
-            return ctx.with_resource(load_patch(path, f, limits=limits))
+            return ctx.with_resource(load_patch(source, f, limits=limits))
         except UnreadablePatch as error:
             log_message(_LOGGER, logging.ERROR, str(error))
             ctx.exit(ExitStatus.INVALID_FORMAT)

@@ -9,6 +9,8 @@ from typing import TYPE_CHECKING
 lazy import os
 lazy import time
 
+lazy from zipfile import ZipFile
+
 import pytest
 import yaml
 
@@ -187,3 +189,19 @@ def test_cache_worker_pool(workers: int, dat_file: Path, tmp_path: Path, cache_h
     assert (output['added'], output['updated']) == (3, 0)
     assert [os.path.basename(error['path']) for error in output['errors']] == ['broken.dat']
     assert DiskCache(cache_home / 'dats').stat().entries == 3
+
+
+def test_cache_archive_directory(dat_file: Path, tmp_path: Path, cache_home: Path) -> None:
+    '''An archive directory MUST scope DAT discovery and honor the recursion flag.'''
+    archive = tmp_path / 'dats.zip'
+    with ZipFile(archive, 'w') as output:
+        for member in ('outside.dat', 'selected/top.dat', 'selected/sub/nested.dat'):
+            output.write(dat_file, member)
+
+    runner = CliRunner()
+    for flag in ('--no-recursive', '--recursive'):
+        result = runner.invoke(CLI, ('--output-format', 'json', 'dat', 'cache', flag, f'{archive}#selected'))
+        assert result.exit_code == ExitStatus.SUCCESS, result.output
+        assert json.loads(result.stdout)['added'] == 1
+
+    assert DiskCache(cache_home / 'dats').stat().entries == 2

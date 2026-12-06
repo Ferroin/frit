@@ -1,0 +1,86 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Integration tests for virtual archive paths in the CLI.'''
+
+from typing import TYPE_CHECKING
+lazy import json
+
+lazy from zipfile import ZipFile
+
+import pytest
+
+lazy from click.testing import CliRunner
+
+lazy from frit.frontend.cli.core import CLI
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from pathlib import Path
+
+
+@pytest.mark.parametrize('separator', ('/', '#'))
+def test_archive_rom_paths(tmp_path: Path, get_test_data: Callable[[str], Path], separator: str) -> None:
+    '''ROM commands MUST accept both spellings and show a slash-separated report path.'''
+    (tmp_path / 'roms').write_bytes(b'Other file')
+    archive = tmp_path / 'roms#1.zip'
+    member = 'nes/game#1.nes'
+    with ZipFile(archive, 'w') as output:
+        output.write(get_test_data('240pee.nes'), member)
+        output.writestr('readme.txt', 'Test archive')
+
+    runner = CliRunner()
+    result = runner.invoke(CLI, ('rom', 'info', '--skip-hashes', '--no-autopatch', f'{archive}{separator}{member}'))
+    assert result.exit_code == 0, result.output
+    report = tmp_path / 'report.json'
+    result = runner.invoke(CLI, ('rom', 'report', '--report-format', 'json', '--min-match', 'FULL_MATCH',
+                                 f'{archive}{separator}nes', str(report)))
+    assert result.exit_code == 0, result.output
+    assert 'game#1.nes' in report.read_text()
+    root_report = tmp_path / 'root.json'
+    result = runner.invoke(CLI, ('rom', 'report', '--report-format', 'json', '--min-match', 'FULL_MATCH',
+                                 str(archive), str(root_report)))
+    assert result.exit_code == 0, result.output
+    assert member in root_report.read_text()
+    missing = runner.invoke(CLI, ('rom', 'info', f'{archive}{separator}nes/missing.nes'))
+    assert missing.exit_code == 2, missing.output
+
+
+@pytest.mark.parametrize('separator', ('/', '#'))
+def test_archive_raw_inputs(tmp_path: Path, separator: str) -> None:
+    '''Container and patch commands MUST read raw bytes of explicitly selected members.'''
+    archive = tmp_path / 'inputs.zip'
+    with ZipFile(archive, 'w') as output:
+        output.writestr('assets/game.bin', b'abc')
+        output.writestr('assets/game.ips', b'PATCH\x00\x00\x01\x00\x01zEOF')
+    game = f'{archive}{separator}assets/game.bin'
+    patch = f'{archive}{separator}assets/game.ips'
+    runner = CliRunner()
+    result = runner.invoke(CLI, ('container', 'cat', game))
+    assert result.exit_code == 0, result.output
+    assert result.stdout_bytes == b'abc'
+
+    patched = tmp_path / 'patched.bin'
+    result = runner.invoke(CLI, ('patch', 'apply', game, patch, str(patched)))
+    assert result.exit_code == 0, result.output
+    assert patched.read_bytes() == b'azc'
+
+    result = runner.invoke(CLI, ('--output-format', 'json', 'patch', 'info', patch))
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout)['name'] == (archive / 'assets' / 'game.ips').as_posix()
+
+    copied = tmp_path / 'copied'
+    result = runner.invoke(CLI, ('container', 'cp', f'{archive}{separator}assets', str(copied)))
+    assert result.exit_code == 0, result.output
+    assert (copied / 'game.bin').read_bytes() == b'abc'
+
+
+def test_literal_hash_path(tmp_path: Path) -> None:
+    '''An existing filesystem path containing a hash MUST take precedence over a virtual member.'''
+    archive = tmp_path / 'inputs.zip'
+    with ZipFile(archive, 'w') as output:
+        output.writestr('patch.ips', b'not a patch')
+    host = tmp_path / 'inputs.zip#patch.ips'
+    host.write_bytes(b'PATCHEOF')
+    result = CliRunner().invoke(CLI, ('patch', 'info', str(host)))
+    assert result.exit_code == 0, result.output

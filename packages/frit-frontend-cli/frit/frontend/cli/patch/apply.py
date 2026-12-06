@@ -12,9 +12,10 @@ lazy from typing import Final, cast
 import rich_click as click
 
 lazy from frit.core.file.patch import ApplyFailed, InvalidSource
-lazy from frit.core.types.file import ROBinaryFile, RWBinaryFile
+lazy from frit.core.types.file import RWBinaryFile
 
 from .util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE, CountingOutput, get_patch, write_progress
+from .._paths import ArchivePath, open_raw_input
 from ..util import progress_option
 lazy from ..util import ExitStatus, log_message, new_output
 
@@ -29,7 +30,7 @@ _LOGGER: Final = logging.getLogger(__name__)
     help='Assume the patch is the specified format instead of attempting to auto-detect.',
 )
 @EXCLUDE_PATCH_FORMATS
-@click.argument('INPUTFILE', type=click.Path(
+@click.argument('INPUTFILE', type=ArchivePath(
     exists=True,
     file_okay=True,
     dir_okay=False,
@@ -37,7 +38,7 @@ _LOGGER: Final = logging.getLogger(__name__)
     allow_dash=False,
     path_type=Path,
 ))
-@click.argument('PATCHFILE', type=click.Path(
+@click.argument('PATCHFILE', type=ArchivePath(
     exists=True,
     file_okay=True,
     dir_okay=False,
@@ -82,20 +83,20 @@ def apply(
        For a list of supported patch formats, run `frit patch format list`.'''
     patch = get_patch(ctx, patchfile, fmt, exclude_patch_formats)
 
-    with inputfile.open('rb') as infile, new_output(outputfile) as outfile:
+    with open_raw_input(inputfile) as infile, new_output(outputfile) as outfile:
         try:
             total = patch.size
 
             # Some formats can only determine the patched size once the source is known.
             if total is None:
-                attached = patch.with_source(cast(ROBinaryFile, infile))
+                attached = patch.with_source(infile)
                 with nullcontext(attached) if attached is patch else attached:
                     total = attached.size
 
             with write_progress(total) as progress:
                 target = outfile if progress is None else CountingOutput(outfile, progress)
                 patch.apply(
-                    cast(ROBinaryFile, infile),
+                    infile,
                     cast(RWBinaryFile, target),
                 )
         except InvalidSource:

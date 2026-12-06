@@ -12,6 +12,7 @@ import rich_click as click
 
 lazy from frit.core.types.exceptions import FRITException
 
+from .._paths import ArchivePath
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..patch.util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE
 from ..rom.util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE, get_rom
@@ -35,7 +36,7 @@ _LOGGER: Final = logging.getLogger(__name__)
 @click.option(
     '--patch', '-p', 'patch', default=(),
     multiple=True,
-    type=click.Path(
+    type=ArchivePath(
         exists=True,
         file_okay=True,
         dir_okay=False,
@@ -54,7 +55,7 @@ _LOGGER: Final = logging.getLogger(__name__)
 @EXCLUDE_ROM_FORMATS
 @EXCLUDE_PATCH_FORMATS
 @EXCLUDE_CONTAINER_FORMATS
-@click.argument('ROMFILE', type=click.Path(
+@click.argument('ROMFILE', type=ArchivePath(
     exists=True,
     file_okay=True,
     dir_okay=True,

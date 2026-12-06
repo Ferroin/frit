@@ -22,6 +22,7 @@ lazy from frit.core.dat.types import SupportStatus
 lazy from frit.core.formats._playlist import retroachievements_target
 lazy from frit.core.types.exceptions import FRITException
 
+from .._paths import ArchivePath
 from .._report import REPORT_FORMAT_OPTION, ScanOptions, load_rom, report_output, run_scan, scan_path, write_report
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..patch.util import EXCLUDE_PATCH_FORMATS
@@ -56,10 +57,10 @@ def _describe(
     rom = load_rom(path, formats, options, chosen=chosen)
     target = retroachievements_target(rom)
     if target is None:
-        return ((str(path.relative_to(options.root)), rom.META.platform, rom.META.id, None),)
+        return ((path.relative_to(options.root).as_posix(), rom.META.platform, rom.META.id, None),)
 
     md5 = target.hashes[HASH]
-    return ((str(path.relative_to(options.root)), target.META.platform, target.META.id, None if md5 in INVALID_IDENTIFIERS else md5),)
+    return ((path.relative_to(options.root).as_posix(), target.META.platform, target.META.id, None if md5 in INVALID_IDENTIFIERS else md5),)
 
 
 @contextmanager
@@ -123,7 +124,7 @@ def _rows(
 @EXCLUDE_PATCH_FORMATS
 @EXCLUDE_CONTAINER_FORMATS
 @click.option('--api-key', default=None, help='RetroAchievements web API key. Overrides configuration.')
-@click.argument('DIRECTORY', type=click.Path(exists=True, file_okay=False, readable=True, path_type=Path))
+@click.argument('DIRECTORY', type=ArchivePath(exists=True, file_okay=False, readable=True, path_type=Path))
 @click.argument('REPORTFILE', required=False, type=click.Path(dir_okay=False, path_type=Path))
 def report(
     directory: Path,

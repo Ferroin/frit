@@ -6,13 +6,12 @@
 import logging
 
 from pathlib import Path
-lazy from typing import Final, cast
+lazy from typing import Final
 
 import rich_click as click
 
-lazy from frit.core.types.file import ROBinaryFile
-
 from .util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE, get_patch
+from .._paths import ArchivePath, open_raw_input
 lazy from ..util import ExitStatus, log_message, processing_status
 
 _LOGGER: Final = logging.getLogger(__name__)
@@ -25,7 +24,7 @@ _LOGGER: Final = logging.getLogger(__name__)
     help='Assume the patch is the specified format instead of attempting to auto-detect.',
 )
 @EXCLUDE_PATCH_FORMATS
-@click.argument('INPUTFILE', type=click.Path(
+@click.argument('INPUTFILE', type=ArchivePath(
     exists=True,
     file_okay=True,
     dir_okay=False,
@@ -33,7 +32,7 @@ _LOGGER: Final = logging.getLogger(__name__)
     allow_dash=False,
     path_type=Path,
 ))
-@click.argument('PATCHFILE', type=click.Path(
+@click.argument('PATCHFILE', type=ArchivePath(
     exists=True,
     file_okay=True,
     dir_okay=False,
@@ -60,9 +59,9 @@ def check(
        For a list of supported patch formats, run `frit patch format list`.'''
     patch = get_patch(ctx, patchfile, fmt, exclude_patch_formats)
 
-    with processing_status('Verifying Patch'), inputfile.open('rb') as infile:
+    with processing_status('Verifying Patch'), open_raw_input(inputfile) as infile:
         if patch.verify(
-            cast(ROBinaryFile, infile),
+            infile,
         ):
             log_message(_LOGGER, logging.INFO, f'{inputfile} is a valid input file for {patchfile}')
             ctx.exit(ExitStatus.SUCCESS)

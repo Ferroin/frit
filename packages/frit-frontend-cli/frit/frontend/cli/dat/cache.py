@@ -14,6 +14,7 @@ lazy from frit.core.dat.collection import populate_cache
 lazy from frit.core.types.exceptions import FRITException
 
 from .util import DAT_ID_TYPE, EXCLUDE_DAT_FORMATS, dat_disk_cache, resolve_dat_path
+from .._paths import ArchivePath
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..util import ExitStatus, emit_output, get_config, get_executor, log_message, progress_option
 lazy from .util import dat_load_progress
@@ -47,7 +48,7 @@ _LOGGER: Final = logging.getLogger(__name__)
     '--force', is_flag=True, default=False,
     help='Re-parse and update entries that are already up to date in the cache.',
 )
-@click.argument('DATPATH', required=False, default=None, type=click.Path(
+@click.argument('DATPATH', required=False, default=None, type=ArchivePath(
     exists=True,
     file_okay=True,
     dir_okay=True,

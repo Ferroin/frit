@@ -15,6 +15,7 @@ lazy from frit.core.types.format import FormatMatch
 
 from .util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE
 from .._group import Group
+from .._paths import ArchivePath
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
 lazy from ..util import ExitStatus, emit_output, log_message, processing_status
 
@@ -80,7 +81,7 @@ def format_info(
 )
 @EXCLUDE_ROM_FORMATS
 @EXCLUDE_CONTAINER_FORMATS
-@click.argument('ROMFILE', type=click.Path(
+@click.argument('ROMFILE', type=ArchivePath(
     exists=True,
     file_okay=True,
     dir_okay=True,

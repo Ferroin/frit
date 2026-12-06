@@ -15,6 +15,7 @@ lazy from frit.core.types.exceptions import FRITException
 lazy from frit.core.types.format import CompoundFormat
 
 from .util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE, get_rom
+from .._paths import ArchivePath
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
 from ..patch.util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE
 from ..util import ExitStatus, autopatch_option, log_message, processing_status
@@ -35,7 +36,7 @@ _LOGGER: Final = logging.getLogger(__name__)
 @click.option(
     '--patch', '-p', 'patch', default=(),
     multiple=True,
-    type=click.Path(
+    type=ArchivePath(
         exists=True,
         file_okay=True,
         dir_okay=False,
@@ -54,7 +55,7 @@ _LOGGER: Final = logging.getLogger(__name__)
 @EXCLUDE_ROM_FORMATS
 @EXCLUDE_PATCH_FORMATS
 @EXCLUDE_CONTAINER_FORMATS
-@click.argument('INPUTFILE', type=click.Path(
+@click.argument('INPUTFILE', type=ArchivePath(
     exists=True,
     file_okay=True,
     dir_okay=True,

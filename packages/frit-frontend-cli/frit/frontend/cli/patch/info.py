@@ -8,6 +8,7 @@ from pathlib import Path
 import rich_click as click
 
 from .util import EXCLUDE_PATCH_FORMATS, PATCH_ID_TYPE, get_patch
+from .._paths import ArchivePath
 lazy from ..util import emit_output
 
 
@@ -18,7 +19,7 @@ lazy from ..util import emit_output
     help='Assume the patch is the specified format instead of attempting to auto-detect.',
 )
 @EXCLUDE_PATCH_FORMATS
-@click.argument('PATCHFILE', type=click.Path(
+@click.argument('PATCHFILE', type=ArchivePath(
     exists=True,
     file_okay=True,
     dir_okay=False,
@@ -37,4 +38,7 @@ def info(
 
        For a list of supported patch formats, run `frit patch format list`.'''
     patch = get_patch(ctx, patchfile, fmt, exclude_patch_formats)
-    emit_output(patch.serializable_info)
+    output = patch.serializable_info
+    if isinstance(output, dict) and not patchfile.is_file():
+        output['name'] = patchfile.as_posix()
+    emit_output(output)

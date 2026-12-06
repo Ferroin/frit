@@ -14,6 +14,7 @@ from frit.core.dat.registry import DATABASE_REGISTRY
 
 from .util import DAT_ID_TYPE, EXCLUDE_DAT_FORMATS
 from .._group import Group
+from .._paths import ArchivePath
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
 lazy from ..util import ExitStatus, emit_output, log_message
 
@@ -79,7 +80,7 @@ def format_info(
 )
 @EXCLUDE_DAT_FORMATS
 @EXCLUDE_CONTAINER_FORMATS
-@click.argument('DATFILE', type=click.Path(
+@click.argument('DATFILE', type=ArchivePath(
     exists=True,
     file_okay=True,
     dir_okay=False,
