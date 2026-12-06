@@ -3,7 +3,9 @@
 
 '''Shared test fixtures for frit tests.'''
 
+from itertools import count
 from pathlib import Path
+from threading import Lock
 from typing import TYPE_CHECKING
 lazy import atexit
 lazy import errno
@@ -14,7 +16,6 @@ lazy import sys
 
 lazy from compression import zstd
 lazy from shutil import copyfileobj
-lazy from threading import Lock
 
 import pytest
 lazy import platformdirs
@@ -114,51 +115,76 @@ def open_file_check_every_access() -> Iterator[None]:
         file_module.set_change_check_interval(saved)
 
 
-@pytest.fixture(autouse=True)
-def config_home(monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory) -> Path:
-    '''Point the user configuration directory at an empty temporary directory.
+class HomeDirectories:
+    '''The temporary directories that stand in for the home directories of the user running the tests.
 
-    This keeps configuration files belonging to the user running the tests from affecting them.
-    '''
-    path = tmp_path_factory.mktemp('config-home')
-    monkeypatch.setattr(platformdirs, 'user_config_path', lambda *args, **kwargs: path)
-    return path
+       Each directory is created under the base directory the first time it
+       is used, so that tests that never use one do not pay for creating it.
+       Creating a directory with `Path.mkdir()` and `exist_ok=True` is safe
+       when it is used from several threads at once.'''
+    __slots__ = ('base',)
 
+    def __init__(self: Self, base: Path) -> None:
+        self.base = base
 
-@pytest.fixture(autouse=True)
-def cache_home(monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory) -> Path:
-    '''Point the user cache directory at an empty temporary directory.
-
-    This keeps tests from reading or writing the caches of the user running them.
-    '''
-    path = tmp_path_factory.mktemp('cache-home')
-    monkeypatch.setattr(platformdirs, 'user_cache_path', lambda *args, **kwargs: path)
-    return path
+    def get(self: Self, name: str) -> Path:
+        '''Return the directory with the given name, creating it if it does not exist yet.'''
+        path = self.base / name
+        path.mkdir(parents=True, exist_ok=True)
+        return path
 
 
-@pytest.fixture(autouse=True)
-def state_home(monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory) -> Path:
-    '''Point the user state directory at an empty temporary directory.
-
-    This keeps tests from reading or writing the databases that FRIT manages for the user running them.
-    '''
-    path = tmp_path_factory.mktemp('state-home')
-    monkeypatch.setattr(platformdirs, 'user_state_path', lambda *args, **kwargs: path)
-    return path
+_HOME_COUNTER: Final = count()
+_HOME_COUNTER_LOCK: Final = Lock()
 
 
 @pytest.fixture(autouse=True)
-def retroarch_home(monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory) -> Path:
-    '''Point the directories searched for the libretro database kept by RetroArch at an empty temporary directory.
+def home_directories(monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory) -> HomeDirectories:
+    '''Point the user configuration, cache, and state directories, and the RetroArch home, at temporary directories.
 
-    This keeps the RetroArch installation of the user running the tests from being used as the libretro database.
+    This keeps the configuration files, caches, databases managed by FRIT, and RetroArch installation of the user running
+    the tests from affecting them. None of the directories is created until it is used: the patched `platformdirs`
+    functions create theirs when called, and the `config_home`, `cache_home`, `state_home`, and `retroarch_home` fixtures
+    create theirs when requested. The RetroArch home is only named in the environment, so code that looks for files in it
+    finds nothing until a test creates it.
     '''
-    path = tmp_path_factory.mktemp('retroarch-home')
-    monkeypatch.setenv('HOME', str(path))
-    monkeypatch.setenv('USERPROFILE', str(path))
-    monkeypatch.setenv('XDG_CONFIG_HOME', str(path / '.config'))
-    monkeypatch.setenv('APPDATA', str(path / 'AppData' / 'Roaming'))
-    return path
+    with _HOME_COUNTER_LOCK:
+        index = next(_HOME_COUNTER)
+
+    homes = HomeDirectories(tmp_path_factory.getbasetemp() / 'homes' / str(index))
+    retroarch = homes.base / 'retroarch-home'
+    monkeypatch.setattr(platformdirs, 'user_config_path', lambda *args, **kwargs: homes.get('config-home'))
+    monkeypatch.setattr(platformdirs, 'user_cache_path', lambda *args, **kwargs: homes.get('cache-home'))
+    monkeypatch.setattr(platformdirs, 'user_state_path', lambda *args, **kwargs: homes.get('state-home'))
+    monkeypatch.setenv('HOME', str(retroarch))
+    monkeypatch.setenv('USERPROFILE', str(retroarch))
+    monkeypatch.setenv('XDG_CONFIG_HOME', str(retroarch / '.config'))
+    monkeypatch.setenv('APPDATA', str(retroarch / 'AppData' / 'Roaming'))
+    return homes
+
+
+@pytest.fixture
+def config_home(home_directories: HomeDirectories) -> Path:
+    '''Return the empty temporary directory that the user configuration directory points at.'''
+    return home_directories.get('config-home')
+
+
+@pytest.fixture
+def cache_home(home_directories: HomeDirectories) -> Path:
+    '''Return the empty temporary directory that the user cache directory points at.'''
+    return home_directories.get('cache-home')
+
+
+@pytest.fixture
+def state_home(home_directories: HomeDirectories) -> Path:
+    '''Return the empty temporary directory that the user state directory points at.'''
+    return home_directories.get('state-home')
+
+
+@pytest.fixture
+def retroarch_home(home_directories: HomeDirectories) -> Path:
+    '''Return the empty temporary directory used as the home directory searched for the libretro database of RetroArch.'''
+    return home_directories.get('retroarch-home')
 
 
 @pytest.fixture
