@@ -623,12 +623,11 @@ def test_generation_observer() -> None:
 def test_generate_progress(cls: str, source: bytes, target: bytes) -> None:
     '''Built-in generators MUST report positions within the target that reach its end.'''
     fmt = {'BPSPatch': BPSPatch, 'IPSPatch': IPSPatch, 'UPSPatch': UPSPatch, 'VCDIFFPatch': VCDIFFPatch}[cls]
-    if fmt is IPSPatch and len(target) < len(source):
-        pytest.skip('IPS cannot shrink targets')
+    flags = {'truncate': True} if fmt is IPSPatch and len(target) < len(source) else {}
     reports: list[int] = []
 
     with observe_generation(reports.append):
-        fmt.generate(BytesIO(source), BytesIO(target))
+        fmt.generate(BytesIO(source), BytesIO(target), flags)
 
     assert reports
     assert all(0 <= position <= len(target) for position in reports)

@@ -133,8 +133,8 @@ def test_generate_no_changes() -> None:
 
 
 @pytest.mark.parametrize('target', (b'', b'a', b'XY'))
-def test_generate_rejects_shrink(target: bytes) -> None:
-    '''Unsupported truncation MUST fail before changing either stream cursor.'''
+def test_generate_rejects_shrink_without_truncate(target: bytes) -> None:
+    '''Shrinking without the truncate flag MUST fail before changing either stream cursor.'''
     source = BytesIO(b'abc')
     destination = BytesIO(target)
     source.seek(1)
