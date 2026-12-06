@@ -1,7 +1,7 @@
 # Shared build support for `frit.native` packages
 
-This directory holds shared build support for the Cython extensions under `packages/`. It is
-not a package and is never installed.
+This directory holds shared build support for the `frit.native` distributions under `packages/`: CMake support
+for the Cython extensions and ThreadSanitizer suppressions for all of them. It is not a package and is never installed.
 
 | Path | Contents |
 |------|----------|

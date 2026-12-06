@@ -31,9 +31,9 @@ similar systems.
 - Calculation of [libretro](https://www.libretro.com/) database IDs (the value of the `crc32` key in libretro playlists), and lookups of ROMs
   in the official libretro databases.
 - Mostly transparent handling of archive files and compressed ROMs. Most things in FRIT that work with files are able to treat archives
-  (such as ZIP files) as if they were directories, and transparently handle compressed files. This handling supports both using the system’s
-  native path separator (and thus `foo.zip/bar.txt` would represent a file named `bar.txt` inside a ZIP archive named `foo.zip`) and using
-  `#` as a separator like libretro does (which would use `foo.zip#bar.txt` instead).
+  (such as ZIP files) as if they were directories, and transparently handle compressed files, using the system’s native path
+  separator (so `foo.zip/bar.txt` would represent a file named `bar.txt` inside a ZIP archive named `foo.zip`). The command-line interface
+  also accepts `#` as a separator like libretro does (`foo.zip#bar.txt`).
 - Support for creation, conversion, and extraction of a variety of archive and compression formats in ways that they would normally be used for ROMs.
 - Support for applying a number of common patch formats to ROM files.
 - Support for creation, conversion, and verification of some common patch formats.
@@ -87,7 +87,7 @@ a matter of interoperability and handling of obsolete and/or abandoned software,
 the user has legal access to the ROMs in the first place.
 
 However, we take a slightly more conservative stance as far as actually handling it than Dolphin does. When possible, encrypted formats are
-treated as wholly distinct formats from their decrypted equivalents, and users who want to use frit for the purpose of working with encrypted
+treated as wholly distinct formats from their decrypted equivalents, and users who want to use FRIT for the purpose of working with encrypted
 ROMs must supply their own decryption keys as part of the plugin configuration for the plugins that provide those ROM formats.
 
 ## AI Disclosure
