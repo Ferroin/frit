@@ -222,6 +222,7 @@ def test_controller_reload_config_plugins_tools_and_sessions(
         '  port: 9001\n'
         '  disabled-tools:\n'
         '    - patch_info\n'
+        '    - no_such_tool\n'
     )
 
     with caplog.at_level(logging.INFO, logger='frit.frontend.mcp.server'):
@@ -233,6 +234,7 @@ def test_controller_reload_config_plugins_tools_and_sessions(
     assert 'mcp.transport' in caplog.text
     assert 'mcp.host' in caplog.text
     assert 'mcp.port' in caplog.text
+    assert 'mcp.disabled-tools lists unknown tools: no_such_tool' in caplog.text
 
     updated_tools = {t.name for t in controller.server._tool_manager.list_tools()}
     assert 'rom_info' in updated_tools

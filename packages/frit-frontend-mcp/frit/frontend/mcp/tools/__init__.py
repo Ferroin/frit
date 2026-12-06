@@ -10,7 +10,7 @@
 from typing import TYPE_CHECKING, TypedDict
 
 from ._context import ToolContext
-from .._dispatch import LOCAL_ONLY_TOOLS, ToolState, wrap_tool
+from .._dispatch import LOCAL_ONLY_TOOLS, TOOL_NAMES, ToolState, wrap_tool
 lazy from . import config as _config, container as _container, dat as _dat, lookup as _lookup, patch as _patch, report as _report, rom as _rom
 
 if TYPE_CHECKING:
@@ -100,4 +100,4 @@ def create_tools(config: Config, *, state: ToolState | None = None) -> dict[str,
     return {name: wrap_tool(state, name, tools[name]) for name in _TOOL_ORDER}
 
 
-__all__ = ('LOCAL_ONLY_TOOLS', 'SubmittedPatch', 'ToolState', 'create_tools')
+__all__ = ('LOCAL_ONLY_TOOLS', 'TOOL_NAMES', 'SubmittedPatch', 'ToolState', 'create_tools')

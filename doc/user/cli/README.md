@@ -223,7 +223,8 @@ log file are created. Command errors appear on stderr even when logging is disab
 `frit config check` loads and validates the file given with `--config-file`, or else the file found in the user
 configuration folder, including the [settings of the plugins](../CONFIG.md#plugins) it configures. It prints a message on
 success, including when there is no configuration file. If the file is invalid, it reports the problems on stderr and
-exits with status 14. Configured plugins that their module does not provide are reported as warnings on stderr. The
+exits with status 14. Configured plugins that their module does not provide, and unknown tools in
+`mcp.disabled-tools` when the MCP frontend is installed, are reported as warnings on stderr. The
 configuration file is only loaded by commands that use it, so help, `frit version`, and `frit config setup` still work
 when it is invalid.
 Where offered, `--exclude-rom-formats`, `--exclude-patch-formats`, `--exclude-container-formats`, and

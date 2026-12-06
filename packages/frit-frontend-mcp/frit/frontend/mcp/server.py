@@ -33,7 +33,7 @@ lazy from mcp.server import MCPServer
 lazy from mcp.server.mcpserver import Context
 lazy from mcp.server.mcpserver.exceptions import ToolError
 
-lazy from .tools import LOCAL_ONLY_TOOLS, ToolState, create_tools
+lazy from .tools import LOCAL_ONLY_TOOLS, TOOL_NAMES, ToolState, create_tools
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -58,6 +58,19 @@ def _effective_config(config: Config, *, stdio: bool | None) -> Config:
     if stdio is None or 'local_files' in mcp.model_fields_set or mcp.local_files == stdio:
         return config
     return config.model_copy(update={'mcp': mcp.model_copy(update={'local_files': stdio})})
+
+
+def unknown_disabled_tools(config: MCPConfig, /) -> tuple[str, ...]:
+    '''Return the names in `config.disabled_tools` that are not tools of the MCP server, sorted.
+
+       Tools that are only available with local files enabled are known
+       tools, so they are never reported, whatever `config.local_files` is.'''
+    return tuple(sorted(frozenset(config.disabled_tools) - TOOL_NAMES))
+
+
+def _warn_unknown_tools(config: MCPConfig, /) -> None:
+    if unknown := unknown_disabled_tools(config):
+        _LOGGER.warning(f'mcp.disabled-tools lists unknown tools: {", ".join(unknown)}')
 
 
 def _warn_local_files(config: MCPConfig, *, stdio: bool) -> None:
@@ -236,6 +249,7 @@ class MCPServerController:
                 if getattr(old_mcp, field) != getattr(new_mcp, field):
                     _LOGGER.warning(f'Configuration option mcp.{field} changed; a restart is required for this change to take effect')
 
+            _warn_unknown_tools(effective_mcp)
             _warn_local_files(effective_mcp, stdio=self.__stdio if self.__stdio is not None else new_mcp.transport == 'stdio')
             new_disabled = _disabled_tools(effective_mcp)
             self.__update_tools(old_disabled, new_disabled)
@@ -406,6 +420,7 @@ def create_server_controller(
         **create_tools(resolved_config, state=tool_state), 'config_setup': config_setup,
     }
     disabled = _disabled_tools(resolved_config.mcp)
+    _warn_unknown_tools(resolved_config.mcp)
 
     for name, tool_func in tools.items():
         if name not in disabled:

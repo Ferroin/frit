@@ -186,3 +186,27 @@ def test_check_output_format(tmp_path: Path) -> None:
     result = CliRunner().invoke(CLI, ('--output-format', 'json', '-c', str(config), 'config', 'check'))
     assert result.exit_code == 0, result.output
     assert json.loads(result.stdout) == f'{config} is valid'
+
+
+@pytest.mark.parametrize(('mcp', 'warning'), (
+    ({'disabled-tools': ['rom_info', 'no_such_tool']}, 'mcp.disabled-tools lists unknown tools: no_such_tool'),
+    ({'local-files': False, 'disabled-tools': ['rom_report', 'db_update']}, None),
+))
+def test_check_disabled_tools(mcp: dict[str, object], warning: str | None, tmp_path: Path) -> None:
+    '''Unknown tools in mcp.disabled-tools MUST be warned about, but not tools only available with local files.'''
+    config = tmp_path / 'frit.json'
+    config.write_text(json.dumps({'version': 1, 'mcp': mcp}))
+    result = CliRunner().invoke(CLI, ('-c', str(config), 'config', 'check'))
+    assert result.exit_code == 0, result.output
+    assert result.stdout == f'{config} is valid\n'
+    assert result.stderr == ('' if warning is None else f'Warning: {config}: {warning}\n')
+
+
+def test_check_disabled_tools_without_mcp(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    '''Without the MCP frontend, mcp.disabled-tools MUST NOT be checked.'''
+    monkeypatch.setitem(sys.modules, 'frit.frontend.mcp', None)
+    config = tmp_path / 'frit.json'
+    config.write_text(json.dumps({'version': 1, 'mcp': {'disabled-tools': ['no_such_tool']}}))
+    result = CliRunner().invoke(CLI, ('-c', str(config), 'config', 'check'))
+    assert result.exit_code == 0, result.output
+    assert result.stderr == ''

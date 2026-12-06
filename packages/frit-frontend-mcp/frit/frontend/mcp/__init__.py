@@ -6,7 +6,7 @@
 from typing import TYPE_CHECKING
 
 lazy from .cli import main
-lazy from .server import create_server
+lazy from .server import create_server, unknown_disabled_tools
 
 if TYPE_CHECKING:
     from typing import Final
@@ -14,4 +14,5 @@ if TYPE_CHECKING:
 __all__: Final = (
     'create_server',
     'main',
+    'unknown_disabled_tools',
 )

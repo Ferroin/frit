@@ -3,6 +3,8 @@
 
 '''Tests for frit.frontend.mcp server creation and tool registration.'''
 
+import logging
+
 from typing import TYPE_CHECKING
 
 import pytest
@@ -88,6 +90,34 @@ def test_create_server_disabled_tools() -> None:
     server = create_server(config)
     registered_tools = {tool.name for tool in server._tool_manager.list_tools()}
     assert registered_tools == _ALL_TOOL_NAMES - frozenset(disabled)
+
+
+def test_tool_names() -> None:
+    '''TOOL_NAMES MUST list every tool the server provides.'''
+    from frit.frontend.mcp.tools import TOOL_NAMES
+
+    assert TOOL_NAMES == _ALL_TOOL_NAMES
+
+
+@pytest.mark.parametrize(('local_files', 'disabled', 'unknown'), (
+    (True, ('rom_info', 'no_such_tool', 'Rom_Info'), ('Rom_Info', 'no_such_tool')),
+    (False, ('rom_report', 'db_update'), ()),
+    (False, ('rom_report', 'bogus'), ('bogus',)),
+))
+def test_unknown_disabled_tools(
+    local_files: bool, disabled: tuple[str, ...], unknown: tuple[str, ...], caplog: pytest.LogCaptureFixture,
+) -> None:
+    '''Unknown names in disabled-tools MUST be warned about, but tools only disabled by local-files MUST NOT be.'''
+    from frit.frontend.mcp import unknown_disabled_tools
+
+    config = Config.model_validate({'version': 1, 'mcp': {'local-files': local_files, 'disabled-tools': list(disabled)}})
+    assert unknown_disabled_tools(config.mcp) == unknown
+
+    with caplog.at_level(logging.WARNING, logger='frit.frontend.mcp.server'):
+        create_server(config)
+
+    warnings = [r.getMessage() for r in caplog.records if 'disabled-tools' in r.getMessage()]
+    assert warnings == ([f'mcp.disabled-tools lists unknown tools: {", ".join(unknown)}'] if unknown else [])
 
 
 @pytest.mark.parametrize(

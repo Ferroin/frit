@@ -635,7 +635,9 @@ The `mcp` section only applies to the MCP server.
 - `mcp.port` sets the HTTP listening port to an integer from 1 through 65535. It defaults to `8000`. The `--port`
   option overrides it within the same range.
 - `mcp.disabled-tools`: names of tools to disable. Disabled tools are omitted from discovery and cannot be called.
-  Defaults to an empty list.
+  Defaults to an empty list. Names are matched exactly. Names that are not tools of the MCP server are ignored, and are
+  logged as a warning when the server starts or reloads its configuration and reported as warnings by
+  `frit config check`.
 - `mcp.max-cat-size`: a limit on how many bytes of file data a tool returns in one call, which applies to `rom_fs_cat`,
   `container_cat`, and every tool that returns a file as Base64 data, such as `rom_convert`, `container_create`,
   `container_convert`, `patch_apply`, `patch_create`, `patch_convert`, and `db_export`. Defaults to `16MiB`.

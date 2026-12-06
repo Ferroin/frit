@@ -46,6 +46,18 @@ LOCAL_ONLY_TOOLS: Final = frozenset({
     'rom_report', 'dat_report', 'lr_report', 'ra_report',
 })
 
+#: The names of all tools the server provides, including those only available when local files are enabled.
+TOOL_NAMES: Final = frozenset({
+    'cache_prune', 'cache_stat', 'config_dump', 'config_setup', 'container_cat', 'container_convert', 'container_cp',
+    'container_create', 'container_format_detect', 'container_format_info', 'container_format_list', 'container_info',
+    'container_ls', 'container_stat', 'container_verify', 'dat_cache', 'dat_format_detect', 'dat_format_info',
+    'dat_format_list', 'dat_info', 'dat_match', 'dat_report', 'db_clean', 'db_export', 'db_list', 'db_status', 'db_update',
+    'features', 'lr_crc', 'lr_lookup', 'lr_report', 'patch_apply', 'patch_auto_apply', 'patch_auto_list', 'patch_check',
+    'patch_convert', 'patch_create', 'patch_format_detect', 'patch_format_info', 'patch_format_list', 'patch_info',
+    'plugins', 'ra_hash', 'ra_lookup', 'ra_report', 'rom_convert', 'rom_format_detect', 'rom_format_info',
+    'rom_format_list', 'rom_fs_cat', 'rom_fs_cp', 'rom_fs_list', 'rom_fs_stat', 'rom_info', 'rom_report', 'rom_verify',
+})
+
 # Messages about tool state keep the logger of the tools module, which logging configurations may name.
 _LOGGER: Final = logging.getLogger('frit.frontend.mcp.tools')
 

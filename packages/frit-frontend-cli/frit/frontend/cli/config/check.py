@@ -19,7 +19,8 @@ def check(ctx: click.Context) -> None:
     Checks the file given with --config-file, or else the file that would be loaded from the user configuration
     directory. The plugin modules enabled in the file are imported to check the options of their plugins, but the plugins
     are not loaded. Exits with status 14 and reports the problems on stderr if the file is invalid. Plugins that are
-    configured but not provided by their module are reported as warnings on stderr, and do not make the file invalid.
+    configured but not provided by their module, and unknown tools in mcp.disabled-tools when the MCP frontend is
+    installed, are reported as warnings on stderr, and do not make the file invalid.
     '''
     given = ctx.meta.get(CONFIG_FILE_KEY)
     path = find_config_file() if given is None else given
@@ -35,6 +36,15 @@ def check(ctx: click.Context) -> None:
         ctx.exit(ExitStatus.BAD_CONFIGURATION)
 
     errors, warnings = plugin_problems(config)
+
+    try:
+        from frit.frontend.mcp import unknown_disabled_tools
+    except ImportError:
+        # The MCP frontend is optional, and without it there are no tool names to check against.
+        pass
+    else:
+        if unknown := unknown_disabled_tools(config.mcp):
+            warnings.append(f'mcp.disabled-tools lists unknown tools: {", ".join(unknown)}')
 
     for warning in warnings:
         click.echo(f'Warning: {path}: {warning}', err=True)
