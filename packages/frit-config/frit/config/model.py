@@ -234,25 +234,25 @@ class PatchLimitsConfig(_Model):
 
     # Limits are `None` when there is no limit, which is written as `-1` or `null` in configuration files.
     max_patch_size: int | None = Field(default=DEFAULT_LIMITS.max_patch_size, alias='max-patch-size', description=(
-        f'Largest size of a patch file. {_SIZE_DESCRIPTION}, or `-1` for no limit.'
+        f'Largest size of a patch file. {_SIZE_DESCRIPTION}, or `-1` or `null` for no limit.'
     ))
     max_decoded_size: int | None = Field(default=DEFAULT_LIMITS.max_decoded_size, alias='max-decoded-size', description=(
-        f'Largest size of a decoded patch payload. {_SIZE_DESCRIPTION}, or `-1` for no limit.'
+        f'Largest size of a decoded patch payload. {_SIZE_DESCRIPTION}, or `-1` or `null` for no limit.'
     ))
     max_output_size: int | None = Field(default=DEFAULT_LIMITS.max_output_size, alias='max-output-size', description=(
-        f'Largest size of a patched output file. {_SIZE_DESCRIPTION}, or `-1` for no limit.'
+        f'Largest size of a patched output file. {_SIZE_DESCRIPTION}, or `-1` or `null` for no limit.'
     ))
     max_normalization_size: int | None = Field(
         default=DEFAULT_LIMITS.max_normalization_size,
         alias='max-normalization-size',
-        description=f'Largest size of a ROM that is normalized before patching. {_SIZE_DESCRIPTION}, or `-1` for no limit.',
+        description=f'Largest size of a ROM that is normalized before patching. {_SIZE_DESCRIPTION}, or `-1` or `null` for no limit.',
     )
     max_records: int | None = Field(default=DEFAULT_LIMITS.max_records, alias='max-records', description=(
-        'Largest number of records, entries, or windows in a patch, or `-1` for no limit. Only an integer is accepted, not '
+        'Largest number of records, entries, or windows in a patch, or `-1` or `null` for no limit. Only an integer is accepted, not '
         'a size string.'
     ))
     max_metadata_size: int | None = Field(default=DEFAULT_LIMITS.max_metadata_size, alias='max-metadata-size', description=(
-        f'Largest size of a metadata field in a patch. {_SIZE_DESCRIPTION}, or `-1` for no limit.'
+        f'Largest size of a metadata field in a patch. {_SIZE_DESCRIPTION}, or `-1` or `null` for no limit.'
     ))
 
     @field_validator('max_patch_size', 'max_decoded_size', 'max_output_size', 'max_normalization_size', 'max_metadata_size', mode='before')
@@ -357,11 +357,11 @@ class SubmissionCacheConfig(_Model):
     ))
     # `None` selects the default, which is written as `-1` or `null` in configuration files.
     entries: StrictInt | None = Field(default=None, alias='max-entries', ge=-1, description=(
-        'Largest number of submitted files kept, or `-1` for twice the number of worker processes set by '
+        'Largest number of submitted files kept, or `-1` or `null` for twice the number of worker processes set by '
         '`concurrency.workers`, or 2 when it is 0.'
     ))
     disk_usage: int | None = Field(default=None, alias='max-disk-usage', description=(
-        f'Largest total size of the submitted files kept. {_SIZE_DESCRIPTION}, or `-1` for 10% of the size of the '
+        f'Largest total size of the submitted files kept. {_SIZE_DESCRIPTION}, or `-1` or `null` for 10% of the size of the '
         'filesystem holding the cache, but at most 64GiB.'
     ))
 
@@ -418,10 +418,10 @@ class MCPConfig(_Model):
     # Limits are `None` when there is no limit, which is written as `-1` or `null` in configuration files.
     max_cat_size: int | None = Field(default=MAX_CAT_SIZE, alias='max-cat-size', description=(
         'Largest number of bytes of file data that a tool returns in one call, including `rom_fs_cat`, `container_cat`, and '
-        f'tools that return files as Base64 data. {_SIZE_DESCRIPTION}, or `-1` for no limit.'
+        f'tools that return files as Base64 data. {_SIZE_DESCRIPTION}, or `-1` or `null` for no limit.'
     ))
     max_submission_size: int | None = Field(default=MAX_SUBMISSION_SIZE, alias='max-submission-size', description=(
-        f'Largest size of a file submitted to a tool, after Base64 decoding. {_SIZE_DESCRIPTION}, or `-1` for no limit.'
+        f'Largest size of a file submitted to a tool, after Base64 decoding. {_SIZE_DESCRIPTION}, or `-1` or `null` for no limit.'
     ))
     submission_cache: SubmissionCacheConfig = Field(default=SubmissionCacheConfig(), alias='submission-cache', description=(
         'Disk cache of the files submitted to tools, which keeps them for later calls with the same file.'

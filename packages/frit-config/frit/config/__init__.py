@@ -8,7 +8,9 @@ which it uses to load plugins, and `frit.core` and the `frit.native` packages re
 
 The configuration is described by the Pydantic models in `frit.config.model`, configuration files are located and
 loaded by the functions in `frit.config.loader`, and the plugin modules selected by a configuration are loaded by
-`frit.config.plugins`. The public names from all three are re-exported here.
+`frit.config.plugins`. The main public names from all three are re-exported here; constants such as `BASE_DIR_KEY` and
+the model defaults are only available from their modules. `frit.config.features` reports the availability of features
+for the active configuration.
 '''
 
 from typing import TYPE_CHECKING, Literal

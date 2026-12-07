@@ -63,6 +63,12 @@ def get_rom(
        formats listed in skip_container_formats are never used when
        detecting or loading the ROM.
 
+       pfmt is the format ID of the patches given in patches, which are
+       detected if it is None. autopatch enables applying softpatch files
+       found next to the ROM. quiet suppresses the status messages shown
+       while the ROM is read and detected. If raise_header_errors is True, a
+       BadHeader error from loading the ROM is raised instead of exiting.
+
        If autodetection fails or the ROM can't be parsed as a given
        format, exit.'''
     from frit.core.rom.header.exceptions import BadHeader

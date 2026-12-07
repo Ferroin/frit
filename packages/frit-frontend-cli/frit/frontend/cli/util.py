@@ -303,7 +303,7 @@ def _shutdown(pool: ProcessPoolExecutor, listener: QueueListener, log_queue: Que
 def get_executor() -> ProcessPoolExecutor | None:
     '''Return the pool of worker processes used to process several files in parallel during the current invocation.
 
-       The pool has `concurrency.workers` worker processes, which load the
+       The pool has as many worker processes as `concurrency.worker_processes` gives, which load the
        plugin modules selected by the effective configuration, apply
        `concurrency.readers`, and send their log records to this process.
        It is started the first time this is called during an invocation,

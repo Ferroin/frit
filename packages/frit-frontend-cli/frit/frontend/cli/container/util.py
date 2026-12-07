@@ -64,7 +64,9 @@ def get_container(
        will be done. If autodetection returns exactly _one_ format, then
        that format will be used, otherwise the user will be prompted to
        choose from the detected formats. Formats listed in skip_formats
-       are not checked during autodetection.
+       are not checked during autodetection. Unless check_structure is
+       False, the structure of the file is checked before the container
+       is loaded.
 
        If autodetection fails or the file can't be parsed as a given
        format, exit.'''

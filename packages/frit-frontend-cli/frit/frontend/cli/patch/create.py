@@ -187,7 +187,7 @@ def create(
 def convert(
     ctx: click.Context,
     fmt: str,
-    sfmt: str,
+    sfmt: str | None,
     inputfile: Path,
     patchfile: Path,
     outputfile: Path,

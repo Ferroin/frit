@@ -176,8 +176,9 @@ class _CancellableExecutor(Executor):
 class ToolState:
     '''Mutable state shared by MCP tool functions, supporting atomic live configuration updates.
 
-       Complete tool calls run in a pool of `concurrency.workers` worker
-       processes, or on the calling thread when it is 0. The pool is
+       Complete tool calls run in a pool of worker processes, as many as
+       `concurrency.worker_processes` gives, or in a worker thread of this
+       process when `concurrency.workers` is 0. The pool is
        started when first needed and replaced on configuration updates.
        Each worker loads the configured plugins and applies the core settings.
        Log records of worker processes are handled in this process.'''
