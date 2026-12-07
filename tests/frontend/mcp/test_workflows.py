@@ -61,6 +61,52 @@ def test_patch_tools(workflows: dict[str, Callable[..., dict[str, Any]]], tmp_pa
         workflows['patch_auto_apply'](str(source), str(output))
 
 
+
+def test_xdelta3_alias(workflows: dict[str, Callable[..., dict[str, Any]]]) -> None:
+    '''Choosing the xdelta3 alias MUST set its flag unless the flag is given, as in the CLI.'''
+    files = {'data': 'YWJj', 'filename': 'game.bin', 'target_data': 'YWJk', 'target_filename': 'changed.bin'}
+    alias = workflows['patch_create']('xdelta3', **files)['result']
+    assert alias == workflows['patch_create']('vcdiff', flags={'xdelta3': True}, **files)['result']
+    plain = workflows['patch_create']('vcdiff', **files)['result']
+    assert workflows['patch_create']('xdelta3', flags={'xdelta3': False}, **files)['result'] == plain
+    patch = {'patch_data': alias, 'patch_filename': 'game.vcdiff'}
+    assert workflows['patch_convert']('xdelta3', data='YWJj', filename='game.bin', **patch)['result'] == alias
+
+
+@pytest.mark.parametrize(('tool', 'args', 'message'), (
+    ('patch_create', ('bogus',), 'bogus is not a recognized patch format ID'),
+    ('patch_convert', ('bogus',), 'bogus is not a recognized patch format ID'),
+    ('container_create', ('bogus',), 'bogus is not a recognized container format ID'),
+    ('rom_convert', ('bogus',), 'bogus is not a recognized ROM format ID'),
+))
+def test_unknown_output_format(workflows: dict[str, Callable[..., dict[str, Any]]], tool: str, args: tuple[str, ...], message: str) -> None:
+    '''Unknown output formats MUST be reported by name.'''
+    files = {'data': 'YWJj', 'filename': 'game.bin'}
+    if tool == 'patch_create':
+        files |= {'target_data': 'YWJk', 'target_filename': 'changed.bin'}
+    elif tool == 'patch_convert':
+        files |= {'patch_data': 'UEFUQ0hFT0Y=', 'patch_filename': 'game.ips'}
+    with pytest.raises(ToolError, match=message):
+        workflows[tool](*args, **files)
+
+
+@pytest.mark.parametrize(('tool', 'min_match', 'message'), (
+    ('rom_report', 'bogus', 'bogus is not a recognized detection level'),
+    ('rom_report', 'undetectable', 'undetectable is not a recognized detection level'),
+    ('dat_report', 'bogus', 'bogus is not a recognized match kind'),
+))
+def test_unknown_min_match(
+    workflows: dict[str, Callable[..., dict[str, Any]]], tmp_path: Path, tool: str, min_match: str, message: str,
+) -> None:
+    '''Unknown or unusable min_match values MUST be reported by name.'''
+    extra: dict[str, Any] = {}
+    if tool == 'dat_report':
+        dat = tmp_path / 'test.dat'
+        dat.write_text('<?xml version="1.0"?><datafile><header><name>Test</name></header></datafile>')
+        extra = {'dat_path': str(dat)}
+    with pytest.raises(ToolError, match=message):
+        workflows[tool](str(tmp_path), min_match=min_match, **extra)
+
 def test_container_tools(workflows: dict[str, Callable[..., dict[str, Any]]], tmp_path: Path) -> None:
     '''Create, convert, browse, read, and copy an archive with Base64 input.'''
     original = {'data': 'YWJj', 'filename': 'game.bin'}

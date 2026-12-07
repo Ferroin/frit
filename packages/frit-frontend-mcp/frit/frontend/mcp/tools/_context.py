@@ -151,6 +151,8 @@ class ToolContext:
 
     def container_writer(self: Self, format: str, flags: dict[str, str | int | bool] | None) -> type[WritableContainer]:
         '''Return the writable container class for `format`, after checking that it accepts `flags`.'''
+        if format not in CONTAINER_REGISTRY:
+            raise ToolError(f'{format} is not a recognized container format ID')
         cls = CONTAINER_REGISTRY[format]
         if not issubclass(cls, WritableContainer):
             raise ToolError(f'{format} is not writable')

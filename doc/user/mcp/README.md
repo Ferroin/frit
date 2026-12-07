@@ -150,7 +150,8 @@ reloads.
 
 For patch operations with multiple inputs, the original uses `data` and `filename` or `file_path`. The patch uses
 `patch_data` and `patch_filename` or `patch_path`. The modified file for `patch_create` uses `target_data` and
-`target_filename` or `target_path`. Binary outputs are Base64, limited by `mcp.max-cat-size`, unless you provide a new
+`target_filename` or `target_path`. Choosing the `xdelta3` alias of VCDIFF as `output_format` sets its `xdelta3` flag
+unless `flags` gives it, as in the CLI. Binary outputs are Base64, limited by `mcp.max-cat-size`, unless you provide a new
 server-local `output_path` where supported. Both automatic patch tools require a local input, and `patch_auto_apply`
 also requires a local output.
 

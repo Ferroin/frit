@@ -120,10 +120,21 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
     def patch_writer(output_format: str) -> type[CreatablePatch]:
         from frit.core.file.patch import CreatablePatch
 
+        if output_format not in PATCH_REGISTRY:
+            raise ToolError(f'{output_format} is not a recognized patch format ID')
         cls = PATCH_REGISTRY[output_format]
         if not isinstance(cls, type) or not issubclass(cls, CreatablePatch):
             raise ToolError(f'{output_format} does not support patch creation')
         return cls
+
+    def generate_flags(cls: type[CreatablePatch], output_format: str, flags: dict[str, bool | int] | None) -> dict[str, bool | int]:
+        '''Return the generation flags to use, defaulting a boolean flag named like the chosen alias to true, as the CLI does.'''
+        chosen = dict(flags or {})
+        alias = output_format.lower()
+        declared = cls.META.generate_flags
+        if alias in cls.META.aliases and alias in declared and declared[alias].type is bool:
+            chosen.setdefault(alias, True)
+        return chosen
 
     def patch_create(
         output_format: str, data: str | None = None, filename: str | None = None, file_path: str | None = None, *,
@@ -142,7 +153,8 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
             output_file(output_path) as output,
         ):
             cls = patch_writer(output_format)
-            output.write_bytes(cls.generate(cast('ROBinaryFile', original), cast('ROBinaryFile', modified), cls.check_flags(flags or {})))
+            chosen = cls.check_flags(generate_flags(cls, output_format, flags))
+            output.write_bytes(cls.generate(cast('ROBinaryFile', original), cast('ROBinaryFile', modified), chosen))
             return file_result(output, output_path)
 
     def patch_convert(
@@ -163,7 +175,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
             patch.with_source(cast('ROBinaryFile', stream)) as attached,
         ):
             cls = patch_writer(output_format)
-            output.write_bytes(cls.convert(attached, cls.check_flags(flags or {})))
+            output.write_bytes(cls.convert(attached, cls.check_flags(generate_flags(cls, output_format, flags))))
             return file_result(output, output_path)
 
     def patch_auto_list(

@@ -176,6 +176,8 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         '''
         from frit.core.types.format import CompoundFormat
 
+        if output_format not in FORMAT_REGISTRY:
+            raise ToolError(f'{output_format} is not a recognized ROM format ID')
         cls = FORMAT_REGISTRY[output_format]
         options = rom_options(format, exclude_rom_formats, exclude_container_formats)
         with contextlib.ExitStack() as stack:

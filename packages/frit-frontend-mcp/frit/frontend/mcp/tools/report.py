@@ -57,7 +57,9 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         root = local_path(directory)
         if not root.is_dir():
             raise ToolError(f'Not a directory: {root}')
-        minimum = FormatMatch[min_match.upper()]
+        minimum = FormatMatch.__members__.get(min_match.upper())
+        if minimum is None or minimum is FormatMatch.UNDETECTABLE:
+            raise ToolError(f'{min_match} is not a recognized detection level')
         # The outcome of each path scanned, which is a row, an error, or None for a path that was ignored. Paths claimed
         # as secondary files of the ROMs found are files of those ROMs, so they are left out, whenever they were scanned.
         outcomes: dict[Path, tuple[str, dict[str, Any]] | None] = {}
@@ -173,7 +175,10 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         if db_ids and custom:
             raise ToolError('Specify a DAT submission or db_ids')
         include_missing = min_match.upper() == 'MISSING'
-        minimum = MatchKind.NAME if include_missing else MatchKind[min_match.upper()]
+        kind = MatchKind.__members__.get(min_match.upper())
+        if kind is None and not include_missing:
+            raise ToolError(f'{min_match} is not a recognized match kind')
+        minimum = MatchKind.NAME if include_missing or kind is None else kind
         found: set[tuple[int, int]] = set()
 
         def describe(rom: ROM) -> dict[str, Any]:
