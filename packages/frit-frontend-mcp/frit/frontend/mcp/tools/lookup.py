@@ -61,7 +61,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         Provide file_path on the server when features.local_files is true, or provide Base64 data and filename.
         The cache refreshes on demand using the configured Web API key or api_key.
         console restricts lookup to one RetroAchievements console ID.
-        For M3U, submit the media named by the first entry.
+        For M3U, submit the media named by the first entry, unless the M3U is given by file_path, whose entries are followed.
         Automatic patch discovery is disabled, as for rom_info.
         For a ROM made of several files, such as a CUE sheet and its tracks, provide files mapping each plain filename to
         its Base64 data instead of data, with filename naming the primary file.
@@ -72,6 +72,8 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         with submitted_file(data, filename, file_path, files) as (path, name):
             return _worker.ra_lookup(
                 state.roms, path, name, options, plugin.cache(api_key=api_key), console, plugin.config.consoles,
+                # Only server-local playlists may open the files they name.
+                follow_playlists=file_path is not None,
             )
 
     return {

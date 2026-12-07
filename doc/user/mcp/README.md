@@ -273,5 +273,8 @@ discovery disabled. `ra_hash` returns a hash string and reports a tool error for
 `ra_lookup` also accepts `api_key` to override the plugin's Web API key and `console` to restrict matching to one
 console ID, such as 59 for ZX Spectrum DSK images. Lookup and reports share the SQLite cache with the
 [CLI](../cli/README.md#retroachievements). A missing or expired entry requires Web API access.
-For M3U, submit the media named by the first entry to `ra_hash` or `ra_lookup`. The server only processes submitted data.
+For an M3U playlist submitted as Base64 data, submit the media named by its first entry to `ra_hash` or `ra_lookup`
+instead; the server does not open the files that a submitted playlist names. A playlist given with `file_path`, and
+playlists found by `ra_report`, are followed as the CLI does. `ra_hash` reports a tool error when no hash can be
+computed for a playlist.
 Use `db_update` with the `retroachievements` database ID to revalidate selected console inventories ahead of lookup.

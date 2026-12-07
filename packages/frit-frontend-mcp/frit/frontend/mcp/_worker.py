@@ -43,7 +43,7 @@ if TYPE_CHECKING:
 #: Options a ROM is loaded from a submitted file with: the format, and the ROM and container format IDs to exclude.
 type ROMOptions = tuple[str | None, tuple[str, ...], tuple[str, ...]]
 #: Key identifying a ROM loaded from a submitted file: the path of the file, then the options it was loaded with.
-type _ROMKey = tuple[Path, str | None, tuple[str, ...], tuple[str, ...]]
+type _ROMKey = tuple[Path, str | None, tuple[str, ...], tuple[str, ...], bool]
 #: The kinds of formats detect() detects.
 type FormatKind = Literal['rom', 'patch', 'container', 'dat']
 
@@ -83,9 +83,13 @@ class ROMCache:
         self.__loading: KeyedLock[_ROMKey] = KeyedLock()
 
     @contextlib.contextmanager
-    def use(self: Self, path: Path, options: ROMOptions, load: Callable[[], ROM]) -> Generator[ROM, None, None]:
-        '''Provide the ROM loaded from `path` with `options`, loading it with `load` if it is not cached or is stale.'''
-        key: _ROMKey = (path, *options)
+    def use(
+        self: Self, path: Path, options: ROMOptions, load: Callable[[], ROM], *, follow_playlists: bool = False,
+    ) -> Generator[ROM, None, None]:
+        '''Provide the ROM loaded from `path` with `options`, loading it with `load` if it is not cached or is stale.
+
+           ROMs loaded with and without `follow_playlists` are cached separately.'''
+        key: _ROMKey = (path, *options, follow_playlists)
 
         with self.__loading.hold(key):
             cached = self.__cache.get(key, None)
@@ -170,15 +174,19 @@ def detect(
 
 def _load_rom(
     path: Path, filename: str, options: ROMOptions, patches: tuple[Patch, ...] = (), limits: PatchLimits = DEFAULT_LIMITS,
+    *, follow_playlists: bool = False,
 ) -> ROM:
-    '''Load a ROM from a submitted file, converting errors to ToolError.'''
+    '''Load a ROM from a submitted file, converting errors to ToolError.
+
+       Playlists only open the files they name with `follow_playlists`,
+       which is only for server-local files.'''
     format, skip_rom, skip_container = options
 
     def load(rom_cls: type[ROM] | CompoundFormat[ROM, _CompoundROMMeta]) -> ROM:
         if isinstance(rom_cls, type) and issubclass(rom_cls, PlaylistROM):
             if patches:
                 raise ToolError('Playlist ROMs do not support submitted patches')
-            return rom_cls(path, skip_container_formats=skip_container, follow_playlist_targets=False)
+            return rom_cls(path, skip_container_formats=skip_container, follow_playlist_targets=follow_playlists)
         if patches:
             return rom_cls(path, patches=patches, autopatch=False, skip_container_formats=skip_container, patch_limits=limits)
         return rom_cls(path, autopatch=False, skip_container_formats=skip_container)
@@ -219,12 +227,16 @@ def _load_rom(
             raise ToolError(f'Multiple ROM formats detected for {filename}: {format_ids}. Please specify a format.')
 
 
-def _rom(roms: ROMCache, path: Path, filename: str, options: ROMOptions) -> contextlib.AbstractContextManager[ROM]:
-    '''Provide the ROM loaded from a submitted file without enabling access to adjacent local files.
+def _rom(
+    roms: ROMCache, path: Path, filename: str, options: ROMOptions, *, follow_playlists: bool = False,
+) -> contextlib.AbstractContextManager[ROM]:
+    '''Provide the ROM loaded from a submitted file, opening the files a playlist names only with `follow_playlists`.
 
        ROMs are reused by later calls in the same process with the same
        file and options, and calls using the same ROM are serialized.'''
-    return roms.use(path, options, lambda: _load_rom(path, filename, options))
+    return roms.use(
+        path, options, lambda: _load_rom(path, filename, options, follow_playlists=follow_playlists), follow_playlists=follow_playlists,
+    )
 
 
 def rom_info(
@@ -280,15 +292,20 @@ def database_match(
     }}
 
 
-def ra_hash(roms: ROMCache, path: Path, filename: str, options: ROMOptions) -> dict[str, Any]:
-    '''Return the RetroAchievements hash of a ROM.'''
-    with _rom(roms, path, filename, options) as rom:
+def ra_hash(roms: ROMCache, path: Path, filename: str, options: ROMOptions, *, follow_playlists: bool = False) -> dict[str, Any]:
+    '''Return the RetroAchievements hash of a ROM, following playlists only with `follow_playlists`.'''
+    with _rom(roms, path, filename, options, follow_playlists=follow_playlists) as rom:
         if rom.META.ra_hash.NAME == 'Not Supported':
             raise ToolError(f'{rom.META.name} ROMs are not supported by RetroAchievements')
         try:
-            return {'result': rom.hashes['retroachievements_hash']}
+            value = rom.hashes['retroachievements_hash']
         except (FRITException, OSError, ValueError) as error:
             raise ToolError(str(error)) from error
+        if not value:
+            if isinstance(rom, PlaylistROM) and not follow_playlists:
+                raise ToolError(f'{filename} is a playlist; submit the media named by its first entry instead')
+            raise ToolError(f'No RetroAchievements hash could be computed for {filename}')
+        return {'result': value}
 
 
 def ra_lookup(
@@ -299,11 +316,13 @@ def ra_lookup(
     cache: RetroAchievementsCache,
     console: int | None = None,
     consoles: tuple[int, ...] | None = None,
+    *,
+    follow_playlists: bool = False,
 ) -> dict[str, Any]:
-    '''Look up a ROM in RetroAchievements.'''
+    '''Look up a ROM in RetroAchievements, following playlists only with `follow_playlists`.'''
     from frit.core.dat.retroachievements.lookup import lookup
 
-    with _rom(roms, path, filename, options) as rom:
+    with _rom(roms, path, filename, options, follow_playlists=follow_playlists) as rom:
         try:
             matches = lookup(rom, cache=cache, console=console, consoles=consoles)
         except (FRITException, OSError, ValueError) as error:

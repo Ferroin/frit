@@ -234,7 +234,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         '''Return the RetroAchievements hash of submitted ROM bytes.
 
         Provide file_path on the server when features.local_files is true, or provide Base64 data and filename.
-        For M3U, submit the media named by the first entry.
+        For M3U, submit the media named by the first entry, unless the M3U is given by file_path, whose entries are followed.
         Automatic patch discovery is disabled, as for rom_info.
         For a ROM made of several files, such as a CUE sheet and its tracks, provide files mapping each plain filename to
         its Base64 data instead of data, with filename naming the primary file.
@@ -242,7 +242,8 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         options = rom_options(format, exclude_rom_formats, exclude_container_formats)
 
         with submitted_file(data, filename, file_path, files) as (path, name):
-            return _worker.ra_hash(state.roms, path, name, options)
+            # Only server-local playlists may open the files they name.
+            return _worker.ra_hash(state.roms, path, name, options, follow_playlists=file_path is not None)
 
     def rom_fs_list(
         data: str | None = None,

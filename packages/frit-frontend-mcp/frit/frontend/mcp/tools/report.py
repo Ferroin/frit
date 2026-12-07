@@ -42,6 +42,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
     def scan_report(
         directory: str, describe: Callable[[ROM], dict[str, Any]], report_format: Literal['json', 'yaml', 'csv'], output_path: str | None,
         *, min_match: str = 'POSSIBLE_MATCH', additional_rows: Callable[[], list[dict[str, Any]]] | None = None,
+        follow_playlists: bool = False,
     ) -> dict[str, Any]:
         import csv
         import json
@@ -85,7 +86,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
                         nonfallback or candidates, key=lambda x: (-x[1], FORMAT_REGISTRY.priority(x[0]), x[0].META.id),
                     )
                     options = (cls.META.id, skip_rom, skip_container)
-                    with _worker._rom(state.roms, path, path.name, options) as rom:
+                    with _worker._rom(state.roms, path, path.name, options, follow_playlists=follow_playlists) as rom:
                         if rom.primary_path == rom.path:
                             claimed.update(rom.secondary_paths)
                         row = describe(rom)
@@ -259,7 +260,8 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
             matches = lookup(rom, cache=cache, consoles=plugin.config.consoles, console=console)
             return {'matches': [match.serializable_info for match in matches]}
 
-        return scan_report(directory, describe, report_format, output_path, min_match=min_match)
+        # The directory is server-local, so playlists in it are followed, as the CLI does.
+        return scan_report(directory, describe, report_format, output_path, min_match=min_match, follow_playlists=True)
 
     return {
         'rom_report': rom_report,

@@ -117,4 +117,20 @@ def test_playlist_does_not_read_server_files(get_test_data: Callable[[str], Path
     target = get_test_data('synthetic.sms')
     data = base64.b64encode(f'{target}\n'.encode()).decode()
     tools = create_tools(Config(version=1, concurrency=IN_PROCESS))
-    assert tools['ra_hash'](data=data, filename='game.m3u') == {'result': ''}
+    with pytest.raises(ToolError, match='submit the media named by its first entry'):
+        tools['ra_hash'](data=data, filename='game.m3u')
+
+
+def test_local_playlist(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''A server-local playlist MUST be followed, and one whose first entry is missing MUST be a tool error.'''
+    target = get_test_data('synthetic.sms')
+    expected = SMSModern(target, autopatch=False).hashes['retroachievements_hash']
+    (tmp_path / 'game.sms').write_bytes(target.read_bytes())
+    playlist = tmp_path / 'game.m3u'
+    playlist.write_text('game.sms\n', encoding='utf-8')
+    missing = tmp_path / 'missing.m3u'
+    missing.write_text('missing.sms\n', encoding='utf-8')
+    tools = create_tools(Config.model_validate({'version': 1, 'concurrency': IN_PROCESS, 'mcp': {'local-files': True}}))
+    assert tools['ra_hash'](file_path=str(playlist)) == {'result': expected}
+    with pytest.raises(ToolError, match='No RetroAchievements hash could be computed'):
+        tools['ra_hash'](file_path=str(missing))
