@@ -15,7 +15,7 @@ The tables use these symbols:
   or only some forms of the format are supported.
 - —: not applicable.
 
-For ✴️ and ⚠️, the `Conditions` item in the format details describes the requirements and limitations.
+For ✴️, 🔒, and ⚠️, the `Conditions` item in the format details describes the requirements and limitations.
 In the `Filesystem Access` column, — also applies to formats without an internal filesystem structure.
 
 ## Current Generation Support
@@ -53,13 +53,14 @@ multiple formats match a given ROM, then the most specific format is automatical
 always take precedence over iNES even though all NES 2.0 ROMs can also be parsed as iNES ROMs).
 
 When an archive is given as a whole instead of a specific file within it, formats whose ROMs may consist of more than
-one file (such as CUE sheets with their BIN files) are checked against the only file in the archive with one of their
-file extensions. Every other format is checked against each file in the archive that may hold a ROM in that
-format, and the strongest match among them is used. Text files (`.txt` and `.nfo`), files without an extension, and
-files with the extension of a supported container or patch format are skipped unless the format itself uses that
-extension. Files with an extension that no supported ROM format uses are always skipped. When an archive is loaded as a
-specific format, the file that matches that format best is loaded, preferring the file listed first in the archive if
-several match equally well.
+one file (such as CUE sheets with their BIN files) are checked against their primary file, which must be the only file
+in the archive that can be one (for most formats, the only file with one of their file extensions; split formats whose
+parts share an extension, such as split Xbox CCI images, cannot be checked this way). Every other format is checked
+against each file in the archive that may hold a ROM in that format, and the strongest match among them is used. Text
+files (`.txt` and `.nfo`), files without an extension, and files with the extension of a supported container or patch
+format are skipped unless the format itself uses that extension. Files with an extension that no supported ROM format
+uses are always skipped. When an archive is loaded as a specific format, the file that matches that format best is
+loaded, preferring the file listed first in the archive if several match equally well.
 
 ROM information includes a `filename` entry listing the fields parsed from the ROM file name (without its extension) by
 each of the No-Intro, Redump, and TOSEC naming conventions that it matches, each along with the matched convention in
