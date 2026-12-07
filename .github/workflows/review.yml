@@ -21,6 +21,33 @@ env:
   NATIVE_BUILD_DEPS: build-essential cmake ninja-build
 
 jobs:
+  # Pre-generates the uv cache for use by all the other jobs. This ends up building some wheels in most cases so it needs the full runner
+  # and not slim. Stuff using the cache that builds things MUST use same Ubuntu version used for the `ubuntu-slim` runners, including this job.
+  uv-cache:
+    name: uv-cache
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Clone repository
+        uses: actions/checkout@v7
+      # The pattern MUST match BOOTSTRAP_REGEX in ci-config.py, which checks that it finds both versions.
+      - name: Read the Python and uv versions
+        id: bootstrap
+        run: |
+          sed -n -E "s/^  (python|uv): '([^']+)'$/\1=\2/p" .github/ci.yml >> "$GITHUB_OUTPUT"
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ steps.bootstrap.outputs.python }}
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.4.1
+        with:
+          version: ${{ steps.bootstrap.outputs.uv }}
+          python-version: ${{ steps.bootstrap.outputs.python }}
+          enable-cache: true
+          prune-cache: true
+      - name: Install dependencies
+        run: uv sync --locked --all-extras --no-install-local
+
   # Selects the checks to run, and reads the tool versions and job matrices from .github/ci.yml. The hooks in
   # .pre-commit-config.yaml define the files each check is needed for, so a pull request runs the checks whose hooks
   # select a file it changes. Pushes, and pull requests that change this workflow or the CI configuration, run every
@@ -28,6 +55,7 @@ jobs:
   changes:
     name: changes
     runs-on: ubuntu-slim
+    needs: uv-cache
     outputs:
       build: ${{ steps.build.outputs.build }}
       hooks: ${{ steps.hooks.outputs.hooks }}
@@ -57,11 +85,12 @@ jobs:
         with:
           python-version: ${{ steps.bootstrap.outputs.python }}
       - name: Install uv
-        uses: astral-sh/setup-uv@v10
+        uses: astral-sh/setup-uv@v10.4.1
         with:
           version: ${{ steps.bootstrap.outputs.uv }}
           python-version: ${{ steps.bootstrap.outputs.python }}
           enable-cache: true
+          prune-cache: true
       - name: Install dependencies
         run: uv sync --locked --only-dev
       - name: Select hooks
@@ -137,11 +166,12 @@ jobs:
         with:
           python-version: ${{ needs.changes.outputs.python }}
       - name: Install uv
-        uses: astral-sh/setup-uv@v10
+        uses: astral-sh/setup-uv@v10.4.1
         with:
           version: ${{ needs.changes.outputs.uv }}
           python-version: ${{ needs.changes.outputs.python }}
           enable-cache: true
+          prune-cache: true
       - name: Install dependencies
         run: uv sync --locked --only-dev
       - name: Install clang-format and clang-tidy
@@ -175,11 +205,12 @@ jobs:
         with:
           python-version: ${{ needs.changes.outputs.python }}
       - name: Install uv
-        uses: astral-sh/setup-uv@v10
+        uses: astral-sh/setup-uv@v10.4.1
         with:
           version: ${{ needs.changes.outputs.uv }}
           python-version: ${{ needs.changes.outputs.python }}
           enable-cache: true
+          prune-cache: true
       - name: Install dependencies
         run: uv sync --locked --only-dev
       - name: Check commit messages
@@ -205,7 +236,7 @@ jobs:
       contents: read
       pull-requests: write
     name: actionlint
-    runs-on: ubuntu-slim
+    runs-on: ubuntu-24.04
     steps:
       - name: Clone repository
         uses: actions/checkout@v7
@@ -228,11 +259,12 @@ jobs:
         with:
           python-version: ${{ needs.changes.outputs.python }}
       - name: Install uv
-        uses: astral-sh/setup-uv@v10
+        uses: astral-sh/setup-uv@v10.4.1
         with:
           version: ${{ needs.changes.outputs.uv }}
           python-version: ${{ needs.changes.outputs.python }}
           enable-cache: true
+          prune-cache: true
       - name: Install dependencies
         run: uv sync --locked --only-dev
       - name: Run rumdl
@@ -251,11 +283,12 @@ jobs:
         with:
           python-version: ${{ needs.changes.outputs.python }}
       - name: Install uv
-        uses: astral-sh/setup-uv@v10
+        uses: astral-sh/setup-uv@v10.4.1
         with:
           version: ${{ needs.changes.outputs.uv }}
           python-version: ${{ needs.changes.outputs.python }}
           enable-cache: true
+          prune-cache: true
       - name: Install dependencies
         run: uv sync --locked --only-dev
       - name: Run typos
@@ -274,11 +307,12 @@ jobs:
         with:
           python-version: ${{ needs.changes.outputs.python }}
       - name: Install uv
-        uses: astral-sh/setup-uv@v10
+        uses: astral-sh/setup-uv@v10.4.1
         with:
           version: ${{ needs.changes.outputs.uv }}
           python-version: ${{ needs.changes.outputs.python }}
           enable-cache: true
+          prune-cache: true
       - name: Install dependencies
         run: uv sync --locked --only-dev
       - name: Run detect-secrets
@@ -299,11 +333,12 @@ jobs:
         with:
           python-version: ${{ needs.changes.outputs.python }}
       - name: Install uv
-        uses: astral-sh/setup-uv@v10
+        uses: astral-sh/setup-uv@v10.4.1
         with:
           version: ${{ needs.changes.outputs.uv }}
           python-version: ${{ needs.changes.outputs.python }}
           enable-cache: true
+          prune-cache: true
       - name: Install dependencies
         run: uv sync --locked --only-dev
       - name: Run scripts/check-labels.py
@@ -322,11 +357,12 @@ jobs:
         with:
           python-version: ${{ needs.changes.outputs.python }}
       - name: Install uv
-        uses: astral-sh/setup-uv@v10
+        uses: astral-sh/setup-uv@v10.4.1
         with:
           version: ${{ needs.changes.outputs.uv }}
           python-version: ${{ needs.changes.outputs.python }}
           enable-cache: true
+          prune-cache: true
       - name: Install dependencies
         run: uv sync --locked --only-dev
       - name: Run yamllint
@@ -345,11 +381,12 @@ jobs:
         with:
           python-version: ${{ needs.changes.outputs.python }}
       - name: Install uv
-        uses: astral-sh/setup-uv@v10
+        uses: astral-sh/setup-uv@v10.4.1
         with:
           version: ${{ needs.changes.outputs.uv }}
           python-version: ${{ needs.changes.outputs.python }}
           enable-cache: true
+          prune-cache: true
       - name: Install python dependencies
         run: uv sync --locked --only-dev
       - name: Run ruff
@@ -374,11 +411,12 @@ jobs:
           path: .mypy_cache
           key: mypy-${{ runner.os }}-${{ needs.changes.outputs.python }}-${{ hashFiles('**/uv.lock') }}
       - name: Install uv
-        uses: astral-sh/setup-uv@v10
+        uses: astral-sh/setup-uv@v10.4.1
         with:
           version: ${{ needs.changes.outputs.uv }}
           python-version: ${{ needs.changes.outputs.python }}
           enable-cache: true
+          prune-cache: true
       - name: Install python dependencies
         run: uv sync --locked --all-extras --no-install-workspace
       - name: Run mypy
@@ -409,11 +447,12 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - name: Install uv
-        uses: astral-sh/setup-uv@v10
+        uses: astral-sh/setup-uv@v10.4.1
         with:
           version: ${{ needs.changes.outputs.uv }}
           python-version: ${{ matrix.python }}
           enable-cache: true
+          prune-cache: true
       - name: Download the native wheels
         uses: actions/download-artifact@v8
         with:
@@ -447,11 +486,12 @@ jobs:
         with:
           python-version: ${{ needs.changes.outputs.python }}
       - name: Install uv
-        uses: astral-sh/setup-uv@v10
+        uses: astral-sh/setup-uv@v10.4.1
         with:
           version: ${{ needs.changes.outputs.uv }}
           python-version: ${{ needs.changes.outputs.python }}
           enable-cache: true
+          prune-cache: true
       - name: Install python dependencies
         run: uv sync --locked --only-dev
       - name: Run bandit
@@ -470,11 +510,12 @@ jobs:
         with:
           python-version: ${{ needs.changes.outputs.python }}
       - name: Install uv
-        uses: astral-sh/setup-uv@v10
+        uses: astral-sh/setup-uv@v10.4.1
         with:
           version: ${{ needs.changes.outputs.uv }}
           python-version: ${{ needs.changes.outputs.python }}
           enable-cache: true
+          prune-cache: true
       - name: Install python dependencies
         run: uv sync --locked --only-dev
       - name: Run reuse lint
@@ -493,11 +534,12 @@ jobs:
         with:
           python-version: ${{ needs.changes.outputs.python }}
       - name: Install uv
-        uses: astral-sh/setup-uv@v10
+        uses: astral-sh/setup-uv@v10.4.1
         with:
           version: ${{ needs.changes.outputs.uv }}
           python-version: ${{ needs.changes.outputs.python }}
           enable-cache: true
+          prune-cache: true
       - name: Install python dependencies
         run: uv sync --locked --only-dev
       - name: Run cython-lint
@@ -516,11 +558,12 @@ jobs:
         with:
           python-version: ${{ needs.changes.outputs.python }}
       - name: Install uv
-        uses: astral-sh/setup-uv@v10
+        uses: astral-sh/setup-uv@v10.4.1
         with:
           version: ${{ needs.changes.outputs.uv }}
           python-version: ${{ needs.changes.outputs.python }}
           enable-cache: true
+          prune-cache: true
       - name: Install python dependencies
         run: uv sync --locked --only-dev
       - name: Run gersemi
@@ -531,7 +574,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.native-rust != '[]'
     name: native-rust-lint (${{ matrix.package }})
-    runs-on: ubuntu-slim
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
@@ -578,11 +621,12 @@ jobs:
         with:
           python-version: ${{ needs.changes.outputs.python }}t
       - name: Install uv
-        uses: astral-sh/setup-uv@v10
+        uses: astral-sh/setup-uv@v10.4.1
         with:
           version: ${{ needs.changes.outputs.uv }}
           python-version: ${{ needs.changes.outputs.python }}t
           enable-cache: true
+          prune-cache: true
       - name: Download the wheel
         uses: actions/download-artifact@v8
         with:
@@ -614,7 +658,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.native-tsan != '[]'
     name: native-tsan
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
@@ -637,11 +681,12 @@ jobs:
       - name: Reduce address space layout randomization for ThreadSanitizer
         run: sudo sysctl -w vm.mmap_rnd_bits=28
       - name: Install uv
-        uses: astral-sh/setup-uv@v10
+        uses: astral-sh/setup-uv@v10.4.1
         with:
           version: ${{ needs.changes.outputs.uv }}
           python-version: ${{ needs.changes.outputs.python }}
           enable-cache: true
+          prune-cache: true
       # Only the Rust builds are cached, as the Cython builds use a new build directory in every run.
       - name: Install sccache
         if: matrix.rust
