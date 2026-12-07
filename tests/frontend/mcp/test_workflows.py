@@ -229,8 +229,12 @@ def test_dat_cache_tools(workflows: dict[str, Callable[..., dict[str, Any]]], tm
     assert workflows['dat_cache'](file_path=str(dat))['result']['added'] == 1
     assert workflows['cache_stat']()['result']['dat']['entries'] == 1
     dat.unlink()
-    assert workflows['cache_prune']()['result']['removed'] == 1
-    assert workflows['cache_stat']()['result']['dat']['entries'] == 0
+    pruned = workflows['cache_prune']()['result']
+    assert pruned['removed'] == pruned['dat']['removed'] + pruned['submission']['removed'] == 1
+    assert pruned['submission'] == {'removed': 0, 'freed': 0}
+    stats = workflows['cache_stat']()['result']
+    assert stats['dat']['entries'] == 0
+    assert set(stats['submission']) == {'path', 'entries', 'size'}
 
 
 def test_rom_convert_and_dat_report(workflows: dict[str, Callable[..., dict[str, Any]]], tmp_path: Path) -> None:

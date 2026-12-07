@@ -276,6 +276,36 @@ class SubmissionStore:
         '''The largest size of a submitted file, in bytes, or None for no limit.'''
         return self.__max_size
 
+    def stat(self: Self) -> tuple[int, int]:
+        '''Return the number of files stored and their total size in bytes.'''
+        if not self.__directory.is_dir():
+            return 0, 0
+
+        with self.__locked():
+            sizes = self.__entries()
+
+        return len(sizes), sum(size for _, _, size in sizes)
+
+    def prune(self: Self) -> tuple[int, int]:
+        '''Delete unused files beyond the limits and leftovers of failed writes, returning the files deleted and bytes freed.'''
+        if not self.__directory.is_dir():
+            return 0, 0
+
+        with self.__locked():
+            return self.__trim()
+
+    def __entries(self: Self) -> list[tuple[int, Path, int]]:
+        '''Return the modification time, path, and size of each stored file. The lock of the cache MUST be held.'''
+        entries: list[tuple[int, Path, int]] = []
+
+        with os.scandir(self.__directory) as it:
+            for child in it:
+                if child.is_dir(follow_symlinks=False) and _ENTRY_RE.fullmatch(child.name):
+                    with contextlib.suppress(OSError):
+                        entries.append((child.stat(follow_symlinks=False).st_mtime_ns, Path(child.path), _dir_size(Path(child.path))))
+
+        return entries
+
     @contextlib.contextmanager
     def __locked(self: Self) -> Generator[None, None, None]:
         '''Hold the lock of the cache, creating the cache directory first if needed.'''
@@ -437,8 +467,10 @@ class SubmissionStore:
             with contextlib.suppress(OSError):
                 _lock_path(temp).unlink(missing_ok=True)
 
-    def __trim(self: Self) -> None:
+    def __trim(self: Self) -> tuple[int, int]:
         '''Delete unused files until the limits are met, and leftovers of failed writes. The lock of the cache MUST be held.
+
+           Returns the number of stored files deleted and the bytes they held.
 
            Only subdirectories and lock files with the names this cache
            gives them are deleted, so that a damaged or shared directory
@@ -477,6 +509,7 @@ class SubmissionStore:
 
         count = len(entries)
         total = sum(size for _, _, size in entries)
+        removed = freed = 0
 
         for _, directory, size in sorted(entries, key=lambda x: (x[0], x[1].name)):
             if count <= self.__max_entries and total <= self.__max_disk_usage:
@@ -485,6 +518,10 @@ class SubmissionStore:
             if _delete_dir(directory):
                 count -= 1
                 total -= size
+                removed += 1
+                freed += size
+
+        return removed, freed
 
 
 __all__: Final = (

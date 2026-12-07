@@ -625,3 +625,20 @@ def test_files_damaged_and_evicted(tmp_path: Path) -> None:
         pass
 
     assert _entries(tmp_path) == [other.parent]
+
+
+def test_stat_and_prune(tmp_path: Path) -> None:
+    '''stat() MUST count stored files and their size, and prune() MUST delete those beyond the limits.'''
+    assert _store(tmp_path / 'missing').stat() == (0, 0)
+    assert _store(tmp_path / 'missing').prune() == (0, 0)
+    store = _store(tmp_path)
+
+    with store.file(_b64(b'one'), 'a.bin'), store.file(_b64(b'four'), 'b.bin'):
+        pass
+
+    assert store.stat() == (2, 7)
+    assert store.prune() == (0, 0)
+    removed, freed = _store(tmp_path, max_entries=1).prune()
+    assert removed == 1
+    assert freed in (3, 4)
+    assert store.stat() == (1, 7 - freed)

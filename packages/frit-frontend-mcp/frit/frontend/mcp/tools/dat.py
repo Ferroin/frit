@@ -387,15 +387,28 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
             return {'result': {'database': db_id, 'path': destination, 'files': count}}
 
     def cache_stat() -> dict[str, Any]:
-        '''Report each cache's path, number of entries, and apparent size in bytes.'''
+        '''Report the path, number of entries, and apparent size in bytes of the DAT cache (dat) and submission cache (submission).'''
         cache = dat_disk_cache()
         stats = cache.stat()
-        return {'result': {'dat': {'path': str(cache.directory), 'entries': stats.entries, 'size': stats.size}}}
+        submissions = state.submissions
+        entries, size = submissions.stat()
+        return {'result': {
+            'dat': {'path': str(cache.directory), 'entries': stats.entries, 'size': stats.size},
+            'submission': {'path': str(submissions.directory), 'entries': entries, 'size': size},
+        }}
 
     def cache_prune() -> dict[str, Any]:
-        '''Remove stale and excess cache entries. Return the number removed and bytes freed.'''
+        '''Remove stale and excess entries of the DAT and submission caches.
+
+        Return the total number removed and bytes freed, and those of each cache under dat and submission.
+        '''
         result = dat_disk_cache().prune()
-        return {'result': {'removed': result.removed, 'freed': result.freed}}
+        removed, freed = state.submissions.prune()
+        return {'result': {
+            'removed': result.removed + removed, 'freed': result.freed + freed,
+            'dat': {'removed': result.removed, 'freed': result.freed},
+            'submission': {'removed': removed, 'freed': freed},
+        }}
 
     return {
         'db_list': db_list,
