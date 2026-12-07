@@ -131,7 +131,7 @@ jobs:
       - name: Clone repository
         uses: actions/checkout@v7
         with:
-          lfs: true
+          submodules: recursive
       - name: Setup Python
         uses: actions/setup-python@v7
         with:
@@ -269,8 +269,6 @@ jobs:
     steps:
       - name: Clone repository
         uses: actions/checkout@v7
-        with:
-          lfs: true
       - name: Setup Python
         uses: actions/setup-python@v7
         with:
@@ -296,8 +294,6 @@ jobs:
     steps:
       - name: Clone repository
         uses: actions/checkout@v7
-        with:
-          lfs: true
       - name: Setup Python
         uses: actions/setup-python@v7
         with:
@@ -407,7 +403,7 @@ jobs:
       - name: Clone repository
         uses: actions/checkout@v7
         with:
-          lfs: true
+          submodules: recursive
       - name: Setup Python
         uses: actions/setup-python@v7
         with:
@@ -576,7 +572,7 @@ jobs:
       - name: Clone repository
         uses: actions/checkout@v7
         with:
-          lfs: true
+          submodules: recursive
       - name: Setup Python
         uses: actions/setup-python@v7
         with:
@@ -629,7 +625,6 @@ jobs:
         uses: actions/checkout@v7
         with:
           submodules: recursive
-          lfs: true
       - name: Setup Python
         uses: actions/setup-python@v7
         with:
