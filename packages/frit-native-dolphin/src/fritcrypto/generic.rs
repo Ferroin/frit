@@ -89,8 +89,10 @@ pub fn expand(key: &[u8; 16], encrypt: bool) -> [[u32; 4]; 11] {
             .to_le_bytes()
             .map(|byte| TABLES.forward[byte as usize]);
         keys[round][0] = prev[0] ^ u32::from_le_bytes(sub) ^ u32::from(constant);
-        for i in 1..4 {
-            keys[round][i] = prev[i] ^ keys[round][i - 1];
+        let mut word = keys[round][0];
+        for (key, &previous) in keys[round][1..].iter_mut().zip(&prev[1..]) {
+            word ^= previous;
+            *key = word;
         }
         constant = times2(constant);
     }
