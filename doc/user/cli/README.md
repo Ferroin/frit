@@ -31,7 +31,7 @@ If the files share a directory inside an archive, specify the path to the child 
 See [CHD format support](../../formats/README.md#optical-media-formats).
 
 ROM information, conversion, and filesystem commands support softpatching. Automatic patch discovery is enabled by
-default. Use `--no-autopatch` to inspect the original image, and repeat `--patch FILE` to apply patches explicitly.
+default. Use `--no-autopatch` to inspect the original image, and repeat `--patch FILE` (`-p FILE`) to apply patches explicitly.
 `--patch-format FORMAT_ID` selects a supplied patch's format. Explicit patches still apply with `--no-autopatch`.
 
 For human output, commands show a transient status on stderr when stderr is connected to a terminal.
@@ -212,9 +212,9 @@ Shell output is plain text on terminals and when redirected.
 Filesystem `cat` always emits raw bytes; configuration dump commands always emit their named format.
 Commands that write files generally print nothing on success. Check the exit status; errors are reported on stderr.
 
-`--config-file FILE` selects a configuration file; otherwise FRIT searches its user configuration folder for one.
+`--config-file FILE` (`-c FILE`) selects a configuration file; otherwise FRIT searches its user configuration folder for one.
 Command-line options override configuration values. See the [configuration guide](../CONFIG.md) for how configuration
-files are found and every option they accept, including the [plugins](../PLUGINS.md) to load. `--log-level` and
+files are found and every option they accept, including the [plugins](../PLUGINS.md) to load. `--log-level` (`-l`) and
 `--log-file` control logging. The default log level is `NONE`. Console logs are formatted with Rich and sent to stderr.
 When a log file is configured, the console displays errors and critical messages. Missing directories leading to the
 log file are created. Command errors appear on stderr even when logging is disabled or set to `CRITICAL`.
@@ -255,7 +255,9 @@ If `frit-frontend-mcp` is installed in the same Python environment, `frit help` 
 Use `frit mcp` to start the server.
 Put server options after `mcp`, for example `frit mcp --transport http --port 8000`.
 The server also accepts the root `--config-file` option. A server-specific `--config-file` takes precedence.
-Run `frit mcp --help` or see the [MCP server guide](../mcp/README.md) for startup options.
+Run `frit mcp --help` or see the [MCP server guide](../mcp/README.md) for startup options. Its short options are
+`-c` (`--config-file`), `-t` (`--transport`), `-h` (`--host`), `-p` (`--port`), and `-l` (`--log-level`); note that
+`-h` selects the host rather than showing help, which `--help` does.
 
 ## Feature availability
 
@@ -413,7 +415,10 @@ patch produces. When the source patch's format must be applied in full before it
 UPS and BPS, `patch convert` first shows the same bar as `patch apply` while applying it.
 
 Patch apply, create, convert, and auto apply require their destination file not to exist. Patch create and convert
-support repeatable `--flag NAME[=VALUE]` generation options. For BPS, `--flag prune-candidates` enables optional
+support repeatable `--flag NAME[=VALUE]` generation options. Choosing the `xdelta3` alias of the VCDIFF format as the
+output format sets its `xdelta3` flag unless that flag is given explicitly. `patch convert` also accepts
+`--source-format FORMAT` to assume the format of the source patch and `--exclude-patch-formats` to exclude formats
+from its detection. For BPS, `--flag prune-candidates` enables optional
 match pruning and preserves the generated patch bytes. Use `frit patch format info FORMAT` to list the available flags.
 
 ROM conversion availability depends on the input and output format pair. Use `frit rom format info OUTPUTFORMAT`
@@ -445,7 +450,8 @@ option was specified. An explicit value, including `null`, is marked `specified`
 ## Container commands
 
 Use `frit container format list --aliases` to list format IDs and aliases. The `create` and `convert` commands
-accept repeatable `--flags NAME[=VALUE]` options. Run `frit container format info FORMAT` for the target format's
+accept repeatable `--flags NAME[=VALUE]` options, which may also be spelled `--flag`, as in `db export`. Run
+`frit container format info FORMAT` for the target format's
 creation flags.
 
 `frit container create zip assets assets.zip --flags type=zip` archives the files under `assets` using paths relative
