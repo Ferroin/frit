@@ -2107,6 +2107,16 @@ Images start with the `ZXTape!\x1A` signature and hold ZX81 program blocks (bloc
 
 ### Sony PlayStation
 
+#### Sony PlayStation encrypted disc image in PBP format
+
+- **Support Planned**: No
+- **File Extensions**: `.pbp`
+
+PlayStation Store releases of PlayStation games for the PSP, PS3, and PS Vita, whose `PSISOIMG0000` disc data is
+encrypted with PGD (marked by `\0PGD` at offset 0x400 of the disc data). Decrypting them requires console-specific keys.
+
+[PSP Development Wiki: PBP](https://www.psdevwiki.com/psp/PBP)
+
 #### Sony PlayStation executable in PS-X EXE format
 
 - **Support Planned**: Yes

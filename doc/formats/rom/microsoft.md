@@ -95,7 +95,7 @@ title name, and region flags. The serial number is derived from the title ID, su
 - **Converts From**: `microsoft-xbox-cci`
 
 This is an image of the complete disc, including the DVD-Video partition, as catalogued by Redump. The game partition
-must start at offset 0x18300000.
+must start at offset 0x18300000. CCI images holding only the game partition cannot be converted to this format.
 
 ### Microsoft Xbox disc image in XISO format
 

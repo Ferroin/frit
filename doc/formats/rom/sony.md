@@ -155,10 +155,12 @@ represent them accurately.
 
 ### Sony PlayStation disc image in PBP format
 
-- **Detect Support**: Yes
-- **Read Support**: Yes
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
 - **Write Support**: Yes
 - **Filesystem Access**: Yes
+- **Conditions**: PBP images encrypted for the PlayStation Store with PGD are neither detected nor read; see
+  [encrypted PlayStation PBP images](../UNSUPPORTED.md#sony-playstation-encrypted-disc-image-in-pbp-format).
 - **Verified Against Real Dumps**: No
 - **Detection**: PBP header, disc table, and disc structure
 - **File Extensions**: `.pbp`

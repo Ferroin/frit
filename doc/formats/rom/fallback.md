@@ -78,11 +78,13 @@ file, if present, must hold the subchannel data of every track. Filename structu
 
 ### Generic MDS/MDF disc images
 
-- **Detect Support**: Yes
-- **Read Support**: Yes
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
 - **Write Support**: No
 - **Filesystem Access**: Conditional
-- **Conditions**: Filesystem access requires a data track with a recognized ISO 9660 or UDF filesystem.
+- **Conditions**: Only MDS version 1 files whose tracks are each stored in a single data file are supported; other MDS
+  files are neither detected nor read. Filesystem access requires a data track with a recognized ISO 9660 or UDF
+  filesystem.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.mds`
