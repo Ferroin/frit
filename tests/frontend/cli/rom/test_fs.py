@@ -435,3 +435,23 @@ def test_mount_errors(rom: tuple[Path, dict[str, ROMFSImage]], tmp_path: Path, m
     result = CliRunner().invoke(fs_module.FS, ('mount', '--symlinks', 'resolve', str(rom[0]), str(tmp_path)))
     assert result.exit_code == 1
     assert message in result.output
+
+
+@pytest.mark.parametrize('source', ('fs0/FILE', 'fs0/SUB', '/'))
+def test_cp_missing_parents(rom: tuple[Path, dict[str, ROMFSImage]], tmp_path: Path, source: str) -> None:
+    '''Missing parent directories of DESTINATION MUST be created.'''
+    target = tmp_path / 'a' / 'b' / 'out'
+    result = CliRunner().invoke(fs_module.FS, ('cp', str(rom[0]), source, str(target)))
+    assert result.exit_code == 0, result.output
+    assert target.exists()
+
+
+def test_directory_rom(tmp_path: Path) -> None:
+    '''Directory ROMs, such as arcade sets, MUST be accepted and show an empty virtual root.'''
+    source = tmp_path / 'set'
+    source.mkdir()
+    for name in ('homebrew-p1.p1', '100-m1.m1', '100-c1.c1', '100-c2.c2', 'sm1.sm1'):
+        (source / name).write_bytes(b'x')
+    result = CliRunner().invoke(CLI, ('--output-format', 'yaml', 'rom', 'fs', 'ls', str(source), '/'))
+    assert result.exit_code == 0, result.output
+    assert yaml.safe_load(result.output) == []

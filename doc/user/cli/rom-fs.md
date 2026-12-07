@@ -10,7 +10,8 @@ frit rom fs cp image.rom fs0/path/to/directory extracted
 frit rom fs mount image.rom /mnt/image
 ```
 
-Each command other than `mount` requires a ROM path and a path inside the ROM. `cp` also requires a local destination,
+Each command other than `mount` requires a ROM path and a path inside the ROM. The ROM path may also be a directory
+ROM, such as an arcade set, or a file inside an archive. `cp` also requires a local destination,
 and `mount` requires a local mount point instead of a path inside the ROM (see [Mounting](#mounting)). How the virtual
 root is laid out, how paths and symbolic links are resolved, and what `ls` and `stat` report, including the timestamp
 and metadata fields, is described in the [common filesystem guide](../rom-fs.md).
@@ -29,7 +30,7 @@ directory. Copying `/` or `.` copies the virtual root's contents directly into t
 merged, and empty directories are retained. Existing files cause an error and are never overwritten. Destination
 symlinks, including dangling links and symlink entries inside the copied tree, are rejected. Source entry names that
 could escape the local destination are rejected. Collisions are checked before copying begins; an I/O failure during
-copying may leave completed files and directories in place. The parent of a new destination must already exist. Copying
+copying may leave completed files and directories in place. Missing parent directories of the destination are created. Copying
 preserves file contents; it does not preserve host permissions or timestamps. Successful copies produce no output.
 For human output on a terminal, `cp` shows a progress bar on stderr with the bytes of file contents copied out of
 the total size of the files being copied.

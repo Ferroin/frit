@@ -471,7 +471,8 @@ directories, and a compressed file exposes one file named after the input with t
 - `frit container stat assets.zip/sprites/player.png` reports the file's uncompressed size in bytes.
 - `frit container cat game.bin.gz/game.bin` writes the decompressed bytes to stdout.
 - `frit container cp assets.zip images` copies the root's contents into `images`. The older form
-  `frit container cp CONTAINER MEMBER DESTINATION` is also accepted.
+  `frit container cp CONTAINER MEMBER DESTINATION` is also accepted. Missing parent directories of `DESTINATION` are
+  created.
 - `frit container cp assets.zip/sprites images` copies the directory. If `images` already exists as a directory,
   the copy goes into `images/sprites`. A single file can be copied to a filename or an existing directory.
 - For human output on a terminal, `container cp` shows a progress bar on stderr with the uncompressed bytes copied

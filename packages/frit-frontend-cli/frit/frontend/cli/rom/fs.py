@@ -106,6 +106,10 @@ def _plan(stack: Stack, destination: Path, symlinks: str) -> _Plan:
 def _copy(plan: _Plan) -> None:
     '''Create a planned copy, showing the bytes of file contents copied when show_progress() allows it.'''
     directories, files, links = plan
+    # Missing parent directories of the destination are created, as container cp does.
+    first = next(iter((*directories, *(target for _, target in files), *(target for _, target in links))), None)
+    if first is not None:
+        first.parent.mkdir(parents=True, exist_ok=True)
     for directory in directories:
         directory.mkdir(exist_ok=True)
     with copy_progress('Copying', lambda: sum(len(source) if isinstance(source, bytes) else source.size for source, _ in files)) as progress:
@@ -127,7 +131,7 @@ def _copy(plan: _Plan) -> None:
 
 def _rom_options[F: Callable[..., None]](callback: F) -> F:
     '''Add the ROMFILE argument and the standard ROM-loading options to a command callback.'''
-    callback = click.argument('romfile', type=ArchivePath(exists=True, dir_okay=False, readable=True, path_type=Path))(callback)
+    callback = click.argument('romfile', type=ArchivePath(exists=True, dir_okay=True, readable=True, path_type=Path))(callback)
     callback = EXCLUDE_CONTAINER_FORMATS(EXCLUDE_PATCH_FORMATS(EXCLUDE_ROM_FORMATS(autopatch_option()(callback))))
     callback = click.option('--format', 'fmt', type=ROM_ID_TYPE, help='Assume this ROM format.')(callback)
     callback = click.option('--patch', '-p', multiple=True, type=ArchivePath(exists=True, dir_okay=False, path_type=Path),
