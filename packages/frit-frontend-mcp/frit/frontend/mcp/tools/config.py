@@ -40,14 +40,18 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         return {'result': plugin_report(state.snapshot.config)}
 
     def config_dump(format: Literal['json', 'toml', 'yaml'] = 'json') -> dict[str, Any]:
-        '''Return effective configuration text as JSON, TOML or YAML. Configured plugin option values are omitted.'''
+        '''Return effective configuration text as JSON (the default), TOML or YAML. Configured plugin option values are omitted.
+
+        YAML output starts with a --- document marker, as `frit config dump yaml` does.
+        '''
         from .._configuration import serialize_config
 
         cfg = state.snapshot.config.model_dump(mode='json', exclude_none=True, by_alias=True)
         for module, settings in cfg['plugins'].items():
             if isinstance(settings, dict):
                 cfg['plugins'][module] = {name: True if isinstance(value, dict) else value for name, value in settings.items()}
-        return {'result': serialize_config(cfg, format)}
+        text = serialize_config(cfg, format)
+        return {'result': f'---\n{text}' if format == 'yaml' else text}
 
     return {
         'features': features,

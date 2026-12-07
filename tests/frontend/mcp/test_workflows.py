@@ -176,6 +176,8 @@ def test_config_formats(workflows: dict[str, Callable[..., dict[str, Any]]]) -> 
     '''Config dump must serialize each supported format.'''
     for format, parse in (('json', json.loads), ('toml', tomllib.loads), ('yaml', yaml.safe_load)):
         assert parse(workflows['config_dump'](format)['result'])['version'] == 1
+    assert workflows['config_dump']('yaml')['result'].startswith('---\n')
+    assert not workflows['config_dump']()['result'].startswith('---')
 
 
 def test_config_setup_elicits_then_writes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
