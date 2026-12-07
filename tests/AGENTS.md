@@ -25,14 +25,12 @@ These rules supplement the root `AGENTS.md`, whose requirement language and rule
   ROM file of the required type with an acceptable license is available, synthetic data MUST be used instead.
 - Tests SHOULD be grouped into modules by the module they test, named `test_<name>.py` after the file containing that
   module, and the directory structure under `tests/` SHOULD mirror that of the `frit` namespace package.
-- All binary test data files that are larger than or equal to 512 KiB in size uncompressed MUST be compressed using
-  `zstd --ultra --long -22`. Smaller binary test data SHOULD be similarly compressed unless the compressed file is
-  larger than the original uncompressed file or the original uncompressed file is less than 16 KiB in size. If the data
-  is already compressed, it should be decompressed or recompressed as required to comply with this requirement. This
-  requirement does not apply to container files such as ZIP or TAR archives.
-- Binary files MUST be marked for Git LFS storage in `.gitattributes` prior to being staged or committed. Matching for
-  this purpose in `.gitattributes` SHOULD be performed by file extension if possible, and by full file path within the
-  repository if not.
+- Binary test data files larger than 16 MiB MUST NOT be stored in the repository.
+- All binary test data files MUST be marked as binary in `.gitattributes` prior to being staged or committed. Matching for this purpose in
+  `.gitattributes` SHOULD be performed by file extension if possible, and by full file path within the repository if not.
+- All binary test data files that are not already compressed (either as an inherent aspect of their file format, or via an external compression
+  mechanism) and are larger than or equal to 16 KiB in size uncompressed MUST be compressed using `zstd --ultra --long -22`. If the compressed
+  file is larger than the original uncompressed file, it MAY be stored uncompressed.
 - Tests of file autodetection across plugin load orders MUST compare sets of matches. Equal-priority matches MAY be
   returned in any relative order.
 - Test modules SHOULD NOT import other test modules. Shared helpers should be defined either using conftest.py, or in a
