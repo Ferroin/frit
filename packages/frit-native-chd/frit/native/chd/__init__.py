@@ -78,6 +78,10 @@ def write_chd(
        hold at least that much data. The GIL is released while hunks are
        compressed, and taken for each call to a stream.
 
+       `threads` must be 1 to 4, and at most four codecs may be given;
+       `hunk_bytes` must be a positive multiple of `unit_bytes` no larger
+       than 0xFFFFFF; otherwise ValueError is raised.
+
        Metadata entries are (four-byte tag, contents, include in overall SHA-1).
        An output path is published atomically after the writer finishes.
     '''

@@ -356,7 +356,7 @@ def extract(source, targets, /, *, password=None, archive_type='7z', volume_name
 
 
 def write(target, entries, /, *, properties=None, password=None, sfx_stub=b''):
-    '''Write a new archive to a seekable binary target.
+    '''Write a new 7z archive to a seekable binary target. Only 7z archives are written.
 
        Each input stream starts at its member's first byte and is used
        exclusively during the call. Property names and values follow the

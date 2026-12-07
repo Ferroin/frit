@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: LGPL-2.1-or-later
 
-'''Metadata of items in a 7-Zip archive.'''
+'''Metadata of items in an archive read by the 7-Zip engine.'''
 
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
@@ -12,7 +12,7 @@ if TYPE_CHECKING:
 
 @dataclass(kw_only=True, frozen=True, slots=True)
 class Member:
-    '''A 7-Zip item. Timestamps are Windows FILETIME values.'''
+    '''An item of an archive read by the 7-Zip engine. Timestamps are Windows FILETIME values.'''
 
     name: str
     size: int = 0
