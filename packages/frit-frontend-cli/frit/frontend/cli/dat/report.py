@@ -24,7 +24,7 @@ lazy from frit.core.dat.match import MatchSubject
 lazy from frit.core.dat.registry import DATABASE_REGISTRY
 lazy from frit.core.types.exceptions import FRITException
 
-from .util import DAT_ID_TYPE, DATABASE_OPTION, EXCLUDE_DAT_FORMATS, dat_disk_cache, database_collections
+from .util import DAT_ID_TYPE, DATABASE_OPTION, EXCLUDE_DAT_FORMATS, dat_disk_cache, database_collections, resolve_dat_path
 from .._paths import ArchivePath
 from .._report import REPORT_FORMAT_OPTION, ScanOptions, ScanResult, load_rom, report_output, run_scan, scan_path, write_report
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
@@ -210,9 +210,18 @@ _DIRECTORY_TYPE: Final = ArchivePath(exists=True, file_okay=False, dir_okay=True
 _REPORTFILE_TYPE: Final = click.Path(dir_okay=False, allow_dash=False, path_type=Path)
 
 
-def _paths(ctx: click.Context, args: tuple[str, ...], databases: bool) -> tuple[Path | None, Path, Path | None]:
-    '''Split the arguments of the command into DATPATH, which is None with `--db`, DIRECTORY, and REPORTFILE, and check them.'''
-    names = ('DIRECTORY', 'REPORTFILE') if databases else ('DATPATH', 'DIRECTORY', 'REPORTFILE')
+def _paths(
+    ctx: click.Context, args: tuple[str, ...], databases: bool, default_dats: bool,
+) -> tuple[Path | None, Path, Path | None, bool]:
+    '''Split the arguments of the command into DATPATH, DIRECTORY, and REPORTFILE, and check them.
+
+       DATPATH is None with `--db` and when the configured DATs are used, which the last item of the result says. They
+       are used with `--default-dats`, or when DIRECTORY is the only argument.'''
+    if databases and default_dats:
+        raise click.UsageError('--db and --default-dats cannot be used together', ctx=ctx)
+
+    default_dats = default_dats or (not databases and len(args) == 1)
+    names = ('DIRECTORY', 'REPORTFILE') if databases or default_dats else ('DATPATH', 'DIRECTORY', 'REPORTFILE')
 
     if len(args) > len(names):
         raise click.UsageError(f'Got unexpected extra arguments ({", ".join(args[len(names):])})', ctx=ctx)
@@ -223,7 +232,7 @@ def _paths(ctx: click.Context, args: tuple[str, ...], databases: bool) -> tuple[
     values = dict(zip(names, args, strict=False))
     types = {'DATPATH': _DATPATH_TYPE, 'DIRECTORY': _DIRECTORY_TYPE, 'REPORTFILE': _REPORTFILE_TYPE}
     paths = {name: cast(Path, types[name].convert(value, None, ctx)) for name, value in values.items()}
-    return paths.get('DATPATH'), paths['DIRECTORY'], paths.get('REPORTFILE')
+    return paths.get('DATPATH'), paths['DIRECTORY'], paths.get('REPORTFILE'), default_dats
 
 
 @click.command()
@@ -245,6 +254,11 @@ def _paths(ctx: click.Context, args: tuple[str, ...], databases: bool) -> tuple[
 )
 @EXCLUDE_DAT_FORMATS
 @DATABASE_OPTION
+@click.option(
+    '--default-dats', 'default_dats', is_flag=True, default=False,
+    help='Match against the DATs at the configured `dats` path, and omit DATPATH. This is the default when DIRECTORY is '
+         'the only argument.',
+)
 @click.argument('ARGS', nargs=-1, metavar='[DATPATH] DIRECTORY [REPORTFILE]')
 @click.pass_context
 def report(
@@ -259,6 +273,7 @@ def report(
     dat_fmt: Sequence[str] = (),
     exclude_dat_formats: Sequence[str] = (),
     db_ids: Sequence[str] = (),
+    default_dats: bool = False,
 ) -> None:
     '''Write a report of the ROMs under a directory that match a DAT file or directory of DAT files.
 
@@ -267,7 +282,10 @@ def report(
        POSSIBLE_MATCH is matched against the DATs found in DATPATH, which
        are scanned recursively if it is a directory. With `--db`, they are
        matched against the given databases that FRIT manages instead, as
-       listed by `frit db list`, and DATPATH must be omitted. Each DAT entry that a ROM matches
+       listed by `frit db list`, and DATPATH must be omitted. With
+       `--default-dats`, or when DIRECTORY is the only argument, they are
+       matched against the DATs at the configured `dats` path, and DATPATH
+       must be omitted as well. Each DAT entry that a ROM matches
        at least as strongly as the minimum match strength is listed, as
        one row of a CSV report or one object of the top-level array of a
        YAML or JSON report. When a ROM matches several entries, only the
@@ -307,7 +325,9 @@ def report(
        For a list of supported DAT formats, run `frit dat format list`.
 
        For a list of supported ROM formats, run `frit rom format list`.'''
-    datpath, directory, reportfile = _paths(ctx, args, bool(db_ids))
+    datpath, directory, reportfile, use_default = _paths(ctx, args, bool(db_ids), default_dats)
+    if use_default:
+        datpath = resolve_dat_path(ctx, None)
     report_format = report_format.lower()
     output = report_output(reportfile, DEFAULT_REPORT_NAME, report_format)
     config = get_config()

@@ -426,3 +426,28 @@ def test_worker_collection(library: tuple[Path, Path], monkeypatch: pytest.Monke
     assert report_module._worker_collection(first) is not collection
     assert loaded == [first, second, first]
     assert tuple(report_module._WORKER_COLLECTION) == (first,)
+
+
+def test_default_dats(library: tuple[Path, Path], config_home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The configured `dats` MUST be used with `--default-dats` or when DIRECTORY is the only argument.'''
+    dats, roms = library
+    (config_home / 'config.yaml').write_text(f'version: 1\ndats: {json.dumps(str(dats))}\n', encoding='utf-8')
+    monkeypatch.chdir(tmp_path)
+
+    assert _summary(_invoke(str(roms))) == (2, 1, 0, 0)
+    assert (tmp_path / 'frit-dat-report.csv').is_file()
+    output = tmp_path / 'explicit.csv'
+    assert _summary(_invoke('--default-dats', str(roms), str(output))) == (2, 1, 0, 0)
+    assert output.is_file()
+
+    result = _invoke('--default-dats', '--db', 'libretro', str(roms))
+    assert result.exit_code == 2  # A Click usage error.
+    assert 'cannot be used together' in result.output
+
+
+def test_default_dats_unconfigured(library: tuple[Path, Path], config_home: Path) -> None:
+    '''Without a configured `dats` path, the configured DATs MUST NOT be used.'''
+    _dats, roms = library
+    (config_home / 'config.yaml').write_text('version: 1\n', encoding='utf-8')
+    result = _invoke(str(roms))
+    assert result.exit_code == ExitStatus.BAD_ARGUMENTS

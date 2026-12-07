@@ -103,6 +103,8 @@ as files that could not be processed. When the tied formats match no better than
 frit dat report /path/to/dats /path/to/roms
 frit dat report --report-format json --min-match missing /path/to/dats /path/to/roms report.json
 frit dat report --db libretro /path/to/roms
+frit dat report /path/to/roms
+frit dat report --default-dats /path/to/roms report.csv
 ```
 
 `dat report DATPATH DIRECTORY [REPORTFILE]` matches the ROMs under `DIRECTORY` against the DAT file `DATPATH`, or every
@@ -113,7 +115,10 @@ matches a ROM format itself is matched as a single ROM without scanning its cont
 up of several files are not matched on their own. With `--db DB_IDS`, a
 comma-separated list of database IDs such as `--db libretro,retroachievements` that can be given more than once, the ROMs
 are matched against [databases](#databases) that FRIT manages instead, and `DATPATH` is omitted;
-`dat match --db DB_IDS ROMFILE` does the same for a single ROM. A database is parsed first if its files changed.
+`dat match --db DB_IDS ROMFILE` does the same for a single ROM. A database is parsed first if its files changed. With
+`--default-dats`, or when `DIRECTORY` is the only argument, the ROMs are matched against the configured
+[`dats`](../CONFIG.md#dats) path, and `DATPATH` is omitted; two or more arguments without `--default-dats` always start
+with `DATPATH`.
 
 Each DAT entry that a ROM matches at least as strongly as `--min-match` is listed once for each such ROM. A ROM that
 matches several entries is only listed with the entries it matches most strongly. `--min-match` takes a `dat match`
@@ -326,7 +331,7 @@ Arguments in capitals are values you supply; options are omitted here for readab
 | `dat info DATFILE` | Dump DAT metadata. |
 | `dat cache [DATPATH]` | Pre-populate the DAT cache with a DAT file or directory of DAT files. |
 | `dat match [DATPATH] ROMFILE` | Match a ROM against a DAT file or directory of DAT files, or against managed databases with `--db`. When several entries match the ROM, the order of the matches is not guaranteed. |
-| `dat report [DATPATH] DIRECTORY [REPORTFILE]` | Write a CSV, YAML, or JSON report of the ROMs found under a directory that match DATs, or managed databases with `--db`. |
+| `dat report [DATPATH] DIRECTORY [REPORTFILE]` | Write a CSV, YAML, or JSON report of the ROMs found under a directory that match DATs, the configured `dats` with `--default-dats` or without `DATPATH`, or managed databases with `--db`. |
 | `config check` | Load and validate the configuration file, including its plugin settings. |
 | `config dump yaml` / `toml` / `json` | Print effective configuration in the named format. |
 | `config setup [PATH]` | Edit a configuration file interactively with menus. |

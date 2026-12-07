@@ -252,8 +252,8 @@ Every report accepts `min_match`, which defaults to `'IDENTIFIER'` for `dat_repo
 others.
 
 - `rom_report` accepts `hashes`, selected as for `rom_info`.
-- `dat_report` matches against a submitted DAT (`dat_path`, or `dat_data` and `dat_filename`) or managed databases
-  (`db_ids`); unlike `dat_match`, it does not fall back to the configured `dats` path. It accepts `dat_formats`,
+- `dat_report` matches against a submitted DAT (`dat_path`, or `dat_data` and `dat_filename`), managed databases
+  (`db_ids`), or the configured `dats` path when neither is given, as `dat_match` does. It accepts `dat_formats`,
   `exclude_dat_formats`, `recursive` (default `true`), and `strict` (default `false`). With `min_match` set to
   `'MISSING'`, it adds a row with an empty `path`, `kind: MISSING`, and the `database` and `entry` names for each DAT
   entry that no ROM matched.

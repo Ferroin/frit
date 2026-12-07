@@ -299,9 +299,10 @@ def test_dat_report_db(config: Path, get_test_data: Callable[[str], Path], monke
         assert result.exit_code == 2
         assert message in result.output
 
+    # Without --db, a lone DIRECTORY is matched against the configured dats, which are not set here.
     result = runner.invoke(CLI, (*args, str(roms)))
-    assert result.exit_code == 2
-    assert "Missing argument 'DIRECTORY'" in result.output
+    assert result.exit_code == ExitStatus.BAD_ARGUMENTS
+    assert 'no default `dats` path configured' in result.output
 
 
 def test_mame_glob(config: Path, monkeypatch: pytest.MonkeyPatch) -> None:

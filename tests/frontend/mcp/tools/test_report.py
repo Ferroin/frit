@@ -112,9 +112,26 @@ def test_dat_report_source_conflict(tools: Tools, roms: Path) -> None:
 
 
 def test_dat_report_without_default(tools: Tools, roms: Path) -> None:
-    with pytest.raises(ToolError, match='No default DAT path configured'):
+    with pytest.raises(ToolError, match='no default `dats` path configured'):
         tools['dat_report'](str(roms))
 
+
+
+def test_dat_report_configured_dats(tmp_path: Path, roms: Path) -> None:
+    '''Without a DAT or db_ids, dat_report MUST use the configured dats, and report a missing configured path.'''
+    dats = tmp_path / 'dats'
+    dats.mkdir()
+    (dats / 't.dat').write_text('<?xml version="1.0"?><datafile><header><name>T</name></header></datafile>')
+    for path in (dats, tmp_path / 'missing'):
+        tools = create_tools(Config.model_validate({
+            'version': 1, 'concurrency': {'workers': 0}, 'cache': {'path': str(tmp_path / 'cache')}, 'dats': str(path),
+        }))
+        if path == dats:
+            result = tools['dat_report'](str(roms))['result']
+            assert (result['reported'], result['ignored']) == (0, 1)
+        else:
+            with pytest.raises(ToolError, match='does not exist'):
+                tools['dat_report'](str(roms))
 
 def test_dat_report_db_ids(tools: Tools, roms: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''Managed databases MUST be combined into one collection.'''

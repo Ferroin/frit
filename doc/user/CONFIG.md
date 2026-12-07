@@ -124,7 +124,8 @@ of the range of those defaults.
 ### `dats`
 
 A default DAT file or directory of DAT files, used by the CLI `dat match` and `dat cache` commands when `DATPATH` is
-omitted, and by the MCP `dat_match`, `dat_cache`, and `dat_report` tools when no DAT is given. The MCP server caches it
+omitted and by `dat report` as described in the [CLI documentation](cli/README.md#report-on-a-directory-of-roms-against-dats),
+and by the MCP `dat_match`, `dat_cache`, and `dat_report` tools when no DAT is given. The MCP server caches it
 in the background when it starts and after each reload, as described in the [MCP documentation](mcp/README.md). Defaults to `null` (unset).
 
 ### `logging`

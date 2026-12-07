@@ -4,6 +4,7 @@
 '''Tools reporting on directories of ROMs.'''
 
 import contextlib
+import os
 
 from typing import TYPE_CHECKING, Any, Literal, cast
 
@@ -202,7 +203,12 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
             else:
                 path = stack.enter_context(submitted_source(dat_data, dat_filename, dat_path, prefix='dat_'))[0] if custom else cfg.dats
                 if path is None:
-                    raise ToolError('No default DAT path configured')
+                    raise ToolError('No DAT file specified and no default `dats` path configured')
+                if not custom:
+                    if not path.exists():
+                        raise ToolError(f'Configured DAT path {path} does not exist')
+                    if not os.access(path, os.R_OK):
+                        raise ToolError(f'Configured DAT path {path} is not readable')
                 collection = DatabaseCollection.scan(
                     path, recursive=recursive, formats=_worker.format_ids(DATABASE_REGISTRY, dat_formats), strict=strict,
                     skip_formats=excluded(DATABASE_REGISTRY, exclude_dat_formats, cfg.exclude_formats.dat),
