@@ -587,9 +587,17 @@ jobs:
         env:
           RUST_MSRV: ${{ needs.changes.outputs.rust-msrv }}
         run: rustup toolchain install "$RUST_MSRV" --profile minimal --component rustfmt --component clippy
+      # PyO3 configures the build for the interpreter it finds, so the runner's system Python would hide the C API
+      # that the abi3t target provides.
+      - name: Setup Python
+        id: python
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ needs.changes.outputs.python }}
       - name: Check frit-native-${{ matrix.package }}
         env:
           MANIFEST: packages/frit-native-${{ matrix.package }}/Cargo.toml
+          PYO3_PYTHON: ${{ steps.python.outputs.python-path }}
           RUSTUP_TOOLCHAIN: ${{ needs.changes.outputs.rust-msrv }}
         run: |
           cargo fmt --manifest-path "$MANIFEST" --check
