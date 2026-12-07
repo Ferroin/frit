@@ -132,7 +132,8 @@ def test_progress(
 
     result = CliRunner().invoke(CLI, ('--output-format', output_format, 'rom', 'report', str(roms), str(tmp_path / 'report.csv')))
     assert result.exit_code == ExitStatus.SUCCESS, result.output
-    lines = tuple(line for line in unstyle(result.stdout).splitlines() if 'Scanning paths' in line)
+    lines = tuple(line for line in unstyle(result.stderr).splitlines() if 'Scanning paths' in line)
+    assert 'Scanning paths' not in result.stdout
 
     if visible:
         assert any('1/4' in line for line in lines)

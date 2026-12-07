@@ -136,18 +136,17 @@ def databases_progress(db_ids: Sequence[str], label: str) -> Iterator[Progress |
        its own progress. For several, there is one when show_progress()
        allows it, and a status showing `label` is shown otherwise. The
        rows of each database are kept together in the order of `db_ids`,
-       steps are counted in their own units, and when stdout and stderr
-       are both terminals, what is written to stderr, such as log records,
-       is printed above the display instead of through it.'''
-    stdout = sys.stdout
+       steps are counted in their own units, and when stderr is a terminal,
+       log records written to it are printed above the display instead of
+       through it.'''
     stderr = sys.stderr
 
     if len(db_ids) < 2:
         yield None
-    elif show_progress(stdout):
-        redirect = stdout.isatty() and stderr is not None and stderr.isatty()
+    elif show_progress(stderr):
+        redirect = stderr is not None and stderr.isatty()
 
-        with make_progress(stdout, UnitCountColumn(), groups=db_ids, redirect_stderr=redirect) as display:
+        with make_progress(stderr, UnitCountColumn(), groups=db_ids, redirect_stderr=redirect) as display:
             with _logs_above(display) if redirect else nullcontext():
                 yield display
     else:
@@ -192,10 +191,10 @@ def _step(display: Progress, label: str, total: int | None, unit: ProgressUnit, 
 
 
 @contextmanager
-def _separate_step(stdout: TextIO, label: str, total: int | None, unit: ProgressUnit) -> Iterator[ProgressStep]:
+def _separate_step(stderr: TextIO, label: str, total: int | None, unit: ProgressUnit) -> Iterator[ProgressStep]:
     counter: ProgressColumn = DownloadColumn() if unit is ProgressUnit.BYTES else MofNCompleteColumn()
 
-    with make_progress(stdout, counter) as display:
+    with make_progress(stderr, counter) as display:
         yield _Step(display, display.add_task(label, total=total))
 
 
@@ -213,21 +212,21 @@ def fetch_progress(*, shared: bool = False, display: Progress | None = None, pre
        case all steps are tasks of one display counting items, which suits
        fetches with steps that overlap. With `display`, the steps are
        tasks of that display instead, labelled with `prefix`.'''
-    stdout = sys.stdout
+    stderr = sys.stderr
 
     if display is not None:
         yield partial(_prefixed_step, display, prefix)
         return
 
-    if not show_progress(stdout):
+    if not show_progress(stderr):
         yield None
         return
 
     if not shared:
-        yield partial(_separate_step, stdout)
+        yield partial(_separate_step, stderr)
         return
 
-    with make_progress(stdout, MofNCompleteColumn()) as display:
+    with make_progress(stderr, MofNCompleteColumn()) as display:
         yield partial(_step, display)
 
 
@@ -240,7 +239,7 @@ def populate_progress(
        With `display`, the progress bar is a task of that display instead,
        in the group `group`. Otherwise, `quiet` shows nothing and provides
        None.'''
-    stdout = sys.stdout
+    stderr = sys.stderr
 
     if display is not None:
         shared = display
@@ -259,12 +258,12 @@ def populate_progress(
         yield None
         return
 
-    if not show_progress(stdout):
+    if not show_progress(stderr):
         with processing_status(label):
             yield None
         return
 
-    with make_progress(stdout, MofNCompleteColumn()) as display:
+    with make_progress(stderr, MofNCompleteColumn()) as display:
         task = display.add_task(label, total=None)
         display.refresh()
 

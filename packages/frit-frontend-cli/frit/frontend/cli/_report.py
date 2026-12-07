@@ -356,14 +356,14 @@ class _ScanDisplay:
 def _scan_progress(description: str) -> Iterator[_ScanDisplay]:
     '''Yield the display of the progress of a scan.
 
-       When show_progress() allows it for stdout, a progress bar on
-       stdout shows how many paths have been scanned out of how many
+       When show_progress() allows it for stderr, a progress bar on
+       stderr shows how many paths have been scanned out of how many
        have been found so far, starting with one path for the directory
        being scanned, and its total grows as new paths are found.
        Otherwise, human output shows a status instead when stderr is a terminal.'''
-    stdout = sys.stdout
+    stderr = sys.stderr
 
-    if not show_progress(stdout):
+    if not show_progress(stderr):
         with processing_status('Generating Report') as status:
             @contextmanager
             def paused_status() -> Iterator[None]:
@@ -381,7 +381,7 @@ def _scan_progress(description: str) -> Iterator[_ScanDisplay]:
             yield _ScanDisplay(advance=lambda found: None, paused=paused_status)
         return
 
-    with make_progress(stdout, MofNCompleteColumn()) as display:
+    with make_progress(stderr, MofNCompleteColumn()) as display:
         task = display.add_task(description, total=1)
         total = 1
 

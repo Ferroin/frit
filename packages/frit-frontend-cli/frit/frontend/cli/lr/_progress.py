@@ -18,13 +18,13 @@ if TYPE_CHECKING:
 @contextmanager
 def database_load_progress() -> Iterator[Callable[[int, int], None] | None]:
     '''Show database loading progress when show_progress() allows it.'''
-    stdout = sys.stdout
-    if not show_progress(stdout):
+    stderr = sys.stderr
+    if not show_progress(stderr):
         with processing_status('Querying libretro database'):
             yield None
         return
 
-    with make_progress(stdout, MofNCompleteColumn()) as display:
+    with make_progress(stderr, MofNCompleteColumn()) as display:
         task = display.add_task('Loading database files', total=None)
         display.refresh()
 

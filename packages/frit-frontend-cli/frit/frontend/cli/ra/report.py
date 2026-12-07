@@ -66,14 +66,14 @@ def _describe(
 @contextmanager
 def _query_progress(roms: Sequence[_HashedROM]) -> Iterator[Iterable[_HashedROM]]:
     '''Track ROMs processed during database matching when human output goes to a terminal.'''
-    stdout = sys.stdout
-    if not roms or not show_progress(stdout):
+    stderr = sys.stderr
+    if not roms or not show_progress(stderr):
         label = 'Querying RetroAchievements'
         with processing_status(label, quiet=not roms):
             yield roms
         return
 
-    with make_progress(stdout, MofNCompleteColumn()) as display:
+    with make_progress(stderr, MofNCompleteColumn()) as display:
         yield display.track(roms, description='Querying RetroAchievements database')
 
 

@@ -242,20 +242,21 @@ def test_database_load_progress(
     name = command.removesuffix('-path')
     result = CliRunner().invoke(CLI, ('-c', str(lr_config), '--output-format', output_format, 'lr', name, *args))
     assert result.exit_code == 0, result.output
-    stdout = unstyle(result.stdout)
+    stderr = unstyle(result.stderr)
     # Databases given with --database-path are loaded through the DAT cache instead of being parsed by the database plugin.
     label = 'Loading database files' if command == 'report-path' else 'Parsing libretro database'
     stage = 'Querying libretro database' if command == 'lookup' else 'Generating Report'
     assert stage not in result.stdout
-    assert (stage in result.stderr) is (output_format == 'human' and terminal)
+    assert label not in result.stdout
     if output_format == 'human' and terminal:
-        assert any(label in line and '2/2' in line for line in stdout.splitlines())
+        assert any(label in line and '2/2' in line for line in stderr.splitlines())
         if name == 'report':
-            assert stdout.index(label) < stdout.index('Scanning paths')
+            assert stderr.index(label) < stderr.index('Scanning paths')
     else:
-        assert label not in stdout
+        assert label not in stderr
+        assert stage not in stderr or output_format == 'human'
         if output_format == 'json':
-            assert isinstance(json.loads(stdout), dict)
+            assert isinstance(json.loads(unstyle(result.stdout)), dict)
 
 
 def test_report_missing_database(lr_config: Path) -> None:
@@ -352,7 +353,7 @@ def test_fetch_progress(
     result = CliRunner().invoke(CLI, ('-c', str(lr_config), '--output-format', output_format, 'db', 'update', 'libretro'))
     assert result.exit_code == 0, result.output
     assert ('Loading plugins' in result.stderr) is visible
-    lines = unstyle(result.stdout).splitlines()
+    lines = unstyle(result.stderr).splitlines()
     assert any('Downloading database archive' in line and f'{buf.tell()}/? bytes' in line for line in lines) is visible
     assert any('Extracting database archive' in line and '2/2' in line for line in lines) is visible
     assert any('Parsing database files' in line and '2/2' in line for line in lines) is visible

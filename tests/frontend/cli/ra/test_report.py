@@ -95,7 +95,8 @@ def test_local(
     if output_format == 'json':
         assert json.loads(result.stdout) == {'reported': 5, 'matched': 3, 'ignored': 1, 'errors': 0}
 
-    frames = unstyle(result.stdout).splitlines()
+    assert 'Querying RetroAchievements database' not in result.stdout
+    frames = unstyle(result.stderr).splitlines()
     scan_frames = [i for i, line in enumerate(frames) if 'Scanning paths and hashing ROMs' in line]
     query_frames = [i for i, line in enumerate(frames) if 'Querying RetroAchievements database' in line]
     if output_format == 'human' and interactive:

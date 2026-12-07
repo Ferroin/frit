@@ -610,8 +610,8 @@ def test_update_several_databases(config: Path, monkeypatch: pytest.MonkeyPatch)
     }
     result = CliRunner().invoke(CLI, ('-c', str(config), 'db', 'update', '--progress', 'libretro', 'redump'))
     assert result.exit_code == 0, result.output
-    assert 'libretro: Parsing database files' in result.stdout
-    assert 'redump: Parsing database files' in result.stdout
+    assert 'libretro: Parsing database files' in result.stderr
+    assert 'redump: Parsing database files' in result.stderr
     assert _invoke(config, 'update', '--force', 'libretro,redump') == expected
 
     for args, message in (
@@ -645,10 +645,10 @@ def test_update_retroachievements_progress(config: Path, monkeypatch: pytest.Mon
     config.write_text(json.dumps(settings))
     result = CliRunner().invoke(CLI, ('-c', str(config), 'db', 'update', '--progress', *selection, 'retroachievements'))
     assert result.exit_code == 0, result.output
-    assert 'Mega Drive' in result.stdout
-    assert 'Master System' in result.stdout
-    assert any('Fetching consoles' in line and '1/2' in line for line in result.stdout.splitlines())
-    assert any('Fetching consoles' in line and '2/2' in line for line in result.stdout.splitlines())
+    assert 'Mega Drive' in result.stderr
+    assert 'Master System' in result.stderr
+    assert any('Fetching consoles' in line and '1/2' in line for line in result.stderr.splitlines())
+    assert any('Fetching consoles' in line and '2/2' in line for line in result.stderr.splitlines())
 
 
 def test_update_progress_dumb_terminal(config: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -663,7 +663,7 @@ def test_update_progress_dumb_terminal(config: Path, monkeypatch: pytest.MonkeyP
     _redump_files(config)
     result = CliRunner().invoke(CLI, ('-c', str(config), 'db', 'update', '--progress', 'libretro', 'redump'))
     assert result.exit_code == 0, result.output
-    assert 'Parsing database files' not in result.stdout
+    assert 'Parsing database files' not in result.stderr
     assert 'libretro' in result.stdout
     assert 'redump' in result.stdout
 

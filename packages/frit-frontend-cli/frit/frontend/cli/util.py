@@ -212,7 +212,7 @@ def show_progress(stream: TextIO | None) -> bool:
 
 
 def make_progress(
-    stdout: TextIO, counter: ProgressColumn, *columns: ProgressColumn, groups: Sequence[str] | None = None,
+    stream: TextIO, counter: ProgressColumn, *columns: ProgressColumn, groups: Sequence[str] | None = None,
     redirect_stderr: bool = False,
 ) -> Progress:
     '''Create a terminal display that refreshes on callbacks and from a background thread.
@@ -238,10 +238,12 @@ def make_progress(
        status report of the invocation, if there is one. With `groups`,
        the tasks are kept together by their `group` field, in the order of
        `groups`, as described for GroupedProgress. With `redirect_stderr`,
-       what is written to `sys.stderr` while the display is shown is
-       printed above it, which suits a display on the same terminal.'''
+       or when `stream` is `sys.stderr` and a terminal, what is written to
+       `sys.stderr` while the display is shown is printed above it instead
+       of through it.'''
+    redirect_stderr = redirect_stderr or (stream is sys.stderr and stream.isatty())
     arguments: dict[str, Any] = {
-        'console': Console(file=stdout, force_terminal=True, color_system='auto' if stdout.isatty() else None),
+        'console': Console(file=stream, force_terminal=True, color_system='auto' if stream.isatty() else None),
         'auto_refresh': True, 'refresh_per_second': 4, 'redirect_stdout': False, 'redirect_stderr': redirect_stderr, 'expand': True,
         'status': get_status(),
     }

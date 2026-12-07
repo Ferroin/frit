@@ -82,7 +82,7 @@ reported on stderr and left out of the report. Files are processed in parallel b
 [`concurrency.workers`](../CONFIG.md#concurrency) worker processes. The command accepts `--autopatch/--no-autopatch` and
 the ROM, patch, and container format exclusion options.
 
-While scanning, human output on a terminal shows a progress bar on stdout counting the paths scanned, including
+While scanning, human output on a terminal shows a progress bar on stderr counting the paths scanned, including
 directories and the members of archives, out of those found so far. Its total starts at one for `DIRECTORY` and grows as
 directories and archives are scanned and their contents are found. `dat report`, `ra report`, and `lr report` show the
 same progress bar while scanning their `DIRECTORY`.
@@ -182,9 +182,8 @@ Human output displays structured data as trees and single values such as hashes 
 It displays sizes with one decimal digit, choosing the largest IEC unit whose value is at least one by default.
 For example, `frit --units MB rom info game.nes` reports sizes in megabytes. See the [unit settings](../CONFIG.md#cli-options)
 for all choices. Header values retain their recorded values, and structured output reports byte counts as integers.
-It may include status messages on a terminal connected to stderr and progress bars, which fill the width of the terminal,
-on a terminal connected to the stream they are shown on: stderr, except for the progress of fetching and parsing managed
-databases, which is shown on stdout. Each progress bar ends with the time elapsed and the estimated time remaining, which
+It may include status messages and progress bars, which fill the width of the terminal, on a terminal connected to
+stderr, where both are shown. Each progress bar ends with the time elapsed and the estimated time remaining, which
 is shown as `-:--:--` until it can be estimated and is left blank when the total is unknown.
 Every command that may show a progress bar accepts `--progress` and `--no-progress` after the command name.
 `--progress` shows its progress bars even when their stream is not a terminal, for example when stderr is redirected to
@@ -625,7 +624,7 @@ and parses them for matching, in one step. Files that are already up to date are
 database supports it, and the files are only parsed again when they changed. `--force` fetches every file again and
 parses the files even if they did not change. The command retries downloads up to three times after a connection
 failure, and prints whether the parsed data was updated, how many databases it holds, and the files that could not be
-parsed. With `--output-format human` and stdout attached to an interactive terminal, it shows progress bars for each
+parsed. With `--output-format human` and stderr attached to an interactive terminal, it shows progress bars for each
 step of the fetch and for parsing. HTTP downloads need the `remote` extra (`frit-frontend-cli[remote]`). Databases
 that cannot be fetched, such as `mame`, are only parsed from the local copy found on your system.
 
@@ -730,7 +729,7 @@ frit lr report --database-path /path/to/lr_db /path/to/roms
 files first if they changed since they were last parsed, and returns the `dat match` structure: `matched`, `matches`,
 and `errors`. It fails if there is no copy of the database.
 
-For human output on a terminal, `lr lookup` and `lr report` show a progress bar on stdout while parsing the database
+For human output on a terminal, `lr lookup` and `lr report` show a progress bar on stderr while parsing the database
 files. In `lr report`, this bar appears before the ROM scan progress bar.
 
 `lr report DIRECTORY [REPORTFILE]` uses the ROM detection, archive handling, and softpatching options of `rom report`
