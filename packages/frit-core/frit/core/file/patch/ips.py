@@ -126,7 +126,7 @@ def _select_variant(ssz: int, tsz: int, ips32: bool, *, truncate: bool = False) 
     if ssz > (1 << 32) - 1:
         raise InvalidSource('Source is too large for IPS32')
 
-    if (tsz < ssz and not truncate) or tsz > ssz + _MAX_RECORD:
+    if tsz < ssz and not truncate:
         raise InvalidTarget('Target size cannot be represented by IPS records')
 
     if tsz > 1 << 32:

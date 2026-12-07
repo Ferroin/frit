@@ -723,7 +723,7 @@ the plugin providing it, and formats that are not supported are documented in
 | [APS (N64)](./patch/aps.md#aps-n64) | ✅ | ✅ | ❌ |
 | [BPS](./patch/bps.md#bps) | ✅ | ✅ | ✅ |
 | [BSDiff](./patch/bsdiff.md#bsdiff) | ✅ | ✅ | ❌ |
-| [IPS / IPS32](./patch/ips.md#ips--ips32) | ✅ | ✅ | ⚠️ |
+| [IPS / IPS32](./patch/ips.md#ips--ips32) | ✅ | ✅ | ✅ |
 | [Paper Mario Star Rod patch](./patch/pmsr.md#paper-mario-star-rod-patch) | ✅ | ❌ | ❌ |
 | [PPF 1.0](./patch/ppf.md#ppf-10) | ✅ | ✅ | ❌ |
 | [PPF 2.0](./patch/ppf.md#ppf-20) | ✅ | ✅ | ❌ |

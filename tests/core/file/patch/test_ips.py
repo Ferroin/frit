@@ -310,7 +310,6 @@ def test_select_variant(ssz: int, tsz: int, flag: bool, expected: bool) -> None:
     (1 << 32, 1 << 32, InvalidSource),
     ((1 << 32) - 1, (1 << 32) + 1, InvalidTarget),
     (16, 15, InvalidTarget),
-    (16, 16 + 65536, InvalidTarget),
 ))
 def test_select_variant_rejects(ssz: int, tsz: int, error: type[Exception]) -> None:
     '''Sizes that IPS cannot represent MUST be rejected.'''
@@ -389,6 +388,9 @@ def _boundary_target(kind: str) -> bytes:
         case 'grown':
             data[-2:] = bytes(byte ^ 0xff for byte in data[-2:])
             data += b'tail' * 0x100
+        case 'grown-past-record':
+            # Growth needing several records past the end of the source.
+            data += bytes(range(256)) * 0x300
         case 'scattered':
             for offset in (0x100, 0x10000, 0x2ff00):
                 data[offset] ^= 0xff
@@ -396,7 +398,9 @@ def _boundary_target(kind: str) -> bytes:
     return bytes(data)
 
 
-@pytest.mark.parametrize('kind', ('end-of-block', 'start-of-block', 'across-blocks', 'rle-across-blocks', 'long', 'grown', 'scattered'))
+@pytest.mark.parametrize('kind', (
+    'end-of-block', 'start-of-block', 'across-blocks', 'rle-across-blocks', 'long', 'grown', 'grown-past-record', 'scattered',
+))
 def test_generate_across_blocks(kind: str, tmp_path: Path) -> None:
     '''Generated patches MUST reproduce changes that touch or cross the generator's block boundaries.'''
     target = _boundary_target(kind)
