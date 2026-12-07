@@ -172,7 +172,17 @@ are symbolic links to `native/AGENTS.md`.
   - `uv build --package <distribution>` for each affected `frit.native` distribution, with
     `-C cmake.define.FRIT_NATIVE_WERROR=ON` for CMake-based distributions. The output directory MAY be
     redirected with `-o`. Built artifacts MUST NOT be committed.
-  - `cargo fmt --check` and `cargo clippy --locked -- -D warnings` for each affected Rust-based distribution.
+  - `cargo fmt --check` and `cargo clippy --locked -- -D warnings` for each affected Rust-based distribution. The
+    `cargo clippy` check MUST be run both with the newest Rust toolchain available on the development system and with
+    the minimum supported Rust version, `rust-msrv` in `.github/ci.yml`, as Clippy releases differ in what they report:
+    - If a local toolchain for the minimum supported Rust version is not available but an OCI-compatible container
+      runtime is, the check with that version MUST be run in the official `rust` image tagged with that version, such as
+      `docker run --rm -v "$PWD":/src -w /src -e PYO3_NO_PYTHON=1 -e PYO3_BUILD_EXTENSION_MODULE=1
+      docker.io/library/rust:<version> sh -c
+      'rustup component add clippy && cargo clippy --manifest-path <manifest> --locked -- -D warnings'`. The image
+      lacks the minimum supported CPython version, so PyO3 MUST be configured without an interpreter as shown.
+    - If neither is available, the check with the minimum supported Rust version MAY be skipped, but the user MUST be
+      told that it was skipped when the work is handed back.
 - A `frit.native` distribution is affected by changes to files under its own `packages/frit-native-*/` directory and by
   changes to the files under `native/` that its build uses. Files under `native/` are used as follows, and a changed
   file under `native/` whose users are not listed here or are otherwise unclear affects every `frit.native`
