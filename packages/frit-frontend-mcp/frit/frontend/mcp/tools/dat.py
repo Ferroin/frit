@@ -174,7 +174,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
             disk_cache: tuple[Path, int] | None = None
 
             if dat_data is not None or dat_path is not None:
-                dat_file, dat_label = stack.enter_context(submitted_source(dat_data, dat_filename, dat_path))
+                dat_file, dat_label = stack.enter_context(submitted_source(dat_data, dat_filename, dat_path, prefix='dat_'))
                 dat_filename = dat_label if dat_data is not None else None
             else:
                 if cfg.dats is None:

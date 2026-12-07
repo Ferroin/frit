@@ -107,6 +107,22 @@ def test_unknown_min_match(
     with pytest.raises(ToolError, match=message):
         workflows[tool](str(tmp_path), min_match=min_match, **extra)
 
+
+@pytest.mark.parametrize(('tool', 'args', 'message'), (
+    ('patch_apply', {'data': 'YWJj', 'filename': 'game.bin', 'patch_data': 'UEFUQ0hFT0Y='},
+     r'Specify both patch_data and patch_filename, or specify patch_path'),
+    ('patch_create', {'data': 'YWJj', 'filename': 'game.bin', 'target_data': 'YWJk'},
+     r'Specify both target_data and target_filename, or specify target_path'),
+    ('rom_verify', {'data': 'YWJj', 'filename': 'game.bin', 'patches': [{'data': 'YWJj'}]},
+     r'Specify both patches\[0\]\.data and patches\[0\]\.filename'),
+))
+def test_partial_secondary_input(
+    workflows: dict[str, Callable[..., dict[str, Any]]], tool: str, args: dict[str, Any], message: str,
+) -> None:
+    '''Errors about incomplete secondary inputs MUST name their own arguments.'''
+    with pytest.raises(ToolError, match=message):
+        workflows[tool](**({'output_format': 'bps'} if tool == 'patch_create' else {}), **args)
+
 def test_container_tools(workflows: dict[str, Callable[..., dict[str, Any]]], tmp_path: Path) -> None:
     '''Create, convert, browse, read, and copy an archive with Base64 input.'''
     original = {'data': 'YWJj', 'filename': 'game.bin'}

@@ -151,8 +151,10 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         with contextlib.ExitStack() as stack:
             path, name = stack.enter_context(submitted_file(data, filename, file_path, files))
             patch_files = tuple(
-                stack.enter_context(submitted_file(patch.get('data'), patch.get('filename'), patch.get('file_path')))
-                for patch in patches or ()
+                stack.enter_context(submitted_file(
+                    patch.get('data'), patch.get('filename'), patch.get('file_path'), prefix=f'patches[{index}].',
+                ))
+                for index, patch in enumerate(patches or ())
             )
             return _worker.rom_verify(state.roms, path, name, options, patch_files, patch_format, skip_patch, snap.patch_limits)
 
@@ -186,8 +188,9 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
                 loaded = tuple(
                     stack.enter_context(open_patch(
                         patch.get('data'), patch.get('filename'), patch.get('file_path'), patch_format, exclude_patch_formats,
+                        prefix=f'patches[{index}].',
                     ))
-                    for patch in patches
+                    for index, patch in enumerate(patches)
                 )
                 rom = _worker._load_rom(source, name, options, loaded, state.snapshot.patch_limits)
             else:

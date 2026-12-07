@@ -200,7 +200,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
                 sources = _database_collections(db_ids)
                 collection = DatabaseCollection(database for source in sources for database in source)
             else:
-                path = stack.enter_context(submitted_source(dat_data, dat_filename, dat_path))[0] if custom else cfg.dats
+                path = stack.enter_context(submitted_source(dat_data, dat_filename, dat_path, prefix='dat_'))[0] if custom else cfg.dats
                 if path is None:
                     raise ToolError('No default DAT path configured')
                 collection = DatabaseCollection.scan(

@@ -76,17 +76,22 @@ class ToolInputs:
     @contextlib.contextmanager
     def file(
         self: Self, data: str | None, filename: str | None, file_path: str | None, files: dict[str, str] | None = None,
+        *, prefix: str = '',
     ) -> Generator[tuple[Path, str], None, None]:
         '''Open a server-local path or keep a Base64 submission cached for the duration of the call.
+
+        `prefix` is prepended to the names of the arguments in error messages, such as `patch_` for `patch_data`, whose
+        path argument is then named `patch_path`, or `patches[0].` for the fields of a list element.
 
         files maps the filenames of a set of files submitted together to their Base64 data, with filename naming the
         primary file of the set, which is the one provided.
         '''
+        path_arg = f'{prefix}path' if prefix.endswith('_') else f'{prefix}file_path'
         if files is not None:
             if data is not None or file_path is not None:
-                raise ToolError('files cannot be given together with data or file_path')
+                raise ToolError(f'files cannot be given together with {prefix}data or {path_arg}')
             if filename is None:
-                raise ToolError('Specify filename to name the primary file of files')
+                raise ToolError(f'Specify {prefix}filename to name the primary file of files')
 
             with self._state.submissions.files(filename, files) as stored:
                 yield stored, filename
@@ -95,7 +100,7 @@ class ToolInputs:
 
         if file_path is None:
             if data is None or filename is None:
-                raise ToolError('Specify both data and filename, or specify file_path')
+                raise ToolError(f'Specify both {prefix}data and {prefix}filename, or specify {path_arg}')
 
             with self._state.submissions.file(data, filename) as stored:
                 yield stored, filename
@@ -105,9 +110,9 @@ class ToolInputs:
         if not self._state.snapshot.local_files:
             raise ToolError('Local file submissions are disabled by mcp.local_files')
         if data is not None or filename is not None:
-            raise ToolError('file_path cannot be given together with data or filename')
+            raise ToolError(f'{path_arg} cannot be given together with {prefix}data or {prefix}filename')
         if not file_path.strip():
-            raise ToolError('file_path must be nonempty')
+            raise ToolError(f'{path_arg} must be nonempty')
 
         try:
             local = self.local_path(file_path)
@@ -123,6 +128,7 @@ class ToolInputs:
     @contextlib.contextmanager
     def source(
         self: Self, data: str | None, filename: str | None, file_path: str | None, files: dict[str, str] | None = None,
+        *, prefix: str = '',
     ) -> Generator[tuple[Path, str], None, None]:
         '''Like file(), but a server-local directory given as file_path is yielded as it is.'''
         if file_path is not None and data is None and filename is None and files is None:
@@ -130,7 +136,7 @@ class ToolInputs:
             if path.is_dir():
                 yield path, path.name
                 return
-        with self.file(data, filename, file_path, files) as source:
+        with self.file(data, filename, file_path, files, prefix=prefix) as source:
             yield source
 
     def patch_exclusions(self: Self, exclusions: list[str] | None) -> tuple[str, ...]:
@@ -144,9 +150,10 @@ class ToolInputs:
     @contextlib.contextmanager
     def patch(
         self: Self, data: str | None, filename: str | None, file_path: str | None, format: str | None, exclusions: list[str] | None,
+        *, prefix: str = 'patch_',
     ) -> Generator[Patch, None, None]:
-        '''Load a submitted patch, closing it when the call ends.'''
-        with self.file(data, filename, file_path) as (path, name):
+        '''Load a submitted patch, closing it when the call ends. `prefix` is used as for file().'''
+        with self.file(data, filename, file_path, prefix=prefix) as (path, name):
             patch = _worker._load_patch(path, name, format, self.patch_exclusions(exclusions), self._state.snapshot.patch_limits)
             with contextlib.closing(patch):
                 yield patch

@@ -147,7 +147,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         '''
         with (
             submitted_file(data, filename, file_path) as (source, _),
-            submitted_file(target_data, target_filename, target_path) as (target, _),
+            submitted_file(target_data, target_filename, target_path, prefix='target_') as (target, _),
             source.open('rb') as original,
             target.open('rb') as modified,
             output_file(output_path) as output,
