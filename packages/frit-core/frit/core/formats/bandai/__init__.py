@@ -6,7 +6,7 @@
 from typing import TYPE_CHECKING
 
 lazy from .sufami_turbo import SUFAMI_TURBO, SufamiTurboCopierHeader, SufamiTurboHeader, SufamiTurboHeadered, SufamiTurboRaw
-lazy from .wonderswan import WonderSwan, WonderSwanColor, WonderSwanHeader
+lazy from .wonderswan import WonderSwan, WonderSwanColor, WonderSwanHeader, WonderSwanWSR, WSRHeader
 
 if TYPE_CHECKING:
     from typing import Final
@@ -20,4 +20,6 @@ __all__: Final = (
     'WonderSwan',
     'WonderSwanColor',
     'WonderSwanHeader',
+    'WSRHeader',
+    'WonderSwanWSR',
 )

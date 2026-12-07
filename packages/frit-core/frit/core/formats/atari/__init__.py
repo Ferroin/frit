@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 lazy from .a2600 import Atari2600
 lazy from .a5200 import Atari5200
-lazy from .a7800 import A78Header, Atari7800
+lazy from .a7800 import A78Header, Atari7800, Atari7800Headered, Atari7800Headerless
 lazy from .jaguar import ATARI_JAGUAR, AtariJaguarDRI, AtariJaguarJ64, AtariJaguarServer, JaguarCartHeader, JaguarDRIHeader, JaguarServerHeader
 lazy from .jaguarcd import (
     ATARI_JAGUAR_CD,
@@ -50,4 +50,6 @@ __all__: Final = (
     'JaguarDRIHeader',
     'JaguarServerHeader',
     'LNXHeader',
+    'Atari7800Headered',
+    'Atari7800Headerless',
 )

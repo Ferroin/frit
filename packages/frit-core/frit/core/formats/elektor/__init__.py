@@ -5,9 +5,12 @@
 
 from typing import TYPE_CHECKING
 
-lazy from .tvgc import TVGamesComputer
+lazy from .tvgc import TVCHeader, TVGamesComputer
 
 if TYPE_CHECKING:
     from typing import Final
 
-__all__: Final = ('TVGamesComputer',)
+__all__: Final = (
+    'TVGamesComputer',
+    'TVCHeader',
+)

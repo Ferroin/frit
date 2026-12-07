@@ -21,18 +21,31 @@ lazy from .ds import (
     NintendoDSSuperCard,
     SuperCardHeader,
 )
-lazy from .fds import FDS, FDSFWNES, FDSQD, FDSQDTNES, FDSDiskInfoHeader, QDDiskInfoHeader, TNESFDSHeader, TNESQDDiskInfoHeader
-lazy from .gameboy import GameBoy, GameBoyColor, GBHeader
-lazy from .gamecube import NINTENDO_GAMECUBE, GameCubeCISO, GameCubeGCZ, GameCubeISO, GameCubeRVZ, GameCubeWIA
-lazy from .gba import GameBoyAdvance, GBAHeader
+lazy from .fds import (
+    FDS,
+    FDSFWNES,
+    FDSQD,
+    FDSQDTNES,
+    FDSDiskInfoHeader,
+    FWNESDiskInfoHeader,
+    FWNESHeader,
+    QDDiskInfoHeader,
+    TNESFDSHeader,
+    TNESQDDiskInfoHeader,
+)
+lazy from .gameboy import GameBoy, GameBoyCGBSupported, GameBoyCGBUnsupported, GameBoyColor, GameBoyGBS, GBHeader, GBSHeader
+lazy from .gamecube import NINTENDO_GAMECUBE, GameCubeCISO, GameCubeDisc, GameCubeGCZ, GameCubeISO, GameCubeRVZ, GameCubeWIA
+lazy from .gba import GameBoyAdvance, GameBoyAdvanceGSF, GBAHeader, GSFHeader
 lazy from .n3ds import Nintendo3DSCCI, Nintendo3DSZCCI
 lazy from .n64 import N64, N64DD, N64BSHeader, N64ByteSwapped, N64LittleEndian, N64LittleEndianHeader, N64Native, N64NativeHeader
-lazy from .nes import TNES, UNIF, TNESHeader, UNIFHeader, iNES, iNESHeader
+lazy from .nes import NES2, NESNSF, TNES, UNIF, NESNSFe, NESRaw, NSFeHeader, NSFHeader, TNESHeader, UNIFHeader, iNES, iNESHeader
 lazy from .pokemon_mini import MiniHeader, PokemonMini
 lazy from .satellaview import Satellaview, SatellaviewHeader, SatellaviewRaw, SatellaviewSWC
-lazy from .snes import SNES
+lazy from .snes import SNES, SNESSNSF, SNESSPC, SNESCartHeader, SNESHeadered, SNESRaw, SNSFHeader, SPCHeader, SWCHeader
+lazy from .tad import DSiTMD
 lazy from .virtual_boy import VirtualBoy, VirtualBoyHeader
-lazy from .wii import NINTENDO_WII, WiiCISO, WiiGCZ, WiiISO, WiiNFS, WiiRVZ, WiiWAD, WiiWBFS, WiiWIA
+lazy from .wad import WiiFooter, WiiTMD
+lazy from .wii import NINTENDO_WII, WiiCISO, WiiDisc, WiiGCZ, WiiISO, WiiNFS, WiiRVZ, WiiWAD, WiiWBFS, WiiWIA
 
 if TYPE_CHECKING:
     from typing import Final
@@ -105,4 +118,31 @@ __all__: Final = (
     'WiiWAD',
     'WiiWBFS',
     'WiiWIA',
+    'FWNESHeader',
+    'FWNESDiskInfoHeader',
+    'GameBoyCGBUnsupported',
+    'GameBoyCGBSupported',
+    'GBSHeader',
+    'GameBoyGBS',
+    'GameCubeDisc',
+    'GSFHeader',
+    'GameBoyAdvanceGSF',
+    'NES2',
+    'NESRaw',
+    'NSFHeader',
+    'NSFeHeader',
+    'NESNSF',
+    'NESNSFe',
+    'SWCHeader',
+    'SNESCartHeader',
+    'SNESHeadered',
+    'SNESRaw',
+    'SNSFHeader',
+    'SPCHeader',
+    'SNESSNSF',
+    'SNESSPC',
+    'DSiTMD',
+    'WiiTMD',
+    'WiiFooter',
+    'WiiDisc',
 )

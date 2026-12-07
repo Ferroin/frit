@@ -26,7 +26,7 @@ lazy from .dreamcast import (
 )
 lazy from .mcd import MEGA_CD, MegaCDCCD, MegaCDCHD, MegaCDCUE, MegaCDDisc, MegaCDISO, MegaCDMDS, MegaCDNRG, MegaCDRaw, MegaCDTOC
 lazy from .md import MCDBoot, MDHeader, MegaDrive, Pico, Sega32X, TeraDrive, TeraDrive68k, TeraDrivex86, TMSSBoot
-lazy from .saturn import SATURN, SaturnCCD, SaturnCHD, SaturnCUE, SaturnDisc, SaturnISO, SaturnMDS, SaturnNRG, SaturnTOC
+lazy from .saturn import SATURN, SaturnCCD, SaturnCHD, SaturnCUE, SaturnDisc, SaturnISO, SaturnMDS, SaturnNRG, SaturnSSF, SaturnTOC, SSFHeader
 lazy from .sg1k import SG1000
 lazy from .sms import SMS, CodemastersHeader, GameGear, SDSCHeader, SMSHeader, SMSLegacy, SMSModern
 
@@ -87,4 +87,6 @@ __all__: Final = (
     'TeraDrive68k',
     'TeraDrivex86',
     'TMSSBoot',
+    'SSFHeader',
+    'SaturnSSF',
 )

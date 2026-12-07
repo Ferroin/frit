@@ -16,8 +16,10 @@ lazy from .ps1 import (
     PlayStationMDS,
     PlayStationNRG,
     PlayStationPBP,
+    PlayStationPSF,
     PlayStationRaw,
     PlayStationTOC,
+    PSF1Header,
 )
 lazy from .ps2 import (
     PLAYSTATION_2,
@@ -28,6 +30,8 @@ lazy from .ps2 import (
     PlayStation2CSO,
     PlayStation2CUE,
     PlayStation2Disc,
+    PlayStation2ELF,
+    PlayStation2ELFHeader,
     PlayStation2ISO,
     PlayStation2MDS,
     PlayStation2NRG,
@@ -81,4 +85,8 @@ __all__: Final = (
     'PlayStationISO',
     'PlayStationPBP',
     'PlayStationRaw',
+    'PSF1Header',
+    'PlayStationPSF',
+    'PlayStation2ELFHeader',
+    'PlayStation2ELF',
 )

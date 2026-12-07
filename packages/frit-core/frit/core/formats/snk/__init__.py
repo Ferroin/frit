@@ -5,6 +5,7 @@
 
 from typing import TYPE_CHECKING
 
+lazy from .neocd import NeoGeoCDCCD, NeoGeoCDCHD, NeoGeoCDCUE, NeoGeoCDDisc, NeoGeoCDMDS, NeoGeoCDNRG, NeoGeoCDTOC
 lazy from .neosd import NeoGeoAESNeoSD, NeoSDHeader
 lazy from .ngp import NeoGeoPocket, NeoGeoPocketColor, NeoGeoPocketHeader
 
@@ -17,4 +18,11 @@ __all__: Final = (
     'NeoGeoPocket',
     'NeoGeoPocketColor',
     'NeoGeoPocketHeader',
+    'NeoGeoCDDisc',
+    'NeoGeoCDTOC',
+    'NeoGeoCDCUE',
+    'NeoGeoCDCCD',
+    'NeoGeoCDMDS',
+    'NeoGeoCDNRG',
+    'NeoGeoCDCHD',
 )
