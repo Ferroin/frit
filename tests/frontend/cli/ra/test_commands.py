@@ -17,6 +17,7 @@ lazy from frit.core.dat.retroachievements.api import Game, GameHash, HTTPReply, 
 lazy from frit.core.formats.sega.sms import SMSModern
 lazy from frit.frontend.cli.core import CLI
 lazy from frit.frontend.cli.rom.info import info
+lazy from frit.frontend.cli.util import ExitStatus
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -55,6 +56,17 @@ def test_hash_and_options(get_test_data: Callable[[str], Path]) -> None:
     module = importlib.import_module('frit.frontend.cli.ra.lookup')
     loading_options = {p.name for p in info.params} - {'skip_hashes', 'hashes'}
     assert loading_options <= {p.name for p in module.lookup.params}
+
+
+
+def test_hash_playlist_without_hash(tmp_path: Path) -> None:
+    '''ra hash MUST fail with NOT_SUPPORTED when a playlist has no hash, such as when its first entry is missing.'''
+    playlist = tmp_path / 'game.m3u'
+    playlist.write_text('missing.cue\n', encoding='utf-8')
+    result = CliRunner().invoke(CLI, ('ra', 'hash', str(playlist)))
+    assert result.exit_code == ExitStatus.NOT_SUPPORTED, result.output
+    assert result.stdout == ''
+    assert 'No RetroAchievements hash could be computed' in result.stderr
 
 
 @pytest.mark.parametrize(('output_format', 'interactive'), (('human', True), ('human', False), ('json', True)))

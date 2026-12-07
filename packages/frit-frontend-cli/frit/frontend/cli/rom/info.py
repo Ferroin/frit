@@ -215,6 +215,12 @@ def rahash(
 
     with processing_status('Hashing ROM'):
         output = rom.hashes['retroachievements_hash']
+
+    # Playlists have no hash of their own when their first entry is missing or not supported.
+    if not output:
+        log_message(_LOGGER, logging.ERROR, f'No RetroAchievements hash could be computed for {romfile}')
+        ctx.exit(ExitStatus.NOT_SUPPORTED)
+
     emit_output(output)
 
 
