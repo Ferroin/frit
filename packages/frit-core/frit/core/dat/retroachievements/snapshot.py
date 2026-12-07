@@ -739,4 +739,5 @@ __all__: Final = (
     'prepare_dump',
     'read_snapshot',
     'write_snapshot',
+    'LOCK',
 )

@@ -581,4 +581,6 @@ __all__: Final = (
     'stream_lock',
     'track_path_dependencies',
     'write_all',
+    'raise_open_file_limit',
+    'preserve_stream_position',
 )

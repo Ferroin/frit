@@ -202,7 +202,12 @@ __all__: Final = (
     'CompoundFieldMeta',
     'CompoundFieldType',
     'FieldType',
+    'HeaderFieldMap',
+    'HeaderFieldMapAny',
     'HeaderFieldMeta',
     'HeaderFields',
+    'HeaderFieldSequence',
     'HeaderFieldSequenceMeta',
+    'HeaderFieldSubMap',
+    'HeaderFieldValue',
 )

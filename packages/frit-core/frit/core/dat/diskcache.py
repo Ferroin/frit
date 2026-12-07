@@ -1235,4 +1235,5 @@ __all__: Final = (
     'PruneResult',
     'StoreResult',
     'source_file',
+    'DIR_LOCK_SUFFIX',
 )

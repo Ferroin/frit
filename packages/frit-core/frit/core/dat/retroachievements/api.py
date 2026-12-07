@@ -667,4 +667,7 @@ __all__: Final = (
     'RetroAchievementsClient',
     'RetroAchievementsError',
     'Transport',
+    'HTTPReply',
+    'decode_consoles',
+    'decode_games',
 )

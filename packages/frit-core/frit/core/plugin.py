@@ -1946,4 +1946,6 @@ __all__: Final = (
     'unload_plugin_module',
     'validate_format_priorities',
     'validate_plugin_module',
+    'active_plugin_manager',
+    'active_plugin_config',
 )

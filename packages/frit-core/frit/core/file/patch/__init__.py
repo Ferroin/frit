@@ -386,4 +386,6 @@ __all__: Final = (
     'ups',
     'vcdiff',
     'xdelta1',
+    'PatchStage',
+    'PatchProgress',
 )
