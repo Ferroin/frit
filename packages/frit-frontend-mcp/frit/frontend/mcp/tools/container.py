@@ -120,7 +120,12 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         format: str | None = None, exclude_container_formats: list[str] | None = None,
         flags: dict[str, str | int | bool] | None = None, output_path: str | None = None,
     ) -> dict[str, Any]:
-        '''Convert a container submitted by local path or Base64 data and filename. Return Base64 or write output_path.'''
+        '''Convert a container submitted by local path or Base64 data and filename. Return Base64 or write output_path.
+
+        format selects the input container format directly instead of detecting it, and exclude_container_formats
+        excludes formats from detection (by default those excluded in the configuration). flags sets format-specific
+        options of the output format writer.
+        '''
         cls = container_writer(output_format, flags)
         with submitted_file(data, filename, file_path) as (source, name), output_file(output_path) as output:
             container = _worker._load_container(source, name, format, container_exclusions(exclude_container_formats))

@@ -394,6 +394,9 @@ def create_server_controller(
         before the server saves it. If no configuration file exists and no path was given, the server creates config.yaml.
         For TOML files, null clears settings with an equivalent default, and disables
         plugin or module selectors. Do not enter passwords or API keys in the form.
+
+        Returns status saved with the path written and any warnings, or status decline or cancel when the form is not
+        submitted.
         '''
         from ._configuration import update_config
 

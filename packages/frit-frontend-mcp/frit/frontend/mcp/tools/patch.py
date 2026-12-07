@@ -167,7 +167,9 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
     ) -> dict[str, Any]:
         '''Convert a patch using its original input file. Supply each by path or by Base64 data and filename.
 
-        Return Base64 output or write to a new server-local output_path.
+        Return Base64 output or write to a new server-local output_path. format selects the input patch format directly
+        instead of detecting it, and exclude_patch_formats excludes formats from detection (by default those excluded in
+        the configuration). flags sets format-specific options of the output format writer.
         '''
         with (
             submitted_file(data, filename, file_path) as (source, _),

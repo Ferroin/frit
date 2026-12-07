@@ -175,7 +175,9 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         the other files are written next to it under names derived from it, and all files are listed in files; existing
         files are never overwritten, and no file is written unless all are.
         For a ROM made of several files, such as a CUE sheet and its tracks, provide files mapping each plain filename to
-        its Base64 data instead of data, with filename naming the primary file.
+        its Base64 data instead of data, with filename naming the primary file. format selects the input ROM format
+        directly instead of detecting it, and exclude_rom_formats and exclude_container_formats exclude formats from
+        detection (by default those excluded in the configuration).
         '''
         from frit.core.types.format import CompoundFormat
 

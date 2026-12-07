@@ -126,7 +126,9 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         '''Match a ROM from submitted file data against a submitted DAT file, managed databases, or the configured dats path.
 
         Provide file_path on the server when features.local_files is true, or provide Base64 data and filename.
-        To match against a custom DAT file, provide dat_path on the server or both dat_data (Base64) and dat_filename.
+        To match against custom DATs, provide dat_path on the server, a DAT file or a directory of DATs (searched
+        recursively unless recursive is false), or both dat_data (Base64 of a DAT file or an archive of DATs) and
+        dat_filename.
         To match against databases that FRIT manages, list their IDs from db_list in db_ids instead; they are parsed
         first if their files changed, and dat_formats, exclude_dat_formats, recursive, and strict do not apply.
         If all are omitted, the configured `dats` path is used instead, and the DAT files under it are cached on disk.
@@ -264,8 +266,9 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         databases reject match. Other update options, such as those of nointro and lost_level_archive, are set through
         the options of the database plugins in the configuration. The DAT-o-MATIC terms for nointro cannot be accepted
         here; run frit db update nointro interactively first. Fetching can take a long time, especially for
-        retroachievements, which requires the api_key option of its plugin. Returns whether the parsed data was
-        updated, how many databases it holds, and the files that could not be parsed.
+        retroachievements, which requires the api_key option of its plugin. Returns the database ID, whether the parsed
+        data was updated, how many databases it holds, whether the update is incomplete, and the files that could not be
+        parsed.
         '''
         return _for_databases(db_id, lambda each: update_one(each, force, match))
 
@@ -356,6 +359,9 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         db_id may be a list of database IDs, which are exported in parallel into the local directory destination, created
         if it does not exist, each named after its database; the results are then keyed by database ID, with an error
         message for each database that failed.
+
+        flags sets format-specific options of the archive_format writer, as the --flags option of `frit db export` does.
+        With destination, returns the database, the path written, and the number of files.
         '''
         if isinstance(db_id, str):
             return export_one(db_id, destination, archive_format, flags)
