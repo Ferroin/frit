@@ -21,3 +21,18 @@ chd = { version = "=0.4.0", features = ["codec_api", "encode", "huffman_api", "v
 crc = "3"
 pyo3 = { version = "0.29", features = ["abi3t-py315"] }
 rayon = "1.12"
+
+# The lints enabled by default in Clippy for rust-version, which newer Clippy releases MUST NOT relax. needless_if is
+# left out, as it is enabled by default in every supported version but is named differently in newer releases.
+[lints.clippy]
+complexity = { level = "warn", priority = -1 }
+correctness = { level = "warn", priority = -1 }
+perf = { level = "warn", priority = -1 }
+style = { level = "warn", priority = -1 }
+suspicious = { level = "warn", priority = -1 }
+coerce_container_to_any = "warn"
+collapsible_else_if = "warn"
+nonminimal_bool = "warn"
+overly_complex_bool_expr = "warn"
+search_is_some = "warn"
+uninlined_format_args = "warn"
