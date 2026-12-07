@@ -35,7 +35,7 @@ default. Use `--no-autopatch` to inspect the original image, and repeat `--patch
 
 For human output, commands show a transient status on stderr when stderr is connected to a terminal.
 The status reflects the operation in progress, such as loading plugins, detecting ROM formats, applying a patch,
-hashing a ROM, or generating a report. Version, help, and `rom fs cat` omit status messages, as do commands
+hashing a ROM, or generating a report. Version, help, `rom fs cat`, and `container cat` omit status messages, as do commands
 invoked with `--quiet`.
 
 ## Report on a directory of ROMs
@@ -224,8 +224,8 @@ configuration folder, including the [settings of the plugins](../CONFIG.md#plugi
 success, including when there is no configuration file. If the file is invalid, it reports the problems on stderr and
 exits with status 14. Configured plugins that their module does not provide, and unknown tools in
 `mcp.disabled-tools` when the MCP frontend is installed, are reported as warnings on stderr. The
-configuration file is only loaded by commands that use it, so help, `frit version`, and `frit config setup` still work
-when it is invalid.
+configuration file is only loaded by commands that use it, so help, `frit version`, `frit config check`, and
+`frit config setup` still work when it is invalid.
 Where offered, `--exclude-rom-formats`, `--exclude-patch-formats`, `--exclude-container-formats`, and
 `--exclude-dat-formats` take comma-separated IDs. They default to the corresponding
 [`exclude-formats`](../CONFIG.md#exclude-formats) lists; `none` clears the list. IDs and aliases are matched ignoring
