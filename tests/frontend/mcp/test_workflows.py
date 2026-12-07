@@ -539,3 +539,18 @@ def test_configured_dats_paths(tmp_path: Path, local_files: bool) -> None:
     with pytest.raises(ToolError, match='does not exist') as error:
         missing['dat_match'](data=base64.b64encode(rom).decode(), filename='game.nes')
     assert (str(tmp_path) in str(error.value)) is local_files
+
+
+def test_format_ids_ignore_case(workflows: dict[str, Callable[..., dict[str, Any]]]) -> None:
+    '''Format ID arguments MUST be matched ignoring case, as in the CLI.'''
+    for kind, format_id in (('rom', 'nes'), ('patch', 'ips'), ('container', 'zip'), ('dat', 'logiqx')):
+        expected = workflows[f'{kind}_format_info'](format_id)['result']
+        assert workflows[f'{kind}_format_info'](format_id.upper())['result'] == expected
+    original = {'data': 'YWJj', 'filename': 'game.bin'}
+    bps = workflows['patch_create']('BPS', **original, target_data='YWJk', target_filename='changed.bin')['result']
+    patch = {'patch_data': bps, 'patch_filename': 'game.bps'}
+    assert workflows['patch_apply'](**original, format='BPS', **patch)['result'] == 'YWJk'
+    archive = workflows['container_create']('ZIP', **original)['result']
+    assert workflows['container_ls'](data=archive, filename='game.zip', format='ZIP')['result'] == [{'name': 'game.bin', 'type': 'file'}]
+    detected = workflows['patch_format_detect'](data=bps, filename='game.bps', formats=['BPS'])['result']
+    assert 'bps' in detected

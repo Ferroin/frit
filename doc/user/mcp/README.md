@@ -179,9 +179,10 @@ and is readable and whether remote database access is installed. Plugin entries 
 runtime `state`. Each requirement has a `status` of `specified` or `unspecified` and a `specified` boolean. An option
 explicitly set to `null` counts as specified. The result omits API keys, plugin option values, and local filesystem paths.
 
-List tools accept `aliases` (default `false`). Info tools for formats take a single format ID. File info and filesystem
-tools accept optional `format` to select a format directly. Detection tools instead take optional `formats` (a list of
-IDs to check), `include_all` (default `false`), and `ignore_extensions` (default `false`). Empty or omitted `formats`
+List tools accept `aliases` (default `false`). Info tools for formats take a single format ID. Format IDs and aliases
+given to any tool are matched ignoring case, as in the CLI. File info and filesystem tools accept optional `format` to
+select a format directly. Detection tools instead take optional `formats` (a list of IDs to check), `include_all`
+(default `false`), and `ignore_extensions` (default `false`). Empty or omitted `formats`
 checks the normal set. `include_all: true` includes detection statuses beyond the best matches; a normal detection with
 no matches returns an empty mapping.
 

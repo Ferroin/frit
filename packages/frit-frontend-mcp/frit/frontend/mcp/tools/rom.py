@@ -48,6 +48,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
 
     def rom_format_info(format_id: str) -> dict[str, Any]:
         '''Print information about the specified ROM format ID.'''
+        format_id = _worker.format_id(FORMAT_REGISTRY, format_id)
         if format_id not in FORMAT_REGISTRY:
             raise ToolError(f'{format_id} is not a recognized ROM format ID')
         meta = FORMAT_REGISTRY[format_id].META
@@ -178,6 +179,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         '''
         from frit.core.types.format import CompoundFormat
 
+        output_format = _worker.format_id(FORMAT_REGISTRY, output_format)
         if output_format not in FORMAT_REGISTRY:
             raise ToolError(f'{output_format} is not a recognized ROM format ID')
         cls = FORMAT_REGISTRY[output_format]

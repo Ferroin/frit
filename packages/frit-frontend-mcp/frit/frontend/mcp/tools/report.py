@@ -204,7 +204,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
                 if path is None:
                     raise ToolError('No default DAT path configured')
                 collection = DatabaseCollection.scan(
-                    path, recursive=recursive, formats=tuple(dat_formats or ()), strict=strict,
+                    path, recursive=recursive, formats=_worker.format_ids(DATABASE_REGISTRY, dat_formats), strict=strict,
                     skip_formats=excluded(DATABASE_REGISTRY, exclude_dat_formats, cfg.exclude_formats.dat),
                     skip_container_formats=container_exclusions(None), mem_entries=cfg.cache.dat.mem_entries,
                     disk_cache=None if dat_data is not None else dat_disk_cache(),

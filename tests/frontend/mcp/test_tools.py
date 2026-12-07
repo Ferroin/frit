@@ -222,6 +222,10 @@ class _FakeRegistry(dict[str, object]):
     def normalize_excluded(self: Self, ids: Iterable[str]) -> tuple[str, ...]:
         return tuple(ids)
 
+    @property
+    def aliases(self: Self) -> dict[str, str]:
+        return {}
+
 
 def test_rom_reuse(monkeypatch: pytest.MonkeyPatch) -> None:
     '''Loaded ROMs MUST be reused for the same data, filename, and options, and only for those.'''

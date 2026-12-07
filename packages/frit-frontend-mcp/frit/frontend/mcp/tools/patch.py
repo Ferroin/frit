@@ -44,6 +44,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
 
     def patch_format_info(format_id: str) -> dict[str, Any]:
         '''Print information about the specified patch format ID.'''
+        format_id = _worker.format_id(PATCH_REGISTRY, format_id)
         if format_id not in PATCH_REGISTRY:
             raise ToolError(f'{format_id} is not a recognized patch format ID')
         meta = PATCH_REGISTRY[format_id].META
@@ -120,6 +121,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
     def patch_writer(output_format: str) -> type[CreatablePatch]:
         from frit.core.file.patch import CreatablePatch
 
+        output_format = _worker.format_id(PATCH_REGISTRY, output_format)
         if output_format not in PATCH_REGISTRY:
             raise ToolError(f'{output_format} is not a recognized patch format ID')
         cls = PATCH_REGISTRY[output_format]

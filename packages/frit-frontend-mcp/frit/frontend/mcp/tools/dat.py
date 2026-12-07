@@ -54,6 +54,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
 
     def dat_format_info(format_id: str) -> dict[str, Any]:
         '''Print information about the specified DAT format ID.'''
+        format_id = _worker.format_id(DATABASE_REGISTRY, format_id)
         if format_id not in DATABASE_REGISTRY:
             raise ToolError(f'{format_id} is not a recognized DAT format ID')
         meta = DATABASE_REGISTRY[format_id].META
@@ -163,7 +164,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         options = rom_options(format, exclude_rom_formats, exclude_container_formats)
         scan = {
             'recursive': recursive,
-            'formats': tuple(dat_formats) if dat_formats is not None else (),
+            'formats': _worker.format_ids(DATABASE_REGISTRY, dat_formats),
             'skip_formats': excluded(DATABASE_REGISTRY, exclude_dat_formats, snap.default_exclude_dat),
             'skip_container_formats': options[2],
             'strict': strict,
@@ -219,7 +220,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
             else:
                 path, name = stack.enter_context(submitted_source(data, filename, file_path))
             result = populate_cache(
-                path, dat_disk_cache(), formats=tuple(formats or ()),
+                path, dat_disk_cache(), formats=_worker.format_ids(DATABASE_REGISTRY, formats),
                 skip_formats=excluded(DATABASE_REGISTRY, exclude_dat_formats, cfg.exclude_formats.dat),
                 skip_container_formats=container_exclusions(exclude_container_formats), recursive=recursive,
                 strict=strict, force=force, mem_entries=cfg.cache.dat.mem_entries,

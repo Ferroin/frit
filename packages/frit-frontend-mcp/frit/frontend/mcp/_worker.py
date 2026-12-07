@@ -27,7 +27,7 @@ lazy from mcp.server.mcpserver.exceptions import ToolError
 lazy from .submissions import safe_filename
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Generator
+    from collections.abc import Callable, Generator, Iterable
     from pathlib import Path
     from typing import Final, Literal, Self
 
@@ -168,6 +168,19 @@ def relative_paths(obj: Any, root: Path) -> Any:
     return sanitize(obj)
 
 
+def format_id(registry: Any, value: str, /) -> str:
+    '''Return the ID or alias of a format in `registry` as it was registered, matching `value` ignoring case, as the CLI does.
+
+       `value` is returned unchanged if it does not match any of them, for the caller to report.'''
+    lookup: dict[str, str] = {str(x).lower(): str(x) for x in (*registry, *registry.aliases)}
+    return lookup.get(value.lower(), value)
+
+
+def format_ids(registry: Any, values: Iterable[str] | None, /) -> tuple[str, ...]:
+    '''Return `values` resolved with format_id(), or no IDs for None.'''
+    return tuple(format_id(registry, value) for value in values or ())
+
+
 def _registry(kind: FormatKind) -> Any:
     '''Return the registry of a kind of format.'''
     match kind:
@@ -193,7 +206,8 @@ def detect(
 ) -> dict[str, Any]:
     '''Run format detection for a kind of format on a submitted file, with additional keyword arguments for detect_format().'''
     try:
-        detected = _registry(kind).detect_format(file=path, formats=formats, **kwargs)
+        registry = _registry(kind)
+        detected = registry.detect_format(file=path, formats=format_ids(registry, formats), **kwargs)
     except OSError as e:
         raise ToolError(f'Failed to open file {filename}: {e}') from e
 
@@ -220,6 +234,7 @@ def _load_rom(
         return rom_cls(path, autopatch=False, skip_container_formats=skip_container)
 
     if format is not None:
+        format = format_id(FORMAT_REGISTRY, format)
         if format not in FORMAT_REGISTRY:
             raise ToolError(f'{format} is not a recognized ROM format ID')
         rom_cls = FORMAT_REGISTRY[format]
@@ -414,6 +429,7 @@ def rom_fs_cat(
 def _load_patch(path: Path, filename: str, format: str | None, skip_patch: tuple[str, ...], limits: PatchLimits) -> Patch:
     '''Load a submitted patch, converting errors to ToolError.'''
     if format is not None:
+        format = format_id(PATCH_REGISTRY, format)
         if format not in PATCH_REGISTRY:
             raise ToolError(f'{format} is not a recognized patch format ID')
         try:
@@ -464,6 +480,7 @@ def _load_container(
     path: Path, filename: str, format: str | None, skip_container: tuple[str, ...], *, check_structure: bool = True,
 ) -> Container:
     if format is not None:
+        format = format_id(CONTAINER_REGISTRY, format)
         if format not in CONTAINER_REGISTRY:
             raise ToolError(f'{format} is not a recognized container format ID')
         fmt = CONTAINER_REGISTRY[format]
@@ -558,6 +575,7 @@ def dat_info(
     from frit.core.dat.registry import DATABASE_REGISTRY
 
     if format is not None:
+        format = format_id(DATABASE_REGISTRY, format)
         if format not in DATABASE_REGISTRY:
             raise ToolError(f'{format} is not a recognized DAT format ID')
         try:

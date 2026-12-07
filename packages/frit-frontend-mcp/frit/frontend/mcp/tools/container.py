@@ -43,6 +43,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
 
     def container_format_info(format_id: str) -> dict[str, Any]:
         '''Print information about the specified container format ID.'''
+        format_id = _worker.format_id(CONTAINER_REGISTRY, format_id)
         if format_id not in CONTAINER_REGISTRY:
             raise ToolError(f'{format_id} is not a recognized container format ID')
         meta = CONTAINER_REGISTRY[format_id].META

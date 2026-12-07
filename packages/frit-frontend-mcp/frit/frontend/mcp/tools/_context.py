@@ -19,6 +19,7 @@ lazy from frit.core.types.exceptions import FRITException
 lazy from frit.core.util import copy_file_data
 lazy from mcp.server.mcpserver.exceptions import ToolError
 
+lazy from .. import _worker
 lazy from .._io import ToolInputs, ToolOutputs, excluded
 
 if TYPE_CHECKING:
@@ -140,7 +141,7 @@ class ToolContext:
         snap = self.state.snapshot
         skip_rom = excluded(FORMAT_REGISTRY, exclude_rom_formats, snap.default_exclude_rom)
         skip_container = excluded(CONTAINER_REGISTRY, exclude_container_formats, snap.default_exclude_container)
-        return (format, skip_rom, skip_container)
+        return (None if format is None else _worker.format_id(FORMAT_REGISTRY, format), skip_rom, skip_container)
 
     def dat_disk_cache(self: Self) -> DiskCache:
         '''Return the configured on-disk DAT cache.'''
@@ -151,6 +152,7 @@ class ToolContext:
 
     def container_writer(self: Self, format: str, flags: dict[str, str | int | bool] | None) -> type[WritableContainer]:
         '''Return the writable container class for `format`, after checking that it accepts `flags`.'''
+        format = _worker.format_id(CONTAINER_REGISTRY, format)
         if format not in CONTAINER_REGISTRY:
             raise ToolError(f'{format} is not a recognized container format ID')
         cls = CONTAINER_REGISTRY[format]
