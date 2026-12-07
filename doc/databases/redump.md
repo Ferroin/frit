@@ -7,7 +7,7 @@ This database is provided by the `redump` plugin in the `frit.core.dat.databases
 - **Fetch Support**: Yes
 - **Local Discovery**: Conditional
 - **Remote Lookup**: Not Applicable
-- **Conditions**: Fetching requires the `remote` extra. Local discovery requires `discover_paths`; while it is set,
+- **Conditions**: Local discovery requires `discover_paths`; while it is set,
   fetching also requires `systems` or `source_url`, or systems selected with `--match`.
 - **Database ID**: `redump`
 - **DAT Format**: [`logiqx-xml`](../formats/dat/logiqx.md#logiqx-xml-dat-file)

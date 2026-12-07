@@ -7,7 +7,6 @@ This database is provided by the `libretro` plugin in the `frit.core.dat.databas
 - **Fetch Support**: Yes
 - **Local Discovery**: Yes
 - **Remote Lookup**: Not Applicable
-- **Conditions**: Fetching requires the `remote` extra (`frit-core[remote]`).
 - **Database ID**: `libretro`
 - **DAT Format**: [`libretro-rdb`](../formats/dat/libretro_rdb.md#libretro-rdb-database)
 - **Homepage**: <https://github.com/libretro/libretro-database>

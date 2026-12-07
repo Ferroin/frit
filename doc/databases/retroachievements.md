@@ -8,7 +8,7 @@ This database is provided by the `retroachievements` plugin in the `frit.core.da
 - **Fetch Support**: Conditional
 - **Local Discovery**: Not Applicable
 - **Remote Lookup**: Conditional
-- **Conditions**: Refreshing expired or missing entries requires the `remote` extra (`frit-core[remote]`) and a
+- **Conditions**: Refreshing expired or missing entries requires a
   [RetroAchievements Web API key](../user/CONFIG.md#database-options).
 - **Database ID**: `retroachievements`
 - **DAT Format**: [Managed SQLite cache](../formats/dat/ra_json.md#managed-retroachievements-cache)

@@ -15,17 +15,20 @@ They apply to `doc/databases/`. When it has to be kept in sync with the database
   not, sorted alphabetically by the text of the `Database` column. The first column MUST be headed `Database`,
   left-aligned, and each cell MUST be a link to that database's heading in its detail file. The remaining columns MUST
   be centered, and each cell MUST be `✅` (supported), `❌` (not supported), `⚠️` (conditionally supported), or `—`
-  (not applicable). The columns MUST be `Database`, `Fetch`, `Local Discovery`, and `Remote Lookup`:
-  - `Fetch` MUST be `✅` when FRIT can fetch the database without configuration options or optional packages, `⚠️` when
-    fetching requires optional packages (such as the `remote` extra) or configuration options (such as an API key), and
-    `❌` when FRIT cannot fetch it, including for unsupported databases.
+  (not applicable). The columns MUST be `Database`, `Remote Fetch`, `Local Discovery`, and `Remote Lookup`:
+  - `Remote Fetch` MUST be `✅` when FRIT can fetch the database without configuration options or optional packages
+    other than the `remote` extra, `⚠️` when fetching requires configuration options (such as an API key), other
+    optional packages, or other user action, and `❌` when FRIT cannot fetch it, including for unsupported databases.
   - `Local Discovery` MUST be `✅` when FRIT searches default system paths for an existing copy of the database without
     configuration options or optional packages, `⚠️` when local discovery requires configuration options (such as
     `discover_paths`) or optional packages, `—` when the database does not support local discovery and for unsupported
     databases, and `❌` when local discovery is not supported where applicable.
   - `Remote Lookup` MUST be `✅` when FRIT can query the database remotely without configuration options or optional
-    packages, `⚠️` when remote lookup requires optional packages or configuration options, and `—` when the database
-    has no remote lookup interface and for unsupported databases.
+    packages other than the `remote` extra, `⚠️` when remote lookup requires other optional packages or configuration
+    options, and `—` when the database has no remote lookup interface and for unsupported databases.
+  - `doc/databases/README.md` MUST state once that remote operations require the `remote` extra (`frit-core[remote]`).
+    The need for the `remote` extra MUST NOT make an item `Conditional`, and MUST NOT be repeated in the
+    `- **Conditions**:` items of database details.
 - Details of each supported database MUST list `- **Fetch Support**:`, `- **Local Discovery**:`, and
   `- **Remote Lookup**:` items, in that order, directly after the heading. These items MUST use `Yes`, `No`, or
   `Conditional` as their value, matching `✅`, `❌`, and `⚠️` in the summary table, except that `- **Local Discovery**:`

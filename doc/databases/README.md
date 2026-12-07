@@ -14,7 +14,7 @@ generations are stored under `<db_id>/parsed/`. When a database has not been fet
 found on the system if the plugin supports local discovery. See [Database options](../user/CONFIG.md#database-options)
 for how managed databases are configured.
 
-In the summary table below, `Fetch` means FRIT can download a local copy of the database, `Local Discovery` means FRIT
+In the summary table below, `Remote Fetch` means FRIT can download a local copy of the database, `Local Discovery` means FRIT
 can use an existing local copy outside its state directory when nothing has been fetched, and `Remote Lookup` means FRIT
 can query the database over the network without fetching a local copy first. These columns describe what the
 managed database interface can do with each database.
@@ -31,16 +31,16 @@ Details of each database can be found by following the link for that database in
 databases are documented in a file named after the plugin providing them, and databases that are not supported yet are
 documented in [UNSUPPORTED.md](./UNSUPPORTED.md).
 
-Remote operations require the `remote` extra for `frit.core`.
+Remote operations require the `remote` extra (`frit-core[remote]`).
 
 | Database | Remote Fetch | Local Discovery | Remote Lookup |
 |:--- |:---:|:---:|:---:|
 | [BizHawk game database](./bizhawk.md#bizhawk-game-database) | ✅ | ✅ | — |
 | [FinalBurn Neo database](./fbneo.md#finalburn-neo-database) | ✅ | ⚠️ | — |
 | [libretro database](./libretro.md#libretro-database) | ✅ | ✅ | — |
-| [Lost Level Archive database](./lost_level_archive.md#lost-level-archive-database) | ⚠️ | ⚠️ | — |
+| [Lost Level Archive database](./lost_level_archive.md#lost-level-archive-database) | ✅ | ⚠️ | — |
 | [MAME database](./mame.md#mame-database) | ❌ | ✅ | — |
-| [No-Intro database](./nointro.md#no-intro-database) | ✅ | ⚠️ | — |
+| [No-Intro database](./nointro.md#no-intro-database) | ⚠️ | ⚠️ | — |
 | [Redump database](./redump.md#redump-database) | ✅ | ⚠️ | — |
 | [RetroAchievements database](./retroachievements.md#retroachievements-database) | ⚠️ | — | ⚠️ |
 | [TOSEC database](./tosec.md#tosec-database) | ✅ | ⚠️ | — |
