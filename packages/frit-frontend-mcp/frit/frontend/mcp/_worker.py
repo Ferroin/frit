@@ -140,6 +140,34 @@ def sanitize_paths(obj: Any, source_path: Path, client_filename: str) -> Any:
     return sanitize(obj)
 
 
+def relative_paths(obj: Any, root: Path) -> Any:
+    '''Show paths at or beneath `root` without the server directories holding it, for when local files are disabled.
+
+       Paths beneath `root` become relative to it, and `root` itself becomes its name, in `path` values and in `error`
+       messages.'''
+    base = str(root)
+    prefix = base + os.sep
+
+    def relative(item: str) -> str:
+        return root.name if item == base else item[len(prefix):] if item.startswith(prefix) else item
+
+    def sanitize(value: Any) -> Any:
+        if isinstance(value, dict):
+            result: dict[str, Any] = {}
+            for key, item in value.items():
+                if key == 'path' and isinstance(item, str):
+                    item = relative(item)
+                elif key == 'error' and isinstance(item, str):
+                    item = item.replace(prefix, '').replace(base, root.name)
+                result[key] = sanitize(item)
+            return result
+        if isinstance(value, list):
+            return [sanitize(item) for item in value]
+        return value
+
+    return sanitize(obj)
+
+
 def _registry(kind: FormatKind) -> Any:
     '''Return the registry of a kind of format.'''
     match kind:
@@ -573,13 +601,17 @@ def dat_match(
     scan: dict[str, Any],
     disk_cache: tuple[Path, int] | None,
     min_match: str,
+    *,
+    hide_root: bool = False,
 ) -> dict[str, Any]:
     '''Match a ROM against the DATs at `dat_path`.
 
        `scan` holds keyword arguments for DatabaseCollection.scan(), and
        `disk_cache` the directory and largest number of entries of the DAT
        disk cache to use, if any. `dat_filename` is the filename of a
-       submitted DAT, whose path is replaced with it in the result.'''
+       submitted DAT, whose path is replaced with it in the result. With
+       `hide_root`, paths are shown relative to `dat_path`, or as its name
+       when it is a file, as described for relative_paths().'''
     from frit.core.dat.collection import DatabaseCollection
     from frit.core.dat.diskcache import DiskCache
     from frit.core.dat.match import MatchKind
@@ -589,7 +621,8 @@ def dat_match(
     try:
         collection = DatabaseCollection.scan(dat_path, disk_cache=cache, **scan)
     except (FRITException, OSError, ValueError) as e:
-        raise ToolError(f'Failed to load DATs from {dat_label}: {e}') from e
+        message = f'Failed to load DATs from {dat_label}: {e}'
+        raise ToolError(relative_paths({'error': message}, dat_path)['error'] if hide_root else message) from e
 
     # Concurrent calls in one process share the threads they may use through frit.core.threads.reserve_threads().
     with _rom(roms, path, filename, options) as rom:
@@ -603,6 +636,8 @@ def dat_match(
 
     if dat_filename is not None:
         output = sanitize_paths(output, dat_path, dat_filename)
+    elif hide_root:
+        output = relative_paths(output, dat_path)
 
     return {'result': output}
 

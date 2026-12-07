@@ -296,6 +296,36 @@ def test_db_status_export_clean(tools: dict[str, Callable[..., dict[str, object]
     assert not (plugin.fetch_path / 'Example.rdb').exists()
 
 
+
+def test_db_status_without_local_files(tmp_path: Path, database_manager: object) -> None:
+    '''Without local files, db_status MUST leave out server paths and show parse errors relative to the fetched files.'''
+    config = Config.model_validate({
+        'version': 1, 'concurrency': IN_PROCESS, 'state-dir': str(tmp_path / 'state'), 'mcp': {'local-files': False},
+    })
+    load_plugin_modules(config)
+    tools = create_tools(config)
+    plugin = cast('LibretroDatabasePlugin', database_plugin('libretro'))
+    plugin.fetch_path.mkdir(parents=True, exist_ok=True)
+    (plugin.fetch_path / 'Example.rdb').write_bytes(_make_rdb('Example'))
+    status = cast('dict[str, object]', tools['db_status'](db_id='libretro')['result'])
+    assert not {'fetch_path', 'parsed_path', 'sources'} & status.keys()
+    assert status['dat_size'] == (plugin.fetch_path / 'Example.rdb').stat().st_size
+    assert str(tmp_path) not in repr(status)
+
+
+def test_relative_paths(tmp_path: Path) -> None:
+    '''relative_paths() MUST show paths beneath the root relative to it, and the root as its name.'''
+    from frit.frontend.mcp._worker import relative_paths
+
+    root = tmp_path / 'root'
+    inner = root / 'sub' / 'a.dat'
+    value = {'errors': [{'path': str(inner), 'error': f'{inner}: bad'}, {'path': str(root), 'error': f'{root} failed'}], 'path': 'other'}
+    assert relative_paths(value, root) == {
+        'errors': [{'path': f'sub{os.sep}a.dat', 'error': f'sub{os.sep}a.dat: bad'}, {'path': 'root', 'error': 'root failed'}],
+        'path': 'other',
+    }
+
+
 @pytest.fixture
 def parallel_tools(tmp_path: Path, database_manager: object) -> dict[str, Callable[..., dict[str, object]]]:
     '''Tools for a configuration with local copies of the libretro and redump databases and four reader threads.'''

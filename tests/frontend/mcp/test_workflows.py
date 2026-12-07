@@ -497,3 +497,45 @@ def test_output_file_without_links(
         with pytest.raises(ToolError, match=message or os.strerror(code)):
             workflows['patch_apply'](**original, patch_data=bps, patch_filename='game.bps', output_path=str(output))
     assert not list(output.parent.iterdir())
+
+
+
+@pytest.mark.parametrize('local_files', (True, False))
+def test_configured_dats_paths(tmp_path: Path, local_files: bool) -> None:
+    '''Without local files, cache_stat MUST leave out paths and dat_match MUST show configured DAT paths relative to them.'''
+    from zlib import crc32
+
+    rom = b'NES\x1a' + bytes((1, 1)) + bytes(10 + 24 * 1024)
+    dats = tmp_path / 'dats'
+    (dats / 'sub').mkdir(parents=True)
+    (dats / 'sub' / 'test.dat').write_text(
+        '<?xml version="1.0"?><datafile><header><name>Test</name></header><game name="Test">'
+        f'<rom name="test.bin" size="{len(rom)}" crc="{crc32(rom):08x}"/></game></datafile>',
+    )
+    (dats / 'sub' / 'bad.dat').write_text('<?xml version="1.0"?><datafile><header>')
+    tools = create_tools(Config.model_validate({
+        'version': 1, 'concurrency': {'workers': 0}, 'cache': {'path': str(tmp_path / 'cache')}, 'dats': str(dats),
+        'mcp': {'local-files': local_files},
+    }))
+    result = tools['dat_match'](data=base64.b64encode(rom).decode(), filename='game.nes')['result']
+    assert result['matched'] is True
+    bad = dats / 'sub' / 'bad.dat'
+    assert [error['path'] for error in result['errors']] == [str(bad) if local_files else 'sub/bad.dat'.replace('/', os.sep)]
+    stats = tools['cache_stat']()['result']
+    assert ('path' in stats['dat']) is local_files
+    assert ('path' in stats['submission']) is local_files
+
+    single = create_tools(Config.model_validate({
+        'version': 1, 'concurrency': {'workers': 0}, 'cache': {'path': str(tmp_path / 'cache')}, 'dats': str(bad),
+        'mcp': {'local-files': local_files},
+    }))
+    with pytest.raises(ToolError) as error:
+        single['dat_match'](data=base64.b64encode(rom).decode(), filename='game.nes', strict=True)
+    assert (str(tmp_path) in str(error.value)) is local_files
+    missing = create_tools(Config.model_validate({
+        'version': 1, 'concurrency': {'workers': 0}, 'cache': {'path': str(tmp_path / 'cache')}, 'dats': str(tmp_path / 'none'),
+        'mcp': {'local-files': local_files},
+    }))
+    with pytest.raises(ToolError, match='does not exist') as error:
+        missing['dat_match'](data=base64.b64encode(rom).decode(), filename='game.nes')
+    assert (str(tmp_path) in str(error.value)) is local_files

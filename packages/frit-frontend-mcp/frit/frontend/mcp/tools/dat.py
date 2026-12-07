@@ -179,18 +179,23 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
             else:
                 if cfg.dats is None:
                     raise ToolError('No DAT file specified and no default `dats` path configured')
+                # Without local files, clients are not shown where the configured DATs are on the server.
+                where = f' {cfg.dats}' if snap.local_files else ''
                 if not cfg.dats.exists():
-                    raise ToolError(f'Configured DAT path {cfg.dats} does not exist')
+                    raise ToolError(f'Configured DAT path{where} does not exist')
                 if not os.access(cfg.dats, os.R_OK):
-                    raise ToolError(f'Configured DAT path {cfg.dats} is not readable')
+                    raise ToolError(f'Configured DAT path{where} is not readable')
                 dat_file = cfg.dats
-                dat_label = str(cfg.dats)
+                dat_label = str(cfg.dats) if snap.local_files else 'the configured DAT path'
                 disk_cache = (cfg.cache.dat_path, cfg.cache.dat.disk_entries)
                 # The configured DATs are loaded from the cache once they are cached in the background.
                 state.wait_for_dats()
 
             path, name = stack.enter_context(submitted_file(data, filename, file_path, files))
-            return _worker.dat_match(state.roms, path, name, options, dat_file, dat_label, dat_filename, scan, disk_cache, normalized_min)
+            return _worker.dat_match(
+                state.roms, path, name, options, dat_file, dat_label, dat_filename, scan, disk_cache, normalized_min,
+                hide_root=dat_filename is None and not snap.local_files,
+            )
 
     def dat_cache(
         data: str | None = None, filename: str | None = None, file_path: str | None = None, *,
@@ -310,6 +315,9 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
     def db_status(db_id: str | list[str]) -> dict[str, Any]:
         '''Report a managed database's status, paths, and on-disk sizes in bytes.
 
+        Without local files, the server paths of the database are left out, and the paths of parse errors are relative
+        to the fetched files.
+
         db_id may be a list of database IDs, which are reported on in parallel; the results are then keyed by database
         ID, with an error message for each database that failed.
         '''
@@ -326,6 +334,12 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
                         if stat.S_ISREG(info.st_mode):
                             total += info.st_size
                     report[size_key] = total
+            if not state.snapshot.local_files:
+                fetch_path = report.pop('fetch_path', None)
+                for key in ('parsed_path', 'sources'):
+                    report.pop(key, None)
+                if isinstance(fetch_path, str):
+                    report = _worker.relative_paths(report, Path(fetch_path))
             return {'result': report}
 
         return _for_databases(db_id, status_one)
@@ -387,15 +401,22 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
             return {'result': {'database': db_id, 'path': destination, 'files': count}}
 
     def cache_stat() -> dict[str, Any]:
-        '''Report the path, number of entries, and apparent size in bytes of the DAT cache (dat) and submission cache (submission).'''
+        '''Report the path, number of entries, and apparent size in bytes of the DAT cache (dat) and submission cache (submission).
+
+        The paths are left out without local files.
+        '''
         cache = dat_disk_cache()
         stats = cache.stat()
         submissions = state.submissions
         entries, size = submissions.stat()
-        return {'result': {
+        result = {
             'dat': {'path': str(cache.directory), 'entries': stats.entries, 'size': stats.size},
             'submission': {'path': str(submissions.directory), 'entries': entries, 'size': size},
-        }}
+        }
+        if not state.snapshot.local_files:
+            for each in result.values():
+                del each['path']
+        return {'result': result}
 
     def cache_prune() -> dict[str, Any]:
         '''Remove stale and excess entries of the DAT and submission caches.

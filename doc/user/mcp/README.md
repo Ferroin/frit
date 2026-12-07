@@ -146,7 +146,9 @@ In the table, `file_path` can replace the pair `data` and `filename` when local 
 
 The server registers `cache_prune`, `config_setup`, `container_cp`, `db_clean`, `db_update`, both `patch_auto` tools,
 `rom_fs_cp`, and the four report tools only when local files are enabled. The tool list updates when the configuration
-reloads.
+reloads. When local files are disabled, `cache_stat` and `db_status` leave out the paths of files on the server, and
+`dat_match` against the configured `dats` shows the paths of DAT files relative to the configured directory, or only the
+file name when `dats` names a file.
 
 For patch operations with multiple inputs, the original uses `data` and `filename` or `file_path`. The patch uses
 `patch_data` and `patch_filename` or `patch_path`. The modified file for `patch_create` uses `target_data` and
