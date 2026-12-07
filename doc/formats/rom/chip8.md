@@ -17,5 +17,5 @@ These formats are provided by the built-in `frit.core.formats` [plugin module](.
 - **Converts From**: None
 
 Detection checks the extension, the loadable size (2 to 65,024 bytes), and the first instruction. These dialects
-share a headerless format. Detection identifies the family, and the extension provides a dialect hint. Programs can
+share a headerless format. Detection identifies the family. Programs can
 include inline data. Filename structure is parsed, and detection requires a supported extension.

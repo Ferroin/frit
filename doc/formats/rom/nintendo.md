@@ -882,6 +882,8 @@ Key. The data differs from that of an ISO image of the same disc.
 
 Reads RVZ-compressed Wii Optical Disc images, validating the unencrypted disc header, partition table, and region
 setting, and exposing partition filesystems (`fsX` parts) from the decrypted partition data stored in the RVZ image.
+Partitions stored encrypted are decrypted with the configured `wii_common_key`, which RetroAchievements hashing of such
+images also needs.
 
 ### Nintendo Wii Optical Disk image in WBFS format
 

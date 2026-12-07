@@ -80,7 +80,8 @@ volume is found. The partition table and the filesystem of each partition are pa
 All Xbox formats require the XDVDFS filesystem of the game partition to hold a `default.xbe` in its root directory,
 matched without regard to case, that starts with `XBEH` and contains the first 0xB0 bytes of its certificate. Images
 must be a whole number of 2048-byte sectors no larger than a DVD-9. The certificate is parsed, including the title ID,
-title name, and region flags. The serial number is derived from the title ID, such as `MS-004` for 0x4D530004.
+title name, and region flags. The serial number is derived from the title ID, such as `MS-004` for 0x4D530004. No serial number is derived when the
+publisher code is not two ASCII uppercase letters or digits.
 
 ### Microsoft Xbox disc image in ISO format
 

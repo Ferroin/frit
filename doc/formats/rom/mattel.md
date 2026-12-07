@@ -57,4 +57,4 @@ for all cartridges other than homebrew that uses 16-bit ROMs. ROMs must be an ex
 and 128 kiB in size. Only filename structure is parsed.
 
 Images in the Intellicart and Cuttle Cart 3 formats, which use the `.rom` extension, are detected by their headers
-instead (see below).
+instead (see above).
