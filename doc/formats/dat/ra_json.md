@@ -18,9 +18,3 @@ directory as they are needed. At most [`cache.dat.mem-entries`](../../user/CONFI
 fully when both its content and its extension match, and partially when only its content matches. Each hash of a game
 is one entry, with that hash as its only file. The database is named after the console, with the console ID and the
 time the snapshot was created as extra metadata.
-
-## Managed RetroAchievements cache
-
-The RetroAchievements database plugin stores each console's games and hashes in a SQLite database. The cache also holds
-response freshness and validation data. FRIT manages these files through the database plugin and its
-[configuration](../../user/CONFIG.md#database-options).

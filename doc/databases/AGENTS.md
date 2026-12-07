@@ -36,7 +36,8 @@ They apply to `doc/databases/`. When it has to be kept in sync with the database
   `- **Conditions**:` item directly after these items, naming the configuration options or optional packages that are
   needed and what is unavailable without them.
 - Details of each supported database MUST also list `- **Database ID**:`, `- **DAT Format**:` (linking to the format's
-  heading in `doc/formats/`), and `- **Homepage**:` items, in that order, after the support and conditions items.
+  heading in `doc/formats/`, or `Not Applicable` followed by a parenthetical description when the database uses no DAT
+  file format), and `- **Homepage**:` items, in that order, after the support and conditions items.
 - Notes in database details for supported databases MUST be terse and cover how the database is fetched, discovered,
   stored, and queried. Configuration options MUST NOT be described in detail here; link to `doc/user/CONFIG.md`
   instead.
