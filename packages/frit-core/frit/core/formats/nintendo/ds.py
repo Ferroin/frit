@@ -27,7 +27,10 @@
    rc_hash_nintendo_ds()
    (https://github.com/RetroAchievements/rcheevos/blob/develop/src/hash/rc_hash_rom.c):
    the first four bytes are 0x2E, 0x00, 0x00, 0xEA, and the four bytes at
-   offset 0xB0 are 0x44, 0x46, 0x96, 0x00.'''
+   offset 0xB0 are 0x44, 0x46, 0x96, 0x00.
+
+   DSi digital titles are also supported in the TAD format used to
+   distribute them.'''
 
 import logging
 import re

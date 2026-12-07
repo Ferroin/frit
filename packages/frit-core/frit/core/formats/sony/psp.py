@@ -5,7 +5,9 @@
 
    ISO 9660 paths and executable signatures follow PPSSPP's Core/Loaders.cpp. PARAM.SFO layouts follow
    Core/ELF/ParamSFO.cpp in the same project (https://github.com/hrydgard/ppsspp). Game discs must contain
-   PSP_GAME/PARAM.SFO and PSP_GAME/SYSDIR/EBOOT.BIN; video and audio UMDs are not supported.
+   PSP_GAME/PARAM.SFO and PSP_GAME/SYSDIR/EBOOT.BIN. Video and audio UMDs are handled by the UMD formats in
+   frit.core.formats.media.umd instead. Disc images are also supported in PBP and NPDRM PBP containers, and homebrew
+   in EBOOT.PBP files.
 '''
 
 import re

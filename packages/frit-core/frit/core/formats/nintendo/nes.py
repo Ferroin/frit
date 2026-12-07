@@ -27,7 +27,9 @@
    frit currently supports iNES, NES 2.0, TNES, UNIF, and headerless ROMs.
 
    A majority of dumps in the wild are in iNES or NES 2.0 format, with
-   a small handful only available in UNIF format.'''
+   a small handful only available in UNIF format.
+
+   NES sound rips in the NSF and NSFe formats are also supported.'''
 
 import re
 

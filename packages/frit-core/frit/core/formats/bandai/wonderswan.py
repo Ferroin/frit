@@ -9,7 +9,9 @@
    the console their cartridge was released for, and commercial
    WonderSwan Color cartridges exist that do not have the flag set. The
    two are therefore told apart by file extension where it is one of
-   theirs, and by the flag otherwise.'''
+   theirs, and by the flag otherwise.
+
+   WonderSwan sound rips in the WSR format are also supported.'''
 
 import re
 

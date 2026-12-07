@@ -14,7 +14,9 @@
      of the file.
 
    SuperGrafx dumps have exactly the same structure as dumps for the
-   other two consoles, and are only told apart by their file extension.'''
+   other two consoles, and are only told apart by their file extension.
+
+   PC Engine sound rips in the HES format are also supported.'''
 
 import re
 

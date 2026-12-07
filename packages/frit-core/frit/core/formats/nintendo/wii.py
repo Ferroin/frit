@@ -1,7 +1,8 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Format classes for Nintendo Wii Optical Disc images.'''
+'''Format classes for Nintendo Wii Optical Disc images in ISO, GCZ, CISO, WBFS, RVZ, WIA, and NFS formats, and for
+   Wii digital titles in WAD format.'''
 
 import io
 import struct

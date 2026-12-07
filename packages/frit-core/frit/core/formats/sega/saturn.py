@@ -15,6 +15,8 @@
    The ISO 9660 filesystem of track 1 (`DISC logical format`) is not needed to boot, so discs without a readable one
    are still recognized. The security code and area codes following the system ID are not checked, as they are only
    compared against the boot ROM of the console.
+
+   Saturn sound rips in the SSF format are also supported.
 '''
 
 import re

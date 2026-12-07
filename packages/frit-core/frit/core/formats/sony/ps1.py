@@ -14,6 +14,9 @@
    File and directory names are matched without regard to case, as the BIOS does. The license string and logo in
    the system area are not required, since they are not needed to boot on all consoles and homebrew discs often
    lack them.
+
+   Discs are supported in TOC, CUE, CCD, MDS, NRG, CHD, ECM, ISO, raw, and PBP images. PlayStation sound rips in the
+   PSF format are also supported.
 '''
 
 import re
