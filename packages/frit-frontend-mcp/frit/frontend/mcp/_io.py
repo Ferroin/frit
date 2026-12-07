@@ -131,7 +131,7 @@ class ToolInputs:
         *, prefix: str = '',
     ) -> Generator[tuple[Path, str], None, None]:
         '''Like file(), but a server-local directory given as file_path is yielded as it is.'''
-        if file_path is not None and data is None and filename is None and files is None:
+        if file_path is not None and data is None and filename is None and files is None and self._state.snapshot.local_files:
             path = self.local_path(file_path)
             if path.is_dir():
                 yield path, path.name

@@ -43,9 +43,10 @@ When no tools are listed as disabled in the configuration, then all available to
 
 ## Submitting files and reading results
 
-When `features` reports `local_files: true`, pass `file_path` to open a regular file on the server. Relative paths
+When `features` reports `local_files: true`, pass `file_path` to open a file on the server. Relative paths
 are interpreted from the server's working directory. For example, call `rom_info` with
-`{"file_path": "/roms/game.nes"}`. The server reads the file in place using its own filesystem permissions.
+`{"file_path": "/roms/game.nes"}`. The server reads the file in place using its own filesystem permissions. Tools
+that take a ROM also accept a local directory, for ROMs stored as a directory such as extracted arcade sets.
 
 To upload a file, pass `data` (the complete file bytes encoded as Base64) and `filename` (a nonempty name that
 supplies identification context such as the extension). Provide exactly one of these two submission forms.

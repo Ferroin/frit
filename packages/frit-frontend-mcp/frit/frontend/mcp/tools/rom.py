@@ -72,7 +72,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         For a ROM made of several files, such as a CUE sheet and its tracks, provide files mapping each plain filename to
         its Base64 data instead of data, with filename naming the primary file.
         '''
-        with submitted_file(data, filename, file_path, files) as (path, name):
+        with submitted_source(data, filename, file_path, files) as (path, name):
             _, skip_rom, skip_container = rom_options(None, exclude_rom_formats, exclude_container_formats)
             kwargs = {
                 'skip_formats': skip_rom,
@@ -121,7 +121,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         except ValueError as e:
             raise ToolError(str(e)) from e
 
-        with submitted_file(data, filename, file_path, files) as (path, name):
+        with submitted_source(data, filename, file_path, files) as (path, name):
             return _worker.rom_info(state.roms, path, name, options, skip_hashes, selected)
 
     def rom_verify(
@@ -150,7 +150,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         snap = state.snapshot
         skip_patch = excluded(PATCH_REGISTRY, exclude_patch_formats, snap.default_exclude_patch)
         with contextlib.ExitStack() as stack:
-            path, name = stack.enter_context(submitted_file(data, filename, file_path, files))
+            path, name = stack.enter_context(submitted_source(data, filename, file_path, files))
             patch_files = tuple(
                 stack.enter_context(submitted_file(
                     patch.get('data'), patch.get('filename'), patch.get('file_path'), prefix=f'patches[{index}].',
@@ -225,7 +225,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         '''
         options = rom_options(format, exclude_rom_formats, exclude_container_formats)
 
-        with submitted_file(data, filename, file_path, files) as (path, name):
+        with submitted_source(data, filename, file_path, files) as (path, name):
             return _worker.lr_crc(state.roms, path, name, options)
 
     def ra_hash(
@@ -248,7 +248,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         '''
         options = rom_options(format, exclude_rom_formats, exclude_container_formats)
 
-        with submitted_file(data, filename, file_path, files) as (path, name):
+        with submitted_source(data, filename, file_path, files) as (path, name):
             # Only server-local playlists may open the files they name.
             return _worker.ra_hash(state.roms, path, name, options, follow_playlists=file_path is not None)
 
@@ -274,7 +274,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         '''
         options = rom_options(format, exclude_rom_formats, exclude_container_formats)
 
-        with submitted_file(data, filename, file_path, files) as (stored, name):
+        with submitted_source(data, filename, file_path, files) as (stored, name):
             return _worker.rom_fs_list(state.roms, stored, name, options, path)
 
     def rom_fs_stat(
@@ -299,7 +299,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         '''
         options = rom_options(format, exclude_rom_formats, exclude_container_formats)
 
-        with submitted_file(data, filename, file_path, files) as (stored, name):
+        with submitted_source(data, filename, file_path, files) as (stored, name):
             return _worker.rom_fs_stat(state.roms, stored, name, options, path)
 
     def rom_fs_cat(
@@ -331,7 +331,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         max_cat_size = state.snapshot.max_cat_size
         options = rom_options(format, exclude_rom_formats, exclude_container_formats)
 
-        with submitted_file(data, filename, file_path, files) as (stored, name):
+        with submitted_source(data, filename, file_path, files) as (stored, name):
             return _worker.rom_fs_cat(state.roms, stored, name, options, path, offset, length, max_cat_size)
 
     def rom_fs_cp(
@@ -360,7 +360,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
             return {name: tree(child) for name, child in children.items()}
 
         options = rom_options(format, exclude_rom_formats, exclude_container_formats)
-        with submitted_file(data, filename, file_path, files) as (source, name), _worker._rom(state.roms, source, name, options) as rom:
+        with submitted_source(data, filename, file_path, files) as (source, name), _worker._rom(state.roms, source, name, options) as rom:
             entry_name, entry = resolve_path(rom, path, follow=False)
             target = copy_destination(destination, entry_name)
             copy_tree(target, tree(entry))

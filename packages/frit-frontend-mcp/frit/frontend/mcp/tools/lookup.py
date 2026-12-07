@@ -17,7 +17,7 @@ if TYPE_CHECKING:
 def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
     '''Return the lookup tools, using the state and helpers of `context`.'''
     state = context.state
-    submitted_file = context.inputs.file
+    submitted_source = context.inputs.source
     rom_options = context.rom_options
 
     def lr_lookup(
@@ -41,7 +41,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         options = rom_options(format, exclude_rom_formats, exclude_container_formats)
         collection = _database_collection('libretro')
 
-        with submitted_file(data, filename, file_path, files) as (path, name):
+        with submitted_source(data, filename, file_path, files) as (path, name):
             return _worker.database_match(state.roms, path, name, options, collection, 'libretro database')
 
     def ra_lookup(
@@ -69,7 +69,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         options = rom_options(format, exclude_rom_formats, exclude_container_formats)
         plugin = cast('RetroAchievementsDatabasePlugin', _database('retroachievements'))
 
-        with submitted_file(data, filename, file_path, files) as (path, name):
+        with submitted_source(data, filename, file_path, files) as (path, name):
             return _worker.ra_lookup(
                 state.roms, path, name, options, plugin.cache(api_key=api_key), console, plugin.config.consoles,
                 # Only server-local playlists may open the files they name.

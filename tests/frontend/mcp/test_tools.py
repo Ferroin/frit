@@ -1511,8 +1511,8 @@ def test_local_file_submission(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
         detect(filename=rom.name)
     with pytest.raises(ToolError, match='nonempty'):
         detect(file_path='')
-    with pytest.raises(ToolError, match='regular file'):
-        detect(file_path='.')
+    # Directories are accepted for ROMs stored as directories, such as extracted arcade sets.
+    assert isinstance(detect(file_path='.')['result'], dict)
     with pytest.raises(ToolError, match='Cannot access local file'):
         detect(file_path='missing.lnx')
 
@@ -1537,3 +1537,15 @@ def test_tool_families_cover_registered_tools(tmp_path: Path) -> None:
         assert tuple(create_tools(config_, state=state)) == package._TOOL_ORDER
     finally:
         state.close()
+
+
+def test_local_directory_rom(tmp_path: Path) -> None:
+    '''ROM tools MUST accept local directory ROMs, such as arcade sets.'''
+    source = tmp_path / 'set'
+    source.mkdir()
+    for name in ('homebrew-p1.p1', '100-m1.m1', '100-c1.c1', '100-c2.c2', 'sm1.sm1'):
+        (source / name).write_bytes(b'x')
+    tools = create_tools(Config(version=1, concurrency=IN_PROCESS))
+    assert tools['rom_fs_list'](file_path=str(source), path='/')['result'] == []
+    info = tools['rom_info'](file_path=str(source))['result']
+    assert isinstance(info, dict)

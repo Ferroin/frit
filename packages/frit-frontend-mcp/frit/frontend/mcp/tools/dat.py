@@ -154,7 +154,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
             collection = DatabaseCollection(database for source in sources for database in source)
             db_options = rom_options(format, exclude_rom_formats, exclude_container_formats)
 
-            with submitted_file(data, filename, file_path, files) as (path, name):
+            with submitted_source(data, filename, file_path, files) as (path, name):
                 return _worker.database_match(
                     state.roms, path, name, db_options, collection, 'managed databases', normalized_min,
                 )
@@ -192,7 +192,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
                 # The configured DATs are loaded from the cache once they are cached in the background.
                 state.wait_for_dats()
 
-            path, name = stack.enter_context(submitted_file(data, filename, file_path, files))
+            path, name = stack.enter_context(submitted_source(data, filename, file_path, files))
             return _worker.dat_match(
                 state.roms, path, name, options, dat_file, dat_label, dat_filename, scan, disk_cache, normalized_min,
                 hide_root=dat_filename is None and not snap.local_files,
