@@ -16,7 +16,8 @@ frit-mcp --transport http --host 127.0.0.1 --port 8000
 The default transport is `stdio`. The `http` and `streamable-http` CLI choices both select streamable HTTP; `sse`
 selects SSE. The default HTTP host is `127.0.0.1` and port is `8000`. `--config-file` selects a configuration file.
 `--transport`, `--host`, `--port`, `--log-file`, and `--log-level` override configuration settings. Logging defaults to
-`NONE` and console logs use stderr so stdio protocol output stays separate.
+`NONE` and console logs use stderr so stdio protocol output stays separate. The short options are `-c`
+(`--config-file`), `-t` (`--transport`), `-h` (`--host`, not help), `-p` (`--port`), and `-l` (`--log-level`).
 
 The server uses the [same configuration file as the CLI](../CONFIG.md), including the
 [`mcp` section](../CONFIG.md#mcp-server-options) for server-specific options such as disabled tools and the size limit
@@ -156,7 +157,16 @@ For patch operations with multiple inputs, the original uses `data` and `filenam
 `target_filename` or `target_path`. Choosing the `xdelta3` alias of VCDIFF as `output_format` sets its `xdelta3` flag
 unless `flags` gives it, as in the CLI. Binary outputs are Base64, limited by `mcp.max-cat-size`, unless you provide a new
 server-local `output_path` where supported. Both automatic patch tools require a local input, and `patch_auto_apply`
-also requires a local output.
+also requires a local output. With `output_path`, tools that write a single file return its `path` and `size`.
+
+`rom_convert` accepts `format`, `exclude_rom_formats`, `exclude_container_formats`, `patches`, `patch_format`, and
+`exclude_patch_formats`, as `rom_verify` does. `patch_check`, `patch_apply`, and `patch_convert` accept `format` and
+`exclude_patch_formats` for the patch, and `patch_auto_list` and `patch_auto_apply` accept `exclude_patch_formats` and
+`exclude_container_formats`. `container_ls`, `container_stat`, `container_cat`, `container_cp`, and
+`container_convert` accept `format` and `exclude_container_formats`. `patch_create`, `patch_convert`,
+`container_create`, `container_convert`, and `db_export` accept `flags`, which set format-specific options of the
+output format writer as the CLI `--flags` option does. `dat_cache` accepts `formats`, `exclude_dat_formats`,
+`exclude_container_formats`, `recursive` (default `true`), `strict` (default `false`), and `force` (default `false`).
 
 Files written to an `output_path` appear only once complete, and existing files are preserved. On non-Windows systems,
 publishing a new output requires hard-link support from the destination filesystem. Windows can publish by renaming
@@ -217,7 +227,7 @@ See the [filesystem tools guide](rom-fs.md) for virtual paths and complete reque
 [format catalog](../../formats/README.md) for supported data formats and limitations, and the
 [database catalog](../../databases/README.md) for managed databases.
 
-## Libretro
+## Verification
 
 `container_verify` accepts the same format options as `container_info`. It checks container structure and
 payload integrity, including stored checksums supported by the format reader.
@@ -232,6 +242,33 @@ discovery is disabled. The ROM checks use the patched data and container checks 
 Both tools return `format`, `passed`, and `checks` under `result`. Each check has a `target`, a `check` name, a
 `passed` result, and a `detail` string. An individual result can be `null` if the check could not be performed or did
 not apply to the input. Any failed check sets the overall result to `false`.
+
+## Reports
+
+`rom_report`, `dat_report`, `lr_report`, and `ra_report` scan a server-local `directory` and report on the ROMs in it,
+as the [CLI report commands](../cli/README.md) do. `report_format` selects `json` (the default, unlike the CLI's
+`csv`), `yaml`, or `csv`. Set `output_path` to write the report to a new server-local file instead of returning it.
+Every report accepts `min_match`, which defaults to `'IDENTIFIER'` for `dat_report` and to `'POSSIBLE_MATCH'` for the
+others.
+
+- `rom_report` accepts `hashes`, selected as for `rom_info`.
+- `dat_report` matches against a submitted DAT (`dat_path`, or `dat_data` and `dat_filename`) or managed databases
+  (`db_ids`); unlike `dat_match`, it does not fall back to the configured `dats` path. It accepts `dat_formats`,
+  `exclude_dat_formats`, `recursive` (default `true`), and `strict` (default `false`). With `min_match` set to
+  `'MISSING'`, it adds a row with an empty `path`, `kind: MISSING`, and the `database` and `entry` names for each DAT
+  entry that no ROM matched.
+- `lr_report` accepts `database_path`, a server-local directory of RDB files used in place of the managed `libretro`
+  database.
+- `ra_report` accepts `api_key` and `console`, which work as for `ra_lookup`. The CLI `ra report` command has no
+  equivalent of `console`.
+
+The result holds the number of `reported` rows, the number of `ignored` ROMs, the `errors` for files that could not be
+read, and the report text in `report`, or the `path` written. Each row has the `path` of the ROM relative to
+`directory`, its `format`, and the `format_match` level of its detection. `rom_report` rows hold the ROM metadata
+under `rom`, and match rows hold the match results under `matches`, rather than the flat columns of the CLI reports.
+`lr_report` rows also give the `libretro_id`.
+
+## Libretro
 
 `lr_crc` and `lr_lookup` accept the same ROM data and format options as `rom_info`. `lr_crc` returns the
 same identifier as `frit lr crc`.
