@@ -14,6 +14,7 @@ lazy from frit.core.file.container import REGISTRY
 
 from .util import CONTAINER_ID_TYPE, EXCLUDE_CONTAINER_FORMATS
 from .._group import Group
+lazy from ..format_id import resolve_format_id
 lazy from ..util import ExitStatus, emit_output, log_message
 
 if TYPE_CHECKING:
@@ -50,6 +51,8 @@ def format_info(
     format_id: str,
 ) -> None:
     '''Print information about the specified FORMAT_ID.'''
+    format_id = resolve_format_id(REGISTRY, format_id)
+
     if format_id not in REGISTRY:
         log_message(_LOGGER, logging.ERROR, f'{format_id} is not a recognized container format ID')
         ctx.exit(ExitStatus.INVALID_FORMAT)

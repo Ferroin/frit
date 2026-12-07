@@ -17,6 +17,7 @@ from .util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE
 from .._group import Group
 from .._paths import ArchivePath
 from ..container.util import EXCLUDE_CONTAINER_FORMATS
+lazy from ..format_id import resolve_format_id
 lazy from ..util import ExitStatus, emit_output, log_message, processing_status
 
 if TYPE_CHECKING:
@@ -53,6 +54,8 @@ def format_info(
     format_id: str,
 ) -> None:
     '''Print information about the specified FORMAT_ID.'''
+    format_id = resolve_format_id(FORMAT_REGISTRY, format_id)
+
     if format_id not in FORMAT_REGISTRY:
         log_message(_LOGGER, logging.ERROR, f'{format_id} is not a recognized ROM format ID')
         ctx.exit(ExitStatus.INVALID_FORMAT)

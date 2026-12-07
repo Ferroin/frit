@@ -22,7 +22,8 @@ frit ra hash --no-autopatch game.nes
 
 Format detection returns a mapping keyed by format ID; each value contains `match` (the detection level) and `name`. For
 supported formats and their limitations, see the [format catalog](../../formats/README.md).
-`frit rom format info FORMAT_ID` describes one format, including available conversion information. When loading a ROM,
+`frit rom format info FORMAT_ID` describes one format, including available conversion information. Format IDs and
+aliases, here and in options such as `--format`, are matched ignoring case. When loading a ROM,
 ambiguous detection may prompt you to choose a format; supply `--format FORMAT_ID` to avoid that prompt.
 
 To inspect or convert an individual child CHD, place its parent chain in the same directory as the child.

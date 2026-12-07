@@ -35,6 +35,14 @@ def format_ids(registry: FormatRegistry) -> tuple[str, ...]:
     return tuple(sorted({*registry, *registry.aliases}))
 
 
+def resolve_format_id(registry: FormatRegistry, value: str, /) -> str:
+    '''Return the ID or alias of a format in `registry` as it was registered, matching `value` ignoring case.
+
+       `value` is returned unchanged if it does not match any of them.'''
+    lookup = {x.lower(): x for x in format_ids(registry)}
+    return lookup.get(value.lower(), value)
+
+
 class FormatIDType(click.ParamType):
     '''Parameter type accepting the ID or an alias of a format in a registry, matched ignoring case.
 
@@ -75,4 +83,5 @@ __all__: Final = (
     'FormatIDType',
     'FormatRegistry',
     'format_ids',
+    'resolve_format_id',
 )

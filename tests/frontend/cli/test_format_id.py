@@ -12,6 +12,7 @@ lazy from click.testing import CliRunner
 
 from frit.core.types.format import FormatBase, FormatMatch, LiteAutodetectionRegistry, _FormatMeta
 from frit.frontend.cli.format_id import FormatIDType
+lazy from frit.frontend.cli.core import CLI
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -100,3 +101,14 @@ def test_shell_complete(registry: LiteAutodetectionRegistry[_AlphaFormat]) -> No
     items = param_type.shell_complete(click.Context(command), command.params[0], 'AL')
 
     assert [x.value for x in items] == ['Alpha-Alias', 'alpha']
+
+
+@pytest.mark.parametrize(('kind', 'format_id'), (('rom', 'nes'), ('patch', 'ips'), ('container', 'zip'), ('dat', 'logiqx')))
+def test_format_info_ignores_case(kind: str, format_id: str) -> None:
+    '''format info MUST match FORMAT_ID ignoring case, as format options do.'''
+    runner = CliRunner()
+    expected = runner.invoke(CLI, ('--output-format', 'json', kind, 'format', 'info', format_id))
+    assert expected.exit_code == 0, expected.output
+    result = runner.invoke(CLI, ('--output-format', 'json', kind, 'format', 'info', format_id.upper()))
+    assert result.exit_code == 0, result.output
+    assert result.stdout == expected.stdout
