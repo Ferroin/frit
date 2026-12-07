@@ -211,6 +211,28 @@ def test_match_views_copier_header(get_test_data: Callable[[str], Path]) -> None
     assert tuple(view.part for view in rom.match_views) == ('raw',)
 
 
+
+def test_header_rom_forwards_patch_limits(get_test_data: Callable[[str], Path], monkeypatch: pytest.MonkeyPatch) -> None:
+    '''HeaderROM MUST pass keyword arguments such as patch_limits on to FlatROM.'''
+    import frit.core.rom.flat as flat_module
+
+    from frit.core.file.patch import PatchLimits
+    from frit.core.rom.flat import HeaderROM
+
+    seen: list[object] = []
+    real = flat_module.open_file
+
+    def recording(*args: object, **kwargs: object) -> object:
+        seen.append(kwargs.get('patch_limits'))
+        return real(*args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(flat_module, 'open_file', recording)
+    limits = PatchLimits(max_output_size=1 << 20)
+    cls = FORMAT_REGISTRY['nintendo-entertainment-system-ines']
+    assert isinstance(cls, type) and issubclass(cls, HeaderROM)
+    cls(get_test_data('240pee.nes'), patch_limits=limits)
+    assert seen == [limits]
+
 def test_footer_hashes(tmp_path: Path) -> None:
     data = b'program'
     image = data + b'WSRF' + bytes(28)

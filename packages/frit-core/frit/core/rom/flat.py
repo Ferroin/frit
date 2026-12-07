@@ -78,7 +78,10 @@ class _FlatROMMeta(_ROMMeta):
        RetroAchievements hash for the ROM format.
 
        `lr_crc` is a DeferredHash or FullHash class that implements the libretro
-       'crc32' ID for the ROM format.'''
+       'crc32' ID for the ROM format.
+
+       Other fields, such as `tuning`, are inherited from _ROMMeta and
+       are described for the class parameters of ROM.'''
     file_size: FileSizeConstraint = FileSizeConstraint()
     headers: tuple[type[FixedHeader | VariableHeader], ...] | tuple[Never] = tuple()
     supports_softpatching: bool = True
@@ -112,6 +115,8 @@ class FlatROM(
 
        - `headers` is a tuple of FixedHeader or VariableHeader classes, one for each header
        the ROM format has. Defaults to an empty tuple.
+       - `file_size` is a FileSizeConstraint limiting the sizes of files in the format. Defaults to no constraint.
+       - `supports_softpatching` defaults to True for flat ROMs.
        '''
     __slots__ = (
         '__foi',
@@ -533,7 +538,11 @@ class HeaderROM(
     '''ROM class for ROMs with copier/emulator headers.
 
        Provides the same named parts as FlatROM, except that the `data`
-       part contains the ROM data without the copier header.'''
+       part contains the ROM data without the copier header.
+
+       In addition to the subclass properties of FlatROM, `copier_header`
+       is the FixedHeader or VariableHeader class, one of `headers`, of the
+       copier header that the `data` part leaves out.'''
     __slots__ = ()
     META: ClassVar[_HeaderROMMeta]
 
@@ -553,6 +562,7 @@ class HeaderROM(
             autopatch=autopatch,
             skip_patch_formats=skip_patch_formats,
             skip_container_formats=skip_container_formats,
+            **kwargs,
         )
 
         copier_name = self.META.copier_header.META.name
