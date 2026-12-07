@@ -10,6 +10,7 @@ RAR archives are read through `rars` when the `frit-core[rars]` extra is install
 - **Read Support**: Conditional
 - **Write Support**: No
 - **Conditions**: Requires `frit-core[rars]`. Without it, RAR archives are handled as [RAR (rarfile)](#rar-rarfile).
+  Encrypted archives are not supported, and archives with encrypted headers are not detected.
 - **Reading multi-volume archives**: Open the first `.rar` file and keep the remaining `.partNN.rar` or legacy `.r00`,
   `.r01`, … files alongside it.
 - **File Extensions**: `.rar`
@@ -23,6 +24,7 @@ RAR archives are read through `rars` when the `frit-core[rars]` extra is install
 - **Read Support**: Conditional
 - **Write Support**: No
 - **Conditions**: Reading compressed members requires an external tool that `rarfile` supports, such as `unrar`.
+  Encrypted archives are not supported, and archives with encrypted headers are not detected.
 - **Reading multi-volume archives**: Open the first `.rar` file and keep the remaining `.partNN.rar` or legacy `.r00`,
   `.r01`, … files alongside it.
 - **File Extensions**: `.rar`
@@ -36,7 +38,7 @@ The file must start with a RAR 1.5–4.x or RAR 5.0 signature.
 - **Read Support**: Conditional
 - **Write Support**: No
 - **Conditions**: Requires `frit-core[rars]`. Without it, these archives are handled as
-  [Self-extracting RAR (rarfile)](#self-extracting-rar-rarfile).
+  [Self-extracting RAR (rarfile)](#self-extracting-rar-rarfile). Encrypted archives are not supported, and archives with encrypted headers are not detected.
 - **Detection**: The file must start with a header that appears to be a valid DOS, Windows (PE, NE, LE, or LX), ELF, or
   Mach-O executable, whatever program the stub is. The archive starts at the first RAR signature within the first
   8 MiB, and its headers must be readable, so executables that only contain the signature are not matched.
@@ -49,7 +51,7 @@ The file must start with a RAR 1.5–4.x or RAR 5.0 signature.
 - **Read Support**: Conditional
 - **Write Support**: No
 - **Conditions**: Requires an external tool that `rarfile` supports, such as `unrar`. Without one, files are not
-  detected as self-extracting RAR archives.
+  detected as self-extracting RAR archives. Encrypted archives are not supported, and archives with encrypted headers are not detected.
 - **Detection**: The file must start with a header that appears to be a valid DOS, Windows (PE, NE, LE, or LX), ELF, or
   Mach-O executable, whatever program the stub is, and the RAR signature must be within the first 2 MiB.
 - **File Extensions**: `.exe`

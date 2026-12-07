@@ -48,7 +48,10 @@ They apply to `doc/formats/`. When it has to be kept in sync with the format imp
   supplied by the user in the configuration are the only requirement for full functionality; keys needed only to read
   an encrypted source format while converting to the format MUST NOT be considered for `Write`. They MUST be `⚠️`
   when full functionality needs specific configuration options or other optional packages, or only some forms of the
-  format are supported with all optional packages installed.
+  format are supported with all optional packages installed. Inherent limitations of a format itself, such as the
+  largest source that the offsets of IPS patches can address, MUST NOT be considered when choosing between these values;
+  they MAY be described in the format details. Files that FRIT cannot tell apart from other formats without their
+  extension or a header are an exception: their detection MUST still make `Detect` `⚠️`.
   `Filesystem Access` follows the same rules. For ROM formats, `Write` MUST be `✅`, `✴️`, `🔒`, or `⚠️` exactly when
   ROMs in at least one other format can be converted to that format. For CHD formats, the `Write` column and the
   `Write Support` item MUST describe standalone output. The `Detect` and `Read` columns and their corresponding
