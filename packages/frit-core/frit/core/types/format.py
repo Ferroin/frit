@@ -182,7 +182,9 @@ class FormatBase(
 
        Such subclasses may also define a frozen set of aliases for the ID
        using the `aliases` class parameter. Aliases must conform to the
-       same restrictions as IDs.'''
+       same restrictions as IDs. The `fallback` class parameter, which
+       defaults to False, marks a generic format that autodetection only
+       checks after all other formats, as described for detect_format().'''
     __slots__ = ()
     META: ClassVar[_FormatMeta]
     _MATCH_CACHE: ClassVar[Cache[

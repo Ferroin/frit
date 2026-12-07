@@ -71,7 +71,7 @@ class _MagneticROMMeta(_FlatROMMeta):
        `supports_softpatching` is a boolean indicating whether the format
        supports soft patching.
 
-       `converter` is an optional frit.core.rom.base.ROMConverter instance
+       `converter` is an optional frit.core.rom.convert.ROMConverter instance
        describing how to convert other formats to this format.
 
        `multi_file` is a boolean indicating whether a ROM in this format
@@ -86,7 +86,10 @@ class _MagneticROMMeta(_FlatROMMeta):
        RetroAchievements hash for the ROM format.
 
        `lr_crc` is a DeferredHash or FullHash subclass that implements the libretro
-       'crc32' ID for the ROM format.'''
+       'crc32' ID for the ROM format.
+
+       Other fields, such as `tuning`, are inherited from _ROMMeta and
+       are described for the class parameters of ROM.'''
     supports_softpatching: bool = True
 
 

@@ -460,7 +460,7 @@ class _GenericDescriptorImage(
 
     @property
     def media(self: Self) -> OpticalMedia:
-        '''CD-ROM, or for DVD images, the smallest DVD-ROM that the image fits on.'''
+        '''GD-ROM for GD-ROM images, CD-ROM, or for DVD images, the smallest DVD-ROM that the image fits on.'''
         if self.__source.gd_rom:
             return OpticalMedia.GD_ROM
 

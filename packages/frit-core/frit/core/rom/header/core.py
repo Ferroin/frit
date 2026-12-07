@@ -293,7 +293,8 @@ class _FixedHeaderMeta(_FlatHeaderMeta):
        will be tried in turn, and the first one that validates
        successfully will be used.
 
-       `size` is the size of the header data.
+       `size` is a property giving the size of the header data, computed
+       from the structure of its fields; it is not given when subclassing.
 
        `transform` is an optional byte order transformation matrix
        as would be used with frit.core.struct.byte_order_transform(). If
@@ -450,8 +451,10 @@ class _VariableHeaderMeta(_FlatHeaderMeta):
 
        `max_size` is the largest expected size of the header.
 
-       `fields` is a sequence of HeaderFieldMeta objects describing the
-       fields of the header.
+       `fields` is a sequence of HeaderFieldMeta or HeaderFieldSequenceMeta
+       objects describing the fields of the header.
+
+       `required` indicates whether the header is required.
 
        `data` is a sequence of HeaderDataMeta objects describing the
        actual data encoded by the header.'''

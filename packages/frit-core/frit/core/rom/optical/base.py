@@ -644,7 +644,10 @@ class _OpticalROMMeta(_ROMMeta):
        RetroAchievements hash for the ROM format.
 
        `lr_crc` is a DeferredHash or FullHash subclass that implements the libretro
-       'crc32' ID for the ROM format.'''
+       'crc32' ID for the ROM format.
+
+       Other fields, such as `tuning`, are inherited from _ROMMeta and
+       are described for the class parameters of ROM.'''
     supports_softpatching: bool = False
 
 

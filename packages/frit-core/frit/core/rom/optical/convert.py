@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''Conversion of decoded optical media to CUE/BIN, GDI and single-track disc images.'''
+'''Conversion of decoded optical media to CUE/BIN, GDI, single-track, CHD, and RVZ disc images.'''
 
 import io
 

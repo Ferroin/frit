@@ -36,7 +36,7 @@ _NATIVE_FEATURES: Final = (
         'crypto_implementations',
     ),
     ('ecm', 'ecm._ecm', 'Accelerate reading ECM disc images.', None),
-    ('struct', 'struct._struct', 'Accelerate byte permutations, BEATS integer decoding, and compound field packing.', None),
+    ('struct', 'struct._struct', 'Accelerate byte permutations, BEATS integer decoding, and compound field packing and unpacking.', None),
     ('zip', 'zip._zip', 'Write deterministic TorrentZip and RVZSTD archives and compute canonical TorrentZip CRCs.', None),
 )
 

@@ -493,7 +493,7 @@ class ROM(
 
        - `platform` is a string describing the platform the ROM is for.
 
-       - `media` is a tuple of strings describing the media format for the ROM.
+       - `media_types` is a tuple of strings describing the media format for the ROM.
 
        - `ra_hash` is a DeferredHash or FullHash class that implements the
        RetroAchievements hash for the ROM format.
@@ -517,6 +517,9 @@ class ROM(
 
        - `tuning` is an optional ROMTuning instance with performance
        settings for the format, such as those for CHD-backed formats.
+
+       - `priority` and `fallback` are passed on to FormatBase, as
+       described there.
 
        A ROM type may be instantiated with the path of an archive as a
        whole instead of the path of a member of it, in which case the
@@ -861,7 +864,9 @@ class ROM(
            frit.core.rom.hash.select_hashes(). Container checksums are
            always reported.
 
-           Raises ValueError for unknown hash names.'''
+           Raises ValueError for unknown hash names and for hashes whose
+           optional extra, such as that of blake3, xxh3_64, or xxh3_128, is
+           not installed.'''
         with select_hashes(names):
             return self.serializable_info
 
@@ -874,7 +879,7 @@ class ROM(
     def media(self: Self) -> str:
         '''The physical media type of the ROM.
 
-           The default implementation expects a single type in the `media` tuple for the class, and returns that. Subclasses that define more
+           The default implementation expects a single type in the `media_types` tuple for the class, and returns that. Subclasses that define more
            than one media type must override this property to report the media type based on the actual media type.
 
            If the format supports more than one media type and the media type cannot be determined, this should return ROMMedia.UNKNOWN

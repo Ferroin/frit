@@ -525,9 +525,9 @@ class GBHeader(
        - 48 bytes for the Nintendo Logo. This is checked by the boot ROM,
          though GBC hardware only checks the first 24 bytes.
        - 16 bytes used for the game title and other info:
-           - If byte 16 is not 0x80 or 0xC0, it’s a GB game and the
-             full 16 bytes is the title.
-           - If byte 16 is 0x80 or 0xC0, it’s a GBC game and only the
+           - If byte 15 (counting from 0) is not 0x80 or 0xC0, it’s a GB
+             game and the full 16 bytes is the title.
+           - If byte 15 is 0x80 or 0xC0, it’s a GBC game and only the
              first 11 or 15 bytes is the title. If the title is only 11
              bytes, then bytes 11-14 are a manufacturer code.
        - 2 bytes for a licensee code.

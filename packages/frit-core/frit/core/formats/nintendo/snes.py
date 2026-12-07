@@ -929,6 +929,8 @@ class SNESCartHeader(
            0x3, or 0x5 are valid, and correspond to LoROM, SA-1 LoROM,
            HiROM, and ExHiROM respectively.
        - 1 byte indicating the chipset type
+       - 1 byte indicating the ROM size
+       - 1 byte indicating the RAM size
        - 1 byte indicating the region
        - 1 byte indicating the developer ID, a value of 0x33 here marks
          the presence of an extended header
