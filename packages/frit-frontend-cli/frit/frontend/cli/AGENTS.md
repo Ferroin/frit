@@ -8,6 +8,8 @@
 - Every CLI command that may display a progress bar MUST accept `--progress/--no-progress` through
   `progress_option()`, and MUST decide whether to display it with `show_progress()`. `--no-progress` MUST suppress
   progress bars completely.
+- Progress bars and other status displays MUST be rendered on stderr, so that they never mix with command output on
+  stdout.
 - Progress bars MUST extend across the full width of the terminal.
 - Progress bars MUST include a time elapsed column and a time remaining column.
 - CLI commands MUST use syntax highlighting and other colored styling only when the output stream receiving it is
