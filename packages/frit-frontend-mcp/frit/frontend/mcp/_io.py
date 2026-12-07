@@ -68,7 +68,7 @@ class ToolInputs:
     def local_path(self: Self, value: str) -> Path:
         '''Return the absolute server-local path `value`, if local files are enabled.'''
         if not self._state.snapshot.local_files:
-            raise ToolError('Local file access is disabled by mcp.local_files')
+            raise ToolError('Local file access is disabled by mcp.local-files')
         if not value.strip():
             raise ToolError('A local path must be nonempty')
         return Path(value).absolute()
@@ -108,7 +108,7 @@ class ToolInputs:
             return
 
         if not self._state.snapshot.local_files:
-            raise ToolError('Local file submissions are disabled by mcp.local_files')
+            raise ToolError('Local file submissions are disabled by mcp.local-files')
         if data is not None or filename is not None:
             raise ToolError(f'{path_arg} cannot be given together with {prefix}data or {prefix}filename')
         if not file_path.strip():

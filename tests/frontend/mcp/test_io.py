@@ -72,11 +72,11 @@ def test_local_files_follow_reload(state: ToolState, tmp_path: Path) -> None:
     outputs = ToolOutputs(state, inputs)
     assert inputs.local_path('relative').is_absolute()
     state.update(_config(tmp_path, **{'local-files': False}))
-    with pytest.raises(ToolError, match='mcp.local_files'):
+    with pytest.raises(ToolError, match='mcp.local-files'):
         inputs.local_path(str(tmp_path))
-    with pytest.raises(ToolError, match='mcp.local_files'), inputs.file(None, None, str(tmp_path / 'x')):
+    with pytest.raises(ToolError, match='mcp.local-files'), inputs.file(None, None, str(tmp_path / 'x')):
         pytest.fail('local file accepted')
-    with pytest.raises(ToolError, match='mcp.local_files'), outputs.file(str(tmp_path / 'out')):
+    with pytest.raises(ToolError, match='mcp.local-files'), outputs.file(str(tmp_path / 'out')):
         pytest.fail('local output accepted')
 
 

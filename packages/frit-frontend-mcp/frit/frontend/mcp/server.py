@@ -76,7 +76,7 @@ def _warn_unknown_tools(config: MCPConfig, /) -> None:
 def _warn_local_files(config: MCPConfig, *, stdio: bool) -> None:
     if config.local_files and not stdio:
         _LOGGER.warning(
-            'mcp.local_files is enabled for a network transport. Anyone with access to the MCP server socket '
+            'mcp.local-files is enabled for a network transport. Anyone with access to the MCP server socket '
             'can access any files that the account running the MCP server can access.'
         )
 
@@ -400,7 +400,7 @@ def create_server_controller(
         def save(changes: str) -> dict[str, Any]:
             with tool_state.read_lock():
                 if not tool_state.snapshot.local_files:
-                    raise ToolError('config_setup requires mcp.local_files')
+                    raise ToolError('config_setup requires mcp.local-files')
                 path = config_file or find_config_file() or (config_dir() / CONFIG_FILE_NAMES[0])
                 try:
                     warnings = update_config(path, changes)
@@ -410,7 +410,7 @@ def create_server_controller(
 
         with tool_state.read_lock():
             if not tool_state.snapshot.local_files:
-                raise ToolError('config_setup requires mcp.local_files')
+                raise ToolError('config_setup requires mcp.local-files')
         response = await ctx.elicit('Enter a JSON object of FRIT configuration changes to save.', ConfigChanges)
         if response.action != 'accept' or response.data is None:
             return {'result': {'status': response.action}}

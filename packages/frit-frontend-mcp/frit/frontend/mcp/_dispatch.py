@@ -457,7 +457,7 @@ def wrap_tool(state: ToolState, name: str, fn: Callable[..., dict[str, Any]], /)
     def wrapped(*args: Any, **kwargs: Any) -> dict[str, Any]:
         with state.read_lock():
             if name in LOCAL_ONLY_TOOLS and not state.snapshot.local_files:
-                raise ToolError(f'{name} requires mcp.local_files')
+                raise ToolError(f'{name} requires mcp.local-files')
             inline = state.workers == 0
             try:
                 if inline:

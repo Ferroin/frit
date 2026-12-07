@@ -95,7 +95,7 @@ def test_submission_errors_are_redacted(workers: int, storage_failure: bool, tmp
 def test_local_only_tools() -> None:
     '''Tools requiring local files MUST be refused when local files are disabled.'''
     state = _State(local_files=False)
-    with pytest.raises(ToolError, match='requires mcp.local_files'):
+    with pytest.raises(ToolError, match='requires mcp.local-files'):
         _wrap(state, 'rom_report', lambda: {'result': None})()
     assert _wrap(state, 'features', lambda: {'result': None})() == {'result': None}
 
