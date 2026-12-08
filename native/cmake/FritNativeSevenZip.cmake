@@ -209,6 +209,16 @@ function(frit_native_add_seven_zip source)
         RandGen
     )
 
+    # These sources enable NEON, crypto, or CRC instructions for single functions with target attributes or pragmas.
+    # GCC (9.4, at least) loses those settings for 32-bit ARM when it compiles them again at link time, which fails the
+    # build, so they are compiled without link-time optimization there.
+    if(CMAKE_C_COMPILER_ID STREQUAL "GNU" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(arm|ARM)" AND CMAKE_SIZEOF_VOID_P EQUAL 4)
+        set(no_lto_sources 7zCrc AesOpt Sha1Opt Sha256Opt)
+        list(TRANSFORM no_lto_sources PREPEND "${source}/C/")
+        list(TRANSFORM no_lto_sources APPEND ".c")
+        set_source_files_properties(${no_lto_sources} PROPERTIES COMPILE_OPTIONS -fno-lto)
+    endif()
+
     find_package(Threads REQUIRED)
     target_link_libraries(frit_seven_zip PUBLIC Threads::Threads)
     target_include_directories(frit_seven_zip SYSTEM PUBLIC "${source}/CPP")
