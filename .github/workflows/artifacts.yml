@@ -284,7 +284,7 @@ jobs:
       - name: Bundle the interpreter and smoke-test both frontends and the native extensions
         run: |
           # PEX needs platform-file-suffix to pass the cross-build target to scie.
-          uv run --no-group pex-bootstrap --python "$PYTHON_VERSION" build-pex.py --complete-platform dist/platform.json \
+          uv run --python "$PYTHON_VERSION" build-pex.py --complete-platform dist/platform.json \
             --scie-platform "$PLATFORM" --scie-name-style platform-file-suffix
           binary="dist/frit-$PLATFORM$SUFFIX"
           # The frontends import native extensions lazily, so the check script imports each of them to catch extensions
