@@ -5,7 +5,7 @@
 
 from itertools import count
 from pathlib import Path
-from threading import Lock
+from threading import Condition, Lock
 from typing import TYPE_CHECKING
 lazy import atexit
 lazy import errno
@@ -286,6 +286,59 @@ class FakeMsvcrt:
                 raise OSError(errno.EACCES, 'Locked by another handle')
             else:
                 ranges.append(held)
+
+
+class FakeFcntl:
+    '''Emulates the whole-file locks of fcntl.flock() on platforms without fcntl.
+
+       As with flock(), a file holds one lock per descriptor, any number of
+       descriptors may hold shared locks together, an exclusive lock excludes
+       every other descriptor of the same file, and a non-blocking request
+       that cannot be granted raises BlockingIOError.'''
+    __slots__ = ('__changed', 'holders')
+
+    LOCK_SH: Final = 1
+    LOCK_EX: Final = 2
+    LOCK_NB: Final = 4
+    LOCK_UN: Final = 8
+
+    def __init__(self: Self) -> None:
+        self.__changed = Condition()
+        self.holders: dict[tuple[int, int], dict[int, int]] = {}
+
+    def flock(self: Self, fd: int, operation: int, /) -> None:
+        stat = os.fstat(fd)
+        key = (stat.st_dev, stat.st_ino)
+
+        with self.__changed:
+            holders = self.holders.setdefault(key, {})
+
+            if operation & self.LOCK_UN:
+                holders.pop(fd, None)
+                self.__changed.notify_all()
+                return
+
+            mode = operation & (self.LOCK_SH | self.LOCK_EX)
+
+            def blocked() -> bool:
+                others = [other for holder, other in holders.items() if holder != fd]
+                return any(other == self.LOCK_EX for other in others) or bool(others and mode == self.LOCK_EX)
+
+            while blocked():
+                if operation & self.LOCK_NB:
+                    raise BlockingIOError(errno.EWOULDBLOCK, 'Locked by another descriptor')
+                self.__changed.wait()
+
+            holders[fd] = mode
+
+
+@pytest.fixture
+def posix_locks(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Let frit.core.filelock take locks with flock() where fcntl is unavailable, by installing FakeFcntl as fcntl.'''
+    try:
+        import fcntl  # noqa: F401
+    except ImportError:
+        monkeypatch.setitem(sys.modules, 'fcntl', FakeFcntl())
 
 
 @pytest.fixture

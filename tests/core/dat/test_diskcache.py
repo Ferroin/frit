@@ -630,6 +630,7 @@ def test_is_cached_and_put(test_format: type[FileDatabase], tmp_path: Path) -> N
     assert res_c.prune.missing == 0
 
 
+@pytest.mark.usefixtures('posix_locks')
 def test_concurrent_lookup_flush_and_put(
     test_format: type[FileDatabase],
     tmp_path: Path,
