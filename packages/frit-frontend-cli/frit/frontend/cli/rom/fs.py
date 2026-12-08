@@ -5,6 +5,7 @@
 
 import logging
 
+from functools import cache
 from typing import TYPE_CHECKING
 lazy import os
 lazy import sys
@@ -35,19 +36,46 @@ if TYPE_CHECKING:
 _LOGGER: Final = logging.getLogger(__name__)
 
 
+def _windows() -> bool:
+    '''Report whether frit is running on Windows.'''
+    return os.name == 'nt'
+
+
+@cache
+def _windows_symlinks() -> bool:
+    '''Report whether this process can create symbolic links on Windows, which needs Developer Mode or a privilege.'''
+    from tempfile import TemporaryDirectory
+
+    with TemporaryDirectory(prefix='.frit-') as directory:
+        try:
+            os.symlink('target', os.path.join(directory, 'link'))
+        except OSError:
+            return False
+    return True
+
+
 def _symlinks_supported() -> bool:
-    '''Report whether symbolic links can be created. Windows requires a privilege for them, so they are not used there.'''
-    return os.name != 'nt' and hasattr(os, 'symlink')
+    '''Report whether symbolic links can be created.'''
+    return hasattr(os, 'symlink') and (not _windows() or _windows_symlinks())
 
 
-type _Plan = tuple[Sequence[Path], Sequence[tuple[ROMFSFile | bytes, Path]], Sequence[tuple[str, Path]]]
+def _link_to_directory(path: Stack) -> bool:
+    '''Report whether the symbolic link at the end of `path` refers to a directory, which Windows links must record.'''
+    try:
+        return not isinstance(follow_link(path)[-1][1], ROMFSFile)
+    except ValueError:
+        return False
+
+
+type _Plan = tuple[Sequence[Path], Sequence[tuple[ROMFSFile | bytes, Path]], Sequence[tuple[str, Path, bool]]]
 
 
 def _plan(stack: Stack, destination: Path, symlinks: str) -> _Plan:
     '''Plan a recursive copy, rejecting collisions and unsafe names before writing.
 
        Returns the directories, the files with their contents, and the
-       symbolic links with their targets to create, in creation order.
+       symbolic links with their targets and whether they refer to a
+       directory to create, in creation order.
 
        `symlinks` selects how symbolic links are copied: `link` creates them, `contents`
        writes their targets as file contents, and `resolve` copies what they refer to,
@@ -61,7 +89,7 @@ def _plan(stack: Stack, destination: Path, symlinks: str) -> _Plan:
         destination /= name
     directories: list[Path] = []
     files: list[tuple[ROMFSFile | bytes, Path]] = []
-    links: list[tuple[str, Path]] = []
+    links: list[tuple[str, Path, bool]] = []
 
     def visit(path: Stack, target: Path, ancestors: frozenset[int]) -> None:
         if target.is_symlink():
@@ -71,7 +99,7 @@ def _plan(stack: Stack, destination: Path, symlinks: str) -> _Plan:
             if target.exists():
                 raise click.ClickException(f'Output already exists: {target}')
             if symlinks == 'link':
-                links.append((link, target))
+                links.append((link, target, _windows() and _link_to_directory(path)))
             else:
                 files.append((link.encode('utf-8', 'surrogateescape'), target))
             return
@@ -107,7 +135,7 @@ def _copy(plan: _Plan) -> None:
     '''Create a planned copy, showing the bytes of file contents copied when show_progress() allows it.'''
     directories, files, links = plan
     # Missing parent directories of the destination are created, as container cp does.
-    first = next(iter((*directories, *(target for _, target in files), *(target for _, target in links))), None)
+    first = next(iter((*directories, *(target for _, target in files), *(target for _, target, _ in links))), None)
     if first is not None:
         first.parent.mkdir(parents=True, exist_ok=True)
     for directory in directories:
@@ -125,8 +153,9 @@ def _copy(plan: _Plan) -> None:
                     output.write(data)
                     if progress is not None:
                         progress(len(data))
-    for link, target in links:
-        target.symlink_to(link)
+    for link, target, is_directory in links:
+        # Windows does not resolve links whose targets use `/`, and needs to know whether they refer to a directory.
+        target.symlink_to(link.replace('/', os.sep), target_is_directory=is_directory)
 
 
 def _rom_options[F: Callable[..., None]](callback: F) -> F:

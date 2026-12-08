@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 lazy import os
 
 lazy from io import BytesIO
+lazy from pathlib import Path
 lazy from types import SimpleNamespace
 
 import pytest
@@ -24,8 +25,6 @@ lazy from tests.core.formats.microsoft.helpers import Volume, dir_entry
 lazy from tests.core.rom.fs.helpers import LINKED_TREE, MemoryImage
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from frit.core.rom.base import ROMFSImage
 
 
@@ -281,7 +280,7 @@ def test_cp_symlinks_as_links(linked: Path, tmp_path: Path, mode: str) -> None:
     target = tmp_path / 'output'
     result = CliRunner().invoke(fs_module.FS, ('cp', '--symlinks', mode, str(linked), 'fs0', str(target)))
     assert result.exit_code == 0, result.output
-    assert os.readlink(target / 'dir/abs') == '/dir/f'
+    assert os.readlink(target / 'dir/abs') == os.path.join(os.sep, 'dir', 'f')
     assert os.readlink(target / 'loop') == 'loop'
     assert (target / 'rel').read_bytes() == b'data'
     assert (target / 'dir/f').read_bytes() == b'data'
@@ -344,10 +343,46 @@ def test_cp_links_unsupported(linked: Path, tmp_path: Path, monkeypatch: pytest.
     assert not (tmp_path / 'output').exists()
 
 
-@pytest.mark.parametrize(('name', 'expected'), (('posix', True), ('nt', False)))
-def test_symlinks_supported(monkeypatch: pytest.MonkeyPatch, name: str, expected: bool) -> None:
-    monkeypatch.setattr(fs_module.os, 'name', name)
+@pytest.mark.parametrize(('windows', 'creatable', 'expected'), ((False, False, True), (True, True, True), (True, False, False)))
+def test_symlinks_supported(monkeypatch: pytest.MonkeyPatch, windows: bool, creatable: bool, expected: bool) -> None:
+    '''Symbolic links MUST be used on POSIX systems, and on Windows only when the process can create them.'''
+    monkeypatch.setattr(fs_module, '_windows', lambda: windows)
+    monkeypatch.setattr(fs_module, '_windows_symlinks', lambda: creatable)
     assert fs_module._symlinks_supported() is expected
+
+
+def test_windows_symlinks_probe(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The Windows probe MUST report whether a symbolic link can be created.'''
+    fs_module._windows_symlinks.cache_clear()
+    try:
+        assert fs_module._windows_symlinks() is True
+
+        def refuse(*args: object, **kwargs: object) -> None:
+            raise OSError('A required privilege is not held by the client')
+
+        fs_module._windows_symlinks.cache_clear()
+        monkeypatch.setattr(fs_module.os, 'symlink', refuse)
+        assert fs_module._windows_symlinks() is False
+    finally:
+        fs_module._windows_symlinks.cache_clear()
+
+
+def test_cp_windows_directory_links(linked: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''On Windows, links that refer to a directory MUST be created as directory links, and the others as file links.'''
+    created: dict[str, bool] = {}
+    symlink_to = Path.symlink_to
+
+    def record(self: Path, target: str, target_is_directory: bool = False) -> None:
+        created[self.name] = target_is_directory
+        symlink_to(self, target, target_is_directory)
+
+    monkeypatch.setattr(fs_module, '_windows', lambda: True)
+    monkeypatch.setattr(fs_module, '_windows_symlinks', lambda: True)
+    monkeypatch.setattr(Path, 'symlink_to', record)
+    result = CliRunner().invoke(fs_module.FS, ('cp', '--symlinks', 'link', str(linked), 'fs0', str(tmp_path / 'output')))
+    assert result.exit_code == 0, result.output
+    assert created['dirlink'] is True
+    assert (created['rel'], created['dangling'], created['loop']) == (False, False, False)
 
 
 @pytest.fixture

@@ -37,8 +37,9 @@ the total size of the files being copied.
 
 `cp --symlinks` selects how symbolic links in the copied tree, including a symbolic link being copied, are handled:
 
-- `link` recreates them as symbolic links with their recorded targets, unchanged. It is an error on platforms where frit
-  does not create symbolic links, which currently includes Windows.
+- `link` recreates them as symbolic links with their recorded targets. On Windows, `/` in the targets is written as `\`,
+  and links that refer to a directory are created as directory links. It is an error where frit cannot create symbolic
+  links, such as on Windows without Developer Mode or the privilege to create them.
 - `resolve` copies what they refer to. Dangling links, links that exceed the link limit, and links to a directory that
   contains them are skipped with a warning.
 - `contents` writes each link as a regular file holding its target.
