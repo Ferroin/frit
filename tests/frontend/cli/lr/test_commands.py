@@ -287,7 +287,8 @@ def test_fetch(lr_config: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         # Staged files may be shared with the published ones, so they are replaced rather than written in place.
         out.unlink(missing_ok=True)
         out.write_bytes(_make_rdb(({'name': 'Game', 'crc': bytes(4)},)))
-        os.utime(out, ns=(len(calls), len(calls)))
+        # Whole seconds, as NTFS stores times in units of 100 ns.
+        os.utime(out, ns=(len(calls) * 1_000_000_000, len(calls) * 1_000_000_000))
         return (out,)
 
     monkeypatch.setattr(dblibretro, 'fetch_database', fake_fetch)
