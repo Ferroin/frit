@@ -22,7 +22,7 @@ lazy from ._volumes import VolumeFile, numbered_paths
 lazy from ..expansion import check_expanded_size
 lazy from ..tempfile import SpooledCompressedTempFile
 lazy from ...rom.hash import CRC32, ContainerHash, RecordedDigest, update_hashes
-lazy from ...util import copy_file_data, stream_lock
+lazy from ...util import copy_file_data, open_shared, stream_lock
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Mapping, Sequence
@@ -39,13 +39,13 @@ _SIGNATURE: Final = b'7z\xbc\xaf\x27\x1c'
 def _open_source(path: Path) -> IO[bytes]:
     if path.suffix == '.001':
         return cast('IO[bytes]', VolumeFile(numbered_paths(path)))
-    return path.open('rb')
+    return open_shared(path)
 
 
 def _matches_signature(path: Path) -> bool:
     '''Check the signature without loading an archive backend.'''
     try:
-        with path.open('rb') as file:
+        with open_shared(path) as file:
             return file.read(len(_SIGNATURE)) == _SIGNATURE
     except OSError:
         return False
@@ -452,7 +452,7 @@ else:
             try:
                 if archive_offset(path, _find_sfx) is None:
                     return False
-                with path.open('rb') as source:
+                with open_shared(path) as source:
                     _NATIVE.members(source)
             except OSError:
                 return False

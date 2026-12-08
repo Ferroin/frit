@@ -847,3 +847,29 @@ def test_refuse_existing_path(kind: str, tmp_path: Path) -> None:
     else:
         with pytest.raises(FileExistsError):
             export_module.refuse_existing_path(path)
+
+
+def test_open_shared(tmp_path: Path) -> None:
+    '''A file opened with open_shared() MUST stay readable while it is renamed and deleted, as on POSIX systems.'''
+    path = tmp_path / 'file'
+    path.write_bytes(b'data')
+
+    with export_module.open_shared(path) as file:
+        assert file.read(2) == b'da'
+        moved = path.rename(tmp_path / 'moved')
+        assert file.read() == b'ta'
+        moved.unlink()
+        file.seek(0)
+        assert file.read() == b'data'
+
+    assert not moved.exists()
+
+
+def test_open_shared_errors(tmp_path: Path) -> None:
+    '''open_shared() MUST raise the usual errors, naming the file, for missing files and directories.'''
+    with pytest.raises(FileNotFoundError) as error:
+        export_module.open_shared(tmp_path / 'missing')
+    assert error.value.filename == str(tmp_path / 'missing')
+
+    with pytest.raises((IsADirectoryError, PermissionError)):
+        export_module.open_shared(tmp_path)

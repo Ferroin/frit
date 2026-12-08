@@ -18,6 +18,7 @@ from ...types.format import PRIORITY_DIRECTORY, PRIORITY_STEP
 lazy from ..expansion import LimitedExpansionReader, check_expanded_size, get_max_expanded_size
 lazy from ..sequential import SpooledSequentialFile
 lazy from ...types.format import FormatMatch
+lazy from ...util import open_shared
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Sequence
@@ -134,7 +135,7 @@ class RAR(
     @classmethod
     def _structure_match(cls: type[RAR], path: Path) -> bool:
         try:
-            with path.open('rb') as file:
+            with open_shared(path) as file:
                 signature = file.read(len(_SIGNATURES[1]))
         except OSError:
             return False

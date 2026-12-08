@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 lazy from frit.core.file.patch import REGISTRY as PATCH_REGISTRY
 lazy from frit.core.file.tempfile import SpooledCompressedTempFile
-lazy from frit.core.util import copy_file_data
+lazy from frit.core.util import copy_file_data, open_shared
 lazy from mcp.server.mcpserver.exceptions import ToolError
 
 lazy from .. import _worker
@@ -95,7 +95,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         with (
             submitted_file(data, filename, file_path) as (source, _),
             open_patch(patch_data, patch_filename, patch_path, format, exclude_patch_formats) as patch,
-            source.open('rb') as stream,
+            open_shared(source) as stream,
         ):
             return {'result': patch.verify(cast('ROBinaryFile', stream))}
 
@@ -112,7 +112,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
             output_file(output_path) as output,
             submitted_file(data, filename, file_path) as (source, _),
             open_patch(patch_data, patch_filename, patch_path, format, exclude_patch_formats) as patch,
-            source.open('rb') as stream,
+            open_shared(source) as stream,
         ):
             with output.open('w+b') as target:
                 patch.apply(cast('ROBinaryFile', stream), cast('RWBinaryFile', target))
@@ -150,8 +150,8 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         with (
             submitted_file(data, filename, file_path) as (source, _),
             submitted_file(target_data, target_filename, target_path, prefix='target_') as (target, _),
-            source.open('rb') as original,
-            target.open('rb') as modified,
+            open_shared(source) as original,
+            open_shared(target) as modified,
             output_file(output_path) as output,
         ):
             cls = patch_writer(output_format)
@@ -174,7 +174,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         with (
             submitted_file(data, filename, file_path) as (source, _),
             open_patch(patch_data, patch_filename, patch_path, format, exclude_patch_formats) as patch,
-            source.open('rb') as stream,
+            open_shared(source) as stream,
             output_file(output_path) as output,
             patch.with_source(cast('ROBinaryFile', stream)) as attached,
         ):
@@ -199,7 +199,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         '''Apply automatically discovered patches to a local file and write to a new local output_path.'''
         from frit.core.file.patch import apply_autopatches
 
-        with output_file(output_path) as output, submitted_file(None, None, file_path) as (path, _), path.open('rb') as stream:
+        with output_file(output_path) as output, submitted_file(None, None, file_path) as (path, _), open_shared(path) as stream:
             patches, result = apply_autopatches(
                 path, cast('ROBinaryFile', stream), SpooledCompressedTempFile, patch_exclusions(exclude_patch_formats),
                 skip_container_formats=container_exclusions(exclude_container_formats), limits=state.snapshot.patch_limits,

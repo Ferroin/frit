@@ -22,7 +22,7 @@ lazy from tempfile import TemporaryDirectory
 
 lazy from frit.core.file.container import REGISTRY as CONTAINER_REGISTRY
 lazy from frit.core.file.patch import REGISTRY as PATCH_REGISTRY
-lazy from frit.core.util import publish_new_output
+lazy from frit.core.util import open_shared, publish_new_output
 lazy from frit.frontend._common.container import UnsupportedContainerError, container_tree
 lazy from mcp.server.mcpserver.exceptions import ToolError
 
@@ -232,7 +232,7 @@ class ToolOutputs:
         '''Report one output file as its published path and size, or as Base64 data within mcp.max-cat-size.'''
         if output_path is not None:
             return {'result': {'path': output_path, 'size': output.stat().st_size}}
-        with output.open('rb') as stream:
+        with open_shared(output) as stream:
             limit = self._state.snapshot.max_cat_size
             data = stream.read() if limit is None else stream.read(limit + 1)
         return self.binary_result(data)

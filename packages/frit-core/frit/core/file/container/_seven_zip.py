@@ -12,6 +12,7 @@ lazy from ..expansion import LimitedExpansionWriter, check_expanded_size
 lazy from ..tempfile import SpooledCompressedTempFile
 lazy from ...rom.hash import ContainerHash, RecordedDigest
 lazy from ...types.format import FormatMatch
+lazy from ...util import open_shared
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Mapping, Sequence
@@ -83,7 +84,7 @@ class NativeArchive(Archive, base=True):
 
     @staticmethod
     def _source(path: Path) -> AbstractContextManager[ROBinary]:
-        return path.open('rb')
+        return open_shared(path)
 
     @staticmethod
     def _volume_opener(path: Path, stack: ExitStack) -> Callable[[str], BinaryIO] | None:
@@ -220,7 +221,7 @@ class ReadOnlyNativeArchive(NativeArchive, base=True):
     @classmethod
     def _structure_match(cls: type[ReadOnlyNativeArchive], path: Path) -> bool:
         try:
-            with path.open('rb') as source:
+            with open_shared(path) as source:
                 if _NATIVE is None:
                     return cls._header_match(source)
                 if source.read(len(cls._SIGNATURE)) != cls._SIGNATURE:

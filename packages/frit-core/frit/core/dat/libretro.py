@@ -25,6 +25,7 @@ lazy from frit.core.util import copy_file_data
 lazy from . import REMOTE_AVAILABLE
 lazy from .collection import DatabaseCollection
 lazy from .plugin import ProgressUnit
+lazy from ..util import open_shared
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection
@@ -109,7 +110,7 @@ def _unchanged(dest: Path, info: zipfile.ZipInfo) -> bool:
             return False
 
         crc = 0
-        with dest.open('rb') as file:
+        with open_shared(dest) as file:
             while chunk := file.read(_DOWNLOAD_CHUNK_SIZE):
                 crc = zlib.crc32(chunk, crc)
     except OSError:

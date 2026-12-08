@@ -37,7 +37,7 @@ lazy from ._zip_volumes import open_volumes, rebase_members
 lazy from ..expansion import open_zip_entry
 lazy from ..sequential import SpooledSequentialFile
 lazy from ...rom.hash import CRC32, ContainerHash, RecordedDigest, update_hashes
-lazy from ...util import copy_file_data
+lazy from ...util import copy_file_data, open_shared
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
@@ -168,7 +168,7 @@ class _ZipReader(Archive, base=True):
         if variant is None:
             return {}
         source = open_volumes(self.path)
-        with source if source is not None else self.path.open('rb') as stream:
+        with source if source is not None else open_shared(self.path) as stream:
             valid = has_torrentzip_comment(stream, variant=variant)
         value = comment[len(variant.comment_prefix):].decode('ascii', errors='replace').lower()
         return {'central_directory_crc32': ContainerHash(type='crc32', value=value, valid=valid)}

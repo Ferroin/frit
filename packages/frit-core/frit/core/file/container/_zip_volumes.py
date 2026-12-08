@@ -9,7 +9,7 @@ lazy import struct
 lazy from zipfile import BadZipFile
 
 lazy from ._volumes import VolumeFile, numbered_paths
-lazy from ...util import record_path_dependency
+lazy from ...util import open_shared, record_path_dependency
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -22,7 +22,7 @@ _LOCATOR: Final = b'PK\x06\x07'
 
 
 def _end_record(path: Path) -> tuple[int, bytes] | None:
-    with path.open('rb') as source:
+    with open_shared(path) as source:
         size = source.seek(0, 2)
         start = max(0, size - 65_535 - 22)
         source.seek(start)
@@ -45,7 +45,7 @@ def open_volumes(path: Path) -> VolumeFile | None:
     disk, cd_disk, _, entries, cd_size, cd_offset = struct.unpack_from('<4H2I', record, 4)
     locator = b''
     if end >= 20:
-        with path.open('rb') as source:
+        with open_shared(path) as source:
             source.seek(end - 20)
             locator = source.read(20)
     if locator.startswith(_LOCATOR):

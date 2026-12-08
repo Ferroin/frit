@@ -18,7 +18,7 @@ from ...types.info import InfoDict, ObjectInfo
 lazy from .exceptions import InvalidPatch, InvalidSource
 lazy from .util import RecordOverlay
 lazy from ...types.format import FormatMatch
-lazy from ...util import file_size, stream_lock, write_all
+lazy from ...util import file_size, open_shared, stream_lock, write_all
 
 if TYPE_CHECKING:
     from .. import FileObjectInfo
@@ -300,7 +300,7 @@ class PPFPatch(
         ignore_extensions: bool = False,
     ) -> FormatMatch:
         if isinstance(file, Path):
-            with file.open('rb') as stream:
+            with open_shared(file) as stream:
                 magic = stream.read(6)
         else:
             with stream_lock(file.file):

@@ -20,7 +20,7 @@ from ...types.format import FormatBase, FormatMatch, _FormatMeta
 from ...types.info import InfoDict, ObjectInfo
 lazy from .exceptions import InvalidPatch, InvalidSource, UnreadablePatch
 lazy from ..tempfile import SpooledCompressedTempFile
-lazy from ...util import copy_file_data, file_size, read_exact, write_all
+lazy from ...util import copy_file_data, file_size, open_shared, read_exact, write_all
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Mapping
@@ -359,7 +359,7 @@ class Patch(
             elif isinstance(patch, Path):
                 self._path = patch
 
-                with patch.open('rb') as stream:
+                with open_shared(patch) as stream:
                     self._name = stream.name
                     self._store(stream)
             else:

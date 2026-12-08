@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Self
 lazy from bisect import bisect_right
 lazy from itertools import accumulate, count
 
-lazy from ...util import record_path_dependency
+lazy from ...util import open_shared, record_path_dependency
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -96,7 +96,7 @@ class VolumeFile(BufferedIOBase):
                 if self._file is not None:
                     self._file.close()
                     self._file = None
-                self._file = self._paths[index].open('rb')
+                self._file = open_shared(self._paths[index])
                 self._volume = index
             self._file.seek(self._offset - (self._ends[index - 1] if index else 0))
             count = min(end, self._tail_offset, self._ends[index]) - self._offset
