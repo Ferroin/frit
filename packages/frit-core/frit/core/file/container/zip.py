@@ -49,10 +49,13 @@ if TYPE_CHECKING:
 
 
 class _LockedZipFile(zipfile.ZipFile):
-    '''ZipFile subclass that serializes _fileRefCnt updates across open(), close(), and _fpclose().'''
+    '''ZipFile subclass that serializes _fileRefCnt updates across open(), close(), and _fpclose().
+
+       It closes the file it was given once nothing uses it, which ZipFile
+       itself leaves to the caller.'''
     __slots__ = ('__ref_lock',)
 
-    def __init__(self: Self, file: Path | VolumeFile, *, rebase: bool = False) -> None:
+    def __init__(self: Self, file: VolumeFile | IO[bytes], *, rebase: bool = False) -> None:
         self.__ref_lock = RLock()
         super().__init__(file, mode='r')
         if rebase and isinstance(file, VolumeFile):
@@ -76,7 +79,7 @@ class _LockedZipFile(zipfile.ZipFile):
     def _fpclose(self: Self, fp: IO[bytes]) -> None:
         with self.__ref_lock:
             cast('Callable[[zipfile.ZipFile, IO[bytes]], None]', getattr(zipfile.ZipFile, '_fpclose'))(self, fp)
-            if isinstance(fp, VolumeFile) and getattr(self, '_fileRefCnt') == 0:
+            if getattr(self, '_fileRefCnt') == 0:
                 fp.close()
 
 
@@ -99,9 +102,10 @@ class _ZipReader(Archive, base=True):
 
     @staticmethod
     def _reader(path: Path) -> zipfile.ZipFile:
-        source = open_volumes(path)
+        source: VolumeFile | IO[bytes] | None = open_volumes(path)
         if source is None:
-            return _LockedZipFile(path)
+            # Open the file with shared delete access, so that it can be replaced while the archive is open.
+            source = open_shared(path)
         try:
             return _LockedZipFile(source, rebase=path.suffix != '.001')
         except BaseException:
