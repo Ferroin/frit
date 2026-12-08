@@ -49,6 +49,8 @@ cache-keys = [
 #
 # Build the dual-tagged wheel once. The review workflow also tests it on free-threaded CPython.
 build = ["cp315-*"]
+# Rust provides no compiler for 32-bit ARM with musl, so it cannot be installed in the musllinux armv7l image.
+skip = ["*-musllinux_armv7l"]
 # Allow the CPython 3.15 module export, which abi3audit currently flags for dual-tagged wheels.
 audit-command = 'python "{project}/.github/scripts/audit-abi3t.py" "{abi3_wheel}"'
 build-frontend = "build"
