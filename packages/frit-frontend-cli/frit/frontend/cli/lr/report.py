@@ -74,7 +74,7 @@ def _describe(
         collection = _worker_collection(settings)
 
     subject = MatchSubject(load_rom(path, formats, options, chosen=chosen))
-    relative = path.relative_to(options.root).as_posix()
+    relative = str(path.relative_to(options.root))
     identifier = subject.identifier('libretro_crc')
     matches = collection.match_subject(subject)
 

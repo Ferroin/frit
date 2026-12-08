@@ -57,10 +57,10 @@ def _describe(
     rom = load_rom(path, formats, options, chosen=chosen)
     target = retroachievements_target(rom)
     if target is None:
-        return ((path.relative_to(options.root).as_posix(), rom.META.platform, rom.META.id, None),)
+        return ((str(path.relative_to(options.root)), rom.META.platform, rom.META.id, None),)
 
     md5 = target.hashes[HASH]
-    return ((path.relative_to(options.root).as_posix(), target.META.platform, target.META.id, None if md5 in INVALID_IDENTIFIERS else md5),)
+    return ((str(path.relative_to(options.root)), target.META.platform, target.META.id, None if md5 in INVALID_IDENTIFIERS else md5),)
 
 
 @contextmanager

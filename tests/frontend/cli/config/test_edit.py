@@ -271,7 +271,7 @@ def test_save_document_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
 
 def test_format() -> None:
     '''Values MUST be shown on a single line, truncated if they are long.'''
-    assert setup_command._format(Path('a/b')) == 'a/b'
+    assert setup_command._format(Path('a/b')) == str(Path('a/b'))
     assert setup_command._format(('a', 'b')) == '["a", "b"]'
     assert setup_command._format({'a': None}) == '{"a": null}'
     assert setup_command._format('x' * 100) == 'x' * 57 + '...'

@@ -359,7 +359,7 @@ def test_export_includes(tmp_path: Path, form: str) -> None:
     plugin.export(export)
 
     exported = sorted(str(path.relative_to(export)) for path in export.rglob('*') if path.is_file())
-    expected = ['gamedb.txt', 'gamedb_a.txt', 'sub/gamedb_b.txt']
+    expected = ['gamedb.txt', 'gamedb_a.txt', os.path.join('sub', 'gamedb_b.txt')]
     assert exported == (expected if form == 'file' else sorted([*expected, 'unrelated.dat']))
 
     copy = _plugin(tmp_path / 'copy', discover_paths=(export,))

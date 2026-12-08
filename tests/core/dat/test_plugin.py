@@ -1025,7 +1025,7 @@ def test_export(plugin: _TestDatabase, tmp_path: Path) -> None:
 
     target = tmp_path / 'out' / 'export'
     assert plugin.export(target) == 3
-    assert sorted(str(p.relative_to(target)) for p in target.rglob('*') if p.is_file()) == ['a.testdb', 'b.testdb', 'sub/c.testdb']
+    assert sorted(str(p.relative_to(target)) for p in target.rglob('*') if p.is_file()) == ['a.testdb', 'b.testdb', os.path.join('sub', 'c.testdb')]
     assert (target / 'a.testdb').read_text() == _db('A', 'aaaaaaaa')
     assert not (plugin.fetch_path / 'a.testdb').samefile(target / 'a.testdb')
     assert [p.name for p in target.parent.iterdir()] == ['export']
