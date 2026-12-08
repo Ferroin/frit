@@ -4,6 +4,7 @@
 '''Tests for frit.core.dat.databases.libretro.'''
 
 import io
+import os
 import sys
 import zipfile
 
@@ -55,12 +56,18 @@ def test_registered() -> None:
     assert not LibretroDatabasePlugin.DB_INFO.remote
 
 
+#: Directories for the XDG variables, which are absolute on every platform, unlike '/xdg' on Windows. The code under test
+#: ignores XDG variables that are not absolute paths.
+_XDG_CONFIG: Final = os.path.join(os.path.abspath(os.sep), 'xdg')
+_XDG_DATA: Final = os.path.join(os.path.abspath(os.sep), 'data')
+
+
 @pytest.mark.parametrize('platform, env, expected', [
-    ('linux', {'XDG_CONFIG_HOME': '/xdg', 'XDG_DATA_HOME': '/data'}, (
-        Path('/xdg/retroarch/database/rdb'),
+    ('linux', {'XDG_CONFIG_HOME': _XDG_CONFIG, 'XDG_DATA_HOME': _XDG_DATA}, (
+        Path(_XDG_CONFIG, 'retroarch/database/rdb'),
         Path('/home/u/.var/app/org.libretro.RetroArch/config/retroarch/database/rdb'),
         Path('/home/u/snap/retroarch/current/.config/retroarch/database/rdb'),
-        Path('/data/Steam/steamapps/common/RetroArch/database/rdb'),
+        Path(_XDG_DATA, 'Steam/steamapps/common/RetroArch/database/rdb'),
         Path('/home/u/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/common/RetroArch/database/rdb'),
         Path('/home/u/snap/steam/common/.local/share/Steam/steamapps/common/RetroArch/database/rdb'),
     )),
