@@ -855,6 +855,7 @@ def test_open_shared(tmp_path: Path) -> None:
     path.write_bytes(b'data')
 
     with export_module.open_shared(path) as file:
+        assert file.name == str(path)
         assert file.read(2) == b'da'
         moved = path.rename(tmp_path / 'moved')
         assert file.read() == b'ta'
