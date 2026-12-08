@@ -9,6 +9,18 @@
 name: Build
 
 on:
+  workflow_dispatch:
+    inputs:
+      werror:
+        description: Treat Cython and C compiler warnings in the native extensions as errors.
+        type: boolean
+        default: false
+      sccache:
+        description: >-
+          Cache the native compilations with sccache in the GitHub Actions cache. Release builds MUST NOT enable it, so
+          that published wheels are compiled from scratch.
+        type: boolean
+        default: false
   workflow_call:
     inputs:
       werror:
