@@ -24,7 +24,7 @@ lazy from .exceptions import ApplyFailed, InvalidPatch, InvalidSource
 lazy from .vcdiff_secondary import FGKDecoder, decompress_djw
 lazy from ..tempfile import SpooledCompressedTempFile
 lazy from ...types.format import FormatMatch
-lazy from ...util import file_size
+lazy from ...util import file_size, open_shared
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -196,7 +196,7 @@ class VCDIFFPatch(
         ignore_extensions: bool = False,
     ) -> FormatMatch:
         if isinstance(file, Path):
-            with file.open('rb') as stream:
+            with open_shared(file) as stream:
                 magic = stream.read(4)
         else:
             position = file.file.tell()

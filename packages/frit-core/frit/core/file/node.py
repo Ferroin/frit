@@ -33,6 +33,7 @@ lazy from ..util import (
     PathFingerprint,
     copy_file_data,
     new_output,
+    open_shared,
     path_dependencies_unchanged,
     path_fingerprint,
     record_path_dependency,
@@ -273,7 +274,7 @@ class File(FileBase):
     def open(self: Self, mode: Literal['w']) -> WRBinaryFile: ...
 
     def open(self: Self, mode: Literal['r'] | Literal['w'] = 'r') -> ROBinaryFile | WRBinaryFile:
-        return self.path.open(f'{mode}b')
+        return open_shared(self.path) if mode == 'r' else self.path.open('wb')
 
 
 type CreateFlagValue = bool | int | str
@@ -602,7 +603,7 @@ class CompressedFile(
 
     def open_raw(self: Self, mode: Literal['r'] | Literal['w'] = 'r') -> ROBinaryFile | WRBinaryFile:
         '''Open the raw compressed file instead of the file it contains.'''
-        return self.path.open(f'{mode}b')
+        return open_shared(self.path) if mode == 'r' else self.path.open('wb')
 
 
 class WritableCompressedFile(
@@ -659,7 +660,7 @@ class WritableCompressedFile(
                 with source.open('r') as src:
                     ret = cls._create_from_stream(_observed(src), target, source.path.name)
             case Path():
-                with source.open('rb') as src:
+                with open_shared(source) as src:
                     ret = cls._create_from_stream(_observed(src), target, source.name)
             case _:
                 raise ValueError('Unsupported source for creating a compressed file.')
@@ -1071,7 +1072,7 @@ class WritableArchive[AT: _ArchiveWriter](
     def _source_members(source: Container | Path | Node, target: Path) -> Iterable[tuple[str, Callable[[], ROBinaryFile]]]:
         '''Enumerate member names and openers, excluding the output archive.'''
         def open_file(path: Path) -> ROBinaryFile:
-            return path.open('rb')
+            return open_shared(path)
 
         match source:
             case Archive():

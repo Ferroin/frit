@@ -12,6 +12,7 @@ import rich_click as click
 lazy from frit.core.file import open_file
 lazy from frit.core.file.node import Archive, ArchiveMemberDirectory, ArchiveMemberFile, get_node
 lazy from frit.core.types.exceptions import FRITException
+lazy from frit.core.util import open_shared
 
 if TYPE_CHECKING:
     from os import PathLike
@@ -89,5 +90,5 @@ def patch_input(path: Path, ctx: click.Context) -> Path | FileObjectInfo:
 def open_raw_input(path: Path) -> ROBinaryFile:
     '''Open raw input bytes, including the uncompressed bytes of an archive member.'''
     if path.is_file():
-        return path.open('rb')
+        return open_shared(path)
     return get_node(path, ArchiveMemberFile).open('r')

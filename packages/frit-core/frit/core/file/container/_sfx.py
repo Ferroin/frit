@@ -30,6 +30,7 @@ from typing import TYPE_CHECKING, Final, Self
 
 from ..node import Archive
 lazy from ...types.format import FormatMatch
+lazy from ...util import open_shared
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -164,7 +165,7 @@ def _macho_header(header: bytes, size: int) -> bool:
 def is_executable(path: Path) -> bool:
     '''Indicate whether the file at `path` starts with a valid executable header.'''
     try:
-        with path.open('rb') as file:
+        with open_shared(path) as file:
             size = file.seek(0, os.SEEK_END)
             file.seek(0)
             header = file.read(_HEADER_SIZE)
@@ -185,7 +186,7 @@ def find_archive(path: Path, signature: bytes, check: Callable[[memoryview], boo
 
        `check` is passed the data from the offset to the end of what was
        read, which extends somewhat past SCAN_LIMIT.'''
-    with path.open('rb') as file:
+    with open_shared(path) as file:
         data = file.read(SCAN_LIMIT + _SCAN_MARGIN)
 
     view = memoryview(data)
@@ -224,7 +225,7 @@ class OffsetFile(BufferedIOBase):
     __slots__ = ('_file', '_offset')
 
     def __init__(self: Self, path: Path, offset: int, /) -> None:
-        self._file = path.open('rb')
+        self._file = open_shared(path)
         self._offset = offset
 
         try:

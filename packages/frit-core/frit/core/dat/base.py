@@ -22,6 +22,7 @@ lazy from frit.core.util import has_extension, path_fingerprint, record_path_dep
 
 from .match import IDENTIFIERS, DatabaseMatch, ItemMatch, MatchKind, MatchSubject, ROMMatcher, entry_kind, item_matches_view
 from .types import FILE_HASHES, DatabaseEntry, DatabaseMetadata, DumpStatus, SupportStatus
+lazy from ..util import open_shared
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterator
@@ -534,7 +535,7 @@ class FileDatabase(
     @contextmanager
     def __open(self: Self) -> Iterator[ROBinary]:
         if self.FILESYSTEM_ONLY:
-            with self.__path.open('rb') as file:
+            with open_shared(self.__path) as file:
                 yield file
         else:
             with open_file(self.__path, skip_container_formats=self.__skip_container_formats) as info:

@@ -12,6 +12,7 @@ from ..node import Archive
 from ...types.format import PRIORITY_DIRECTORY
 lazy from ..expansion import check_expanded_size
 lazy from ..tempfile import SpooledCompressedTempFile
+lazy from ...util import open_shared
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Mapping, Sequence
@@ -33,7 +34,7 @@ _IS_ARCHIVE: Final = _is_archive
 def _header_match(path: Path) -> bool:
     '''Recognize a member header at the start of a plain LHA, LArc, or PMarc archive.'''
     try:
-        with path.open('rb') as source:
+        with open_shared(path) as source:
             prefix = source.read(32)
             if len(prefix) < 22:
                 return False

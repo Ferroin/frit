@@ -15,7 +15,7 @@ lazy from pathlib import Path
 from .base import Patch, Reader, check_limit, read_at
 lazy from .exceptions import InvalidPatch
 lazy from ...types.format import FormatMatch
-lazy from ...util import file_size, read_exact, write_all
+lazy from ...util import file_size, open_shared, read_exact, write_all
 
 if TYPE_CHECKING:
     from typing import Self
@@ -125,7 +125,7 @@ class BSDiffPatch(
         ignore_extensions: bool = False,
     ) -> FormatMatch:
         if isinstance(file, Path):
-            with file.open('rb') as stream:
+            with open_shared(file) as stream:
                 magic = stream.read(8)
         else:
             position = file.file.tell()

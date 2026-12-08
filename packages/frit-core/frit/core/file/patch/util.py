@@ -15,7 +15,7 @@ lazy from bisect import bisect_left
 lazy from pathlib import Path
 
 lazy from ...types.format import FormatMatch
-lazy from ...util import file_size, read_exact, stream_lock, write_all
+lazy from ...util import file_size, open_shared, read_exact, stream_lock, write_all
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Sequence
@@ -254,7 +254,7 @@ def patch_stream(file: Path | FileObjectInfo) -> Iterator[ROBinary]:
        matchers and with the open_file() cache, so its stream_lock() is
        held for the duration and its position is restored afterwards.'''
     if isinstance(file, Path):
-        with file.open('rb') as stream:
+        with open_shared(file) as stream:
             yield stream
 
         return

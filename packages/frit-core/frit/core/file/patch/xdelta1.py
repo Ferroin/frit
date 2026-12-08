@@ -19,7 +19,7 @@ from .base import Patch, Reader, check_limit, read_at
 lazy from .exceptions import ApplyFailed, InvalidPatch, InvalidSource
 lazy from ..tempfile import SpooledCompressedTempFile
 lazy from ...types.format import FormatMatch
-lazy from ...util import copy_file_data, file_size, write_all
+lazy from ...util import copy_file_data, file_size, open_shared, write_all
 
 if TYPE_CHECKING:
     from typing import Final, Self
@@ -229,7 +229,7 @@ class XDelta1Patch(
         cls: type[XDelta1Patch], file: Path | FileObjectInfo, *, ignore_extensions: bool = False,
     ) -> FormatMatch:
         if isinstance(file, Path):
-            with file.open('rb') as stream:
+            with open_shared(file) as stream:
                 magic = stream.read(8)
         else:
             position = file.file.tell()

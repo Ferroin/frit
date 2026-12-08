@@ -9,7 +9,7 @@ from annotationlib import Format
 from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
 from threading import Lock, RLock
-from typing import TYPE_CHECKING, Any, Final, TypeGuard, cast
+from typing import TYPE_CHECKING, Any, Final, Protocol, Self, TypeGuard, cast
 from weakref import WeakKeyDictionary
 lazy import errno
 lazy import functools
@@ -19,11 +19,13 @@ lazy import sys
 lazy import warnings
 lazy import weakref
 
+lazy from importlib import import_module
 lazy from uuid import uuid4
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator
     from contextlib import AbstractContextManager
+    from io import BufferedReader
     from pathlib import Path
     from types import EllipsisType
     from typing import BinaryIO
@@ -508,6 +510,56 @@ def publish_new_output(temporary: str | Path, target: Path, *, dir_fd: int | Non
             ) from exc
 
 
+class _WinApi(Protocol):
+    '''The parts of the _winapi module used by open_shared(), which type checkers only know of on Windows.'''
+    def CreateFile(
+        self: Self, name: str, access: int, share: int, security: int, disposition: int, flags: int, template: int, /,
+    ) -> int: ...
+
+    def CloseHandle(self: Self, handle: int, /) -> None: ...
+
+
+class _OsfHandles(Protocol):
+    '''The parts of the msvcrt module used by open_shared(), which type checkers only know of on Windows.'''
+    def open_osfhandle(self: Self, handle: int, flags: int, /) -> int: ...
+
+
+def open_shared(path: Path | str) -> BufferedReader:
+    '''Open a file for reading in binary mode without preventing other programs from renaming, replacing, or deleting it.
+
+       POSIX systems never prevent this. Python opens files on Windows
+       without sharing delete access, so that a file frit holds open, such
+       as one kept by the open_file() cache, could not be renamed,
+       replaced, or deleted, including by frit itself. On Windows, the file
+       is opened with all sharing modes instead.'''
+    if os.name != 'nt':
+        from pathlib import Path
+
+        return Path(path).open('rb')
+
+    winapi = cast('_WinApi', import_module('_winapi'))
+    msvcrt = cast('_OsfHandles', import_module('msvcrt'))
+    name = os.fspath(path)
+
+    if os.path.isdir(name):
+        # Directories cannot be opened as files, which Python reports as IsADirectoryError or PermissionError.
+        return open(path, 'rb')
+
+    try:
+        # GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, OPEN_EXISTING, and FILE_ATTRIBUTE_NORMAL.
+        handle = winapi.CreateFile(name, 0x80000000, 0x7, 0, 3, 0x80, 0)
+    except OSError as error:
+        raise OSError(error.errno, error.strerror, name, getattr(error, 'winerror', None)) from None
+
+    try:
+        fd = msvcrt.open_osfhandle(handle, os.O_RDONLY | getattr(os, 'O_BINARY', 0))
+    except BaseException:
+        winapi.CloseHandle(handle)
+        raise
+
+    return open(fd, 'rb')
+
+
 def refuse_existing_path(path: Path) -> None:
     '''Raise FileExistsError if path exists, including as a dangling symbolic link.
 
@@ -580,6 +632,7 @@ __all__: Final = (
     'is_3_adic',
     'is_n_adic',
     'is_power_of_two',
+    'open_shared',
     'path_dependencies_unchanged',
     'refuse_existing_path',
     'new_output',

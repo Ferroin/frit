@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 import rich_click as click
 
 from frit.core.file.container import REGISTRY
+lazy from frit.core.util import open_shared
 
 from ..format_id import FormatIDType
 from ..util import ExitStatus, exclude_formats_option, log_message
@@ -35,7 +36,7 @@ EXCLUDE_CONTAINER_FORMATS: Final = exclude_formats_option(
 def _load_container(ctx: click.Context, path: Path, fmt: type[Container], *, check_structure: bool) -> Container:
     '''Load a container in the given format, exiting if it cannot be opened or parsed.'''
     try:
-        with path.open('rb'):
+        with open_shared(path):
             pass
     except OSError:
         log_message(_LOGGER, logging.ERROR, f'Failed to open file {path}')

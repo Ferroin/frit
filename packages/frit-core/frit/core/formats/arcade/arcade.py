@@ -25,7 +25,7 @@ lazy from ...file.node import Archive, ArchiveMemberDirectory, Directory, get_no
 lazy from ...rom.base import ROMView, ROMViewRole
 lazy from ...rom.hash import CRC32, update_hashes
 lazy from ...types.format import FormatMatch, InvalidFormat
-lazy from ...util import record_path_dependency
+lazy from ...util import open_shared, record_path_dependency
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterable
@@ -150,7 +150,7 @@ class ArcadeLibretroCRC(DeferredHash, name='CRC32 of canonical TorrentZip'):
                 writer.add_files(self.__members(rom))
             finally:
                 writer.close()
-            with target.open('rb') as stream:
+            with open_shared(target) as stream:
                 self.__hash(stream)
 
     @staticmethod
@@ -191,7 +191,7 @@ class _SetFile(ROMPart):
         if self.__archive is not None:
             return self.__archive.open_member(self.__member)
         assert self.__path is not None
-        return self.__path.open('rb')
+        return open_shared(self.__path)
 
     @property
     def name(self: Self) -> str:

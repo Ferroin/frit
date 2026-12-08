@@ -13,7 +13,7 @@ from ._seven_zip import _NATIVE, AVAILABLE, ReadOnlyNativeArchive
 from ._sfx import SFXArchive
 from ...types.format import PRIORITY_DIRECTORY
 lazy from ._sfx import OffsetFile, archive_offset, find_archive
-lazy from ...util import record_path_dependency
+lazy from ...util import open_shared, record_path_dependency
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -93,7 +93,7 @@ class _CabinetReader(ReadOnlyNativeArchive, base=True):
                 raise OSError(f'Missing or invalid cabinet volume {name!r}')
             record_path_dependency(sibling)
             seen.add(sibling)
-            return stack.enter_context(sibling.open('rb'))
+            return stack.enter_context(open_shared(sibling))
 
         return open_volume
 
