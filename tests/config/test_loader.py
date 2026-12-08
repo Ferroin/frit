@@ -4,6 +4,8 @@
 '''Tests for locating and loading configuration files.'''
 
 from typing import TYPE_CHECKING
+lazy import re
+
 lazy from pathlib import Path
 
 import pytest
@@ -100,7 +102,7 @@ def test_load_invalid(name: str, content: str, tmp_path: Path) -> None:
     '''Unsupported, malformed, and invalid configuration files MUST raise `ConfigError` naming the file.'''
     path = tmp_path / name
     path.write_text(content)
-    with pytest.raises(ConfigError, match=str(path)):
+    with pytest.raises(ConfigError, match=re.escape(str(path))):
         load_config_file(path)
 
 
