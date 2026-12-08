@@ -5,7 +5,9 @@
 
 from io import BytesIO
 from typing import TYPE_CHECKING, cast
+lazy import importlib
 lazy import os
+lazy import pkgutil
 lazy import zlib
 
 lazy from dataclasses import replace
@@ -17,6 +19,7 @@ import pytest
 from frit.core.file.patch.ips import IPSPatch
 from frit.core.file.patch.ups import UPSPatch
 from frit.core.types.format import FormatMatch
+lazy import frit.core.file.patch as patch_package
 lazy import frit.core.file.patch.base as base_module
 
 lazy from frit.core.file import open_file
@@ -40,6 +43,7 @@ lazy from .helpers import bsdiff_encode, detection_only_format, rup_entry, rup_h
 lazy from ....helpers import ShortStream
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from typing import BinaryIO, Final, Self
 
     from frit.core.file.tempfile import SpooledCompressedTempFile
@@ -286,16 +290,23 @@ def track_storage(monkeypatch: pytest.MonkeyPatch) -> list[SpooledCompressedTemp
 
 
 def track_open(monkeypatch: pytest.MonkeyPatch) -> list[BinaryIO]:
-    '''Record the files opened through Path.open().'''
+    '''Record the files opened through open_shared() by the patch modules.
+
+       The modules import open_shared() by name, so it is replaced in each of them.'''
     opened: list[BinaryIO] = []
-    original_open = Path.open
 
-    def tracked_open(path: Path, mode: str = 'r', buffering: int = -1) -> BinaryIO:
-        file = cast('BinaryIO', original_open(path, mode, buffering))
-        opened.append(file)
-        return file
+    for info in pkgutil.iter_modules(patch_package.__path__):
+        module = importlib.import_module(f'{patch_package.__name__}.{info.name}')
+        original = getattr(module, 'open_shared', None)
+        if original is None:
+            continue
 
-    monkeypatch.setattr(Path, 'open', tracked_open)
+        def tracked_open(path: Path | str, original: Callable[[Path | str], BinaryIO] = original) -> BinaryIO:
+            file = original(path)
+            opened.append(file)
+            return file
+
+        monkeypatch.setattr(module, 'open_shared', tracked_open)
     return opened
 
 

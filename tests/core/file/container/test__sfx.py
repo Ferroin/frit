@@ -18,6 +18,8 @@ import pytest
 
 from frit.core.types.format import FormatMatch
 from tests.helpers import executable_stub
+lazy import frit.core.file.container._sfx as sfx_module
+
 lazy from frit.core.file.container._sfx import SCAN_LIMIT, OffsetFile, SFXArchive, archive_offset, find_archive, is_executable
 
 if TYPE_CHECKING:
@@ -198,15 +200,14 @@ def test_offset_file_failed_seek(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     path = tmp_path / 'stub.exe'
     path.write_bytes(b'data')
     opened = []
-    original = type(path).open
+    original = sfx_module.open_shared
 
-    def open_file(self: Path, mode: str) -> BinaryIO:
-        file = original(self, 'rb')
-        assert mode == 'rb'
+    def open_file(file_path: Path | str) -> BinaryIO:
+        file = original(file_path)
         opened.append(file)
         return file
 
-    monkeypatch.setattr(type(path), 'open', open_file)
+    monkeypatch.setattr(sfx_module, 'open_shared', open_file)
 
     with pytest.raises(OSError):
         OffsetFile(path, -1)

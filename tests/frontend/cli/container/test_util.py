@@ -3,11 +3,13 @@
 
 '''Tests for frit.frontend.cli.container.util.'''
 
-lazy from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 lazy import click
 lazy import rich_click
+
+lazy import frit.frontend.cli.container.util as util_module
 
 lazy from frit.core.file.container import REGISTRY
 lazy from frit.core.file.container.gzip import GZip
@@ -15,6 +17,9 @@ lazy from frit.core.file.container.zip import Zip
 lazy from frit.core.types.format import FormatMatch
 lazy from frit.frontend.cli.container.util import get_container
 lazy from frit.frontend.cli.util import ExitStatus
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 @pytest.mark.parametrize('fmt', (None, 'zip'))
@@ -53,7 +58,7 @@ def test_get_container_open_failure(
     def fail(*args: object, **kwargs: object) -> None:
         raise OSError
 
-    monkeypatch.setattr(Path, 'open', fail)
+    monkeypatch.setattr(util_module, 'open_shared', fail)
     monkeypatch.setattr(type(REGISTRY), 'detect_format', fail)
 
     with click.Context(click.Command('test')) as ctx, pytest.raises(click.exceptions.Exit) as exit:
