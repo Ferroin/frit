@@ -58,6 +58,7 @@ lazy from frit.core.util import path_dependencies_unchanged
 from .collection import DatabaseCollection
 lazy from .collection import ScanError
 lazy from .formats.frit_cache import HEADER, DATCache, write_cache
+lazy from ..util import read_shared_bytes, rename_path, replace_file
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping, Sequence
@@ -404,7 +405,7 @@ def _write_atomic(path: Path, data: bytes, /) -> None:
 
     try:
         tmp.write_bytes(data)
-        os.replace(tmp, path)
+        replace_file(tmp, path)
     except BaseException:
         tmp.unlink(missing_ok=True)
         raise
@@ -685,9 +686,9 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
                 self._fetch(staging, progress, options)
 
                 if target.is_dir():
-                    os.rename(target, old)
+                    rename_path(target, old)
 
-                os.rename(staging, target)
+                rename_path(staging, target)
             finally:
                 shutil.rmtree(staging, ignore_errors=True)
 
@@ -709,7 +710,7 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
         old = self.__staging_path(_STAGING_OLD)
 
         if old.is_dir() and not old.is_symlink() and not os.path.lexists(target):
-            os.rename(old, target)
+            rename_path(old, target)
 
         for leftover in (_STAGING_NEW, _STAGING_OLD):
             path = self.__staging_path(leftover)
@@ -833,7 +834,7 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
                 if target.exists() or target.is_symlink():
                     raise FileExistsError(f'{target} already exists')
 
-                os.rename(staging, target)
+                rename_path(staging, target)
             except BaseException:
                 shutil.rmtree(staging, ignore_errors=True)
                 raise
@@ -848,7 +849,7 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
     def __manifest(self: Self) -> _Manifest | None:
         '''Read the manifest of the parsed data, returning None if it is missing or invalid.'''
         try:
-            data = json.loads((self.parsed_path / MANIFEST).read_bytes())
+            data = json.loads(read_shared_bytes(self.parsed_path / MANIFEST))
         except FileNotFoundError:
             return None
         except (OSError, ValueError) as exc:

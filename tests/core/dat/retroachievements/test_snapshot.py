@@ -268,13 +268,13 @@ def test_write_replaces(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
 
 def test_interruption_after_snapshot_publication(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''An interruption immediately after publishing an index MUST keep its chunks readable.'''
-    replace_file = snapshot_module.os.replace
+    replace_file = snapshot_module.replace_file
 
     def interrupt(source: Path, target: Path) -> None:
         replace_file(source, target)
         raise KeyboardInterrupt
 
-    monkeypatch.setattr(snapshot_module, 'os', SimpleNamespace(replace=interrupt))
+    monkeypatch.setattr(snapshot_module, 'replace_file', interrupt)
     with pytest.raises(KeyboardInterrupt):
         write_snapshot(SNAPSHOT, tmp_path)
 

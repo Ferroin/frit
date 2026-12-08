@@ -20,6 +20,8 @@ lazy from frit.core.dat.libretro import EXTRACT_LABEL, LibretroFetchError, _down
 lazy from frit.core.dat.plugin import DatabaseConfigError, DatabaseError, ProgressUnit
 lazy from frit.core.util import copy_file_data
 
+lazy from ...util import replace_file
+
 if TYPE_CHECKING:
     from pathlib import PurePath
     from typing import ClassVar, Self
@@ -149,6 +151,6 @@ class LogiqxDatabasePlugin[ConfigT: DATPackConfig = DATPackConfig](DatabasePlugi
                         copy_file_data(src, dst)
                     if step is not None:
                         step.advance()
-            os.replace(tmp, snapshot)
+            replace_file(tmp, snapshot)
         finally:
             tmp.unlink(missing_ok=True)

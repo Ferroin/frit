@@ -19,6 +19,8 @@ lazy from frit.core.dat import REMOTE_AVAILABLE
 lazy from frit.core.dat.libretro import DOWNLOAD_LABEL
 lazy from frit.core.dat.plugin import DatabaseConfigError, DatabaseError, ProgressUnit, _write_atomic
 
+lazy from ...util import read_shared_bytes
+
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
@@ -87,7 +89,7 @@ def _accept_terms(session: Session, receipt: Path, confirm: Callable[[str], bool
     fingerprint = hashlib.sha256(' '.join(terms.words).encode()).hexdigest().encode()
 
     try:
-        if receipt.read_bytes() == fingerprint:
+        if read_shared_bytes(receipt) == fingerprint:
             return
     except FileNotFoundError:
         pass

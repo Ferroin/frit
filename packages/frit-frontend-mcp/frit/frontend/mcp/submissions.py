@@ -63,6 +63,7 @@ lazy import uuid
 lazy from pathlib import Path
 
 lazy from frit.core.filelock import FileLock
+lazy from frit.core.util import replace_file
 lazy from mcp.server.mcpserver.exceptions import ToolError
 
 if TYPE_CHECKING:
@@ -446,7 +447,7 @@ class SubmissionStore:
                     reader.acquire()
 
                     try:
-                        os.replace(temp, entry)
+                        replace_file(temp, entry)
                     except BaseException:
                         reader.release()
                         raise

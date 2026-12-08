@@ -23,6 +23,8 @@ from frit.core.version import VERSION
 lazy from frit.core.dat import REMOTE_AVAILABLE
 lazy from frit.core.dat.plugin import DatabaseConfigError, DatabaseError, ProgressUnit, _write_atomic as write_atomic
 
+lazy from ...util import read_shared_bytes
+
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
@@ -47,7 +49,7 @@ def git_blob_sha(data: bytes, /) -> str:
 def local_blob_sha(path: Path, /) -> str | None:
     '''Return the Git blob ID of the file at `path`, or None if it cannot be read.'''
     try:
-        return git_blob_sha(path.read_bytes())
+        return git_blob_sha(read_shared_bytes(path))
     except OSError:
         return None
 

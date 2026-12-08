@@ -503,7 +503,7 @@ def publish_new_output(temporary: str | Path, target: Path, *, dir_fd: int | Non
         if not _links_unsupported(exc):
             raise
         if sys.platform == 'win32':
-            os.rename(temporary, target)
+            rename_path(temporary, target)
         else:
             raise OSError(
                 exc.errno, 'Cannot publish output atomically without hard links', target,
@@ -559,6 +559,104 @@ def open_shared(path: Path | str) -> BufferedReader:
 
     # Opening the path with an opener that returns the descriptor keeps the path as the name of the file object.
     return open(name, 'rb', opener=lambda _path, _flags: fd)
+
+
+def read_shared_bytes(path: Path | str) -> bytes:
+    '''Read the contents of a file, opened with open_shared().'''
+    with open_shared(path) as file:
+        return file.read()
+
+
+def read_shared_text(path: Path | str, encoding: str = 'utf-8', errors: str = 'strict') -> str:
+    '''Read the contents of a text file, opened with open_shared(), translating newlines as Path.read_text() does.'''
+    import io
+
+    with io.TextIOWrapper(open_shared(path), encoding=encoding, errors=errors) as file:
+        return file.read()
+
+
+class _Kernel32(Protocol):
+    '''The parts of kernel32 used by _posix_rename(), loaded with ctypes, which type checkers only know of on Windows.'''
+    def SetFileInformationByHandle(self: Self, handle: int, information_class: int, information: object, size: int, /) -> int: ...
+
+
+# The Windows error codes of file systems that do not support renames with POSIX semantics.
+_POSIX_RENAME_UNSUPPORTED: Final = frozenset((
+    1,  # ERROR_INVALID_FUNCTION
+    50,  # ERROR_NOT_SUPPORTED
+    87,  # ERROR_INVALID_PARAMETER
+))
+
+
+def _posix_rename(source: Path | str, target: Path | str, replace: bool) -> bool:
+    '''Rename source to target on Windows with POSIX semantics, replacing target if `replace` is set.
+
+       Unlike MoveFileExW(), which os.replace() and os.rename() use, this
+       succeeds while the target, or a file in a renamed directory, is
+       open with shared delete access, as it would on a POSIX system.
+       Returns False without renaming anything where the file system does
+       not support it.'''
+    import ctypes
+
+    winapi = cast('_WinApi', import_module('_winapi'))
+    library = getattr(ctypes, 'WinDLL')('kernel32', use_last_error=True)
+    set_information = library.SetFileInformationByHandle
+    set_information.argtypes = (ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32)
+    set_information.restype = ctypes.c_int
+    kernel32 = cast('_Kernel32', library)
+    source_name = os.fspath(source)
+    target_name = os.path.abspath(target)
+
+    class _RenameInfo(ctypes.Structure):
+        '''FILE_RENAME_INFO with its Flags member and room for the target name.'''
+        __slots__ = ()
+        _fields_ = (
+            ('Flags', ctypes.c_uint32),
+            ('RootDirectory', ctypes.c_void_p),
+            ('FileNameLength', ctypes.c_uint32),
+            ('FileName', ctypes.c_wchar * (len(target_name) + 1)),
+        )
+
+    # FILE_RENAME_FLAG_POSIX_SEMANTICS, and FILE_RENAME_FLAG_REPLACE_IF_EXISTS if replacing.
+    info = _RenameInfo(0x2 | (0x1 if replace else 0), None, len(target_name) * 2, target_name)
+
+    try:
+        # DELETE, all sharing modes, OPEN_EXISTING, and FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT so that
+        # directories and links themselves are renamed.
+        handle = winapi.CreateFile(source_name, 0x10000, 0x7, 0, 3, 0x02200000, 0)
+    except OSError as error:
+        raise OSError(error.errno, error.strerror, source_name, getattr(error, 'winerror', None), target_name) from None
+
+    try:
+        # FileRenameInfoEx.
+        if kernel32.SetFileInformationByHandle(handle, 22, ctypes.byref(info), ctypes.sizeof(info)):
+            return True
+        code = cast('int', getattr(ctypes, 'get_last_error')())
+    finally:
+        winapi.CloseHandle(handle)
+
+    if code in _POSIX_RENAME_UNSUPPORTED:
+        return False
+    raise OSError(None, cast('str', getattr(ctypes, 'FormatError')(code)), source_name, code, target_name)
+
+
+def replace_file(source: Path | str, target: Path | str) -> None:
+    '''Atomically move source to target, replacing target if it exists, as os.replace() does on POSIX systems.
+
+       On Windows, this succeeds while target is open with shared delete
+       access, such as by open_shared(), where os.replace() fails.'''
+    if os.name != 'nt' or not _posix_rename(source, target, True):
+        os.replace(source, target)
+
+
+def rename_path(source: Path | str, target: Path | str) -> None:
+    '''Rename source to target, which MUST NOT exist.
+
+       On Windows, this succeeds while files in a renamed directory are
+       open with shared delete access, such as by open_shared(), where
+       os.rename() fails, and raises FileExistsError if target exists.'''
+    if os.name != 'nt' or not _posix_rename(source, target, False):
+        os.rename(source, target)
 
 
 def refuse_existing_path(path: Path) -> None:
@@ -636,12 +734,16 @@ __all__: Final = (
     'open_shared',
     'path_dependencies_unchanged',
     'refuse_existing_path',
+    'rename_path',
+    'replace_file',
     'new_output',
     'path_fingerprint',
     'publish_new_output',
     'PathDependency',
     'PathFingerprint',
     'read_exact',
+    'read_shared_bytes',
+    'read_shared_text',
     'record_path_dependency',
     'stream_lock',
     'track_path_dependencies',
