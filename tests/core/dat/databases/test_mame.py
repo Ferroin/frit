@@ -72,13 +72,18 @@ def test_registered() -> None:
     assert (info.db_id, info.dat_format, info.remote, info.exportable, info.fetchable) == ('mame', 'mame-listxml', False, True, False)
 
 
+#: Directories for the XDG variables, which are absolute on every platform, unlike '/data' on Windows. The code under test
+#: ignores XDG variables that are not absolute paths.
+_XDG_DATA: Final = os.path.join(os.path.abspath(os.sep), 'data')
+
+
 @pytest.mark.parametrize('platform, env, extra', [
     ('linux', {}, (
         '/usr/games', '/usr/games/bin', '/usr/local/games', '/opt/mame', '/home/u/mame', '/home/u/.local/share/flatpak/exports/bin',
         '/var/lib/flatpak/exports/bin',
     )),
-    ('linux', {'XDG_DATA_HOME': '/data'}, (
-        '/usr/games', '/usr/games/bin', '/usr/local/games', '/opt/mame', '/home/u/mame', '/data/flatpak/exports/bin',
+    ('linux', {'XDG_DATA_HOME': _XDG_DATA}, (
+        '/usr/games', '/usr/games/bin', '/usr/local/games', '/opt/mame', '/home/u/mame', os.path.join(_XDG_DATA, 'flatpak/exports/bin'),
         '/var/lib/flatpak/exports/bin',
     )),
     ('darwin', {}, ('/opt/homebrew/bin', '/usr/local/bin', '/Applications/mame', '/home/u/mame')),
