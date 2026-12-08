@@ -5,6 +5,7 @@
 
 from typing import TYPE_CHECKING
 lazy import json
+lazy import os
 
 lazy from zipfile import ZipFile
 
@@ -21,7 +22,7 @@ if TYPE_CHECKING:
 
 @pytest.mark.parametrize('separator', ('/', '#'))
 def test_archive_rom_paths(tmp_path: Path, get_test_data: Callable[[str], Path], separator: str) -> None:
-    '''ROM commands MUST accept both spellings and show a slash-separated report path.'''
+    '''ROM commands MUST accept both spellings, and reports MUST show the path with the platform's separators.'''
     (tmp_path / 'roms').write_bytes(b'Other file')
     archive = tmp_path / 'roms#1.zip'
     member = 'nes/game#1.nes'
@@ -41,7 +42,7 @@ def test_archive_rom_paths(tmp_path: Path, get_test_data: Callable[[str], Path],
     result = runner.invoke(CLI, ('rom', 'report', '--report-format', 'json', '--min-match', 'FULL_MATCH',
                                  str(archive), str(root_report)))
     assert result.exit_code == 0, result.output
-    assert member in root_report.read_text()
+    assert [row['path'] for row in json.loads(root_report.read_text())] == [os.path.join('nes', 'game#1.nes')]
     missing = runner.invoke(CLI, ('rom', 'info', f'{archive}{separator}nes/missing.nes'))
     assert missing.exit_code == 2, missing.output
 
