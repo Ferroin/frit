@@ -432,8 +432,10 @@ jobs:
 
   # Runs the test suite against the wheels of the native distributions that the build job built and tested, instead of
   # building them again, for each platform and Python version listed for pytest in .github/ci.yml.
+  # The native extensions are built from source in each job instead of being taken from the build job, so that the tests
+  # neither wait for nor depend on the build and standalone tests.
   pytest:
-    needs: [changes, build]
+    needs: changes
     if: >-
       github.event_name == 'pull_request' && needs.changes.outputs.build == 'true' && needs.changes.outputs.pytest != '[]'
     name: pytest (${{ matrix.platform }}, ${{ matrix.python }})
@@ -446,6 +448,9 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.changes.outputs.pytest) }}
     steps:
+      - name: Enable symbolic links
+        if: runner.os == 'Windows'
+        run: git config --global core.symlinks true
       - name: Clone repository
         uses: actions/checkout@v7
         with:
@@ -461,20 +466,17 @@ jobs:
           python-version: ${{ matrix.python }}
           enable-cache: true
           prune-cache: true
-      - name: Download the native wheels
-        uses: actions/download-artifact@v8
+      # Only the Rust builds are cached, as the Cython builds use a new build directory in every run.
+      - name: Install sccache
+        uses: mozilla-actions/sccache-action@v0.0.11
         with:
-          pattern: pypi-${{ matrix.platform }}-*
-          path: native-wheels
-          merge-multiple: true
-      - name: Install python dependencies
-        run: |
-          native=()
-          for package in packages/frit-native-*; do
-            native+=(--no-install-package "${package##*/}")
-          done
-          uv sync --no-group pex-bootstrap --locked --all-extras "${native[@]}"
-          uv pip install --no-deps native-wheels/*.whl
+          version: ${{ needs.changes.outputs.sccache }}
+      - name: Install python dependencies and build the native extensions
+        env:
+          SCCACHE_GHA_ENABLED: 'true'
+          SCCACHE_IGNORE_SERVER_IO_ERROR: '1'
+          RUSTC_WRAPPER: sccache
+        run: uv sync --no-group pex-bootstrap --locked --all-extras
       - name: Run pytest
         run: uv run --no-sync pytest --cov --cov-report=term-missing
       - name: Publish coverage summary
@@ -611,12 +613,15 @@ jobs:
           cargo fmt --manifest-path "$MANIFEST" --check
           cargo clippy --manifest-path "$MANIFEST" --locked -- -D warnings
 
-  # cibuildwheel tests each wheel with the interpreter it is built with, which has the GIL, so the abi3t wheels that the
-  # build job built are also tested on free-threaded CPython, in the same way as the required check in
-  # tests/native/AGENTS.md.
+  # cibuildwheel tests each wheel with the interpreter it is built with, which has the GIL, so the abi3t distributions
+  # are also built and tested on free-threaded CPython, in the same way as the required check in
+  # tests/native/AGENTS.md. The wheel is built in this job, so that the test neither waits for nor depends on the build
+  # job.
   native-free-threaded:
-    needs: [changes, build]
-    if: needs.build.result == 'success' && needs.changes.outputs.native-free-threaded != '[]'
+    needs: changes
+    if: >-
+      github.event_name == 'pull_request' && needs.changes.outputs.build == 'true'
+      && needs.changes.outputs.native-free-threaded != '[]'
     name: native-free-threaded (${{ matrix.platform }}, ${{ matrix.package }})
     runs-on: ${{ matrix.runner }}
     env:
@@ -643,11 +648,17 @@ jobs:
           python-version: ${{ needs.changes.outputs.python }}t
           enable-cache: true
           prune-cache: true
-      - name: Download the wheel
-        uses: actions/download-artifact@v8
+      - name: Install sccache
+        uses: mozilla-actions/sccache-action@v0.0.11
         with:
-          name: pypi-${{ matrix.platform }}-${{ matrix.package }}
-          path: native-wheels
+          version: ${{ needs.changes.outputs.sccache }}
+      - name: Build the wheel with free-threaded CPython
+        env:
+          PACKAGE: ${{ matrix.package }}
+          SCCACHE_GHA_ENABLED: 'true'
+          SCCACHE_IGNORE_SERVER_IO_ERROR: '1'
+          RUSTC_WRAPPER: sccache
+        run: uv build --wheel --python "${PYTHON_VERSION}t" -o native-wheels "packages/frit-native-$PACKAGE"
       - name: Test the wheel on free-threaded CPython
         env:
           PACKAGE: ${{ matrix.package }}
