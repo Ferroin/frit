@@ -155,7 +155,7 @@ cdef class _WriteSource:
         if not self.remaining:
             self.check_end()
             return b''
-        size = min(size, self.remaining)
+        size = <uint32_t>min(size, self.remaining)
         data = self.source.read(size)
         if not data:
             raise OSError(f'7-Zip member {self.name!r} ended before its declared size')
