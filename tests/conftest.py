@@ -86,6 +86,19 @@ def get_test_data(tmp_path_factory: pytest.TempPathFactory) -> Callable[[str], P
 
 
 @pytest.fixture(autouse=True)
+def uncolored_output(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Remove the environment variables that make rich-click and Rich force colored output, such as `GITHUB_ACTIONS`
+       on CI runners, so that tests see the same plain output everywhere.
+
+       rich-click also reads them into its `FORCE_TERMINAL` default when imported, so that is reset if it already was.
+    '''
+    for name in ('FORCE_COLOR', 'PY_COLORS', 'GITHUB_ACTIONS', 'TTY_COMPATIBLE', 'TTY_INTERACTIVE'):
+        monkeypatch.delenv(name, raising=False)
+    if (rich_click := sys.modules.get('rich_click.rich_click')) is not None:
+        monkeypatch.setattr(rich_click, 'FORCE_TERMINAL', None)
+
+
+@pytest.fixture(autouse=True)
 def restore_temp_file_defaults() -> Iterator[None]:
     '''Restore the temporary file defaults that frontends set from their configuration after each test.'''
     level = tempfile_module.get_compression_level()
