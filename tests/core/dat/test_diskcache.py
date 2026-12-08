@@ -4,9 +4,9 @@
 '''Tests for frit.core.dat.diskcache, using the test database format from conftest.py.'''
 
 import json
+import os
 
-from typing import TYPE_CHECKING, cast
-lazy import os
+from typing import TYPE_CHECKING, Final, cast
 lazy import shutil
 lazy import time
 
@@ -261,19 +261,24 @@ def test_created_dependency(tmp_path: Path) -> None:
     assert [entry.name for entry in cache.load(dat, BizHawkGameDB)] == ['Included', 'User']
 
 
+#: The root directory, and a path in it, which are absolute on every platform, unlike '/' on Windows.
+_ROOT: Final = os.path.abspath(os.sep)
+_ROOT_A: Final = os.path.join(_ROOT, 'a')
+
+
 @pytest.mark.parametrize('value, entries', (
     ('x', 0),
     (['x'], 0),
     ([{'path': 'relative', 'state': None}], 0),
-    ([{'path': '/a'}], 0),
-    ([{'path': '/a', 'state': ['/a', 1, 2]}], 0),
-    ([{'path': '/a', 'state': ['relative', 1, 2, 3]}], 0),
-    ([{'path': '/a', 'state': ['/a', 1, 2, 3.5]}], 0),
-    ([{'path': '/a', 'state': ['/a', 1, True, 3]}], 0),
-    ([{'path': '/a', 'state': '/a'}], 0),
+    ([{'path': _ROOT_A}], 0),
+    ([{'path': _ROOT_A, 'state': [_ROOT_A, 1, 2]}], 0),
+    ([{'path': _ROOT_A, 'state': ['relative', 1, 2, 3]}], 0),
+    ([{'path': _ROOT_A, 'state': [_ROOT_A, 1, 2, 3.5]}], 0),
+    ([{'path': _ROOT_A, 'state': [_ROOT_A, 1, True, 3]}], 0),
+    ([{'path': _ROOT_A, 'state': _ROOT_A}], 0),
     ([], 1),
-    ([{'path': '/a', 'state': None}], 1),
-    ([{'path': '/a', 'state': ['/', 1, 2, 3]}], 1),
+    ([{'path': _ROOT_A, 'state': None}], 1),
+    ([{'path': _ROOT_A, 'state': [_ROOT, 1, 2, 3]}], 1),
 ))
 def test_invalid_dependencies(tmp_path: Path, value: object, entries: int) -> None:
     '''Entries whose recorded dependencies are malformed or name relative paths MUST be ignored.'''
