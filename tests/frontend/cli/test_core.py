@@ -399,7 +399,8 @@ def test_log_file_from_config_directory_not_created(tmp_path: Path, configs: lis
     '''Log files from the configuration file whose directory cannot be created MUST be reported naming the setting.'''
     (tmp_path / 'file').write_text('')
     (config := tmp_path / 'config.yaml').write_text('version: 1\nlogging:\n  file: file/frit.log\n  level: info\n')
-    result = CliRunner(env={'COLUMNS': '240'}).invoke(CLI, ('-c', str(config), *_CONFIG_COMMAND))
+    # Wide enough not to wrap the long temporary directory paths of macOS in the error message.
+    result = CliRunner(env={'COLUMNS': '1000'}).invoke(CLI, ('-c', str(config), *_CONFIG_COMMAND))
     assert result.exit_code == 2, result.output
     assert ("Invalid value for 'logging.file' in the configuration file: Cannot create the directory of log file "
             f'{tmp_path / "file" / "frit.log"}:') in result.output
