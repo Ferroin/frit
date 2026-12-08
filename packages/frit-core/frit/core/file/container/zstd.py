@@ -12,7 +12,7 @@ from ..node import WritableCompressedFile, get_node
 from ...types.format import PRIORITY_DIRECTORY
 lazy from ..expansion import LimitedExpansionReader, check_expanded_size
 lazy from ..sequential import SpooledSequentialFile
-lazy from ...util import file_size, new_output, write_all
+lazy from ...util import file_size, new_output, refuse_existing_path, write_all
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -57,6 +57,7 @@ class Zstd(
                     check_expanded_size(size)
                 return SpooledSequentialFile(self.open_sequential(), size)
             case 'w':
+                refuse_existing_path(self.path)
                 return cast('WRBinaryFile', zstd.open(self.path, mode='xb'))
             case _:
                 raise RuntimeError

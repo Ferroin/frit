@@ -12,7 +12,7 @@ from ...types.format import PRIORITY_DIRECTORY
 lazy from ..expansion import LimitedExpansionReader, check_expanded_size, get_max_expanded_size
 lazy from ..sequential import SpooledSequentialFile
 lazy from ...rom.hash import ContainerHash
-lazy from ...util import copy_file_data, new_output, read_exact
+lazy from ...util import copy_file_data, new_output, read_exact, refuse_existing_path
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -50,6 +50,7 @@ class GZip(
            of the data. Opening for writing creates a new file, raising
            FileExistsError if the path already exists.'''
         if mode == 'w':
+            refuse_existing_path(self.path)
             return cast('WRBinaryFile', gzip.open(self.path, 'xb'))
 
         return SpooledSequentialFile(self.open_sequential(), None)

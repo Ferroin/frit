@@ -508,6 +508,16 @@ def publish_new_output(temporary: str | Path, target: Path, *, dir_fd: int | Non
             ) from exc
 
 
+def refuse_existing_path(path: Path) -> None:
+    '''Raise FileExistsError if path exists, including as a dangling symbolic link.
+
+       Exclusive creation does not follow a dangling symbolic link on POSIX
+       systems, but creates its target on Windows, so this is checked first
+       wherever a new file is opened by path.'''
+    if os.path.lexists(path):
+        raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), str(path))
+
+
 @contextmanager
 def new_output(target: Path, *, dir_fd: int | None = None) -> Iterator[BinaryIO]:
     '''Write a temporary file beside target and publish it atomically on successful exit.
@@ -571,6 +581,7 @@ __all__: Final = (
     'is_n_adic',
     'is_power_of_two',
     'path_dependencies_unchanged',
+    'refuse_existing_path',
     'new_output',
     'path_fingerprint',
     'publish_new_output',
