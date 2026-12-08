@@ -12,7 +12,7 @@ from ..node import WritableCompressedFile, get_node
 from ...types.format import PRIORITY_DIRECTORY
 lazy from ..expansion import LimitedExpansionReader, check_expanded_size
 lazy from ..sequential import SpooledSequentialFile
-lazy from ...util import copy_file_data, new_output
+lazy from ...util import copy_file_data, new_output, refuse_existing_path
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -55,6 +55,7 @@ class XZ(
            creates a new file, raising FileExistsError if the path already
            exists.'''
         if mode == 'w':
+            refuse_existing_path(self.path)
             return cast('WRBinaryFile', lzma.open(self.path, 'xb', format=lzma.FORMAT_XZ))
 
         size = self.recorded_size()

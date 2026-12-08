@@ -581,7 +581,7 @@ class CompressedFile(
         if isinstance(target, Path):
             if target.is_dir():
                 target = target / self.path.stem
-            elif target.exists():
+            elif os.path.lexists(target):
                 raise _exists_error(target)
 
             target.parent.mkdir(parents=True, exist_ok=True)

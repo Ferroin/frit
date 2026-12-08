@@ -829,3 +829,21 @@ def test_copy_none_offset_advances_after_failure() -> None:
     target.fail = ''
     assert source.tell() == 5
     assert target.tell() == 0
+
+
+@pytest.mark.parametrize('kind', ('missing', 'file', 'directory', 'dangling'))
+def test_refuse_existing_path(kind: str, tmp_path: Path) -> None:
+    '''Existing paths, including dangling symbolic links, MUST be refused, and missing paths MUST be accepted.'''
+    path = tmp_path / 'target'
+    if kind == 'file':
+        path.write_bytes(b'')
+    elif kind == 'directory':
+        path.mkdir()
+    elif kind == 'dangling':
+        path.symlink_to(tmp_path / 'missing')
+
+    if kind == 'missing':
+        export_module.refuse_existing_path(path)
+    else:
+        with pytest.raises(FileExistsError):
+            export_module.refuse_existing_path(path)
