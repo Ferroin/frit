@@ -557,7 +557,8 @@ def open_shared(path: Path | str) -> BufferedReader:
         winapi.CloseHandle(handle)
         raise
 
-    return open(fd, 'rb')
+    # Opening the path with an opener that returns the descriptor keeps the path as the name of the file object.
+    return open(name, 'rb', opener=lambda _path, _flags: fd)
 
 
 def refuse_existing_path(path: Path) -> None:
