@@ -106,6 +106,7 @@ def test_failed_lock_closes_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
         raise OSError('lock failed')
 
     monkeypatch.setattr(FileLock, '_FileLock__lock_posix', broken)
+    monkeypatch.setattr(FileLock, '_FileLock__lock_windows', broken)
     lock = FileLock(tmp_path / 'file.lock')
 
     with pytest.raises(OSError, match='lock failed'):
@@ -116,6 +117,7 @@ def test_failed_lock_closes_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 
 
 @pytest.mark.parametrize('windows_first', (False, True))
+@pytest.mark.usefixtures('posix_locks')
 def test_release_as_acquired(fake_windows: FakeMsvcrt, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, windows_first: bool) -> None:
     '''A lock MUST be released the way it was taken, even if a lock taken afterwards would be taken differently.
 
