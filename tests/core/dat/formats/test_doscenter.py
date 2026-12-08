@@ -40,7 +40,7 @@ game (
 def test_unquoted_dat(tmp_path: Path) -> None:
     '''DOSCenter's unquoted names and timestamps MUST survive parsing.'''
     path = tmp_path / 'sample.dat'
-    path.write_text('# Database\n' + DAT.replace('\n', '\r\n'), encoding='utf-8-sig')
+    path.write_text('# Database\n' + DAT.replace('\n', '\r\n'), encoding='utf-8-sig', newline='')
     assert DOSCenterDAT.file_match(path) is FormatMatch.FULL_MATCH
     assert ClrMameProDAT.file_match(path) is FormatMatch.BAD_STRUCTURE
     assert DATABASE_REGISTRY.best_format(path) is DOSCenterDAT

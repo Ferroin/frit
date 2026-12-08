@@ -123,7 +123,7 @@ def write_ccd(
         lines.append(f'INDEX 1={track.lba}')
 
     ccd = directory / f'{name}.ccd'
-    ccd.write_text('\r\n'.join(lines) + '\r\n', encoding='ascii')
+    ccd.write_text('\r\n'.join(lines) + '\r\n', encoding='ascii', newline='')
     (directory / f'{name}.img').write_bytes(b''.join(bytes(track.pregap * RAW_SECTOR) + track.data for track in tracks))
     if sub is not None:
         (directory / f'{name}.sub').write_bytes(sub)
