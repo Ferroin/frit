@@ -20,7 +20,7 @@ lazy from frit.core.dat.libretro import EXTRACT_LABEL, LibretroFetchError, _down
 lazy from frit.core.dat.plugin import DatabaseConfigError, DatabaseError, ProgressUnit
 lazy from frit.core.util import copy_file_data
 
-lazy from ...util import replace_file
+lazy from ...util import open_shared, replace_file
 
 if TYPE_CHECKING:
     from pathlib import PurePath
@@ -54,7 +54,7 @@ def _zip_members(archive: zipfile.ZipFile, /) -> dict[str, tuple[int, int]]:
 
 def _same_members(snapshot: Path, members: tuple[zipfile.ZipInfo, ...], /) -> bool:
     try:
-        with zipfile.ZipFile(snapshot) as archive:
+        with open_shared(snapshot) as file, zipfile.ZipFile(file) as archive:
             return _zip_members(archive) == {info.filename: (info.file_size, info.CRC) for info in members}
     except (FileNotFoundError, zipfile.BadZipFile):
         return False
@@ -105,7 +105,7 @@ class LogiqxDatabasePlugin[ConfigT: DATPackConfig = DATPackConfig](DatabasePlugi
 
         snapshot = target / 'catalog.zip'
         try:
-            pack: io.BytesIO | Path
+            pack: io.BytesIO | io.BufferedReader
             if isinstance(source, str):
                 url = urlsplit(source)
                 if url.scheme not in ('http', 'https') or not url.netloc:
@@ -113,9 +113,9 @@ class LogiqxDatabasePlugin[ConfigT: DATPackConfig = DATPackConfig](DatabasePlugi
 
                 pack = io.BytesIO(self._download_pack(source, progress, options))
             else:
-                pack = source
+                pack = open_shared(source)
 
-            with zipfile.ZipFile(pack) as archive:
+            with pack, zipfile.ZipFile(pack) as archive:
                 members = tuple(
                     info for info in archive.infolist()
                     if not info.is_dir() and self._matches_pack(PurePosixPath(info.filename))
