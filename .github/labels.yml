@@ -261,6 +261,9 @@
 - name: infra/ci
   description: Issues and PRs involving our CI infrastructure
   color: *infra
+- name: ci/full
+  description: Run every check on a PR, regardless of which files it changes.
+  color: *infra
 - name: infra/packaging
   description: Issues and PRs involving our packaging code and dependencies.
   color: *infra

@@ -5,13 +5,18 @@
 name: Review
 
 on:
-  pull_request: null
+  pull_request:
+    # Adding the ci/full label reruns the checks with all of them selected.
+    types: [opened, synchronize, reopened, labeled]
   push:
     branches:
       - main
 
+# Events for other labels run nothing, so they get a group of their own to avoid cancelling a run in progress.
 concurrency:
-  group: review-${{ github.ref }}
+  group: >-
+    review-${{ github.ref }}${{ github.event.action == 'labeled' && github.event.label.name != 'ci/full'
+    && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
 # The tool versions and the matrices of the jobs are read from .github/ci.yml by the changes job.
@@ -25,6 +30,8 @@ jobs:
   # and not slim. Stuff using the cache that builds things MUST use same Ubuntu version used for the `ubuntu-slim` runners, including this job.
   uv-cache:
     name: uv-cache
+    # Every other job needs this one, so skipping it for events of other labels skips the whole run.
+    if: github.event.action != 'labeled' || github.event.label.name == 'ci/full'
     runs-on: ubuntu-24.04
     steps:
       - name: Clone repository
@@ -50,8 +57,8 @@ jobs:
 
   # Selects the checks to run, and reads the tool versions and job matrices from .github/ci.yml. The hooks in
   # .pre-commit-config.yaml define the files each check is needed for, so a pull request runs the checks whose hooks
-  # select a file it changes. Pushes, and pull requests that change this workflow or the CI configuration, run every
-  # check.
+  # select a file it changes. Pushes, pull requests labeled ci/full, and pull requests that change this workflow or the
+  # CI configuration, run every check.
   changes:
     name: changes
     runs-on: ubuntu-slim
@@ -98,13 +105,14 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
+          FULL: ${{ contains(github.event.pull_request.labels.*.name, 'ci/full') }}
           # Hooks with a job of their own below, besides the build-* hooks of the native distributions, which the build
           # job runs. The prek job runs every other hook.
           DEDICATED: >-
             actionlint bandit check-labels cython-lint detect-secrets gersemi mypy native-rust-clippy native-rust-fmt
             reuse ruff rumdl typos yamllint
         run: |
-          if [ "$GITHUB_EVENT_NAME" = pull_request ] &&
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && [ "$FULL" != true ] &&
             git diff --quiet "$BASE...$HEAD" -- .github/workflows/review.yml .github/ci.yml .github/scripts/ci-config.py
           then
             selection=(--from-ref "$BASE" --to-ref "$HEAD")
