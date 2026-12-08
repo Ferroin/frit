@@ -45,9 +45,37 @@ permissions:
   contents: read
 
 jobs:
+  # Pre-generates the uv cache for use by all the other jobs. This ends up building some wheels in most cases so it needs the full runner
+  # and not slim. Stuff using the cache that builds things MUST use same Ubuntu version used for the `ubuntu-slim` runners, including this job.
+  uv-cache:
+    name: uv-cache
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Clone repository
+        uses: actions/checkout@v7
+      # The pattern MUST match BOOTSTRAP_REGEX in ci-config.py, which checks that it finds both versions.
+      - name: Read the Python and uv versions
+        id: bootstrap
+        run: |
+          sed -n -E "s/^  (python|uv): '([^']+)'$/\1=\2/p" .github/ci.yml >> "$GITHUB_OUTPUT"
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ steps.bootstrap.outputs.python }}
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.4.1
+        with:
+          version: ${{ steps.bootstrap.outputs.uv }}
+          python-version: ${{ steps.bootstrap.outputs.python }}
+          enable-cache: true
+          prune-cache: true
+      - name: Install dependencies
+        run: uv sync --locked --all-extras --no-install-local
+
   # Reads the tool versions and the platforms and distributions to build from .github/ci.yml.
   config:
     name: Configuration
+    needs: uv-cache
     runs-on: ubuntu-slim
     outputs:
       python: ${{ steps.config.outputs.python }}
@@ -74,6 +102,7 @@ jobs:
           version: ${{ steps.bootstrap.outputs.uv }}
           python-version: ${{ steps.bootstrap.outputs.python }}
           enable-cache: true
+          prune-cache: true
       - run: uv sync --locked --only-dev
       - id: config
         run: uv run --no-sync .github/scripts/ci-config.py outputs
@@ -92,6 +121,8 @@ jobs:
         with:
           version: ${{ needs.config.outputs.uv }}
           python-version: ${{ needs.config.outputs.python }}
+          enable-cache: true
+          prune-cache: true
       - id: version
         run: echo "version=$(uv version --package frit-core --short)" >> "$GITHUB_OUTPUT"
       - run: |
@@ -211,6 +242,8 @@ jobs:
         with:
           version: ${{ needs.config.outputs.uv }}
           python-version: ${{ needs.config.outputs.python }}
+          enable-cache: true
+          prune-cache: true
       - uses: actions/download-artifact@v8
         with:
           name: pypi-common
