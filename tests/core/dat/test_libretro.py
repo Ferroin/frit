@@ -48,6 +48,9 @@ class _Packer(Protocol):
 
 
 _MSGPACK: Final = cast('_Packer', import_module('msgpack'))
+#: A recognizable modification time, in nanoseconds, that every supported file system can store exactly. NTFS stores
+#: times in units of 100 ns.
+_MARKER_NS: Final = 1_000_000_000
 
 
 def _make_rdb(records: tuple[dict[str, object], ...]) -> bytes:
@@ -332,16 +335,16 @@ def test_fetch_database_skip_unchanged(tmp_path: Path) -> None:
 
     fetch_database('https://example.com/db.zip', dest, transport=lambda _: archive, progress=progress)
     assert steps == [(libretro.DOWNLOAD_LABEL, None, [len(archive)]), (libretro.EXTRACT_LABEL, 2, [1, 1])]
-    os.utime(dest / 'a.rdb', ns=(1, 1))
-    os.utime(dest / 'b.rdb', ns=(1, 1))
+    os.utime(dest / 'a.rdb', ns=(_MARKER_NS, _MARKER_NS))
+    os.utime(dest / 'b.rdb', ns=(_MARKER_NS, _MARKER_NS))
     (dest / 'b.rdb').write_bytes(b'bbbx')
-    os.utime(dest / 'b.rdb', ns=(1, 1))
+    os.utime(dest / 'b.rdb', ns=(_MARKER_NS, _MARKER_NS))
 
     steps.clear()
     paths = fetch_database('https://example.com/db.zip', dest, transport=lambda _: archive, progress=progress, skip_unchanged=True)
     assert paths == (dest / 'a.rdb', dest / 'b.rdb')
     assert steps[1] == (libretro.EXTRACT_LABEL, 2, [1, 1])
-    assert (dest / 'a.rdb').stat().st_mtime_ns == 1
+    assert (dest / 'a.rdb').stat().st_mtime_ns == _MARKER_NS
     assert (dest / 'b.rdb').read_bytes() == b'bbbb'
     assert (dest / 'b.rdb').stat().st_mtime_ns != 1
 
@@ -357,7 +360,7 @@ def test_fetch_database_skip_unchanged_unreadable(tmp_path: Path, monkeypatch: p
     archive = _make_zip({'a.rdb': b'aaaa'})
     fetch_database('https://example.com/db.zip', dest, transport=lambda _: archive)
     fetch_database('https://example.com/db.zip', dest, transport=lambda _: archive, skip_unchanged=True)
-    os.utime(dest / 'a.rdb', ns=(1, 1))
+    os.utime(dest / 'a.rdb', ns=(_MARKER_NS, _MARKER_NS))
 
     class _Failing:
         __slots__ = ()
