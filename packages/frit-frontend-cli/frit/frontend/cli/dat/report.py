@@ -183,7 +183,7 @@ def _scan_batch(
             results.append(ScanResult(ignored=True, claims=claims))
         else:
             try:
-                relative = path.relative_to(options.root).as_posix()
+                relative = str(path.relative_to(options.root))
                 items = tuple(
                     ((positions[id(m.database)], m.index), _row(m.database.name, m.entry, m.kind.name, relative))
                     for m in result if m.kind == result[0].kind

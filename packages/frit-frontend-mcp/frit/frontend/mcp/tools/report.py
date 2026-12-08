@@ -74,7 +74,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
             path = pending.pop()
             if path in claimed:
                 continue
-            relative = path.relative_to(root).as_posix()
+            relative = str(path.relative_to(root))
             try:
                 node = get_node(path, skip_container_formats=skip_container)
                 threshold = max(minimum, FormatMatch.POSSIBLE_MATCH) if isinstance(node, DirectoryBase) else minimum

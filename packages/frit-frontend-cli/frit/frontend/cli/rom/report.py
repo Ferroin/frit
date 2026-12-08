@@ -58,7 +58,7 @@ def _describe(
     hashes = rom.hashes
 
     return ((
-        path.relative_to(options.root).as_posix(),
+        str(path.relative_to(options.root)),
         level.name,
         ':'.join(f.META.id for f in formats),
         isinstance(rom, FlatROM) and bool(rom.patches),

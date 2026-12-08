@@ -188,7 +188,7 @@ def test_fetch_removes_stale_files(tmp_path: Path, monkeypatch: pytest.MonkeyPat
     plugin.fetch()
 
     assert sorted(str(path.relative_to(plugin.fetch_path)) for path in plugin.fetch_path.rglob('*') if path.is_file()) == [
-        'notes.txt', 'sub/Kept.rdb',
+        'notes.txt', os.path.join('sub', 'Kept.rdb'),
     ]
 
 
