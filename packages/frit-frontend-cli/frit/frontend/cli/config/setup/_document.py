@@ -34,6 +34,7 @@ lazy from pydantic import BaseModel, ValidationError
 lazy from frit.config import CONFIG_VERSION, Config, ConfigError
 lazy from frit.config.model import BASE_DIR_KEY
 lazy from frit.core.filelock import FileLock
+lazy from frit.core.util import read_shared_bytes, replace_file
 
 if TYPE_CHECKING:
     from typing import Final
@@ -308,7 +309,7 @@ def load_document(path: Path) -> tuple[Document, bytes | None]:
         raise ConfigError(f'{path}: unsupported configuration file extension {path.suffix!r}')
 
     try:
-        raw = path.read_bytes()
+        raw = read_shared_bytes(path)
     except FileNotFoundError:
         return {'version': CONFIG_VERSION}, None
     except OSError as e:
@@ -361,7 +362,7 @@ def save_document(path: Path, doc: Document, expected: bytes | None, *, force: b
 
     with FileLock(lock_path(path)):
         try:
-            current: bytes | None = path.read_bytes()
+            current: bytes | None = read_shared_bytes(path)
         except FileNotFoundError:
             current = None
         if not force and current != expected:
@@ -377,7 +378,7 @@ def save_document(path: Path, doc: Document, expected: bytes | None, *, force: b
             # credentials, but existing files keep their permissions.
             if current is not None:
                 os.chmod(temporary.name, stat.S_IMODE(path.stat().st_mode))
-            os.replace(temporary.name, path)
+            replace_file(temporary.name, path)
         except BaseException:
             Path(temporary.name).unlink(missing_ok=True)
             raise

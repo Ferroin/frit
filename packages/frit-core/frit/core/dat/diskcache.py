@@ -110,6 +110,8 @@ lazy from frit.core.filelock import FileLock
 lazy from frit.core.types.exceptions import FRITException
 lazy from frit.core.util import path_fingerprint
 
+lazy from ..util import read_shared_bytes, replace_file
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
     from typing import Final, Self
@@ -317,7 +319,7 @@ def _tree_size(path: Path) -> int:
 def _complete(directory: Path) -> bool:
     '''Return True if a cache directory holds both its match index and a header recording its entries.'''
     try:
-        header = json.loads((directory / HEADER).read_bytes())
+        header = json.loads(read_shared_bytes(directory / HEADER))
     except (OSError, ValueError):
         return False
 
@@ -490,7 +492,7 @@ class _Lease:
 
         try:
             tmp.write_text(data, encoding='utf-8')
-            os.replace(tmp, self.__directory / f'{self.__name}.json')
+            replace_file(tmp, self.__directory / f'{self.__name}.json')
         finally:
             tmp.unlink(missing_ok=True)
 
@@ -578,7 +580,7 @@ def _leased(cache: Path) -> frozenset[str] | None:
 
             if not probe.acquire(blocking=False):
                 try:
-                    data = json.loads((directory / f'{name}.json').read_bytes())
+                    data = json.loads(read_shared_bytes(directory / f'{name}.json'))
                 except FileNotFoundError:
                     # The lease is being deleted by its process as it exits.
                     continue
@@ -769,7 +771,7 @@ class DiskCache:
 
     def __read_index(self: Self, in_use: _InUse, /) -> _Index:
         try:
-            data = json.loads((self.__directory / INDEX_FILE).read_bytes())
+            data = json.loads(read_shared_bytes(self.__directory / INDEX_FILE))
         except FileNotFoundError:
             return _Index(entries=[], pending=[], in_use=in_use)
         except (OSError, ValueError) as exc:
@@ -795,7 +797,7 @@ class DiskCache:
         tmp = self.__directory / f'{name}.{uuid.uuid4().hex}.tmp'
         try:
             tmp.write_text(data, encoding='utf-8')
-            os.replace(tmp, self.__directory / name)
+            replace_file(tmp, self.__directory / name)
         finally:
             tmp.unlink(missing_ok=True)
 

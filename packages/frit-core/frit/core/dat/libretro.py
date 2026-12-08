@@ -25,7 +25,7 @@ lazy from frit.core.util import copy_file_data
 lazy from . import REMOTE_AVAILABLE
 lazy from .collection import DatabaseCollection
 lazy from .plugin import ProgressUnit
-lazy from ..util import open_shared
+lazy from ..util import open_shared, replace_file
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection
@@ -196,7 +196,7 @@ def fetch_database(
                     try:
                         with os.fdopen(fd, 'wb') as dst, archive.open(info, 'r') as src:
                             copy_file_data(src, dst)
-                        os.replace(tmp, dest)
+                        replace_file(tmp, dest)
                     except BaseException:
                         tmp.unlink(missing_ok=True)
                         raise

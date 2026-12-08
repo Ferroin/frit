@@ -19,6 +19,7 @@ lazy import yaml
 lazy from frit.config import CONFIG_VERSION, Config, ConfigError
 lazy from frit.config.model import BASE_DIR_KEY
 lazy from frit.core.filelock import FileLock
+lazy from frit.core.util import read_shared_text, replace_file
 lazy from frit.frontend._common.plugins import describe_module, plugin_problems
 
 if TYPE_CHECKING:
@@ -131,7 +132,7 @@ def update_config(path: Path, changes: str) -> list[str]:
     format = path.suffix.lower().removeprefix('.')
     with FileLock(path.with_name(f'.{path.name}.lock')):
         try:
-            original = path.read_text(encoding='utf-8')
+            original = read_shared_text(path, encoding='utf-8')
         except FileNotFoundError:
             settings = {'version': CONFIG_VERSION}
             mode = None
@@ -171,7 +172,7 @@ def update_config(path: Path, changes: str) -> list[str]:
                 os.fsync(stream.fileno())
             if mode is not None:
                 temporary.chmod(mode)
-            os.replace(temporary, path)
+            replace_file(temporary, path)
         finally:
             temporary.unlink(missing_ok=True)
     return warnings

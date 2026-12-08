@@ -48,7 +48,6 @@ import re
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 lazy import json
-lazy import os
 lazy import uuid
 
 lazy from bisect import bisect_left, bisect_right
@@ -64,6 +63,7 @@ lazy from frit.core.filelock import FileLock
 
 from .api import DEFAULT_CONCURRENCY, DEFAULT_REQUEST_RATE
 lazy from .api import Console, Game, GameHash
+lazy from ...util import read_shared_bytes, replace_file
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
@@ -394,7 +394,7 @@ def chunk_entries(entries: Sequence[SnapshotEntry]) -> tuple[tuple[SnapshotEntry
 def _index_names(directory: Path) -> frozenset[str]:
     '''Return the names of the chunk files listed by the index in a snapshot directory, or none if it has no valid index.'''
     try:
-        return frozenset(file.name for file in SnapshotIndex.from_json((directory / INDEX).read_bytes()).files)
+        return frozenset(file.name for file in SnapshotIndex.from_json(read_shared_bytes(directory / INDEX)).files)
     except (OSError, InvalidSnapshot):
         return frozenset()
 
@@ -437,7 +437,7 @@ def _write_snapshot(snapshot: Snapshot, root: Path) -> tuple[Path, bytes]:
             written.append(staging)
             index_data = index.to_json()
             staging.write_bytes(index_data)
-            os.replace(staging, target / INDEX)
+            replace_file(staging, target / INDEX)
         except BaseException:
             published = _index_names(target)
             for path in written:
@@ -475,11 +475,11 @@ def read_snapshot(directory: Path) -> Snapshot:
         _LOGGER.debug(f'Reading snapshot {directory} without locking it: {exc}')
 
     try:
-        index = SnapshotIndex.from_json((directory / INDEX).read_bytes())
+        index = SnapshotIndex.from_json(read_shared_bytes(directory / INDEX))
         games: dict[int, Game] = {}
 
         for file in index.files:
-            for entry in decode_chunk((directory / file.name).read_bytes(), index.console.id):
+            for entry in decode_chunk(read_shared_bytes(directory / file.name), index.console.id):
                 existing = games.get(entry.game.id)
                 games[entry.game.id] = entry.game if existing is None else replace(existing, hashes=existing.hashes + entry.game.hashes)
 
@@ -528,7 +528,7 @@ class _DumpProgress:
         self.directory.mkdir(parents=True, exist_ok=True)
         self.__publish_lock = Lock()
         try:
-            self.timestamp = _typed(_object(_load((self.directory / 'run.json').read_bytes()), 'run'), 'created', str)
+            self.timestamp = _typed(_object(_load(read_shared_bytes(self.directory / 'run.json')), 'run'), 'created', str)
         except (FileNotFoundError, InvalidSnapshot):
             self.timestamp = explicit_timestamp or datetime.now(UTC).isoformat(timespec='seconds')
             self.record('run.json', _dump({'created': self.timestamp}))
@@ -539,14 +539,14 @@ class _DumpProgress:
         try:
             staging.write_bytes(data)
             with self.__publish_lock:
-                os.replace(staging, self.directory / name)
+                replace_file(staging, self.directory / name)
         finally:
             staging.unlink(missing_ok=True)
 
     def load[T: Console | Game | GameHash](self: Self, name: str, decode: Callable[[Mapping[str, object]], T]) -> tuple[T, ...] | None:
         '''Return a saved response, or None when it is missing or invalid.'''
         try:
-            items = _list(_load((self.directory / name).read_bytes()), 'saved response')
+            items = _list(_load(read_shared_bytes(self.directory / name)), 'saved response')
             return tuple(decode(_object(item, 'saved item')) for item in items)
         except FileNotFoundError:
             pass
@@ -572,10 +572,10 @@ class _DumpProgress:
     def published(self: Self, console: Console, root: Path) -> bool:
         '''Check that the snapshot published by this dump is still present.'''
         try:
-            digest = (self.directory / f'{console.id}.published').read_bytes()
+            digest = read_shared_bytes(self.directory / f'{console.id}.published')
             target = root / str(console.id)
             with FileLock(target / LOCK, shared=True):
-                index_data = (target / INDEX).read_bytes()
+                index_data = read_shared_bytes(target / INDEX)
                 if sha256(index_data).digest() != digest:
                     return False
                 return all(Path(file.name).name == file.name and (target / file.name).is_file()
@@ -586,13 +586,13 @@ class _DumpProgress:
     def finish(self: Self) -> None:
         '''Detach the completed checkpoint before removing its files.'''
         with TemporaryDirectory(dir=self.directory.parent, prefix='.complete-', ignore_cleanup_errors=True) as staging:
-            os.replace(self.directory, Path(staging) / 'data')
+            replace_file(self.directory, Path(staging) / 'data')
 
 
 def active_consoles(root: Path, /) -> tuple[int, ...] | None:
     '''Return the active console IDs or None for a snapshot root without a published selection.'''
     try:
-        data = (root / ACTIVE_CONSOLES).read_bytes()
+        data = read_shared_bytes(root / ACTIVE_CONSOLES)
     except FileNotFoundError:
         return None
 

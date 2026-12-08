@@ -22,7 +22,7 @@ lazy from tempfile import TemporaryDirectory
 
 lazy from frit.core.file.container import REGISTRY as CONTAINER_REGISTRY
 lazy from frit.core.file.patch import REGISTRY as PATCH_REGISTRY
-lazy from frit.core.util import open_shared, publish_new_output
+lazy from frit.core.util import open_shared, publish_new_output, read_shared_bytes
 lazy from frit.frontend._common.container import UnsupportedContainerError, container_tree
 lazy from mcp.server.mcpserver.exceptions import ToolError
 
@@ -255,7 +255,7 @@ class ToolOutputs:
             raise ToolError('Binary output exceeds mcp.max-cat-size')
         return {'result': {
             'primary': output.name,
-            'files': {each.name: base64.b64encode(each.read_bytes()).decode('ascii') for each in files},
+            'files': {each.name: base64.b64encode(read_shared_bytes(each)).decode('ascii') for each in files},
         }}
 
     def binary_result(self: Self, data: bytes) -> dict[str, Any]:

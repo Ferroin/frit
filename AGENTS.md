@@ -389,8 +389,8 @@ package.
   safe for concurrent access by multiple threads and multiple processes, on every platform frit supports. In
   particular:
   - Readers MUST never observe partially written data. Files MUST be written under a temporary or otherwise unused
-    name and moved into place with a single atomic `os.replace()`, or published by atomically replacing the file that
-    refers to them.
+    name, closed, and moved into place with a single atomic `frit.core.util.replace_file()`, or published by atomically
+    replacing the file that refers to them.
   - Persistent SQLite databases MAY publish changes in place through SQLite transaction commits, including transactions
     managed internally by SQLite. Each logical update MUST commit atomically. All connections MUST use SQLite's concurrency
     controls, and SQLite MUST manage its own journal and WAL files. FRIT MUST hold the applicable cross-process advisory
@@ -403,6 +403,23 @@ package.
     replaced can no longer need it.
   - Names, paths, and other values read back from on-disk structures MUST be validated before they are used to access
     or delete files, so that damaged or edited structures cannot make frit access or delete anything outside them.
+- On Windows, an open file cannot be renamed, replaced, or deleted unless every handle to it allows this, and a rename
+  cannot replace a file that is open at all unless it uses POSIX semantics. So that frit behaves as it does on POSIX
+  systems, frit code MUST access files as follows on every platform, using the helpers in `frit.core.util`, which do
+  the right thing on each platform:
+  - Files that frit reads by path, including files of persistent on-disk structures and user files that frit may keep
+    open, MUST be opened with `open_shared()`, or read with `read_shared_bytes()` or `read_shared_text()`, which on
+    Windows open them sharing read, write, and delete access (`FILE_SHARE_READ | FILE_SHARE_WRITE |
+    FILE_SHARE_DELETE`). `open()`, `Path.open()`, `Path.read_bytes()`, and `Path.read_text()` MUST NOT be used to read
+    such files. Libraries that open files by path themselves MAY be used where they cannot be given an open file.
+  - Files and directories MUST be moved into place with `replace_file()` where an existing target is replaced, and
+    renamed with `rename_path()` where it is not, which on Windows rename with POSIX semantics
+    (`FILE_RENAME_FLAG_POSIX_SEMANTICS`), so that the rename succeeds while the target or the files in a renamed
+    directory are open with shared delete access. `os.replace()`, `os.rename()`, `Path.replace()`, and `Path.rename()`
+    MUST NOT be used for this.
+  - Files opened for writing MUST be closed before they are renamed, replaced, or deleted.
+  - Tests SHOULD use the same helpers where they rename, replace, or delete files that frit may hold open, as another
+    program written to these rules would.
 - New and modified code that is subject to these rules SHOULD have tests that show it is safe for concurrent use, such
   as tests checking that locks are held, or tests running several threads or processes at once.
 

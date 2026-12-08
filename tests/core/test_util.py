@@ -7,6 +7,7 @@ import errno
 import sys
 
 from io import BytesIO, UnsupportedOperation
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, Final, Self, cast
 lazy import gc
 lazy import os
@@ -874,3 +875,140 @@ def test_open_shared_errors(tmp_path: Path) -> None:
 
     with pytest.raises((IsADirectoryError, PermissionError)):
         export_module.open_shared(tmp_path)
+
+
+def test_read_shared(tmp_path: Path) -> None:
+    '''read_shared_bytes() and read_shared_text() MUST read whole files, the latter translating newlines.'''
+    path = tmp_path / 'file'
+    path.write_bytes(b'one\r\ntwo\xff')
+    assert export_module.read_shared_bytes(path) == b'one\r\ntwo\xff'
+    assert export_module.read_shared_text(path, errors='replace') == 'one\ntwo�'
+    with pytest.raises(UnicodeDecodeError):
+        export_module.read_shared_text(path)
+
+
+def test_replace_file_open_target(tmp_path: Path) -> None:
+    '''replace_file() MUST replace a target that is open with open_shared(), which keeps reading the old data.'''
+    source, target = tmp_path / 'source', tmp_path / 'target'
+    source.write_bytes(b'new')
+    target.write_bytes(b'old')
+
+    with export_module.open_shared(target) as file:
+        export_module.replace_file(source, target)
+        assert file.read() == b'old'
+
+    assert target.read_bytes() == b'new'
+    assert not source.exists()
+
+
+def test_rename_path_open_member(tmp_path: Path) -> None:
+    '''rename_path() MUST rename a directory holding a file that is open with open_shared().'''
+    source, target = tmp_path / 'source', tmp_path / 'target'
+    source.mkdir()
+    (source / 'file').write_bytes(b'data')
+
+    with export_module.open_shared(source / 'file') as file:
+        export_module.rename_path(source, target)
+        assert file.read() == b'data'
+
+    assert (target / 'file').read_bytes() == b'data'
+    assert not source.exists()
+
+
+class _FakeWindows:
+    '''Stand-ins for the Windows parts of _winapi and ctypes used by _posix_rename().'''
+    def __init__(self: Self, result: int = 1, error: int = 0, open_error: OSError | None = None) -> None:
+        self.result, self.error, self.open_error = result, error, open_error
+        self.opened: list[tuple[object, ...]] = []
+        self.closed: list[int] = []
+        self.renames: list[tuple[int, int, int, str]] = []
+
+    def CreateFile(self: Self, *args: object) -> int:  # noqa: N802
+        if self.open_error is not None:
+            raise self.open_error
+        self.opened.append(args)
+        return 7
+
+    def CloseHandle(self: Self, handle: int) -> None:  # noqa: N802
+        self.closed.append(handle)
+
+    def WinDLL(self: Self, name: str, use_last_error: bool) -> object:  # noqa: N802
+        import ctypes
+
+        assert (name, use_last_error) == ('kernel32', True)
+
+        def set_information(handle: int, information_class: int, information: Any, size: int) -> int:
+            info = information._obj
+            assert size == ctypes.sizeof(info)
+            self.renames.append((handle, information_class, info.Flags, info.FileName[:info.FileNameLength // 2]))
+            return self.result
+
+        return SimpleNamespace(SetFileInformationByHandle=set_information)
+
+
+@pytest.fixture
+def fake_windows(monkeypatch: pytest.MonkeyPatch) -> Callable[..., _FakeWindows]:
+    '''Make _posix_rename() use _FakeWindows, as configured by the arguments of the returned function.'''
+    import ctypes
+
+    def install(*args: Any, **kwargs: Any) -> _FakeWindows:
+        fake = _FakeWindows(*args, **kwargs)
+        original = export_module.import_module
+        monkeypatch.setattr(export_module, 'import_module', lambda name: fake if name == '_winapi' else original(name))
+        monkeypatch.setattr(ctypes, 'WinDLL', fake.WinDLL, raising=False)
+        monkeypatch.setattr(ctypes, 'get_last_error', lambda: fake.error, raising=False)
+        monkeypatch.setattr(ctypes, 'FormatError', lambda code: f'error {code}', raising=False)
+        return fake
+
+    return install
+
+
+@pytest.mark.parametrize(('replace', 'flags'), ((True, 3), (False, 2)))
+def test_posix_rename(tmp_path: Path, fake_windows: Callable[..., _FakeWindows], replace: bool, flags: int) -> None:
+    '''_posix_rename() MUST open the source for deletion with all sharing modes and rename it to the absolute target
+       with FileRenameInfoEx and POSIX semantics, closing the handle.'''
+    fake = fake_windows()
+    assert export_module._posix_rename(tmp_path / 'source', 'target', replace)
+    assert fake.opened == [(str(tmp_path / 'source'), 0x10000, 0x7, 0, 3, 0x02200000, 0)]
+    assert fake.renames == [(7, 22, flags, os.path.abspath('target'))]
+    assert fake.closed == [7]
+
+
+@pytest.mark.parametrize('code', (1, 50, 87))
+def test_posix_rename_unsupported(fake_windows: Callable[..., _FakeWindows], code: int) -> None:
+    '''_posix_rename() MUST report file systems that do not support POSIX renames, closing the handle.'''
+    fake = fake_windows(0, code)
+    assert not export_module._posix_rename('source', 'target', True)
+    assert fake.closed == [7]
+
+
+def test_posix_rename_errors(fake_windows: Callable[..., _FakeWindows]) -> None:
+    '''_posix_rename() MUST raise errors naming both paths when the source cannot be opened or renamed.'''
+    fake = fake_windows(0, 5)
+    with pytest.raises(OSError) as error:
+        export_module._posix_rename('source', 'target', True)
+    assert (error.value.strerror, error.value.filename, error.value.filename2) == ('error 5', 'source', os.path.abspath('target'))
+    assert getattr(error.value, 'winerror', 5) == 5
+    assert fake.closed == [7]
+
+    fake_windows(open_error=OSError(errno.ENOENT, 'missing'))
+    with pytest.raises(FileNotFoundError) as error:
+        export_module._posix_rename('source', 'target', False)
+    assert (error.value.filename, error.value.filename2) == ('source', os.path.abspath('target'))
+
+
+@pytest.mark.parametrize('renamed', (True, False))
+@pytest.mark.parametrize(('name', 'function', 'replace'), (('replace_file', 'replace', True), ('rename_path', 'rename', False)))
+def test_windows_rename_helpers(monkeypatch: pytest.MonkeyPatch, renamed: bool, name: str, function: str, replace: bool) -> None:
+    '''On Windows, the rename helpers MUST use _posix_rename(), falling back to os where it is unsupported.'''
+    calls: list[tuple[object, ...]] = []
+    monkeypatch.setattr(export_module, 'os', SimpleNamespace(
+        name='nt', **{function: lambda *args: calls.append((function, *args))}))
+
+    def posix_rename(*args: object) -> bool:
+        calls.append(('posix', *args))
+        return renamed
+
+    monkeypatch.setattr(export_module, '_posix_rename', posix_rename)
+    getattr(export_module, name)('source', 'target')
+    assert calls == [('posix', 'source', 'target', replace)] + ([] if renamed else [(function, 'source', 'target')])

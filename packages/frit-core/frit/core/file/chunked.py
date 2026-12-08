@@ -12,7 +12,7 @@ lazy from compression import zstd
 lazy from pathlib import Path
 
 from ..types.file import RWFileBase
-lazy from ..util import is_power_of_two
+lazy from ..util import is_power_of_two, read_shared_bytes
 
 if TYPE_CHECKING:
     from types import TracebackType
@@ -342,7 +342,7 @@ class ChunkedFile(RWFileBase):
             _LOGGER.debug(f'{self.name}: Block is empty, returning null data')
             return self.__empty_block
 
-        data = zstd.decompress(path.read_bytes())
+        data = zstd.decompress(read_shared_bytes(path))
 
         self.__block_cache.add(idx >> self.__idx_bits, data)
         return data

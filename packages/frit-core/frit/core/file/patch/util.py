@@ -15,7 +15,7 @@ lazy from bisect import bisect_left
 lazy from pathlib import Path
 
 lazy from ...types.format import FormatMatch
-lazy from ...util import file_size, open_shared, read_exact, stream_lock, write_all
+lazy from ...util import file_size, open_shared, read_exact, read_shared_bytes, stream_lock, write_all
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Sequence
@@ -204,7 +204,7 @@ def read_patch_data(file: Path | FileObjectInfo) -> bytes:
        The stream position is restored afterwards, because the stream is
        shared with other format matchers and with the open_file() cache.'''
     if isinstance(file, Path):
-        return file.read_bytes()
+        return read_shared_bytes(file)
 
     position = file.file.tell()
 
