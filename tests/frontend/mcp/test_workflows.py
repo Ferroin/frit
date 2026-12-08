@@ -264,7 +264,7 @@ def test_rom_report_scans_archive_members(workflows: dict[str, Callable[..., dic
     assert not result['errors']
     assert result['reported'] == 1
     row, = json.loads(output.read_text())['rows']
-    assert row['path'] == 'games.zip/test.nes'
+    assert row['path'] == os.path.join('games.zip', 'test.nes')
 
 
 @pytest.mark.filterwarnings(
