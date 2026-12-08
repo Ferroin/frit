@@ -34,6 +34,7 @@ from frit.core.dat.plugin import (
 from frit.core.filelock import FileLock
 from frit.core.plugin import PLUGIN_API_VERSION, FritPlugin, PluginException, PluginKind, PluginManager
 from frit.core.util import path_fingerprint
+lazy import frit.core.dat.plugin as plugin_module
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -1201,7 +1202,7 @@ def test_staged_fetch_publish_failure(staged: _StagedDatabase, monkeypatch: pyte
     staged.fetch()
     before = _contents(staged.fetch_path)
     monkeypatch.setattr(_StagedDatabase, 'fetch_files', {'a.testdb': _db('A2', 'cccccccc')})
-    real = os.rename
+    real = plugin_module.rename_path
     calls: list[str] = []
 
     def rename(source: Path, target: Path) -> None:
@@ -1210,12 +1211,12 @@ def test_staged_fetch_publish_failure(staged: _StagedDatabase, monkeypatch: pyte
             raise OSError('rename failed')
         real(source, target)
 
-    monkeypatch.setattr(os, 'rename', rename)
+    monkeypatch.setattr(plugin_module, 'rename_path', rename)
 
     with pytest.raises(OSError, match='rename failed'):
         staged.fetch()
 
-    monkeypatch.setattr(os, 'rename', real)
+    monkeypatch.setattr(plugin_module, 'rename_path', real)
     assert calls == ['dats.old', 'dats']
     assert not staged.fetch_path.exists()
     assert staged.sources() == (staged.fetch_path.with_name('dats.old'),)

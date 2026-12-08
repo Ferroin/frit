@@ -29,7 +29,7 @@ lazy from frit.core.file.patch.ips import IPSPatch
 lazy from frit.core.formats.sega.sms import SMSModern
 lazy from frit.core.rom.base import ROMFile, ROMView, ROMViewRole
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
-lazy from frit.core.util import path_fingerprint
+lazy from frit.core.util import path_fingerprint, replace_file
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -121,7 +121,7 @@ def test_entries_from_changed_file(test_format: type[FileDatabase], tmp_path: Pa
 
     if replace:
         # Replacing the file while keeping its modification time and size is noticed as well.
-        _write(tmp_path / 'b.testdb', 'name=New', 'entry|New game|||').replace(path)
+        replace_file(_write(tmp_path / 'b.testdb', 'name=New', 'entry|New game|||'), path)
         os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns))
     else:
         _write(path, 'name=New', 'entry|New game|||')
@@ -143,7 +143,7 @@ def test_file_changed_while_entries_read(test_format: type[FileDatabase], tmp_pa
 
     def change(self: FileDatabase, file: ROBinary) -> tuple[DatabaseEntry, ...]:
         entries = load_entries(self, file)
-        _write(tmp_path / 'b.testdb', 'name=New').replace(path)
+        replace_file(_write(tmp_path / 'b.testdb', 'name=New'), path)
         return entries
 
     monkeypatch.setattr(test_format, '_load_entries', change)
