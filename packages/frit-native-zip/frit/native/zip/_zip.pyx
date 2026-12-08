@@ -204,7 +204,7 @@ cdef class DeflateCompressor(_Compressor):
         chunks = []
         try:
             while not done:
-                part = min(remaining, _DEFLATE_MAX_INPUT)
+                part = <unsigned int>min(remaining, _DEFLATE_MAX_INPUT)
                 self._stream.next_in = source
                 self._stream.avail_in = part
                 self._stream.next_out = buffer
