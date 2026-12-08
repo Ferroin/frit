@@ -171,24 +171,24 @@ repos:
         id: mypy
         name: mypy
         language: system
-        entry: uv run --locked mypy
+        entry: uv run --no-group pex-bootstrap --locked mypy
         files: ^(\.pre-commit-config\.yaml|pyproject\.toml|uv\.lock)$|\.(py|pyi|pyx|pxd)$
         pass_filenames: false
         priority: 10
       - <<: *required
         id: ruff
         name: ruff
-        entry: uv run --locked ruff check
+        entry: uv run --no-group pex-bootstrap --locked ruff check
         files: ^(\.pre-commit-config\.yaml|uv\.lock)$|(^|/)pyproject\.toml$|\.pyi?$
       - <<: *required
         id: bandit
         name: bandit
-        entry: uv run --locked bandit -c pyproject.toml --quiet -r .  # quiet here so it doesn’t interfere with prek output
+        entry: uv run --no-group pex-bootstrap --locked bandit -c pyproject.toml --quiet -r .  # quiet here so it doesn’t interfere with prek output
         files: ^(\.bandit|\.pre-commit-config\.yaml|pyproject\.toml|uv\.lock)$|\.pyi?$
       - id: detect-secrets
         name: detect-secrets
         language: system
-        entry: uv run --locked detect-secrets-hook --no-verify
+        entry: uv run --no-group pex-bootstrap --locked detect-secrets-hook --no-verify
         types: [file]
         exclude: |
           (?x)^tests/(?:
@@ -198,33 +198,33 @@ repos:
       - <<: *required
         id: yamllint
         name: yamllint
-        entry: uv run --locked yamllint .
+        entry: uv run --no-group pex-bootstrap --locked yamllint .
         files: ^uv\.lock$|\.ya?ml$
       - <<: *required
         id: reuse
         name: REUSE licensing
-        entry: uv run --locked reuse lint
+        entry: uv run --no-group pex-bootstrap --locked reuse lint
         always_run: true
         priority: 100  # run late so that temp files from other checks don’t flag
       - <<: *required
         id: rumdl
         name: rumdl
-        entry: uv run --locked rumdl check .
+        entry: uv run --no-group pex-bootstrap --locked rumdl check .
         files: ^(\.pre-commit-config\.yaml|\.rumdl\.toml|uv\.lock)$|\.md$
       - <<: *required
         id: typos
         name: typos
-        entry: uv run --locked typos .
+        entry: uv run --no-group pex-bootstrap --locked typos .
         always_run: true
       - <<: *required
         id: check-labels
         name: check-labels
-        entry: uv run --locked .github/scripts/check-labels.py
+        entry: uv run --no-group pex-bootstrap --locked .github/scripts/check-labels.py
         files: ^(\.pre-commit-config\.yaml|uv\.lock)$|^\.github/(labels\.yml|labeler\.yml|dependabot\.yml|scripts/check-labels\.py)$
       - <<: *required
         id: ci-config
         name: ci-config
-        entry: uv run --locked .github/scripts/ci-config.py check
+        entry: uv run --no-group pex-bootstrap --locked .github/scripts/ci-config.py check
         files: ^(\.pre-commit-config\.yaml|uv\.lock)$|^\.github/(ci\.yml|scripts/ci-config\.py)$|^packages/frit-native-[^/]+/(Cargo|pyproject)\.toml$
       - <<: *required
         id: uv-lock
@@ -237,7 +237,7 @@ repos:
         <<: *required
         id: cython-lint
         name: cython-lint
-        entry: uv run --locked cython-lint packages
+        entry: uv run --no-group pex-bootstrap --locked cython-lint packages
         always_run: false
         types: []
         files: ^(native/|packages/frit-native-[^/]+/)|^(\.pre-commit-config\.yaml|pyproject\.toml|uv\.lock)$
@@ -246,7 +246,7 @@ repos:
       - <<: *native
         id: gersemi
         name: gersemi
-        entry: sh -c "git ls-files -z '*CMakeLists.txt' '*.cmake' | xargs -0 uv run --locked gersemi --check"
+        entry: sh -c "git ls-files -z '*CMakeLists.txt' '*.cmake' | xargs -0 uv run --no-group pex-bootstrap --locked gersemi --check"
         files: ^(native/|packages/frit-native-[^/]+/)|^(\.gersemirc|\.pre-commit-config\.yaml|uv\.lock)$
       - <<: *native
         id: build-7z
@@ -289,7 +289,7 @@ repos:
         language: system
         entry: >-
           sh -ec 'for manifest in packages/frit-native-*/Cargo.toml; do
-          uv run --locked cargo clippy --manifest-path "$manifest" --locked -- -D warnings;
+          uv run --no-group pex-bootstrap --locked cargo clippy --manifest-path "$manifest" --locked -- -D warnings;
           done'
         files: '^\.pre-commit-config\.yaml$|^packages/frit-native-[^/]+/(src/.*\.rs|Cargo\.(toml|lock)|pyproject\.toml)$'
         pass_filenames: false

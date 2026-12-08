@@ -69,7 +69,7 @@ mkdir "$run/tmp" "$run/xdg" "$run/xdg/cache" "$run/xdg/config" "$run/xdg/data" "
 # The STRESS_* variables are left unquoted so that they are split into words, with globbing disabled.
 set -f
 # shellcheck disable=SC2086
-set -- ${STRESS_WRAPPER:-} uv run --locked ${STRESS_UV_ARGS:-} env \
+set -- ${STRESS_WRAPPER:-} uv run --no-group pex-bootstrap --locked ${STRESS_UV_ARGS:-} env \
     PYTHONPATH="$scripts" TMPDIR="$run/tmp" \
     XDG_CACHE_HOME="$run/xdg/cache" XDG_CONFIG_HOME="$run/xdg/config" \
     XDG_DATA_HOME="$run/xdg/data" XDG_STATE_HOME="$run/xdg/state" \

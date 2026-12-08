@@ -105,7 +105,7 @@ are symbolic links to `native/AGENTS.md`.
   `native/cmake/FritNativeCheckGenerated.cmake`; that check MUST NOT be weakened to let such a declaration through.
 - The tests of every `frit.native` distribution MUST pass under ThreadSanitizer, as run by
   `.github/scripts/native-tsan.py`, which the `native-tsan` job of the review workflow runs for each of them. It
-  SHOULD also be run on Linux before work on native code is handed back, with `uv run --locked
+  SHOULD also be run on Linux before work on native code is handed back, with `uv run --no-group pex-bootstrap --locked
   .github/scripts/native-tsan.py [<package>...]`, and its output MUST be reported if it is not run or fails.
 - Entries in `native/tsan.supp` MUST only cover races outside of the code of this repository that cannot be fixed here,
   or reports caused by the parts of the process that are not instrumented, and each MUST explain why it is safe. New
@@ -167,8 +167,8 @@ are symbolic links to `native/AGENTS.md`.
   `AGENTS.md` defines when a file has changed and which changes to a check's configuration also require it.
 - Whenever native code or its build configuration has changed, all of the following required checks MUST also pass,
   under the same rules as the required checks in the root `AGENTS.md`:
-  - `uv run --locked cython-lint packages`
-  - `git ls-files -z '*CMakeLists.txt' '*.cmake' | xargs -0 uv run --locked gersemi --check`
+  - `uv run --no-group pex-bootstrap --locked cython-lint packages`
+  - `git ls-files -z '*CMakeLists.txt' '*.cmake' | xargs -0 uv run --no-group pex-bootstrap --locked gersemi --check`
   - `uv build --package <distribution>` for each affected `frit.native` distribution, with
     `-C cmake.define.FRIT_NATIVE_WERROR=ON` for CMake-based distributions. The output directory MAY be
     redirected with `-o`. Built artifacts MUST NOT be committed.

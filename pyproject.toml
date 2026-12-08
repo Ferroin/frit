@@ -54,6 +54,14 @@ dev = [
     "pyinstrument (>=5.1.3,<6.0.0)",
     "detect-secrets>=1.5,<2",
 ]
+# The tools PEX bootstraps for `--pip-version` in `build-pex.py`, which builds with `--no-pypi` and so can only find them
+# through the wheel links generated from `uv.lock`. The versions MUST match what that PEX version requests for the
+# selected pip version. This group MUST NOT be installed into any environment.
+pex-bootstrap = [
+    "pip==26.3",
+    "setuptools==84.2.1",
+    "wheel==0.48.0",
+]
 
 [tool.mypy]
 # Match the minimum supported Python version.

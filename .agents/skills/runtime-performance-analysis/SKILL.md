@@ -63,7 +63,7 @@ both in the report.
 
 ### 1. Preparation
 
-1. Follow the worktree and branch rules that apply to the agent, then run `uv sync --all-extras` and confirm the
+1. Follow the worktree and branch rules that apply to the agent, then run `uv sync --no-group pex-bootstrap --all-extras` and confirm the
    interpreter with `.venv/bin/python -VV`.
 2. Record the environment: the commit (`git rev-parse HEAD`), whether the worktree is clean, the interpreter build
    (including whether the GIL is enabled), the installed `frit.native` packages, the OS and kernel, the CPU model,
@@ -116,7 +116,7 @@ The `frit.native` packages are optional, and frit is required to keep working wi
 or functionality where that cannot be avoided. Their effect MUST be measured explicitly:
 
 1. List the installed `frit.native` packages
-   (`uv run python -c 'import frit.native, pkgutil; print([m.name for m in pkgutil.iter_modules(frit.native.__path__)])'`),
+   (`uv run --no-group pex-bootstrap python -c 'import frit.native, pkgutil; print([m.name for m in pkgutil.iter_modules(frit.native.__path__)])'`),
    and for each, find the user-facing workloads whose code paths use it and what frit falls back to without it.
 2. Run every workload that uses a native package at least twice under otherwise identical conditions: with all native
    packages available, and with all of them disabled. Each workload that uses more than one package SHOULD also be run
@@ -145,7 +145,7 @@ parallel there, so the effect of free-threading SHOULD be measured whenever it i
    is installed, or creating its environment would download an interpreter or build packages from source, the agent
    MUST ask the user before doing so. If no free-threaded build can be used, the comparison MUST be reported as not
    run, with the reason.
-2. Run it through `uv run --locked --isolated --python X.Yt --all-extras`, which leaves `.venv` unchanged, and confirm
+2. Run it through `uv run --no-group pex-bootstrap --locked --isolated --python X.Yt --all-extras`, which leaves `.venv` unchanged, and confirm
    in each run that the GIL is really disabled (`sys._is_gil_enabled()` returns `False`), since importing an extension
    that does not support free-threading can enable it again. A run in which the GIL was enabled MUST NOT be reported as
    a free-threaded result, and the module that enabled it MUST be reported.

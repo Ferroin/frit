@@ -3,7 +3,7 @@
 
 '''Summarize the JSON lines files written by stress_plugin.py for the test-suite-stress skill.
 
-   Usage: uv run --locked python analyze.py [--timeout SECONDS] [--slow-fraction F] RECORD...
+   Usage: uv run --no-group pex-bootstrap --locked python analyze.py [--timeout SECONDS] [--slow-fraction F] RECORD...
 
    Each test's outcome in each run is derived from its phase reports: `error` if setup or teardown failed, `failed` if
    the call failed (or an expected failure passed under strict xfail), `xfail` for expected failures, `skipped` if it was

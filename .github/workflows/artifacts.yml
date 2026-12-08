@@ -70,7 +70,7 @@ jobs:
           enable-cache: true
           prune-cache: true
       - name: Install dependencies
-        run: uv sync --locked --all-extras --no-install-local
+        run: uv sync --no-group pex-bootstrap --locked --all-extras --no-install-local
 
   # Reads the tool versions and the platforms and distributions to build from .github/ci.yml.
   config:
@@ -103,7 +103,7 @@ jobs:
           python-version: ${{ steps.bootstrap.outputs.python }}
           enable-cache: true
           prune-cache: true
-      - run: uv sync --locked --only-dev
+      - run: uv sync --no-group pex-bootstrap --locked --only-dev
       - id: config
         run: uv run --no-sync .github/scripts/ci-config.py outputs
 
@@ -284,7 +284,7 @@ jobs:
       - name: Bundle the interpreter and smoke-test both frontends and the native extensions
         run: |
           # PEX needs platform-file-suffix to pass the cross-build target to scie.
-          uv run --python "$PYTHON_VERSION" build-pex.py --complete-platform dist/platform.json \
+          uv run --no-group pex-bootstrap --python "$PYTHON_VERSION" build-pex.py --complete-platform dist/platform.json \
             --scie-platform "$PLATFORM" --scie-name-style platform-file-suffix
           binary="dist/frit-$PLATFORM$SUFFIX"
           # The frontends import native extensions lazily, so the check script imports each of them to catch extensions

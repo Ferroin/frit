@@ -10,7 +10,7 @@ description: >-
 
 # Test suite stress test
 
-This skill runs the test suite repeatedly under conditions that the normal required `uv run --locked pytest` check
+This skill runs the test suite repeatedly under conditions that the normal required `uv run --no-group pex-bootstrap --locked pytest` check
 never exercises, and reports every test whose result depends on something other than the code under test. It finds
 problems; it does not fix them.
 
@@ -63,7 +63,7 @@ hours. The expected duration SHOULD be stated to the user before starting a `dee
 
 1. Follow the worktree and branch rules that apply to the agent, then read the `AGENTS.md` files listed above if they
    are not already loaded.
-2. From the repository root, run `uv sync --all-extras` and confirm with `.venv/bin/python -VV` that the interpreter is
+2. From the repository root, run `uv sync --no-group pex-bootstrap --all-extras` and confirm with `.venv/bin/python -VV` that the interpreter is
    the one required for the primary development environment.
 3. Save `git status --porcelain=v1 --ignored` to `$RESULTS/git-status-before.txt`.
 4. Read the `timeout` value from `[tool.pytest.ini_options]` in `pyproject.toml`; it is called `$TIMEOUT` below.
@@ -167,7 +167,7 @@ label MUST name exactly one configuration.
 
 ## Analysis
 
-1. Run `uv run --locked python $ANALYZE --timeout $TIMEOUT $RESULTS/runs/*/record.jsonl`, and save its output to
+1. Run `uv run --no-group pex-bootstrap --locked python $ANALYZE --timeout $TIMEOUT $RESULTS/runs/*/record.jsonl`, and save its output to
    `$RESULTS/analysis.md`. It lists consistent failures, tests that are flaky within one configuration, tests that
    depend on the configuration, and tests whose slowest run took at least half of the timeout.
 2. Collect every `leaks.txt` file. Each one lists files that tests left in the temporary or XDG base directories

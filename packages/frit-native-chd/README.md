@@ -19,7 +19,7 @@ Run these commands from the repository root.
 
 ```sh
 uv build --package frit-native-chd
-uv run --locked pytest tests/native/chd
+uv run --no-group pex-bootstrap --locked pytest tests/native/chd
 ```
 
 For platform wheel builds and isolated wheel tests, run `cibuildwheel packages/frit-native-chd`.

@@ -4,7 +4,8 @@
 '''Generate the NeoSD chip catalog from MAME hash/neogeo.xml on stdout.
 
    From the repository root, regenerate the bundled catalog with:
-   uv run tools/neogeo-catalog.py /path/to/mame/hash/neogeo.xml > packages/frit-core/frit/core/formats/snk/neogeo-layouts.txt
+   uv run --no-group pex-bootstrap tools/neogeo-catalog.py /path/to/mame/hash/neogeo.xml \
+       > packages/frit-core/frit/core/formats/snk/neogeo-layouts.txt
    Record the upstream revision in REUSE.toml.
    Only ordinary boards with fully populated regions and supported wiring qualify.
 '''
