@@ -38,6 +38,10 @@ PEX writes the executable under `dist/`, for example `dist/frit-linux-x86_64`,
 `dist/frit-windows-x86_64.exe`, or `dist/frit-macos-aarch64`. Run it with `--help` to verify the CLI and with
 `mcp --help` to verify the bundled MCP frontend.
 
+Windows executables built with scie-jump 1.13.0, the version PEX currently uses, fail on their first launch because
+scie-jump cannot decode the Windows paths it stores in its JSON env files, so CI does not build them until this is
+fixed upstream.
+
 ## Publishing a release
 
 The reusable **Build** workflow (`artifacts.yml`) builds every workspace distribution on every platform listed in

@@ -48,7 +48,8 @@ platforms:
     runner: windows-2025
     arch: AMD64
     pytest: ['3.15']
-    standalone: true
+    # No standalone executable until scie-jump fixes decoding of escaped strings in its JSON env files, which breaks
+    # the first launch of every Windows scie built with scie-jump 1.13.0.
   - id: windows-aarch64
     runner: windows-11-arm
     arch: ARM64
