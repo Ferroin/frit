@@ -26,3 +26,11 @@ set_target_properties(
     PROPERTIES POSITION_INDEPENDENT_CODE ON C_STANDARD 99 C_STANDARD_REQUIRED ON
 )
 target_include_directories(frit_zlib_1_1_3_deflate SYSTEM INTERFACE "${ZLIB_1_1_3_SOURCE_DIR}")
+
+# The zconf.h of this release omits the Byte type on Apple platforms, so a header that supplies it is included ahead of
+# every source of the library and of every target that links it, which may include zlib.h.
+set(byte_header "${CMAKE_CURRENT_SOURCE_DIR}/frit_native_zlib_byte.h")
+target_compile_options(
+    frit_zlib_1_1_3_deflate
+    PUBLIC "$<$<C_COMPILER_ID:MSVC>:/FI${byte_header}>" "$<$<NOT:$<C_COMPILER_ID:MSVC>>:SHELL:-include ${byte_header}>"
+)
