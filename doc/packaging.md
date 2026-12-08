@@ -24,7 +24,7 @@ bundle a free-threaded interpreter for them, so `build-pex.py` retags copies of 
 Then assemble the executable:
 
 ```sh
-uv run build-pex.py --complete-platform dist/platform.json --scie-name-style platform-file-suffix
+uv run --no-group pex-bootstrap build-pex.py --complete-platform dist/platform.json --scie-name-style platform-file-suffix
 ```
 
 When the target Python is a macOS `universal2` build, also pass `--scie-platform` with the target architecture, such as

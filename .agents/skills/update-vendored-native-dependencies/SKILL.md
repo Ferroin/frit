@@ -30,6 +30,6 @@ Git submodule commits to identify the requested libraries and their current pins
    build output for LTO in the affected extensions and linked vendored code. If the toolchain lacks LTO support, report
    the failed capability check. An upstream build overriding IPO on a capable toolchain MUST be corrected.
 3. Install the rebuilt wheels in the repository's primary development environment and verify that the tests load the
-   rebuilt extensions. After the final changes, run the full suite from the repository root with `uv run --locked pytest`.
+   rebuilt extensions. After the final changes, run the full suite from the repository root with `uv run --no-group pex-bootstrap --locked pytest`.
    The full suite MUST pass before the update is considered verified. Focused native tests and wheel tests cannot
    substitute for this run. Report the full suite result, the affected builds, and the LTO verification.

@@ -73,15 +73,15 @@ Durable AI-facing artifacts (instruction files, specs, skills) SHOULD state enfo
 ## Development Environment
 
 - The primary development environment is the uv-managed `.venv` at the repository root. It MUST be created with
-  `uv sync --all-extras --python X.Y`, where `X.Y` is the newest Python release on the system PATH that fits the
+  `uv sync --no-group pex-bootstrap --all-extras --python X.Y`, where `X.Y` is the newest Python release on the system PATH that fits the
   supported version constraints, and MUST be recreated the same way if it uses a different version. Development work
   MUST use that Python version.
-- An existing uv virtualenv SHOULD be made consistent with `uv.lock` by running `uv sync --all-extras` before any work
+- An existing uv virtualenv SHOULD be made consistent with `uv.lock` by running `uv sync --no-group pex-bootstrap --all-extras` before any work
   is done in it.
 - `uv.lock` MUST be kept consistent with `pyproject.toml`, which the required `uv lock --check` check verifies.
 - Each Python major/minor version under test MUST use its own uv-managed virtualenv. Compatibility tests MAY use older
   supported interpreters without changing the primary interpreter, and tests with any interpreter other than the primary
-  one MUST be run with `uv run --isolated --python X.Y --all-extras`, which leaves `.venv` unchanged. Use `X.Yt`
+  one MUST be run with `uv run --no-group pex-bootstrap --isolated --python X.Y --all-extras`, which leaves `.venv` unchanged. Use `X.Yt`
   to select a free-threaded build.
 - Tests MUST run with the target environment's interpreter and dependencies, through `uv run` or its interpreter
   directly (for example `.venv/bin/python -m pytest`). The interpreter version MUST be verified before testing. Another
@@ -261,7 +261,7 @@ package.
   expression. Files that cannot (binary, JSON, Markdown, and generated files such as `uv.lock`) MUST instead be covered
   by an annotation in the root `REUSE.toml`; annotations sharing copyright holder, years, and license SHOULD be grouped.
 - Every license in use MUST have its text at `LICENSES/<SPDX identifier>.txt`, and unused license texts MUST be removed.
-  SPDX-listed license texts SHOULD be added with `uv run reuse download --all` and MUST NOT be modified.
+  SPDX-listed license texts SHOULD be added with `uv run --no-group pex-bootstrap reuse download --all` and MUST NOT be modified.
 - New files authored for this project MUST use the following licenses unless the user explicitly specifies otherwise:
   - `GPL-3.0-or-later` for code, including the code of the test suite.
   - `CC-BY-SA-4.0` for documentation, including this file.
@@ -295,7 +295,7 @@ package.
 
 - All Python code MUST utilize a PEP 8 compliant coding style except where otherwise specified in this document.
 - Imports MUST be sorted consistently with the ruff isort configuration in `pyproject.toml`;
-  `uv run ruff check --select I --fix .` from the repository root does this.
+  `uv run --no-group pex-bootstrap ruff check --select I --fix .` from the repository root does this.
 - Strings MUST use single quotes unless double quotes avoid the need to escape characters. Double-quoted literals MAY be
   used inside f-string expressions when required by the configured quote linter’s delimiter or escape-avoidance rules.
 - String formatting SHOULD use f-strings rather than `%`-formatting or `str.format()`, except where deferred formatting
@@ -431,7 +431,7 @@ package.
 - The `typos` configuration MUST exclude every Git submodule and all other vendored code. Update its exclusions when
   adding or moving third-party sources.
 - Every required check except pytest MUST be configured as a pre-commit hook through Prek.
-- Install the pre-commit and commit-msg hooks with `uv run prek install` after syncing the development environment.
+- Install the pre-commit and commit-msg hooks with `uv run --no-group pex-bootstrap prek install` after syncing the development environment.
 - From the repository root in a configured development environment, every required check whose condition is met MUST
   pass before each commit and before any work, committed or not, is handed back. Conditions are evaluated against the
   changes being committed or, for work handed back uncommitted, against all uncommitted changes relative to `HEAD`. A
@@ -443,42 +443,42 @@ package.
   includes its configuration file, its section of a `pyproject.toml` file, its hook in `.pre-commit-config.yaml`, and its
   version in `uv.lock` or `.pre-commit-config.yaml`.
 - The required checks and their conditions are:
-  - `uv run --locked pytest` (skipped tests MUST NOT be treated as failures) if any file has changed other than:
+  - `uv run --no-group pex-bootstrap --locked pytest` (skipped tests MUST NOT be treated as failures) if any file has changed other than:
     - Markdown files outside of `tests/`;
     - `REUSE.toml` and files under `LICENSES/`;
     - files under `.github/` other than those under `.github/scripts/`;
     - configuration files used only by other checks: `.bandit`, `.gersemirc`, `.pre-commit-config.yaml`, `.rumdl.toml`,
       `.yamllint.yml`, and `_typos.toml`.
-  - `uv run --locked bandit -c pyproject.toml -r .` if any Python code has changed
-  - `uv run --locked ruff check` if any Python code or `pyproject.toml` file has changed
-  - `uv run --locked mypy` if any Python or Cython code has changed
-  - `uv run --locked prek run detect-secrets --all-files` for all changes
-  - `uv run --locked yamllint .` if YAML files have changed
-  - `uv run --locked prek run actionlint --all-files` if any file under `.github/workflows/` has changed
-  - `uv run --locked rumdl check .` if Markdown files have changed
-  - `uv run --locked typos .` for all changes
-  - `uv run --locked .github/scripts/check-labels.py` if `.github/labels.yml`, `.github/labeler.yml`,
+  - `uv run --no-group pex-bootstrap --locked bandit -c pyproject.toml -r .` if any Python code has changed
+  - `uv run --no-group pex-bootstrap --locked ruff check` if any Python code or `pyproject.toml` file has changed
+  - `uv run --no-group pex-bootstrap --locked mypy` if any Python or Cython code has changed
+  - `uv run --no-group pex-bootstrap --locked prek run detect-secrets --all-files` for all changes
+  - `uv run --no-group pex-bootstrap --locked yamllint .` if YAML files have changed
+  - `uv run --no-group pex-bootstrap --locked prek run actionlint --all-files` if any file under `.github/workflows/` has changed
+  - `uv run --no-group pex-bootstrap --locked rumdl check .` if Markdown files have changed
+  - `uv run --no-group pex-bootstrap --locked typos .` for all changes
+  - `uv run --no-group pex-bootstrap --locked .github/scripts/check-labels.py` if `.github/labels.yml`, `.github/labeler.yml`,
     `.github/dependabot.yml`, or the script itself has changed, or if any file has been removed or renamed
-  - `uv run --locked .github/scripts/ci-config.py check` if `.github/ci.yml`, the script itself, or the `Cargo.toml` or
+  - `uv run --no-group pex-bootstrap --locked .github/scripts/ci-config.py check` if `.github/ci.yml`, the script itself, or the `Cargo.toml` or
     `pyproject.toml` file of a `frit.native` distribution has changed
   - `uv lock --check` if any `pyproject.toml` file or `uv.lock` has changed
-  - `uv run --locked reuse lint` for all changes
-- `uv run --locked pytest`, including the runs with other Python versions and free-threaded builds required below,
+  - `uv run --no-group pex-bootstrap --locked reuse lint` for all changes
+- `uv run --no-group pex-bootstrap --locked pytest`, including the runs with other Python versions and free-threaded builds required below,
   MAY be skipped when the only changes to code files are to docstrings or comments.
 - The pre-commit hooks and the CI workflows MUST run the required checks with the commands listed here. CI MAY instead
-  run them with `uv run --no-sync` after a `uv sync --locked`, Prek MAY add options that only change output, and
+  run them with `uv run --no-sync` after a `uv sync --no-group pex-bootstrap --locked`, Prek MAY add options that only change output, and
   `pytest` MAY be given additional coverage reporting options.
 - Every bandit run MUST use `[tool.bandit]` in the root `pyproject.toml` through `-c pyproject.toml`. Bandit also reads
   `.bandit` from the directory it scans, including runs that specify a configuration, so `.bandit` MUST be kept
   consistent with `[tool.bandit]`.
 - Other `AGENTS.md` files MAY add required checks, and the rules in this section apply to those checks as well.
 - Checks run through Prek MUST be run with `--all-files`, so that changes that are not staged are also checked.
-- `uv run --locked reuse lint` MUST be run only after every other required check, including those added by other
+- `uv run --no-group pex-bootstrap --locked reuse lint` MUST be run only after every other required check, including those added by other
   `AGENTS.md` files, has finished. Temporary files that other checks leave in the repository MUST be removed or ignored
   by Git before it runs, so that it does not flag them.
 - All required checks MUST be run in the primary development environment. If more than one Python minor version is
-  supported, `uv run --locked pytest` MUST also pass with every other supported minor version whenever Python or Cython
+  supported, `uv run --no-group pex-bootstrap --locked pytest` MUST also pass with every other supported minor version whenever Python or Cython
   code has changed, run as described in [Development Environment](#development-environment).
 - Whenever Python or Cython code has changed, the test suite MUST also pass on a supported free-threaded CPython
-  build. Run `uv run --locked --isolated --python X.Yt --all-extras pytest` with the newest supported free-threaded
+  build. Run `uv run --no-group pex-bootstrap --locked --isolated --python X.Yt --all-extras pytest` with the newest supported free-threaded
   build and verify that its GIL is disabled at startup.

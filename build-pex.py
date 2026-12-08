@@ -91,7 +91,7 @@ def main() -> None:
             '--scie', 'eager',
             '--scie-python-version', '3.15',
             '--scie-name-style', 'platform-parent-dir',
-            '--pip-version', 'latest-compatible',
+            '--pip-version', '26.3',  # Keep in step with the `pex-bootstrap` group in `pyproject.toml`.
             '--console-script', 'frit',
             '-o', str(root / 'dist' / 'frit'),
             *sys.argv[1:],

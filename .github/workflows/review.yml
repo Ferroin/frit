@@ -53,7 +53,7 @@ jobs:
           enable-cache: true
           prune-cache: true
       - name: Install dependencies
-        run: uv sync --locked --all-extras --no-install-local
+        run: uv sync --no-group pex-bootstrap --locked --all-extras --no-install-local
 
   # Selects the checks to run, and reads the tool versions and job matrices from .github/ci.yml. The hooks in
   # .pre-commit-config.yaml define the files each check is needed for, so a pull request runs the checks whose hooks
@@ -99,7 +99,7 @@ jobs:
           enable-cache: true
           prune-cache: true
       - name: Install dependencies
-        run: uv sync --locked --only-dev
+        run: uv sync --no-group pex-bootstrap --locked --only-dev
       - name: Select hooks
         id: hooks
         env:
@@ -181,7 +181,7 @@ jobs:
           enable-cache: true
           prune-cache: true
       - name: Install dependencies
-        run: uv sync --locked --only-dev
+        run: uv sync --no-group pex-bootstrap --locked --only-dev
       - name: Install clang-format and clang-tidy
         if: startsWith(matrix.hook, 'native-c')
         env:
@@ -195,7 +195,7 @@ jobs:
         env:
           HOOK: ${{ matrix.hook }}
           UV_NO_SYNC: 'true'
-        run: uv run prek run "$HOOK" --all-files
+        run: uv run --no-group pex-bootstrap prek run "$HOOK" --all-files
 
   # Equivalent to the commit-msg hook, for every commit of a pull request.
   commit-messages:
@@ -220,7 +220,7 @@ jobs:
           enable-cache: true
           prune-cache: true
       - name: Install dependencies
-        run: uv sync --locked --only-dev
+        run: uv sync --no-group pex-bootstrap --locked --only-dev
       - name: Check commit messages
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
@@ -230,7 +230,7 @@ jobs:
           status=0
           for commit in $(git rev-list --no-merges "$BASE..$HEAD"); do
             git log -1 --format=%B "$commit" > "$RUNNER_TEMP/message"
-            if ! uv run prek run --stage commit-msg --commit-msg-filename "$RUNNER_TEMP/message"; then
+            if ! uv run --no-group pex-bootstrap prek run --stage commit-msg --commit-msg-filename "$RUNNER_TEMP/message"; then
               echo "::error::The message of commit $commit does not follow Conventional Commits."
               status=1
             fi
@@ -274,7 +274,7 @@ jobs:
           enable-cache: true
           prune-cache: true
       - name: Install dependencies
-        run: uv sync --locked --only-dev
+        run: uv sync --no-group pex-bootstrap --locked --only-dev
       - name: Run rumdl
         run: uv run --no-sync rumdl check --output-format github .
 
@@ -298,7 +298,7 @@ jobs:
           enable-cache: true
           prune-cache: true
       - name: Install dependencies
-        run: uv sync --locked --only-dev
+        run: uv sync --no-group pex-bootstrap --locked --only-dev
       - name: Run typos
         run: uv run --no-sync typos .
 
@@ -322,11 +322,11 @@ jobs:
           enable-cache: true
           prune-cache: true
       - name: Install dependencies
-        run: uv sync --locked --only-dev
+        run: uv sync --no-group pex-bootstrap --locked --only-dev
       - name: Run detect-secrets
         env:
           UV_NO_SYNC: 'true'
-        run: uv run prek run detect-secrets --all-files
+        run: uv run --no-group pex-bootstrap prek run detect-secrets --all-files
 
   check-labels:
     needs: changes
@@ -348,7 +348,7 @@ jobs:
           enable-cache: true
           prune-cache: true
       - name: Install dependencies
-        run: uv sync --locked --only-dev
+        run: uv sync --no-group pex-bootstrap --locked --only-dev
       - name: Run scripts/check-labels.py
         run: uv run --no-sync .github/scripts/check-labels.py
 
@@ -372,7 +372,7 @@ jobs:
           enable-cache: true
           prune-cache: true
       - name: Install dependencies
-        run: uv sync --locked --only-dev
+        run: uv sync --no-group pex-bootstrap --locked --only-dev
       - name: Run yamllint
         run: uv run --no-sync yamllint .
 
@@ -396,7 +396,7 @@ jobs:
           enable-cache: true
           prune-cache: true
       - name: Install python dependencies
-        run: uv sync --locked --only-dev
+        run: uv sync --no-group pex-bootstrap --locked --only-dev
       - name: Run ruff
         run: uv run --no-sync ruff check
 
@@ -426,7 +426,7 @@ jobs:
           enable-cache: true
           prune-cache: true
       - name: Install python dependencies
-        run: uv sync --locked --all-extras --no-install-workspace
+        run: uv sync --no-group pex-bootstrap --locked --all-extras --no-install-workspace
       - name: Run mypy
         run: uv run --no-sync mypy
 
@@ -473,7 +473,7 @@ jobs:
           for package in packages/frit-native-*; do
             native+=(--no-install-package "${package##*/}")
           done
-          uv sync --locked --all-extras "${native[@]}"
+          uv sync --no-group pex-bootstrap --locked --all-extras "${native[@]}"
           uv pip install --no-deps native-wheels/*.whl
       - name: Run pytest
         run: uv run --no-sync pytest --cov --cov-report=term-missing
@@ -501,7 +501,7 @@ jobs:
           enable-cache: true
           prune-cache: true
       - name: Install python dependencies
-        run: uv sync --locked --only-dev
+        run: uv sync --no-group pex-bootstrap --locked --only-dev
       - name: Run bandit
         run: uv run --no-sync bandit -c pyproject.toml -r .
 
@@ -525,7 +525,7 @@ jobs:
           enable-cache: true
           prune-cache: true
       - name: Install python dependencies
-        run: uv sync --locked --only-dev
+        run: uv sync --no-group pex-bootstrap --locked --only-dev
       - name: Run reuse lint
         run: uv run --no-sync reuse lint
 
@@ -549,7 +549,7 @@ jobs:
           enable-cache: true
           prune-cache: true
       - name: Install python dependencies
-        run: uv sync --locked --only-dev
+        run: uv sync --no-group pex-bootstrap --locked --only-dev
       - name: Run cython-lint
         run: uv run --no-sync cython-lint packages
 
@@ -573,7 +573,7 @@ jobs:
           enable-cache: true
           prune-cache: true
       - name: Install python dependencies
-        run: uv sync --locked --only-dev
+        run: uv sync --no-group pex-bootstrap --locked --only-dev
       - name: Run gersemi
         run: git ls-files -z '*CMakeLists.txt' '*.cmake' | xargs -0 uv run --no-sync gersemi --check
 
