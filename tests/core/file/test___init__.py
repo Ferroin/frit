@@ -23,6 +23,7 @@ lazy from frit.core.file import FileObjectInfo, FileSource, SharedFileView, Sour
 lazy from frit.core.file.patch import load_patch
 lazy from frit.core.types.exceptions import SoftPatchFailed
 lazy from frit.core.types.format import FormatMatch
+lazy from frit.core.util import replace_file
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -269,7 +270,7 @@ def test_changed_file_reopened(data_file: Path) -> None:
     state = cached_state(data_file)
     replacement = data_file.with_name('replacement.bin')
     replacement.write_bytes(b'new data')
-    os.replace(replacement, data_file)
+    replace_file(replacement, data_file)
 
     with open_file(data_file) as info:
         assert info.file.read() == b'new data'
@@ -300,7 +301,7 @@ def test_change_check_interval(data_file: Path, monkeypatch: pytest.MonkeyPatch)
     state = cached_state(data_file)
     replacement = data_file.with_name('replacement.bin')
     replacement.write_bytes(b'new data')
-    os.replace(replacement, data_file)
+    replace_file(replacement, data_file)
     now += 9_999_999
 
     with open_file(data_file) as info:
@@ -848,7 +849,7 @@ def test_hold_open_files_changed_file(data_file: Path, tmp_path: Path) -> None:
 
         replacement = data_file.with_name('replacement.bin')
         replacement.write_bytes(b'new data')
-        os.replace(replacement, data_file)
+        replace_file(replacement, data_file)
 
         with open_file(data_file) as info:
             assert info.file.read() == b'new data'

@@ -21,6 +21,7 @@ lazy from frit.core.dat.diskcache import DIR_LOCK_SUFFIX, INDEX_FILE, CacheStats
 lazy from frit.core.dat.formats import bizhawk_gamedb
 lazy from frit.core.dat.formats.bizhawk_gamedb import BizHawkGameDB
 lazy from frit.core.dat.formats.frit_cache import HEADER, INDEX, DATCache
+lazy from frit.core.util import replace_file
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -1351,7 +1352,7 @@ def test_second_index_write_failure_logged(
 def _rewrite(path: Path, name: str, *entries: str) -> Path:
     '''Replace a test database with a new file, keeping its modification time, so that only its identity changes.'''
     st = path.stat()
-    _write(path.with_name(f'{path.name}.new'), name, *entries).replace(path)
+    replace_file(_write(path.with_name(f'{path.name}.new'), name, *entries), path)
     os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns))
     return path
 
