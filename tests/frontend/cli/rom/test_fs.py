@@ -400,12 +400,21 @@ def mounts(monkeypatch: pytest.MonkeyPatch) -> list[tuple[object, Path, Path, st
 def test_mount(rom: tuple[Path, dict[str, ROMFSImage]], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
                mounts: list[tuple[object, Path, Path, str]], options: tuple[str, ...], supported: bool, symlinks: str) -> None:
     '''Mount MUST mount the loaded ROM at the mount point, presenting symbolic links as selected.'''
-    monkeypatch.setattr(fs_module, '_symlinks_supported', lambda: supported)
+    monkeypatch.setattr(fs_module, '_mount_symlinks_supported', lambda: supported)
     result = CliRunner().invoke(fs_module.FS, ('mount', *options, str(rom[0]), str(tmp_path)))
     assert result.exit_code == 0, result.output
     [(loaded, romfile, mountpoint, mode)] = mounts
     assert (romfile, mountpoint, mode) == (rom[0], tmp_path, symlinks)
     assert isinstance(loaded, dict) and loaded['fs0'] is rom[1]['fs0']
+
+
+@pytest.mark.parametrize(('windows', 'creatable', 'expected'), ((False, True, True), (False, False, False), (True, True, False)))
+def test_mount_symlinks_supported(monkeypatch: pytest.MonkeyPatch, windows: bool, creatable: bool, expected: bool) -> None:
+    '''Mounts MUST present symbolic links only where they can be created and the mount backend supports them, which
+       the Dokany backend on Windows does not.'''
+    monkeypatch.setattr(fs_module, '_windows', lambda: windows)
+    monkeypatch.setattr(fs_module, '_symlinks_supported', lambda: creatable)
+    assert fs_module._mount_symlinks_supported() is expected
 
 
 def test_mount_options(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mounts: list[tuple[object, Path, Path, str]]) -> None:
@@ -432,7 +441,7 @@ def test_mount_options(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mounts: 
 def test_mount_links_unsupported(rom: tuple[Path, dict[str, ROMFSImage]], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
                                  mounts: list[tuple[object, Path, Path, str]]) -> None:
     '''Presenting symbolic links MUST be an error where they are not supported.'''
-    monkeypatch.setattr(fs_module, '_symlinks_supported', lambda: False)
+    monkeypatch.setattr(fs_module, '_mount_symlinks_supported', lambda: False)
     result = CliRunner().invoke(fs_module.FS, ('mount', '--symlinks', 'link', str(rom[0]), str(tmp_path)))
     assert result.exit_code != 0
     assert 'Symbolic links cannot be presented on this platform' in result.output

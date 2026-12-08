@@ -59,6 +59,11 @@ def _symlinks_supported() -> bool:
     return hasattr(os, 'symlink') and (not _windows() or _windows_symlinks())
 
 
+def _mount_symlinks_supported() -> bool:
+    '''Report whether mounts can present symbolic links. The Dokany backend used on Windows cannot.'''
+    return not _windows() and _symlinks_supported()
+
+
 def _link_to_directory(path: Stack) -> bool:
     '''Report whether the symbolic link at the end of `path` refers to a directory, which Windows links must record.'''
     try:
@@ -231,8 +236,8 @@ def _mount(
 ) -> None:
     '''Mount the virtual root of a ROM until it is unmounted.'''
     if symlinks == 'auto':
-        symlinks = 'link' if _symlinks_supported() else 'resolve'
-    elif symlinks == 'link' and not _symlinks_supported():
+        symlinks = 'link' if _mount_symlinks_supported() else 'resolve'
+    elif symlinks == 'link' and not _mount_symlinks_supported():
         raise click.ClickException('Symbolic links cannot be presented on this platform')
     if os.name != 'nt' and not mountpoint.is_dir():
         raise click.ClickException(f'Not a directory: {mountpoint}')
