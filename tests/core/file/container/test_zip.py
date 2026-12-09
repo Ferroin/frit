@@ -142,11 +142,10 @@ def test_create_cleanup_close_failure(tmp_path: Path, monkeypatch: pytest.Monkey
         failed = False
 
         def close(self: BrokenZipFile) -> None:
+            super().close()
             if not BrokenZipFile.failed:
                 BrokenZipFile.failed = True
                 raise OSError('simulated close failure')
-
-            super().close()
 
     def fail_member(archive: ZipFile, name: str, data: ROBinary) -> None:
         raise ValueError('simulated member failure')
@@ -158,6 +157,30 @@ def test_create_cleanup_close_failure(tmp_path: Path, monkeypatch: pytest.Monkey
         Zip.create(source, target)
 
     assert not target.exists()
+
+
+def test_create_cleanup_unlink_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+) -> None:
+    '''Errors while removing a failed archive MUST be logged and MUST NOT replace the original error.'''
+    source = tmp_path / 'source.bin'
+    source.write_bytes(b'source')
+    target = tmp_path / 'target.zip'
+
+    def fail_member(archive: ZipFile, name: str, data: ROBinary) -> None:
+        raise ValueError('simulated member failure')
+
+    def fail_unlink(path: Path, missing_ok: bool = False) -> None:
+        raise PermissionError('simulated unlink failure')
+
+    monkeypatch.setattr(Zip, '_new_archive', classmethod(lambda cls, path, flags: ZipFile(path, mode='x')))
+    monkeypatch.setattr(Zip, '_new_member', fail_member)
+    monkeypatch.setattr(type(target), 'unlink', fail_unlink)
+
+    with pytest.raises(ValueError, match='simulated member failure'):
+        Zip.create(source, target)
+
+    assert f'Could not remove failed archive {target}' in caplog.text
 
 
 @pytest.mark.parametrize('kind', ('missing', 'unsupported'))
