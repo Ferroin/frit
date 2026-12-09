@@ -17,7 +17,7 @@ import pytest
 lazy from frit.core.formats import FRIT_PLUGINS
 lazy from frit.core.plugin import PluginKind, PluginManager
 lazy from frit.core.registry import ROMAutodetectionRegistry
-lazy from frit.core.util import stream_lock
+lazy from frit.core.util import path_fingerprint, stream_lock
 
 if TYPE_CHECKING:
     from collections.abc import Buffer, Callable, Iterator, Mapping
@@ -26,6 +26,27 @@ if TYPE_CHECKING:
     from typing import Any, BinaryIO, Self
 
     from frit.core.dat.plugin import DatabasePlugin
+
+
+def wait_for_stable_fingerprint(path: Path, interval: float = 0.05, timeout: float = 5.0) -> None:
+    '''Wait until the fingerprint of `path` stays the same for `interval` seconds.
+
+       On Windows, a deleted file that another program still has open,
+       such as a virus scanner checking a newly written file, is only
+       removed once that program closes it, and its directory's
+       modification time can change then, after the deletion returned.'''
+    import time
+
+    deadline = time.monotonic() + timeout
+    previous = path_fingerprint(path)
+    while True:
+        time.sleep(interval)
+        current = path_fingerprint(path)
+        if current == previous:
+            return
+        if time.monotonic() > deadline:
+            raise TimeoutError(f'The fingerprint of {path} did not settle')
+        previous = current
 
 
 def wait_for_new_timestamp(path: Path, timeout: float = 5.0) -> None:

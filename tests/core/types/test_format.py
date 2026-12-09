@@ -32,6 +32,7 @@ lazy from frit.core.file import FileObjectInfo, open_file
 lazy from frit.core.plugin import PLUGIN_API_VERSION, PLUGIN_MANAGER, PluginKind, PluginState, format_plugin
 lazy from frit.core.registry import CONTAINER_REGISTRY, FORMAT_REGISTRY, PATCH_REGISTRY
 lazy from frit.core.types.exceptions import InvalidPath
+lazy from tests.helpers import wait_for_stable_fingerprint
 
 if TYPE_CHECKING:
     from collections.abc import Sequence, Set
@@ -793,6 +794,7 @@ def test_match_cache_other_file_changes(tmp_path: Path) -> None:
     os.utime(sibling, ns=(0, 0))
     assert check() == 1
     sibling.unlink()
+    wait_for_stable_fingerprint(sibling)
     assert check() == 1
     assert check() == 0
     assert results == [
