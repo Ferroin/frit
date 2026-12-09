@@ -4,8 +4,8 @@
 ---
 # Builds and tests every distribution on every supported platform, and uploads them as artifacts: the source
 # distributions and pure Python wheels, the wheels of the native packages, which cibuildwheel tests on the platform they
-# are built for, and the standalone executables, which are smoke-tested. The Review workflow can request only native
-# wheels for pytest. The Build and publish workflow builds all artifacts before publishing.
+# are built for, and the standalone executables, which are smoke-tested. The Review workflow runs it for pull requests,
+# and the Build and publish workflow runs it before publishing.
 name: Build
 
 on:
@@ -23,10 +23,6 @@ on:
         default: false
   workflow_call:
     inputs:
-      build-packages:
-        description: Build source distributions, pure Python wheels, and standalone executables alongside native wheels.
-        type: boolean
-        default: true
       werror:
         description: Treat Cython and C compiler warnings in the native extensions as errors.
         type: boolean
@@ -113,7 +109,6 @@ jobs:
 
   distributions:
     name: Source distributions and pure Python wheels
-    if: github.event_name == 'workflow_dispatch' || inputs.build-packages
     needs: config
     runs-on: ubuntu-24.04
     outputs:
