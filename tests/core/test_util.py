@@ -1036,3 +1036,74 @@ def test_windows_rename_helpers(monkeypatch: pytest.MonkeyPatch, renamed: bool, 
     monkeypatch.setattr(export_module, '_posix_rename', posix_rename)
     getattr(export_module, name)('source', 'target')
     assert calls == [('posix', 'source', 'target', replace)] + ([] if renamed else [(function, 'source', 'target')])
+
+
+def test_path_fingerprint_directory_contents(tmp_path: Path) -> None:
+    '''The fingerprint of a directory MUST change when files are added to or removed from it.'''
+    directory = tmp_path / 'directory'
+    directory.mkdir()
+    first = export_module.path_fingerprint(directory)
+    (directory / 'file').touch()
+    second = export_module.path_fingerprint(directory)
+    (directory / 'file').unlink()
+    assert len({first, second, export_module.path_fingerprint(directory)}) == 3
+
+
+class _FakeHandles:
+    '''Stand-ins for the parts of _winapi and msvcrt used to read the status of a directory from a handle.'''
+    def __init__(self: Self, path: Path, error: OSError | None = None, wrap_error: OSError | None = None) -> None:
+        self.path, self.error, self.wrap_error = path, error, wrap_error
+        self.opened: list[tuple[object, ...]] = []
+        self.closed: list[int] = []
+        self.fds: list[int] = []
+
+    def CreateFile(self: Self, *args: object) -> int:  # noqa: N802
+        if self.error is not None:
+            raise self.error
+        self.opened.append(args)
+        return 7
+
+    def CloseHandle(self: Self, handle: int) -> None:  # noqa: N802
+        self.closed.append(handle)
+
+    def open_osfhandle(self: Self, handle: int, flags: int) -> int:
+        assert (handle, flags) == (7, os.O_RDONLY)
+        if self.wrap_error is not None:
+            raise self.wrap_error
+        self.fds.append(os.open(self.path, os.O_RDONLY))
+        return self.fds[-1]
+
+
+@pytest.mark.parametrize(('error', 'wrap_error'), ((None, None), (PermissionError('denied'), None), (None, OSError('bad'))))
+def test_path_fingerprint_windows_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: OSError | None, wrap_error: OSError | None,
+) -> None:
+    '''On Windows, the fingerprint of a directory MUST come from a handle to it, falling back to its listed status if it
+       cannot be opened, and the handle MUST be closed.'''
+    fake = _FakeHandles(tmp_path, error, wrap_error)
+    original = export_module.import_module
+    monkeypatch.setattr(export_module, 'import_module', lambda name: fake if name in ('_winapi', 'msvcrt') else original(name))
+    monkeypatch.setattr(export_module, '_windows_directory', lambda st: True)
+    st = os.stat(tmp_path)
+    assert export_module.path_fingerprint(tmp_path) == (tmp_path, st.st_dev, st.st_ino, st.st_mode, st.st_size, st.st_mtime_ns)
+
+    if error is None:
+        assert fake.opened == [(str(tmp_path), 0x80, 0x7, 0, 3, 0x02000000, 0)]
+    assert fake.closed == ([7] if wrap_error is not None else [])
+    for fd in fake.fds:
+        with pytest.raises(OSError):
+            os.fstat(fd)
+
+
+@pytest.mark.parametrize(('name', 'directory', 'expected'), (('nt', True, True), ('nt', False, False), ('posix', True, False)))
+def test_windows_directory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str, directory: bool, expected: bool) -> None:
+    '''Directories MUST only be stated through a handle on Windows.'''
+    path = tmp_path / 'entry'
+    path.mkdir() if directory else path.touch()
+    st = os.stat(path)
+    monkeypatch.setattr(export_module.os, 'name', name)
+    try:
+        result = export_module._windows_directory(st)
+    finally:
+        monkeypatch.undo()
+    assert result is expected
