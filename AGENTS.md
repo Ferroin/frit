@@ -414,9 +414,13 @@ package.
     such files. Libraries that open files by path themselves MAY be used where they cannot be given an open file.
   - Files and directories MUST be moved into place with `replace_file()` where an existing target is replaced, and
     renamed with `rename_path()` where it is not, which on Windows rename with POSIX semantics
-    (`FILE_RENAME_FLAG_POSIX_SEMANTICS`), so that the rename succeeds while the target or the files in a renamed
-    directory are open with shared delete access. `os.replace()`, `os.rename()`, `Path.replace()`, and `Path.rename()`
-    MUST NOT be used for this.
+    (`FILE_RENAME_FLAG_POSIX_SEMANTICS`), so that the rename succeeds while the renamed file or the target is open with
+    shared delete access. `os.replace()`, `os.rename()`, `Path.replace()`, and `Path.rename()` MUST NOT be used for
+    this.
+  - Windows does not allow a directory to be renamed while any file in it is open, however it was opened. Directories
+    that readers or other code may hold files open in MUST NOT be renamed or swapped to publish or replace them.
+    Changes to such sets of files MUST instead be published by atomically replacing a file that names the directory
+    holding the current set, as is done for the parsed and fetched files of databases.
   - Files opened for writing MUST be closed before they are renamed, replaced, or deleted.
   - Tests SHOULD use the same helpers where they rename, replace, or delete files that frit may hold open, as another
     program written to these rules would.
