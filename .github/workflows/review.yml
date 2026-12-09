@@ -67,6 +67,7 @@ jobs:
     needs: uv-cache
     outputs:
       run-pytest: ${{ steps.tests.outputs.pytest }}
+      artifacts-changed: ${{ steps.tests.outputs.artifacts-changed }}
       hooks: ${{ steps.hooks.outputs.hooks }}
       prek-hooks: ${{ steps.hooks.outputs.prek-hooks }}
       python: ${{ steps.config.outputs.python }}
@@ -143,20 +144,31 @@ jobs:
         env:
           HOOKS: ${{ steps.hooks.outputs.hooks }}
         run: uv run --no-sync .github/scripts/ci-config.py outputs --hooks "$HOOKS" --changed "$RUNNER_TEMP/changed"
-      - name: Select pytest
+      - name: Select pytest and detect artifact workflow changes
         id: tests
-        # Pytest follows the changed-file rules in AGENTS.md.
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        # Pytest follows AGENTS.md. The artifact build uses the actual PR diff even when every check is selected.
         run: |
           pytest=false
           while IFS= read -r -d '' file; do
             case "$file" in
-              tests/* | .github/scripts/* | .github/ci.yml | .github/workflows/artifacts.yml) pytest=true ;;
+              tests/* | .github/scripts/* | .github/ci.yml) pytest=true ;;
               *.md | REUSE.toml | LICENSES/* | .github/*) ;;
               .bandit | .gersemirc | .pre-commit-config.yaml | .rumdl.toml | .yamllint.yml | _typos.toml) ;;
               *) pytest=true ;;
             esac
           done < "$RUNNER_TEMP/build-paths"
           echo "pytest=$pytest" >> "$GITHUB_OUTPUT"
+          artifacts_changed=false
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            artifact_paths="$(git diff --name-only --no-renames "$BASE...$HEAD" -- .github/workflows/artifacts.yml)"
+            if [ -n "$artifact_paths" ]; then
+              artifacts_changed=true
+            fi
+          fi
+          echo "artifacts-changed=$artifacts_changed" >> "$GITHUB_OUTPUT"
 
   # Runs each selected hook that has no job of its own, as a job of its own.
   prek:
@@ -743,7 +755,9 @@ jobs:
     needs: changes
     if: >-
       github.event_name == 'pull_request' &&
-      (contains(github.event.pull_request.labels.*.name, 'ci/full') || contains(github.event.pull_request.labels.*.name, 'ci/artifacts'))
+      (needs.changes.outputs.artifacts-changed == 'true' ||
+      contains(github.event.pull_request.labels.*.name, 'ci/full') ||
+      contains(github.event.pull_request.labels.*.name, 'ci/artifacts'))
     name: build
     permissions:
       contents: read
