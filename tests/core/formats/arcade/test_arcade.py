@@ -159,6 +159,8 @@ def test_wrapped_set_changes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     assert ArcadeROM.file_match(tmp_path) == FormatMatch.NO_MATCH
     assert ArcadeROM.file_match(tmp_path) == FormatMatch.NO_MATCH
     assert len(calls) == 1
+    # The cached match is only checked again once the set's modification time changes.
+    wait_for_new_timestamp(root)
     (root / 'z.ic3').touch()
     assert ArcadeROM.file_match(tmp_path) == FormatMatch.HEURISTIC_MATCH
     assert len(calls) == 2
