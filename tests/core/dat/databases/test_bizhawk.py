@@ -18,6 +18,7 @@ import pytest
 from frit.core.dat.databases import FRIT_PLUGINS, _github as dbgithub
 from frit.core.dat.databases.bizhawk import DEFAULT_SOURCE_URL, DOWNLOAD_LABEL, BizHawkDatabasePlugin, bizhawk_gamedb_paths
 from frit.core.dat.plugin import DatabaseConfigError, DatabaseError, DatabasePluginConfig, FetchOptions, ProgressUnit
+lazy import frit.core.dat.plugin as plugin_module
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -271,9 +272,7 @@ def test_fetch_write_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     def fail(*args: object) -> None:
         raise OSError('disk full')
 
-    import os
-
-    monkeypatch.setattr(os, 'replace', fail)
+    monkeypatch.setattr(plugin_module, 'replace_file', fail)
     plugin = _plugin(tmp_path)
     with pytest.raises(OSError, match='disk full'):
         plugin.fetch()

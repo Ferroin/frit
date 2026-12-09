@@ -243,14 +243,14 @@ def test_save_document_locks(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     '''Saving MUST hold the lock on the lock file while the file is checked and replaced.'''
     path = tmp_path / 'config.yaml'
     held = []
-    replace = os.replace
+    replace = document.replace_file
 
     def check(source: str, destination: Path) -> None:
         other = FileLock(document.lock_path(path))
         held.append(not other.acquire(blocking=False))
         replace(source, destination)
 
-    monkeypatch.setattr(os, 'replace', check)
+    monkeypatch.setattr(document, 'replace_file', check)
     document.save_document(path, {'version': 1}, None)
     assert held == [True]
 
@@ -262,7 +262,7 @@ def test_save_document_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     def fail(source: str, destination: Path) -> None:
         raise OSError('failed')
 
-    monkeypatch.setattr(os, 'replace', fail)
+    monkeypatch.setattr(document, 'replace_file', fail)
     with pytest.raises(OSError, match='failed'):
         document.save_document(path, {'version': 1, 'dats': 'x'}, b'version: 1\n')
     assert path.read_bytes() == b'version: 1\n'

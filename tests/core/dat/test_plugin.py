@@ -892,7 +892,7 @@ def test_manifest_write_failure(plugin: _TestDatabase, monkeypatch: pytest.Monke
     def fail(src: object, dst: object) -> None:
         raise OSError('cannot replace')
 
-    monkeypatch.setattr(dbplugin.os, 'replace', fail)
+    monkeypatch.setattr(dbplugin, 'replace_file', fail)
     with pytest.raises(OSError, match='cannot replace'):
         plugin.populate()
 
