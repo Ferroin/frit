@@ -64,7 +64,8 @@ jobs:
     runs-on: ubuntu-slim
     needs: uv-cache
     outputs:
-      build: ${{ steps.build.outputs.build }}
+      run-pytest: ${{ steps.build.outputs.pytest }}
+      build-packages: ${{ steps.build.outputs.packages }}
       hooks: ${{ steps.hooks.outputs.hooks }}
       prek-hooks: ${{ steps.hooks.outputs.prek-hooks }}
       python: ${{ steps.config.outputs.python }}
@@ -117,10 +118,12 @@ jobs:
           then
             selection=(--from-ref "$BASE" --to-ref "$HEAD")
             git diff --name-only --no-renames "$BASE...$HEAD" > "$RUNNER_TEMP/changed"
+            git diff --name-only --no-renames -z "$BASE...$HEAD" > "$RUNNER_TEMP/build-paths"
             removed="$(git diff --name-only --diff-filter=DR "$BASE...$HEAD")"
           else
             selection=(--all-files)
             git ls-files > "$RUNNER_TEMP/changed"
+            git ls-files -z > "$RUNNER_TEMP/build-paths"
             removed=
           fi
           hooks="$(uv run --no-sync prek run --dry-run --verbose "${selection[@]}" | sed -n 's/^- hook id: //p')"
@@ -139,20 +142,28 @@ jobs:
         env:
           HOOKS: ${{ steps.hooks.outputs.hooks }}
         run: uv run --no-sync .github/scripts/ci-config.py outputs --hooks "$HOOKS" --changed "$RUNNER_TEMP/changed"
-      - name: Select the build
+      - name: Select tests and package builds
         id: build
-        # The build is needed for the same changes as pytest in AGENTS.md, and for changes to the workflow that runs it.
+        # Pytest follows AGENTS.md. It needs native wheels even when only tests changed.
         run: |
-          build=false
-          while IFS= read -r file; do
+          pytest=false
+          packages=false
+          while IFS= read -r -d '' file; do
             case "$file" in
-              tests/* | .github/scripts/* | .github/ci.yml | .github/workflows/artifacts.yml) build=true ;;
+              tests/* | .github/scripts/* | .github/ci.yml | .github/workflows/artifacts.yml) pytest=true ;;
               *.md | REUSE.toml | LICENSES/* | .github/*) ;;
               .bandit | .gersemirc | .pre-commit-config.yaml | .rumdl.toml | .yamllint.yml | _typos.toml) ;;
-              *) build=true ;;
+              *) pytest=true ;;
             esac
-          done < "$RUNNER_TEMP/changed"
-          echo "build=$build" >> "$GITHUB_OUTPUT"
+            case "$file" in
+              packages/*/README.md | packages/*/LICENSE.md | LICENSE.md | LICENSES/*) packages=true ;;
+              *.md) ;;
+              packages/* | native/* | .gitmodules | .gitattributes | pyproject.toml | uv.lock | build-pex.py | \
+                .github/scripts/check-standalone.py | .github/ci.yml | .github/workflows/artifacts.yml) packages=true ;;
+            esac
+          done < "$RUNNER_TEMP/build-paths"
+          echo "pytest=$pytest" >> "$GITHUB_OUTPUT"
+          echo "packages=$packages" >> "$GITHUB_OUTPUT"
 
   # Runs each selected hook that has no job of its own, as a job of its own.
   prek:
@@ -437,7 +448,7 @@ jobs:
   pytest:
     needs: changes
     if: >-
-      github.event_name == 'pull_request' && needs.changes.outputs.build == 'true' && needs.changes.outputs.pytest != '[]'
+      github.event_name == 'pull_request' && needs.changes.outputs.run-pytest == 'true' && needs.changes.outputs.pytest != '[]'
     name: pytest (${{ matrix.platform }}, ${{ matrix.python }})
     runs-on: ${{ matrix.runner }}
     defaults:
@@ -738,11 +749,14 @@ jobs:
   # treated as errors, by the same build that is published.
   build:
     needs: changes
-    if: github.event_name == 'pull_request' && needs.changes.outputs.build == 'true'
+    if: >-
+      github.event_name == 'pull_request' &&
+      (needs.changes.outputs.run-pytest == 'true' || needs.changes.outputs.build-packages == 'true')
     name: build
     permissions:
       contents: read
     uses: ./.github/workflows/artifacts.yml
     with:
+      build-packages: ${{ needs.changes.outputs.build-packages == 'true' }}
       werror: true
       sccache: true
