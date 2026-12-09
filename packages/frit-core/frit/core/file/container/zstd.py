@@ -10,9 +10,9 @@ lazy from compression import zstd
 
 from ..node import WritableCompressedFile, get_node
 from ...types.format import PRIORITY_DIRECTORY
-lazy from ..expansion import LimitedExpansionReader, check_expanded_size
+lazy from ..expansion import check_expanded_size, open_shared_decoder
 lazy from ..sequential import SpooledSequentialFile
-lazy from ...util import file_size, new_output, refuse_existing_path, write_all
+lazy from ...util import file_size, new_output, open_shared, refuse_existing_path, write_all
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -63,7 +63,7 @@ class Zstd(
                 raise RuntimeError
 
     def open_sequential(self: Self) -> ROBinaryFile:
-        return LimitedExpansionReader(cast('ROBinaryFile', zstd.open(self.path, mode='rb')))
+        return open_shared_decoder(self.path, lambda file: cast('ROBinaryFile', zstd.open(file, mode='rb')))
 
     def recorded_size(self: Self) -> int | None:
         '''Return the uncompressed size recorded in the headers of the Zstd frames.
@@ -77,7 +77,7 @@ class Zstd(
     @classmethod
     def _structure_match(cls: type[Zstd], path: Path) -> bool:
         try:
-            with zstd.open(path, 'rb') as file:
+            with open_shared(path) as source, zstd.open(source, 'rb') as file:
                 file.read(1)
         except Exception:
             return False
