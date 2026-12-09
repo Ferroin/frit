@@ -119,14 +119,38 @@ def test_fetch_database_bad_zip(tmp_path: Path) -> None:
         fetch_database('https://example.com/db.zip', tmp_path / 'lr_db', transport=lambda _: b'not-a-zip')
 
 
-@pytest.mark.parametrize('member', ('../escape.rdb', '/abs/escape.rdb', 'sub/../../escape.rdb'))
+@pytest.mark.parametrize('member', (
+    '../escape.rdb', '/abs/escape.rdb', 'sub/../../escape.rdb', 'C:/escape.rdb', 'C:escape.rdb', 'sub\\..\\..\\escape.rdb',
+))
 def test_fetch_database_unsafe_member(member: str, tmp_path: Path) -> None:
-    '''fetch_database MUST reject archive members with path traversal or absolute paths.'''
+    '''fetch_database MUST reject archive members with path traversal, absolute paths, drives, or backslashes.'''
     archive = _make_zip({member: b'bad'})
     dest = tmp_path / 'lr_db'
     with pytest.raises(LibretroFetchError, match='Unsafe archive member path'):
         fetch_database('https://example.com/db.zip', dest, transport=lambda _: archive)
     assert not dest.exists()
+
+
+def test_fetch_database_member_in_linked_directory(tmp_path: Path) -> None:
+    '''fetch_database MUST reject archive members in directories that lead outside the target directory.'''
+    dest = tmp_path / 'lr_db'
+    dest.mkdir()
+    (tmp_path / 'outside').mkdir()
+    try:
+        (dest / 'sub').symlink_to(tmp_path / 'outside', target_is_directory=True)
+    except OSError:
+        pytest.skip('symbolic links cannot be created here')
+
+    with pytest.raises(LibretroFetchError, match='Unsafe archive member path'):
+        fetch_database('https://example.com/db.zip', dest, transport=lambda _: _make_zip({'sub/escape.rdb': b'bad'}))
+    assert not any((tmp_path / 'outside').iterdir())
+
+
+def test_fetch_database_nested_member(tmp_path: Path) -> None:
+    '''fetch_database MUST extract archive members in subdirectories of the target directory.'''
+    dest = tmp_path / 'lr_db'
+    fetch_database('https://example.com/db.zip', dest, transport=lambda _: _make_zip({'sub/game.rdb': b'data'}))
+    assert (dest / 'sub' / 'game.rdb').read_bytes() == b'data'
 
 
 def test_fetch_database_http_redirects_and_errors(http_server: HTTPServerStub, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
