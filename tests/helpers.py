@@ -6,6 +6,8 @@
 from contextlib import contextmanager
 from io import BytesIO
 from typing import TYPE_CHECKING, Final
+lazy import os
+
 lazy from importlib import import_module
 lazy from struct import pack
 lazy from zipfile import ZipFile
@@ -21,7 +23,27 @@ if TYPE_CHECKING:
     from collections.abc import Buffer, Callable, Iterator, Mapping
     from pathlib import Path
     from types import ModuleType
-    from typing import Self
+    from typing import BinaryIO, Self
+
+
+def make_sparse(file: BinaryIO) -> None:
+    '''Mark an open file as sparse, so that seeking past its end and writing does not allocate the skipped space.
+
+       Files are sparse by default elsewhere, but not on Windows, where the
+       file is marked sparse with FSCTL_SET_SPARSE.'''
+    if os.name != 'nt':
+        return
+
+    import ctypes
+    import msvcrt
+
+    returned = ctypes.c_uint32()
+    kernel32 = getattr(ctypes, 'WinDLL')('kernel32', use_last_error=True)
+    handle = getattr(msvcrt, 'get_osfhandle')(file.fileno())
+    if not kernel32.DeviceIoControl(
+        ctypes.c_void_p(handle), 0x000900C4, None, 0, None, 0, ctypes.byref(returned), None,
+    ):
+        raise OSError(None, 'Could not make the file sparse', file.name, getattr(ctypes, 'get_last_error')())
 
 
 def native_available(name: str) -> bool:
