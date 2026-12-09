@@ -450,7 +450,45 @@ def path_fingerprint(path: Path) -> PathFingerprint:
 
             candidate = parent
         else:
+            if _windows_directory(st):
+                try:
+                    st = _directory_handle_stat(candidate)
+                except OSError:
+                    # The directory cannot be opened, such as for lack of permission, so its listed status is used.
+                    pass
+
             return (candidate, st.st_dev, st.st_ino, st.st_mode, st.st_size, st.st_mtime_ns)
+
+
+def _windows_directory(st: os.stat_result, /) -> bool:
+    '''Report whether `st` describes a directory on Windows.'''
+    import stat
+
+    return os.name == 'nt' and stat.S_ISDIR(st.st_mode)
+
+
+def _directory_handle_stat(path: Path, /) -> os.stat_result:
+    '''Return the status of a directory, read from an open handle to the directory itself.
+
+       os.stat() can read the status of a directory from the copy kept in
+       the listing of its parent directory, which Windows updates lazily, so
+       its modification time can stay unchanged for a while after files are
+       added to or removed from it. The status of an open handle is current.'''
+    winapi = cast('_WinApi', import_module('_winapi'))
+    msvcrt = cast('_OsfHandles', import_module('msvcrt'))
+    # FILE_READ_ATTRIBUTES, all sharing modes, OPEN_EXISTING, and FILE_FLAG_BACKUP_SEMANTICS, which directories need.
+    handle = winapi.CreateFile(os.fspath(path), 0x80, 0x7, 0, 3, 0x02000000, 0)
+
+    try:
+        fd = msvcrt.open_osfhandle(handle, os.O_RDONLY)
+    except BaseException:
+        winapi.CloseHandle(handle)
+        raise
+
+    try:
+        return os.fstat(fd)
+    finally:
+        os.close(fd)
 
 
 @contextmanager
