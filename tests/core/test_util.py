@@ -1072,7 +1072,8 @@ class _FakeHandles:
         assert (handle, flags) == (7, os.O_RDONLY)
         if self.wrap_error is not None:
             raise self.wrap_error
-        self.fds.append(os.open(self.path, os.O_RDONLY))
+        # Windows cannot open directories with os.open(), so a file stands in for the directory's handle.
+        self.fds.append(os.open(self.path / 'status', os.O_RDONLY))
         return self.fds[-1]
 
 
@@ -1082,11 +1083,13 @@ def test_path_fingerprint_windows_directory(
 ) -> None:
     '''On Windows, the fingerprint of a directory MUST come from a handle to it, falling back to its listed status if it
        cannot be opened, and the handle MUST be closed.'''
+    (tmp_path / 'status').write_bytes(b'data')
     fake = _FakeHandles(tmp_path, error, wrap_error)
     original = export_module.import_module
     monkeypatch.setattr(export_module, 'import_module', lambda name: fake if name in ('_winapi', 'msvcrt') else original(name))
     monkeypatch.setattr(export_module, '_windows_directory', lambda st: True)
-    st = os.stat(tmp_path)
+    # The handle's status is that of the stand-in file, so it can be told apart from the directory's listed status.
+    st = os.stat(tmp_path / 'status' if error is None and wrap_error is None else tmp_path)
     assert export_module.path_fingerprint(tmp_path) == (tmp_path, st.st_dev, st.st_ino, st.st_mode, st.st_size, st.st_mtime_ns)
 
     if error is None:
