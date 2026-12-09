@@ -940,7 +940,9 @@ class _FakeWindows:
         def set_information(handle: int, information_class: int, information: Any, size: int) -> int:
             info = information._obj
             assert size == ctypes.sizeof(info)
-            self.renames.append((handle, information_class, info.Flags, info.FileName[:info.FileNameLength // 2]))
+            assert len(info.FileName) == info.FileNameLength // 2 + 1 and info.FileName[-1] == 0
+            name = bytes(info.FileName)[:info.FileNameLength].decode('utf-16-le')
+            self.renames.append((handle, information_class, info.Flags, name))
             return self.result
 
         return SimpleNamespace(SetFileInformationByHandle=set_information)
@@ -964,13 +966,16 @@ def fake_windows(monkeypatch: pytest.MonkeyPatch) -> Callable[..., _FakeWindows]
 
 
 @pytest.mark.parametrize(('replace', 'flags'), ((True, 3), (False, 2)))
-def test_posix_rename(tmp_path: Path, fake_windows: Callable[..., _FakeWindows], replace: bool, flags: int) -> None:
+@pytest.mark.parametrize('target', ('target', 'target\U0001f3ae\U0001f3ae.bin'))
+def test_posix_rename(
+    tmp_path: Path, fake_windows: Callable[..., _FakeWindows], replace: bool, flags: int, target: str,
+) -> None:
     '''_posix_rename() MUST open the source for deletion with all sharing modes and rename it to the absolute target
-       with FileRenameInfoEx and POSIX semantics, closing the handle.'''
+       with FileRenameInfoEx and POSIX semantics, giving the name in UTF-16 code units, and close the handle.'''
     fake = fake_windows()
-    assert export_module._posix_rename(tmp_path / 'source', 'target', replace)
+    assert export_module._posix_rename(tmp_path / 'source', target, replace)
     assert fake.opened == [(str(tmp_path / 'source'), 0x10000, 0x7, 0, 3, 0x02200000, 0)]
-    assert fake.renames == [(7, 22, flags, os.path.abspath('target'))]
+    assert fake.renames == [(7, 22, flags, os.path.abspath(target))]
     assert fake.closed == [7]
 
 

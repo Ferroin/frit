@@ -606,6 +606,9 @@ def _posix_rename(source: Path | str, target: Path | str, replace: bool) -> bool
     kernel32 = cast('_Kernel32', library)
     source_name = os.fspath(source)
     target_name = os.path.abspath(target)
+    # Windows names are counted in UTF-16 code units, which characters outside the BMP use two of.
+    encoded = target_name.encode('utf-16-le')
+    units = len(encoded) // 2
 
     class _RenameInfo(ctypes.Structure):
         '''FILE_RENAME_INFO with its Flags member and room for the target name.'''
@@ -614,11 +617,12 @@ def _posix_rename(source: Path | str, target: Path | str, replace: bool) -> bool
             ('Flags', ctypes.c_uint32),
             ('RootDirectory', ctypes.c_void_p),
             ('FileNameLength', ctypes.c_uint32),
-            ('FileName', ctypes.c_wchar * (len(target_name) + 1)),
+            ('FileName', ctypes.c_uint16 * (units + 1)),
         )
 
     # FILE_RENAME_FLAG_POSIX_SEMANTICS, and FILE_RENAME_FLAG_REPLACE_IF_EXISTS if replacing.
-    info = _RenameInfo(0x2 | (0x1 if replace else 0), None, len(target_name) * 2, target_name)
+    info = _RenameInfo(0x2 | (0x1 if replace else 0), None, len(encoded))
+    ctypes.memmove(info.FileName, encoded, len(encoded))
 
     try:
         # DELETE, all sharing modes, OPEN_EXISTING, and FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT so that
