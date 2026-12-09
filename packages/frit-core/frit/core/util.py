@@ -656,9 +656,12 @@ def replace_file(source: Path | str, target: Path | str) -> None:
 def rename_path(source: Path | str, target: Path | str) -> None:
     '''Rename source to target, which MUST NOT exist.
 
-       On Windows, this succeeds while files in a renamed directory are
-       open with shared delete access, such as by open_shared(), where
-       os.rename() fails, and raises FileExistsError if target exists.'''
+       On Windows, this raises FileExistsError if target exists, and
+       succeeds while a renamed file is open with shared delete access,
+       such as by open_shared(). Windows does not allow a directory to be
+       renamed while any file in it is open, however it was opened, so
+       directories that other code may hold files open in MUST NOT be
+       renamed.'''
     if os.name != 'nt' or not _posix_rename(source, target, False):
         os.rename(source, target)
 

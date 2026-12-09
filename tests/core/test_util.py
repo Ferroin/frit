@@ -902,17 +902,36 @@ def test_replace_file_open_target(tmp_path: Path) -> None:
 
 
 def test_rename_path_open_member(tmp_path: Path) -> None:
-    '''rename_path() MUST rename a directory holding a file that is open with open_shared().'''
+    '''rename_path() MUST rename a directory holding a file that is open with open_shared() on POSIX systems, and MUST
+       fail without renaming it on Windows, which does not allow it.'''
     source, target = tmp_path / 'source', tmp_path / 'target'
     source.mkdir()
     (source / 'file').write_bytes(b'data')
 
     with export_module.open_shared(source / 'file') as file:
+        if os.name == 'nt':
+            with pytest.raises(PermissionError):
+                export_module.rename_path(source, target)
+            assert not target.exists()
+            return
+
         export_module.rename_path(source, target)
         assert file.read() == b'data'
 
     assert (target / 'file').read_bytes() == b'data'
     assert not source.exists()
+
+
+def test_rename_path_open_file(tmp_path: Path) -> None:
+    '''rename_path() MUST rename a file that is open with open_shared(), which keeps reading it.'''
+    source, target = tmp_path / 'source', tmp_path / 'target'
+    source.write_bytes(b'data')
+
+    with export_module.open_shared(source) as file:
+        export_module.rename_path(source, target)
+        assert file.read() == b'data'
+
+    assert target.read_bytes() == b'data'
 
 
 class _FakeWindows:
