@@ -28,6 +28,32 @@ if TYPE_CHECKING:
     from frit.core.dat.plugin import DatabasePlugin
 
 
+def wait_for_new_timestamp(path: Path, timeout: float = 5.0) -> None:
+    '''Wait until changes made from now on give files later modification times than that of `path`.
+
+       File systems take modification times from a clock that may only
+       advance every few milliseconds, as on Windows, so changes made in
+       quick succession can leave a path's modification time, and so its
+       fingerprint, unchanged. This waits until a probe file outside the
+       directory of `path` gets a later modification time.'''
+    import tempfile
+    import time
+
+    reference = os.stat(path).st_mtime_ns
+    deadline = time.monotonic() + timeout
+
+    with tempfile.TemporaryDirectory() as directory:
+        probe = os.path.join(directory, 'probe')
+        while True:
+            with open(probe, 'wb'):
+                pass
+            if os.stat(probe).st_mtime_ns > reference:
+                return
+            if time.monotonic() > deadline:
+                raise TimeoutError(f'The modification time of {path} did not advance')
+            time.sleep(0.001)
+
+
 def make_sparse(file: BinaryIO) -> None:
     '''Mark an open file as sparse, so that seeking past its end and writing does not allocate the skipped space.
 

@@ -438,7 +438,9 @@ def path_fingerprint(path: Path) -> PathFingerprint:
        the fingerprint because the path itself then exists.
 
        A path rewritten in place with the same size within the timestamp
-       resolution of the filesystem is not detected.'''
+       resolution of the filesystem is not detected, and neither are files
+       added to or removed from a directory within it, as file systems such
+       as NTFS do not record the size of directories.'''
     candidate = path
     while True:
         try:

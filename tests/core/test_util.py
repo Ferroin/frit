@@ -41,7 +41,7 @@ lazy from frit.core.util import (
     write_all,
 )
 
-lazy from ..helpers import ShortStream
+lazy from ..helpers import ShortStream, wait_for_new_timestamp
 
 if TYPE_CHECKING:
     from collections.abc import Buffer, Callable
@@ -1043,8 +1043,10 @@ def test_path_fingerprint_directory_contents(tmp_path: Path) -> None:
     directory = tmp_path / 'directory'
     directory.mkdir()
     first = export_module.path_fingerprint(directory)
+    wait_for_new_timestamp(directory)
     (directory / 'file').touch()
     second = export_module.path_fingerprint(directory)
+    wait_for_new_timestamp(directory)
     (directory / 'file').unlink()
     assert len({first, second, export_module.path_fingerprint(directory)}) == 3
 
