@@ -14,6 +14,8 @@ lazy from zipfile import ZipFile
 
 import pytest
 
+lazy import frit.core.filelock as filelock_module
+
 lazy from frit.core.dat import diskcache
 lazy from frit.core.dat.base import SourceChanged
 lazy from frit.core.dat.collection import DatabaseCollection
@@ -641,6 +643,7 @@ def test_concurrent_lookup_flush_and_put(
     test_format: type[FileDatabase],
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    posix_locks: None,
 ) -> None:
     '''Concurrent lookup(), flush(), and put() MUST stay consistent even without POSIX flock.'''
     from threading import Barrier, Thread
@@ -652,8 +655,8 @@ def test_concurrent_lookup_flush_and_put(
     for dat in dats:
         cache.put(test_format(dat))
 
-    # Exercise intra-process thread locking without relying on POSIX fcntl.flock.
-    monkeypatch.setattr(os, 'name', 'other')
+    # Exercise intra-process thread locking without relying on the platform's file locks.
+    monkeypatch.setattr(filelock_module, '_windows', lambda: False)
 
     barrier = Barrier(4)
     errors: list[BaseException] = []
