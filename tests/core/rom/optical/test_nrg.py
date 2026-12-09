@@ -32,6 +32,7 @@ lazy from frit.core.rom.optical.cue import CUETrackType
 lazy from frit.core.rom.optical.nrg import read_nrg
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.core.formats.media._builder import build_iso9660
+lazy from tests.helpers import make_sparse
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -266,6 +267,8 @@ def test_nrg_64_bit_offsets(tmp_path: Path) -> None:
     size = 0x1_0000_0800
     path = tmp_path / 'large.nrg'
     with path.open('wb') as output:
+        # Without a sparse file, this writes 4 GiB on Windows.
+        make_sparse(output)
         output.seek(size - 2048)
         output.write(b'x' * 2048)
         output.write(_chunk(b'ETN2', pack('>QQIIII', 0, size, 0, 0, 0, size // 2048)))
