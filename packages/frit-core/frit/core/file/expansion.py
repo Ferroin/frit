@@ -11,6 +11,8 @@ from ..types.exceptions import FRITException
 from ..types.file import ROFileBase
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+    from io import BufferedReader
     from pathlib import Path
     from typing import Final, Self
     from zipfile import ZipFile, ZipInfo
@@ -55,11 +57,13 @@ def _check(size: int, limit: int | None) -> None:
 class LimitedExpansionReader(ROFileBase):
     '''Bound reads from a decoder by decoded position. Instances require exclusive use.'''
 
-    __slots__ = ('_source', '_limit')
+    __slots__ = ('_source', '_limit', '_owned')
 
-    def __init__(self: Self, source: ROBinaryFile) -> None:
+    def __init__(self: Self, source: ROBinaryFile, owned: BufferedReader | None = None) -> None:
+        '''`owned`, if given, is the file the decoder reads, which is closed after the decoder.'''
         self._source = source
         self._limit = get_max_expanded_size()
+        self._owned = owned
 
     def read(self: Self, size: int = -1) -> bytes:
         if self._limit is None or size == 0:
@@ -103,7 +107,11 @@ class LimitedExpansionReader(ROFileBase):
         return self._source.tell()
 
     def close(self: Self) -> None:
-        self._source.close()
+        try:
+            self._source.close()
+        finally:
+            if self._owned is not None:
+                self._owned.close()
 
     @property
     def closed(self: Self) -> bool:
@@ -112,6 +120,22 @@ class LimitedExpansionReader(ROFileBase):
     @property
     def name(self: Self) -> str | Path:
         return self._source.name
+
+
+def open_shared_decoder(path: Path, decoder: Callable[[BufferedReader], ROBinaryFile], /) -> LimitedExpansionReader:
+    '''Open `path` with open_shared(), and return a bounded reader of the data `decoder` decodes from it.
+
+       Unlike the decoders' own open() functions, this lets the file be
+       renamed, replaced, or deleted while it is open on Windows. The file
+       is closed with the reader, or if `decoder` fails.'''
+    from ..util import open_shared
+
+    file = open_shared(path)
+    try:
+        return LimitedExpansionReader(decoder(file), file)
+    except BaseException:
+        file.close()
+        raise
 
 
 class LimitedExpansionWriter:

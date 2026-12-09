@@ -10,9 +10,9 @@ lazy import zlib
 
 from ..node import WritableCompressedFile, get_node
 from ...types.format import PRIORITY_DIRECTORY
-lazy from ..expansion import LimitedExpansionReader, check_expanded_size
+lazy from ..expansion import check_expanded_size, open_shared_decoder
 lazy from ..sequential import SpooledSequentialFile
-lazy from ...util import copy_file_data, new_output, refuse_existing_path
+lazy from ...util import copy_file_data, new_output, open_shared, refuse_existing_path
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -64,7 +64,7 @@ class XZ(
         return SpooledSequentialFile(self.open_sequential(), size)
 
     def open_sequential(self: Self) -> ROBinaryFile:
-        return LimitedExpansionReader(cast('ROBinaryFile', lzma.open(self.path, 'rb')))
+        return open_shared_decoder(self.path, lambda file: cast('ROBinaryFile', lzma.open(file, 'rb')))
 
     def recorded_size(self: Self) -> int | None:
         '''Return the uncompressed size recorded in the indexes of the XZ streams.
@@ -78,7 +78,7 @@ class XZ(
     @classmethod
     def _structure_match(cls: type[XZ], path: Path) -> bool:
         try:
-            with lzma.open(path, 'rb') as file:
+            with open_shared(path) as source, lzma.open(source, 'rb') as file:
                 file.read(1)
         except Exception:
             return False

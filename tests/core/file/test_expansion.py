@@ -21,12 +21,13 @@ from frit.core.file.container.tar import TAR
 from frit.core.file.container.xz import XZ
 from frit.core.file.container.zip import Zip
 from frit.core.file.container.zstd import Zstd
-from frit.core.file.expansion import ExpansionLimitError, get_max_expanded_size, set_max_expanded_size
+from frit.core.file.expansion import ExpansionLimitError, get_max_expanded_size, open_shared_decoder, set_max_expanded_size
 from frit.core.verify import verify_container
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
     from pathlib import Path
+    from typing import BinaryIO
 
     from frit.core.file.node import CompressedFile
 
@@ -106,3 +107,44 @@ def test_tar_catalog_limit(tmp_path: Path) -> None:
     set_max_expanded_size(1024)
     with pytest.raises(ExpansionLimitError):
         TAR(path)
+
+
+@pytest.mark.parametrize(('compress', 'decompress'), (
+    (bz2.compress, bz2.open), (gzip.compress, gzip.open), (lzma.compress, lzma.open), (zstd.compress, zstd.open),
+))
+def test_open_shared_decoder(
+    tmp_path: Path, compress: Callable[[bytes], bytes], decompress: Callable[..., BinaryIO],
+) -> None:
+    '''open_shared_decoder() MUST decode the file, which stays readable while it is replaced, and close it with the
+       reader.'''
+    from frit.core.util import replace_file
+
+    path = tmp_path / 'data'
+    path.write_bytes(compress(b'data'))
+    (replacement := tmp_path / 'new').write_bytes(b'')
+    opened: list[BinaryIO] = []
+
+    def decoder(file: BinaryIO) -> BinaryIO:
+        opened.append(file)
+        return decompress(file, 'rb')
+
+    reader = open_shared_decoder(path, decoder)
+    replace_file(replacement, path)
+    assert reader.read() == b'data'
+    assert reader.name == str(path)
+    reader.close()
+    assert reader.closed and opened[0].closed
+
+
+def test_open_shared_decoder_failure(tmp_path: Path) -> None:
+    '''open_shared_decoder() MUST close the file when the decoder fails.'''
+    (path := tmp_path / 'data').write_bytes(b'data')
+    opened: list[BinaryIO] = []
+
+    def decoder(file: BinaryIO) -> BinaryIO:
+        opened.append(file)
+        raise ValueError('bad data')
+
+    with pytest.raises(ValueError, match='bad data'):
+        open_shared_decoder(path, decoder)
+    assert opened[0].closed

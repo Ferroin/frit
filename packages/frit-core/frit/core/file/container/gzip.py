@@ -9,10 +9,10 @@ lazy import zlib
 
 from ..node import WritableCompressedFile, get_node
 from ...types.format import PRIORITY_DIRECTORY
-lazy from ..expansion import LimitedExpansionReader, check_expanded_size, get_max_expanded_size
+lazy from ..expansion import check_expanded_size, get_max_expanded_size, open_shared_decoder
 lazy from ..sequential import SpooledSequentialFile
 lazy from ...rom.hash import ContainerHash
-lazy from ...util import copy_file_data, new_output, read_exact, refuse_existing_path
+lazy from ...util import copy_file_data, new_output, open_shared, read_exact, refuse_existing_path
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -56,7 +56,7 @@ class GZip(
         return SpooledSequentialFile(self.open_sequential(), None)
 
     def open_sequential(self: Self) -> ROBinaryFile:
-        return LimitedExpansionReader(cast('ROBinaryFile', gzip.open(self.path, 'rb')))
+        return open_shared_decoder(self.path, lambda file: cast('ROBinaryFile', gzip.open(file, 'rb')))
 
     def recorded_hashes(self: Self) -> Mapping[str, ContainerHash]:
         return {name: checksum for name, checksum in self._verification_hashes().items() if checksum.type == 'crc32'}
@@ -82,7 +82,7 @@ class GZip(
     @classmethod
     def _structure_match(cls: type[GZip], path: Path) -> bool:
         try:
-            with gzip.open(path, 'rb') as file:
+            with open_shared(path) as source, gzip.open(source, 'rb') as file:
                 file.read(1)
         except Exception:
             return False
