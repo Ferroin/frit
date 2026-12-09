@@ -21,6 +21,7 @@ lazy import socket
 lazy import threading
 
 lazy from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+lazy from socketserver import TCPServer
 
 import pytest
 
@@ -165,7 +166,15 @@ def http_server(monkeypatch: pytest.MonkeyPatch) -> Iterator[HTTPServerStub]:
         def log_message(self: Self, format: str, *args: object) -> None:  # noqa: A002
             pass
 
-    server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+    class Server(ThreadingHTTPServer):
+        '''A server that does not look up its host name, which can stall for a long time on some CI runners.'''
+
+        def server_bind(self: Self) -> None:
+            TCPServer.server_bind(self)
+            self.server_name = '127.0.0.1'
+            self.server_port = self.socket.getsockname()[1]
+
+    server = Server(('127.0.0.1', 0), Handler)
     # Handler threads may wait on idle keep-alive connections of clients that are not closed, so they are not joined.
     server.daemon_threads = True
     server.block_on_close = False
