@@ -1064,7 +1064,11 @@ class WritableArchive[AT: _ArchiveWriter](
                 except Exception:
                     _LOGGER.debug(f'Ignoring error while closing failed archive {target}', exc_info=True)
 
-                target.unlink(missing_ok=True)
+                # Removing the archive fails on Windows if it could not be closed, which MUST NOT hide the original error.
+                try:
+                    target.unlink(missing_ok=True)
+                except OSError:
+                    _LOGGER.warning(f'Could not remove failed archive {target}', exc_info=True)
 
         return get_node(target, cls)
 
