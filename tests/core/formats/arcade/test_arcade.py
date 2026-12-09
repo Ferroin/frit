@@ -19,6 +19,8 @@ from frit.core.types.format import FormatMatch, InvalidFormat
 from tests.helpers import requires_native
 lazy import frit.core.formats.arcade.arcade as arcade_module
 
+lazy from tests.helpers import wait_for_new_timestamp
+
 
 @pytest.mark.parametrize(('names', 'expected'), (
     (('861m01.k18', '861m02.k16', '861d01.d9'), FormatMatch.HEURISTIC_MATCH),
@@ -170,6 +172,8 @@ def test_wrapper_with_other_files(tmp_path: Path, extra: str) -> None:
     for name in ('x.ic1', 'y.ic2', 'z.ic3'):
         (root / name).touch()
     assert ArcadeROM.file_match(tmp_path) == FormatMatch.HEURISTIC_MATCH
+    # The cached match is only checked again once the directory's modification time changes.
+    wait_for_new_timestamp(tmp_path)
     (tmp_path / extra).touch()
     assert ArcadeROM.file_match(tmp_path) == FormatMatch.NO_MATCH
     assert ArcadeROM.file_match(root) == FormatMatch.HEURISTIC_MATCH
