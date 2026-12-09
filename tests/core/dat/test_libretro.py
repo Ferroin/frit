@@ -18,6 +18,7 @@ lazy from frit.core.dat import libretro
 lazy from frit.core.dat.diskcache import INDEX_FILE, DiskCache
 lazy from frit.core.dat.libretro import LibretroFetchError, fetch_database, load_database, lookup_database
 lazy from frit.core.formats.sega.sms import SMSModern
+lazy from frit.core.util import read_shared_bytes
 lazy from frit.core.version import VERSION
 
 if TYPE_CHECKING:
@@ -330,7 +331,7 @@ def test_fetch_database_concurrent_atomic(tmp_path: Path) -> None:
         try:
             for _ in range(5):
                 fetch_database('https://example.com/db.zip', dest, transport=lambda _: payload)
-                content = (dest / 'System.rdb').read_bytes()
+                content = read_shared_bytes(dest / 'System.rdb')
                 assert content in (rdb_a, rdb_b)
         except BaseException as exc:  # pragma: no cover
             errors.append(exc)
