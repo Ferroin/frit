@@ -12,7 +12,7 @@ This database is provided by the `bizhawk` plugin in the `frit.core.dat.database
 - **Homepage**: <https://github.com/TASEmulators/BizHawk>
 
 Fetches the `gamedb*.txt` files from the `Assets/gamedb` directory of the BizHawk repository on GitHub, using the
-GitHub contents API listing of that directory to find them, and stores them in the database's `dats` directory. Files
+GitHub contents API listing of that directory to find them, and stores them in the database's `fetched` directory. Files
 whose Git blob ID matches the listing are left untouched unless a forced update is requested, and fetched files that
 are no longer listed are removed. All files are fetched, as `gamedb.txt` includes the files of every system. A fetch
 only replaces the stored files once every file has been downloaded, so a failed fetch leaves the previous files in

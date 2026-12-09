@@ -20,6 +20,8 @@ from frit.core.dat.databases.bizhawk import DEFAULT_SOURCE_URL, DOWNLOAD_LABEL, 
 from frit.core.dat.plugin import DatabaseConfigError, DatabaseError, DatabasePluginConfig, FetchOptions, ProgressUnit
 lazy import frit.core.dat.plugin as plugin_module
 
+lazy from tests.helpers import fetched_files_path
+
 if TYPE_CHECKING:
     from collections.abc import Iterator
     from contextlib import AbstractContextManager
@@ -174,9 +176,8 @@ def test_fetch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     ]
     _serve(monkeypatch, files, extra=extra)
     plugin = _plugin(tmp_path)
-    plugin.fetch_path.mkdir(parents=True)
-    (plugin.fetch_path / 'gamedb_old.txt').write_bytes(b'')
-    (plugin.fetch_path / 'keep.dat').write_bytes(b'')
+    (fetched_files_path(plugin) / 'gamedb_old.txt').write_bytes(b'')
+    (fetched_files_path(plugin) / 'keep.dat').write_bytes(b'')
     steps: list[tuple[str, int | None, ProgressUnit, _Step]] = []
 
     def progress(label: str, total: int | None, unit: ProgressUnit) -> AbstractContextManager[_Step]:
@@ -188,8 +189,8 @@ def test_fetch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         return step()
 
     plugin.fetch(progress)
-    assert sorted(p.name for p in plugin.fetch_path.iterdir()) == ['gamedb.txt', 'gamedb_a.txt', 'keep.dat']
-    assert (plugin.fetch_path / 'gamedb_a.txt').read_bytes() == _SYSTEM
+    assert sorted(p.name for p in fetched_files_path(plugin).iterdir()) == ['gamedb.txt', 'gamedb_a.txt', 'keep.dat']
+    assert (fetched_files_path(plugin) / 'gamedb_a.txt').read_bytes() == _SYSTEM
     assert [(label, total, unit, step.count) for label, total, unit, step in steps] == [(DOWNLOAD_LABEL, 2, ProgressUnit.ITEMS, 2)]
     assert _Session.requests[0] == (DEFAULT_SOURCE_URL, 'application/vnd.github+json')
 
@@ -211,8 +212,9 @@ def test_fetch_source_url_and_retries(tmp_path: Path, monkeypatch: pytest.Monkey
     url = 'https://mirror.invalid/listing'
     _serve(monkeypatch, {'gamedb.txt': _SYSTEM}, listing_url=url)
     _Session.responses[url].insert(0, niquests.ConnectionError('reset'))
-    _plugin(tmp_path, source_url=url).fetch(options=FetchOptions(connection_retries=1))
-    assert (tmp_path / 'state' / 'bizhawk' / 'dats' / 'gamedb.txt').read_bytes() == _SYSTEM
+    plugin = _plugin(tmp_path, source_url=url)
+    plugin.fetch(options=FetchOptions(connection_retries=1))
+    assert (fetched_files_path(plugin) / 'gamedb.txt').read_bytes() == _SYSTEM
 
     _Session.responses[url].insert(0, niquests.ConnectionError('reset'))
     with pytest.raises(DatabaseError, match='Failed to download'):
@@ -276,8 +278,9 @@ def test_fetch_write_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     plugin = _plugin(tmp_path)
     with pytest.raises(OSError, match='disk full'):
         plugin.fetch()
-    assert not plugin.fetch_path.exists()
-    assert sorted(p.name for p in plugin.state_path.iterdir()) == ['fetch.lock']
+    assert plugin._published_fetch_path() is None
+    assert sorted(p.name for p in plugin.state_path.iterdir()) == ['fetch.lock', 'fetched']
+    assert not any(plugin.fetch_path.iterdir())
 
 
 def test_fetch_failure_keeps_previous_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -296,12 +299,12 @@ def test_fetch_failure_keeps_previous_files(tmp_path: Path, monkeypatch: pytest.
     with pytest.raises(DatabaseError, match='HTTP 404'):
         plugin.fetch()
 
-    assert {p.name: p.read_bytes() for p in plugin.fetch_path.iterdir()} == old
-    assert sorted(p.name for p in plugin.state_path.iterdir()) == ['dats', 'fetch.lock']
+    assert {p.name: p.read_bytes() for p in fetched_files_path(plugin).iterdir()} == old
+    assert sorted(p.name for p in plugin.state_path.iterdir()) == ['fetch.lock', 'fetched']
 
     _serve(monkeypatch, new)
     plugin.fetch()
-    assert {p.name: p.read_bytes() for p in plugin.fetch_path.iterdir()} == new
+    assert {p.name: p.read_bytes() for p in fetched_files_path(plugin).iterdir()} == new
 
 
 def _nested_gamedb(directory: Path) -> None:

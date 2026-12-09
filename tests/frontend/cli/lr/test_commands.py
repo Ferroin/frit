@@ -27,6 +27,7 @@ lazy from frit.core.rom.hash import LibRetroCRC
 lazy from frit.frontend.cli.core import CLI
 lazy from frit.frontend.cli.rom.info import info
 lazy from frit.frontend.cli.util import ExitStatus
+lazy from tests.helpers import FetchGeneration
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -273,8 +274,8 @@ def test_fetch(lr_config: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''db update MUST fetch the libretro database from the configured URL and parse it.'''
     calls: list[tuple[str, Path, bool]] = []
     patterns: list[str | None] = []
-    # The libretro database is fetched into a staging copy of its fetch directory.
-    target = lr_config.parent / 'state' / 'libretro' / 'dats.new'
+    # The libretro database is fetched into a new generation holding a copy of the fetched files.
+    target = cast('Path', FetchGeneration(lr_config.parent / 'state' / 'libretro' / 'fetched'))
 
     def fake_fetch(
         source_url: str, target_dir: Path, *, pattern: str | None, connection_retries: int, progress: FetchProgress | None, skip_unchanged: bool,

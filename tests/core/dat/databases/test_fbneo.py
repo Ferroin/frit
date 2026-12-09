@@ -16,6 +16,7 @@ from frit.core.dat.databases import FRIT_PLUGINS, _github as dbgithub
 from frit.core.dat.databases._logiqx import DATPackConfig
 from frit.core.dat.databases.fbneo import DEFAULT_SOURCE_URL, DOWNLOAD_LABEL, FBNeoDatabasePlugin
 from frit.core.dat.plugin import DatabaseConfigError, DatabaseError, FetchOptions, ProgressUnit
+lazy from tests.helpers import fetched_files_path
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -131,10 +132,9 @@ def test_fetch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     ]
     _serve(monkeypatch, files, extra=extra)
     plugin = _plugin(tmp_path)
-    plugin.fetch_path.mkdir(parents=True)
-    (plugin.fetch_path / 'old.dat').write_bytes(b'')
-    (plugin.fetch_path / 'keep.txt').write_bytes(b'')
-    (plugin.fetch_path / '.hidden.dat').write_bytes(b'')
+    (fetched_files_path(plugin) / 'old.dat').write_bytes(b'')
+    (fetched_files_path(plugin) / 'keep.txt').write_bytes(b'')
+    (fetched_files_path(plugin) / '.hidden.dat').write_bytes(b'')
     steps: list[tuple[str, int | None, ProgressUnit, _Step]] = []
 
     def progress(label: str, total: int | None, unit: ProgressUnit) -> AbstractContextManager[_Step]:
@@ -146,7 +146,7 @@ def test_fetch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         return step()
 
     plugin.fetch(progress)
-    assert sorted(p.name for p in plugin.fetch_path.iterdir()) == ['.hidden.dat', _ARCADE, _NES, 'keep.txt']
+    assert sorted(p.name for p in fetched_files_path(plugin).iterdir()) == ['.hidden.dat', _ARCADE, _NES, 'keep.txt']
     assert [(label, total, unit, step.count) for label, total, unit, step in steps] == [(DOWNLOAD_LABEL, 2, ProgressUnit.ITEMS, 2)]
 
     _Session.requests.clear()
@@ -162,15 +162,16 @@ def test_fetch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
     nes_only = _plugin(tmp_path, pattern='*NES*')
     nes_only.fetch()
-    assert sorted(p.name for p in nes_only.fetch_path.iterdir()) == ['.hidden.dat', _NES, 'keep.txt']
+    assert sorted(p.name for p in fetched_files_path(nes_only).iterdir()) == ['.hidden.dat', _NES, 'keep.txt']
 
 
 def test_fetch_source_url(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''The source URL MUST replace the default listing.'''
     url = 'https://mirror.invalid/listing'
     _serve(monkeypatch, {_NES: _dat('nes')}, listing_url=url)
-    _plugin(tmp_path, source_url=url).fetch()
-    assert (tmp_path / 'state' / 'fbneo' / 'dats' / _NES).read_bytes() == _dat('nes')
+    plugin = _plugin(tmp_path, source_url=url)
+    plugin.fetch()
+    assert (fetched_files_path(plugin) / _NES).read_bytes() == _dat('nes')
 
 
 def test_fetch_errors(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -203,8 +204,8 @@ def test_fetch_failure_keeps_previous_files(tmp_path: Path, monkeypatch: pytest.
     with pytest.raises(DatabaseError, match='HTTP 404'):
         plugin.fetch()
 
-    assert {p.name: p.read_bytes() for p in plugin.fetch_path.iterdir()} == old
+    assert {p.name: p.read_bytes() for p in fetched_files_path(plugin).iterdir()} == old
 
     _serve(monkeypatch, new)
     plugin.fetch()
-    assert {p.name: p.read_bytes() for p in plugin.fetch_path.iterdir()} == new
+    assert {p.name: p.read_bytes() for p in fetched_files_path(plugin).iterdir()} == new

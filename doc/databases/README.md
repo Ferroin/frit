@@ -10,7 +10,11 @@ Each managed database has an ID used to select it in commands and tools such as 
 [`db_list`](../user/mcp/README.md#databases), and [`dat_match`](../user/mcp/README.md#tools). Fetched files and parsed
 DAT caches are kept in a subdirectory named after the database ID inside [`state-dir`](../user/CONFIG.md#state-dir):
 fetched files are stored under `<db_id>/dats/`, and parsed [`frit-dat-cache-v0`](../formats/dat/frit_cache.md#frit-dat-cache)
-generations are stored under `<db_id>/parsed/`. Plugins may store their data differently; for example,
+generations are stored under `<db_id>/parsed/`. Databases whose files must be used together, such as `bizhawk`,
+`fbneo`, and `libretro`, store their fetched files under `<db_id>/fetched/` instead, in a new generation directory for
+each fetch, of which the one named by `current.json` there is used, so that the files can be replaced while they are
+open on any platform. Files fetched by earlier versions of FRIT into `<db_id>/dats/` are moved there automatically the
+next time the database is updated, exported, or cleaned, and are used until then. Plugins may store their data differently; for example,
 `retroachievements` keeps SQLite caches under `retroachievements/dats/` and has no parsed directory. When a database
 has not been fetched yet, FRIT can use a local copy found on the system if the plugin supports local discovery. See
 [Database options](../user/CONFIG.md#database-options) for how managed databases are configured.

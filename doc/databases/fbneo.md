@@ -14,7 +14,7 @@ This database is provided by the `fbneo` plugin in the `frit.core.dat.databases`
 
 Fetches the DAT files that the FinalBurn Neo libretro core used by RetroArch publishes in the `dats` directory of its
 repository on GitHub, one per supported system, using the GitHub contents API listing of that directory to find them,
-and stores them in the database's `dats` directory. Only DATs whose filenames match the configured `pattern` are
+and stores them in the database's `fetched` directory. Only DATs whose filenames match the configured `pattern` are
 fetched. Files whose Git blob ID matches the listing are left untouched unless a forced update is requested, and
 fetched DATs that are no longer listed or no longer match the pattern are removed. A fetch only replaces the stored DATs once every
 DAT has been downloaded, so a failed fetch leaves the previous DATs in place.
