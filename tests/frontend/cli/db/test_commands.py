@@ -22,6 +22,7 @@ lazy from frit.core.dat.plugin import DatabaseError
 lazy from frit.frontend.cli import _databases
 lazy from frit.frontend.cli.core import CLI
 lazy from frit.frontend.cli.util import ExitStatus
+lazy from tests.helpers import fetched_files_path
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -98,7 +99,7 @@ def test_status(config: Path) -> None:
         'populated': False,
         'incomplete': False,
         'needs_update': True,
-        'fetch_path': str(state / 'dats'),
+        'fetch_path': str(state / 'fetched'),
         'parsed_path': str(state / 'parsed'),
         'sources': [str(local)],
         'parse_errors': [],
@@ -133,10 +134,16 @@ def test_update_reports_errors(config: Path, monkeypatch: pytest.MonkeyPatch) ->
     monkeypatch.setattr(dblibretro, 'fetch_database', fetch)
     first = cast('dict[str, object]', _invoke(config, 'update', 'libretro'))
     assert (first['updated'], first['databases'], first['incomplete']) == (True, 1, True)
-    assert [error['path'] for error in cast('list[dict[str, str]]', first['errors'])] == [
-        str(config.parent / 'state' / 'libretro' / 'dats' / 'Bad.rdb'),
-    ]
-    assert _invoke(config, 'update', 'libretro') == first
+    fetched = config.parent / 'state' / 'libretro' / 'fetched'
+
+    def error_paths(result: dict[str, object]) -> list[str]:
+        return [error['path'] for error in cast('list[dict[str, str]]', result['errors'])]
+
+    assert error_paths(first) == [str(next(fetched.glob('*/Bad.rdb')))]
+    # Each update fetches into a new generation, so only the paths of the errors change.
+    second = cast('dict[str, object]', _invoke(config, 'update', 'libretro'))
+    assert error_paths(second) == [str(next(fetched.glob('*/Bad.rdb')))]
+    assert {**second, 'errors': None} == {**first, 'errors': None}
     assert cast('dict[str, object]', _invoke(config, 'update', 'libretro', '--force'))['updated'] is True
 
 
@@ -869,7 +876,7 @@ def test_implicit_parse_failures(config: Path, monkeypatch: pytest.MonkeyPatch, 
     monkeypatch.setattr(dblibretro, 'fetch_database', fetch)
     assert cast('dict[str, object]', _invoke(config, 'update', 'libretro'))['databases'] == 1
     plugin = _databases.get_database('libretro')
-    good = plugin.fetch_path / 'Good.rdb'
+    good = fetched_files_path(plugin) / 'Good.rdb'
     good.write_bytes(b'RARCHDB\0' + bytes(8))
     os.utime(good, ns=(1, 1))
 
@@ -877,15 +884,15 @@ def test_implicit_parse_failures(config: Path, monkeypatch: pytest.MonkeyPatch, 
     assert [database.name for database in collection] == ['Good']
     assert 'previously parsed data is used' in caplog.text
 
-    (plugin.fetch_path / 'Other.rdb').write_bytes(_make_rdb('Other'))
+    (fetched_files_path(plugin) / 'Other.rdb').write_bytes(_make_rdb('Other'))
     caplog.clear()
     collection = _databases.database_collection(plugin, label='Parsing', quiet=True)
     assert [database.name for database in collection] == ['Other']
     assert 'is incomplete, as 1 of its files could not be parsed' in caplog.text
 
-    (plugin.fetch_path / 'Other.rdb').unlink()
+    (fetched_files_path(plugin) / 'Other.rdb').unlink()
     plugin.clean(parsed=True)
-    good.parent.mkdir(parents=True, exist_ok=True)
+    good = fetched_files_path(plugin) / 'Good.rdb'
     good.write_bytes(b'RARCHDB\0' + bytes(8))
 
     with pytest.raises(DatabaseError, match=r'could not be parsed \(None of the files'):

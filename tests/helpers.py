@@ -23,7 +23,9 @@ if TYPE_CHECKING:
     from collections.abc import Buffer, Callable, Iterator, Mapping
     from pathlib import Path
     from types import ModuleType
-    from typing import BinaryIO, Self
+    from typing import Any, BinaryIO, Self
+
+    from frit.core.dat.plugin import DatabasePlugin
 
 
 def make_sparse(file: BinaryIO) -> None:
@@ -44,6 +46,46 @@ def make_sparse(file: BinaryIO) -> None:
         ctypes.c_void_p(handle), 0x000900C4, None, 0, None, 0, ctypes.byref(returned), None,
     ):
         raise OSError(None, 'Could not make the file sparse', file.name, getattr(ctypes, 'get_last_error')())
+
+
+class FetchGeneration:
+    '''Compares equal to any generation directory of fetched files under `root`, the `fetch_path` of a plugin.'''
+    __slots__ = ('root',)
+
+    def __init__(self: Self, root: Path) -> None:
+        self.root = root
+
+    def __eq__(self: Self, other: object) -> bool:
+        from pathlib import Path
+
+        return isinstance(other, Path) and other.parent == self.root and len(other.name) == 32 and all(
+            c in '0123456789abcdef' for c in other.name)
+
+    __hash__ = None  # type: ignore[assignment]
+
+    def __repr__(self: Self) -> str:
+        return f'<a fetch generation in {self.root}>'
+
+
+def fetched_files_path(plugin: DatabasePlugin[Any]) -> Path:
+    '''Return the directory holding the fetched files of `plugin` that readers use.
+
+       For plugins that give `staged_fetch=True`, an empty generation is
+       published if there is none, so that tests can write files into it as
+       a fetch would have.'''
+    import json
+    import uuid
+
+    from frit.core.dat.plugin import MANIFEST
+
+    if (path := plugin._published_fetch_path()) is not None:
+        return path
+
+    generation = uuid.uuid4().hex
+    path = plugin.fetch_path / generation
+    path.mkdir(parents=True)
+    (plugin.fetch_path / MANIFEST).write_text(json.dumps({'version': 1, 'generation': generation}))
+    return path
 
 
 def native_available(name: str) -> bool:

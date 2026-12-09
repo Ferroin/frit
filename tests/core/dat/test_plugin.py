@@ -6,6 +6,7 @@
 import gc
 import json
 import os
+import shutil
 import sys
 import threading
 
@@ -35,6 +36,8 @@ from frit.core.filelock import FileLock
 from frit.core.plugin import PLUGIN_API_VERSION, FritPlugin, PluginException, PluginKind, PluginManager
 from frit.core.util import path_fingerprint
 lazy import frit.core.dat.plugin as plugin_module
+
+lazy from frit.core.util import open_shared
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -1172,13 +1175,28 @@ def _contents(path: Path) -> dict[str, str]:
     return {child.name: child.read_text() for child in path.iterdir()}
 
 
+def _published(plugin: _StagedDatabase) -> Path:
+    path = plugin._published_fetch_path()
+    assert path is not None
+    return path
+
+
+def _fetch_generations(plugin: _StagedDatabase) -> list[str]:
+    return sorted(p.name for p in plugin.fetch_path.iterdir() if p.name != dbplugin.MANIFEST)
+
+
 def test_staged_fetch(staged: _StagedDatabase, monkeypatch: pytest.MonkeyPatch) -> None:
-    '''A staged fetch MUST only replace the fetched files if it succeeds, and MUST share unchanged files with the previous ones.'''
+    '''A staged fetch MUST only publish the fetched files if it succeeds, MUST share unchanged files with the previous ones,
+       and MUST remove the previous generation.'''
     staged.fetch()
-    before = _contents(staged.fetch_path)
-    unchanged = (staged.fetch_path / 'b.testdb').stat().st_ino
-    (staged.fetch_path / '.hidden').write_text('kept')
-    assert sorted(p.name for p in staged.state_path.iterdir()) == ['dats', 'fetch.lock']
+    first = _published(staged)
+    assert first.parent == staged.fetch_path == staged.state_path / 'fetched'
+    assert json.loads((staged.fetch_path / dbplugin.MANIFEST).read_text()) == {'version': 1, 'generation': first.name}
+    before = _contents(first)
+    unchanged = (first / 'b.testdb').stat().st_ino
+    (first / '.hidden').write_text('kept')
+    assert sorted(p.name for p in staged.state_path.iterdir()) == ['fetch.lock', 'fetched']
+    assert _fetch_generations(staged) == [first.name]
 
     monkeypatch.setattr(_StagedDatabase, 'fetch_files', {'a.testdb': _db('A2', 'cccccccc'), 'c.testdb': _db('C', 'dddddddd')})
     monkeypatch.setattr(_StagedDatabase, 'fail', True)
@@ -1186,65 +1204,182 @@ def test_staged_fetch(staged: _StagedDatabase, monkeypatch: pytest.MonkeyPatch) 
     with pytest.raises(DatabaseError, match='Download failed'):
         staged.fetch()
 
-    assert _contents(staged.fetch_path) == before | {'.hidden': 'kept'}
-    assert sorted(p.name for p in staged.state_path.iterdir()) == ['dats', 'fetch.lock']
+    assert _published(staged) == first
+    assert _contents(first) == before | {'.hidden': 'kept'}
+    assert _fetch_generations(staged) == [first.name]
 
     monkeypatch.setattr(_StagedDatabase, 'fail', False)
     monkeypatch.setattr(_StagedDatabase, 'fetch_files', {'a.testdb': _db('A2', 'cccccccc'), 'b.testdb': _db('B', 'bbbbbbbb')})
     staged.fetch()
-    assert _contents(staged.fetch_path) == {'a.testdb': _db('A2', 'cccccccc'), 'b.testdb': _db('B', 'bbbbbbbb'), '.hidden': 'kept'}
-    assert (staged.fetch_path / 'b.testdb').stat().st_ino == unchanged
-    assert sorted(p.name for p in staged.state_path.iterdir()) == ['dats', 'fetch.lock']
+    second = _published(staged)
+    assert second != first
+    assert _contents(second) == {'a.testdb': _db('A2', 'cccccccc'), 'b.testdb': _db('B', 'bbbbbbbb'), '.hidden': 'kept'}
+    assert (second / 'b.testdb').stat().st_ino == unchanged
+    assert _fetch_generations(staged) == [second.name]
+    assert staged.sources() == (second,)
+    assert staged.status(paths=True)['fetch_path'] == str(second)
+
+
+def test_staged_fetch_open_files(staged: _StagedDatabase, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A staged fetch MUST succeed while files of the published generation are open, which then stay readable.'''
+    staged.fetch()
+    first = _published(staged)
+    monkeypatch.setattr(_StagedDatabase, 'fetch_files', {'a.testdb': _db('A2', 'cccccccc')})
+
+    with open_shared(first / 'a.testdb') as file:
+        staged.fetch()
+        assert file.read() == _db('A', 'aaaaaaaa').encode()
+
+    assert _contents(_published(staged)) == {'a.testdb': _db('A2', 'cccccccc')}
+    staged.fetch()
+    assert _fetch_generations(staged) == [_published(staged).name]
 
 
 def test_staged_fetch_publish_failure(staged: _StagedDatabase, monkeypatch: pytest.MonkeyPatch) -> None:
-    '''A failure to move the staged files into place MUST leave the previous files in use.'''
+    '''A failure to publish the fetched files MUST leave the previous files in use and remove the new generation.'''
     staged.fetch()
-    before = _contents(staged.fetch_path)
+    first = _published(staged)
+    before = _contents(first)
     monkeypatch.setattr(_StagedDatabase, 'fetch_files', {'a.testdb': _db('A2', 'cccccccc')})
-    real = plugin_module.rename_path
-    calls: list[str] = []
 
-    def rename(source: Path, target: Path) -> None:
-        calls.append(Path(target).name)
-        if len(calls) == 2:
-            raise OSError('rename failed')
-        real(source, target)
+    def fail(source: Path, target: Path) -> None:
+        raise OSError('replace failed')
 
-    monkeypatch.setattr(plugin_module, 'rename_path', rename)
+    replace_file = plugin_module.replace_file
+    monkeypatch.setattr(plugin_module, 'replace_file', fail)
 
-    with pytest.raises(OSError, match='rename failed'):
+    with pytest.raises(OSError, match='replace failed'):
         staged.fetch()
 
-    monkeypatch.setattr(plugin_module, 'rename_path', real)
-    assert calls == ['dats.old', 'dats']
-    assert not staged.fetch_path.exists()
-    assert staged.sources() == (staged.fetch_path.with_name('dats.old'),)
-    assert _contents(staged.sources()[0]) == before
+    monkeypatch.setattr(plugin_module, 'replace_file', replace_file)
+    assert _published(staged) == first
+    assert _contents(first) == before
+    assert _fetch_generations(staged) == [first.name]
     assert staged.populate().databases == 2
 
-    staged.fetch()
-    assert _contents(staged.fetch_path) == {'a.testdb': _db('A2', 'cccccccc')}
-    assert sorted(p.name for p in staged.state_path.iterdir()) == ['dats', 'fetch.lock', 'parsed', 'populate.lock']
 
-
-def test_staged_fetch_recovery(staged: _StagedDatabase) -> None:
-    '''Leftovers of an interrupted staged fetch MUST be ignored by readers and removed by the next fetch or clean.'''
+def test_staged_fetch_leftovers(staged: _StagedDatabase) -> None:
+    '''Unpublished generations MUST be ignored by readers and removed by the next fetch, populate, or clean.'''
     staged.fetch()
-    leftover = staged.fetch_path.with_name('dats.new')
+    first = _published(staged)
+    leftover = staged.fetch_path / ('0' * 32)
     leftover.mkdir()
     (leftover / 'x.testdb').write_text(_db('X', 'eeeeeeee'))
-    assert staged.sources() == (staged.fetch_path,)
+    other = staged.fetch_path / 'notes'
+    other.mkdir()
+    assert staged.sources() == (first,)
 
-    staged.fetch_path.rename(staged.fetch_path.with_name('dats.old'))
+    staged.populate()
+    assert _fetch_generations(staged) == sorted((first.name, 'notes'))
+
+    leftover.mkdir()
     staged.clean()
-    assert sorted(p.name for p in staged.state_path.iterdir()) == ['fetch.lock']
+    assert sorted(p.name for p in staged.state_path.iterdir()) == ['fetch.lock', 'parsed', 'populate.lock']
     assert staged.sources() == ()
 
+
+@pytest.mark.parametrize('manifest', (b'not json', b'[]', b'{"version": 1}', b'{"version": 0, "generation": "%s"}' % (b'0' * 32),
+                                      b'{"version": true, "generation": "%s"}' % (b'0' * 32)))
+def test_staged_fetch_invalid_manifest(staged: _StagedDatabase, manifest: bytes, caplog: pytest.LogCaptureFixture) -> None:
+    '''Invalid fetch manifests MUST be ignored and replaced by the next fetch.'''
+    staged.fetch_path.mkdir(parents=True)
+    (staged.fetch_path / dbplugin.MANIFEST).write_bytes(manifest)
+    (staged.fetch_path / ('0' * 32)).mkdir()
+    assert staged.sources() == ()
+    assert 'fetch manifest of the staged-db database' in caplog.text
+
     staged.fetch()
-    leftover.mkdir()
+    assert _contents(_published(staged)) == {'a.testdb': _db('A', 'aaaaaaaa'), 'b.testdb': _db('B', 'bbbbbbbb')}
+    assert _fetch_generations(staged) == [_published(staged).name]
+
+
+def test_staged_fetch_later_layout(staged: _StagedDatabase) -> None:
+    '''Files fetched with a later layout version MUST NOT be read or replaced.'''
+    staged.fetch_path.mkdir(parents=True)
+    manifest = json.dumps({'version': 2, 'generation': '0' * 32})
+    (staged.fetch_path / dbplugin.MANIFEST).write_text(manifest)
+
+    for action in (staged.sources, staged.fetch, staged.populate):
+        with pytest.raises(DatabaseError, match='layout version 2'):
+            action()
+
+    assert (staged.fetch_path / dbplugin.MANIFEST).read_text() == manifest
+
+
+def _legacy(staged: _StagedDatabase, name: str = 'dats') -> Path:
+    '''Write files as a fetch with layout version 0 left them, in the directory `name` of the state directory.'''
+    legacy = staged.state_path / name
+    legacy.mkdir(parents=True)
+    (legacy / 'a.testdb').write_text(_db('A', 'aaaaaaaa'))
+    (legacy / 'b.testdb').write_text(_db('B', 'bbbbbbbb'))
+    (legacy / '.hidden').write_text('kept')
+    return legacy
+
+
+@pytest.mark.parametrize('name', ('dats', 'dats.old'))
+@pytest.mark.parametrize('action', ('fetch', 'populate', 'export', 'clean'))
+def test_staged_fetch_converts_legacy_layout(
+    staged: _StagedDatabase, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str, action: str,
+) -> None:
+    '''Files fetched with layout version 0 MUST be read until they are converted to the current layout, which MUST happen
+       whenever the fetch lock is held exclusively.'''
+    legacy = _legacy(staged, name)
+    (staged.state_path / 'dats.new').mkdir()
+    assert staged.sources() == (legacy,)
+    unchanged = (legacy / 'a.testdb').stat().st_ino
+    monkeypatch.setattr(_StagedDatabase, 'fetch_files', {'a.testdb': _db('A', 'aaaaaaaa'), 'c.testdb': _db('C', 'cccccccc')})
+
+    match action:
+        case 'fetch':
+            staged.fetch()
+        case 'populate':
+            assert staged.populate().databases == 2
+        case 'export':
+            assert staged.export(tmp_path / 'export') == 2
+        case _:
+            staged.clean()
+            assert sorted(p.name for p in staged.state_path.iterdir()) == ['fetch.lock']
+            return
+
+    published = _published(staged)
+    assert published.parent == staged.fetch_path
+    assert (published / 'a.testdb').stat().st_ino == unchanged
+    assert not any((staged.state_path / legacy_name).exists() for legacy_name in ('dats', 'dats.old', 'dats.new'))
+    assert _contents(published) == {'a.testdb': _db('A', 'aaaaaaaa'), '.hidden': 'kept'} | (
+        {'c.testdb': _db('C', 'cccccccc')} if action == 'fetch' else {'b.testdb': _db('B', 'bbbbbbbb')})
+
+
+def test_staged_fetch_legacy_removal_retried(staged: _StagedDatabase, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Directories of layout version 0 that cannot be removed MUST be ignored once converted, and removed later.'''
+    legacy = _legacy(staged)
+    link = staged.state_path / 'dats.new'
+    link.symlink_to(legacy, target_is_directory=True)
+    real = shutil.rmtree
+    monkeypatch.setattr(shutil, 'rmtree', lambda *args, **kwargs: None)
+    staged.populate()
+    assert legacy.is_dir()
+    assert not link.is_symlink()
+    assert staged.sources() == (_published(staged),)
+
+    monkeypatch.setattr(shutil, 'rmtree', real)
     staged.fetch()
-    assert not leftover.exists()
+    assert not legacy.exists()
+
+
+def test_staged_fetch_conversion_failure(staged: _StagedDatabase, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A failed conversion MUST leave the files of layout version 0 in use, and remove the partial generation.'''
+    legacy = _legacy(staged)
+
+    def fail(*args: object, **kwargs: object) -> None:
+        raise OSError('copy failed')
+
+    monkeypatch.setattr(shutil, 'copytree', fail)
+
+    with pytest.raises(OSError, match='copy failed'):
+        staged.fetch()
+
+    assert staged.sources() == (legacy,)
+    assert not staged.fetch_path.exists() or _fetch_generations(staged) == []
 
 
 def test_unstaged_fetch_keeps_partial_files(plugin: _TestDatabase, monkeypatch: pytest.MonkeyPatch) -> None:

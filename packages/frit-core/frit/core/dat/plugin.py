@@ -79,9 +79,15 @@ MANIFEST: Final = 'current.json'
 
 _MANIFEST_VERSION: Final = 0
 _FETCH_LOCK: Final = 'fetch.lock'
-#: Suffixes of the directories next to `fetch_path` that a staged fetch writes to and moves the previous files aside to.
-_STAGING_NEW: Final = '.new'
-_STAGING_OLD: Final = '.old'
+
+_FETCH_LAYOUT_VERSION: Final = 1
+'''The version of the layout of the files fetched by plugins that give `staged_fetch=True`.
+
+   Version 1 keeps each fetch in a generation directory under `fetch_path`, named by the manifest there. Version 0,
+   which has no manifest, kept the files in the `dats` directory of the state directory, swapped with `dats.new` and
+   `dats.old` directories next to it, which cannot be renamed on Windows while a file in them is open. Version 0
+   files are converted when the fetch lock is next held exclusively, and are read until then.'''
+_LEGACY_FETCH_DIRS: Final = ('dats', 'dats.old', 'dats.new')
 _POPULATE_LOCK: Final = 'populate.lock'
 _MANIFEST_LOCK: Final = 'manifest.lock'
 
@@ -436,9 +442,10 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
        Plugins that fetch a set of files that MUST be used together, such
        as files that include each other, SHOULD give `staged_fetch=True`,
        which MUST NOT be combined with `fetchable=False`. `fetch()` then
-       runs `_fetch()` on a staging copy of `fetch_path`, and replaces
-       `fetch_path` with it only if `_fetch()` succeeds, so that readers
-       never see the files of a fetch that failed part way. Plugins that
+       runs `_fetch()` on a new generation directory under `fetch_path`,
+       holding a copy of the current files, and publishes it only if
+       `_fetch()` succeeds, so that readers never see the files of a
+       fetch that failed part way. Plugins that
        rely on files kept from a failed fetch, such as to resume it, MUST
        NOT give it. It is recorded in `META`, as described for
        _DatabasePluginMeta, and like the other class parameters is not
@@ -582,8 +589,13 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
 
     @property
     def fetch_path(self: Self) -> Path:
-        '''The directory that `fetch()` stores the files of the database in.'''
-        return self.state_path / 'dats'
+        '''The directory that `fetch()` stores the files of the database in.
+
+           For plugins that give `staged_fetch=True`, this holds a
+           generation directory for each fetch, of which the one named by
+           the manifest in it is published, as given by
+           `_published_fetch_path()`.'''
+        return self.state_path / ('fetched' if type(self).META.staged_fetch else 'dats')
 
     @property
     def parsed_path(self: Self) -> Path:
@@ -633,8 +645,10 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
             raise DatabaseError(f'Cannot clean a symlinked database state directory: {self.state_path}')
 
         with self.__exclusive(_FETCH_LOCK):
-            # Files moved aside by an interrupted staged fetch are moved back first, so that they are removed as well.
-            self.__recover_fetch()
+            if type(self).META.staged_fetch:
+                # The fetched files are unpublished first, so that they are not read if removing them fails part way.
+                (self.fetch_path / MANIFEST).unlink(missing_ok=True)
+                self.__remove_legacy_fetch()
 
             try:
                 shutil.rmtree(self.fetch_path)
@@ -665,7 +679,6 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
         options = FetchOptions() if options is None else options
 
         with self.__exclusive(_FETCH_LOCK):
-            self.__recover_fetch()
             target = self.fetch_path
 
             if not type(self).META.staged_fetch:
@@ -673,70 +686,159 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
                 self._fetch(target, progress, options)
                 return
 
-            staging = self.__staging_path(_STAGING_NEW)
-            old = self.__staging_path(_STAGING_OLD)
+            current = self.__convert_legacy_fetch()
+            target.mkdir(parents=True, exist_ok=True)
+            generation = uuid.uuid4().hex
+            staging = target / generation
 
             try:
-                if target.is_dir():
+                if current is not None:
                     # Fetches only replace files, so unchanged files can be shared with the published ones.
-                    shutil.copytree(target, staging, symlinks=True, copy_function=_link_or_copy)
+                    shutil.copytree(target / current, staging, symlinks=True, copy_function=_link_or_copy)
                 else:
-                    staging.mkdir(parents=True)
+                    staging.mkdir()
 
                 self._fetch(staging, progress, options)
-
-                if target.is_dir():
-                    rename_path(target, old)
-
-                rename_path(staging, target)
-            finally:
+                self.__publish_fetch(generation)
+            except BaseException:
                 shutil.rmtree(staging, ignore_errors=True)
+                raise
 
-            shutil.rmtree(old, ignore_errors=True)
+            self.__remove_unused_fetches(generation)
 
-    def __staging_path(self: Self, suffix: str, /) -> Path:
-        '''Return the path next to `fetch_path` used to stage a fetch, as given by `suffix`.'''
-        target = self.fetch_path
-        return target.with_name(target.name + suffix)
+    def __fetch_generation(self: Self) -> str | None:
+        '''Return the generation of fetched files named by the manifest in `fetch_path`, or None if there is none.
 
-    def __recover_fetch(self: Self) -> None:
-        '''Restore the files of the last successful staged fetch and remove leftovers of failed ones.
+           Unreadable or invalid manifests are ignored, so that the next fetch
+           replaces them, but DatabaseError is raised for manifests of later
+           layout versions, so that their files are left alone.'''
+        try:
+            data = json.loads(read_shared_bytes(self.fetch_path / MANIFEST))
+        except FileNotFoundError:
+            return None
+        except (OSError, ValueError) as exc:
+            _LOGGER.warning(f'Ignoring unreadable fetch manifest of the {self.DB_INFO.db_id} database: {exc}')
+            return None
 
-           The fetch lock MUST be held exclusively. A fetch interrupted
-           between moving `fetch_path` aside and moving the staging copy
-           into place leaves only the files moved aside, which are moved
-           back.'''
-        target = self.fetch_path
-        old = self.__staging_path(_STAGING_OLD)
+        version = data.get('version') if isinstance(data, dict) else None
+        generation = data.get('generation') if isinstance(data, dict) else None
 
-        if old.is_dir() and not old.is_symlink() and not os.path.lexists(target):
-            rename_path(old, target)
+        if isinstance(version, int) and not isinstance(version, bool) and version > _FETCH_LAYOUT_VERSION:
+            raise DatabaseError(
+                f'The fetched files of the {self.DB_INFO.db_id} database use layout version {version}, '
+                f'but this version of frit only supports version {_FETCH_LAYOUT_VERSION}.',
+            )
 
-        for leftover in (_STAGING_NEW, _STAGING_OLD):
-            path = self.__staging_path(leftover)
+        if (
+            type(version) is not int or version != _FETCH_LAYOUT_VERSION or not isinstance(generation, str)
+            or _GENERATION.fullmatch(generation) is None
+        ):
+            _LOGGER.warning(f'Ignoring invalid fetch manifest of the {self.DB_INFO.db_id} database.')
+            return None
+
+        return generation
+
+    def __publish_fetch(self: Self, generation: str, /) -> None:
+        '''Make `generation` the published generation of fetched files by replacing the manifest naming it.'''
+        _write_atomic(
+            self.fetch_path / MANIFEST, json.dumps({'version': _FETCH_LAYOUT_VERSION, 'generation': generation}).encode('utf-8'),
+        )
+
+    def __legacy_fetch_path(self: Self) -> Path | None:
+        '''Return the directory holding files fetched with layout version 0 that readers used, or None if there is none.
+
+           This is `dats` in the state directory, or `dats.old` if a fetch
+           was interrupted after moving `dats` aside.'''
+        state = self.state_path
+
+        for name in _LEGACY_FETCH_DIRS[:2]:
+            path = state / name
+            if path.is_dir() and not path.is_symlink():
+                return path
+
+        return None
+
+    def __remove_legacy_fetch(self: Self) -> None:
+        '''Remove the directories of layout version 0 from the state directory, as far as possible.'''
+        state = self.state_path
+
+        for name in _LEGACY_FETCH_DIRS:
+            path = state / name
 
             if path.is_symlink():
                 path.unlink()
             else:
                 shutil.rmtree(path, ignore_errors=True)
 
-    def _published_fetch_path(self: Self) -> Path:
-        '''Return the directory holding the fetched files that readers use.
+    def __convert_legacy_fetch(self: Self) -> str | None:
+        '''Convert files fetched with layout version 0 to the current layout, returning the published generation.
 
-           This is `fetch_path`, unless a staged fetch was interrupted while
-           publishing its files, in which case it is the directory holding
-           the files of the previous fetch until the next fetch or clean
-           moves them back.'''
-        target = self.fetch_path
-        old = self.__staging_path(_STAGING_OLD)
-        return old if not os.path.lexists(target) and old.is_dir() and not old.is_symlink() else target
+           The fetch lock MUST be held exclusively. The files are linked or
+           copied into a new generation, so that this works while they are
+           open, and the directories of version 0 are then removed. Those
+           that cannot be removed, such as because their files are open, are
+           removed by a later call.'''
+        current = self.__fetch_generation()
+
+        if current is None and (legacy := self.__legacy_fetch_path()) is not None:
+            generation = uuid.uuid4().hex
+            target = self.fetch_path / generation
+            target.parent.mkdir(parents=True, exist_ok=True)
+
+            try:
+                shutil.copytree(legacy, target, symlinks=True, copy_function=_link_or_copy)
+                self.__publish_fetch(generation)
+            except BaseException:
+                shutil.rmtree(target, ignore_errors=True)
+                raise
+
+            _LOGGER.info(f'Converted the fetched files of the {self.DB_INFO.db_id} database to layout version {_FETCH_LAYOUT_VERSION}.')
+            current = generation
+
+        self.__remove_legacy_fetch()
+        return current
+
+    def __remove_unused_fetches(self: Self, current: str | None, /) -> None:
+        '''Remove the generations of fetched files other than `current`, as far as possible.
+
+           The fetch lock MUST be held exclusively, so that no reader uses
+           them. Files that frit or other programs still hold open on
+           Windows can keep a generation from being removed completely, in
+           which case a later fetch removes the rest.'''
+        try:
+            entries = tuple(self.fetch_path.iterdir())
+        except FileNotFoundError:
+            return
+
+        for entry in entries:
+            if entry.name != current and _GENERATION.fullmatch(entry.name) is not None and not entry.is_symlink() and entry.is_dir():
+                shutil.rmtree(entry, ignore_errors=True)
+
+    def _published_fetch_path(self: Self) -> Path | None:
+        '''Return the directory holding the fetched files that readers use, or None if there is none.
+
+           This is `fetch_path` for plugins that do not give
+           `staged_fetch=True`. For those that do, it is the generation
+           named by the manifest in `fetch_path`, or the files fetched with
+           layout version 0 if they have not been converted yet.'''
+        if not type(self).META.staged_fetch:
+            return self.fetch_path
+
+        generation = self.__fetch_generation()
+        return self.fetch_path / generation if generation is not None else self.__legacy_fetch_path()
+
+    def __prepare_fetched_files(self: Self) -> None:
+        '''Convert files fetched with an earlier layout and remove unused ones. The fetch lock MUST be held exclusively.'''
+        if type(self).META.staged_fetch:
+            self.__remove_unused_fetches(self.__convert_legacy_fetch())
 
     def _fetch(self: Self, target: Path, progress: FetchProgress | None, options: FetchOptions, /) -> None:
         '''Fetch the files of the database into `target`.
 
-           `target` is `fetch_path`, or a staging copy of it if the plugin
-           gives `staged_fetch=True`, so implementations MUST only write
-           beneath `target`, and MUST NOT access `fetch_path` directly.
+           `target` is `fetch_path`, or a new generation directory holding a
+           copy of the current files if the plugin gives `staged_fetch=True`,
+           so implementations MUST only write beneath `target`, and MUST NOT
+           access `fetch_path` directly.
 
            The files MUST be in a format that frit can load, normally the
            format given by `DB_INFO.dat_format`, and each MUST be written
@@ -762,7 +864,7 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
 
     def _fetched_files(self: Self) -> bool:
         target = self._published_fetch_path()
-        return target.is_dir() and any(not p.name.startswith('.') and p.is_file() for p in target.rglob('*'))
+        return target is not None and target.is_dir() and any(not p.name.startswith('.') and p.is_file() for p in target.rglob('*'))
 
     def sources(self: Self) -> tuple[Path, ...]:
         '''Return the files or directories that `populate()` parses.
@@ -770,7 +872,8 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
            These are `fetch_path` if it holds any files, as given by
            `_published_fetch_path()`, and otherwise the
            paths returned by `_discover()`.'''
-        return (self._published_fetch_path(),) if self._fetched_files() else self._discover()
+        target = self._published_fetch_path()
+        return (target,) if target is not None and self._fetched_files() else self._discover()
 
     @contextmanager
     def _export_sources(self: Self, sources: Sequence[Path], /) -> Iterator[tuple[Path, ...]]:
@@ -798,6 +901,7 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
             raise DatabaseError(f'The {db_id} database does not support exporting its files.')
 
         with self.__exclusive(_FETCH_LOCK):
+            self.__prepare_fetched_files()
             sources = self.sources()
 
             if not sources:
@@ -1002,6 +1106,7 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
            is kept and is still used.'''
         # Keep source files stable between scanning and writing the parsed generation.
         with self.__exclusive(_FETCH_LOCK), self.__exclusive(_POPULATE_LOCK):
+            self.__prepare_fetched_files()
             sources = self.sources()
 
             if not sources:
@@ -1231,7 +1336,7 @@ class DatabasePlugin[ConfigT: DatabasePluginConfig = DatabasePluginConfig](FritP
 
             if paths:
                 report |= {
-                    'fetch_path': str(self.fetch_path),
+                    'fetch_path': str(published if (published := self._published_fetch_path()) is not None else self.fetch_path),
                     'parsed_path': str(self.parsed_path),
                     'sources': [str(source) for source in self.sources()],
                     'parse_errors': [{'path': str(error.path), 'error': str(error.error)} for error in self.parse_errors],

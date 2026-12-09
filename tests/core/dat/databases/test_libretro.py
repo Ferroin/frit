@@ -24,6 +24,7 @@ from frit.core.dat.databases.libretro import (
 )
 from frit.core.dat.libretro import LibretroFetchError
 from frit.core.dat.plugin import DatabasePluginConfig, FetchOptions
+lazy from tests.helpers import FetchGeneration, fetched_files_path
 
 if TYPE_CHECKING:
     from typing import Any, Final, Self
@@ -157,7 +158,7 @@ def test_fetch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, force: bool) -> 
     selected.fetch(options=LibretroFetchOptions(force=force))
     selected.fetch(options=LibretroFetchOptions(force=force, pattern='Sega - *.rdb'))
 
-    staging = plugin.fetch_path.with_name('dats.new')
+    staging = cast('Path', FetchGeneration(plugin.fetch_path))
     assert calls == [
         (DEFAULT_SOURCE_URL, staging, {'pattern': None, 'connection_retries': 2, 'progress': None, 'skip_unchanged': not force}),
         ('https://example.invalid/db.zip', staging, {'pattern': None, 'connection_retries': 0, 'progress': None, 'skip_unchanged': True}),
@@ -180,14 +181,13 @@ def test_fetch_removes_stale_files(tmp_path: Path, monkeypatch: pytest.MonkeyPat
 
     monkeypatch.setattr(dblibretro, 'fetch_database', fetch)
     plugin = _plugin(tmp_path)
-    plugin.fetch_path.mkdir(parents=True)
-    (plugin.fetch_path / 'Removed.rdb').write_bytes(b'old')
-    (plugin.fetch_path / 'Excluded.RDB').write_bytes(b'old')
-    (plugin.fetch_path / 'notes.txt').write_bytes(b'other')
+    (fetched_files_path(plugin) / 'Removed.rdb').write_bytes(b'old')
+    (fetched_files_path(plugin) / 'Excluded.RDB').write_bytes(b'old')
+    (fetched_files_path(plugin) / 'notes.txt').write_bytes(b'other')
 
     plugin.fetch()
 
-    assert sorted(str(path.relative_to(plugin.fetch_path)) for path in plugin.fetch_path.rglob('*') if path.is_file()) == [
+    assert sorted(str(path.relative_to(fetched_files_path(plugin))) for path in fetched_files_path(plugin).rglob('*') if path.is_file()) == [
         'notes.txt', os.path.join('sub', 'Kept.rdb'),
     ]
 
@@ -217,7 +217,7 @@ def test_fetch_and_populate(tmp_path: Path) -> None:
         patch.setattr(dblibretro, 'fetch_database', fetch)
         plugin.fetch()
 
-    assert tuple(path.relative_to(plugin.fetch_path).as_posix() for path in plugin.fetch_path.rglob('*.rdb')) == (
+    assert tuple(path.relative_to(fetched_files_path(plugin)).as_posix() for path in fetched_files_path(plugin).rglob('*.rdb')) == (
         'nested/Sega - Master System - Mark III.rdb',
     )
     result = plugin.populate()
@@ -251,5 +251,5 @@ def test_fetch_failure_keeps_previous_files(tmp_path: Path, monkeypatch: pytest.
     with pytest.raises(LibretroFetchError, match='truncated'):
         plugin.fetch()
 
-    assert {p.name: p.read_bytes() for p in plugin.fetch_path.iterdir()} == {'A.rdb': b'old a', 'B.rdb': b'old b'}
-    assert sorted(p.name for p in plugin.state_path.iterdir()) == ['dats', 'fetch.lock']
+    assert {p.name: p.read_bytes() for p in fetched_files_path(plugin).iterdir()} == {'A.rdb': b'old a', 'B.rdb': b'old b'}
+    assert sorted(p.name for p in plugin.state_path.iterdir()) == ['fetch.lock', 'fetched']

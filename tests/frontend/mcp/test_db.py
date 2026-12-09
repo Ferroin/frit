@@ -18,6 +18,7 @@ lazy from frit.core.dat.databases import libretro as dblibretro
 lazy from frit.core.dat.databases.libretro import LibretroDatabasePlugin
 lazy from frit.core.dat.plugin import database_plugin
 lazy from frit.frontend.mcp.tools import create_tools
+lazy from tests.helpers import fetched_files_path
 
 from .helpers import IN_PROCESS
 
@@ -281,9 +282,8 @@ def test_dat_match_db_ids(tools: dict[str, Callable[..., dict[str, object]]], ge
 def test_db_status_export_clean(tools: dict[str, Callable[..., dict[str, object]]], tmp_path: Path) -> None:
     '''Report managed DAT sizes, export the sources, and clean the downloaded copy.'''
     plugin = cast('LibretroDatabasePlugin', database_plugin('libretro'))
-    plugin.fetch_path.mkdir(parents=True, exist_ok=True)
     payload = _make_rdb('Example')
-    (plugin.fetch_path / 'Example.rdb').write_bytes(payload)
+    (fetched_files_path(plugin) / 'Example.rdb').write_bytes(payload)
     status = cast('dict[str, object]', tools['db_status'](db_id='libretro')['result'])
     assert status['dat_size'] == len(payload)
     assert status['parsed_size'] == 0
@@ -293,7 +293,7 @@ def test_db_status_export_clean(tools: dict[str, Callable[..., dict[str, object]
     }
     assert (destination / 'Example.rdb').read_bytes() == payload
     assert tools['db_clean'](db_id='libretro', parsed=True)['result'] == {'database': 'libretro', 'parsed': True}
-    assert not (plugin.fetch_path / 'Example.rdb').exists()
+    assert not (fetched_files_path(plugin) / 'Example.rdb').exists()
 
 
 
@@ -305,11 +305,10 @@ def test_db_status_without_local_files(tmp_path: Path, database_manager: object)
     load_plugin_modules(config)
     tools = create_tools(config)
     plugin = cast('LibretroDatabasePlugin', database_plugin('libretro'))
-    plugin.fetch_path.mkdir(parents=True, exist_ok=True)
-    (plugin.fetch_path / 'Example.rdb').write_bytes(_make_rdb('Example'))
+    (fetched_files_path(plugin) / 'Example.rdb').write_bytes(_make_rdb('Example'))
     status = cast('dict[str, object]', tools['db_status'](db_id='libretro')['result'])
     assert not {'fetch_path', 'parsed_path', 'sources'} & status.keys()
-    assert status['dat_size'] == (plugin.fetch_path / 'Example.rdb').stat().st_size
+    assert status['dat_size'] == (fetched_files_path(plugin) / 'Example.rdb').stat().st_size
     assert str(tmp_path) not in repr(status)
 
 
@@ -427,21 +426,21 @@ def test_implicit_parse_failures(
     monkeypatch.setattr(dblibretro, 'fetch_database', fetch)
     tools['db_update'](db_id='libretro')
     plugin = database_plugin('libretro')
-    good = plugin.fetch_path / 'Good.rdb'
+    good = fetched_files_path(plugin) / 'Good.rdb'
     good.write_bytes(b'RARCHDB\0' + bytes(8))
     os.utime(good, ns=(1, 1))
 
     assert [database.name for database in _database_collection('libretro')] == ['Good']
     assert 'previously parsed data is used' in caplog.text
 
-    (plugin.fetch_path / 'Other.rdb').write_bytes(_make_rdb('Other'))
+    (fetched_files_path(plugin) / 'Other.rdb').write_bytes(_make_rdb('Other'))
     caplog.clear()
     assert [database.name for database in _database_collection('libretro')] == ['Other']
     assert 'is incomplete, as 1 of its files could not be parsed' in caplog.text
 
-    (plugin.fetch_path / 'Other.rdb').unlink()
+    (fetched_files_path(plugin) / 'Other.rdb').unlink()
     plugin.clean(parsed=True)
-    good.parent.mkdir(parents=True, exist_ok=True)
+    good = fetched_files_path(plugin) / 'Good.rdb'
     good.write_bytes(b'RARCHDB\0' + bytes(8))
 
     with pytest.raises(ToolError, match=r'could not be parsed \(None of the files'):
