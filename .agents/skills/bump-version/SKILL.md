@@ -40,8 +40,10 @@ on GitHub for the change, and otherwise does not tag, push, build, or publish an
 
 ## 1. Validate the request
 
-1. Read `M.m.p` from `frit.core.version` and confirm that `COMPAT` equals `(M, m, p)` and that every version listed in
-   step 3 agrees with it. If any disagree, report the mismatches and stop.
+1. Read `M.m.p` from `frit.core.version` and confirm that `COMPAT` equals `(M, m, p)` and that every FRIT version listed in
+   step 3 agrees with it: the `version` fields of each `pyproject.toml` and `Cargo.toml`, the exact pins on FRIT
+   distributions, and the entries for FRIT's own packages in `uv.lock` and each `Cargo.lock`. Versions of third-party
+   packages in the lock files MUST be ignored. If any FRIT version disagrees, report the mismatches and stop.
 2. Derive the new version from the requested component, or validate the exact version given, against the rules above.
 
 ## 2. Check the change against Semantic Versioning
@@ -52,10 +54,11 @@ on GitHub for the change, and otherwise does not tag, push, build, or publish an
 
 2. Inspect every commit in `BASE..main`: read `git log --format='%h %s%n%b' BASE..main` for Conventional Commit types,
    `!` markers, and `BREAKING CHANGE:` footers, and review `git diff BASE main` of the public interfaces
-   (non-underscore names and documented behaviour of `frit.core`, `frit.config`, `frit.frontend.common`, the CLI
+   (non-underscore names and documented behaviour of `frit.core`, `frit.config`, the CLI
    commands and options, the MCP tools, the configuration file schema, and the `frit.native` APIs used by other
    distributions). Commit messages MUST NOT be trusted alone: an incompatible change or new feature found in the diff
-   counts even if the commit type says otherwise.
+   counts even if the commit type says otherwise. `frit.frontend._common` has no stable public interface and MUST NOT
+   be treated as one; changes to it count only through their effect on the CLI or the MCP server.
 
 3. Classify the changes as the largest of:
    - **breaking**: any backwards-incompatible change to a public interface;
@@ -71,8 +74,8 @@ on GitHub for the change, and otherwise does not tag, push, build, or publish an
    - there are no commits in `BASE..main`.
 
    A larger increment than the changes require does not violate Semantic Versioning and needs no confirmation, but the
-   classification MUST still be reported. The user's confirmation, or refusal, MUST be recorded in the task progress
-   file.
+   classification MUST still be reported. The user's confirmation, or refusal, MUST be included in the report in
+   step 4, and in any progress record the agent's own instructions require.
 
 ## 3. Update the version
 
@@ -82,9 +85,10 @@ Replace the old version with the new one in each of these places, and nowhere el
 2. Each `packages/*/pyproject.toml`: the `version` field of `[project]`, and every exact pin on another FRIT
    distribution (`frit-...==M.m.p`, including pins with extras such as `frit-core[remote]==M.m.p`).
 3. Each `packages/*/Cargo.toml`: the `version` field of `[package]`.
-4. Each `packages/*/Cargo.lock`: regenerate it with `cargo update --workspace --offline` from that package's directory,
-   which changes only the version of the package itself. If that fails, the entry for the package itself MAY be edited
-   by hand, and `cargo metadata --locked --offline` MUST then succeed.
+4. Each `packages/*/Cargo.lock`: regenerate it with `cargo update --workspace --offline` from that package's directory.
+   If that fails, the entry for the package itself MAY be edited by hand, and `cargo metadata --locked --offline` MUST
+   then succeed. The resulting diff MUST change only the version of the package itself; if any other entry changes,
+   revert the lock file and report it to the user.
 5. `uv.lock`: regenerate it with `uv lock`. The resulting diff MUST change only the versions of FRIT distributions; if
    any third-party dependency changes, revert and report it to the user.
 
