@@ -6,7 +6,7 @@ name: Review
 
 on:
   pull_request:
-    # Adding the ci/full label reruns the checks with all of them selected.
+    # Adding ci/full reruns every check. Adding ci/artifacts requests the artifact build.
     types: [opened, synchronize, reopened, labeled]
   push:
     branches:
@@ -16,6 +16,7 @@ on:
 concurrency:
   group: >-
     review-${{ github.ref }}${{ github.event.action == 'labeled' && github.event.label.name != 'ci/full'
+    && github.event.label.name != 'ci/artifacts'
     && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
@@ -31,7 +32,8 @@ jobs:
   uv-cache:
     name: uv-cache
     # Every other job needs this one, so skipping it for events of other labels skips the whole run.
-    if: github.event.action != 'labeled' || github.event.label.name == 'ci/full'
+    if: >-
+      github.event.action != 'labeled' || github.event.label.name == 'ci/full' || github.event.label.name == 'ci/artifacts'
     runs-on: ubuntu-24.04
     steps:
       - name: Clone repository
@@ -64,8 +66,7 @@ jobs:
     runs-on: ubuntu-slim
     needs: uv-cache
     outputs:
-      run-pytest: ${{ steps.build.outputs.pytest }}
-      build-packages: ${{ steps.build.outputs.packages }}
+      run-pytest: ${{ steps.tests.outputs.pytest }}
       hooks: ${{ steps.hooks.outputs.hooks }}
       prek-hooks: ${{ steps.hooks.outputs.prek-hooks }}
       python: ${{ steps.config.outputs.python }}
@@ -142,12 +143,11 @@ jobs:
         env:
           HOOKS: ${{ steps.hooks.outputs.hooks }}
         run: uv run --no-sync .github/scripts/ci-config.py outputs --hooks "$HOOKS" --changed "$RUNNER_TEMP/changed"
-      - name: Select tests and package builds
-        id: build
-        # Pytest follows AGENTS.md. It needs native wheels even when only tests changed.
+      - name: Select pytest
+        id: tests
+        # Pytest follows the changed-file rules in AGENTS.md.
         run: |
           pytest=false
-          packages=false
           while IFS= read -r -d '' file; do
             case "$file" in
               tests/* | .github/scripts/* | .github/ci.yml | .github/workflows/artifacts.yml) pytest=true ;;
@@ -155,15 +155,8 @@ jobs:
               .bandit | .gersemirc | .pre-commit-config.yaml | .rumdl.toml | .yamllint.yml | _typos.toml) ;;
               *) pytest=true ;;
             esac
-            case "$file" in
-              packages/*/README.md | packages/*/LICENSE.md | LICENSE.md | LICENSES/*) packages=true ;;
-              *.md) ;;
-              packages/* | native/* | .gitmodules | .gitattributes | pyproject.toml | uv.lock | build-pex.py | \
-                .github/scripts/check-standalone.py | .github/ci.yml | .github/workflows/artifacts.yml) packages=true ;;
-            esac
           done < "$RUNNER_TEMP/build-paths"
           echo "pytest=$pytest" >> "$GITHUB_OUTPUT"
-          echo "packages=$packages" >> "$GITHUB_OUTPUT"
 
   # Runs each selected hook that has no job of its own, as a job of its own.
   prek:
@@ -441,8 +434,7 @@ jobs:
       - name: Run mypy
         run: uv run --no-sync mypy
 
-  # Runs the test suite against the wheels of the native distributions that the build job built and tested, instead of
-  # building them again, for each platform and Python version listed for pytest in .github/ci.yml.
+  # Runs the test suite on the platforms and Python versions listed in .github/ci.yml.
   # The native extensions are built from source in each job instead of being taken from the build job, so that the tests
   # neither wait for nor depend on the build and standalone tests.
   pytest:
@@ -633,7 +625,7 @@ jobs:
   native-free-threaded:
     needs: changes
     if: >-
-      github.event_name == 'pull_request' && needs.changes.outputs.build == 'true'
+      github.event_name == 'pull_request' && needs.changes.outputs.run-pytest == 'true'
       && needs.changes.outputs.native-free-threaded != '[]'
     name: native-free-threaded (${{ matrix.platform }}, ${{ matrix.package }})
     runs-on: ${{ matrix.runner }}
@@ -751,12 +743,11 @@ jobs:
     needs: changes
     if: >-
       github.event_name == 'pull_request' &&
-      (needs.changes.outputs.run-pytest == 'true' || needs.changes.outputs.build-packages == 'true')
+      (contains(github.event.pull_request.labels.*.name, 'ci/full') || contains(github.event.pull_request.labels.*.name, 'ci/artifacts'))
     name: build
     permissions:
       contents: read
     uses: ./.github/workflows/artifacts.yml
     with:
-      build-packages: ${{ needs.changes.outputs.build-packages == 'true' }}
       werror: true
       sccache: true
