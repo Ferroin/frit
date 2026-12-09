@@ -172,11 +172,16 @@ def fetch_database(
                     continue
                 if pattern is not None and not fnmatchcase(PurePosixPath(info.filename).name, pattern):
                     continue
-                member = Path(info.filename)
-                if member.is_absolute() or '..' in member.parts:
+                # The member's name is checked as text, and only the directories holding it are resolved: on Windows,
+                # resolving a file that another fetch is replacing can fail and give a path in another form.
+                member = PurePosixPath(info.filename)
+                if (
+                    member.is_absolute() or not member.parts or any(part in ('', '.', '..') for part in member.parts)
+                    or any(c in info.filename for c in ('\\', ':'))
+                ):
                     raise LibretroFetchError(f'Unsafe archive member path: {info.filename!r}')
-                dest = (root / member).resolve()
-                if not dest.is_relative_to(root):
+                dest = root.joinpath(*member.parts)
+                if len(member.parts) > 1 and not dest.parent.resolve().is_relative_to(root):
                     raise LibretroFetchError(f'Unsafe archive member path: {info.filename!r}')
                 members.append((info, dest))
 
