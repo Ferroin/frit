@@ -477,38 +477,10 @@ jobs:
           SCCACHE_IGNORE_SERVER_IO_ERROR: '1'
           RUSTC_WRAPPER: sccache
         run: uv sync --no-group pex-bootstrap --locked --all-extras
-      # TEMPORARY: instrumentation for the macOS worker crashes; remove once the cause is found.
-      - name: Log interpreter and package versions
-        if: runner.os == 'macOS'
-        run: |
-          uv run --no-sync python -VV
-          uv run --no-sync python -c 'import ssl, sys; print(ssl.OPENSSL_VERSION, sys.platform)'
-          uv pip list
-      - name: Run the crashing tests without workers
-        if: runner.os == 'macOS'
-        continue-on-error: true
-        env:
-          PYTHONFAULTHANDLER: '1'
-        run: |
-          for attempt in 1 2 3; do
-            echo "::group::Attempt $attempt"
-            uv run --no-sync pytest -n0 -v -p no:cacheprovider --no-cov \
-              tests/core/dat/retroachievements/test_api.py \
-              tests/core/dat/retroachievements/test_cache.py \
-              tests/core/dat/test_libretro.py || echo "Attempt $attempt exited with status $?"
-            echo '::endgroup::'
-          done
       - name: Run pytest
         env:
           PYTHONFAULTHANDLER: '1'
         run: uv run --no-sync pytest --cov --cov-report=term-missing
-      - name: Upload macOS crash reports
-        if: ${{ always() && runner.os == 'macOS' }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: crash-reports-${{ matrix.platform }}-${{ matrix.python }}
-          path: ~/Library/Logs/DiagnosticReports
-          if-no-files-found: warn
       - name: Publish coverage summary
         if: ${{ !cancelled() }}
         run: uv run --no-sync coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
