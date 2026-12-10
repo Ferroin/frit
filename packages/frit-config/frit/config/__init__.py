@@ -32,6 +32,7 @@ lazy from .model import (
     PatchLimitsConfig,
     PluginModuleSettings,
     PluginSettings,
+    ROMInfoCacheConfig,
     SubmissionCacheConfig,
     TempFilesConfig,
 )
@@ -60,6 +61,7 @@ __all__: Final = (
     'PatchLimitsConfig',
     'PluginModuleSettings',
     'PluginSettings',
+    'ROMInfoCacheConfig',
     'SizeUnit',
     'SubmissionCacheConfig',
     'TempFilesConfig',
