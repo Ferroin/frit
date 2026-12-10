@@ -731,16 +731,20 @@ def edit_config_file(
     '''Atomically update `path` with the first candidate document from `transform(current_doc)` that validates.
 
     Holds an advisory cross-process `FileLock` across reading, transforming, validating, and atomically replacing
-    `path`. Preserves file permissions when `path` already exists.
+    `path`. Preserves file permissions when `path` already exists. When `path` is a symbolic link, the file it points
+    to is updated and the link is kept.
     '''
     suffix = path.suffix.lower()
     if suffix not in CONFIG_EXTENSIONS:
         raise ConfigError(f'Unsupported configuration format: {path.suffix.removeprefix(".") or path.name}')
 
-    path.parent.mkdir(parents=True, exist_ok=True)
+    # The format is given by the name `path` is loaded by, but replacing a symbolic link would turn it into a copy of
+    # the file it points to, so the file it points to is the one locked and replaced.
+    target = Path(os.path.realpath(path))
+    target.parent.mkdir(parents=True, exist_ok=True)
     format_name = suffix.removeprefix('.')
 
-    with FileLock(path.with_name(f'.{path.name}.lock')):
+    with FileLock(target.with_name(f'.{target.name}.lock')):
         if path.exists():
             mode: int | None = stat.S_IMODE(path.stat().st_mode)
             current = load_raw_config_file(path)
@@ -775,7 +779,7 @@ def edit_config_file(
         except TypeError as error:
             raise ConfigError(f'Could not serialize the {format_name} configuration: {error}') from error
 
-        stream = NamedTemporaryFile(dir=path.parent, prefix=f'.{path.name}.', delete=False)
+        stream = NamedTemporaryFile(dir=target.parent, prefix=f'.{target.name}.', delete=False)
         temporary = Path(stream.name)
         try:
             with stream:
@@ -784,7 +788,7 @@ def edit_config_file(
                 os.fsync(stream.fileno())
             if mode is not None:
                 temporary.chmod(mode)
-            replace_file(temporary, path)
+            replace_file(temporary, target)
         finally:
             temporary.unlink(missing_ok=True)
 
