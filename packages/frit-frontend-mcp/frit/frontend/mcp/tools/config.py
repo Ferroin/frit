@@ -3,11 +3,13 @@
 
 '''Tools reporting and modifying the features, plugins, and configuration of the server.'''
 
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Annotated, Any, Literal
+
+lazy from pydantic import Field
 
 lazy from frit.config import Config, ConfigError
 lazy from frit.config.features import feature_report
-lazy from frit.frontend._common.config import query_config_value, set_config_key, target_config_path
+lazy from frit.frontend._common.config import UNSET, query_config_value, set_config_key, target_config_path
 lazy from mcp.server.mcpserver.exceptions import ToolError
 
 if TYPE_CHECKING:
@@ -22,6 +24,11 @@ def _disabled_tools_warnings(config: Config) -> list[str]:
     if unknown := unknown_disabled_tools(config.mcp):
         return [f'mcp.disabled-tools lists unknown tools: {", ".join(unknown)}']
     return []
+
+
+def _omit_default(schema: dict[str, Any]) -> None:
+    '''Leave the default of a parameter out of its JSON schema, for parameters whose default only marks their omission.'''
+    schema.pop('default', None)
 
 
 def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
@@ -94,7 +101,8 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
 
     def config_set(
         key: str,
-        value: Any = None,
+        # Omitting value is distinguished from null, which is a valid setting for nullable options.
+        value: Annotated[Any, Field(json_schema_extra=_omit_default)] = UNSET,
         unset: bool = False,
     ) -> dict[str, Any]:
         '''Set, append, extend, or unset a configuration value in the server configuration file. Requires mcp.local-files.
@@ -103,13 +111,16 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         a single element in value, or with [+] (such as hashes[+]) to extend the list with a JSON array in value; unset
         lists start from their default value.
 
-        Set unset to true (without passing a non-null value) to remove key from the configuration file so its default
-        is used. Do not submit passwords, API keys, or encryption keys; secret plugin options are rejected. The
-        updated configuration is validated before atomically saving it (creating config.yaml if no file exists).
-        Returns status saved, the file path written, and any warnings.
+        value is required unless unset is true, and may be null to set a nullable option to null. Set unset to true
+        (without passing value) to remove key from the configuration file so its default is used. Do not submit
+        passwords, API keys, or encryption keys; secret plugin options are rejected. The updated configuration is
+        validated before atomically saving it (creating config.yaml if no file exists). Returns status saved, the file
+        path written, and any warnings.
         '''
-        if unset and value is not None:
-            raise ToolError('value must be omitted or null when unset is true')
+        if unset and value is not UNSET:
+            raise ToolError('value must be omitted when unset is true')
+        if not unset and value is UNSET:
+            raise ToolError('value is required unless unset is true')
 
         path = target_config_path(state.config_file)
         try:
