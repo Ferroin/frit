@@ -15,6 +15,7 @@ lazy from compression import zstd
 lazy from time import time_ns
 lazy from uuid import uuid4
 
+lazy from .hash import HASH_SELECTORS
 lazy from ..filelock import FileLock
 lazy from ..util import path_fingerprint
 
@@ -127,6 +128,50 @@ def _decode_report(encoding: str, data: str | bytes) -> SafeInfoProp:
     return report
 
 
+def _hash_target(report: SafeInfoProp, location: HashLocation) -> bool:
+    '''Check that a hash location refers to a hash mapping in the report.'''
+    if not location or (location[-1] != 'hashes' and location[-3:-1] != ('hashes', 'components')):
+        return False
+    target = report
+    for part in location:
+        if isinstance(target, dict):
+            target = target.get(part)
+        elif isinstance(target, list) and isinstance(part, int) and 0 <= part < len(target):
+            target = target[part]
+        else:
+            return False
+    return isinstance(target, dict)
+
+
+def _decode_payload(
+    db: sqlite3.Connection, key: str, encoding: str, metadata: str | bytes, selected: str | None, hash_count: int,
+) -> tuple[SafeInfoProp, tuple[str, ...] | None, CachedHashes]:
+    '''Validate the report and separately stored hash data for lookup and pruning.'''
+    report = _decode_report(encoding, metadata)
+    names = None if selected is None else json.loads(selected)
+    if selected is not None and (
+        not isinstance(names, list) or any(not isinstance(name, str) or name not in HASH_SELECTORS for name in names)
+        or len(set(names)) != len(names)
+    ):
+        raise ValueError('Invalid ROM report hash selection')
+
+    algorithms = {HASH_SELECTORS[name] for name in names or ()}
+    hashes: CachedHashes = {}
+    for raw_location, algorithm, value in db.execute('SELECT location, algorithm, value FROM hash WHERE entry = ?', (key,)):
+        parts = json.loads(raw_location)
+        if not isinstance(parts, list) or any(type(part) not in (str, int) for part in parts):
+            raise ValueError('Invalid ROM report hash location')
+        location = tuple(parts)
+        if not _hash_target(report, location) or algorithm not in algorithms or not isinstance(value, str):
+            raise ValueError('Invalid ROM report hash')
+        hashes[location, algorithm] = value
+
+    # A selected algorithm can have no digest for a particular component.
+    if len(hashes) != hash_count:
+        raise ValueError('Incorrect ROM report hash count')
+    return report, None if names is None else tuple(names), hashes
+
+
 def _decode_manifest(raw: str) -> tuple[tuple[Path, ...], tuple[PathDependency, ...], dict[str, str]]:
     required, dependencies, plugins = json.loads(raw)
     result: list[PathDependency] = []
@@ -234,22 +279,13 @@ class ROMInfoCache:
                 required, dependencies, plugins = _decode_manifest(manifest)
                 if not _dependencies_unchanged(dependencies):
                     return revision, None
-                report = _decode_report(encoding, metadata)
-                names = None if selected is None else json.loads(selected)
-                if names is not None and (not isinstance(names, list) or any(not isinstance(name, str) for name in names)):
-                    return revision, None
-                hashes = {
-                    (tuple(json.loads(location)), algorithm): value
-                    for location, algorithm, value in db.execute('SELECT location, algorithm, value FROM hash WHERE entry = ?', (key,))
-                }
+                report, names, hashes = _decode_payload(db, key, encoding, metadata, selected, hash_count)
             except (ValueError, TypeError, RecursionError):
-                return revision, None
-            if len(hashes) != hash_count or any(not isinstance(value, str) for value in hashes.values()):
                 return revision, None
             db.execute('UPDATE report SET accessed = ? WHERE key = ?', (time_ns(), key))
             return revision, ROMInfoEntry(
                 revision=revision, version=version, format_id=format_id, plugins=plugins, dependencies=dependencies,
-                required=required, report=report, selected=None if names is None else tuple(names), hashes=hashes,
+                required=required, report=report, selected=names, hashes=hashes,
             )
 
     def put(self: Self, key: str, source: Path, entry: ROMInfoEntry, *, previous: str | None = None) -> None:
@@ -292,11 +328,10 @@ class ROMInfoCache:
         invalid = []
         with db:
             rows = db.execute('''
-                SELECT key, source, encoding, metadata, manifest, selected, hash_count,
-                       (SELECT count(*) FROM hash WHERE hash.entry = report.key)
+                SELECT key, source, encoding, metadata, manifest, selected, hash_count
                 FROM report ORDER BY accessed, key
             ''').fetchall()
-            for key, source, encoding, metadata, manifest, selected, expected, actual in rows:
+            for key, source, encoding, metadata, manifest, selected, hash_count in rows:
                 try:
                     if not _source_exists(_path(source)):
                         missing.append((key,))
@@ -304,14 +339,10 @@ class ROMInfoCache:
                     required, dependencies, _ = _decode_manifest(manifest)
                     if any(not _source_exists(path) for path in required):
                         missing.append((key,))
-                    elif (
-                        expected != actual
-                        or (selected is not None and not isinstance(json.loads(selected), list))
-                        or not _dependencies_unchanged(dependencies)
-                    ):
+                    elif not _dependencies_unchanged(dependencies):
                         invalid.append((key,))
                     else:
-                        _decode_report(encoding, metadata)
+                        _decode_payload(db, key, encoding, metadata, selected, hash_count)
                 except (ValueError, TypeError, RecursionError):
                     invalid.append((key,))
             db.executemany('DELETE FROM report WHERE key = ?', missing)
