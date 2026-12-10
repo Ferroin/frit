@@ -213,39 +213,50 @@ class ROMInfoCache:
 
     def get(self: Self, key: str) -> ROMInfoEntry | None:
         '''Read a current filesystem entry and update its last-access time.'''
+        return self.lookup(key)[1]
+
+    def lookup(self: Self, key: str) -> tuple[str | None, ROMInfoEntry | None]:
+        '''Return the observed revision and a usable entry, if any.
+
+           Retain the revision of an invalid entry so rebuilding it cannot
+           overwrite a row published after this lookup.
+        '''
         if not self.__path.is_file():
-            return None
+            return None, None
         with self.__connect() as db, db:
             row = db.execute(
                 'SELECT revision, version, format_id, encoding, metadata, manifest, selected, hash_count FROM report WHERE key = ?', (key,),
             ).fetchone()
             if row is None:
-                return None
+                return None, None
             revision, version, format_id, encoding, metadata, manifest, selected, hash_count = row
             try:
                 required, dependencies, plugins = _decode_manifest(manifest)
                 if not _dependencies_unchanged(dependencies):
-                    return None
+                    return revision, None
                 report = _decode_report(encoding, metadata)
                 names = None if selected is None else json.loads(selected)
                 if names is not None and (not isinstance(names, list) or any(not isinstance(name, str) for name in names)):
-                    return None
+                    return revision, None
                 hashes = {
                     (tuple(json.loads(location)), algorithm): value
                     for location, algorithm, value in db.execute('SELECT location, algorithm, value FROM hash WHERE entry = ?', (key,))
                 }
             except (ValueError, TypeError, RecursionError):
-                return None
+                return revision, None
             if len(hashes) != hash_count or any(not isinstance(value, str) for value in hashes.values()):
-                return None
+                return revision, None
             db.execute('UPDATE report SET accessed = ? WHERE key = ?', (time_ns(), key))
-            return ROMInfoEntry(
+            return revision, ROMInfoEntry(
                 revision=revision, version=version, format_id=format_id, plugins=plugins, dependencies=dependencies,
                 required=required, report=report, selected=None if names is None else tuple(names), hashes=hashes,
             )
 
     def put(self: Self, key: str, source: Path, entry: ROMInfoEntry, *, previous: str | None = None) -> None:
-        '''Publish a complete entry if inputs and the preceding cache revision still agree.'''
+        '''Publish a complete entry if inputs and the observed cache revision still agree.
+
+           Use the revision from lookup(), including None when the key was absent.
+        '''
         if self.__max_entries < 1:
             return
         manifest = _dump((
@@ -257,7 +268,7 @@ class ROMInfoCache:
         with self.__connect() as db:
             with db:
                 row = db.execute('SELECT revision FROM report WHERE key = ?', (key,)).fetchone()
-                if row is not None and previous is not None and row[0] != previous:
+                if (None if row is None else row[0]) != previous:
                     return
                 if not _dependencies_unchanged(entry.dependencies):
                     return

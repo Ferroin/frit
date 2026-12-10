@@ -7,6 +7,7 @@ import sqlite3
 
 from compression import zstd
 from contextlib import closing
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import pytest
@@ -111,3 +112,30 @@ def test_mixed_report_encodings(tmp_path: Path) -> None:
 
     assert ROMInfoCache(database, max_entries=8).prune().removed == 1
     assert cache.stat()[0] == 3
+
+def test_concurrent_publication(tmp_path: Path) -> None:
+    '''A rebuild MUST only replace the previously observed revision, even after a miss.'''
+    database = tmp_path / 'info.sqlite3'
+    source = tmp_path / 'game'
+    source.touch()
+    first = ROMInfoCache(database, max_entries=8)
+    second = ROMInfoCache(database, max_entries=8)
+    initial = ROMInfoEntry(
+        revision='', version='old', format_id='test', plugins={}, required=(source,),
+        dependencies=((source, path_fingerprint(source)),), report={}, selected=None, hashes={},
+    )
+    revision, entry = first.lookup('game')
+    assert revision is None and entry is None
+    second.put('game', source, initial)
+    first.put('game', source, replace(initial, version='late'), previous=revision)
+    stored = first.get('game')
+    assert stored is not None and stored.version == 'old'
+
+    with closing(sqlite3.connect(database)) as db, db:
+        db.execute("UPDATE report SET encoding = 'broken' WHERE key = 'game'")
+    revision, entry = first.lookup('game')
+    assert revision == stored.revision and entry is None
+    second.put('game', source, replace(initial, version='new'), previous=revision)
+    first.put('game', source, replace(initial, version='late'), previous=revision)
+    stored = first.get('game')
+    assert stored is not None and stored.version == 'new'

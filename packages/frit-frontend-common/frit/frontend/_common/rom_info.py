@@ -184,11 +184,11 @@ def rom_info(
         config.rom_info_path, max_entries=config.rom_info.disk_entries, compression=config.rom_info.compression,
     )
     try:
-        entry = cache.get(key)
+        lookup = cache.lookup(key)
     except (OSError, sqlite3.Error) as error:
         _LOGGER.debug('Cannot read ROM info cache: %s', error)
-        entry = None
-    previous = None if entry is None else entry.revision
+        lookup = None
+    previous, entry = (None, None) if lookup is None else lookup
     action = ROMInfoCacheAction.REFRESH_ALL if entry is None else _action(entry, versions, plugins)
     if action is ROMInfoCacheAction.REFRESH_ALL:
         entry = None
@@ -223,7 +223,7 @@ def rom_info(
     normalized = {normalize_rom_info_dependency(path, state) for path, state in observed}
     if entry is not None and prior_names is not None:
         normalized.update(entry.dependencies)
-    if cacheable is None or cacheable():
+    if lookup is not None and (cacheable is None or cacheable()):
         try:
             cache.put(
                 key, required[0], ROMInfoEntry(
