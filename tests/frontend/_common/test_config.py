@@ -332,6 +332,33 @@ def test_apply_key_change_and_list_ops(monkeypatch: pytest.MonkeyPatch) -> None:
     }
 
 
+def test_field_name_spellings(tmp_path: Path) -> None:
+    '''Keys spelled with the field names the model accepts MUST be read, changed, and removed in place.'''
+    path = tmp_path / 'config.yaml'
+    path.write_text('version: 1\ntemp-files:\n  compression_level: 3\nmcp:\n  disabled_tools: [rom_info]\n')
+    assert query_config_value('temp-files.compression-level', source='file', config_file=path) == 3
+    assert query_config_value('mcp.disabled_tools[0]', source='file', config_file=path) == 'rom_info'
+
+    set_config_key(path, 'temp-files.compression-level', value=5)
+    set_config_key(path, 'mcp.disabled-tools[]', value='rom_verify')
+    assert load_raw_config_file(path) == {
+        'version': 1, 'temp-files': {'compression_level': 5}, 'mcp': {'disabled_tools': ['rom_info', 'rom_verify']},
+    }
+
+    # Unsetting MUST remove every spelling, so that no other one takes effect instead.
+    path.write_text('version: 1\ntemp-files:\n  compression_level: 3\n  compression-level: 4\n')
+    assert query_config_value('temp-files.compression_level', source='file', config_file=path) == 4
+    set_config_key(path, 'temp-files.compression-level', value=6)
+    assert load_config_file(path).temp_files.compression_level == 6
+    set_config_key(path, 'temp-files.compression-level', unset=True)
+    assert load_raw_config_file(path) == {'version': 1}
+
+    # Sections that do not accept field names are left to validation.
+    assert apply_key_change({'version': 1, 'temp_files': {}}, ('temp-files', 'compression-level'), value=1) == {
+        'version': 1, 'temp_files': {}, 'temp-files': {'compression-level': 1},
+    }
+
+
 def test_apply_key_change_errors() -> None:
     '''Invalid mutations, out-of-range indices, and incompatible intermediate containers MUST fail cleanly.'''
     with pytest.raises(ConfigKeyError, match='Cannot unset list write operator'):
