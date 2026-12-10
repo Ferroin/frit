@@ -133,6 +133,8 @@ def test_hash_scopes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_wrapper_and_collection(tmp_path: Path) -> None:
     for folder in ('first', 'second'):
+        # Only the modification time of the wrapper shows the second set added to it.
+        wait_for_new_timestamp(tmp_path)
         root = tmp_path / folder
         root.mkdir()
         for name in ('x.ic1', 'y.ic2', 'z.ic3'):
