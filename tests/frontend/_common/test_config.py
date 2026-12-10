@@ -359,6 +359,23 @@ def test_field_name_spellings(tmp_path: Path) -> None:
     }
 
 
+def test_apply_key_change_enabled_plugin_selectors() -> None:
+    '''Options MUST be settable within modules and plugins enabled with `true`, but not within disabled ones.'''
+    option = ('plugins', 'm', 'p', 'opt')
+    expected = {'version': 1, 'plugins': {'m': {'p': {'opt': 1}}}}
+    assert apply_key_change({'version': 1, 'plugins': {'m': {'p': True}}}, option, value=1) == expected
+    assert apply_key_change({'version': 1, 'plugins': {'m': True}}, option, value=1) == expected
+    assert apply_key_change({'version': 1, 'plugins': {'m': {'p': True}}}, (*option, ListWriteOp.APPEND), value=1) == {
+        'version': 1, 'plugins': {'m': {'p': {'opt': [1]}}},
+    }
+    for disabled in (False, None):
+        with pytest.raises(ConfigKeyError, match=r'plugins\.m\.p is not a mapping'):
+            apply_key_change({'version': 1, 'plugins': {'m': {'p': disabled}}}, option, value=1)
+    # Other values of true are not selectors.
+    with pytest.raises(ConfigKeyError, match='cli is not a mapping'):
+        apply_key_change({'version': 1, 'cli': True}, ('cli', 'units'), value='iec')
+
+
 def test_apply_key_change_errors() -> None:
     '''Invalid mutations, out-of-range indices, and incompatible intermediate containers MUST fail cleanly.'''
     with pytest.raises(ConfigKeyError, match='Cannot unset list write operator'):
