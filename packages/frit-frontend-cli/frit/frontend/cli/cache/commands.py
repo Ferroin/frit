@@ -58,9 +58,10 @@ def prune(ctx: click.Context) -> None:
        entries that are missing any of their files, and then the least
        recently used entries until no more than `cache.dat.disk-entries`
        remain. ROM info entries for missing sources are removed first,
-       then invalid entries, then the least recently used entries until
-       the configured ROM info limit is met. The ROM info database is
-       compacted. The total number of entries removed and bytes freed
+       then invalid entries. If the cache was over its limit, enough
+       least recently used entries are removed to meet the limit and
+       remove at least 1% of its configured capacity, rounded down with
+       a minimum of one entry. The ROM info database is compacted. The total number of entries removed and bytes freed
        across the caches are reported.'''
     cache = dat_disk_cache()
 
