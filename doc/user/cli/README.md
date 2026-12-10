@@ -230,8 +230,29 @@ configuration folder, including the [settings of the plugins](../CONFIG.md#plugi
 success, including when there is no configuration file. If the file is invalid, it reports the problems on stderr and
 exits with status 14. Configured plugins that their module does not provide, and unknown tools in
 `mcp.disabled-tools` when the MCP frontend is installed, are reported as warnings on stderr. The
-configuration file is only loaded by commands that use it, so help, `frit version`, `frit config check`, and
-`frit config setup` still work when it is invalid.
+configuration file is only loaded by commands that use it, so help, `frit version`, `frit config check`,
+`frit config get --raw`, `frit config get --default`, `frit config set`, and `frit config setup` still work when it is
+invalid.
+
+`frit config get KEY` prints the configuration value or section at `KEY` in the selected `--output-format`. `KEY` uses
+Python/JSON-style paths: dot-separated identifiers (accepting both hyphenated configuration keys such as
+`cache.rom-info.disk-entries` and underscored Python field names such as `cache.rom_info.disk_entries`), quoted mapping
+keys in brackets for keys containing dots (such as `plugins["frit.core.formats"].nintendo_wii.rvz_compression`), and
+signed integer list indices (such as `hashes[0]` or `hashes[-1]`). By default, or with `--effective`, it reads from the
+effective configuration with global command-line overrides applied. `--raw` reads only the value explicitly written in
+the configuration file, and `--default` reads the built-in default value (including declared defaults of plugin
+options). Configuration errors and missing keys are reported on stderr and exit with status 14.
+
+`frit config set KEY VALUE` updates `KEY` in the file given with `--config-file`, the file found in the user
+configuration folder, or a new `config.yaml` in that folder when none exists, validating the change and replacing the
+file atomically without preserving comments or formatting. Values are parsed according to the option's type (accepting
+JSON or YAML literals, unquoted strings for text/path options, and comma-separated or bracketed lists for list
+options). Suffix a list key with `[]` (for example `frit config set 'hashes[]' blake3`) to append a single element, or
+with `[+]` (for example `frit config set 'hashes[+]' 'blake3, xxh3_64'`) to extend the list with multiple elements;
+when the list is not yet set in the file, extending starts from its default list (or `[]` when its default is `null`).
+`frit config set --unset KEY` removes `KEY` from the file (pruning empty parent sections, or deleting the indexed item
+for `KEY[INDEX]`). Warnings are printed on stderr, and invalid changes exit with status 14 without modifying the file.
+
 Where offered, `--exclude-rom-formats`, `--exclude-patch-formats`, `--exclude-container-formats`, and
 `--exclude-dat-formats` take comma-separated IDs. They default to the corresponding
 [`exclude-formats`](../CONFIG.md#exclude-formats) lists; `none` clears the list. IDs and aliases are matched ignoring
@@ -334,6 +355,8 @@ Arguments in capitals are values you supply; options are omitted here for readab
 | `dat report [DATPATH] DIRECTORY [REPORTFILE]` | Write a CSV, YAML, or JSON report of the ROMs found under a directory that match DATs, the configured `dats` with `--default-dats` or without `DATPATH`, or managed databases with `--db`. |
 | `config check` | Load and validate the configuration file, including its plugin settings. |
 | `config dump yaml` / `toml` / `json` | Print effective configuration in the named format. |
+| `config get [--effective\|--raw\|--default] KEY` | Print a configuration value or section selected by a Python/JSON-style key path. |
+| `config set [--unset] KEY [VALUE]` | Set, append (`KEY[]`), extend (`KEY[+]`), or unset a configuration value in the configuration file. |
 | `config setup [PATH]` | Edit a configuration file interactively with menus. |
 | `cache stat` | Report the number of entries and total apparent size of each cache. |
 | `cache prune` | Remove outdated and excess cache entries, compact the ROM info cache, and report entries removed and space freed. |

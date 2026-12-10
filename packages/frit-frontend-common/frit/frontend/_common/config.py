@@ -167,7 +167,7 @@ def redact_plugin_options(document: Mapping[str, Any]) -> dict[str, Any]:
 def _json_compatible(value: object) -> object:
     '''Convert Python objects (such as `Path`, `Enum`, `tuple`, `frozendict`) to JSON-serializable values.'''
     if isinstance(value, Enum):
-        return value.value
+        return value.name
     if isinstance(value, Path):
         return str(value)
     if isinstance(value, (list, tuple)):
