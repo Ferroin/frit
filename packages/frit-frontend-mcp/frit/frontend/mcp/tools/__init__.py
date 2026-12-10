@@ -63,6 +63,8 @@ _TOOL_ORDER: Final = (
     'cache_stat',
     'plugins',
     'config_dump',
+    'config_get',
+    'config_set',
     'cache_prune',
     'patch_check',
     'patch_apply',

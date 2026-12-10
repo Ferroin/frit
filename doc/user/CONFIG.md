@@ -18,9 +18,10 @@ options that hold paths.
 
 Command-line options override configuration values. `frit config dump yaml`, `toml`, or `json` prints the effective
 configuration, including applicable global overrides from the command line.
-`frit config get` and `frit config set` read and update individual configuration keys or sections using
-Python/JSON-style key paths, and `frit config setup` edits a configuration file interactively; see the
-[CLI guide](cli/README.md#output-and-configuration).
+`frit config get` and `frit config set` (and the MCP `config_get` and `config_set` tools when `mcp.local-files` is
+enabled) read and update individual configuration keys or sections using Python/JSON-style key paths, and
+`frit config setup` (or MCP `config_setup`) edits a configuration file interactively; see the
+[CLI guide](cli/README.md#output-and-configuration) and [MCP guide](mcp/README.md#tools).
 `frit config check` loads and validates the configuration file, including its [plugin settings](#plugins), without
 running any other command.
 
