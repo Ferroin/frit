@@ -355,12 +355,16 @@ def save_document(path: Path, doc: Document, expected: bytes | None, *, force: b
 
     Raises `ConflictError`, without writing anything, if the contents of the file are no longer `expected`, with `None`
     meaning that it does not exist, unless `force` is set. Saves of the same file by several editors are serialized with
-    an advisory lock on `lock_path(path)`.
+    an advisory lock on `lock_path()` of the file. When `path` is a symbolic link, the file it points to is the one
+    locked and replaced, and the link is kept.
     '''
     data = dump_document(doc, path.suffix).encode('utf-8')
-    path.parent.mkdir(parents=True, exist_ok=True)
+    # The format is given by the name `path` is loaded by, but replacing a symbolic link would turn it into a copy of
+    # the file it points to, so the file it points to is the one locked and replaced.
+    target = Path(os.path.realpath(path))
+    target.parent.mkdir(parents=True, exist_ok=True)
 
-    with FileLock(lock_path(path)):
+    with FileLock(lock_path(target)):
         try:
             current: bytes | None = read_shared_bytes(path)
         except FileNotFoundError:
@@ -368,7 +372,7 @@ def save_document(path: Path, doc: Document, expected: bytes | None, *, force: b
         if not force and current != expected:
             raise ConflictError(f'{path} was changed since it was loaded')
 
-        temporary = NamedTemporaryFile(mode='wb', prefix=f'.{path.name}.', dir=path.parent, delete=False)
+        temporary = NamedTemporaryFile(mode='wb', prefix=f'.{target.name}.', dir=target.parent, delete=False)
         try:
             with temporary:
                 temporary.write(data)
@@ -377,8 +381,8 @@ def save_document(path: Path, doc: Document, expected: bytes | None, *, force: b
             # Temporary files are only accessible by their owner, which is kept for new files, as they may hold
             # credentials, but existing files keep their permissions.
             if current is not None:
-                os.chmod(temporary.name, stat.S_IMODE(path.stat().st_mode))
-            replace_file(temporary.name, path)
+                os.chmod(temporary.name, stat.S_IMODE(target.stat().st_mode))
+            replace_file(temporary.name, target)
         except BaseException:
             Path(temporary.name).unlink(missing_ok=True)
             raise

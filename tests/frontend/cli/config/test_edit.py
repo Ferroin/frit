@@ -227,6 +227,22 @@ def test_save_document_keeps_mode(tmp_path: Path) -> None:
     assert yaml.safe_load(path.read_text()) == {'version': 1, 'dats': 'x'}
 
 
+@pytest.mark.skipif(os.name == 'nt', reason='POSIX permissions')
+def test_save_document_symlink(tmp_path: Path) -> None:
+    '''A symbolic link MUST be kept, with the file it points to locked and updated in the format the link names.'''
+    (target := tmp_path / 'real' / 'settings.txt').parent.mkdir()
+    target.write_bytes(b'version: 1\n')
+    target.chmod(0o640)
+    (link := tmp_path / 'config.yaml').symlink_to(target)
+    document.save_document(link, {'version': 1, 'dats': 'x'}, b'version: 1\n')
+    assert link.is_symlink()
+    assert yaml.safe_load(target.read_text()) == {'version': 1, 'dats': 'x'}
+    assert stat.S_IMODE(target.stat().st_mode) == 0o640
+    # The lock is the one `frit config set` takes for the same file.
+    assert sorted(x.name for x in target.parent.iterdir()) == [document.lock_path(target).name, 'settings.txt']
+    assert sorted(x.name for x in tmp_path.iterdir()) == ['config.yaml', 'real']
+
+
 def test_save_document_conflict(tmp_path: Path) -> None:
     '''Files changed since they were loaded MUST NOT be overwritten unless forced.'''
     (path := tmp_path / 'config.toml').write_bytes(b'version = 1\n')
