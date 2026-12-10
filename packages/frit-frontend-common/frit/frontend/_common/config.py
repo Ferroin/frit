@@ -279,7 +279,10 @@ def _plugin_defaults_dict(module: str, plugin_id: str) -> dict[str, Any] | None:
 
 
 def inspect_target_schema(path: Sequence[KeySegment]) -> TargetSchema:
-    '''Return `TargetSchema` metadata for canonical `path` without terminal write operators.'''
+    '''Return `TargetSchema` metadata for canonical `path` without terminal write operators.
+
+    Paths the schema does not describe, such as those with unknown keys, get the metadata of an arbitrary value.
+    '''
     if (
         len(path) >= 4
         and path[0] == 'plugins'
@@ -308,8 +311,12 @@ def inspect_target_schema(path: Sequence[KeySegment]) -> TargetSchema:
         unwrapped, _ = _unwrap(current)
         if isinstance(unwrapped, type) and issubclass(unwrapped, BaseModel) and isinstance(segment, str):
             matched = next(
-                info for name, info in unwrapped.model_fields.items() if (info.alias or name) == segment
+                (info for name, info in unwrapped.model_fields.items() if (info.alias or name) == segment),
+                None,
             )
+            if matched is None:
+                # Unknown keys are rejected when the document is validated.
+                break
             default_node = default_node.get(segment, UNSET) if isinstance(default_node, Mapping) else UNSET
             if index == len(path) - 1:
                 return _schema_from_annotation(matched.annotation, default=default_node, secret=not matched.repr)
@@ -679,26 +686,27 @@ def apply_key_change(
             if not isinstance(value, list):
                 raise ConfigError(f'Value for {format_config_key(path)} must be a list')
             items.extend(copy.deepcopy(value))
-        container, leaf = _ensure_parent_container(updated, list_path)
-        assert isinstance(container, dict) and isinstance(leaf, str)
-        container[leaf] = items
+        # The list may itself be an item of another list, such as for `key[0][]`.
+        _store(updated, list_path, items)
         return updated
 
-    clean_path = cast('KeyPath', path)
-    container, leaf = _ensure_parent_container(updated, clean_path)
-    if isinstance(leaf, str):
-        assert isinstance(container, dict)
-        container[leaf] = copy.deepcopy(value)
-    else:
-        assert isinstance(container, list)
-        size = len(container)
-        try:
-            container[leaf] = copy.deepcopy(value)
-        except IndexError as e:
-            raise ConfigKeyError(
-                f'List index {leaf} out of range for {format_config_key(clean_path[:-1])} (length {size})',
-            ) from e
+    _store(updated, cast('KeyPath', path), copy.deepcopy(value))
     return updated
+
+
+def _store(doc: dict[str, Any], path: KeyPath, value: object) -> None:
+    '''Store `value` at `path` in `doc`, creating missing mapping sections, but not list items, on the way.'''
+    container, leaf = _ensure_parent_container(doc, path)
+    if isinstance(container, dict):
+        container[cast('str', leaf)] = value
+        return
+    size = len(container)
+    try:
+        container[cast('int', leaf)] = value
+    except IndexError as e:
+        raise ConfigKeyError(
+            f'List index {leaf} out of range for {format_config_key(path[:-1])} (length {size})',
+        ) from e
 
 
 def _validate_document(

@@ -385,6 +385,13 @@ def test_apply_key_change_errors() -> None:
     with pytest.raises(ConfigKeyError, match='hashes is not a list'):
         apply_key_change({'version': 1, 'hashes': 'bad'}, ('hashes', 0), unset=True)
 
+    # List operators MUST also work on, and report missing, lists that are items of other lists.
+    nested = {'version': 1, 'a': [[1], [2]]}
+    assert apply_key_change(nested, ('a', 1, ListWriteOp.APPEND), value=3) == {'version': 1, 'a': [[1], [2, 3]]}
+    assert apply_key_change(nested, ('a', -2, ListWriteOp.EXTEND), value=[4, 5]) == {'version': 1, 'a': [[1, 4, 5], [2]]}
+    with pytest.raises(ConfigKeyError, match='List index 2 out of range for a'):
+        apply_key_change(nested, ('a', 2, ListWriteOp.APPEND), value=3)
+
     # Non-list node encountered mid-path before an integer segment or at leaf integer segment.
     with pytest.raises(ConfigKeyError, match='a is not a list'):
         common_config._ensure_parent_container({'a': 'bad'}, ('a', 0, 0))
