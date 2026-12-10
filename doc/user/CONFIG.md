@@ -18,13 +18,16 @@ options that hold paths.
 
 Command-line options override configuration values. `frit config dump yaml`, `toml`, or `json` prints the effective
 configuration, including applicable global overrides from the command line.
+`frit config get` and `frit config set` read and update individual configuration keys or sections using
+Python/JSON-style key paths, and `frit config setup` edits a configuration file interactively; see the
+[CLI guide](cli/README.md#output-and-configuration).
 `frit config check` loads and validates the configuration file, including its [plugin settings](#plugins), without
 running any other command.
-`frit config setup` edits a configuration file interactively; see the [CLI guide](cli/README.md#output-and-configuration).
 
-The CLI only loads the configuration file for commands that use it. Help, `frit version`, and `frit config setup` do
-not load it, and `frit config check` only validates it, so they work even when it is invalid, and the configured logging
-settings and plugin modules do not apply to them.
+The CLI only loads the configuration file for commands that use it. Help, `frit version`, `frit config get --raw`,
+`frit config get --default`, `frit config set`, and `frit config setup` do not load it, and `frit config check` only
+validates it, so they work even when it is invalid, and the configured logging settings and plugin modules do not apply
+to them.
 
 Configuration options that are only used by one frontend are kept in a section named after it (`cli` or `mcp`). All
 other options apply to every frontend that uses them.

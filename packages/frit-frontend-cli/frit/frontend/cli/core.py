@@ -36,7 +36,16 @@ _QUIET_INVOCATION_KEY: Final = 'frit.frontend.cli.quiet_invocation'
 _CONFIG_INVOCATION_KEY: Final = 'frit.frontend.cli.config_invocation'
 
 #: Paths of the commands that do not use the configuration, so that it is not loaded when they are invoked.
-_CONFIG_FREE_COMMANDS: Final = frozenset({('config', 'check'), ('config', 'setup'), ('version',)})
+_CONFIG_FREE_COMMANDS: Final = frozenset({('config', 'check'), ('config', 'set'), ('config', 'setup'), ('version',)})
+
+
+def _uses_loaded_config(path: tuple[str | None, ...], option_args: list[str]) -> bool:
+    '''Return whether invoking `path` with `option_args` requires loading the active configuration.'''
+    if path in _CONFIG_FREE_COMMANDS:
+        return False
+    if path == ('config', 'get') and any(flag in option_args for flag in ('--raw', '--default')):
+        return False
+    return True
 
 
 class _RootGroup(Group):
@@ -68,7 +77,7 @@ class _RootGroup(Group):
         )
         # Help and incomplete or unknown command paths only show help or report a usage error.
         runs_command = not (help_requested or leaf is None or isinstance(leaf, click.Group))
-        ctx.meta[_CONFIG_INVOCATION_KEY] = runs_command and path not in _CONFIG_FREE_COMMANDS
+        ctx.meta[_CONFIG_INVOCATION_KEY] = runs_command and _uses_loaded_config(path, option_args)
         # Status reports follow the same rules as status messages. The MCP server does not report its status this way.
         if (
             runs_command and not ctx.meta[_QUIET_INVOCATION_KEY] and not ctx.meta.get(_MCP_INVOCATION_KEY)

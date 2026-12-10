@@ -14,6 +14,8 @@ CONFIG: Final = Group(
     lazy_commands=frozendict({
         'check': 'frit.frontend.cli.config.check.check',
         'dump': 'frit.frontend.cli.config.dump.DUMP',
+        'get': 'frit.frontend.cli.config.get.get',
+        'set': 'frit.frontend.cli.config.set.set_command',
         'setup': 'frit.frontend.cli.config.setup.setup',
     }),
 )

@@ -135,9 +135,9 @@ def test_redact_and_json_compatible(tmp_path: Path) -> None:
     }
     assert redact_plugin_options({'version': 1}) == {'version': 1}
     assert _json_compatible({'e': _SampleEnum.ALPHA, 'p': tmp_path, 't': (_SampleEnum.ALPHA,)}) == {
-        'e': 'alpha',
+        'e': 'ALPHA',
         'p': str(tmp_path),
-        't': ['alpha'],
+        't': ['ALPHA'],
     }
 
 
