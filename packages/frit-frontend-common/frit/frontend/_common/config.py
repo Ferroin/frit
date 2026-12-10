@@ -607,6 +607,9 @@ def _ensure_parent_container(doc: dict[str, Any], path: Sequence[KeySegment]) ->
                     raise ConfigKeyError(f'List {prefix} is not set in the configuration file')
                 node[segment] = {}
             child = node[segment]
+            if child is True and isinstance(next_segment, str) and path[0] == 'plugins' and depth in (1, 2):
+                # A module or plugin enabled without options is enabled with the options set within it.
+                child = node[segment] = {}
             if isinstance(next_segment, str) and not isinstance(child, dict):
                 raise ConfigKeyError(f'{prefix} is not a mapping and cannot contain {format_config_key(path[:depth + 2])}')
             if isinstance(next_segment, int) and not isinstance(child, list):
