@@ -10,7 +10,6 @@ lazy import os
 lazy import shutil
 lazy import subprocess
 lazy import sys
-lazy import time
 
 lazy from pathlib import Path
 lazy from threading import Barrier, Thread
@@ -34,6 +33,7 @@ lazy from frit.frontend.mcp.submissions import (
     safe_filename,
     text_digest,
 )
+lazy from tests.helpers import wait_for_new_timestamp
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -188,23 +188,24 @@ def test_eviction_by_count(tmp_path: Path) -> None:
 def test_eviction_order(tmp_path: Path) -> None:
     '''Files MUST be evicted least recently used first, counting reuse as use.
 
-       Uses are a second apart, so that coarse or lagging modification times set by the operating system cannot reorder them.'''
+       Each use waits for a later modification time, so that coarse or lagging modification times set by the operating
+       system cannot reorder them.'''
     store = _store(tmp_path, max_entries=2)
 
     with store.file(_b64(b'one'), 'a.bin') as one:
         pass
 
-    time.sleep(1)
+    wait_for_new_timestamp(one.parent)
 
     with store.file(_b64(b'two'), 'a.bin') as two:
         pass
 
-    time.sleep(1)
+    wait_for_new_timestamp(two.parent)
 
-    with store.file(_b64(b'one'), 'a.bin'):
+    with store.file(_b64(b'one'), 'a.bin') as again:
         pass
 
-    time.sleep(1)
+    wait_for_new_timestamp(again.parent)
 
     with store.file(_b64(b'three'), 'a.bin') as three:
         pass

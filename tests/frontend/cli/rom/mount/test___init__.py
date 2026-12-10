@@ -32,7 +32,7 @@ def test_mount_rom(
     '''ROMs MUST be mounted with FUSE on UNIX-like systems and Dokany on Windows, using the ROM file for defaults.'''
     romfile = tmp_path / 'image.rom'
     romfile.write_bytes(b'12345')
-    os.utime(romfile, ns=(0, 3_000_000_000))
+    os.utime(romfile, ns=(0, 4_000_000_000))
     calls: list[tuple[MountTree, str, dict[str, object]]] = []
     # Replacing os.name itself would make pathlib unusable.
     monkeypatch.setattr(mount_module, 'os', SimpleNamespace(name=platform, fsencode=os.fsencode))
@@ -42,7 +42,7 @@ def test_mount_rom(
     mount_module.mount_rom(cast('ROM', {'fs0': image}), romfile, tmp_path / 'mnt', symlinks='resolve')
     [(tree, mountpoint, kwargs)] = calls
     assert mountpoint == str(tmp_path / 'mnt')
-    assert tree.attributes(tree.lookup(('fs0',))).modified == 3_000_000_000
+    assert tree.attributes(tree.lookup(('fs0',))).modified == 4_000_000_000
     if platform == 'nt':
         assert kwargs == {'name': 'image.rom', 'size': 5, 'serial': zlib.crc32(b'image.rom')}
         assert tree.lookup(('FS0', 'file'))
@@ -63,11 +63,11 @@ def test_mount_rom_archive_member(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     '''ROMs inside archives MUST use the archive holding them for defaults.'''
     archive = tmp_path / 'set.zip'
     archive.write_bytes(b'1234567')
-    os.utime(archive, ns=(0, 5_000_000_000))
+    os.utime(archive, ns=(0, 6_000_000_000))
     calls: list[tuple[MountTree, dict[str, object]]] = []
     monkeypatch.setattr(mount_module, 'os', SimpleNamespace(name='posix', fsencode=os.fsencode, fspath=os.fspath))
     monkeypatch.setattr(fuse, 'mount', lambda tree, mountpoint, **kwargs: calls.append((tree, kwargs)))
     mount_module.mount_rom(cast('ROM', {'fs0': MemoryImage({'File': b''})}), archive / 'image.rom', tmp_path / 'mnt', symlinks='resolve')
     [(tree, kwargs)] = calls
     assert kwargs == {'name': 'image.rom', 'size': 7}
-    assert tree.attributes(tree.lookup(('fs0',))).modified == 5_000_000_000
+    assert tree.attributes(tree.lookup(('fs0',))).modified == 6_000_000_000

@@ -33,13 +33,13 @@ class _Packer(Protocol):
 
 
 def _write_rdb(directory: Path, crc: str, mtime: int = 1) -> None:
-    '''Write a libretro database with the modification time `mtime` seconds, which every file system can tell apart.'''
+    '''Write a libretro database with the modification time `2 * mtime` seconds, which every file system can tell apart.'''
     packer = cast('_Packer', import_module('msgpack'))
     body = packer.packb({'name': 'Synthetic Game', 'crc': bytes.fromhex(crc)}) + packer.packb(None)
     offset = 0x10 + len(body)
     path = directory / 'Sega - Master System.rdb'
     path.write_bytes(b'RARCHDB\0' + offset.to_bytes(8, 'big') + body + packer.packb({'count': 1}))
-    os.utime(path, ns=(mtime * 1_000_000_000, mtime * 1_000_000_000))
+    os.utime(path, ns=(mtime * 2_000_000_000, mtime * 2_000_000_000))
 
 
 def _config(tmp_path: Path, local_db: Path, **options: object) -> Config:
