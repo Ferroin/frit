@@ -32,7 +32,7 @@ lazy from frit.core.file import FileObjectInfo, open_file
 lazy from frit.core.plugin import PLUGIN_API_VERSION, PLUGIN_MANAGER, PluginKind, PluginState, format_plugin
 lazy from frit.core.registry import CONTAINER_REGISTRY, FORMAT_REGISTRY, PATCH_REGISTRY
 lazy from frit.core.types.exceptions import InvalidPath
-lazy from tests.helpers import wait_for_stable_fingerprint
+lazy from tests.helpers import wait_for_new_timestamp, wait_for_stable_fingerprint
 
 if TYPE_CHECKING:
     from collections.abc import Sequence, Set
@@ -817,6 +817,8 @@ def test_match_cache_nested_dependencies(tmp_path: Path) -> None:
     assert _OuterFormat.file_match(path) is FormatMatch.FULL_MATCH
     assert _OuterFormat.calls == before[0] + 1
 
+    # The rewrite keeps the size of the file, so only its modification time changes.
+    wait_for_new_timestamp(sibling)
     sibling.write_bytes(b'no')
     assert _OuterFormat.file_match(path) is FormatMatch.BAD_STRUCTURE
     assert (_OuterFormat.calls, _SiblingFormat.calls) == (before[0] + 2, before[1] + 1)

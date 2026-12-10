@@ -18,7 +18,7 @@ lazy from frit.core.registry import FORMAT_REGISTRY, ROMAutodetectionRegistry
 lazy from frit.core.rom.base import ROMFSFile, ROMFSImage
 lazy from frit.core.rom.header.exceptions import BadHeader
 lazy from frit.core.types.format import FormatMatch
-lazy from tests.helpers import private_rom_plugin
+lazy from tests.helpers import private_rom_plugin, wait_for_new_timestamp
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -95,6 +95,8 @@ def test_autodetect_tad_and_wad(tmp_path: Path) -> None:
     # Change the title namespace in both the ticket and TMD to WiiWare.
     data[0xC0 + 0x1DC:0xC0 + 0x1E0] = bytes.fromhex('00010001')
     data[0x380 + 0x18C:0x380 + 0x190] = bytes.fromhex('00010001')
+    # The cached match is only checked again once the modification time of the file changes.
+    wait_for_new_timestamp(path)
     path.write_bytes(data)
     assert FORMAT_REGISTRY.detect_format(path, formats=formats, ignore_extensions=True) == [(WiiWAD, FormatMatch.STRUCTURE_MATCH)]
 

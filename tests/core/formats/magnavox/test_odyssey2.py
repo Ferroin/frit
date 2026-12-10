@@ -29,6 +29,7 @@ import pytest
 lazy from frit.core.formats.magnavox import Odyssey2
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.types.format import FormatMatch
+lazy from tests.helpers import wait_for_new_timestamp
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -82,6 +83,8 @@ def test_heuristic_size_not_power_of_two(tmp_path: Path) -> None:
     path = tmp_path / 'game.o2'
     path.write_bytes(_build_rom(size=0x3000, bank_start=0x1800))
     assert Odyssey2.file_match(path) == FormatMatch.HEURISTIC_MATCH
+    # The cached match is only checked again once the modification time of the file changes.
+    wait_for_new_timestamp(path)
     path.write_bytes(_build_rom(size=0x3000, bank_start=0x2800))
     assert Odyssey2.file_match(path) == FormatMatch.EXTENSION_MATCH
 

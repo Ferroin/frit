@@ -31,6 +31,7 @@ lazy from frit.core.rom.optical.chd.dvd import CHDDVD, write_dvd_chd
 lazy from frit.core.rom.optical.chd.file import CHDFile, CHDTuning, MetadataEntry, write_chd
 lazy from frit.core.threads import get_max_threads, set_max_threads
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
+lazy from tests.helpers import wait_for_new_timestamp
 
 lazy from .builder import CHILD_SHA1, LegacyHunk, build_legacy, build_v5_uncompressed, chgd, cht2
 
@@ -98,6 +99,8 @@ def test_dvd_parent_lookup(
         assert isinstance(dvd, CHDDVD)
         assert hashlib.sha1(dvd.read(), usedforsecurity=False).hexdigest() == CHILD_SHA1
 
+    # Only the modification time of the directory shows the parent added to it.
+    wait_for_new_timestamp(tmp_path)
     parent.rename(tmp_path / parent.name)
     assert GenericCHD.file_match(child) is FormatMatch.FULL_MATCH
     rom = GenericCHD(child)
@@ -166,6 +169,8 @@ def test_cd_parent_chain_in_archive(tmp_path: Path) -> None:
     assert GenericCUE(cue)['data'].read() == expected
 
     root[104:124] = middle_sha1
+    # The rewritten archive keeps its size, so only its modification time shows the change.
+    wait_for_new_timestamp(archive)
     with zipfile.ZipFile(archive, 'w') as output:
         output.writestr('set/root.chd', root)
         output.writestr('set/middle.chd', middle)

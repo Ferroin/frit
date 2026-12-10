@@ -38,6 +38,7 @@ from frit.core.util import path_fingerprint
 lazy import frit.core.dat.plugin as plugin_module
 
 lazy from frit.core.util import open_shared
+lazy from tests.helpers import wait_for_new_timestamp
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -381,6 +382,8 @@ def test_parse_paths(plugin: _TestDatabase, monkeypatch: pytest.MonkeyPatch) -> 
     plugin.populate()
     assert [db.name for db in plugin.collection or ()] == ['B']
 
+    # The rewrite keeps the size of the file, so only its modification time changes.
+    wait_for_new_timestamp(plugin.fetch_path / 'a.testdb')
     (plugin.fetch_path / 'a.testdb').write_text(_db('A', 'aaaaaaab'))
     assert plugin.needs_update
 
@@ -493,6 +496,8 @@ def test_populate_parse_failure_keeps_old_data(plugin: _TestDatabase, monkeypatc
     manifest = (plugin.parsed_path / MANIFEST).read_bytes()
     generations = _generations(plugin)
     monkeypatch.setitem(_TestDatabase.fetch_files, 'a.testdb', _db('A', 'cccccccc'))
+    # The fetched file keeps its size, so only its modification time shows the change.
+    wait_for_new_timestamp(plugin.fetch_path / 'a.testdb')
     plugin.fetch()
     with pytest.MonkeyPatch.context() as patch, pytest.raises(DatabaseParseError, match='None of the files') as info:
         _failing_write_cache(patch)

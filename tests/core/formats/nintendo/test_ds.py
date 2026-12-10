@@ -423,7 +423,8 @@ def test_file_extensions(cls: type[FlatROM], extensions: set[str]) -> None:
 def test_dsi_extension(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
     '''DSi titles with the .dsi extension MUST fully match.'''
     for name, cls in (('synthetic-dsi.nds', NintendoDSi), ('synthetic-dsiware.nds', NintendoDSiDigital)):
-        path = _write(tmp_path, get_test_data(name).read_bytes(), 'test.dsi')
+        # Each title gets its own file, as a rewrite of the same size would only change its modification time.
+        path = _write(tmp_path, get_test_data(name).read_bytes(), f'{cls.__name__}.dsi')
         assert cls.file_match(path) == FormatMatch.FULL_MATCH
 
 

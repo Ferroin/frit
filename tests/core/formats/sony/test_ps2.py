@@ -43,6 +43,7 @@ lazy from frit.core.rom.optical.chd._native import NativeHunks
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from tests.core.rom.optical.chd.builder import V5Hunk, build_v5, build_v5_uncompressed, cht2, deflate
 lazy from tests.disc_descriptors import DescriptorTrack, check_descriptor_formats, write_mds
+lazy from tests.helpers import wait_for_new_timestamp
 
 from .ciso_builder import ciso
 
@@ -427,6 +428,8 @@ def test_bdv2_cd(tmp_path: Path) -> None:
 
     # PCSX2 only finds the filesystem of raw dumps at the Mode 2 user data offset.
     mode1 = build_track(Disc(files=DEFAULT_FILES, mode=1))
+    # The cached match is only checked again once the modification time of the file changes.
+    wait_for_new_timestamp(path)
     path.write_bytes(_bdv2(_bdv2_records(mode1, RAW_SECTOR), block_size=RAW_SECTOR, blocks=len(mode1) // RAW_SECTOR))
     assert PlayStation2BDV2.file_match(path) is FormatMatch.BAD_STRUCTURE
 
