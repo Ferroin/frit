@@ -469,6 +469,13 @@ class ROMInfoCacheConfig(_Model):
         description='Largest number of ROM reports kept on disk, or 0 to disable this cache.',
     )
 
+    compression: Literal['auto', 'always', 'never'] = Field(
+        default='auto', description=(
+            'Whether to compress ROM reports with Zstd level 1. `auto` compresses reports larger than 512 bytes '
+            'if compression saves at least 1%; `always` and `never` force the encoding on write.'
+        ),
+    )
+
 
 class CacheConfig(_Model):
     '''Configuration of the caches kept by frit.'''
