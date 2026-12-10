@@ -110,11 +110,14 @@ enable them through `frit-core` extras rather than importing `frit.native` direc
 
 ### `frit.config`
 
-`frit.config` re-exports its public interface at the package root from three submodules, with feature reporting in a
-fourth:
+`frit.config` re-exports its public interface at the package root from four submodules, with feature reporting in a
+fifth:
 
 - `frit.config.model`: immutable Pydantic configuration models (`Config` and section models).
 - `frit.config.loader`: `config_dir()`, `find_config_file()`, `load_config()`, `load_config_file()`, and `ConfigError`.
+- `frit.config.keys`: Python/JSON-style configuration key path parsing, model alias canonicalization, formatting, and
+  read-only lookup (`parse_config_key()`, `canonicalize_config_key()`, `format_config_key()`, `resolve_config_key()`,
+  `ListWriteOp`, and `ConfigKeyError`).
 - `frit.config.plugins`: `load_plugin_modules()` and `reload_plugin_modules()`, applying a `Config`'s `plugins`,
   `state_dir`, and DAT cache settings to a `PluginManager`.
 - `frit.config.features`: `feature_report()`, summarizing native extensions, DAT configuration, available hashes, and
