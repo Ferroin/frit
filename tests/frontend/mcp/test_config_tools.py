@@ -102,8 +102,15 @@ def test_config_set_mutations_secrets_and_warnings(tmp_path: Path) -> None:
 
     # Invalid arguments and invalid values raise ToolError without corrupting file.
     before = cfg_path.read_text()
-    with pytest.raises(ToolError, match='value must be omitted or null when unset is true'):
+    with pytest.raises(ToolError, match='value must be omitted when unset is true'):
         tools['config_set'](key='cli.units', value='iec', unset=True)
+    with pytest.raises(ToolError, match='value must be omitted when unset is true'):
+        tools['config_set'](key='cli.units', value=None, unset=True)
+    with pytest.raises(ToolError, match='value is required unless unset is true'):
+        tools['config_set'](key='cli.units')
+    # An explicit null MUST be used as the value instead of being treated as an omitted value. TOML cannot store this one.
+    with pytest.raises(ToolError, match='TOML cannot represent null at limits.max-expanded-size'):
+        tools['config_set'](key='limits.max-expanded-size', value=None)
 
     with pytest.raises(ToolError, match='Invalid configuration'):
         tools['config_set'](key='cli.units', value='invalid_unit')
@@ -139,6 +146,17 @@ def test_config_tools_local_files_and_worker_pool(tmp_path: Path, monkeypatch: p
         assert isinstance(get_call, CallToolResult)
         assert not get_call.is_error
         assert get_call.structured_content == {'result': 'MiB'}
+
+        # value is optional in the schema without advertising its internal default, and an explicit null is passed on.
+        schema = next(t for t in controller.server._tool_manager.list_tools() if t.name == 'config_set').parameters
+        assert schema['required'] == ['key']
+        assert 'default' not in schema['properties']['value']
+        null_call = await controller.server.call_tool('config_set', {'key': 'mcp.max-cat-size', 'value': None})
+        assert isinstance(null_call, CallToolResult)
+        assert not null_call.is_error
+        assert yaml.safe_load(cfg_path.read_text())['mcp']['max-cat-size'] is None
+        with pytest.raises(ToolError, match='value is required unless unset is true'):
+            await controller.server.call_tool('config_set', {'key': 'mcp.max-cat-size'})
 
         # Disabling local-files removes both tools and blocks direct calls.
         await controller.server.call_tool('config_set', {'key': 'mcp.local-files', 'value': False})

@@ -124,7 +124,7 @@ In the table, `file_path` can replace the pair `data` and `filename` when local 
 | `plugins` | None | Plugin modules, versions, enabled status, and configuration requirements. |
 | `config_dump` | Optional `format` (`json` by default, `toml`, or `yaml`) | Effective configuration text with plugin option values omitted. YAML output starts with a `---` document marker. |
 | `config_get` | `key`, optional `source` (`effective` by default, `file`, or `default`) | Configuration value or section selected by a Python/JSON-style key path, with plugin option values omitted as in `config_dump`. |
-| `config_set` | `key`, optional `value`, optional `unset` (`false` by default) | Set, append (`key[]`), extend (`key[+]`), or unset a configuration value in the server configuration file; returns `{status, path, warnings}`. |
+| `config_set` | `key`, `value` (unless `unset`), optional `unset` (`false` by default) | Set, append (`key[]`), extend (`key[+]`), or unset a configuration value in the server configuration file; returns `{status, path, warnings}`. |
 | `config_setup` | None | Save configuration changes entered through MCP form elicitation. |
 | `cache_stat` | None | Entries, size in bytes, and path of the DAT cache (`dat`) and the submission cache (`submission`). |
 | `cache_prune` | None | Number of stale or excess entries removed and bytes freed, in total and for the DAT cache (`dat`) and the submission cache (`submission`). |
@@ -180,8 +180,9 @@ dot-separated identifiers (accepting both hyphenated configuration keys and unde
 mapping keys in brackets, and signed integer list indices. Both tools require `mcp.local-files`. `config_get` accepts
 `source` (`effective` by default, `file`, or `default`) and omits plugin option values in the same way as
 `config_dump`. `config_set` accepts `key[]` to append a single element in `value`, `key[+]` to extend a list with an
-array in `value` (starting from the option's default list when unset), and `unset: true` to remove `key` from the file;
-secret plugin options (such as API keys and encryption keys) are rejected.
+array in `value` (starting from the option's default list when unset), and `unset: true` without `value` to remove
+`key` from the file. `value` is otherwise required, and `null` sets a nullable option to `null`. Secret plugin options
+(such as API keys and encryption keys) are rejected, including within values given for the keys that contain them.
 
 `config_setup` asks for a JSON object of changes using MCP form elicitation. It preserves omitted settings and validates
 changes before writing them. Use a client that supports form elicitation and keep credentials out of the form.
