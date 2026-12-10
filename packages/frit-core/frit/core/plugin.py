@@ -252,12 +252,16 @@ class FritPlugin[ConfigT = None](ABC):
     ) -> ROMInfoCacheAction:
         '''Decide whether a cached contribution remains valid after a version change.
 
-           The default refreshes everything. KEEP promises that detection,
+           Built-in plugins default to KEEP. Other plugins default to
+           REFRESH_ALL. KEEP promises that detection,
            metadata, and hash inputs are unchanged for this format.
            REFRESH_METADATA also requires unchanged detection and hash inputs,
            including component identities. For patch and container plugins,
            use REFRESH_ALL for changes that can affect the ROM bytes.
         '''
+        module = type(self).__module__
+        if any(module == builtin or module.startswith(f'{builtin}.') for builtin in BUILTIN_MODULES):
+            return ROMInfoCacheAction.KEEP
         return ROMInfoCacheAction.REFRESH_ALL
 
     @abstractmethod

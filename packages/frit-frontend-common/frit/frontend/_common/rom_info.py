@@ -37,6 +37,8 @@ if TYPE_CHECKING:
 _LOGGER: Final = logging.getLogger(__name__)
 _ALGORITHMS: Final = tuple(HASH_SELECTORS.values())
 _IDENTIFIERS: Final = ('retroachievements_hash', 'libretro_crc')
+# Increment when core-owned report, detection, or hash semantics invalidate old reports.
+_REPORT_COMPATIBILITY: Final = 1
 
 
 def _snapshot() -> tuple[str, dict[str, str], dict[str, tuple[FritPlugin, tuple[str, ...]]]]:
@@ -89,8 +91,14 @@ def _digest(value: object) -> str:
 def _action(
     entry: ROMInfoEntry, versions: dict[str, str], plugins: dict[str, tuple[FritPlugin, tuple[str, ...]]],
 ) -> ROMInfoCacheAction:
-    if entry.version != VERSION or entry.plugins.keys() != versions.keys():
+    if entry.plugins.keys() != versions.keys():
         return ROMInfoCacheAction.REFRESH_ALL
+    if entry.version != VERSION:
+        try:
+            if tuple(map(int, entry.version.split('.'))) >= tuple(map(int, VERSION.split('.'))):
+                return ROMInfoCacheAction.REFRESH_ALL
+        except ValueError:
+            return ROMInfoCacheAction.REFRESH_ALL
     result = ROMInfoCacheAction.KEEP
     for ident, version in versions.items():
         previous = entry.plugins[ident]
@@ -171,7 +179,7 @@ def rom_info(
             return rom.serializable_info_without_hashes() if selected is None else rom.serializable_info_with_hashes(selected)
 
     signature, versions, plugins = _snapshot()
-    key = _digest((str(source), tuple(map(str, patches)), tuple(map(str, required)), options, signature))
+    key = _digest((str(source), tuple(map(str, patches)), tuple(map(str, required)), options, signature, _REPORT_COMPATIBILITY))
     cache = ROMInfoCache(
         config.rom_info_path, max_entries=config.rom_info.disk_entries, compression=config.rom_info.compression,
     )

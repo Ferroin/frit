@@ -109,6 +109,25 @@ Durable AI-facing artifacts (instruction files, specs, skills) SHOULD state enfo
   changes, such as whether a distribution is built with Rust or has wheels tagged `abi3t` that free-threaded builds
   can load.
 
+## ROM info cache compatibility
+
+- Built-in plugins MUST default to `ROMInfoCacheAction.KEEP`. A change that affects cached results MUST update the
+  responsible plugin's `rom_info_cache_action()` for each affected format and every supported transition across the
+  change, including upgrades that skip releases. A transition crossing several changes MUST return the strongest
+  action required by any of them.
+- A ROM format plugin MUST return `REFRESH_ALL` when format detection, hash computation, hash input bytes, or
+  component identities can change. It MUST return `REFRESH_METADATA` for changes limited to report metadata.
+- A container or patch format plugin MUST return `REFRESH_ALL` when detection, container member selection, patch
+  discovery or application, or bytes supplied to the ROM can change. It MUST return `REFRESH_METADATA` for changes
+  limited to container or patch information in the report.
+- A filename parsing plugin MUST return `REFRESH_METADATA` when the set, order, or contents of parsed filename
+  results in the report can change.
+- DAT format and database plugins MUST return `KEEP` for changes limited to DAT parsing, database contents, or
+  matching. If a plugin also contributes to ROM info (including as another plugin's dependency), the required
+  action MUST follow the rules for the affected contribution.
+- For incompatible changes to core-owned report, detection, or hash semantics that no plugin hook covers, the ROM
+  report compatibility revision in `frit.frontend._common.rom_info` MUST be incremented.
+
 ## Repository structure
 
 The repository is a uv workspace containing independently publishable distributions that share the `frit` namespace
