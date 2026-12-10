@@ -5,6 +5,7 @@
 
 from typing import TYPE_CHECKING
 lazy import json
+lazy import os
 
 lazy from io import BytesIO
 lazy from types import SimpleNamespace
@@ -405,6 +406,11 @@ def test_info_cache_cue_parent_track(
     def fail(*args: object, **kwargs: object) -> None:
         pytest.fail('Parent-relative track caused a cache miss')
 
+    # Unrelated changes to the directory holding the sheet MUST NOT invalidate the entry, even though the missing
+    # disc.sbi lookup depends on it.
+    (tmp_path / 'unrelated').write_bytes(b'')
+    st = tmp_path.stat()
+    os.utime(tmp_path, ns=(st.st_atime_ns, st.st_mtime_ns + 1_000_000_000))
     monkeypatch.setattr(info_module, 'get_rom', fail)
     hit = runner.invoke(CLI, args)
     assert hit.exit_code == 0, hit.output
