@@ -51,7 +51,7 @@ class _Packer(Protocol):
 _MSGPACK: Final = cast('_Packer', import_module('msgpack'))
 #: A recognizable modification time, in nanoseconds, that every supported file system can store exactly. NTFS stores
 #: times in units of 100 ns.
-_MARKER_NS: Final = 1_000_000_000
+_MARKER_NS: Final = 2_000_000_000
 
 
 def _make_rdb(records: tuple[dict[str, object], ...]) -> bytes:
@@ -371,7 +371,7 @@ def test_fetch_database_skip_unchanged(tmp_path: Path) -> None:
     assert steps[1] == (libretro.EXTRACT_LABEL, 2, [1, 1])
     assert (dest / 'a.rdb').stat().st_mtime_ns == _MARKER_NS
     assert (dest / 'b.rdb').read_bytes() == b'bbbb'
-    assert (dest / 'b.rdb').stat().st_mtime_ns != 1
+    assert (dest / 'b.rdb').stat().st_mtime_ns != _MARKER_NS
 
     (dest / 'a.rdb').unlink()
     (dest / 'a.rdb').mkdir()
@@ -396,4 +396,4 @@ def test_fetch_database_skip_unchanged_unreadable(tmp_path: Path, monkeypatch: p
 
     monkeypatch.setattr(libretro, 'zlib', _Failing)
     fetch_database('https://example.com/db.zip', dest, transport=lambda _: archive, skip_unchanged=True)
-    assert (dest / 'a.rdb').stat().st_mtime_ns != 1
+    assert (dest / 'a.rdb').stat().st_mtime_ns != _MARKER_NS

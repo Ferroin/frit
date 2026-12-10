@@ -125,7 +125,7 @@ def test_entries_from_changed_file(test_format: type[FileDatabase], tmp_path: Pa
         os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns))
     else:
         _write(path, 'name=New', 'entry|New game|||')
-        os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns + 1_000_000_000))
+        os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns + 2_000_000_000))
 
     with pytest.raises(SourceChanged, match='has changed'):
         tuple(database)

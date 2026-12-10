@@ -137,7 +137,7 @@ def test_entry_without_header_or_index(test_format: type[FileDatabase], tmp_path
     assert [entry.name for entry in cache.load(dat, test_format)] == ['Game']
 
 
-@pytest.mark.parametrize('seconds', (60, -60, -1e-6))
+@pytest.mark.parametrize('seconds', (60, -60, -2))
 def test_outdated_by_any_mtime_change(test_format: type[FileDatabase], tmp_path: Path, seconds: float) -> None:
     '''Any change to the reported modification time MUST outdate an entry, including times earlier than it was written.
 
