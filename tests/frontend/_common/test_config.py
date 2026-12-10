@@ -464,6 +464,19 @@ def test_set_config_key_and_edit_errors(tmp_path: Path, monkeypatch: pytest.Monk
     assert set_config_key(path, 'cli.units', unset=True) == []
     assert 'cli' not in load_raw_config_file(path)
 
+    # A symbolic link MUST be kept, with the file it points to updated, even when the link names the format.
+    real = tmp_path / 'real' / 'settings.txt'
+    real.parent.mkdir()
+    real.write_text('version: 1\n')
+    os.chmod(real, 0o640)
+    link = tmp_path / 'linked.yaml'
+    link.symlink_to(real)
+    assert set_config_key(link, 'cli.units', cli_text='GiB') == []
+    assert link.is_symlink()
+    assert load_raw_config_file(link)['cli'] == {'units': 'GiB'}
+    assert stat.S_IMODE(real.stat().st_mode) == 0o640
+    assert sorted(p.name for p in real.parent.iterdir()) == ['.settings.txt.lock', 'settings.txt']
+
     # TOML file write via set_config_key.
     toml_path = tmp_path / 'config.toml'
     assert set_config_key(toml_path, 'hashes[]', cli_text='sha512') == []
