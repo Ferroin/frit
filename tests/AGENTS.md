@@ -31,6 +31,15 @@ These rules supplement the root `AGENTS.md`, whose requirement language and rule
 - All binary test data files that are not already compressed (either as an inherent aspect of their file format, or via an external compression
   mechanism) and are larger than or equal to 16 KiB in size uncompressed MUST be compressed using `zstd --ultra --long -22`. If the compressed
   file is larger than the original uncompressed file, it MAY be stored uncompressed.
+- Tests that depend on file system timestamps, such as tests expecting a change to a file or directory to change its
+  modification time or fingerprint, MUST NOT assume any particular timestamp resolution or that the clock used for
+  timestamps advances between operations. A test that relies on a later operation getting a later timestamp MUST call
+  `wait_for_new_timestamp()` from `tests/helpers.py` before that operation, and a test that relies on a timestamp
+  settling after an operation that other programs can delay, such as deleting a file on Windows, MUST call
+  `wait_for_stable_fingerprint()` from the same module. Tests MAY instead set timestamps explicitly, such as with
+  `os.utime()`, but explicitly set timestamps that a test expects to differ MUST differ by at least 2 seconds, and
+  explicitly set timestamps that a test reads back MUST be whole multiples of 2 seconds. Tests MUST NOT use `time.sleep()`
+  to wait for timestamps to change.
 - Tests of file autodetection across plugin load orders MUST compare sets of matches. Equal-priority matches MAY be
   returned in any relative order.
 - Test modules SHOULD NOT import other test modules. Shared helpers should be defined either using conftest.py, or in a
