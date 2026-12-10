@@ -367,6 +367,7 @@ def query_config_value(
                 target = 'in the user configuration directory' if path is None else f'at {path}'
                 raise ConfigError(f'No configuration file found {target}')
             doc = load_raw_config_file(path)
+            canonical = _raw_path(doc, canonical)[0]
         case _:
             doc = Config(version=CONFIG_VERSION).model_dump(mode='json')
             if (
@@ -535,6 +536,46 @@ def prepare_toml_document(settings: dict[str, Any], config: Config, directory: P
     return candidate
 
 
+def _raw_path(doc: Mapping[str, Any], path: KeyPath) -> tuple[KeyPath, tuple[str, ...]]:
+    '''Return canonical `path` spelled as in the raw document `doc`, and every spelling accepted for its last key.
+
+    Sections of the configuration model that allow population by name accept the Python name of a field, such as
+    `compression_level`, as well as its alias, `compression-level`. Each such key is spelled as the one the model reads
+    from `doc`: the alias when it is present, as validation prefers it, otherwise a present name, and otherwise the
+    alias. The last key's spellings are all those the model accepts, preferred first, or just the key itself outside
+    of the model's sections.
+    '''
+    current: object = Config
+    node: object = doc
+    spelled: list[KeySegment] = []
+    spellings: tuple[str, ...] = ()
+
+    for segment in path:
+        unwrapped, _ = _unwrap(current)
+        spellings = (segment,) if isinstance(segment, str) else ()
+        current = object
+        if isinstance(unwrapped, type) and issubclass(unwrapped, BaseModel) and isinstance(segment, str):
+            for name, info in unwrapped.model_fields.items():
+                if (info.alias or name) == segment:
+                    if unwrapped.model_config.get('populate_by_name') and name != segment:
+                        spellings = (segment, name)
+                    current = info.annotation
+                    break
+        if isinstance(segment, str):
+            present = [key for key in spellings if isinstance(node, Mapping) and key in node]
+            key = present[0] if present else segment
+            spelled.append(key)
+            node = node[key] if present and isinstance(node, Mapping) else UNSET
+        else:
+            spelled.append(segment)
+            try:
+                node = node[segment] if isinstance(node, list) else UNSET
+            except IndexError:
+                node = UNSET
+
+    return tuple(spelled), spellings
+
+
 def _raw_lookup(doc: Mapping[str, Any], path: Sequence[KeySegment]) -> object:
     node: object = doc
     for segment in path:
@@ -622,9 +663,9 @@ def apply_key_change(
     if unset:
         if any(isinstance(seg, ListWriteOp) for seg in path):
             raise ConfigKeyError(f'Cannot unset list write operator path {format_config_key(path)!r}')
-        clean_path = cast('KeyPath', path)
-        if clean_path == ('version',):
+        if path == ('version',):
             raise ConfigError('Cannot unset required configuration key "version"')
+        clean_path, spellings = _raw_path(updated, cast('KeyPath', path))
 
         containers: list[tuple[dict[str, Any] | list[Any], KeySegment]] = []
         node: object = updated
@@ -648,9 +689,13 @@ def apply_key_change(
 
         leaf = clean_path[-1]
         if isinstance(leaf, str):
-            if not isinstance(node, dict) or leaf not in node:
+            # Every accepted spelling is removed, as the model would otherwise read the value from another one.
+            present = [key for key in spellings if isinstance(node, dict) and key in node]
+            if not present:
                 return updated
-            del node[leaf]
+            assert isinstance(node, dict)
+            for key in present:
+                del node[key]
         else:
             if not isinstance(node, list):
                 raise ConfigKeyError(f'{format_config_key(clean_path[:-1])} is not a list')
@@ -677,8 +722,8 @@ def apply_key_change(
 
     if isinstance(path[-1], ListWriteOp):
         op = path[-1]
-        list_path = cast('KeyPath', path[:-1])
-        schema = inspect_target_schema(list_path)
+        schema = inspect_target_schema(cast('KeyPath', path[:-1]))
+        list_path = _raw_path(updated, cast('KeyPath', path[:-1]))[0]
         items = _baseline_list(updated, list_path, schema)
         if op is ListWriteOp.APPEND:
             items.append(copy.deepcopy(value))
@@ -690,7 +735,7 @@ def apply_key_change(
         _store(updated, list_path, items)
         return updated
 
-    _store(updated, cast('KeyPath', path), copy.deepcopy(value))
+    _store(updated, _raw_path(updated, cast('KeyPath', path))[0], copy.deepcopy(value))
     return updated
 
 
