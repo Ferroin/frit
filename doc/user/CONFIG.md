@@ -225,7 +225,9 @@ It defaults to `10000`. Set it to `0` to disable persistent reports. The CLI and
 reports. When it exceeds its limit, FRIT removes entries with missing sources, then invalid entries, then live entries
 in least recently used order. When over the limit, pruning removes at least 1% of the configured entry limit, rounded
 down with a minimum of one entry, and removes enough entries to get back to or below the limit. Automatic pruning compacts
-the SQLite database when at least 10% of its pages are free. `frit cache prune` always compacts it.
+the SQLite database when at least 10% of its pages are free. `frit cache prune` always compacts it. The cache resolves
+relative paths, including parent-relative dependencies, for filesystem checks. Reports retain the path spelling used
+to load the ROM.
 
 `cache.rom-info.compression` controls how FRIT stores new or updated ROM reports. The default, `auto`, uses Zstd level 1
 for JSON payloads larger than 512 bytes when compression saves at least 1% of the original byte size. Set it to `always`

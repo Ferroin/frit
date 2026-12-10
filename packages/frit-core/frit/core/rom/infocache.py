@@ -35,6 +35,7 @@ _SCHEMA: Final = 1
 type HashLocation = tuple[str | int, ...]
 type CachedHashes = dict[tuple[HashLocation, str], str]
 type ROMInfoCompression = Literal['auto', 'always', 'never']
+type _PathBinding = tuple[Path, Path]
 
 
 @dataclass(frozen=True, kw_only=True, slots=True)
@@ -50,6 +51,8 @@ class ROMInfoEntry:
     report: SafeInfoProp
     selected: tuple[str, ...] | None
     hashes: CachedHashes
+    bindings: tuple[_PathBinding, ...] = ()
+    '''Original absolute spellings to recheck when their canonical targets differ.'''
 
 
 @dataclass(frozen=True, kw_only=True, slots=True)
@@ -91,11 +94,23 @@ def _unpack_report(value: SafeInfoProp) -> SafeInfoProp:
             return value
 
 
-def _path(value: str) -> Path:
+def _absolute_path(value: str) -> Path:
     path = Path(value)
-    if not path.is_absolute() or '..' in path.parts or '\0' in value:
+    if not path.is_absolute() or '\0' in value:
         raise ValueError('Invalid ROM cache path')
     return path
+
+
+def _path(value: str) -> Path:
+    path = _absolute_path(value)
+    if '..' in path.parts:
+        raise ValueError('Invalid ROM cache path')
+    return path
+
+
+def canonical_rom_info_path(path: Path) -> Path:
+    '''Resolve an input path, allowing a missing file or virtual archive member.'''
+    return _path(str(path.resolve(strict=False)))
 
 
 def _encode_report(report: SafeInfoProp, compression: ROMInfoCompression) -> tuple[str, str | bytes]:
@@ -172,8 +187,13 @@ def _decode_payload(
     return report, None if names is None else tuple(names), hashes
 
 
-def _decode_manifest(raw: str) -> tuple[tuple[Path, ...], tuple[PathDependency, ...], dict[str, str]]:
-    required, dependencies, plugins = json.loads(raw)
+def _decode_manifest(
+    raw: str,
+) -> tuple[tuple[Path, ...], tuple[PathDependency, ...], dict[str, str], tuple[_PathBinding, ...]]:
+    required, dependencies, plugins, *extra = json.loads(raw)
+    if len(extra) > 1:
+        raise ValueError('Invalid ROM cache manifest')
+    bindings = tuple((_absolute_path(alias), _path(path)) for alias, path in extra[0]) if extra else ()
     result: list[PathDependency] = []
     for source, fingerprint in dependencies:
         if fingerprint is None:
@@ -190,22 +210,30 @@ def _decode_manifest(raw: str) -> tuple[tuple[Path, ...], tuple[PathDependency, 
             result.append((path, (observed, dev, ino, mode, size, mtime)))
     if not isinstance(plugins, dict) or any(not isinstance(v, str) for v in plugins.values()):
         raise ValueError('Invalid ROM cache plugin versions')
-    return tuple(map(_path, required)), tuple(result), plugins
+    return tuple(map(_path, required)), tuple(result), plugins, bindings
 
 
-def normalize_rom_info_dependency(path: Path, fingerprint: PathFingerprint) -> PathDependency:
+def _normalize_dependency(path: Path, fingerprint: PathFingerprint) -> PathDependency:
     '''Record a missing path independently of unrelated changes to its parent directory.'''
-    absolute = path.absolute()
+    absolute = canonical_rom_info_path(path)
     if fingerprint is None:
         return absolute, None
-    backing = fingerprint[0].absolute()
+    backing = absolute if fingerprint[0] == path else canonical_rom_info_path(fingerprint[0])
     if backing != absolute and stat.S_ISDIR(fingerprint[3]):
         return absolute, None
     return absolute, (backing, *fingerprint[1:])
 
 
-def _dependencies_unchanged(dependencies: tuple[PathDependency, ...]) -> bool:
-    return all(normalize_rom_info_dependency(path, path_fingerprint(path))[1] == state for path, state in dependencies)
+def _dependencies_unchanged(dependencies: tuple[PathDependency, ...], bindings: tuple[_PathBinding, ...]) -> bool:
+    if not all(_normalize_dependency(path, path_fingerprint(path)) == (path, state) for path, state in dependencies):
+        return False
+    # A link can be retargeted, or an intermediate directory can disappear,
+    # while the previously resolved file itself stays unchanged.
+    states = dict(dependencies)
+    return all(
+        target in states and _normalize_dependency(alias, path_fingerprint(alias)) == (target, states[target])
+        for alias, target in bindings
+    )
 
 
 def _source_exists(path: Path) -> bool:
@@ -276,16 +304,16 @@ class ROMInfoCache:
                 return None, None
             revision, version, format_id, encoding, metadata, manifest, selected, hash_count = row
             try:
-                required, dependencies, plugins = _decode_manifest(manifest)
-                if not _dependencies_unchanged(dependencies):
+                required, dependencies, plugins, bindings = _decode_manifest(manifest)
+                if not _dependencies_unchanged(dependencies, bindings):
                     return revision, None
                 report, names, hashes = _decode_payload(db, key, encoding, metadata, selected, hash_count)
-            except (ValueError, TypeError, RecursionError):
+            except (OSError, ValueError, TypeError, RuntimeError):
                 return revision, None
             db.execute('UPDATE report SET accessed = ? WHERE key = ?', (time_ns(), key))
             return revision, ROMInfoEntry(
                 revision=revision, version=version, format_id=format_id, plugins=plugins, dependencies=dependencies,
-                required=required, report=report, selected=names, hashes=hashes,
+                required=required, report=report, selected=names, hashes=hashes, bindings=bindings,
             )
 
     def put(self: Self, key: str, source: Path, entry: ROMInfoEntry, *, previous: str | None = None) -> None:
@@ -295,10 +323,22 @@ class ROMInfoCache:
         '''
         if self.__max_entries < 1:
             return
+        source = canonical_rom_info_path(source)
+        required = tuple(dict.fromkeys(canonical_rom_info_path(path) for path in entry.required))
+        dependencies = set()
+        bindings = set(entry.bindings)
+        for raw, fingerprint in entry.dependencies:
+            path, state = _normalize_dependency(raw, fingerprint)
+            dependencies.add((path, state))
+            if (alias := raw.absolute()) != path:
+                bindings.add((alias, path))
+        observed = tuple(dependencies)
+        aliases = tuple(bindings)
         manifest = _dump((
-            tuple(map(str, entry.required)),
-            tuple((str(path), (str(value[0]), *value[1:]) if value is not None else None) for path, value in entry.dependencies),
+            tuple(map(str, required)),
+            tuple((str(path), (str(value[0]), *value[1:]) if value is not None else None) for path, value in observed),
             entry.plugins,
+            tuple((str(alias), str(path)) for alias, path in aliases),
         ))
         encoding, report = _encode_report(entry.report, self.__compression)
         with self.__connect() as db:
@@ -306,7 +346,7 @@ class ROMInfoCache:
                 row = db.execute('SELECT revision FROM report WHERE key = ?', (key,)).fetchone()
                 if (None if row is None else row[0]) != previous:
                     return
-                if not _dependencies_unchanged(entry.dependencies):
+                if not _dependencies_unchanged(observed, aliases):
                     return
                 db.execute('DELETE FROM report WHERE key = ?', (key,))
                 db.execute(
@@ -340,14 +380,14 @@ class ROMInfoCache:
                     if not _source_exists(_path(source)):
                         missing.append((key,))
                         continue
-                    required, dependencies, _ = _decode_manifest(manifest)
+                    required, dependencies, _, bindings = _decode_manifest(manifest)
                     if any(not _source_exists(path) for path in required):
                         missing.append((key,))
-                    elif not _dependencies_unchanged(dependencies):
+                    elif not _dependencies_unchanged(dependencies, bindings):
                         invalid.append((key,))
                     else:
                         _decode_payload(db, key, encoding, metadata, selected, hash_count)
-                except (ValueError, TypeError, RecursionError):
+                except (OSError, ValueError, TypeError, RuntimeError):
                     invalid.append((key,))
             db.executemany('DELETE FROM report WHERE key = ?', missing)
             db.executemany('DELETE FROM report WHERE key = ?', invalid)
@@ -381,5 +421,5 @@ class ROMInfoCache:
 
 __all__: Final = (
     'CachedHashes', 'HashLocation', 'ROMInfoCache', 'ROMInfoCompression', 'ROMInfoEntry',
-    'ROMInfoPruneResult', 'normalize_rom_info_dependency',
+    'ROMInfoPruneResult', 'canonical_rom_info_path',
 )
