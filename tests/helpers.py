@@ -28,6 +28,9 @@ if TYPE_CHECKING:
     from frit.core.dat.plugin import DatabasePlugin
 
 
+#: The coarsest timestamp resolution of common local file systems, that of FAT, in nanoseconds.
+TIMESTAMP_RESOLUTION_NS: Final = 2_000_000_000
+
 def wait_for_stable_fingerprint(path: Path, interval: float = 0.05, timeout: float = 5.0) -> None:
     '''Wait until the fingerprint of `path` stays the same for `interval` seconds.
 
@@ -56,14 +59,30 @@ def wait_for_new_timestamp(path: Path, timeout: float = 5.0) -> None:
        advance every few milliseconds, as on Windows, so changes made in
        quick succession can leave a path's modification time, and so its
        fingerprint, unchanged. This waits until a probe file outside the
-       directory of `path` gets a later modification time.'''
+       directory of `path` gets a later modification time.
+
+       The probe is created in the temporary directory, so that it cannot
+       change the modification time of `path` or any of its ancestors. If
+       that is on another file system than `path`, whose timestamps may be
+       coarser, this also waits until the clock is more than
+       TIMESTAMP_RESOLUTION_NS past the modification time of `path`, the
+       coarsest resolution of common local file systems. File systems that
+       take timestamps from the clock of another machine, such as network
+       file systems, are not supported.'''
     import tempfile
     import time
 
-    reference = os.stat(path).st_mtime_ns
+    st = os.stat(path)
+    reference = st.st_mtime_ns
     deadline = time.monotonic() + timeout
 
     with tempfile.TemporaryDirectory() as directory:
+        if os.stat(directory).st_dev != st.st_dev:
+            while time.time_ns() <= reference + TIMESTAMP_RESOLUTION_NS:
+                if time.monotonic() > deadline:
+                    raise TimeoutError(f'The clock did not advance past the modification time of {path}')
+                time.sleep(0.01)
+
         probe = os.path.join(directory, 'probe')
         while True:
             with open(probe, 'wb'):

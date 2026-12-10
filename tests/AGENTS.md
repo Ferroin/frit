@@ -39,7 +39,9 @@ These rules supplement the root `AGENTS.md`, whose requirement language and rule
   file replaced by one with the same size, or an entry added to, renamed into, or removed from a directory, as these
   changes can only be detected from modification times, and directory sizes are not recorded by all file systems.
   - A test that relies on a later operation getting a later timestamp MUST call `wait_for_new_timestamp()` from
-    `tests/helpers.py` on the path whose timestamp must change before that operation.
+    `tests/helpers.py` on the path whose timestamp must change before that operation. The helper handles paths on a
+    different file system than the temporary directory by also waiting for the coarsest common timestamp resolution, so
+    tests MUST NOT replace it with their own timestamp barriers.
   - A test that relies on a timestamp settling after an operation that other programs can delay, such as deleting a file
     on Windows, MUST call `wait_for_stable_fingerprint()` from the same module.
   - Tests MAY instead avoid the dependency, such as by writing to a new path rather than rewriting an existing one, or
