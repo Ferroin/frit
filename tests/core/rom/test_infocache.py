@@ -139,3 +139,33 @@ def test_concurrent_publication(tmp_path: Path) -> None:
     first.put('game', source, replace(initial, version='late'), previous=revision)
     stored = first.get('game')
     assert stored is not None and stored.version == 'new'
+
+def test_prune_validates_hash_rows(tmp_path: Path) -> None:
+    '''Pruning and reads MUST agree on malformed hash data and allow absent digests.'''
+    database = tmp_path / 'info.sqlite3'
+    source = tmp_path / 'game'
+    source.touch()
+    cache = ROMInfoCache(database, max_entries=8)
+    entry = ROMInfoEntry(
+        revision='', version='test', format_id='test', plugins={}, required=(source,),
+        dependencies=((source, path_fingerprint(source)),), report={'hashes': {}},
+        selected=('sha1', 'crc32'), hashes={(('hashes',), 'sha1'): 'digest'},
+    )
+    damaged = ('selection', 'string-path', 'missing-target', 'wrong-algorithm', 'missing-row')
+    for key in ('available', 'unavailable', *damaged):
+        cache.put(key, source, replace(entry, hashes={}) if key == 'unavailable' else entry)
+
+    with closing(sqlite3.connect(database)) as db, db:
+        db.execute("UPDATE report SET selected = ? WHERE key = 'selection'", ('[1]',))
+        db.execute("UPDATE hash SET location = ? WHERE entry = 'string-path'", ('"hashes"',))
+        db.execute("UPDATE hash SET location = ? WHERE entry = 'missing-target'", ('["missing","hashes"]',))
+        db.execute("UPDATE hash SET algorithm = 'md5' WHERE entry = 'wrong-algorithm'")
+        db.execute("DELETE FROM hash WHERE entry = 'missing-row'")
+
+    assert all(cache.get(key) is None for key in damaged)
+    assert cache.prune().removed == len(damaged)
+    assert cache.stat()[0] == 2
+    available = cache.get('available')
+    unavailable = cache.get('unavailable')
+    assert available is not None and available.hashes == entry.hashes
+    assert unavailable is not None and unavailable.hashes == {}
