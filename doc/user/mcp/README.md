@@ -123,6 +123,8 @@ In the table, `file_path` can replace the pair `data` and `filename` when local 
 | `dat_match` | `data`, `filename` | Match results (`matched`, `matches`, `errors`) against a submitted DAT (`dat_path` or `dat_data` and `dat_filename`), managed databases (`db_ids`), or configured `dats` path. DATs from the configured path use the [DAT cache](../cli/README.md#dat-cache). When several entries match the ROM, the order of `matches` is not guaranteed. |
 | `plugins` | None | Plugin modules, versions, enabled status, and configuration requirements. |
 | `config_dump` | Optional `format` (`json` by default, `toml`, or `yaml`) | Effective configuration text with plugin option values omitted. YAML output starts with a `---` document marker. |
+| `config_get` | `key`, optional `source` (`effective` by default, `file`, or `default`) | Configuration value or section selected by a Python/JSON-style key path, with plugin option values omitted as in `config_dump`. |
+| `config_set` | `key`, optional `value`, optional `unset` (`false` by default) | Set, append (`key[]`), extend (`key[+]`), or unset a configuration value in the server configuration file; returns `{status, path, warnings}`. |
 | `config_setup` | None | Save configuration changes entered through MCP form elicitation. |
 | `cache_stat` | None | Entries, size in bytes, and path of the DAT cache (`dat`) and the submission cache (`submission`). |
 | `cache_prune` | None | Number of stale or excess entries removed and bytes freed, in total and for the DAT cache (`dat`) and the submission cache (`submission`). |
@@ -146,11 +148,11 @@ In the table, `file_path` can replace the pair `data` and `filename` when local 
 | `db_export` | `db_id` (one ID or a list), `destination` or `archive_format` | Exported directory or archive, or a Base64 archive. Available without local files, but `destination` requires them; without `destination`, `archive_format` is required and the archive is limited by `mcp.max-cat-size`. |
 | `rom_report`, `dat_report`, `lr_report`, `ra_report` | Local `directory` | Scan summary and report text (`json`, `yaml`, or `csv`), or the selected `output_path`. JSON and YAML reports hold the rows under `rows`. `lr_report` and `ra_report` include a row for each ROM without matches, as the CLI does, while `dat_report` counts such ROMs as `ignored`. Each report scans its directory in the worker handling the call, one file at a time. The other files of a ROM made up of several files, such as the tracks named by a CUE sheet, are not reported or counted on their own. |
 
-The server registers `cache_prune`, `config_setup`, `container_cp`, `db_clean`, `db_update`, both `patch_auto` tools,
-`rom_fs_cp`, and the four report tools only when local files are enabled. The tool list updates when the configuration
-reloads. When local files are disabled, `cache_stat` and `db_status` leave out the paths of files on the server, and
-`dat_match` against the configured `dats` shows the paths of DAT files relative to the configured directory, or only the
-file name when `dats` names a file.
+The server registers `cache_prune`, `config_get`, `config_set`, `config_setup`, `container_cp`, `db_clean`,
+`db_update`, both `patch_auto` tools, `rom_fs_cp`, and the four report tools only when local files are enabled. The tool
+list updates when the configuration reloads. When local files are disabled, `cache_stat` and `db_status` leave out the
+paths of files on the server, and `dat_match` against the configured `dats` shows the paths of DAT files relative to the
+configured directory, or only the file name when `dats` names a file.
 
 For patch operations with multiple inputs, the original uses `data` and `filename` or `file_path`. The patch uses
 `patch_data` and `patch_filename` or `patch_path`. The modified file for `patch_create` uses `target_data` and
@@ -172,11 +174,20 @@ Files written to an `output_path` appear only once complete, and existing files 
 publishing a new output requires hard-link support from the destination filesystem. Windows can publish by renaming
 the completed file when hard links are unavailable.
 
+`config_get` and `config_set` read and update individual configuration keys or sections using the same
+Python/JSON-style key paths as [`frit config get` and `frit config set`](../cli/README.md#output-and-configuration):
+dot-separated identifiers (accepting both hyphenated configuration keys and underscored Python field names), quoted
+mapping keys in brackets, and signed integer list indices. Both tools require `mcp.local-files`. `config_get` accepts
+`source` (`effective` by default, `file`, or `default`) and omits plugin option values in the same way as
+`config_dump`. `config_set` accepts `key[]` to append a single element in `value`, `key[+]` to extend a list with an
+array in `value` (starting from the option's default list when unset), and `unset: true` to remove `key` from the file;
+secret plugin options (such as API keys and encryption keys) are rejected.
+
 `config_setup` asks for a JSON object of changes using MCP form elicitation. It preserves omitted settings and validates
 changes before writing them. Use a client that supports form elicitation and keep credentials out of the form.
-For TOML files, `null` clears a nullable setting when omitting it preserves the same value.
-A `null` plugin or module selector is written as `false`.
-With no explicit path or existing configuration file, it creates `config.yaml` in the user configuration directory.
+For TOML files, both `config_set` and `config_setup` clear a nullable setting given `null` when omitting it preserves
+the same value, and write a `null` plugin or module selector as `false`.
+With no explicit path or existing configuration file, they create `config.yaml` in the user configuration directory.
 
 The `features` result contains `native`, `dat`, and `plugins` mappings, a `hashes` list, and a `local_files`
 boolean. The `hashes` list gives the names accepted by the `rom_info` argument `hashes` and the

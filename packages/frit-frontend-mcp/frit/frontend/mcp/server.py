@@ -384,7 +384,7 @@ def create_server_controller(
         middleware=(sessions,),
     )
 
-    tool_state = ToolState(resolved_config)
+    tool_state = ToolState(resolved_config, config_file=config_file)
     # The configured DATs are cached in the background, and dat_match calls using them wait for it to finish.
     tool_state.start_caching_dats()
     async def config_setup(ctx: Context[Any, Any]) -> dict[str, Any]:

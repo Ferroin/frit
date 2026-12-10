@@ -42,20 +42,21 @@ if TYPE_CHECKING:
 
 #: Tools that are only available when local files are enabled.
 LOCAL_ONLY_TOOLS: Final = frozenset({
-    'cache_prune', 'container_cp', 'rom_fs_cp', 'config_setup', 'db_clean', 'db_update', 'patch_auto_apply', 'patch_auto_list',
-    'rom_report', 'dat_report', 'lr_report', 'ra_report',
+    'cache_prune', 'container_cp', 'rom_fs_cp', 'config_get', 'config_set', 'config_setup', 'db_clean', 'db_update',
+    'patch_auto_apply', 'patch_auto_list', 'rom_report', 'dat_report', 'lr_report', 'ra_report',
 })
 
 #: The names of all tools the server provides, including those only available when local files are enabled.
 TOOL_NAMES: Final = frozenset({
-    'cache_prune', 'cache_stat', 'config_dump', 'config_setup', 'container_cat', 'container_convert', 'container_cp',
-    'container_create', 'container_format_detect', 'container_format_info', 'container_format_list', 'container_info',
-    'container_ls', 'container_stat', 'container_verify', 'dat_cache', 'dat_format_detect', 'dat_format_info',
-    'dat_format_list', 'dat_info', 'dat_match', 'dat_report', 'db_clean', 'db_export', 'db_list', 'db_status', 'db_update',
-    'features', 'lr_crc', 'lr_lookup', 'lr_report', 'patch_apply', 'patch_auto_apply', 'patch_auto_list', 'patch_check',
-    'patch_convert', 'patch_create', 'patch_format_detect', 'patch_format_info', 'patch_format_list', 'patch_info',
-    'plugins', 'ra_hash', 'ra_lookup', 'ra_report', 'rom_convert', 'rom_format_detect', 'rom_format_info',
-    'rom_format_list', 'rom_fs_cat', 'rom_fs_cp', 'rom_fs_list', 'rom_fs_stat', 'rom_info', 'rom_report', 'rom_verify',
+    'cache_prune', 'cache_stat', 'config_dump', 'config_get', 'config_set', 'config_setup', 'container_cat',
+    'container_convert', 'container_cp', 'container_create', 'container_format_detect', 'container_format_info',
+    'container_format_list', 'container_info', 'container_ls', 'container_stat', 'container_verify', 'dat_cache',
+    'dat_format_detect', 'dat_format_info', 'dat_format_list', 'dat_info', 'dat_match', 'dat_report', 'db_clean',
+    'db_export', 'db_list', 'db_status', 'db_update', 'features', 'lr_crc', 'lr_lookup', 'lr_report', 'patch_apply',
+    'patch_auto_apply', 'patch_auto_list', 'patch_check', 'patch_convert', 'patch_create', 'patch_format_detect',
+    'patch_format_info', 'patch_format_list', 'patch_info', 'plugins', 'ra_hash', 'ra_lookup', 'ra_report',
+    'rom_convert', 'rom_format_detect', 'rom_format_info', 'rom_format_list', 'rom_fs_cat', 'rom_fs_cp', 'rom_fs_list',
+    'rom_fs_stat', 'rom_info', 'rom_report', 'rom_verify',
 })
 
 # Messages about tool state keep the logger of the tools module, which logging configurations may name.
@@ -192,13 +193,21 @@ class ToolState:
         '__pool',
         '__pool_lock',
         '__rwlock',
+        'config_file',
         'roms',
         'snapshot',
         'submissions',
     )
 
-    def __init__(self: Self, config: Config, *, in_worker: bool = False) -> None:
+    def __init__(
+        self: Self,
+        config: Config,
+        *,
+        config_file: Path | None = None,
+        in_worker: bool = False,
+    ) -> None:
         self.__in_worker = in_worker
+        self.config_file = config_file
         self.__rwlock = _RWLock()
         self.__pool_lock = Lock()
         self.__pool: ProcessPoolExecutor | None = None
@@ -283,12 +292,17 @@ class ToolState:
                 listener = QueueListener(queue, ForwardHandler())
                 listener.start()
 
+                initargs: tuple[Any, ...] = (
+                    (self.__config, queue, logging.getLogger().getEffectiveLevel())
+                    if self.config_file is None
+                    else (self.__config, queue, logging.getLogger().getEffectiveLevel(), self.config_file)
+                )
                 try:
                     self.__pool = ProcessPoolExecutor(
                         max_workers=self.workers,
                         mp_context=context,
                         initializer=_initialize_worker,
-                        initargs=(self.__config, queue, logging.getLogger().getEffectiveLevel()),
+                        initargs=initargs,
                     )
                 except BaseException:
                     self.__stop(None, (listener, queue), wait=False)
@@ -402,13 +416,18 @@ _WORKER_TOOLS: dict[str, Callable[..., dict[str, Any]]] | None = None
 _WORKER_TOOLS_LOCK: Final = Lock()
 
 
-def _initialize_worker(config: Config, log_queue: Queue[logging.LogRecord], log_level: int) -> None:
+def _initialize_worker(
+    config: Config,
+    log_queue: Queue[logging.LogRecord],
+    log_level: int,
+    config_file: Path | None = None,
+) -> None:
     '''Set up logging, plugins, and tool state once in each worker process.'''
     global _WORKER_TOOLS
 
     send_logs_to_queue(log_queue, log_level)
     load_plugin_modules(config)
-    tools = create_tools(config, state=ToolState(config, in_worker=True))
+    tools = create_tools(config, state=ToolState(config, config_file=config_file, in_worker=True))
 
     with _WORKER_TOOLS_LOCK:
         _WORKER_TOOLS = tools
