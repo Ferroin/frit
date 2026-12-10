@@ -53,7 +53,10 @@ def test_stat_empty(cache_home: Path) -> None:
     result = CliRunner().invoke(CLI, ('--output-format', 'json', 'cache', 'stat'))
 
     assert result.exit_code == ExitStatus.SUCCESS, result.output
-    assert json.loads(result.stdout) == {'dat': {'path': str(cache_home / 'dats'), 'entries': 0, 'size': 0}}
+    assert json.loads(result.stdout) == {
+        'dat': {'path': str(cache_home / 'dats'), 'entries': 0, 'size': 0},
+        'rom-info': {'path': str(cache_home / 'rom-info'), 'entries': 0, 'size': 0},
+    }
     assert not (cache_home / 'dats').exists()
 
 
@@ -64,7 +67,10 @@ def test_stat(cache_home: Path, tmp_path: Path) -> None:
     expected = DiskCache(cache_home / 'dats').stat()
 
     assert result.exit_code == ExitStatus.SUCCESS, result.output
-    assert yaml.safe_load(result.stdout) == {'dat': {'path': str(cache_home / 'dats'), 'entries': 3, 'size': expected.size}}
+    assert yaml.safe_load(result.stdout) == {
+        'dat': {'path': str(cache_home / 'dats'), 'entries': 3, 'size': expected.size},
+        'rom-info': {'path': str(cache_home / 'rom-info'), 'entries': 0, 'size': 0},
+    }
     assert expected.size > 0
 
 
@@ -102,6 +108,7 @@ def test_configured_path(tmp_path: Path, config_home: Path) -> None:
         'entries': 3,
         'size': DiskCache(config_home / 'my-cache' / 'dats').stat().size,
     }
+    assert json.loads(result.stdout)['rom-info'] == {'path': str(config_home / 'my-cache' / 'rom-info'), 'entries': 0, 'size': 0}
 
 
 def test_errors(cache_home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

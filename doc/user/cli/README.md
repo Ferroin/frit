@@ -336,7 +336,7 @@ Arguments in capitals are values you supply; options are omitted here for readab
 | `config dump yaml` / `toml` / `json` | Print effective configuration in the named format. |
 | `config setup [PATH]` | Edit a configuration file interactively with menus. |
 | `cache stat` | Report the number of entries and total apparent size of each cache. |
-| `cache prune` | Remove outdated and excess cache entries and report how many were removed and how much space was freed. |
+| `cache prune` | Remove outdated and excess cache entries, compact the ROM info cache, and report entries removed and space freed. |
 | `ra hash ROMFILE` | Print the RetroAchievements hash. |
 | `ra lookup ROMFILE` | Look up a ROM in RetroAchievements data. |
 | `ra report DIRECTORY [REPORTFILE]` | Report RetroAchievements matches for ROMs under a directory. |

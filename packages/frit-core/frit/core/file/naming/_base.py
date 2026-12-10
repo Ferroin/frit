@@ -109,6 +109,15 @@ class NameInfoRegistry:
     def __getitem__(self: Self, key: str) -> type[NameInfo]:
         return self._formats()[key].fmt
 
+    def registrations(self: Self, owner: object, /) -> tuple[str, ...]:
+        '''Return the IDs of the parsers registered by this owner.'''
+        with self.__lock:
+            return tuple(registration.fmt.ID for registration in self.__registrations if registration.owner is owner)
+
+    def detection_signature(self: Self) -> tuple[tuple[str, str, str, int], ...]:
+        '''Identify the active parsers and the order in which they parse names.'''
+        return tuple((reg.fmt.ID, reg.fmt.__module__, reg.fmt.__qualname__, reg.priority) for reg in self._snapshot()[1])
+
     def register(self: Self, fmt: type[NameInfo], /, *, owner: object = None, priority: int | None = None) -> None:
         '''Register a parser, optionally overriding its priority for this registry.
 

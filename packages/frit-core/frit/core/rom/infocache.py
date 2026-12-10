@@ -1,0 +1,293 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Persistent storage for ROM reports.'''
+
+from contextlib import closing, contextmanager
+from dataclasses import dataclass
+from pathlib import Path
+from typing import TYPE_CHECKING
+lazy import json
+lazy import sqlite3
+lazy import stat
+
+lazy from time import time_ns
+lazy from uuid import uuid4
+
+lazy from ..filelock import FileLock
+lazy from ..util import path_fingerprint
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+    from typing import Final, Self
+
+    from ..types.info import SafeInfoProp
+    from ..util import PathDependency, PathFingerprint
+
+_ENCODING: Final = 'json'
+_SCHEMA: Final = 1
+
+type HashLocation = tuple[str | int, ...]
+type CachedHashes = dict[tuple[HashLocation, str], str]
+
+
+@dataclass(frozen=True, kw_only=True, slots=True)
+class ROMInfoEntry:
+    '''The report, hashes, and provenance of a single cache entry.'''
+
+    revision: str
+    version: str
+    format_id: str
+    plugins: dict[str, str]
+    dependencies: tuple[PathDependency, ...]
+    required: tuple[Path, ...]
+    report: SafeInfoProp
+    selected: tuple[str, ...] | None
+    hashes: CachedHashes
+
+
+@dataclass(frozen=True, kw_only=True, slots=True)
+class ROMInfoPruneResult:
+    '''The number of cache entries removed and bytes reclaimed.'''
+
+    removed: int
+    freed: int
+
+
+def _dump(value: object) -> str:
+    return json.dumps(value, separators=(',', ':'))
+
+
+def _pack_report(value: SafeInfoProp) -> SafeInfoProp:
+    '''Escape integer keys without conflating them with strings in JSON objects.'''
+    match value:
+        case dict():
+            return {
+                f'~{key}' if isinstance(key, int) or key.startswith('~') else key: _pack_report(item)
+                for key, item in value.items()
+            }
+        case list():
+            return [_pack_report(item) for item in value]
+        case _:
+            return value
+
+
+def _unpack_report(value: SafeInfoProp) -> SafeInfoProp:
+    match value:
+        case dict():
+            return {
+                key[1:] if key.startswith('~~') else int(key[1:]) if key.startswith('~') else key: _unpack_report(item)
+                for key, item in value.items() if isinstance(key, str)
+            }
+        case list():
+            return [_unpack_report(item) for item in value]
+        case _:
+            return value
+
+
+def _path(value: str) -> Path:
+    path = Path(value)
+    if not path.is_absolute() or '..' in path.parts or '\0' in value:
+        raise ValueError('Invalid ROM cache path')
+    return path
+
+
+def _decode_manifest(raw: str) -> tuple[tuple[Path, ...], tuple[PathDependency, ...], dict[str, str]]:
+    required, dependencies, plugins = json.loads(raw)
+    result: list[PathDependency] = []
+    for source, fingerprint in dependencies:
+        if fingerprint is None:
+            result.append((_path(source), None))
+        else:
+            backing, *fields = fingerprint
+            if len(fields) != 5 or any(type(field) is not int for field in fields):
+                raise ValueError('Invalid ROM cache fingerprint')
+            path = _path(source)
+            observed = _path(backing)
+            if not path.is_relative_to(observed):
+                raise ValueError('Invalid ROM cache backing path')
+            dev, ino, mode, size, mtime = fields
+            result.append((path, (observed, dev, ino, mode, size, mtime)))
+    if not isinstance(plugins, dict) or any(not isinstance(v, str) for v in plugins.values()):
+        raise ValueError('Invalid ROM cache plugin versions')
+    return tuple(map(_path, required)), tuple(result), plugins
+
+
+def normalize_rom_info_dependency(path: Path, fingerprint: PathFingerprint) -> PathDependency:
+    '''Record a missing path independently of unrelated changes to its parent directory.'''
+    absolute = path.absolute()
+    if fingerprint is None:
+        return absolute, None
+    backing = fingerprint[0].absolute()
+    if backing != absolute and stat.S_ISDIR(fingerprint[3]):
+        return absolute, None
+    return absolute, (backing, *fingerprint[1:])
+
+
+def _dependencies_unchanged(dependencies: tuple[PathDependency, ...]) -> bool:
+    return all(normalize_rom_info_dependency(path, path_fingerprint(path))[1] == state for path, state in dependencies)
+
+
+def _source_exists(path: Path) -> bool:
+    fingerprint = path_fingerprint(path)
+    return fingerprint is not None and (
+        fingerprint[0] == path or stat.S_ISREG(fingerprint[3])
+    )
+
+
+class ROMInfoCache:
+    '''A bounded disk cache of serialized ROM reports, safe across processes.'''
+
+    __slots__ = ('__path', '__max_entries')
+
+    def __init__(self: Self, path: Path, *, max_entries: int) -> None:
+        self.__path = path
+        self.__max_entries = max_entries
+
+    @contextmanager
+    def __connect(self: Self) -> Iterator[sqlite3.Connection]:
+        self.__path.parent.mkdir(parents=True, exist_ok=True)
+        with FileLock(self.__path.with_suffix('.lock')), closing(sqlite3.connect(self.__path)) as db:
+            db.execute('PRAGMA foreign_keys = ON')
+            schema = db.execute('PRAGMA user_version').fetchone()[0]
+            if schema == 0:
+                with db:
+                    db.execute('''
+                        CREATE TABLE IF NOT EXISTS report (
+                            key TEXT PRIMARY KEY, revision TEXT NOT NULL, source TEXT NOT NULL,
+                            version TEXT NOT NULL, format_id TEXT NOT NULL, accessed INTEGER NOT NULL,
+                            encoding TEXT NOT NULL, metadata TEXT NOT NULL, manifest TEXT NOT NULL, selected TEXT, hash_count INTEGER NOT NULL
+                        )
+                    ''')
+                    db.execute('''
+                        CREATE TABLE IF NOT EXISTS hash (
+                            entry TEXT NOT NULL REFERENCES report(key) ON DELETE CASCADE,
+                            location TEXT NOT NULL, algorithm TEXT NOT NULL, value TEXT NOT NULL,
+                            PRIMARY KEY (entry, location, algorithm)
+                        )
+                    ''')
+                    db.execute('PRAGMA user_version = 1')
+            elif schema != _SCHEMA:
+                raise sqlite3.DatabaseError('Unsupported ROM info cache schema')
+            yield db
+
+    def get(self: Self, key: str) -> ROMInfoEntry | None:
+        '''Read a current filesystem entry and update its last-access time.'''
+        if not self.__path.is_file():
+            return None
+        with self.__connect() as db, db:
+            row = db.execute(
+                'SELECT revision, version, format_id, encoding, metadata, manifest, selected, hash_count FROM report WHERE key = ?', (key,),
+            ).fetchone()
+            if row is None or row[3] != _ENCODING:
+                return None
+            revision, version, format_id, _, metadata, manifest, selected, hash_count = row
+            try:
+                required, dependencies, plugins = _decode_manifest(manifest)
+                if not _dependencies_unchanged(dependencies):
+                    return None
+                report = _unpack_report(json.loads(metadata))
+                if not isinstance(report, dict):
+                    return None
+                names = None if selected is None else json.loads(selected)
+                if names is not None and (not isinstance(names, list) or any(not isinstance(name, str) for name in names)):
+                    return None
+                hashes = {
+                    (tuple(json.loads(location)), algorithm): value
+                    for location, algorithm, value in db.execute('SELECT location, algorithm, value FROM hash WHERE entry = ?', (key,))
+                }
+            except (ValueError, TypeError, RecursionError):
+                return None
+            if len(hashes) != hash_count or any(not isinstance(value, str) for value in hashes.values()):
+                return None
+            db.execute('UPDATE report SET accessed = ? WHERE key = ?', (time_ns(), key))
+            return ROMInfoEntry(
+                revision=revision, version=version, format_id=format_id, plugins=plugins, dependencies=dependencies,
+                required=required, report=report, selected=None if names is None else tuple(names), hashes=hashes,
+            )
+
+    def put(self: Self, key: str, source: Path, entry: ROMInfoEntry, *, previous: str | None = None) -> None:
+        '''Publish a complete entry if inputs and the preceding cache revision still agree.'''
+        if self.__max_entries < 1:
+            return
+        manifest = _dump((
+            tuple(map(str, entry.required)),
+            tuple((str(path), (str(value[0]), *value[1:]) if value is not None else None) for path, value in entry.dependencies),
+            entry.plugins,
+        ))
+        report = _dump(_pack_report(entry.report))
+        with self.__connect() as db:
+            with db:
+                row = db.execute('SELECT revision FROM report WHERE key = ?', (key,)).fetchone()
+                if row is not None and previous is not None and row[0] != previous:
+                    return
+                if not _dependencies_unchanged(entry.dependencies):
+                    return
+                db.execute('DELETE FROM report WHERE key = ?', (key,))
+                db.execute(
+                    'INSERT INTO report VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                    (
+                        key, uuid4().hex, str(source), entry.version, entry.format_id, time_ns(), _ENCODING,
+                        report, manifest, None if entry.selected is None else _dump(entry.selected), len(entry.hashes),
+                    ),
+                )
+                db.executemany(
+                    'INSERT INTO hash VALUES (?, ?, ?, ?)',
+                    ((key, _dump(location), algorithm, value) for (location, algorithm), value in entry.hashes.items()),
+                )
+            if db.execute('SELECT count(*) FROM report').fetchone()[0] > self.__max_entries:
+                self.__prune(db)
+
+    def __prune(self: Self, db: sqlite3.Connection) -> int:
+        missing = []
+        invalid = []
+        with db:
+            rows = db.execute('''
+                SELECT key, source, encoding, metadata, manifest, selected, hash_count,
+                       (SELECT count(*) FROM hash WHERE hash.entry = report.key)
+                FROM report ORDER BY accessed, key
+            ''').fetchall()
+            for key, source, encoding, metadata, manifest, selected, expected, actual in rows:
+                try:
+                    if not _source_exists(_path(source)):
+                        missing.append((key,))
+                        continue
+                    required, dependencies, _ = _decode_manifest(manifest)
+                    if any(not _source_exists(path) for path in required):
+                        missing.append((key,))
+                    elif (
+                        expected != actual or encoding != _ENCODING or not isinstance(_unpack_report(json.loads(metadata)), dict)
+                        or (selected is not None and not isinstance(json.loads(selected), list))
+                        or not _dependencies_unchanged(dependencies)
+                    ):
+                        invalid.append((key,))
+                except (ValueError, TypeError, RecursionError):
+                    invalid.append((key,))
+            db.executemany('DELETE FROM report WHERE key = ?', missing)
+            db.executemany('DELETE FROM report WHERE key = ?', invalid)
+            excess = max(0, len(rows) - len(missing) - len(invalid) - self.__max_entries)
+            db.execute(
+                'DELETE FROM report WHERE key IN (SELECT key FROM report ORDER BY accessed, key LIMIT ?)', (excess,),
+            )
+        db.execute('VACUUM')
+        return len(missing) + len(invalid) + excess
+
+    def stat(self: Self) -> tuple[int, int]:
+        '''Return the entry count and apparent database size.'''
+        if not self.__path.is_file():
+            return 0, 0
+        with self.__connect() as db:
+            count = db.execute('SELECT count(*) FROM report').fetchone()[0]
+            return count, self.__path.stat().st_size
+
+    def prune(self: Self) -> ROMInfoPruneResult:
+        '''Remove missing sources and invalid entries, then evict live entries in LRU order and vacuum.'''
+        if not self.__path.is_file():
+            return ROMInfoPruneResult(removed=0, freed=0)
+        with self.__connect() as db:
+            before = self.__path.stat().st_size
+            removed = self.__prune(db)
+            return ROMInfoPruneResult(removed=removed, freed=max(0, before - self.__path.stat().st_size))
+
+
+__all__: Final = ('CachedHashes', 'HashLocation', 'ROMInfoCache', 'ROMInfoEntry', 'ROMInfoPruneResult', 'normalize_rom_info_dependency')

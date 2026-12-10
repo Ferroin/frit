@@ -122,7 +122,8 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
             raise ToolError(str(e)) from e
 
         with submitted_source(data, filename, file_path, files) as (path, name):
-            return _worker.rom_info(state.roms, path, name, options, skip_hashes, selected)
+            cache = state.snapshot.config.cache if file_path is not None else None
+            return _worker.rom_info(state.roms, path, name, options, skip_hashes, selected, cache=cache)
 
     def rom_verify(
         data: str | None = None,

@@ -93,7 +93,7 @@ def test_describe_module_errors() -> None:
 
 
 @pytest.mark.parametrize(('attribute', 'value', 'message'), (
-    ('FRIT_PLUGIN_API_MIN_VERSION', 2, 'but version 1.0 is provided'),
+    ('FRIT_PLUGIN_API_MIN_VERSION', 2, 'but version 1.1 is provided'),
     ('FRIT_PLUGIN_API_MIN_VERSION', True, 'invalid FRIT_PLUGIN_API_MIN_VERSION'),
     ('FRIT_PLUGINS', (), 'is not a FRIT plugin module'),
     ('FRIT_PLUGINS', {'invalid.id': _Plain}, 'invalid ID'),

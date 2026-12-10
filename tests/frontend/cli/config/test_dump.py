@@ -57,7 +57,10 @@ def _default_mcp() -> dict[str, object]:
 
 def _default_cache() -> dict[str, object]:
     '''Return the dump of the default cache configuration.'''
-    return {'path': str(Config(version=1).cache.path), 'dat': {'disk-entries': 1000, 'mem-entries': 16}, 'file-check-interval': 10.0}
+    return {
+        'path': str(Config(version=1).cache.path), 'dat': {'disk-entries': 1000, 'mem-entries': 16},
+        'rom-info': {'disk-entries': 10000}, 'file-check-interval': 10.0,
+    }
 
 
 @pytest.fixture(autouse=True)
