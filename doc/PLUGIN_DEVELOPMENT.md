@@ -32,6 +32,13 @@ The plugin API starts at 1.0. Breaking changes increment the API major, reset it
 `frit.core` major release. Backwards-compatible additions increment the API minor and require at least a
 `frit.core` minor release. Patch releases preserve the plugin API version.
 
+Starting with plugin API 1.1, format plugins can override
+`FritPlugin.rom_info_cache_action(format_id, previous_version, current_version)` to control reuse of persistent ROM
+reports across a change in the module's `FRIT_PLUGIN_VERSION`. Return `ROMInfoCacheAction.KEEP` if the format's detection,
+metadata and hash inputs are unchanged. Return `REFRESH_METADATA` if metadata changed while detection, hash inputs and
+component identities stayed the same. Return `REFRESH_ALL` if detection or the input bytes may have changed. This last
+action is the default and also applies to container and patch changes that can affect downstream ROM bytes.
+
 Packages advertise plugin modules with entry points in the `frit.plugins` group, whose values are module names:
 
 ```toml

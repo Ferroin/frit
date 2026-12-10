@@ -782,6 +782,22 @@ class _RegistryBase(Generic[T, M]):
 
             return next((reg for reg in self._registrations if reg.fmt is fmt), None)
 
+    def detection_signature(self: Self) -> tuple[tuple[str, int, tuple[str, ...], tuple[tuple[str, str], ...]], ...]:
+        '''Identify active formats and their dispatch priorities for persistent caches.'''
+        self._load_plugins()
+        with self._lock:
+            view = self._current()
+            signature = []
+            for name in view.keys:
+                registration = view.active[name]
+                fmt = registration.fmt
+                members = fmt.formats if isinstance(fmt, CompoundFormat) else (fmt,)
+                signature.append((
+                    name, registration.priority, tuple(sorted(fmt.META.aliases)),
+                    tuple((member.__module__, member.__qualname__) for member in members),
+                ))
+            return tuple(sorted(signature))
+
     def priority(self: Self, fmt: type[T] | CompoundFormat[T, M], /) -> int:
         '''Return the priority a registered format is registered under.
 

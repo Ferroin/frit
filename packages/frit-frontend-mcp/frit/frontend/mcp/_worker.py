@@ -31,6 +31,7 @@ if TYPE_CHECKING:
     from pathlib import Path
     from typing import Final, Literal, Self
 
+    from frit.config.model import CacheConfig
     from frit.core.dat.collection import DatabaseCollection
     from frit.core.dat.retroachievements.cache import RetroAchievementsCache
     from frit.core.file.node import Container
@@ -289,11 +290,21 @@ def rom_info(
     options: ROMOptions,
     skip_hashes: bool,
     hashes: tuple[str, ...],
+    *,
+    cache: CacheConfig | None = None,
 ) -> dict[str, Any]:
     '''Dump all information about a ROM, reporting only the hashes named in `hashes`, or none if `skip_hashes` is true.'''
-    with _rom(roms, path, filename, options) as rom:
-        info = rom.serializable_info_without_hashes() if skip_hashes else rom.serializable_info_with_hashes(hashes)
-        return {'result': sanitize_paths(info, path, filename)}
+    if cache is None or cache.rom_info.disk_entries == 0:
+        with _rom(roms, path, filename, options) as rom:
+            info = rom.serializable_info_without_hashes() if skip_hashes else rom.serializable_info_with_hashes(hashes)
+    else:
+        from frit.frontend._common.rom_info import rom_info as cached_rom_info
+
+        info = cached_rom_info(
+            cache, path, lambda: contextlib.nullcontext(_load_rom(path, filename, options)),
+            options=('mcp', options), hashes=None if skip_hashes else hashes,
+        )
+    return {'result': sanitize_paths(info, path, filename)}
 
 
 def lr_crc(roms: ROMCache, path: Path, filename: str, options: ROMOptions) -> dict[str, Any]:

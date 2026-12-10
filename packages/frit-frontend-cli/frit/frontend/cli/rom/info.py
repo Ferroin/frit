@@ -5,6 +5,8 @@
 
 import logging
 
+from contextlib import contextmanager
+from dataclasses import asdict
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -13,6 +15,7 @@ import rich_click as click
 from frit.core.rom.hash import ALL_SELECTION, DEFAULT_HASHES, DEFAULT_SELECTION, HASH_SELECTORS, OPTIONAL_HASHES, parse_hash_selection
 lazy from frit.core.rom.header.exceptions import BadHeader
 lazy from frit.core.verify import Step, Verification, failed_rom_verification, verify_rom
+lazy from frit.frontend._common.rom_info import rom_info
 
 from .util import EXCLUDE_ROM_FORMATS, ROM_ID_TYPE, get_rom
 from .._paths import ArchivePath
@@ -22,8 +25,10 @@ from ..util import ExitStatus, autopatch_option, emit_output, get_config, log_me
 lazy from .._verify import run_verification
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Iterator, Sequence
     from typing import Final
+
+    from frit.core.rom.base import ROM
 
 _LOGGER: Final = logging.getLogger(__name__)
 
@@ -128,12 +133,31 @@ def info(
        For a list of supported ROM formats, run `frit rom format list`.
 
        For a list of supported patch formats, run `frit patch format list`.'''
-    rom = get_rom(ctx, romfile, fmt, pfmt, patch, autopatch, exclude_rom_formats, exclude_patch_formats, exclude_container_formats)
-    with processing_status('Hashing ROM', quiet=skip_hashes):
-        if skip_hashes:
-            output = rom.serializable_info_without_hashes()
-        else:
-            output = rom.serializable_info_with_hashes(get_config().hashes if hashes is None else hashes)
+    config = get_config()
+    ambiguous = False
+
+    def mark_ambiguous() -> None:
+        nonlocal ambiguous
+        ambiguous = True
+
+    @contextmanager
+    def load() -> Iterator[ROM]:
+        rom = get_rom(
+            ctx, romfile, fmt, pfmt, patch, autopatch, exclude_rom_formats, exclude_patch_formats, exclude_container_formats,
+            on_ambiguous=mark_ambiguous,
+        )
+        with processing_status('Hashing ROM', quiet=skip_hashes):
+            yield rom
+
+    output = rom_info(
+        config.cache, romfile, load,
+        options=(
+            'cli', fmt, pfmt, autopatch, tuple(exclude_rom_formats), tuple(exclude_patch_formats), tuple(exclude_container_formats),
+            asdict(config.limits.patch.to_patch_limits()),
+        ),
+        hashes=None if skip_hashes else config.hashes if hashes is None else hashes,
+        patches=tuple(patch), cacheable=lambda: not ambiguous,
+    )
     emit_output(output)
 
 

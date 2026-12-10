@@ -63,6 +63,8 @@ cache:
   dat:
     disk-entries: 1000
     mem-entries: 16
+  rom-info:
+    disk-entries: 10000
   file-check-interval: 10
 temp-files:
   compression-level: -16
@@ -216,6 +218,11 @@ Set this option to the boolean `true` or `false`.
   `frit-ra-json` format keeps at most this many chunks of up to 100 entries in memory, and at most this many other DATs
   have their entries loaded at once. It is also the default of the `mem_entries` option of every database plugin (see
   [Database options](#database-options)). A positive integer; defaults to `16`.
+
+`cache.rom-info.disk-entries` limits persistent ROM reports under the `rom-info` subdirectory of `cache.path`.
+It defaults to `10000`. Set it to `0` to disable persistent reports. The CLI and MCP server use this cache for local ROM
+reports. When it exceeds its limit, FRIT removes entries with missing sources, then invalid entries, then live entries
+in least recently used order. Pruning compacts the SQLite database.
 
 `cache.file-check-interval` sets the smallest interval, in milliseconds, between checks of whether a file that FRIT
 keeps open in memory for reuse, or a patch file applied to it, has changed on disk. Within this time of the last check,

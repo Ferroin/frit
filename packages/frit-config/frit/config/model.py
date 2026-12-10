@@ -461,6 +461,15 @@ class DatCacheConfig(_Model):
     ))
 
 
+class ROMInfoCacheConfig(_Model):
+    '''Configuration of persistent ROM reports.'''
+
+    disk_entries: StrictInt = Field(
+        default=10_000, ge=0, alias='disk-entries',
+        description='Largest number of ROM reports kept on disk, or 0 to disable this cache.',
+    )
+
+
 class CacheConfig(_Model):
     '''Configuration of the caches kept by frit.'''
 
@@ -469,6 +478,7 @@ class CacheConfig(_Model):
         'the directory of the configuration file.'
     ))
     dat: DatCacheConfig = Field(default=DatCacheConfig(), description='Caching of parsed DAT files.')
+    rom_info: ROMInfoCacheConfig = Field(default_factory=ROMInfoCacheConfig, alias='rom-info', description='Caching of ROM reports.')
     file_check_interval: StrictFloat = Field(
         default=DEFAULT_CHANGE_CHECK_INTERVAL * 1000, ge=0, alias='file-check-interval', description=(
             'Smallest interval, in milliseconds, between checks of whether a file that is kept open in memory has changed '
@@ -486,6 +496,11 @@ class CacheConfig(_Model):
     def dat_path(self: Self) -> Path:
         '''The directory of the DAT disk cache, which is the `dats` subdirectory of `path`.'''
         return self.path / 'dats'
+
+    @property
+    def rom_info_path(self: Self) -> Path:
+        '''The SQLite database holding cached ROM reports.'''
+        return self.path / 'rom-info' / 'cache.sqlite3'
 
     @property
     def file_check_seconds(self: Self) -> float:

@@ -21,7 +21,7 @@ lazy from ..patch.util import get_patch
 _LOGGER: Final = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
     from pathlib import Path
     from typing import Final
 
@@ -48,6 +48,7 @@ def get_rom(
     *,
     quiet: bool = False,
     raise_header_errors: bool = False,
+    on_ambiguous: Callable[[], None] | None = None,
 ) -> ROM:
     '''Get a ROM instance for the given path.
 
@@ -68,6 +69,8 @@ def get_rom(
        found next to the ROM. quiet suppresses the status messages shown
        while the ROM is read and detected. If raise_header_errors is True, a
        BadHeader error from loading the ROM is raised instead of exiting.
+
+       on_ambiguous is called before prompting for an ambiguous format.
 
        If autodetection fails or the ROM can't be parsed as a given
        format, exit.'''
@@ -126,6 +129,8 @@ def get_rom(
             case [(Format, _)]:
                 f = Format
             case formats:
+                if on_ambiguous is not None:
+                    on_ambiguous()
                 click.echo(f'Multiple ROM formats detected: {" ".join(tuple(map(lambda x: x[0].META.id, formats)))}', err=True)
                 with awaiting_input():
                     choice = click.prompt(

@@ -25,7 +25,7 @@ from .types.exceptions import FRITException
 
 _LOGGER: Final = logging.getLogger(__name__)
 
-PLUGIN_API_VERSION: Final = (1, 0)
+PLUGIN_API_VERSION: Final = (1, 1)
 '''Major and minor version of the plugin API provided by this module.
 
    Breaking changes increment the major and reset the minor to zero, and require a frit.core major release.
@@ -69,6 +69,14 @@ class _PluginMeta:
     config: type[object] | None
     requires: tuple[PluginRef, ...] = ()
     config_requirements: frozendict[str, str] = frozendict()
+
+
+class ROMInfoCacheAction(Enum):
+    '''What a format plugin version transition invalidates in a cached ROM report.'''
+
+    KEEP = 'keep'
+    REFRESH_METADATA = 'refresh-metadata'
+    REFRESH_ALL = 'refresh-all'
 
 
 class FritPlugin[ConfigT = None](ABC):
@@ -238,6 +246,19 @@ class FritPlugin[ConfigT = None](ABC):
     def plugin_provides_databases(self: Self) -> bool:
         '''Indicates whether the plugin manages a database, as a subclass of `frit.core.dat.plugin.DatabasePlugin`.'''
         return False
+
+    def rom_info_cache_action(
+        self: Self, format_id: str, previous_version: str, current_version: str,
+    ) -> ROMInfoCacheAction:
+        '''Decide whether a cached contribution remains valid after a version change.
+
+           The default refreshes everything. KEEP promises that detection,
+           metadata, and hash inputs are unchanged for this format.
+           REFRESH_METADATA also requires unchanged detection and hash inputs,
+           including component identities. For patch and container plugins,
+           use REFRESH_ALL for changes that can affect the ROM bytes.
+        '''
+        return ROMInfoCacheAction.REFRESH_ALL
 
     @abstractmethod
     def plugin_load(self: Self) -> None:
@@ -1929,6 +1950,7 @@ __all__: Final = (
     'PluginManager',
     'PluginModuleInfo',
     'PluginRef',
+    'ROMInfoCacheAction',
     'PluginReloadError',
     'PluginState',
     'PluginUnavailable',

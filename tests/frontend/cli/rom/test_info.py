@@ -19,6 +19,8 @@ lazy import frit.frontend.cli.rom.info as info_module
 
 lazy from frit.core.file.patch.ips import IPSPatch
 lazy from frit.core.formats.nintendo.nes import iNES
+lazy from frit.core.plugin import FormatPlugin, ROMInfoCacheAction
+lazy from frit.frontend._common import rom_info as rom_cache_module
 lazy from frit.frontend.cli.core import CLI
 lazy from frit.frontend.cli.util import ExitStatus
 
@@ -140,14 +142,14 @@ def test_info_skip_hashes_with_hashes(get_test_data: Callable[[str], Path]) -> N
 def test_info_units(configured: str, options: tuple[str, ...], expected: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''Human ROM info MUST apply the selected units while preserving header data and ordinary counts.'''
     config = tmp_path / 'config.yaml'
-    config.write_text(f'version: 1\n{configured}')
+    config.write_text(f'version: 1\ncache: {{rom-info: {{disk-entries: 0}}}}\n{configured}')
     output = {
         'file_size': 1536,
         'patches': [{'patched_file_size': 1536, 'records': 1536}],
         'headers': {'sample': {'fields': {'size': 1536}, 'data': {'extra': {'file_size': 1536}}}},
         'header': {'stream_buffer_size': 1536},
     }
-    monkeypatch.setattr(info_module, 'get_rom', lambda *args: SimpleNamespace(serializable_info_with_hashes=lambda names: output))
+    monkeypatch.setattr(info_module, 'get_rom', lambda *args, **kwargs: SimpleNamespace(serializable_info_with_hashes=lambda names: output))
     rom = tmp_path / 'game.nes'
     rom.touch()
     result = CliRunner().invoke(CLI, ('-c', str(config), *options, 'rom', 'info', str(rom)))
@@ -222,3 +224,121 @@ def test_verify_header_checksum(get_test_data: Callable[[str], Path], tmp_path: 
     assert result.exit_code == ExitStatus.BAD_ROM, result.output
     checks = {check['check']: check['passed'] for check in json.loads(result.stdout)['checks']}
     assert checks['Header Checksum'] is False
+
+
+def test_info_cache_reuses_report_and_selected_hashes(
+    get_test_data: Callable[[str], Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''Repeated ROM info calls MUST reuse reports and compute only newly requested hashes.'''
+    path = tmp_path / 'game.nes'
+    path.write_bytes(get_test_data('240pee.nes').read_bytes())
+    config = tmp_path / 'config.yaml'
+    config.write_text('version: 1\ncache: {path: cache}\n')
+    args = ('-c', str(config), '--output-format', 'json', 'rom', 'info', '--format', INES, '--no-autopatch')
+    runner = CliRunner()
+    original_load = info_module.get_rom
+    original_info = iNES.serializable_info_with_hashes
+    computed = []
+
+    def observe(self: iNES, names: tuple[str, ...]) -> object:
+        computed.append(tuple(names))
+        return original_info(self, names)
+
+    def fail(*args: object, **kwargs: object) -> None:
+        pytest.fail('Cache hit reopened the ROM')
+
+    monkeypatch.setattr(iNES, 'serializable_info_with_hashes', observe)
+    first = runner.invoke(CLI, (*args, '--hashes', 'crc32', str(path)))
+    assert first.exit_code == 0, first.output
+
+    monkeypatch.setattr(info_module, 'get_rom', fail)
+    hit = runner.invoke(CLI, (*args, '--hashes', 'crc32', str(path)))
+    assert hit.exit_code == 0, hit.output
+    assert hit.stdout == first.stdout
+    skipped = runner.invoke(CLI, (*args, '--skip-hashes', str(path)))
+    assert skipped.exit_code == 0, skipped.output
+    assert json.loads(skipped.stdout)['hashes'] == {}
+
+    monkeypatch.setattr(info_module, 'get_rom', original_load)
+    wider = runner.invoke(CLI, (*args, '--hashes', 'crc32,sha1', str(path)))
+    assert wider.exit_code == 0, wider.output
+    assert computed == [('crc32',), ('sha1',)]
+    assert json.loads(wider.stdout) == original_info(iNES(path, autopatch=False), ('crc32', 'sha1'))
+
+
+def test_info_cache_detects_new_automatic_patch(
+    get_test_data: Callable[[str], Path], tmp_path: Path,
+) -> None:
+    '''Adding a patch after a cache hit MUST invalidate the report.'''
+    path = tmp_path / 'game.nes'
+    original = get_test_data('240pee.nes').read_bytes()
+    modified = original[:-1] + bytes((original[-1] ^ 0xff,))
+    path.write_bytes(original)
+    config = tmp_path / 'config.yaml'
+    config.write_text('version: 1\ncache: {path: cache}\n')
+    args = ('-c', str(config), '--output-format', 'json', 'rom', 'info', '--format', INES, '--hashes', 'crc32', str(path))
+    runner = CliRunner()
+    first = runner.invoke(CLI, args)
+    assert first.exit_code == 0, first.output
+    assert json.loads(first.stdout)['patches'] == []
+    stats = runner.invoke(CLI, ('-c', str(config), '--output-format', 'json', 'cache', 'stat'))
+    assert stats.exit_code == 0, stats.output
+    assert json.loads(stats.stdout)['rom-info']['entries'] == 1
+
+    path.with_suffix('.ips').write_bytes(IPSPatch.generate(BytesIO(original), BytesIO(modified)))
+    patched = runner.invoke(CLI, args)
+    assert patched.exit_code == 0, patched.output
+    assert len(json.loads(patched.stdout)['patches']) == 1
+    assert json.loads(patched.stdout)['hashes']['crc32'] != json.loads(first.stdout)['hashes']['crc32']
+
+
+@pytest.mark.parametrize(('action', 'expected'), (
+    ('KEEP', []),
+    ('REFRESH_METADATA', [()]),
+    ('REFRESH_ALL', [('crc32',)]),
+))
+def test_info_cache_plugin_transition(
+    get_test_data: Callable[[str], Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch, action: str,
+    expected: list[tuple[str, ...]],
+) -> None:
+    '''A plugin transition MUST be able to refresh metadata without recomputing hashes.'''
+    path = tmp_path / 'game.nes'
+    path.write_bytes(get_test_data('240pee.nes').read_bytes())
+    config = tmp_path / 'config.yaml'
+    config.write_text('version: 1\ncache: {path: cache}\n')
+    args = (
+        '-c', str(config), '--output-format', 'json', 'rom', 'info', '--format', INES, '--no-autopatch',
+        '--hashes', 'crc32', str(path),
+    )
+    runner = CliRunner()
+    first = runner.invoke(CLI, args)
+    assert first.exit_code == 0, first.output
+    snapshot = rom_cache_module._snapshot
+    serialize = iNES.serializable_info_with_hashes
+    selections = []
+
+    def newer() -> object:
+        signature, versions, plugins = snapshot()
+        owner = next(ident for ident, (_, formats) in plugins.items() if INES in formats)
+        return signature, versions | {owner: 'new-version'}, plugins
+
+    def observe(self: iNES, names: tuple[str, ...]) -> object:
+        selections.append(tuple(names))
+        report = serialize(self, names)
+        assert isinstance(report, dict)
+        return report | {'new_metadata': True}
+
+    def transition(self: FormatPlugin, format_id: str, previous: str, current: str) -> ROMInfoCacheAction:
+        assert format_id == INES
+        assert previous != current == 'new-version'
+        return ROMInfoCacheAction[action]
+
+    monkeypatch.setattr(rom_cache_module, '_snapshot', newer)
+    monkeypatch.setattr(iNES, 'serializable_info_with_hashes', observe)
+    monkeypatch.setattr(FormatPlugin, 'rom_info_cache_action', transition)
+    changed = runner.invoke(CLI, args)
+    assert changed.exit_code == 0, changed.output
+    assert selections == expected
+    original = json.loads(first.stdout)
+    current = json.loads(changed.stdout)
+    assert current == (original | {'new_metadata': True} if expected else original)
