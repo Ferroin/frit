@@ -293,6 +293,7 @@ def test_info_cache_detects_new_automatic_patch(
 
 
 @pytest.mark.parametrize(('action', 'expected'), (
+    ('default', []),
     ('KEEP', []),
     ('REFRESH_METADATA', [()]),
     ('REFRESH_ALL', [('crc32',)]),
@@ -311,6 +312,7 @@ def test_info_cache_plugin_transition(
         '--hashes', 'crc32', str(path),
     )
     runner = CliRunner()
+    monkeypatch.setattr(rom_cache_module, 'VERSION', '1000.0.0')
     first = runner.invoke(CLI, args)
     assert first.exit_code == 0, first.output
     snapshot = rom_cache_module._snapshot
@@ -335,7 +337,9 @@ def test_info_cache_plugin_transition(
 
     monkeypatch.setattr(rom_cache_module, '_snapshot', newer)
     monkeypatch.setattr(iNES, 'serializable_info_with_hashes', observe)
-    monkeypatch.setattr(FormatPlugin, 'rom_info_cache_action', transition)
+    monkeypatch.setattr(rom_cache_module, 'VERSION', '1000.0.1')
+    if action != 'default':
+        monkeypatch.setattr(FormatPlugin, 'rom_info_cache_action', transition)
     changed = runner.invoke(CLI, args)
     assert changed.exit_code == 0, changed.output
     assert selections == expected

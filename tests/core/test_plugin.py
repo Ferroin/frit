@@ -16,12 +16,11 @@ lazy from types import ModuleType, SimpleNamespace
 
 import pytest
 
-from frit.core.plugin import FormatPlugin, FritPlugin, PluginKind, PluginRef, PluginUnavailable
+from frit.core.plugin import BUILTIN_MODULES, FormatPlugin, FritPlugin, PluginKind, PluginRef, PluginUnavailable
 lazy import frit.core.plugin as export_module
 
 lazy from frit.core.plugin import (
     _PROVIDES_PROPERTIES,
-    BUILTIN_MODULES,
     KEEP,
     PLUGIN_API_VERSION,
     PLUGIN_MANAGER,
@@ -32,6 +31,7 @@ lazy from frit.core.plugin import (
     PluginManager,
     PluginModuleInfo,
     PluginState,
+    ROMInfoCacheAction,
     _PluginMeta,
     format_plugin,
 )
@@ -53,6 +53,19 @@ class _GoodPlugin(FritPlugin, name='Good Plugin'):
 
     def plugin_load(self: Self) -> None:
         pass
+
+
+@pytest.mark.parametrize('module', BUILTIN_MODULES)
+def test_builtin_rom_info_cache_default(module: str) -> None:
+    '''Built-in plugins MUST keep cached ROM reports by default.'''
+    for plugin in import_module(module).FRIT_PLUGINS.values():
+        instance = object.__new__(plugin)
+        assert instance.rom_info_cache_action('test-format', '1000.0.0', '1000.0.1') is ROMInfoCacheAction.KEEP
+
+
+def test_external_rom_info_cache_default() -> None:
+    '''Third-party plugins MUST invalidate cached results without an explicit hook.'''
+    assert _GoodPlugin(None).rom_info_cache_action('test-format', '1', '2') is ROMInfoCacheAction.REFRESH_ALL
 
 
 class _UnavailablePlugin(FritPlugin, name='Unavailable Plugin'):

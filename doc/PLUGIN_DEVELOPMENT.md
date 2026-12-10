@@ -37,7 +37,8 @@ Starting with plugin API 1.1, format plugins can override
 reports across a change in the module's `FRIT_PLUGIN_VERSION`. Return `ROMInfoCacheAction.KEEP` if the format's detection,
 metadata and hash inputs are unchanged. Return `REFRESH_METADATA` if metadata changed while detection, hash inputs and
 component identities stayed the same. Return `REFRESH_ALL` if detection or the input bytes may have changed. This last
-action is the default and also applies to container and patch changes that can affect downstream ROM bytes.
+action also applies to container and patch changes that can affect downstream ROM bytes. Built-in plugins default
+to `KEEP` and declare the transitions that require a refresh. Third-party plugins default to `REFRESH_ALL`.
 
 Packages advertise plugin modules with entry points in the `frit.plugins` group, whose values are module names:
 
