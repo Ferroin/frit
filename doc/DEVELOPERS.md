@@ -145,6 +145,7 @@ and the following third-party packages:
 
 The frontends add interface-specific dependencies:
 
+- `frit-frontend-common` requires `pyyaml` and `tomli-w`.
 - `frit-frontend-cli` requires `osc7501`, `pyyaml`, `rich`, `rich-click`, and `tomli-w`. Its optional `mount` extra
   installs `mfusepy` on non-Windows platforms for FUSE mounting (Windows uses Dokany 2.x through `ctypes`), and its
   `remote` extra installs `frit-core[remote]`.

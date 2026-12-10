@@ -648,12 +648,16 @@ source = { editable = "packages/frit-frontend-common" }
 dependencies = [
     { name = "frit-config" },
     { name = "frit-core" },
+    { name = "pyyaml" },
+    { name = "tomli-w" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "frit-config", editable = "packages/frit-config" },
     { name = "frit-core", editable = "packages/frit-core" },
+    { name = "pyyaml", specifier = "~=6.0.3" },
+    { name = "tomli-w", specifier = "~=1.2.0" },
 ]
 
 [[package]]
