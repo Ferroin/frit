@@ -18,7 +18,7 @@ lazy from frit.core.plugin import PluginState, ROMInfoCacheAction, active_plugin
 lazy from frit.core.registry import CONTAINER_REGISTRY, FORMAT_REGISTRY, PATCH_REGISTRY
 lazy from frit.core.rom.flat import FlatROM
 lazy from frit.core.rom.hash import SKIPPED, get_verify_recorded_hashes, normalize_hash_names
-lazy from frit.core.rom.infocache import ROMInfoCache, ROMInfoEntry, normalize_rom_info_dependency
+lazy from frit.core.rom.infocache import ROMInfoCache, ROMInfoEntry, canonical_rom_info_path
 lazy from frit.core.util import record_path_dependency, track_path_dependencies
 lazy from frit.core.version import VERSION
 
@@ -173,19 +173,21 @@ def rom_info(
        The loader owns the ROM's lifetime and any frontend-specific errors.
     '''
     selected = None if hashes is None else normalize_hash_names(hashes)
-    required = (source.absolute(), *(patch.absolute() for patch in patches))
-    if config.rom_info.disk_entries == 0 or any('..' in path.parts for path in required):
+    if config.rom_info.disk_entries == 0:
         with load() as rom:
             return rom.serializable_info_without_hashes() if selected is None else rom.serializable_info_with_hashes(selected)
 
+    required = (source, *patches)
     signature, versions, plugins = _snapshot()
-    key = _digest((str(source), tuple(map(str, patches)), tuple(map(str, required)), options, signature, _REPORT_COMPATIBILITY))
     cache = ROMInfoCache(
         config.rom_info_path, max_entries=config.rom_info.disk_entries, compression=config.rom_info.compression,
     )
     try:
+        paths = tuple(str(canonical_rom_info_path(path)) for path in required)
+        # The supplied spelling can affect report fields and format detection.
+        key = _digest((str(source), tuple(map(str, patches)), paths, options, signature, _REPORT_COMPATIBILITY))
         lookup = cache.lookup(key)
-    except (OSError, sqlite3.Error) as error:
+    except (OSError, RuntimeError, ValueError, sqlite3.Error) as error:
         _LOGGER.debug('Cannot read ROM info cache: %s', error)
         lookup = None
     previous, entry = (None, None) if lookup is None else lookup
@@ -207,9 +209,9 @@ def rom_info(
         for path in required:
             record_path_dependency(path)
         with load() as rom:
-            required = (*required, rom.primary_path.absolute(), *(path.absolute() for path in rom.secondary_paths))
+            required = (*required, rom.primary_path, *rom.secondary_paths)
             if isinstance(rom, FlatROM):
-                required = (*required, *(patch.path.absolute() for patch in rom.patches))
+                required = (*required, *(patch.path for patch in rom.patches))
             for path in required:
                 record_path_dependency(path)
             format_id = rom.META.id
@@ -220,18 +222,17 @@ def rom_info(
     computed = frozenset(HASH_SELECTORS[name] for name in missing or ())
     template = _report_hashes(report, prior_hashes, computed, extract=True)
     names = None if missing is None else tuple(dict.fromkeys((*(prior_names or ()), *missing)))
-    normalized = {normalize_rom_info_dependency(path, state) for path, state in observed}
     if entry is not None and prior_names is not None:
-        normalized.update(entry.dependencies)
+        observed.update(entry.dependencies)
     if lookup is not None and (cacheable is None or cacheable()):
         try:
             cache.put(
                 key, required[0], ROMInfoEntry(
-                    revision='', version=VERSION, format_id=format_id, plugins=versions, dependencies=tuple(normalized),
-                    required=required, report=template, selected=names, hashes=prior_hashes,
+                    revision='', version=VERSION, format_id=format_id, plugins=versions, dependencies=tuple(observed),
+                    required=required, report=template, selected=names, hashes=prior_hashes, bindings=() if entry is None else entry.bindings,
                 ), previous=previous,
             )
-        except (OSError, sqlite3.Error) as error:
+        except (OSError, RuntimeError, ValueError, sqlite3.Error) as error:
             _LOGGER.debug('Cannot write ROM info cache: %s', error)
 
     if selected == missing:

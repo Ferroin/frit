@@ -8,6 +8,7 @@ lazy import json
 
 lazy from io import BytesIO
 lazy from types import SimpleNamespace
+lazy from zipfile import ZipFile
 
 import click
 import pytest
@@ -346,3 +347,65 @@ def test_info_cache_plugin_transition(
     original = json.loads(first.stdout)
     current = json.loads(changed.stdout)
     assert current == (original | {'new_metadata': True} if expected else original)
+
+@pytest.mark.parametrize('argument', ('game.nes', 'sub/../game.nes', 'sub/../game.zip#game.nes'))
+def test_info_cache_relative_path(
+    argument: str, get_test_data: Callable[[str], Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''Relative ROM and archive paths MUST support cache hits without changing the displayed path.'''
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / 'sub').mkdir()
+    source = tmp_path / 'game.nes'
+    original = get_test_data('240pee.nes').read_bytes()
+    modified = original[:-1] + bytes((original[-1] ^ 0xff,))
+    source.write_bytes(original)
+    (tmp_path / 'change.ips').write_bytes(IPSPatch.generate(BytesIO(original), BytesIO(modified)))
+    with ZipFile(tmp_path / 'game.zip', 'w') as archive:
+        archive.write(source, 'game.nes')
+    config = tmp_path / 'config.yaml'
+    config.write_text('version: 1\ncache: {path: cache}\n')
+    args = (
+        '-c', str(config), '--output-format', 'json', 'rom', 'info', '--format', INES, '--no-autopatch',
+        '--patch', 'sub/../change.ips', '--hashes', 'crc32', argument,
+    )
+    runner = CliRunner()
+    first = runner.invoke(CLI, args)
+    assert first.exit_code == 0, first.output
+    assert json.loads(first.stdout)['patches']
+
+    def fail(*args: object, **kwargs: object) -> None:
+        pytest.fail('Cache hit reopened the ROM')
+
+    monkeypatch.setattr(info_module, 'get_rom', fail)
+    hit = runner.invoke(CLI, args)
+    assert hit.exit_code == 0, hit.output
+    assert hit.stdout == first.stdout
+
+
+def test_info_cache_cue_parent_track(
+    get_test_data: Callable[[str], Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''Parent-relative CUE track paths MUST remain valid dependencies on lookup.'''
+    (tmp_path / 'sub').mkdir()
+    (tmp_path / 'cache' / 'rom-info').mkdir(parents=True)
+    track_name = '240pTestSuitePS1.bin'
+    (tmp_path / track_name).write_bytes(get_test_data(track_name).read_bytes())
+    sheet = tmp_path / 'disc.cue'
+    sheet.write_text(f'FILE "sub/../{track_name}" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n')
+    config = tmp_path / 'config.yaml'
+    config.write_text('version: 1\ncache: {path: cache}\n')
+    args = (
+        '-c', str(config), '--output-format', 'json', 'rom', 'info', '--format', 'sony-playstation-1-cue',
+        '--no-autopatch', '--hashes', 'crc32', str(sheet),
+    )
+    runner = CliRunner()
+    first = runner.invoke(CLI, args)
+    assert first.exit_code == 0, first.output
+
+    def fail(*args: object, **kwargs: object) -> None:
+        pytest.fail('Parent-relative track caused a cache miss')
+
+    monkeypatch.setattr(info_module, 'get_rom', fail)
+    hit = runner.invoke(CLI, args)
+    assert hit.exit_code == 0, hit.output
+    assert hit.stdout == first.stdout

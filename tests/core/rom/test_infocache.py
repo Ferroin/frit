@@ -226,3 +226,29 @@ def test_capacity_prune_reclaims_free_pages(tmp_path: Path) -> None:
     assert small_size < large_size
     with closing(sqlite3.connect(database)) as db:
         assert db.execute('PRAGMA freelist_count').fetchone()[0] == 0
+
+def test_dependency_link_retarget(tmp_path: Path) -> None:
+    '''A symlink retarget MUST invalidate the cache even when the old target still exists.'''
+    first = tmp_path / 'first'
+    second = tmp_path / 'second'
+    first.touch()
+    second.touch()
+    alias = tmp_path / 'alias'
+    try:
+        alias.symlink_to(first)
+    except OSError as error:
+        pytest.skip(f'Symlinks unavailable: {error}')
+    cache = ROMInfoCache(tmp_path / 'info.sqlite3', max_entries=8)
+    cache.put('game', first, ROMInfoEntry(
+        revision='', version='test', format_id='test', plugins={}, required=(alias,),
+        dependencies=((alias, path_fingerprint(alias)),), report={}, selected=None, hashes={},
+    ))
+    entry = cache.get('game')
+    assert entry is not None
+    assert entry.required == (first.resolve(),)
+    assert entry.dependencies == ((first.resolve(), path_fingerprint(first.resolve())),)
+
+    alias.unlink()
+    alias.symlink_to(second)
+    assert cache.get('game') is None
+    assert cache.prune().removed == 1
