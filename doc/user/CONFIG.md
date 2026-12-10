@@ -223,7 +223,9 @@ Set this option to the boolean `true` or `false`.
 `cache.rom-info.disk-entries` limits persistent ROM reports under the `rom-info` subdirectory of `cache.path`.
 It defaults to `10000`. Set it to `0` to disable persistent reports. The CLI and MCP server use this cache for local ROM
 reports. When it exceeds its limit, FRIT removes entries with missing sources, then invalid entries, then live entries
-in least recently used order. Pruning compacts the SQLite database.
+in least recently used order. When over the limit, pruning removes at least 1% of the configured entry limit, rounded
+down with a minimum of one entry, and removes enough entries to get back to or below the limit. Automatic pruning compacts
+the SQLite database when at least 10% of its pages are free. `frit cache prune` always compacts it.
 
 `cache.rom-info.compression` controls how FRIT stores new or updated ROM reports. The default, `auto`, uses Zstd level 1
 for JSON payloads larger than 512 bytes when compression saves at least 1% of the original byte size. Set it to `always`

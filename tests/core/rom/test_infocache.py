@@ -169,3 +169,60 @@ def test_prune_validates_hash_rows(tmp_path: Path) -> None:
     unavailable = cache.get('unavailable')
     assert available is not None and available.hashes == entry.hashes
     assert unavailable is not None and unavailable.hashes == {}
+
+def test_capacity_prune_removes_a_batch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Capacity pruning MUST count missing sources toward the removal target and avoid unnecessary VACUUM.'''
+    database = tmp_path / 'info.sqlite3'
+    source = tmp_path / 'game'
+    source.touch()
+    entry = ROMInfoEntry(
+        revision='', version='test', format_id='test', plugins={}, required=(source,),
+        dependencies=((source, path_fingerprint(source)),), report={}, selected=None, hashes={},
+    )
+    cache = ROMInfoCache(database, max_entries=250)
+    for index in range(250):
+        cache.put(f'{index:03}', source, entry)
+    missing = tmp_path / 'missing'
+    with closing(sqlite3.connect(database)) as db, db:
+        db.execute('UPDATE report SET accessed = 0 WHERE key = ?', ('001',))
+        db.execute('UPDATE report SET source = ? WHERE key = ?', (str(missing), '200'))
+
+    statements: list[str] = []
+    connect = sqlite3.connect
+
+    def trace(path: Path) -> sqlite3.Connection:
+        db = connect(path)
+        db.set_trace_callback(statements.append)
+        return db
+
+    monkeypatch.setattr(sqlite3, 'connect', trace)
+    cache.put('250', source, entry)
+    assert cache.stat()[0] == 249
+    assert cache.get('001') is None
+    assert cache.get('200') is None
+    assert cache.get('250') is not None
+    assert 'VACUUM' not in statements
+    assert cache.prune().removed == 0
+    assert 'VACUUM' in statements
+
+
+def test_capacity_prune_reclaims_free_pages(tmp_path: Path) -> None:
+    '''Automatic pruning MUST vacuum when removing an entry frees enough pages.'''
+    database = tmp_path / 'info.sqlite3'
+    source = tmp_path / 'game'
+    source.touch()
+    entry = ROMInfoEntry(
+        revision='', version='test', format_id='test', plugins={}, required=(source,),
+        dependencies=((source, path_fingerprint(source)),), report={}, selected=None, hashes={},
+    )
+    cache = ROMInfoCache(database, max_entries=1, compression='never')
+    cache.put('large', source, replace(entry, report={'data': 'x' * 524_288}))
+    _, large_size = cache.stat()
+    with closing(sqlite3.connect(database)) as db, db:
+        db.execute('UPDATE report SET accessed = 0')
+    cache.put('small', source, entry)
+    count, small_size = cache.stat()
+    assert count == 1
+    assert small_size < large_size
+    with closing(sqlite3.connect(database)) as db:
+        assert db.execute('PRAGMA freelist_count').fetchone()[0] == 0

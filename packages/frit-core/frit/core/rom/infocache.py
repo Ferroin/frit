@@ -322,6 +322,10 @@ class ROMInfoCache:
                 )
             if db.execute('SELECT count(*) FROM report').fetchone()[0] > self.__max_entries:
                 self.__prune(db)
+                free_pages = db.execute('PRAGMA freelist_count').fetchone()[0]
+                pages = db.execute('PRAGMA page_count').fetchone()[0]
+                if free_pages * 10 >= pages:
+                    db.execute('VACUUM')
 
     def __prune(self: Self, db: sqlite3.Connection) -> int:
         missing = []
@@ -347,12 +351,14 @@ class ROMInfoCache:
                     invalid.append((key,))
             db.executemany('DELETE FROM report WHERE key = ?', missing)
             db.executemany('DELETE FROM report WHERE key = ?', invalid)
-            excess = max(0, len(rows) - len(missing) - len(invalid) - self.__max_entries)
+            removed = len(missing) + len(invalid)
+            overflow = len(rows) - self.__max_entries
+            target = max(overflow, self.__max_entries // 100, 1) if overflow > 0 else 0
+            evicted = max(0, target - removed)
             db.execute(
-                'DELETE FROM report WHERE key IN (SELECT key FROM report ORDER BY accessed, key LIMIT ?)', (excess,),
+                'DELETE FROM report WHERE key IN (SELECT key FROM report ORDER BY accessed, key LIMIT ?)', (evicted,),
             )
-        db.execute('VACUUM')
-        return len(missing) + len(invalid) + excess
+        return removed + evicted
 
     def stat(self: Self) -> tuple[int, int]:
         '''Return the entry count and apparent database size.'''
@@ -369,6 +375,7 @@ class ROMInfoCache:
         with self.__connect() as db:
             before = self.__path.stat().st_size
             removed = self.__prune(db)
+            db.execute('VACUUM')
             return ROMInfoPruneResult(removed=removed, freed=max(0, before - self.__path.stat().st_size))
 
 
