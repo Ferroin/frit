@@ -31,15 +31,22 @@ These rules supplement the root `AGENTS.md`, whose requirement language and rule
 - All binary test data files that are not already compressed (either as an inherent aspect of their file format, or via an external compression
   mechanism) and are larger than or equal to 16 KiB in size uncompressed MUST be compressed using `zstd --ultra --long -22`. If the compressed
   file is larger than the original uncompressed file, it MAY be stored uncompressed.
-- Tests that depend on file system timestamps, such as tests expecting a change to a file or directory to change its
-  modification time or fingerprint, MUST NOT assume any particular timestamp resolution or that the clock used for
-  timestamps advances between operations. A test that relies on a later operation getting a later timestamp MUST call
-  `wait_for_new_timestamp()` from `tests/helpers.py` before that operation, and a test that relies on a timestamp
-  settling after an operation that other programs can delay, such as deleting a file on Windows, MUST call
-  `wait_for_stable_fingerprint()` from the same module. Tests MAY instead set timestamps explicitly, such as with
-  `os.utime()`, but explicitly set timestamps that a test expects to differ MUST differ by at least 2 seconds, and
-  explicitly set timestamps that a test reads back MUST be whole multiples of 2 seconds. Tests MUST NOT use `time.sleep()`
-  to wait for timestamps to change.
+- Tests that depend on file system timestamps MUST NOT assume any particular timestamp resolution or that the clock used
+  for timestamps advances between operations. A test depends on file system timestamps if it checks them directly, or if
+  the code it exercises relies on them directly or indirectly, such as through `frit.core.util.path_fingerprint()`,
+  `frit.core.util.record_path_dependency()`, or any cache that is invalidated by a change to the modification time of a
+  file or directory. This includes tests that expect such code to notice a file rewritten in place with the same size, a
+  file replaced by one with the same size, or an entry added to, renamed into, or removed from a directory, as these
+  changes can only be detected from modification times, and directory sizes are not recorded by all file systems.
+  - A test that relies on a later operation getting a later timestamp MUST call `wait_for_new_timestamp()` from
+    `tests/helpers.py` on the path whose timestamp must change before that operation.
+  - A test that relies on a timestamp settling after an operation that other programs can delay, such as deleting a file
+    on Windows, MUST call `wait_for_stable_fingerprint()` from the same module.
+  - Tests MAY instead avoid the dependency, such as by writing to a new path rather than rewriting an existing one, or
+    MAY set timestamps explicitly, such as with `os.utime()`. Explicitly set timestamps that a test expects to differ
+    MUST differ by at least 2 seconds, and explicitly set timestamps that a test reads back MUST be whole multiples of
+    2 seconds.
+  - Tests MUST NOT use `time.sleep()` to wait for timestamps to change.
 - Tests of file autodetection across plugin load orders MUST compare sets of matches. Equal-priority matches MAY be
   returned in any relative order.
 - Test modules SHOULD NOT import other test modules. Shared helpers should be defined either using conftest.py, or in a
