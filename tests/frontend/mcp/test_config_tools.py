@@ -83,6 +83,19 @@ def test_config_set_mutations_secrets_and_warnings(tmp_path: Path) -> None:
             value='0000' * 8,
         )
 
+    # Secret options MUST also be rejected inside values set for any enclosing key.
+    before = cfg_path.read_text()
+    for key, value in (
+        ('plugins["frit.core.formats"].nintendo_wii', {'wii_common_key': '0000' * 8}),
+        ('plugins["frit.core.formats"]', {'nintendo_wii': {'rvz_compression': 'zstd', 'wii_common_key': '0000' * 8}}),
+        ('plugins', {'frit.core.dat.databases': {'retroachievements': {'api_key': 'fake-credential'}}}),  # pragma: allowlist secret
+    ):
+        with pytest.raises(ToolError, match='sets a secret option'):
+            tools['config_set'](key=key, value=value)
+    assert cfg_path.read_text() == before
+    # Enclosing keys without secrets are still accepted.
+    tools['config_set'](key='plugins["frit.core.formats"].nintendo_wii', value={'rvz_compression': 'lzma2'})
+
     # Unknown tool in disabled-tools returns a warning.
     warn_res = tools['config_set'](key='mcp.disabled-tools[]', value='unknown_tool_xyz')['result']
     assert warn_res['warnings'] == ['mcp.disabled-tools lists unknown tools: unknown_tool_xyz']

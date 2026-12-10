@@ -15,7 +15,7 @@ lazy import tomllib
 lazy import types
 lazy import typing
 
-lazy from collections.abc import Callable, Mapping, Sequence
+lazy from collections.abc import Callable, Iterable, Mapping, Sequence
 lazy from pathlib import Path
 lazy from tempfile import NamedTemporaryFile
 
@@ -791,6 +791,39 @@ def edit_config_file(
     return warnings
 
 
+def _contains_secret(path: KeyPath, value: object) -> bool:
+    '''Return whether setting canonical `path` to `value` would write a secret option, here or nested in `value`.'''
+    if inspect_target_schema(path).secret:
+        return True
+    children: Iterable[tuple[KeySegment, object]]
+    if isinstance(value, Mapping):
+        children = ((key, item) for key, item in value.items() if isinstance(key, str))
+    elif isinstance(value, list):
+        children = enumerate(value)
+    else:
+        return False
+    for segment, item in children:
+        try:
+            child = cast('KeyPath', canonicalize_config_key((*path, segment)))
+        except ConfigKeyError:
+            # Keys that do not fit the schema are rejected when the document is validated.
+            continue
+        if _contains_secret(child, item):
+            return True
+    return False
+
+
+def _writes_secret(path: WriteKeyPath, value: object) -> bool:
+    '''Return whether writing `value` to canonical `path`, which may end with a `ListWriteOp`, sets a secret option.'''
+    match path[-1]:
+        case ListWriteOp.APPEND:
+            return _contains_secret(cast('KeyPath', path[:-1]), [value])
+        case ListWriteOp.EXTEND:
+            return _contains_secret(cast('KeyPath', path[:-1]), value)
+        case _:
+            return _contains_secret(cast('KeyPath', path), value)
+
+
 def set_config_key(
     path: Path,
     key: str,
@@ -806,7 +839,8 @@ def set_config_key(
 
     Pass `cli_text` when parsing an unparsed CLI argument string, or `value` when supplying an already-parsed value
     (such as from an MCP tool call). When `forbid_secrets` is `True`, modifying a secret plugin option (one marked
-    `repr=False` on its plugin configuration dataclass) raises `ConfigKeyError`.
+    `repr=False` on its plugin configuration dataclass) raises `ConfigKeyError`, including through a mapping value
+    for an enclosing key that contains it.
     '''
     parsed = parse_config_key(key, allow_list_write_ops=not unset)
     canonical = canonicalize_config_key(parsed)
@@ -814,6 +848,13 @@ def set_config_key(
     inspect_path = cast('KeyPath', canonical[:-1] if isinstance(canonical[-1], ListWriteOp) else canonical)
     if forbid_secrets and inspect_target_schema(inspect_path).secret:
         raise ConfigKeyError(f'Secret option {format_config_key(inspect_path)} cannot be modified through this interface')
+
+    def check_secrets(candidates: Sequence[object]) -> None:
+        if forbid_secrets and any(_writes_secret(canonical, candidate) for candidate in candidates):
+            raise ConfigKeyError(
+                f'The value for {format_config_key(canonical)} sets a secret option, which cannot be modified through '
+                'this interface',
+            )
 
     if unset:
         return edit_config_file(
@@ -827,6 +868,7 @@ def set_config_key(
         raw_candidates = parse_cli_value_candidates(canonical, cli_text)
         if not raw_candidates:
             raise ConfigError(f'Invalid value for {format_config_key(canonical)}: {cli_text!r}')
+        check_secrets(raw_candidates)
         return edit_config_file(
             path,
             lambda doc: tuple(apply_key_change(doc, canonical, value=candidate) for candidate in raw_candidates),
@@ -834,6 +876,7 @@ def set_config_key(
             extra_warnings=extra_warnings,
         )
 
+    check_secrets((value,))
     return edit_config_file(
         path,
         lambda doc: (apply_key_change(doc, canonical, value=value),),
