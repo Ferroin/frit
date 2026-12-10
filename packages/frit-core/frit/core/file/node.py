@@ -18,6 +18,7 @@ from functools import partial
 from typing import TYPE_CHECKING, Any, ClassVar, Final, Literal, Protocol, Self, TypeVar, cast, overload
 lazy import errno
 lazy import os.path
+lazy import stat
 lazy import weakref
 
 lazy from pathlib import Path
@@ -1184,6 +1185,14 @@ class ArchiveMemberBase(Node, ABC):
            `skip_container_formats` are not treated as archives, so a
            path within one is not part of any archive.'''
         if path.exists():
+            return None
+
+        # Archives are always regular files, so a missing path whose nearest existing ancestor is a directory cannot be
+        # within one. Walking its ancestors would record each of them as a dependency, so that unrelated changes to any
+        # of them, such as files created next to them, would invalidate cached data about the path.
+        fingerprint = path_fingerprint(path)
+
+        if fingerprint is None or stat.S_ISDIR(fingerprint[3]):
             return None
 
         parent = get_node(path.parent, skip_container_formats=skip_container_formats)
