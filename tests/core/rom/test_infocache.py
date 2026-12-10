@@ -5,20 +5,26 @@
 
 import sqlite3
 
+from compression import zstd
 from contextlib import closing
 from typing import TYPE_CHECKING
 
-from frit.core.rom.infocache import ROMInfoCache, ROMInfoEntry
+import pytest
+
+from frit.core.rom.infocache import ROMInfoCache, ROMInfoEntry, _encode_report
 from frit.core.util import path_fingerprint
 
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from frit.core.rom.infocache import ROMInfoCompression
+    from frit.core.types.info import SafeInfoProp
+
 
 def test_prune(tmp_path: Path) -> None:
     '''Prune missing and invalid reports before live LRU entries, then reclaim pages.'''
     database = tmp_path / 'info.sqlite3'
-    cache = ROMInfoCache(database, max_entries=8)
+    cache = ROMInfoCache(database, max_entries=8, compression='never')
     for key in ('old', 'recent', 'missing', 'invalid'):
         source = tmp_path / key
         source.touch()
@@ -47,3 +53,61 @@ def test_prune(tmp_path: Path) -> None:
     assert ROMInfoCache(database, max_entries=1).prune().removed == 1
     assert cache.get('old') is None
     assert cache.get('recent') is not None
+
+@pytest.mark.parametrize(('size', 'compressed_size', 'expected', 'attempted'), (
+    (512, 10, 'json', False),
+    (513, 10, 'json-zstd', True),
+    (1000, 991, 'json', True),
+    (1000, 990, 'json-zstd', True),
+    (1000, 989, 'json-zstd', True),
+))
+def test_auto_compression(size: int, compressed_size: int, expected: str, attempted: bool, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Automatic mode MUST enforce the size and savings thresholds and use Zstd level 1.'''
+    calls = []
+
+    def compress(data: bytes, *, level: int) -> bytes:
+        calls.append((len(data), level))
+        return bytes(compressed_size)
+
+    monkeypatch.setattr(zstd, 'compress', compress)
+    # Each non-ASCII letter takes six bytes in the serialized JSON.
+    count, remainder = divmod(size - 11, 6)
+    encoding, _ = _encode_report({'data': 'é' * count + 'a' * remainder}, 'auto')
+    assert encoding == expected
+    assert calls == ([(size, 1)] if attempted else [])
+
+
+def test_mixed_report_encodings(tmp_path: Path) -> None:
+    '''Both encodings MUST remain readable and survive pruning in every mode.'''
+    database = tmp_path / 'info.sqlite3'
+    source = tmp_path / 'game'
+    source.touch()
+    small: SafeInfoProp = {'name': 'Game'}
+    large: SafeInfoProp = {'name': 'Game' * 1000}
+    cases: tuple[tuple[str, ROMInfoCompression, SafeInfoProp], ...] = (
+        ('plain', 'never', large), ('compressed', 'always', small), ('automatic', 'auto', large), ('corrupt', 'always', small),
+    )
+    for key, policy, report in cases:
+        ROMInfoCache(database, max_entries=8, compression=policy).put(key, source, ROMInfoEntry(
+            revision='', version='test', format_id='test', plugins={}, required=(source,),
+            dependencies=((source, path_fingerprint(source)),), report=report, selected=(), hashes={},
+        ))
+
+    with closing(sqlite3.connect(database)) as db, db:
+        assert db.execute('SELECT key, encoding, typeof(metadata) FROM report ORDER BY key').fetchall() == [
+            ('automatic', 'json-zstd', 'blob'), ('compressed', 'json-zstd', 'blob'),
+            ('corrupt', 'json-zstd', 'blob'), ('plain', 'json', 'text'),
+        ]
+        db.execute('UPDATE report SET metadata = ? WHERE key = ?', (b'corrupt frame', 'corrupt'))
+
+    policies: tuple[ROMInfoCompression, ...] = ('auto', 'always', 'never')
+    for policy in policies:
+        cache = ROMInfoCache(database, max_entries=8, compression=policy)
+        for key, expected in (('plain', large), ('compressed', small), ('automatic', large)):
+            entry = cache.get(key)
+            assert entry is not None
+            assert entry.report == expected
+        assert cache.get('corrupt') is None
+
+    assert ROMInfoCache(database, max_entries=8).prune().removed == 1
+    assert cache.stat()[0] == 3

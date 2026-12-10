@@ -65,6 +65,7 @@ cache:
     mem-entries: 16
   rom-info:
     disk-entries: 10000
+    compression: auto
   file-check-interval: 10
 temp-files:
   compression-level: -16
@@ -223,6 +224,11 @@ Set this option to the boolean `true` or `false`.
 It defaults to `10000`. Set it to `0` to disable persistent reports. The CLI and MCP server use this cache for local ROM
 reports. When it exceeds its limit, FRIT removes entries with missing sources, then invalid entries, then live entries
 in least recently used order. Pruning compacts the SQLite database.
+
+`cache.rom-info.compression` controls how FRIT stores new or updated ROM reports. The default, `auto`, uses Zstd level 1
+for JSON payloads larger than 512 bytes when compression saves at least 1% of the original byte size. Set it to `always`
+to compress every report or `never` to store every report as plain JSON. FRIT can read existing entries in either encoding
+under any setting.
 
 `cache.file-check-interval` sets the smallest interval, in milliseconds, between checks of whether a file that FRIT
 keeps open in memory for reuse, or a patch file applied to it, has changed on disk. Within this time of the last check,

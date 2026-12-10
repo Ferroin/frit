@@ -172,7 +172,9 @@ def rom_info(
 
     signature, versions, plugins = _snapshot()
     key = _digest((str(source), tuple(map(str, patches)), tuple(map(str, required)), options, signature))
-    cache = ROMInfoCache(config.rom_info_path, max_entries=config.rom_info.disk_entries)
+    cache = ROMInfoCache(
+        config.rom_info_path, max_entries=config.rom_info.disk_entries, compression=config.rom_info.compression,
+    )
     try:
         entry = cache.get(key)
     except (OSError, sqlite3.Error) as error:

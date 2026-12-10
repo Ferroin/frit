@@ -11,6 +11,7 @@ lazy import json
 lazy import sqlite3
 lazy import stat
 
+lazy from compression import zstd
 lazy from time import time_ns
 lazy from uuid import uuid4
 
@@ -19,16 +20,20 @@ lazy from ..util import path_fingerprint
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
-    from typing import Final, Self
+    from typing import Final, Literal, Self
 
     from ..types.info import SafeInfoProp
     from ..util import PathDependency, PathFingerprint
 
-_ENCODING: Final = 'json'
+_JSON_ENCODING: Final = 'json'
+_ZSTD_ENCODING: Final = 'json-zstd'
+_COMPRESSION_LEVEL: Final = 1
+_AUTO_MIN_BYTES: Final = 512
 _SCHEMA: Final = 1
 
 type HashLocation = tuple[str | int, ...]
 type CachedHashes = dict[tuple[HashLocation, str], str]
+type ROMInfoCompression = Literal['auto', 'always', 'never']
 
 
 @dataclass(frozen=True, kw_only=True, slots=True)
@@ -92,6 +97,36 @@ def _path(value: str) -> Path:
     return path
 
 
+def _encode_report(report: SafeInfoProp, compression: ROMInfoCompression) -> tuple[str, str | bytes]:
+    text = _dump(_pack_report(report))
+    if compression == 'never':
+        return _JSON_ENCODING, text
+    data = text.encode()
+    if compression == 'auto' and len(data) <= _AUTO_MIN_BYTES:
+        return _JSON_ENCODING, text
+    compressed = zstd.compress(data, level=_COMPRESSION_LEVEL)
+    # Compare exactly, so a saving of precisely one percent qualifies.
+    if compression == 'always' or len(compressed) * 100 <= len(data) * 99:
+        return _ZSTD_ENCODING, compressed
+    return _JSON_ENCODING, text
+
+
+def _decode_report(encoding: str, data: str | bytes) -> SafeInfoProp:
+    if encoding == _JSON_ENCODING and isinstance(data, str):
+        text = data
+    elif encoding == _ZSTD_ENCODING and isinstance(data, bytes):
+        try:
+            text = zstd.decompress(data).decode()
+        except zstd.ZstdError as error:
+            raise ValueError('Invalid Zstd ROM report') from error
+    else:
+        raise ValueError('Unsupported ROM report encoding')
+    report = _unpack_report(json.loads(text))
+    if not isinstance(report, dict):
+        raise ValueError('Invalid ROM report')
+    return report
+
+
 def _decode_manifest(raw: str) -> tuple[tuple[Path, ...], tuple[PathDependency, ...], dict[str, str]]:
     required, dependencies, plugins = json.loads(raw)
     result: list[PathDependency] = []
@@ -136,13 +171,18 @@ def _source_exists(path: Path) -> bool:
 
 
 class ROMInfoCache:
-    '''A bounded disk cache of serialized ROM reports, safe across processes.'''
+    '''A bounded disk cache of serialized ROM reports, safe across processes.
 
-    __slots__ = ('__path', '__max_entries')
+       The compression policy applies when writing reports. Readers and
+       pruning accept both plain JSON and Zstd-compressed JSON.
+    '''
 
-    def __init__(self: Self, path: Path, *, max_entries: int) -> None:
+    __slots__ = ('__path', '__max_entries', '__compression')
+
+    def __init__(self: Self, path: Path, *, max_entries: int, compression: ROMInfoCompression = 'auto') -> None:
         self.__path = path
         self.__max_entries = max_entries
+        self.__compression = compression
 
     @contextmanager
     def __connect(self: Self) -> Iterator[sqlite3.Connection]:
@@ -179,16 +219,14 @@ class ROMInfoCache:
             row = db.execute(
                 'SELECT revision, version, format_id, encoding, metadata, manifest, selected, hash_count FROM report WHERE key = ?', (key,),
             ).fetchone()
-            if row is None or row[3] != _ENCODING:
+            if row is None:
                 return None
-            revision, version, format_id, _, metadata, manifest, selected, hash_count = row
+            revision, version, format_id, encoding, metadata, manifest, selected, hash_count = row
             try:
                 required, dependencies, plugins = _decode_manifest(manifest)
                 if not _dependencies_unchanged(dependencies):
                     return None
-                report = _unpack_report(json.loads(metadata))
-                if not isinstance(report, dict):
-                    return None
+                report = _decode_report(encoding, metadata)
                 names = None if selected is None else json.loads(selected)
                 if names is not None and (not isinstance(names, list) or any(not isinstance(name, str) for name in names)):
                     return None
@@ -215,7 +253,7 @@ class ROMInfoCache:
             tuple((str(path), (str(value[0]), *value[1:]) if value is not None else None) for path, value in entry.dependencies),
             entry.plugins,
         ))
-        report = _dump(_pack_report(entry.report))
+        encoding, report = _encode_report(entry.report, self.__compression)
         with self.__connect() as db:
             with db:
                 row = db.execute('SELECT revision FROM report WHERE key = ?', (key,)).fetchone()
@@ -227,7 +265,7 @@ class ROMInfoCache:
                 db.execute(
                     'INSERT INTO report VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
                     (
-                        key, uuid4().hex, str(source), entry.version, entry.format_id, time_ns(), _ENCODING,
+                        key, uuid4().hex, str(source), entry.version, entry.format_id, time_ns(), encoding,
                         report, manifest, None if entry.selected is None else _dump(entry.selected), len(entry.hashes),
                     ),
                 )
@@ -256,11 +294,13 @@ class ROMInfoCache:
                     if any(not _source_exists(path) for path in required):
                         missing.append((key,))
                     elif (
-                        expected != actual or encoding != _ENCODING or not isinstance(_unpack_report(json.loads(metadata)), dict)
+                        expected != actual
                         or (selected is not None and not isinstance(json.loads(selected), list))
                         or not _dependencies_unchanged(dependencies)
                     ):
                         invalid.append((key,))
+                    else:
+                        _decode_report(encoding, metadata)
                 except (ValueError, TypeError, RecursionError):
                     invalid.append((key,))
             db.executemany('DELETE FROM report WHERE key = ?', missing)
@@ -290,4 +330,7 @@ class ROMInfoCache:
             return ROMInfoPruneResult(removed=removed, freed=max(0, before - self.__path.stat().st_size))
 
 
-__all__: Final = ('CachedHashes', 'HashLocation', 'ROMInfoCache', 'ROMInfoEntry', 'ROMInfoPruneResult', 'normalize_rom_info_dependency')
+__all__: Final = (
+    'CachedHashes', 'HashLocation', 'ROMInfoCache', 'ROMInfoCompression', 'ROMInfoEntry',
+    'ROMInfoPruneResult', 'normalize_rom_info_dependency',
+)
