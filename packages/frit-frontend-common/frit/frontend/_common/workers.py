@@ -13,6 +13,7 @@ lazy from frit.core.file import set_change_check_interval
 lazy from frit.core.file.expansion import set_max_expanded_size
 lazy from frit.core.file.tempfile import set_compression_level, set_max_memory_size
 lazy from frit.core.rom.hash import set_verify_recorded_hashes
+lazy from frit.core.sqlite import set_sqlite_settings
 lazy from frit.core.threads import set_max_threads
 
 if TYPE_CHECKING:
@@ -31,6 +32,7 @@ __all__: Final = (
 
 def apply_core_settings(config: Config) -> None:
     '''Apply the options of `config` that configure `frit.core` for the whole process.'''
+    set_sqlite_settings(config.sqlite.journal_mode, config.sqlite.journal_size_limit)
     set_max_threads(config.concurrency.reader_threads)
     set_max_expanded_size(config.limits.max_expanded_size)
     set_change_check_interval(config.cache.file_check_seconds)

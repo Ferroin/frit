@@ -26,6 +26,7 @@ from frit.core.file.expansion import DEFAULT_MAX_EXPANDED_SIZE
 from frit.core.file.patch import DEFAULT_LIMITS, PatchLimits
 from frit.core.file.tempfile import DEFAULT_COMPRESSION_LEVEL, DEFAULT_MAX_MEMORY_SIZE
 from frit.core.rom.hash import DEFAULT_HASHES, HASH_SELECTORS, OPTIONAL_HASHES, normalize_hash_names
+from frit.core.sqlite import DEFAULT_JOURNAL_MODE, DEFAULT_JOURNAL_SIZE_LIMIT, JournalMode
 
 lazy from . import SizeUnit
 
@@ -548,6 +549,19 @@ class TempFilesConfig(_Model):
         return cast('int', _parse_size_limit(value))
 
 
+class SQLiteConfig(_Model):
+    '''Journaling options for SQLite databases created by FRIT.'''
+
+    journal_mode: JournalMode = Field(default=DEFAULT_JOURNAL_MODE, description=(
+        'SQLite journal mode, one of `DELETE`, `TRUNCATE`, `PERSIST`, `MEMORY`, or `WAL`. Defaults to `TRUNCATE` on '
+        'Windows and `DELETE` elsewhere. `WAL` may improve performance and requires filesystem support.'
+    ))
+    journal_size_limit: StrictInt = Field(default=DEFAULT_JOURNAL_SIZE_LIMIT, ge=-1, le=(1 << 63) - 1, description=(
+        'Size in bytes to which SQLite trims a retained rollback journal or WAL file when it resets it. '
+        'Use `-1` for no limit or `0` to truncate the file to zero bytes. Defaults to `0`.'
+    ))
+
+
 class Config(_Model):
     '''Top-level frit configuration.'''
 
@@ -581,6 +595,7 @@ class Config(_Model):
     mcp: MCPConfig = Field(default=MCPConfig(), description='Options that only apply to the MCP server.')
     cli: CliConfig = Field(default=CliConfig(), description='Options that only apply to the command-line interface.')
     cache: CacheConfig = Field(default_factory=CacheConfig, description='Location and limits of the caches of FRIT.')
+    sqlite: SQLiteConfig = Field(default=SQLiteConfig(), description='Journaling options for SQLite databases created by FRIT.')
     temp_files: TempFilesConfig = Field(default=TempFilesConfig(), alias='temp-files', description=(
         'Compression and memory use of the temporary files holding intermediate data.'
     ))

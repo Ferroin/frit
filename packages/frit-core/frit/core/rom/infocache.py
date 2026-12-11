@@ -8,18 +8,22 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 lazy import json
-lazy import sqlite3
 lazy import stat
 
 lazy from compression import zstd
+lazy from sqlite3 import DatabaseError
 lazy from time import time_ns
 lazy from uuid import uuid4
+
+lazy from frit.core.sqlite import connect
 
 lazy from .hash import HASH_SELECTORS
 lazy from ..filelock import FileLock
 lazy from ..util import path_fingerprint
 
 if TYPE_CHECKING:
+    import sqlite3
+
     from collections.abc import Iterator
     from typing import Final, Literal, Self
 
@@ -260,7 +264,7 @@ class ROMInfoCache:
     @contextmanager
     def __connect(self: Self) -> Iterator[sqlite3.Connection]:
         self.__path.parent.mkdir(parents=True, exist_ok=True)
-        with FileLock(self.__path.with_suffix('.lock')), closing(sqlite3.connect(self.__path)) as db:
+        with FileLock(self.__path.with_suffix('.lock')), closing(connect(self.__path)) as db:
             db.execute('PRAGMA foreign_keys = ON')
             schema = db.execute('PRAGMA user_version').fetchone()[0]
             if schema == 0:
@@ -281,7 +285,7 @@ class ROMInfoCache:
                     ''')
                     db.execute('PRAGMA user_version = 1')
             elif schema != _SCHEMA:
-                raise sqlite3.DatabaseError('Unsupported ROM info cache schema')
+                raise DatabaseError('Unsupported ROM info cache schema')
             yield db
 
     def get(self: Self, key: str) -> ROMInfoEntry | None:

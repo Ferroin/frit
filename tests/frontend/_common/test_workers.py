@@ -19,6 +19,7 @@ if TYPE_CHECKING:
 
 _CONFIG: dict[str, object] = {
     'version': 1,
+    'sqlite': {'journal_mode': 'PERSIST', 'journal_size_limit': 1024},
     'concurrency': {'readers': 3},
     'cache': {'file-check-interval': 25},
     'temp-files': {'compression-level': 5, 'max-memory-size': '1MiB'},
@@ -33,6 +34,7 @@ def settings(monkeypatch: pytest.MonkeyPatch) -> dict[str, list[object]]:
     for name in ('set_max_threads', 'set_change_check_interval', 'set_verify_recorded_hashes', 'set_compression_level',
                  'set_max_memory_size'):
         monkeypatch.setattr(workers, name, recorded.setdefault(name, []).append)
+    monkeypatch.setattr(workers, 'set_sqlite_settings', lambda *args: recorded.setdefault('set_sqlite_settings', []).append(args))
     return recorded
 
 
@@ -56,6 +58,7 @@ def test_apply_core_settings(settings: dict[str, list[object]]) -> None:
     '''The options configuring `frit.core` MUST be applied to the whole process.'''
     workers.apply_core_settings(Config.model_validate(_CONFIG))
     assert settings == {
+        'set_sqlite_settings': [('PERSIST', 1024)],
         'set_max_threads': [3],
         'set_change_check_interval': [0.025],
         'set_verify_recorded_hashes': [False],

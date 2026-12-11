@@ -45,6 +45,7 @@ lazy from .model import (
     PluginModuleSettings,
     PluginSettings,
     ROMInfoCacheConfig,
+    SQLiteConfig,
     SubmissionCacheConfig,
     TempFilesConfig,
 )
@@ -79,6 +80,7 @@ __all__: Final = (
     'PluginModuleSettings',
     'PluginSettings',
     'ROMInfoCacheConfig',
+    'SQLiteConfig',
     'SizeUnit',
     'SubmissionCacheConfig',
     'TempFilesConfig',

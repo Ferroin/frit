@@ -47,6 +47,7 @@ from frit.core.dat.base import FileDatabase, _DatabaseIndex, _MatchIndex
 from frit.core.dat.lru import LRUCache
 from frit.core.dat.match import IDENTIFIERS, MatchKind
 lazy from frit.core.dat.types import DatabaseEntry, DatabaseMetadata, DumpStatus, EntryItem, ItemKind, SupportStatus, info_mapping
+lazy from frit.core.sqlite import connect
 lazy from frit.core.types.format import InvalidFormat
 
 if TYPE_CHECKING:
@@ -335,9 +336,8 @@ def write_index(index: _DatabaseIndex, path: Path, /, *, chunks: Iterable[tuple[
         key=lambda row: (row[0], isinstance(row[1], str), row[1], row[2], row[3]),
     )
 
-    with closing(sqlite3.connect(path, isolation_level=None)) as db:
+    with closing(connect(path, isolation_level=None)) as db:
         db.execute(f'PRAGMA application_id = {INDEX_APPLICATION_ID}')
-        db.execute('PRAGMA journal_mode = OFF')
         db.execute('PRAGMA synchronous = OFF')
         db.execute('BEGIN')
 
@@ -381,8 +381,8 @@ class _SQLiteIndex(_MatchIndex):
 
     def __init__(self: Self, path: Path, /, *, reusable: bool = False) -> None:
         # The index is never changed once its cache is complete, so SQLite does not need to lock it or check for changes.
-        self.__db = sqlite3.connect(
-            f'{path.absolute().as_uri()}?mode=ro&immutable=1', uri=True, check_same_thread=not reusable,
+        self.__db = connect(
+            f'{path.absolute().as_uri()}?mode=ro&immutable=1', uri=True, read_only=True, check_same_thread=not reusable,
         )
 
         try:

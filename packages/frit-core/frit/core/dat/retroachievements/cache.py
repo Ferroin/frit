@@ -16,6 +16,7 @@ lazy from contextlib import closing
 lazy from hashlib import sha256
 
 lazy from frit.core.filelock import FileLock
+lazy from frit.core.sqlite import connect
 
 lazy from .api import API_HOST, RetroAchievementsError, _game_hashes, decode_consoles, decode_games
 
@@ -63,7 +64,7 @@ def _unsigned_header(value: str, default: int) -> int:
 
 
 class RetroAchievementsCache:
-    '''One WAL database per console, with a separate catalog and console selection.'''
+    '''One SQLite database per console, with a separate catalog and console selection.'''
 
     __slots__ = ('root', '_client', '_cap', '_lock_path')
 
@@ -91,8 +92,10 @@ class RetroAchievementsCache:
     def _writer(self: Self, name: str) -> Iterator[sqlite3.Connection]:
         with self.access():
             self.root.mkdir(parents=True, exist_ok=True)
-            with FileLock(self.root / f'{name}.lock'), closing(sqlite3.connect(self.root / f'{name}.sqlite3', timeout=10)) as db:
-                db.execute('PRAGMA journal_mode=WAL').close()
+            with (
+                FileLock(self.root / f'{name}.lock'),
+                closing(connect(self.root / f'{name}.sqlite3', timeout=10)) as db,
+            ):
                 db.executescript('''
                     BEGIN;
                     CREATE TABLE IF NOT EXISTS responses (
@@ -116,7 +119,10 @@ class RetroAchievementsCache:
             if not path.is_file():
                 yield None
                 return
-            with closing(sqlite3.connect(f'{path.absolute().as_uri()}?mode=ro', uri=True, timeout=10)) as db:
+            with (
+                FileLock(self.root / f'{name}.lock', shared=True),
+                closing(connect(f'{path.absolute().as_uri()}?mode=ro', uri=True, read_only=True, timeout=10)) as db,
+            ):
                 initialized = db.execute("SELECT 1 FROM sqlite_schema WHERE name = 'responses'").fetchone()
                 yield db if initialized else None
 
