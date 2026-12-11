@@ -40,6 +40,7 @@ from frit.frontend._common.config import (
     set_config_key,
     target_config_path,
 )
+lazy from tests.helpers import require_symlinks
 
 if TYPE_CHECKING:
     from typing import Any, Self
@@ -519,22 +520,6 @@ def test_set_config_key_and_edit_errors(tmp_path: Path, monkeypatch: pytest.Monk
     assert set_config_key(path, 'cli.units', unset=True) == []
     assert 'cli' not in load_raw_config_file(path)
 
-    # A symbolic link MUST be kept, with the file it points to updated, even when the link names the format.
-    real = tmp_path / 'real' / 'settings.txt'
-    real.parent.mkdir()
-    real.write_text('version: 1\n')
-    os.chmod(real, 0o640)
-    link = tmp_path / 'linked.yaml'
-    link.symlink_to(real)
-    assert set_config_key(link, 'cli.units', cli_text='GiB') == []
-    assert link.is_symlink()
-    assert load_raw_config_file(link)['cli'] == {'units': 'GiB'}
-
-    if os.name != 'nt':
-        assert stat.S_IMODE(real.stat().st_mode) == 0o640
-
-    assert sorted(p.name for p in real.parent.iterdir()) == ['.settings.txt.lock', 'settings.txt']
-
     # TOML file write via set_config_key.
     toml_path = tmp_path / 'config.toml'
     assert set_config_key(toml_path, 'hashes[]', cli_text='sha512') == []
@@ -576,6 +561,25 @@ def test_set_config_key_and_edit_errors(tmp_path: Path, monkeypatch: pytest.Monk
     monkeypatch.setattr(common_config, 'serialize_config', fail_serialize)
     with pytest.raises(ConfigError, match='Could not serialize the json configuration'):
         set_config_key(tmp_path / 'config.json', 'dats', value='roms')
+
+
+def test_set_config_key_symlink(tmp_path: Path) -> None:
+    '''set_config_key MUST keep a symbolic link and update the file it points to, even when the link names the format.'''
+    require_symlinks()
+    real = tmp_path / 'real' / 'settings.txt'
+    real.parent.mkdir()
+    real.write_text('version: 1\n')
+    os.chmod(real, 0o640)
+    link = tmp_path / 'linked.yaml'
+    link.symlink_to(real)
+    assert set_config_key(link, 'cli.units', cli_text='GiB') == []
+    assert link.is_symlink()
+    assert load_raw_config_file(link)['cli'] == {'units': 'GiB'}
+
+    if os.name != 'nt':
+        assert stat.S_IMODE(real.stat().st_mode) == 0o640
+
+    assert sorted(p.name for p in real.parent.iterdir()) == ['.settings.txt.lock', 'settings.txt']
 
 
 def test_concurrent_set_config_key(tmp_path: Path) -> None:

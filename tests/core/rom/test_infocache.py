@@ -14,6 +14,7 @@ import pytest
 
 from frit.core.rom.infocache import ROMInfoCache, ROMInfoEntry, _encode_report
 from frit.core.util import path_fingerprint
+lazy from tests.helpers import require_symlinks
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -234,10 +235,8 @@ def test_dependency_link_retarget(tmp_path: Path) -> None:
     first.touch()
     second.touch()
     alias = tmp_path / 'alias'
-    try:
-        alias.symlink_to(first)
-    except OSError as error:
-        pytest.skip(f'Symlinks unavailable: {error}')
+    require_symlinks()
+    alias.symlink_to(first)
     cache = ROMInfoCache(tmp_path / 'info.sqlite3', max_entries=8)
     cache.put('game', first, ROMInfoEntry(
         revision='', version='test', format_id='test', plugins={}, required=(alias,),

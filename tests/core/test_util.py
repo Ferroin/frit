@@ -40,6 +40,7 @@ lazy from frit.core.util import (
     track_path_dependencies,
     write_all,
 )
+lazy from tests.helpers import require_symlinks
 
 lazy from ..helpers import ShortStream, wait_for_new_timestamp
 
@@ -841,6 +842,7 @@ def test_refuse_existing_path(kind: str, tmp_path: Path) -> None:
     elif kind == 'directory':
         path.mkdir()
     elif kind == 'dangling':
+        require_symlinks()
         path.symlink_to(tmp_path / 'missing')
 
     if kind == 'missing':

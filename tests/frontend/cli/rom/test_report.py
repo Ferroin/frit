@@ -24,6 +24,7 @@ lazy from frit.core.file.patch.ips import IPSPatch
 lazy from frit.core.formats.nintendo.nes import iNES
 lazy from frit.frontend.cli.core import CLI
 lazy from frit.frontend.cli.util import ExitStatus
+lazy from tests.helpers import require_symlinks
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -514,10 +515,8 @@ def test_symlink_loop(workers: int, nes_data: bytes, tmp_path: Path) -> None:
     (roms / 'sub').mkdir(parents=True)
     (roms / 'sub' / 'game.nes').write_bytes(nes_data)
 
-    try:
-        (roms / 'sub' / 'loop').symlink_to(roms, target_is_directory=True)
-    except OSError:
-        pytest.skip('Symbolic links cannot be created on this system.')
+    require_symlinks()
+    (roms / 'sub' / 'loop').symlink_to(roms, target_is_directory=True)
 
     output = tmp_path / 'report.csv'
 

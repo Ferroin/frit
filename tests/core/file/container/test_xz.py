@@ -16,6 +16,7 @@ lazy from io import BytesIO
 import pytest
 
 lazy from frit.core.file.container.xz import XZ
+lazy from tests.helpers import require_symlinks
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -62,6 +63,7 @@ def test_write_existing_destination(kind: str, method: str, tmp_path: Path) -> N
     if kind == 'file':
         target.write_bytes(b'existing')
     else:
+        require_symlinks()
         target.symlink_to(linked)
 
     with pytest.raises(FileExistsError):

@@ -47,6 +47,7 @@ from frit.frontend.cli.util import (
 lazy import frit.frontend.cli.util
 
 lazy from frit.config import Config
+lazy from tests.helpers import require_symlinks
 
 if TYPE_CHECKING:
     from typing import Any, Final, Self
@@ -129,6 +130,7 @@ def test_new_output_existing(kind: str, tmp_path: Path) -> None:
     elif kind == 'hardlink':
         path.hardlink_to(original)
     else:
+        require_symlinks()
         path.symlink_to(original if kind == 'symlink' else tmp_path / 'missing')
     before = set(tmp_path.iterdir())
     with pytest.raises(click.ClickException, match='already exists'):

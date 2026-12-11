@@ -4,12 +4,14 @@
 '''Helpers shared between test modules.'''
 
 from contextlib import contextmanager
+from functools import cache
 from io import BytesIO
 from typing import TYPE_CHECKING, Final
 lazy import os
 
 lazy from importlib import import_module
 lazy from struct import pack
+lazy from tempfile import TemporaryDirectory
 lazy from zipfile import ZipFile
 
 import pytest
@@ -152,6 +154,44 @@ def fetched_files_path(plugin: DatabasePlugin[Any]) -> Path:
     path.mkdir(parents=True)
     (plugin.fetch_path / MANIFEST).write_text(json.dumps({'version': 1, 'generation': generation}))
     return path
+
+
+@cache
+def _symlink_problem() -> str | None:
+    '''Return why this process cannot create and follow symbolic links on Windows, or None if it can.'''
+    if os.name != 'nt':
+        return None
+
+    with TemporaryDirectory(ignore_cleanup_errors=True) as temp:
+        directory = os.path.join(temp, 'directory')
+        file = os.path.join(directory, 'file')
+        os.mkdir(directory)
+
+        with open(file, 'wb') as stream:
+            stream.write(b'data')
+
+        try:
+            os.symlink(file, os.path.join(temp, 'file-link'))
+            os.symlink(directory, os.path.join(temp, 'directory-link'), target_is_directory=True)
+
+            for path in (os.path.join(temp, 'file-link'), os.path.join(temp, 'directory-link', 'file')):
+                with open(path, 'rb') as stream:
+                    stream.read()
+        except OSError as exc:
+            return str(exc)
+
+    return None
+
+
+def require_symlinks() -> None:
+    '''Skip the calling test if this process cannot create and follow symbolic links on Windows.
+
+       Unprivileged users can only create them in Developer Mode, and
+       processes with Redirection Guard enforced, such as those started
+       by the OpenSSH server, do not follow those that unprivileged users
+       created. Call this before creating the first link.'''
+    if (problem := _symlink_problem()) is not None:
+        pytest.skip(f'symbolic links cannot be created and followed here: {problem}')
 
 
 def native_available(name: str) -> bool:

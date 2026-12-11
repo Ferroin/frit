@@ -24,6 +24,7 @@ lazy from frit.frontend._common.container import File, UnsupportedContainerError
 lazy from frit.frontend.cli.container import fs
 lazy from frit.frontend.cli.core import CLI
 lazy from frit.frontend.cli.rom.mount._tree import Kind
+lazy from tests.helpers import require_symlinks
 
 if TYPE_CHECKING:
     from os import stat_result
@@ -344,6 +345,7 @@ def test_tree_hides_special_names(name: str) -> None:
 
 def test_plan_link_destination(tmp_path: Path) -> None:
     (tmp_path / 'real').mkdir()
+    require_symlinks()
     (tmp_path / 'link').symlink_to(tmp_path / 'real', target_is_directory=True)
     with pytest.raises(ValueError, match='Output is a link'):
         fs._plan('/', {'a': _file()}, tmp_path / 'link')
@@ -353,6 +355,7 @@ def test_plan_link_target(tmp_path: Path) -> None:
     '''A link inside the destination MUST be rejected rather than followed.'''
     output = tmp_path / 'output'
     output.mkdir()
+    require_symlinks()
     (output / 'a').symlink_to(tmp_path / 'elsewhere')
     with pytest.raises(ValueError, match='Output is a link'):
         fs._plan('/', {'a': _file()}, output)

@@ -22,6 +22,7 @@ lazy from frit.core.dat.formats.frit_cache import HEADER, DATCache, write_cache
 lazy from frit.core.dat.formats.logiqx import LogiqxDAT
 lazy from frit.core.dat.match import MatchKind, MatchSubject
 lazy from frit.core.types.exceptions import FRITException
+lazy from tests.helpers import require_symlinks
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterator, Mapping
@@ -463,6 +464,7 @@ def test_detection_kept_only_for_cached_files(tmp_path: Path, probed: list[Path]
     (root / 'a.dat').write_text(_xml('A'))
     (root / 'b.dat').write_text(_xml('B'))
     write_cache(DatabaseCollection.scan(root / 'a.dat')[0], tmp_path / 'parsed')
+    require_symlinks()
     (root / HEADER).symlink_to(tmp_path / 'parsed' / HEADER)
     cache_path = tmp_path / 'cache'
     cache_path.mkdir()
