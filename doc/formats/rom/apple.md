@@ -15,6 +15,7 @@ creation/modification timestamps and access flags are parsed; Apple DOS file typ
 - **Read Support**: Yes
 - **Write Support**: No
 - **Filesystem Access**: Yes
+- **Supported Filesystems**: [Apple DOS 3.2](../filesystem.md#apple-dos-32)
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Heuristic (DOS VTOC and catalog chain), with an extension and size fallback
 - **File Extensions**: `.d13`, `.dsk`
@@ -33,6 +34,7 @@ recognized filesystem remain readable as raw sector data.
 - **Read Support**: Yes
 - **Write Support**: No
 - **Filesystem Access**: Yes
+- **Supported Filesystems**: [Apple DOS 3.3](../filesystem.md#apple-dos-33), [ProDOS](../filesystem.md#prodos)
 - **Verified Against Real Dumps**: No
 - **Detection**: Heuristic (filesystem structures)
 - **File Extensions**: `.dsk`, `.do`
@@ -50,6 +52,7 @@ files include all of their listed sectors.
 - **Read Support**: Yes
 - **Write Support**: No
 - **Filesystem Access**: Yes
+- **Supported Filesystems**: [Apple DOS 3.3](../filesystem.md#apple-dos-33), [ProDOS](../filesystem.md#prodos)
 - **Verified Against Real Dumps**: No
 - **Detection**: Heuristic (filesystem structures)
 - **File Extensions**: `.po`, `.dsk`
@@ -68,6 +71,7 @@ extended ProDOS files is exposed.
 - **Write Support**: No
 - **Filesystem Access**: Conditional
 - **Conditions**: Filesystems are not available for 13-sector (DOS 3.2) disks.
+- **Supported Filesystems**: [Apple DOS 3.3](../filesystem.md#apple-dos-33), [ProDOS](../filesystem.md#prodos)
 - **Verified Against Real Dumps**: No
 - **Detection**: Heuristic (address field prologue)
 - **File Extensions**: `.nib`
@@ -85,6 +89,7 @@ encoded) disks are not decoded, so no filesystem is parsed for them.
 - **Write Support**: No
 - **Filesystem Access**: Conditional
 - **Conditions**: Filesystems are not available for 13-sector (DOS 3.2) disks, 3.5-inch disks, and FLUX chunks.
+- **Supported Filesystems**: [Apple DOS 3.3](../filesystem.md#apple-dos-33), [ProDOS](../filesystem.md#prodos)
 - **Verified Against Real Dumps**: No
 - **Detection**: File header
 - **File Extensions**: `.woz`

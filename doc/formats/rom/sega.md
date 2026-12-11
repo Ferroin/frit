@@ -15,6 +15,7 @@ ISO 9660 entry recording times and flags are parsed where an ISO filesystem is r
 - **Read Support**: Yes
 - **Write Support**: Yes
 - **Filesystem Access**: Yes
+- **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.gdi`
@@ -31,6 +32,7 @@ the system ID are parsed. MIL-CD images are not GD-ROM images, and are not suppo
 - **Read Support**: Yes
 - **Write Support**: Yes
 - **Filesystem Access**: Yes
+- **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
@@ -52,6 +54,7 @@ of type 1 are supported.
 - **Write Support**: No
 - **Filesystem Access**: Yes
 - **Conditions**: cdrdao TOC files with FIFO inputs, compressed audio, or Mode 0 tracks are not supported.
+- **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.toc`
@@ -68,6 +71,7 @@ for descriptor support.
 - **Read Support**: Yes
 - **Write Support**: Yes
 - **Filesystem Access**: Yes
+- **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -85,6 +89,7 @@ parsed. MIL-CD images are not GD-ROM images, and are not supported.
 - **Read Support**: Yes
 - **Write Support**: No
 - **Filesystem Access**: Yes
+- **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.cdi`
@@ -102,6 +107,7 @@ in the original image.
 - **Read Support**: Yes
 - **Write Support**: Yes
 - **Filesystem Access**: Yes
+- **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
@@ -123,6 +129,7 @@ of type 1 are supported.
 - **Write Support**: No
 - **Filesystem Access**: Yes
 - **Conditions**: cdrdao TOC files with FIFO inputs, compressed audio, or Mode 0 tracks are not supported.
+- **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.toc`
@@ -138,6 +145,7 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 - **Read Support**: Yes
 - **Write Support**: No
 - **Filesystem Access**: Yes
+- **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.ccd`
@@ -159,6 +167,7 @@ data of every track.
 - **Filesystem Access**: Yes
 - **Conditions**: Only MDS version 1 files whose tracks are each stored in a single data file are supported; other MDS
   files are neither detected nor read.
+- **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.mds`
@@ -178,6 +187,7 @@ file are supported.
 - **Read Support**: Yes
 - **Write Support**: No
 - **Filesystem Access**: Yes
+- **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.nrg`
@@ -193,6 +203,7 @@ The Nero footer and metadata are excluded from the disc data.
 - **Read Support**: Yes
 - **Write Support**: Yes
 - **Filesystem Access**: Yes
+- **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -209,6 +220,7 @@ BIN/CUE images.
 - **Read Support**: Yes
 - **Write Support**: No
 - **Filesystem Access**: Yes
+- **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
 - **File Extensions**: `.cdi`
@@ -227,6 +239,7 @@ homebrew image.
 - **Read Support**: Yes
 - **Write Support**: Yes
 - **Filesystem Access**: Yes
+- **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
@@ -245,6 +258,7 @@ structure, the fields in the system ID, and any readable ISO 9660 filesystem are
 - **Read Support**: Yes
 - **Write Support**: Yes
 - **Filesystem Access**: Yes
+- **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc structure
 - **File Extensions**: `.cue`
@@ -266,6 +280,7 @@ of type 1 are supported.
 - **Write Support**: No
 - **Filesystem Access**: Yes
 - **Conditions**: cdrdao TOC files with FIFO inputs, compressed audio, or Mode 0 tracks are not supported.
+- **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.toc`
@@ -281,6 +296,7 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 - **Read Support**: Yes
 - **Write Support**: No
 - **Filesystem Access**: Yes
+- **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc structure
 - **File Extensions**: `.ccd`
@@ -302,6 +318,7 @@ data of every track.
 - **Filesystem Access**: Yes
 - **Conditions**: Only MDS version 1 files whose tracks are each stored in a single data file are supported; other MDS
   files are neither detected nor read.
+- **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc structure
 - **File Extensions**: `.mds`
@@ -321,6 +338,7 @@ file are supported.
 - **Read Support**: Yes
 - **Write Support**: No
 - **Filesystem Access**: Yes
+- **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.nrg`
@@ -336,6 +354,7 @@ The Nero footer and metadata are excluded from the disc data.
 - **Read Support**: Yes
 - **Write Support**: Yes
 - **Filesystem Access**: Yes
+- **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc structure
 - **File Extensions**: `.chd`
@@ -353,6 +372,7 @@ structure, is parsed.
 - **Read Support**: Yes
 - **Write Support**: Yes
 - **Filesystem Access**: Yes
+- **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.bin`, `.iso`
@@ -371,6 +391,7 @@ discs accurately.
 - **Read Support**: Yes
 - **Write Support**: No
 - **Filesystem Access**: Yes
+- **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.bin`, `.iso`
@@ -517,6 +538,7 @@ exactly 2 kiB in size. Filename structure and most header fields that look corre
 - **Read Support**: Yes
 - **Write Support**: Yes
 - **Filesystem Access**: Yes
+- **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
@@ -537,6 +559,7 @@ of type 1 are supported.
 - **Write Support**: No
 - **Filesystem Access**: Yes
 - **Conditions**: cdrdao TOC files with FIFO inputs, compressed audio, or Mode 0 tracks are not supported.
+- **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.toc`
@@ -552,6 +575,7 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 - **Read Support**: Yes
 - **Write Support**: No
 - **Filesystem Access**: Yes
+- **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.ccd`
@@ -572,6 +596,7 @@ data of every track.
 - **Filesystem Access**: Yes
 - **Conditions**: Only MDS version 1 files whose tracks are each stored in a single data file are supported; other MDS
   files are neither detected nor read.
+- **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.mds`
@@ -590,6 +615,7 @@ file are supported.
 - **Read Support**: Yes
 - **Write Support**: No
 - **Filesystem Access**: Yes
+- **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.nrg`
@@ -605,6 +631,7 @@ The Nero footer and metadata are excluded from the disc data.
 - **Read Support**: Yes
 - **Write Support**: Yes
 - **Filesystem Access**: Yes
+- **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -621,6 +648,7 @@ starting with `SEGA SEGASATURN`. Filename structure and most of the fields in th
 - **Read Support**: Yes
 - **Write Support**: Yes
 - **Filesystem Access**: Yes
+- **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`

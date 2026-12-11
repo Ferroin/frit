@@ -18,6 +18,7 @@ creation time are parsed. CD-DA files are listed without data.
 - **Filesystem Access**: Conditional
 - **Conditions**: Tracks stored with 2048-byte sectors hold no subheaders, so only the first 2048 bytes of their Form 2
   sectors are readable from the filesystem.
+- **Supported Filesystems**: [CD-RTOS](../filesystem.md#cd-rtos)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc label
 - **File Extensions**: `.cue`
@@ -40,6 +41,7 @@ of type 1 are supported.
 - **Conditions**: cdrdao TOC files with FIFO inputs, compressed audio, or Mode 0 tracks are not supported. Tracks stored
   with 2048-byte sectors hold no subheaders, so only the first 2048 bytes of their Form 2 sectors are readable from the
   filesystem.
+- **Supported Filesystems**: [CD-RTOS](../filesystem.md#cd-rtos)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc label
 - **File Extensions**: `.toc`
@@ -58,6 +60,7 @@ See [generic cdrdao TOC disc images](./fallback.md#generic-cdrdao-toc-disc-image
 - **Read Support**: Yes
 - **Write Support**: No
 - **Filesystem Access**: Yes
+- **Supported Filesystems**: [CD-RTOS](../filesystem.md#cd-rtos)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc label
 - **File Extensions**: `.ccd`
@@ -80,6 +83,7 @@ data of every track.
 - **Conditions**: Only MDS version 1 files whose tracks are each stored in a single data file are supported; other MDS
   files are neither detected nor read. Tracks stored with 2048-byte sectors hold no subheaders, so only the first 2048
   bytes of their Form 2 sectors are readable from the filesystem.
+- **Supported Filesystems**: [CD-RTOS](../filesystem.md#cd-rtos)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc label
 - **File Extensions**: `.mds`
@@ -100,6 +104,7 @@ The MDF file is the one named in the MDS file.
 - **Filesystem Access**: Conditional
 - **Conditions**: Tracks stored with 2048-byte sectors hold no subheaders, so only the first 2048 bytes of their Form 2
   sectors are readable from the filesystem.
+- **Supported Filesystems**: [CD-RTOS](../filesystem.md#cd-rtos)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc label
 - **File Extensions**: `.nrg`
@@ -120,6 +125,7 @@ The Nero footer and metadata are excluded from the disc data.
 - **Filesystem Access**: Conditional
 - **Conditions**: Tracks stored with 2048-byte sectors hold no subheaders, so only the first 2048 bytes of their
   Form 2 sectors are readable from the filesystem.
+- **Supported Filesystems**: [CD-RTOS](../filesystem.md#cd-rtos)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc label
 - **File Extensions**: `.chd`

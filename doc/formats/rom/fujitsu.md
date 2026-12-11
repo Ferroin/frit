@@ -14,8 +14,8 @@ FAT entry attributes and creation, modification, and access timestamps are parse
 - **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: No
-- **Filesystem Access**: Conditional
-- **Conditions**: Filesystems are available only for disks with a FAT volume.
+- **Filesystem Access**: Yes
+- **Supported Filesystems**: [FAT12 and FAT16](../filesystem.md#fat12-and-fat16)
 - **Verified Against Real Dumps**: No
 - **Detection**: Heuristic (media type and filesystem)
 - **File Extensions**: `.d88`
@@ -32,6 +32,7 @@ block.
 - **Read Support**: Yes
 - **Write Support**: No
 - **Filesystem Access**: Yes
+- **Supported Filesystems**: [FAT12 and FAT16](../filesystem.md#fat12-and-fat16)
 - **Verified Against Real Dumps**: No
 - **Detection**: Heuristic (filesystem structures)
 - **File Extensions**: `.hdm`

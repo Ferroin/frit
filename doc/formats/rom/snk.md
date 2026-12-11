@@ -13,6 +13,7 @@ Neo Geo CD disc images expose the ISO 9660 filesystem from track 1 as `fs0`.
 - **Read Support**: Yes
 - **Write Support**: Yes
 - **Filesystem Access**: Yes
+- **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: No
 - **Detection**: ISO 9660 startup file
 - **File Extensions**: `.cue`
@@ -32,6 +33,7 @@ of type 1 are supported.
 - **Write Support**: No
 - **Filesystem Access**: Yes
 - **Conditions**: cdrdao TOC files with FIFO inputs, compressed audio, or Mode 0 tracks are not supported.
+- **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.toc`
@@ -47,6 +49,7 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 - **Read Support**: Yes
 - **Write Support**: No
 - **Filesystem Access**: Yes
+- **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: No
 - **Detection**: ISO 9660 startup file
 - **File Extensions**: `.ccd`
@@ -66,6 +69,7 @@ data of every track.
 - **Filesystem Access**: Yes
 - **Conditions**: Only MDS version 1 files whose tracks are each stored in a single data file are supported; other MDS
   files are neither detected nor read.
+- **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: No
 - **Detection**: ISO 9660 startup file
 - **File Extensions**: `.mds`
@@ -83,6 +87,7 @@ file are supported.
 - **Read Support**: Yes
 - **Write Support**: No
 - **Filesystem Access**: Yes
+- **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.nrg`
@@ -98,6 +103,7 @@ The Nero footer and metadata are excluded from the disc data.
 - **Read Support**: Yes
 - **Write Support**: Yes
 - **Filesystem Access**: Yes
+- **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: Yes
 - **Detection**: ISO 9660 startup file
 - **File Extensions**: `.chd`

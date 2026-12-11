@@ -14,8 +14,8 @@ CP/M file users and attributes are exposed. CP/M Plus SFCB creation/access and m
 - **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: No
-- **Filesystem Access**: Conditional
-- **Conditions**: Filesystems are available only for disks with a recognized CP/M geometry.
+- **Filesystem Access**: Yes
+- **Supported Filesystems**: [CP/M](../filesystem.md#cpm)
 - **Verified Against Real Dumps**: No
 - **Detection**: File header
 - **File Extensions**: `.dsk`
@@ -33,8 +33,8 @@ CP/M Plus disk labels select timestamp mode but are not exposed as files.
 - **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: No
-- **Filesystem Access**: Conditional
-- **Conditions**: Filesystems are available only for disks with a recognized CP/M geometry.
+- **Filesystem Access**: Yes
+- **Supported Filesystems**: [CP/M](../filesystem.md#cpm)
 - **Verified Against Real Dumps**: No
 - **Detection**: File header
 - **File Extensions**: `.dsk`
