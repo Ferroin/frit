@@ -15,11 +15,11 @@
    - tests that both succeeded and did not in runs with the same label (flaky);
    - tests that were stable within each label, but succeeded under some labels and not others
      (configuration-dependent);
+   - tests whose slowest run took at least the given fraction of the timeout (timing risks);
+   - the number of runs and tests seen per label.
 
    Passing, skipping, and expected failures all count as succeeding, so a test that is only skipped in some runs, such
    as a network test run without network access, is not reported.
-   - tests whose slowest run took at least the given fraction of the timeout (timing risks);
-   - the number of runs and tests seen per label.
 '''
 
 from typing import TYPE_CHECKING
