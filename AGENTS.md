@@ -95,8 +95,9 @@ Durable AI-facing artifacts (instruction files, specs, skills) SHOULD state enfo
   intentionally absent from that interpreter’s environment. This choice MUST be disclosed and MUST NOT be represented as
   verification of older supported Python versions.
 - When a native extension package is added, removed, or renamed, the same change MUST update the native feature inventory
-  in `packages/frit-core/frit/core/features.py` and its tests, and update or verify the package selection and examples in
-  `.agents/skills/test-suite-stress/SKILL.md` so the no-native run blocks every current native extension package.
+  in `packages/frit-core/frit/core/features.py` and its tests, and update or verify the package discovery in
+  `.agents/skills/test-suite-stress/scripts/run.py` and the examples in `.agents/skills/test-suite-stress/SKILL.md` so
+  the no-native run blocks every current native extension package.
 - In the automatic labeling configuration, a new top-level package in the `frit` namespace MUST get a `package/` label,
   and a new sub-package under `frit.core` SHOULD get a `component/` label. The `frit.native` namespace is exempt and
   MUST NOT get a label of its own; instead, each new package under it MUST get a `package/native/` label, such as

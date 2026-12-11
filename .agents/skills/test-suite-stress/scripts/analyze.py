@@ -3,7 +3,12 @@
 
 '''Summarize the JSON lines files written by stress_plugin.py for the test-suite-stress skill.
 
-   Usage: uv run --no-group pex-bootstrap --locked python analyze.py [--timeout SECONDS] [--slow-fraction F] RECORD...
+   Usage: uv run --no-group pex-bootstrap --locked python analyze.py [--timeout SECONDS] [--slow-fraction F] [--output FILE]
+          PATH...
+
+   Each PATH is either a record file or a results directory of run.py, which stands for the record files of all of
+   its runs, so that shells that do not expand wildcards for other programs, such as PowerShell, need no wildcard. The
+   report is written to FILE in UTF-8 if given, as well as to standard output.
 
    Each test's outcome in each run is derived from its phase reports: `error` if setup or teardown failed, `failed` if
    the call failed (or an expected failure passed under strict xfail), `xfail` for expected failures, `skipped` if it was
@@ -100,10 +105,12 @@ def main(argv: list[str]) -> int:
     parser = ArgumentParser(description='Summarize test-suite-stress records.')
     parser.add_argument('--timeout', type=float, default=30.0, help='per-test timeout in seconds (default: 30)')
     parser.add_argument('--slow-fraction', type=float, default=0.5, help='fraction of the timeout to flag (default: 0.5)')
-    parser.add_argument('records', nargs='+', type=Path)
+    parser.add_argument('--output', type=Path, default=None, help='also write the report to this file')
+    parser.add_argument('paths', nargs='+', type=Path, metavar='PATH', help='record file or results directory')
     args = parser.parse_args(argv)
+    records = [record for path in args.paths for record in (sorted(path.glob('runs/*/record.jsonl')) if path.is_dir() else (path,))]
 
-    outcomes, slowest = load(args.records)
+    outcomes, slowest = load(records)
     consistent, flaky, dependent = [], [], []
 
     for nodeid in sorted(outcomes):
@@ -128,14 +135,16 @@ def main(argv: list[str]) -> int:
         (f'Timing risks (slowest run >= {threshold:g}s)', slow, True),
     )
 
+    out: list[str] = []
+
     for title, nodeids, timing in sections:
-        sys.stdout.write(f'## {title}: {len(nodeids)}\n\n')
+        out.append(f'## {title}: {len(nodeids)}\n\n')
 
         for nodeid in nodeids:
             detail = f'{slowest[nodeid]:.2f}s' if timing else describe(outcomes[nodeid])
-            sys.stdout.write(f'- `{nodeid}`: {detail}\n')
+            out.append(f'- `{nodeid}`: {detail}\n')
 
-        sys.stdout.write('\n')
+        out.append('\n')
 
     runs_by_label: dict[str, set[Path]] = defaultdict(set)
     tests_by_label: dict[str, set[str]] = defaultdict(set)
@@ -145,10 +154,16 @@ def main(argv: list[str]) -> int:
             runs_by_label[label].update(by_run)
             tests_by_label[label].add(nodeid)
 
-    sys.stdout.write('## Runs\n\n')
+    out.append('## Runs\n\n')
 
     for label in sorted(runs_by_label):
-        sys.stdout.write(f'- {label}: {len(runs_by_label[label])} run(s), {len(tests_by_label[label])} test(s)\n')
+        out.append(f'- {label}: {len(runs_by_label[label])} run(s), {len(tests_by_label[label])} test(s)\n')
+
+    report = ''.join(out)
+    sys.stdout.write(report)
+
+    if args.output is not None:
+        args.output.write_text(report, encoding='utf-8')
 
     return 1 if consistent or flaky or dependent else 0
 
