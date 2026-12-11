@@ -9,7 +9,8 @@
                         pytest-xdist worker shuffles with the same seed, so all workers agree on the collection order.
    --stress-record=PATH Append one JSON object per test phase report to PATH, recording the run label from
                         --stress-label, the node ID, the phase, the outcome, and the duration. Only the controlling
-                        process writes, since pytest-xdist forwards worker reports to it.
+                        process writes, since pytest-xdist forwards worker reports to it. PATH is opened once and
+                        kept open until pytest exits, and each line is flushed as it is written.
    --stress-block=MOD   Make MOD and its submodules unimportable in the pytest processes, as if MOD were not installed:
                         importing either raises ModuleNotFoundError naming MOD, importlib.util.find_spec() returns
                         None for MOD and raises ModuleNotFoundError for its submodules, and modules already imported
@@ -68,12 +69,19 @@ def pytest_configure(config: pytest.Config) -> None:
 
 
 class _Recorder:
-    '''Appends test reports to a JSON lines file. Only used from the pytest main thread.'''
-    __slots__ = ('label', 'path')
+    '''Appends test reports to a JSON lines file. Only used from the pytest main thread.
+
+       The file is opened once rather than for each report: on Windows, another program that has it open for a moment,
+       such as a virus scanner, can make opening it fail, which would abort the run.'''
+    __slots__ = ('file', 'label')
 
     def __init__(self: _Recorder, path: Path, label: str) -> None:
-        self.path = path
+        # Line buffered, so that the records of a run that is killed are kept up to its last report.
+        self.file = open(path, 'a', encoding='utf-8', buffering=1)
         self.label = label
+
+    def pytest_unconfigure(self: _Recorder) -> None:
+        self.file.close()
 
     def pytest_runtest_logreport(self: _Recorder, report: pytest.TestReport) -> None:
         line = json.dumps({
@@ -85,8 +93,7 @@ class _Recorder:
             'xfail': hasattr(report, 'wasxfail'),
         }, sort_keys=True)
 
-        with open(self.path, 'a', encoding='utf-8') as f:
-            f.write(f'{line}\n')
+        self.file.write(f'{line}\n')
 
 
 class _Blocker:
