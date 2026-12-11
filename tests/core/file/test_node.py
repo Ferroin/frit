@@ -38,6 +38,7 @@ lazy from frit.core.file.node import (
 )
 lazy from frit.core.types.exceptions import InvalidPath
 lazy from frit.core.types.format import FormatMatch, LiteAutodetectionRegistry
+lazy from tests.helpers import require_symlinks
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -132,6 +133,7 @@ def test_extract_rejects_links(portable: bool, link_kind: str, tmp_path: Path, m
     victim = outside / 'file'
     victim.write_bytes(b'preserve')
     target = tmp_path / 'target'
+    require_symlinks()
     if link_kind == 'root':
         target.symlink_to(outside, target_is_directory=True)
     else:

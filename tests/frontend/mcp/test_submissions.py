@@ -33,7 +33,7 @@ lazy from frit.frontend.mcp.submissions import (
     safe_filename,
     text_digest,
 )
-lazy from tests.helpers import wait_for_new_timestamp
+lazy from tests.helpers import require_symlinks, wait_for_new_timestamp
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -412,6 +412,7 @@ def test_damaged_entry(tmp_path: Path) -> None:
             target = tmp_path.parent / f'{tmp_path.name}-target'
             target.mkdir(exist_ok=True)
             (target / 'a.bin').write_bytes(b'outside')
+            require_symlinks()
             path.parent.symlink_to(target, target_is_directory=True)
 
         with store.file(_b64(b'one'), 'a.bin') as again:

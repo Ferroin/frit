@@ -20,6 +20,7 @@ lazy from frit.core.dat.libretro import LibretroFetchError, fetch_database, load
 lazy from frit.core.formats.sega.sms import SMSModern
 lazy from frit.core.util import read_shared_bytes
 lazy from frit.core.version import VERSION
+lazy from tests.helpers import require_symlinks
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -137,10 +138,8 @@ def test_fetch_database_member_in_linked_directory(tmp_path: Path) -> None:
     dest = tmp_path / 'lr_db'
     dest.mkdir()
     (tmp_path / 'outside').mkdir()
-    try:
-        (dest / 'sub').symlink_to(tmp_path / 'outside', target_is_directory=True)
-    except OSError:
-        pytest.skip('symbolic links cannot be created here')
+    require_symlinks()
+    (dest / 'sub').symlink_to(tmp_path / 'outside', target_is_directory=True)
 
     with pytest.raises(LibretroFetchError, match='Unsafe archive member path'):
         fetch_database('https://example.com/db.zip', dest, transport=lambda _: _make_zip({'sub/escape.rdb': b'bad'}))

@@ -38,7 +38,7 @@ from frit.core.util import path_fingerprint
 lazy import frit.core.dat.plugin as plugin_module
 
 lazy from frit.core.util import open_shared
-lazy from tests.helpers import wait_for_new_timestamp
+lazy from tests.helpers import require_symlinks, wait_for_new_timestamp
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -1358,6 +1358,7 @@ def test_staged_fetch_legacy_removal_retried(staged: _StagedDatabase, monkeypatc
     '''Directories of layout version 0 that cannot be removed MUST be ignored once converted, and removed later.'''
     legacy = _legacy(staged)
     link = staged.state_path / 'dats.new'
+    require_symlinks()
     link.symlink_to(legacy, target_is_directory=True)
     real = shutil.rmtree
     monkeypatch.setattr(shutil, 'rmtree', lambda *args, **kwargs: None)
