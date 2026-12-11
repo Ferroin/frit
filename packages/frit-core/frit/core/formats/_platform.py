@@ -89,6 +89,7 @@ class Platform(StrEnum):
     SEGA_SG_1000 = 'Sega SG-1000 / SC-3000'
     SEGA_SATURN = 'Sega Saturn'
     SEGA_TERA_DRIVE = 'Sega Tera Drive'
+    SINCLAIR_ZX_SPECTRUM = 'Sinclair ZX Spectrum'
     SONY_PLAYSTATION = 'Sony PlayStation'
     SONY_PLAYSTATION_2 = 'Sony PlayStation 2'
     SONY_PLAYSTATION_PORTABLE = 'Sony PlayStation Portable'

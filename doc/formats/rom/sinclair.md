@@ -1,0 +1,428 @@
+# Sinclair ROM Formats
+
+These formats are provided by plugins in the `frit.core.formats` [plugin module](../../user/PLUGINS.md), with one section per
+plugin.
+
+## `sinclair_zx_spectrum` plugin
+
+### Sinclair ZX Spectrum +D / DISCiPLE disk image in IMG format
+
+- **Detect Support**: Conditional
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: No
+- **Conditions**: Detection requires a recognized file extension.
+- **Verified Against Real Dumps**: No
+- **Detection**: File extension and size
+- **File Extensions**: `.img`
+- **Format ID**: `sinclair-zx-spectrum-img`
+- **Converts From**: `sinclair-zx-spectrum-mgt`
+
+An 800 KiB +D/DISCiPLE disk dump with one complete side followed by the other.
+
+### Sinclair ZX Spectrum +D / DISCiPLE disk image in MGT format
+
+- **Detect Support**: Conditional
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: No
+- **Conditions**: Detection requires a recognized file extension.
+- **Verified Against Real Dumps**: No
+- **Detection**: File extension and size
+- **File Extensions**: `.mgt`
+- **Format ID**: `sinclair-zx-spectrum-mgt`
+- **Converts From**: `sinclair-zx-spectrum-img`
+
+An 800 KiB +D/DISCiPLE disk dump with alternating sides at each cylinder.
+
+### Sinclair ZX Spectrum Beta 128 / TR-DOS disk image in SCL format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: No
+- **Verified Against Real Dumps**: No
+- **Detection**: Signature and file structure
+- **File Extensions**: `.scl`
+- **Format ID**: `sinclair-zx-spectrum-scl`
+- **Converts From**: None
+
+The `SINCLAIR` signature identifies a TR-DOS catalog followed by sector data. The additive checksum is validated.
+
+### Sinclair ZX Spectrum Beta 128 / TR-DOS disk image in TRD format
+
+- **Detect Support**: Conditional
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: No
+- **Conditions**: Detection requires a recognized file extension.
+- **Verified Against Real Dumps**: No
+- **Detection**: File extension and file structure
+- **File Extensions**: `.trd`
+- **Format ID**: `sinclair-zx-spectrum-trd`
+- **Converts From**: None
+
+The TR-DOS volume descriptor identifies disk geometry and names. The catalog lists files. Sector-aligned trimmed images are accepted.
+
+### Sinclair ZX Spectrum Didaktik disk image in D40 format
+
+- **Detect Support**: Conditional
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: No
+- **Conditions**: Detection requires a recognized file extension.
+- **Verified Against Real Dumps**: No
+- **Detection**: File extension and size
+- **File Extensions**: `.d40`
+- **Format ID**: `sinclair-zx-spectrum-d40`
+- **Converts From**: None
+
+A 360 KiB, 40-track Didaktik disk dump. MDOS volume names are parsed when the boot sector identifies MDOS.
+
+### Sinclair ZX Spectrum Didaktik disk image in D80 format
+
+- **Detect Support**: Conditional
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: No
+- **Conditions**: Detection requires a recognized file extension.
+- **Verified Against Real Dumps**: No
+- **Detection**: File extension and size
+- **File Extensions**: `.d80`
+- **Format ID**: `sinclair-zx-spectrum-d80`
+- **Converts From**: None
+
+A 720 KiB, 80-track Didaktik disk dump. MDOS volume names are parsed when the boot sector identifies MDOS.
+
+### Sinclair ZX Spectrum IDE hard disk image in HDF format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: Signature and file structure
+- **File Extensions**: `.hdf`
+- **Format ID**: `sinclair-zx-spectrum-hdf`
+- **Converts From**: None
+
+The `RS-IDE` signature and `0x1A` byte identify a v1.0 or v1.1 disk. ATA geometry, sector size, sector count, and data offset are reported.
+
+### Sinclair ZX Spectrum Microdrive cartridge image in MDR format
+
+- **Detect Support**: Conditional
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: No
+- **Conditions**: Detection requires a recognized file extension.
+- **Verified Against Real Dumps**: No
+- **Detection**: File extension and size
+- **File Extensions**: `.mdr`
+- **Format ID**: `sinclair-zx-spectrum-mdr`
+- **Converts From**: None
+
+The image stores 10 to 254 543-byte sectors, optionally followed by a write-protect byte and a zero padding byte.
+
+### Sinclair ZX Spectrum Opus Discovery disk image in OPD format
+
+- **Detect Support**: Conditional
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: No
+- **Conditions**: Detection requires a recognized file extension.
+- **Verified Against Real Dumps**: No
+- **Detection**: File extension and size
+- **File Extensions**: `.opd`, `.opu`
+- **Format ID**: `sinclair-zx-spectrum-opd`
+- **Converts From**: None
+
+A 180 or 360 KiB disk dump with 40 tracks per side, 18 sectors per track, and 256 bytes per sector.
+
+### Sinclair ZX Spectrum cassette image in CSW format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: Signature and file structure
+- **File Extensions**: `.csw`
+- **Format ID**: `sinclair-zx-spectrum-csw`
+- **Converts From**: None
+
+The `Compressed Square Wave` signature identifies v1 RLE and v2 RLE/Z-RLE recordings. Sampling and compression metadata are read.
+
+### Sinclair ZX Spectrum cassette image in LTP format
+
+- **Detect Support**: Conditional
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Not Applicable
+- **Conditions**: Detection requires a recognized file extension.
+- **Verified Against Real Dumps**: No
+- **Detection**: File extension and file structure
+- **File Extensions**: `.ltp`
+- **Format ID**: `sinclair-zx-spectrum-ltp`
+- **Converts From**: `sinclair-zx-spectrum-spc`, `sinclair-zx-spectrum-sta`, `sinclair-zx-spectrum-tap`
+
+Lengths count only the payload, and the stored parity includes the flag byte. Program names and parity errors are reported.
+
+### Sinclair ZX Spectrum cassette image in PZX format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: Signature and file structure
+- **File Extensions**: `.pzx`
+- **Format ID**: `sinclair-zx-spectrum-pzx`
+- **Converts From**: None
+
+The `PZXT` version chunk precedes pulse, data, and ancillary chunks. Title and block count are reported.
+
+### Sinclair ZX Spectrum cassette image in SPC format
+
+- **Detect Support**: Conditional
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Not Applicable
+- **Conditions**: Detection requires a recognized file extension.
+- **Verified Against Real Dumps**: No
+- **Detection**: File extension and file structure
+- **File Extensions**: `.spc`
+- **Format ID**: `sinclair-zx-spectrum-spc`
+- **Converts From**: `sinclair-zx-spectrum-ltp`, `sinclair-zx-spectrum-sta`, `sinclair-zx-spectrum-tap`
+
+Lengths count only the payload, and the stored parity excludes the flag byte. Program names and parity errors are reported.
+
+### Sinclair ZX Spectrum cassette image in STA format
+
+- **Detect Support**: Conditional
+- **Read Support**: Yes
+- **Write Support**: Conditional
+- **Filesystem Access**: Not Applicable
+- **Conditions**: Detection requires a recognized file extension. Conversion requires valid parity because STA omits the parity byte.
+- **Verified Against Real Dumps**: No
+- **Detection**: File extension and file structure
+- **File Extensions**: `.sta`
+- **Format ID**: `sinclair-zx-spectrum-sta`
+- **Converts From**: `sinclair-zx-spectrum-ltp`, `sinclair-zx-spectrum-spc`, `sinclair-zx-spectrum-tap`
+
+Lengths count only the payload, and no parity byte is stored. Parity is reconstructed for conversion.
+
+### Sinclair ZX Spectrum cassette image in TAP format
+
+- **Detect Support**: Conditional
+- **Read Support**: Yes
+- **Write Support**: Conditional
+- **Filesystem Access**: Not Applicable
+- **Conditions**: Detection requires a recognized file extension. Conversion requires that each complete block fit in a 16-bit length.
+- **Verified Against Real Dumps**: No
+- **Detection**: File extension and file structure
+- **File Extensions**: `.tap`
+- **Format ID**: `sinclair-zx-spectrum-tap`
+- **Converts From**: `sinclair-zx-spectrum-ltp`, `sinclair-zx-spectrum-spc`, `sinclair-zx-spectrum-sta`
+
+The tape contains length-prefixed ROM blocks. Program names, block count, and parity errors are reported.
+
+### Sinclair ZX Spectrum cassette image in TZX format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: Signature and file structure
+- **File Extensions**: `.tzx`
+- **Format ID**: `sinclair-zx-spectrum-tzx`
+- **Converts From**: None
+
+The `ZXTape!` signature identifies a typed timing and data stream. Standard Spectrum program names and the block count are read.
+
+### Sinclair ZX Spectrum cassette image in Warajevo TAP format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: Signature and file structure
+- **File Extensions**: `.tap`
+- **Format ID**: `sinclair-zx-spectrum-warajevo-tap`
+- **Converts From**: None
+
+The end marker at offset eight identifies a linked tape block list. Record offsets and the block count are checked.
+
+### Sinclair ZX Spectrum cassette image in Z80Em format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: Signature and file structure
+- **File Extensions**: `.raw`
+- **Format ID**: `sinclair-zx-spectrum-z80em-tap`
+- **Converts From**: None
+
+The 64-byte `Raw tape sample` header identifies a Z80Em raw pulse recording. Its pulse stream size is reported.
+
+### Sinclair ZX Spectrum disk image in FDI format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: No
+- **Verified Against Real Dumps**: No
+- **Detection**: Signature and file structure
+- **File Extensions**: `.fdi`
+- **Format ID**: `sinclair-zx-spectrum-fdi`
+- **Converts From**: None
+
+The `FDI` header supplies geometry, write protection, a description, and offsets to track and sector data.
+
+### Sinclair ZX Spectrum disk image in SAD format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: No
+- **Verified Against Real Dumps**: No
+- **Detection**: Signature and file structure
+- **File Extensions**: `.sad`
+- **Format ID**: `sinclair-zx-spectrum-sad`
+- **Converts From**: None
+
+The full 18-byte `Aley's disk backup` signature precedes four geometry bytes. The image length must match the geometry.
+
+### Sinclair ZX Spectrum disk image in TeleDisk (TD0) format
+
+- **Detect Support**: Yes
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: No
+- **Conditions**: Advanced-compression images provide header metadata only.
+- **Verified Against Real Dumps**: No
+- **Detection**: Signature and file structure
+- **File Extensions**: `.td0`
+- **Format ID**: `sinclair-zx-spectrum-td0`
+- **Converts From**: None
+
+The `TD` or `td` header is validated using its CRC. Normal compression supports reading comment and track metadata.
+
+### Sinclair ZX Spectrum disk image in UDI format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: No
+- **Verified Against Real Dumps**: No
+- **Detection**: Signature and file structure
+- **File Extensions**: `.udi`
+- **Format ID**: `sinclair-zx-spectrum-udi`
+- **Converts From**: None
+
+The `UDI!` header supplies geometry and version. Track types and the file CRC are reported.
+
+### Sinclair ZX Spectrum multi-load snapshot in SLT format
+
+- **Detect Support**: Conditional
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Conditions**: Detection requires a recognized file extension.
+- **Verified Against Real Dumps**: No
+- **Detection**: File extension and file structure
+- **File Extensions**: `.slt`, `.z80`
+- **Format ID**: `sinclair-zx-spectrum-slt`
+- **Converts From**: None
+
+An extended Z80 snapshot ends with an SLT directory and level data. Both `.slt` and `.z80` extensions are accepted.
+
+### Sinclair ZX Spectrum snapshot in SNA format
+
+- **Detect Support**: Conditional
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Conditions**: Detection requires a recognized file extension.
+- **Verified Against Real Dumps**: No
+- **Detection**: File extension and file structure
+- **File Extensions**: `.sna`
+- **Format ID**: `sinclair-zx-spectrum-sna`
+- **Converts From**: None
+
+The RAM extent distinguishes 48K and 128K snapshots. The program counter, stack pointer, and border colour are read.
+
+### Sinclair ZX Spectrum snapshot in SNP format
+
+- **Detect Support**: Conditional
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Conditions**: Detection requires a recognized file extension.
+- **Verified Against Real Dumps**: No
+- **Detection**: File extension and file structure
+- **File Extensions**: `.snp`
+- **Format ID**: `sinclair-zx-spectrum-snp`
+- **Converts From**: None
+
+A 31-byte register trailer follows the 48 KiB RAM dump. Program counter, stack pointer, and border colour are read.
+
+### Sinclair ZX Spectrum snapshot in SP format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: Signature and file structure
+- **File Extensions**: `.sp`
+- **Format ID**: `sinclair-zx-spectrum-sp`
+- **Converts From**: None
+
+The `SP` header records the saved RAM range, program counter, stack pointer, and border colour.
+
+### Sinclair ZX Spectrum snapshot in SZX format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: Signature and file structure
+- **File Extensions**: `.szx`
+- **Format ID**: `sinclair-zx-spectrum-szx`
+- **Converts From**: None
+
+The `ZXST` version header precedes typed state chunks. Machine, register, and RAM page metadata are read.
+
+### Sinclair ZX Spectrum snapshot in Z80 format
+
+- **Detect Support**: Conditional
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Conditions**: Detection requires a recognized file extension.
+- **Verified Against Real Dumps**: No
+- **Detection**: File extension and file structure
+- **File Extensions**: `.z80`
+- **Format ID**: `sinclair-zx-spectrum-z80`
+- **Converts From**: None
+
+The base and extended Z80 headers identify versions 1–3. Register and page metadata are read and compressed RAM lengths are checked.
+
+### Sinclair ZX Spectrum snapshot in ZXS format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: Signature and file structure
+- **File Extensions**: `.zxs`
+- **Format ID**: `sinclair-zx-spectrum-zxs`
+- **Converts From**: None
+
+The RIFF `SNAP` form identifies this snapshot. The lengths and identifiers of its chunks are read.

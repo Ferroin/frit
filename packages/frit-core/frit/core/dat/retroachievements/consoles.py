@@ -70,6 +70,7 @@ CONSOLE_IDS: Final = frozendict({
     Platform.SEGA_PICO: 68,
     Platform.SEGA_SG_1000: 33,
     Platform.SEGA_SATURN: 39,
+    Platform.SINCLAIR_ZX_SPECTRUM: 59,
     Platform.SONY_PLAYSTATION: 12,
     Platform.SONY_PLAYSTATION_2: 21,
     Platform.SONY_PLAYSTATION_PORTABLE: 41,
@@ -88,8 +89,8 @@ CONSOLE_IDS: Final = frozendict({
    Arduboy FX.'''
 
 
-_ZX_SPECTRUM_ID: Final = 59
-MATCHABLE_CONSOLE_IDS: Final = frozenset(CONSOLE_IDS.values()) | {_ZX_SPECTRUM_ID}
+_ZX_SPECTRUM_ID: Final = CONSOLE_IDS[Platform.SINCLAIR_ZX_SPECTRUM]
+MATCHABLE_CONSOLE_IDS: Final = frozenset(CONSOLE_IDS.values())
 
 
 def console_id(platform: str, *, format_id: str | None = None) -> int | None:

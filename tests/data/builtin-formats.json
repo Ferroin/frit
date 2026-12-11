@@ -1907,6 +1907,122 @@
     "sony-playstation-1-toc"
    ],
    [
+    "spectrum-csw",
+    "sinclair-zx-spectrum-csw"
+   ],
+   [
+    "spectrum-d40",
+    "sinclair-zx-spectrum-d40"
+   ],
+   [
+    "spectrum-d80",
+    "sinclair-zx-spectrum-d80"
+   ],
+   [
+    "spectrum-fdi",
+    "sinclair-zx-spectrum-fdi"
+   ],
+   [
+    "spectrum-hdf",
+    "sinclair-zx-spectrum-hdf"
+   ],
+   [
+    "spectrum-img",
+    "sinclair-zx-spectrum-img"
+   ],
+   [
+    "spectrum-ltp",
+    "sinclair-zx-spectrum-ltp"
+   ],
+   [
+    "spectrum-mdr",
+    "sinclair-zx-spectrum-mdr"
+   ],
+   [
+    "spectrum-mgt",
+    "sinclair-zx-spectrum-mgt"
+   ],
+   [
+    "spectrum-opd",
+    "sinclair-zx-spectrum-opd"
+   ],
+   [
+    "spectrum-pzx",
+    "sinclair-zx-spectrum-pzx"
+   ],
+   [
+    "spectrum-sad",
+    "sinclair-zx-spectrum-sad"
+   ],
+   [
+    "spectrum-scl",
+    "sinclair-zx-spectrum-scl"
+   ],
+   [
+    "spectrum-slt",
+    "sinclair-zx-spectrum-slt"
+   ],
+   [
+    "spectrum-sna",
+    "sinclair-zx-spectrum-sna"
+   ],
+   [
+    "spectrum-snp",
+    "sinclair-zx-spectrum-snp"
+   ],
+   [
+    "spectrum-sp",
+    "sinclair-zx-spectrum-sp"
+   ],
+   [
+    "spectrum-spc",
+    "sinclair-zx-spectrum-spc"
+   ],
+   [
+    "spectrum-sta",
+    "sinclair-zx-spectrum-sta"
+   ],
+   [
+    "spectrum-szx",
+    "sinclair-zx-spectrum-szx"
+   ],
+   [
+    "spectrum-tap",
+    "sinclair-zx-spectrum-tap"
+   ],
+   [
+    "spectrum-td0",
+    "sinclair-zx-spectrum-td0"
+   ],
+   [
+    "spectrum-trd",
+    "sinclair-zx-spectrum-trd"
+   ],
+   [
+    "spectrum-tzx",
+    "sinclair-zx-spectrum-tzx"
+   ],
+   [
+    "spectrum-udi",
+    "sinclair-zx-spectrum-udi"
+   ],
+   [
+    "spectrum-warajevo-tap",
+    "sinclair-zx-spectrum-warajevo-tap"
+   ],
+   [
+    "spectrum-z80",
+    "sinclair-zx-spectrum-z80"
+   ],
+   [
+    "spectrum-z80em-tap",
+    "sinclair-zx-spectrum-z80em-tap"
+   ],
+   [
+    "spectrum-zxs",
+    "sinclair-zx-spectrum-zxs"
+   ],
+   [
     "ss",
     "sega-saturn"
    ],
@@ -2273,6 +2389,122 @@
    [
     "z64",
     "nintendo-64-native"
+   ],
+   [
+    "zx-spectrum-csw",
+    "sinclair-zx-spectrum-csw"
+   ],
+   [
+    "zx-spectrum-d40",
+    "sinclair-zx-spectrum-d40"
+   ],
+   [
+    "zx-spectrum-d80",
+    "sinclair-zx-spectrum-d80"
+   ],
+   [
+    "zx-spectrum-fdi",
+    "sinclair-zx-spectrum-fdi"
+   ],
+   [
+    "zx-spectrum-hdf",
+    "sinclair-zx-spectrum-hdf"
+   ],
+   [
+    "zx-spectrum-img",
+    "sinclair-zx-spectrum-img"
+   ],
+   [
+    "zx-spectrum-ltp",
+    "sinclair-zx-spectrum-ltp"
+   ],
+   [
+    "zx-spectrum-mdr",
+    "sinclair-zx-spectrum-mdr"
+   ],
+   [
+    "zx-spectrum-mgt",
+    "sinclair-zx-spectrum-mgt"
+   ],
+   [
+    "zx-spectrum-opd",
+    "sinclair-zx-spectrum-opd"
+   ],
+   [
+    "zx-spectrum-pzx",
+    "sinclair-zx-spectrum-pzx"
+   ],
+   [
+    "zx-spectrum-sad",
+    "sinclair-zx-spectrum-sad"
+   ],
+   [
+    "zx-spectrum-scl",
+    "sinclair-zx-spectrum-scl"
+   ],
+   [
+    "zx-spectrum-slt",
+    "sinclair-zx-spectrum-slt"
+   ],
+   [
+    "zx-spectrum-sna",
+    "sinclair-zx-spectrum-sna"
+   ],
+   [
+    "zx-spectrum-snp",
+    "sinclair-zx-spectrum-snp"
+   ],
+   [
+    "zx-spectrum-sp",
+    "sinclair-zx-spectrum-sp"
+   ],
+   [
+    "zx-spectrum-spc",
+    "sinclair-zx-spectrum-spc"
+   ],
+   [
+    "zx-spectrum-sta",
+    "sinclair-zx-spectrum-sta"
+   ],
+   [
+    "zx-spectrum-szx",
+    "sinclair-zx-spectrum-szx"
+   ],
+   [
+    "zx-spectrum-tap",
+    "sinclair-zx-spectrum-tap"
+   ],
+   [
+    "zx-spectrum-td0",
+    "sinclair-zx-spectrum-td0"
+   ],
+   [
+    "zx-spectrum-trd",
+    "sinclair-zx-spectrum-trd"
+   ],
+   [
+    "zx-spectrum-tzx",
+    "sinclair-zx-spectrum-tzx"
+   ],
+   [
+    "zx-spectrum-udi",
+    "sinclair-zx-spectrum-udi"
+   ],
+   [
+    "zx-spectrum-warajevo-tap",
+    "sinclair-zx-spectrum-warajevo-tap"
+   ],
+   [
+    "zx-spectrum-z80",
+    "sinclair-zx-spectrum-z80"
+   ],
+   [
+    "zx-spectrum-z80em-tap",
+    "sinclair-zx-spectrum-z80em-tap"
+   ],
+   [
+    "zx-spectrum-zxs",
+    "sinclair-zx-spectrum-zxs"
    ]
   ],
   "compound": {
@@ -2763,6 +2995,9 @@
     "sony-playstation-2-cso",
     "sony-playstation-portable-cso"
    ],
+   ".csw": [
+    "sinclair-zx-spectrum-csw"
+   ],
    ".cue": [
     "3do-3do-cue",
     "atari-jaguar-cd-cue",
@@ -2792,8 +3027,14 @@
    ".d13": [
     "apple-ii-d13"
    ],
+   ".d40": [
+    "sinclair-zx-spectrum-d40"
+   ],
    ".d64": [
     "nintendo-64-64dd"
+   ],
+   ".d80": [
+    "sinclair-zx-spectrum-d80"
    ],
    ".d88": [
     "fujitsu-fm-towns-d88",
@@ -2841,6 +3082,9 @@
    ".elf": [
     "sony-playstation-2-elf"
    ],
+   ".fdi": [
+    "sinclair-zx-spectrum-fdi"
+   ],
    ".fds": [
     "nintendo-fds",
     "nintendo-fds-fwnes"
@@ -2887,6 +3131,9 @@
     "nintendo-gameboy-advance-gsf",
     "unknown-portable-sound-format"
    ],
+   ".hdf": [
+    "sinclair-zx-spectrum-hdf"
+   ],
    ".hdm": [
     "fujitsu-fm-towns-hdm"
    ],
@@ -2898,6 +3145,7 @@
     "arduboy-arduboy-hex"
    ],
    ".img": [
+    "sinclair-zx-spectrum-img",
     "sony-playstation-1-raw",
     "sony-playstation-2-raw2336",
     "sony-playstation-2-raw2352",
@@ -2948,6 +3196,9 @@
    ".lnx": [
     "atari-lynx-lnx"
    ],
+   ".ltp": [
+    "sinclair-zx-spectrum-ltp"
+   ],
    ".lutro": [
     "lutro-lutro"
    ],
@@ -2965,6 +3216,9 @@
     "sony-playstation-2-raw2336",
     "sony-playstation-2-raw2352",
     "sony-playstation-2-raw2448"
+   ],
+   ".mdr": [
+    "sinclair-zx-spectrum-mdr"
    ],
    ".mds": [
     "3do-3do-mds",
@@ -2991,6 +3245,9 @@
    ".mdx": [
     "sega-mega-drive",
     "sega-pico"
+   ],
+   ".mgt": [
+    "sinclair-zx-spectrum-mgt"
    ],
    ".mgw": [
     "madrigal-mgw"
@@ -3127,6 +3384,12 @@
    ".o2": [
     "magnavox-odyssey2"
    ],
+   ".opd": [
+    "sinclair-zx-spectrum-opd"
+   ],
+   ".opu": [
+    "sinclair-zx-spectrum-opd"
+   ],
    ".p8": [
     "pico8-pico8-p8"
    ],
@@ -3180,6 +3443,9 @@
     "sony-playstation-1-psf",
     "unknown-portable-sound-format"
    ],
+   ".pzx": [
+    "sinclair-zx-spectrum-pzx"
+   ],
    ".qd": [
     "nintendo-fds-qd",
     "nintendo-fds-qd-tnes"
@@ -3189,6 +3455,9 @@
    ],
    ".qsflib": [
     "unknown-portable-sound-format"
+   ],
+   ".raw": [
+    "sinclair-zx-spectrum-z80em-tap"
    ],
    ".ri": [
     "microsoft-msx-cartridge"
@@ -3205,8 +3474,14 @@
     "nintendo-gamecube-rvz",
     "nintendo-wii-rvz"
    ],
+   ".sad": [
+    "sinclair-zx-spectrum-sad"
+   ],
    ".sc8": [
     "chip8-bytecode"
+   ],
+   ".scl": [
+    "sinclair-zx-spectrum-scl"
    ],
    ".sfc": [
     "bandai-sufami-turbo-copier",
@@ -3232,6 +3507,9 @@
     "nec-supergrafx-copier",
     "nec-supergrafx-raw"
    ],
+   ".slt": [
+    "sinclair-zx-spectrum-slt"
+   ],
    ".smc": [
     "bandai-sufami-turbo-copier",
     "bandai-sufami-turbo-raw",
@@ -3248,6 +3526,12 @@
     "sega-master-system-legacy",
     "sega-master-system-modern"
    ],
+   ".sna": [
+    "sinclair-zx-spectrum-sna"
+   ],
+   ".snp": [
+    "sinclair-zx-spectrum-snp"
+   ],
    ".snsf": [
     "super-nintendo-entertainment-system-snsf",
     "unknown-portable-sound-format"
@@ -3256,7 +3540,11 @@
     "super-nintendo-entertainment-system-snsf",
     "unknown-portable-sound-format"
    ],
+   ".sp": [
+    "sinclair-zx-spectrum-sp"
+   ],
    ".spc": [
+    "sinclair-zx-spectrum-spc",
     "super-nintendo-entertainment-system-spc"
    ],
    ".srl": [
@@ -3279,6 +3567,9 @@
     "bandai-sufami-turbo-copier",
     "bandai-sufami-turbo-raw"
    ],
+   ".sta": [
+    "sinclair-zx-spectrum-sta"
+   ],
    ".sv": [
     "watara-supervision"
    ],
@@ -3290,8 +3581,18 @@
     "super-nintendo-entertainment-system-raw",
     "super-nintendo-entertainment-system-swc"
    ],
+   ".szx": [
+    "sinclair-zx-spectrum-szx"
+   ],
    ".tad": [
     "nintendo-dsi-tad"
+   ],
+   ".tap": [
+    "sinclair-zx-spectrum-tap",
+    "sinclair-zx-spectrum-warajevo-tap"
+   ],
+   ".td0": [
+    "sinclair-zx-spectrum-td0"
    ],
    ".tic": [
     "tic80-tic80"
@@ -3325,8 +3626,17 @@
     "sony-playstation-2-toc",
     "unknown-toc"
    ],
+   ".trd": [
+    "sinclair-zx-spectrum-trd"
+   ],
    ".tvc": [
     "elektor-tv-games-computer"
+   ],
+   ".tzx": [
+    "sinclair-zx-spectrum-tzx"
+   ],
+   ".udi": [
+    "sinclair-zx-spectrum-udi"
    ],
    ".unf": [
     "nintendo-entertainment-system-unif"
@@ -3423,6 +3733,10 @@
    ".z64": [
     "nintendo-64-native"
    ],
+   ".z80": [
+    "sinclair-zx-spectrum-slt",
+    "sinclair-zx-spectrum-z80"
+   ],
    ".zcci": [
     "nintendo-3ds-zcci"
    ],
@@ -3432,6 +3746,9 @@
    ".zso": [
     "sony-playstation-2-zso",
     "sony-playstation-portable-zso"
+   ],
+   ".zxs": [
+    "sinclair-zx-spectrum-zxs"
    ]
   },
   "formats": [
@@ -3691,6 +4008,35 @@
    "sega-tera-drive-m68k",
    "sega-tera-drive-x86",
    "sega-tmss",
+   "sinclair-zx-spectrum-csw",
+   "sinclair-zx-spectrum-d40",
+   "sinclair-zx-spectrum-d80",
+   "sinclair-zx-spectrum-fdi",
+   "sinclair-zx-spectrum-hdf",
+   "sinclair-zx-spectrum-img",
+   "sinclair-zx-spectrum-ltp",
+   "sinclair-zx-spectrum-mdr",
+   "sinclair-zx-spectrum-mgt",
+   "sinclair-zx-spectrum-opd",
+   "sinclair-zx-spectrum-pzx",
+   "sinclair-zx-spectrum-sad",
+   "sinclair-zx-spectrum-scl",
+   "sinclair-zx-spectrum-slt",
+   "sinclair-zx-spectrum-sna",
+   "sinclair-zx-spectrum-snp",
+   "sinclair-zx-spectrum-sp",
+   "sinclair-zx-spectrum-spc",
+   "sinclair-zx-spectrum-sta",
+   "sinclair-zx-spectrum-szx",
+   "sinclair-zx-spectrum-tap",
+   "sinclair-zx-spectrum-td0",
+   "sinclair-zx-spectrum-trd",
+   "sinclair-zx-spectrum-tzx",
+   "sinclair-zx-spectrum-udi",
+   "sinclair-zx-spectrum-warajevo-tap",
+   "sinclair-zx-spectrum-z80",
+   "sinclair-zx-spectrum-z80em-tap",
+   "sinclair-zx-spectrum-zxs",
    "snk-neo-geo-aes-neosd",
    "snk-neo-geo-cd-ccd",
    "snk-neo-geo-cd-chd",
