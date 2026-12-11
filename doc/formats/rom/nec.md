@@ -16,6 +16,7 @@ are exposed.
 - **Write Support**: No
 - **Filesystem Access**: Conditional
 - **Conditions**: Filesystems are not available for 1DD and 2DD disks.
+- **Supported Filesystems**: [N88-BASIC (FAT8)](../filesystem.md#n88-basic-fat8)
 - **Verified Against Real Dumps**: No
 - **Detection**: Heuristic (media type and filesystem)
 - **File Extensions**: `.d88`

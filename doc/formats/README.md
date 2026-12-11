@@ -37,10 +37,8 @@ shut down, so don’t bug me about support for these.
 
 ## ROM formats
 
-Recognized top-level filesystems are exposed as `fs0`, `fs1`, and so on in ROM order, skipping unrecognized filesystems.
-These parts alias existing filesystem parts; nested filesystems receive no separate parts. The
-[ROM filesystem commands](../user/rom-fs.md) expose entry metadata and recorded timestamps from FAT, ISO 9660 and
-Rock Ridge, UDF, Philips CD-i (CD-RTOS), Xbox XDVDFS, Nintendo 64DD MFS, ProDOS, and CP/M Plus.
+Filesystem Access describes whether a ROM reader can list and read its supported filesystems. The supported types
+are listed in each ROM format’s details and in the [filesystem support table](#filesystem-formats).
 
 ROM formats supported by FRIT may be identified either by file extension or by the presence of one or more headers
 within the file itself. File extension matching is generally less reliable than header matching. Matching for most
@@ -256,12 +254,12 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [DVD Video Disc Image (ISO)](./rom/media.md#dvd-video-disc-image-iso) | ✅ | ✅ | ✅ | ✅ | ❌ |
 | [DVD Video Disc Image (MDS/MDF)](./rom/media.md#dvd-video-disc-image-mdsmdf) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
 | [DVD Video Disc Image (Nero NRG)](./rom/media.md#dvd-video-disc-image-nero-nrg) | ✅ | ✅ | ❌ | ✅ | ❌ |
-| [Enhanced CD Disc Image (BIN/CUE)](./rom/media.md#enhanced-cd-disc-image-bincue) | ✅ | ✅ | ✅ | ⚠️ | ❌ |
-| [Enhanced CD Disc Image (cdrdao TOC)](./rom/media.md#enhanced-cd-disc-image-cdrdao-toc) | ⚠️ | ⚠️ | ❌ | ⚠️ | ❌ |
-| [Enhanced CD Disc Image (CHD)](./rom/media.md#enhanced-cd-disc-image-chd) | ✅ | ✅ | ✅ | ⚠️ | ❌ |
-| [Enhanced CD Disc Image (CloneCD)](./rom/media.md#enhanced-cd-disc-image-clonecd) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
-| [Enhanced CD Disc Image (MDS/MDF)](./rom/media.md#enhanced-cd-disc-image-mdsmdf) | ⚠️ | ⚠️ | ❌ | ⚠️ | ❌ |
-| [Enhanced CD Disc Image (Nero NRG)](./rom/media.md#enhanced-cd-disc-image-nero-nrg) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
+| [Enhanced CD Disc Image (BIN/CUE)](./rom/media.md#enhanced-cd-disc-image-bincue) | ✅ | ✅ | ✅ | ✅ | ❌ |
+| [Enhanced CD Disc Image (cdrdao TOC)](./rom/media.md#enhanced-cd-disc-image-cdrdao-toc) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
+| [Enhanced CD Disc Image (CHD)](./rom/media.md#enhanced-cd-disc-image-chd) | ✅ | ✅ | ✅ | ✅ | ❌ |
+| [Enhanced CD Disc Image (CloneCD)](./rom/media.md#enhanced-cd-disc-image-clonecd) | ✅ | ✅ | ❌ | ✅ | ❌ |
+| [Enhanced CD Disc Image (MDS/MDF)](./rom/media.md#enhanced-cd-disc-image-mdsmdf) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
+| [Enhanced CD Disc Image (Nero NRG)](./rom/media.md#enhanced-cd-disc-image-nero-nrg) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Fujitsu FM Towns disc image in BIN/CUE format](./UNSUPPORTED.md#fujitsu-fm-towns-disc-image-in-bincue-format) | ❌ | ❌ | ❌ | — | — |
 | [Fujitsu FM Towns disc image in cdrdao TOC format](./UNSUPPORTED.md#fujitsu-fm-towns-disc-image-in-cdrdao-toc-format) | ❌ | ❌ | ❌ | — | — |
 | [Fujitsu FM Towns disc image in CHD format](./UNSUPPORTED.md#fujitsu-fm-towns-disc-image-in-chd-format) | ❌ | ❌ | ❌ | — | — |
@@ -269,12 +267,12 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Fujitsu FM Towns disc image in ISO format](./UNSUPPORTED.md#fujitsu-fm-towns-disc-image-in-iso-format) | ❌ | ❌ | ❌ | — | — |
 | [Fujitsu FM Towns disc image in MDS/MDF format](./UNSUPPORTED.md#fujitsu-fm-towns-disc-image-in-mdsmdf-format) | ❌ | ❌ | ❌ | — | — |
 | [Fujitsu FM Towns disc image in Nero NRG format](./UNSUPPORTED.md#fujitsu-fm-towns-disc-image-in-nero-nrg-format) | ❌ | ❌ | ❌ | — | — |
-| [Generic BIN/CUE disc images](./rom/fallback.md#generic-bincue-disc-images) | ✅ | ✅ | ✅ | ⚠️ | ✅ |
-| [Generic cdrdao TOC disc images](./rom/fallback.md#generic-cdrdao-toc-disc-images) | ⚠️ | ⚠️ | ❌ | ⚠️ | ❌ |
-| [Generic CHD disc images](./rom/fallback.md#generic-chd-disc-images) | ✅ | ✅ | ✅ | ⚠️ | ✅ |
-| [Generic CloneCD disc images](./rom/fallback.md#generic-clonecd-disc-images) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
-| [Generic MDS/MDF disc images](./rom/fallback.md#generic-mdsmdf-disc-images) | ⚠️ | ⚠️ | ❌ | ⚠️ | ❌ |
-| [Generic Nero NRG disc images](./rom/fallback.md#generic-nero-nrg-disc-images) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
+| [Generic BIN/CUE disc images](./rom/fallback.md#generic-bincue-disc-images) | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Generic cdrdao TOC disc images](./rom/fallback.md#generic-cdrdao-toc-disc-images) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
+| [Generic CHD disc images](./rom/fallback.md#generic-chd-disc-images) | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Generic CloneCD disc images](./rom/fallback.md#generic-clonecd-disc-images) | ✅ | ✅ | ❌ | ✅ | ❌ |
+| [Generic MDS/MDF disc images](./rom/fallback.md#generic-mdsmdf-disc-images) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
+| [Generic Nero NRG disc images](./rom/fallback.md#generic-nero-nrg-disc-images) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Microsoft Xbox 360 disc image in ISO format](./UNSUPPORTED.md#microsoft-xbox-360-disc-image-in-iso-format) | ❌ | ❌ | ❌ | — | — |
 | [Microsoft Xbox 360 disc image in XISO format](./UNSUPPORTED.md#microsoft-xbox-360-disc-image-in-xiso-format) | ❌ | ❌ | ❌ | — | — |
 | [Microsoft Xbox disc image in CCI format](./rom/microsoft.md#microsoft-xbox-disc-image-in-cci-format) | ✅ | ✅ | ✅ | ✅ | ❌ |
@@ -420,8 +418,8 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Acorn BBC Micro / Master double-density disk image in SDD / DDD format](./UNSUPPORTED.md#acorn-bbc-micro--master-double-density-disk-image-in-sdd--ddd-format) | ❌ | ❌ | ❌ | — | — |
 | [Acorn BBC Micro / Master double-sided DFS disk image in DSD format](./UNSUPPORTED.md#acorn-bbc-micro--master-double-sided-dfs-disk-image-in-dsd-format) | ❌ | ❌ | ❌ | — | — |
 | [Acorn BBC Micro / Master single-sided DFS disk image in SSD format](./UNSUPPORTED.md#acorn-bbc-micro--master-single-sided-dfs-disk-image-in-ssd-format) | ❌ | ❌ | ❌ | — | — |
-| [Amstrad CPC disk image in DSK format](./rom/amstrad.md#amstrad-cpc-disk-image-in-dsk-format) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
-| [Amstrad CPC disk image in extended DSK format](./rom/amstrad.md#amstrad-cpc-disk-image-in-extended-dsk-format) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
+| [Amstrad CPC disk image in DSK format](./rom/amstrad.md#amstrad-cpc-disk-image-in-dsk-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
+| [Amstrad CPC disk image in extended DSK format](./rom/amstrad.md#amstrad-cpc-disk-image-in-extended-dsk-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Apple II 13-sector DOS disk image](./rom/apple.md#apple-ii-13-sector-dos-disk-image) | ✅ | ✅ | ❌ | ✅ | ✅ |
 | [Apple II disk image in DOS order](./rom/apple.md#apple-ii-disk-image-in-dos-order) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Apple II disk image in NIB format](./rom/apple.md#apple-ii-disk-image-in-nib-format) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
@@ -460,14 +458,14 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Commodore CMD FD-2000 / FD-4000 disk image in D1M / D2M / D4M format](./UNSUPPORTED.md#commodore-cmd-fd-2000--fd-4000-disk-image-in-d1m--d2m--d4m-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore CMD HD hard disk image in DHD format](./UNSUPPORTED.md#commodore-cmd-hd-hard-disk-image-in-dhd-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore disk image in X64 format](./UNSUPPORTED.md#commodore-disk-image-in-x64-format) | ❌ | ❌ | ❌ | — | — |
-| [Fujitsu FM Towns disk image in D88 format](./rom/fujitsu.md#fujitsu-fm-towns-disk-image-in-d88-format) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
+| [Fujitsu FM Towns disk image in D88 format](./rom/fujitsu.md#fujitsu-fm-towns-disk-image-in-d88-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Fujitsu FM Towns disk image in HDM format](./rom/fujitsu.md#fujitsu-fm-towns-disk-image-in-hdm-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Fujitsu FM Towns hard disk image](./UNSUPPORTED.md#fujitsu-fm-towns-hard-disk-image) | ❌ | ❌ | ❌ | — | — |
 | [Fujitsu FM Towns raw floppy disk image in alternate geometries](./UNSUPPORTED.md#fujitsu-fm-towns-raw-floppy-disk-image-in-alternate-geometries) | ❌ | ❌ | ❌ | — | — |
 | [IBM PC raw floppy disk image](./UNSUPPORTED.md#ibm-pc-raw-floppy-disk-image) | ❌ | ❌ | ❌ | — | — |
 | [IBM PC virtual hard disk image in VHD format](./UNSUPPORTED.md#ibm-pc-virtual-hard-disk-image-in-vhd-format) | ❌ | ❌ | ❌ | — | — |
 | [MSX disk image](./rom/microsoft.md#msx-disk-image) | ✅ | ✅ | ❌ | ✅ | ❌ |
-| [MSX hard disk image](./rom/microsoft.md#msx-hard-disk-image) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
+| [MSX hard disk image](./rom/microsoft.md#msx-hard-disk-image) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [NEC PC-8000 / PC-8800 disk image in D88 format](./rom/nec.md#nec-pc-8000--pc-8800-disk-image-in-d88-format) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
 | [NEC PC-9800 / PC-9801 floppy disk image in D88 format](./UNSUPPORTED.md#nec-pc-9800--pc-9801-floppy-disk-image-in-d88-format) | ❌ | ❌ | ❌ | — | — |
 | [NEC PC-9800 / PC-9801 floppy disk image in FDD format](./UNSUPPORTED.md#nec-pc-9800--pc-9801-floppy-disk-image-in-fdd-format) | ❌ | ❌ | ❌ | — | — |
@@ -668,6 +666,41 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Super NES sound rip in SNSF format](./rom/nintendo.md#super-nes-sound-rip-in-snsf-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Super NES sound rip in SPC format](./rom/nintendo.md#super-nes-sound-rip-in-spc-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [TI-83 / TI-83 Plus system ROM dump](./UNSUPPORTED.md#ti-83--ti-83-plus-system-rom-dump) | ❌ | ❌ | ❌ | — | — |
+
+## Filesystem Formats
+
+FRIT exposes recognized top-level filesystems as `fs0`, `fs1`, and so on in ROM order. These parts alias existing
+filesystem parts. Nested filesystems receive no separate parts. The [ROM filesystem commands](../user/rom-fs.md)
+list entries, report metadata, and read file contents.
+
+Detect and Read apply to the filesystem once the ROM reader has supplied its data. A 🔒 rating applies only when
+the filesystem requires additional keys of its own. The timestamps column indicates whether FRIT reports any
+timestamps from filesystem metadata. A filesystem is marked verified when at least one of those ROM formats is verified.
+
+| Format | Detect | Read | Timestamps from Filesystem Metadata | Verified Against Real Dumps |
+|:--- |:---:|:---:|:---:|:---:|
+| [Apple DOS 3.2](./filesystem.md#apple-dos-32) | ✅ | ✅ | ❌ | ✅ |
+| [Apple DOS 3.3](./filesystem.md#apple-dos-33) | ✅ | ✅ | ❌ | ❌ |
+| [CD-RTOS](./filesystem.md#cd-rtos) | ✅ | ⚠️ | ✅ | ❌ |
+| [CP/M](./filesystem.md#cpm) | ⚠️ | ⚠️ | ✅ | ❌ |
+| [ExeFS](./filesystem.md#exefs) | ✅ | ✅ | ❌ | ✅ |
+| [Famicom Disk System](./filesystem.md#famicom-disk-system) | ✅ | ✅ | ❌ | ✅ |
+| [FAT12 and FAT16](./filesystem.md#fat12-and-fat16) | ⚠️ | ⚠️ | ✅ | ❌ |
+| [GameCube FST](./filesystem.md#gamecube-fst) | ✅ | ✅ | ❌ | ✅ |
+| [ISO 13490](./filesystem.md#iso-13490) | ✅ | ⚠️ | ✅ | ✅ |
+| [ISO 9660](./filesystem.md#iso-9660) | ✅ | ⚠️ | ✅ | ✅ |
+| [MSX cassette files](./filesystem.md#msx-cassette-files) | ✅ | ✅ | ❌ | ❌ |
+| [N88-BASIC (FAT8)](./filesystem.md#n88-basic-fat8) | ⚠️ | ⚠️ | ❌ | ❌ |
+| [Nintendo MultiFileSystem (MFS)](./filesystem.md#nintendo-multifilesystem-mfs) | ✅ | ⚠️ | ✅ | ❌ |
+| [NitroARC (NARC)](./filesystem.md#nitroarc-narc) | ✅ | ✅ | ❌ | ✅ |
+| [NitroROM](./filesystem.md#nitrorom) | ✅ | ✅ | ❌ | ✅ |
+| [Opera](./filesystem.md#opera) | ✅ | ✅ | ❌ | ✅ |
+| [ProDOS](./filesystem.md#prodos) | ✅ | ⚠️ | ✅ | ❌ |
+| [RomFS](./filesystem.md#romfs) | ⚠️ | ⚠️ | ❌ | ✅ |
+| [UDF](./filesystem.md#udf) | ⚠️ | ⚠️ | ✅ | ✅ |
+| [WAD and TAD title contents](./filesystem.md#wad-and-tad-title-contents) | ✅ | ✅ | ❌ | ✅ |
+| [Wii FST](./filesystem.md#wii-fst) | ✅ | ✅ | ❌ | ✅ |
+| [XDVDFS](./filesystem.md#xdvdfs) | ⚠️ | ⚠️ | ✅ | ❌ |
 
 ## Container Formats
 

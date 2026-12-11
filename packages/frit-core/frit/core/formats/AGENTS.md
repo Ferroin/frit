@@ -70,3 +70,6 @@ of the packages other than `frit.core.formats` are symbolic links to `packages/f
   the formats ROMs can be converted to it from, file extensions, format ID, size constraints, or parsed data MUST update
   both the format's entry in `doc/formats/` and its row in the appropriate summary table in `doc/formats/README.md` to
   match, following the rules in `doc/formats/AGENTS.md`.
+- Changes to filesystem detection, reading, metadata, or limitations MUST update the filesystem entry and its summary
+  row in `doc/formats/` as applicable. Changes to which filesystems a ROM format exposes MUST also update the ROM
+  entry’s supported filesystem links and the affected filesystem entries’ ROM format ID lists.

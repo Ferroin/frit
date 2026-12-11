@@ -33,6 +33,7 @@ addresses must be set. ROMs must be between 16 bytes and 8 MiB in size. Header f
 - **Read Support**: Yes
 - **Write Support**: No
 - **Filesystem Access**: Yes
+- **Supported Filesystems**: [MSX cassette files](../filesystem.md#msx-cassette-files)
 - **Verified Against Real Dumps**: No
 - **Detection**: File header
 - **File Extensions**: `.cas`
@@ -48,6 +49,7 @@ filesystem; blocks of custom loaders are exposed individually.
 - **Read Support**: Yes
 - **Write Support**: No
 - **Filesystem Access**: Yes
+- **Supported Filesystems**: [FAT12 and FAT16](../filesystem.md#fat12-and-fat16)
 - **Verified Against Real Dumps**: No
 - **Detection**: Heuristic (filesystem structures)
 - **File Extensions**: `.dsk`, `.di1`, `.di2`, `.360`, `.720`
@@ -63,8 +65,8 @@ filesystem is parsed, including subdirectories. Long file names are ignored.
 - **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: No
-- **Filesystem Access**: Conditional
-- **Conditions**: FAT32 volumes are not available as filesystems.
+- **Filesystem Access**: Yes
+- **Supported Filesystems**: [FAT12 and FAT16](../filesystem.md#fat12-and-fat16)
 - **Verified Against Real Dumps**: No
 - **Detection**: Heuristic (filesystem structures)
 - **File Extensions**: `.dsk`
@@ -89,6 +91,7 @@ publisher code is not two ASCII uppercase letters or digits.
 - **Read Support**: Yes
 - **Write Support**: Yes
 - **Filesystem Access**: Yes
+- **Supported Filesystems**: [XDVDFS](../filesystem.md#xdvdfs)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
@@ -104,6 +107,7 @@ must start at offset 0x18300000. CCI images holding only the game partition cann
 - **Read Support**: Yes
 - **Write Support**: Yes
 - **Filesystem Access**: Yes
+- **Supported Filesystems**: [XDVDFS](../filesystem.md#xdvdfs)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`, `.xiso`
@@ -118,6 +122,7 @@ This is an image of only the XDVDFS game partition of the disc, starting at offs
 - **Read Support**: Yes
 - **Write Support**: Yes
 - **Filesystem Access**: Yes
+- **Supported Filesystems**: [XDVDFS](../filesystem.md#xdvdfs)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.cci`

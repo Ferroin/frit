@@ -20,8 +20,9 @@ flags, and UDF file entry timestamps, ownership, permissions, link counts, and i
 - **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: Yes
-- **Filesystem Access**: Conditional
-- **Conditions**: Filesystem access requires a data track with a recognized ISO 9660 or UDF filesystem.
+- **Filesystem Access**: Yes
+- **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490),
+  [UDF](../filesystem.md#udf)
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue`
@@ -42,9 +43,10 @@ of type 1 are supported.
 - **Detect Support**: Conditional
 - **Read Support**: Conditional
 - **Write Support**: No
-- **Filesystem Access**: Conditional
+- **Filesystem Access**: Yes
 - **Conditions**: cdrdao TOC files with FIFO inputs, compressed audio, or Mode 0 tracks are not supported.
-  Filesystem access requires a data track with a recognized ISO 9660 or UDF filesystem.
+- **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490),
+  [UDF](../filesystem.md#udf)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.toc`
@@ -64,8 +66,9 @@ the [cdrdao manual](https://github.com/cdrdao/cdrdao/blob/master/dao/cdrdao.man)
 - **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: No
-- **Filesystem Access**: Conditional
-- **Conditions**: Filesystem access requires a data track with a recognized ISO 9660 or UDF filesystem.
+- **Filesystem Access**: Yes
+- **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490),
+  [UDF](../filesystem.md#udf)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.ccd`
@@ -81,10 +84,11 @@ file, if present, must hold the subchannel data of every track. Filename structu
 - **Detect Support**: Conditional
 - **Read Support**: Conditional
 - **Write Support**: No
-- **Filesystem Access**: Conditional
+- **Filesystem Access**: Yes
 - **Conditions**: Only MDS version 1 files whose tracks are each stored in a single data file are supported; other MDS
-  files are neither detected nor read. Filesystem access requires a data track with a recognized ISO 9660 or UDF
-  filesystem.
+  files are neither detected nor read.
+- **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490),
+  [UDF](../filesystem.md#udf)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.mds`
@@ -101,8 +105,9 @@ records a DVD. Filename structure is parsed.
 - **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: No
-- **Filesystem Access**: Conditional
-- **Conditions**: Filesystem access requires a data track with a recognized ISO 9660 or UDF filesystem.
+- **Filesystem Access**: Yes
+- **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490),
+  [UDF](../filesystem.md#udf)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.nrg`
@@ -121,8 +126,9 @@ FRIT skips CD-Text and track flags. The track layout follows the [libMirage NRG 
 - **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: Yes
-- **Filesystem Access**: Conditional
-- **Conditions**: Filesystem access requires a data track with a recognized ISO 9660 or UDF filesystem.
+- **Filesystem Access**: Yes
+- **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490),
+  [UDF](../filesystem.md#udf)
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -142,6 +148,7 @@ other media. Filename structure is parsed.
 - **Read Support**: Yes
 - **Write Support**: Yes
 - **Filesystem Access**: Yes
+- **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
@@ -158,6 +165,7 @@ CD-ROM. Filename structure and the volume label are parsed.
 - **Read Support**: Yes
 - **Write Support**: Yes
 - **Filesystem Access**: Yes
+- **Supported Filesystems**: [UDF](../filesystem.md#udf)
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`, `.img`
