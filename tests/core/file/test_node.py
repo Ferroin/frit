@@ -961,7 +961,10 @@ def test_compressed_copy_sequential(kind: str, tmp_path: Path, monkeypatch: pyte
 
     data = b'payload' * 0x100
     node = _compressed(kind, tmp_path / f'data.{kind}', data)
-    assert not isinstance(node.open_sequential(), SpooledSequentialFile)
+
+    with node.open_sequential() as stream:
+        assert not isinstance(stream, SpooledSequentialFile)
+
     monkeypatch.setattr(type(node), 'open', lambda *_args: pytest.fail('open() used for a sequential copy'))
     target = BytesIO()
     node.copy_to(target)
