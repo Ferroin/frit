@@ -8,7 +8,7 @@ from operator import xor
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
-from . import _disks, _snapshots, _tapes
+from . import _disks, _filesystems, _idedos, _sectors, _snapshots, _tapes
 from ._image import read
 from .._platform import Platform
 from ...file import open_file
@@ -27,6 +27,7 @@ if TYPE_CHECKING:
 
     from ...file import FileObjectInfo
     from ...file.patch import Patch, PatchLimits
+    from ...rom.base import ROMFSImage
     from ...types.file import ROBinary
     from ...types.info import InfoDict
 
@@ -39,6 +40,10 @@ def _aliases(suffix: str) -> frozenset[str]:
     return frozenset({f'zx-spectrum-{suffix}', f'spectrum-{suffix}'})
 
 
+class _FilesystemReader(Protocol):
+    def __call__(self: Self, source: ROBinary, /) -> ROMFSImage | tuple[ROMFSImage, ...]: ...
+
+
 class _SpectrumImage(FlatROM, base=True):
     '''Read Spectrum image metadata while preserving the original dump as its hash input.'''
 
@@ -47,6 +52,8 @@ class _SpectrumImage(FlatROM, base=True):
     _reader: ClassVar[_ImageReader]
     _signatures: ClassVar[tuple[tuple[int, bytes], ...]] = ()
     _extension_only: ClassVar[bool] = False
+    _filesystem_reader: ClassVar[_FilesystemReader | None] = None
+
     def __init_subclass__(cls: type[_SpectrumImage], **kwargs: Any) -> None:
         super().__init_subclass__(ra_hash=RAFullMD5, lr_crc=LibRetroCRC, **kwargs)
 
@@ -63,6 +70,14 @@ class _SpectrumImage(FlatROM, base=True):
         source = self['patched']
         with preserve_stream_position(source):
             self._image_info = self._inspect(source)
+            if (reader := self._filesystem_reader) is not None:
+                try:
+                    mounted = reader(source)
+                except ValueError:
+                    pass
+                else:
+                    for index, volume in enumerate(mounted if isinstance(mounted, tuple) else (mounted,)):
+                        self._parts[f'fs{index}'] = volume
 
     @property
     def info(self: Self) -> InfoDict:
@@ -168,6 +183,7 @@ class SCL(
 
     __slots__ = ()
     _reader = staticmethod(_disks.scl)
+    _filesystem_reader = staticmethod(_filesystems.scl)
     _signatures = ((0, b'SINCLAIR'),)
 
 
@@ -186,6 +202,7 @@ class TRD(
 
     __slots__ = ()
     _reader = staticmethod(_disks.trd)
+    _filesystem_reader = staticmethod(_filesystems.trd)
 
 
 class MGT(
@@ -204,6 +221,7 @@ class MGT(
 
     __slots__ = ()
     _reader = staticmethod(_disks.mgt)
+    _filesystem_reader = staticmethod(_filesystems.mgt)
     _extension_only = True
 
 
@@ -223,6 +241,7 @@ class IMG(
 
     __slots__ = ()
     _reader = staticmethod(_disks.img)
+    _filesystem_reader = staticmethod(partial(_filesystems.mgt, sequential=True))
     _extension_only = True
 
 
@@ -241,6 +260,7 @@ class OPD(
 
     __slots__ = ()
     _reader = staticmethod(_disks.opd)
+    _filesystem_reader = staticmethod(_filesystems.opus)
     _extension_only = True
 
 
@@ -259,6 +279,7 @@ class D40(
 
     __slots__ = ()
     _reader = staticmethod(_disks.d40)
+    _filesystem_reader = staticmethod(_filesystems.mdos)
     _extension_only = True
 
 
@@ -277,6 +298,7 @@ class D80(
 
     __slots__ = ()
     _reader = staticmethod(_disks.d80)
+    _filesystem_reader = staticmethod(_filesystems.mdos)
     _extension_only = True
 
 
@@ -294,6 +316,7 @@ class FDI(
 
     __slots__ = ()
     _reader = staticmethod(_disks.fdi)
+    _filesystem_reader = staticmethod(_sectors.fdi)
     _signatures = ((0, b'FDI'),)
 
 
@@ -311,6 +334,7 @@ class UDI(
 
     __slots__ = ()
     _reader = staticmethod(_disks.udi)
+    _filesystem_reader = staticmethod(_sectors.udi)
     _signatures = ((0, b'UDI!'),)
 
 
@@ -328,6 +352,7 @@ class SAD(
 
     __slots__ = ()
     _reader = staticmethod(_disks.sad)
+    _filesystem_reader = staticmethod(_filesystems.sad)
     _signatures = ((0, _disks.SAD_MAGIC),)
 
 
@@ -345,6 +370,7 @@ class TD0(
 
     __slots__ = ()
     _reader = staticmethod(_disks.td0)
+    _filesystem_reader = staticmethod(_sectors.td0)
     _signatures = ((0, b'TD'), (0, b'td'))
 
 
@@ -362,6 +388,7 @@ class HDF(
 
     __slots__ = ()
     _reader = staticmethod(_disks.hdf)
+    _filesystem_reader = staticmethod(_idedos.hdf)
     _signatures = ((0, _disks.HDF_MAGIC),)
 
 
@@ -380,6 +407,7 @@ class MDR(
 
     __slots__ = ()
     _reader = staticmethod(_disks.mdr)
+    _filesystem_reader = staticmethod(_filesystems.mdr)
     _extension_only = True
 
 

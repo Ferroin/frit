@@ -488,18 +488,18 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Sharp X68000 disk image in XDF / HDM format](./UNSUPPORTED.md#sharp-x68000-disk-image-in-xdf--hdm-format) | ❌ | ❌ | ❌ | — | — |
 | [Sharp X68000 SASI hard disk image in HDF format](./UNSUPPORTED.md#sharp-x68000-sasi-hard-disk-image-in-hdf-format) | ❌ | ❌ | ❌ | — | — |
 | [Sharp X68000 SCSI hard disk image in HDS format](./UNSUPPORTED.md#sharp-x68000-scsi-hard-disk-image-in-hds-format) | ❌ | ❌ | ❌ | — | — |
-| [Sinclair ZX Spectrum +D / DISCiPLE disk image in IMG format](./rom/sinclair.md#sinclair-zx-spectrum-d--disciple-disk-image-in-img-format) | ⚠️ | ✅ | ✅ | ❌ | ❌ |
-| [Sinclair ZX Spectrum +D / DISCiPLE disk image in MGT format](./rom/sinclair.md#sinclair-zx-spectrum-d--disciple-disk-image-in-mgt-format) | ⚠️ | ✅ | ✅ | ❌ | ❌ |
-| [Sinclair ZX Spectrum Beta 128 / TR-DOS disk image in SCL format](./rom/sinclair.md#sinclair-zx-spectrum-beta-128--tr-dos-disk-image-in-scl-format) | ✅ | ✅ | ❌ | ❌ | ❌ |
-| [Sinclair ZX Spectrum Beta 128 / TR-DOS disk image in TRD format](./rom/sinclair.md#sinclair-zx-spectrum-beta-128--tr-dos-disk-image-in-trd-format) | ⚠️ | ✅ | ❌ | ❌ | ❌ |
-| [Sinclair ZX Spectrum Didaktik disk image in D40 format](./rom/sinclair.md#sinclair-zx-spectrum-didaktik-disk-image-in-d40-format) | ⚠️ | ✅ | ❌ | ❌ | ❌ |
-| [Sinclair ZX Spectrum Didaktik disk image in D80 format](./rom/sinclair.md#sinclair-zx-spectrum-didaktik-disk-image-in-d80-format) | ⚠️ | ✅ | ❌ | ❌ | ❌ |
-| [Sinclair ZX Spectrum disk image in FDI format](./rom/sinclair.md#sinclair-zx-spectrum-disk-image-in-fdi-format) | ✅ | ✅ | ❌ | ❌ | ❌ |
-| [Sinclair ZX Spectrum disk image in SAD format](./rom/sinclair.md#sinclair-zx-spectrum-disk-image-in-sad-format) | ✅ | ✅ | ❌ | ❌ | ❌ |
-| [Sinclair ZX Spectrum disk image in TeleDisk (TD0) format](./rom/sinclair.md#sinclair-zx-spectrum-disk-image-in-teledisk-td0-format) | ✅ | ⚠️ | ❌ | ❌ | ❌ |
-| [Sinclair ZX Spectrum disk image in UDI format](./rom/sinclair.md#sinclair-zx-spectrum-disk-image-in-udi-format) | ✅ | ✅ | ❌ | ❌ | ❌ |
-| [Sinclair ZX Spectrum IDE hard disk image in HDF format](./rom/sinclair.md#sinclair-zx-spectrum-ide-hard-disk-image-in-hdf-format) | ✅ | ✅ | ❌ | — | ❌ |
-| [Sinclair ZX Spectrum Opus Discovery disk image in OPD format](./rom/sinclair.md#sinclair-zx-spectrum-opus-discovery-disk-image-in-opd-format) | ⚠️ | ✅ | ❌ | ❌ | ❌ |
+| [Sinclair ZX Spectrum +D / DISCiPLE disk image in IMG format](./rom/sinclair.md#sinclair-zx-spectrum-d--disciple-disk-image-in-img-format) | ⚠️ | ✅ | ✅ | ⚠️ | ❌ |
+| [Sinclair ZX Spectrum +D / DISCiPLE disk image in MGT format](./rom/sinclair.md#sinclair-zx-spectrum-d--disciple-disk-image-in-mgt-format) | ⚠️ | ✅ | ✅ | ⚠️ | ❌ |
+| [Sinclair ZX Spectrum Beta 128 / TR-DOS disk image in SCL format](./rom/sinclair.md#sinclair-zx-spectrum-beta-128--tr-dos-disk-image-in-scl-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
+| [Sinclair ZX Spectrum Beta 128 / TR-DOS disk image in TRD format](./rom/sinclair.md#sinclair-zx-spectrum-beta-128--tr-dos-disk-image-in-trd-format) | ⚠️ | ✅ | ❌ | ✅ | ❌ |
+| [Sinclair ZX Spectrum Didaktik disk image in D40 format](./rom/sinclair.md#sinclair-zx-spectrum-didaktik-disk-image-in-d40-format) | ⚠️ | ✅ | ❌ | ⚠️ | ❌ |
+| [Sinclair ZX Spectrum Didaktik disk image in D80 format](./rom/sinclair.md#sinclair-zx-spectrum-didaktik-disk-image-in-d80-format) | ⚠️ | ✅ | ❌ | ⚠️ | ❌ |
+| [Sinclair ZX Spectrum disk image in FDI format](./rom/sinclair.md#sinclair-zx-spectrum-disk-image-in-fdi-format) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
+| [Sinclair ZX Spectrum disk image in SAD format](./rom/sinclair.md#sinclair-zx-spectrum-disk-image-in-sad-format) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
+| [Sinclair ZX Spectrum disk image in TeleDisk (TD0) format](./rom/sinclair.md#sinclair-zx-spectrum-disk-image-in-teledisk-td0-format) | ✅ | ⚠️ | ❌ | ⚠️ | ❌ |
+| [Sinclair ZX Spectrum disk image in UDI format](./rom/sinclair.md#sinclair-zx-spectrum-disk-image-in-udi-format) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
+| [Sinclair ZX Spectrum IDE hard disk image in HDF format](./rom/sinclair.md#sinclair-zx-spectrum-ide-hard-disk-image-in-hdf-format) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
+| [Sinclair ZX Spectrum Opus Discovery disk image in OPD format](./rom/sinclair.md#sinclair-zx-spectrum-opus-discovery-disk-image-in-opd-format) | ⚠️ | ✅ | ❌ | ⚠️ | ❌ |
 | [Spectravideo SVI-328 disk image](./UNSUPPORTED.md#spectravideo-svi-328-disk-image) | ❌ | ❌ | ❌ | — | — |
 | [Thomson MO/TO floppy disk archive in SAP format](./UNSUPPORTED.md#thomson-moto-floppy-disk-archive-in-sap-format) | ❌ | ❌ | ❌ | — | — |
 | [Thomson MO/TO floppy disk image in FD format](./UNSUPPORTED.md#thomson-moto-floppy-disk-image-in-fd-format) | ❌ | ❌ | ❌ | — | — |
@@ -527,7 +527,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Sinclair ZX Spectrum cassette image in TZX format](./rom/sinclair.md#sinclair-zx-spectrum-cassette-image-in-tzx-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Sinclair ZX Spectrum cassette image in Warajevo TAP format](./rom/sinclair.md#sinclair-zx-spectrum-cassette-image-in-warajevo-tap-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Sinclair ZX Spectrum cassette image in Z80Em format](./rom/sinclair.md#sinclair-zx-spectrum-cassette-image-in-z80em-format) | ✅ | ✅ | ❌ | — | ❌ |
-| [Sinclair ZX Spectrum Microdrive cartridge image in MDR format](./rom/sinclair.md#sinclair-zx-spectrum-microdrive-cartridge-image-in-mdr-format) | ⚠️ | ✅ | ❌ | ❌ | ❌ |
+| [Sinclair ZX Spectrum Microdrive cartridge image in MDR format](./rom/sinclair.md#sinclair-zx-spectrum-microdrive-cartridge-image-in-mdr-format) | ⚠️ | ✅ | ❌ | ⚠️ | ❌ |
 | [Sinclair ZX80 / ZX81 cassette image in TZX format](./UNSUPPORTED.md#sinclair-zx80--zx81-cassette-image-in-tzx-format) | ❌ | ❌ | ❌ | — | — |
 | [Sinclair ZX80 program in O format](./UNSUPPORTED.md#sinclair-zx80-program-in-o-format) | ❌ | ❌ | ❌ | — | — |
 | [Sinclair ZX81 program in P format](./UNSUPPORTED.md#sinclair-zx81-program-in-p-format) | ❌ | ❌ | ❌ | — | — |
