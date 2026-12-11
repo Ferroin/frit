@@ -182,6 +182,7 @@ _BUILTIN_PLUGINS: Final = {
         'sega_saturn',
         'sega_sg1k',
         'sega_sms',
+        'sinclair_zx_spectrum',
         'snk_neocd',
         'snk_neosd',
         'snk_ngp',

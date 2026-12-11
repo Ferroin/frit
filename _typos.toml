@@ -30,6 +30,7 @@ IMGE = "IMGE"
 NOE = "NOE"
 PASSme = "PASSme"
 PN = "PN"
+PULS = "PULS"
 
 [default]
 extend-ignore-re = [
