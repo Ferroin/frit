@@ -36,6 +36,13 @@ problems; it does not fix them.
   local rules MUST NOT be passed to any run.
 - A stage that cannot run on the current platform, such as the network isolation stage outside Linux, MUST be
   reported as not run, with the reason, rather than silently dropped.
+- A permission error raised while creating a socket, such as `PermissionError: [Errno 1] Operation not permitted` from
+  `socket.socket()`, indicates an environment error, not a problem with the tests: something outside the suite, such as
+  the command sandbox of an agent, forbids sockets. The process pools of the CLI and MCP frontends need one on Linux,
+  where `multiprocessing` starts worker processes through a forkserver connected by a Unix domain socket, so tests that
+  use them fail wherever Unix domain sockets are forbidden. Such failures MUST be reported as an environment error
+  rather than as findings, and the affected runs SHOULD be repeated where sockets are allowed, after asking the user
+  if that needs their permission.
 
 ## Platforms and shells
 
@@ -225,9 +232,10 @@ repeats of one configuration by `analyze.py`, so a label MUST name exactly one c
    includes the application data directories, which `platformdirs` uses there instead of the XDG base directories.
 3. Check `output.log` of every run for crashed xdist workers, timeouts, `ImportCycleError`, unraisable exception and
    thread exception warnings, and `ResourceWarning`, since these are often the cause of failures elsewhere in the run.
-   Also check the log of every run with a nonzero exit status but no failed test for errors raised after the last
-   test, such as by the cleanup of the pytest base temporary directory. The records hold no trace of these, so
-   `analyze.py` does not report them, and each one is a finding.
+   Check them for permission errors from creating sockets too, which are environment errors as described in
+   [Rules](#rules). Also check the log of every run with a nonzero exit status but no failed test for errors raised
+   after the last test, such as by the cleanup of the pytest base temporary directory. The records hold no trace of
+   these, so `analyze.py` does not report them, and each one is a finding.
 4. Save `git status --porcelain=v1 --ignored` to `$RESULTS/git-status-after.txt` and compare it with the copy saved
    before. Any difference means that a test wrote into the repository, and is a finding.
 
