@@ -54,9 +54,31 @@ _WARNED_LOCK: Final = Lock()
 
 @dataclass(kw_only=True, frozen=True, slots=True)
 class ScanError(ObjectInfo):
-    '''A file that was detected as a ROM database while scanning, but could not be loaded.'''
+    '''A file that was detected as a ROM database while scanning, but could not be loaded.
+
+       The tracebacks of `error`, of the exceptions it was raised from or while handling, and of the exceptions it
+       groups are removed when the ScanError is created. They would keep the frames of the scan alive, along with
+       the databases those frames refer to and the disk cache locks the databases hold, and the recorded errors would
+       refer to them in turn, so that only the garbage collector could release them.'''
     path: Path
     error: Exception
+
+    def __post_init__(self: Self) -> None:
+        pending: list[BaseException | None] = [self.error]
+        seen: set[int] = set()
+
+        while pending:
+            error = pending.pop()
+
+            if error is None or id(error) in seen:
+                continue
+
+            seen.add(id(error))
+            error.__traceback__ = None
+            pending.extend((error.__cause__, error.__context__))
+
+            if isinstance(error, BaseExceptionGroup):
+                pending.extend(error.exceptions)
 
     @property
     def info(self: Self) -> InfoDict:
@@ -814,15 +836,8 @@ def _store_in_parallel(
     ]
 
     try:
-        pairs: Iterator[tuple[int, Future[Exception | None]]]
-        if advance is None or strict:
-            pairs = enumerate(futures)
-        else:
-            positions = {future: n for n, future in enumerate(futures)}
-            pairs = ((positions[future], future) for future in as_completed(futures))
-
         results = {}
-        for n, future in pairs:
+        for n, future in _by_position(futures, in_order=advance is None or strict):
             results[n] = future.result()
             if advance is not None:
                 advance(1)
@@ -830,6 +845,26 @@ def _store_in_parallel(
     finally:
         for future in futures:
             future.cancel()
+
+        # An error raised from here keeps this frame alive through its traceback, and its future refers to the error, so
+        # any reference to the futures left in this frame would form a reference cycle. That would keep the frames of
+        # the caller alive, with the databases they have loaded, until garbage collection.
+        if futures:
+            del future
+
+        futures.clear()
+
+
+def _by_position[T](futures: Sequence[Future[T]], /, *, in_order: bool) -> Iterator[tuple[int, Future[T]]]:
+    '''Yield `futures` with their positions, in order if `in_order` is True, otherwise as they complete.'''
+    if in_order:
+        yield from enumerate(futures)
+        return
+
+    positions = {future: n for n, future in enumerate(futures)}
+
+    for future in as_completed(futures):
+        yield positions[future], future
 
 
 def populate_cache(

@@ -245,6 +245,89 @@ def test_scan_cached_in_parallel(test_format: type[FileDatabase], tmp_path: Path
         DatabaseCollection.scan(root, disk_cache=cache, executor=executor, strict=True)
 
 
+def test_scan_releases_databases_without_gc(test_format: type[FileDatabase], tmp_path: Path, executor: Executor | None) -> None:
+    '''Disk cache readers from a scan that recorded errors MUST be released with the collection, without garbage collection.'''
+    import gc
+    import weakref
+
+    root = _tree(tmp_path)
+    (root / 'bad.testdb').write_bytes(b'FRITTESTDB\nname=\xff\n')
+    cache = DiskCache(tmp_path / 'cache')
+    # Fill the cache, so that the next scan loads every database that can be cached from it.
+    DatabaseCollection.scan(root, disk_cache=cache, executor=executor)
+    gc.collect()
+    gc.disable()
+
+    try:
+        found = DatabaseCollection.scan(root, disk_cache=cache, executor=executor)
+        assert [error.path for error in found.errors] == [root / 'bad.testdb']
+        # Only disk cache readers hold locks.
+        readers = [weakref.ref(database) for database in found if isinstance(database, DATCache)]
+        assert readers
+        del found
+        assert [reader() for reader in readers] == [None] * len(readers)
+    finally:
+        gc.enable()
+
+
+def test_strict_scan_releases_databases_without_gc(test_format: type[FileDatabase], tmp_path: Path, executor: Executor | None) -> None:
+    '''Disk cache readers opened by a strict scan that raises MUST be released with the error, without garbage collection.'''
+    import gc
+
+    def readers() -> int:
+        return sum(isinstance(o, DATCache) for o in gc.get_objects())
+
+    root = _tree(tmp_path)
+    (root / 'bad.testdb').write_bytes(b'FRITTESTDB\nname=\xff\n')
+    cache = DiskCache(tmp_path / 'cache')
+    DatabaseCollection.scan(root, disk_cache=cache, executor=executor)
+    gc.collect()
+    before = readers()
+    gc.disable()
+
+    try:
+        with pytest.raises(UnicodeDecodeError):
+            DatabaseCollection.scan(root, disk_cache=cache, executor=executor, strict=True)
+
+        assert readers() == before
+    finally:
+        gc.enable()
+
+
+def test_store_in_parallel_without_targets(tmp_path: Path) -> None:
+    '''Storing no databases in parallel MUST submit nothing and return no results.'''
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        stored = collection._store_in_parallel([], DiskCache(tmp_path / 'cache'), (), pool, strict=False, mem_entries=None, advance=None)
+
+    assert stored == {}
+
+
+def test_scan_error_drops_tracebacks(tmp_path: Path) -> None:
+    '''ScanError MUST remove the tracebacks of its error and of every exception chained to or grouped by it.'''
+    def raised(error: Exception) -> Exception:
+        try:
+            raise error
+        except Exception as exc:
+            return exc
+
+    cause = raised(OSError('cause'))
+    context = raised(KeyError('context'))
+    member = raised(ValueError('member'))
+    group = raised(ExceptionGroup('group', [member]))
+    error = raised(ValueError('error'))
+    error.__cause__ = cause
+    error.__context__ = context
+    context.__context__ = group
+    # A cycle in the chain MUST NOT make it loop.
+    group.__context__ = error
+    chained = (error, cause, context, group, member)
+    assert all(exc.__traceback__ is not None for exc in chained)
+
+    scan_error = ScanError(path=tmp_path / 'bad.testdb', error=error)
+    assert scan_error.error is error
+    assert [exc.__traceback__ for exc in chained] == [None] * len(chained)
+
+
 def test_scan_submits_only_uncached(test_format: type[FileDatabase], tmp_path: Path) -> None:
     '''Scanning MUST only submit the databases that are not cached yet to the executor.'''
     submitted: list[Path] = []
