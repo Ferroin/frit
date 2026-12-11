@@ -10,8 +10,9 @@ plugin.
 - **Detect Support**: Conditional
 - **Read Support**: Yes
 - **Write Support**: Yes
-- **Filesystem Access**: No
+- **Filesystem Access**: Conditional
 - **Conditions**: Detection requires a recognized file extension.
+  Filesystem access covers flat +D/DISCiPLE and SAMDOS catalogs with intact sector chains.
 - **Verified Against Real Dumps**: No
 - **Detection**: File extension and size
 - **File Extensions**: `.img`
@@ -20,13 +21,16 @@ plugin.
 
 An 800 KiB +D/DISCiPLE disk dump with one complete side followed by the other.
 
+Files are listed under `fs0`. Recognized file wrappers and sector links are omitted from extracted payloads.
+
 ### Sinclair ZX Spectrum +D / DISCiPLE disk image in MGT format
 
 - **Detect Support**: Conditional
 - **Read Support**: Yes
 - **Write Support**: Yes
-- **Filesystem Access**: No
+- **Filesystem Access**: Conditional
 - **Conditions**: Detection requires a recognized file extension.
+  Filesystem access covers flat +D/DISCiPLE and SAMDOS catalogs with intact sector chains.
 - **Verified Against Real Dumps**: No
 - **Detection**: File extension and size
 - **File Extensions**: `.mgt`
@@ -35,12 +39,14 @@ An 800 KiB +D/DISCiPLE disk dump with one complete side followed by the other.
 
 An 800 KiB +D/DISCiPLE disk dump with alternating sides at each cylinder.
 
+Files are listed under `fs0`. Recognized file wrappers and sector links are omitted from extracted payloads.
+
 ### Sinclair ZX Spectrum Beta 128 / TR-DOS disk image in SCL format
 
 - **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: No
-- **Filesystem Access**: No
+- **Filesystem Access**: Yes
 - **Verified Against Real Dumps**: No
 - **Detection**: Signature and file structure
 - **File Extensions**: `.scl`
@@ -49,12 +55,14 @@ An 800 KiB +D/DISCiPLE disk dump with alternating sides at each cylinder.
 
 The `SINCLAIR` signature identifies a TR-DOS catalog followed by sector data. The additive checksum is validated.
 
+TR-DOS catalog files are exposed under `fs0`. BASIC files retain their recorded sector padding and loader data.
+
 ### Sinclair ZX Spectrum Beta 128 / TR-DOS disk image in TRD format
 
 - **Detect Support**: Conditional
 - **Read Support**: Yes
 - **Write Support**: No
-- **Filesystem Access**: No
+- **Filesystem Access**: Yes
 - **Conditions**: Detection requires a recognized file extension.
 - **Verified Against Real Dumps**: No
 - **Detection**: File extension and file structure
@@ -64,13 +72,16 @@ The `SINCLAIR` signature identifies a TR-DOS catalog followed by sector data. Th
 
 The TR-DOS volume descriptor identifies disk geometry and names. The catalog lists files. Sector-aligned trimmed images are accepted.
 
+The TR-DOS catalog is exposed under `fs0`. Deleted entries and file extents outside a trimmed dump are omitted.
+
 ### Sinclair ZX Spectrum Didaktik disk image in D40 format
 
 - **Detect Support**: Conditional
 - **Read Support**: Yes
 - **Write Support**: No
-- **Filesystem Access**: No
+- **Filesystem Access**: Conditional
 - **Conditions**: Detection requires a recognized file extension.
+  Filesystem access requires the MDOS boot signature and intact FAT chains.
 - **Verified Against Real Dumps**: No
 - **Detection**: File extension and size
 - **File Extensions**: `.d40`
@@ -79,13 +90,16 @@ The TR-DOS volume descriptor identifies disk geometry and names. The catalog lis
 
 A 360 KiB, 40-track Didaktik disk dump. MDOS volume names are parsed when the boot sector identifies MDOS.
 
+MDOS files are exposed under `fs0` with their stored file type suffixes.
+
 ### Sinclair ZX Spectrum Didaktik disk image in D80 format
 
 - **Detect Support**: Conditional
 - **Read Support**: Yes
 - **Write Support**: No
-- **Filesystem Access**: No
+- **Filesystem Access**: Conditional
 - **Conditions**: Detection requires a recognized file extension.
+  Filesystem access requires the MDOS boot signature and intact FAT chains.
 - **Verified Against Real Dumps**: No
 - **Detection**: File extension and size
 - **File Extensions**: `.d80`
@@ -94,12 +108,15 @@ A 360 KiB, 40-track Didaktik disk dump. MDOS volume names are parsed when the bo
 
 A 720 KiB, 80-track Didaktik disk dump. MDOS volume names are parsed when the boot sector identifies MDOS.
 
+MDOS files are exposed under `fs0` with their stored file type suffixes.
+
 ### Sinclair ZX Spectrum IDE hard disk image in HDF format
 
 - **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: No
-- **Filesystem Access**: Not Applicable
+- **Filesystem Access**: Conditional
+- **Conditions**: Filesystem access requires an IDEDOS partition table with a supported +3DOS, FAT16, TR-DOS, or MGT partition.
 - **Verified Against Real Dumps**: No
 - **Detection**: Signature and file structure
 - **File Extensions**: `.hdf`
@@ -108,13 +125,16 @@ A 720 KiB, 80-track Didaktik disk dump. MDOS volume names are parsed when the bo
 
 The `RS-IDE` signature and `0x1A` byte identify a v1.0 or v1.1 disk. ATA geometry, sector size, sector count, and data offset are reported.
 
+Recognized partitions are exposed as `fs0`, `fs1`, and so on, in partition-table order.
+
 ### Sinclair ZX Spectrum Microdrive cartridge image in MDR format
 
 - **Detect Support**: Conditional
 - **Read Support**: Yes
 - **Write Support**: No
-- **Filesystem Access**: No
+- **Filesystem Access**: Conditional
 - **Conditions**: Detection requires a recognized file extension.
+  Filesystem access requires recognizable Microdrive records. Only files with a complete sequence through EOF are listed.
 - **Verified Against Real Dumps**: No
 - **Detection**: File extension and size
 - **File Extensions**: `.mdr`
@@ -123,13 +143,16 @@ The `RS-IDE` signature and `0x1A` byte identify a v1.0 or v1.1 disk. ATA geometr
 
 The image stores 10 to 254 543-byte sectors, optionally followed by a write-protect byte and a zero padding byte.
 
+Records are assembled under `fs0` in file order, preserving any Spectrum file header.
+
 ### Sinclair ZX Spectrum Opus Discovery disk image in OPD format
 
 - **Detect Support**: Conditional
 - **Read Support**: Yes
 - **Write Support**: No
-- **Filesystem Access**: No
+- **Filesystem Access**: Conditional
 - **Conditions**: Detection requires a recognized file extension.
+  Filesystem access requires a valid Opus catalog descriptor.
 - **Verified Against Real Dumps**: No
 - **Detection**: File extension and size
 - **File Extensions**: `.opd`, `.opu`
@@ -137,6 +160,8 @@ The image stores 10 to 254 543-byte sectors, optionally followed by a write-prot
 - **Converts From**: None
 
 A 180 or 360 KiB disk dump with 40 tracks per side, 18 sectors per track, and 256 bytes per sector.
+
+Opus Discovery files are exposed under `fs0` with their stored bytes, including any file header.
 
 ### Sinclair ZX Spectrum cassette image in CSW format
 
@@ -273,7 +298,8 @@ The 64-byte `Raw tape sample` header identifies a Z80Em raw pulse recording. Its
 - **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: No
-- **Filesystem Access**: No
+- **Filesystem Access**: Conditional
+- **Conditions**: Filesystem access requires complete standard sector layouts for TR-DOS, MGT, MDOS, or Opus Discovery.
 - **Verified Against Real Dumps**: No
 - **Detection**: Signature and file structure
 - **File Extensions**: `.fdi`
@@ -282,12 +308,15 @@ The 64-byte `Raw tape sample` header identifies a Z80Em raw pulse recording. Its
 
 The `FDI` header supplies geometry, write protection, a description, and offsets to track and sector data.
 
+Recognized filesystems are exposed under `fs0`.
+
 ### Sinclair ZX Spectrum disk image in SAD format
 
 - **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: No
-- **Filesystem Access**: No
+- **Filesystem Access**: Conditional
+- **Conditions**: Filesystem access requires the standard 800 KiB geometry and a flat, chained MGT catalog.
 - **Verified Against Real Dumps**: No
 - **Detection**: Signature and file structure
 - **File Extensions**: `.sad`
@@ -296,13 +325,16 @@ The `FDI` header supplies geometry, write protection, a description, and offsets
 
 The full 18-byte `Aley's disk backup` signature precedes four geometry bytes. The image length must match the geometry.
 
+Recognized +D/DISCiPLE and SAMDOS files are exposed under `fs0`.
+
 ### Sinclair ZX Spectrum disk image in TeleDisk (TD0) format
 
 - **Detect Support**: Yes
 - **Read Support**: Conditional
 - **Write Support**: No
-- **Filesystem Access**: No
+- **Filesystem Access**: Conditional
 - **Conditions**: Advanced-compression images provide header metadata only.
+  Filesystem access requires a single-volume, normal-compression image with a complete standard sector layout.
 - **Verified Against Real Dumps**: No
 - **Detection**: Signature and file structure
 - **File Extensions**: `.td0`
@@ -311,12 +343,15 @@ The full 18-byte `Aley's disk backup` signature precedes four geometry bytes. Th
 
 The `TD` or `td` header is validated using its CRC. Normal compression supports reading comment and track metadata.
 
+TR-DOS, MGT, MDOS, and Opus Discovery filesystems are exposed under `fs0` when recognized.
+
 ### Sinclair ZX Spectrum disk image in UDI format
 
 - **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: No
-- **Filesystem Access**: No
+- **Filesystem Access**: Conditional
+- **Conditions**: Filesystem access requires ordinary MFM sectors and a complete standard layout for TR-DOS, MGT, MDOS, or Opus Discovery.
 - **Verified Against Real Dumps**: No
 - **Detection**: Signature and file structure
 - **File Extensions**: `.udi`
@@ -324,6 +359,8 @@ The `TD` or `td` header is validated using its CRC. Normal compression supports 
 - **Converts From**: None
 
 The `UDI!` header supplies geometry and version. Track types and the file CRC are reported.
+
+Recognized filesystems are exposed under `fs0`. Standard zlib-compressed MFM tracks are readable.
 
 ### Sinclair ZX Spectrum multi-load snapshot in SLT format
 
