@@ -368,7 +368,9 @@ class _Lease:
 
     # The lease of each process for each cache directory, by process ID and resolved cache directory.
     __LEASES: Final[dict[tuple[int, Path], _Lease]] = {}
-    __LEASES_LOCK: Final = Lock()
+    # Re-entrant because a finalizer that releases the last reader of a lease removes it, and garbage collection can run
+    # finalizers in a thread that already holds this lock.
+    __LEASES_LOCK: Final = RLock()
 
     def __init__(self: Self, cache: Path, key: tuple[int, Path], /) -> None:
         directory = cache / _LEASE_DIR

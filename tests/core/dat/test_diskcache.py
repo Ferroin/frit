@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Final, cast
 lazy import shutil
 lazy import time
 
+lazy from threading import Thread
 lazy from zipfile import ZipFile
 
 import pytest
@@ -27,6 +28,7 @@ lazy from frit.core.util import replace_file
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from contextlib import AbstractContextManager
     from pathlib import Path
     from typing import Any
 
@@ -829,6 +831,29 @@ def test_reader_release_once(test_format: type[FileDatabase], tmp_path: Path) ->
     assert diskcache._Lease.acquire(cache_dir, ()) == ()
     # Releasing a reader of a lease that has been deleted does nothing.
     diskcache._SharedReader(cast('diskcache._Lease', getattr(second, '_SharedReader__lease')), name).release()
+    assert _lease_files(cache_dir) == []
+
+
+def test_reader_release_in_finalizer(test_format: type[FileDatabase], tmp_path: Path) -> None:
+    '''Releasing the last reader of a lease MUST NOT deadlock in a thread that holds the lock of the leases of the process.
+
+       Garbage collection can run the finalizer that releases a reader
+       while its thread holds that lock, such as in _Lease.held().'''
+    cache_dir = tmp_path / 'cache'
+    DiskCache(cache_dir).put(test_format(_write(tmp_path / 'a.testdb', 'A', 'Game A')))
+    name = cast('str', _index(cache_dir)[0]['dir'])
+    (reader,) = diskcache._Lease.acquire(cache_dir, (name,))
+    lock = cast('AbstractContextManager[object]', getattr(diskcache._Lease, '_Lease__LEASES_LOCK'))
+
+    def finalize() -> None:
+        with lock:
+            reader.release()
+
+    thread = Thread(target=finalize, daemon=True)
+    thread.start()
+    thread.join(10)
+    assert not thread.is_alive()
+    assert diskcache._Lease.held(cache_dir, name) == 0
     assert _lease_files(cache_dir) == []
 
 

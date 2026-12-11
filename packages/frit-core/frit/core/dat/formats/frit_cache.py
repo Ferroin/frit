@@ -32,7 +32,7 @@
 import re
 
 from contextlib import closing, contextmanager
-from threading import Lock
+from threading import RLock
 from typing import TYPE_CHECKING, cast, overload
 lazy import json
 lazy import os
@@ -524,7 +524,9 @@ def _column(rows: Iterable[tuple[int]]) -> tuple[int, ...]:
 # A connection is checked out to at most one caller at a time. Keeping a fixed
 # number of idle readers avoids reserving one descriptor per DAT per thread.
 _IDLE_INDEXES: Final[dict[tuple[int, object], _SQLiteIndex]] = {}
-_IDLE_INDEXES_LOCK: Final = Lock()
+# Re-entrant because _release_index() runs as a finalizer, which garbage collection can run in a thread that already
+# holds this lock.
+_IDLE_INDEXES_LOCK: Final = RLock()
 
 
 def _release_index(token: object, release: Callable[[], None]) -> None:
