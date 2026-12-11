@@ -23,6 +23,8 @@
      JSON arrays of entries as BLOBs, numbered from zero, each holding
      `chunk_size` entries except for the last, which may hold fewer.
 
+   SQLite may also retain an `index.sqlite-journal` file after closing the index.
+
    Entries and metadata are stored as objects holding only the fields
    that do not have their default values, with enumerations stored as
    their values. Extra metadata is stored as JSON where possible; values

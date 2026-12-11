@@ -99,6 +99,15 @@ def _summary(matches: tuple[DatabaseMatch, ...]) -> list[tuple[object, ...]]:
     ) for m in matches]
 
 
+def _check_cache_files(directory: Path) -> None:
+    '''A complete cache has a header and index, and SQLite may retain an empty rollback journal.'''
+    files = {path.name: path for path in directory.iterdir()}
+    journal = files.pop(f'{INDEX}-journal', None)
+    if journal is not None:
+        assert journal.stat().st_size == 0
+    assert set(files) == {HEADER, INDEX}
+
+
 def test_round_trip(test_format: type[FileDatabase], get_test_data: Callable[[str], Path], tmp_path: Path, small_chunks: int) -> None:
     '''A cache MUST hold the same metadata and entries, in the same order, as the database it was written from.'''
     _, data = _rom(get_test_data, tmp_path)
@@ -107,7 +116,7 @@ def test_round_trip(test_format: type[FileDatabase], get_test_data: Callable[[st
     cache = DATCache(header)
 
     assert header == tmp_path / 'cache' / HEADER
-    assert sorted(p.name for p in (tmp_path / 'cache').iterdir()) == sorted((HEADER, INDEX))
+    _check_cache_files(header.parent)
     assert json.loads(header.read_bytes())['format'] == FORMAT
     assert cache.metadata == database.metadata
     assert cache.name == database.name
@@ -349,7 +358,7 @@ def test_disk_cache_chunks(
     database = _database(test_format, tmp_path, data)
     disk = DiskCache(tmp_path / 'cache')
     header = disk.store(database)
-    assert {path.name for path in header.parent.iterdir()} == {HEADER, INDEX}
+    _check_cache_files(header.parent)
 
     cache = disk.load_cached(((database.path, test_format),))[0]
     assert tuple(cache) == tuple(database)
