@@ -15,6 +15,7 @@ lazy import zlib
 
 lazy from compression import zstd
 lazy from shutil import copyfile
+lazy from threading import Thread
 
 import pytest
 
@@ -614,3 +615,21 @@ def test_load_from_archive_rejected(test_format: type[FileDatabase], get_test_da
 
     with pytest.raises(OSError):
         DATCache(archive / HEADER)
+
+
+def test_release_index_in_finalizer() -> None:
+    '''Releasing an index MUST NOT deadlock in a thread that holds the lock of the idle indexes.
+
+       _release_index() runs as a finalizer, which garbage collection can
+       run while its thread holds that lock.'''
+    released: list[bool] = []
+
+    def finalize() -> None:
+        with frit_cache._IDLE_INDEXES_LOCK:
+            frit_cache._release_index(object(), lambda: released.append(True))
+
+    thread = Thread(target=finalize, daemon=True)
+    thread.start()
+    thread.join(10)
+    assert not thread.is_alive()
+    assert released == [True]
