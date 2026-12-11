@@ -508,7 +508,11 @@ def test_set_config_key_and_edit_errors(tmp_path: Path, monkeypatch: pytest.Monk
         extra_warnings=lambda _cfg: ['custom warning'],
     )
     assert warnings == ['custom warning']
-    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+
+    # Windows only keeps the read-only attribute of a mode.
+    if os.name != 'nt':
+        assert stat.S_IMODE(path.stat().st_mode) == 0o600
+
     assert load_config_file(path).cli.units == 'MiB'
 
     # Unset removes `cli.units` and prunes empty `cli` section.
@@ -525,7 +529,10 @@ def test_set_config_key_and_edit_errors(tmp_path: Path, monkeypatch: pytest.Monk
     assert set_config_key(link, 'cli.units', cli_text='GiB') == []
     assert link.is_symlink()
     assert load_raw_config_file(link)['cli'] == {'units': 'GiB'}
-    assert stat.S_IMODE(real.stat().st_mode) == 0o640
+
+    if os.name != 'nt':
+        assert stat.S_IMODE(real.stat().st_mode) == 0o640
+
     assert sorted(p.name for p in real.parent.iterdir()) == ['.settings.txt.lock', 'settings.txt']
 
     # TOML file write via set_config_key.
