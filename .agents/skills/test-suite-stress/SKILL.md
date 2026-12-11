@@ -197,9 +197,15 @@ repeats of one configuration by `analyze.py`, so a label MUST name exactly one c
     stress run.py --block-native zip "$RESULTS" no-native-zip
     ```
 
-    Blocking only affects the pytest processes, not subprocesses started by tests. Failures in tests that exist to
-    exercise a native module directly, such as those under `tests/native/`, are expected and MUST be listed separately
-    from failures elsewhere, which suggest a missing fallback or a missing skip condition.
+    `--block-native all` also blocks the `frit.native` namespace, since only the native distributions provide it, so
+    the run sees what an installation without any of them would see. Blocking only affects imports in the pytest
+    processes. It does not hide the files of the blocked packages, and it does not affect subprocesses started by
+    tests. Failures in tests that exist to exercise a native module directly, such as those under `tests/native/`,
+    are expected and MUST be listed separately from failures elsewhere, which suggest a missing fallback or a missing
+    skip condition. When packages are blocked one at a time, a failure of
+    `tests/test_packaging.py::test_standalone_check_passes` is also expected and MUST be listed with them: the check
+    it runs finds the extension modules of the installed packages from their files, and reports the blocked ones as
+    failing to import.
 
 11. **Other interpreters** (`deep` only): if a free-threaded build of a supported Python version, or another supported
     minor version, is already installed (`uv python list --only-installed`), run the suite with it through

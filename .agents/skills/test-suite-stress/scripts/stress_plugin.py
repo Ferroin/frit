@@ -10,20 +10,24 @@
    --stress-record=PATH Append one JSON object per test phase report to PATH, recording the run label from
                         --stress-label, the node ID, the phase, the outcome, and the duration. Only the controlling
                         process writes, since pytest-xdist forwards worker reports to it.
-   --stress-block=MOD   Make MOD unimportable in the pytest processes, as if it were not installed: importing it
-                        raises ModuleNotFoundError and importlib.util.find_spec() returns None. May be repeated.
-                        Subprocesses started by tests are not affected.
+   --stress-block=MOD   Make MOD and its submodules unimportable in the pytest processes, as if MOD were not installed:
+                        importing either raises ModuleNotFoundError naming MOD, importlib.util.find_spec() returns
+                        None for MOD and raises ModuleNotFoundError for its submodules, and modules already imported
+                        are forgotten. May be repeated. Files on disk are not hidden, and subprocesses started by
+                        tests are not affected.
 '''
 
 from typing import TYPE_CHECKING
+lazy import importlib.util
 lazy import json
 lazy import sys
 
 lazy from hashlib import blake2b
 lazy from pathlib import Path
-lazy from typing import cast
 
 if TYPE_CHECKING:
+    from collections.abc import Callable, Sequence
+    from importlib.machinery import ModuleSpec
     from types import ModuleType
 
     import pytest
@@ -51,10 +55,10 @@ def pytest_report_header(config: pytest.Config) -> str | None:
 
 
 def pytest_configure(config: pytest.Config) -> None:
-    # A None entry in sys.modules is how the import system marks a module as unimportable, though typeshed does not
-    # allow for it.
-    for name in config.getoption('stress_block'):
-        sys.modules[name] = cast('ModuleType', None)
+    blocked = tuple(config.getoption('stress_block'))
+
+    if blocked:
+        _Blocker(blocked).install()
 
     path = config.getoption('stress_record')
 
@@ -83,3 +87,67 @@ class _Recorder:
 
         with open(self.path, 'a', encoding='utf-8') as f:
             f.write(f'{line}\n')
+
+
+class _Blocker:
+    '''Makes modules unimportable for the rest of the process, as if they were not installed.
+
+       A None entry in sys.modules would also make a module unimportable, but importing a submodule then raises an
+       error naming the submodule rather than the missing package, and formatting that error makes the traceback
+       module import the package again, raising from within the formatting. This instead works like a missing package:
+       the import system asks the finders for the package before its submodules, and the first finder, this one,
+       raises.
+
+       Installed once from the pytest main thread, before any test runs; after that it is only read.
+    '''
+    __slots__ = ('names', 'original_find_spec', 'prefixes')
+
+    def __init__(self: _Blocker, names: Sequence[str]) -> None:
+        self.names = frozenset(names)
+        self.prefixes = tuple(f'{name}.' for name in names)
+        self.original_find_spec: Callable[[str, str | None], ModuleSpec | None] = importlib.util.find_spec
+
+    def install(self: _Blocker) -> None:
+        '''Forget the blocked modules that were already imported, then block them.'''
+        for name in [name for name in sys.modules if self.blocks(name)]:
+            del sys.modules[name]
+            parent, _, child = name.rpartition('.')
+            module = sys.modules.get(parent)
+
+            # `from parent import child` uses an attribute of the parent without importing the child.
+            if module is not None and getattr(module, child, None) is not None:
+                delattr(module, child)
+
+        sys.meta_path.insert(0, self)
+        importlib.util.find_spec = self.util_find_spec
+
+    def blocks(self: _Blocker, name: str) -> bool:
+        '''Return whether name is a blocked module or one of its submodules.'''
+        return name in self.names or name.startswith(self.prefixes)
+
+    def blocked_package(self: _Blocker, name: str) -> str | None:
+        '''Return the outermost blocked package that contains name, if any, not counting name itself.'''
+        package = ''
+
+        for part in name.split('.')[:-1]:
+            package = f'{package}.{part}' if package else part
+
+            if package in self.names:
+                return package
+
+        return None
+
+    def find_spec(self: _Blocker, name: str, path: Sequence[str] | None = None, target: ModuleType | None = None) -> None:
+        '''Raise for a blocked module, and defer to the other finders for any other.'''
+        if self.blocks(name):
+            raise ModuleNotFoundError(f'No module named {name!r}', name=name)
+
+    def util_find_spec(self: _Blocker, name: str, package: str | None = None) -> ModuleSpec | None:
+        '''Replace importlib.util.find_spec(), returning what it returns for modules that are not installed.'''
+        full = importlib.util.resolve_name(name, package) if name.startswith('.') else name
+        missing = self.blocked_package(full)
+
+        if missing is not None:
+            raise ModuleNotFoundError(f'No module named {missing!r}', name=missing)
+
+        return None if full in self.names else self.original_find_spec(name, package)

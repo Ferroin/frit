@@ -26,8 +26,9 @@
      --umask MODE          octal umask for the tests, such as 077; not supported on Windows
      --seed SEED           shuffle the tests with this seed, or with a new random seed if SEED is `random`
      --overload FACTOR     run FACTOR times as many workers as there are usable logical CPUs
-     --block-native NAME   make the frit.native.NAME package unimportable, or every frit.native package if NAME is
-                           `all`; may be repeated
+     --block-native NAME   make the frit.native.NAME package unimportable, or, if NAME is `all`, every frit.native
+                           package and the frit.native namespace itself, as without any of them installed; may be
+                           repeated
 
    CMD, ARGS, and FLAGS are split into words with POSIX shell rules. Prints one summary line and exits with the pytest
    exit status.
@@ -100,19 +101,23 @@ def native_modules(root: Path) -> tuple[str, ...]:
 
 
 def blocked_modules(root: Path, names: Sequence[str]) -> tuple[str, ...]:
-    '''Map --block-native values to the modules to block.'''
+    '''Map --block-native values to the modules to block.
+
+       `all` also blocks the `frit.native` namespace package, which is only provided by the native distributions, so
+       that the run sees what an installation without any of them would see.
+    '''
     available = native_modules(root)
     blocked: list[str] = []
 
     for name in names:
         if name == 'all':
-            blocked.extend(available)
+            blocked.extend(('', *available))
         elif name in available:
             blocked.append(name)
         else:
             raise UsageError(f'unknown frit.native package {name!r}; known packages: {", ".join(available)}')
 
-    return tuple(f'frit.native.{name}' for name in dict.fromkeys(blocked))
+    return tuple(f'frit.native.{name}' if name else 'frit.native' for name in dict.fromkeys(blocked))
 
 
 def check_root(root: Path) -> None:
