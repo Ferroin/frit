@@ -189,14 +189,14 @@ def test_capacity_prune_removes_a_batch(tmp_path: Path, monkeypatch: pytest.Monk
         db.execute('UPDATE report SET source = ? WHERE key = ?', (str(missing), '200'))
 
     statements: list[str] = []
-    connect = sqlite3.connect
+    from frit.core.sqlite import connect
 
     def trace(path: Path) -> sqlite3.Connection:
         db = connect(path)
         db.set_trace_callback(statements.append)
         return db
 
-    monkeypatch.setattr(sqlite3, 'connect', trace)
+    monkeypatch.setattr('frit.core.rom.infocache.connect', trace)
     cache.put('250', source, entry)
     assert cache.stat()[0] == 249
     assert cache.get('001') is None

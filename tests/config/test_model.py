@@ -618,3 +618,22 @@ def test_base_dir(tmp_path: Path) -> None:
     assert Config(version=1).base_dir is None
     assert loaded == Config(version=1)
     assert hash(loaded) == hash(Config(version=1))
+
+
+def test_sqlite_config() -> None:
+    '''SQLite settings MUST default to the core values and accept explicit overrides.'''
+    import os
+
+    defaults = Config(version=1).sqlite
+    assert defaults.journal_mode == ('TRUNCATE' if os.name == 'nt' else 'DELETE')
+    assert defaults.journal_size_limit == 0
+    config = Config.model_validate({'version': 1, 'sqlite': {'journal_mode': 'WAL', 'journal_size_limit': -1}})
+    assert config.sqlite.journal_mode == 'WAL'
+    assert config.sqlite.journal_size_limit == -1
+
+
+@pytest.mark.parametrize('options', ({'journal_mode': 'OFF'}, {'journal_size_limit': -2}, {'journal_size_limit': True}))
+def test_sqlite_config_invalid(options: dict[str, object]) -> None:
+    '''The SQLite settings MUST reject disabling journaling and invalid size limits.'''
+    with pytest.raises(ValidationError):
+        Config.model_validate({'version': 1, 'sqlite': options})

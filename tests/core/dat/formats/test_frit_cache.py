@@ -371,6 +371,8 @@ def test_match_subjects_batches_queries_and_chunks(
     '''Bulk matching MUST preserve scalar results while sharing queries and candidate chunks.'''
     import sqlite3
 
+    from frit.core.sqlite import connect
+
     rom, data = _rom(get_test_data, tmp_path)
     database = _database(test_format, tmp_path, data)
     header = write_cache(database, tmp_path / 'cache')
@@ -378,14 +380,12 @@ def test_match_subjects_batches_queries_and_chunks(
     expected = tuple(_summary(database.match_subject(subject, minimum=MatchKind.NAME)) for subject in subjects)
     statements: list[str] = []
 
-    connect = sqlite3.connect
-
-    def traced(path: str, *, uri: bool, check_same_thread: bool) -> sqlite3.Connection:
-        db = connect(path, uri=uri, check_same_thread=check_same_thread)
+    def traced(path: str, *, uri: bool, read_only: bool, check_same_thread: bool) -> sqlite3.Connection:
+        db = connect(path, uri=uri, read_only=read_only, check_same_thread=check_same_thread)
         db.set_trace_callback(statements.append)
         return db
 
-    monkeypatch.setattr(sqlite3, 'connect', traced)
+    monkeypatch.setattr('frit.core.dat.formats.frit_cache.connect', traced)
     cache = DATCache(header, mem_entries=1)
     assert cache.match_subjects(()) == ()
     matches = cache.match_subjects(subjects, minimum=MatchKind.NAME)
