@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING, cast
 from frit.core.dat.base import FileDatabase
 from frit.core.dat.types import DatabaseEntry, DatabaseMetadata, DumpStatus, EntryItem, ItemKind, normalize_hashes
 from frit.core.dat.write import WritableDatabase
-lazy from frit.core.dat.write import LossKind, scalar_text
+lazy from frit.core.dat.write import LossKind, fallback_text, scalar_text
 lazy from frit.core.types.format import InvalidFormat
 lazy from frit.core.util import write_all
 
@@ -230,7 +230,8 @@ _ENTRY_AFTER: Final = (
     'media', 'archive', 'chip', 'video', 'sound', 'input', 'dipswitch', 'driver', 'device_ref', 'display', 'configuration',
     'port', 'adjuster', 'feature', 'device', 'slot', 'softwarelist', 'ramoption',
 )
-_ENTRY_TYPES: Final = frozenset({'game', 'machine', 'resource'})
+# Types read from the block an entry was in. Entries read from `game` blocks have no type, so a type of `game` is data.
+_ENTRY_TYPES: Final = frozenset({'machine', 'resource'})
 _MULTIPLE: Final = (tuple, list)
 _MAPPINGS: Final = (frozendict, dict)
 
@@ -268,8 +269,8 @@ class _BlockWriter:
         text = scalar_text(value)
 
         if text is None:
-            self.lose(LossKind.CHANGED_VALUE, field, f'A {type(value).__name__} value was written as text')
-            text = str(value)
+            text, detail = fallback_text(value)
+            self.lose(LossKind.CHANGED_VALUE, field, detail)
 
         return text
 
@@ -384,11 +385,9 @@ def _item_line(entry: str, item: EntryItem, cmp: _BlockWriter) -> str:
 def _entry_lines(entry: DatabaseEntry, cmp: _BlockWriter) -> Iterator[str]:
     cmp.at(entry.name)
     extra = dict(entry.extra)
-    tag = extra.pop('type', 'game')
-
-    if tag not in _ENTRY_TYPES:
-        cmp.lose(LossKind.DROPPED_FIELD, 'extra.type', f'Entries of type {scalar_text(tag) or tag!r} were written as games')
-        tag = 'game'
+    # Other values of the type of an entry, including `game`, are data of the entry, such as the board type of an ares
+    # manifest, which are read back as such.
+    tag = cast('str', extra.pop('type')) if extra.get('type') in _ENTRY_TYPES else 'game'
 
     standard: dict[str, str | None] = {
         'name': entry.name, 'description': entry.description, 'category': entry.category, 'cloneof': entry.parent,
@@ -452,7 +451,9 @@ class ClrMameProDAT(
        When written, the header is written as a `clrmamepro` block, with
        the attributes of the `clrmamepro` element of Logiqx XML DAT files
        among its values. Entries are written as `game`, `machine`, or
-       `resource` blocks, following their `type`, with their serial numbers
+       `resource` blocks, following their `type`, with other values of
+       `type`, including `game`, which is never read from a block, written
+       as a `type` value. Their serial numbers are written
        as `serial` values and their identifiers as values named after
        them. Extra data is written as values named after it, with values
        with several parts written as repeated values, and mappings as

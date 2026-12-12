@@ -397,7 +397,10 @@ def test_write_structure(memory_database: Callable[..., ROMDatabase]) -> None:
 
 
 def test_write_entry_types(memory_database: Callable[..., ROMDatabase]) -> None:
-    '''Machines MUST be written as machine elements, and ClrMamePro resources as games with isbios set, as SabreTools does.'''
+    '''Machines MUST be written as machine elements, and ClrMamePro resources as games with isbios set, as SabreTools does.
+
+       Other types, such as the board type of an ares manifest, MUST be
+       written as the `type` attribute that SabreTools writes.'''
     item = (EntryItem(name='a', size=1),)
     entries = (
         DatabaseEntry(name='m', items=item, extra=frozendict({'type': 'machine'})),
@@ -407,9 +410,22 @@ def test_write_entry_types(memory_database: Callable[..., ROMDatabase]) -> None:
     text, report = _written(memory_database(entries))
 
     assert [(child.tag, child.attrib) for child in fromstring(text.encode('utf-8'))] == [
-        ('machine', {'name': 'm'}), ('game', {'name': 'r', 'isbios': 'yes'}), ('game', {'name': 's'}),
+        ('machine', {'name': 'm'}), ('game', {'name': 'r', 'isbios': 'yes'}), ('game', {'name': 's', 'type': 'software'}),
     ]
-    assert _losses(report) == {(LossKind.CHANGED_VALUE, 'r', None, 'extra.type'), (LossKind.DROPPED_FIELD, 's', None, 'extra.type')}
+    assert _losses(report) == {(LossKind.CHANGED_VALUE, 'r', None, 'extra.type')}
+
+
+def test_write_game_type(tmp_path: Path) -> None:
+    '''A `type` attribute of `game` MUST be kept as an attribute, as entries read from game elements have no type.'''
+    source = LogiqxDAT(_write(tmp_path / 'source.dat', _dat(header='', entries='<game name="g" type="game"><rom name="a" size="1"/></game>\n')))
+    assert next(iter(source)).extra == {'type': 'game'}
+    output = tmp_path / 'out.dat'
+
+    with output.open('wb') as target:
+        report = LogiqxDAT.write(source, target, strict=True)
+
+    assert report.losses == ()
+    assert tuple(LogiqxDAT(output)) == tuple(source)
 
 
 def test_write_losses(memory_database: Callable[..., ROMDatabase]) -> None:

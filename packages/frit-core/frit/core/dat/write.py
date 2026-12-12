@@ -194,6 +194,17 @@ def scalar_text(value: InfoProp, /) -> str | None:
             return None
 
 
+def fallback_text(value: InfoProp, /) -> tuple[str, str]:
+    '''Return the text written for a value that scalar_text() does not convert, with a description of the change.
+
+       Binary values are written as hexadecimal, and other values as their
+       string representation.'''
+    if isinstance(value, bytes):
+        return value.hex(), 'A binary value was written as hexadecimal'
+
+    return str(value), f'A {type(value).__name__} value was written as text'
+
+
 def writable_entry(entry: DatabaseEntry, /) -> bool:
     '''Return whether an entry can be written to a DAT file, as described for the module.'''
     return any(item.size is not None or any(name in item.hashes for name in FILE_HASHES) for item in entry.items)
@@ -444,6 +455,7 @@ __all__: Final = (
     'check_source_format',
     'convert_collection',
     'convert_database',
+    'fallback_text',
     'output_name',
     'scalar_text',
     'writable_entry',
