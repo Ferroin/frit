@@ -380,6 +380,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Sony PlayStation 2 standalone raw 2448-byte disc image](./rom/sony.md#sony-playstation-2-standalone-raw-2448-byte-disc-image) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Sony PlayStation 3 disc image in DVD-style CHD format](./UNSUPPORTED.md#sony-playstation-3-disc-image-in-dvd-style-chd-format) | ❌ | ❌ | ❌ | — | — |
 | [Sony PlayStation 3 disc image in ISO format](./UNSUPPORTED.md#sony-playstation-3-disc-image-in-iso-format) | ❌ | ❌ | ❌ | — | — |
+| [Sony PlayStation compressed disc image in CBN format](./UNSUPPORTED.md#sony-playstation-compressed-disc-image-in-cbn-format) | ❌ | ❌ | ❌ | — | — |
 | [Sony PlayStation disc image in BIN/CUE format](./rom/sony.md#sony-playstation-disc-image-in-bincue-format) | ✅ | ✅ | ✅ | ✅ |✅ |
 | [Sony PlayStation disc image in cdrdao TOC format](./rom/sony.md#sony-playstation-disc-image-in-cdrdao-toc-format) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
 | [Sony PlayStation disc image in CHD format](./rom/sony.md#sony-playstation-disc-image-in-chd-format) | ✅ | ✅ | ✅ | ✅ | ✅ |
