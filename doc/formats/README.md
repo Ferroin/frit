@@ -583,6 +583,10 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [MS-DOS batch script](./UNSUPPORTED.md#ms-dos-batch-script) | ❌ | ❌ | ❌ | — | — |
 | [MS-DOS executable in MZ format](./UNSUPPORTED.md#ms-dos-executable-in-mz-format) | ❌ | ❌ | ❌ | — | — |
 | [MS-DOS program in COM format](./UNSUPPORTED.md#ms-dos-program-in-com-format) | ❌ | ❌ | ❌ | — | — |
+| [Nintendo 3DS application bundle in BCCI / BCXI format](./UNSUPPORTED.md#nintendo-3ds-application-bundle-in-bcci--bcxi-format) | ❌ | ❌ | ❌ | — | — |
+| [Nintendo 3DS compressed distribution archive in ZCIA format](./UNSUPPORTED.md#nintendo-3ds-compressed-distribution-archive-in-zcia-format) | ❌ | ❌ | ❌ | — | — |
+| [Nintendo 3DS compressed homebrew executable in Z3DSX format](./UNSUPPORTED.md#nintendo-3ds-compressed-homebrew-executable-in-z3dsx-format) | ❌ | ❌ | ❌ | — | — |
+| [Nintendo 3DS compressed NCCH executable content in ZCXI format](./UNSUPPORTED.md#nintendo-3ds-compressed-ncch-executable-content-in-zcxi-format) | ❌ | ❌ | ❌ | — | — |
 | [Nintendo 3DS encrypted distribution archive in CIA format](./UNSUPPORTED.md#nintendo-3ds-encrypted-distribution-archive-in-cia-format) | ❌ | ❌ | ❌ | — | — |
 | [Nintendo 3DS executable in ELF format](./UNSUPPORTED.md#nintendo-3ds-executable-in-elf-format) | ❌ | ❌ | ❌ | — | — |
 | [Nintendo 3DS homebrew executable in 3DSX format](./UNSUPPORTED.md#nintendo-3ds-homebrew-executable-in-3dsx-format) | ❌ | ❌ | ❌ | — | — |
