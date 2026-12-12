@@ -603,6 +603,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Handheld electronic game simulator bundle in MGW format](./rom/madrigal.md#handheld-electronic-game-simulator-bundle-in-mgw-format) | ⚠️ | ✅ | ❌ | — | ✅ |
 | [Java ME application archive in JAR format](./rom/j2me.md#java-me-application-archive-in-jar-format) | ✅ | ✅ | ❌ | — | ✅ |
 | [Java ME application descriptor in JAD format](./rom/j2me.md#java-me-application-descriptor-in-jad-format) | ⚠️ | ✅ | ❌ | — | ✅ |
+| [Java ME application with JAD descriptor](./UNSUPPORTED.md#java-me-application-with-jad-descriptor) | ❌ | ❌ | ❌ | — | — |
 | [KDDI ezplus application package in KJX format](./UNSUPPORTED.md#kddi-ezplus-application-package-in-kjx-format) | ❌ | ❌ | ❌ | — | — |
 | [LavaX program in LAV format](./UNSUPPORTED.md#lavax-program-in-lav-format) | ❌ | ❌ | ❌ | — | — |
 | [LavaX program package in PAC format](./UNSUPPORTED.md#lavax-program-package-in-pac-format) | ❌ | ❌ | ❌ | — | — |
@@ -632,6 +633,8 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Nintendo Wii U homebrew bundle in WUHB format](./UNSUPPORTED.md#nintendo-wii-u-homebrew-bundle-in-wuhb-format) | ❌ | ❌ | ❌ | — | — |
 | [Nokia N-Gage 2.0 game package](./UNSUPPORTED.md#nokia-n-gage-20-game-package) | ❌ | ❌ | ❌ | — | — |
 | [Nokia N-Gage installation package in SIS format](./UNSUPPORTED.md#nokia-n-gage-installation-package-in-sis-format) | ❌ | ❌ | ❌ | — | — |
+| [NTT DoCoMo i-appli with binary ADF descriptor](./UNSUPPORTED.md#ntt-docomo-i-appli-with-binary-adf-descriptor) | ❌ | ❌ | ❌ | — | — |
+| [NTT DoCoMo i-appli with text JAM descriptor](./UNSUPPORTED.md#ntt-docomo-i-appli-with-text-jam-descriptor) | ❌ | ❌ | ❌ | — | — |
 | [Palm OS record database in PDB format](./rom/palm.md#palm-os-record-database-in-pdb-format) | ✅ | ✅ | ❌ | — | ✅ |
 | [Palm OS resource database in PRC format](./rom/palm.md#palm-os-resource-database-in-prc-format) | ✅ | ✅ | ❌ | — | ✅ |
 | [PICO-8 cartridge in PNG format](./rom/pico8.md#pico-8-cartridge-in-png-format) | ✅ | ✅ | ❌ | — | ✅ |
