@@ -2077,6 +2077,21 @@ that determine the payload length. An image can hold multiple blocks.
 Freely licensed samples: [`locifm.tap` and `libdemo.tap` in the LOCI File Manager release archive][locifm-tap-and-libdemo-tap-in-the-loci-file-manager-release-archive]
 (`GPL-3.0-only`, [license grant](https://github.com/xahmol/locifilemanager-v2/blob/v2.0.1/README.md#license))
 
+### Philips P2000T
+
+#### Philips P2000T cassette image in CAS format
+
+- **Support Planned**: Actual ROMs Required
+- **File Extensions**: `.cas`
+
+Images are sequences of 1,280-byte records with a 256-byte header and 1,024-byte data area.
+The 32 cassette header bytes begin 48 bytes into each record. Representative cassette images are
+needed to validate recognition of header fields across single-program and multi-program media.
+No freely licensed cassette image was found.
+
+[Libretro core documentation](https://docs.libretro.com/library/m2000/),
+[Format documentation](https://github.com/p2000t/M2000/blob/dd0e04b12526e79ffd4dec27ba8969f36a627e9d/src/P2000.c)
+
 ### Pioneer LaserActive
 
 #### Pioneer LaserActive Mixed Media Image
