@@ -1175,6 +1175,18 @@ emulation requirements, and packaged media such as floppy and hard disk images.
 [Libretro core documentation](https://docs.libretro.com/library/amiberry/),
 [Format documentation](https://www.amigaforever.com/kb/15-122)
 
+#### Commodore Amiga unpacked WHDLoad installation
+
+- **Support Planned**: Yes
+- **File Extensions**: Loader `.slave`, optional Workbench icon `.info`, game data files
+
+An unpacked installation groups the WHDLoad loader with its game data. The loader carries the
+`WHDLOADS` signature in its code hunk. An optional Workbench icon associates a loader through
+its `SLAVE` tool type.
+
+[Libretro core documentation](https://docs.libretro.com/library/puae/),
+[Format documentation](https://www.whdload.de/docs/en/howto.html)
+
 ### Commodore Amiga CD32
 
 #### Commodore Amiga CD32 disc image in BIN/CUE format
