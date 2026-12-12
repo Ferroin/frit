@@ -211,6 +211,21 @@ tags). Real dumps are needed to identify the container format and establish Pipp
 
 [MAME Pippin floppy software list](https://github.com/mamedev/mame/blob/954def46685cd0276671138fbd032036b1a771fb/hash/pippin_flop.xml)
 
+### Aquaplus P/ECE
+
+#### Aquaplus P/ECE flash image in PFI format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.pfi`
+
+The `1IFP` signature at byte 0 identifies the little-endian PFI1 header. A 32-bit offset at byte 4 locates the
+flash payload after the system information block. The payload contains the kernel and PFFS application storage
+in a 512 KiB or 2 MiB flash layout.
+
+[Libretro piece-emu core](https://docs.libretro.com/library/piece/),
+[piemu PFI specification](https://github.com/autch/piemu#readme),
+[piece-emu PFI writer](https://github.com/autch/piece-emu/blob/7396eafbacb71ff30ee3ddfe9d22177d9bbbfc94/src/tools/mkpfi.c)
+
 ### Atari 5200
 
 #### Atari 5200 cartridge image in CAR format
