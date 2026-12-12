@@ -514,7 +514,7 @@ wheels = [
 
 [[package]]
 name = "frit-config"
-version = "0.0.1"
+version = "0.1.0"
 source = { editable = "packages/frit-config" }
 dependencies = [
     { name = "frit-core" },
@@ -533,7 +533,7 @@ requires-dist = [
 
 [[package]]
 name = "frit-core"
-version = "0.0.1"
+version = "0.1.0"
 source = { editable = "packages/frit-core" }
 dependencies = [
     { name = "cryptography" },
@@ -611,7 +611,7 @@ provides-extras = ["dolphin", "dat", "ecm", "lha", "rars", "7z", "chd", "struct"
 
 [[package]]
 name = "frit-frontend-cli"
-version = "0.0.1"
+version = "0.1.0"
 source = { editable = "packages/frit-frontend-cli" }
 dependencies = [
     { name = "frit-config" },
@@ -649,7 +649,7 @@ provides-extras = ["remote", "mount"]
 
 [[package]]
 name = "frit-frontend-common"
-version = "0.0.1"
+version = "0.1.0"
 source = { editable = "packages/frit-frontend-common" }
 dependencies = [
     { name = "frit-config" },
@@ -668,7 +668,7 @@ requires-dist = [
 
 [[package]]
 name = "frit-frontend-mcp"
-version = "0.0.1"
+version = "0.1.0"
 source = { editable = "packages/frit-frontend-mcp" }
 dependencies = [
     { name = "frit-config" },
@@ -706,42 +706,42 @@ provides-extras = ["remote"]
 
 [[package]]
 name = "frit-native-7z"
-version = "0.0.1"
+version = "0.1.0"
 source = { directory = "packages/frit-native-7z" }
 
 [[package]]
 name = "frit-native-chd"
-version = "0.0.1"
+version = "0.1.0"
 source = { directory = "packages/frit-native-chd" }
 
 [[package]]
 name = "frit-native-dat"
-version = "0.0.1"
+version = "0.1.0"
 source = { directory = "packages/frit-native-dat" }
 
 [[package]]
 name = "frit-native-dolphin"
-version = "0.0.1"
+version = "0.1.0"
 source = { directory = "packages/frit-native-dolphin" }
 
 [[package]]
 name = "frit-native-ecm"
-version = "0.0.1"
+version = "0.1.0"
 source = { directory = "packages/frit-native-ecm" }
 
 [[package]]
 name = "frit-native-lhasa"
-version = "0.0.1"
+version = "0.1.0"
 source = { directory = "packages/frit-native-lhasa" }
 
 [[package]]
 name = "frit-native-struct"
-version = "0.0.1"
+version = "0.1.0"
 source = { directory = "packages/frit-native-struct" }
 
 [[package]]
 name = "frit-native-zip"
-version = "0.0.1"
+version = "0.1.0"
 source = { directory = "packages/frit-native-zip" }
 
 [[package]]

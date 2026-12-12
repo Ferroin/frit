@@ -4,7 +4,7 @@
 [project]
 name = "frit-config"
 # The version MUST match the version of frit-core, including in the frit-core dependency below.
-version = "0.0.1"
+version = "0.1.0"
 description = "Ferroin's ROM Indexing Tool (configuration handling)"
 authors = [
     {name = "Austin S. Hemmelgarn",email = "austin@netdata.cloud"}
@@ -18,7 +18,7 @@ classifiers = [
     "Programming Language :: Python :: 3.15",
 ]
 dependencies = [
-    "frit-core==0.0.1",
+    "frit-core==0.1.0",
     "platformdirs ~=4.14.5",
     "pydantic ~=2.14.3",
     "pyyaml ~=6.0.3",

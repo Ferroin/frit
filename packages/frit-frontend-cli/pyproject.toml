@@ -4,7 +4,7 @@
 [project]
 name = "frit-frontend-cli"
 # The version MUST match the version of frit-core, including in the frit-core, frit-config, and frit-frontend-common dependencies below.
-version = "0.0.1"
+version = "0.1.0"
 description = "Ferroin's ROM Indexing Tool (command-line interface)"
 authors = [
     {name = "Austin S. Hemmelgarn",email = "austin@netdata.cloud"}
@@ -18,9 +18,9 @@ classifiers = [
     "Programming Language :: Python :: 3.15",
 ]
 dependencies = [
-    "frit-config==0.0.1",
-    "frit-core==0.0.1",
-    "frit-frontend-common==0.0.1",
+    "frit-config==0.1.0",
+    "frit-core==0.1.0",
+    "frit-frontend-common==0.1.0",
     "osc7501 ~=1.0.2",
     "pyyaml ~=6.0.3",
     "rich ~=15.0",
@@ -34,7 +34,7 @@ Repository = "https://github.com/Ferroin/frit/"
 [project.optional-dependencies]
 # Network access to remote databases, such as the RetroAchievements web API and libretro database downloads.
 remote = [
-    "frit-core[remote]==0.0.1"
+    "frit-core[remote]==0.1.0"
 ]
 # FUSE bindings for `rom fs mount`; Windows uses Dokany through ctypes instead.
 mount = [

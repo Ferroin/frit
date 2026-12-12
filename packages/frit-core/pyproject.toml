@@ -4,7 +4,7 @@
 [project]
 name = "frit-core"
 # The version MUST match the version of every other workspace distribution and `frit.core.version.VERSION`.
-version = "0.0.1"
+version = "0.1.0"
 description = "Ferroin's ROM Indexing Tool (core library)"
 authors = [
     {name = "Austin S. Hemmelgarn",email = "austin@netdata.cloud"}
@@ -34,31 +34,31 @@ Repository = "https://github.com/Ferroin/frit/"
 [project.optional-dependencies]
 # The versions of the frit.native distributions MUST match the version of frit-core.
 dolphin = [
-    "frit-native-dolphin==0.0.1"
+    "frit-native-dolphin==0.1.0"
 ]
 dat = [
-    "frit-native-dat==0.0.1"
+    "frit-native-dat==0.1.0"
 ]
 ecm = [
-    "frit-native-ecm==0.0.1"
+    "frit-native-ecm==0.1.0"
 ]
 lha = [
-    "frit-native-lhasa==0.0.1"
+    "frit-native-lhasa==0.1.0"
 ]
 rars = [
     "rars~=0.13.1"
 ]
 7z = [
-    "frit-native-7z==0.0.1"
+    "frit-native-7z==0.1.0"
 ]
 chd = [
-    "frit-native-chd==0.0.1"
+    "frit-native-chd==0.1.0"
 ]
 struct = [
-    "frit-native-struct==0.0.1"
+    "frit-native-struct==0.1.0"
 ]
 zip = [
-    "frit-native-zip==0.0.1"
+    "frit-native-zip==0.1.0"
 ]
 remote = [
     "niquests (>=3.21.3,<4.0.0)"

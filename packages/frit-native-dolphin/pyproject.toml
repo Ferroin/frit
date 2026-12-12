@@ -4,7 +4,7 @@
 [project]
 name = "frit-native-dolphin"
 # The version MUST match the version of frit-core, including in the `dolphin` extra of frit-core.
-version = "0.0.1"
+version = "0.1.0"
 description = "Ferroin's ROM Indexing Tool (native helpers for Dolphin disc image formats)"
 authors = [
     {name = "Austin S. Hemmelgarn",email = "austin@netdata.cloud"}
