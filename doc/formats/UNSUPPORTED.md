@@ -2348,6 +2348,20 @@ size, stack pointer, and ASCII region marker.
 
 [psx-spx](https://problemkaputt.de/psx-spx.htm)
 
+### Sony PlayStation 2
+
+#### Sony PlayStation 2 disc image in ISZ format
+
+- **Support Planned**: Yes
+- **File Extensions**: Image or first segment `.isz`, additional segments `.i01`, `.i02`, and subsequent numbered extensions
+
+The `IsZ!` header gives the sector count and geometry, and the chunk table describes stored, zero,
+or compressed chunks. Play! reads single-file images. Split images defined by the ISZ specification
+use same-stem numbered segments beside the first volume. FRIT has no selection path for this format.
+
+[Libretro core documentation](https://docs.libretro.com/library/play/),
+[Format documentation](https://forum.imgburn.com/topic/14260-isz-images-supporting/)
+
 ### Sony PlayStation 3
 
 #### Sony PlayStation 3 disc image in DVD-style CHD format
