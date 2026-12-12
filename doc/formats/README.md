@@ -653,6 +653,9 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [TIC-80 cartridge](./rom/tic80.md#tic-80-cartridge) | ⚠️ | ⚠️ | ❌ | — | ✅ |
 | [Uzebox game dump](./rom/uzebox.md#uzebox-game-dump) | ⚠️ | ⚠️ | ❌ | — | ✅ |
 | [Vircon32 virtual console ROM](./rom/vircon32.md#vircon32-virtual-console-rom) | ✅ | ✅ | ❌ | — | ✅ |
+| [VM Labs NUON executable in BLES format](./UNSUPPORTED.md#vm-labs-nuon-executable-in-bles-format) | ❌ | ❌ | ❌ | — | — |
+| [VM Labs NUON executable in COFF format](./UNSUPPORTED.md#vm-labs-nuon-executable-in-coff-format) | ❌ | ❌ | ❌ | — | — |
+| [VM Labs NUON program image in NUONROM-DISK format](./UNSUPPORTED.md#vm-labs-nuon-program-image-in-nuonrom-disk-format) | ❌ | ❌ | ❌ | — | — |
 | [WASM-4 game dump](./rom/wasm4.md#wasm-4-game-dump) | ✅ | ✅ | ❌ | — | ✅ |
 | [Zeebo extracted BREW application](./UNSUPPORTED.md#zeebo-extracted-brew-application) | ❌ | ❌ | ❌ | — | — |
 | [Zeebo zipped BREW application](./UNSUPPORTED.md#zeebo-zipped-brew-application) | ❌ | ❌ | ❌ | — | — |

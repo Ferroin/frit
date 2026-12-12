@@ -2947,6 +2947,41 @@ pulses in an otherwise generic WAV file.
 [Libretro core documentation](https://docs.libretro.com/library/ep128emu/),
 [Format documentation](https://github.com/hightower70/tvc-tape)
 
+### VM Labs NUON
+
+#### VM Labs NUON executable in COFF format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.cof`, `.run`
+
+The big-endian COFF header starts with `01 20`. Its optional header carries the entry point, and the
+section table gives names, load addresses, sizes, and file offsets.
+
+[Libretro core documentation](https://docs.libretro.com/library/nuance/),
+[Format documentation](https://github.com/andkrau/NuanceResurrection/blob/95e0e6c8c372dd54a2f61d69f4dd8a799c2e500a/src/coff.cpp)
+
+#### VM Labs NUON executable in BLES format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.run`
+
+The `Bles` header identifies a wrapped COFF executable. Version 1 stores the COFF offset as
+a big-endian 16-bit field at `0x52`.
+
+[Libretro core documentation](https://docs.libretro.com/library/nuance/),
+[Format documentation](https://github.com/andkrau/NuanceResurrection/blob/95e0e6c8c372dd54a2f61d69f4dd8a799c2e500a/src/nuonrom.cpp)
+
+#### VM Labs NUON program image in NUONROM-DISK format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.nuon`, `.cd`, `.run`
+
+A `NUONROM-DISK` header identifies an image whose boot entry at `0x40` names
+`cd_app.cof` or `nuon.run` and records its offset and length. The boot payload is COFF or BLES.
+
+[Libretro core documentation](https://docs.libretro.com/library/nuance/),
+[Format documentation](https://github.com/andkrau/NuanceResurrection/blob/95e0e6c8c372dd54a2f61d69f4dd8a799c2e500a/src/nuonrom.cpp)
+
 ### Zeebo
 
 #### Zeebo extracted BREW application
