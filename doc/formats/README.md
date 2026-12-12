@@ -86,6 +86,7 @@ verification status.
 | [Atari 8-bit computer raw cartridge dump](./UNSUPPORTED.md#atari-8-bit-computer-raw-cartridge-dump) | ❌ | ❌ | ❌ | — | — |
 | [Atari Jaguar cartridge dumps in J64 format](./rom/atari.md#atari-jaguar-cartridge-dumps-in-j64-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Atari Jaguar ROM image in Alpine Board format](./UNSUPPORTED.md#atari-jaguar-rom-image-in-alpine-board-format) | ❌ | ❌ | ❌ | — | — |
+| [Atari Lynx cartridge dump with LNX2 header](./UNSUPPORTED.md#atari-lynx-cartridge-dump-with-lnx2-header) | ❌ | ❌ | ❌ | — | — |
 | [Atari Lynx cartridge dumps with LYNX emulator header](./rom/atari.md#atari-lynx-cartridge-dumps-with-lynx-emulator-header) | ✅ | ✅ | ❌ | — | ✅ |
 | [Atari Lynx raw cartridge dumps](./rom/atari.md#atari-lynx-raw-cartridge-dumps) | ✅ | ✅ | ✅ | — | ✅ |
 | [Atari ST cartridge dump](./UNSUPPORTED.md#atari-st-cartridge-dump) | ❌ | ❌ | ❌ | — | — |
