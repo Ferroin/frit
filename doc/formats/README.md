@@ -80,6 +80,7 @@ verification status.
 | [Atari 5200 cartridge image in CAR format](./UNSUPPORTED.md#atari-5200-cartridge-image-in-car-format) | ❌ | ❌ | ❌ | — | — |
 | [Atari 5200 raw cartridge dumps](./rom/atari.md#atari-5200-raw-cartridge-dumps) | ✅ | ✅ | ❌ | — | ❌ |
 | [Atari 7800 cartridge dumps with A78 emulator header](./rom/atari.md#atari-7800-cartridge-dumps-with-a78-emulator-header) | ✅ | ✅ | ❌ | — | ❌ |
+| [Atari 7800 cartridge image with CDF descriptor](./UNSUPPORTED.md#atari-7800-cartridge-image-with-cdf-descriptor) | ❌ | ❌ | ❌ | — | — |
 | [Atari 7800 raw cartridge dumps](./rom/atari.md#atari-7800-raw-cartridge-dumps) | ✅ | ✅ | ✅ | — | ✅ |
 | [Atari 8-bit computer cartridge image in CAR format](./UNSUPPORTED.md#atari-8-bit-computer-cartridge-image-in-car-format) | ❌ | ❌ | ❌ | — | — |
 | [Atari 8-bit computer raw cartridge dump](./UNSUPPORTED.md#atari-8-bit-computer-raw-cartridge-dump) | ❌ | ❌ | ❌ | — | — |
