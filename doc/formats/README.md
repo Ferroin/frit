@@ -158,6 +158,8 @@ verification status.
 | [Sega Genesis / Mega Drive cartridge dump](./rom/sega.md#sega-genesis--mega-drive-cartridge-dump) | ✅ | ✅ | ❌ | — | ✅ |
 | [Sega Master System / Mark III raw cartridge dump with internal header](./rom/sega.md#sega-master-system--mark-iii-raw-cartridge-dump-with-internal-header) | ✅ | ✅ | ❌ | — | ✅ |
 | [Sega Master System / Mark III raw cartridge dump without internal header](./rom/sega.md#sega-master-system--mark-iii-raw-cartridge-dump-without-internal-header) | ✅ | ✅ | ❌ | — | ✅ |
+| [Sega NAOMI and Atomiswave decrypted cartridge image](./UNSUPPORTED.md#sega-naomi-and-atomiswave-decrypted-cartridge-image) | ❌ | ❌ | ❌ | — | — |
+| [Sega NAOMI and Atomiswave decrypted cartridge image with LST descriptor](./UNSUPPORTED.md#sega-naomi-and-atomiswave-decrypted-cartridge-image-with-lst-descriptor) | ❌ | ❌ | ❌ | — | — |
 | [Sega Pico cartridge dump](./rom/sega.md#sega-pico-cartridge-dump) | ✅ | ✅ | ❌ | — | ❌ |
 | [Sega Saturn bootable ROM cartridge image](./UNSUPPORTED.md#sega-saturn-bootable-rom-cartridge-image) | ❌ | ❌ | ❌ | — | — |
 | [Sega SG-1000 / SC-3000 raw cartridge dump](./rom/sega.md#sega-sg-1000--sc-3000-raw-cartridge-dump) | ✅ | ✅ | ❌ | — | ✅ |
