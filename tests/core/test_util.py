@@ -1114,3 +1114,28 @@ def test_windows_directory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name
     finally:
         monkeypatch.undo()
     assert result is expected
+
+
+def test_open_shared_closes_windows_handle_if_descriptor_creation_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_windows: Callable[..., _FakeWindows],
+) -> None:
+    fake = fake_windows()
+    module_import = export_module.import_module
+    path = tmp_path / 'game.bin'
+
+    def fail(handle: int, flags: int) -> int:
+        assert handle == 7
+        assert flags == os.O_RDONLY | getattr(os, 'O_BINARY', 0)
+        raise OSError('could not allocate a file descriptor')
+
+    monkeypatch.setattr(export_module, 'os', SimpleNamespace(
+        name='nt', path=os.path, fspath=os.fspath, O_RDONLY=os.O_RDONLY, O_BINARY=getattr(os, 'O_BINARY', 0),
+    ))
+    monkeypatch.setattr(
+        export_module, 'import_module',
+        lambda name: SimpleNamespace(open_osfhandle=fail) if name == 'msvcrt' else module_import(name),
+    )
+    with pytest.raises(OSError, match='could not allocate a file descriptor'):
+        export_module.open_shared(path)
+    assert fake.opened == [(str(path), 0x80000000, 0x7, 0, 3, 0x80, 0)]
+    assert fake.closed == [7]

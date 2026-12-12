@@ -27,6 +27,7 @@ from tests.helpers import private_rom_plugin
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
+    from typing import BinaryIO
 
 
 def test_chd_converter_registration() -> None:
@@ -219,3 +220,59 @@ def test_mds_flags(tmp_path: Path) -> None:
     GenericCUE.convert(GenericMDS(mds), cue)
     assert b'  TRACK 02 AUDIO\n    FLAGS DCP\n' in cue.read_bytes()
     assert not (tmp_path / 'out.sbi').exists()
+
+
+@pytest.mark.parametrize('layout', ('multi-track', 'postgap'))
+def test_dvd_chd_rejects_cd_track_layout(tmp_path: Path, layout: str) -> None:
+    from frit.core.rom.optical.convert import _convert
+
+    tracks = [('MODE1/2048', b'A' * 4096)]
+    if layout == 'multi-track':
+        tracks.append(('AUDIO', bytes(2352)))
+    cue = write_cue(tmp_path, tracks)
+    if layout == 'postgap':
+        with cue.open('a', encoding='ascii') as file:
+            file.write('    POSTGAP 00:00:01\n')
+    target = tmp_path / 'disc.chd'
+    with pytest.raises(InvalidFormat, match='requires one data track starting at LBA 0'):
+        _convert(GenericCUE(cue), target, destination='chd-dvd', plugin_id='sony_ps2')
+    assert not target.exists()
+
+
+def test_chd_writer_failure_discards_partial_output(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from frit.core.rom.optical import convert
+
+    cue = write_cue(tmp_path, [('MODE1/2048', b'A' * 4096)])
+
+    def fail(output: BinaryIO, *_args: object, **_kwargs: object) -> None:
+        output.write(b'partial CHD')
+        raise ValueError('incompatible track')
+
+    monkeypatch.setattr(convert, 'write_cd_chd', fail)
+    target = tmp_path / 'disc.chd'
+    with pytest.raises(InvalidFormat, match='incompatible track'):
+        convert._convert(GenericCUE(cue), target, destination='chd-cd')
+    assert not target.exists()
+
+
+@pytest.mark.parametrize('destination', ('chd-cd', 'chd-dvd'))
+def test_chd_rejects_partial_sector(tmp_path: Path, destination: str) -> None:
+    from frit.core.rom.optical.convert import _convert
+
+    source = tmp_path / 'disc.iso'
+    source.write_bytes(build_iso9660({'HELLO.TXT': b'payload'}) + b'\0')
+    target = tmp_path / 'disc.chd'
+    with pytest.raises(InvalidFormat, match='whole number of 2048-byte sectors'):
+        _convert(GenericISO9660(source), target, destination=destination)
+    assert not target.exists()
+
+
+def test_chd_rejects_separate_subcodes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from frit.core.rom.optical.convert import _convert
+
+    cue = write_cue(tmp_path, [('MODE1/2048', b'A' * 4096)])
+    monkeypatch.setattr(GenericCUE, '_has_subcodes', property(lambda _rom: True))
+    target = tmp_path / 'disc.chd'
+    with pytest.raises(InvalidFormat, match='does not preserve subcode data'):
+        _convert(GenericCUE(cue), target, destination='chd-cd')
+    assert not target.exists()

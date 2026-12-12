@@ -147,3 +147,19 @@ def test_verify_reports_autodetection_failure(tmp_path: Path) -> None:
     report = json.loads(result.stdout)
     assert report['passed'] is False
     assert 'Could not detect or read the input structure' in result.stdout
+
+
+def test_verify_preserves_file_open_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from frit.frontend.cli.container import util
+
+    path = tmp_path / 'gone.zip'
+    path.touch()
+
+    def open_missing(_path: Path) -> None:
+        raise FileNotFoundError('File disappeared')
+
+    monkeypatch.setattr(util, 'open_shared', open_missing)
+    result = CliRunner().invoke(CLI, ('--output-format', 'json', 'container', 'verify', '--format', 'zip', str(path)))
+    assert result.exit_code == ExitStatus.FAILED_TO_OPEN_FILE
+    assert result.stdout == ''
+    assert 'Failed to open file' in result.stderr

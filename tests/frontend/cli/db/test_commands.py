@@ -930,3 +930,16 @@ def test_files_size_ignores_disappearing_entries(tmp_path: Path, monkeypatch: py
 
     monkeypatch.setattr(type(tmp_path), 'rglob', entries)
     assert status_module._files_size(tmp_path) == 4
+
+
+def test_status_reports_unavailable_state_without_sizes(config: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def unavailable(_root: Path) -> int:
+        pytest.fail('A database with unavailable state should not have its files scanned')
+
+    def status(_self: object, *, paths: bool = False) -> dict[str, object]:
+        assert paths
+        return {'error': 'state unavailable'}
+
+    monkeypatch.setattr(status_module, '_files_size', unavailable)
+    monkeypatch.setattr(dblibretro.LibretroDatabasePlugin, 'status', status)
+    assert _invoke(config, 'status', 'libretro') == {'error': 'state unavailable'}
