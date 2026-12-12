@@ -463,6 +463,17 @@ followed by `BS93` at byte 6. The remaining bytes are a RAM-loadable program.
 [Libretro Atari Lynx core](https://docs.libretro.com/library/beetle_lynx/),
 [Atari Lynx BLL header documentation](https://book.atarilynx.dev/012-uploader.html)
 
+#### Atari Lynx cartridge dump with LNX2 header
+
+- **Support Planned**: Yes
+- **File Extensions**: `.lnx`
+
+The `LNX2` signature and version field identify a header with four bank descriptors for ROM,
+RAM, or unused banks. The header also carries the title, manufacturer, rotation, and hardware flags.
+
+[Libretro core documentation](https://docs.libretro.com/library/gearlynx/),
+[Format documentation](https://github.com/drhelius/Gearlynx/blob/04ce694bf73a79d6e3cfa93f64ba7b31cfc7d6ec/src/media.cpp)
+
 ### Atari ST
 
 #### Atari ST cartridge dump
