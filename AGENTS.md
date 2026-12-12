@@ -465,6 +465,11 @@ package.
 
 - Code coverage MUST be measured using the percentage reported by `coverage` when invoked through pytest with
   `--cov`, using the repository's coverage configuration.
+- Coverage MUST be evaluated from the combined coverage data for all platforms available for testing. Combine the
+  recorded statements and branch outcomes for the same source revision before reporting percentages.
+- Platform-specific paths that cannot be exercised on any available test platform MUST be excluded from the coverage
+  assessment. Each exclusion MUST identify the affected path and why it cannot be exercised. Tests for those paths SHOULD
+  still be written when possible, so they can run on the applicable platform when it is available.
 - The coverage goal SHOULD be 100% for each module.
 - For each module with reported coverage below 90%, the coverage assessment MUST explain why the module does
   not have complete coverage.
