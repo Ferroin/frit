@@ -131,6 +131,31 @@ firmware, and floppy disk image sets.
 
 [Mednafen Apple II documentation](https://mednafen.github.io/documentation/apple2.html)
 
+### Apple Macintosh
+
+#### Apple Macintosh raw disk image
+
+- **Support Planned**: Actual ROMs Required
+- **File Extensions**: `.dsk`, `.img`, `.hvf`
+
+Headerless images store a linear stream of disk sectors and can contain MFS or HFS volumes.
+Representative floppy and larger volume images are needed to validate filesystem and geometry checks.
+Blank images are published, but a free redistribution license was not established.
+
+[Libretro core documentation](https://docs.libretro.com/library/minivmac/),
+[Format documentation](https://minivmac.github.io/gryphel-mirror/c/minivmac/hardware.html)
+
+#### Apple Macintosh disk image in Disk Copy 4.2 format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.dsk`, `.img`, `.image`, `.dc`, `.dc42`
+
+An 84-byte header includes a Pascal disk name, big-endian data and tag sizes, checksums, and the disk encoding.
+The private word at offset `0x52` and the declared sizes identify the image. Sector data and optional tags follow.
+
+[Libretro core documentation](https://docs.libretro.com/library/minivmac/),
+[Format documentation](https://ciderpress2.com/formatdoc/DiskCopy-notes.html)
+
 ### Apple Pippin
 
 #### Apple Pippin disc image in BIN/CUE format
