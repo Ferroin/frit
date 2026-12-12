@@ -2610,6 +2610,18 @@ size, stack pointer, and ASCII region marker.
 
 [psx-spx](https://problemkaputt.de/psx-spx.htm)
 
+#### Sony PlayStation compressed disc image in CBN format
+
+- **Support Planned**: Yes
+- **File Extensions**: Image `.cbn` or `.cbin`, optional track descriptor `.cue`
+
+The `CISO` header stores expanded length, block size, and offset alignment. An index points to raw
+or compressed blocks representing 2,352-byte CD sectors. A CUE descriptor can record track layout
+and names its image relative to the descriptor. FRIT has no selection path for this format.
+
+[Libretro core documentation](https://docs.libretro.com/library/pcsx_rearmed/),
+[Format documentation](https://github.com/libretro/pcsx_rearmed/blob/739260736b4d6ab22921ffd2391762476199c434/libpcsxcore/cdriso.c#L992)
+
 ### Sony PlayStation 2
 
 #### Sony PlayStation 2 disc image in ISZ format
