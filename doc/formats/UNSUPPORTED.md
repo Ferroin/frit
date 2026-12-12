@@ -2311,6 +2311,17 @@ Images start with the `ZXTape!\x1A` signature and hold ZX81 program blocks (bloc
 
 [TZX v1.20 specification](https://worldofspectrum.net/TZXformat.html)
 
+#### Sinclair ZX81 cassette image in T81 format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.t81`
+
+The `EO81` signature is followed by tape blocks with a 32-byte name and 16-byte text length.
+Program blocks carry the bytes written to tape, and a silence block records duration without program data.
+
+[Libretro core documentation](https://docs.libretro.com/library/eightyone/),
+[Format documentation](https://github.com/leiradel/tape2wav/blob/674fc108d5787227432944753cb8cfcad18f6889/src/t81.c)
+
 ### SnowFish
 
 #### SnowFish application in SFA format
