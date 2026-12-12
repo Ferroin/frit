@@ -113,6 +113,8 @@ verification status.
 | [Commodore VIC-20 cartridge image in CRT format](./UNSUPPORTED.md#commodore-vic-20-cartridge-image-in-crt-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore VIC-20 raw cartridge dump](./UNSUPPORTED.md#commodore-vic-20-raw-cartridge-dump) | ❌ | ❌ | ❌ | — | — |
 | [Emerson Arcadia 2001 cartridge dump](./rom/emerson.md#emerson-arcadia-2001-cartridge-dump) | ✅ | ✅ | ❌ | — | ✅ |
+| [Epoch Cassette Vision formatted two-file cartridge image](./UNSUPPORTED.md#epoch-cassette-vision-formatted-two-file-cartridge-image) | ❌ | ❌ | ❌ | — | — |
+| [Epoch Cassette Vision raw two-file cartridge dump](./UNSUPPORTED.md#epoch-cassette-vision-raw-two-file-cartridge-dump) | ❌ | ❌ | ❌ | — | — |
 | [Epoch Super Cassette Vision cartridge image in CART format](./UNSUPPORTED.md#epoch-super-cassette-vision-cartridge-image-in-cart-format) | ❌ | ❌ | ❌ | — | — |
 | [Epoch Super Cassette Vision raw cartridge dump](./UNSUPPORTED.md#epoch-super-cassette-vision-raw-cartridge-dump) | ❌ | ❌ | ❌ | — | — |
 | [Fairchild Channel F cartridge dump](./rom/fairchild.md#fairchild-channel-f-cartridge-dump) | ✅ | ✅ | ❌ | — | ✅ |
