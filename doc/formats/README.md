@@ -571,6 +571,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Arduboy game package](./rom/arduboy.md#arduboy-game-package) | ✅ | ✅ | ❌ | — | ❌ |
 | [Arduboy program in Intel HEX format](./rom/arduboy.md#arduboy-program-in-intel-hex-format) | ✅ | ✅ | ❌ | — | ✅ |
 | [Atari Lynx RAM-loadable program in BLL / BS93 format](./UNSUPPORTED.md#atari-lynx-ram-loadable-program-in-bll--bs93-format) | ❌ | ❌ | ❌ | — | — |
+| [BBK electronic dictionary game in GAM format](./UNSUPPORTED.md#bbk-electronic-dictionary-game-in-gam-format) | ❌ | ❌ | ❌ | — | — |
 | [Boom Extended DeHackEd patch](./rom/doom.md#boom-extended-dehacked-patch) | ⚠️ | ✅ | ❌ | — | ✅ |
 | [BytePusher memory image](./UNSUPPORTED.md#bytepusher-memory-image) | ❌ | ❌ | ❌ | — | — |
 | [ChaiLove game package](./rom/chailove.md#chailove-game-package) | ✅ | ✅ | ❌ | — | ✅ |
