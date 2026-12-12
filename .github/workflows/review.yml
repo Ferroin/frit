@@ -59,15 +59,15 @@ jobs:
 
   # Selects the checks to run, and reads the tool versions and job matrices from .github/ci.yml. The hooks in
   # .pre-commit-config.yaml define the files each check is needed for, so a pull request runs the checks whose hooks
-  # select a file it changes. Pushes, pull requests labeled ci/full, and pull requests that change this workflow or the
-  # CI configuration, run every check.
+  # select a changed file, along with checks that use a changed dependency. Pushes, pull requests labeled ci/full,
+  # and pull requests that change this workflow or the CI configuration run every check.
   changes:
     name: changes
     runs-on: ubuntu-slim
     needs: uv-cache
     outputs:
       run-pytest: ${{ steps.tests.outputs.pytest }}
-      artifacts-changed: ${{ steps.tests.outputs.artifacts-changed }}
+      run-build: ${{ steps.hooks.outputs.build }}
       hooks: ${{ steps.hooks.outputs.hooks }}
       prek-hooks: ${{ steps.hooks.outputs.prek-hooks }}
       python: ${{ steps.config.outputs.python }}
@@ -128,30 +128,130 @@ jobs:
             git ls-files -z > "$RUNNER_TEMP/build-paths"
             removed=
           fi
+          dependency_hooks=
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            dependency_hooks="$(python - "$BASE" "$HEAD" <<'PYTHON'
+          import os
+          import re
+          import subprocess
+          import sys
+          import tomllib
+
+          base, head = sys.argv[1:]
+          base = subprocess.check_output(['git', 'merge-base', base, head], text=True).strip()
+          changes = subprocess.check_output([
+              'git', 'diff', '--name-status', '--no-renames', '-z', base, head,
+              '--', 'pyproject.toml', ':(glob)packages/*/pyproject.toml', '.github/workflows/artifacts.yml',
+          ]).split(b'\0')[:-1]
+
+          tool_hooks = {
+              'bandit': ('bandit',),
+              'cython-lint': ('cython-lint',),
+              'detect-secrets': ('detect-secrets',),
+              'gersemi': ('gersemi',),
+              'mypy': ('mypy',),
+              'reuse': ('reuse',),
+              'ruff': ('ruff', 'ruff-config-imports', 'ruff-core-imports', 'ruff-native-imports', 'ruff-no-frontend-imports'),
+              'rumdl': ('rumdl',),
+              'typos': ('typos',),
+              'yamllint': ('yamllint',),
+          }
+          pytest_tools = {'coverage', 'pytest', 'pytest-cov', 'pytest-timeout', 'pytest-xdist'}
+          config_tools = {'pydantic', 'ruamel-yaml'}
+          hooks = set()
+          build = False
+          pytest = False
+          prek_changed = False
+
+          def read_project(ref: str, path: str) -> dict:
+              return tomllib.loads(subprocess.check_output(['git', 'show', f'{ref}:{path}'], text=True))
+
+          def requirements_by_name(requirements: list[str]) -> dict[str, set[str]]:
+              by_name = {}
+              for requirement in requirements:
+                  name = re.match(r'[\w.-]+', requirement.lstrip()).group()
+                  name = re.sub(r'[-_.]+', '-', name).lower()
+                  by_name.setdefault(name, set()).add(requirement)
+              return by_name
+
+          for status, raw_path in zip(changes[::2], changes[1::2], strict=True):
+              path = os.fsdecode(raw_path)
+              if path == '.github/workflows/artifacts.yml':
+                  build = True
+                  continue
+              before = {} if status == b'A' else read_project(base, path)
+              after = {} if status == b'D' else read_project(head, path)
+              old_build = before.get('build-system', {}).get('requires', [])
+              new_build = after.get('build-system', {}).get('requires', [])
+              build |= set(old_build) != set(new_build)
+
+              old_groups = dict(before.get('dependency-groups', {}))
+              new_groups = dict(after.get('dependency-groups', {}))
+              old_dev_entries = old_groups.pop('dev', [])
+              new_dev_entries = new_groups.pop('dev', [])
+              old_dev = requirements_by_name([entry for entry in old_dev_entries if isinstance(entry, str)])
+              new_dev = requirements_by_name([entry for entry in new_dev_entries if isinstance(entry, str)])
+              changed_tools = {name for name in old_dev.keys() | new_dev.keys() if old_dev.get(name) != new_dev.get(name)}
+              for name in changed_tools:
+                  hooks.update(tool_hooks.get(name, ()))
+              pytest |= bool(changed_tools & pytest_tools)
+              if changed_tools & config_tools:
+                  hooks.update(('check-labels', 'ci-config', 'mypy'))
+                  build = True
+                  pytest = True
+              if 'types-pyyaml' in changed_tools:
+                  hooks.add('mypy')
+              if 'prek' in changed_tools:
+                  prek_changed = True
+                  hooks.add('detect-secrets')
+              build |= old_groups.pop('pex-bootstrap', []) != new_groups.pop('pex-bootstrap', [])
+
+              old_project = before.get('project', {})
+              new_project = after.get('project', {})
+              old_includes = [entry for entry in old_dev_entries if isinstance(entry, dict)]
+              new_includes = [entry for entry in new_dev_entries if isinstance(entry, dict)]
+              if old_includes != new_includes or old_groups != new_groups or any(
+                  old_project.get(key) != new_project.get(key) for key in ('dependencies', 'optional-dependencies')
+              ):
+                  hooks.add('mypy')
+                  pytest = True
+
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              print(f'build={str(build).lower()}', file=output)
+              print(f'dependency-pytest={str(pytest).lower()}', file=output)
+              print(f'prek-changed={str(prek_changed).lower()}', file=output)
+          print(*sorted(hooks), sep='\n')
+          PYTHON
+            )"
+          fi
           hooks="$(uv run --no-sync prek run --dry-run --verbose "${selection[@]}" | sed -n 's/^- hook id: //p')"
           # check-labels is also required when a file is removed or renamed, which no hook can select.
           if [ -n "$removed" ]; then
             hooks="$(printf '%s\ncheck-labels' "$hooks")"
           fi
-          hooks="$(sort -u <<< "$hooks" | jq -Rnc '[inputs | select(length > 0)]')"
+          hooks="$(printf '%s\n%s\n' "$hooks" "$dependency_hooks" | sort -u | jq -Rnc '[inputs | select(length > 0)]')"
           echo "Selected hooks: $hooks"
           echo "hooks=$hooks" >> "$GITHUB_OUTPUT"
+          prek_hooks="$hooks"
+          if grep -qx 'prek-changed=true' "$GITHUB_OUTPUT"; then
+            prek_hooks="$(uv run --no-sync prek run --dry-run --verbose --all-files |
+              sed -n 's/^- hook id: //p' | sort -u | jq -Rnc '[inputs | select(length > 0)]')"
+          fi
           echo "prek-hooks=$(jq -c --arg skip "$DEDICATED" '($skip | split(" ")) as $skip | map(select(startswith("build-") or IN($skip[]) | not))' \
-            <<< "$hooks")" >> "$GITHUB_OUTPUT"
+            <<< "$prek_hooks")" >> "$GITHUB_OUTPUT"
       # The native jobs are limited to the distributions that the change selects: see select_native in ci-config.py.
       - name: Read the CI configuration
         id: config
         env:
           HOOKS: ${{ steps.hooks.outputs.hooks }}
         run: uv run --no-sync .github/scripts/ci-config.py outputs --hooks "$HOOKS" --changed "$RUNNER_TEMP/changed"
-      - name: Select pytest and detect artifact workflow changes
+      - name: Select pytest
         id: tests
         env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
-        # Pytest follows AGENTS.md. The artifact build uses the actual PR diff even when every check is selected.
+          DEPENDENCY_PYTEST: ${{ steps.hooks.outputs.dependency-pytest }}
+        # Pytest also follows the file conditions in AGENTS.md.
         run: |
-          pytest=false
+          pytest="${DEPENDENCY_PYTEST:-false}"
           while IFS= read -r -d '' file; do
             case "$file" in
               tests/* | .github/scripts/* | .github/ci.yml) pytest=true ;;
@@ -161,14 +261,6 @@ jobs:
             esac
           done < "$RUNNER_TEMP/build-paths"
           echo "pytest=$pytest" >> "$GITHUB_OUTPUT"
-          artifacts_changed=false
-          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-            artifact_paths="$(git diff --name-only --no-renames "$BASE...$HEAD" -- .github/workflows/artifacts.yml)"
-            if [ -n "$artifact_paths" ]; then
-              artifacts_changed=true
-            fi
-          fi
-          echo "artifacts-changed=$artifacts_changed" >> "$GITHUB_OUTPUT"
 
   # Runs each selected hook that has no job of its own, as a job of its own.
   prek:
@@ -755,7 +847,7 @@ jobs:
     needs: changes
     if: >-
       github.event_name == 'pull_request' &&
-      (needs.changes.outputs.artifacts-changed == 'true' ||
+      (needs.changes.outputs.run-build == 'true' ||
       contains(github.event.pull_request.labels.*.name, 'ci/full') ||
       contains(github.event.pull_request.labels.*.name, 'ci/artifacts'))
     name: build
