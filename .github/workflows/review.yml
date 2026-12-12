@@ -48,7 +48,7 @@ jobs:
         with:
           python-version: ${{ steps.bootstrap.outputs.python }}
       - name: Install uv
-        uses: astral-sh/setup-uv@v10.4.1
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           version: ${{ steps.bootstrap.outputs.uv }}
           python-version: ${{ steps.bootstrap.outputs.python }}
@@ -95,7 +95,7 @@ jobs:
         with:
           python-version: ${{ steps.bootstrap.outputs.python }}
       - name: Install uv
-        uses: astral-sh/setup-uv@v10.4.1
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           version: ${{ steps.bootstrap.outputs.uv }}
           python-version: ${{ steps.bootstrap.outputs.python }}
@@ -190,7 +190,7 @@ jobs:
         with:
           python-version: ${{ needs.changes.outputs.python }}
       - name: Install uv
-        uses: astral-sh/setup-uv@v10.4.1
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           version: ${{ needs.changes.outputs.uv }}
           python-version: ${{ needs.changes.outputs.python }}
@@ -229,7 +229,7 @@ jobs:
         with:
           python-version: ${{ needs.changes.outputs.python }}
       - name: Install uv
-        uses: astral-sh/setup-uv@v10.4.1
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           version: ${{ needs.changes.outputs.uv }}
           python-version: ${{ needs.changes.outputs.python }}
@@ -283,7 +283,7 @@ jobs:
         with:
           python-version: ${{ needs.changes.outputs.python }}
       - name: Install uv
-        uses: astral-sh/setup-uv@v10.4.1
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           version: ${{ needs.changes.outputs.uv }}
           python-version: ${{ needs.changes.outputs.python }}
@@ -307,7 +307,7 @@ jobs:
         with:
           python-version: ${{ needs.changes.outputs.python }}
       - name: Install uv
-        uses: astral-sh/setup-uv@v10.4.1
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           version: ${{ needs.changes.outputs.uv }}
           python-version: ${{ needs.changes.outputs.python }}
@@ -331,7 +331,7 @@ jobs:
         with:
           python-version: ${{ needs.changes.outputs.python }}
       - name: Install uv
-        uses: astral-sh/setup-uv@v10.4.1
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           version: ${{ needs.changes.outputs.uv }}
           python-version: ${{ needs.changes.outputs.python }}
@@ -357,7 +357,7 @@ jobs:
         with:
           python-version: ${{ needs.changes.outputs.python }}
       - name: Install uv
-        uses: astral-sh/setup-uv@v10.4.1
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           version: ${{ needs.changes.outputs.uv }}
           python-version: ${{ needs.changes.outputs.python }}
@@ -381,7 +381,7 @@ jobs:
         with:
           python-version: ${{ needs.changes.outputs.python }}
       - name: Install uv
-        uses: astral-sh/setup-uv@v10.4.1
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           version: ${{ needs.changes.outputs.uv }}
           python-version: ${{ needs.changes.outputs.python }}
@@ -405,7 +405,7 @@ jobs:
         with:
           python-version: ${{ needs.changes.outputs.python }}
       - name: Install uv
-        uses: astral-sh/setup-uv@v10.4.1
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           version: ${{ needs.changes.outputs.uv }}
           python-version: ${{ needs.changes.outputs.python }}
@@ -435,7 +435,7 @@ jobs:
           path: .mypy_cache
           key: mypy-${{ runner.os }}-${{ needs.changes.outputs.python }}-${{ hashFiles('**/uv.lock') }}
       - name: Install uv
-        uses: astral-sh/setup-uv@v10.4.1
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           version: ${{ needs.changes.outputs.uv }}
           python-version: ${{ needs.changes.outputs.python }}
@@ -475,7 +475,7 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - name: Install uv
-        uses: astral-sh/setup-uv@v10.4.1
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           version: ${{ needs.changes.outputs.uv }}
           python-version: ${{ matrix.python }}
@@ -513,7 +513,7 @@ jobs:
         with:
           python-version: ${{ needs.changes.outputs.python }}
       - name: Install uv
-        uses: astral-sh/setup-uv@v10.4.1
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           version: ${{ needs.changes.outputs.uv }}
           python-version: ${{ needs.changes.outputs.python }}
@@ -537,7 +537,7 @@ jobs:
         with:
           python-version: ${{ needs.changes.outputs.python }}
       - name: Install uv
-        uses: astral-sh/setup-uv@v10.4.1
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           version: ${{ needs.changes.outputs.uv }}
           python-version: ${{ needs.changes.outputs.python }}
@@ -561,7 +561,7 @@ jobs:
         with:
           python-version: ${{ needs.changes.outputs.python }}
       - name: Install uv
-        uses: astral-sh/setup-uv@v10.4.1
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           version: ${{ needs.changes.outputs.uv }}
           python-version: ${{ needs.changes.outputs.python }}
@@ -585,7 +585,7 @@ jobs:
         with:
           python-version: ${{ needs.changes.outputs.python }}
       - name: Install uv
-        uses: astral-sh/setup-uv@v10.4.1
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           version: ${{ needs.changes.outputs.uv }}
           python-version: ${{ needs.changes.outputs.python }}
@@ -659,7 +659,7 @@ jobs:
         with:
           python-version: ${{ needs.changes.outputs.python }}t
       - name: Install uv
-        uses: astral-sh/setup-uv@v10.4.1
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           version: ${{ needs.changes.outputs.uv }}
           python-version: ${{ needs.changes.outputs.python }}t
@@ -725,7 +725,7 @@ jobs:
       - name: Reduce address space layout randomization for ThreadSanitizer
         run: sudo sysctl -w vm.mmap_rnd_bits=28
       - name: Install uv
-        uses: astral-sh/setup-uv@v10.4.1
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           version: ${{ needs.changes.outputs.uv }}
           python-version: ${{ needs.changes.outputs.python }}
