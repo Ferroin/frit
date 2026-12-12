@@ -534,6 +534,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Microsoft MSX cassette recording in WAV format](./UNSUPPORTED.md#microsoft-msx-cassette-recording-in-wav-format) | ❌ | ❌ | ❌ | — | — |
 | [MSX cassette image in CAS format](./rom/microsoft.md#msx-cassette-image-in-cas-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Oric cassette image in TAP format](./UNSUPPORTED.md#oric-cassette-image-in-tap-format) | ❌ | ❌ | ❌ | — | — |
+| [Philips P2000T cassette image in CAS format](./UNSUPPORTED.md#philips-p2000t-cassette-image-in-cas-format) | ❌ | ❌ | ❌ | — | — |
 | [Sharp X1 cassette image in TAP format](./UNSUPPORTED.md#sharp-x1-cassette-image-in-tap-format) | ❌ | ❌ | ❌ | — | — |
 | [Sinclair ZX Spectrum cassette image in CSW format](./rom/sinclair.md#sinclair-zx-spectrum-cassette-image-in-csw-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Sinclair ZX Spectrum cassette image in LTP format](./rom/sinclair.md#sinclair-zx-spectrum-cassette-image-in-ltp-format) | ⚠️ | ✅ | ✅ | — | ❌ |
