@@ -683,6 +683,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Sunplus Native32 ARGB application in SGM format](./UNSUPPORTED.md#sunplus-native32-argb-application-in-sgm-format) | ❌ | ❌ | ❌ | — | — |
 | [Sunplus Native32 YUV application in SMF / SSL format](./UNSUPPORTED.md#sunplus-native32-yuv-application-in-smf--ssl-format) | ❌ | ❌ | ❌ | — | — |
 | [Sunplus SPMP8000 / SPCA556 program in NGame1.0 format](./UNSUPPORTED.md#sunplus-spmp8000--spca556-program-in-ngame10-format) | ❌ | ❌ | ❌ | — | — |
+| [Super Nintendo Entertainment System / Super Famicom cartridge in BML game folder format](./UNSUPPORTED.md#super-nintendo-entertainment-system--super-famicom-cartridge-in-bml-game-folder-format) | ❌ | ❌ | ❌ | — | — |
 | [TI-83 / TI-83 Plus calculator program transfer file](./UNSUPPORTED.md#ti-83--ti-83-plus-calculator-program-transfer-file) | ❌ | ❌ | ❌ | — | — |
 | [TI-83 calculator memory backup transfer file](./UNSUPPORTED.md#ti-83-calculator-memory-backup-transfer-file) | ❌ | ❌ | ❌ | — | — |
 | [TI-83 calculator variable group transfer file](./UNSUPPORTED.md#ti-83-calculator-variable-group-transfer-file) | ❌ | ❌ | ❌ | — | — |
