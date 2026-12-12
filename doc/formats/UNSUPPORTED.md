@@ -1352,6 +1352,20 @@ no freely licensed samples were found.
 
 [MAME TV Games Computer quickload](https://github.com/mamedev/mame/blob/774a180df2b6ef9c53e48337792256817c50f768/src/mame/interton/vc4000.cpp)
 
+### Elektronika BK
+
+#### Elektronika BK cassette program in BIN format
+
+- **Support Planned**: Actual ROMs Required
+- **File Extensions**: `.bin`
+
+Little-endian 16-bit load address and payload length precede the program bytes. The emulator
+generates the tape name and block checksum while streaming the file. Representative files are
+needed to establish how reliably the header distinguishes this format from other BIN files.
+
+[Libretro core documentation](https://docs.libretro.com/library/bk/),
+[Format documentation](https://github.com/libretro/bk-emulator/blob/92042a753289cedf05e7e6bd8e75849f83e48966/tape.c)
+
 ### Enterprise 64 / 128
 
 #### Enterprise cassette image in ep128emu TAP format

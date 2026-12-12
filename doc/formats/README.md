@@ -541,6 +541,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Commodore cassette image in T64 format](./UNSUPPORTED.md#commodore-cassette-image-in-t64-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore raw cassette image in TAP format](./UNSUPPORTED.md#commodore-raw-cassette-image-in-tap-format) | ❌ | ❌ | ❌ | — | — |
 | [Connor VideoSmarts interactive VHS capture](./UNSUPPORTED.md#connor-videosmarts-interactive-vhs-capture) | ❌ | ❌ | ❌ | — | — |
+| [Elektronika BK cassette program in BIN format](./UNSUPPORTED.md#elektronika-bk-cassette-program-in-bin-format) | ❌ | ❌ | ❌ | — | — |
 | [Enterprise 64 / 128 cassette recording in WAV format](./UNSUPPORTED.md#enterprise-64--128-cassette-recording-in-wav-format) | ❌ | ❌ | ❌ | — | — |
 | [Enterprise cassette image in ep128emu TAP format](./UNSUPPORTED.md#enterprise-cassette-image-in-ep128emu-tap-format) | ❌ | ❌ | ❌ | — | — |
 | [Enterprise cassette image in EPTE TAP format](./UNSUPPORTED.md#enterprise-cassette-image-in-epte-tap-format) | ❌ | ❌ | ❌ | — | — |
