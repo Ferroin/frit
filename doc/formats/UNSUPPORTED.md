@@ -1202,6 +1202,39 @@ no freely licensed samples were found.
 
 [MAME TV Games Computer quickload](https://github.com/mamedev/mame/blob/774a180df2b6ef9c53e48337792256817c50f768/src/mame/interton/vc4000.cpp)
 
+### Epoch Cassette Vision
+
+#### Epoch Cassette Vision raw two-file cartridge dump
+
+- **Support Planned**: Actual ROMs Required
+- **File Extensions**: Code image `.bin777`, pattern image `.ptn777`, optional bundle `.zip`
+
+The code file is 0xF00 bytes of sequential big-endian instruction words. The pattern file contains
+either 0x4D0 bytes of packed character patterns or 0x340 bytes with the formatted pattern header.
+Real paired dumps are needed to validate detection of the headerless layout. No freely licensed pair was found.
+
+The code and pattern images share a basename when stored beside each other. A ZIP bundle may contain one
+file of each role without matching basenames. FRIT has no selection path for this format.
+
+[Libretro Epoch Cassette Vision core](https://docs.libretro.com/library/pd777/),
+[PD777 ROM structure reader](https://github.com/mittonk/PD777/blob/13910d1cf8b139b7560fc61f7a2e0f6c95e407e5/source/core/romSetup.cpp)
+
+#### Epoch Cassette Vision formatted two-file cartridge image
+
+- **Support Planned**: Yes
+- **File Extensions**: Code image `.bin777`, pattern image `.ptn777`, optional bundle `.zip`
+
+The code file starts with `_CassetteVision_000` followed by an ASCII version digit.
+Versions 0 and 1 store controller mappings and a title before address and instruction pairs at offset 0x100.
+The pattern image stores character graphics using either the packed raw layout or the formatted
+`*CassetteVision*0000` layout.
+
+The files share a basename when stored beside each other. A ZIP bundle may contain one file of each role
+without matching basenames. FRIT has no selection path for this format.
+
+[Libretro Epoch Cassette Vision core](https://docs.libretro.com/library/pd777/),
+[PD777 ROM structure reader](https://github.com/mittonk/PD777/blob/13910d1cf8b139b7560fc61f7a2e0f6c95e407e5/source/core/romSetup.cpp)
+
 ### Epoch Super Cassette Vision
 
 #### Epoch Super Cassette Vision raw cartridge dump
