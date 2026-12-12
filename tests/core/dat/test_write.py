@@ -16,6 +16,7 @@ from frit.core.dat.types import DatabaseEntry, DatabaseMetadata, EntryItem, Supp
 from frit.core.dat.write import WritableDatabase
 from frit.core.file.node import CreateFlag
 lazy from frit.core.dat import write as write_module
+lazy from frit.core.dat.formats.clrmamepro import ClrMameProDAT
 lazy from frit.core.dat.registry import DATABASE_REGISTRY
 lazy from frit.core.dat.write import (
     DATConversionError,
@@ -27,6 +28,8 @@ lazy from frit.core.dat.write import (
     convert_collection,
     convert_database,
     fallback_text,
+    output_extension,
+    output_file,
     output_name,
     scalar_text,
     writable_entry,
@@ -356,3 +359,10 @@ def test_fallback_text() -> None:
     '''Binary values MUST be written as hexadecimal, and other values as their string representation.'''
     assert fallback_text(b'\x00\xff') == ('00ff', 'A binary value was written as hexadecimal')
     assert fallback_text(frozenset({1})) == ('frozenset({1})', 'A frozenset value was written as text')
+
+
+def test_output_file(tmp_path: Path) -> None:
+    '''An existing directory MUST be given a file named after the database, with the shortest extension of the format.'''
+    assert output_extension(ClrMameProDAT) == '.dat'
+    assert output_file(tmp_path / 'out.txt', 'A: B', ClrMameProDAT) == tmp_path / 'out.txt'
+    assert output_file(tmp_path, 'A: B', ClrMameProDAT) == tmp_path / 'A_ B.dat'

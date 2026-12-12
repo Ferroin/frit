@@ -77,6 +77,7 @@ _TOOL_ORDER: Final = (
     'dat_format_detect',
     'dat_info',
     'dat_match',
+    'dat_convert',
     'lr_lookup',
     'ra_lookup',
 )

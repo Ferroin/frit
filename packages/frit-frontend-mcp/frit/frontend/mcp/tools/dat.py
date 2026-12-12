@@ -26,6 +26,8 @@ lazy from .._io import excluded
 
 if TYPE_CHECKING:
 
+    from frit.core.dat.base import ROMDatabase
+
     from ._context import ToolContext, ToolFunction
 
 
@@ -407,6 +409,95 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
                 return file_result(output, None)
             return {'result': {'database': db_id, 'path': destination, 'files': count}}
 
+    def dat_convert(
+        output_format: str, data: str | None = None, filename: str | None = None, file_path: str | None = None, *,
+        db_id: str | None = None, dat_name: str | None = None, format: str | None = None,
+        exclude_dat_formats: list[str] | None = None, exclude_container_formats: list[str] | None = None,
+        flags: dict[str, str | int | bool] | None = None, strict: bool = False, output_path: str | None = None,
+    ) -> dict[str, Any]:
+        '''Convert a DAT file, or a database that FRIT manages, to a Logiqx XML (logiqx-xml) or ClrMamePro (clrmamepro-txt) DAT file.
+
+        Provide file_path on the server when features.local_files is true, or provide Base64 data and filename. format
+        selects the DAT format of the file instead of detecting it, and exclude_dat_formats and exclude_container_formats
+        exclude formats from detection (by default those excluded in the configuration).
+        Instead of a file, give the ID of a managed database from db_list as db_id; its DATs are written to the new
+        server-local directory output_path, one file each named after the DAT, or with dat_name only the DAT with that
+        name is converted, as a single file. DAT files internal to FRIT, and the retroachievements database, cannot be
+        converted.
+        flags sets the write flags of output_format, as listed by dat_format_info. Entries none of whose files has a size
+        or a hash of its data are left out. Data the output format cannot hold where it was read from is listed in losses
+        with what happened to it; set strict to fail instead. For conversions FRIT does not support, use SabreTools.
+        Return the Base64 output as data, or write to a new server-local output_path and return its path and size; if
+        output_path is an existing directory, the file is written inside it, named after the DAT. The result includes the
+        format, name, entries, and losses of each DAT.
+        '''
+        from frit.core.dat.write import (
+            DATConversionError,
+            DATWriteLossError,
+            check_source_format,
+            convert_collection,
+            convert_database,
+            output_extension,
+            output_file as write_output_file,
+            writable_format,
+        )
+
+        if db_id is None:
+            if dat_name is not None:
+                raise ToolError('dat_name requires db_id')
+        elif any(value is not None for value in (data, filename, file_path, format, exclude_dat_formats, exclude_container_formats)):
+            raise ToolError('db_id cannot be given together with a DAT file or the options to load one')
+
+        try:
+            cls = writable_format(_worker.format_id(DATABASE_REGISTRY, output_format))
+            options = cls.check_flags(flags or {})
+
+            with contextlib.ExitStack() as stack:
+                dat: ROMDatabase
+
+                if db_id is None:
+                    snap = state.snapshot
+                    path, name = stack.enter_context(submitted_file(data, filename, file_path))
+                    dat = _worker.load_dat(
+                        path, name, format,
+                        excluded(DATABASE_REGISTRY, exclude_dat_formats, snap.default_exclude_dat),
+                        excluded(CONTAINER_REGISTRY, exclude_container_formats, snap.default_exclude_container),
+                    )
+                    check_source_format(dat.META.id)
+                else:
+                    plugin = _database(db_id)
+                    check_source_format(plugin.DB_INFO.dat_format)
+                    databases = tuple(_database_collections([db_id])[0])
+
+                    if dat_name is None:
+                        if output_path is None:
+                            raise ToolError('Specify output_path to convert every DAT of a managed database')
+                        reports = convert_collection(databases, cls, local_path(output_path), options, strict=strict)
+                        return {'result': [report.serializable_info for report in reports]}
+
+                    match tuple(database for database in databases if database.name == dat_name):
+                        case (dat,):
+                            pass
+                        case ():
+                            raise ToolError(f'The {db_id} database has no DAT named {dat_name!r}')
+                        case _:
+                            raise ToolError(f'The {db_id} database has more than one DAT named {dat_name!r}')
+
+                if output_path is not None:
+                    output_path = str(write_output_file(local_path(output_path), dat.name, cls))
+
+                output = stack.enter_context(output_file(output_path, 'output' + output_extension(cls)))
+                report = convert_database(dat, cls, output, options, strict=strict)
+                info = cast('dict[str, Any]', report.serializable_info)
+                info['path'] = output_path
+                written = file_result(output, output_path)['result']
+                return {'result': {**info, **(written if isinstance(written, dict) else {'data': written})}}
+        except DATWriteLossError as error:
+            losses = '; '.join(map(str, error.report.losses))
+            raise ToolError(f'Converting {error.report.name} to {error.report.format} would lose data: {losses}') from error
+        except (DATConversionError, ValueError) as error:
+            raise ToolError(str(error)) from error
+
     def cache_stat() -> dict[str, Any]:
         '''Report the path, number of entries, and apparent size in bytes of the DAT cache (dat) and submission cache (submission).
 
@@ -452,6 +543,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         'dat_format_detect': dat_format_detect,
         'dat_info': dat_info,
         'dat_match': dat_match,
+        'dat_convert': dat_convert,
     }
 
 

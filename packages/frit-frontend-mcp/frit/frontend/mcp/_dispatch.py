@@ -51,7 +51,7 @@ TOOL_NAMES: Final = frozenset({
     'cache_prune', 'cache_stat', 'config_dump', 'config_get', 'config_set', 'config_setup', 'container_cat',
     'container_convert', 'container_cp', 'container_create', 'container_format_detect', 'container_format_info',
     'container_format_list', 'container_info', 'container_ls', 'container_stat', 'container_verify', 'dat_cache',
-    'dat_format_detect', 'dat_format_info', 'dat_format_list', 'dat_info', 'dat_match', 'dat_report', 'db_clean',
+    'dat_convert', 'dat_format_detect', 'dat_format_info', 'dat_format_list', 'dat_info', 'dat_match', 'dat_report', 'db_clean',
     'db_export', 'db_list', 'db_status', 'db_update', 'features', 'lr_crc', 'lr_lookup', 'lr_report', 'patch_apply',
     'patch_auto_apply', 'patch_auto_list', 'patch_check', 'patch_convert', 'patch_create', 'patch_format_detect',
     'patch_format_info', 'patch_format_list', 'patch_info', 'plugins', 'ra_hash', 'ra_lookup', 'ra_report',
