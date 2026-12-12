@@ -2443,6 +2443,18 @@ needed to validate the header variants and distinguish their bank-order cases.
 [Libretro core documentation](https://docs.libretro.com/library/snes9x_2010/),
 [Format documentation](https://wiki.superfamicom.org/game-doctor)
 
+#### Super Nintendo Entertainment System / Super Famicom cartridge in BML game folder format
+
+- **Support Planned**: Yes
+- **File Extensions**: Manifest `.bml`, ROM sections `.rom`, optional audio `.pcm`
+
+A `manifest.bml` describes the cartridge memory map and the accompanying ROM sections. The game
+folder can contain `program.rom`, `data.rom`, coprocessor firmware, and optional MSU-1 data and
+PCM audio tracks.
+
+[Libretro core documentation](https://docs.libretro.com/library/bsnes2014_accuracy/),
+[Format documentation](https://higan.readthedocs.io/en/v104/concepts/game-folders/)
+
 ### Nintendo Wii U
 
 #### Nintendo Wii U disc image in WUD format
