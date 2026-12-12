@@ -616,6 +616,8 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Sony PlayStation Portable relocatable module in PRX format](./UNSUPPORTED.md#sony-playstation-portable-relocatable-module-in-prx-format) | ❌ | ❌ | ❌ | — | — |
 | [Sony PlayStation Vita package in VPK format](./UNSUPPORTED.md#sony-playstation-vita-package-in-vpk-format) | ❌ | ❌ | ❌ | — | — |
 | [Sony PocketStation application in MCS format](./UNSUPPORTED.md#sony-pocketstation-application-in-mcs-format) | ❌ | ❌ | ❌ | — | — |
+| [Sunplus Native32 ARGB application in SGM format](./UNSUPPORTED.md#sunplus-native32-argb-application-in-sgm-format) | ❌ | ❌ | ❌ | — | — |
+| [Sunplus Native32 YUV application in SMF / SSL format](./UNSUPPORTED.md#sunplus-native32-yuv-application-in-smf--ssl-format) | ❌ | ❌ | ❌ | — | — |
 | [TI-83 / TI-83 Plus calculator program transfer file](./UNSUPPORTED.md#ti-83--ti-83-plus-calculator-program-transfer-file) | ❌ | ❌ | ❌ | — | — |
 | [TI-83 calculator memory backup transfer file](./UNSUPPORTED.md#ti-83-calculator-memory-backup-transfer-file) | ❌ | ❌ | ❌ | — | — |
 | [TI-83 calculator variable group transfer file](./UNSUPPORTED.md#ti-83-calculator-variable-group-transfer-file) | ❌ | ❌ | ❌ | — | — |
