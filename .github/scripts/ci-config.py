@@ -56,12 +56,6 @@ class Tools(Model):
     clang_tidy: Version = Field(alias='clang-tidy')
 
 
-class Images(Model):
-    armv7l_build: Annotated[str, Field(pattern=r'^[^\s:]+/manylinux_[0-9]+_[0-9]+_armv7l(:[^\s]+)?$')] = Field(
-        alias='armv7l-build')
-    armv7l_test: Annotated[str, Field(pattern=r'^\S+$')] = Field(alias='armv7l-test')
-
-
 class Platform(Model):
     id: Annotated[str, Field(pattern=r'^(linux|macos|windows)-[a-z0-9_]+$')]
     runner: Name
@@ -84,7 +78,6 @@ class Native(Model):
 
 class Config(Model):
     tools: Tools
-    images: Images
     platforms: Annotated[Sequence[Platform], Field(min_length=1)]
     native: Annotated[Mapping[Annotated[str, Field(pattern=r'^[a-z0-9]+$')], Native], Field(min_length=1)]
 
@@ -157,13 +150,9 @@ def outputs(config: Config, selected: Collection[str] | None = None) -> dict[str
     '''Return the step outputs for *config*, with the native jobs limited to the *selected* distributions.'''
     native = {name: entry for name, entry in sorted(config.native.items()) if selected is None or name in selected}
     tools = config.tools.model_dump(by_alias=True)
-    build_image = config.images.armv7l_build
     return {
         **tools,
         'python-tag': 'cp' + tools['python'].replace('.', ''),
-        'armv7l-build-image': build_image,
-        'armv7l-manylinux': build_image.rsplit('/', 1)[-1].split(':', 1)[0],
-        'armv7l-test-image': config.images.armv7l_test,
         'wheels': [{'package': name, 'rust': entry.rust, 'platform': platform.id, 'runner': platform.runner,
                     'arch': platform.arch}
                    for name, entry in sorted(config.native.items()) for platform in config.platforms],

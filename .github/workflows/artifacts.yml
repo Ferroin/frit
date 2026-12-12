@@ -83,9 +83,6 @@ jobs:
       uv: ${{ steps.config.outputs.uv }}
       sccache: ${{ steps.config.outputs.sccache }}
       pex: ${{ steps.config.outputs.pex }}
-      armv7l-build-image: ${{ steps.config.outputs.armv7l-build-image }}
-      armv7l-manylinux: ${{ steps.config.outputs.armv7l-manylinux }}
-      armv7l-test-image: ${{ steps.config.outputs.armv7l-test-image }}
       wheels: ${{ steps.config.outputs.wheels }}
       standalone: ${{ steps.config.outputs.standalone }}
     steps:
@@ -233,9 +230,6 @@ jobs:
       PYTHON_VERSION: ${{ needs.config.outputs.python }}
       PYTHON_TAG: ${{ needs.config.outputs.python-tag }}
       PEX_VERSION: ${{ needs.config.outputs.pex }}
-      BUILD_IMAGE: ${{ needs.config.outputs.armv7l-build-image }}
-      MANYLINUX: ${{ needs.config.outputs.armv7l-manylinux }}
-      TEST_IMAGE: ${{ needs.config.outputs.armv7l-test-image }}
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2
@@ -254,33 +248,10 @@ jobs:
           path: dist/wheels
           merge-multiple: true
       - run: uv export --locked --only-group packages --no-emit-workspace --no-emit-package cryptography -o dist/requirements.txt
-      - if: matrix.platform != 'linux-armv7l'
-        run: |
+      - run: |
           uvx --python "$PYTHON_VERSION" --from pip pip wheel --no-deps -r dist/requirements.txt -w dist/wheels
           uvx --python "$PYTHON_VERSION" --from "pex==$PEX_VERSION" pex3 interpreter inspect --markers --tags \
             -o dist/platform.json
-      - if: matrix.platform == 'linux-armv7l'
-        uses: docker/setup-qemu-action@v4
-        with:
-          platforms: arm
-      - if: matrix.platform == 'linux-armv7l'
-        name: Build dependency wheels and inspect the 32-bit interpreter
-        run: |
-          docker run --rm --platform linux/arm/v7 -v "$PWD/dist:/dist" -w /dist \
-            -e PYTHON_TAG -e PEX_VERSION -e MANYLINUX "$BUILD_IMAGE" linux32 bash -ec '
-              export PATH=/opt/python/$PYTHON_TAG-$PYTHON_TAG/bin:$PATH
-              python -m pip wheel --no-deps -r requirements.txt -w wheels
-              # Bundle shared libraries needed by dependencies built from source (for example libffi).
-              for wheel in wheels/*-linux_armv7l.whl; do
-                test -f "$wheel" || continue
-                # PyYAML can produce a platform-tagged wheel using only its Python fallback.
-                unzip -Z1 "$wheel" | grep -E "[.]so([.]|$)" > /dev/null || continue
-                auditwheel repair --plat "$MANYLINUX" "$wheel" -w wheels
-                rm "$wheel"
-              done
-              python -m pip install --target /tmp/pex "pex==$PEX_VERSION"
-              PYTHONPATH=/tmp/pex python -m pex.cli interpreter inspect --markers --tags -o platform.json
-            '
       - name: Bundle the interpreter and smoke-test both frontends and the native extensions
         env:
           # science looks up python-build-standalone releases through the GitHub API, which rate limits anonymous
@@ -293,18 +264,9 @@ jobs:
           binary="dist/frit-$PLATFORM$SUFFIX"
           # The frontends import native extensions lazily, so the check script imports each of them to catch extensions
           # built for a different ABI than the bundled interpreter.
-          if [[ "$PLATFORM" == linux-armv7l ]]; then
-            docker run --rm --platform linux/arm/v7 -v "$PWD/dist:/dist:ro" \
-              -v "$PWD/.github/scripts:/scripts:ro" "$TEST_IMAGE" sh -ec '
-                /dist/frit-linux-armv7l --help
-                /dist/frit-linux-armv7l mcp --help
-                PEX_INTERPRETER=1 /dist/frit-linux-armv7l -c "$(cat /scripts/check-standalone.py)"
-              '
-          else
-            "$binary" --help
-            "$binary" mcp --help
-            PEX_INTERPRETER=1 "$binary" -c "$(cat .github/scripts/check-standalone.py)"
-          fi
+          "$binary" --help
+          "$binary" mcp --help
+          PEX_INTERPRETER=1 "$binary" -c "$(cat .github/scripts/check-standalone.py)"
           mkdir release
           mv "$binary" "release/frit-$VERSION-$PLATFORM$SUFFIX"
       - uses: actions/upload-artifact@v7

@@ -19,12 +19,6 @@ tools:
   clang-format: '23.1.5'
   clang-tidy: '23.1.6'
 
-# Container images used to build and test the standalone executable for linux-armv7l, which has no native runner. The
-# build image is a manylinux image, whose name is also the platform tag that auditwheel repairs wheels for.
-images:
-  armv7l-build: quay.io/pypa/manylinux_2_31_armv7l
-  armv7l-test: debian:bookworm-slim
-
 # Every platform that wheels of the native distributions are built and tested for. Each entry gives the runner and the
 # cibuildwheel architecture, whether a standalone executable is built for it, the Python versions the test suite is run
 # with against its wheels, and whether its abi3t wheels are tested on free-threaded CPython.
@@ -43,7 +37,6 @@ platforms:
   - id: linux-armv7l
     runner: ubuntu-24.04-arm
     arch: armv7l
-    standalone: true
   - id: windows-x86_64
     runner: windows-2025
     arch: AMD64

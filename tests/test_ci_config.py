@@ -20,9 +20,6 @@ tools:
   pex: '2.107.1'
   clang-format: '23.1.5'
   clang-tidy: '23.1.6'
-images:
-  armv7l-build: quay.io/pypa/manylinux_2_31_armv7l
-  armv7l-test: debian:bookworm-slim
 platforms:
   - {id: linux-x86_64, runner: ubuntu-24.04, arch: x86_64, standalone: true, pytest: ['3.15'], free-threaded: true}
   - {id: windows-x86_64, runner: windows-2025, arch: AMD64, standalone: true}
@@ -90,7 +87,6 @@ def test_outputs(script: dict[str, Any], tmp_path: Path) -> None:
     '''The outputs MUST give the tool versions and the matrix of every job.'''
     outputs = script['outputs'](script['load'](make_repo(tmp_path)))
     assert outputs['python-tag'] == 'cp315'
-    assert outputs['armv7l-manylinux'] == 'manylinux_2_31_armv7l'
     assert outputs['rust-msrv'] == '1.89.0'
     assert len(outputs['wheels']) == 6
     assert {'package': 'r', 'rust': True, 'platform': 'macos-aarch64', 'runner': 'macos-15',
