@@ -6,10 +6,12 @@ This format is provided by the `clrmamepro` plugin in the `frit.core.dat.formats
 
 - **Detect Support**: Yes
 - **Read Support**: Yes
-- **Write Support**: No
+- **Write Support**: Yes
 - **Detection**: Block structure
 - **File Extensions**: `.dat`, `.txt`
 - **Format ID**: `clrmamepro-txt`
+- **Converts From**: `ares-bml-per-rom`, `ares-bml-whole-rom`, `bizhawk-gamedb`, `clrmamepro-txt`, `doscenter`, `htgdb-smdb`,
+  `libretro-rdb`, `logiqx-xml`, `mame-listxml`, `openmsx-xml`
 
 Text DAT files made of `key ( ... )` blocks, as written by ClrMamePro and by MAME with `-listinfo`, and used by
 libretro-database. Detection requires the file to start with a `clrmamepro`, `game`, `machine`, or `resource` block. A
@@ -19,3 +21,7 @@ header is read from a `clrmamepro` block that comes before any entries. Entries 
 SHA-1, and SHA-256 hashes, and dump status, and `sample` values. Other values are kept as extra data, as are blocks
 nested in the header or in entries, such as `release`, `video`, or `dipswitch`. Other top-level blocks are ignored.
 Quoted values have no escape syntax.
+
+Files are written as UTF-8 text, with values in the order SabreTools writes them. Values other than sizes and hashes are
+quoted, and double quotes in values are replaced with two single quotes, as SabreTools does. Only the first `serial`
+value of an entry is read back as its serial number.
