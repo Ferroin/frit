@@ -1803,6 +1803,50 @@ code, and offsets for ExHeader, ExeFS, and RomFS.
 
 [3dbrew NCCH documentation](https://www.3dbrew.org/wiki/NCCH)
 
+#### Nintendo 3DS compressed homebrew executable in Z3DSX format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.z3dsx`
+
+A version 1 `Z3DS` wrapper declares a `3DSX` payload. The header gives the compressed
+and original sizes. Optional metadata precedes a seekable Zstandard stream containing the executable.
+
+[Libretro core documentation](https://docs.libretro.com/library/azahar/),
+[Format documentation](https://github.com/azahar-emu/azahar/pull/1208)
+
+#### Nintendo 3DS compressed NCCH executable content in ZCXI format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.zcxi`
+
+A version 1 `Z3DS` wrapper declares an `NCCH` payload and records its compressed and original sizes.
+The seekable Zstandard stream decodes to a standalone executable NCCH image.
+
+[Libretro core documentation](https://docs.libretro.com/library/azahar/),
+[Format documentation](https://github.com/azahar-emu/azahar/pull/1208)
+
+#### Nintendo 3DS compressed distribution archive in ZCIA format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.zcia`
+
+A version 1 `Z3DS` wrapper declares a CIA payload. Seekable Zstandard frames contain the CIA archive,
+which Azahar can use as a dependency in an application bundle.
+
+[Libretro core documentation](https://docs.libretro.com/library/azahar/),
+[Format documentation](https://github.com/azahar-emu/azahar/pull/1208)
+
+#### Nintendo 3DS application bundle in BCCI / BCXI format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.bcci`, `.bcxi`
+
+An uncompressed TAR contains one runnable CCI or CXI image, respectively, optionally using its
+Z3DS wrapper. Additional CIA or ZCIA members supply updates, DLC, or system data.
+
+[Libretro core documentation](https://docs.libretro.com/library/azahar/),
+[Format documentation](https://github.com/azahar-emu/azahar/pull/2369)
+
 ### Nintendo GameCube
 
 #### Nintendo GameCube embedded disc image in TGC format
