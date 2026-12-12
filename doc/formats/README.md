@@ -121,6 +121,7 @@ verification status.
 | [Fairchild Channel F Videocart image](./rom/fairchild.md#fairchild-channel-f-videocart-image) | ✅ | ✅ | ❌ | — | ❌ |
 | [GamePark GP32 SmartMedia card image](./UNSUPPORTED.md#gamepark-gp32-smartmedia-card-image) | ❌ | ❌ | ❌ | — | — |
 | [GCE Vectrex raw cartridge dump](./rom/gce.md#gce-vectrex-raw-cartridge-dump) | ✅ | ✅ | ❌ | — | ✅ |
+| [IBM PCjr cartridge dump in JrRipCart JRC format](./UNSUPPORTED.md#ibm-pcjr-cartridge-dump-in-jrripcart-jrc-format) | ❌ | ❌ | ❌ | — | — |
 | [Interton VC 4000 cartridge dump](./rom/interton.md#interton-vc-4000-cartridge-dump) | ✅ | ✅ | ❌ | — | ✅ |
 | [Magnavox Odyssey² cartridge dump](./rom/magnavox.md#magnavox-odyssey²-cartridge-dump) | ✅ | ✅ | ❌ | — | ✅ |
 | [Mattel Intellivision cartridge dump](./rom/mattel.md#mattel-intellivision-cartridge-dump) | ✅ | ✅ | ❌ | — | ✅ |

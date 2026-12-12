@@ -1506,6 +1506,17 @@ Freely licensed samples: [`BIN/MODE.COM` in the FreeDOS 1.3 MODE
 package](https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/repositories/1.3/base/mode.zip) (`GPL-2.0-only`,
 stated in `APPINFO/MODE.LSM`)
 
+#### IBM PCjr cartridge dump in JrRipCart JRC format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.jrc`
+
+A 512-byte header starts with `PCjr` and gives the little-endian load segment at offset `0x1CE`.
+The remaining bytes are the cartridge ROM mapped into that segment.
+
+[Libretro core documentation](https://docs.libretro.com/library/dosbox_pure/),
+[Format documentation](https://github.com/libretro/dosbox-pure/blob/e39497e7c2a32c67c26e6598dd14f6d58c384bfd/src/dos/dos_programs.cpp)
+
 ### Interton VC 4000
 
 #### Interton VC 4000 program in PGM format
