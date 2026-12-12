@@ -2914,6 +2914,28 @@ Uses the 55-byte `**TI83**` link header followed by multiple typed variable entr
 
 [TI-83+ Link Protocol Guide](https://merthsoft.com/linkguide/ti83+/fformat.html)
 
+#### TI-83 Plus flash application transfer file
+
+- **Support Planned**: Yes
+- **File Extensions**: `.8xk`
+
+The `**TIFL**` header gives the application name, revision, device and data types, and data length.
+An application record carries the flash payload and can follow a license record.
+
+[Libretro core documentation](https://docs.libretro.com/library/numero/),
+[Format documentation](https://debrouxl.github.io/tilp-linkguide/ti83%2B/fformat.html)
+
+#### TI-83 Plus calculator variable group transfer file
+
+- **Support Planned**: Yes
+- **File Extensions**: `.8xg`
+
+The `**TI83F*` variable-file header encloses multiple typed variable entries. Entries carry
+names and lengths, and the file ends with a checksum over the variable data.
+
+[Libretro core documentation](https://docs.libretro.com/library/numero/),
+[Format documentation](https://debrouxl.github.io/tilp-linkguide/ti83%2B/fformat.html)
+
 ### Thomson MO/TO
 
 #### Thomson MO/TO cassette image in K7 format

@@ -652,6 +652,8 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [TI-83 / TI-83 Plus calculator program transfer file](./UNSUPPORTED.md#ti-83--ti-83-plus-calculator-program-transfer-file) | ❌ | ❌ | ❌ | — | — |
 | [TI-83 calculator memory backup transfer file](./UNSUPPORTED.md#ti-83-calculator-memory-backup-transfer-file) | ❌ | ❌ | ❌ | — | — |
 | [TI-83 calculator variable group transfer file](./UNSUPPORTED.md#ti-83-calculator-variable-group-transfer-file) | ❌ | ❌ | ❌ | — | — |
+| [TI-83 Plus calculator variable group transfer file](./UNSUPPORTED.md#ti-83-plus-calculator-variable-group-transfer-file) | ❌ | ❌ | ❌ | — | — |
+| [TI-83 Plus flash application transfer file](./UNSUPPORTED.md#ti-83-plus-flash-application-transfer-file) | ❌ | ❌ | ❌ | — | — |
 | [TIC-80 cartridge](./rom/tic80.md#tic-80-cartridge) | ⚠️ | ⚠️ | ❌ | — | ✅ |
 | [Uzebox game dump](./rom/uzebox.md#uzebox-game-dump) | ⚠️ | ⚠️ | ❌ | — | ✅ |
 | [Vircon32 virtual console ROM](./rom/vircon32.md#vircon32-virtual-console-rom) | ✅ | ✅ | ❌ | — | ✅ |
