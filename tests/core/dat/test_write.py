@@ -6,6 +6,7 @@
 import io
 import os
 
+from enum import Enum
 from typing import TYPE_CHECKING
 
 import pytest
@@ -25,6 +26,7 @@ lazy from frit.core.dat.write import (
     convert_collection,
     convert_database,
     output_name,
+    scalar_text,
     writable_entry,
     writable_format,
 )
@@ -37,6 +39,7 @@ if TYPE_CHECKING:
     from frit.core.dat.base import ROMDatabase
     from frit.core.file.node import CreateFlagValue
     from frit.core.types.file import ROBinary, WRBinary
+    from frit.core.types.info import InfoProp
 
 
 class _Writable(
@@ -155,6 +158,9 @@ def test_write(memory_database: Callable[..., ROMDatabase]) -> None:
         WriteLoss(kind=LossKind.OMITTED_ENTRY, field='items', detail='No file has a size or a hash of its data', entry='emulator'),
         WriteLoss(kind=LossKind.DROPPED_FIELD, field='support', detail='Not supported', entry='supported'),
     )
+    assert report.info == {
+        'format': 'frit-writable-test-db', 'name': 'Test', 'path': None, 'entries': 3, 'losses': tuple(loss.info for loss in report.losses),
+    }
     assert report.losses[1].info == {
         'kind': LossKind.DROPPED_FIELD, 'field': 'support', 'detail': 'Not supported', 'entry': 'supported', 'item': None,
     }
@@ -277,3 +283,20 @@ def test_convert_collection(memory_database: Callable[..., ROMDatabase], tmp_pat
 
     with pytest.raises(FileExistsError):
         convert_collection(databases[:1], _Writable, directory)
+
+
+def test_scalar_text() -> None:
+    '''Single values MUST be converted to the text DAT files use for them, and other values MUST NOT.'''
+    assert scalar_text('x') == 'x'
+    assert (scalar_text(True), scalar_text(False)) == ('yes', 'no')
+    assert scalar_text(LossKind.MOVED_FIELD) == 'moved-field'
+    class Number(Enum):
+        ONE = 1
+
+    assert scalar_text(Number.ONE) == '1'
+    assert (scalar_text(12), scalar_text(1.5)) == ('12', '1.5')
+
+    values: tuple[InfoProp, ...] = (None, ('a',), frozendict({'a': 'b'}), frozenset({'a'}), b'a')
+
+    for value in values:
+        assert scalar_text(value) is None

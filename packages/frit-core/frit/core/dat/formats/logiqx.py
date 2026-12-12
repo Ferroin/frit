@@ -22,7 +22,13 @@
    attributes and elements are kept as extra data.
 
    The optional native parser accelerates entry loading. XML entity
-   definitions and external references are rejected on both parsing paths.'''
+   definitions and external references are rejected on both parsing paths.
+
+   Files are written as UTF-8 encoded XML 1.0. Where data is placed is
+   decided by the names of the fields, from the elements and attributes of
+   the Logiqx DTD and the extensions to it written by SabreTools, rather
+   than by where the data was read from, so that data converted from other
+   formats is written where other tools expect it.'''
 
 import re
 
@@ -31,13 +37,19 @@ from typing import TYPE_CHECKING, Protocol, cast
 
 from frit.core.dat.base import FileDatabase
 from frit.core.dat.types import DatabaseEntry, DatabaseMetadata, DumpStatus, EntryItem, ItemKind, normalize_hashes
+from frit.core.dat.write import WritableDatabase
+from frit.core.file.node import CreateFlag
+lazy from frit.core.dat.write import LossKind, scalar_text
 lazy from frit.core.types.format import InvalidFormat
+lazy from frit.core.util import write_all
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
+    from collections.abc import Callable, Iterator, Mapping, Sequence
     from typing import Final, Literal, Self
 
-    from frit.core.types.file import ROBinary
+    from frit.core.dat.write import LossRecorder
+    from frit.core.file.node import CreateFlagValue
+    from frit.core.types.file import ROBinary, WRBinary
     from frit.core.types.info import InfoProp
 
 
@@ -229,12 +241,317 @@ def _load_xml_entries(
     return tuple(entry(element) for event, element in _elements(file, root) if event == 'end' and element.tag in _ENTRIES)
 
 
+_DOCTYPE: Final = '<!DOCTYPE datafile PUBLIC "-//Logiqx//DTD ROM Management Datafile//EN" "http://www.logiqx.com/Dats/datafile.dtd">'
+_XML_NAME: Final = re.compile(r'\A[A-Za-z_][A-Za-z0-9._-]*\Z')
+_INVALID_XML: Final = re.compile('[^\t\n\r\x20-퟿-�\U00010000-\U0010ffff]')
+_WRITTEN_HASHES: Final = (('crc32', 'crc'), ('md5', 'md5'), ('sha1', 'sha1'), ('sha256', 'sha256'))
+
+# Elements of the header, in the order they are written. Other header data is written after them as elements.
+_HEADER_ORDER: Final = (
+    'id', 'name', 'description', 'rootdir', 'category', 'version', 'date', 'author', 'email', 'homepage', 'url', 'comment',
+    'type', 'subset', 'clrmamepro', 'romcenter', 'romvault',
+)
+# Values of the ClrMamePro header that the Logiqx DTD holds as attributes of the `clrmamepro` element.
+_CLRMAMEPRO_ATTRIBUTES: Final = ('header', 'forcemerging', 'forcenodump', 'forcepacking')
+# Attributes of entries, in the order they are written, apart from `name`, `cloneof`, and `id`, which come from the entry itself.
+_ENTRY_ATTRIBUTE_ORDER: Final = (
+    'sourcefile', 'isbios', 'isdevice', 'ismechanical', 'romof', 'sampleof', 'board', 'rebuildto', 'cloneofid', 'runnable',
+)
+# Child elements of entries written before their files, in order. Other data not listed here is written after these.
+_ENTRY_ELEMENTS_BEFORE: Final = ('comment', 'year', 'manufacturer', 'publisher', 'serial', 'version', 'release', 'biosset')
+# Child elements of entries written after their files, in order.
+_ENTRY_ELEMENTS_AFTER: Final = (
+    'archive', 'media', 'device_ref', 'chip', 'display', 'video', 'sound', 'input', 'dipswitch', 'configuration', 'port',
+    'adjuster', 'driver', 'feature', 'device', 'slot', 'softwarelist', 'ramoption', 'trurip',
+)
+_ENTRY_TYPES: Final = frozenset({'game', 'machine'})
+
+
+_ESCAPES: Final = frozendict({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\t': '&#9;', '\n': '&#10;', '\r': '&#13;'})
+_TEXT_SPECIAL: Final = re.compile('[&<>\r]')
+_ATTRIBUTE_SPECIAL: Final = re.compile('[&<>"\t\n\r]')
+
+
+def _escape(text: str) -> str:
+    '''Escape text for use as element content, keeping carriage returns from being normalized away.'''
+    return _TEXT_SPECIAL.sub(lambda match: _ESCAPES[match.group()], text)
+
+
+def _quote(text: str) -> str:
+    '''Quote text for use as an attribute value, keeping whitespace characters from being normalized to spaces.'''
+    return '"' + _ATTRIBUTE_SPECIAL.sub(lambda match: _ESCAPES[match.group()], text) + '"'
+
+
+def _clean(text: str, recorder: LossRecorder, field: str, *, entry: str | None = None, item: str | None = None) -> str:
+    '''Replace characters that XML 1.0 cannot hold with U+FFFD, recording the change.'''
+    cleaned = _INVALID_XML.sub('�', text)
+
+    if cleaned != text:
+        recorder.record(LossKind.CHANGED_VALUE, field, 'Characters that XML cannot hold were replaced with U+FFFD', entry=entry, item=item)
+
+    return cleaned
+
+
+class _XMLWriter:
+    '''Formats the elements of one Logiqx XML DAT file, recording what cannot be written.
+
+       A writer belongs to a single write, and is not meant to be used from
+       several threads at once.'''
+    __slots__ = ('__entry', '__item', '__recorder')
+
+    def __init__(self: Self, recorder: LossRecorder) -> None:
+        self.__recorder = recorder
+        self.__entry: str | None = None
+        self.__item: str | None = None
+
+    def at(self: Self, entry: str | None, item: str | None = None) -> None:
+        '''Set the entry and file that later losses are recorded for.'''
+        self.__entry = entry
+        self.__item = item
+
+    def lose(self: Self, kind: LossKind, field: str, detail: str) -> None:
+        self.__recorder.record(kind, field, detail, entry=self.__entry, item=self.__item)
+
+    def text(self: Self, value: str, field: str) -> str:
+        '''Return a value escaped for use as element text.'''
+        return _escape(_clean(value, self.__recorder, field, entry=self.__entry, item=self.__item))
+
+    def scalar(self: Self, value: InfoProp, field: str) -> str | None:
+        '''Return the text of a single value, or None for a value that is missing.
+
+           Values that are not single values are written as their string
+           representation, recording the change.'''
+        if value is None:
+            return None
+
+        text = scalar_text(value)
+
+        if text is None:
+            self.lose(LossKind.CHANGED_VALUE, field, f'A {type(value).__name__} value was written as text')
+            text = str(value)
+
+        return text
+
+    def attributes(self: Self, pairs: Iterator[tuple[str, InfoProp]], field: str) -> str:
+        '''Format attributes, leaving out missing values and recording those that cannot be attributes.'''
+        ret = []
+        seen = set()
+
+        for name, value in pairs:
+            if value is None:
+                continue
+
+            if name in seen:
+                self.lose(LossKind.DROPPED_FIELD, f'{field}.{name}', 'Another value was already written as this attribute')
+                continue
+
+            seen.add(name)
+
+            if not _XML_NAME.match(name):
+                self.lose(LossKind.DROPPED_FIELD, f'{field}.{name}', 'The name cannot be used as an XML attribute name')
+                continue
+
+            if isinstance(value, (tuple, list, frozendict, dict)):
+                self.lose(LossKind.DROPPED_FIELD, f'{field}.{name}', 'Several values cannot be written as a single attribute')
+                continue
+
+            text = self.scalar(value, f'{field}.{name}')
+            assert text is not None
+            ret.append(f' {name}={_quote(_clean(text, self.__recorder, f"{field}.{name}", entry=self.__entry, item=self.__item))}')
+
+        return ''.join(ret)
+
+    def element(self: Self, name: str, value: InfoProp, indent: str, field: str) -> Iterator[str]:
+        '''Yield the lines of the elements holding a value.
+
+           Single values are written as element text, and tuples and lists
+           as repeated elements. Mappings are written as elements whose
+           attributes are the single values of the mapping, with any value
+           under `text` as the element text. Other values of a mapping are
+           written as child elements, which the Logiqx DTD does not define
+           and which are not read back as part of the mapping, so they are
+           recorded as moved.'''
+        if value is None:
+            return
+
+        if not _XML_NAME.match(name):
+            self.lose(LossKind.DROPPED_FIELD, field, 'The name cannot be used as an XML element name')
+            return
+
+        match value:
+            case tuple() | list():
+                for part in value:
+                    yield from self.element(name, part, indent, field)
+            case frozendict() | dict():
+                mapping = cast('Mapping[str | int, InfoProp]', value)
+                simple = [(str(k), v) for k, v in mapping.items() if k != 'text' and not isinstance(v, (tuple, list, frozendict, dict))]
+                nested = [(str(k), v) for k, v in mapping.items() if isinstance(v, (tuple, list, frozendict, dict))]
+                attributes = self.attributes(iter(simple), field)
+                body = self.scalar(mapping.get('text'), f'{field}.text')
+                text = '' if body is None else self.text(body, f'{field}.text')
+
+                if nested:
+                    self.lose(LossKind.MOVED_FIELD, field, 'Nested values were written as child elements, which are not read back')
+                    yield f'{indent}<{name}{attributes}>{text}'
+
+                    for key, child in nested:
+                        yield from self.element(key, child, indent + '\t', f'{field}.{key}')
+
+                    yield f'{indent}</{name}>'
+                elif text:
+                    yield f'{indent}<{name}{attributes}>{text}</{name}>'
+                else:
+                    yield f'{indent}<{name}{attributes}/>'
+            case _:
+                scalar = self.scalar(value, field)
+                assert scalar is not None
+                yield f'{indent}<{name}>{self.text(scalar, field)}</{name}>'
+
+
+def _ordered(extra: Mapping[str, InfoProp], order: Sequence[str]) -> Iterator[tuple[str, InfoProp]]:
+    '''Yield the values of `extra` named in `order`, in that order.'''
+    return ((key, extra[key]) for key in order if key in extra)
+
+
+def _header_lines(metadata: DatabaseMetadata, xml: _XMLWriter) -> Iterator[str]:
+    xml.at(None)
+    extra = dict(metadata.extra)
+    clrmamepro: dict[str | int, InfoProp] = {key: extra.pop(key) for key in _CLRMAMEPRO_ATTRIBUTES if key in extra}
+
+    if clrmamepro:
+        existing = extra.get('clrmamepro')
+
+        if isinstance(existing, frozendict):
+            extra['clrmamepro'] = frozendict(existing | clrmamepro)
+        elif existing is None:
+            extra['clrmamepro'] = frozendict(clrmamepro)
+        else:
+            extra.update({str(key): value for key, value in clrmamepro.items()})
+
+    fields: dict[str, InfoProp] = {
+        'name': metadata.name, 'description': metadata.description, 'category': metadata.category, 'version': metadata.version,
+        'date': metadata.date, 'author': metadata.author, 'homepage': metadata.homepage, 'url': metadata.url,
+        'comment': metadata.comment,
+    }
+    values = {key: value for key, value in fields.items() if value is not None} | extra
+    lines = [
+        line
+        for key, value in (*_ordered(values, _HEADER_ORDER), *((k, v) for k, v in values.items() if k not in _HEADER_ORDER))
+        for line in xml.element(key, value, '\t\t', f'metadata.{key}')
+    ]
+
+    if lines:
+        yield '\t<header>'
+        yield from lines
+        yield '\t</header>'
+
+
+def _item_lines(entry: str, item: EntryItem, xml: _XMLWriter) -> Iterator[str]:
+    xml.at(entry, item.name)
+    pairs: list[tuple[str, InfoProp]] = [('name', item.name)]
+
+    if item.kind is ItemKind.SAMPLE:
+        dropped = [name for name, present in (('size', item.size is not None), ('hashes', bool(item.hashes)),
+                                              ('dump_status', item.dump_status is not DumpStatus.GOOD), ('serial', item.serial is not None),
+                                              ('extra', bool(item.extra))) if present]
+
+        for name in dropped:
+            xml.lose(LossKind.DROPPED_FIELD, name, 'Samples only have a name in Logiqx XML DAT files')
+    else:
+        pairs.append(('size', item.size))
+        pairs.extend((attribute, item.hashes.get(name)) for name, attribute in _WRITTEN_HASHES)
+
+        for name, value in item.hashes.items():
+            if name not in _HASHES.values():
+                xml.lose(LossKind.MOVED_FIELD, f'hashes.{name}', 'Written as an attribute, which is read back as extra data')
+                pairs.append((name, value))
+
+        pairs.append(('status', None if item.dump_status is DumpStatus.GOOD else item.dump_status.value))
+        pairs.append(('serial', item.serial))
+        pairs.extend((key, value) for key, value in item.extra.items() if key not in _ITEM_ATTRIBUTES)
+
+        for key in item.extra:
+            if key in _ITEM_ATTRIBUTES:
+                xml.lose(LossKind.DROPPED_FIELD, f'extra.{key}', 'The name is used by a standard attribute')
+
+    if item.support is not None:
+        xml.lose(LossKind.DROPPED_FIELD, 'support', 'Logiqx XML DAT files cannot hold support status')
+
+    yield f'\t\t<{item.kind.value}{xml.attributes(iter(pairs), "item")}/>'
+
+
+def _entry_lines(entry: DatabaseEntry, xml: _XMLWriter) -> Iterator[str]:
+    xml.at(entry.name)
+    extra = dict(entry.extra)
+    tag = extra.pop('type', 'game')
+    attributes: list[tuple[str, InfoProp]] = [('name', entry.name)]
+
+    if tag == 'resource':
+        xml.lose(LossKind.CHANGED_VALUE, 'extra.type', 'A resource was written as a game with isbios="yes"')
+        extra.setdefault('isbios', 'yes')
+        tag = 'game'
+    elif tag not in _ENTRY_TYPES:
+        xml.lose(LossKind.DROPPED_FIELD, 'extra.type', f'Entries of type {scalar_text(tag) or tag!r} were written as games')
+        tag = 'game'
+
+    attributes.append(('cloneof', entry.parent))
+    identifiers = dict(entry.identifiers)
+    attributes.append(('id', identifiers.pop('id', None)))
+
+    for name in identifiers:
+        xml.lose(LossKind.DROPPED_FIELD, f'identifiers.{name}', 'Logiqx XML DAT files cannot hold this identifier')
+
+    attributes.extend(
+        (key, extra.pop(key)) for key in _ENTRY_ATTRIBUTE_ORDER if key in extra and scalar_text(extra[key]) is not None
+    )
+
+    for key in ('name', 'cloneof', 'id'):
+        if key in extra:
+            xml.lose(LossKind.MOVED_FIELD, f'extra.{key}', 'Written as an element, as the attribute is used for other data')
+
+    item_serials = {item.serial for item in entry.items if item.serial}
+    entry_serials = sorted(entry.serials - item_serials)
+
+    if entry_serials:
+        xml.lose(LossKind.MOVED_FIELD, 'serials', 'Written as serial elements, which are read back as extra data')
+        existing = extra.pop('serial', ())
+        extra['serial'] = (*(existing if isinstance(existing, tuple) else (existing,)), *entry_serials)
+
+    if entry.support is not None:
+        xml.lose(LossKind.DROPPED_FIELD, 'support', 'Logiqx XML DAT files cannot hold support status')
+
+    before = dict(_ordered(extra, _ENTRY_ELEMENTS_BEFORE))
+    after = dict(_ordered(extra, _ENTRY_ELEMENTS_AFTER))
+    others = {key: value for key, value in extra.items() if key not in before and key not in after}
+
+    yield f'\t<{tag}{xml.attributes(iter(attributes), "entry")}>'
+    yield from xml.element('comment', before.pop('comment', None), '\t\t', 'extra.comment')
+    yield from xml.element('description', entry.description, '\t\t', 'description')
+    yield from xml.element('category', entry.category, '\t\t', 'category')
+
+    for key, value in (*before.items(), *others.items()):
+        yield from xml.element(key, value, '\t\t', f'extra.{key}')
+
+    for item in entry.items:
+        yield from _item_lines(entry.name, item, xml)
+
+    xml.at(entry.name)
+
+    for key, value in after.items():
+        yield from xml.element(key, value, '\t\t', f'extra.{key}')
+
+    yield f'\t</{tag}>'
+
+
 class LogiqxDAT(
-    FileDatabase,
+    FileDatabase, WritableDatabase,
     name='Logiqx XML DAT file',
     id='logiqx-xml',
     aliases=frozenset({'logiqx'}),
     file_extensions=frozenset({'.dat', '.xml'}),
+    write_flags=frozendict({
+        'doctype': CreateFlag(type=bool, default=True, doc='Write the DOCTYPE declaration of the Logiqx DTD.'),
+    }),
 ):
     '''A Logiqx XML DAT file, as described for the module.
 
@@ -246,7 +563,25 @@ class LogiqxDAT(
        are kept in the `extra` data of the entry, with `type` set to the
        element name for elements other than `game`. For files, `crc`,
        `md5`, `sha1`, and `sha256` are the hashes, and other attributes are
-       kept in the `extra` data.'''
+       kept in the `extra` data.
+
+       When written, header fields and extra metadata are written as
+       elements of the `header` element, apart from the `header`,
+       `forcemerging`, `forcenodump`, and `forcepacking` values of
+       ClrMamePro DAT files, which are written as attributes of its
+       `clrmamepro` element. Entries are written as `game` or `machine`
+       elements, following their `type`, with `resource` entries of
+       ClrMamePro DAT files written as `game` elements with `isbios` set
+       to `yes`. Extra data of entries named after an attribute of the
+       Logiqx DTD or its SabreTools extensions is written as attributes,
+       and other extra data as child elements, in DTD order where the DTD
+       defines one. Extra data of files is written as attributes. Serial
+       numbers of an entry that none of its files have are written as
+       `serial` elements. Values with several parts are written as
+       repeated elements, and mappings as elements with attributes.
+
+       The `doctype` flag selects whether the DOCTYPE declaration of the
+       Logiqx DTD is written; it is by default.'''
     __slots__ = ()
 
     @classmethod
@@ -279,6 +614,31 @@ class LogiqxDAT(
 
     def _load_entries(self: Self, file: ROBinary) -> tuple[DatabaseEntry, ...]:
         return _load_xml_entries(file, _ROOT, _entry)
+
+    @classmethod
+    def _write(
+        cls: type[LogiqxDAT],
+        metadata: DatabaseMetadata,
+        entries: Sequence[DatabaseEntry],
+        target: WRBinary,
+        flags: frozendict[str, CreateFlagValue],
+        recorder: LossRecorder,
+        /,
+    ) -> None:
+        xml = _XMLWriter(recorder)
+        lines = ['<?xml version="1.0" encoding="UTF-8"?>']
+
+        if flags['doctype']:
+            lines.append(_DOCTYPE)
+
+        lines.append('<datafile>')
+        lines.extend(_header_lines(metadata, xml))
+        write_all(target, ('\n'.join(lines) + '\n').encode('utf-8'))
+
+        for entry in entries:
+            write_all(target, ''.join(f'{line}\n' for line in _entry_lines(entry, xml)).encode('utf-8'))
+
+        write_all(target, b'</datafile>\n')
 
 
 #: The formats provided by this module.

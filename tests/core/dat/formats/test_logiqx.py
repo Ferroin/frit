@@ -16,7 +16,8 @@
    No-Intro DAT schema (https://datomatic.no-intro.org/stuff/schema_nointro_datfile_v3.xsd),
    and the Redump `category` element of entries follows Redump DAT files.'''
 
-from typing import TYPE_CHECKING
+from importlib import import_module
+from typing import TYPE_CHECKING, Protocol, cast
 lazy import gzip
 lazy import hashlib
 lazy import zlib
@@ -30,13 +31,35 @@ from frit.core.dat.registry import DATABASE_REGISTRY
 from frit.core.types.format import FormatMatch, InvalidFormat
 lazy from frit.core.dat.formats.logiqx import LogiqxDAT, _elements
 lazy from frit.core.dat.match import MatchKind
-lazy from frit.core.dat.types import DumpStatus, ItemKind
+lazy from frit.core.dat.types import DatabaseEntry, DatabaseMetadata, DumpStatus, EntryItem, ItemKind, SupportStatus
+lazy from frit.core.dat.write import LossKind
 lazy from frit.core.formats.sega.sms import SMSModern
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterator
     from pathlib import Path
-    from typing import Final
+    from typing import Final, Self
+
+    from frit.core.dat.base import ROMDatabase
+    from frit.core.dat.write import WriteReport
+    from frit.core.file.node import CreateFlagValue
+
+class _Node(Protocol):
+    tag: str
+    text: str | None
+    attrib: dict[str, str]
+
+    def __iter__(self: Self) -> Iterator[_Node]: ...
+
+    def __len__(self: Self) -> int: ...
+
+    def __getitem__(self: Self, index: int) -> _Node: ...
+
+
+def fromstring(data: bytes) -> _Node:
+    '''Parse an XML document with defusedxml, which has no type annotations.'''
+    return cast('_Node', import_module('defusedxml.ElementTree').fromstring(data))
+
 
 PROLOG: Final = '''<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE datafile PUBLIC "-//Logiqx//DTD ROM Management Datafile//EN" "http://www.logiqx.com/Dats/datafile.dtd">
@@ -254,3 +277,223 @@ def test_match(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
     ))))
 
     assert [(match.entry.name, match.kind) for match in database.match(SMSModern(rom_path))] == [('Game', MatchKind.EXACT)]
+
+
+def _written(database: ROMDatabase, **flags: CreateFlagValue) -> tuple[str, WriteReport]:
+    target = BytesIO()
+    report = LogiqxDAT.write(database, target, flags)
+    return target.getvalue().decode('utf-8'), report
+
+
+def _losses(report: WriteReport) -> set[tuple[LossKind, str | None, str | None, str]]:
+    return {(loss.kind, loss.entry, loss.item, loss.field) for loss in report.losses}
+
+
+def test_write_metadata() -> None:
+    '''The format MUST be writable, with a flag selecting the DOCTYPE declaration.'''
+    assert LogiqxDAT.META.writable
+    assert not LogiqxDAT.META.internal
+    assert LogiqxDAT.check_flags({}) == {'doctype': True}
+
+
+def test_write_round_trip(tmp_path: Path) -> None:
+    '''A Logiqx XML DAT file written from one that was read MUST read back the same, without losses.'''
+    source = LogiqxDAT(_write(tmp_path / 'source.dat', _dat()))
+    text, report = _written(source)
+    copy = LogiqxDAT(_write(tmp_path / 'target.dat', text))
+
+    assert report.losses == ()
+    assert copy.metadata == source.metadata
+    assert tuple(copy) == tuple(source)
+
+
+@pytest.mark.parametrize('doctype', (True, False))
+def test_write_prolog(doctype: bool, memory_database: Callable[..., ROMDatabase]) -> None:
+    '''Files MUST be written as UTF-8 XML 1.0 with a datafile root, and the Logiqx DOCTYPE unless it is turned off.'''
+    text, report = _written(memory_database(()), doctype=doctype)
+    lines = text.splitlines()
+
+    assert lines[0] == '<?xml version="1.0" encoding="UTF-8"?>'
+    assert (lines[1] == PROLOG.splitlines()[1]) is doctype
+    assert lines[-2:] == ['<datafile>', '</datafile>']
+    assert (report.entries, report.losses) == (0, ())
+
+
+def test_write_structure(memory_database: Callable[..., ROMDatabase]) -> None:
+    '''Data MUST be written as the elements and attributes that the Logiqx DTD and its SabreTools extensions define.
+
+       Following the DTD, header fields are child elements of `header`, and
+       the ClrMamePro options are attributes of its `clrmamepro` element.
+       Entries have `name`, `cloneof`, `romof`, `isbios`, and the No-Intro
+       `id` as attributes, and `comment`, `description`, `year`,
+       `manufacturer`, `release`, and the Redump `category` as child
+       elements, followed by their `rom`, `disk`, and `sample` elements,
+       whose data, including the No-Intro `sha256` and `serial`, are
+       attributes. SabreTools writes `runnable` as an attribute and other
+       entry data such as `publisher` and `driver` as child elements, after
+       the files for `driver`.'''
+    metadata = DatabaseMetadata(
+        name='Test - System', description='Test', version='1', date='2026-01-01', author='A & B', homepage='Home',
+        url='https://example.invalid/', comment='Comment', category='Standard DatFile',
+        extra=frozendict({'email': 'nobody@example.invalid', 'forcemerging': 'split', 'forcenodump': 'ignore'}),
+    )
+    entry = DatabaseEntry(
+        name='Game <1>', description='Game "1"', parent='Parent', category='Games',
+        identifiers=frozendict({'id': '0001'}),
+        extra=frozendict({
+            'romof': 'Parent', 'year': '1990', 'manufacturer': 'Maker', 'publisher': 'Pub', 'comment': ('one', 'two'),
+            'release': (frozendict({'name': 'Game', 'region': 'USA'}), frozendict({'name': 'Game', 'region': 'EUR'})),
+            'driver': frozendict({'status': 'good', 'emulation': 'good'}), 'note': 'Unknown', 'runnable': False,
+        }),
+        items=(
+            EntryItem(
+                name='game.bin', size=4, serial='TST-0001', dump_status=DumpStatus.BAD,
+                hashes=frozendict({'crc32': '0a1b2c3d', 'md5': '00' * 16, 'sha1': '11' * 20, 'sha256': '22' * 32}),
+                extra=frozendict({'merge': 'parent.bin', 'date': '1990-01-01'}),
+            ),
+            EntryItem(name='disk', kind=ItemKind.DISK, hashes=frozendict({'sha1': '33' * 20}), dump_status=DumpStatus.NODUMP),
+            EntryItem(name='boom', kind=ItemKind.SAMPLE),
+        ),
+    )
+    text, report = _written(memory_database((entry,), metadata=metadata))
+    header, game = fromstring(text.encode('utf-8'))
+
+    assert report.losses == ()
+    assert [(child.tag, child.text, child.attrib) for child in header] == [
+        ('name', 'Test - System', {}),
+        ('description', 'Test', {}),
+        ('category', 'Standard DatFile', {}),
+        ('version', '1', {}),
+        ('date', '2026-01-01', {}),
+        ('author', 'A & B', {}),
+        ('email', 'nobody@example.invalid', {}),
+        ('homepage', 'Home', {}),
+        ('url', 'https://example.invalid/', {}),
+        ('comment', 'Comment', {}),
+        ('clrmamepro', None, {'forcemerging': 'split', 'forcenodump': 'ignore'}),
+    ]
+    assert (game.tag, game.attrib) == (
+        'game', {'name': 'Game <1>', 'cloneof': 'Parent', 'id': '0001', 'romof': 'Parent', 'runnable': 'no'},
+    )
+    assert [(child.tag, child.text, child.attrib) for child in game] == [
+        ('comment', 'one', {}),
+        ('comment', 'two', {}),
+        ('description', 'Game "1"', {}),
+        ('category', 'Games', {}),
+        ('year', '1990', {}),
+        ('manufacturer', 'Maker', {}),
+        ('publisher', 'Pub', {}),
+        ('release', None, {'name': 'Game', 'region': 'USA'}),
+        ('release', None, {'name': 'Game', 'region': 'EUR'}),
+        ('note', 'Unknown', {}),
+        ('rom', None, {
+            'name': 'game.bin', 'size': '4', 'crc': '0a1b2c3d', 'md5': '00' * 16, 'sha1': '11' * 20, 'sha256': '22' * 32,
+            'status': 'baddump', 'serial': 'TST-0001', 'merge': 'parent.bin', 'date': '1990-01-01',
+        }),
+        ('disk', None, {'name': 'disk', 'sha1': '33' * 20, 'status': 'nodump'}),
+        ('sample', None, {'name': 'boom'}),
+        ('driver', None, {'status': 'good', 'emulation': 'good'}),
+    ]
+
+
+def test_write_entry_types(memory_database: Callable[..., ROMDatabase]) -> None:
+    '''Machines MUST be written as machine elements, and ClrMamePro resources as games with isbios set, as SabreTools does.'''
+    item = (EntryItem(name='a', size=1),)
+    entries = (
+        DatabaseEntry(name='m', items=item, extra=frozendict({'type': 'machine'})),
+        DatabaseEntry(name='r', items=item, extra=frozendict({'type': 'resource'})),
+        DatabaseEntry(name='s', items=item, extra=frozendict({'type': 'software'})),
+    )
+    text, report = _written(memory_database(entries))
+
+    assert [(child.tag, child.attrib) for child in fromstring(text.encode('utf-8'))] == [
+        ('machine', {'name': 'm'}), ('game', {'name': 'r', 'isbios': 'yes'}), ('game', {'name': 's'}),
+    ]
+    assert _losses(report) == {(LossKind.CHANGED_VALUE, 'r', None, 'extra.type'), (LossKind.DROPPED_FIELD, 's', None, 'extra.type')}
+
+
+def test_write_losses(memory_database: Callable[..., ROMDatabase]) -> None:
+    '''Data that Logiqx XML DAT files cannot hold where it was read from MUST be reported.'''
+    entry = DatabaseEntry(
+        name='e\x01', serials=frozenset({'S-1', 'S-2'}), support=SupportStatus.SUPPORTED,
+        identifiers=frozendict({'id': '1', 'game_id': '42'}),
+        extra=frozendict({
+            'name': 'other', 'serial': 'S-0', 'bad name': 'x', 'set': frozenset({1}),
+            'release': frozendict({'name': 'r', 'language': ('En', 'De'), 'bad name': 'y', 'text': 'body'}),
+            'flag': frozendict({'value': 'v'}), 'plain': frozendict({'text': 'only'}),
+        }),
+        items=(
+            EntryItem(
+                name='a', size=1, serial='S-1', support=SupportStatus.SUPPORTED,
+                hashes=frozendict({'crc32': '00000000', 'retroachievements_hash': 'ff' * 16}),
+                extra=frozendict({'crc': 'dup', 'parts': ('1', '2'), 'retroachievements_hash': 'again'}),
+            ),
+            EntryItem(
+                name='s', kind=ItemKind.SAMPLE, size=1, hashes=frozendict({'crc32': '00000000'}), serial='x',
+                dump_status=DumpStatus.BAD, extra=frozendict({'k': 'v'}),
+            ),
+        ),
+    )
+    metadata = DatabaseMetadata(extra=frozendict({'clrmamepro': 'odd', 'header': 'h'}))
+    text, report = _written(memory_database((entry,), metadata=metadata))
+    header, game = fromstring(text.encode('utf-8'))
+    by_tag = {child.tag: child for child in game}
+
+    assert [(child.tag, child.text) for child in header] == [('clrmamepro', 'odd'), ('header', 'h')]
+    assert game.attrib == {'name': 'e�', 'id': '1'}
+    assert [child.text for child in game if child.tag == 'serial'] == ['S-0', 'S-2']
+    assert by_tag['name'].text == 'other'
+    assert by_tag['set'].text == 'frozenset({1})'
+    assert (by_tag['release'].attrib, (by_tag['release'].text or '').strip()) == ({'name': 'r'}, 'body')
+    assert [child.text for child in by_tag['release']] == ['En', 'De']
+    assert (by_tag['flag'].attrib, by_tag['plain'].text) == ({'value': 'v'}, 'only')
+    assert by_tag['rom'].attrib == {'name': 'a', 'size': '1', 'crc': '00000000', 'serial': 'S-1', 'retroachievements_hash': 'ff' * 16}
+    assert by_tag['sample'].attrib == {'name': 's'}
+    assert _losses(report) == {
+        (LossKind.CHANGED_VALUE, 'e\x01', None, 'entry.name'),
+        (LossKind.DROPPED_FIELD, 'e\x01', None, 'identifiers.game_id'),
+        (LossKind.MOVED_FIELD, 'e\x01', None, 'extra.name'),
+        (LossKind.MOVED_FIELD, 'e\x01', None, 'serials'),
+        (LossKind.DROPPED_FIELD, 'e\x01', None, 'support'),
+        (LossKind.DROPPED_FIELD, 'e\x01', None, 'extra.bad name'),
+        (LossKind.CHANGED_VALUE, 'e\x01', None, 'extra.set'),
+        (LossKind.MOVED_FIELD, 'e\x01', None, 'extra.release'),
+        (LossKind.DROPPED_FIELD, 'e\x01', None, 'extra.release.bad name'),
+        (LossKind.MOVED_FIELD, 'e\x01', 'a', 'hashes.retroachievements_hash'),
+        (LossKind.DROPPED_FIELD, 'e\x01', 'a', 'extra.crc'),
+        (LossKind.DROPPED_FIELD, 'e\x01', 'a', 'item.parts'),
+        (LossKind.DROPPED_FIELD, 'e\x01', 'a', 'item.retroachievements_hash'),
+        (LossKind.DROPPED_FIELD, 'e\x01', 'a', 'support'),
+        (LossKind.DROPPED_FIELD, 'e\x01', 's', 'size'),
+        (LossKind.DROPPED_FIELD, 'e\x01', 's', 'hashes'),
+        (LossKind.DROPPED_FIELD, 'e\x01', 's', 'dump_status'),
+        (LossKind.DROPPED_FIELD, 'e\x01', 's', 'serial'),
+        (LossKind.DROPPED_FIELD, 'e\x01', 's', 'extra'),
+    }
+
+
+def test_write_header_clrmamepro(memory_database: Callable[..., ROMDatabase]) -> None:
+    '''ClrMamePro options MUST be merged into an existing clrmamepro element, and a header MUST be left out when it is empty.'''
+    metadata = DatabaseMetadata(extra=frozendict({'clrmamepro': frozendict({'header': 'h.xml'}), 'forcepacking': 'zip'}))
+    root = fromstring(_written(memory_database((), metadata=metadata))[0].encode('utf-8'))
+
+    assert [(child.tag, child.attrib) for child in root[0]] == [('clrmamepro', {'header': 'h.xml', 'forcepacking': 'zip'})]
+    assert len(fromstring(_written(memory_database(()))[0].encode('utf-8'))) == 0
+
+
+def test_write_escaping(memory_database: Callable[..., ROMDatabase]) -> None:
+    '''Markup characters and whitespace MUST be escaped so that XML parsers read back the same values.
+
+       XML 1.0 normalizes tabs, line feeds, and carriage returns in
+       attribute values to spaces, and line endings in text to line feeds,
+       unless they are written as character references.'''
+    entry = DatabaseEntry(
+        name='a\t"b"\n<c> & d', description='line\r\nnext & <more>', items=(EntryItem(name="it's", size=1),),
+    )
+    text, report = _written(memory_database((entry,)))
+    game, = fromstring(text.encode('utf-8'))
+
+    assert report.losses == ()
+    assert game.attrib['name'] == 'a\t"b"\n<c> & d'
+    assert game[0].text == 'line\r\nnext & <more>'
+    assert game[1].attrib['name'] == "it's"
