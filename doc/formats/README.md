@@ -666,6 +666,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Sega Lindbergh extracted arcade game dump](./UNSUPPORTED.md#sega-lindbergh-extracted-arcade-game-dump) | ❌ | ❌ | ❌ | — | — |
 | [SnowFish application in SFA format](./UNSUPPORTED.md#snowfish-application-in-sfa-format) | ❌ | ❌ | ❌ | — | — |
 | [Sony PlayStation 2 executable in ELF format](./rom/sony.md#sony-playstation-2-executable-in-elf-format) | ⚠️ | ⚠️ | ❌ | — | ✅ |
+| [Sony PlayStation 2 IOP module in IRX format](./UNSUPPORTED.md#sony-playstation-2-iop-module-in-irx-format) | ❌ | ❌ | ❌ | — | — |
 | [Sony PlayStation 3 executable with adjacent title metadata](./UNSUPPORTED.md#sony-playstation-3-executable-with-adjacent-title-metadata) | ❌ | ❌ | ❌ | — | — |
 | [Sony PlayStation 3 installed title directory](./UNSUPPORTED.md#sony-playstation-3-installed-title-directory) | ❌ | ❌ | ❌ | — | — |
 | [Sony PlayStation 3 package in PKG format](./UNSUPPORTED.md#sony-playstation-3-package-in-pkg-format) | ❌ | ❌ | ❌ | — | — |
