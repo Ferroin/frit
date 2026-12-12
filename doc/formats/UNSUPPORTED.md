@@ -366,6 +366,19 @@ invariably full of holes and does not work for all such files. Because of this, 
 reliably identifying them and the fact that there appears to be no consistent structure between different files, FRIT
 currently has no plans to support this format.
 
+### Atari Lynx
+
+#### Atari Lynx RAM-loadable program in BLL / BS93 format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.o`, `.bll`, `.com`
+
+A 10-byte header begins with `80 08` and contains a big-endian load address and total length,
+followed by `BS93` at byte 6. The remaining bytes are a RAM-loadable program.
+
+[Libretro Atari Lynx core](https://docs.libretro.com/library/beetle_lynx/),
+[Atari Lynx BLL header documentation](https://book.atarilynx.dev/012-uploader.html)
+
 ### Atari ST
 
 #### Atari ST cartridge dump
