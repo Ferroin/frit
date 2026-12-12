@@ -1239,6 +1239,76 @@ no freely licensed samples were found.
 
 [MAME TV Games Computer quickload](https://github.com/mamedev/mame/blob/774a180df2b6ef9c53e48337792256817c50f768/src/mame/interton/vc4000.cpp)
 
+### Enterprise 64 / 128
+
+#### Enterprise cassette image in ep128emu TAP format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.tap`
+
+The signature `02 75 CD 72 1C 44 51 26` starts a 4 KiB header with the sample rate, bit depth,
+and cue positions. Packed PCM samples follow the header.
+
+[Libretro core documentation](https://docs.libretro.com/library/ep128emu/),
+[Format documentation](https://github.com/libretro/ep128emu-core/blob/6af5d03de220e6effcd0ffcd99e0fb8e8c77cc9e/src/tape.cpp)
+
+#### Enterprise cassette image in EPTE TAP format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.tap`
+
+A 512-byte header stores little-endian chunk offsets and an `ENTERPRISE 128K TAPE FILE` identification
+field at byte 128. The offsets locate the tape chunks following the header.
+
+[Libretro core documentation](https://docs.libretro.com/library/ep128emu/),
+[Format documentation](https://github.com/libretro/ep128emu-core/blob/6af5d03de220e6effcd0ffcd99e0fb8e8c77cc9e/src/tape.cpp)
+
+#### Enterprise cassette image in TAPir TAP format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.tap`
+
+A 512-byte offset table is followed by a chunk beginning with `00 6A`. Header offsets locate the
+first blocks in tape files. Further blocks are found using their embedded lengths.
+
+[Libretro core documentation](https://docs.libretro.com/library/ep128emu/),
+[Format documentation](https://github.com/libretro/ep128emu-core/blob/6af5d03de220e6effcd0ffcd99e0fb8e8c77cc9e/src/tape.cpp)
+
+#### Enterprise compressed program in DTF format
+
+- **Support Planned**: Documentation Required
+- **File Extensions**: `.dtf`
+
+ZozoTools loads this compressed Enterprise content. Support needs a description of reliable file
+identification, compressed block framing, and the supported compression variants. No freely licensed
+DTF sample was found.
+
+[Libretro core documentation](https://docs.libretro.com/library/ep128emu/),
+[Format documentation](https://www.ep128.hu/Ep_Emulator_eng.htm)
+
+#### Enterprise 64 / 128 program in EXOS module format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.bas`, `.com`, `.trn`, `.128`, or no extension
+
+A file contains one or more modules. Each starts with a 16-byte header with a zero first byte and
+the module type in the second byte. Its type-specific fields describe the payload, such as a machine-code
+program or tokenized IS-BASIC program.
+
+[Libretro core documentation](https://docs.libretro.com/library/ep128emu/),
+[Format documentation](https://ep128.hu/Ep_Konyv/Exos.htm)
+
+#### Enterprise 64 / 128 cassette recording in WAV format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.wav`
+
+Mono PCM audio records pulse-width encoded cassette data. The EXOS cassette protocol defines two
+transfer speeds, lead-in and sync pulses, and checksummed blocks.
+
+[Libretro core documentation](https://docs.libretro.com/library/ep128emu/),
+[Format documentation](https://ep128.hu/Ep_Konyv/Exos.htm)
+
 ### Epoch Cassette Vision
 
 #### Epoch Cassette Vision raw two-file cartridge dump
@@ -2785,6 +2855,32 @@ Starts with a 9-byte Warajevo DCK header (1-byte bank type `0x00` DOCK, `0xFE` E
 page-presence bytes for the 8 KiB banks) followed by the present 8 KiB ROM/RAM pages.
 
 [libspectrum DCK reader](https://github.com/fuse-emulator/libspectrum/blob/77c003f9b1c9896fbb3ac9c8fa8272146463174c/dck.c)
+
+### Videoton TV Computer
+
+#### Videoton TV Computer cassette program in CAS format
+
+- **Support Planned**: Documentation Required
+- **File Extensions**: `.cas`
+
+A decoded cassette program stores header fields and program bytes. Support needs a verified signature,
+header field offsets and lengths, and rules for the supported program variants. No freely licensed
+sample was found.
+
+[Libretro core documentation](https://docs.libretro.com/library/ep128emu/),
+[Format documentation](https://github.com/hightower70/tvc-tape)
+
+#### Videoton TV Computer cassette recording in WAV format
+
+- **Support Planned**: Actual ROMs Required
+- **File Extensions**: `.tvcwav`, `.wav`
+
+PCM audio records the frequency-modulated cassette signal. The `.tvcwav` suffix selects Videoton
+mode in ep128emu. Representative recordings are needed to verify how to identify Videoton tape
+pulses in an otherwise generic WAV file.
+
+[Libretro core documentation](https://docs.libretro.com/library/ep128emu/),
+[Format documentation](https://github.com/hightower70/tvc-tape)
 
 ### Zeebo
 

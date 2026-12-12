@@ -528,6 +528,10 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Commodore cassette image in T64 format](./UNSUPPORTED.md#commodore-cassette-image-in-t64-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore raw cassette image in TAP format](./UNSUPPORTED.md#commodore-raw-cassette-image-in-tap-format) | ❌ | ❌ | ❌ | — | — |
 | [Connor VideoSmarts interactive VHS capture](./UNSUPPORTED.md#connor-videosmarts-interactive-vhs-capture) | ❌ | ❌ | ❌ | — | — |
+| [Enterprise 64 / 128 cassette recording in WAV format](./UNSUPPORTED.md#enterprise-64--128-cassette-recording-in-wav-format) | ❌ | ❌ | ❌ | — | — |
+| [Enterprise cassette image in ep128emu TAP format](./UNSUPPORTED.md#enterprise-cassette-image-in-ep128emu-tap-format) | ❌ | ❌ | ❌ | — | — |
+| [Enterprise cassette image in EPTE TAP format](./UNSUPPORTED.md#enterprise-cassette-image-in-epte-tap-format) | ❌ | ❌ | ❌ | — | — |
+| [Enterprise cassette image in TAPir TAP format](./UNSUPPORTED.md#enterprise-cassette-image-in-tapir-tap-format) | ❌ | ❌ | ❌ | — | — |
 | [Jupiter Cantab Jupiter Ace cassette image in TAP format](./UNSUPPORTED.md#jupiter-cantab-jupiter-ace-cassette-image-in-tap-format) | ❌ | ❌ | ❌ | — | — |
 | [Jupiter Cantab Jupiter Ace cassette image in TZX format](./UNSUPPORTED.md#jupiter-cantab-jupiter-ace-cassette-image-in-tzx-format) | ❌ | ❌ | ❌ | — | — |
 | [Jupiter Cantab Jupiter Ace cassette recording in WAV format](./UNSUPPORTED.md#jupiter-cantab-jupiter-ace-cassette-recording-in-wav-format) | ❌ | ❌ | ❌ | — | — |
@@ -553,6 +557,8 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Sinclair ZX81 program in P81 format](./UNSUPPORTED.md#sinclair-zx81-program-in-p81-format) | ❌ | ❌ | ❌ | — | — |
 | [Spectravideo SVI-318 / SVI-328 cassette image in CAS format](./UNSUPPORTED.md#spectravideo-svi-318--svi-328-cassette-image-in-cas-format) | ❌ | ❌ | ❌ | — | — |
 | [Thomson MO/TO cassette image in K7 format](./UNSUPPORTED.md#thomson-moto-cassette-image-in-k7-format) | ❌ | ❌ | ❌ | — | — |
+| [Videoton TV Computer cassette program in CAS format](./UNSUPPORTED.md#videoton-tv-computer-cassette-program-in-cas-format) | ❌ | ❌ | ❌ | — | — |
+| [Videoton TV Computer cassette recording in WAV format](./UNSUPPORTED.md#videoton-tv-computer-cassette-recording-in-wav-format) | ❌ | ❌ | ❌ | — | — |
 
 ### Digital Formats
 
@@ -578,6 +584,8 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [DOOM engine WAD archive](./rom/doom.md#doom-engine-wad-archive) | ✅ | ✅ | ❌ | — | ✅ |
 | [DOSBox Pure configuration overlay in DOSC format](./UNSUPPORTED.md#dosbox-pure-configuration-overlay-in-dosc-format) | ❌ | ❌ | ❌ | — | — |
 | [DOSBox Pure game package in DOSZ format](./UNSUPPORTED.md#dosbox-pure-game-package-in-dosz-format) | ❌ | ❌ | ❌ | — | — |
+| [Enterprise 64 / 128 program in EXOS module format](./UNSUPPORTED.md#enterprise-64--128-program-in-exos-module-format) | ❌ | ❌ | ❌ | — | — |
+| [Enterprise compressed program in DTF format](./UNSUPPORTED.md#enterprise-compressed-program-in-dtf-format) | ❌ | ❌ | ❌ | — | — |
 | [GamePark GP32 executable in FXE format](./UNSUPPORTED.md#gamepark-gp32-executable-in-fxe-format) | ❌ | ❌ | ❌ | — | — |
 | [Gemei A330 application in CCDL format](./UNSUPPORTED.md#gemei-a330-application-in-ccdl-format) | ❌ | ❌ | ❌ | — | — |
 | [Handheld electronic game simulator bundle in MGW format](./rom/madrigal.md#handheld-electronic-game-simulator-bundle-in-mgw-format) | ⚠️ | ✅ | ❌ | — | ✅ |
