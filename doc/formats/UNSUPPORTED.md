@@ -2351,6 +2351,43 @@ types and zlib-compressed sections.
 
 [WiiUBrew RPX documentation](https://wiiubrew.org/wiki/RPX)
 
+#### Nintendo Wii U title in Loadiine format
+
+- **Support Planned**: Yes
+- **File Extensions**: Executable `.rpx`, optional libraries `.rpl`, metadata `.xml`, and content files
+
+An unpacked title stores the launch executable under `code/`, game assets under `content/`,
+and title metadata in `meta/meta.xml`. Detect the title by associating these sibling directories
+with the selected executable.
+
+[Libretro core documentation](https://docs.libretro.com/library/cemu/),
+[Format documentation](https://www.gamebrew.org/wiki/Loadiine_Wii_U)
+
+#### Nintendo Wii U title in NUS package format
+
+- **Support Planned**: Yes
+- **File Extensions**: Metadata `.tmd`, ticket `.tik`, payload `.app`, hashes `.h3`, optional certificate `.cert`
+
+A title metadata file identifies the title and enumerates contents by ID, type, length, and digest.
+The corresponding numbered content files and hashes share a directory with the ticket.
+
+[Libretro core documentation](https://docs.libretro.com/library/cemu/),
+[Format documentation](https://github.com/libretro/parallel-gx2)
+
+#### Nintendo Wii U homebrew executable in ELF format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.elf`
+
+A big-endian PowerPC ELF32 executable carries the entry point and section table. Wii U homebrew can
+be recognized using its load addresses and platform-specific metadata.
+
+[Libretro core documentation](https://docs.libretro.com/library/cemu/),
+[Format documentation](https://github.com/cemu-project/Cemu/blob/fa7a265e0370d7d740917b1b5a23bae7978133c4/src/Cafe/OS/RPL/elf.cpp)
+
+Freely licensed samples: [Wii U Homebrew Launcher v1.5](https://github.com/dimok789/homebrew_launcher/releases/download/v1.5/homebrew_launcher.v1.5.zip)
+(`GPL-3.0-only`, [license](https://github.com/dimok789/homebrew_launcher/blob/v1.5/LICENSE))
+
 ### Nokia N-Gage
 
 #### Nokia N-Gage MMC card dump
