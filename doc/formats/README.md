@@ -546,6 +546,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Sinclair ZX Spectrum Microdrive cartridge image in MDR format](./rom/sinclair.md#sinclair-zx-spectrum-microdrive-cartridge-image-in-mdr-format) | ⚠️ | ✅ | ❌ | ⚠️ | ❌ |
 | [Sinclair ZX80 / ZX81 cassette image in TZX format](./UNSUPPORTED.md#sinclair-zx80--zx81-cassette-image-in-tzx-format) | ❌ | ❌ | ❌ | — | — |
 | [Sinclair ZX80 program in O format](./UNSUPPORTED.md#sinclair-zx80-program-in-o-format) | ❌ | ❌ | ❌ | — | — |
+| [Sinclair ZX81 cassette image in T81 format](./UNSUPPORTED.md#sinclair-zx81-cassette-image-in-t81-format) | ❌ | ❌ | ❌ | — | — |
 | [Sinclair ZX81 program in P format](./UNSUPPORTED.md#sinclair-zx81-program-in-p-format) | ❌ | ❌ | ❌ | — | — |
 | [Sinclair ZX81 program in P81 format](./UNSUPPORTED.md#sinclair-zx81-program-in-p81-format) | ❌ | ❌ | ❌ | — | — |
 | [Spectravideo SVI-318 / SVI-328 cassette image in CAS format](./UNSUPPORTED.md#spectravideo-svi-318--svi-328-cassette-image-in-cas-format) | ❌ | ❌ | ❌ | — | — |
