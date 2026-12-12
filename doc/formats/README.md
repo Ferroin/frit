@@ -637,6 +637,9 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Nintendo Wii digital distribution archive in WAD format](./rom/nintendo.md#nintendo-wii-digital-distribution-archive-in-wad-format) | ✅ | 🔒 | ❌ | 🔒 | ✅ |
 | [Nintendo Wii U executable in RPX format](./UNSUPPORTED.md#nintendo-wii-u-executable-in-rpx-format) | ❌ | ❌ | ❌ | — | — |
 | [Nintendo Wii U homebrew bundle in WUHB format](./UNSUPPORTED.md#nintendo-wii-u-homebrew-bundle-in-wuhb-format) | ❌ | ❌ | ❌ | — | — |
+| [Nintendo Wii U homebrew executable in ELF format](./UNSUPPORTED.md#nintendo-wii-u-homebrew-executable-in-elf-format) | ❌ | ❌ | ❌ | — | — |
+| [Nintendo Wii U title in Loadiine format](./UNSUPPORTED.md#nintendo-wii-u-title-in-loadiine-format) | ❌ | ❌ | ❌ | — | — |
+| [Nintendo Wii U title in NUS package format](./UNSUPPORTED.md#nintendo-wii-u-title-in-nus-package-format) | ❌ | ❌ | ❌ | — | — |
 | [Nokia N-Gage 2.0 game package](./UNSUPPORTED.md#nokia-n-gage-20-game-package) | ❌ | ❌ | ❌ | — | — |
 | [Nokia N-Gage installation package in SIS format](./UNSUPPORTED.md#nokia-n-gage-installation-package-in-sis-format) | ❌ | ❌ | ❌ | — | — |
 | [NTT DoCoMo i-appli with binary ADF descriptor](./UNSUPPORTED.md#ntt-docomo-i-appli-with-binary-adf-descriptor) | ❌ | ❌ | ❌ | — | — |
