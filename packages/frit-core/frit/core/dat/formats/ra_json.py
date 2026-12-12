@@ -42,6 +42,7 @@ class RetroAchievementsSnapshot(
     name='RetroAchievements snapshot',
     id='frit-ra-json',
     file_extensions=frozenset({'.json'}),
+    internal=True,
 ):
     '''A RetroAchievements snapshot, loaded from its index and matching ROMs as described for RetroAchievementsDatabase.
 

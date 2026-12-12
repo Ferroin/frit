@@ -22,13 +22,14 @@ lazy from frit.core.util import has_extension, path_fingerprint, record_path_dep
 
 from .match import IDENTIFIERS, DatabaseMatch, ItemMatch, MatchKind, MatchSubject, ROMMatcher, entry_kind, item_matches_view
 from .types import FILE_HASHES, DatabaseEntry, DatabaseMetadata, DumpStatus, SupportStatus
+lazy from .write import WritableDatabase
 lazy from ..util import open_shared
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterator
     from typing import Any, ClassVar, Final, Self
 
-    from frit.core.file.node import Node
+    from frit.core.file.node import CreateFlag, Node
     from frit.core.types.file import ROBinary
     from frit.core.types.info import InfoDict
     from frit.core.util import PathDependency, PathFingerprint
@@ -417,7 +418,34 @@ class ROMDatabase(ROMMatcher, ObjectInfo, Sequence[DatabaseEntry], ABC):
 
 @dataclass(kw_only=True, frozen=True, slots=True)
 class _DatabaseMeta(_FormatMeta):
-    '''Meta information about a ROM database file format.'''
+    '''Meta information about a ROM database file format.
+
+       `internal` is whether the format is written and read only by frit
+       itself, `writable` whether databases can be written in the format,
+       and `write_flags` the flags accepted when writing them, as described
+       for frit.core.dat.write.WritableDatabase.'''
+    internal: bool = False
+    writable: bool = False
+    write_flags: frozendict[str, CreateFlag] = frozendict()
+
+    @property
+    def info(self: Self) -> InfoDict:
+        # The annotations are required for the nested dictionaries to be checked as InfoDict values.
+        flags: InfoDict = {}
+
+        for name, flag in self.write_flags.items():
+            entry: InfoDict = {'type': flag.type.__name__, 'default': flag.default, 'description': flag.doc}
+
+            if flag.choices:
+                entry['choices'] = flag.choices
+
+            flags[name] = entry
+
+        return super().info | {
+            'internal': self.internal,
+            'writable': self.writable,
+            'write_flags': flags,
+        }
 
 
 class SourceChanged(FRITException):
@@ -437,7 +465,12 @@ class FileDatabase(
 
        The following subclass parameters are supported, as described for
        frit.core.types.format.FormatBase: `name`, `id`, `aliases`,
-       `file_extensions`, and `priority`. Formats are not registered when
+       `file_extensions`, and `priority`. The `internal` subclass parameter
+       marks a format that is written and read only by frit itself, whose
+       databases are not converted to other formats, and the
+       `write_flags` parameter declares the flags accepted when writing a
+       format that also subclasses frit.core.dat.write.WritableDatabase, as
+       frit.core.file.node.CreateFlag instances. Formats are not registered when
        they are defined; they are registered with
        frit.core.dat.registry.DATABASE_REGISTRY by the plugins providing them.
 
@@ -519,8 +552,15 @@ class FileDatabase(
         aliases: frozenset[str] = frozenset(),
         file_extensions: frozenset[str] = frozenset(),
         priority: int = PRIORITY_DEFAULT,
+        internal: bool = False,
+        write_flags: frozendict[str, CreateFlag] = frozendict(),
         **kwargs: Any,
     ) -> None:
+        writable = issubclass(cls, WritableDatabase)
+
+        if write_flags and not writable:
+            raise TypeError('Only writable DAT formats can declare write flags')
+
         super().__init_subclass__(
             meta=meta,
             base=base,
@@ -529,6 +569,9 @@ class FileDatabase(
             aliases=aliases,
             file_extensions=file_extensions,
             priority=priority,
+            internal=internal,
+            writable=writable,
+            write_flags=write_flags,
             **kwargs,
         )
 
