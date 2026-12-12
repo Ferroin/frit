@@ -30,6 +30,8 @@
    parsed data of managed databases is always held in the internal frit
    DAT cache format, whatever format it was read from.'''
 
+import contextlib
+import os
 import re
 
 from abc import ABC, abstractmethod
@@ -37,10 +39,11 @@ from dataclasses import dataclass
 from enum import Enum, StrEnum, unique
 from typing import TYPE_CHECKING, cast
 lazy from pathlib import Path
+lazy from tempfile import TemporaryDirectory
 
 from frit.core.types.exceptions import FRITException
 from frit.core.types.info import ObjectInfo
-lazy from frit.core.util import new_output
+lazy from frit.core.util import new_output, publish_new_output, refuse_existing_path
 
 from .types import FILE_HASHES
 lazy from .registry import DATABASE_REGISTRY
@@ -383,19 +386,51 @@ def convert_collection(
     '''Write each of a collection of ROM databases in a DAT format to its own new file in a directory.
 
        The directory is created if it does not exist. Each database is
-       written with convert_database() to a file named after the database
-       with output_name(), using the shortest extension of the format.
-       Databases are written in order, and the first error stops the
-       conversion, leaving the files already written in place.'''
+       written as with convert_database() to a file named after the
+       database with output_name(), using the shortest extension of the
+       format. FileExistsError is raised before anything is written if
+       any of these files exists. Every database is written to a
+       temporary directory inside the directory first, and the files are
+       only moved into place once all of them have been written, so that
+       if any database fails, such as with DATWriteLossError when `strict`
+       is True, none of the files is left in place. A directory created by
+       the call is then removed again.'''
     meta = fmt._meta()
     extension = min(meta.file_extensions, key=lambda extension: (len(extension), extension), default='')
     used: set[str] = set()
-    directory.mkdir(parents=True, exist_ok=True)
+    targets = tuple((database, directory / output_name(database.name, extension, used)) for database in databases)
 
-    return tuple(
-        convert_database(database, fmt, directory / output_name(database.name, extension, used), flags, strict=strict)
-        for database in databases
-    )
+    for _, path in targets:
+        refuse_existing_path(path)
+
+    created = not os.path.lexists(directory)
+    directory.mkdir(parents=True, exist_ok=True)
+    published: list[Path] = []
+
+    try:
+        with TemporaryDirectory(prefix='.frit-', dir=directory) as staging:
+            reports = []
+
+            for database, path in targets:
+                with (Path(staging) / path.name).open('xb') as target:
+                    report = fmt.write(database, target, flags, strict=strict)
+
+                reports.append(WriteReport(format=report.format, name=report.name, entries=report.entries, losses=report.losses, path=path))
+
+            for _, path in targets:
+                publish_new_output(Path(staging) / path.name, path)
+                published.append(path)
+    except BaseException:
+        for path in published:
+            path.unlink(missing_ok=True)
+
+        if created:
+            with contextlib.suppress(OSError):
+                directory.rmdir()
+
+        raise
+
+    return tuple(reports)
 
 
 __all__: Final = (

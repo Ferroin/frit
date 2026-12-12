@@ -15,6 +15,7 @@ from frit.core.dat.base import FileDatabase
 from frit.core.dat.types import DatabaseEntry, DatabaseMetadata, EntryItem, SupportStatus
 from frit.core.dat.write import WritableDatabase
 from frit.core.file.node import CreateFlag
+lazy from frit.core.dat import write as write_module
 lazy from frit.core.dat.registry import DATABASE_REGISTRY
 lazy from frit.core.dat.write import (
     DATConversionError,
@@ -281,8 +282,56 @@ def test_convert_collection(memory_database: Callable[..., ROMDatabase], tmp_pat
     ]
     assert (directory / 'one-1.wr').read_bytes() == b'one|plain\nhashed\n'
 
+    (tmp_path / 'other').mkdir()
+    (tmp_path / 'other' / 'One.wr').write_bytes(b'kept')
+
     with pytest.raises(FileExistsError):
-        convert_collection(databases[:1], _Writable, directory)
+        convert_collection(databases[2:] + databases[:1], _Writable, tmp_path / 'other')
+
+    assert sorted(os.listdir(tmp_path / 'other')) == ['One.wr']
+    assert (tmp_path / 'other' / 'One.wr').read_bytes() == b'kept'
+
+
+def test_convert_collection_failure(memory_database: Callable[..., ROMDatabase], tmp_path: Path) -> None:
+    '''If any database fails, none of the files MUST be left in place, and a directory the call created MUST be removed.'''
+    databases = (memory_database((_GOOD,), name='One'), memory_database((_EMULATOR, _GOOD), name='Two'))
+    directory = tmp_path / 'new'
+
+    with pytest.raises(DATWriteLossError):
+        convert_collection(databases, _Writable, directory, strict=True)
+
+    assert not directory.exists()
+
+    existing = tmp_path / 'existing'
+    existing.mkdir()
+
+    with pytest.raises(DATWriteLossError):
+        convert_collection(databases, _Writable, existing, strict=True)
+
+    assert os.listdir(existing) == []
+
+
+def test_convert_collection_publish_failure(
+    memory_database: Callable[..., ROMDatabase], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''If moving a file into place fails, the files already moved MUST be removed again.'''
+    databases = (memory_database((_GOOD,), name='One'), memory_database((_GOOD,), name='Two'))
+    published: list[Path] = []
+
+    def publish(temporary: Path, target: Path) -> None:
+        if published:
+            raise OSError('publish failed')
+
+        published.append(target)
+        os.link(temporary, target)
+
+    monkeypatch.setattr(write_module, 'publish_new_output', publish)
+
+    with pytest.raises(OSError, match='publish failed'):
+        convert_collection(databases, _Writable, tmp_path)
+
+    assert published == [tmp_path / 'One.wr']
+    assert os.listdir(tmp_path) == []
 
 
 def test_scalar_text() -> None:
