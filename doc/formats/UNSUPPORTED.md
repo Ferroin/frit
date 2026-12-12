@@ -99,6 +99,18 @@ Array, CRTC, PPI, PSG state, and RAM size (64 or 128 KiB), followed by RAM data.
 
 [MAME Amstrad snapshot reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/mame/amstrad/amstrad_m.cpp)
 
+#### Amstrad CPC software package in KCR format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.kcr`
+
+A ZIP archive identifies a KCR package through its named members. The specification defines
+`disk.dsk`, `snapshot.sna`, `settings.ini`, and `capture.gif` for disk data, startup state, key mappings,
+and preview art.
+
+[Libretro core documentation](https://docs.libretro.com/library/crocods/),
+[Format documentation](https://github.com/redbug26/crocods-core/wiki/kcr)
+
 ### Apple II
 
 #### Apple II ProDOS hard disk image in HDV format
