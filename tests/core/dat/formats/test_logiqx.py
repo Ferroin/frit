@@ -440,7 +440,7 @@ def test_write_losses(memory_database: Callable[..., ROMDatabase]) -> None:
     by_tag = {child.tag: child for child in game}
 
     assert [(child.tag, child.text) for child in header] == [('clrmamepro', 'odd'), ('header', 'h')]
-    assert game.attrib == {'name': 'e�', 'id': '1'}
+    assert game.attrib == {'name': 'e\ufffd', 'id': '1', 'game_id': '42'}
     assert [child.text for child in game if child.tag == 'serial'] == ['S-0', 'S-2']
     assert by_tag['name'].text == 'other'
     assert by_tag['set'].text == 'frozenset({1})'
@@ -451,7 +451,7 @@ def test_write_losses(memory_database: Callable[..., ROMDatabase]) -> None:
     assert by_tag['sample'].attrib == {'name': 's'}
     assert _losses(report) == {
         (LossKind.CHANGED_VALUE, 'e\x01', None, 'entry.name'),
-        (LossKind.DROPPED_FIELD, 'e\x01', None, 'identifiers.game_id'),
+        (LossKind.MOVED_FIELD, 'e\x01', None, 'identifiers.game_id'),
         (LossKind.MOVED_FIELD, 'e\x01', None, 'extra.name'),
         (LossKind.MOVED_FIELD, 'e\x01', None, 'serials'),
         (LossKind.DROPPED_FIELD, 'e\x01', None, 'support'),
