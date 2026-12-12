@@ -3,6 +3,7 @@
 
 '''File extraction from documented Spectrum catalogs, FATs and sector layouts.'''
 
+from io import BytesIO
 from typing import TYPE_CHECKING
 from zlib import compress, crc32
 
@@ -11,6 +12,8 @@ import pytest
 from frit.core.registry import FORMAT_REGISTRY
 from frit.core.rom.base import ROMFSFile, ROMFSImage
 from frit.core.rom.fs.access import resolve_path
+lazy from frit.core.formats.sinclair import _disks, _filesystems
+lazy from frit.core.rom.fs._filesystem import _Extent
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -164,7 +167,9 @@ def test_extract_spectrum_file(tmp_path: Path, suffix: str, image: bytes, entry:
     path.write_bytes(image)
     fmt = FORMAT_REGISTRY.formats[f'sinclair-zx-spectrum-{suffix}']
     rom = fmt(path)
-    assert isinstance(rom['fs0'], ROMFSImage)
+    filesystem = rom['fs0']
+    assert isinstance(filesystem, ROMFSImage)
+    assert filesystem.fs_image is filesystem
     _, node = resolve_path(rom, f'fs0/{entry}')
     assert isinstance(node, ROMFSFile)
     assert node.size == size
@@ -305,3 +310,163 @@ def test_mgt_omits_invalid_directory_entry(tmp_path: Path, field: int, value: by
     fs = rom['fs0']
     assert isinstance(fs, ROMFSImage)
     assert not fs.children
+
+
+def test_scl_omits_entry_larger_than_its_allocation() -> None:
+    # Both entries occupy one sector. Only the second has a valid declared CODE length.
+    header = b'SINCLAIR\x02'
+    malformed = b'BAD     C' + _le(0x8000) + _le(257) + b'\x01'
+    valid = b'GOOD    C' + _le(0x8000) + _le(len(_PAYLOAD)) + b'\x01'
+    data = header + malformed + valid + bytes(256) + _PAYLOAD.ljust(256, b'\0')
+    fs = _filesystems.scl(BytesIO(data + _le(sum(data), 4)))
+    assert tuple(fs.children) == ('GOOD.C',)
+    node = fs.children['GOOD.C']
+    assert isinstance(node, ROMFSFile)
+    assert node.read() == _PAYLOAD
+
+
+def test_trd_rejects_invalid_volume_descriptor() -> None:
+    disk = bytearray(_trd())
+    disk[0x8e7] = 0
+    with pytest.raises(ValueError, match='No TR-DOS volume descriptor'):
+        _filesystems.trd(BytesIO(disk))
+
+
+@pytest.mark.parametrize(('kind', 'size', 'header'), (
+    (5, 49152, b''),
+    (9, 131073, b''),
+    (10, 65537, b'\x03\x01\0' + bytes(6)),
+    (19, 16390, b'\x13\x06\0' + bytes(6)),
+    (8, 510, b''),
+))
+def test_mgt_file_lengths(kind: int, size: int, header: bytes) -> None:
+    '''Decode the type-specific length and expose file data without its allocation header.'''
+    disk = bytearray(819200)
+    entry = bytearray(256)
+    entry[0:11] = bytes((kind,)) + b'EXAMPLE   '
+    payload = bytes(range(256)) * (size // 256) + bytes(range(size % 256))
+    contents = header + payload
+    count = (len(contents) + 509) // 510
+    entry[11:13] = count.to_bytes(2, 'big')
+    entry[13:15] = b'\x04\x01'
+    # +D Opentype uses the extra high byte. SAM uses 16 KiB pages plus the tail length.
+    if kind == 10:
+        entry[210] = size >> 16
+        entry[212:214] = _le(size & 0xffff)
+    elif kind == 19:
+        entry[239] = size // 16384
+        entry[240:242] = _le(size % 16384)
+    disk[:256] = entry
+    for index in range(count):
+        cylinder, sector = divmod(40 + index, 10)
+        start = (cylinder * 2 * 10 + sector) * 512
+        disk[start:start + 510] = contents[index * 510:(index + 1) * 510].ljust(510, b'\0')
+        if index + 1 < count:
+            next_cylinder, next_sector = divmod(41 + index, 10)
+            disk[start + 510:start + 512] = bytes((next_cylinder, next_sector + 1))
+
+    fs = _filesystems.mgt(BytesIO(disk))
+    node = fs.children['EXAMPLE']
+    assert isinstance(node, ROMFSFile)
+    assert node.size == size
+    assert node.read() == payload
+
+
+def test_mgt_catalog_with_no_empty_slots() -> None:
+    disk = bytearray(819200)
+    for index in range(80):
+        cylinder, slot = divmod(index, 20)
+        start = cylinder * 10240 + slot * 256
+        data_track, sector = divmod(40 + index, 10)
+        # 80 one-sector special files occupy all directory slots.
+        disk[start:start + 15] = b'\x08' + f'FILE{index:06}'.encode() + b'\0\x01' + bytes((data_track, sector + 1))
+    fs = _filesystems.mgt(BytesIO(disk))
+    assert list(fs.children) == [f'FILE{index:06}' for index in range(80)]
+
+
+def test_mgt_rejects_unformatted_catalog() -> None:
+    with pytest.raises(ValueError, match='No MGT catalog'):
+        _filesystems.mgt(BytesIO(b'\xe5' * 256))
+
+
+def test_trim_skips_leading_and_unused_extents() -> None:
+    extents = [_Extent(start=5, size=2), _Extent(start=20, size=4), _Extent(start=50, size=4)]
+    assert _filesystems._trim(extents, 3, 2) == (_Extent(start=21, size=2),)
+
+
+def test_mdos_rejects_missing_signature() -> None:
+    with pytest.raises(ValueError, match='No MDOS volume signature'):
+        _filesystems.mdos(BytesIO(bytes(512)))
+
+
+@pytest.mark.parametrize(('next_sector', 'length'), ((0xe00, len(_PAYLOAD)), (0xe00, 513), (16, 513)))
+def test_mdos_omits_invalid_fat_chains(next_sector: int, length: int) -> None:
+    disk = bytearray(_mdos(40))
+    fat = 512 + 16 * 3 // 2
+    disk[fat:fat + 2] = _le(next_sector)
+    directory = 7 * 512
+    disk[directory + 11:directory + 13] = _le(length)
+    assert not _filesystems.mdos(BytesIO(disk)).children
+
+
+def test_opus_rejects_invalid_geometry_and_catalog() -> None:
+    disk = bytearray(_opus())
+    disk[0] = 0
+    with pytest.raises(ValueError, match='No Opus boot geometry'):
+        _filesystems.opus(BytesIO(disk), fallback=False)
+    disk[256 + 4:256 + 6] = b'\xff\xff'
+    with pytest.raises(ValueError, match='Invalid Opus catalog descriptor'):
+        _filesystems.opus(BytesIO(disk))
+
+
+def test_opus_skips_invalid_or_blank_records_in_full_catalog() -> None:
+    disk = bytearray(_opus())
+    good = disk[272:288]
+    disk[272:288] = good[:6] + b' ' * 10
+    disk[288:304] = good
+    # The remaining records have zero start sectors, including the last slot.
+    assert tuple(_filesystems.opus(BytesIO(disk)).children) == ('EXAMPLE',)
+
+
+def test_microdrive_rejects_blank_cartridge() -> None:
+    with pytest.raises(ValueError, match='No Microdrive records'):
+        _filesystems.mdr(BytesIO(bytes(543 * 10)))
+
+
+def test_microdrive_orders_records_and_omits_incomplete_files() -> None:
+    disk = bytearray(_mdr())
+
+    def record(sector: int, name: bytes, number: int, flags: int, payload: bytes) -> None:
+        start = sector * 543 + 15
+        disk[start:start + 15] = bytes((flags, number)) + _le(len(payload)) + name.ljust(10) + b'\0'
+        disk[start + 15:start + 15 + len(payload)] = payload
+
+    first = b'FIRST' * 102 + b'..'
+    record(0, b'ORDERED', 1, 2, _PAYLOAD)
+    record(1, b'ORDERED', 0, 0, first)
+    record(2, b'GAP', 1, 2, b'ends without record zero')
+    record(3, b'NOEOF', 0, 0, first)
+    record(4, b'DELETED', 0, 3, b'deleted')
+    fs = _filesystems.mdr(BytesIO(disk))
+    assert tuple(fs.children) == ('ORDERED',)
+    node = fs.children['ORDERED']
+    assert isinstance(node, ROMFSFile)
+    assert node.read() == first + _PAYLOAD
+
+
+def test_trd_reads_all_directory_slots_without_terminator() -> None:
+    disk = bytearray(_trd())
+    for index in range(128):
+        cylinder, sector = divmod(16 + index, 16)
+        filename = f'F{index:07}'.encode()
+        start = index * 16
+        disk[start:start + 16] = filename + b'C' + _le(0x8000) + _le(1) + bytes((1, sector, cylinder))
+        disk[(16 + index) * 256] = index
+
+    expected = tuple(f'F{index:07}.C' for index in range(128))
+    assert _disks.trd(BytesIO(disk), len(disk))['file_names'] == expected
+    fs = _filesystems.trd(BytesIO(disk))
+    assert tuple(fs.children) == expected
+    last = fs.children[expected[-1]]
+    assert isinstance(last, ROMFSFile)
+    assert last.read() == b'\x7f'
