@@ -95,6 +95,8 @@ enable them through `frit-core` extras rather than importing `frit.native` direc
   - `frit.core.dat.base` and `frit.core.dat.types`: `ROMDatabase`, `FileDatabase`, `DatabaseEntry`, `EntryItem`, and
     metadata types.
   - `frit.core.dat.registry`: `DATABASE_REGISTRY` for DAT format detection and lookup.
+  - `frit.core.dat.write`: `WritableDatabase`, `WriteReport`, `convert_database()`, and `convert_collection()` for
+    writing ROM databases as DAT files and converting them between DAT formats.
   - `frit.core.dat.match`: `MatchSubject`, `ROMMatcher`, `DatabaseMatch`, and `MatchKind`.
   - `frit.core.dat.collection` and `frit.core.dat.diskcache`: `DatabaseCollection` (scanning directories or archives of
     DATs and matching against them together) and `DiskCache` (persistent `frit-dat-cache-v0` cache).

@@ -622,6 +622,7 @@ class DATCache(
     name='frit DAT cache',
     id=FORMAT,
     file_extensions=frozenset({'.json'}),
+    internal=True,
 ):
     '''A frit DAT cache, loaded from its header.
 
