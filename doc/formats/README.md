@@ -180,6 +180,7 @@ verification status.
 | [Tiger Game.com cartridge dump](./UNSUPPORTED.md#tiger-gamecom-cartridge-dump) | ❌ | ❌ | ❌ | — | — |
 | [Timex Sinclair 1510 Command Cartridge dump](./UNSUPPORTED.md#timex-sinclair-1510-command-cartridge-dump) | ❌ | ❌ | ❌ | — | — |
 | [Timex Sinclair 2068 / TC2068 Dock cartridge dump](./UNSUPPORTED.md#timex-sinclair-2068--tc2068-dock-cartridge-dump) | ❌ | ❌ | ❌ | — | — |
+| [VTech CreatiVision raw cartridge dump](./UNSUPPORTED.md#vtech-creativision-raw-cartridge-dump) | ❌ | ❌ | ❌ | — | — |
 | [Watara SuperVision cartridge dump](./rom/watara.md#watara-supervision-cartridge-dump) | ✅ | ✅ | ❌ | — | ✅ |
 | [Welback Mega Duck / Cougar Boy cartridge dump](./rom/welback.md#welback-mega-duck--cougar-boy-cartridge-dump) | ✅ | ✅ | ❌ | — | ✅ |
 

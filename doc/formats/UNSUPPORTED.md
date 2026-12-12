@@ -3211,6 +3211,20 @@ A `NUONROM-DISK` header identifies an image whose boot entry at `0x40` names
 [Libretro core documentation](https://docs.libretro.com/library/nuance/),
 [Format documentation](https://github.com/andkrau/NuanceResurrection/blob/95e0e6c8c372dd54a2f61d69f4dd8a799c2e500a/src/nuonrom.cpp)
 
+### VTech CreatiVision
+
+#### VTech CreatiVision raw cartridge dump
+
+- **Support Planned**: Actual ROMs Required
+- **File Extensions**: `.bin`, `.rom`
+
+Headerless 4, 8, 12, or 18 KiB cartridge data is mapped by size. The 18 KiB variant combines
+two 8 KiB banks and one 2 KiB bank in three known orders. Representative dumps are needed to
+verify platform detection and the 18 KiB bank-order heuristics.
+
+[Libretro core documentation](https://docs.libretro.com/library/jollycv/),
+[Format documentation](https://github.com/libretro/jollycv/blob/2790d59c7194d29e83f8603ffd7e9da17f11575e/src/jcv_crvision.c)
+
 ### Zeebo
 
 #### Zeebo extracted BREW application
