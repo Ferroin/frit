@@ -111,6 +111,17 @@ and preview art.
 [Libretro core documentation](https://docs.libretro.com/library/crocods/),
 [Format documentation](https://github.com/redbug26/crocods-core/wiki/kcr)
 
+#### Amstrad CPC cassette recording in Creative Voice format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.voc`
+
+The `Creative Voice File` signature and byte `1A` precede the version and audio block offset.
+The length-prefixed blocks describe PCM tape pulses and associated sample rates.
+
+[Libretro core documentation](https://docs.libretro.com/library/caprice32/),
+[Format documentation](https://fileformats.org/audio/uncompressed/voc/)
+
 ### Apple II
 
 #### Apple II ProDOS hard disk image in HDV format
