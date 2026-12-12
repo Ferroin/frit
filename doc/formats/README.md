@@ -600,6 +600,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Sega Dreamcast VMU file descriptor in VMI format](./UNSUPPORTED.md#sega-dreamcast-vmu-file-descriptor-in-vmi-format) | ❌ | ❌ | ❌ | — | — |
 | [Sega Dreamcast VMU file in Nexus DCI format](./UNSUPPORTED.md#sega-dreamcast-vmu-file-in-nexus-dci-format) | ❌ | ❌ | ❌ | — | — |
 | [Sega Dreamcast VMU file in VMS format](./UNSUPPORTED.md#sega-dreamcast-vmu-file-in-vms-format) | ❌ | ❌ | ❌ | — | — |
+| [SnowFish application in SFA format](./UNSUPPORTED.md#snowfish-application-in-sfa-format) | ❌ | ❌ | ❌ | — | — |
 | [Sony PlayStation 2 executable in ELF format](./rom/sony.md#sony-playstation-2-executable-in-elf-format) | ⚠️ | ⚠️ | ❌ | — | ✅ |
 | [Sony PlayStation 3 executable with adjacent title metadata](./UNSUPPORTED.md#sony-playstation-3-executable-with-adjacent-title-metadata) | ❌ | ❌ | ❌ | — | — |
 | [Sony PlayStation 3 installed title directory](./UNSUPPORTED.md#sony-playstation-3-installed-title-directory) | ❌ | ❌ | ❌ | — | — |

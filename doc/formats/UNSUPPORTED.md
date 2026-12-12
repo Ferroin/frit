@@ -2158,6 +2158,21 @@ Images start with the `ZXTape!\x1A` signature and hold ZX81 program blocks (bloc
 
 [TZX v1.20 specification](https://worldofspectrum.net/TZXformat.html)
 
+### SnowFish
+
+#### SnowFish application in SFA format
+
+- **Support Planned**: Yes
+- **File Extensions**: Application `.app`, optional resource container `.app`, `.pak`, or `.res`
+
+The `SFA\x19` and `TFA\x19` signatures identify applications with a header containing code and BSS
+sizes and a relocation count. Optional resource companions are kept beside the application in their original
+layout, with resource containers including `*Res*.app` and files named by their resource role.
+FRIT has no selection path for this format.
+
+[Libretro SnowFish core](https://docs.libretro.com/library/snowfishemu/),
+[SnowFishEmu file format specification](https://github.com/AloysHF/SnowFishEmu/blob/24f7d5c0928b4cbbe9d3d0683c4f0c800eab2ed5/docs/Game-File-Formats.md)
+
 ### Sony PlayStation
 
 #### Sony PlayStation encrypted disc image in PBP format
