@@ -568,6 +568,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [BytePusher memory image](./UNSUPPORTED.md#bytepusher-memory-image) | ❌ | ❌ | ❌ | — | — |
 | [ChaiLove game package](./rom/chailove.md#chailove-game-package) | ✅ | ✅ | ❌ | — | ✅ |
 | [CHIP-8 / S-CHIP / XO-CHIP bytecode program](./rom/chip8.md#chip-8--s-chip--xo-chip-bytecode-program) | ✅ | ✅ | ❌ | — | ✅ |
+| [Commodore Amiga software package in RP9 format](./UNSUPPORTED.md#commodore-amiga-software-package-in-rp9-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore Amiga WHDLoad package in LHA format](./UNSUPPORTED.md#commodore-amiga-whdload-package-in-lha-format) | ❌ | ❌ | ❌ | — | — |
 | [Coolbar application in CBE format](./UNSUPPORTED.md#coolbar-application-in-cbe-format) | ❌ | ❌ | ❌ | — | — |
 | [DeHackEd patch](./rom/doom.md#dehacked-patch) | ✅ | ✅ | ❌ | — | ✅ |
