@@ -1211,6 +1211,19 @@ and byte-order variants. No freely licensed CBE sample was found.
 [Libretro Coolbar core](https://docs.libretro.com/library/coolbaremu/),
 [CoolbarEmu file format notes](https://github.com/AloysHF/CoolbarEmu/blob/6e715af40bbb8c3710186f843e11173cb2b61460/docs/Game-File-Formats.md)
 
+### Dingoo A320
+
+#### Dingoo A320 application in CCDL format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.app`
+
+A `CCDL` header starts a package with import and export descriptors and a `RAWD` descriptor at
+`0x60`. The RAWD metadata identifies the MIPS32 program and supplies its entry point and size.
+
+[Libretro core documentation](https://docs.libretro.com/library/dingooemu/),
+[Format documentation](https://github.com/AloysHF/DingooEmu/blob/1992af8c08b48fffa42ea3f65e5610b6655580b3/crates/dingooemu-core/src/package.rs)
+
 ### Elektor TV Games Computer
 
 #### Elektor TV Games Computer program in PGM format
@@ -1414,6 +1427,19 @@ XORed with the key after each key byte is inverted. No freely licensed `.fxe` sa
 - **File Extensions**: `.bin`
 
 Headerless 512 KiB dumps of the system firmware. Real dumps are needed to establish detection heuristics.
+
+### Gemei A330
+
+#### Gemei A330 application in CCDL format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.cc`, `.c2s`, `.c3s`
+
+The `CCDL` package uses `RAWD` metadata to identify an ARM32 program and its ABI. Its import and
+export descriptors, load address, and entry point describe the executable for the target firmware.
+
+[Libretro core documentation](https://docs.libretro.com/library/dingooemu/),
+[Format documentation](https://github.com/AloysHF/DingooEmu/blob/1992af8c08b48fffa42ea3f65e5610b6655580b3/crates/dingooemu-core/src/package.rs)
 
 ### IBM PC and compatibles
 
