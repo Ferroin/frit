@@ -1751,6 +1751,19 @@ registers and emulator configuration in the `0x2000–0x23FF` shadow block.
 
 [Jupiter Ace ACE snapshot format FAQ](https://www.jupiter-ace.co.uk/faq_ace_format.html)
 
+### KDDI ezplus
+
+#### KDDI ezplus application package in KJX format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.kjx`
+
+The `KJX` signature precedes length-prefixed filename fields and a 16-bit big-endian descriptor length.
+The descriptor supplies application metadata, and the remaining bytes form the JAR payload.
+
+[Libretro core documentation](https://docs.libretro.com/library/freej2me_plus/),
+[Format documentation](https://github.com/TASEmulators/freej2me-plus/blob/54e98397413a51a158e0494337109a6add79d962/src/org/recompile/mobile/MobilePlatform.java#L684)
+
 ### LaserDisc arcade
 
 #### LaserDisc arcade ROM and media set with Daphne framefile
