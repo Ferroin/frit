@@ -41,12 +41,14 @@ from frit.frontend.cli.util import (
     log_message,
     make_progress,
     new_output,
+    parse_flags,
     progress_option,
     show_progress,
 )
 lazy import frit.frontend.cli.util
 
 lazy from frit.config import Config
+lazy from frit.core.file.node import CreateFlag
 lazy from tests.helpers import require_symlinks
 
 if TYPE_CHECKING:
@@ -635,3 +637,36 @@ def test_new_output_block_errors(tmp_path: Path) -> None:
             raise OSError(errno.EIO, 'disk failed')
     assert not isinstance(raised.value, click.ClickException)
     assert not tuple(tmp_path.iterdir())
+
+
+def test_parse_flags() -> None:
+    '''Flags MUST be parsed by their declared types, with bare boolean flags set and integers accepting base prefixes.'''
+    declared = {
+        'on': CreateFlag(type=bool, default=False, doc='A switch.'),
+        'level': CreateFlag(type=int, default=0, doc='A number.'),
+        'mode': CreateFlag(type=str, default='a', doc='A mode.'),
+    }
+
+    assert parse_flags(declared, ('on', 'level=0x10', 'mode=b'), 'test files') == {'on': True, 'level': 16, 'mode': 'b'}
+    assert parse_flags(declared, ('on=no',), 'test files') == {'on': False}
+    assert parse_flags(declared, (), 'test files') == {}
+
+
+@pytest.mark.parametrize(('values', 'message'), (
+    (('other',), "Unknown flag 'other' for test files"),
+    (('on', 'on=yes'), "Flag 'on' given more than once"),
+    (('level',), "Flag 'level' requires a value"),
+    (('level=ten',), "Invalid value for flag 'level'"),
+    (('on=maybe',), "Invalid value for flag 'on'"),
+))
+def test_parse_flags_invalid(values: tuple[str, ...], message: str) -> None:
+    '''Unknown, repeated, missing, and unparsable flag values MUST be rejected as bad --flags parameters.'''
+    declared = {
+        'on': CreateFlag(type=bool, default=False, doc='A switch.'),
+        'level': CreateFlag(type=int, default=0, doc='A number.'),
+    }
+
+    with pytest.raises(click.BadParameter, match=re.escape(message)) as caught:
+        parse_flags(declared, values, 'test files')
+
+    assert caught.value.param_hint == '--flags'

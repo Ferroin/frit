@@ -37,7 +37,7 @@ lazy from frit.frontend.cli._progress import GroupedProgress, ReportingProgress
 lazy from frit.frontend.cli._status import get_status
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Generator, Sequence
+    from collections.abc import Callable, Generator, Mapping, Sequence
     from multiprocessing.queues import Queue
     from pathlib import Path
     from typing import IO, Any, Final, TextIO, TypeVar
@@ -45,6 +45,7 @@ if TYPE_CHECKING:
     from rich.status import Status
 
     from frit.config import SizeUnit
+    from frit.core.file.node import CreateFlag, CreateFlagValue
     from frit.core.file.patch import PatchStage
 
     from .format_id import FormatRegistry
@@ -528,6 +529,42 @@ def log_message(log: logging.Logger, level: int, msg: str) -> None:
         return
 
     log.log(level, msg)
+
+
+def parse_flags(declared: Mapping[str, CreateFlag], values: Sequence[str], kind: str, /) -> dict[str, CreateFlagValue]:
+    '''Parse `NAME[=VALUE]` items given with a `--flags` option against the flags a format declares.
+
+       Boolean flags given without a value are set to True. Integers are
+       parsed with any base prefix Python accepts. `kind` describes the
+       files of the format in errors, such as `zip containers`. Raises
+       click.BadParameter for unknown flags, flags given more than once,
+       and values that cannot be parsed. The values are not checked
+       against declared choices; formats check them themselves.'''
+    flags: dict[str, CreateFlagValue] = {}
+
+    for item in values:
+        name, separator, raw = item.partition('=')
+        flag = declared.get(name)
+
+        if flag is None:
+            raise click.BadParameter(f'Unknown flag {name!r} for {kind}', param_hint='--flags')
+
+        if name in flags:
+            raise click.BadParameter(f'Flag {name!r} given more than once', param_hint='--flags')
+
+        try:
+            if flag.type is bool:
+                flags[name] = click.BOOL.convert(raw, None, None) if separator else True
+            elif not separator:
+                raise ValueError(f'Flag {name!r} requires a value')
+            elif flag.type is int:
+                flags[name] = int(raw, 0)
+            else:
+                flags[name] = raw
+        except (ValueError, click.BadParameter) as error:
+            raise click.BadParameter(f'Invalid value for flag {name!r}: {error}', param_hint='--flags') from error
+
+    return flags
 
 
 def exclude_formats_option(
