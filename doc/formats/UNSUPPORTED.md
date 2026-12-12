@@ -2228,6 +2228,29 @@ geometry and platform checks.
 
 [PC-98 disk image layout and extension notes](https://github.com/o-p-a/fdimageid)
 
+#### NEC PC-9800 / PC-9801 hard disk image in Virtual98 HDD format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.hdd`
+
+A Virtual98 header begins with `VHD1.00` and describes the cylinders, heads, sector size,
+and sector count. The raw sector data follows.
+
+[Libretro core documentation](https://docs.libretro.com/library/neko_project_ii_kai/),
+[Format documentation](https://github.com/AZO234/NP2kai/blob/5939e0c6d5985c4c08fc70f289a83290e5d3e6f7/fdd/sxsihdd.c)
+
+#### NEC PC-9800 / PC-9801 RaSCSI hard disk image
+
+- **Support Planned**: Actual ROMs Required
+- **File Extensions**: `.hdn`
+
+A headerless SCSI disk image uses 512-byte sectors and eight surfaces, with 25 or 32 sectors per
+track according to controller configuration. Representative images are needed to confirm
+detectable geometry and partition cues.
+
+[Libretro core documentation](https://docs.libretro.com/library/neko_project_ii_kai/),
+[Format documentation](https://github.com/AZO234/NP2kai/blob/5939e0c6d5985c4c08fc70f289a83290e5d3e6f7/fdd/sxsihdd.c)
+
 ### Nichibutsu My Vision
 
 #### Nichibutsu My Vision cartridge dump
