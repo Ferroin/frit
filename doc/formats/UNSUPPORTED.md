@@ -1592,6 +1592,30 @@ has a 64-byte header with its length and GBK path followed by its data. The firs
 [Libretro LavaX core](https://docs.libretro.com/library/lavaxemu/),
 [LavaXEmu PAC reader](https://github.com/AloysHF/LavaXEmu/blob/eb6934d20096f4deb91e6c334d34be6430dc627e/crates/lavaxemu-core/src/package.rs)
 
+### Microsoft MSX
+
+#### Microsoft MSX compressed floppy disk image in XSA format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.xsa`
+
+The `50 43 4B 08` signature is followed by little-endian original and compressed sizes and a
+NUL-terminated filename. An LZ77 stream expands to a sector image.
+
+[Libretro core documentation](https://docs.libretro.com/library/openmsx/),
+[Format documentation](https://github.com/openMSX/openMSX/blob/412aed44839bba56a9f8cb3eb44498225983a6fd/src/fdc/XSAExtractor.cc)
+
+#### Microsoft MSX cassette recording in WAV format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.wav`
+
+A WAV recording carries the MSX cassette signal. The cassette protocol uses frequency-shift keying
+with distinct pulse patterns at 1,200 and 2,400 baud and a leader before each block.
+
+[Libretro core documentation](https://docs.libretro.com/library/openmsx/),
+[Format documentation](https://map.grauw.nl/resources/system/msxtech.pdf#page=175)
+
 ### Microsoft Windows CE / Windows Mobile
 
 #### Microsoft Windows CE / Windows Mobile installation cabinet with binary manifest
@@ -1675,6 +1699,20 @@ Native Xbox 360 executable starting with the big-endian `XEX2` signature, module
 and optional headers (including the Execution ID `0x00040006` carrying Title ID, Media ID, and region flags).
 
 [Xenia XEX2 header definitions][xenia-xex2-header-definitions]
+
+### Multiple platforms
+
+#### Floppy disk image in DMK format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.dmk`, also `.dsk`
+
+A 16-byte header gives write protection, track count, track length, and disk flags. A
+128-byte table at the start of each track record identifies ID address marks and their density. The
+header fields and file length establish the geometry for MSX and TRS-80-compatible disk images.
+
+[Libretro core documentation](https://docs.libretro.com/library/openmsx/),
+[Format documentation](https://github.com/openMSX/openMSX/blob/412aed44839bba56a9f8cb3eb44498225983a6fd/src/fdc/DMKDiskImage.cc)
 
 ### NEC PC-9800 / PC-9801
 
