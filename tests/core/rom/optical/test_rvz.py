@@ -1345,3 +1345,63 @@ def test_write_rvz_validation_errors() -> None:
     out_empty = io.BytesIO()
     write_rvz(out_empty, io.BytesIO(b'\x00' * 0x80), disc_type=RVZDiscType.GAMECUBE)
     assert RVZFile(io.BytesIO(out_empty.getvalue())).iso_file_size == 0x80
+
+
+@pytest.mark.parametrize('table', ('short-disc', 'disabled-hashes', 'out-of-bounds', 'truncated-partition', 'overlap'))
+def test_write_rvz_falls_back_for_unusable_wii_partition_table(table: str) -> None:
+    '''A Wii image with unusable partition metadata can still round-trip as raw data.'''
+    from frit.core.rom.optical.rvz import write_rvz
+
+    # WiiBrew's Wii disc layout gives table and data offsets in four-byte units.
+    disc = bytearray(0x98000 if table != 'short-disc' else 0x10000)
+    disc[:6] = b'RSTE01'
+    disc[0x18:0x1c] = b'\x5d\x1c\x9e\xa3'
+    match table:
+        case 'disabled-hashes':
+            disc[0x60] = 1
+        case 'out-of-bounds':
+            struct.pack_into('>II', disc, 0x40000, 2, (len(disc) - 8) >> 2)
+        case 'truncated-partition':
+            struct.pack_into('>II', disc, 0x40000, 1, 0x40020 >> 2)
+            struct.pack_into('>II', disc, 0x40020, (len(disc) - 4) >> 2, 0)
+        case 'overlap':
+            struct.pack_into('>II', disc, 0x40000, 2, 0x40020 >> 2)
+            for index, partition in enumerate((0x50000, 0x60000)):
+                struct.pack_into('>II', disc, 0x40020 + 8 * index, partition >> 2, index)
+                struct.pack_into('>II', disc, partition + 0x2b8, (0x80000 - partition) >> 2, 0x10000 >> 2)
+
+    output = io.BytesIO()
+    write_rvz(
+        output, io.BytesIO(disc), disc_type=RVZDiscType.WII, compression=RVZCompression.NONE, common_key=bytes(16),
+    )
+    output.seek(0)
+    result = RVZFile(output)
+    assert not result.partitions
+    assert result.open_disc().read() == disc
+
+
+@pytest.mark.parametrize('budget', ('caller-only', 'reserved'))
+def test_rvz_read_ahead_falls_back_without_worker_slots(budget: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    from frit.core.rom.optical import rvz
+    from frit.core.threads import get_max_threads, reserve_threads, set_max_threads
+
+    unit = RVZ_MIN_CHUNK_SIZE
+    data = b''.join(bytes((index,)) * unit for index in range(1, 5))
+    image = RVZFile(io.BytesIO(_build_rvz(iso_file_size=unit + len(data), raw_regions=[(unit, data, False, False)])))
+
+    def unexpected_executor(**_options: object) -> None:
+        pytest.fail('Read-ahead started workers without thread slots')
+
+    monkeypatch.setattr(rvz, 'ThreadPoolExecutor', unexpected_executor)
+    previous = get_max_threads()
+    set_max_threads(1 if budget == 'caller-only' else 2)
+    try:
+        with reserve_threads(1) as reservation:
+            assert reservation.count == int(budget == 'reserved')
+            stream = image.open_disc()
+            stream.seek(unit)
+            with stream.read_ahead():
+                assert stream.read(unit + 5) == data[:unit + 5]
+                assert stream.read() == data[unit + 5:]
+    finally:
+        set_max_threads(previous)

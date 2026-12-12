@@ -10,6 +10,7 @@ lazy import subprocess
 lazy import sys
 
 lazy from concurrent.futures import ThreadPoolExecutor
+lazy from pathlib import Path
 lazy from shutil import copyfile
 lazy from threading import Event, Thread
 lazy from zipfile import ZipFile
@@ -42,7 +43,6 @@ lazy from tests.helpers import require_symlinks
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-    from pathlib import Path
     from typing import Final
 
     from frit.core.file.node import Container, CreateFlagValue
@@ -982,3 +982,50 @@ def test_compressed_open_sequential_default(tmp_path: Path) -> None:
 
     with node.open_sequential() as stream:
         assert stream.read() == b'payload'
+
+
+def test_base_verification_rejects_duplicate_member(tmp_path: Path) -> None:
+    path = tmp_path / 'duplicates.zip'
+    with ZipFile(path, 'w') as archive:
+        archive.writestr('same', b'first')
+        with pytest.warns(UserWarning, match='Duplicate name'):
+            archive.writestr('same', b'second')
+
+    entries = Archive._verification_entries(Zip(path))
+    name, hashes, open_member = next(entries)
+    assert name == 'same'
+    assert tuple(hashes()) == ('crc32',)
+    with open_member() as source:
+        assert source.read() in (b'first', b'second')
+    with pytest.raises(ValueError, match='cannot address duplicate member'):
+        next(entries)
+
+
+def test_extract_directory_keeps_relative_descendants(tmp_path: Path) -> None:
+    path = tmp_path / 'tree.zip'
+    with ZipFile(path, 'w') as archive:
+        archive.writestr('prefix/nested/file', b'payload')
+        archive.writestr('prefix/empty/', b'')
+        archive.writestr('prefix-other/file', b'outside')
+    target = tmp_path / 'out'
+    Zip(path).extract_directory(Path('prefix'), target)
+    assert (target / 'nested' / 'file').read_bytes() == b'payload'
+    assert (target / 'empty').is_dir()
+    assert sorted(child.name for child in target.iterdir()) == ['empty', 'nested']
+
+
+@pytest.mark.parametrize(('prefix', 'message'), (
+    ('missing', 'does not exist'),
+    ('file', 'does not exist'),
+    ('ambiguous', 'Conflicting archive paths'),
+))
+def test_extract_directory_rejects_missing_or_conflicting_prefix(tmp_path: Path, prefix: str, message: str) -> None:
+    path = tmp_path / 'tree.zip'
+    with ZipFile(path, 'w') as archive:
+        archive.writestr('file', b'file')
+        archive.writestr('ambiguous', b'file')
+        archive.writestr('ambiguous/child', b'child')
+    target = tmp_path / 'out'
+    with pytest.raises(ValueError, match=message):
+        Zip(path).extract_directory(Path(prefix), target)
+    assert not target.exists()

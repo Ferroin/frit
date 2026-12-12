@@ -66,6 +66,7 @@ def test_official_download_and_terms(tmp_path: Path, monkeypatch: pytest.MonkeyP
     '''Official updates MUST reuse acceptance and ask again before submitting changed terms.'''
     terms = '<head><title>Ignored</title></head><body><h1>Terms</h1><p>Version one</p></body>'
     form_response = _form('download_request', 'Request')
+    request_page = _form('terms_accept', 'I accept')
     download_response = _form('download_file', 'Download!!')
     pack = _pack()
     advanced: dict[ProgressUnit, int] = dict.fromkeys(ProgressUnit, 0)
@@ -89,7 +90,7 @@ def test_official_download_and_terms(tmp_path: Path, monkeypatch: pytest.MonkeyP
             if url == _datomatic.TERMS_URL:
                 return _Response(url=url, text=terms)
             assert url == _datomatic.DAILY_URL
-            return _Response(text=_form('terms_accept', 'I accept'))
+            return _Response(text=request_page)
 
         def post(self: Self, url: str, *, data: dict[str, str], **kwargs: object) -> _Response:
             posted.append((url, data))
@@ -150,6 +151,14 @@ def test_official_download_and_terms(tmp_path: Path, monkeypatch: pytest.MonkeyP
         plugin.fetch()
     plugin.fetch(options=NoIntroFetchOptions(accept_terms=confirm))
     assert len(prompts) == 2
+
+    request_page = form_response.replace('</form>', '<input name="unsubmitted" type="text" value="ignored"></form>')
+    posted.clear()
+    plugin.fetch()
+    assert len(posted) == 2
+    assert 'download_request' in posted[0][1]
+    assert 'unsubmitted' not in posted[0][1]
+    request_page = _form('terms_accept', 'I accept')
 
     download_url = 'https://unexpected.invalid/'
     with pytest.raises(DatabaseError, match='unexpected host'):

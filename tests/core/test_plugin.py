@@ -2285,3 +2285,51 @@ def test_path_options() -> None:
     assert path_options(NoIntroDatabaseConfig) == {'state_dir', 'discover_paths', 'source_path'}
     assert path_options(FormatPluginConfig) == frozenset()
     assert path_options(int) == frozenset()
+
+
+def test_default_dependency_added_during_operation_loads_chain_once(
+    monkeypatch: pytest.MonkeyPatch, manager: PluginManager,
+) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    gate = Event()
+    completed = Event()
+    events: list[tuple[str, str]] = []
+    dep_mod = f'{_MODNAME}_late_dependency'
+
+    class Dependency(FritPlugin[None], name='Late dependency'):
+        __slots__ = ()
+
+        @property
+        def plugin_provides_rom_formats(self: Self) -> bool:
+            return True
+
+        def plugin_load(self: Self) -> None:
+            events.append(('load', 'root'))
+
+    _install_module(monkeypatch, {'root': Dependency}, modname=dep_mod)
+    _install_module(monkeypatch, {'leaf': _dep('middle'), 'middle': _dep(f'{dep_mod}:root')})
+    manager.load_plugin_module(_MODNAME, config=_deps(events, 'leaf', 'middle'))
+    manager.load_plugins(PluginKind.ROM)
+    assert _pids(manager, PluginState.BLOCKED) == {'middle', 'leaf'}
+
+    def register() -> None:
+        assert gate.wait(5)
+        manager.add_default_module(dep_mod)
+        completed.set()
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        registered = pool.submit(register)
+        with manager._operation():
+            gate.set()
+            assert completed.wait(5)
+            assert _pids(manager, PluginState.BLOCKED) == {'middle', 'leaf'}
+        registered.result(timeout=5)
+
+    manager.load_plugins(PluginKind.ROM)
+    manager.load_plugins(PluginKind.ROM)
+    assert [entry for entry in events if entry[0] == 'load'] == [
+        ('load', 'root'), ('load', 'middle'), ('load', 'leaf'),
+    ]
+    assert _pids(manager, PluginState.LOADED) == {'root', 'middle', 'leaf'}

@@ -3,6 +3,7 @@
 
 '''Tests for CHD v5 write support, codecs, and native/pure-Python parity.'''
 
+from hashlib import shake_256
 from io import BytesIO
 from typing import TYPE_CHECKING
 
@@ -12,7 +13,7 @@ from frit.core.rom.optical.chd import _bitstream, _ecc, _flac, _native
 from frit.core.rom.optical.chd.cd import CHDCD, write_cd_chd
 from frit.core.rom.optical.chd.codec import CD_FRAME_SIZE, HuffmanCodec, get_codec
 from frit.core.rom.optical.chd.dvd import CHDDVD, write_dvd_chd
-from frit.core.rom.optical.chd.file import CHDFile, HunkStorage, MetadataEntry, write_chd
+from frit.core.rom.optical.chd.file import CHDFile, CHDTuning, HunkStorage, MetadataEntry, write_chd
 from frit.core.rom.optical.cue import HIGH_DENSITY_LBA, CUETrack, CUETrackType
 from frit.core.threads import get_max_threads, set_max_threads
 
@@ -254,3 +255,30 @@ def test_write_chd_large_hunks(monkeypatch: pytest.MonkeyPatch) -> None:
     write_chd(buf, BytesIO(data), logical_bytes=len(data), hunk_bytes=4096, unit_bytes=2048, codecs=('zlib',))
     buf.seek(0)
     assert CHDFile(buf).read_logical(0, len(data)) == data
+
+
+def test_chd_roundtrips_nonsequential_self_references_and_hash_windows() -> None:
+    hunk_size = 4096
+    first = b'A' * hunk_size
+    raw = shake_256(b'CHD fixture').digest(hunk_size)
+    third = b'C' * hunk_size
+    fourth = b'D' * hunk_size
+    data = first + raw + third + fourth + first + fourth
+    output = BytesIO()
+    write_chd(
+        output, BytesIO(data), logical_bytes=len(data), hunk_bytes=hunk_size, unit_bytes=2048, codecs=('zlib',),
+    )
+    reader = CHDFile(output, tuning=CHDTuning(hash_window_bytes=hunk_size))
+    assert [entry.storage for entry in reader.hunk_map] == [
+        HunkStorage.COMPRESSED, HunkStorage.UNCOMPRESSED, HunkStorage.COMPRESSED,
+        HunkStorage.COMPRESSED, HunkStorage.SELF, HunkStorage.SELF,
+    ]
+    assert [entry.offset for entry in reader.hunk_map[-2:]] == [0, 3]
+    with reader._scan_logical_hashes() as scan:
+        assert reader.read_logical(2 * hunk_size, hunk_size) == third
+        assert reader.read_logical(hunk_size - 20, hunk_size + 40) == data[hunk_size - 20:2 * hunk_size + 20]
+        assert reader.read_logical(4 * hunk_size - 20, hunk_size + 40) == data[4 * hunk_size - 20:5 * hunk_size + 20]
+        checks = scan.finish()
+    assert set(checks) == {'raw_sha1', 'sha1'}
+    assert all(check.valid for check in checks.values())
+    assert reader.recorded_hashes() == checks

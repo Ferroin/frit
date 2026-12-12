@@ -3,6 +3,7 @@
 
 '''Tests for persistent ROM report storage.'''
 
+import json
 import sqlite3
 
 from compression import zstd
@@ -251,3 +252,42 @@ def test_dependency_link_retarget(tmp_path: Path) -> None:
     alias.symlink_to(second)
     assert cache.get('game') is None
     assert cache.prune().removed == 1
+
+
+@pytest.mark.parametrize('damage', ('extra-field', 'fingerprint', 'backing-path', 'plugin-version', 'relative-path'))
+def test_lookup_recovers_from_invalid_manifest(tmp_path: Path, damage: str) -> None:
+    database = tmp_path / 'info.sqlite3'
+    source = tmp_path / 'game'
+    source.touch()
+    cache = ROMInfoCache(database, max_entries=8)
+    entry = ROMInfoEntry(
+        revision='', version='old', format_id='test', plugins={'module:plugin': '1'}, required=(source,),
+        dependencies=((source, path_fingerprint(source)),), report={'title': 'old'}, selected=(), hashes={},
+    )
+    cache.put('game', source, entry)
+    original = cache.get('game')
+    assert original is not None
+    with closing(sqlite3.connect(database)) as db, db:
+        manifest = json.loads(db.execute("SELECT manifest FROM report WHERE key = 'game'").fetchone()[0])
+        match damage:
+            case 'extra-field':
+                manifest.append([])
+            case 'fingerprint':
+                manifest[1][0][1][1] = 'invalid-device'
+            case 'backing-path':
+                manifest[1][0][1][0] = str(tmp_path / 'unrelated')
+            case 'plugin-version':
+                manifest[2]['module:plugin'] = 1
+            case 'relative-path':
+                manifest[1][0][0] = 'relative'
+        db.execute('UPDATE report SET manifest = ? WHERE key = ?', (json.dumps(manifest), 'game'))
+
+    revision, stored = cache.lookup('game')
+    assert revision == original.revision
+    assert stored is None
+    fresh = replace(entry, version='new', report={'title': 'fresh'})
+    cache.put('game', source, fresh, previous=revision)
+    recovered = cache.get('game')
+    assert recovered is not None
+    assert recovered.version == 'new'
+    assert recovered.report == fresh.report
