@@ -47,3 +47,6 @@ extend-ignore-re = [
     # Encoded or partially decoded forms of café.
     '(?i)caf(?:\\+xe9|\\xc3\\xa9|�)',
 ]
+
+[type.md.extend-words]
+gam = "gam"  # BBK electronic dictionary game package.

@@ -568,6 +568,20 @@ from ordinary soundtrack tones.
 
 [TerebikkoEmu control-tone reader](https://github.com/gameblabla/TerebikkoEmu/blob/e63fd0f44976e3a82a57a5b32c2fc0710be67ff9/src/core/tb_decode.c)
 
+### BBK Electronic Dictionary
+
+#### BBK electronic dictionary game in GAM format
+
+- **Support Planned**: Documentation Required
+- **File Extensions**: `.gam`
+
+The documented layout stores a 6502 entry point at `0x40` and a data offset at `0x42`. Support needs
+a reliable discriminator and a description of the game information block across device models.
+No freely licensed GAM sample was found.
+
+[Libretro core documentation](https://docs.libretro.com/library/bbkemu/),
+[Format documentation](https://github.com/AloysHF/BBKEmu/blob/4debb45c12ced0fc65da5229a1ee96f7a5fec5e8/docs/Game-File-Formats.md)
+
 ### Bit Corporation Gamate
 
 #### Bit Corporation Gamate cartridge dump
