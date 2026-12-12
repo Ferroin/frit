@@ -467,6 +467,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Commodore CMD FD-2000 / FD-4000 disk image in D1M / D2M / D4M format](./UNSUPPORTED.md#commodore-cmd-fd-2000--fd-4000-disk-image-in-d1m--d2m--d4m-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore CMD HD hard disk image in DHD format](./UNSUPPORTED.md#commodore-cmd-hd-hard-disk-image-in-dhd-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore disk image in X64 format](./UNSUPPORTED.md#commodore-disk-image-in-x64-format) | ❌ | ❌ | ❌ | — | — |
+| [Floppy disk image in DMK format](./UNSUPPORTED.md#floppy-disk-image-in-dmk-format) | ❌ | ❌ | ❌ | — | — |
 | [Fujitsu FM Towns disk image in D88 format](./rom/fujitsu.md#fujitsu-fm-towns-disk-image-in-d88-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Fujitsu FM Towns disk image in HDM format](./rom/fujitsu.md#fujitsu-fm-towns-disk-image-in-hdm-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Fujitsu FM Towns hard disk image](./UNSUPPORTED.md#fujitsu-fm-towns-hard-disk-image) | ❌ | ❌ | ❌ | — | — |
@@ -475,6 +476,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [IBM PC virtual hard disk image in QCOW format](./UNSUPPORTED.md#ibm-pc-virtual-hard-disk-image-in-qcow-format) | ❌ | ❌ | ❌ | — | — |
 | [IBM PC virtual hard disk image in QCOW2 format](./UNSUPPORTED.md#ibm-pc-virtual-hard-disk-image-in-qcow2-format) | ❌ | ❌ | ❌ | — | — |
 | [IBM PC virtual hard disk image in VHD format](./UNSUPPORTED.md#ibm-pc-virtual-hard-disk-image-in-vhd-format) | ❌ | ❌ | ❌ | — | — |
+| [Microsoft MSX compressed floppy disk image in XSA format](./UNSUPPORTED.md#microsoft-msx-compressed-floppy-disk-image-in-xsa-format) | ❌ | ❌ | ❌ | — | — |
 | [MSX disk image](./rom/microsoft.md#msx-disk-image) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [MSX hard disk image](./rom/microsoft.md#msx-hard-disk-image) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [NEC PC-8000 / PC-8800 disk image in D88 format](./rom/nec.md#nec-pc-8000--pc-8800-disk-image-in-d88-format) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
@@ -527,6 +529,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Jupiter Cantab Jupiter Ace cassette image in TAP format](./UNSUPPORTED.md#jupiter-cantab-jupiter-ace-cassette-image-in-tap-format) | ❌ | ❌ | ❌ | — | — |
 | [Jupiter Cantab Jupiter Ace cassette image in TZX format](./UNSUPPORTED.md#jupiter-cantab-jupiter-ace-cassette-image-in-tzx-format) | ❌ | ❌ | ❌ | — | — |
 | [Jupiter Cantab Jupiter Ace cassette recording in WAV format](./UNSUPPORTED.md#jupiter-cantab-jupiter-ace-cassette-recording-in-wav-format) | ❌ | ❌ | ❌ | — | — |
+| [Microsoft MSX cassette recording in WAV format](./UNSUPPORTED.md#microsoft-msx-cassette-recording-in-wav-format) | ❌ | ❌ | ❌ | — | — |
 | [MSX cassette image in CAS format](./rom/microsoft.md#msx-cassette-image-in-cas-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Oric cassette image in TAP format](./UNSUPPORTED.md#oric-cassette-image-in-tap-format) | ❌ | ❌ | ❌ | — | — |
 | [Sharp X1 cassette image in TAP format](./UNSUPPORTED.md#sharp-x1-cassette-image-in-tap-format) | ❌ | ❌ | ❌ | — | — |
