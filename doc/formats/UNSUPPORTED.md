@@ -1604,6 +1604,17 @@ EmuSCV cartridge container starting with a 32-byte header (`EmuSCV` magic, `0x19
 
 [Libretro EmuSCV documentation](https://docs.libretro.com/library/emuscv/)
 
+#### Epoch Super Cassette Vision split cartridge dump
+
+- **Support Planned**: Actual ROMs Required
+- **File Extensions**: First part `.0`, additional parts `.1`, `.2`, and `.3`
+
+The first part is selected as content. The other parts are numbered in cartridge order and share the first
+part’s stem and directory. Representative sets are needed to verify valid combinations and bank mapping.
+
+[Libretro core documentation](https://docs.libretro.com/library/emuscv/),
+[Format documentation](https://abdess.github.io/retrobios/emulators/emuscv/)
+
 ### Fujitsu FM Towns
 
 #### Fujitsu FM Towns disc image in BIN/CUE format
