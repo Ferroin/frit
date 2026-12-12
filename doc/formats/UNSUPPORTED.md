@@ -2002,6 +2002,17 @@ with distinct pulse patterns at 1,200 and 2,400 baud and a leader before each bl
 [Libretro core documentation](https://docs.libretro.com/library/openmsx/),
 [Format documentation](https://map.grauw.nl/resources/system/msxtech.pdf#page=175)
 
+#### Microsoft MSX floppy image in fMSX FDI format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.fdi`
+
+The `FDI` signature precedes geometry and offsets for the description and sector data. The track
+directory records per-sector geometry, length codes, flags, and offsets.
+
+[Libretro core documentation](https://docs.libretro.com/library/fmsx/),
+[Format documentation](https://github.com/libretro/fmsx-libretro/blob/4de11755ce4f196ac1c8a7bb20bb4eccbc87a7d4/EMULib/FDIDisk.c)
+
 ### Microsoft Windows CE / Windows Mobile
 
 #### Microsoft Windows CE / Windows Mobile installation cabinet with binary manifest
