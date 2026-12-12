@@ -2735,6 +2735,19 @@ select the region, so images need not carry one. Actual dumps are needed to esta
 [Mednafen Saturn documentation](https://mednafen.github.io/documentation/ss.html),
 [Mednafen Saturn loader](https://github.com/libretro-mirrors/mednafen-git/blob/f0ee9d595db68ad5247ba5ac6a8367fdced9c3fc/src/ss/ss.cpp#L1618)
 
+### Sega SF-7000
+
+#### Sega SF-7000 raw floppy image
+
+- **Support Planned**: Actual ROMs Required
+- **File Extensions**: `.sf7`
+
+A headerless 163,840-byte dump stores 640 sectors of 256 bytes each in the standard Sega Disk BASIC
+geometry. Representative images are needed to verify filesystem cues for detecting this disk layout.
+
+[Libretro core documentation](https://docs.libretro.com/library/bluemsx/),
+[Format documentation](https://www.smspower.org/forums/20446-TransitioningSF7000DumpsToUseSf7DskFormatInsteadOfSf7)
+
 ### Sharp X1
 
 #### Sharp X1 cassette image in TAP format
