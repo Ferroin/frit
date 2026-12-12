@@ -2077,6 +2077,19 @@ records.
 
 [EasyRPG liblcf LDB reader](https://github.com/EasyRPG/liblcf/blob/6854310c3432e553fd4ae672ce861899c80c3bd0/src/ldb_reader.cpp)
 
+### Rumbledethumps Picocomputer 6502
+
+#### Rumbledethumps Picocomputer 6502 program in RP6502 format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.rp6502`
+
+A shebang containing `rp6502` identifies a file of binary memory chunks and optional named assets.
+Text record headers provide destination addresses, byte lengths, and CRC-32 values.
+
+[Libretro core documentation](https://docs.libretro.com/library/rp6502/),
+[Format documentation](https://picocomputer.github.io/sdk.html#rom-file-format)
+
 ### ScummVM
 
 #### ScummVM game launcher descriptor

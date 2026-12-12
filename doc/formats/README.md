@@ -612,6 +612,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [PICO-8 cartridge in PNG format](./rom/pico8.md#pico-8-cartridge-in-png-format) | ✅ | ✅ | ❌ | — | ✅ |
 | [PICO-8 cartridge in raw format](./rom/pico8.md#pico-8-cartridge-in-raw-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [PICO-8 cartridge in text format](./rom/pico8.md#pico-8-cartridge-in-text-format) | ✅ | ✅ | ❌ | — | ✅ |
+| [Rumbledethumps Picocomputer 6502 program in RP6502 format](./UNSUPPORTED.md#rumbledethumps-picocomputer-6502-program-in-rp6502-format) | ❌ | ❌ | ❌ | — | — |
 | [Sega Dreamcast VMU file descriptor in VMI format](./UNSUPPORTED.md#sega-dreamcast-vmu-file-descriptor-in-vmi-format) | ❌ | ❌ | ❌ | — | — |
 | [Sega Dreamcast VMU file in Nexus DCI format](./UNSUPPORTED.md#sega-dreamcast-vmu-file-in-nexus-dci-format) | ❌ | ❌ | ❌ | — | — |
 | [Sega Dreamcast VMU file in VMS format](./UNSUPPORTED.md#sega-dreamcast-vmu-file-in-vms-format) | ❌ | ❌ | ❌ | — | — |
