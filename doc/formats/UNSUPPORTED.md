@@ -996,6 +996,17 @@ size) followed by the raw file payload.
 
 [VICE file formats specification](https://vice-emu.sourceforge.io/vice_17.html)
 
+#### Commodore 1541 GCR disk image in NBZ format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.nbz`
+
+A Basic Compression Library LZ77 stream expands to a complete NIB image, whose `MNIB-1541-RAW`
+header and track table identify the captured GCR data.
+
+[Libretro core documentation](https://docs.libretro.com/library/vice/),
+[Format documentation](https://old-file-viewer.bobpritchett.com/docs/commodore-t64-and-g64-format)
+
 ### Commodore Amiga
 
 #### Commodore Amiga disk image in ADF format
