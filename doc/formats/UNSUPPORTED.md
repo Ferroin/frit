@@ -1751,6 +1751,46 @@ registers and emulator configuration in the `0x2000–0x23FF` shadow block.
 
 [Jupiter Ace ACE snapshot format FAQ](https://www.jupiter-ace.co.uk/faq_ace_format.html)
 
+### LaserDisc arcade
+
+#### LaserDisc arcade ROM and media set with Daphne framefile
+
+- **Support Planned**: Yes
+- **File Extensions**: Framefile `.txt`, ROM archive `.zip`, video `.m2v`, audio `.ogg`, optional frame index `.dat` and options `.commands`
+
+The framefile names the media directory on its first line, followed by starting frame numbers and video
+filenames. HypseusHW uses `framefile/<game>.txt` and `roms/<game>.zip` under a shared root. Audio and
+frame indexes use the video stem, and the core can generate an index when needed.
+FRIT has no selection path for this format.
+
+[Libretro core documentation](https://docs.libretro.com/library/hypseushw/),
+[Format documentation](https://github.com/Reznnate/hypseushw#how-to-set-up-your-games)
+
+#### LaserDisc arcade game in Singe 1 format
+
+- **Support Planned**: Yes
+- **File Extensions**: Launch descriptor `.bat` or framefile `.txt`, script `.singe`, video `.m2v`, audio `.ogg`, optional index `.dat`
+
+The batch file names the Singe script and framefile, which maps frame numbers to video filename paths.
+When a framefile is selected, HypseusHW looks for a same-stem batch file beside the framefile directory.
+External script assets keep their original relative paths and file extensions.
+FRIT has no selection path for this format.
+
+[Libretro core documentation](https://docs.libretro.com/library/hypseushw/),
+[Format documentation](https://github.com/Reznnate/hypseushw#how-to-set-up-your-games)
+
+#### LaserDisc arcade game in Singe 2 format
+
+- **Support Planned**: Yes
+- **File Extensions**: Launch descriptor `.bat`, script `.singe`, video `.mp4`, `.m4v`, or `.mkv`, optional framefile `.txt`
+
+The batch file identifies the Singe script and video. The video provides both frames and audio, and
+the script refers to companion assets by their original relative paths. The core can find a same-stem
+batch file from a framefile. FRIT has no selection path for this format.
+
+[Libretro core documentation](https://docs.libretro.com/library/hypseushw/),
+[Format documentation](https://github.com/Reznnate/hypseushw#how-to-set-up-your-games)
+
 ### LavaX
 
 #### LavaX program in LAV format
