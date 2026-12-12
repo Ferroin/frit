@@ -1040,6 +1040,17 @@ header and track table identify the captured GCR data.
 [Libretro core documentation](https://docs.libretro.com/library/vice/),
 [Format documentation](https://old-file-viewer.bobpritchett.com/docs/commodore-t64-and-g64-format)
 
+#### Commodore disk file archive in LyNX format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.lnx`, `.lyx`
+
+A short Commodore BASIC program precedes a directory describing member names, file types, and block
+counts. The concatenated member data uses 254-byte block boundaries.
+
+[Libretro core documentation](https://docs.libretro.com/library/frodo/),
+[Format documentation](https://www.infinite-loop.at/Power64/Documentation/Power64-ReadMe/AE-File_Formats.html)
+
 ### Commodore Amiga
 
 #### Commodore Amiga disk image in ADF format
