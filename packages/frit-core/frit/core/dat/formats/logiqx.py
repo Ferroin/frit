@@ -498,12 +498,13 @@ def _entry_lines(entry: DatabaseEntry, xml: _XMLWriter) -> Iterator[str]:
     identifiers = dict(entry.identifiers)
     attributes.append(('id', identifiers.pop('id', None)))
 
-    for name in identifiers:
-        xml.lose(LossKind.DROPPED_FIELD, f'identifiers.{name}', 'Logiqx XML DAT files cannot hold this identifier')
-
     attributes.extend(
         (key, extra.pop(key)) for key in _ENTRY_ATTRIBUTE_ORDER if key in extra and scalar_text(extra[key]) is not None
     )
+
+    for name, identifier in identifiers.items():
+        xml.lose(LossKind.MOVED_FIELD, f'identifiers.{name}', 'Written as an attribute, which is read back as extra data')
+        attributes.append((name, identifier))
 
     for key in ('name', 'cloneof', 'id'):
         if key in extra:
@@ -575,7 +576,8 @@ class LogiqxDAT(
        to `yes`. Extra data of entries named after an attribute of the
        Logiqx DTD or its SabreTools extensions is written as attributes,
        and other extra data as child elements, in DTD order where the DTD
-       defines one. Extra data of files is written as attributes. Serial
+       defines one. Identifiers other than `id` are written as attributes
+       named after them. Extra data of files is written as attributes. Serial
        numbers of an entry that none of its files have are written as
        `serial` elements. Values with several parts are written as
        repeated elements, and mappings as elements with attributes.
