@@ -493,6 +493,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [IBM PC virtual hard disk image in QCOW2 format](./UNSUPPORTED.md#ibm-pc-virtual-hard-disk-image-in-qcow2-format) | ❌ | ❌ | ❌ | — | — |
 | [IBM PC virtual hard disk image in VHD format](./UNSUPPORTED.md#ibm-pc-virtual-hard-disk-image-in-vhd-format) | ❌ | ❌ | ❌ | — | — |
 | [Microsoft MSX compressed floppy disk image in XSA format](./UNSUPPORTED.md#microsoft-msx-compressed-floppy-disk-image-in-xsa-format) | ❌ | ❌ | ❌ | — | — |
+| [Microsoft MSX floppy image in fMSX FDI format](./UNSUPPORTED.md#microsoft-msx-floppy-image-in-fmsx-fdi-format) | ❌ | ❌ | ❌ | — | — |
 | [MSX disk image](./rom/microsoft.md#msx-disk-image) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [MSX hard disk image](./rom/microsoft.md#msx-hard-disk-image) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [NEC PC-8000 / PC-8800 disk image in D88 format](./rom/nec.md#nec-pc-8000--pc-8800-disk-image-in-d88-format) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
