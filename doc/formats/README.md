@@ -504,6 +504,8 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [NEC PC-9800 / PC-9801 hard disk image in HDI format](./UNSUPPORTED.md#nec-pc-9800--pc-9801-hard-disk-image-in-hdi-format) | ❌ | ❌ | ❌ | — | — |
 | [NEC PC-9800 / PC-9801 hard disk image in NHD format](./UNSUPPORTED.md#nec-pc-9800--pc-9801-hard-disk-image-in-nhd-format) | ❌ | ❌ | ❌ | — | — |
 | [NEC PC-9800 / PC-9801 hard disk image in THD format](./UNSUPPORTED.md#nec-pc-9800--pc-9801-hard-disk-image-in-thd-format) | ❌ | ❌ | ❌ | — | — |
+| [NEC PC-9800 / PC-9801 hard disk image in Virtual98 HDD format](./UNSUPPORTED.md#nec-pc-9800--pc-9801-hard-disk-image-in-virtual98-hdd-format) | ❌ | ❌ | ❌ | — | — |
+| [NEC PC-9800 / PC-9801 RaSCSI hard disk image](./UNSUPPORTED.md#nec-pc-9800--pc-9801-rascsi-hard-disk-image) | ❌ | ❌ | ❌ | — | — |
 | [NEC PC-9800 / PC-9801 raw floppy disk image](./UNSUPPORTED.md#nec-pc-9800--pc-9801-raw-floppy-disk-image) | ❌ | ❌ | ❌ | — | — |
 | [Nintendo 64 64DD disk image](./rom/nintendo.md#nintendo-64-64dd-disk-image) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
 | [Nintendo Famicom Disk System disk image in FDS format](./rom/nintendo.md#nintendo-famicom-disk-system-disk-image-in-fds-format) | ✅ | ✅ | ✅ | ✅ | ✅ |
