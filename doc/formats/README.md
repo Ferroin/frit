@@ -597,6 +597,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Handheld electronic game simulator bundle in MGW format](./rom/madrigal.md#handheld-electronic-game-simulator-bundle-in-mgw-format) | ⚠️ | ✅ | ❌ | — | ✅ |
 | [Java ME application archive in JAR format](./rom/j2me.md#java-me-application-archive-in-jar-format) | ✅ | ✅ | ❌ | — | ✅ |
 | [Java ME application descriptor in JAD format](./rom/j2me.md#java-me-application-descriptor-in-jad-format) | ⚠️ | ✅ | ❌ | — | ✅ |
+| [KDDI ezplus application package in KJX format](./UNSUPPORTED.md#kddi-ezplus-application-package-in-kjx-format) | ❌ | ❌ | ❌ | — | — |
 | [LavaX program in LAV format](./UNSUPPORTED.md#lavax-program-in-lav-format) | ❌ | ❌ | ❌ | — | — |
 | [LavaX program package in PAC format](./UNSUPPORTED.md#lavax-program-package-in-pac-format) | ❌ | ❌ | ❌ | — | — |
 | [LowRes NX program](./rom/lowresnx.md#lowres-nx-program) | ⚠️ | ✅ | ❌ | — | ✅ |
