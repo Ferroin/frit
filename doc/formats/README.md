@@ -120,6 +120,7 @@ verification status.
 | [Epoch Cassette Vision raw two-file cartridge dump](./UNSUPPORTED.md#epoch-cassette-vision-raw-two-file-cartridge-dump) | ❌ | ❌ | ❌ | — | — |
 | [Epoch Super Cassette Vision cartridge image in CART format](./UNSUPPORTED.md#epoch-super-cassette-vision-cartridge-image-in-cart-format) | ❌ | ❌ | ❌ | — | — |
 | [Epoch Super Cassette Vision raw cartridge dump](./UNSUPPORTED.md#epoch-super-cassette-vision-raw-cartridge-dump) | ❌ | ❌ | ❌ | — | — |
+| [Epoch Super Cassette Vision split cartridge dump](./UNSUPPORTED.md#epoch-super-cassette-vision-split-cartridge-dump) | ❌ | ❌ | ❌ | — | — |
 | [Fairchild Channel F cartridge dump](./rom/fairchild.md#fairchild-channel-f-cartridge-dump) | ✅ | ✅ | ❌ | — | ✅ |
 | [Fairchild Channel F Videocart image](./rom/fairchild.md#fairchild-channel-f-videocart-image) | ✅ | ✅ | ❌ | — | ❌ |
 | [GamePark GP32 SmartMedia card image](./UNSUPPORTED.md#gamepark-gp32-smartmedia-card-image) | ❌ | ❌ | ❌ | — | — |
