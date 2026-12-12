@@ -1173,6 +1173,20 @@ Captures covering both carriers and trailing-mark variants are needed to validat
 
 [TerebikkoEmu VideoSmarts tone reader](https://github.com/gameblabla/TerebikkoEmu/blob/e63fd0f44976e3a82a57a5b32c2fc0710be67ff9/src/core/tb_decode.c#L289)
 
+### Coolbar
+
+#### Coolbar application in CBE format
+
+- **Support Planned**: Documentation Required
+- **File Extensions**: `.cbe`
+
+CBE applications package ARM or Thumb executables and named resources in sections separated by eight
+`FE` bytes. Documentation is needed for reliable outer-section detection across the installed-package
+and byte-order variants. No freely licensed CBE sample was found.
+
+[Libretro Coolbar core](https://docs.libretro.com/library/coolbaremu/),
+[CoolbarEmu file format notes](https://github.com/AloysHF/CoolbarEmu/blob/6e715af40bbb8c3710186f843e11173cb2b61460/docs/Game-File-Formats.md)
+
 ### Elektor TV Games Computer
 
 #### Elektor TV Games Computer program in PGM format
