@@ -1744,6 +1744,22 @@ dumps. A complete specification of the `.pgm` layout and freely licensed sample 
 Signetics 2650 cassette binary format starting with byte `0x02` and a big-endian load address; documentation of how VC
 4000 `.tvc` files differ from Elektor TV Games Computer `.tvc` files and freely licensed samples are still needed.
 
+### Java ME
+
+#### Java ME application with JAD descriptor
+
+- **Support Planned**: Yes
+- **File Extensions**: Descriptor `.jad`, application archive `.jar`
+
+A text descriptor stores MIDlet identity fields and references its JAR through `MIDlet-Jar-URL`.
+The `MIDlet-Jar-Size` field gives the expected archive size in bytes.
+
+[Libretro core documentation](https://docs.libretro.com/library/squirreljme/),
+[Format documentation](https://docs.oracle.com/javame/dev-tools/jme-sdk-3.0-win/html/z400007746934.html)
+
+Freely licensed samples: [Cell Garden JAD/JAR pair](https://github.com/agneay/j2me-100-games/releases/tag/game-100-v1.0.0)
+(`MIT`, [license](https://github.com/agneay/j2me-100-games/blob/game-100-v1.0.0/LICENSE))
+
 ### Jupiter Cantab Jupiter Ace
 
 #### Jupiter Cantab Jupiter Ace cassette image in TAP format
@@ -2297,6 +2313,33 @@ UID, version, language count, and file records.
 
 Renamed ZIP packages installed through the N-Gage 2.0 client on S60 3rd Edition devices; a complete specification of
 the internal manifest, signature, and asset layout and freely licensed samples are still needed.
+
+### NTT DoCoMo i-appli
+
+#### NTT DoCoMo i-appli with text JAM descriptor
+
+- **Support Planned**: Yes
+- **File Extensions**: Descriptor `.jam`, executable archive `.jar`
+
+A Shift JIS descriptor stores one key and value per line, including application name, main class,
+profile and the JAR location. The JAR is named by the package URL or supplied beside the descriptor.
+FRIT has no selection path for this format.
+
+[Libretro core documentation](https://docs.libretro.com/library/squirreljme/),
+[Format documentation](https://www.docomo.ne.jp/english/binary/pdf/service/developer/make/content/iappli/technical_data/doja/jguideforDoJa3_0_E.pdf)
+
+#### NTT DoCoMo i-appli with binary ADF descriptor
+
+- **Support Planned**: Documentation Required
+- **File Extensions**: Descriptor `.adf`, application archive `.jar`, optional security and storage data `.sec` and `.sto`
+
+The binary descriptor stores metadata offsets and lengths, including the main class and package URL.
+Support needs reliable identification, an authoritative application-name offset, and confirmation
+of companion file naming and associations across device revisions. No freely licensed sample was found.
+FRIT has no selection path for this format.
+
+[Libretro core documentation](https://docs.libretro.com/library/squirreljme/),
+[Format documentation](https://github.com/SquirrelJME/SquirrelJME/blob/5fd091f1690e6e1b9455177fd40d0fb0e092f600/modules/cldc-compact/src/main/java/cc/squirreljme/jvm/launch/__AdfUtils__.java)
 
 ### Oberon RISC
 
