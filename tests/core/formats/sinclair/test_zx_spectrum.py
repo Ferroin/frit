@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''ZX Spectrum formats from the World of Spectrum format FAQ, the UDI and TZX specifications, and libspectrum.
+'''ZX Spectrum formats from the World of Spectrum format FAQ, the UDI and TZX specifications, libspectrum, and the CSW and zx-state specifications.
 
 rcheevos master (src/rhash/hash.c) hashes ZX Spectrum images with whole-file MD5.
 RetroArch master (tasks/task_database.c) uses a CRC-32 of the full contents for ordinary files.
@@ -9,7 +9,7 @@ RetroArch master (tasks/task_database.c) uses a CRC-32 of the full contents for 
 
 from hashlib import md5
 from typing import TYPE_CHECKING
-from zlib import crc32
+from zlib import compress, crc32
 
 import pytest
 
@@ -45,9 +45,8 @@ def _scl() -> bytes:
     return image + _word(sum(image), 4)
 
 
-def _udi() -> bytes:
-    track = b'\x00\x01\x00\xa1\x01'
-    image = b'UDI!' + _word(16 + len(track), 4) + bytes(8) + track
+def _udi(track: bytes = b'\x00\x01\x00\xa1\x01', *, version: int = 0) -> bytes:
+    image = b'UDI!' + _word(16 + len(track), 4) + bytes((version,)) + bytes(7) + track
     return image + _word(crc32(image, 0xffffffff), 4)
 
 
@@ -60,6 +59,26 @@ def _sna() -> bytes:
     header = bytearray(27)
     header[23:25] = _word(0x4000)
     return bytes(header) + _word(0x1234) + bytes(49150)
+
+
+def _sna_128(bank: int, remaining_banks: int) -> bytes:
+    # 48K RAM follows the registers. PC, port 7FFD and the TR-DOS flag precede the remaining banks.
+    return _sna() + _word(0x5678) + bytes((bank, 0)) + bytes(remaining_banks * 16384)
+
+
+def _z80_runs(size: int) -> bytes:
+    runs, remainder = divmod(size, 255)
+    return b'\xed\xed\xff\x42' * runs + b'\x42' * remainder
+
+
+def _z80_v1(ram: bytes) -> bytes:
+    header = bytes(6) + _word(0x1234) + bytes(4) + b'\x20' + bytes(17)
+    return header + ram + b'\0\xed\xed\0'
+
+
+def _z80_page(ram: bytes) -> bytes:
+    header = _word(23) + _word(0x1234) + bytes(21)
+    return bytes(30) + header + _word(len(ram)) + b'\x08' + ram
 
 
 def _mdos(tracks: int) -> bytes:
@@ -76,15 +95,31 @@ def _zxs() -> bytes:
 
 # A data block comprising flag FF, one data byte (42) and Spectrum parity BD.
 _TAPE_BLOCK = b'\xff\x42\xbd'
+# A standard 19-byte program header with a ten-character filename and XOR parity.
+_PROGRAM_HEADER = b'\0\0DEMO      ' + bytes(6) + b'\x03'
+_TZX_HEADER = b'ZXTape!\x1a\x01\x14'
+_CSW_SIGNATURE = b'Compressed Square Wave\x1a'
+_CSW_V2 = (_CSW_SIGNATURE + b'\x02\0' + _word(44100, 4) + _word(3, 4)
+           + b'\x02\x01\0' + b'Fixture'.ljust(16, b'\0') + compress(b'\x03\x05\x07'))
+_PZX_HEADER = _chunk(b'PZXT', b'\x01\0')
+# DATA holds a bit count, tail pulse, pulse counts for zero and one, the pulse tables and one byte of data.
+_PZX_DATA = _word(8, 4) + _word(945) + b'\x01\x01' + _word(855) + _word(1710) + b'\x42'
+_FDI_HEADER = b'FDI\x01\x01\0\x01\0'
+_SZX_HEADER = b'ZXST\x01\x05\x02\0'
+_SLT_DIRECTORY = b'\0\0\0SLT\x01\0\x03\0\x01\0\0\0' + bytes(8) + b'x'
+_Z80_UNCOMPRESSED = bytes(6) + _word(0x1234) + bytes(22 + 49152)
 # The 12-byte TeleDisk 2.1 header has the CRC-16 0x2c90 in little-endian order.
 _TD0 = bytes.fromhex('54440000150003000001902c') + b'\xff'
 
 
 @pytest.mark.parametrize(('suffix', 'extension', 'image', 'field', 'expected'), (
     ('csw', 'csw', b'Compressed Square Wave\x1a\x01\x01\x44\xac\x01\x00\0\0\0\x03', 'sample_rate', 44100),
+    ('csw', 'csw', _CSW_V2, 'pulse_count', 3),
     ('d40', 'd40', _mdos(40), 'volume_name', 'TEST'),
     ('d80', 'd80', _mdos(80), 'tracks', 80),
     ('fdi', 'fdi', b'FDI\x01\x01\0\x01\0\0\0\x1c\0\0\0' + bytes(6) + b'\x01' + bytes(7) + bytes(128), 'sectors', 1),
+    ('fdi', 'fdi', _FDI_HEADER + _word(28) + _word(33) + bytes(2) + bytes(6) + b'\x01' + bytes(7)
+     + b'Disk\0' + bytes(128), 'description', 'Disk'),
     ('hdf', 'hdf', b'RS-IDE\x1a\x10\x01\x80\0' + bytes(117 + 256), 'sector_size', 256),
     ('hdf', 'hdf', b'RS-IDE\x1a\x11\0\x16\x02' + bytes(523 + 512), 'data_offset', 534),
     ('img', 'img', bytes(819200), 'track_order', 'sequential sides'),
@@ -93,23 +128,35 @@ _TD0 = bytes.fromhex('54440000150003000001902c') + b'\xff'
     ('mgt', 'mgt', bytes(819200), 'track_order', 'alternating sides'),
     ('opd', 'opu', bytes(184320), 'sectors_per_track', 18),
     ('pzx', 'pzx', _chunk(b'PZXT', b'\x01\0Sample\0') + _chunk(b'PAUS', bytes(4)), 'title', 'Sample'),
+    ('pzx', 'pzx', _PZX_HEADER + _chunk(b'DATA', _PZX_DATA), 'blocks', 1),
     ('sad', 'sad', b"Aley's disk backup" + b'\x01\x01\x01\x02' + bytes(128), 'sector_size', 128),
     ('scl', 'scl', _scl(), 'file_names', ('EXAMPLE.C',)),
-    ('slt', 'z80', _z80_extended() + b'\0\0\0SLT\x01\0\x03\0\x01\0\0\0' + bytes(8) + b'x', 'level_records', 1),
+    ('slt', 'z80', _z80_extended() + _SLT_DIRECTORY, 'level_records', 1),
     ('sna', 'sna', _sna(), 'program_counter', 0x1234),
+    ('sna', 'sna', _sna_128(0, 5), 'program_counter', 0x5678),
+    ('sna', 'sna', _sna_128(2, 6), 'ram_kib', 128),
     ('snp', 'snp', bytes(49152 + 10) + _word(0x1234) + bytes(19), 'program_counter', 0x1234),
     ('sp', 'sp', b'SP\x01\0\0\x40' + bytes(24) + _word(0x1234) + bytes(7), 'program_counter', 0x1234),
     ('spc', 'spc', b'\x01\0\xff\x42\x42', 'bad_parity_blocks', 0),
     ('sta', 'sta', b'\x01\0\xff\x42', 'blocks', 1),
     ('szx', 'szx', b'ZXST\x01\x05\x02\0' + _chunk(b'Z80R', bytes(22) + _word(0x1234) + bytes(13)),
      'program_counter', 0x1234),
+    ('szx', 'szx', _SZX_HEADER + _chunk(b'RAMP', bytes(2) + b'\x05' + bytes(16384)), 'ram_pages', (5,)),
     ('tap', 'tap', b'\x03\0' + _TAPE_BLOCK, 'bad_parity_blocks', 0),
+    ('tap', 'tap', _word(len(_PROGRAM_HEADER)) + _PROGRAM_HEADER, 'program_names', ('DEMO',)),
     ('td0', 'td0', _TD0, 'version', '2.1'),
     ('trd', 'trd', _trd(), 'file_names', ('EXAMPLE.C',)),
     ('tzx', 'tzx', b'ZXTape!\x1a\x01\x14\x10\xe8\x03\x03\0' + _TAPE_BLOCK, 'blocks', 1),
+    ('tzx', 'tzx', _TZX_HEADER + b'\x13\x02' + _word(855) * 2 + b'\x10' + _word(1000)
+     + _word(len(_PROGRAM_HEADER)) + _PROGRAM_HEADER, 'program_names', ('DEMO',)),
     ('udi', 'udi', _udi(), 'checksum_valid', True),
+    ('udi', 'udi', _udi(b'\xe0' + _word(1) + bytes(9), version=1), 'track_types', (0xe0,)),
+    ('udi', 'udi', _udi()[:-1] + bytes((_udi()[-1] ^ 0xff,)), 'checksum_valid', False),
     ('warajevo-tap', 'tap', _word(12, 4) + _word(12, 4) + b'\xff' * 4 + bytes(4) + b'\xff' * 4, 'blocks', 0),
+    ('z80', 'z80', _Z80_UNCOMPRESSED, 'ram_kib', 48),
     ('z80', 'z80', _z80_extended(), 'program_counter', 0x1234),
+    ('z80', 'z80', _z80_v1(_z80_runs(49152)), 'version', 1),
+    ('z80', 'z80', _z80_page(_z80_runs(16384)), 'ram_pages', (8,)),
     ('z80em-tap', 'raw', bytes(48) + b'Raw tape sample\0\x03', 'pulse_bytes', 1),
     ('zxs', 'zxs', _zxs(), 'chunks', ('fmt ',)),
 ))
@@ -132,11 +179,48 @@ def test_registered_zx_spectrum_image(
 
 @pytest.mark.parametrize(('suffix', 'extension', 'image'), (
     ('scl', 'scl', _scl()[:-1]),
+    ('scl', 'scl', _scl()[:-4] + bytes(4)),
+    ('fdi', 'fdi', _FDI_HEADER + bytes(2) + _word(14) + bytes(2)),
+    ('fdi', 'fdi', _FDI_HEADER + bytes(2) + _word(21) + bytes(8) + b'\x01'),
+    ('fdi', 'fdi', _FDI_HEADER + bytes(2) + _word(28) + bytes(8) + b'\x01' + bytes(7)),
+    ('csw', 'csw', _CSW_SIGNATURE + b'\x03\0' + bytes(27)),
+    ('csw', 'csw', _CSW_SIGNATURE + b'\x01\x01\x44\xac\x02' + bytes(5)),
+    ('csw', 'csw', _CSW_V2[:25] + bytes(4) + _CSW_V2[29:]),
+    ('pzx', 'pzx', _chunk(b'PZXT', b'\x02\0')),
+    ('pzx', 'pzx', _chunk(b'PZXT', b'\x01')),
+    ('pzx', 'pzx', _PZX_HEADER + _chunk(b'DATA', _PZX_DATA[:7])),
+    ('pzx', 'pzx', _PZX_HEADER + _chunk(b'DATA', _PZX_DATA[:-1])),
+    ('pzx', 'pzx', _PZX_HEADER + _chunk(b'PULS', bytes(1))),
+    ('pzx', 'pzx', _PZX_HEADER + _chunk(b'PAUS', bytes(3))),
+    ('pzx', 'pzx', _PZX_HEADER + _chunk(b'STOP', bytes(1))),
     ('fdi', 'fdi', b'FDI\0' + bytes(32)),
     ('tap', 'tap', b'\x05\0' + _TAPE_BLOCK),
     ('warajevo-tap', 'tap', _word(12, 4) * 2 + b'\xff' * 4 + _word(12, 4) * 2 + b'\x01\0\0\0'),
     ('z80', 'z80', _z80_extended()[:-1]),
     ('slt', 'slt', _z80_extended()),
+    ('slt', 'slt', _Z80_UNCOMPRESSED),
+    ('slt', 'slt', _z80_extended() + _SLT_DIRECTORY[:-1]),
+    ('slt', 'slt', _z80_extended() + _SLT_DIRECTORY[:3] + b'BAD' + _SLT_DIRECTORY[6:]),
+    ('szx', 'szx', _SZX_HEADER[:4] + b'\x02' + _SZX_HEADER[5:]),
+    ('szx', 'szx', _SZX_HEADER + _chunk(b'Z80R', bytes(28))),
+    ('szx', 'szx', _SZX_HEADER + _chunk(b'RAMP', bytes(2))),
+    ('snp', 'snp', bytes(49152 + 20) + b'\x03' + bytes(10)),
+    ('sp', 'sp', b'SP' + _word(1) + _word(0x3fff) + bytes(33)),
+    ('udi', 'udi', _udi(b'\x03' + bytes(2))),
+    ('udi', 'udi', _udi(b'')),
+    ('z80', 'z80', _Z80_UNCOMPRESSED[:-1]),
+    ('zxs', 'zxs', b'RIFF' + _word(4, 4) + b'SNAP'),
+    ('sna', 'sna', _sna_128(2, 5)),
+    ('sna', 'sna', _sna()[:23] + _word(0x3fff) + _sna()[25:]),
+    ('sna', 'sna', _sna()[:25] + b'\x03' + _sna()[26:]),
+    ('tap', 'tap', b'\x01\0\xff'),
+    ('z80', 'z80', _z80_v1(_z80_runs(49151))),
+    ('z80', 'z80', _z80_v1(b'\xed\xed\x00\x42')),
+    ('z80', 'z80', _z80_v1(_z80_runs(49152))[:-1]),
+    ('z80', 'z80', _z80_page(_z80_runs(16383))),
+    ('z80', 'z80', _z80_page(b'\xed\xed\x05')),
+    ('z80', 'z80', _z80_extended() + b'\xff\xff\x08' + bytes(16384)),
+    ('z80', 'z80', bytes(30) + _word(24) + bytes(24)),
     ('zxs', 'zxs', _zxs()[:-1]),
     ('pzx', 'pzx', _chunk(b'PZXT', b'\x01\0') + b'DATA\x10\0\0\0'),
     ('tzx', 'tzx', b'ZXTape!\x1a\x01\x14\x10\xe8\x03\x03\0'),

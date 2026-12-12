@@ -21,6 +21,7 @@ lazy from frit.core.dat.databases import libretro as dblibretro
 lazy from frit.core.dat.plugin import DatabaseError
 lazy from frit.frontend.cli import _databases
 lazy from frit.frontend.cli.core import CLI
+lazy from frit.frontend.cli.db import status as status_module
 lazy from frit.frontend.cli.util import ExitStatus
 lazy from tests.helpers import fetched_files_path
 
@@ -906,3 +907,26 @@ def test_implicit_parse_failures(config: Path, monkeypatch: pytest.MonkeyPatch, 
     result = CliRunner().invoke(CLI, ('-c', str(config), '--output-format', 'json', 'db', 'update', 'libretro', '--force'))
     assert result.exit_code == ExitStatus.BAD_DAT
     assert 'None of the files' in result.output
+
+
+def test_status_reports_size_error(config: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def inaccessible(_root: Path) -> int:
+        raise OSError('size unavailable')
+
+    monkeypatch.setattr(status_module, '_files_size', inaccessible)
+    report = cast('dict[str, object]', _invoke(config, 'status', 'libretro'))
+    assert report['error'] == 'size unavailable'
+
+
+def test_files_size_ignores_disappearing_entries(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    retained = tmp_path / 'retained'
+    retained.write_bytes(b'data')
+    vanished = tmp_path / 'vanished'
+
+    def entries(_root: Path, pattern: str) -> Iterator[Path]:
+        assert pattern == '*'
+        yield vanished
+        yield retained
+
+    monkeypatch.setattr(type(tmp_path), 'rglob', entries)
+    assert status_module._files_size(tmp_path) == 4

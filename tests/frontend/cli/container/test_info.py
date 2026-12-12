@@ -137,3 +137,13 @@ def test_verify_tar_header_checksum(tmp_path: Path, valid: bool) -> None:
     report = json.loads(result.stdout)
     assert report['passed'] is valid
     assert report['checks'][-1]['passed'] is valid
+
+
+def test_verify_reports_autodetection_failure(tmp_path: Path) -> None:
+    path = tmp_path / 'unknown.bin'
+    path.write_bytes(b'not an archive')
+    result = CliRunner().invoke(CLI, ('--output-format', 'json', 'container', 'verify', str(path)))
+    assert result.exit_code == ExitStatus.AUTODETECTION_FAILED, result.output
+    report = json.loads(result.stdout)
+    assert report['passed'] is False
+    assert 'Could not detect or read the input structure' in result.stdout

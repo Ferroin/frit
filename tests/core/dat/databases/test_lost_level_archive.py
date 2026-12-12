@@ -7,12 +7,13 @@ import io
 import zipfile
 
 from pathlib import Path
+from subprocess import CalledProcessError  # nosec B404
 
 import pytest
 
 from frit.core.dat.databases import _logiqx, lost_level_archive
 from frit.core.dat.databases.lost_level_archive import LostLevelArchiveDatabaseConfig, LostLevelArchiveDatabasePlugin
-from frit.core.dat.plugin import FetchOptions
+from frit.core.dat.plugin import DatabaseError, FetchOptions
 
 
 def _dat(name: str) -> bytes:
@@ -75,3 +76,26 @@ def test_git_fetch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, include_lega
     assert commands[1] == ('sparse-checkout', 'set', '--no-cone', '/DATs/', *(('/Legacy DATs/',) if include_legacy else ()))
     assert commands[2] == ('checkout', '--quiet')
     assert plugin.populate().databases == (2 if include_legacy else 1)
+
+
+@pytest.mark.parametrize('fails', (False, True))
+def test_git_subprocess(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fails: bool) -> None:
+    monkeypatch.setenv('GIT_DIR', str(tmp_path / 'unrelated'))
+    monkeypatch.setenv('GIT_INDEX_FILE', str(tmp_path / 'unrelated-index'))
+
+    def run(
+        args: tuple[str, ...], *, cwd: Path, env: dict[str, str], capture_output: bool, check: bool,
+    ) -> None:
+        assert args == ('git', 'checkout', '--quiet')
+        assert cwd == tmp_path and capture_output and check
+        assert 'GIT_DIR' not in env and 'GIT_INDEX_FILE' not in env
+        assert env['GIT_TERMINAL_PROMPT'] == '0'
+        if fails:
+            raise CalledProcessError(1, args, stderr=b' checkout failed \n')
+
+    monkeypatch.setattr(lost_level_archive.subprocess, 'run', run)
+    if fails:
+        with pytest.raises(DatabaseError, match='Git failed while fetching Lost Level Archive: checkout failed$'):
+            lost_level_archive._git('git', tmp_path, 'checkout', '--quiet')
+    else:
+        lost_level_archive._git('git', tmp_path, 'checkout', '--quiet')

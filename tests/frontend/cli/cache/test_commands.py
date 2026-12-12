@@ -5,20 +5,21 @@
 
 import json
 
+from sqlite3 import OperationalError
 from typing import TYPE_CHECKING
 
+import pytest
 import yaml
 
 lazy from click.testing import CliRunner
 
 lazy from frit.core.dat.diskcache import DiskCache
+lazy from frit.core.rom.infocache import ROMInfoCache
 lazy from frit.frontend.cli.core import CLI
 lazy from frit.frontend.cli.util import ExitStatus
 
 if TYPE_CHECKING:
     from pathlib import Path
-
-    import pytest
 
 _DAT: str = (
     '<?xml version="1.0"?>\n<datafile>\n  <header><name>{name}</name></header>\n'
@@ -130,3 +131,17 @@ def test_group() -> None:
 
     assert result.exit_code == ExitStatus.SUCCESS, result.output
     assert 'stat' in result.output and 'prune' in result.output
+
+
+@pytest.mark.parametrize(('command', 'method', 'message'), (
+    ('stat', 'stat', 'Failed to read the ROM info cache'),
+    ('prune', 'prune', 'Failed to prune the ROM info cache'),
+))
+def test_rom_cache_errors(monkeypatch: pytest.MonkeyPatch, command: str, method: str, message: str) -> None:
+    def broken(self: ROMInfoCache) -> None:
+        raise OperationalError('database unavailable')
+
+    monkeypatch.setattr(ROMInfoCache, method, broken)
+    result = CliRunner().invoke(CLI, ('cache', command))
+    assert result.exit_code == ExitStatus.FAILED_TO_OPEN_FILE
+    assert message in result.output
