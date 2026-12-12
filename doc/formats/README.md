@@ -455,6 +455,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Atari ST disk image in MSA format](./UNSUPPORTED.md#atari-st-disk-image-in-msa-format) | ❌ | ❌ | ❌ | — | — |
 | [Atari ST disk image in Pasti STX format](./UNSUPPORTED.md#atari-st-disk-image-in-pasti-stx-format) | ❌ | ❌ | ❌ | — | — |
 | [Atari ST disk image in ST format](./UNSUPPORTED.md#atari-st-disk-image-in-st-format) | ❌ | ❌ | ❌ | — | — |
+| [Atari ST raw floppy capture in CTRaw format](./UNSUPPORTED.md#atari-st-raw-floppy-capture-in-ctraw-format) | ❌ | ❌ | ❌ | — | — |
 | [Coleco ADAM floppy disk image in DSK format](./UNSUPPORTED.md#coleco-adam-floppy-disk-image-in-dsk-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore 1541 / 2031 / 3040 / 4040 disk image in D64 format](./UNSUPPORTED.md#commodore-1541--2031--3040--4040-disk-image-in-d64-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore 1541 flux pulse disk image in P64 format](./UNSUPPORTED.md#commodore-1541-flux-pulse-disk-image-in-p64-format) | ❌ | ❌ | ❌ | — | — |
