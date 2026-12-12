@@ -2718,6 +2718,20 @@ and the locations of the FAT (block 254) and directory (blocks 241–253).
 
 Headerless 64 KiB dumps of the VMU mask ROM. Real dumps are needed to establish detection heuristics.
 
+### Sega Lindbergh
+
+#### Sega Lindbergh extracted arcade game dump
+
+- **Support Planned**: Actual ROMs Required
+- **File Extensions**: Game executable `.elf`, `.exe`, or no extension, with companion files
+
+A 32-bit x86 ELF executable is loaded from the extracted game tree, often under `disk0/elf/`.
+Companion assets and libraries retain the dumped paths. Representative dumps are needed to establish
+recognition rules for the supported title-specific directory layouts.
+
+[Libretro core documentation](https://docs.libretro.com/library/linuxloader/),
+[Format documentation](https://github.com/WizzardSK/linuxloader-libretro/blob/libretro/docs/guide-linux.md)
+
 ### Sega NAOMI / Atomiswave
 
 #### Sega NAOMI and Atomiswave decrypted cartridge image
