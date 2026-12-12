@@ -282,6 +282,10 @@ jobs:
               PYTHONPATH=/tmp/pex python -m pex.cli interpreter inspect --markers --tags -o platform.json
             '
       - name: Bundle the interpreter and smoke-test both frontends and the native extensions
+        env:
+          # science looks up python-build-standalone releases through the GitHub API, which rate limits anonymous
+          # requests from shared runner addresses.
+          SCIENCE_AUTH_API_GITHUB_COM_BEARER: ${{ github.token }}
         run: |
           # PEX needs platform-file-suffix to pass the cross-build target to scie.
           uv run --python "$PYTHON_VERSION" build-pex.py --complete-platform dist/platform.json \
