@@ -2034,6 +2034,31 @@ and the locations of the FAT (block 254) and directory (blocks 241–253).
 
 Headerless 64 KiB dumps of the VMU mask ROM. Real dumps are needed to establish detection heuristics.
 
+### Sega NAOMI / Atomiswave
+
+#### Sega NAOMI and Atomiswave decrypted cartridge image
+
+- **Support Planned**: Yes
+- **File Extensions**: `.bin`, `.dat`
+
+A linear decrypted ROM contains the boot header at the start of its cartridge address space.
+The board name identifies the hardware family and the header can supply a game title.
+
+[Libretro Sega NAOMI / Atomiswave core](https://docs.libretro.com/library/flycast/),
+[Flycast decrypted cartridge loader](https://github.com/flyinghead/flycast/blob/3ca60892cc2d852cec41a49f9398ec0cf22ed15b/core/hw/naomi/naomi_cart.cpp)
+
+#### Sega NAOMI and Atomiswave decrypted cartridge image with LST descriptor
+
+- **Support Planned**: Yes
+- **File Extensions**: Descriptor `.lst`, ROM data commonly `.bin` or `.dat` with filenames given by the descriptor
+
+The text descriptor starts with a display name. Following records give a quoted ROM filename and
+hexadecimal address and size, separated by commas. Relative ROM paths are resolved beside the descriptor
+and the loaded pieces form a decrypted cartridge address space. FRIT has no selection path for this format.
+
+[Libretro Sega NAOMI / Atomiswave core](https://docs.libretro.com/library/flycast/),
+[Flycast LST reader](https://github.com/flyinghead/flycast/blob/3ca60892cc2d852cec41a49f9398ec0cf22ed15b/core/hw/naomi/naomi_cart.cpp)
+
 ### Sega Saturn
 
 #### Sega Saturn bootable ROM cartridge image
