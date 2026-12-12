@@ -982,6 +982,17 @@ distributed with FRIT.
 
 [WinUAE ROM manager](https://github.com/tonioni/WinUAE/blob/ee784914c8d61bb503d137e358b22fcc4758a294/rommgr.cpp)
 
+#### Commodore Amiga software package in RP9 format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.rp9`
+
+A ZIP package is identified by its `rp9-manifest.xml` member. The manifest describes title metadata,
+emulation requirements, and packaged media such as floppy and hard disk images.
+
+[Libretro core documentation](https://docs.libretro.com/library/amiberry/),
+[Format documentation](https://www.amigaforever.com/kb/15-122)
+
 ### Commodore Amiga CD32
 
 #### Commodore Amiga CD32 disc image in BIN/CUE format
