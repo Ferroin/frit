@@ -4,7 +4,7 @@
 [project]
 name = "frit-native-ecm"
 # The version MUST match the version of frit-core, including in the `ecm` extra of frit-core.
-version = "0.0.1"
+version = "0.1.0"
 description = "Ferroin's ROM Indexing Tool (native decoder for ECM disc images)"
 authors = [
     {name = "Austin S. Hemmelgarn",email = "austin@netdata.cloud"}

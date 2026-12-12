@@ -3,7 +3,7 @@
 
 [project]
 name = "frit-native-lhasa"
-version = "0.0.1"
+version = "0.1.0"
 description = "Ferroin's ROM Indexing Tool (native lhasa bindings)"
 authors = [{ name = "Austin S. Hemmelgarn", email = "austin@netdata.cloud" }]
 license = "ISC"
