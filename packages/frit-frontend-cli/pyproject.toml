@@ -38,7 +38,7 @@ remote = [
 ]
 # FUSE bindings for `rom fs mount`; Windows uses Dokany through ctypes instead.
 mount = [
-    "mfusepy ~=3.1.1; sys_platform != 'win32'",
+    "mfusepy~=3.2.0; sys_platform != 'win32'",
 ]
 
 [project.scripts]
