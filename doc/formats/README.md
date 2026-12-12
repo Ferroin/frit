@@ -690,6 +690,9 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Interton VC 4000 program in PGM format](./UNSUPPORTED.md#interton-vc-4000-program-in-pgm-format) | ❌ | ❌ | ❌ | — | — |
 | [Interton VC 4000 program in TVC format](./UNSUPPORTED.md#interton-vc-4000-program-in-tvc-format) | ❌ | ❌ | ❌ | — | — |
 | [Jupiter Cantab Jupiter Ace snapshot in ACE format](./UNSUPPORTED.md#jupiter-cantab-jupiter-ace-snapshot-in-ace-format) | ❌ | ❌ | ❌ | — | — |
+| [LaserDisc arcade game in Singe 1 format](./UNSUPPORTED.md#laserdisc-arcade-game-in-singe-1-format) | ❌ | ❌ | ❌ | — | — |
+| [LaserDisc arcade game in Singe 2 format](./UNSUPPORTED.md#laserdisc-arcade-game-in-singe-2-format) | ❌ | ❌ | ❌ | — | — |
+| [LaserDisc arcade ROM and media set with Daphne framefile](./UNSUPPORTED.md#laserdisc-arcade-rom-and-media-set-with-daphne-framefile) | ❌ | ❌ | ❌ | — | — |
 | [M3U Playlist](./rom/media.md#m3u-playlist) | ✅ | ✅ | ❌ | — | ✅ |
 | [Mednafen Apple II configuration in MAI format](./UNSUPPORTED.md#mednafen-apple-ii-configuration-in-mai-format) | ❌ | ❌ | ❌ | — | — |
 | [Microsoft Xbox 360 executable in XEX format](./UNSUPPORTED.md#microsoft-xbox-360-executable-in-xex-format) | ❌ | ❌ | ❌ | — | — |
