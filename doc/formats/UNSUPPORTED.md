@@ -154,6 +154,28 @@ firmware, and floppy disk image sets.
 
 [Mednafen Apple II documentation](https://mednafen.github.io/documentation/apple2.html)
 
+#### Apple II floppy image in SimSystem IIE format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.iie`
+
+The `SIMSYSTEM_IIE` signature precedes a layout byte. Sector images carry a sector-order table,
+while nibble images carry per-track lengths followed by the stored nibble data.
+
+[Libretro core documentation](https://docs.libretro.com/library/applewin/),
+[Format documentation](https://github.com/AppleWin/AppleWin/blob/d3c98baeca3d1b79651080fcc0fb8a4528bf0b78/source/DiskImageHelper.cpp)
+
+#### Apple II program in APL format
+
+- **Support Planned**: Actual ROMs Required
+- **File Extensions**: `.apl`
+
+A little-endian load address and length precede the binary program, optionally padded to a 256-byte
+boundary. Representative files are needed to validate detection of this signatureless header.
+
+[Libretro core documentation](https://docs.libretro.com/library/applewin/),
+[Format documentation](https://github.com/AppleWin/AppleWin/blob/d3c98baeca3d1b79651080fcc0fb8a4528bf0b78/source/DiskImageHelper.cpp)
+
 ### Apple Macintosh
 
 #### Apple Macintosh raw disk image

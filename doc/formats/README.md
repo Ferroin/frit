@@ -443,6 +443,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Apple II disk image in NIB format](./rom/apple.md#apple-ii-disk-image-in-nib-format) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
 | [Apple II disk image in ProDOS order](./rom/apple.md#apple-ii-disk-image-in-prodos-order) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Apple II disk image in WOZ format](./rom/apple.md#apple-ii-disk-image-in-woz-format) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
+| [Apple II floppy image in SimSystem IIE format](./UNSUPPORTED.md#apple-ii-floppy-image-in-simsystem-iie-format) | ❌ | ❌ | ❌ | — | — |
 | [Apple II ProDOS hard disk image in HDV format](./UNSUPPORTED.md#apple-ii-prodos-hard-disk-image-in-hdv-format) | ❌ | ❌ | ❌ | — | — |
 | [Apple II universal disk image in 2IMG format](./UNSUPPORTED.md#apple-ii-universal-disk-image-in-2img-format) | ❌ | ❌ | ❌ | — | — |
 | [Apple Macintosh disk image in Disk Copy 4.2 format](./UNSUPPORTED.md#apple-macintosh-disk-image-in-disk-copy-42-format) | ❌ | ❌ | ❌ | — | — |
@@ -583,6 +584,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | Format | Detect | Read | Write | Filesystem Access | Verified Against Real Dumps |
 |:--- |:---:|:---:|:---:|:---:|:---:|
 | [Amstrad CPC software package in KCR format](./UNSUPPORTED.md#amstrad-cpc-software-package-in-kcr-format) | ❌ | ❌ | ❌ | — | — |
+| [Apple II program in APL format](./UNSUPPORTED.md#apple-ii-program-in-apl-format) | ❌ | ❌ | ❌ | — | — |
 | [Aquaplus P/ECE flash image in PFI format](./UNSUPPORTED.md#aquaplus-pece-flash-image-in-pfi-format) | ❌ | ❌ | ❌ | — | — |
 | [Arduboy FX flash cart image](./rom/arduboy.md#arduboy-fx-flash-cart-image) | ✅ | ✅ | ❌ | — | ❌ |
 | [Arduboy FX game package](./rom/arduboy.md#arduboy-fx-game-package) | ✅ | ✅ | ❌ | — | ✅ |
