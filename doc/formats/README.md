@@ -175,6 +175,7 @@ verification status.
 | [SNK Neo Geo Pocket Color cartridge dump](./rom/snk.md#snk-neo-geo-pocket-color-cartridge-dump) | ✅ | ✅ | ❌ | — | ✅ |
 | [Sony PlayStation Vita game card image in PSV format](./UNSUPPORTED.md#sony-playstation-vita-game-card-image-in-psv-format) | ❌ | ❌ | ❌ | — | — |
 | [Spectravideo SVI-318 / SVI-328 cartridge dump](./UNSUPPORTED.md#spectravideo-svi-318--svi-328-cartridge-dump) | ❌ | ❌ | ❌ | — | — |
+| [Super Nintendo Entertainment System / Super Famicom cartridge dump with Game Doctor SF copier header](./UNSUPPORTED.md#super-nintendo-entertainment-system--super-famicom-cartridge-dump-with-game-doctor-sf-copier-header) | ❌ | ❌ | ❌ | — | — |
 | [Super Nintendo Entertainment System / Super Famicom cartridge dump with SWC/SMC copier header](./rom/nintendo.md#super-nintendo-entertainment-system--super-famicom-cartridge-dump-with-swcsmc-copier-header) | ✅ | ✅ | ❌ | — | ✅ |
 | [Super Nintendo Entertainment System / Super Famicom raw cartridge dump](./rom/nintendo.md#super-nintendo-entertainment-system--super-famicom-raw-cartridge-dump) | ✅ | ✅ | ✅ | — | ✅ |
 | [Thomson MO/TO MEMO5 / MEMO7 cartridge dump](./UNSUPPORTED.md#thomson-moto-memo5--memo7-cartridge-dump) | ❌ | ❌ | ❌ | — | — |
