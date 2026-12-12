@@ -1556,6 +1556,17 @@ nonbootable media, are needed to distinguish them from other platforms' raw FAT 
 [Geartowns floppy reader](https://github.com/drhelius/Geartowns/blob/f05914f54da3f20c0dc494d855db1591d430fce4/src/drive/floppy_image.cpp#L48),
 [Geartowns supported media](https://docs.libretro.com/library/geartowns/)
 
+#### Fujitsu FM Towns floppy disk image in HxC MFM format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.mfm`
+
+The `HXCMFM` header records tracks, sides, speed, data rate, and the track table offset. Each table
+entry identifies a track and side and locates its encoded bitstream.
+
+[Libretro core documentation](https://docs.libretro.com/library/geartowns/),
+[Format documentation](https://github.com/jfdelnero/HxCFloppyEmulator/blob/9cf051e8d2fe52f6e3cca9e1ffb5b015dcff9067/libhxcfe/sources/loaders/mfm_loader/mfm_format.h)
+
 ### GamePark GP32
 
 #### GamePark GP32 SmartMedia card image
