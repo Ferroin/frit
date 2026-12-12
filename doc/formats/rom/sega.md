@@ -18,7 +18,9 @@ ISO 9660 entry recording times and flags are parsed where an ISO filesystem is r
 - **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
-- **File Extensions**: `.gdi`
+- **File Extensions**: `.gdi` descriptor and referenced track files (commonly `.bin` or `.raw`).
+- **File Naming**: Track paths are taken from the GDI descriptor and resolved relative to it.
+- **ROM Selection**: Supply the `.gdi` path, including its member path when archived. FRIT locates the track files.
 - **Format ID**: `sega-dreamcast-gdi`
 - **Converts From**: `sega-dreamcast-cdi`, `sega-dreamcast-chd`, `sega-dreamcast-cue`, `sega-dreamcast-toc`
 
@@ -35,7 +37,11 @@ the system ID are parsed. MIL-CD images are not GD-ROM images, and are not suppo
 - **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
-- **File Extensions**: `.cue`
+- **File Extensions**: `.cue` descriptor, referenced track files (commonly `.bin`, `.wav`, `.aif`/`.aiff`, or `.mp3`), optional
+  `.sbi` subchannel file.
+- **File Naming**: Track paths are taken from the CUE sheet and resolved relative to it. An optional `.sbi` file
+  shares the CUE sheet’s stem and directory.
+- **ROM Selection**: Supply the `.cue` path, including its member path when archived. FRIT locates the companion files.
 - **Format ID**: `sega-dreamcast-cue`
 - **Converts From**: `sega-dreamcast-cdi`, `sega-dreamcast-chd`, `sega-dreamcast-gdi`, `sega-dreamcast-toc`
 
@@ -57,7 +63,9 @@ of type 1 are supported.
 - **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
-- **File Extensions**: `.toc`
+- **File Extensions**: `.toc` descriptor and referenced track files (commonly `.bin`, `.raw`, or `.wav`).
+- **File Naming**: Track paths are taken from the TOC and resolved relative to it.
+- **ROM Selection**: Supply the `.toc` path, including its member path when archived. FRIT locates the track files.
 - **Format ID**: `sega-dreamcast-toc`
 - **Converts From**: None
 
@@ -110,7 +118,11 @@ in the original image.
 - **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
-- **File Extensions**: `.cue`
+- **File Extensions**: `.cue` descriptor, referenced track files (commonly `.bin`, `.wav`, `.aif`/`.aiff`, or `.mp3`), optional
+  `.sbi` subchannel file.
+- **File Naming**: Track paths are taken from the CUE sheet and resolved relative to it. An optional `.sbi` file
+  shares the CUE sheet’s stem and directory.
+- **ROM Selection**: Supply the `.cue` path, including its member path when archived. FRIT locates the companion files.
 - **Format ID**: `media-mil-cd-cue`
 - **Converts From**: `media-mil-cd-ccd`, `media-mil-cd-cdi`, `media-mil-cd-chd`, `media-mil-cd-iso`, `media-mil-cd-mds`,
   `media-mil-cd-nrg`, `media-mil-cd-toc`
@@ -132,7 +144,9 @@ of type 1 are supported.
 - **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
-- **File Extensions**: `.toc`
+- **File Extensions**: `.toc` descriptor and referenced track files (commonly `.bin`, `.raw`, or `.wav`).
+- **File Naming**: Track paths are taken from the TOC and resolved relative to it.
+- **ROM Selection**: Supply the `.toc` path, including its member path when archived. FRIT locates the track files.
 - **Format ID**: `media-mil-cd-toc`
 - **Converts From**: None
 
@@ -148,7 +162,9 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 - **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
-- **File Extensions**: `.ccd`
+- **File Extensions**: `.ccd` descriptor, required `.img` track data, and optional `.sub` subchannel data.
+- **File Naming**: The `.img` and optional `.sub` share the `.ccd` file’s stem and directory.
+- **ROM Selection**: Supply the `.ccd` path, including its member path when archived. FRIT locates the companion files.
 - **Format ID**: `media-mil-cd-ccd`
 - **Converts From**: None
 
@@ -170,7 +186,10 @@ data of every track.
 - **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
-- **File Extensions**: `.mds`
+- **File Extensions**: `.mds` descriptor and referenced data files (commonly `.mdf`).
+- **File Naming**: Data paths are taken from the MDS descriptor and resolved relative to it. A name like `*.mdf` uses the
+  descriptor’s stem.
+- **ROM Selection**: Supply the `.mds` path, including its member path when archived. FRIT locates the data files.
 - **Format ID**: `media-mil-cd-mds`
 - **Converts From**: None
 
@@ -261,7 +280,11 @@ structure, the fields in the system ID, and any readable ISO 9660 filesystem are
 - **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc structure
-- **File Extensions**: `.cue`
+- **File Extensions**: `.cue` descriptor, referenced track files (commonly `.bin`, `.wav`, `.aif`/`.aiff`, or `.mp3`), optional
+  `.sbi` subchannel file.
+- **File Naming**: Track paths are taken from the CUE sheet and resolved relative to it. An optional `.sbi` file
+  shares the CUE sheet’s stem and directory.
+- **ROM Selection**: Supply the `.cue` path, including its member path when archived. FRIT locates the companion files.
 - **Format ID**: `sega-mega-cd-cue`
 - **Converts From**: `sega-mega-cd-ccd`, `sega-mega-cd-chd`, `sega-mega-cd-iso`, `sega-mega-cd-mds`, `sega-mega-cd-nrg`,
   `sega-mega-cd-toc`
@@ -283,7 +306,9 @@ of type 1 are supported.
 - **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
-- **File Extensions**: `.toc`
+- **File Extensions**: `.toc` descriptor and referenced track files (commonly `.bin`, `.raw`, or `.wav`).
+- **File Naming**: Track paths are taken from the TOC and resolved relative to it.
+- **ROM Selection**: Supply the `.toc` path, including its member path when archived. FRIT locates the track files.
 - **Format ID**: `sega-mega-cd-toc`
 - **Converts From**: None
 
@@ -299,7 +324,9 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 - **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc structure
-- **File Extensions**: `.ccd`
+- **File Extensions**: `.ccd` descriptor, required `.img` track data, and optional `.sub` subchannel data.
+- **File Naming**: The `.img` and optional `.sub` share the `.ccd` file’s stem and directory.
+- **ROM Selection**: Supply the `.ccd` path, including its member path when archived. FRIT locates the companion files.
 - **Format ID**: `sega-mega-cd-ccd`
 - **Converts From**: None
 
@@ -321,7 +348,10 @@ data of every track.
 - **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc structure
-- **File Extensions**: `.mds`
+- **File Extensions**: `.mds` descriptor and referenced data files (commonly `.mdf`).
+- **File Naming**: Data paths are taken from the MDS descriptor and resolved relative to it. A name like `*.mdf` uses the
+  descriptor’s stem.
+- **ROM Selection**: Supply the `.mds` path, including its member path when archived. FRIT locates the data files.
 - **Format ID**: `sega-mega-cd-mds`
 - **Converts From**: None
 
@@ -541,7 +571,11 @@ exactly 2 kiB in size. Filename structure and most header fields that look corre
 - **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
-- **File Extensions**: `.cue`
+- **File Extensions**: `.cue` descriptor, referenced track files (commonly `.bin`, `.wav`, `.aif`/`.aiff`, or `.mp3`), optional
+  `.sbi` subchannel file.
+- **File Naming**: Track paths are taken from the CUE sheet and resolved relative to it. An optional `.sbi` file
+  shares the CUE sheet’s stem and directory.
+- **ROM Selection**: Supply the `.cue` path, including its member path when archived. FRIT locates the companion files.
 - **Format ID**: `sega-saturn-cue`
 - **Converts From**: `sega-saturn-ccd`, `sega-saturn-chd`, `sega-saturn-iso`, `sega-saturn-mds`, `sega-saturn-nrg`,
   `sega-saturn-toc`
@@ -562,7 +596,9 @@ of type 1 are supported.
 - **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
-- **File Extensions**: `.toc`
+- **File Extensions**: `.toc` descriptor and referenced track files (commonly `.bin`, `.raw`, or `.wav`).
+- **File Naming**: Track paths are taken from the TOC and resolved relative to it.
+- **ROM Selection**: Supply the `.toc` path, including its member path when archived. FRIT locates the track files.
 - **Format ID**: `sega-saturn-toc`
 - **Converts From**: None
 
@@ -578,7 +614,9 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 - **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
-- **File Extensions**: `.ccd`
+- **File Extensions**: `.ccd` descriptor, required `.img` track data, and optional `.sub` subchannel data.
+- **File Naming**: The `.img` and optional `.sub` share the `.ccd` file’s stem and directory.
+- **ROM Selection**: Supply the `.ccd` path, including its member path when archived. FRIT locates the companion files.
 - **Format ID**: `sega-saturn-ccd`
 - **Converts From**: None
 
@@ -599,7 +637,10 @@ data of every track.
 - **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
-- **File Extensions**: `.mds`
+- **File Extensions**: `.mds` descriptor and referenced data files (commonly `.mdf`).
+- **File Naming**: Data paths are taken from the MDS descriptor and resolved relative to it. A name like `*.mdf` uses the
+  descriptor’s stem.
+- **ROM Selection**: Supply the `.mds` path, including its member path when archived. FRIT locates the data files.
 - **Format ID**: `sega-saturn-mds`
 - **Converts From**: None
 

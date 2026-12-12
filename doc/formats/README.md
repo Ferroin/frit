@@ -177,8 +177,8 @@ verification status.
 
 ### Optical Media Formats
 
-FRIT detects and reads parent/clone CHDs. To detect or read a clone (child) CHD, keep its parent in the same directory,
-including when both are members of an archive. FRIT matches sibling CHDs by the parent digest in the child’s header
+FRIT detects and reads parent/clone CHDs. Supply the child `.chd` path, including its member path when archived.
+Keep its parent `.chd` in the same directory. FRIT matches sibling CHDs by the parent digest in the child’s header
 and recognizes the `.chd` extension regardless of case. For a chain of child images, place the whole chain together.
 The `Detect` and `Read` columns rate support with all required CHD files present.
 

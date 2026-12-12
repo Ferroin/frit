@@ -12,8 +12,12 @@ These formats are provided by the `frit.core.formats` [plugin module](../../user
 - **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Member filenames
-- **File Extensions**: Commonly `.zip` or `.7z`; extracted directories, including directories within an archive, are also
-  supported. Set archives nested within another archive are not supported.
+- **File Extensions**: Set archives are commonly `.zip` or `.7z`. Chip files can be extensionless or use extensions
+  identifying banks, socket positions, or chip roles. Numbered banks use `.bin` or `.rom`.
+- **File Naming**: Keep the chips for a set together in one directory. The detection patterns below describe how their
+  filenames identify the set.
+- **ROM Selection**: Supply the set archive or the directory containing the set, including a directory path within
+  an archive. Set archives nested within another archive are unsupported.
 - **Format ID**: `arcade`
 - **Converts From**: `snk-neo-geo-aes-neosd`
 
