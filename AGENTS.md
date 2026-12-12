@@ -463,6 +463,11 @@ package.
 
 ## Testing
 
+- Code coverage MUST be measured using the percentage reported by `coverage` when invoked through pytest with
+  `--cov`, using the repository's coverage configuration.
+- The coverage goal SHOULD be 100% for each module.
+- For each module with reported coverage below 90%, the coverage assessment MUST explain why the module does
+  not have complete coverage.
 - If a change causes a previously passing test to be skipped without explicitly marking it as skipped, the agent MUST
   investigate the cause and fix it if possible. If the agent cannot fix it, the agent MUST report the affected tests
   and the cause of the skip, if known, to the user.
