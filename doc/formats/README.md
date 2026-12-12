@@ -618,6 +618,8 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Microsoft Windows CE / Windows Mobile / Tiger Gizmondo native ARM executable in PE32 format](./UNSUPPORTED.md#microsoft-windows-ce--windows-mobile--tiger-gizmondo-native-arm-executable-in-pe32-format) | ❌ | ❌ | ❌ | — | — |
 | [Microsoft Windows CE / Windows Mobile installation cabinet with binary manifest](./UNSUPPORTED.md#microsoft-windows-ce--windows-mobile-installation-cabinet-with-binary-manifest) | ❌ | ❌ | ❌ | — | — |
 | [Microsoft Windows CE / Windows Mobile installation cabinet with XML manifest](./UNSUPPORTED.md#microsoft-windows-ce--windows-mobile-installation-cabinet-with-xml-manifest) | ❌ | ❌ | ❌ | — | — |
+| [Microsoft Xbox 360 game package in STFS format](./UNSUPPORTED.md#microsoft-xbox-360-game-package-in-stfs-format) | ❌ | ❌ | ❌ | — | — |
+| [Microsoft Xbox 360 game package in SVOD format](./UNSUPPORTED.md#microsoft-xbox-360-game-package-in-svod-format) | ❌ | ❌ | ❌ | — | — |
 | [MS-DOS batch script](./UNSUPPORTED.md#ms-dos-batch-script) | ❌ | ❌ | ❌ | — | — |
 | [MS-DOS executable in MZ format](./UNSUPPORTED.md#ms-dos-executable-in-mz-format) | ❌ | ❌ | ❌ | — | — |
 | [MS-DOS program in COM format](./UNSUPPORTED.md#ms-dos-program-in-com-format) | ❌ | ❌ | ❌ | — | — |

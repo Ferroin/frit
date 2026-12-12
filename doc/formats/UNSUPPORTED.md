@@ -2053,6 +2053,30 @@ and optional headers (including the Execution ID `0x00040006` carrying Title ID,
 
 [Xenia XEX2 header definitions][xenia-xex2-header-definitions]
 
+#### Microsoft Xbox 360 game package in STFS format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.xcp` or no extension
+
+The signed XContent header begins with `CON `, `LIVE`, or `PIRS`. Its volume type identifies STFS.
+A file table and 4 KiB data blocks are interleaved with integrity tables. The content type distinguishes
+game packages from profiles and saves.
+
+[Libretro core documentation](https://docs.libretro.com/library/xenia_edge/),
+[Format documentation](https://reverseengineering.wiki/index.php/Format%3ASTFS_%28Xbox_360_package%29)
+
+#### Microsoft Xbox 360 game package in SVOD format
+
+- **Support Planned**: Yes
+- **File Extensions**: XContent header `.xcp` or no extension, optional numbered `DataNNNN` files
+
+The XContent header identifies the SVOD volume type and the number of data files. For split Games on Demand
+titles, the sibling directory named after the header with a `.data` suffix holds numbered fragments.
+Their hash tables and data blocks reconstruct the game filesystem.
+
+[Libretro core documentation](https://docs.libretro.com/library/xenia_edge/),
+[Format documentation](https://reverseengineering.wiki/index.php/Format%3ASTFS_%28Xbox_360_package%29)
+
 ### Multiple platforms
 
 #### Floppy disk image in DMK format
