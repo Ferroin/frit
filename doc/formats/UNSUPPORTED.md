@@ -2682,6 +2682,19 @@ that determine the payload length. An image can hold multiple blocks.
 Freely licensed samples: [`locifm.tap` and `libdemo.tap` in the LOCI File Manager release archive][locifm-tap-and-libdemo-tap-in-the-loci-file-manager-release-archive]
 (`GPL-3.0-only`, [license grant](https://github.com/xahmol/locifilemanager-v2/blob/v2.0.1/README.md#license))
 
+### Palm OS
+
+#### Palm OS web clipping application in PQA format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.pqa`
+
+A Palm record database with type `pqa` and creator `clpr` contains web clipping pages. Its
+application-information block and record structures describe the pages and their resources.
+
+[Libretro core documentation](https://docs.libretro.com/library/mu/),
+[Format documentation](https://jichu4n.github.io/palm-pdb/assets/Palm%20File%20Format%20Specification.pdf#page=35)
+
 ### Philips P2000T
 
 #### Philips P2000T cassette image in CAS format
