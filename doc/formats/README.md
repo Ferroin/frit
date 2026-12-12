@@ -498,6 +498,8 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Nintendo Famicom Disk System disk image in FDS format with fwNES header](./rom/nintendo.md#nintendo-famicom-disk-system-disk-image-in-fds-format-with-fwnes-header) | ✅ | ✅ | ✅ | ✅ | ❌ |
 | [Nintendo Famicom Disk System disk image in plain QD format](./rom/nintendo.md#nintendo-famicom-disk-system-disk-image-in-plain-qd-format) | ✅ | ✅ | ✅ | ✅ | ❌ |
 | [Nintendo Famicom Disk System disk image in QD format encapsulated in TNES](./rom/nintendo.md#nintendo-famicom-disk-system-disk-image-in-qd-format-encapsulated-in-tnes) | ✅ | ✅ | ❌ | ✅ | ❌ |
+| [Oberon RISC filesystem-only disk image](./UNSUPPORTED.md#oberon-risc-filesystem-only-disk-image) | ❌ | ❌ | ❌ | — | — |
+| [Oberon RISC raw SD card image](./UNSUPPORTED.md#oberon-risc-raw-sd-card-image) | ❌ | ❌ | ❌ | — | — |
 | [Sharp X1 floppy disk image in D88 format](./UNSUPPORTED.md#sharp-x1-floppy-disk-image-in-d88-format) | ❌ | ❌ | ❌ | — | — |
 | [Sharp X1 raw floppy disk image](./UNSUPPORTED.md#sharp-x1-raw-floppy-disk-image) | ❌ | ❌ | ❌ | — | — |
 | [Sharp X68000 disk image in D88 format](./UNSUPPORTED.md#sharp-x68000-disk-image-in-d88-format) | ❌ | ❌ | ❌ | — | — |

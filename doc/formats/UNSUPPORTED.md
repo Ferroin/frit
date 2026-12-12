@@ -2248,6 +2248,33 @@ UID, version, language count, and file records.
 Renamed ZIP packages installed through the N-Gage 2.0 client on S60 3rd Edition devices; a complete specification of
 the internal manifest, signature, and asset layout and freely licensed samples are still needed.
 
+### Oberon RISC
+
+#### Oberon RISC raw SD card image
+
+- **Support Planned**: Yes
+- **File Extensions**: `.img`, `.dsk`
+
+A full card image maps 512-byte sectors directly, with the Oberon filesystem root directory at
+sector `0x80002`. The root directory begins with the little-endian value `0x9B1EA38D`.
+
+[Libretro core documentation](https://docs.libretro.com/library/oberon/),
+[Format documentation](https://github.com/pdewacht/oberon-risc-emu/blob/26c8ac5737c71811803c87ad51f1f0d6e62e71fe/src/disk.c)
+
+Freely licensed samples: [Project Oberon SD card image (ZIP)](https://www.projectoberon.net/zip/RISCimg.zip)
+(Project Oberon license, [license](https://www.projectoberon.net/wirth/ProjectOberon/license.txt))
+
+#### Oberon RISC filesystem-only disk image
+
+- **Support Planned**: Yes
+- **File Extensions**: `.dsk`
+
+A filesystem-only image begins directly with the root directory marker `8D A3 1E 9B`. The emulator
+maps the first stored 512-byte sector to sector `0x80002` of a full card image.
+
+[Libretro core documentation](https://docs.libretro.com/library/oberon/),
+[Format documentation](https://github.com/pdewacht/oberon-risc-emu/blob/26c8ac5737c71811803c87ad51f1f0d6e62e71fe/src/disk.c)
+
 ### Oric
 
 #### Oric cassette image in TAP format
