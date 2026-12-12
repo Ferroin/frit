@@ -94,6 +94,10 @@ verification status.
 | [Bandai Sufami Turbo raw cartridge dump](./rom/bandai.md#bandai-sufami-turbo-raw-cartridge-dump) | ✅ | ✅ | ✅ | — | ❌ |
 | [Bandai WonderSwan cartridge dump](./rom/bandai.md#bandai-wonderswan-cartridge-dump) | ✅ | ✅ | ❌ | — | ✅ |
 | [Bandai WonderSwan Color cartridge dump](./rom/bandai.md#bandai-wonderswan-color-cartridge-dump) | ✅ | ✅ | ❌ | — | ✅ |
+| [Bit Corporation Gamate cartridge dump](./UNSUPPORTED.md#bit-corporation-gamate-cartridge-dump) | ❌ | ❌ | ❌ | — | — |
+| [Casio Loopy cartridge dump with internal header](./UNSUPPORTED.md#casio-loopy-cartridge-dump-with-internal-header) | ❌ | ❌ | ❌ | — | — |
+| [Casio Loopy headerless cartridge dump](./UNSUPPORTED.md#casio-loopy-headerless-cartridge-dump) | ❌ | ❌ | ❌ | — | — |
+| [Casio PV-1000 cartridge dump](./UNSUPPORTED.md#casio-pv-1000-cartridge-dump) | ❌ | ❌ | ❌ | — | — |
 | [Coleco ColecoVision cartridge dump (including MegaCart and banked dumps)](./rom/coleco.md#coleco-colecovision-cartridge-dump) | ✅ | ✅ | ❌ | — | ✅ |
 | [Commodore 128 cartridge image in CRT format](./UNSUPPORTED.md#commodore-128-cartridge-image-in-crt-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore 128 raw function ROM dump](./UNSUPPORTED.md#commodore-128-raw-function-rom-dump) | ❌ | ❌ | ❌ | — | — |
@@ -509,10 +513,13 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Acorn BBC Micro / Electron cassette image in UEF format](./UNSUPPORTED.md#acorn-bbc-micro--electron-cassette-image-in-uef-format) | ❌ | ❌ | ❌ | — | — |
 | [Amstrad CPC cassette image in CDT format](./UNSUPPORTED.md#amstrad-cpc-cassette-image-in-cdt-format) | ❌ | ❌ | ❌ | — | — |
 | [Atari 8-bit computer cassette image in CAS format](./UNSUPPORTED.md#atari-8-bit-computer-cassette-image-in-cas-format) | ❌ | ❌ | ❌ | — | — |
+| [Bandai Terebikko / Mattel See 'N Say Videophone interactive VHS capture](./UNSUPPORTED.md#bandai-terebikko--mattel-see-n-say-videophone-interactive-vhs-capture) | ❌ | ❌ | ❌ | — | — |
 | [Commodore cassette image in T64 format](./UNSUPPORTED.md#commodore-cassette-image-in-t64-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore raw cassette image in TAP format](./UNSUPPORTED.md#commodore-raw-cassette-image-in-tap-format) | ❌ | ❌ | ❌ | — | — |
+| [Connor VideoSmarts interactive VHS capture](./UNSUPPORTED.md#connor-videosmarts-interactive-vhs-capture) | ❌ | ❌ | ❌ | — | — |
 | [Jupiter Cantab Jupiter Ace cassette image in TAP format](./UNSUPPORTED.md#jupiter-cantab-jupiter-ace-cassette-image-in-tap-format) | ❌ | ❌ | ❌ | — | — |
 | [Jupiter Cantab Jupiter Ace cassette image in TZX format](./UNSUPPORTED.md#jupiter-cantab-jupiter-ace-cassette-image-in-tzx-format) | ❌ | ❌ | ❌ | — | — |
+| [Jupiter Cantab Jupiter Ace cassette recording in WAV format](./UNSUPPORTED.md#jupiter-cantab-jupiter-ace-cassette-recording-in-wav-format) | ❌ | ❌ | ❌ | — | — |
 | [MSX cassette image in CAS format](./rom/microsoft.md#msx-cassette-image-in-cas-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Oric cassette image in TAP format](./UNSUPPORTED.md#oric-cassette-image-in-tap-format) | ❌ | ❌ | ❌ | — | — |
 | [Sharp X1 cassette image in TAP format](./UNSUPPORTED.md#sharp-x1-cassette-image-in-tap-format) | ❌ | ❌ | ❌ | — | — |
@@ -543,6 +550,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Arduboy game package](./rom/arduboy.md#arduboy-game-package) | ✅ | ✅ | ❌ | — | ❌ |
 | [Arduboy program in Intel HEX format](./rom/arduboy.md#arduboy-program-in-intel-hex-format) | ✅ | ✅ | ❌ | — | ✅ |
 | [Boom Extended DeHackEd patch](./rom/doom.md#boom-extended-dehacked-patch) | ⚠️ | ✅ | ❌ | — | ✅ |
+| [BytePusher memory image](./UNSUPPORTED.md#bytepusher-memory-image) | ❌ | ❌ | ❌ | — | — |
 | [ChaiLove game package](./rom/chailove.md#chailove-game-package) | ✅ | ✅ | ❌ | — | ✅ |
 | [CHIP-8 / S-CHIP / XO-CHIP bytecode program](./rom/chip8.md#chip-8--s-chip--xo-chip-bytecode-program) | ✅ | ✅ | ❌ | — | ✅ |
 | [Commodore Amiga WHDLoad package in LHA format](./UNSUPPORTED.md#commodore-amiga-whdload-package-in-lha-format) | ❌ | ❌ | ❌ | — | — |
@@ -557,6 +565,9 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Java ME application descriptor in JAD format](./rom/j2me.md#java-me-application-descriptor-in-jad-format) | ⚠️ | ✅ | ❌ | — | ✅ |
 | [LowRes NX program](./rom/lowresnx.md#lowres-nx-program) | ⚠️ | ✅ | ❌ | — | ✅ |
 | [Lutro game package](./rom/lutro.md#lutro-game-package) | ✅ | ✅ | ❌ | — | ✅ |
+| [Microsoft Windows CE / Windows Mobile / Tiger Gizmondo native ARM executable in PE32 format](./UNSUPPORTED.md#microsoft-windows-ce--windows-mobile--tiger-gizmondo-native-arm-executable-in-pe32-format) | ❌ | ❌ | ❌ | — | — |
+| [Microsoft Windows CE / Windows Mobile installation cabinet with binary manifest](./UNSUPPORTED.md#microsoft-windows-ce--windows-mobile-installation-cabinet-with-binary-manifest) | ❌ | ❌ | ❌ | — | — |
+| [Microsoft Windows CE / Windows Mobile installation cabinet with XML manifest](./UNSUPPORTED.md#microsoft-windows-ce--windows-mobile-installation-cabinet-with-xml-manifest) | ❌ | ❌ | ❌ | — | — |
 | [MS-DOS batch script](./UNSUPPORTED.md#ms-dos-batch-script) | ❌ | ❌ | ❌ | — | — |
 | [MS-DOS executable in MZ format](./UNSUPPORTED.md#ms-dos-executable-in-mz-format) | ❌ | ❌ | ❌ | — | — |
 | [MS-DOS program in COM format](./UNSUPPORTED.md#ms-dos-program-in-com-format) | ❌ | ❌ | ❌ | — | — |
@@ -652,6 +663,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Sega Saturn sound rip in SSF format](./rom/sega.md#sega-saturn-sound-rip-in-ssf-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Sega TMSS boot firmware image](./rom/sega.md#sega-tmss-boot-firmware-image) | ✅ | ✅ | ❌ | — | ❌ |
 | [Sinclair ZX Spectrum multi-load snapshot in SLT format](./rom/sinclair.md#sinclair-zx-spectrum-multi-load-snapshot-in-slt-format) | ⚠️ | ✅ | ❌ | — | ❌ |
+| [Sinclair ZX Spectrum screen dump in SCR format](./UNSUPPORTED.md#sinclair-zx-spectrum-screen-dump-in-scr-format) | ❌ | ❌ | ❌ | — | — |
 | [Sinclair ZX Spectrum snapshot in SNA format](./rom/sinclair.md#sinclair-zx-spectrum-snapshot-in-sna-format) | ⚠️ | ✅ | ❌ | — | ❌ |
 | [Sinclair ZX Spectrum snapshot in SNP format](./rom/sinclair.md#sinclair-zx-spectrum-snapshot-in-snp-format) | ⚠️ | ✅ | ❌ | — | ❌ |
 | [Sinclair ZX Spectrum snapshot in SP format](./rom/sinclair.md#sinclair-zx-spectrum-snapshot-in-sp-format) | ✅ | ✅ | ❌ | — | ❌ |
@@ -727,6 +739,7 @@ providing it.
 | [ARJ (including multi-volume)](./container/arj.md#arj) | ✅ | ⚠️ | ❌ |
 | [Bzip2](./container/bzip2.md#bzip2) | ✅ | ✅ | ✅ |
 | [GZip](./container/gzip.md#gzip) | ✅ | ✅ | ✅ |
+| [InstallShield 3 Z archive](./UNSUPPORTED.md#installshield-3-z-archive) | ❌ | ❌ | ❌ |
 | [LHA / LZH, LArc, and PMarc](./container/lha.md#lha--lzh-larc-and-pmarc) | ✅ | ⚠️ | ❌ |
 | [Microsoft CAB (including multi-volume)](./container/cab.md#microsoft-cab) | ✅ | ✴️ | ❌ |
 | [RAR (rarfile, including multi-volume)](./container/rar.md#rar-rarfile) | ✅ | ⚠️ | ❌ |

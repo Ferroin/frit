@@ -504,6 +504,97 @@ data.
 Mode 2 CD-ROM disc images in Nero NRG format; discs are identified by their ISO 9660 volume and Playdia-specific boot
 data.
 
+### Bandai Terebikko / Mattel See 'N Say Videophone
+
+#### Bandai Terebikko / Mattel See 'N Say Videophone interactive VHS capture
+
+- **Support Planned**: Actual ROMs Required
+- **File Extensions**: `.avi`, `.m4v`, `.mkv`, `.mov`, `.mp4`, `.mpeg`, `.mpg`, `.ogv`, `.webm`
+
+The decoded audio carries pulse packets on a roughly 7–9 kHz carrier. Packet framing and timing identify
+the protocol and yield call and question events, including answer codes. Representative captures from both
+systems with intact control audio are needed to validate detection thresholds and distinguish valid packets
+from ordinary soundtrack tones.
+
+[TerebikkoEmu control-tone reader](https://github.com/gameblabla/TerebikkoEmu/blob/e63fd0f44976e3a82a57a5b32c2fc0710be67ff9/src/core/tb_decode.c)
+
+### Bit Corporation Gamate
+
+#### Bit Corporation Gamate cartridge dump
+
+- **Support Planned**: Yes
+- **File Extensions**: `.bin`
+
+Raw cartridge images carry `COPYRIGHT BIT CORPORATION` at offset `0x05` in the standard header.
+The header includes a little-endian checksum and jump entries. Obentou checks for repeated headers at
+32 KiB boundaries to identify its 4-in-1 banking variant.
+
+[Obentou cartridge reader](https://github.com/yughias/Obentou/blob/a15d618281a26473b7fa3948a2b14a9eb0d67159/src/cores/gamate/gamate.c),
+[cc65 Gamate cartridge header](https://github.com/cc65/cc65/blob/02647328e9d19ca765c3b209f619b0320335f2f0/libsrc/gamate/header.s),
+[cc65 checksum writer](https://github.com/cc65/cc65/blob/02647328e9d19ca765c3b209f619b0320335f2f0/util/gamate/gamate-fixcart.c),
+[MAME Gamate software list](https://github.com/mamedev/mame/blob/master/hash/gamate.xml)
+
+### BytePusher
+
+#### BytePusher memory image
+
+- **Support Planned**: Yes
+- **File Extensions**: `.bp`, `.bytepusher`
+
+The file initializes VM memory starting at address zero. Extension and a maximum size of 16 MiB provide
+identification. The opening bytes hold the initial program counter at offsets `0x02`–`0x04` (big-endian),
+the video bank at `0x05`, and the audio page at `0x06`–`0x07` (big-endian).
+
+[BytePusher machine and file format](https://esolangs.org/wiki/BytePusher),
+[Obentou memory image loader](https://github.com/yughias/Obentou/blob/a15d618281a26473b7fa3948a2b14a9eb0d67159/src/cores/bytepusher/bytepusher.c)
+
+Freely licensed samples: [Random Pattern](https://github.com/mad4j/rustedbytes-bytepusher-rombuilder/blob/ff98d41127c83334be649be071fcf3c3e49d1564/roms/RandomPattern.BytePusher) (`GPL-3.0-only`, [license](https://github.com/mad4j/rustedbytes-bytepusher-rombuilder/blob/ff98d41127c83334be649be071fcf3c3e49d1564/LICENSE)),
+[Noise](https://github.com/mad4j/rustedbytes-bytepusher-rombuilder/blob/ff98d41127c83334be649be071fcf3c3e49d1564/roms/Noise.BytePusher) (`GPL-3.0-only`, [license](https://github.com/mad4j/rustedbytes-bytepusher-rombuilder/blob/ff98d41127c83334be649be071fcf3c3e49d1564/LICENSE)),
+[Snake](https://github.com/mad4j/rustedbytes-bytepusher-rombuilder/blob/ff98d41127c83334be649be071fcf3c3e49d1564/roms/Snake.BytePusher) (`GPL-3.0-only`, [license](https://github.com/mad4j/rustedbytes-bytepusher-rombuilder/blob/ff98d41127c83334be649be071fcf3c3e49d1564/LICENSE))
+
+### Casio Loopy
+
+#### Casio Loopy cartridge dump with internal header
+
+- **Support Planned**: Yes
+- **File Extensions**: `.bin`, `.loopy`
+
+The big-endian header begins at offset zero with pointers into the cartridge window at `0x0E000000`.
+Its first two pointers bound the payload covered by the 32-bit sum of 16-bit words at `0x08`.
+The SRAM bounds at `0x10` and `0x14` describe the save area.
+
+[Loopy cartridge layout](https://github.com/kasamikona/Loopy-Tools/blob/6909981c145d13d6981e5a13c69ea7b0b7be93b6/Documentation/ROM%20Structure.md),
+[LoopyMSE cartridge loader](https://github.com/LoopyMSE/LoopyMSE/blob/ad685455b025d819d275edc84e659950458bd06a/src/sdl/main.cpp),
+[No-Intro Loopy dump notes](https://wiki.no-intro.org/index.php?title=Casio_-_Loopy)
+
+#### Casio Loopy headerless cartridge dump
+
+- **Support Planned**: Yes
+- **File Extensions**: `.bin`, `.loopy`
+
+The 1 MiB addon image retains the cartridge mapping and normal code entry at offset `0x480`.
+The original image can be identified by its published No-Intro hash.
+
+[Loopy cartridge layout](https://github.com/kasamikona/Loopy-Tools/blob/6909981c145d13d6981e5a13c69ea7b0b7be93b6/Documentation/ROM%20Structure.md),
+[No-Intro Loopy dump notes](https://wiki.no-intro.org/index.php?title=Casio_-_Loopy)
+
+### Casio PV-1000
+
+#### Casio PV-1000 cartridge dump
+
+- **Support Planned**: Yes
+- **File Extensions**: `.bin`, `.pv`, `.rom`
+
+A headerless Z80 memory image starts at address zero and includes 32-byte character tile patterns.
+Obentou selects `.pv` by extension and `.bin` by the 8 or 16 KiB commercial sizes. z88dk also
+produces 32 KiB homebrew images, so detection needs extension or known hashes for ambiguous sizes.
+
+[Obentou cartridge reader](https://github.com/yughias/Obentou/blob/a15d618281a26473b7fa3948a2b14a9eb0d67159/src/cores/pv1000/pv1000.c),
+[Casio PV-1000 memory and tile layout](https://yughias.github.io/pages/pv-1000/documentation/docs.html),
+[z88dk PV-1000 target](https://github-wiki-see.page/m/z88dk/z88dk/wiki/Platform---Casio-PV1000)
+
+Freely licensed samples: [PVong 0.1](https://github.com/joffb/pvong/releases/download/0.1/pvong.bin) (`MIT`, [license](https://github.com/joffb/pvong/blob/a8d044bf3b39122159cf3f174696dea900edf37e/LICENSE.md))
+
 ### Commodore 128
 
 #### Commodore 128 cartridge image in CRT format
@@ -993,6 +1084,19 @@ VICE cartridge container starting with the 16-byte `VIC20 CARTRIDGE` signature (
 Only `$A000` block dumps carry the `A0CBM` autostart signature; other block dumps lack a uniform header and require
 real ROMs to establish detection heuristics.
 
+### Connor VideoSmarts
+
+#### Connor VideoSmarts interactive VHS capture
+
+- **Support Planned**: Actual ROMs Required
+- **File Extensions**: `.avi`, `.m4v`, `.mkv`, `.mov`, `.mp4`, `.mpeg`, `.mpg`, `.ogv`, `.webm`
+
+Audio on 8 and 9 kHz carriers encodes repeated four-bit answer words, with two answer bits between
+start and stop marks. The decoder also handles an optional trailing burst and extended stop mark.
+Captures covering both carriers and trailing-mark variants are needed to validate identification and timing.
+
+[TerebikkoEmu VideoSmarts tone reader](https://github.com/gameblabla/TerebikkoEmu/blob/e63fd0f44976e3a82a57a5b32c2fc0710be67ff9/src/core/tb_decode.c#L289)
+
 ### Elektor TV Games Computer
 
 #### Elektor TV Games Computer program in PGM format
@@ -1260,6 +1364,19 @@ Images start with the `ZXTape!\x1A` signature and hold Jupiter Ace header and da
 
 [TZX v1.20 specification](https://worldofspectrum.net/TZXformat.html)
 
+#### Jupiter Cantab Jupiter Ace cassette recording in WAV format
+
+- **Support Planned**: Actual ROMs Required
+- **File Extensions**: `.wav`
+
+A RIFF/WAVE file carries the recorded pilot, sync and bit pulses of a Jupiter Ace cassette.
+Recognizing the pulse timings and validating Ace header and data blocks can recover the filename, load address,
+length and payload. A reference recording is needed to check pulse tolerances against real tape noise.
+
+[Jupiter Ace tape signal timings](https://www.jupiter-ace.co.uk/doc_AceTapeFormat.html),
+[Obentou audio tape reader](https://github.com/yughias/Obentou/blob/a15d618281a26473b7fa3948a2b14a9eb0d67159/src/cores/jace/tape.c),
+[z88dk Jupiter Ace WAV output](https://www.z88dk.org/wiki/doku.php?id=platform:jupiterace)
+
 #### Jupiter Cantab Jupiter Ace snapshot in ACE format
 
 - **Support Planned**: Yes
@@ -1269,6 +1386,48 @@ Snapshots store RAM from `0x2000` compressed with `0xED` run-length encoding (te
 registers and emulator configuration in the `0x2000–0x23FF` shadow block.
 
 [Jupiter Ace ACE snapshot format FAQ](https://www.jupiter-ace.co.uk/faq_ace_format.html)
+
+### Microsoft Windows CE / Windows Mobile
+
+#### Microsoft Windows CE / Windows Mobile installation cabinet with binary manifest
+
+- **Support Planned**: Yes
+- **File Extensions**: `.cab`
+
+A Microsoft Cabinet (`MSCF` at offset zero) carries a `.000` member with an `MSCE` header.
+The binary tables describe the application name, destination filenames and directories, shortcuts,
+registry entries, and platform requirements.
+
+[Windows CE installation cabinet specification](https://files.rsdn.org/10117/wince_cab_format.html),
+[PocketHLE installation cabinet reader](https://github.com/j92580498-max/PocketHLE/blob/25d13039d8f0ad3755b441215745a53e382edb1b/crates/pocket-cab/src/lib.rs)
+
+#### Microsoft Windows CE / Windows Mobile installation cabinet with XML manifest
+
+- **Support Planned**: Yes
+- **File Extensions**: `.cab`
+
+A Microsoft Cabinet (`MSCF` at offset zero) carries a `_setup.xml` provisioning manifest with
+installation characteristics under `wap-provisioningdoc`. The manifest describes the application name, installation directory,
+member-to-destination filename mappings, shortcuts, and registry values.
+
+[PocketHLE installation cabinet reader](https://github.com/j92580498-max/PocketHLE/blob/25d13039d8f0ad3755b441215745a53e382edb1b/crates/pocket-cab/src/lib.rs),
+[Windows Mobile provisioning example](https://forum.ppcgeeks.com/windows-mobile-software/28124-tutorial-making-cabs-without-wince-cab-manager.html)
+
+### Microsoft Windows CE / Windows Mobile / Tiger Gizmondo
+
+#### Microsoft Windows CE / Windows Mobile / Tiger Gizmondo native ARM executable in PE32 format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.dll`, `.exe`
+
+The DOS header points from offset `0x3C` to the `PE\0\0` signature. PE32 optional-header magic
+`0x10B`, Windows CE GUI subsystem `9`, and ARM-family machine codes identify native device images.
+Headers describe sections, entry point, imports, and resources. The PE layout is shared across these devices.
+
+[Microsoft PE specification](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format),
+[PocketHLE PE reader](https://github.com/j92580498-max/PocketHLE/blob/25d13039d8f0ad3755b441215745a53e382edb1b/crates/pocket-pe/src/lib.rs)
+
+Freely licensed samples: [ScummVM 1.5.0 ARM package, scummvm.exe](https://downloads.scummvm.org/frs/scummvm/1.5.0/scummvm-1.5.0-wince.zip) (`GPL-2.0-or-later`, [license](https://raw.githubusercontent.com/scummvm/scummvm/v1.5.0/base/main.cpp))
 
 ### Microsoft Xbox 360
 
@@ -1788,6 +1947,17 @@ ZX Spectrum +3 disk images in DSK and extended DSK formats are shared with the A
 
 Raw 16 KiB headerless ROMs mapped at `$0000-$3FFF` require real ROMs to establish detection heuristics.
 
+#### Sinclair ZX Spectrum screen dump in SCR format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.scr`
+
+A standard screen dump is identified by the extension and exact length of 6,912 bytes. It consists of
+6,144 bytes of interleaved bitmap rows followed by 768 bytes of colour attributes in character-cell order.
+
+[Spectrum SCR format reference](https://documentation.help/BASin/format_scr.html),
+[Obentou screen loader](https://github.com/yughias/Obentou/blob/a15d618281a26473b7fa3948a2b14a9eb0d67159/src/cores/speccy/loader.c#L163)
+
 ### Sinclair ZX80 / ZX81
 
 #### Sinclair ZX80 program in O format
@@ -2177,6 +2347,26 @@ No freely licensed sample archive was found.
 SSP (Sega Saturn Patcher) is a proprietary, undocumented format used by the closed-source Sega Saturn Patcher tool.
 Rather than operating on a single flat binary stream, SSP packages disc-level modifications—such as ISO 9660 file
 replacements, multi-track layout handling, and disc rebuilding—that are incompatible with how FRIT handles patches.
+
+## Container formats
+
+### Multiple platforms
+
+#### InstallShield 3 Z archive
+
+- **Support Planned**: Yes
+- **File Extensions**: `.z`
+
+The archive starts with `13 5D 65 8C 3A 01 02 00`. The header gives member and directory counts,
+and the directory and file records supply names, sizes, and data offsets for stored or PKWARE DCL
+Implode members. PocketHLE reads this archive as `data.z` inside desktop installers.
+
+[unshieldv3 format notes](https://github.com/wfr/unshieldv3),
+[InstallShield archive layouts](https://old-file-viewer.bobpritchett.com/docs/installshield-setup-archives),
+[PocketHLE desktop installer reader](https://github.com/j92580498-max/PocketHLE/blob/25d13039d8f0ad3755b441215745a53e382edb1b/frontends/pocket-cli/src/archive.rs)
+
+Freely licensed samples: [unshield demo archive](https://github.com/agrif/unshield/blob/118bc362b576f68ac4fad59237585aa8cc541bc9/src/examples/demo.z)
+(`MIT`, [license](https://github.com/agrif/unshield/blob/118bc362b576f68ac4fad59237585aa8cc541bc9/LICENSE))
 
 [xbiostst-prg]:
   https://raw.githubusercontent.com/hatari/hatari/96c722839fa4cf6dad87cb90d8b377deec28f0fa/tests/xbios/xbiostst.prg
