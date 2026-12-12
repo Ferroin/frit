@@ -32,6 +32,7 @@ if TYPE_CHECKING:
     from typing import Final, Literal, Self
 
     from frit.config.model import CacheConfig
+    from frit.core.dat.base import FileDatabase
     from frit.core.dat.collection import DatabaseCollection
     from frit.core.dat.retroachievements.cache import RetroAchievementsCache
     from frit.core.file.node import Container
@@ -574,15 +575,10 @@ def rom_verify(
     return {'result': report}
 
 
-def dat_info(
-    _roms: ROMCache,
-    path: Path,
-    filename: str,
-    format: str | None,
-    skip_dat: tuple[str, ...],
-    skip_container: tuple[str, ...],
-) -> dict[str, Any]:
-    '''Dump information about a DAT file.'''
+def load_dat(
+    path: Path, filename: str, format: str | None, skip_dat: tuple[str, ...], skip_container: tuple[str, ...],
+) -> FileDatabase:
+    '''Load a DAT file as `format`, or as the one format detected for it, raising ToolError if that fails.'''
     from frit.core.dat.registry import DATABASE_REGISTRY
 
     if format is not None:
@@ -615,6 +611,20 @@ def dat_info(
                 format_ids = ', '.join(x[0].META.id for x in formats)
                 raise ToolError(f'Multiple DAT formats detected for {filename}: {format_ids}. Please specify a format.')
 
+
+    return dat
+
+
+def dat_info(
+    _roms: ROMCache,
+    path: Path,
+    filename: str,
+    format: str | None,
+    skip_dat: tuple[str, ...],
+    skip_container: tuple[str, ...],
+) -> dict[str, Any]:
+    '''Dump information about a DAT file.'''
+    dat = load_dat(path, filename, format, skip_dat, skip_container)
     info = dat.serializable_info
     return {'result': sanitize_paths(info, path, filename)}
 
@@ -681,6 +691,7 @@ __all__: Final = (
     'dat_match',
     'database_match',
     'detect',
+    'load_dat',
     'lr_crc',
     'patch_info',
     'ra_hash',

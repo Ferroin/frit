@@ -121,6 +121,7 @@ In the table, `file_path` can replace the pair `data` and `filename` when local 
 | `dat_format_detect` | `data`, `filename` | Format ID to `{match, name}` mapping. |
 | `dat_info` | `data`, `filename` | DAT metadata. |
 | `dat_match` | `data`, `filename` | Match results (`matched`, `matches`, `errors`) against a submitted DAT (`dat_path` or `dat_data` and `dat_filename`), managed databases (`db_ids`), or configured `dats` path. DATs from the configured path use the [DAT cache](../cli/README.md#dat-cache). When several entries match the ROM, the order of `matches` is not guaranteed. |
+| `dat_convert` | DAT submission or `db_id`, `output_format` | Converted DAT file, with its `format`, `name`, `entries`, and `losses`. See [DAT conversion](#dat-conversion). |
 | `plugins` | None | Plugin modules, versions, enabled status, and configuration requirements. |
 | `config_dump` | Optional `format` (`json` by default, `toml`, or `yaml`) | Effective configuration text with plugin option values omitted. YAML output starts with a `---` document marker. |
 | `config_get` | `key`, optional `source` (`effective` by default, `file`, or `default`) | Configuration value or section selected by a Python/JSON-style key path, with plugin option values omitted as in `config_dump`. |
@@ -317,6 +318,24 @@ results keyed by database ID; a database that fails has `{"error": "..."}` in pl
 the others. `db_update` applies `match` to each database in the list. `db_export` needs a local `destination`
 directory for a list, which it creates if it does not exist, and exports each database inside it under its own name.
 `dat_match` and `dat_report` load the databases listed in `db_ids` in parallel.
+
+## DAT conversion
+
+`dat_convert` converts a DAT file to a Logiqx XML (`logiqx-xml`) or ClrMamePro (`clrmamepro-txt`) DAT file, as
+[`frit dat convert`](../cli/README.md#convert-dat-files) does. Submit the DAT file with `data` and `filename` or
+`file_path`; `format`, `exclude_dat_formats`, and `exclude_container_formats` work as for `dat_info`. `flags` sets the
+write flags of the output format, listed by `dat_format_info`, such as `{"doctype": false}` for Logiqx XML. The result
+holds the converted file as Base64 `data`, or with a new server-local `output_path`, its `path` and `size`; if
+`output_path` is an existing directory, the file is written inside it, named after the DAT.
+
+Give the ID of a managed database as `db_id` instead to convert its DATs. They are written to the new local directory
+`output_path`, which is created if it does not exist, one file each named after the DAT, and the result is a list with
+one entry for each DAT. With `dat_name`, only the DAT with that name is converted, as for a submitted file.
+
+The result lists the data the output format cannot hold where it was read from in `losses`, each with its `kind`,
+`field`, `detail`, and the `entry` and `item` it belongs to. Set `strict` to fail instead, without writing anything,
+even when only one of the DATs of a database would lose data. [Converting DAT files](../dat-conversion.md) describes
+what conversions keep and lose, and where to find conversions that FRIT does not support.
 
 ## RetroAchievements
 

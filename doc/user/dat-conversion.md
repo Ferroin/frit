@@ -1,7 +1,8 @@
 # Converting DAT files
 
 FRIT can convert DAT files, and the databases it manages, to Logiqx XML (`logiqx-xml`) and ClrMamePro (`clrmamepro-txt`)
-DAT files. Use `frit dat convert` from the [CLI](cli/README.md#convert-dat-files). This page describes what a conversion keeps, and what it can lose.
+DAT files. Use `frit dat convert` from the [CLI](cli/README.md#convert-dat-files), or the `dat_convert` tool of the
+[MCP server](mcp/README.md#dat-conversion). This page describes what a conversion keeps, and what it can lose.
 
 ## What can be converted
 

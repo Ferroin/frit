@@ -385,6 +385,23 @@ def output_name(name: str, extension: str, used: set[str], /) -> str:
     return candidate
 
 
+def output_extension(fmt: type[WritableDatabase], /) -> str:
+    '''Return the extension that files written in a DAT format are named with: the shortest one of the format.'''
+    return min(fmt._meta().file_extensions, key=lambda extension: (len(extension), extension), default='')
+
+
+def output_file(path: Path, name: str, fmt: type[WritableDatabase], /) -> Path:
+    '''Return the file to write a ROM database named `name` in a DAT format to, given the output `path`.
+
+       If `path` is an existing directory, the file is inside it, named
+       after the database with output_name() and output_extension().
+       Otherwise it is `path` itself.'''
+    if not path.is_dir():
+        return path
+
+    return path / output_name(name, output_extension(fmt), set())
+
+
 def convert_collection(
     databases: Iterable[ROMDatabase],
     fmt: type[WritableDatabase],
@@ -398,16 +415,15 @@ def convert_collection(
 
        The directory is created if it does not exist. Each database is
        written as with convert_database() to a file named after the
-       database with output_name(), using the shortest extension of the
-       format. FileExistsError is raised before anything is written if
-       any of these files exists. Every database is written to a
-       temporary directory inside the directory first, and the files are
-       only moved into place once all of them have been written, so that
-       if any database fails, such as with DATWriteLossError when `strict`
-       is True, none of the files is left in place. A directory created by
+       database with output_name(), using output_extension().
+       FileExistsError is raised before anything is written if any of
+       these files exists. Every database is written to a temporary
+       directory inside the directory first, and the files are only moved
+       into place once all of them have been written, so that if any
+       database fails, such as with DATWriteLossError when `strict` is
+       True, none of the files is left in place. A directory created by
        the call is then removed again.'''
-    meta = fmt._meta()
-    extension = min(meta.file_extensions, key=lambda extension: (len(extension), extension), default='')
+    extension = output_extension(fmt)
     used: set[str] = set()
     targets = tuple((database, directory / output_name(database.name, extension, used)) for database in databases)
 
@@ -456,6 +472,8 @@ __all__: Final = (
     'convert_collection',
     'convert_database',
     'fallback_text',
+    'output_extension',
+    'output_file',
     'output_name',
     'scalar_text',
     'writable_entry',

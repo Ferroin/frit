@@ -17,7 +17,7 @@ lazy from frit.core.dat.write import (
     check_source_format,
     convert_collection,
     convert_database,
-    output_name,
+    output_file,
     writable_format,
 )
 lazy from frit.core.types.exceptions import FRITException
@@ -53,15 +53,6 @@ def _write_options(fmt: str, values: Sequence[str]) -> tuple[type[WritableDataba
         return cls, cls.check_flags(flags)
     except ValueError as error:
         raise click.BadParameter(str(error), param_hint='--flags') from error
-
-
-def _file_output(output: Path, name: str, cls: type[WritableDatabase]) -> Path:
-    '''Return the file to write, which is named after the database in `output` if it is an existing directory.'''
-    if not output.is_dir():
-        return output
-
-    extension = min(cls._meta().file_extensions, key=lambda extension: (len(extension), extension), default='')
-    return output / output_name(name, extension, set())
 
 
 def _log_losses(reports: Sequence[WriteReport]) -> None:
@@ -180,13 +171,13 @@ def convert(
             if dat_name is None:
                 reports = convert_collection(databases, cls, output, options, strict=strict)
             else:
-                reports = (convert_database(databases[0], cls, _file_output(output, dat_name, cls), options, strict=strict),)
+                reports = (convert_database(databases[0], cls, output_file(output, databases[0].name, cls), options, strict=strict),)
         else:
             path = ArchivePath(exists=True, dir_okay=False, readable=True, path_type=Path).convert(source, None, ctx)
             # The disk cache would return a copy in the internal frit DAT cache format, which cannot be converted.
             dat = get_dat(ctx, path, fmt, exclude_dat_formats, exclude_container_formats, cached=False)
             check_source_format(dat.META.id)
-            reports = (convert_database(dat, cls, _file_output(output, dat.name, cls), options, strict=strict),)
+            reports = (convert_database(dat, cls, output_file(output, dat.name, cls), options, strict=strict),)
     except DATWriteLossError as error:
         _log_losses((error.report,))
         log_message(_LOGGER, logging.ERROR, f'{error}; nothing was written for it')
