@@ -19,3 +19,54 @@ jobs:
         with:
           repo-token: "${{ secrets.GITHUB_TOKEN }}"
           sync-labels: true
+      - name: Sync labels for new packages and format submodules
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          base_tree="$(gh api "repos/$REPO/git/trees/$BASE_SHA?recursive=1" --jq '[.tree[].path]')"
+          pr_files="$(gh api --paginate "repos/$REPO/pulls/$PR_NUMBER/files" \
+            --jq '.[] | {filename, status}' | jq -s '.')"
+          current="$(gh api "repos/$REPO/issues/$PR_NUMBER/labels" --jq '[.[].name]')"
+
+          sync="$(jq -n \
+            --argjson tree "$base_tree" \
+            --argjson files "$pr_files" \
+            --argjson current "$current" '
+            ($tree | map(capture("^packages/(?<pkg>[^/]+)/").pkg) | unique) as $base_pkgs |
+            ($tree | map(capture("^packages/frit-core/frit/core/formats/(?<mfg>[^/]+)/").mfg) | unique) as $base_mfgs |
+            {
+              "package/new": any(
+                $files[];
+                (.status == "added" or .status == "copied" or .status == "renamed") and
+                ((.filename | capture("^packages/(?<pkg>[^/]+)/")) // null |
+                  . != null and (.pkg | IN($base_pkgs[]) | not))
+              ),
+              "component/formats/new": any(
+                $files[];
+                (.status == "added" or .status == "copied" or .status == "renamed") and
+                (((.filename | capture("^packages/frit-core/frit/core/formats/(?<mfg>[^_/][^/]*)/")) // null |
+                  . != null and (.mfg | IN($base_mfgs[]) | not)) or
+                 ((.filename | capture("^packages/frit-core/frit/core/formats/(?<mfg>[^_/][^/]*)/(?<mod>[^_/][^/]*)\\.py$")) // null |
+                  . != null and (.filename | IN($tree[]) | not)))
+              )
+            } as $want |
+            {
+              add: [$want | to_entries[] | select(.value and (.key | IN($current[]) | not)) | .key],
+              remove: [$want | to_entries[] | select((.value | not) and (.key | IN($current[]))) | .key]
+            }
+          ')"
+
+          add="$(jq -c '.add' <<< "$sync")"
+          if [[ "$add" != "[]" ]]; then
+            gh api "repos/$REPO/issues/$PR_NUMBER/labels" --method POST \
+              --input - <<< "{\"labels\":$add}" > /dev/null
+          fi
+
+          while IFS= read -r label; do
+            [[ -n "$label" ]] || continue
+            encoded="$(jq -rn --arg l "$label" '$l | @uri')"
+            gh api "repos/$REPO/issues/$PR_NUMBER/labels/$encoded" --method DELETE > /dev/null || true
+          done < <(jq -r '.remove[]' <<< "$sync")

@@ -91,6 +91,9 @@
 - name: package/native/zip
   description: Issues and PRs involving the frit-native-zip package.
   color: *package
+- name: package/new
+  description: Issues and PRs involving new packages within the frit namespace.
+  color: *package
 
 # Area labels
 #

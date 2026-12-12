@@ -430,6 +430,7 @@ infra/packaging:
   - any:
       - changed-files:
           - any-glob-to-any-file:
+              - .github/workflows/build.yml
               - uv.lock
               - build-pex.py
               - pyproject.toml
