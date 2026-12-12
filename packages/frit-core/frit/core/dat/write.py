@@ -34,7 +34,7 @@ import re
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from enum import StrEnum, unique
+from enum import Enum, StrEnum, unique
 from typing import TYPE_CHECKING, cast
 lazy from pathlib import Path
 
@@ -51,7 +51,7 @@ if TYPE_CHECKING:
 
     from frit.core.file.node import CreateFlagValue
     from frit.core.types.file import WRBinary
-    from frit.core.types.info import InfoDict
+    from frit.core.types.info import InfoDict, InfoProp
 
     from .base import FileDatabase, ROMDatabase, _DatabaseMeta
     from .types import DatabaseEntry, DatabaseMetadata
@@ -169,6 +169,26 @@ class LossRecorder:
     def record(self: Self, kind: LossKind, field: str, detail: str, /, *, entry: str | None = None, item: str | None = None) -> None:
         '''Record a loss, as described for WriteLoss.'''
         self.__losses.append(WriteLoss(kind=kind, field=field, detail=detail, entry=entry, item=item))
+
+
+def scalar_text(value: InfoProp, /) -> str | None:
+    '''Return the text written for a single extra value, or None if it is not a single value.
+
+       Strings are returned as they are, booleans as `yes` or `no`, as DAT
+       files spell them, enumeration members as their value, and integers
+       and floats as their decimal representation. Other values, such as
+       mappings, sequences, and sets, are not single values.'''
+    match value:
+        case str():
+            return value
+        case bool():
+            return 'yes' if value else 'no'
+        case Enum():
+            return str(value.value)
+        case int() | float():
+            return str(value)
+        case _:
+            return None
 
 
 def writable_entry(entry: DatabaseEntry, /) -> bool:
@@ -390,6 +410,7 @@ __all__: Final = (
     'convert_collection',
     'convert_database',
     'output_name',
+    'scalar_text',
     'writable_entry',
     'writable_format',
 )

@@ -6,10 +6,12 @@ This format is provided by the `logiqx` plugin in the `frit.core.dat.formats` [p
 
 - **Detect Support**: Yes
 - **Read Support**: Yes
-- **Write Support**: No
+- **Write Support**: Yes
 - **Detection**: Root element
 - **File Extensions**: `.dat`, `.xml`
 - **Format ID**: `logiqx-xml`
+- **Converts From**: `ares-bml-per-rom`, `ares-bml-whole-rom`, `bizhawk-gamedb`, `clrmamepro-txt`, `doscenter`, `htgdb-smdb`,
+  `libretro-rdb`, `logiqx-xml`, `mame-listxml`, `openmsx-xml`
 
 XML DAT files following the Logiqx `datafile.dtd`, as used by No-Intro and Redump. Detection requires a `datafile` root
 element, optionally preceded by a byte order mark, an XML declaration, a document type declaration, and comments. A file
@@ -18,3 +20,8 @@ read from the `header` element. Entries are read from `game` and `machine` eleme
 category, No-Intro `id`, and `rom`, `disk`, and `sample` files with their sizes, CRC32, MD5, SHA-1, and SHA-256 hashes,
 and serial numbers. Other attributes and elements are kept as extra data. Entity definitions and external references are
 rejected.
+
+Files are written as UTF-8 XML 1.0, with the Logiqx document type declaration unless the `doctype` write flag is turned
+off. Data is placed by name, following the DTD and the extensions written by SabreTools: unknown entry data is written as
+child elements and unknown file data as attributes, so a nonstandard entry attribute is read back as an element.
+Characters that XML 1.0 cannot hold are replaced with U+FFFD.
