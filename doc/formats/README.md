@@ -571,6 +571,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 
 | Format | Detect | Read | Write | Filesystem Access | Verified Against Real Dumps |
 |:--- |:---:|:---:|:---:|:---:|:---:|
+| [Amstrad CPC software package in KCR format](./UNSUPPORTED.md#amstrad-cpc-software-package-in-kcr-format) | ❌ | ❌ | ❌ | — | — |
 | [Aquaplus P/ECE flash image in PFI format](./UNSUPPORTED.md#aquaplus-pece-flash-image-in-pfi-format) | ❌ | ❌ | ❌ | — | — |
 | [Arduboy FX flash cart image](./rom/arduboy.md#arduboy-fx-flash-cart-image) | ✅ | ✅ | ❌ | — | ❌ |
 | [Arduboy FX game package](./rom/arduboy.md#arduboy-fx-game-package) | ✅ | ✅ | ❌ | — | ✅ |
