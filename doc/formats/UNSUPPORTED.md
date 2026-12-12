@@ -1522,6 +1522,30 @@ registers and emulator configuration in the `0x2000–0x23FF` shadow block.
 
 [Jupiter Ace ACE snapshot format FAQ](https://www.jupiter-ace.co.uk/faq_ace_format.html)
 
+### LavaX
+
+#### LavaX program in LAV format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.lav`
+
+A 16-byte header starts with `4C 41 56 12`. It records capabilities and display dimensions before
+the bytecode, including flags for address width and color depth.
+
+[Libretro LavaX core](https://docs.libretro.com/library/lavaxemu/),
+[LavaXEmu LAV format notes](https://github.com/AloysHF/LavaXEmu/blob/eb6934d20096f4deb91e6c334d34be6430dc627e/docs/lavax-format.md)
+
+#### LavaX program package in PAC format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.pac`
+
+The `50 41 43 20` signature starts an archive with a little-endian entry count at offset 16. Each entry
+has a 64-byte header with its length and GBK path followed by its data. The first LAV entry is the program.
+
+[Libretro LavaX core](https://docs.libretro.com/library/lavaxemu/),
+[LavaXEmu PAC reader](https://github.com/AloysHF/LavaXEmu/blob/eb6934d20096f4deb91e6c334d34be6430dc627e/crates/lavaxemu-core/src/package.rs)
+
 ### Microsoft Windows CE / Windows Mobile
 
 #### Microsoft Windows CE / Windows Mobile installation cabinet with binary manifest
