@@ -98,6 +98,7 @@ verification status.
 | [Casio Loopy cartridge dump with internal header](./UNSUPPORTED.md#casio-loopy-cartridge-dump-with-internal-header) | ❌ | ❌ | ❌ | — | — |
 | [Casio Loopy headerless cartridge dump](./UNSUPPORTED.md#casio-loopy-headerless-cartridge-dump) | ❌ | ❌ | ❌ | — | — |
 | [Casio PV-1000 cartridge dump](./UNSUPPORTED.md#casio-pv-1000-cartridge-dump) | ❌ | ❌ | ❌ | — | — |
+| [Clydeware GameTank raw cartridge dump in GTR format](./UNSUPPORTED.md#clydeware-gametank-raw-cartridge-dump-in-gtr-format) | ❌ | ❌ | ❌ | — | — |
 | [Coleco ColecoVision cartridge dump (including MegaCart and banked dumps)](./rom/coleco.md#coleco-colecovision-cartridge-dump) | ✅ | ✅ | ❌ | — | ✅ |
 | [Commodore 128 cartridge image in CRT format](./UNSUPPORTED.md#commodore-128-cartridge-image-in-crt-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore 128 raw function ROM dump](./UNSUPPORTED.md#commodore-128-raw-function-rom-dump) | ❌ | ❌ | ❌ | — | — |

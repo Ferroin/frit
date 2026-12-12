@@ -617,6 +617,23 @@ produces 32 KiB homebrew images, so detection needs extension or known hashes fo
 
 Freely licensed samples: [PVong 0.1](https://github.com/joffb/pvong/releases/download/0.1/pvong.bin) (`MIT`, [license](https://github.com/joffb/pvong/blob/a8d044bf3b39122159cf3f174696dea900edf37e/LICENSE.md))
 
+### Clydeware GameTank
+
+#### Clydeware GameTank raw cartridge dump in GTR format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.gtr`
+
+Headerless cartridge images have documented 8 KiB, 32 KiB, and 2 MiB layouts. Size determines the cartridge mapping,
+and the 65C02 vectors at the end of the image can help validate a candidate. The format has no title field.
+
+[Libretro GameTank core](https://docs.libretro.com/library/gametank/),
+[GameTank Emulator cartridge mappings](https://github.com/clydeshaffer/GameTankEmulator#how-to-use),
+[GameTank SDK](https://github.com/dwbrite/gametank-sdk)
+
+Freely licensed samples: [Draw a pixel tutorial](https://raw.githubusercontent.com/clydeshaffer/GameTankEmulator/fe1fff3b3e9c8cd4e294e622bd571ac41e5b40f5/asm/Tutorial/00_draw_a_pixel.gtr)
+(`MIT`, [license](https://github.com/clydeshaffer/GameTankEmulator/blob/fe1fff3b3e9c8cd4e294e622bd571ac41e5b40f5/LICENSE))
+
 ### Commodore 128
 
 #### Commodore 128 cartridge image in CRT format
