@@ -1931,6 +1931,20 @@ has a 64-byte header with its length and GBK path followed by its data. The firs
 [Libretro LavaX core](https://docs.libretro.com/library/lavaxemu/),
 [LavaXEmu PAC reader](https://github.com/AloysHF/LavaXEmu/blob/eb6934d20096f4deb91e6c334d34be6430dc627e/crates/lavaxemu-core/src/package.rs)
 
+### Mattel HyperScan
+
+#### Mattel HyperScan disc image
+
+- **Support Planned**: Yes
+- **File Extensions**: Data track `.bin`, optional track descriptor `.cue`, optional package `.zip`
+
+A Mode 1 track stores 2,352-byte sectors and contains ISO 9660 and UDF volume descriptors.
+The track can stand alone or be identified by a single-track cue sheet. A ZIP package contains
+the cue sheet and its referenced track.
+
+[Libretro core documentation](https://docs.libretro.com/library/hyperscanemu/),
+[Format documentation](https://github.com/AloysHF/HyperScanEmu/blob/3e2b8cef5821159531551f97da3cea86f2fefeb4/docs/Game-File-Formats.md)
+
 ### Microsoft MSX
 
 #### Microsoft MSX compressed floppy disk image in XSA format
