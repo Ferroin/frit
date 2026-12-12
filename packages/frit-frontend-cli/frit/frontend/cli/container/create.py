@@ -17,7 +17,7 @@ lazy from frit.core.file.node import Archive, Container, WritableContainer, obse
 from .util import CONTAINER_ID_TYPE, EXCLUDE_CONTAINER_FORMATS, get_container
 from ..util import progress_option
 lazy from .fs import File
-lazy from ..util import copy_progress, publish_new_output
+lazy from ..util import copy_progress, parse_flags, publish_new_output
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
@@ -38,28 +38,7 @@ def _creation_options(fmt: str, values: tuple[str, ...]) -> tuple[type[WritableC
     if not issubclass(cls, WritableContainer):
         raise click.ClickException(f'{fmt} does not support container creation')
 
-    declared = cls.META.create_flags
-    flags: dict[str, CreateFlagValue] = {}
-
-    for item in values:
-        name, separator, raw = item.partition('=')
-        if name not in declared:
-            raise click.BadParameter(f'Unknown flag {name!r} for {fmt} containers', param_hint='--flags')
-        if name in flags:
-            raise click.BadParameter(f'Flag {name!r} given more than once', param_hint='--flags')
-
-        flag = declared[name]
-        try:
-            if flag.type is bool:
-                flags[name] = click.BOOL.convert(raw, None, None) if separator else True
-            elif not separator:
-                raise ValueError(f'Flag {name!r} requires a value')
-            elif flag.type is int:
-                flags[name] = int(raw, 0)
-            else:
-                flags[name] = raw
-        except (ValueError, click.BadParameter) as error:
-            raise click.BadParameter(f'Invalid value for flag {name!r}: {error}', param_hint='--flags') from error
+    flags = parse_flags(cls.META.create_flags, values, f'{fmt} containers')
 
     try:
         return cls, cls.check_flags(flags)
