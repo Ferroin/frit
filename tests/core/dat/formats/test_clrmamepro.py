@@ -136,6 +136,43 @@ def test_entries(tmp_path: Path) -> None:
     assert (bios.extra, bios.items[0].dump_status) == ({'type': 'resource'}, DumpStatus.VERIFIED)
 
 
+def test_nested_blocks(tmp_path: Path) -> None:
+    '''Blocks nested in the header and in entries, other than rom and disk blocks, MUST be kept as extra data.
+
+       ClrMamePro DAT files written by MAME with `-listinfo` hold `chip`,
+       `video`, `sound`, `input`, and `dipswitch` blocks in their entries,
+       and `release` blocks are written by ClrMamePro for its release
+       information. Blocks MAY appear more than once, and MAY themselves
+       repeat keys or hold further blocks.'''
+    text = '''clrmamepro (
+\tname test
+\temulator ( name emu version 1 )
+)
+
+game (
+\tname x
+\trelease ( name x region EUR language En language De )
+\trelease ( name y region USA )
+\tvideo ( screen raster orientation vertical )
+\tdipswitch ( name Lives entry 3 entry 5 default ( value 3 ) )
+\trom ( name x.bin size 1 crc 00000000 )
+)
+'''
+    database = ClrMameProDAT(_write(tmp_path / 'test.dat', text))
+    entry, = database
+
+    assert database.metadata.extra == {'emulator': {'name': 'emu', 'version': '1'}}
+    assert entry.extra == {
+        'release': (
+            {'name': 'x', 'region': 'EUR', 'language': ('En', 'De')},
+            {'name': 'y', 'region': 'USA'},
+        ),
+        'video': {'screen': 'raster', 'orientation': 'vertical'},
+        'dipswitch': {'name': 'Lives', 'entry': ('3', '5'), 'default': {'value': '3'}},
+    }
+    assert [item.name for item in entry.items] == ['x.bin']
+
+
 def test_without_header(tmp_path: Path) -> None:
     '''Files without a header MUST be accepted, and named after the file.'''
     database = ClrMameProDAT(_write(tmp_path / 'headerless.dat', DAT[DAT.index('game ('):]))

@@ -9,7 +9,8 @@
    escape syntax. A `clrmamepro` block holds the header, and `game`,
    `machine`, and `resource` blocks hold entries, with `rom` and `disk`
    blocks for their files and `sample` values for audio samples. Other
-   blocks are ignored. This is the format written by ClrMamePro and by MAME
+   top-level blocks are ignored, and other blocks nested in the header or
+   in entries are kept as extra data. This is the format written by ClrMamePro and by MAME
    with `-listinfo`, and used by libretro-database.'''
 
 import re
@@ -32,6 +33,7 @@ type _Block = list[tuple[str, _Value]]
 
 _TOKEN: Final = re.compile(r'"([^"]*)"|([()])|([^\s()"]+)')
 _ENTRY_BLOCKS: Final = frozenset({'game', 'machine', 'resource'})
+_ITEM_BLOCKS: Final = frozenset({'rom', 'disk'})
 _HEADER_BLOCK: Final = 'clrmamepro'
 _HEADER_FIELDS: Final = ('name', 'description', 'version', 'date', 'author', 'homepage', 'url', 'comment', 'category')
 _ENTRY_FIELDS: Final = frozenset({'name', 'description', 'cloneof', 'category', 'serial'})
@@ -103,24 +105,43 @@ def _parse(tokens: Iterator[tuple[str, bool]], *, top: bool = False, first: bool
     return block
 
 
-def _fields(block: _Block, known: frozenset[str] | tuple[str, ...]) -> tuple[dict[str, str], dict[str, InfoProp]]:
+def _combine[K: (str, str | int)](extra: dict[K, list[InfoProp]]) -> dict[K, InfoProp]:
+    '''Keep single values as they are, and combine values of keys that appear more than once into a tuple.'''
+    return {k: v[0] if len(v) == 1 else tuple(v) for k, v in extra.items()}
+
+
+def _mapping(block: _Block) -> frozendict[str | int, InfoProp]:
+    '''Convert a nested block to a mapping of its keys to their values, as described for _fields().'''
+    extra: dict[str | int, list[InfoProp]] = {}
+
+    for key, value in block:
+        extra.setdefault(key, []).append(value if isinstance(value, str) else _mapping(value))
+
+    return frozendict(_combine(extra))
+
+
+def _fields(
+    block: _Block, known: frozenset[str] | tuple[str, ...], skip: frozenset[str] = frozenset(),
+) -> tuple[dict[str, str], dict[str, InfoProp]]:
     '''Split the values of a block into known fields and other fields.
 
        Values of keys that appear more than once are combined into a
-       tuple among the other fields. Nested blocks are left out.'''
+       tuple among the other fields. Nested blocks are kept among the
+       other fields as mappings of their keys to their values, combined
+       in the same way, unless their key is in `skip`.'''
     fields: dict[str, str] = {}
-    extra: dict[str, list[str]] = {}
+    extra: dict[str, list[InfoProp]] = {}
 
     for key, value in block:
         if not isinstance(value, str):
-            continue
-
-        if key in known and key not in fields:
+            if key not in skip:
+                extra.setdefault(key, []).append(_mapping(value))
+        elif key in known and key not in fields:
             fields[key] = value
         else:
             extra.setdefault(key, []).append(value)
 
-    return fields, {k: v[0] if len(v) == 1 else tuple(v) for k, v in extra.items()}
+    return fields, _combine(extra)
 
 
 def _item(block: _Block, kind: ItemKind) -> EntryItem:
@@ -142,7 +163,7 @@ def _item(block: _Block, kind: ItemKind) -> EntryItem:
 
 
 def _entry(key: str, block: _Block) -> DatabaseEntry:
-    fields, extra = _fields(block, _ENTRY_FIELDS)
+    fields, extra = _fields(block, _ENTRY_FIELDS, _ITEM_BLOCKS)
     items = []
 
     for item_key, value in block:
@@ -194,13 +215,16 @@ class ClrMameProDAT(
     '''A ClrMamePro text DAT file, as described for the module.
 
        The header is read from the `clrmamepro` block, which must come
-       before any entries. Header values other than the standard ones are
-       kept in the `extra` metadata. For entries, `cloneof` is the parent
-       and `serial` is a serial number, and other values are kept in the
-       `extra` data, with `type` set to the kind of block for blocks other
+       before any entries. Header values other than the standard ones,
+       including nested blocks, are kept in the `extra` metadata. For entries, `cloneof` is the parent
+       and `serial` is a serial number, and other values, including nested
+       blocks other than `rom` and `disk`, are kept in the `extra` data, with `type` set to the kind of block for blocks other
        than `game`. For files, `crc`, `md5`, `sha1`, and `sha256` are the
        hashes and `status` is the dump status, and other values are kept
-       in the `extra` data.'''
+       in the `extra` data. Nested blocks are kept as mappings of their
+       keys to their values, with the values of keys that appear more than
+       once combined into a tuple, and blocks that appear more than once
+       combined into a tuple of mappings in the same way.'''
     __slots__ = ()
 
     HEADER_READ_SIZE: ClassVar[int] = 0x10000
