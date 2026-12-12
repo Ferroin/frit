@@ -2453,6 +2453,34 @@ Blocks are delimited by a 17-byte synchronization header consisting of sixteen `
 
 [MAME Spectravideo CAS reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/svi_cas.cpp)
 
+### Sunplus Native32
+
+#### Sunplus Native32 ARGB application in SGM format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.sgm`
+
+The file begins with the `ARGB` marker and Gamemaker generator string. The ARGB variant stores
+its game content in one file, using ARGB1555 images and an encrypted resource-table header.
+
+[Libretro Sunplus Native32 core](https://docs.libretro.com/library/native32emu/),
+[Native32Emu game format specification](https://github.com/jiangxincode/Native32Emu/blob/e00e2e9ec31d556b9e11ef8b26cef8f056761305/docs/Game-File-Formats.md)
+
+#### Sunplus Native32 YUV application in SMF / SSL format
+
+- **Support Planned**: Yes
+- **File Extensions**: Application or launcher `.smf` or `.ssl`, additional scenes `.ssl`, optional metadata `.dat` and video `.mpg`
+
+The `_YUV` marker and Gamemaker generator string follow any SWFT thumbnail. The encrypted header
+indexes script, image, and sound resources. The SMF and SSL scene files share the same binary layout.
+
+Standalone titles consist of one application file. Multi-file titles use a launcher or entry scene and
+load additional scenes or videos from the paths stored in the application. Optional INFO metadata can
+use the same basename as the launcher. FRIT has no selection path for this format.
+
+[Libretro Sunplus Native32 core](https://docs.libretro.com/library/native32emu/),
+[Native32Emu game format specification](https://github.com/jiangxincode/Native32Emu/blob/e00e2e9ec31d556b9e11ef8b26cef8f056761305/docs/Game-File-Formats.md)
+
 ### Texas Instruments TI-83 / TI-83 Plus
 
 #### TI-83 / TI-83 Plus calculator program transfer file
