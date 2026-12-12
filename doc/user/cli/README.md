@@ -350,6 +350,7 @@ Arguments in capitals are values you supply; options are omitted here for readab
 | `dat format info FORMAT_ID` | Describe a DAT format. |
 | `dat format detect DATFILE` | Detect DAT formats. |
 | `dat info DATFILE` | Dump DAT metadata. |
+| `dat convert SOURCE OUTPUTFORMAT OUTPUT` | Convert a DAT file, or a managed database with `--db`, to a Logiqx XML or ClrMamePro DAT file. |
 | `dat cache [DATPATH]` | Pre-populate the DAT cache with a DAT file or directory of DAT files. |
 | `dat match [DATPATH] ROMFILE` | Match a ROM against a DAT file or directory of DAT files, or against managed databases with `--db`. When several entries match the ROM, the order of the matches is not guaranteed. |
 | `dat report [DATPATH] DIRECTORY [REPORTFILE]` | Write a CSV, YAML, or JSON report of the ROMs found under a directory that match DATs, the configured `dats` with `--default-dats` or without `DATPATH`, or managed databases with `--db`. |
@@ -580,6 +581,38 @@ Arcade ROM sets can be passed as directories or archives to `rom format detect`,
 `ra lookup`. The information dump includes the four standard digests and the size for each chip file.
 The libretro ID uses the CRC32 of the existing archive when its TorrentZip comment matches its central directory.
 For other archives and extracted sets, FRIT rebuilds the TorrentZip using the `frit-core[zip]` extra.
+
+## Convert DAT files
+
+`dat convert` writes a DAT file in another format. FRIT can write Logiqx XML (`logiqx-xml`) and ClrMamePro
+(`clrmamepro-txt`) DAT files, from any DAT file it can read:
+
+```sh
+frit dat convert "Nintendo - Game Boy.xml" clrmamepro "Nintendo - Game Boy.dat"
+frit dat convert --flags doctype=false gb.dat logiqx gb.xml
+```
+
+The output must not exist. If it is an existing directory, the DAT is written inside it, named after the DAT with the
+extension of the output format. The source format is detected as for `dat info`, and `--format`,
+`--exclude-dat-formats`, and `--exclude-container-formats` work the same way. `--flags NAME[=VALUE]`, which may also be
+spelled `--flag`, sets the write flags of the output format; run `frit dat format info FORMAT` to list them. Logiqx XML
+DAT files have a `doctype` flag, which is set by default, to write the DOCTYPE declaration of the Logiqx DTD.
+
+With `--db`, the source is the ID of a database that FRIT manages, as listed by `db list`, and each of its DATs is written
+to its own file in the output directory, which is created if it does not exist, named after the DAT. The command fails
+without writing anything if any of these files exists. `--dat NAME` converts only the DAT with that name, to the output
+file:
+
+```sh
+frit dat convert --db nointro logiqx ~/nointro-xml
+frit dat convert --db --dat "Nintendo - Game Boy" nointro clrmamepro gb.dat
+```
+
+The command prints where each DAT was written, how many entries it holds, and what the conversion lost or changed, and
+logs each loss as a warning. With `--strict`, it fails with exit status 10 instead of losing data, without writing any
+DAT, even when only one of the DATs of a database would lose data. [Converting DAT files](../dat-conversion.md)
+describes what conversions keep and lose, which DAT files cannot be converted, and where to find conversions that FRIT
+does not support.
 
 ## Databases
 

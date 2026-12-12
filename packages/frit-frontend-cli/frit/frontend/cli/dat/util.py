@@ -132,11 +132,17 @@ def database_collections(ctx: click.Context, db_ids: Sequence[str]) -> DatabaseC
     return collection
 
 
-def load_dat(fmt: type[FileDatabase], path: Path, skip_container_formats: Sequence[str] = ()) -> FileDatabase:
+def load_dat(fmt: type[FileDatabase], path: Path, skip_container_formats: Sequence[str] = (), *, cached: bool = True) -> FileDatabase:
     '''Load a DAT as the given format through the configured DAT disk cache.
 
        Failures to use the cache are logged, and the DAT is then loaded
-       directly. Exceptions raised by loading the DAT itself are passed on.'''
+       directly. Exceptions raised by loading the DAT itself are passed on.
+       If `cached` is False, the DAT is loaded directly as `fmt` without
+       using the cache, so that the database returned is always of that
+       format rather than a cached copy.'''
+    if not cached:
+        return fmt(path, skip_container_formats=skip_container_formats)
+
     with dat_load_progress(total=1) as progress:
         cache = dat_disk_cache()
         database = cache.load(path, fmt, skip_container_formats=skip_container_formats, mem_entries=get_config().cache.dat.mem_entries)
@@ -158,6 +164,8 @@ def get_dat(
     fmt: str | None = None,
     skip_formats: Sequence[str] = (),
     skip_container_formats: Sequence[str] = (),
+    *,
+    cached: bool = True,
 ) -> FileDatabase:
     '''Get a FileDatabase instance for the given path.
 
@@ -171,7 +179,7 @@ def get_dat(
        the DAT.
 
        DATs on the filesystem are loaded through the configured DAT disk
-       cache, as described for load_dat().
+       cache, as described for load_dat(), unless `cached` is False.
 
        If autodetection fails or the DAT cannot be parsed as a given
        format, exit.'''
@@ -179,7 +187,7 @@ def get_dat(
         if fmt in DATABASE_REGISTRY:
             try:
                 _LOGGER.info(f'Parsing {path} as a {fmt} DAT')
-                return load_dat(DATABASE_REGISTRY[fmt], path, skip_container_formats)
+                return load_dat(DATABASE_REGISTRY[fmt], path, skip_container_formats, cached=cached)
             except (OSError, IOError):
                 log_message(_LOGGER, logging.ERROR, f'Failed to open file {path}')
                 ctx.exit(ExitStatus.FAILED_TO_OPEN_FILE)
@@ -210,7 +218,7 @@ def get_dat(
 
         try:
             _LOGGER.info(f'Parsing {path} as a {f.META.id} DAT')
-            return load_dat(f, path, skip_container_formats)
+            return load_dat(f, path, skip_container_formats, cached=cached)
         except (FRITException, ValueError, IndexError):
             log_message(_LOGGER, logging.ERROR, f'Parsing {path} as {f.META.id} DAT failed')
             ctx.exit(ExitStatus.BAD_DAT)
