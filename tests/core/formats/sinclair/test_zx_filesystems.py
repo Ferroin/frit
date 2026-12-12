@@ -4,7 +4,7 @@
 '''File extraction from documented Spectrum catalogs, FATs and sector layouts.'''
 
 from typing import TYPE_CHECKING
-from zlib import crc32
+from zlib import compress, crc32
 
 import pytest
 
@@ -89,7 +89,7 @@ def _fdi() -> bytes:
     return b'FDI\0\x28\0\x01\0\0\0' + _le(14 + len(table)) + b'\0\0' + table + disk
 
 
-def _udi() -> bytes:
+def _udi(*, compressed: bool = False) -> bytes:
     disk = _trd()
     body = bytearray()
     for track in range(40):
@@ -104,8 +104,13 @@ def _udi() -> bytes:
         for pos in range(0, len(data), 272):
             for index in (*range(pos, pos + 3), *range(pos + 10, pos + 13)):
                 clocks[index // 8] |= 1 << (index % 8)
-        body.extend(b'\0' + _le(len(data)) + data + clocks)
-    image = b'UDI!' + _le(16 + len(body), 4) + b'\0\x27\0\0' + bytes(4) + body
+        if compressed:
+            # UDI 1.1 type F0 stores the compressed length minus one, then the original type and length.
+            encoded = compress(data + clocks)
+            body.extend(b'\xf0' + _le(len(encoded) - 1) + b'\0' + _le(len(data)) + encoded)
+        else:
+            body.extend(b'\0' + _le(len(data)) + data + clocks)
+    image = b'UDI!' + _le(16 + len(body), 4) + bytes((int(compressed), 39, 0, 0)) + bytes(4) + body
     return image + _le(crc32(image, 0xffffffff), 4)
 
 
@@ -149,9 +154,10 @@ def _hdf() -> bytes:
     ('mdr', _mdr(), 'EXAMPLE', len(_PAYLOAD)),
     ('fdi', _fdi(), 'EXAMPLE.C', len(_PAYLOAD)),
     ('udi', _udi(), 'EXAMPLE.C', len(_PAYLOAD)),
+    ('udi', _udi(compressed=True), 'EXAMPLE.C', len(_PAYLOAD)),
     ('td0', _td0(), 'EXAMPLE.C', len(_PAYLOAD)),
     ('hdf', _hdf(), 'EXAMPLE.BIN', 128),
-), ids=('scl', 'trd', 'mgt', 'img', 'sad', 'd40', 'd80', 'opd', 'mdr', 'fdi', 'udi', 'td0', 'hdf'))
+), ids=('scl', 'trd', 'mgt', 'img', 'sad', 'd40', 'd80', 'opd', 'mdr', 'fdi', 'udi', 'udi-compressed', 'td0', 'hdf'))
 def test_extract_spectrum_file(tmp_path: Path, suffix: str, image: bytes, entry: str, size: int) -> None:
     '''The public filesystem path exposes seekable files without changing the ROM bytes.'''
     path = tmp_path / f'example.{suffix}'
@@ -186,3 +192,116 @@ def test_unrecognized_sad_keeps_rom_data(tmp_path: Path) -> None:
     rom = FORMAT_REGISTRY.formats['sinclair-zx-spectrum-sad'](path)
     assert 'fs0' not in rom
     assert rom['data'].read() == image
+
+
+def test_trd_duplicate_names_and_invalid_entries(tmp_path: Path) -> None:
+    '''Keep valid duplicate names distinct and omit deleted or out-of-range files.'''
+    disk = bytearray(_trd())
+    first = bytes(disk[:16])
+    disk[16:32] = first[:-2] + b'\x01\x01'
+    disk[32:48] = b'\x01' + first[1:]
+    disk[48:64] = first[:-2] + b'\x10\x01'
+    disk[64:80] = first[:-1] + b'\x40'
+    disk[80:96] = first[:11] + _le(257) + first[13:]
+    disk[4352:4352 + len(_PAYLOAD)] = _PAYLOAD[::-1]
+    path = tmp_path / 'catalog.trd'
+    path.write_bytes(disk)
+    rom = FORMAT_REGISTRY.formats['sinclair-zx-spectrum-trd'](path)
+    fs = rom['fs0']
+    assert isinstance(fs, ROMFSImage)
+    assert tuple(fs.children) == ('EXAMPLE.C', 'EXAMPLE.C~2')
+    for name, payload in (('EXAMPLE.C', _PAYLOAD), ('EXAMPLE.C~2', _PAYLOAD[::-1])):
+        _, node = resolve_path(rom, f'fs0/{name}')
+        assert isinstance(node, ROMFSFile)
+        assert node.read() == payload
+
+
+@pytest.mark.parametrize(('field', 'change'), (
+    (16, b'\xff'),  # Unknown partition type.
+    (17, b'\x06'),  # Starts beyond the disk geometry.
+    (20, b'\x00'),  # Ends before it starts.
+    (34, b'\x02'),  # Unsupported +3DOS allocation block shift.
+    (37, b'\xff\xff'),  # +3DOS allocation extends past the partition.
+))
+def test_invalid_hdf_partition_does_not_hide_valid_partition(tmp_path: Path, field: int, change: bytes) -> None:
+    disk = bytearray(_hdf())
+    table = 128
+    entry = bytes(disk[table + 64:table + 128])
+    disk[table + 38:table + 40] = _le(2)
+    disk[table + 128:table + 192] = entry
+    start = table + 64 + field
+    disk[start:start + len(change)] = change
+    path = tmp_path / 'mixed.hdf'
+    path.write_bytes(disk)
+    rom = FORMAT_REGISTRY.formats['sinclair-zx-spectrum-hdf'](path)
+    _, node = resolve_path(rom, 'fs0/EXAMPLE.BIN')
+    assert isinstance(node, ROMFSFile)
+    assert node.read(len(_PAYLOAD)) == _PAYLOAD
+    assert 'fs1' not in rom
+
+
+@pytest.mark.parametrize(('kind', 'partition', 'filename'), (
+    (0x30, _trd(), 'EXAMPLE.C'),
+    (0x31, _mgt(alternating=True), 'EXAMPLE'),
+), ids=('trdos', 'mgt'))
+def test_hdf_mounts_shifted_floppy_partition(tmp_path: Path, kind: int, partition: bytes, filename: str) -> None:
+    '''Mount the IDEDOS partition table at head one and a floppy image shifted within a track.'''
+    hdf = _hdf()
+    sector_size = 512
+    sectors_per_track = 16
+    track_size = sector_size * sectors_per_track
+    start_sector = 2 * sectors_per_track + 1
+    end_sector = start_sector + len(partition) // sector_size - 1
+    end_cylinder, end_head = divmod(end_sector // sectors_per_track, 2)
+    header = bytearray(hdf[:128])
+    header[8] = 0  # Native 512-byte sectors.
+    table = bytearray(hdf[128:256])
+    table[19] = table[22] = 1
+    table[32:36] = _le(end_cylinder + 1) + bytes((2, sectors_per_track))
+    table[64:80] = b'FLOPPY'.ljust(16)
+    virtual_geometry = b'\x01\x01\x01\x10' if kind == 0x30 else b'\x02\x01\x02\x0a'
+    table[80:96] = (bytes((kind,)) + _le(1) + b'\0' + _le(end_cylinder) + bytes((end_head,))
+                    + _le(len(partition) // sector_size - 1, 4) + b'\x01' + virtual_geometry)
+    table[96:128] = bytes(32)
+    disk = bytearray((end_cylinder + 1) * 2 * track_size)
+    disk[track_size:track_size + len(table)] = table
+    offset = start_sector * sector_size
+    disk[offset:offset + len(partition)] = partition
+    path = tmp_path / 'floppy.hdf'
+    path.write_bytes(header + disk)
+    rom = FORMAT_REGISTRY.formats['sinclair-zx-spectrum-hdf'](path)
+    _, node = resolve_path(rom, f'fs0/{filename}')
+    assert isinstance(node, ROMFSFile)
+    assert node.read() == _PAYLOAD
+
+
+@pytest.mark.parametrize(('field', 'value'), (
+    (32, b'\0\0'),  # No cylinders.
+    (38, b'\xff\xff'),  # Partition table larger than its system partition.
+))
+def test_hdf_invalid_system_partition(tmp_path: Path, field: int, value: bytes) -> None:
+    disk = bytearray(_hdf())
+    disk[128 + field:128 + field + len(value)] = value
+    path = tmp_path / 'invalid.hdf'
+    path.write_bytes(disk)
+    rom = FORMAT_REGISTRY.formats['sinclair-zx-spectrum-hdf'](path)
+    assert 'fs0' not in rom
+    assert rom['raw'].read() == disk
+
+
+@pytest.mark.parametrize(('field', 'value'), (
+    (0, b'\x1f'),  # Unassigned directory type.
+    (11, b'\0\0'),  # No sectors allocated.
+    (13, b'\0'),  # Link into the directory area.
+    (14, b'\x0b'),  # Track has only ten sectors.
+    (212, _le(502)),  # One 510-byte sector cannot hold the file and its nine-byte header.
+))
+def test_mgt_omits_invalid_directory_entry(tmp_path: Path, field: int, value: bytes) -> None:
+    disk = bytearray(_mgt(alternating=True))
+    disk[field:field + len(value)] = value
+    path = tmp_path / 'invalid.mgt'
+    path.write_bytes(disk)
+    rom = FORMAT_REGISTRY.formats['sinclair-zx-spectrum-mgt'](path)
+    fs = rom['fs0']
+    assert isinstance(fs, ROMFSImage)
+    assert not fs.children

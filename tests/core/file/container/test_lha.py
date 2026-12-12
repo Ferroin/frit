@@ -11,6 +11,7 @@
 
 import struct
 
+from io import BytesIO
 from typing import TYPE_CHECKING
 
 import pytest
@@ -216,3 +217,29 @@ def test_sfx_limit(tmp_path: Path) -> None:
     assert LHASFX.file_match(path) is FormatMatch.NO_MATCH
     path.write_bytes(executable_stub())
     assert LHASFX.file_match(path) is FormatMatch.NO_MATCH
+
+
+@pytest.mark.parametrize('header', (
+    b'short',
+    bytes(32),
+    b'\x01\0-lh0-' + bytes(25),
+    b'\x20\0-lh0-' + bytes(13) + b'\x04' + bytes(11),
+))
+def test_invalid_header(tmp_path: Path, header: bytes) -> None:
+    path = tmp_path / 'invalid.lzh'
+    path.write_bytes(header)
+    assert not lha_module._header_match(path)
+
+
+def test_missing_header(tmp_path: Path) -> None:
+    assert not lha_module._header_match(tmp_path / 'missing.lzh')
+
+
+@requires_native('lhasa')
+def test_open_missing_member_closes_output(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    archive = LHA(make_archive(tmp_path))
+    output = BytesIO()
+    monkeypatch.setattr(lha_module, 'SpooledCompressedTempFile', lambda: output)
+    with pytest.raises(KeyError, match='missing'):
+        archive.open_member('missing')
+    assert output.closed

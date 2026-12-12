@@ -181,3 +181,21 @@ def test_config_tools_rejected_when_local_files_false(tmp_path: Path) -> None:
         tools['config_get'](key='version')
     with pytest.raises(ToolError, match='config_set requires mcp.local-files'):
         tools['config_set'](key='cli.units', value='iec')
+
+
+def test_reporting_tools_use_effective_config() -> None:
+    config = Config.model_validate({
+        'version': 1,
+        'concurrency': {'workers': 0},
+        'mcp': {'local-files': False},
+        'plugins': {'frit.core.formats': {'nintendo_wii': {'rvz_compression': 'lzma2'}}, 'fixture.disabled': False},
+    })
+    tools = create_tools(config)
+    features = tools['features']()['result']
+    assert features['local_files'] is False
+    assert 'crc32' in features['hashes']
+    plugins = tools['plugins']()['result']
+    assert plugins['frit.core.formats']['status'] == 'enabled'
+    assert plugins['fixture.disabled']['status'] == 'disabled'
+    dumped = tomllib.loads(tools['config_dump'](format='toml')['result'])
+    assert dumped['plugins'] == {'frit.core.formats': {'nintendo_wii': True}, 'fixture.disabled': False}

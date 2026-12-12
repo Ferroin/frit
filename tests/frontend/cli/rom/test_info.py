@@ -415,3 +415,32 @@ def test_info_cache_cue_parent_track(
     hit = runner.invoke(CLI, args)
     assert hit.exit_code == 0, hit.output
     assert hit.stdout == first.stdout
+
+
+@pytest.mark.parametrize('stage', ('lookup', 'put'))
+def test_info_cache_io_error_falls_back(
+    get_test_data: Callable[[str], Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stage: str,
+) -> None:
+    config = tmp_path / 'config.yaml'
+    config.write_text('version: 1\ncache: {path: cache}\n')
+    path = get_test_data('240pee.nes')
+    args = (
+        '-c', str(config), '--output-format', 'json', 'rom', 'info', '--format', INES, '--no-autopatch',
+        '--hashes', 'crc32', str(path),
+    )
+    runner = CliRunner()
+    healthy = runner.invoke(CLI, args)
+    assert healthy.exit_code == 0, healthy.output
+    faults = []
+
+    def fail(*_args: object, **_kwargs: object) -> None:
+        faults.append(stage)
+        raise OSError('cache unavailable')
+
+    failed_cache = tmp_path / 'failed.yaml'
+    failed_cache.write_text('version: 1\ncache: {path: failed-cache}\n')
+    monkeypatch.setattr(rom_cache_module.ROMInfoCache, stage, fail)
+    result = runner.invoke(CLI, ('-c', str(failed_cache), *args[2:]))
+    assert result.exit_code == 0, result.output
+    assert result.stdout == healthy.stdout
+    assert faults == [stage]
