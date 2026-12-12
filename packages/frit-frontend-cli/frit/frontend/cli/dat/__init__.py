@@ -13,6 +13,7 @@ DAT: Final = Group(
     callback=lambda x: None,
     lazy_commands=frozendict({
         'cache': 'frit.frontend.cli.dat.cache.cache',
+        'convert': 'frit.frontend.cli.dat.convert.convert',
         'format': 'frit.frontend.cli.dat.format.FORMAT_CMD',
         'info': 'frit.frontend.cli.dat.info.info',
         'match': 'frit.frontend.cli.dat.match.match',
