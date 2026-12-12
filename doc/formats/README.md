@@ -450,6 +450,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Atari ST disk image in MSA format](./UNSUPPORTED.md#atari-st-disk-image-in-msa-format) | ❌ | ❌ | ❌ | — | — |
 | [Atari ST disk image in Pasti STX format](./UNSUPPORTED.md#atari-st-disk-image-in-pasti-stx-format) | ❌ | ❌ | ❌ | — | — |
 | [Atari ST disk image in ST format](./UNSUPPORTED.md#atari-st-disk-image-in-st-format) | ❌ | ❌ | ❌ | — | — |
+| [Coleco ADAM floppy disk image in DSK format](./UNSUPPORTED.md#coleco-adam-floppy-disk-image-in-dsk-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore 1541 / 2031 / 3040 / 4040 disk image in D64 format](./UNSUPPORTED.md#commodore-1541--2031--3040--4040-disk-image-in-d64-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore 1541 flux pulse disk image in P64 format](./UNSUPPORTED.md#commodore-1541-flux-pulse-disk-image-in-p64-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore 1541 GCR disk image in G64 format](./UNSUPPORTED.md#commodore-1541-gcr-disk-image-in-g64-format) | ❌ | ❌ | ❌ | — | — |
@@ -525,6 +526,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Amstrad CPC cassette image in CDT format](./UNSUPPORTED.md#amstrad-cpc-cassette-image-in-cdt-format) | ❌ | ❌ | ❌ | — | — |
 | [Atari 8-bit computer cassette image in CAS format](./UNSUPPORTED.md#atari-8-bit-computer-cassette-image-in-cas-format) | ❌ | ❌ | ❌ | — | — |
 | [Bandai Terebikko / Mattel See 'N Say Videophone interactive VHS capture](./UNSUPPORTED.md#bandai-terebikko--mattel-see-n-say-videophone-interactive-vhs-capture) | ❌ | ❌ | ❌ | — | — |
+| [Coleco ADAM digital data pack image in DDP format](./UNSUPPORTED.md#coleco-adam-digital-data-pack-image-in-ddp-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore cassette image in T64 format](./UNSUPPORTED.md#commodore-cassette-image-in-t64-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore raw cassette image in TAP format](./UNSUPPORTED.md#commodore-raw-cassette-image-in-tap-format) | ❌ | ❌ | ❌ | — | — |
 | [Connor VideoSmarts interactive VHS capture](./UNSUPPORTED.md#connor-videosmarts-interactive-vhs-capture) | ❌ | ❌ | ❌ | — | — |
