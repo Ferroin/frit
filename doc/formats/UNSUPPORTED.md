@@ -676,6 +676,32 @@ and the 65C02 vectors at the end of the image can help validate a candidate. The
 Freely licensed samples: [Draw a pixel tutorial](https://raw.githubusercontent.com/clydeshaffer/GameTankEmulator/fe1fff3b3e9c8cd4e294e622bd571ac41e5b40f5/asm/Tutorial/00_draw_a_pixel.gtr)
 (`MIT`, [license](https://github.com/clydeshaffer/GameTankEmulator/blob/fe1fff3b3e9c8cd4e294e622bd571ac41e5b40f5/LICENSE))
 
+### Coleco ADAM
+
+#### Coleco ADAM digital data pack image in DDP format
+
+- **Support Planned**: Actual ROMs Required
+- **File Extensions**: `.ddp`
+
+Gearcoleco reads a headerless 256 KiB pack as sequential 1 KiB blocks. Physical media use center-
+or right-directory layouts. Representative images of both layouts are needed to verify reliable recognition
+and directory placement. No freely licensed pack image was found.
+
+[Libretro core documentation](https://docs.libretro.com/library/gearcoleco/),
+[Format documentation](https://github.com/drhelius/Gearcoleco/blob/c6412a616329fbf01cc5229d7f88db0a04993bb6/src/AdamMedia.cpp)
+
+#### Coleco ADAM floppy disk image in DSK format
+
+- **Support Planned**: Actual ROMs Required
+- **File Extensions**: `.dsk`
+
+Gearcoleco reads 160 or 320 KiB sector dumps with 512-byte sectors in an eight-sector interleave.
+Representative formatted disks are needed to validate detection against other raw images of the same sizes.
+No freely licensed disk image was found.
+
+[Libretro core documentation](https://docs.libretro.com/library/gearcoleco/),
+[Format documentation](https://github.com/drhelius/Gearcoleco/blob/c6412a616329fbf01cc5229d7f88db0a04993bb6/src/AdamMedia.cpp)
+
 ### Commodore 128
 
 #### Commodore 128 cartridge image in CRT format
