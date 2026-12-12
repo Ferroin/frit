@@ -11,8 +11,9 @@ RAR archives are read through `rars` when the `frit-core[rars]` extra is install
 - **Write Support**: No
 - **Conditions**: Requires `frit-core[rars]`. Without it, RAR archives are handled as [RAR (rarfile)](#rar-rarfile).
   Encrypted archives are not supported, and archives with encrypted headers are not detected.
-- **Reading multi-volume archives**: Open the first `.rar` file and keep the remaining `.partNN.rar` or legacy `.r00`,
-  `.r01`, … files alongside it.
+- **Reading multi-volume archives**: Open the lowest-numbered `name.partNN.rar` and keep the remaining parts
+  with the same prefix and numbering width beside it. For legacy sets, open `name.rar` with `name.r00`,
+  `name.r01`, … beside it.
 - **File Extensions**: `.rar`
 - **Format ID**: `rar-rars`
 
@@ -25,8 +26,9 @@ RAR archives are read through `rars` when the `frit-core[rars]` extra is install
 - **Write Support**: No
 - **Conditions**: Reading compressed members requires an external tool that `rarfile` supports, such as `unrar`.
   Encrypted archives are not supported, and archives with encrypted headers are not detected.
-- **Reading multi-volume archives**: Open the first `.rar` file and keep the remaining `.partNN.rar` or legacy `.r00`,
-  `.r01`, … files alongside it.
+- **Reading multi-volume archives**: Open the lowest-numbered `name.partNN.rar` and keep the remaining parts
+  with the same prefix and numbering width beside it. For legacy sets, open `name.rar` with `name.r00`,
+  `name.r01`, … beside it.
 - **File Extensions**: `.rar`
 - **Format ID**: `rar`
 

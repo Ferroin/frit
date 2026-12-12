@@ -48,7 +48,9 @@ present in the archive.
 - **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Heuristic
-- **File Extensions**: `.hex`
+- **File Extensions**: `.hex` program and separate flash data (commonly `.bin`).
+- **File Naming**: FRIT imposes no naming rule on the separate flash data.
+- **ROM Selection**: Supply the `.hex` path. FRIT reads the program alone.
 - **Format ID**: `arduboy-arduboy-fx-hex`
 - **Converts From**: None
 

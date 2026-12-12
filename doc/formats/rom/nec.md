@@ -122,7 +122,11 @@ address and size of every DATA record.
 - **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
-- **File Extensions**: `.cue`
+- **File Extensions**: `.cue` descriptor, referenced track files (commonly `.bin`, `.wav`, `.aif`/`.aiff`, or `.mp3`), optional
+  `.sbi` subchannel file.
+- **File Naming**: Track paths are taken from the CUE sheet and resolved relative to it. An optional `.sbi` file
+  shares the CUE sheet’s stem and directory.
+- **ROM Selection**: Supply the `.cue` path, including its member path when archived. FRIT locates the companion files.
 - **Format ID**: `nec-pc-engine-cd-cue`
 - **Converts From**: `nec-pc-engine-cd-ccd`, `nec-pc-engine-cd-chd`, `nec-pc-engine-cd-mds`, `nec-pc-engine-cd-nrg`,
   `nec-pc-engine-cd-toc`
@@ -144,7 +148,9 @@ of type 1 are supported.
 - **Conditions**: cdrdao TOC files with FIFO inputs, compressed audio, or Mode 0 tracks are not supported.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
-- **File Extensions**: `.toc`
+- **File Extensions**: `.toc` descriptor and referenced track files (commonly `.bin`, `.raw`, or `.wav`).
+- **File Naming**: Track paths are taken from the TOC and resolved relative to it.
+- **ROM Selection**: Supply the `.toc` path, including its member path when archived. FRIT locates the track files.
 - **Format ID**: `nec-pc-engine-cd-toc`
 - **Converts From**: None
 
@@ -159,7 +165,9 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 - **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
-- **File Extensions**: `.ccd`
+- **File Extensions**: `.ccd` descriptor, required `.img` track data, and optional `.sub` subchannel data.
+- **File Naming**: The `.img` and optional `.sub` share the `.ccd` file’s stem and directory.
+- **ROM Selection**: Supply the `.ccd` path, including its member path when archived. FRIT locates the companion files.
 - **Format ID**: `nec-pc-engine-cd-ccd`
 - **Converts From**: None
 
@@ -181,7 +189,10 @@ data of every track.
   files are neither detected nor read.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
-- **File Extensions**: `.mds`
+- **File Extensions**: `.mds` descriptor and referenced data files (commonly `.mdf`).
+- **File Naming**: Data paths are taken from the MDS descriptor and resolved relative to it. A name like `*.mdf` uses the
+  descriptor’s stem.
+- **ROM Selection**: Supply the `.mds` path, including its member path when archived. FRIT locates the data files.
 - **Format ID**: `nec-pc-engine-cd-mds`
 - **Converts From**: None
 
@@ -236,7 +247,11 @@ parsed.
 - **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: Boot signature
-- **File Extensions**: `.cue`
+- **File Extensions**: `.cue` descriptor, referenced track files (commonly `.bin`, `.wav`, `.aif`/`.aiff`, or `.mp3`), optional
+  `.sbi` subchannel file.
+- **File Naming**: Track paths are taken from the CUE sheet and resolved relative to it. An optional `.sbi` file
+  shares the CUE sheet’s stem and directory.
+- **ROM Selection**: Supply the `.cue` path, including its member path when archived. FRIT locates the companion files.
 - **Format ID**: `nec-pc-fx-cue`
 - **Converts From**: `nec-pc-fx-ccd`, `nec-pc-fx-chd`, `nec-pc-fx-mds`, `nec-pc-fx-nrg`, `nec-pc-fx-toc`
 
@@ -254,7 +269,9 @@ of type 1 are supported.
 - **Conditions**: cdrdao TOC files with FIFO inputs, compressed audio, or Mode 0 tracks are not supported.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
-- **File Extensions**: `.toc`
+- **File Extensions**: `.toc` descriptor and referenced track files (commonly `.bin`, `.raw`, or `.wav`).
+- **File Naming**: Track paths are taken from the TOC and resolved relative to it.
+- **ROM Selection**: Supply the `.toc` path, including its member path when archived. FRIT locates the track files.
 - **Format ID**: `nec-pc-fx-toc`
 - **Converts From**: None
 
@@ -269,7 +286,9 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 - **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: Boot signature
-- **File Extensions**: `.ccd`
+- **File Extensions**: `.ccd` descriptor, required `.img` track data, and optional `.sub` subchannel data.
+- **File Naming**: The `.img` and optional `.sub` share the `.ccd` file’s stem and directory.
+- **ROM Selection**: Supply the `.ccd` path, including its member path when archived. FRIT locates the companion files.
 - **Format ID**: `nec-pc-fx-ccd`
 - **Converts From**: None
 
@@ -288,7 +307,10 @@ data of every track.
   files are neither detected nor read.
 - **Verified Against Real Dumps**: No
 - **Detection**: Boot signature
-- **File Extensions**: `.mds`
+- **File Extensions**: `.mds` descriptor and referenced data files (commonly `.mdf`).
+- **File Naming**: Data paths are taken from the MDS descriptor and resolved relative to it. A name like `*.mdf` uses the
+  descriptor’s stem.
+- **ROM Selection**: Supply the `.mds` path, including its member path when archived. FRIT locates the data files.
 - **Format ID**: `nec-pc-fx-mds`
 - **Converts From**: None
 

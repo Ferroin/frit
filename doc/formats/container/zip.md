@@ -10,8 +10,8 @@ This format is provided by the `zip` plugin in the `frit.core.file.container` [p
 - **Conditions**: Members compressed with Deflate64 or PPMd and encrypted members cannot be read. Writing TorrentZip and
   RVZSTD archives requires the optional `frit.native.zip` package; without it, only regular ZIP archives can be
   written.
-- **Reading multi-volume archives**: Open the final `.zip` with `.z01`, `.z02`, … beside it. For numbered byte
-  splits, open `.zip.001` and keep the remaining parts beside it.
+- **Reading multi-volume archives**: Open the final `name.zip` with `name.z01`, `name.z02`, … beside it. For numbered
+  byte splits, open `name.zip.001` with `name.zip.002`, `name.zip.003`, … beside it.
 - **File Extensions**: `.zip`, `.zip.001`
 - **Format ID**: `zip`
 

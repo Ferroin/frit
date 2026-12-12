@@ -882,14 +882,16 @@ a serial only when it consists of ASCII letters and digits.
 - **Supported Filesystems**: [Wii FST](../filesystem.md#wii-fst)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
-- **File Extensions**: `.nfs`
+- **File Extensions**: `.nfs` image segments and the required `.bin` title key.
+- **File Naming**: Number the segments consecutively as `content/hif_NNNNNN.nfs`, starting at `000000`. Place the key
+  at `code/htk.bin` under the same parent directory as `content`.
+- **ROM Selection**: Supply `content/hif_000000.nfs`. An archive path also works when the archive contains exactly one
+  such first segment. FRIT locates the remaining segments and key.
 - **Format ID**: `nintendo-wii-nfs`
 - **Converts From**: None
 
-Reads the NFS images of Wii titles released for the Wii U. The image is detected from its first file, which must be
-named `hif_000000.nfs` and be in a directory named `content`; the remaining `hif_NNNNNN.nfs` files are read from the
-same directory, and the title key from `code/htk.bin` next to it. These files are exposed as `file01` and onwards, and
-an archive holds an NFS image when it holds exactly one `content/hif_000000.nfs` file. NFS images do not record the
+FRIT reads NFS images of Wii titles released for the Wii U and exposes their files as `file01` and onwards.
+NFS images do not record the
 size of the disc, so the data is that of the smallest single-layer or dual-layer disc holding every stored block. NFS
 images store the Wii partitions unencrypted, so partition filesystems (`fsX` parts) can be read without the Wii Common
 Key. The data differs from that of an ISO image of the same disc.

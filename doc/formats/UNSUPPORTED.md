@@ -136,7 +136,11 @@ firmware, and floppy disk image sets.
 #### Apple Pippin disc image in BIN/CUE format
 
 - **Support Planned**: Yes
-- **File Extensions**: `.cue`, `.bin`
+- **File Extensions**: `.cue` descriptor, referenced track files (commonly `.bin`, `.wav`, `.aif`/`.aiff`, or `.mp3`), optional
+  `.sbi` subchannel file.
+- **File Naming**: Track paths are taken from the CUE sheet and resolved relative to it. An optional `.sbi` file
+  shares the CUE sheet’s stem and directory.
+- **ROM Selection**: FRIT has no selection path for this format.
 
 Discs are identified by the `PippinAuthenticationFile` file in the root directory of the HFS volume, which lies within
 an Apple Partition Map.
@@ -160,7 +164,9 @@ an Apple Partition Map.
 #### Apple Pippin disc image in cdrdao TOC format
 
 - **Support Planned**: Yes
-- **File Extensions**: `.toc`
+- **File Extensions**: `.toc` descriptor and referenced track files (commonly `.bin`, `.raw`, or `.wav`).
+- **File Naming**: Track paths are taken from the TOC and resolved relative to it.
+- **ROM Selection**: FRIT has no selection path for this format.
 
 Discs are identified by the `PippinAuthenticationFile` file in the root directory of the HFS volume, which lies within
 an Apple Partition Map.
@@ -168,7 +174,9 @@ an Apple Partition Map.
 #### Apple Pippin disc image in CloneCD format
 
 - **Support Planned**: Yes
-- **File Extensions**: `.ccd`
+- **File Extensions**: `.ccd` descriptor, required `.img` track data, and optional `.sub` subchannel data.
+- **File Naming**: The `.img` and optional `.sub` share the `.ccd` file’s stem and directory.
+- **ROM Selection**: FRIT has no selection path for this format.
 
 Discs are identified by the `PippinAuthenticationFile` file in the root directory of the HFS volume, which lies within
 an Apple Partition Map.
@@ -176,7 +184,10 @@ an Apple Partition Map.
 #### Apple Pippin disc image in MDS/MDF format
 
 - **Support Planned**: Yes
-- **File Extensions**: `.mds`
+- **File Extensions**: `.mds` descriptor and referenced data files (commonly `.mdf`).
+- **File Naming**: Data paths are taken from the MDS descriptor and resolved relative to it. A name like `*.mdf` uses the
+  descriptor’s stem.
+- **ROM Selection**: FRIT has no selection path for this format.
 
 Discs are identified by the `PippinAuthenticationFile` file in the root directory of the HFS volume, which lies within
 an Apple Partition Map.
@@ -459,7 +470,11 @@ distinguish them from ordinary WonderSwan cartridges.
 #### Bandai Playdia disc image in BIN/CUE format
 
 - **Support Planned**: Yes
-- **File Extensions**: `.cue`, `.bin`
+- **File Extensions**: `.cue` descriptor, referenced track files (commonly `.bin`, `.wav`, `.aif`/`.aiff`, or `.mp3`), optional
+  `.sbi` subchannel file.
+- **File Naming**: Track paths are taken from the CUE sheet and resolved relative to it. An optional `.sbi` file
+  shares the CUE sheet’s stem and directory.
+- **ROM Selection**: FRIT has no selection path for this format.
 
 Mode 2 CD-ROM disc images catalogued by Redump; discs are identified by their ISO 9660 volume and Playdia-specific
 boot data.
@@ -475,7 +490,9 @@ boot data.
 #### Bandai Playdia disc image in cdrdao TOC format
 
 - **Support Planned**: Yes
-- **File Extensions**: `.toc`
+- **File Extensions**: `.toc` descriptor and referenced track files (commonly `.bin`, `.raw`, or `.wav`).
+- **File Naming**: Track paths are taken from the TOC and resolved relative to it.
+- **ROM Selection**: FRIT has no selection path for this format.
 
 Mode 2 CD-ROM disc images described by a cdrdao TOC file; discs are identified by their ISO 9660 volume and
 Playdia-specific boot data.
@@ -483,7 +500,9 @@ Playdia-specific boot data.
 #### Bandai Playdia disc image in CloneCD format
 
 - **Support Planned**: Yes
-- **File Extensions**: `.ccd`
+- **File Extensions**: `.ccd` descriptor, required `.img` track data, and optional `.sub` subchannel data.
+- **File Naming**: The `.img` and optional `.sub` share the `.ccd` file’s stem and directory.
+- **ROM Selection**: FRIT has no selection path for this format.
 
 Mode 2 CD-ROM disc images in CloneCD format; discs are identified by their ISO 9660 volume and Playdia-specific boot
 data.
@@ -491,7 +510,10 @@ data.
 #### Bandai Playdia disc image in MDS/MDF format
 
 - **Support Planned**: Yes
-- **File Extensions**: `.mds`
+- **File Extensions**: `.mds` descriptor and referenced data files (commonly `.mdf`).
+- **File Naming**: Data paths are taken from the MDS descriptor and resolved relative to it. A name like `*.mdf` uses the
+  descriptor’s stem.
+- **ROM Selection**: FRIT has no selection path for this format.
 
 Mode 2 CD-ROM disc images in MDS/MDF format; discs are identified by their ISO 9660 volume and Playdia-specific boot
 data.
@@ -920,7 +942,11 @@ distributed with FRIT.
 #### Commodore Amiga CD32 disc image in BIN/CUE format
 
 - **Support Planned**: Yes
-- **File Extensions**: `.cue`, `.bin`
+- **File Extensions**: `.cue` descriptor, referenced track files (commonly `.bin`, `.wav`, `.aif`/`.aiff`, or `.mp3`), optional
+  `.sbi` subchannel file.
+- **File Naming**: Track paths are taken from the CUE sheet and resolved relative to it. An optional `.sbi` file
+  shares the CUE sheet’s stem and directory.
+- **ROM Selection**: FRIT has no selection path for this format.
 
 Discs are identified by the `CD32.TM` trademark file in the root directory of the ISO 9660 volume.
 
@@ -941,21 +967,28 @@ Discs are identified by the `CD32.TM` trademark file in the root directory of th
 #### Commodore Amiga CD32 disc image in cdrdao TOC format
 
 - **Support Planned**: Yes
-- **File Extensions**: `.toc`
+- **File Extensions**: `.toc` descriptor and referenced track files (commonly `.bin`, `.raw`, or `.wav`).
+- **File Naming**: Track paths are taken from the TOC and resolved relative to it.
+- **ROM Selection**: FRIT has no selection path for this format.
 
 Discs are identified by the `CD32.TM` trademark file in the root directory of the ISO 9660 volume.
 
 #### Commodore Amiga CD32 disc image in CloneCD format
 
 - **Support Planned**: Yes
-- **File Extensions**: `.ccd`
+- **File Extensions**: `.ccd` descriptor, required `.img` track data, and optional `.sub` subchannel data.
+- **File Naming**: The `.img` and optional `.sub` share the `.ccd` file’s stem and directory.
+- **ROM Selection**: FRIT has no selection path for this format.
 
 Discs are identified by the `CD32.TM` trademark file in the root directory of the ISO 9660 volume.
 
 #### Commodore Amiga CD32 disc image in MDS/MDF format
 
 - **Support Planned**: Yes
-- **File Extensions**: `.mds`
+- **File Extensions**: `.mds` descriptor and referenced data files (commonly `.mdf`).
+- **File Naming**: Data paths are taken from the MDS descriptor and resolved relative to it. A name like `*.mdf` uses the
+  descriptor’s stem.
+- **ROM Selection**: FRIT has no selection path for this format.
 
 Discs are identified by the `CD32.TM` trademark file in the root directory of the ISO 9660 volume.
 
@@ -990,7 +1023,11 @@ Raw headerless cartridge dumps require real ROMs to establish detection heuristi
 #### Commodore CDTV disc image in BIN/CUE format
 
 - **Support Planned**: Yes
-- **File Extensions**: `.cue`, `.bin`
+- **File Extensions**: `.cue` descriptor, referenced track files (commonly `.bin`, `.wav`, `.aif`/`.aiff`, or `.mp3`), optional
+  `.sbi` subchannel file.
+- **File Naming**: Track paths are taken from the CUE sheet and resolved relative to it. An optional `.sbi` file
+  shares the CUE sheet’s stem and directory.
+- **ROM Selection**: FRIT has no selection path for this format.
 
 Discs are identified by the `CDTV.TM` trademark file in the root directory of the ISO 9660 volume.
 
@@ -1011,21 +1048,28 @@ Discs are identified by the `CDTV.TM` trademark file in the root directory of th
 #### Commodore CDTV disc image in cdrdao TOC format
 
 - **Support Planned**: Yes
-- **File Extensions**: `.toc`
+- **File Extensions**: `.toc` descriptor and referenced track files (commonly `.bin`, `.raw`, or `.wav`).
+- **File Naming**: Track paths are taken from the TOC and resolved relative to it.
+- **ROM Selection**: FRIT has no selection path for this format.
 
 Discs are identified by the `CDTV.TM` trademark file in the root directory of the ISO 9660 volume.
 
 #### Commodore CDTV disc image in CloneCD format
 
 - **Support Planned**: Yes
-- **File Extensions**: `.ccd`
+- **File Extensions**: `.ccd` descriptor, required `.img` track data, and optional `.sub` subchannel data.
+- **File Naming**: The `.img` and optional `.sub` share the `.ccd` file’s stem and directory.
+- **ROM Selection**: FRIT has no selection path for this format.
 
 Discs are identified by the `CDTV.TM` trademark file in the root directory of the ISO 9660 volume.
 
 #### Commodore CDTV disc image in MDS/MDF format
 
 - **Support Planned**: Yes
-- **File Extensions**: `.mds`
+- **File Extensions**: `.mds` descriptor and referenced data files (commonly `.mdf`).
+- **File Naming**: Data paths are taken from the MDS descriptor and resolved relative to it. A name like `*.mdf` uses the
+  descriptor’s stem.
+- **ROM Selection**: FRIT has no selection path for this format.
 
 Discs are identified by the `CDTV.TM` trademark file in the root directory of the ISO 9660 volume.
 
@@ -1137,7 +1181,11 @@ EmuSCV cartridge container starting with a 32-byte header (`EmuSCV` magic, `0x19
 #### Fujitsu FM Towns disc image in BIN/CUE format
 
 - **Support Planned**: Yes
-- **File Extensions**: `.cue`, `.bin`
+- **File Extensions**: `.cue` descriptor, referenced track files (commonly `.bin`, `.wav`, `.aif`/`.aiff`, or `.mp3`), optional
+  `.sbi` subchannel file.
+- **File Naming**: Track paths are taken from the CUE sheet and resolved relative to it. An optional `.sbi` file
+  shares the CUE sheet’s stem and directory.
+- **ROM Selection**: FRIT has no selection path for this format.
 
 CD-ROM disc images identified by the FM Towns `IPL4` boot sector signature and ISO 9660 volume structures.
 
@@ -1165,7 +1213,9 @@ Single-track ISO disc images identified by the FM Towns `IPL4` boot sector signa
 #### Fujitsu FM Towns disc image in cdrdao TOC format
 
 - **Support Planned**: Yes
-- **File Extensions**: `.toc`
+- **File Extensions**: `.toc` descriptor and referenced track files (commonly `.bin`, `.raw`, or `.wav`).
+- **File Naming**: Track paths are taken from the TOC and resolved relative to it.
+- **ROM Selection**: FRIT has no selection path for this format.
 
 CD-ROM disc images described by a cdrdao TOC file, identified by the FM Towns `IPL4` boot sector signature and ISO 9660
 volume structures.
@@ -1175,7 +1225,9 @@ volume structures.
 #### Fujitsu FM Towns disc image in CloneCD format
 
 - **Support Planned**: Yes
-- **File Extensions**: `.ccd`
+- **File Extensions**: `.ccd` descriptor, required `.img` track data, and optional `.sub` subchannel data.
+- **File Naming**: The `.img` and optional `.sub` share the `.ccd` file’s stem and directory.
+- **ROM Selection**: FRIT has no selection path for this format.
 
 CD-ROM disc images in CloneCD format, identified by the FM Towns `IPL4` boot sector signature and ISO 9660 volume
 structures.
@@ -1185,7 +1237,10 @@ structures.
 #### Fujitsu FM Towns disc image in MDS/MDF format
 
 - **Support Planned**: Yes
-- **File Extensions**: `.mds`
+- **File Extensions**: `.mds` descriptor and referenced data files (commonly `.mdf`).
+- **File Naming**: Data paths are taken from the MDS descriptor and resolved relative to it. A name like `*.mdf` uses the
+  descriptor’s stem.
+- **ROM Selection**: FRIT has no selection path for this format.
 
 CD-ROM disc images in MDS/MDF format, identified by the FM Towns `IPL4` boot sector signature and ISO 9660 volume
 structures.
@@ -1262,9 +1317,11 @@ Headerless 512 KiB dumps of the system firmware. Real dumps are needed to establ
 #### DOSBox Pure configuration overlay in DOSC format
 
 - **Support Planned**: Yes
-- **File Extensions**: `.dosc`
+- **File Extensions**: `.dosc` overlay and corresponding `.dosz` game package.
+- **File Naming**: The overlay and game package share a stem.
+- **ROM Selection**: FRIT has no selection path for this format.
 
-A ZIP archive paired by basename with a DOSZ game package. It can hold replacement files, binary patches, and
+The overlay is a ZIP archive. It can hold replacement files, binary patches, and
 `DOS.YML` settings. Bracketed directory names identify optional launch configurations that apply an additional layer.
 
 [PureDOS DOSZ and DOSC specification](https://github.com/PureDOS/Specs/blob/8833d76c2f532f570bac7f290c6fddd1d5a07a2c/DOSZ-and-DOSC.md#dosc-files)
@@ -1272,7 +1329,9 @@ A ZIP archive paired by basename with a DOSZ game package. It can hold replaceme
 #### DOSBox Pure game package in DOSZ format
 
 - **Support Planned**: Yes
-- **File Extensions**: `.dosz`
+- **File Extensions**: `.dosz` game package and optional `.dosc` overlay.
+- **File Naming**: The overlay and game package share a stem.
+- **ROM Selection**: FRIT has no selection path for this format.
 
 A standard ZIP archive identified by the DOSBox Pure `.dosz` extension.
 
@@ -1806,7 +1865,9 @@ interrupt vectors; whether a file is a game is recorded only in a VMI descriptor
 #### Sega Dreamcast VMU file descriptor in VMI format
 
 - **Support Planned**: Yes
-- **File Extensions**: `.vmi`
+- **File Extensions**: `.vmi` descriptor and `.vms` data.
+- **File Naming**: The descriptor records the companion’s resource name.
+- **ROM Selection**: FRIT has no selection path for this format.
 
 A 108-byte little-endian descriptor for a companion VMS file, starting with a 4-byte checksum (resource name bitwise
 AND with `SEGA`) and giving description, copyright, creation timestamp, resource name, VMS filename, game/protect flags,
@@ -2044,6 +2105,9 @@ encryption region table in sector 0 on Redump encrypted dumps).
 #### Sony PlayStation 3 disc dump in JB folder format
 
 - **Support Planned**: Yes
+- **File Extensions**: Required disc and boot files include `.sfb`, `.sfo`, and `.bin`. Game files vary.
+- **File Naming**: Keep `PS3_DISC.SFB` at the root, `PARAM.SFO` under `PS3_GAME`, and `EBOOT.BIN` under `PS3_GAME/USRDIR`.
+- **ROM Selection**: FRIT has no selection path for this format.
 
 JB folder dumps are a decrypted directory tree containing `PS3_DISC.SFB` and `PS3_GAME/USRDIR/EBOOT.BIN` rather than a
 single file, and are usually distributed inside an archive.
@@ -2051,7 +2115,9 @@ single file, and are usually distributed inside an archive.
 #### Sony PlayStation 3 executable with adjacent title metadata
 
 - **Support Planned**: Actual ROMs Required
-- **File Extensions**: `.bin`, `.sfo`
+- **File Extensions**: `.bin` executable and `.sfo` title metadata.
+- **File Naming**: Keep `EBOOT.BIN` and `PARAM.SFO` in the same directory.
+- **ROM Selection**: FRIT has no selection path for this format.
 
 A flat layout pairs `EBOOT.BIN` with an adjacent `PARAM.SFO`. The SFO starts with `\x00PSF` and supplies fields
 such as title, title ID, and category. A representative flat PS3 dump is needed to validate PS3 executable detection
@@ -2063,6 +2129,9 @@ and distinguish this layout from arbitrary pairs that use those filenames.
 #### Sony PlayStation 3 installed title directory
 
 - **Support Planned**: Yes
+- **File Extensions**: `.sfo` title metadata and `.bin` executable. Other title files vary.
+- **File Naming**: Keep `PARAM.SFO` at the title root and `EBOOT.BIN` under `USRDIR`.
+- **ROM Selection**: FRIT has no selection path for this format.
 
 An unpacked title directory has `PARAM.SFO` at its root and `USRDIR/EBOOT.BIN` below it. The SFO magic and metadata,
 including title ID and category, identify the installed title. The corresponding disc layout places these files in
@@ -2122,6 +2191,9 @@ exFAT/FAT game card data.
 #### Sony PlayStation Vita game dump in NoNpDrm format
 
 - **Support Planned**: Yes
+- **File Extensions**: Required files include `.bin` and `.sfo`. Game files vary.
+- **File Naming**: Name the root after the title ID and preserve the internal paths below.
+- **ROM Selection**: FRIT has no selection path for this format.
 
 NoNpDrm dumps are a directory tree named after the title ID (holding `eboot.bin`, `sce_sys/param.sfo`, and
 `sce_sys/package/work.bin`) rather than a single file, and are usually distributed inside an archive.
@@ -2309,7 +2381,9 @@ page-presence bytes for the 8 KiB banks) followed by the present 8 KiB ROM/RAM p
 #### Zeebo extracted BREW application
 
 - **Support Planned**: Documentation Required
-- **File Extensions**: `.mod`, `.mif`
+- **File Extensions**: `.mod` module and `.mif` manifest. Optional resources and extension modules vary.
+- **File Naming**: Use the same application ID in `mod/<id>/<name>.mod` and `mif/<id>.mif`.
+- **ROM Selection**: FRIT has no selection path for this format.
 
 An extracted game pairs `mod/<id>/<name>.mod` with `mif/<id>.mif` and may include companion resources or extension
 modules. The MIF starts with little-endian `0x0011` and has a section table with application class IDs. Retail

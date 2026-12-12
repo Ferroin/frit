@@ -19,7 +19,11 @@ Filename structure is parsed for all formats.
   [UDF](../filesystem.md#udf)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
-- **File Extensions**: `.cue`
+- **File Extensions**: `.cue` descriptor, referenced track files (commonly `.bin`, `.wav`, `.aif`/`.aiff`, or `.mp3`), optional
+  `.sbi` subchannel file.
+- **File Naming**: Track paths are taken from the CUE sheet and resolved relative to it. An optional `.sbi` file
+  shares the CUE sheet’s stem and directory.
+- **ROM Selection**: Supply the `.cue` path, including its member path when archived. FRIT locates the companion files.
 - **Format ID**: `media-bd-video-cue`
 - **Converts From**: `media-bd-video-chd`, `media-bd-video-chd-cd`, `media-bd-video-iso`, `media-bd-video-toc`
 
@@ -41,7 +45,9 @@ of type 1 are supported.
   [UDF](../filesystem.md#udf)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
-- **File Extensions**: `.toc`
+- **File Extensions**: `.toc` descriptor and referenced track files (commonly `.bin`, `.raw`, or `.wav`).
+- **File Naming**: Track paths are taken from the TOC and resolved relative to it.
+- **ROM Selection**: Supply the `.toc` path, including its member path when archived. FRIT locates the track files.
 - **Format ID**: `media-bd-video-toc`
 - **Converts From**: None
 
@@ -110,7 +116,11 @@ Detection, size constraints, and layer estimation are the same as for BIN/CUE.
 - **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
-- **File Extensions**: `.cue`
+- **File Extensions**: `.cue` descriptor, referenced track files (commonly `.bin`, `.wav`, `.aif`/`.aiff`, or `.mp3`), optional
+  `.sbi` subchannel file.
+- **File Naming**: Track paths are taken from the CUE sheet and resolved relative to it. An optional `.sbi` file
+  shares the CUE sheet’s stem and directory.
+- **ROM Selection**: Supply the `.cue` path, including its member path when archived. FRIT locates the companion files.
 - **Format ID**: `media-audio-cd-cue`
 - **Converts From**: `media-audio-cd-ccd`, `media-audio-cd-chd`, `media-audio-cd-mds`, `media-audio-cd-nrg`,
   `media-audio-cd-toc`
@@ -129,7 +139,9 @@ of type 1 are supported.
 - **Conditions**: cdrdao TOC files with FIFO inputs, compressed audio, or Mode 0 tracks are not supported.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
-- **File Extensions**: `.toc`
+- **File Extensions**: `.toc` descriptor and referenced track files (commonly `.bin`, `.raw`, or `.wav`).
+- **File Naming**: Track paths are taken from the TOC and resolved relative to it.
+- **ROM Selection**: Supply the `.toc` path, including its member path when archived. FRIT locates the track files.
 - **Format ID**: `media-audio-cd-toc`
 - **Converts From**: None
 
@@ -144,7 +156,9 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 - **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
-- **File Extensions**: `.ccd`
+- **File Extensions**: `.ccd` descriptor, required `.img` track data, and optional `.sub` subchannel data.
+- **File Naming**: The `.img` and optional `.sub` share the `.ccd` file’s stem and directory.
+- **ROM Selection**: Supply the `.ccd` path, including its member path when archived. FRIT locates the companion files.
 - **Format ID**: `media-audio-cd-ccd`
 - **Converts From**: None
 
@@ -163,7 +177,10 @@ subchannel data of every track; tracks are only treated as having subcodes when 
   files are neither detected nor read.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
-- **File Extensions**: `.mds`
+- **File Extensions**: `.mds` descriptor and referenced data files (commonly `.mdf`).
+- **File Naming**: Data paths are taken from the MDS descriptor and resolved relative to it. A name like `*.mdf` uses the
+  descriptor’s stem.
+- **ROM Selection**: Supply the `.mds` path, including its member path when archived. FRIT locates the data files.
 - **Format ID**: `media-audio-cd-mds`
 - **Converts From**: None
 
@@ -210,7 +227,11 @@ Detection requires a CD-style CHD (`chdman createcd`) whose tracks are all `AUDI
 - **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
-- **File Extensions**: `.cue`
+- **File Extensions**: `.cue` descriptor, referenced track files (commonly `.bin`, `.wav`, `.aif`/`.aiff`, or `.mp3`), optional
+  `.sbi` subchannel file.
+- **File Naming**: Track paths are taken from the CUE sheet and resolved relative to it. An optional `.sbi` file
+  shares the CUE sheet’s stem and directory.
+- **ROM Selection**: Supply the `.cue` path, including its member path when archived. FRIT locates the companion files.
 - **Format ID**: `media-cdeg-cue`
 - **Converts From**: `media-cdeg-ccd`, `media-cdeg-chd`, `media-cdeg-mds`, `media-cdeg-nrg`, `media-cdeg-toc`
 
@@ -229,7 +250,9 @@ of type 1 are supported.
 - **Conditions**: cdrdao TOC files with FIFO inputs, compressed audio, or Mode 0 tracks are not supported.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
-- **File Extensions**: `.toc`
+- **File Extensions**: `.toc` descriptor and referenced track files (commonly `.bin`, `.raw`, or `.wav`).
+- **File Naming**: Track paths are taken from the TOC and resolved relative to it.
+- **ROM Selection**: Supply the `.toc` path, including its member path when archived. FRIT locates the track files.
 - **Format ID**: `media-cdeg-toc`
 - **Converts From**: None
 
@@ -244,7 +267,9 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 - **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
-- **File Extensions**: `.ccd`
+- **File Extensions**: `.ccd` descriptor, required `.img` track data, and optional `.sub` subchannel data.
+- **File Naming**: The `.img` and optional `.sub` share the `.ccd` file’s stem and directory.
+- **ROM Selection**: Supply the `.ccd` path, including its member path when archived. FRIT locates the companion files.
 - **Format ID**: `media-cdeg-ccd`
 - **Converts From**: None
 
@@ -264,7 +289,10 @@ subchannel data of every track; tracks are only treated as having subcodes when 
   files are neither detected nor read.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
-- **File Extensions**: `.mds`
+- **File Extensions**: `.mds` descriptor and referenced data files (commonly `.mdf`).
+- **File Naming**: Data paths are taken from the MDS descriptor and resolved relative to it. A name like `*.mdf` uses the
+  descriptor’s stem.
+- **ROM Selection**: Supply the `.mds` path, including its member path when archived. FRIT locates the data files.
 - **Format ID**: `media-cdeg-mds`
 - **Converts From**: None
 
@@ -312,7 +340,11 @@ carrying R-W subcode data containing Extended Graphics (Mode 2) packs.
 - **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
-- **File Extensions**: `.cue`
+- **File Extensions**: `.cue` descriptor, referenced track files (commonly `.bin`, `.wav`, `.aif`/`.aiff`, or `.mp3`), optional
+  `.sbi` subchannel file.
+- **File Naming**: Track paths are taken from the CUE sheet and resolved relative to it. An optional `.sbi` file
+  shares the CUE sheet’s stem and directory.
+- **ROM Selection**: Supply the `.cue` path, including its member path when archived. FRIT locates the companion files.
 - **Format ID**: `media-cdg-cue`
 - **Converts From**: `media-cdg-ccd`, `media-cdg-chd`, `media-cdg-mds`, `media-cdg-nrg`, `media-cdg-toc`
 
@@ -331,7 +363,9 @@ of type 1 are supported.
 - **Conditions**: cdrdao TOC files with FIFO inputs, compressed audio, or Mode 0 tracks are not supported.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
-- **File Extensions**: `.toc`
+- **File Extensions**: `.toc` descriptor and referenced track files (commonly `.bin`, `.raw`, or `.wav`).
+- **File Naming**: Track paths are taken from the TOC and resolved relative to it.
+- **ROM Selection**: Supply the `.toc` path, including its member path when archived. FRIT locates the track files.
 - **Format ID**: `media-cdg-toc`
 - **Converts From**: None
 
@@ -346,7 +380,9 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 - **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
-- **File Extensions**: `.ccd`
+- **File Extensions**: `.ccd` descriptor, required `.img` track data, and optional `.sub` subchannel data.
+- **File Naming**: The `.img` and optional `.sub` share the `.ccd` file’s stem and directory.
+- **ROM Selection**: Supply the `.ccd` path, including its member path when archived. FRIT locates the companion files.
 - **Format ID**: `media-cdg-ccd`
 - **Converts From**: None
 
@@ -366,7 +402,10 @@ subchannel data of every track; tracks are only treated as having subcodes when 
   files are neither detected nor read.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
-- **File Extensions**: `.mds`
+- **File Extensions**: `.mds` descriptor and referenced data files (commonly `.mdf`).
+- **File Naming**: Data paths are taken from the MDS descriptor and resolved relative to it. A name like `*.mdf` uses the
+  descriptor’s stem.
+- **ROM Selection**: Supply the `.mds` path, including its member path when archived. FRIT locates the data files.
 - **Format ID**: `media-cdg-mds`
 - **Converts From**: None
 
@@ -416,7 +455,11 @@ carrying R-W subcode data and no Extended Graphics (Mode 2) packs.
   [UDF](../filesystem.md#udf)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
-- **File Extensions**: `.cue`
+- **File Extensions**: `.cue` descriptor, referenced track files (commonly `.bin`, `.wav`, `.aif`/`.aiff`, or `.mp3`), optional
+  `.sbi` subchannel file.
+- **File Naming**: Track paths are taken from the CUE sheet and resolved relative to it. An optional `.sbi` file
+  shares the CUE sheet’s stem and directory.
+- **ROM Selection**: Supply the `.cue` path, including its member path when archived. FRIT locates the companion files.
 - **Format ID**: `media-enhanced-cd-cue`
 - **Converts From**: `media-enhanced-cd-ccd`, `media-enhanced-cd-chd`, `media-enhanced-cd-mds`, `media-enhanced-cd-nrg`,
   `media-enhanced-cd-toc`
@@ -438,7 +481,9 @@ of type 1 are supported.
   [UDF](../filesystem.md#udf)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
-- **File Extensions**: `.toc`
+- **File Extensions**: `.toc` descriptor and referenced track files (commonly `.bin`, `.raw`, or `.wav`).
+- **File Naming**: Track paths are taken from the TOC and resolved relative to it.
+- **ROM Selection**: Supply the `.toc` path, including its member path when archived. FRIT locates the track files.
 - **Format ID**: `media-enhanced-cd-toc`
 - **Converts From**: None
 
@@ -455,7 +500,9 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
   [UDF](../filesystem.md#udf)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
-- **File Extensions**: `.ccd`
+- **File Extensions**: `.ccd` descriptor, required `.img` track data, and optional `.sub` subchannel data.
+- **File Naming**: The `.img` and optional `.sub` share the `.ccd` file’s stem and directory.
+- **ROM Selection**: Supply the `.ccd` path, including its member path when archived. FRIT locates the companion files.
 - **Format ID**: `media-enhanced-cd-ccd`
 - **Converts From**: None
 
@@ -477,7 +524,10 @@ data of every track.
   [UDF](../filesystem.md#udf)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
-- **File Extensions**: `.mds`
+- **File Extensions**: `.mds` descriptor and referenced data files (commonly `.mdf`).
+- **File Naming**: Data paths are taken from the MDS descriptor and resolved relative to it. A name like `*.mdf` uses the
+  descriptor’s stem.
+- **ROM Selection**: Supply the `.mds` path, including its member path when archived. FRIT locates the data files.
 - **Format ID**: `media-enhanced-cd-mds`
 - **Converts From**: None
 
@@ -531,7 +581,11 @@ track. Filesystem handling is the same as for BIN/CUE.
 - **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
-- **File Extensions**: `.cue`
+- **File Extensions**: `.cue` descriptor, referenced track files (commonly `.bin`, `.wav`, `.aif`/`.aiff`, or `.mp3`), optional
+  `.sbi` subchannel file.
+- **File Naming**: Track paths are taken from the CUE sheet and resolved relative to it. An optional `.sbi` file
+  shares the CUE sheet’s stem and directory.
+- **ROM Selection**: Supply the `.cue` path, including its member path when archived. FRIT locates the companion files.
 - **Format ID**: `media-pcd-cue`
 - **Converts From**: `media-pcd-ccd`, `media-pcd-chd`, `media-pcd-mds`, `media-pcd-nrg`, `media-pcd-toc`
 
@@ -551,7 +605,9 @@ of type 1 are supported.
 - **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
-- **File Extensions**: `.toc`
+- **File Extensions**: `.toc` descriptor and referenced track files (commonly `.bin`, `.raw`, or `.wav`).
+- **File Naming**: Track paths are taken from the TOC and resolved relative to it.
+- **ROM Selection**: Supply the `.toc` path, including its member path when archived. FRIT locates the track files.
 - **Format ID**: `media-pcd-toc`
 - **Converts From**: None
 
@@ -567,7 +623,9 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 - **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
-- **File Extensions**: `.ccd`
+- **File Extensions**: `.ccd` descriptor, required `.img` track data, and optional `.sub` subchannel data.
+- **File Naming**: The `.img` and optional `.sub` share the `.ccd` file’s stem and directory.
+- **ROM Selection**: Supply the `.ccd` path, including its member path when archived. FRIT locates the companion files.
 - **Format ID**: `media-pcd-ccd`
 - **Converts From**: None
 
@@ -588,7 +646,10 @@ data of every track.
 - **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
-- **File Extensions**: `.mds`
+- **File Extensions**: `.mds` descriptor and referenced data files (commonly `.mdf`).
+- **File Naming**: Data paths are taken from the MDS descriptor and resolved relative to it. A name like `*.mdf` uses the
+  descriptor’s stem.
+- **ROM Selection**: Supply the `.mds` path, including its member path when archived. FRIT locates the data files.
 - **Format ID**: `media-pcd-mds`
 - **Converts From**: None
 
@@ -639,7 +700,11 @@ BIN/CUE images.
 - **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
-- **File Extensions**: `.cue`
+- **File Extensions**: `.cue` descriptor, referenced track files (commonly `.bin`, `.wav`, `.aif`/`.aiff`, or `.mp3`), optional
+  `.sbi` subchannel file.
+- **File Naming**: Track paths are taken from the CUE sheet and resolved relative to it. An optional `.sbi` file
+  shares the CUE sheet’s stem and directory.
+- **ROM Selection**: Supply the `.cue` path, including its member path when archived. FRIT locates the companion files.
 - **Format ID**: `media-svcd-cue`
 - **Converts From**: `media-svcd-ccd`, `media-svcd-chd`, `media-svcd-mds`, `media-svcd-nrg`, `media-svcd-toc`
 
@@ -659,7 +724,9 @@ of type 1 are supported.
 - **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
-- **File Extensions**: `.toc`
+- **File Extensions**: `.toc` descriptor and referenced track files (commonly `.bin`, `.raw`, or `.wav`).
+- **File Naming**: Track paths are taken from the TOC and resolved relative to it.
+- **ROM Selection**: Supply the `.toc` path, including its member path when archived. FRIT locates the track files.
 - **Format ID**: `media-svcd-toc`
 - **Converts From**: None
 
@@ -675,7 +742,9 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 - **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
-- **File Extensions**: `.ccd`
+- **File Extensions**: `.ccd` descriptor, required `.img` track data, and optional `.sub` subchannel data.
+- **File Naming**: The `.img` and optional `.sub` share the `.ccd` file’s stem and directory.
+- **ROM Selection**: Supply the `.ccd` path, including its member path when archived. FRIT locates the companion files.
 - **Format ID**: `media-svcd-ccd`
 - **Converts From**: None
 
@@ -696,7 +765,10 @@ data of every track.
 - **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
-- **File Extensions**: `.mds`
+- **File Extensions**: `.mds` descriptor and referenced data files (commonly `.mdf`).
+- **File Naming**: Data paths are taken from the MDS descriptor and resolved relative to it. A name like `*.mdf` uses the
+  descriptor’s stem.
+- **ROM Selection**: Supply the `.mds` path, including its member path when archived. FRIT locates the data files.
 - **Format ID**: `media-svcd-mds`
 - **Converts From**: None
 
@@ -747,7 +819,11 @@ Video CD BIN/CUE images.
 - **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
-- **File Extensions**: `.cue`
+- **File Extensions**: `.cue` descriptor, referenced track files (commonly `.bin`, `.wav`, `.aif`/`.aiff`, or `.mp3`), optional
+  `.sbi` subchannel file.
+- **File Naming**: Track paths are taken from the CUE sheet and resolved relative to it. An optional `.sbi` file
+  shares the CUE sheet’s stem and directory.
+- **ROM Selection**: Supply the `.cue` path, including its member path when archived. FRIT locates the companion files.
 - **Format ID**: `media-vcd-cue`
 - **Converts From**: `media-vcd-ccd`, `media-vcd-chd`, `media-vcd-mds`, `media-vcd-nrg`, `media-vcd-toc`
 
@@ -767,7 +843,9 @@ of type 1 are supported.
 - **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
-- **File Extensions**: `.toc`
+- **File Extensions**: `.toc` descriptor and referenced track files (commonly `.bin`, `.raw`, or `.wav`).
+- **File Naming**: Track paths are taken from the TOC and resolved relative to it.
+- **ROM Selection**: Supply the `.toc` path, including its member path when archived. FRIT locates the track files.
 - **Format ID**: `media-vcd-toc`
 - **Converts From**: None
 
@@ -783,7 +861,9 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 - **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
-- **File Extensions**: `.ccd`
+- **File Extensions**: `.ccd` descriptor, required `.img` track data, and optional `.sub` subchannel data.
+- **File Naming**: The `.img` and optional `.sub` share the `.ccd` file’s stem and directory.
+- **ROM Selection**: Supply the `.ccd` path, including its member path when archived. FRIT locates the companion files.
 - **Format ID**: `media-vcd-ccd`
 - **Converts From**: None
 
@@ -804,7 +884,10 @@ data of every track.
 - **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
-- **File Extensions**: `.mds`
+- **File Extensions**: `.mds` descriptor and referenced data files (commonly `.mdf`).
+- **File Naming**: Data paths are taken from the MDS descriptor and resolved relative to it. A name like `*.mdf` uses the
+  descriptor’s stem.
+- **ROM Selection**: Supply the `.mds` path, including its member path when archived. FRIT locates the data files.
 - **Format ID**: `media-vcd-mds`
 - **Converts From**: None
 
@@ -858,7 +941,11 @@ BIN/CUE images.
   [UDF](../filesystem.md#udf)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
-- **File Extensions**: `.cue`
+- **File Extensions**: `.cue` descriptor, referenced track files (commonly `.bin`, `.wav`, `.aif`/`.aiff`, or `.mp3`), optional
+  `.sbi` subchannel file.
+- **File Naming**: Track paths are taken from the CUE sheet and resolved relative to it. An optional `.sbi` file
+  shares the CUE sheet’s stem and directory.
+- **ROM Selection**: Supply the `.cue` path, including its member path when archived. FRIT locates the companion files.
 - **Format ID**: `media-dvd-video-cue`
 - **Converts From**: `media-dvd-video-chd`, `media-dvd-video-chd-cd`, `media-dvd-video-iso`, `media-dvd-video-mds`,
   `media-dvd-video-nrg`, `media-dvd-video-toc`
@@ -881,7 +968,9 @@ of type 1 are supported.
   [UDF](../filesystem.md#udf)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
-- **File Extensions**: `.toc`
+- **File Extensions**: `.toc` descriptor and referenced track files (commonly `.bin`, `.raw`, or `.wav`).
+- **File Naming**: Track paths are taken from the TOC and resolved relative to it.
+- **ROM Selection**: Supply the `.toc` path, including its member path when archived. FRIT locates the track files.
 - **Format ID**: `media-dvd-video-toc`
 - **Converts From**: None
 
@@ -953,7 +1042,10 @@ Detection, parsed regions, size constraints, and layer estimation are the same a
   [UDF](../filesystem.md#udf)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
-- **File Extensions**: `.mds`
+- **File Extensions**: `.mds` descriptor and referenced data files (commonly `.mdf`).
+- **File Naming**: Data paths are taken from the MDS descriptor and resolved relative to it. A name like `*.mdf` uses the
+  descriptor’s stem.
+- **ROM Selection**: Supply the `.mds` path, including its member path when archived. FRIT locates the data files.
 - **Format ID**: `media-dvd-video-mds`
 - **Converts From**: None
 
@@ -1009,7 +1101,11 @@ files unopened and hashes the playlist itself.
 - **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
-- **File Extensions**: `.cue`
+- **File Extensions**: `.cue` descriptor, referenced track files (commonly `.bin`, `.wav`, `.aif`/`.aiff`, or `.mp3`), optional
+  `.sbi` subchannel file.
+- **File Naming**: Track paths are taken from the CUE sheet and resolved relative to it. An optional `.sbi` file
+  shares the CUE sheet’s stem and directory.
+- **ROM Selection**: Supply the `.cue` path, including its member path when archived. FRIT locates the companion files.
 - **Format ID**: `media-sacd-cue`
 - **Converts From**: `media-sacd-chd`, `media-sacd-chd-cd`, `media-sacd-iso`, `media-sacd-toc`
 
@@ -1028,7 +1124,9 @@ of type 1 are supported.
 - **Conditions**: cdrdao TOC files with FIFO inputs, compressed audio, or Mode 0 tracks are not supported.
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
-- **File Extensions**: `.toc`
+- **File Extensions**: `.toc` descriptor and referenced track files (commonly `.bin`, `.raw`, or `.wav`).
+- **File Naming**: Track paths are taken from the TOC and resolved relative to it.
+- **ROM Selection**: Supply the `.toc` path, including its member path when archived. FRIT locates the track files.
 - **Format ID**: `media-sacd-toc`
 - **Converts From**: None
 
@@ -1091,7 +1189,11 @@ signature at LBA 510.
 - **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
-- **File Extensions**: `.cue`
+- **File Extensions**: `.cue` descriptor, referenced track files (commonly `.bin`, `.wav`, `.aif`/`.aiff`, or `.mp3`), optional
+  `.sbi` subchannel file.
+- **File Naming**: Track paths are taken from the CUE sheet and resolved relative to it. An optional `.sbi` file
+  shares the CUE sheet’s stem and directory.
+- **ROM Selection**: Supply the `.cue` path, including its member path when archived. FRIT locates the companion files.
 - **Format ID**: `media-umd-video-cue`
 - **Converts From**: `media-umd-video-chd`, `media-umd-video-chd-cd`, `media-umd-video-iso`, `media-umd-video-toc`
 
@@ -1112,7 +1214,9 @@ of type 1 are supported.
 - **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
-- **File Extensions**: `.toc`
+- **File Extensions**: `.toc` descriptor and referenced track files (commonly `.bin`, `.raw`, or `.wav`).
+- **File Naming**: Track paths are taken from the TOC and resolved relative to it.
+- **ROM Selection**: Supply the `.toc` path, including its member path when archived. FRIT locates the track files.
 - **Format ID**: `media-umd-video-toc`
 - **Converts From**: None
 

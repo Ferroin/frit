@@ -11,8 +11,8 @@ This format is provided by the `seven_zip` plugin in the `frit.core.file.contain
   is unavailable, FRIT reads the subset supported by `py7zr` and cannot write 7-Zip archives. Encrypted archives are not
   supported, and written archives use a single compression method, without filters such as BCJ2, from those the 7-Zip
   engine provides, which do not include Zstandard. The native engine reads Zstandard-compressed archives.
-- **Reading multi-volume archives**: Both backends read numbered volumes. Open `.7z.001` and keep `.7z.002`,
-  `.7z.003`, … alongside it.
+- **Reading multi-volume archives**: Both backends read numbered volumes. Open `name.7z.001` with `name.7z.002`,
+  `name.7z.003`, … alongside it.
 - **Detection**: Without `frit-core[7z]`, FRIT identifies numbered archives without decoding their headers; with it, the
   headers of `.7z.001` volume sets are decoded, so incomplete sets and archives with encrypted headers are not detected.
 - **File Extensions**: `.7z`, `.7z.001`

@@ -25,7 +25,11 @@ flags, and UDF file entry timestamps, ownership, permissions, link counts, and i
   [UDF](../filesystem.md#udf)
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
-- **File Extensions**: `.cue`
+- **File Extensions**: `.cue` descriptor, referenced track files (commonly `.bin`, `.wav`, `.aif`/`.aiff`, or `.mp3`), optional
+  `.sbi` subchannel file.
+- **File Naming**: Track paths are taken from the CUE sheet and resolved relative to it. An optional `.sbi` file
+  shares the CUE sheet’s stem and directory.
+- **ROM Selection**: Supply the `.cue` path, including its member path when archived. FRIT locates the companion files.
 - **Format ID**: `unknown-cue`
 - **Converts From**: `unknown-ccd`, `unknown-chd`, `unknown-iso9660`, `unknown-mds`, `unknown-nrg`, `unknown-toc`,
   `unknown-udf`
@@ -49,7 +53,9 @@ of type 1 are supported.
   [UDF](../filesystem.md#udf)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
-- **File Extensions**: `.toc`
+- **File Extensions**: `.toc` descriptor and referenced track files (commonly `.bin`, `.raw`, or `.wav`).
+- **File Naming**: Track paths are taken from the TOC and resolved relative to it.
+- **ROM Selection**: Supply the `.toc` path, including its member path when archived. FRIT locates the track files.
 - **Format ID**: `unknown-toc`
 - **Converts From**: None
 
@@ -71,7 +77,9 @@ the [cdrdao manual](https://github.com/cdrdao/cdrdao/blob/master/dao/cdrdao.man)
   [UDF](../filesystem.md#udf)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
-- **File Extensions**: `.ccd`
+- **File Extensions**: `.ccd` descriptor, required `.img` track data, and optional `.sub` subchannel data.
+- **File Naming**: The `.img` and optional `.sub` share the `.ccd` file’s stem and directory.
+- **ROM Selection**: Supply the `.ccd` path, including its member path when archived. FRIT locates the companion files.
 - **Format ID**: `unknown-ccd`
 - **Converts From**: None
 
@@ -91,7 +99,10 @@ file, if present, must hold the subchannel data of every track. Filename structu
   [UDF](../filesystem.md#udf)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
-- **File Extensions**: `.mds`
+- **File Extensions**: `.mds` descriptor and referenced data files (commonly `.mdf`).
+- **File Naming**: Data paths are taken from the MDS descriptor and resolved relative to it. A name like `*.mdf` uses the
+  descriptor’s stem.
+- **ROM Selection**: Supply the `.mds` path, including its member path when archived. FRIT locates the data files.
 - **Format ID**: `unknown-mds`
 - **Converts From**: None
 

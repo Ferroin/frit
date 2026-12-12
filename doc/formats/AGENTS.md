@@ -5,7 +5,6 @@ These rules supplement the root `AGENTS.md`, whose requirement language and rule
 They apply to `doc/formats/`. When it has to be kept in sync with the format implementations is set out in
 `packages/frit-core/frit/core/formats/AGENTS.md`.
 
-- Compound formats MUST NOT be included in `doc/formats/`, including its detail files and summary tables.
 - Managed databases provided by database plugins MUST NOT be documented in `doc/formats/`; they are documented
   separately in `doc/databases/`. `doc/formats/dat/` documents only DAT file formats.
 - Details of supported formats MUST be placed as follows, with plugin-provided format files starting by naming the
@@ -88,6 +87,16 @@ They apply to `doc/formats/`. When it has to be kept in sync with the format imp
   explain any conditional rating. Each entry MUST list the canonical ROM format IDs in a
   `- **ROM Format IDs**:` item, sorted lexically and each in backticks, and describe detection and reading requirements
   and unsupported features. The ROM format IDs and the supported filesystem links MUST agree.
+- Format details for any layout consisting of multiple files MUST identify each required and optional file or file role.
+  The `- **File Extensions**:` item MUST give the extensions for each role, including extensionless files,
+  variable extensions, and common conventions when the format imposes no extension.
+  The details MUST describe how the files are named and located, including fixed names, shared stems, numbering,
+  directory layout, or paths recorded by a descriptor. Rules shared by several entries MAY be documented once and linked
+  from each applicable entry or described in a shared section that names the formats it covers.
+- Multi-file ROM format details MUST state which file, directory, archive, or archive member paths a user must supply
+  to select the ROM, including which paths must be supplied together and which files FRIT locates automatically.
+  Unsupported multi-file ROM entries MUST state that FRIT has no selection path for that format.
+  Multi-volume container details MUST identify the volume path used to open the complete archive.
 - Other items in format details that give a yes/no indication, such as `- **Verified Against Real Dumps**:`, MUST use
   `Yes` or `No` as their value.
 - Details of each supported ROM format MUST include a `- **Converts From**:` item directly after its
