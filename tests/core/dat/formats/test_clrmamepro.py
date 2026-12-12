@@ -282,6 +282,19 @@ def test_write_round_trip(tmp_path: Path) -> None:
     assert tuple(copy) == tuple(entry for entry in source if entry.name != 'machine')
 
 
+def test_write_game_type(tmp_path: Path) -> None:
+    '''A `type` value of `game` MUST be kept as a value, as entries read from game blocks have no type.'''
+    source = ClrMameProDAT(_write(tmp_path / 'source.dat', 'game ( name g type game rom ( name a size 1 ) )\n'))
+    assert next(iter(source)).extra == {'type': 'game'}
+    output = tmp_path / 'out.dat'
+
+    with output.open('wb') as target:
+        report = ClrMameProDAT.write(source, target, strict=True)
+
+    assert report.losses == ()
+    assert tuple(ClrMameProDAT(output)) == tuple(source)
+
+
 def test_write_layout(memory_database: Callable[..., ROMDatabase]) -> None:
     '''Files MUST be written as the blocks that MAME writes with `-listinfo`, with values in the order SabreTools writes them.
 
@@ -402,7 +415,7 @@ def test_write_losses(memory_database: Callable[..., ROMDatabase], tmp_path: Pat
         identifiers=frozendict({'id': '1'}),
         extra=frozendict({
             'type': 'software', 'description': 'moved', 'bad key': 'x', 'set': frozenset({1}), 'empty': frozendict(),
-            'none': None,
+            'none': None, 'blob': b'\x01\xfe',
         }),
         items=(
             EntryItem(
@@ -420,14 +433,14 @@ def test_write_losses(memory_database: Callable[..., ROMDatabase], tmp_path: Pat
     copy, = ClrMameProDAT(_write(tmp_path / 'test.dat', text))
 
     assert (copy.name, copy.description, copy.serials, copy.extra) == ('e', 'moved', frozenset({'S-1'}), {
-        'serial': 'S-2', 'id': '1', 'set': 'frozenset({1})', 'empty': frozendict(),
+        'serial': 'S-2', 'id': '1', 'type': 'software', 'set': 'frozenset({1})', 'empty': frozendict(), 'blob': '01fe',
     })
     assert copy.items[0].hashes == {'crc32': '00000000'}
     assert copy.items[0].extra == {'retroachievements_hash': 'ff' * 16, 'parts': ('1', '2')}
     assert (copy.items[1].name, copy.items[1].kind) == ('s', ItemKind.SAMPLE)
     assert _losses(report) == {
-        (LossKind.DROPPED_FIELD, 'e', None, 'extra.type'),
         (LossKind.MOVED_FIELD, 'e', None, 'extra.description'),
+        (LossKind.CHANGED_VALUE, 'e', None, 'extra.blob'),
         (LossKind.MOVED_FIELD, 'e', None, 'serials'),
         (LossKind.DROPPED_FIELD, 'e', None, 'support'),
         (LossKind.MOVED_FIELD, 'e', None, 'identifiers.id'),

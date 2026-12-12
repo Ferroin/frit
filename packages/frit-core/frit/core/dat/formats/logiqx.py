@@ -39,7 +39,7 @@ from frit.core.dat.base import FileDatabase
 from frit.core.dat.types import DatabaseEntry, DatabaseMetadata, DumpStatus, EntryItem, ItemKind, normalize_hashes
 from frit.core.dat.write import WritableDatabase
 from frit.core.file.node import CreateFlag
-lazy from frit.core.dat.write import LossKind, scalar_text
+lazy from frit.core.dat.write import LossKind, fallback_text, scalar_text
 lazy from frit.core.types.format import InvalidFormat
 lazy from frit.core.util import write_all
 
@@ -255,7 +255,7 @@ _HEADER_ORDER: Final = (
 _CLRMAMEPRO_ATTRIBUTES: Final = ('header', 'forcemerging', 'forcenodump', 'forcepacking')
 # Attributes of entries, in the order they are written, apart from `name`, `cloneof`, and `id`, which come from the entry itself.
 _ENTRY_ATTRIBUTE_ORDER: Final = (
-    'sourcefile', 'isbios', 'isdevice', 'ismechanical', 'romof', 'sampleof', 'board', 'rebuildto', 'cloneofid', 'runnable',
+    'sourcefile', 'isbios', 'isdevice', 'ismechanical', 'romof', 'sampleof', 'board', 'rebuildto', 'cloneofid', 'runnable', 'type',
 )
 # Child elements of entries written before their files, in order. Other data not listed here is written after these.
 _ENTRY_ELEMENTS_BEFORE: Final = ('comment', 'year', 'manufacturer', 'publisher', 'serial', 'version', 'release', 'biosset')
@@ -264,7 +264,8 @@ _ENTRY_ELEMENTS_AFTER: Final = (
     'archive', 'media', 'device_ref', 'chip', 'display', 'video', 'sound', 'input', 'dipswitch', 'configuration', 'port',
     'adjuster', 'driver', 'feature', 'device', 'slot', 'softwarelist', 'ramoption', 'trurip',
 )
-_ENTRY_TYPES: Final = frozenset({'game', 'machine'})
+# Types read from the element of an entry. Entries read from `game` elements have no type, so a type of `game` is data.
+_ENTRY_TYPES: Final = frozenset({'machine'})
 
 
 _ESCAPES: Final = frozendict({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\t': '&#9;', '\n': '&#10;', '\r': '&#13;'})
@@ -327,8 +328,8 @@ class _XMLWriter:
         text = scalar_text(value)
 
         if text is None:
-            self.lose(LossKind.CHANGED_VALUE, field, f'A {type(value).__name__} value was written as text')
-            text = str(value)
+            text, detail = fallback_text(value)
+            self.lose(LossKind.CHANGED_VALUE, field, detail)
 
         return text
 
@@ -483,16 +484,18 @@ def _item_lines(entry: str, item: EntryItem, xml: _XMLWriter) -> Iterator[str]:
 def _entry_lines(entry: DatabaseEntry, xml: _XMLWriter) -> Iterator[str]:
     xml.at(entry.name)
     extra = dict(entry.extra)
-    tag = extra.pop('type', 'game')
+    tag = 'game'
     attributes: list[tuple[str, InfoProp]] = [('name', entry.name)]
 
-    if tag == 'resource':
+    # The type of an entry read from a ClrMamePro DAT file or another Logiqx XML DAT file is its block or element, other
+    # than `game`, which is not recorded. Other values are data of the entry, such as the board type of an ares manifest,
+    # written as the SabreTools `type` attribute.
+    if extra.get('type') == 'resource':
         xml.lose(LossKind.CHANGED_VALUE, 'extra.type', 'A resource was written as a game with isbios="yes"')
+        del extra['type']
         extra.setdefault('isbios', 'yes')
-        tag = 'game'
-    elif tag not in _ENTRY_TYPES:
-        xml.lose(LossKind.DROPPED_FIELD, 'extra.type', f'Entries of type {scalar_text(tag) or tag!r} were written as games')
-        tag = 'game'
+    elif extra.get('type') in _ENTRY_TYPES:
+        tag = cast('str', extra.pop('type'))
 
     attributes.append(('cloneof', entry.parent))
     identifiers = dict(entry.identifiers)
@@ -573,7 +576,8 @@ class LogiqxDAT(
        `clrmamepro` element. Entries are written as `game` or `machine`
        elements, following their `type`, with `resource` entries of
        ClrMamePro DAT files written as `game` elements with `isbios` set
-       to `yes`. Extra data of entries named after an attribute of the
+       to `yes`. Other values of `type`, including `game`, which is never
+       read from an element, are written as the `type` attribute. Extra data of entries named after an attribute of the
        Logiqx DTD or its SabreTools extensions is written as attributes,
        and other extra data as child elements, in DTD order where the DTD
        defines one. Identifiers other than `id` are written as attributes

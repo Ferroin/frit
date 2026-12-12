@@ -26,6 +26,7 @@ lazy from frit.core.dat.write import (
     check_source_format,
     convert_collection,
     convert_database,
+    fallback_text,
     output_name,
     scalar_text,
     writable_entry,
@@ -349,3 +350,9 @@ def test_scalar_text() -> None:
 
     for value in values:
         assert scalar_text(value) is None
+
+
+def test_fallback_text() -> None:
+    '''Binary values MUST be written as hexadecimal, and other values as their string representation.'''
+    assert fallback_text(b'\x00\xff') == ('00ff', 'A binary value was written as hexadecimal')
+    assert fallback_text(frozenset({1})) == ('frozenset({1})', 'A frozenset value was written as text')
