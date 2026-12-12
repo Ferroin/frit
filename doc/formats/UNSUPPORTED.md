@@ -627,6 +627,20 @@ data.
 Mode 2 CD-ROM disc images in Nero NRG format; discs are identified by their ISO 9660 volume and Playdia-specific boot
 data.
 
+### Bandai Tamagotchi P1
+
+#### Bandai Tamagotchi P1 program ROM dump
+
+- **Support Planned**: Actual ROMs Required
+- **File Extensions**: `.b`, `.bin`, `.rom`
+
+A 12,288-byte program image stores 6,144 instructions as big-endian 16-bit words with 12 bits
+used per word. A representative licensed dump is needed to confirm detection from the padded
+words and distinguish other images of the same size.
+
+[Libretro core documentation](https://docs.libretro.com/library/tamalibretro/),
+[Format documentation](https://github.com/celerizer/tamalibretro/blob/ea8dd612eaab375a04f976149dc693cb5d208b27/main.c)
+
 ### Bandai Terebikko / Mattel See 'N Say Videophone
 
 #### Bandai Terebikko / Mattel See 'N Say Videophone interactive VHS capture

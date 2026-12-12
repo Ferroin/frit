@@ -93,6 +93,7 @@ verification status.
 | [Bandai / Benesse Pocket Challenge V2 cartridge dump](./UNSUPPORTED.md#bandai--benesse-pocket-challenge-v2-cartridge-dump) | ❌ | ❌ | ❌ | — | — |
 | [Bandai Sufami Turbo cartridge dump with copier header](./rom/bandai.md#bandai-sufami-turbo-cartridge-dump-with-copier-header) | ✅ | ✅ | ❌ | — | ❌ |
 | [Bandai Sufami Turbo raw cartridge dump](./rom/bandai.md#bandai-sufami-turbo-raw-cartridge-dump) | ✅ | ✅ | ✅ | — | ❌ |
+| [Bandai Tamagotchi P1 program ROM dump](./UNSUPPORTED.md#bandai-tamagotchi-p1-program-rom-dump) | ❌ | ❌ | ❌ | — | — |
 | [Bandai WonderSwan cartridge dump](./rom/bandai.md#bandai-wonderswan-cartridge-dump) | ✅ | ✅ | ❌ | — | ✅ |
 | [Bandai WonderSwan Color cartridge dump](./rom/bandai.md#bandai-wonderswan-color-cartridge-dump) | ✅ | ✅ | ❌ | — | ✅ |
 | [Bit Corporation Gamate cartridge dump](./UNSUPPORTED.md#bit-corporation-gamate-cartridge-dump) | ❌ | ❌ | ❌ | — | — |
