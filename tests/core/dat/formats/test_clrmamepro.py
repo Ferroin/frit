@@ -16,6 +16,7 @@ lazy import gzip
 lazy import hashlib
 lazy import zlib
 
+lazy from io import BytesIO
 lazy from shutil import copyfile
 
 import pytest
@@ -23,7 +24,8 @@ import pytest
 from frit.core.dat.registry import DATABASE_REGISTRY
 lazy from frit.core.dat.formats.clrmamepro import ClrMameProDAT
 lazy from frit.core.dat.match import MatchKind
-lazy from frit.core.dat.types import DumpStatus, ItemKind
+lazy from frit.core.dat.types import DatabaseEntry, DatabaseMetadata, DumpStatus, EntryItem, ItemKind, SupportStatus
+lazy from frit.core.dat.write import DATWriteLossError, LossKind
 lazy from frit.core.formats.sega.sms import SMSModern
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 
@@ -31,6 +33,9 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
     from typing import Final
+
+    from frit.core.dat.base import ROMDatabase
+    from frit.core.dat.write import WriteReport
 
 DAT: Final = '''clrmamepro (
 \tname "Test - System"
@@ -247,3 +252,202 @@ def test_match(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
     ))
 
     assert [(match.entry.name, match.kind) for match in database.match(SMSModern(rom_path))] == [('Game', MatchKind.EXACT)]
+
+
+def _written(database: ROMDatabase, *, strict: bool = False) -> tuple[str, WriteReport]:
+    target = BytesIO()
+    report = ClrMameProDAT.write(database, target, strict=strict)
+    return target.getvalue().decode('utf-8'), report
+
+
+def _losses(report: WriteReport) -> set[tuple[LossKind, str | None, str | None, str]]:
+    return {(loss.kind, loss.entry, loss.item, loss.field) for loss in report.losses}
+
+
+def test_write_metadata() -> None:
+    '''The format MUST be writable, without flags.'''
+    assert ClrMameProDAT.META.writable
+    assert not ClrMameProDAT.META.internal
+    assert ClrMameProDAT.check_flags({}) == {}
+
+
+def test_write_round_trip(tmp_path: Path) -> None:
+    '''A ClrMamePro DAT file written from one that was read MUST read back the same, apart from entries without files.'''
+    source = ClrMameProDAT(_write(tmp_path / 'source.dat'))
+    text, report = _written(source)
+    copy = ClrMameProDAT(_write(tmp_path / 'target.dat', text))
+
+    assert _losses(report) == {(LossKind.OMITTED_ENTRY, 'machine', None, 'items')}
+    assert copy.metadata == source.metadata
+    assert tuple(copy) == tuple(entry for entry in source if entry.name != 'machine')
+
+
+def test_write_layout(memory_database: Callable[..., ROMDatabase]) -> None:
+    '''Files MUST be written as the blocks that MAME writes with `-listinfo`, with values in the order SabreTools writes them.
+
+       The header is a `clrmamepro` block, and each entry a `game`,
+       `machine`, or `resource` block, holding `name`, `description`,
+       `year`, `manufacturer`, `category`, `cloneof`, and `romof` values,
+       then `rom` and `disk` blocks with `name`, `size`, `crc`, `md5`,
+       `sha1`, `status`, and `serial` values on a single line, and `sample`
+       values. SabreTools quotes every value, and frit leaves sizes and
+       hashes unquoted, as MAME does.'''
+    metadata = DatabaseMetadata(
+        name='Test - System', description='Test', version='1', author='A, B', homepage='Home', comment='Comment',
+        extra=frozendict({'forcemerging': 'split', 'emulator': frozendict({'name': 'emu'})}),
+    )
+    entries = (
+        DatabaseEntry(
+            name='Game (World)', description='Game', parent='Parent', category='Games', serials=frozenset({'S-1'}),
+            extra=frozendict({'romof': 'Parent', 'year': 1990, 'manufacturer': 'Maker', 'runnable': False, 'video': frozendict({
+                'screen': 'raster', 'orientation': 'vertical',
+            })}),
+            items=(
+                EntryItem(
+                    name='game.bin', size=4, dump_status=DumpStatus.BAD, serial='S-1',
+                    hashes=frozendict({'crc32': '0a1b2c3d', 'md5': '00' * 16, 'sha1': '11' * 20, 'sha256': '22' * 32}),
+                    extra=frozendict({'merge': 'parent.bin'}),
+                ),
+                EntryItem(name='disk', kind=ItemKind.DISK, hashes=frozendict({'sha1': '33' * 20})),
+                EntryItem(name='boom', kind=ItemKind.SAMPLE),
+            ),
+        ),
+        DatabaseEntry(name='bios', items=(EntryItem(name='bios.rom', size=2),), extra=frozendict({'type': 'resource'})),
+        DatabaseEntry(name='m', items=(EntryItem(name='m.rom', size=2),), extra=frozendict({'type': 'machine'})),
+    )
+    text, report = _written(memory_database(entries, metadata=metadata))
+
+    assert report.losses == ()
+    assert text == (
+        'clrmamepro (\n'
+        '\tname "Test - System"\n'
+        '\tdescription "Test"\n'
+        '\tversion "1"\n'
+        '\tauthor "A, B"\n'
+        '\thomepage "Home"\n'
+        '\tcomment "Comment"\n'
+        '\tforcemerging "split"\n'
+        '\temulator ( name "emu" )\n'
+        ')\n'
+        '\n'
+        'game (\n'
+        '\tname "Game (World)"\n'
+        '\tdescription "Game"\n'
+        '\tyear "1990"\n'
+        '\tmanufacturer "Maker"\n'
+        '\tcategory "Games"\n'
+        '\tcloneof "Parent"\n'
+        '\tromof "Parent"\n'
+        '\tserial "S-1"\n'
+        '\trunnable "no"\n'
+        f'\trom ( name "game.bin" size 4 crc 0a1b2c3d md5 {"00" * 16} sha1 {"11" * 20} sha256 {"22" * 32} status baddump '
+        'serial "S-1" merge "parent.bin" )\n'
+        f'\tdisk ( name "disk" sha1 {"33" * 20} )\n'
+        '\tsample "boom"\n'
+        '\tvideo ( screen "raster" orientation "vertical" )\n'
+        ')\n'
+        '\n'
+        'resource (\n'
+        '\tname "bios"\n'
+        '\trom ( name "bios.rom" size 2 )\n'
+        ')\n'
+        '\n'
+        'machine (\n'
+        '\tname "m"\n'
+        '\trom ( name "m.rom" size 2 )\n'
+        ')\n'
+        '\n'
+    )
+
+
+def test_write_quotes(memory_database: Callable[..., ROMDatabase]) -> None:
+    '''Double quotes in values MUST be replaced with two single quotes, as SabreTools does, and reported.
+
+       ClrMamePro DAT files have no escape syntax, so a double quote cannot
+       be written inside a quoted value.'''
+    entry = DatabaseEntry(name='The "Game"', items=(EntryItem(name='a"b', size=1),))
+    text, report = _written(memory_database((entry,)))
+
+    assert "name \"The ''Game''\"" in text
+    assert "name \"a''b\"" in text
+    assert _losses(report) == {(LossKind.CHANGED_VALUE, 'The "Game"', None, 'name'), (LossKind.CHANGED_VALUE, 'The "Game"', 'a"b', 'name')}
+
+    with pytest.raises(DATWriteLossError):
+        _written(memory_database((entry,)), strict=True)
+
+
+def test_write_header_clrmamepro(memory_database: Callable[..., ROMDatabase], tmp_path: Path) -> None:
+    '''The attributes of the clrmamepro element of Logiqx XML DAT files MUST be written as values of the header.'''
+    metadata = DatabaseMetadata(name='n', extra=frozendict({
+        'clrmamepro': frozendict({'forcenodump': 'ignore', 'forcemerging': 'split', 'name': 'other', 'parts': ('1',)}),
+    }))
+    text, report = _written(memory_database((), metadata=metadata))
+
+    assert text == 'clrmamepro (\n\tname "n"\n\tforcemerging "split"\n\tforcenodump "ignore"\n)\n\n'
+    assert _losses(report) == {
+        (LossKind.DROPPED_FIELD, None, None, 'metadata.clrmamepro.name'),
+        (LossKind.DROPPED_FIELD, None, None, 'metadata.clrmamepro.parts'),
+    }
+    assert ClrMameProDAT(_write(tmp_path / 'test.dat', text)).metadata.extra == {'forcemerging': 'split', 'forcenodump': 'ignore'}
+    assert _written(memory_database((), metadata=DatabaseMetadata(extra=frozendict({'clrmamepro': 'odd'}))))[0] == (
+        'clrmamepro (\n\tclrmamepro "odd"\n)\n\n'
+    )
+    assert _written(memory_database(()))[0] == ''
+
+
+def test_write_losses(memory_database: Callable[..., ROMDatabase], tmp_path: Path) -> None:
+    '''Data that ClrMamePro DAT files cannot hold where it was read from MUST be reported.'''
+    entry = DatabaseEntry(
+        name='e', serials=frozenset({'S-2', 'S-1'}), support=SupportStatus.SUPPORTED,
+        identifiers=frozendict({'id': '1'}),
+        extra=frozendict({
+            'type': 'software', 'description': 'moved', 'bad key': 'x', 'set': frozenset({1}), 'empty': frozendict(),
+            'none': None,
+        }),
+        items=(
+            EntryItem(
+                name='a', size=1, support=SupportStatus.SUPPORTED,
+                hashes=frozendict({'crc32': '00000000', 'retroachievements_hash': 'ff' * 16}),
+                extra=frozendict({'crc': 'dup', 'parts': ('1', '2')}),
+            ),
+            EntryItem(
+                name='s', kind=ItemKind.SAMPLE, size=1, hashes=frozendict({'crc32': '00000000'}), serial='x',
+                dump_status=DumpStatus.BAD, extra=frozendict({'k': 'v'}),
+            ),
+        ),
+    )
+    text, report = _written(memory_database((entry,)))
+    copy, = ClrMameProDAT(_write(tmp_path / 'test.dat', text))
+
+    assert (copy.name, copy.description, copy.serials, copy.extra) == ('e', 'moved', frozenset({'S-1'}), {
+        'serial': 'S-2', 'id': '1', 'set': 'frozenset({1})', 'empty': frozendict(),
+    })
+    assert copy.items[0].hashes == {'crc32': '00000000'}
+    assert copy.items[0].extra == {'retroachievements_hash': 'ff' * 16, 'parts': ('1', '2')}
+    assert (copy.items[1].name, copy.items[1].kind) == ('s', ItemKind.SAMPLE)
+    assert _losses(report) == {
+        (LossKind.DROPPED_FIELD, 'e', None, 'extra.type'),
+        (LossKind.MOVED_FIELD, 'e', None, 'extra.description'),
+        (LossKind.MOVED_FIELD, 'e', None, 'serials'),
+        (LossKind.DROPPED_FIELD, 'e', None, 'support'),
+        (LossKind.MOVED_FIELD, 'e', None, 'identifiers.id'),
+        (LossKind.DROPPED_FIELD, 'e', None, 'extra.bad key'),
+        (LossKind.CHANGED_VALUE, 'e', None, 'extra.set'),
+        (LossKind.DROPPED_FIELD, 'e', 'a', 'support'),
+        (LossKind.MOVED_FIELD, 'e', 'a', 'hashes.retroachievements_hash'),
+        (LossKind.DROPPED_FIELD, 'e', 'a', 'extra.crc'),
+        (LossKind.DROPPED_FIELD, 'e', 's', 'size'),
+        (LossKind.DROPPED_FIELD, 'e', 's', 'hashes'),
+        (LossKind.DROPPED_FIELD, 'e', 's', 'dump_status'),
+        (LossKind.DROPPED_FIELD, 'e', 's', 'serial'),
+        (LossKind.DROPPED_FIELD, 'e', 's', 'extra'),
+    }
+
+
+def test_write_moved_serial(memory_database: Callable[..., ROMDatabase]) -> None:
+    '''A serial value kept as extra data MUST be reported as moved when the entry has no serial numbers of its own.'''
+    entry = DatabaseEntry(name='e', items=(EntryItem(name='a', size=1),), extra=frozendict({'serial': 'S-0'}))
+    text, report = _written(memory_database((entry,)))
+
+    assert '\tserial "S-0"\n' in text
+    assert _losses(report) == {(LossKind.MOVED_FIELD, 'e', None, 'extra.serial')}
