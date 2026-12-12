@@ -3174,6 +3174,29 @@ Content ID, and AES-CTR-encrypted content.
 
 [PSDevWiki PKG files documentation](https://www.psdevwiki.com/ps3/PKG_files)
 
+#### Sony PlayStation 3 signed executable in SELF format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.self`, `.bin`
+
+A big-endian `SCE` header with a trailing zero byte precedes executable metadata and an ELF64
+header. Segment records identify the stored regions, which may be compressed or encrypted.
+
+[Libretro core documentation](https://docs.libretro.com/library/rpcs3/),
+[Format documentation](https://playstationdev.wiki/ps3/SELF_-_SPRX)
+
+#### Sony PlayStation 3 standalone executable in ELF format
+
+- **Support Planned**: Actual ROMs Required
+- **File Extensions**: `.elf`
+
+An unwrapped big-endian PowerPC64 ELF contains the entry point and executable segments.
+Representative files are needed to establish PlayStation 3 ABI and segment cues that
+distinguish these programs from other PowerPC64 ELF executables.
+
+[Libretro core documentation](https://docs.libretro.com/library/rpcs3/),
+[Format documentation](https://playstationdev.wiki/ps3/SELF_-_SPRX)
+
 ### Sony PlayStation Portable
 
 #### Sony PlayStation Portable executable in ELF format
