@@ -275,6 +275,20 @@ checksum) followed by the raw ROM data.
 
 [Atari800 CART format documentation](https://github.com/atari800/atari800/blob/98cc2dc749867c9c7317a0271ba062a6c797f886/DOC/cart.txt)
 
+### Atari 7800
+
+#### Atari 7800 cartridge image with CDF descriptor
+
+- **Support Planned**: Yes
+- **File Extensions**: Descriptor `.cdf`, raw cartridge typically `.bin`, optional audio files with names and extensions specified by the descriptor
+
+The first nonempty line is `ProSystem`, followed by cartridge type, title, and the referenced ROM path.
+An optional `CORETONE` block names a sample bank, an instrument bank, and any songs, in that order.
+Paths are relative to the descriptor directory. FRIT has no selection path for this format.
+
+[Libretro core documentation](https://docs.libretro.com/library/prosystem/),
+[Format documentation](https://github.com/libretro/prosystem-libretro/blob/8a88014287c7a01cd568067e5a557d0a2b2a051f/core/Cartridge.c#L247)
+
 ### Atari 8-bit computers
 
 #### Atari 8-bit computer cartridge image in CAR format
