@@ -3001,6 +3001,17 @@ use same-stem numbered segments beside the first volume. FRIT has no selection p
 [Libretro core documentation](https://docs.libretro.com/library/play/),
 [Format documentation](https://forum.imgburn.com/topic/14260-isz-images-supporting/)
 
+#### Sony PlayStation 2 IOP module in IRX format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.irx`
+
+A little-endian MIPS ELF module uses a Sony IOP relocatable executable type. Its `.iopmod` section
+records module metadata and entry addresses, and import and export tables describe linked functions.
+
+[Libretro core documentation](https://docs.libretro.com/library/pcee2/),
+[Format documentation](https://reverseengineering.wiki/index.php/Format%3AIRX_%28PlayStation_2_IOP_module%29)
+
 ### Sony PlayStation 3
 
 #### Sony PlayStation 3 disc image in DVD-style CHD format
