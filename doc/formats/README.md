@@ -663,6 +663,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [NTT DoCoMo i-appli with text JAM descriptor](./UNSUPPORTED.md#ntt-docomo-i-appli-with-text-jam-descriptor) | ❌ | ❌ | ❌ | — | — |
 | [Palm OS record database in PDB format](./rom/palm.md#palm-os-record-database-in-pdb-format) | ✅ | ✅ | ❌ | — | ✅ |
 | [Palm OS resource database in PRC format](./rom/palm.md#palm-os-resource-database-in-prc-format) | ✅ | ✅ | ❌ | — | ✅ |
+| [Palm OS web clipping application in PQA format](./UNSUPPORTED.md#palm-os-web-clipping-application-in-pqa-format) | ❌ | ❌ | ❌ | — | — |
 | [PICO-8 cartridge in PNG format](./rom/pico8.md#pico-8-cartridge-in-png-format) | ✅ | ✅ | ❌ | — | ✅ |
 | [PICO-8 cartridge in raw format](./rom/pico8.md#pico-8-cartridge-in-raw-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [PICO-8 cartridge in text format](./rom/pico8.md#pico-8-cartridge-in-text-format) | ✅ | ✅ | ❌ | — | ✅ |
