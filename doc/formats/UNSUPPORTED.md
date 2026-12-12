@@ -2158,6 +2158,19 @@ Z3DS wrapper. Additional CIA or ZCIA members supply updates, DLC, or system data
 [Libretro core documentation](https://docs.libretro.com/library/azahar/),
 [Format documentation](https://github.com/azahar-emu/azahar/pull/2369)
 
+### Nintendo Game Boy / Color
+
+#### Nintendo Game Boy / Color cartridge dump in GBX format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.gbx`, `.gb`, `.gbc`
+
+A `GBX!` signature at the file end follows version and footer-length fields. The version 1 footer
+describes the mapper, RAM and ROM sizes, and cartridge hardware flags separately from the payload.
+
+[Libretro core documentation](https://docs.libretro.com/library/mgba/),
+[Format documentation](https://hhug.me/gbx/1.0)
+
 ### Nintendo GameCube
 
 #### Nintendo GameCube embedded disc image in TGC format
