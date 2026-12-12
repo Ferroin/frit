@@ -2481,6 +2481,19 @@ use the same basename as the launcher. FRIT has no selection path for this forma
 [Libretro Sunplus Native32 core](https://docs.libretro.com/library/native32emu/),
 [Native32Emu game format specification](https://github.com/jiangxincode/Native32Emu/blob/e00e2e9ec31d556b9e11ef8b26cef8f056761305/docs/Game-File-Formats.md)
 
+### Sunplus SPMP8000 / SPCA556
+
+#### Sunplus SPMP8000 / SPCA556 program in NGame1.0 format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.bin`
+
+The 128-byte header begins with `NGame1.0` and records a chip identifier, game title, version,
+and code size. The executable payload is encrypted and may be compressed.
+
+[Libretro Sunplus SPMP8000 / SPCA556 core](https://docs.libretro.com/library/spmp8000emu/),
+[SPMP8000Emu NGame1.0 specification](https://github.com/jiangxincode/SPMP8000Emu/blob/92bdddc41e1fcd5a5dc4ebbe63a4ecbd4cff9d24/docs/Game-File-Formats.md)
+
 ### Texas Instruments TI-83 / TI-83 Plus
 
 #### TI-83 / TI-83 Plus calculator program transfer file
