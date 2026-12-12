@@ -3019,6 +3019,18 @@ NoNpDrm dumps are a directory tree named after the title ID (holding `eboot.bin`
 
 Standard ZIP archive packaging a PlayStation Vita homebrew `eboot.bin`, `sce_sys/param.sfo`, and application assets.
 
+#### Sony PlayStation Vita package in PKG format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.pkg`
+
+The `7F 50 4B 47` signature precedes a big-endian package header with a content ID and offsets.
+Vita package metadata distinguishes Vita applications, updates, and DLC. The item table and files are
+in the encrypted data region.
+
+[Libretro core documentation](https://docs.libretro.com/library/vita3k/),
+[Format documentation](https://playstationdev.wiki/ps3/PKG_files)
+
 ### Sony PocketStation
 
 #### Sony PocketStation application in MCS format
