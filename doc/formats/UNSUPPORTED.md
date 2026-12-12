@@ -450,6 +450,40 @@ invariably full of holes and does not work for all such files. Because of this, 
 reliably identifying them and the fact that there appears to be no consistent structure between different files, FRIT
 currently has no plans to support this format.
 
+#### Atari Jaguar executable in DRI absolute format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.abs`
+
+A big-endian `0x601B` header carries text and data sizes and an absolute load address. The
+program starts at that address, with its payload beginning at file offset `0x24`.
+
+[Libretro core documentation](https://docs.libretro.com/library/virtual_jaguar/),
+[Format documentation](https://github.com/libretro/virtualjaguar-libretro/blob/cf21e71681b244439e17762811c52b12cd534c64/src/core/file.c)
+
+#### Atari Jaguar executable in COFF format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.cof`, `.abs`
+
+The big-endian `0x0150` COFF header precedes text and data sizes plus separate load and entry
+addresses. The Jaguar loader reads the combined text and data at offset `0xA8`.
+
+[Libretro core documentation](https://docs.libretro.com/library/virtual_jaguar/),
+[Format documentation](https://github.com/libretro/virtualjaguar-libretro/blob/cf21e71681b244439e17762811c52b12cd534c64/src/core/file.c)
+
+#### Atari Jaguar executable with legacy RAM load header
+
+- **Support Planned**: Actual ROMs Required
+- **File Extensions**: `.abs`, `.prg`
+
+An older `0x601A` executable variant carries an absolute load address at offset `0x1C` and
+payload at `0x20`. Representative files are needed to establish positive detection distinct
+from standard DRI and Jaguar Server headers.
+
+[Libretro core documentation](https://docs.libretro.com/library/virtual_jaguar/),
+[Format documentation](https://github.com/libretro/virtualjaguar-libretro/blob/cf21e71681b244439e17762811c52b12cd534c64/src/core/file.c)
+
 ### Atari Lynx
 
 #### Atari Lynx RAM-loadable program in BLL / BS93 format

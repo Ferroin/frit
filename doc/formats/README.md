@@ -596,6 +596,9 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Arduboy FX program in Intel HEX format](./rom/arduboy.md#arduboy-fx-program-in-intel-hex-format) | ✅ | ✅ | ❌ | — | ✅ |
 | [Arduboy game package](./rom/arduboy.md#arduboy-game-package) | ✅ | ✅ | ❌ | — | ❌ |
 | [Arduboy program in Intel HEX format](./rom/arduboy.md#arduboy-program-in-intel-hex-format) | ✅ | ✅ | ❌ | — | ✅ |
+| [Atari Jaguar executable in COFF format](./UNSUPPORTED.md#atari-jaguar-executable-in-coff-format) | ❌ | ❌ | ❌ | — | — |
+| [Atari Jaguar executable in DRI absolute format](./UNSUPPORTED.md#atari-jaguar-executable-in-dri-absolute-format) | ❌ | ❌ | ❌ | — | — |
+| [Atari Jaguar executable with legacy RAM load header](./UNSUPPORTED.md#atari-jaguar-executable-with-legacy-ram-load-header) | ❌ | ❌ | ❌ | — | — |
 | [Atari Lynx RAM-loadable program in BLL / BS93 format](./UNSUPPORTED.md#atari-lynx-ram-loadable-program-in-bll--bs93-format) | ❌ | ❌ | ❌ | — | — |
 | [BBK electronic dictionary game in GAM format](./UNSUPPORTED.md#bbk-electronic-dictionary-game-in-gam-format) | ❌ | ❌ | ❌ | — | — |
 | [Boom Extended DeHackEd patch](./rom/doom.md#boom-extended-dehacked-patch) | ⚠️ | ✅ | ❌ | — | ✅ |
