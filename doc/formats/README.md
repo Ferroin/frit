@@ -464,6 +464,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Commodore 1541 / 2031 / 3040 / 4040 disk image in D64 format](./UNSUPPORTED.md#commodore-1541--2031--3040--4040-disk-image-in-d64-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore 1541 flux pulse disk image in P64 format](./UNSUPPORTED.md#commodore-1541-flux-pulse-disk-image-in-p64-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore 1541 GCR disk image in G64 format](./UNSUPPORTED.md#commodore-1541-gcr-disk-image-in-g64-format) | ❌ | ❌ | ❌ | — | — |
+| [Commodore 1541 GCR disk image in NBZ format](./UNSUPPORTED.md#commodore-1541-gcr-disk-image-in-nbz-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore 1541 GCR disk image in NIB format](./UNSUPPORTED.md#commodore-1541-gcr-disk-image-in-nib-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore 1571 disk image in D71 format](./UNSUPPORTED.md#commodore-1571-disk-image-in-d71-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore 1571 GCR disk image in G71 format](./UNSUPPORTED.md#commodore-1571-gcr-disk-image-in-g71-format) | ❌ | ❌ | ❌ | — | — |
