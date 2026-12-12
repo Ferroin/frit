@@ -287,6 +287,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Generic CloneCD disc images](./rom/fallback.md#generic-clonecd-disc-images) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Generic MDS/MDF disc images](./rom/fallback.md#generic-mdsmdf-disc-images) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
 | [Generic Nero NRG disc images](./rom/fallback.md#generic-nero-nrg-disc-images) | ✅ | ✅ | ❌ | ✅ | ❌ |
+| [Mattel HyperScan disc image](./UNSUPPORTED.md#mattel-hyperscan-disc-image) | ❌ | ❌ | ❌ | — | — |
 | [Microsoft Xbox 360 disc image in ISO format](./UNSUPPORTED.md#microsoft-xbox-360-disc-image-in-iso-format) | ❌ | ❌ | ❌ | — | — |
 | [Microsoft Xbox 360 disc image in XISO format](./UNSUPPORTED.md#microsoft-xbox-360-disc-image-in-xiso-format) | ❌ | ❌ | ❌ | — | — |
 | [Microsoft Xbox disc image in CCI format](./rom/microsoft.md#microsoft-xbox-disc-image-in-cci-format) | ✅ | ✅ | ✅ | ✅ | ❌ |
