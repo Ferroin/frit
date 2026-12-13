@@ -371,9 +371,6 @@ package.
 - Dataclasses SHOULD use `slots=True` to meet the `__slots__` rule, `kw_only=True`, and `frozen=True` unless there is a
   specific need for mutability. Dataclass protocols MAY omit `frozen=True` when freezing would prevent recognizing
   supported mutable dataclasses; tests MUST cover both mutable and frozen implementations.
-- New and modified code SHOULD have 100% branch coverage in tests, ignoring cases excluded by the `tool.coverage`
-  configuration in `pyproject.toml`. Behavior-preserving mechanical edits MAY retain preexisting uncovered branches; the
-  affected scope, justification, and measured coverage MUST be documented in the commit description.
 - Suppression comments to override static typing errors SHOULD only be used after confirmation from the user on a
   case-by-case basis.
 - `frit.core.file.tempfile.SpooledCompressedTempFile()` SHOULD be used for temporary storage in a file-like object, and
@@ -467,12 +464,12 @@ package.
   `--cov`, using the repository's coverage configuration.
 - Coverage MUST be evaluated from the combined coverage data for all platforms available for testing. Combine the
   recorded statements and branch outcomes for the same source revision before reporting percentages.
-- Platform-specific paths that cannot be exercised on any available test platform MUST be excluded from the coverage
-  assessment. Each exclusion MUST identify the affected path and why it cannot be exercised. Tests for those paths SHOULD
-  still be written when possible, so they can run on the applicable platform when it is available.
 - The coverage goal SHOULD be 100% for each module.
-- For each module with reported coverage below 90%, the coverage assessment MUST explain why the module does
-  not have complete coverage.
+- Platform-specific paths that cannot be exercised on any available test platform MUST NOT be considered in the coverage
+  assessment. Tests for those paths SHOULD still be written when possible, so they can run on the applicable platform when it is available. Sections
+  that are not covered due to these constraints MUST be noted in the commit description and the report returned to the user at the end of the task.
+- For each module with reported coverage below 90%, the associated commit and the report returned to the user at the end of the task MUST
+  explain why the module does not have complete coverage.
 - If a change causes a previously passing test to be skipped without explicitly marking it as skipped, the agent MUST
   investigate the cause and fix it if possible. If the agent cannot fix it, the agent MUST report the affected tests
   and the cause of the skip, if known, to the user.
