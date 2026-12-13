@@ -13,15 +13,17 @@ plugin.
 - **Filesystem Access**: Not Applicable
 - **Conditions**: Detection requires a recognized file extension.
 - **Verified Against Real Dumps**: Yes
-- **Detection**: File extension and ordered variable and end pointers
+- **Detection**: File extension and valid memory bounds from system variables
 - **File Extensions**: `.o`, `.80`
 - **Format ID**: `sinclair-zx80-o`
 - **Converts From**: None
 
 A memory dump starting at `0x4000`. The system variables give the display, variable, and end pointers.
-The end pointer at `0x400A` delimits the program. FRIT accepts trailing padding.
+FRIT uses the end pointer at `0x400A` when it gives valid memory bounds. Otherwise it tries the MAME calculation,
+which uses the display pointer at `0x4004` minus one as the exclusive end address. FRIT accepts trailing padding.
 
-[Sinclair ZX specifications](https://k1.spdns.de/Vintage/Sinclair/80/Sinclair%20ZX81/Tech%20specs/zxdocs.htm)
+[Sinclair ZX specifications](https://k1.spdns.de/Vintage/Sinclair/80/Sinclair%20ZX81/Tech%20specs/zxdocs.htm),
+[MAME cassette reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/zx81_p.cpp)
 
 ## `sinclair_zx81` plugin
 
