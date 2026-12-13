@@ -76,7 +76,7 @@ Uses the file headers and data blocks on each disk side. Files expose their PRG,
 - **Read Support**: Conditional
 - **Timestamps from Filesystem Metadata**: Yes
 - **Verified Against Real Dumps**: No
-- **ROM Format IDs**: `fujitsu-fm-towns-d88`, `fujitsu-fm-towns-hdm`, `microsoft-msx-disk`, `microsoft-msx-hdd`
+- **ROM Format IDs**: `fujitsu-fm-towns-d88`, `fujitsu-fm-towns-hdm`, `microsoft-msx-disk`, `microsoft-msx-fdi`, `microsoft-msx-hdd`, `microsoft-msx-xsa`
 - **Conditions**: Uses the boot sector BIOS parameter block or, for ROM formats that enable fallback, a known geometry selected by
   the FAT media descriptor. Long names are skipped and files are exposed under their 8.3 names. FAT32 and exFAT are
   unsupported.
@@ -167,7 +167,7 @@ Uses the file and directory table referenced by the GameCube disc header. File o
 - **Read Support**: Yes
 - **Timestamps from Filesystem Metadata**: No
 - **Verified Against Real Dumps**: No
-- **ROM Format IDs**: `microsoft-msx-cas`
+- **ROM Format IDs**: `microsoft-msx-cas`, `microsoft-msx-wav`
 
 Uses the aligned CAS block markers and standard binary, BASIC, and ASCII file headers. Other blocks, including
 custom loader blocks, appear individually as BLOCK~N entries.

@@ -494,9 +494,9 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [IBM PC virtual hard disk image in QCOW format](./UNSUPPORTED.md#ibm-pc-virtual-hard-disk-image-in-qcow-format) | ❌ | ❌ | ❌ | — | — |
 | [IBM PC virtual hard disk image in QCOW2 format](./UNSUPPORTED.md#ibm-pc-virtual-hard-disk-image-in-qcow2-format) | ❌ | ❌ | ❌ | — | — |
 | [IBM PC virtual hard disk image in VHD format](./UNSUPPORTED.md#ibm-pc-virtual-hard-disk-image-in-vhd-format) | ❌ | ❌ | ❌ | — | — |
-| [Microsoft MSX compressed floppy disk image in XSA format](./UNSUPPORTED.md#microsoft-msx-compressed-floppy-disk-image-in-xsa-format) | ❌ | ❌ | ❌ | — | — |
-| [Microsoft MSX floppy image in fMSX FDI format](./UNSUPPORTED.md#microsoft-msx-floppy-image-in-fmsx-fdi-format) | ❌ | ❌ | ❌ | — | — |
+| [MSX compressed floppy disk image in XSA format](./rom/microsoft.md#msx-compressed-floppy-disk-image-in-xsa-format) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
 | [MSX disk image](./rom/microsoft.md#msx-disk-image) | ✅ | ✅ | ❌ | ✅ | ❌ |
+| [MSX floppy image in fMSX FDI format](./rom/microsoft.md#msx-floppy-image-in-fmsx-fdi-format) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
 | [MSX hard disk image](./rom/microsoft.md#msx-hard-disk-image) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [NEC PC-8000 / PC-8800 disk image in D88 format](./rom/nec.md#nec-pc-8000--pc-8800-disk-image-in-d88-format) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
 | [NEC PC-9800 / PC-9801 floppy disk image in D88 format](./UNSUPPORTED.md#nec-pc-9800--pc-9801-floppy-disk-image-in-d88-format) | ❌ | ❌ | ❌ | — | — |
@@ -560,8 +560,8 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Jupiter Cantab Jupiter Ace cassette image in TAP format](./UNSUPPORTED.md#jupiter-cantab-jupiter-ace-cassette-image-in-tap-format) | ❌ | ❌ | ❌ | — | — |
 | [Jupiter Cantab Jupiter Ace cassette image in TZX format](./UNSUPPORTED.md#jupiter-cantab-jupiter-ace-cassette-image-in-tzx-format) | ❌ | ❌ | ❌ | — | — |
 | [Jupiter Cantab Jupiter Ace cassette recording in WAV format](./UNSUPPORTED.md#jupiter-cantab-jupiter-ace-cassette-recording-in-wav-format) | ❌ | ❌ | ❌ | — | — |
-| [Microsoft MSX cassette recording in WAV format](./UNSUPPORTED.md#microsoft-msx-cassette-recording-in-wav-format) | ❌ | ❌ | ❌ | — | — |
 | [MSX cassette image in CAS format](./rom/microsoft.md#msx-cassette-image-in-cas-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
+| [MSX cassette recording in WAV format](./rom/microsoft.md#msx-cassette-recording-in-wav-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Oric cassette image in TAP format](./UNSUPPORTED.md#oric-cassette-image-in-tap-format) | ❌ | ❌ | ❌ | — | — |
 | [Philips P2000T cassette image in CAS format](./UNSUPPORTED.md#philips-p2000t-cassette-image-in-cas-format) | ❌ | ❌ | ❌ | — | — |
 | [Sharp X1 cassette image in TAP format](./UNSUPPORTED.md#sharp-x1-cassette-image-in-tap-format) | ❌ | ❌ | ❌ | — | — |

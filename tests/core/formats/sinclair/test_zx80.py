@@ -69,13 +69,16 @@ def test_zx80_program_rejects_invalid_memory_bounds(tmp_path: Path, data: bytes)
     assert FORMAT_REGISTRY.match(fmt, path) < FormatMatch.EXTENSION_MATCH
 
 
-@pytest.mark.parametrize(('previous', 'current', 'expected'), (
-    ('0.1.0', '0.1.1', ROMInfoCacheAction.REFRESH_ALL),
-    ('0.0.9', '0.2.0', ROMInfoCacheAction.REFRESH_ALL),
-    ('0.2.0', '0.2.1', ROMInfoCacheAction.KEEP),
+@pytest.mark.parametrize(('format_id', 'previous', 'current', 'expected'), (
+    ('sinclair-zx80-o', '0.1.0', '0.1.1', ROMInfoCacheAction.REFRESH_ALL),
+    ('sinclair-zx80-o', '0.0.9', '0.2.0', ROMInfoCacheAction.REFRESH_ALL),
+    ('sinclair-zx80-o', 'unknown', '0.1.1', ROMInfoCacheAction.REFRESH_ALL),
+    ('sinclair-zx80-o', '0.2.0', '0.2.1', ROMInfoCacheAction.KEEP),
+    ('sinclair-zx80-o', '0.1.0', '0.1.0', ROMInfoCacheAction.KEEP),
+    ('sinclair-zx81-p', '0.1.0', '0.1.1', ROMInfoCacheAction.KEEP),
 ))
-def test_zx80_length_cache_transition(previous: str, current: str, expected: ROMInfoCacheAction) -> None:
+def test_zx80_length_cache_transition(format_id: str, previous: str, current: str, expected: ROMInfoCacheAction) -> None:
     plugin_type = FRIT_PLUGINS['sinclair_zx80']
     assert isinstance(plugin_type, type) and issubclass(plugin_type, FormatPlugin)
     plugin = plugin_type(None)
-    assert plugin.rom_info_cache_action('sinclair-zx80-o', previous, current) is expected
+    assert plugin.rom_info_cache_action(format_id, previous, current) is expected

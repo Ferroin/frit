@@ -1019,8 +1019,20 @@
     "microsoft-msx-disk"
    ],
    [
+    "msx-fdi",
+    "microsoft-msx-fdi"
+   ],
+   [
     "msx-hdd",
     "microsoft-msx-hdd"
+   ],
+   [
+    "msx-wav",
+    "microsoft-msx-wav"
+   ],
+   [
+    "msx-xsa",
+    "microsoft-msx-xsa"
    ],
    [
     "n64",
@@ -3100,6 +3112,7 @@
     "sony-playstation-2-elf"
    ],
    ".fdi": [
+    "microsoft-msx-fdi",
     "sinclair-zx-spectrum-fdi"
    ],
    ".fds": [
@@ -3705,6 +3718,9 @@
    ".wasm": [
     "wasm4-wasm4"
    ],
+   ".wav": [
+    "microsoft-msx-wav"
+   ],
    ".wbf1": [
     "nintendo-wii-wbfs"
    ],
@@ -3759,6 +3775,9 @@
    ],
    ".xo8": [
     "chip8-bytecode"
+   ],
+   ".xsa": [
+    "microsoft-msx-xsa"
    ],
    ".z3ds": [
     "nintendo-3ds-zcci"
@@ -3929,7 +3948,10 @@
    "microsoft-msx-cartridge",
    "microsoft-msx-cas",
    "microsoft-msx-disk",
+   "microsoft-msx-fdi",
    "microsoft-msx-hdd",
+   "microsoft-msx-wav",
+   "microsoft-msx-xsa",
    "microsoft-xbox-cci",
    "microsoft-xbox-iso",
    "microsoft-xbox-xiso",
