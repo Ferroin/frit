@@ -25,12 +25,17 @@ _SYSTEM_SIZE: Final = 0x28
 
 def _program(source: ROBinary, size: int) -> InfoDict:
     system = read(source, _SYSTEM_SIZE)
-    variables, end = le(system, 8), le(system, 0x0a)
-    if not _LOAD_ADDRESS + _SYSTEM_SIZE <= variables < end <= _LOAD_ADDRESS + size:
-        raise ValueError('Invalid ZX80 program memory bounds')
+    display, variables, end = le(system, 4), le(system, 8), le(system, 0x0a)
+    program_start = _LOAD_ADDRESS + _SYSTEM_SIZE
+    file_end = _LOAD_ADDRESS + size
+    if not program_start <= variables < end <= file_end:
+        # MAME computes the saved length as D_FILE minus the load address and one.
+        end = display - 1
+        if not (program_start <= variables <= end and program_start < end <= file_end):
+            raise ValueError('Invalid ZX80 program memory bounds')
     return {
         'load_address': _LOAD_ADDRESS,
-        'display_address': le(system, 4),
+        'display_address': display,
         'variables_address': variables,
         'end_address': end,
     }

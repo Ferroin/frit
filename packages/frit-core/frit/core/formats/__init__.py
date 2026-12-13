@@ -21,7 +21,7 @@ from .nintendo._rvz_plugin import GameCubePlugin
 from .nintendo._wii_plugin import WiiPlugin
 from .snk._neosd_plugin import NeoSDPlugin
 from .sony._psp_plugin import PSPPlugin
-from ..plugin import PluginKind, format_plugin
+from ..plugin import FormatPlugin, PluginKind, ROMInfoCacheAction, format_plugin
 from ..version import VERSION
 lazy from . import (
     amstrad,
@@ -71,7 +71,7 @@ lazy from . import (
 lazy from ..registry import FORMAT_REGISTRY as REGISTRY
 
 if TYPE_CHECKING:
-    from typing import Final
+    from typing import Final, Self
 
 #: The manufacturer packages and platform modules providing the built-in ROM formats.
 _MODULES: Final = (
@@ -183,10 +183,34 @@ _CHD_PLUGINS: Final = frozendict({
     ('sony', 'ps2'): (True, True),
     ('threedo', 'threedo'): (True, False),
 })
+class _ZX80Plugin(
+    FormatPlugin,
+    name='Built-in Sinclair ZX80 ROM formats',
+    kind=PluginKind.ROM,
+    registry=lambda: REGISTRY,
+    modules=('frit.core.formats.sinclair.zx80',),
+):
+    __slots__ = ()
+
+    def rom_info_cache_action(
+        self: Self, format_id: str, previous_version: str, current_version: str,
+    ) -> ROMInfoCacheAction:
+        if format_id == 'sinclair-zx80-o' and previous_version != current_version:
+            try:
+                old = tuple(map(int, previous_version.split('.')))
+                new = tuple(map(int, current_version.split('.')))
+            except ValueError:
+                return ROMInfoCacheAction.REFRESH_ALL
+            if min(old, new) <= (0, 1, 0) < max(old, new):
+                return ROMInfoCacheAction.REFRESH_ALL
+        return super().rom_info_cache_action(format_id, previous_version, current_version)
+
+
 _CONFIGURED_PLUGINS: Final = frozendict({
     ('nintendo', 'ds'): DSPlugin,
     ('nintendo', 'gamecube'): GameCubePlugin,
     ('nintendo', 'wii'): WiiPlugin,
+    ('sinclair', 'zx80'): _ZX80Plugin,
     ('snk', 'neosd'): NeoSDPlugin,
     ('sony', 'psp'): PSPPlugin,
     **{
