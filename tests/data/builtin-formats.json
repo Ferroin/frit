@@ -1959,6 +1959,10 @@
     "sinclair-zx-spectrum-scl"
    ],
    [
+    "spectrum-scr",
+    "sinclair-zx-spectrum-scr"
+   ],
+   [
     "spectrum-slt",
     "sinclair-zx-spectrum-slt"
    ],
@@ -2443,6 +2447,10 @@
     "sinclair-zx-spectrum-scl"
    ],
    [
+    "zx-spectrum-scr",
+    "sinclair-zx-spectrum-scr"
+   ],
+   [
     "zx-spectrum-slt",
     "sinclair-zx-spectrum-slt"
    ],
@@ -2843,6 +2851,12 @@
    ".7z": [
     "arcade"
    ],
+   ".80": [
+    "sinclair-zx80-o"
+   ],
+   ".81": [
+    "sinclair-zx81-p"
+   ],
    ".a26": [
     "atari-2600"
    ],
@@ -3039,6 +3053,9 @@
    ".d88": [
     "fujitsu-fm-towns-d88",
     "nec-pc-88-d88"
+   ],
+   ".dck": [
+    "timex-ts2068-dck"
    ],
    ".deh": [
     "doom-deh"
@@ -3381,6 +3398,9 @@
    ".nx": [
     "lowresnx-nx"
    ],
+   ".o": [
+    "sinclair-zx80-o"
+   ],
    ".o2": [
     "magnavox-odyssey2"
    ],
@@ -3390,6 +3410,9 @@
    ".opu": [
     "sinclair-zx-spectrum-opd"
    ],
+   ".p": [
+    "sinclair-zx81-p"
+   ],
    ".p8": [
     "pico8-pico8-p8"
    ],
@@ -3398,6 +3421,9 @@
    ],
    ".p8.rom": [
     "pico8-pico8-rom"
+   ],
+   ".p81": [
+    "sinclair-zx81-p81"
    ],
    ".pbp": [
     "sony-playstation-1-pbp",
@@ -3482,6 +3508,9 @@
    ],
    ".scl": [
     "sinclair-zx-spectrum-scl"
+   ],
+   ".scr": [
+    "sinclair-zx-spectrum-scr"
    ],
    ".sfc": [
     "bandai-sufami-turbo-copier",
@@ -3584,6 +3613,9 @@
    ".szx": [
     "sinclair-zx-spectrum-szx"
    ],
+   ".t81": [
+    "sinclair-zx81-t81"
+   ],
    ".tad": [
     "nintendo-dsi-tad"
    ],
@@ -3633,7 +3665,8 @@
     "elektor-tv-games-computer"
    ],
    ".tzx": [
-    "sinclair-zx-spectrum-tzx"
+    "sinclair-zx-spectrum-tzx",
+    "sinclair-zx81-tzx"
    ],
    ".udi": [
     "sinclair-zx-spectrum-udi"
@@ -4021,6 +4054,7 @@
    "sinclair-zx-spectrum-pzx",
    "sinclair-zx-spectrum-sad",
    "sinclair-zx-spectrum-scl",
+   "sinclair-zx-spectrum-scr",
    "sinclair-zx-spectrum-slt",
    "sinclair-zx-spectrum-sna",
    "sinclair-zx-spectrum-snp",
@@ -4037,6 +4071,11 @@
    "sinclair-zx-spectrum-z80",
    "sinclair-zx-spectrum-z80em-tap",
    "sinclair-zx-spectrum-zxs",
+   "sinclair-zx80-o",
+   "sinclair-zx81-p",
+   "sinclair-zx81-p81",
+   "sinclair-zx81-t81",
+   "sinclair-zx81-tzx",
    "snk-neo-geo-aes-neosd",
    "snk-neo-geo-cd-ccd",
    "snk-neo-geo-cd-chd",
@@ -4085,6 +4124,7 @@
    "super-nintendo-entertainment-system-spc",
    "super-nintendo-entertainment-system-swc",
    "tic80-tic80",
+   "timex-ts2068-dck",
    "unknown-ccd",
    "unknown-chd",
    "unknown-cue",

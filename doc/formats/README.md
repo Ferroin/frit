@@ -183,7 +183,7 @@ verification status.
 | [Thomson MO/TO MEMO5 / MEMO7 cartridge dump](./UNSUPPORTED.md#thomson-moto-memo5--memo7-cartridge-dump) | ❌ | ❌ | ❌ | — | — |
 | [Tiger Game.com cartridge dump](./UNSUPPORTED.md#tiger-gamecom-cartridge-dump) | ❌ | ❌ | ❌ | — | — |
 | [Timex Sinclair 1510 Command Cartridge dump](./UNSUPPORTED.md#timex-sinclair-1510-command-cartridge-dump) | ❌ | ❌ | ❌ | — | — |
-| [Timex Sinclair 2068 / TC2068 Dock cartridge dump](./UNSUPPORTED.md#timex-sinclair-2068--tc2068-dock-cartridge-dump) | ❌ | ❌ | ❌ | — | — |
+| [Timex Sinclair 2068 / TC2068 Dock cartridge dump](./rom/timex.md#timex-sinclair-2068--tc2068-dock-cartridge-dump) | ⚠️ | ✅ | ❌ | — | ❌ |
 | [VTech CreatiVision raw cartridge dump](./UNSUPPORTED.md#vtech-creativision-raw-cartridge-dump) | ❌ | ❌ | ❌ | — | — |
 | [Watara SuperVision cartridge dump](./rom/watara.md#watara-supervision-cartridge-dump) | ✅ | ✅ | ❌ | — | ✅ |
 | [Welback Mega Duck / Cougar Boy cartridge dump](./rom/welback.md#welback-mega-duck--cougar-boy-cartridge-dump) | ✅ | ✅ | ❌ | — | ✅ |
@@ -575,11 +575,11 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Sinclair ZX Spectrum cassette image in Warajevo TAP format](./rom/sinclair.md#sinclair-zx-spectrum-cassette-image-in-warajevo-tap-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Sinclair ZX Spectrum cassette image in Z80Em format](./rom/sinclair.md#sinclair-zx-spectrum-cassette-image-in-z80em-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Sinclair ZX Spectrum Microdrive cartridge image in MDR format](./rom/sinclair.md#sinclair-zx-spectrum-microdrive-cartridge-image-in-mdr-format) | ⚠️ | ✅ | ❌ | ⚠️ | ❌ |
-| [Sinclair ZX80 / ZX81 cassette image in TZX format](./UNSUPPORTED.md#sinclair-zx80--zx81-cassette-image-in-tzx-format) | ❌ | ❌ | ❌ | — | — |
-| [Sinclair ZX80 program in O format](./UNSUPPORTED.md#sinclair-zx80-program-in-o-format) | ❌ | ❌ | ❌ | — | — |
-| [Sinclair ZX81 cassette image in T81 format](./UNSUPPORTED.md#sinclair-zx81-cassette-image-in-t81-format) | ❌ | ❌ | ❌ | — | — |
-| [Sinclair ZX81 program in P format](./UNSUPPORTED.md#sinclair-zx81-program-in-p-format) | ❌ | ❌ | ❌ | — | — |
-| [Sinclair ZX81 program in P81 format](./UNSUPPORTED.md#sinclair-zx81-program-in-p81-format) | ❌ | ❌ | ❌ | — | — |
+| [Sinclair ZX80 / ZX81 cassette image in TZX format](./rom/sinclair.md#sinclair-zx80--zx81-cassette-image-in-tzx-format) | ⚠️ | ✅ | ❌ | — | ❌ |
+| [Sinclair ZX80 program in O format](./rom/sinclair.md#sinclair-zx80-program-in-o-format) | ⚠️ | ✅ | ❌ | — | ✅ |
+| [Sinclair ZX81 cassette image in T81 format](./rom/sinclair.md#sinclair-zx81-cassette-image-in-t81-format) | ✅ | ✅ | ❌ | — | ❌ |
+| [Sinclair ZX81 program in P format](./rom/sinclair.md#sinclair-zx81-program-in-p-format) | ⚠️ | ✅ | ❌ | — | ✅ |
+| [Sinclair ZX81 program in P81 format](./rom/sinclair.md#sinclair-zx81-program-in-p81-format) | ⚠️ | ✅ | ❌ | — | ❌ |
 | [Spectravideo SVI-318 / SVI-328 cassette image in CAS format](./UNSUPPORTED.md#spectravideo-svi-318--svi-328-cassette-image-in-cas-format) | ❌ | ❌ | ❌ | — | — |
 | [Thomson MO/TO cassette image in K7 format](./UNSUPPORTED.md#thomson-moto-cassette-image-in-k7-format) | ❌ | ❌ | ❌ | — | — |
 | [Videoton TV Computer cassette program in CAS format](./UNSUPPORTED.md#videoton-tv-computer-cassette-program-in-cas-format) | ❌ | ❌ | ❌ | — | — |
@@ -759,7 +759,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Sega Saturn sound rip in SSF format](./rom/sega.md#sega-saturn-sound-rip-in-ssf-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Sega TMSS boot firmware image](./rom/sega.md#sega-tmss-boot-firmware-image) | ✅ | ✅ | ❌ | — | ❌ |
 | [Sinclair ZX Spectrum multi-load snapshot in SLT format](./rom/sinclair.md#sinclair-zx-spectrum-multi-load-snapshot-in-slt-format) | ⚠️ | ✅ | ❌ | — | ❌ |
-| [Sinclair ZX Spectrum screen dump in SCR format](./UNSUPPORTED.md#sinclair-zx-spectrum-screen-dump-in-scr-format) | ❌ | ❌ | ❌ | — | — |
+| [Sinclair ZX Spectrum screen dump in SCR format](./rom/sinclair.md#sinclair-zx-spectrum-screen-dump-in-scr-format) | ⚠️ | ✅ | ❌ | — | ❌ |
 | [Sinclair ZX Spectrum snapshot in SNA format](./rom/sinclair.md#sinclair-zx-spectrum-snapshot-in-sna-format) | ⚠️ | ✅ | ❌ | — | ❌ |
 | [Sinclair ZX Spectrum snapshot in SNP format](./rom/sinclair.md#sinclair-zx-spectrum-snapshot-in-snp-format) | ⚠️ | ✅ | ❌ | — | ❌ |
 | [Sinclair ZX Spectrum snapshot in SP format](./rom/sinclair.md#sinclair-zx-spectrum-snapshot-in-sp-format) | ✅ | ✅ | ❌ | — | ❌ |

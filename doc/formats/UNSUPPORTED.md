@@ -2982,67 +2982,6 @@ ZX Spectrum +3 disk images in DSK and extended DSK formats are shared with the A
 
 Raw 16 KiB headerless ROMs mapped at `$0000-$3FFF` require real ROMs to establish detection heuristics.
 
-#### Sinclair ZX Spectrum screen dump in SCR format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.scr`
-
-A standard screen dump is identified by the extension and exact length of 6,912 bytes. It consists of
-6,144 bytes of interleaved bitmap rows followed by 768 bytes of colour attributes in character-cell order.
-
-[Spectrum SCR format reference](https://documentation.help/BASin/format_scr.html),
-[Obentou screen loader](https://github.com/yughias/Obentou/blob/a15d618281a26473b7fa3948a2b14a9eb0d67159/src/cores/speccy/loader.c#L163)
-
-### Sinclair ZX80 / ZX81
-
-#### Sinclair ZX80 program in O format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.o`, `.80`
-
-Headerless dumps of memory from `0x4000`; the system variables provide pointers that are used for heuristic detection.
-
-[MAME ZX80 / ZX81 program reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/zx81_p.cpp)
-
-#### Sinclair ZX81 program in P format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.p`, `.81`
-
-Headerless dumps of memory from `0x4009`; the system variables provide pointers that are used for heuristic detection.
-Also used by the TS1000, TS1500, Lambda 8300, and Ringo R470.
-
-[MAME ZX80 / ZX81 program reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/zx81_p.cpp)
-
-#### Sinclair ZX81 program in P81 format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.p81`
-
-P format programs prefixed by the program name in the ZX81 character set, terminated by a byte with bit 7 set.
-
-[MAME ZX80 / ZX81 program reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/zx81_p.cpp)
-
-#### Sinclair ZX80 / ZX81 cassette image in TZX format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.tzx`
-
-Images start with the `ZXTape!\x1A` signature and hold ZX81 program blocks (block `0x19` or `0x35`).
-
-[TZX v1.20 specification](https://worldofspectrum.net/TZXformat.html)
-
-#### Sinclair ZX81 cassette image in T81 format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.t81`
-
-The `EO81` signature is followed by tape blocks with a 32-byte name and 16-byte text length.
-Program blocks carry the bytes written to tape, and a silence block records duration without program data.
-
-[Libretro core documentation](https://docs.libretro.com/library/eightyone/),
-[Format documentation](https://github.com/leiradel/tape2wav/blob/674fc108d5787227432944753cb8cfcad18f6889/src/t81.c)
-
 ### SnowFish
 
 #### SnowFish application in SFA format
@@ -3498,18 +3437,6 @@ The `TigerDMGC` cartridge string identifies the image, and the header gives the 
 - **File Extensions**: `.rom`, `.bin`
 
 Headerless dumps require real ROMs to establish detection heuristics.
-
-### Timex Sinclair 2068
-
-#### Timex Sinclair 2068 / TC2068 Dock cartridge dump
-
-- **Support Planned**: Yes
-- **File Extensions**: `.dck`
-
-Starts with a 9-byte Warajevo DCK header (1-byte bank type `0x00` DOCK, `0xFE` EXROM, or `0xFF` HOME followed by eight
-page-presence bytes for the 8 KiB banks) followed by the present 8 KiB ROM/RAM pages.
-
-[libspectrum DCK reader](https://github.com/fuse-emulator/libspectrum/blob/77c003f9b1c9896fbb3ac9c8fa8272146463174c/dck.c)
 
 ### Videoton TV Computer
 

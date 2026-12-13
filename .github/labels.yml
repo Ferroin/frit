@@ -206,6 +206,9 @@
 - name: component/formats/sony
   description: Issues and PRs involving support for Sony ROM formats.
   color: *component
+- name: component/formats/timex
+  description: Issues and PRs involving support for Timex ROM formats.
+  color: *component
 - name: component/formats/tic80
   description: Issues and PRs involving support for TIC-80 ROM formats.
   color: *component
