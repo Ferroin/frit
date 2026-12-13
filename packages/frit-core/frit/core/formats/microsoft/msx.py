@@ -5,9 +5,13 @@
 
 import re
 
-from typing import TYPE_CHECKING
+from pathlib import Path
+from typing import TYPE_CHECKING, Protocol
+lazy from io import BytesIO
 
 from .._platform import Platform
+from ...file import open_file
+from ...file.patch import DEFAULT_LIMITS
 from ...rom.base import FileSizeConstraint, ROMFile, ROMMedia
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
@@ -15,14 +19,19 @@ from ...rom.header.core import FixedHeader
 from ...rom.header.data import HeaderDataMeta, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...rom.magnetic import MagneticMedia, MagneticROM, _MagneticROMMeta
-from ...types.format import PRIORITY_HEURISTIC, PRIORITY_STEP
+from ...types.format import PRIORITY_HEURISTIC, PRIORITY_STEP, FormatMatch
+from ...util import preserve_stream_position
+lazy from . import _msx_media
 lazy from ._cas import CASImage
 lazy from ...rom.fs.fat import FATImage
 
 if TYPE_CHECKING:
-    from pathlib import Path
-    from typing import Any, Final, Self
+    from collections.abc import Collection, Sequence
+    from typing import Any, ClassVar, Final, Self
 
+    from ...file import FileObjectInfo
+    from ...file.patch import Patch, PatchLimits
+    from ...rom.base import ROMFSImage
     from ...rom.header.core import BaseHeader
     from ...rom.header.data import ValidationStatus
     from ...types.file import ROBinary
@@ -433,10 +442,189 @@ class MSXHardDisk(
         }
 
 
+class _MediaReader(Protocol):
+    def __call__(self: Self, source: ROBinary, size: int, /) -> tuple[bytes, InfoDict]: ...
+
+
+class _DecodedMSXMedia(MagneticROM, meta=_MagneticROMMeta, base=True):
+    '''Magnetic media with a decoded sector or cassette stream and optional filesystem.'''
+
+    __slots__ = ('_filesystem', '_media_info')
+
+    _reader: ClassVar[_MediaReader]
+    _signature: ClassVar[bytes]
+    _decoded_name: ClassVar[str]
+
+    @classmethod
+    def _inspect(cls: type[_DecodedMSXMedia], source: ROBinary) -> tuple[bytes, InfoDict]:
+        size = source.seek(0, 2)
+        if size not in cls.META.file_size:
+            raise ValueError('Invalid MSX media size')
+        source.seek(0)
+        return cls._reader(source, size)
+
+    @classmethod
+    def _match_format(
+        cls: type[_DecodedMSXMedia],
+        file: Path | FileObjectInfo,
+        *args: Any,
+        patches: Sequence[str | Path | Patch] = (),
+        autopatch: bool = False,
+        skip_patch_formats: Collection[str] = (),
+        skip_container_formats: Collection[str] = (),
+        patch_limits: PatchLimits = DEFAULT_LIMITS,
+        ignore_extensions: bool = False,
+        **kwargs: Any,
+    ) -> FormatMatch:
+        extension = super(FlatROM, cls)._match_format(
+            file, *args, skip_container_formats=skip_container_formats, ignore_extensions=ignore_extensions, **kwargs,
+        )
+        if extension < FormatMatch.NO_MATCH:
+            return extension
+        if isinstance(file, Path):
+            file = open_file(
+                file, patches=patches, autopatch=autopatch, skip_patch_formats=skip_patch_formats,
+                skip_container_formats=skip_container_formats, patch_limits=patch_limits,
+            )
+        source = file.file
+        with preserve_stream_position(source):
+            source.seek(0)
+            if source.read(len(cls._signature)) != cls._signature:
+                return FormatMatch.BAD_STRUCTURE
+            try:
+                decoded, info = cls._inspect(source)
+                if not cls._identifies_platform(decoded, info):
+                    return FormatMatch.BAD_STRUCTURE
+            except ValueError:
+                return FormatMatch.BAD_STRUCTURE
+        return FormatMatch.FULL_MATCH if extension > FormatMatch.NO_MATCH else FormatMatch.STRUCTURE_MATCH
+
+    @classmethod
+    def _identifies_platform(cls: type[_DecodedMSXMedia], decoded: bytes, info: InfoDict) -> bool:
+        return True
+
+    @staticmethod
+    def _mount(source: ROBinary) -> ROMFSImage | None:
+        return _fat(source, media_fallback=True)
+
+    def __init__(self: Self, path: Path, /, **kwargs: Any) -> None:
+        super().__init__(path, **kwargs)
+        source = self._parts['patched']
+        with preserve_stream_position(source):
+            decoded, self._media_info = self._inspect(source)
+        stream = BytesIO(decoded)
+        self._parts[self._decoded_name] = ROMFile(file=stream, name=self._decoded_name)
+        self._filesystem = self._mount(stream)
+        if self._filesystem is not None:
+            self._parts['fs0'] = self._filesystem
+        self._parts['data'] = self._filesystem or self._parts[self._decoded_name]
+
+    @property
+    def filesystem(self: Self) -> ROMFSImage | None:
+        return self._filesystem
+
+    @property
+    def info(self: Self) -> InfoDict:
+        return super().info | self._media_info
+
+
+def _read_xsa(source: ROBinary, _size: int) -> tuple[bytes, InfoDict]:
+    return _msx_media.xsa(source)
+
+
+def _read_wav(source: ROBinary, _size: int) -> tuple[bytes, InfoDict]:
+    return _msx_media.cassette(source)
+
+
+def _read_fdi(source: ROBinary, size: int) -> tuple[bytes, InfoDict]:
+    return _msx_media.fdi(source, size)
+
+
+class MSXDiskXSA(
+    _DecodedMSXMedia,
+    meta=_MagneticROMMeta,
+    name='MSX Compressed Floppy Disk Image (XSA)',
+    id='microsoft-msx-xsa',
+    aliases=frozenset({'msx-xsa'}),
+    file_extensions=frozenset({'.xsa'}),
+    platform=PLATFORM,
+    media_types=(MagneticMedia.FLOPPY_35,),
+    file_size=FileSizeConstraint(minimum=14),
+    multi_image=True,
+    ra_hash=RAFullMD5,
+    lr_crc=LibRetroCRC,
+):
+    '''An XSA-compressed MSX sector image.'''
+
+    __slots__ = ()
+    _signature = b'PCK\x08'
+    _reader = staticmethod(_read_xsa)
+    _decoded_name = 'disk'
+
+
+class MSXDiskFDI(
+    _DecodedMSXMedia,
+    meta=_MagneticROMMeta,
+    name='MSX Floppy Disk Image (fMSX FDI)',
+    id='microsoft-msx-fdi',
+    aliases=frozenset({'msx-fdi'}),
+    file_extensions=frozenset({'.fdi'}),
+    platform=PLATFORM,
+    media_types=(MagneticMedia.FLOPPY_35,),
+    file_size=FileSizeConstraint(minimum=21),
+    multi_image=True,
+    ra_hash=RAFullMD5,
+    lr_crc=LibRetroCRC,
+):
+    '''An fMSX FDI floppy image with per-sector geometry.'''
+
+    __slots__ = ()
+    _signature = b'FDI'
+    _reader = staticmethod(_read_fdi)
+    _decoded_name = 'disk'
+
+    @classmethod
+    def _identifies_platform(cls: type[_DecodedMSXMedia], decoded: bytes, info: InfoDict) -> bool:
+        # FDI is also used on other platforms. Its magic alone does not identify an MSX disk.
+        description = info['description']
+        return (isinstance(description, str) and 'EMULib' in description) or _fat(
+            BytesIO(decoded), media_fallback=True,
+        ) is not None
+
+
+class MSXCassetteWAV(
+    _DecodedMSXMedia,
+    meta=_MagneticROMMeta,
+    name='MSX Cassette Recording (WAV)',
+    id='microsoft-msx-wav',
+    aliases=frozenset({'msx-wav'}),
+    file_extensions=frozenset({'.wav'}),
+    platform=PLATFORM,
+    media_types=(MagneticMedia.COMPACT_CASSETTE,),
+    file_size=FileSizeConstraint(minimum=44),
+    multi_image=True,
+    ra_hash=RAFullMD5,
+    lr_crc=LibRetroCRC,
+):
+    '''A PCM recording of standard MSX cassette blocks.'''
+
+    __slots__ = ()
+    _signature = b'RIFF'
+    _reader = staticmethod(_read_wav)
+    _decoded_name = 'cas'
+
+    @staticmethod
+    def _mount(source: ROBinary) -> CASImage:
+        return CASImage(source)
+
+
 #: The formats provided by this module.
 FORMATS: Final = (
     MSXCartridge,
     MSXCassette,
     MSXDisk,
     MSXHardDisk,
+    MSXDiskXSA,
+    MSXDiskFDI,
+    MSXCassetteWAV,
 )

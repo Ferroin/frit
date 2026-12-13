@@ -43,6 +43,45 @@ addresses must be set. ROMs must be between 16 bytes and 8 MiB in size. Header f
 Images must start with the CAS block header. Binary, tokenized BASIC, and ASCII files are parsed and exposed as a
 filesystem; blocks of custom loaders are exposed individually.
 
+### MSX cassette recording in WAV format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Yes
+- **Supported Filesystems**: [MSX cassette files](../filesystem.md#msx-cassette-files)
+- **Verified Against Real Dumps**: No
+- **Detection**: PCM WAV framing and MSX cassette signal
+- **File Extensions**: `.wav`
+- **Format ID**: `microsoft-msx-wav`
+- **Converts From**: None
+
+PCM recordings at 16 kHz or higher are scanned for standard 1,200- and 2,400-baud BIOS blocks. Decoded blocks are
+available as the `cas` part and their files are exposed through the CAS filesystem. Custom modulation and compressed audio
+are unsupported.
+
+[MSX Technical Data Book](https://map.grauw.nl/resources/system/msxtech.pdf#page=175)
+
+### MSX compressed floppy disk image in XSA format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Conditional
+- **Conditions**: A recognizable FAT volume is required for filesystem access.
+- **Supported Filesystems**: [FAT12 and FAT16](../filesystem.md#fat12-and-fat16)
+- **Verified Against Real Dumps**: No
+- **Detection**: File header and compressed stream
+- **File Extensions**: `.xsa`
+- **Format ID**: `microsoft-msx-xsa`
+- **Converts From**: None
+
+The `PCK\x08` signature precedes length fields, a NUL-terminated original filename, and an adaptive LZ77 stream.
+The decoded image is limited to 2 MiB, padded to a 512-byte sector boundary, and exposed as `disk`. FAT filesystem
+access requires a recognizable volume.
+
+[openMSX XSA reader](https://github.com/openMSX/openMSX/blob/412aed44839bba56a9f8cb3eb44498225983a6fd/src/fdc/XSAExtractor.cc)
+
 ### MSX disk image
 
 - **Detect Support**: Yes
@@ -59,6 +98,27 @@ filesystem; blocks of custom loaders are exposed individually.
 Images must be a whole number of 512-byte sectors between 160 KiB and 720 KiB. Images are heuristic matches if they hold
 a FAT12 volume, described by a BIOS parameter block or, for disks without one, by the media descriptor in the FAT. The
 filesystem is parsed, including subdirectories. Long file names are ignored.
+
+### MSX floppy image in fMSX FDI format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Conditional
+- **Conditions**: A recognizable FAT volume is required for filesystem access.
+- **Supported Filesystems**: [FAT12 and FAT16](../filesystem.md#fat12-and-fat16)
+- **Verified Against Real Dumps**: No
+- **Detection**: File header and sector tables, with a FAT volume or EMULib description
+- **File Extensions**: `.fdi`
+- **Format ID**: `microsoft-msx-fdi`
+- **Converts From**: None
+
+The `FDI` header and offset tables describe the disk geometry and sector records. The `disk` part holds sectors ordered
+by cylinder, side, and sector ID. FAT filesystem access requires a recognizable volume. Select the format explicitly to
+open an image without MSX detection evidence. Images with evidence for multiple platforms can match more than one ROM
+format.
+
+[fMSX FDI reader](https://github.com/libretro/fmsx-libretro/blob/4de11755ce4f196ac1c8a7bb20bb4eccbc87a7d4/EMULib/FDIDisk.c)
 
 ### MSX hard disk image
 

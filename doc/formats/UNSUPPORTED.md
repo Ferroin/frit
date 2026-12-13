@@ -2057,41 +2057,6 @@ the cue sheet and its referenced track.
 [Libretro core documentation](https://docs.libretro.com/library/hyperscanemu/),
 [Format documentation](https://github.com/AloysHF/HyperScanEmu/blob/3e2b8cef5821159531551f97da3cea86f2fefeb4/docs/Game-File-Formats.md)
 
-### Microsoft MSX
-
-#### Microsoft MSX compressed floppy disk image in XSA format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.xsa`
-
-The `50 43 4B 08` signature is followed by little-endian original and compressed sizes and a
-NUL-terminated filename. An LZ77 stream expands to a sector image.
-
-[Libretro core documentation](https://docs.libretro.com/library/openmsx/),
-[Format documentation](https://github.com/openMSX/openMSX/blob/412aed44839bba56a9f8cb3eb44498225983a6fd/src/fdc/XSAExtractor.cc)
-
-#### Microsoft MSX cassette recording in WAV format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.wav`
-
-A WAV recording carries the MSX cassette signal. The cassette protocol uses frequency-shift keying
-with distinct pulse patterns at 1,200 and 2,400 baud and a leader before each block.
-
-[Libretro core documentation](https://docs.libretro.com/library/openmsx/),
-[Format documentation](https://map.grauw.nl/resources/system/msxtech.pdf#page=175)
-
-#### Microsoft MSX floppy image in fMSX FDI format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.fdi`
-
-The `FDI` signature precedes geometry and offsets for the description and sector data. The track
-directory records per-sector geometry, length codes, flags, and offsets.
-
-[Libretro core documentation](https://docs.libretro.com/library/fmsx/),
-[Format documentation](https://github.com/libretro/fmsx-libretro/blob/4de11755ce4f196ac1c8a7bb20bb4eccbc87a7d4/EMULib/FDIDisk.c)
-
 ### Microsoft Windows CE / Windows Mobile
 
 #### Microsoft Windows CE / Windows Mobile installation cabinet with binary manifest
