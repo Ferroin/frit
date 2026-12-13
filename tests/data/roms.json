@@ -177,6 +177,14 @@
         "source": "https://github.com/Hpmason/gba-dvd"
     },
     {
+        "author": "Thunor",
+        "format": "sinclair-zx81-p",
+        "license": "GPL-3.0-or-later",
+        "notes": "Unmodified ZX81 machine-code template. Corresponding assembly source and build instructions are available at the source link.",
+        "path": "mctemplate.p",
+        "source": "https://github.com/SegHaxx/sz81/tree/89337c67b1b337f0ec57d8e3d2ba54dc4caa9d04/games-etc/mctemplate"
+    },
+    {
         "author": "ps2autotests project contributors",
         "format": "sony-playstation-2-elf",
         "license": "ISC",

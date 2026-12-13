@@ -16,6 +16,7 @@ import pytest
 from frit.core.formats.sinclair.zx_spectrum import FORMATS
 from frit.core.registry import FORMAT_REGISTRY
 from frit.core.types.format import FormatMatch
+from tests.upstream_ids import check_ids
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -287,3 +288,20 @@ def test_mgt_img_conversion(tmp_path: Path) -> None:
     rom = img(target)
     assert mgt.convert(rom, restored) is None
     assert restored.read_bytes() == path.read_bytes()
+
+
+@pytest.mark.parametrize(('extension', 'size', 'expected'), (
+    ('.scr', 6912, FormatMatch.EXTENSION_MATCH),
+    ('.scr', 6911, FormatMatch.INVALID),
+    ('.scr', 6913, FormatMatch.INVALID),
+    ('.bin', 6912, FormatMatch.NO_MATCH),
+))
+def test_scr_screen_dump(tmp_path: Path, extension: str, size: int, expected: FormatMatch) -> None:
+    path = tmp_path / f'screen{extension}'
+    path.write_bytes(bytes(size))
+    fmt = FORMAT_REGISTRY.formats['sinclair-zx-spectrum-scr']
+    assert FORMAT_REGISTRY.match(fmt, path) == expected
+    if expected == FormatMatch.EXTENSION_MATCH:
+        rom = fmt(path)
+        assert rom['data'].read() == bytes(size)
+        check_ids(rom, bytes(size), ra_data=bytes(size))

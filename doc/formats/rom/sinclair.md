@@ -3,6 +3,100 @@
 These formats are provided by plugins in the `frit.core.formats` [plugin module](../../user/PLUGINS.md), with one section per
 plugin.
 
+## `sinclair_zx80` plugin
+
+### Sinclair ZX80 program in O format
+
+- **Detect Support**: Conditional
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Conditions**: Detection requires a recognized file extension.
+- **Verified Against Real Dumps**: Yes
+- **Detection**: File extension and ordered variable and end pointers
+- **File Extensions**: `.o`, `.80`
+- **Format ID**: `sinclair-zx80-o`
+- **Converts From**: None
+
+A memory dump starting at `0x4000`. The system variables give the display, variable, and end pointers.
+The end pointer at `0x400A` delimits the program. FRIT accepts trailing padding.
+
+[Sinclair ZX specifications](https://k1.spdns.de/Vintage/Sinclair/80/Sinclair%20ZX81/Tech%20specs/zxdocs.htm)
+
+## `sinclair_zx81` plugin
+
+### Sinclair ZX80 / ZX81 cassette image in TZX format
+
+- **Detect Support**: Conditional
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Conditions**: Detection requires machine-specific evidence. FRIT does not decode arbitrary pulse layouts or reconstruct a tape audio signal.
+- **Verified Against Real Dumps**: No
+- **Detection**: TZX signature and ZX80 or ZX81 block evidence
+- **File Extensions**: `.tzx`
+- **Format ID**: `sinclair-zx81-tzx`
+- **Converts From**: None
+
+FRIT recognizes ZX80/ZX81 generalized pulse data, ZX80/ZX81 hardware declarations, and explicitly named ZX80/ZX81
+custom blocks. It reports the TZX version, block count, and names it can decode from generalized data.
+
+[TZX v1.20 specification](https://worldofspectrum.net/TZXformat.html)
+
+### Sinclair ZX81 cassette image in T81 format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: EO81 signature and complete tape block framing
+- **File Extensions**: `.t81`
+- **Format ID**: `sinclair-zx81-t81`
+- **Converts From**: None
+
+Each block has a 32-byte name and a 16-byte decimal length. A silence block gives its duration in milliseconds and
+has no payload. FRIT reports block count, program names, and pause durations.
+
+[Libretro core documentation](https://docs.libretro.com/library/eightyone/),
+[Format documentation](https://github.com/leiradel/tape2wav/blob/674fc108d5787227432944753cb8cfcad18f6889/src/t81.c)
+
+### Sinclair ZX81 program in P format
+
+- **Detect Support**: Conditional
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Conditions**: Detection requires a recognized file extension.
+- **Verified Against Real Dumps**: Yes
+- **Detection**: File extension and ordered display, variable, and end pointers
+- **File Extensions**: `.p`, `.81`
+- **Format ID**: `sinclair-zx81-p`
+- **Converts From**: None
+
+A memory dump starting at `0x4009`. FRIT reports the load address and the display, variable, and end pointers.
+Timex TS1000 and TS1500, Lambda 8300, and Ringo R470 programs use the same layout.
+
+[MAME ZX80 / ZX81 program reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/zx81_p.cpp)
+
+### Sinclair ZX81 program in P81 format
+
+- **Detect Support**: Conditional
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Conditions**: Detection requires the `.p81` extension.
+- **Verified Against Real Dumps**: No
+- **Detection**: File extension, terminated filename, and valid program memory bounds
+- **File Extensions**: `.p81`
+- **Format ID**: `sinclair-zx81-p81`
+- **Converts From**: None
+
+A P-format memory dump prefixed by a ZX81 filename of up to 127 characters. The last character has bit 7 set. FRIT
+reports the filename and the program memory pointers.
+
+[MAME ZX80 / ZX81 program reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/zx81_p.cpp)
+
 ## `sinclair_zx_spectrum` plugin
 
 ### Sinclair ZX Spectrum +D / DISCiPLE disk image in IMG format
@@ -376,6 +470,22 @@ Recognized filesystems are exposed under `fs0`. Standard zlib-compressed MFM tra
 - **Converts From**: None
 
 An extended Z80 snapshot ends with an SLT directory and level data. Both `.slt` and `.z80` extensions are accepted.
+
+### Sinclair ZX Spectrum screen dump in SCR format
+
+- **Detect Support**: Conditional
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Conditions**: Detection requires the `.scr` extension.
+- **Verified Against Real Dumps**: No
+- **Detection**: File extension and exact size of 6,912 bytes
+- **File Extensions**: `.scr`
+- **Format ID**: `sinclair-zx-spectrum-scr`
+- **Converts From**: None
+
+The dump contains 6,144 bytes of interleaved bitmap rows, followed by 768 bytes of colour attributes in
+character-cell order. [Spectrum SCR format reference](https://documentation.help/BASin/format_scr.html)
 
 ### Sinclair ZX Spectrum snapshot in SNA format
 

@@ -114,29 +114,43 @@ _TZX_RECORDS: Final = {
 _TZX_COUNTED_RECORDS: Final = {0x13: (1, 2), 0x26: (2, 2), 0x33: (1, 3)}
 
 
-def tzx(source: ROBinary, size: int) -> InfoDict:
-    '''Walk TZX block framing and read names from standard Spectrum tape headers.'''
+def tzx_header(source: ROBinary) -> str:
+    '''Read the TZX signature and version.'''
     header = read(source, 10)
     if header[:8] != TZX_MAGIC or header[8] != 1:
         raise ValueError('Unsupported TZX header')
-    blocks = 0
-    titles = []
+    return f'{header[8]}.{header[9]:02}'
+
+
+def tzx_blocks(source: ROBinary, size: int) -> Iterator[tuple[int, bytes, int]]:
+    '''Yield each framed block with the stream positioned at its payload.'''
     while source.tell() < size:
         tag = read(source, 1)[0]
-        blocks += 1
         if tag in _TZX_COUNTED_RECORDS:
             width, element_size = _TZX_COUNTED_RECORDS[tag]
-            skip(source, le(read(source, width), 0, width) * element_size, size)
-            continue
-        prefix, offset, width = _TZX_RECORDS.get(tag, (4, 0, 4))
-        fields = read(source, prefix)
-        length = le(fields, offset, width)
-        if tag in (0x10, 0x11, 0x14) and length == 19:
-            if title := _title(read(source, length)):
-                titles.append(title)
+            fields = read(source, width)
+            length = le(fields, 0, width) * element_size
         else:
-            skip(source, length, size)
-    return {'version': f'{header[8]}.{header[9]:02}', 'blocks': blocks, 'program_names': tuple(titles)}
+            prefix, offset, width = _TZX_RECORDS.get(tag, (4, 0, 4))
+            fields = read(source, prefix)
+            length = le(fields, offset, width)
+        end = source.tell() + length
+        if end > size:
+            raise ValueError('Truncated TZX block')
+        yield tag, fields, length
+        source.seek(end)
+
+
+def tzx(source: ROBinary, size: int) -> InfoDict:
+    '''Walk TZX block framing and read names from standard Spectrum tape headers.'''
+    version = tzx_header(source)
+    blocks = 0
+    titles = []
+    for tag, _, length in tzx_blocks(source, size):
+        blocks += 1
+        if tag in (0x10, 0x11, 0x14) and length == 19 and (title := _title(read(source, length))):
+            titles.append(title)
+    return {'version': version, 'blocks': blocks, 'program_names': tuple(titles)}
 
 
 def pzx(source: ROBinary, size: int) -> InfoDict:

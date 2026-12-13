@@ -1,131 +1,42 @@
 # Copyright (c) 2026 Austin S. Hemmelgarn
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-'''ROM formats for Sinclair ZX Spectrum disks, tapes, and snapshots.'''
+'''ROM formats for Sinclair ZX Spectrum disks, tapes, snapshots, and screen dumps.'''
 
 from functools import partial, reduce
 from operator import xor
-from pathlib import Path
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING
 
 from . import _disks, _filesystems, _idedos, _sectors, _snapshots, _tapes
 from ._image import read
+from ._validated import ValidatedImage
 from .._platform import Platform
-from ...file import open_file
-from ...file.patch import DEFAULT_LIMITS
 from ...rom.base import ROM, FileSizeConstraint, ROMMedia
 from ...rom.convert import ROMConverter
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
 from ...rom.magnetic import MagneticMedia
-from ...types.format import PRIORITY_EXTENSION, PRIORITY_HEURISTIC, FormatMatch
+from ...types.format import PRIORITY_EXTENSION, PRIORITY_HEURISTIC
 from ...util import new_output, preserve_stream_position
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Sequence
-    from typing import Any, ClassVar, Final, Self
-
-    from ...file import FileObjectInfo
-    from ...file.patch import Patch, PatchLimits
-    from ...rom.base import ROMFSImage
-    from ...types.file import ROBinary
-    from ...types.info import InfoDict
-
-
-class _ImageReader(Protocol):
-    def __call__(self: Self, source: ROBinary, size: int, /) -> InfoDict: ...
+    from pathlib import Path
+    from typing import Any, Final
 
 
 def _aliases(suffix: str) -> frozenset[str]:
     return frozenset({f'zx-spectrum-{suffix}', f'spectrum-{suffix}'})
 
 
-class _FilesystemReader(Protocol):
-    def __call__(self: Self, source: ROBinary, /) -> ROMFSImage | tuple[ROMFSImage, ...]: ...
+class _SpectrumImage(ValidatedImage, base=True):
+    '''Apply the upstream hashes used by Spectrum software images.'''
 
+    __slots__ = ()
 
-class _SpectrumImage(FlatROM, base=True):
-    '''Read Spectrum image metadata while preserving the original dump as its hash input.'''
-
-    __slots__ = ('_image_info',)
-
-    _reader: ClassVar[_ImageReader]
-    _signatures: ClassVar[tuple[tuple[int, bytes], ...]] = ()
-    _extension_only: ClassVar[bool] = False
-    _filesystem_reader: ClassVar[_FilesystemReader | None] = None
+    _allow_missing_signature = True
 
     def __init_subclass__(cls: type[_SpectrumImage], **kwargs: Any) -> None:
         super().__init_subclass__(ra_hash=RAFullMD5, lr_crc=LibRetroCRC, **kwargs)
-
-    @classmethod
-    def _inspect(cls: type[_SpectrumImage], source: ROBinary) -> InfoDict:
-        size = source.seek(0, 2)
-        if size not in cls.META.file_size:
-            raise ValueError('Invalid ZX Spectrum image size')
-        source.seek(0)
-        return cls._reader(source, size)
-
-    def __init__(self: Self, path: Path, /, **kwargs: Any) -> None:
-        super().__init__(path, **kwargs)
-        source = self['patched']
-        with preserve_stream_position(source):
-            self._image_info = self._inspect(source)
-            if (reader := self._filesystem_reader) is not None:
-                try:
-                    mounted = reader(source)
-                except ValueError:
-                    pass
-                else:
-                    for index, volume in enumerate(mounted if isinstance(mounted, tuple) else (mounted,)):
-                        self._parts[f'fs{index}'] = volume
-
-    @property
-    def info(self: Self) -> InfoDict:
-        return super().info | self._image_info
-
-    @classmethod
-    def _match_format(
-        cls: type[_SpectrumImage],
-        file: Path | FileObjectInfo,
-        *args: Any,
-        patches: Sequence[str | Path | Patch] = (),
-        autopatch: bool = False,
-        skip_patch_formats: Collection[str] = (),
-        skip_container_formats: Collection[str] = (),
-        patch_limits: PatchLimits = DEFAULT_LIMITS,
-        ignore_extensions: bool = False,
-        **kwargs: Any,
-    ) -> FormatMatch:
-        # The base ROM check handles archive members and extensions. The Spectrum
-        # readers validate complete record framing, which can run beyond a flat header.
-        extension = super(FlatROM, cls)._match_format(
-            file, *args, skip_container_formats=skip_container_formats, ignore_extensions=ignore_extensions, **kwargs,
-        )
-        if extension < FormatMatch.NO_MATCH or (extension == FormatMatch.NO_MATCH and not cls._signatures):
-            return extension
-        if isinstance(file, Path):
-            file = open_file(
-                file, patches=patches, autopatch=autopatch, skip_patch_formats=skip_patch_formats,
-                skip_container_formats=skip_container_formats, patch_limits=patch_limits,
-            )
-        source = file.file
-        with preserve_stream_position(source):
-            if source.seek(0, 2) not in cls.META.file_size:
-                return FormatMatch.INVALID
-            if cls._signatures:
-                for offset, signature in cls._signatures:
-                    source.seek(offset)
-                    if source.read(len(signature)) == signature:
-                        break
-                else:
-                    return FormatMatch.NO_MATCH if extension == FormatMatch.NO_MATCH else FormatMatch.BAD_STRUCTURE
-            try:
-                cls._inspect(source)
-            except ValueError:
-                return FormatMatch.BAD_STRUCTURE
-        if cls._signatures:
-            return FormatMatch.FULL_MATCH if extension != FormatMatch.NO_MATCH else FormatMatch.STRUCTURE_MATCH
-        return FormatMatch.EXTENSION_MATCH if cls._extension_only else FormatMatch.HEURISTIC_MATCH
 
 
 def _convert_tape(source: ROM, target: Path, *, variant: str) -> None:
@@ -687,7 +598,26 @@ class ZXS(
     _signatures = ((8, b'SNAP'),)
 
 
+class SCR(
+    FlatROM,
+    name='Sinclair ZX Spectrum Screen Dump (SCR)',
+    id='sinclair-zx-spectrum-scr',
+    aliases=_aliases('scr'),
+    file_extensions=frozenset({'.scr'}),
+    platform=Platform.SINCLAIR_ZX_SPECTRUM,
+    media_types=(ROMMedia.DIGITAL_FILE,),
+    file_size=FileSizeConstraint(minimum=6912, maximum=6912),
+    priority=PRIORITY_EXTENSION,
+    ra_hash=RAFullMD5,
+    lr_crc=LibRetroCRC,
+):
+    '''Sinclair ZX Spectrum screen bitmap and colour attributes.'''
+
+    __slots__ = ()
+
+
 FORMATS: Final = (
+    SCR,
     SCL,
     TRD,
     MGT,

@@ -13,3 +13,4 @@
 *.zst binary
 *.lzma binary
 *.chd binary
+/tests/data/mctemplate.p binary
