@@ -15,6 +15,7 @@ from ...rom.hash import LibRetroCRC, RANotSupported
 from ...rom.header.core import FixedHeader
 from ...rom.header.data import HeaderDataMeta
 from ...rom.header.fields import FieldType, HeaderFieldMeta
+from ...types.format import PRIORITY_DEFAULT, PRIORITY_STEP
 lazy from ...util import file_size, stream_lock
 
 if TYPE_CHECKING:
@@ -43,12 +44,13 @@ _PALM_FIELDS: Final = (
 )
 
 
-def _header_pattern(resource: bool) -> re.Pattern[bytes]:
+def _header_pattern(resource: bool, *, signature: bytes = b'') -> re.Pattern[bytes]:
     # On-disk names are nonempty, NUL-terminated strings, and bit zero of
     # the attributes selects the layout of the directory.
     attributes = re.escape(bytes(range(int(resource), 256, 2)))
+    tail = rb'.{26}' + re.escape(signature) + rb'.{10}' if signature else rb'.{44}'
     return re.compile(
-        rb'(?=[^\x00-\x1f\x7f]{1,31}\0).{33}[' + attributes + rb'].{44}',
+        rb'(?=[^\x00-\x1f\x7f]{1,31}\0).{33}[' + attributes + rb']' + tail,
         re.DOTALL,
     )
 
@@ -125,6 +127,17 @@ class PRCHeader(FixedHeader, name='Palm OS resource database header', regex=_hea
     __slots__ = ()
 
 
+class PQAHeader(
+    FixedHeader,
+    name='Palm OS web clipping application header',
+    regex=_header_pattern(False, signature=b'pqa clpr'),
+    fields=_PALM_FIELDS,
+    data=_PALM_DATA,
+):
+    '''Database header and record IDs for a Palm OS web clipping application.'''
+    __slots__ = ()
+
+
 class PDB(
     FlatROM,
     name='Palm OS Record Database',
@@ -157,4 +170,22 @@ class PRC(
     __slots__ = ()
 
 
-FORMATS: Final = (PDB, PRC)
+class PQA(
+    FlatROM,
+    name='Palm OS Web Clipping Application',
+    id='palm-pqa',
+    file_extensions=frozenset({'.pqa'}),
+    # PQA is a specialized Palm OS record database (`pqa ` / `clpr`) and must take precedence over generic PDB.
+    priority=PRIORITY_DEFAULT - PRIORITY_STEP,
+    platform=Platform.PALM_OS,
+    media_types=(ROMMedia.DIGITAL_FILE,),
+    file_size=FileSizeConstraint(minimum=_SIZE),
+    headers=(PQAHeader,),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroCRC,
+):
+    '''A Palm OS web clipping application stored in a record database.'''
+    __slots__ = ()
+
+
+FORMATS: Final = (PDB, PRC, PQA)
