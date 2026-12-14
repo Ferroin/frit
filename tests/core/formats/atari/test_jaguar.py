@@ -10,12 +10,16 @@ lazy import zlib
 
 import pytest
 
-lazy from frit.core.formats.atari import (
+lazy from frit.core.formats.atari.jaguar import (
     ATARI_JAGUAR,
+    AtariJaguarCOFF,
     AtariJaguarDRI,
+    AtariJaguarDRIAbsolute,
     AtariJaguarJ64,
     AtariJaguarServer,
     JaguarCartHeader,
+    JaguarCOFFHeader,
+    JaguarDRIAbsoluteHeader,
     JaguarDRIHeader,
     JaguarServerHeader,
 )
@@ -178,3 +182,79 @@ def test_dri_alcyon_executable(tmp_path: Path) -> None:
     jagr_abs = tmp_path / 'jagr.abs'
     jagr_abs.write_bytes(_build_jagr())
     assert AtariJaguarDRI.file_match(jagr_abs) is FormatMatch.BAD_STRUCTURE
+
+
+def _build_dri_abs(
+    *, text_size: int = 32, data_size: int = 16, load_addr: int = 0x00004000, payload: bytes | None = None,
+) -> bytes:
+    header = struct.pack(
+        '>HIIIIIIHII',
+        0x601b, text_size, data_size, 0, 0, 0, load_addr, 0, load_addr + text_size, load_addr + text_size + data_size,
+    )
+    if payload is None:
+        payload = bytes(range(256))[:text_size + data_size]
+    return header + payload
+
+
+def _build_coff(
+    *, text_size: int = 32, data_size: int = 16, entry: int = 0x00004000, load_addr: int = 0x00004000,
+    payload: bytes | None = None,
+) -> bytes:
+    file_hdr = struct.pack('>HHIIIHH', 0x0150, 3, 0, 0, 0, 28, 0)
+    opt_hdr = struct.pack('>HHIIIIII', 0x010b, 1, text_size, data_size, 0, entry, load_addr, load_addr + text_size)
+    sections = b'\x00' * (0xa8 - len(file_hdr) - len(opt_hdr))
+    if payload is None:
+        payload = bytes(range(256))[:text_size + data_size]
+    return file_hdr + opt_hdr + sections + payload
+
+
+def test_dri_absolute_executable(tmp_path: Path) -> None:
+    '''DRI absolute (0x601B) executables MUST match, parse header fields, and reject truncated files.'''
+    data = _build_dri_abs(text_size=32, data_size=16, load_addr=0x00004000)
+    abs_path = tmp_path / 'prog.abs'
+    abs_path.write_bytes(data)
+
+    assert AtariJaguarDRIAbsolute.file_match(abs_path) is FormatMatch.FULL_MATCH
+    rom = AtariJaguarDRIAbsolute(abs_path)
+    assert rom.META.media == (ROMMedia.DIGITAL_FILE,)
+    header = rom.headers[JaguarDRIAbsoluteHeader.META.name]
+    assert header['Magic'].value == 0x601b
+    assert header['Text Size'].value == 32
+    assert header['Data Size'].value == 16
+    assert header['Load Address'].value == 0x00004000
+
+    expected_md5 = hashlib.md5(data, usedforsecurity=False).hexdigest()
+    expected_crc = f'{zlib.crc32(data):08X}|crc'
+    assert rom.hashes['retroachievements_hash'] == expected_md5
+    assert rom.hashes['libretro_crc'] == expected_crc
+
+    truncated = tmp_path / 'truncated.abs'
+    truncated.write_bytes(_build_dri_abs(text_size=1024, payload=b'\x00' * 16))
+    assert AtariJaguarDRIAbsolute.file_match(truncated) is FormatMatch.BAD_STRUCTURE
+
+
+@pytest.mark.parametrize('name', ('prog.cof', 'prog.abs'))
+def test_coff_executable(name: str, tmp_path: Path) -> None:
+    '''Jaguar COFF (0x0150) executables MUST match, parse header fields, and reject truncated files.'''
+    data = _build_coff(text_size=32, data_size=16, entry=0x00004010, load_addr=0x00004000)
+    cof_path = tmp_path / name
+    cof_path.write_bytes(data)
+
+    assert AtariJaguarCOFF.file_match(cof_path) is FormatMatch.FULL_MATCH
+    rom = AtariJaguarCOFF(cof_path)
+    assert rom.META.media == (ROMMedia.DIGITAL_FILE,)
+    header = rom.headers[JaguarCOFFHeader.META.name]
+    assert header['Magic'].value == 0x0150
+    assert header['Text Size'].value == 32
+    assert header['Data Size'].value == 16
+    assert header['Entry Point'].value == 0x00004010
+    assert header['Load Address'].value == 0x00004000
+
+    expected_md5 = hashlib.md5(data, usedforsecurity=False).hexdigest()
+    expected_crc = f'{zlib.crc32(data):08X}|crc'
+    assert rom.hashes['retroachievements_hash'] == expected_md5
+    assert rom.hashes['libretro_crc'] == expected_crc
+
+    truncated = tmp_path / 'truncated.cof'
+    truncated.write_bytes(_build_coff(text_size=1024, payload=b'\x00' * 16))
+    assert AtariJaguarCOFF.file_match(truncated) is FormatMatch.BAD_STRUCTURE

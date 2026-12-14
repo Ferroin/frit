@@ -959,8 +959,16 @@
     "atari-jaguar-cd-toc"
    ],
    [
+    "jaguar-coff",
+    "atari-jaguar-coff"
+   ],
+   [
     "jaguar-dri",
     "atari-jaguar-dri"
+   ],
+   [
+    "jaguar-dri-abs",
+    "atari-jaguar-dri-abs"
    ],
    [
     "jaguar-j64",
@@ -2683,7 +2691,9 @@
    "atari-jaguar": [
     "atari-jaguar-j64",
     "atari-jaguar-server",
-    "atari-jaguar-dri"
+    "atari-jaguar-dri",
+    "atari-jaguar-dri-abs",
+    "atari-jaguar-coff"
    ],
    "atari-jaguar-cd": [
     "atari-jaguar-cd-cue",
@@ -3031,7 +3041,9 @@
     "atari-7800-raw"
    ],
    ".abs": [
-    "atari-jaguar-dri"
+    "atari-jaguar-coff",
+    "atari-jaguar-dri",
+    "atari-jaguar-dri-abs"
    ],
    ".agb": [
     "nintendo-gameboy-advance"
@@ -3176,6 +3188,9 @@
    ".ciso": [
     "nintendo-gamecube-ciso",
     "nintendo-wii-ciso"
+   ],
+   ".cof": [
+    "atari-jaguar-coff"
    ],
    ".col": [
     "coleco-colecovision"
@@ -4059,7 +4074,9 @@
    "atari-jaguar-cd-mds",
    "atari-jaguar-cd-nrg",
    "atari-jaguar-cd-toc",
+   "atari-jaguar-coff",
    "atari-jaguar-dri",
+   "atari-jaguar-dri-abs",
    "atari-jaguar-j64",
    "atari-jaguar-server",
    "atari-lynx-lnx",

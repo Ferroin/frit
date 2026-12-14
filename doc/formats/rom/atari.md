@@ -151,6 +151,36 @@ The 28-byte GEMDOS stub, `JAGR` magic, command, load address, and payload length
 The 28-byte GEMDOS/DRI header is parsed and validated against the file size; files containing a `JAGR` header are
 rejected.
 
+### Atari Jaguar executable in DRI absolute format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: DRI absolute `0x601B` header
+- **File Extensions**: `.abs`
+- **Format ID**: `atari-jaguar-dri-abs`
+- **Converts From**: None
+
+The 36-byte DRI absolute header is parsed, including text size, data size, and load address, and validated against the
+file size.
+
+### Atari Jaguar executable in COFF format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: Big-endian `0x0150` COFF header
+- **File Extensions**: `.cof`, `.abs`
+- **Format ID**: `atari-jaguar-coff`
+- **Converts From**: None
+
+The big-endian COFF file header and optional header are parsed, including text size, data size, entry point, and load
+address, and validated against the file size starting from payload offset `0xA8`.
+
 ## `atari_jaguarcd` plugin
 
 ### Atari Jaguar CD disc image in BIN/CUE format
