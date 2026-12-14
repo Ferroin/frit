@@ -124,47 +124,6 @@ The length-prefixed blocks describe PCM tape pulses and associated sample rates.
 
 ### Apple II
 
-#### Apple II ProDOS hard disk image in HDV format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.hdv`
-
-A headerless hard disk volume stored as 512-byte blocks in ProDOS order, with the ProDOS volume directory header in
-block 2.
-
-[CiderPress II ProDOS notes](https://ciderpress2.com/formatdoc/ProDOS-notes.html)
-
-#### Apple II universal disk image in 2IMG format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.2mg`, `.2img`
-
-Starts with the 64-byte `2IMG` header recording creator ID, format (DOS 3.3, ProDOS, or nibble), flags, DOS volume
-number, block count, payload offset and size, and optional comment and creator data chunks.
-
-[CiderPress II 2IMG notes](https://ciderpress2.com/formatdoc/TwoIMG-notes.html)
-
-#### Mednafen Apple II configuration in MAI format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.mai`
-
-A plain-text descriptor starting with the `MEDNAFEN_SYSTEM_APPLE2` line that specifies the emulated model, RAM,
-firmware, and floppy disk image sets.
-
-[Mednafen Apple II documentation](https://mednafen.github.io/documentation/apple2.html)
-
-#### Apple II floppy image in SimSystem IIE format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.iie`
-
-The `SIMSYSTEM_IIE` signature precedes a layout byte. Sector images carry a sector-order table,
-while nibble images carry per-track lengths followed by the stored nibble data.
-
-[Libretro core documentation](https://docs.libretro.com/library/applewin/),
-[Format documentation](https://github.com/AppleWin/AppleWin/blob/d3c98baeca3d1b79651080fcc0fb8a4528bf0b78/source/DiskImageHelper.cpp)
-
 #### Apple II program in APL format
 
 - **Support Planned**: Actual ROMs Required

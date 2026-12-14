@@ -2838,6 +2838,12 @@
    ]
   },
   "extensions": {
+   ".2img": [
+    "apple-ii-2img"
+   ],
+   ".2mg": [
+    "apple-ii-2img"
+   ],
    ".2sf": [
     "unknown-portable-sound-format"
    ],
@@ -3177,12 +3183,18 @@
    ".hdm": [
     "fujitsu-fm-towns-hdm"
    ],
+   ".hdv": [
+    "apple-ii-hdv"
+   ],
    ".hes": [
     "nec-pc-engine-hes"
    ],
    ".hex": [
     "arduboy-arduboy-fx-hex",
     "arduboy-arduboy-hex"
+   ],
+   ".iie": [
+    "apple-ii-iie"
    ],
    ".img": [
     "sinclair-zx-spectrum-img",
@@ -3247,6 +3259,9 @@
    ],
    ".m3u": [
     "m3u"
+   ],
+   ".mai": [
+    "apple-ii-mai"
    ],
    ".md": [
     "sega-mega-drive",
@@ -3828,8 +3843,12 @@
    "amstrad-cpc-dsk",
    "amstrad-cpc-edsk",
    "amstrad-gx4000-cpr",
+   "apple-ii-2img",
    "apple-ii-d13",
    "apple-ii-dos-order",
+   "apple-ii-hdv",
+   "apple-ii-iie",
+   "apple-ii-mai",
    "apple-ii-nib",
    "apple-ii-prodos-order",
    "apple-ii-woz",

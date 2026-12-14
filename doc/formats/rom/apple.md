@@ -101,5 +101,79 @@ chunks are parsed. 16-sector 5.25-inch disks are decoded from the whole tracks i
 filesystems are parsed. 13-sector (DOS 3.2) disks, 3.5-inch disks, and FLUX chunks are not decoded, so no filesystem is
 parsed for them.
 
+### Apple II floppy image in SimSystem IIE format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Conditional
+- **Conditions**: The nibble layout exposes filesystems only when its 16-sector tracks can be decoded.
+- **Supported Filesystems**: [Apple DOS 3.3](../filesystem.md#apple-dos-33), [ProDOS](../filesystem.md#prodos)
+- **Verified Against Real Dumps**: No
+- **File Extensions**: `.iie`
+- **Format ID**: `apple-ii-iie`
+- **Converts From**: None
+
+A `SIMSYSTEM_IIE` signature identifies the wrapper. FRIT reads 35 tracks, applying the stored sector order for
+sector images or reading the individual track lengths for nibble images.
+
+[Libretro core documentation](https://docs.libretro.com/library/applewin/),
+[Format documentation](https://github.com/AppleWin/AppleWin/blob/d3c98baeca3d1b79651080fcc0fb8a4528bf0b78/source/DiskImageHelper.cpp)
+
+### Apple II ProDOS hard disk image in HDV format
+
+- **Detect Support**: Conditional
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Yes
+- **Conditions**: Identification uses the `.hdv` extension to distinguish the image from other raw ProDOS-order images.
+- **Supported Filesystems**: [ProDOS](../filesystem.md#prodos)
+- **Verified Against Real Dumps**: No
+- **File Extensions**: `.hdv`
+- **Format ID**: `apple-ii-hdv`
+- **Converts From**: None
+
+Images store 512-byte blocks in ProDOS order. FRIT probes for the volume directory in block 2 and accepts
+3 to 65,536 whole blocks. Images without a recognized filesystem remain readable as raw blocks.
+
+[CiderPress II ProDOS notes](https://ciderpress2.com/formatdoc/ProDOS-notes.html)
+
+### Apple II universal disk image in 2IMG format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Conditional
+- **Conditions**: The nibble layout exposes filesystems only when its 16-sector tracks can be decoded.
+- **Supported Filesystems**: [Apple DOS 3.3](../filesystem.md#apple-dos-33), [ProDOS](../filesystem.md#prodos)
+- **Verified Against Real Dumps**: No
+- **File Extensions**: `.2img`, `.2mg`
+- **Format ID**: `apple-ii-2img`
+- **Converts From**: None
+
+The `2IMG` header identifies DOS-order, ProDOS-order, and nibble payloads. FRIT reports the creator code,
+version, write protection, declared DOS volume number, block count for ProDOS order, and sizes of optional
+comment and creator data chunks. When present, the chunks are readable separately.
+
+[CiderPress II 2IMG notes](https://ciderpress2.com/formatdoc/TwoIMG-notes.html)
+
+### Mednafen Apple II configuration in MAI format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **File Extensions**: `.mai`
+- **Format ID**: `apple-ii-mai`
+- **Converts From**: None
+
+The first line must be `MEDNAFEN_SYSTEM_APPLE2`, optionally preceded by a UTF-8 byte order mark. FRIT reads directives
+and lists floppy and hard disk paths.
+Supply the MAI file or archive member path to read the descriptor. FRIT reports references without opening
+the disk or firmware files. Mednafen interprets those paths relative to the descriptor.
+
+[Mednafen Apple II documentation](https://mednafen.github.io/documentation/apple2.html)
+
 [apple-dos-3-2-reference-manual]:
   https://mirrors.apple2.org.za/ftp.apple.asimov.net/documentation/os/dos/DOS%203.2%20Instructional%20and%20Reference%20Manual.pdf
