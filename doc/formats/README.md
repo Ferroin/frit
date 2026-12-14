@@ -701,9 +701,9 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Sony PlayStation 3 signed executable in SELF format](./UNSUPPORTED.md#sony-playstation-3-signed-executable-in-self-format) | ❌ | ❌ | ❌ | — | — |
 | [Sony PlayStation 3 standalone executable in ELF format](./UNSUPPORTED.md#sony-playstation-3-standalone-executable-in-elf-format) | ❌ | ❌ | ❌ | — | — |
 | [Sony PlayStation executable in PS-X EXE format](./rom/sony.md#sony-playstation-executable-in-ps-x-exe-format) | ✅ | ✅ | ❌ | — | ❌ |
-| [Sony PlayStation Portable executable in ELF format](./UNSUPPORTED.md#sony-playstation-portable-executable-in-elf-format) | ❌ | ❌ | ❌ | — | — |
+| [Sony PlayStation Portable executable in ELF format](./rom/sony.md#sony-playstation-portable-executable-in-elf-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Sony PlayStation Portable homebrew in EBOOT.PBP format](./rom/sony.md#sony-playstation-portable-homebrew-in-ebootpbp-format) | ✅ | ✅ | ❌ | — | ❌ |
-| [Sony PlayStation Portable relocatable module in PRX format](./UNSUPPORTED.md#sony-playstation-portable-relocatable-module-in-prx-format) | ❌ | ❌ | ❌ | — | — |
+| [Sony PlayStation Portable relocatable module in PRX format](./rom/sony.md#sony-playstation-portable-relocatable-module-in-prx-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Sony PlayStation Vita package in PKG format](./UNSUPPORTED.md#sony-playstation-vita-package-in-pkg-format) | ❌ | ❌ | ❌ | — | — |
 | [Sony PlayStation Vita package in VPK format](./UNSUPPORTED.md#sony-playstation-vita-package-in-vpk-format) | ❌ | ❌ | ❌ | — | — |
 | [Sony PocketStation application in MCS format](./UNSUPPORTED.md#sony-pocketstation-application-in-mcs-format) | ❌ | ❌ | ❌ | — | — |
