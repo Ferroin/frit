@@ -137,6 +137,21 @@ Images must be a whole number of 512-byte sectors larger than 720 KiB and no lar
 FAT12 or FAT16 volume, or an MBR with primary and logical partitions, and are heuristic matches if a FAT12 or FAT16
 volume is found. The partition table and the filesystem of each partition are parsed. FAT32 volumes are not supported.
 
+### MSX floppy disk image in DMK format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: 16-byte DMK header, exact track-geometry file size, and valid track IDAM pointer table
+- **File Extensions**: `.dmk`, `.dsk`
+- **Format ID**: `microsoft-msx-dmk`
+- **Converts From**: None
+
+Parses the 16-byte DMK header and validates the track geometry and IDAM pointer table, reporting write-protection
+status, track count, side count, and track length.
+
 ## `microsoft_xbox` plugin
 
 All Xbox formats require the XDVDFS filesystem of the game partition to hold a `default.xbe` in its root directory,
