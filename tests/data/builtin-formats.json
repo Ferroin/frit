@@ -2833,6 +2833,7 @@
    ],
    "super-nintendo-entertainment-system": [
     "super-nintendo-entertainment-system-swc",
+    "super-nintendo-entertainment-system-gdsf",
     "super-nintendo-entertainment-system-raw"
    ]
   },
@@ -2919,6 +2920,9 @@
     "sony-playstation-2-raw2352",
     "sony-playstation-2-raw2448",
     "welback-megaduck"
+   ],
+   ".bml": [
+    "super-nintendo-entertainment-system-bml"
    ],
    ".bms": [
     "sega-master-system-legacy",
@@ -3143,6 +3147,12 @@
     "nintendo-gamecube-gcz",
     "nintendo-wii-gcz"
    ],
+   ".gd3": [
+    "super-nintendo-entertainment-system-gdsf"
+   ],
+   ".gd7": [
+    "super-nintendo-entertainment-system-gdsf"
+   ],
    ".gdi": [
     "sega-dreamcast-gdi"
    ],
@@ -3275,6 +3285,9 @@
    ".mdx": [
     "sega-mega-drive",
     "sega-pico"
+   ],
+   ".mgd": [
+    "super-nintendo-entertainment-system-gdsf"
    ],
    ".mgt": [
     "sinclair-zx-spectrum-mgt"
@@ -4141,6 +4154,8 @@
    "sony-playstation-portable-npdrm",
    "sony-playstation-portable-pbp",
    "sony-playstation-portable-zso",
+   "super-nintendo-entertainment-system-bml",
+   "super-nintendo-entertainment-system-gdsf",
    "super-nintendo-entertainment-system-raw",
    "super-nintendo-entertainment-system-snsf",
    "super-nintendo-entertainment-system-spc",

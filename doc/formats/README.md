@@ -177,7 +177,7 @@ verification status.
 | [SNK Neo Geo Pocket Color cartridge dump](./rom/snk.md#snk-neo-geo-pocket-color-cartridge-dump) | ✅ | ✅ | ❌ | — | ✅ |
 | [Sony PlayStation Vita game card image in PSV format](./UNSUPPORTED.md#sony-playstation-vita-game-card-image-in-psv-format) | ❌ | ❌ | ❌ | — | — |
 | [Spectravideo SVI-318 / SVI-328 cartridge dump](./UNSUPPORTED.md#spectravideo-svi-318--svi-328-cartridge-dump) | ❌ | ❌ | ❌ | — | — |
-| [Super Nintendo Entertainment System / Super Famicom cartridge dump with Game Doctor SF copier header](./UNSUPPORTED.md#super-nintendo-entertainment-system--super-famicom-cartridge-dump-with-game-doctor-sf-copier-header) | ❌ | ❌ | ❌ | — | — |
+| [Super Nintendo Entertainment System / Super Famicom cartridge dump with Game Doctor SF copier header](./rom/nintendo.md#super-nintendo-entertainment-system--super-famicom-cartridge-dump-with-game-doctor-sf-copier-header) | ⚠️ | ⚠️ | ❌ | — | ❌ |
 | [Super Nintendo Entertainment System / Super Famicom cartridge dump with SWC/SMC copier header](./rom/nintendo.md#super-nintendo-entertainment-system--super-famicom-cartridge-dump-with-swcsmc-copier-header) | ✅ | ✅ | ❌ | — | ✅ |
 | [Super Nintendo Entertainment System / Super Famicom raw cartridge dump](./rom/nintendo.md#super-nintendo-entertainment-system--super-famicom-raw-cartridge-dump) | ✅ | ✅ | ✅ | — | ✅ |
 | [Thomson MO/TO MEMO5 / MEMO7 cartridge dump](./UNSUPPORTED.md#thomson-moto-memo5--memo7-cartridge-dump) | ❌ | ❌ | ❌ | — | — |
@@ -690,7 +690,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Sunplus Native32 ARGB application in SGM format](./UNSUPPORTED.md#sunplus-native32-argb-application-in-sgm-format) | ❌ | ❌ | ❌ | — | — |
 | [Sunplus Native32 YUV application in SMF / SSL format](./UNSUPPORTED.md#sunplus-native32-yuv-application-in-smf--ssl-format) | ❌ | ❌ | ❌ | — | — |
 | [Sunplus SPMP8000 / SPCA556 program in NGame1.0 format](./UNSUPPORTED.md#sunplus-spmp8000--spca556-program-in-ngame10-format) | ❌ | ❌ | ❌ | — | — |
-| [Super Nintendo Entertainment System / Super Famicom cartridge in BML game folder format](./UNSUPPORTED.md#super-nintendo-entertainment-system--super-famicom-cartridge-in-bml-game-folder-format) | ❌ | ❌ | ❌ | — | — |
+| [Super Nintendo Entertainment System / Super Famicom cartridge in BML game folder format](./rom/nintendo.md#super-nintendo-entertainment-system--super-famicom-cartridge-in-bml-game-folder-format) | ⚠️ | ⚠️ | ❌ | — | ❌ |
 | [TI-83 / TI-83 Plus calculator program transfer file](./UNSUPPORTED.md#ti-83--ti-83-plus-calculator-program-transfer-file) | ❌ | ❌ | ❌ | — | — |
 | [TI-83 calculator memory backup transfer file](./UNSUPPORTED.md#ti-83-calculator-memory-backup-transfer-file) | ❌ | ❌ | ❌ | — | — |
 | [TI-83 calculator variable group transfer file](./UNSUPPORTED.md#ti-83-calculator-variable-group-transfer-file) | ❌ | ❌ | ❌ | — | — |

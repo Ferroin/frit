@@ -11,12 +11,16 @@ lazy import hashlib
 lazy import os
 lazy import struct
 
+lazy from contextlib import ExitStack
+lazy from io import BytesIO
+lazy from pathlib import Path
+
 from .._helpers.sound import PSFHeader, SoundHeader, SoundRip
 from .._platform import Platform
-from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia
+from ...rom.base import ROM, CompoundROMFormat, FileSizeConstraint, ROMMedia, ROMView, ROMViewRole
 from ...rom.convert import ROMConverter
 from ...rom.flat import FlatROM, HeaderROM, convert_strip_header
-from ...rom.hash import FullHash, LibRetroCRC
+from ...rom.hash import FullHash, LibRetroCRC, RANotSupported
 from ...rom.header.core import BaseHeader, FixedHeader
 from ...rom.header.data import (
     HeaderDataMeta,
@@ -29,14 +33,22 @@ from ...rom.header.data import (
     validate_via_header_regex,
 )
 from ...rom.header.fields import CompoundFieldMeta, CompoundFieldType, FieldType, HeaderFieldMeta
+from ...types.format import PRIORITY_DIRECTORY
 lazy from .._helpers.sound import sound_text
+lazy from ...dat.formats.ares_bml import _blocks
+lazy from ...file import open_file
+lazy from ...file.node import Archive, DirectoryBase, FileBase, get_node
+lazy from ...rom.base import ROMFile
 lazy from ...rom.header.exceptions import BadHeader
-lazy from ...util import file_size, is_power_of_two
+lazy from ...types.format import FormatMatch, InvalidFormat
+lazy from ...util import file_size, is_power_of_two, preserve_stream_position
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-    from typing import Final, Self
+    from collections.abc import Callable, Collection, Mapping
+    from typing import Any, Final, Self
 
+    from ...file import FileObjectInfo
+    from ...rom.header.core import VariableHeader
     from ...types.file import ROBinary
     from ...types.info import InfoDict
 
@@ -1038,6 +1050,137 @@ class SNESHeadered(
     __slots__ = ()
 
 
+_GDSF_SIGNATURE: Final = b'GAME DOCTOR SF 3'
+_GDSF_BANK: Final = 0x8000
+_GDSF_ID: Final = 'super-nintendo-entertainment-system-gdsf'
+
+
+class GameDoctorHeader(
+    FixedHeader,
+    name='Game Doctor SF copier header',
+    regex=re.compile(rb'GAME DOCTOR SF 3.{496}', re.DOTALL),
+    required=True,
+    fields=(
+        HeaderFieldMeta(name='Copier ID', type=FieldType.FIXED_STRING, size=16),
+        HeaderFieldMeta(name='SRAM Size Code', type=FieldType.INTEGER, size=1),
+        HeaderFieldMeta(name='DRAM Mapping', type=FieldType.FIXED_STRING, size=24),
+        HeaderFieldMeta(name='HiROM SRAM Mapping', type=FieldType.FIXED_STRING, size=2),
+        HeaderFieldMeta(name='Reserved', type=FieldType.FIXED_STRING, size=469),
+    ),
+    data=(
+        HeaderDataMeta(name='Copier ID', parser=parse_ascii('Copier ID')),
+        HeaderDataMeta(name='SRAM Size Code', type=int),
+    ),
+):
+    '''Header shared by the Game Doctor SF3, SF6, and SF7.'''
+    __slots__ = ()
+
+
+def _gdsf_interleave_regions(size: int) -> tuple[tuple[int, int, int], ...]:
+    '''Return (lower halves, upper halves, length of each half) in cartridge order.'''
+    if size == 0x300000:
+        return ((0x200000, 0, 0x100000), (0x180000, 0x100000, 0x80000))
+    if size > 0x400000:
+        extra = size - 0x400000
+        return ((extra + 0x200000, extra, 0x200000), (extra // 2, 0, extra // 2))
+    return ((size // 2, 0, size // 2),)
+
+
+def _gdsf_payload(file: ROBinary) -> tuple[ROBinary, SNESCartHeader]:
+    '''Validate and restore cartridge order for a single-file Game Doctor dump.'''
+    with preserve_stream_position(file):
+        size = file.seek(0, os.SEEK_END) - 0x200
+        if size not in SNESRaw.META.file_size or size % 8192:
+            raise BadHeader('Invalid Game Doctor SF payload size')
+        file.seek(0x200)
+        payload = file.read(size)
+
+    data = BytesIO(payload)
+    try:
+        linear = SNESCartHeader(data)
+    except BadHeader:
+        linear = None
+
+    # A linear LoROM already has its header in the upper half of bank zero.
+    # Interleaved HiROM puts that same half first, so its map byte identifies it.
+    if linear is not None and linear.offset == SNESHeaderOffset.LoROM:
+        return data, linear
+
+    if size % (2 * _GDSF_BANK) == 0:
+        regions = _gdsf_interleave_regions(size)
+        # The HiROM header must be in the first upper bank of its ROM region.
+        header_bank = regions[-1][1] if size > 0x400000 else regions[0][1]
+        prefix = header_bank + 0x7FB0
+        if SNES_CART_HEADER_REGEX.fullmatch(payload[prefix:prefix + 80]) and payload[prefix + 37] in {
+            0x21, 0x31, 0x25, 0x35, 0x2A, 0x3A,
+        }:
+            restored = BytesIO(b''.join(
+                payload[base + offset:base + offset + _GDSF_BANK]
+                for low, high, length in regions
+                for offset in range(0, length, _GDSF_BANK)
+                for base in (low, high)
+            ))
+            try:
+                header = SNESCartHeader(restored)
+            except BadHeader:
+                pass
+            else:
+                if header.offset in (SNESHeaderOffset.HiROM, SNESHeaderOffset.ExHiROM):
+                    return restored, header
+
+    if linear is not None:
+        return data, linear
+
+    raise BadHeader('No SNES cartridge header in a supported Game Doctor SF bank layout')
+
+
+class SNESGameDoctor(
+    HeaderROM,
+    name='Super Nintendo Entertainment System Cartridge Dump (Game Doctor SF Header)',
+    id=_GDSF_ID,
+    file_extensions=frozenset({'.gd3', '.gd7', '.mgd'}),
+    platform=Platform.SUPER_NINTENDO_ENTERTAINMENT_SYSTEM,
+    media_types=(ROMMedia.CARTRIDGE,),
+    file_size=FileSizeConstraint(minimum=0x8200, maximum=0x1000200, alignment=8192, alignment_offset=0x200),
+    headers=(GameDoctorHeader,),
+    copier_header=GameDoctorHeader,
+    ra_hash=SNESRAHash,
+    lr_crc=LibRetroCRC,
+):
+    '''Single-file Game Doctor SF cartridge dump with a normalized data view.'''
+    __slots__ = ('__cartridge',)
+
+    def __init__(self: Self, path: Path, /, **kwargs: Any) -> None:
+        super().__init__(path, **kwargs)
+        data, self.__cartridge = _gdsf_payload(self['patched'])
+        self._parts['data'] = ROMFile(file=data, name='ROM data')
+
+    @classmethod
+    def _probe_structure(cls: type[FlatROM], file: ROBinary, size: int) -> bool:
+        return file.read(len(_GDSF_SIGNATURE)) == _GDSF_SIGNATURE
+
+    @classmethod
+    def _extra_match_checks(
+        cls: type[FlatROM], headers: Mapping[str, FixedHeader | VariableHeader], file: FileObjectInfo, result: FormatMatch,
+    ) -> FormatMatch:
+        try:
+            _, header = _gdsf_payload(file.file)
+        except BadHeader:
+            return FormatMatch.BAD_STRUCTURE
+        if header['ROM Size'].valid is False:
+            return FormatMatch.SIZE_MISMATCH
+        return result
+
+    @property
+    def info(self: Self) -> InfoDict:
+        return super().info | {
+            'headers': {
+                GameDoctorHeader.META.name: self.copier_header.info,
+                SNESCartHeader.META.name: self.__cartridge.info,
+            },
+        }
+
+
 class SNESRaw(
     FlatROM,
     name='Super Nintendo Entertainment System Cartridge Dump (Raw)',
@@ -1066,10 +1209,145 @@ class SNESRaw(
     lr_crc=LibRetroCRC,
     converter=ROMConverter({
         'super-nintendo-entertainment-system-swc': convert_strip_header,
+        _GDSF_ID: convert_strip_header,
     }),
 ):
     '''Format class for raw SNES ROMs.'''
     __slots__ = ()
+
+
+_MANIFEST: Final = 'manifest.bml'
+_BML_LIMIT: Final = 1024 * 1024
+_BML_PART: Final = re.compile(r'(?:program|data|expansion|msu1|[a-z0-9-]+\.(?:program|data))\.rom|track-[0-9]+\.pcm', re.IGNORECASE)
+
+
+class SNESBML(
+    ROM,
+    name='Super Nintendo Entertainment System Cartridge (BML Game Folder)',
+    id='super-nintendo-entertainment-system-bml',
+    priority=PRIORITY_DIRECTORY,
+    file_extensions=frozenset({'.bml'}),
+    platform=Platform.SUPER_NINTENDO_ENTERTAINMENT_SYSTEM,
+    media_types=(ROMMedia.CARTRIDGE,),
+    multi_file=True,
+    supports_softpatching=False,
+    ra_hash=RANotSupported,
+    lr_crc=RANotSupported,
+):
+    '''A Super Famicom game manifest and its sibling cartridge components.'''
+    __slots__ = ('__game', '__manifest_path')
+    whole_set = True
+
+    @classmethod
+    def _primary_member(cls: type[ROM], archive: Archive) -> str | None:
+        manifests = tuple(name for name in archive.members if name.rsplit('/', 1)[-1] == _MANIFEST)
+        return manifests[0] if len(manifests) == 1 else None
+
+    @classmethod
+    def _resolve_path(cls: type[ROM], path: Path, /, **kwargs: Any) -> Path:
+        node = get_node(path, skip_container_formats=kwargs.get('skip_container_formats', ()))
+        if isinstance(node, Archive):
+            member = cls._primary_member(node)
+            if member is None:
+                raise InvalidFormat('Expected one manifest.bml in the archive')
+            return path / member
+        if isinstance(node, DirectoryBase):
+            return path / _MANIFEST
+        return path
+
+    @classmethod
+    def _match_format(
+        cls: type[SNESBML], file: Path | FileObjectInfo, *args: Any,
+        skip_container_formats: Collection[str] = (), **kwargs: Any,
+    ) -> FormatMatch:
+        try:
+            path = cls._resolve_path(file if isinstance(file, Path) else file.path, skip_container_formats=skip_container_formats)
+            if path.name != _MANIFEST:
+                return FormatMatch.NO_MATCH
+            _snes_bml_components(path, skip_container_formats)
+        except (FileNotFoundError, InvalidFormat):
+            return FormatMatch.BAD_STRUCTURE
+        return FormatMatch.FULL_MATCH
+
+    def __init__(self: Self, path: Path, /, **kwargs: Any) -> None:
+        super().__init__(path, **kwargs)
+        self.__manifest_path = self._resolve_path(path, skip_container_formats=self.skip_container_formats)
+        self.__game, components = _snes_bml_components(self.__manifest_path, self.skip_container_formats)
+        with ExitStack() as resources:
+            for node in components:
+                opened = resources.enter_context(open_file(node.path, skip_container_formats=self.skip_container_formats))
+                self._parts[node.file_name] = ROMFile(file=opened.file, name=node.file_name)
+            resources.pop_all()
+
+    @property
+    def _hash_data(self: Self) -> None:
+        return None
+
+    @property
+    def primary_path(self: Self) -> Path:
+        return self.__manifest_path
+
+    @property
+    def _storage_hash_paths(self: Self) -> tuple[Path, ...]:
+        return tuple(self.__manifest_path.with_name(name) for name in self)
+
+    @property
+    def secondary_paths(self: Self) -> tuple[Path, ...]:
+        return tuple(path for path in self._storage_hash_paths if path != self.primary_path)
+
+    @property
+    def match_views(self: Self) -> tuple[ROMView, ...]:
+        return tuple(ROMView(name=name, role=ROMViewRole.STORED, data=part, part=name) for name, part in self.items())
+
+    @property
+    def info(self: Self) -> InfoDict:
+        return super().info | {
+            'manifest': self.__game,
+            'files': {name: part.size for name, part in self.items()},
+        }
+
+
+def _snes_bml_components(path: Path, skip_container_formats: Collection[str]) -> tuple[InfoDict, tuple[FileBase, ...]]:
+    if path.name != _MANIFEST:
+        raise InvalidFormat('A Super Famicom game folder requires manifest.bml')
+
+    try:
+        manifest = get_node(path, skip_container_formats=skip_container_formats)
+        program = get_node(path.with_name('program.rom'), skip_container_formats=skip_container_formats)
+    except ValueError as exc:
+        raise InvalidFormat('Missing Super Famicom game folder member') from exc
+    if not isinstance(manifest, FileBase) or not isinstance(program, FileBase):
+        raise InvalidFormat('A Super Famicom game folder requires manifest.bml and program.rom')
+    with manifest.open('r') as source:
+        raw = source.read(_BML_LIMIT + 1)
+    if len(raw) > _BML_LIMIT:
+        raise InvalidFormat('Super Famicom manifest is too large')
+    roots = tuple(_blocks(raw))
+    if not roots or (
+        roots[0].name == 'game' and len(roots) != 1
+        or roots[0].name == 'cartridge' and tuple(node.name for node in roots[1:]) not in ((), ('information',))
+        or roots[0].name not in {'game', 'cartridge'}
+    ):
+        raise InvalidFormat('Expected a Super Famicom cartridge manifest')
+    game = roots[0]
+    if game.name == 'game' and not any(child.name == 'board' for child in game.children):
+        raise InvalidFormat('Super Famicom manifest lacks a cartridge board')
+
+    with program.open('r') as source:
+        try:
+            SNESCartHeader(source)
+        except BadHeader as exc:
+            raise InvalidFormat('program.rom lacks a Super Famicom cartridge header') from exc
+
+    siblings = tuple(
+        node for node in manifest.parent.children
+        if isinstance(node, FileBase) and node.file_name != program.file_name and _BML_PART.fullmatch(node.file_name)
+    )
+    fields = game.fields()
+    if len(roots) == 2:
+        fields |= roots[1].fields()
+    metadata: InfoDict = {name: fields[name] for name in ('label', 'name', 'region', 'revision', 'board') if name in fields}
+    return metadata, (manifest, program, *siblings)
 
 
 SNES: Final = CompoundROMFormat(
@@ -1083,6 +1361,7 @@ SNES: Final = CompoundROMFormat(
     platform=Platform.SUPER_NINTENDO_ENTERTAINMENT_SYSTEM,
     formats=(
         SNESHeadered,
+        SNESGameDoctor,
         SNESRaw,
     ),
 )
@@ -1155,4 +1434,6 @@ FORMATS: Final = (
     SNESSNSF,
     SNESSPC,
     SNESHeadered,
+    SNESGameDoctor,
+    SNESBML,
 )
