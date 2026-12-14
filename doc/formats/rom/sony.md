@@ -795,3 +795,33 @@ are parsed and nonempty package sections are exposed by name.
 
 [duckstation-single-file-track-reader]:
   https://github.com/stenzek/duckstation/blob/0403d3c45a33c7a7e2b3d5c27db364e6c2e08da0/src/util/cd_image_cue.cpp#L879
+
+### Sony PlayStation Portable executable in ELF format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: 32-bit little-endian MIPS `ET_EXEC` ELF header with PSP Allegrex machine flags and `PT_LOAD` segments in PSP RAM
+- **File Extensions**: `.elf`
+- **Format ID**: `sony-playstation-portable-elf`
+- **Converts From**: None
+
+Parses the ELF header and, when present, the `SceModuleInfo` record to report the entry point, module name, and
+module version.
+
+### Sony PlayStation Portable relocatable module in PRX format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: 32-bit little-endian MIPS ELF header with type `0xFFA0`, or `~PSP` encrypted module header
+- **File Extensions**: `.prx`
+- **Format ID**: `sony-playstation-portable-prx`
+- **Converts From**: None
+
+Supports both unencrypted relocatable PRX ELF modules and encrypted `~PSP` containers, reporting encryption status,
+module name, and module version.

@@ -2930,34 +2930,6 @@ distinguish these programs from other PowerPC64 ELF executables.
 [Libretro core documentation](https://docs.libretro.com/library/rpcs3/),
 [Format documentation](https://playstationdev.wiki/ps3/SELF_-_SPRX)
 
-### Sony PlayStation Portable
-
-#### Sony PlayStation Portable executable in ELF format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.elf`
-
-Static 32-bit little-endian MIPS (`EM_MIPS`) `ET_EXEC` executable with Allegrex machine flags (`0x00A20000` in Sony and
-`pspdev` toolchains, or `0x00840000` in upstream GNU `binutils`), `PT_LOAD` segments in PSP user or kernel RAM
-(`0x08800000`–`0x0BFFFFFF` or `0x88000000`–`0x8BFFFFFF`), and a 52-byte `SceModuleInfo` record in
-`.rodata.sceModuleInfo` (or at file offset `PT_LOAD[0].p_paddr & 0x7FFFFFFF`) giving module name, version, and
-attributes.
-
-[PPSSPP ELF reader](https://github.com/hrydgard/ppsspp/blob/ee4594feff26e6a5c0bc2accfed19e9c5c117083/Core/ELF/ElfReader.cpp),
-[PPSSPP module info layout](https://github.com/hrydgard/ppsspp/blob/ee4594feff26e6a5c0bc2accfed19e9c5c117083/Core/HLE/sceKernelModule.h),
-[PSPSDK linker script](https://github.com/pspdev/pspsdk/blob/f9f8790beb24e4ceff1eef3359ce9caafdd86954/src/base/linkfile.prx.in),
-[pspdev binutils MIPS flags](https://github.com/pspdev/binutils-gdb/blob/1bf9b3f9be9d82cc89374ca916cd4e8e6115dcf8/include/elf/mips.h)
-
-#### Sony PlayStation Portable relocatable module in PRX format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.prx`
-
-Relocatable ELF modules using PSP-specific ELF types (`0xFFA0`) and relocation data; encrypted/packaged modules carry a
-`~PSP` header.
-
-[PPSSPP PRX decrypter](https://github.com/hrydgard/ppsspp/blob/cdf563b85c42c275ec2835a0883f48d63a9c9406/Core/ELF/PrxDecrypter.cpp)
-
 ### Sony PlayStation Vita
 
 #### Sony PlayStation Vita game card image in PSV format

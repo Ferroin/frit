@@ -3314,7 +3314,8 @@
         "sony-playstation-1-ecm"
       ],
       ".elf": [
-        "sony-playstation-2-elf"
+        "sony-playstation-2-elf",
+        "sony-playstation-portable-elf"
       ],
       ".exe": [
         "sony-playstation-1-exe"
@@ -3721,6 +3722,9 @@
       ],
       ".prc": [
         "palm-prc"
+      ],
+      ".prx": [
+        "sony-playstation-portable-prx"
       ],
       ".ps-exe": [
         "sony-playstation-1-exe"
@@ -4440,10 +4444,12 @@
       "sony-playstation-portable-chd-cd",
       "sony-playstation-portable-cso",
       "sony-playstation-portable-eboot-pbp",
+      "sony-playstation-portable-elf",
       "sony-playstation-portable-iso",
       "sony-playstation-portable-isz",
       "sony-playstation-portable-npdrm",
       "sony-playstation-portable-pbp",
+      "sony-playstation-portable-prx",
       "sony-playstation-portable-zso",
       "super-nintendo-entertainment-system-bml",
       "super-nintendo-entertainment-system-gdsf",

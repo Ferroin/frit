@@ -21,7 +21,13 @@ lazy from pathlib import Path
 from ._pbp import LibRetroPBP, RAPSPPBPHash
 from .._platform import Platform
 from ...rom.base import ROM, CompoundROMFormat, ROMConverter, ROMFile, ROMFSDir, ROMFSFile, ROMMedia
-from ...rom.hash import DeferredHash
+from ...rom.executable.elf import ELF_MAGIC
+from ...rom.flat import FlatROM
+from ...rom.hash import DeferredHash, LibRetroCRC, RANotSupported
+from ...rom.header.core import FixedHeader
+from ...rom.header.data import HeaderDataMeta
+from ...rom.header.exceptions import BadHeader
+from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...rom.optical.base import (
     OPTICAL_MEDIA_TYPES,
     CDUserData,
@@ -45,6 +51,7 @@ lazy from ._psp_plugin import npdrm_keys
 lazy from .._isz import isz_capacity, load_isz
 lazy from ...file import open_file, retain_opened_file
 lazy from ...file.expansion import check_expanded_size
+lazy from ...rom.executable.elf import EM_MIPS, ET_EXEC, PT_LOAD, InvalidELF, parse_elf
 lazy from ...rom.fs.iso9660 import ISO9660Image
 lazy from ...rom.optical.base import retain_disc_sources
 lazy from ...rom.optical.chd.content import open_chd_file
@@ -52,6 +59,7 @@ lazy from ...rom.optical.chd.dvd import CHDDVD
 lazy from ...rom.optical.convert import open_output
 lazy from ...rom.optical.cue import CUETrack, CUETrackType
 lazy from ...types.exceptions import FRITException
+lazy from ...util import stream_lock
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterator, Sequence
@@ -61,6 +69,8 @@ if TYPE_CHECKING:
     from ...file import FileObjectInfo
     from ...file.patch import Patch
     from ...rom.base import ROMPart
+    from ...rom.executable.elf import ELFHeader, ELFSegment
+    from ...rom.header.core import BaseHeader
     from ...types.file import ROBinary
     from ...types.info import InfoDict, InfoProp
 
@@ -625,6 +635,212 @@ class PSPEbootPBP(
         return super().info | {'parameters': cast('InfoProp', self.parameters)}
 
 
+_PSP_MIPS_MACHINE_MASK: Final = 0x00ff_0000
+_PSP_MIPS_MACHINES: Final = frozenset({0x00a2_0000, 0x0084_0000})
+_ET_SCE_PSP_PRX: Final = 0xffa0
+_PSP_RAM_RANGES: Final = ((0x0880_0000, 0x0c00_0000), (0x8800_0000, 0x8c00_0000))
+_SCE_MODULE_INFO_SIZE: Final = 52
+_PSP_ENC_MAGIC: Final = b'~PSP'
+_PSP_ENC_HEADER_SIZE: Final = 0x150
+
+
+def _in_psp_ram(segment: ELFSegment) -> bool:
+    end = segment.virtual_address + segment.memory_size
+    return any(start <= segment.virtual_address and end <= limit for start, limit in _PSP_RAM_RANGES)
+
+
+def _read_sce_module_info(file: ROBinary, offset: int) -> tuple[str, tuple[int, int], int] | None:
+    with stream_lock(file):
+        file.seek(offset)
+        raw = file.read(_SCE_MODULE_INFO_SIZE)
+    if len(raw) < _SCE_MODULE_INFO_SIZE:
+        return None
+    attrs, ver_minor, ver_major = struct.unpack_from('<HBB', raw, 0)
+    name = raw[4:32].split(b'\0', 1)[0].decode('ascii', errors='replace').strip()
+    return (name, (ver_major, ver_minor), attrs)
+
+
+def _psp_elf_entry(header: BaseHeader) -> int:
+    return cast(PSPELFHeader, header).elf.entry_point
+
+
+def _psp_elf_name(header: BaseHeader) -> str:
+    return cast(PSPELFHeader, header).module_name
+
+
+def _psp_elf_version(header: BaseHeader) -> tuple[int, int] | None:
+    return cast(PSPELFHeader, header).module_version
+
+
+class PSPELFHeader(
+    FixedHeader,
+    name='PlayStation Portable ELF header',
+    regex=re.compile(re.escape(ELF_MAGIC) + rb'.{48}', re.DOTALL),
+    fields=(HeaderFieldMeta(name='ELF header', type=FieldType.FIXED_STRING, size=0x34),),
+    data=(
+        HeaderDataMeta(name='Entry Point', parser=_psp_elf_entry),
+        HeaderDataMeta(name='Module Name', parser=_psp_elf_name),
+        HeaderDataMeta(name='Module Version', parser=_psp_elf_version),
+    ),
+):
+    '''ELF header and optional SceModuleInfo metadata of a PSP executable.'''
+    __slots__ = ('_elf', '_module_name', '_module_version')
+
+    @property
+    def elf(self: Self) -> ELFHeader:
+        '''Parsed ELF header.'''
+        return self._elf
+
+    @property
+    def module_name(self: Self) -> str:
+        '''Module name from SceModuleInfo, or empty if absent.'''
+        return self._module_name
+
+    @property
+    def module_version(self: Self) -> tuple[int, int] | None:
+        '''Module version (major, minor) from SceModuleInfo, or None if absent.'''
+        return self._module_version
+
+    def _init_header(self: Self, file: ROBinary) -> None:
+        with stream_lock(file):
+            super()._init_header(file)
+
+        try:
+            elf = parse_elf(file)
+        except InvalidELF as error:
+            raise BadHeader(str(error)) from error
+
+        if (elf.bits, elf.byte_order, elf.type, elf.machine) != (32, 'little', ET_EXEC, EM_MIPS):
+            raise BadHeader('Expected a 32-bit little-endian MIPS executable')
+        if (elf.flags & _PSP_MIPS_MACHINE_MASK) not in _PSP_MIPS_MACHINES:
+            raise BadHeader('ELF does not carry PSP Allegrex machine flags')
+
+        load_segments = tuple(segment for segment in elf.segments if segment.type == PT_LOAD)
+        if not load_segments or any(segment.memory_size and not _in_psp_ram(segment) for segment in load_segments):
+            raise BadHeader('ELF load segment lies outside PSP RAM')
+
+        module_name = ''
+        module_version: tuple[int, int] | None = None
+        modinfo_offset = load_segments[0].physical_address & 0x7fff_ffff
+        if modinfo_offset:
+            parsed = _read_sce_module_info(file, modinfo_offset)
+            if parsed is not None:
+                module_name, module_version, _ = parsed
+
+        self._elf = elf
+        self._module_name = module_name
+        self._module_version = module_version
+
+
+class PSPELF(
+    FlatROM,
+    name='Sony PlayStation Portable Executable (ELF)',
+    id='sony-playstation-portable-elf',
+    file_extensions=frozenset({'.elf'}),
+    platform=PLATFORM,
+    media_types=(ROMMedia.DIGITAL_FILE,),
+    headers=(PSPELFHeader,),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroCRC,
+):
+    '''A standalone PlayStation Portable executable in ELF format.'''
+    __slots__ = ()
+
+
+def _psp_prx_encrypted(header: BaseHeader) -> bool:
+    return cast(PSPPRXHeader, header).encrypted
+
+
+def _psp_prx_name(header: BaseHeader) -> str:
+    return cast(PSPPRXHeader, header).module_name
+
+
+def _psp_prx_version(header: BaseHeader) -> tuple[int, int] | None:
+    return cast(PSPPRXHeader, header).module_version
+
+
+class PSPPRXHeader(
+    FixedHeader,
+    name='PlayStation Portable PRX header',
+    regex=re.compile(rb'(?:' + re.escape(ELF_MAGIC) + rb'|' + re.escape(_PSP_ENC_MAGIC) + rb')'),
+    fields=(HeaderFieldMeta(name='Magic', type=FieldType.FIXED_STRING, size=4),),
+    data=(
+        HeaderDataMeta(name='Encrypted', parser=_psp_prx_encrypted),
+        HeaderDataMeta(name='Module Name', parser=_psp_prx_name),
+        HeaderDataMeta(name='Module Version', parser=_psp_prx_version),
+    ),
+):
+    '''Header of an unencrypted ELF or encrypted ~PSP PlayStation Portable PRX module.'''
+    __slots__ = ('_encrypted', '_module_name', '_module_version')
+
+    @property
+    def encrypted(self: Self) -> bool:
+        '''Whether the PRX module is wrapped in a ~PSP encrypted container.'''
+        return self._encrypted
+
+    @property
+    def module_name(self: Self) -> str:
+        '''Module name, or empty if absent.'''
+        return self._module_name
+
+    @property
+    def module_version(self: Self) -> tuple[int, int] | None:
+        '''Module version (major, minor), or None if absent.'''
+        return self._module_version
+
+    def _init_header(self: Self, file: ROBinary) -> None:
+        with stream_lock(file):
+            super()._init_header(file)
+            file.seek(0)
+            prefix = file.read(_PSP_ENC_HEADER_SIZE)
+
+        if prefix.startswith(_PSP_ENC_MAGIC):
+            if len(prefix) < _PSP_ENC_HEADER_SIZE:
+                raise BadHeader('Truncated ~PSP header')
+            ver_minor, ver_major = prefix[6], prefix[7]
+            self._encrypted = True
+            self._module_name = prefix[0x0a:0x26].split(b'\0', 1)[0].decode('ascii', errors='replace').strip()
+            self._module_version: tuple[int, int] | None = (ver_major, ver_minor)
+            return
+
+        try:
+            elf = parse_elf(file)
+        except InvalidELF as error:
+            raise BadHeader(str(error)) from error
+
+        if (elf.bits, elf.byte_order, elf.type, elf.machine) != (32, 'little', _ET_SCE_PSP_PRX, EM_MIPS):
+            raise BadHeader('Expected a 32-bit little-endian MIPS PSP PRX ELF module')
+
+        module_name = ''
+        module_version: tuple[int, int] | None = None
+        load_segments = tuple(segment for segment in elf.segments if segment.type == PT_LOAD)
+        if load_segments:
+            modinfo_offset = load_segments[0].physical_address & 0x7fff_ffff
+            if modinfo_offset:
+                parsed = _read_sce_module_info(file, modinfo_offset)
+                if parsed is not None:
+                    module_name, module_version, _ = parsed
+
+        self._encrypted = False
+        self._module_name = module_name
+        self._module_version = module_version
+
+
+class PSPPRX(
+    FlatROM,
+    name='Sony PlayStation Portable Relocatable Module (PRX)',
+    id='sony-playstation-portable-prx',
+    file_extensions=frozenset({'.prx'}),
+    platform=PLATFORM,
+    media_types=(ROMMedia.DIGITAL_FILE,),
+    headers=(PSPPRXHeader,),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroCRC,
+):
+    '''A PlayStation Portable relocatable module in ELF or ~PSP PRX format.'''
+    __slots__ = ()
+
+
 PLAYSTATION_PORTABLE: Final = CompoundROMFormat(
     name='Sony PlayStation Portable Disc Image', id='sony-playstation-portable',
     aliases=frozenset({'sony-psp', 'playstation-portable', 'psp'}), platform=PLATFORM,
@@ -639,9 +855,11 @@ FORMATS: Final = (
     PSPCHDCD,
     PSPCSO,
     PSPEbootPBP,
+    PSPELF,
     PSPISO,
     PSPISZ,
     PSPNPDRM,
     PSPPBP,
+    PSPPRX,
     PSPZSO,
 )
