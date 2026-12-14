@@ -504,7 +504,6 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Commodore CMD FD-2000 / FD-4000 disk image in D1M / D2M / D4M format](./UNSUPPORTED.md#commodore-cmd-fd-2000--fd-4000-disk-image-in-d1m--d2m--d4m-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore CMD HD hard disk image in DHD format](./UNSUPPORTED.md#commodore-cmd-hd-hard-disk-image-in-dhd-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore disk image in X64 format](./UNSUPPORTED.md#commodore-disk-image-in-x64-format) | ❌ | ❌ | ❌ | — | — |
-| [Floppy disk image in DMK format](./UNSUPPORTED.md#floppy-disk-image-in-dmk-format) | ❌ | ❌ | ❌ | — | — |
 | [Fujitsu FM Towns disk image in D88 format](./rom/fujitsu.md#fujitsu-fm-towns-disk-image-in-d88-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Fujitsu FM Towns disk image in HDM format](./rom/fujitsu.md#fujitsu-fm-towns-disk-image-in-hdm-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Fujitsu FM Towns floppy disk image in HxC MFM format](./UNSUPPORTED.md#fujitsu-fm-towns-floppy-disk-image-in-hxc-mfm-format) | ❌ | ❌ | ❌ | — | — |
@@ -516,6 +515,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [IBM PC virtual hard disk image in VHD format](./UNSUPPORTED.md#ibm-pc-virtual-hard-disk-image-in-vhd-format) | ❌ | ❌ | ❌ | — | — |
 | [MSX compressed floppy disk image in XSA format](./rom/microsoft.md#msx-compressed-floppy-disk-image-in-xsa-format) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
 | [MSX disk image](./rom/microsoft.md#msx-disk-image) | ✅ | ✅ | ❌ | ✅ | ❌ |
+| [MSX floppy disk image in DMK format](./rom/microsoft.md#msx-floppy-disk-image-in-dmk-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [MSX floppy image in fMSX FDI format](./rom/microsoft.md#msx-floppy-image-in-fmsx-fdi-format) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
 | [MSX hard disk image](./rom/microsoft.md#msx-hard-disk-image) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [NEC PC-8000 / PC-8800 disk image in D88 format](./rom/nec.md#nec-pc-8000--pc-8800-disk-image-in-d88-format) | ✅ | ✅ | ❌ | ⚠️ | ❌ |

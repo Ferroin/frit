@@ -4,9 +4,10 @@
 '''ROM format classes for MSX cartridge, cassette, floppy disk, and hard disk images.'''
 
 import re
+import struct
 
 from pathlib import Path
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Protocol, cast
 lazy from io import BytesIO
 
 from .._platform import Platform
@@ -17,10 +18,11 @@ from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
 from ...rom.header.core import FixedHeader
 from ...rom.header.data import HeaderDataMeta, validate_via_header_regex
+from ...rom.header.exceptions import BadHeader
 from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...rom.magnetic import MagneticMedia, MagneticROM, _MagneticROMMeta
 from ...types.format import PRIORITY_HEURISTIC, PRIORITY_STEP, FormatMatch
-from ...util import preserve_stream_position
+from ...util import file_size, preserve_stream_position, stream_lock
 lazy from . import _msx_media
 lazy from ._cas import CASImage
 lazy from ...rom.fs.fat import FATImage
@@ -618,12 +620,130 @@ class MSXCassetteWAV(
         return CASImage(source)
 
 
+_DMK_HEADER_SIZE: Final = 16
+_DMK_IDAM_TABLE_SIZE: Final = 128
+_DMK_MAX_TRACK_LENGTH: Final = 0x4000
+_DMK_HEADER_STRUCT: Final = struct.Struct('<BBHB7sI')
+_DMK_IDAM_STRUCT: Final = struct.Struct('<64H')
+
+
+def _dmk_write_protected(header: BaseHeader) -> bool:
+    return cast(MSXDiskDMKHeader, header).write_protected
+
+
+def _dmk_tracks(header: BaseHeader) -> int:
+    return cast(MSXDiskDMKHeader, header).tracks
+
+
+def _dmk_sides(header: BaseHeader) -> int:
+    return cast(MSXDiskDMKHeader, header).sides
+
+
+def _dmk_track_length(header: BaseHeader) -> int:
+    return cast(MSXDiskDMKHeader, header).track_length
+
+
+class MSXDiskDMKHeader(
+    FixedHeader,
+    name='MSX DMK floppy disk header',
+    regex=re.compile(rb'[\x00\xff].{4}\x00{7}(?:\x00{4}|\x78\x56\x34\x12)', re.DOTALL),
+    fields=(HeaderFieldMeta(name='DMK header', type=FieldType.FIXED_STRING, size=_DMK_HEADER_SIZE),),
+    data=(
+        HeaderDataMeta(name='Write Protected', parser=_dmk_write_protected),
+        HeaderDataMeta(name='Tracks', parser=_dmk_tracks),
+        HeaderDataMeta(name='Sides', parser=_dmk_sides),
+        HeaderDataMeta(name='Track Length', parser=_dmk_track_length),
+    ),
+):
+    '''16-byte header and track IDAM table validation for an MSX DMK floppy image.'''
+    __slots__ = ('_write_protected', '_tracks', '_sides', '_track_length')
+
+    @property
+    def write_protected(self: Self) -> bool:
+        '''Whether the image is marked write-protected.'''
+        return self._write_protected
+
+    @property
+    def tracks(self: Self) -> int:
+        '''Number of tracks (cylinders) recorded in the image.'''
+        return self._tracks
+
+    @property
+    def sides(self: Self) -> int:
+        '''Number of sides (1 or 2).'''
+        return self._sides
+
+    @property
+    def track_length(self: Self) -> int:
+        '''Byte length of each track record, including its 128-byte IDAM table.'''
+        return self._track_length
+
+    def _init_header(self: Self, file: ROBinary) -> None:
+        with stream_lock(file):
+            super()._init_header(file)
+            total = file_size(file)
+            raw = cast(bytes, self.fields['DMK header'])
+            wp, tracks, track_length, flags, reserved, native = _DMK_HEADER_STRUCT.unpack(raw)
+            if wp not in (0x00, 0xff) or tracks == 0 or not (_DMK_IDAM_TABLE_SIZE <= track_length <= _DMK_MAX_TRACK_LENGTH):
+                raise BadHeader('Invalid DMK header geometry')
+            if reserved != bytes(7) or native not in (0, 0x1234_5678):
+                raise BadHeader('Invalid DMK reserved or mode fields')
+            sides = 1 if (flags & 0x10) else 2
+            expected_size = _DMK_HEADER_SIZE + tracks * sides * track_length
+            if total != expected_size:
+                raise BadHeader('DMK file size does not match header geometry')
+
+            # Validate the first track's 128-byte IDAM pointer table.
+            file.seek(_DMK_HEADER_SIZE)
+            idam_raw = file.read(_DMK_IDAM_TABLE_SIZE)
+            if len(idam_raw) != _DMK_IDAM_TABLE_SIZE:
+                raise BadHeader('Truncated DMK IDAM table')
+
+        prev = 0
+        seen_zero = False
+        for entry in _DMK_IDAM_STRUCT.unpack(idam_raw):
+            if entry == 0:
+                seen_zero = True
+                continue
+            if seen_zero or (entry & 0x4000):
+                raise BadHeader('Malformed DMK IDAM pointer table')
+            offset = entry & 0x3fff
+            if not (_DMK_IDAM_TABLE_SIZE <= offset < track_length) or offset <= prev:
+                raise BadHeader('Out-of-range or unsorted DMK IDAM offset')
+            prev = offset
+
+        self._write_protected = bool(wp == 0xff)
+        self._tracks = int(tracks)
+        self._sides = sides
+        self._track_length = int(track_length)
+
+
+class MSXDiskDMK(
+    MagneticROM,
+    meta=_MagneticROMMeta,
+    name='MSX Floppy Disk Image (DMK)',
+    id='microsoft-msx-dmk',
+    aliases=frozenset({'msx-dmk'}),
+    file_extensions=frozenset({'.dmk', '.dsk'}),
+    platform=PLATFORM,
+    media_types=(MagneticMedia.FLOPPY_35,),
+    file_size=FileSizeConstraint(minimum=_DMK_HEADER_SIZE + _DMK_IDAM_TABLE_SIZE),
+    multi_image=True,
+    headers=(MSXDiskDMKHeader,),
+    ra_hash=RAFullMD5,
+    lr_crc=LibRetroCRC,
+):
+    '''An MSX floppy disk image in David Keil DMK format.'''
+    __slots__ = ()
+
+
 #: The formats provided by this module.
 FORMATS: Final = (
     MSXCartridge,
     MSXCassette,
     MSXDisk,
     MSXHardDisk,
+    MSXDiskDMK,
     MSXDiskXSA,
     MSXDiskFDI,
     MSXCassetteWAV,

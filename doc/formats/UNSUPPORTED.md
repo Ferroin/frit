@@ -2092,20 +2092,6 @@ Their hash tables and data blocks reconstruct the game filesystem.
 [Libretro core documentation](https://docs.libretro.com/library/xenia_edge/),
 [Format documentation](https://reverseengineering.wiki/index.php/Format%3ASTFS_%28Xbox_360_package%29)
 
-### Multiple platforms
-
-#### Floppy disk image in DMK format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.dmk`, also `.dsk`
-
-A 16-byte header gives write protection, track count, track length, and disk flags. A
-128-byte table at the start of each track record identifies ID address marks and their density. The
-header fields and file length establish the geometry for MSX and TRS-80-compatible disk images.
-
-[Libretro core documentation](https://docs.libretro.com/library/openmsx/),
-[Format documentation](https://github.com/openMSX/openMSX/blob/412aed44839bba56a9f8cb3eb44498225983a6fd/src/fdc/DMKDiskImage.cc)
-
 ### NEC PC-9800 / PC-9801
 
 #### NEC PC-9800 / PC-9801 floppy disk image in D88 format

@@ -1103,6 +1103,10 @@
         "microsoft-msx-disk"
       ],
       [
+        "msx-dmk",
+        "microsoft-msx-dmk"
+      ],
+      [
         "msx-fdi",
         "microsoft-msx-fdi"
       ],
@@ -3283,6 +3287,9 @@
       ".di2": [
         "microsoft-msx-disk"
       ],
+      ".dmk": [
+        "microsoft-msx-dmk"
+      ],
       ".do": [
         "apple-ii-dos-order"
       ],
@@ -3308,6 +3315,7 @@
         "apple-ii-dos-order",
         "apple-ii-prodos-order",
         "microsoft-msx-disk",
+        "microsoft-msx-dmk",
         "microsoft-msx-hdd"
       ],
       ".dump": [
@@ -4242,6 +4250,7 @@
       "microsoft-msx-cartridge",
       "microsoft-msx-cas",
       "microsoft-msx-disk",
+      "microsoft-msx-dmk",
       "microsoft-msx-fdi",
       "microsoft-msx-hdd",
       "microsoft-msx-wav",
