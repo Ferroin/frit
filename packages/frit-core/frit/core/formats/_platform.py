@@ -37,6 +37,7 @@ class Platform(StrEnum):
     BANDAI_SUFAMI_TURBO = 'Bandai Sufami Turbo'
     BANDAI_WONDERSWAN = 'Bandai WonderSwan'
     BANDAI_WONDERSWAN_COLOR = 'Bandai WonderSwan Color'
+    BYTEPUSHER = 'BytePusher'
     CD_EG = 'CD+EG'
     CD_G = 'CD+G'
     COLECO_COLECOVISION = 'Coleco ColecoVision'

@@ -604,24 +604,6 @@ The header includes a little-endian checksum and jump entries. Obentou checks fo
 [cc65 checksum writer](https://github.com/cc65/cc65/blob/02647328e9d19ca765c3b209f619b0320335f2f0/util/gamate/gamate-fixcart.c),
 [MAME Gamate software list](https://github.com/mamedev/mame/blob/master/hash/gamate.xml)
 
-### BytePusher
-
-#### BytePusher memory image
-
-- **Support Planned**: Yes
-- **File Extensions**: `.bp`, `.bytepusher`
-
-The file initializes VM memory starting at address zero. Extension and a maximum size of 16 MiB provide
-identification. The opening bytes hold the initial program counter at offsets `0x02`–`0x04` (big-endian),
-the video bank at `0x05`, and the audio page at `0x06`–`0x07` (big-endian).
-
-[BytePusher machine and file format](https://esolangs.org/wiki/BytePusher),
-[Obentou memory image loader](https://github.com/yughias/Obentou/blob/a15d618281a26473b7fa3948a2b14a9eb0d67159/src/cores/bytepusher/bytepusher.c)
-
-Freely licensed samples: [Random Pattern](https://github.com/mad4j/rustedbytes-bytepusher-rombuilder/blob/ff98d41127c83334be649be071fcf3c3e49d1564/roms/RandomPattern.BytePusher) (`GPL-3.0-only`, [license](https://github.com/mad4j/rustedbytes-bytepusher-rombuilder/blob/ff98d41127c83334be649be071fcf3c3e49d1564/LICENSE)),
-[Noise](https://github.com/mad4j/rustedbytes-bytepusher-rombuilder/blob/ff98d41127c83334be649be071fcf3c3e49d1564/roms/Noise.BytePusher) (`GPL-3.0-only`, [license](https://github.com/mad4j/rustedbytes-bytepusher-rombuilder/blob/ff98d41127c83334be649be071fcf3c3e49d1564/LICENSE)),
-[Snake](https://github.com/mad4j/rustedbytes-bytepusher-rombuilder/blob/ff98d41127c83334be649be071fcf3c3e49d1564/roms/Snake.BytePusher) (`GPL-3.0-only`, [license](https://github.com/mad4j/rustedbytes-bytepusher-rombuilder/blob/ff98d41127c83334be649be071fcf3c3e49d1564/LICENSE))
-
 ### Casio Loopy
 
 #### Casio Loopy cartridge dump with internal header

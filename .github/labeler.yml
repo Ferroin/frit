@@ -244,6 +244,14 @@ component/formats/bizhawk:
               - packages/frit-core/frit/core/formats/bizhawk/**
               - tests/core/formats/bizhawk/**
 
+component/formats/bytepusher:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - doc/formats/rom/bytepusher.md
+              - packages/frit-core/frit/core/formats/bytepusher/**
+              - tests/core/formats/bytepusher/**
+
 component/formats/coleco:
   - any:
       - changed-files:
