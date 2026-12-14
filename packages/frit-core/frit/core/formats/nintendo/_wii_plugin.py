@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from ._rvz_plugin import RVZPluginConfig
-from ...plugin import FormatPlugin, PluginKind, active_plugin_config
+from ...plugin import FormatPlugin, PluginKind, ROMInfoCacheAction, active_plugin_config
 lazy from ...registry import FORMAT_REGISTRY
 
 if TYPE_CHECKING:
@@ -73,6 +73,21 @@ class WiiPlugin(
        '''
 
     __slots__ = ()
+
+    def rom_info_cache_action(
+        self: Self, format_id: str, previous_version: str, current_version: str,
+    ) -> ROMInfoCacheAction:
+        # Before NKit support, compacted disc images could be reported as ISO or GCZ.
+        if format_id in ('nintendo-wii-iso', 'nintendo-wii-gcz', 'nintendo-wii') and previous_version != current_version:
+            try:
+                previous = tuple(map(int, previous_version.split('.')))
+                current = tuple(map(int, current_version.split('.')))
+            except ValueError:
+                return ROMInfoCacheAction.REFRESH_ALL
+            if min(previous, current) <= (0, 1, 0) < max(previous, current):
+                return ROMInfoCacheAction.REFRESH_ALL
+        return super().rom_info_cache_action(format_id, previous_version, current_version)
+
 
 
 def wii_keys() -> tuple[bytes | None, bytes | None, bytes | None]:

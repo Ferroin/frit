@@ -88,7 +88,8 @@ Uses the file headers and data blocks on each disk side. Files expose their PRG,
 - **Timestamps from Filesystem Metadata**: No
 - **Verified Against Real Dumps**: Yes
 - **ROM Format IDs**: `nintendo-gamecube-ciso`, `nintendo-gamecube-gcz`, `nintendo-gamecube-iso`,
-  `nintendo-gamecube-isz`, `nintendo-gamecube-rvz`, `nintendo-gamecube-wia`
+  `nintendo-gamecube-isz`, `nintendo-gamecube-nkit-gcz`, `nintendo-gamecube-nkit-iso`, `nintendo-gamecube-rvz`,
+  `nintendo-gamecube-tgc`, `nintendo-gamecube-wia`
 
 Uses the file and directory table referenced by the GameCube disc header. File offsets are in bytes.
 
@@ -287,7 +288,8 @@ decryption requirements apply. Filesystems inside the content records are opaque
 - **Timestamps from Filesystem Metadata**: No
 - **Verified Against Real Dumps**: Yes
 - **ROM Format IDs**: `nintendo-wii-ciso`, `nintendo-wii-gcz`, `nintendo-wii-iso`, `nintendo-wii-isz`,
-  `nintendo-wii-nfs`, `nintendo-wii-rvz`, `nintendo-wii-wbfs`, `nintendo-wii-wia`
+  `nintendo-wii-nfs`, `nintendo-wii-nkit-gcz`, `nintendo-wii-nkit-iso`, `nintendo-wii-rvz`, `nintendo-wii-wbfs`,
+  `nintendo-wii-wia`
 
 Uses the file and directory table referenced by the header of a Wii partition. File offsets are in four-byte words.
 The ROM reader supplies the decrypted partition data.

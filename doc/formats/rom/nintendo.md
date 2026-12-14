@@ -332,7 +332,8 @@ checked as it is read. The disc is validated and parsed as for the ISO format.
 - **File Extensions**: `.iso`
 - **Format ID**: `nintendo-gamecube-iso`
 - **Converts From**: `nintendo-gamecube-ciso`, `nintendo-gamecube-gcz`, `nintendo-gamecube-isz`,
-  `nintendo-gamecube-rvz`, `nintendo-gamecube-wia`
+  `nintendo-gamecube-nkit-gcz`, `nintendo-gamecube-nkit-iso`, `nintendo-gamecube-rvz`, `nintendo-gamecube-tgc`,
+  `nintendo-gamecube-wia`
 
 The image must hold the data of the whole disc as a sequence of 2048-byte sectors. Detection requires the GameCube magic
 word in the disc header, and that the image contains the disc header, BI2, apploader, and every segment of the boot DOL.
@@ -359,6 +360,39 @@ FRIT finds the numbered companion files in the same directory or archive.
 
 [EZB Systems ISZ specification](https://www.ezbsystems.com/isz/iszspec.txt), [libMirage ISZ reader](https://github.com/cdemu/cdemu/blob/master/libmirage/filters/filter-isz/filter-stream.c)
 
+### Nintendo GameCube Game Disc image in NKit GCZ format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Yes
+- **Supported Filesystems**: [GameCube FST](../filesystem.md#gamecube-fst)
+- **Verified Against Real Dumps**: No
+- **Detection**: GCZ wrapper, decoded NKit v1 header, and platform disc structure
+- **File Extensions**: `.nkit.gcz`
+- **Format ID**: `nintendo-gamecube-nkit-gcz`
+
+NKit v1 compacts disc gaps and relocates files. The reader expands the gaps and restores file offsets.
+The NKit image is stored in a Dolphin GCZ wrapper.
+
+[NKit v1 format specification](https://wiki.gbatemp.net/wiki/NKit/NKitFormat)
+
+### Nintendo GameCube Game Disc image in NKit ISO format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Yes
+- **Supported Filesystems**: [GameCube FST](../filesystem.md#gamecube-fst)
+- **Verified Against Real Dumps**: No
+- **Detection**: NKit v1 header and platform disc structure
+- **File Extensions**: `.nkit.iso`
+- **Format ID**: `nintendo-gamecube-nkit-iso`
+
+NKit v1 compacts disc gaps and relocates files. The reader expands the gaps and restores file offsets.
+
+[NKit v1 format specification](https://wiki.gbatemp.net/wiki/NKit/NKitFormat)
+
 ### Nintendo GameCube Game Disc image in RVZ format
 
 - **Detect Support**: Yes
@@ -371,10 +405,28 @@ FRIT finds the numbered companion files in the same directory or archive.
 - **File Extensions**: `.rvz`
 - **Format ID**: `nintendo-gamecube-rvz`
 - **Converts From**: `nintendo-gamecube-ciso`, `nintendo-gamecube-gcz`, `nintendo-gamecube-iso`,
-  `nintendo-gamecube-isz`, `nintendo-gamecube-wia`
+  `nintendo-gamecube-isz`, `nintendo-gamecube-nkit-gcz`, `nintendo-gamecube-nkit-iso`, `nintendo-gamecube-tgc`,
+  `nintendo-gamecube-wia`
 
 Reads RVZ-compressed GameCube disc images using the same disc structure validation and header/apploader/DOL parsing as
 the ISO format.
+
+### Nintendo GameCube Game Disc image in TGC format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Yes
+- **Supported Filesystems**: [GameCube FST](../filesystem.md#gamecube-fst)
+- **Verified Against Real Dumps**: No
+- **Detection**: TGC header and embedded GameCube disc structure
+- **File Extensions**: `.tgc`
+- **Format ID**: `nintendo-gamecube-tgc`
+
+The TGC header maps an embedded GameCube disc image. FRIT adjusts the boot DOL and filesystem
+offsets to expose the embedded disc as an ISO stream.
+
+[Dolphin TGC reader](https://github.com/dolphin-emu/dolphin/blob/432b41f93cc77cc261a11fd182c74c21cfbcd149/Source/Core/DiscIO/TGCBlob.cpp)
 
 ### Nintendo GameCube Game Disc image in WIA format
 
@@ -929,7 +981,7 @@ for the ISO format.
 - **File Extensions**: `.iso`
 - **Format ID**: `nintendo-wii-iso`
 - **Converts From**: `nintendo-wii-ciso`, `nintendo-wii-gcz`, `nintendo-wii-isz`, `nintendo-wii-nfs`,
-  `nintendo-wii-rvz`, `nintendo-wii-wbfs`, `nintendo-wii-wia`
+  `nintendo-wii-nkit-gcz`, `nintendo-wii-nkit-iso`, `nintendo-wii-rvz`, `nintendo-wii-wbfs`, `nintendo-wii-wia`
 
 Validation inspects only the unencrypted portions of the disc (Wii magic word, partition table at `0x40000`, and region
 setting at `0x4E000`). With a [configured Wii Common Key](../../user/CONFIG.md#wii-common-key), encrypted partitions are
@@ -982,6 +1034,49 @@ size of the disc, so the data is that of the smallest single-layer or dual-layer
 images store the Wii partitions unencrypted, so partition filesystems (`fsX` parts) can be read without the Wii Common
 Key. The data differs from that of an ISO image of the same disc.
 
+### Nintendo Wii Optical Disk image in NKit GCZ format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Yes
+- **Supported Filesystems**: [Wii FST](../filesystem.md#wii-fst)
+- **Verified Against Real Dumps**: No
+- **Detection**: GCZ wrapper, decoded NKit v1 header, and platform disc structure
+- **File Extensions**: `.nkit.gcz`
+- **Format ID**: `nintendo-wii-nkit-gcz`
+
+NKit v1 compacts disc gaps and stores Wii partitions without encryption or sector hashes. FRIT expands the
+gaps and exposes the partition filesystems. With the configured Wii common key (`wii_common_key`), conversion can rebuild
+sector hashes and encryption for partitions using key index 0. Otherwise, conversion produces an unencrypted disc image.
+
+If the source removed the update partition, the output omits that partition and cannot reproduce the
+original disc byte for byte.
+The NKit image is stored in a Dolphin GCZ wrapper.
+
+[NKit v1 format specification](https://wiki.gbatemp.net/wiki/NKit/NKitFormat)
+
+### Nintendo Wii Optical Disk image in NKit ISO format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Yes
+- **Supported Filesystems**: [Wii FST](../filesystem.md#wii-fst)
+- **Verified Against Real Dumps**: No
+- **Detection**: NKit v1 header and platform disc structure
+- **File Extensions**: `.nkit.iso`
+- **Format ID**: `nintendo-wii-nkit-iso`
+
+NKit v1 compacts disc gaps and stores Wii partitions without encryption or sector hashes. FRIT expands the
+gaps and exposes the partition filesystems. With the configured Wii common key (`wii_common_key`), conversion can rebuild
+sector hashes and encryption for partitions using key index 0. Otherwise, conversion produces an unencrypted disc image.
+
+If the source removed the update partition, the output omits that partition and cannot reproduce the
+original disc byte for byte.
+
+[NKit v1 format specification](https://wiki.gbatemp.net/wiki/NKit/NKitFormat)
+
 ### Nintendo Wii Optical Disk image in RVZ format
 
 - **Detect Support**: Yes
@@ -996,7 +1091,7 @@ Key. The data differs from that of an ISO image of the same disc.
 - **File Extensions**: `.rvz`
 - **Format ID**: `nintendo-wii-rvz`
 - **Converts From**: `nintendo-wii-ciso`, `nintendo-wii-gcz`, `nintendo-wii-iso`, `nintendo-wii-isz`,
-  `nintendo-wii-nfs`, `nintendo-wii-wbfs`, `nintendo-wii-wia`
+  `nintendo-wii-nfs`, `nintendo-wii-nkit-gcz`, `nintendo-wii-nkit-iso`, `nintendo-wii-wbfs`, `nintendo-wii-wia`
 
 Reads RVZ-compressed Wii Optical Disc images, validating the unencrypted disc header, partition table, and region
 setting, and exposing partition filesystems (`fsX` parts) from the decrypted partition data stored in the RVZ image.
