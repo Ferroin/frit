@@ -303,8 +303,35 @@ class _GameBoyPlugin(
         return super().rom_info_cache_action(format_id, previous_version, current_version)
 
 
+class _Atari5200Plugin(
+    FormatPlugin,
+    name='Built-in Atari 5200 ROM formats',
+    kind=PluginKind.ROM,
+    registry=lambda: REGISTRY,
+    modules=('frit.core.formats.atari.a5200',),
+):
+    __slots__ = ()
+
+    def rom_info_cache_action(
+        self: Self, format_id: str, previous_version: str, current_version: str,
+    ) -> ROMInfoCacheAction:
+        # atari-5200 was split into atari-5200-raw and atari-5200-car.
+        if format_id in (
+            'atari-5200', 'atari-5200-car', 'atari-5200-raw',
+        ) and previous_version != current_version:
+            try:
+                old = tuple(map(int, previous_version.split('.')))
+                new = tuple(map(int, current_version.split('.')))
+            except ValueError:
+                return ROMInfoCacheAction.REFRESH_ALL
+            if min(old, new) <= (0, 1, 0) < max(old, new):
+                return ROMInfoCacheAction.REFRESH_ALL
+        return super().rom_info_cache_action(format_id, previous_version, current_version)
+
+
 _CONFIGURED_PLUGINS: Final = frozendict({
     ('apple', 'apple2'): _AppleIIPlugin,
+    ('atari', 'a5200'): _Atari5200Plugin,
     ('microsoft', 'msx'): _MSXPlugin,
     ('nintendo', 'ds'): DSPlugin,
     ('nintendo', 'gameboy'): _GameBoyPlugin,

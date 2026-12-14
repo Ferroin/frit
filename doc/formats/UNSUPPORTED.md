@@ -265,18 +265,6 @@ in a 512 KiB or 2 MiB flash layout.
 [piemu PFI specification](https://github.com/autch/piemu#readme),
 [piece-emu PFI writer](https://github.com/autch/piece-emu/blob/7396eafbacb71ff30ee3ddfe9d22177d9bbbfc94/src/tools/mkpfi.c)
 
-### Atari 5200
-
-#### Atari 5200 cartridge image in CAR format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.car`
-
-Images start with a 16-byte header (`CART` signature, big-endian cartridge type using 5200-specific type IDs, and ROM
-checksum) followed by the raw ROM data.
-
-[Atari800 CART format documentation](https://github.com/atari800/atari800/blob/98cc2dc749867c9c7317a0271ba062a6c797f886/DOC/cart.txt)
-
 ### Atari 7800
 
 #### Atari 7800 cartridge image with CDF descriptor
