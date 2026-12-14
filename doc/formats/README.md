@@ -564,8 +564,8 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | Format | Detect | Read | Write | Filesystem Access | Verified Against Real Dumps |
 |:--- |:---:|:---:|:---:|:---:|:---:|
 | [Acorn BBC Micro / Electron cassette image in UEF format](./UNSUPPORTED.md#acorn-bbc-micro--electron-cassette-image-in-uef-format) | ❌ | ❌ | ❌ | — | — |
-| [Amstrad CPC cassette image in CDT format](./UNSUPPORTED.md#amstrad-cpc-cassette-image-in-cdt-format) | ❌ | ❌ | ❌ | — | — |
-| [Amstrad CPC cassette recording in Creative Voice format](./UNSUPPORTED.md#amstrad-cpc-cassette-recording-in-creative-voice-format) | ❌ | ❌ | ❌ | — | — |
+| [Amstrad CPC cassette image in CDT format](./rom/amstrad.md#amstrad-cpc-cassette-image-in-cdt-format) | ✅ | ✅ | ❌ | — | ❌ |
+| [Amstrad CPC cassette recording in Creative Voice format](./rom/amstrad.md#amstrad-cpc-cassette-recording-in-creative-voice-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Atari 8-bit computer cassette image in CAS format](./UNSUPPORTED.md#atari-8-bit-computer-cassette-image-in-cas-format) | ❌ | ❌ | ❌ | — | — |
 | [Bandai Terebikko / Mattel See 'N Say Videophone interactive VHS capture](./UNSUPPORTED.md#bandai-terebikko--mattel-see-n-say-videophone-interactive-vhs-capture) | ❌ | ❌ | ❌ | — | — |
 | [Coleco ADAM digital data pack image in DDP format](./UNSUPPORTED.md#coleco-adam-digital-data-pack-image-in-ddp-format) | ❌ | ❌ | ❌ | — | — |
@@ -609,7 +609,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 
 | Format | Detect | Read | Write | Filesystem Access | Verified Against Real Dumps |
 |:--- |:---:|:---:|:---:|:---:|:---:|
-| [Amstrad CPC software package in KCR format](./UNSUPPORTED.md#amstrad-cpc-software-package-in-kcr-format) | ❌ | ❌ | ❌ | — | — |
+| [Amstrad CPC software package in KCR format](./rom/amstrad.md#amstrad-cpc-software-package-in-kcr-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Apple II program in APL format](./UNSUPPORTED.md#apple-ii-program-in-apl-format) | ❌ | ❌ | ❌ | — | — |
 | [Aquaplus P/ECE flash image in PFI format](./UNSUPPORTED.md#aquaplus-pece-flash-image-in-pfi-format) | ❌ | ❌ | ❌ | — | — |
 | [Arduboy FX flash cart image](./rom/arduboy.md#arduboy-fx-flash-cart-image) | ✅ | ✅ | ❌ | — | ❌ |
@@ -730,7 +730,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 
 | Format | Detect | Read | Write | Filesystem Access | Verified Against Real Dumps |
 |:--- |:---:|:---:|:---:|:---:|:---:|
-| [Amstrad CPC snapshot in SNA format](./UNSUPPORTED.md#amstrad-cpc-snapshot-in-sna-format) | ❌ | ❌ | ❌ | — | — |
+| [Amstrad CPC snapshot in SNA format](./rom/amstrad.md#amstrad-cpc-snapshot-in-sna-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Arcade ROM set in FinalBurn Neo / MAME format](./rom/arcade.md#arcade-rom-set-in-finalburn-neo--mame-format) | ✅ | ✅ | ✅ | — | ✅ |
 | [Atari 8-bit computer executable in XEX format](./UNSUPPORTED.md#atari-8-bit-computer-executable-in-xex-format) | ❌ | ❌ | ❌ | — | — |
 | [Atari 8-bit computer tokenized BASIC program](./UNSUPPORTED.md#atari-8-bit-computer-tokenized-basic-program) | ❌ | ❌ | ❌ | — | — |
