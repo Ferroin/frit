@@ -34,6 +34,8 @@ _J64_MAX_SIZE: Final = 6 * _MIB
 
 _J64_HEADER_OFFSET: Final = 0x400
 _DRI_HEADER_SIZE: Final = 28
+_DRI_ABS_HEADER_SIZE: Final = 0x24
+_COFF_PAYLOAD_OFFSET: Final = 0xa8
 
 _JAGR_OFFSET: Final = 0x1c
 _JAGR_MAGIC: Final = b'JAGR'
@@ -43,6 +45,16 @@ _J64_HEADER_REGEX: Final = re.compile(rb'.{12}', re.DOTALL)
 DRI_HEADER_REGEX: Final = re.compile(rb'''
 \x60\x1a  # GEMDOS/DRI executable magic word
 .{26}     # Remaining 26 bytes of the 28-byte header
+''', re.VERBOSE | re.DOTALL)
+
+DRI_ABS_HEADER_REGEX: Final = re.compile(rb'''
+\x60\x1b  # DRI absolute executable magic word
+.{34}     # Remaining 34 bytes of the 36-byte header
+''', re.VERBOSE | re.DOTALL)
+
+COFF_HEADER_REGEX: Final = re.compile(rb'''
+\x01\x50  # Big-endian COFF magic word
+.{46}     # Remaining 46 bytes of COFF + optional header
 ''', re.VERBOSE | re.DOTALL)
 
 JAGR_HEADER_REGEX: Final = re.compile(rb'''
@@ -68,6 +80,24 @@ def _parse_dri_payload_size(header: BaseHeader) -> int:
         header.fields.get_value(int, 'Text Size') +
         header.fields.get_value(int, 'Data Size') +
         header.fields.get_value(int, 'Symbol Table Size')
+    )
+
+
+def _parse_dri_abs_payload_size(header: BaseHeader) -> int:
+    '''Compute the minimum file size implied by a DRI absolute header.'''
+    return (
+        _DRI_ABS_HEADER_SIZE +
+        header.fields.get_value(int, 'Text Size') +
+        header.fields.get_value(int, 'Data Size')
+    )
+
+
+def _parse_coff_payload_size(header: BaseHeader) -> int:
+    '''Compute the minimum file size implied by a Jaguar COFF header.'''
+    return (
+        _COFF_PAYLOAD_OFFSET +
+        header.fields.get_value(int, 'Text Size') +
+        header.fields.get_value(int, 'Data Size')
     )
 
 
@@ -451,6 +481,287 @@ class AtariJaguarDRI(
         return result
 
 
+class JaguarDRIAbsoluteHeader(
+    FixedHeader,
+    name='Atari Jaguar DRI Absolute Header',
+    regex=DRI_ABS_HEADER_REGEX,
+    offset=0,
+    required=True,
+    fields=(
+        HeaderFieldMeta(
+            name='Magic',
+            type=FieldType.INTEGER,
+            size=2,
+            little_endian=False,
+        ),
+        HeaderFieldMeta(
+            name='Text Size',
+            type=FieldType.INTEGER,
+            size=4,
+            little_endian=False,
+        ),
+        HeaderFieldMeta(
+            name='Data Size',
+            type=FieldType.INTEGER,
+            size=4,
+            little_endian=False,
+        ),
+        HeaderFieldMeta(
+            name='BSS Size',
+            type=FieldType.INTEGER,
+            size=4,
+            little_endian=False,
+        ),
+        HeaderFieldMeta(
+            name='Symbol Table Size',
+            type=FieldType.INTEGER,
+            size=4,
+            little_endian=False,
+        ),
+        HeaderFieldMeta(
+            name='Reserved',
+            type=FieldType.INTEGER,
+            size=4,
+            little_endian=False,
+        ),
+        HeaderFieldMeta(
+            name='Load Address',
+            type=FieldType.INTEGER,
+            size=4,
+            little_endian=False,
+        ),
+        HeaderFieldMeta(
+            name='Absolute Flag',
+            type=FieldType.INTEGER,
+            size=2,
+            little_endian=False,
+        ),
+        HeaderFieldMeta(
+            name='Data Load Address',
+            type=FieldType.INTEGER,
+            size=4,
+            little_endian=False,
+        ),
+        HeaderFieldMeta(
+            name='BSS Load Address',
+            type=FieldType.INTEGER,
+            size=4,
+            little_endian=False,
+        ),
+    ),
+    data=(
+        HeaderDataMeta(
+            name='Magic',
+            validator=validate_via_header_regex,
+            must_validate=True,
+        ),
+        HeaderDataMeta(
+            name='Text Size',
+            type=int,
+        ),
+        HeaderDataMeta(
+            name='Data Size',
+            type=int,
+        ),
+        HeaderDataMeta(
+            name='Load Address',
+            type=int,
+        ),
+        HeaderDataMeta(
+            name='Minimum File Size',
+            parser=_parse_dri_abs_payload_size,
+            validator=_validate_dri_payload_size,
+            must_validate=True,
+        ),
+    ),
+):
+    '''36-byte DRI absolute executable header.'''
+    __slots__ = ()
+
+
+class JaguarCOFFHeader(
+    FixedHeader,
+    name='Atari Jaguar COFF Header',
+    regex=COFF_HEADER_REGEX,
+    offset=0,
+    required=True,
+    fields=(
+        HeaderFieldMeta(
+            name='Magic',
+            type=FieldType.INTEGER,
+            size=2,
+            little_endian=False,
+        ),
+        HeaderFieldMeta(
+            name='Section Count',
+            type=FieldType.INTEGER,
+            size=2,
+            little_endian=False,
+        ),
+        HeaderFieldMeta(
+            name='Timestamp',
+            type=FieldType.INTEGER,
+            size=4,
+            little_endian=False,
+        ),
+        HeaderFieldMeta(
+            name='Symbol Table Offset',
+            type=FieldType.INTEGER,
+            size=4,
+            little_endian=False,
+        ),
+        HeaderFieldMeta(
+            name='Symbol Count',
+            type=FieldType.INTEGER,
+            size=4,
+            little_endian=False,
+        ),
+        HeaderFieldMeta(
+            name='Optional Header Size',
+            type=FieldType.INTEGER,
+            size=2,
+            little_endian=False,
+        ),
+        HeaderFieldMeta(
+            name='Flags',
+            type=FieldType.INTEGER,
+            size=2,
+            little_endian=False,
+        ),
+        HeaderFieldMeta(
+            name='Optional Magic',
+            type=FieldType.INTEGER,
+            size=2,
+            little_endian=False,
+        ),
+        HeaderFieldMeta(
+            name='Version Stamp',
+            type=FieldType.INTEGER,
+            size=2,
+            little_endian=False,
+        ),
+        HeaderFieldMeta(
+            name='Text Size',
+            type=FieldType.INTEGER,
+            size=4,
+            little_endian=False,
+        ),
+        HeaderFieldMeta(
+            name='Data Size',
+            type=FieldType.INTEGER,
+            size=4,
+            little_endian=False,
+        ),
+        HeaderFieldMeta(
+            name='BSS Size',
+            type=FieldType.INTEGER,
+            size=4,
+            little_endian=False,
+        ),
+        HeaderFieldMeta(
+            name='Entry Point',
+            type=FieldType.INTEGER,
+            size=4,
+            little_endian=False,
+        ),
+        HeaderFieldMeta(
+            name='Load Address',
+            type=FieldType.INTEGER,
+            size=4,
+            little_endian=False,
+        ),
+        HeaderFieldMeta(
+            name='Data Load Address',
+            type=FieldType.INTEGER,
+            size=4,
+            little_endian=False,
+        ),
+    ),
+    data=(
+        HeaderDataMeta(
+            name='Magic',
+            validator=validate_via_header_regex,
+            must_validate=True,
+        ),
+        HeaderDataMeta(
+            name='Text Size',
+            type=int,
+        ),
+        HeaderDataMeta(
+            name='Data Size',
+            type=int,
+        ),
+        HeaderDataMeta(
+            name='Entry Point',
+            type=int,
+        ),
+        HeaderDataMeta(
+            name='Load Address',
+            type=int,
+        ),
+        HeaderDataMeta(
+            name='Minimum File Size',
+            parser=_parse_coff_payload_size,
+            validator=_validate_dri_payload_size,
+            must_validate=True,
+        ),
+    ),
+):
+    '''COFF file and optional header for Atari Jaguar executables.'''
+    __slots__ = ()
+
+
+class AtariJaguarDRIAbsolute(
+    FlatROM,
+    name='Atari Jaguar Executable (DRI Absolute)',
+    id='atari-jaguar-dri-abs',
+    aliases=frozenset({
+        'jaguar-dri-abs',
+    }),
+    file_extensions=frozenset({
+        '.abs',
+    }),
+    platform=PLATFORM,
+    media_types=(ROMMedia.DIGITAL_FILE,),
+    headers=(
+        JaguarDRIAbsoluteHeader,
+    ),
+    file_size=FileSizeConstraint(
+        minimum=_DRI_ABS_HEADER_SIZE,
+    ),
+    ra_hash=RAFullMD5,
+    lr_crc=LibRetroCRC,
+):
+    '''Class for Atari Jaguar executables in DRI absolute (0x601B) format.'''
+    __slots__ = ()
+
+
+class AtariJaguarCOFF(
+    FlatROM,
+    name='Atari Jaguar Executable (COFF)',
+    id='atari-jaguar-coff',
+    aliases=frozenset({
+        'jaguar-coff',
+    }),
+    file_extensions=frozenset({
+        '.cof',
+        '.abs',
+    }),
+    platform=PLATFORM,
+    media_types=(ROMMedia.DIGITAL_FILE,),
+    headers=(
+        JaguarCOFFHeader,
+    ),
+    file_size=FileSizeConstraint(
+        minimum=_COFF_PAYLOAD_OFFSET,
+    ),
+    ra_hash=RAFullMD5,
+    lr_crc=LibRetroCRC,
+):
+    '''Class for Atari Jaguar executables in COFF (0x0150) format.'''
+    __slots__ = ()
+
+
 ATARI_JAGUAR: Final = CompoundROMFormat(
     name='Atari Jaguar ROM Image',
     id='atari-jaguar',
@@ -462,6 +773,8 @@ ATARI_JAGUAR: Final = CompoundROMFormat(
         AtariJaguarJ64,
         AtariJaguarServer,
         AtariJaguarDRI,
+        AtariJaguarDRIAbsolute,
+        AtariJaguarCOFF,
     ),
 )
 
@@ -469,7 +782,9 @@ ATARI_JAGUAR: Final = CompoundROMFormat(
 #: The formats provided by this module.
 FORMATS: Final = (
     ATARI_JAGUAR,
+    AtariJaguarCOFF,
     AtariJaguarDRI,
+    AtariJaguarDRIAbsolute,
     AtariJaguarJ64,
     AtariJaguarServer,
 )
