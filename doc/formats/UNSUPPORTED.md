@@ -2302,16 +2302,6 @@ Z3DS wrapper. Additional CIA or ZCIA members supply updates, DLC, or system data
 
 ### Nintendo GameCube / Wii
 
-#### Nintendo GameCube / Wii executable in DOL format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.dol`
-
-Starts with a 256-byte big-endian header specifying file offsets, load addresses, and sizes for up to 7 text and 11
-data sections (32-byte aligned), plus BSS address/size and entry point.
-
-[WiiBrew DOL specification](https://wiibrew.org/wiki/DOL)
-
 #### Nintendo GameCube / Wii executable in ELF format
 
 - **Support Planned**: Actual ROMs Required

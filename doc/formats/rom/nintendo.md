@@ -462,6 +462,20 @@ offsets to expose the embedded disc as an ISO stream.
 Reads WIA images compressed with any of the methods WIA supports (none, PURGE, bzip2, LZMA, or LZMA2), checking the
 SHA-1 hashes of the WIA headers and of PURGE-compressed data. The disc is validated and parsed as for the ISO format.
 
+### Nintendo GameCube / Wii executable in DOL format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: 256-byte big-endian DOL header with valid section offsets, RAM load addresses, and entry point
+- **File Extensions**: `.dol`
+- **Format ID**: `nintendo-gamecube-dol`
+- **Converts From**: None
+
+Parses the 256-byte DOL header, reporting the entry point, BSS address and size, and non-empty section count.
+
 ## `nintendo_gba` plugin
 
 ### Nintendo GameBoy Advance cartridge dump

@@ -669,7 +669,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Nintendo DSi decrypted digital title in NDS format](./rom/nintendo.md#nintendo-dsi-decrypted-digital-title-in-nds-format) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Nintendo DSi decrypted digital title in NDS format with SuperCard header](./rom/nintendo.md#nintendo-dsi-decrypted-digital-title-in-nds-format-with-supercard-header) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Nintendo DSi digital distribution archive in TAD format](./rom/nintendo.md#nintendo-dsi-digital-distribution-archive-in-tad-format) | ✅ | 🔒 | ❌ | 🔒 | ❌ |
-| [Nintendo GameCube / Wii executable in DOL format](./UNSUPPORTED.md#nintendo-gamecube--wii-executable-in-dol-format) | ❌ | ❌ | ❌ | — | — |
+| [Nintendo GameCube / Wii executable in DOL format](./rom/nintendo.md#nintendo-gamecube--wii-executable-in-dol-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Nintendo GameCube / Wii executable in ELF format](./UNSUPPORTED.md#nintendo-gamecube--wii-executable-in-elf-format) | ❌ | ❌ | ❌ | — | — |
 | [Nintendo Wii digital distribution archive in WAD format](./rom/nintendo.md#nintendo-wii-digital-distribution-archive-in-wad-format) | ✅ | 🔒 | ❌ | 🔒 | ✅ |
 | [Nintendo Wii U executable in RPX format](./UNSUPPORTED.md#nintendo-wii-u-executable-in-rpx-format) | ❌ | ❌ | ❌ | — | — |
