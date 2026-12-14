@@ -2385,29 +2385,7 @@ describes the mapper, RAM and ROM sizes, and cartridge hardware flags separately
 [Libretro core documentation](https://docs.libretro.com/library/mgba/),
 [Format documentation](https://hhug.me/gbx/1.0)
 
-### Nintendo GameCube
-
-#### Nintendo GameCube embedded disc image in TGC format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.tgc`
-
-Starts with a big-endian header (`0xAE0F38A2` magic, header size, FST offset/size, and DOL offset) mapping an embedded
-GameCube disc image and its shifted filesystem table.
-
-[Dolphin TGC reader](https://github.com/dolphin-emu/dolphin/blob/432b41f93cc77cc261a11fd182c74c21cfbcd149/Source/Core/DiscIO/TGCBlob.cpp)
-
 ### Nintendo GameCube / Wii
-
-#### Nintendo GameCube / Wii disc image in NKit format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.nkit.iso`, `.nkit.gcz`
-
-NKit v1 modifies the disc header at offset `0x200` (`NKIT` magic, version, original CRC32, and source length) and
-compacts junk data; some Wii discs require separate recovery data to restore omitted update partitions.
-
-[NKit format specification](https://wiki.gbatemp.net/wiki/NKit/NKitFormat)
 
 #### Nintendo GameCube / Wii executable in DOL format
 

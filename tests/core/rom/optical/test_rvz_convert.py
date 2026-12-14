@@ -49,6 +49,9 @@ def test_rvz_converter_registration_and_defaults() -> None:
         'nintendo-gamecube-gcz',
         'nintendo-gamecube-iso',
         'nintendo-gamecube-isz',
+        'nintendo-gamecube-nkit-gcz',
+        'nintendo-gamecube-nkit-iso',
+        'nintendo-gamecube-tgc',
         'nintendo-gamecube-wia',
     })
 
@@ -59,6 +62,8 @@ def test_rvz_converter_registration_and_defaults() -> None:
         'nintendo-wii-gcz',
         'nintendo-wii-iso',
         'nintendo-wii-isz',
+        'nintendo-wii-nkit-gcz',
+        'nintendo-wii-nkit-iso',
         'nintendo-wii-nfs',
         'nintendo-wii-wbfs',
         'nintendo-wii-wia',

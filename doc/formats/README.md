@@ -315,19 +315,22 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [NEC PC-FX disc image in CloneCD format](./rom/nec.md#nec-pc-fx-disc-image-in-clonecd-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [NEC PC-FX disc image in MDS/MDF format](./rom/nec.md#nec-pc-fx-disc-image-in-mdsmdf-format) | ⚠️ | ⚠️ | ❌ | — | ❌ |
 | [NEC PC-FX disc image in Nero NRG format](./rom/nec.md#nec-pc-fx-disc-image-in-nero-nrg-format) | ✅ | ✅ | ❌ | — | ❌ |
-| [Nintendo GameCube / Wii disc image in NKit format](./UNSUPPORTED.md#nintendo-gamecube--wii-disc-image-in-nkit-format) | ❌ | ❌ | ❌ | — | — |
-| [Nintendo GameCube embedded disc image in TGC format](./UNSUPPORTED.md#nintendo-gamecube-embedded-disc-image-in-tgc-format) | ❌ | ❌ | ❌ | — | — |
 | [Nintendo GameCube Game Disc image in CISO format](./rom/nintendo.md#nintendo-gamecube-game-disc-image-in-ciso-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Nintendo GameCube Game Disc image in GCZ format](./rom/nintendo.md#nintendo-gamecube-game-disc-image-in-gcz-format) | ✅ | ✅ | ❌ | ✅ | ✅ |
 | [Nintendo GameCube Game Disc image in ISO format](./rom/nintendo.md#nintendo-gamecube-game-disc-image-in-iso-format) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Nintendo GameCube Game Disc image in ISZ format](./rom/nintendo.md#nintendo-gamecube-game-disc-image-in-isz-format) | ⚠️ | ⚠️ | ❌ | ⚠️ | ❌ |
+| [Nintendo GameCube Game Disc image in NKit GCZ format](./rom/nintendo.md#nintendo-gamecube-game-disc-image-in-nkit-gcz-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
+| [Nintendo GameCube Game Disc image in NKit ISO format](./rom/nintendo.md#nintendo-gamecube-game-disc-image-in-nkit-iso-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Nintendo GameCube Game Disc image in RVZ format](./rom/nintendo.md#nintendo-gamecube-game-disc-image-in-rvz-format) | ✅ | ✅ | ✅ | ✅ | ❌ |
+| [Nintendo GameCube Game Disc image in TGC format](./rom/nintendo.md#nintendo-gamecube-game-disc-image-in-tgc-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Nintendo GameCube Game Disc image in WIA format](./rom/nintendo.md#nintendo-gamecube-game-disc-image-in-wia-format) | ✅ | ✅ | ❌ | ✅ | ✅ |
 | [Nintendo Wii Optical Disk image in CISO format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-ciso-format) | ✅ | 🔒 | ❌ | 🔒 | ❌ |
 | [Nintendo Wii Optical Disk image in GCZ format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-gcz-format) | ✅ | 🔒 | ❌ | 🔒 | ✅ |
 | [Nintendo Wii Optical Disk image in ISO format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-iso-format) | ✅ | 🔒 | ✅ | 🔒 | ❌ |
 | [Nintendo Wii Optical Disk image in ISZ format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-isz-format) | ⚠️ | ⚠️ | ❌ | ⚠️ | ❌ |
 | [Nintendo Wii Optical Disk image in NFS format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-nfs-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
+| [Nintendo Wii Optical Disk image in NKit GCZ format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-nkit-gcz-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
+| [Nintendo Wii Optical Disk image in NKit ISO format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-nkit-iso-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Nintendo Wii Optical Disk image in RVZ format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-rvz-format) | ✅ | ✅ | ✅ | 🔒 | ❌ |
 | [Nintendo Wii Optical Disk image in WBFS format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-wbfs-format) | ✅ | 🔒 | ❌ | 🔒 | ❌ |
 | [Nintendo Wii Optical Disk image in WIA format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-wia-format) | ✅ | ✅ | ❌ | ⚠️ | ✅ |

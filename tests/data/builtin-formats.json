@@ -787,8 +787,20 @@
     "nintendo-gamecube-isz"
    ],
    [
+    "gamecube-nkit-gcz",
+    "nintendo-gamecube-nkit-gcz"
+   ],
+   [
+    "gamecube-nkit-iso",
+    "nintendo-gamecube-nkit-iso"
+   ],
+   [
     "gamecube-rvz",
     "nintendo-gamecube-rvz"
+   ],
+   [
+    "gamecube-tgc",
+    "nintendo-gamecube-tgc"
    ],
    [
     "gamecube-wia",
@@ -2427,6 +2439,14 @@
     "nintendo-wii-nfs"
    ],
    [
+    "wii-nkit-gcz",
+    "nintendo-wii-nkit-gcz"
+   ],
+   [
+    "wii-nkit-iso",
+    "nintendo-wii-nkit-iso"
+   ],
+   [
     "wii-rvz",
     "nintendo-wii-rvz"
    ],
@@ -2796,6 +2816,9 @@
    "nintendo-gamecube": [
     "nintendo-gamecube-iso",
     "nintendo-gamecube-isz",
+    "nintendo-gamecube-nkit-iso",
+    "nintendo-gamecube-nkit-gcz",
+    "nintendo-gamecube-tgc",
     "nintendo-gamecube-rvz",
     "nintendo-gamecube-gcz",
     "nintendo-gamecube-wia",
@@ -2808,6 +2831,8 @@
    "nintendo-wii": [
     "nintendo-wii-iso",
     "nintendo-wii-isz",
+    "nintendo-wii-nkit-iso",
+    "nintendo-wii-nkit-gcz",
     "nintendo-wii-rvz",
     "nintendo-wii-gcz",
     "nintendo-wii-wia",
@@ -3512,6 +3537,14 @@
    ".nib": [
     "apple-ii-nib"
    ],
+   ".nkit.gcz": [
+    "nintendo-gamecube-nkit-gcz",
+    "nintendo-wii-nkit-gcz"
+   ],
+   ".nkit.iso": [
+    "nintendo-gamecube-nkit-iso",
+    "nintendo-wii-nkit-iso"
+   ],
    ".nrg": [
     "3do-3do-nrg",
     "atari-jaguar-cd-nrg",
@@ -3770,6 +3803,9 @@
    ],
    ".td0": [
     "sinclair-zx-spectrum-td0"
+   ],
+   ".tgc": [
+    "nintendo-gamecube-tgc"
    ],
    ".tic": [
     "tic80-tic80"
@@ -4149,7 +4185,10 @@
    "nintendo-gamecube-gcz",
    "nintendo-gamecube-iso",
    "nintendo-gamecube-isz",
+   "nintendo-gamecube-nkit-gcz",
+   "nintendo-gamecube-nkit-iso",
    "nintendo-gamecube-rvz",
+   "nintendo-gamecube-tgc",
    "nintendo-gamecube-wia",
    "nintendo-pokemon-mini",
    "nintendo-satellaview-raw",
@@ -4160,6 +4199,8 @@
    "nintendo-wii-iso",
    "nintendo-wii-isz",
    "nintendo-wii-nfs",
+   "nintendo-wii-nkit-gcz",
+   "nintendo-wii-nkit-iso",
    "nintendo-wii-rvz",
    "nintendo-wii-wad",
    "nintendo-wii-wbfs",

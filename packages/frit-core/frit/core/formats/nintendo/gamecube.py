@@ -22,14 +22,16 @@ lazy from pathlib import Path
 from ._fst import _DiscFilesystem
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat, ROMFile
-from ...rom.hash import DeferredHash
-from ...rom.optical.base import OpticalMedia, OpticalROM, _OpticalROMMeta, libretro_disc_suffix
+from ...rom.hash import DeferredHash, RANotSupported
+from ...rom.optical.base import LibRetroDescriptorCRC, OpticalMedia, OpticalROM, _OpticalROMMeta, libretro_disc_suffix
 from ...rom.optical.convert import optical_converter
 from ...types.format import PRIORITY_MULTI_FILE, FormatMatch, InvalidFormat
 lazy from .._isz import isz_capacity, load_isz_image
 lazy from ...file import open_file, retain_loaded_resources, retain_opened_file
 lazy from ...rom.optical.gcwii import BlockStream, CISOFile, GCZFile, standard_disc_size
+lazy from ...rom.optical.nkit import open_nkit, reject_nkit
 lazy from ...rom.optical.rvz import RVZDiscType, open_image
+lazy from ...rom.optical.tgc import open_tgc
 lazy from ...types.exceptions import FRITException
 lazy from ...util import preserve_stream_position
 
@@ -470,14 +472,14 @@ class GameCubeISO(
     ),
     ra_hash=RAGameCubeHash,
     lr_crc=LibRetroGameCubeSerial,
-    converter=optical_converter('disc', 'nintendo-gamecube', 'ciso', 'gcz', 'rvz', 'wia', 'isz'),
+    converter=optical_converter('disc', 'nintendo-gamecube', 'ciso', 'gcz', 'rvz', 'wia', 'isz', 'nkit-iso', 'nkit-gcz', 'tgc'),
 ):
     '''GameCube disc images in ISO format, holding the data of the whole disc as stored on it.'''
     __slots__ = ()
 
     @classmethod
     def _load(cls: type[GameCubeISO], file: FileObjectInfo) -> ROBinary:
-        return file.file
+        return reject_nkit(file.file)
 
 
 class GameCubeISZ(
@@ -529,7 +531,10 @@ class GameCubeRVZ(
     ),
     ra_hash=RAGameCubeHash,
     lr_crc=LibRetroGameCubeSerial,
-    converter=optical_converter('rvz', 'nintendo-gamecube', 'ciso', 'gcz', 'iso', 'isz', 'wia', plugin_id='nintendo_gamecube'),
+    converter=optical_converter(
+        'rvz', 'nintendo-gamecube', 'ciso', 'gcz', 'iso', 'isz', 'wia', 'nkit-iso', 'nkit-gcz', 'tgc',
+        plugin_id='nintendo_gamecube',
+    ),
 ):
     '''GameCube disc images in RVZ format.'''
     __slots__ = ()
@@ -563,7 +568,7 @@ class GameCubeGCZ(
 
     @classmethod
     def _load(cls: type[GameCubeGCZ], file: FileObjectInfo) -> ROBinary:
-        return GCZFile(file.file).open_disc()
+        return reject_nkit(GCZFile(file.file).open_disc())
 
 
 class GameCubeWIA(
@@ -623,6 +628,69 @@ class GameCubeCISO(
         return ciso.open_disc(standard_disc_size(ciso.used_size, ciso.block_size, wii=False))
 
 
+class GameCubeNKitISO(
+    GameCubeDisc,
+    meta=_OpticalROMMeta,
+    name='Nintendo GameCube Game Disc Image (NKit ISO)',
+    id='nintendo-gamecube-nkit-iso',
+    aliases=frozenset({'gamecube-nkit-iso'}),
+    file_extensions=frozenset({'.nkit.iso'}),
+    platform=PLATFORM,
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroGameCubeSerial,
+    media_types=(OpticalMedia.GCGD,),
+):
+    '''Nintendo GameCube disc images in NKit ISO format.'''
+
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[GameCubeNKitISO], file: FileObjectInfo) -> ROBinary:
+        return open_nkit(file.file, wii=False, gcz=False)
+
+
+class GameCubeNKitGCZ(
+    GameCubeDisc,
+    meta=_OpticalROMMeta,
+    name='Nintendo GameCube Game Disc Image (NKit GCZ)',
+    id='nintendo-gamecube-nkit-gcz',
+    aliases=frozenset({'gamecube-nkit-gcz'}),
+    file_extensions=frozenset({'.nkit.gcz'}),
+    platform=PLATFORM,
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroDescriptorCRC,
+    media_types=(OpticalMedia.GCGD,),
+):
+    '''Nintendo GameCube disc images in NKit GCZ format.'''
+
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[GameCubeNKitGCZ], file: FileObjectInfo) -> ROBinary:
+        return open_nkit(file.file, wii=False, gcz=True)
+
+
+class GameCubeTGC(
+    GameCubeDisc,
+    meta=_OpticalROMMeta,
+    name='Nintendo GameCube Game Disc Image (TGC)',
+    id='nintendo-gamecube-tgc',
+    aliases=frozenset({'gamecube-tgc'}),
+    file_extensions=frozenset({'.tgc'}),
+    platform=PLATFORM,
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroDescriptorCRC,
+    media_types=(OpticalMedia.GCGD,),
+):
+    '''Nintendo GameCube disc images in TGC format.'''
+
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[GameCubeTGC], file: FileObjectInfo) -> ROBinary:
+        return open_tgc(file.file)
+
+
 NINTENDO_GAMECUBE: Final = CompoundROMFormat(
     name='Nintendo GameCube Game Disc Image',
     id='nintendo-gamecube',
@@ -634,6 +702,9 @@ NINTENDO_GAMECUBE: Final = CompoundROMFormat(
     formats=(
         GameCubeISO,
         GameCubeISZ,
+        GameCubeNKitISO,
+        GameCubeNKitGCZ,
+        GameCubeTGC,
         GameCubeRVZ,
         GameCubeGCZ,
         GameCubeWIA,
@@ -649,6 +720,9 @@ FORMATS: Final = (
     GameCubeGCZ,
     GameCubeISO,
     GameCubeISZ,
+    GameCubeNKitISO,
+    GameCubeNKitGCZ,
+    GameCubeTGC,
     GameCubeRVZ,
     GameCubeWIA,
 )

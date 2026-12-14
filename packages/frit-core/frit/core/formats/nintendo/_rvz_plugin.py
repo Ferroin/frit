@@ -6,7 +6,7 @@
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from ...plugin import FormatPlugin, FormatPluginConfig, PluginKind, active_plugin_config
+from ...plugin import FormatPlugin, FormatPluginConfig, PluginKind, ROMInfoCacheAction, active_plugin_config
 from ...registry import FORMAT_REGISTRY
 from ...rom.optical.rvz import RVZ_DEFAULT_CHUNK_SIZE, RVZ_DEFAULT_COMPRESSION, RVZCompression, validate_rvz_chunk_size, validate_rvz_compression
 
@@ -53,3 +53,17 @@ class GameCubePlugin(
     '''Provide the GameCube formats, with the RVZ conversion options returned by get_rvz_options() as configuration.'''
 
     __slots__ = ()
+
+    def rom_info_cache_action(
+        self: Self, format_id: str, previous_version: str, current_version: str,
+    ) -> ROMInfoCacheAction:
+        # Before NKit support, compacted disc images could be reported as ISO or GCZ.
+        if format_id in ('nintendo-gamecube-iso', 'nintendo-gamecube-gcz', 'nintendo-gamecube') and previous_version != current_version:
+            try:
+                previous = tuple(map(int, previous_version.split('.')))
+                current = tuple(map(int, current_version.split('.')))
+            except ValueError:
+                return ROMInfoCacheAction.REFRESH_ALL
+            if min(previous, current) <= (0, 1, 0) < max(previous, current):
+                return ROMInfoCacheAction.REFRESH_ALL
+        return super().rom_info_cache_action(format_id, previous_version, current_version)

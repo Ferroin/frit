@@ -20,7 +20,7 @@ from .wad import WiiFooter, WiiTMD, _aes_cbc_decrypt, _ContentFS
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat, ROMFile, ROMMedia
 from ...rom.flat import FlatROM
-from ...rom.hash import DeferredHash, LibRetroCRC, RARequiresEncryptionKey
+from ...rom.hash import DeferredHash, LibRetroCRC, RANotSupported, RARequiresEncryptionKey
 from ...rom.optical.base import LibRetroDescriptorCRC, OpticalMedia, OpticalROM, _OpticalROMMeta
 from ...rom.optical.convert import optical_converter
 from ...types.format import PRIORITY_DIRECTORY, PRIORITY_MULTI_FILE
@@ -43,6 +43,7 @@ lazy from ...rom.optical.gcwii import (
     decrypt_wii_sectors,
     standard_disc_size,
 )
+lazy from ...rom.optical.nkit import open_nkit, reject_nkit
 lazy from ...rom.optical.rvz import WII_SECTOR_DATA_SIZE, WII_SECTOR_HEADER_SIZE, WII_SECTOR_SIZE, RVZDiscStream, RVZDiscType, RVZFile, open_image
 lazy from ...types.cache import Cache
 lazy from ...types.exceptions import FRITException
@@ -634,14 +635,14 @@ class WiiISO(
     ),
     ra_hash=RAWiiHash,
     lr_crc=LibRetroWiiSerial,
-    converter=optical_converter('disc', 'nintendo-wii', 'ciso', 'gcz', 'nfs', 'rvz', 'wbfs', 'wia', 'isz'),
+    converter=optical_converter('disc', 'nintendo-wii', 'ciso', 'gcz', 'nfs', 'rvz', 'wbfs', 'wia', 'isz', 'nkit-iso', 'nkit-gcz'),
 ):
     '''Nintendo Wii Optical Disc images in ISO format.'''
     __slots__ = ()
 
     @classmethod
     def _load(cls: type[WiiISO], file: FileObjectInfo) -> ROBinary:
-        return file.file
+        return reject_nkit(file.file)
 
 
 class WiiISZ(
@@ -701,7 +702,7 @@ class WiiGCZ(
 
     @classmethod
     def _load(cls: type[WiiGCZ], file: FileObjectInfo) -> ROBinary:
-        return GCZFile(file.file).open_disc()
+        return reject_nkit(GCZFile(file.file).open_disc())
 
 
 class WiiCISO(
@@ -885,7 +886,10 @@ class WiiRVZ(
     ),
     ra_hash=RAWiiHash,
     lr_crc=LibRetroWiiSerial,
-    converter=optical_converter('rvz', 'nintendo-wii', 'ciso', 'gcz', 'iso', 'isz', 'nfs', 'wbfs', 'wia', plugin_id='nintendo_wii'),
+    converter=optical_converter(
+        'rvz', 'nintendo-wii', 'ciso', 'gcz', 'iso', 'isz', 'nfs', 'wbfs', 'wia', 'nkit-iso', 'nkit-gcz',
+        plugin_id='nintendo_wii',
+    ),
 ):
     '''Nintendo Wii Optical Disc images in RVZ format.'''
     __slots__ = ()
@@ -1060,6 +1064,48 @@ class WiiWAD(
             self._parts['fs0'] = _ContentFS(file, tmd.layout.data, tmd.layout.data_size, tmd.fields, title_key)
 
 
+class WiiNKitISO(
+    _EncryptedWiiDisc,
+    meta=_OpticalROMMeta,
+    name='Nintendo Wii Optical Disc Image (NKit ISO)',
+    id='nintendo-wii-nkit-iso',
+    aliases=frozenset({'wii-nkit-iso'}),
+    file_extensions=frozenset({'.nkit.iso'}),
+    platform=PLATFORM,
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroWiiSerial,
+    media_types=(OpticalMedia.WOD_SL, OpticalMedia.WOD_DL),
+):
+    '''Nintendo Wii disc images in NKit ISO format.'''
+
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[WiiNKitISO], file: FileObjectInfo) -> ROBinary:
+        return open_nkit(file.file, wii=True, gcz=False, common_key=wii_keys()[0])
+
+
+class WiiNKitGCZ(
+    _EncryptedWiiDisc,
+    meta=_OpticalROMMeta,
+    name='Nintendo Wii Optical Disc Image (NKit GCZ)',
+    id='nintendo-wii-nkit-gcz',
+    aliases=frozenset({'wii-nkit-gcz'}),
+    file_extensions=frozenset({'.nkit.gcz'}),
+    platform=PLATFORM,
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroDescriptorCRC,
+    media_types=(OpticalMedia.WOD_SL, OpticalMedia.WOD_DL),
+):
+    '''Nintendo Wii disc images in NKit GCZ format.'''
+
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[WiiNKitGCZ], file: FileObjectInfo) -> ROBinary:
+        return open_nkit(file.file, wii=True, gcz=True, common_key=wii_keys()[0])
+
+
 NINTENDO_WII: Final = CompoundROMFormat(
     name='Nintendo Wii Optical Disc Image',
     id='nintendo-wii',
@@ -1070,6 +1116,8 @@ NINTENDO_WII: Final = CompoundROMFormat(
     formats=(
         WiiISO,
         WiiISZ,
+        WiiNKitISO,
+        WiiNKitGCZ,
         WiiRVZ,
         WiiGCZ,
         WiiWIA,
@@ -1087,6 +1135,8 @@ FORMATS: Final = (
     WiiGCZ,
     WiiISO,
     WiiISZ,
+    WiiNKitISO,
+    WiiNKitGCZ,
     WiiNFS,
     WiiRVZ,
     WiiWAD,
