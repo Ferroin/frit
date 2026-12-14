@@ -514,7 +514,7 @@ def test_meta_info_convertible_to(fmt: str, expected: frozenset[str]) -> None:
 
 
 @pytest.mark.parametrize('fmt, expected', (
-    ('atari-7800-raw', frozenset({'atari-7800-a78'})),
+    ('atari-7800-raw', frozenset({'atari-7800-a78', 'atari-7800-cdf'})),
     ('nintendo-entertainment-system-tnes', frozenset({'nintendo-entertainment-system-raw'})),
 ))
 def test_meta_info_convertible_from(fmt: str, expected: frozenset[str]) -> None:
