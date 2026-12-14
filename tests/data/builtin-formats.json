@@ -3167,6 +3167,9 @@
         "media-mil-cd-cdi",
         "sega-dreamcast-cdi"
       ],
+      ".cdt": [
+        "amstrad-cpc-cdt"
+      ],
       ".ch8": [
         "chip8-bytecode"
       ],
@@ -3477,6 +3480,9 @@
       ],
       ".jar": [
         "j2me-jar"
+      ],
+      ".kcr": [
+        "amstrad-cpc-kcr"
       ],
       ".lnx": [
         "atari-lynx-lnx",
@@ -3852,6 +3858,7 @@
         "sega-master-system-modern"
       ],
       ".sna": [
+        "amstrad-cpc-sna",
         "sinclair-zx-spectrum-sna"
       ],
       ".snp": [
@@ -3997,6 +4004,9 @@
       ".vec": [
         "gce-vectrex"
       ],
+      ".voc": [
+        "amstrad-cpc-voc"
+      ],
       ".wad": [
         "doom-wad",
         "nintendo-wii-wad"
@@ -4099,8 +4109,12 @@
       "3do-3do-mds",
       "3do-3do-nrg",
       "3do-3do-toc",
+      "amstrad-cpc-cdt",
       "amstrad-cpc-dsk",
       "amstrad-cpc-edsk",
+      "amstrad-cpc-kcr",
+      "amstrad-cpc-sna",
+      "amstrad-cpc-voc",
       "amstrad-gx4000-cpr",
       "apple-ii-2img",
       "apple-ii-d13",

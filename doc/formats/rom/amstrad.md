@@ -44,6 +44,63 @@ CP/M Plus disk labels select timestamp mode but are not exposed as files.
 Images must start with the `EXTENDED CPC DSK File` disk information block. Tracks, including unformatted ones, and
 sectors with their recorded sizes are parsed. CP/M filesystems are parsed as for DSK images.
 
+### Amstrad CPC cassette image in CDT format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: 10-byte `ZXTape!` header
+- **File Extensions**: `.cdt`
+- **Format ID**: `amstrad-cpc-cdt`
+- **Converts From**: None
+
+Parses the 10-byte TZX-based CDT header, reporting the major and minor format version numbers.
+
+### Amstrad CPC cassette recording in Creative Voice format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: 26-byte `Creative Voice File` header with valid version checksum and data offset
+- **File Extensions**: `.voc`
+- **Format ID**: `amstrad-cpc-voc`
+- **Converts From**: None
+
+Parses the 26-byte Creative Voice File header, validating the version checksum and reporting the version and audio
+data offset.
+
+### Amstrad CPC snapshot in SNA format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: 256-byte `MV - SNA` header with valid version, RAM size, and payload length
+- **File Extensions**: `.sna`
+- **Format ID**: `amstrad-cpc-sna`
+- **Converts From**: None
+
+Parses the 256-byte SNA snapshot header, reporting the snapshot version and RAM size in KiB.
+
+### Amstrad CPC software package in KCR format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: ZIP archive containing `disk.dsk` or `snapshot.sna`
+- **File Extensions**: `.kcr`
+- **Format ID**: `amstrad-cpc-kcr`
+- **Converts From**: None
+
+Validates the ZIP archive structure and required KCR package members, reporting the sorted member list.
+
 ## `amstrad_gx4000` plugin
 
 ### Amstrad GX4000 / CPC Plus cartridge image in CPR format

@@ -77,51 +77,6 @@ wrapped in GZip compression (`0x1F 0x8B`), with 2-byte chunk IDs and 4-byte leng
 
 [MAME UEF cassette reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/uef_cas.cpp)
 
-### Amstrad CPC
-
-#### Amstrad CPC cassette image in CDT format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.cdt`
-
-Uses the TZX v1.20 block structure starting with the `ZXTape!\x1A` signature and 2-byte version number, distinguished
-from ZX Spectrum TZX files by extension and CPC firmware tape block timings.
-
-[TZX v1.20 specification](https://worldofspectrum.net/TZXformat.html)
-
-#### Amstrad CPC snapshot in SNA format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.sna`
-
-Starts with the 8-byte `MV - SNA` signature followed by a 256-byte header holding snapshot version, Z80 registers, Gate
-Array, CRTC, PPI, PSG state, and RAM size (64 or 128 KiB), followed by RAM data.
-
-[MAME Amstrad snapshot reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/mame/amstrad/amstrad_m.cpp)
-
-#### Amstrad CPC software package in KCR format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.kcr`
-
-A ZIP archive identifies a KCR package through its named members. The specification defines
-`disk.dsk`, `snapshot.sna`, `settings.ini`, and `capture.gif` for disk data, startup state, key mappings,
-and preview art.
-
-[Libretro core documentation](https://docs.libretro.com/library/crocods/),
-[Format documentation](https://github.com/redbug26/crocods-core/wiki/kcr)
-
-#### Amstrad CPC cassette recording in Creative Voice format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.voc`
-
-The `Creative Voice File` signature and byte `1A` precede the version and audio block offset.
-The length-prefixed blocks describe PCM tape pulses and associated sample rates.
-
-[Libretro core documentation](https://docs.libretro.com/library/caprice32/),
-[Format documentation](https://fileformats.org/audio/uncompressed/voc/)
-
 ### Apple II
 
 #### Apple II program in APL format
