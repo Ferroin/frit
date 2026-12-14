@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 lazy from .ps1 import (
     PLAYSTATION,
+    PlayStationCBN,
     PlayStationCCD,
     PlayStationCHD,
     PlayStationCUE,
@@ -74,6 +75,7 @@ __all__: Final = (
     'PlayStation2Disc',
     'PlayStation2ISO',
     'PlayStation2ZSO',
+    'PlayStationCBN',
     'PlayStationCHD',
     'PlayStationCUE',
     'PlayStationTOC',

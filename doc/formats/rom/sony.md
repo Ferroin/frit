@@ -18,13 +18,14 @@ ISO 9660 entry recording times and flags are parsed.
 - **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
-- **File Extensions**: `.cue` descriptor, referenced track files (commonly `.bin`, `.wav`, `.aif`/`.aiff`, or `.mp3`), optional
+- **File Extensions**: `.cue` descriptor, referenced track files (commonly `.bin`, `.cbn`, `.cbin`, `.wav`, `.aif`/`.aiff`, or `.mp3`), optional
   `.sbi` subchannel file.
 - **File Naming**: Track paths are taken from the CUE sheet and resolved relative to it. An optional `.sbi` file
   shares the CUE sheet’s stem and directory.
 - **ROM Selection**: Supply the `.cue` path, including its member path when archived. FRIT locates the companion files.
 - **Format ID**: `sony-playstation-1-cue`
-- **Converts From**: `sony-playstation-1-ccd`, `sony-playstation-1-chd`, `sony-playstation-1-ecm`, `sony-playstation-1-iso`,
+- **Converts From**: `sony-playstation-1-cbin`, `sony-playstation-1-ccd`, `sony-playstation-1-chd`, `sony-playstation-1-cue`,
+  `sony-playstation-1-ecm`, `sony-playstation-1-iso`,
   `sony-playstation-1-mds`, `sony-playstation-1-nrg`, `sony-playstation-1-pbp`, `sony-playstation-1-toc`
 
 Detection requires that track 1 is a Mode 2 data track containing an ISO 9660 filesystem image, which must contain
@@ -116,6 +117,25 @@ file are supported.
 Detection requires a valid Nero NRG CD image whose tracks match the platform’s required disc structure.
 The Nero footer and metadata are excluded from the disc data.
 
+### Sony PlayStation disc image in CBN format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Yes
+- **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
+- **Verified Against Real Dumps**: Yes
+- **Detection**: CISO header and PlayStation disc structure
+- **File Extensions**: `.cbn` or `.cbin`
+- **Format ID**: `sony-playstation-1-cbin`
+- **Converts From**: None
+
+The CISO index locates stored and raw Deflate blocks of 2,352-byte CD sectors. A standalone image
+is treated as one data track. For a disc with a CUE descriptor, supply its path to preserve the
+track layout. The descriptor names its image files relative to the descriptor.
+
+[PCSX ReARMed reader](https://github.com/libretro/pcsx_rearmed/blob/master/libpcsxcore/cdriso.c)
+
 ### Sony PlayStation disc image in CHD format
 
 - **Detect Support**: Yes
@@ -127,7 +147,7 @@ The Nero footer and metadata are excluded from the disc data.
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `sony-playstation-1-chd`
-- **Converts From**: `sony-playstation-1-ccd`, `sony-playstation-1-cue`, `sony-playstation-1-ecm`, `sony-playstation-1-iso`,
+- **Converts From**: `sony-playstation-1-cbin`, `sony-playstation-1-ccd`, `sony-playstation-1-cue`, `sony-playstation-1-ecm`, `sony-playstation-1-iso`,
   `sony-playstation-1-mds`, `sony-playstation-1-nrg`, `sony-playstation-1-pbp`, `sony-playstation-1-toc`
 
 Detection requires that track 1 is a Mode 2 data track containing an ISO 9660 filesystem image, which must contain
@@ -163,7 +183,7 @@ The `raw` part holds the encoded file and the `data` part holds the decoded trac
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
 - **Format ID**: `sony-playstation-1-iso`
-- **Converts From**: `sony-playstation-1-ccd`, `sony-playstation-1-chd`, `sony-playstation-1-cue`, `sony-playstation-1-ecm`,
+- **Converts From**: `sony-playstation-1-cbin`, `sony-playstation-1-ccd`, `sony-playstation-1-chd`, `sony-playstation-1-cue`, `sony-playstation-1-ecm`,
   `sony-playstation-1-mds`, `sony-playstation-1-nrg`, `sony-playstation-1-pbp`, `sony-playstation-1-toc`
 
 The image must hold only track 1, as a sequence of 2048-byte sectors without sector headers, which is treated as a Mode
@@ -185,7 +205,7 @@ represent them accurately.
 - **Detection**: PBP header, disc table, and disc structure
 - **File Extensions**: `.pbp`
 - **Format ID**: `sony-playstation-1-pbp`
-- **Converts From**: `sony-playstation-1-ccd`, `sony-playstation-1-chd`, `sony-playstation-1-cue`, `sony-playstation-1-ecm`,
+- **Converts From**: `sony-playstation-1-cbin`, `sony-playstation-1-ccd`, `sony-playstation-1-chd`, `sony-playstation-1-cue`, `sony-playstation-1-ecm`,
   `sony-playstation-1-iso`, `sony-playstation-1-mds`, `sony-playstation-1-nrg`, `sony-playstation-1-toc`
 
 Unencrypted PSISOIMG and PSTITLEIMG archives with up to five bootable PlayStation discs are supported. Stored and

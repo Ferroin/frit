@@ -441,6 +441,7 @@ def test_convert_to_ps1_pbp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
 
     assert PlayStationPBP.META.converter is not None
     assert PlayStationPBP.META.converter.formats == frozenset({
+        'sony-playstation-1-cbin',
         'sony-playstation-1-ccd',
         'sony-playstation-1-chd',
         'sony-playstation-1-cue',

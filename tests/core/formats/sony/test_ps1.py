@@ -18,6 +18,7 @@
 from typing import TYPE_CHECKING, cast
 lazy import hashlib
 lazy import shutil
+lazy import struct
 lazy import zlib
 
 lazy from zipfile import ZipFile
@@ -25,9 +26,11 @@ lazy from zipfile import ZipFile
 import pytest
 
 from frit.core.formats.sony import PLAYSTATION, PlayStationCHD, PlayStationCUE, PlayStationDisc, PlayStationECM, PlayStationISO
+from frit.core.plugin import FormatPlugin, ROMInfoCacheAction
 from tests.core.formats.sony.conftest import BLOCK, LICENSE, RAW_SECTOR, SYNC, Disc, build_track, exe
 lazy from frit.core.file import open_file
-lazy from frit.core.formats.sony import PlayStationRaw
+lazy from frit.core.formats import FRIT_PLUGINS
+lazy from frit.core.formats.sony import PlayStationCBN, PlayStationRaw
 lazy from frit.core.formats.sony.ps1 import (
     PlayStationCCD,
     PlayStationMDS,
@@ -213,6 +216,103 @@ def test_iso_not_bootable(tmp_path: Path) -> None:
         PlayStationISO(missing)
 
 
+def _cbn(data: bytes, *, header_size: int = 32, block_size: int = RAW_SECTOR, shift: int = 2) -> bytes:
+    # CISO v1 layout and stored-block flag from PCSX ReARMed's handlecbin().
+    count = (len(data) + block_size - 1) // block_size
+    alignment = 1 << shift
+    start = (header_size or 24) + (count + 1) * 4
+    payload = bytearray(-start % alignment)
+    offsets = []
+    for index in range(count):
+        sector_data = data[index * block_size:(index + 1) * block_size]
+        flag = 0
+        if index % 2 == 0:
+            compressor = zlib.compressobj(wbits=-15)
+            sector_data = compressor.compress(sector_data) + compressor.flush()
+        else:
+            flag = 1 << 31
+        offsets.append(((start + len(payload)) >> shift) | flag)
+        payload.extend(sector_data)
+        payload.extend(bytes(-len(sector_data) % alignment))
+    offsets.append((start + len(payload)) >> shift)
+    header = struct.pack('<4sIQIBB2x', b'CISO', header_size, len(data), block_size, 1, shift)
+    return header.ljust(header_size, b'\0') + struct.pack(f'<{len(offsets)}I', *offsets) + payload
+
+
+@pytest.mark.parametrize(('suffix', 'header_size', 'block_size'), (('.cbn', 0, RAW_SECTOR), ('.cbin', 32, RAW_SECTOR * 4)))
+def test_cbn(tmp_path: Path, suffix: str, header_size: int, block_size: int) -> None:
+    track = build_track(_bootable())
+    encoded = _cbn(track, header_size=header_size, block_size=block_size)
+    path = tmp_path / f'game{suffix}'
+    path.write_bytes(encoded)
+
+    assert PlayStationCBN.file_match(path) is FormatMatch.FULL_MATCH
+    assert PlayStationCBN.file_match(path, ignore_extensions=True) is FormatMatch.STRUCTURE_MATCH
+    rom = PLAYSTATION(path)
+    assert isinstance(rom, PlayStationCBN)
+    assert rom.boot_executable == 'PSX.EXE'
+    assert rom['raw'].read() == encoded
+    assert rom['data'].read() == track
+    check_libretro_id(rom, libretro_crc(encoded))
+
+    for output_suffix, target in (('cue', PlayStationCUE), ('chd', PlayStationCHD), ('iso', PlayStationISO), ('pbp', PlayStationPBP)):
+        output = tmp_path / f'converted.{output_suffix}'
+        target.convert(rom, output)
+        converted = target(output)
+        assert converted.boot_executable == rom.boot_executable
+        assert converted.hashes['retroachievements_hash'] == rom.hashes['retroachievements_hash']
+        assert converted['data'].read() == (_cooked(track) if output_suffix == 'iso' else track)
+
+
+@pytest.mark.romtest
+def test_cbn_ra_hash(tmp_path: Path, get_test_data: Callable[[str], Path]) -> None:
+    name = REAL_DISCS[0]
+    path = tmp_path / 'test.cbn'
+    path.write_bytes(_cbn(get_test_data(f'{name}.bin').read_bytes()))
+    assert PlayStationCBN(path).hashes['retroachievements_hash'] == RA_HASHES[name]
+
+
+def test_cbn_cue(tmp_path: Path) -> None:
+    track = build_track(_bootable())
+    audio = bytes([0x37]) * RAW_SECTOR
+    encoded = _cbn(track + audio)
+    cue = tmp_path / 'game.cue'
+    (tmp_path / 'game.cbin').write_bytes(encoded)
+    frames = len(track) // RAW_SECTOR
+    cue.write_text(
+        'FILE "game.cbin" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n'
+        f'  TRACK 02 AUDIO\n    INDEX 01 00:{frames // 75:02d}:{frames % 75:02d}\n',
+        encoding='ascii',
+    )
+    rom = PlayStationCUE(cue)
+    assert rom['file01'].read() == track + audio
+    assert rom['track02'].read() == audio
+    output = tmp_path / 'expanded.cue'
+    PlayStationCUE.convert(rom, output)
+    converted = PlayStationCUE(output)
+    assert converted['data'].read() == track + audio
+    assert converted['track02'].read() == audio
+
+
+@pytest.mark.parametrize('problem', ('bad-header', 'bad-offset', 'bad-deflate', 'truncated-index'))
+def test_bad_cbn(tmp_path: Path, problem: str) -> None:
+    data = bytearray(_cbn(build_track(_bootable())))
+    if problem == 'bad-header':
+        data[16:20] = (2048).to_bytes(4, 'little')
+    elif problem == 'bad-offset':
+        data[32:36] = bytes(4)
+    elif problem == 'bad-deflate':
+        start = int.from_bytes(data[32:36], 'little') << 2
+        data[start] = 0xff
+    else:
+        del data[36:]
+    path = tmp_path / 'bad.cbn'
+    path.write_bytes(data)
+    assert PlayStationCBN.file_match(path) is FormatMatch.BAD_STRUCTURE
+    with pytest.raises(InvalidFormat):
+        PlayStationCBN(path)
+
+
 def _literal_ecm(data: bytes, footer: str, *, additional_records: bytes = b'') -> bytes:
     '''Wrap disc bytes in a literal ECM v1 record with a checksum from the reference encoder.'''
     count = len(data) - 1
@@ -307,7 +407,24 @@ def test_ecm_not_bootable(tmp_path: Path, disc: Disc, footer: str) -> None:
         PlayStationECM(path)
 
 
+@pytest.mark.parametrize(('format_id', 'previous', 'current', 'action'), (
+    ('sony-playstation-1-cbin', '0.1.0', '0.1.1', ROMInfoCacheAction.REFRESH_ALL),
+    ('sony-playstation-1-cue', '0.0.9', '1.0.0', ROMInfoCacheAction.REFRESH_ALL),
+    ('sony-playstation-1-cbin', 'unknown', '0.1.1', ROMInfoCacheAction.REFRESH_ALL),
+    ('sony-playstation-1-cbin', '0.1.1', '0.1.2', ROMInfoCacheAction.KEEP),
+    ('sony-playstation-1-cue', '0.1.1', '0.1.1', ROMInfoCacheAction.KEEP),
+    ('sony-playstation-1-raw', '0.1.0', '0.1.1', ROMInfoCacheAction.KEEP),
+))
+def test_ps1_cache_action(format_id: str, previous: str, current: str, action: ROMInfoCacheAction) -> None:
+    plugin_type = FRIT_PLUGINS['sony_ps1']
+    assert isinstance(plugin_type, type) and issubclass(plugin_type, FormatPlugin)
+    assert plugin_type(None).rom_info_cache_action(format_id, previous, current) is action
+
+
 def test_registry_ids() -> None:
+    for alias in ('sony-playstation-1-cbin', 'sony-psx-cbin', 'sony-ps1-cbin'):
+        assert FORMAT_REGISTRY[alias] is PlayStationCBN
+
     for alias in ('sony-playstation-1-cue', 'sony-psx-cue', 'sony-ps1-cue'):
         assert FORMAT_REGISTRY[alias] is PlayStationCUE
 
@@ -323,7 +440,9 @@ def test_registry_ids() -> None:
     for alias in ('sony-playstation-1-ecm', 'sony-psx-ecm', 'sony-ps1-ecm'):
         assert FORMAT_REGISTRY[alias] is PlayStationECM
 
-    assert PLAYSTATION.META.file_extensions == frozenset({'.bin', '.cue', '.ccd', '.mds', '.nrg', '.chd', '.ecm', '.img', '.iso', '.pbp', '.toc'})
+    assert PLAYSTATION.META.file_extensions == frozenset({
+        '.bin', '.cbin', '.cbn', '.ccd', '.chd', '.cue', '.ecm', '.img', '.iso', '.mds', '.nrg', '.pbp', '.toc',
+    })
 
 
 def test_psx_exe_without_system_cnf(write_disc: DiscWriter) -> None:

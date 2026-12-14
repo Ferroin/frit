@@ -7,6 +7,8 @@
    (https://github.com/unknownbrackets/maxcso). ZSO images use the same layout with the magic `ZISO` and raw LZ4
    blocks in place of raw Deflate blocks, as read by PCSX2's pcsx2/CDVD/CsoFileReader.cpp
    (https://github.com/PCSX2/pcsx2). Version 2 CSO images are not supported.
+   PlayStation CBN uses CISO with 2352-byte sectors, as read by PCSX ReARMed's libpcsxcore/cdriso.c
+   (https://github.com/libretro/pcsx_rearmed).
 '''
 
 import struct
@@ -83,20 +85,30 @@ def load_ciso(file: FileObjectInfo, *, max_size: int, lz4: bool = False) -> Disc
        The decoded image is a single track of cooked 2048-byte sectors. Block sizes must be powers of two from 2 KiB
        through 16 MiB. Raises ValueError for invalid headers and block indexes when loading, and for invalid blocks
        when they are read.'''
+    return block_disc_source(file, load_ciso_image(file, max_size=max_size, lz4=lz4))
+
+
+def load_ciso_image(file: FileObjectInfo, *, max_size: int, lz4: bool = False, cbn: bool = False) -> BlockImage:
+    '''Decode an indexed CISO or ZISO image into a seekable view.'''
     stream = file.file
-    magic, _, size, block_size, version, shift = _HEADER.unpack(read_at(stream, 0, _HEADER.size))
+    magic, header_size, size, block_size, version, shift = _HEADER.unpack(read_at(stream, 0, _HEADER.size))
+    sector_size = 2352 if cbn else 2048
+    valid_block = block_size % sector_size == 0 if cbn else block_size & (block_size - 1) == 0
+    index_start = (header_size or _HEADER.size) if cbn else _HEADER.size
     if (magic != (b'ZISO' if lz4 else b'CISO') or version not in (0, 1) or shift > 31 or not 0 < size <= max_size
-            or size % 2048 or not 2048 <= block_size <= _MAX_BLOCK or block_size & (block_size - 1)):
-        raise ValueError(f'Invalid or unsupported {"ZSO" if lz4 else "CSO"} header')
+            or size % sector_size or not sector_size <= block_size <= _MAX_BLOCK or not valid_block
+            or index_start < _HEADER.size):
+        format_name = 'CBN' if cbn else ('ZSO' if lz4 else 'CSO')
+        raise ValueError(f'Invalid or unsupported {format_name} header')
 
     check_expanded_size(size)
     count = (size + block_size - 1) // block_size
     table_size = (count + 1) * _INDEX.size
-    table_end = _HEADER.size + table_size
+    table_end = index_start + table_size
     source_size = file_size(stream)
     if table_end > source_size:
         raise ValueError('Truncated CSO index')
-    table = read_at(stream, _HEADER.size, table_size)
+    table = read_at(stream, index_start, table_size)
     entries = tuple(entry for entry, in _INDEX.iter_unpack(table))
     offsets = tuple((entry & (_STORED - 1)) << shift for entry in entries)
     if offsets[0] < table_end or offsets[-1] > source_size or any(a >= b for a, b in pairwise(offsets)):
@@ -126,4 +138,4 @@ def load_ciso(file: FileObjectInfo, *, max_size: int, lz4: bool = False) -> Disc
                     raise ValueError('Invalid decoded CSO block size')
                 yield output
 
-    return block_disc_source(file, BlockImage(read_blocks, block_size=block_size, size=size, name=file.path.name))
+    return BlockImage(read_blocks, block_size=block_size, size=size, name=file.path.name)

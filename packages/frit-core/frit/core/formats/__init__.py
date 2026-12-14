@@ -15,7 +15,7 @@
 
 from typing import TYPE_CHECKING
 
-from ._helpers.chd_plugin import chd_plugin
+from ._helpers.chd_plugin import CHDCDPluginConfig, chd_plugin
 from .nintendo._ds_plugin import DSPlugin
 from .nintendo._rvz_plugin import GameCubePlugin
 from .nintendo._wii_plugin import WiiPlugin
@@ -179,7 +179,6 @@ _CHD_PLUGINS: Final = frozendict({
     ('sega', 'mcd'): (True, False),
     ('sega', 'saturn'): (True, False),
     ('snk', 'neocd'): (True, False),
-    ('sony', 'ps1'): (True, False),
     ('sony', 'ps2'): (True, True),
     ('threedo', 'threedo'): (True, False),
 })
@@ -254,6 +253,30 @@ class _ZX80Plugin(
         return super().rom_info_cache_action(format_id, previous_version, current_version)
 
 
+class _PlayStationPlugin(
+    FormatPlugin[CHDCDPluginConfig],
+    name='Built-in Sony PlayStation ROM formats',
+    kind=PluginKind.ROM,
+    config=CHDCDPluginConfig,
+    registry=lambda: REGISTRY,
+    modules=('frit.core.formats.sony.ps1',),
+):
+    __slots__ = ()
+
+    def rom_info_cache_action(
+        self: Self, format_id: str, previous_version: str, current_version: str,
+    ) -> ROMInfoCacheAction:
+        if format_id in ('sony-playstation-1-cbin', 'sony-playstation-1-cue') and previous_version != current_version:
+            try:
+                old = tuple(map(int, previous_version.split('.')))
+                new = tuple(map(int, current_version.split('.')))
+            except ValueError:
+                return ROMInfoCacheAction.REFRESH_ALL
+            if min(old, new) <= (0, 1, 0) < max(old, new):
+                return ROMInfoCacheAction.REFRESH_ALL
+        return super().rom_info_cache_action(format_id, previous_version, current_version)
+
+
 _CONFIGURED_PLUGINS: Final = frozendict({
     ('apple', 'apple2'): _AppleIIPlugin,
     ('microsoft', 'msx'): _MSXPlugin,
@@ -262,6 +285,7 @@ _CONFIGURED_PLUGINS: Final = frozendict({
     ('nintendo', 'wii'): WiiPlugin,
     ('sinclair', 'zx80'): _ZX80Plugin,
     ('snk', 'neosd'): NeoSDPlugin,
+    ('sony', 'ps1'): _PlayStationPlugin,
     ('sony', 'psp'): PSPPlugin,
     **{
         key: chd_plugin(
