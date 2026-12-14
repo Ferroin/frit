@@ -21,7 +21,7 @@ length or address prefixes. Sparse sectors read as zeros.
 - **Read Support**: Yes
 - **Timestamps from Filesystem Metadata**: No
 - **Verified Against Real Dumps**: No
-- **ROM Format IDs**: `apple-ii-dos-order`, `apple-ii-nib`, `apple-ii-prodos-order`, `apple-ii-woz`
+- **ROM Format IDs**: `apple-ii-2img`, `apple-ii-dos-order`, `apple-ii-iie`, `apple-ii-nib`, `apple-ii-prodos-order`, `apple-ii-woz`
 
 Uses the catalog and track/sector lists of a 16-sector disk. Sector images can be reordered from ProDOS order.
 Files include whole sectors and any DOS length or address prefixes. Sparse sectors read as zeros.
@@ -234,7 +234,8 @@ Uses the 3DO volume label and directory blocks. Supports interleaved files and a
 - **Read Support**: Conditional
 - **Timestamps from Filesystem Metadata**: Yes
 - **Verified Against Real Dumps**: No
-- **ROM Format IDs**: `apple-ii-dos-order`, `apple-ii-nib`, `apple-ii-prodos-order`, `apple-ii-woz`
+- **ROM Format IDs**: `apple-ii-2img`, `apple-ii-dos-order`, `apple-ii-hdv`, `apple-ii-iie`, `apple-ii-nib`,
+  `apple-ii-prodos-order`, `apple-ii-woz`
 - **Conditions**: Uses 512-byte blocks in ProDOS order. A 16-sector image can be reordered from DOS order. Extended files expose only
   their data fork. Pascal areas are exposed as files containing all their blocks, and sparse blocks read as zeros.
 

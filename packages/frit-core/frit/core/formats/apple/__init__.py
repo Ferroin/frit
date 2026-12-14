@@ -5,16 +5,31 @@
 
 from typing import TYPE_CHECKING
 
-lazy from .apple2 import AppleIID13, AppleIIDOSOrder, AppleIINIB, AppleIIProDOSOrder, AppleIIWOZ, WOZHeader
+lazy from .apple2 import (
+    AppleII2IMG,
+    AppleIID13,
+    AppleIIDOSOrder,
+    AppleIIHDV,
+    AppleIIMAI,
+    AppleIINIB,
+    AppleIIProDOSOrder,
+    AppleIISimSystemIIE,
+    AppleIIWOZ,
+    WOZHeader,
+)
 
 if TYPE_CHECKING:
     from typing import Final
 
 __all__: Final = (
+    'AppleII2IMG',
     'AppleIID13',
     'AppleIIDOSOrder',
+    'AppleIIHDV',
+    'AppleIIMAI',
     'AppleIINIB',
     'AppleIIProDOSOrder',
+    'AppleIISimSystemIIE',
     'AppleIIWOZ',
     'WOZHeader',
 )

@@ -445,9 +445,9 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Apple II disk image in NIB format](./rom/apple.md#apple-ii-disk-image-in-nib-format) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
 | [Apple II disk image in ProDOS order](./rom/apple.md#apple-ii-disk-image-in-prodos-order) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Apple II disk image in WOZ format](./rom/apple.md#apple-ii-disk-image-in-woz-format) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
-| [Apple II floppy image in SimSystem IIE format](./UNSUPPORTED.md#apple-ii-floppy-image-in-simsystem-iie-format) | ❌ | ❌ | ❌ | — | — |
-| [Apple II ProDOS hard disk image in HDV format](./UNSUPPORTED.md#apple-ii-prodos-hard-disk-image-in-hdv-format) | ❌ | ❌ | ❌ | — | — |
-| [Apple II universal disk image in 2IMG format](./UNSUPPORTED.md#apple-ii-universal-disk-image-in-2img-format) | ❌ | ❌ | ❌ | — | — |
+| [Apple II floppy image in SimSystem IIE format](./rom/apple.md#apple-ii-floppy-image-in-simsystem-iie-format) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
+| [Apple II ProDOS hard disk image in HDV format](./rom/apple.md#apple-ii-prodos-hard-disk-image-in-hdv-format) | ⚠️ | ✅ | ❌ | ✅ | ❌ |
+| [Apple II universal disk image in 2IMG format](./rom/apple.md#apple-ii-universal-disk-image-in-2img-format) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
 | [Apple Macintosh disk image in Disk Copy 4.2 format](./UNSUPPORTED.md#apple-macintosh-disk-image-in-disk-copy-42-format) | ❌ | ❌ | ❌ | — | — |
 | [Apple Macintosh raw disk image](./UNSUPPORTED.md#apple-macintosh-raw-disk-image) | ❌ | ❌ | ❌ | — | — |
 | [Apple Pippin floppy disk image](./UNSUPPORTED.md#apple-pippin-floppy-disk-image) | ❌ | ❌ | ❌ | — | — |
@@ -740,7 +740,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [LaserDisc arcade game in Singe 2 format](./UNSUPPORTED.md#laserdisc-arcade-game-in-singe-2-format) | ❌ | ❌ | ❌ | — | — |
 | [LaserDisc arcade ROM and media set with Daphne framefile](./UNSUPPORTED.md#laserdisc-arcade-rom-and-media-set-with-daphne-framefile) | ❌ | ❌ | ❌ | — | — |
 | [M3U Playlist](./rom/media.md#m3u-playlist) | ✅ | ✅ | ❌ | — | ✅ |
-| [Mednafen Apple II configuration in MAI format](./UNSUPPORTED.md#mednafen-apple-ii-configuration-in-mai-format) | ❌ | ❌ | ❌ | — | — |
+| [Mednafen Apple II configuration in MAI format](./rom/apple.md#mednafen-apple-ii-configuration-in-mai-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Microsoft Xbox 360 executable in XEX format](./UNSUPPORTED.md#microsoft-xbox-360-executable-in-xex-format) | ❌ | ❌ | ❌ | — | — |
 | [Microsoft Xbox 360 game archive in ZAR format](./UNSUPPORTED.md#microsoft-xbox-360-game-archive-in-zar-format) | ❌ | ❌ | ❌ | — | — |
 | [NEC PC Engine sound rip in HES format](./rom/nec.md#nec-pc-engine-sound-rip-in-hes-format) | ✅ | ✅ | ❌ | — | ❌ |

@@ -185,6 +185,29 @@ _CHD_PLUGINS: Final = frozendict({
 })
 
 
+class _AppleIIPlugin(
+    FormatPlugin,
+    name='Built-in Apple II ROM formats',
+    kind=PluginKind.ROM,
+    registry=lambda: REGISTRY,
+    modules=('frit.core.formats.apple.apple2',),
+):
+    __slots__ = ()
+
+    def rom_info_cache_action(
+        self: Self, format_id: str, previous_version: str, current_version: str,
+    ) -> ROMInfoCacheAction:
+        if format_id in ('apple-ii-2img', 'apple-ii-hdv', 'apple-ii-iie', 'apple-ii-mai') and previous_version != current_version:
+            try:
+                old = tuple(map(int, previous_version.split('.')))
+                new = tuple(map(int, current_version.split('.')))
+            except ValueError:
+                return ROMInfoCacheAction.REFRESH_ALL
+            if min(old, new) <= (0, 1, 0) < max(old, new):
+                return ROMInfoCacheAction.REFRESH_ALL
+        return super().rom_info_cache_action(format_id, previous_version, current_version)
+
+
 class _MSXPlugin(
     FormatPlugin,
     name='Built-in MSX ROM formats',
@@ -232,6 +255,7 @@ class _ZX80Plugin(
 
 
 _CONFIGURED_PLUGINS: Final = frozendict({
+    ('apple', 'apple2'): _AppleIIPlugin,
     ('microsoft', 'msx'): _MSXPlugin,
     ('nintendo', 'ds'): DSPlugin,
     ('nintendo', 'gamecube'): GameCubePlugin,

@@ -3,17 +3,29 @@
 
 '''Tests for detection and parsing of Apple II disk images, using the structures documented in helpers.py.'''
 
+from struct import pack
 from typing import TYPE_CHECKING
 lazy import hashlib
 
 import pytest
 
+from frit.core.formats.apple._filesystem import DOS13Image, DOS33Image, ProDOSFile, ProDOSImage
+from frit.core.plugin import FormatPlugin, ROMInfoCacheAction
 from frit.core.rom.base import ROMFSFile, ROMMedia
 from frit.core.rom.magnetic import MagneticMedia
 from tests.upstream_ids import check_ids
-lazy from frit.core.formats import REGISTRY
-lazy from frit.core.formats.apple._filesystem import DOS13Image, DOS33Image, ProDOSFile, ProDOSImage
-lazy from frit.core.formats.apple.apple2 import AppleIID13, AppleIIDOSOrder, AppleIINIB, AppleIIProDOSOrder, AppleIIWOZ
+lazy from frit.core.formats import FRIT_PLUGINS, REGISTRY
+lazy from frit.core.formats.apple.apple2 import (
+    AppleII2IMG,
+    AppleIID13,
+    AppleIIDOSOrder,
+    AppleIIHDV,
+    AppleIIMAI,
+    AppleIINIB,
+    AppleIIProDOSOrder,
+    AppleIISimSystemIIE,
+    AppleIIWOZ,
+)
 lazy from frit.core.types.format import FormatMatch
 
 from .helpers import BLOCK, DISK_13, DISK_525, SECTOR, TRACK_13, chunk, dos13, dos33, nib, prodos, prodos_entry, put_block, swap_order, woz, woz_info
@@ -302,3 +314,187 @@ def test_woz_boot_format_out_of_range(tmp_path: Path) -> None:
     body = chunk(b'INFO', bytes(info)) + chunk(b'TMAP', b'\xff' * 160) + chunk(b'TRKS', bytes(160 * 8))
     rom = AppleIIWOZ(_write(tmp_path, 'disk.woz', b'WOZ2\xff\n\r\n' + bytes(4) + body))
     assert rom.woz_info['boot_sector_format'] == 'Unknown'
+
+
+def _twoimg(layout: int, image: bytes, *, blocks: int = 0, length: int | None = None) -> bytes:
+    header = pack(
+        '<4s4sHH9I16x', b'2IMG', b'TEST', 64, 1, layout, 0x8000012a, blocks, 64,
+        len(image) if length is None else length, 64 + len(image), 4, 68 + len(image), 2,
+    )
+    return header + image + b'NoteOK'
+
+
+def test_hdv(tmp_path: Path) -> None:
+    '''HDV images use native ProDOS blocks including on small hard disks.'''
+    data = _prodos_disk(64)
+    path = _write(tmp_path, 'volume.hdv', data)
+    assert AppleIIHDV.file_match(path) == FormatMatch.HEURISTIC_MATCH
+    assert 'apple-ii-hdv' in _detect(path)
+    rom = AppleIIHDV(path)
+    assert rom.media == MagneticMedia.HARD_DISK
+    assert rom.info['volume_name'] == 'DISK'
+    check_ids(rom, data)
+    blank = _write(tmp_path, 'blank.hdv', bytes(len(data)))
+    assert AppleIIHDV.file_match(blank) == FormatMatch.EXTENSION_MATCH
+    assert AppleIIHDV(blank).filesystem is None
+
+
+@pytest.mark.parametrize(('name', 'layout', 'image', 'blocks', 'length', 'media', 'filesystem'), (
+    ('sectors.2mg', 0, _dos_disk(), 0, None, MagneticMedia.FLOPPY_525, DOS33Image),
+    ('blocks.2img', 1, _prodos_disk(800), 800, 0, MagneticMedia.FLOPPY_35, ProDOSImage),
+    ('harddisk.2mg', 1, _prodos_disk(512), 512, None, MagneticMedia.HARD_DISK, ProDOSImage),
+    ('nibbles.bin', 2, nib(_dos_disk()), 0, None, MagneticMedia.FLOPPY_525, DOS33Image),
+))
+def test_2img(
+    name: str, layout: int, image: bytes, blocks: int, length: int | None,
+    media: MagneticMedia, filesystem: type[DOS33Image | ProDOSImage], tmp_path: Path,
+) -> None:
+    '''2IMG payload offsets, format codes and the block-count length fallback control disk access.'''
+    data = _twoimg(layout, image, blocks=blocks, length=length)
+    path = _write(tmp_path, name, data)
+    assert _detect(path) == ['apple-ii-2img']
+    rom = AppleII2IMG(path)
+    assert rom.media == media
+    assert rom['image'].read() == image
+    assert isinstance(rom['fs0'], filesystem)
+    assert rom.info['creator'] == 'TEST'
+    assert rom.info['write_protected'] is True
+    assert rom.info['header_volume_number'] == 42
+    assert rom.info['comment_size'] == 4
+    assert rom['comment'].read() == b'Note'
+    assert rom['creator_data'].read() == b'OK'
+    check_ids(rom, data)
+
+
+@pytest.mark.parametrize(('offset', 'replacement'), (
+    (0, b'XXXX'),
+    (8, b'\x40\x01'),
+    (10, b'\x02\x00'),
+    (12, b'\x03'),
+    (24, b'\x00'),
+    (28, b'\x01'),
+    (32, b'\x00\x00\x00\x00'),
+    (36, b'\xff\xff'),
+    (40, b'\x00\x00\x00\x00'),
+    (40, pack('<I', 65 + DISK_525)),
+))
+def test_bad_2img(offset: int, replacement: bytes, tmp_path: Path) -> None:
+    data = bytearray(_twoimg(0, _dos_disk()))
+    data[offset:offset + len(replacement)] = replacement
+    path = _write(tmp_path, 'bad.2mg', bytes(data))
+    assert AppleII2IMG.file_match(path) == FormatMatch.BAD_STRUCTURE
+
+
+@pytest.mark.parametrize('layout', (0, 1, 2))
+def test_iie_sectors(layout: int, tmp_path: Path) -> None:
+    '''The SimSystem sector table maps each stored sector to a physical sector number.'''
+    order = bytes(reversed(range(16)))
+    dos = _dos_disk()
+    physical_to_dos = (0, 7, 14, 6, 13, 5, 12, 4, 11, 3, 10, 2, 9, 1, 8, 15)
+    image = b''.join(
+        dos[track + physical_to_dos[sector] * SECTOR:track + (physical_to_dos[sector] + 1) * SECTOR]
+        for track in range(0, len(dos), 16 * SECTOR)
+        for sector in order
+    )
+    data = b'SIMSYSTEM_IIE' + bytes((layout,)) + order + image
+    path = _write(tmp_path, 'disk.iie', data)
+    assert _detect(path) == ['apple-ii-iie']
+    rom = AppleIISimSystemIIE(path)
+    assert rom['image'].read() == image
+    assert rom['fs0'].read() == dos
+    assert rom.info['sector_order'] == tuple(order)
+    check_ids(rom, data)
+
+
+def test_iie_nibbles(tmp_path: Path) -> None:
+    '''SimSystem nibble tracks are individually sized and packed after the header.'''
+    image = nib(_dos_disk())
+    tracks = tuple(image[i:i + 6656].rstrip(b'\xff') for i in range(0, len(image), 6656))
+    data = b'SIMSYSTEM_IIE\x03' + pack('<35H4x', *map(len, tracks)) + b''.join(tracks)
+    path = _write(tmp_path, 'disk.iie', data)
+    rom = AppleIISimSystemIIE(path)
+    assert rom['image'].read() == b''.join(tracks)
+    assert isinstance(rom['fs0'], DOS33Image)
+    assert rom.info['missing_sectors'] == 0
+    assert AppleIISimSystemIIE.file_match(path) == FormatMatch.FULL_MATCH
+    assert AppleIISimSystemIIE.file_match(_write(tmp_path, 'short.iie', data[:-1])) == FormatMatch.BAD_STRUCTURE
+
+
+@pytest.mark.parametrize('body', (
+    b'\x04' + bytes(80),
+    b'\x02' + bytes(80),
+    b'\x02' + bytes(range(16)) + bytes(80),
+))
+def test_bad_iie(body: bytes, tmp_path: Path) -> None:
+    path = _write(tmp_path, 'bad.iie', b'SIMSYSTEM_IIE' + body)
+    assert AppleIISimSystemIIE.file_match(path) == FormatMatch.BAD_STRUCTURE
+
+
+def test_mai(tmp_path: Path) -> None:
+    data = (
+        b'MEDNAFEN_SYSTEM_APPLE2\r\n# comment\r\nmodel iie\r\nram 128\r\n'
+        b'firmware.override "Firmware file.rom"\r\ndisk2.disks.boot "Boot disk" "Disk 1.dsk" 1\r\n'
+        b'disk2.drive1.disks *boot\r\nhdd 7 "Volume.hdv" 0\r\n'
+    )
+    path = _write(tmp_path, 'disks.mai', data)
+    assert _detect(path) == ['apple-ii-mai']
+    rom = AppleIIMAI(path)
+    assert rom.info['entries'] == ('Disk 1.dsk', 'Volume.hdv')
+    assert rom.info['settings'] == {
+        'model': ('iie',), 'ram': ('128',), 'firmware.override': ('Firmware file.rom',),
+        'disk2.disks.boot': ('Boot disk', 'Disk 1.dsk', '1'), 'disk2.drive1.disks': ('*boot',),
+        'hdd': ('7', 'Volume.hdv', '0'),
+    }
+    assert rom['data'].read() == data
+    check_ids(rom, data)
+
+
+def test_iie_empty_nibble_tracks(tmp_path: Path) -> None:
+    data = b'SIMSYSTEM_IIE\x03' + bytes(74)
+    rom = AppleIISimSystemIIE(_write(tmp_path, 'empty.iie', data))
+    assert rom.filesystem is None
+    assert rom['image'].read() == b''
+
+
+@pytest.mark.parametrize('data', (
+    b'MEDNAFEN_SYSTEM_APPLE2 suffix',
+    b'MEDNAFEN_SYSTEM_APPLE2\nmodel\n',
+    b'MEDNAFEN_SYSTEM_APPLE2\nmodel "unterminated\n',
+))
+def test_bad_mai(data: bytes, tmp_path: Path) -> None:
+    path = _write(tmp_path, 'bad.mai', data)
+    assert AppleIIMAI.file_match(path) == FormatMatch.BAD_STRUCTURE
+
+
+def test_mai_no_disks(tmp_path: Path) -> None:
+    data = b'MEDNAFEN_SYSTEM_APPLE2'
+    path = _write(tmp_path, 'configuration.bin', data)
+    assert AppleIIMAI.file_match(path) == FormatMatch.STRUCTURE_MATCH
+    assert AppleIIMAI(path).info['entries'] == ()
+
+
+def test_mai_bom_and_escaped_paths(tmp_path: Path) -> None:
+    data = (
+        b'\xef\xbb\xbfMEDNAFEN_SYSTEM_APPLE2 \t\r\n\t\r\n'
+        rb'disk2.disks.boot "Boot" "a\x23b\o056dsk"'
+        b'\r\n'
+        rb'disk2.disks.next "Next" "dir\\next\056dsk"'
+        b"\r\ndisk2.disks.last Last Bob's#disk.dsk\r\n"
+    )
+    path = _write(tmp_path, 'disks.mai', data)
+    assert AppleIIMAI.file_match(path) == FormatMatch.FULL_MATCH
+    assert AppleIIMAI(path).info['entries'] == ('a#b.dsk', 'dir\\next.dsk', "Bob's#disk.dsk")
+
+
+@pytest.mark.parametrize(('format_id', 'previous', 'current', 'action'), (
+    ('apple-ii-2img', '0.1.0', '0.1.1', ROMInfoCacheAction.REFRESH_ALL),
+    ('apple-ii-hdv', '1.0.0', '0.0.9', ROMInfoCacheAction.REFRESH_ALL),
+    ('apple-ii-iie', 'unknown', '0.1.1', ROMInfoCacheAction.REFRESH_ALL),
+    ('apple-ii-mai', '0.1.1', '0.1.2', ROMInfoCacheAction.KEEP),
+    ('apple-ii-mai', '0.1.1', '0.1.1', ROMInfoCacheAction.KEEP),
+    ('apple-ii-woz', '0.1.0', '0.1.1', ROMInfoCacheAction.KEEP),
+))
+def test_apple_ii_cache_action(format_id: str, previous: str, current: str, action: ROMInfoCacheAction) -> None:
+    plugin_type = FRIT_PLUGINS['apple_apple2']
+    assert isinstance(plugin_type, type) and issubclass(plugin_type, FormatPlugin)
+    assert plugin_type(None).rom_info_cache_action(format_id, previous, current) is action

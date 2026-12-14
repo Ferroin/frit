@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, cast
 lazy import zlib
 
 lazy from io import BytesIO
+lazy from struct import unpack
 
 from ._filesystem import (
     SECTOR_SIZE,
@@ -30,19 +31,24 @@ from ._filesystem import (
     reorder,
 )
 from .._platform import Platform
-from ...rom.base import FileSizeConstraint, ROMMedia
-from ...rom.hash import LibRetroCRC, RAFullMD5
-from ...rom.header.core import FixedHeader
+from ...rom.base import FileSizeConstraint, ROMFile, ROMMedia
+from ...rom.flat import FlatROM
+from ...rom.fs._filesystem import _Extent, _Stream
+from ...rom.hash import LibRetroCRC, RAFullMD5, RANotSupported
+from ...rom.header.core import FixedHeader, VariableHeader
 from ...rom.header.data import HeaderDataMeta, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...rom.magnetic import MagneticMedia, MagneticROM, _MagneticROMMeta
-from ...types.format import PRIORITY_HEURISTIC, PRIORITY_STEP
-lazy from ._gcr import bits_to_nibbles, decode_disk
+from ...types.format import PRIORITY_HEURISTIC, PRIORITY_STEP, FormatMatch
+from ...util import preserve_stream_position
+lazy from ._gcr import _LOGICAL, bits_to_nibbles, decode_disk
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from pathlib import Path
     from typing import Any, Final, Self
 
+    from ...file import FileObjectInfo
     from ...rom.header.core import BaseHeader
     from ...rom.header.data import ValidationStatus
     from ...types.file import ROBinary
@@ -546,10 +552,387 @@ class AppleIIWOZ(
         }
 
 
+class AppleIIHDV(
+    _AppleIIDisk,
+    meta=_MagneticROMMeta,
+    name='Apple II ProDOS Hard Disk Image (HDV)',
+    id='apple-ii-hdv',
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroCRC,
+    priority=PRIORITY_HEURISTIC,
+    file_extensions=frozenset({'.hdv'}),
+    platform=PLATFORM,
+    media_types=(MagneticMedia.HARD_DISK,),
+    file_size=FileSizeConstraint(minimum=3 * 512, maximum=0x10000 * 512, alignment=512),
+    multi_image=True,
+):
+    '''Headerless Apple II hard disk in ProDOS block order.'''
+    __slots__ = ()
+
+    @classmethod
+    def _heuristic_match(cls: type[AppleIIHDV], file: ROBinary, size: int) -> bool:
+        return probe_prodos(file)
+
+    def _open_filesystem(self: Self, file: ROBinary) -> ProDOSImage | None:
+        try:
+            return ProDOSImage(file)
+        except ValueError:
+            return None
+
+
+def _disk_part(source: ROBinary, offset: int, length: int) -> ROMFile:
+    return ROMFile(file=source, start=offset, size=length, name='Disk image')
+
+
+def _read_2img(source: ROBinary, size: int) -> tuple[int, int, int, dict[str, tuple[int, int]], InfoDict]:
+    header = source.read(48)
+    if len(header) != 48 or header[:4] != b'2IMG':
+        raise ValueError('Missing 2IMG header')
+    header_size, version, layout, flags, blocks, offset, length, comment, comment_size, creator, creator_size = (
+        unpack('<HH9I', header[8:])
+    )
+    if layout == 1 and not length:
+        length = blocks * 512
+    if (
+        header_size < 48 or version > 1 or layout > 2 or offset < header_size
+        or not length or offset + length > size
+        or length % (TRACK_SIZE, 512, _NIB_TRACK_SIZE)[layout]
+        or (layout == 1 and blocks and blocks * 512 != length)
+    ):
+        raise ValueError('Invalid 2IMG data extent or layout')
+    end = offset + length
+    for extra_offset, extra_size in ((comment, comment_size), (creator, creator_size)):
+        if extra_size and (extra_offset < end or extra_offset + extra_size > size):
+            raise ValueError('Invalid 2IMG optional chunk extent')
+    if comment_size and creator_size and max(comment, creator) < min(comment + comment_size, creator + creator_size):
+        raise ValueError('Overlapping 2IMG optional chunks')
+    chunks = {name: extent for name, extent in (
+        ('comment', (comment, comment_size)), ('creator_data', (creator, creator_size)),
+    ) if extent[1]}
+    return layout, offset, length, chunks, {
+        'creator': header[4:8].decode('ascii', errors='replace'),
+        'version': version,
+        'disk_layout': ('DOS order', 'ProDOS order', 'Nibbles')[layout],
+        'write_protected': bool(flags & 0x80000000),
+        'header_volume_number': flags & 0xff if flags & 0x100 else None,
+        'block_count': blocks if layout == 1 else None,
+        'comment_size': comment_size,
+        'creator_data_size': creator_size,
+    }
+
+
+def _read_iie(source: ROBinary, size: int) -> tuple[int, bytes | tuple[int, ...], int]:
+    header = source.read(88)
+    if len(header) < 30 or header[:13] != b'SIMSYSTEM_IIE' or header[13] > 3:
+        raise ValueError('Invalid SimSystem IIE header')
+    layout = header[13]
+    lengths: bytes | tuple[int, ...]
+    if layout == 3:
+        if len(header) < 88:
+            raise ValueError('Truncated SimSystem IIE track table')
+        lengths = unpack('<35H', header[14:84])
+        payload_size = sum(lengths)
+        offset = 88
+    else:
+        lengths = header[14:30]
+        if set(lengths) != set(range(16)):
+            raise ValueError('Invalid SimSystem IIE sector order')
+        payload_size = 35 * TRACK_SIZE
+        offset = 30
+    if offset + payload_size > size:
+        raise ValueError('Truncated SimSystem IIE image')
+    return layout, lengths, payload_size
+
+
+class _AppleIIWrappedDisk(_AppleIIDisk, meta=_MagneticROMMeta, base=True):
+    '''Apple II disk image with an identifiable wrapper and a bounded payload.'''
+    __slots__ = ('_details', '_missing')
+
+    _details: InfoDict
+    _missing: int | None
+
+    @classmethod
+    @abstractmethod
+    def _check_layout(cls: type[_AppleIIWrappedDisk], source: ROBinary, size: int) -> None:
+        '''Raise ValueError for an invalid wrapper.'''
+
+    @classmethod
+    def _match_format(cls: type[_AppleIIWrappedDisk], file: Path | FileObjectInfo, *args: Any, **kwargs: Any) -> FormatMatch:
+        result = super()._match_format(file, *args, **kwargs)
+        return FormatMatch.BAD_STRUCTURE if result == FormatMatch.PARTIAL_STRUCTURE_MATCH else result
+
+    @classmethod
+    def _header_valid(cls: type[_AppleIIWrappedDisk], header: FixedHeader | VariableHeader, rom: ROBinary) -> bool:
+        size = rom.seek(0, 2)
+        rom.seek(0)
+        try:
+            cls._check_layout(rom, size)
+        except ValueError:
+            return False
+        return True
+
+    def _decode_tracks(self: Self, tracks: Sequence[bytes | None]) -> DOS33Image | ProDOSImage | None:
+        decoded = decode_disk(tracks)
+        if decoded is None:
+            self._missing = None
+            return None
+        image, self._missing = decoded
+        return _sector_filesystem(BytesIO(image), len(image), False)
+
+    @property
+    def info(self: Self) -> InfoDict:
+        return super().info | self._details | {'missing_sectors': self._missing}
+
+
+class AppleII2IMGHeader(
+    FixedHeader,
+    name='2IMG Signature',
+    regex=re.compile(rb'2IMG'),
+    required=True,
+    fields=(HeaderFieldMeta(name='Magic', type=FieldType.FIXED_STRING, size=4),),
+    data=(HeaderDataMeta(name='Magic', type=bytes, validator=validate_via_header_regex, must_validate=True),),
+):
+    '''Signature at the start of a 2IMG image.'''
+    __slots__ = ()
+
+
+class AppleII2IMG(
+    _AppleIIWrappedDisk,
+    meta=_MagneticROMMeta,
+    name='Apple II Universal Disk Image (2IMG)',
+    id='apple-ii-2img',
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroCRC,
+    file_extensions=frozenset({'.2mg', '.2img'}),
+    platform=PLATFORM,
+    media_types=(MagneticMedia.FLOPPY_525, MagneticMedia.FLOPPY_35, MagneticMedia.HARD_DISK),
+    headers=(AppleII2IMGHeader,),
+    file_size=FileSizeConstraint(minimum=48),
+    multi_image=True,
+):
+    '''Read DOS-order, ProDOS-order, and nibble payloads from a 2IMG wrapper.'''
+    __slots__ = ('_media',)
+
+    @classmethod
+    def _check_layout(cls: type[AppleII2IMG], source: ROBinary, size: int) -> None:
+        _read_2img(source, size)
+
+    def _open_filesystem(self: Self, file: ROBinary) -> DOS33Image | ProDOSImage | None:
+        self._missing = None
+        size = self._parts['patched'].size
+        with preserve_stream_position(file):
+            file.seek(0)
+            layout, offset, length, chunks, self._details = _read_2img(file, size)
+        for name, (start, count) in chunks.items():
+            self._parts[name] = ROMFile(file=file, name=name, start=start, size=count)
+        payload = _disk_part(file, offset, length)
+        self._parts['image'] = self._parts['data'] = payload
+        if layout == 2:
+            self._media = MagneticMedia.FLOPPY_525
+            with preserve_stream_position(payload):
+                tracks = tuple(payload.read(_NIB_TRACK_SIZE) for _ in range(length // _NIB_TRACK_SIZE))
+            return self._decode_tracks(tracks)
+        if layout == 0 or length in _SIZE_525:
+            self._media = MagneticMedia.FLOPPY_525
+        else:
+            self._media = MagneticMedia.FLOPPY_35 if length in _SIZE_35 else MagneticMedia.HARD_DISK
+        with preserve_stream_position(payload):
+            return _sector_filesystem(payload, length, layout == 1)
+
+    @property
+    def media(self: Self) -> str:
+        return self._media
+
+
+class AppleIISimSystemIIEHeader(
+    FixedHeader,
+    name='SimSystem IIE Signature',
+    regex=re.compile(rb'SIMSYSTEM_IIE'),
+    required=True,
+    fields=(HeaderFieldMeta(name='Magic', type=FieldType.FIXED_STRING, size=13),),
+    data=(HeaderDataMeta(name='Magic', type=bytes, validator=validate_via_header_regex, must_validate=True),),
+):
+    '''Signature at the start of a SimSystem IIE image.'''
+    __slots__ = ()
+
+
+class AppleIISimSystemIIE(
+    _AppleIIWrappedDisk,
+    meta=_MagneticROMMeta,
+    name='Apple II SimSystem Disk Image (IIE)',
+    id='apple-ii-iie',
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroCRC,
+    file_extensions=frozenset({'.iie'}),
+    platform=PLATFORM,
+    media_types=(MagneticMedia.FLOPPY_525,),
+    headers=(AppleIISimSystemIIEHeader,),
+    file_size=FileSizeConstraint(minimum=88),
+    multi_image=True,
+):
+    '''Read SimSystem sector images and variable-length nibble images.'''
+    __slots__ = ()
+
+    @classmethod
+    def _check_layout(cls: type[AppleIISimSystemIIE], source: ROBinary, size: int) -> None:
+        _read_iie(source, size)
+
+    def _open_filesystem(self: Self, file: ROBinary) -> DOS33Image | ProDOSImage | None:
+        self._missing = None
+        with preserve_stream_position(file):
+            file.seek(0)
+            layout, table, size = _read_iie(file, self._parts['patched'].size)
+        self._details = {'disk_layout': layout, 'track_count': 35}
+        offset = 88 if layout == 3 else 30
+        payload = _disk_part(file, offset, size)
+        self._parts['image'] = self._parts['data'] = payload
+        if layout == 3:
+            with preserve_stream_position(payload):
+                tracks = tuple(payload.read(length) if length else None for length in table)
+            return self._decode_tracks(tracks)
+        self._details['sector_order'] = tuple(table)
+        # Physical sector numbers are recorded in storage order.
+        physical = tuple(_LOGICAL.index(sector) for sector in range(16))
+        extents = tuple(
+            _Extent(start=track + table.index(sector) * SECTOR_SIZE, size=SECTOR_SIZE)
+            for track in range(0, size, TRACK_SIZE)
+            for sector in physical
+        )
+        with preserve_stream_position(payload):
+            return _sector_filesystem(_Stream(payload, extents, 'DOS-order sectors'), size, False)
+
+
+_MAI_SIGNATURE: Final = b'MEDNAFEN_SYSTEM_APPLE2'
+_MAI_MAX_SIZE: Final = 1024 * 1024
+_MAI_BOM: Final = b'\xef\xbb\xbf'
+_MAI_TOKEN: Final = re.compile(rb'"(?:\\.|[^"\\])*"|\\[^ \t\v\f\r]|[^"\\ \t\v\f\r]+|[ \t\v\f\r]+|.')
+_MAI_ESCAPE: Final = re.compile(rb'\\(x[0-9a-fA-F]{0,2}|o[0-7]{0,3}|[0-7]{1,3}|.)')
+_MAI_ESCAPES: Final = frozendict(zip(b'abfnrtv', b'\a\b\f\n\r\t\v', strict=True))
+
+
+def _mai_escape(match: re.Match[bytes]) -> bytes:
+    sequence = match[1]
+    first = sequence[0]
+    if first == ord('x'):
+        value = int(sequence[1:] or b'0', 16)
+    elif first == ord('o'):
+        value = int(sequence[1:] or b'0', 8)
+    elif ord('0') <= first <= ord('7'):
+        value = int(sequence, 8)
+    else:
+        value = _MAI_ESCAPES.get(first, first)
+    return bytes((value & 0xff,))
+
+
+def _mai_tokens(line: bytes) -> tuple[str, ...]:
+    tokens: list[str] = []
+    fragments: list[bytes] = []
+    for match in _MAI_TOKEN.finditer(line):
+        token = match[0]
+        if token.isspace():
+            if fragments:
+                tokens.append(_MAI_ESCAPE.sub(_mai_escape, b''.join(fragments)).decode('utf-8', errors='replace'))
+                fragments.clear()
+        elif token in (b'"', b'\\'):
+            raise ValueError('Unterminated MAI argument')
+        else:
+            fragments.append(token[1:-1] if token.startswith(b'"') else token)
+    if fragments:
+        tokens.append(_MAI_ESCAPE.sub(_mai_escape, b''.join(fragments)).decode('utf-8', errors='replace'))
+    return tuple(tokens)
+
+
+def _read_mai(source: ROBinary, size: int) -> InfoDict:
+    if size > _MAI_MAX_SIZE:
+        raise ValueError('MAI descriptor is too large')
+    signature, _, body = source.read(size).partition(b'\n')
+    if signature.removeprefix(_MAI_BOM).rstrip() != _MAI_SIGNATURE:
+        raise ValueError('Invalid MAI signature')
+    settings: InfoDict = {}
+    entries: dict[str, str] = {}
+    for line in body.split(b'\n'):
+        if line.lstrip().startswith(b'#'):
+            continue
+        tokens = _mai_tokens(line)
+        if not tokens:
+            continue
+        key, *values = tokens
+        if not values:
+            raise ValueError(f'Missing MAI values for {key}')
+        settings[key] = tuple(values)
+        if key.startswith('disk2.disks.') and len(values) >= 2:
+            entries[key] = values[1]
+        elif key == 'hdd' and len(values) >= 2:
+            entries[key] = values[1]
+    return {'settings': settings, 'entries': tuple(entries.values())}
+
+
+class AppleIIMAIHeader(
+    VariableHeader,
+    name='Mednafen MAI Signature',
+    regex=re.compile(rb'\A(?:' + _MAI_BOM + rb')?(' + _MAI_SIGNATURE + rb')'),
+    min_offset=0,
+    min_size=len(_MAI_SIGNATURE),
+    max_size=len(_MAI_BOM) + len(_MAI_SIGNATURE),
+    required=True,
+    fields=(HeaderFieldMeta(name='Magic', type=FieldType.FIXED_STRING, size=len(_MAI_SIGNATURE)),),
+    data=(HeaderDataMeta(name='Magic', type=bytes),),
+):
+    '''Signature at the start of a Mednafen MAI descriptor.'''
+    __slots__ = ()
+
+
+class AppleIIMAI(
+    FlatROM,
+    name='Mednafen Apple II Configuration (MAI)',
+    id='apple-ii-mai',
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroCRC,
+    file_extensions=frozenset({'.mai'}),
+    platform=PLATFORM,
+    media_types=(ROMMedia.DIGITAL_FILE,),
+    headers=(AppleIIMAIHeader,),
+    file_size=FileSizeConstraint(minimum=len(_MAI_SIGNATURE), maximum=_MAI_MAX_SIZE),
+    supports_softpatching=False,
+):
+    '''A standalone Mednafen configuration reporting directives and disk references.'''
+    __slots__ = ('_details',)
+
+    def __init__(self: Self, path: Path, /, **kwargs: Any) -> None:
+        super().__init__(path, **kwargs)
+        part = self._parts['data']
+        with preserve_stream_position(part):
+            part.seek(0)
+            self._details = _read_mai(part, part.size)
+
+    @classmethod
+    def _match_format(cls: type[AppleIIMAI], file: Path | FileObjectInfo, *args: Any, **kwargs: Any) -> FormatMatch:
+        result = super()._match_format(file, *args, **kwargs)
+        return FormatMatch.BAD_STRUCTURE if result == FormatMatch.PARTIAL_STRUCTURE_MATCH else result
+
+    @staticmethod
+    def _header_valid(header: FixedHeader | VariableHeader, rom: ROBinary) -> bool:
+        size = rom.seek(0, 2)
+        rom.seek(0)
+        try:
+            _read_mai(rom, size)
+        except ValueError:
+            return False
+        return True
+
+    @property
+    def info(self: Self) -> InfoDict:
+        return super().info | self._details
+
+
 #: The formats provided by this module.
 FORMATS: Final = (
+    AppleII2IMG,
     AppleIID13,
     AppleIIDOSOrder,
+    AppleIIHDV,
+    AppleIISimSystemIIE,
+    AppleIIMAI,
     AppleIINIB,
     AppleIIProDOSOrder,
     AppleIIWOZ,
