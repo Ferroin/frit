@@ -60,6 +60,7 @@ from ...rom.optical.cue import CUETrackType
 from ...types.format import PRIORITY_MULTI_FILE
 lazy from ._ciso import load_ciso_image
 lazy from ._pbp import BlockImage, build_sfo, raw_part, read_at, sections, write_pbp_header
+lazy from .._isz import isz_capacity, load_isz
 lazy from ...file import open_file, retain_opened_file
 lazy from ...file.expansion import check_expanded_size
 lazy from ...rom.fs.iso9660 import ISO9660File, ISO9660Image
@@ -728,7 +729,7 @@ class PlayStationCUE(
     ),
     ra_hash=RAPlayStationHash,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('cue', 'sony-playstation-1', 'cbin', 'cue', 'nrg', 'toc', 'ccd', 'chd', 'ecm', 'iso', 'mds', 'pbp'),
+    converter=optical_converter('cue', 'sony-playstation-1', 'cbin', 'cue', 'nrg', 'toc', 'ccd', 'chd', 'ecm', 'iso', 'isz', 'mds', 'pbp'),
 ):
     '''PlayStation disc images in BIN/CUE format.
 
@@ -850,7 +851,7 @@ class PlayStationCHD(
     ra_hash=RAPlayStationHash,
     lr_crc=LibRetroSerial,
     converter=optical_converter(
-        'chd-cd', 'sony-playstation-1', 'cbin', 'nrg', 'ccd', 'cue', 'ecm', 'toc', 'iso', 'mds', 'pbp', plugin_id='sony_ps1',
+        'chd-cd', 'sony-playstation-1', 'cbin', 'nrg', 'ccd', 'cue', 'ecm', 'toc', 'iso', 'isz', 'mds', 'pbp', plugin_id='sony_ps1',
     ),
 ):
     '''PlayStation disc images in MAME CHD format, as created by `chdman createcd`.
@@ -966,7 +967,7 @@ class PlayStationISO(
     ),
     ra_hash=RAPlayStationHash,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('iso', 'sony-playstation-1', 'cbin', 'nrg', 'ccd', 'chd', 'cue', 'ecm', 'toc', 'mds', 'pbp'),
+    converter=optical_converter('iso', 'sony-playstation-1', 'cbin', 'nrg', 'ccd', 'chd', 'cue', 'ecm', 'toc', 'mds', 'pbp', 'isz'),
 ):
     '''PlayStation disc images in ISO format, holding only track 1 with 2048-byte sectors.
 
@@ -983,6 +984,33 @@ class PlayStationISO(
     def _libretro_crc_data(self: Self) -> ROMPart | None:
         # RetroArch only identifies ISO images by serial number, and does not fall back to a CRC32 for them.
         return None
+
+
+class PlayStationISZ(
+    PlayStationISO,
+    meta=_OpticalROMMeta,
+    name='Sony PlayStation Disc Image (ISZ)',
+    id='sony-playstation-1-isz',
+    aliases=frozenset({
+        'sony-ps1-isz',
+        'sony-psx-isz',
+    }),
+    file_extensions=frozenset({'.isz'}),
+    priority=PRIORITY_MULTI_FILE,
+    platform=PLATFORM,
+    multi_file=True,
+    media_types=(
+        OpticalMedia.CD,
+    ),
+    ra_hash=RAPlayStationHash,
+    lr_crc=LibRetroSerial,
+):
+    '''UltraISO compressed image of the corresponding disc.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[PlayStationISZ], file: FileObjectInfo) -> DiscSource:
+        return load_isz(file, max_size=isz_capacity(cls.META.media), mode2=True)
 
 
 def _pbp_bcd(value: int) -> int:
@@ -1209,7 +1237,7 @@ class PlayStationPBP(
     id='sony-playstation-1-pbp', file_extensions=frozenset({'.pbp'}), platform=PLATFORM,
     media_types=(OpticalMedia.CD,), ra_hash=RAPlayStationHash, lr_crc=LibRetroPBP,
     converter=ROMConverter({
-        f'sony-playstation-1-{source}': _convert_ps1_pbp for source in ('cbin', 'ccd', 'chd', 'cue', 'ecm', 'iso', 'mds', 'nrg', 'toc')
+        f'sony-playstation-1-{source}': _convert_ps1_pbp for source in ('cbin', 'ccd', 'chd', 'cue', 'ecm', 'iso', 'isz', 'mds', 'nrg', 'toc')
     }),
 ):
     '''Unencrypted single-disc or multi-disc PlayStation PBP images.'''
@@ -1273,6 +1301,7 @@ PLAYSTATION: Final = CompoundROMFormat(
         PlayStationCBN,
         PlayStationECM,
         PlayStationISO,
+        PlayStationISZ,
         PlayStationRaw,
         PlayStationPBP,
     ),
@@ -1306,6 +1335,7 @@ FORMATS: Final = (
     PlayStationCUE,
     PlayStationECM,
     PlayStationISO,
+    PlayStationISZ,
     PlayStationMDS,
     PlayStationNRG,
     PlayStationPBP,

@@ -190,6 +190,16 @@ an Apple Partition Map.
 Discs are identified by the `PippinAuthenticationFile` file in the root directory of the HFS volume, which lies within
 an Apple Partition Map.
 
+#### Apple Pippin disc image in ISZ format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.isz` (first segment), `.i01`, `.i02`, … or numbered `.isz` (continuations)
+
+The `IsZ!` header identifies the compressed image. Chunks use zlib, bzip2, stored, or all-zero data.
+Platform identification uses the decoded ISO image. FRIT has no selection path for this format.
+
+[EZB Systems ISZ specification](https://www.ezbsystems.com/isz/iszspec.txt), [libMirage ISZ reader](https://github.com/cdemu/cdemu/blob/master/libmirage/filters/filter-isz/filter-stream.c)
+
 #### Apple Pippin disc image in cdrdao TOC format
 
 - **Support Planned**: Yes
@@ -1207,6 +1217,16 @@ Discs are identified by the `CD32.TM` trademark file in the root directory of th
 
 Discs are identified by the `CD32.TM` trademark file in the root directory of the ISO 9660 volume.
 
+#### Commodore Amiga CD32 disc image in ISZ format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.isz` (first segment), `.i01`, `.i02`, … or numbered `.isz` (continuations)
+
+The `IsZ!` header identifies the compressed image. Chunks use zlib, bzip2, stored, or all-zero data.
+Platform identification uses the decoded ISO image. FRIT has no selection path for this format.
+
+[EZB Systems ISZ specification](https://www.ezbsystems.com/isz/iszspec.txt), [libMirage ISZ reader](https://github.com/cdemu/cdemu/blob/master/libmirage/filters/filter-isz/filter-stream.c)
+
 #### Commodore Amiga CD32 disc image in cdrdao TOC format
 
 - **Support Planned**: Yes
@@ -1287,6 +1307,16 @@ Discs are identified by the `CDTV.TM` trademark file in the root directory of th
 - **File Extensions**: `.iso`
 
 Discs are identified by the `CDTV.TM` trademark file in the root directory of the ISO 9660 volume.
+
+#### Commodore CDTV disc image in ISZ format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.isz` (first segment), `.i01`, `.i02`, … or numbered `.isz` (continuations)
+
+The `IsZ!` header identifies the compressed image. Chunks use zlib, bzip2, stored, or all-zero data.
+Platform identification uses the decoded ISO image. FRIT has no selection path for this format.
+
+[EZB Systems ISZ specification](https://www.ezbsystems.com/isz/iszspec.txt), [libMirage ISZ reader](https://github.com/cdemu/cdemu/blob/master/libmirage/filters/filter-isz/filter-stream.c)
 
 #### Commodore CDTV disc image in cdrdao TOC format
 
@@ -1607,6 +1637,16 @@ structures.
 Single-track ISO disc images identified by the FM Towns `IPL4` boot sector signature and ISO 9660 volume structures.
 
 [MAME FM Towns driver](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/mame/fujitsu/fmtowns.cpp)
+
+#### Fujitsu FM Towns disc image in ISZ format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.isz` (first segment), `.i01`, `.i02`, … or numbered `.isz` (continuations)
+
+The `IsZ!` header identifies the compressed image. Chunks use zlib, bzip2, stored, or all-zero data.
+Platform identification uses the decoded ISO image. FRIT has no selection path for this format.
+
+[EZB Systems ISZ specification](https://www.ezbsystems.com/isz/iszspec.txt), [libMirage ISZ reader](https://github.com/cdemu/cdemu/blob/master/libmirage/filters/filter-isz/filter-stream.c)
 
 #### Fujitsu FM Towns disc image in cdrdao TOC format
 
@@ -2963,6 +3003,16 @@ filesystem contains `PS3_DISC.SFB` and `PS3_GAME/PARAM.SFO`, which provide disc 
 
 Blu-ray ISO 9660/UDF disc image carrying `PS3_DISC.SFB` and `PS3_GAME/PARAM.SFO` in its root directory (with an
 encryption region table in sector 0 on Redump encrypted dumps).
+
+#### Sony PlayStation 3 disc image in ISZ format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.isz` (first segment), `.i01`, `.i02`, … or numbered `.isz` (continuations)
+
+The `IsZ!` header identifies the compressed image. Chunks use zlib, bzip2, stored, or all-zero data.
+Platform identification uses the decoded ISO image. FRIT has no selection path for this format.
+
+[EZB Systems ISZ specification](https://www.ezbsystems.com/isz/iszspec.txt), [libMirage ISZ reader](https://github.com/cdemu/cdemu/blob/master/libmirage/filters/filter-isz/filter-stream.c)
 
 #### Sony PlayStation 3 disc dump in JB folder format
 

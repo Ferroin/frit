@@ -88,7 +88,7 @@ Uses the file headers and data blocks on each disk side. Files expose their PRG,
 - **Timestamps from Filesystem Metadata**: No
 - **Verified Against Real Dumps**: Yes
 - **ROM Format IDs**: `nintendo-gamecube-ciso`, `nintendo-gamecube-gcz`, `nintendo-gamecube-iso`,
-  `nintendo-gamecube-rvz`, `nintendo-gamecube-wia`
+  `nintendo-gamecube-isz`, `nintendo-gamecube-rvz`, `nintendo-gamecube-wia`
 
 Uses the file and directory table referenced by the GameCube disc header. File offsets are in bytes.
 
@@ -99,30 +99,31 @@ Uses the file and directory table referenced by the GameCube disc header. File o
 - **Timestamps from Filesystem Metadata**: Yes
 - **Verified Against Real Dumps**: Yes
 - **ROM Format IDs**: `media-bd-video-chd`, `media-bd-video-chd-cd`, `media-bd-video-cue`, `media-bd-video-iso`,
-  `media-bd-video-toc`, `media-dvd-video-chd`, `media-dvd-video-chd-cd`, `media-dvd-video-cue`,
-  `media-dvd-video-iso`, `media-dvd-video-mds`, `media-dvd-video-nrg`, `media-dvd-video-toc`,
+  `media-bd-video-isz`, `media-bd-video-toc`, `media-dvd-video-chd`, `media-dvd-video-chd-cd`, `media-dvd-video-cue`,
+  `media-dvd-video-iso`, `media-dvd-video-isz`, `media-dvd-video-mds`, `media-dvd-video-nrg`, `media-dvd-video-toc`,
   `media-enhanced-cd-ccd`, `media-enhanced-cd-chd`, `media-enhanced-cd-cue`, `media-enhanced-cd-mds`,
   `media-enhanced-cd-nrg`, `media-enhanced-cd-toc`, `media-mil-cd-ccd`, `media-mil-cd-cdi`, `media-mil-cd-chd`,
-  `media-mil-cd-cue`, `media-mil-cd-iso`, `media-mil-cd-mds`, `media-mil-cd-nrg`, `media-mil-cd-toc`,
-  `media-pcd-ccd`, `media-pcd-chd`, `media-pcd-cue`, `media-pcd-mds`, `media-pcd-nrg`, `media-pcd-toc`,
-  `media-svcd-ccd`, `media-svcd-chd`, `media-svcd-cue`, `media-svcd-mds`, `media-svcd-nrg`, `media-svcd-toc`,
-  `media-umd-video-chd`, `media-umd-video-chd-cd`, `media-umd-video-cue`, `media-umd-video-iso`,
-  `media-umd-video-toc`, `media-vcd-ccd`, `media-vcd-chd`, `media-vcd-cue`, `media-vcd-mds`, `media-vcd-nrg`,
-  `media-vcd-toc`, `sega-dreamcast-cdi`, `sega-dreamcast-chd`, `sega-dreamcast-cue`, `sega-dreamcast-gdi`,
-  `sega-dreamcast-toc`, `sega-mega-cd-ccd`, `sega-mega-cd-chd`, `sega-mega-cd-cue`, `sega-mega-cd-iso`,
-  `sega-mega-cd-mds`, `sega-mega-cd-nrg`, `sega-mega-cd-raw`, `sega-mega-cd-toc`, `sega-saturn-ccd`,
-  `sega-saturn-chd`, `sega-saturn-cue`, `sega-saturn-iso`, `sega-saturn-mds`, `sega-saturn-nrg`, `sega-saturn-toc`,
-  `snk-neo-geo-cd-ccd`, `snk-neo-geo-cd-chd`, `snk-neo-geo-cd-cue`, `snk-neo-geo-cd-mds`, `snk-neo-geo-cd-nrg`,
-  `snk-neo-geo-cd-toc`, `sony-playstation-1-cbin`, `sony-playstation-1-ccd`, `sony-playstation-1-chd`,
-  `sony-playstation-1-cue`,
-  `sony-playstation-1-iso`, `sony-playstation-1-mds`, `sony-playstation-1-nrg`, `sony-playstation-1-pbp`,
+  `media-mil-cd-cue`, `media-mil-cd-iso`, `media-mil-cd-isz`, `media-mil-cd-mds`, `media-mil-cd-nrg`,
+  `media-mil-cd-toc`, `media-pcd-ccd`, `media-pcd-chd`, `media-pcd-cue`, `media-pcd-mds`, `media-pcd-nrg`,
+  `media-pcd-toc`, `media-svcd-ccd`, `media-svcd-chd`, `media-svcd-cue`, `media-svcd-mds`, `media-svcd-nrg`,
+  `media-svcd-toc`, `media-umd-video-chd`, `media-umd-video-chd-cd`, `media-umd-video-cue`, `media-umd-video-iso`,
+  `media-umd-video-isz`, `media-umd-video-toc`, `media-vcd-ccd`, `media-vcd-chd`, `media-vcd-cue`, `media-vcd-mds`,
+  `media-vcd-nrg`, `media-vcd-toc`, `sega-dreamcast-cdi`, `sega-dreamcast-chd`, `sega-dreamcast-cue`,
+  `sega-dreamcast-gdi`, `sega-dreamcast-toc`, `sega-mega-cd-ccd`, `sega-mega-cd-chd`, `sega-mega-cd-cue`,
+  `sega-mega-cd-iso`, `sega-mega-cd-isz`, `sega-mega-cd-mds`, `sega-mega-cd-nrg`, `sega-mega-cd-raw`,
+  `sega-mega-cd-toc`, `sega-saturn-ccd`, `sega-saturn-chd`, `sega-saturn-cue`, `sega-saturn-iso`, `sega-saturn-isz`,
+  `sega-saturn-mds`, `sega-saturn-nrg`, `sega-saturn-toc`, `snk-neo-geo-cd-ccd`, `snk-neo-geo-cd-chd`,
+  `snk-neo-geo-cd-cue`, `snk-neo-geo-cd-mds`, `snk-neo-geo-cd-nrg`, `snk-neo-geo-cd-toc`, `sony-playstation-1-cbin`,
+  `sony-playstation-1-ccd`, `sony-playstation-1-chd`, `sony-playstation-1-cue`, `sony-playstation-1-iso`,
+  `sony-playstation-1-isz`, `sony-playstation-1-mds`, `sony-playstation-1-nrg`, `sony-playstation-1-pbp`,
   `sony-playstation-1-raw`, `sony-playstation-1-toc`, `sony-playstation-2-bdv2`, `sony-playstation-2-ccd`,
   `sony-playstation-2-chd`, `sony-playstation-2-chd-cd`, `sony-playstation-2-cso`, `sony-playstation-2-cue`,
-  `sony-playstation-2-iso`, `sony-playstation-2-mds`, `sony-playstation-2-nrg`, `sony-playstation-2-toc`,
-  `sony-playstation-2-zso`, `sony-playstation-portable-chd`, `sony-playstation-portable-chd-cd`,
-  `sony-playstation-portable-cso`, `sony-playstation-portable-iso`, `sony-playstation-portable-npdrm`,
-  `sony-playstation-portable-pbp`, `sony-playstation-portable-zso`, `unknown-ccd`, `unknown-chd`, `unknown-cue`,
-  `unknown-iso9660`, `unknown-mds`, `unknown-nrg`, `unknown-toc`
+  `sony-playstation-2-iso`, `sony-playstation-2-isz`, `sony-playstation-2-mds`, `sony-playstation-2-nrg`,
+  `sony-playstation-2-toc`, `sony-playstation-2-zso`, `sony-playstation-portable-chd`,
+  `sony-playstation-portable-chd-cd`, `sony-playstation-portable-cso`, `sony-playstation-portable-iso`,
+  `sony-playstation-portable-isz`, `sony-playstation-portable-npdrm`, `sony-playstation-portable-pbp`,
+  `sony-playstation-portable-zso`, `unknown-ccd`, `unknown-chd`, `unknown-cue`, `unknown-iso9660`, `unknown-mds`,
+  `unknown-nrg`, `unknown-toc`
 - **Conditions**: Uses the prevailing primary volume descriptor when ECMA-119 descriptors are absent, and reads
   timestamps from directory records. Associated files, extended attributes other than FC and MF, and file sections
   on other volumes are unsupported.
@@ -134,31 +135,32 @@ Uses the file and directory table referenced by the GameCube disc header. File o
 - **Timestamps from Filesystem Metadata**: Yes
 - **Verified Against Real Dumps**: Yes
 - **ROM Format IDs**: `media-bd-video-chd`, `media-bd-video-chd-cd`, `media-bd-video-cue`, `media-bd-video-iso`,
-  `media-bd-video-toc`, `media-dvd-video-chd`, `media-dvd-video-chd-cd`, `media-dvd-video-cue`,
-  `media-dvd-video-iso`, `media-dvd-video-mds`, `media-dvd-video-nrg`, `media-dvd-video-toc`,
+  `media-bd-video-isz`, `media-bd-video-toc`, `media-dvd-video-chd`, `media-dvd-video-chd-cd`, `media-dvd-video-cue`,
+  `media-dvd-video-iso`, `media-dvd-video-isz`, `media-dvd-video-mds`, `media-dvd-video-nrg`, `media-dvd-video-toc`,
   `media-enhanced-cd-ccd`, `media-enhanced-cd-chd`, `media-enhanced-cd-cue`, `media-enhanced-cd-mds`,
   `media-enhanced-cd-nrg`, `media-enhanced-cd-toc`, `media-mil-cd-ccd`, `media-mil-cd-cdi`, `media-mil-cd-chd`,
-  `media-mil-cd-cue`, `media-mil-cd-iso`, `media-mil-cd-mds`, `media-mil-cd-nrg`, `media-mil-cd-toc`,
-  `media-pcd-ccd`, `media-pcd-chd`, `media-pcd-cue`, `media-pcd-mds`, `media-pcd-nrg`, `media-pcd-toc`,
-  `media-svcd-ccd`, `media-svcd-chd`, `media-svcd-cue`, `media-svcd-mds`, `media-svcd-nrg`, `media-svcd-toc`,
-  `media-umd-video-chd`, `media-umd-video-chd-cd`, `media-umd-video-cue`, `media-umd-video-iso`,
-  `media-umd-video-toc`, `media-vcd-ccd`, `media-vcd-chd`, `media-vcd-cue`, `media-vcd-mds`, `media-vcd-nrg`,
-  `media-vcd-toc`, `sega-dreamcast-cdi`, `sega-dreamcast-chd`, `sega-dreamcast-cue`, `sega-dreamcast-gdi`,
-  `sega-dreamcast-toc`, `sega-mega-cd-ccd`, `sega-mega-cd-chd`, `sega-mega-cd-cue`, `sega-mega-cd-iso`,
-  `sega-mega-cd-mds`, `sega-mega-cd-nrg`, `sega-mega-cd-raw`, `sega-mega-cd-toc`, `sega-saturn-ccd`,
-  `sega-saturn-chd`, `sega-saturn-cue`, `sega-saturn-iso`, `sega-saturn-mds`, `sega-saturn-nrg`, `sega-saturn-toc`,
-  `snk-neo-geo-cd-ccd`, `snk-neo-geo-cd-chd`, `snk-neo-geo-cd-cue`, `snk-neo-geo-cd-mds`, `snk-neo-geo-cd-nrg`,
-  `snk-neo-geo-cd-toc`, `sony-playstation-1-cbin`, `sony-playstation-1-ccd`, `sony-playstation-1-chd`,
-  `sony-playstation-1-cue`,
-  `sony-playstation-1-ecm`, `sony-playstation-1-iso`, `sony-playstation-1-mds`, `sony-playstation-1-nrg`,
+  `media-mil-cd-cue`, `media-mil-cd-iso`, `media-mil-cd-isz`, `media-mil-cd-mds`, `media-mil-cd-nrg`,
+  `media-mil-cd-toc`, `media-pcd-ccd`, `media-pcd-chd`, `media-pcd-cue`, `media-pcd-mds`, `media-pcd-nrg`,
+  `media-pcd-toc`, `media-svcd-ccd`, `media-svcd-chd`, `media-svcd-cue`, `media-svcd-mds`, `media-svcd-nrg`,
+  `media-svcd-toc`, `media-umd-video-chd`, `media-umd-video-chd-cd`, `media-umd-video-cue`, `media-umd-video-iso`,
+  `media-umd-video-isz`, `media-umd-video-toc`, `media-vcd-ccd`, `media-vcd-chd`, `media-vcd-cue`, `media-vcd-mds`,
+  `media-vcd-nrg`, `media-vcd-toc`, `sega-dreamcast-cdi`, `sega-dreamcast-chd`, `sega-dreamcast-cue`,
+  `sega-dreamcast-gdi`, `sega-dreamcast-toc`, `sega-mega-cd-ccd`, `sega-mega-cd-chd`, `sega-mega-cd-cue`,
+  `sega-mega-cd-iso`, `sega-mega-cd-isz`, `sega-mega-cd-mds`, `sega-mega-cd-nrg`, `sega-mega-cd-raw`,
+  `sega-mega-cd-toc`, `sega-saturn-ccd`, `sega-saturn-chd`, `sega-saturn-cue`, `sega-saturn-iso`, `sega-saturn-isz`,
+  `sega-saturn-mds`, `sega-saturn-nrg`, `sega-saturn-toc`, `snk-neo-geo-cd-ccd`, `snk-neo-geo-cd-chd`,
+  `snk-neo-geo-cd-cue`, `snk-neo-geo-cd-mds`, `snk-neo-geo-cd-nrg`, `snk-neo-geo-cd-toc`, `sony-playstation-1-cbin`,
+  `sony-playstation-1-ccd`, `sony-playstation-1-chd`, `sony-playstation-1-cue`, `sony-playstation-1-ecm`,
+  `sony-playstation-1-iso`, `sony-playstation-1-isz`, `sony-playstation-1-mds`, `sony-playstation-1-nrg`,
   `sony-playstation-1-pbp`, `sony-playstation-1-raw`, `sony-playstation-1-toc`, `sony-playstation-2-bdv2`,
   `sony-playstation-2-ccd`, `sony-playstation-2-chd`, `sony-playstation-2-chd-cd`, `sony-playstation-2-cso`,
-  `sony-playstation-2-cue`, `sony-playstation-2-iso`, `sony-playstation-2-mds`, `sony-playstation-2-nrg`,
-  `sony-playstation-2-raw2336`, `sony-playstation-2-raw2352`, `sony-playstation-2-raw2448`,
+  `sony-playstation-2-cue`, `sony-playstation-2-iso`, `sony-playstation-2-isz`, `sony-playstation-2-mds`,
+  `sony-playstation-2-nrg`, `sony-playstation-2-raw2336`, `sony-playstation-2-raw2352`, `sony-playstation-2-raw2448`,
   `sony-playstation-2-toc`, `sony-playstation-2-zso`, `sony-playstation-portable-chd`,
   `sony-playstation-portable-chd-cd`, `sony-playstation-portable-cso`, `sony-playstation-portable-iso`,
-  `sony-playstation-portable-npdrm`, `sony-playstation-portable-pbp`, `sony-playstation-portable-zso`,
-  `unknown-ccd`, `unknown-chd`, `unknown-cue`, `unknown-iso9660`, `unknown-mds`, `unknown-nrg`, `unknown-toc`
+  `sony-playstation-portable-isz`, `sony-playstation-portable-npdrm`, `sony-playstation-portable-pbp`,
+  `sony-playstation-portable-zso`, `unknown-ccd`, `unknown-chd`, `unknown-cue`, `unknown-iso9660`, `unknown-mds`,
+  `unknown-nrg`, `unknown-toc`
 - **Conditions**: Supports interchange levels 1–3 and uses cooked sectors. Supports Joliet, Romeo names, and Rock
   Ridge. Rock Ridge takes precedence over Joliet. Directory records and Rock Ridge supply timestamps. Apple
   resource forks expose size metadata only, and zisofs2 LZ4 compression is unsupported.
@@ -225,8 +227,8 @@ in synthetic directories. Embedded NARC files can be traversed as NitroARC files
 - **Read Support**: Yes
 - **Timestamps from Filesystem Metadata**: No
 - **Verified Against Real Dumps**: Yes
-- **ROM Format IDs**: `3do-3do-ccd`, `3do-3do-chd`, `3do-3do-cooked`, `3do-3do-cue`, `3do-3do-iso`, `3do-3do-mds`,
-  `3do-3do-nrg`, `3do-3do-toc`
+- **ROM Format IDs**: `3do-3do-ccd`, `3do-3do-chd`, `3do-3do-cooked`, `3do-3do-cue`, `3do-3do-iso`, `3do-3do-isz`,
+  `3do-3do-mds`, `3do-3do-nrg`, `3do-3do-toc`
 
 Uses the 3DO volume label and directory blocks. Supports interleaved files and alternate block addresses (avatars).
 
@@ -258,8 +260,8 @@ Uses the 3DO volume label and directory blocks. Supports interleaved files and a
 - **Timestamps from Filesystem Metadata**: Yes
 - **Verified Against Real Dumps**: Yes
 - **ROM Format IDs**: `media-bd-video-chd`, `media-bd-video-chd-cd`, `media-bd-video-cue`, `media-bd-video-iso`,
-  `media-bd-video-toc`, `media-dvd-video-chd`, `media-dvd-video-chd-cd`, `media-dvd-video-cue`,
-  `media-dvd-video-iso`, `media-dvd-video-mds`, `media-dvd-video-nrg`, `media-dvd-video-toc`,
+  `media-bd-video-isz`, `media-bd-video-toc`, `media-dvd-video-chd`, `media-dvd-video-chd-cd`, `media-dvd-video-cue`,
+  `media-dvd-video-iso`, `media-dvd-video-isz`, `media-dvd-video-mds`, `media-dvd-video-nrg`, `media-dvd-video-toc`,
   `media-enhanced-cd-ccd`, `media-enhanced-cd-chd`, `media-enhanced-cd-cue`, `media-enhanced-cd-mds`,
   `media-enhanced-cd-nrg`, `media-enhanced-cd-toc`, `unknown-ccd`, `unknown-chd`, `unknown-cue`, `unknown-mds`,
   `unknown-nrg`, `unknown-toc`, `unknown-udf`
@@ -284,8 +286,8 @@ decryption requirements apply. Filesystems inside the content records are opaque
 - **Read Support**: Yes
 - **Timestamps from Filesystem Metadata**: No
 - **Verified Against Real Dumps**: Yes
-- **ROM Format IDs**: `nintendo-wii-ciso`, `nintendo-wii-gcz`, `nintendo-wii-iso`, `nintendo-wii-nfs`,
-  `nintendo-wii-rvz`, `nintendo-wii-wbfs`, `nintendo-wii-wia`
+- **ROM Format IDs**: `nintendo-wii-ciso`, `nintendo-wii-gcz`, `nintendo-wii-iso`, `nintendo-wii-isz`,
+  `nintendo-wii-nfs`, `nintendo-wii-rvz`, `nintendo-wii-wbfs`, `nintendo-wii-wia`
 
 Uses the file and directory table referenced by the header of a Wii partition. File offsets are in four-byte words.
 The ROM reader supplies the decrypted partition data.

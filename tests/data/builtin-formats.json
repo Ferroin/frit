@@ -387,6 +387,10 @@
     "3do-3do-iso"
    ],
    [
+    "3do-isz",
+    "3do-3do-isz"
+   ],
+   [
     "3do-mds",
     "3do-3do-mds"
    ],
@@ -779,6 +783,10 @@
     "nintendo-gamecube-iso"
    ],
    [
+    "gamecube-isz",
+    "nintendo-gamecube-isz"
+   ],
+   [
     "gamecube-rvz",
     "nintendo-gamecube-rvz"
    ],
@@ -821,6 +829,10 @@
    [
     "gc-iso",
     "nintendo-gamecube-iso"
+   ],
+   [
+    "gc-isz",
+    "nintendo-gamecube-isz"
    ],
    [
     "gc-rvz",
@@ -981,6 +993,10 @@
    [
     "mcd-iso",
     "sega-mega-cd-iso"
+   ],
+   [
+    "mcd-isz",
+    "sega-mega-cd-isz"
    ],
    [
     "mcd-mds",
@@ -1459,6 +1475,10 @@
     "sony-playstation-portable-iso"
    ],
    [
+    "playstation-portable-isz",
+    "sony-playstation-portable-isz"
+   ],
+   [
     "playstation-portable-npdrm",
     "sony-playstation-portable-npdrm"
    ],
@@ -1503,6 +1523,10 @@
     "sony-playstation-2-iso"
    ],
    [
+    "ps2-isz",
+    "sony-playstation-2-isz"
+   ],
+   [
     "ps2-mds",
     "sony-playstation-2-mds"
    ],
@@ -1539,6 +1563,10 @@
     "sony-playstation-portable-iso"
    ],
    [
+    "psp-isz",
+    "sony-playstation-portable-isz"
+   ],
+   [
     "psp-npdrm",
     "sony-playstation-portable-npdrm"
    ],
@@ -1569,6 +1597,10 @@
    [
     "saturn-iso",
     "sega-saturn-iso"
+   ],
+   [
+    "saturn-isz",
+    "sega-saturn-isz"
    ],
    [
     "saturn-mds",
@@ -1611,6 +1643,10 @@
     "sega-mega-cd-iso"
    ],
    [
+    "scd-isz",
+    "sega-mega-cd-isz"
+   ],
+   [
     "scd-mds",
     "sega-mega-cd-mds"
    ],
@@ -1641,6 +1677,10 @@
    [
     "sega-cd-iso",
     "sega-mega-cd-iso"
+   ],
+   [
+    "sega-cd-isz",
+    "sega-mega-cd-isz"
    ],
    [
     "sega-cd-mds",
@@ -1799,6 +1839,10 @@
     "sony-playstation-1-iso"
    ],
    [
+    "sony-ps1-isz",
+    "sony-playstation-1-isz"
+   ],
+   [
     "sony-ps1-mds",
     "sony-playstation-1-mds"
    ],
@@ -1843,6 +1887,10 @@
     "sony-playstation-2-iso"
    ],
    [
+    "sony-ps2-isz",
+    "sony-playstation-2-isz"
+   ],
+   [
     "sony-ps2-mds",
     "sony-playstation-2-mds"
    ],
@@ -1879,6 +1927,10 @@
     "sony-playstation-portable-iso"
    ],
    [
+    "sony-psp-isz",
+    "sony-playstation-portable-isz"
+   ],
+   [
     "sony-psp-npdrm",
     "sony-playstation-portable-npdrm"
    ],
@@ -1913,6 +1965,10 @@
    [
     "sony-psx-iso",
     "sony-playstation-1-iso"
+   ],
+   [
+    "sony-psx-isz",
+    "sony-playstation-1-isz"
    ],
    [
     "sony-psx-mds",
@@ -2065,6 +2121,10 @@
    [
     "ss-iso",
     "sega-saturn-iso"
+   ],
+   [
+    "ss-isz",
+    "sega-saturn-isz"
    ],
    [
     "ss-mds",
@@ -2359,6 +2419,10 @@
     "nintendo-wii-iso"
    ],
    [
+    "wii-isz",
+    "nintendo-wii-isz"
+   ],
+   [
     "wii-nfs",
     "nintendo-wii-nfs"
    ],
@@ -2544,6 +2608,7 @@
     "3do-3do-nrg",
     "3do-3do-chd",
     "3do-3do-iso",
+    "3do-3do-isz",
     "3do-3do-cooked"
    ],
    "arduboy-arduboy": [
@@ -2622,6 +2687,7 @@
     "media-dvd-video-chd",
     "media-dvd-video-chd-cd",
     "media-dvd-video-iso",
+    "media-dvd-video-isz",
     "media-dvd-video-mds",
     "media-dvd-video-nrg"
    ],
@@ -2641,6 +2707,7 @@
     "media-mil-cd-nrg",
     "media-mil-cd-chd",
     "media-mil-cd-iso",
+    "media-mil-cd-isz",
     "media-mil-cd-cdi"
    ],
    "media-pcd": [
@@ -2728,6 +2795,7 @@
    ],
    "nintendo-gamecube": [
     "nintendo-gamecube-iso",
+    "nintendo-gamecube-isz",
     "nintendo-gamecube-rvz",
     "nintendo-gamecube-gcz",
     "nintendo-gamecube-wia",
@@ -2739,6 +2807,7 @@
    ],
    "nintendo-wii": [
     "nintendo-wii-iso",
+    "nintendo-wii-isz",
     "nintendo-wii-rvz",
     "nintendo-wii-gcz",
     "nintendo-wii-wia",
@@ -2778,6 +2847,7 @@
     "sega-mega-cd-nrg",
     "sega-mega-cd-chd",
     "sega-mega-cd-iso",
+    "sega-mega-cd-isz",
     "sega-mega-cd-raw"
    ],
    "sega-saturn": [
@@ -2787,7 +2857,8 @@
     "sega-saturn-mds",
     "sega-saturn-nrg",
     "sega-saturn-chd",
-    "sega-saturn-iso"
+    "sega-saturn-iso",
+    "sega-saturn-isz"
    ],
    "sega-tera-drive": [
     "sega-tera-drive-m68k",
@@ -2811,6 +2882,7 @@
     "sony-playstation-1-cbin",
     "sony-playstation-1-ecm",
     "sony-playstation-1-iso",
+    "sony-playstation-1-isz",
     "sony-playstation-1-raw",
     "sony-playstation-1-pbp"
    ],
@@ -2823,6 +2895,7 @@
     "sony-playstation-2-chd",
     "sony-playstation-2-chd-cd",
     "sony-playstation-2-iso",
+    "sony-playstation-2-isz",
     "sony-playstation-2-raw2336",
     "sony-playstation-2-raw2352",
     "sony-playstation-2-raw2448",
@@ -2834,6 +2907,7 @@
     "sony-playstation-portable-chd",
     "sony-playstation-portable-chd-cd",
     "sony-playstation-portable-iso",
+    "sony-playstation-portable-isz",
     "sony-playstation-portable-cso",
     "sony-playstation-portable-zso",
     "sony-playstation-portable-pbp",
@@ -3246,6 +3320,21 @@
     "sony-playstation-portable-iso",
     "unknown-iso9660",
     "unknown-udf"
+   ],
+   ".isz": [
+    "3do-3do-isz",
+    "media-bd-video-isz",
+    "media-dvd-video-isz",
+    "media-mil-cd-isz",
+    "media-sacd-isz",
+    "media-umd-video-isz",
+    "nintendo-gamecube-isz",
+    "nintendo-wii-isz",
+    "sega-mega-cd-isz",
+    "sega-saturn-isz",
+    "sony-playstation-1-isz",
+    "sony-playstation-2-isz",
+    "sony-playstation-portable-isz"
    ],
    ".j64": [
     "atari-jaguar-j64"
@@ -3852,6 +3941,7 @@
    "3do-3do-cooked",
    "3do-3do-cue",
    "3do-3do-iso",
+   "3do-3do-isz",
    "3do-3do-mds",
    "3do-3do-nrg",
    "3do-3do-toc",
@@ -3930,6 +4020,7 @@
    "media-bd-video-chd-cd",
    "media-bd-video-cue",
    "media-bd-video-iso",
+   "media-bd-video-isz",
    "media-bd-video-toc",
    "media-cdeg-ccd",
    "media-cdeg-chd",
@@ -3947,6 +4038,7 @@
    "media-dvd-video-chd-cd",
    "media-dvd-video-cue",
    "media-dvd-video-iso",
+   "media-dvd-video-isz",
    "media-dvd-video-mds",
    "media-dvd-video-nrg",
    "media-dvd-video-toc",
@@ -3961,6 +4053,7 @@
    "media-mil-cd-chd",
    "media-mil-cd-cue",
    "media-mil-cd-iso",
+   "media-mil-cd-isz",
    "media-mil-cd-mds",
    "media-mil-cd-nrg",
    "media-mil-cd-toc",
@@ -3974,6 +4067,7 @@
    "media-sacd-chd-cd",
    "media-sacd-cue",
    "media-sacd-iso",
+   "media-sacd-isz",
    "media-sacd-toc",
    "media-svcd-ccd",
    "media-svcd-chd",
@@ -3985,6 +4079,7 @@
    "media-umd-video-chd-cd",
    "media-umd-video-cue",
    "media-umd-video-iso",
+   "media-umd-video-isz",
    "media-umd-video-toc",
    "media-vcd-ccd",
    "media-vcd-chd",
@@ -4053,6 +4148,7 @@
    "nintendo-gamecube-ciso",
    "nintendo-gamecube-gcz",
    "nintendo-gamecube-iso",
+   "nintendo-gamecube-isz",
    "nintendo-gamecube-rvz",
    "nintendo-gamecube-wia",
    "nintendo-pokemon-mini",
@@ -4062,6 +4158,7 @@
    "nintendo-wii-ciso",
    "nintendo-wii-gcz",
    "nintendo-wii-iso",
+   "nintendo-wii-isz",
    "nintendo-wii-nfs",
    "nintendo-wii-rvz",
    "nintendo-wii-wad",
@@ -4092,6 +4189,7 @@
    "sega-mega-cd-chd",
    "sega-mega-cd-cue",
    "sega-mega-cd-iso",
+   "sega-mega-cd-isz",
    "sega-mega-cd-mds",
    "sega-mega-cd-nrg",
    "sega-mega-cd-raw",
@@ -4102,6 +4200,7 @@
    "sega-saturn-chd",
    "sega-saturn-cue",
    "sega-saturn-iso",
+   "sega-saturn-isz",
    "sega-saturn-mds",
    "sega-saturn-nrg",
    "sega-saturn-ssf",
@@ -4160,6 +4259,7 @@
    "sony-playstation-1-cue",
    "sony-playstation-1-ecm",
    "sony-playstation-1-iso",
+   "sony-playstation-1-isz",
    "sony-playstation-1-mds",
    "sony-playstation-1-nrg",
    "sony-playstation-1-pbp",
@@ -4174,6 +4274,7 @@
    "sony-playstation-2-cue",
    "sony-playstation-2-elf",
    "sony-playstation-2-iso",
+   "sony-playstation-2-isz",
    "sony-playstation-2-mds",
    "sony-playstation-2-nrg",
    "sony-playstation-2-raw2336",
@@ -4186,6 +4287,7 @@
    "sony-playstation-portable-cso",
    "sony-playstation-portable-eboot-pbp",
    "sony-playstation-portable-iso",
+   "sony-playstation-portable-isz",
    "sony-playstation-portable-npdrm",
    "sony-playstation-portable-pbp",
    "sony-playstation-portable-zso",

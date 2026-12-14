@@ -22,6 +22,7 @@ from ...rom.optical.base import (
 )
 from ...rom.optical.convert import optical_converter
 from ...types.format import PRIORITY_MEDIA
+lazy from .._isz import isz_capacity, load_isz
 lazy from ...rom.fs.iso9660 import ISO9660Image
 lazy from ...rom.fs.udf import UDFImage
 lazy from ...rom.optical.cue import CUETrackType
@@ -101,7 +102,7 @@ class BDVideoCUE(
     media_types=_BD_MEDIA_TYPES,
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('cue', 'media-bd-video', 'toc', 'chd', 'chd-cd', 'iso'),
+    converter=optical_converter('cue', 'media-bd-video', 'toc', 'chd', 'chd-cd', 'iso', 'isz'),
 ):
     '''BD-Video disc images in BIN/CUE format.'''
     __slots__ = ()
@@ -122,7 +123,7 @@ class BDVideoCHD(
     media_types=_BD_MEDIA_TYPES,
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-dvd', 'media-bd-video', 'chd-cd', 'cue', 'toc', 'iso', plugin_id='media_bd'),
+    converter=optical_converter('chd-dvd', 'media-bd-video', 'chd-cd', 'cue', 'toc', 'iso', 'isz', plugin_id='media_bd'),
 ):
     '''BD-Video disc images in DVD-style CHD format (`chdman createdvd`).'''
     __slots__ = ()
@@ -163,7 +164,7 @@ class BDVideoISO(
     media_types=_BD_MEDIA_TYPES,
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('iso', 'media-bd-video', 'chd', 'chd-cd', 'cue', 'toc'),
+    converter=optical_converter('iso', 'media-bd-video', 'chd', 'chd-cd', 'cue', 'toc', 'isz'),
 ):
     '''BD-Video disc images in ISO format with 2048-byte sectors.'''
     __slots__ = ()
@@ -171,6 +172,27 @@ class BDVideoISO(
     @classmethod
     def _load(cls: type[BDVideoISO], file: FileObjectInfo) -> DiscSource:
         return load_iso(file, track_type=CUETrackType.MODE1_2048)
+
+
+class BDVideoISZ(
+    BDVideoISO,
+    meta=_OpticalROMMeta,
+    name='BD-Video Disc Image (ISZ)',
+    id='media-bd-video-isz',
+    file_extensions=frozenset({'.isz'}),
+    priority=PRIORITY,
+    platform=PLATFORM,
+    multi_file=True,
+    media_types=_BD_MEDIA_TYPES,
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroSerial,
+):
+    '''UltraISO compressed image of the corresponding disc.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[BDVideoISZ], file: FileObjectInfo) -> DiscSource:
+        return load_isz(file, max_size=isz_capacity(cls.META.media))
 
 
 BD_VIDEO: Final = CompoundROMFormat(
@@ -190,5 +212,6 @@ FORMATS: Final = (
     BDVideoCHDCD,
     BDVideoCUE,
     BDVideoISO,
+    BDVideoISZ,
     BDVideoTOC,
 )

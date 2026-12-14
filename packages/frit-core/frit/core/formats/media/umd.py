@@ -22,6 +22,7 @@ from ...rom.optical.base import (
 )
 from ...rom.optical.convert import optical_converter
 from ...types.format import PRIORITY_MEDIA
+lazy from .._isz import isz_capacity, load_isz
 lazy from ...rom.fs.iso9660 import ISO9660Image
 lazy from ...rom.optical.cue import CUETrackType
 
@@ -110,7 +111,7 @@ class UMDVideoCUE(
     media_types=_UMD_MEDIA_TYPES,
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('cue', 'media-umd-video', 'toc', 'chd', 'chd-cd', 'iso'),
+    converter=optical_converter('cue', 'media-umd-video', 'toc', 'chd', 'chd-cd', 'iso', 'isz'),
 ):
     '''UMD Video disc images in BIN/CUE format.'''
     __slots__ = ()
@@ -131,7 +132,7 @@ class UMDVideoCHD(
     media_types=_UMD_MEDIA_TYPES,
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-dvd', 'media-umd-video', 'chd-cd', 'cue', 'toc', 'iso', plugin_id='media_umd'),
+    converter=optical_converter('chd-dvd', 'media-umd-video', 'chd-cd', 'cue', 'toc', 'iso', 'isz', plugin_id='media_umd'),
 ):
     '''UMD Video disc images in DVD-style CHD format (`chdman createdvd`).'''
     __slots__ = ()
@@ -172,7 +173,7 @@ class UMDVideoISO(
     media_types=_UMD_MEDIA_TYPES,
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('iso', 'media-umd-video', 'chd', 'chd-cd', 'cue', 'toc'),
+    converter=optical_converter('iso', 'media-umd-video', 'chd', 'chd-cd', 'cue', 'toc', 'isz'),
 ):
     '''UMD Video disc images in ISO format with 2048-byte sectors.'''
     __slots__ = ()
@@ -180,6 +181,27 @@ class UMDVideoISO(
     @classmethod
     def _load(cls: type[UMDVideoISO], file: FileObjectInfo) -> DiscSource:
         return load_iso(file, track_type=CUETrackType.MODE1_2048)
+
+
+class UMDVideoISZ(
+    UMDVideoISO,
+    meta=_OpticalROMMeta,
+    name='UMD Video Disc Image (ISZ)',
+    id='media-umd-video-isz',
+    file_extensions=frozenset({'.isz'}),
+    priority=PRIORITY,
+    platform=PLATFORM,
+    multi_file=True,
+    media_types=_UMD_MEDIA_TYPES,
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroSerial,
+):
+    '''UltraISO compressed image of the corresponding disc.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[UMDVideoISZ], file: FileObjectInfo) -> DiscSource:
+        return load_isz(file, max_size=isz_capacity(cls.META.media))
 
 
 UMD_VIDEO: Final = CompoundROMFormat(
@@ -199,5 +221,6 @@ FORMATS: Final = (
     UMDVideoCHDCD,
     UMDVideoCUE,
     UMDVideoISO,
+    UMDVideoISZ,
     UMDVideoTOC,
 )

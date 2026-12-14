@@ -331,11 +331,33 @@ checked as it is read. The disc is validated and parsed as for the ISO format.
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
 - **Format ID**: `nintendo-gamecube-iso`
-- **Converts From**: `nintendo-gamecube-ciso`, `nintendo-gamecube-gcz`, `nintendo-gamecube-rvz`, `nintendo-gamecube-wia`
+- **Converts From**: `nintendo-gamecube-ciso`, `nintendo-gamecube-gcz`, `nintendo-gamecube-isz`,
+  `nintendo-gamecube-rvz`, `nintendo-gamecube-wia`
 
 The image must hold the data of the whole disc as a sequence of 2048-byte sectors. Detection requires the GameCube magic
 word in the disc header, and that the image contains the disc header, BI2, apploader, and every segment of the boot DOL.
 The disc header, BI2 region code, and apploader build date are parsed.
+
+### Nintendo GameCube Game Disc image in ISZ format
+
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Conditional
+- **Conditions**: ISZ encryption is unsupported.
+- **Supported Filesystems**: [GameCube FST](../filesystem.md#gamecube-fst)
+- **Format ID**: `nintendo-gamecube-isz`
+- **File Extensions**: `.isz` (first segment), `.i01`, `.i02`, … or numbered `.isz` (continuations)
+- **Verified Against Real Dumps**: No
+- **Detection**: Header and decoded disc structure
+
+UltraISO ISZ wraps the disc image in indexed chunks with zlib, bzip2, stored, or all-zero data.
+The decoded image uses the corresponding ISO disc format’s platform checks and metadata.
+
+Open the first segment, either `name.isz`, `name.part01.isz`, or `name.part001.isz`.
+FRIT finds the numbered companion files in the same directory or archive.
+
+[EZB Systems ISZ specification](https://www.ezbsystems.com/isz/iszspec.txt), [libMirage ISZ reader](https://github.com/cdemu/cdemu/blob/master/libmirage/filters/filter-isz/filter-stream.c)
 
 ### Nintendo GameCube Game Disc image in RVZ format
 
@@ -348,7 +370,8 @@ The disc header, BI2 region code, and apploader build date are parsed.
 - **Detection**: Disc Structure
 - **File Extensions**: `.rvz`
 - **Format ID**: `nintendo-gamecube-rvz`
-- **Converts From**: `nintendo-gamecube-ciso`, `nintendo-gamecube-gcz`, `nintendo-gamecube-iso`, `nintendo-gamecube-wia`
+- **Converts From**: `nintendo-gamecube-ciso`, `nintendo-gamecube-gcz`, `nintendo-gamecube-iso`,
+  `nintendo-gamecube-isz`, `nintendo-gamecube-wia`
 
 Reads RVZ-compressed GameCube disc images using the same disc structure validation and header/apploader/DOL parsing as
 the ISO format.
@@ -905,8 +928,8 @@ for the ISO format.
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
 - **Format ID**: `nintendo-wii-iso`
-- **Converts From**: `nintendo-wii-ciso`, `nintendo-wii-gcz`, `nintendo-wii-nfs`, `nintendo-wii-rvz`,
-  `nintendo-wii-wbfs`, `nintendo-wii-wia`
+- **Converts From**: `nintendo-wii-ciso`, `nintendo-wii-gcz`, `nintendo-wii-isz`, `nintendo-wii-nfs`,
+  `nintendo-wii-rvz`, `nintendo-wii-wbfs`, `nintendo-wii-wia`
 
 Validation inspects only the unencrypted portions of the disc (Wii magic word, partition table at `0x40000`, and region
 setting at `0x4E000`). With a [configured Wii Common Key](../../user/CONFIG.md#wii-common-key), encrypted partitions are
@@ -914,6 +937,27 @@ decrypted on the fly to expose their filesystems (`fsX` parts). Existing ROM obj
 the configured key changes; reopen the ROM to apply it. Partitions of discs whose header disables encryption, or hashing
 and encryption, are read without the key. Across Wii disc image formats, the four-character game code is exposed as
 a serial only when it consists of ASCII letters and digits.
+
+### Nintendo Wii Optical Disk image in ISZ format
+
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Conditional
+- **Conditions**: ISZ encryption is unsupported. Wii partition access has the same key requirements as ISO.
+- **Supported Filesystems**: [Wii FST](../filesystem.md#wii-fst)
+- **Format ID**: `nintendo-wii-isz`
+- **File Extensions**: `.isz` (first segment), `.i01`, `.i02`, … or numbered `.isz` (continuations)
+- **Verified Against Real Dumps**: No
+- **Detection**: Header and decoded disc structure
+
+UltraISO ISZ wraps the disc image in indexed chunks with zlib, bzip2, stored, or all-zero data.
+The decoded image uses the corresponding ISO disc format’s platform checks and metadata.
+
+Open the first segment, either `name.isz`, `name.part01.isz`, or `name.part001.isz`.
+FRIT finds the numbered companion files in the same directory or archive.
+
+[EZB Systems ISZ specification](https://www.ezbsystems.com/isz/iszspec.txt), [libMirage ISZ reader](https://github.com/cdemu/cdemu/blob/master/libmirage/filters/filter-isz/filter-stream.c)
 
 ### Nintendo Wii Optical Disk image in NFS format
 
@@ -951,8 +995,8 @@ Key. The data differs from that of an ISO image of the same disc.
 - **Detection**: Disc Structure
 - **File Extensions**: `.rvz`
 - **Format ID**: `nintendo-wii-rvz`
-- **Converts From**: `nintendo-wii-ciso`, `nintendo-wii-gcz`, `nintendo-wii-iso`, `nintendo-wii-nfs`,
-  `nintendo-wii-wbfs`, `nintendo-wii-wia`
+- **Converts From**: `nintendo-wii-ciso`, `nintendo-wii-gcz`, `nintendo-wii-iso`, `nintendo-wii-isz`,
+  `nintendo-wii-nfs`, `nintendo-wii-wbfs`, `nintendo-wii-wia`
 
 Reads RVZ-compressed Wii Optical Disc images, validating the unencrypted disc header, partition table, and region
 setting, and exposing partition filesystems (`fsX` parts) from the decrypted partition data stored in the RVZ image.

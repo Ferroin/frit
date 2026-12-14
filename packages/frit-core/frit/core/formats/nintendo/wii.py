@@ -27,6 +27,7 @@ from ...types.format import PRIORITY_DIRECTORY, PRIORITY_MULTI_FILE
 lazy from ._wii_plugin import wii_keys
 lazy from .gamecube import _RA_MAX_HEADER_SIZE, parse_dol_header
 lazy from .._helpers import retroarch
+lazy from .._isz import isz_capacity, load_isz_image
 lazy from ...file import open_file, retain_loaded_resources, retain_opened_file
 lazy from ...rom.optical.base import SiblingFiles
 lazy from ...rom.optical.gcwii import (
@@ -633,7 +634,7 @@ class WiiISO(
     ),
     ra_hash=RAWiiHash,
     lr_crc=LibRetroWiiSerial,
-    converter=optical_converter('disc', 'nintendo-wii', 'ciso', 'gcz', 'nfs', 'rvz', 'wbfs', 'wia'),
+    converter=optical_converter('disc', 'nintendo-wii', 'ciso', 'gcz', 'nfs', 'rvz', 'wbfs', 'wia', 'isz'),
 ):
     '''Nintendo Wii Optical Disc images in ISO format.'''
     __slots__ = ()
@@ -641,6 +642,39 @@ class WiiISO(
     @classmethod
     def _load(cls: type[WiiISO], file: FileObjectInfo) -> ROBinary:
         return file.file
+
+
+class WiiISZ(
+    WiiISO,
+    meta=_OpticalROMMeta,
+    name='Nintendo Wii Optical Disc Image (ISZ)',
+    id='nintendo-wii-isz',
+    aliases=frozenset({
+        'wii-isz',
+    }),
+    file_extensions=frozenset({'.isz'}),
+    priority=PRIORITY_MULTI_FILE,
+    platform=PLATFORM,
+    multi_file=True,
+    media_types=(
+        OpticalMedia.WOD_SL,
+        OpticalMedia.WOD_DL,
+    ),
+    ra_hash=RAWiiHash,
+    lr_crc=LibRetroWiiSerial,
+):
+    '''UltraISO compressed image of the corresponding disc.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[WiiISZ], file: FileObjectInfo) -> ROBinary:
+        return load_isz_image(file, max_size=isz_capacity(cls.META.media))[0]
+
+    @classmethod
+    def _load_files(
+        cls: type[WiiISZ], file: FileObjectInfo, *, report: bool = False,
+    ) -> tuple[ROBinary, tuple[tuple[str, ROBinary], ...]]:
+        return load_isz_image(file, max_size=isz_capacity(cls.META.media))
 
 
 class WiiGCZ(
@@ -851,7 +885,7 @@ class WiiRVZ(
     ),
     ra_hash=RAWiiHash,
     lr_crc=LibRetroWiiSerial,
-    converter=optical_converter('rvz', 'nintendo-wii', 'ciso', 'gcz', 'iso', 'nfs', 'wbfs', 'wia', plugin_id='nintendo_wii'),
+    converter=optical_converter('rvz', 'nintendo-wii', 'ciso', 'gcz', 'iso', 'isz', 'nfs', 'wbfs', 'wia', plugin_id='nintendo_wii'),
 ):
     '''Nintendo Wii Optical Disc images in RVZ format.'''
     __slots__ = ()
@@ -1035,6 +1069,7 @@ NINTENDO_WII: Final = CompoundROMFormat(
     platform=PLATFORM,
     formats=(
         WiiISO,
+        WiiISZ,
         WiiRVZ,
         WiiGCZ,
         WiiWIA,
@@ -1051,6 +1086,7 @@ FORMATS: Final = (
     WiiCISO,
     WiiGCZ,
     WiiISO,
+    WiiISZ,
     WiiNFS,
     WiiRVZ,
     WiiWAD,

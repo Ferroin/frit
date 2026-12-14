@@ -124,8 +124,8 @@ in the original image.
   shares the CUE sheet’s stem and directory.
 - **ROM Selection**: Supply the `.cue` path, including its member path when archived. FRIT locates the companion files.
 - **Format ID**: `media-mil-cd-cue`
-- **Converts From**: `media-mil-cd-ccd`, `media-mil-cd-cdi`, `media-mil-cd-chd`, `media-mil-cd-iso`, `media-mil-cd-mds`,
-  `media-mil-cd-nrg`, `media-mil-cd-toc`
+- **Converts From**: `media-mil-cd-ccd`, `media-mil-cd-cdi`, `media-mil-cd-chd`, `media-mil-cd-iso`, `media-mil-cd-isz`,
+  `media-mil-cd-mds`, `media-mil-cd-nrg`, `media-mil-cd-toc`
 
 Detection requires a final data track starting with a Dreamcast system ID (`SEGA SEGAKATANA `). Earlier data tracks
 require a session gap before the final track. Filename structure, the fields in the system ID, and any readable
@@ -227,8 +227,8 @@ The Nero footer and metadata are excluded from the disc data.
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `media-mil-cd-chd`
-- **Converts From**: `media-mil-cd-ccd`, `media-mil-cd-cdi`, `media-mil-cd-cue`, `media-mil-cd-iso`, `media-mil-cd-mds`,
-  `media-mil-cd-nrg`, `media-mil-cd-toc`
+- **Converts From**: `media-mil-cd-ccd`, `media-mil-cd-cdi`, `media-mil-cd-cue`, `media-mil-cd-iso`, `media-mil-cd-isz`,
+  `media-mil-cd-mds`, `media-mil-cd-nrg`, `media-mil-cd-toc`
 
 Detection requires a CD-style CHD (`chdman createcd`) matching the same track layout and Dreamcast system ID as MIL-CD
 BIN/CUE images.
@@ -263,11 +263,32 @@ homebrew image.
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
 - **Format ID**: `media-mil-cd-iso`
-- **Converts From**: `media-mil-cd-ccd`, `media-mil-cd-cdi`, `media-mil-cd-chd`, `media-mil-cd-cue`, `media-mil-cd-mds`,
-  `media-mil-cd-nrg`, `media-mil-cd-toc`
+- **Converts From**: `media-mil-cd-ccd`, `media-mil-cd-cdi`, `media-mil-cd-chd`, `media-mil-cd-cue`, `media-mil-cd-isz`,
+  `media-mil-cd-mds`, `media-mil-cd-nrg`, `media-mil-cd-toc`
 
 Detection requires a 2048-byte sector image starting with a Dreamcast system ID (`SEGA SEGAKATANA `). Filename
 structure, the fields in the system ID, and any readable ISO 9660 filesystem are parsed.
+
+### Sega Dreamcast MIL-CD disc image in ISZ format
+
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Conditional
+- **Conditions**: ISZ encryption is unsupported.
+- **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
+- **Format ID**: `media-mil-cd-isz`
+- **File Extensions**: `.isz` (first segment), `.i01`, `.i02`, … or numbered `.isz` (continuations)
+- **Verified Against Real Dumps**: No
+- **Detection**: Header and decoded disc structure
+
+UltraISO ISZ wraps the disc image in indexed chunks with zlib, bzip2, stored, or all-zero data.
+The decoded image uses the corresponding ISO disc format’s platform checks and metadata.
+
+Open the first segment, either `name.isz`, `name.part01.isz`, or `name.part001.isz`.
+FRIT finds the numbered companion files in the same directory or archive.
+
+[EZB Systems ISZ specification](https://www.ezbsystems.com/isz/iszspec.txt), [libMirage ISZ reader](https://github.com/cdemu/cdemu/blob/master/libmirage/filters/filter-isz/filter-stream.c)
 
 ## `sega_mcd` plugin
 
@@ -286,8 +307,8 @@ structure, the fields in the system ID, and any readable ISO 9660 filesystem are
   shares the CUE sheet’s stem and directory.
 - **ROM Selection**: Supply the `.cue` path, including its member path when archived. FRIT locates the companion files.
 - **Format ID**: `sega-mega-cd-cue`
-- **Converts From**: `sega-mega-cd-ccd`, `sega-mega-cd-chd`, `sega-mega-cd-iso`, `sega-mega-cd-mds`, `sega-mega-cd-nrg`,
-  `sega-mega-cd-toc`
+- **Converts From**: `sega-mega-cd-ccd`, `sega-mega-cd-chd`, `sega-mega-cd-iso`, `sega-mega-cd-isz`, `sega-mega-cd-mds`,
+  `sega-mega-cd-nrg`, `sega-mega-cd-toc`
 
 Detection requires that track 1 is a Mode 1 data track that starts with `SEGADISCSYSTEM`. Data discs, which start with
 `SEGADATADISC`, are not bootable and are not detected. Filename structure, as well as basic system ID and disc ID
@@ -389,8 +410,8 @@ The Nero footer and metadata are excluded from the disc data.
 - **Detection**: Disc structure
 - **File Extensions**: `.chd`
 - **Format ID**: `sega-mega-cd-chd`
-- **Converts From**: `sega-mega-cd-ccd`, `sega-mega-cd-cue`, `sega-mega-cd-iso`, `sega-mega-cd-mds`, `sega-mega-cd-nrg`,
-  `sega-mega-cd-toc`
+- **Converts From**: `sega-mega-cd-ccd`, `sega-mega-cd-cue`, `sega-mega-cd-iso`, `sega-mega-cd-isz`, `sega-mega-cd-mds`,
+  `sega-mega-cd-nrg`, `sega-mega-cd-toc`
 
 Detection requires that track 1 is a Mode 1 data track that starts with `SEGADISCSYSTEM`. Data discs, which start with
 `SEGADATADISC`, are not bootable and are not detected. Filename structure, as well as basic system ID and disc ID
@@ -407,13 +428,34 @@ structure, is parsed.
 - **Detection**: Disc Structure
 - **File Extensions**: `.bin`, `.iso`
 - **Format ID**: `sega-mega-cd-iso`
-- **Converts From**: `sega-mega-cd-ccd`, `sega-mega-cd-chd`, `sega-mega-cd-cue`, `sega-mega-cd-mds`, `sega-mega-cd-nrg`,
-  `sega-mega-cd-toc`
+- **Converts From**: `sega-mega-cd-ccd`, `sega-mega-cd-chd`, `sega-mega-cd-cue`, `sega-mega-cd-isz`, `sega-mega-cd-mds`,
+  `sega-mega-cd-nrg`, `sega-mega-cd-toc`
 
 The image must hold only track 1, as a sequence of 2048-byte sectors without sector headers, which is treated as a Mode
 1 data track. Detection requires that it starts with `SEGADISCSYSTEM`. The same fields as for BIN/CUE images are parsed.
 A majority of commercial Sega CD / Mega CD game discs utilized additional tracks, and this format cannot represent those
 discs accurately.
+
+### Sega CD / Mega CD disc images in ISZ format
+
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Conditional
+- **Conditions**: ISZ encryption is unsupported.
+- **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
+- **Format ID**: `sega-mega-cd-isz`
+- **File Extensions**: `.isz` (first segment), `.i01`, `.i02`, … or numbered `.isz` (continuations)
+- **Verified Against Real Dumps**: No
+- **Detection**: Header and decoded disc structure
+
+UltraISO ISZ wraps the disc image in indexed chunks with zlib, bzip2, stored, or all-zero data.
+The decoded image uses the corresponding ISO disc format’s platform checks and metadata.
+
+Open the first segment, either `name.isz`, `name.part01.isz`, or `name.part001.isz`.
+FRIT finds the numbered companion files in the same directory or archive.
+
+[EZB Systems ISZ specification](https://www.ezbsystems.com/isz/iszspec.txt), [libMirage ISZ reader](https://github.com/cdemu/cdemu/blob/master/libmirage/filters/filter-isz/filter-stream.c)
 
 ### Sega CD / Mega CD standalone raw 2352-byte disc image
 
@@ -577,8 +619,8 @@ exactly 2 kiB in size. Filename structure and most header fields that look corre
   shares the CUE sheet’s stem and directory.
 - **ROM Selection**: Supply the `.cue` path, including its member path when archived. FRIT locates the companion files.
 - **Format ID**: `sega-saturn-cue`
-- **Converts From**: `sega-saturn-ccd`, `sega-saturn-chd`, `sega-saturn-iso`, `sega-saturn-mds`, `sega-saturn-nrg`,
-  `sega-saturn-toc`
+- **Converts From**: `sega-saturn-ccd`, `sega-saturn-chd`, `sega-saturn-iso`, `sega-saturn-isz`, `sega-saturn-mds`,
+  `sega-saturn-nrg`, `sega-saturn-toc`
 
 Disc structure detection requires that track 1 is a Mode 1 data track starting with an IPL block including a system ID
 starting with `SEGA SEGASATURN`. Filename structure and most of the fields in the system ID are parsed.
@@ -677,8 +719,8 @@ The Nero footer and metadata are excluded from the disc data.
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `sega-saturn-chd`
-- **Converts From**: `sega-saturn-ccd`, `sega-saturn-cue`, `sega-saturn-iso`, `sega-saturn-mds`, `sega-saturn-nrg`,
-  `sega-saturn-toc`
+- **Converts From**: `sega-saturn-ccd`, `sega-saturn-cue`, `sega-saturn-iso`, `sega-saturn-isz`, `sega-saturn-mds`,
+  `sega-saturn-nrg`, `sega-saturn-toc`
 
 Disc structure detection requires that track 1 is a Mode 1 data track starting with an IPL block including a system ID
 starting with `SEGA SEGASATURN`. Filename structure and most of the fields in the system ID are parsed.
@@ -694,13 +736,34 @@ starting with `SEGA SEGASATURN`. Filename structure and most of the fields in th
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
 - **Format ID**: `sega-saturn-iso`
-- **Converts From**: `sega-saturn-ccd`, `sega-saturn-chd`, `sega-saturn-cue`, `sega-saturn-mds`, `sega-saturn-nrg`,
-  `sega-saturn-toc`
+- **Converts From**: `sega-saturn-ccd`, `sega-saturn-chd`, `sega-saturn-cue`, `sega-saturn-isz`, `sega-saturn-mds`,
+  `sega-saturn-nrg`, `sega-saturn-toc`
 
 The image must hold only track 1, as a sequence of 2048-byte sectors without sector headers, which is treated as a Mode
 1 data track. Detection requires that it starts with an IPL block including a system ID starting with `SEGA SEGASATURN`.
 The same fields as for BIN/CUE images are parsed. A majority of commercial Sega Saturn game discs utilized multiple
 tracks, and this format cannot represent those discs accurately.
+
+### Sega Saturn disc image in ISZ format
+
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Conditional
+- **Conditions**: ISZ encryption is unsupported.
+- **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
+- **Format ID**: `sega-saturn-isz`
+- **File Extensions**: `.isz` (first segment), `.i01`, `.i02`, … or numbered `.isz` (continuations)
+- **Verified Against Real Dumps**: No
+- **Detection**: Header and decoded disc structure
+
+UltraISO ISZ wraps the disc image in indexed chunks with zlib, bzip2, stored, or all-zero data.
+The decoded image uses the corresponding ISO disc format’s platform checks and metadata.
+
+Open the first segment, either `name.isz`, `name.part01.isz`, or `name.part001.isz`.
+FRIT finds the numbered companion files in the same directory or archive.
+
+[EZB Systems ISZ specification](https://www.ezbsystems.com/isz/iszspec.txt), [libMirage ISZ reader](https://github.com/cdemu/cdemu/blob/master/libmirage/filters/filter-isz/filter-stream.c)
 
 ### Sega Saturn sound rip in SSF format
 

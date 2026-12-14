@@ -46,6 +46,7 @@ from ...rom.optical.base import (
 from ...rom.optical.convert import optical_converter
 from ...rom.optical.cue import CUETrackType
 from ...types.format import PRIORITY_MULTI_FILE
+lazy from .._isz import isz_capacity, load_isz
 lazy from ...file import open_file, retain_opened_file
 lazy from ...rom.fs.operafs import OperaFSImage
 lazy from ...rom.optical.base import retain_disc_sources
@@ -458,7 +459,7 @@ class ThreeDOCUE(
     ),
     ra_hash=RAThreeDOHash,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('cue', '3do-3do', 'nrg', 'toc', 'ccd', 'chd', 'iso', 'mds'),
+    converter=optical_converter('cue', '3do-3do', 'nrg', 'toc', 'ccd', 'chd', 'iso', 'isz', 'mds'),
 ):
     '''3DO disc images in BIN/CUE format.
 
@@ -574,7 +575,7 @@ class ThreeDOCHD(
     ),
     ra_hash=RAThreeDOHash,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-cd', '3do-3do', 'nrg', 'ccd', 'cue', 'toc', 'iso', 'mds', plugin_id='threedo_threedo'),
+    converter=optical_converter('chd-cd', '3do-3do', 'nrg', 'ccd', 'cue', 'toc', 'iso', 'isz', 'mds', plugin_id='threedo_threedo'),
 ):
     '''3DO disc images in MAME CHD format, loaded as described for frit.core.rom.optical.base.load_chd().'''
     __slots__ = ()
@@ -625,7 +626,7 @@ class ThreeDOISO(
     ),
     ra_hash=RAThreeDOHash,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('raw', '3do-3do', 'nrg', 'ccd', 'chd', 'cue', 'toc', 'mds'),
+    converter=optical_converter('raw', '3do-3do', 'nrg', 'ccd', 'chd', 'cue', 'toc', 'mds', 'isz'),
 ):
     '''Single raw Mode 1 data track stored in a BIN or ISO file with 2352-byte sectors.'''
     __slots__ = ()
@@ -638,6 +639,32 @@ class ThreeDOISO(
     def _libretro_crc_data(self: Self) -> ROMPart | None:
         # RetroArch only identifies ISO images by serial number, and 3DO discs have no serial number.
         return None
+
+
+class ThreeDOISZ(
+    ThreeDOISO,
+    meta=_OpticalROMMeta,
+    name='3DO Interactive Multiplayer Disc Image (ISZ)',
+    id='3do-3do-isz',
+    aliases=frozenset({
+        '3do-isz',
+    }),
+    file_extensions=frozenset({'.isz'}),
+    priority=PRIORITY_MULTI_FILE,
+    platform=PLATFORM,
+    multi_file=True,
+    media_types=(
+        OpticalMedia.CD,
+    ),
+    ra_hash=RAThreeDOHash,
+    lr_crc=LibRetroSerial,
+):
+    '''UltraISO compressed image of the corresponding disc.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[ThreeDOISZ], file: FileObjectInfo) -> DiscSource:
+        return load_isz(file, max_size=isz_capacity(cls.META.media), allow_raw=True)
 
 
 THREEDO: Final = CompoundROMFormat(
@@ -654,6 +681,7 @@ THREEDO: Final = CompoundROMFormat(
         ThreeDOMDS, ThreeDONRG,
         ThreeDOCHD,
         ThreeDOISO,
+        ThreeDOISZ,
         ThreeDOCooked,
     ),
 )
@@ -667,6 +695,7 @@ FORMATS: Final = (
     ThreeDOCooked,
     ThreeDOCUE,
     ThreeDOISO,
+    ThreeDOISZ,
     ThreeDOMDS,
     ThreeDONRG,
     ThreeDOTOC,

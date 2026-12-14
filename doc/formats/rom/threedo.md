@@ -23,7 +23,8 @@ and the reserved names `.` and `..` are percent-escaped in filesystem paths.
   shares the CUE sheet’s stem and directory.
 - **ROM Selection**: Supply the `.cue` path, including its member path when archived. FRIT locates the companion files.
 - **Format ID**: `3do-3do-cue`
-- **Converts From**: `3do-3do-ccd`, `3do-3do-chd`, `3do-3do-iso`, `3do-3do-mds`, `3do-3do-nrg`, `3do-3do-toc`
+- **Converts From**: `3do-3do-ccd`, `3do-3do-chd`, `3do-3do-iso`, `3do-3do-isz`, `3do-3do-mds`, `3do-3do-nrg`,
+  `3do-3do-toc`
 
 Detection requires track 1 to be a Mode 1 data track with a valid Opera filesystem volume header. Filename structure and
 volume header fields are parsed.
@@ -122,7 +123,8 @@ The Nero footer and metadata are excluded from the disc data.
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `3do-3do-chd`
-- **Converts From**: `3do-3do-ccd`, `3do-3do-cue`, `3do-3do-iso`, `3do-3do-mds`, `3do-3do-nrg`, `3do-3do-toc`
+- **Converts From**: `3do-3do-ccd`, `3do-3do-cue`, `3do-3do-iso`, `3do-3do-isz`, `3do-3do-mds`, `3do-3do-nrg`,
+  `3do-3do-toc`
 
 Detection requires track 1 to be a Mode 1 data track with a valid Opera filesystem volume header. Filename structure and
 volume header fields are parsed.
@@ -138,10 +140,32 @@ volume header fields are parsed.
 - **Detection**: Disc Structure
 - **File Extensions**: `.bin`, `.iso`
 - **Format ID**: `3do-3do-iso`
-- **Converts From**: `3do-3do-ccd`, `3do-3do-chd`, `3do-3do-cue`, `3do-3do-mds`, `3do-3do-nrg`, `3do-3do-toc`
+- **Converts From**: `3do-3do-ccd`, `3do-3do-chd`, `3do-3do-cue`, `3do-3do-isz`, `3do-3do-mds`, `3do-3do-nrg`,
+  `3do-3do-toc`
 
 The image contains a single raw Mode 1 data track with 2352-byte sectors. Detection requires a raw Mode 1 sector and a
 valid Opera filesystem volume header in the first sector. Filename structure and volume header fields are parsed.
+
+### 3DO Interactive Multiplayer disc image in ISZ format
+
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Conditional
+- **Conditions**: ISZ encryption is unsupported.
+- **Supported Filesystems**: [Opera](../filesystem.md#opera)
+- **Format ID**: `3do-3do-isz`
+- **File Extensions**: `.isz` (first segment), `.i01`, `.i02`, … or numbered `.isz` (continuations)
+- **Verified Against Real Dumps**: No
+- **Detection**: Header and decoded disc structure
+
+UltraISO ISZ wraps the disc image in indexed chunks with zlib, bzip2, stored, or all-zero data.
+The payload may contain cooked or raw Mode 1 sectors. The decoded image uses the corresponding ISO disc format’s platform checks and metadata.
+
+Open the first segment, either `name.isz`, `name.part01.isz`, or `name.part001.isz`.
+FRIT finds the numbered companion files in the same directory or archive.
+
+[EZB Systems ISZ specification](https://www.ezbsystems.com/isz/iszspec.txt), [libMirage ISZ reader](https://github.com/cdemu/cdemu/blob/master/libmirage/filters/filter-isz/filter-stream.c)
 
 ### 3DO Interactive Multiplayer disc image with cooked 2048-byte sectors
 
