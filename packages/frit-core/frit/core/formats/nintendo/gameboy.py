@@ -11,22 +11,25 @@ from typing import TYPE_CHECKING
 
 from .._helpers.sound import SoundHeader, SoundRip, sound_text
 from .._platform import Platform
-from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia
-from ...rom.flat import FlatROM
-from ...rom.hash import LibRetroCRC, RAFullMD5
+from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia, ROMView, ROMViewRole
+from ...rom.convert import ROMConverter
+from ...rom.flat import FlatROM, convert_strip_header
+from ...rom.hash import LibRetroCRC, RAFullMD5, RANotSupported
 from ...rom.header.core import BaseHeader, FixedHeader, VariableHeader
 from ...rom.header.data import HeaderDataMeta, ValidationStatus, parse_ascii, validate_not_unknown, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...types.cache import Cache
 from ...types.format import PRIORITY_DEFAULT, PRIORITY_STEP
 lazy from ...file import FileObjectInfo, FileSource, file_source
+lazy from ...rom.base import ROMFile
 lazy from ...rom.header.exceptions import BadHeader
 lazy from ...types.format import FormatMatch
 lazy from ...util import file_size
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
-    from typing import Final, Self
+    from pathlib import Path
+    from typing import Any, Final, Self
 
     from ...types.file import ROBinary
     from ...types.info import InfoDict
@@ -557,6 +560,88 @@ class GBHeader(
     __slots__ = ()
 
 
+_GBX_ID: Final = 'nintendo-gameboy-gbx'
+_GBX_FOOTER_SIZE: Final = 64
+_GBX_CONVERTER: Final = ROMConverter({_GBX_ID: convert_strip_header})
+
+
+class GBXFooter(
+    FixedHeader,
+    name='GBX footer',
+    offset=-_GBX_FOOTER_SIZE,
+    regex=re.compile(rb'.{48}\x00\x00\x00\x40\x00\x00\x00\x01.{4}GBX!', re.DOTALL),
+    fields=(
+        HeaderFieldMeta(name='Mapper', type=FieldType.FIXED_STRING, size=4),
+        HeaderFieldMeta(name='Battery', type=FieldType.INTEGER, size=1),
+        HeaderFieldMeta(name='Rumble', type=FieldType.INTEGER, size=1),
+        HeaderFieldMeta(name='Timer', type=FieldType.INTEGER, size=1),
+        HeaderFieldMeta(name='Reserved', type=FieldType.INTEGER, size=1),
+        HeaderFieldMeta(name='ROM Size', type=FieldType.INTEGER, size=4),
+        HeaderFieldMeta(name='RAM Size', type=FieldType.INTEGER, size=4),
+        HeaderFieldMeta(name='Mapper Data', type=FieldType.FIXED_STRING, size=32),
+        HeaderFieldMeta(name='Footer Size', type=FieldType.INTEGER, size=4),
+        HeaderFieldMeta(name='Major Version', type=FieldType.INTEGER, size=4),
+        HeaderFieldMeta(name='Minor Version', type=FieldType.INTEGER, size=4),
+        HeaderFieldMeta(name='Signature', type=FieldType.FIXED_STRING, size=4),
+    ),
+    data=(
+        HeaderDataMeta(name='Mapper', parser=parse_ascii('Mapper')),
+        HeaderDataMeta(name='Battery', type=int),
+        HeaderDataMeta(name='Rumble', type=int),
+        HeaderDataMeta(name='Timer', type=int),
+        HeaderDataMeta(name='ROM Size', type=int),
+        HeaderDataMeta(name='RAM Size', type=int),
+        HeaderDataMeta(name='Mapper Data', type=bytes),
+        HeaderDataMeta(name='Footer Size', type=int),
+        HeaderDataMeta(name='Major Version', type=int),
+        HeaderDataMeta(name='Minor Version', type=int),
+    ),
+):
+    '''The big-endian cartridge metadata footer defined by the GBX v1.0 specification.'''
+    __slots__ = ()
+
+    def _init_header(self: Self, file: ROBinary) -> None:
+        super()._init_header(file)
+        if not self._offset or self.fields.get_value(int, 'ROM Size') != self._offset:
+            raise BadHeader('GBX ROM size does not match the payload')
+
+
+class GameBoyGBX(
+    FlatROM,
+    name='Nintendo Game Boy / Color Cartridge Dump in GBX Format',
+    id=_GBX_ID,
+    # A validated footer identifies the wrapper even when the internal header also matches a raw format.
+    priority=PRIORITY_DEFAULT - 2 * PRIORITY_STEP,
+    aliases=frozenset({'gbx', 'gameboy-gbx'}),
+    file_extensions=frozenset({'.gb', '.gbc', '.gbx'}),
+    platform=Platform.NINTENDO_GAME_BOY,
+    media_types=(ROMMedia.CARTRIDGE,),
+    headers=(GBXFooter,),
+    ra_hash=RANotSupported,
+    lr_crc=RANotSupported,
+    file_size=FileSizeConstraint(minimum=_GBX_FOOTER_SIZE + 1, maximum=_GBX_FOOTER_SIZE + 0xFFFF_FFFF),
+):
+    '''A raw cartridge dump with a GBX cartridge metadata footer.'''
+    __slots__ = ()
+
+    def __init__(self: Self, path: Path, **kwargs: Any) -> None:
+        super().__init__(path, **kwargs)
+        size = self.headers[GBXFooter.META.name].fields.get_value(int, 'ROM Size')
+        self._parts['data'] = ROMFile(file=self._parts['patched'], name='ROM data', size=size)
+
+    @property
+    def info(self: Self) -> InfoDict:
+        return super().info | {
+            'rom_size': self._parts['data'].size,
+            'original_rom_size': self._parts['raw'].size - _GBX_FOOTER_SIZE,
+        }
+
+    @property
+    def match_views(self: Self) -> tuple[ROMView, ...]:
+        data = self._parts['data']
+        return super().match_views + (ROMView(name=data.name, role=ROMViewRole.DERIVED, data=data, part='data'),)
+
+
 class GameBoyCGBUnsupported(
     FlatROM,
     name='Nintendo Game Boy Cartridge Dump (CGB Unsupported)',
@@ -575,6 +660,7 @@ class GameBoyCGBUnsupported(
         GBHeader,
     ),
     file_size=GB_CART_SIZE,
+    converter=_GBX_CONVERTER,
     ra_hash=RAFullMD5,
     lr_crc=LibRetroCRC,
 ):
@@ -615,6 +701,7 @@ class GameBoyCGBSupported(
         GBHeader,
     ),
     file_size=GB_CART_SIZE,
+    converter=_GBX_CONVERTER,
     ra_hash=RAFullMD5,
     lr_crc=LibRetroCRC,
 ):
@@ -665,6 +752,7 @@ class GameBoyColor(
         GBHeader,
     ),
     file_size=GB_CART_SIZE,
+    converter=_GBX_CONVERTER,
     ra_hash=RAFullMD5,
     lr_crc=LibRetroCRC,
 ):
@@ -736,5 +824,6 @@ FORMATS: Final = (
     GameBoyCGBSupported,
     GameBoyCGBUnsupported,
     GameBoyColor,
+    GameBoyGBX,
     GameBoyGBS,
 )
