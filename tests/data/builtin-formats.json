@@ -435,6 +435,14 @@
     "atari-5200"
    ],
    [
+    "a5200-car",
+    "atari-5200-car"
+   ],
+   [
+    "a5200-raw",
+    "atari-5200-raw"
+   ],
+   [
     "a7800",
     "atari-7800"
    ],
@@ -505,6 +513,14 @@
    [
     "atari-supersystem",
     "atari-5200"
+   ],
+   [
+    "atari-supersystem-car",
+    "atari-5200-car"
+   ],
+   [
+    "atari-supersystem-raw",
+    "atari-5200-raw"
    ],
    [
     "atari-vcs",
@@ -2648,6 +2664,10 @@
     "arduboy-arduboy-fx-package",
     "arduboy-arduboy-fx-flashcart"
    ],
+   "atari-5200": [
+    "atari-5200-car",
+    "atari-5200-raw"
+   ],
    "atari-7800": [
     "atari-7800-a78",
     "atari-7800-raw"
@@ -2996,7 +3016,7 @@
     "atari-2600"
    ],
    ".a52": [
-    "atari-5200"
+    "atari-5200-raw"
    ],
    ".a78": [
     "atari-7800-a78",
@@ -3020,7 +3040,7 @@
     "3do-3do-iso",
     "arduboy-arduboy-fx-flashcart",
     "atari-2600",
-    "atari-5200",
+    "atari-5200-raw",
     "atari-7800-a78",
     "atari-7800-raw",
     "emerson-arcadia2001",
@@ -3053,6 +3073,9 @@
    ".bs": [
     "nintendo-satellaview-raw",
     "nintendo-satellaview-swc"
+   ],
+   ".car": [
+    "atari-5200-car"
    ],
    ".cas": [
     "microsoft-msx-cas"
@@ -4013,7 +4036,8 @@
    "arduboy-arduboy-hex",
    "arduboy-arduboy-package",
    "atari-2600",
-   "atari-5200",
+   "atari-5200-car",
+   "atari-5200-raw",
    "atari-7800-a78",
    "atari-7800-raw",
    "atari-jaguar-cd-ccd",

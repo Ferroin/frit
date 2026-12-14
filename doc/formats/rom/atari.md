@@ -26,16 +26,31 @@ SuperChip). ROMs must be between 1 kiB and 64 kiB in size. Only filename structu
 
 - **Detect Support**: Yes
 - **Read Support**: Yes
-- **Write Support**: No
+- **Write Support**: Yes
 - **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: No
 - **Detection**: Heuristic
 - **File Extensions**: `.a52`, `.bin`
-- **Format ID**: `atari-5200`
-- **Converts From**: None
+- **Format ID**: `atari-5200-raw`
+- **Converts From**: `atari-5200-car`
 
 Heuristics detect 4, 8, 16, and 32 KiB dumps without bank switching. ROMs must be between 1 kiB and 1 MiB in size. Only
 filename structure is parsed.
+
+### Atari 5200 cartridge dumps with CAR header
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: CAR header structure
+- **File Extensions**: `.car`
+- **Format ID**: `atari-5200-car`
+- **Converts From**: None
+
+Images start with a 16-byte `CART` header carrying a big-endian Atari 5200 cartridge type ID and 32-bit ROM checksum,
+followed by raw ROM data whose size must match the cartridge type. Filename structure and CAR header fields are parsed.
 
 ## `atari_a7800` plugin
 
