@@ -41,3 +41,157 @@ block.
 
 Images must be exactly 1,261,568 bytes (77 cylinders, 2 heads, 8 sectors of 1024 bytes). Images are heuristic matches if
 they hold a FAT volume, which is parsed, including disks without a BIOS parameter block.
+
+### Fujitsu FM Towns disc image in BIN/CUE format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Yes
+- **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660)
+- **Verified Against Real Dumps**: No
+- **Detection**: CUE sheet with Track 1 starting with `IPL4` and holding an ISO 9660 filesystem
+- **File Extensions**: `.cue` descriptor, referenced track files (commonly `.bin`, `.wav`, `.aif`/`.aiff`, or `.mp3`), optional `.sbi` subchannel file
+- **Format ID**: `fujitsu-fm-towns-cue`
+- **Converts From**: `fujitsu-fm-towns-ccd`, `fujitsu-fm-towns-chd`, `fujitsu-fm-towns-iso`, `fujitsu-fm-towns-isz`,
+  `fujitsu-fm-towns-mds`, `fujitsu-fm-towns-nrg`, `fujitsu-fm-towns-toc`
+
+Select the `.cue` descriptor; FRIT locates referenced track files relative to it.
+
+### Fujitsu FM Towns disc image in cdrdao TOC format
+
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Yes
+- **Conditions**: Only cdrdao TOC files with supported track modes and referenced files are supported.
+- **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660)
+- **Verified Against Real Dumps**: No
+- **Detection**: cdrdao TOC file with Track 1 starting with `IPL4` and holding an ISO 9660 filesystem
+- **File Extensions**: `.toc` descriptor and referenced track files (commonly `.bin`, `.raw`, or `.wav`)
+- **Format ID**: `fujitsu-fm-towns-toc`
+- **Converts From**: None
+
+Select the `.toc` descriptor; FRIT locates referenced track files relative to it.
+
+### Fujitsu FM Towns disc image in CHD format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Yes
+- **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660)
+- **Verified Against Real Dumps**: No
+- **Detection**: CHD disc image with Track 1 starting with `IPL4` and holding an ISO 9660 filesystem
+- **File Extensions**: `.chd`
+- **Format ID**: `fujitsu-fm-towns-chd`
+- **Converts From**: `fujitsu-fm-towns-ccd`, `fujitsu-fm-towns-cue`, `fujitsu-fm-towns-iso`, `fujitsu-fm-towns-isz`,
+  `fujitsu-fm-towns-mds`, `fujitsu-fm-towns-nrg`, `fujitsu-fm-towns-toc`
+
+Reads CD-style CHD disc images and exposes the ISO 9660 filesystem on Track 1.
+
+### Fujitsu FM Towns disc image in CloneCD format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Yes
+- **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660)
+- **Verified Against Real Dumps**: No
+- **Detection**: CloneCD `.ccd` descriptor with Track 1 starting with `IPL4` and holding an ISO 9660 filesystem
+- **File Extensions**: `.ccd` descriptor, required `.img` track data, and optional `.sub` subchannel data
+- **Format ID**: `fujitsu-fm-towns-ccd`
+- **Converts From**: None
+
+Select the `.ccd` descriptor; FRIT locates the `.img` and optional `.sub` files sharing its stem and directory.
+
+### Fujitsu FM Towns disc image in ISO format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Yes
+- **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660)
+- **Verified Against Real Dumps**: No
+- **Detection**: 2048-byte sector image starting with `IPL4` and holding an ISO 9660 filesystem
+- **File Extensions**: `.iso`
+- **Format ID**: `fujitsu-fm-towns-iso`
+- **Converts From**: `fujitsu-fm-towns-ccd`, `fujitsu-fm-towns-chd`, `fujitsu-fm-towns-cue`, `fujitsu-fm-towns-isz`,
+  `fujitsu-fm-towns-mds`, `fujitsu-fm-towns-nrg`, `fujitsu-fm-towns-toc`
+
+Single-track 2048-byte sector FM Towns CD-ROM image.
+
+### Fujitsu FM Towns disc image in ISZ format
+
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Conditional
+- **Conditions**: ISZ encryption is unsupported.
+- **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660)
+- **Verified Against Real Dumps**: No
+- **Detection**: `IsZ!` header whose decoded ISO image starts with `IPL4` and holds an ISO 9660 filesystem
+- **File Extensions**: `.isz` (first segment), `.i01`, `.i02`, … or numbered `.isz` (continuations)
+- **Format ID**: `fujitsu-fm-towns-isz`
+- **Converts From**: None
+
+Select the first segment (`name.isz`, `name.part01.isz`, or `name.part001.isz`); FRIT locates continuation segments.
+
+### Fujitsu FM Towns disc image in MDS/MDF format
+
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Yes
+- **Conditions**: Only Alcohol 120% MDS/MDF images with supported track modes are supported.
+- **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660)
+- **Verified Against Real Dumps**: No
+- **Detection**: MDS descriptor with Track 1 starting with `IPL4` and holding an ISO 9660 filesystem
+- **File Extensions**: `.mds` descriptor and referenced data files (commonly `.mdf`)
+- **Format ID**: `fujitsu-fm-towns-mds`
+- **Converts From**: None
+
+Select the `.mds` descriptor; FRIT locates referenced `.mdf` data files relative to it.
+
+### Fujitsu FM Towns disc image in Nero NRG format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Yes
+- **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660)
+- **Verified Against Real Dumps**: No
+- **Detection**: Nero NRG disc image with Track 1 starting with `IPL4` and holding an ISO 9660 filesystem
+- **File Extensions**: `.nrg`
+- **Format ID**: `fujitsu-fm-towns-nrg`
+- **Converts From**: None
+
+Reads Nero NRG disc images and exposes the ISO 9660 filesystem on Track 1.
+
+### Fujitsu FM Towns floppy disk image in HxC MFM format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: 19-byte `HXCMFM` header with valid track count, side count, and track table offset
+- **File Extensions**: `.mfm`
+- **Format ID**: `fujitsu-fm-towns-mfm`
+- **Converts From**: None
+
+Parses the HxC MFM header, reporting track count, side count, and rotational speed in RPM.
+
+### Fujitsu FM Towns hard disk image
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: `IPL4` boot sector and `SCSI` partition table signature, raw or after a 4,096-byte HDI header
+- **File Extensions**: `.h0`, `.h1`, `.h2`, `.h3`, `.hdi`
+- **Format ID**: `fujitsu-fm-towns-hdd`
+- **Converts From**: None
+
+Supports raw SCSI hard disk images and 4,096-byte HDI-headered images.

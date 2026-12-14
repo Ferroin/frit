@@ -283,14 +283,14 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Enhanced CD Disc Image (CloneCD)](./rom/media.md#enhanced-cd-disc-image-clonecd) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Enhanced CD Disc Image (MDS/MDF)](./rom/media.md#enhanced-cd-disc-image-mdsmdf) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
 | [Enhanced CD Disc Image (Nero NRG)](./rom/media.md#enhanced-cd-disc-image-nero-nrg) | ✅ | ✅ | ❌ | ✅ | ❌ |
-| [Fujitsu FM Towns disc image in BIN/CUE format](./UNSUPPORTED.md#fujitsu-fm-towns-disc-image-in-bincue-format) | ❌ | ❌ | ❌ | — | — |
-| [Fujitsu FM Towns disc image in cdrdao TOC format](./UNSUPPORTED.md#fujitsu-fm-towns-disc-image-in-cdrdao-toc-format) | ❌ | ❌ | ❌ | — | — |
-| [Fujitsu FM Towns disc image in CHD format](./UNSUPPORTED.md#fujitsu-fm-towns-disc-image-in-chd-format) | ❌ | ❌ | ❌ | — | — |
-| [Fujitsu FM Towns disc image in CloneCD format](./UNSUPPORTED.md#fujitsu-fm-towns-disc-image-in-clonecd-format) | ❌ | ❌ | ❌ | — | — |
-| [Fujitsu FM Towns disc image in ISO format](./UNSUPPORTED.md#fujitsu-fm-towns-disc-image-in-iso-format) | ❌ | ❌ | ❌ | — | — |
-| [Fujitsu FM Towns disc image in ISZ format](./UNSUPPORTED.md#fujitsu-fm-towns-disc-image-in-isz-format) | ❌ | ❌ | ❌ | — | — |
-| [Fujitsu FM Towns disc image in MDS/MDF format](./UNSUPPORTED.md#fujitsu-fm-towns-disc-image-in-mdsmdf-format) | ❌ | ❌ | ❌ | — | — |
-| [Fujitsu FM Towns disc image in Nero NRG format](./UNSUPPORTED.md#fujitsu-fm-towns-disc-image-in-nero-nrg-format) | ❌ | ❌ | ❌ | — | — |
+| [Fujitsu FM Towns disc image in BIN/CUE format](./rom/fujitsu.md#fujitsu-fm-towns-disc-image-in-bincue-format) | ✅ | ✅ | ✅ | ✅ | ❌ |
+| [Fujitsu FM Towns disc image in cdrdao TOC format](./rom/fujitsu.md#fujitsu-fm-towns-disc-image-in-cdrdao-toc-format) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
+| [Fujitsu FM Towns disc image in CHD format](./rom/fujitsu.md#fujitsu-fm-towns-disc-image-in-chd-format) | ✅ | ✅ | ✅ | ✅ | ❌ |
+| [Fujitsu FM Towns disc image in CloneCD format](./rom/fujitsu.md#fujitsu-fm-towns-disc-image-in-clonecd-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
+| [Fujitsu FM Towns disc image in ISO format](./rom/fujitsu.md#fujitsu-fm-towns-disc-image-in-iso-format) | ✅ | ✅ | ✅ | ✅ | ❌ |
+| [Fujitsu FM Towns disc image in ISZ format](./rom/fujitsu.md#fujitsu-fm-towns-disc-image-in-isz-format) | ⚠️ | ⚠️ | ❌ | ⚠️ | ❌ |
+| [Fujitsu FM Towns disc image in MDS/MDF format](./rom/fujitsu.md#fujitsu-fm-towns-disc-image-in-mdsmdf-format) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
+| [Fujitsu FM Towns disc image in Nero NRG format](./rom/fujitsu.md#fujitsu-fm-towns-disc-image-in-nero-nrg-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Generic BIN/CUE disc images](./rom/fallback.md#generic-bincue-disc-images) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Generic cdrdao TOC disc images](./rom/fallback.md#generic-cdrdao-toc-disc-images) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
 | [Generic CHD disc images](./rom/fallback.md#generic-chd-disc-images) | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -506,8 +506,8 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Commodore disk image in X64 format](./UNSUPPORTED.md#commodore-disk-image-in-x64-format) | ❌ | ❌ | ❌ | — | — |
 | [Fujitsu FM Towns disk image in D88 format](./rom/fujitsu.md#fujitsu-fm-towns-disk-image-in-d88-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Fujitsu FM Towns disk image in HDM format](./rom/fujitsu.md#fujitsu-fm-towns-disk-image-in-hdm-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
-| [Fujitsu FM Towns floppy disk image in HxC MFM format](./UNSUPPORTED.md#fujitsu-fm-towns-floppy-disk-image-in-hxc-mfm-format) | ❌ | ❌ | ❌ | — | — |
-| [Fujitsu FM Towns hard disk image](./UNSUPPORTED.md#fujitsu-fm-towns-hard-disk-image) | ❌ | ❌ | ❌ | — | — |
+| [Fujitsu FM Towns floppy disk image in HxC MFM format](./rom/fujitsu.md#fujitsu-fm-towns-floppy-disk-image-in-hxc-mfm-format) | ✅ | ✅ | ❌ | — | ❌ |
+| [Fujitsu FM Towns hard disk image](./rom/fujitsu.md#fujitsu-fm-towns-hard-disk-image) | ✅ | ✅ | ❌ | — | ❌ |
 | [Fujitsu FM Towns raw floppy disk image in alternate geometries](./UNSUPPORTED.md#fujitsu-fm-towns-raw-floppy-disk-image-in-alternate-geometries) | ❌ | ❌ | ❌ | — | — |
 | [IBM PC raw floppy disk image](./UNSUPPORTED.md#ibm-pc-raw-floppy-disk-image) | ❌ | ❌ | ❌ | — | — |
 | [IBM PC virtual hard disk image in QCOW format](./UNSUPPORTED.md#ibm-pc-virtual-hard-disk-image-in-qcow-format) | ❌ | ❌ | ❌ | — | — |

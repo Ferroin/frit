@@ -763,12 +763,20 @@
         "nintendo-fds-qd-tnes"
       ],
       [
+        "fm-towns",
+        "fujitsu-fm-towns"
+      ],
+      [
         "fmt-d88",
         "fujitsu-fm-towns-d88"
       ],
       [
         "fmt-hdm",
         "fujitsu-fm-towns-hdm"
+      ],
+      [
+        "fmtowns",
+        "fujitsu-fm-towns"
       ],
       [
         "game-gear",
@@ -2738,6 +2746,16 @@
         "fairchild-channel-f-chf",
         "fairchild-channel-f-raw"
       ],
+      "fujitsu-fm-towns": [
+        "fujitsu-fm-towns-cue",
+        "fujitsu-fm-towns-toc",
+        "fujitsu-fm-towns-ccd",
+        "fujitsu-fm-towns-mds",
+        "fujitsu-fm-towns-nrg",
+        "fujitsu-fm-towns-chd",
+        "fujitsu-fm-towns-iso",
+        "fujitsu-fm-towns-isz"
+      ],
       "media-audio-cd": [
         "media-audio-cd-cue",
         "media-audio-cd-toc",
@@ -3137,6 +3155,7 @@
       ".ccd": [
         "3do-3do-ccd",
         "atari-jaguar-cd-ccd",
+        "fujitsu-fm-towns-ccd",
         "media-audio-cd-ccd",
         "media-cdeg-ccd",
         "media-cdg-ccd",
@@ -3179,6 +3198,7 @@
       ".chd": [
         "3do-3do-chd",
         "atari-jaguar-cd-chd",
+        "fujitsu-fm-towns-chd",
         "media-audio-cd-chd",
         "media-bd-video-chd",
         "media-bd-video-chd-cd",
@@ -3239,6 +3259,7 @@
       ".cue": [
         "3do-3do-cue",
         "atari-jaguar-cd-cue",
+        "fujitsu-fm-towns-cue",
         "media-audio-cd-cue",
         "media-bd-video-cue",
         "media-cdeg-cue",
@@ -3395,8 +3416,23 @@
         "nintendo-gameboy-advance-gsf",
         "unknown-portable-sound-format"
       ],
+      ".h0": [
+        "fujitsu-fm-towns-hdd"
+      ],
+      ".h1": [
+        "fujitsu-fm-towns-hdd"
+      ],
+      ".h2": [
+        "fujitsu-fm-towns-hdd"
+      ],
+      ".h3": [
+        "fujitsu-fm-towns-hdd"
+      ],
       ".hdf": [
         "sinclair-zx-spectrum-hdf"
+      ],
+      ".hdi": [
+        "fujitsu-fm-towns-hdd"
       ],
       ".hdm": [
         "fujitsu-fm-towns-hdm"
@@ -3431,6 +3467,7 @@
       ".iso": [
         "3do-3do-cooked",
         "3do-3do-iso",
+        "fujitsu-fm-towns-iso",
         "media-bd-video-iso",
         "media-dvd-video-iso",
         "media-mil-cd-iso",
@@ -3455,6 +3492,7 @@
       ],
       ".isz": [
         "3do-3do-isz",
+        "fujitsu-fm-towns-isz",
         "media-bd-video-isz",
         "media-dvd-video-isz",
         "media-mil-cd-isz",
@@ -3518,6 +3556,7 @@
       ".mds": [
         "3do-3do-mds",
         "atari-jaguar-cd-mds",
+        "fujitsu-fm-towns-mds",
         "media-audio-cd-mds",
         "media-cdeg-mds",
         "media-cdg-mds",
@@ -3540,6 +3579,9 @@
       ".mdx": [
         "sega-mega-drive",
         "sega-pico"
+      ],
+      ".mfm": [
+        "fujitsu-fm-towns-mfm"
       ],
       ".mgd": [
         "super-nintendo-entertainment-system-gdsf"
@@ -3659,6 +3701,7 @@
       ".nrg": [
         "3do-3do-nrg",
         "atari-jaguar-cd-nrg",
+        "fujitsu-fm-towns-nrg",
         "media-audio-cd-nrg",
         "media-cdeg-nrg",
         "media-cdg-nrg",
@@ -3941,6 +3984,7 @@
       ".toc": [
         "3do-3do-toc",
         "atari-jaguar-cd-toc",
+        "fujitsu-fm-towns-toc",
         "media-audio-cd-toc",
         "media-bd-video-toc",
         "media-cdeg-toc",
@@ -4170,8 +4214,18 @@
       "emerson-arcadia2001",
       "fairchild-channel-f-chf",
       "fairchild-channel-f-raw",
+      "fujitsu-fm-towns-ccd",
+      "fujitsu-fm-towns-chd",
+      "fujitsu-fm-towns-cue",
       "fujitsu-fm-towns-d88",
+      "fujitsu-fm-towns-hdd",
       "fujitsu-fm-towns-hdm",
+      "fujitsu-fm-towns-iso",
+      "fujitsu-fm-towns-isz",
+      "fujitsu-fm-towns-mds",
+      "fujitsu-fm-towns-mfm",
+      "fujitsu-fm-towns-nrg",
+      "fujitsu-fm-towns-toc",
       "gce-vectrex",
       "interton-vc4000",
       "j2me-jad",

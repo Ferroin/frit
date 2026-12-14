@@ -1489,104 +1489,6 @@ part’s stem and directory. Representative sets are needed to verify valid comb
 
 ### Fujitsu FM Towns
 
-#### Fujitsu FM Towns disc image in BIN/CUE format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.cue` descriptor, referenced track files (commonly `.bin`, `.wav`, `.aif`/`.aiff`, or `.mp3`), optional
-  `.sbi` subchannel file.
-- **File Naming**: Track paths are taken from the CUE sheet and resolved relative to it. An optional `.sbi` file
-  shares the CUE sheet’s stem and directory.
-- **ROM Selection**: FRIT has no selection path for this format.
-
-CD-ROM disc images identified by the FM Towns `IPL4` boot sector signature and ISO 9660 volume structures.
-
-[MAME FM Towns driver](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/mame/fujitsu/fmtowns.cpp)
-
-#### Fujitsu FM Towns disc image in CHD format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.chd`
-
-CD-ROM disc images in CHD format identified by the FM Towns `IPL4` boot sector signature and ISO 9660 volume
-structures.
-
-[MAME FM Towns driver](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/mame/fujitsu/fmtowns.cpp)
-
-#### Fujitsu FM Towns disc image in ISO format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.iso`
-
-Single-track ISO disc images identified by the FM Towns `IPL4` boot sector signature and ISO 9660 volume structures.
-
-[MAME FM Towns driver](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/mame/fujitsu/fmtowns.cpp)
-
-#### Fujitsu FM Towns disc image in ISZ format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.isz` (first segment), `.i01`, `.i02`, … or numbered `.isz` (continuations)
-
-The `IsZ!` header identifies the compressed image. Chunks use zlib, bzip2, stored, or all-zero data.
-Platform identification uses the decoded ISO image. FRIT has no selection path for this format.
-
-[EZB Systems ISZ specification](https://www.ezbsystems.com/isz/iszspec.txt), [libMirage ISZ reader](https://github.com/cdemu/cdemu/blob/master/libmirage/filters/filter-isz/filter-stream.c)
-
-#### Fujitsu FM Towns disc image in cdrdao TOC format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.toc` descriptor and referenced track files (commonly `.bin`, `.raw`, or `.wav`).
-- **File Naming**: Track paths are taken from the TOC and resolved relative to it.
-- **ROM Selection**: FRIT has no selection path for this format.
-
-CD-ROM disc images described by a cdrdao TOC file, identified by the FM Towns `IPL4` boot sector signature and ISO 9660
-volume structures.
-
-[MAME FM Towns driver](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/mame/fujitsu/fmtowns.cpp)
-
-#### Fujitsu FM Towns disc image in CloneCD format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.ccd` descriptor, required `.img` track data, and optional `.sub` subchannel data.
-- **File Naming**: The `.img` and optional `.sub` share the `.ccd` file’s stem and directory.
-- **ROM Selection**: FRIT has no selection path for this format.
-
-CD-ROM disc images in CloneCD format, identified by the FM Towns `IPL4` boot sector signature and ISO 9660 volume
-structures.
-
-[MAME FM Towns driver](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/mame/fujitsu/fmtowns.cpp)
-
-#### Fujitsu FM Towns disc image in MDS/MDF format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.mds` descriptor and referenced data files (commonly `.mdf`).
-- **File Naming**: Data paths are taken from the MDS descriptor and resolved relative to it. A name like `*.mdf` uses the
-  descriptor’s stem.
-- **ROM Selection**: FRIT has no selection path for this format.
-
-CD-ROM disc images in MDS/MDF format, identified by the FM Towns `IPL4` boot sector signature and ISO 9660 volume
-structures.
-
-[MAME FM Towns driver](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/mame/fujitsu/fmtowns.cpp)
-
-#### Fujitsu FM Towns disc image in Nero NRG format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.nrg`
-
-CD-ROM disc images in Nero NRG format, identified by the FM Towns `IPL4` boot sector signature and ISO 9660 volume
-structures.
-
-[MAME FM Towns driver](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/mame/fujitsu/fmtowns.cpp)
-
-#### Fujitsu FM Towns hard disk image
-
-- **Support Planned**: Yes
-- **File Extensions**: `.hdi`, `.h0`, `.h1`, `.h2`, `.h3`
-
-SCSI hard disk images holding an FM Towns partition table and `IPL4` boot sector (raw `.h0`–`.h3` or headered `.hdi`).
-
-[MAME FM Towns driver](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/mame/fujitsu/fmtowns.cpp)
-
 #### Fujitsu FM Towns raw floppy disk image in alternate geometries
 
 - **Support Planned**: Actual ROMs Required
@@ -1599,17 +1501,6 @@ nonbootable media, are needed to distinguish them from other platforms' raw FAT 
 
 [Geartowns floppy reader](https://github.com/drhelius/Geartowns/blob/f05914f54da3f20c0dc494d855db1591d430fce4/src/drive/floppy_image.cpp#L48),
 [Geartowns supported media](https://docs.libretro.com/library/geartowns/)
-
-#### Fujitsu FM Towns floppy disk image in HxC MFM format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.mfm`
-
-The `HXCMFM` header records tracks, sides, speed, data rate, and the track table offset. Each table
-entry identifies a track and side and locates its encoded bitstream.
-
-[Libretro core documentation](https://docs.libretro.com/library/geartowns/),
-[Format documentation](https://github.com/jfdelnero/HxCFloppyEmulator/blob/9cf051e8d2fe52f6e3cca9e1ffb5b015dcff9067/libhxcfe/sources/loaders/mfm_loader/mfm_format.h)
 
 ### GamePark GP32
 
