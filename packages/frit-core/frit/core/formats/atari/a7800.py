@@ -5,25 +5,33 @@
 
 import re
 
+from contextlib import ExitStack
 from enum import Enum
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from .._helpers.mos6502 import ABS_STORE, ENTRY_OPCODES, ZP_STORE, has_matches, read_vector
 from .._platform import Platform
-from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia
+from ...file import open_file
+from ...file.node import FileBase, get_node
+from ...rom.base import ROM, CompoundROMFormat, FileSizeConstraint, ROMFile, ROMMedia, ROMView, ROMViewRole
 from ...rom.convert import ROMConverter
 from ...rom.flat import FlatROM, HeaderROM, convert_strip_header
-from ...rom.hash import LibRetroCRC, RAFullMD5, RAHeaderlessMD5
+from ...rom.hash import LibRetroCRC, RAFullMD5, RAHeaderlessMD5, RANotSupported
 from ...rom.header.core import BaseHeader, FixedHeader
 from ...rom.header.data import HeaderDataMeta, ValidationStatus, parse_ascii, validate_not_unknown, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
-from ...types.format import PRIORITY_HEURISTIC
-lazy from ...util import file_size
+from ...types.format import PRIORITY_HEURISTIC, PRIORITY_MULTI_FILE
+lazy from ...types.format import FormatMatch, InvalidFormat
+lazy from ...util import copy_file_data, file_size
 
 if TYPE_CHECKING:
-    from typing import Final, Self
+    from collections.abc import Collection
+    from typing import Any, Final, Self
 
+    from ...file import FileObjectInfo
     from ...types.file import ROBinary
+    from ...types.info import InfoDict
 
 A78_HEADER_REGEX: Final = re.compile(rb'''
 .                                # Header version
@@ -474,6 +482,173 @@ class Atari7800Headered(
     __slots__ = ()
 
 
+def _parse_cdf_descriptor(
+    cdf_path: Path, skip_container_formats: Collection[str],
+) -> tuple[str, str, str, tuple[tuple[str, Path], ...]]:
+    '''Parse an Atari 7800 ProSystem CDF descriptor and resolve its referenced files.
+
+       Returns `(cartridge_type, title, rom_rel_path, components)` where
+       `components` is a tuple of `(relative_name, resolved_path)` pairs
+       starting with the descriptor itself, followed by the ROM file and
+       any optional CORETONE audio files.'''
+    with open_file(cdf_path, skip_container_formats=skip_container_formats) as opened:
+        raw = opened.file.read(64 * 1024 + 1)
+
+    if len(raw) > 64 * 1024:
+        raise InvalidFormat('CDF descriptor is too large')
+
+    try:
+        text = raw.decode('utf-8')
+    except UnicodeDecodeError:
+        text = raw.decode('latin-1')
+
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    if len(lines) < 4 or lines[0] != 'ProSystem':
+        raise InvalidFormat('CDF descriptor must start with ProSystem and include type, title, and ROM path')
+
+    cart_type = lines[1]
+    title = lines[2]
+    rom_rel = lines[3]
+    extra_rels: list[str] = []
+
+    if len(lines) > 4:
+        if lines[4] != 'CORETONE':
+            raise InvalidFormat(f'Unexpected section {lines[4]!r} in CDF descriptor')
+        if len(lines) < 7:
+            raise InvalidFormat('CORETONE block must specify at least a sample bank and an instrument bank')
+        extra_rels.extend(lines[5:])
+
+    base_dir = cdf_path.parent
+    components: list[tuple[str, Path]] = [(cdf_path.name, cdf_path)]
+    seen: set[str] = {cdf_path.name}
+
+    for rel in (rom_rel, *extra_rels):
+        if Path(rel).is_absolute():
+            raise InvalidFormat(f'CDF path {rel!r} must be relative')
+        target = base_dir / rel
+        node = get_node(target, skip_container_formats=skip_container_formats)
+        if not isinstance(node, FileBase):
+            raise InvalidFormat(f'CDF referenced file {rel!r} does not exist')
+        if rel not in seen:
+            components.append((rel, target))
+            seen.add(rel)
+
+    return (cart_type, title, rom_rel, tuple(components))
+
+
+class Atari7800CDF(
+    ROM,
+    name='Atari 7800 Cartridge Dump with CDF descriptor',
+    id='atari-7800-cdf',
+    priority=PRIORITY_MULTI_FILE,
+    aliases=frozenset({
+        'a7800-cdf',
+        'atari-prosystem-cdf',
+    }),
+    file_extensions=frozenset({
+        '.cdf',
+    }),
+    platform=Platform.ATARI_7800,
+    media_types=(ROMMedia.CARTRIDGE,),
+    multi_file=True,
+    supports_softpatching=False,
+    ra_hash=RANotSupported,
+    lr_crc=RANotSupported,
+):
+    '''Class for Atari 7800 cartridge dumps described by a ProSystem CDF file.
+
+       A `.cdf` descriptor begins with `ProSystem`, followed by the
+       cartridge type, title, and relative ROM path, with an optional
+       `CORETONE` block listing a sample bank, an instrument bank, and
+       zero or more song files.'''
+    __slots__ = (
+        '__cart_type',
+        '__rom_part_name',
+        '__title',
+        '__component_paths',
+    )
+
+    @classmethod
+    def _match_format(
+        cls: type[Atari7800CDF], file: Path | FileObjectInfo, *args: Any,
+        skip_container_formats: Collection[str] = (), **kwargs: Any,
+    ) -> FormatMatch:
+        path = file if isinstance(file, Path) else file.path
+        if path.suffix.lower() != '.cdf':
+            return FormatMatch.NO_MATCH
+        try:
+            _parse_cdf_descriptor(path, skip_container_formats)
+        except (FileNotFoundError, InvalidFormat, OSError):
+            return FormatMatch.BAD_STRUCTURE
+        return FormatMatch.FULL_MATCH
+
+    def __init__(self: Self, path: Path, /, **kwargs: Any) -> None:
+        super().__init__(path, **kwargs)
+        cart_type, title, rom_rel, components = _parse_cdf_descriptor(path, self.skip_container_formats)
+        self.__cart_type = cart_type
+        self.__title = title
+        self.__rom_part_name = rom_rel
+        self.__component_paths = tuple(comp_path for _, comp_path in components)
+        with ExitStack() as resources:
+            for name, comp_path in components:
+                opened = resources.enter_context(open_file(comp_path, skip_container_formats=self.skip_container_formats))
+                self._parts[name] = ROMFile(file=opened.file, name=name)
+            resources.pop_all()
+
+    @property
+    def cartridge_type(self: Self) -> str:
+        '''The cartridge type string from the CDF descriptor.'''
+        return self.__cart_type
+
+    @property
+    def title(self: Self) -> str:
+        '''The cartridge title from the CDF descriptor.'''
+        return self.__title
+
+    @property
+    def rom_part_name(self: Self) -> str:
+        '''The part name of the referenced raw ROM image.'''
+        return self.__rom_part_name
+
+    @property
+    def _hash_data(self: Self) -> None:
+        return None
+
+    @property
+    def primary_path(self: Self) -> Path:
+        return self.path
+
+    @property
+    def _storage_hash_paths(self: Self) -> tuple[Path, ...]:
+        return self.__component_paths
+
+    @property
+    def secondary_paths(self: Self) -> tuple[Path, ...]:
+        return tuple(path for path in self.__component_paths if path != self.primary_path)
+
+    @property
+    def match_views(self: Self) -> tuple[ROMView, ...]:
+        return tuple(ROMView(name=name, role=ROMViewRole.STORED, data=part, part=name) for name, part in self.items())
+
+    @property
+    def info(self: Self) -> InfoDict:
+        ret = dict(super().info)
+        ret['cartridge_type'] = self.__cart_type
+        ret['title'] = self.__title
+        ret['rom_file'] = self.__rom_part_name
+        return ret
+
+
+def _convert_cdf_to_raw(source: ROM, target: Path, /) -> None:
+    '''Convert an Atari 7800 CDF cartridge set to a raw cartridge dump.'''
+    if not isinstance(source, Atari7800CDF):
+        raise TypeError(f'Expected Atari7800CDF, got {type(source).__name__}')
+    rom_part = source[source.rom_part_name]
+    rom_part.seek(0)
+    with target.open('wb') as out:
+        copy_file_data(rom_part, out)
+
+
 class Atari7800Headerless(
     FlatROM,
     name='Atari 7800 Cartridge Dump without headers',
@@ -494,6 +669,7 @@ class Atari7800Headerless(
     lr_crc=LibRetroCRC,
     converter=ROMConverter({
         'atari-7800-a78': convert_strip_header,
+        'atari-7800-cdf': _convert_cdf_to_raw,
     }),
 ):
     '''Class for Atari 7800 format ROMs without A78 headers.
@@ -538,6 +714,7 @@ def __getattr__(name: str) -> CompoundROMFormat:
 #: The formats provided by this module.
 FORMATS: Final = (
     ATARI_7800,
+    Atari7800CDF,
     Atari7800Headered,
     Atari7800Headerless,
 )

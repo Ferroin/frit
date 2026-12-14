@@ -64,10 +64,29 @@ followed by raw ROM data whose size must match the cartridge type. Filename stru
 - **Detection**: Heuristic
 - **File Extensions**: `.a78`, `.bin`
 - **Format ID**: `atari-7800-raw`
-- **Converts From**: `atari-7800-a78`
+- **Converts From**: `atari-7800-a78`, `atari-7800-cdf`
 
 Heuristics detect dumps of up to 48 KiB without bank switching, and larger dumps with a fixed last bank. ROMs must be
 between 4 kiB and 1 MiB in size. Only filename structure is parsed.
+
+### Atari 7800 cartridge dumps with CDF descriptor
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: ProSystem CDF descriptor structure and presence of referenced files
+- **File Extensions**: Descriptor `.cdf`, raw cartridge typically `.bin`, optional audio files with names and extensions
+  specified by the descriptor
+- **Format ID**: `atari-7800-cdf`
+- **Converts From**: None
+
+The `.cdf` descriptor is a text file whose first nonempty line is `ProSystem`, followed by the cartridge type, title,
+and relative path to the raw cartridge ROM. An optional `CORETONE` block names a sample bank, an instrument bank, and
+zero or more song files. Referenced paths are resolved relative to the descriptor directory. Supply the `.cdf`
+descriptor path to select the ROM; FRIT locates the referenced ROM and optional audio files automatically. Cartridge
+type, title, and referenced file paths are parsed.
 
 ### Atari 7800 cartridge dumps with A78 emulator header
 

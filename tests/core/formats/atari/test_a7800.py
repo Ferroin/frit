@@ -217,3 +217,59 @@ def test_headered_beats_heuristic(tmp_path: Path) -> None:
     assert a78.Atari7800Headerless.file_match(path) == FormatMatch.HEURISTIC_MATCH
     detected = tuple(map(lambda x: x[0], FORMAT_REGISTRY.detect_format(path)))
     assert detected == (a78.Atari7800Headered,)
+
+
+def test_cdf_basic_and_convert(tmp_path: Path) -> None:
+    '''A valid ProSystem CDF descriptor MUST match, expose its parts, and convert to raw.'''
+    rom_data = _a78_rom(32 * 1024, vector=0x8000)
+    (tmp_path / 'game.bin').write_bytes(rom_data)
+    cdf = tmp_path / 'game.cdf'
+    cdf.write_text('ProSystem\nNormal\nSynthetic Game\ngame.bin\n', encoding='utf-8')
+
+    assert a78.Atari7800CDF.file_match(cdf) == FormatMatch.FULL_MATCH
+    rom = a78.Atari7800CDF(cdf)
+    assert rom.cartridge_type == 'Normal'
+    assert rom.title == 'Synthetic Game'
+    assert rom.rom_part_name == 'game.bin'
+    assert set(rom) == {'game.cdf', 'game.bin'}
+    assert rom.primary_path == cdf
+    assert rom.secondary_paths == (tmp_path / 'game.bin',)
+    assert rom.info['title'] == 'Synthetic Game'
+
+    out = tmp_path / 'converted.a78'
+    a78.Atari7800Headerless.convert(rom, out)
+    assert out.read_bytes() == rom_data
+
+
+def test_cdf_with_coretone(tmp_path: Path) -> None:
+    '''A CDF descriptor with a CORETONE block MUST include all referenced audio files.'''
+    (tmp_path / 'game.bin').write_bytes(_a78_rom(16 * 1024, vector=0xc000))
+    (tmp_path / 'samples.dat').write_bytes(b'SAMPLES')
+    (tmp_path / 'instruments.dat').write_bytes(b'INSTRUMENTS')
+    (tmp_path / 'song1.dat').write_bytes(b'SONG1')
+    cdf = tmp_path / 'game.cdf'
+    cdf.write_text(
+        'ProSystem\nSuperGame\nCoretone Title\ngame.bin\nCORETONE\nsamples.dat\ninstruments.dat\nsong1.dat\n',
+        encoding='utf-8',
+    )
+
+    assert a78.Atari7800CDF.file_match(cdf) == FormatMatch.FULL_MATCH
+    rom = a78.Atari7800CDF(cdf)
+    assert set(rom) == {'game.cdf', 'game.bin', 'samples.dat', 'instruments.dat', 'song1.dat'}
+
+
+@pytest.mark.parametrize('content', (
+    'NotProSystem\nNormal\nTitle\ngame.bin\n',
+    'ProSystem\nNormal\nTitle\n',
+    'ProSystem\nNormal\nTitle\nmissing.bin\n',
+    'ProSystem\nNormal\nTitle\ngame.bin\nUNKNOWN\n',
+    'ProSystem\nNormal\nTitle\ngame.bin\nCORETONE\nsamples.dat\n',
+    'ProSystem\nNormal\nTitle\n/abs/game.bin\n',
+))
+def test_cdf_rejected(content: str, tmp_path: Path) -> None:
+    '''Malformed or incomplete CDF descriptors MUST NOT match.'''
+    (tmp_path / 'game.bin').write_bytes(_a78_rom(16 * 1024, vector=0xc000))
+    (tmp_path / 'samples.dat').write_bytes(b'SAMPLES')
+    cdf = tmp_path / 'bad.cdf'
+    cdf.write_text(content, encoding='utf-8')
+    assert a78.Atari7800CDF.file_match(cdf) == FormatMatch.BAD_STRUCTURE

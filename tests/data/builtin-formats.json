@@ -451,6 +451,10 @@
     "atari-7800-a78"
    ],
    [
+    "a7800-cdf",
+    "atari-7800-cdf"
+   ],
+   [
     "a7800-raw",
     "atari-7800-raw"
    ],
@@ -505,6 +509,10 @@
    [
     "atari-prosystem-a78",
     "atari-7800-a78"
+   ],
+   [
+    "atari-prosystem-cdf",
+    "atari-7800-cdf"
    ],
    [
     "atari-prosystem-raw",
@@ -3114,6 +3122,9 @@
     "microsoft-xbox-cci",
     "nintendo-3ds-cci"
    ],
+   ".cdf": [
+    "atari-7800-cdf"
+   ],
    ".cdi": [
     "atari-jaguar-cd-cdi",
     "media-mil-cd-cdi",
@@ -4039,6 +4050,7 @@
    "atari-5200-car",
    "atari-5200-raw",
    "atari-7800-a78",
+   "atari-7800-cdf",
    "atari-7800-raw",
    "atari-jaguar-cd-ccd",
    "atari-jaguar-cd-cdi",
