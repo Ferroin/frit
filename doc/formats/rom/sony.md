@@ -271,6 +271,21 @@ The ISO 9660 filesystem must contain a valid PlayStation boot executable named b
 
 [DuckStation single-file track reader][duckstation-single-file-track-reader]
 
+### Sony PlayStation executable in PS-X EXE format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: 2,048-byte header starting with `PS-X EXE` and declared payload size within file bounds
+- **File Extensions**: `.exe`, `.ps-exe`, `.psexe`
+- **Format ID**: `sony-playstation-1-exe`
+- **Converts From**: None
+
+Parses the 2,048-byte PS-X EXE header, reporting initial PC, GP, destination address, payload size, memory-fill
+range, initial stack pointer base and offset, and ASCII region marker.
+
 ## `sony_ps2` plugin
 
 ### Sony PlayStation 2 disc image in BIN/CUE format

@@ -34,8 +34,12 @@ from ._pbp import LibRetroPBP
 from .._helpers.retroarch import LibRetroBareImage
 from .._helpers.sound import PSFHeader, SoundRip
 from .._platform import Platform
-from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMConverter, ROMFile, ROMFSDir, ROMFSFile
-from ...rom.hash import DeferredHash
+from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMConverter, ROMFile, ROMFSDir, ROMFSFile, ROMMedia
+from ...rom.flat import FlatROM
+from ...rom.hash import DeferredHash, LibRetroCRC, RANotSupported
+from ...rom.header.core import FixedHeader
+from ...rom.header.data import HeaderDataMeta
+from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...rom.optical.base import (
     OPTICAL_MEDIA_TYPES,
     CDUserData,
@@ -71,6 +75,7 @@ lazy from ...rom.optical.cue import CUETrack
 lazy from ...rom.optical.ecm import read_ecm
 lazy from ...types.exceptions import FRITException
 lazy from ...types.format import FormatMatch, InvalidFormat
+lazy from ...util import file_size, stream_lock
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterator, Sequence
@@ -79,6 +84,8 @@ if TYPE_CHECKING:
     from ...file import FileObjectInfo
     from ...file.patch import Patch
     from ...rom.base import ROM, ROMPart
+    from ...rom.header.core import BaseHeader
+    from ...rom.header.data import ValidationStatus
     from ...types.file import ROBinary
     from ...types.info import InfoDict, InfoProp
 
@@ -1326,6 +1333,80 @@ class PlayStationPSF(
     __slots__ = ()
 
 
+_PSEXE_HEADER_SIZE: Final = 0x800
+
+
+def _psexe_marker(header: BaseHeader) -> str:
+    return cast(bytes, header.fields['Marker']).split(b'\0', 1)[0].decode('ascii', errors='replace').strip()
+
+
+def _psexe_payload_size(header: BaseHeader, file: ROBinary) -> int | None:
+    payload_size = cast(int, header.fields['File Size'])
+    with stream_lock(file):
+        total = file_size(file)
+    if _PSEXE_HEADER_SIZE + payload_size > total:
+        return None
+    return payload_size
+
+
+def _valid_psexe_size(size: int | None) -> ValidationStatus:
+    if size is None:
+        return (False, 'PS-X EXE declared payload size exceeds file size')
+    return (True, '')
+
+
+class PlayStationEXEHeader(
+    FixedHeader,
+    name='PlayStation PS-X EXE header',
+    regex=re.compile(rb'PS-X EXE.{2040}', re.DOTALL),
+    fields=(
+        HeaderFieldMeta(name='Magic', type=FieldType.FIXED_STRING, size=8),
+        HeaderFieldMeta(name='Reserved 1', type=FieldType.FIXED_STRING, size=8),
+        HeaderFieldMeta(name='Initial PC', type=FieldType.INTEGER, size=4, little_endian=True),
+        HeaderFieldMeta(name='Initial GP', type=FieldType.INTEGER, size=4, little_endian=True),
+        HeaderFieldMeta(name='Destination Address', type=FieldType.INTEGER, size=4, little_endian=True),
+        HeaderFieldMeta(name='File Size', type=FieldType.INTEGER, size=4, little_endian=True),
+        HeaderFieldMeta(name='Data Start', type=FieldType.INTEGER, size=4, little_endian=True),
+        HeaderFieldMeta(name='Data Size', type=FieldType.INTEGER, size=4, little_endian=True),
+        HeaderFieldMeta(name='Memfill Start', type=FieldType.INTEGER, size=4, little_endian=True),
+        HeaderFieldMeta(name='Memfill Size', type=FieldType.INTEGER, size=4, little_endian=True),
+        HeaderFieldMeta(name='Initial SP Base', type=FieldType.INTEGER, size=4, little_endian=True),
+        HeaderFieldMeta(name='Initial SP Offset', type=FieldType.INTEGER, size=4, little_endian=True),
+        HeaderFieldMeta(name='Reserved 2', type=FieldType.FIXED_STRING, size=20),
+        HeaderFieldMeta(name='Marker', type=FieldType.FIXED_STRING, size=_PSEXE_HEADER_SIZE - 0x4c),
+    ),
+    data=(
+        HeaderDataMeta(name='Initial PC', type=int),
+        HeaderDataMeta(name='Initial GP', type=int),
+        HeaderDataMeta(name='Destination Address', type=int),
+        HeaderDataMeta(name='File Size', parser=_psexe_payload_size, validator=_valid_psexe_size, must_validate=True),
+        HeaderDataMeta(name='Memfill Start', type=int),
+        HeaderDataMeta(name='Memfill Size', type=int),
+        HeaderDataMeta(name='Initial SP Base', type=int),
+        HeaderDataMeta(name='Initial SP Offset', type=int),
+        HeaderDataMeta(name='Marker', parser=_psexe_marker),
+    ),
+):
+    '''2,048-byte header of a Sony PlayStation PS-X EXE executable.'''
+    __slots__ = ()
+
+
+class PlayStationEXE(
+    FlatROM,
+    name='Sony PlayStation Executable (PS-X EXE)',
+    id='sony-playstation-1-exe',
+    file_extensions=frozenset({'.exe', '.ps-exe', '.psexe'}),
+    platform=PLATFORM,
+    media_types=(ROMMedia.DIGITAL_FILE,),
+    file_size=FileSizeConstraint(minimum=_PSEXE_HEADER_SIZE),
+    headers=(PlayStationEXEHeader,),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroCRC,
+):
+    '''A standalone Sony PlayStation executable in PS-X EXE format.'''
+    __slots__ = ()
+
+
 #: The formats provided by this module.
 FORMATS: Final = (
     PLAYSTATION,
@@ -1334,6 +1415,7 @@ FORMATS: Final = (
     PlayStationCHD,
     PlayStationCUE,
     PlayStationECM,
+    PlayStationEXE,
     PlayStationISO,
     PlayStationISZ,
     PlayStationMDS,

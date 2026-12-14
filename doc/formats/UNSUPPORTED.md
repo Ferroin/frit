@@ -2827,16 +2827,6 @@ encrypted with PGD (marked by `\0PGD` at offset 0x400 of the disc data). Decrypt
 
 [PSP Development Wiki: PBP](https://www.psdevwiki.com/psp/PBP)
 
-#### Sony PlayStation executable in PS-X EXE format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.exe`, `.ps-exe`, `.psexe`
-
-Starts with the `PS-X EXE` signature in a 2,048-byte header specifying initial PC, GP, destination load address, file
-size, stack pointer, and ASCII region marker.
-
-[psx-spx](https://problemkaputt.de/psx-spx.htm)
-
 ### Sony PlayStation 2
 
 #### Sony PlayStation 2 disc image in ISZ format

@@ -3316,6 +3316,9 @@
       ".elf": [
         "sony-playstation-2-elf"
       ],
+      ".exe": [
+        "sony-playstation-1-exe"
+      ],
       ".fdi": [
         "microsoft-msx-fdi",
         "sinclair-zx-spectrum-fdi"
@@ -3715,6 +3718,12 @@
       ],
       ".prc": [
         "palm-prc"
+      ],
+      ".ps-exe": [
+        "sony-playstation-1-exe"
+      ],
+      ".psexe": [
+        "sony-playstation-1-exe"
       ],
       ".psf": [
         "sony-playstation-1-psf",
@@ -4398,6 +4407,7 @@
       "sony-playstation-1-chd",
       "sony-playstation-1-cue",
       "sony-playstation-1-ecm",
+      "sony-playstation-1-exe",
       "sony-playstation-1-iso",
       "sony-playstation-1-isz",
       "sony-playstation-1-mds",
