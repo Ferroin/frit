@@ -15,7 +15,7 @@
    the system area are not required, since they are not needed to boot on all consoles and homebrew discs often
    lack them.
 
-   Discs are supported in TOC, CUE, CCD, MDS, NRG, CHD, ECM, ISO, raw, and PBP images. PlayStation sound rips in the
+   Discs are supported in TOC, CUE, CCD, MDS, NRG, CHD, CBN, ECM, ISO, raw, and PBP images. PlayStation sound rips in the
    PSF format are also supported.
 '''
 
@@ -58,6 +58,7 @@ from ...rom.optical.base import (
 from ...rom.optical.convert import optical_converter
 from ...rom.optical.cue import CUETrackType
 from ...types.format import PRIORITY_MULTI_FILE
+lazy from ._ciso import load_ciso_image
 lazy from ._pbp import BlockImage, build_sfo, raw_part, read_at, sections, write_pbp_header
 lazy from ...file import open_file, retain_opened_file
 lazy from ...file.expansion import check_expanded_size
@@ -77,6 +78,7 @@ if TYPE_CHECKING:
     from ...file import FileObjectInfo
     from ...file.patch import Patch
     from ...rom.base import ROM, ROMPart
+    from ...types.file import ROBinary
     from ...types.info import InfoDict, InfoProp
 
 PLATFORM: Final = Platform.SONY_PLAYSTATION
@@ -88,6 +90,7 @@ _PS1_PBP_DATA_START: Final = 0x10_0000
 _PS1_PBP_MAX_BLOCKS: Final = (_PS1_PBP_DATA_START - 0x4000) // _PBP_BLOCK.size
 _XA_FORM1_SUBHEADER: Final = b'\x00\x00\x08\x00\x00\x00\x08\x00'
 _SECTOR_SIZE: Final = 0x800
+_CBN_EXTENSIONS: Final = frozenset({'.cbn', '.cbin'})
 _EXE_MAGIC: Final = b'PS-X EXE'
 
 # PS-X EXE header fields from 0x10 to 0x37, following the 8-byte ID and 8 zero bytes (psx-spx `CDROM File Formats`).
@@ -695,6 +698,16 @@ class PlayStationTOC(
         return load_toc(file)
 
 
+def _load_cbn_image(file: FileObjectInfo) -> BlockImage:
+    return load_ciso_image(file, max_size=OPTICAL_MEDIA_TYPES[OpticalMedia.CD].max_size, cbn=True)
+
+
+def _decode_cue_file(file: FileObjectInfo) -> ROBinary:
+    if file.path.suffix.lower() in _CBN_EXTENSIONS:
+        return _load_cbn_image(file)
+    return file.file
+
+
 class PlayStationCUE(
     PlayStationDisc,
     meta=_OpticalROMMeta,
@@ -715,7 +728,7 @@ class PlayStationCUE(
     ),
     ra_hash=RAPlayStationHash,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('cue', 'sony-playstation-1', 'nrg', 'toc', 'ccd', 'chd', 'ecm', 'iso', 'mds', 'pbp'),
+    converter=optical_converter('cue', 'sony-playstation-1', 'cbin', 'cue', 'nrg', 'toc', 'ccd', 'chd', 'ecm', 'iso', 'mds', 'pbp'),
 ):
     '''PlayStation disc images in BIN/CUE format.
 
@@ -726,7 +739,7 @@ class PlayStationCUE(
 
     @classmethod
     def _load(cls: type[PlayStationCUE], file: FileObjectInfo) -> DiscSource:
-        return load_cue(file)
+        return load_cue(file, decode=_decode_cue_file)
 
 
 class PlayStationCCD(
@@ -836,7 +849,9 @@ class PlayStationCHD(
     ),
     ra_hash=RAPlayStationHash,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-cd', 'sony-playstation-1', 'nrg', 'ccd', 'cue', 'ecm', 'toc', 'iso', 'mds', 'pbp', plugin_id='sony_ps1'),
+    converter=optical_converter(
+        'chd-cd', 'sony-playstation-1', 'cbin', 'nrg', 'ccd', 'cue', 'ecm', 'toc', 'iso', 'mds', 'pbp', plugin_id='sony_ps1',
+    ),
 ):
     '''PlayStation disc images in MAME CHD format, as created by `chdman createcd`.
 
@@ -847,6 +862,37 @@ class PlayStationCHD(
     @classmethod
     def _load(cls: type[PlayStationCHD], file: FileObjectInfo) -> DiscSource:
         return load_chd(file)
+
+
+class PlayStationCBN(
+    PlayStationDisc,
+    meta=_OpticalROMMeta,
+    name='Sony PlayStation Disc Image (CBN)',
+    id='sony-playstation-1-cbin',
+    aliases=frozenset({'sony-ps1-cbin', 'sony-psx-cbin'}),
+    file_extensions=_CBN_EXTENSIONS,
+    platform=PLATFORM,
+    media_types=(OpticalMedia.CD,),
+    ra_hash=RAPlayStationHash,
+    lr_crc=LibRetroDescriptorCRC,
+):
+    '''A descriptorless PlayStation disc compressed in CISO format with raw CD sectors.'''
+    __slots__ = ()
+    _data_track_types = frozenset((CUETrackType.MODE1_2352, CUETrackType.MODE2_2352))
+
+    @classmethod
+    def _load(cls: type[PlayStationCBN], file: FileObjectInfo) -> DiscSource:
+        image = _load_cbn_image(file)
+        header = image.read(16)
+        if header[:12] != SYNC or header[15] not in (1, 2):
+            raise ValueError('CBN image does not start with a raw CD data sector')
+        name = file.path.name
+        kind = CUETrackType.MODE1_2352 if header[15] == 1 else CUETrackType.MODE2_2352
+        track = CUETrack(image, start=0, size=image.size, number=1, track_type=kind, file_name=name)
+        return DiscSource(
+            raw=raw_part(file), files=frozendict({name: image}), separate_files=False,
+            tracks=(track,), libretro_source=str(file.path), lbas=(0,),
+        )
 
 
 class PlayStationECM(
@@ -920,7 +966,7 @@ class PlayStationISO(
     ),
     ra_hash=RAPlayStationHash,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('iso', 'sony-playstation-1', 'nrg', 'ccd', 'chd', 'cue', 'ecm', 'toc', 'mds', 'pbp'),
+    converter=optical_converter('iso', 'sony-playstation-1', 'cbin', 'nrg', 'ccd', 'chd', 'cue', 'ecm', 'toc', 'mds', 'pbp'),
 ):
     '''PlayStation disc images in ISO format, holding only track 1 with 2048-byte sectors.
 
@@ -1163,7 +1209,7 @@ class PlayStationPBP(
     id='sony-playstation-1-pbp', file_extensions=frozenset({'.pbp'}), platform=PLATFORM,
     media_types=(OpticalMedia.CD,), ra_hash=RAPlayStationHash, lr_crc=LibRetroPBP,
     converter=ROMConverter({
-        f'sony-playstation-1-{source}': _convert_ps1_pbp for source in ('ccd', 'chd', 'cue', 'ecm', 'iso', 'mds', 'nrg', 'toc')
+        f'sony-playstation-1-{source}': _convert_ps1_pbp for source in ('cbin', 'ccd', 'chd', 'cue', 'ecm', 'iso', 'mds', 'nrg', 'toc')
     }),
 ):
     '''Unencrypted single-disc or multi-disc PlayStation PBP images.'''
@@ -1224,6 +1270,7 @@ PLAYSTATION: Final = CompoundROMFormat(
         PlayStationCCD,
         PlayStationMDS, PlayStationNRG,
         PlayStationCHD,
+        PlayStationCBN,
         PlayStationECM,
         PlayStationISO,
         PlayStationRaw,
@@ -1253,6 +1300,7 @@ class PlayStationPSF(
 #: The formats provided by this module.
 FORMATS: Final = (
     PLAYSTATION,
+    PlayStationCBN,
     PlayStationCCD,
     PlayStationCHD,
     PlayStationCUE,

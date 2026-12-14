@@ -965,17 +965,22 @@ class SiblingFiles(Mapping[str, 'ROBinary']):
        Files are kept in the order they are first opened. Files that cannot be opened raise KeyError. Files are
        opened with the container formats listed in `skip_container_formats` excluded, as described for
        frit.core.file.node.get_node().'''
-    __slots__ = ('__directory', '__files', '__skip_container_formats')
+    __slots__ = ('__directory', '__files', '__skip_container_formats', '__decode')
 
-    def __init__(self: Self, directory: Path, skip_container_formats: Collection[str] = ()) -> None:
+    def __init__(
+        self: Self, directory: Path, skip_container_formats: Collection[str] = (), *,
+        decode: Callable[[FileObjectInfo], ROBinary] | None = None,
+    ) -> None:
         self.__directory = directory
         self.__files: dict[str, ROBinary] = {}
         self.__skip_container_formats = frozenset(skip_container_formats)
+        self.__decode = decode
 
     def __getitem__(self: Self, key: str) -> ROBinary:
         if key not in self.__files:
             try:
-                self.__files[key] = open_file(self.__directory / key, skip_container_formats=self.__skip_container_formats).file
+                opened = open_file(self.__directory / key, skip_container_formats=self.__skip_container_formats)
+                self.__files[key] = opened.file if self.__decode is None else self.__decode(opened)
             except (FRITException, OSError, ValueError) as exc:
                 raise KeyError(key) from exc
 
@@ -992,7 +997,7 @@ class SiblingFiles(Mapping[str, 'ROBinary']):
         return self.__directory / name
 
 
-def load_cue(file: FileObjectInfo) -> DiscSource:
+def load_cue(file: FileObjectInfo, *, decode: Callable[[FileObjectInfo], ROBinary] | None = None) -> DiscSource:
     '''Load the tracks of a BIN/CUE disc image from a CUE sheet opened by frit.core.file.open_file().
 
        The files named by the CUE sheet are found relative to the directory containing it, including within the
@@ -1009,7 +1014,7 @@ def load_cue(file: FileObjectInfo) -> DiscSource:
 
        Raises ValueError, KeyError, OSError, or a FRITException if the file is not a usable CUE sheet or SBI file, and
        NotImplementedError if the SBI file holds unsupported entries.'''
-    return _load_sheet(file, CUESheet, 'CUE')
+    return _load_sheet(file, CUESheet, 'CUE', decode=decode)
 
 
 def load_toc(file: FileObjectInfo) -> DiscSource:
@@ -1027,14 +1032,17 @@ def load_gdi(file: FileObjectInfo) -> DiscSource:
     return _load_sheet(file, GDISheet, 'GDI')
 
 
-def _load_sheet(file: FileObjectInfo, sheet_type: Callable[..., CUESheet | GDISheet | TOCSheet], description: str) -> DiscSource:
+def _load_sheet(
+    file: FileObjectInfo, sheet_type: Callable[..., CUESheet | GDISheet | TOCSheet], description: str, *,
+    decode: Callable[[FileObjectInfo], ROBinary] | None = None,
+) -> DiscSource:
     '''Load the tracks described by a sheet of the given type, as described for load_cue().'''
     size = file.file.seek(0, 2)
 
     if size > MAX_CUE_SIZE:
         raise ValueError(f'File is too large to be a {description} sheet')
 
-    files = SiblingFiles(file.path.parent, file.node.skip_container_formats)
+    files = SiblingFiles(file.path.parent, file.node.skip_container_formats, decode=decode)
 
     try:
         file.file.seek(0)

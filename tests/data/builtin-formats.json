@@ -1775,6 +1775,10 @@
     "sony-playstation-1"
    ],
    [
+    "sony-ps1-cbin",
+    "sony-playstation-1-cbin"
+   ],
+   [
     "sony-ps1-ccd",
     "sony-playstation-1-ccd"
    ],
@@ -1885,6 +1889,10 @@
    [
     "sony-psx",
     "sony-playstation-1"
+   ],
+   [
+    "sony-psx-cbin",
+    "sony-playstation-1-cbin"
    ],
    [
     "sony-psx-ccd",
@@ -2800,6 +2808,7 @@
     "sony-playstation-1-mds",
     "sony-playstation-1-nrg",
     "sony-playstation-1-chd",
+    "sony-playstation-1-cbin",
     "sony-playstation-1-ecm",
     "sony-playstation-1-iso",
     "sony-playstation-1-raw",
@@ -2943,6 +2952,12 @@
    ],
    ".cb": [
     "welback-megaduck"
+   ],
+   ".cbin": [
+    "sony-playstation-1-cbin"
+   ],
+   ".cbn": [
+    "sony-playstation-1-cbin"
    ],
    ".ccd": [
     "3do-3do-ccd",
@@ -4139,6 +4154,7 @@
    "snk-neo-geo-cd-toc",
    "snk-neo-geo-pocket",
    "snk-neo-geo-pocket-color",
+   "sony-playstation-1-cbin",
    "sony-playstation-1-ccd",
    "sony-playstation-1-chd",
    "sony-playstation-1-cue",
