@@ -12,7 +12,7 @@ lazy from struct import pack
 
 import pytest
 
-from frit.core.formats.palm.palmos import PDB, PRC, PDBHeader, PRCHeader
+from frit.core.formats.palm.palmos import PDB, PQA, PRC, PDBHeader, PQAHeader, PRCHeader
 from frit.core.types.format import FormatMatch
 from tests.upstream_ids import check_ids
 lazy from frit.core.registry import FORMAT_REGISTRY
@@ -23,10 +23,20 @@ if TYPE_CHECKING:
     from typing import Self
 
 
-def _palm_header(resource: bool, *, app_info: int = 0, sort_info: int = 0, next_list: int = 0, count: int = 1) -> bytes:
+def _palm_header(
+    resource: bool,
+    *,
+    app_info: int = 0,
+    sort_info: int = 0,
+    next_list: int = 0,
+    count: int = 1,
+    db_type: bytes | None = None,
+    creator: bytes = b'Test',
+) -> bytes:
+    resolved_type = db_type if db_type is not None else (b'appl' if resource else b'DATA')
     return pack(
         '>32sHH6I4s4sIIH',
-        b'My Palm Archive', int(resource), 2, 0, 0, 0, 0, app_info, sort_info, b'appl' if resource else b'DATA', b'Test', 0, next_list, count,
+        b'My Palm Archive', int(resource), 2, 0, 0, 0, 0, app_info, sort_info, resolved_type, creator, 0, next_list, count,
     )
 
 
@@ -90,3 +100,29 @@ def test_palm_short_directory_read() -> None:
     data = _palm_header(False) + pack('>I4s', 0x56, bytes(4)) + b'abc'
     with pytest.raises(BadHeader):
         PDBHeader(ShortDirectory(data))
+
+
+def test_palm_pqa(tmp_path: Path) -> None:
+    data = _palm_header(False, db_type=b'pqa ', creator=b'clpr') + pack('>I4s', 0x58, b'\x40\x00\x12\x34') + b'\0\0PAGE'
+    path = tmp_path / 'clipper.pqa'
+    path.write_bytes(data)
+    assert FORMAT_REGISTRY.detect_format(path) == [(PQA, FormatMatch.FULL_MATCH)]
+    rom = PQA(path)
+    check_ids(rom, data)
+    header = rom.headers[PQAHeader.META.name]
+    assert header['Name'].value == 'My Palm Archive'
+    assert header['Type'].value == b'pqa '
+    assert header['Creator'].value == b'clpr'
+    assert header['Entries'].value == ['001234']
+    assert rom['data'].read() == data
+
+
+def test_palm_pqa_precedence_and_rejection(tmp_path: Path) -> None:
+    pqa_data = _palm_header(False, count=0, db_type=b'pqa ', creator=b'clpr')
+    bin_path = tmp_path / 'clipper.bin'
+    bin_path.write_bytes(pqa_data)
+    assert FORMAT_REGISTRY.detect_format(bin_path) == [(PQA, FormatMatch.STRUCTURE_MATCH)]
+
+    pdb_path = tmp_path / 'plain.pqa'
+    pdb_path.write_bytes(_palm_header(False, count=0))
+    assert PQA.file_match(pdb_path) == FormatMatch.BAD_STRUCTURE
