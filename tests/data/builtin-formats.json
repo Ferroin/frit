@@ -3410,6 +3410,9 @@
       ".int": [
         "mattel-intellivision-raw"
       ],
+      ".irx": [
+        "sony-playstation-2-irx"
+      ],
       ".iso": [
         "3do-3do-cooked",
         "3do-3do-iso",
@@ -4423,6 +4426,7 @@
       "sony-playstation-2-cso",
       "sony-playstation-2-cue",
       "sony-playstation-2-elf",
+      "sony-playstation-2-irx",
       "sony-playstation-2-iso",
       "sony-playstation-2-isz",
       "sony-playstation-2-mds",

@@ -1077,6 +1077,99 @@ class PlayStation2ELF(
     __slots__ = ()
 
 
+_ET_SCE_IOPRELEXEC: Final = 0xff80
+_ET_SCE_IOPRELEXEC2: Final = 0xff81
+_PT_SCE_IOPMOD: Final = 0x7000_0080
+_IOPMOD_STRUCT: Final = struct.Struct('<6IH')
+
+
+def _irx_entry_point(header: BaseHeader) -> int:
+    return cast(PlayStation2IRXHeader, header).elf.entry_point
+
+
+def _irx_module_name(header: BaseHeader) -> str:
+    return cast(PlayStation2IRXHeader, header).module_name
+
+
+def _irx_module_version(header: BaseHeader) -> int | None:
+    return cast(PlayStation2IRXHeader, header).module_version
+
+
+class PlayStation2IRXHeader(
+    FixedHeader,
+    name='PlayStation 2 IRX header',
+    regex=re.compile(re.escape(ELF_MAGIC) + rb'.{48}', re.DOTALL),
+    fields=(HeaderFieldMeta(name='ELF header', type=FieldType.FIXED_STRING, size=0x34),),
+    data=(
+        HeaderDataMeta(name='Entry Point', parser=_irx_entry_point),
+        HeaderDataMeta(name='Module Name', parser=_irx_module_name),
+        HeaderDataMeta(name='Module Version', parser=_irx_module_version),
+    ),
+):
+    '''ELF header and optional IOPMOD metadata of a PlayStation 2 IOP module.'''
+    __slots__ = ('_elf', '_module_name', '_module_version')
+
+    @property
+    def elf(self: Self) -> ELFHeader:
+        '''Parsed ELF header, including every program header.'''
+        return self._elf
+
+    @property
+    def module_name(self: Self) -> str:
+        '''Module name from the IOPMOD segment, or empty if absent.'''
+        return self._module_name
+
+    @property
+    def module_version(self: Self) -> int | None:
+        '''Module version from the IOPMOD segment, or None if absent.'''
+        return self._module_version
+
+    def _init_header(self: Self, file: ROBinary) -> None:
+        with stream_lock(file):
+            super()._init_header(file)
+
+        try:
+            elf = parse_elf(file)
+        except InvalidELF as error:
+            raise BadHeader(str(error)) from error
+
+        if (elf.bits, elf.byte_order, elf.machine) != (32, 'little', EM_MIPS):
+            raise BadHeader('Expected a 32-bit little-endian MIPS ELF module')
+        if elf.type not in (_ET_SCE_IOPRELEXEC, _ET_SCE_IOPRELEXEC2):
+            raise BadHeader('Expected a Sony IOP relocatable executable type')
+
+        module_name = ''
+        module_version: int | None = None
+        for segment in elf.segments:
+            if segment.type == _PT_SCE_IOPMOD and segment.file_size >= _IOPMOD_STRUCT.size:
+                with stream_lock(file):
+                    file.seek(segment.offset)
+                    raw = file.read(min(segment.file_size, 0x200))
+                if len(raw) >= _IOPMOD_STRUCT.size:
+                    *_, module_version = _IOPMOD_STRUCT.unpack_from(raw, 0)
+                    module_name = raw[_IOPMOD_STRUCT.size:].split(b'\0', 1)[0].decode('ascii', errors='replace').strip()
+                break
+
+        self._elf = elf
+        self._module_name = module_name
+        self._module_version = module_version
+
+
+class PlayStation2IRX(
+    FlatROM,
+    name='Sony PlayStation 2 IOP Module (IRX)',
+    id='sony-playstation-2-irx',
+    file_extensions=frozenset({'.irx'}),
+    platform=PLATFORM,
+    media_types=(ROMMedia.DIGITAL_FILE,),
+    headers=(PlayStation2IRXHeader,),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroCRC,
+):
+    '''A PlayStation 2 I/O Processor relocatable module in IRX format.'''
+    __slots__ = ()
+
+
 PLAYSTATION_2: Final = CompoundROMFormat(
     name='Sony PlayStation 2 Disc Image',
     id='sony-playstation-2',
@@ -1114,6 +1207,7 @@ FORMATS: Final = (
     PlayStation2CSO,
     PlayStation2CUE,
     PlayStation2ELF,
+    PlayStation2IRX,
     PlayStation2ISO,
     PlayStation2ISZ,
     PlayStation2MDS,

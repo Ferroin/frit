@@ -613,6 +613,21 @@ available as stored.
 [ps2-packer ELF writer](https://github.com/ps2dev/ps2-packer/blob/d43ac514cd9bcce3e04f0ea54509d88d1f4b9719/ps2-packer.c),
 [ps2-packer stub header](https://github.com/ps2dev/ps2-packer/blob/d43ac514cd9bcce3e04f0ea54509d88d1f4b9719/stub/crt0.s)
 
+### Sony PlayStation 2 IOP module in IRX format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: 32-bit little-endian MIPS ELF header with Sony IOP relocatable executable type (`0xFF80` or `0xFF81`)
+- **File Extensions**: `.irx`
+- **Format ID**: `sony-playstation-2-irx`
+- **Converts From**: None
+
+Parses the ELF header and, when present, the `PT_SCE_IOPMOD` segment to report the entry point, module name, and
+module version.
+
 ## `sony_psp` plugin
 
 ### Sony PlayStation Portable disc image in ISO format
