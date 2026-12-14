@@ -1,0 +1,95 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Tests for Fujitsu FM Towns optical disc, hard disk, and HxC MFM formats.'''
+
+from typing import TYPE_CHECKING
+lazy from struct import pack
+
+from frit.core.formats.fujitsu.fmtowns import FMTownsCHD, FMTownsCUE, FMTownsHDD, FMTownsHDDHeader, FMTownsISO, FMTownsMFM, FMTownsMFMHeader
+from frit.core.types.format import FormatMatch
+from tests.upstream_ids import check_ids
+lazy from frit.core.registry import FORMAT_REGISTRY
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+
+def _build_fmtowns_iso(volume_id: bytes = b'TOWNS_TEST') -> bytes:
+    # 20 sectors of 2048 bytes: sector 0 has IPL4, sector 16 has ISO 9660 PVD, sector 17 has terminator, sector 18 has root dir.
+    disc = bytearray(20 * 2048)
+    disc[0:4] = b'IPL4'
+    pvd = 16 * 2048
+    disc[pvd] = 1
+    disc[pvd + 1:pvd + 6] = b'CD001'
+    disc[pvd + 6] = 1
+    disc[pvd + 40:pvd + 72] = volume_id.ljust(32, b' ')
+    disc[pvd + 80:pvd + 88] = pack('<I', 20) + pack('>I', 20)
+    disc[pvd + 120:pvd + 124] = pack('<H', 1) + pack('>H', 1)
+    disc[pvd + 124:pvd + 128] = pack('<H', 1) + pack('>H', 1)
+    disc[pvd + 128:pvd + 132] = pack('<H', 2048) + pack('>H', 2048)
+    # Root directory record at PVD + 156 (34 bytes)
+    root = pvd + 156
+    disc[root] = 34
+    disc[root + 2:root + 10] = pack('<I', 18) + pack('>I', 18)
+    disc[root + 10:root + 18] = pack('<I', 2048) + pack('>I', 2048)
+    disc[root + 25] = 2
+    disc[root + 28:root + 32] = pack('<H', 1) + pack('>H', 1)
+    disc[root + 32] = 1
+    disc[root + 33] = 0
+    # Volume descriptor set terminator at sector 17
+    term = 17 * 2048
+    disc[term] = 255
+    disc[term + 1:term + 6] = b'CD001'
+    disc[term + 6] = 1
+    return bytes(disc)
+
+
+def test_fmtowns_iso_and_conversion(tmp_path: Path) -> None:
+    iso_path = tmp_path / 'towns.iso'
+    iso_path.write_bytes(_build_fmtowns_iso())
+    assert FORMAT_REGISTRY.detect_format(iso_path) == [(FMTownsISO, FormatMatch.FULL_MATCH)]
+    rom = FMTownsISO(iso_path)
+    assert rom.info['volume_id'] == 'TOWNS_TEST'
+
+    cue_out = tmp_path / 'out.cue'
+    FMTownsCUE.convert(rom, cue_out)
+    assert FORMAT_REGISTRY.detect_format(cue_out) == [(FMTownsCUE, FormatMatch.FULL_MATCH)]
+
+    chd_out = tmp_path / 'out.chd'
+    FMTownsCHD.convert(rom, chd_out)
+    assert FORMAT_REGISTRY.detect_format(chd_out) == [(FMTownsCHD, FormatMatch.FULL_MATCH)]
+
+
+def test_fmtowns_hdd_raw_and_hdi(tmp_path: Path) -> None:
+    raw = bytearray(0x800)
+    raw[0:4] = b'IPL4'
+    raw[0x200:0x204] = b'SCSI'
+    raw_path = tmp_path / 'disk.h0'
+    raw_path.write_bytes(bytes(raw))
+    assert FORMAT_REGISTRY.detect_format(raw_path) == [(FMTownsHDD, FormatMatch.FULL_MATCH)]
+    rom_raw = FMTownsHDD(raw_path)
+    check_ids(rom_raw, bytes(raw))
+    assert rom_raw.headers[FMTownsHDDHeader.META.name]['Headered HDI'].value is False
+
+    hdi = bytearray(0x1000)
+    hdi[8:12] = pack('<I', 0x1000)
+    hdi_bytes = bytes(hdi) + bytes(raw)
+    hdi_path = tmp_path / 'disk.hdi'
+    hdi_path.write_bytes(hdi_bytes)
+    assert FORMAT_REGISTRY.detect_format(hdi_path) == [(FMTownsHDD, FormatMatch.FULL_MATCH)]
+    rom_hdi = FMTownsHDD(hdi_path)
+    assert rom_hdi.headers[FMTownsHDDHeader.META.name]['Headered HDI'].value is True
+
+
+def test_fmtowns_mfm(tmp_path: Path) -> None:
+    data = pack('<7sHBHHBI', b'HXCMFM\x00', 77, 2, 360, 500, 0, 20) + bytes(64)
+    path = tmp_path / 'floppy.mfm'
+    path.write_bytes(data)
+    assert FORMAT_REGISTRY.detect_format(path) == [(FMTownsMFM, FormatMatch.FULL_MATCH)]
+    rom = FMTownsMFM(path)
+    check_ids(rom, data)
+    header = rom.headers[FMTownsMFMHeader.META.name]
+    assert header['Tracks'].value == 77
+    assert header['Sides'].value == 2
+    assert header['RPM'].value == 360
