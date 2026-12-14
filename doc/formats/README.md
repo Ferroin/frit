@@ -151,11 +151,11 @@ verification status.
 | [Nintendo Entertainment System / Family Computer raw cartridge dump](./rom/nintendo.md#nintendo-entertainment-system--family-computer-raw-cartridge-dump) | ✅ | ✅ | ✅ | — | ✅ |
 | [Nintendo Entertainment System / Family Computer raw cartridge dump with iNES emulator header](./rom/nintendo.md#nintendo-entertainment-system--family-computer-raw-cartridge-dump-with-ines-emulator-header) | ✅ | ✅ | ✅ | — | ✅ |
 | [Nintendo Entertainment System / Family Computer raw cartridge dump with NES 2.0 emulator header](./rom/nintendo.md#nintendo-entertainment-system--family-computer-raw-cartridge-dump-with-nes-20-emulator-header) | ✅ | ✅ | ✅ | — | ✅ |
-| [Nintendo Game Boy / Color cartridge dump in GBX format](./UNSUPPORTED.md#nintendo-game-boy--color-cartridge-dump-in-gbx-format) | ❌ | ❌ | ❌ | — | — |
+| [Nintendo Game Boy / Color cartridge dump in GBX format](./rom/nintendo.md#nintendo-game-boy--color-cartridge-dump-in-gbx-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Nintendo GameBoy Advance cartridge dump](./rom/nintendo.md#nintendo-gameboy-advance-cartridge-dump) | ✅ | ✅ | ❌ | — | ✅ |
-| [Nintendo GameBoy cartridge dump (CGB supported)](./rom/nintendo.md#nintendo-gameboy-cartridge-dump-cgb-supported) | ✅ | ✅ | ❌ | — | ✅ |
-| [Nintendo GameBoy cartridge dump (CGB unsupported)](./rom/nintendo.md#nintendo-gameboy-cartridge-dump-cgb-unsupported) | ✅ | ✅ | ❌ | — | ✅ |
-| [Nintendo GameBoy Color cartridge dump](./rom/nintendo.md#nintendo-gameboy-color-cartridge-dump) | ✅ | ✅ | ❌ | — | ✅ |
+| [Nintendo GameBoy cartridge dump (CGB supported)](./rom/nintendo.md#nintendo-gameboy-cartridge-dump-cgb-supported) | ✅ | ✅ | ✅ | — | ✅ |
+| [Nintendo GameBoy cartridge dump (CGB unsupported)](./rom/nintendo.md#nintendo-gameboy-cartridge-dump-cgb-unsupported) | ✅ | ✅ | ✅ | — | ✅ |
+| [Nintendo GameBoy Color cartridge dump](./rom/nintendo.md#nintendo-gameboy-color-cartridge-dump) | ✅ | ✅ | ✅ | — | ✅ |
 | [Nintendo Pokémon Mini cartridge dump](./rom/nintendo.md#nintendo-pokémon-mini-cartridge-dump) | ✅ | ✅ | ❌ | — | ✅ |
 | [Nintendo Virtual Boy cartridge dump](./rom/nintendo.md#nintendo-virtual-boy-cartridge-dump) | ✅ | ✅ | ❌ | — | ✅ |
 | [Nokia N-Gage MMC card dump](./UNSUPPORTED.md#nokia-n-gage-mmc-card-dump) | ❌ | ❌ | ❌ | — | — |

@@ -277,10 +277,37 @@ class _PlayStationPlugin(
         return super().rom_info_cache_action(format_id, previous_version, current_version)
 
 
+class _GameBoyPlugin(
+    FormatPlugin,
+    name='Built-in Nintendo Game Boy ROM formats',
+    kind=PluginKind.ROM,
+    registry=lambda: REGISTRY,
+    modules=('frit.core.formats.nintendo.gameboy',),
+):
+    __slots__ = ()
+
+    def rom_info_cache_action(
+        self: Self, format_id: str, previous_version: str, current_version: str,
+    ) -> ROMInfoCacheAction:
+        # A file with a GBX footer may previously have matched a raw cartridge format.
+        if format_id in (
+            'nintendo-gameboy-cgb-supported', 'nintendo-gameboy-cgb-unsupported', 'nintendo-gameboy-color', 'nintendo-gameboy-gbx',
+        ) and previous_version != current_version:
+            try:
+                old = tuple(map(int, previous_version.split('.')))
+                new = tuple(map(int, current_version.split('.')))
+            except ValueError:
+                return ROMInfoCacheAction.REFRESH_ALL
+            if min(old, new) <= (0, 1, 0) < max(old, new):
+                return ROMInfoCacheAction.REFRESH_ALL
+        return super().rom_info_cache_action(format_id, previous_version, current_version)
+
+
 _CONFIGURED_PLUGINS: Final = frozendict({
     ('apple', 'apple2'): _AppleIIPlugin,
     ('microsoft', 'msx'): _MSXPlugin,
     ('nintendo', 'ds'): DSPlugin,
+    ('nintendo', 'gameboy'): _GameBoyPlugin,
     ('nintendo', 'gamecube'): GameCubePlugin,
     ('nintendo', 'wii'): WiiPlugin,
     ('sinclair', 'zx80'): _ZX80Plugin,

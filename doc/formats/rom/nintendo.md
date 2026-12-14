@@ -221,13 +221,13 @@ block identify the image. The declared side count is exposed alongside the stand
 
 - **Detect Support**: Yes
 - **Read Support**: Yes
-- **Write Support**: No
+- **Write Support**: Yes
 - **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Internal ROM header
 - **File Extensions**: `.gb`, `.sgb`
 - **Format ID**: `nintendo-gameboy-cgb-unsupported`
-- **Converts From**: None
+- **Converts From**: `nintendo-gameboy-gbx`
 
 Internal ROM header parsing requires the embedded Nintendo logo and the header checksum to be correct. Differentiated
 from other GameBoy / GameBoy Color ROMs by the value of the CGB flag in the header not indicating that the game only
@@ -238,13 +238,13 @@ size. Filename structure and all internal header fields are parsed.
 
 - **Detect Support**: Yes
 - **Read Support**: Yes
-- **Write Support**: No
+- **Write Support**: Yes
 - **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Internal ROM header
 - **File Extensions**: `.gb`, `.gbc`, `.sgb`
 - **Format ID**: `nintendo-gameboy-cgb-supported`
-- **Converts From**: None
+- **Converts From**: `nintendo-gameboy-gbx`
 
 Internal ROM header parsing requires the embedded Nintendo logo and the header checksum to be correct. Differentiated
 from other GameBoy / GameBoy Color ROMs by the value of the CGB flag in the header indicating that the game supports
@@ -255,17 +255,35 @@ header fields are parsed.
 
 - **Detect Support**: Yes
 - **Read Support**: Yes
-- **Write Support**: No
+- **Write Support**: Yes
 - **Filesystem Access**: Not Applicable
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Internal ROM header
 - **File Extensions**: `.gbc`
 - **Format ID**: `nintendo-gameboy-color`
-- **Converts From**: None
+- **Converts From**: `nintendo-gameboy-gbx`
 
 Internal ROM header parsing requires the embedded Nintendo logo and the header checksum to be correct, and the CGB flag
 to mark the ROM as only supporting GameBoy Color hardware. ROMs must be between 32 kiB and 8 MiB in size. Filename
 structure and all internal header fields are parsed.
+
+### Nintendo Game Boy / Color cartridge dump in GBX format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: Footer signature, version, and length
+- **File Extensions**: `.gb`, `.gbc`, `.gbx`
+- **Format ID**: `nintendo-gameboy-gbx`
+- **Converts From**: None
+
+A 64-byte GBX version 1 footer follows the cartridge data and ends with the `GBX!` signature. The footer declares the
+exact payload length, mapper, RAM size, battery, rumble and timer flags, and mapper-specific data. Detection relies on
+the footer and works with nonstandard internal cartridge headers.
+
+[GBX v1.0 specification](https://hhug.me/gbx/1.0).
 
 ### Nintendo Game Boy sound rip in GBS format
 

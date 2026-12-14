@@ -767,6 +767,10 @@
     "nintendo-gameboy-color"
    ],
    [
+    "gameboy-gbx",
+    "nintendo-gameboy-gbx"
+   ],
+   [
     "gamecube",
     "nintendo-gamecube"
    ],
@@ -825,6 +829,10 @@
    [
     "gbc",
     "nintendo-gameboy-color"
+   ],
+   [
+    "gbx",
+    "nintendo-gameboy-gbx"
    ],
    [
     "gc",
@@ -3251,17 +3259,22 @@
    ],
    ".gb": [
     "nintendo-gameboy-cgb-supported",
-    "nintendo-gameboy-cgb-unsupported"
+    "nintendo-gameboy-cgb-unsupported",
+    "nintendo-gameboy-gbx"
    ],
    ".gba": [
     "nintendo-gameboy-advance"
    ],
    ".gbc": [
     "nintendo-gameboy-cgb-supported",
-    "nintendo-gameboy-color"
+    "nintendo-gameboy-color",
+    "nintendo-gameboy-gbx"
    ],
    ".gbs": [
     "nintendo-gameboy-gbs"
+   ],
+   ".gbx": [
+    "nintendo-gameboy-gbx"
    ],
    ".gcz": [
     "nintendo-gamecube-gcz",
@@ -4181,6 +4194,7 @@
    "nintendo-gameboy-cgb-unsupported",
    "nintendo-gameboy-color",
    "nintendo-gameboy-gbs",
+   "nintendo-gameboy-gbx",
    "nintendo-gamecube-ciso",
    "nintendo-gamecube-gcz",
    "nintendo-gamecube-iso",

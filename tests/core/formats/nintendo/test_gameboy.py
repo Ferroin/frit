@@ -308,3 +308,95 @@ def test_cart_checksum_cached_by_source(tmp_path: Path) -> None:
     size = len(gb._GB_CART_CHECKSUM_CACHE)
     assert gb.gb_cart_checksum(BytesIO(bytes(data))) == 5
     assert len(gb._GB_CART_CHECKSUM_CACHE) == size
+
+
+def _gbx_footer(rom_size: int, *, footer_size: int = 64, major: int = 1, signature: bytes = b'GBX!') -> bytes:
+    '''Build a GBX footer from the byte layout at https://hhug.me/gbx/1.0.'''
+    return (
+        b'MBC5\x01\x01\x00\x00' + rom_size.to_bytes(4, 'big') + b'\x00\x00\x20\x00'
+        + bytes(range(32)) + footer_size.to_bytes(4, 'big') + major.to_bytes(4, 'big') + bytes(4) + signature
+    )
+
+
+@pytest.mark.romtest
+@pytest.mark.parametrize(('fixture', 'extension', 'destination'), (
+    ('synthetic-dmg.gb', '.gb', 'GameBoyCGBUnsupported'),
+    ('gb240p.gb', '.gbx', 'GameBoyCGBSupported'),
+    ('synthetic-cgb.gbc', '.gbc', 'GameBoyColor'),
+))
+def test_gbx_detection_and_conversion(
+    fixture: str, extension: str, destination: str, get_test_data: Callable[[str], Path], tmp_path: Path,
+) -> None:
+    '''GBX MUST win autodetection and convert byte for byte to the corresponding raw format.'''
+    from frit.core.registry import FORMAT_REGISTRY
+    from frit.core.util import read_shared_bytes
+
+    payload = read_shared_bytes(get_test_data(fixture))
+    footer = _gbx_footer(len(payload))
+    path = tmp_path / f'dump{extension}'
+    path.write_bytes(payload + footer)
+    assert FORMAT_REGISTRY.detect_format(path) == [(gb.GameBoyGBX, FormatMatch.FULL_MATCH)]
+    rom = gb.GameBoyGBX(path)
+    header = rom.headers[gb.GBXFooter.META.name]
+    assert header['Mapper'].value == 'MBC5'
+    assert header['Battery'].value == header['Rumble'].value == 1
+    assert header['Timer'].value == 0
+    assert header['ROM Size'].value == len(payload)
+    assert header['RAM Size'].value == 8192
+    assert header['Mapper Data'].value == bytes(range(32))
+    assert rom.info['file_size'] == len(payload) + len(footer)
+    assert rom.info['rom_size'] == len(payload)
+    assert tuple(view.part for view in rom.match_views) == ('raw', 'data')
+
+    target = tmp_path / fixture
+    output_format: type[FlatROM] = getattr(gb, destination)
+    assert output_format.convert(rom, target) is None
+    assert read_shared_bytes(target) == payload
+    assert output_format.file_match(target) == FormatMatch.FULL_MATCH
+
+
+def test_gbx_without_internal_header(tmp_path: Path) -> None:
+    '''The GBX footer MUST identify a dump with no standard header or extension.'''
+    payload = b'Unlicensed ROM'
+    path = tmp_path / 'dump.bin'
+    path.write_bytes(payload + _gbx_footer(len(payload)))
+    assert gb.GameBoyGBX.file_match(path) == FormatMatch.STRUCTURE_MATCH
+    assert gb.GameBoyGBX(path)['data'].read() == payload
+
+
+@pytest.mark.parametrize(('footer', 'payload'), (
+    (_gbx_footer(32), bytes(31)),
+    (_gbx_footer(32, major=2), bytes(32)),
+    (_gbx_footer(32, footer_size=63), bytes(32)),
+    (_gbx_footer(32, signature=b'GBX?'), bytes(32)),
+    (_gbx_footer(0), b''),
+    (_gbx_footer(32)[1:], bytes(32)),
+))
+def test_gbx_invalid_footer(footer: bytes, payload: bytes, tmp_path: Path) -> None:
+    '''Invalid GBX footers MUST be rejected during detection and parsing.'''
+    from frit.core.rom.header.exceptions import BadHeader
+
+    path = tmp_path / 'invalid.gbx'
+    path.write_bytes(payload + footer)
+    assert gb.GameBoyGBX.file_match(path) < FormatMatch.NO_MATCH
+    with pytest.raises(BadHeader):
+        gb.GameBoyGBX(path)
+
+
+@pytest.mark.parametrize(('format_id', 'old', 'new', 'refresh'), (
+    ('nintendo-gameboy-cgb-supported', '0.1.0', '0.2.0', True),
+    ('nintendo-gameboy-cgb-unsupported', '0.0.9', '0.3.0', True),
+    ('nintendo-gameboy-color', '0.2.0', '0.1.0', True),
+    ('nintendo-gameboy-gbx', 'unknown', '0.2.0', True),
+    ('nintendo-gameboy-gbx', '0.2.0', '0.2.0', False),
+    ('nintendo-gameboy-color', '0.2.0', '0.3.0', False),
+    ('nintendo-gameboy-gbs', '0.1.0', '0.2.0', False),
+))
+def test_gbx_cache_transition(format_id: str, old: str, new: str, refresh: bool) -> None:
+    '''Recheck cached Game Boy cartridge formats across the introduction of GBX detection.'''
+    from frit.core.formats import _GameBoyPlugin
+    from frit.core.plugin import ROMInfoCacheAction
+
+    plugin = _GameBoyPlugin(None)
+    expected = ROMInfoCacheAction.REFRESH_ALL if refresh else ROMInfoCacheAction.KEEP
+    assert plugin.rom_info_cache_action(format_id, old, new) is expected
