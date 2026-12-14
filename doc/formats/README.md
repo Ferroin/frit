@@ -86,7 +86,7 @@ verification status.
 | [Atari 8-bit computer raw cartridge dump](./UNSUPPORTED.md#atari-8-bit-computer-raw-cartridge-dump) | ❌ | ❌ | ❌ | — | — |
 | [Atari Jaguar cartridge dumps in J64 format](./rom/atari.md#atari-jaguar-cartridge-dumps-in-j64-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Atari Jaguar ROM image in Alpine Board format](./UNSUPPORTED.md#atari-jaguar-rom-image-in-alpine-board-format) | ❌ | ❌ | ❌ | — | — |
-| [Atari Lynx cartridge dump with LNX2 header](./UNSUPPORTED.md#atari-lynx-cartridge-dump-with-lnx2-header) | ❌ | ❌ | ❌ | — | — |
+| [Atari Lynx cartridge dumps with LNX2 header](./rom/atari.md#atari-lynx-cartridge-dumps-with-lnx2-header) | ✅ | ✅ | ❌ | — | ❌ |
 | [Atari Lynx cartridge dumps with LYNX emulator header](./rom/atari.md#atari-lynx-cartridge-dumps-with-lynx-emulator-header) | ✅ | ✅ | ❌ | — | ✅ |
 | [Atari Lynx raw cartridge dumps](./rom/atari.md#atari-lynx-raw-cartridge-dumps) | ✅ | ✅ | ✅ | — | ✅ |
 | [Atari ST cartridge dump](./UNSUPPORTED.md#atari-st-cartridge-dump) | ❌ | ❌ | ❌ | — | — |
@@ -620,7 +620,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Atari Jaguar executable in COFF format](./rom/atari.md#atari-jaguar-executable-in-coff-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Atari Jaguar executable in DRI absolute format](./rom/atari.md#atari-jaguar-executable-in-dri-absolute-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Atari Jaguar executable with legacy RAM load header](./UNSUPPORTED.md#atari-jaguar-executable-with-legacy-ram-load-header) | ❌ | ❌ | ❌ | — | — |
-| [Atari Lynx RAM-loadable program in BLL / BS93 format](./UNSUPPORTED.md#atari-lynx-ram-loadable-program-in-bll--bs93-format) | ❌ | ❌ | ❌ | — | — |
+| [Atari Lynx RAM-loadable program in BLL / BS93 format](./rom/atari.md#atari-lynx-ram-loadable-program-in-bll--bs93-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [BBK electronic dictionary game in GAM format](./UNSUPPORTED.md#bbk-electronic-dictionary-game-in-gam-format) | ❌ | ❌ | ❌ | — | — |
 | [Boom Extended DeHackEd patch](./rom/doom.md#boom-extended-dehacked-patch) | ⚠️ | ✅ | ❌ | — | ✅ |
 | [BytePusher memory image](./UNSUPPORTED.md#bytepusher-memory-image) | ❌ | ❌ | ❌ | — | — |

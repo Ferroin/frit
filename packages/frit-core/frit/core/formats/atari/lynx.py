@@ -30,6 +30,17 @@ LYNX   # Magic text
 .{60}  # Header fields
 ''', re.VERBOSE | re.DOTALL)
 
+LNX2_HEADER_REGEX: Final = re.compile(rb'''
+LNX2   # Magic text
+.{60}  # Header fields
+''', re.VERBOSE | re.DOTALL)
+
+BLL_HEADER_REGEX: Final = re.compile(rb'''
+\x80\x08  # BLL magic bytes
+.{4}      # Load address and length
+BS93      # BS93 signature
+''', re.VERBOSE | re.DOTALL)
+
 # The size in bytes of the units in which the bank page size fields count.
 _PAGE_SIZE_UNIT: Final = 0x100
 
@@ -359,6 +370,240 @@ class AtariLynxHeadered(
     __slots__ = ()
 
 
+def _validate_lnx2_version(version: int) -> ValidationStatus:
+    '''Validate the LNX2 header version.'''
+    if version == 1:
+        return (True, '')
+
+    return (False, f'{version} is not a recognized LNX2 header version')
+
+
+def _parse_lnx2_rotation(header: BaseHeader) -> str:
+    '''Decode the rotation byte from an LNX2 header.'''
+    val = header.fields.get_value(int, 'Rotation')
+    return _ROTATIONS[val] if val < len(_ROTATIONS) else f'Unknown ({val})'
+
+
+class BLLHeader(
+    FixedHeader,
+    name='BLL Header',
+    regex=BLL_HEADER_REGEX,
+    offset=0,
+    required=True,
+    fields=(
+        HeaderFieldMeta(
+            name='Magic',
+            type=FieldType.INTEGER,
+            size=2,
+            little_endian=False,
+        ),
+        HeaderFieldMeta(
+            name='Load Address',
+            type=FieldType.INTEGER,
+            size=2,
+            little_endian=False,
+        ),
+        HeaderFieldMeta(
+            name='Length',
+            type=FieldType.INTEGER,
+            size=2,
+            little_endian=False,
+        ),
+        HeaderFieldMeta(
+            name='Signature',
+            type=FieldType.FIXED_STRING,
+            size=4,
+        ),
+    ),
+    data=(
+        HeaderDataMeta(
+            name='Magic',
+            validator=validate_via_header_regex,
+            must_validate=True,
+        ),
+        HeaderDataMeta(
+            name='Load Address',
+            type=int,
+        ),
+        HeaderDataMeta(
+            name='Length',
+            type=int,
+        ),
+    ),
+):
+    '''10-byte Atari Lynx BLL / BS93 RAM-loadable program header.'''
+    __slots__ = ()
+
+
+class LNX2Header(
+    FixedHeader,
+    name='LNX2 Header',
+    regex=LNX2_HEADER_REGEX,
+    offset=0,
+    required=True,
+    fields=(
+        HeaderFieldMeta(
+            name='Magic',
+            type=FieldType.FIXED_STRING,
+            size=4,
+        ),
+        HeaderFieldMeta(
+            name='Version',
+            type=FieldType.INTEGER,
+            size=2,
+            little_endian=True,
+        ),
+        HeaderFieldMeta(
+            name='Bank 0 Descriptor',
+            type=FieldType.INTEGER,
+            size=1,
+        ),
+        HeaderFieldMeta(
+            name='Bank 1 Descriptor',
+            type=FieldType.INTEGER,
+            size=1,
+        ),
+        HeaderFieldMeta(
+            name='Bank 0A Descriptor',
+            type=FieldType.INTEGER,
+            size=1,
+        ),
+        HeaderFieldMeta(
+            name='Bank 1A Descriptor',
+            type=FieldType.INTEGER,
+            size=1,
+        ),
+        HeaderFieldMeta(
+            name='Cartridge Name',
+            type=FieldType.FIXED_STRING,
+            size=32,
+        ),
+        HeaderFieldMeta(
+            name='Manufacturer',
+            type=FieldType.FIXED_STRING,
+            size=16,
+        ),
+        HeaderFieldMeta(
+            name='Rotation',
+            type=FieldType.INTEGER,
+            size=1,
+        ),
+        HeaderFieldMeta(
+            name='Hardware Flags',
+            type=FieldType.INTEGER,
+            size=1,
+        ),
+        HeaderFieldMeta(
+            name='Reserved',
+            type=FieldType.INTEGER,
+            size=4,
+            little_endian=True,
+        ),
+    ),
+    data=(
+        HeaderDataMeta(
+            name='Magic',
+            validator=validate_via_header_regex,
+            must_validate=True,
+        ),
+        HeaderDataMeta(
+            name='Version',
+            type=int,
+            validator=_validate_lnx2_version,
+        ),
+        HeaderDataMeta(
+            name='Bank 0 Descriptor',
+            type=int,
+        ),
+        HeaderDataMeta(
+            name='Bank 1 Descriptor',
+            type=int,
+        ),
+        HeaderDataMeta(
+            name='Bank 0A Descriptor',
+            type=int,
+        ),
+        HeaderDataMeta(
+            name='Bank 1A Descriptor',
+            type=int,
+        ),
+        HeaderDataMeta(
+            name='Cartridge Name',
+            parser=parse_ascii('Cartridge Name'),
+        ),
+        HeaderDataMeta(
+            name='Manufacturer',
+            parser=parse_ascii('Manufacturer'),
+        ),
+        HeaderDataMeta(
+            name='Rotation',
+            parser=_parse_lnx2_rotation,
+            validator=validate_not_unknown,
+        ),
+        HeaderDataMeta(
+            name='Hardware Flags',
+            type=int,
+        ),
+    ),
+):
+    '''64-byte Atari Lynx LNX2 cartridge header.'''
+    __slots__ = ()
+
+
+class AtariLynxBLL(
+    FlatROM,
+    name='Atari Lynx RAM-Loadable Program (BLL / BS93)',
+    id='atari-lynx-bll',
+    aliases=frozenset({
+        'atari-lynx-bs93',
+        'lynx-bll',
+        'lynx-bs93',
+    }),
+    file_extensions=frozenset({
+        '.bll',
+        '.com',
+        '.o',
+    }),
+    platform=PLATFORM,
+    media_types=(ROMMedia.DIGITAL_FILE,),
+    headers=(
+        BLLHeader,
+    ),
+    file_size=FileSizeConstraint(
+        minimum=BLLHeader.META.size + 1,
+        maximum=64 * 1024 + BLLHeader.META.size,
+    ),
+    ra_hash=RAFullMD5,
+    lr_crc=LibRetroCRC,
+):
+    '''Class for Atari Lynx RAM-loadable programs in BLL / BS93 format.'''
+    __slots__ = ()
+
+
+class AtariLynxLNX2(
+    HeaderROM,
+    name='Atari Lynx Cartridge Dump with LNX2 header',
+    id='atari-lynx-lnx2',
+    aliases=frozenset({
+        'lynx-lnx2',
+    }),
+    file_extensions=frozenset({
+        '.lnx',
+    }),
+    platform=PLATFORM,
+    media_types=(ROMMedia.CARTRIDGE,),
+    copier_header=LNX2Header,
+    file_size=FileSizeConstraint(
+        minimum=LNX2Header.META.size + 1,
+        maximum=LNX2Header.META.size + _MAX_ROM_SIZE,
+    ),
+    ra_hash=RAFullMD5,
+    lr_crc=LibRetroCRC,
+):
+    '''Class for Atari Lynx cartridge dumps with LNX2 headers.'''
+    __slots__ = ()
+
+
 class AtariLynxHeaderless(
     FlatROM,
     name='Atari Lynx Cartridge Dump without headers',
@@ -381,6 +626,7 @@ class AtariLynxHeaderless(
     lr_crc=LibRetroCRC,
     converter=ROMConverter({
         'atari-lynx-lnx': convert_strip_header,
+        'atari-lynx-lnx2': convert_strip_header,
     }),
 ):
     '''Class for Atari Lynx format ROMs without LNX headers.
@@ -417,7 +663,9 @@ ATARI_LYNX: Final = CompoundROMFormat(
     }),
     platform=PLATFORM,
     formats=(
+        AtariLynxBLL,
         AtariLynxHeadered,
+        AtariLynxLNX2,
         AtariLynxHeaderless,
     ),
 )
@@ -426,6 +674,8 @@ ATARI_LYNX: Final = CompoundROMFormat(
 #: The formats provided by this module.
 FORMATS: Final = (
     ATARI_LYNX,
+    AtariLynxBLL,
     AtariLynxHeadered,
     AtariLynxHeaderless,
+    AtariLynxLNX2,
 )

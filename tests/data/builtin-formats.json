@@ -499,6 +499,10 @@
     "arduboy-arduboy-package"
    ],
    [
+    "atari-lynx-bs93",
+    "atari-lynx-bll"
+   ],
+   [
     "atari-lynx-lyx",
     "atari-lynx-raw"
    ],
@@ -983,8 +987,20 @@
     "atari-lynx"
    ],
    [
+    "lynx-bll",
+    "atari-lynx-bll"
+   ],
+   [
+    "lynx-bs93",
+    "atari-lynx-bll"
+   ],
+   [
     "lynx-lnx",
     "atari-lynx-lnx"
+   ],
+   [
+    "lynx-lnx2",
+    "atari-lynx-lnx2"
    ],
    [
     "lynx-lyx",
@@ -2705,7 +2721,9 @@
     "atari-jaguar-cd-cdi"
    ],
    "atari-lynx": [
+    "atari-lynx-bll",
     "atari-lynx-lnx",
+    "atari-lynx-lnx2",
     "atari-lynx-raw"
    ],
    "bandai-sufami-turbo": [
@@ -3083,6 +3101,9 @@
     "sony-playstation-2-raw2448",
     "welback-megaduck"
    ],
+   ".bll": [
+    "atari-lynx-bll"
+   ],
    ".bml": [
     "super-nintendo-entertainment-system-bml"
    ],
@@ -3194,6 +3215,9 @@
    ],
    ".col": [
     "coleco-colecovision"
+   ],
+   ".com": [
+    "atari-lynx-bll"
    ],
    ".cpr": [
     "amstrad-gx4000-cpr"
@@ -3437,7 +3461,8 @@
     "j2me-jar"
    ],
    ".lnx": [
-    "atari-lynx-lnx"
+    "atari-lynx-lnx",
+    "atari-lynx-lnx2"
    ],
    ".ltp": [
     "sinclair-zx-spectrum-ltp"
@@ -3639,6 +3664,7 @@
     "lowresnx-nx"
    ],
    ".o": [
+    "atari-lynx-bll",
     "sinclair-zx80-o"
    ],
    ".o2": [
@@ -4079,7 +4105,9 @@
    "atari-jaguar-dri-abs",
    "atari-jaguar-j64",
    "atari-jaguar-server",
+   "atari-lynx-bll",
    "atari-lynx-lnx",
+   "atari-lynx-lnx2",
    "atari-lynx-raw",
    "bandai-sufami-turbo-copier",
    "bandai-sufami-turbo-raw",

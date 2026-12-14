@@ -405,30 +405,6 @@ from standard DRI and Jaguar Server headers.
 [Libretro core documentation](https://docs.libretro.com/library/virtual_jaguar/),
 [Format documentation](https://github.com/libretro/virtualjaguar-libretro/blob/cf21e71681b244439e17762811c52b12cd534c64/src/core/file.c)
 
-### Atari Lynx
-
-#### Atari Lynx RAM-loadable program in BLL / BS93 format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.o`, `.bll`, `.com`
-
-A 10-byte header begins with `80 08` and contains a big-endian load address and total length,
-followed by `BS93` at byte 6. The remaining bytes are a RAM-loadable program.
-
-[Libretro Atari Lynx core](https://docs.libretro.com/library/beetle_lynx/),
-[Atari Lynx BLL header documentation](https://book.atarilynx.dev/012-uploader.html)
-
-#### Atari Lynx cartridge dump with LNX2 header
-
-- **Support Planned**: Yes
-- **File Extensions**: `.lnx`
-
-The `LNX2` signature and version field identify a header with four bank descriptors for ROM,
-RAM, or unused banks. The header also carries the title, manufacturer, rotation, and hardware flags.
-
-[Libretro core documentation](https://docs.libretro.com/library/gearlynx/),
-[Format documentation](https://github.com/drhelius/Gearlynx/blob/04ce694bf73a79d6e3cfa93f64ba7b31cfc7d6ec/src/media.cpp)
-
 ### Atari ST
 
 #### Atari ST cartridge dump
