@@ -129,6 +129,7 @@ _BUILTIN_PLUGINS: Final = {
         'bandai_sufami_turbo',
         'bandai_wonderswan',
         'bizhawk_multidisk',
+        'bytepusher_bytepusher',
         'chailove_chailove',
         'chip8_chip8',
         'coleco_colecovision',

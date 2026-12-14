@@ -3133,9 +3133,15 @@
         "sega-master-system-legacy",
         "sega-master-system-modern"
       ],
+      ".bp": [
+        "bytepusher-memory-image"
+      ],
       ".bs": [
         "nintendo-satellaview-raw",
         "nintendo-satellaview-swc"
+      ],
+      ".bytepusher": [
+        "bytepusher-memory-image"
       ],
       ".car": [
         "atari-5200-car"
@@ -4203,6 +4209,7 @@
       "bandai-wonderswan-color",
       "bandai-wonderswan-wsr",
       "bizhawk-multidisk",
+      "bytepusher-memory-image",
       "chailove-chailove",
       "chip8-bytecode",
       "coleco-colecovision",

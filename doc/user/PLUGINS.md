@@ -77,6 +77,7 @@ The plugins of `frit.core.formats` are:
 | Atari | `atari_a2600`, `atari_a5200`, `atari_a7800`, `atari_jaguar`, `atari_jaguarcd`, `atari_lynx` |
 | Bandai | `bandai_sufami_turbo`, `bandai_wonderswan` |
 | BizHawk | `bizhawk_multidisk` |
+| BytePusher | `bytepusher_bytepusher` |
 | ChaiLove | `chailove_chailove` |
 | CHIP-8 / S-CHIP / XO-CHIP | `chip8_chip8` |
 | Coleco | `coleco_colecovision` |

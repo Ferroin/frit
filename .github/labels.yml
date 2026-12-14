@@ -155,6 +155,9 @@
 - name: component/formats/bizhawk
   description: Issues and PRs involving support for BizHawk ROM formats.
   color: *component
+- name: component/formats/bytepusher
+  description: Issues and PRs involving support for BytePusher ROM formats.
+  color: *component
 - name: component/formats/coleco
   description: Issues and PRs involving support for Coleco ROM formats.
   color: *component
