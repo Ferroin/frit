@@ -8,11 +8,13 @@ lazy import hashlib
 lazy import zlib
 
 lazy from io import BytesIO
+lazy from zipfile import ZipFile
 
 import pytest
 
 from frit.core.formats.nintendo import snes
 lazy from frit.core.formats.nintendo.snes import SNES, SNESHeadered, SNESRaw
+lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.types.format import FormatMatch
 
 if TYPE_CHECKING:
@@ -376,3 +378,103 @@ def test_snes_minimum_sizes() -> None:
     assert 0x7fff not in SNESRaw.META.file_size
     assert 0x8200 in SNESHeadered.META.file_size
     assert 0x81ff not in SNESHeadered.META.file_size
+
+
+def _game_doctor_header() -> bytes:
+    # https://wiki.superfamicom.org/game-doctor
+    return b'GAME DOCTOR SF 3\x80' + bytes(495)
+
+
+def test_game_doctor_lorom(tmp_path: Path, get_test_data: Callable[[str], Path]) -> None:
+    payload = get_test_data('240pSuite.sfc').read_bytes()
+    path = tmp_path / 'linear.gd3'
+    path.write_bytes(_game_doctor_header() + payload)
+    target = tmp_path / 'linear.sfc'
+    assert SNES.file_match(path) == FormatMatch.FULL_MATCH
+    rom = snes.SNESGameDoctor(path)
+    assert rom.copier_header['Copier ID'].value == 'GAME DOCTOR SF 3'
+    assert rom.hashes['retroachievements_hash'] == hashlib.md5(payload, usedforsecurity=False).hexdigest()
+    assert rom.hashes['libretro_crc'] == f'{zlib.crc32(path.read_bytes()):08X}|crc'
+    SNESRaw.convert(rom, target)
+    assert target.read_bytes() == payload
+
+
+@pytest.mark.parametrize(('size', 'extended'), [(0x40000, False), (0x300000, False), (0x500000, True)])
+def test_game_doctor_interleaved(size: int, extended: bool, tmp_path: Path) -> None:
+    # HiROM stores each bank's upper halves before its lower halves. A 24 Mbit
+    # dump stores upper halves of both regions before either set of lower halves.
+    # ExHiROM stores the extra region ahead of the first 32 Mbit.
+    bank = 0x8000
+    raw = bytearray(b''.join(bytes([i]) * bank for i in range(size // bank)))
+    offset = 0x40FFB0 if extended else 0xFFB0
+    raw[offset:offset + 80] = bytes(80)
+    raw[offset + 16:offset + 37] = b'INTERLEAVED TEST     '
+    raw[offset + 37] = 0x25 if extended else 0x21
+    raw[offset + 39] = (size - 1).bit_length() - 10
+    raw[offset + 76:offset + 78] = b'\x00\x80'
+
+    def halves(start: int, end: int, half: int) -> bytes:
+        return b''.join(raw[i:i + bank] for i in range(start + half * bank, end, bank * 2))
+
+    if extended:
+        stored = (
+            halves(0x400000, size, 1) + halves(0x400000, size, 0)
+            + halves(0, 0x400000, 1) + halves(0, 0x400000, 0)
+        )
+    elif size == 0x300000:
+        stored = halves(0, 0x200000, 1) + halves(0x200000, size, 1) + halves(0x200000, size, 0) + halves(0, 0x200000, 0)
+    else:
+        stored = halves(0, size, 1) + halves(0, size, 0)
+
+    path = tmp_path / 'cartridge.gd7'
+    path.write_bytes(_game_doctor_header() + stored)
+    target = tmp_path / 'cartridge.sfc'
+    assert snes.SNESGameDoctor.file_match(path) == FormatMatch.FULL_MATCH
+    SNESRaw.convert(snes.SNESGameDoctor(path), target)
+    assert target.read_bytes() == raw
+
+
+def test_game_doctor_rejects_invalid_payload(tmp_path: Path) -> None:
+    path = tmp_path / 'invalid.mgd'
+    path.write_bytes(_game_doctor_header() + bytes(0x10000))
+    assert snes.SNESGameDoctor.file_match(path) == FormatMatch.BAD_STRUCTURE
+
+
+def test_bml_game_folder(tmp_path: Path, get_test_data: Callable[[str], Path]) -> None:
+    folder = tmp_path / 'game.sfc'
+    folder.mkdir()
+    manifest = folder / 'manifest.bml'
+    manifest.write_text('game\n  name: Test Game\n  board: TEST\n', encoding='utf-8')
+    (folder / 'program.rom').write_bytes(get_test_data('240pSuite.sfc').read_bytes())
+    (folder / 'data.rom').write_bytes(b'extra cartridge data')
+    (folder / 'track-1.pcm').write_bytes(b'MSU1\x00\x00\x00\x00')
+    (folder / 'save.ram').write_bytes(b'save game')
+    assert (snes.SNESBML, FormatMatch.FULL_MATCH) in FORMAT_REGISTRY.detect_format(folder)
+    assert snes.SNESBML.file_match(manifest) == FormatMatch.FULL_MATCH
+    rom = snes.SNESBML(folder)
+    assert rom.primary_path == manifest
+    assert set(rom) == {'manifest.bml', 'program.rom', 'data.rom', 'track-1.pcm'}
+    assert rom['data.rom'].read() == b'extra cartridge data'
+    assert rom.info['manifest'] == {'name': 'Test Game', 'board': 'TEST'}
+
+
+def test_bml_game_archive(tmp_path: Path, get_test_data: Callable[[str], Path]) -> None:
+    path = tmp_path / 'game.zip'
+    with ZipFile(path, 'w') as archive:
+        archive.writestr('game.sfc/manifest.bml', 'cartridge region=NTSC\n  rom name=program.rom\ninformation\n  title: Test Game\n')
+        archive.writestr('game.sfc/program.rom', get_test_data('240pSuite.sfc').read_bytes())
+        archive.writestr('game.sfc/dsp1.program.rom', b'firmware')
+    assert (snes.SNESBML, FormatMatch.FULL_MATCH) in FORMAT_REGISTRY.detect_format(path)
+    rom = snes.SNESBML(path)
+    assert rom.primary_path == path / 'game.sfc' / 'manifest.bml'
+    assert rom['dsp1.program.rom'].read() == b'firmware'
+    assert set(rom.hashes.components) == {'manifest.bml', 'program.rom', 'dsp1.program.rom'}
+
+
+def test_bml_rejects_unrelated_or_missing_program(tmp_path: Path) -> None:
+    manifest = tmp_path / 'manifest.bml'
+    manifest.write_text('game\n  name: Unrelated\n', encoding='utf-8')
+    assert snes.SNESBML.file_match(manifest) == FormatMatch.BAD_STRUCTURE
+
+    (tmp_path / 'program.rom').write_bytes(bytes(0x8000))
+    assert snes.SNESBML.file_match(tmp_path) == FormatMatch.BAD_STRUCTURE

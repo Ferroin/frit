@@ -693,6 +693,48 @@ The SWC header's magic bytes and reserved padding must match the SNES copier-hea
 
 ## `nintendo_snes` plugin
 
+### Super Nintendo Entertainment System / Super Famicom cartridge dump with Game Doctor SF copier header
+
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Conditions**: Single-file linear LoROM and HiROM dumps and standard interleaved HiROM and ExHiROM dumps are supported.
+  Split disks and other bank layouts are unsupported.
+- **Verified Against Real Dumps**: No
+- **Detection**: Game Doctor SF copier signature and internal ROM header
+- **File Extensions**: `.gd3`, `.gd7`, `.mgd`
+- **Format ID**: `super-nintendo-entertainment-system-gdsf`
+- **Converts From**: None
+
+The 512-byte header contains the copier ID and SRAM size code. The internal cartridge header is parsed in cartridge
+bank order. Mirroring and padding already present in the dump are preserved.
+
+[Game Doctor header layout](https://wiki.superfamicom.org/game-doctor),
+[uCON64 SNES bank ordering](https://raw.githubusercontent.com/mistydemeo/ucon64/master/src/console/snes.c)
+
+### Super Nintendo Entertainment System / Super Famicom cartridge in BML game folder format
+
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Conditions**: The directory must contain an explicit manifest and a program ROM with a recognizable SNES cartridge
+  header. Manifest-defined custom filenames are unsupported.
+- **Verified Against Real Dumps**: No
+- **Detection**: BML manifest and sibling program ROM with an internal cartridge header
+- **File Extensions**: Manifest `.bml`, cartridge sections and firmware `.rom`, optional MSU-1 audio `.pcm`
+- **Format ID**: `super-nintendo-entertainment-system-bml`
+- **Converts From**: None
+
+Select the game directory, its `manifest.bml`, an archive with a single such manifest, or the manifest's path inside
+an archive. FRIT locates `program.rom` in the same directory and includes optional `data.rom`, `expansion.rom`,
+coprocessor `*.program.rom` and `*.data.rom`, `msu1.rom`, and `track-*.pcm` siblings. The manifest's game name,
+label, region, revision, and board are reported where present.
+
+[higan game folders](https://higan.readthedocs.io/en/v106/concepts/game-folders/),
+[bsnes manifests](https://bsnes.readthedocs.io/en/latest/how-to/manifest/)
+
 ### Super Nintendo Entertainment System / Super Famicom raw cartridge dump
 
 - **Detect Support**: Yes
@@ -703,7 +745,7 @@ The SWC header's magic bytes and reserved padding must match the SNES copier-hea
 - **Detection**: Internal ROM header
 - **File Extensions**: `.sfc`, `.smc`, `.swc`, `.fig`
 - **Format ID**: `super-nintendo-entertainment-system-raw`
-- **Converts From**: `super-nintendo-entertainment-system-swc`
+- **Converts From**: `super-nintendo-entertainment-system-gdsf`, `super-nintendo-entertainment-system-swc`
 
 Internal header detection requires the map mode in the header to match the location of the header within the file,
 requires the reset vector to point to a location between 0x8000 and 0xFFFE, requires the file size to be at least half
