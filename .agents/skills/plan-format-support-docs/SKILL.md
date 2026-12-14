@@ -1,15 +1,15 @@
 ---
-name: plan-format-support
+name: plan-format-support-docs
 description: >-
-  Add ROM, patch, container, or DAT formats to the list of formats FRIT plans to support, in
+  Document planned support for ROM, patch, container, or DAT formats in
   doc/formats/UNSUPPORTED.md and the summary tables in doc/formats/README.md. Searches the web for documentation of
   each format and for freely licensed files in it that could serve as test data, then records the sources found, the
   samples' licenses, and whether support is planned as-is, needs documentation, or needs actual ROMs. Use when the
   user asks to add formats or a platform's formats to the planned or unsupported format list, or to document formats
-  that FRIT does not yet support.
+  that FRIT does not yet support. Use this skill only for documentation requests.
 ---
 
-# Plan format support
+# Document planned format support
 
 This skill researches formats FRIT does not support yet and adds them to `doc/formats/UNSUPPORTED.md`, with a
 `Support Planned` value that states plainly what, if anything, blocks an implementation. It changes documentation
