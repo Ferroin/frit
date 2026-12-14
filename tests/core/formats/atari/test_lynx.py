@@ -320,8 +320,81 @@ def test_registry_ids() -> None:
     for alias in ('atari-lynx-raw', 'lynx-raw', 'atari-lynx-lyx', 'lynx-lyx'):
         assert FORMAT_REGISTRY[alias] is AtariLynxHeaderless
 
+    for alias in ('atari-lynx-bll', 'lynx-bll', 'atari-lynx-bs93', 'lynx-bs93'):
+        assert FORMAT_REGISTRY[alias] is lynx.AtariLynxBLL
+
+    for alias in ('atari-lynx-lnx2', 'lynx-lnx2'):
+        assert FORMAT_REGISTRY[alias] is lynx.AtariLynxLNX2
+
     for alias in ('atari-lynx', 'lynx'):
         assert FORMAT_REGISTRY[alias] is ATARI_LYNX
 
-    assert ATARI_LYNX.META.file_extensions == frozenset({'.lnx', '.lyx'})
+    assert ATARI_LYNX.META.file_extensions == frozenset({'.bll', '.com', '.lnx', '.lyx', '.o'})
     assert LNXHeader.META.size == _HEADER_SIZE
+
+
+@pytest.mark.parametrize('name', ('prog.o', 'prog.bll', 'prog.com'))
+def test_bll_program(name: str, tmp_path: Path) -> None:
+    '''Valid BLL / BS93 programs MUST match and parse their header fields.'''
+    payload = bytes(range(64))
+    header = b'\x80\x08' + (0x0200).to_bytes(2, 'big') + (len(payload) + 10).to_bytes(2, 'big') + b'BS93'
+    raw = header + payload
+    path = tmp_path / name
+    path.write_bytes(raw)
+
+    assert lynx.AtariLynxBLL.file_match(path) is FormatMatch.FULL_MATCH
+    rom = lynx.AtariLynxBLL(path)
+    hdr = rom.headers['BLL Header']
+    assert hdr['Load Address'].value == 0x0200
+    assert hdr['Length'].value == len(payload) + 10
+    assert rom.hashes['retroachievements_hash'] == hashlib.md5(raw, usedforsecurity=False).hexdigest()
+    assert rom.hashes['libretro_crc'] == f'{zlib.crc32(raw):08X}|crc'
+
+
+def test_bll_rejected(tmp_path: Path) -> None:
+    '''Files without the 80 08 ... BS93 header MUST NOT match BLL.'''
+    path = tmp_path / 'bad.bll'
+    path.write_bytes(b'\x00' * 32)
+    assert lynx.AtariLynxBLL.file_match(path) is FormatMatch.BAD_STRUCTURE
+
+
+def test_lnx2_cartridge_and_convert(tmp_path: Path) -> None:
+    '''Valid LNX2 cartridges MUST match, parse header fields, and convert to raw.'''
+    payload = _build_data(0x1_0000)
+    hdr = bytearray(64)
+    hdr[0:4] = b'LNX2'
+    hdr[4:6] = (1).to_bytes(2, 'little')
+    hdr[6:10] = bytes((0x01, 0x00, 0x00, 0x00))
+    hdr[10:42] = b'SYNTHETIC LNX2'.ljust(32, b'\x00')
+    hdr[42:58] = b'frit'.ljust(16, b'\x00')
+    hdr[58] = 1
+    hdr[59] = 0x02
+    raw = bytes(hdr) + payload
+    path = tmp_path / 'synthetic_v2.lnx'
+    path.write_bytes(raw)
+
+    assert lynx.AtariLynxLNX2.file_match(path) is FormatMatch.FULL_MATCH
+    assert AtariLynxHeadered.file_match(path) is FormatMatch.BAD_STRUCTURE
+    rom = lynx.AtariLynxLNX2(path)
+    assert rom.copier_header['Version'].value == 1
+    assert rom.copier_header['Bank 0 Descriptor'].value == 0x01
+    assert rom.copier_header['Cartridge Name'].value == 'SYNTHETIC LNX2'
+    assert rom.copier_header['Manufacturer'].value == 'frit'
+    assert rom.copier_header['Rotation'].value == 'Left'
+    assert rom.copier_header['Hardware Flags'].value == 0x02
+    assert rom.hashes['retroachievements_hash'] == hashlib.md5(raw, usedforsecurity=False).hexdigest()
+    assert rom.hashes['libretro_crc'] == f'{zlib.crc32(raw):08X}|crc'
+
+    out = tmp_path / 'converted.lyx'
+    AtariLynxHeaderless.convert(rom, out)
+    assert out.read_bytes() == payload
+
+
+def test_lnx2_invalid_version(tmp_path: Path) -> None:
+    '''LNX2 headers with unsupported versions MUST NOT fully match.'''
+    hdr = bytearray(64)
+    hdr[0:4] = b'LNX2'
+    hdr[4:6] = (2).to_bytes(2, 'little')
+    path = tmp_path / 'badver.lnx'
+    path.write_bytes(bytes(hdr) + b'\x00' * 128)
+    assert lynx.AtariLynxLNX2.file_match(path) is FormatMatch.PARTIAL_STRUCTURE_MATCH

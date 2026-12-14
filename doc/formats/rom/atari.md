@@ -326,7 +326,7 @@ address, and indexes of each track. The initial lead-in remains available in the
 - **Detection**: Heuristic
 - **File Extensions**: `.lyx`
 - **Format ID**: `atari-lynx-raw`
-- **Converts From**: `atari-lynx-lnx`
+- **Converts From**: `atari-lynx-lnx`, `atari-lynx-lnx2`
 
 Heuristics detect 64, 128, 256, and 512 KiB dumps that appear to start with an encrypted boot loader. ROMs must be no
 more than 2 MiB in size. Only filename structure is parsed.
@@ -345,3 +345,35 @@ more than 2 MiB in size. Only filename structure is parsed.
 
 Header magic number must be present. ROMs must be between 65 bytes and 2 MiB + 64 bytes in size. File structure and all
 LYNX header fields are parsed.
+
+### Atari Lynx cartridge dumps with LNX2 header
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: LNX2 header
+- **File Extensions**: `.lnx`
+- **Format ID**: `atari-lynx-lnx2`
+- **Converts From**: None
+
+Images start with a 64-byte `LNX2` header carrying version 1, four bank descriptors, cartridge name, manufacturer,
+rotation, and hardware flags. ROMs must be between 65 bytes and 2 MiB + 64 bytes in size. Filename structure and LNX2
+header fields are parsed.
+
+### Atari Lynx RAM-loadable program in BLL / BS93 format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: 10-byte `80 08` / `BS93` header
+- **File Extensions**: `.bll`, `.com`, `.o`
+- **Format ID**: `atari-lynx-bll`
+- **Converts From**: None
+
+Programs start with a 10-byte header beginning with `0x80 0x08`, a big-endian 16-bit load address and length, and the
+`BS93` signature at offset `0x06`, followed by the RAM-loadable payload. Filename structure and BLL header fields are
+parsed.
