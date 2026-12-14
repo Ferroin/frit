@@ -52,6 +52,7 @@ from ...rom.optical.base import (
 from ...rom.optical.convert import optical_converter
 from ...rom.optical.cue import CUETrackType
 from ...types.format import PRIORITY_DEFAULT, PRIORITY_MULTI_FILE, PRIORITY_STEP
+lazy from .._isz import isz_capacity, load_isz
 lazy from ...file import open_file
 lazy from ...rom.fs.iso9660 import ISO9660Image
 lazy from ...types.exceptions import FRITException
@@ -571,7 +572,7 @@ class MegaCDCUE(
     ),
     ra_hash=RAMegaCDHash,
     lr_crc=LibRetroMegaCDSerial,
-    converter=optical_converter('cue', 'sega-mega-cd', 'nrg', 'toc', 'ccd', 'chd', 'iso', 'mds'),
+    converter=optical_converter('cue', 'sega-mega-cd', 'nrg', 'toc', 'ccd', 'chd', 'iso', 'isz', 'mds'),
 ):
     '''Mega CD disc images in BIN/CUE format.
 
@@ -695,7 +696,7 @@ class MegaCDCHD(
     ),
     ra_hash=RAMegaCDHash,
     lr_crc=LibRetroMegaCDSerial,
-    converter=optical_converter('chd-cd', 'sega-mega-cd', 'nrg', 'ccd', 'cue', 'toc', 'iso', 'mds', plugin_id='sega_mcd'),
+    converter=optical_converter('chd-cd', 'sega-mega-cd', 'nrg', 'ccd', 'cue', 'toc', 'iso', 'isz', 'mds', plugin_id='sega_mcd'),
 ):
     '''Mega CD disc images in MAME CHD format, loaded as described for frit.core.rom.optical.base.load_chd().'''
     __slots__ = ()
@@ -727,7 +728,7 @@ class MegaCDISO(
     ),
     ra_hash=RAMegaCDHash,
     lr_crc=LibRetroMegaCDSerial,
-    converter=optical_converter('iso', 'sega-mega-cd', 'nrg', 'ccd', 'chd', 'cue', 'toc', 'mds'),
+    converter=optical_converter('iso', 'sega-mega-cd', 'nrg', 'ccd', 'chd', 'cue', 'toc', 'mds', 'isz'),
 ):
     '''Mega CD disc images stored as a single track in BIN or ISO files with 2048-byte sectors.
 
@@ -744,6 +745,34 @@ class MegaCDISO(
     def _libretro_crc_data(self: Self) -> ROMPart | None:
         # RetroArch only identifies ISO images by serial number, and does not fall back to a CRC32 for them.
         return None
+
+
+class MegaCDISZ(
+    MegaCDISO,
+    meta=_OpticalROMMeta,
+    name='Sega Mega CD / Sega CD Disc Image (ISZ)',
+    id='sega-mega-cd-isz',
+    priority=PRIORITY_MULTI_FILE,
+    aliases=frozenset({
+        'sega-cd-isz',
+        'mcd-isz',
+        'scd-isz',
+    }),
+    file_extensions=frozenset({'.isz'}),
+    platform=PLATFORM,
+    multi_file=True,
+    media_types=(
+        OpticalMedia.CD,
+    ),
+    ra_hash=RAMegaCDHash,
+    lr_crc=LibRetroMegaCDSerial,
+):
+    '''UltraISO compressed image of the corresponding disc.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[MegaCDISZ], file: FileObjectInfo) -> DiscSource:
+        return load_isz(file, max_size=isz_capacity(cls.META.media))
 
 
 class MegaCDRaw(
@@ -783,6 +812,7 @@ MEGA_CD: Final = CompoundROMFormat(
         MegaCDMDS, MegaCDNRG,
         MegaCDCHD,
         MegaCDISO,
+        MegaCDISZ,
         MegaCDRaw,
     ),
 )
@@ -795,6 +825,7 @@ FORMATS: Final = (
     MegaCDCHD,
     MegaCDCUE,
     MegaCDISO,
+    MegaCDISZ,
     MegaCDMDS,
     MegaCDNRG,
     MegaCDRaw,

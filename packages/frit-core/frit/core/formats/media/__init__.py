@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 from . import bd, cd, dvd, sacd, umd
 lazy from . import m3u
-lazy from .bd import BD_VIDEO, BDVideoCHD, BDVideoCHDCD, BDVideoCUE, BDVideoISO, BDVideoTOC
+lazy from .bd import BD_VIDEO, BDVideoCHD, BDVideoCHDCD, BDVideoCUE, BDVideoISO, BDVideoISZ, BDVideoTOC
 lazy from .cd import (
     AUDIO_CD,
     CDEG,
@@ -59,10 +59,10 @@ lazy from .cd import (
     VideoCDNRG,
     VideoCDTOC,
 )
-lazy from .dvd import DVD_VIDEO, DVDVideoCHD, DVDVideoCHDCD, DVDVideoCUE, DVDVideoISO, DVDVideoMDS, DVDVideoNRG, DVDVideoTOC
+lazy from .dvd import DVD_VIDEO, DVDVideoCHD, DVDVideoCHDCD, DVDVideoCUE, DVDVideoISO, DVDVideoISZ, DVDVideoMDS, DVDVideoNRG, DVDVideoTOC
 lazy from .m3u import M3UPlaylist
-lazy from .sacd import SACD, SACDCHD, SACDCHDCD, SACDCUE, SACDISO, SACDTOC
-lazy from .umd import UMD_VIDEO, UMDVideoCHD, UMDVideoCHDCD, UMDVideoCUE, UMDVideoISO, UMDVideoTOC
+lazy from .sacd import SACD, SACDCHD, SACDCHDCD, SACDCUE, SACDISO, SACDISZ, SACDTOC
+lazy from .umd import UMD_VIDEO, UMDVideoCHD, UMDVideoCHDCD, UMDVideoCUE, UMDVideoISO, UMDVideoISZ, UMDVideoTOC
 
 if TYPE_CHECKING:
     from typing import Final
@@ -80,6 +80,7 @@ __all__: Final = (
     'BDVideoCUE',
     'BDVideoTOC',
     'BDVideoISO',
+    'BDVideoISZ',
     'BD_VIDEO',
     'CDEG',
     'CDEGCHD',
@@ -100,6 +101,7 @@ __all__: Final = (
     'DVDVideoCUE',
     'DVDVideoTOC',
     'DVDVideoISO',
+    'DVDVideoISZ',
     'DVDVideoMDS',
     'DVDVideoNRG',
     'DVD_VIDEO',
@@ -124,6 +126,7 @@ __all__: Final = (
     'SACDCUE',
     'SACDTOC',
     'SACDISO',
+    'SACDISZ',
     'SUPER_VIDEO_CD',
     'SuperVideoCDCHD',
     'SuperVideoCDCUE',
@@ -136,6 +139,7 @@ __all__: Final = (
     'UMDVideoCUE',
     'UMDVideoTOC',
     'UMDVideoISO',
+    'UMDVideoISZ',
     'UMD_VIDEO',
     'VIDEO_CD',
     'VideoCDCHD',

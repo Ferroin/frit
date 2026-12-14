@@ -25,11 +25,12 @@ from ...rom.base import CompoundROMFormat, ROMFile
 from ...rom.hash import DeferredHash
 from ...rom.optical.base import OpticalMedia, OpticalROM, _OpticalROMMeta, libretro_disc_suffix
 from ...rom.optical.convert import optical_converter
+from ...types.format import PRIORITY_MULTI_FILE, FormatMatch, InvalidFormat
+lazy from .._isz import isz_capacity, load_isz_image
 lazy from ...file import open_file, retain_loaded_resources, retain_opened_file
 lazy from ...rom.optical.gcwii import BlockStream, CISOFile, GCZFile, standard_disc_size
 lazy from ...rom.optical.rvz import RVZDiscType, open_image
 lazy from ...types.exceptions import FRITException
-lazy from ...types.format import FormatMatch, InvalidFormat
 lazy from ...util import preserve_stream_position
 
 if TYPE_CHECKING:
@@ -329,13 +330,15 @@ class GameCubeDisc(
         try:
             opened = open_file(path, skip_container_formats=skip_container_formats)
             with retain_opened_file(opened):
-                self.__file = self._load(opened)
-                with retain_loaded_resources(self.__file, borrowed=(opened.file, opened.unpatched_file)):
+                self.__file, files = self._load_files(opened)
+                with retain_loaded_resources(self.__file, *(stream for _, stream in files), borrowed=(opened.file, opened.unpatched_file)):
                     self.__disc = _analyze(self.__file)
         except (FRITException, NotImplementedError, OSError, ValueError) as exc:
             raise InvalidFormat(f'{path} is not a GameCube disc image: {exc}') from exc
 
         self._parts['raw'] = ROMFile(file=opened.unpatched_file, name=path.name)
+        for index, (name, stream) in enumerate(files, 1):
+            self._parts[f'file{index:02}'] = ROMFile(file=stream, name=name)
         self._parts['data'] = ROMFile(file=self.__file, name='ROM data')
         self._parts['track01'] = ROMFile(file=self.__file, name='Track 01')
 
@@ -355,6 +358,10 @@ class GameCubeDisc(
            Raises ValueError, NotImplementedError, OSError, or a FRITException if the file is not a disc image in the
            format of the class.'''
         raise NotImplementedError
+
+    @classmethod
+    def _load_files(cls: type[GameCubeDisc], file: FileObjectInfo) -> tuple[ROBinary, tuple[tuple[str, ROBinary], ...]]:
+        return cls._load(file), ()
 
     @classmethod
     def _match_format(
@@ -463,7 +470,7 @@ class GameCubeISO(
     ),
     ra_hash=RAGameCubeHash,
     lr_crc=LibRetroGameCubeSerial,
-    converter=optical_converter('disc', 'nintendo-gamecube', 'ciso', 'gcz', 'rvz', 'wia'),
+    converter=optical_converter('disc', 'nintendo-gamecube', 'ciso', 'gcz', 'rvz', 'wia', 'isz'),
 ):
     '''GameCube disc images in ISO format, holding the data of the whole disc as stored on it.'''
     __slots__ = ()
@@ -471,6 +478,37 @@ class GameCubeISO(
     @classmethod
     def _load(cls: type[GameCubeISO], file: FileObjectInfo) -> ROBinary:
         return file.file
+
+
+class GameCubeISZ(
+    GameCubeISO,
+    meta=_OpticalROMMeta,
+    name='Nintendo GameCube Game Disc Image (ISZ)',
+    id='nintendo-gamecube-isz',
+    aliases=frozenset({
+        'gamecube-isz',
+        'gc-isz',
+    }),
+    file_extensions=frozenset({'.isz'}),
+    priority=PRIORITY_MULTI_FILE,
+    platform=PLATFORM,
+    multi_file=True,
+    media_types=(
+        OpticalMedia.GCGD,
+    ),
+    ra_hash=RAGameCubeHash,
+    lr_crc=LibRetroGameCubeSerial,
+):
+    '''UltraISO compressed image of the corresponding disc.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[GameCubeISZ], file: FileObjectInfo) -> ROBinary:
+        return cls._load_files(file)[0]
+
+    @classmethod
+    def _load_files(cls: type[GameCubeISZ], file: FileObjectInfo) -> tuple[ROBinary, tuple[tuple[str, ROBinary], ...]]:
+        return load_isz_image(file, max_size=isz_capacity(cls.META.media))
 
 
 class GameCubeRVZ(
@@ -491,7 +529,7 @@ class GameCubeRVZ(
     ),
     ra_hash=RAGameCubeHash,
     lr_crc=LibRetroGameCubeSerial,
-    converter=optical_converter('rvz', 'nintendo-gamecube', 'ciso', 'gcz', 'iso', 'wia', plugin_id='nintendo_gamecube'),
+    converter=optical_converter('rvz', 'nintendo-gamecube', 'ciso', 'gcz', 'iso', 'isz', 'wia', plugin_id='nintendo_gamecube'),
 ):
     '''GameCube disc images in RVZ format.'''
     __slots__ = ()
@@ -595,6 +633,7 @@ NINTENDO_GAMECUBE: Final = CompoundROMFormat(
     platform=PLATFORM,
     formats=(
         GameCubeISO,
+        GameCubeISZ,
         GameCubeRVZ,
         GameCubeGCZ,
         GameCubeWIA,
@@ -609,6 +648,7 @@ FORMATS: Final = (
     GameCubeCISO,
     GameCubeGCZ,
     GameCubeISO,
+    GameCubeISZ,
     GameCubeRVZ,
     GameCubeWIA,
 )

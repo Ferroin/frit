@@ -204,6 +204,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [3DO Interactive Multiplayer disc image in CHD format](./rom/threedo.md#3do-interactive-multiplayer-disc-image-in-chd-format) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [3DO Interactive Multiplayer disc image in CloneCD format](./rom/threedo.md#3do-interactive-multiplayer-disc-image-in-clonecd-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [3DO Interactive Multiplayer disc image in ISO format](./rom/threedo.md#3do-interactive-multiplayer-disc-image-in-iso-format) | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [3DO Interactive Multiplayer disc image in ISZ format](./rom/threedo.md#3do-interactive-multiplayer-disc-image-in-isz-format) | ⚠️ | ⚠️ | ❌ | ⚠️ | ❌ |
 | [3DO Interactive Multiplayer disc image in MDS/MDF format](./rom/threedo.md#3do-interactive-multiplayer-disc-image-in-mdsmdf-format) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
 | [3DO Interactive Multiplayer disc image in Nero NRG format](./rom/threedo.md#3do-interactive-multiplayer-disc-image-in-nero-nrg-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [3DO Interactive Multiplayer disc image with cooked 2048-byte sectors](./rom/threedo.md#3do-interactive-multiplayer-disc-image-with-cooked-2048-byte-sectors) | ✅ | ✅ | ❌ | ✅ | ❌ |
@@ -212,6 +213,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Apple Pippin disc image in CHD format](./UNSUPPORTED.md#apple-pippin-disc-image-in-chd-format) | ❌ | ❌ | ❌ | — | — |
 | [Apple Pippin disc image in CloneCD format](./UNSUPPORTED.md#apple-pippin-disc-image-in-clonecd-format) | ❌ | ❌ | ❌ | — | — |
 | [Apple Pippin disc image in ISO format](./UNSUPPORTED.md#apple-pippin-disc-image-in-iso-format) | ❌ | ❌ | ❌ | — | — |
+| [Apple Pippin disc image in ISZ format](./UNSUPPORTED.md#apple-pippin-disc-image-in-isz-format) | ❌ | ❌ | ❌ | — | — |
 | [Apple Pippin disc image in MDS/MDF format](./UNSUPPORTED.md#apple-pippin-disc-image-in-mdsmdf-format) | ❌ | ❌ | ❌ | — | — |
 | [Apple Pippin disc image in Nero NRG format](./UNSUPPORTED.md#apple-pippin-disc-image-in-nero-nrg-format) | ❌ | ❌ | ❌ | — | — |
 | [Atari Jaguar CD disc image in BIN/CUE format](./rom/atari.md#atari-jaguar-cd-disc-image-in-bincue-format) | ✅ | ✅ | ✅ | — | ❌ |
@@ -238,6 +240,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [BD-Video Disc Image (cdrdao TOC)](./rom/media.md#bd-video-disc-image-cdrdao-toc) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
 | [BD-Video Disc Image (CHD)](./rom/media.md#bd-video-disc-image-chd) | ✅ | ✅ | ✅ | ✅ | ❌ |
 | [BD-Video Disc Image (ISO)](./rom/media.md#bd-video-disc-image-iso) | ✅ | ✅ | ✅ | ✅ | ❌ |
+| [BD-Video Disc Image (ISZ)](./rom/media.md#bd-video-disc-image-isz) | ⚠️ | ⚠️ | ❌ | ⚠️ | ❌ |
 | [CD+EG Disc Image (BIN/CUE)](./rom/media.md#cdeg-disc-image-bincue) | ✅ | ✅ | ✅ | — | ❌ |
 | [CD+EG Disc Image (cdrdao TOC)](./rom/media.md#cdeg-disc-image-cdrdao-toc) | ⚠️ | ⚠️ | ❌ | — | ❌ |
 | [CD+EG Disc Image (CHD)](./rom/media.md#cdeg-disc-image-chd) | ✅ | ✅ | ✅ | — | ❌ |
@@ -255,6 +258,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Commodore Amiga CD32 disc image in CHD format](./UNSUPPORTED.md#commodore-amiga-cd32-disc-image-in-chd-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore Amiga CD32 disc image in CloneCD format](./UNSUPPORTED.md#commodore-amiga-cd32-disc-image-in-clonecd-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore Amiga CD32 disc image in ISO format](./UNSUPPORTED.md#commodore-amiga-cd32-disc-image-in-iso-format) | ❌ | ❌ | ❌ | — | — |
+| [Commodore Amiga CD32 disc image in ISZ format](./UNSUPPORTED.md#commodore-amiga-cd32-disc-image-in-isz-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore Amiga CD32 disc image in MDS/MDF format](./UNSUPPORTED.md#commodore-amiga-cd32-disc-image-in-mdsmdf-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore Amiga CD32 disc image in Nero NRG format](./UNSUPPORTED.md#commodore-amiga-cd32-disc-image-in-nero-nrg-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore CDTV disc image in BIN/CUE format](./UNSUPPORTED.md#commodore-cdtv-disc-image-in-bincue-format) | ❌ | ❌ | ❌ | — | — |
@@ -262,6 +266,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Commodore CDTV disc image in CHD format](./UNSUPPORTED.md#commodore-cdtv-disc-image-in-chd-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore CDTV disc image in CloneCD format](./UNSUPPORTED.md#commodore-cdtv-disc-image-in-clonecd-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore CDTV disc image in ISO format](./UNSUPPORTED.md#commodore-cdtv-disc-image-in-iso-format) | ❌ | ❌ | ❌ | — | — |
+| [Commodore CDTV disc image in ISZ format](./UNSUPPORTED.md#commodore-cdtv-disc-image-in-isz-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore CDTV disc image in MDS/MDF format](./UNSUPPORTED.md#commodore-cdtv-disc-image-in-mdsmdf-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore CDTV disc image in Nero NRG format](./UNSUPPORTED.md#commodore-cdtv-disc-image-in-nero-nrg-format) | ❌ | ❌ | ❌ | — | — |
 | [DVD Video Disc Image (BIN/CUE)](./rom/media.md#dvd-video-disc-image-bincue) | ✅ | ✅ | ✅ | ✅ | ❌ |
@@ -269,6 +274,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [DVD Video Disc Image (cdrdao TOC)](./rom/media.md#dvd-video-disc-image-cdrdao-toc) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
 | [DVD Video Disc Image (CHD)](./rom/media.md#dvd-video-disc-image-chd) | ✅ | ✅ | ✅ | ✅ | ❌ |
 | [DVD Video Disc Image (ISO)](./rom/media.md#dvd-video-disc-image-iso) | ✅ | ✅ | ✅ | ✅ | ❌ |
+| [DVD Video Disc Image (ISZ)](./rom/media.md#dvd-video-disc-image-isz) | ⚠️ | ⚠️ | ❌ | ⚠️ | ❌ |
 | [DVD Video Disc Image (MDS/MDF)](./rom/media.md#dvd-video-disc-image-mdsmdf) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
 | [DVD Video Disc Image (Nero NRG)](./rom/media.md#dvd-video-disc-image-nero-nrg) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Enhanced CD Disc Image (BIN/CUE)](./rom/media.md#enhanced-cd-disc-image-bincue) | ✅ | ✅ | ✅ | ✅ | ❌ |
@@ -282,6 +288,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Fujitsu FM Towns disc image in CHD format](./UNSUPPORTED.md#fujitsu-fm-towns-disc-image-in-chd-format) | ❌ | ❌ | ❌ | — | — |
 | [Fujitsu FM Towns disc image in CloneCD format](./UNSUPPORTED.md#fujitsu-fm-towns-disc-image-in-clonecd-format) | ❌ | ❌ | ❌ | — | — |
 | [Fujitsu FM Towns disc image in ISO format](./UNSUPPORTED.md#fujitsu-fm-towns-disc-image-in-iso-format) | ❌ | ❌ | ❌ | — | — |
+| [Fujitsu FM Towns disc image in ISZ format](./UNSUPPORTED.md#fujitsu-fm-towns-disc-image-in-isz-format) | ❌ | ❌ | ❌ | — | — |
 | [Fujitsu FM Towns disc image in MDS/MDF format](./UNSUPPORTED.md#fujitsu-fm-towns-disc-image-in-mdsmdf-format) | ❌ | ❌ | ❌ | — | — |
 | [Fujitsu FM Towns disc image in Nero NRG format](./UNSUPPORTED.md#fujitsu-fm-towns-disc-image-in-nero-nrg-format) | ❌ | ❌ | ❌ | — | — |
 | [Generic BIN/CUE disc images](./rom/fallback.md#generic-bincue-disc-images) | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -313,11 +320,13 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Nintendo GameCube Game Disc image in CISO format](./rom/nintendo.md#nintendo-gamecube-game-disc-image-in-ciso-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Nintendo GameCube Game Disc image in GCZ format](./rom/nintendo.md#nintendo-gamecube-game-disc-image-in-gcz-format) | ✅ | ✅ | ❌ | ✅ | ✅ |
 | [Nintendo GameCube Game Disc image in ISO format](./rom/nintendo.md#nintendo-gamecube-game-disc-image-in-iso-format) | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Nintendo GameCube Game Disc image in ISZ format](./rom/nintendo.md#nintendo-gamecube-game-disc-image-in-isz-format) | ⚠️ | ⚠️ | ❌ | ⚠️ | ❌ |
 | [Nintendo GameCube Game Disc image in RVZ format](./rom/nintendo.md#nintendo-gamecube-game-disc-image-in-rvz-format) | ✅ | ✅ | ✅ | ✅ | ❌ |
 | [Nintendo GameCube Game Disc image in WIA format](./rom/nintendo.md#nintendo-gamecube-game-disc-image-in-wia-format) | ✅ | ✅ | ❌ | ✅ | ✅ |
 | [Nintendo Wii Optical Disk image in CISO format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-ciso-format) | ✅ | 🔒 | ❌ | 🔒 | ❌ |
 | [Nintendo Wii Optical Disk image in GCZ format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-gcz-format) | ✅ | 🔒 | ❌ | 🔒 | ✅ |
 | [Nintendo Wii Optical Disk image in ISO format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-iso-format) | ✅ | 🔒 | ✅ | 🔒 | ❌ |
+| [Nintendo Wii Optical Disk image in ISZ format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-isz-format) | ⚠️ | ⚠️ | ❌ | ⚠️ | ❌ |
 | [Nintendo Wii Optical Disk image in NFS format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-nfs-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Nintendo Wii Optical Disk image in RVZ format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-rvz-format) | ✅ | ✅ | ✅ | 🔒 | ❌ |
 | [Nintendo Wii Optical Disk image in WBFS format](./rom/nintendo.md#nintendo-wii-optical-disk-image-in-wbfs-format) | ✅ | 🔒 | ❌ | 🔒 | ❌ |
@@ -342,6 +351,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Sega CD / Mega CD disc images in CHD format](./rom/sega.md#sega-cd--mega-cd-disc-images-in-chd-format) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Sega CD / Mega CD disc images in CloneCD format](./rom/sega.md#sega-cd--mega-cd-disc-images-in-clonecd-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Sega CD / Mega CD disc images in ISO format](./rom/sega.md#sega-cd--mega-cd-disc-images-in-iso-format) | ✅ | ✅ | ✅ | ✅ | ❌ |
+| [Sega CD / Mega CD disc images in ISZ format](./rom/sega.md#sega-cd--mega-cd-disc-images-in-isz-format) | ⚠️ | ⚠️ | ❌ | ⚠️ | ❌ |
 | [Sega CD / Mega CD disc images in MDS/MDF format](./rom/sega.md#sega-cd--mega-cd-disc-images-in-mdsmdf-format) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
 | [Sega CD / Mega CD disc images in Nero NRG format](./rom/sega.md#sega-cd--mega-cd-disc-images-in-nero-nrg-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Sega CD / Mega CD standalone raw 2352-byte disc image](./rom/sega.md#sega-cd--mega-cd-standalone-raw-2352-byte-disc-image) | ✅ | ✅ | ❌ | ✅ | ❌ |
@@ -356,6 +366,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Sega Dreamcast MIL-CD disc image in CloneCD format](./rom/sega.md#sega-dreamcast-mil-cd-disc-image-in-clonecd-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Sega Dreamcast MIL-CD disc image in DiscJuggler CDI format](./rom/sega.md#sega-dreamcast-mil-cd-disc-image-in-discjuggler-cdi-format) | ✅ | ✅ | ❌ | ✅ | ✅ |
 | [Sega Dreamcast MIL-CD disc image in ISO format](./rom/sega.md#sega-dreamcast-mil-cd-disc-image-in-iso-format) | ✅ | ✅ | ✅ | ✅ | ❌ |
+| [Sega Dreamcast MIL-CD disc image in ISZ format](./rom/sega.md#sega-dreamcast-mil-cd-disc-image-in-isz-format) | ⚠️ | ⚠️ | ❌ | ⚠️ | ❌ |
 | [Sega Dreamcast MIL-CD disc image in MDS/MDF format](./rom/sega.md#sega-dreamcast-mil-cd-disc-image-in-mdsmdf-format) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
 | [Sega Dreamcast MIL-CD disc image in Nero NRG format](./rom/sega.md#sega-dreamcast-mil-cd-disc-image-in-nero-nrg-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Sega Saturn disc image in BIN/CUE format](./rom/sega.md#sega-saturn-disc-image-in-bincue-format) | ✅ | ✅ | ✅ | ✅ | ❌ |
@@ -363,6 +374,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Sega Saturn disc image in CHD format](./rom/sega.md#sega-saturn-disc-image-in-chd-format) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Sega Saturn disc image in CloneCD format](./rom/sega.md#sega-saturn-disc-image-in-clonecd-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Sega Saturn disc image in ISO format](./rom/sega.md#sega-saturn-disc-image-in-iso-format) | ✅ | ✅ | ✅ | ✅ | ❌ |
+| [Sega Saturn disc image in ISZ format](./rom/sega.md#sega-saturn-disc-image-in-isz-format) | ⚠️ | ⚠️ | ❌ | ⚠️ | ❌ |
 | [Sega Saturn disc image in MDS/MDF format](./rom/sega.md#sega-saturn-disc-image-in-mdsmdf-format) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
 | [Sega Saturn disc image in Nero NRG format](./rom/sega.md#sega-saturn-disc-image-in-nero-nrg-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [SNK Neo Geo CD disc image in BIN/CUE format](./rom/snk.md#snk-neo-geo-cd-disc-image-in-bincue-format) | ✅ | ✅ | ✅ | ✅ | ❌ |
@@ -379,6 +391,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Sony PlayStation 2 disc image in CloneCD format](./rom/sony.md#sony-playstation-2-disc-image-in-clonecd-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Sony PlayStation 2 disc image in CSO format](./rom/sony.md#sony-playstation-2-disc-image-in-cso-format) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
 | [Sony PlayStation 2 disc image in ISO format](./rom/sony.md#sony-playstation-2-disc-image-in-iso-format) | ✅ | ✅ | ✅ | ✅ | ❌ |
+| [Sony PlayStation 2 disc image in ISZ format](./rom/sony.md#sony-playstation-2-disc-image-in-isz-format) | ⚠️ | ⚠️ | ❌ | ⚠️ | ❌ |
 | [Sony PlayStation 2 disc image in ISZ format](./UNSUPPORTED.md#sony-playstation-2-disc-image-in-isz-format) | ❌ | ❌ | ❌ | — | — |
 | [Sony PlayStation 2 disc image in MDS/MDF format](./rom/sony.md#sony-playstation-2-disc-image-in-mdsmdf-format) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
 | [Sony PlayStation 2 disc image in Nero NRG format](./rom/sony.md#sony-playstation-2-disc-image-in-nero-nrg-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
@@ -388,6 +401,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Sony PlayStation 2 standalone raw 2448-byte disc image](./rom/sony.md#sony-playstation-2-standalone-raw-2448-byte-disc-image) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Sony PlayStation 3 disc image in DVD-style CHD format](./UNSUPPORTED.md#sony-playstation-3-disc-image-in-dvd-style-chd-format) | ❌ | ❌ | ❌ | — | — |
 | [Sony PlayStation 3 disc image in ISO format](./UNSUPPORTED.md#sony-playstation-3-disc-image-in-iso-format) | ❌ | ❌ | ❌ | — | — |
+| [Sony PlayStation 3 disc image in ISZ format](./UNSUPPORTED.md#sony-playstation-3-disc-image-in-isz-format) | ❌ | ❌ | ❌ | — | — |
 | [Sony PlayStation disc image in BIN/CUE format](./rom/sony.md#sony-playstation-disc-image-in-bincue-format) | ✅ | ✅ | ✅ | ✅ |✅ |
 | [Sony PlayStation disc image in cdrdao TOC format](./rom/sony.md#sony-playstation-disc-image-in-cdrdao-toc-format) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
 | [Sony PlayStation disc image in CBN format](./rom/sony.md#sony-playstation-disc-image-in-cbn-format) | ✅ | ✅ | ❌ | ✅ | ✅ |
@@ -395,6 +409,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Sony PlayStation disc image in CloneCD format](./rom/sony.md#sony-playstation-disc-image-in-clonecd-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Sony PlayStation disc image in Error Code Modeler (ECM) format](./rom/sony.md#sony-playstation-disc-image-in-error-code-modeler-ecm-format) | ✅ | ✅ | ❌ | ✅ | ✅ |
 | [Sony PlayStation disc image in ISO format](./rom/sony.md#sony-playstation-disc-image-in-iso-format) | ✅ | ✅ | ✅ | ✅ | ❌ |
+| [Sony PlayStation disc image in ISZ format](./rom/sony.md#sony-playstation-disc-image-in-isz-format) | ⚠️ | ⚠️ | ❌ | ⚠️ | ❌ |
 | [Sony PlayStation disc image in MDS/MDF format](./rom/sony.md#sony-playstation-disc-image-in-mdsmdf-format) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
 | [Sony PlayStation disc image in Nero NRG format](./rom/sony.md#sony-playstation-disc-image-in-nero-nrg-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Sony PlayStation disc image in PBP format](./rom/sony.md#sony-playstation-disc-image-in-pbp-format) | ⚠️ | ⚠️ | ✅ | ✅ | ❌ |
@@ -403,6 +418,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Sony PlayStation Portable disc image in CHD format](./rom/sony.md#sony-playstation-portable-disc-image-in-chd-format) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Sony PlayStation Portable disc image in CSO format](./rom/sony.md#sony-playstation-portable-disc-image-in-cso-format) | ⚠️ | ⚠️ | ❌ | ✅ | ✅ |
 | [Sony PlayStation Portable disc image in ISO format](./rom/sony.md#sony-playstation-portable-disc-image-in-iso-format) | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Sony PlayStation Portable disc image in ISZ format](./rom/sony.md#sony-playstation-portable-disc-image-in-isz-format) | ⚠️ | ⚠️ | ❌ | ⚠️ | ❌ |
 | [Sony PlayStation Portable disc image in NPDRM PBP format](./rom/sony.md#sony-playstation-portable-disc-image-in-npdrm-pbp-format) | 🔒 | 🔒 | ❌ | 🔒 | ❌ |
 | [Sony PlayStation Portable disc image in PBP format](./rom/sony.md#sony-playstation-portable-disc-image-in-pbp-format) | ✅ | ✅ | ✅ | ✅ | ❌ |
 | [Sony PlayStation Portable disc image in ZSO format](./rom/sony.md#sony-playstation-portable-disc-image-in-zso-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
@@ -412,6 +428,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Super Audio CD Disc Image (cdrdao TOC)](./rom/media.md#super-audio-cd-disc-image-cdrdao-toc) | ⚠️ | ⚠️ | ❌ | — | ❌ |
 | [Super Audio CD Disc Image (CHD)](./rom/media.md#super-audio-cd-disc-image-chd) | ✅ | ✅ | ✅ | — | ❌ |
 | [Super Audio CD Disc Image (ISO)](./rom/media.md#super-audio-cd-disc-image-iso) | ✅ | ✅ | ✅ | — | ❌ |
+| [Super Audio CD Disc Image (ISZ)](./rom/media.md#super-audio-cd-disc-image-isz) | ⚠️ | ⚠️ | ❌ | — | ❌ |
 | [Super Video CD Disc Image (BIN/CUE)](./rom/media.md#super-video-cd-disc-image-bincue) | ✅ | ✅ | ✅ | ✅ | ❌ |
 | [Super Video CD Disc Image (cdrdao TOC)](./rom/media.md#super-video-cd-disc-image-cdrdao-toc) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
 | [Super Video CD Disc Image (CHD)](./rom/media.md#super-video-cd-disc-image-chd) | ✅ | ✅ | ✅ | ✅ | ❌ |
@@ -423,6 +440,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [UMD Video Disc Image (cdrdao TOC)](./rom/media.md#umd-video-disc-image-cdrdao-toc) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
 | [UMD Video Disc Image (CHD)](./rom/media.md#umd-video-disc-image-chd) | ✅ | ✅ | ✅ | ✅ | ❌ |
 | [UMD Video Disc Image (ISO)](./rom/media.md#umd-video-disc-image-iso) | ✅ | ✅ | ✅ | ✅ | ❌ |
+| [UMD Video Disc Image (ISZ)](./rom/media.md#umd-video-disc-image-isz) | ⚠️ | ⚠️ | ❌ | ⚠️ | ❌ |
 | [Video CD Disc Image (BIN/CUE)](./rom/media.md#video-cd-disc-image-bincue) | ✅ | ✅ | ✅ | ✅ | ❌ |
 | [Video CD Disc Image (cdrdao TOC)](./rom/media.md#video-cd-disc-image-cdrdao-toc) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
 | [Video CD Disc Image (CHD)](./rom/media.md#video-cd-disc-image-chd) | ✅ | ✅ | ✅ | ✅ | ❌ |

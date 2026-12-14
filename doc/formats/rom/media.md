@@ -25,7 +25,8 @@ Filename structure is parsed for all formats.
   shares the CUE sheet’s stem and directory.
 - **ROM Selection**: Supply the `.cue` path, including its member path when archived. FRIT locates the companion files.
 - **Format ID**: `media-bd-video-cue`
-- **Converts From**: `media-bd-video-chd`, `media-bd-video-chd-cd`, `media-bd-video-iso`, `media-bd-video-toc`
+- **Converts From**: `media-bd-video-chd`, `media-bd-video-chd-cd`, `media-bd-video-iso`, `media-bd-video-isz`,
+  `media-bd-video-toc`
 
 Detection requires a CUE sheet with a single Mode 1 data track within dual-layer BD-ROM capacity containing a UDF or ISO
 9660 filesystem with valid `BDMV/index.bdmv` (`INDX`) and `BDMV/MovieObject.bdmv` (`MOBJ`) files. The layer count is
@@ -66,7 +67,8 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `media-bd-video-chd`
-- **Converts From**: `media-bd-video-chd-cd`, `media-bd-video-cue`, `media-bd-video-iso`, `media-bd-video-toc`
+- **Converts From**: `media-bd-video-chd-cd`, `media-bd-video-cue`, `media-bd-video-iso`, `media-bd-video-isz`,
+  `media-bd-video-toc`
 
 Detection requires a DVD-style CHD (`chdman createdvd`) within dual-layer BD-ROM capacity containing a UDF or ISO 9660
 filesystem with valid `BDMV/index.bdmv` and `BDMV/MovieObject.bdmv` files. The layer count is estimated from the decoded
@@ -101,10 +103,33 @@ Detection, size constraints, and layer estimation are the same as for BIN/CUE.
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
 - **Format ID**: `media-bd-video-iso`
-- **Converts From**: `media-bd-video-chd`, `media-bd-video-chd-cd`, `media-bd-video-cue`, `media-bd-video-toc`
+- **Converts From**: `media-bd-video-chd`, `media-bd-video-chd-cd`, `media-bd-video-cue`, `media-bd-video-isz`,
+  `media-bd-video-toc`
 
 Detection requires a 2048-byte sector image within dual-layer BD-ROM capacity containing a BD-Video filesystem.
 Detection, size constraints, and layer estimation are the same as for BIN/CUE.
+
+### BD-Video Disc Image (ISZ)
+
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Conditional
+- **Conditions**: ISZ encryption is unsupported.
+- **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490),
+  [UDF](../filesystem.md#udf)
+- **Format ID**: `media-bd-video-isz`
+- **File Extensions**: `.isz` (first segment), `.i01`, `.i02`, … or numbered `.isz` (continuations)
+- **Verified Against Real Dumps**: No
+- **Detection**: Header and decoded disc structure
+
+UltraISO ISZ wraps the disc image in indexed chunks with zlib, bzip2, stored, or all-zero data.
+The decoded image uses the corresponding ISO disc format’s platform checks and metadata.
+
+Open the first segment, either `name.isz`, `name.part01.isz`, or `name.part001.isz`.
+FRIT finds the numbered companion files in the same directory or archive.
+
+[EZB Systems ISZ specification](https://www.ezbsystems.com/isz/iszspec.txt), [libMirage ISZ reader](https://github.com/cdemu/cdemu/blob/master/libmirage/filters/filter-isz/filter-stream.c)
 
 ## `media_cd` plugin
 
@@ -947,8 +972,8 @@ BIN/CUE images.
   shares the CUE sheet’s stem and directory.
 - **ROM Selection**: Supply the `.cue` path, including its member path when archived. FRIT locates the companion files.
 - **Format ID**: `media-dvd-video-cue`
-- **Converts From**: `media-dvd-video-chd`, `media-dvd-video-chd-cd`, `media-dvd-video-iso`, `media-dvd-video-mds`,
-  `media-dvd-video-nrg`, `media-dvd-video-toc`
+- **Converts From**: `media-dvd-video-chd`, `media-dvd-video-chd-cd`, `media-dvd-video-iso`, `media-dvd-video-isz`,
+  `media-dvd-video-mds`, `media-dvd-video-nrg`, `media-dvd-video-toc`
 
 Detection requires a CUE sheet with a single Mode 1 data track within dual-layer DVD-ROM capacity containing a UDF or
 ISO 9660 filesystem with a valid `VIDEO_TS/VIDEO_TS.IFO` (`DVDVIDEO-VMG`) file. Allowed region codes (1–8) are parsed
@@ -989,8 +1014,8 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `media-dvd-video-chd`
-- **Converts From**: `media-dvd-video-chd-cd`, `media-dvd-video-cue`, `media-dvd-video-iso`, `media-dvd-video-mds`,
-  `media-dvd-video-nrg`, `media-dvd-video-toc`
+- **Converts From**: `media-dvd-video-chd-cd`, `media-dvd-video-cue`, `media-dvd-video-iso`, `media-dvd-video-isz`,
+  `media-dvd-video-mds`, `media-dvd-video-nrg`, `media-dvd-video-toc`
 
 Detection requires a DVD-style CHD (`chdman createdvd`) within dual-layer DVD-ROM capacity containing a DVD Video
 filesystem. Detection, parsed regions, size constraints, and layer estimation are the same as for BIN/CUE.
@@ -1024,11 +1049,33 @@ Detection, parsed regions, size constraints, and layer estimation are the same a
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
 - **Format ID**: `media-dvd-video-iso`
-- **Converts From**: `media-dvd-video-chd`, `media-dvd-video-chd-cd`, `media-dvd-video-cue`, `media-dvd-video-mds`,
-  `media-dvd-video-nrg`, `media-dvd-video-toc`
+- **Converts From**: `media-dvd-video-chd`, `media-dvd-video-chd-cd`, `media-dvd-video-cue`, `media-dvd-video-isz`,
+  `media-dvd-video-mds`, `media-dvd-video-nrg`, `media-dvd-video-toc`
 
 Detection requires a 2048-byte sector image within dual-layer DVD-ROM capacity containing a DVD Video filesystem.
 Detection, parsed regions, size constraints, and layer estimation are the same as for BIN/CUE.
+
+### DVD Video Disc Image (ISZ)
+
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Conditional
+- **Conditions**: ISZ encryption is unsupported.
+- **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490),
+  [UDF](../filesystem.md#udf)
+- **Format ID**: `media-dvd-video-isz`
+- **File Extensions**: `.isz` (first segment), `.i01`, `.i02`, … or numbered `.isz` (continuations)
+- **Verified Against Real Dumps**: No
+- **Detection**: Header and decoded disc structure
+
+UltraISO ISZ wraps the disc image in indexed chunks with zlib, bzip2, stored, or all-zero data.
+The decoded image uses the corresponding ISO disc format’s platform checks and metadata.
+
+Open the first segment, either `name.isz`, `name.part01.isz`, or `name.part001.isz`.
+FRIT finds the numbered companion files in the same directory or archive.
+
+[EZB Systems ISZ specification](https://www.ezbsystems.com/isz/iszspec.txt), [libMirage ISZ reader](https://github.com/cdemu/cdemu/blob/master/libmirage/filters/filter-isz/filter-stream.c)
 
 ### DVD Video Disc Image (MDS/MDF)
 
@@ -1107,7 +1154,7 @@ files unopened and hashes the playlist itself.
   shares the CUE sheet’s stem and directory.
 - **ROM Selection**: Supply the `.cue` path, including its member path when archived. FRIT locates the companion files.
 - **Format ID**: `media-sacd-cue`
-- **Converts From**: `media-sacd-chd`, `media-sacd-chd-cd`, `media-sacd-iso`, `media-sacd-toc`
+- **Converts From**: `media-sacd-chd`, `media-sacd-chd-cd`, `media-sacd-iso`, `media-sacd-isz`, `media-sacd-toc`
 
 Detection requires a CUE sheet with a single Mode 1 data track within dual-layer DVD-ROM capacity containing the
 `SACD_TOC` Master TOC signature at LBA 510 (`0xff000`). The layer count is estimated from the image size.
@@ -1143,7 +1190,7 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `media-sacd-chd`
-- **Converts From**: `media-sacd-chd-cd`, `media-sacd-cue`, `media-sacd-iso`, `media-sacd-toc`
+- **Converts From**: `media-sacd-chd-cd`, `media-sacd-cue`, `media-sacd-iso`, `media-sacd-isz`, `media-sacd-toc`
 
 Detection requires a DVD-style CHD (`chdman createdvd`) within dual-layer DVD-ROM capacity containing the `SACD_TOC`
 Master TOC signature at LBA 510.
@@ -1158,7 +1205,7 @@ Master TOC signature at LBA 510.
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `media-sacd-chd-cd`
-- **Converts From**: `media-sacd-chd`, `media-sacd-cue`, `media-sacd-iso`, `media-sacd-toc`
+- **Converts From**: `media-sacd-chd`, `media-sacd-cue`, `media-sacd-iso`, `media-sacd-isz`, `media-sacd-toc`
 
 Detection requires a CD-style CHD (`chdman createcd`) with a single Mode 1 data track containing the `SACD_TOC` Master
 TOC signature at LBA 510.
@@ -1173,10 +1220,30 @@ TOC signature at LBA 510.
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
 - **Format ID**: `media-sacd-iso`
-- **Converts From**: `media-sacd-chd`, `media-sacd-chd-cd`, `media-sacd-cue`, `media-sacd-toc`
+- **Converts From**: `media-sacd-chd`, `media-sacd-chd-cd`, `media-sacd-cue`, `media-sacd-isz`, `media-sacd-toc`
 
 Detection requires a 2048-byte sector image within dual-layer DVD-ROM capacity containing the `SACD_TOC` Master TOC
 signature at LBA 510.
+
+### Super Audio CD Disc Image (ISZ)
+
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Conditions**: ISZ encryption is unsupported.
+- **Format ID**: `media-sacd-isz`
+- **File Extensions**: `.isz` (first segment), `.i01`, `.i02`, … or numbered `.isz` (continuations)
+- **Verified Against Real Dumps**: No
+- **Detection**: Header and decoded disc structure
+
+UltraISO ISZ wraps the disc image in indexed chunks with zlib, bzip2, stored, or all-zero data.
+The decoded image uses the corresponding ISO disc format’s platform checks and metadata.
+
+Open the first segment, either `name.isz`, `name.part01.isz`, or `name.part001.isz`.
+FRIT finds the numbered companion files in the same directory or archive.
+
+[EZB Systems ISZ specification](https://www.ezbsystems.com/isz/iszspec.txt), [libMirage ISZ reader](https://github.com/cdemu/cdemu/blob/master/libmirage/filters/filter-isz/filter-stream.c)
 
 ## `media_umd` plugin
 
@@ -1195,7 +1262,8 @@ signature at LBA 510.
   shares the CUE sheet’s stem and directory.
 - **ROM Selection**: Supply the `.cue` path, including its member path when archived. FRIT locates the companion files.
 - **Format ID**: `media-umd-video-cue`
-- **Converts From**: `media-umd-video-chd`, `media-umd-video-chd-cd`, `media-umd-video-iso`, `media-umd-video-toc`
+- **Converts From**: `media-umd-video-chd`, `media-umd-video-chd-cd`, `media-umd-video-iso`, `media-umd-video-isz`,
+  `media-umd-video-toc`
 
 Detection requires a CUE sheet with a single Mode 1 data track within dual-layer UMD capacity containing an ISO 9660
 filesystem with `UMD_VIDEO/PARAM.SFO` (`CATEGORY == 'UV'`). `PARAM.SFO` entries are exposed in `parameters`, `DISC_ID`
@@ -1234,7 +1302,8 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `media-umd-video-chd`
-- **Converts From**: `media-umd-video-chd-cd`, `media-umd-video-cue`, `media-umd-video-iso`, `media-umd-video-toc`
+- **Converts From**: `media-umd-video-chd-cd`, `media-umd-video-cue`, `media-umd-video-iso`, `media-umd-video-isz`,
+  `media-umd-video-toc`
 
 Detection requires a DVD-style CHD (`chdman createdvd`) within dual-layer UMD capacity containing a UMD Video
 filesystem. Detection, parsed fields, size constraints, and layer estimation are the same as for BIN/CUE.
@@ -1266,7 +1335,29 @@ Detection, parsed fields, size constraints, and layer estimation are the same as
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
 - **Format ID**: `media-umd-video-iso`
-- **Converts From**: `media-umd-video-chd`, `media-umd-video-chd-cd`, `media-umd-video-cue`, `media-umd-video-toc`
+- **Converts From**: `media-umd-video-chd`, `media-umd-video-chd-cd`, `media-umd-video-cue`, `media-umd-video-isz`,
+  `media-umd-video-toc`
 
 Detection requires a 2048-byte sector image within dual-layer UMD capacity containing a UMD Video filesystem. Detection,
 parsed fields, size constraints, and layer estimation are the same as for BIN/CUE.
+
+### UMD Video Disc Image (ISZ)
+
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Conditional
+- **Conditions**: ISZ encryption is unsupported.
+- **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
+- **Format ID**: `media-umd-video-isz`
+- **File Extensions**: `.isz` (first segment), `.i01`, `.i02`, … or numbered `.isz` (continuations)
+- **Verified Against Real Dumps**: No
+- **Detection**: Header and decoded disc structure
+
+UltraISO ISZ wraps the disc image in indexed chunks with zlib, bzip2, stored, or all-zero data.
+The decoded image uses the corresponding ISO disc format’s platform checks and metadata.
+
+Open the first segment, either `name.isz`, `name.part01.isz`, or `name.part001.isz`.
+FRIT finds the numbered companion files in the same directory or archive.
+
+[EZB Systems ISZ specification](https://www.ezbsystems.com/isz/iszspec.txt), [libMirage ISZ reader](https://github.com/cdemu/cdemu/blob/master/libmirage/filters/filter-isz/filter-stream.c)

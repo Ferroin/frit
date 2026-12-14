@@ -14,6 +14,7 @@ lazy from .ps1 import (
     PlayStationDisc,
     PlayStationECM,
     PlayStationISO,
+    PlayStationISZ,
     PlayStationMDS,
     PlayStationNRG,
     PlayStationPBP,
@@ -34,6 +35,7 @@ lazy from .ps2 import (
     PlayStation2ELF,
     PlayStation2ELFHeader,
     PlayStation2ISO,
+    PlayStation2ISZ,
     PlayStation2MDS,
     PlayStation2NRG,
     PlayStation2Raw2336,
@@ -42,7 +44,7 @@ lazy from .ps2 import (
     PlayStation2TOC,
     PlayStation2ZSO,
 )
-lazy from .psp import PLAYSTATION_PORTABLE, PSPCHD, PSPCHDCD, PSPCSO, PSPISO, PSPNPDRM, PSPPBP, PSPZSO, PSPDisc, PSPEbootPBP
+lazy from .psp import PLAYSTATION_PORTABLE, PSPCHD, PSPCHDCD, PSPCSO, PSPISO, PSPISZ, PSPNPDRM, PSPPBP, PSPZSO, PSPDisc, PSPEbootPBP
 
 if TYPE_CHECKING:
     from typing import Final
@@ -57,6 +59,7 @@ __all__: Final = (
     'PSPDisc',
     'PSPEbootPBP',
     'PSPISO',
+    'PSPISZ',
     'PSPNPDRM',
     'PSPPBP',
     'PSPZSO',
@@ -74,6 +77,7 @@ __all__: Final = (
     'PlayStation2Raw2448',
     'PlayStation2Disc',
     'PlayStation2ISO',
+    'PlayStation2ISZ',
     'PlayStation2ZSO',
     'PlayStationCBN',
     'PlayStationCHD',
@@ -85,6 +89,7 @@ __all__: Final = (
     'PlayStationDisc',
     'PlayStationECM',
     'PlayStationISO',
+    'PlayStationISZ',
     'PlayStationPBP',
     'PlayStationRaw',
     'PSF1Header',

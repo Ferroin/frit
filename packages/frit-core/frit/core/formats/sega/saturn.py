@@ -53,6 +53,7 @@ from ...rom.optical.base import (
 from ...rom.optical.convert import optical_converter
 from ...rom.optical.cue import CUETrackType
 from ...types.format import PRIORITY_MULTI_FILE
+lazy from .._isz import isz_capacity, load_isz
 lazy from ...file import open_file
 lazy from ...rom.fs.iso9660 import ISO9660Image
 lazy from ...types.exceptions import FRITException
@@ -518,7 +519,7 @@ class SaturnCUE(
     ),
     ra_hash=RASaturnHash,
     lr_crc=LibRetroSaturnSerial,
-    converter=optical_converter('cue', 'sega-saturn', 'nrg', 'toc', 'ccd', 'chd', 'iso', 'mds'),
+    converter=optical_converter('cue', 'sega-saturn', 'nrg', 'toc', 'ccd', 'chd', 'iso', 'isz', 'mds'),
 ):
     '''Saturn disc images in BIN/CUE format.
 
@@ -638,7 +639,7 @@ class SaturnCHD(
     ),
     ra_hash=RASaturnHash,
     lr_crc=LibRetroSaturnSerial,
-    converter=optical_converter('chd-cd', 'sega-saturn', 'nrg', 'ccd', 'cue', 'toc', 'iso', 'mds', plugin_id='sega_saturn'),
+    converter=optical_converter('chd-cd', 'sega-saturn', 'nrg', 'ccd', 'cue', 'toc', 'iso', 'isz', 'mds', plugin_id='sega_saturn'),
 ):
     '''Saturn disc images in MAME CHD format, loaded as described for frit.core.rom.optical.base.load_chd().'''
     __slots__ = ()
@@ -666,7 +667,7 @@ class SaturnISO(
     ),
     ra_hash=RASaturnHash,
     lr_crc=LibRetroSaturnSerial,
-    converter=optical_converter('iso', 'sega-saturn', 'nrg', 'ccd', 'chd', 'cue', 'toc', 'mds'),
+    converter=optical_converter('iso', 'sega-saturn', 'nrg', 'ccd', 'chd', 'cue', 'toc', 'mds', 'isz'),
 ):
     '''Saturn disc images in ISO format, holding only track 1 with 2048-byte sectors.
 
@@ -685,6 +686,33 @@ class SaturnISO(
         return None
 
 
+class SaturnISZ(
+    SaturnISO,
+    meta=_OpticalROMMeta,
+    name='Sega Saturn Disc Image (ISZ)',
+    id='sega-saturn-isz',
+    aliases=frozenset({
+        'saturn-isz',
+        'ss-isz',
+    }),
+    file_extensions=frozenset({'.isz'}),
+    priority=PRIORITY_MULTI_FILE,
+    platform=PLATFORM,
+    multi_file=True,
+    media_types=(
+        OpticalMedia.CD,
+    ),
+    ra_hash=RASaturnHash,
+    lr_crc=LibRetroSaturnSerial,
+):
+    '''UltraISO compressed image of the corresponding disc.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[SaturnISZ], file: FileObjectInfo) -> DiscSource:
+        return load_isz(file, max_size=isz_capacity(cls.META.media))
+
+
 SATURN: Final = CompoundROMFormat(
     name='Sega Saturn Disc Image',
     id='sega-saturn',
@@ -700,6 +728,7 @@ SATURN: Final = CompoundROMFormat(
         SaturnMDS, SaturnNRG,
         SaturnCHD,
         SaturnISO,
+        SaturnISZ,
     ),
 )
 
@@ -729,6 +758,7 @@ FORMATS: Final = (
     SaturnCHD,
     SaturnCUE,
     SaturnISO,
+    SaturnISZ,
     SaturnMDS,
     SaturnNRG,
     SaturnSSF,

@@ -60,6 +60,7 @@ from ...types.format import PRIORITY_MULTI_FILE
 lazy from ._ciso import load_ciso
 lazy from ._pbp import BlockImage
 lazy from .ps1 import _lookup, parse_boot_path, parse_system_config, serial_from_executable
+lazy from .._isz import isz_capacity, load_isz
 lazy from ...file import open_file, retain_opened_file
 lazy from ...rom.executable.elf import EM_MIPS, ET_EXEC, PT_LOAD, InvalidELF, parse_elf
 lazy from ...rom.fs.iso9660 import ISO9660Image
@@ -472,7 +473,7 @@ class PlayStation2CUE(
     ),
     ra_hash=RAPlayStation2Hash,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('cue', 'sony-playstation-2', 'nrg', 'toc', 'ccd', 'chd', 'chd-cd', 'cso', 'iso', 'mds', 'zso'),
+    converter=optical_converter('cue', 'sony-playstation-2', 'nrg', 'toc', 'ccd', 'chd', 'chd-cd', 'cso', 'iso', 'isz', 'mds', 'zso'),
 ):
     '''PlayStation 2 CD-ROM disc images in BIN/CUE format.
 
@@ -668,7 +669,7 @@ class PlayStation2CHD(
     lr_crc=LibRetroSerial,
     tuning=ROMTuning(chd=CHDTuning(hash_window_bytes=4 * 1024 * 1024, hunks_per_thread=128)),
     converter=optical_converter(
-        'chd-dvd', 'sony-playstation-2', 'nrg', 'ccd', 'chd-cd', 'cso', 'cue', 'toc', 'iso', 'mds', 'zso', plugin_id='sony_ps2',
+        'chd-dvd', 'sony-playstation-2', 'nrg', 'ccd', 'chd-cd', 'cso', 'cue', 'toc', 'iso', 'isz', 'mds', 'zso', plugin_id='sony_ps2',
     ),
 ):
     '''PlayStation 2 DVD-ROM disc images in MAME CHD format, as created by `chdman createdvd`.
@@ -723,7 +724,9 @@ class PlayStation2CHDCD(
     ),
     ra_hash=RAPlayStation2Hash,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-cd', 'sony-playstation-2', 'nrg', 'ccd', 'chd', 'cso', 'cue', 'toc', 'iso', 'mds', 'zso', plugin_id='sony_ps2'),
+    converter=optical_converter(
+        'chd-cd', 'sony-playstation-2', 'nrg', 'ccd', 'chd', 'cso', 'cue', 'toc', 'iso', 'isz', 'mds', 'zso', plugin_id='sony_ps2',
+    ),
 ):
     '''PlayStation 2 CD-ROM disc images in MAME CHD format, as created by `chdman createcd`.
 
@@ -754,7 +757,7 @@ class PlayStation2ISO(
     ),
     ra_hash=RAPlayStation2Hash,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('iso', 'sony-playstation-2', 'nrg', 'ccd', 'chd', 'chd-cd', 'cso', 'cue', 'toc', 'mds', 'zso'),
+    converter=optical_converter('iso', 'sony-playstation-2', 'nrg', 'ccd', 'chd', 'chd-cd', 'cso', 'cue', 'toc', 'mds', 'zso', 'isz'),
 ):
     '''PlayStation 2 disc images in ISO format, holding only track 1 with 2048-byte sectors.
 
@@ -780,6 +783,34 @@ class PlayStation2ISO(
     @property
     def _libretro_crc_data(self: Self) -> ROMPart | None:
         return None
+
+
+class PlayStation2ISZ(
+    PlayStation2ISO,
+    meta=_OpticalROMMeta,
+    name='Sony PlayStation 2 Disc Image (ISZ)',
+    id='sony-playstation-2-isz',
+    aliases=frozenset({
+        'sony-ps2-isz',
+        'ps2-isz',
+    }),
+    file_extensions=frozenset({'.isz'}),
+    priority=PRIORITY_MULTI_FILE,
+    platform=PLATFORM,
+    multi_file=True,
+    media_types=(
+        OpticalMedia.DVD_5,
+        OpticalMedia.DVD_9,
+    ),
+    ra_hash=RAPlayStation2Hash,
+    lr_crc=LibRetroSerial,
+):
+    '''UltraISO compressed image of the corresponding disc.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[PlayStation2ISZ], file: FileObjectInfo) -> DiscSource:
+        return load_isz(file, max_size=isz_capacity(cls.META.media))
 
 
 class PlayStation2CSO(
@@ -1062,6 +1093,7 @@ PLAYSTATION_2: Final = CompoundROMFormat(
         PlayStation2CHD,
         PlayStation2CHDCD,
         PlayStation2ISO,
+        PlayStation2ISZ,
         PlayStation2Raw2336,
         PlayStation2Raw2352,
         PlayStation2Raw2448,
@@ -1083,6 +1115,7 @@ FORMATS: Final = (
     PlayStation2CUE,
     PlayStation2ELF,
     PlayStation2ISO,
+    PlayStation2ISZ,
     PlayStation2MDS,
     PlayStation2NRG,
     PlayStation2Raw2336,

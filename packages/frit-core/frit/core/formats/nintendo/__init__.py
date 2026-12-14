@@ -34,7 +34,7 @@ lazy from .fds import (
     TNESQDDiskInfoHeader,
 )
 lazy from .gameboy import GameBoy, GameBoyCGBSupported, GameBoyCGBUnsupported, GameBoyColor, GameBoyGBS, GBHeader, GBSHeader
-lazy from .gamecube import NINTENDO_GAMECUBE, GameCubeCISO, GameCubeDisc, GameCubeGCZ, GameCubeISO, GameCubeRVZ, GameCubeWIA
+lazy from .gamecube import NINTENDO_GAMECUBE, GameCubeCISO, GameCubeDisc, GameCubeGCZ, GameCubeISO, GameCubeISZ, GameCubeRVZ, GameCubeWIA
 lazy from .gba import GameBoyAdvance, GameBoyAdvanceGSF, GBAHeader, GSFHeader
 lazy from .n3ds import Nintendo3DSCCI, Nintendo3DSZCCI
 lazy from .n64 import N64, N64DD, N64BSHeader, N64ByteSwapped, N64LittleEndian, N64LittleEndianHeader, N64Native, N64NativeHeader
@@ -45,7 +45,7 @@ lazy from .snes import SNES, SNESSNSF, SNESSPC, SNESCartHeader, SNESHeadered, SN
 lazy from .tad import DSiTMD
 lazy from .virtual_boy import VirtualBoy, VirtualBoyHeader
 lazy from .wad import WiiFooter, WiiTMD
-lazy from .wii import NINTENDO_WII, WiiCISO, WiiDisc, WiiGCZ, WiiISO, WiiNFS, WiiRVZ, WiiWAD, WiiWBFS, WiiWIA
+lazy from .wii import NINTENDO_WII, WiiCISO, WiiDisc, WiiGCZ, WiiISO, WiiISZ, WiiNFS, WiiRVZ, WiiWAD, WiiWBFS, WiiWIA
 
 if TYPE_CHECKING:
     from typing import Final
@@ -69,6 +69,7 @@ __all__: Final = (
     'GameCubeCISO',
     'GameCubeGCZ',
     'GameCubeISO',
+    'GameCubeISZ',
     'GameCubeRVZ',
     'GameCubeWIA',
     'GBAHeader',
@@ -113,6 +114,7 @@ __all__: Final = (
     'WiiCISO',
     'WiiGCZ',
     'WiiISO',
+    'WiiISZ',
     'WiiNFS',
     'WiiRVZ',
     'WiiWAD',

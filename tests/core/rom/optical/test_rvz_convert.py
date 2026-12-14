@@ -48,6 +48,7 @@ def test_rvz_converter_registration_and_defaults() -> None:
         'nintendo-gamecube-ciso',
         'nintendo-gamecube-gcz',
         'nintendo-gamecube-iso',
+        'nintendo-gamecube-isz',
         'nintendo-gamecube-wia',
     })
 
@@ -57,6 +58,7 @@ def test_rvz_converter_registration_and_defaults() -> None:
         'nintendo-wii-ciso',
         'nintendo-wii-gcz',
         'nintendo-wii-iso',
+        'nintendo-wii-isz',
         'nintendo-wii-nfs',
         'nintendo-wii-wbfs',
         'nintendo-wii-wia',

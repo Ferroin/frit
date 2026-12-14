@@ -36,12 +36,13 @@ from ...rom.optical.base import (
     load_iso,
 )
 from ...rom.optical.convert import optical_converter
-from ...types.format import PRIORITY_DIRECTORY
+from ...types.format import PRIORITY_DIRECTORY, PRIORITY_MULTI_FILE, FormatMatch, InvalidFormat
 lazy from ._ciso import load_ciso
 lazy from ._lzrc import decompress_lzrc
 lazy from ._npdrm import NPUMDCipher
 lazy from ._pbp import BlockImage, block_disc_source, raw_part, read_at, read_extents, sections, write_pbp_header
 lazy from ._psp_plugin import npdrm_keys
+lazy from .._isz import isz_capacity, load_isz
 lazy from ...file import open_file, retain_opened_file
 lazy from ...file.expansion import check_expanded_size
 lazy from ...rom.fs.iso9660 import ISO9660Image
@@ -51,7 +52,6 @@ lazy from ...rom.optical.chd.dvd import CHDDVD
 lazy from ...rom.optical.convert import open_output
 lazy from ...rom.optical.cue import CUETrack, CUETrackType
 lazy from ...types.exceptions import FRITException
-lazy from ...types.format import FormatMatch, InvalidFormat
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterator, Sequence
@@ -320,7 +320,7 @@ class PSPISO(
     aliases=frozenset({'sony-psp-iso', 'playstation-portable-iso', 'psp-iso'}),
     file_extensions=frozenset({'.iso'}), platform=PLATFORM,
     media_types=(OpticalMedia.UMD_SL, OpticalMedia.UMD_DL), ra_hash=RAPSPHash, lr_crc=LibRetroSerial,
-    converter=optical_converter('iso', 'sony-playstation-portable', 'chd', 'chd-cd', 'cso', 'npdrm', 'pbp', 'zso'),
+    converter=optical_converter('iso', 'sony-playstation-portable', 'chd', 'chd-cd', 'cso', 'npdrm', 'pbp', 'zso', 'isz'),
 ):
     '''PSP game UMD image containing cooked 2048-byte sectors.'''
     __slots__ = ()
@@ -328,6 +328,22 @@ class PSPISO(
     @classmethod
     def _load(cls: type[PSPISO], file: FileObjectInfo) -> DiscSource:
         return load_iso(file, track_type=CUETrackType.MODE1_2048)
+
+
+class PSPISZ(
+    PSPISO, meta=_OpticalROMMeta, name='Sony PlayStation Portable Disc Image (ISZ)',
+    id='sony-playstation-portable-isz',
+    aliases=frozenset({'sony-psp-isz', 'playstation-portable-isz', 'psp-isz'}),
+    file_extensions=frozenset({'.isz'}),
+    priority=PRIORITY_MULTI_FILE, platform=PLATFORM, multi_file=True,
+    media_types=(OpticalMedia.UMD_SL, OpticalMedia.UMD_DL), ra_hash=RAPSPHash, lr_crc=LibRetroSerial,
+):
+    '''UltraISO compressed image of the corresponding disc.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[PSPISZ], file: FileObjectInfo) -> DiscSource:
+        return load_isz(file, max_size=isz_capacity(cls.META.media))
 
 
 class PSPCSO(
@@ -370,7 +386,7 @@ class PSPCHD(
     aliases=frozenset({'sony-psp-chd', 'playstation-portable-chd', 'psp-chd'}),
     file_extensions=frozenset({'.chd'}), platform=PLATFORM,
     media_types=(OpticalMedia.UMD_SL, OpticalMedia.UMD_DL), ra_hash=RAPSPHash, lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-dvd', 'sony-playstation-portable', 'chd-cd', 'cso', 'iso', 'npdrm', 'pbp', 'zso', plugin_id='sony_psp'),
+    converter=optical_converter('chd-dvd', 'sony-playstation-portable', 'chd-cd', 'cso', 'iso', 'isz', 'npdrm', 'pbp', 'zso', plugin_id='sony_psp'),
 ):
     '''PSP game UMD in DVD-style CHD format (`chdman createdvd`).'''
     __slots__ = ()
@@ -441,7 +457,9 @@ class PSPPBP(
     PSPDisc, meta=_OpticalROMMeta, name='Sony PlayStation Portable Disc Image (PBP)',
     id='sony-playstation-portable-pbp', file_extensions=frozenset({'.pbp'}), platform=PLATFORM,
     media_types=(OpticalMedia.UMD_SL, OpticalMedia.UMD_DL), ra_hash=RAPSPPBPHash, lr_crc=LibRetroPBP,
-    converter=ROMConverter({f'sony-playstation-portable-{source}': _convert_psp_pbp for source in ('chd', 'chd-cd', 'cso', 'iso', 'npdrm', 'zso')}),
+    converter=ROMConverter({
+        f'sony-playstation-portable-{source}': _convert_psp_pbp for source in ('chd', 'chd-cd', 'cso', 'iso', 'isz', 'npdrm', 'zso')
+    }),
 ):
     '''PSP PBP with a plaintext NPUMDIMG header and unencrypted ISO blocks.'''
     __slots__ = ()
@@ -610,7 +628,7 @@ class PSPEbootPBP(
 PLAYSTATION_PORTABLE: Final = CompoundROMFormat(
     name='Sony PlayStation Portable Disc Image', id='sony-playstation-portable',
     aliases=frozenset({'sony-psp', 'playstation-portable', 'psp'}), platform=PLATFORM,
-    formats=(PSPCHD, PSPCHDCD, PSPISO, PSPCSO, PSPZSO, PSPPBP, PSPNPDRM, PSPEbootPBP),
+    formats=(PSPCHD, PSPCHDCD, PSPISO, PSPISZ, PSPCSO, PSPZSO, PSPPBP, PSPNPDRM, PSPEbootPBP),
 )
 
 
@@ -622,6 +640,7 @@ FORMATS: Final = (
     PSPCSO,
     PSPEbootPBP,
     PSPISO,
+    PSPISZ,
     PSPNPDRM,
     PSPPBP,
     PSPZSO,

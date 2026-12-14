@@ -24,8 +24,8 @@ ISO 9660 entry recording times and flags are parsed.
   shares the CUE sheet’s stem and directory.
 - **ROM Selection**: Supply the `.cue` path, including its member path when archived. FRIT locates the companion files.
 - **Format ID**: `sony-playstation-1-cue`
-- **Converts From**: `sony-playstation-1-cbin`, `sony-playstation-1-ccd`, `sony-playstation-1-chd`, `sony-playstation-1-cue`,
-  `sony-playstation-1-ecm`, `sony-playstation-1-iso`,
+- **Converts From**: `sony-playstation-1-cbin`, `sony-playstation-1-ccd`, `sony-playstation-1-chd`,
+  `sony-playstation-1-cue`, `sony-playstation-1-ecm`, `sony-playstation-1-iso`, `sony-playstation-1-isz`,
   `sony-playstation-1-mds`, `sony-playstation-1-nrg`, `sony-playstation-1-pbp`, `sony-playstation-1-toc`
 
 Detection requires that track 1 is a Mode 2 data track containing an ISO 9660 filesystem image, which must contain
@@ -147,8 +147,9 @@ track layout. The descriptor names its image files relative to the descriptor.
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `sony-playstation-1-chd`
-- **Converts From**: `sony-playstation-1-cbin`, `sony-playstation-1-ccd`, `sony-playstation-1-cue`, `sony-playstation-1-ecm`, `sony-playstation-1-iso`,
-  `sony-playstation-1-mds`, `sony-playstation-1-nrg`, `sony-playstation-1-pbp`, `sony-playstation-1-toc`
+- **Converts From**: `sony-playstation-1-cbin`, `sony-playstation-1-ccd`, `sony-playstation-1-cue`,
+  `sony-playstation-1-ecm`, `sony-playstation-1-iso`, `sony-playstation-1-isz`, `sony-playstation-1-mds`,
+  `sony-playstation-1-nrg`, `sony-playstation-1-pbp`, `sony-playstation-1-toc`
 
 Detection requires that track 1 is a Mode 2 data track containing an ISO 9660 filesystem image, which must contain
 either a SYSTEM.CNF file pointing at a valid PS-X executable or a PS-X executable named PSX.EXE. Filename structure,
@@ -183,14 +184,36 @@ The `raw` part holds the encoded file and the `data` part holds the decoded trac
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
 - **Format ID**: `sony-playstation-1-iso`
-- **Converts From**: `sony-playstation-1-cbin`, `sony-playstation-1-ccd`, `sony-playstation-1-chd`, `sony-playstation-1-cue`, `sony-playstation-1-ecm`,
-  `sony-playstation-1-mds`, `sony-playstation-1-nrg`, `sony-playstation-1-pbp`, `sony-playstation-1-toc`
+- **Converts From**: `sony-playstation-1-cbin`, `sony-playstation-1-ccd`, `sony-playstation-1-chd`,
+  `sony-playstation-1-cue`, `sony-playstation-1-ecm`, `sony-playstation-1-isz`, `sony-playstation-1-mds`,
+  `sony-playstation-1-nrg`, `sony-playstation-1-pbp`, `sony-playstation-1-toc`
 
 The image must hold only track 1, as a sequence of 2048-byte sectors without sector headers, which is treated as a Mode
 2 data track. Detection requires that it contains an ISO 9660 filesystem image, which must contain either a SYSTEM.CNF
 file pointing at a valid PS-X executable or a PS-X executable named PSX.EXE. The same fields as for BIN/CUE images are
 parsed. A majority of commercial Sony PlayStation game discs utilized more than one track, and this format cannot
 represent them accurately.
+
+### Sony PlayStation disc image in ISZ format
+
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Conditional
+- **Conditions**: ISZ encryption is unsupported.
+- **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
+- **Format ID**: `sony-playstation-1-isz`
+- **File Extensions**: `.isz` (first segment), `.i01`, `.i02`, … or numbered `.isz` (continuations)
+- **Verified Against Real Dumps**: No
+- **Detection**: Header and decoded disc structure
+
+UltraISO ISZ wraps the disc image in indexed chunks with zlib, bzip2, stored, or all-zero data.
+The decoded image uses the corresponding ISO disc format’s platform checks and metadata.
+
+Open the first segment, either `name.isz`, `name.part01.isz`, or `name.part001.isz`.
+FRIT finds the numbered companion files in the same directory or archive.
+
+[EZB Systems ISZ specification](https://www.ezbsystems.com/isz/iszspec.txt), [libMirage ISZ reader](https://github.com/cdemu/cdemu/blob/master/libmirage/filters/filter-isz/filter-stream.c)
 
 ### Sony PlayStation disc image in PBP format
 
@@ -205,8 +228,9 @@ represent them accurately.
 - **Detection**: PBP header, disc table, and disc structure
 - **File Extensions**: `.pbp`
 - **Format ID**: `sony-playstation-1-pbp`
-- **Converts From**: `sony-playstation-1-cbin`, `sony-playstation-1-ccd`, `sony-playstation-1-chd`, `sony-playstation-1-cue`, `sony-playstation-1-ecm`,
-  `sony-playstation-1-iso`, `sony-playstation-1-mds`, `sony-playstation-1-nrg`, `sony-playstation-1-toc`
+- **Converts From**: `sony-playstation-1-cbin`, `sony-playstation-1-ccd`, `sony-playstation-1-chd`,
+  `sony-playstation-1-cue`, `sony-playstation-1-ecm`, `sony-playstation-1-iso`, `sony-playstation-1-isz`,
+  `sony-playstation-1-mds`, `sony-playstation-1-nrg`, `sony-playstation-1-toc`
 
 Unencrypted PSISOIMG and PSTITLEIMG archives with up to five bootable PlayStation discs are supported. Stored and
 DEFLATE-compressed 2352-byte sectors are decoded using the track table. Audio tracks must share the sector block table
@@ -265,8 +289,8 @@ The ISO 9660 filesystem must contain a valid PlayStation boot executable named b
 - **ROM Selection**: Supply the `.cue` path, including its member path when archived. FRIT locates the companion files.
 - **Format ID**: `sony-playstation-2-cue`
 - **Converts From**: `sony-playstation-2-ccd`, `sony-playstation-2-chd`, `sony-playstation-2-chd-cd`,
-  `sony-playstation-2-cso`, `sony-playstation-2-iso`, `sony-playstation-2-mds`, `sony-playstation-2-nrg`,
-  `sony-playstation-2-toc`, `sony-playstation-2-zso`
+  `sony-playstation-2-cso`, `sony-playstation-2-iso`, `sony-playstation-2-isz`, `sony-playstation-2-mds`,
+  `sony-playstation-2-nrg`, `sony-playstation-2-toc`, `sony-playstation-2-zso`
 
 Detection requires that track 1 is a Mode 1 or Mode 2 data track containing an ISO 9660 filesystem image, which must
 contain a SYSTEM.CNF file whose BOOT2 entry points at an ELF (`\x7fELF`) executable. Filename structure and SYSTEM.CNF
@@ -369,13 +393,34 @@ The recorded medium distinguishes CDs from DVDs. DVD layer count is estimated fr
 - **File Extensions**: `.iso`
 - **Format ID**: `sony-playstation-2-iso`
 - **Converts From**: `sony-playstation-2-ccd`, `sony-playstation-2-chd`, `sony-playstation-2-chd-cd`,
-  `sony-playstation-2-cso`, `sony-playstation-2-cue`, `sony-playstation-2-mds`, `sony-playstation-2-nrg`,
-  `sony-playstation-2-toc`, `sony-playstation-2-zso`
+  `sony-playstation-2-cso`, `sony-playstation-2-cue`, `sony-playstation-2-isz`, `sony-playstation-2-mds`,
+  `sony-playstation-2-nrg`, `sony-playstation-2-toc`, `sony-playstation-2-zso`
 
 The image must hold only track 1, as a sequence of 2048-byte sectors without sector headers, up to dual-layer DVD-ROM
 capacity. Detection requires that it contains an ISO 9660 filesystem image with a SYSTEM.CNF file whose BOOT2 entry
 points at an ELF (`\x7fELF`) executable. Filename structure and SYSTEM.CNF fields are parsed. Layer count is estimated
 from size; CD-ROM images in ISO format are reported as single-layer DVD-ROMs.
+
+### Sony PlayStation 2 disc image in ISZ format
+
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Conditional
+- **Conditions**: ISZ encryption is unsupported.
+- **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
+- **Format ID**: `sony-playstation-2-isz`
+- **File Extensions**: `.isz` (first segment), `.i01`, `.i02`, … or numbered `.isz` (continuations)
+- **Verified Against Real Dumps**: No
+- **Detection**: Header and decoded disc structure
+
+UltraISO ISZ wraps the disc image in indexed chunks with zlib, bzip2, stored, or all-zero data.
+The decoded image uses the corresponding ISO disc format’s platform checks and metadata.
+
+Open the first segment, either `name.isz`, `name.part01.isz`, or `name.part001.isz`.
+FRIT finds the numbered companion files in the same directory or archive.
+
+[EZB Systems ISZ specification](https://www.ezbsystems.com/isz/iszspec.txt), [libMirage ISZ reader](https://github.com/cdemu/cdemu/blob/master/libmirage/filters/filter-isz/filter-stream.c)
 
 ### Sony PlayStation 2 disc image in CHD format
 
@@ -389,8 +434,8 @@ from size; CD-ROM images in ISO format are reported as single-layer DVD-ROMs.
 - **File Extensions**: `.chd`
 - **Format ID**: `sony-playstation-2-chd`
 - **Converts From**: `sony-playstation-2-ccd`, `sony-playstation-2-chd-cd`, `sony-playstation-2-cso`,
-  `sony-playstation-2-cue`, `sony-playstation-2-iso`, `sony-playstation-2-mds`, `sony-playstation-2-nrg`,
-  `sony-playstation-2-toc`, `sony-playstation-2-zso`
+  `sony-playstation-2-cue`, `sony-playstation-2-iso`, `sony-playstation-2-isz`, `sony-playstation-2-mds`,
+  `sony-playstation-2-nrg`, `sony-playstation-2-toc`, `sony-playstation-2-zso`
 
 DVD-style CHDs up to dual-layer DVD-ROM capacity containing an ISO 9660 filesystem with a SYSTEM.CNF file whose BOOT2
 entry points at an ELF (`\x7fELF`) executable are supported. Filename structure and SYSTEM.CNF fields are parsed. Layer
@@ -407,9 +452,9 @@ count is estimated from decoded size.
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `sony-playstation-2-chd-cd`
-- **Converts From**: `sony-playstation-2-ccd`, `sony-playstation-2-chd`, `sony-playstation-2-cso`, `sony-playstation-2-cue`,
-  `sony-playstation-2-iso`, `sony-playstation-2-mds`, `sony-playstation-2-nrg`, `sony-playstation-2-toc`,
-  `sony-playstation-2-zso`
+- **Converts From**: `sony-playstation-2-ccd`, `sony-playstation-2-chd`, `sony-playstation-2-cso`,
+  `sony-playstation-2-cue`, `sony-playstation-2-iso`, `sony-playstation-2-isz`, `sony-playstation-2-mds`,
+  `sony-playstation-2-nrg`, `sony-playstation-2-toc`, `sony-playstation-2-zso`
 
 CD-style CHDs whose track 1 is a Mode 1 or Mode 2 data track containing an ISO 9660 filesystem with a SYSTEM.CNF file
 whose BOOT2 entry points at an ELF (`\x7fELF`) executable are supported. Filename structure and SYSTEM.CNF fields are
@@ -567,14 +612,35 @@ available as stored.
 - **File Extensions**: `.iso`
 - **Format ID**: `sony-playstation-portable-iso`
 - **Converts From**: `sony-playstation-portable-chd`, `sony-playstation-portable-chd-cd`,
-  `sony-playstation-portable-cso`, `sony-playstation-portable-npdrm`, `sony-playstation-portable-pbp`,
-  `sony-playstation-portable-zso`
+  `sony-playstation-portable-cso`, `sony-playstation-portable-isz`, `sony-playstation-portable-npdrm`,
+  `sony-playstation-portable-pbp`, `sony-playstation-portable-zso`
 
 Game UMD images with 2048-byte sectors and an ISO 9660 filesystem are supported. Detection requires PSP_GAME/PARAM.SFO
 with category UG and PSP_GAME/SYSDIR/EBOOT.BIN starting with a PSP encrypted executable or ELF signature. Typed
 PARAM.SFO entries, including title, disc ID, and version when present, are parsed. Layer count is estimated from decoded
 size; trimmed dual-layer discs may appear single-layer. Images larger than dual-layer UMD capacity and PARAM.SFO files
 larger than 1 MiB are rejected. UMD Video and UMD Audio are unsupported.
+
+### Sony PlayStation Portable disc image in ISZ format
+
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Conditional
+- **Conditions**: ISZ encryption is unsupported.
+- **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490)
+- **Format ID**: `sony-playstation-portable-isz`
+- **File Extensions**: `.isz` (first segment), `.i01`, `.i02`, … or numbered `.isz` (continuations)
+- **Verified Against Real Dumps**: No
+- **Detection**: Header and decoded disc structure
+
+UltraISO ISZ wraps the disc image in indexed chunks with zlib, bzip2, stored, or all-zero data.
+The decoded image uses the corresponding ISO disc format’s platform checks and metadata.
+
+Open the first segment, either `name.isz`, `name.part01.isz`, or `name.part001.isz`.
+FRIT finds the numbered companion files in the same directory or archive.
+
+[EZB Systems ISZ specification](https://www.ezbsystems.com/isz/iszspec.txt), [libMirage ISZ reader](https://github.com/cdemu/cdemu/blob/master/libmirage/filters/filter-isz/filter-stream.c)
 
 ### Sony PlayStation Portable disc image in CHD format
 
@@ -588,8 +654,8 @@ larger than 1 MiB are rejected. UMD Video and UMD Audio are unsupported.
 - **File Extensions**: `.chd`
 - **Format ID**: `sony-playstation-portable-chd`
 - **Converts From**: `sony-playstation-portable-chd-cd`, `sony-playstation-portable-cso`,
-  `sony-playstation-portable-iso`, `sony-playstation-portable-npdrm`, `sony-playstation-portable-pbp`,
-  `sony-playstation-portable-zso`
+  `sony-playstation-portable-iso`, `sony-playstation-portable-isz`, `sony-playstation-portable-npdrm`,
+  `sony-playstation-portable-pbp`, `sony-playstation-portable-zso`
 
 DVD-style CHDs containing a game UMD are supported. Detection, parsed fields, size constraints, and layer estimation are
 the same as for ISO images.
@@ -676,8 +742,8 @@ PSP key material. Game detection, parsed fields, and size constraints follow the
 - **File Extensions**: `.pbp`
 - **Format ID**: `sony-playstation-portable-pbp`
 - **Converts From**: `sony-playstation-portable-chd`, `sony-playstation-portable-chd-cd`,
-  `sony-playstation-portable-cso`, `sony-playstation-portable-iso`, `sony-playstation-portable-npdrm`,
-  `sony-playstation-portable-zso`
+  `sony-playstation-portable-cso`, `sony-playstation-portable-iso`, `sony-playstation-portable-isz`,
+  `sony-playstation-portable-npdrm`, `sony-playstation-portable-zso`
 
 NPUMDIMG archives with plaintext headers and unencrypted blocks are supported. Stored and LZRC-compressed blocks are
 decoded. Game detection, parsed fields, size constraints, and layer estimation follow the ISO format.

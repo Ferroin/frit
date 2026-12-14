@@ -58,6 +58,7 @@ from ...rom.optical.chd.file import CHDTuning
 from ...rom.optical.convert import optical_converter
 from ...rom.optical.cue import HIGH_DENSITY_LBA, CUETrackType
 from ...types.format import PRIORITY_MEDIA, PRIORITY_MULTI_FILE, PRIORITY_STEP
+lazy from .._isz import isz_capacity, load_isz
 lazy from ...file import open_file, retain_opened_file
 lazy from ...rom.fs.iso9660 import ISO9660Image
 lazy from ...rom.optical.base import retain_disc_sources
@@ -1017,7 +1018,7 @@ class MILCDCUE(
     media_types=(OpticalMedia.CD,),
     ra_hash=RADreamcastHash,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('cue', 'media-mil-cd', 'nrg', 'toc', 'ccd', 'cdi', 'chd', 'iso', 'mds'),
+    converter=optical_converter('cue', 'media-mil-cd', 'nrg', 'toc', 'ccd', 'cdi', 'chd', 'iso', 'isz', 'mds'),
 ):
     '''Dreamcast MIL-CD disc images in BIN/CUE format.'''
     __slots__ = ()
@@ -1104,7 +1105,7 @@ class MILCDCHD(
     media_types=(OpticalMedia.CD,),
     ra_hash=RADreamcastHash,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-cd', 'media-mil-cd', 'nrg', 'ccd', 'cdi', 'cue', 'toc', 'iso', 'mds', plugin_id='sega_dreamcast'),
+    converter=optical_converter('chd-cd', 'media-mil-cd', 'nrg', 'ccd', 'cdi', 'cue', 'toc', 'iso', 'isz', 'mds', plugin_id='sega_dreamcast'),
 ):
     '''Dreamcast MIL-CD disc images in CD-style CHD format (`chdman createcd`).'''
     __slots__ = ()
@@ -1125,7 +1126,7 @@ class MILCDISO(
     media_types=(OpticalMedia.CD,),
     ra_hash=RADreamcastHash,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('iso', 'media-mil-cd', 'nrg', 'ccd', 'cdi', 'chd', 'cue', 'toc', 'mds'),
+    converter=optical_converter('iso', 'media-mil-cd', 'nrg', 'ccd', 'cdi', 'chd', 'cue', 'toc', 'mds', 'isz'),
 ):
     '''Dreamcast MIL-CD disc images in ISO format with 2048-byte sectors.'''
     __slots__ = ()
@@ -1133,6 +1134,27 @@ class MILCDISO(
     @classmethod
     def _load(cls: type[MILCDISO], file: FileObjectInfo) -> DiscSource:
         return load_iso(file, track_type=CUETrackType.MODE1_2048)
+
+
+class MILCDISZ(
+    MILCDISO,
+    meta=_OpticalROMMeta,
+    name='Sega Dreamcast MIL-CD Disc Image (ISZ)',
+    id='media-mil-cd-isz',
+    file_extensions=frozenset({'.isz'}),
+    priority=_MIL_CD_PRIORITY,
+    platform=PLATFORM,
+    multi_file=True,
+    media_types=(OpticalMedia.CD,),
+    ra_hash=RADreamcastHash,
+    lr_crc=LibRetroSerial,
+):
+    '''UltraISO compressed image of the corresponding disc.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[MILCDISZ], file: FileObjectInfo) -> DiscSource:
+        return load_isz(file, max_size=isz_capacity(cls.META.media))
 
 
 class MILCDCDI(
@@ -1168,6 +1190,7 @@ MIL_CD: Final = CompoundROMFormat(
         MILCDMDS, MILCDNRG,
         MILCDCHD,
         MILCDISO,
+        MILCDISZ,
         MILCDCDI,
     ),
 )
@@ -1181,6 +1204,7 @@ FORMATS: Final = (
     MILCDCHD,
     MILCDCUE,
     MILCDISO,
+    MILCDISZ,
     MILCDMDS,
     MILCDNRG,
     MILCDTOC,

@@ -24,6 +24,7 @@ from ...rom.optical.base import (
 )
 from ...rom.optical.convert import optical_converter
 from ...types.format import PRIORITY_MEDIA
+lazy from .._isz import isz_capacity, load_isz
 lazy from ...rom.fs.iso9660 import ISO9660Image
 lazy from ...rom.fs.udf import UDFImage
 lazy from ...rom.optical.cue import CUETrackType
@@ -104,7 +105,7 @@ class DVDVideoCUE(
     media_types=_DVD_MEDIA_TYPES,
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('cue', 'media-dvd-video', 'nrg', 'toc', 'chd', 'chd-cd', 'iso', 'mds'),
+    converter=optical_converter('cue', 'media-dvd-video', 'nrg', 'toc', 'chd', 'chd-cd', 'iso', 'isz', 'mds'),
 ):
     '''DVD Video disc images in BIN/CUE format.'''
     __slots__ = ()
@@ -125,7 +126,7 @@ class DVDVideoCHD(
     media_types=_DVD_MEDIA_TYPES,
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-dvd', 'media-dvd-video', 'nrg', 'chd-cd', 'cue', 'toc', 'iso', 'mds', plugin_id='media_dvd'),
+    converter=optical_converter('chd-dvd', 'media-dvd-video', 'nrg', 'chd-cd', 'cue', 'toc', 'iso', 'isz', 'mds', plugin_id='media_dvd'),
 ):
     '''DVD Video disc images in DVD-style CHD format (`chdman createdvd`).'''
     __slots__ = ()
@@ -166,7 +167,7 @@ class DVDVideoISO(
     media_types=_DVD_MEDIA_TYPES,
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('iso', 'media-dvd-video', 'nrg', 'chd', 'chd-cd', 'cue', 'toc', 'mds'),
+    converter=optical_converter('iso', 'media-dvd-video', 'nrg', 'chd', 'chd-cd', 'cue', 'toc', 'mds', 'isz'),
 ):
     '''DVD Video disc images in ISO format with 2048-byte sectors.'''
     __slots__ = ()
@@ -174,6 +175,27 @@ class DVDVideoISO(
     @classmethod
     def _load(cls: type[DVDVideoISO], file: FileObjectInfo) -> DiscSource:
         return load_iso(file, track_type=CUETrackType.MODE1_2048)
+
+
+class DVDVideoISZ(
+    DVDVideoISO,
+    meta=_OpticalROMMeta,
+    name='DVD Video Disc Image (ISZ)',
+    id='media-dvd-video-isz',
+    file_extensions=frozenset({'.isz'}),
+    priority=PRIORITY,
+    platform=PLATFORM,
+    multi_file=True,
+    media_types=_DVD_MEDIA_TYPES,
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroSerial,
+):
+    '''UltraISO compressed image of the corresponding disc.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[DVDVideoISZ], file: FileObjectInfo) -> DiscSource:
+        return load_isz(file, max_size=isz_capacity(cls.META.media))
 
 
 class DVDVideoMDS(
@@ -223,7 +245,7 @@ DVD_VIDEO: Final = CompoundROMFormat(
     priority=PRIORITY_MEDIA,
     aliases=frozenset(),
     platform=PLATFORM,
-    formats=(DVDVideoCUE, DVDVideoTOC, DVDVideoCHD, DVDVideoCHDCD, DVDVideoISO, DVDVideoMDS, DVDVideoNRG),
+    formats=(DVDVideoCUE, DVDVideoTOC, DVDVideoCHD, DVDVideoCHDCD, DVDVideoISO, DVDVideoISZ, DVDVideoMDS, DVDVideoNRG),
 )
 
 
@@ -234,6 +256,7 @@ FORMATS: Final = (
     DVDVideoCHDCD,
     DVDVideoCUE,
     DVDVideoISO,
+    DVDVideoISZ,
     DVDVideoMDS,
     DVDVideoNRG,
     DVDVideoTOC,

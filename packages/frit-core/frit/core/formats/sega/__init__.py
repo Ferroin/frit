@@ -13,6 +13,7 @@ lazy from .dreamcast import (
     MILCDCHD,
     MILCDCUE,
     MILCDISO,
+    MILCDISZ,
     MILCDMDS,
     MILCDNRG,
     MILCDTOC,
@@ -24,9 +25,22 @@ lazy from .dreamcast import (
     DreamcastTOC,
     MILCDDisc,
 )
-lazy from .mcd import MEGA_CD, MegaCDCCD, MegaCDCHD, MegaCDCUE, MegaCDDisc, MegaCDISO, MegaCDMDS, MegaCDNRG, MegaCDRaw, MegaCDTOC
+lazy from .mcd import MEGA_CD, MegaCDCCD, MegaCDCHD, MegaCDCUE, MegaCDDisc, MegaCDISO, MegaCDISZ, MegaCDMDS, MegaCDNRG, MegaCDRaw, MegaCDTOC
 lazy from .md import MCDBoot, MDHeader, MegaDrive, Pico, Sega32X, TeraDrive, TeraDrive68k, TeraDrivex86, TMSSBoot
-lazy from .saturn import SATURN, SaturnCCD, SaturnCHD, SaturnCUE, SaturnDisc, SaturnISO, SaturnMDS, SaturnNRG, SaturnSSF, SaturnTOC, SSFHeader
+lazy from .saturn import (
+    SATURN,
+    SaturnCCD,
+    SaturnCHD,
+    SaturnCUE,
+    SaturnDisc,
+    SaturnISO,
+    SaturnISZ,
+    SaturnMDS,
+    SaturnNRG,
+    SaturnSSF,
+    SaturnTOC,
+    SSFHeader,
+)
 lazy from .sg1k import SG1000
 lazy from .sms import SMS, CodemastersHeader, GameGear, SDSCHeader, SMSHeader, SMSLegacy, SMSModern
 
@@ -55,6 +69,7 @@ __all__: Final = (
     'MILCDNRG',
     'MILCDDisc',
     'MILCDISO',
+    'MILCDISZ',
     'MIL_CD',
     'MegaCDCHD',
     'MegaCDCUE',
@@ -65,6 +80,7 @@ __all__: Final = (
     'MegaCDDisc',
     'MegaCDRaw',
     'MegaCDISO',
+    'MegaCDISZ',
     'MegaDrive',
     'Pico',
     'SATURN',
@@ -80,6 +96,7 @@ __all__: Final = (
     'SaturnNRG',
     'SaturnDisc',
     'SaturnISO',
+    'SaturnISZ',
     'SMSHeader',
     'SMSLegacy',
     'SMSModern',

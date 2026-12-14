@@ -224,7 +224,7 @@ def test_registry_ids() -> None:
     for alias in ('sega-mega-cd-iso', 'sega-cd-iso', 'mcd-iso', 'scd-iso'):
         assert FORMAT_REGISTRY[alias] is MegaCDISO
 
-    assert MEGA_CD.META.file_extensions == frozenset({'.bin', '.cue', '.ccd', '.mds', '.nrg', '.chd', '.iso', '.toc'})
+    assert MEGA_CD.META.file_extensions == frozenset({'.bin', '.cue', '.ccd', '.mds', '.nrg', '.chd', '.iso', '.isz', '.toc'})
 
 
 def test_separate_files(write_disc: DiscWriter) -> None:

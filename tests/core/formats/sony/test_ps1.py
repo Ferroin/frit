@@ -441,7 +441,7 @@ def test_registry_ids() -> None:
         assert FORMAT_REGISTRY[alias] is PlayStationECM
 
     assert PLAYSTATION.META.file_extensions == frozenset({
-        '.bin', '.cbin', '.cbn', '.ccd', '.chd', '.cue', '.ecm', '.img', '.iso', '.mds', '.nrg', '.pbp', '.toc',
+        '.bin', '.cbin', '.cbn', '.ccd', '.chd', '.cue', '.ecm', '.img', '.iso', '.isz', '.mds', '.nrg', '.pbp', '.toc',
     })
 
 
