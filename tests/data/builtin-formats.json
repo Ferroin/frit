@@ -3286,6 +3286,9 @@
       ".do": [
         "apple-ii-dos-order"
       ],
+      ".dol": [
+        "nintendo-gamecube-dol"
+      ],
       ".dsf": [
         "unknown-portable-sound-format"
       ],
@@ -4296,6 +4299,7 @@
       "nintendo-gameboy-gbs",
       "nintendo-gameboy-gbx",
       "nintendo-gamecube-ciso",
+      "nintendo-gamecube-dol",
       "nintendo-gamecube-gcz",
       "nintendo-gamecube-iso",
       "nintendo-gamecube-isz",
