@@ -517,10 +517,11 @@ before RomFS within each partition. ExeFS files are read as stored. FRIT does no
 ### Nintendo 3DS cartridge dump in CCI format
 
 - **Detect Support**: Yes
-- **Read Support**: Yes
+- **Read Support**: Conditional
 - **Write Support**: Yes
 - **Filesystem Access**: Conditional
-- **Conditions**: Filesystem access requires an unencrypted NCCH partition.
+- **Conditions**: Decryption of encrypted NCCH partitions is not supported and is planned for a future version;
+  unencrypted sections are read directly, and filesystem access requires an unencrypted NCCH partition.
 - **Supported Filesystems**: [ExeFS](../filesystem.md#exefs), [RomFS](../filesystem.md#romfs)
 - **Verified Against Real Dumps**: Yes
 - **Detection**: NCSD and executable NCCH headers
@@ -535,10 +536,11 @@ partition extents. The image can be trimmed or padded and contain encrypted or d
 ### Nintendo 3DS cartridge dump in ZCCI format
 
 - **Detect Support**: Yes
-- **Read Support**: Yes
+- **Read Support**: Conditional
 - **Write Support**: Yes
 - **Filesystem Access**: Conditional
-- **Conditions**: Filesystem access requires an unencrypted NCCH partition.
+- **Conditions**: Decryption of encrypted NCCH partitions is not supported and is planned for a future version;
+  unencrypted sections are read directly, and filesystem access requires an unencrypted NCCH partition.
 - **Supported Filesystems**: [ExeFS](../filesystem.md#exefs), [RomFS](../filesystem.md#romfs)
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Z3DS version 1 header declaring NCSD, seek table, and decoded cartridge headers
@@ -549,6 +551,151 @@ partition extents. The image can be trimmed or padded and contain encrypted or d
 [Azahar's Z3DS wrapper](https://github.com/azahar-emu/azahar/pull/1208) contains a seekable Zstandard stream. The
 `data` part exposes the complete decoded cartridge image. Optional wrapper metadata and seek-table checksums are
 skipped. Zstandard validates checksums embedded in compressed frames.
+
+### Nintendo 3DS executable content in CXI format
+
+- **Detect Support**: Yes
+- **Read Support**: Conditional
+- **Write Support**: Yes
+- **Filesystem Access**: Conditional
+- **Conditions**: Decryption of encrypted NCCH images is not supported and is planned for a future version;
+  unencrypted sections are read directly, and filesystem access requires an unencrypted NCCH image.
+- **Supported Filesystems**: [ExeFS](../filesystem.md#exefs), [RomFS](../filesystem.md#romfs)
+- **Verified Against Real Dumps**: No
+- **Detection**: NCCH header at offset `0x100` with the executable flag set
+- **File Extensions**: `.cxi`, `.app`
+- **Format ID**: `nintendo-3ds-cxi`
+- **Converts From**: `nintendo-3ds-zcxi`
+
+A standalone executable [NCCH](https://www.3dbrew.org/wiki/NCCH) container. The `data` part contains the complete NCCH
+image. Unencrypted images expose their ExeFS and RomFS filesystems as `fs0`, `fs1`, and so on.
+
+### Nintendo 3DS executable content in ZCXI format
+
+- **Detect Support**: Yes
+- **Read Support**: Conditional
+- **Write Support**: Yes
+- **Filesystem Access**: Conditional
+- **Conditions**: Decryption of encrypted NCCH images is not supported and is planned for a future version;
+  unencrypted sections are read directly, and filesystem access requires an unencrypted NCCH image.
+- **Supported Filesystems**: [ExeFS](../filesystem.md#exefs), [RomFS](../filesystem.md#romfs)
+- **Verified Against Real Dumps**: No
+- **Detection**: Z3DS version 1 header declaring NCCH, seek table, and decoded NCCH header
+- **File Extensions**: `.zcxi`
+- **Format ID**: `nintendo-3ds-zcxi`
+- **Converts From**: `nintendo-3ds-cxi`
+
+[Azahar's Z3DS wrapper](https://github.com/azahar-emu/azahar/pull/1208) around a standalone executable NCCH (CXI)
+image. The `data` part exposes the complete decoded CXI image.
+
+### Nintendo 3DS homebrew executable in 3DSX format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Conditional
+- **Conditions**: Filesystem access requires an extended header with a RomFS section.
+- **Supported Filesystems**: [RomFS](../filesystem.md#romfs)
+- **Verified Against Real Dumps**: No
+- **Detection**: `3DSX` header signature, header/relocation sizes, segment sizes, and optional extended header
+- **File Extensions**: `.3dsx`
+- **Format ID**: `nintendo-3ds-3dsx`
+- **Converts From**: `nintendo-3ds-z3dsx`
+
+A relocatable [3DSX](https://www.3dbrew.org/wiki/3DSX_Format) homebrew executable. The `data` part contains the
+complete executable. When an extended header is present, optional SMDH metadata is exposed as `smdh` and an embedded
+RomFS image is exposed as `fs0`.
+
+### Nintendo 3DS homebrew executable in Z3DSX format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: Yes
+- **Filesystem Access**: Conditional
+- **Conditions**: Filesystem access requires an extended header with a RomFS section.
+- **Supported Filesystems**: [RomFS](../filesystem.md#romfs)
+- **Verified Against Real Dumps**: No
+- **Detection**: Z3DS version 1 header declaring 3DSX, seek table, and decoded 3DSX header
+- **File Extensions**: `.z3dsx`
+- **Format ID**: `nintendo-3ds-z3dsx`
+- **Converts From**: `nintendo-3ds-3dsx`
+
+[Azahar's Z3DS wrapper](https://github.com/azahar-emu/azahar/pull/1208) around a 3DSX homebrew executable. The `data`
+part exposes the complete decoded 3DSX file.
+
+### Nintendo 3DS distribution archive in CIA format
+
+- **Detect Support**: Yes
+- **Read Support**: Conditional
+- **Write Support**: Yes
+- **Filesystem Access**: Conditional
+- **Conditions**: Decryption of encrypted CIA content is not supported and is planned for a future version;
+  unencrypted sections are read directly, and filesystem access requires unencrypted NCCH content.
+- **Supported Filesystems**: [ExeFS](../filesystem.md#exefs), [RomFS](../filesystem.md#romfs)
+- **Verified Against Real Dumps**: No
+- **Detection**: Version 0 CIA header of size `0x2020` with valid 64-byte aligned section extents
+- **File Extensions**: `.cia`
+- **Format ID**: `nintendo-3ds-cia`
+- **Converts From**: `nintendo-3ds-zcia`
+
+A [CTR Importable Archive (CIA)](https://www.3dbrew.org/wiki/CIA). The unencrypted archive sections are exposed as
+`header`, `cert`, `ticket`, `tmd`, `content`, and optional `meta`. Decryption of encrypted content is a task for a
+future version; when `content` is an unencrypted NCCH, its filesystems are exposed as `fs0`, `fs1`, and so on.
+
+### Nintendo 3DS distribution archive in ZCIA format
+
+- **Detect Support**: Yes
+- **Read Support**: Conditional
+- **Write Support**: Yes
+- **Filesystem Access**: Conditional
+- **Conditions**: Decryption of encrypted CIA content is not supported and is planned for a future version;
+  unencrypted sections are read directly, and filesystem access requires unencrypted NCCH content.
+- **Supported Filesystems**: [ExeFS](../filesystem.md#exefs), [RomFS](../filesystem.md#romfs)
+- **Verified Against Real Dumps**: No
+- **Detection**: Z3DS version 1 header declaring CIA, seek table, and decoded CIA header
+- **File Extensions**: `.zcia`
+- **Format ID**: `nintendo-3ds-zcia`
+- **Converts From**: `nintendo-3ds-cia`
+
+[Azahar's Z3DS wrapper](https://github.com/azahar-emu/azahar/pull/1208) around a CIA distribution archive. The `data`
+part exposes the complete decoded CIA archive. Decryption of encrypted content is planned for a future version.
+
+### Nintendo 3DS application bundle in BCCI format
+
+- **Detect Support**: Yes
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Conditional
+- **Conditions**: Decryption of encrypted NCCH partitions and CIA content is not supported and is planned for a future
+  version; unencrypted sections are read directly, and filesystem access requires an unencrypted NCCH partition in the
+  primary CCI image.
+- **Supported Filesystems**: [ExeFS](../filesystem.md#exefs), [RomFS](../filesystem.md#romfs)
+- **Verified Against Real Dumps**: No
+- **Detection**: Uncompressed TAR archive containing one valid CCI/ZCCI image and zero or more CIA/ZCIA members
+- **File Extensions**: `.bcci`
+- **Format ID**: `nintendo-3ds-bcci`
+
+An [Azahar application bundle](https://github.com/azahar-emu/azahar/pull/2369) stored as an uncompressed TAR archive
+containing one runnable CCI or ZCCI image (exposed as `data`, decoded if Z3DS-wrapped) and optional CIA or ZCIA
+members (exposed as `cia0`, `cia1`, and so on).
+
+### Nintendo 3DS application bundle in BCXI format
+
+- **Detect Support**: Yes
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Conditional
+- **Conditions**: Decryption of encrypted NCCH images and CIA content is not supported and is planned for a future
+  version; unencrypted sections are read directly, and filesystem access requires an unencrypted primary CXI image.
+- **Supported Filesystems**: [ExeFS](../filesystem.md#exefs), [RomFS](../filesystem.md#romfs)
+- **Verified Against Real Dumps**: No
+- **Detection**: Uncompressed TAR archive containing one valid CXI/ZCXI image and zero or more CIA/ZCIA members
+- **File Extensions**: `.bcxi`
+- **Format ID**: `nintendo-3ds-bcxi`
+
+An [Azahar application bundle](https://github.com/azahar-emu/azahar/pull/2369) stored as an uncompressed TAR archive
+containing one runnable CXI or ZCXI image (exposed as `data`, decoded if Z3DS-wrapped) and optional CIA or ZCIA
+members (exposed as `cia0`, `cia1`, and so on).
 
 ## `nintendo_n64` plugin
 

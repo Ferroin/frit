@@ -3053,6 +3053,9 @@
       ".3ds": [
         "nintendo-3ds-cci"
       ],
+      ".3dsx": [
+        "nintendo-3ds-3dsx"
+      ],
       ".68k": [
         "sega-mega-drive",
         "sega-pico",
@@ -3088,9 +3091,18 @@
       ".agb": [
         "nintendo-gameboy-advance"
       ],
+      ".app": [
+        "nintendo-3ds-cxi"
+      ],
       ".arduboy": [
         "arduboy-arduboy-fx-package",
         "arduboy-arduboy-package"
+      ],
+      ".bcci": [
+        "nintendo-3ds-bcci"
+      ],
+      ".bcxi": [
+        "nintendo-3ds-bcxi"
       ],
       ".bex": [
         "doom-bex"
@@ -3239,6 +3251,9 @@
         "fairchild-channel-f-chf",
         "fairchild-channel-f-raw"
       ],
+      ".cia": [
+        "nintendo-3ds-cia"
+      ],
       ".ciso": [
         "nintendo-gamecube-ciso",
         "nintendo-wii-ciso"
@@ -3288,6 +3303,9 @@
         "sony-playstation-1-cue",
         "sony-playstation-2-cue",
         "unknown-cue"
+      ],
+      ".cxi": [
+        "nintendo-3ds-cxi"
       ],
       ".d13": [
         "apple-ii-d13"
@@ -4128,6 +4146,9 @@
       ".z3ds": [
         "nintendo-3ds-zcci"
       ],
+      ".z3dsx": [
+        "nintendo-3ds-z3dsx"
+      ],
       ".z64": [
         "nintendo-64-native"
       ],
@@ -4137,6 +4158,12 @@
       ],
       ".zcci": [
         "nintendo-3ds-zcci"
+      ],
+      ".zcia": [
+        "nintendo-3ds-zcia"
+      ],
+      ".zcxi": [
+        "nintendo-3ds-zcxi"
       ],
       ".zip": [
         "arcade"
@@ -4351,8 +4378,16 @@
       "nec-pc-fx-toc",
       "nec-supergrafx-copier",
       "nec-supergrafx-raw",
+      "nintendo-3ds-3dsx",
+      "nintendo-3ds-bcci",
+      "nintendo-3ds-bcxi",
       "nintendo-3ds-cci",
+      "nintendo-3ds-cia",
+      "nintendo-3ds-cxi",
+      "nintendo-3ds-z3dsx",
       "nintendo-3ds-zcci",
+      "nintendo-3ds-zcia",
+      "nintendo-3ds-zcxi",
       "nintendo-64-64dd",
       "nintendo-64-byte-swapped",
       "nintendo-64-little-endian",

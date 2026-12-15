@@ -137,8 +137,8 @@ verification status.
 | [NEC SuperGrafx card dump with copier header](./rom/nec.md#nec-supergrafx-card-dump-with-copier-header) | ✅ | ✅ | ❌ | — | ❌ |
 | [NEC SuperGrafx raw card dump](./rom/nec.md#nec-supergrafx-raw-card-dump) | ✅ | ✅ | ✅ | — | ✅ |
 | [Nichibutsu My Vision cartridge dump](./UNSUPPORTED.md#nichibutsu-my-vision-cartridge-dump) | ❌ | ❌ | ❌ | — | — |
-| [Nintendo 3DS cartridge dump in CCI format](./rom/nintendo.md#nintendo-3ds-cartridge-dump-in-cci-format) | ✅ | ✅ | ✅ | ⚠️ | ✅ |
-| [Nintendo 3DS cartridge dump in ZCCI format](./rom/nintendo.md#nintendo-3ds-cartridge-dump-in-zcci-format) | ✅ | ✅ | ✅ | ⚠️ | ✅ |
+| [Nintendo 3DS cartridge dump in CCI format](./rom/nintendo.md#nintendo-3ds-cartridge-dump-in-cci-format) | ✅ | ⚠️ | ✅ | ⚠️ | ✅ |
+| [Nintendo 3DS cartridge dump in ZCCI format](./rom/nintendo.md#nintendo-3ds-cartridge-dump-in-zcci-format) | ✅ | ⚠️ | ✅ | ⚠️ | ✅ |
 | [Nintendo 64 cartridge dump in Big Endian format](./rom/nintendo.md#nintendo-64-cartridge-dump-in-big-endian-format) | ✅ | ✅ | ✅ | — | ✅ |
 | [Nintendo 64 cartridge dump in Byte Swapped format](./rom/nintendo.md#nintendo-64-cartridge-dump-in-byte-swapped-format) | ✅ | ✅ | ✅ | — | ❌ |
 | [Nintendo 64 cartridge dump in Little Endian format](./rom/nintendo.md#nintendo-64-cartridge-dump-in-little-endian-format) | ✅ | ✅ | ✅ | — | ❌ |
@@ -658,14 +658,15 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [MS-DOS batch script](./UNSUPPORTED.md#ms-dos-batch-script) | ❌ | ❌ | ❌ | — | — |
 | [MS-DOS executable in MZ format](./UNSUPPORTED.md#ms-dos-executable-in-mz-format) | ❌ | ❌ | ❌ | — | — |
 | [MS-DOS program in COM format](./UNSUPPORTED.md#ms-dos-program-in-com-format) | ❌ | ❌ | ❌ | — | — |
-| [Nintendo 3DS application bundle in BCCI / BCXI format](./UNSUPPORTED.md#nintendo-3ds-application-bundle-in-bcci--bcxi-format) | ❌ | ❌ | ❌ | — | — |
-| [Nintendo 3DS compressed distribution archive in ZCIA format](./UNSUPPORTED.md#nintendo-3ds-compressed-distribution-archive-in-zcia-format) | ❌ | ❌ | ❌ | — | — |
-| [Nintendo 3DS compressed homebrew executable in Z3DSX format](./UNSUPPORTED.md#nintendo-3ds-compressed-homebrew-executable-in-z3dsx-format) | ❌ | ❌ | ❌ | — | — |
-| [Nintendo 3DS compressed NCCH executable content in ZCXI format](./UNSUPPORTED.md#nintendo-3ds-compressed-ncch-executable-content-in-zcxi-format) | ❌ | ❌ | ❌ | — | — |
-| [Nintendo 3DS encrypted distribution archive in CIA format](./UNSUPPORTED.md#nintendo-3ds-encrypted-distribution-archive-in-cia-format) | ❌ | ❌ | ❌ | — | — |
+| [Nintendo 3DS application bundle in BCCI format](./rom/nintendo.md#nintendo-3ds-application-bundle-in-bcci-format) | ✅ | ⚠️ | ❌ | ⚠️ | ❌ |
+| [Nintendo 3DS application bundle in BCXI format](./rom/nintendo.md#nintendo-3ds-application-bundle-in-bcxi-format) | ✅ | ⚠️ | ❌ | ⚠️ | ❌ |
+| [Nintendo 3DS distribution archive in CIA format](./rom/nintendo.md#nintendo-3ds-distribution-archive-in-cia-format) | ✅ | ⚠️ | ✅ | ⚠️ | ❌ |
+| [Nintendo 3DS distribution archive in ZCIA format](./rom/nintendo.md#nintendo-3ds-distribution-archive-in-zcia-format) | ✅ | ⚠️ | ✅ | ⚠️ | ❌ |
+| [Nintendo 3DS executable content in CXI format](./rom/nintendo.md#nintendo-3ds-executable-content-in-cxi-format) | ✅ | ⚠️ | ✅ | ⚠️ | ❌ |
+| [Nintendo 3DS executable content in ZCXI format](./rom/nintendo.md#nintendo-3ds-executable-content-in-zcxi-format) | ✅ | ⚠️ | ✅ | ⚠️ | ❌ |
 | [Nintendo 3DS executable in ELF format](./UNSUPPORTED.md#nintendo-3ds-executable-in-elf-format) | ❌ | ❌ | ❌ | — | — |
-| [Nintendo 3DS homebrew executable in 3DSX format](./UNSUPPORTED.md#nintendo-3ds-homebrew-executable-in-3dsx-format) | ❌ | ❌ | ❌ | — | — |
-| [Nintendo 3DS standalone NCCH executable content in CXI format](./UNSUPPORTED.md#nintendo-3ds-standalone-ncch-executable-content-in-cxi-format) | ❌ | ❌ | ❌ | — | — |
+| [Nintendo 3DS homebrew executable in 3DSX format](./rom/nintendo.md#nintendo-3ds-homebrew-executable-in-3dsx-format) | ✅ | ✅ | ✅ | ⚠️ | ❌ |
+| [Nintendo 3DS homebrew executable in Z3DSX format](./rom/nintendo.md#nintendo-3ds-homebrew-executable-in-z3dsx-format) | ✅ | ✅ | ✅ | ⚠️ | ❌ |
 | [Nintendo DSi decrypted digital title in NDS format](./rom/nintendo.md#nintendo-dsi-decrypted-digital-title-in-nds-format) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Nintendo DSi decrypted digital title in NDS format with SuperCard header](./rom/nintendo.md#nintendo-dsi-decrypted-digital-title-in-nds-format-with-supercard-header) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Nintendo DSi digital distribution archive in TAD format](./rom/nintendo.md#nintendo-dsi-digital-distribution-archive-in-tad-format) | ✅ | 🔒 | ❌ | 🔒 | ❌ |

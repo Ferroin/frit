@@ -48,7 +48,18 @@ lazy from .gamecube import (
     GameCubeWIA,
 )
 lazy from .gba import GameBoyAdvance, GameBoyAdvanceGSF, GBAHeader, GSFHeader
-lazy from .n3ds import Nintendo3DSCCI, Nintendo3DSZCCI
+lazy from .n3ds import (
+    Nintendo3DS3DSX,
+    Nintendo3DSBCCI,
+    Nintendo3DSBCXI,
+    Nintendo3DSCCI,
+    Nintendo3DSCIA,
+    Nintendo3DSCXI,
+    Nintendo3DSZ3DSX,
+    Nintendo3DSZCCI,
+    Nintendo3DSZCIA,
+    Nintendo3DSZCXI,
+)
 lazy from .n64 import N64, N64DD, N64BSHeader, N64ByteSwapped, N64LittleEndian, N64LittleEndianHeader, N64Native, N64NativeHeader
 lazy from .nes import NES2, NESNSF, TNES, UNIF, NESNSFe, NESRaw, NSFeHeader, NSFHeader, TNESHeader, UNIFHeader, iNES, iNESHeader
 lazy from .pokemon_mini import MiniHeader, PokemonMini
@@ -104,8 +115,16 @@ __all__: Final = (
     'NINTENDO_WII',
     'NDSHeader',
     'NDSSuperCardHeader',
+    'Nintendo3DS3DSX',
+    'Nintendo3DSBCCI',
+    'Nintendo3DSBCXI',
     'Nintendo3DSCCI',
+    'Nintendo3DSCIA',
+    'Nintendo3DSCXI',
+    'Nintendo3DSZ3DSX',
     'Nintendo3DSZCCI',
+    'Nintendo3DSZCIA',
+    'Nintendo3DSZCXI',
     'NintendoDS',
     'NintendoDSi',
     'NintendoDSiDigital',
