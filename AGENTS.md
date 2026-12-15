@@ -462,6 +462,7 @@ package.
 
 - Code coverage MUST be measured using the percentage reported by `coverage` when invoked through pytest with
   `--cov`, using the repository's coverage configuration.
+- Code coverage MUST only consider deterministic tests.
 - Coverage MUST be evaluated from the combined coverage data for all platforms available for testing. Combine the
   recorded statements and branch outcomes for the same source revision before reporting percentages.
 - The coverage goal SHOULD be 100% for each module.
