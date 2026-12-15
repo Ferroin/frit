@@ -12,15 +12,18 @@ lazy import os
 
 lazy from pathlib import Path
 
-from .base import Patch, PatchFormat, Payload, Reader, _PatchMeta, check_limit, read_at
+from .base import CreatablePatch, GenerateFlag, Patch, PatchFormat, Payload, Reader, _PatchMeta, check_limit, read_at
 from ...types.format import CompoundFormat
 from ...types.info import InfoDict, ObjectInfo
-lazy from .exceptions import InvalidPatch, InvalidSource
-lazy from .util import RecordOverlay
+lazy from .base import generation_observer
+lazy from .exceptions import InvalidPatch, InvalidSource, InvalidTarget
+lazy from .util import RecordOverlay, diff_runs, read_padded
 lazy from ...types.format import FormatMatch
 lazy from ...util import file_size, open_shared, stream_lock, write_all
 
 if TYPE_CHECKING:
+    from collections.abc import Callable, Iterator, Mapping
+
     from .. import FileObjectInfo
     from ...types.file import ROBinary, RWBinaryFile
 
@@ -391,9 +394,106 @@ class PPF2Patch(PPFPatch, name='PPF 2.0 Patch', id='ppf-2', file_extensions=_EXT
     _format_version = PPFVersion.PPF2
 
 
-class PPF3Patch(PPFPatch, name='PPF 3.0 Patch', id='ppf-3', file_extensions=_EXTENSIONS):
+def _ppf_runs(
+    source: ROBinary,
+    source_size: int,
+    target: ROBinary,
+    target_size: int,
+    progress: Callable[[int], None] | None = None,
+) -> Iterator[range]:
+    '''Yield the ranges of the target that PPF 3.0 records must write.
+
+       These are the ranges differing from the source, and everything past
+       the end of the source, merged when adjacent.'''
+    pending: range | None = None
+
+    for run in diff_runs(source, source_size, target, target_size, min(source_size, target_size), progress=progress):
+        if run.stop == source_size:
+            pending = run
+        else:
+            yield run
+
+    if target_size > source_size:
+        pending = range(source_size if pending is None else pending.start, target_size)
+
+    if pending is not None:
+        yield pending
+
+
+class PPF3Patch(
+    PPFPatch,
+    CreatablePatch,
+    name='PPF 3.0 Patch',
+    id='ppf-3',
+    file_extensions=_EXTENSIONS,
+    generate_flags=frozendict({
+        'block-check': GenerateFlag(type=bool, default=False, doc='Include a 1024-byte source block check in the patch header.'),
+        'gi': GenerateFlag(type=bool, default=False, doc='Use the GI disc image type (block check at 0x80a0) instead of BIN (0x9320).'),
+        'undo': GenerateFlag(type=bool, default=False, doc='Include original source bytes as undo data in each record.'),
+    }),
+):
     __slots__ = ()
     _format_version = PPFVersion.PPF3
+
+    @staticmethod
+    def generate(source: ROBinary, target: ROBinary, flags: Mapping[str, bool | int] = frozendict()) -> bytes:
+        '''Generate a PPF 3.0 patch from the source and target files.
+
+           PPF 3.0 cannot shrink the source file; a target smaller than the
+           source raises InvalidTarget. Set 'block-check' to True to include
+           the 1024-byte source block check, 'gi' to True to select the GI
+           image type (block check at 0x80a0 instead of BIN at 0x9320), and
+           'undo' to True to include undo data in each record.'''
+        options = PPF3Patch.check_flags(flags)
+        block_check = bool(options['block-check'])
+        gi = bool(options['gi'])
+        undo = bool(options['undo'])
+
+        scur: Final = source.tell()
+        tcur: Final = target.tell()
+
+        try:
+            ssz: Final = file_size(source)
+            tsz: Final = file_size(target)
+
+            if tsz < ssz:
+                raise InvalidTarget('Target size cannot be represented by PPF 3.0 patches')
+
+            image_type = PPFImageType.GI if gi else PPFImageType.BIN
+            block_check_data = b''
+
+            if block_check:
+                check_offset = _GI_BLOCK_CHECK_OFFSET if gi else _BIN_BLOCK_CHECK_OFFSET
+
+                if ssz < check_offset + _BLOCK_CHECK_SIZE:
+                    raise InvalidSource('Source file is too small for PPF 3.0 block check')
+
+                block_check_data = read_at(source, check_offset, _BLOCK_CHECK_SIZE)
+
+            ret = bytearray(b'PPF30\x02')
+            ret += b' ' * _DESCRIPTION_SIZE
+            ret += bytes((image_type, 1 if block_check else 0, 1 if undo else 0, 0))
+            ret += block_check_data
+
+            observer = generation_observer()
+
+            for run in _ppf_runs(source, ssz, target, tsz, observer):
+                for offset in range(run.start, run.stop, _MAX_RECORD):
+                    chunk_len = min(_MAX_RECORD, run.stop - offset)
+                    ret += offset.to_bytes(8, 'little')
+                    ret += bytes((chunk_len,))
+                    ret += read_at(target, offset, chunk_len)
+
+                    if undo:
+                        ret += read_padded(source, ssz, offset, chunk_len)
+
+                if observer is not None:
+                    observer(run.stop)
+
+            return bytes(ret)
+        finally:
+            source.seek(scur, os.SEEK_SET)
+            target.seek(tcur, os.SEEK_SET)
 
 
 PPF: Final = CompoundFormat[PatchFormat, _PatchMeta](
