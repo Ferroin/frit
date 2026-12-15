@@ -17,10 +17,10 @@ lazy from pathlib import Path
 
 import pytest
 
-from frit.core.file.patch.aps import APSGBAFormat, APSN64Format
-lazy from frit.core.file.patch import REGISTRY, load_patch
-lazy from frit.core.file.patch.base import PatchLimits, _Snapshot
-lazy from frit.core.file.patch.exceptions import InvalidPatch, InvalidSource
+from frit.core.file.patch.aps import APSGBAFormat, APSN64Format, APSN64Record, APSN64RLERecord
+lazy from frit.core.file.patch import REGISTRY, CreatablePatch, load_patch
+lazy from frit.core.file.patch.base import PatchLimits, _Snapshot, observe_generation
+lazy from frit.core.file.patch.exceptions import InvalidPatch, InvalidSource, InvalidTarget
 lazy from frit.core.types.format import FormatMatch
 lazy from tests.helpers import LockCheckedStream
 
@@ -407,3 +407,169 @@ def test_apply_rejects_invalid_source(variant: str, in_place: bool, tmp_path: Pa
     assert source.getvalue() == invalid
     assert target.getvalue() == (invalid if in_place else b'original target')
     assert source.tell() == target.tell() == 2
+
+
+@pytest.mark.parametrize('size', (0x30000, 0x28000, 0x38000, 0x40000))
+def test_gba_generate(size: int, tmp_path: Path) -> None:
+    '''APS (GBA) generation MUST produce valid patches for same-size, shrunk, and extended targets.'''
+    assert issubclass(APSGBAFormat, CreatablePatch)
+    assert APSGBAFormat.META.create
+
+    # Identical files produce a 12-byte header with zero records.
+    same = BytesIO(SOURCE)
+    empty_patch = APSGBAFormat.generate(same, BytesIO(SOURCE))
+    assert empty_patch == b'APS1' + len(SOURCE).to_bytes(4, 'little') * 2
+
+    target_data = bytearray(SOURCE[:size].ljust(size, b'\0'))
+    target_data[0x10005] ^= 0x5a
+
+    if size > len(SOURCE):
+        target_data[-1] = 0x77
+
+    source = BytesIO(SOURCE)
+    target = BytesIO(target_data)
+    source.seek(0x5)
+    target.seek(0x7)
+
+    progress: list[int] = []
+    with observe_generation(progress.append):
+        generated = APSGBAFormat.generate(source, target)
+
+    assert source.tell() == 0x5
+    assert target.tell() == 0x7
+    assert progress and progress[-1] == size
+
+    path = write(tmp_path, 'gen_gba.aps', generated)
+    with APSGBAFormat(path, BytesIO(SOURCE)) as patch:
+        assert patch.source_size == len(SOURCE)
+        assert patch.target_size == size
+        assert patch.verify()
+        assert patch.read() == bytes(target_data)
+
+
+def test_gba_generate_errors_and_convert(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''APS (GBA) generation MUST reject oversized files and unknown flags, and convert() MUST work.'''
+    with pytest.raises(ValueError, match='Unknown flag'):
+        APSGBAFormat.generate(BytesIO(b'a'), BytesIO(b'b'), {'unknown': True})
+
+    monkeypatch.setattr('frit.core.file.patch.aps._GBA_MAX_SIZE', 4)
+    src = BytesIO(b'12345')
+    src.seek(2)
+    with pytest.raises(InvalidSource):
+        APSGBAFormat.generate(src, BytesIO(b'1234'))
+    assert src.tell() == 2
+
+    tgt = BytesIO(b'12345')
+    tgt.seek(3)
+    with pytest.raises(InvalidTarget):
+        APSGBAFormat.generate(BytesIO(b'1234'), tgt)
+    assert tgt.tell() == 3
+
+    monkeypatch.undo()
+    n64_path = write(tmp_path, 'src.aps', n64_build((0x10).to_bytes(4, 'little') + b'\x02XY', len(ROM)))
+    with APSN64Format(n64_path, BytesIO(ROM)) as src_patch:
+        converted = APSGBAFormat.convert(src_patch)
+
+    gba_path = write(tmp_path, 'conv.aps', converted)
+    with APSGBAFormat(gba_path, BytesIO(ROM)) as dst_patch:
+        assert dst_patch.read() == ROM[:0x10] + b'XY' + ROM[0x12:]
+
+
+@pytest.mark.parametrize('size', (len(ROM), len(ROM) - 0x10, len(ROM) + 0x20))
+def test_n64_generate_basic_and_rle(size: int, tmp_path: Path) -> None:
+    '''APS (N64) generation MUST handle modifications, resizing, long runs, and RLE records.'''
+    assert issubclass(APSN64Format, CreatablePatch)
+    assert APSN64Format.META.create
+
+    # Identical files produce a simple header with zero records.
+    same = APSN64Format.generate(BytesIO(ROM), BytesIO(ROM))
+    assert len(same) == 0x3d
+    assert same[:7] == b'APS10\x00\x00'
+
+    target_data = bytearray(ROM[:size].ljust(size, b'\0'))
+    # Standalone RLE run (>= 3), mixed literal + RLE (>= 8), and long > 255 byte runs.
+    target_data[0x10:0x15] = b'\xaa' * 5
+    target_data[0x30:0x42] = b'abcd' + b'\xbb' * 10 + b'efgh'
+    if size > len(ROM):
+        target_data[len(ROM):len(ROM) + 0x10] = b'\xcc' * 0x10
+
+    source = BytesIO(ROM)
+    target = BytesIO(target_data)
+    source.seek(0x4)
+    target.seek(0x6)
+
+    progress: list[int] = []
+    with observe_generation(progress.append):
+        generated = APSN64Format.generate(source, target)
+
+    assert source.tell() == 0x4
+    assert target.tell() == 0x6
+    assert progress and progress[-1] == size
+
+    path = write(tmp_path, 'gen_n64.aps', generated)
+    with APSN64Format(path, BytesIO(ROM)) as patch:
+        assert not patch.n64_specific
+        assert patch.image_format is None
+        assert patch.target_size == size
+        assert any(isinstance(rec, APSN64RLERecord) for rec in patch.records)
+        assert any(isinstance(rec, APSN64Record) for rec in patch.records)
+        assert patch.read() == bytes(target_data)
+
+
+def test_n64_generate_long_runs(tmp_path: Path) -> None:
+    '''APS (N64) generation MUST split literal and RLE runs exceeding 255 bytes.'''
+    source_data = bytes(0x400)
+    target_data = bytearray(source_data)
+    target_data[0x10:0x130] = bytes((x % 251) + 1 for x in range(0x120))
+    target_data[0x200:0x320] = b'\xee' * 0x120
+
+    generated = APSN64Format.generate(BytesIO(source_data), BytesIO(target_data))
+    path = write(tmp_path, 'long.aps', generated)
+    with APSN64Format(path, BytesIO(source_data)) as patch:
+        assert patch.read() == bytes(target_data)
+
+
+def test_n64_generate_specific_and_errors(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''APS (N64) generation MUST support n64-specific and v64 flags, reject invalid inputs, and convert().'''
+    target_data = ROM[:0x50] + b'Z64!' + ROM[0x54:]
+
+    z64_patch = APSN64Format.generate(BytesIO(ROM), BytesIO(target_data), {'n64-specific': True})
+    with APSN64Format(write(tmp_path, 'z64.aps', z64_patch), BytesIO(ROM)) as patch:
+        assert patch.n64_specific
+        assert patch.image_format == 1
+        assert patch.verify()
+        assert patch.read() == target_data
+
+    v64_patch = APSN64Format.generate(BytesIO(ROM), BytesIO(target_data), {'n64-specific': True, 'v64': True})
+    with APSN64Format(write(tmp_path, 'v64.aps', v64_patch), BytesIO(ROM)) as patch:
+        assert patch.n64_specific
+        assert patch.image_format == 0
+        assert patch.verify()
+        assert patch.read() == target_data
+
+    short = BytesIO(b'short')
+    short.seek(2)
+    with pytest.raises(InvalidSource):
+        APSN64Format.generate(short, BytesIO(b'short'), {'n64-specific': True})
+    assert short.tell() == 2
+
+    with pytest.raises(ValueError, match='Unknown flag'):
+        APSN64Format.generate(BytesIO(b'a'), BytesIO(b'b'), {'unknown': True})
+    with pytest.raises(ValueError, match='must be of type bool'):
+        APSN64Format.generate(BytesIO(b'a'), BytesIO(b'b'), {'v64': 1})
+
+    monkeypatch.setattr('frit.core.file.patch.aps._N64_MAX_SIZE', 4)
+    tgt = BytesIO(b'12345')
+    tgt.seek(1)
+    with pytest.raises(InvalidTarget):
+        APSN64Format.generate(BytesIO(b'1234'), tgt)
+    assert tgt.tell() == 1
+
+    monkeypatch.undo()
+    gba_path = write(tmp_path, 'src_gba.aps', gba_build(SOURCE, SOURCE[:0x10000] + b'X' + SOURCE[0x10001:], (0x10000,)))
+    with APSGBAFormat(gba_path, BytesIO(SOURCE)) as src_patch:
+        converted = APSN64Format.convert(src_patch)
+
+    n64_path = write(tmp_path, 'conv_n64.aps', converted)
+    with APSN64Format(n64_path, BytesIO(SOURCE)) as dst_patch:
+        assert dst_patch.read() == SOURCE[:0x10000] + b'X' + SOURCE[0x10001:]
