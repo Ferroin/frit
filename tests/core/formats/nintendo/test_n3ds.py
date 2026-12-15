@@ -6,6 +6,7 @@
 from typing import TYPE_CHECKING
 lazy import io
 lazy import struct
+lazy import tarfile
 lazy import zlib
 
 lazy from compression.zstd import CompressionParameter, compress, decompress
@@ -13,7 +14,20 @@ lazy from compression.zstd import CompressionParameter, compress, decompress
 import pytest
 
 lazy from frit.core.file import open_file
-lazy from frit.core.formats.nintendo.n3ds import Nintendo3DSCCI, Nintendo3DSZCCI, _libretro_product_code, _ZCCIStream
+lazy from frit.core.formats.nintendo.n3ds import (
+    Nintendo3DS3DSX,
+    Nintendo3DSBCCI,
+    Nintendo3DSBCXI,
+    Nintendo3DSCCI,
+    Nintendo3DSCIA,
+    Nintendo3DSCXI,
+    Nintendo3DSZ3DSX,
+    Nintendo3DSZCCI,
+    Nintendo3DSZCIA,
+    Nintendo3DSZCXI,
+    _libretro_product_code,
+    _ZCCIStream,
+)
 lazy from frit.core.registry import FORMAT_REGISTRY
 lazy from frit.core.rom.base import ROMFSDir, ROMFSFile, ROMFSImage
 lazy from frit.core.rom.fs.access import resolve_path
@@ -126,7 +140,7 @@ def test_corrupt_later_frame_aborts_conversion(tmp_path: Path) -> None:
     path.write_bytes(_zcci(_cci(), corrupt=True))
     rom = Nintendo3DSZCCI(path)
     rom['data'].seek(19)
-    with pytest.raises(InvalidFormat, match='Invalid ZCCI frame'):
+    with pytest.raises(InvalidFormat, match='Invalid Z3DS frame'):
         Nintendo3DSCCI.convert(rom, restored)
     assert not restored.exists()
     assert rom['data'].tell() == 19
@@ -358,7 +372,7 @@ def _seek_table_entry(image: bytearray, index: int) -> int:
 def test_empty_zcci_frame() -> None:
     image = bytearray(_zcci(_cci()))
     struct.pack_into('<I', image, _seek_table_entry(image, 1), 0)
-    with pytest.raises(ValueError, match='Empty compressed ZCCI frame'):
+    with pytest.raises(ValueError, match='Empty compressed Z3DS frame'):
         _ZCCIStream(io.BytesIO(image))
 
 
@@ -370,7 +384,7 @@ def test_zcci_frame_size_mismatch() -> None:
     struct.pack_into('<I', image, first, struct.unpack_from('<I', image, first)[0] + 1)
     struct.pack_into('<I', image, second, struct.unpack_from('<I', image, second)[0] - 1)
     stream = _ZCCIStream(io.BytesIO(image))
-    with pytest.raises(ValueError, match='ZCCI frame does not match its seek table entry'):
+    with pytest.raises(ValueError, match='Z3DS frame does not match its seek table entry'):
         stream.read(1)
 
 
@@ -398,3 +412,291 @@ def test_cartridge_hashes(tmp_path: Path, wrapped: bool) -> None:
     rom = (Nintendo3DSZCCI if wrapped else Nintendo3DSCCI)(path)
     assert rom.hashes['crc32'] == f'{zlib.crc32(data):08x}'
     assert rom.hashes['sha1'] == hashlib.sha1(data, usedforsecurity=False).hexdigest()
+
+
+def _z3ds(data: bytes, image_type: bytes) -> bytes:
+    frame = compress(data, options={CompressionParameter.checksum_flag: 1})
+    table = struct.pack('<II', len(frame), len(data))
+    footer = struct.pack('<IBI', 1, 0, 0x8f92_eab1)
+    payload = frame + struct.pack('<II', 0x184d_2a5e, len(table) + len(footer)) + table + footer
+    return struct.pack('<4s4sBBHIQQ', b'Z3DS', image_type, 1, 0, 0x20, 0, len(payload), len(data)) + payload
+
+
+def _cxi(*, encrypted: bool = False, executable: bool = True, with_exefs: bool = True) -> bytes:
+    exefs = bytearray(0x400)
+    exefs[0:4] = b'icon'
+    struct.pack_into('<II', exefs, 8, 0, 4)
+    exefs[0x200:0x204] = b'SMDH'
+
+    total_units = 3 if with_exefs else 1
+    data = bytearray(total_units * 0x200)
+    data[0x100:0x104] = b'NCCH'
+    struct.pack_into('<I', data, 0x104, total_units)
+    data[0x150:0x15a] = b'CTR-P-TEST'
+    data[0x18d] = 0x02 if executable else 0x01
+    data[0x18f] = 0x02 if encrypted else 0x06  # 0x04 = NoCrypto, 0x02 = NoRomFS
+    if with_exefs:
+        struct.pack_into('<II', data, 0x1a0, 1, 2)
+        data[0x200:0x600] = exefs
+    return bytes(data)
+
+
+def _3dsx(*, extended: bool = True, with_smdh: bool = True) -> bytes:
+    header_size = 0x2c if extended else 0x20
+    body = b'\x00' * 0x20
+    smdh = b'SMDH' + bytes(0x1c) if (extended and with_smdh) else b''
+    smdh_offset = header_size + len(body) if smdh else 0
+    header = struct.pack('<4sHHIIIIII', b'3DSX', header_size, 0x08, 0, 0, 0x10, 0, 0x10, 0x08)
+    if extended:
+        header += struct.pack('<III', smdh_offset, len(smdh), 0)
+    return header + body + smdh
+
+
+def _cia(*, with_meta: bool = True, content: bytes | None = None) -> bytes:
+    cert = b'C' * 0x40
+    ticket = b'T' * 0x40
+    tmd = b'M' * 0x40
+    payload = content if content is not None else b'E' * 0x80
+    meta = b'I' * 0x40 if with_meta else b''
+    header = bytearray(0x2020)
+    struct.pack_into('<IHHIIIIQ', header, 0, 0x2020, 0, 0, len(cert), len(ticket), len(tmd), len(meta), len(payload))
+    def pad(b: bytes) -> bytes:
+        return b + bytes((-len(b)) & 0x3f)
+
+    return pad(bytes(header)) + pad(cert) + pad(ticket) + pad(tmd) + (pad(payload) + meta if with_meta else payload)
+
+
+def _tar_bundle(members: tuple[tuple[str, bytes], ...], *, add_dir: bool = False, add_symlink: bool = False) -> bytes:
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode='w:') as archive:
+        if add_dir:
+            dir_info = tarfile.TarInfo('subdir')
+            dir_info.type = tarfile.DIRTYPE
+            archive.addfile(dir_info)
+        for name, content in members:
+            info = tarfile.TarInfo(name)
+            info.size = len(content)
+            archive.addfile(info, io.BytesIO(content))
+        if add_symlink:
+            sym = tarfile.TarInfo('link')
+            sym.type = tarfile.SYMTYPE
+            sym.linkname = 'target'
+            archive.addfile(sym)
+    return buf.getvalue()
+
+
+def test_cxi_and_zcxi_round_trip(tmp_path: Path) -> None:
+    data = _cxi()
+    cxi_path = tmp_path / 'game.cxi'
+    zcxi_path = tmp_path / 'game.zcxi'
+    restored = tmp_path / 'restored.app'
+    cxi_path.write_bytes(data)
+
+    assert FORMAT_REGISTRY['nintendo-3ds-cxi'] is Nintendo3DSCXI
+    assert FORMAT_REGISTRY['nintendo-3ds-zcxi'] is Nintendo3DSZCXI
+    assert Nintendo3DSCXI.file_match(cxi_path) is FormatMatch.FULL_MATCH
+    assert Nintendo3DSZCXI.file_match(cxi_path) is FormatMatch.BAD_STRUCTURE
+
+    cxi = Nintendo3DSCXI(cxi_path)
+    assert cxi['data'].read() == data
+    assert 'fs0' in cxi
+    assert cxi.hashes['libretro_crc'] == f'{zlib.crc32(data):08X}|crc'
+
+    assert Nintendo3DSZCXI.convert(cxi, zcxi_path) is None
+    assert Nintendo3DSZCXI.file_match(zcxi_path) is FormatMatch.FULL_MATCH
+    zcxi = Nintendo3DSZCXI(zcxi_path)
+    assert zcxi['data'].read() == data
+    assert 'fs0' in zcxi
+    assert zcxi.hashes['libretro_crc'] == f'{zlib.crc32(zcxi_path.read_bytes()):08X}|crc'
+
+    assert Nintendo3DSCXI.convert(zcxi, restored) is None
+    assert restored.read_bytes() == data
+    assert Nintendo3DSCXI.file_match(restored) is FormatMatch.FULL_MATCH
+
+
+def test_cxi_encrypted_and_invalid(tmp_path: Path) -> None:
+    enc_path = tmp_path / 'enc.cxi'
+    enc_path.write_bytes(_cxi(encrypted=True))
+    rom = Nintendo3DSCXI(enc_path)
+    assert 'fs0' not in rom
+
+    cfa_path = tmp_path / 'data.cxi'
+    cfa_path.write_bytes(_cxi(executable=False))
+    assert Nintendo3DSCXI.file_match(cfa_path) is FormatMatch.BAD_STRUCTURE
+
+    bad_unit = bytearray(_cxi())
+    bad_unit[0x18e] = 23
+    bad_unit_path = tmp_path / 'bad_unit.cxi'
+    bad_unit_path.write_bytes(bad_unit)
+    assert Nintendo3DSCXI.file_match(bad_unit_path) is FormatMatch.BAD_STRUCTURE
+
+    truncated = tmp_path / 'trunc.cxi'
+    truncated.write_bytes(_cxi()[:-1])
+    assert Nintendo3DSCXI.file_match(truncated) is FormatMatch.BAD_STRUCTURE
+
+
+def test_3dsx_and_z3dsx_round_trip(tmp_path: Path) -> None:
+    data = _3dsx(extended=True, with_smdh=True)
+    path = tmp_path / 'homebrew.3dsx'
+    zpath = tmp_path / 'homebrew.z3dsx'
+    restored = tmp_path / 'restored.3dsx'
+    path.write_bytes(data)
+
+    assert FORMAT_REGISTRY['nintendo-3ds-3dsx'] is Nintendo3DS3DSX
+    assert FORMAT_REGISTRY['nintendo-3ds-z3dsx'] is Nintendo3DSZ3DSX
+    assert Nintendo3DS3DSX.file_match(path) is FormatMatch.FULL_MATCH
+    assert Nintendo3DSZ3DSX.file_match(path) is FormatMatch.BAD_STRUCTURE
+
+    rom = Nintendo3DS3DSX(path)
+    assert rom['data'].read() == data
+    assert rom['smdh'].read()[:4] == b'SMDH'
+    assert rom.hashes['libretro_crc'] == f'{zlib.crc32(data):08X}|crc'
+
+    assert Nintendo3DSZ3DSX.convert(rom, zpath) is None
+    assert Nintendo3DSZ3DSX.file_match(zpath) is FormatMatch.FULL_MATCH
+    zrom = Nintendo3DSZ3DSX(zpath)
+    assert zrom['data'].read() == data
+    assert zrom['smdh'].read()[:4] == b'SMDH'
+    assert zrom.hashes['libretro_crc'] == f'{zlib.crc32(zpath.read_bytes()):08X}|crc'
+
+    assert Nintendo3DS3DSX.convert(zrom, restored) is None
+    assert restored.read_bytes() == data
+
+
+def test_3dsx_basic_and_invalid(tmp_path: Path) -> None:
+    basic = tmp_path / 'basic.3dsx'
+    basic.write_bytes(_3dsx(extended=False))
+    rom = Nintendo3DS3DSX(basic)
+    assert 'smdh' not in rom
+    assert 'fs0' not in rom
+
+    # Invalid header cases
+    for name, mutated in (
+        ('bad_magic.3dsx', b'XXXX' + _3dsx()[4:]),
+        ('bad_hdr.3dsx', struct.pack('<4sHHIIIIII', b'3DSX', 0x10, 0x08, 0, 0, 0, 0, 0, 0)),
+        ('bad_reloc.3dsx', struct.pack('<4sHHIIIIII', b'3DSX', 0x20, 0x04, 0, 0, 0, 0, 0, 0)),
+        ('bad_bss.3dsx', struct.pack('<4sHHIIIIII', b'3DSX', 0x20, 0x08, 0, 0, 0, 0, 0x10, 0x20)),
+        ('bad_smdh.3dsx', struct.pack('<4sHHIIIIIIIII', b'3DSX', 0x2c, 0x08, 0, 0, 0, 0, 0, 0, 0x10, 0x20, 0)),
+        ('bad_fs.3dsx', struct.pack('<4sHHIIIIIIIII', b'3DSX', 0x2c, 0x08, 0, 0, 0, 0, 0, 0, 0, 0, 0x1000)),
+    ):
+        p = tmp_path / name
+        p.write_bytes(mutated)
+        assert Nintendo3DS3DSX.file_match(p) is FormatMatch.BAD_STRUCTURE
+
+
+def test_cia_and_zcia_round_trip(tmp_path: Path) -> None:
+    data = _cia(with_meta=True)
+    path = tmp_path / 'title.cia'
+    zpath = tmp_path / 'title.zcia'
+    restored = tmp_path / 'restored.cia'
+    path.write_bytes(data)
+
+    assert FORMAT_REGISTRY['nintendo-3ds-cia'] is Nintendo3DSCIA
+    assert FORMAT_REGISTRY['nintendo-3ds-zcia'] is Nintendo3DSZCIA
+    assert Nintendo3DSCIA.file_match(path) is FormatMatch.FULL_MATCH
+    assert Nintendo3DSZCIA.file_match(path) is FormatMatch.BAD_STRUCTURE
+
+    rom = Nintendo3DSCIA(path)
+    assert rom['data'].read() == data
+    assert len(rom['header'].read()) == 0x2020
+    assert rom['cert'].read() == b'C' * 0x40
+    assert rom['ticket'].read() == b'T' * 0x40
+    assert rom['tmd'].read() == b'M' * 0x40
+    assert rom['content'].read() == b'E' * 0x80
+    assert rom['meta'].read() == b'I' * 0x40
+    assert 'fs0' not in rom
+    assert rom.hashes['libretro_crc'] == f'{zlib.crc32(data):08X}|crc'
+
+    assert Nintendo3DSZCIA.convert(rom, zpath) is None
+    assert Nintendo3DSZCIA.file_match(zpath) is FormatMatch.FULL_MATCH
+    zrom = Nintendo3DSZCIA(zpath)
+    assert zrom['data'].read() == data
+    assert zrom['meta'].read() == b'I' * 0x40
+    assert zrom.hashes['libretro_crc'] == f'{zlib.crc32(zpath.read_bytes()):08X}|crc'
+
+    assert Nintendo3DSCIA.convert(zrom, restored) is None
+    assert restored.read_bytes() == data
+
+
+def test_cia_unencrypted_ncch_and_invalid(tmp_path: Path) -> None:
+    unenc_cia = tmp_path / 'unenc.cia'
+    unenc_cia.write_bytes(_cia(with_meta=False, content=_cxi()))
+    rom = Nintendo3DSCIA(unenc_cia)
+    assert 'meta' not in rom
+    assert 'fs0' in rom
+
+    bad_hdr = bytearray(_cia())
+    struct.pack_into('<I', bad_hdr, 0, 0x1000)
+    (tmp_path / 'bad_hdr.cia').write_bytes(bad_hdr)
+    assert Nintendo3DSCIA.file_match(tmp_path / 'bad_hdr.cia') is FormatMatch.BAD_STRUCTURE
+
+    missing_tmd = bytearray(_cia())
+    struct.pack_into('<I', missing_tmd, 0x10, 0)
+    (tmp_path / 'no_tmd.cia').write_bytes(missing_tmd)
+    assert Nintendo3DSCIA.file_match(tmp_path / 'no_tmd.cia') is FormatMatch.BAD_STRUCTURE
+
+    (tmp_path / 'trunc.cia').write_bytes(_cia()[:-1])
+    assert Nintendo3DSCIA.file_match(tmp_path / 'trunc.cia') is FormatMatch.BAD_STRUCTURE
+
+
+def test_bcci_and_bcxi_bundles(tmp_path: Path) -> None:
+    cci_data = _cci()
+    cxi_data = _cxi()
+    cia_data = _cia()
+    zcia_data = _z3ds(cia_data, b'CIA\0')
+
+    assert FORMAT_REGISTRY['nintendo-3ds-bcci'] is Nintendo3DSBCCI
+    assert FORMAT_REGISTRY['nintendo-3ds-bcxi'] is Nintendo3DSBCXI
+
+    # BCCI with ZCCI primary + CIA and ZCIA extras + directory entry
+    bcci_bytes = _tar_bundle(
+        (('game.zcci', _z3ds(cci_data, b'NCSD')), ('update.cia', cia_data), ('dlc.zcia', zcia_data)),
+        add_dir=True,
+    )
+    bcci_path = tmp_path / 'bundle.bcci'
+    bcci_path.write_bytes(bcci_bytes)
+    assert Nintendo3DSBCCI.file_match(bcci_path) is FormatMatch.FULL_MATCH
+    assert Nintendo3DSBCXI.file_match(bcci_path) is FormatMatch.BAD_STRUCTURE
+    bcci = Nintendo3DSBCCI(bcci_path)
+    assert bcci['data'].read() == cci_data
+    assert bcci['cia0'].read() == cia_data
+    assert bcci['cia1'].read() == zcia_data
+    assert bcci.hashes['libretro_crc'] == f'{zlib.crc32(bcci_bytes):08X}|crc'
+
+    # BCXI with CXI primary + CIA extra
+    bcxi_bytes = _tar_bundle((('game.cxi', cxi_data), ('update.cia', cia_data)))
+    bcxi_path = tmp_path / 'bundle.bcxi'
+    bcxi_path.write_bytes(bcxi_bytes)
+    assert Nintendo3DSBCXI.file_match(bcxi_path) is FormatMatch.FULL_MATCH
+    assert Nintendo3DSBCCI.file_match(bcxi_path) is FormatMatch.BAD_STRUCTURE
+    bcxi = Nintendo3DSBCXI(bcxi_path)
+    assert bcxi['data'].read() == cxi_data
+    assert 'fs0' in bcxi
+    assert bcxi['cia0'].read() == cia_data
+    assert bcxi.hashes['libretro_crc'] == f'{zlib.crc32(bcxi_bytes):08X}|crc'
+
+
+def test_invalid_bundles(tmp_path: Path) -> None:
+    not_tar = tmp_path / 'not.bcci'
+    not_tar.write_bytes(b'not a tar archive')
+    assert Nintendo3DSBCCI.file_match(not_tar) is FormatMatch.BAD_STRUCTURE
+
+    no_primary = tmp_path / 'no_primary.bcci'
+    no_primary.write_bytes(_tar_bundle((('update.cia', _cia()),)))
+    assert Nintendo3DSBCCI.file_match(no_primary) is FormatMatch.BAD_STRUCTURE
+
+    dup_cci = tmp_path / 'dup.bcci'
+    dup_cci.write_bytes(_tar_bundle((('a.cci', _cci()), ('b.cci', _cci()))))
+    assert Nintendo3DSBCCI.file_match(dup_cci) is FormatMatch.BAD_STRUCTURE
+
+    dup_cxi = tmp_path / 'dup.bcxi'
+    dup_cxi.write_bytes(_tar_bundle((('a.cxi', _cxi()), ('b.cxi', _cxi()))))
+    assert Nintendo3DSBCXI.file_match(dup_cxi) is FormatMatch.BAD_STRUCTURE
+
+    bad_member = tmp_path / 'bad_member.bcxi'
+    bad_member.write_bytes(_tar_bundle((('a.cxi', _cxi()), ('junk.bin', b'junk'))))
+    assert Nintendo3DSBCXI.file_match(bad_member) is FormatMatch.BAD_STRUCTURE
+
+    sym_bundle = tmp_path / 'sym.bcci'
+    sym_bundle.write_bytes(_tar_bundle((('a.cci', _cci()),), add_symlink=True))
+    assert Nintendo3DSBCCI.file_match(sym_bundle) is FormatMatch.BAD_STRUCTURE

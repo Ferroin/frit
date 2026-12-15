@@ -55,7 +55,8 @@ Files include whole sectors and any DOS length or address prefixes. Sparse secto
 - **Read Support**: Yes
 - **Timestamps from Filesystem Metadata**: No
 - **Verified Against Real Dumps**: Yes
-- **ROM Format IDs**: `nintendo-3ds-cci`, `nintendo-3ds-zcci`
+- **ROM Format IDs**: `nintendo-3ds-bcci`, `nintendo-3ds-bcxi`, `nintendo-3ds-cci`, `nintendo-3ds-cia`, `nintendo-3ds-cxi`,
+  `nintendo-3ds-zcci`, `nintendo-3ds-zcia`, `nintendo-3ds-zcxi`
 
 Uses the ExeFS file table in an unencrypted Nintendo 3DS NCCH partition. Files are returned as stored, including
 compressed executable content.
@@ -249,7 +250,8 @@ Uses the 3DO volume label and directory blocks. Supports interleaved files and a
 - **Read Support**: Conditional
 - **Timestamps from Filesystem Metadata**: No
 - **Verified Against Real Dumps**: Yes
-- **ROM Format IDs**: `nintendo-3ds-cci`, `nintendo-3ds-zcci`
+- **ROM Format IDs**: `nintendo-3ds-3dsx`, `nintendo-3ds-bcci`, `nintendo-3ds-bcxi`, `nintendo-3ds-cci`, `nintendo-3ds-cia`,
+  `nintendo-3ds-cxi`, `nintendo-3ds-z3dsx`, `nintendo-3ds-zcci`, `nintendo-3ds-zcia`, `nintendo-3ds-zcxi`
 - **Conditions**: Supports IVFC RomFS in unencrypted Nintendo 3DS NCCH partitions. The NCCH header must advertise a RomFS section and
   the IVFC and level-3 headers must be readable. Other RomFS layouts are unsupported.
 

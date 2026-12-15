@@ -2025,16 +2025,6 @@ Headerless raw cartridge ROM dumps; representative dumps are needed to establish
 
 ### Nintendo 3DS
 
-#### Nintendo 3DS encrypted distribution archive in CIA format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.cia`
-
-CTR Importable Archive starting with a `0x2020`-byte header giving sizes for the certificate chain, ticket, TMD,
-content data, and optional icon/metadata block, each aligned to 64 bytes.
-
-[3dbrew CIA documentation](https://www.3dbrew.org/wiki/CIA)
-
 #### Nintendo 3DS executable in ELF format
 
 - **Support Planned**: Actual ROMs Required
@@ -2049,70 +2039,6 @@ content data, and optional icon/metadata block, each aligned to 64 bytes.
 [makerom code builder](https://github.com/jakcron/Project_CTR/blob/d52c2b0e788c2d085763d7c5dcc4b2edd9ffb7d8/makerom/src/code.c),
 [devkitARM 3DS linker script](https://github.com/devkitPro/devkitarm-crtls/blob/1c0c10257c44bbb5a433453bb6bba91582825492/3dsx.ld),
 [Azahar ELF loader](https://github.com/azahar-emu/azahar/blob/fd4c9abd98345dbefff9cef07aadaf61ee1f683d/src/core/loader/elf.cpp)
-
-#### Nintendo 3DS homebrew executable in 3DSX format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.3dsx`
-
-Relocatable homebrew executable starting with the `3DSX` signature, header/relocation sizes, format version, segment
-sizes (code, rodata, data, BSS), and optional extended header pointing to SMDH metadata and RomFS.
-
-[3dbrew 3DSX format documentation](https://www.3dbrew.org/wiki/3DSX_Format)
-
-#### Nintendo 3DS standalone NCCH executable content in CXI format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.cxi`, `.app`
-
-Standalone NCCH container identified by the `NCCH` magic at offset `0x100`, giving content size, partition ID, product
-code, and offsets for ExHeader, ExeFS, and RomFS.
-
-[3dbrew NCCH documentation](https://www.3dbrew.org/wiki/NCCH)
-
-#### Nintendo 3DS compressed homebrew executable in Z3DSX format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.z3dsx`
-
-A version 1 `Z3DS` wrapper declares a `3DSX` payload. The header gives the compressed
-and original sizes. Optional metadata precedes a seekable Zstandard stream containing the executable.
-
-[Libretro core documentation](https://docs.libretro.com/library/azahar/),
-[Format documentation](https://github.com/azahar-emu/azahar/pull/1208)
-
-#### Nintendo 3DS compressed NCCH executable content in ZCXI format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.zcxi`
-
-A version 1 `Z3DS` wrapper declares an `NCCH` payload and records its compressed and original sizes.
-The seekable Zstandard stream decodes to a standalone executable NCCH image.
-
-[Libretro core documentation](https://docs.libretro.com/library/azahar/),
-[Format documentation](https://github.com/azahar-emu/azahar/pull/1208)
-
-#### Nintendo 3DS compressed distribution archive in ZCIA format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.zcia`
-
-A version 1 `Z3DS` wrapper declares a CIA payload. Seekable Zstandard frames contain the CIA archive,
-which Azahar can use as a dependency in an application bundle.
-
-[Libretro core documentation](https://docs.libretro.com/library/azahar/),
-[Format documentation](https://github.com/azahar-emu/azahar/pull/1208)
-
-#### Nintendo 3DS application bundle in BCCI / BCXI format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.bcci`, `.bcxi`
-
-An uncompressed TAR contains one runnable CCI or CXI image, respectively, optionally using its
-Z3DS wrapper. Additional CIA or ZCIA members supply updates, DLC, or system data.
-
-[Libretro core documentation](https://docs.libretro.com/library/azahar/),
-[Format documentation](https://github.com/azahar-emu/azahar/pull/2369)
 
 ### Nintendo GameCube / Wii
 
