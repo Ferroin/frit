@@ -4,6 +4,17 @@ These entries describe the filesystems and file collections exposed by FRIT’s 
 the readers that expose each filesystem. See the [support table](./README.md#filesystem-formats) for the status
 definitions.
 
+## 3DO Opera
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Timestamps from Filesystem Metadata**: No
+- **Verified Against Real Dumps**: Yes
+- **ROM Format IDs**: `3do-3do-ccd`, `3do-3do-chd`, `3do-3do-cooked`, `3do-3do-cue`, `3do-3do-iso`, `3do-3do-isz`,
+  `3do-3do-mds`, `3do-3do-nrg`, `3do-3do-toc`
+
+Uses the 3DO volume label and directory blocks. Supports interleaved files and alternate block addresses (avatars).
+
 ## Apple DOS 3.2
 
 - **Detect Support**: Yes
@@ -26,17 +37,16 @@ length or address prefixes. Sparse sectors read as zeros.
 Uses the catalog and track/sector lists of a 16-sector disk. Sector images can be reordered from ProDOS order.
 Files include whole sectors and any DOS length or address prefixes. Sparse sectors read as zeros.
 
-## CD-RTOS
+## Apple ProDOS
 
 - **Detect Support**: Yes
 - **Read Support**: Conditional
 - **Timestamps from Filesystem Metadata**: Yes
 - **Verified Against Real Dumps**: No
-- **ROM Format IDs**: `philips-cd-i-ccd`, `philips-cd-i-chd`, `philips-cd-i-cue`, `philips-cd-i-mds`,
-  `philips-cd-i-nrg`, `philips-cd-i-toc`
-- **Conditions**: The Philips CD-i reader uses the disc label and path table on track 1. With 2048-byte sectors, subheaders are
-  absent and only the first 2048 bytes of each Form 2 sector can be read. CD-DA entries appear empty. Interleaved
-  real-time files include all channels.
+- **ROM Format IDs**: `apple-ii-2img`, `apple-ii-dos-order`, `apple-ii-hdv`, `apple-ii-iie`, `apple-ii-nib`,
+  `apple-ii-prodos-order`, `apple-ii-woz`
+- **Conditions**: Uses 512-byte blocks in ProDOS order. A 16-sector image can be reordered from DOS order. Extended files expose only
+  their data fork. Pascal areas are exposed as files containing all their blocks, and sparse blocks read as zeros.
 
 ## CP/M
 
@@ -48,28 +58,6 @@ Files include whole sectors and any DOS length or address prefixes. Sparse secto
 - **Conditions**: Supports CP/M 2.2 and CP/M Plus on recognized AMSDOS data and system, IBM, and PCW / Spectrum +3 disk geometries.
   File data retains AMSDOS and +3DOS headers. CP/M Plus timestamps come from SFCBs for extent-zero entries.
   Third-party timestamp schemes are unsupported.
-
-## ExeFS
-
-- **Detect Support**: Yes
-- **Read Support**: Yes
-- **Timestamps from Filesystem Metadata**: No
-- **Verified Against Real Dumps**: Yes
-- **ROM Format IDs**: `nintendo-3ds-bcci`, `nintendo-3ds-bcxi`, `nintendo-3ds-cci`, `nintendo-3ds-cia`, `nintendo-3ds-cxi`,
-  `nintendo-3ds-zcci`, `nintendo-3ds-zcia`, `nintendo-3ds-zcxi`
-
-Uses the ExeFS file table in an unencrypted Nintendo 3DS NCCH partition. Files are returned as stored, including
-compressed executable content.
-
-## Famicom Disk System
-
-- **Detect Support**: Yes
-- **Read Support**: Yes
-- **Timestamps from Filesystem Metadata**: No
-- **Verified Against Real Dumps**: Yes
-- **ROM Format IDs**: `nintendo-fds`, `nintendo-fds-fwnes`, `nintendo-fds-qd`, `nintendo-fds-qd-tnes`
-
-Uses the file headers and data blocks on each disk side. Files expose their PRG, CHR, or VRAM type.
 
 ## FAT12 and FAT16
 
@@ -83,17 +71,40 @@ Uses the file headers and data blocks on each disk side. Files expose their PRG,
   the FAT media descriptor. Long names are skipped and files are exposed under their 8.3 names. FAT32 and exFAT are
   unsupported.
 
-## GameCube FST
+## ISO 9660
 
 - **Detect Support**: Yes
-- **Read Support**: Yes
-- **Timestamps from Filesystem Metadata**: No
+- **Read Support**: Conditional
+- **Timestamps from Filesystem Metadata**: Yes
 - **Verified Against Real Dumps**: Yes
-- **ROM Format IDs**: `nintendo-gamecube-ciso`, `nintendo-gamecube-gcz`, `nintendo-gamecube-iso`,
-  `nintendo-gamecube-isz`, `nintendo-gamecube-nkit-gcz`, `nintendo-gamecube-nkit-iso`, `nintendo-gamecube-rvz`,
-  `nintendo-gamecube-tgc`, `nintendo-gamecube-wia`
-
-Uses the file and directory table referenced by the GameCube disc header. File offsets are in bytes.
+- **ROM Format IDs**: `fujitsu-fm-towns-ccd`, `fujitsu-fm-towns-chd`, `fujitsu-fm-towns-cue`, `fujitsu-fm-towns-iso`,
+  `fujitsu-fm-towns-isz`, `fujitsu-fm-towns-mds`, `fujitsu-fm-towns-nrg`, `fujitsu-fm-towns-toc`, `media-bd-video-chd`,
+  `media-bd-video-chd-cd`, `media-bd-video-cue`, `media-bd-video-iso`, `media-bd-video-isz`, `media-bd-video-toc`,
+  `media-dvd-video-chd`, `media-dvd-video-chd-cd`, `media-dvd-video-cue`, `media-dvd-video-iso`, `media-dvd-video-isz`,
+  `media-dvd-video-mds`, `media-dvd-video-nrg`, `media-dvd-video-toc`, `media-enhanced-cd-ccd`, `media-enhanced-cd-chd`,
+  `media-enhanced-cd-cue`, `media-enhanced-cd-mds`, `media-enhanced-cd-nrg`, `media-enhanced-cd-toc`,
+  `media-mil-cd-ccd`, `media-mil-cd-cdi`, `media-mil-cd-chd`, `media-mil-cd-cue`, `media-mil-cd-iso`,
+  `media-mil-cd-isz`, `media-mil-cd-mds`, `media-mil-cd-nrg`, `media-mil-cd-toc`, `media-pcd-ccd`, `media-pcd-chd`,
+  `media-pcd-cue`, `media-pcd-mds`, `media-pcd-nrg`, `media-pcd-toc`, `media-svcd-ccd`, `media-svcd-chd`,
+  `media-svcd-cue`, `media-svcd-mds`, `media-svcd-nrg`, `media-svcd-toc`, `media-umd-video-chd`,
+  `media-umd-video-chd-cd`, `media-umd-video-cue`, `media-umd-video-iso`, `media-umd-video-isz`, `media-umd-video-toc`,
+  `media-vcd-ccd`, `media-vcd-chd`, `media-vcd-cue`, `media-vcd-mds`, `media-vcd-nrg`, `media-vcd-toc`,
+  `sega-dreamcast-cdi`, `sega-dreamcast-chd`, `sega-dreamcast-cue`, `sega-dreamcast-gdi`, `sega-dreamcast-toc`,
+  `sega-mega-cd-ccd`, `sega-mega-cd-chd`, `sega-mega-cd-cue`, `sega-mega-cd-iso`, `sega-mega-cd-isz`,
+  `sega-mega-cd-mds`, `sega-mega-cd-nrg`, `sega-mega-cd-raw`, `sega-mega-cd-toc`, `sega-saturn-ccd`, `sega-saturn-chd`,
+  `sega-saturn-cue`, `sega-saturn-iso`, `sega-saturn-isz`, `sega-saturn-mds`, `sega-saturn-nrg`, `sega-saturn-toc`,
+  `snk-neo-geo-cd-ccd`, `snk-neo-geo-cd-chd`, `snk-neo-geo-cd-cue`, `snk-neo-geo-cd-mds`, `snk-neo-geo-cd-nrg`,
+  `snk-neo-geo-cd-toc`, `sony-playstation-1-cbin`, `sony-playstation-1-ccd`, `sony-playstation-1-chd`,
+  `sony-playstation-1-cue`, `sony-playstation-1-ecm`, `sony-playstation-1-iso`, `sony-playstation-1-isz`,
+  `sony-playstation-1-mds`, `sony-playstation-1-nrg`, `sony-playstation-1-pbp`, `sony-playstation-1-raw`,
+  `sony-playstation-1-toc`, `sony-playstation-2-bdv2`, `sony-playstation-2-ccd`, `sony-playstation-2-chd`,
+  `sony-playstation-2-chd-cd`, `sony-playstation-2-cso`, `sony-playstation-2-cue`, `sony-playstation-2-iso`,
+  `sony-playstation-2-isz`, `sony-playstation-2-mds`, `sony-playstation-2-nrg`, `sony-playstation-2-raw2336`,
+  `sony-playstation-2-raw2352`, `sony-playstation-2-raw2448`, `sony-playstation-2-toc`, `sony-playstation-2-zso`,
+  `sony-playstation-portable-chd`, `sony-playstation-portable-chd-cd`, `sony-playstation-portable-cso`,
+  `sony-playstation-portable-iso`, `sony-playstation-portable-isz`, `sony-playstation-portable-npdrm`,
+  `sony-playstation-portable-pbp`, `sony-playstation-portable-zso`, `unknown-ccd`, `unknown-chd`, `unknown-cue`,
+  `unknown-iso9660`, `unknown-mds`, `unknown-nrg`, `unknown-toc`
 
 ## ISO 13490
 
@@ -131,40 +142,15 @@ Uses the file and directory table referenced by the GameCube disc header. File o
   timestamps from directory records. Associated files, extended attributes other than FC and MF, and file sections
   on other volumes are unsupported.
 
-## ISO 9660
+## Microsoft Xbox XDVDFS
 
-- **Detect Support**: Yes
+- **Detect Support**: Conditional
 - **Read Support**: Conditional
 - **Timestamps from Filesystem Metadata**: Yes
-- **Verified Against Real Dumps**: Yes
-- **ROM Format IDs**: `fujitsu-fm-towns-ccd`, `fujitsu-fm-towns-chd`, `fujitsu-fm-towns-cue`, `fujitsu-fm-towns-iso`,
-  `fujitsu-fm-towns-isz`, `fujitsu-fm-towns-mds`, `fujitsu-fm-towns-nrg`, `fujitsu-fm-towns-toc`, `media-bd-video-chd`,
-  `media-bd-video-chd-cd`, `media-bd-video-cue`, `media-bd-video-iso`, `media-bd-video-isz`, `media-bd-video-toc`,
-  `media-dvd-video-chd`, `media-dvd-video-chd-cd`, `media-dvd-video-cue`, `media-dvd-video-iso`, `media-dvd-video-isz`,
-  `media-dvd-video-mds`, `media-dvd-video-nrg`, `media-dvd-video-toc`, `media-enhanced-cd-ccd`, `media-enhanced-cd-chd`,
-  `media-enhanced-cd-cue`, `media-enhanced-cd-mds`, `media-enhanced-cd-nrg`, `media-enhanced-cd-toc`,
-  `media-mil-cd-ccd`, `media-mil-cd-cdi`, `media-mil-cd-chd`, `media-mil-cd-cue`, `media-mil-cd-iso`,
-  `media-mil-cd-isz`, `media-mil-cd-mds`, `media-mil-cd-nrg`, `media-mil-cd-toc`, `media-pcd-ccd`, `media-pcd-chd`,
-  `media-pcd-cue`, `media-pcd-mds`, `media-pcd-nrg`, `media-pcd-toc`, `media-svcd-ccd`, `media-svcd-chd`,
-  `media-svcd-cue`, `media-svcd-mds`, `media-svcd-nrg`, `media-svcd-toc`, `media-umd-video-chd`,
-  `media-umd-video-chd-cd`, `media-umd-video-cue`, `media-umd-video-iso`, `media-umd-video-isz`, `media-umd-video-toc`,
-  `media-vcd-ccd`, `media-vcd-chd`, `media-vcd-cue`, `media-vcd-mds`, `media-vcd-nrg`, `media-vcd-toc`,
-  `sega-dreamcast-cdi`, `sega-dreamcast-chd`, `sega-dreamcast-cue`, `sega-dreamcast-gdi`, `sega-dreamcast-toc`,
-  `sega-mega-cd-ccd`, `sega-mega-cd-chd`, `sega-mega-cd-cue`, `sega-mega-cd-iso`, `sega-mega-cd-isz`,
-  `sega-mega-cd-mds`, `sega-mega-cd-nrg`, `sega-mega-cd-raw`, `sega-mega-cd-toc`, `sega-saturn-ccd`, `sega-saturn-chd`,
-  `sega-saturn-cue`, `sega-saturn-iso`, `sega-saturn-isz`, `sega-saturn-mds`, `sega-saturn-nrg`, `sega-saturn-toc`,
-  `snk-neo-geo-cd-ccd`, `snk-neo-geo-cd-chd`, `snk-neo-geo-cd-cue`, `snk-neo-geo-cd-mds`, `snk-neo-geo-cd-nrg`,
-  `snk-neo-geo-cd-toc`, `sony-playstation-1-cbin`, `sony-playstation-1-ccd`, `sony-playstation-1-chd`,
-  `sony-playstation-1-cue`, `sony-playstation-1-ecm`, `sony-playstation-1-iso`, `sony-playstation-1-isz`,
-  `sony-playstation-1-mds`, `sony-playstation-1-nrg`, `sony-playstation-1-pbp`, `sony-playstation-1-raw`,
-  `sony-playstation-1-toc`, `sony-playstation-2-bdv2`, `sony-playstation-2-ccd`, `sony-playstation-2-chd`,
-  `sony-playstation-2-chd-cd`, `sony-playstation-2-cso`, `sony-playstation-2-cue`, `sony-playstation-2-iso`,
-  `sony-playstation-2-isz`, `sony-playstation-2-mds`, `sony-playstation-2-nrg`, `sony-playstation-2-raw2336`,
-  `sony-playstation-2-raw2352`, `sony-playstation-2-raw2448`, `sony-playstation-2-toc`, `sony-playstation-2-zso`,
-  `sony-playstation-portable-chd`, `sony-playstation-portable-chd-cd`, `sony-playstation-portable-cso`,
-  `sony-playstation-portable-iso`, `sony-playstation-portable-isz`, `sony-playstation-portable-npdrm`,
-  `sony-playstation-portable-pbp`, `sony-playstation-portable-zso`, `unknown-ccd`, `unknown-chd`, `unknown-cue`,
-  `unknown-iso9660`, `unknown-mds`, `unknown-nrg`, `unknown-toc`
+- **Verified Against Real Dumps**: No
+- **ROM Format IDs**: `microsoft-xbox-cci`, `microsoft-xbox-iso`, `microsoft-xbox-xiso`
+- **Conditions**: Uses the Xbox media descriptor at sector 32 of the filesystem. The recorded FILETIME comes from the volume header.
+  Directory tables larger than 32 MiB are unsupported.
 
 ## MSX cassette files
 
@@ -187,18 +173,30 @@ custom loader blocks, appear individually as BLOCK~N entries.
 - **Conditions**: Supports 1D, 2D, and 2HD layouts with 256-byte sectors. The 1DD and 2DD layouts are unsupported. The filesystem has
   a flat directory.
 
-## Nintendo MultiFileSystem (MFS)
+## Nintendo 3DS ExeFS
 
 - **Detect Support**: Yes
-- **Read Support**: Conditional
-- **Timestamps from Filesystem Metadata**: Yes
-- **Verified Against Real Dumps**: No
-- **ROM Format IDs**: `nintendo-64-64dd`
-- **Conditions**: Uses formatted ROM and RAM areas on SDK, MAME, and compact D64 disk images. Legacy images detected by a
-  cartridge-style header expose no volumes. Encoded files are returned as stored and marked as encoded in their
-  metadata.
+- **Read Support**: Yes
+- **Timestamps from Filesystem Metadata**: No
+- **Verified Against Real Dumps**: Yes
+- **ROM Format IDs**: `nintendo-3ds-bcci`, `nintendo-3ds-bcxi`, `nintendo-3ds-cci`, `nintendo-3ds-cia`, `nintendo-3ds-cxi`,
+  `nintendo-3ds-zcci`, `nintendo-3ds-zcia`, `nintendo-3ds-zcxi`
 
-## NitroARC (NARC)
+Uses the ExeFS file table in an unencrypted Nintendo 3DS NCCH partition. Files are returned as stored, including
+compressed executable content.
+
+## Nintendo 3DS RomFS
+
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Timestamps from Filesystem Metadata**: No
+- **Verified Against Real Dumps**: Yes
+- **ROM Format IDs**: `nintendo-3ds-3dsx`, `nintendo-3ds-bcci`, `nintendo-3ds-bcxi`, `nintendo-3ds-cci`, `nintendo-3ds-cia`,
+  `nintendo-3ds-cxi`, `nintendo-3ds-z3dsx`, `nintendo-3ds-zcci`, `nintendo-3ds-zcia`, `nintendo-3ds-zcxi`
+- **Conditions**: Supports IVFC RomFS in unencrypted Nintendo 3DS NCCH partitions. The NCCH header must advertise a RomFS section and
+  the IVFC and level-3 headers must be readable. Other RomFS layouts are unsupported.
+
+## Nintendo DS NitroARC (NARC)
 
 - **Detect Support**: Yes
 - **Read Support**: Yes
@@ -210,7 +208,7 @@ custom loader blocks, appear individually as BLOCK~N entries.
 Detects NARC archives inside NitroROM or another NitroARC by reading their BTAF, BTNF, and GMIF chunks. An archive
 remains readable as a file and can also be traversed as a directory. Nested archives receive no separate ROM parts.
 
-## NitroROM
+## Nintendo DS NitroROM
 
 - **Detect Support**: Yes
 - **Read Support**: Yes
@@ -222,38 +220,74 @@ remains readable as a file and can also be traversed as a directory. Nested arch
 Uses the ROM header’s filename, allocation, and overlay tables. Overlay files and unreferenced allocations appear
 in synthetic directories. Embedded NARC files can be traversed as NitroARC filesystems.
 
-## Opera
+## Nintendo Famicom Disk System
 
 - **Detect Support**: Yes
 - **Read Support**: Yes
 - **Timestamps from Filesystem Metadata**: No
 - **Verified Against Real Dumps**: Yes
-- **ROM Format IDs**: `3do-3do-ccd`, `3do-3do-chd`, `3do-3do-cooked`, `3do-3do-cue`, `3do-3do-iso`, `3do-3do-isz`,
-  `3do-3do-mds`, `3do-3do-nrg`, `3do-3do-toc`
+- **ROM Format IDs**: `nintendo-fds`, `nintendo-fds-fwnes`, `nintendo-fds-qd`, `nintendo-fds-qd-tnes`
 
-Uses the 3DO volume label and directory blocks. Supports interleaved files and alternate block addresses (avatars).
+Uses the file headers and data blocks on each disk side. Files expose their PRG, CHR, or VRAM type.
 
-## ProDOS
+## Nintendo GameCube FST
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Timestamps from Filesystem Metadata**: No
+- **Verified Against Real Dumps**: Yes
+- **ROM Format IDs**: `nintendo-gamecube-ciso`, `nintendo-gamecube-gcz`, `nintendo-gamecube-iso`,
+  `nintendo-gamecube-isz`, `nintendo-gamecube-nkit-gcz`, `nintendo-gamecube-nkit-iso`, `nintendo-gamecube-rvz`,
+  `nintendo-gamecube-tgc`, `nintendo-gamecube-wia`
+
+Uses the file and directory table referenced by the GameCube disc header. File offsets are in bytes.
+
+## Nintendo MultiFileSystem (MFS)
 
 - **Detect Support**: Yes
 - **Read Support**: Conditional
 - **Timestamps from Filesystem Metadata**: Yes
 - **Verified Against Real Dumps**: No
-- **ROM Format IDs**: `apple-ii-2img`, `apple-ii-dos-order`, `apple-ii-hdv`, `apple-ii-iie`, `apple-ii-nib`,
-  `apple-ii-prodos-order`, `apple-ii-woz`
-- **Conditions**: Uses 512-byte blocks in ProDOS order. A 16-sector image can be reordered from DOS order. Extended files expose only
-  their data fork. Pascal areas are exposed as files containing all their blocks, and sparse blocks read as zeros.
+- **ROM Format IDs**: `nintendo-64-64dd`
+- **Conditions**: Uses formatted ROM and RAM areas on SDK, MAME, and compact D64 disk images. Legacy images detected by a
+  cartridge-style header expose no volumes. Encoded files are returned as stored and marked as encoded in their
+  metadata.
 
-## RomFS
+## Nintendo Wii/DS WAD and TAD title contents
 
-- **Detect Support**: Conditional
-- **Read Support**: Conditional
+- **Detect Support**: Yes
+- **Read Support**: Yes
 - **Timestamps from Filesystem Metadata**: No
 - **Verified Against Real Dumps**: Yes
-- **ROM Format IDs**: `nintendo-3ds-3dsx`, `nintendo-3ds-bcci`, `nintendo-3ds-bcxi`, `nintendo-3ds-cci`, `nintendo-3ds-cia`,
-  `nintendo-3ds-cxi`, `nintendo-3ds-z3dsx`, `nintendo-3ds-zcci`, `nintendo-3ds-zcia`, `nintendo-3ds-zcxi`
-- **Conditions**: Supports IVFC RomFS in unencrypted Nintendo 3DS NCCH partitions. The NCCH header must advertise a RomFS section and
-  the IVFC and level-3 headers must be readable. Other RomFS layouts are unsupported.
+- **ROM Format IDs**: `nintendo-dsi-tad`, `nintendo-wii-wad`
+
+Uses the title metadata to present a flat list of decrypted content records as .app files. The ROM’s title
+decryption requirements apply. Filesystems inside the content records are opaque.
+
+## Nintendo Wii FST
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Timestamps from Filesystem Metadata**: No
+- **Verified Against Real Dumps**: Yes
+- **ROM Format IDs**: `nintendo-wii-ciso`, `nintendo-wii-gcz`, `nintendo-wii-iso`, `nintendo-wii-isz`,
+  `nintendo-wii-nfs`, `nintendo-wii-nkit-gcz`, `nintendo-wii-nkit-iso`, `nintendo-wii-rvz`, `nintendo-wii-wbfs`,
+  `nintendo-wii-wia`
+
+Uses the file and directory table referenced by the header of a Wii partition. File offsets are in four-byte words.
+The ROM reader supplies the decrypted partition data.
+
+## Philips CD-RTOS
+
+- **Detect Support**: Yes
+- **Read Support**: Conditional
+- **Timestamps from Filesystem Metadata**: Yes
+- **Verified Against Real Dumps**: No
+- **ROM Format IDs**: `philips-cd-i-ccd`, `philips-cd-i-chd`, `philips-cd-i-cue`, `philips-cd-i-mds`,
+  `philips-cd-i-nrg`, `philips-cd-i-toc`
+- **Conditions**: The Philips CD-i reader uses the disc label and path table on track 1. With 2048-byte sectors, subheaders are
+  absent and only the first 2048 bytes of each Form 2 sector can be read. CD-DA entries appear empty. Interleaved
+  real-time files include all channels.
 
 ## UDF
 
@@ -270,37 +304,3 @@ Uses the 3DO volume label and directory blocks. Supports interleaved files and a
 - **Conditions**: Supports revisions 1.00 through 2.50 with physical, virtual (VAT), and metadata partitions. Requires cooked sectors
   and a readable root directory. Sparable partitions and unsupported ICB strategies are rejected. Only the main data
   stream is exposed.
-
-## WAD and TAD title contents
-
-- **Detect Support**: Yes
-- **Read Support**: Yes
-- **Timestamps from Filesystem Metadata**: No
-- **Verified Against Real Dumps**: Yes
-- **ROM Format IDs**: `nintendo-dsi-tad`, `nintendo-wii-wad`
-
-Uses the title metadata to present a flat list of decrypted content records as .app files. The ROM’s title
-decryption requirements apply. Filesystems inside the content records are opaque.
-
-## Wii FST
-
-- **Detect Support**: Yes
-- **Read Support**: Yes
-- **Timestamps from Filesystem Metadata**: No
-- **Verified Against Real Dumps**: Yes
-- **ROM Format IDs**: `nintendo-wii-ciso`, `nintendo-wii-gcz`, `nintendo-wii-iso`, `nintendo-wii-isz`,
-  `nintendo-wii-nfs`, `nintendo-wii-nkit-gcz`, `nintendo-wii-nkit-iso`, `nintendo-wii-rvz`, `nintendo-wii-wbfs`,
-  `nintendo-wii-wia`
-
-Uses the file and directory table referenced by the header of a Wii partition. File offsets are in four-byte words.
-The ROM reader supplies the decrypted partition data.
-
-## XDVDFS
-
-- **Detect Support**: Conditional
-- **Read Support**: Conditional
-- **Timestamps from Filesystem Metadata**: Yes
-- **Verified Against Real Dumps**: No
-- **ROM Format IDs**: `microsoft-xbox-cci`, `microsoft-xbox-iso`, `microsoft-xbox-xiso`
-- **Conditions**: Uses the Xbox media descriptor at sector 32 of the filesystem. The recorded FILETIME comes from the volume header.
-  Directory tables larger than 32 MiB are unsupported.

@@ -808,28 +808,28 @@ timestamps from filesystem metadata. A filesystem is marked verified when at lea
 
 | Format | Detect | Read | Timestamps from Filesystem Metadata | Verified Against Real Dumps |
 |:--- |:---:|:---:|:---:|:---:|
+| [3DO Opera](./filesystem.md#3do-opera) | ✅ | ✅ | ❌ | ✅ |
 | [Apple DOS 3.2](./filesystem.md#apple-dos-32) | ✅ | ✅ | ❌ | ✅ |
 | [Apple DOS 3.3](./filesystem.md#apple-dos-33) | ✅ | ✅ | ❌ | ❌ |
-| [CD-RTOS](./filesystem.md#cd-rtos) | ✅ | ⚠️ | ✅ | ❌ |
+| [Apple ProDOS](./filesystem.md#apple-prodos) | ✅ | ⚠️ | ✅ | ❌ |
 | [CP/M](./filesystem.md#cpm) | ⚠️ | ⚠️ | ✅ | ❌ |
-| [ExeFS](./filesystem.md#exefs) | ✅ | ✅ | ❌ | ✅ |
-| [Famicom Disk System](./filesystem.md#famicom-disk-system) | ✅ | ✅ | ❌ | ✅ |
 | [FAT12 and FAT16](./filesystem.md#fat12-and-fat16) | ⚠️ | ⚠️ | ✅ | ❌ |
-| [GameCube FST](./filesystem.md#gamecube-fst) | ✅ | ✅ | ❌ | ✅ |
-| [ISO 13490](./filesystem.md#iso-13490) | ✅ | ⚠️ | ✅ | ✅ |
 | [ISO 9660](./filesystem.md#iso-9660) | ✅ | ⚠️ | ✅ | ✅ |
+| [ISO 13490](./filesystem.md#iso-13490) | ✅ | ⚠️ | ✅ | ✅ |
 | [MSX cassette files](./filesystem.md#msx-cassette-files) | ✅ | ✅ | ❌ | ❌ |
+| [Microsoft Xbox XDVDFS](./filesystem.md#microsoft-xbox-xdvdfs) | ⚠️ | ⚠️ | ✅ | ❌ |
 | [N88-BASIC (FAT8)](./filesystem.md#n88-basic-fat8) | ⚠️ | ⚠️ | ❌ | ❌ |
+| [Nintendo 3DS ExeFS](./filesystem.md#nintendo-3ds-exefs) | ✅ | ✅ | ❌ | ✅ |
+| [Nintendo 3DS RomFS](./filesystem.md#nintendo-3ds-romfs) | ⚠️ | ⚠️ | ❌ | ✅ |
+| [Nintendo DS NitroARC (NARC)](./filesystem.md#nintendo-ds-nitroarc-narc) | ✅ | ✅ | ❌ | ✅ |
+| [Nintendo DS NitroROM](./filesystem.md#nintendo-ds-nitrorom) | ✅ | ✅ | ❌ | ✅ |
+| [Nintendo Famicom Disk System](./filesystem.md#nintendo-famicom-disk-system) | ✅ | ✅ | ❌ | ✅ |
+| [Nintendo GameCube FST](./filesystem.md#nintendo-gamecube-fst) | ✅ | ✅ | ❌ | ✅ |
 | [Nintendo MultiFileSystem (MFS)](./filesystem.md#nintendo-multifilesystem-mfs) | ✅ | ⚠️ | ✅ | ❌ |
-| [NitroARC (NARC)](./filesystem.md#nitroarc-narc) | ✅ | ✅ | ❌ | ✅ |
-| [NitroROM](./filesystem.md#nitrorom) | ✅ | ✅ | ❌ | ✅ |
-| [Opera](./filesystem.md#opera) | ✅ | ✅ | ❌ | ✅ |
-| [ProDOS](./filesystem.md#prodos) | ✅ | ⚠️ | ✅ | ❌ |
-| [RomFS](./filesystem.md#romfs) | ⚠️ | ⚠️ | ❌ | ✅ |
+| [Nintendo Wii/DS WAD and TAD title contents](./filesystem.md#nintendo-wiids-wad-and-tad-title-contents) | ✅ | ✅ | ❌ | ✅ |
+| [Nintendo Wii FST](./filesystem.md#nintendo-wii-fst) | ✅ | ✅ | ❌ | ✅ |
+| [Philips CD-RTOS](./filesystem.md#philips-cd-rtos) | ✅ | ⚠️ | ✅ | ❌ |
 | [UDF](./filesystem.md#udf) | ⚠️ | ⚠️ | ✅ | ✅ |
-| [WAD and TAD title contents](./filesystem.md#wad-and-tad-title-contents) | ✅ | ✅ | ❌ | ✅ |
-| [Wii FST](./filesystem.md#wii-fst) | ✅ | ✅ | ❌ | ✅ |
-| [XDVDFS](./filesystem.md#xdvdfs) | ⚠️ | ⚠️ | ✅ | ❌ |
 
 ## Container Formats
 

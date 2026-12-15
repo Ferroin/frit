@@ -34,7 +34,7 @@ recognized filesystem remain readable as raw sector data.
 - **Read Support**: Yes
 - **Write Support**: No
 - **Filesystem Access**: Yes
-- **Supported Filesystems**: [Apple DOS 3.3](../filesystem.md#apple-dos-33), [ProDOS](../filesystem.md#prodos)
+- **Supported Filesystems**: [Apple DOS 3.3](../filesystem.md#apple-dos-33), [Apple ProDOS](../filesystem.md#apple-prodos)
 - **Verified Against Real Dumps**: No
 - **Detection**: Heuristic (filesystem structures)
 - **File Extensions**: `.dsk`, `.do`
@@ -52,7 +52,7 @@ files include all of their listed sectors.
 - **Read Support**: Yes
 - **Write Support**: No
 - **Filesystem Access**: Yes
-- **Supported Filesystems**: [Apple DOS 3.3](../filesystem.md#apple-dos-33), [ProDOS](../filesystem.md#prodos)
+- **Supported Filesystems**: [Apple DOS 3.3](../filesystem.md#apple-dos-33), [Apple ProDOS](../filesystem.md#apple-prodos)
 - **Verified Against Real Dumps**: No
 - **Detection**: Heuristic (filesystem structures)
 - **File Extensions**: `.po`, `.dsk`
@@ -71,7 +71,7 @@ extended ProDOS files is exposed.
 - **Write Support**: No
 - **Filesystem Access**: Conditional
 - **Conditions**: Filesystems are not available for 13-sector (DOS 3.2) disks.
-- **Supported Filesystems**: [Apple DOS 3.3](../filesystem.md#apple-dos-33), [ProDOS](../filesystem.md#prodos)
+- **Supported Filesystems**: [Apple DOS 3.3](../filesystem.md#apple-dos-33), [Apple ProDOS](../filesystem.md#apple-prodos)
 - **Verified Against Real Dumps**: No
 - **Detection**: Heuristic (address field prologue)
 - **File Extensions**: `.nib`
@@ -89,7 +89,7 @@ encoded) disks are not decoded, so no filesystem is parsed for them.
 - **Write Support**: No
 - **Filesystem Access**: Conditional
 - **Conditions**: Filesystems are not available for 13-sector (DOS 3.2) disks, 3.5-inch disks, and FLUX chunks.
-- **Supported Filesystems**: [Apple DOS 3.3](../filesystem.md#apple-dos-33), [ProDOS](../filesystem.md#prodos)
+- **Supported Filesystems**: [Apple DOS 3.3](../filesystem.md#apple-dos-33), [Apple ProDOS](../filesystem.md#apple-prodos)
 - **Verified Against Real Dumps**: No
 - **Detection**: File header
 - **File Extensions**: `.woz`
@@ -108,7 +108,7 @@ parsed for them.
 - **Write Support**: No
 - **Filesystem Access**: Conditional
 - **Conditions**: The nibble layout exposes filesystems only when its 16-sector tracks can be decoded.
-- **Supported Filesystems**: [Apple DOS 3.3](../filesystem.md#apple-dos-33), [ProDOS](../filesystem.md#prodos)
+- **Supported Filesystems**: [Apple DOS 3.3](../filesystem.md#apple-dos-33), [Apple ProDOS](../filesystem.md#apple-prodos)
 - **Verified Against Real Dumps**: No
 - **File Extensions**: `.iie`
 - **Format ID**: `apple-ii-iie`
@@ -127,7 +127,7 @@ sector images or reading the individual track lengths for nibble images.
 - **Write Support**: No
 - **Filesystem Access**: Yes
 - **Conditions**: Identification uses the `.hdv` extension to distinguish the image from other raw ProDOS-order images.
-- **Supported Filesystems**: [ProDOS](../filesystem.md#prodos)
+- **Supported Filesystems**: [Apple ProDOS](../filesystem.md#apple-prodos)
 - **Verified Against Real Dumps**: No
 - **File Extensions**: `.hdv`
 - **Format ID**: `apple-ii-hdv`
@@ -145,7 +145,7 @@ Images store 512-byte blocks in ProDOS order. FRIT probes for the volume directo
 - **Write Support**: No
 - **Filesystem Access**: Conditional
 - **Conditions**: The nibble layout exposes filesystems only when its 16-sector tracks can be decoded.
-- **Supported Filesystems**: [Apple DOS 3.3](../filesystem.md#apple-dos-33), [ProDOS](../filesystem.md#prodos)
+- **Supported Filesystems**: [Apple DOS 3.3](../filesystem.md#apple-dos-33), [Apple ProDOS](../filesystem.md#apple-prodos)
 - **Verified Against Real Dumps**: No
 - **File Extensions**: `.2img`, `.2mg`
 - **Format ID**: `apple-ii-2img`

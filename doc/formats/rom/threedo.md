@@ -14,7 +14,7 @@ and the reserved names `.` and `..` are percent-escaped in filesystem paths.
 - **Read Support**: Yes
 - **Write Support**: Yes
 - **Filesystem Access**: Yes
-- **Supported Filesystems**: [Opera](../filesystem.md#opera)
+- **Supported Filesystems**: [3DO Opera](../filesystem.md#3do-opera)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.cue` descriptor, referenced track files (commonly `.bin`, `.wav`, `.aif`/`.aiff`, or `.mp3`), optional
@@ -39,7 +39,7 @@ of type 1 are supported.
 - **Write Support**: No
 - **Filesystem Access**: Yes
 - **Conditions**: cdrdao TOC files with FIFO inputs, compressed audio, or Mode 0 tracks are not supported.
-- **Supported Filesystems**: [Opera](../filesystem.md#opera)
+- **Supported Filesystems**: [3DO Opera](../filesystem.md#3do-opera)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.toc` descriptor and referenced track files (commonly `.bin`, `.raw`, or `.wav`).
@@ -57,7 +57,7 @@ TOC disc images](./fallback.md#generic-cdrdao-toc-disc-images) for descriptor su
 - **Read Support**: Yes
 - **Write Support**: No
 - **Filesystem Access**: Yes
-- **Supported Filesystems**: [Opera](../filesystem.md#opera)
+- **Supported Filesystems**: [3DO Opera](../filesystem.md#3do-opera)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.ccd` descriptor, required `.img` track data, and optional `.sub` subchannel data.
@@ -80,7 +80,7 @@ data of every track.
 - **Filesystem Access**: Yes
 - **Conditions**: Only MDS version 1 files whose tracks are each stored in a single data file are supported; other MDS
   files are neither detected nor read.
-- **Supported Filesystems**: [Opera](../filesystem.md#opera)
+- **Supported Filesystems**: [3DO Opera](../filesystem.md#3do-opera)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.mds` descriptor and referenced data files (commonly `.mdf`).
@@ -102,7 +102,7 @@ file are supported.
 - **Read Support**: Yes
 - **Write Support**: No
 - **Filesystem Access**: Yes
-- **Supported Filesystems**: [Opera](../filesystem.md#opera)
+- **Supported Filesystems**: [3DO Opera](../filesystem.md#3do-opera)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.nrg`
@@ -118,7 +118,7 @@ The Nero footer and metadata are excluded from the disc data.
 - **Read Support**: Yes
 - **Write Support**: Yes
 - **Filesystem Access**: Yes
-- **Supported Filesystems**: [Opera](../filesystem.md#opera)
+- **Supported Filesystems**: [3DO Opera](../filesystem.md#3do-opera)
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
@@ -135,7 +135,7 @@ volume header fields are parsed.
 - **Read Support**: Yes
 - **Write Support**: Yes
 - **Filesystem Access**: Yes
-- **Supported Filesystems**: [Opera](../filesystem.md#opera)
+- **Supported Filesystems**: [3DO Opera](../filesystem.md#3do-opera)
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
 - **File Extensions**: `.bin`, `.iso`
@@ -153,7 +153,7 @@ valid Opera filesystem volume header in the first sector. Filename structure and
 - **Write Support**: No
 - **Filesystem Access**: Conditional
 - **Conditions**: ISZ encryption is unsupported.
-- **Supported Filesystems**: [Opera](../filesystem.md#opera)
+- **Supported Filesystems**: [3DO Opera](../filesystem.md#3do-opera)
 - **Format ID**: `3do-3do-isz`
 - **File Extensions**: `.isz` (first segment), `.i01`, `.i02`, … or numbered `.isz` (continuations)
 - **Verified Against Real Dumps**: No
@@ -173,7 +173,7 @@ FRIT finds the numbered companion files in the same directory or archive.
 - **Read Support**: Yes
 - **Write Support**: No
 - **Filesystem Access**: Yes
-- **Supported Filesystems**: [Opera](../filesystem.md#opera)
+- **Supported Filesystems**: [3DO Opera](../filesystem.md#3do-opera)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.bin`, `.iso`

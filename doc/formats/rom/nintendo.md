@@ -15,8 +15,8 @@ Filesystem file metadata includes FDS header fields and Nitro extent offsets whe
 - **Read Support**: Yes
 - **Write Support**: Yes
 - **Filesystem Access**: Yes
-- **Supported Filesystems**: [NitroARC (NARC)](../filesystem.md#nitroarc-narc),
-  [NitroROM](../filesystem.md#nitrorom)
+- **Supported Filesystems**: [Nintendo DS NitroARC (NARC)](../filesystem.md#nintendo-ds-nitroarc-narc),
+  [Nintendo DS NitroROM](../filesystem.md#nintendo-ds-nitrorom)
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Internal ROM header
 - **File Extensions**: `.nds`, `.srl`
@@ -37,8 +37,8 @@ extended header if present), and the NitroROM and embedded NitroARC filesystems 
 - **Read Support**: Yes
 - **Write Support**: No
 - **Filesystem Access**: Yes
-- **Supported Filesystems**: [NitroARC (NARC)](../filesystem.md#nitroarc-narc),
-  [NitroROM](../filesystem.md#nitrorom)
+- **Supported Filesystems**: [Nintendo DS NitroARC (NARC)](../filesystem.md#nintendo-ds-nitroarc-narc),
+  [Nintendo DS NitroROM](../filesystem.md#nintendo-ds-nitrorom)
 - **Verified Against Real Dumps**: No
 - **Detection**: Internal ROM header and SuperCard header
 - **File Extensions**: `.nds`, `.srl`
@@ -56,8 +56,8 @@ size requirements increased by 512 bytes.
 - **Read Support**: Yes
 - **Write Support**: Yes
 - **Filesystem Access**: Yes
-- **Supported Filesystems**: [NitroARC (NARC)](../filesystem.md#nitroarc-narc),
-  [NitroROM](../filesystem.md#nitrorom)
+- **Supported Filesystems**: [Nintendo DS NitroARC (NARC)](../filesystem.md#nintendo-ds-nitroarc-narc),
+  [Nintendo DS NitroROM](../filesystem.md#nintendo-ds-nitrorom)
 - **Verified Against Real Dumps**: No
 - **Detection**: Internal ROM header
 - **File Extensions**: `.nds`, `.srl`, `.ndsi`, `.dsi`
@@ -76,8 +76,8 @@ NitroROM and embedded NitroARC filesystems are parsed.
 - **Read Support**: Yes
 - **Write Support**: No
 - **Filesystem Access**: Yes
-- **Supported Filesystems**: [NitroARC (NARC)](../filesystem.md#nitroarc-narc),
-  [NitroROM](../filesystem.md#nitrorom)
+- **Supported Filesystems**: [Nintendo DS NitroARC (NARC)](../filesystem.md#nintendo-ds-nitroarc-narc),
+  [Nintendo DS NitroROM](../filesystem.md#nintendo-ds-nitrorom)
 - **Verified Against Real Dumps**: No
 - **Detection**: Internal ROM header and SuperCard header
 - **File Extensions**: `.nds`, `.srl`, `.ndsi`, `.dsi`
@@ -95,8 +95,8 @@ size requirements increased by 512 bytes.
 - **Read Support**: Yes
 - **Write Support**: Yes
 - **Filesystem Access**: Yes
-- **Supported Filesystems**: [NitroARC (NARC)](../filesystem.md#nitroarc-narc),
-  [NitroROM](../filesystem.md#nitrorom)
+- **Supported Filesystems**: [Nintendo DS NitroARC (NARC)](../filesystem.md#nintendo-ds-nitroarc-narc),
+  [Nintendo DS NitroROM](../filesystem.md#nintendo-ds-nitrorom)
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Internal ROM header
 - **File Extensions**: `.nds`, `.srl`, `.dsi`
@@ -114,8 +114,8 @@ embedded NitroARC filesystems are parsed.
 - **Read Support**: Yes
 - **Write Support**: No
 - **Filesystem Access**: Yes
-- **Supported Filesystems**: [NitroARC (NARC)](../filesystem.md#nitroarc-narc),
-  [NitroROM](../filesystem.md#nitrorom)
+- **Supported Filesystems**: [Nintendo DS NitroARC (NARC)](../filesystem.md#nintendo-ds-nitroarc-narc),
+  [Nintendo DS NitroROM](../filesystem.md#nintendo-ds-nitrorom)
 - **Verified Against Real Dumps**: No
 - **Detection**: Internal ROM header and SuperCard header
 - **File Extensions**: `.nds`, `.srl`, `.dsi`
@@ -135,7 +135,7 @@ size requirements increased by 512 bytes.
 - **Filesystem Access**: Conditional
 - **Conditions**: Decrypted content requires the matching [DSi common key](../../user/CONFIG.md#dsi-common-key).
   Title metadata is available without the key.
-- **Supported Filesystems**: [WAD and TAD title contents](../filesystem.md#wad-and-tad-title-contents)
+- **Supported Filesystems**: [Nintendo Wii/DS WAD and TAD title contents](../filesystem.md#nintendo-wiids-wad-and-tad-title-contents)
 - **Verified Against Real Dumps**: No
 - **Detection**: Installable archive header and matching DSi title IDs in the ticket and title metadata
 - **File Extensions**: `.tad`
@@ -157,7 +157,7 @@ See the [TAD Delivery Tool parser](https://github.com/rvtr/TDT/blob/master/arm9/
 - **Read Support**: Yes
 - **Write Support**: Yes
 - **Filesystem Access**: Yes
-- **Supported Filesystems**: [Famicom Disk System](../filesystem.md#famicom-disk-system)
+- **Supported Filesystems**: [Nintendo Famicom Disk System](../filesystem.md#nintendo-famicom-disk-system)
 - **Verified Against Real Dumps**: No
 - **Detection**: Internal disk information block
 - **File Extensions**: `.qd`
@@ -173,7 +173,7 @@ files of every side, including hidden files, are exposed. Block CRCs are checked
 - **Read Support**: Yes
 - **Write Support**: No
 - **Filesystem Access**: Yes
-- **Supported Filesystems**: [Famicom Disk System](../filesystem.md#famicom-disk-system)
+- **Supported Filesystems**: [Nintendo Famicom Disk System](../filesystem.md#nintendo-famicom-disk-system)
 - **Verified Against Real Dumps**: No
 - **Detection**: File header
 - **File Extensions**: `.qd`
@@ -189,7 +189,7 @@ and the sides are parsed as for plain QD images.
 - **Read Support**: Yes
 - **Write Support**: Yes
 - **Filesystem Access**: Yes
-- **Supported Filesystems**: [Famicom Disk System](../filesystem.md#famicom-disk-system)
+- **Supported Filesystems**: [Nintendo Famicom Disk System](../filesystem.md#nintendo-famicom-disk-system)
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Internal disk information block
 - **File Extensions**: `.fds`
@@ -205,7 +205,7 @@ block is parsed, and the files of every side, including hidden files, are expose
 - **Read Support**: Yes
 - **Write Support**: Yes
 - **Filesystem Access**: Yes
-- **Supported Filesystems**: [Famicom Disk System](../filesystem.md#famicom-disk-system)
+- **Supported Filesystems**: [Nintendo Famicom Disk System](../filesystem.md#nintendo-famicom-disk-system)
 - **Verified Against Real Dumps**: No
 - **Detection**: fwNES header and internal disk information block
 - **File Extensions**: `.fds`
@@ -311,7 +311,7 @@ GameCube disc images expose the filesystem from the disc’s file table as `fs0`
 - **Read Support**: Yes
 - **Write Support**: No
 - **Filesystem Access**: Yes
-- **Supported Filesystems**: [GameCube FST](../filesystem.md#gamecube-fst)
+- **Supported Filesystems**: [Nintendo GameCube FST](../filesystem.md#nintendo-gamecube-fst)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.ciso`
@@ -328,7 +328,7 @@ Game Disc. The disc is validated and parsed as for the ISO format.
 - **Read Support**: Yes
 - **Write Support**: No
 - **Filesystem Access**: Yes
-- **Supported Filesystems**: [GameCube FST](../filesystem.md#gamecube-fst)
+- **Supported Filesystems**: [Nintendo GameCube FST](../filesystem.md#nintendo-gamecube-fst)
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
 - **File Extensions**: `.gcz`
@@ -344,7 +344,7 @@ checked as it is read. The disc is validated and parsed as for the ISO format.
 - **Read Support**: Yes
 - **Write Support**: Yes
 - **Filesystem Access**: Yes
-- **Supported Filesystems**: [GameCube FST](../filesystem.md#gamecube-fst)
+- **Supported Filesystems**: [Nintendo GameCube FST](../filesystem.md#nintendo-gamecube-fst)
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
@@ -364,7 +364,7 @@ The disc header, BI2 region code, and apploader build date are parsed.
 - **Write Support**: No
 - **Filesystem Access**: Conditional
 - **Conditions**: ISZ encryption is unsupported.
-- **Supported Filesystems**: [GameCube FST](../filesystem.md#gamecube-fst)
+- **Supported Filesystems**: [Nintendo GameCube FST](../filesystem.md#nintendo-gamecube-fst)
 - **Format ID**: `nintendo-gamecube-isz`
 - **File Extensions**: `.isz` (first segment), `.i01`, `.i02`, … or numbered `.isz` (continuations)
 - **Verified Against Real Dumps**: No
@@ -384,7 +384,7 @@ FRIT finds the numbered companion files in the same directory or archive.
 - **Read Support**: Yes
 - **Write Support**: No
 - **Filesystem Access**: Yes
-- **Supported Filesystems**: [GameCube FST](../filesystem.md#gamecube-fst)
+- **Supported Filesystems**: [Nintendo GameCube FST](../filesystem.md#nintendo-gamecube-fst)
 - **Verified Against Real Dumps**: No
 - **Detection**: GCZ wrapper, decoded NKit v1 header, and platform disc structure
 - **File Extensions**: `.nkit.gcz`
@@ -401,7 +401,7 @@ The NKit image is stored in a Dolphin GCZ wrapper.
 - **Read Support**: Yes
 - **Write Support**: No
 - **Filesystem Access**: Yes
-- **Supported Filesystems**: [GameCube FST](../filesystem.md#gamecube-fst)
+- **Supported Filesystems**: [Nintendo GameCube FST](../filesystem.md#nintendo-gamecube-fst)
 - **Verified Against Real Dumps**: No
 - **Detection**: NKit v1 header and platform disc structure
 - **File Extensions**: `.nkit.iso`
@@ -417,7 +417,7 @@ NKit v1 compacts disc gaps and relocates files. The reader expands the gaps and 
 - **Read Support**: Yes
 - **Write Support**: Yes
 - **Filesystem Access**: Yes
-- **Supported Filesystems**: [GameCube FST](../filesystem.md#gamecube-fst)
+- **Supported Filesystems**: [Nintendo GameCube FST](../filesystem.md#nintendo-gamecube-fst)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.rvz`
@@ -435,7 +435,7 @@ the ISO format.
 - **Read Support**: Yes
 - **Write Support**: No
 - **Filesystem Access**: Yes
-- **Supported Filesystems**: [GameCube FST](../filesystem.md#gamecube-fst)
+- **Supported Filesystems**: [Nintendo GameCube FST](../filesystem.md#nintendo-gamecube-fst)
 - **Verified Against Real Dumps**: No
 - **Detection**: TGC header and embedded GameCube disc structure
 - **File Extensions**: `.tgc`
@@ -452,7 +452,7 @@ offsets to expose the embedded disc as an ISO stream.
 - **Read Support**: Yes
 - **Write Support**: No
 - **Filesystem Access**: Yes
-- **Supported Filesystems**: [GameCube FST](../filesystem.md#gamecube-fst)
+- **Supported Filesystems**: [Nintendo GameCube FST](../filesystem.md#nintendo-gamecube-fst)
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
 - **File Extensions**: `.wia`
@@ -522,7 +522,7 @@ before RomFS within each partition. ExeFS files are read as stored. FRIT does no
 - **Filesystem Access**: Conditional
 - **Conditions**: Decryption of encrypted NCCH partitions is not supported and is planned for a future version;
   unencrypted sections are read directly, and filesystem access requires an unencrypted NCCH partition.
-- **Supported Filesystems**: [ExeFS](../filesystem.md#exefs), [RomFS](../filesystem.md#romfs)
+- **Supported Filesystems**: [Nintendo 3DS ExeFS](../filesystem.md#nintendo-3ds-exefs), [Nintendo 3DS RomFS](../filesystem.md#nintendo-3ds-romfs)
 - **Verified Against Real Dumps**: Yes
 - **Detection**: NCSD and executable NCCH headers
 - **File Extensions**: `.cci`, `.3ds`
@@ -541,7 +541,7 @@ partition extents. The image can be trimmed or padded and contain encrypted or d
 - **Filesystem Access**: Conditional
 - **Conditions**: Decryption of encrypted NCCH partitions is not supported and is planned for a future version;
   unencrypted sections are read directly, and filesystem access requires an unencrypted NCCH partition.
-- **Supported Filesystems**: [ExeFS](../filesystem.md#exefs), [RomFS](../filesystem.md#romfs)
+- **Supported Filesystems**: [Nintendo 3DS ExeFS](../filesystem.md#nintendo-3ds-exefs), [Nintendo 3DS RomFS](../filesystem.md#nintendo-3ds-romfs)
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Z3DS version 1 header declaring NCSD, seek table, and decoded cartridge headers
 - **File Extensions**: `.zcci`, `.z3ds`
@@ -560,7 +560,7 @@ skipped. Zstandard validates checksums embedded in compressed frames.
 - **Filesystem Access**: Conditional
 - **Conditions**: Decryption of encrypted NCCH images is not supported and is planned for a future version;
   unencrypted sections are read directly, and filesystem access requires an unencrypted NCCH image.
-- **Supported Filesystems**: [ExeFS](../filesystem.md#exefs), [RomFS](../filesystem.md#romfs)
+- **Supported Filesystems**: [Nintendo 3DS ExeFS](../filesystem.md#nintendo-3ds-exefs), [Nintendo 3DS RomFS](../filesystem.md#nintendo-3ds-romfs)
 - **Verified Against Real Dumps**: No
 - **Detection**: NCCH header at offset `0x100` with the executable flag set
 - **File Extensions**: `.cxi`, `.app`
@@ -578,7 +578,7 @@ image. Unencrypted images expose their ExeFS and RomFS filesystems as `fs0`, `fs
 - **Filesystem Access**: Conditional
 - **Conditions**: Decryption of encrypted NCCH images is not supported and is planned for a future version;
   unencrypted sections are read directly, and filesystem access requires an unencrypted NCCH image.
-- **Supported Filesystems**: [ExeFS](../filesystem.md#exefs), [RomFS](../filesystem.md#romfs)
+- **Supported Filesystems**: [Nintendo 3DS ExeFS](../filesystem.md#nintendo-3ds-exefs), [Nintendo 3DS RomFS](../filesystem.md#nintendo-3ds-romfs)
 - **Verified Against Real Dumps**: No
 - **Detection**: Z3DS version 1 header declaring NCCH, seek table, and decoded NCCH header
 - **File Extensions**: `.zcxi`
@@ -595,7 +595,7 @@ image. The `data` part exposes the complete decoded CXI image.
 - **Write Support**: Yes
 - **Filesystem Access**: Conditional
 - **Conditions**: Filesystem access requires an extended header with a RomFS section.
-- **Supported Filesystems**: [RomFS](../filesystem.md#romfs)
+- **Supported Filesystems**: [Nintendo 3DS RomFS](../filesystem.md#nintendo-3ds-romfs)
 - **Verified Against Real Dumps**: No
 - **Detection**: `3DSX` header signature, header/relocation sizes, segment sizes, and optional extended header
 - **File Extensions**: `.3dsx`
@@ -613,7 +613,7 @@ RomFS image is exposed as `fs0`.
 - **Write Support**: Yes
 - **Filesystem Access**: Conditional
 - **Conditions**: Filesystem access requires an extended header with a RomFS section.
-- **Supported Filesystems**: [RomFS](../filesystem.md#romfs)
+- **Supported Filesystems**: [Nintendo 3DS RomFS](../filesystem.md#nintendo-3ds-romfs)
 - **Verified Against Real Dumps**: No
 - **Detection**: Z3DS version 1 header declaring 3DSX, seek table, and decoded 3DSX header
 - **File Extensions**: `.z3dsx`
@@ -631,7 +631,7 @@ part exposes the complete decoded 3DSX file.
 - **Filesystem Access**: Conditional
 - **Conditions**: Decryption of encrypted CIA content is not supported and is planned for a future version;
   unencrypted sections are read directly, and filesystem access requires unencrypted NCCH content.
-- **Supported Filesystems**: [ExeFS](../filesystem.md#exefs), [RomFS](../filesystem.md#romfs)
+- **Supported Filesystems**: [Nintendo 3DS ExeFS](../filesystem.md#nintendo-3ds-exefs), [Nintendo 3DS RomFS](../filesystem.md#nintendo-3ds-romfs)
 - **Verified Against Real Dumps**: No
 - **Detection**: Version 0 CIA header of size `0x2020` with valid 64-byte aligned section extents
 - **File Extensions**: `.cia`
@@ -650,7 +650,7 @@ future version; when `content` is an unencrypted NCCH, its filesystems are expos
 - **Filesystem Access**: Conditional
 - **Conditions**: Decryption of encrypted CIA content is not supported and is planned for a future version;
   unencrypted sections are read directly, and filesystem access requires unencrypted NCCH content.
-- **Supported Filesystems**: [ExeFS](../filesystem.md#exefs), [RomFS](../filesystem.md#romfs)
+- **Supported Filesystems**: [Nintendo 3DS ExeFS](../filesystem.md#nintendo-3ds-exefs), [Nintendo 3DS RomFS](../filesystem.md#nintendo-3ds-romfs)
 - **Verified Against Real Dumps**: No
 - **Detection**: Z3DS version 1 header declaring CIA, seek table, and decoded CIA header
 - **File Extensions**: `.zcia`
@@ -669,7 +669,7 @@ part exposes the complete decoded CIA archive. Decryption of encrypted content i
 - **Conditions**: Decryption of encrypted NCCH partitions and CIA content is not supported and is planned for a future
   version; unencrypted sections are read directly, and filesystem access requires an unencrypted NCCH partition in the
   primary CCI image.
-- **Supported Filesystems**: [ExeFS](../filesystem.md#exefs), [RomFS](../filesystem.md#romfs)
+- **Supported Filesystems**: [Nintendo 3DS ExeFS](../filesystem.md#nintendo-3ds-exefs), [Nintendo 3DS RomFS](../filesystem.md#nintendo-3ds-romfs)
 - **Verified Against Real Dumps**: No
 - **Detection**: Uncompressed TAR archive containing one valid CCI/ZCCI image and zero or more CIA/ZCIA members
 - **File Extensions**: `.bcci`
@@ -687,7 +687,7 @@ members (exposed as `cia0`, `cia1`, and so on).
 - **Filesystem Access**: Conditional
 - **Conditions**: Decryption of encrypted NCCH images and CIA content is not supported and is planned for a future
   version; unencrypted sections are read directly, and filesystem access requires an unencrypted primary CXI image.
-- **Supported Filesystems**: [ExeFS](../filesystem.md#exefs), [RomFS](../filesystem.md#romfs)
+- **Supported Filesystems**: [Nintendo 3DS ExeFS](../filesystem.md#nintendo-3ds-exefs), [Nintendo 3DS RomFS](../filesystem.md#nintendo-3ds-romfs)
 - **Verified Against Real Dumps**: No
 - **Detection**: Uncompressed TAR archive containing one valid CXI/ZCXI image and zero or more CIA/ZCIA members
 - **File Extensions**: `.bcxi`
@@ -1089,7 +1089,7 @@ in size, and are expected to be a power of two in size. Filename structure and a
   `wii_korean_common_key`, or `vwii_common_key` in the `nintendo_wii` plugin configuration for ticket key indices 0, 1,
   and 2 ([details](../../user/CONFIG.md#wii-common-key)). Without it, title metadata, the footer, and banner data can
   still be read, but `fs0` and the decrypted content are unavailable.
-- **Supported Filesystems**: [WAD and TAD title contents](../filesystem.md#wad-and-tad-title-contents)
+- **Supported Filesystems**: [Nintendo Wii/DS WAD and TAD title contents](../filesystem.md#nintendo-wiids-wad-and-tad-title-contents)
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Installable WAD structure and signed title metadata layout
 - **File Extensions**: `.wad`
@@ -1111,7 +1111,7 @@ file per content, named with its eight-digit hexadecimal ID and `.app`.
   `nintendo_wii` plugin configuration) is required to decrypt the encrypted partitions of the disc. Without it, the
   unencrypted disc header and raw disc data remain readable. Partition filesystems (`fsX` parts) require the key
   when the disc header enables encryption.
-- **Supported Filesystems**: [Wii FST](../filesystem.md#wii-fst)
+- **Supported Filesystems**: [Nintendo Wii FST](../filesystem.md#nintendo-wii-fst)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.ciso`
@@ -1133,7 +1133,7 @@ the configured Wii Common Key, as for the ISO format.
   `nintendo_wii` plugin configuration) is required to decrypt the encrypted partitions of the disc. Without it, the
   unencrypted disc header and raw disc data remain readable. Partition filesystems (`fsX` parts) require the key
   when the disc header enables encryption.
-- **Supported Filesystems**: [Wii FST](../filesystem.md#wii-fst)
+- **Supported Filesystems**: [Nintendo Wii FST](../filesystem.md#nintendo-wii-fst)
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
 - **File Extensions**: `.gcz`
@@ -1154,7 +1154,7 @@ for the ISO format.
   `nintendo_wii` plugin configuration) is required to decrypt the encrypted partitions of the disc. Without it, the
   unencrypted disc header and raw disc data remain readable. Partition filesystems (`fsX` parts) require the key
   when the disc header enables encryption.
-- **Supported Filesystems**: [Wii FST](../filesystem.md#wii-fst)
+- **Supported Filesystems**: [Nintendo Wii FST](../filesystem.md#nintendo-wii-fst)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
@@ -1176,7 +1176,7 @@ a serial only when it consists of ASCII letters and digits.
 - **Write Support**: No
 - **Filesystem Access**: Conditional
 - **Conditions**: ISZ encryption is unsupported. Wii partition access has the same key requirements as ISO.
-- **Supported Filesystems**: [Wii FST](../filesystem.md#wii-fst)
+- **Supported Filesystems**: [Nintendo Wii FST](../filesystem.md#nintendo-wii-fst)
 - **Format ID**: `nintendo-wii-isz`
 - **File Extensions**: `.isz` (first segment), `.i01`, `.i02`, … or numbered `.isz` (continuations)
 - **Verified Against Real Dumps**: No
@@ -1196,7 +1196,7 @@ FRIT finds the numbered companion files in the same directory or archive.
 - **Read Support**: Yes
 - **Write Support**: No
 - **Filesystem Access**: Yes
-- **Supported Filesystems**: [Wii FST](../filesystem.md#wii-fst)
+- **Supported Filesystems**: [Nintendo Wii FST](../filesystem.md#nintendo-wii-fst)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.nfs` image segments and the required `.bin` title key.
@@ -1219,7 +1219,7 @@ Key. The data differs from that of an ISO image of the same disc.
 - **Read Support**: Yes
 - **Write Support**: No
 - **Filesystem Access**: Yes
-- **Supported Filesystems**: [Wii FST](../filesystem.md#wii-fst)
+- **Supported Filesystems**: [Nintendo Wii FST](../filesystem.md#nintendo-wii-fst)
 - **Verified Against Real Dumps**: No
 - **Detection**: GCZ wrapper, decoded NKit v1 header, and platform disc structure
 - **File Extensions**: `.nkit.gcz`
@@ -1241,7 +1241,7 @@ The NKit image is stored in a Dolphin GCZ wrapper.
 - **Read Support**: Yes
 - **Write Support**: No
 - **Filesystem Access**: Yes
-- **Supported Filesystems**: [Wii FST](../filesystem.md#wii-fst)
+- **Supported Filesystems**: [Nintendo Wii FST](../filesystem.md#nintendo-wii-fst)
 - **Verified Against Real Dumps**: No
 - **Detection**: NKit v1 header and platform disc structure
 - **File Extensions**: `.nkit.iso`
@@ -1264,7 +1264,7 @@ original disc byte for byte.
 - **Filesystem Access**: Conditional
 - **Conditions**: Partitions stored without being decrypted, as in images converted without a configured Wii Common Key,
   need a configured [Wii Common Key](../../user/CONFIG.md#wii-common-key) (`wii_common_key` in the `nintendo_wii` plugin configuration).
-- **Supported Filesystems**: [Wii FST](../filesystem.md#wii-fst)
+- **Supported Filesystems**: [Nintendo Wii FST](../filesystem.md#nintendo-wii-fst)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.rvz`
@@ -1287,7 +1287,7 @@ images also needs.
   `nintendo_wii` plugin configuration) is required to decrypt the encrypted partitions of the disc. Without it, the
   unencrypted disc header and raw disc data remain readable. Partition filesystems (`fsX` parts) require the key
   when the disc header enables encryption.
-- **Supported Filesystems**: [Wii FST](../filesystem.md#wii-fst)
+- **Supported Filesystems**: [Nintendo Wii FST](../filesystem.md#nintendo-wii-fst)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.wbfs`, `.wbf1`, `.wbf2`, `.wbf3`, `.wbf4`, `.wbf5`, `.wbf6`, `.wbf7`, `.wbf8`, `.wbf9`
@@ -1309,7 +1309,7 @@ configured Wii Common Key, as for the ISO format.
 - **Write Support**: No
 - **Filesystem Access**: Conditional
 - **Conditions**: Partitions stored without being decrypted are not exposed as filesystems.
-- **Supported Filesystems**: [Wii FST](../filesystem.md#wii-fst)
+- **Supported Filesystems**: [Nintendo Wii FST](../filesystem.md#nintendo-wii-fst)
 - **Verified Against Real Dumps**: Yes
 - **Detection**: Disc Structure
 - **File Extensions**: `.wia`
