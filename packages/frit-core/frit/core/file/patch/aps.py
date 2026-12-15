@@ -25,13 +25,15 @@ lazy import os
 lazy from binascii import crc_hqx
 lazy from bisect import bisect_left
 
-from .base import Patch, Payload, Reader, check_limit, read_at
+from .base import CreatablePatch, GenerateFlag, Payload, Reader, check_limit, read_at
 from ...types.info import InfoDict, ObjectInfo
-lazy from .exceptions import InvalidPatch, InvalidSource
-lazy from .util import RecordOverlay, combine_match, patch_stream, range_overlap, read_padded
+lazy from .base import generation_observer
+lazy from .exceptions import InvalidPatch, InvalidSource, InvalidTarget
+lazy from .util import RecordOverlay, combine_match, diff_runs, patch_stream, range_overlap, read_padded
 lazy from ...util import file_size, preserve_stream_position, read_exact, write_all
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from pathlib import Path
 
     from .. import FileObjectInfo
@@ -43,6 +45,7 @@ _GBA_HEADER_SIZE: Final = 0xc
 _GBA_BLOCK_SIZE: Final = 0x10000
 _GBA_RECORD_HEADER_SIZE: Final = 4 + 2 + 2
 _GBA_RECORD_SIZE: Final = _GBA_RECORD_HEADER_SIZE + _GBA_BLOCK_SIZE
+_GBA_MAX_SIZE: Final = 0xffff_ffff
 _CRC16_INIT: Final = 0xffff
 _APPLY_BLOCK_SIZE: Final = 0x100000
 
@@ -64,6 +67,9 @@ _N64_ROM_CRC_OFFSET: Final = 0x10
 _N64_RECORD_HEADER_SIZE: Final = 5
 _N64_RLE_SIZE: Final = 2
 _N64_MAX_RECORD: Final = 0xff
+_N64_MAX_SIZE: Final = 0xffff_ffff
+_N64_MIN_RLE: Final = 3
+_N64_MIN_RLE_SPLIT: Final = 8
 
 
 def _gba_structure(stream: ROBinary) -> bool:
@@ -175,7 +181,7 @@ class APSN64RLERecord(ObjectInfo):
 
 
 class APSGBAFormat(
-    Patch, name='APS (GBA) Patch', id='aps-gba', file_extensions=frozenset({'.aps'}),
+    CreatablePatch, name='APS (GBA) Patch', id='aps-gba', file_extensions=frozenset({'.aps'}),
 ):
     '''APS patches for Game Boy Advance ROMs, which XOR whole 64 KiB blocks.
 
@@ -331,9 +337,114 @@ class APSGBAFormat(
 
         return ret
 
+    @staticmethod
+    def generate(source: ROBinary, target: ROBinary, flags: Mapping[str, bool | int] = frozendict()) -> bytes:
+        '''Generate an APS (GBA) patch from the source and target files.
+
+           Source and target sizes must fit in 32-bit unsigned integers.
+           Each 64 KiB block where the target differs from the zero-padded
+           source is written as a single XOR block record.'''
+        APSGBAFormat.check_flags(flags)
+        scur: Final = source.tell()
+        tcur: Final = target.tell()
+
+        try:
+            ssz: Final = file_size(source)
+            tsz: Final = file_size(target)
+
+            if ssz > _GBA_MAX_SIZE:
+                raise InvalidSource('Source file is too large for APS (GBA) patches')
+
+            if tsz > _GBA_MAX_SIZE:
+                raise InvalidTarget('Target file is too large for APS (GBA) patches')
+
+            ret = bytearray(_GBA_MAGIC)
+            ret += ssz.to_bytes(4, 'little')
+            ret += tsz.to_bytes(4, 'little')
+            observer = generation_observer()
+
+            for offset in range(0, tsz, _GBA_BLOCK_SIZE):
+                src_len = max(0, min(_GBA_BLOCK_SIZE, ssz - offset))
+                tgt_len = min(_GBA_BLOCK_SIZE, tsz - offset)
+                src_raw = read_at(source, offset, src_len) if src_len else b''
+                tgt_raw = read_at(target, offset, tgt_len)
+
+                if src_raw[:tgt_len].ljust(tgt_len, b'\0') != tgt_raw:
+                    src_pad = src_raw.ljust(_GBA_BLOCK_SIZE, b'\0')
+                    tgt_pad = tgt_raw.ljust(_GBA_BLOCK_SIZE, b'\0')
+                    xor = (int.from_bytes(src_pad) ^ int.from_bytes(tgt_pad)).to_bytes(_GBA_BLOCK_SIZE)
+                    ret += offset.to_bytes(4, 'little')
+                    ret += crc_hqx(src_raw, _CRC16_INIT).to_bytes(2, 'little')
+                    ret += crc_hqx(tgt_raw, _CRC16_INIT).to_bytes(2, 'little')
+                    ret += xor
+
+                if observer is not None:
+                    observer(offset + tgt_len)
+
+            return bytes(ret)
+        finally:
+            source.seek(scur, os.SEEK_SET)
+            target.seek(tcur, os.SEEK_SET)
+
+
+def _encode_n64_run(ret: bytearray, start: int, data: bytes) -> None:
+    '''Encode a contiguous run of target bytes as APS (N64) data and RLE records.'''
+    pos = 0
+    total = len(data)
+
+    while pos < total:
+        byte = data[pos]
+        run_end = pos + 1
+        limit = min(total, pos + _N64_MAX_RECORD)
+
+        while run_end < limit and data[run_end] == byte:
+            run_end += 1
+
+        if run_end - pos >= _N64_MIN_RLE:
+            ret += (start + pos).to_bytes(4, 'little')
+            ret += bytes((0, byte, run_end - pos))
+            pos = run_end
+            continue
+
+        lit_start = pos
+        lit_limit = min(total, lit_start + _N64_MAX_RECORD)
+        pos = run_end
+
+        while pos < lit_limit:
+            byte = data[pos]
+            run_end = pos + 1
+
+            while run_end < total and data[run_end] == byte and run_end - pos < _N64_MIN_RLE_SPLIT:
+                run_end += 1
+
+            if run_end - pos >= _N64_MIN_RLE_SPLIT:
+                break
+
+            pos = min(run_end, lit_limit)
+
+        chunk = data[lit_start:pos]
+        ret += (start + lit_start).to_bytes(4, 'little')
+        ret += bytes((len(chunk),))
+        ret += chunk
+
 
 class APSN64Format(
-    Patch, name='APS (N64) Patch', id='aps-n64', file_extensions=frozenset({'.aps'}),
+    CreatablePatch,
+    name='APS (N64) Patch',
+    id='aps-n64',
+    file_extensions=frozenset({'.aps'}),
+    generate_flags=frozendict({
+        'n64-specific': GenerateFlag(
+            type=bool,
+            default=False,
+            doc='Write an N64 specific header containing the source ROM cart ID and CRC.',
+        ),
+        'v64': GenerateFlag(
+            type=bool,
+            default=False,
+            doc='Record Doctor V64 (0) as the original image format instead of CD64/Z64/Wc/SP (1) when n64-specific is set.',
+        ),
+    }),
 ):
     '''APS patches, either simple or specific to Nintendo 64 ROMs, with IPS-like records.
 
@@ -524,6 +635,57 @@ class APSN64Format(
         self._offset += size
 
         return ret
+
+    @staticmethod
+    def generate(source: ROBinary, target: ROBinary, flags: Mapping[str, bool | int] = frozendict()) -> bytes:
+        '''Generate an APS (N64) patch from the source and target files.
+
+           Target size must fit in a 32-bit unsigned integer. Set
+           'n64-specific' to True to write an N64 specific header with the
+           source ROM's cart ID (at 0x3c) and CRC (at 0x10), and 'v64' to
+           True to record Doctor V64 (0) as the original image format
+           instead of CD64/Z64/Wc/SP (1).'''
+        options = APSN64Format.check_flags(flags)
+        n64_specific = bool(options['n64-specific'])
+        v64 = bool(options['v64'])
+
+        scur: Final = source.tell()
+        tcur: Final = target.tell()
+
+        try:
+            ssz: Final = file_size(source)
+            tsz: Final = file_size(target)
+
+            if tsz > _N64_MAX_SIZE:
+                raise InvalidTarget('Target file is too large for APS (N64) patches')
+
+            if n64_specific and ssz < _N64_ROM_CART_ID_OFFSET + _N64_CART_ID_SIZE:
+                raise InvalidSource('Source file is too small for N64 specific APS patch')
+
+            patch_type = _N64_SPECIFIC if n64_specific else _N64_SIMPLE
+            ret = bytearray(_N64_MAGIC)
+            ret += bytes((patch_type, _N64_SIMPLE_ENCODING))
+            ret += b' ' * _N64_DESCRIPTION_SIZE
+
+            if n64_specific:
+                ret += bytes((0 if v64 else 1,))
+                ret += read_at(source, _N64_ROM_CART_ID_OFFSET, _N64_CART_ID_SIZE)
+                ret += read_at(source, _N64_ROM_CRC_OFFSET, _N64_CRC_SIZE)
+                ret += bytes(5)
+
+            ret += tsz.to_bytes(4, 'little')
+            observer = generation_observer()
+
+            for run in diff_runs(source, ssz, target, tsz, tsz, progress=observer):
+                _encode_n64_run(ret, run.start, read_at(target, run.start, len(run)))
+
+                if observer is not None:
+                    observer(run.stop)
+
+            return bytes(ret)
+        finally:
+            source.seek(scur, os.SEEK_SET)
+            target.seek(tcur, os.SEEK_SET)
 
 
 #: The formats provided by this module.
