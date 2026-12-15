@@ -1029,3 +1029,62 @@ def test_extract_directory_rejects_missing_or_conflicting_prefix(tmp_path: Path,
     with pytest.raises(ValueError, match=message):
         Zip(path).extract_directory(Path(prefix), target)
     assert not target.exists()
+
+
+def test_node_misc_edge_cases(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Cover File.copy_to, direct Container subclassing, Archive base defaults, symlink extraction, and clean_member_path.'''
+    from io import BytesIO
+
+    from frit.core.file.node import ArchiveMemberBase, Container, File, clean_member_path
+
+    # File.copy_to
+    src = tmp_path / 'sample.bin'
+    src.write_bytes(b'hello world')
+    buf = BytesIO()
+    File(src).copy_to(buf)
+    assert buf.getvalue() == b'hello world'
+
+    # Direct Container subclass rejected
+    class _BadContainer(Container, base=True):
+        __slots__ = ()
+
+        @classmethod
+        def _structure_match(cls: type[_BadContainer], path: Path) -> bool:
+            return False
+
+        def extract_all(self: _BadContainer, target: Path | Node, /) -> None:
+            pass
+
+    with pytest.raises(RuntimeError, match='cannot be subclassed directly'):
+        _BadContainer(src)
+
+    # Archive base defaults: member_hashes, member_digests, and empty _verification_entries
+    empty_zip = tmp_path / 'empty.zip'
+    with ZipFile(empty_zip, 'w'):
+        pass
+    z = Zip(empty_zip)
+    assert Archive.member_hashes(z, 'missing') == {}
+    assert Archive.member_digests(z, 'missing') == {}
+    assert list(Archive._verification_entries(z)) == []
+
+    # extract_directory rejects symlinked parent inside target
+    tree_zip = tmp_path / 'tree.zip'
+    with ZipFile(tree_zip, 'w') as archive:
+        archive.writestr('prefix/sub/file.txt', b'data')
+    target = tmp_path / 'out'
+    target.mkdir()
+    real_dir = tmp_path / 'real'
+    real_dir.mkdir()
+    (target / 'sub').symlink_to(real_dir)
+    with pytest.raises(ValueError, match='must not contain links'):
+        Zip(tree_zip).extract_directory(Path('prefix'), target)
+
+    # ArchiveMemberBase._get_archive returns None when _member_path raises ValueError
+    monkeypatch.setattr(ArchiveMemberBase, '_member_path', classmethod(lambda cls, p, parent: (_ for _ in ()).throw(ValueError('bad'))))
+    assert ArchiveMemberBase._get_archive(tree_zip / 'prefix/sub/file.txt', frozenset()) is None
+
+    # clean_member_path with Windows-style sep/altsep
+    monkeypatch.setattr(os.path, 'sep', '\\')
+    monkeypatch.setattr(os.path, 'altsep', '/')
+    assert clean_member_path('a/b\\c?.txt ') == 'a\\b\\c_.txt'
+

@@ -187,6 +187,61 @@ def test_parse_failure_names_format(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     assert messages == [f'Parsing {path} as failing-format ROM failed']
 
 
+def test_ambiguous_format_calls_on_ambiguous(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''When multiple formats match, get_rom MUST invoke on_ambiguous before prompting.'''
+    class First:
+        __slots__ = ()
+        META = SimpleNamespace(id='first-format')
+
+        def __init__(self: First, *args: object, **kwargs: object) -> None:
+            pass
+
+    class Second:
+        __slots__ = ()
+        META = SimpleNamespace(id='second-format')
+
+        def __init__(self: Second, *args: object, **kwargs: object) -> None:
+            pass
+
+    path = tmp_path / 'game.rom'
+    path.write_bytes(b'rom')
+    called: list[bool] = []
+    monkeypatch.setattr(
+        type(FORMAT_REGISTRY), 'detect_format',
+        lambda self, *args, **kwargs: [(First, FormatMatch.FULL_MATCH), (Second, FormatMatch.FULL_MATCH)],
+    )
+    monkeypatch.setattr(type(FORMAT_REGISTRY), '__getitem__', lambda self, key: First if key == 'first-format' else Second)
+    monkeypatch.setattr(util_module.click, 'prompt', lambda *args, **kwargs: 'first-format')
+
+    with click.Context(click.Command('test')) as ctx:
+        rom: object = get_rom(ctx, path, patches=(), autopatch=False, on_ambiguous=lambda: called.append(True))
+
+    assert isinstance(rom, First)
+    assert called == [True]
+
+
+def test_raise_header_errors_reraises_bad_header(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''When raise_header_errors is True, get_rom MUST re-raise BadHeader instead of exiting.'''
+    from frit.core.rom.header.exceptions import BadHeader
+
+    class BadHeaderFormat:
+        __slots__ = ()
+        META = SimpleNamespace(id='bad-header-format')
+
+        def __init__(self: BadHeaderFormat, *args: object, **kwargs: object) -> None:
+            raise BadHeader('bad header')
+
+    path = tmp_path / 'game.rom'
+    path.write_bytes(b'rom')
+    monkeypatch.setattr(
+        type(FORMAT_REGISTRY), 'detect_format',
+        lambda self, *args, **kwargs: [(BadHeaderFormat, FormatMatch.FULL_MATCH)],
+    )
+
+    with click.Context(click.Command('test')) as ctx, pytest.raises(BadHeader, match='bad header'):
+        get_rom(ctx, path, patches=(), autopatch=False, raise_header_errors=True)
+
+
 def test_explicit_format(get_test_data: Callable[[str], Path]) -> None:
     '''ROMs MUST be loaded with an explicitly requested format without autodetection.'''
     with click.Context(click.Command('test')) as ctx:

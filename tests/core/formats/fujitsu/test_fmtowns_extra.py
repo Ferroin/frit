@@ -6,9 +6,21 @@
 from typing import TYPE_CHECKING
 lazy from struct import pack
 
-from frit.core.formats.fujitsu.fmtowns import FMTownsCHD, FMTownsCUE, FMTownsHDD, FMTownsHDDHeader, FMTownsISO, FMTownsMFM, FMTownsMFMHeader
-from frit.core.types.format import FormatMatch
+import pytest
+
+from frit.core.formats.fujitsu.fmtowns import (
+    FMTownsCHD,
+    FMTownsCUE,
+    FMTownsDisc,
+    FMTownsHDD,
+    FMTownsHDDHeader,
+    FMTownsISO,
+    FMTownsMFM,
+    FMTownsMFMHeader,
+)
+from frit.core.types.format import FormatMatch, InvalidFormat
 from tests.upstream_ids import check_ids
+lazy from frit.core.file import open_file
 lazy from frit.core.registry import FORMAT_REGISTRY
 
 if TYPE_CHECKING:
@@ -93,3 +105,39 @@ def test_fmtowns_mfm(tmp_path: Path) -> None:
     assert header['Tracks'].value == 77
     assert header['Sides'].value == 2
     assert header['RPM'].value == 360
+
+
+def test_fmtowns_edge_cases(tmp_path: Path) -> None:
+    iso_path = tmp_path / 'towns.iso'
+    iso_path.write_bytes(_build_fmtowns_iso())
+    rom = FMTownsISO(iso_path)
+    assert rom.disc_regions == frozendict()
+    with open_file(iso_path) as opened:
+        assert FMTownsISO.file_match(opened) is FormatMatch.FULL_MATCH
+        with pytest.raises(NotImplementedError):
+            FMTownsDisc._load(opened)
+
+    # CUE with separate_files
+    cue_out = tmp_path / 'out.cue'
+    FMTownsCUE.convert(rom, cue_out)
+    cue_rom = FMTownsCUE(cue_out)
+    assert 'file01' in cue_rom
+
+    # Invalid ISO -> InvalidFormat
+    bad_iso = tmp_path / 'bad.iso'
+    bad_iso.write_bytes(b'not an iso')
+    with pytest.raises(InvalidFormat):
+        FMTownsISO(bad_iso)
+
+    # HDI with IPL4 at 0x1000 but missing SCSI at 0x1200
+    hdi = bytearray(0x1400)
+    hdi[8:12] = pack('<I', 0x1000)
+    hdi[0x1000:0x1004] = b'IPL4'
+    bad_hdi = tmp_path / 'bad.hdi'
+    bad_hdi.write_bytes(bytes(hdi))
+    assert FMTownsHDD.file_match(bad_hdi) is FormatMatch.BAD_STRUCTURE
+
+    # MFM with invalid geometry (tracks == 0)
+    bad_mfm = tmp_path / 'bad.mfm'
+    bad_mfm.write_bytes(pack('<7sHBHHBI', b'HXCMFM\x00', 0, 2, 360, 500, 0, 20) + bytes(64))
+    assert FMTownsMFM.file_match(bad_mfm) is FormatMatch.BAD_STRUCTURE

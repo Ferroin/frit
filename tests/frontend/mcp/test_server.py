@@ -22,7 +22,7 @@ lazy from frit.frontend.mcp.server import create_server, create_server_controlle
 
 if TYPE_CHECKING:
     from pathlib import Path
-    from typing import Final, Literal
+    from typing import Any, Final, Literal, Self
 
 _CORE_TOOL_NAMES: Final = frozenset({
     'features',
@@ -247,3 +247,155 @@ def test_create_server_plugin_failure() -> None:
     '''create_server MUST raise ConfigError when a configured plugin module cannot be loaded.'''
     with pytest.raises(ConfigError, match='_frit_test_missing_module'):
         create_server(Config.model_validate({'version': 1, 'plugins': {'_frit_test_missing_module': True}}))
+
+
+def test_session_tracker_middleware() -> None:
+    '''_SessionTracker MUST record the active session and forward to call_next.'''
+    from types import SimpleNamespace
+
+    class _Session:
+        __slots__ = ('__weakref__',)
+
+    tracker = server_module._SessionTracker()
+    session = _Session()
+    ctx = SimpleNamespace(session=session)
+
+    async def _call_next(_ctx: object) -> str:
+        return 'ok'
+
+    async def _test() -> None:
+        result = await tracker(ctx, _call_next)  # type: ignore[arg-type]
+        assert result == 'ok'
+        assert session in tracker.sessions
+
+    anyio.run(_test)
+
+
+def test_available_signals_missing_attrs(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''_available_signals MUST return an empty tuple when SIGHUP and SIGUSR1 are absent.'''
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(server_module, 'signal', SimpleNamespace())
+    assert server_module._available_signals() == ()
+
+
+def test_update_tools_ignores_unknown_name() -> None:
+    '''Re-enabling an unknown tool name MUST be ignored without error.'''
+    controller = create_server_controller(Config.model_validate({'version': 1}))
+    controller._MCPServerController__update_tools(frozenset({'nonexistent_tool'}), frozenset())  # type: ignore[attr-defined]
+
+
+def test_controller_run_async_sse_and_no_signals(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''run_async MUST support sse transport and skip signal watching when no signals are available.'''
+    controller = create_server_controller(Config.model_validate({'version': 1}))
+    called: list[tuple[str, int]] = []
+
+    async def fake_sse(*, host: str, port: int) -> None:
+        called.append((host, port))
+
+    monkeypatch.setattr(server_module, '_available_signals', lambda: ())
+    monkeypatch.setattr(controller.server, 'run_sse_async', fake_sse)
+
+    anyio.run(lambda: controller.run_async(transport='sse', host='127.0.0.1', port=9000))
+    assert called == [('127.0.0.1', 9000)]
+
+
+def test_watch_config_ignores_irrelevant_and_restarts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''_watch_config MUST ignore irrelevant changes and restart the watcher when watch_dirs change.'''
+    cfg_file = tmp_path / 'config.yaml'
+    cfg_file.write_text('version: 1\n')
+    controller = create_server_controller(config_file=cfg_file)
+    reloads: list[int] = []
+    stop_event = anyio.Event()
+
+    async def fake_reload(_self: object) -> bool:
+        reloads.append(1)
+        return True
+
+    monkeypatch.setattr(server_module.MCPServerController, 'reload', fake_reload)
+
+    other_dir = tmp_path / 'other'
+    other_dir.mkdir()
+    targets_calls = 0
+
+    def fake_watch_targets(_cf: Path | None) -> tuple[tuple[Path, ...], frozenset[Path], frozenset[Path]]:
+        nonlocal targets_calls
+        targets_calls += 1
+        watch_dir = tmp_path if targets_calls == 1 else other_dir
+        return ((watch_dir,), frozenset({tmp_path}), frozenset({cfg_file}))
+
+    monkeypatch.setattr(server_module, '_watch_targets', fake_watch_targets)
+
+    awatch_calls = 0
+
+    async def fake_awatch(*_args: object, **_kwargs: object) -> Any:
+        nonlocal awatch_calls
+        awatch_calls += 1
+        if awatch_calls == 1:
+            yield {(1, str(other_dir / 'unrelated.txt'))}
+            yield {(1, str(cfg_file))}
+        else:
+            stop_event.set()
+            return
+
+    monkeypatch.setattr(server_module.watchfiles, 'awatch', fake_awatch)
+
+    anyio.run(lambda: server_module._watch_config(controller, cfg_file, stop_event))
+    assert reloads == [1]
+    assert awatch_calls == 2
+
+
+def test_watch_signals_handles_no_log_manager_and_other_signal(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''_watch_signals MUST ignore SIGHUP when log_manager is None and ignore unrelated signals.'''
+    import contextlib
+    import signal as _signal
+
+    controller = create_server_controller(Config.model_validate({'version': 1}))
+    reloads: list[int] = []
+
+    async def fake_reload(_self: object) -> bool:
+        reloads.append(1)
+        return True
+
+    monkeypatch.setattr(server_module.MCPServerController, 'reload', fake_reload)
+
+    async def fake_stream() -> Any:
+        if hasattr(_signal, 'SIGHUP'):
+            yield _signal.SIGHUP
+        yield _signal.SIGTERM
+
+    @contextlib.contextmanager
+    def fake_receiver(*_signals: object) -> Any:
+        yield fake_stream()
+
+    monkeypatch.setattr(server_module.anyio, 'open_signal_receiver', fake_receiver)
+    anyio.run(lambda: server_module._watch_signals(controller, None, ()))
+    assert reloads == []
+
+
+def test_config_setup_requires_local_files(tmp_path: Path) -> None:
+    '''config_setup MUST raise ToolError if local_files is disabled before or during elicitation.'''
+    from types import SimpleNamespace
+
+    from frit.frontend.mcp.submissions import ToolError
+
+    cfg_file = tmp_path / 'config.yaml'
+    cfg_file.write_text('version: 1\nmcp:\n  local-files: true\n')
+    controller = create_server_controller(config_file=cfg_file)
+    config_setup = controller._MCPServerController__tools['config_setup']  # type: ignore[attr-defined]
+
+    class _DisablingCtx:
+        __slots__ = ()
+
+        async def elicit(self: Self, _msg: str, _schema: object) -> object:
+            cfg_file.write_text('version: 1\nmcp:\n  local-files: false\n')
+            await controller.reload()
+            return SimpleNamespace(action='accept', data=SimpleNamespace(changes='{}'))
+
+    async def _test() -> None:
+        with pytest.raises(ToolError, match='config_setup requires mcp.local-files'):
+            await config_setup(_DisablingCtx())
+        with pytest.raises(ToolError, match='config_setup requires mcp.local-files'):
+            await config_setup(_DisablingCtx())
+
+    anyio.run(_test)

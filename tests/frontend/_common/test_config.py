@@ -595,3 +595,8 @@ def test_concurrent_set_config_key(tmp_path: Path) -> None:
 
     raw = yaml.safe_load(path.read_text())
     assert sorted(raw['exclude-formats']['rom']) == sorted(f'fmt-{i}' for i in range(18))
+
+
+def test_contains_secret_ignores_unknown_keys() -> None:
+    '''_contains_secret MUST skip keys that do not match the configuration schema.'''
+    assert common_config._contains_secret((), {'not-a-valid-key': 'value'}) is False

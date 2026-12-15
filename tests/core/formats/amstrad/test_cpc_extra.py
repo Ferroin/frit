@@ -82,3 +82,20 @@ def test_cpc_voc(tmp_path: Path) -> None:
     bad = tmp_path / 'bad.voc'
     bad.write_bytes(pack('<20sHHH', b'Creative Voice File\x1a', 0x1a, version, 0))
     assert CPCVOC.file_match(bad) == FormatMatch.BAD_STRUCTURE
+
+    # VOC data offset out of range
+    bad_off = tmp_path / 'bad_off.voc'
+    bad_off.write_bytes(pack('<20sHHH', b'Creative Voice File\x1a', 0x10, version, check))
+    assert CPCVOC.file_match(bad_off) is FormatMatch.BAD_STRUCTURE
+
+    # SNA with version == 0
+    bad_sna = bytearray(0x100)
+    bad_sna[0:8] = b'MV - SNA'
+    p_sna = tmp_path / 'bad_ver.sna'
+    p_sna.write_bytes(bytes(bad_sna))
+    assert CPCSNA.file_match(p_sna) is FormatMatch.BAD_STRUCTURE
+
+    # KCR with PK\x03\x04 magic but invalid ZIP body
+    bad_kcr = tmp_path / 'bad.kcr'
+    bad_kcr.write_bytes(b'PK\x03\x04' + b'not a zip' * 4)
+    assert CPCKCR.file_match(bad_kcr) is FormatMatch.BAD_STRUCTURE

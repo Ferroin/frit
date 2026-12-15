@@ -46,3 +46,22 @@ def test_gamecube_dol_rejects_bad_entry_and_truncation(tmp_path: Path) -> None:
     short = tmp_path / 'short.dol'
     short.write_bytes(_build_dol(payload=b'\x00' * 0x20))
     assert GameCubeDOL.file_match(short) == FormatMatch.BAD_STRUCTURE
+
+    # Non-zero padding
+    bad_pad = bytearray(_build_dol())
+    bad_pad[228] = 1
+    p_pad = tmp_path / 'bad_pad.dol'
+    p_pad.write_bytes(bytes(bad_pad))
+    assert GameCubeDOL.file_match(p_pad) is FormatMatch.BAD_STRUCTURE
+
+    # Unaligned entry point
+    p_align = tmp_path / 'unaligned.dol'
+    p_align.write_bytes(_build_dol(entry=0x8000_3101))
+    assert GameCubeDOL.file_match(p_align) is FormatMatch.BAD_STRUCTURE
+
+    # Section load address outside GameCube/Wii RAM
+    bad_ram = bytearray(_build_dol())
+    bad_ram[18 * 4:19 * 4] = pack('>I', 0x0001_0000)
+    p_ram = tmp_path / 'bad_ram.dol'
+    p_ram.write_bytes(bytes(bad_ram))
+    assert GameCubeDOL.file_match(p_ram) is FormatMatch.BAD_STRUCTURE

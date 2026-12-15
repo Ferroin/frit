@@ -1405,3 +1405,122 @@ def test_rvz_read_ahead_falls_back_without_worker_slots(budget: str, monkeypatch
                 assert stream.read() == data[unit + 5:]
     finally:
         set_max_threads(previous)
+
+
+def test_rvz_python_helpers_and_writer_edge_cases() -> None:
+    '''Cover oversized decompression, LFG/Wii Python helpers, unsupported codecs, and Wii writer padding/multi-hash-group paths.'''
+    import compression.zstd
+    import hashlib
+
+    from typing import cast
+
+    from frit.core.rom.optical.rvz import (
+        _LFG,
+        RVZCompression,
+        RVZDiscType,
+        RVZError,
+        _compress_payload,
+        _compression_params,
+        _decompress,
+        _deconstruct_wii_sectors_python,
+        _find_lfg_seed_python,
+        _find_wii_partitions,
+        _split_raw_regions,
+        write_rvz,
+    )
+    from tests.dolphin_images import aes_cbc_encrypt
+
+    # 1. Oversized decompressed payload.
+    comp = compression.zstd.compress(b'A' * 32)
+    with pytest.raises(RVZError, match='Oversized decompressed RVZ payload'):
+        _decompress(comp, RVZCompression.ZSTD, b'', 16)
+
+    # 2. _find_lfg_seed_python short block and mismatched tail byte.
+    assert _find_lfg_seed_python(b'short') is None
+    seed = bytes(range(68))
+    good_lfg = bytearray(_LFG(seed).generate(0x8000))
+    good_lfg[-1] ^= 0xFF
+    assert _find_lfg_seed_python(bytes(good_lfg)) is None
+
+    # 3. _deconstruct_wii_sectors_python empty and H1/H2 exceptions.
+    assert _deconstruct_wii_sectors_python(bytes(16), b'') == (b'', b'')
+    key = bytes(range(16))
+    payload = bytes(0x7C00)
+    h0 = hashlib.sha1(bytes(0x400), usedforsecurity=False).digest() * 31
+    bad_hdr = bytearray(0x400)
+    bad_hdr[:len(h0)] = h0
+    bad_hdr[0x280] ^= 0xFF  # H1 mismatch
+    bad_hdr[0x340] ^= 0xFF  # H2 mismatch
+    enc_hdr = aes_cbc_encrypt(key, bytes(16), bytes(bad_hdr))
+    enc_data = aes_cbc_encrypt(key, enc_hdr[0x3D0:0x3E0], payload)
+    dec, exc = _deconstruct_wii_sectors_python(key, enc_hdr + enc_data)
+    assert dec == payload
+    assert len(exc) >= 44
+
+    # 4. Unsupported codec in _compression_params and _compress_payload.
+    bad_codec = cast('RVZCompression', 99)
+    with pytest.raises(ValueError, match='Unsupported RVZ compression codec'):
+        _compression_params(bad_codec, None)
+    with pytest.raises(ValueError, match='Unsupported RVZ compression codec'):
+        _compress_payload(b'x', bad_codec, 0, b'')
+
+    # 5. _split_raw_regions when part_off == cursor (0x80).
+    assert _split_raw_regions(0x80 + 0x8000, [(0x80, 1, key)]) == []
+
+    # 6. _find_wii_partitions with 2 valid partitions + 1 zero-size partition, and write_rvz with NONE + 4 MiB chunk.
+    common_key = bytes(range(16, 32))
+    iso = bytearray(0x8_0000)
+    # Partition table at 0x40000: 3 partitions in group 0 at 0x40020.
+    struct.pack_into('>II', iso, 0x40000, 3, 0x40020 >> 2)
+    p1_off, p2_off, p3_off = 0x5_0000, 0x6_0000, 0x7_0000
+    struct.pack_into('>II', iso, 0x40020, p1_off >> 2, 0)
+    struct.pack_into('>II', iso, 0x40028, p2_off >> 2, 0)
+    struct.pack_into('>II', iso, 0x40030, p3_off >> 2, 0)
+
+    # p1: valid 1-sector partition at 0x58000 (data_off = 0x8000, data_size = 0x8000).
+    title_id = b'TEST0001'
+    enc_title_key = aes_cbc_encrypt(common_key, title_id + bytes(8), key)
+    iso[p1_off + 0x1BF:p1_off + 0x1CF] = enc_title_key
+    iso[p1_off + 0x1DC:p1_off + 0x1E4] = title_id
+    struct.pack_into('>II', iso, p1_off + 0x2B8, 0x8000 >> 2, 0x8000 >> 2)
+    iso[p1_off + 0x8000:p1_off + 0x10000] = enc_hdr + enc_data
+
+    # p2: valid 1-sector partition at 0x68000 with 0 exceptions (clean hashes -> pad=2 in _store_group).
+    iso[p2_off + 0x1BF:p2_off + 0x1CF] = enc_title_key
+    iso[p2_off + 0x1DC:p2_off + 0x1E4] = title_id
+    struct.pack_into('>II', iso, p2_off + 0x2B8, 0x8000 >> 2, 0x8000 >> 2)
+    clean_payload = b'\xAA' * 0x7C00
+    clean_h0 = hashlib.sha1(b'\xAA' * 0x400, usedforsecurity=False).digest() * 31
+    zero_h0 = hashlib.sha1(bytes(0x400), usedforsecurity=False).digest() * 31
+    h0_all = [clean_h0] + [zero_h0] * 63
+    h1_all = [b''.join(hashlib.sha1(h, usedforsecurity=False).digest() for h in h0_all[g * 8:(g + 1) * 8]) for g in range(8)]
+    h2_all = b''.join(hashlib.sha1(h, usedforsecurity=False).digest() for h in h1_all)
+    clean_hdr = bytearray(0x400)
+    clean_hdr[:len(clean_h0)] = clean_h0
+    clean_hdr[0x280:0x280 + len(h1_all[0])] = h1_all[0]
+    clean_hdr[0x340:0x340 + len(h2_all)] = h2_all
+    c_enc_hdr = aes_cbc_encrypt(key, bytes(16), bytes(clean_hdr))
+    c_enc_data = aes_cbc_encrypt(key, c_enc_hdr[0x3D0:0x3E0], clean_payload)
+    iso[p2_off + 0x8000:p2_off + 0x10000] = c_enc_hdr + c_enc_data
+
+    # p3: zero data_size (skipped by _find_wii_partitions).
+    struct.pack_into('>II', iso, p3_off + 0x2B8, 0x8000 >> 2, 0)
+
+    parts = _find_wii_partitions(io.BytesIO(iso), len(iso), common_key)
+    assert len(parts) == 2
+
+    # write_rvz with NONE compression and 4 MiB chunk_size (2 hash groups per chunk) covers pad=0, hg_sec >= total_sectors, and packed is None.
+    out = io.BytesIO()
+    write_rvz(
+        out, io.BytesIO(iso), disc_type=RVZDiscType.WII,
+        compression=RVZCompression.NONE, chunk_size=2 * 64 * 0x8000, common_key=common_key,
+    )
+    assert out.tell() > 0
+
+    # write_rvz with NONE compression and 2 MiB chunk_size (1 hash group per chunk) covers exc_buf pad=2.
+    out2 = io.BytesIO()
+    write_rvz(
+        out2, io.BytesIO(iso), disc_type=RVZDiscType.WII,
+        compression=RVZCompression.NONE, chunk_size=64 * 0x8000, common_key=common_key,
+    )
+    assert out2.tell() > 0

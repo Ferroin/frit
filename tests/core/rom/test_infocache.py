@@ -291,3 +291,57 @@ def test_lookup_recovers_from_invalid_manifest(tmp_path: Path, damage: str) -> N
     assert recovered is not None
     assert recovered.version == 'new'
     assert recovered.report == fresh.report
+
+
+def test_infocache_edge_cases(tmp_path: Path) -> None:
+    '''Cover path validation, report decoding, _hash_target list traversal, schema version error, max_entries=0, and missing-source prune.'''
+    from frit.core.rom.infocache import _decode_report, _hash_target, _normalize_dependency, _path
+
+    with pytest.raises(ValueError, match='Invalid ROM cache path'):
+        _path('/a/../b')
+
+    with pytest.raises(ValueError, match='Invalid ROM report'):
+        _decode_report('json', '[]')
+
+    assert not _hash_target({}, ())
+    assert not _hash_target({}, ('other',))
+    assert _hash_target({'items': [{'hashes': {}}]}, ('items', 0, 'hashes'))
+    assert not _hash_target({'items': []}, ('items', 5, 'hashes'))
+
+    assert _normalize_dependency(tmp_path / 'missing', None)[1] is None
+
+    # Unsupported schema version
+    bad_db = tmp_path / 'bad_schema.sqlite3'
+    with closing(sqlite3.connect(bad_db)) as conn:
+        conn.execute('PRAGMA user_version = 99')
+    bad_cache = ROMInfoCache(bad_db, max_entries=8)
+    with pytest.raises(sqlite3.DatabaseError, match='Unsupported ROM info cache schema'):
+        bad_cache.prune()
+
+    # max_entries=0 put is a no-op
+    zero_cache = ROMInfoCache(tmp_path / 'zero.sqlite3', max_entries=0)
+    src = tmp_path / 'rom.bin'
+    src.write_bytes(b'1234')
+    req = tmp_path / 'req.bin'
+    req.write_bytes(b'5678')
+    entry = ROMInfoEntry(
+        revision='',
+        version='test',
+        format_id='raw',
+        plugins={},
+        dependencies=((src, path_fingerprint(src)),),
+        required=(req,),
+        report={'size': 4},
+        selected=(),
+        hashes={},
+    )
+    zero_cache.put('k', src, entry)
+    assert zero_cache.get('k') is None
+
+    # prune() removes entry whose required source no longer exists
+    cache = ROMInfoCache(tmp_path / 'cache.sqlite3', max_entries=8)
+    cache.put('k', src, entry)
+    req.unlink()
+    result = cache.prune()
+    assert result.removed == 1
+

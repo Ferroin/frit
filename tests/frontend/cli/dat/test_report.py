@@ -351,6 +351,38 @@ def test_error_during_batch_match(
     assert messages == [f'Failed to process {broken}: broken hash']
 
 
+def test_scan_batch_worker_collection_and_row_errors(library: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Worker collection failures and row-formatting errors MUST be recorded as per-ROM errors.'''
+    from typing import cast
+
+    from frit.core.dat.match import MatchKind as RuntimeMatchKind
+
+    dats, roms = library
+    game = roms / 'game.nes'
+    options = shared_module.ScanOptions(
+        root=roms, autopatch=False, skip_formats=(), skip_patch_formats=(), skip_container_formats=(),
+        patch_limits=cast('Any', None),
+    )
+    sources = cast('Any', ((dats, None, (), False), ()))
+
+    def fail_collection(*_args: Any, **_kwargs: Any) -> DatabaseCollection:
+        raise FRITException('worker dat failure')
+
+    monkeypatch.setattr(report_module, '_worker_collection', fail_collection)
+    results = report_module._scan_batch(((game, None),), options=options, sources=sources, minimum=RuntimeMatchKind.EXACT, collection=None)
+    assert len(results) == 1
+    assert results[0].error is not None and 'worker dat failure' in results[0].error
+
+    monkeypatch.undo()
+    collection = DatabaseCollection.scan(dats)
+    monkeypatch.setattr(report_module, '_row', lambda *_args: (_ for _ in ()).throw(ValueError('bad row')))
+    results = report_module._scan_batch(
+        ((game, None),), options=options, sources=sources, minimum=RuntimeMatchKind.EXACT, collection=collection,
+    )
+    assert len(results) == 1
+    assert results[0].error is not None and 'bad row' in results[0].error
+
+
 def test_existing_output(workers: int, library: tuple[Path, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''An existing report MUST NOT be replaced, and a missing output directory MUST be an error, before any DAT is loaded.'''
     dats, roms = library

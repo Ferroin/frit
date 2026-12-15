@@ -13,6 +13,8 @@ lazy from frit.core.types.exceptions import InvalidPath
 if TYPE_CHECKING:
     from pathlib import Path
 
+    import pytest
+
     from frit.core.rom.base import ROM
 
 
@@ -153,3 +155,69 @@ def test_rom_cache_concurrent_use(tmp_path: Path) -> None:
 
     assert len(loads) == 1
     assert overlaps == []
+
+
+def test_load_rom_playlist_rejects_patches(tmp_path: Path) -> None:
+    '''Playlist ROMs MUST reject submitted patches with ToolError.'''
+    import pytest
+
+    from frit.core.file.patch import DEFAULT_LIMITS
+    from frit.core.registry import FORMAT_REGISTRY
+    from frit.frontend.mcp.submissions import ToolError
+
+    playlist_fmt = next(
+        key for key, cls in FORMAT_REGISTRY.items() if isinstance(cls, type) and issubclass(cls, worker_module.PlaylistROM)
+    )
+    playlist = tmp_path / 'game.m3u'
+    playlist.write_text('disc1.bin\n')
+    patch_path = tmp_path / 'p.ips'
+    patch_path.write_bytes(b'PATCHEOF')
+    patch = worker_module._load_patch(patch_path, 'p.ips', 'ips', (), DEFAULT_LIMITS)
+    with pytest.raises(ToolError, match='Playlist ROMs do not support submitted patches'):
+        worker_module._load_rom(playlist, 'game.m3u', (playlist_fmt, (), ()), patches=(patch,))
+
+
+def test_load_rom_detect_with_patches(tmp_path: Path) -> None:
+    '''Auto-detecting a ROM with submitted patches MUST pass patches to detect_format.'''
+    import pytest
+
+    from frit.core.file.patch import DEFAULT_LIMITS
+    from frit.frontend.mcp.submissions import ToolError
+
+    rom_path = tmp_path / 'unknown.bin'
+    rom_path.write_bytes(b'\x00' * 16)
+    patch_path = tmp_path / 'p.ips'
+    patch_path.write_bytes(b'PATCHEOF')
+    patch = worker_module._load_patch(patch_path, 'p.ips', 'ips', (), DEFAULT_LIMITS)
+    with pytest.raises(ToolError, match='Could not determine format'):
+        worker_module._load_rom(rom_path, 'unknown.bin', (None, (), ()), patches=(patch,))
+
+
+def test_patch_info_preserves_custom_name(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''patch_info MUST keep serializable_info.name untouched when it does not equal str(path).'''
+    from frit.core.file.patch import DEFAULT_LIMITS
+
+    class _DummyPatch:
+        __slots__ = ()
+        serializable_info: dict[str, object] = {'name': 'custom-name', 'format': 'ips'}
+
+    path = tmp_path / 'test.ips'
+    path.write_bytes(b'PATCHEOF')
+    monkeypatch.setattr(worker_module, '_load_patch', lambda *_args, **_kwargs: _DummyPatch())
+    result = worker_module.patch_info(worker_module.ROMCache(1), path, 'test.ips', None, (), DEFAULT_LIMITS)
+    assert result == {'result': {'name': 'custom-name', 'format': 'ips'}}
+
+
+def test_container_and_rom_verify_load_errors(tmp_path: Path) -> None:
+    '''container_verify and rom_verify MUST return failed verification reports when loading raises ToolError.'''
+    from frit.core.file.patch import DEFAULT_LIMITS
+
+    roms = worker_module.ROMCache(1)
+    bad = tmp_path / 'bad.bin'
+    bad.write_bytes(b'not valid')
+
+    container_report = worker_module.container_verify(roms, bad, 'bad.bin', 'nonexistent-container', ())
+    assert 'nonexistent-container' in container_report['result']['checks'][0]['detail']
+
+    rom_report = worker_module.rom_verify(roms, bad, 'bad.bin', ('nonexistent-rom', (), ()), (), None, (), DEFAULT_LIMITS)
+    assert 'nonexistent-rom' in rom_report['result']['checks'][0]['detail']

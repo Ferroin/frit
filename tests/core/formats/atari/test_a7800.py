@@ -273,3 +273,25 @@ def test_cdf_rejected(content: str, tmp_path: Path) -> None:
     cdf = tmp_path / 'bad.cdf'
     cdf.write_text(content, encoding='utf-8')
     assert a78.Atari7800CDF.file_match(cdf) == FormatMatch.BAD_STRUCTURE
+
+
+def test_a7800_cdf_edge_cases(tmp_path: Path) -> None:
+    # Oversized CDF (> 64 KiB)
+    big = tmp_path / 'big.cdf'
+    big.write_bytes(b'ProSystem\n' + b'A' * (64 * 1024 + 10))
+    assert a78.Atari7800CDF.file_match(big) is FormatMatch.BAD_STRUCTURE
+
+    # Latin-1 title (non-UTF-8) + duplicate referenced file in CORETONE
+    rom_file = tmp_path / 'game.bin'
+    rom_file.write_bytes(bytes(0x4000))
+    sfx = tmp_path / 'sfx.bin'
+    sfx.write_bytes(b'sfx')
+    latin = tmp_path / 'latin.cdf'
+    latin.write_bytes(b'ProSystem\n16K\nCaf\xe9\ngame.bin\nCORETONE\nsfx.bin\nsfx.bin\n')
+    cdf_rom = a78.Atari7800CDF(latin)
+    assert cdf_rom.info['title'] == 'Café'
+
+    # _convert_cdf_to_raw rejects non-Atari7800CDF
+    raw_rom = a78.Atari7800Headerless(rom_file)
+    with pytest.raises(TypeError, match='Expected Atari7800CDF'):
+        a78._convert_cdf_to_raw(raw_rom, tmp_path / 'out.bin')

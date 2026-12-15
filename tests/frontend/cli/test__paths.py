@@ -10,9 +10,11 @@ lazy import os
 lazy from zipfile import ZipFile
 
 import pytest
+lazy import rich_click as click
 
 lazy from click.testing import CliRunner
 
+lazy from frit.frontend.cli._paths import ArchivePath
 lazy from frit.frontend.cli.core import CLI
 
 if TYPE_CHECKING:
@@ -113,3 +115,22 @@ def test_archive_root_trailing_separator(tmp_path: Path) -> None:
     assert 'does not exist' not in result.output
     result = CliRunner().invoke(CLI, ('container', 'ls', f'{archive}/'))
     assert result.exit_code == 0, result.output
+
+
+def test_archive_path_unreadable_container(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''ArchivePath MUST reject an archive container that is not readable.'''
+    archive = tmp_path / 'inputs.zip'
+    with ZipFile(archive, 'w') as output:
+        output.writestr('dir/rom.bin', b'abc')
+    monkeypatch.setattr(os, 'access', lambda _path, _mode: False)
+    with pytest.raises(click.BadParameter, match='is not readable'):
+        ArchivePath(exists=True).convert(f'{archive}#dir/rom.bin', None, None)
+
+
+def test_archive_path_rejects_parent_traversal(tmp_path: Path) -> None:
+    '''ArchivePath MUST reject member paths containing parent directory traversal.'''
+    archive = tmp_path / 'inputs.zip'
+    with ZipFile(archive, 'w') as output:
+        output.writestr('dir/rom.bin', b'abc')
+    with pytest.raises(click.BadParameter, match='Invalid archive member path'):
+        ArchivePath(exists=True).convert(f'{archive}#../rom.bin', None, None)

@@ -171,3 +171,31 @@ def test_convert_exclude_format(zip_file: Path) -> None:
         'container', 'convert', str(zip_file), 'gz', str(zip_file.with_suffix('.gz')), '--exclude-container-formats', 'zip',
     ))
     assert result.exit_code == ExitStatus.AUTODETECTION_FAILED
+
+
+def test_create_backend_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Backend errors during container creation MUST be reported as ClickExceptions.'''
+    from frit.core.registry import CONTAINER_REGISTRY
+
+    source = tmp_path / 'input.bin'
+    source.write_bytes(b'data')
+    output = tmp_path / 'out.gz'
+
+    def fail(*_args: object, **_kwargs: object) -> None:
+        raise RuntimeError('backend boom')
+
+    monkeypatch.setattr(CONTAINER_REGISTRY['gz'], 'create', fail)
+    result = CliRunner().invoke(CLI, ('container', 'create', 'gz', str(source), str(output)))
+    assert result.exit_code != 0
+    assert 'backend boom' in result.output
+
+
+def test_create_os_error(tmp_path: Path) -> None:
+    '''Filesystem OSErrors when creating the output directory MUST be reported as ClickExceptions.'''
+    source = tmp_path / 'input.bin'
+    source.write_bytes(b'data')
+    blocker = tmp_path / 'blocker'
+    blocker.write_bytes(b'x')
+    result = CliRunner().invoke(CLI, ('container', 'create', 'gz', str(source), str(blocker / 'out.gz')))
+    assert result.exit_code != 0
+    assert 'Could not write' in result.output

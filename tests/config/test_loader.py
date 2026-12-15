@@ -11,7 +11,7 @@ lazy from pathlib import Path
 import pytest
 lazy import platformdirs
 
-from frit.config.loader import CONFIG_FILE_NAMES, ConfigError, config_dir, find_config_file, load_config, load_config_file
+from frit.config.loader import CONFIG_FILE_NAMES, ConfigError, _parse_reason, config_dir, find_config_file, load_config, load_config_file
 lazy from frit.config.model import Config, LoggingConfig
 
 if TYPE_CHECKING:
@@ -152,3 +152,15 @@ def test_load_config_explicit(config_home: Path, tmp_path: Path) -> None:
     path = tmp_path / 'other.json'
     path.write_text('{"version": 1, "logging": {"level": "error"}}')
     assert load_config(path).logging.level == 'ERROR'
+
+
+def test_parse_reason_fallback_and_plugin_validation_redaction(tmp_path: Path) -> None:
+    '''_parse_reason MUST fall back for unknown errors, and plugin validation errors MUST redact plugin keys.'''
+    assert _parse_reason(ValueError('unexpected')) == 'Invalid configuration syntax'
+
+    path = tmp_path / 'config.json'
+    path.write_text('{"version": 1, "plugins": {"custom_mod": "invalid"}}', encoding='utf-8')
+    with pytest.raises(ConfigError) as exc_info:
+        load_config_file(path)
+    assert 'plugins:' in exc_info.value.reason
+    assert 'custom_mod' not in exc_info.value.reason

@@ -202,6 +202,13 @@ def test_find_files_errors(callbacks: dokan.DokanCallbacks, name: str, status: i
     assert find(callbacks, name) == (status, [])
 
 
+def test_find_files_skips_overlong_utf16_name(callbacks: dokan.DokanCallbacks, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Entries whose UTF-16LE name reaches MAX_PATH MUST be hidden from directory listings.'''
+    overlong = 'a' * dokan.MAX_PATH
+    monkeypatch.setattr(type(callbacks._tree), 'entries', lambda _self, _stack: ((overlong, ()),))
+    assert find(callbacks, '\\fs0') == (dokan.STATUS_SUCCESS, [])
+
+
 def test_get_disk_free_space(callbacks: dokan.DokanCallbacks) -> None:
     '''The volume MUST be as large as the ROM, with no free space.'''
     values = [ctypes.c_uint64(1), ctypes.c_uint64(1), ctypes.c_uint64(1)]

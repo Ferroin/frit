@@ -3,6 +3,7 @@
 
 '''Tests for the support for report commands.'''
 
+from concurrent.futures import Future
 from contextlib import nullcontext
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, cast
@@ -18,9 +19,9 @@ lazy from frit.frontend.cli.util import get_config
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection
-    from concurrent.futures import Future
+    from concurrent.futures import Executor
     from pathlib import Path
-    from typing import Any
+    from typing import Any, Self
 
     import click
 
@@ -321,3 +322,73 @@ def test_scan_path_weak_tie(tmp_path: Path) -> None:
 
     assert result == report_module.ScanResult(items=((FormatMatch.NO_MATCH, 'a'),))
     assert chosen_formats == [None, 'a']
+
+
+def test_scan_progress_pauses_and_restarts_status(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''When progress is disabled and a status spinner is active, paused() MUST stop and restart it.'''
+    events: list[str] = []
+
+    class FakeStatus:
+        __slots__ = ()
+
+        def stop(self: Self) -> None:
+            events.append('stop')
+
+        def start(self: Self) -> None:
+            events.append('start')
+
+    monkeypatch.setattr(report_module, 'show_progress', lambda _stream: False)
+    monkeypatch.setattr(report_module, 'processing_status', lambda _desc: nullcontext(FakeStatus()))
+
+    with report_module._scan_progress('Scanning') as display:
+        with display.paused():
+            events.append('inside')
+
+    assert events == ['stop', 'inside', 'start']
+
+
+def test_run_scan_rejects_non_positive_limits(tmp_path: Path) -> None:
+    '''run_scan MUST reject non-positive batch_size or max_pending with an executor.'''
+    def scan(_path: Path, *, chosen: str | None = None) -> report_module.ScanResult[str]:
+        return report_module.ScanResult()
+
+    with pytest.raises(ValueError, match='positive'):
+        report_module.run_scan(tmp_path, scan, None, batch_size=0)
+
+    with pytest.raises(ValueError, match='positive'):
+        report_module.run_scan(tmp_path, scan, cast('Executor', object()), max_pending=0)
+
+
+def test_run_scan_cancels_pending_futures_on_error(tmp_path: Path) -> None:
+    '''When a worker future raises, run_scan MUST cancel all remaining pending futures.'''
+    first = tmp_path / 'a.rom'
+    second = tmp_path / 'b.rom'
+    cancelled: list[bool] = []
+
+    class TrackingFuture(Future[tuple[report_module.ScanResult[str], ...]]):
+        __slots__ = ()
+
+        def cancel(self: Self) -> bool:
+            cancelled.append(True)
+            return super().cancel()
+
+    pending_future = TrackingFuture()
+    failing_future: Future[tuple[report_module.ScanResult[str], ...]] = Future()
+    failing_future.set_exception(RuntimeError('boom'))
+    root_future: Future[tuple[report_module.ScanResult[str], ...]] = Future()
+    root_future.set_result((report_module.ScanResult(children=(first, second), directory=(0, 0)),))
+    submitted = iter((root_future, failing_future, pending_future))
+
+    class FakeExecutor:
+        __slots__ = ()
+
+        def submit(self: Self, _fn: Any, _requests: Any) -> Future[tuple[report_module.ScanResult[str], ...]]:
+            return next(submitted)
+
+    def scan(_path: Path, *, chosen: str | None = None) -> report_module.ScanResult[str]:
+        return report_module.ScanResult()
+
+    with pytest.raises(RuntimeError, match='boom'):
+        report_module.run_scan(tmp_path, scan, cast('Executor', FakeExecutor()), max_pending=2)
+
+    assert cancelled == [True]

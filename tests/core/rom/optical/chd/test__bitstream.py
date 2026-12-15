@@ -11,7 +11,7 @@
 
 import pytest
 
-lazy from frit.core.rom.optical.chd._bitstream import BitReader, HuffmanDecoder
+lazy from frit.core.rom.optical.chd._bitstream import BitReader, BitWriter, HuffmanDecoder, HuffmanEncoder
 
 
 def bits_of(text: str) -> bytes:
@@ -198,3 +198,16 @@ def test_decode_bytes_invalid_code() -> None:
     assert decoder.decode_bytes(BitReader(bits_of('0000')), 4) == bytes(4)
     with pytest.raises(ValueError, match='Invalid Huffman code'):
         decoder.decode_bytes(BitReader(bits_of('0010')), 4)
+
+
+def test_export_tree_with_token_23() -> None:
+    '''HuffmanEncoder.export_tree_huffman MUST omit the terminator when token 23 is present (end == 23).'''
+    # Exponential frequencies produce a 22-bit code length -> token 23 -> end == 23.
+    freqs = [0] * 256
+    for i in range(23):
+        freqs[i] = 1 << i
+    encoder = HuffmanEncoder(freqs, 22)
+    assert max(encoder.lengths) == 22
+    writer = BitWriter()
+    encoder.export_tree_huffman(writer)
+    assert len(writer.tobytes()) > 0

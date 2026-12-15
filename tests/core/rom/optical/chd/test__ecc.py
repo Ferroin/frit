@@ -12,7 +12,7 @@
 
 from typing import TYPE_CHECKING
 
-lazy from frit.core.rom.optical.chd._ecc import SYNC, regenerate, regenerate_many
+lazy from frit.core.rom.optical.chd._ecc import SYNC, regenerate, regenerate_many, strip_cd_ecc
 lazy from frit.core.rom.optical.chd.cd import CHDCD
 lazy from frit.core.rom.optical.chd.file import CHDFile
 
@@ -75,3 +75,12 @@ def test_regenerate_many(chd_fixture: Callable[[str], BinaryIO]) -> None:
     assert damaged[1:] == originals[1:]
     assert mode2 == SYNC + bytes((0x00, 0x02, 0x16, 0x02)) + bytes(2336)
     regenerate_many([])
+
+
+def test_strip_cd_ecc_preserves_invalid_parity() -> None:
+    '''strip_cd_ecc MUST leave sectors with valid sync and mode 1/2 untouched when P/Q parity does not verify.'''
+    sector = bytearray(SYNC + bytes((0x00, 0x02, 0x16, 0x01)) + bytes(2336))
+    sector[0x81c] = 0xFF
+    output, bitmap = strip_cd_ecc(bytes(sector))
+    assert output == bytes(sector)
+    assert bitmap == bytes(1)

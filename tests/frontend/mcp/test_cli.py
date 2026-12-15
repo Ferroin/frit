@@ -196,3 +196,49 @@ def test_cli_rejects_out_of_range_port(port: str) -> None:
     result = CliRunner().invoke(main, ('--port', port))
     assert result.exit_code == 2
     assert '--port' in result.output
+
+
+def test_cli_tty_keeps_help_color(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Standalone help MUST keep color configuration when stdout is a TTY and NO_COLOR is unset.'''
+    import sys
+
+    monkeypatch.delenv('NO_COLOR', raising=False)
+    monkeypatch.setattr(sys.stdout, 'isatty', lambda: True)
+    result = CliRunner().invoke(main, ['--help'])
+    assert result.exit_code == 0
+
+
+def test_cli_inherits_parent_config_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''When invoked under a parent Click group, mcp MUST inherit a Path config_file from the parent.'''
+    from pathlib import Path as _Path
+
+    import rich_click as click
+
+    cfg_path = tmp_path / 'parent.yaml'
+    cfg_path.write_text('version: 1\nmcp:\n  transport: stdio\n')
+    seen: list[Path | None] = []
+
+    def fake_load_config(path: Path | None = None) -> Any:
+        from frit.config import load_config
+
+        seen.append(path)
+        return load_config(path)
+
+    monkeypatch.setattr('frit.frontend.mcp.cli.load_config', fake_load_config)
+    monkeypatch.setattr(MCPServerController, 'run_async', _noop_run)
+
+    @click.group()
+    @click.option('--config-file', type=click.Path(path_type=_Path), default=None)
+    def root(config_file: Path | None) -> None:
+        del config_file
+
+    root.add_command(main)
+    runner = CliRunner()
+
+    result = runner.invoke(root, ['--config-file', str(cfg_path), 'mcp'])
+    assert result.exit_code == 0, result.output
+    assert seen[-1] == cfg_path
+
+    result_none = runner.invoke(root, ['mcp'])
+    assert result_none.exit_code == 0, result_none.output
+    assert seen[-1] is None

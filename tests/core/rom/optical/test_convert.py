@@ -207,3 +207,49 @@ def test_nfs_stream_header_flag() -> None:
     stream.seek(-0x20, io.SEEK_END)
     stream.seek(0x5f)
     assert stream.read(4) == b'\0\0\1\0'
+
+
+def test_convert_edge_cases(tmp_path: Path) -> None:
+    '''Cover _msf bounds, _write_iso raw Mode 1 check, _convert_chd without source, and CUE gap/postgap handling.'''
+    from frit.core.rom.base import ROMFile
+    from frit.core.rom.optical.base import OpticalMedia
+    from frit.core.rom.optical.convert import _convert_chd, _msf, _write_cue, _write_iso
+    from frit.core.rom.optical.cue import CUETrack, CUETrackType
+    from frit.core.types.format import InvalidFormat
+
+    with pytest.raises(InvalidFormat, match='Sector address exceeds'):
+        _msf(-1)
+    with pytest.raises(InvalidFormat, match='Sector address exceeds'):
+        _msf(450000)
+
+    bad_raw = CUETrack(io.BytesIO(bytes(2352)), start=0, size=2352, number=1, track_type=CUETrackType.MODE1_2352)
+    with pytest.raises(InvalidFormat, match='3DO raw ISO requires a Mode 1 sector header'):
+        _write_iso(bad_raw, io.BytesIO(), raw=True)
+
+    class _RawDataROM:
+        __slots__ = ('_parts', '_conversion_source', '_has_subcodes', 'media')
+
+        def __init__(self: '_RawDataROM') -> None:
+            self._parts = {'data': ROMFile(file=io.BytesIO(bytes(2048)), name='disc.iso')}
+            self._conversion_source = None
+            self._has_subcodes = False
+            self.media = OpticalMedia.CD
+
+        def __getitem__(self: '_RawDataROM', key: str) -> ROMFile:
+            return self._parts[key]
+
+    chd_path = tmp_path / 'out.chd'
+    _convert_chd(_RawDataROM(), chd_path, destination='chd-cd', plugin_id='generic')  # type: ignore[arg-type]
+    assert chd_path.exists()
+
+    # Negative gap in write_cue.
+    t1 = CUETrack(io.BytesIO(bytes(2048 * 2)), start=0, size=2048 * 2, number=1, track_type=CUETrackType.MODE1_2048)
+    t2 = CUETrack(io.BytesIO(bytes(2048)), start=0, size=2048, number=2, track_type=CUETrackType.MODE1_2048)
+    with pytest.raises(InvalidFormat, match='Track layout cannot be represented'):
+        _write_cue((t1, t2), (0, 1), tmp_path / 'bad.cue', gd_rom=False)
+
+    # Postgap emitted in _write_cue.
+    t_post = CUETrack(io.BytesIO(bytes(2048)), start=0, size=2048, number=1, track_type=CUETrackType.MODE1_2048, postgap=75)
+    post_cue = tmp_path / 'post.cue'
+    _write_cue((t_post,), (0,), post_cue, gd_rom=False)
+    assert 'POSTGAP 00:01:00' in post_cue.read_text()

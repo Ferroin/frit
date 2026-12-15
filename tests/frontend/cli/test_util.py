@@ -401,6 +401,27 @@ def test_exclude_formats_unknown(caplog: pytest.LogCaptureFixture) -> None:
     ]
 
 
+def test_publish_new_output_errors(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''publish_new_output MUST translate FileExistsError and OSError into ClickException.'''
+    from frit.frontend.cli import util as util_mod
+
+    target = tmp_path / 'out.bin'
+
+    def raise_exists(_tmp: str, _path: Path) -> None:
+        raise FileExistsError('exists')
+
+    def raise_os(_tmp: str, _path: Path) -> None:
+        raise OSError(13, 'Permission denied')
+
+    monkeypatch.setattr(util_mod, 'publish_core_output', raise_exists)
+    with pytest.raises(click.ClickException, match='Output already exists'):
+        util_mod.publish_new_output('tmp', target)
+
+    monkeypatch.setattr(util_mod, 'publish_core_output', raise_os)
+    with pytest.raises(click.ClickException, match='Unable to create output'):
+        util_mod.publish_new_output('tmp', target)
+
+
 @pytest.mark.parametrize('value', ('none,alpha', 'alpha,NONE', 'none,none'))
 def test_exclude_formats_none_combined(value: str) -> None:
     '''`none` MUST NOT be combined with other items.'''

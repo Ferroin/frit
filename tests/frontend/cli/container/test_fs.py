@@ -239,6 +239,13 @@ def test_invalid_path(zip_file: Path, path: str, error: str) -> None:
     assert error in result.stderr
 
 
+def test_copy_missing_destination(zip_file: Path) -> None:
+    '''Calling container cp without a destination MUST fail with a usage error.'''
+    result = CliRunner().invoke(CLI, ('container', 'cp', str(zip_file)))
+    assert result.exit_code == 2
+    assert 'Missing argument DESTINATION.' in result.stderr
+
+
 def test_mount(zip_file: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''The mount backend MUST receive the archive root and seekable uncompressed data.'''
     mountpoint = tmp_path / 'mnt'

@@ -109,3 +109,14 @@ def test_descriptions_without_source(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(inspect, 'getsource', fail)
     assert all(x.description for x in document.options(Config))
     assert all(x.description for x in document.dataclass_options(WiiPluginConfig))
+
+
+def test_optional_section_default_is_unset() -> None:
+    '''A nullable section option with a default of None MUST report UNSET as its default.'''
+    class _Outer(BaseModel):
+        __slots__ = ()
+        sub: _Model | None = None
+
+    option = document.options(_Outer)[0]
+    assert option.kind is document.Kind.SECTION
+    assert option.default is document.UNSET

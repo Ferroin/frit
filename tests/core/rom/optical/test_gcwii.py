@@ -71,6 +71,7 @@ def test_block_stream() -> None:
         return None if index == 1 else bytes([index]) * 4
 
     stream = BlockStream(10, 4, read_block)
+    assert stream._overlap_hashing is False
     assert stream.size == 10
     assert stream.read(0) == b''
     assert stream.read() == b'\0' * 4 + b'\0' * 4 + b'\x02\x02'
@@ -435,3 +436,22 @@ def test_decrypt_wii_sectors() -> None:
 def test_decrypt_wii_sectors_rejects_invalid_arguments(key: bytes, data: bytes) -> None:
     with pytest.raises(DiscImageError, match='Invalid Wii sector decryption arguments'):
         decrypt_wii_sectors(key, data)
+
+
+def test_tgc_read_block_without_patch_overlap() -> None:
+    '''Reading a TGC block past the patched header and FST MUST return the unpatched disc data.'''
+    from frit.core.rom.optical.tgc import open_tgc
+
+    base = 0x8000
+    fst = base + 0x1000
+    fst_size = 12
+    dol = base + 0x800
+    disc_size = 0x1_0000 + 0x1000
+    tgc = bytearray(base + disc_size)
+    struct.pack_into('>10I', tgc, 0, 0xAE0F38A2, 0, base, 0, fst, fst_size, fst_size, dol, 0, base)
+    tgc[fst:fst + 12] = struct.pack('>III', 0x0100_0000, 0, 1)
+    tgc[base + 0x1_0000:base + 0x1_0000 + 8] = b'TAIL_TGC'
+
+    stream = open_tgc(io.BytesIO(tgc))
+    stream.seek(0x1_0000)
+    assert stream.read(8) == b'TAIL_TGC'

@@ -622,3 +622,43 @@ def test_optical_image_and_component_hashes(tmp_path: Path, gap: bool) -> None:
         'track02': hashlib.sha256(pregap + audio).hexdigest(),
     }
     assert ('sha256' in rom.hashes.info) is not gap
+
+
+def test_optical_multi_source_and_single_pregap_hashes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Multiple hash disc sources MUST disable whole-disc hashing and renumber component tracks; single track with pregap wraps in _DiscHashPart.'''
+    from frit.core.file import open_file
+    from frit.core.rom.optical.base import DiscSource, _DiscHashPart, load_raw_cd
+    from frit.core.rom.optical.cue import CUETrack, CUETrackType
+
+    pregap = b'P' * 2352
+    body = b'D' * 2352
+    track1 = CUETrack(BytesIO(pregap + body), start=2352, size=2352, number=1, track_type=CUETrackType.AUDIO, stored_pregap=1)
+    track2 = CUETrack(BytesIO(body), start=0, size=2352, number=1, track_type=CUETrackType.AUDIO)
+    src1 = DiscSource(
+        raw=ROMFile(file=BytesIO(b'1'), name='d1.cue'), tracks=(track1,), lbas=(1,),
+        files=frozendict(), libretro_source='d1.cue', has_raw_sectors=True, separate_files=True,
+    )
+    src2 = DiscSource(
+        raw=ROMFile(file=BytesIO(b'2'), name='d2.cue'), tracks=(track2,), lbas=(0,),
+        files=frozendict(), libretro_source='d2.cue', has_raw_sectors=True, separate_files=True,
+    )
+
+    single_cls = _define(_CD)
+    single_rom = _Concrete.__new__(single_cls)
+    single_rom._disc_source = src1
+    assert isinstance(single_rom._whole_hash_data, _DiscHashPart)
+
+    monkeypatch.setattr(single_cls, '_hash_disc_sources', property(lambda _self: (src1, src2)))
+    multi_rom = _Concrete.__new__(single_cls)
+    assert multi_rom._whole_hash_data is None
+    assert set(multi_rom._hash_components) == {'d1.cue', 'd2.cue', 'track01', 'track02'}
+
+    # CUE sheet with missing CDTEXTFILE and CDTEXTFILE reusing a track filename.
+    (tmp_path / 'a.bin').write_bytes(bytes(2048))
+    cue = tmp_path / 'cdtext.cue'
+    cue.write_text('CDTEXTFILE "missing.cdt"\nCDTEXTFILE "a.bin"\nFILE "a.bin" BINARY\n  TRACK 01 MODE1/2048\n    INDEX 01 00:00:00\n')
+    rom = GenericCUE(cue)
+    assert 'missing.cdt' not in rom.hashes.components
+
+    with open_file(tmp_path / 'a.bin') as fobj, pytest.raises(ValueError, match='Unsupported raw CD sector size'):
+        load_raw_cd(fobj, sector_size=2048)

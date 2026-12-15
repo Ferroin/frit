@@ -112,7 +112,29 @@ def test_outputs(state: ToolState, tmp_path: Path) -> None:
         (path.parent / 'track.bin').write_bytes(b'track')
     assert [each.name for each in out.iterdir()] == ['track.bin']
 
+    with pytest.raises(FileExistsError, match='out.bin'), outputs.files(str(target)):
+        pytest.fail('existing multi-file primary output replaced')
+
     state.update(_config(tmp_path, **{'max-cat-size': 2}))
     with pytest.raises(ToolError, match='max-cat-size'):
         outputs.binary_result(b'abc')
     assert outputs.binary_result(b'ab') == {'result': _b64(b'ab')}
+
+
+def test_inputs_container_unsupported(state: ToolState, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''UnsupportedContainerError from container_tree MUST be converted to ToolError.'''
+    import zipfile
+
+    from frit.frontend._common.container import UnsupportedContainerError
+
+    archive = tmp_path / 'sample.zip'
+    with zipfile.ZipFile(archive, 'w') as zf:
+        zf.writestr('a.txt', b'hello')
+
+    def fail_tree(_container: object) -> object:
+        raise UnsupportedContainerError('unsupported container')
+
+    monkeypatch.setattr('frit.frontend.mcp._io.container_tree', fail_tree)
+    inputs = ToolInputs(state)
+    with pytest.raises(ToolError, match='unsupported container'), inputs.container(None, None, str(archive), None, None):
+        pytest.fail('unsupported container yielded')

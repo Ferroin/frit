@@ -56,3 +56,14 @@ def test_connect_invalid_database(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     with pytest.raises(sqlite3.DatabaseError, match='file is not a database'):
         sqlite.connect(path)
     path.unlink()
+
+
+def test_unsupported_journal_mode_rejected() -> None:
+    '''set_sqlite_settings() MUST reject unsupported journal modes.'''
+    from typing import Any, cast
+
+    from frit.core.sqlite import set_sqlite_settings
+
+    with pytest.raises(ValueError, match='Unsupported SQLite journal mode'):
+        set_sqlite_settings(cast(Any, 'INVALID'), 1024)
+

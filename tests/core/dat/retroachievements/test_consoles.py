@@ -48,3 +48,11 @@ def test_mapping() -> None:
     '''Every mapping MUST be from a Platform to a known rcheevos game console ID.'''
     assert all(isinstance(platform, Platform) for platform in CONSOLE_IDS)
     assert all(isinstance(value, int) and 1 <= value <= 82 for value in CONSOLE_IDS.values())
+
+
+def test_console_ids_unknown_platform_returns_empty() -> None:
+    '''console_ids() MUST return an empty tuple for an unmapped platform.'''
+    from frit.core.dat.retroachievements.consoles import console_ids
+
+    assert console_ids(Platform.UNKNOWN, format_id='raw') == ()
+

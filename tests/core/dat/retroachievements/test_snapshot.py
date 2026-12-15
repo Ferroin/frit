@@ -643,3 +643,51 @@ def test_write_and_read_snapshot_concurrent(tmp_path: Path) -> None:
 
     assert errors == []
     assert [p.name for p in tmp_path.iterdir()] == ['11']
+
+
+def test_active_consoles_and_dump_progress_edge_cases(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture,
+) -> None:
+    '''Cover active_consoles() edge cases, invalid dump progress, and index digest mismatch.'''
+    import logging
+
+    from typing import Any, cast
+
+    from frit.core.dat.retroachievements.api import Console
+    from frit.core.dat.retroachievements.snapshot import ACTIVE_CONSOLES, INDEX, InvalidSnapshot, _DumpProgress, active_consoles
+
+    # Missing active consoles file -> None
+    assert active_consoles(tmp_path) is None
+
+    # Invalid JSON -> InvalidSnapshot
+    (tmp_path / ACTIVE_CONSOLES).write_bytes(b'{bad json')
+    with pytest.raises(InvalidSnapshot):
+        active_consoles(tmp_path)
+
+    # Non-list or negative int -> InvalidSnapshot
+    (tmp_path / ACTIVE_CONSOLES).write_text('{"a": 1}', encoding='utf-8')
+    with pytest.raises(InvalidSnapshot):
+        active_consoles(tmp_path)
+
+    (tmp_path / ACTIVE_CONSOLES).write_text('[-1]', encoding='utf-8')
+    with pytest.raises(InvalidSnapshot):
+        active_consoles(tmp_path)
+
+    # Valid list -> sorted deduplicated tuple
+    (tmp_path / ACTIVE_CONSOLES).write_text('[11, 1, 11]', encoding='utf-8')
+    assert active_consoles(tmp_path) == (1, 11)
+
+    # Invalid dump progress file is ignored with a warning
+    progress = _DumpProgress(tmp_path, (11,), (False, False), None)
+    (progress.directory / 'test.json').write_bytes(b'{not valid json')
+    with caplog.at_level(logging.WARNING):
+        assert progress.load('test.json', lambda x: cast(Any, x)) is None
+    assert any('Ignoring invalid RetroAchievements dump progress' in rec.message for rec in caplog.records)
+
+    # published() returns False on index digest mismatch
+    console_dir = tmp_path / '11'
+    console_dir.mkdir()
+    (console_dir / INDEX).write_bytes(b'{}')
+    (progress.directory / '11.published').write_bytes(b'\x00' * 32)
+    assert not progress.published(Console(id=11, name='Master System'), tmp_path)
+

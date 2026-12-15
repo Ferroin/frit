@@ -448,6 +448,17 @@ def test_reload_plugin_failure(monkeypatch: pytest.MonkeyPatch, manager: PluginM
 
     assert 'Failed to reload plugins: broken' in caplog.text
 
+    with pytest.raises(ConfigError, match='Failed to reload plugins: broken'):
+        reload_plugin_modules(_config({_DISCOVERED: {'configured': {'value': 1}}}), _config({_DISCOVERED: True}), manager)
+
+
+def test_resolve_path_non_path_and_missing_module(tmp_path: Path) -> None:
+    '''_resolve_path MUST leave non-path values unchanged, and _resolve_path_options MUST ignore unimportable modules.'''
+    assert plugins_module._resolve_path(123, tmp_path) == 123
+    plugin_config: dict[str, Mapping[str, Any]] = {'p': {'path': 'rel'}}
+    plugins_module._resolve_path_options('_frit_test_unimportable_module', plugin_config, tmp_path)
+    assert plugin_config == {'p': {'path': 'rel'}}
+
 
 def test_reload_default_manager(monkeypatch: pytest.MonkeyPatch, manager: PluginManager) -> None:
     '''Changes MUST be applied to PLUGIN_MANAGER when no manager is given.'''

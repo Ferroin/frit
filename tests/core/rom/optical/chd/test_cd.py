@@ -239,3 +239,44 @@ def test_subcodes() -> None:
     sub = cd.subcodes[2].read()
     assert len(sub) == 4 * 96
     assert sub == bytes(4 * 96)
+
+
+def test_cd_frame_stream_and_write_validation() -> None:
+    '''Cover _CDFrameStream properties/errors and write_cd_chd track layout validation.'''
+    from io import BytesIO
+
+    import pytest
+
+    from frit.core.rom.optical.chd.cd import HIGH_DENSITY_LBA, _CDFrameStream, write_cd_chd
+    from frit.core.rom.optical.cue import CUETrack, CUETrackType
+
+    stream = _CDFrameStream([(BytesIO(bytes(100)), 1, 2048, False, False, 0, None)])
+    assert stream.name == 'CHD CD frames'
+    assert stream.closed is False
+    stream.close()
+    assert stream.tell() == 0
+    with pytest.raises(NotImplementedError, match='only supports seek\\(0\\)'):
+        stream.seek(1)
+    with pytest.raises(ValueError, match='Truncated CD track data'):
+        stream.read(2448)
+
+    t_num2 = CUETrack(BytesIO(bytes(2048)), start=0, size=2048, number=2, track_type=CUETrackType.MODE1_2048)
+    with pytest.raises(ValueError, match='numbered consecutively from 1'):
+        write_cd_chd(BytesIO(), (t_num2,), (0,))
+
+    t_bad_size = CUETrack(BytesIO(bytes(100)), start=0, size=100, number=1, track_type=CUETrackType.MODE1_2048)
+    with pytest.raises(ValueError, match='whole number of sectors'):
+        write_cd_chd(BytesIO(), (t_bad_size,), (0,))
+
+    t1 = CUETrack(BytesIO(bytes(2048)), start=0, size=2048, number=1, track_type=CUETrackType.MODE1_2048)
+    with pytest.raises(ValueError, match='single-density track before the high-density area'):
+        write_cd_chd(BytesIO(), (t1,), (HIGH_DENSITY_LBA,), gd_rom=True)
+
+    t_huge = CUETrack(BytesIO(b''), start=0, size=(HIGH_DENSITY_LBA + 1) * 2048, number=1, track_type=CUETrackType.MODE1_2048)
+    t2 = CUETrack(BytesIO(bytes(2048)), start=0, size=2048, number=2, track_type=CUETrackType.MODE1_2048)
+    with pytest.raises(ValueError, match='exceed the high-density LBA'):
+        write_cd_chd(BytesIO(), (t_huge, t2), (0, HIGH_DENSITY_LBA), gd_rom=True)
+
+    t_pregap = CUETrack(BytesIO(bytes(2048 * 2)), start=2048, size=2048, number=1, track_type=CUETrackType.MODE1_2048, stored_pregap=1)
+    with pytest.raises(ValueError, match='cannot be represented in CHD metadata'):
+        write_cd_chd(BytesIO(), (t_pregap,), (5,))

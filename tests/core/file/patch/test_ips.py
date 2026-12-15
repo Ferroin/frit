@@ -612,3 +612,21 @@ def test_generate_truncation_footer(ips32: bool, magic: bytes, marker: bytes, ta
 def test_truncate_flag_preserves_nonshrinking_patches(target: bytes) -> None:
     expected = IPSPatch.generate(BytesIO(b'abcd'), BytesIO(target))
     assert IPSPatch.generate(BytesIO(b'abcd'), BytesIO(target), {'truncate': True}) == expected
+
+
+@pytest.mark.parametrize('payload', (
+    b'BAD!!EOF',
+    b'PATCH\x00\x00',
+    b'PATCH\x00\x00\x01\x00\x00\x00',
+    b'PATCHEOF\x01',
+))
+def test_invalid_ips_payloads_rejected(tmp_path: Path, payload: bytes) -> None:
+    '''Invalid IPS magic, truncated records, truncated RLE records, and bad footers MUST raise InvalidPatch.'''
+    from frit.core.file.patch.exceptions import InvalidPatch
+
+    path = tmp_path / 'bad.ips'
+    path.write_bytes(payload)
+    with pytest.raises(InvalidPatch):
+        with IPSPatch(path):
+            pass
+

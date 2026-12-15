@@ -207,6 +207,20 @@ def test_logging_other_errors(monkeypatch: pytest.MonkeyPatch) -> None:
     assert isinstance(result.exception, ValueError)
 
 
+def test_plugin_load_config_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A ConfigError while loading plugin modules MUST be reported as a usage error.'''
+    from frit.config import ConfigError
+    from frit.frontend.cli import core as core_mod
+
+    def fail(_config: object) -> None:
+        raise ConfigError('broken plugin config')
+
+    monkeypatch.setattr(core_mod, 'load_plugin_modules', fail)
+    result = CliRunner().invoke(CLI, ('rom', 'format', 'list'))
+    assert result.exit_code == 2
+    assert 'broken plugin config' in result.output
+
+
 @pytest.mark.parametrize('arguments', ((), ('help',), ('--help',)))
 def test_lazy_commands(arguments: tuple[str, ...]) -> None:
     '''The top-level group MUST list its commands.'''

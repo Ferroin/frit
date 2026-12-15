@@ -12,11 +12,12 @@
 
 from typing import TYPE_CHECKING
 lazy from io import BytesIO
+lazy from threading import RLock
 
 import pytest
 
 lazy from frit.core.rom.base import ROMPart
-lazy from frit.core.rom.optical.cue import CUESheet, CUETrack, CUETrackType
+lazy from frit.core.rom.optical.cue import CUESheet, CUETrack, CUETrackType, _iter_sector_data
 lazy from tests.helpers import LockCheckedStream
 
 if TYPE_CHECKING:
@@ -413,3 +414,10 @@ def test_flags_set_control() -> None:
 '''
     image = sheet(text, {'disc.bin': BytesIO(bytes(2352 * 3))})
     assert [track.control for track in image.tracks] == [0x6, 0xB, 0x0]
+
+
+def test_iter_sector_data_contiguous_multi_sector() -> None:
+    '''_iter_sector_data with stride == size MUST return contiguous multi-sector reads directly.'''
+    payload = b'A' * 2048 + b'B' * 2048
+    chunks = list(_iter_sector_data(BytesIO(payload), RLock(), start=0, stride=2048, offset=0, size=2048, position=0, count=4096))
+    assert chunks == [(payload, 4096)]
