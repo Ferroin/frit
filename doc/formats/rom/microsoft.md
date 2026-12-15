@@ -166,7 +166,7 @@ publisher code is not two ASCII uppercase letters or digits.
 - **Read Support**: Yes
 - **Write Support**: Yes
 - **Filesystem Access**: Yes
-- **Supported Filesystems**: [XDVDFS](../filesystem.md#xdvdfs)
+- **Supported Filesystems**: [Microsoft Xbox XDVDFS](../filesystem.md#microsoft-xbox-xdvdfs)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
@@ -182,7 +182,7 @@ must start at offset 0x18300000. CCI images holding only the game partition cann
 - **Read Support**: Yes
 - **Write Support**: Yes
 - **Filesystem Access**: Yes
-- **Supported Filesystems**: [XDVDFS](../filesystem.md#xdvdfs)
+- **Supported Filesystems**: [Microsoft Xbox XDVDFS](../filesystem.md#microsoft-xbox-xdvdfs)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`, `.xiso`
@@ -197,7 +197,7 @@ This is an image of only the XDVDFS game partition of the disc, starting at offs
 - **Read Support**: Yes
 - **Write Support**: Yes
 - **Filesystem Access**: Yes
-- **Supported Filesystems**: [XDVDFS](../filesystem.md#xdvdfs)
+- **Supported Filesystems**: [Microsoft Xbox XDVDFS](../filesystem.md#microsoft-xbox-xdvdfs)
 - **Verified Against Real Dumps**: No
 - **Detection**: Disc Structure
 - **File Extensions**: `.cci`
