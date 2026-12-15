@@ -892,7 +892,7 @@ the plugin providing it, and formats that are not supported are documented in
 | [Paper Mario Star Rod patch](./patch/pmsr.md#paper-mario-star-rod-patch) | ✅ | ❌ | ❌ |
 | [PPF 1.0](./patch/ppf.md#ppf-10) | ✅ | ✅ | ❌ |
 | [PPF 2.0](./patch/ppf.md#ppf-20) | ✅ | ✅ | ❌ |
-| [PPF 3.0](./patch/ppf.md#ppf-30) | ✅ | ✅ | ❌ |
+| [PPF 3.0](./patch/ppf.md#ppf-30) | ✅ | ✅ | ✅ |
 | [RUP / NINJA 2.0](./patch/rup.md#rup--ninja-20) | ✅ | ✅ | ❌ |
 | [SSP](./UNSUPPORTED.md#ssp) | ❌ | ❌ | ❌ |
 | [UPS](./patch/ups.md#ups) | ✅ | ✅ | ✅ |

@@ -9,10 +9,10 @@ lazy from io import BytesIO
 import pytest
 
 lazy from frit.core.file import open_file
-lazy from frit.core.file.patch import REGISTRY, get_autopatches, load_patch
-lazy from frit.core.file.patch.base import PatchLimits, _Snapshot
-lazy from frit.core.file.patch.exceptions import InvalidPatch, InvalidSource
-lazy from frit.core.file.patch.ppf import PPFImageType, PPFPatch, PPFVersion
+lazy from frit.core.file.patch import REGISTRY, CreatablePatch, get_autopatches, load_patch
+lazy from frit.core.file.patch.base import PatchLimits, _Snapshot, observe_generation
+lazy from frit.core.file.patch.exceptions import InvalidPatch, InvalidSource, InvalidTarget
+lazy from frit.core.file.patch.ppf import PPF1Patch, PPF2Patch, PPF3Patch, PPFImageType, PPFPatch, PPFVersion
 lazy from frit.core.file.patch.util import APPLY_BLOCK_SIZE
 lazy from frit.core.file.tempfile import SpooledCompressedTempFile
 lazy from frit.core.types.format import FormatMatch
@@ -423,3 +423,155 @@ def test_apply_truncates_target(tmp_path: Path) -> None:
         patch.apply(BytesIO(b'abcd'), cast('RWBinaryFile', target))
 
     assert target.getvalue() == b'aXcd'
+
+
+def test_ppf3_generate_basic_and_chunking(tmp_path: Path) -> None:
+    '''PPF 3.0 generation handles identical files, modifications, long runs, and extensions.'''
+    assert issubclass(PPF3Patch, CreatablePatch)
+    assert not issubclass(PPF1Patch, CreatablePatch)
+    assert not issubclass(PPF2Patch, CreatablePatch)
+    assert PPF3Patch.META.create
+
+    # Identical source and target produce a valid empty patch.
+    same = BytesIO(b'identical data')
+    patch_bytes = PPF3Patch.generate(same, BytesIO(b'identical data'))
+    assert patch_bytes == b'PPF30\x02' + b' ' * 50 + b'\x00\x00\x00\x00'
+    same_path = tmp_path / 'same.ppf'
+    same_path.write_bytes(patch_bytes)
+    with PPF3Patch(same_path, same) as patch:
+        assert patch.records == ()
+        assert patch.read() == b'identical data'
+
+    # Modifications including a >255-byte run and extension with trailing zeros.
+    source_data = bytearray(b'\x11' * 0x400)
+    target_data = bytearray(source_data)
+    target_data[0x10:0x14] = b'TEST'
+    target_data[0x100:0x320] = bytes(x & 0xff for x in range(0x220))
+    target_data[0x3f0:0x400] = b'A' * 0x10
+    target_data += b'TAIL\x00\x00\x00\x00'
+
+    source = BytesIO(source_data)
+    target = BytesIO(target_data)
+    source.seek(0x5)
+    target.seek(0x7)
+
+    progress: list[int] = []
+    with observe_generation(progress.append):
+        generated = PPF3Patch.generate(source, target)
+
+    assert source.tell() == 0x5
+    assert target.tell() == 0x7
+    assert progress and progress[-1] == len(target_data)
+
+    gen_path = tmp_path / 'gen.ppf'
+    gen_path.write_bytes(generated)
+    with PPF3Patch(gen_path, BytesIO(source_data)) as patch:
+        assert patch.version == PPFVersion.PPF3
+        assert patch.image_type == PPFImageType.BIN
+        assert not patch.has_block_check
+        assert not patch.has_undo
+        assert patch.description == ''
+        assert patch.read() == bytes(target_data)
+
+
+def test_ppf3_generate_extend_without_adjacent_diff(tmp_path: Path) -> None:
+    '''Extending a file when the end of the source matches still writes the extension.'''
+    source_data = b'01234567'
+    target_data = b'01234567\x00\x00\x00\x00'
+    generated = PPF3Patch.generate(BytesIO(source_data), BytesIO(target_data))
+    path = tmp_path / 'extend.ppf'
+    path.write_bytes(generated)
+    with PPF3Patch(path, BytesIO(source_data)) as patch:
+        assert patch.size == len(target_data)
+        assert patch.read() == target_data
+
+
+def test_ppf3_generate_block_check_and_gi(tmp_path: Path) -> None:
+    '''PPF 3.0 generation supports BIN and GI block checks and rejects undersized sources.'''
+    bin_source = bytearray(0xa000)
+    bin_source[0x9320:0x9720] = bytes((x * 3) & 0xff for x in range(0x400))
+    bin_target = bytearray(bin_source)
+    bin_target[0x20:0x24] = b'BIN!'
+
+    bin_patch = PPF3Patch.generate(BytesIO(bin_source), BytesIO(bin_target), {'block-check': True})
+    bin_path = tmp_path / 'bin_bc.ppf'
+    bin_path.write_bytes(bin_patch)
+    with PPF3Patch(bin_path, BytesIO(bin_source)) as patch:
+        assert patch.image_type == PPFImageType.BIN
+        assert patch.has_block_check
+        assert patch.verify()
+        assert patch.read() == bytes(bin_target)
+        bad = bytearray(bin_source)
+        bad[0x9320] ^= 0xff
+        assert not patch.verify(BytesIO(bad))
+
+    gi_source = bytearray(0x9000)
+    gi_source[0x80a0:0x84a0] = bytes((x * 5) & 0xff for x in range(0x400))
+    gi_target = bytearray(gi_source)
+    gi_target[0x30:0x33] = b'GI!'
+
+    gi_patch = PPF3Patch.generate(BytesIO(gi_source), BytesIO(gi_target), {'block-check': True, 'gi': True})
+    gi_path = tmp_path / 'gi_bc.ppf'
+    gi_path.write_bytes(gi_patch)
+    with PPF3Patch(gi_path, BytesIO(gi_source)) as patch:
+        assert patch.image_type == PPFImageType.GI
+        assert patch.has_block_check
+        assert patch.verify()
+        assert patch.read() == bytes(gi_target)
+
+    short = BytesIO(b'short')
+    short.seek(2)
+    with pytest.raises(InvalidSource):
+        PPF3Patch.generate(short, BytesIO(b'short'), {'block-check': True})
+    assert short.tell() == 2
+
+    with pytest.raises(InvalidSource):
+        PPF3Patch.generate(BytesIO(bytes(0x8400)), BytesIO(bytes(0x8400)), {'block-check': True, 'gi': True})
+
+
+def test_ppf3_generate_undo(tmp_path: Path) -> None:
+    '''PPF 3.0 generation with undo=True embeds original source bytes (zero-padded past EOF).'''
+    source_data = b'ABCDEFGH'
+    target_data = b'ABxyEFGHij'
+
+    generated = PPF3Patch.generate(BytesIO(source_data), BytesIO(target_data), {'undo': True})
+    # Header is 60 bytes; first record at offset 2 (len 2, data b'xy', undo b'CD'),
+    # second record at offset 8 (len 2, data b'ij', undo b'\x00\x00').
+    expected_records = (
+        (2).to_bytes(8, 'little') + b'\x02xyCD' +
+        (8).to_bytes(8, 'little') + b'\x02ij\x00\x00'
+    )
+    assert generated[60:] == expected_records
+
+    path = tmp_path / 'undo.ppf'
+    path.write_bytes(generated)
+    with PPF3Patch(path, BytesIO(source_data)) as patch:
+        assert patch.has_undo
+        assert patch.read() == target_data
+
+
+def test_ppf3_generate_errors_and_convert(tmp_path: Path) -> None:
+    '''Shrinking targets and invalid flags raise errors; convert() converts other patches.'''
+    source = BytesIO(b'0123456789')
+    target = BytesIO(b'0123')
+    source.seek(3)
+    target.seek(1)
+    with pytest.raises(InvalidTarget):
+        PPF3Patch.generate(source, target)
+    assert source.tell() == 3
+    assert target.tell() == 1
+
+    with pytest.raises(ValueError, match='Unknown flag'):
+        PPF3Patch.generate(BytesIO(b'ab'), BytesIO(b'ac'), {'unknown': True})
+    with pytest.raises(ValueError, match='must be of type bool'):
+        PPF3Patch.generate(BytesIO(b'ab'), BytesIO(b'ac'), {'undo': 1})
+
+    ppf1_path = tmp_path / 'src.ppf'
+    ppf1_path.write_bytes(_build_ppf1(((0x1, b'XY'),)))
+    with PPF1Patch(ppf1_path, BytesIO(b'abcd')) as src_patch:
+        converted = PPF3Patch.convert(src_patch)
+
+    ppf3_path = tmp_path / 'conv.ppf'
+    ppf3_path.write_bytes(converted)
+    with PPF3Patch(ppf3_path, BytesIO(b'abcd')) as dst_patch:
+        assert dst_patch.read() == b'aXYd'

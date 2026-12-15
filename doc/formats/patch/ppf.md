@@ -30,11 +30,16 @@ Validates the source size and the BIN block at `0x9320` and reads optional `FILE
 
 - **Detect Support**: Yes
 - **Read Support**: Yes
-- **Write Support**: No
+- **Write Support**: Yes
 - **File Extensions**: `.ppf`
-- **Generation Flags**: None
+- **Generation Flags**: `block-check`, `gi`, `undo`
 - **Format ID**: `ppf-3`
 
 Matches the `PPF30` signature and encoding method 2. Reads the 50-byte header description, reported as `description`.
 Supports 64-bit offsets, optional BIN (`0x9320`) and GI (`0x80a0`) block checks, and optional `FILE_ID.DIZ` metadata.
 Reads undo data and ignores it during forward application.
+
+PPF 3.0 cannot shrink the target, so patch generation requires the target to be at least as large as the source.
+Setting `block-check` requires the source to be large enough to contain the 1024-byte block check region for the
+selected image type (`BIN` by default, or `GI` with `gi`). Setting `undo` includes original source bytes in each
+record.
