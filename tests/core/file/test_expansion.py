@@ -148,3 +148,28 @@ def test_open_shared_decoder_failure(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match='bad data'):
         open_shared_decoder(path, decoder)
     assert opened[0].closed
+
+
+def test_expansion_limit_and_seek_edge_cases() -> None:
+    '''Negative limits and invalid seek whence values MUST raise ValueError, and unlimited seek delegates directly.'''
+    from io import BytesIO
+
+    from frit.core.file.expansion import LimitedExpansionReader, get_max_expanded_size, set_max_expanded_size
+
+    with pytest.raises(ValueError, match='nonnegative'):
+        set_max_expanded_size(-1)
+
+    previous = get_max_expanded_size()
+    try:
+        set_max_expanded_size(None)
+        with LimitedExpansionReader(BytesIO(b'abcdef')) as reader:
+            assert reader.seek(3) == 3
+            assert reader.read(2) == b'de'
+
+        set_max_expanded_size(10)
+        with LimitedExpansionReader(BytesIO(b'abcdef')) as reader:
+            with pytest.raises(ValueError, match='Invalid whence'):
+                reader.seek(0, 99)
+    finally:
+        set_max_expanded_size(previous)
+

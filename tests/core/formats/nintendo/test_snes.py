@@ -478,3 +478,64 @@ def test_bml_rejects_unrelated_or_missing_program(tmp_path: Path) -> None:
 
     (tmp_path / 'program.rom').write_bytes(bytes(0x8000))
     assert snes.SNESBML.file_match(tmp_path) == FormatMatch.BAD_STRUCTURE
+
+
+def test_game_doctor_and_bml_edge_cases(tmp_path: Path, get_test_data: Callable[[str], Path]) -> None:
+    # Game Doctor invalid payload size
+    with pytest.raises(snes.BadHeader, match='Invalid Game Doctor SF payload size'):
+        snes._gdsf_payload(BytesIO(_game_doctor_header() + b'\0' * 100))
+
+    # Game Doctor linear HiROM (not interleaved) + info property
+    hirom = bytearray(0x10000)
+    offset = 0xFFB0
+    hirom[offset + 16:offset + 37] = b'LINEAR HIROM TEST    '
+    hirom[offset + 37] = 0x21
+    hirom[offset + 39] = 6  # 64 KiB
+    hirom[offset + 76:offset + 78] = b'\x00\x80'
+    lin_path = tmp_path / 'linear_hirom.gd3'
+    lin_path.write_bytes(_game_doctor_header() + bytes(hirom))
+    lin_rom = snes.SNESGameDoctor(lin_path)
+    headers = lin_rom.info['headers']
+    assert isinstance(headers, dict)
+    assert snes.SNESCartHeader.META.name in headers
+
+    # Game Doctor oversized payload -> SIZE_MISMATCH
+    payload = get_test_data('240pSuite.sfc').read_bytes()
+    oversized = tmp_path / 'oversized.gd3'
+    oversized.write_bytes(_game_doctor_header() + payload * 3)
+    assert snes.SNESGameDoctor.file_match(oversized) is FormatMatch.SIZE_MISMATCH
+
+    # BML secondary_paths
+    folder = tmp_path / 'bml_ok.sfc'
+    folder.mkdir()
+    (folder / 'manifest.bml').write_text('game\n  name: Test\n  board: TEST\n', encoding='utf-8')
+    (folder / 'program.rom').write_bytes(payload)
+    bml_rom = snes.SNESBML(folder)
+    assert bml_rom.secondary_paths == (folder / 'program.rom',)
+
+    # BML wrong manifest filename
+    other = tmp_path / 'other.bml'
+    other.write_text('game\n  board: TEST\n', encoding='utf-8')
+    with pytest.raises(snes.InvalidFormat, match='requires manifest.bml'):
+        snes._snes_bml_components(other, ())
+
+    # BML oversized manifest
+    big_dir = tmp_path / 'big.sfc'
+    big_dir.mkdir()
+    (big_dir / 'manifest.bml').write_bytes(b'a' * (65536 + 10))
+    (big_dir / 'program.rom').write_bytes(payload)
+    assert snes.SNESBML.file_match(big_dir) is FormatMatch.BAD_STRUCTURE
+
+    # BML unknown root node
+    bad_root = tmp_path / 'bad_root.sfc'
+    bad_root.mkdir()
+    (bad_root / 'manifest.bml').write_text('unknown\n  name: x\n', encoding='utf-8')
+    (bad_root / 'program.rom').write_bytes(payload)
+    assert snes.SNESBML.file_match(bad_root) is FormatMatch.BAD_STRUCTURE
+
+    # BML valid manifest but program.rom lacks SNES header
+    bad_prog = tmp_path / 'bad_prog.sfc'
+    bad_prog.mkdir()
+    (bad_prog / 'manifest.bml').write_text('game\n  name: x\n  board: TEST\n', encoding='utf-8')
+    (bad_prog / 'program.rom').write_bytes(bytes(0x8000))
+    assert snes.SNESBML.file_match(bad_prog) is FormatMatch.BAD_STRUCTURE

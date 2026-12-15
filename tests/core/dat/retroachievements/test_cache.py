@@ -128,3 +128,100 @@ def test_parse_compacts_fresh_cache(tmp_path: Path, monkeypatch: pytest.MonkeyPa
         assert db.execute('PRAGMA freelist_count').fetchone() == (0,)
     assert calls == ['API_GetGameList.php']
     assert cache.games(11)[0].id == 42
+
+
+@pytest.mark.usefixtures('stub_ra_transport')
+def test_cache_error_and_edge_paths(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+) -> None:
+    '''Cover SQLite error wrapping, unexpected 304, compaction warnings, publish guard, and inventory validation.'''
+    import logging
+
+    from frit.core.dat.retroachievements.api import RetroAchievementsError
+
+    plugin = RetroAchievementsDatabasePlugin(RetroAchievementsDatabaseConfig(state_dir=tmp_path, consoles=(11,), api_key='synthetic'))
+    cache = plugin.cache()
+
+    # compact_catalog when catalog.sqlite3 does not exist
+    cache.compact_catalog()
+
+    # _detail with None connection
+    assert cache._detail(None, 1) is None
+
+    # sqlite3.Error wrapped as RetroAchievementsError in _connect
+    with pytest.raises(RetroAchievementsError, match='SQLite cache failed'):
+        with cache._writer('catalog') as db:
+            db.execute('SELECT * FROM nonexistent_table_xyz')
+
+    # _compact catches sqlite3.Error and logs warning
+    with caplog.at_level(logging.WARNING):
+        with cache._writer('catalog') as db:
+            db.execute('BEGIN')
+            cache._compact(db)
+            db.rollback()
+    # Trigger _compact failure explicitly via a mock connection object
+    class _BrokenDB:
+        __slots__ = ()
+
+        def execute(self: _BrokenDB, _sql: str) -> object:
+            raise sqlite3.OperationalError('locked')
+
+    with caplog.at_level(logging.WARNING):
+        cache._compact(_BrokenDB())  # type: ignore[arg-type]
+    assert any('Could not compact' in rec.message for rec in caplog.records)
+
+    # Unexpected HTTP 304 without previous response
+    def req_304(self: RetroAchievementsClient, endpoint: str, **params: object) -> tuple[HTTPReply, object]:
+        return HTTPReply(body=b'', status=304), None
+
+    monkeypatch.setattr(RetroAchievementsClient, 'request_cached', req_304)
+    with pytest.raises(RetroAchievementsError, match='Unexpected HTTP 304'):
+        cache.consoles(force=True)
+
+    # consoles(compact=True) and fresh-in-writer branch
+    def req_consoles(self: RetroAchievementsClient, endpoint: str, **params: object) -> tuple[HTTPReply, object]:
+        return HTTPReply(body=b''), [{'ID': 11, 'Name': 'Master System'}]
+
+    monkeypatch.setattr(RetroAchievementsClient, 'request_cached', req_consoles)
+    assert len(cache.consoles(force=True, compact=True)) == 1
+
+    # Force _reader to see stale, then _writer sees fresh
+    fresh_calls = 0
+    orig_fresh = RetroAchievementsCache._fresh
+
+    def _stale_then_fresh(self: RetroAchievementsCache, responses: object) -> bool:
+        nonlocal fresh_calls
+        fresh_calls += 1
+        return fresh_calls > 1 and orig_fresh(self, responses)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(RetroAchievementsCache, '_fresh', _stale_then_fresh)
+    assert len(cache.consoles()) == 1
+    monkeypatch.setattr(RetroAchievementsCache, '_fresh', orig_fresh)
+
+    # publish(..., only_if_missing=True) when already published
+    cache.publish((11,))
+    cache.publish((1, 2), only_if_missing=True)
+    assert cache.selection() == (11,)
+
+    # ensure_inventory: too many games returned
+    import frit.core.dat.retroachievements.cache as cache_mod
+
+    monkeypatch.setattr(cache_mod, '_PAGE_SIZE', 1)
+
+    def req_too_many(self: RetroAchievementsClient, endpoint: str, **params: object) -> tuple[HTTPReply, object]:
+        return HTTPReply(body=b''), [_game(1), _game(2)]
+
+    monkeypatch.setattr(RetroAchievementsClient, 'request_cached', req_too_many)
+    with pytest.raises(RetroAchievementsError, match='more games than requested'):
+        cache.ensure_inventory(11, force=True)
+
+    # ensure_inventory: missing Hashes field
+    monkeypatch.setattr(cache_mod, '_PAGE_SIZE', 1000)
+
+    def req_bad_game(self: RetroAchievementsClient, endpoint: str, **params: object) -> tuple[HTTPReply, object]:
+        return HTTPReply(body=b''), [{'ID': 1, 'Title': 'No Hashes'}]
+
+    monkeypatch.setattr(RetroAchievementsClient, 'request_cached', req_bad_game)
+    with pytest.raises(RetroAchievementsError, match='Invalid inventory'):
+        cache.ensure_inventory(11, force=True)
+

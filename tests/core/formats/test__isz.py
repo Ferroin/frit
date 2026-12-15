@@ -15,7 +15,7 @@ lazy from zipfile import ZipFile
 import pytest
 
 lazy from frit.core.file import open_file
-lazy from frit.core.formats._isz import load_isz_image
+lazy from frit.core.formats._isz import load_isz, load_isz_image
 lazy from frit.core.formats.sony import PSPISO, PSPISZ, PlayStationISO, PlayStationISZ
 lazy from frit.core.formats.threedo import ThreeDOISO, ThreeDOISZ
 lazy from frit.core.registry import FORMAT_REGISTRY
@@ -195,3 +195,84 @@ def test_conversion_routes() -> None:
             converter = fmt.META.converter
             if name == iso or iso in converter.formats:
                 assert source in converter.formats, name
+
+
+def test_isz_edge_cases(tmp_path: Path) -> None:
+    data = b'A' * 2048 + b'B' * 2048 + bytes(2048)
+
+    # 1. Invalid decoded ISZ chunk size (zlib decompresses to 5 bytes != 2048)
+    short_z = zlib.compress(b'short')
+    entries = ((2 << 22) | len(short_z)).to_bytes(3, 'little')
+    header = struct.pack('<4sBBIHI B QII BB III x', b'IsZ!', 64, 1, 42, 2048, 1, 0, 0, 1, 2048, 3, 0, 64, 0, 67)
+    p1 = tmp_path / 'short_dec.isz'
+    p1.write_bytes(header.ljust(64, b'\0') + _mask(entries) + short_z)
+    with open_file(p1) as opened:
+        img, _ = load_isz_image(opened, max_size=2048)
+        with pytest.raises(ValueError, match='Invalid decoded ISZ chunk size'):
+            img.read(1)
+
+    # 2. Split ISZ image has no segment table
+    primary, _ = _image(data)
+    raw = bytearray(primary[:-10])
+    struct.pack_into('<Q', raw, 17, 1024)
+    p2 = tmp_path / 'no_seg_tbl.isz'
+    p2.write_bytes(bytes(raw))
+    with open_file(p2) as opened, pytest.raises(ValueError, match='Split ISZ image has no segment table'):
+        load_isz_image(opened, max_size=len(data))
+
+    # 3. Invalid ISZ segment table (empty first entry -> break -> raise)
+    split_img, _ = _image(data, split=True)
+    bad_seg_empty = bytearray(split_img)
+    bad_seg_empty[64:88] = _mask(bytes(24))
+    p3 = tmp_path / 'empty_seg.isz'
+    p3.write_bytes(bytes(bad_seg_empty))
+    with open_file(p3) as opened, pytest.raises(ValueError, match='Invalid ISZ segment table'):
+        load_isz_image(opened, max_size=len(data))
+
+    # 4. Invalid ISZ segment table (hits limit without zero terminator)
+    bad_seg_unterm = bytearray(split_img)
+    bad_seg_unterm[64 + 48:64 + 72] = _mask(struct.pack('<QIIII', 100, 1, 2, 0, 0))
+    p4 = tmp_path / 'unterm_seg.isz'
+    p4.write_bytes(bytes(bad_seg_unterm))
+    with open_file(p4) as opened, pytest.raises(ValueError, match='Invalid ISZ segment table'):
+        load_isz_image(opened, max_size=len(data))
+
+    # 5. Invalid stored ISZ chunk length (kind=1 with length != 2048)
+    bad_len_entries = ((1 << 22) | 100).to_bytes(3, 'little')
+    p5 = tmp_path / 'bad_len.isz'
+    p5.write_bytes(header.ljust(64, b'\0') + _mask(bad_len_entries) + b'\0' * 100)
+    with open_file(p5) as opened, pytest.raises(ValueError, match='Invalid stored ISZ chunk length'):
+        load_isz_image(opened, max_size=2048)
+
+    # 6. Invalid ISZ segment extent (first_chunk != first)
+    bad_ext = bytearray(split_img)
+    bad_ext[64:88] = _mask(struct.pack('<QIIII', len(split_img), 2, 1, 64 + 72 + 9, 0))
+    p6 = tmp_path / 'bad_ext.isz'
+    p6.write_bytes(bytes(bad_ext))
+    with open_file(p6) as opened, pytest.raises(ValueError, match='Invalid ISZ segment extent'):
+        load_isz_image(opened, max_size=len(data))
+
+    # 7. Truncated ISZ segment
+    p7 = tmp_path / 'trunc.isz'
+    p7.write_bytes(primary[:-10])
+    with open_file(p7) as opened, pytest.raises(ValueError, match='Truncated ISZ segment'):
+        load_isz_image(opened, max_size=len(data))
+
+    # 8. Incomplete ISZ segment table (only 1 of 3 chunks covered)
+    incomp = bytearray(split_img)
+    incomp[64:112] = _mask(struct.pack('<QIIII', len(split_img), 1, 0, 64 + 72 + 9, 0) + bytes(24))
+    p8 = tmp_path / 'incomp.isz'
+    p8.write_bytes(bytes(incomp))
+    with open_file(p8) as opened, pytest.raises(ValueError, match='Incomplete ISZ segment table'):
+        load_isz_image(opened, max_size=len(data))
+
+    # 9. load_isz: raw track is not Mode 1
+    raw_mode2 = b'\0' + b'\xff' * 10 + b'\0' + b'\0\0\0\x02' + b'\0' * (2352 - 16)
+    p9 = tmp_path / 'raw_mode2.isz'
+    p9.write_bytes(_image(raw_mode2, plain=True, sector=2352)[0])
+    with open_file(p9) as opened, pytest.raises(ValueError, match='ISZ raw track is not Mode 1'):
+        load_isz(opened, max_size=2352, allow_raw=True)
+
+    # 10. load_isz: image does not contain whole ISO sectors (2352 bytes with allow_raw=False)
+    with open_file(p9) as opened, pytest.raises(ValueError, match='ISZ image does not contain whole ISO sectors'):
+        load_isz(opened, max_size=2352, allow_raw=False)

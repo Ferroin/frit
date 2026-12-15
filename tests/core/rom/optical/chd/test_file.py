@@ -503,3 +503,44 @@ def test_write_chd_respects_max_threads(monkeypatch: pytest.MonkeyPatch, chd_bac
             assert reservation.count == 3
     finally:
         set_max_threads(previous)
+
+
+def test_chd_file_window_md5_and_writer_edge_cases() -> None:
+    '''Cover _CHDWindow MD5 update, zero-thread reservation, codec ValueError fallback, and uncompressed CHD without metadata.'''
+    from io import BytesIO
+
+    from frit.core.rom.optical.chd.file import CHDFile, _compress_hunk, _LogicalHashScan, write_chd
+
+    # 1. Uncompressed write_chd without metadata (metadata=()).
+    out = BytesIO()
+    write_chd(out, BytesIO(b'A' * 4096), logical_bytes=4096, hunk_bytes=2048, unit_bytes=2048, codecs=(), metadata=())
+    out.seek(0)
+    chd = CHDFile(out)
+    assert chd.read_logical(0, 4096) == b'A' * 4096
+
+    # 2. _compress_hunk falls back to uncompressed when codec.compress raises ValueError.
+    class _FailingCodec:
+        __slots__ = ()
+
+        def compress(self: '_FailingCodec', data: bytes) -> bytes:
+            raise ValueError('cannot compress')
+
+    code, payload, _crc = _compress_hunk(b'hello', (_FailingCodec(),))  # type: ignore[arg-type]
+    assert payload == b'hello'
+
+    # 3. _CHDWindow with MD5 (v3-style) and with all threads already reserved.
+    import hashlib
+
+    from frit.core.threads import get_max_threads, reserve_threads, set_max_threads
+    previous = get_max_threads()
+    set_max_threads(1)
+    try:
+        with reserve_threads(1):
+            win = _LogicalHashScan(chd)
+            win._window_size = 2048
+            win._md5 = hashlib.md5(usedforsecurity=False)
+            assert win.read(0, 4096) == b'A' * 4096
+            assert win._md5.digest() == hashlib.md5(b'A' * 4096, usedforsecurity=False).digest()
+            win.close()
+    finally:
+        set_max_threads(previous)

@@ -323,3 +323,71 @@ def test_nrg_tao_gaps(legacy: bool) -> None:
     assert image.tracks[1].stored_pregap == (0 if legacy else 150)
     assert image.tracks[0].read() == first
     assert image.tracks[1].read() == second
+
+
+def test_nrg_validation_and_cdi_dao() -> None:
+    '''Cover NRG track mode mismatch, CD-I DAO mapping, short chunk reads, and track/cue overlap errors.'''
+    from io import BytesIO
+    from struct import Struct
+
+    from frit.core.rom.optical.cue import CUETrackType
+    from frit.core.rom.optical.nrg import _CD_I, _dao, _track_mode
+
+    with pytest.raises(ValueError, match='sector size does not match'):
+        _track_mode(0x00, 2336)
+
+    # CD-I DAO chunk (byte 18 == _CD_I) maps MODE2_2352 to CDI_2352.
+    dao_hdr = bytes(18) + bytes((_CD_I, 0, 1, 1))
+    dao_rec = pack('>10sHBBQQQ', bytes(10), 2352, 0x06, 0, 0, 0, 2352)
+    tracks = _dao(dao_hdr + dao_rec, Struct('>10xHBxQQQ'))
+    assert tracks[0].kind is CUETrackType.CDI_2352
+
+    # Short read on chunk header and chunk payload.
+    img = _image(bytes(2048), _chunk(b'ETN2', pack('>QQIIII', 0, 2048, 0, 0, 0, 1)))
+
+    class _ShortChunkStream(BytesIO):
+        __slots__ = ('fail_at',)
+
+        def __init__(self: '_ShortChunkStream', data: bytes, fail_at: int) -> None:
+            super().__init__(data)
+            self.fail_at = fail_at
+
+        def read(self: '_ShortChunkStream', size: int | None = -1, /) -> bytes:
+            if self.tell() == self.fail_at:
+                return b''
+            return super().read(size)
+
+    with pytest.raises(ValueError, match='Missing or invalid NRG end chunk'):
+        read_nrg(_ShortChunkStream(img, 2048), name='disc.nrg', cd_limit=847_000_000, dvd_limit=4_700_000_000)
+    with pytest.raises(ValueError, match='Missing or invalid NRG end chunk'):
+        read_nrg(_ShortChunkStream(img, 2048 + 8), name='disc.nrg', cd_limit=847_000_000, dvd_limit=4_700_000_000)
+
+    # Track addresses overlap (track 2 LBA < previous LBA).
+    overlap = _chunk(b'ETN2', pack('>QQIIII', 0, 4096, 0, 0, 0, 1) + pack('>QQIIII', 4096, 2048, 0, 1, 0, 1))
+    with pytest.raises(ValueError, match='track addresses overlap'):
+        _read(_image(bytes(6144), overlap))
+
+    # Stored pregap overlaps preceding track (number != 1).
+    dao2 = _chunk(
+        b'DAOX',
+        bytes(20) + bytes((1, 2))
+        + pack('>12sHBB2xQQQ', bytes(12), 2048, 0, 0, 0, 0, 2048)
+        + pack('>12sHBB2xQQQ', bytes(12), 2048, 0, 0, 2048, 4096, 6144),
+    )
+    cuex_overlap_pregap = _chunk(
+        b'CUEX',
+        pack('>BBBBI', 0x41, 1, 1, 0, 0) + pack('>BBBBI', 0x41, 2, 1, 0, 1),
+    )
+    with pytest.raises(ValueError, match='stored pregap overlaps'):
+        _read(_image(bytes(6144), dao2 + cuex_overlap_pregap))
+
+    # Invalid NRG track cue (missing index 1).
+    dao1 = _chunk(b'DAOX', bytes(20) + bytes((1, 1)) + pack('>12sHBB2xQQQ', bytes(12), 2048, 0, 0, 0, 0, 4096))
+    cuex_no_idx1 = _chunk(b'CUEX', pack('>BBBBI', 0x41, 1, 0, 0, 0))
+    with pytest.raises(ValueError, match='Invalid NRG track cue'):
+        _read(_image(bytes(4096), dao1 + cuex_no_idx1))
+
+    # Cue index outside track.
+    cuex_oob = _chunk(b'CUEX', pack('>BBBBI', 0x41, 1, 1, 0, 0) + pack('>BBBBI', 0x41, 1, 2, 0, 5))
+    with pytest.raises(ValueError, match='outside its track or out of order'):
+        _read(_image(bytes(4096), dao1 + cuex_oob))

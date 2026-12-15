@@ -2333,3 +2333,92 @@ def test_default_dependency_added_during_operation_loads_chain_once(
         ('load', 'root'), ('load', 'middle'), ('load', 'leaf'),
     ]
     assert _pids(manager, PluginState.LOADED) == {'root', 'middle', 'leaf'}
+
+
+def test_non_mapping_non_callable_frit_plugins_rejected(
+    monkeypatch: pytest.MonkeyPatch, manager: PluginManager,
+) -> None:
+    '''A plugin module whose FRIT_PLUGINS is neither a mapping nor callable MUST raise PluginException.'''
+    mod = ModuleType(f'{_MODNAME}_bad_attr')
+    mod.FRIT_PLUGINS = 123  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, mod.__name__, mod)
+
+    with pytest.raises(PluginException, match='is not a FRIT plugin module'):
+        manager.load_plugin_module(mod.__name__)
+
+
+def test_format_declarations_still_being_imported_errors(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    '''validate_format_priorities and FormatPlugin._register MUST raise if format declarations are still being imported.'''
+    from frit.core.plugin import validate_format_priorities
+
+    class _DummyFormatPlugin(
+        FormatPlugin,
+        name='Dummy Format',
+        kind=PluginKind.ROM,
+        registry=lambda: cast(Any, None),
+        modules=('builtins',),
+    ):
+        __slots__ = ()
+
+    monkeypatch.setattr(export_module, '_read_format_classes', lambda _plugin: None)
+    with pytest.raises(PluginException, match='still being imported'):
+        validate_format_priorities(_DummyFormatPlugin, FormatPluginConfig(priorities={'a': 1}))
+
+    monkeypatch.setattr(export_module, '_read_formats', lambda _cls: None)
+    instance = _DummyFormatPlugin(FormatPluginConfig())
+    with pytest.raises(PluginException, match='still being imported'):
+        instance.plugin_load()
+
+
+def test_nested_load_plugin_module_deferred_and_error(
+    monkeypatch: pytest.MonkeyPatch, manager: PluginManager, caplog: pytest.LogCaptureFixture,
+) -> None:
+    '''Calling load_plugin_module inside a nested operation defers loading until the outer operation settles.'''
+    good_mod = f'{_MODNAME}_deferred_good'
+    bad_mod = f'{_MODNAME}_deferred_bad'
+    _install_module(monkeypatch, {'good': _GoodPlugin}, modname=good_mod)
+
+    bad_module = ModuleType(bad_mod)
+    bad_module.FRIT_PLUGINS = 42  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, bad_mod, bad_module)
+
+    with caplog.at_level(logging.ERROR):
+        with manager._operation():
+            manager.load_plugin_module(good_mod)
+            manager.load_plugin_module(bad_mod)
+            assert good_mod not in manager._modules
+
+    assert good_mod in manager._modules
+    assert bad_mod not in manager._modules
+    assert any(bad_mod in rec.message for rec in caplog.records)
+
+
+def test_deferred_dependency_module_and_reload_while_incomplete(
+    monkeypatch: pytest.MonkeyPatch, manager: PluginManager,
+) -> None:
+    '''Plugins depending on a deferred module retry after it loads, and reload fails when declarations are incomplete.'''
+    dep_mod = f'{_MODNAME}_deferred_dep'
+    events: list[tuple[str, str]] = []
+    _install_module(monkeypatch, {'dep': _GoodPlugin}, modname=dep_mod)
+    _install_module(monkeypatch, {
+        'consumer': _dep(f'{dep_mod}:dep'),
+        'multi_missing': _dep(f'{_MODNAME}_unknown_a:p1', f'{_MODNAME}_unknown_b:p2'),
+    })
+    manager.load_plugin_module(_MODNAME, config=_deps(events, 'consumer', 'multi_missing'))
+
+    with manager._operation():
+        manager.load_plugin_module(dep_mod)
+        manager.load_plugins(PluginKind.ROM)
+
+    manager.load_plugins(PluginKind.ROM)
+    assert _pids(manager, PluginState.LOADED) >= {'dep', 'consumer'}
+
+    with manager._operation():
+        monkeypatch.setattr(type(manager._prepared), 'complete', property(lambda _self: False))
+        with pytest.raises(PluginException, match='Cannot reload plugins while their declarations are being imported'):
+            manager.reload_plugins({(_MODNAME, 'consumer'): KEEP})
+        with pytest.raises(PluginException, match='Cannot reload a plugin module while its declarations are being imported'):
+            manager.reload_plugin_module(_MODNAME)
+

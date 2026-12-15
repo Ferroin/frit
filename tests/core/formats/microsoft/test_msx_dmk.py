@@ -43,3 +43,24 @@ def test_msx_dmk_rejects_bad_size(tmp_path: Path) -> None:
     path = tmp_path / 'short.dmk'
     path.write_bytes(_build_dmk()[:-4])
     assert MSXDiskDMK.file_match(path) == FormatMatch.BAD_STRUCTURE
+
+    # Non-zero reserved bytes
+    bad_res = bytearray(_build_dmk())
+    bad_res[5] = 1
+    p_res = tmp_path / 'bad_res.dmk'
+    p_res.write_bytes(bytes(bad_res))
+    assert MSXDiskDMK.file_match(p_res) is FormatMatch.BAD_STRUCTURE
+
+    # Malformed IDAM pointer table (bit 14 set)
+    bad_idam = bytearray(_build_dmk())
+    bad_idam[16:18] = pack('<H', 0x4080)
+    p_idam = tmp_path / 'bad_idam.dmk'
+    p_idam.write_bytes(bytes(bad_idam))
+    assert MSXDiskDMK.file_match(p_idam) is FormatMatch.BAD_STRUCTURE
+
+    # Out-of-range IDAM offset (< 128)
+    bad_off = bytearray(_build_dmk())
+    bad_off[16:18] = pack('<H', 0x8010)
+    p_off = tmp_path / 'bad_off.dmk'
+    p_off.write_bytes(bytes(bad_off))
+    assert MSXDiskDMK.file_match(p_off) is FormatMatch.BAD_STRUCTURE

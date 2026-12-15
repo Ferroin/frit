@@ -201,3 +201,15 @@ def test_jaguar_cd_cdi(tmp_path: Path) -> None:
         assert converted._conversion_source.lbas == (0, 11402)
         assert _read_part(converted['data']) == header
         assert track_stream(converted._conversion_source.tracks[1]).read() == pregap + header
+
+
+def test_cdi_truncated_footer_read() -> None:
+    '''A stream that reports >= 8 bytes on seek but returns fewer bytes on read MUST raise ValueError.'''
+    class _ShortFooterStream(BytesIO):
+        __slots__ = ()
+
+        def read(self: BytesIO, size: int | None = -1, /) -> bytes:
+            return b''
+
+    with pytest.raises(ValueError, match='Truncated CDI footer'):
+        read_cdi(_ShortFooterStream(bytes(16)), name='short.cdi')

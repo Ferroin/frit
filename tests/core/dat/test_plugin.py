@@ -1400,3 +1400,63 @@ def test_unstaged_fetch_keeps_partial_files(plugin: _TestDatabase, monkeypatch: 
     monkeypatch.setattr(_TestDatabase, '_fetch', fetch)
     plugin.fetch()
     assert seen == [plugin.fetch_path]
+
+
+def test_dat_plugin_misc_edge_cases(
+    tmp_path: Path, plugin: _TestDatabase, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+) -> None:
+    '''Cover _link_or_copy fallback, _hold_fetch_files, symlink clean guards, invalid manifest fingerprint, and cleanup OSError.'''
+    import logging
+    import os
+
+    from frit.core.dat.plugin import DatabaseError, _link_or_copy
+
+    # _link_or_copy falls back to shutil.copy2 when os.link raises OSError
+    src = tmp_path / 'src.txt'
+    dst = tmp_path / 'dst.txt'
+    src.write_bytes(b'abc')
+    monkeypatch.setattr(os, 'link', lambda _s, _d: (_ for _ in ()).throw(OSError('cross-device')))
+    _link_or_copy(str(src), str(dst))
+    assert dst.read_bytes() == b'abc'
+
+    # _hold_fetch_files acquires shared fetch lock
+    with plugin._hold_fetch_files():
+        assert plugin.state_path.is_dir()
+
+    # Invalid dependency fingerprint length in manifest
+    plugin.fetch()
+    plugin.populate()
+    manifest_path = plugin.parsed_path / MANIFEST
+    manifest = json.loads(manifest_path.read_bytes())
+    manifest['dependencies'] = [['/some/path', ['/some/path', 1, 2]]]
+    manifest_path.write_bytes(json.dumps(manifest).encode('utf-8'))
+    with caplog.at_level(logging.WARNING):
+        assert plugin.collection is None
+    assert 'invalid dependency fingerprint' in caplog.text
+
+    # __cleanup raising OSError during populate is logged as a warning
+    plugin.populate(force=True)
+    monkeypatch.setattr(_TestDatabase, '_DatabasePlugin__cleanup', lambda _self, _gen: (_ for _ in ()).throw(OSError('busy')))
+    with caplog.at_level(logging.WARNING):
+        plugin.populate(force=True)
+    assert 'Could not delete old parsed data' in caplog.text
+
+    # clean() on symlinked parsed_path and symlinked state_path
+    bad_parsed = tmp_path / 'bad_parsed_state'
+    bad_parsed.mkdir()
+    p1 = _TestDatabase(DatabasePluginConfig(state_dir=bad_parsed))
+    p1.state_path.mkdir(parents=True, exist_ok=True)
+    real_parsed = tmp_path / 'real_parsed'
+    real_parsed.mkdir()
+    p1.parsed_path.symlink_to(real_parsed)
+    with pytest.raises(DatabaseError, match='symlinked parsed directory'):
+        p1.clean(parsed=True)
+
+    bad_state = tmp_path / 'bad_state_root'
+    bad_state.mkdir()
+    p2 = _TestDatabase(DatabasePluginConfig(state_dir=bad_state))
+    p2.state_path.parent.mkdir(parents=True, exist_ok=True)
+    p2.state_path.symlink_to(real_parsed)
+    with pytest.raises(DatabaseError, match='symlinked database state directory'):
+        p2.clean()
+

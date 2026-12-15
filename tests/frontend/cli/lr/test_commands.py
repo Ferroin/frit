@@ -377,5 +377,22 @@ def test_worker_collection(lr_config: Path, tmp_path: Path) -> None:
         module._worker_collection.cache_clear()
         scanned = module._worker_collection((root, (), 1, tmp_path / 'cache', 10))
         assert [db.name for db in scanned] == ['First']
+        # Also exercise _describe with collection=None so it resolves via _worker_collection.
+        from typing import Any, cast
+
+        from frit.core.types.exceptions import FRITException
+        from frit.core.types.format import FormatMatch
+        from frit.frontend.cli._report import ScanOptions
+
+        rom_path = tmp_path / 'dummy.bin'
+        rom_path.write_bytes(b'data')
+        options = ScanOptions(
+            root=tmp_path, autopatch=False, skip_formats=(), skip_patch_formats=(), skip_container_formats=(),
+            patch_limits=cast('Any', None),
+        )
+        with pytest.raises(FRITException):
+            module._describe(
+                rom_path, FormatMatch.NO_MATCH, (), options, (root, (), 1, tmp_path / 'cache', 10), None, chosen=None,
+            )
     finally:
         module._worker_collection.cache_clear()

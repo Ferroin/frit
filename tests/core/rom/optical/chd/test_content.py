@@ -300,3 +300,57 @@ def test_cd_hashes_share_logical_windows(
         set_max_threads(previous_threads)
     assert submissions_at_extraction[0] == (() if chd_backend == 'python' else (hunk_size,))
     assert reads == [(offset, hunk_size, False) for offset in range(0, len(raw), hunk_size)]
+
+
+def test_open_chd_content_parent_error_paths(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Cover finalize failure, unreadable explicit parent, cyclic explicit parent, missing parent digest, and bad sibling CHD.'''
+    from io import BytesIO
+
+    import frit.core.rom.optical.chd.content as content_mod
+
+    from frit.core.file import open_file
+    from frit.core.rom.optical.chd.file import CHDFile, CHDHeader
+
+    parent_path = tmp_path / 'parent.chd'
+    with parent_path.open('wb') as out:
+        write_dvd_chd(out, BytesIO(bytes(2048)), logical_bytes=2048, hunk_bytes=2048)
+
+    # Build a child CHD v5 whose parent_sha1 is parent_path's sha1.
+    with parent_path.open('rb') as pf:
+        parent_sha1 = CHDFile(pf).header.sha1
+    assert parent_sha1 is not None
+    child_bytes = bytearray(parent_path.read_bytes())
+    child_bytes[104:124] = parent_sha1
+    child_path = tmp_path / 'child.chd'
+    child_path.write_bytes(child_bytes)
+
+    # 1. Explicit parent_path that cannot be opened as a CHD.
+    bad_parent = tmp_path / 'bad.chd'
+    bad_parent.write_bytes(b'not a chd')
+    with open_file(child_path) as fobj, pytest.raises(CHDParentError, match='Cannot open CHD parent'):
+        open_chd_file(fobj, parent_path=bad_parent)
+
+    # 2. Explicit parent_path that is cyclic (self-parent).
+    self_child = tmp_path / 'self.chd'
+    self_child.write_bytes(child_bytes)
+    with open_file(self_child) as fobj, pytest.raises(CHDParentError, match='cyclic'):
+        open_chd_file(fobj, parent_path=self_child)
+
+    # 3. Sibling invalid .chd is skipped during parent search (parent.chd is still found).
+    with open_file(child_path) as fobj:
+        view = open_chd_file(fobj)
+        assert view.chd._parent is not None
+
+    # 4. finalize() failure closes owned ExitStack and re-raises.
+    def _boom(*_args: object, **_kwargs: object) -> None:
+        raise RuntimeError('finalize failed')
+
+    monkeypatch.setattr(content_mod, 'finalize', _boom)
+    with open_file(child_path) as fobj, pytest.raises(RuntimeError, match='finalize failed'):
+        open_chd_file(fobj, parent_path=parent_path)
+    monkeypatch.undo()
+
+    # 5. Header with has_parent=True and no parent digest.
+    monkeypatch.setattr(CHDHeader, 'has_parent', property(lambda _self: True))
+    with open_file(parent_path) as fobj, pytest.raises(CHDParentError, match='no parent digest'):
+        open_chd_file(fobj)

@@ -6,7 +6,9 @@
 from typing import TYPE_CHECKING
 lazy from struct import pack
 
-from frit.core.formats.sony.ps2 import PlayStation2IRX, PlayStation2IRXHeader
+import pytest
+
+from frit.core.formats.sony.ps2 import PlayStation2IRX, PlayStation2IRXHeader, RAPlayStation2Hash
 from frit.core.types.format import FormatMatch
 from tests.upstream_ids import check_ids
 lazy from frit.core.registry import FORMAT_REGISTRY
@@ -57,3 +59,41 @@ def test_ps2_irx_rejects_non_iop_elf_type(tmp_path: Path) -> None:
     path = tmp_path / 'bad.irx'
     path.write_bytes(_build_irx(elf_type=2))
     assert PlayStation2IRX.file_match(path) == FormatMatch.BAD_STRUCTURE
+
+
+def test_ps2_irx_edge_cases(tmp_path: Path) -> None:
+    # Entry Point + RAPlayStation2Hash TypeError
+    ok_path = tmp_path / 'ok.irx'
+    ok_path.write_bytes(_build_irx())
+    rom = PlayStation2IRX(ok_path)
+    assert rom.headers[PlayStation2IRXHeader.META.name]['Entry Point'].value == 0
+    with pytest.raises(TypeError, match='can only hash PlayStation 2 disc images'):
+        RAPlayStation2Hash().update(rom)
+
+    # Invalid ELF bytes after magic
+    bad_elf = tmp_path / 'bad_elf.irx'
+    bad_elf.write_bytes(b'\x7fELF' + b'\0' * 48)
+    assert PlayStation2IRX.file_match(bad_elf) is FormatMatch.BAD_STRUCTURE
+
+    # Wrong machine (EM_386 = 3 instead of EM_MIPS = 8)
+    wrong_mach = bytearray(_build_irx())
+    wrong_mach[18:20] = pack('<H', 3)
+    wrong_mach_path = tmp_path / 'wrong_mach.irx'
+    wrong_mach_path.write_bytes(bytes(wrong_mach))
+    assert PlayStation2IRX.file_match(wrong_mach_path) is FormatMatch.BAD_STRUCTURE
+
+    # No IOPMOD segment (change segment type to PT_NULL)
+    no_iopmod = bytearray(_build_irx())
+    no_iopmod[0x34:0x38] = pack('<I', 0)
+    no_iopmod_path = tmp_path / 'no_iopmod.irx'
+    no_iopmod_path.write_bytes(bytes(no_iopmod))
+    rom_no = PlayStation2IRX(no_iopmod_path)
+    assert rom_no.headers[PlayStation2IRXHeader.META.name]['Module Name'].value == ''
+
+    # IOPMOD segment pointing past EOF (len(raw) < _IOPMOD_STRUCT.size)
+    trunc_iopmod = bytearray(_build_irx())
+    trunc_iopmod[0x34 + 4:0x34 + 8] = pack('<I', 0x1000)
+    trunc_iopmod_path = tmp_path / 'trunc_iopmod.irx'
+    trunc_iopmod_path.write_bytes(bytes(trunc_iopmod))
+    rom_trunc = PlayStation2IRX(trunc_iopmod_path)
+    assert rom_trunc.headers[PlayStation2IRXHeader.META.name]['Module Name'].value == ''

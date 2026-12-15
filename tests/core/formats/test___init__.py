@@ -6,6 +6,8 @@
 
 lazy import frit.core.formats as export_module
 
+lazy from frit.core.formats import _Atari5200Plugin
+lazy from frit.core.plugin import ROMInfoCacheAction
 lazy from frit.core.registry import FORMAT_REGISTRY
 
 
@@ -20,3 +22,10 @@ def test_multi_file_formats() -> None:
     for fmt in FORMAT_REGISTRY.formats.values():
         if fmt.META.file_extensions & {'.cue', '.gdi'}:
             assert fmt.META.multi_file is True, fmt.META.id
+
+
+def test_atari_5200_cache_action() -> None:
+    plugin = _Atari5200Plugin(None)
+    assert plugin.rom_info_cache_action('atari-5200', '0.1.0', '0.2.0') is ROMInfoCacheAction.REFRESH_ALL
+    assert plugin.rom_info_cache_action('atari-5200', 'bad', '0.2.0') is ROMInfoCacheAction.REFRESH_ALL
+    assert plugin.rom_info_cache_action('atari-5200', '0.2.0', '0.3.0') is ROMInfoCacheAction.KEEP

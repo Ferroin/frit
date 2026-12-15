@@ -299,6 +299,20 @@ def test_cp_symlinks_as_contents(linked: Path, tmp_path: Path) -> None:
     assert (target / 'dir/up').read_bytes() == b'..'
 
 
+def test_copy_empty_and_bytes_progress(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''_copy MUST handle empty plans and report progress for in-memory bytes sources.'''
+    from contextlib import nullcontext
+
+    fs_module._copy(([], [], []))
+
+    reported: list[int] = []
+    monkeypatch.setattr(fs_module, 'copy_progress', lambda _desc, _total: nullcontext(reported.append))
+    out = tmp_path / 'sub' / 'file.bin'
+    fs_module._copy(([], [(b'hello', out)], []))
+    assert out.read_bytes() == b'hello'
+    assert reported == [5]
+
+
 @pytest.mark.parametrize('unsupported', (False, True))
 def test_cp_symlinks_resolved(linked: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
                               unsupported: bool) -> None:

@@ -150,3 +150,86 @@ def test_fetch_and_populate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     assert calls == [1, 11, 3]
     assert plugin.cache().selection() == (1, 11)
     assert plugin.cache().inventory_exists(3)
+
+
+@pytest.mark.usefixtures('stub_ra_transport')
+def test_progress_clean_and_unpopulated_collection(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Progress callbacks, clean(), and unpopulated collection property work as expected.'''
+    from contextlib import contextmanager
+    from typing import TYPE_CHECKING
+
+    if TYPE_CHECKING:
+        from collections.abc import Iterator
+
+    plugin = _plugin(tmp_path / 'state', api_key=_KEY)
+    assert plugin.collection is None
+
+    # clean() on non-existent fetch_path succeeds
+    plugin.clean()
+
+    def request(
+        self: RetroAchievementsClient, endpoint: str, *, last_modified: str | None = None, **params: int,
+    ) -> tuple[HTTPReply, object]:
+        if endpoint == 'API_GetConsoleIDs.php':
+            return HTTPReply(body=b''), [{'ID': 11, 'Name': 'Master System'}]
+        return HTTPReply(body=b''), [{'ID': 1, 'Title': 'Game', 'Hashes': []}]
+
+    monkeypatch.setattr(RetroAchievementsClient, 'request_cached', request)
+
+    advances: list[str] = []
+
+    class _Tracker:
+        __slots__ = ('label',)
+
+        def __init__(self: _Tracker, label: str) -> None:
+            self.label = label
+
+        def advance(self: _Tracker, amount: int = 1) -> None:
+            advances.append(f'{self.label}:{amount}')
+
+    @contextmanager
+    def _progress(label: str, total: int | None, unit: object) -> Iterator[_Tracker]:
+        yield _Tracker(label)
+
+    @contextmanager
+    def _null_progress(label: str, total: int | None, unit: object) -> Iterator[_Tracker]:
+        if label == 'Fetching consoles':
+            yield None  # type: ignore[misc]
+        else:
+            yield _Tracker(label)
+
+    # Filtered fetch before catalog is cached exercises catalog fallback + progress
+    plugin.fetch(options=RetroAchievementsFetchOptions(console_ranges=(range(11, 12),)), progress=_progress)  # type: ignore[arg-type]
+    assert 'Master System:1' in advances
+    assert 'Fetching consoles:1' in advances
+
+    # Also exercise overall is None branch
+    plugin.fetch(options=RetroAchievementsFetchOptions(console_ranges=(range(11, 12),)), progress=_null_progress)  # type: ignore[arg-type]
+
+    # Populate and finish_update with progress callbacks
+    from frit.core.dat.plugin import FetchOptions
+
+    pop_calls: list[tuple[int, int]] = []
+    plugin.populate(force=True, progress=lambda done, total: pop_calls.append((done, total)))
+    assert pop_calls == [(1, 1)]
+
+    finish_calls: list[tuple[int, int]] = []
+    plugin.finish_update(progress=lambda done, total: finish_calls.append((done, total)), options=FetchOptions())
+    assert finish_calls == [(1, 1)]
+
+    # clean() removes fetch_path
+    assert plugin.fetch_path.exists()
+    plugin.clean()
+    assert not plugin.fetch_path.exists()
+
+    # clean() on symlinked state_path raises DatabaseError
+    from frit.core.dat.plugin import DatabaseError
+
+    link_dir = tmp_path / 'link_state'
+    link_dir.mkdir()
+    linked_plugin = _plugin(link_dir, api_key=_KEY)
+    linked_plugin.state_path.parent.mkdir(parents=True, exist_ok=True)
+    linked_plugin.state_path.symlink_to(tmp_path / 'state')
+    with pytest.raises(DatabaseError, match='symlinked'):
+        linked_plugin.clean()
+

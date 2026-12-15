@@ -232,6 +232,38 @@ def test_sanitized_link_targets() -> None:
         tree.lookup(('fs0', dangling))
 
 
+def test_path_report_fs_image_and_fit_reserved() -> None:
+    '''_PathReport.fs_image MUST return its image, and _fit MUST avoid Windows reserved names when casefolding.'''
+    from frit.frontend.cli.rom.mount._tree import _PathReport
+
+    image = MemoryImage({'f': b'data'})
+    report = _PathReport(image, 'report.json', {'a': 'b'})
+    assert report.fs_image is image
+
+    tree = MountTree(cast('ROM', {'fs0': image}), symlinks='link', default_time=0, casefold=True)
+    # Truncating 'CON' + spaces leaves trailing spaces that become underscores (no longer reserved).
+    assert not tree._fit('CON' + ' ' * 260).endswith(' ')
+    # Truncating 'CON.' + 'a' * 260 remains reserved after stripping trailing spaces/dots, so '_' is prepended.
+    assert tree._fit('CON.' + 'a' * 260).startswith('_')
+
+
+def test_readlink_edge_cases() -> None:
+    '''readlink MUST handle root '..', '.', dangling through files, and intermediate symlink loops.'''
+    image = MemoryImage({
+        'f': b'data',
+        'up': '../f',
+        'dot': './f',
+        'through_file': 'f/child',
+        'loop': 'loop',
+        'via_loop': 'loop/child',
+    })
+    tree = MountTree(cast('ROM', {'fs0': image}), symlinks='link', default_time=0)
+    assert tree.readlink(tree.lookup(('fs0', 'up'))) == 'f'
+    assert tree.readlink(tree.lookup(('fs0', 'dot'))) == 'f'
+    assert tree.readlink(tree.lookup(('fs0', 'through_file'))) == 'f/child'
+    assert tree.readlink(tree.lookup(('fs0', 'via_loop'))) == 'loop/child'
+
+
 def test_report_collision() -> None:
     '''A report MUST remain readable when its usual name collides with a part.'''
     image = MemoryImage({'a\0': b''})

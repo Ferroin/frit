@@ -206,3 +206,46 @@ def test_create_ips_truncation_flag(flags: tuple[str, ...], works: bool, tmp_pat
     else:
         assert result.exit_code != 0
         assert not output.exists()
+
+
+def test_patch_errors_invalid_source_and_os_error() -> None:
+    '''_patch_errors MUST exit with INVALID_SOURCE for InvalidSource and FAILED_TO_OPEN_FILE for OSError.'''
+    import click
+
+    from frit.frontend.cli.util import ExitStatus
+
+    ctx = click.Context(create_module.create)
+    with pytest.raises(click.exceptions.Exit) as exc_info:
+        with create_module._patch_errors(ctx):
+            raise create_module.InvalidSource('wrong source')
+    assert exc_info.value.exit_code == ExitStatus.INVALID_SOURCE
+
+    with pytest.raises(click.exceptions.Exit) as exc_info:
+        with create_module._patch_errors(ctx):
+            raise OSError('io boom')
+    assert exc_info.value.exit_code == ExitStatus.FAILED_TO_OPEN_FILE
+
+
+def test_convert_when_with_source_returns_same_patch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''convert MUST not re-enter the context manager when patch.with_source returns the same patch instance.'''
+    from frit.core.registry import PATCH_REGISTRY
+
+    source = tmp_path / 'source.bin'
+    source.write_bytes(b'abcd')
+    patch_file = tmp_path / 'change.ips'
+    patch_file.write_bytes(b'PATCH\x00\x00\x01\x00\x01XEOF')
+    output = tmp_path / 'out.ips'
+
+    orig_get_patch = create_module.get_patch
+
+    def patched_get_patch(*args: object, **kwargs: object) -> object:
+        patch = orig_get_patch(*args, **kwargs)  # type: ignore[arg-type]
+        monkeypatch.setattr(patch, 'with_source', lambda _f: patch)
+        return patch
+
+    monkeypatch.setattr(create_module, 'get_patch', patched_get_patch)
+    monkeypatch.setattr(create_module, 'file_size', lambda _f: 4)
+    monkeypatch.setattr(PATCH_REGISTRY['ips'], 'convert', classmethod(lambda _cls, _attached, _opts: b'PATCHEOF'))
+    result = CliRunner().invoke(create_module.convert, ('ips', str(source), str(patch_file), str(output)))
+    assert result.exit_code == 0, result.output
+    assert output.read_bytes() == b'PATCHEOF'

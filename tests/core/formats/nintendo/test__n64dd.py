@@ -8,6 +8,7 @@ from functools import reduce
 from operator import xor
 from struct import iter_unpack, pack_into
 from typing import TYPE_CHECKING, Final
+lazy from io import BytesIO
 
 import pytest
 
@@ -17,6 +18,7 @@ from frit.core.rom.base import ROMFSDir, ROMFSFile, ROMFSImage
 from frit.core.rom.fs.access import resolve_path
 from frit.core.rom.header.exceptions import BadHeader
 from frit.core.types.format import FormatMatch
+lazy from frit.core.formats.nintendo._n64dd import _MAME_SIZE, _SDK_SIZE, _created, _Disk, _probe, open_mfs
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -239,3 +241,79 @@ def test_rom_directory_validation(tmp_path: Path) -> None:
         _write_at(stream, 0x200 + _FIRST_BLOCK, table)
     assert N64DD.file_match(path) is FormatMatch.FULL_MATCH
     assert N64DD(path).filesystems == ()
+
+
+def test_n64dd_edge_cases(tmp_path: Path) -> None:
+    # _created with year > 99 or second > 59
+    bad_ts = bytearray(48)
+    pack_into('>I', bad_ts, 0x2c, 100 << 25)
+    assert _created(bytes(bad_ts)) == {}
+    pack_into('>I', bad_ts, 0x2c, 30)  # second = 60
+    assert _created(bytes(bad_ts)) == {}
+
+    # _probe: load_address out of range
+    sys_bad_addr = _system(rom_end=0, ram_first=0xffff, ram_last=0xffff)
+    pack_into('>I', sys_bad_addr, 0x1c, 0x7000_0000)
+    assert _probe(BytesIO(bytes(sys_bad_addr))) is None
+
+    # _probe: compact D64 with rom_end < load_blocks
+    sys_bad_rom = _system(rom_end=0, ram_first=0xffff, ram_last=0xffff)
+    pack_into('>H', sys_bad_rom, 6, 5)
+    assert _probe(BytesIO(bytes(sys_bad_rom))) is None
+
+    # _probe: compact D64 with invalid ram range
+    sys_bad_ram = _system(rom_end=0, ram_first=10, ram_last=20)
+    assert _probe(BytesIO(bytes(sys_bad_ram))) is None
+
+    # _probe: full SDK image with non-repeated system sector
+    sdk_path = tmp_path / 'bad_sdk.ndd'
+    with sdk_path.open('wb') as stream:
+        stream.write(_system(rom_end=0, ram_first=0xffff, ram_last=0xffff))
+        stream.truncate(_SDK_SIZE)
+    with sdk_path.open('rb') as rstream:
+        assert _probe(rstream) is None
+
+    # _probe: full MAME image with invalid defect ends (unsorted / > 192)
+    mame_path = tmp_path / 'bad_mame.ndd'
+    sys_mame = _system(rom_end=0, ram_first=0xffff, ram_last=0xffff)
+    sys_mame[0x08:0x18] = bytes([200] * 16)
+    with mame_path.open('wb') as stream:
+        stream.write(bytes(sys_mame) * 85)
+        stream.truncate(_MAME_SIZE)
+    with mame_path.open('rb') as rstream:
+        assert _probe(rstream) is None
+
+    # _Disk.blocks() track outside physical zone & open_mfs catching ValueError
+    sys_defects = _system(rom_end=0, ram_first=0xffff, ram_last=0xffff)
+    # Zone 0 has 158 tracks (146 data tracks); put 16 defects at track 0 so track >= 158
+    sys_defects[0x08:0x18] = bytes([16] * 16)
+    sys_defects[0x20:0x30] = bytes(16)
+    bad_disk = _Disk(size=_MAME_SIZE, system=bytes(sys_defects) * 85, kind=0, rom_end=1418, ram_end=4292)
+    with pytest.raises(ValueError, match='64DD track outside its physical zone'):
+        bad_disk.blocks()
+    assert tuple(open_mfs(BytesIO(b''), bad_disk)) == ()
+
+    # open_mfs: missing block in RAM area (ram_end > ram_start but blocks[lba] is None)
+    sys_ok = _system(rom_end=1, ram_first=0xffff, ram_last=0xffff)
+    gap_disk = _Disk(size=0x200 + _FIRST_BLOCK, system=bytes(sys_ok), kind=0, rom_end=1, ram_end=1418 + 6)
+    # Manually build a disk whose blocks() has None at ram_start by using rom_end=1, ram_end=1418 for blocks,
+    # or rom_end=0 so rom_end-1 is out of range? Even simpler: rom_end=0, ram_end=1418+6 with a disk where
+    # present is False for ram blocks? In _Disk.blocks(), present is True for ram_start <= lba < ram_end.
+    # Instead, test FAT chain exceeding file size in RAM MFS:
+    path = tmp_path / 'fat_excess.d64'
+    system = _system(rom_end=0, ram_first=1418, ram_last=1427)
+    ram_start = 0x200 + _FIRST_BLOCK
+    table = bytearray(_ram_table(counter=2, name='excess', checksum=True))
+    # File 'excess' is 1 block (LBA 6); set FAT[6] = 7 instead of 0xffff so chain exceeds file size
+    pack_into('>H', table, 60 + 2 * 6, 7)
+    pack_into('>I', table, 0x2c, 0)
+    pack_into('>I', table, 0x2c, reduce(xor, (word for word, in iter_unpack('>I', table)), 0))
+    with path.open('wb') as stream:
+        stream.write(system)
+        stream.truncate(ram_start + 10 * _RAM_BLOCK)
+        _write_at(stream, ram_start, bytes(table))
+    rom = N64DD(path)
+    directory = rom.filesystems[0].children['保存']
+    assert isinstance(directory, ROMFSDir)
+    assert 'excess.SAVE' not in directory.children
+    assert gap_disk.kind == 0

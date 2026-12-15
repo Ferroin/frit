@@ -604,3 +604,49 @@ def test_convert_to_ps1_pbp_whole_blocks(write_disc: DiscWriter, tmp_path: Path)
     PlayStationPBP.convert(rom, output)
     converted = PlayStationPBP(output)
     assert converted['data'].read() == track + audio
+
+
+def test_npumd_invalid_table_and_extents(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    data = image()
+    # Invalid block table offset (too small: < 0x100)
+    bad_tbl = bytearray(_npumd(data))
+    struct.pack_into('<I', bad_tbl, 0x6c, 0x80)
+    p1 = tmp_path / 'bad_tbl.pbp'
+    p1.write_bytes(_pbp(sfo(), archive=bytes(bad_tbl)))
+    with pytest.raises(InvalidFormat, match='Invalid NPUMDIMG block table offset'):
+        PSPPBP(p1)
+
+    # Invalid block extent (offset inside table)
+    bad_ext = bytearray(_npumd(data))
+    # First block entry starts at 0x100; offset word is at 0x100 + 16, XORed with mac2^mac3 = 12
+    struct.pack_into('<I', bad_ext, 0x110, 0x10 ^ 12)
+    p2 = tmp_path / 'bad_ext.pbp'
+    p2.write_bytes(_pbp(sfo(), archive=bytes(bad_ext)))
+    with pytest.raises(InvalidFormat, match='Invalid NPUMDIMG block extent'):
+        PSPPBP(p2)
+
+    # Unaligned encrypted NPUMDIMG block
+    names = ('kirk_38', 'kirk_39', 'kirk_63', 'amctrl_1cd4', 'amctrl_1ce4', 'amctrl_1cf4')
+    keys = tuple(hashlib.sha256(name.encode()).digest()[:16] for name in names)
+    settings = dict(zip(names, (key.hex() for key in keys), strict=True))
+    enc = bytearray(_encrypted_npumd(data, keys, compressed=False))
+    # First block entry is encrypted (flags=0); change its length to 15 (unaligned) XORed with mac1^mac2 = 6
+    struct.pack_into('<I', enc, 0x114, 15 ^ 6)
+    p3 = tmp_path / 'unaligned_enc.pbp'
+    p3.write_bytes(_pbp(sfo(), archive=bytes(enc)))
+    with private_rom_plugin(monkeypatch, 'sony_psp') as manager:
+        manager.reload_plugin('frit.core.formats', 'sony_psp', settings)
+        with pytest.raises(InvalidFormat, match='Unaligned encrypted NPUMDIMG block'):
+            PSPNPDRM(p3)
+
+
+def test_psp_eboot_pbp_edge_cases(tmp_path: Path) -> None:
+    # Archive starts with disc/encrypted magic
+    p1 = tmp_path / 'disc_archive.pbp'
+    p1.write_bytes(_pbp(build_sfo({'CATEGORY': 'MG'}), executable=b'\x7fELF' + b'\0' * 16, archive=b'NPUMDIMG' + b'\0' * 16))
+    assert PSPEbootPBP.file_match(p1) is FormatMatch.BAD_STRUCTURE
+
+    # PARAM.SFO CATEGORY != 'MG'
+    p2 = tmp_path / 'wrong_cat.pbp'
+    p2.write_bytes(_pbp(build_sfo({'CATEGORY': 'UG'}), executable=b'\x7fELF' + b'\0' * 16))
+    assert PSPEbootPBP.file_match(p2) is FormatMatch.BAD_STRUCTURE

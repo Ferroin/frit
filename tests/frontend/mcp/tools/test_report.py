@@ -207,3 +207,29 @@ def test_directory_cycle(tools: Tools, roms: Path) -> None:
     (roms / 'loop').symlink_to(roms, target_is_directory=True)
     result = tools['rom_report'](str(roms), hashes=[])['result']
     assert (result['reported'], result['errors']) == (1, [])
+
+
+def test_scan_report_skips_claimed_secondary_path(tools: Tools, tmp_path: Path) -> None:
+    '''Secondary files claimed by a multi-file ROM scanned earlier MUST be skipped when popped.'''
+    scan_dir = tmp_path / 'cue_scan'
+    scan_dir.mkdir()
+    (scan_dir / 'b.bin').write_bytes(b'\x00' * 2352)
+    (scan_dir / 'a.cue').write_text('FILE "b.bin" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n')
+    result = tools['rom_report'](str(scan_dir), hashes=[])['result']
+    rows = json.loads(result['report'])['rows']
+    assert len(rows) == 1
+    assert rows[0]['path'] == 'a.cue'
+
+
+def test_dat_report_unreadable_configured_path(tmp_path: Path, roms: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''dat_report MUST raise ToolError when the configured DAT path is not readable.'''
+    from frit.config import Config
+    from frit.frontend.mcp.tools import create_tools
+
+    dats_dir = tmp_path / 'dats'
+    dats_dir.mkdir()
+    cfg = Config.model_validate({'version': 1, 'dats': str(dats_dir), 'concurrency': {'workers': 0}, 'mcp': {'local-files': True}})
+    local_tools = create_tools(cfg)
+    monkeypatch.setattr('os.access', lambda _path, _mode: False)
+    with pytest.raises(ToolError, match='is not readable'):
+        local_tools['dat_report'](str(roms))

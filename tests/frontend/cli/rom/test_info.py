@@ -228,6 +228,31 @@ def test_verify_header_checksum(get_test_data: Callable[[str], Path], tmp_path: 
     assert checks['Header Checksum'] is False
 
 
+def test_verify_valid_rom(get_test_data: Callable[[str], Path]) -> None:
+    '''rom verify MUST succeed and report checks for a valid ROM.'''
+    result = CliRunner().invoke(CLI, (
+        '--output-format', 'json', 'rom', 'verify', '--format', INES, '--no-autopatch', str(get_test_data('240pee.nes')),
+    ))
+    assert result.exit_code == ExitStatus.SUCCESS, result.output
+    assert json.loads(result.stdout)['passed'] is True
+
+
+def test_info_marks_ambiguous_uncached(get_test_data: Callable[[str], Path], monkeypatch: pytest.MonkeyPatch) -> None:
+    '''When get_rom invokes on_ambiguous, rom info MUST still succeed without caching the ambiguous choice.'''
+    original = info_module.get_rom
+
+    def wrapped(*args: object, on_ambiguous: Callable[[], None] | None = None, **kwargs: object) -> object:
+        if on_ambiguous is not None:
+            on_ambiguous()
+        return original(*args, on_ambiguous=on_ambiguous, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(info_module, 'get_rom', wrapped)
+    result = CliRunner().invoke(CLI, (
+        '--output-format', 'json', 'rom', 'info', '--format', INES, '--skip-hashes', '--no-autopatch', str(get_test_data('240pee.nes')),
+    ))
+    assert result.exit_code == ExitStatus.SUCCESS, result.output
+
+
 def test_info_cache_reuses_report_and_selected_hashes(
     get_test_data: Callable[[str], Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:

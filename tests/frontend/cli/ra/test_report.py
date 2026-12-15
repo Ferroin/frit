@@ -176,3 +176,32 @@ def test_remote(tmp_path: Path, get_test_data: Callable[[str], Path], monkeypatc
         {'path': name, 'retroachievements_hash': md5, 'status': 'unsupported', 'game_id': 42, 'patch_required': True}
         for name in ('game.sms', 'other.sms')
     ]
+
+
+def test_describe_without_ra_target_and_rows_filtering(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''_describe MUST return None hash when no RA target exists, and _rows MUST skip filtered or missing consoles.'''
+    from types import SimpleNamespace
+    from typing import Any, cast
+
+    from frit.core.types.format import FormatMatch
+    from frit.frontend.cli._report import ScanOptions
+    from frit.frontend.cli.ra import report as ra_report
+
+    rom_path = tmp_path / 'game.bin'
+    rom_path.write_bytes(b'data')
+    fake_rom = SimpleNamespace(META=SimpleNamespace(platform='Generic', id='raw'))
+    monkeypatch.setattr(ra_report, 'load_rom', lambda *_args, **_kwargs: fake_rom)
+    monkeypatch.setattr(ra_report, 'retroachievements_target', lambda _rom: None)
+    options = ScanOptions(
+        root=tmp_path, autopatch=False, skip_formats=(), skip_patch_formats=(), skip_container_formats=(),
+        patch_limits=cast('Any', None),
+    )
+    assert ra_report._describe(rom_path, FormatMatch.NO_MATCH, (), options, chosen=None) == (
+        ('game.bin', 'Generic', 'raw', None),
+    )
+
+    monkeypatch.setattr(ra_report, 'console_ids', lambda _platform, format_id=None: (1, 2))
+    monkeypatch.setattr(ra_report, 'console_database', lambda _cache, _console, _platform: None)
+    rows, matched = ra_report._rows((('game.bin', 'Generic', 'raw', 'abc123'),), SimpleNamespace(), (2,))  # type: ignore[arg-type]
+    assert matched == 0
+    assert rows == [('game.bin', 'abc123', 'unverified', None, None)]

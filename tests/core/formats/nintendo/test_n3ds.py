@@ -583,6 +583,13 @@ def test_3dsx_basic_and_invalid(tmp_path: Path) -> None:
         p.write_bytes(mutated)
         assert Nintendo3DS3DSX.file_match(p) is FormatMatch.BAD_STRUCTURE
 
+    # 3DSX with fs_offset pointing to non-RomFS trailing bytes (caught in _populate_parts)
+    with_fs = tmp_path / 'with_bad_romfs.3dsx'
+    fs_hdr = struct.pack('<4sHHIIIIIIIII', b'3DSX', 0x2c, 0x08, 0, 0, 0x10, 0, 0x10, 0x08, 0, 0, 0x2c + 0x28)
+    with_fs.write_bytes(fs_hdr + bytes(0x28) + b'NOT_ROMFS' + bytes(0x20))
+    rom_fs = Nintendo3DS3DSX(with_fs)
+    assert 'fs0' not in rom_fs
+
 
 def test_cia_and_zcia_round_trip(tmp_path: Path) -> None:
     data = _cia(with_meta=True)
