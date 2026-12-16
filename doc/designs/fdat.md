@@ -260,9 +260,9 @@ The work has three parts:
                      read                                    write
  FDAT file ──► probe (first 4 KiB) ──► FDATFile ◄── WritableDatabase.write ◄── any FRIT database
                                           │                     │
-              _load_metadata: prefix regex + header scan        ├─ build JSON object (core fields, hashes, meta)
+              header read: prefix regex + header scan           ├─ build JSON object (core fields, hashes, meta)
               (fallback: parse whole file)                      ├─ record losses in LossRecorder
-              _load_entries: json.loads ──► checked build       └─ json.dumps (terse | indent=1), UTF-8, LF
+              entry load: json.loads ──► checked build          └─ json.dumps (terse | indent=1), UTF-8, LF
                                           │
                        DatabaseMetadata / DatabaseEntry / EntryItem ──► disk cache, matching, conversion
 ```
@@ -475,31 +475,20 @@ Logiqx and ClrMamePro writers then write it as their own `year` field.
 - **Deterministic output:** hashes in registry order, serials sorted, entries in database order.
 - **Encoding:** UTF-8 without a byte-order mark, non-ASCII text written unescaped, LF line endings and a trailing newline. The indented form
   indents by one space per level; the terse form has no whitespace outside strings.
-- **`meta:x-*` values:** a value that is not a mapping is dropped with a `DROPPED_FIELD` loss, so every namespace value written is an
-  object.
-- **Registered values:** a registered `extra` value of the wrong type for its table is converted with `scalar_text` / `fallback_text`,
-  with a `CHANGED_VALUE` loss, or dropped with a `DROPPED_FIELD` loss if it cannot be converted.
-- **Hash values:** the writer lower-cases hash values, and reports a `CHANGED_VALUE` loss when the case changed. A hex value shorter than the
-  registry length is padded with leading zeros, with a `CHANGED_VALUE` loss, since leading zeros MUST be written (A3). A value that is still not hex
-  digits of the registry length for its name is dropped with a `DROPPED_FIELD` loss.
-- **Readable output:** these rules are intended to keep FRIT's own reader from rejecting any file FRIT writes. A test writes a database with
-  every such case and reads the result back.
-- **Sizes:** a size outside 0 to 2^53 − 1 is dropped with a `DROPPED_FIELD` loss.
-- **Non-finite numbers:** the writer never writes `NaN` or `Infinity`. A non-finite float in `extra` data is written as text with a
-  `CHANGED_VALUE` loss.
-- **Mapping keys:** a mapping key in `extra` data that is not a string is converted to text with a `CHANGED_VALUE` loss, or dropped with a
-  `DROPPED_FIELD` loss if it cannot be converted. If the converted key equals another key in the same mapping, its value is dropped with a
-  `DROPPED_FIELD` loss, so no key is written twice.
+- **Values FDAT cannot hold as they are:** the writer never writes output its own reader rejects. A value of the wrong shape or type for
+  FDAT is converted to text with `scalar_text` / `fallback_text` and reported as `CHANGED_VALUE`, or dropped and reported as
+  `DROPPED_FIELD` if it cannot be converted. This covers wrong-typed registered `extra` values, non-string comments and mapping keys,
+  non-finite floats, sizes outside 0 to 2^53 − 1 (dropped), `meta:x-*` values that are not mappings (dropped), and values JSON cannot hold
+  such as sets, bytes and enums. A test writes a database with every such case and reads the result back.
+- **Hash values:** the writer lower-cases hash values and pads a hex value shorter than the registry length with leading zeros, since leading
+  zeros MUST be written (A3); either change is reported as `CHANGED_VALUE`. A value that is still not hex digits of the registry length for
+  its name is dropped with a `DROPPED_FIELD` loss.
 - **Comments:** a `comment` that is a tuple of strings, such as repeated Logiqx `<comment>` elements, is joined with newlines, with a
-  `CHANGED_VALUE` loss. Any other `comment` that is not a string is converted with `scalar_text` / `fallback_text`, with a `CHANGED_VALUE`
-  loss, or dropped with a `DROPPED_FIELD` loss if it cannot be converted. A header-level `extra['comment']`, such as a Logiqx header comment
-  with attributes, goes to the header `comment` field by the same rules when that field is empty, and is dropped with a `DROPPED_FIELD` loss
-  otherwise.
+  `CHANGED_VALUE` loss. A header-level `extra['comment']`, such as a Logiqx header comment with attributes, goes to the header `comment`
+  field by the same rules when that field is empty, and is dropped with a `DROPPED_FIELD` loss otherwise.
 - **Losses:** reported through FRIT's existing loss reporting, as the Logiqx writer does:
   - `identifiers`, `support`, hashes outside the registry, and `extra` keys that are not `comment`, not in a namespace table and not
     `meta:x-*`: dropped, with a `DROPPED_FIELD` loss;
-  - values JSON cannot hold: sets become arrays sorted by each element's JSON text, and bytes, enums and other values become text through
-    `scalar_text` / `fallback_text`, each reported as `CHANGED_VALUE`;
   - entries with no item that has a size or a registry hash: left out with an `OMITTED_ENTRY` loss by the shared `WritableDatabase.write`.
     This includes entries whose items are all `nodump` with no size and no hash.
     The shared writer gains an overridable hook for this check. Its default keeps the current behaviour for every other format, which
@@ -819,7 +808,9 @@ Conventional Commit message. New files use the repository's REUSE headers:
 
   Add both to the `doc/` row of the repository structure table if needed.
 
-- **Why**: Root `AGENTS.md` says documents MUST be split between the listed files by topic, and neither folder is listed today.
+- **Why**: Root `AGENTS.md` says documents MUST be split between the listed files by topic, and neither folder was listed.
+
+- **Status**: Done, committed in the same commit as this design.
 
 #### 2. `doc/designs/fdat.md` (Create)
 
@@ -911,9 +902,9 @@ revision does not change, because no existing hash or default changes.
     incrementally, for the end of the header object, tracking string and escape state and nesting depth. It then calls
     `json.JSONDecoder.raw_decode` once on the header text, so the cost stays linear in the bytes read. Past
     `HEADER_CAP` (16 MiB) it raises `InvalidFormat`. Without a match it calls `json.loads` on the whole file, decoded with `utf-8-sig`.
-  - `_writable_entry` overrides the new `WritableDatabase` hook (item 8b) to keep entries with a size or any `HASH_REGISTRY` hash.
   - The checked build catches `Exception`, not `BaseException`.
-  - `_writable_entry` applies the same size-range and hash-validity rules as `_write`.
+  - `_writable_entry` overrides the new `WritableDatabase` hook (item 8b) to keep entries with an in-range size or a valid
+    `HASH_REGISTRY` hash, using the same rules as `_write`.
   - A `null` hash value is skipped as absent.
   - `_write` passes `allow_nan=False` after converting non-finite floats and non-string keys.
   - `_load_entries` calls `json.loads` with a `parse_constant` that raises, and turns `ValueError` (including `JSONDecodeError`) and
@@ -924,8 +915,9 @@ revision does not change, because no existing hash or default changes.
   - Warnings go through `_LOGGER: Final = logging.getLogger(__name__)`.
   - `_write` uses `json.dumps(..., ensure_ascii=False)` with `indent=1` or `separators=(',', ':')`. Losses use `LossRecorder` and
     `LossKind` (`DROPPED_FIELD`, `CHANGED_VALUE`; `OMITTED_ENTRY` comes from the shared `WritableDatabase.write`), with `scalar_text` /
-    `fallback_text` for non-JSON values; sets become sorted arrays.
-  - FRIT's `output_extension` picks the shortest listed extension and breaks ties alphabetically, so `.fdat` wins over `.json`.
+    `fallback_text` for non-JSON values. Sets become arrays sorted by each element's JSON text. A non-string key whose text
+    equals another key in the same mapping has its value dropped with `DROPPED_FIELD`, so no key is written twice.
+  - Output extension: see B1.
 
   The module docstring describes the format as FRIT reads and writes it, as other format modules do.
 
@@ -1005,8 +997,10 @@ revision does not change, because no existing hash or default changes.
     `InvalidFormat` with their location.
   - **Header cap:** a header that does not close within the cap is `InvalidFormat` without reading the rest of the file; a compressed file
     with a small header lists without decompressing the whole file.
-  - **Writer output is readable:** sizes above 2^53 − 1, `NaN` and `Infinity`, non-string mapping keys and sets in `extra` are written with
-    their losses, and the result reads back without error.
+  - **Writer output is readable:** every B5 rule is covered: sizes above 2^53 − 1, `NaN` and `Infinity`, non-string mapping keys
+    (including one that collides after conversion), sets, non-mapping `meta:x-*` values, upper-case and short hex hashes, a comment tuple,
+    and a header `extra['comment']` with the header `comment` empty and set. Each is written with its loss, and the result reads back
+    without error.
   - **Registry-hash entries:** an entry whose items have only `blake3` hashes is kept when written to FDAT.
   - **`null`:** `null` for `entries`, `items`, `hashes`, `meta`, `serials` or a namespace value reads as missing.
   - **Header preview:** a file with two `header` keys loads with the last one; a file with a valid header followed by invalid JSON lists,
@@ -1093,8 +1087,7 @@ revision does not change, because no existing hash or default changes.
   - `--non-gating NAME` (repeatable) to report a set without letting it affect the result, used for `fbneo`.
 
   It exits with status 1 if any criterion in Goal 6 fails for a gating set. Only the Goal 6 criteria measured with the defaults gate
-  acceptance; the other
-  options are for investigation only (C2).
+  acceptance; the other options are for investigation only (C2).
 
 - **Why**: Goal 6.
 
@@ -1116,7 +1109,7 @@ revision does not change, because no existing hash or default changes.
 #### 20. `doc/designs/fdat.md` (Modify)
 
 - **Type / Scope**: Design document.
-- **Proposed Changes**: Replace the prototype numbers in Goal 6 with the output of `tools/bench_fdat.py --workers 1` on the snapshot in
+- **Proposed Changes**: Replace the prototype numbers in Goal 6 with the output of `tools/bench_fdat.py`, run with its defaults, on the snapshot in
   `tools/fdat-corpus.json`. Record the Redump *Audio CD* finding.
 - **Why**: Goal 6 requires recorded results. If a criterion fails, the spec stays Draft.
 
@@ -1139,8 +1132,8 @@ revision does not change, because no existing hash or default changes.
 - **Cross-platform**: the full pytest suite passes on every operating system FRIT supports, including Windows, not only on the development
   system. In particular, file reading, UTF-8 handling, byte-order marks and LF line endings in written files behave the same everywhere.
 - **Coverage**: every branch of `fdat.py` covered, including each error path in B3 and B4, and the `digest_size` path in `hash.py`.
-- **Acceptance**: `tools/bench_fdat.py` on the full No-Intro, Redump, TOSEC and Lost Level Archive corpus, with `--workers 1`, passes every
-  limit in Goal 6. FBNeo is included with `--non-gating fbneo`; its results are recorded, and size failures there are expected.
+- **Acceptance**: `tools/bench_fdat.py` on the full No-Intro, Redump, TOSEC and Lost Level Archive corpus, run with its defaults, passes every
+  limit in Goal 6. FBNeo is included with `--non-gating fbneo`; its results are recorded, and size failures there are accepted.
 
 --------------------------------------------------------------------------------
 
