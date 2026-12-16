@@ -256,6 +256,9 @@ package.
   - `doc/formats/`: the ROM, patch, container, and DAT formats FRIT supports or does not support, structured as
     described in `doc/formats/AGENTS.md`.
   - `doc/packaging.md`: building standalone executables.
+  - `doc/designs/<feature>.md`: design documents, one per feature.
+  - `doc/specs/<format>/v<major>.<minor>.md`: normative specifications of file formats defined by FRIT, one file per
+    version of each format.
 - Detailed documentation for developer-facing APIs MUST be in docstrings and comments in the Python code, not in
   separate files.
 - The writing style for developer-facing AI generated documentation SHOULD mirror the style of the official Python
