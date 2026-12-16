@@ -825,22 +825,26 @@ Conventional Commit message. New files use the repository's REUSE headers:
 - **Type / Scope**: Core hash library.
 - **Proposed Changes**:
   - `HashlibHash.__init__(self, name: str, *, digest_size: int | None = None)` passes `digest_size` to `hashlib.new` when it is given.
-  - Add `'blake2b_256': lambda: HashlibHash('blake2b', digest_size=32)` to `_DIGESTS`, straight after `blake2b`, so that it is in canonical
-    order in `HASH_SELECTORS`, `available_hashes()` and `all`.
-  - Update the `Hashes` class docstring's list of digests.
+  - `_DIGESTS` builds `blake2b` in a comprehension over `_HASHLIB_ALGORITHMS`, so split that comprehension at
+    `_HASHLIB_ALGORITHMS.index('blake2b') + 1` and put `'blake2b_256': lambda: HashlibHash('blake2b', digest_size=32)` between the two
+    parts. It is then in canonical order, straight after `blake2b`, in `HASH_SELECTORS`, `available_hashes()` and `all`.
+  - `_HASHLIB_ALGORITHMS` and its comment do not change, since `blake2b_256` is not a `hashlib` algorithm name.
+  - Update the `Hashes` class docstring: the standard digests are CRC32, the algorithms of `hashlib.algorithms_guaranteed`, BLAKE2b-256
+    and the hashes in `OPTIONAL_HASHES`.
   - It is not added to `DEFAULT_HASHES`.
-- **Why**: Goal 5. BLAKE2b-256 is in wider general use than BLAKE2b-512, and the initial FDAT hash set covers both.
+- **Why**: Goal 5.
 
 #### 4. `packages/frit-frontend-mcp/frit/frontend/mcp/tools/rom.py` (Modify)
 
 - **Type / Scope**: MCP in-band documentation.
-- **Proposed Changes**: Add `blake2b_256` to the hash names listed in the tool description (line 102).
+- **Proposed Changes**: Add `blake2b_256` to the hash names listed in the `hashes` argument description of the `rom_info` tool.
 - **Why**: Root `AGENTS.md` requires the MCP documentation to change with changes to tool arguments.
 
 #### 5. `doc/user/CONFIG.md` and `doc/user/cli/README.md` (Modify)
 
 - **Type / Scope**: User documentation.
-- **Proposed Changes**: Add `blake2b_256` to the hash name lists (`CONFIG.md:179`, `cli/README.md:403`).
+- **Proposed Changes**: Add `blake2b_256` after `blake2b` in the list of selectable hash names in `CONFIG.md` (the hash selection option) and in
+  `cli/README.md` (the hash option of the ROM commands).
 - **Why**: Those lists name every selectable hash.
 
 #### 6. `tests/core/rom/test_hash.py` (Modify)
@@ -848,14 +852,17 @@ Conventional Commit message. New files use the repository's REUSE headers:
 - **Type / Scope**: Unit tests.
 - **Proposed Changes**:
   - Check BLAKE2b-256 for the empty input and for `abc` against fixed expected values written into the test. No authoritative source
-    readily publishes BLAKE2b-256 test values (RFC 7693 gives only BLAKE2b-512 and BLAKE2s-256), so the expected values are computed once with
+    publishes BLAKE2b-256 test values (RFC 7693 gives only BLAKE2b-512 and BLAKE2s-256), so the expected values are computed once with
     `hashlib.blake2b(digest_size=32)` and recorded. The test therefore checks that FRIT passes the 32-byte digest size through and gives the
     same result as `hashlib`, not `hashlib` itself.
   - Check that it appears in `available_hashes()` and in `all`, and not among the defaults.
+  - Update the existing standard-digest tests, which would otherwise fail: add `'blake2b_256'` to `STANDARD` straight after `'blake2b'`;
+    change the first assertion of `test_hash_selectors_cover_hashlib` to `{'crc32', *hashlib.algorithms_guaranteed, 'blake2b_256',
+    *OPTIONAL}`; and add a `case 'blake2b_256'` to `_standard_digest` that returns `hashlib.blake2b(data, digest_size=32).hexdigest()`.
+  - Search `tests/` for other lists of every hash name (ROM report and ROM info cache tests) and update any found the same way.
 - **Why**: Covers the new digest and the `digest_size` keyword.
 
-Before this commit, check whether any ROM report or ROM info cache test lists every hash name, and update it if so. The ROM report compatibility
-revision does not change, because no existing hash or default changes.
+The ROM report compatibility revision does not change, because no existing hash or default changes.
 
 ### Commit 3: `docs(specs): add FDAT 1.0 specification`
 
@@ -880,8 +887,10 @@ revision does not change, because no existing hash or default changes.
 - **Type / Scope**: DAT format plugin module.
 
 - **Proposed Changes**: Implements B1–B6. Public names:
-  - `FDATFile(FileDatabase, WritableDatabase, ...)` with `name='FRIT FDAT'`, `id='fdat'`, `file_extensions=frozenset({'.fdat', '.json'})`
-    and `write_flags={'indent': CreateFlag(type=bool, default=True, doc=...)}`
+  - `FDATFile(FileDatabase, WritableDatabase, ...)` with `name='FRIT FDAT'`, `id='fdat'`, `priority=PRIORITY_DEFAULT`,
+    `file_extensions=frozenset({'.fdat', '.json'})` and `write_flags={'indent': CreateFlag(type=bool, default=True, doc=...)}`, and
+    `__slots__ = ()`
+  - `FORMATS: Final = (FDATFile,)`, as `dat/formats/AGENTS.md` requires
   - `FDAT_VERSION: Final = (1, 0)`
   - `HASH_REGISTRY: Final[frozendict[str, int]]`: each name and its hex length, in registry order.
 
@@ -902,7 +911,7 @@ revision does not change, because no existing hash or default changes.
     incrementally, for the end of the header object, tracking string and escape state and nesting depth. It then calls
     `json.JSONDecoder.raw_decode` once on the header text, so the cost stays linear in the bytes read. Past
     `HEADER_CAP` (16 MiB) it raises `InvalidFormat`. Without a match it calls `json.loads` on the whole file, decoded with `utf-8-sig`.
-  - The checked build catches `Exception`, not `BaseException`.
+  - The checked build (the hand-written checks of B3 while building FRIT's objects) catches `Exception`, not `BaseException`.
   - `_writable_entry` overrides the new `WritableDatabase` hook (item 8b) to keep entries with an in-range size or a valid
     `HASH_REGISTRY` hash, using the same rules as `_write`.
   - A `null` hash value is skipped as absent.
@@ -927,8 +936,9 @@ revision does not change, because no existing hash or default changes.
 
 - **Type / Scope**: Shared writer.
 - **Proposed Changes**: Add a classmethod hook `WritableDatabase._writable_entry(entry) -> bool` that defaults to `writable_entry(entry)`,
-  and call it from `write` instead of `writable_entry`. Other formats keep the default. Update the module docstring's description of
-  which entries are written to mention the hook.
+  and call it from `write` instead of `writable_entry`. Other formats keep the default. The `OMITTED_ENTRY` reason text stays "No file has a
+  size or a hash of its data" for every format, FDAT included. Update the module docstring's description of which entries are written, and
+  the `WritableDatabase` class and `write` docstrings, to mention the hook.
 - **Why**: B5 needs FDAT to keep entries whose items have only registry hashes outside `FILE_HASHES`.
 
 #### 9. `packages/frit-core/frit/core/dat/formats/__init__.py` (Modify)
@@ -1016,7 +1026,7 @@ revision does not change, because no existing hash or default changes.
 
 #### 11. `tests/data/fdat/*.fdat` (Create)
 
-- **Type / Scope**: Test fixtures (`CC0-1.0`, with sorted keys where the repository's JSON fixture rule applies).
+- **Type / Scope**: Test fixtures (`CC0-1.0`).
 
 - **Proposed Changes**: The smallest set of files the tests in item 10 need:
   - a minimal file, a full file, and a file with a byte-order mark;
@@ -1026,22 +1036,39 @@ revision does not change, because no existing hash or default changes.
 
   Names and hashes are made up, not copied from real DATs.
 
-  FDAT's own key order (`$fdat` first, `header` second) overrides sorting for FDAT fixtures. Record that in `REUSE.toml` or next to the
-  fixtures as the repository requires.
+  FDAT's own key order (`$fdat` first, `header` second) overrides sorting for these fixtures, under the exemption item 11b adds.
 
 - **Why**: Fixtures for item 10.
 
+#### 11b. `AGENTS.md` and `REUSE.toml` (Modify)
+
+- **Type / Scope**: Repository rules and licensing.
+- **Proposed Changes**:
+  - `AGENTS.md`, `### JSON`: add an exception to the sorted-keys rule for `tests/data/fdat/*.fdat`, where FDAT requires `$fdat` first and
+    `header` second.
+  - `REUSE.toml`: add an annotation for `tests/data/fdat/**` with `SPDX-FileCopyrightText = "Copyright (c) 2026 Austin S. Hemmelgarn"` and
+    `SPDX-License-Identifier = "CC0-1.0"`.
+- **Why**: Without the exception the fixtures break the JSON rule, and without the annotation `reuse lint` fails.
+
 #### 12. `tests/data/builtin-formats.json` (Modify)
 
-- **Type / Scope**: Plugin inventory fixture.
-- **Proposed Changes**: Add the `fdat` plugin, its format ID, name, aliases (none), extensions and write flag.
-- **Why**: The test that checks built-in formats compares against this file.
+- **Type / Scope**: Built-in format inventory fixture.
+- **Proposed Changes**: Add `"fdat"` to `dat.formats` in sorted order; add `".fdat": ["fdat"]` to `dat.extensions`; and change `".json"` to
+  `["fdat", "frit-dat-cache-v0", "frit-ra-json"]`.
+- **Why**: The built-in format tests compare against this file.
+
+#### 12b. `tests/core/test_builtin_formats.py` (Modify)
+
+- **Type / Scope**: Unit tests.
+- **Proposed Changes**: Add `'fdat'` to the `frit.core.dat.formats` module tuple in `_BUILTIN_PLUGINS`.
+- **Why**: `test_builtin_plugins` checks that each built-in module provides exactly the listed plugins.
 
 #### 13. `doc/formats/dat/fdat.md` (Create)
 
 - **Type / Scope**: Format documentation.
 
-- **Proposed Changes**: One `##` section for the format:
+- **Proposed Changes**: One `##` section headed `FRIT FDAT`, so the `#frit-fdat` anchor works, starting with
+  `- **Detect Support**: Yes`, `- **Read Support**: Yes` and `- **Write Support**: Yes`, in that order. Then:
   - what FRIT reads and writes;
   - how fields map to FRIT;
   - the `indent` write flag;
@@ -1055,13 +1082,14 @@ revision does not change, because no existing hash or default changes.
 #### 14. `doc/formats/README.md` (Modify)
 
 - **Type / Scope**: Format summary table.
-- **Proposed Changes**: Add a `DAT Formats` row: `[FRIT FDAT](./dat/fdat.md#frit-fdat) | ✅ | ✅ | ✅`.
+- **Proposed Changes**: Add a `DAT Formats` row, `[FRIT FDAT](./dat/fdat.md#frit-fdat) | ✅ | ✅ | ✅`, in sorted order between the
+  `FRIT DAT cache (internal)` and `FRIT RetroAchievements snapshot (internal)` rows.
 - **Why**: Required by `doc/formats/AGENTS.md`.
 
 #### 15. `doc/user/PLUGINS.md` (Modify)
 
 - **Type / Scope**: Plugin list.
-- **Proposed Changes**: Add `fdat` to the `frit.core.dat.formats` row (line 63).
+- **Proposed Changes**: Add `fdat` to the `frit.core.dat.formats` row of the built-in plugin list.
 - **Why**: Root `AGENTS.md` requires the list to follow built-in plugin changes.
 
 #### 16. `doc/user/dat-conversion.md` (Modify)
@@ -1071,7 +1099,21 @@ revision does not change, because no existing hash or default changes.
   - Add FDAT (`fdat`) to the formats FRIT converts to.
   - Describe what FDAT does not keep: `identifiers`, `support`, hashes outside the registry, and `extra` keys outside the namespace tables.
   - Describe the `indent` flag.
+  - Update the statements that FRIT writes only Logiqx and ClrMamePro, "in either format" and "Neither format" to include FDAT.
+  - In the description of entries left out for having no size or hash, say that FDAT also keeps entries whose items have only registry
+    hashes, and keep the statement that leaving out such entries is general FRIT behaviour.
 - **Why**: Conversion targets and their losses are listed there.
+
+#### 16b. Other output-format references (Modify)
+
+- **Type / Scope**: User, MCP and developer documentation.
+- **Proposed Changes**:
+  - `doc/user/cli/README.md`: add FDAT to the DAT conversion output formats and document the `indent` flag next to `doctype`.
+  - `doc/user/mcp/README.md` and the in-band `dat_convert` description in
+    `packages/frit-frontend-mcp/frit/frontend/mcp/tools/dat.py`: add FDAT to the output formats.
+  - `doc/PLUGIN_DEVELOPMENT.md`: in the writable-format section, one sentence on the `_writable_entry` hook.
+- **Why**: These still describe Logiqx and ClrMamePro as the only output formats, and root `AGENTS.md` requires in-band MCP documentation
+  to change with the tool.
 
 ### Commit 5: `chore(tools): add FDAT benchmark script`
 
@@ -1086,8 +1128,8 @@ revision does not change, because no existing hash or default changes.
   - `--manifest OUT` for the corpus manifest;
   - `--non-gating NAME` (repeatable) to report a set without letting it affect the result, used for `fbneo`.
 
-  It exits with status 1 if any criterion in Goal 6 fails for a gating set. Only the Goal 6 criteria measured with the defaults gate
-  acceptance; the other options are for investigation only (C2).
+  It exits with status 1 if any criterion in Goal 6 fails for a gating set. Acceptance runs use the default `--runs`, `--min-entries`
+  and `--workers` values with `--non-gating fbneo`; other option values are for investigation only (C2).
 
 - **Why**: Goal 6.
 
@@ -1098,11 +1140,20 @@ revision does not change, because no existing hash or default changes.
   paths.
 - **Why**: Makes the recorded results traceable without committing the DAT files.
 
-#### 19. `tests/tools/test_bench_fdat.py` (Create, only if `tests/` already covers `tools/`; otherwise skip)
+#### 18b. `REUSE.toml` (Modify)
 
-- **Type / Scope**: Smoke test.
-- **Proposed Changes**: Run the script on two fixture DATs, with no limits applied, and check that it writes valid JSON.
-- **Why**: Keeps the script working. It is not a performance gate.
+- **Type / Scope**: Licensing.
+- **Proposed Changes**: Add `tools/fdat-corpus.json` to a `CC0-1.0` annotation with `SPDX-FileCopyrightText = "Copyright (c) 2026
+  Austin S. Hemmelgarn"`.
+- **Why**: `reuse lint` must pass.
+
+#### 19. `tests/core/dat/test_bench_fdat.py` (Create)
+
+- **Type / Scope**: Smoke test, following `tests/core/formats/test_neogeo.py`, which runs `tools/neogeo-catalog.py` from its path.
+- **Proposed Changes**: Build two small Logiqx DATs with made-up names and hashes in `tmp_path`, each with at least `--min-entries` entries,
+  run the script on them with `--runs 1`, `--json` and `--manifest`, and check that both outputs are valid JSON with the expected sets and
+  files. No limits are checked.
+- **Why**: Detects breakage of the script's command-line interface and JSON output. It is not a performance gate.
 
 ### Commit 6 (after the benchmark run): `docs(designs): record FDAT acceptance results`
 
@@ -1110,7 +1161,7 @@ revision does not change, because no existing hash or default changes.
 
 - **Type / Scope**: Design document.
 - **Proposed Changes**: Replace the prototype numbers in Goal 6 with the output of `tools/bench_fdat.py`, run with its defaults, on the snapshot in
-  `tools/fdat-corpus.json`. Record the Redump *Audio CD* finding.
+  `tools/fdat-corpus.json`. Record the Redump *Audio CD* finding in the Open Questions entry for it and the matching Risks row.
 - **Why**: Goal 6 requires recorded results. If a criterion fails, the spec stays Draft.
 
 ### Verification Plan
@@ -1118,8 +1169,8 @@ revision does not change, because no existing hash or default changes.
 - **Environment**:
   - the root `.venv`, after `uv sync --no-group pex-bootstrap --all-extras`;
   - check the interpreter version before testing.
-- **Required checks**, from root `AGENTS.md`, run in parallel where possible:
-  - `uv run --no-group pex-bootstrap --locked pytest`;
+- **Required checks**, from root `AGENTS.md`, run in parallel where possible, each through `uv run --no-group pex-bootstrap --locked`:
+  - `pytest`;
   - `bandit -c pyproject.toml -r .`;
   - `ruff check`;
   - `mypy`;
@@ -1128,7 +1179,7 @@ revision does not change, because no existing hash or default changes.
   - `typos .`;
   - `.github/scripts/check-labels.py` if a file is renamed or removed;
   - then `reuse lint` last.
-- **Other Python versions and free-threaded builds**: run the pytest runs root `AGENTS.md` requires.
+- **Other Python versions and free-threaded builds**: run pytest as root `AGENTS.md` requires.
 - **Cross-platform**: the full pytest suite passes on every operating system FRIT supports, including Windows, not only on the development
   system. In particular, file reading, UTF-8 handling, byte-order marks and LF line endings in written files behave the same everywhere.
 - **Coverage**: every branch of `fdat.py` covered, including each error path in B3 and B4, and the `digest_size` path in `hash.py`.
