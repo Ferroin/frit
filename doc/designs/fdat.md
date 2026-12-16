@@ -129,6 +129,9 @@ This design starts again from the current FRIT code.
      hold. Examples are `identifiers`, `support`, hashes outside the registry, and `extra` keys that fit no namespace.
    - Logiqx → FDAT → Logiqx and ClrMamePro → FDAT → ClrMamePro keep every field that FDAT can hold, including the keys the spec registers
      in the `logiqx`, `clrmamepro` and `frit` namespaces.
+   - In every round trip, "the same entries" excludes entries that FRIT's shared `WritableDatabase.write` leaves out because no item has a
+     size or hash (reported as `OMITTED_ENTRY`, B5), and compares only the fields FDAT holds (B3). Leaving out such entries is existing
+     FRIT behaviour for every writable format, such as MAME machines with no ROMs, and is not specific to FDAT.
    - MAME listxml and SMDB DATs, which FRIT can read but not write, give the same entries, items and registered `extra` keys when read
      directly and when read back from the FDAT file FRIT wrote from them.
 
@@ -202,7 +205,8 @@ This design starts again from the current FRIT code.
   - The `WriteReport` lists every value that FDAT cannot hold.
   - For Logiqx and ClrMamePro, converting the FDAT file back to the original format gives the same entries, items, sizes, hashes and
     registered `extra` keys. For MAME listxml and SMDB, which FRIT cannot write, reading the FDAT file gives the same data as reading the
-    original.
+    original. Both exclude entries left out with `OMITTED_ENTRY` (an existing FRIT behaviour for every writable format) and fields FDAT
+    does not hold.
 
 ### CUJ 2: Load FDAT for matching
 
@@ -518,7 +522,8 @@ Logiqx and ClrMamePro writers then write it as their own `year` field.
 - FRIT core gains a BLAKE2b digest with a 32-byte output, named `blake2b_256`, using Python's standard `hashlib`.
 - It is listed straight after `blake2b`, so it appears wherever FRIT lists its hashes and in the `all` selection.
 - `blake2b_256` is not a `hashlib` algorithm name, so it gets its own entry in FRIT's digest table, built with a `digest_size` of 32
-  (item 3). The comment on FRIT's list of standard `hashlib` digests and the `Hashes` docstring are updated to include it.
+  (Detailed Implementation Plan, item 3). The comment on FRIT's list of standard `hashlib` digests and the `Hashes` docstring are updated to
+  include it.
 - It needs no optional dependency and is not in `DEFAULT_HASHES`, so default ROM reports do not change.
 - **Cached ROM reports:** a cached report stores the concrete hash names it was made with, not `all`. When `all` gains `blake2b_256`, the
   cache (in FRIT's frontend ROM info code) sees one missing name and computes only that hash. No ROM report compatibility revision bump or cache
@@ -531,7 +536,8 @@ Logiqx and ClrMamePro writers then write it as their own `year` field.
   - load the DAT once with FRIT and strip what FDAT cannot hold;
   - exclude it if it has fewer than 10 entries;
   - write Logiqx and both FDAT forms from the same objects in memory;
-  - check that FDAT reads back to the same entries, after applying B3's rule that a missing description reads back as the name;
+  - check that FDAT reads back to the same entries, after applying B3's rule that a missing description reads back as the name, and excluding
+    entries left out with `OMITTED_ENTRY`;
   - time the pure-Python Logiqx load (with FRIT's native DAT parser blocked) and the FDAT load of each form, with one warm-up run then 5
     timed runs;
   - record the sizes;
@@ -760,7 +766,7 @@ Logiqx and ClrMamePro writers then write it as their own `year` field.
 | FBNeo-style DATs may exceed the indented size limits | FDAT is larger than Logiqx for DATs with many small ROMs | Accepted: FBNeo is measured but non-gating (Goal 6, Alternative M). |
 | The Redump *Audio CD* parse outlier is unexplained | A hidden slow path in the reader | To be investigated during implementation (Open Questions, Audio CD outlier); Redump stayed within the limits in the 2026-12-16 prototype run. |
 | An unknown `status` in a newer minor version is read as `good` | A new non-good status could hide a bad dump | Accepted, governed by the version policy: a status that cannot be read as `good` needs a new major version (A5, Alternative S). |
-| FDAT parses slower than FRIT's native Logiqx parser | Users with the native parser installed see slower loads for FDAT than for Logiqx | Accepted until a native FDAT parser exists (Future Improvements); Goal 6 compares against pure-Python parsing. |
+| FDAT is expected to parse slower than FRIT's native Logiqx parser (not measured) | Users with the native parser installed see slower loads for FDAT than for Logiqx | Accepted until a native FDAT parser exists (Future Improvements); Goal 6 compares against pure-Python parsing. |
 | Unmapped `extra` keys and unknown hash names are dropped | Data loss on conversion or with newer files | Dropped keys are reported as losses, and unknown hashes are warned about (B4, B5, Alternatives K and R). |
 
 ### Accepted Trade-offs
