@@ -91,6 +91,7 @@ class _OpenFileState:
         '__finalizer',
         '__views',
         '__weakref__',
+        'autopatches',
         'file',
         'lock',
         'patches',
@@ -103,12 +104,13 @@ class _OpenFileState:
 
     def __init__(self: Self, /, *, file: ROBinaryFile, unpatched_file: ROBinaryFile, patches: Sequence[patch.Patch],
                  owned_patches: Sequence[patch.Patch], source: FileSource, unpatched_source: FileSource,
-                 size: int, unpatched_size: int) -> None:
+                 size: int, unpatched_size: int, autopatches: Sequence[patch.Patch] = ()) -> None:
         self.file = file
         self.unpatched_file = unpatched_file
         self.size = size
         self.unpatched_size = unpatched_size
         self.patches = tuple(patches)
+        self.autopatches = tuple(autopatches)
         self.source = source
         self.unpatched_source = unpatched_source
         self.lock = RLock()
@@ -254,6 +256,7 @@ class FileObjectInfo:
     unpatched_file: ROBinaryFile
     path: Path
     node: Node
+    autopatches: Sequence[patch.Patch] = ()
 
     def __enter__(self: Self) -> Self:
         return self
@@ -304,6 +307,7 @@ def _new_info(state: _OpenFileState, path: Path, node: Node) -> FileObjectInfo:
     return FileObjectInfo(
         file=SharedFileView(state, state.file, state.source, state.size),
         patches=state.patches,
+        autopatches=state.autopatches,
         unpatched_file=SharedFileView(state, state.unpatched_file, state.unpatched_source, state.unpatched_size),
         path=path,
         node=node,
@@ -646,6 +650,7 @@ def _open_file(
 
     fingerprint = path_fingerprint(filename)
 
+    applied_autopatches: tuple[patch.Patch, ...] = ()
     applied_patches: list[patch.Patch] = []
     owned_patches: list[patch.Patch] = []
     patched = file
@@ -656,15 +661,15 @@ def _open_file(
         unpatched_size = _unpatched_size(filename, skip_containers, node, file, frozenset(node_dependencies))
 
         if autopatch:
-            autopatches, patched = patch.apply_autopatches(
+            applied_autopatches, patched = patch.apply_autopatches(
                 node,
                 file,
                 tempfile.SpooledCompressedTempFile,
                 skip,
                 limits=patch_limits,
             )
-            applied_patches.extend(autopatches)
-            owned_patches.extend(autopatches)
+            applied_patches.extend(applied_autopatches)
+            owned_patches.extend(applied_autopatches)
 
         if patches:
             for p in patches:
@@ -715,6 +720,7 @@ def _open_file(
         file=patched,
         unpatched_file=file,
         patches=applied_patches,
+        autopatches=applied_autopatches,
         owned_patches=owned_patches,
         source=(filename, fingerprint, tuple(patches), autopatch, skip, skip_containers),
         unpatched_source=(filename, fingerprint, (), False, frozenset(), skip_containers),

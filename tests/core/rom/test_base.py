@@ -685,3 +685,65 @@ def test_size_of_loaded_rom(get_test_data: Callable[[str], Path]) -> None:
     rom = FORMAT_REGISTRY['nintendo-entertainment-system-ines'](path, autopatch=False)
 
     assert rom.size == path.stat().st_size
+
+
+def test_auxiliary_paths_and_info_paths(get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
+    '''ROM.auxiliary_paths MUST track autopatches (even when autopatch=False) and exclude explicit patches, and ROM.info MUST expose paths.'''
+    data = get_test_data('240pee.nes').read_bytes()
+    patched_data = data[:-1] + bytes([data[-1] ^ 0xFF])
+    rom_path = tmp_path / 'game.nes'
+    rom_path.write_bytes(data)
+
+    auto_patch = tmp_path / 'game.ips'
+    auto_patch.write_bytes(IPSPatch.generate(BytesIO(data), BytesIO(patched_data)))
+
+    explicit_patch = tmp_path / 'explicit.ips'
+    explicit_patch.write_bytes(IPSPatch.generate(BytesIO(patched_data), BytesIO(data)))
+
+    ines = FORMAT_REGISTRY['nintendo-entertainment-system-ines']
+
+    # With autopatch=True and an explicit patch: only the autopatch is an auxiliary path.
+    rom_auto = cast('flat.FlatROM', ines(rom_path, autopatch=True, patches=(explicit_patch,)))
+    assert rom_auto.auxiliary_paths == (auto_patch,)
+    assert len(rom_auto.patches) == 2
+    assert rom_auto.info['paths'] == {
+        'primary_path': rom_path,
+        'secondary_paths': (),
+        'auxiliary_paths': (auto_patch,),
+    }
+
+    # With autopatch=False: sidecar autopatches are still discovered lazily.
+    rom_no_auto = cast('flat.FlatROM', ines(rom_path, autopatch=False))
+    assert rom_no_auto.patches == ()
+    assert rom_no_auto.auxiliary_paths == (auto_patch,)
+    assert rom_no_auto.info['paths'] == {
+        'primary_path': rom_path,
+        'secondary_paths': (),
+        'auxiliary_paths': (auto_patch,),
+    }
+
+    # With skip_patch_formats excluding ips: autopatch is skipped.
+    rom_skipped = ines(rom_path, autopatch=False, skip_patch_formats=('ips',))
+    assert rom_skipped.auxiliary_paths == ()
+
+    # With no autopatch file present: auxiliary_paths is empty even with explicit patches.
+    auto_patch.unlink()
+    rom_explicit_only = ines(rom_path, autopatch=False, patches=(explicit_patch,))
+    assert rom_explicit_only.auxiliary_paths == ()
+
+
+@pytest.mark.usefixtures('no_registration')
+def test_auxiliary_paths_disabled_when_softpatching_unsupported(tmp_path: Path) -> None:
+    '''FlatROM formats with supports_softpatching=False MUST NOT report autopatches as auxiliary_paths.'''
+    fmt = _define_media((ROMMedia.CARTRIDGE,), supports_softpatching=False)
+    rom_path = tmp_path / 'game.bin'
+    rom_path.write_bytes(b'\0' * 16)
+    (tmp_path / 'game.ips').write_bytes(IPSPatch.generate(BytesIO(b'\0' * 16), BytesIO(b'\1' * 16)))
+
+    rom = fmt(rom_path, autopatch=False)
+    assert rom.auxiliary_paths == ()
+    assert rom.info['paths'] == {
+        'primary_path': rom_path,
+        'secondary_paths': (),
+        'auxiliary_paths': (),
+    }

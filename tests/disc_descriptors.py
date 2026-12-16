@@ -407,7 +407,7 @@ def check_descriptor_formats(
             assert fmt.file_match(opened) is FormatMatch.FULL_MATCH
 
         rom = fmt(path)
-        ignored = {'path': None, 'format': None, 'hashes': None}
+        ignored = {'path': None, 'paths': None, 'format': None, 'hashes': None}
         assert rom.info | ignored == expected.info | ignored
         assert rom.media == expected.media
         assert rom._disc_source is not None

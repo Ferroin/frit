@@ -827,6 +827,18 @@ class ROM(
         return tuple(dict.fromkeys(path for path in self._storage_hash_paths if path != primary))
 
     @property
+    def auxiliary_paths(self: Self) -> tuple[Path, ...]:
+        '''The paths of auxiliary files associated with the ROM.
+
+           Auxiliary files are files that should be moved, copied, or linked
+           alongside the ROM, but are not part of the ROM itself (such as
+           patches detected for automatic softpatching). They are returned
+           in order and without duplicates.
+
+           The default implementation returns an empty tuple.'''
+        return ()
+
+    @property
     def skip_container_formats(self: Self) -> frozenset[str]:
         '''The IDs and aliases of the container formats excluded when loading the ROM.
 
@@ -844,6 +856,11 @@ class ROM(
            none of them.'''
         return {
             'path': self.path,
+            'paths': {
+                'primary_path': self.primary_path,
+                'secondary_paths': self.secondary_paths,
+                'auxiliary_paths': self.auxiliary_paths,
+            },
             'filename': tuple(x.info for x in NAME_REGISTRY.parse_names(self.path.stem)),
             'format': self.META.name,
             'platform': self.META.platform,
