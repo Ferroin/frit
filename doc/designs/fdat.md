@@ -71,11 +71,11 @@ This work adds:
 
 FRIT reads several DAT formats. Each has limits as a format to store and exchange DATs in:
 
-- **Logiqx XML and MAME listxml** need an XML parser that is hardened against hostile input. FRIT uses `defusedxml`, and in pure Python that is the
-  slowest part of loading a DAT. XML needs escaping and matching closing tags, which makes hand edits error-prone. Logiqx has attributes for only
-  CRC32, MD5, SHA-1 and, in some dialects, SHA-256.
-- **ClrMamePro DATs** use a custom text syntax with no published specification. Readers do not agree on how to read it, so a hand edit that
-  one reader accepts may fail in another.
+- **Logiqx XML and MAME listxml** need an XML parser that is hardened against hostile input. FRIT uses `defusedxml`, and in pure Python that is a
+  large part of the time spent loading a DAT. XML needs escaping and matching closing tags, which makes hand edits error-prone. Logiqx has attributes
+  for only CRC32, MD5, SHA-1 and, in some dialects, SHA-256.
+- **ClrMamePro DATs** use a custom text syntax with no published specification. With no specification, there is nothing to settle differences
+  between readers' interpretations, so a hand edit that one reader accepts may fail in another.
 - **SMDB files** are tab-separated hash lists, close to `cksum` output. They cannot hold comments or any data beyond the file list.
 - **None of these formats** can store newer hashes such as BLAKE3 (cryptographic) and XXH3 (fast, non-cryptographic).
   None of them has a version number that tells a reader whether it can safely read a file.
@@ -104,7 +104,7 @@ parses FDAT in 0.39 to 0.51 times the time defusedxml takes for the same data as
 
 ## Goals
 
-1. **A published specification.** `doc/specs/fdat/v1.0.md` defines FDAT 1.0 completely, so that someone can write a conforming reader or writer
+1. **A published specification.** `doc/specs/fdat/v1.0.md` defines FDAT 1.0, so that someone can write a conforming reader or writer
    from the spec alone. It is kept separate from this design, and it contains no performance targets. It covers:
    - the document structure: `$fdat`, `header`, `entries`, and the `items` of each entry;
    - a table for each field: type, whether it is required, its default and its constraints;
@@ -167,8 +167,8 @@ parses FDAT in 0.39 to 0.51 times the time defusedxml takes for the same data as
    - **Status:** if any criterion fails for a gating set, the spec stays a draft and FDAT 1.0 is not released.
 
    Measured on 2026-12-16 with prototype code, with 8 files timed in parallel rather than the benchmark's gating defaults; the gating figures
-   are the ones the final benchmark records with its defaults. Every gating set passes in this run. No FBNeo figures were measured with the
-   final indented layout:
+   are the ones the final benchmark records with its defaults. Every gating set passes in this run. FBNeo's terse size comes from the earlier corpus
+   run; its indented size and parse times were not measured:
 
    | Set | DATs | Size, terse: mean / p99 | Size, indented: mean / p99 | Parse, terse: mean / p99 | Parse, indented: mean / p99 |
    |---|---|---|---|---|---|
@@ -176,12 +176,13 @@ parses FDAT in 0.39 to 0.51 times the time defusedxml takes for the same data as
    | Redump | 73 | 0.956 / 1.065 | 1.232 / 1.394 | 0.500 / 1.022 | 0.509 / 1.005 |
    | TOSEC | 2,174 | 0.803 / 1.045 | 1.041 / 1.428 | 0.402 / 0.676 | 0.409 / 0.704 |
    | Lost Level Archive | 45 | 0.817 / 1.080 | 1.055 / 1.419 | 0.393 / 0.662 | 0.404 / 0.654 |
+   | FBNeo (non-gating) | 21 | 0.996 / 1.155 | not measured | not measured | not measured |
 
 ## Non-Goals
 
 - **A native (Rust) FDAT parser.** Extending `frit.native.dat` to read FDAT is a later goal.
 - **Changes to matching.** FDAT stores the extra hashes, but FRIT keeps matching on its current fixed set of hashes (`FILE_HASHES`).
-  Resolving this will be a separate change as part of the work to implement full ROM manager functionality in FRIT.
+  Matching on the extra hashes will be a separate change, made as part of the ROM manager work.
 - **Changes to the CLI, the MCP server or the configuration file**, beyond what registering a new DAT format plugin already gives them.
 - **Parse modes, JSONL, or any other storage form** besides the single JSON object.
 - **New runtime dependencies** such as Pydantic, orjson or msgspec.
@@ -378,13 +379,14 @@ Logiqx and ClrMamePro writers then write it as their own `year` field.
   - Using `good` for an unknown `status` matches FRIT's own default (`DumpStatus` defaults to `good`) and the common DAT convention that a
     file with no status is a good dump.
 
-#### A6. Security considerations (spec)
+#### A6. Security considerations
 
 - **Large integers:** integers may be of any size in JSON. Readers MUST reject a `size` outside 0 to 2^53 − 1.
 - **Non-finite numbers:** `NaN` and `Infinity` are not valid JSON and MUST be rejected.
 - **Nesting depth:** this can only grow through `meta`. Readers MAY set a depth limit, and FRIT's reader turns a parser recursion failure into
   a format error.
-- **Duplicate keys:** writers MUST NOT write duplicate keys. Readers MAY keep the last value, as Python's `json` module does.
+- **Duplicate keys:** writers MUST NOT write duplicate keys. A file with duplicate keys does not conform. Readers SHOULD reject it or keep
+  the last value, and results from such files are not portable between readers. FRIT keeps the last value (B2).
 - **Untrusted text:** names are untrusted text. FDAT does not define path rules for them. FRIT's existing name handling applies.
 
 ### Part B: FRIT's FDAT plugin
@@ -392,9 +394,9 @@ Logiqx and ClrMamePro writers then write it as their own `year` field.
 #### B1. Format class and detection
 
 - **Format:** a new built-in DAT format plugin, `FDATFile`, named "FRIT FDAT" with the format ID `fdat`. It can be read and written.
-- **Extensions:** the plugin lists `.fdat` and `.json`. `.json` is listed only so those files are considered during detection, which goes
-  by content. A `.json` file that is not FDAT gets FRIT's weakest "extension only" match from the plugin. The RetroAchievements snapshot
-  format already lists `.json` and gives the same match today, so this adds no new behaviour, and such files are never loaded as FDAT.
+- **Extensions:** the plugin lists `.fdat` and `.json`. `.json` is listed only so those files are considered during detection, which goes by content.
+  A `.json` file that is not FDAT gets FRIT's weakest "extension only" match from the plugin. The RetroAchievements snapshot format already lists
+  `.json` and gives the same match today, so this does not change which format such files load as, and they are never loaded as FDAT.
 - **Output extension:** writers use `.fdat` (A1). In FRIT, the `.fdat` output extension comes from how FRIT chooses among a format's
   listed extensions. That choice is an implementation detail of FRIT and does not change the rule for writers. A
   test checks that FRIT writes FDAT files with `.fdat`.
@@ -429,8 +431,7 @@ Logiqx and ClrMamePro writers then write it as their own `year` field.
   - `hashes` and `meta` are objects, and each namespace value inside `meta` is an object;
   - each registered key of a reserved namespace has the value type its table gives;
   - each hash value is a string of exactly the registry's length for its name, including leading zeros, and contains only hex digits in any
-    case. It is stored lower-cased. Unknown
-    hash names are dropped and warned about (B4).
+    case. It is stored lower-cased. Unknown hash names are dropped and warned about (B4).
 - **Defaults:** a missing entry `description` is set to the entry's `name`. An entry with no description therefore reads back with its name
   as the description after an FDAT round trip. This is not reported as a loss: in the 2026-12-16 corpus, no entry in any No-Intro, Redump,
   TOSEC, Lost Level Archive or Final Burn Neo DAT that FRIT could read had a name but no description. That is about 1.48 million entries in
@@ -457,7 +458,7 @@ Logiqx and ClrMamePro writers then write it as their own `year` field.
 
 - **Output:** one JSON object, with `$fdat`, `header` and `entries` in that order, and a fixed key order inside entries and items.
 - **What is left out:** values equal to their default (`kind: rom`, `status: good`, a description equal to the name), absent values, and
-  empty arrays and objects. An empty `x-*` namespace object is kept, since it is an equal JSON value.
+  empty arrays and objects. An empty `x-*` namespace object is kept, so the namespace reads back as an equal JSON value (B3).
 - **Deterministic output:** hashes in registry order, serials sorted, entries in database order.
 - **Encoding:** UTF-8 without a byte-order mark, non-ASCII text written unescaped, LF line endings and a trailing newline. The indented form
   indents by one space per level; the terse form has no whitespace outside strings.
@@ -468,6 +469,8 @@ Logiqx and ClrMamePro writers then write it as their own `year` field.
 - **Hash values:** the writer lower-cases hash values, and reports a `CHANGED_VALUE` loss when the case changed. A hex value shorter than the
   registry length is padded with leading zeros, with a `CHANGED_VALUE` loss, since leading zeros MUST be written (A3). A value that is still not hex
   digits of the registry length for its name is dropped with a `DROPPED_FIELD` loss, so FRIT never writes a file its own reader rejects.
+- **Comments:** a `comment` that is not a string is converted with `scalar_text` / `fallback_text`, with a `CHANGED_VALUE` loss, or dropped
+  with a `DROPPED_FIELD` loss if it cannot be converted.
 - **Losses:** reported through FRIT's existing loss reporting, as the Logiqx writer does:
   - `identifiers`, `support`, hashes outside the registry, and `extra` keys that are not `comment`, not in a namespace table and not
     `meta:x-*`: dropped, with a `DROPPED_FIELD` loss;
@@ -480,7 +483,7 @@ Logiqx and ClrMamePro writers then write it as their own `year` field.
 
 - **Disk cache:** FDAT is a new format ID, and adding a format and a hash does not change any existing reader's output, so no existing
   cache needs a revision bump. The cache serializer already stores null, booleans, integers, floats, strings, arrays and string-keyed
-  mappings (escaping keys that start with `$`), so nested `x-*` data is cached and reloaded as an equal value.
+  mappings (mappings with keys starting with `$` are stored as key-value pairs), so nested `x-*` data is cached and reloaded as an equal value.
 - **Threads:** reading and writing share no mutable state, so they work with the GIL and on free-threaded builds. A test has several
   threads parse the same file at once and checks that they get equal results.
 
@@ -504,7 +507,8 @@ Logiqx and ClrMamePro writers then write it as their own `year` field.
   - check that FDAT reads back to the same entries, after applying B3's rule that a missing description reads back as the name;
   - time the pure-Python Logiqx load (with FRIT's native DAT parser blocked) and the FDAT load of each form, with one warm-up run then 5
     timed runs;
-  - record the sizes.
+  - record the sizes;
+  - record the peak memory of each load with `tracemalloc`, reported as an FDAT ÷ Logiqx ratio but not gating.
 - **Output:** for each set, the mean, 95th and 99th percentiles and maximum of the per-file ratios, with pass or fail against Goal 6, plus
   the full results with the Python version and platform. It never records local paths.
 - **Non-gating sets:** sets named as non-gating (FBNeo) are measured and reported with the others, marked as non-gating, and their results
@@ -631,9 +635,9 @@ Logiqx and ClrMamePro writers then write it as their own `year` field.
 - **Reason for Rejection:** Rejected by author. Unknown hash names are dropped with a warning. `sha512` and FRIT's `sha3_*` hashes were added to
   the registry instead.
 
-### Alternative L: One size target for the formatted form, and its layouts
+### Alternative L: One size target for the indented form, and its layouts
 
-- **Description:** The original proposal set one size target for the formatted form: at most 10% larger on average and 50% larger at the 99th
+- **Description:** The original proposal set one size target for the indented form: at most 10% larger on average and 50% larger at the 99th
   percentile. Layouts tried against it were:
   - plain `json.dumps(indent=2)`;
   - `hashes` on one line;
@@ -658,7 +662,7 @@ Logiqx and ClrMamePro writers then write it as their own `year` field.
 ### Alternative N: Tighter parse-time targets (the original proposal)
 
 - **Description:** At most 5% slower on average and 20% slower at the 99th percentile.
-- **Pros:** Tighter limits: a mean no more than 1.05 and a 99th percentile no more than 1.20 times the Logiqx parse time on the corpus.
+- **Pros:** A stricter guarantee that FDAT loads close to Logiqx speed (a mean no more than 1.05 and a 99th percentile no more than 1.20).
 - **Cons:** The limits were set before the reader design was known, and a validating reader could not meet them.
 - **Reason for Rejection:** Rejected by author. They were relaxed to 15% and 30% before the reader was redesigned. The final reader passes
   both: its worst set mean is 0.509 and its worst 99th percentile 1.022, against limits of 1.15 and 1.30.
@@ -721,7 +725,7 @@ Logiqx and ClrMamePro writers then write it as their own `year` field.
 | Risk | Impact | Mitigation or acceptance |
 |---|---|---|
 | Hostile input (huge integers, `NaN`, deep nesting, wrong types) | Crashes or wrong data | Every case is a format error (A6, B2, B3). |
-| The whole file is held in memory while parsing | High memory use for very large DATs | Accepted: FRIT keeps every loaded entry in memory anyway (Non-Functional Requirements). |
+| Loading temporarily holds the raw text, the parsed JSON tree and the FRIT objects at once, unlike the streaming Logiqx reader | Higher peak memory than Logiqx for very large DATs | Accepted; the benchmark measures the peak (C2), and FRIT keeps every loaded entry in memory afterwards anyway. |
 | Reading the header reads and decodes the whole file | Listing a DAT costs time in proportion to its size | Accepted (Accepted Trade-offs below). |
 | FBNeo-style DATs exceed the size limits | FDAT is larger than Logiqx for DATs with many small ROMs | Accepted: FBNeo is measured but non-gating (Goal 6, Alternative M). |
 | The Redump *Audio CD* parse outlier is unexplained | A hidden slow path in the reader | To be investigated during implementation (Open Questions, Audio CD outlier); it passes the limits today. |
@@ -747,8 +751,9 @@ These were raised in review and accepted by the author:
   - Names are not used as paths by the plugin.
 - **Performance:**
   - Goal 6 sets the limits.
-  - Parsing holds the whole file in memory, as `bytes` plus the parsed Python objects. This is accepted: FRIT's database classes keep every
-    entry in memory anyway.
+  - Loading temporarily holds the raw text, the parsed JSON tree and the FRIT objects being built, at the same time. The Logiqx reader
+    streams instead, so FDAT's peak memory is higher. This is accepted: the benchmark records the peak (C2), and FRIT's database classes
+    keep every loaded entry in memory afterwards anyway.
 - **Compatibility:**
   - No disk cache revision bump is needed (B6).
   - The DAT plugin keeps `rom_info_cache_action()` at `KEEP`.
