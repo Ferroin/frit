@@ -107,6 +107,9 @@ parses FDAT in 0.39 to 0.51 times the time defusedxml takes for the same data as
    - **How it is checked:** `tools/bench_fdat.py` checks these criteria, and the results are recorded in the pull request that adds the plugin.
    - **Corpus:** the full No-Intro, Redump, TOSEC and Lost Level Archive collections, compared set by set. A committed manifest records each
      file's name, sha256 and snapshot date. The DAT files themselves are not committed.
+   - **Non-gating set:** the Final Burn Neo DATs are also measured and reported, but do not gate acceptance. Their many small ROMs per entry
+     are a pathologically bad case for FDAT's fixed cost per item, and they may fail the size limits. A failure there is expected and does
+     not keep the spec a draft.
    - **Fair comparison:**
      - Each DAT is loaded once and stripped of the data FDAT cannot hold.
      - The FDAT file and the Logiqx file (written by FRIT's Logiqx writer) are both generated from the same stripped objects.
@@ -119,7 +122,7 @@ parses FDAT in 0.39 to 0.51 times the time defusedxml takes for the same data as
      - The comparison is against FRIT's Logiqx reader on the defusedxml path, with `frit.native.dat` blocked from importing.
      - Each file is timed with one warm-up run, then 5 timed runs averaged.
      - For both forms, the mean must be no more than 1.15 and the 99th percentile no more than 1.30.
-   - **Status:** if any criterion fails, the spec stays a draft and FDAT 1.0 is not released.
+   - **Status:** if any criterion fails for a gating set, the spec stays a draft and FDAT 1.0 is not released.
 
    Measured on 2026-12-16 with prototype code; every set passes:
 
@@ -140,8 +143,7 @@ parses FDAT in 0.39 to 0.51 times the time defusedxml takes for the same data as
 - **New runtime dependencies** such as Pydantic, orjson or msgspec.
 - **FDAT fields for FRIT's `support` and `identifiers`.** The writer drops them and reports the loss.
 - **Parsing or normalizing dates on read.** The header `date` stays a string. The spec gives the allowed forms as a writer rule.
-- **Final Burn Neo DATs in the acceptance corpus.** Their many small ROMs per entry put the indented form far over the size limits in earlier
-  measurements, and the author dropped them from the comparison as an example of a pathologically bad case.
+- **Final Burn Neo DATs as a gating set.** They are measured and reported, but they do not decide acceptance (Goal 6, Alternative M).
 - **Fixing other formats' parsers.** FRIT's Logiqx parser rejects one No-Intro DAT for an empty `size` attribute. That is a separate issue.
 
 ## Open Questions
@@ -174,7 +176,7 @@ parses FDAT in 0.39 to 0.51 times the time defusedxml takes for the same data as
 - **When**: FRIT scans the directory, lists the DAT, and then matches ROMs against it.
 - **Then**:
   - FRIT detects the file as FDAT from its first bytes.
-  - Listing reads only the header.
+  - Listing parses only the header (see Accepted Trade-offs).
   - Matching loads the entries into the same FRIT objects any other format would produce.
   - The disk cache stores and reloads them as for other formats.
 
@@ -403,7 +405,10 @@ The work has three parts:
   - record the sizes.
 - **Output:** for each set, the mean, 95th and 99th percentiles and maximum of the per-file ratios, with pass or fail against Goal 6, plus
   the full results with the Python version and platform. It never records local paths.
-- **Gating:** only the Goal 6 criteria, measured with the defaults (one worker, 5 runs, 10-entry minimum), decide acceptance. The other
+- **Non-gating sets:** sets named as non-gating (FBNeo) are measured and reported with the others, marked as non-gating, and their results
+  do not affect pass or fail.
+- **Gating:** only the Goal 6 criteria for the gating sets, measured with the defaults (one worker, 5 runs, 10-entry minimum), decide
+  acceptance. The other
   options (parallel workers, a different run count or minimum, the full-results file and the corpus manifest) are conveniences for
   investigation and do not gate anything.
 - **Manifest:** a manifest of the corpus used for the recorded results (set, file name, sha256, modification date) is committed next to the
@@ -526,11 +531,13 @@ The work has three parts:
 - **Reason for Rejection**: Rejected by author after the corpus runs. There are now separate targets for the terse and indented forms, and the
   indented form is plain `json.dumps(indent=1)`.
 
-### Alternative M: Final Burn Neo in the comparison corpus
+### Alternative M: Final Burn Neo as a gating set in the comparison corpus
 
-- **Pros**: Covers DATs with many small ROMs per entry.
-- **Cons**: FDAT's fixed cost per item is at its worst there. FBNeo reached 1.29 times on average even with one item per line.
-- **Reason for Rejection**: Rejected by author, as an example of a pathologically bad case.
+- **Pros**: Acceptance would cover DATs with many small ROMs per entry.
+- **Cons**: FDAT's fixed cost per item is at its worst there. FBNeo reached 1.29 times on average with one item per line, a different layout
+  from the final indented form, so it may fail the size limits.
+- **Reason for Rejection**: Rejected by author, as an example of a pathologically bad case. FBNeo stays in the corpus as a non-gating set:
+  its results are reported, and size failures there are expected and accepted.
 
 ### Alternative N: Tighter parse-time targets (the original proposal)
 
@@ -599,6 +606,15 @@ The work has three parts:
   - The DAT plugin keeps `rom_info_cache_action()` at `KEEP`.
   - `blake2b_256` only appears in ROM reports when a user selects it, or selects `all`.
 - **Threads:** reading and writing share no mutable state, and work both with the GIL and on free-threaded builds (B6).
+
+### Accepted Trade-offs
+
+These were raised in review and accepted by the author:
+
+- **Reading the header loads the whole file.** The reader decodes only the header object, but it still reads and decodes the whole file to
+  find it, so listing a DAT costs time in proportion to its size. It still avoids the full JSON parse.
+- **The thread test is limited.** Parsing the same file from several threads checks that reading shares no mutable state, but it cannot
+  prove that races are absent.
 
 ### Future Improvements
 
@@ -861,9 +877,11 @@ revision does not change, because no existing hash or default changes.
   - `NAME=DIR` sets;
   - `--workers`, `--runs` (default 5), `--min-entries` (default 10);
   - `--json OUT` for the full results;
-  - `--manifest OUT` for the corpus manifest.
+  - `--manifest OUT` for the corpus manifest;
+  - `--non-gating NAME` (repeatable) to report a set without letting it affect the result, used for `fbneo`.
 
-  It exits with status 1 if any criterion in Goal 6 fails. Only the Goal 6 criteria measured with the defaults gate acceptance; the other
+  It exits with status 1 if any criterion in Goal 6 fails for a gating set. Only the Goal 6 criteria measured with the defaults gate
+  acceptance; the other
   options are for investigation only (C2).
 
 - **Why**: Goal 6.
@@ -911,7 +929,7 @@ revision does not change, because no existing hash or default changes.
   - run pytest in `D:\ai-workspace\frit\fdat`, with `--basetemp` under `D:\ai-workspace\frit\tmp\claude\...`.
 - **Coverage**: every branch of `fdat.py` covered, including each error path in B3 and B4, and the `digest_size` path in `hash.py`.
 - **Acceptance**: `tools/bench_fdat.py` on the full No-Intro, Redump, TOSEC and Lost Level Archive corpus, with `--workers 1`, passes every
-  limit in Goal 6.
+  limit in Goal 6. FBNeo is included with `--non-gating fbneo`; its results are recorded, and size failures there are expected.
 
 --------------------------------------------------------------------------------
 
