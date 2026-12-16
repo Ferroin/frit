@@ -94,10 +94,14 @@ parses FDAT in 0.39 to 0.51 times the time defusedxml takes for the same data as
 4. **Loss reporting on conversion.**
    - Converting a DAT to FDAT through FRIT's existing `WritableDatabase.write` reports, through `WriteReport`, every piece of data FDAT cannot
      hold. Examples are `identifiers`, `support`, hashes outside the registry, and `extra` keys that fit no namespace.
-   - Logiqx → FDAT → Logiqx keeps every field that FDAT can hold, including the keys the spec registers in the `logiqx` namespace.
+   - Logiqx → FDAT → Logiqx and ClrMamePro → FDAT → ClrMamePro keep every field that FDAT can hold, including the keys the spec registers
+     in the `logiqx`, `clrmamepro` and `frit` namespaces.
+   - MAME listxml and SMDB DATs, which FRIT can read but not write, give the same entries, items and registered `extra` keys when read
+     directly and when read back from the FDAT file FRIT wrote from them.
 
 5. **BLAKE2b-256 in FRIT core.** FRIT computes BLAKE2b with a 256-bit digest under the hash name `blake2b_256`, alongside its existing hashes.
-   FDAT's registry needs that name, and nothing in FRIT produces it today.
+   BLAKE2b-256 is in wider general use than the 512-bit BLAKE2b that FRIT already computes, and the initial FDAT hash set is meant to cover
+   both. Nothing in FRIT produces it today.
 
 6. **Measured acceptance criteria.**
    - **How it is checked:** `tools/bench_fdat.py` checks these criteria, and the results are recorded in the pull request that adds the plugin.
@@ -155,12 +159,14 @@ parses FDAT in 0.39 to 0.51 times the time defusedxml takes for the same data as
 
 ### CUJ 1: Convert an existing DAT to FDAT
 
-- **Given**: A Logiqx, ClrMamePro or MAME DAT that FRIT can read.
+- **Given**: A Logiqx, ClrMamePro, MAME listxml or SMDB DAT that FRIT can read.
 - **When**: The user converts it to FDAT through FRIT's existing DAT conversion, choosing the terse or indented form.
 - **Then**:
   - FRIT writes one FDAT file, with `header` straight after `$fdat`.
   - The `WriteReport` lists every value that FDAT cannot hold.
-  - Converting the FDAT file back to the original format gives the same entries, items, sizes, hashes and registered `extra` keys.
+  - For Logiqx and ClrMamePro, converting the FDAT file back to the original format gives the same entries, items, sizes, hashes and
+    registered `extra` keys. For MAME listxml and SMDB, which FRIT cannot write, reading the FDAT file gives the same data as reading the
+    original.
 
 ### CUJ 2: Load FDAT for matching
 
@@ -365,8 +371,8 @@ The work has three parts:
   - The minor version decides how unknown `kind` and `status` values are treated (A5).
 - **Warnings:**
   - The reader collects unknown hash names, and unknown `kind` and `status` values, while it builds the entries.
-  - It then logs one warning per distinct name or value through the module's logger (`logging.getLogger(__name__).warning`), naming the
-    file, so a large file cannot flood the log.
+  - It then logs one warning per distinct name or value through the module's `_LOGGER` (the package convention,
+    `_LOGGER: Final = logging.getLogger(__name__)`), naming the file, so a large file cannot flood the log.
   - No warning class is defined. Cleaner warning handling for `frit.core.dat` is a separate task (see Alternative Q).
 
 #### B5. Writing
@@ -577,6 +583,13 @@ The work has three parts:
 - **Reason for Rejection**: Rejected by author. The FDAT reader logs warnings through its module logger. Cleaner warning handling for
   `frit.core.dat` is a separate task.
 
+### Alternative R: Carrying unmapped `extra` keys in a catch-all (`meta.frit.extra`)
+
+- **Pros**: Every `extra` key survives an FDAT round trip, including keys the namespace tables do not list.
+- **Cons**: The catch-all would hold keys with no defined meaning or value type, which other tools could not interpret. It would also
+  become a second, undocumented way to carry data that the namespace tables are meant to define.
+- **Reason for Rejection**: Rejected by author. Unmapped `extra` keys are dropped with a `DROPPED_FIELD` loss.
+
 --------------------------------------------------------------------------------
 
 ## Non-Functional Requirements
@@ -643,7 +656,7 @@ Conventional Commit message. New files use the repository's REUSE headers:
   - Add `'blake2b_256': lambda: HashlibHash('blake2b', digest_size=32)` to `_DIGESTS`, straight after `blake2b`, so that it is in canonical
     order in `HASH_SELECTORS`, `available_hashes()` and `all`.
   - It is not added to `DEFAULT_HASHES`.
-- **Why**: Goal 5. FDAT's registry needs it.
+- **Why**: Goal 5. BLAKE2b-256 is in wider general use than BLAKE2b-512, and the initial FDAT hash set covers both.
 
 #### 4. `packages/frit-frontend-mcp/frit/frontend/mcp/tools/rom.py` (Modify)
 
@@ -762,7 +775,11 @@ revision does not change, because no existing hash or default changes.
     - entries with no size and no hash are reported as `OMITTED_ENTRY`.
   - **Round trips:**
     - FDAT → FRIT → FDAT gives identical bytes for both forms;
-    - Logiqx → FDAT → Logiqx gives the same entries for a fixture that uses the registered keys.
+    - Logiqx → FDAT → Logiqx and ClrMamePro → FDAT → ClrMamePro give the same entries for inputs that use the registered keys of their
+      namespaces;
+    - MAME listxml → FDAT and SMDB → FDAT: the FDAT file reads back to the same entries, items and registered `extra` keys as the source
+      read directly. FRIT has no writer for these two formats, so they are not converted back;
+    - the inputs are small DATs built inside the tests, as the existing ClrMamePro, MAME listxml and SMDB tests do.
   - **Threads:** the same file is parsed from several threads at once, with the same results.
 - **Why**: Covers the reader and writer, and the decisions in Part A and Part B.
 
