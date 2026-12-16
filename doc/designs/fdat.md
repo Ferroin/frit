@@ -158,8 +158,7 @@ This design starts again from the current FRIT code.
    - **Status:** if any criterion fails for a gating set, the spec stays a draft and FDAT 1.0 is not released.
 
    The table below is informational, not the acceptance result. It comes from prototype code run on 2026-12-16, with 8 files timed in
-   parallel. Acceptance uses the final benchmark with its defaults (C2). Every gating set passes in this run. FBNeo's terse size comes from the
-   2026-12-16 size run; its indented size and parse times were not measured:
+   parallel. Acceptance uses the final benchmark with its defaults (C2). Every gating set passes in this run:
 
    | Set | DATs | Size, terse: mean / p99 | Size, indented: mean / p99 | Parse, terse: mean / p99 | Parse, indented: mean / p99 |
    |---|---|---|---|---|---|
@@ -168,6 +167,8 @@ This design starts again from the current FRIT code.
    | TOSEC | 2,174 | 0.803 / 1.045 | 1.041 / 1.428 | 0.402 / 0.676 | 0.409 / 0.704 |
    | Lost Level Archive | 45 | 0.817 / 1.080 | 1.055 / 1.419 | 0.393 / 0.662 | 0.404 / 0.654 |
    | FBNeo (non-gating) | 21 | 0.996 / 1.155 | not measured | not measured | not measured |
+
+   FBNeo's terse size comes from the 2026-12-16 size run; its indented size and parse times were not measured.
 
 ## Non-Goals
 
@@ -186,8 +187,9 @@ This design starts again from the current FRIT code.
 
 - **Keys of the reserved `meta` namespaces.** The 1.0 spec must list the keys for `frit`, `logiqx`, `clrmamepro` and `mame` before 1.0 is
   released. This needs a survey of the `extra` keys each existing FRIT parser sets. The rules for the tables are in A4.
-- **The Redump *Audio CD* outlier.** This one DAT parsed at 1.27 to 1.28 times the Logiqx time, against 0.50 for Redump on average. It passes
-  the 99th-percentile limit, but the reason is unknown and should be found during implementation.
+- **The Redump *Audio CD* outlier.** In the 2026-12-16 prototype run, this one DAT parsed at 1.27 (terse) and 1.28 (indented) times the
+  Logiqx time, against a Redump mean of 0.50. Redump's 99th percentile stayed within its limit (Goal 6). The cause is unknown and should be
+  found during implementation.
 
 ## Critical User Journeys (CUJs)
 
@@ -240,7 +242,8 @@ This design starts again from the current FRIT code.
 - Have writers emit hash values in a fixed form, so the reader can check them with one regex each and needs no normalization step.
 - Keep the scope to the format, the plugin, one new digest and the benchmark.
 
-**Feasibility:** on the four gating sets, a prototype reader with every planned check parsed FDAT in 0.39 to 0.51 times the defusedxml
+**Feasibility:** on the four gating sets, a prototype reader with every planned check except the reserved-namespace type checks,
+whose tables are not yet written, parsed FDAT in 0.39 to 0.51 times the defusedxml
 Logiqx time (set means; 8 files timed in parallel, not the gating defaults; see Goal 6).
 
 The work has three parts:
@@ -253,7 +256,7 @@ The work has three parts:
                      read                                    write
  FDAT file ──► probe (first 4 KiB) ──► FDATFile ◄── WritableDatabase.write ◄── any FRIT database
                                           │                     │
-              _load_metadata: prefix regex + raw_decode         ├─ build JSON object (core fields, hashes, meta)
+              _load_metadata: prefix regex + header scan      ├─ build JSON object (core fields, hashes, meta)
               (fallback: parse whole file)                      ├─ record losses in LossRecorder
               _load_entries: json.loads ──► checked build       └─ json.dumps (terse | indent=1), UTF-8, LF
                                           │
@@ -433,7 +436,7 @@ Logiqx and ClrMamePro writers then write it as their own `year` field.
   - `size` is a JSON integer (not a boolean, and not a number such as `1.0`) from 0 to 2^53 − 1;
   - `kind` and `status` are known values, or follow A5;
   - `serials` is an array of strings;
-  - `null` counts as missing for `entries`, `items`, `hashes`, `meta`, `serials` and a namespace value;
+  - `null` counts as missing for `entries`, `items`, `hashes`, `meta`, `serials`, a namespace value and a single hash value;
   - `hashes` and `meta` are objects, and each namespace value inside `meta` is an object;
   - each registered key of a reserved namespace has the value type its table gives;
   - each hash value is a string of exactly the registry's length for its name, including leading zeros, and contains only hex digits in any
@@ -458,8 +461,9 @@ Logiqx and ClrMamePro writers then write it as their own `year` field.
   The minor version decides how unknown `kind` and `status` values are treated (A5).
 - **Warnings:** the reader logs one warning per distinct unknown hash name, `kind` value or `status` value per load of a file, naming the file,
   using the module logger (`logging.getLogger(__name__)`). The number of warnings is bounded by the number of distinct unknown values, not by the
-  file size. No
-  warning class is defined; a shared warning convention for `frit.core.dat` is a separate task (see Alternative Q).
+  file size. Loads served from the disk cache or the LRU cache
+  do not parse the file and log no warnings, by design. No warning class is defined; a shared warning convention for `frit.core.dat` is a separate
+  task (see Alternative Q).
 
 #### B5. Writing
 
@@ -476,27 +480,31 @@ Logiqx and ClrMamePro writers then write it as their own `year` field.
 - **Hash values:** the writer lower-cases hash values, and reports a `CHANGED_VALUE` loss when the case changed. A hex value shorter than the
   registry length is padded with leading zeros, with a `CHANGED_VALUE` loss, since leading zeros MUST be written (A3). A value that is still not hex
   digits of the registry length for its name is dropped with a `DROPPED_FIELD` loss.
-- **Readable output:** these rules are meant to ensure FRIT never writes a file its own reader rejects. A test writes a database with every such
-  case and
-  reads the result back.
+- **Readable output:** these rules are intended to keep FRIT's own reader from rejecting any file FRIT writes. A test writes a database with
+  every such case and reads the result back.
 - **Sizes:** a size outside 0 to 2^53 − 1 is dropped with a `DROPPED_FIELD` loss.
 - **Non-finite numbers:** the writer never writes `NaN` or `Infinity`. A non-finite float in `extra` data is written as text with a
   `CHANGED_VALUE` loss.
 - **Mapping keys:** a mapping key in `extra` data that is not a string is converted to text with a `CHANGED_VALUE` loss, or dropped with a
-  `DROPPED_FIELD` loss if it cannot be converted.
-- **Comments:** a `comment` that is not a string is converted with `scalar_text` / `fallback_text`, with a `CHANGED_VALUE` loss, or dropped
-  with a `DROPPED_FIELD` loss if it cannot be converted.
+  `DROPPED_FIELD` loss if it cannot be converted. If the converted key equals another key in the same mapping, its value is dropped with a
+  `DROPPED_FIELD` loss, so no key is written twice.
+- **Comments:** a `comment` that is a tuple of strings, such as repeated Logiqx `<comment>` elements, is joined with newlines, with a
+  `CHANGED_VALUE` loss. Any other `comment` that is not a string is converted with `scalar_text` / `fallback_text`, with a `CHANGED_VALUE`
+  loss, or dropped with a `DROPPED_FIELD` loss if it cannot be converted. A header-level `extra['comment']`, such as a Logiqx header comment
+  with attributes, goes to the header `comment` field by the same rules when that field is empty, and is dropped with a `DROPPED_FIELD` loss
+  otherwise.
 - **Losses:** reported through FRIT's existing loss reporting, as the Logiqx writer does:
   - `identifiers`, `support`, hashes outside the registry, and `extra` keys that are not `comment`, not in a namespace table and not
     `meta:x-*`: dropped, with a `DROPPED_FIELD` loss;
-  - values JSON cannot hold: sets become sorted arrays, and bytes, enums and other values become text through `scalar_text` /
+  - values JSON cannot hold: sets become arrays sorted by each element's JSON text, and bytes, enums and other values become text through
+    `scalar_text` /
     `fallback_text`, each reported as `CHANGED_VALUE`;
   - entries with no item that has a size or a registry hash: left out with an `OMITTED_ENTRY` loss by the shared `WritableDatabase.write`.
     This includes entries whose items are all `nodump` with no size and no hash.
-    FRIT's shared check normally keeps only entries with a size or one of the four `FILE_HASHES`; FDAT widens it through an overridable hook on
-    the shared writer, which keeps the current
-    check for every other format, to any registry hash, so
-    an FDAT file whose items have only, for example, `blake3` hashes keeps those entries when converted to FDAT.
+    The shared writer gains an overridable hook for this check. Its default keeps the current behaviour for every other format, which
+    keeps only entries with a size or one of the four `FILE_HASHES`. FDAT overrides it to accept any registry hash, so an FDAT file whose
+    items have only, for example, `blake3` hashes keeps those entries. FDAT's hook uses the same validity rules as the writer: a size counts
+    only if it is in range, and a hash only if it is valid after lower-casing and padding.
 
 #### B6. Caching and threads
 
@@ -665,7 +673,8 @@ Logiqx and ClrMamePro writers then write it as their own `year` field.
   - each whole item on one line.
 - **Pros:** One number, with the readable form as the one compared.
 - **Cons:**
-  - **One item per line**, the closest layout, missed the mean limit for Redump (1.101) and FBNeo (1.292), and it needs a custom writer.
+  - **One item per line**, the layout closest to the target, missed the mean limit for Redump (1.101) and FBNeo (1.292), and it needs a custom
+    writer.
   - **Plain `indent=2`** reached 1.21 to 1.78 on average.
   - **`hashes` on one line** reached 1.122 on the IBM PC DAT even with tab indentation.
 - **Reason for Rejection:** Rejected by author after the corpus runs. There are now separate targets for the terse and indented forms, and the
@@ -749,9 +758,9 @@ Logiqx and ClrMamePro writers then write it as their own `year` field.
 |---|---|---|
 | Hostile input (huge integers, `NaN`, deep nesting, wrong types) | Crashes or wrong data | Every case is a format error (A6, B2, B3). |
 | Loading temporarily holds the raw text, the parsed JSON tree and the FRIT objects at once, unlike the streaming Logiqx reader | Higher peak memory than Logiqx for very large DATs | Accepted; the benchmark measures the peak (C2), and FRIT keeps the loaded entries in memory afterwards, subject to the LRU cache. |
-| A hostile compressed file is very large once decompressed | Listing it could exhaust memory | The header read stops after 16 MiB (B2). A full load still reads the whole file, as for every format. |
+| A hostile compressed file is very large once decompressed | Listing it could exhaust memory | For files in writer order, the header read stops after 16 MiB (B2). A file that breaks the order is fully parsed when listed, the same exposure as a full load of any format. |
 | FBNeo-style DATs may exceed the indented size limits | FDAT is larger than Logiqx for DATs with many small ROMs | Accepted: FBNeo is measured but non-gating (Goal 6, Alternative M). |
-| The Redump *Audio CD* parse outlier is unexplained | A hidden slow path in the reader | To be investigated during implementation (Open Questions, Audio CD outlier); it passed in the 2026-12-16 prototype run. |
+| The Redump *Audio CD* parse outlier is unexplained | A hidden slow path in the reader | To be investigated during implementation (Open Questions, Audio CD outlier); Redump stayed within the limits in the 2026-12-16 prototype run. |
 | An unknown `status` in a newer minor version is read as `good` | A new non-good status could hide a bad dump | Accepted, governed by the version policy: a status that cannot be read as `good` needs a new major version (A5, Alternative S). |
 | FDAT parses slower than FRIT's native Logiqx parser | Users with the native parser installed see slower loads for FDAT than for Logiqx | Accepted until a native FDAT parser exists (Future Improvements); Goal 6 compares against pure-Python parsing. |
 | Unmapped `extra` keys and unknown hash names are dropped | Data loss on conversion or with newer files | Dropped keys are reported as losses, and unknown hashes are warned about (B4, B5, Alternatives K and R). |
@@ -823,6 +832,7 @@ Conventional Commit message. New files use the repository's REUSE headers:
   - `HashlibHash.__init__(self, name: str, *, digest_size: int | None = None)` passes `digest_size` to `hashlib.new` when it is given.
   - Add `'blake2b_256': lambda: HashlibHash('blake2b', digest_size=32)` to `_DIGESTS`, straight after `blake2b`, so that it is in canonical
     order in `HASH_SELECTORS`, `available_hashes()` and `all`.
+  - Update the `Hashes` class docstring's list of digests.
   - It is not added to `DEFAULT_HASHES`.
 - **Why**: Goal 5. BLAKE2b-256 is in wider general use than BLAKE2b-512, and the initial FDAT hash set covers both.
 
@@ -893,11 +903,14 @@ revision does not change, because no existing hash or default changes.
   Behaviour details:
   - `_probe` matches `\A(\xef\xbb\xbf)?\s*\{\s*"\$fdat"\s*:` against the first `PROBE_SIZE` (4,096) bytes.
   - `_load_metadata` matches `\A(\xef\xbb\xbf)?\s*\{\s*"\$fdat"\s*:\s*"[^"\\]*"\s*,\s*"header"\s*:` on the start of the file. On a
-    match, it reads 64 KiB chunks through an incremental `utf-8-sig` decoder (strict errors), and after each chunk tries
-    `json.JSONDecoder.raw_decode` at the end of the match; a `JSONDecodeError` at the end of the buffer means it reads another chunk. Past
+    match, it reads 64 KiB chunks through an incremental `utf-8-sig` decoder (strict errors), and scans the decoded text once,
+    incrementally, for the end of the header object, tracking string and escape state and nesting depth. It then calls
+    `json.JSONDecoder.raw_decode` once on the header text, so the cost stays linear in the bytes read. Past
     `HEADER_CAP` (16 MiB) it raises `InvalidFormat`. Without a match it calls `json.loads` on the whole file, decoded with `utf-8-sig`.
   - `_writable_entry` overrides the new `WritableDatabase` hook (item 8b) to keep entries with a size or any `HASH_REGISTRY` hash.
   - The checked build catches `Exception`, not `BaseException`.
+  - `_writable_entry` applies the same size-range and hash-validity rules as `_write`.
+  - A `null` hash value is skipped as absent.
   - `_write` passes `allow_nan=False` after converting non-finite floats and non-string keys.
   - `_load_entries` calls `json.loads` with a `parse_constant` that raises, and turns `ValueError` (including `JSONDecodeError`) and
     `RecursionError` into `InvalidFormat`.
