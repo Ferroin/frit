@@ -38,7 +38,7 @@ _LOGGER: Final = logging.getLogger(__name__)
 _ALGORITHMS: Final = tuple(HASH_SELECTORS.values())
 _IDENTIFIERS: Final = ('retroachievements_hash', 'libretro_crc')
 # Increment when core-owned report, detection, or hash semantics invalidate old reports.
-_REPORT_COMPATIBILITY: Final = 1
+_REPORT_COMPATIBILITY: Final = 2
 
 
 def _snapshot() -> tuple[str, dict[str, str], dict[str, tuple[FritPlugin, tuple[str, ...]]]]:
@@ -209,7 +209,7 @@ def rom_info(
         for path in required:
             record_path_dependency(path)
         with load() as rom:
-            required = (*required, rom.primary_path, *rom.secondary_paths)
+            required = (*required, rom.primary_path, *rom.secondary_paths, *rom.auxiliary_paths)
             if isinstance(rom, FlatROM):
                 required = (*required, *(patch.path for patch in rom.patches))
             for path in required:
@@ -226,11 +226,15 @@ def rom_info(
         observed.update(entry.dependencies)
     if lookup is not None and (cacheable is None or cacheable()):
         try:
+            # Loading the ROM or computing its info may lazy-load format, patch, or naming plugins.
+            # Store the entry under the post-load snapshot so subsequent lookups in the same process hit.
+            post_signature, post_versions, _ = _snapshot()
+            post_key = _digest((str(source), tuple(map(str, patches)), paths, options, post_signature, _REPORT_COMPATIBILITY))
             cache.put(
-                key, required[0], ROMInfoEntry(
-                    revision='', version=VERSION, format_id=format_id, plugins=versions, dependencies=tuple(observed),
+                post_key, required[0], ROMInfoEntry(
+                    revision='', version=VERSION, format_id=format_id, plugins=post_versions, dependencies=tuple(observed),
                     required=required, report=template, selected=names, hashes=prior_hashes, bindings=() if entry is None else entry.bindings,
-                ), previous=previous,
+                ), previous=previous if post_key == key else None,
             )
         except (OSError, RuntimeError, ValueError, sqlite3.Error) as error:
             _LOGGER.debug('Cannot write ROM info cache: %s', error)

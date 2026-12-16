@@ -122,12 +122,13 @@ def test_rom_info_drops_cached_entry_when_format_id_changes(tmp_path: Path) -> N
     config = CacheConfig.model_validate({'directory': tmp_path / 'cache'})
 
     class _FakeROM:
-        __slots__ = ('META', 'primary_path', 'secondary_paths', '_hash')
+        __slots__ = ('META', 'primary_path', 'secondary_paths', 'auxiliary_paths', '_hash')
 
         def __init__(self: '_FakeROM', format_id: str, hash_val: str) -> None:
             self.META = SimpleNamespace(id=format_id)
             self.primary_path = rom_path
             self.secondary_paths = ()
+            self.auxiliary_paths = ()
             self._hash = hash_val
 
         def serializable_info_without_hashes(self: '_FakeROM') -> dict[str, Any]:

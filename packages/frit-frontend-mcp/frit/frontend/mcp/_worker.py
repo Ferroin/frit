@@ -8,6 +8,7 @@ import contextlib
 from typing import TYPE_CHECKING, Any
 lazy import base64
 lazy import os
+lazy import stat
 
 lazy from threading import RLock
 
@@ -20,7 +21,7 @@ lazy from frit.core.rom.base import ROMFSFile
 lazy from frit.core.rom.fs.access import list_entries, resolve_path, stat_entry
 lazy from frit.core.types.cache import Cache, KeyedLock
 lazy from frit.core.types.exceptions import FRITException
-lazy from frit.core.util import path_dependencies_unchanged, record_path_dependency, track_path_dependencies
+lazy from frit.core.util import path_fingerprint, record_path_dependency, track_path_dependencies
 lazy from frit.core.verify import failed_rom_verification, failed_verification, verify_container, verify_rom
 lazy from mcp.server.mcpserver.exceptions import ToolError
 
@@ -64,6 +65,26 @@ class _CachedROM:
         self.dependencies = dependencies
 
 
+def _is_missing_path_fingerprint(path: Path, fingerprint: object) -> bool:
+    '''Return True when `fingerprint` represents a missing path (None or an ancestor directory).'''
+    if fingerprint is None:
+        return True
+    assert isinstance(fingerprint, tuple)
+    return fingerprint[0] != path and stat.S_ISDIR(fingerprint[3])
+
+
+def _rom_dependencies_unchanged(dependencies: set[PathDependency]) -> bool:
+    '''Check whether cached ROM dependencies are unchanged, ignoring unrelated mtime changes on ancestor directories of missing paths.'''
+    for path, recorded in dependencies:
+        current = path_fingerprint(path)
+        if current == recorded:
+            continue
+        if _is_missing_path_fingerprint(path, recorded) and _is_missing_path_fingerprint(path, current):
+            continue
+        return False
+    return True
+
+
 class ROMCache:
     '''ROMs loaded from submitted files in this process, reused by later calls with the same file and options.
 
@@ -98,7 +119,7 @@ class ROMCache:
 
             if cached is not None:
                 with cached.lock:
-                    if not path_dependencies_unchanged(cached.dependencies):
+                    if not _rom_dependencies_unchanged(cached.dependencies):
                         cached = None
 
             if cached is None:
