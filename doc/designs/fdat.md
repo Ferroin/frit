@@ -27,6 +27,30 @@ This work adds:
 - a BLAKE2b-256 digest in FRIT core;
 - a benchmark script that checks FDAT's size and parse time against Logiqx XML.
 
+## Glossary
+
+- **FRIT**: Ferroin's ROM Indexing Tool, a cross-platform Python library, command-line tool and MCP server for identifying and inspecting ROM
+  files and working with DATs. Its DAT support lives in `frit.core.dat`, with one plugin module per DAT format.
+- **DAT**: a database of ROM sets, published by groups such as No-Intro, Redump, TOSEC, Lost Level Archive and Final Burn Neo. Each
+  **entry** is one game or set, and each **item** is one file in it, with its size and hashes.
+- **`DatabaseMetadata`, `DatabaseEntry`, `EntryItem`**: FRIT's in-memory objects for a DAT's header, its entries and their items.
+- **`extra`**: a read-only mapping on each of those objects that holds format-specific data with no dedicated field, keyed by name.
+- **`FileDatabase`**: the base class for DAT formats read from a file. It loads the header and the entries separately, and caches loaded
+  entries.
+- **LRU cache**: the shared cache that limits how many databases keep their loaded entries in memory at once.
+- **Disk cache**: FRIT's on-disk cache of parsed DATs. Each format has a revision number in it; bumping the revision discards that format's
+  cached copies, which is needed when a reader's output changes.
+- **`WritableDatabase`**: the mixin for DAT formats FRIT can write. Its `write` method leaves out unwritable entries, then calls the
+  format's own writer.
+- **`WriteReport`, `LossRecorder`, `LossKind`**: how a write reports data the target format could not hold. Each loss is recorded on a
+  `LossRecorder` with a `LossKind` (`DROPPED_FIELD`, `MOVED_FIELD`, `CHANGED_VALUE` or `OMITTED_ENTRY`), and the caller gets them back in
+  the `WriteReport`.
+- **`FILE_HASHES`**: the fixed set of hashes FRIT matches files on: sha256, sha1, md5 and crc32.
+- **`rom_info_cache_action()` / `KEEP`**: how a plugin tells FRIT whether cached ROM reports stay valid after the plugin's version changes.
+  `KEEP` means they stay valid.
+- **ROM report compatibility revision**: the version marker on FRIT's cached ROM reports. Changing it makes FRIT rebuild them.
+- **FRIT's existing name handling**: the checks FRIT already applies before it uses an entry or item name, for example as a path.
+
 ## The Problem
 
 FRIT reads several DAT formats. None of them is a good format to store and exchange DATs in:
@@ -377,7 +401,8 @@ The work has three parts:
     `meta:x-*`: dropped;
   - values JSON cannot hold (such as bytes, sets or enums): converted to text or arrays the same way the Logiqx writer converts them, and
     reported as changed;
-  - entries with no size and no hash: left out, as for every other format.
+  - entries with no items that have a size or hash: left out with an `OMITTED_ENTRY` loss. This is done by the shared
+    `WritableDatabase.write` before the FDAT writer runs, as for every other writable format; the FDAT writer does not emit it.
 
 #### B6. Caching and threads
 
@@ -741,7 +766,8 @@ revision does not change, because no existing hash or default changes.
   - The version must match `^\d+\.\d+$`.
   - Warnings go through `_LOGGER: Final = logging.getLogger(__name__)`.
   - `_write` uses `json.dumps(..., ensure_ascii=False)` with `indent=1` or `separators=(',', ':')`. Losses use `LossRecorder` and
-    `LossKind` (`DROPPED_FIELD`, `CHANGED_VALUE`), with `scalar_text` / `fallback_text` for non-JSON values; sets become sorted arrays.
+    `LossKind` (`DROPPED_FIELD`, `CHANGED_VALUE`; `OMITTED_ENTRY` comes from the shared `WritableDatabase.write`), with `scalar_text` /
+    `fallback_text` for non-JSON values; sets become sorted arrays.
   - FRIT's `output_extension` picks the shortest listed extension and breaks ties alphabetically, so `.fdat` wins over `.json`.
 
   The module docstring describes the format as FRIT reads and writes it, as other format modules do.
@@ -796,7 +822,7 @@ revision does not change, because no existing hash or default changes.
   - **Losses:**
     - `identifiers`, `support`, hashes outside the registry and unmapped `extra` keys are reported as `DROPPED_FIELD`;
     - values JSON cannot represent are reported as `CHANGED_VALUE`;
-    - entries with no size and no hash are reported as `OMITTED_ENTRY`.
+    - entries with no items that have a size or hash are reported as `OMITTED_ENTRY` (by the shared `WritableDatabase.write`).
   - **Output extension:** `output_extension(FDATFile)` is `.fdat`.
   - **Round trips:**
     - FDAT → FRIT → FDAT gives identical bytes for both forms;
