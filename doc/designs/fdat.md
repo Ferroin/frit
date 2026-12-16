@@ -256,7 +256,7 @@ The work has three parts:
                      read                                    write
  FDAT file ──► probe (first 4 KiB) ──► FDATFile ◄── WritableDatabase.write ◄── any FRIT database
                                           │                     │
-              _load_metadata: prefix regex + header scan      ├─ build JSON object (core fields, hashes, meta)
+              _load_metadata: prefix regex + header scan        ├─ build JSON object (core fields, hashes, meta)
               (fallback: parse whole file)                      ├─ record losses in LossRecorder
               _load_entries: json.loads ──► checked build       └─ json.dumps (terse | indent=1), UTF-8, LF
                                           │
@@ -274,8 +274,7 @@ The work has three parts:
   - `header` (optional): an object.
   - `entries` (optional): an array of entry objects. If it is missing, the DAT has no entries.
 - **Order:** writers MUST write `$fdat` first and `header` second. Readers do not check key order. A file whose first key is not `$fdat` is always
-  rejected, because FRIT checks the start of the file on every load, including when the user
-  chooses the `fdat` format explicitly.
+  rejected, because FRIT checks the start of the file on every load, including when the user chooses the `fdat` format explicitly.
 - **No layout requirement:** any valid JSON whitespace is allowed.
 - **Extension:** writers MUST use `.fdat` for every file. Readers may also consider `.json` files during detection (B1).
 
@@ -459,11 +458,10 @@ Logiqx and ClrMamePro writers then write it as their own `year` field.
 
 - **Version check:** `$fdat` must be a `major.minor` string. Major version 1 is accepted, and any other major version is a format error.
   The minor version decides how unknown `kind` and `status` values are treated (A5).
-- **Warnings:** the reader logs one warning per distinct unknown hash name, `kind` value or `status` value per load of a file, naming the file,
-  using the module logger (`logging.getLogger(__name__)`). The number of warnings is bounded by the number of distinct unknown values, not by the
-  file size. Loads served from the disk cache or the LRU cache
-  do not parse the file and log no warnings, by design. No warning class is defined; a shared warning convention for `frit.core.dat` is a separate
-  task (see Alternative Q).
+- **Warnings:** the reader logs one warning per distinct unknown hash name, `kind` value or `status` value per load of a file, naming the file, using
+  the module logger (`logging.getLogger(__name__)`). The number of warnings is bounded by the number of distinct unknown values, not by the file
+  size. Loads served from the disk cache or the LRU cache do not parse the file and log no warnings, by design. No warning class is defined; a shared
+  warning convention for `frit.core.dat` is a separate task (see Alternative Q).
 
 #### B5. Writing
 
@@ -497,8 +495,7 @@ Logiqx and ClrMamePro writers then write it as their own `year` field.
   - `identifiers`, `support`, hashes outside the registry, and `extra` keys that are not `comment`, not in a namespace table and not
     `meta:x-*`: dropped, with a `DROPPED_FIELD` loss;
   - values JSON cannot hold: sets become arrays sorted by each element's JSON text, and bytes, enums and other values become text through
-    `scalar_text` /
-    `fallback_text`, each reported as `CHANGED_VALUE`;
+    `scalar_text` / `fallback_text`, each reported as `CHANGED_VALUE`;
   - entries with no item that has a size or a registry hash: left out with an `OMITTED_ENTRY` loss by the shared `WritableDatabase.write`.
     This includes entries whose items are all `nodump` with no size and no hash.
     The shared writer gains an overridable hook for this check. Its default keeps the current behaviour for every other format, which
@@ -512,8 +509,7 @@ Logiqx and ClrMamePro writers then write it as their own `year` field.
   cache needs a revision bump. The cache serializer already stores null, booleans, integers, floats, strings, arrays and string-keyed
   mappings (mappings with keys starting with `$` are stored as key-value pairs), so nested `x-*` data is cached and reloaded as an equal value.
 - **Threads:** reading and writing share no mutable state, so they are designed to be safe with the GIL and on free-threaded builds. A test has
-  several
-  threads parse the same file at once and checks that they get equal results.
+  several threads parse the same file at once and checks that they get equal results.
 
 ### Part C: Core digest and benchmark
 
@@ -521,6 +517,8 @@ Logiqx and ClrMamePro writers then write it as their own `year` field.
 
 - FRIT core gains a BLAKE2b digest with a 32-byte output, named `blake2b_256`, using Python's standard `hashlib`.
 - It is listed straight after `blake2b`, so it appears wherever FRIT lists its hashes and in the `all` selection.
+- `blake2b_256` is not a `hashlib` algorithm name, so it gets its own entry in FRIT's digest table, built with a `digest_size` of 32
+  (item 3). The comment on FRIT's list of standard `hashlib` digests and the `Hashes` docstring are updated to include it.
 - It needs no optional dependency and is not in `DEFAULT_HASHES`, so default ROM reports do not change.
 - **Cached ROM reports:** a cached report stores the concrete hash names it was made with, not `all`. When `all` gains `blake2b_256`, the
   cache (in FRIT's frontend ROM info code) sees one missing name and computes only that hash. No ROM report compatibility revision bump or cache
