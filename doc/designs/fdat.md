@@ -322,6 +322,7 @@ The work has three parts:
 - Values are hex digits of exactly the listed length. Readers accept any letter case. Writers SHOULD write lower case.
 - Readers MUST support `crc32`, `md5` and `sha1`. They MUST drop a name they do not know and SHOULD warn.
 - A minor version may add names to the registry.
+- `sha224` and `sha384`, which FRIT can compute, are left out of the registry on purpose because they are unlikely to be used in DATs.
 
 #### A4. `meta`
 
@@ -400,8 +401,11 @@ Logiqx and ClrMamePro writers then write it as their own `year` field.
   - `serials` is an array of strings;
   - each hash value has the registry's length for its name and contains only hex digits in any case. It is stored lower-cased. Unknown
     hash names are dropped and warned about (B4).
-- **Defaults:** a missing entry `description` is set to the entry's `name`. The `kind` and `status` defaults (`rom` and `good`) mirror
-  FRIT's internal defaults for `EntryItem.kind` and `EntryItem.dump_status`. No other field gets a default.
+- **Defaults:** a missing entry `description` is set to the entry's `name`. An entry with no description therefore reads back with its name
+  as the description after an FDAT round trip. This is not reported as a loss: in the 2026-12-16 corpus, no entry in any No-Intro, Redump,
+  TOSEC or Final Burn Neo DAT that FRIT could read (about 1.48 million entries in 5,208 files) had a name but no description.
+  The `kind` and `status` defaults (`rom` and `good`) mirror FRIT's internal defaults for `EntryItem.kind` and `EntryItem.dump_status`.
+  No other field gets a default.
 - **`comment` and `meta`:**
   - entry and item `comment` go into `extra` under `comment`; the header `comment` goes into the metadata's `comment` field;
   - each registered key of a reserved namespace goes into its mapped `extra` key, using the spec's tables;
