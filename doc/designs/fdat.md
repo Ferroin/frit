@@ -49,6 +49,22 @@ This work adds:
 - **`rom_info_cache_action()` / `KEEP`**: how a plugin tells FRIT whether cached ROM reports stay valid after the plugin's version changes.
   `KEEP` means they stay valid.
 - **ROM report compatibility revision**: the version marker on FRIT's cached ROM reports. Changing it makes FRIT rebuild them.
+- **`InvalidFormat`**: the exception FRIT raises when a file does not match, or is not valid in, the format it is read as.
+- **`ItemKind`, `DumpStatus`**: FRIT's enumerations for an item's kind (`rom`, `disk`, `sample`; default `rom`) and its dump status (`good`,
+  `baddump`, `nodump`, `verified`; default `good`).
+- **`CreateFlag`**: FRIT's description of one option a writable format accepts, with its type, default and documentation. FDAT's `indent`
+  flag is one.
+- **`scalar_text`, `fallback_text`**: shared helpers the DAT writers use to turn an `extra` value into text: `scalar_text` for single values
+  such as strings, numbers and booleans, and `fallback_text` for anything else, such as binary data.
+- **`output_extension`**: the shared function that picks the extension FRIT names written DAT files with. It takes the shortest of the
+  format's listed extensions, breaking ties alphabetically.
+- **`HASH_SELECTORS`, `DEFAULT_HASHES`**: in FRIT's hash library, the names a user can select hashes by (including `all`), and the hashes FRIT
+  computes when the user selects none.
+- **RetroAchievements snapshot (`frit-ra-json`)**: a FRIT DAT format: a saved snapshot of the RetroAchievements games for one console,
+  loaded from its `index.json` file. It is the other JSON-based format FRIT detects, so FDAT detection must not match it.
+- **No-Intro style date stamp**: the date form used in No-Intro DAT headers, `YYYYMMDD-HHMMSS`, for example `20260621-151053`.
+- **`pex-bootstrap`**: a dependency group in FRIT's `pyproject.toml` holding the tools that FRIT's PEX build script bootstraps. It must
+  never be installed into an environment, so test commands exclude it.
 - **FRIT's existing name handling**: the checks FRIT already applies before it uses an entry or item name, for example as a path.
 
 ## The Problem
@@ -284,7 +300,7 @@ The work has three parts:
 | item | `meta` | object | no | none | see A4 |
 
 - The header `date` should be an ISO 8601 calendar date. It may be followed by a space and a time to the minute or second, with no fraction of
-  a second. It may instead be a No-Intro style date stamp. This is a writer rule. Readers keep the string as written.
+  a second. It may instead be a No-Intro style date stamp, such as `20260621-151053`. This is a writer rule. Readers keep the string as written.
 - `homepage` is a free-form name for the DAT's source. `url` is a URL for it.
 - `parent` names another entry in the same file. Readers do not check that the named entry exists.
 - A `nodump` item may have no hashes.
@@ -384,7 +400,8 @@ Logiqx and ClrMamePro writers then write it as their own `year` field.
   - `serials` is an array of strings;
   - each hash value has the registry's length for its name and contains only hex digits in any case. It is stored lower-cased. Unknown
     hash names are dropped and warned about (B4).
-- **Defaults:** a missing entry `description` is set to the entry's `name`. No other field gets a default beyond FRIT's own.
+- **Defaults:** a missing entry `description` is set to the entry's `name`. The `kind` and `status` defaults (`rom` and `good`) mirror
+  FRIT's internal defaults for `EntryItem.kind` and `EntryItem.dump_status`. No other field gets a default.
 - **`comment` and `meta`:**
   - entry and item `comment` go into `extra` under `comment`; the header `comment` goes into the metadata's `comment` field;
   - each registered key of a reserved namespace goes into its mapped `extra` key, using the spec's tables;
@@ -964,9 +981,8 @@ revision does not change, because no existing hash or default changes.
   - `.github/scripts/check-labels.py` if a file is renamed or removed;
   - then `reuse lint` last.
 - **Other Python versions and free-threaded builds**: run the pytest runs root `AGENTS.md` requires.
-- **Windows**:
-  - push the branch to `win-test`;
-  - run pytest in `D:\ai-workspace\frit\fdat`, with `--basetemp` under `D:\ai-workspace\frit\tmp\claude\...`.
+- **Cross-platform**: the full pytest suite passes on every operating system FRIT supports, including Windows, not only on the development
+  system. In particular, file reading, UTF-8 handling, byte-order marks and LF line endings in written files behave the same everywhere.
 - **Coverage**: every branch of `fdat.py` covered, including each error path in B3 and B4, and the `digest_size` path in `hash.py`.
 - **Acceptance**: `tools/bench_fdat.py` on the full No-Intro, Redump, TOSEC and Lost Level Archive corpus, with `--workers 1`, passes every
   limit in Goal 6. FBNeo is included with `--non-gating fbneo`; its results are recorded, and size failures there are expected.
