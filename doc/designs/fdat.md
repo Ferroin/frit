@@ -148,8 +148,6 @@ parses FDAT in 0.39 to 0.51 times the time defusedxml takes for the same data as
     parser sets.
   - Keys that several formats write, and possibly some that only one format writes, go in the `frit` namespace, possibly renamed to be
     clearer.
-- **How readers warn.** `frit.core.dat` has no warning convention. The proposal is one `warnings.warn` per distinct unknown hash name, or per
-  unknown `kind` or `status` in a newer minor version, per file.
 - **The Redump *Audio CD* outlier.** This one DAT parsed at 1.27 to 1.28 times the Logiqx time, against 0.50 for Redump on average. It passes
   the 99th-percentile limit, but the reason is unknown and should be found during implementation.
 
@@ -224,7 +222,8 @@ The work has three parts:
   - `entries` (optional): an array of entry objects. If it is missing, the DAT has no entries.
 - **Order:** writers MUST write `$fdat` first and `header` second. Readers do not check key order. Detection fails if `$fdat` is not first.
 - **No layout requirement:** any valid JSON whitespace is allowed.
-- **Extension:** `.fdat` is preferred, and `.json` is accepted.
+- **Extension:** writers MUST use `.fdat` for every file. Readers also accept `.json`, but only so that files with that extension are
+  considered during file detection. Detection itself goes by content.
 
 #### A2. Fields
 
@@ -289,10 +288,14 @@ The work has three parts:
 
 - A reader that supports major version N reads every file `N.x`. It rejects any other major version.
 - A minor version may add fields, hash names, namespaces, and `kind` or `status` values.
+- **Scope of minor-version compatibility:** a reader can read a file from a newer minor version so that it keeps the data its own revision can
+  represent. It is not meant to keep data that only the newer revision defines. Such data may be dropped or replaced with defaults.
 - **Unknown keys:** readers ignore them.
 - **Unknown `kind` or `status` values:**
   - In a file whose minor version is newer than the reader's, the reader uses the default (`rom` or `good`) and SHOULD warn.
   - In any other file, the value is an error.
+  - Using `good` for an unknown `status` works the same way existing tools already treat DATs that list no dump status: a file with no status
+    is taken as a good dump.
 
 #### A6. Security considerations (spec)
 
@@ -309,7 +312,7 @@ The work has three parts:
 
 - **Module:** `frit.core.dat.formats.fdat` defines `FDATFile(FileDatabase, WritableDatabase)`:
   - `name='FRIT FDAT'` and `id='fdat'`;
-  - `file_extensions=frozenset({'.fdat', '.json'})`;
+  - `file_extensions=frozenset({'.fdat', '.json'})`. `.json` is listed only for detection, and the writer always uses `.fdat`;
   - one write flag, `indent` (bool, default `True`): `True` writes the indented form and `False` the terse form.
 - **Registration:** the module is added to `frit.core.dat.formats` like the other built-in modules: the lazy import, the plugin tuple and
   `__all__`.
@@ -361,10 +364,10 @@ The work has three parts:
   - `$fdat` must be a string matching `^\d+\.\d+$`. Major version 1 is accepted, and any other major version raises `InvalidFormat`.
   - The minor version decides how unknown `kind` and `status` values are treated (A5).
 - **Warnings:**
-  - The module defines `FDATWarning(UserWarning)`.
   - The reader collects unknown hash names, and unknown `kind` and `status` values, while it builds the entries.
-  - It then calls `warnings.warn` once per distinct name or value, naming the file. A large file therefore cannot flood the output, and
-    callers can filter or escalate the warnings with the standard `warnings` tools.
+  - It then logs one warning per distinct name or value through the module's logger (`logging.getLogger(__name__).warning`), naming the
+    file, so a large file cannot flood the log.
+  - No warning class is defined. Cleaner warning handling for `frit.core.dat` is a separate task (see Alternative Q).
 
 #### B5. Writing
 
@@ -567,6 +570,13 @@ The work has three parts:
 - **Reason for Rejection**: Rejected by author in favour of fixed key tables in the spec. Keys that several formats share go in the `frit`
   namespace.
 
+### Alternative Q: A warning class (`FDATWarning`) raised through `warnings.warn`
+
+- **Pros**: Callers can filter warnings, or turn them into errors, with the standard `warnings` tools.
+- **Cons**: It would set a convention for all of `frit.core.dat` from inside one format plugin.
+- **Reason for Rejection**: Rejected by author. The FDAT reader logs warnings through its module logger. Cleaner warning handling for
+  `frit.core.dat` is a separate task.
+
 --------------------------------------------------------------------------------
 
 ## Non-Functional Requirements
@@ -684,7 +694,6 @@ revision does not change, because no existing hash or default changes.
 - **Proposed Changes**: As B1–B6. Public names:
   - `FDATFile(FileDatabase, WritableDatabase, ...)` with `name='FRIT FDAT'`, `id='fdat'`, `file_extensions=frozenset({'.fdat', '.json'})`
     and `write_flags={'indent': CreateFlag(type=bool, default=True, doc=...)}`
-  - `FDATWarning(UserWarning)`
   - `FDAT_VERSION: Final = (1, 0)`
   - `HASH_REGISTRY: Final[frozendict[str, int]]`: each name and its hex length, in registry order.
 
@@ -695,8 +704,8 @@ revision does not change, because no existing hash or default changes.
 
   Functions:
   - `_probe`, `_load_metadata`, `_load_entries` and `_write`;
-  - private helpers `_header`, `_entry`, `_item`, `_hashes`, `_meta_in`, `_meta_out`, and `_LoadState`, which collects warnings for one
-    load.
+  - private helpers `_header`, `_entry`, `_item`, `_hashes`, `_meta_in`, `_meta_out`, and `_LoadState`, which collects the names and
+    values to warn about for one load.
 
   The module docstring describes the format as FRIT reads and writes it, as other format modules do.
 
@@ -727,7 +736,7 @@ revision does not change, because no existing hash or default changes.
     - each registry name;
     - upper and mixed case, stored lower-cased;
     - wrong length, non-hex and non-string values rejected with their location;
-    - an unknown name dropped with one `FDATWarning`, even when it appears many times.
+    - an unknown name dropped with one logged warning, even when it appears many times (checked with `caplog`).
   - **Sizes:** 0 and 2^53 − 1 accepted; −1, 2^53, `true` and `1.0` rejected.
   - **Enum values:** in a `1.0` file, an unknown `kind` or `status` is rejected. In a `1.1` file it becomes the default, with a warning.
   - **Versions:** `"1.0"` and `"1.9"` read; `"2.0"`, `1.0` as a number, and `"1"` rejected.
