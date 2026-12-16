@@ -165,7 +165,7 @@ parses FDAT in 0.39 to 0.51 times the time defusedxml takes for the same data as
 - **Changes to the CLI, the MCP server or the configuration file**, beyond what registering a new DAT format plugin already gives them.
 - **Parse modes, JSONL, or any other storage form** besides the single JSON object.
 - **New runtime dependencies** such as Pydantic, orjson or msgspec.
-- **FDAT fields for FRIT's `support` and `identifiers`.** The writer drops them and reports the loss.
+- **FDAT fields for FRIT's `support` and `identifiers`.** The writer drops them and reports the loss (Alternative I).
 - **Parsing or normalizing dates on read.** The header `date` stays a string. The spec gives the allowed forms as a writer rule.
 - **Final Burn Neo DATs as a gating set.** They are measured and reported, but they do not decide acceptance (Goal 6, Alternative M).
 - **Fixing other formats' parsers.** FRIT's Logiqx parser rejects one No-Intro DAT for an empty `size` attribute. That is a separate issue.
@@ -178,6 +178,7 @@ parses FDAT in 0.39 to 0.51 times the time defusedxml takes for the same data as
     parser sets.
   - Keys that several formats write, and possibly some that only one format writes, go in the `frit` namespace, possibly renamed to be
     clearer.
+  - A4 gives an example row for the `frit` namespace.
 - **The Redump *Audio CD* outlier.** This one DAT parsed at 1.27 to 1.28 times the Logiqx time, against 0.50 for Redump on average. It passes
   the 99th-percentile limit, but the reason is unknown and should be found during implementation.
 
@@ -315,6 +316,16 @@ The work has three parts:
 - **Private namespaces:** names starting with `x-`. Readers keep them unchanged.
 - **Other names:** a minor version may register new namespaces. Readers ignore namespace names they do not know.
 - **Unknown keys inside a reserved namespace:** readers ignore them, the same as unknown keys anywhere else.
+
+**Example:** the Logiqx, ClrMamePro and MAME listxml readers all keep an entry's release year in `extra` under `year`, so it belongs in the
+`frit` namespace. Its row in the spec's table would read:
+
+| Namespace | Level | FDAT key | Value type | FRIT `extra` key |
+|---|---|---|---|---|
+| `frit` | entry | `year` | string | `year` |
+
+An entry with `extra['year'] = '1994'` is written as `"meta": {"frit": {"year": "1994"}}`, and read back to the same `extra` value. The
+Logiqx and ClrMamePro writers then write it as their own `year` field.
 
 #### A5. Versions and unknown values
 
@@ -524,7 +535,10 @@ The work has three parts:
 
 - **Pros**: Conversion keeps more of FRIT's data, including the No-Intro `id`.
 - **Cons**: Two more fields in the spec and the reader.
-- **Reason for Rejection**: Rejected by author. No reason was recorded during brainstorming. The writer drops both and reports the loss.
+- **Reason for Rejection**: Rejected by author. The writer drops both and reports the loss.
+  - `support` is only set by FRIT's RetroAchievements handling. None of the regular DAT file readers set it, and the Logiqx and ClrMamePro
+    writers already drop it, so a DAT file format has no use for it.
+  - `identifiers` is deferred until something actually needs it in FDAT. A later minor version can add it as a new field.
 
 ### Alternative J: Pydantic models for validation
 
