@@ -160,7 +160,7 @@ This design starts again from the current FRIT code.
 
    The table below is informational, not the acceptance result. It comes from prototype code run on 2026-12-16, with 8 files timed in
    parallel. Acceptance uses the final benchmark with its defaults (C2). Every gating set passes in this run. FBNeo's terse size comes from the
-   2026-12-16 size run, which used an earlier layout set; its indented size and parse times were not measured:
+   2026-12-16 size run, which measured the same terse form, so the figure is comparable; its indented size and parse times were not measured:
 
    | Set | DATs | Size, terse: mean / p99 | Size, indented: mean / p99 | Parse, terse: mean / p99 | Parse, indented: mean / p99 |
    |---|---|---|---|---|---|
@@ -383,6 +383,8 @@ Logiqx and ClrMamePro writers then write it as their own `year` field.
 
 - **Large integers:** integers may be of any size in JSON. Readers MUST reject a `size` outside 0 to 2^53 − 1.
 - **Non-finite numbers:** `NaN` and `Infinity` are not valid JSON and MUST be rejected.
+- **Header size:** readers MAY limit how many bytes they read to find the end of the header. FRIT's limit is 16 MiB (B2). A file whose header
+  is larger may not be portable between readers.
 - **Nesting depth:** any value can be nested, including under keys a reader ignores, because the JSON parser reads the whole document.
   Readers MAY set a depth limit, and FRIT's reader turns a parser recursion failure into a format error.
 - **Duplicate keys:** writers MUST NOT write duplicate keys. A file with duplicate keys does not conform. Readers SHOULD reject it or keep
@@ -408,7 +410,7 @@ Logiqx and ClrMamePro writers then write it as their own `year` field.
 #### B2. Reading
 
 - **Header only:** when the file starts with `$fdat` followed by `header`, as writers must produce it, the reader reads the file in chunks
-  and stops as soon as the header object is complete. It never reads more than a fixed cap; a header that does not end within the cap is a
+  and stops as soon as the header object is complete. It never reads more than 16 MiB; a header that does not end within the cap is a
   format error. Otherwise it parses the whole file and takes `header` from it. Either way, it checks the version (B4).
 - **Decoding:** both the header path and the full load decode UTF-8 with an optional byte-order mark and strict error handling, so the two
   paths accept and reject the same bytes.
@@ -455,9 +457,8 @@ Logiqx and ClrMamePro writers then write it as their own `year` field.
 - **Version check:** `$fdat` must be a `major.minor` string. Major version 1 is accepted, and any other major version is a format error.
   The minor version decides how unknown `kind` and `status` values are treated (A5).
 - **Warnings:** the reader logs one warning per distinct unknown hash name, `kind` value or `status` value per load of a file, naming the file,
-  using the
-  package's usual module logger. The number of warnings is bounded by the number of distinct unknown values, not by the file size. No warning class
-  is defined; a shared warning convention for `frit.core.dat` is a separate task (see Alternative Q).
+  using the package's usual module logger. The number of warnings is bounded by the number of distinct unknown values, not by the file size. No
+  warning class is defined; a shared warning convention for `frit.core.dat` is a separate task (see Alternative Q).
 
 #### B5. Writing
 
@@ -489,6 +490,7 @@ Logiqx and ClrMamePro writers then write it as their own `year` field.
   - values JSON cannot hold: sets become sorted arrays, and bytes, enums and other values become text through `scalar_text` /
     `fallback_text`, each reported as `CHANGED_VALUE`;
   - entries with no item that has a size or a registry hash: left out with an `OMITTED_ENTRY` loss by the shared `WritableDatabase.write`.
+    This includes entries whose items are all `nodump` with no size and no hash.
     FRIT's shared check normally keeps only entries with a size or one of the four `FILE_HASHES`; FDAT widens it to any registry hash, so
     an FDAT file whose items have only, for example, `blake3` hashes keeps those entries when converted to FDAT.
 
@@ -671,15 +673,17 @@ Logiqx and ClrMamePro writers then write it as their own `year` field.
 - **Cons:** FDAT's fixed cost per item is at its worst there. FBNeo reached 1.29 times on average with one item per line, a different layout
   from the final indented form, so it may fail the size limits.
 - **Reason for Rejection:** Rejected by author. FBNeo stays in the corpus as a non-gating set:
-  its results are reported, and size failures there are expected and accepted.
+  its results are reported, and size failures there are accepted.
 
 ### Alternative N: Tighter parse-time targets (the original proposal)
 
 - **Description:** At most 5% slower on average and 20% slower at the 99th percentile.
 - **Pros:** A stricter guarantee that FDAT loads close to Logiqx speed.
-- **Cons:** The limits were set before the reader design was known, and a validating reader could not meet them.
-- **Reason for Rejection:** Rejected by author. They were relaxed to 15% and 30% before the reader was redesigned. The prototype reader passed
-  both in the 2026-12-16 run.
+- **Cons:** The limits were set before the reader design was known, when the earlier attempt's reader took 1.17 to 1.51 times the Logiqx
+  time.
+- **Reason for Rejection:** Rejected by author. They were relaxed to 15% and 30% when the structure was revised, before any prototype was
+  measured. The 2026-12-16 prototype also falls inside the original limits, but the looser limits are kept as headroom for the final
+  reader and for slower machines.
 
 ### Alternative O: JSON5, TOML, YAML, XML or a binary encoding (the original proposal)
 
@@ -739,8 +743,8 @@ Logiqx and ClrMamePro writers then write it as their own `year` field.
 | Risk | Impact | Mitigation or acceptance |
 |---|---|---|
 | Hostile input (huge integers, `NaN`, deep nesting, wrong types) | Crashes or wrong data | Every case is a format error (A6, B2, B3). |
-| Loading temporarily holds the raw text, the parsed JSON tree and the FRIT objects at once, unlike the streaming Logiqx reader | Higher peak memory than Logiqx for very large DATs | Accepted; the benchmark measures the peak (C2), and FRIT keeps every loaded entry in memory afterwards anyway. |
-| A hostile compressed file is very large once decompressed | Listing it could exhaust memory | The header read stops after a fixed cap (B2). A full load still reads the whole file, as for every format. |
+| Loading temporarily holds the raw text, the parsed JSON tree and the FRIT objects at once, unlike the streaming Logiqx reader | Higher peak memory than Logiqx for very large DATs | Accepted; the benchmark measures the peak (C2), and FRIT keeps the loaded entries in memory afterwards, subject to the LRU cache. |
+| A hostile compressed file is very large once decompressed | Listing it could exhaust memory | The header read stops after 16 MiB (B2). A full load still reads the whole file, as for every format. |
 | FBNeo-style DATs exceed the size limits | FDAT is larger than Logiqx for DATs with many small ROMs | Accepted: FBNeo is measured but non-gating (Goal 6, Alternative M). |
 | The Redump *Audio CD* parse outlier is unexplained | A hidden slow path in the reader | To be investigated during implementation (Open Questions, Audio CD outlier); it passed in the 2026-12-16 prototype run. |
 | An unknown `status` in a newer minor version is read as `good` | A new non-good status could hide a bad dump | Accepted, governed by the version policy: a status that cannot be read as `good` needs a new major version (A5, Alternative S). |
@@ -748,8 +752,6 @@ Logiqx and ClrMamePro writers then write it as their own `year` field.
 | Unmapped `extra` keys and unknown hash names are dropped | Data loss on conversion or with newer files | Dropped keys are reported as losses, and unknown hashes are warned about (B4, B5, Alternatives K and R). |
 
 ### Accepted Trade-offs
-
-Accepted:
 
 - **The thread test (B6) is limited.** Parsing the same file from several threads checks that reading shares no mutable state, but it cannot
   prove that races are absent.
