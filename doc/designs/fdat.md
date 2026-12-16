@@ -316,117 +316,98 @@ The work has three parts:
 
 #### B1. Format class and detection
 
-- **Module:** `frit.core.dat.formats.fdat` defines `FDATFile(FileDatabase, WritableDatabase)`:
-  - `name='FRIT FDAT'` and `id='fdat'`;
-  - `file_extensions=frozenset({'.fdat', '.json'})`. `.json` is listed only for detection, and the writer always uses `.fdat`;
-  - one write flag, `indent` (bool, default `True`): `True` writes the indented form and `False` the terse form.
-- **Registration:** the module is added to `frit.core.dat.formats` like the other built-in modules: the lazy import, the plugin tuple and
-  `__all__`.
-- **Detection:** `_probe` matches `\A(\xef\xbb\xbf)?\s*\{\s*"\$fdat"\s*:` against the first 4,096 bytes (`PROBE_SIZE`). This does not
-  conflict with the RetroAchievements snapshot format (`frit-ra-json`), which matches `{"format": ...}`.
+- **Format:** a new built-in DAT format plugin, `FDATFile`, named "FRIT FDAT" with the format ID `fdat`. It can be read and written.
+- **Extensions:** the plugin lists `.fdat` and `.json`. `.json` is listed only so those files are considered during detection, which goes
+  by content.
+- **Output extension:** FDAT writers MUST use `.fdat`, the official extension. In FRIT, the `.fdat` output extension comes from how FRIT
+  chooses among a format's listed extensions. That choice is an implementation detail of FRIT and does not change the rule for writers. A
+  test checks that FRIT writes FDAT files with `.fdat`.
+- **Write option:** one flag, `indent`, on by default. On writes the indented form, off the terse form.
+- **Detection:** a file is FDAT when, after an optional byte-order mark and whitespace, it starts with `{` and the key `$fdat`. This does
+  not overlap with the RetroAchievements snapshot format, which starts with a `format` key.
 
 #### B2. Reading
 
-- **`_load_metadata`:**
-  - Match `\A(\xef\xbb\xbf)?\s*\{\s*"\$fdat"\s*:\s*"[^"\\]*"\s*,\s*"header"\s*:` on the start of the file. If it matches, read the
-    file, decode it as UTF-8 (with an optional byte-order mark), and decode only the header object with `json.JSONDecoder.raw_decode` at the
-    end of the match.
-  - Otherwise, parse the whole file and take `header`.
-  - Check the version as in B4.
-- **`_load_entries`:** read the whole file and call `json.loads`.
-  - `parse_constant` raises an error, which rejects `NaN` and `Infinity`.
-  - `ValueError` (including `JSONDecodeError`) and `RecursionError` become `InvalidFormat`.
-  - The checked build (B3) then runs.
-- **No cache between the two loads.** `FileDatabase` already caches loaded entries. Reading the header from the start of the file avoids a
-  second full parse.
+- **Header only:** when the file starts with `$fdat` followed by `header`, as writers must produce it, the reader decodes only the header
+  object and stops. Otherwise it parses the whole file and takes `header` from it. Either way, it checks the version (B4).
+- **Entries:** the reader parses the whole file as JSON, then builds FRIT's entries with the checks in B3.
+- **Errors:** invalid JSON, `NaN` or `Infinity`, and nesting too deep for the parser are all reported as a format error.
+- **No extra cache:** FRIT already caches loaded entries, and reading the header from the start of the file avoids a second full parse.
 
 #### B3. Checked build
 
-- **Approach:** prebuilt lookup tables, `type(x) is T` checks, and direct `DatabaseEntry` / `EntryItem` construction, with no validation
-  library. This is the prototype that met the acceptance criteria.
-- **Error reporting:** every failure raises `InvalidFormat` with its location, for example `entries[12].items[3]: bad size`.
+- **Approach:** hand-written type and value checks while building FRIT's objects, with no validation library. This is the approach that
+  met the acceptance criteria in the prototype.
+- **Error reporting:** every failure is a format error that names its location, for example `entries[12].items[3]: bad size`.
 - **Checks:**
-  - The top level, `header`, each entry and each item are objects. `entries` and `items` are arrays when present.
-  - Entry and item `name` are strings. The other string fields are strings or `null` when present.
-  - `size` is an `int` (not a `bool`) from 0 to 2^53 − 1.
-  - `kind` and `status` are looked up in dictionaries built from `ItemKind` and `DumpStatus`. Unknown values follow A5.
-  - `serials` is an array of strings, stored as a `frozenset`.
-  - Each hash name is looked up in a table that holds one compiled `fullmatch` regex per registry name (`[0-9a-fA-F]{N}`). The value must
-    match, and is stored lower-cased. Unknown names are dropped and recorded for a warning.
-- **Defaults:**
-  - A missing entry `description` is set to the entry's `name`.
-  - No other field gets a default beyond FRIT's own dataclass defaults.
+  - the top level, `header`, each entry and each item are objects; `entries` and `items` are arrays when present;
+  - entry and item `name` are strings, and the other text fields are strings or `null` when present;
+  - `size` is a whole number (not a boolean) from 0 to 2^53 − 1;
+  - `kind` and `status` are known values, or follow A5;
+  - `serials` is an array of strings;
+  - each hash value has the registry's length for its name and contains only hex digits in any case. It is stored lower-cased. Unknown
+    hash names are dropped and warned about (B4).
+- **Defaults:** a missing entry `description` is set to the entry's `name`. No other field gets a default beyond FRIT's own.
 - **`comment` and `meta`:**
-  - Entry and item `comment` go to `extra['comment']`. The header `comment` goes to `DatabaseMetadata.comment`.
-  - `meta` (must be an object):
-    - each registered key of a reserved namespace goes to its mapped `extra` key, using the table from the spec;
-    - each `x-*` namespace object goes, unchanged, to `extra['meta:x-<name>']`;
-    - everything else is ignored.
-  - When there is no `meta` or `comment`, objects share one empty `frozendict` and allocate nothing.
+  - entry and item `comment` go into `extra` under `comment`; the header `comment` goes into the metadata's `comment` field;
+  - each registered key of a reserved namespace goes into its mapped `extra` key, using the spec's tables;
+  - each `x-*` namespace goes, unchanged, into `extra` under `meta:x-<name>`;
+  - everything else in `meta` is ignored.
 
 #### B4. Versions and warnings
 
-- **Version check:**
-  - `$fdat` must be a string matching `^\d+\.\d+$`. Major version 1 is accepted, and any other major version raises `InvalidFormat`.
-  - The minor version decides how unknown `kind` and `status` values are treated (A5).
-- **Warnings:**
-  - The reader collects unknown hash names, and unknown `kind` and `status` values, while it builds the entries.
-  - It then logs one warning per distinct name or value through the module's `_LOGGER` (the package convention,
-    `_LOGGER: Final = logging.getLogger(__name__)`), naming the file, so a large file cannot flood the log.
-  - No warning class is defined. Cleaner warning handling for `frit.core.dat` is a separate task (see Alternative Q).
+- **Version check:** `$fdat` must be a `major.minor` string. Major version 1 is accepted, and any other major version is a format error.
+  The minor version decides how unknown `kind` and `status` values are treated (A5).
+- **Warnings:** the reader logs one warning per distinct unknown hash name, `kind` value or `status` value in each file, naming the file,
+  using the package's usual module logger. A large file therefore cannot flood the log. No warning class is defined; cleaner warning
+  handling for `frit.core.dat` is a separate task (see Alternative Q).
 
 #### B5. Writing
 
-- **Output object:** `_write` builds one JSON object.
-- **Key order:** `$fdat`, `header`, `entries`, then a fixed key order inside each object:
-  - entry: `name`, `description`, `parent`, `category`, `serials`, `comment`, `meta`, `items`;
-  - item: `name`, `kind`, `size`, `status`, `serial`, `hashes`, `comment`, `meta`.
-- **What is left out:**
-  - values that equal their default (`kind: rom`, `status: good`, a description equal to the name);
-  - absent values;
-  - empty arrays and objects.
-- **Deterministic order:** hashes in registry order, `serials` sorted, and entries in database order.
-- **Output encoding:**
-  - `json.dumps(..., ensure_ascii=False)`, with `indent=1` or with `separators=(',', ':')`;
-  - UTF-8, LF line endings, a trailing newline, and no byte-order mark.
-- **Losses** are recorded with the existing `LossRecorder` and `LossKind`, as the Logiqx writer does:
-  - `identifiers`, `support` on entries and items, and hashes outside the registry: `DROPPED_FIELD`;
-  - `extra` keys that are not `comment`, not in a namespace table and not `meta:x-*`: `DROPPED_FIELD`;
-  - `meta:x-*` values and registered `extra` values that are not JSON-representable, such as `bytes`, sets or enums: converted the way the
-    Logiqx writer does with `scalar_text` / `fallback_text`, with a `CHANGED_VALUE` loss. Sets become sorted arrays.
-- **Entries with no size and no hash** are left out by `WritableDatabase.write` with an `OMITTED_ENTRY` loss, as for every other format.
+- **Output:** one JSON object, with `$fdat`, `header` and `entries` in that order, and a fixed key order inside entries and items.
+- **What is left out:** values equal to their default (`kind: rom`, `status: good`, a description equal to the name), absent values, and
+  empty arrays and objects.
+- **Deterministic output:** hashes in registry order, serials sorted, entries in database order.
+- **Encoding:** UTF-8 without a byte-order mark, non-ASCII text written unescaped, LF line endings and a trailing newline. The indented form
+  indents by one space per level; the terse form has no whitespace outside strings.
+- **Losses:** reported through FRIT's existing loss reporting, as the Logiqx writer does:
+  - `identifiers`, `support`, hashes outside the registry, and `extra` keys that are not `comment`, not in a namespace table and not
+    `meta:x-*`: dropped;
+  - values JSON cannot hold (such as bytes, sets or enums): converted to text or arrays the same way the Logiqx writer converts them, and
+    reported as changed;
+  - entries with no size and no hash: left out, as for every other format.
 
 #### B6. Caching and threads
 
-- **Disk cache:** FDAT is a new format ID, so no cache revision bump is needed (`diskcache._FORMAT_REVISIONS`).
-- **Threads:** reading has no shared mutable state. The lookup tables are module-level and read-only, and warnings are collected per load.
+- **Disk cache:** FDAT is a new format ID, so no existing cache needs a revision bump.
+- **Threads:** reading and writing share no mutable state, so they work with the GIL and on free-threaded builds.
 
 ### Part C: Core digest and benchmark
 
 #### C1. `blake2b_256`
 
-- `HashlibHash.__init__` gains an optional keyword, `digest_size: int | None = None`, which is passed on to `hashlib.new`.
-- `frit.core.rom.hash._DIGESTS` gets `'blake2b_256': lambda: HashlibHash('blake2b', digest_size=32)`, straight after `blake2b`.
-- Because of that it appears in `HASH_SELECTORS`, in `available_hashes()` and in the `all` selection.
-- It needs no optional dependency, and it is not in `DEFAULT_HASHES`, so default ROM reports do not change.
+- FRIT core gains a BLAKE2b digest with a 32-byte output, named `blake2b_256`, using Python's standard `hashlib`.
+- It is listed straight after `blake2b`, so it appears wherever FRIT lists its hashes and in the `all` selection.
+- It needs no optional dependency and is not a default hash, so default ROM reports do not change.
 
 #### C2. Benchmark tool
 
-- **Script:** `tools/bench_fdat.py` is standard library only, plus FRIT. It takes the corpus sets as `NAME=DIR` arguments.
+- **Script:** a standalone benchmark script in `tools/`, using only the standard library and FRIT. It takes the corpus sets as arguments.
 - **Per file:**
-  - load the DAT once with FRIT's own detection and strip what FDAT cannot hold;
+  - load the DAT once with FRIT and strip what FDAT cannot hold;
   - exclude it if it has fewer than 10 entries;
   - write Logiqx and both FDAT forms from the same objects in memory;
   - check that FDAT reads back to the same entries;
-  - time the defusedxml Logiqx load (`frit.native.dat` blocked) and the FDAT load of each form, with one warm-up run then 5 timed runs;
+  - time the pure-Python Logiqx load (with FRIT's native DAT parser blocked) and the FDAT load of each form, with one warm-up run then 5
+    timed runs;
   - record the sizes.
-- **Output:** for each set, the mean, 95th and 99th percentiles and maximum of the per-file ratios, with pass or fail against Goal 6, as a table.
-  It also writes the full results as JSON, with the Python version and the platform.
-- **Options:**
-  - `--workers N` for parallel timing (default 1, for the least contention);
-  - `--manifest FILE` to write the corpus manifest: set, file name, sha256 and modification date.
-  - It never records local paths.
-- **Manifest:** `tools/fdat-corpus.json` holds the manifest of the corpus used for the recorded results.
+- **Output:** for each set, the mean, 95th and 99th percentiles and maximum of the per-file ratios, with pass or fail against Goal 6, plus
+  the full results with the Python version and platform. It never records local paths.
+- **Gating:** only the Goal 6 criteria, measured with the defaults (one worker, 5 runs, 10-entry minimum), decide acceptance. The other
+  options (parallel workers, a different run count or minimum, the full-results file and the corpus manifest) are conveniences for
+  investigation and do not gate anything.
+- **Manifest:** a manifest of the corpus used for the recorded results (set, file name, sha256, modification date) is committed next to the
+  script.
 
 ## Alternatives Considered
 
@@ -590,6 +571,16 @@ The work has three parts:
   become a second, undocumented way to carry data that the namespace tables are meant to define.
 - **Reason for Rejection**: Rejected by author. Unmapped `extra` keys are dropped with a `DROPPED_FIELD` loss.
 
+### Alternative S: A different fallback for unknown `status` values
+
+- **Description**: Read an unknown `status` value in a newer minor version as `baddump`, or define a fallback for each new value, instead of
+  `good`.
+- **Pros**: A new value whose meaning is closer to a bad dump would not be read as a good one by an older reader.
+- **Cons**: It adds rules for values that are not expected to exist.
+- **Reason for Rejection**: Rejected by author. The accepted `status` values are not expected to change in a backwards-incompatible way.
+  A new value that an older reader could not safely read as `good` would be a backwards-incompatible change, and would be made as a new
+  major revision of the format, not a minor version.
+
 --------------------------------------------------------------------------------
 
 ## Non-Functional Requirements
@@ -674,8 +665,10 @@ Conventional Commit message. New files use the repository's REUSE headers:
 
 - **Type / Scope**: Unit tests.
 - **Proposed Changes**:
-  - Check BLAKE2b-256 against known test values: the empty input, and `abc` from RFC 7693's BLAKE2b parameter set with `digest_size=32`,
-    taken from `hashlib`'s documented behaviour.
+  - Check BLAKE2b-256 for the empty input and for `abc` against fixed expected values written into the test. No authoritative source
+    readily publishes BLAKE2b-256 test values (RFC 7693 gives only BLAKE2b-512 and BLAKE2s-256), so the expected values are computed once with
+    `hashlib.blake2b(digest_size=32)` and recorded. The test therefore checks that FRIT passes the 32-byte digest size through and gives the
+    same result as `hashlib`, not `hashlib` itself.
   - Check that it appears in `available_hashes()` and in `all`, and not among the defaults.
 - **Why**: Covers the new digest and the `digest_size` keyword.
 
@@ -704,14 +697,14 @@ revision does not change, because no existing hash or default changes.
 
 - **Type / Scope**: DAT format plugin module.
 
-- **Proposed Changes**: As B1–B6. Public names:
+- **Proposed Changes**: Implements B1–B6. Public names:
   - `FDATFile(FileDatabase, WritableDatabase, ...)` with `name='FRIT FDAT'`, `id='fdat'`, `file_extensions=frozenset({'.fdat', '.json'})`
     and `write_flags={'indent': CreateFlag(type=bool, default=True, doc=...)}`
   - `FDAT_VERSION: Final = (1, 0)`
   - `HASH_REGISTRY: Final[frozendict[str, int]]`: each name and its hex length, in registry order.
 
   Module-level tables:
-  - the hash regexes;
+  - one compiled `fullmatch` regex per registry name, `[0-9a-fA-F]{N}` with N from `HASH_REGISTRY`;
   - the `kind` and `status` lookups;
   - the namespace tables from the spec: `(namespace, level, key)` to `extra` key, and the reverse.
 
@@ -719,6 +712,21 @@ revision does not change, because no existing hash or default changes.
   - `_probe`, `_load_metadata`, `_load_entries` and `_write`;
   - private helpers `_header`, `_entry`, `_item`, `_hashes`, `_meta_in`, `_meta_out`, and `_LoadState`, which collects the names and
     values to warn about for one load.
+
+  Behaviour details:
+  - `_probe` matches `\A(\xef\xbb\xbf)?\s*\{\s*"\$fdat"\s*:` against the first `PROBE_SIZE` (4,096) bytes.
+  - `_load_metadata` matches `\A(\xef\xbb\xbf)?\s*\{\s*"\$fdat"\s*:\s*"[^"\\]*"\s*,\s*"header"\s*:` on the start of the file. On a
+    match, it decodes the file as UTF-8 (allowing a byte-order mark) and decodes only the header with `json.JSONDecoder.raw_decode` at the
+    end of the match. Otherwise it calls `json.loads` on the whole file.
+  - `_load_entries` calls `json.loads` with a `parse_constant` that raises, and turns `ValueError` (including `JSONDecodeError`) and
+    `RecursionError` into `InvalidFormat`.
+  - The checked build uses `type(x) is T` checks, prebuilt `ItemKind` and `DumpStatus` lookup dictionaries, and direct `DatabaseEntry` /
+    `EntryItem` construction. `serials` is stored as a `frozenset`. Objects with no `meta` or `comment` share one empty `frozendict`.
+  - The version must match `^\d+\.\d+$`.
+  - Warnings go through `_LOGGER: Final = logging.getLogger(__name__)`.
+  - `_write` uses `json.dumps(..., ensure_ascii=False)` with `indent=1` or `separators=(',', ':')`. Losses use `LossRecorder` and
+    `LossKind` (`DROPPED_FIELD`, `CHANGED_VALUE`), with `scalar_text` / `fallback_text` for non-JSON values; sets become sorted arrays.
+  - FRIT's `output_extension` picks the shortest listed extension and breaks ties alphabetically, so `.fdat` wins over `.json`.
 
   The module docstring describes the format as FRIT reads and writes it, as other format modules do.
 
@@ -773,6 +781,7 @@ revision does not change, because no existing hash or default changes.
     - `identifiers`, `support`, hashes outside the registry and unmapped `extra` keys are reported as `DROPPED_FIELD`;
     - values JSON cannot represent are reported as `CHANGED_VALUE`;
     - entries with no size and no hash are reported as `OMITTED_ENTRY`.
+  - **Output extension:** `output_extension(FDATFile)` is `.fdat`.
   - **Round trips:**
     - FDAT → FRIT → FDAT gives identical bytes for both forms;
     - Logiqx → FDAT → Logiqx and ClrMamePro → FDAT → ClrMamePro give the same entries for inputs that use the registered keys of their
@@ -854,7 +863,8 @@ revision does not change, because no existing hash or default changes.
   - `--json OUT` for the full results;
   - `--manifest OUT` for the corpus manifest.
 
-  It exits with status 1 if any criterion in Goal 6 fails.
+  It exits with status 1 if any criterion in Goal 6 fails. Only the Goal 6 criteria measured with the defaults gate acceptance; the other
+  options are for investigation only (C2).
 
 - **Why**: Goal 6.
 
