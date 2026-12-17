@@ -176,7 +176,7 @@ Use `-1` or `null` to disable the limit.
 ### `hashes`
 
 A list of the hashes that ROM information reports, from the standard digests `crc32`, `md5`, `sha1`, `sha224`,
-`sha256`, `sha384`, `sha512`, `sha3_224`, `sha3_256`, `sha3_384`, `sha3_512`, `blake2b`, `blake2s`, `blake3`,
+`sha256`, `sha384`, `sha512`, `sha3_224`, `sha3_256`, `sha3_384`, `sha3_512`, `blake2b`, `blake2b_256`, `blake2s`, `blake3`,
 `shake_128`, `shake_256`, `xxh3_64`, and `xxh3_128`, and the identifiers `ra_hash` (the RetroAchievements hash) and
 `lr_crc` (the libretro ID). `crc32` and the digests that Python's `hashlib` module always provides need nothing else.
 `blake3` needs the `frit-core[blake3]` extra, and `xxh3_64` and `xxh3_128` need the `frit-core[xxhash]` extra; listing
