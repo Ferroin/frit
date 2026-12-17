@@ -15,7 +15,7 @@ tools:
   # The minimum supported Rust version, which the Rust lints run with. It MUST match the rust-version of every Rust
   # distribution.
   rust-msrv: '1.89.0'
-  pex: '2.107.1'
+  pex: '2.107.6'
   clang-format: '23.1.5'
   clang-tidy: '23.1.6'
 
@@ -41,11 +41,11 @@ platforms:
     runner: windows-2025
     arch: AMD64
     pytest: ['3.15']
-    # No standalone executable until scie-jump fixes decoding of escaped strings in its JSON env files, which breaks
-    # the first launch of every Windows scie built with scie-jump 1.13.0.
+    standalone: true
   - id: windows-aarch64
     runner: windows-11-arm
     arch: ARM64
+    standalone: true
   - id: macos-aarch64
     runner: macos-15
     arch: arm64

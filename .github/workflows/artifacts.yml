@@ -228,8 +228,8 @@ jobs:
       SUFFIX: ${{ matrix.suffix }}
       VERSION: ${{ needs.distributions.outputs.version }}
       PYTHON_VERSION: ${{ needs.config.outputs.python }}
-      PYTHON_TAG: ${{ needs.config.outputs.python-tag }}
       PEX_VERSION: ${{ needs.config.outputs.pex }}
+      UV_PROJECT_ENVIRONMENT: dist/pex-venv
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2
@@ -247,20 +247,18 @@ jobs:
           pattern: pypi-${{ matrix.platform }}-*
           path: dist/wheels
           merge-multiple: true
-      - run: uv export --locked --only-group packages --no-emit-workspace --no-emit-package cryptography -o dist/requirements.txt
-      - run: |
-          uvx --python "$PYTHON_VERSION" --from pip pip wheel --no-deps -r dist/requirements.txt -w dist/wheels
-          uvx --python "$PYTHON_VERSION" --from "pex==$PEX_VERSION" pex3 interpreter inspect --markers --tags \
-            -o dist/platform.json
+      - name: Install locked runtime dependencies and the workflow's wheels
+        run: |
+          uv sync --python "$PYTHON_VERSION" --locked --only-group packages --no-install-workspace
+          uv pip install --python "$UV_PROJECT_ENVIRONMENT" --no-deps --no-index dist/wheels/*.whl
       - name: Bundle the interpreter and smoke-test both frontends and the native extensions
         env:
           # science looks up python-build-standalone releases through the GitHub API, which rate limits anonymous
           # requests from shared runner addresses.
           SCIENCE_AUTH_API_GITHUB_COM_BEARER: ${{ github.token }}
         run: |
-          # PEX needs platform-file-suffix to pass the cross-build target to scie.
-          uv run --python "$PYTHON_VERSION" build-pex.py --complete-platform dist/platform.json \
-            --scie-platform "$PLATFORM" --scie-name-style platform-file-suffix
+          uv run --python "$PYTHON_VERSION" --with "pex==$PEX_VERSION" build-pex.py \
+            --scie-platform "$PLATFORM" --pexrc-platform "$PLATFORM"
           binary="dist/frit-$PLATFORM$SUFFIX"
           # The frontends import native extensions lazily, so the check script imports each of them to catch extensions
           # built for a different ABI than the bundled interpreter.
