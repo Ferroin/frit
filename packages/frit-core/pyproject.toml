@@ -33,6 +33,20 @@ Repository = "https://github.com/Ferroin/frit/"
 
 [project.optional-dependencies]
 # The versions of the frit.native distributions MUST match the version of frit-core.
+all = [
+    "blake3 (>=1.0.11,<2.0.0)",
+    "frit-native-dolphin==0.1.0",
+    "frit-native-dat==0.1.0",
+    "frit-native-ecm==0.1.0",
+    "frit-native-lhasa==0.1.0",
+    "frit-native-7z==0.1.0",
+    "frit-native-chd==0.1.0",
+    "frit-native-struct==0.1.0",
+    "frit-native-zip==0.1.0",
+    "niquests (>=3.21.3,<4.0.0)",
+    "rars~=0.13.1",
+    "xxhash (>=4.1.0,<5.0.0)",
+]
 dolphin = [
     "frit-native-dolphin==0.1.0"
 ]
