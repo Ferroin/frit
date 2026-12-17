@@ -1,7 +1,7 @@
 # FDAT 1.0: a JSON DAT format for FRIT
 
 - **Author:** Austin S. Hemmelgarn
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-16
 
 --------------------------------------------------------------------------------
