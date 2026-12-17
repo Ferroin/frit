@@ -114,7 +114,7 @@ def library(nes_data: bytes, tmp_path: Path) -> tuple[Path, Path]:
     return dats, roms
 
 
-@pytest.mark.parametrize('workers', (0, 2), indirect=True)
+@pytest.mark.parametrize('workers', (0, pytest.param(2, marks=pytest.mark.sandbox_unsafe)), indirect=True)
 def test_csv_report(workers: int, library: tuple[Path, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''The default report MUST be a CSV file in the current directory listing every DAT entry matched by a ROM, collated.'''
     dats, roms = library
@@ -150,7 +150,7 @@ def test_structured_report(report_format: str, workers: int, library: tuple[Path
     assert tuple(data[0]) == report_module.COLUMNS
 
 
-@pytest.mark.parametrize('workers', (0, 2), indirect=True)
+@pytest.mark.parametrize('workers', (0, pytest.param(2, marks=pytest.mark.sandbox_unsafe)), indirect=True)
 def test_missing(workers: int, library: tuple[Path, Path], tmp_path: Path) -> None:
     '''A minimum of MISSING MUST also list, without a path, the entries no ROM matched, collated with the other rows.'''
     dats, roms = library
@@ -203,7 +203,7 @@ def test_invalid_min_match(tmp_path: Path) -> None:
     assert not (tmp_path / 'report.csv').exists()
 
 
-@pytest.mark.parametrize('workers', (0, 2), indirect=True)
+@pytest.mark.parametrize('workers', (0, pytest.param(2, marks=pytest.mark.sandbox_unsafe)), indirect=True)
 def test_archives_and_rom_directories(workers: int, nes_data: bytes, tmp_path: Path) -> None:
     '''Members of archives MUST be matched on their own, and directories that match as ROMs MUST NOT have their contents scanned.'''
     dat = _write_dat(tmp_path / 'test.dat', 'Test', (('Game', _rom_xml('game.nes', nes_data)),))
@@ -460,6 +460,7 @@ def test_worker_collection(library: tuple[Path, Path], monkeypatch: pytest.Monke
     assert tuple(report_module._WORKER_COLLECTION) == (first,)
 
 
+@pytest.mark.sandbox_unsafe
 def test_default_dats(library: tuple[Path, Path], config_home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''The configured `dats` MUST be used with `--default-dats` or when DIRECTORY is the only argument.'''
     dats, roms = library

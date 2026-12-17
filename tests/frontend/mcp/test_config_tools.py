@@ -117,6 +117,7 @@ def test_config_set_mutations_secrets_and_warnings(tmp_path: Path) -> None:
     assert cfg_path.read_text() == before
 
 
+@pytest.mark.sandbox_unsafe
 def test_config_tools_local_files_and_worker_pool(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''config_get and config_set MUST honor mcp.local-files and work across worker processes with config_file.'''
     cfg_path = tmp_path / 'config.yaml'

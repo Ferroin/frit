@@ -74,6 +74,7 @@ def test_match_quiet(matched: bool, dat_file: Path, sample_rom: Path, tmp_path: 
     assert result.stdout == ''
 
 
+@pytest.mark.sandbox_unsafe
 def test_match_directory_and_recursive(dat_file: Path, sample_rom: Path, tmp_path: Path) -> None:
     '''Matching against a directory MUST respect --recursive and --no-recursive.'''
     dat_dir = tmp_path / 'dats'
@@ -241,7 +242,7 @@ def test_match_uses_disk_cache(dat_file: Path, sample_rom: Path, cache_home: Pat
     assert DiskCache(cache_home / 'dats').stat().entries == 1
 
 
-@pytest.mark.parametrize('workers', (0, 2))
+@pytest.mark.parametrize('workers', (0, pytest.param(2, marks=pytest.mark.sandbox_unsafe)))
 def test_match_worker_pool(workers: int, dat_file: Path, sample_rom: Path, tmp_path: Path, config_home: Path) -> None:
     '''Directories of DATs MUST be loaded with `concurrency.workers` worker processes, with the same result, and files without.'''
     dats = tmp_path / 'dats'

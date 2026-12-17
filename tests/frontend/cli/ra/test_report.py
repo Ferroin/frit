@@ -41,9 +41,9 @@ def _databases(database_manager: object) -> None:
 
 @pytest.mark.parametrize(('report_format', 'workers', 'output_format', 'interactive'), (
     ('csv', 0, 'human', True),
-    ('json', 2, 'human', True),
+    pytest.param('json', 2, 'human', True, marks=pytest.mark.sandbox_unsafe),
     ('csv', 0, 'human', False),
-    ('json', 2, 'json', True),
+    pytest.param('json', 2, 'json', True, marks=pytest.mark.sandbox_unsafe),
 ))
 def test_local(
     report_format: str, workers: int, output_format: str, interactive: bool, tmp_path: Path,
@@ -130,6 +130,7 @@ def test_local(
     assert duplicate.exit_code != 0
 
 
+@pytest.mark.sandbox_unsafe
 def test_missing_key(tmp_path: Path, get_test_data: Callable[[str], Path]) -> None:
     '''A cold cache without credentials MUST produce an error without writing the report.'''
     config = tmp_path / 'config.json'
@@ -142,6 +143,7 @@ def test_missing_key(tmp_path: Path, get_test_data: Callable[[str], Path]) -> No
     assert not output.exists()
 
 
+@pytest.mark.sandbox_unsafe
 @pytest.mark.usefixtures('stub_ra_transport')
 def test_remote(tmp_path: Path, get_test_data: Callable[[str], Path], monkeypatch: pytest.MonkeyPatch) -> None:
     '''A live report MUST reuse game lists and hash details across ROMs for the same console.'''

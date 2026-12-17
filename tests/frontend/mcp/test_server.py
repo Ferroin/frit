@@ -120,6 +120,7 @@ def test_unknown_disabled_tools(
     assert warnings == ([f'mcp.disabled-tools lists unknown tools: {", ".join(unknown)}'] if unknown else [])
 
 
+@pytest.mark.sandbox_unsafe
 @pytest.mark.parametrize(
     ('transport', 'configured_transport', 'local_files', 'enabled', 'warns'),
     (
@@ -185,6 +186,7 @@ def test_local_tools_follow_configuration(tmp_path: Path) -> None:
     anyio.run(check)
 
 
+@pytest.mark.sandbox_unsafe
 def test_server_call_tool() -> None:
     '''server.call_tool MUST execute registered tools and raise ToolError for unknown ones.'''
     server = create_server()
@@ -202,6 +204,7 @@ def test_server_call_tool() -> None:
     anyio.run(_test)
 
 
+@pytest.mark.sandbox_unsafe
 def test_features_tool(tmp_path: Path, database_manager: object) -> None:
     '''Report current configuration, including after a reload, without exposing the key or CLI remedies.'''
     config_file = tmp_path / 'config.yaml'

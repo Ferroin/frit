@@ -70,6 +70,7 @@ def test_cache_structured_output(output_format: str, load: Callable[[str], objec
     assert data == {'added': 1, 'updated': 0, 'evicted': 0, 'broken': 0, 'missing': 0, 'errors': []}
 
 
+@pytest.mark.sandbox_unsafe
 def test_cache_directory_and_recursive(dat_file: Path, tmp_path: Path, cache_home: Path) -> None:
     '''`dat cache` MUST respect --recursive and --no-recursive.'''
     dat_dir = tmp_path / 'dats'
@@ -131,6 +132,7 @@ def test_cache_eviction_broken_missing(dat_file: Path, tmp_path: Path, cache_hom
     }
 
 
+@pytest.mark.sandbox_unsafe
 def test_cache_configured_dats_fallback(dat_file: Path, tmp_path: Path, cache_home: Path, config_home: Path) -> None:
     '''`dat cache` without DATPATH MUST use the configured `dats` path or fail appropriately.'''
     no_cfg = CliRunner().invoke(CLI, ('dat', 'cache'))
@@ -171,7 +173,7 @@ def test_cache_errors_and_strict(tmp_path: Path, cache_home: Path, config_home: 
     assert zero.exit_code == ExitStatus.BAD_DAT
 
 
-@pytest.mark.parametrize('workers', (0, 2))
+@pytest.mark.parametrize('workers', (0, pytest.param(2, marks=pytest.mark.sandbox_unsafe)))
 def test_cache_worker_pool(workers: int, dat_file: Path, tmp_path: Path, cache_home: Path, config_home: Path) -> None:
     '''Directories of DATs MUST be cached with `concurrency.workers` worker processes, with the same result.'''
     dat_dir = tmp_path / 'dats'

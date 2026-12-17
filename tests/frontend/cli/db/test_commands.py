@@ -280,6 +280,7 @@ def test_dat_match_db(config: Path, get_test_data: Callable[[str], Path]) -> Non
     assert 'Failed to load the missing database: Unknown database' in result.stderr
 
 
+@pytest.mark.sandbox_unsafe
 def test_dat_report_db(config: Path, get_test_data: Callable[[str], Path], monkeypatch: pytest.MonkeyPatch) -> None:
     '''dat report MUST match against managed databases with --db, and check its arguments as without it.'''
     rom = get_test_data('synthetic.sms')

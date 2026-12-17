@@ -22,6 +22,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
+@pytest.mark.sandbox_unsafe
 @pytest.mark.parametrize('separator', ('/', '#'))
 def test_archive_rom_paths(tmp_path: Path, get_test_data: Callable[[str], Path], separator: str) -> None:
     '''ROM commands MUST accept both spellings, and reports MUST show the path with the platform's separators.'''
