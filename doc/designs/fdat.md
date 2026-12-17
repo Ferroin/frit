@@ -427,7 +427,8 @@ Logiqx and ClrMamePro writers then write it as their own `year` field.
 - **Decoding:** both the header path and the full load decode UTF-8 with an optional byte-order mark and strict error handling, so the two
   paths accept and reject the same bytes.
 - **Entries:** the reader parses the whole file as JSON, then builds FRIT's entries with the checks in B3.
-- **Errors:** invalid JSON, `NaN` or `Infinity`, integers too long for Python's integer conversion limit, and nesting too deep for the
+- **Errors:** invalid JSON, `NaN` or `Infinity`, numbers with a fraction or exponent too large for a float (such as `1e400`, which
+  Python would otherwise read as infinity), integers too long for Python's integer conversion limit, and nesting too deep for the
   parser are all reported as a format error. Any other `Exception` (not `BaseException`, so interrupts still propagate) while building entries also
   becomes a format error with its location.
 - **The full load is authoritative:** the header read at listing time is a preview. A file whose header lists but whose full parse fails
@@ -480,7 +481,10 @@ Logiqx and ClrMamePro writers then write it as their own `year` field.
   empty arrays and objects, including an empty `header` and an empty `entries` array, so a database with neither is written as `$fdat`
   alone. An empty `x-*` namespace object is kept, so the namespace reads back as an equal JSON value (B3).
 - **Deterministic output:** hashes in registry order, serials sorted, entries in database order.
-- **Encoding:** UTF-8 without a byte-order mark, non-ASCII text written unescaped, LF line endings and a trailing newline. The indented form
+- **Encoding:** UTF-8 without a byte-order mark, non-ASCII text written unescaped, LF line endings and a trailing newline. A lone
+  surrogate, which a reader accepts from a `\u` escape but UTF-8 cannot hold, is written as a `\u` escape, so it reads back unchanged.
+- **Header size:** a header that, with the `$fdat` prefix, would take more than `HEADER_CAP` bytes is not written: the write fails with
+  `DATConversionError` before anything is written, since FRIT could not read the file back (B2). The indented form
   indents by one space per level; the terse form has no whitespace outside strings.
 - **Values FDAT cannot hold as they are:** the writer never writes output its own reader rejects. A value of the wrong shape or type for
   FDAT is converted to text with `scalar_text` / `fallback_text` and reported as `CHANGED_VALUE`, or dropped and reported as
