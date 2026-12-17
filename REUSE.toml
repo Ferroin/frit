@@ -85,10 +85,10 @@ path = ["tests/**/__init__.py", "tests/data/roms.json"]
 SPDX-FileCopyrightText = "Copyright (c) 2025-2026 Austin S. Hemmelgarn"
 SPDX-License-Identifier = "CC0-1.0"
 
-# Self-generated test fixtures.
+# Self-generated FDAT test fixtures, and the manifest of the corpus the FDAT benchmark measured.
 
 [[annotations]]
-path = "tests/data/fdat/**"
+path = ["tests/data/fdat/**", "tools/fdat-corpus.json"]
 SPDX-FileCopyrightText = "Copyright (c) 2026 Austin S. Hemmelgarn"
 SPDX-License-Identifier = "CC0-1.0"
 
