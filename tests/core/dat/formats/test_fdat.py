@@ -597,6 +597,14 @@ def test_write_no_items() -> None:
     assert target.getvalue() == b'{"$fdat":"1.0","entries":[{"name":"a"}]}\n'
 
 
+def test_write_empty() -> None:
+    '''A database with no header data and no entries MUST be written as `$fdat` alone.'''
+    target = BytesIO()
+    FDATFile._write(DatabaseMetadata(), (), target, FDATFile.check_flags({'indent': False}), LossRecorder())
+
+    assert target.getvalue() == b'{"$fdat":"1.0"}\n'
+
+
 def test_write_entries(memory_database: Callable[..., ROMDatabase], tmp_path: Path) -> None:
     '''Entries with a registry hash MUST be written, and entries with no size or registry hash MUST be left out.'''
     entries = (
