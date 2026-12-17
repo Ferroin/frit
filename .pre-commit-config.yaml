@@ -191,10 +191,10 @@ repos:
         entry: uv run --no-group pex-bootstrap --locked detect-secrets-hook --no-verify
         types: [file]
         exclude: |
-          (?x)^tests/(?:
+          (?x)^(?:tests/(?:
             core/file/patch/(?:bsdiff|rup|vcdiff|vcdiff_secondary|xdelta1)_vectors\.json
             | data/1m-case(?:1\.(?:bps|ips|ups)|2\.(?:bps|ips))
-          )$
+          )|tools/fdat-corpus\.json)$
       - <<: *required
         id: yamllint
         name: yamllint

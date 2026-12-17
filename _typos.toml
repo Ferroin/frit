@@ -9,6 +9,8 @@ extend-exclude = [
     "packages/frit-native-*/licenses/RUST-DEPENDENCIES.txt",
     # Generated upstream titles, chip labels and checksums.
     "packages/frit-core/frit/core/formats/snk/neogeo-layouts.txt",
+    # File names and checksums of the DAT files the FDAT benchmark measured.
+    "tools/fdat-corpus.json",
     # Third-party homebrew ROMs and their accompanying files.
     "tests/data/240p*",
     "tests/data/gb240p.gb.zst",
