@@ -47,6 +47,31 @@ similar systems.
 See the [list of supported ROM, patch, container, and DAT formats](./doc/formats/README.md) and the
 [list of managed databases](./doc/databases/README.md).
 
+## Running FRIT
+
+The recommended way to use FRIT is through uvx:
+
+```bash
+uvx run --from 'frit-frontend-cli[all]' frit help
+```
+
+Or through pipx:
+
+```bash
+pipx run --spec 'frit-frontend-cli[all]' frit help
+```
+
+This requires a working Python 3.15 installation, and may require building some native extensions if you're on an exotic CPU architecture.
+
+For those who don’t want to deal with installing Python and uv, standalone builds of FRIT can be downloaded [on the releases
+page](https://github.com/Ferroin/frit/releases). These bundle all of FRIT's runtime dependencies including a Python interpreter into a single
+executable, so you can just download and run them directly.
+
+FRIT also provides a standalone MCP server frontend via the `frit-frontend-mcp` package, which avoids some of the overhead of the CLI tool.
+
+If you want to use FRIT from Python, you can usually skip the frontend packages and directly pull in `frit-core`. Note that by default
+depending on `frit-core` does not include FRIT's own native extensions, which you probably want in many cases.
+
 ## Documentation
 
 ### For Users
@@ -86,9 +111,9 @@ We have essentially the same fundamental stance about this as the Dolphin Emulat
 a matter of interoperability and handling of obsolete and/or abandoned software, and thus is generally allowed under most IP laws provided
 the user has legal access to the ROMs in the first place.
 
-However, we take a slightly more conservative stance as far as actually handling it than Dolphin does. When possible, encrypted formats are
-treated as wholly distinct formats from their decrypted equivalents, and users who want to use FRIT for the purpose of working with encrypted
-ROMs must supply their own decryption keys as part of the plugin configuration for the plugins that provide those ROM formats.
+However, we take a slightly more conservative stance as far as actually handling it than Dolphin does. When possible, the encrypted parts of
+ROMs are treated as opaque data that is not interacted with unless necessary, and users who want to use FRIT for the purpose of working with
+encrypted ROMs must supply their own decryption keys as part of the plugin configuration for the plugins that provide those ROM formats.
 
 ## AI Disclosure
 
