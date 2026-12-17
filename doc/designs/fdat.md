@@ -477,7 +477,8 @@ Logiqx and ClrMamePro writers then write it as their own `year` field.
 
 - **Output:** one JSON object, with `$fdat`, `header` and `entries` in that order, and a fixed key order inside entries and items.
 - **What is left out:** values equal to their default (`kind: rom`, `status: good`, a description equal to the name), absent values, and
-  empty arrays and objects. An empty `x-*` namespace object is kept, so the namespace reads back as an equal JSON value (B3).
+  empty arrays and objects, including an empty `header` and an empty `entries` array, so a database with neither is written as `$fdat`
+  alone. An empty `x-*` namespace object is kept, so the namespace reads back as an equal JSON value (B3).
 - **Deterministic output:** hashes in registry order, serials sorted, entries in database order.
 - **Encoding:** UTF-8 without a byte-order mark, non-ASCII text written unescaped, LF line endings and a trailing newline. The indented form
   indents by one space per level; the terse form has no whitespace outside strings.
@@ -517,8 +518,8 @@ Logiqx and ClrMamePro writers then write it as their own `year` field.
 - FRIT core gains a BLAKE2b digest with a 32-byte output, named `blake2b_256`, using Python's standard `hashlib`.
 - It is listed straight after `blake2b`, so it appears wherever FRIT lists its hashes and in the `all` selection.
 - `blake2b_256` is not a `hashlib` algorithm name, so it gets its own entry in FRIT's digest table, built with a `digest_size` of 32
-  (Detailed Implementation Plan, item 3). The comment on FRIT's list of standard `hashlib` digests and the `Hashes` docstring are updated to
-  include it.
+  (Detailed Implementation Plan, item 3). The `Hashes` docstring is updated to include it. FRIT's list of standard `hashlib` algorithms
+  and its comment do not change, since that list holds only `hashlib` algorithm names.
 - It needs no optional dependency and is not in `DEFAULT_HASHES`, so default ROM reports do not change.
 - **Cached ROM reports:** a cached report stores the concrete hash names it was made with, not `all`. When `all` gains `blake2b_256`, the
   cache (in FRIT's frontend ROM info code) sees one missing name and computes only that hash. No ROM report compatibility revision bump or cache
@@ -545,7 +546,8 @@ Logiqx and ClrMamePro writers then write it as their own `year` field.
   acceptance. The other options (parallel workers, a different run count or minimum, the full-results file, and the option that generates
   the corpus manifest) are conveniences for investigation and do not gate anything.
 - **Manifest:** a manifest of the corpus used for the recorded results (set, file name, size, sha256, modification date) is committed next to the
-  script, and is required with the recorded results.
+  script, and is required with the recorded results. It lists only the files that were measured: files FRIT could not read and files with
+  fewer than the minimum number of entries are left out, so it holds fewer files than the readable corpus counted in B3.
 
 ## Alternatives Considered
 
@@ -829,7 +831,9 @@ Conventional Commit message. New files use the repository's REUSE headers:
 
 - **Type / Scope**: Core hash library.
 - **Proposed Changes**:
-  - `HashlibHash.__init__(self, name: str, *, digest_size: int | None = None)` passes `digest_size` to `hashlib.new` when it is given.
+  - `HashlibHash.__init__(self, name: str, *, digest_size: int | None = None)` uses `hashlib.new(name)` when `digest_size` is not given.
+    When it is, `name` must be `blake2b` or `blake2s`, whose constructors (`hashlib.blake2b`, `hashlib.blake2s`) are called with that
+    `digest_size`; any other name raises `ValueError`, since no other `hashlib` algorithm takes a digest size.
   - `_DIGESTS` builds `blake2b` in a comprehension over `_HASHLIB_ALGORITHMS`, so split that comprehension at
     `_HASHLIB_ALGORITHMS.index('blake2b') + 1` and put `'blake2b_256': lambda: HashlibHash('blake2b', digest_size=32)` between the two
     parts. It is then in canonical order, straight after `blake2b`, in `HASH_SELECTORS`, `available_hashes()` and `all`.
@@ -928,7 +932,7 @@ Conventional Commit message. New files use the repository's REUSE headers:
     `RecursionError` into `InvalidFormat`.
   - The checked build uses `type(x) is T` checks, prebuilt `ItemKind` and `DumpStatus` lookup dictionaries, and direct `DatabaseEntry` /
     `EntryItem` construction. `serials` is stored as a `frozenset`. Objects with no `meta` or `comment` share one empty `frozendict`.
-  - The version must match `^\d+\.\d+$`.
+  - The version must match `(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)` in full: two non-negative decimal integers without leading zeros (A1).
   - Warnings go through `_LOGGER: Final = logging.getLogger(__name__)`.
   - `_write` uses `json.dumps(..., ensure_ascii=False)` with `indent=1` or `separators=(',', ':')`. Losses use `LossRecorder` and
     `LossKind` (`DROPPED_FIELD`, `CHANGED_VALUE`; `OMITTED_ENTRY` comes from the shared `WritableDatabase.write`), with `scalar_text` /
@@ -1159,8 +1163,8 @@ Conventional Commit message. New files use the repository's REUSE headers:
 #### 18. `tools/fdat-corpus.json` (Create)
 
 - **Type / Scope**: Corpus manifest (`CC0-1.0`).
-- **Proposed Changes**: For each file in the corpus used for the recorded results: set, file name, sha256, size and modification date. No local
-  paths.
+- **Proposed Changes**: For each file measured for the recorded results (as C2's manifest describes, excluding unreadable files and files
+  below the entry minimum): set, file name, sha256, size and modification date. No local paths.
 - **Why**: Makes the recorded results traceable without committing the DAT files.
 
 #### 18b. `REUSE.toml` (Modify)
