@@ -832,7 +832,7 @@ Conventional Commit message. New files use the repository's REUSE headers:
   - Update the `Hashes` class docstring: the standard digests are CRC32, the algorithms of `hashlib.algorithms_guaranteed`, BLAKE2b-256
     and the hashes in `OPTIONAL_HASHES`.
   - It is not added to `DEFAULT_HASHES`.
-- **Why**: Goal 5.
+- **Why**: Goal 5. The ROM report compatibility revision does not change, because no existing hash or default changes.
 
 #### 4. `packages/frit-frontend-mcp/frit/frontend/mcp/tools/rom.py` (Modify)
 
@@ -859,10 +859,12 @@ Conventional Commit message. New files use the repository's REUSE headers:
   - Update the existing standard-digest tests, which would otherwise fail: add `'blake2b_256'` to `STANDARD` straight after `'blake2b'`;
     change the first assertion of `test_hash_selectors_cover_hashlib` to `{'crc32', *hashlib.algorithms_guaranteed, 'blake2b_256',
     *OPTIONAL}`; and add a `case 'blake2b_256'` to `_standard_digest` that returns `hashlib.blake2b(data, digest_size=32).hexdigest()`.
-  - Search `tests/` for other lists of every hash name (ROM report and ROM info cache tests) and update any found the same way.
+  - Update the `#:` comment on `STANDARD` to list BLAKE2b-256 among the standard digests.
+  - Add `*, digest_size: int | None = None` to `Recording.__init__` in the `hashlib_names` fixture and pass it through, so the fixture
+    accepts the same arguments as `HashlibHash`.
+  - No other test hard-codes the full list of hash names: the configuration and CLI feature tests build theirs from `HASH_SELECTORS`
+    or list only subsets, so they need no change.
 - **Why**: Covers the new digest and the `digest_size` keyword.
-
-The ROM report compatibility revision does not change, because no existing hash or default changes.
 
 ### Commit 3: `docs(specs): add FDAT 1.0 specification`
 
@@ -888,11 +890,12 @@ The ROM report compatibility revision does not change, because no existing hash 
 
 - **Proposed Changes**: Implements B1–B6. Public names:
   - `FDATFile(FileDatabase, WritableDatabase, ...)` with `name='FRIT FDAT'`, `id='fdat'`, `priority=PRIORITY_DEFAULT`,
-    `file_extensions=frozenset({'.fdat', '.json'})` and `write_flags={'indent': CreateFlag(type=bool, default=True, doc=...)}`, and
+    `file_extensions=frozenset({'.fdat', '.json'})` and `write_flags=frozendict({'indent': CreateFlag(type=bool, default=True, doc=...)})`, and
     `__slots__ = ()`
   - `FORMATS: Final = (FDATFile,)`, as `dat/formats/AGENTS.md` requires
   - `FDAT_VERSION: Final = (1, 0)`
   - `HASH_REGISTRY: Final[frozendict[str, int]]`: each name and its hex length, in registry order.
+  - `HEADER_CAP: Final = 16 * 1024 * 1024` and `HEADER_CHUNK: Final = 64 * 1024`, used by the header read.
 
   Module-level tables:
   - one compiled `fullmatch` regex per registry name, `[0-9a-fA-F]{N}` with N from `HASH_REGISTRY`;
@@ -907,7 +910,7 @@ The ROM report compatibility revision does not change, because no existing hash 
   Behaviour details:
   - `_probe` matches `\A(\xef\xbb\xbf)?\s*\{\s*"\$fdat"\s*:` against the first `PROBE_SIZE` (4,096) bytes.
   - `_load_metadata` matches `\A(\xef\xbb\xbf)?\s*\{\s*"\$fdat"\s*:\s*"[^"\\]*"\s*,\s*"header"\s*:` on the start of the file. On a
-    match, it reads 64 KiB chunks through an incremental `utf-8-sig` decoder (strict errors), and scans the decoded text once,
+    match, it reads `HEADER_CHUNK` chunks through an incremental `utf-8-sig` decoder (strict errors), and scans the decoded text once,
     incrementally, for the end of the header object, tracking string and escape state and nesting depth. It then calls
     `json.JSONDecoder.raw_decode` once on the header text, so the cost stays linear in the bytes read. Past
     `HEADER_CAP` (16 MiB) it raises `InvalidFormat`. Without a match it calls `json.loads` on the whole file, decoded with `utf-8-sig`.
@@ -944,7 +947,8 @@ The ROM report compatibility revision does not change, because no existing hash 
 #### 9. `packages/frit-core/frit/core/dat/formats/__init__.py` (Modify)
 
 - **Type / Scope**: Plugin registration.
-- **Proposed Changes**: Add `fdat` to the `lazy from . import ...` line, the `FRIT_PLUGINS` module tuple and `__all__`.
+- **Proposed Changes**: Add `fdat` straight after `doscenter`, keeping the existing sorted order, in the `lazy from . import ...` line, the
+  `FRIT_PLUGINS` module tuple and `__all__`.
 - **Why**: Registers the built-in plugin.
 
 #### 10. `tests/core/dat/formats/test_fdat.py` (Create)
@@ -1067,8 +1071,13 @@ The ROM report compatibility revision does not change, because no existing hash 
 
 - **Type / Scope**: Format documentation.
 
-- **Proposed Changes**: One `##` section headed `FRIT FDAT`, so the `#frit-fdat` anchor works, starting with
-  `- **Detect Support**: Yes`, `- **Read Support**: Yes` and `- **Write Support**: Yes`, in that order. Then:
+- **Proposed Changes**: The same layout as `doc/formats/dat/logiqx.md`:
+  - the title `` # `fdat` plugin `` and the sentence naming the `fdat` plugin in the `frit.core.dat.formats` plugin module;
+  - one `##` section headed `FRIT FDAT`, so the `#frit-fdat` anchor works, with these items in order: `- **Detect Support**: Yes`,
+    `- **Read Support**: Yes`, `- **Write Support**: Yes`, `- **Detection**:` (the `$fdat` first key), `- **File Extensions**: .fdat,
+    .json`, `- **Format ID**: fdat`, and `- **Converts From**:` listing every readable DAT format ID, `fdat` included, in sorted order.
+
+  The section then covers:
   - what FRIT reads and writes;
   - how fields map to FRIT;
   - the `indent` write flag;
@@ -1092,6 +1101,12 @@ The ROM report compatibility revision does not change, because no existing hash 
 - **Proposed Changes**: Add `fdat` to the `frit.core.dat.formats` row of the built-in plugin list.
 - **Why**: Root `AGENTS.md` requires the list to follow built-in plugin changes.
 
+#### 15b. `doc/formats/dat/logiqx.md` and `doc/formats/dat/clrmamepro.md` (Modify)
+
+- **Type / Scope**: Format documentation.
+- **Proposed Changes**: Add `fdat` in sorted order to the `- **Converts From**:` item of each.
+- **Why**: `dat/formats/AGENTS.md` requires the format documentation to change when the formats a format can be converted from change.
+
 #### 16. `doc/user/dat-conversion.md` (Modify)
 
 - **Type / Scope**: User documentation for conversion.
@@ -1099,16 +1114,19 @@ The ROM report compatibility revision does not change, because no existing hash 
   - Add FDAT (`fdat`) to the formats FRIT converts to.
   - Describe what FDAT does not keep: `identifiers`, `support`, hashes outside the registry, and `extra` keys outside the namespace tables.
   - Describe the `indent` flag.
-  - Update the statements that FRIT writes only Logiqx and ClrMamePro, "in either format" and "Neither format" to include FDAT.
-  - In the description of entries left out for having no size or hash, say that FDAT also keeps entries whose items have only registry
-    hashes, and keep the statement that leaving out such entries is general FRIT behaviour.
+  - Update the statements that FRIT writes only Logiqx and ClrMamePro, "in either format" and "Neither format" to include FDAT, and
+    add FDAT to the sentence on formats that read back the same data when converted to their own format.
+  - Add a row for FDAT (`fdat`) to the "Converting from other formats" table, in sorted order: registered namespace keys are written as
+    their mapped values, and `x-*` namespace data is carried in `extra` under `meta:x-*` keys, which other writers handle like any other
+    `extra` key.
 - **Why**: Conversion targets and their losses are listed there.
 
 #### 16b. Other output-format references (Modify)
 
 - **Type / Scope**: User, MCP and developer documentation.
 - **Proposed Changes**:
-  - `doc/user/cli/README.md`: add FDAT to the DAT conversion output formats and document the `indent` flag next to `doctype`.
+  - `doc/user/cli/README.md`: add FDAT to the output formats in the command table entry for DAT conversion and in the DAT conversion
+    section's description of output formats, and document the `indent` flag there next to `doctype`.
   - `doc/user/mcp/README.md` and the in-band `dat_convert` description in
     `packages/frit-frontend-mcp/frit/frontend/mcp/tools/dat.py`: add FDAT to the output formats.
   - `doc/PLUGIN_DEVELOPMENT.md`: in the writable-format section, one sentence on the `_writable_entry` hook.
@@ -1143,8 +1161,8 @@ The ROM report compatibility revision does not change, because no existing hash 
 #### 18b. `REUSE.toml` (Modify)
 
 - **Type / Scope**: Licensing.
-- **Proposed Changes**: Add `tools/fdat-corpus.json` to a `CC0-1.0` annotation with `SPDX-FileCopyrightText = "Copyright (c) 2026
-  Austin S. Hemmelgarn"`.
+- **Proposed Changes**: Add `tools/fdat-corpus.json` to the `tests/data/fdat/**` annotation from item 11b, which has the same holder,
+  year and `CC0-1.0` licence.
 - **Why**: `reuse lint` must pass.
 
 #### 19. `tests/core/dat/test_bench_fdat.py` (Create)
@@ -1182,9 +1200,11 @@ The ROM report compatibility revision does not change, because no existing hash 
 - **Other Python versions and free-threaded builds**: run pytest as root `AGENTS.md` requires.
 - **Cross-platform**: the full pytest suite passes on every operating system FRIT supports, including Windows, not only on the development
   system. In particular, file reading, UTF-8 handling, byte-order marks and LF line endings in written files behave the same everywhere.
+- **Test run time**: profile each new test in `test_fdat.py`, `test_write.py`, `test_hash.py` and `test_bench_fdat.py` in isolation
+  over three runs, as `tests/AGENTS.md` requires, and add `@pytest.mark.timeout` to any that averages over 20 seconds.
 - **Coverage**: every branch of `fdat.py` covered, including each error path in B3 and B4, and the `digest_size` path in `hash.py`.
 - **Acceptance**: `tools/bench_fdat.py` on the full No-Intro, Redump, TOSEC and Lost Level Archive corpus, run with its defaults, passes every
-  limit in Goal 6. FBNeo is included with `--non-gating fbneo`; its results are recorded, and size failures there are accepted.
+  limit in Goal 6. FBNeo is included with `--non-gating fbneo`; its results are recorded but do not affect the result.
 
 --------------------------------------------------------------------------------
 
