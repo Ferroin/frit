@@ -34,6 +34,14 @@ dependencies = [
 Repository = "https://github.com/Ferroin/frit/"
 
 [project.optional-dependencies]
+# All optional dependencies.
+all = [
+    "frit-core[all]==0.1.0"
+]
+# Native extensions, but no other extras.
+native = [
+    "frit-core[native]==0.1.0"
+]
 # Network access to remote databases, such as the RetroAchievements web API and libretro database downloads.
 remote = [
     "frit-core[remote]==0.1.0"

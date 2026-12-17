@@ -49,10 +49,11 @@ dev = [
     { name = "yamllint", specifier = ">=1.38.0,<2.0.0" },
 ]
 packages = [
-    { name = "frit-core", extras = ["7z", "blake3", "chd", "dat", "dolphin", "ecm", "lha", "rars", "remote", "struct", "xxhash", "zip"], editable = "packages/frit-core" },
-    { name = "frit-frontend-cli", extras = ["mount", "remote"], editable = "packages/frit-frontend-cli" },
-    { name = "frit-frontend-mcp", extras = ["remote"], editable = "packages/frit-frontend-mcp" },
+    { name = "frit-core", extras = ["all"], editable = "packages/frit-core" },
+    { name = "frit-frontend-cli", extras = ["all"], editable = "packages/frit-frontend-cli" },
+    { name = "frit-frontend-mcp", extras = ["all"], editable = "packages/frit-frontend-mcp" },
 ]
+pex-bootstrap = []
 
 [[package]]
 name = "annotated-types"
@@ -545,6 +546,20 @@ dependencies = [
 7z = [
     { name = "frit-native-7z" },
 ]
+all = [
+    { name = "blake3" },
+    { name = "frit-native-7z" },
+    { name = "frit-native-chd" },
+    { name = "frit-native-dat" },
+    { name = "frit-native-dolphin" },
+    { name = "frit-native-ecm" },
+    { name = "frit-native-lhasa" },
+    { name = "frit-native-struct" },
+    { name = "frit-native-zip" },
+    { name = "niquests" },
+    { name = "rars" },
+    { name = "xxhash" },
+]
 blake3 = [
     { name = "blake3" },
 ]
@@ -581,28 +596,40 @@ zip = [
 
 [package.metadata]
 requires-dist = [
+    { name = "blake3", marker = "extra == 'all'", specifier = ">=1.0.11,<2.0.0" },
     { name = "blake3", marker = "extra == 'blake3'", specifier = ">=1.0.11,<2.0.0" },
     { name = "cryptography", specifier = ">=51.0.1,<52.0.0" },
     { name = "defusedxml", specifier = ">=0.7.1,<0.8.0" },
     { name = "frit-native-7z", marker = "extra == '7z'", directory = "packages/frit-native-7z" },
+    { name = "frit-native-7z", marker = "extra == 'all'", directory = "packages/frit-native-7z" },
+    { name = "frit-native-chd", marker = "extra == 'all'", directory = "packages/frit-native-chd" },
     { name = "frit-native-chd", marker = "extra == 'chd'", directory = "packages/frit-native-chd" },
+    { name = "frit-native-dat", marker = "extra == 'all'", directory = "packages/frit-native-dat" },
     { name = "frit-native-dat", marker = "extra == 'dat'", directory = "packages/frit-native-dat" },
+    { name = "frit-native-dolphin", marker = "extra == 'all'", directory = "packages/frit-native-dolphin" },
     { name = "frit-native-dolphin", marker = "extra == 'dolphin'", directory = "packages/frit-native-dolphin" },
+    { name = "frit-native-ecm", marker = "extra == 'all'", directory = "packages/frit-native-ecm" },
     { name = "frit-native-ecm", marker = "extra == 'ecm'", directory = "packages/frit-native-ecm" },
+    { name = "frit-native-lhasa", marker = "extra == 'all'", directory = "packages/frit-native-lhasa" },
     { name = "frit-native-lhasa", marker = "extra == 'lha'", directory = "packages/frit-native-lhasa" },
+    { name = "frit-native-struct", marker = "extra == 'all'", directory = "packages/frit-native-struct" },
     { name = "frit-native-struct", marker = "extra == 'struct'", directory = "packages/frit-native-struct" },
+    { name = "frit-native-zip", marker = "extra == 'all'", directory = "packages/frit-native-zip" },
     { name = "frit-native-zip", marker = "extra == 'zip'", directory = "packages/frit-native-zip" },
     { name = "lz4", specifier = "~=4.4.5" },
     { name = "msgpack", specifier = ">=1.2.4,<2.0.0" },
+    { name = "niquests", marker = "extra == 'all'", specifier = ">=3.21.3,<4.0.0" },
     { name = "niquests", marker = "extra == 'remote'", specifier = ">=3.21.3,<4.0.0" },
     { name = "py7zr", specifier = "~=1.1.4" },
     { name = "pycountry", specifier = ">=26.2.16,<27.0.0" },
     { name = "pyyaml", specifier = "~=6.0.3" },
     { name = "rarfile", specifier = "~=4.5" },
+    { name = "rars", marker = "extra == 'all'", specifier = "~=0.13.1" },
     { name = "rars", marker = "extra == 'rars'", specifier = "~=0.13.1" },
+    { name = "xxhash", marker = "extra == 'all'", specifier = ">=4.1.0,<5.0.0" },
     { name = "xxhash", marker = "extra == 'xxhash'", specifier = ">=4.1.0,<5.0.0" },
 ]
-provides-extras = ["dolphin", "dat", "ecm", "lha", "rars", "7z", "chd", "struct", "zip", "remote", "blake3", "xxhash"]
+provides-extras = ["all", "dolphin", "dat", "ecm", "lha", "rars", "7z", "chd", "struct", "zip", "remote", "blake3", "xxhash"]
 
 [[package]]
 name = "frit-frontend-cli"
@@ -620,8 +647,19 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
+all = [
+    { name = "frit-core", extra = ["all"] },
+    { name = "frit-frontend-mcp" },
+    { name = "mfusepy", marker = "sys_platform != 'win32'" },
+]
+mcp = [
+    { name = "frit-frontend-mcp" },
+]
 mount = [
     { name = "mfusepy", marker = "sys_platform != 'win32'" },
+]
+native = [
+    { name = "frit-core" },
 ]
 remote = [
     { name = "frit-core", extra = ["remote"] },
@@ -631,8 +669,13 @@ remote = [
 requires-dist = [
     { name = "frit-config", editable = "packages/frit-config" },
     { name = "frit-core", editable = "packages/frit-core" },
+    { name = "frit-core", extras = ["all"], marker = "extra == 'all'", editable = "packages/frit-core" },
+    { name = "frit-core", extras = ["native"], marker = "extra == 'native'", editable = "packages/frit-core" },
     { name = "frit-core", extras = ["remote"], marker = "extra == 'remote'", editable = "packages/frit-core" },
     { name = "frit-frontend-common", editable = "packages/frit-frontend-common" },
+    { name = "frit-frontend-mcp", marker = "extra == 'all'", editable = "packages/frit-frontend-mcp" },
+    { name = "frit-frontend-mcp", marker = "extra == 'mcp'", editable = "packages/frit-frontend-mcp" },
+    { name = "mfusepy", marker = "sys_platform != 'win32' and extra == 'all'", specifier = "~=3.2.0" },
     { name = "mfusepy", marker = "sys_platform != 'win32' and extra == 'mount'", specifier = "~=3.2.0" },
     { name = "osc7501", specifier = "~=1.0.2" },
     { name = "pyyaml", specifier = "~=6.0.3" },
@@ -640,7 +683,7 @@ requires-dist = [
     { name = "rich-click", specifier = "~=1.9.9" },
     { name = "tomli-w", specifier = "~=1.2.0" },
 ]
-provides-extras = ["remote", "mount"]
+provides-extras = ["all", "mcp", "native", "remote", "mount"]
 
 [[package]]
 name = "frit-frontend-common"
@@ -679,6 +722,12 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
+all = [
+    { name = "frit-core", extra = ["all"] },
+]
+native = [
+    { name = "frit-core" },
+]
 remote = [
     { name = "frit-core", extra = ["remote"] },
 ]
@@ -687,6 +736,8 @@ remote = [
 requires-dist = [
     { name = "frit-config", editable = "packages/frit-config" },
     { name = "frit-core", editable = "packages/frit-core" },
+    { name = "frit-core", extras = ["all"], marker = "extra == 'all'", editable = "packages/frit-core" },
+    { name = "frit-core", extras = ["native"], marker = "extra == 'native'", editable = "packages/frit-core" },
     { name = "frit-core", extras = ["remote"], marker = "extra == 'remote'", editable = "packages/frit-core" },
     { name = "frit-frontend-common", editable = "packages/frit-frontend-common" },
     { name = "mcp", specifier = ">=1.0.0" },
@@ -697,7 +748,7 @@ requires-dist = [
     { name = "uvicorn" },
     { name = "watchfiles" },
 ]
-provides-extras = ["remote"]
+provides-extras = ["all", "native", "remote"]
 
 [[package]]
 name = "frit-native-7z"

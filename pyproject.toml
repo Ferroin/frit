@@ -27,9 +27,9 @@ default-groups = ["dev", "packages"]
 
 [dependency-groups]
 packages = [
-    "frit-core[7z,blake3,chd,dat,dolphin,ecm,lha,rars,remote,struct,xxhash,zip]",
-    "frit-frontend-cli[mount,remote]",
-    "frit-frontend-mcp[remote]",
+    "frit-core[all]",
+    "frit-frontend-cli[all]",
+    "frit-frontend-mcp[all]",
 ]
 dev = [
     "bandit (>=1.9.4,<2.0.0)",
