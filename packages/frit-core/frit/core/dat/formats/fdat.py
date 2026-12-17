@@ -46,7 +46,7 @@ from frit.core.dat.types import DatabaseEntry, DatabaseMetadata, DumpStatus, Ent
 from frit.core.dat.write import WritableDatabase
 from frit.core.file.node import CreateFlag
 from frit.core.types.format import PRIORITY_DEFAULT
-lazy from frit.core.dat.write import LossKind, fallback_text, scalar_text
+lazy from frit.core.dat.write import DATConversionError, LossKind, fallback_text, scalar_text
 lazy from frit.core.types.format import InvalidFormat
 lazy from frit.core.util import write_all
 
@@ -95,6 +95,7 @@ _HEADER_START: Final = re.compile(r'\A\s*\{\s*"\$fdat"\s*:\s*("[^"\\]*")\s*,\s*"
 _VERSION: Final = re.compile(r'(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)')
 _HASHES: Final = frozendict({name: re.compile(f'[0-9a-fA-F]{{{length}}}') for name, length in HASH_REGISTRY.items()})
 _HEX: Final = re.compile('[0-9a-fA-F]+')
+_SURROGATE: Final = re.compile('[\ud800-\udfff]')
 _KINDS: Final = frozendict({kind.value: kind for kind in ItemKind})
 _STATUSES: Final = frozendict({status.value: status for status in DumpStatus})
 _EMPTY: Final[frozendict[str, InfoProp]] = frozendict()
@@ -410,13 +411,32 @@ def _no_constant(name: str) -> object:
     raise ValueError(f'{name} is not valid JSON')
 
 
+def _finite(text: str) -> float:
+    '''Parse a JSON number with a fraction or exponent, rejecting one too large for a float rather than reading it as infinity.'''
+    value = float(text)
+
+    if value in (float('inf'), float('-inf')):
+        raise ValueError(f'the number {text[:32]} is too large')
+
+    return value
+
+
+def _encode(text: str) -> bytes:
+    '''Encode JSON text as UTF-8, escaping any lone surrogate, which UTF-8 cannot hold, as a JSON `\\u` escape.'''
+    try:
+        return text.encode('utf-8')
+    except UnicodeEncodeError:
+        # Surrogates only occur inside strings of the JSON text, where the escape reads back as the same character.
+        return _SURROGATE.sub(lambda match: f'\\u{ord(match[0]):04x}', text).encode('utf-8')
+
+
 def _parse(data: bytes) -> dict[str, object]:
     '''Parse a whole file as JSON.
 
        The probe has already checked that the file starts with an object,
        so a file that parses is an object.'''
     try:
-        return cast('dict[str, object]', json.loads(data.decode('utf-8-sig'), parse_constant=_no_constant))
+        return cast('dict[str, object]', json.loads(data.decode('utf-8-sig'), parse_constant=_no_constant, parse_float=_finite))
     except (ValueError, RecursionError) as e:
         raise InvalidFormat(f'Invalid JSON: {e}') from None
 
@@ -539,7 +559,7 @@ class FDATFile(
 
                 if end is not None:
                     _version(json.loads(match[1]))
-                    return self.__checked_header(json.JSONDecoder(parse_constant=_no_constant).raw_decode(text[start:end])[0])
+                    return self.__checked_header(json.JSONDecoder(parse_constant=_no_constant, parse_float=_finite).raw_decode(text[start:end])[0])
 
                 if not chunk:
                     break
@@ -610,18 +630,25 @@ class FDATFile(
 
         if header:
             document['header'] = header
+            # The header is read back from no more than HEADER_CAP bytes at the start of the file, so a larger one could not be read.
+            size = len(_encode(cls.__dumps(document, flags)))
+
+            if size > HEADER_CAP:
+                raise DATConversionError(f'The FDAT header would take {size} bytes, more than the {HEADER_CAP} that can be read back')
 
         written = [writer.entry(entry) for entry in entries]
 
         if written:
             document['entries'] = written
 
-        if flags['indent']:
-            text = json.dumps(document, ensure_ascii=False, allow_nan=False, indent=1)
-        else:
-            text = json.dumps(document, ensure_ascii=False, allow_nan=False, separators=(',', ':'))
+        write_all(target, _encode(cls.__dumps(document, flags) + '\n'))
 
-        write_all(target, (text + '\n').encode('utf-8'))
+    @staticmethod
+    def __dumps(document: dict[str, object], flags: frozendict[str, CreateFlagValue]) -> str:
+        if flags['indent']:
+            return json.dumps(document, ensure_ascii=False, allow_nan=False, indent=1)
+
+        return json.dumps(document, ensure_ascii=False, allow_nan=False, separators=(',', ':'))
 
 
 def _written_hash(name: str, value: object) -> tuple[str | None, bool]:

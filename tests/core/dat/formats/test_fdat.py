@@ -29,7 +29,7 @@ lazy from frit.core.dat.formats.logiqx import LogiqxDAT
 lazy from frit.core.dat.formats.mame_listxml import MAMEListXML
 lazy from frit.core.dat.formats.smdb import SMDB
 lazy from frit.core.dat.types import DatabaseEntry, DatabaseMetadata, DumpStatus, EntryItem, ItemKind, SupportStatus
-lazy from frit.core.dat.write import LossKind, LossRecorder, output_extension
+lazy from frit.core.dat.write import DATConversionError, LossKind, LossRecorder, output_extension
 lazy from frit.core.types.format import FormatMatch, InvalidFormat
 
 if TYPE_CHECKING:
@@ -595,6 +595,43 @@ def test_write_no_items() -> None:
     FDATFile._write(DatabaseMetadata(), (DatabaseEntry(name='a'),), target, FDATFile.check_flags({'indent': False}), LossRecorder())
 
     assert target.getvalue() == b'{"$fdat":"1.0","entries":[{"name":"a"}]}\n'
+
+
+def test_write_header_cap(tmp_path: Path) -> None:
+    '''A header that would not fit within HEADER_CAP MUST fail to be written, and one that fits MUST read back.'''
+    target = BytesIO()
+
+    with pytest.raises(DATConversionError, match='header'):
+        FDATFile._write(DatabaseMetadata(comment='x' * HEADER_CAP), (), target, FDATFile.check_flags({}), LossRecorder())
+
+    assert target.getvalue() == b''
+
+    comment = 'x' * (HEADER_CAP - 64)
+    FDATFile._write(DatabaseMetadata(comment=comment), (), target, FDATFile.check_flags({}), LossRecorder())
+    assert FDATFile(_file(tmp_path, target.getvalue())).metadata.comment == comment
+
+
+def test_write_surrogates(tmp_path: Path) -> None:
+    '''A lone surrogate read from an escape MUST be written as an escape, and read back unchanged.'''
+    path = _file(tmp_path, b'{"$fdat": "1.0", "entries": [{"name": "a\\ud800\\\\\\udfff", "items": [{"name": "b", "size": 1}]}]}')
+    database = FDATFile(path)
+    target = BytesIO()
+    FDATFile._write(database.metadata, tuple(database), target, FDATFile.check_flags({'indent': False}), LossRecorder())
+
+    assert target.getvalue() == b'{"$fdat":"1.0","entries":[{"name":"a\\ud800\\\\\\udfff","items":[{"name":"b","size":1}]}]}\n'
+    assert [entry.name for entry in FDATFile(_file(tmp_path, target.getvalue(), 'b.fdat'))] == ['a\ud800\\\udfff']
+
+
+@pytest.mark.parametrize('number', ('1e400', '-1e400', '1.5e999'))
+def test_large_numbers(tmp_path: Path, number: str) -> None:
+    '''A number too large for a float MUST be rejected, in the header and in the entries, rather than read as infinity.'''
+    entry = _file(tmp_path, f'{{"$fdat": "1.0", "entries": [{{"name": "a", "meta": {{"x-data": {{"n": {number}}}}}}}]}}'.encode())
+    header = _file(tmp_path, f'{{"$fdat": "1.0", "header": {{"meta": {{"x-data": {{"n": {number}}}}}}}}}'.encode(), 'h.fdat')
+
+    with pytest.raises(InvalidFormat, match='too large'):
+        tuple(FDATFile(entry))
+    with pytest.raises(InvalidFormat, match='too large'):
+        _ = FDATFile(header).metadata
 
 
 def test_write_empty() -> None:

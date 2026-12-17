@@ -30,9 +30,11 @@ these is logged as a warning once per load.
 listed by the specification, such as `frit`, `logiqx`, and `libretro`, are kept as extra data under the names FRIT's
 other formats use for them, and private `x-` namespaces are kept as extra data named `meta:x-...`.
 
-Files are written as UTF-8 without a byte order mark, with LF line endings, `$fdat` first and `header` second, hashes in
+Numbers too large for a floating point value, such as `1e400`, are rejected rather than read as infinity. Files are
+written as UTF-8 without a byte order mark, with LF line endings, `$fdat` first and `header` second, hashes in
 registry order and serial numbers sorted. Values equal to their defaults are left out. With the `indent` write flag,
 which is on by default, files are indented by one space for each level; with it off, they are written with no whitespace
 outside strings. Identifiers, support statuses, hashes outside the registry, and extra data outside the namespace tables
 are dropped, and values FDAT can only hold in another form, such as repeated comments or binary data, are converted, with
-each loss recorded. Entries are written when one of their files has a size or a valid hash from the registry.
+each loss recorded. Entries are written when one of their files has a size or a valid hash from the registry. A header
+larger than the 16 MiB that FRIT reads to find it cannot be written, and the conversion fails.
