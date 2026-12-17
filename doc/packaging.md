@@ -25,8 +25,11 @@ uv sync --python 3.15 --locked --only-group packages --no-editable
 uv run --python 3.15 build-pex.py
 ```
 
-With a macOS `universal2` Python, specify the architecture with both `--scie-platform` and `--pexrc-platform`, for
-example `--scie-platform macos-aarch64 --pexrc-platform macos-aarch64`.
+With a macOS `universal2` Python, select the executable architecture with `--scie-platform macos-aarch64` or
+`--scie-platform macos-x86_64`. PEX infers the pexrc runtime libraries from the installed wheel tags.
+
+CI builds Linux standalone executables for glibc using manylinux wheels. The musllinux wheels are published separately
+for Python environments on musl-based distributions.
 
 PEX writes the executable under `dist/`, for example `dist/frit-linux-x86_64`,
 `dist/frit-windows-x86_64.exe`, or `dist/frit-macos-aarch64`. Run it with `--help` to verify the CLI and with
