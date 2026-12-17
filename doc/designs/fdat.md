@@ -144,8 +144,7 @@ This design starts again from the current FRIT code.
    - **Corpus:** the full No-Intro, Redump, TOSEC and Lost Level Archive collections, compared set by set. A committed manifest records each
      file's set, file name, size, sha256 and modification date. The DAT files themselves are not committed.
    - **Non-gating set:** the Final Burn Neo DATs are also measured and reported, but do not gate acceptance. Their many small ROMs per entry
-     make FDAT's fixed cost per item a large share of the file size, so the indented form may fail the size limits; the terse form passed in the
-     2026-12-16 run.
+     make FDAT's fixed cost per item a large share of the file size, so both forms may fail the size limits. Both did in the acceptance run.
    - **Comparison method:**
      - Each DAT is loaded once and stripped of the data FDAT cannot hold.
      - The FDAT file and the Logiqx file (written by FRIT's Logiqx writer) are both generated from the same stripped objects.
@@ -160,18 +159,23 @@ This design starts again from the current FRIT code.
      - For both forms, the mean must be no more than 1.15 and the 99th percentile no more than 1.30.
    - **Status:** if any criterion fails for a gating set, the spec stays a draft and FDAT 1.0 is not released.
 
-   The table below is informational, not the acceptance result. It comes from prototype code run on 2026-12-16, with 8 files timed in
-   parallel. Acceptance uses the final benchmark with its defaults (C2). Every gating set passes in this run:
+   **Acceptance results.** `tools/bench_fdat.py` was run on 2026-12-16 with its defaults (one worker, 5 timed runs, a 10-entry minimum) and
+   `--non-gating fbneo`, on the corpus in `tools/fdat-corpus.json`, with CPython 3.15.3 on Linux x86-64. Every criterion passes for every
+   gating set:
 
    | Set | DATs | Size, terse: mean / p99 | Size, indented: mean / p99 | Parse, terse: mean / p99 | Parse, indented: mean / p99 |
    |---|---|---|---|---|---|
-   | No-Intro | 231 | 0.864 / 1.096 | 1.140 / 1.519 | 0.468 / 0.910 | 0.481 / 0.895 |
-   | Redump | 73 | 0.956 / 1.065 | 1.232 / 1.394 | 0.500 / 1.022 | 0.509 / 1.005 |
-   | TOSEC | 2,174 | 0.803 / 1.045 | 1.041 / 1.428 | 0.402 / 0.676 | 0.409 / 0.704 |
-   | Lost Level Archive | 45 | 0.817 / 1.080 | 1.055 / 1.419 | 0.393 / 0.662 | 0.404 / 0.654 |
-   | FBNeo (non-gating) | 21 | 0.996 / 1.155 | not measured | not measured | not measured |
+   | No-Intro | 231 | 0.888 / 1.095 | 1.185 / 1.519 | 0.445 / 0.700 | 0.453 / 0.713 |
+   | Redump | 72 | 0.969 / 1.066 | 1.268 / 1.399 | 0.459 / 0.823 | 0.467 / 0.833 |
+   | TOSEC | 2,174 | 0.805 / 1.045 | 1.044 / 1.428 | 0.389 / 0.572 | 0.398 / 0.581 |
+   | Lost Level Archive | 45 | 0.819 / 1.080 | 1.058 / 1.419 | 0.393 / 0.639 | 0.402 / 0.650 |
+   | FBNeo (non-gating) | 21 | 1.068 / 1.304 | 1.631 / 2.238 | 0.515 / 1.044 | 0.523 / 1.055 |
 
-   FBNeo's terse size comes from the 2026-12-16 size run; its indented size and parse times were not measured.
+   - FBNeo fails both size limits in both forms, which is accepted because it is non-gating. Its parse times are within the limits.
+   - Peak memory while loading, reported but not gating, has a mean FDAT ÷ Logiqx ratio of 0.55 to 1.04 for the gating sets (1.43 for FBNeo),
+     and a 99th percentile of up to 1.71. The two FDAT forms use nearly the same memory, since building FRIT's objects dominates it.
+   - Two source DATs could not be measured, because FRIT's Logiqx parser rejects them: No-Intro *Nintendo - Wii U (Digital) (CDN)*, for an
+     empty `size` attribute, and Redump *Sega - Mega CD & Sega CD*, as malformed XML. Neither failure involves FDAT.
 
 ## Non-Goals
 
@@ -191,9 +195,9 @@ This design starts again from the current FRIT code.
 - **Keys of the reserved `meta` namespaces.** The 1.0 spec must list the keys for `frit`, `logiqx`, `clrmamepro`, `mame`, `libretro`,
   `bizhawk`, `openmsx` and `ares` before 1.0 is released. This needs a survey of the `extra` keys each existing FRIT parser sets. The rules
   for the tables are in A4.
-- **The Redump *Audio CD* outlier.** In the 2026-12-16 prototype run, this one DAT parsed at 1.27 (terse) and 1.28 (indented) times the
-  Logiqx time, against a Redump mean of 0.50. Redump's 99th percentile stayed within its limit (Goal 6). The cause is unknown and should be
-  found during implementation.
+- ~~**The Redump *Audio CD* outlier.**~~ Resolved. In the prototype run, with 8 files timed in parallel, this DAT parsed at 1.27 (terse)
+  and 1.28 (indented) times the Logiqx time. In the acceptance run, timed one file at a time, it parsed at 0.84 and 0.85, within the
+  limits, so the outlier came from the parallel timing rather than the reader.
 
 ## Critical User Journeys (CUJs)
 
@@ -247,9 +251,8 @@ This design starts again from the current FRIT code.
 - Have writers emit hash values in a fixed form, so the reader can check them with one regex each and needs no normalization step.
 - Keep the scope to the format, the plugin, one new digest and the benchmark.
 
-**Feasibility:** on the four gating sets, a prototype reader with every planned check except the reserved-namespace type checks,
-whose tables are not yet written, parsed FDAT in 0.39 to 0.51 times the defusedxml
-Logiqx time (set means; 8 files timed in parallel, not the gating defaults; see Goal 6).
+**Feasibility:** on the four gating sets, the final reader, with every check, parses FDAT in 0.39 to 0.47 times the defusedxml Logiqx
+time (set means, from the acceptance run in Goal 6).
 
 The work has three parts:
 
@@ -755,7 +758,6 @@ Logiqx and ClrMamePro writers then write it as their own `year` field.
 | Loading temporarily holds the raw text, the parsed JSON tree and the FRIT objects at once, unlike the streaming Logiqx reader | Higher peak memory than Logiqx for very large DATs | Accepted; the benchmark measures the peak (C2), and FRIT keeps the loaded entries in memory afterwards, subject to the LRU cache. |
 | A hostile compressed file is very large once decompressed | Listing it could exhaust memory | For files in writer order, the header read stops after 16 MiB (B2). A file that breaks the order is fully parsed when listed, the same exposure as a full load of any format. |
 | FBNeo-style DATs may exceed the indented size limits | FDAT is larger than Logiqx for DATs with many small ROMs | Accepted: FBNeo is measured but non-gating (Goal 6, Alternative M). |
-| The Redump *Audio CD* parse outlier is unexplained | A hidden slow path in the reader | To be investigated during implementation (Open Questions, Audio CD outlier); Redump stayed within the limits in the 2026-12-16 prototype run. |
 | An unknown `status` in a newer minor version is read as `good` | A new non-good status could hide a bad dump | Accepted, governed by the version policy: a status that cannot be read as `good` needs a new major version (A5, Alternative S). |
 | FDAT is expected to parse slower than FRIT's native Logiqx parser (not measured) | Users with the native parser installed see slower loads for FDAT than for Logiqx | Accepted until a native FDAT parser exists (Future Improvements); Goal 6 compares against pure-Python parsing. |
 | Unmapped `extra` keys and unknown hash names are dropped | Data loss on conversion or with newer files | Dropped keys are reported as losses, and unknown hashes are warned about (B4, B5, Alternatives K and R). |
