@@ -321,7 +321,7 @@ directory for a list, which it creates if it does not exist, and exports each da
 
 ## DAT conversion
 
-`dat_convert` converts a DAT file to a Logiqx XML (`logiqx-xml`) or ClrMamePro (`clrmamepro-txt`) DAT file, as
+`dat_convert` converts a DAT file to a Logiqx XML (`logiqx-xml`), ClrMamePro (`clrmamepro-txt`), or FRIT FDAT (`fdat`) DAT file, as
 [`frit dat convert`](../cli/README.md#convert-dat-files) does. Submit the DAT file with `data` and `filename` or
 `file_path`; `format`, `exclude_dat_formats`, and `exclude_container_formats` work as for `dat_info`. `flags` sets the
 write flags of the output format, listed by `dat_format_info`, such as `{"doctype": false}` for Logiqx XML. The result

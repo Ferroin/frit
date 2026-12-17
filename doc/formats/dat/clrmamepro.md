@@ -10,8 +10,8 @@ This format is provided by the `clrmamepro` plugin in the `frit.core.dat.formats
 - **Detection**: Block structure
 - **File Extensions**: `.dat`, `.txt`
 - **Format ID**: `clrmamepro-txt`
-- **Converts From**: `ares-bml-per-rom`, `ares-bml-whole-rom`, `bizhawk-gamedb`, `clrmamepro-txt`, `doscenter`, `htgdb-smdb`,
-  `libretro-rdb`, `logiqx-xml`, `mame-listxml`, `openmsx-xml`
+- **Converts From**: `ares-bml-per-rom`, `ares-bml-whole-rom`, `bizhawk-gamedb`, `clrmamepro-txt`, `doscenter`, `fdat`,
+  `htgdb-smdb`, `libretro-rdb`, `logiqx-xml`, `mame-listxml`, `openmsx-xml`
 
 Text DAT files made of `key ( ... )` blocks, as written by ClrMamePro and by MAME with `-listinfo`, and used by
 libretro-database. Detection requires the file to start with a `clrmamepro`, `game`, `machine`, or `resource` block. A

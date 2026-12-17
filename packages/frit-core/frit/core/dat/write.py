@@ -12,9 +12,11 @@
    convert_collection().
 
    Only the entries that can be matched by the data of their files are
-   written: those with at least one file that has a size or one of the
-   hashes in frit.core.dat.types.FILE_HASHES. Other entries, such as those
-   identified only by a hash computed by an emulator, are left out.
+   written: by default, those with at least one file that has a size or one
+   of the hashes in frit.core.dat.types.FILE_HASHES. Other entries, such as
+   those identified only by a hash computed by an emulator, are left out.
+   A format MAY widen this check by overriding
+   WritableDatabase._writable_entry().
 
    Data that the target format cannot hold, or can only hold in a changed
    form, is recorded as a WriteLoss in the WriteReport returned for each
@@ -216,7 +218,8 @@ class WritableDatabase(ABC):
        Subclasses MUST also subclass frit.core.dat.base.FileDatabase, which
        marks them as writable in their format metadata, and MAY declare
        flags for writing with its `write_flags` class parameter. They MUST
-       implement _write().'''
+       implement _write(), and MAY override _writable_entry() to change
+       which entries are written.'''
     __slots__ = ()
 
     @classmethod
@@ -247,6 +250,11 @@ class WritableDatabase(ABC):
         return frozendict(ret)
 
     @classmethod
+    def _writable_entry(cls: type[WritableDatabase], entry: DatabaseEntry, /) -> bool:
+        '''Return whether an entry is written, which by default is decided by writable_entry().'''
+        return writable_entry(entry)
+
+    @classmethod
     def _meta(cls: type[WritableDatabase]) -> _DatabaseMeta:
         return cast('type[FileDatabase]', cls).META
 
@@ -262,8 +270,8 @@ class WritableDatabase(ABC):
     ) -> WriteReport:
         '''Write a ROM database in the format to a binary stream.
 
-           Entries that cannot be written, as described for the module,
-           are left out. `flags` are checked with check_flags(). Raises
+           Entries that cannot be written, as decided by
+           _writable_entry(), are left out. `flags` are checked with check_flags(). Raises
            DATWriteLossError if `strict` is True and any data is lost, after
            the database has been written to `target`, and ValueError for
            invalid flags.'''
@@ -272,7 +280,7 @@ class WritableDatabase(ABC):
         entries = []
 
         for entry in database:
-            if writable_entry(entry):
+            if cls._writable_entry(entry):
                 entries.append(entry)
             else:
                 recorder.record(LossKind.OMITTED_ENTRY, 'items', 'No file has a size or a hash of its data', entry=entry.name)

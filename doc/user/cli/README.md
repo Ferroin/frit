@@ -350,7 +350,7 @@ Arguments in capitals are values you supply; options are omitted here for readab
 | `dat format info FORMAT_ID` | Describe a DAT format. |
 | `dat format detect DATFILE` | Detect DAT formats. |
 | `dat info DATFILE` | Dump DAT metadata. |
-| `dat convert SOURCE OUTPUTFORMAT OUTPUT` | Convert a DAT file, or a managed database with `--db`, to a Logiqx XML or ClrMamePro DAT file. |
+| `dat convert SOURCE OUTPUTFORMAT OUTPUT` | Convert a DAT file, or a managed database with `--db`, to a Logiqx XML, ClrMamePro, or FDAT file. |
 | `dat cache [DATPATH]` | Pre-populate the DAT cache with a DAT file or directory of DAT files. |
 | `dat match [DATPATH] ROMFILE` | Match a ROM against a DAT file or directory of DAT files, or against managed databases with `--db`. When several entries match the ROM, the order of the matches is not guaranteed. |
 | `dat report [DATPATH] DIRECTORY [REPORTFILE]` | Write a CSV, YAML, or JSON report of the ROMs found under a directory that match DATs, the configured `dats` with `--default-dats` or without `DATPATH`, or managed databases with `--db`. |
@@ -584,8 +584,8 @@ For other archives and extracted sets, FRIT rebuilds the TorrentZip using the `f
 
 ## Convert DAT files
 
-`dat convert` writes a DAT file in another format. FRIT can write Logiqx XML (`logiqx-xml`) and ClrMamePro
-(`clrmamepro-txt`) DAT files, from any DAT file it can read:
+`dat convert` writes a DAT file in another format. FRIT can write Logiqx XML (`logiqx-xml`), ClrMamePro
+(`clrmamepro-txt`), and FRIT FDAT (`fdat`) DAT files, from any DAT file it can read:
 
 ```sh
 frit dat convert "Nintendo - Game Boy.xml" clrmamepro "Nintendo - Game Boy.dat"
@@ -596,7 +596,9 @@ The output must not exist. If it is an existing directory, the DAT is written in
 extension of the output format. The source format is detected as for `dat info`, and `--format`,
 `--exclude-dat-formats`, and `--exclude-container-formats` work the same way. `--flags NAME[=VALUE]`, which may also be
 spelled `--flag`, sets the write flags of the output format; run `frit dat format info FORMAT` to list them. Logiqx XML
-DAT files have a `doctype` flag, which is set by default, to write the DOCTYPE declaration of the Logiqx DTD.
+DAT files have a `doctype` flag, which is set by default, to write the DOCTYPE declaration of the Logiqx DTD. FDAT
+files have an `indent` flag, which is set by default, to indent the file by one space for each level; without it, the
+file is written with no whitespace outside strings.
 
 With `--db`, the source is the ID of a database that FRIT manages, as listed by `db list`, and each of its DATs is written
 to its own file in the output directory, which is created if it does not exist, named after the DAT. The command fails

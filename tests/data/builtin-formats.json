@@ -231,7 +231,11 @@
         "doscenter",
         "logiqx-xml"
       ],
+      ".fdat": [
+        "fdat"
+      ],
       ".json": [
+        "fdat",
         "frit-dat-cache-v0",
         "frit-ra-json"
       ],
@@ -256,6 +260,7 @@
       "bizhawk-gamedb",
       "clrmamepro-txt",
       "doscenter",
+      "fdat",
       "frit-dat-cache-v0",
       "frit-ra-json",
       "htgdb-smdb",

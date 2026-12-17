@@ -1,0 +1,1 @@
+{"$fdat": "1.1", "header": {"name": "Newer"}, "future": {"ignored": true}, "entries": [{"name": "Newer", "future": 1, "items": [{"name": "newer.bin", "kind": "cassette", "status": "partial", "size": 2, "hashes": {"crc32": "0000abcd", "sha9": "ab", "sha10": "cd"}, "future": [1]}, {"name": "newer2.bin", "size": 2, "hashes": {"sha9": "ab"}}]}]}
