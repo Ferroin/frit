@@ -501,7 +501,8 @@ class FDATFile(
        they are read, as described for the module.
 
        Files are written with `$fdat` first and `header` second, as UTF-8
-       without a byte-order mark, with LF line endings. Hashes are written
+       without a byte-order mark, with LF line endings, leaving out an
+       empty header and an empty entries array. Hashes are written
        in registry order, lower-cased and with leading zeros, and serial
        numbers in sorted order. Entries are written when one of their
        files has a size or a valid hash from the registry, rather than one
@@ -610,7 +611,10 @@ class FDATFile(
         if header:
             document['header'] = header
 
-        document['entries'] = [writer.entry(entry) for entry in entries]
+        written = [writer.entry(entry) for entry in entries]
+
+        if written:
+            document['entries'] = written
 
         if flags['indent']:
             text = json.dumps(document, ensure_ascii=False, allow_nan=False, indent=1)
