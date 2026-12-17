@@ -372,7 +372,10 @@ def test_numeric_version(tmp_path: Path) -> None:
 @pytest.mark.parametrize(('data', 'match'), (
     (b'{"$fdat": "1.0", "entries": [NaN]}', '(?i)invalid JSON'),
     (b'{"$fdat": "1.0", "entries": [{"name": "a", "meta": {"x-a": Infinity}}]}', '(?i)invalid JSON'),
-    (b'{"$fdat": "1.0", "entries": [' + b'[' * 100000 + b']' * 100000 + b']}', '(?i)invalid JSON'),
+    (b'{"$fdat": "1.0", "entries": [{"name": "a", "meta": {"x-a": {"a": ' + b'[' * 64 + b']' * 64 + b'}}}]}',
+     r'entries\[0\]: meta\.x-a: nested more than 64 levels deep'),
+    (b'{"$fdat": "1.0", "entries": [{"name": "a", "meta": {"frit": {"release": ' + b'[' * 65 + b']' * 65 + b'}}}]}',
+     r'entries\[0\]: meta\.frit\.release: nested more than 64 levels deep'),
     (b'{"$fdat": "1.0", "entries": [{"name": "a\xff"}]}', '(?i)invalid JSON'),
     (b'{"$fdat": "1.0", "entries": {}}', 'entries must be an array'),
     (b'{"$fdat": "1.0", "entries": [{"name": "a", "items": {}}]}', r'entries\[0\]: items must be an array'),
@@ -391,6 +394,45 @@ def test_bad_entries(tmp_path: Path, data: bytes, match: str) -> None:
     '''Invalid JSON and values of the wrong type MUST be rejected when the entries are loaded, with their location.'''
     with pytest.raises(InvalidFormat, match=match):
         tuple(FDATFile(_file(tmp_path, data)))
+
+
+def test_depth_limit(tmp_path: Path) -> None:
+    '''Kept values with up to 64 levels of nesting MUST be read, in the header and in the entries.'''
+    value = json.loads('[' * 63 + ']' * 63)
+    path = _file(tmp_path, _doc({'name': 'a', 'meta': {'x-a': {'a': value}}}, header={'meta': {'x-a': {'a': value}}}))
+    database = FDATFile(path)
+
+    assert database.metadata.extra['meta:x-a'] == tuple(database)[0].extra['meta:x-a']
+
+    with pytest.raises(InvalidFormat, match=r'header: meta\.x-a: nested more than 64'):
+        _ = FDATFile(_file(tmp_path, _doc(header={'meta': {'x-a': {'a': [value]}}}), 'b.fdat')).metadata
+
+
+def test_deep_nesting(tmp_path: Path) -> None:
+    '''Nesting too deep for the JSON parser, even under ignored keys, MUST be rejected or ignored, never raised as RecursionError.'''
+    data = b'{"$fdat": "1.0", "entries": [{"name": "a", "ignored": ' + b'[' * 100000 + b']' * 100000 + b'}]}'
+    try:
+        entries = tuple(FDATFile(_file(tmp_path, data)))
+    except InvalidFormat as e:
+        assert 'invalid json' in str(e).lower()
+    else:
+        # The parser had stack space enough for the nesting, which depends on the platform.
+        assert [entry.name for entry in entries] == ['a']
+
+
+def test_recursion_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    '''A RecursionError from the JSON parser MUST be reported as invalid JSON, for the header and for the entries.'''
+    def loads(*args: object, **kwargs: object) -> object:
+        raise RecursionError('too deep')
+
+    path = _file(tmp_path, _doc({'name': 'a'}, header={'name': 'n'}))
+    monkeypatch.setattr(fdat.json, 'loads', loads)
+    monkeypatch.setattr(fdat.json.JSONDecoder, 'raw_decode', loads)
+
+    with pytest.raises(InvalidFormat, match='(?i)invalid JSON.*too deep'):
+        _ = FDATFile(path).metadata
+    with pytest.raises(InvalidFormat, match='(?i)invalid JSON.*too deep'):
+        fdat.FDATFile._load_entries(object.__new__(FDATFile), BytesIO(path.read_bytes()))
 
 
 @pytest.mark.parametrize(('data', 'match'), (
@@ -510,6 +552,28 @@ def test_write_terse(memory_database: Callable[..., ROMDatabase]) -> None:
     data, _report = _written(memory_database((entry,)), indent=False)
 
     assert data == b'{"$fdat":"1.0","entries":[{"name":"a b","items":[{"name":"c","size":1}]}]}\n'
+
+
+def test_write_depth(memory_database: Callable[..., ROMDatabase], tmp_path: Path) -> None:
+    '''Kept values nested more than 64 levels deep MUST be dropped with a loss, so the file reads back, and others MUST be written.'''
+    def nested(depth: int) -> InfoProp:
+        value: InfoProp = ()
+
+        for _ in range(depth - 1):
+            value = (value,)
+
+        return value
+
+    extra: frozendict[str, InfoProp] = frozendict({
+        'release': nested(65), 'chip': nested(64), 'meta:x-a': frozendict({'a': nested(64)}), 'meta:x-b': frozendict({'a': nested(63)}),
+    })
+    entry = DatabaseEntry(name='a', items=(EntryItem(name='a', size=1),), extra=extra)
+    data, report = _written(memory_database((entry,)))
+
+    assert {(loss.kind, loss.field) for loss in report.losses} == {
+        (LossKind.DROPPED_FIELD, 'extra.release'), (LossKind.DROPPED_FIELD, 'extra.meta:x-a'),
+    }
+    assert tuple(FDATFile(_file(tmp_path, data)))[0].extra == {'chip': nested(64), 'meta:x-b': frozendict({'a': nested(63)})}
 
 
 def test_write_losses(memory_database: Callable[..., ROMDatabase], tmp_path: Path) -> None:

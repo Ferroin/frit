@@ -400,7 +400,10 @@ Logiqx and ClrMamePro writers then write it as their own `year` field.
 - **Header size:** readers MAY limit how many bytes they read to find the end of the header. FRIT's limit is 16 MiB (B2). A file whose header
   is larger may not be portable between readers.
 - **Nesting depth:** any value can be nested, including under keys a reader ignores, because the JSON parser reads the whole document.
-  Readers MAY set a depth limit, and FRIT's reader turns a parser recursion failure into a format error.
+  Readers MAY set a depth limit, and FRIT's reader turns a parser recursion failure into a format error. How deep the JSON parser
+  can go depends on the stack space it has, which differs between platforms, so FRIT also limits the values it keeps from `meta` to 64
+  levels (B3): whether such a value is kept is then the same everywhere. Deep nesting under ignored keys is either parsed and dropped or
+  rejected, depending on the stack, and never changes the loaded data.
 - **Duplicate keys:** writers MUST NOT write duplicate keys. A file with duplicate keys does not conform. Readers SHOULD reject it or keep
   the last value, and results from such files are not portable between readers. FRIT keeps the last value (B2).
 - **Untrusted text:** names are untrusted text. FDAT does not define path rules for them. FRIT's existing name handling applies.
@@ -451,6 +454,8 @@ Logiqx and ClrMamePro writers then write it as their own `year` field.
   - `null` counts as missing for `entries`, `items`, `hashes`, `meta`, `serials`, a namespace value and a single hash value;
   - `hashes` and `meta` are objects, and each namespace value inside `meta` is an object;
   - each registered key of a reserved namespace has the value type its table gives;
+  - each value kept from `meta` (an `x-*` namespace object, or a value of an `any`-typed registered key) has at most 64 levels of nested
+    arrays and objects, counting the namespace object itself;
   - each hash value is a string of exactly the registry's length for its name, including leading zeros, and contains only hex digits in any
     case. It is stored lower-cased. Unknown hash names are dropped and warned about (B4).
 - **Defaults:** a missing entry `description` is set to the entry's `name`. An entry with no description therefore reads back with its name
@@ -492,7 +497,8 @@ Logiqx and ClrMamePro writers then write it as their own `year` field.
   FDAT is converted to text with `scalar_text` / `fallback_text` and reported as `CHANGED_VALUE`, or dropped and reported as
   `DROPPED_FIELD` if it cannot be converted. This covers wrong-typed registered `extra` values, non-string comments and mapping keys,
   non-finite floats, sizes outside 0 to 2^53 − 1 (dropped), `meta:x-*` values that are not mappings (dropped), and values JSON cannot hold
-  such as sets, bytes and enums. A test writes a database with every such case and reads the result back.
+  such as sets, bytes and enums. A value for `meta` nested more than 64 levels deep (B3) is dropped with a `DROPPED_FIELD` loss.
+  A test writes a database with every such case and reads the result back.
 - **Hash values:** the writer lower-cases hash values and pads a hex value shorter than the registry length with leading zeros, since leading
   zeros MUST be written (A3); either change is reported as `CHANGED_VALUE`. A value that is still not hex digits of the registry length for
   its name is dropped with a `DROPPED_FIELD` loss.

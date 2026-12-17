@@ -28,7 +28,9 @@ these is logged as a warning once per load.
 
 `comment` values of entries and files are kept as their `comment` extra data. Keys of the reserved `meta` namespaces
 listed by the specification, such as `frit`, `logiqx`, and `libretro`, are kept as extra data under the names FRIT's
-other formats use for them, and private `x-` namespaces are kept as extra data named `meta:x-...`.
+other formats use for them, and private `x-` namespaces are kept as extra data named `meta:x-...`. A value kept this way
+may have at most 64 levels of nested arrays and objects, counting a private namespace's own object; a file with a deeper
+one is rejected, and such a value is dropped, with its loss recorded, when a file is written.
 
 Numbers too large for a floating point value, such as `1e400`, are rejected rather than read as infinity. Files are
 written as UTF-8 without a byte order mark, with LF line endings, `$fdat` first and `header` second, hashes in
