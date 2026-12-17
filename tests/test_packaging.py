@@ -5,14 +5,13 @@
 
 from pathlib import Path
 from typing import TYPE_CHECKING
+lazy import importlib.metadata
 lazy import sys
 lazy import tomllib
 
-lazy from base64 import urlsafe_b64encode
-lazy from hashlib import sha256
 lazy from runpy import run_path
 lazy from sysconfig import get_config_var
-lazy from zipfile import ZipFile
+lazy from unittest.mock import MagicMock
 
 import pytest
 
@@ -63,42 +62,30 @@ def test_remote_extras() -> None:
         assert f'frit-core[remote]=={VERSION}' in project_metadata(name)['optional-dependencies']['remote']
 
 
-def test_pex_wheel_links() -> None:
-    '''The build must offer regular ABI wheels for each target without triggering PEX's free-threaded interpreter selection.'''
-    root = PACKAGES.parent
-    build = run_path(str(root / 'build-pex.py'))
-    links = build['locked_wheel_links'](root / 'uv.lock')
-    assert 'abi3t' not in links
-    crypto = [line for line in links.splitlines() if '/cryptography-' in line and '-abi3-' in line]
-    for platform in ('manylinux', 'win_amd64', 'macosx'):
-        assert any(platform in line and '#sha256=' in line for line in crypto)
+def test_pex_uses_native_runtime(monkeypatch: pytest.MonkeyPatch) -> None:
+    '''The standalone builder uses the staged venv and forwards Windows target options to PEX.'''
+    root = PACKAGES.parent.resolve()
+    script = root / 'build-pex.py'
+    options = ['--scie-platform', 'windows-aarch64', '--pexrc-platform', 'windows-aarch64']
+    pex = MagicMock()
+    distribution = MagicMock(return_value=pex)
+    monkeypatch.setattr(importlib.metadata, 'distribution', distribution)
+    monkeypatch.setattr(sys, 'argv', [str(script), *options])
 
+    run_path(str(script), run_name='__main__')
 
-def test_pex_regular_abi_wheels(tmp_path: Path) -> None:
-    '''Dual-tagged stable ABI wheels MUST be retagged for the regular ABI only, with consistent metadata.'''
-    build = run_path(str(PACKAGES.parent / 'build-pex.py'))
-    source = tmp_path / 'source'
-    source.mkdir()
-    wheel = 'Wheel-Version: 1.0\nTag: cp315-abi3-linux_x86_64\nTag: cp315-abi3t-linux_x86_64\n'
-    with ZipFile(source / 'native-1.0-cp315-abi3.abi3t-linux_x86_64.whl', 'w') as archive:
-        archive.writestr('native/__init__.py', '')
-        archive.writestr('native-1.0.dist-info/WHEEL', wheel)
-        archive.writestr('native-1.0.dist-info/RECORD', 'native/__init__.py,,\nnative-1.0.dist-info/WHEEL,sha256=x,1\n'
-                         'native-1.0.dist-info/RECORD,,\n')
-    (source / 'plain-1.0-py3-none-any.whl').write_bytes(b'plain')
-    target = tmp_path / 'target'
-    build['regular_abi_wheels'](source, target)
-    assert sorted(path.name for path in target.iterdir()) == ['native-1.0-cp315-abi3-linux_x86_64.whl',
-                                                             'plain-1.0-py3-none-any.whl']
-    assert (target / 'plain-1.0-py3-none-any.whl').read_bytes() == b'plain'
-    with ZipFile(target / 'native-1.0-cp315-abi3-linux_x86_64.whl') as archive:
-        metadata = archive.read('native-1.0.dist-info/WHEEL')
-        record = archive.read('native-1.0.dist-info/RECORD').decode('utf-8')
-        assert archive.read('native/__init__.py') == b''
-    assert metadata == b'Wheel-Version: 1.0\nTag: cp315-abi3-linux_x86_64\n'
-    digest = urlsafe_b64encode(sha256(metadata).digest()).rstrip(b'=').decode('ascii')
-    assert f'native-1.0.dist-info/WHEEL,sha256={digest},{len(metadata)}\n' in record
-    assert record.startswith('native/__init__.py,,\n')
+    distribution.assert_called_once_with('pex')
+    pex.entry_points.select(group='console_scripts', name='pex')['pex'].load.return_value.assert_called_once_with([
+        '--group', f'packages@{root}',
+        '--venv-repository', str(root / 'dist' / 'pex-venv'),
+        '--rc',
+        '--scie', 'eager',
+        '--scie-python-version', '3.15',
+        '--scie-name-style', 'platform-file-suffix',
+        '--console-script', 'frit',
+        '-o', str(root / 'dist' / 'frit'),
+        *options,
+    ])
 
 
 def check_standalone() -> dict[str, Any]:
