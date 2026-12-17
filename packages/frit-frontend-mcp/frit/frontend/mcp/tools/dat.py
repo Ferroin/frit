@@ -415,7 +415,8 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         exclude_dat_formats: list[str] | None = None, exclude_container_formats: list[str] | None = None,
         flags: dict[str, str | int | bool] | None = None, strict: bool = False, output_path: str | None = None,
     ) -> dict[str, Any]:
-        '''Convert a DAT file, or a database that FRIT manages, to a Logiqx XML (logiqx-xml) or ClrMamePro (clrmamepro-txt) DAT file.
+        '''Convert a DAT file, or a database that FRIT manages, to a Logiqx XML (logiqx-xml), ClrMamePro
+        (clrmamepro-txt), or FRIT FDAT (fdat) DAT file.
 
         Provide file_path on the server when features.local_files is true, or provide Base64 data and filename. format
         selects the DAT format of the file instead of detecting it, and exclude_dat_formats and exclude_container_formats

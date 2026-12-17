@@ -14,3 +14,6 @@
 *.lzma binary
 *.chd binary
 /tests/data/mctemplate.p binary
+
+# FDAT files are written with LF line endings, and the fixtures are compared byte for byte.
+*.fdat text eol=lf

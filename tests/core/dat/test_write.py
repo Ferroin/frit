@@ -17,6 +17,7 @@ from frit.core.dat.write import WritableDatabase
 from frit.core.file.node import CreateFlag
 lazy from frit.core.dat import write as write_module
 lazy from frit.core.dat.formats.clrmamepro import ClrMameProDAT
+lazy from frit.core.dat.formats.logiqx import LogiqxDAT
 lazy from frit.core.dat.registry import DATABASE_REGISTRY
 lazy from frit.core.dat.write import (
     DATConversionError,
@@ -172,6 +173,23 @@ def test_write(memory_database: Callable[..., ROMDatabase]) -> None:
     assert str(report.losses[1]) == "entry 'supported': support: Not supported"
     assert str(WriteLoss(kind=LossKind.CHANGED_VALUE, field='name', detail='x', entry='e', item='i')) == "entry 'e': file 'i': name: x"
     assert str(WriteLoss(kind=LossKind.DROPPED_FIELD, field='comment', detail='y')) == 'comment: y'
+
+
+def test_write_writable_entry_hook(memory_database: Callable[..., ROMDatabase], monkeypatch: pytest.MonkeyPatch) -> None:
+    '''Formats MUST be able to change which entries are written by overriding _writable_entry(), which defaults to writable_entry().'''
+    database = memory_database((_GOOD, _EMULATOR), metadata=DatabaseMetadata(name='Test'))
+    blake3 = _rom('blake3', hashes=frozendict({'blake3': '00' * 32}))
+
+    assert _Writable._writable_entry(_GOOD)
+    assert not _Writable._writable_entry(_EMULATOR)
+    assert not LogiqxDAT._writable_entry(blake3)
+
+    monkeypatch.setattr(_Writable, '_writable_entry', classmethod(lambda cls, entry: True))
+    target = io.BytesIO()
+    report = _Writable.write(database, target)
+
+    assert target.getvalue() == b'Test|plain\ngood\nemulator\n'
+    assert report.losses == ()
 
 
 def test_write_strict(memory_database: Callable[..., ROMDatabase]) -> None:

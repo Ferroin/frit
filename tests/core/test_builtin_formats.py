@@ -203,7 +203,7 @@ _BUILTIN_PLUGINS: Final = {
     ),
     'frit.core.file.naming': ('nointro', 'redump', 'tosec'),
     'frit.core.dat.formats': (
-        'ares_bml', 'bizhawk_gamedb', 'clrmamepro', 'doscenter', 'logiqx', 'mame_listxml', 'openmsx', 'ra_json', 'smdb', 'libretro_rdb',
+        'ares_bml', 'bizhawk_gamedb', 'clrmamepro', 'doscenter', 'fdat', 'logiqx', 'mame_listxml', 'openmsx', 'ra_json', 'smdb', 'libretro_rdb',
     ),
 }
 

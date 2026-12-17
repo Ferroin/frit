@@ -106,9 +106,11 @@ and 64 compressed hunks per decode thread. See `CHDTuning` for the effective win
 DAT format classes subclass `frit.core.dat.base.FileDatabase`, whose docstrings describe the methods to implement. A format
 that reads its entries from files other than the one it was loaded from, such as files it includes, overrides
 `FileDatabase.dependencies` to list them, so that the DAT disk cache parses the database again when one of them changes.
-A format that can be written also subclasses `frit.core.dat.write.WritableDatabase` and implements its `_write()` method,
-declaring any flags it accepts with the `write_flags` class parameter. A format that only FRIT itself writes and reads
-passes `internal=True`, so that its databases are not converted to other formats.
+A format that can be written also subclasses `frit.core.dat.write.WritableDatabase` and implements its `_write()`
+method, declaring any flags it accepts with the `write_flags` class parameter. It may override `_writable_entry()` to
+change which entries are written, which by default are those with a file that has a size or a CRC32, MD5, SHA-1, or
+SHA-256 hash. A format that only FRIT itself writes and reads passes `internal=True`, so that its databases are not
+converted to other formats.
 
 ## Database plugins
 

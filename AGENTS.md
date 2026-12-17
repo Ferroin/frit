@@ -383,7 +383,8 @@ package.
 
 ### JSON
 
-- All object keys in JSON files MUST be sorted lexically.
+- All object keys in JSON files MUST be sorted lexically, except in the FDAT fixtures `tests/data/fdat/*.fdat`, whose key order
+  is fixed by the FDAT format, which requires `$fdat` first and `header` second.
 - All items in arrays of scalar values (strings, numbers, booleans) in JSON files MUST be sorted lexically, except where
   array order is semantically significant (such as compound format member precedence and positional alias pairs in
   `tests/data/builtin-formats.json` or positional/chunked test vectors in `tests/core/file/patch/`).

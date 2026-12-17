@@ -10,8 +10,8 @@ This format is provided by the `logiqx` plugin in the `frit.core.dat.formats` [p
 - **Detection**: Root element
 - **File Extensions**: `.dat`, `.xml`
 - **Format ID**: `logiqx-xml`
-- **Converts From**: `ares-bml-per-rom`, `ares-bml-whole-rom`, `bizhawk-gamedb`, `clrmamepro-txt`, `doscenter`, `htgdb-smdb`,
-  `libretro-rdb`, `logiqx-xml`, `mame-listxml`, `openmsx-xml`
+- **Converts From**: `ares-bml-per-rom`, `ares-bml-whole-rom`, `bizhawk-gamedb`, `clrmamepro-txt`, `doscenter`, `fdat`,
+  `htgdb-smdb`, `libretro-rdb`, `logiqx-xml`, `mame-listxml`, `openmsx-xml`
 
 XML DAT files following the Logiqx `datafile.dtd`, as used by No-Intro and Redump. Detection requires a `datafile` root
 element, optionally preceded by a byte order mark, an XML declaration, a document type declaration, and comments. A file
