@@ -132,7 +132,11 @@ def test_lookup_parses_changes(lr_config: Path, get_test_data: Callable[[str], P
     assert sorted(p.name for p in parsed.iterdir() if p.is_dir()) != generations
 
 
-@pytest.mark.parametrize(('report_format', 'workers', 'override'), (('csv', 0, False), ('json', 2, True), ('yaml', 0, True)))
+@pytest.mark.parametrize(('report_format', 'workers', 'override'), (
+    ('csv', 0, False),
+    pytest.param('json', 2, True, marks=pytest.mark.sandbox_unsafe),
+    ('yaml', 0, True),
+))
 def test_report(
     report_format: str,
     workers: int,
@@ -199,7 +203,12 @@ def test_report(
     assert 'Output already exists' in duplicate.output
 
 
-@pytest.mark.parametrize(('command', 'workers'), (('lookup', 2), ('report', 0), ('report', 2), ('report-path', 0)))
+@pytest.mark.parametrize(('command', 'workers'), (
+    ('lookup', 2),
+    ('report', 0),
+    pytest.param('report', 2, marks=pytest.mark.sandbox_unsafe),
+    ('report-path', 0),
+))
 @pytest.mark.parametrize(('output_format', 'terminal'), (('human', True), ('human', False), ('json', True)))
 def test_database_load_progress(
     command: str,

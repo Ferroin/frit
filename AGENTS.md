@@ -478,6 +478,11 @@ package.
 - If a change causes a previously passing test to be skipped without explicitly marking it as skipped, the agent MUST
   investigate the cause and fix it if possible. If the agent cannot fix it, the agent MUST report the affected tests
   and the cause of the skip, if known, to the user.
+- Every new or changed test MUST also be run inside the agent's standard command sandbox. Each test, or each
+  parametrized case, that passes outside the sandbox but fails inside it MUST be marked with
+  `pytest.mark.sandbox_unsafe`, applied with `pytest.param(..., marks=pytest.mark.sandbox_unsafe)` when only some
+  parametrized cases fail. Tests that pass inside the sandbox MUST NOT carry the mark. If the agent has no
+  sandbox, it MUST report to the user that this check could not be done.
 - If the detect-secrets check fails, the agent MUST ask the user to review each finding, identify its file and line,
   and explain what the flagged value does and why it is needed, or state when its need cannot be established. The agent
   MUST obtain the user’s decision for each finding before adding an exclusion.

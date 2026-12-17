@@ -60,7 +60,7 @@ def _databases(database_manager: object) -> None:
     '''Configure the database plugins for each test separately.'''
 
 
-@pytest.mark.parametrize('workers', (0, 1))
+@pytest.mark.parametrize('workers', (0, pytest.param(1, marks=pytest.mark.sandbox_unsafe)))
 def test_lr_tools(workers: int, get_test_data: Callable[[str], Path], tmp_path: Path) -> None:
     '''Libretro tools MUST return the ROM identifier and use a usable local database to match it.'''
     path = get_test_data('synthetic.sms')

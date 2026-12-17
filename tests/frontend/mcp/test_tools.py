@@ -1155,6 +1155,7 @@ def test_pool_start_failure(monkeypatch: pytest.MonkeyPatch) -> None:
         assert stopped == [True] * count
 
 
+@pytest.mark.sandbox_unsafe
 def test_process_pool(caplog: pytest.LogCaptureFixture) -> None:
     '''Tools MUST work in worker processes, which load the configured plugins and send their log records to the server process.'''
 
@@ -1204,6 +1205,7 @@ def _initialize_parallel_test_worker(
     tools['features'] = features
 
 
+@pytest.mark.sandbox_unsafe
 def test_parallel_complete_tool_calls(monkeypatch: pytest.MonkeyPatch) -> None:
     '''Two complete tool calls MUST be able to run at the same time in distinct worker processes.'''
     import multiprocessing
@@ -1249,7 +1251,11 @@ def _cache(state: ToolState) -> None:
         state.close()
 
 
-@pytest.mark.parametrize(('workers', 'single', 'pooled'), ((0, False, False), (2, False, True), (2, True, False)))
+@pytest.mark.parametrize(('workers', 'single', 'pooled'), (
+    (0, False, False),
+    pytest.param(2, False, True, marks=pytest.mark.sandbox_unsafe),
+    (2, True, False),
+))
 def test_cache_dats(workers: int, single: bool, pooled: bool, tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
     '''The configured DATs MUST be cached in the background, in the worker processes only for a directory when there are any.'''
     from frit.core.dat.diskcache import DiskCache
@@ -1327,7 +1333,7 @@ def test_cache_dats_broken_pool(
     assert len(fake_pool) == 3
 
 
-@pytest.mark.parametrize('workers', (0, 1))
+@pytest.mark.parametrize('workers', (0, pytest.param(1, marks=pytest.mark.sandbox_unsafe)))
 def test_dat_match_waits_for_cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, workers: int) -> None:
     '''dat_match calls using the configured DATs MUST wait for them to be cached, and other calls MUST NOT.'''
     from threading import Event, Thread
@@ -1446,7 +1452,7 @@ def test_container_verify(valid: bool) -> None:
     ]
 
 
-@pytest.mark.parametrize('workers', (0, 1))
+@pytest.mark.parametrize('workers', (0, pytest.param(1, marks=pytest.mark.sandbox_unsafe)))
 def test_container_verify_expansion_limit(workers: int) -> None:
     '''The configured limit applies to submitted archives in server and worker processes.'''
     from frit.core.file.expansion import get_max_expanded_size, set_max_expanded_size

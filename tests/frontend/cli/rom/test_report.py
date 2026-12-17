@@ -72,7 +72,7 @@ def _read_csv(path: Path) -> list[dict[str, str]]:
         return list(csv.DictReader(file, dialect='excel'))
 
 
-@pytest.mark.parametrize('workers', (0, 2), indirect=True)
+@pytest.mark.parametrize('workers', (0, pytest.param(2, marks=pytest.mark.sandbox_unsafe)), indirect=True)
 def test_csv_report(workers: int, nes_data: bytes, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''The default report MUST be a CSV file in the current directory listing every ROM under the directory.'''
     roms = tmp_path / 'roms'
@@ -105,7 +105,7 @@ def test_csv_report(workers: int, nes_data: bytes, tmp_path: Path, monkeypatch: 
     assert rows == [expected, expected | {'path': os.path.join('sub', 'deeper', 'other.nes')}]
 
 
-@pytest.mark.parametrize('workers', (0, 2), indirect=True)
+@pytest.mark.parametrize('workers', (0, pytest.param(2, marks=pytest.mark.sandbox_unsafe)), indirect=True)
 @pytest.mark.parametrize('output_format, interactive, visible', (
     ('human', True, True),
     ('human', False, False),
@@ -189,7 +189,7 @@ def test_min_match(workers: int, nes_data: bytes, tmp_path: Path, monkeypatch: p
     assert [row['path'] for row in _read_csv(tmp_path / 'full.csv')] == ['game.nes']
 
 
-@pytest.mark.parametrize('workers', (0, 2), indirect=True)
+@pytest.mark.parametrize('workers', (0, pytest.param(2, marks=pytest.mark.sandbox_unsafe)), indirect=True)
 @pytest.mark.parametrize('stdout_terminal', (False, True))
 def test_tied_formats_prompt(workers: int, stdout_terminal: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     '''The user MUST be asked once which of several formats that match ROMs equally well to load them as.'''
@@ -213,7 +213,7 @@ def test_tied_formats_prompt(workers: int, stdout_terminal: bool, tmp_path: Path
     assert [row['path'] for row in _read_csv(output)] == ['game.bin', os.path.join('sub', 'other.bin')]
 
 
-@pytest.mark.parametrize('workers', (0, 2), indirect=True)
+@pytest.mark.parametrize('workers', (0, pytest.param(2, marks=pytest.mark.sandbox_unsafe)), indirect=True)
 def test_tied_formats_without_terminal(workers: int, tmp_path: Path) -> None:
     '''ROMs that several formats match equally well MUST be counted as errors when the user cannot be asked.'''
     roms = tmp_path / 'roms'
@@ -253,7 +253,7 @@ def test_invalid_min_match(tmp_path: Path) -> None:
     assert not (tmp_path / 'report.csv').exists()
 
 
-@pytest.mark.parametrize('workers', (0, 2), indirect=True)
+@pytest.mark.parametrize('workers', (0, pytest.param(2, marks=pytest.mark.sandbox_unsafe)), indirect=True)
 def test_archives(workers: int, nes_data: bytes, tmp_path: Path) -> None:
     '''Archives MUST be listed as one ROM only if they match a multi-file format, and every member of other archives MUST be scanned.'''
     roms = tmp_path / 'roms'
@@ -282,7 +282,7 @@ def test_archives(workers: int, nes_data: bytes, tmp_path: Path) -> None:
     ]
 
 
-@pytest.mark.parametrize('workers', (0, 2), indirect=True)
+@pytest.mark.parametrize('workers', (0, pytest.param(2, marks=pytest.mark.sandbox_unsafe)), indirect=True)
 @pytest.mark.filterwarnings(
     r'ignore:game\.wbf[12] is not the first file of a split WBFS image, reading the image from game\.wbfs$:UserWarning',
 )
@@ -304,7 +304,7 @@ def test_multi_file_rom(workers: int, nes_data: bytes, tmp_path: Path) -> None:
     ]
 
 
-@pytest.mark.parametrize('workers', (0, 2), indirect=True)
+@pytest.mark.parametrize('workers', (0, pytest.param(2, marks=pytest.mark.sandbox_unsafe)), indirect=True)
 @pytest.mark.filterwarnings(
     r'ignore:game\.wbf[12] is not the first file of a split WBFS image, reading the image from game\.wbfs$:UserWarning',
 )
@@ -358,7 +358,7 @@ def test_multi_file_rom_families(workers: int, get_test_data: Callable[[str], Pa
     ]
 
 
-@pytest.mark.parametrize('worker_count', (0, 1))
+@pytest.mark.parametrize('worker_count', (0, pytest.param(1, marks=pytest.mark.sandbox_unsafe)))
 def test_rom_report_expansion_limit(worker_count: int, config_home: Path, nes_data: bytes, tmp_path: Path) -> None:
     '''ROM reports MUST use the configured limit in both the CLI process and spawned workers.'''
     import gzip
