@@ -188,8 +188,9 @@ This design starts again from the current FRIT code.
 
 ## Open Questions
 
-- **Keys of the reserved `meta` namespaces.** The 1.0 spec must list the keys for `frit`, `logiqx`, `clrmamepro` and `mame` before 1.0 is
-  released. This needs a survey of the `extra` keys each existing FRIT parser sets. The rules for the tables are in A4.
+- **Keys of the reserved `meta` namespaces.** The 1.0 spec must list the keys for `frit`, `logiqx`, `clrmamepro`, `mame`, `libretro`,
+  `bizhawk`, `openmsx` and `ares` before 1.0 is released. This needs a survey of the `extra` keys each existing FRIT parser sets. The rules
+  for the tables are in A4.
 - **The Redump *Audio CD* outlier.** In the 2026-12-16 prototype run, this one DAT parsed at 1.27 (terse) and 1.28 (indented) times the
   Logiqx time, against a Redump mean of 0.50. Redump's 99th percentile stayed within its limit (Goal 6). The cause is unknown and should be
   found during implementation.
@@ -348,9 +349,10 @@ In registry order:
 #### A4. `meta`
 
 - `meta` is an object whose keys are namespace names. Each namespace's value is an object.
-- **Reserved namespaces:** `frit`, `logiqx`, `clrmamepro` and `mame`. The spec lists the keys of each one, and the value type of each key, for the
-  header, entries and items. The `frit` namespace holds keys that more than one format uses, and may hold some keys that only one format uses. These
-  lists are written as part of the 1.0 spec, before release (see Open Questions).
+- **Reserved namespaces:** `frit`, `logiqx`, `clrmamepro`, `mame`, `libretro`, `bizhawk`, `openmsx` and `ares`. The spec lists the keys of
+  each one, and the value type of each key, for the header, entries and items. The `frit` namespace holds keys that more than one format
+  uses, and may hold some keys that only one format uses. These lists are written as part of the 1.0 spec, before release (see Open
+  Questions).
 - **Private namespaces:** names starting with `x-`. Readers keep them unchanged.
 - **Other names:** a minor version may register new namespaces. Readers ignore namespace names they do not know.
 - **Unknown keys inside a reserved namespace:** readers ignore them, the same as unknown keys anywhere else.
