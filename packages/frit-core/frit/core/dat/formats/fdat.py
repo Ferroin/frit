@@ -23,7 +23,10 @@
    `comment` values of entries and files are kept as `comment` in their
    `extra` data. Keys of the reserved `meta` namespaces listed by the
    specification are kept in the `extra` data under the names FRIT uses
-   for them, and private `x-` namespaces are kept as `meta:x-...`.
+   for them, and private `x-` namespaces are kept as `meta:x-...`. A
+   value kept this way MUST NOT have more than 64 levels of nested arrays
+   and objects, counting a private namespace's own object, and is
+   dropped with its loss recorded when written if it has.
 
    When written, values are written in a fixed order, and values equal to
    their defaults are left out. Data that FDAT cannot hold, including
@@ -51,7 +54,7 @@ lazy from frit.core.types.format import InvalidFormat
 lazy from frit.core.util import write_all
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Iterable, Mapping, Sequence
     from typing import Final, Self
 
     from frit.core.dat.write import LossRecorder
@@ -102,6 +105,9 @@ _EMPTY: Final[frozendict[str, InfoProp]] = frozendict()
 _HEADER_FIELDS: Final = ('name', 'description', 'version', 'date', 'author', 'homepage', 'url', 'comment', 'category')
 _X_PREFIX: Final = 'x-'
 _META_PREFIX: Final = 'meta:'
+#: The most levels of nested arrays and objects in a value kept from `meta`, so that whether a value is kept does not depend on the
+#: stack space the JSON parser has, which differs between platforms.
+_MAX_DEPTH: Final = 64
 
 # The keys of the reserved namespaces, from section 6 of the specification, as (namespace, level, key, type) rows. The `extra` key of
 # every row is the same as its key. Each pair of level and key appears in at most one row.
@@ -202,15 +208,35 @@ def _text(obj: dict[str, object], key: str) -> str | None:
     raise _BadValue(f'{key} must be a string')
 
 
-def _freeze(value: object) -> InfoProp:
-    '''Convert a JSON value to one that can be held in `extra` data: objects to frozendicts, and arrays to tuples.'''
+def _freeze(value: object, depth: int = _MAX_DEPTH) -> InfoProp:
+    '''Convert a JSON value to one that can be held in `extra` data: objects to frozendicts, and arrays to tuples.
+
+       Raises _BadValue if the value has more than `depth` levels of nested arrays and objects.'''
     if type(value) is dict:
-        return frozendict({k: _freeze(v) for k, v in cast('dict[str, object]', value).items()})
+        if not depth:
+            raise _BadValue(f'nested more than {_MAX_DEPTH} levels deep')
+
+        return frozendict({k: _freeze(v, depth - 1) for k, v in cast('dict[str, object]', value).items()})
 
     if type(value) is list:
-        return tuple(_freeze(v) for v in cast('list[object]', value))
+        if not depth:
+            raise _BadValue(f'nested more than {_MAX_DEPTH} levels deep')
+
+        return tuple(_freeze(v, depth - 1) for v in cast('list[object]', value))
 
     return cast('InfoProp', value)
+
+
+def _too_deep(value: object, depth: int = _MAX_DEPTH) -> bool:
+    '''Return whether a value to be written has more than `depth` levels of nested containers, which readers would reject.'''
+    if isinstance(value, (frozendict, dict)):
+        children: Iterable[object] = cast('Mapping[object, object]', value).values()
+    elif isinstance(value, (tuple, list, set, frozenset)):
+        children = cast('Iterable[object]', value)
+    else:
+        return False
+
+    return not depth or any(_too_deep(child, depth - 1) for child in children)
 
 
 def _object(value: object, key: str) -> dict[str, object] | None:
@@ -247,9 +273,15 @@ def _meta(value: object, level: str, extra: dict[str, InfoProp]) -> None:
                 if (kind == _TEXT and type(item) is not str) or (kind == _INTEGER and type(item) is not int):
                     raise _BadValue(f'meta.{namespace}.{key} must be {"a string" if kind == _TEXT else "an integer"}')
 
-                extra[key] = _freeze(item)
+                try:
+                    extra[key] = _freeze(item)
+                except _BadValue as e:
+                    raise _BadValue(f'meta.{namespace}.{key}: {e}') from None
         elif namespace.startswith(_X_PREFIX):
-            extra[_META_PREFIX + namespace] = _freeze(space)
+            try:
+                extra[_META_PREFIX + namespace] = _freeze(space)
+            except _BadValue as e:
+                raise _BadValue(f'meta.{namespace}: {e}') from None
 
 
 def _hashes(value: object, state: _LoadState) -> frozendict[str, str]:
@@ -769,13 +801,18 @@ class _Writer:
                         continue
 
                     written = value
+                elif _too_deep(value):
+                    self.lose(LossKind.DROPPED_FIELD, field, f'The value is nested more than {_MAX_DEPTH} levels deep')
+                    continue
                 else:
                     written = self.json(value, field)
 
                 if written is not None:
                     meta.setdefault(namespace, {})[key] = written
             elif key.startswith(_META_PREFIX + _X_PREFIX):
-                if isinstance(value, (frozendict, dict)):
+                if _too_deep(value):
+                    self.lose(LossKind.DROPPED_FIELD, field, f'The value is nested more than {_MAX_DEPTH} levels deep')
+                elif isinstance(value, (frozendict, dict)):
                     meta[key.removeprefix(_META_PREFIX)] = self.mapping(cast('Mapping[object, InfoProp]', value), field)
                 else:
                     self.lose(LossKind.DROPPED_FIELD, field, 'A private namespace must be a mapping')
