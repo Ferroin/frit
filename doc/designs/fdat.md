@@ -159,6 +159,8 @@ This design starts again from the current FRIT code.
      - For both forms, the mean must be no more than 1.15 and the 99th percentile no more than 1.30.
    - **Status:** if any criterion fails for a gating set, the spec stays a draft and FDAT 1.0 is not released.
 
+   FDAT 1.0 was released on 2026-12-16 after the acceptance run below.
+
    **Acceptance results.** `tools/bench_fdat.py` was run on 2026-12-16 with its defaults (one worker, 5 timed runs, a 10-entry minimum) and
    `--non-gating fbneo`, on the corpus in `tools/fdat-corpus.json`, with CPython 3.15.3 on Linux x86-64. Every criterion passes for every
    gating set:
@@ -192,9 +194,8 @@ This design starts again from the current FRIT code.
 
 ## Open Questions
 
-- **Keys of the reserved `meta` namespaces.** The 1.0 spec must list the keys for `frit`, `logiqx`, `clrmamepro`, `mame`, `libretro`,
-  `bizhawk`, `openmsx` and `ares` before 1.0 is released. This needs a survey of the `extra` keys each existing FRIT parser sets. The rules
-  for the tables are in A4.
+- ~~**Keys of the reserved `meta` namespaces.**~~ Resolved. The 1.0 spec lists the keys for `frit`, `logiqx`, `clrmamepro`, `mame`,
+  `libretro`, `bizhawk`, `openmsx` and `ares` (spec section 6), from a survey of the `extra` keys each existing FRIT parser sets.
 - ~~**The Redump *Audio CD* outlier.**~~ Resolved. In the prototype run, with 8 files timed in parallel, this DAT parsed at 1.27 (terse)
   and 1.28 (indented) times the Logiqx time. In the acceptance run, timed one file at a time, it parsed at 0.84 and 0.85, within the
   limits, so the outlier came from the parallel timing rather than the reader.
