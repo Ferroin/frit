@@ -358,11 +358,11 @@ def test_hashes_populate() -> None:
     assert set(hashes.info) == {*(HASH_SELECTORS[name] for name in DEFAULT_HASHES), 'components', 'container'}
 
 
-#: The names of the standard digests, which are CRC32, every algorithm in hashlib.algorithms_guaranteed, BLAKE3, and
-#: the 64 and 128 bit XXH3 hashes.
+#: The names of the standard digests, which are CRC32, every algorithm in hashlib.algorithms_guaranteed, BLAKE2b with a
+#: 32-byte digest, BLAKE3, and the 64 and 128 bit XXH3 hashes.
 STANDARD: Final = (
     'crc32', 'md5', 'sha1', 'sha224', 'sha256', 'sha384', 'sha512', 'sha3_224', 'sha3_256', 'sha3_384', 'sha3_512', 'blake2b',
-    'blake2s', 'blake3', 'shake_128', 'shake_256', 'xxh3_64', 'xxh3_128',
+    'blake2b_256', 'blake2s', 'blake3', 'shake_128', 'shake_256', 'xxh3_64', 'xxh3_128',
 )
 
 #: The names of the standard digests that need an optional dependency.
@@ -373,6 +373,8 @@ def _standard_digest(name: str, data: bytes) -> str:
     match name:
         case 'crc32':
             return f'{zlib.crc32(data):08x}'
+        case 'blake2b_256':
+            return hashlib.blake2b(data, digest_size=32).hexdigest()
         case 'shake_128':
             return hashlib.shake_128(data).hexdigest(0x20)
         case 'shake_256':
@@ -389,7 +391,7 @@ def _standard_digest(name: str, data: bytes) -> str:
 
 def test_hash_selectors_cover_hashlib() -> None:
     '''Every algorithm in hashlib.algorithms_guaranteed and the optional hashes MUST be selectable, before the identifiers.'''
-    assert set(STANDARD) == {'crc32', *hashlib.algorithms_guaranteed, *OPTIONAL}
+    assert set(STANDARD) == {'crc32', *hashlib.algorithms_guaranteed, 'blake2b_256', *OPTIONAL}
     assert OPTIONAL_HASHES == {'blake3': 'blake3', 'xxh3_64': 'xxhash', 'xxh3_128': 'xxhash'}
     assert tuple(HASH_SELECTORS) == (*STANDARD, 'ra_hash', 'lr_crc')
     assert DEFAULT_HASHES == ('crc32', 'md5', 'sha1', 'sha256', 'ra_hash', 'lr_crc')
@@ -408,6 +410,36 @@ def test_all_standard_digests() -> None:
 
     assert {name: info[name] for name in names} == expected
     assert {name: hashes[name] for name in names} == expected
+
+
+# RFC 7693 gives test values only for BLAKE2b-512 and BLAKE2s-256, and no authoritative source publishes BLAKE2b-256
+# values, so these were computed once with hashlib.blake2b(digest_size=32). The test checks that the 32-byte digest size
+# is passed through.
+@pytest.mark.parametrize(('data', 'expected'), (
+    (b'', '0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a8'),  # pragma: allowlist secret
+    (b'abc', 'bddd813c634239723171ef3fee98579b94964e3bb1cb3e427262c8c068d52319'),  # pragma: allowlist secret
+))
+def test_blake2b_256(data: bytes, expected: str) -> None:
+    '''BLAKE2b-256 MUST give the 32-byte BLAKE2b digest, be available, be part of all, and not be a default hash.'''
+    digest = HashlibHash('blake2b', digest_size=32)
+    digest.update(data)
+
+    assert digest.value == expected
+    assert 'blake2b_256' in available_hashes()
+    assert 'blake2b_256' in parse_hash_selection('all')
+    assert 'blake2b_256' not in DEFAULT_HASHES
+    with select_hashes(('blake2b_256',)):
+        assert _hashes(data).info['blake2b_256'] == expected
+
+
+def test_hashlib_hash_digest_size() -> None:
+    '''HashlibHash MUST pass a digest size to BLAKE2s, and MUST reject one for algorithms that do not take it.'''
+    digest = HashlibHash('blake2s', digest_size=16)
+    digest.update(b'abc')
+
+    assert digest.value == hashlib.blake2s(b'abc', digest_size=16).hexdigest()
+    with pytest.raises(ValueError, match='sha256 does not take a digest size'):
+        HashlibHash('sha256', digest_size=16)
 
 
 @pytest.mark.parametrize(('name', 'length'), (('blake3', 0x40), ('xxh3_64', 0x10), ('xxh3_128', 0x20)))
@@ -739,8 +771,8 @@ def hashlib_names(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     class Recording(HashlibHash, name='recording'):
         __slots__ = ('algorithm', 'updated')
 
-        def __init__(self: Self, name: str) -> None:
-            super().__init__(name)
+        def __init__(self: Self, name: str, *, digest_size: int | None = None) -> None:
+            super().__init__(name, digest_size=digest_size)
             self.algorithm = name
             self.updated = False
 

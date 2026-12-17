@@ -123,8 +123,17 @@ class HashlibHash(
         '__state',
     )
 
-    def __init__(self: Self, name: str) -> None:
-        self.__state = hashlib.new(name, usedforsecurity=False)
+    def __init__(self: Self, name: str, *, digest_size: int | None = None) -> None:
+        '''Use the hashlib algorithm `name`. `digest_size` sets the digest length in bytes and is accepted only for
+           blake2b and blake2s, raising ValueError for any other algorithm.'''
+        if digest_size is None:
+            self.__state: hashlib._Hash | hashlib.blake2b | hashlib.blake2s = hashlib.new(name, usedforsecurity=False)
+        elif name == 'blake2b':
+            self.__state = hashlib.blake2b(digest_size=digest_size, usedforsecurity=False)
+        elif name == 'blake2s':
+            self.__state = hashlib.blake2s(digest_size=digest_size, usedforsecurity=False)
+        else:
+            raise ValueError(f'{name} does not take a digest size')
 
     def update(self: Self, data: bytes) -> None:
         self.__state.update(data)
@@ -543,7 +552,9 @@ def _hashlib_factory(name: str) -> Callable[[], FullHash]:
 #: Factories for the standard digests, keyed by name in their canonical order.
 _DIGESTS: Final = frozendict({
     'crc32': CRC32,
-    **{name: _hashlib_factory(name) for name in _HASHLIB_ALGORITHMS},
+    **{name: _hashlib_factory(name) for name in _HASHLIB_ALGORITHMS[:_HASHLIB_ALGORITHMS.index('blake2b') + 1]},
+    'blake2b_256': lambda: HashlibHash('blake2b', digest_size=32),
+    **{name: _hashlib_factory(name) for name in _HASHLIB_ALGORITHMS[_HASHLIB_ALGORITHMS.index('blake2b') + 1:]},
     'blake3': BLAKE3Hash,
     'shake_128': lambda: ShakeHash('shake_128'),
     'shake_256': lambda: ShakeHash('shake_256'),
@@ -762,7 +773,8 @@ class Hashes(ObjectInfo, Mapping[str, str | None]):
        hash values.
 
        The standard digests, which are CRC32, the algorithms of
-       hashlib.algorithms_guaranteed, and the hashes in OPTIONAL_HASHES,
+       hashlib.algorithms_guaranteed, BLAKE2b with a 32-byte digest
+       (blake2b_256), and the hashes in OPTIONAL_HASHES,
        describe the entire ROM byte stream and return None when there is
        no such stream. Hashes in OPTIONAL_HASHES whose optional dependency
        was not installed when the instance was created are not part of

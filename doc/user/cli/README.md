@@ -400,7 +400,7 @@ including for any arcade set members. By default, `rom info` computes and report
 
 Use `rom info --hashes LIST ROMFILE` to choose the hashes to compute. `LIST` is a comma-separated list of hash names,
 which are matched ignoring case. The names of the standard digests are `crc32`, `md5`, `sha1`, `sha224`, `sha256`,
-`sha384`, `sha512`, `sha3_224`, `sha3_256`, `sha3_384`, `sha3_512`, `blake2b`, `blake2s`, `blake3`, `shake_128`,
+`sha384`, `sha512`, `sha3_224`, `sha3_256`, `sha3_384`, `sha3_512`, `blake2b`, `blake2b_256`, `blake2s`, `blake3`, `shake_128`,
 `shake_256`, `xxh3_64`, and `xxh3_128`, and those of the identifiers are `ra_hash` (the RetroAchievements hash) and
 `lr_crc` (the libretro ID). `shake_128` and `shake_256` digests are 256 and 512 bits long. `blake3` needs the
 `frit-core[blake3]` extra, and `xxh3_64` and `xxh3_128` need the `frit-core[xxhash]` extra; selecting one of them

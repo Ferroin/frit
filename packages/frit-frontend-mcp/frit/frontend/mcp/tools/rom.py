@@ -99,7 +99,7 @@ def tools(context: ToolContext, /) -> dict[str, ToolFunction]:
         Provide file_path on the server when features.local_files is true, or provide Base64 data and filename.
         Set skip_hashes to True to skip computing hashes and return empty hash mappings; it takes precedence over hashes.
         hashes is a list of strings selecting the hashes to compute for the ROM and its components, from crc32, md5,
-        sha1, sha224, sha256, sha384, sha512, sha3_224, sha3_256, sha3_384, sha3_512, blake2b, blake2s, blake3,
+        sha1, sha224, sha256, sha384, sha512, sha3_224, sha3_256, sha3_384, sha3_512, blake2b, blake2b_256, blake2s, blake3,
         shake_128, shake_256, xxh3_64, xxh3_128, ra_hash (retroachievements_hash), and lr_crc (libretro_crc). blake3,
         xxh3_64, and xxh3_128 need optional packages, and selecting one that is not installed is an error; the
         features tool lists the hashes that can be selected. shake_128 and shake_256 digests are 256 and 512 bits
