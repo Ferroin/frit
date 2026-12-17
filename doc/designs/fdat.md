@@ -395,6 +395,8 @@ Logiqx and ClrMamePro writers then write it as their own `year` field.
 
 - **Large integers:** integers may be of any size in JSON. Readers MUST reject a `size` outside 0 to 2^53 − 1.
 - **Non-finite numbers:** `NaN` and `Infinity` are not valid JSON and MUST be rejected.
+- **Numbers too large for a double:** a number with a fraction or exponent too large for an IEEE 754 double, such as `1e400`, MAY be
+  rejected and MUST NOT be read as an infinity; writers SHOULD NOT write one. FRIT rejects it (B2).
 - **Header size:** readers MAY limit how many bytes they read to find the end of the header. FRIT's limit is 16 MiB (B2). A file whose header
   is larger may not be portable between readers.
 - **Nesting depth:** any value can be nested, including under keys a reader ignores, because the JSON parser reads the whole document.
