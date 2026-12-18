@@ -258,3 +258,22 @@ reported as tags.
 
 [libmirage-nrg-parser]:
   https://github.com/cdemu/cdemu/blob/master/libmirage/images/image-nrg/parser.c
+
+## `fallback_tzx` plugin
+
+### Generic TZX tape dumps
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: TZX signature and block framing
+- **File Extensions**: `.tzx`
+- **Format ID**: `unknown-tzx`
+- **Converts From**: None
+
+FRIT checks the signature and block boundaries of TZX version 1 tapes. It reports the version, block count, and any
+program names found in standard Spectrum tape headers. Standard hashes cover the original tape dump.
+
+[TZX v1.20 specification](https://worldofspectrum.net/TZXformat.html)

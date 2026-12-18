@@ -101,6 +101,7 @@ _MODULES: Final = (
     ('fallback', 'd88'),
     ('fallback', 'disc'),
     ('fallback', 'psf'),
+    ('fallback', 'tzx'),
     ('fujitsu', 'fmtowns'),
     ('gce', 'vectrex'),
     ('interton', 'vc4000'),
@@ -374,7 +375,30 @@ class _PC88Plugin(
     _CHANGED_FORMAT = 'nec-pc-88-d88'
 
 
+class _CPCPlugin(
+    _PlatformDetectionPlugin,
+    name='Built-in amstrad cpc ROM formats',
+    kind=PluginKind.ROM,
+    registry=lambda: REGISTRY,
+    modules=('frit.core.formats.amstrad.cpc',),
+):
+    __slots__ = ()
+    _CHANGED_FORMAT = 'amstrad-cpc-cdt'
+
+
+class _SpectrumPlugin(
+    _PlatformDetectionPlugin,
+    name='Built-in sinclair zx_spectrum ROM formats',
+    kind=PluginKind.ROM,
+    registry=lambda: REGISTRY,
+    modules=('frit.core.formats.sinclair.zx_spectrum',),
+):
+    __slots__ = ()
+    _CHANGED_FORMAT = 'sinclair-zx-spectrum-tzx'
+
+
 _CONFIGURED_PLUGINS: Final = frozendict({
+    ('amstrad', 'cpc'): _CPCPlugin,
     ('apple', 'apple2'): _AppleIIPlugin,
     ('fujitsu', 'fmtowns'): _FMTownsPlugin,
     ('atari', 'a5200'): _Atari5200Plugin,
@@ -385,6 +409,7 @@ _CONFIGURED_PLUGINS: Final = frozendict({
     ('nintendo', 'gamecube'): GameCubePlugin,
     ('nintendo', 'wii'): WiiPlugin,
     ('sinclair', 'zx80'): _ZX80Plugin,
+    ('sinclair', 'zx_spectrum'): _SpectrumPlugin,
     ('snk', 'neosd'): NeoSDPlugin,
     ('sony', 'ps1'): _PlayStationPlugin,
     ('sony', 'psp'): PSPPlugin,

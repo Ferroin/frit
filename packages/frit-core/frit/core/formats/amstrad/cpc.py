@@ -20,14 +20,18 @@ from ...rom.header.data import HeaderDataMeta, parse_decode, validate_via_header
 from ...rom.header.exceptions import BadHeader
 from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...rom.magnetic import MagneticMedia, MagneticROM, _MagneticROMMeta
+lazy from ..sinclair._tapes import tzx_blocks, tzx_compatible_computer, tzx_header
+lazy from ...types.format import FormatMatch
 lazy from ...util import file_size, stream_lock
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from pathlib import Path
     from typing import Any, Final, Self
 
     from ._dsk import DSKImage
-    from ...rom.header.core import BaseHeader
+    from ...file import FileObjectInfo
+    from ...rom.header.core import BaseHeader, VariableHeader
     from ...types.file import ROBinary
     from ...types.info import InfoDict
 
@@ -230,6 +234,7 @@ class CPCExtendedDSK(
 
 
 _CDT_HEADER_SIZE: Final = 10
+_CPC_TZX_HARDWARE: Final = range(0x15, 0x1a)
 _SNA_HEADER_SIZE: Final = 0x100
 _VOC_HEADER_SIZE: Final = 0x1a
 _VOC_HEADER_STRUCT: Final = struct.Struct('<20sHHH')
@@ -269,6 +274,27 @@ class CPCCDT(
 ):
     '''An Amstrad CPC cassette image in TZX-based CDT format.'''
     __slots__ = ()
+
+
+    @classmethod
+    def _extra_match_checks(
+        cls: type[CPCCDT], headers: Mapping[str, FixedHeader | VariableHeader], file: FileObjectInfo, result: FormatMatch,
+    ) -> FormatMatch:
+        # The signature alone is shared with TZX tapes from other platforms.
+        if result != FormatMatch.STRUCTURE_MATCH:
+            return result
+        source = file.file
+        size = source.seek(0, 2)
+        source.seek(0)
+        compatible = False
+        try:
+            tzx_header(source)
+            for tag, _, length in tzx_blocks(source, size):
+                if tag == 0x33:
+                    compatible |= tzx_compatible_computer(source, length, _CPC_TZX_HARDWARE)
+        except ValueError:
+            return FormatMatch.BAD_STRUCTURE
+        return result if compatible else FormatMatch.NO_MATCH
 
 
 def _sna_version(header: BaseHeader) -> int:

@@ -23,6 +23,8 @@ if TYPE_CHECKING:
     from pathlib import Path
     from typing import Any, Final
 
+    from ...types.file import ROBinary
+
 
 def _aliases(suffix: str) -> frozenset[str]:
     return frozenset({f'zx-spectrum-{suffix}', f'spectrum-{suffix}'})
@@ -372,6 +374,11 @@ class TZX(
     __slots__ = ()
     _reader = staticmethod(_tapes.tzx)
     _signatures = ((0, _tapes.TZX_MAGIC),)
+
+
+    @classmethod
+    def _match_image(cls: type[TZX], source: ROBinary, size: int) -> bool:
+        return _tapes.inspect_tzx(source, size)[1]
 
 
 class PZX(

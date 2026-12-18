@@ -349,17 +349,19 @@ The tape contains length-prefixed ROM blocks. Program names, block count, and pa
 
 ### Sinclair ZX Spectrum cassette image in TZX format
 
-- **Detect Support**: Yes
+- **Detect Support**: Conditional
 - **Read Support**: Yes
 - **Write Support**: No
 - **Filesystem Access**: Not Applicable
+- **Conditions**: Autodetection requires Spectrum encoding or hardware evidence.
 - **Verified Against Real Dumps**: No
-- **Detection**: Signature and file structure
+- **Detection**: TZX signature, block framing, and Spectrum evidence
 - **File Extensions**: `.tzx`
 - **Format ID**: `sinclair-zx-spectrum-tzx`
 - **Converts From**: None
 
-The `ZXTape!` signature identifies a typed timing and data stream. Standard Spectrum program names and the block count are read.
+Automatic detection checks for standard-speed data, Spectrum program headers, a 48K stop command, or an explicit
+Spectrum hardware declaration. FRIT reads the version, block count, and any program names found in Spectrum tape headers.
 
 ### Sinclair ZX Spectrum cassette image in Warajevo TAP format
 

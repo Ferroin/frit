@@ -90,6 +90,7 @@ The plugins of `frit.core.formats` are:
 | Generic D88 floppy disk images | `fallback_d88` |
 | Generic disc images | `fallback_disc` |
 | Generic Portable Sound Format | `fallback_psf` |
+| Generic TZX tape dumps | `fallback_tzx` |
 | Handheld electronic games | `madrigal_mgw` |
 | Interton | `interton_vc4000` |
 | Java ME | `j2me_midp` |
