@@ -460,6 +460,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Acorn BBC Micro / Master single-sided DFS disk image in SSD format](./UNSUPPORTED.md#acorn-bbc-micro--master-single-sided-dfs-disk-image-in-ssd-format) | ❌ | ❌ | ❌ | — | — |
 | [Amstrad CPC disk image in DSK format](./rom/amstrad.md#amstrad-cpc-disk-image-in-dsk-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Amstrad CPC disk image in extended DSK format](./rom/amstrad.md#amstrad-cpc-disk-image-in-extended-dsk-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
+| [Amstrad CPC floppy disk image in HxC MFM format](./UNSUPPORTED.md#amstrad-cpc-floppy-disk-image-in-hxc-mfm-format) | ❌ | ❌ | ❌ | — | — |
 | [Apple II 13-sector DOS disk image](./rom/apple.md#apple-ii-13-sector-dos-disk-image) | ✅ | ✅ | ❌ | ✅ | ✅ |
 | [Apple II disk image in DOS order](./rom/apple.md#apple-ii-disk-image-in-dos-order) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Apple II disk image in NIB format](./rom/apple.md#apple-ii-disk-image-in-nib-format) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
@@ -482,6 +483,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Atari ST disk image in MSA format](./UNSUPPORTED.md#atari-st-disk-image-in-msa-format) | ❌ | ❌ | ❌ | — | — |
 | [Atari ST disk image in Pasti STX format](./UNSUPPORTED.md#atari-st-disk-image-in-pasti-stx-format) | ❌ | ❌ | ❌ | — | — |
 | [Atari ST disk image in ST format](./UNSUPPORTED.md#atari-st-disk-image-in-st-format) | ❌ | ❌ | ❌ | — | — |
+| [Atari ST floppy disk image in HxC MFM format](./UNSUPPORTED.md#atari-st-floppy-disk-image-in-hxc-mfm-format) | ❌ | ❌ | ❌ | — | — |
 | [Atari ST raw floppy capture in CTRaw format](./UNSUPPORTED.md#atari-st-raw-floppy-capture-in-ctraw-format) | ❌ | ❌ | ❌ | — | — |
 | [Coleco ADAM floppy disk image in DSK format](./UNSUPPORTED.md#coleco-adam-floppy-disk-image-in-dsk-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore 1541 / 2031 / 3040 / 4040 disk image in D64 format](./UNSUPPORTED.md#commodore-1541--2031--3040--4040-disk-image-in-d64-format) | ❌ | ❌ | ❌ | — | — |
@@ -499,6 +501,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Commodore Amiga disk image in extended ADF format](./UNSUPPORTED.md#commodore-amiga-disk-image-in-extended-adf-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore Amiga disk image in FDI format](./UNSUPPORTED.md#commodore-amiga-disk-image-in-fdi-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore Amiga disk image in IPF format](./UNSUPPORTED.md#commodore-amiga-disk-image-in-ipf-format) | ❌ | ❌ | ❌ | — | — |
+| [Commodore Amiga floppy disk image in HxC MFM format](./UNSUPPORTED.md#commodore-amiga-floppy-disk-image-in-hxc-mfm-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore Amiga flux disk image in SCP format](./UNSUPPORTED.md#commodore-amiga-flux-disk-image-in-scp-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore Amiga hard disk image in HDF format](./UNSUPPORTED.md#commodore-amiga-hard-disk-image-in-hdf-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore CMD FD-2000 / FD-4000 disk image in D1M / D2M / D4M format](./UNSUPPORTED.md#commodore-cmd-fd-2000--fd-4000-disk-image-in-d1m--d2m--d4m-format) | ❌ | ❌ | ❌ | — | — |
@@ -513,6 +516,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Fujitsu FM Towns raw floppy disk image in alternate geometries](./UNSUPPORTED.md#fujitsu-fm-towns-raw-floppy-disk-image-in-alternate-geometries) | ❌ | ❌ | ❌ | — | — |
 | [IBM PC floppy disk image in DSK format](./UNSUPPORTED.md#ibm-pc-floppy-disk-image-in-dsk-format) | ❌ | ❌ | ❌ | — | — |
 | [IBM PC floppy disk image in extended DSK format](./UNSUPPORTED.md#ibm-pc-floppy-disk-image-in-extended-dsk-format) | ❌ | ❌ | ❌ | — | — |
+| [IBM PC floppy disk image in HxC MFM format](./UNSUPPORTED.md#ibm-pc-floppy-disk-image-in-hxc-mfm-format) | ❌ | ❌ | ❌ | — | — |
 | [IBM PC raw floppy disk image](./UNSUPPORTED.md#ibm-pc-raw-floppy-disk-image) | ❌ | ❌ | ❌ | — | — |
 | [IBM PC virtual hard disk image in QCOW format](./UNSUPPORTED.md#ibm-pc-virtual-hard-disk-image-in-qcow-format) | ❌ | ❌ | ❌ | — | — |
 | [IBM PC virtual hard disk image in QCOW2 format](./UNSUPPORTED.md#ibm-pc-virtual-hard-disk-image-in-qcow2-format) | ❌ | ❌ | ❌ | — | — |
@@ -520,12 +524,15 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [MSX compressed floppy disk image in XSA format](./rom/microsoft.md#msx-compressed-floppy-disk-image-in-xsa-format) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
 | [MSX disk image](./rom/microsoft.md#msx-disk-image) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [MSX floppy disk image in DMK format](./rom/microsoft.md#msx-floppy-disk-image-in-dmk-format) | ✅ | ✅ | ❌ | — | ❌ |
+| [MSX floppy disk image in HxC MFM format](./UNSUPPORTED.md#msx-floppy-disk-image-in-hxc-mfm-format) | ❌ | ❌ | ❌ | — | — |
 | [MSX floppy image in fMSX FDI format](./rom/microsoft.md#msx-floppy-image-in-fmsx-fdi-format) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
 | [MSX hard disk image](./rom/microsoft.md#msx-hard-disk-image) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [NEC PC-8000 / PC-8800 disk image in D88 format](./rom/nec.md#nec-pc-8000--pc-8800-disk-image-in-d88-format) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
+| [NEC PC-8000 / PC-8800 floppy disk image in HxC MFM format](./UNSUPPORTED.md#nec-pc-8000--pc-8800-floppy-disk-image-in-hxc-mfm-format) | ❌ | ❌ | ❌ | — | — |
 | [NEC PC-9800 / PC-9801 floppy disk image in D88 format](./UNSUPPORTED.md#nec-pc-9800--pc-9801-floppy-disk-image-in-d88-format) | ❌ | ❌ | ❌ | — | — |
 | [NEC PC-9800 / PC-9801 floppy disk image in FDD format](./UNSUPPORTED.md#nec-pc-9800--pc-9801-floppy-disk-image-in-fdd-format) | ❌ | ❌ | ❌ | — | — |
 | [NEC PC-9800 / PC-9801 floppy disk image in FDI format](./UNSUPPORTED.md#nec-pc-9800--pc-9801-floppy-disk-image-in-fdi-format) | ❌ | ❌ | ❌ | — | — |
+| [NEC PC-9800 / PC-9801 floppy disk image in HxC MFM format](./UNSUPPORTED.md#nec-pc-9800--pc-9801-floppy-disk-image-in-hxc-mfm-format) | ❌ | ❌ | ❌ | — | — |
 | [NEC PC-9800 / PC-9801 hard disk image in HDI format](./UNSUPPORTED.md#nec-pc-9800--pc-9801-hard-disk-image-in-hdi-format) | ❌ | ❌ | ❌ | — | — |
 | [NEC PC-9800 / PC-9801 hard disk image in NHD format](./UNSUPPORTED.md#nec-pc-9800--pc-9801-hard-disk-image-in-nhd-format) | ❌ | ❌ | ❌ | — | — |
 | [NEC PC-9800 / PC-9801 hard disk image in THD format](./UNSUPPORTED.md#nec-pc-9800--pc-9801-hard-disk-image-in-thd-format) | ❌ | ❌ | ❌ | — | — |
@@ -545,6 +552,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Sharp X68000 disk image in D88 format](./UNSUPPORTED.md#sharp-x68000-disk-image-in-d88-format) | ❌ | ❌ | ❌ | — | — |
 | [Sharp X68000 disk image in DIM format](./UNSUPPORTED.md#sharp-x68000-disk-image-in-dim-format) | ❌ | ❌ | ❌ | — | — |
 | [Sharp X68000 disk image in XDF / HDM format](./UNSUPPORTED.md#sharp-x68000-disk-image-in-xdf--hdm-format) | ❌ | ❌ | ❌ | — | — |
+| [Sharp X68000 floppy disk image in HxC MFM format](./UNSUPPORTED.md#sharp-x68000-floppy-disk-image-in-hxc-mfm-format) | ❌ | ❌ | ❌ | — | — |
 | [Sharp X68000 SASI hard disk image in HDF format](./UNSUPPORTED.md#sharp-x68000-sasi-hard-disk-image-in-hdf-format) | ❌ | ❌ | ❌ | — | — |
 | [Sharp X68000 SCSI hard disk image in HDS format](./UNSUPPORTED.md#sharp-x68000-scsi-hard-disk-image-in-hds-format) | ❌ | ❌ | ❌ | — | — |
 | [Sinclair ZX Spectrum +D / DISCiPLE disk image in IMG format](./rom/sinclair.md#sinclair-zx-spectrum-d--disciple-disk-image-in-img-format) | ⚠️ | ✅ | ✅ | ⚠️ | ❌ |
@@ -557,6 +565,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Sinclair ZX Spectrum disk image in SAD format](./rom/sinclair.md#sinclair-zx-spectrum-disk-image-in-sad-format) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
 | [Sinclair ZX Spectrum disk image in TeleDisk (TD0) format](./rom/sinclair.md#sinclair-zx-spectrum-disk-image-in-teledisk-td0-format) | ✅ | ⚠️ | ❌ | ⚠️ | ❌ |
 | [Sinclair ZX Spectrum disk image in UDI format](./rom/sinclair.md#sinclair-zx-spectrum-disk-image-in-udi-format) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
+| [Sinclair ZX Spectrum floppy disk image in HxC MFM format](./UNSUPPORTED.md#sinclair-zx-spectrum-floppy-disk-image-in-hxc-mfm-format) | ❌ | ❌ | ❌ | — | — |
 | [Sinclair ZX Spectrum IDE hard disk image in HDF format](./rom/sinclair.md#sinclair-zx-spectrum-ide-hard-disk-image-in-hdf-format) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
 | [Sinclair ZX Spectrum Opus Discovery disk image in OPD format](./rom/sinclair.md#sinclair-zx-spectrum-opus-discovery-disk-image-in-opd-format) | ⚠️ | ✅ | ❌ | ⚠️ | ❌ |
 | [Spectravideo SVI-328 disk image](./UNSUPPORTED.md#spectravideo-svi-328-disk-image) | ❌ | ❌ | ❌ | — | — |

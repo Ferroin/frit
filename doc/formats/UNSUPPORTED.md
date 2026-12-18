@@ -77,6 +77,18 @@ wrapped in GZip compression (`0x1F 0x8B`), with 2-byte chunk IDs and 4-byte leng
 
 [MAME UEF cassette reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/uef_cas.cpp)
 
+### Amstrad CPC
+
+#### Amstrad CPC floppy disk image in HxC MFM format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.mfm`
+
+HxC Floppy Emulator MFM bitstream container starting with the 7-byte `HXCMFM\0` signature, followed by little-endian
+track count, side count, RPM, bitrate, interface type, a track list offset, and per-track MFM bitstream data.
+
+[MAME HxC MFM disk image reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/hxcmfm_dsk.cpp)
+
 ### Apple II
 
 #### Apple II program in APL format
@@ -361,6 +373,16 @@ from standard DRI and Jaguar Server headers.
 [Format documentation](https://github.com/libretro/virtualjaguar-libretro/blob/cf21e71681b244439e17762811c52b12cd534c64/src/core/file.c)
 
 ### Atari ST
+
+#### Atari ST floppy disk image in HxC MFM format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.mfm`
+
+HxC Floppy Emulator MFM bitstream container starting with the 7-byte `HXCMFM\0` signature, followed by little-endian
+track count, side count, RPM, bitrate, interface type, a track list offset, and per-track MFM bitstream data.
+
+[MAME HxC MFM disk image reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/hxcmfm_dsk.cpp)
 
 #### Atari ST cartridge dump
 
@@ -920,6 +942,16 @@ counts. The concatenated member data uses 254-byte block boundaries.
 [Format documentation](https://www.infinite-loop.at/Power64/Documentation/Power64-ReadMe/AE-File_Formats.html)
 
 ### Commodore Amiga
+
+#### Commodore Amiga floppy disk image in HxC MFM format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.mfm`
+
+HxC Floppy Emulator MFM bitstream container starting with the 7-byte `HXCMFM\0` signature, followed by little-endian
+track count, side count, RPM, bitrate, interface type, a track list offset, and per-track MFM bitstream data.
+
+[MAME HxC MFM disk image reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/hxcmfm_dsk.cpp)
 
 #### Commodore Amiga disk image in ADF format
 
@@ -1597,6 +1629,16 @@ sector data.
 
 [MAME DSK disk image reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/dsk_dsk.cpp)
 
+#### IBM PC floppy disk image in HxC MFM format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.mfm`
+
+HxC Floppy Emulator MFM bitstream container starting with the 7-byte `HXCMFM\0` signature, followed by little-endian
+track count, side count, RPM, bitrate, interface type, a track list offset, and per-track MFM bitstream data.
+
+[MAME HxC MFM disk image reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/hxcmfm_dsk.cpp)
+
 #### IBM PC raw floppy disk image
 
 - **Support Planned**: Yes
@@ -1962,7 +2004,41 @@ Their hash tables and data blocks reconstruct the game filesystem.
 [Libretro core documentation](https://docs.libretro.com/library/xenia_edge/),
 [Format documentation](https://reverseengineering.wiki/index.php/Format%3ASTFS_%28Xbox_360_package%29)
 
+### MSX
+
+#### MSX floppy disk image in HxC MFM format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.mfm`
+
+HxC Floppy Emulator MFM bitstream container starting with the 7-byte `HXCMFM\0` signature, followed by little-endian
+track count, side count, RPM, bitrate, interface type, a track list offset, and per-track MFM bitstream data.
+
+[MAME HxC MFM disk image reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/hxcmfm_dsk.cpp)
+
+### NEC PC-8000 / PC-8800
+
+#### NEC PC-8000 / PC-8800 floppy disk image in HxC MFM format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.mfm`
+
+HxC Floppy Emulator MFM bitstream container starting with the 7-byte `HXCMFM\0` signature, followed by little-endian
+track count, side count, RPM, bitrate, interface type, a track list offset, and per-track MFM bitstream data.
+
+[MAME HxC MFM disk image reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/hxcmfm_dsk.cpp)
+
 ### NEC PC-9800 / PC-9801
+
+#### NEC PC-9800 / PC-9801 floppy disk image in HxC MFM format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.mfm`
+
+HxC Floppy Emulator MFM bitstream container starting with the 7-byte `HXCMFM\0` signature, followed by little-endian
+track count, side count, RPM, bitrate, interface type, a track list offset, and per-track MFM bitstream data.
+
+[MAME HxC MFM disk image reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/hxcmfm_dsk.cpp)
 
 #### NEC PC-9800 / PC-9801 floppy disk image in D88 format
 
@@ -2515,6 +2591,16 @@ geometry and distinguish X1 images from similarly named formats on other systems
 
 ### Sharp X68000
 
+#### Sharp X68000 floppy disk image in HxC MFM format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.mfm`
+
+HxC Floppy Emulator MFM bitstream container starting with the 7-byte `HXCMFM\0` signature, followed by little-endian
+track count, side count, RPM, bitrate, interface type, a track list offset, and per-track MFM bitstream data.
+
+[MAME HxC MFM disk image reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/hxcmfm_dsk.cpp)
+
 #### Sharp X68000 disk image in XDF / HDM format
 
 - **Support Planned**: Yes
@@ -2564,6 +2650,16 @@ Images start with the `X68SCSI1` signature followed by the Human68k partition ta
 ZX Spectrum +3 disk images in DSK and extended DSK formats are shared with the Amstrad CPC and are documented under
 [Amstrad CPC disk image in DSK format](./rom/amstrad.md#amstrad-cpc-disk-image-in-dsk-format) and
 [Amstrad CPC disk image in extended DSK format](./rom/amstrad.md#amstrad-cpc-disk-image-in-extended-dsk-format).
+
+#### Sinclair ZX Spectrum floppy disk image in HxC MFM format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.mfm`
+
+HxC Floppy Emulator MFM bitstream container starting with the 7-byte `HXCMFM\0` signature, followed by little-endian
+track count, side count, RPM, bitrate, interface type, a track list offset, and per-track MFM bitstream data.
+
+[MAME HxC MFM disk image reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/hxcmfm_dsk.cpp)
 
 #### Sinclair ZX Spectrum Interface 2 cartridge dump
 
