@@ -9,6 +9,7 @@ lazy from .d88 import GenericD88
 lazy from .disc import GenericCCD, GenericCHD, GenericCUE, GenericISO9660, GenericISZ, GenericMDS, GenericNRG, GenericTOC, GenericUDF
 lazy from .psf import GenericPSF, GenericPSFHeader
 lazy from .tzx import GenericTZX
+lazy from .wav import GenericWAV
 
 if TYPE_CHECKING:
     from typing import Final
@@ -18,6 +19,7 @@ __all__: Final = (
     'GenericPSFHeader',
     'GenericD88',
     'GenericTZX',
+    'GenericWAV',
     'GenericCHD',
     'GenericCUE',
     'GenericTOC',

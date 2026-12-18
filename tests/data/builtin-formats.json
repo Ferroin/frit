@@ -2496,6 +2496,10 @@
         "wasm4-wasm4"
       ],
       [
+        "wav",
+        "unknown-wav"
+      ],
+      [
         "welback-cougarboy",
         "welback-megaduck"
       ],
@@ -4103,7 +4107,8 @@
         "wasm4-wasm4"
       ],
       ".wav": [
-        "microsoft-msx-wav"
+        "microsoft-msx-wav",
+        "unknown-wav"
       ],
       ".wbf1": [
         "nintendo-wii-wbfs"
@@ -4614,6 +4619,7 @@
       "unknown-toc",
       "unknown-tzx",
       "unknown-udf",
+      "unknown-wav",
       "uzebox-uzebox",
       "vircon32-v32",
       "wasm4-wasm4",

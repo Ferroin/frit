@@ -277,3 +277,21 @@ FRIT checks the signature and block boundaries of TZX version 1 tapes. It report
 program names found in standard Spectrum tape headers. Standard hashes cover the original tape dump.
 
 [TZX v1.20 specification](https://worldofspectrum.net/TZXformat.html)
+
+## `fallback_wav` plugin
+
+### Generic WAV audio files
+
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Conditions**: Requires a RIFF or RIFX WAVE container with a format chunk and a top-level audio data chunk.
+- **Verified Against Real Dumps**: No
+- **Detection**: WAVE signature and chunk structure
+- **File Extensions**: `.wav`
+- **Format ID**: `unknown-wav`
+- **Converts From**: None
+
+FRIT reports the codec ID, channel count, sample rate, and sample width. Standard hashes cover the entire
+recording file, including its headers and ancillary chunks.
