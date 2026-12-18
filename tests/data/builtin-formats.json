@@ -2328,6 +2328,10 @@
         "sega-tera-drive"
       ],
       [
+        "td0",
+        "unknown-td0"
+      ],
+      [
         "tera-drive-m68k",
         "sega-tera-drive-m68k"
       ],
@@ -4036,7 +4040,8 @@
         "sinclair-zx-spectrum-warajevo-tap"
       ],
       ".td0": [
-        "sinclair-zx-spectrum-td0"
+        "sinclair-zx-spectrum-td0",
+        "unknown-td0"
       ],
       ".tgc": [
         "nintendo-gamecube-tgc"
@@ -4639,6 +4644,7 @@
       "unknown-mfm",
       "unknown-nrg",
       "unknown-portable-sound-format",
+      "unknown-td0",
       "unknown-toc",
       "unknown-tzx",
       "unknown-udf",

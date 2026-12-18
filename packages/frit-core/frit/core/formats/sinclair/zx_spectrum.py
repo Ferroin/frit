@@ -286,6 +286,15 @@ class TD0(
     _filesystem_reader = staticmethod(_sectors.td0)
     _signatures = ((0, b'TD'), (0, b'td'))
 
+    @classmethod
+    def _match_image(cls: type[TD0], source: ROBinary, size: int) -> bool:
+        _disks.td0(source, size)
+        try:
+            _sectors.td0(source)
+        except ValueError:
+            return False
+        return True
+
 
 class HDF(
     _SpectrumImage,

@@ -427,14 +427,15 @@ Recognized +D/DISCiPLE and SAMDOS files are exposed under `fs0`.
 
 ### Sinclair ZX Spectrum disk image in TeleDisk (TD0) format
 
-- **Detect Support**: Yes
+- **Detect Support**: Conditional
 - **Read Support**: Conditional
 - **Write Support**: No
 - **Filesystem Access**: Conditional
-- **Conditions**: Advanced-compression images provide header metadata only.
-  Filesystem access requires a single-volume, normal-compression image with a complete standard sector layout.
+- **Conditions**: Detection and filesystem access require a single-volume, normal-compression image with a recognized
+  TR-DOS, MGT, MDOS, or Opus Discovery filesystem; other TD0 images fall back to the generic TeleDisk format.
+  Advanced-compression images provide header metadata only.
 - **Verified Against Real Dumps**: No
-- **Detection**: Signature and file structure
+- **Detection**: Signature, file structure, and recognized ZX Spectrum filesystem
 - **File Extensions**: `.td0`
 - **Format ID**: `sinclair-zx-spectrum-td0`
 - **Converts From**: None

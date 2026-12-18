@@ -92,6 +92,7 @@ The plugins of `frit.core.formats` are:
 | Generic DSK and extended DSK floppy disk images | `fallback_dsk` |
 | Generic HxC MFM floppy disk images | `fallback_mfm` |
 | Generic Portable Sound Format | `fallback_psf` |
+| Generic TeleDisk (TD0) floppy disk images | `fallback_td0` |
 | Generic TZX tape dumps | `fallback_tzx` |
 | Generic VOC audio files | `fallback_voc` |
 | Generic WAV audio files | `fallback_wav` |
