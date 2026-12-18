@@ -2432,6 +2432,10 @@
         "elektor-tv-games-computer"
       ],
       [
+        "tzx",
+        "unknown-tzx"
+      ],
+      [
         "udf",
         "unknown-udf"
       ],
@@ -4055,7 +4059,8 @@
       ],
       ".tzx": [
         "sinclair-zx-spectrum-tzx",
-        "sinclair-zx81-tzx"
+        "sinclair-zx81-tzx",
+        "unknown-tzx"
       ],
       ".udi": [
         "sinclair-zx-spectrum-udi"
@@ -4607,6 +4612,7 @@
       "unknown-nrg",
       "unknown-portable-sound-format",
       "unknown-toc",
+      "unknown-tzx",
       "unknown-udf",
       "uzebox-uzebox",
       "vircon32-v32",

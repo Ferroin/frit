@@ -611,7 +611,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Sinclair ZX Spectrum cassette image in SPC format](./rom/sinclair.md#sinclair-zx-spectrum-cassette-image-in-spc-format) | ⚠️ | ✅ | ✅ | — | ❌ |
 | [Sinclair ZX Spectrum cassette image in STA format](./rom/sinclair.md#sinclair-zx-spectrum-cassette-image-in-sta-format) | ⚠️ | ✅ | ⚠️ | — | ❌ |
 | [Sinclair ZX Spectrum cassette image in TAP format](./rom/sinclair.md#sinclair-zx-spectrum-cassette-image-in-tap-format) | ⚠️ | ✅ | ⚠️ | — | ❌ |
-| [Sinclair ZX Spectrum cassette image in TZX format](./rom/sinclair.md#sinclair-zx-spectrum-cassette-image-in-tzx-format) | ✅ | ✅ | ❌ | — | ❌ |
+| [Sinclair ZX Spectrum cassette image in TZX format](./rom/sinclair.md#sinclair-zx-spectrum-cassette-image-in-tzx-format) | ⚠️ | ✅ | ❌ | — | ❌ |
 | [Sinclair ZX Spectrum cassette image in Warajevo TAP format](./rom/sinclair.md#sinclair-zx-spectrum-cassette-image-in-warajevo-tap-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Sinclair ZX Spectrum cassette image in Z80Em format](./rom/sinclair.md#sinclair-zx-spectrum-cassette-image-in-z80em-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Sinclair ZX Spectrum Microdrive cartridge image in MDR format](./rom/sinclair.md#sinclair-zx-spectrum-microdrive-cartridge-image-in-mdr-format) | ⚠️ | ✅ | ❌ | ⚠️ | ❌ |
@@ -830,6 +830,7 @@ FRIT uses these formats to match unrecognized ROMs and provide as much functiona
 | [Generic MDS/MDF disc images](./rom/fallback.md#generic-mdsmdf-disc-images) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
 | [Generic Nero NRG disc images](./rom/fallback.md#generic-nero-nrg-disc-images) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Generic Portable Sound Format](./rom/fallback.md#generic-portable-sound-format) | ✅ | ✅ | ❌ | — | ❌ |
+| [Generic TZX tape dumps](./rom/fallback.md#generic-tzx-tape-dumps) | ✅ | ✅ | ❌ | — | ❌ |
 | [Generic UDF filesystem images](./rom/fallback.md#generic-udf-filesystem-images) | ✅ | ✅ | ✅ | ✅ | ✅ |
 
 ## Filesystem Formats

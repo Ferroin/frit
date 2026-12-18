@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 from ._image import chunks, le, read, skip
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Collection, Iterator
     from typing import Final
 
     from ...types.file import ROBinary
@@ -141,16 +141,42 @@ def tzx_blocks(source: ROBinary, size: int) -> Iterator[tuple[int, bytes, int]]:
         source.seek(end)
 
 
-def tzx(source: ROBinary, size: int) -> InfoDict:
-    '''Walk TZX block framing and read names from standard Spectrum tape headers.'''
+def tzx_compatible_computer(source: ROBinary, length: int, computers: Collection[int]) -> bool:
+    '''Check a TZX hardware block for a compatible computer from the supplied IDs.'''
+    hardware = read(source, length)
+    return any(
+        hardware[offset] == 0 and hardware[offset + 1] in computers and hardware[offset + 2] < 3
+        for offset in range(0, length, 3)
+    )
+
+
+# Computer IDs for the Sinclair Spectrum models and the Inves Spectrum+.
+_SPECTRUM_HARDWARE: Final = frozenset({0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x0e, 0x0f, 0x1e})
+
+
+def inspect_tzx(source: ROBinary, size: int) -> tuple[InfoDict, bool]:
+    '''Read TZX metadata and report whether any blocks identify Spectrum tape encoding or hardware.'''
     version = tzx_header(source)
     blocks = 0
     titles = []
+    spectrum = False
     for tag, _, length in tzx_blocks(source, size):
         blocks += 1
-        if tag in (0x10, 0x11, 0x14) and length == 19 and (title := _title(read(source, length))):
-            titles.append(title)
-    return {'version': version, 'blocks': blocks, 'program_names': tuple(titles)}
+        if (tag == 0x10 and length >= 2) or tag == 0x2a:
+            spectrum = True
+        if tag in (0x10, 0x11, 0x14) and length == 19:
+            title = _title(read(source, length))
+            spectrum |= title is not None
+            if title:
+                titles.append(title)
+        elif tag == 0x33 and not spectrum:
+            spectrum = tzx_compatible_computer(source, length, _SPECTRUM_HARDWARE)
+    return {'version': version, 'blocks': blocks, 'program_names': tuple(titles)}, spectrum
+
+
+def tzx(source: ROBinary, size: int) -> InfoDict:
+    '''Walk TZX block framing and read names from standard Spectrum tape headers.'''
+    return inspect_tzx(source, size)[0]
 
 
 def pzx(source: ROBinary, size: int) -> InfoDict:

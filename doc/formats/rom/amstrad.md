@@ -58,6 +58,8 @@ sectors with their recorded sizes are parsed. CP/M filesystems are parsed as for
 
 Parses the 10-byte TZX-based CDT header, reporting the major and minor format version numbers.
 
+FRIT requires a CPC hardware declaration for detection without the `.cdt` extension.
+
 ### Amstrad CPC cassette recording in Creative Voice format
 
 - **Detect Support**: Yes

@@ -6,7 +6,7 @@
 from typing import TYPE_CHECKING
 
 from ._image import le, read, skip
-from ._tapes import TZX_MAGIC, tzx_blocks, tzx_header
+from ._tapes import TZX_MAGIC, tzx_blocks, tzx_compatible_computer, tzx_header
 from ._validated import ValidatedImage
 from .._platform import Platform
 from ...rom.base import FileSizeConstraint
@@ -125,11 +125,7 @@ def _tzx(source: ROBinary, size: int) -> InfoDict:
             if title:
                 names.append(title)
         elif tag == 0x33:
-            hardware = read(source, length)
-            identified |= any(
-                hardware[offset] == 0 and hardware[offset + 1] in (0x0c, 0x0d) and hardware[offset + 2] < 3
-                for offset in range(0, length, 3)
-            )
+            identified |= tzx_compatible_computer(source, length, (0x0c, 0x0d))
         elif tag == 0x35 and fields[:16].rstrip(b' \0').upper() in (b'ZX80', b'ZX81') and length:
             identified = True
     if not identified:

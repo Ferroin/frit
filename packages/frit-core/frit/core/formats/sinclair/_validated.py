@@ -69,6 +69,12 @@ class ValidatedImage(FlatROM, base=True):
         return super().info | self._image_info
 
     @classmethod
+    def _match_image(cls: type[ValidatedImage], source: ROBinary, size: int) -> bool:
+        '''Validate the layout and report whether the image has the required format evidence.'''
+        cls._reader(source, size)
+        return True
+
+    @classmethod
     def _match_format(
         cls: type[ValidatedImage],
         file: Path | FileObjectInfo,
@@ -95,7 +101,8 @@ class ValidatedImage(FlatROM, base=True):
             )
         source = file.file
         with preserve_stream_position(source):
-            if source.seek(0, 2) not in cls.META.file_size:
+            size = source.seek(0, 2)
+            if size not in cls.META.file_size:
                 return FormatMatch.INVALID
             if cls._signatures:
                 for offset, signature in cls._signatures:
@@ -106,8 +113,10 @@ class ValidatedImage(FlatROM, base=True):
                     if cls._allow_missing_signature and extension == FormatMatch.NO_MATCH:
                         return FormatMatch.NO_MATCH
                     return FormatMatch.BAD_STRUCTURE
+            source.seek(0)
             try:
-                cls._inspect(source)
+                if not cls._match_image(source, size):
+                    return FormatMatch.NO_MATCH
             except ValueError:
                 return FormatMatch.BAD_STRUCTURE
         if cls._signatures:

@@ -140,6 +140,7 @@ _BUILTIN_PLUGINS: Final = {
         'fallback_d88',
         'fallback_disc',
         'fallback_psf',
+        'fallback_tzx',
         'fujitsu_fmtowns',
         'gce_vectrex',
         'interton_vc4000',
