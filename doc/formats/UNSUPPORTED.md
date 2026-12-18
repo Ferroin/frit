@@ -89,6 +89,17 @@ track count, side count, RPM, bitrate, interface type, a track list offset, and 
 
 [MAME HxC MFM disk image reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/hxcmfm_dsk.cpp)
 
+#### Amstrad CPC floppy disk image in TeleDisk (TD0) format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.td0`
+
+Sydex TeleDisk container starting with a 12-byte header (`TD` for normal or `td` for LZSS-compressed images) with
+version, drive type, stepping, side count, and a 16-bit header CRC, followed by an optional comment block and
+track/sector records.
+
+[MAME TeleDisk (TD0) disk image reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/td0_dsk.cpp)
+
 ### Apple II
 
 #### Apple II program in APL format
@@ -1524,6 +1535,17 @@ part’s stem and directory. Representative sets are needed to verify valid comb
 
 ### Fujitsu FM Towns
 
+#### Fujitsu FM Towns floppy disk image in TeleDisk (TD0) format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.td0`
+
+Sydex TeleDisk container starting with a 12-byte header (`TD` for normal or `td` for LZSS-compressed images) with
+version, drive type, stepping, side count, and a 16-bit header CRC, followed by an optional comment block and
+track/sector records.
+
+[MAME TeleDisk (TD0) disk image reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/td0_dsk.cpp)
+
 #### Fujitsu FM Towns raw floppy disk image in alternate geometries
 
 - **Support Planned**: Actual ROMs Required
@@ -1638,6 +1660,17 @@ HxC Floppy Emulator MFM bitstream container starting with the 7-byte `HXCMFM\0` 
 track count, side count, RPM, bitrate, interface type, a track list offset, and per-track MFM bitstream data.
 
 [MAME HxC MFM disk image reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/hxcmfm_dsk.cpp)
+
+#### IBM PC floppy disk image in TeleDisk (TD0) format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.td0`
+
+Sydex TeleDisk container starting with a 12-byte header (`TD` for normal or `td` for LZSS-compressed images) with
+version, drive type, stepping, side count, and a 16-bit header CRC, followed by an optional comment block and
+track/sector records.
+
+[MAME TeleDisk (TD0) disk image reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/td0_dsk.cpp)
 
 #### IBM PC raw floppy disk image
 
@@ -2016,6 +2049,17 @@ track count, side count, RPM, bitrate, interface type, a track list offset, and 
 
 [MAME HxC MFM disk image reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/hxcmfm_dsk.cpp)
 
+#### MSX floppy disk image in TeleDisk (TD0) format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.td0`
+
+Sydex TeleDisk container starting with a 12-byte header (`TD` for normal or `td` for LZSS-compressed images) with
+version, drive type, stepping, side count, and a 16-bit header CRC, followed by an optional comment block and
+track/sector records.
+
+[MAME TeleDisk (TD0) disk image reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/td0_dsk.cpp)
+
 ### NEC PC-8000 / PC-8800
 
 #### NEC PC-8000 / PC-8800 floppy disk image in HxC MFM format
@@ -2028,6 +2072,17 @@ track count, side count, RPM, bitrate, interface type, a track list offset, and 
 
 [MAME HxC MFM disk image reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/hxcmfm_dsk.cpp)
 
+#### NEC PC-8000 / PC-8800 floppy disk image in TeleDisk (TD0) format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.td0`
+
+Sydex TeleDisk container starting with a 12-byte header (`TD` for normal or `td` for LZSS-compressed images) with
+version, drive type, stepping, side count, and a 16-bit header CRC, followed by an optional comment block and
+track/sector records.
+
+[MAME TeleDisk (TD0) disk image reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/td0_dsk.cpp)
+
 ### NEC PC-9800 / PC-9801
 
 #### NEC PC-9800 / PC-9801 floppy disk image in HxC MFM format
@@ -2039,6 +2094,17 @@ HxC Floppy Emulator MFM bitstream container starting with the 7-byte `HXCMFM\0` 
 track count, side count, RPM, bitrate, interface type, a track list offset, and per-track MFM bitstream data.
 
 [MAME HxC MFM disk image reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/hxcmfm_dsk.cpp)
+
+#### NEC PC-9800 / PC-9801 floppy disk image in TeleDisk (TD0) format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.td0`
+
+Sydex TeleDisk container starting with a 12-byte header (`TD` for normal or `td` for LZSS-compressed images) with
+version, drive type, stepping, side count, and a 16-bit header CRC, followed by an optional comment block and
+track/sector records.
+
+[MAME TeleDisk (TD0) disk image reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/td0_dsk.cpp)
 
 #### NEC PC-9800 / PC-9801 floppy disk image in D88 format
 
@@ -2557,6 +2623,17 @@ geometry. Representative images are needed to verify filesystem cues for detecti
 
 ### Sharp X1
 
+#### Sharp X1 floppy disk image in TeleDisk (TD0) format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.td0`
+
+Sydex TeleDisk container starting with a 12-byte header (`TD` for normal or `td` for LZSS-compressed images) with
+version, drive type, stepping, side count, and a 16-bit header CRC, followed by an optional comment block and
+track/sector records.
+
+[MAME TeleDisk (TD0) disk image reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/td0_dsk.cpp)
+
 #### Sharp X1 cassette image in TAP format
 
 - **Support Planned**: Documentation Required
@@ -2600,6 +2677,17 @@ HxC Floppy Emulator MFM bitstream container starting with the 7-byte `HXCMFM\0` 
 track count, side count, RPM, bitrate, interface type, a track list offset, and per-track MFM bitstream data.
 
 [MAME HxC MFM disk image reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/hxcmfm_dsk.cpp)
+
+#### Sharp X68000 floppy disk image in TeleDisk (TD0) format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.td0`
+
+Sydex TeleDisk container starting with a 12-byte header (`TD` for normal or `td` for LZSS-compressed images) with
+version, drive type, stepping, side count, and a 16-bit header CRC, followed by an optional comment block and
+track/sector records.
+
+[MAME TeleDisk (TD0) disk image reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/td0_dsk.cpp)
 
 #### Sharp X68000 disk image in XDF / HDM format
 
