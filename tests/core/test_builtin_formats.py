@@ -141,6 +141,7 @@ _BUILTIN_PLUGINS: Final = {
         'fallback_disc',
         'fallback_psf',
         'fallback_tzx',
+        'fallback_voc',
         'fallback_wav',
         'fujitsu_fmtowns',
         'gce_vectrex',

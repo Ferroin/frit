@@ -278,6 +278,25 @@ program names found in standard Spectrum tape headers. Standard hashes cover the
 
 [TZX v1.20 specification](https://worldofspectrum.net/TZXformat.html)
 
+## `fallback_voc` plugin
+
+### Generic VOC audio files
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: Creative Voice File header and block structure
+- **File Extensions**: `.voc`
+- **Format ID**: `unknown-voc`
+- **Converts From**: None
+
+FRIT reports the container version, audio data offset, and number of audio and control blocks. It preserves
+the original encoded audio and hashes the entire recording file.
+
+[Creative Voice File block format](https://moddingwiki.shikadi.net/wiki/VOC_Format)
+
 ## `fallback_wav` plugin
 
 ### Generic WAV audio files

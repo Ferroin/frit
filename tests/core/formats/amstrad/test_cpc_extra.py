@@ -15,6 +15,7 @@ import pytest
 from frit.core.formats.amstrad.cpc import CPCCDT, CPCKCR, CPCSNA, CPCVOC, CPCCDTHeader, CPCKCRHeader, CPCSNAHeader, CPCVOCHeader
 from frit.core.types.format import FormatMatch
 from tests.upstream_ids import check_ids
+lazy from frit.core.formats.fallback import GenericVOC
 lazy from frit.core.registry import FORMAT_REGISTRY
 
 if TYPE_CHECKING:
@@ -105,6 +106,7 @@ def test_cpc_voc(tmp_path: Path, sync: int, stereo: bool, extended: bool) -> Non
     data = _voc_header() + body + b'\0'
     path = tmp_path / 'tape.voc'
     path.write_bytes(data)
+    assert GenericVOC.file_match(path) is FormatMatch.FULL_MATCH
     assert FORMAT_REGISTRY.detect_format(path) == [(CPCVOC, FormatMatch.FULL_MATCH)]
     rom = CPCVOC(path)
     check_ids(rom, data)
