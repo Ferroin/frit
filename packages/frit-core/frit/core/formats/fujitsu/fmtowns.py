@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, cast
 lazy import hashlib
 
 from .._helpers.d88 import D88ROM, MEDIA_2HD, open_d88_fat, open_fat
+from .._helpers.mfm import MFM_HEADER_SIZE, MFMHeader
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMFile
 from ...rom.hash import DeferredHash, LibRetroCRC, RANotSupported
@@ -42,6 +43,7 @@ from ...rom.optical.base import (
 from ...rom.optical.convert import optical_converter
 from ...rom.optical.cue import CUETrackType
 from ...types.format import PRIORITY_HEURISTIC, PRIORITY_MULTI_FILE, FormatMatch, InvalidFormat
+lazy from .._helpers.mfm import read_mfm_track_sectors
 lazy from .._isz import isz_capacity, load_isz
 lazy from ...file import open_file
 lazy from ...rom.fs.iso9660 import ISO9660Image
@@ -187,8 +189,6 @@ class FMTownsHDM(
 
 _IPL4_MAGIC: Final = b'IPL4'
 _HDI_HEADER_SIZE: Final = 0x1000
-_MFM_HEADER_SIZE: Final = 19
-_MFM_HEADER_STRUCT: Final = struct.Struct('<7sHBHHBI')
 
 
 @dataclass(frozen=True, kw_only=True, slots=True)
@@ -503,58 +503,25 @@ class FMTownsHDD(
     __slots__ = ()
 
 
-def _mfm_tracks(header: BaseHeader) -> int:
-    return cast(FMTownsMFMHeader, header).tracks
-
-
-def _mfm_sides(header: BaseHeader) -> int:
-    return cast(FMTownsMFMHeader, header).sides
-
-
-def _mfm_rpm(header: BaseHeader) -> int:
-    return cast(FMTownsMFMHeader, header).rpm
-
-
 class FMTownsMFMHeader(
-    FixedHeader,
+    MFMHeader,
     name='HxC MFM floppy header',
-    regex=re.compile(rb'HXCMFM\x00.{12}', re.DOTALL),
-    fields=(HeaderFieldMeta(name='MFM header', type=FieldType.FIXED_STRING, size=_MFM_HEADER_SIZE),),
-    data=(
-        HeaderDataMeta(name='Tracks', parser=_mfm_tracks),
-        HeaderDataMeta(name='Sides', parser=_mfm_sides),
-        HeaderDataMeta(name='RPM', parser=_mfm_rpm),
-    ),
+    regex=MFMHeader.META.regex,
+    fields=MFMHeader.META.fields,
+    data=MFMHeader.META.data,
 ):
-    '''19-byte HxC MFM floppy image header.'''
-    __slots__ = ('_tracks', '_sides', '_rpm')
-
-    @property
-    def tracks(self: Self) -> int:
-        '''Number of tracks.'''
-        return self._tracks
-
-    @property
-    def sides(self: Self) -> int:
-        '''Number of sides (1 or 2).'''
-        return self._sides
-
-    @property
-    def rpm(self: Self) -> int:
-        '''Floppy rotational speed in RPM.'''
-        return self._rpm
+    '''19-byte HxC MFM floppy image header with an FM Towns IPL4 boot sector.'''
+    __slots__ = ()
 
     def _init_header(self: Self, file: ROBinary) -> None:
-        with stream_lock(file):
-            super()._init_header(file)
-            total = file_size(file)
-        raw = cast(bytes, self.fields['MFM header'])
-        _magic, tracks, sides, rpm, _bitrate, _iftype, table_offset = _MFM_HEADER_STRUCT.unpack(raw)
-        if tracks == 0 or sides not in (1, 2) or table_offset < _MFM_HEADER_SIZE or table_offset >= total:
-            raise BadHeader('Invalid HxC MFM header geometry or track table offset')
-        self._tracks = int(tracks)
-        self._sides = int(sides)
-        self._rpm = int(rpm)
+        super()._init_header(file)
+        track0 = self.track_table.get((0, 0))
+        if track0 is None:
+            raise BadHeader('HxC MFM image is missing track 0 side 0')
+        sectors = read_mfm_track_sectors(file, track0[0], track0[1])
+        boot_sector = sectors.get(1)
+        if boot_sector is None or not boot_sector.startswith(_IPL4_MAGIC):
+            raise BadHeader('HxC MFM image does not contain an FM Towns IPL4 boot sector')
 
 
 class FMTownsMFM(
@@ -566,7 +533,7 @@ class FMTownsMFM(
     platform=PLATFORM,
     media_types=(MagneticMedia.FLOPPY_35,),
     headers=(FMTownsMFMHeader,),
-    file_size=FileSizeConstraint(minimum=_MFM_HEADER_SIZE),
+    file_size=FileSizeConstraint(minimum=MFM_HEADER_SIZE),
     ra_hash=RANotSupported,
     lr_crc=LibRetroCRC,
     multi_image=True,

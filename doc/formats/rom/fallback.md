@@ -272,6 +272,23 @@ Standard hashes cover the complete image file.
 Extended DSK records individual track sizes and sector lengths and allows unformatted tracks. FRIT handles
 filesystem access and hashing as for standard DSK.
 
+## `fallback_mfm` plugin
+
+### Generic HxC MFM floppy disk images
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: 19-byte `HXCMFM` header and validated track table
+- **File Extensions**: `.mfm`
+- **Format ID**: `unknown-mfm`
+- **Converts From**: None
+
+FRIT parses the HxC MFM header and validates the track table bounds, reporting track count, side count, and rotational
+speed in RPM. It reports the physical media size as unknown. Standard hashes cover the complete image file.
+
 ## `fallback_psf` plugin
 
 ### Generic Portable Sound Format

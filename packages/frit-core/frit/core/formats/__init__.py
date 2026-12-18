@@ -101,6 +101,7 @@ _MODULES: Final = (
     ('fallback', 'd88'),
     ('fallback', 'disc'),
     ('fallback', 'dsk'),
+    ('fallback', 'mfm'),
     ('fallback', 'psf'),
     ('fallback', 'tzx'),
     ('fallback', 'voc'),
@@ -370,7 +371,7 @@ class _FMTownsPlugin(
     modules=('frit.core.formats.fujitsu.fmtowns',),
 ):
     __slots__ = ()
-    _CHANGED_FORMATS = ('fujitsu-fm-towns-d88',)
+    _CHANGED_FORMATS = ('fujitsu-fm-towns-d88', 'fujitsu-fm-towns-mfm')
 
 
 class _PC88Plugin(
