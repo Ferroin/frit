@@ -120,6 +120,8 @@ class COFFHeader:
     text_size: int | None
     data_size: int | None
     bss_size: int | None
+    text_start: int | None
+    data_start: int | None
     sections: tuple[COFFSection, ...]
 
 
@@ -180,21 +182,25 @@ def parse_coff(file: ROBinary) -> COFFHeader:
             text_size: int | None = None
             data_size: int | None = None
             bss_size: int | None = None
+            text_start: int | None = None
+            data_start: int | None = None
             if opthdr:
                 opt_bytes = read(file, opthdr)
                 if variant == 'XCOFF' and bits == 64 and opthdr >= _XCOFF64_OPT_BE.size:
                     opt_fields = _XCOFF64_OPT_BE.unpack_from(opt_bytes)
                     if opt_fields[0] not in _OPT_MAGICS:
                         raise InvalidCOFF('Invalid XCOFF64 optional header magic')
+                    text_start, data_start = opt_fields[3], opt_fields[4]
                     text_size, data_size, bss_size, entry_point = opt_fields[21], opt_fields[22], opt_fields[23], opt_fields[24]
                 elif variant == 'ECOFF' and bits == 64 and opthdr >= _ALPHA_ECOFF_OPT_LE.size:
                     opt_fields = _ALPHA_ECOFF_OPT_LE.unpack_from(opt_bytes)
                     if opt_fields[0] not in _OPT_MAGICS:
                         raise InvalidCOFF('Invalid Alpha ECOFF optional header magic')
                     text_size, data_size, bss_size, entry_point = opt_fields[4], opt_fields[5], opt_fields[6], opt_fields[7]
+                    text_start, data_start = opt_fields[8], opt_fields[9]
                 elif opthdr >= _COFF_OPT_LE.size:
                     opt_struct = _COFF_OPT_BE if byte_order == 'big' else _COFF_OPT_LE
-                    opt_magic, _, text_size, data_size, bss_size, entry_point, _, _ = opt_struct.unpack_from(opt_bytes)
+                    opt_magic, _, text_size, data_size, bss_size, entry_point, text_start, data_start = opt_struct.unpack_from(opt_bytes)
                     if opt_magic not in _OPT_MAGICS:
                         raise InvalidCOFF('Invalid COFF optional header magic')
 
@@ -230,5 +236,7 @@ def parse_coff(file: ROBinary) -> COFFHeader:
         text_size=text_size,
         data_size=data_size,
         bss_size=bss_size,
+        text_start=text_start,
+        data_start=data_start,
         sections=tuple(sections),
     )
