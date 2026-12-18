@@ -5,10 +5,12 @@
 
 from typing import TYPE_CHECKING
 
+lazy from .coff import GenericCOFF, GenericCOFFHeader
 lazy from .csw import GenericCSW
 lazy from .d88 import GenericD88
 lazy from .disc import GenericCCD, GenericCHD, GenericCUE, GenericISO9660, GenericISZ, GenericMDS, GenericNRG, GenericTOC, GenericUDF
 lazy from .dsk import GenericDSK, GenericExtendedDSK
+lazy from .elf import GenericELF, GenericELFHeader
 lazy from .mfm import GenericMFM
 lazy from .psf import GenericPSF, GenericPSFHeader
 lazy from .td0 import GenericTD0
@@ -22,10 +24,14 @@ if TYPE_CHECKING:
 __all__: Final = (
     'GenericPSF',
     'GenericPSFHeader',
+    'GenericCOFF',
+    'GenericCOFFHeader',
     'GenericCSW',
     'GenericD88',
     'GenericDSK',
     'GenericExtendedDSK',
+    'GenericELF',
+    'GenericELFHeader',
     'GenericMFM',
     'GenericTD0',
     'GenericTZX',

@@ -8,6 +8,24 @@ any more specific format. They are only checked when no other format matches the
 all, and they are not specific to any platform, so their platform is reported as `Unknown`. No serial number is
 detected.
 
+## `fallback_coff` plugin
+
+### Generic COFF executables
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: COFF, ECOFF, or XCOFF file header, optional header, and section table
+- **File Extensions**: `.cof`, `.coff`, `.ecoff`, `.o`, `.obj`, `.out`, `.xcoff`
+- **Format ID**: `unknown-coff`
+- **Converts From**: None
+
+FRIT validates standard 32- and 64-bit COFF (little- and big-endian), MIPS and Alpha ECOFF, and 32- and 64-bit XCOFF headers, optional
+headers, and section tables, reporting the variant, bitness, byte order, machine, flags, optional entry point, and section headers.
+Standard hashes cover the complete file.
+
 ## `fallback_csw` plugin
 
 ### Generic CSW cassette images
@@ -288,6 +306,23 @@ Standard hashes cover the complete image file.
 
 Extended DSK records individual track sizes and sector lengths and allows unformatted tracks. FRIT handles
 filesystem access and hashing as for standard DSK.
+
+## `fallback_elf` plugin
+
+### Generic ELF executables
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: ELF identification block, file header, and program header table
+- **File Extensions**: `.axf`, `.elf`, `.irx`, `.o`, `.out`, `.prx`, `.so`
+- **Format ID**: `unknown-elf`
+- **Converts From**: None
+
+FRIT validates 32- and 64-bit little- and big-endian ELF headers and program headers for any ELF object type, reporting the object type,
+bitness, byte order, OS/ABI, machine, entry point, flags, and load segments. Standard hashes cover the complete file.
 
 ## `fallback_mfm` plugin
 
