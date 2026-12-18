@@ -6,6 +6,7 @@
 from functools import reduce
 from operator import xor
 from typing import TYPE_CHECKING
+lazy import zlib
 
 from ._image import chunks, le, read, skip
 
@@ -206,8 +207,70 @@ def pzx(source: ROBinary, size: int) -> InfoDict:
     return {'version': f'{version[0]}.{version[1]}', 'title': title, 'blocks': blocks}
 
 
-def csw(source: ROBinary, size: int) -> InfoDict:
-    '''Read CSW v1 RLE or v2 RLE/Z-RLE pulse metadata.'''
+_CSW_INSPECT_LIMIT: Final = 262_144
+
+
+def _csw_pulses(raw: bytes) -> list[int]:
+    '''Decode CSW RLE pulse lengths in samples.'''
+    pulses: list[int] = []
+    pos = 0
+    limit = len(raw)
+    while pos < limit:
+        value = raw[pos]
+        pos += 1
+        if value:
+            pulses.append(value)
+        elif pos + 4 <= limit:
+            pulses.append(le(raw, pos, 4))
+            pos += 4
+        else:
+            break
+    return pulses
+
+
+def _has_spectrum_csw_block(pulses: list[int], sample_rate: int) -> bool:
+    '''Report whether a CSW pulse stream contains a standard ZX Spectrum ROM tape block.'''
+    scale = 3_500_000 / sample_rate
+    total = len(pulses)
+    pos = 0
+    while pos < total:
+        pilot_start = pos
+        while pos < total and 1500 <= pulses[pos] * scale <= 2900:
+            pos += 1
+        if pos - pilot_start < 64 or pos + 2 > total:
+            pos = max(pos, pilot_start + 1)
+            continue
+        if not (400 <= pulses[pos] * scale <= 1100 and 400 <= pulses[pos + 1] * scale <= 1100):
+            continue
+        pos += 2
+        block = bytearray()
+        byte = 0
+        bits = 0
+        while pos + 1 < total:
+            first = pulses[pos] * scale
+            second = pulses[pos + 1] * scale
+            if 500 <= first <= 1280 and 500 <= second <= 1280:
+                bit = 0
+            elif 1280 < first <= 2400 and 1280 < second <= 2400:
+                bit = 1
+            else:
+                break
+            byte = (byte << 1) | bit
+            bits += 1
+            if bits == 8:
+                block.append(byte)
+                byte = 0
+                bits = 0
+            pos += 2
+        if len(block) == 19 and block[0] == 0 and block[1] <= 3 and not reduce(xor, block, 0):
+            return True
+        if len(block) >= 3 and block[0] == 0xff and not reduce(xor, block, 0):
+            return True
+    return False
+
+
+def inspect_csw(source: ROBinary, size: int) -> tuple[InfoDict, bool]:
+    '''Read CSW v1/v2 metadata and report whether the pulse stream holds a ZX Spectrum tape block.'''
     if read(source, len(CSW_MAGIC)) != CSW_MAGIC:
         raise ValueError('Missing CSW signature')
     major, minor = read(source, 2)
@@ -230,8 +293,25 @@ def csw(source: ROBinary, size: int) -> InfoDict:
         raise ValueError('Unsupported CSW version')
     if not sample_rate or compression not in (1, 2):
         raise ValueError('Invalid CSW sample rate or compression')
-    return metadata | {'sample_rate': sample_rate, 'compression': 'RLE' if compression == 1 else 'Z-RLE',
-                       'initial_high': bool(flags & 1), 'encoded_bytes': size - source.tell()}
+    encoded_bytes = size - source.tell()
+    info = metadata | {
+        'sample_rate': sample_rate,
+        'compression': 'RLE' if compression == 1 else 'Z-RLE',
+        'initial_high': bool(flags & 1),
+        'encoded_bytes': encoded_bytes,
+    }
+    raw = source.read(min(encoded_bytes, _CSW_INSPECT_LIMIT))
+    if compression == 2:
+        try:
+            raw = zlib.decompressobj().decompress(raw, _CSW_INSPECT_LIMIT)
+        except zlib.error:
+            return info, False
+    return info, _has_spectrum_csw_block(_csw_pulses(raw), sample_rate)
+
+
+def csw(source: ROBinary, size: int) -> InfoDict:
+    '''Read CSW v1 RLE or v2 RLE/Z-RLE pulse metadata.'''
+    return inspect_csw(source, size)[0]
 
 
 def z80em(source: ROBinary, size: int) -> InfoDict:

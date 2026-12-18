@@ -99,9 +99,19 @@ _TAPE_BLOCK = b'\xff\x42\xbd'
 # A standard 19-byte program header with a ten-character filename and XOR parity.
 _PROGRAM_HEADER = b'\0\0DEMO      ' + bytes(6) + b'\x03'
 _TZX_HEADER = b'ZXTape!\x1a\x01\x14'
+def _csw_pulses(block: bytes) -> bytes:
+    out = bytearray([27] * 80 + [8, 9])
+    for byte in block:
+        for shift in range(7, -1, -1):
+            pulse = 22 if (byte >> shift) & 1 else 11
+            out.extend((pulse, pulse))
+    return bytes(out)
+
+
 _CSW_SIGNATURE = b'Compressed Square Wave\x1a'
+_CSW_PULSES = _csw_pulses(_TAPE_BLOCK)
 _CSW_V2 = (_CSW_SIGNATURE + b'\x02\0' + _word(44100, 4) + _word(3, 4)
-           + b'\x02\x01\0' + b'Fixture'.ljust(16, b'\0') + compress(b'\x03\x05\x07'))
+           + b'\x02\x01\0' + b'Fixture'.ljust(16, b'\0') + compress(_CSW_PULSES))
 _PZX_HEADER = _chunk(b'PZXT', b'\x01\0')
 # DATA holds a bit count, tail pulse, pulse counts for zero and one, the pulse tables and one byte of data.
 _PZX_DATA = _word(8, 4) + _word(945) + b'\x01\x01' + _word(855) + _word(1710) + b'\x42'
@@ -129,7 +139,7 @@ _TD0 = _td0()
 
 
 @pytest.mark.parametrize(('suffix', 'extension', 'image', 'field', 'expected'), (
-    ('csw', 'csw', b'Compressed Square Wave\x1a\x01\x01\x44\xac\x01\x00\0\0\0\x03', 'sample_rate', 44100),
+    ('csw', 'csw', b'Compressed Square Wave\x1a\x01\x01\x44\xac\x01\x00\0\0\0' + _CSW_PULSES, 'sample_rate', 44100),
     ('csw', 'csw', _CSW_V2, 'pulse_count', 3),
     ('d40', 'd40', _mdos(40), 'volume_name', 'TEST'),
     ('d80', 'd80', _mdos(80), 'tracks', 80),
