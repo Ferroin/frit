@@ -632,6 +632,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 |:--- |:---:|:---:|:---:|:---:|:---:|
 | [Amstrad CPC software package in KCR format](./rom/amstrad.md#amstrad-cpc-software-package-in-kcr-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Apple II program in APL format](./UNSUPPORTED.md#apple-ii-program-in-apl-format) | ❌ | ❌ | ❌ | — | — |
+| [Apple Mac OS executable in PEF format](./rom/apple.md#apple-mac-os-executable-in-pef-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Aquaplus P/ECE flash image in PFI format](./UNSUPPORTED.md#aquaplus-pece-flash-image-in-pfi-format) | ❌ | ❌ | ❌ | — | — |
 | [Arduboy FX flash cart image](./rom/arduboy.md#arduboy-fx-flash-cart-image) | ✅ | ✅ | ❌ | — | ❌ |
 | [Arduboy FX game package](./rom/arduboy.md#arduboy-fx-game-package) | ✅ | ✅ | ❌ | — | ✅ |
@@ -647,6 +648,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [BytePusher memory image](./rom/bytepusher.md#bytepusher-memory-image) | ⚠️ | ✅ | ❌ | — | ❌ |
 | [ChaiLove game package](./rom/chailove.md#chailove-game-package) | ✅ | ✅ | ❌ | — | ✅ |
 | [CHIP-8 / S-CHIP / XO-CHIP bytecode program](./rom/chip8.md#chip-8--s-chip--xo-chip-bytecode-program) | ✅ | ✅ | ❌ | — | ✅ |
+| [Commodore Amiga executable in Hunk format](./rom/commodore.md#commodore-amiga-executable-in-hunk-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Commodore Amiga software package in RP9 format](./UNSUPPORTED.md#commodore-amiga-software-package-in-rp9-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore Amiga unpacked WHDLoad installation](./UNSUPPORTED.md#commodore-amiga-unpacked-whdload-installation) | ❌ | ❌ | ❌ | — | — |
 | [Commodore Amiga WHDLoad package in LHA format](./UNSUPPORTED.md#commodore-amiga-whdload-package-in-lha-format) | ❌ | ❌ | ❌ | — | — |
@@ -674,10 +676,15 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Microsoft Windows CE / Windows Mobile / Tiger Gizmondo native ARM executable in PE32 format](./UNSUPPORTED.md#microsoft-windows-ce--windows-mobile--tiger-gizmondo-native-arm-executable-in-pe32-format) | ❌ | ❌ | ❌ | — | — |
 | [Microsoft Windows CE / Windows Mobile installation cabinet with binary manifest](./UNSUPPORTED.md#microsoft-windows-ce--windows-mobile-installation-cabinet-with-binary-manifest) | ❌ | ❌ | ❌ | — | — |
 | [Microsoft Windows CE / Windows Mobile installation cabinet with XML manifest](./UNSUPPORTED.md#microsoft-windows-ce--windows-mobile-installation-cabinet-with-xml-manifest) | ❌ | ❌ | ❌ | — | — |
+| [Microsoft Windows executable in LE format](./rom/microsoft.md#microsoft-windows-executable-in-le-format) | ✅ | ✅ | ❌ | — | ❌ |
+| [Microsoft Windows executable in LX format](./rom/microsoft.md#microsoft-windows-executable-in-lx-format) | ✅ | ✅ | ❌ | — | ❌ |
+| [Microsoft Windows executable in NE format](./rom/microsoft.md#microsoft-windows-executable-in-ne-format) | ✅ | ✅ | ❌ | — | ❌ |
+| [Microsoft Windows executable in PE format](./rom/microsoft.md#microsoft-windows-executable-in-pe-format) | ✅ | ✅ | ❌ | — | ❌ |
+| [Microsoft Windows executable in PE32+ format](./rom/microsoft.md#microsoft-windows-executable-in-pe32-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Microsoft Xbox 360 game package in STFS format](./UNSUPPORTED.md#microsoft-xbox-360-game-package-in-stfs-format) | ❌ | ❌ | ❌ | — | — |
 | [Microsoft Xbox 360 game package in SVOD format](./UNSUPPORTED.md#microsoft-xbox-360-game-package-in-svod-format) | ❌ | ❌ | ❌ | — | — |
 | [MS-DOS batch script](./UNSUPPORTED.md#ms-dos-batch-script) | ❌ | ❌ | ❌ | — | — |
-| [MS-DOS executable in MZ format](./UNSUPPORTED.md#ms-dos-executable-in-mz-format) | ❌ | ❌ | ❌ | — | — |
+| [MS-DOS executable in MZ format](./rom/microsoft.md#ms-dos-executable-in-mz-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [MS-DOS program in COM format](./UNSUPPORTED.md#ms-dos-program-in-com-format) | ❌ | ❌ | ❌ | — | — |
 | [Nintendo 3DS application bundle in BCCI format](./rom/nintendo.md#nintendo-3ds-application-bundle-in-bcci-format) | ✅ | ⚠️ | ❌ | ⚠️ | ❌ |
 | [Nintendo 3DS application bundle in BCXI format](./rom/nintendo.md#nintendo-3ds-application-bundle-in-bcxi-format) | ✅ | ⚠️ | ❌ | ⚠️ | ❌ |
