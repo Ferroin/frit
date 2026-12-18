@@ -824,9 +824,11 @@ FRIT uses these formats to match unrecognized ROMs and provide as much functiona
 | [Generic cdrdao TOC disc images](./rom/fallback.md#generic-cdrdao-toc-disc-images) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
 | [Generic CHD disc images](./rom/fallback.md#generic-chd-disc-images) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Generic CloneCD disc images](./rom/fallback.md#generic-clonecd-disc-images) | ✅ | ✅ | ❌ | ✅ | ❌ |
+| [Generic COFF executables](./rom/fallback.md#generic-coff-executables) | ✅ | ✅ | ❌ | — | ❌ |
 | [Generic CSW cassette images](./rom/fallback.md#generic-csw-cassette-images) | ✅ | ✅ | ❌ | — | ❌ |
 | [Generic D88 floppy disk images](./rom/fallback.md#generic-d88-floppy-disk-images) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
 | [Generic DSK floppy disk images](./rom/fallback.md#generic-dsk-floppy-disk-images) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
+| [Generic ELF executables](./rom/fallback.md#generic-elf-executables) | ✅ | ✅ | ❌ | — | ❌ |
 | [Generic extended DSK floppy disk images](./rom/fallback.md#generic-extended-dsk-floppy-disk-images) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
 | [Generic HxC MFM floppy disk images](./rom/fallback.md#generic-hxc-mfm-floppy-disk-images) | ✅ | ✅ | ❌ | — | ❌ |
 | [Generic ISO 9660 filesystem images](./rom/fallback.md#generic-iso-9660-filesystem-images) | ✅ | ✅ | ✅ | ✅ | ✅ |

@@ -612,6 +612,10 @@
         "fairchild-channel-f-raw"
       ],
       [
+        "coff",
+        "unknown-coff"
+      ],
+      [
         "coleco",
         "coleco-colecovision"
       ],
@@ -738,6 +742,10 @@
       [
         "elektor-tvgc",
         "elektor-tv-games-computer"
+      ],
+      [
+        "elf",
+        "unknown-elf"
       ],
       [
         "famicom",
@@ -3143,6 +3151,9 @@
         "arduboy-arduboy-fx-package",
         "arduboy-arduboy-package"
       ],
+      ".axf": [
+        "unknown-elf"
+      ],
       ".bcci": [
         "nintendo-3ds-bcci"
       ],
@@ -3304,7 +3315,11 @@
         "nintendo-wii-ciso"
       ],
       ".cof": [
-        "atari-jaguar-coff"
+        "atari-jaguar-coff",
+        "unknown-coff"
+      ],
+      ".coff": [
+        "unknown-coff"
       ],
       ".col": [
         "coleco-colecovision"
@@ -3421,9 +3436,13 @@
       ".ecm": [
         "sony-playstation-1-ecm"
       ],
+      ".ecoff": [
+        "unknown-coff"
+      ],
       ".elf": [
         "sony-playstation-2-elf",
-        "sony-playstation-portable-elf"
+        "sony-playstation-portable-elf",
+        "unknown-elf"
       ],
       ".exe": [
         "sony-playstation-1-exe"
@@ -3535,7 +3554,8 @@
         "mattel-intellivision-raw"
       ],
       ".irx": [
-        "sony-playstation-2-irx"
+        "sony-playstation-2-irx",
+        "unknown-elf"
       ],
       ".iso": [
         "3do-3do-cooked",
@@ -3807,16 +3827,25 @@
       ],
       ".o": [
         "atari-lynx-bll",
-        "sinclair-zx80-o"
+        "sinclair-zx80-o",
+        "unknown-coff",
+        "unknown-elf"
       ],
       ".o2": [
         "magnavox-odyssey2"
+      ],
+      ".obj": [
+        "unknown-coff"
       ],
       ".opd": [
         "sinclair-zx-spectrum-opd"
       ],
       ".opu": [
         "sinclair-zx-spectrum-opd"
+      ],
+      ".out": [
+        "unknown-coff",
+        "unknown-elf"
       ],
       ".p": [
         "sinclair-zx81-p"
@@ -3859,7 +3888,8 @@
         "palm-prc"
       ],
       ".prx": [
-        "sony-playstation-portable-prx"
+        "sony-playstation-portable-prx",
+        "unknown-elf"
       ],
       ".ps-exe": [
         "sony-playstation-1-exe"
@@ -3989,6 +4019,9 @@
       ".snsflib": [
         "super-nintendo-entertainment-system-snsf",
         "unknown-portable-sound-format"
+      ],
+      ".so": [
+        "unknown-elf"
       ],
       ".sp": [
         "sinclair-zx-spectrum-sp"
@@ -4185,6 +4218,9 @@
       ],
       ".wsr": [
         "bandai-wonderswan-wsr"
+      ],
+      ".xcoff": [
+        "unknown-coff"
       ],
       ".xiso": [
         "microsoft-xbox-xiso"
@@ -4639,11 +4675,13 @@
       "timex-ts2068-dck",
       "unknown-ccd",
       "unknown-chd",
+      "unknown-coff",
       "unknown-csw",
       "unknown-cue",
       "unknown-d88",
       "unknown-dsk",
       "unknown-edsk",
+      "unknown-elf",
       "unknown-iso9660",
       "unknown-isz",
       "unknown-mds",
