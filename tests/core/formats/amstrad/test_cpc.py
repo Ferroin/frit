@@ -14,16 +14,23 @@
    numbers on disks with more than 256 blocks the CP/M 2.2 Alteration Guide, section 10.'''
 
 from typing import TYPE_CHECKING, Self
+lazy import hashlib
+
 lazy from io import BytesIO
 
 import pytest
 
 from frit.core.formats.amstrad.cpc import CPCDSK, CPCExtendedDSK
+from frit.core.formats.fallback import GenericDSK, GenericExtendedDSK
 lazy from frit.core.formats import REGISTRY
 lazy from frit.core.formats.amstrad._cpm import CPMFile, CPMGeometry, CPMImage
 lazy from frit.core.formats.amstrad._dsk import read_dsk
+lazy from frit.core.formats.apple.apple2 import AppleIIProDOSOrder
+lazy from frit.core.formats.microsoft.msx import MSXDisk
+lazy from frit.core.rom.base import ROMFSFile, ROMMedia
 lazy from frit.core.rom.magnetic import MagneticMedia
-lazy from frit.core.types.format import FormatMatch
+lazy from frit.core.types.format import FormatMatch, InvalidFormat
+lazy from tests.core.formats.microsoft.helpers import Volume, floppy
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -168,9 +175,63 @@ def test_data_format(cls: type[CPCDSK], extended: bool, tmp_path: Path) -> None:
 def test_other_formats(first: int, reserved: int, sectors: int, name: str, tmp_path: Path) -> None:
     '''System and IBM format disks MUST skip their reserved tracks.'''
     tracks = cpm_disk((entry(0, 'F', '', 0, 1, [2]),), {2: b'payload'}, first=first, reserved=reserved, sectors=sectors)
-    rom = CPCExtendedDSK(_write(tmp_path, dsk(tracks, extended=True)))
+    path = _write(tmp_path, dsk(tracks, extended=True))
+    expected = CPCExtendedDSK if name == 'System' else GenericExtendedDSK
+    assert REGISTRY.detect_format(path) == [(expected, FormatMatch.FULL_MATCH)]
+    rom = CPCExtendedDSK(path)
     assert rom.info['filesystem'] == f'CP/M ({name} format)'
     assert _read(rom.filesystem, 'F').read() == b'payload'.ljust(128, b'\0')
+
+
+@pytest.mark.parametrize(('generic', 'specific', 'extended', 'alias'), (
+    (GenericDSK, CPCDSK, False, 'dsk'), (GenericExtendedDSK, CPCExtendedDSK, True, 'edsk'),
+))
+def test_generic_dsk(
+    generic: type[GenericDSK | GenericExtendedDSK], specific: type[CPCDSK | CPCExtendedDSK],
+    extended: bool, alias: str, tmp_path: Path,
+) -> None:
+    # This container's length is a valid raw .dsk size for both Apple II and MSX.
+    data = dsk([[(record, bytes(SECTOR)) for record in range(1, 10)]] * 35, extended=extended)
+    path = _write(tmp_path, data)
+    assert AppleIIProDOSOrder.file_match(path) is FormatMatch.BAD_STRUCTURE
+    assert MSXDisk.file_match(path) is FormatMatch.BAD_STRUCTURE
+    assert specific.file_match(path) is FormatMatch.NO_MATCH
+    assert REGISTRY[alias] is generic
+    assert REGISTRY.detect_format(path) == [(generic, FormatMatch.FULL_MATCH)]
+    assert generic.file_match(_write(tmp_path, data, 'renamed.bin')) is FormatMatch.STRUCTURE_MATCH
+
+    rom = generic(path)
+    assert rom.dsk is not None and (rom.dsk.extended, rom.dsk.tracks) == (extended, 35)
+    assert rom.media is ROMMedia.UNKNOWN
+    assert rom.filesystem is None
+    assert rom['data'].read() == data
+    assert rom.hashes['sha256'] == hashlib.sha256(data).hexdigest()
+    truncated = _write(tmp_path, data[:-1], 'truncated.dsk')
+    assert generic.file_match(truncated) is FormatMatch.BAD_STRUCTURE
+    with pytest.raises(InvalidFormat, match='not a valid DSK disk image'):
+        generic(truncated)
+
+
+def test_generic_extended_dsk_fat(tmp_path: Path) -> None:
+    volume = Volume(total=720, per_cluster=2, per_fat=2, media=0xfd, oem=b'FRITTEST')
+    payload = b'FAT contents'
+    logical = floppy((('HELLO', 'TXT', payload),), volume)
+    tracks = layout(bytes(logical), cylinders=40, sides=2, sidedness=1, sectors=9, first=1)
+    path = _write(tmp_path, dsk(tracks, sides=2, extended=True))
+    assert REGISTRY.detect_format(path) == [(GenericExtendedDSK, FormatMatch.FULL_MATCH)]
+    rom = GenericExtendedDSK(path)
+    assert rom.info['filesystem'] == 'FAT12'
+    fs = rom.filesystem
+    assert fs is not None and fs is rom['data'] is rom['fs0']
+    file = fs.children['HELLO.TXT']
+    assert isinstance(file, ROMFSFile)
+    assert file.read() == payload
+
+    mixed = bytearray(dsk(tracks, sides=2, extended=True))
+    mixed[0x100 + 0x18 + 8 + 3] = 1
+    mixed_path = _write(tmp_path, bytes(mixed), 'mixed-sector-sizes.dsk')
+    assert GenericExtendedDSK.file_match(mixed_path) is FormatMatch.FULL_MATCH
+    assert GenericExtendedDSK(mixed_path).filesystem is None
 
 
 def test_unknown_format_and_sides(tmp_path: Path) -> None:
@@ -261,6 +322,8 @@ def test_pcw_default_format(tmp_path: Path) -> None:
     '''Disks whose specification is filled with E5 MUST use the 173 KiB single-sided format.'''
     path = _write(tmp_path, _pcw(b'\xe5' * 16, (entry(0, 'F', '', 0, 1, [2]),), {2: b'pcw'}, cylinders=40, sides=1, sidedness=0))
     rom = CPCExtendedDSK(path)
+    assert REGISTRY.detect_format(path) == [(GenericExtendedDSK, FormatMatch.FULL_MATCH)]
+    assert _read(GenericExtendedDSK(path).filesystem, 'F').read() == b'pcw'.ljust(128, b'\0')
     assert _read(rom.filesystem, 'F').read() == b'pcw'.ljust(128, b'\0')
     assert rom.filesystem is not None and rom.filesystem.geometry.name == 'PCW/+3'
 
@@ -285,7 +348,9 @@ def test_pcw_invalid_spec(spec: bytes, sides: int, tmp_path: Path) -> None:
 
 def test_no_first_sector(tmp_path: Path) -> None:
     '''Disks without sectors on their first track MUST have no filesystem.'''
-    rom = CPCExtendedDSK(_write(tmp_path, dsk([[], [(1, bytes(SECTOR))]], extended=True)))
+    path = _write(tmp_path, dsk([None, [(1, bytes(SECTOR))]], extended=True))
+    rom = GenericExtendedDSK(path)
+    assert REGISTRY.detect_format(path) == [(GenericExtendedDSK, FormatMatch.FULL_MATCH)]
     assert rom.filesystem is None
     assert 'fs0' not in rom
 

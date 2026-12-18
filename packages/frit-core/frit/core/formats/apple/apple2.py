@@ -42,6 +42,7 @@ from ...rom.magnetic import MagneticMedia, MagneticROM, _MagneticROMMeta
 from ...types.format import PRIORITY_HEURISTIC, PRIORITY_STEP, FormatMatch
 from ...util import preserve_stream_position
 lazy from ._gcr import _LOGICAL, bits_to_nibbles, decode_disk
+lazy from ..amstrad._dsk import is_dsk_container
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -122,6 +123,12 @@ class _AppleIIDisk(
 ):
     '''Base class for Apple II disk images exposing an optional filesystem as the `data` part.'''
     __slots__ = ('_filesystem',)
+
+    @classmethod
+    def _match_headerless(cls: type[_AppleIIDisk], file: ROBinary, size: int, extension: FormatMatch) -> FormatMatch:
+        if is_dsk_container(file):
+            return FormatMatch.BAD_STRUCTURE
+        return super()._match_headerless(file, size, extension)
 
     def __init__(self: Self, path: Path, /, **kwargs: Any) -> None:
         super().__init__(path, **kwargs)

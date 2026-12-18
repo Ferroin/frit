@@ -233,6 +233,45 @@ tracks, FRIT estimates the media type by size as it does for generic ISO 9660 fi
 Detection requires a valid UDF filesystem. Images holding both a UDF and an ISO 9660 filesystem, such as UDF bridge
 images, are detected as this format. The media type and parsed data are as for generic ISO 9660 filesystem images.
 
+## `fallback_dsk` plugin
+
+### Generic DSK floppy disk images
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Conditional
+- **Conditions**: CP/M access requires a recognized disk layout. FAT access requires a valid BIOS parameter block
+  and a first track with consecutive sector IDs starting at 1 and a uniform sector size code.
+- **Supported Filesystems**: [CP/M](../filesystem.md#cpm), [FAT12 and FAT16](../filesystem.md#fat12-and-fat16)
+- **Verified Against Real Dumps**: No
+- **Detection**: DSK disk and track structure
+- **File Extensions**: `.dsk`
+- **Format ID**: `unknown-dsk`
+- **Converts From**: None
+
+FRIT reports the creator, track and side counts, and optional filesystem. Standard DSK stores tracks of a fixed
+size. FRIT supports CP/M on AMSDOS, IBM, and PCW / Spectrum +3 geometries and checks for FAT before trying CP/M.
+Standard hashes cover the complete image file.
+
+### Generic extended DSK floppy disk images
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Conditional
+- **Conditions**: CP/M access requires a recognized disk layout. FAT access requires a valid BIOS parameter block
+  and a first track with consecutive sector IDs starting at 1 and a uniform sector size code.
+- **Supported Filesystems**: [CP/M](../filesystem.md#cpm), [FAT12 and FAT16](../filesystem.md#fat12-and-fat16)
+- **Verified Against Real Dumps**: No
+- **Detection**: Extended DSK disk and track structure
+- **File Extensions**: `.dsk`
+- **Format ID**: `unknown-edsk`
+- **Converts From**: None
+
+Extended DSK records individual track sizes and sector lengths and allows unformatted tracks. FRIT handles
+filesystem access and hashing as for standard DSK.
+
 ## `fallback_psf` plugin
 
 ### Generic Portable Sound Format

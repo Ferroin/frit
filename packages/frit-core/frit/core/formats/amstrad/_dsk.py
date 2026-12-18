@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Self
 
 lazy from ...rom.fs._filesystem import _Extent, _Stream
+lazy from ...util import preserve_stream_position
 
 if TYPE_CHECKING:
     from typing import Final
@@ -84,6 +85,14 @@ class DSKImage:
         return _Stream(source, tuple(extents), '')
 
 
+def is_dsk_container(source: ROBinary) -> bool:
+    '''Check for a CPCEMU disk header before treating the file as raw sectors.'''
+    with preserve_stream_position(source):
+        source.seek(0)
+        prefix = source.read(len(EDSK_MAGIC))
+    return prefix.startswith((DSK_MAGIC, EDSK_MAGIC))
+
+
 def read_dsk(source: ROBinary) -> DSKImage:
     '''Parse a DSK or extended DSK image, raising ValueError if it is invalid.'''
     size = source.seek(0, 2)
@@ -108,13 +117,13 @@ def read_dsk(source: ROBinary) -> DSKImage:
     track_map: dict[tuple[int, int], tuple[DSKSector, ...]] = {}
     offset = _BLOCK
     for index, track_size in enumerate(sizes):
-        if not track_size:
+        if not track_size and extended:
             continue
-        if offset + track_size > size:
+        if track_size < _BLOCK or offset + track_size > size:
             raise ValueError('DSK track outside image')
         source.seek(offset)
         info = source.read(_BLOCK)
-        if not info.startswith(_TRACK_MAGIC):
+        if len(info) != _BLOCK or not info.startswith(_TRACK_MAGIC):
             raise ValueError('Missing DSK track information block')
         count = info[0x15]
         if 0x18 + count * 8 > _BLOCK:

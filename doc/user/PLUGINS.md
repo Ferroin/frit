@@ -89,6 +89,7 @@ The plugins of `frit.core.formats` are:
 | GCE | `gce_vectrex` |
 | Generic D88 floppy disk images | `fallback_d88` |
 | Generic disc images | `fallback_disc` |
+| Generic DSK and extended DSK floppy disk images | `fallback_dsk` |
 | Generic Portable Sound Format | `fallback_psf` |
 | Generic TZX tape dumps | `fallback_tzx` |
 | Generic VOC audio files | `fallback_voc` |

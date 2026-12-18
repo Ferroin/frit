@@ -9,6 +9,8 @@ creation/modification timestamps and access flags are parsed; Apple DOS file typ
 
 ## `apple_apple2` plugin
 
+The raw Apple II disk formats that accept the `.dsk` extension exclude CPCEMU DSK containers during detection.
+
 ### Apple II 13-sector DOS disk image
 
 - **Detect Support**: Yes

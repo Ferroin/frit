@@ -452,8 +452,8 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Acorn BBC Micro / Master double-density disk image in SDD / DDD format](./UNSUPPORTED.md#acorn-bbc-micro--master-double-density-disk-image-in-sdd--ddd-format) | ❌ | ❌ | ❌ | — | — |
 | [Acorn BBC Micro / Master double-sided DFS disk image in DSD format](./UNSUPPORTED.md#acorn-bbc-micro--master-double-sided-dfs-disk-image-in-dsd-format) | ❌ | ❌ | ❌ | — | — |
 | [Acorn BBC Micro / Master single-sided DFS disk image in SSD format](./UNSUPPORTED.md#acorn-bbc-micro--master-single-sided-dfs-disk-image-in-ssd-format) | ❌ | ❌ | ❌ | — | — |
-| [Amstrad CPC disk image in DSK format](./rom/amstrad.md#amstrad-cpc-disk-image-in-dsk-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
-| [Amstrad CPC disk image in extended DSK format](./rom/amstrad.md#amstrad-cpc-disk-image-in-extended-dsk-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
+| [Amstrad CPC disk image in DSK format](./rom/amstrad.md#amstrad-cpc-disk-image-in-dsk-format) | ⚠️ | ✅ | ❌ | ✅ | ❌ |
+| [Amstrad CPC disk image in extended DSK format](./rom/amstrad.md#amstrad-cpc-disk-image-in-extended-dsk-format) | ⚠️ | ✅ | ❌ | ✅ | ❌ |
 | [Amstrad CPC floppy disk image in HxC MFM format](./UNSUPPORTED.md#amstrad-cpc-floppy-disk-image-in-hxc-mfm-format) | ❌ | ❌ | ❌ | — | — |
 | [Amstrad CPC floppy disk image in TeleDisk (TD0) format](./UNSUPPORTED.md#amstrad-cpc-floppy-disk-image-in-teledisk-td0-format) | ❌ | ❌ | ❌ | — | — |
 | [Apple II 13-sector DOS disk image](./rom/apple.md#apple-ii-13-sector-dos-disk-image) | ✅ | ✅ | ❌ | ✅ | ✅ |
@@ -825,6 +825,8 @@ FRIT uses these formats to match unrecognized ROMs and provide as much functiona
 | [Generic CHD disc images](./rom/fallback.md#generic-chd-disc-images) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Generic CloneCD disc images](./rom/fallback.md#generic-clonecd-disc-images) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Generic D88 floppy disk images](./rom/fallback.md#generic-d88-floppy-disk-images) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
+| [Generic DSK floppy disk images](./rom/fallback.md#generic-dsk-floppy-disk-images) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
+| [Generic extended DSK floppy disk images](./rom/fallback.md#generic-extended-dsk-floppy-disk-images) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
 | [Generic ISO 9660 filesystem images](./rom/fallback.md#generic-iso-9660-filesystem-images) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Generic ISZ disc images](./rom/fallback.md#generic-isz-disc-images) | ⚠️ | ⚠️ | ❌ | ⚠️ | ❌ |
 | [Generic MDS/MDF disc images](./rom/fallback.md#generic-mdsmdf-disc-images) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |

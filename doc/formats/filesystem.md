@@ -54,7 +54,7 @@ Files include whole sectors and any DOS length or address prefixes. Sparse secto
 - **Read Support**: Conditional
 - **Timestamps from Filesystem Metadata**: Yes
 - **Verified Against Real Dumps**: No
-- **ROM Format IDs**: `amstrad-cpc-dsk`, `amstrad-cpc-edsk`
+- **ROM Format IDs**: `amstrad-cpc-dsk`, `amstrad-cpc-edsk`, `unknown-dsk`, `unknown-edsk`
 - **Conditions**: Supports CP/M 2.2 and CP/M Plus on recognized AMSDOS data and system, IBM, and PCW / Spectrum +3 disk geometries.
   File data retains AMSDOS and +3DOS headers. CP/M Plus timestamps come from SFCBs for extent-zero entries.
   Third-party timestamp schemes are unsupported.
@@ -66,7 +66,7 @@ Files include whole sectors and any DOS length or address prefixes. Sparse secto
 - **Timestamps from Filesystem Metadata**: Yes
 - **Verified Against Real Dumps**: No
 - **ROM Format IDs**: `fujitsu-fm-towns-d88`, `fujitsu-fm-towns-hdm`, `microsoft-msx-disk`, `microsoft-msx-fdi`,
-  `microsoft-msx-hdd`, `microsoft-msx-xsa`, `unknown-d88`
+  `microsoft-msx-hdd`, `microsoft-msx-xsa`, `unknown-d88`, `unknown-dsk`, `unknown-edsk`
 - **Conditions**: Uses the boot sector BIOS parameter block or, for ROM formats that enable fallback, a known geometry selected by
   the FAT media descriptor. Long names are skipped and files are exposed under their 8.3 names. FAT32 and exFAT are
   unsupported.

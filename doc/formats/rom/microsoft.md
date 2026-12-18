@@ -98,6 +98,7 @@ access requires a recognizable volume.
 Images must be a whole number of 512-byte sectors between 160 KiB and 720 KiB. Images are heuristic matches if they hold
 a FAT12 volume, described by a BIOS parameter block or, for disks without one, by the media descriptor in the FAT. The
 filesystem is parsed, including subdirectories. Long file names are ignored.
+Detection of raw `.dsk` images excludes CPCEMU DSK containers.
 
 ### MSX floppy image in fMSX FDI format
 
