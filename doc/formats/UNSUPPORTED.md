@@ -1405,6 +1405,27 @@ transfer speeds, lead-in and sync pulses, and checksummed blocks.
 [Libretro core documentation](https://docs.libretro.com/library/ep128emu/),
 [Format documentation](https://ep128.hu/Ep_Konyv/Exos.htm)
 
+#### Enterprise 64 / 128 disk image in DSK format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.dsk`
+
+CPCEMU DSK container starting with a 256-byte Disk Information Block (`MV - CPC` signature) giving track and side counts
+and a fixed track size, followed by 256-byte `Track-Info\r\n` headers with sector descriptors and raw sector data.
+
+[MAME DSK disk image reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/dsk_dsk.cpp)
+
+#### Enterprise 64 / 128 disk image in extended DSK format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.dsk`
+
+Extended CPCEMU DSK container starting with a 256-byte Disk Information Block (`EXTENDED CPC DSK File\r\nDisk-Info\r\n`
+signature) with a per-track size table, followed by `Track-Info\r\n` headers recording per-sector data lengths and raw
+sector data.
+
+[MAME DSK disk image reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/dsk_dsk.cpp)
+
 ### Epoch Cassette Vision
 
 #### Epoch Cassette Vision raw two-file cartridge dump
@@ -1554,6 +1575,27 @@ The overlay is a ZIP archive. It can hold replacement files, binary patches, and
 A standard ZIP archive identified by the DOSBox Pure `.dosz` extension.
 
 [DOSBox Pure documentation](https://docs.libretro.com/library/dosbox_pure/)
+
+#### IBM PC floppy disk image in DSK format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.dsk`
+
+CPCEMU DSK container starting with a 256-byte Disk Information Block (`MV - CPC` signature) giving track and side counts
+and a fixed track size, followed by 256-byte `Track-Info\r\n` headers with sector descriptors and raw sector data.
+
+[MAME DSK disk image reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/dsk_dsk.cpp)
+
+#### IBM PC floppy disk image in extended DSK format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.dsk`
+
+Extended CPCEMU DSK container starting with a 256-byte Disk Information Block (`EXTENDED CPC DSK File\r\nDisk-Info\r\n`
+signature) with a per-track size table, followed by `Track-Info\r\n` headers recording per-sector data lengths and raw
+sector data.
+
+[MAME DSK disk image reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/dsk_dsk.cpp)
 
 #### IBM PC raw floppy disk image
 
