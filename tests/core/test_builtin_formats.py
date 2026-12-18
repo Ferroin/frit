@@ -137,6 +137,7 @@ _BUILTIN_PLUGINS: Final = {
         'elektor_tvgc',
         'emerson_arcadia2001',
         'fairchild_channel_f',
+        'fallback_d88',
         'fallback_disc',
         'fallback_psf',
         'fujitsu_fmtowns',

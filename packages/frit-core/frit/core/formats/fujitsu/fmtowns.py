@@ -14,10 +14,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING, cast
 lazy import hashlib
 
-from .._helpers.d88 import D88ROM, MEDIA_2HD
+from .._helpers.d88 import D88ROM, MEDIA_2HD, open_d88_fat, open_fat
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMFile
-from ...rom.fs.fat import MEDIA_GEOMETRY, PC98_2HD_GEOMETRY, FATImage
 from ...rom.hash import DeferredHash, LibRetroCRC, RANotSupported
 from ...rom.header.core import FixedHeader
 from ...rom.header.data import HeaderDataMeta
@@ -56,6 +55,7 @@ if TYPE_CHECKING:
     from .._helpers.d88 import D88Disk
     from ...file import FileObjectInfo
     from ...rom.base import ROM, ROMPart
+    from ...rom.fs.fat import FATImage
     from ...rom.header.core import BaseHeader
     from ...rom.optical.cue import CUETrack
     from ...types.file import ROBinary
@@ -64,18 +64,6 @@ if TYPE_CHECKING:
 PLATFORM: Final = Platform.FUJITSU_FM_TOWNS
 
 HDM_SIZE: Final = 77 * 2 * 8 * 0x400
-
-# The PC-98 2HD geometry replaces that of 160 KiB disks, which share its media descriptor.
-_GEOMETRIES: Final = frozendict({**MEDIA_GEOMETRY, **PC98_2HD_GEOMETRY})
-
-
-def open_fat(source: ROBinary) -> FATImage | None:
-    '''Open a FAT volume, using the PC-98 2HD geometry for disks without a BIOS parameter block.'''
-    try:
-        return FATImage(source, media_fallback=True, geometries=_GEOMETRIES)
-    except ValueError:
-        return None
-
 
 class RAFMTownsFloppyHash(DeferredHash, name='MD5 of up to 64 MiB of the floppy image'):
     '''Hash the disk image file, including headers and all disks in a D88 image.'''
@@ -136,10 +124,7 @@ class FMTownsD88(
 
     @classmethod
     def _open_filesystem(cls: type[FMTownsD88], disk: D88Disk, source: ROBinary) -> FATImage | None:
-        if not disk.tracks or not disk.tracks[0]:
-            return None
-        first = disk.tracks[0]
-        return open_fat(disk.stream(source, len(first), 0x80 << min(first[0].size_code, 7), first=min(s.record for s in first)))
+        return open_d88_fat(disk, source)
 
     @classmethod
     def _platform_match(cls: type[FMTownsD88], disk: D88Disk, source: ROBinary) -> bool:

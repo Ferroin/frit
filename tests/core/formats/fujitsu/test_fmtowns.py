@@ -14,6 +14,7 @@ lazy import hashlib
 import pytest
 
 lazy from frit.core.formats import REGISTRY
+lazy from frit.core.formats.fallback import GenericD88
 lazy from frit.core.formats.fujitsu.fmtowns import HDM_SIZE, FMTownsD88, FMTownsHDM
 lazy from frit.core.rom.fs.fat import FATFile, FATImage
 lazy from frit.core.rom.magnetic import MagneticMedia
@@ -73,6 +74,7 @@ def test_d88(tmp_path: Path) -> None:
     path = _write(tmp_path, 'disk.d88', image)
     assert FMTownsD88.file_match(path) == FormatMatch.HEURISTIC_MATCH
     assert [c.META.id for c, _ in REGISTRY.detect_format(path)] == ['fujitsu-fm-towns-d88']
+    assert GenericD88(path).filesystems[0] is not None
     rom = FMTownsD88(path)
     assert rom.hashes['retroachievements_hash'] == hashlib.md5(image, usedforsecurity=False).hexdigest()
     assert isinstance(rom['data'], FATImage)
@@ -93,5 +95,5 @@ def test_d88_fat_on_2dd(tmp_path: Path) -> None:
 def test_d88_without_filesystem(tmp_path: Path) -> None:
     '''2D D88 images without FAT, and disks without tracks, MUST NOT be FM Towns heuristic matches.'''
     path = _write(tmp_path, 'disk.d88', d88((sector(0, 0, 1, bytes(256), count=1),)) + d88([None]) + d88([None, sector(1, 0, 1, b'', count=1)]))
-    assert FMTownsD88.file_match(path) == FormatMatch.EXTENSION_MATCH
+    assert FMTownsD88.file_match(path) == FormatMatch.NO_MATCH
     assert FMTownsD88(path).filesystems == (None, None, None)

@@ -30,6 +30,7 @@
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from .._helpers.d88 import MEDIA_1D, MEDIA_2D, MEDIA_2HD, D88Disk
 from ...rom.base import ROMFSImage
 from ...rom.fs._filesystem import _Children, _Extent, _FilesystemFile, _Stream
 
@@ -174,3 +175,17 @@ class N88Image(_Stream, ROMFSImage):
             if value >= 0xc1:
                 return tuple(extents)
             cluster = value
+
+
+_D88_LAYOUTS: Final = frozendict({MEDIA_2D: LAYOUT_2D, MEDIA_1D: LAYOUT_1D, MEDIA_2HD: LAYOUT_2HD})
+
+
+def open_d88_n88(disk: D88Disk, source: ROBinary) -> N88Image | None:
+    '''Open an N88-BASIC filesystem using the layout for the D88 media type.'''
+    layout = _D88_LAYOUTS.get(disk.media)
+    if layout is None:
+        return None
+    try:
+        return N88Image(disk.stream(source, layout.sectors, SECTOR_SIZE), layout)
+    except ValueError:
+        return None

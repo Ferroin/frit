@@ -5,8 +5,8 @@
 
 from typing import TYPE_CHECKING
 
-from ._n88 import LAYOUT_1D, LAYOUT_2D, LAYOUT_2HD, SECTOR_SIZE, N88Image
-from .._helpers.d88 import D88ROM, MEDIA_1D, MEDIA_2D, MEDIA_2HD
+from ._n88 import open_d88_n88
+from .._helpers.d88 import D88ROM, MEDIA_1D, MEDIA_2D
 from .._platform import Platform
 from ...rom.base import FileSizeConstraint
 from ...rom.hash import LibRetroCRC, RAFullMD5
@@ -16,15 +16,9 @@ from ...types.format import PRIORITY_HEURISTIC
 if TYPE_CHECKING:
     from typing import Final
 
+    from ._n88 import N88Image
     from .._helpers.d88 import D88Disk
     from ...types.file import ROBinary
-
-
-_LAYOUTS: Final = frozendict({
-    MEDIA_2D: LAYOUT_2D,
-    MEDIA_1D: LAYOUT_1D,
-    MEDIA_2HD: LAYOUT_2HD,
-})
 
 
 class PC88D88(
@@ -57,13 +51,7 @@ class PC88D88(
 
     @classmethod
     def _open_filesystem(cls: type[PC88D88], disk: D88Disk, source: ROBinary) -> N88Image | None:
-        layout = _LAYOUTS.get(disk.media)
-        if layout is None:
-            return None
-        try:
-            return N88Image(disk.stream(source, layout.sectors, SECTOR_SIZE), layout)
-        except ValueError:
-            return None
+        return open_d88_n88(disk, source)
 
     @classmethod
     def _platform_match(cls: type[PC88D88], disk: D88Disk, source: ROBinary) -> bool:
