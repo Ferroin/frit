@@ -77,7 +77,29 @@ wrapped in GZip compression (`0x1F 0x8B`), with 2-byte chunk IDs and 4-byte leng
 
 [MAME UEF cassette reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/uef_cas.cpp)
 
+#### Acorn BBC Micro / Master / Electron cassette image in CSW format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.csw`
+
+Compressed Square Wave pulse-train container starting with the 23-byte `Compressed Square Wave\x1A` signature,
+followed by version (`1.01` or `2.00`), sample rate, compression type (`RLE` or `Z-RLE`), polarity flags, and encoded
+pulse durations.
+
+[MAME CSW cassette reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/csw_cas.cpp)
+
 ### Amstrad CPC
+
+#### Amstrad CPC cassette image in CSW format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.csw`
+
+Compressed Square Wave pulse-train container starting with the 23-byte `Compressed Square Wave\x1A` signature,
+followed by version (`1.01` or `2.00`), sample rate, compression type (`RLE` or `Z-RLE`), polarity flags, and encoded
+pulse durations.
+
+[MAME CSW cassette reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/csw_cas.cpp)
 
 #### Amstrad CPC floppy disk image in HxC MFM format
 
@@ -771,6 +793,17 @@ Standard 8 KiB and 16 KiB cartridges carry the `CBM80` autostart signature at of
 Raw 2 MiB flash ROM images lack a standard container header. Real dumps are needed to establish detection heuristics.
 
 ### Commodore 8-bit computers
+
+#### Commodore 8-bit cassette image in CSW format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.csw`
+
+Compressed Square Wave pulse-train container starting with the 23-byte `Compressed Square Wave\x1A` signature,
+followed by version (`1.01` or `2.00`), sample rate, compression type (`RLE` or `Z-RLE`), polarity flags, and encoded
+pulse durations.
+
+[MAME CSW cassette reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/csw_cas.cpp)
 
 #### Commodore 1541 / 2031 / 3040 / 4040 disk image in D64 format
 
@@ -2039,6 +2072,17 @@ Their hash tables and data blocks reconstruct the game filesystem.
 
 ### MSX
 
+#### MSX cassette image in CSW format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.csw`
+
+Compressed Square Wave pulse-train container starting with the 23-byte `Compressed Square Wave\x1A` signature,
+followed by version (`1.01` or `2.00`), sample rate, compression type (`RLE` or `Z-RLE`), polarity flags, and encoded
+pulse durations.
+
+[MAME CSW cassette reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/csw_cas.cpp)
+
 #### MSX floppy disk image in HxC MFM format
 
 - **Support Planned**: Yes
@@ -2412,6 +2456,17 @@ maps the first stored 512-byte sector to sector `0x80002` of a full card image.
 
 ### Oric
 
+#### Oric cassette image in CSW format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.csw`
+
+Compressed Square Wave pulse-train container starting with the 23-byte `Compressed Square Wave\x1A` signature,
+followed by version (`1.01` or `2.00`), sample rate, compression type (`RLE` or `Z-RLE`), polarity flags, and encoded
+pulse durations.
+
+[MAME CSW cassette reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/csw_cas.cpp)
+
 #### Oric cassette image in TAP format
 
 - **Support Planned**: Yes
@@ -2755,6 +2810,19 @@ track count, side count, RPM, bitrate, interface type, a track list offset, and 
 - **File Extensions**: `.rom`
 
 Raw 16 KiB headerless ROMs mapped at `$0000-$3FFF` require real ROMs to establish detection heuristics.
+
+### Sinclair ZX80 / ZX81
+
+#### Sinclair ZX80 / ZX81 cassette image in CSW format
+
+- **Support Planned**: Yes
+- **File Extensions**: `.csw`
+
+Compressed Square Wave pulse-train container starting with the 23-byte `Compressed Square Wave\x1A` signature,
+followed by version (`1.01` or `2.00`), sample rate, compression type (`RLE` or `Z-RLE`), polarity flags, and encoded
+pulse durations.
+
+[MAME CSW cassette reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/csw_cas.cpp)
 
 ### SnowFish
 

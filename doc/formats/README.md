@@ -585,11 +585,14 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | Format | Detect | Read | Write | Filesystem Access | Verified Against Real Dumps |
 |:--- |:---:|:---:|:---:|:---:|:---:|
 | [Acorn BBC Micro / Electron cassette image in UEF format](./UNSUPPORTED.md#acorn-bbc-micro--electron-cassette-image-in-uef-format) | ❌ | ❌ | ❌ | — | — |
+| [Acorn BBC Micro / Master / Electron cassette image in CSW format](./UNSUPPORTED.md#acorn-bbc-micro--master--electron-cassette-image-in-csw-format) | ❌ | ❌ | ❌ | — | — |
 | [Amstrad CPC cassette image in CDT format](./rom/amstrad.md#amstrad-cpc-cassette-image-in-cdt-format) | ✅ | ✅ | ❌ | — | ❌ |
+| [Amstrad CPC cassette image in CSW format](./UNSUPPORTED.md#amstrad-cpc-cassette-image-in-csw-format) | ❌ | ❌ | ❌ | — | — |
 | [Amstrad CPC cassette recording in Creative Voice format](./rom/amstrad.md#amstrad-cpc-cassette-recording-in-creative-voice-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Atari 8-bit computer cassette image in CAS format](./UNSUPPORTED.md#atari-8-bit-computer-cassette-image-in-cas-format) | ❌ | ❌ | ❌ | — | — |
 | [Bandai Terebikko / Mattel See 'N Say Videophone interactive VHS capture](./UNSUPPORTED.md#bandai-terebikko--mattel-see-n-say-videophone-interactive-vhs-capture) | ❌ | ❌ | ❌ | — | — |
 | [Coleco ADAM digital data pack image in DDP format](./UNSUPPORTED.md#coleco-adam-digital-data-pack-image-in-ddp-format) | ❌ | ❌ | ❌ | — | — |
+| [Commodore 8-bit cassette image in CSW format](./UNSUPPORTED.md#commodore-8-bit-cassette-image-in-csw-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore cassette image in T64 format](./UNSUPPORTED.md#commodore-cassette-image-in-t64-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore raw cassette image in TAP format](./UNSUPPORTED.md#commodore-raw-cassette-image-in-tap-format) | ❌ | ❌ | ❌ | — | — |
 | [Connor VideoSmarts interactive VHS capture](./UNSUPPORTED.md#connor-videosmarts-interactive-vhs-capture) | ❌ | ❌ | ❌ | — | — |
@@ -602,7 +605,9 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Jupiter Cantab Jupiter Ace cassette image in TZX format](./UNSUPPORTED.md#jupiter-cantab-jupiter-ace-cassette-image-in-tzx-format) | ❌ | ❌ | ❌ | — | — |
 | [Jupiter Cantab Jupiter Ace cassette recording in WAV format](./UNSUPPORTED.md#jupiter-cantab-jupiter-ace-cassette-recording-in-wav-format) | ❌ | ❌ | ❌ | — | — |
 | [MSX cassette image in CAS format](./rom/microsoft.md#msx-cassette-image-in-cas-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
+| [MSX cassette image in CSW format](./UNSUPPORTED.md#msx-cassette-image-in-csw-format) | ❌ | ❌ | ❌ | — | — |
 | [MSX cassette recording in WAV format](./rom/microsoft.md#msx-cassette-recording-in-wav-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
+| [Oric cassette image in CSW format](./UNSUPPORTED.md#oric-cassette-image-in-csw-format) | ❌ | ❌ | ❌ | — | — |
 | [Oric cassette image in TAP format](./UNSUPPORTED.md#oric-cassette-image-in-tap-format) | ❌ | ❌ | ❌ | — | — |
 | [Philips P2000T cassette image in CAS format](./UNSUPPORTED.md#philips-p2000t-cassette-image-in-cas-format) | ❌ | ❌ | ❌ | — | — |
 | [Sharp X1 cassette image in TAP format](./UNSUPPORTED.md#sharp-x1-cassette-image-in-tap-format) | ❌ | ❌ | ❌ | — | — |
@@ -616,6 +621,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Sinclair ZX Spectrum cassette image in Warajevo TAP format](./rom/sinclair.md#sinclair-zx-spectrum-cassette-image-in-warajevo-tap-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Sinclair ZX Spectrum cassette image in Z80Em format](./rom/sinclair.md#sinclair-zx-spectrum-cassette-image-in-z80em-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Sinclair ZX Spectrum Microdrive cartridge image in MDR format](./rom/sinclair.md#sinclair-zx-spectrum-microdrive-cartridge-image-in-mdr-format) | ⚠️ | ✅ | ❌ | ⚠️ | ❌ |
+| [Sinclair ZX80 / ZX81 cassette image in CSW format](./UNSUPPORTED.md#sinclair-zx80--zx81-cassette-image-in-csw-format) | ❌ | ❌ | ❌ | — | — |
 | [Sinclair ZX80 / ZX81 cassette image in TZX format](./rom/sinclair.md#sinclair-zx80--zx81-cassette-image-in-tzx-format) | ⚠️ | ✅ | ❌ | — | ❌ |
 | [Sinclair ZX80 program in O format](./rom/sinclair.md#sinclair-zx80-program-in-o-format) | ⚠️ | ✅ | ❌ | — | ✅ |
 | [Sinclair ZX81 cassette image in T81 format](./rom/sinclair.md#sinclair-zx81-cassette-image-in-t81-format) | ✅ | ✅ | ❌ | — | ❌ |
