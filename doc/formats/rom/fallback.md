@@ -315,6 +315,25 @@ reported as tags.
 [libmirage-nrg-parser]:
   https://github.com/cdemu/cdemu/blob/master/libmirage/images/image-nrg/parser.c
 
+## `fallback_td0` plugin
+
+### Generic TeleDisk (TD0) floppy disk images
+
+- **Detect Support**: Yes
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Conditions**: Advanced-compression (`td`) images provide header metadata only.
+- **Verified Against Real Dumps**: No
+- **Detection**: TeleDisk signature, header CRC, and normal-compression record structure
+- **File Extensions**: `.td0`
+- **Format ID**: `unknown-td0`
+- **Converts From**: None
+
+FRIT validates the `TD` or `td` header using its CRC and parses version, volume, data rate, drive type, and side count.
+For normal-compression images, FRIT also parses any comment block and validates the track and sector records. It reports
+the physical media size as unknown. Standard hashes cover the complete image file.
+
 ## `fallback_tzx` plugin
 
 ### Generic TZX tape dumps

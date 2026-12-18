@@ -110,7 +110,22 @@ _SZX_HEADER = b'ZXST\x01\x05\x02\0'
 _SLT_DIRECTORY = b'\0\0\0SLT\x01\0\x03\0\x01\0\0\0' + bytes(8) + b'x'
 _Z80_UNCOMPRESSED = bytes(6) + _word(0x1234) + bytes(22 + 49152)
 # The 12-byte TeleDisk 2.1 header has the CRC-16 0x2c90 in little-endian order.
-_TD0 = bytes.fromhex('54440000150003000001902c') + b'\xff'
+def _td0() -> bytes:
+    info = bytearray(256)
+    info[227] = 0x16
+    info[231] = 0x10
+    info[245:253] = b'TESTDISK'
+    out = bytearray(bytes.fromhex('54440000150003000001902c'))
+    out.extend((16, 0, 0, 0))
+    for sector in range(1, 17):
+        payload = bytes(info) if sector == 9 else bytes(256)
+        out.extend((0, 0, sector, 1, 0, 0))
+        out.extend(_word(257) + b'\x00' + payload)
+    out.append(0xff)
+    return bytes(out)
+
+
+_TD0 = _td0()
 
 
 @pytest.mark.parametrize(('suffix', 'extension', 'image', 'field', 'expected'), (

@@ -10,6 +10,7 @@ lazy from .disc import GenericCCD, GenericCHD, GenericCUE, GenericISO9660, Gener
 lazy from .dsk import GenericDSK, GenericExtendedDSK
 lazy from .mfm import GenericMFM
 lazy from .psf import GenericPSF, GenericPSFHeader
+lazy from .td0 import GenericTD0
 lazy from .tzx import GenericTZX
 lazy from .voc import GenericVOC
 lazy from .wav import GenericWAV
@@ -24,6 +25,7 @@ __all__: Final = (
     'GenericDSK',
     'GenericExtendedDSK',
     'GenericMFM',
+    'GenericTD0',
     'GenericTZX',
     'GenericVOC',
     'GenericWAV',

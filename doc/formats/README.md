@@ -565,7 +565,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Sinclair ZX Spectrum Didaktik disk image in D80 format](./rom/sinclair.md#sinclair-zx-spectrum-didaktik-disk-image-in-d80-format) | ⚠️ | ✅ | ❌ | ⚠️ | ❌ |
 | [Sinclair ZX Spectrum disk image in FDI format](./rom/sinclair.md#sinclair-zx-spectrum-disk-image-in-fdi-format) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
 | [Sinclair ZX Spectrum disk image in SAD format](./rom/sinclair.md#sinclair-zx-spectrum-disk-image-in-sad-format) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
-| [Sinclair ZX Spectrum disk image in TeleDisk (TD0) format](./rom/sinclair.md#sinclair-zx-spectrum-disk-image-in-teledisk-td0-format) | ✅ | ⚠️ | ❌ | ⚠️ | ❌ |
+| [Sinclair ZX Spectrum disk image in TeleDisk (TD0) format](./rom/sinclair.md#sinclair-zx-spectrum-disk-image-in-teledisk-td0-format) | ⚠️ | ⚠️ | ❌ | ⚠️ | ❌ |
 | [Sinclair ZX Spectrum disk image in UDI format](./rom/sinclair.md#sinclair-zx-spectrum-disk-image-in-udi-format) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
 | [Sinclair ZX Spectrum floppy disk image in HxC MFM format](./UNSUPPORTED.md#sinclair-zx-spectrum-floppy-disk-image-in-hxc-mfm-format) | ❌ | ❌ | ❌ | — | — |
 | [Sinclair ZX Spectrum IDE hard disk image in HDF format](./rom/sinclair.md#sinclair-zx-spectrum-ide-hard-disk-image-in-hdf-format) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
@@ -833,6 +833,7 @@ FRIT uses these formats to match unrecognized ROMs and provide as much functiona
 | [Generic MDS/MDF disc images](./rom/fallback.md#generic-mdsmdf-disc-images) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
 | [Generic Nero NRG disc images](./rom/fallback.md#generic-nero-nrg-disc-images) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Generic Portable Sound Format](./rom/fallback.md#generic-portable-sound-format) | ✅ | ✅ | ❌ | — | ❌ |
+| [Generic TeleDisk (TD0) floppy disk images](./rom/fallback.md#generic-teledisk-td0-floppy-disk-images) | ✅ | ⚠️ | ❌ | — | ❌ |
 | [Generic TZX tape dumps](./rom/fallback.md#generic-tzx-tape-dumps) | ✅ | ✅ | ❌ | — | ❌ |
 | [Generic UDF filesystem images](./rom/fallback.md#generic-udf-filesystem-images) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Generic VOC audio files](./rom/fallback.md#generic-voc-audio-files) | ✅ | ✅ | ❌ | — | ❌ |

@@ -103,6 +103,7 @@ _MODULES: Final = (
     ('fallback', 'dsk'),
     ('fallback', 'mfm'),
     ('fallback', 'psf'),
+    ('fallback', 'td0'),
     ('fallback', 'tzx'),
     ('fallback', 'voc'),
     ('fallback', 'wav'),
@@ -404,7 +405,7 @@ class _SpectrumPlugin(
     modules=('frit.core.formats.sinclair.zx_spectrum',),
 ):
     __slots__ = ()
-    _CHANGED_FORMATS = ('sinclair-zx-spectrum-tzx',)
+    _CHANGED_FORMATS = ('sinclair-zx-spectrum-td0', 'sinclair-zx-spectrum-tzx')
 
 
 _CONFIGURED_PLUGINS: Final = frozendict({
