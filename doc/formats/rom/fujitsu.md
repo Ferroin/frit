@@ -170,17 +170,19 @@ Reads Nero NRG disc images and exposes the ISO 9660 filesystem on Track 1.
 
 ### Fujitsu FM Towns floppy disk image in HxC MFM format
 
-- **Detect Support**: Yes
+- **Detect Support**: Conditional
 - **Read Support**: Yes
 - **Write Support**: No
 - **Filesystem Access**: Not Applicable
+- **Conditions**: Detection requires an FM Towns `IPL4` boot sector in decoded track 0, side 0, sector 1; non-bootable
+  FM Towns MFM images fall back to the generic HxC MFM format.
 - **Verified Against Real Dumps**: No
-- **Detection**: 19-byte `HXCMFM` header with valid track count, side count, and track table offset
+- **Detection**: 19-byte `HXCMFM` header, validated track table, and `IPL4` signature in track 0, side 0, sector 1
 - **File Extensions**: `.mfm`
 - **Format ID**: `fujitsu-fm-towns-mfm`
 - **Converts From**: None
 
-Parses the HxC MFM header, reporting track count, side count, and rotational speed in RPM.
+Parses the HxC MFM header and track table, reporting track count, side count, and rotational speed in RPM.
 
 ### Fujitsu FM Towns hard disk image
 

@@ -506,7 +506,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Enterprise 64 / 128 disk image in extended DSK format](./UNSUPPORTED.md#enterprise-64--128-disk-image-in-extended-dsk-format) | ❌ | ❌ | ❌ | — | — |
 | [Fujitsu FM Towns disk image in D88 format](./rom/fujitsu.md#fujitsu-fm-towns-disk-image-in-d88-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Fujitsu FM Towns disk image in HDM format](./rom/fujitsu.md#fujitsu-fm-towns-disk-image-in-hdm-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
-| [Fujitsu FM Towns floppy disk image in HxC MFM format](./rom/fujitsu.md#fujitsu-fm-towns-floppy-disk-image-in-hxc-mfm-format) | ✅ | ✅ | ❌ | — | ❌ |
+| [Fujitsu FM Towns floppy disk image in HxC MFM format](./rom/fujitsu.md#fujitsu-fm-towns-floppy-disk-image-in-hxc-mfm-format) | ⚠️ | ✅ | ❌ | — | ❌ |
 | [Fujitsu FM Towns floppy disk image in TeleDisk (TD0) format](./UNSUPPORTED.md#fujitsu-fm-towns-floppy-disk-image-in-teledisk-td0-format) | ❌ | ❌ | ❌ | — | — |
 | [Fujitsu FM Towns hard disk image](./rom/fujitsu.md#fujitsu-fm-towns-hard-disk-image) | ✅ | ✅ | ❌ | — | ❌ |
 | [Fujitsu FM Towns raw floppy disk image in alternate geometries](./UNSUPPORTED.md#fujitsu-fm-towns-raw-floppy-disk-image-in-alternate-geometries) | ❌ | ❌ | ❌ | — | — |
@@ -827,6 +827,7 @@ FRIT uses these formats to match unrecognized ROMs and provide as much functiona
 | [Generic D88 floppy disk images](./rom/fallback.md#generic-d88-floppy-disk-images) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
 | [Generic DSK floppy disk images](./rom/fallback.md#generic-dsk-floppy-disk-images) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
 | [Generic extended DSK floppy disk images](./rom/fallback.md#generic-extended-dsk-floppy-disk-images) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
+| [Generic HxC MFM floppy disk images](./rom/fallback.md#generic-hxc-mfm-floppy-disk-images) | ✅ | ✅ | ❌ | — | ❌ |
 | [Generic ISO 9660 filesystem images](./rom/fallback.md#generic-iso-9660-filesystem-images) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Generic ISZ disc images](./rom/fallback.md#generic-isz-disc-images) | ⚠️ | ⚠️ | ❌ | ⚠️ | ❌ |
 | [Generic MDS/MDF disc images](./rom/fallback.md#generic-mdsmdf-disc-images) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |

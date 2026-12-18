@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 lazy from .d88 import GenericD88
 lazy from .disc import GenericCCD, GenericCHD, GenericCUE, GenericISO9660, GenericISZ, GenericMDS, GenericNRG, GenericTOC, GenericUDF
 lazy from .dsk import GenericDSK, GenericExtendedDSK
+lazy from .mfm import GenericMFM
 lazy from .psf import GenericPSF, GenericPSFHeader
 lazy from .tzx import GenericTZX
 lazy from .voc import GenericVOC
@@ -22,6 +23,7 @@ __all__: Final = (
     'GenericD88',
     'GenericDSK',
     'GenericExtendedDSK',
+    'GenericMFM',
     'GenericTZX',
     'GenericVOC',
     'GenericWAV',

@@ -94,8 +94,30 @@ def test_fmtowns_hdd_raw_and_hdi(tmp_path: Path) -> None:
     assert rom_hdi.headers[FMTownsHDDHeader.META.name]['Headered HDI'].value is True
 
 
+def _encode_mfm_bytes(data: bytes) -> bytes:
+    out = bytearray()
+    for byte in data:
+        hi = ((byte & 0x80) >> 1) | ((byte & 0x40) >> 2) | ((byte & 0x20) >> 3) | ((byte & 0x10) >> 4)
+        lo = ((byte & 0x08) << 3) | ((byte & 0x04) << 2) | ((byte & 0x02) << 1) | (byte & 0x01)
+        out.append(hi)
+        out.append(lo)
+    return bytes(out)
+
+
 def test_fmtowns_mfm(tmp_path: Path) -> None:
-    data = pack('<7sHBHHBI', b'HXCMFM\x00', 77, 2, 360, 500, 0, 20) + bytes(64)
+    sync = b'\x44\x89\x44\x89\x44\x89'
+    track0 = (
+        sync + _encode_mfm_bytes(bytes((0xFE, 0, 0, 1, 3, 0, 0)))
+        + sync + _encode_mfm_bytes(bytes((0xFB,)) + b'IPL4' + bytes(1020) + b'\x00\x00')
+    )
+    table_offset = 19
+    data_offset = table_offset + 77 * 2 * 11
+    table = bytearray()
+    for track in range(77):
+        for side in range(2):
+            size = len(track0) if track == 0 and side == 0 else 0
+            table += pack('<HBII', track, side, size, data_offset)
+    data = pack('<7sHBHHBI', b'HXCMFM\x00', 77, 2, 360, 500, 0, table_offset) + bytes(table) + track0
     path = tmp_path / 'floppy.mfm'
     path.write_bytes(data)
     assert FORMAT_REGISTRY.detect_format(path) == [(FMTownsMFM, FormatMatch.FULL_MATCH)]

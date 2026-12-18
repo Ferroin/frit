@@ -1120,6 +1120,10 @@
         "welback-megaduck"
       ],
       [
+        "mfm",
+        "unknown-mfm"
+      ],
+      [
         "msx-cartridge",
         "microsoft-msx-cartridge"
       ],
@@ -3642,7 +3646,8 @@
         "sega-pico"
       ],
       ".mfm": [
-        "fujitsu-fm-towns-mfm"
+        "fujitsu-fm-towns-mfm",
+        "unknown-mfm"
       ],
       ".mgd": [
         "super-nintendo-entertainment-system-gdsf"
@@ -4631,6 +4636,7 @@
       "unknown-iso9660",
       "unknown-isz",
       "unknown-mds",
+      "unknown-mfm",
       "unknown-nrg",
       "unknown-portable-sound-format",
       "unknown-toc",

@@ -140,6 +140,7 @@ _BUILTIN_PLUGINS: Final = {
         'fallback_d88',
         'fallback_disc',
         'fallback_dsk',
+        'fallback_mfm',
         'fallback_psf',
         'fallback_tzx',
         'fallback_voc',
