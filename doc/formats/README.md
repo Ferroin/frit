@@ -605,7 +605,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Oric cassette image in TAP format](./UNSUPPORTED.md#oric-cassette-image-in-tap-format) | ❌ | ❌ | ❌ | — | — |
 | [Philips P2000T cassette image in CAS format](./UNSUPPORTED.md#philips-p2000t-cassette-image-in-cas-format) | ❌ | ❌ | ❌ | — | — |
 | [Sharp X1 cassette image in TAP format](./UNSUPPORTED.md#sharp-x1-cassette-image-in-tap-format) | ❌ | ❌ | ❌ | — | — |
-| [Sinclair ZX Spectrum cassette image in CSW format](./rom/sinclair.md#sinclair-zx-spectrum-cassette-image-in-csw-format) | ✅ | ✅ | ❌ | — | ❌ |
+| [Sinclair ZX Spectrum cassette image in CSW format](./rom/sinclair.md#sinclair-zx-spectrum-cassette-image-in-csw-format) | ⚠️ | ✅ | ❌ | — | ❌ |
 | [Sinclair ZX Spectrum cassette image in LTP format](./rom/sinclair.md#sinclair-zx-spectrum-cassette-image-in-ltp-format) | ⚠️ | ✅ | ✅ | — | ❌ |
 | [Sinclair ZX Spectrum cassette image in PZX format](./rom/sinclair.md#sinclair-zx-spectrum-cassette-image-in-pzx-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Sinclair ZX Spectrum cassette image in SPC format](./rom/sinclair.md#sinclair-zx-spectrum-cassette-image-in-spc-format) | ⚠️ | ✅ | ✅ | — | ❌ |
@@ -824,6 +824,7 @@ FRIT uses these formats to match unrecognized ROMs and provide as much functiona
 | [Generic cdrdao TOC disc images](./rom/fallback.md#generic-cdrdao-toc-disc-images) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
 | [Generic CHD disc images](./rom/fallback.md#generic-chd-disc-images) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Generic CloneCD disc images](./rom/fallback.md#generic-clonecd-disc-images) | ✅ | ✅ | ❌ | ✅ | ❌ |
+| [Generic CSW cassette images](./rom/fallback.md#generic-csw-cassette-images) | ✅ | ✅ | ❌ | — | ❌ |
 | [Generic D88 floppy disk images](./rom/fallback.md#generic-d88-floppy-disk-images) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
 | [Generic DSK floppy disk images](./rom/fallback.md#generic-dsk-floppy-disk-images) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
 | [Generic extended DSK floppy disk images](./rom/fallback.md#generic-extended-dsk-floppy-disk-images) | ✅ | ✅ | ❌ | ⚠️ | ❌ |

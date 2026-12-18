@@ -8,6 +8,23 @@ any more specific format. They are only checked when no other format matches the
 all, and they are not specific to any platform, so their platform is reported as `Unknown`. No serial number is
 detected.
 
+## `fallback_csw` plugin
+
+### Generic CSW cassette images
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: `Compressed Square Wave` signature and v1 RLE or v2 RLE/Z-RLE header
+- **File Extensions**: `.csw`
+- **Format ID**: `unknown-csw`
+- **Converts From**: None
+
+FRIT validates the `Compressed Square Wave` header for v1 RLE and v2 RLE/Z-RLE recordings and reports the version,
+sample rate, compression, initial polarity, and encoded byte count. Standard hashes cover the complete cassette image.
+
 ## `fallback_d88` plugin
 
 ### Generic D88 floppy disk images

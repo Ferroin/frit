@@ -261,12 +261,14 @@ Opus Discovery files are exposed under `fs0` with their stored bytes, including 
 
 ### Sinclair ZX Spectrum cassette image in CSW format
 
-- **Detect Support**: Yes
+- **Detect Support**: Conditional
 - **Read Support**: Yes
 - **Write Support**: No
 - **Filesystem Access**: Not Applicable
+- **Conditions**: Detection requires a standard ZX Spectrum ROM tape block (pilot tone, sync pulses, and parity-valid
+  header or data block) in the RLE or Z-RLE pulse stream; other CSW images fall back to the generic CSW format.
 - **Verified Against Real Dumps**: No
-- **Detection**: Signature and file structure
+- **Detection**: Signature, header structure, and decoded ZX Spectrum tape block
 - **File Extensions**: `.csw`
 - **Format ID**: `sinclair-zx-spectrum-csw`
 - **Converts From**: None

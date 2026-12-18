@@ -5,6 +5,7 @@
 
 from typing import TYPE_CHECKING
 
+lazy from .csw import GenericCSW
 lazy from .d88 import GenericD88
 lazy from .disc import GenericCCD, GenericCHD, GenericCUE, GenericISO9660, GenericISZ, GenericMDS, GenericNRG, GenericTOC, GenericUDF
 lazy from .dsk import GenericDSK, GenericExtendedDSK
@@ -21,6 +22,7 @@ if TYPE_CHECKING:
 __all__: Final = (
     'GenericPSF',
     'GenericPSFHeader',
+    'GenericCSW',
     'GenericD88',
     'GenericDSK',
     'GenericExtendedDSK',

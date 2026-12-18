@@ -423,6 +423,10 @@ class CSW(
     _reader = staticmethod(_tapes.csw)
     _signatures = ((0, _tapes.CSW_MAGIC),)
 
+    @classmethod
+    def _match_image(cls: type[CSW], source: ROBinary, size: int) -> bool:
+        return _tapes.inspect_csw(source, size)[1]
+
 
 class SPC(
     _SpectrumImage,

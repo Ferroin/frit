@@ -632,6 +632,10 @@
         "amstrad-cpc-edsk"
       ],
       [
+        "csw",
+        "unknown-csw"
+      ],
+      [
         "cue",
         "unknown-cue"
       ],
@@ -3316,7 +3320,8 @@
         "sony-playstation-portable-cso"
       ],
       ".csw": [
-        "sinclair-zx-spectrum-csw"
+        "sinclair-zx-spectrum-csw",
+        "unknown-csw"
       ],
       ".cue": [
         "3do-3do-cue",
@@ -4634,6 +4639,7 @@
       "timex-ts2068-dck",
       "unknown-ccd",
       "unknown-chd",
+      "unknown-csw",
       "unknown-cue",
       "unknown-d88",
       "unknown-dsk",
