@@ -102,6 +102,7 @@ _MODULES: Final = (
     ('fallback', 'disc'),
     ('fallback', 'psf'),
     ('fallback', 'tzx'),
+    ('fallback', 'wav'),
     ('fujitsu', 'fmtowns'),
     ('gce', 'vectrex'),
     ('interton', 'vc4000'),
