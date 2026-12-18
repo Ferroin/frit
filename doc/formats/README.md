@@ -825,6 +825,7 @@ FRIT uses these formats to match unrecognized ROMs and provide as much functiona
 | [Generic CHD disc images](./rom/fallback.md#generic-chd-disc-images) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Generic CloneCD disc images](./rom/fallback.md#generic-clonecd-disc-images) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Generic ISO 9660 filesystem images](./rom/fallback.md#generic-iso-9660-filesystem-images) | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Generic ISZ disc images](./rom/fallback.md#generic-isz-disc-images) | ⚠️ | ⚠️ | ❌ | ⚠️ | ❌ |
 | [Generic MDS/MDF disc images](./rom/fallback.md#generic-mdsmdf-disc-images) | ⚠️ | ⚠️ | ❌ | ✅ | ❌ |
 | [Generic Nero NRG disc images](./rom/fallback.md#generic-nero-nrg-disc-images) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Generic Portable Sound Format](./rom/fallback.md#generic-portable-sound-format) | ✅ | ✅ | ❌ | — | ❌ |

@@ -104,7 +104,7 @@ Files include whole sectors and any DOS length or address prefixes. Sparse secto
   `sony-playstation-portable-chd`, `sony-playstation-portable-chd-cd`, `sony-playstation-portable-cso`,
   `sony-playstation-portable-iso`, `sony-playstation-portable-isz`, `sony-playstation-portable-npdrm`,
   `sony-playstation-portable-pbp`, `sony-playstation-portable-zso`, `unknown-ccd`, `unknown-chd`, `unknown-cue`,
-  `unknown-iso9660`, `unknown-mds`, `unknown-nrg`, `unknown-toc`
+  `unknown-iso9660`, `unknown-isz`, `unknown-mds`, `unknown-nrg`, `unknown-toc`
 
 ## ISO 13490
 
@@ -136,7 +136,7 @@ Files include whole sectors and any DOS length or address prefixes. Sparse secto
   `sony-playstation-2-toc`, `sony-playstation-2-zso`, `sony-playstation-portable-chd`,
   `sony-playstation-portable-chd-cd`, `sony-playstation-portable-cso`, `sony-playstation-portable-iso`,
   `sony-playstation-portable-isz`, `sony-playstation-portable-npdrm`, `sony-playstation-portable-pbp`,
-  `sony-playstation-portable-zso`, `unknown-ccd`, `unknown-chd`, `unknown-cue`, `unknown-iso9660`, `unknown-mds`,
+  `sony-playstation-portable-zso`, `unknown-ccd`, `unknown-chd`, `unknown-cue`, `unknown-iso9660`, `unknown-isz`, `unknown-mds`,
   `unknown-nrg`, `unknown-toc`
 - **Conditions**: Uses the prevailing primary volume descriptor when ECMA-119 descriptors are absent, and reads
   timestamps from directory records. Associated files, extended attributes other than FC and MF, and file sections
@@ -299,8 +299,8 @@ The ROM reader supplies the decrypted partition data.
   `media-bd-video-isz`, `media-bd-video-toc`, `media-dvd-video-chd`, `media-dvd-video-chd-cd`, `media-dvd-video-cue`,
   `media-dvd-video-iso`, `media-dvd-video-isz`, `media-dvd-video-mds`, `media-dvd-video-nrg`, `media-dvd-video-toc`,
   `media-enhanced-cd-ccd`, `media-enhanced-cd-chd`, `media-enhanced-cd-cue`, `media-enhanced-cd-mds`,
-  `media-enhanced-cd-nrg`, `media-enhanced-cd-toc`, `unknown-ccd`, `unknown-chd`, `unknown-cue`, `unknown-mds`,
-  `unknown-nrg`, `unknown-toc`, `unknown-udf`
+  `media-enhanced-cd-nrg`, `media-enhanced-cd-toc`, `unknown-ccd`, `unknown-chd`, `unknown-cue`, `unknown-isz`,
+  `unknown-mds`, `unknown-nrg`, `unknown-toc`, `unknown-udf`
 - **Conditions**: Supports revisions 1.00 through 2.50 with physical, virtual (VAT), and metadata partitions. Requires cooked sectors
   and a readable root directory. Sparable partitions and unsupported ICB strategies are rejected. Only the main data
   stream is exposed.

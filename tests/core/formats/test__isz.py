@@ -14,8 +14,10 @@ lazy from zipfile import ZipFile
 
 import pytest
 
+from frit.core.formats.fallback import GenericISO9660, GenericUDF
 lazy from frit.core.file import open_file
 lazy from frit.core.formats._isz import load_isz, load_isz_image
+lazy from frit.core.formats.fallback import GenericCHD, GenericCUE, GenericISZ
 lazy from frit.core.formats.sony import PSPISO, PSPISZ, PlayStationISO, PlayStationISZ
 lazy from frit.core.formats.threedo import ThreeDOISO, ThreeDOISZ
 lazy from frit.core.registry import FORMAT_REGISTRY
@@ -26,6 +28,7 @@ lazy from .sony.psp_builder import EXECUTABLE, image, sfo
 lazy from .threedo.conftest import LAUNCHME, build_track as build_3do_track, user_data
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
 
@@ -84,6 +87,8 @@ def test_split_psp(tmp_path: Path, first: str, second: str) -> None:
     source.write_bytes(primary)
     (tmp_path / second).write_bytes(continuation)
     assert PSPISZ.file_match(source) is FormatMatch.FULL_MATCH
+    assert GenericISZ.file_match(source) is FormatMatch.FULL_MATCH
+    assert FORMAT_REGISTRY.detect_format(source) == [(PSPISZ, FormatMatch.FULL_MATCH)]
     rom = PSPISZ(source)
     assert rom['data'].read() == data
     # rcheevos hashes PARAM.SFO followed by EBOOT.BIN for the decoded UMD.
@@ -93,6 +98,36 @@ def test_split_psp(tmp_path: Path, first: str, second: str) -> None:
     target = tmp_path / 'decoded.iso'
     PSPISO.convert(rom, target)
     assert target.read_bytes() == data
+
+
+@pytest.mark.parametrize(('fixture', 'destination'), (
+    ('iso9660-plain.iso', GenericISO9660), ('udf-102.img', GenericUDF),
+))
+def test_generic_isz(
+    tmp_path: Path, get_test_data: Callable[[str], Path], fixture: str, destination: type[GenericISO9660 | GenericUDF],
+) -> None:
+    data = get_test_data(fixture).read_bytes()
+    source = tmp_path / 'disc.isz'
+    primary, continuation = _image(data, split=True)
+    source.write_bytes(primary)
+    (tmp_path / 'disc.i01').write_bytes(continuation)
+
+    assert FORMAT_REGISTRY.detect_format(source) == [(GenericISZ, FormatMatch.FULL_MATCH)]
+    rom = GenericISZ(source)
+    assert rom['raw'].read() == primary
+    assert rom['data'].read() == data
+    assert rom.disc_regions == {'whole_disc': (rom['track01'],)}
+    assert rom['track01'] is rom['fs0']
+    assert rom.hashes['sha256'] == hashlib.sha256(data).hexdigest()
+
+    target = tmp_path / 'decoded.iso'
+    destination.convert(rom, target)
+    assert target.read_bytes() == data
+    cue = tmp_path / 'decoded.cue'
+    GenericCUE.convert(rom, cue)
+    assert GenericCUE(cue)['data'].read() == data
+    converter = GenericCHD.META.converter
+    assert converter is not None and 'unknown-isz' in converter.formats
 
 
 @pytest.mark.parametrize('plain', (False, True))

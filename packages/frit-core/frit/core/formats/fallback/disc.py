@@ -9,6 +9,7 @@
 '''
 
 from typing import TYPE_CHECKING
+lazy from dataclasses import replace
 lazy from pathlib import Path
 
 from .._platform import Platform
@@ -34,6 +35,7 @@ from ...rom.optical.base import (
 from ...rom.optical.convert import optical_converter
 from ...types.exceptions import FRITException
 from ...types.format import PRIORITY_FALLBACK, PRIORITY_STEP
+lazy from .._isz import isz_capacity, load_isz
 lazy from ...file import open_file
 lazy from ...rom.base import ROMFile, ROMMedia
 lazy from ...rom.optical.chd.cd import CHDCD
@@ -159,7 +161,7 @@ class GenericCUE(
     ),
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('cue', 'unknown', 'nrg', 'toc', 'ccd', 'chd', 'iso9660', 'mds', 'udf'),
+    converter=optical_converter('cue', 'unknown', 'nrg', 'toc', 'ccd', 'chd', 'iso9660', 'mds', 'udf', 'isz'),
 ):
     '''BIN/CUE disc images that do not match any more specific format.
 
@@ -270,7 +272,9 @@ class GenericCHD(
     ),
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('chd-auto', 'unknown', 'nrg', 'ccd', 'cue', 'toc', 'iso9660', 'mds', 'udf', plugin_id='fallback_disc'),
+    converter=optical_converter(
+        'chd-auto', 'unknown', 'nrg', 'ccd', 'cue', 'toc', 'iso9660', 'mds', 'udf', 'isz', plugin_id='fallback_disc',
+    ),
 ):
     '''Disc images in MAME CHD format that do not match any more specific format.
 
@@ -388,7 +392,7 @@ class _GenericDescriptorImage(
     meta=_OpticalROMMeta,
     base=True,
 ):
-    '''Base class for disc images described by a descriptor file that do not match any more specific format.
+    '''Base class for disc images loaded as tracks that do not match any more specific format.
 
        Any image that `_load()` can load matches. In addition to the parts required by OpticalROM, `file01` and
        onwards are the data files of the image, and the `data` part is the data of those files joined in order.
@@ -459,7 +463,7 @@ class _GenericDescriptorImage(
         return self._parts['data']
 
     @property
-    def media(self: Self) -> OpticalMedia:
+    def media(self: Self) -> OpticalMedia | ROMMedia:
         '''GD-ROM for GD-ROM images, CD-ROM, or for DVD images, the smallest DVD-ROM that the image fits on.'''
         if self.__source.gd_rom:
             return OpticalMedia.GD_ROM
@@ -509,6 +513,43 @@ class GenericCCD(
     @classmethod
     def _load(cls: type[GenericCCD], file: FileObjectInfo) -> DiscSource:
         return load_ccd(file)
+
+
+class GenericISZ(
+    _GenericDescriptorImage,
+    meta=_OpticalROMMeta,
+    name='Generic ISZ disc image',
+    id='unknown-isz',
+    priority=PRIORITY_FALLBACK,
+    aliases=frozenset({'isz'}),
+    file_extensions=frozenset({'.isz'}),
+    fallback=True,
+    multi_file=True,
+    platform=PLATFORM,
+    media_types=_IMAGE_MEDIA,
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroSerial,
+):
+    '''UltraISO ISZ images that do not match any more specific format.
+
+       The decoded sector data is exposed as one track and hashed for the standard ROM hashes.'''
+    __slots__ = ()
+
+    @classmethod
+    def _load(cls: type[GenericISZ], file: FileObjectInfo) -> DiscSource:
+        source = load_isz(file, max_size=isz_capacity(_IMAGE_MEDIA), allow_raw=True)
+        track = source.tracks[0]
+        if track.track_type is CUETrackType.MODE1_2048 and image_media(track.size) is not ROMMedia.UNKNOWN:
+            return replace(source, dvd=True)
+        return source
+
+    @property
+    def media(self: Self) -> OpticalMedia | ROMMedia:
+        '''CD-ROM for raw Mode 1 sectors, or the media inferred from the cooked image size.'''
+        source = self._disc_source
+        assert source is not None
+        track = source.tracks[0]
+        return OpticalMedia.CD if track.track_type is CUETrackType.MODE1_2352 else image_media(track.size)
 
 
 class GenericMDS(
@@ -710,7 +751,7 @@ class GenericISO9660(
     media_types=_IMAGE_MEDIA,
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('iso9660', 'unknown', 'nrg', 'ccd', 'chd', 'cue', 'toc', 'mds', 'udf'),
+    converter=optical_converter('iso9660', 'unknown', 'nrg', 'ccd', 'chd', 'cue', 'toc', 'mds', 'udf', 'isz'),
 ):
     '''Images of an ISO 9660 filesystem with 2048-byte sectors that do not match any more specific format.'''
     __slots__ = ()
@@ -736,7 +777,7 @@ class GenericUDF(
     media_types=_IMAGE_MEDIA,
     ra_hash=RANotSupported,
     lr_crc=LibRetroSerial,
-    converter=optical_converter('udf', 'unknown', 'nrg', 'ccd', 'chd', 'cue', 'toc', 'iso9660', 'mds'),
+    converter=optical_converter('udf', 'unknown', 'nrg', 'ccd', 'chd', 'cue', 'toc', 'iso9660', 'mds', 'isz'),
 ):
     '''Images of a UDF filesystem that do not match any more specific format.
 
@@ -753,6 +794,7 @@ FORMATS: Final = (
     GenericCHD,
     GenericCUE,
     GenericISO9660,
+    GenericISZ,
     GenericMDS,
     GenericNRG,
     GenericTOC,
