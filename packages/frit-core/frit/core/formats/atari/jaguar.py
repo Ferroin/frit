@@ -5,7 +5,7 @@
 
 import re
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Self, cast
 
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia
@@ -15,14 +15,17 @@ from ...rom.header.core import BaseHeader, FixedHeader
 from ...rom.header.data import HeaderDataMeta, ValidationStatus, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...types.format import PRIORITY_DEFAULT, PRIORITY_STEP
+lazy from ...rom.executable.coff import InvalidCOFF, parse_coff
+lazy from ...rom.header.exceptions import BadHeader
 lazy from ...types.format import FormatMatch
-lazy from ...util import file_size
+lazy from ...util import file_size, stream_lock
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
     from typing import Final
 
     from ...file import FileObjectInfo
+    from ...rom.executable.coff import COFFHeader
     from ...rom.header.core import VariableHeader
     from ...types.file import ROBinary
 
@@ -92,13 +95,30 @@ def _parse_dri_abs_payload_size(header: BaseHeader) -> int:
     )
 
 
+def _coff_magic(header: BaseHeader) -> int:
+    return cast('JaguarCOFFHeader', header).coff.magic
+
+
+def _coff_text_size(header: BaseHeader) -> int:
+    return cast(int, cast('JaguarCOFFHeader', header).coff.text_size)
+
+
+def _coff_data_size(header: BaseHeader) -> int:
+    return cast(int, cast('JaguarCOFFHeader', header).coff.data_size)
+
+
+def _coff_entry_point(header: BaseHeader) -> int:
+    return cast(int, cast('JaguarCOFFHeader', header).coff.entry_point)
+
+
+def _coff_load_address(header: BaseHeader) -> int:
+    return cast(int, cast('JaguarCOFFHeader', header).coff.text_start)
+
+
 def _parse_coff_payload_size(header: BaseHeader) -> int:
     '''Compute the minimum file size implied by a Jaguar COFF header.'''
-    return (
-        _COFF_PAYLOAD_OFFSET +
-        header.fields.get_value(int, 'Text Size') +
-        header.fields.get_value(int, 'Data Size')
-    )
+    coff = cast('JaguarCOFFHeader', header).coff
+    return _COFF_PAYLOAD_OFFSET + cast(int, coff.text_size) + cast(int, coff.data_size)
 
 
 def _validate_dri_payload_size(sz: int, _header: BaseHeader, file: ROBinary) -> ValidationStatus:
@@ -585,119 +605,27 @@ class JaguarCOFFHeader(
     regex=COFF_HEADER_REGEX,
     offset=0,
     required=True,
-    fields=(
-        HeaderFieldMeta(
-            name='Magic',
-            type=FieldType.INTEGER,
-            size=2,
-            little_endian=False,
-        ),
-        HeaderFieldMeta(
-            name='Section Count',
-            type=FieldType.INTEGER,
-            size=2,
-            little_endian=False,
-        ),
-        HeaderFieldMeta(
-            name='Timestamp',
-            type=FieldType.INTEGER,
-            size=4,
-            little_endian=False,
-        ),
-        HeaderFieldMeta(
-            name='Symbol Table Offset',
-            type=FieldType.INTEGER,
-            size=4,
-            little_endian=False,
-        ),
-        HeaderFieldMeta(
-            name='Symbol Count',
-            type=FieldType.INTEGER,
-            size=4,
-            little_endian=False,
-        ),
-        HeaderFieldMeta(
-            name='Optional Header Size',
-            type=FieldType.INTEGER,
-            size=2,
-            little_endian=False,
-        ),
-        HeaderFieldMeta(
-            name='Flags',
-            type=FieldType.INTEGER,
-            size=2,
-            little_endian=False,
-        ),
-        HeaderFieldMeta(
-            name='Optional Magic',
-            type=FieldType.INTEGER,
-            size=2,
-            little_endian=False,
-        ),
-        HeaderFieldMeta(
-            name='Version Stamp',
-            type=FieldType.INTEGER,
-            size=2,
-            little_endian=False,
-        ),
-        HeaderFieldMeta(
-            name='Text Size',
-            type=FieldType.INTEGER,
-            size=4,
-            little_endian=False,
-        ),
-        HeaderFieldMeta(
-            name='Data Size',
-            type=FieldType.INTEGER,
-            size=4,
-            little_endian=False,
-        ),
-        HeaderFieldMeta(
-            name='BSS Size',
-            type=FieldType.INTEGER,
-            size=4,
-            little_endian=False,
-        ),
-        HeaderFieldMeta(
-            name='Entry Point',
-            type=FieldType.INTEGER,
-            size=4,
-            little_endian=False,
-        ),
-        HeaderFieldMeta(
-            name='Load Address',
-            type=FieldType.INTEGER,
-            size=4,
-            little_endian=False,
-        ),
-        HeaderFieldMeta(
-            name='Data Load Address',
-            type=FieldType.INTEGER,
-            size=4,
-            little_endian=False,
-        ),
-    ),
+    fields=(HeaderFieldMeta(name='COFF Header', type=FieldType.FIXED_STRING, size=0x30),),
     data=(
         HeaderDataMeta(
             name='Magic',
-            validator=validate_via_header_regex,
-            must_validate=True,
+            parser=_coff_magic,
         ),
         HeaderDataMeta(
             name='Text Size',
-            type=int,
+            parser=_coff_text_size,
         ),
         HeaderDataMeta(
             name='Data Size',
-            type=int,
+            parser=_coff_data_size,
         ),
         HeaderDataMeta(
             name='Entry Point',
-            type=int,
+            parser=_coff_entry_point,
         ),
         HeaderDataMeta(
             name='Load Address',
-            type=int,
+            parser=_coff_load_address,
         ),
         HeaderDataMeta(
             name='Minimum File Size',
@@ -708,7 +636,28 @@ class JaguarCOFFHeader(
     ),
 ):
     '''COFF file and optional header for Atari Jaguar executables.'''
-    __slots__ = ()
+    __slots__ = ('_coff',)
+
+    @property
+    def coff(self: Self) -> COFFHeader:
+        '''Parsed COFF header for this Jaguar executable.'''
+        return self._coff
+
+    def _init_header(self: Self, file: ROBinary) -> None:
+        with stream_lock(file):
+            super()._init_header(file)
+
+        try:
+            coff = parse_coff(file)
+        except InvalidCOFF as error:
+            raise BadHeader(str(error)) from error
+
+        if (coff.magic, coff.byte_order) != (0x0150, 'big'):
+            raise BadHeader('Expected a big-endian 0x0150 COFF executable')
+        if None in (coff.text_size, coff.data_size, coff.entry_point, coff.text_start):
+            raise BadHeader('Atari Jaguar COFF executable requires an optional header')
+
+        self._coff = coff
 
 
 class AtariJaguarDRIAbsolute(
