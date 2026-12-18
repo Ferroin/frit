@@ -22,8 +22,9 @@ They apply to `doc/formats/`. When it has to be kept in sync with the format imp
   used on several platforms MUST be placed in a section naming all of them, or `Multiple platforms`. When a format
   becomes supported, its details MUST be moved out of this file. Entries MUST NOT include a `- **Supported**: No` item.
 - `doc/formats/README.md` MUST contain one summary table per `###` subsection under `## ROM formats`
-  (`Cartridge Dump Formats`, `Optical Media Formats`, `Magnetic Disk Formats`, `Tape Formats`, `Digital Formats`, and
-  `Other Formats`), and one summary table in each of the `Filesystem Formats`, `Container Formats`, `Patch Formats`, and `DAT Formats`
+  (`Cartridge Dump Formats`, `Optical Media Formats`, `Magnetic Disk Formats`, `Tape Formats`, `Digital Formats`,
+  `Other Formats`, and `Fallback Formats` in that order), and one summary table in each of the
+  `Filesystem Formats`, `Container Formats`, `Patch Formats`, and `DAT Formats`
   sections, with one row per documented format in that category, whether supported or not. The `Filesystem Formats`
   section MUST immediately follow the ROM formats section. The first column MUST be
   headed `Format`, left-aligned, and each cell MUST be a link to that format's heading in its detail file. The remaining
@@ -47,6 +48,8 @@ They apply to `doc/formats/`. When it has to be kept in sync with the format imp
   - Patch formats: `Format`, `Detect`, `Read`, `Write`.
   - DAT formats: `Format`, `Detect`, `Read`, `Write`. Formats internal to FRIT MUST be marked `(internal)` in the
     `Format` column.
+- The `Fallback Formats` table MUST list generic ROM formats used to match unrecognized ROMs. A short description
+  above the table MUST explain that these formats provide as much functionality as FRIT can support for those ROMs.
 - `Detect`, `Read`, and `Write` in the summary tables MUST be `✅` exactly when FRIT can, respectively, identify files in
   that format, extract data from or otherwise process them, and create them in every form of the format, without
   configuration options or optional packages, and `❌` when it cannot. They MUST be `✴️` when optional native
