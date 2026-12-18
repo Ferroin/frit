@@ -338,12 +338,12 @@ class _PlatformDetectionPlugin(FormatPlugin):
     '''Refresh reports when upgrading past the release preceding a detection change.'''
     __slots__ = ()
 
-    _CHANGED_FORMAT: ClassVar[str]
+    _CHANGED_FORMATS: ClassVar[tuple[str, ...]]
 
     def rom_info_cache_action(
         self: Self, format_id: str, previous_version: str, current_version: str,
     ) -> ROMInfoCacheAction:
-        if format_id == self._CHANGED_FORMAT and previous_version != current_version:
+        if format_id in self._CHANGED_FORMATS and previous_version != current_version:
             try:
                 old = tuple(map(int, previous_version.split('.')))
                 new = tuple(map(int, current_version.split('.')))
@@ -362,7 +362,7 @@ class _FMTownsPlugin(
     modules=('frit.core.formats.fujitsu.fmtowns',),
 ):
     __slots__ = ()
-    _CHANGED_FORMAT = 'fujitsu-fm-towns-d88'
+    _CHANGED_FORMATS = ('fujitsu-fm-towns-d88',)
 
 
 class _PC88Plugin(
@@ -373,7 +373,7 @@ class _PC88Plugin(
     modules=('frit.core.formats.nec.pc88',),
 ):
     __slots__ = ()
-    _CHANGED_FORMAT = 'nec-pc-88-d88'
+    _CHANGED_FORMATS = ('nec-pc-88-d88',)
 
 
 class _CPCPlugin(
@@ -384,7 +384,7 @@ class _CPCPlugin(
     modules=('frit.core.formats.amstrad.cpc',),
 ):
     __slots__ = ()
-    _CHANGED_FORMAT = 'amstrad-cpc-cdt'
+    _CHANGED_FORMATS = ('amstrad-cpc-cdt', 'amstrad-cpc-voc')
 
 
 class _SpectrumPlugin(
@@ -395,7 +395,7 @@ class _SpectrumPlugin(
     modules=('frit.core.formats.sinclair.zx_spectrum',),
 ):
     __slots__ = ()
-    _CHANGED_FORMAT = 'sinclair-zx-spectrum-tzx'
+    _CHANGED_FORMATS = ('sinclair-zx-spectrum-tzx',)
 
 
 _CONFIGURED_PLUGINS: Final = frozendict({

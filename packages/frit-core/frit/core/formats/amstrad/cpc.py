@@ -11,6 +11,7 @@ lazy import zipfile
 
 from ._cpm import CPMGeometry, CPMImage
 from ._dsk import DSK_MAGIC, EDSK_MAGIC, read_dsk
+from .._helpers.voc import VOC_HEADER_SIZE, VOCHeader as CPCVOCHeader
 from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.flat import FlatROM
@@ -20,6 +21,7 @@ from ...rom.header.data import HeaderDataMeta, parse_decode, validate_via_header
 from ...rom.header.exceptions import BadHeader
 from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...rom.magnetic import MagneticMedia, MagneticROM, _MagneticROMMeta
+lazy from ._voc import has_cpc_record
 lazy from ..sinclair._tapes import tzx_blocks, tzx_compatible_computer, tzx_header
 lazy from ...types.format import FormatMatch
 lazy from ...util import file_size, stream_lock
@@ -236,8 +238,6 @@ class CPCExtendedDSK(
 _CDT_HEADER_SIZE: Final = 10
 _CPC_TZX_HARDWARE: Final = range(0x15, 0x1a)
 _SNA_HEADER_SIZE: Final = 0x100
-_VOC_HEADER_SIZE: Final = 0x1a
-_VOC_HEADER_STRUCT: Final = struct.Struct('<20sHHH')
 _KCR_PRIMARY_MEMBERS: Final = frozenset({'disk.dsk', 'snapshot.sna'})
 
 
@@ -411,51 +411,6 @@ class CPCKCR(
     __slots__ = ()
 
 
-def _voc_version(header: BaseHeader) -> tuple[int, int]:
-    return cast(CPCVOCHeader, header).version
-
-
-def _voc_data_offset(header: BaseHeader) -> int:
-    return cast(CPCVOCHeader, header).data_offset
-
-
-class CPCVOCHeader(
-    FixedHeader,
-    name='Creative Voice File header',
-    regex=re.compile(rb'Creative Voice File\x1a.{6}', re.DOTALL),
-    fields=(HeaderFieldMeta(name='VOC header', type=FieldType.FIXED_STRING, size=_VOC_HEADER_SIZE),),
-    data=(
-        HeaderDataMeta(name='Version', parser=_voc_version),
-        HeaderDataMeta(name='Data Offset', parser=_voc_data_offset),
-    ),
-):
-    '''26-byte header of a Creative Voice File cassette recording.'''
-    __slots__ = ('_version', '_data_offset')
-
-    @property
-    def version(self: Self) -> tuple[int, int]:
-        '''Format version as (major, minor).'''
-        return self._version
-
-    @property
-    def data_offset(self: Self) -> int:
-        '''Byte offset where audio data blocks begin.'''
-        return self._data_offset
-
-    def _init_header(self: Self, file: ROBinary) -> None:
-        with stream_lock(file):
-            super()._init_header(file)
-            total = file_size(file)
-        raw = cast(bytes, self.fields['VOC header'])
-        _magic, data_offset, version, check = _VOC_HEADER_STRUCT.unpack(raw)
-        if check != ((~version + 0x1234) & 0xffff):
-            raise BadHeader('Invalid Creative Voice File version checksum')
-        if data_offset < _VOC_HEADER_SIZE or data_offset > total:
-            raise BadHeader('Creative Voice File data offset is out of range')
-        self._version = (int(version >> 8), int(version & 0xff))
-        self._data_offset = int(data_offset)
-
-
 class CPCVOC(
     MagneticROM,
     meta=_MagneticROMMeta,
@@ -465,12 +420,25 @@ class CPCVOC(
     platform=PLATFORM,
     media_types=(MagneticMedia.COMPACT_CASSETTE,),
     headers=(CPCVOCHeader,),
-    file_size=FileSizeConstraint(minimum=_VOC_HEADER_SIZE),
+    file_size=FileSizeConstraint(minimum=VOC_HEADER_SIZE),
     ra_hash=RANotSupported,
     lr_crc=LibRetroCRC,
 ):
     '''An Amstrad CPC cassette recording in Creative Voice File (VOC) format.'''
     __slots__ = ()
+
+
+    @classmethod
+    def _extra_match_checks(
+        cls: type[CPCVOC], headers: Mapping[str, FixedHeader | VariableHeader], file: FileObjectInfo, result: FormatMatch,
+    ) -> FormatMatch:
+        header = cast(CPCVOCHeader, headers[CPCVOCHeader.META.name])
+        source = file.file
+        end = source.seek(0, 2)
+        try:
+            return result if has_cpc_record(source, header.data_offset, end) else FormatMatch.NO_MATCH
+        except ValueError:
+            return FormatMatch.BAD_STRUCTURE
 
 
 #: The formats provided by this module.

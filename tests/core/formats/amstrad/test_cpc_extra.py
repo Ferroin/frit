@@ -6,8 +6,11 @@
 from typing import TYPE_CHECKING
 lazy import zipfile
 
+lazy from binascii import crc_hqx
 lazy from io import BytesIO
 lazy from struct import pack
+
+import pytest
 
 from frit.core.formats.amstrad.cpc import CPCCDT, CPCKCR, CPCSNA, CPCVOC, CPCCDTHeader, CPCKCRHeader, CPCSNAHeader, CPCVOCHeader
 from frit.core.types.format import FormatMatch
@@ -66,10 +69,40 @@ def test_cpc_kcr(tmp_path: Path) -> None:
     assert header['Members'].value == ('disk.dsk', 'settings.ini')
 
 
-def test_cpc_voc(tmp_path: Path) -> None:
+def _voc_header(*, offset: int = 0x1a, checksum: bool = True) -> bytes:
     version = 0x010a
-    check = (~version + 0x1234) & 0xffff
-    data = pack('<20sHHH', b'Creative Voice File\x1a', 0x1a, version, check) + b'\x00'
+    check = (~version + 0x1234) & 0xffff if checksum else 0
+    return pack('<20sHHH', b'Creative Voice File\x1a', offset, version, check)
+
+
+def _voc_block(tag: int, data: bytes) -> bytes:
+    return bytes((tag,)) + len(data).to_bytes(3, 'little') + data
+
+
+def _cpc_signal(sync: int, *, valid_crc: bool = True, stereo: bool = False) -> bytes:
+    # The firmware sends a one-bit leader, a zero start bit, then bytes MSB first.
+    data = bytes(range(256))
+    checksum = (crc_hqx(data, 0xffff) ^ 0xffff) ^ (not valid_crc)
+    record = bytes((sync,)) + data + checksum.to_bytes(2, 'big') + b'\xff' * 4
+    bits = [1] * 2048 + [0] + [(byte >> bit) & 1 for byte in record for bit in range(7, -1, -1)]
+    positive = b'\xc0' if not stereo else pack('<hh', 0, 16000)
+    negative = b'\x40' if not stereo else pack('<hh', 0, -16000)
+    return b''.join((positive * (13 + bit * 13)) + (negative * (13 + bit * 13)) for bit in bits)
+
+
+@pytest.mark.parametrize(('sync', 'stereo', 'extended'), (
+    (0x2c, False, False), (0x16, True, False), (0x16, False, True),
+))
+def test_cpc_voc(tmp_path: Path, sync: int, stereo: bool, extended: bool) -> None:
+    signal = _cpc_signal(sync, stereo=stereo)
+    if stereo:
+        body = _voc_block(9, pack('<IBBHI', 40000, 16, 2, 4, 0) + signal)
+    else:
+        # Split mid-wave to verify that continuation blocks preserve timing.
+        body = _voc_block(1, bytes((231, 0)) + signal[:1001]) + _voc_block(2, signal[1001:])
+    if extended:
+        body = _voc_block(8, pack('<HBB', 65536 - 6400, 0, 0)) + body
+    data = _voc_header() + body + b'\0'
     path = tmp_path / 'tape.voc'
     path.write_bytes(data)
     assert FORMAT_REGISTRY.detect_format(path) == [(CPCVOC, FormatMatch.FULL_MATCH)]
@@ -79,14 +112,46 @@ def test_cpc_voc(tmp_path: Path) -> None:
     assert header['Version'].value == (1, 10)
     assert header['Data Offset'].value == 0x1a
 
-    bad = tmp_path / 'bad.voc'
-    bad.write_bytes(pack('<20sHHH', b'Creative Voice File\x1a', 0x1a, version, 0))
-    assert CPCVOC.file_match(bad) == FormatMatch.BAD_STRUCTURE
+    renamed = tmp_path / 'tape.dump'
+    renamed.write_bytes(data)
+    assert CPCVOC.file_match(renamed) is FormatMatch.STRUCTURE_MATCH
 
-    # VOC data offset out of range
+
+@pytest.mark.parametrize('body', (
+    b'\0',
+    _voc_block(1, bytes((231, 0)) + bytes((128,)) * 1000),
+    _voc_block(1, bytes((231, 1)) + bytes(16)) + _voc_block(2, bytes(8)),
+    _voc_block(3, b'\x00\x00\xe7') + _voc_block(5, b'comments\x00'),
+))
+def test_voc_without_cpc_signal(tmp_path: Path, body: bytes) -> None:
+    path = tmp_path / 'non-cpc.voc'
+    path.write_bytes(_voc_header() + body)
+    assert CPCVOC.file_match(path) is FormatMatch.NO_MATCH
+    assert CPCVOC(path).headers[CPCVOCHeader.META.name]['Version'].value == (1, 10)
+
+
+def test_voc_invalid_crc(tmp_path: Path) -> None:
+    path = tmp_path / 'bad-crc.voc'
+    path.write_bytes(_voc_header() + _voc_block(1, bytes((231, 0)) + _cpc_signal(0x2c, valid_crc=False)))
+    assert CPCVOC.file_match(path) is FormatMatch.NO_MATCH
+
+
+def test_invalid_voc(tmp_path: Path) -> None:
+    bad = tmp_path / 'bad.voc'
+    bad.write_bytes(_voc_header(checksum=False))
+    assert CPCVOC.file_match(bad) is FormatMatch.BAD_STRUCTURE
+
     bad_off = tmp_path / 'bad_off.voc'
-    bad_off.write_bytes(pack('<20sHHH', b'Creative Voice File\x1a', 0x10, version, check))
+    bad_off.write_bytes(_voc_header(offset=0x10))
     assert CPCVOC.file_match(bad_off) is FormatMatch.BAD_STRUCTURE
+
+    truncated = tmp_path / 'truncated.voc'
+    truncated.write_bytes(_voc_header() + b'\x01\x02\0\0\x00')
+    assert CPCVOC.file_match(truncated) is FormatMatch.BAD_STRUCTURE
+
+    partial_frame = tmp_path / 'partial_frame.voc'
+    partial_frame.write_bytes(_voc_header() + _voc_block(9, pack('<IBBHI', 40000, 16, 1, 4, 0) + bytes(1)))
+    assert CPCVOC.file_match(partial_frame) is FormatMatch.BAD_STRUCTURE
 
     # SNA with version == 0
     bad_sna = bytearray(0x100)

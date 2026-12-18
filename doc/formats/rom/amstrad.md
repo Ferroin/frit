@@ -62,18 +62,22 @@ FRIT requires a CPC hardware declaration for detection without the `.cdt` extens
 
 ### Amstrad CPC cassette recording in Creative Voice format
 
-- **Detect Support**: Yes
+- **Detect Support**: Conditional
 - **Read Support**: Yes
 - **Write Support**: No
 - **Filesystem Access**: Not Applicable
+- **Conditions**: Detection requires uncompressed 8-bit or 16-bit mono or stereo PCM at 8 kHz or higher, with
+  a CRC-valid CPC firmware cassette segment. Custom loaders can use other pulse encodings.
 - **Verified Against Real Dumps**: No
-- **Detection**: 26-byte `Creative Voice File` header with valid version checksum and data offset
+- **Detection**: VOC header and a CPC firmware tape segment
 - **File Extensions**: `.voc`
 - **Format ID**: `amstrad-cpc-voc`
 - **Converts From**: None
 
-Parses the 26-byte Creative Voice File header, validating the version checksum and reporting the version and audio
-data offset.
+FRIT reports the VOC version and audio data offset. It measures the cassette leader and checks the following
+firmware sync byte and first segment CRC to identify the platform.
+
+[Amstrad CPC firmware manual, Cassette Manager](https://www.cpcwiki.eu/imgs/5/5d/S968se08.pdf#page=3)
 
 ### Amstrad CPC snapshot in SNA format
 
