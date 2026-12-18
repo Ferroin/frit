@@ -1762,14 +1762,6 @@ Freely licensed samples: [`BIN/HELP.BAT`, `BIN/SETLANG.BAT`, and `BIN/WELCOME.BA
 package](https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/repositories/1.3/base/fdhelper.zip)
 (`GPL-2.0-or-later`, stated in `APPINFO/FDHELPER.LSM`)
 
-#### MS-DOS executable in MZ format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.exe`
-
-Starts with the `MZ` (or `ZM`) signature followed by page count, relocation table offset and count, header size in
-paragraphs, and initial CS:IP and SS:SP registers.
-
 #### MS-DOS program in COM format
 
 - **Support Planned**: Yes

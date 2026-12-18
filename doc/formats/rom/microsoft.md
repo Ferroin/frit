@@ -8,6 +8,25 @@ These parts alias existing filesystem parts; nested filesystems receive no separ
 creation, modification, and access timestamps are parsed. CAS file types and binary addresses are exposed. XDVDFS entry
 attributes and the volume timestamp are parsed.
 
+## `microsoft_dos` plugin
+
+### MS-DOS executable in MZ format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: `MZ` or `ZM` header with valid page count, header size, and relocation table, excluding files with NE, LE, LX, or PE
+  extended headers
+- **File Extensions**: `.exe`
+- **Format ID**: `microsoft-dos-mz`
+- **Converts From**: None
+
+FRIT validates the DOS MZ header and reports the signature, page count, relocation count, header size in paragraphs, and initial
+`CS:IP` and `SS:SP` registers. Files containing a valid NE, LE, LX, or PE extended header at `e_lfanew` are excluded so the
+corresponding extended executable format matches exclusively. Standard hashes cover the complete file.
+
 ## `microsoft_msx` plugin
 
 ### MSX cartridge dump
@@ -152,6 +171,85 @@ volume is found. The partition table and the filesystem of each partition are pa
 
 Parses the 16-byte DMK header and validates the track geometry and IDAM pointer table, reporting write-protection
 status, track count, side count, and track length.
+
+## `microsoft_windows` plugin
+
+### Microsoft Windows executable in LE format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: DOS MZ stub with `e_lfanew` pointing to an `LE` linear executable header
+- **File Extensions**: `.386`, `.dll`, `.exe`, `.vxd`
+- **Format ID**: `microsoft-windows-le`
+- **Converts From**: None
+
+FRIT validates the MZ stub and `LE` linear executable header, reporting CPU type, target OS, page count, page size, and entry point.
+Standard hashes cover the complete file.
+
+### Microsoft Windows executable in LX format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: DOS MZ stub with `e_lfanew` pointing to an `LX` linear executable header
+- **File Extensions**: `.dll`, `.exe`
+- **Format ID**: `microsoft-windows-lx`
+- **Converts From**: None
+
+FRIT validates the MZ stub and `LX` linear executable header, reporting CPU type, target OS, page count, page size, and entry point.
+Standard hashes cover the complete file.
+
+### Microsoft Windows executable in NE format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: DOS MZ stub with `e_lfanew` pointing to a 16-bit `NE` header
+- **File Extensions**: `.dll`, `.drv`, `.exe`, `.fon`
+- **Format ID**: `microsoft-windows-ne`
+- **Converts From**: None
+
+FRIT validates the MZ stub and 16-bit New Executable (NE) header, reporting linker version, target OS, segment count, and initial
+`CS:IP` entry point. Standard hashes cover the complete file.
+
+### Microsoft Windows executable in PE format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: DOS MZ stub with `e_lfanew` pointing to a `PE\0\0` signature, COFF header, PE32 (`0x010B`) optional header, and section
+  table
+- **File Extensions**: `.cpl`, `.dll`, `.efi`, `.exe`, `.ocx`, `.scr`, `.sys`
+- **Format ID**: `microsoft-windows-pe`
+- **Converts From**: None
+
+FRIT validates the MZ stub, `PE\0\0` COFF header, PE32 optional header, and section table, reporting machine type, subsystem, entry
+point RVA, image base, and section headers. Standard hashes cover the complete file.
+
+### Microsoft Windows executable in PE32+ format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: DOS MZ stub with `e_lfanew` pointing to a `PE\0\0` signature, COFF header, PE32+ (`0x020B`) optional header, and
+  section table
+- **File Extensions**: `.cpl`, `.dll`, `.efi`, `.exe`, `.ocx`, `.scr`, `.sys`
+- **Format ID**: `microsoft-windows-pe32plus`
+- **Converts From**: None
+
+FRIT validates the MZ stub, `PE\0\0` COFF header, PE32+ optional header, and section table, reporting machine type, subsystem, entry
+point RVA, 64-bit image base, and section headers. Standard hashes cover the complete file.
 
 ## `microsoft_xbox` plugin
 

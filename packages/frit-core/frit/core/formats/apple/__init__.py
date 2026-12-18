@@ -17,6 +17,7 @@ lazy from .apple2 import (
     AppleIIWOZ,
     WOZHeader,
 )
+lazy from .macos import MacOSPEFExecutable, MacOSPEFHeader
 
 if TYPE_CHECKING:
     from typing import Final
@@ -31,5 +32,7 @@ __all__: Final = (
     'AppleIIProDOSOrder',
     'AppleIISimSystemIIE',
     'AppleIIWOZ',
+    'MacOSPEFExecutable',
+    'MacOSPEFHeader',
     'WOZHeader',
 )

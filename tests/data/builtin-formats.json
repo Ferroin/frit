@@ -468,6 +468,10 @@
         "nintendo-gameboy-advance"
       ],
       [
+        "amiga-hunk",
+        "commodore-amiga-hunk"
+      ],
+      [
         "arcadia",
         "emerson-arcadia2001"
       ],
@@ -674,6 +678,10 @@
       [
         "dc-toc",
         "sega-dreamcast-toc"
+      ],
+      [
+        "dos-mz",
+        "microsoft-dos-mz"
       ],
       [
         "dreamcast",
@@ -1052,6 +1060,10 @@
         "atari-lynx-raw"
       ],
       [
+        "macos-pef",
+        "apple-macos-pef"
+      ],
+      [
         "mame",
         "arcade"
       ],
@@ -1134,6 +1146,10 @@
       [
         "mfm",
         "unknown-mfm"
+      ],
+      [
+        "ms-dos-mz",
+        "microsoft-dos-mz"
       ],
       [
         "msx-cartridge",
@@ -2584,6 +2600,26 @@
         "nintendo-wii-wia"
       ],
       [
+        "windows-le",
+        "microsoft-windows-le"
+      ],
+      [
+        "windows-lx",
+        "microsoft-windows-lx"
+      ],
+      [
+        "windows-ne",
+        "microsoft-windows-ne"
+      ],
+      [
+        "windows-pe",
+        "microsoft-windows-pe"
+      ],
+      [
+        "windows-pe32plus",
+        "microsoft-windows-pe32plus"
+      ],
+      [
         "wonderswan",
         "bandai-wonderswan"
       ],
@@ -3103,6 +3139,9 @@
       ".360": [
         "microsoft-msx-disk"
       ],
+      ".386": [
+        "microsoft-windows-le"
+      ],
       ".3ds": [
         "nintendo-3ds-cci"
       ],
@@ -3327,6 +3366,10 @@
       ".com": [
         "atari-lynx-bll"
       ],
+      ".cpl": [
+        "microsoft-windows-pe",
+        "microsoft-windows-pe32plus"
+      ],
       ".cpr": [
         "amstrad-gx4000-cpr"
       ],
@@ -3397,6 +3440,13 @@
       ".di2": [
         "microsoft-msx-disk"
       ],
+      ".dll": [
+        "microsoft-windows-le",
+        "microsoft-windows-lx",
+        "microsoft-windows-ne",
+        "microsoft-windows-pe",
+        "microsoft-windows-pe32plus"
+      ],
       ".dmk": [
         "microsoft-msx-dmk"
       ],
@@ -3405,6 +3455,9 @@
       ],
       ".dol": [
         "nintendo-gamecube-dol"
+      ],
+      ".drv": [
+        "microsoft-windows-ne"
       ],
       ".dsf": [
         "unknown-portable-sound-format"
@@ -3439,12 +3492,23 @@
       ".ecoff": [
         "unknown-coff"
       ],
+      ".efi": [
+        "microsoft-windows-pe",
+        "microsoft-windows-pe32plus"
+      ],
       ".elf": [
         "sony-playstation-2-elf",
         "sony-playstation-portable-elf",
         "unknown-elf"
       ],
       ".exe": [
+        "commodore-amiga-hunk",
+        "microsoft-dos-mz",
+        "microsoft-windows-le",
+        "microsoft-windows-lx",
+        "microsoft-windows-ne",
+        "microsoft-windows-pe",
+        "microsoft-windows-pe32plus",
         "sony-playstation-1-exe"
       ],
       ".fdi": [
@@ -3460,6 +3524,9 @@
         "bandai-sufami-turbo-raw",
         "super-nintendo-entertainment-system-raw",
         "super-nintendo-entertainment-system-swc"
+      ],
+      ".fon": [
+        "microsoft-windows-ne"
       ],
       ".gb": [
         "nintendo-gameboy-cgb-supported",
@@ -3538,6 +3605,9 @@
       ".hex": [
         "arduboy-arduboy-fx-hex",
         "arduboy-arduboy-hex"
+      ],
+      ".hunk": [
+        "commodore-amiga-hunk"
       ],
       ".iie": [
         "apple-ii-iie"
@@ -3837,6 +3907,10 @@
       ".obj": [
         "unknown-coff"
       ],
+      ".ocx": [
+        "microsoft-windows-pe",
+        "microsoft-windows-pe32plus"
+      ],
       ".opd": [
         "sinclair-zx-spectrum-opd"
       ],
@@ -3874,6 +3948,9 @@
       ],
       ".pdb": [
         "palm-pdb"
+      ],
+      ".pef": [
+        "apple-macos-pef"
       ],
       ".pk3": [
         "doom-pk3"
@@ -3960,6 +4037,8 @@
         "sinclair-zx-spectrum-scl"
       ],
       ".scr": [
+        "microsoft-windows-pe",
+        "microsoft-windows-pe32plus",
         "sinclair-zx-spectrum-scr"
       ],
       ".sfc": [
@@ -3985,6 +4064,9 @@
       ".sgx": [
         "nec-supergrafx-copier",
         "nec-supergrafx-raw"
+      ],
+      ".shlb": [
+        "apple-macos-pef"
       ],
       ".slt": [
         "sinclair-zx-spectrum-slt"
@@ -4063,6 +4145,10 @@
         "nintendo-satellaview-swc",
         "super-nintendo-entertainment-system-raw",
         "super-nintendo-entertainment-system-swc"
+      ],
+      ".sys": [
+        "microsoft-windows-pe",
+        "microsoft-windows-pe32plus"
       ],
       ".szx": [
         "sinclair-zx-spectrum-szx"
@@ -4161,6 +4247,9 @@
       ".voc": [
         "amstrad-cpc-voc",
         "unknown-voc"
+      ],
+      ".vxd": [
+        "microsoft-windows-le"
       ],
       ".wad": [
         "doom-wad",
@@ -4293,6 +4382,7 @@
       "apple-ii-nib",
       "apple-ii-prodos-order",
       "apple-ii-woz",
+      "apple-macos-pef",
       "arcade",
       "arduboy-arduboy-fx-flashcart",
       "arduboy-arduboy-fx-hex",
@@ -4331,6 +4421,7 @@
       "chailove-chailove",
       "chip8-bytecode",
       "coleco-colecovision",
+      "commodore-amiga-hunk",
       "doom-bex",
       "doom-deh",
       "doom-pk3",
@@ -4440,6 +4531,7 @@
       "media-vcd-mds",
       "media-vcd-nrg",
       "media-vcd-toc",
+      "microsoft-dos-mz",
       "microsoft-msx-cartridge",
       "microsoft-msx-cas",
       "microsoft-msx-disk",
@@ -4448,6 +4540,11 @@
       "microsoft-msx-hdd",
       "microsoft-msx-wav",
       "microsoft-msx-xsa",
+      "microsoft-windows-le",
+      "microsoft-windows-lx",
+      "microsoft-windows-ne",
+      "microsoft-windows-pe",
+      "microsoft-windows-pe32plus",
       "microsoft-xbox-cci",
       "microsoft-xbox-iso",
       "microsoft-xbox-xiso",

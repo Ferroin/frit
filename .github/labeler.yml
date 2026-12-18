@@ -259,6 +259,13 @@ component/formats/coleco:
               - packages/frit-core/frit/core/formats/coleco/**
               - tests/core/formats/coleco/**
 
+component/formats/commodore:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - packages/frit-core/frit/core/formats/commodore/**
+              - tests/core/formats/commodore/**
+
 component/formats/doom:
   - any:
       - changed-files:

@@ -179,3 +179,20 @@ the disk or firmware files. Mednafen interprets those paths relative to the desc
 
 [apple-dos-3-2-reference-manual]:
   https://mirrors.apple2.org.za/ftp.apple.asimov.net/documentation/os/dos/DOS%203.2%20Instructional%20and%20Reference%20Manual.pdf
+
+## `apple_macos` plugin
+
+### Apple Mac OS executable in PEF format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: `Joy!peff` container signature, architecture (`pwpc` or `m68k`), version 1 header, and section table
+- **File Extensions**: `.pef`, `.shlb`
+- **Format ID**: `apple-macos-pef`
+- **Converts From**: None
+
+FRIT validates the Classic Mac OS Preferred Executable Format (PEF) container header and section table, reporting the architecture,
+format version, timestamp, and section headers. Standard hashes cover the complete file.
