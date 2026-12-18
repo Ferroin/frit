@@ -724,6 +724,14 @@
         "nintendo-dsi-digital-decrypted-supercard"
       ],
       [
+        "dsk",
+        "unknown-dsk"
+      ],
+      [
+        "edsk",
+        "unknown-edsk"
+      ],
+      [
         "elektor-tvgc",
         "elektor-tv-games-computer"
       ],
@@ -3390,7 +3398,9 @@
         "apple-ii-prodos-order",
         "microsoft-msx-disk",
         "microsoft-msx-dmk",
-        "microsoft-msx-hdd"
+        "microsoft-msx-hdd",
+        "unknown-dsk",
+        "unknown-edsk"
       ],
       ".dump": [
         "sony-playstation-2-bdv2"
@@ -4616,6 +4626,8 @@
       "unknown-chd",
       "unknown-cue",
       "unknown-d88",
+      "unknown-dsk",
+      "unknown-edsk",
       "unknown-iso9660",
       "unknown-isz",
       "unknown-mds",

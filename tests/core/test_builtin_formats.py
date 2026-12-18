@@ -139,6 +139,7 @@ _BUILTIN_PLUGINS: Final = {
         'fairchild_channel_f',
         'fallback_d88',
         'fallback_disc',
+        'fallback_dsk',
         'fallback_psf',
         'fallback_tzx',
         'fallback_voc',

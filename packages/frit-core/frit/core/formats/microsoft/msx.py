@@ -25,6 +25,7 @@ from ...types.format import PRIORITY_HEURISTIC, PRIORITY_STEP, FormatMatch
 from ...util import file_size, preserve_stream_position, stream_lock
 lazy from . import _msx_media
 lazy from ._cas import CASImage
+lazy from ..amstrad._dsk import is_dsk_container
 lazy from ...rom.fs.fat import FATImage
 
 if TYPE_CHECKING:
@@ -290,6 +291,12 @@ class MSXDisk(
        by the media descriptor in the FAT. The filesystem is exposed as the
        `data` part when one is found.'''
     __slots__ = ('_filesystem',)
+
+    @classmethod
+    def _match_headerless(cls: type[MSXDisk], file: ROBinary, size: int, extension: FormatMatch) -> FormatMatch:
+        if is_dsk_container(file):
+            return FormatMatch.BAD_STRUCTURE
+        return super()._match_headerless(file, size, extension)
 
     def __init__(self: Self, path: Path, /, **kwargs: Any) -> None:
         super().__init__(path, **kwargs)

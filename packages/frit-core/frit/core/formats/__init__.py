@@ -100,6 +100,7 @@ _MODULES: Final = (
     ('fairchild', 'channel_f'),
     ('fallback', 'd88'),
     ('fallback', 'disc'),
+    ('fallback', 'dsk'),
     ('fallback', 'psf'),
     ('fallback', 'tzx'),
     ('fallback', 'voc'),
@@ -190,6 +191,17 @@ _CHD_PLUGINS: Final = frozendict({
 })
 
 
+def _crossed_release(previous: str, current: str, release: tuple[int, int, int]) -> bool:
+    if previous == current:
+        return False
+    try:
+        old = tuple(map(int, previous.split('.')))
+        new = tuple(map(int, current.split('.')))
+    except ValueError:
+        return True
+    return min(old, new) <= release < max(old, new)
+
+
 class _AppleIIPlugin(
     FormatPlugin,
     name='Built-in Apple II ROM formats',
@@ -202,14 +214,16 @@ class _AppleIIPlugin(
     def rom_info_cache_action(
         self: Self, format_id: str, previous_version: str, current_version: str,
     ) -> ROMInfoCacheAction:
-        if format_id in ('apple-ii-2img', 'apple-ii-hdv', 'apple-ii-iie', 'apple-ii-mai') and previous_version != current_version:
-            try:
-                old = tuple(map(int, previous_version.split('.')))
-                new = tuple(map(int, current_version.split('.')))
-            except ValueError:
-                return ROMInfoCacheAction.REFRESH_ALL
-            if min(old, new) <= (0, 1, 0) < max(old, new):
-                return ROMInfoCacheAction.REFRESH_ALL
+        if (
+            format_id in ('apple-ii-2img', 'apple-ii-hdv', 'apple-ii-iie', 'apple-ii-mai')
+            and _crossed_release(previous_version, current_version, (0, 1, 0))
+        ):
+            return ROMInfoCacheAction.REFRESH_ALL
+        if (
+            format_id in ('apple-ii-d13', 'apple-ii-dos-order', 'apple-ii-prodos-order')
+            and _crossed_release(previous_version, current_version, (0, 2, 0))
+        ):
+            return ROMInfoCacheAction.REFRESH_ALL
         return super().rom_info_cache_action(format_id, previous_version, current_version)
 
 
@@ -225,14 +239,13 @@ class _MSXPlugin(
     def rom_info_cache_action(
         self: Self, format_id: str, previous_version: str, current_version: str,
     ) -> ROMInfoCacheAction:
-        if format_id in ('microsoft-msx-fdi', 'microsoft-msx-wav', 'microsoft-msx-xsa') and previous_version != current_version:
-            try:
-                old = tuple(map(int, previous_version.split('.')))
-                new = tuple(map(int, current_version.split('.')))
-            except ValueError:
-                return ROMInfoCacheAction.REFRESH_ALL
-            if min(old, new) <= (0, 1, 0) < max(old, new):
-                return ROMInfoCacheAction.REFRESH_ALL
+        if (
+            format_id in ('microsoft-msx-fdi', 'microsoft-msx-wav', 'microsoft-msx-xsa')
+            and _crossed_release(previous_version, current_version, (0, 1, 0))
+        ):
+            return ROMInfoCacheAction.REFRESH_ALL
+        if format_id in ('microsoft-msx-disk',) and _crossed_release(previous_version, current_version, (0, 2, 0)):
+            return ROMInfoCacheAction.REFRESH_ALL
         return super().rom_info_cache_action(format_id, previous_version, current_version)
 
 
@@ -344,14 +357,8 @@ class _PlatformDetectionPlugin(FormatPlugin):
     def rom_info_cache_action(
         self: Self, format_id: str, previous_version: str, current_version: str,
     ) -> ROMInfoCacheAction:
-        if format_id in self._CHANGED_FORMATS and previous_version != current_version:
-            try:
-                old = tuple(map(int, previous_version.split('.')))
-                new = tuple(map(int, current_version.split('.')))
-            except ValueError:
-                return ROMInfoCacheAction.REFRESH_ALL
-            if min(old, new) <= (0, 2, 0) < max(old, new):
-                return ROMInfoCacheAction.REFRESH_ALL
+        if format_id in self._CHANGED_FORMATS and _crossed_release(previous_version, current_version, (0, 2, 0)):
+            return ROMInfoCacheAction.REFRESH_ALL
         return super().rom_info_cache_action(format_id, previous_version, current_version)
 
 
@@ -385,7 +392,7 @@ class _CPCPlugin(
     modules=('frit.core.formats.amstrad.cpc',),
 ):
     __slots__ = ()
-    _CHANGED_FORMATS = ('amstrad-cpc-cdt', 'amstrad-cpc-voc')
+    _CHANGED_FORMATS = ('amstrad-cpc-cdt', 'amstrad-cpc-dsk', 'amstrad-cpc-edsk', 'amstrad-cpc-voc')
 
 
 class _SpectrumPlugin(

@@ -414,6 +414,11 @@ class FlatROM(
         return False
 
     @classmethod
+    def _match_headerless(cls: type[FlatROM], file: ROBinary, size: int, extension: FormatMatch) -> FormatMatch:
+        '''Combine a headerless format's extension match with content checks.'''
+        return FormatMatch.HEURISTIC_MATCH if cls._heuristic_match(file, size) else extension
+
+    @classmethod
     def _match_format(
         cls: type[FlatROM],
         file: Path | FileObjectInfo,
@@ -472,10 +477,7 @@ class FlatROM(
             # the result MUST NOT exceed what the extension check established,
             # except through the heuristic check of the contents.
             if not cls.META.headers:
-                if cls._heuristic_match(file.file, size):
-                    return FormatMatch.HEURISTIC_MATCH
-
-                return base_match
+                return cls._match_headerless(file.file, size, base_match)
 
             if base_match == FormatMatch.NO_MATCH:
                 if not cls._probe_structure(file.file, size):
