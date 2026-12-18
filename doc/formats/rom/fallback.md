@@ -8,6 +8,28 @@ any more specific format. They are only checked when no other format matches the
 all, and they are not specific to any platform, so their platform is reported as `Unknown`. No serial number is
 detected.
 
+## `fallback_d88` plugin
+
+### Generic D88 floppy disk images
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Conditional
+- **Conditions**: N88-BASIC filesystem layouts are available for 1D, 2D, and 2HD disks. FAT access requires sectors that
+  can be laid out using the first track's geometry.
+- **Supported Filesystems**: [FAT12 and FAT16](../filesystem.md#fat12-and-fat16),
+  [N88-BASIC (FAT8)](../filesystem.md#n88-basic-fat8)
+- **Verified Against Real Dumps**: No
+- **Detection**: File extension and disk structure
+- **File Extensions**: `.d88`
+- **Format ID**: `unknown-d88`
+- **Converts From**: None
+
+FRIT parses the name, density, write-protection flag, and sectors of every disk in the file. Each disk is exposed as a
+`diskNN` part containing its filesystem or its complete D88 image. FRIT checks FAT before N88-BASIC and reports the
+physical media size as unknown. Standard hashes cover the entire image, including all disk and sector headers.
+
 ## `fallback_disc` plugin
 
 Generic disc images expose filesystems only when their data contains a recognized ISO 9660 or UDF filesystem.

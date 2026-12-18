@@ -640,6 +640,10 @@
         "mattel-intellivision-cuttle-cart-3"
       ],
       [
+        "d88",
+        "unknown-d88"
+      ],
+      [
         "dc",
         "sega-dreamcast"
       ],
@@ -3330,7 +3334,8 @@
       ],
       ".d88": [
         "fujitsu-fm-towns-d88",
-        "nec-pc-88-d88"
+        "nec-pc-88-d88",
+        "unknown-d88"
       ],
       ".dck": [
         "timex-ts2068-dck"
@@ -4595,6 +4600,7 @@
       "unknown-ccd",
       "unknown-chd",
       "unknown-cue",
+      "unknown-d88",
       "unknown-iso9660",
       "unknown-isz",
       "unknown-mds",

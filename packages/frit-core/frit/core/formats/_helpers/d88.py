@@ -17,21 +17,32 @@
 from abc import abstractmethod
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
+lazy from pathlib import Path
 
+from ...file.patch import DEFAULT_LIMITS
+from ...rom.flat import FlatROM
+from ...rom.fs.fat import MEDIA_GEOMETRY, PC98_2HD_GEOMETRY
 from ...rom.magnetic import MagneticROM, _MagneticROMMeta
+lazy from ...file import open_file
 lazy from ...rom.base import ROMFile
 lazy from ...rom.fs._filesystem import _Extent, _Stream
+lazy from ...rom.fs.fat import FATImage
+lazy from ...types.format import FormatMatch, InvalidFormat
+lazy from ...util import preserve_stream_position
 
 if TYPE_CHECKING:
-    from pathlib import Path
+    from collections.abc import Collection, Sequence
     from typing import Any, Final, Self
 
+    from ...file import FileObjectInfo
+    from ...file.patch import Patch, PatchLimits
     from ...rom.base import ROMFSImage
     from ...types.file import ROBinary
     from ...types.info import InfoDict
 
 HEADER_SIZE: Final = 0x2b0
 _MAX_TRACKS: Final = 164
+_FAT_GEOMETRIES: Final = frozendict({**MEDIA_GEOMETRY, **PC98_2HD_GEOMETRY})
 
 MEDIA_2D: Final = 0x00
 MEDIA_2DD: Final = 0x10
@@ -171,6 +182,22 @@ def read_d88(source: ROBinary) -> tuple[D88Disk, ...]:
     return tuple(disks)
 
 
+def open_fat(source: ROBinary) -> FATImage | None:
+    '''Open FAT, using the PC-98 2HD geometry for disks with its shared media descriptor and no BPB.'''
+    try:
+        return FATImage(source, media_fallback=True, geometries=_FAT_GEOMETRIES)
+    except ValueError:
+        return None
+
+
+def open_d88_fat(disk: D88Disk, source: ROBinary) -> FATImage | None:
+    '''Check FAT using the first track's sector count, size and record numbering.'''
+    if not disk.tracks or not disk.tracks[0]:
+        return None
+    first = disk.tracks[0]
+    return open_fat(disk.stream(source, len(first), 0x80 << min(first[0].size_code, 7), first=min(s.record for s in first)))
+
+
 class D88ROM(
     MagneticROM,
     meta=_MagneticROMMeta,
@@ -189,7 +216,10 @@ class D88ROM(
     def __init__(self: Self, path: Path, /, **kwargs: Any) -> None:
         super().__init__(path, **kwargs)
         source = self._parts['patched']
-        self._disks = read_d88(source)
+        try:
+            self._disks = read_d88(source)
+        except ValueError as exc:
+            raise InvalidFormat(f'{path} is not a D88 disk image: {exc}') from exc
         self._filesystems = tuple(self._open_filesystem(disk, source) for disk in self._disks)
         for index, (disk, filesystem) in enumerate(zip(self._disks, self._filesystems), 1):
             self._parts[f'disk{index:02}'] = filesystem or ROMFile(file=source, name=disk.name, start=disk.offset, size=disk.size)
@@ -209,12 +239,42 @@ class D88ROM(
         '''Report whether a disk is likely to be for the platform of the format.'''
 
     @classmethod
-    def _heuristic_match(cls: type[D88ROM], file: ROBinary, size: int) -> bool:
-        try:
-            disks = read_d88(file)
-        except ValueError:
-            return False
-        return any(cls._platform_match(disk, file) for disk in disks)
+    def _match_format(
+        cls: type[D88ROM],
+        file: Path | FileObjectInfo,
+        *args: Any,
+        patches: Sequence[str | Path | Patch] = (),
+        autopatch: bool = False,
+        skip_patch_formats: Collection[str] = (),
+        skip_container_formats: Collection[str] = (),
+        patch_limits: PatchLimits = DEFAULT_LIMITS,
+        ignore_extensions: bool = False,
+        **kwargs: Any,
+    ) -> FormatMatch:
+        extension = super(FlatROM, cls)._match_format(
+            file, *args, skip_container_formats=skip_container_formats, ignore_extensions=ignore_extensions, **kwargs,
+        )
+        if extension < FormatMatch.NO_MATCH or (extension == FormatMatch.NO_MATCH and not ignore_extensions):
+            return extension
+
+        if isinstance(file, Path):
+            file = open_file(
+                file, patches=patches, autopatch=autopatch, skip_patch_formats=skip_patch_formats,
+                skip_container_formats=skip_container_formats, patch_limits=patch_limits,
+            )
+        with preserve_stream_position(file.file):
+            if file.file.seek(0, 2) not in cls.META.file_size:
+                return FormatMatch.INVALID
+            try:
+                disks = read_d88(file.file)
+                if not any(cls._platform_match(disk, file.file) for disk in disks):
+                    return FormatMatch.NO_MATCH
+            except ValueError:
+                return FormatMatch.BAD_STRUCTURE
+
+        if cls.META.fallback:
+            return FormatMatch.FULL_MATCH if extension == FormatMatch.EXTENSION_MATCH else FormatMatch.STRUCTURE_MATCH
+        return FormatMatch.HEURISTIC_MATCH
 
     @property
     def disks(self: Self) -> tuple[D88Disk, ...]:

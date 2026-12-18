@@ -87,6 +87,7 @@ The plugins of `frit.core.formats` are:
 | Fairchild | `fairchild_channel_f` |
 | Fujitsu | `fujitsu_fmtowns` |
 | GCE | `gce_vectrex` |
+| Generic D88 floppy disk images | `fallback_d88` |
 | Generic disc images | `fallback_disc` |
 | Generic Portable Sound Format | `fallback_psf` |
 | Handheld electronic games | `madrigal_mgw` |

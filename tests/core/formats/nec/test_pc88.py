@@ -23,6 +23,7 @@ import pytest
 
 from frit.core.formats.nec._n88 import LAYOUT_1D, LAYOUT_2D, LAYOUT_2HD, N88File, N88Image, N88Layout
 lazy from frit.core.formats import REGISTRY
+lazy from frit.core.formats.fallback import GenericD88
 lazy from frit.core.formats.nec.pc88 import PC88D88
 lazy from frit.core.rom.base import ROMFile
 lazy from frit.core.rom.magnetic import MagneticMedia
@@ -191,6 +192,7 @@ def test_pc88_d88(tmp_path: Path) -> None:
     assert PC88D88.file_match(path) == FormatMatch.HEURISTIC_MATCH
     assert [c.META.id for c, _ in REGISTRY.detect_format(path)] == ['nec-pc-88-d88']
     rom = PC88D88(path)
+    assert GenericD88(path).filesystems[0] is not None
     assert rom.media == MagneticMedia.FLOPPY_525
     assert isinstance(rom.filesystems[0], N88Image)
     assert rom['fs0'] is rom['data'] is rom['disk01'] is rom.filesystems[0]
@@ -213,12 +215,13 @@ def test_pc88_2hd(tmp_path: Path) -> None:
 
 
 def test_pc88_blank_2dd(tmp_path: Path) -> None:
-    '''2DD D88 images MUST only match by extension, as their N88-BASIC layout is not supported.'''
+    '''2DD D88 images without a recognized layout MUST use the generic fallback.'''
     disk = Disk()
     path = _write(tmp_path, d88(regular(disk.build(), sides=2, cylinders=40, sectors=16, size=SECTOR), media=0x10))
-    assert PC88D88.file_match(path) == FormatMatch.EXTENSION_MATCH
+    assert PC88D88.file_match(path) == FormatMatch.NO_MATCH
+    assert REGISTRY.detect_format(path) == [(GenericD88, FormatMatch.FULL_MATCH)]
     assert PC88D88(path).filesystems == (None,)
-    assert PC88D88.file_match(_write(tmp_path, b'\xff' * 0x2b0, 'bad.d88')) == FormatMatch.EXTENSION_MATCH
+    assert PC88D88.file_match(_write(tmp_path, b'\xff' * 0x2b0, 'bad.d88')) == FormatMatch.BAD_STRUCTURE
 
 
 def test_filesystem_numbering(tmp_path: Path) -> None:

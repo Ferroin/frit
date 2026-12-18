@@ -66,7 +66,7 @@ Files include whole sectors and any DOS length or address prefixes. Sparse secto
 - **Timestamps from Filesystem Metadata**: Yes
 - **Verified Against Real Dumps**: No
 - **ROM Format IDs**: `fujitsu-fm-towns-d88`, `fujitsu-fm-towns-hdm`, `microsoft-msx-disk`, `microsoft-msx-fdi`,
-  `microsoft-msx-hdd`, `microsoft-msx-xsa`
+  `microsoft-msx-hdd`, `microsoft-msx-xsa`, `unknown-d88`
 - **Conditions**: Uses the boot sector BIOS parameter block or, for ROM formats that enable fallback, a known geometry selected by
   the FAT media descriptor. Long names are skipped and files are exposed under their 8.3 names. FAT32 and exFAT are
   unsupported.
@@ -169,7 +169,7 @@ custom loader blocks, appear individually as BLOCK~N entries.
 - **Read Support**: Conditional
 - **Timestamps from Filesystem Metadata**: No
 - **Verified Against Real Dumps**: No
-- **ROM Format IDs**: `nec-pc-88-d88`
+- **ROM Format IDs**: `nec-pc-88-d88`, `unknown-d88`
 - **Conditions**: Supports 1D, 2D, and 2HD layouts with 256-byte sectors. The 1DD and 2DD layouts are unsupported. The filesystem has
   a flat directory.
 

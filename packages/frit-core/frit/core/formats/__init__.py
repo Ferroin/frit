@@ -72,7 +72,7 @@ lazy from . import (
 lazy from ..registry import FORMAT_REGISTRY as REGISTRY
 
 if TYPE_CHECKING:
-    from typing import Final, Self
+    from typing import ClassVar, Final, Self
 
 #: The manufacturer packages and platform modules providing the built-in ROM formats.
 _MODULES: Final = (
@@ -98,6 +98,7 @@ _MODULES: Final = (
     ('elektor', 'tvgc'),
     ('emerson', 'arcadia2001'),
     ('fairchild', 'channel_f'),
+    ('fallback', 'd88'),
     ('fallback', 'disc'),
     ('fallback', 'psf'),
     ('fujitsu', 'fmtowns'),
@@ -331,10 +332,54 @@ class _Atari5200Plugin(
         return super().rom_info_cache_action(format_id, previous_version, current_version)
 
 
+class _PlatformDetectionPlugin(FormatPlugin):
+    '''Refresh reports when upgrading past the release preceding a detection change.'''
+    __slots__ = ()
+
+    _CHANGED_FORMAT: ClassVar[str]
+
+    def rom_info_cache_action(
+        self: Self, format_id: str, previous_version: str, current_version: str,
+    ) -> ROMInfoCacheAction:
+        if format_id == self._CHANGED_FORMAT and previous_version != current_version:
+            try:
+                old = tuple(map(int, previous_version.split('.')))
+                new = tuple(map(int, current_version.split('.')))
+            except ValueError:
+                return ROMInfoCacheAction.REFRESH_ALL
+            if min(old, new) <= (0, 2, 0) < max(old, new):
+                return ROMInfoCacheAction.REFRESH_ALL
+        return super().rom_info_cache_action(format_id, previous_version, current_version)
+
+
+class _FMTownsPlugin(
+    _PlatformDetectionPlugin,
+    name='Built-in fujitsu fmtowns ROM formats',
+    kind=PluginKind.ROM,
+    registry=lambda: REGISTRY,
+    modules=('frit.core.formats.fujitsu.fmtowns',),
+):
+    __slots__ = ()
+    _CHANGED_FORMAT = 'fujitsu-fm-towns-d88'
+
+
+class _PC88Plugin(
+    _PlatformDetectionPlugin,
+    name='Built-in nec pc88 ROM formats',
+    kind=PluginKind.ROM,
+    registry=lambda: REGISTRY,
+    modules=('frit.core.formats.nec.pc88',),
+):
+    __slots__ = ()
+    _CHANGED_FORMAT = 'nec-pc-88-d88'
+
+
 _CONFIGURED_PLUGINS: Final = frozendict({
     ('apple', 'apple2'): _AppleIIPlugin,
+    ('fujitsu', 'fmtowns'): _FMTownsPlugin,
     ('atari', 'a5200'): _Atari5200Plugin,
     ('microsoft', 'msx'): _MSXPlugin,
+    ('nec', 'pc88'): _PC88Plugin,
     ('nintendo', 'ds'): DSPlugin,
     ('nintendo', 'gameboy'): _GameBoyPlugin,
     ('nintendo', 'gamecube'): GameCubePlugin,
