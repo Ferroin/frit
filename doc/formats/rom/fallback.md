@@ -31,8 +31,8 @@ flags, and UDF file entry timestamps, ownership, permissions, link counts, and i
   shares the CUE sheet’s stem and directory.
 - **ROM Selection**: Supply the `.cue` path, including its member path when archived. FRIT locates the companion files.
 - **Format ID**: `unknown-cue`
-- **Converts From**: `unknown-ccd`, `unknown-chd`, `unknown-iso9660`, `unknown-mds`, `unknown-nrg`, `unknown-toc`,
-  `unknown-udf`
+- **Converts From**: `unknown-ccd`, `unknown-chd`, `unknown-iso9660`, `unknown-isz`, `unknown-mds`, `unknown-
+  nrg`, `unknown-toc`, `unknown-udf`
 
 Detection requires a valid CUE sheet whose referenced files all exist and match the layout of the tracks it describes.
 Data tracks holding an ISO 9660 or UDF filesystem are exposed as that filesystem. Discs are reported as GD-ROMs when the
@@ -144,8 +144,8 @@ FRIT skips CD-Text and track flags. The track layout follows the [libMirage NRG 
 - **Detection**: Disc Structure
 - **File Extensions**: `.chd`
 - **Format ID**: `unknown-chd`
-- **Converts From**: `unknown-ccd`, `unknown-cue`, `unknown-iso9660`, `unknown-mds`, `unknown-nrg`, `unknown-toc`,
-  `unknown-udf`
+- **Converts From**: `unknown-ccd`, `unknown-cue`, `unknown-iso9660`, `unknown-isz`, `unknown-mds`, `unknown-
+  nrg`, `unknown-toc`, `unknown-udf`
 
 Detection requires a MAME CHD file holding a CD or GD-ROM, as created by `chdman createcd`, or a DVD, as created by
 `chdman createdvd`. FRIT handles CD and GD-ROM tracks as it does for generic BIN/CUE images and
@@ -164,11 +164,35 @@ other media. Filename structure is parsed.
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`
 - **Format ID**: `unknown-iso9660`
-- **Converts From**: `unknown-ccd`, `unknown-chd`, `unknown-cue`, `unknown-mds`, `unknown-nrg`, `unknown-toc`, `unknown-udf`
+- **Converts From**: `unknown-ccd`, `unknown-chd`, `unknown-cue`, `unknown-isz`, `unknown-mds`, `unknown-nrg`,
+  `unknown-toc`, `unknown-udf`
 
 Detection requires a valid ISO 9660 filesystem with 2048-byte sectors and no sector headers. The media type is reported
 as the smallest single or dual layer DVD-ROM or BD-ROM that the image fits on, or as unknown if it would also fit on a
 CD-ROM. Filename structure and the volume label are parsed.
+
+### Generic ISZ disc images
+
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Conditional
+- **Conditions**: Supports unencrypted version 1 images with a single cooked 2048-byte or raw Mode 1 2352-byte data track.
+- **Supported Filesystems**: [ISO 9660](../filesystem.md#iso-9660), [ISO 13490](../filesystem.md#iso-13490),
+  [UDF](../filesystem.md#udf)
+- **Verified Against Real Dumps**: No
+- **Detection**: ISZ header and disc structure
+- **File Extensions**: `.isz` (first segment), `.i01`, `.i02`, … or numbered `.isz` (continuations)
+- **ROM Selection**: Supply the first segment, such as `name.isz`, `name.part01.isz`, or `name.part001.isz`.
+  FRIT locates any continuation files in the same directory or archive.
+- **Format ID**: `unknown-isz`
+- **Converts From**: None
+
+ISZ stores disc sectors in zlib-compressed, bzip2-compressed, uncompressed, or zero-filled chunks. FRIT exposes the
+decoded data as one track and checks it for ISO 9660 and UDF. Raw Mode 1 tracks are reported as CD-ROMs. For cooked
+tracks, FRIT estimates the media type by size as it does for generic ISO 9660 filesystem images.
+
+[EZB Systems ISZ specification](https://www.ezbsystems.com/isz/iszspec.txt)
 
 ### Generic UDF filesystem images
 
@@ -181,8 +205,8 @@ CD-ROM. Filename structure and the volume label are parsed.
 - **Detection**: Disc Structure
 - **File Extensions**: `.iso`, `.img`
 - **Format ID**: `unknown-udf`
-- **Converts From**: `unknown-ccd`, `unknown-chd`, `unknown-cue`, `unknown-iso9660`, `unknown-mds`, `unknown-nrg`,
-  `unknown-toc`
+- **Converts From**: `unknown-ccd`, `unknown-chd`, `unknown-cue`, `unknown-iso9660`, `unknown-isz`, `unknown-
+  mds`, `unknown-nrg`, `unknown-toc`
 
 Detection requires a valid UDF filesystem. Images holding both a UDF and an ISO 9660 filesystem, such as UDF bridge
 images, are detected as this format. The media type and parsed data are as for generic ISO 9660 filesystem images.

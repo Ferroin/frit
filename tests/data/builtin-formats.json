@@ -940,6 +940,10 @@
         "unknown-iso9660"
       ],
       [
+        "isz",
+        "unknown-isz"
+      ],
+      [
         "jaguar",
         "atari-jaguar"
       ],
@@ -3533,7 +3537,8 @@
         "sega-saturn-isz",
         "sony-playstation-1-isz",
         "sony-playstation-2-isz",
-        "sony-playstation-portable-isz"
+        "sony-playstation-portable-isz",
+        "unknown-isz"
       ],
       ".j64": [
         "atari-jaguar-j64"
@@ -4591,6 +4596,7 @@
       "unknown-chd",
       "unknown-cue",
       "unknown-iso9660",
+      "unknown-isz",
       "unknown-mds",
       "unknown-nrg",
       "unknown-portable-sound-format",
