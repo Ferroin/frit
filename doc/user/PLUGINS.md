@@ -91,6 +91,7 @@ The plugins of `frit.core.formats` are:
 | Generic disc images | `fallback_disc` |
 | Generic Portable Sound Format | `fallback_psf` |
 | Generic TZX tape dumps | `fallback_tzx` |
+| Generic VOC audio files | `fallback_voc` |
 | Generic WAV audio files | `fallback_wav` |
 | Handheld electronic games | `madrigal_mgw` |
 | Interton | `interton_vc4000` |

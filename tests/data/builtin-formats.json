@@ -2484,6 +2484,10 @@
         "nintendo-virtual-boy"
       ],
       [
+        "voc",
+        "unknown-voc"
+      ],
+      [
         "w4",
         "wasm4-wasm4"
       ],
@@ -4097,7 +4101,8 @@
         "gce-vectrex"
       ],
       ".voc": [
-        "amstrad-cpc-voc"
+        "amstrad-cpc-voc",
+        "unknown-voc"
       ],
       ".wad": [
         "doom-wad",
@@ -4619,6 +4624,7 @@
       "unknown-toc",
       "unknown-tzx",
       "unknown-udf",
+      "unknown-voc",
       "unknown-wav",
       "uzebox-uzebox",
       "vircon32-v32",
