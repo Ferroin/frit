@@ -211,6 +211,7 @@ _BUILTIN_PLUGINS: Final = {
         'timex_ts2068',
         'uzebox_uzebox',
         'vircon32_vircon32',
+        'vmlabs_nuon',
         'wasm4_wasm4',
         'watara_supervision',
         'welback_megaduck',

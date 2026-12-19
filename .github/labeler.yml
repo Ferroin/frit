@@ -554,6 +554,14 @@ component/formats/vircon32:
               - packages/frit-core/frit/core/formats/vircon32/**
               - tests/core/formats/vircon32/**
 
+component/formats/vmlabs:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - doc/formats/rom/vmlabs.md
+              - packages/frit-core/frit/core/formats/vmlabs/**
+              - tests/core/formats/vmlabs/**
+
 component/formats/philips:
   - any:
       - changed-files:

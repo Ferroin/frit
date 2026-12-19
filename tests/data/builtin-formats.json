@@ -1460,6 +1460,22 @@
         "unknown-nrg"
       ],
       [
+        "nuon",
+        "vmlabs-nuon"
+      ],
+      [
+        "nuon-bles",
+        "vmlabs-nuon-bles"
+      ],
+      [
+        "nuon-coff",
+        "vmlabs-nuon-coff"
+      ],
+      [
+        "nuon-romdisk",
+        "vmlabs-nuon-romdisk"
+      ],
+      [
         "odyssey2",
         "magnavox-odyssey2"
       ],
@@ -3118,6 +3134,11 @@
         "super-nintendo-entertainment-system-swc",
         "super-nintendo-entertainment-system-gdsf",
         "super-nintendo-entertainment-system-raw"
+      ],
+      "vmlabs-nuon": [
+        "vmlabs-nuon-coff",
+        "vmlabs-nuon-bles",
+        "vmlabs-nuon-romdisk"
       ]
     },
     "extensions": {
@@ -3291,6 +3312,9 @@
         "microsoft-xbox-cci",
         "nintendo-3ds-cci"
       ],
+      ".cd": [
+        "vmlabs-nuon-romdisk"
+      ],
       ".cdf": [
         "atari-7800-cdf"
       ],
@@ -3355,7 +3379,8 @@
       ],
       ".cof": [
         "atari-jaguar-coff",
-        "unknown-coff"
+        "unknown-coff",
+        "vmlabs-nuon-coff"
       ],
       ".coff": [
         "unknown-coff"
@@ -3892,6 +3917,9 @@
       ".nsfe": [
         "nintendo-entertainment-system-nsfe"
       ],
+      ".nuon": [
+        "vmlabs-nuon-romdisk"
+      ],
       ".nx": [
         "lowresnx-nx"
       ],
@@ -4022,6 +4050,11 @@
         "sega-game-gear",
         "sega-master-system-legacy",
         "sega-master-system-modern"
+      ],
+      ".run": [
+        "vmlabs-nuon-bles",
+        "vmlabs-nuon-coff",
+        "vmlabs-nuon-romdisk"
       ],
       ".rvz": [
         "nintendo-gamecube-rvz",
@@ -4793,6 +4826,9 @@
       "unknown-wav",
       "uzebox-uzebox",
       "vircon32-v32",
+      "vmlabs-nuon-bles",
+      "vmlabs-nuon-coff",
+      "vmlabs-nuon-romdisk",
       "wasm4-wasm4",
       "watara-supervision",
       "welback-megaduck"

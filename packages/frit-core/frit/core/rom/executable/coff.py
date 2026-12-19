@@ -40,6 +40,7 @@ _OPT_MAGICS: Final = frozenset({
 
 # Big-endian COFF, ECOFF, and XCOFF magic numbers: magic -> (variant, bits, machine_name)
 _BE_MAGICS: Final = frozendict({
+    0x0120: ('COFF', 32, 'NUON'),
     0x0150: ('COFF', 32, 'M68K'),
     0x0151: ('COFF', 32, 'M68K'),
     0x0152: ('COFF', 32, 'M68K'),
