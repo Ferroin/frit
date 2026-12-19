@@ -1080,14 +1080,6 @@ its first hunk.
 
 [WHDLoad documentation](https://whdload.de/docs/en/dump.html)
 
-#### Commodore Amiga executable in hunk format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.exe`
-
-Executables start with the big-endian `0x000003F3` (`HUNK_HEADER`) signature followed by resident library names, hunk
-table size, and typed code, data, BSS, and relocation hunks. Amiga executables usually have no file extension.
-
 #### Commodore Amiga Kickstart firmware image
 
 - **Support Planned**: Yes

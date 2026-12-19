@@ -50,6 +50,9 @@ They apply to `doc/formats/`. When it has to be kept in sync with the format imp
     `Format` column.
 - The `Fallback Formats` table MUST list generic ROM formats used to match unrecognized ROMs. A short description
   above the table MUST explain that these formats provide as much functionality as FRIT can support for those ROMs.
+- For documentation purposes, `Digital Formats` MUST include executables, programs, applications, and single-file
+  packages. `Other Formats` MUST include snapshots, firmware, descriptor and configuration files, sound formats, and
+  formats that are inherently folders or non-package archives.
 - `Detect`, `Read`, and `Write` in the summary tables MUST be `✅` exactly when FRIT can, respectively, identify files in
   that format, extract data from or otherwise process them, and create them in every form of the format, without
   configuration options or optional packages, and `❌` when it cannot. They MUST be `✴️` when optional native
