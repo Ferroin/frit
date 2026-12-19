@@ -108,6 +108,7 @@ class Platform(StrEnum):
     UNKNOWN = 'Unknown'
     UZEBOX = 'Uzebox'
     VIDEO_CD = 'Video CD'
+    VM_LABS_NUON = 'VM Labs NUON'
     WASM_4 = 'WASM-4'
     WATARA_SUPERVISION = 'Watara Supervision'
     CHAILOVE = 'ChaiLove'
