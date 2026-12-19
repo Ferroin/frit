@@ -21,7 +21,7 @@ dependencies = [
     "frit-core==0.2.0",
     "platformdirs ~=4.14.5",
     "pydantic ~=2.14.3",
-    "pyyaml ~=6.0.3",
+    "pyyaml~=6.0.5",
 ]
 
 [project.urls]
