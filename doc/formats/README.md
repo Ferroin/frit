@@ -639,10 +639,16 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Arduboy FX program in Intel HEX format](./rom/arduboy.md#arduboy-fx-program-in-intel-hex-format) | ✅ | ✅ | ❌ | — | ✅ |
 | [Arduboy game package](./rom/arduboy.md#arduboy-game-package) | ✅ | ✅ | ❌ | — | ❌ |
 | [Arduboy program in Intel HEX format](./rom/arduboy.md#arduboy-program-in-intel-hex-format) | ✅ | ✅ | ❌ | — | ✅ |
+| [Atari 8-bit computer executable in XEX format](./UNSUPPORTED.md#atari-8-bit-computer-executable-in-xex-format) | ❌ | ❌ | ❌ | — | — |
+| [Atari 8-bit computer tokenized BASIC program](./UNSUPPORTED.md#atari-8-bit-computer-tokenized-basic-program) | ❌ | ❌ | ❌ | — | — |
 | [Atari Jaguar executable in COFF format](./rom/atari.md#atari-jaguar-executable-in-coff-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Atari Jaguar executable in DRI absolute format](./rom/atari.md#atari-jaguar-executable-in-dri-absolute-format) | ✅ | ✅ | ❌ | — | ❌ |
+| [Atari Jaguar executable in DRI/Alcyon format](./rom/atari.md#atari-jaguar-executable-in-drialcyon-format) | ✅ | ✅ | ❌ | — | ❌ |
+| [Atari Jaguar executable in Jaguar Server format](./rom/atari.md#atari-jaguar-executable-in-jaguar-server-format) | ✅ | ✅ | ❌ | — | ❌ |
+| [Atari Jaguar executable in raw format](./UNSUPPORTED.md#atari-jaguar-executable-in-raw-format) | ❌ | ❌ | ❌ | — | — |
 | [Atari Jaguar executable with legacy RAM load header](./UNSUPPORTED.md#atari-jaguar-executable-with-legacy-ram-load-header) | ❌ | ❌ | ❌ | — | — |
 | [Atari Lynx RAM-loadable program in BLL / BS93 format](./rom/atari.md#atari-lynx-ram-loadable-program-in-bll--bs93-format) | ✅ | ✅ | ❌ | — | ❌ |
+| [Atari ST executable in GEMDOS format](./UNSUPPORTED.md#atari-st-executable-in-gemdos-format) | ❌ | ❌ | ❌ | — | — |
 | [BBK electronic dictionary game in GAM format](./UNSUPPORTED.md#bbk-electronic-dictionary-game-in-gam-format) | ❌ | ❌ | ❌ | — | — |
 | [Boom Extended DeHackEd patch](./rom/doom.md#boom-extended-dehacked-patch) | ⚠️ | ✅ | ❌ | — | ✅ |
 | [BytePusher memory image](./rom/bytepusher.md#bytepusher-memory-image) | ⚠️ | ✅ | ❌ | — | ❌ |
@@ -650,23 +656,24 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [CHIP-8 / S-CHIP / XO-CHIP bytecode program](./rom/chip8.md#chip-8--s-chip--xo-chip-bytecode-program) | ✅ | ✅ | ❌ | — | ✅ |
 | [Commodore Amiga executable in Hunk format](./rom/commodore.md#commodore-amiga-executable-in-hunk-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Commodore Amiga software package in RP9 format](./UNSUPPORTED.md#commodore-amiga-software-package-in-rp9-format) | ❌ | ❌ | ❌ | — | — |
-| [Commodore Amiga unpacked WHDLoad installation](./UNSUPPORTED.md#commodore-amiga-unpacked-whdload-installation) | ❌ | ❌ | ❌ | — | — |
 | [Commodore Amiga WHDLoad package in LHA format](./UNSUPPORTED.md#commodore-amiga-whdload-package-in-lha-format) | ❌ | ❌ | ❌ | — | — |
-| [Commodore disk file archive in LyNX format](./UNSUPPORTED.md#commodore-disk-file-archive-in-lynx-format) | ❌ | ❌ | ❌ | — | — |
+| [Commodore program file in PRG format](./UNSUPPORTED.md#commodore-program-file-in-prg-format) | ❌ | ❌ | ❌ | — | — |
 | [Coolbar application in CBE format](./UNSUPPORTED.md#coolbar-application-in-cbe-format) | ❌ | ❌ | ❌ | — | — |
 | [DeHackEd patch](./rom/doom.md#dehacked-patch) | ✅ | ✅ | ❌ | — | ✅ |
 | [Dingoo A320 application in CCDL format](./UNSUPPORTED.md#dingoo-a320-application-in-ccdl-format) | ❌ | ❌ | ❌ | — | — |
 | [DOOM engine mod archive in PK3 format](./rom/doom.md#doom-engine-mod-archive-in-pk3-format) | ✅ | ✅ | ❌ | — | ✅ |
 | [DOOM engine WAD archive](./rom/doom.md#doom-engine-wad-archive) | ✅ | ✅ | ❌ | — | ✅ |
-| [DOSBox Pure configuration overlay in DOSC format](./UNSUPPORTED.md#dosbox-pure-configuration-overlay-in-dosc-format) | ❌ | ❌ | ❌ | — | — |
 | [DOSBox Pure game package in DOSZ format](./UNSUPPORTED.md#dosbox-pure-game-package-in-dosz-format) | ❌ | ❌ | ❌ | — | — |
+| [Elektor TV Games Computer program in PGM format](./UNSUPPORTED.md#elektor-tv-games-computer-program-in-pgm-format) | ❌ | ❌ | ❌ | — | — |
+| [Elektor TV Games Computer program in TVC format](./rom/elektor.md#elektor-tv-games-computer-program-in-tvc-format) | ⚠️ | ✅ | ❌ | — | ✅ |
 | [Enterprise 64 / 128 program in EXOS module format](./UNSUPPORTED.md#enterprise-64--128-program-in-exos-module-format) | ❌ | ❌ | ❌ | — | — |
 | [Enterprise compressed program in DTF format](./UNSUPPORTED.md#enterprise-compressed-program-in-dtf-format) | ❌ | ❌ | ❌ | — | — |
 | [GamePark GP32 executable in FXE format](./UNSUPPORTED.md#gamepark-gp32-executable-in-fxe-format) | ❌ | ❌ | ❌ | — | — |
 | [Gemei A330 application in CCDL format](./UNSUPPORTED.md#gemei-a330-application-in-ccdl-format) | ❌ | ❌ | ❌ | — | — |
 | [Handheld electronic game simulator bundle in MGW format](./rom/madrigal.md#handheld-electronic-game-simulator-bundle-in-mgw-format) | ⚠️ | ✅ | ❌ | — | ✅ |
+| [Interton VC 4000 program in PGM format](./UNSUPPORTED.md#interton-vc-4000-program-in-pgm-format) | ❌ | ❌ | ❌ | — | — |
+| [Interton VC 4000 program in TVC format](./UNSUPPORTED.md#interton-vc-4000-program-in-tvc-format) | ❌ | ❌ | ❌ | — | — |
 | [Java ME application archive in JAR format](./rom/j2me.md#java-me-application-archive-in-jar-format) | ✅ | ✅ | ❌ | — | ✅ |
-| [Java ME application descriptor in JAD format](./rom/j2me.md#java-me-application-descriptor-in-jad-format) | ⚠️ | ✅ | ❌ | — | ✅ |
 | [Java ME application with JAD descriptor](./UNSUPPORTED.md#java-me-application-with-jad-descriptor) | ❌ | ❌ | ❌ | — | — |
 | [KDDI ezplus application package in KJX format](./UNSUPPORTED.md#kddi-ezplus-application-package-in-kjx-format) | ❌ | ❌ | ❌ | — | — |
 | [LavaX program in LAV format](./UNSUPPORTED.md#lavax-program-in-lav-format) | ❌ | ❌ | ❌ | — | — |
@@ -681,6 +688,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Microsoft Windows executable in NE format](./rom/microsoft.md#microsoft-windows-executable-in-ne-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Microsoft Windows executable in PE format](./rom/microsoft.md#microsoft-windows-executable-in-pe-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Microsoft Windows executable in PE32+ format](./rom/microsoft.md#microsoft-windows-executable-in-pe32-format) | ✅ | ✅ | ❌ | — | ❌ |
+| [Microsoft Xbox 360 executable in XEX format](./UNSUPPORTED.md#microsoft-xbox-360-executable-in-xex-format) | ❌ | ❌ | ❌ | — | — |
 | [Microsoft Xbox 360 game package in STFS format](./UNSUPPORTED.md#microsoft-xbox-360-game-package-in-stfs-format) | ❌ | ❌ | ❌ | — | — |
 | [Microsoft Xbox 360 game package in SVOD format](./UNSUPPORTED.md#microsoft-xbox-360-game-package-in-svod-format) | ❌ | ❌ | ❌ | — | — |
 | [MS-DOS batch script](./UNSUPPORTED.md#ms-dos-batch-script) | ❌ | ❌ | ❌ | — | — |
@@ -704,7 +712,6 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Nintendo Wii U executable in RPX format](./UNSUPPORTED.md#nintendo-wii-u-executable-in-rpx-format) | ❌ | ❌ | ❌ | — | — |
 | [Nintendo Wii U homebrew bundle in WUHB format](./UNSUPPORTED.md#nintendo-wii-u-homebrew-bundle-in-wuhb-format) | ❌ | ❌ | ❌ | — | — |
 | [Nintendo Wii U homebrew executable in ELF format](./UNSUPPORTED.md#nintendo-wii-u-homebrew-executable-in-elf-format) | ❌ | ❌ | ❌ | — | — |
-| [Nintendo Wii U title in Loadiine format](./UNSUPPORTED.md#nintendo-wii-u-title-in-loadiine-format) | ❌ | ❌ | ❌ | — | — |
 | [Nintendo Wii U title in NUS package format](./UNSUPPORTED.md#nintendo-wii-u-title-in-nus-package-format) | ❌ | ❌ | ❌ | — | — |
 | [Nokia N-Gage 2.0 game package](./UNSUPPORTED.md#nokia-n-gage-20-game-package) | ❌ | ❌ | ❌ | — | — |
 | [Nokia N-Gage installation package in SIS format](./UNSUPPORTED.md#nokia-n-gage-installation-package-in-sis-format) | ❌ | ❌ | ❌ | — | — |
@@ -717,15 +724,12 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [PICO-8 cartridge in raw format](./rom/pico8.md#pico-8-cartridge-in-raw-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [PICO-8 cartridge in text format](./rom/pico8.md#pico-8-cartridge-in-text-format) | ✅ | ✅ | ❌ | — | ✅ |
 | [Rumbledethumps Picocomputer 6502 program in RP6502 format](./UNSUPPORTED.md#rumbledethumps-picocomputer-6502-program-in-rp6502-format) | ❌ | ❌ | ❌ | — | — |
-| [Sega Dreamcast VMU file descriptor in VMI format](./UNSUPPORTED.md#sega-dreamcast-vmu-file-descriptor-in-vmi-format) | ❌ | ❌ | ❌ | — | — |
 | [Sega Dreamcast VMU file in Nexus DCI format](./UNSUPPORTED.md#sega-dreamcast-vmu-file-in-nexus-dci-format) | ❌ | ❌ | ❌ | — | — |
 | [Sega Dreamcast VMU file in VMS format](./UNSUPPORTED.md#sega-dreamcast-vmu-file-in-vms-format) | ❌ | ❌ | ❌ | — | — |
-| [Sega Lindbergh extracted arcade game dump](./UNSUPPORTED.md#sega-lindbergh-extracted-arcade-game-dump) | ❌ | ❌ | ❌ | — | — |
 | [SnowFish application in SFA format](./UNSUPPORTED.md#snowfish-application-in-sfa-format) | ❌ | ❌ | ❌ | — | — |
 | [Sony PlayStation 2 executable in ELF format](./rom/sony.md#sony-playstation-2-executable-in-elf-format) | ⚠️ | ⚠️ | ❌ | — | ✅ |
 | [Sony PlayStation 2 IOP module in IRX format](./rom/sony.md#sony-playstation-2-iop-module-in-irx-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Sony PlayStation 3 executable with adjacent title metadata](./UNSUPPORTED.md#sony-playstation-3-executable-with-adjacent-title-metadata) | ❌ | ❌ | ❌ | — | — |
-| [Sony PlayStation 3 installed title directory](./UNSUPPORTED.md#sony-playstation-3-installed-title-directory) | ❌ | ❌ | ❌ | — | — |
 | [Sony PlayStation 3 package in PKG format](./UNSUPPORTED.md#sony-playstation-3-package-in-pkg-format) | ❌ | ❌ | ❌ | — | — |
 | [Sony PlayStation 3 signed executable in SELF format](./UNSUPPORTED.md#sony-playstation-3-signed-executable-in-self-format) | ❌ | ❌ | ❌ | — | — |
 | [Sony PlayStation 3 standalone executable in ELF format](./UNSUPPORTED.md#sony-playstation-3-standalone-executable-in-elf-format) | ❌ | ❌ | ❌ | — | — |
@@ -739,7 +743,6 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Sunplus Native32 ARGB application in SGM format](./UNSUPPORTED.md#sunplus-native32-argb-application-in-sgm-format) | ❌ | ❌ | ❌ | — | — |
 | [Sunplus Native32 YUV application in SMF / SSL format](./UNSUPPORTED.md#sunplus-native32-yuv-application-in-smf--ssl-format) | ❌ | ❌ | ❌ | — | — |
 | [Sunplus SPMP8000 / SPCA556 program in NGame1.0 format](./UNSUPPORTED.md#sunplus-spmp8000--spca556-program-in-ngame10-format) | ❌ | ❌ | ❌ | — | — |
-| [Super Nintendo Entertainment System / Super Famicom cartridge in BML game folder format](./rom/nintendo.md#super-nintendo-entertainment-system--super-famicom-cartridge-in-bml-game-folder-format) | ⚠️ | ⚠️ | ❌ | — | ❌ |
 | [TI-83 / TI-83 Plus calculator program transfer file](./UNSUPPORTED.md#ti-83--ti-83-plus-calculator-program-transfer-file) | ❌ | ❌ | ❌ | — | — |
 | [TI-83 calculator memory backup transfer file](./UNSUPPORTED.md#ti-83-calculator-memory-backup-transfer-file) | ❌ | ❌ | ❌ | — | — |
 | [TI-83 calculator variable group transfer file](./UNSUPPORTED.md#ti-83-calculator-variable-group-transfer-file) | ❌ | ❌ | ❌ | — | — |
@@ -752,7 +755,6 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [VM Labs NUON executable in COFF format](./UNSUPPORTED.md#vm-labs-nuon-executable-in-coff-format) | ❌ | ❌ | ❌ | — | — |
 | [VM Labs NUON program image in NUONROM-DISK format](./UNSUPPORTED.md#vm-labs-nuon-program-image-in-nuonrom-disk-format) | ❌ | ❌ | ❌ | — | — |
 | [WASM-4 game dump](./rom/wasm4.md#wasm-4-game-dump) | ✅ | ✅ | ❌ | — | ✅ |
-| [Zeebo extracted BREW application](./UNSUPPORTED.md#zeebo-extracted-brew-application) | ❌ | ❌ | ❌ | — | — |
 | [Zeebo zipped BREW application](./UNSUPPORTED.md#zeebo-zipped-brew-application) | ❌ | ❌ | ❌ | — | — |
 
 ### Other Formats
@@ -761,33 +763,24 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 |:--- |:---:|:---:|:---:|:---:|:---:|
 | [Amstrad CPC snapshot in SNA format](./rom/amstrad.md#amstrad-cpc-snapshot-in-sna-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Arcade ROM set in FinalBurn Neo / MAME format](./rom/arcade.md#arcade-rom-set-in-finalburn-neo--mame-format) | ✅ | ✅ | ✅ | — | ✅ |
-| [Atari 8-bit computer executable in XEX format](./UNSUPPORTED.md#atari-8-bit-computer-executable-in-xex-format) | ❌ | ❌ | ❌ | — | — |
-| [Atari 8-bit computer tokenized BASIC program](./UNSUPPORTED.md#atari-8-bit-computer-tokenized-basic-program) | ❌ | ❌ | ❌ | — | — |
-| [Atari Jaguar executable in DRI/Alcyon format](./rom/atari.md#atari-jaguar-executable-in-drialcyon-format) | ✅ | ✅ | ❌ | — | ❌ |
-| [Atari Jaguar executable in Jaguar Server format](./rom/atari.md#atari-jaguar-executable-in-jaguar-server-format) | ✅ | ✅ | ❌ | — | ❌ |
-| [Atari Jaguar executable in raw format](./UNSUPPORTED.md#atari-jaguar-executable-in-raw-format) | ❌ | ❌ | ❌ | — | — |
-| [Atari ST executable in GEMDOS format](./UNSUPPORTED.md#atari-st-executable-in-gemdos-format) | ❌ | ❌ | ❌ | — | — |
 | [Atari ST TOS firmware image](./UNSUPPORTED.md#atari-st-tos-firmware-image) | ❌ | ❌ | ❌ | — | — |
 | [Bandai WonderSwan sound rip in WSR format](./rom/bandai.md#bandai-wonderswan-sound-rip-in-wsr-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [BizHawk Multidisk Bundler XML](./rom/bizhawk.md#bizhawk-multidisk-bundler-xml) | ✅ | ✅ | ❌ | — | ❌ |
 | [Commodore Amiga encrypted Kickstart firmware image](./UNSUPPORTED.md#commodore-amiga-encrypted-kickstart-firmware-image) | ❌ | ❌ | ❌ | — | — |
-| [Commodore Amiga executable in hunk format](./UNSUPPORTED.md#commodore-amiga-executable-in-hunk-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore Amiga Kickstart firmware image](./UNSUPPORTED.md#commodore-amiga-kickstart-firmware-image) | ❌ | ❌ | ❌ | — | — |
+| [Commodore Amiga unpacked WHDLoad installation](./UNSUPPORTED.md#commodore-amiga-unpacked-whdload-installation) | ❌ | ❌ | ❌ | — | — |
+| [Commodore disk file archive in LyNX format](./UNSUPPORTED.md#commodore-disk-file-archive-in-lynx-format) | ❌ | ❌ | ❌ | — | — |
 | [Commodore PC64 file container in P00 / S00 / U00 / R00 format](./UNSUPPORTED.md#commodore-pc64-file-container-in-p00--s00--u00--r00-format) | ❌ | ❌ | ❌ | — | — |
-| [Commodore program file in PRG format](./UNSUPPORTED.md#commodore-program-file-in-prg-format) | ❌ | ❌ | ❌ | — | — |
+| [DOSBox Pure configuration overlay in DOSC format](./UNSUPPORTED.md#dosbox-pure-configuration-overlay-in-dosc-format) | ❌ | ❌ | ❌ | — | — |
 | [EasyRPG game launcher descriptor](./UNSUPPORTED.md#easyrpg-game-launcher-descriptor) | ❌ | ❌ | ❌ | — | — |
-| [Elektor TV Games Computer program in PGM format](./UNSUPPORTED.md#elektor-tv-games-computer-program-in-pgm-format) | ❌ | ❌ | ❌ | — | — |
-| [Elektor TV Games Computer program in TVC format](./rom/elektor.md#elektor-tv-games-computer-program-in-tvc-format) | ⚠️ | ✅ | ❌ | — | ✅ |
 | [GamePark GP32 firmware dump](./UNSUPPORTED.md#gamepark-gp32-firmware-dump) | ❌ | ❌ | ❌ | — | — |
-| [Interton VC 4000 program in PGM format](./UNSUPPORTED.md#interton-vc-4000-program-in-pgm-format) | ❌ | ❌ | ❌ | — | — |
-| [Interton VC 4000 program in TVC format](./UNSUPPORTED.md#interton-vc-4000-program-in-tvc-format) | ❌ | ❌ | ❌ | — | — |
+| [Java ME application descriptor in JAD format](./rom/j2me.md#java-me-application-descriptor-in-jad-format) | ⚠️ | ✅ | ❌ | — | ✅ |
 | [Jupiter Cantab Jupiter Ace snapshot in ACE format](./UNSUPPORTED.md#jupiter-cantab-jupiter-ace-snapshot-in-ace-format) | ❌ | ❌ | ❌ | — | — |
 | [LaserDisc arcade game in Singe 1 format](./UNSUPPORTED.md#laserdisc-arcade-game-in-singe-1-format) | ❌ | ❌ | ❌ | — | — |
 | [LaserDisc arcade game in Singe 2 format](./UNSUPPORTED.md#laserdisc-arcade-game-in-singe-2-format) | ❌ | ❌ | ❌ | — | — |
 | [LaserDisc arcade ROM and media set with Daphne framefile](./UNSUPPORTED.md#laserdisc-arcade-rom-and-media-set-with-daphne-framefile) | ❌ | ❌ | ❌ | — | — |
 | [M3U Playlist](./rom/media.md#m3u-playlist) | ✅ | ✅ | ❌ | — | ✅ |
 | [Mednafen Apple II configuration in MAI format](./rom/apple.md#mednafen-apple-ii-configuration-in-mai-format) | ✅ | ✅ | ❌ | — | ❌ |
-| [Microsoft Xbox 360 executable in XEX format](./UNSUPPORTED.md#microsoft-xbox-360-executable-in-xex-format) | ❌ | ❌ | ❌ | — | — |
 | [Microsoft Xbox 360 game archive in ZAR format](./UNSUPPORTED.md#microsoft-xbox-360-game-archive-in-zar-format) | ❌ | ❌ | ❌ | — | — |
 | [NEC PC Engine sound rip in HES format](./rom/nec.md#nec-pc-engine-sound-rip-in-hes-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [NES / Famicom sound rip in NSF format](./rom/nintendo.md#nes--famicom-sound-rip-in-nsf-format) | ✅ | ✅ | ❌ | — | ❌ |
@@ -797,11 +790,14 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Nintendo Satellaview memory pack dump with SWC copier header](./rom/nintendo.md#nintendo-satellaview-memory-pack-dump-with-swc-copier-header) | ✅ | ✅ | ❌ | — | ❌ |
 | [Nintendo Satellaview raw memory pack dump](./rom/nintendo.md#nintendo-satellaview-raw-memory-pack-dump) | ✅ | ✅ | ✅ | — | ❌ |
 | [Nintendo Wii U game archive in WUA format](./UNSUPPORTED.md#nintendo-wii-u-game-archive-in-wua-format) | ❌ | ❌ | ❌ | — | — |
+| [Nintendo Wii U title in Loadiine format](./UNSUPPORTED.md#nintendo-wii-u-title-in-loadiine-format) | ❌ | ❌ | ❌ | — | — |
 | [RPG Maker 2000 / 2003 game database in LDB format](./UNSUPPORTED.md#rpg-maker-2000--2003-game-database-in-ldb-format) | ❌ | ❌ | ❌ | — | — |
 | [ScummVM game launcher descriptor](./UNSUPPORTED.md#scummvm-game-launcher-descriptor) | ❌ | ❌ | ❌ | — | — |
 | [Sega CD / Mega CD boot firmware image](./rom/sega.md#sega-cd--mega-cd-boot-firmware-image) | ✅ | ✅ | ❌ | — | ❌ |
 | [Sega Dreamcast VMU BIOS ROM dump](./UNSUPPORTED.md#sega-dreamcast-vmu-bios-rom-dump) | ❌ | ❌ | ❌ | — | — |
+| [Sega Dreamcast VMU file descriptor in VMI format](./UNSUPPORTED.md#sega-dreamcast-vmu-file-descriptor-in-vmi-format) | ❌ | ❌ | ❌ | — | — |
 | [Sega Dreamcast VMU flash image](./UNSUPPORTED.md#sega-dreamcast-vmu-flash-image) | ❌ | ❌ | ❌ | — | — |
+| [Sega Lindbergh extracted arcade game dump](./UNSUPPORTED.md#sega-lindbergh-extracted-arcade-game-dump) | ❌ | ❌ | ❌ | — | — |
 | [Sega Saturn sound rip in SSF format](./rom/sega.md#sega-saturn-sound-rip-in-ssf-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Sega TMSS boot firmware image](./rom/sega.md#sega-tmss-boot-firmware-image) | ✅ | ✅ | ❌ | — | ❌ |
 | [Sinclair ZX Spectrum multi-load snapshot in SLT format](./rom/sinclair.md#sinclair-zx-spectrum-multi-load-snapshot-in-slt-format) | ⚠️ | ✅ | ❌ | — | ❌ |
@@ -813,13 +809,16 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Sinclair ZX Spectrum snapshot in Z80 format](./rom/sinclair.md#sinclair-zx-spectrum-snapshot-in-z80-format) | ⚠️ | ✅ | ❌ | — | ❌ |
 | [Sinclair ZX Spectrum snapshot in ZXS format](./rom/sinclair.md#sinclair-zx-spectrum-snapshot-in-zxs-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Sony PlayStation 3 disc dump in JB folder format](./UNSUPPORTED.md#sony-playstation-3-disc-dump-in-jb-folder-format) | ❌ | ❌ | ❌ | — | — |
+| [Sony PlayStation 3 installed title directory](./UNSUPPORTED.md#sony-playstation-3-installed-title-directory) | ❌ | ❌ | ❌ | — | — |
 | [Sony PlayStation sound rip in PSF format](./rom/sony.md#sony-playstation-sound-rip-in-psf-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Sony PlayStation Vita game dump in NoNpDrm format](./UNSUPPORTED.md#sony-playstation-vita-game-dump-in-nonpdrm-format) | ❌ | ❌ | ❌ | — | — |
 | [Sony PocketStation kernel ROM dump](./UNSUPPORTED.md#sony-pocketstation-kernel-rom-dump) | ❌ | ❌ | ❌ | — | — |
 | [Sony PocketStation memory card image](./UNSUPPORTED.md#sony-pocketstation-memory-card-image) | ❌ | ❌ | ❌ | — | — |
 | [Super NES sound rip in SNSF format](./rom/nintendo.md#super-nes-sound-rip-in-snsf-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Super NES sound rip in SPC format](./rom/nintendo.md#super-nes-sound-rip-in-spc-format) | ✅ | ✅ | ❌ | — | ❌ |
+| [Super Nintendo Entertainment System / Super Famicom cartridge in BML game folder format](./rom/nintendo.md#super-nintendo-entertainment-system--super-famicom-cartridge-in-bml-game-folder-format) | ⚠️ | ⚠️ | ❌ | — | ❌ |
 | [TI-83 / TI-83 Plus system ROM dump](./UNSUPPORTED.md#ti-83--ti-83-plus-system-rom-dump) | ❌ | ❌ | ❌ | — | — |
+| [Zeebo extracted BREW application](./UNSUPPORTED.md#zeebo-extracted-brew-application) | ❌ | ❌ | ❌ | — | — |
 
 ### Fallback Formats
 
