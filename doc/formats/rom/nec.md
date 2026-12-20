@@ -50,9 +50,11 @@ MFM sectors expose N88-BASIC filesystems on 1D, 2D, and 2HD disks.
 - **Detect Support**: Conditional
 - **Read Support**: Conditional
 - **Write Support**: No
-- **Filesystem Access**: Not Applicable
-- **Conditions**: Detection and full sector reading require an ordinary single-volume (`TD`) image with a recognized
-  1D, 2D, or 2HD N88-BASIC FAT track. Advanced LZSS-compressed (`td`) images fall back to the generic TeleDisk format.
+- **Filesystem Access**: Conditional
+- **Conditions**: Detection, full sector reading, and filesystem access require an ordinary single-volume (`TD`) image
+  with a recognized 1D, 2D, or 2HD N88-BASIC FAT track. Advanced LZSS-compressed (`td`), 1DD, and 2DD images are
+  unsupported.
+- **Supported Filesystems**: [N88-BASIC (FAT8)](../filesystem.md#n88-basic-fat8)
 - **Verified Against Real Dumps**: No
 - **Detection**: 12-byte `TD` header with valid CRC-16 and N88-BASIC FAT track
 - **File Extensions**: `.td0`
@@ -60,6 +62,7 @@ MFM sectors expose N88-BASIC filesystems on 1D, 2D, and 2HD disks.
 - **Converts From**: None
 
 Validates the 12-byte Sydex TeleDisk header and CRC-16, reporting the version, side count, and compression flag.
+Decoded sectors from ordinary single-volume images expose N88-BASIC filesystems on 1D, 2D, and 2HD disks.
 
 ## `nec_pce` plugin
 
