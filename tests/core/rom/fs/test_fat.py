@@ -137,6 +137,21 @@ def test_bpb_label() -> None:
     assert _fs(bytes(Volume(label='BOOTLABEL').image)).name == 'BOOTLABEL'
 
 
+@pytest.mark.parametrize('opcode', (0x60, 0x00))
+def test_non_x86_boot_sector(opcode: int) -> None:
+    '''Non-x86 boot opcodes (e.g. 68000 BRA 0x60 or 0x00) MUST require require_x86_jump=False.'''
+    volume = Volume()
+    volume.image[0] = opcode
+    with pytest.raises(ValueError):
+        FATImage(BytesIO(bytes(volume.image)))
+    fs = FATImage(BytesIO(bytes(volume.image)), require_x86_jump=False)
+    assert fs.has_bpb is True
+    assert fs.fat_bits == 12
+    volume.image[0] = 0x42
+    with pytest.raises(ValueError):
+        FATImage(BytesIO(bytes(volume.image)), require_x86_jump=False)
+
+
 @pytest.mark.parametrize('offset, value', (
     (0, 0x00),
     (0xc, 0x03),

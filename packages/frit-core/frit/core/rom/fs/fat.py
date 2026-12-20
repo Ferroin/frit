@@ -102,13 +102,14 @@ class FATImage(_Stream, ROMFSImage):
     FORMAT: ClassVar[str] = 'FAT'
 
     def __init__(self: Self, source: ROBinary, *, media_fallback: bool = False,
-                 geometries: Mapping[int, FATGeometry] = MEDIA_GEOMETRY) -> None:
+                 geometries: Mapping[int, FATGeometry] = MEDIA_GEOMETRY,
+                 require_x86_jump: bool = True) -> None:
         size = file_size(source)
         super().__init__(source, (_Extent(start=0, size=size),), '')
         if size < 0x200:
             raise ValueError('Image too small for a FAT volume')
         boot = self._at(0, 0x200)
-        geometry = self._bpb(boot)
+        geometry = self._bpb(boot, require_x86_jump=require_x86_jump)
         self._has_bpb = geometry is not None
         if geometry is None:
             geometry = self._fallback(size, geometries) if media_fallback else None
@@ -137,15 +138,16 @@ class FATImage(_Stream, ROMFSImage):
         self._children_map = _Children(self._entries((root_extent,), frozenset({0})))
 
     @staticmethod
-    def _bpb(boot: bytes) -> tuple[int, int, int, int, int, int, int, int] | None:
+    def _bpb(boot: bytes, *, require_x86_jump: bool = True) -> tuple[int, int, int, int, int, int, int, int] | None:
         '''Decode the BIOS parameter block, returning None if it is not valid.'''
         sector = int.from_bytes(boot[0xb:0xd], 'little')
         per_cluster, reserved, fats = boot[0xd], int.from_bytes(boot[0xe:0x10], 'little'), boot[0x10]
         root = int.from_bytes(boot[0x11:0x13], 'little')
         total = int.from_bytes(boot[0x13:0x15], 'little') or int.from_bytes(boot[0x20:0x24], 'little')
         media, per_fat = boot[0x15], int.from_bytes(boot[0x16:0x18], 'little')
+        valid_boot = (0xe9, 0xeb) if require_x86_jump else (0x00, 0x60, 0xe9, 0xeb)
         if (
-            boot[0] not in (0xe9, 0xeb) or sector not in (0x80, 0x100, 0x200, 0x400, 0x800, 0x1000)
+            boot[0] not in valid_boot or sector not in (0x80, 0x100, 0x200, 0x400, 0x800, 0x1000)
             or per_cluster not in (1, 2, 4, 8, 16, 32, 64, 128) or not reserved or not 1 <= fats <= 4 or not root
             or not total or media < 0xf0 or not per_fat
         ):
