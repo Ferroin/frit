@@ -393,6 +393,9 @@ class CBMD82(
     ra_hash=RAFullMD5,
     lr_crc=LibRetroCRC,
     multi_image=True,
+    converter=ROMConverter({
+        'commodore-8bit-x64': partial(_strip_x64, geometries=(D82,)),
+    }),
 ):
     '''Class for sector images of double-sided 8250 and SFD-1001 disks in D82 format.
 
