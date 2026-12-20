@@ -555,16 +555,6 @@ half-track numbers and density flags. Each pair describes one 8192-byte raw GCR 
 
 [nibtools NIB reader and writer](https://github.com/OpenCBM/nibtools/blob/91344e0ee357780a90ad7fe3a0a0721a2e11f265/fileio.c#L430)
 
-#### Commodore 1571 GCR disk image in G71 format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.g71`
-
-GCR-encoded double-sided 1571 track image starting with the `GCR-1571` signature, version byte, track count, maximum
-track size, and track/speed-zone offset tables.
-
-[VICE file formats specification](https://vice-emu.sourceforge.io/vice_17.html)
-
 #### Commodore CMD HD hard disk image in DHD format
 
 - **Support Planned**: Actual ROMs Required

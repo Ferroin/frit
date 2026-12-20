@@ -180,6 +180,25 @@ optionally followed by one error byte per sector. Images whose header sector at 
 as `2A` and whose directory chain from track 18 sector 1 is complete are heuristic matches. FRIT reports the track count,
 the number of sectors with error codes, and the disk name, ID, and DOS type.
 
+### Commodore 1571 GCR disk image in G71 format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: No
+- **Verified Against Real Dumps**: No
+- **Detection**: Header signature (`GCR-1571`) and track tables
+- **File Extensions**: `.g71`
+- **Format ID**: `commodore-8bit-g71`
+- **Converts From**: None
+
+GCR-encoded track images of double-sided 1571 disks, laid out as [G64](#commodore-1541-gcr-disk-image-in-g64-format)
+images with up to 168 half-track entries, of which the second 84 belong to the second side. FRIT parses the header and
+reports the number of stored tracks and half-tracks, and decodes the standard 1571 sectors of the stored whole tracks,
+including tracks 1 to 35 of the second side as tracks 36 to 70, into a 1571 disk. It reports the track count, the
+number of sectors that could not be decoded, and the disk name, ID, and DOS type. Half-tracks, speed zones, and sectors
+with bad checksums or headers naming another track are ignored.
+
 ### Commodore 1581 disk image in D81 format
 
 - **Detect Support**: Yes
