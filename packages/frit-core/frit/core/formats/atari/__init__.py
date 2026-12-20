@@ -45,6 +45,8 @@ lazy from .st import (
     AtariSTCartSTC,
     AtariSTCartSTCDummyHeader,
     AtariSTCartSTCMagicHeader,
+    AtariSTGEMDOS,
+    AtariSTGEMDOSHeader,
     AtariSTTOS,
     AtariSTTOSHeader,
 )
@@ -94,6 +96,8 @@ __all__: Final = (
     'AtariSTCartSTC',
     'AtariSTCartSTCDummyHeader',
     'AtariSTCartSTCMagicHeader',
+    'AtariSTGEMDOS',
+    'AtariSTGEMDOSHeader',
     'AtariSTTOS',
     'AtariSTTOSHeader',
     'JaguarCartHeader',

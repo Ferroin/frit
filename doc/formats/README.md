@@ -649,7 +649,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Atari Jaguar executable in raw format](./UNSUPPORTED.md#atari-jaguar-executable-in-raw-format) | ❌ | ❌ | ❌ | — | — |
 | [Atari Jaguar executable with legacy RAM load header](./UNSUPPORTED.md#atari-jaguar-executable-with-legacy-ram-load-header) | ❌ | ❌ | ❌ | — | — |
 | [Atari Lynx RAM-loadable program in BLL / BS93 format](./rom/atari.md#atari-lynx-ram-loadable-program-in-bll--bs93-format) | ✅ | ✅ | ❌ | — | ❌ |
-| [Atari ST executable in GEMDOS format](./UNSUPPORTED.md#atari-st-executable-in-gemdos-format) | ❌ | ❌ | ❌ | — | — |
+| [Atari ST executable in GEMDOS format](./rom/atari.md#atari-st-executable-in-gemdos-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [BBK electronic dictionary game in GAM format](./UNSUPPORTED.md#bbk-electronic-dictionary-game-in-gam-format) | ❌ | ❌ | ❌ | — | — |
 | [Boom Extended DeHackEd patch](./rom/doom.md#boom-extended-dehacked-patch) | ⚠️ | ✅ | ❌ | — | ✅ |
 | [BytePusher memory image](./rom/bytepusher.md#bytepusher-memory-image) | ⚠️ | ✅ | ❌ | — | ❌ |

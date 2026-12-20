@@ -503,6 +503,22 @@ parsed.
 128 KiB application (`0xABCDEF42`) and diagnostic (`0xFA52235F`) cartridge ROM dumps preceded by a 4-byte dummy header.
 Filename structure and cartridge type are parsed.
 
+### Atari ST executable in GEMDOS format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: 28-byte GEMDOS `0x601A` header without `JAGR` signature
+- **File Extensions**: `.app`, `.prg`, `.tos`, `.ttp`
+- **Format ID**: `atari-st-gemdos`
+- **Converts From**: None
+
+Executables start with a 28-byte big-endian `0x601A` header giving text, data, BSS, and symbol table sizes, program
+flags, and relocation flag, validated against the file size. Files carrying an Atari Jaguar Server `JAGR` signature at
+offset `0x1C` are rejected. Filename structure and GEMDOS header fields are parsed.
+
 ### Atari ST raw cartridge dump
 
 - **Detect Support**: Yes

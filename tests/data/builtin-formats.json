@@ -2855,7 +2855,8 @@
       "atari-st": [
         "atari-st-cart-stc",
         "atari-st-cart-raw",
-        "atari-st-tos"
+        "atari-st-tos",
+        "atari-st-gemdos"
       ],
       "atari-st-cart": [
         "atari-st-cart-stc",
@@ -3223,6 +3224,7 @@
         "nintendo-gameboy-advance"
       ],
       ".app": [
+        "atari-st-gemdos",
         "nintendo-3ds-cxi"
       ],
       ".arduboy": [
@@ -4028,6 +4030,9 @@
       ".prc": [
         "palm-prc"
       ],
+      ".prg": [
+        "atari-st-gemdos"
+      ],
       ".prx": [
         "sony-playstation-portable-prx",
         "unknown-elf"
@@ -4278,10 +4283,14 @@
         "unknown-toc"
       ],
       ".tos": [
+        "atari-st-gemdos",
         "atari-st-tos"
       ],
       ".trd": [
         "sinclair-zx-spectrum-trd"
+      ],
+      ".ttp": [
+        "atari-st-gemdos"
       ],
       ".tvc": [
         "elektor-tv-games-computer"
@@ -4500,6 +4509,7 @@
       "atari-lynx-raw",
       "atari-st-cart-raw",
       "atari-st-cart-stc",
+      "atari-st-gemdos",
       "atari-st-tos",
       "bandai-sufami-turbo-copier",
       "bandai-sufami-turbo-raw",
