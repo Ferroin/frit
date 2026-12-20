@@ -8,8 +8,18 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from frit.core.formats.atari import ATARI_ST, ATARI_ST_CART, AtariSTCartRaw, AtariSTCartSTC, AtariSTDisk, AtariSTGEMDOS, AtariSTMSA, AtariSTTOS
-from frit.core.formats.atari._st_disk import decode_msa, encode_st_to_msa, infer_st_geometry
+from frit.core.formats.atari import (
+    ATARI_ST,
+    ATARI_ST_CART,
+    AtariSTCartRaw,
+    AtariSTCartSTC,
+    AtariSTDIM,
+    AtariSTDisk,
+    AtariSTGEMDOS,
+    AtariSTMSA,
+    AtariSTTOS,
+)
+from frit.core.formats.atari._st_disk import DIM_HEADER_STRUCT, decode_dim, decode_msa, encode_st_to_msa, infer_st_geometry
 from frit.core.rom.base import ROMFSFile, ROMMedia
 from frit.core.rom.magnetic import MagneticMedia
 from frit.core.types.format import FormatMatch, InvalidFormat
@@ -530,3 +540,103 @@ def test_st_msa_roundtrip_conversions(tmp_path: Path) -> None:
     assert partial_rom.filesystem is None
     with pytest.raises(ValueError, match='Partial MSA'):
         AtariSTDisk.convert(partial_rom, tmp_path / 'fail.st')
+
+
+def _make_dim_header(
+    *,
+    disk_conf: int = 1,
+    used_only: int = 0,
+    sides: int = 2,
+    spt: int = 9,
+    start_track: int = 0,
+    end_track: int = 3,
+    density: int = 0,
+    recsiz: int = 512,
+    clsiz: int = 2,
+    rdlen: int = 7,
+    fsiz: int = 3,
+    fatrec: int = 4,
+    datrec: int = 14,
+    numcl: int = 29,
+    bflags: int = 0,
+) -> bytes:
+    '''Build a 32-byte FastCopy Pro DIM header.'''
+    return DIM_HEADER_STRUCT.pack(
+        0x4242, disk_conf, used_only, 0, sides - 1, spt, start_track, end_track, density,
+        recsiz, clsiz, recsiz * clsiz, rdlen, fsiz, fatrec, datrec, numcl, bflags,
+    )
+
+
+def test_st_dim_full_and_used_only(tmp_path: Path) -> None:
+    '''Full and used-sectors-only DIM images (FAT12 and FAT16) match and decode.'''
+    raw = _make_st_fat_disk(tracks=4, sides=2, spt=9, files=(('FILE.TXT', b'HELLO DIM!' * 50),))
+    full_dim = _make_dim_header(used_only=0, sides=2, spt=9, start_track=0, end_track=3, density=1) + raw
+    fpath = tmp_path / 'full.dim'
+    fpath.write_bytes(full_dim)
+
+    assert AtariSTDIM.file_match(fpath) is FormatMatch.FULL_MATCH
+    assert ATARI_ST.file_match(fpath) is FormatMatch.FULL_MATCH
+    rom = AtariSTDIM(fpath)
+    assert rom.media == MagneticMedia.FLOPPY_35
+    hdr = rom.headers['Atari ST DIM Header']
+    assert hdr['Sectors per Track'].value == 9
+    assert hdr['Sides'].value == 2
+    assert hdr['Used Sectors Only'].value is False
+    assert hdr['Density'].value == 'High Density'
+    check_ids(rom, full_dim)
+    out = BytesIO()
+    assert decode_dim(BytesIO(full_dim), len(full_dim), out) == (9, 2, 0, 3, False)
+    assert out.getvalue() == raw
+
+    # Used-sectors-only FAT12 DIM (cluster 2 is used, rest are free)
+    datrec = 14
+    header_area = raw[:datrec * 512]
+    cluster2 = raw[datrec * 512:(datrec + 2) * 512]
+    sparse_dim = _make_dim_header(used_only=1, sides=2, spt=9, start_track=0, end_track=3, numcl=29) + header_area + cluster2
+    spath = tmp_path / 'sparse.dim'
+    spath.write_bytes(sparse_dim)
+    assert AtariSTDIM.file_match(spath) is FormatMatch.FULL_MATCH
+    srom = AtariSTDIM(spath)
+    assert srom.headers['Atari ST DIM Header']['Used Sectors Only'].value is True
+    assert srom.headers['Atari ST DIM Header']['Density'].value == 'Double Density'
+    out2 = BytesIO()
+    assert decode_dim(BytesIO(sparse_dim), len(sparse_dim), out2) == (9, 2, 0, 3, True)
+    assert out2.getvalue() == raw
+
+    # Used-sectors-only FAT16 DIM + out-of-bounds FAT cluster lookup
+    fat16_area = bytearray(4 * 512)
+    fat16_area[2 * 512 + 4:2 * 512 + 6] = (0xffff).to_bytes(2, 'little')  # cluster 2 used
+    fat16_dim = _make_dim_header(
+        used_only=1, sides=1, spt=9, start_track=0, end_track=1,
+        clsiz=1, rdlen=1, fsiz=1, fatrec=2, datrec=4, numcl=400, bflags=1,
+    ) + bytes(fat16_area) + b'Z' * 512
+    out3 = BytesIO()
+    assert decode_dim(BytesIO(fat16_dim), len(fat16_dim), out3) == (9, 1, 0, 1, True)
+    assert out3.getvalue()[4 * 512:5 * 512] == b'Z' * 512
+
+    # FAT12 numcl exceeding FAT buffer size cleanly treats out-of-range clusters as unused
+    fat12_oob = _make_dim_header(
+        used_only=1, sides=1, spt=9, start_track=0, end_track=0,
+        clsiz=1, rdlen=1, fsiz=1, fatrec=1, datrec=2, numcl=500, bflags=0,
+    ) + bytes(2 * 512)
+    assert decode_dim(BytesIO(fat12_oob), len(fat12_oob)) == (9, 1, 0, 0, True)
+
+
+def test_st_dim_rejects_invalid(tmp_path: Path) -> None:
+    '''Invalid DIM headers, flags, geometries, and truncated payloads are rejected.'''
+    bad_dim_cases = (
+        _make_dim_header(disk_conf=2) + bytes(512),
+        _make_dim_header(spt=0) + bytes(512),
+        _make_dim_header(used_only=0, sides=1, spt=9, start_track=0, end_track=0) + bytes(512),
+        _make_dim_header(used_only=1, recsiz=256) + bytes(512),
+        _make_dim_header(used_only=1, datrec=14) + bytes(512),
+        _make_dim_header(used_only=1, sides=1, spt=9, start_track=0, end_track=0, fsiz=1, fatrec=1, datrec=2, numcl=5, bflags=1)
+        + bytes(512) + b'\x00\x00\x00\x00\xff\xff' + bytes(506),
+    )
+    for idx, blob in enumerate(bad_dim_cases):
+        path = tmp_path / f'bad_{idx}.dim'
+        path.write_bytes(blob)
+        assert AtariSTDIM.file_match(path) is FormatMatch.PARTIAL_STRUCTURE_MATCH
+
+    with pytest.raises(ValueError, match='Truncated DIM header'):
+        decode_dim(BytesIO(b'BB'), 2)

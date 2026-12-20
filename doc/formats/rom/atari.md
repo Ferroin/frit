@@ -503,6 +503,22 @@ parsed.
 128 KiB application (`0xABCDEF42`) and diagnostic (`0xFA52235F`) cartridge ROM dumps preceded by a 4-byte dummy header.
 Filename structure and cartridge type are parsed.
 
+### Atari ST disk image in DIM format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: 32-byte `0x4242` (`BB`) FastCopy Pro header and validated sector/cluster payload
+- **File Extensions**: `.dim`
+- **Format ID**: `atari-st-dim`
+- **Converts From**: None
+
+FastCopy Pro floppy disk images with a 32-byte header recording geometry, track range, density, used-sectors-only flag,
+and BPB, followed by either full track-interleaved sectors or used FAT12/FAT16 clusters. Filename structure, geometry,
+track range, density, and used-sectors-only flag are parsed.
+
 ### Atari ST disk image in MSA format
 
 - **Detect Support**: Yes

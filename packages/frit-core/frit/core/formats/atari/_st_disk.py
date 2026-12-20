@@ -23,6 +23,12 @@ MSA_RLE_MARKER: Final = 0xe5
 MSA_MAX_SPT: Final = 56
 MSA_MAX_TRACK: Final = 99
 
+DIM_HEADER_SIZE: Final = 32
+DIM_HEADER_STRUCT: Final = struct.Struct('>HBBBHHHHB9H')
+DIM_MAGIC: Final = 0x4242
+DIM_MAX_SPT: Final = 23
+DIM_MAX_TRACK: Final = 99
+
 # Standard Atari ST raw .st image sizes mapped to (sides, sectors_per_track).
 _STANDARD_ST_GEOMETRIES: Final = frozendict({
     80 * 1 * 9 * ST_SECTOR_SIZE: (1, 9),
@@ -148,3 +154,74 @@ def encode_st_to_msa(source: ROBinary, size: int, output: BinaryIO | WRBinary) -
             encoded = _compress_msa_track(raw)
             output.write(len(encoded).to_bytes(2, 'big'))
             output.write(encoded)
+
+
+def _fat_cluster_used(fat: bytes, cluster: int, fat16: bool) -> bool:
+    '''Return True if *cluster* is marked used in the second FAT of a DIM image.'''
+    if fat16:
+        pos = cluster * 2
+        if pos + 2 > len(fat):
+            return False
+        entry = int.from_bytes(fat[pos:pos + 2], 'little')
+        return entry not in (0x0000, 0x0001) and not (0xfff0 <= entry <= 0xfff7)
+    pos = (cluster * 3) // 2
+    if pos + 2 > len(fat):
+        return False
+    word = int.from_bytes(fat[pos:pos + 2], 'little')
+    entry = (word & 0x0fff) if (cluster % 2 == 0) else (word >> 4)
+    return entry not in (0x000, 0x001) and not (0xff0 <= entry <= 0xff7)
+
+
+def decode_dim(source: ROBinary, size: int, output: BinaryIO | WRBinary | None = None) -> tuple[int, int, int, int, bool]:
+    '''Validate and optionally expand a FastCopy Pro DIM image into *output*.
+
+       Returns `(sectors_per_track, sides, start_track, end_track, used_only)`.'''
+    if size < DIM_HEADER_SIZE:
+        raise ValueError('Truncated DIM header')
+    with stream_lock(source):
+        source.seek(0)
+        hdr = source.read(DIM_HEADER_SIZE)
+        (
+            magic, disk_conf, used_only_flag, reserved, sides_raw, spt, start_track, end_track, density,
+            recsiz, clsiz, _clsizb, _rdlen, fsiz, fatrec, datrec, numcl, bflags,
+        ) = DIM_HEADER_STRUCT.unpack(hdr)
+        if magic != DIM_MAGIC or disk_conf not in (0, 1) or used_only_flag not in (0, 1) or reserved != 0 or density not in (0, 1):
+            raise ValueError('Invalid DIM header flags or signature')
+        if sides_raw not in (0, 1) or not (1 <= spt <= DIM_MAX_SPT) or start_track > end_track or end_track > DIM_MAX_TRACK:
+            raise ValueError('Invalid DIM geometry or track range')
+        sides = sides_raw + 1
+        total_sectors = (end_track - start_track + 1) * sides * spt
+        used_only = disk_conf == 1 and used_only_flag == 1
+        if not used_only:
+            expected_payload = total_sectors * ST_SECTOR_SIZE
+            if size != DIM_HEADER_SIZE + expected_payload:
+                raise ValueError(f'DIM payload size mismatch: expected {expected_payload} bytes, got {size - DIM_HEADER_SIZE}')
+            if output is not None:
+                output.write(source.read(expected_payload))
+            return spt, sides, start_track, end_track, False
+
+        if recsiz != ST_SECTOR_SIZE or clsiz == 0 or fsiz == 0 or datrec == 0 or datrec > total_sectors or fatrec + fsiz > datrec:
+            raise ValueError('Invalid DIM BPB for used-sectors-only image')
+        header_area_bytes = datrec * ST_SECTOR_SIZE
+        header_area = source.read(header_area_bytes)
+        if len(header_area) < header_area_bytes:
+            raise ValueError('Truncated DIM header/FAT area')
+        fat2 = header_area[fatrec * ST_SECTOR_SIZE:(fatrec + fsiz) * ST_SECTOR_SIZE]
+        fat16 = bool(bflags & 1)
+        cluster_bytes = clsiz * ST_SECTOR_SIZE
+        expanded = bytearray(total_sectors * ST_SECTOR_SIZE) if output is not None else None
+        if expanded is not None:
+            expanded[:header_area_bytes] = header_area
+        for cluster in range(2, numcl + 2):
+            if not _fat_cluster_used(fat2, cluster, fat16):
+                continue
+            chunk = source.read(cluster_bytes)
+            if len(chunk) < cluster_bytes:
+                raise ValueError('Truncated DIM used cluster data')
+            if expanded is not None:
+                off = (datrec + (cluster - 2) * clsiz) * ST_SECTOR_SIZE
+                if off + cluster_bytes <= len(expanded):
+                    expanded[off:off + cluster_bytes] = chunk
+        if output is not None and expanded is not None:
+            output.write(bytes(expanded))
+    return spt, sides, start_track, end_track, True
