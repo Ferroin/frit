@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 
 from frit.core.formats import REGISTRY
 from frit.core.formats.dosbox.pure import DOSZ
+from frit.core.rom.base import ROMFSDir, ROMFSFile, ROMFSImage
 from frit.core.types.format import FormatMatch
 
 if TYPE_CHECKING:
@@ -35,3 +36,32 @@ def test_dosz_empty_or_damaged_archive(tmp_path: Path) -> None:
     damaged = tmp_path / 'damaged.dosz'
     damaged.write_bytes(b'PK\x03\x04' + bytes(30))
     assert DOSZ.file_match(damaged) is FormatMatch.BAD_STRUCTURE
+
+
+def test_dosz_filesystem_members_and_range_reads(tmp_path: Path) -> None:
+    path = tmp_path / 'files.dosz'
+    item = zipfile.ZipInfo('BIN/START.BAT', date_time=(1993, 6, 1, 12, 13, 14))
+    item.compress_type = zipfile.ZIP_DEFLATED
+    with zipfile.ZipFile(path, 'w') as archive:
+        archive.writestr(item, b'echo Hello\r\n')
+        archive.writestr('BIN/START.BAT/not-a-directory', b'')
+        archive.writestr('EMPTY/', b'')
+        archive.writestr('../escape', b'ignored')
+        archive.writestr('/also-outside', b'ignored')
+    rom = DOSZ(path)
+    fs = rom['fs0']
+    assert isinstance(fs, ROMFSImage)
+    assert fs.fs_image is fs
+    assert fs.read(4) == b'PK\x03\x04'
+    assert list(fs.children) == ['BIN', 'EMPTY']
+    folder = fs.children['BIN']
+    assert isinstance(folder, ROMFSDir)
+    assert folder.name == 'BIN'
+    assert folder.fs_image is fs
+    child = folder.children['START.BAT']
+    assert isinstance(child, ROMFSFile)
+    assert child.fs_image is fs
+    assert child.metadata['modified'] == '1993-06-01T12:13:14'
+    assert child.seek(5) == 5
+    assert child.read(5) == b'Hello'
+    assert child.read() == b'\r\n'

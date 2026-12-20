@@ -666,7 +666,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Dingoo A320 application in CCDL format](./UNSUPPORTED.md#dingoo-a320-application-in-ccdl-format) | ❌ | ❌ | ❌ | — | — |
 | [DOOM engine mod archive in PK3 format](./rom/doom.md#doom-engine-mod-archive-in-pk3-format) | ✅ | ✅ | ❌ | — | ✅ |
 | [DOOM engine WAD archive](./rom/doom.md#doom-engine-wad-archive) | ✅ | ✅ | ❌ | — | ✅ |
-| [DOSBox Pure game package in DOSZ format](./rom/dosbox.md#dosbox-pure-game-package-in-dosz-format) | ⚠️ | ✅ | ❌ | ❌ | ❌ |
+| [DOSBox Pure game package in DOSZ format](./rom/dosbox.md#dosbox-pure-game-package-in-dosz-format) | ⚠️ | ✅ | ❌ | ⚠️ | ❌ |
 | [Elektor TV Games Computer program in PGM format](./UNSUPPORTED.md#elektor-tv-games-computer-program-in-pgm-format) | ❌ | ❌ | ❌ | — | — |
 | [Elektor TV Games Computer program in TVC format](./rom/elektor.md#elektor-tv-games-computer-program-in-tvc-format) | ⚠️ | ✅ | ❌ | — | ✅ |
 | [Enterprise 64 / 128 program in EXOS module format](./UNSUPPORTED.md#enterprise-64--128-program-in-exos-module-format) | ❌ | ❌ | ❌ | — | — |
@@ -869,6 +869,7 @@ timestamps from filesystem metadata. A filesystem is marked verified when at lea
 | [Apple ProDOS](./filesystem.md#apple-prodos) | ✅ | ⚠️ | ✅ | ❌ |
 | [Commodore DOS](./filesystem.md#commodore-dos) | ✅ | ✅ | ❌ | ❌ |
 | [CP/M](./filesystem.md#cpm) | ⚠️ | ⚠️ | ✅ | ❌ |
+| [DOSBox Pure ZIP contents](./filesystem.md#dosbox-pure-zip-contents) | ✅ | ⚠️ | ✅ | ❌ |
 | [FAT12 and FAT16](./filesystem.md#fat12-and-fat16) | ⚠️ | ⚠️ | ✅ | ❌ |
 | [ISO 9660](./filesystem.md#iso-9660) | ✅ | ⚠️ | ✅ | ✅ |
 | [ISO 13490](./filesystem.md#iso-13490) | ✅ | ⚠️ | ✅ | ✅ |

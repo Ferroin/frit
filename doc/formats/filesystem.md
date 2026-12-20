@@ -92,6 +92,18 @@ Files whose contents do not start inside the image after the directory are left 
   File data retains AMSDOS and +3DOS headers. CP/M Plus timestamps come from SFCBs for extent-zero entries.
   Third-party timestamp schemes are unsupported.
 
+## DOSBox Pure ZIP contents
+
+- **Detect Support**: Yes
+- **Read Support**: Conditional
+- **Conditions**: Member reads require a supported ZIP compression method and an unencrypted member.
+- **Timestamps from Filesystem Metadata**: Yes
+- **Verified Against Real Dumps**: No
+- **ROM Format IDs**: `dosbox-pure-dosz`
+
+Reads the stored ZIP directory as a directory tree with seekable file streams and local modification timestamps.
+Paths outside the virtual root are omitted.
+
 ## FAT12 and FAT16
 
 - **Detect Support**: Conditional
