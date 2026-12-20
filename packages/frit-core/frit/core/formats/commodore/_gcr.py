@@ -143,10 +143,14 @@ def nib_tracks(header: bytes) -> tuple[GCRTrack, ...]:
 def read_nib(source: ROBinary, size: int) -> tuple[GCRTrack, ...]:
     '''Return the captured half-tracks of a NIB image of `size` bytes.
 
-       Raises ValueError if the header lists invalid half-tracks or the image
-       does not hold exactly one capture for each of them.'''
+       Raises ValueError if the header is truncated or lists invalid
+       half-tracks, or the image does not hold exactly one capture for each of
+       them.'''
     source.seek(0)
-    tracks = nib_tracks(source.read(NIB_HEADER_SIZE))
+    header = source.read(NIB_HEADER_SIZE)
+    if len(header) != NIB_HEADER_SIZE:
+        raise ValueError('Truncated NIB header')
+    tracks = nib_tracks(header)
     expected = NIB_HEADER_SIZE + len(tracks) * NIB_TRACK_SIZE
     if size != expected:
         raise ValueError(f'NIB image holding {len(tracks)} half-tracks should be {expected} bytes, not {size}')
