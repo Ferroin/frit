@@ -46,6 +46,22 @@ CP/M Plus disk labels select timestamp mode but are not exposed as files.
 Images must start with the `EXTENDED CPC DSK File` disk information block. Tracks, including unformatted ones, and
 sectors with their recorded sizes are parsed. CP/M filesystems are parsed as for DSK images.
 
+### Amstrad CPC floppy disk image in HxC MFM format
+
+- **Detect Support**: Conditional
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Conditions**: Automatic detection requires either the HxC CPC interface mode (`0x06`) or a decoded MFM track with
+  the AMSDOS data or system sector layout.
+- **Verified Against Real Dumps**: No
+- **Detection**: 19-byte `HXCMFM\0` header, validated track table, and CPC interface mode or AMSDOS sector layout
+- **File Extensions**: `.mfm`
+- **Format ID**: `amstrad-cpc-mfm`
+- **Converts From**: None
+
+Validates the 19-byte HxC MFM header and track offset table, reporting the track count, side count, and RPM.
+
 ### Amstrad CPC cassette image in CDT format
 
 - **Detect Support**: Yes

@@ -12,6 +12,7 @@ lazy import zipfile
 from ._cpm import CPMImage
 from ._dsk_rom import DSKROM, CPCDSKHeader, CPCExtendedDSKHeader, cpm_geometry as _cpm_geometry, open_cpm
 from .._helpers.csw import CSW_HEADER_MIN_SIZE, CSWHeader, read_csw_pulses
+from .._helpers.mfm import MFM_HEADER_SIZE, MFMHeader, read_mfm_track_sectors
 from .._helpers.voc import VOC_HEADER_SIZE, VOCHeader as CPCVOCHeader
 from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
@@ -40,6 +41,7 @@ PLATFORM: Final = Platform.AMSTRAD_CPC
 cpm_geometry: Final = _cpm_geometry
 
 _AMSDOS_SECTORS: Final = (frozenset(range(0xc1, 0xca)), frozenset(range(0x41, 0x4a)))
+_MFM_CPC_INTERFACE: Final = 0x06
 
 
 class _CPCDisk(
@@ -353,6 +355,47 @@ class CPCCSW(
         return result if has_cpc_pulses(pulses) else FormatMatch.NO_MATCH
 
 
+class CPCMFMHeader(
+    MFMHeader,
+    name='HxC MFM floppy header',
+    regex=MFMHeader.META.regex,
+    fields=MFMHeader.META.fields,
+    data=MFMHeader.META.data,
+):
+    '''19-byte HxC MFM floppy image header for Amstrad CPC disks.'''
+    __slots__ = ()
+
+    def _init_header(self: Self, file: ROBinary) -> None:
+        super()._init_header(file)
+        iftype = cast(bytes, self.fields['MFM header'])[0x0e]
+        if iftype == _MFM_CPC_INTERFACE:
+            return
+        for offset, size in self.track_table.values():
+            sectors = read_mfm_track_sectors(file, offset, size)
+            records = frozenset(sec_id for sec_id, data in sectors.items() if len(data) == 0x200)
+            if any(expected <= records for expected in _AMSDOS_SECTORS):
+                return
+        raise BadHeader('HxC MFM image does not identify as an Amstrad CPC floppy disk')
+
+
+class CPCMFM(
+    MagneticROM,
+    meta=_MagneticROMMeta,
+    name='Amstrad CPC Floppy Disk Image (HxC MFM)',
+    id='amstrad-cpc-mfm',
+    file_extensions=frozenset({'.mfm'}),
+    platform=PLATFORM,
+    media_types=(MagneticMedia.FLOPPY_3,),
+    headers=(CPCMFMHeader,),
+    file_size=FileSizeConstraint(minimum=MFM_HEADER_SIZE),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroCRC,
+    multi_image=True,
+):
+    '''An Amstrad CPC floppy disk image in HxC MFM bitstream format.'''
+    __slots__ = ()
+
+
 #: The formats provided by this module.
 FORMATS: Final = (
     CPCCDT,
@@ -360,6 +403,7 @@ FORMATS: Final = (
     CPCDSK,
     CPCExtendedDSK,
     CPCKCR,
+    CPCMFM,
     CPCSNA,
     CPCVOC,
 )
