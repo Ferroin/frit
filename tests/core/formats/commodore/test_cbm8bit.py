@@ -21,7 +21,7 @@ from frit.core.rom.fs.access import list_entries, resolve_path, stat_entry
 from frit.core.types.format import FormatMatch
 from tests.core.formats.commodore.helpers import DiskFile, cbm_disk
 from tests.upstream_ids import check_ids
-lazy from frit.core.formats.commodore import _cbmdos
+lazy from frit.core.formats.commodore import _cbmdos, cbm8bit
 lazy from frit.core.formats.commodore.cbm8bit import CBMD64, CBMX64, CBMProgram
 
 if TYPE_CHECKING:
@@ -356,3 +356,42 @@ def test_x64_unknown_layout_on_load(tmp_path: Path) -> None:
     path.write_bytes(_x64(device=0x40) + bytes(cbm_disk(_cbmdos.D64_35)))
     with pytest.raises(ValueError, match='not a valid size'):
         CBMX64(path)
+
+
+@pytest.mark.parametrize('geometry, errors', (('D64_35', False), ('D64_40', True), ('D64_42', False)))
+def test_convert_d64_x64_round_trip(geometry: str, errors: bool, tmp_path: Path) -> None:
+    '''D64 images MUST convert to X64 images for a 1541 drive that convert back unchanged.'''
+    layout = getattr(_cbmdos, geometry)
+    data = bytes(cbm_disk(layout, _FILES)) + (b'\x01' * layout.sectors if errors else b'')
+    source = tmp_path / 'disk.d64'
+    source.write_bytes(data)
+    target = tmp_path / 'disk.x64'
+
+    CBMX64.convert(CBMD64(source), target)
+    assert target.read_bytes() == _x64(tracks=len(layout.tracks), errors=int(errors), description=b'') + data
+    rom = CBMX64(target)
+    assert rom.headers['X64 Header']['Device Type'].value == '1541'
+    assert rom.has_error_bytes is errors
+
+    back = tmp_path / 'back.d64'
+    CBMD64.convert(rom, back)
+    assert back.read_bytes() == data
+
+
+def test_convert_x64_to_d64_rejects_other_drives(tmp_path: Path) -> None:
+    '''X64 images of disks other than 1541 disks MUST NOT convert to D64 images.'''
+    source = tmp_path / 'disk.x64'
+    source.write_bytes(_x64(device=0x08, tracks=80) + bytes(cbm_disk(_cbmdos.D81)))
+    target = tmp_path / 'disk.d64'
+    with pytest.raises(ValueError, match='1581 disk rather than a 1541'):
+        CBMD64.convert(CBMX64(source), target)
+    assert not target.exists()
+
+
+@pytest.mark.parametrize('function', ('_convert_to_x64', '_convert_to_d64'))
+def test_convert_requires_disk_source(function: str, tmp_path: Path) -> None:
+    '''Disk conversions MUST reject sources that are not Commodore DOS disk images.'''
+    source = tmp_path / 'game.prg'
+    source.write_bytes(b'\x01\x08' + bytes(8))
+    with pytest.raises(ValueError, match='not a Commodore DOS disk image'):
+        getattr(cbm8bit, function)(CBMProgram(source), tmp_path / 'out')

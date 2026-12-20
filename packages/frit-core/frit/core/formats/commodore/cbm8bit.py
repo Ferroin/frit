@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 from ._cbmdos import D64_35, D64_40, D64_42, D71, D80, D81, D82, CBMDOSImage, Geometry, mount, probe
 from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
+from ...rom.convert import ROMConverter
 from ...rom.flat import FlatROM
 from ...rom.hash import LibRetroCRC, RAFullMD5
 from ...rom.header.core import FixedHeader
@@ -18,7 +19,7 @@ from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...rom.magnetic import MagneticMedia, MagneticROM, _MagneticROMMeta
 from ...types.format import PRIORITY_HEURISTIC
 lazy from ...types.format import FormatMatch
-lazy from ...util import file_size, preserve_stream_position, stream_lock
+lazy from ...util import file_size, new_output, preserve_stream_position, stream_lock
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -26,6 +27,7 @@ if TYPE_CHECKING:
     from typing import Any, ClassVar, Final, Self
 
     from ...file import FileObjectInfo
+    from ...rom.base import ROM
     from ...rom.header.core import BaseHeader, VariableHeader
     from ...rom.header.data import ValidationStatus
     from ...types.file import ROBinary
@@ -131,7 +133,7 @@ class _CBMDisk(
        `_layouts` maps each valid image size to the disk geometry and the
        offset of the sector data in the image. Sector data that does not run
        to the end of the image is followed by one error byte per sector.'''
-    __slots__ = ('_filesystem', '_geometry', '_errors')
+    __slots__ = ('_filesystem', '_geometry', '_errors', '_base', '_has_error_bytes')
 
     _layouts: ClassVar[Mapping[int, tuple[Geometry, int]]]
     _exposes_filesystem: ClassVar[bool] = True
@@ -163,15 +165,34 @@ class _CBMDisk(
             if layout is None:
                 raise ValueError(f'{size} bytes is not a valid size for {self.META.name}')
             self._geometry, base = layout
+            self._base = base
             end = base + self._geometry.size
             self._errors = 0
-            if end < size:
+            self._has_error_bytes = end < size
+            if self._has_error_bytes:
                 source.seek(end)
                 self._errors = sum(1 for code in source.read(self._geometry.sectors) if code > 1)
             self._filesystem = mount(source, self._geometry, base) if self._exposes_filesystem else None
         if self._filesystem is not None:
             self._parts['data'] = self._filesystem
             self._parts['fs0'] = self._filesystem
+
+    @property
+    def geometry(self: Self) -> Geometry:
+        '''The layout of the disk.'''
+        return self._geometry
+
+    @property
+    def has_error_bytes(self: Self) -> bool:
+        '''Whether the sector data is followed by one error byte per sector.'''
+        return self._has_error_bytes
+
+    def read_disk(self: Self) -> bytes:
+        '''Read the sector data of the disk and any error bytes that follow it.'''
+        source = self._parts['patched']
+        with stream_lock(source), preserve_stream_position(source):
+            source.seek(self._base)
+            return source.read(self._geometry.size + (self._geometry.sectors if self._has_error_bytes else 0))
 
     @property
     def filesystem(self: Self) -> CBMDOSImage | None:
@@ -198,6 +219,30 @@ def _with_errors(*geometries: Geometry) -> frozendict[int, tuple[Geometry, int]]
     })
 
 
+def _convert_to_x64(source: ROM, target: Path) -> None:
+    '''Prepend a version 1.02 X64 header for a 1541 drive to the sector data and error bytes of a D64 image.'''
+    if not isinstance(source, _CBMDisk):
+        raise ValueError(f'{source.META.id} is not a Commodore DOS disk image')
+    header = (
+        _X64_MAGIC + b'\x01\x02'
+        + bytes((0x01, len(source.geometry.tracks), 0, int(source.has_error_bytes)))
+        + bytes(_X64_HEADER_SIZE - 10)
+    )
+    with new_output(target) as out:
+        out.write(header)
+        out.write(source.read_disk())
+
+
+def _convert_to_d64(source: ROM, target: Path) -> None:
+    '''Strip the header of an X64 image holding a 1541 disk.'''
+    if not isinstance(source, _CBMDisk):
+        raise ValueError(f'{source.META.id} is not a Commodore DOS disk image')
+    if source.geometry not in _X64_D64_TRACKS.values():
+        raise ValueError(f'X64 image holds a {source.geometry.drive} disk rather than a 1541 disk')
+    with new_output(target) as out:
+        out.write(source.read_disk())
+
+
 class CBMD64(
     _CBMDisk,
     meta=_MagneticROMMeta,
@@ -216,6 +261,9 @@ class CBMD64(
     ra_hash=RAFullMD5,
     lr_crc=LibRetroCRC,
     multi_image=True,
+    converter=ROMConverter({
+        'commodore-8bit-x64': _convert_to_d64,
+    }),
 ):
     '''Class for sector images of 35, 40, and 42 track 1541 disks in D64 format.
 
@@ -355,6 +403,9 @@ class CBMX64(
     ra_hash=RAFullMD5,
     lr_crc=LibRetroCRC,
     multi_image=True,
+    converter=ROMConverter({
+        'commodore-8bit-d64': _convert_to_x64,
+    }),
 ):
     '''Class for Commodore disk images in the legacy VICE X64 format.
 

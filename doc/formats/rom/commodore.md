@@ -124,14 +124,15 @@ must exactly fill the rest of the image; FRIT reports the chip type, bank, load 
 
 - **Detect Support**: Yes
 - **Read Support**: Yes
-- **Write Support**: No
+- **Write Support**: Conditional
 - **Filesystem Access**: Yes
 - **Supported Filesystems**: [Commodore DOS](../filesystem.md#commodore-dos)
+- **Conditions**: Conversion requires an X64 image holding a 1541 disk.
 - **Verified Against Real Dumps**: No
 - **Detection**: File size and heuristic (filesystem structures)
 - **File Extensions**: `.d64`
 - **Format ID**: `commodore-8bit-d64`
-- **Converts From**: None
+- **Converts From**: `commodore-8bit-x64`
 
 Headerless sector images of 35, 40, or 42 track 1541 disks (174,848, 196,608, or 205,312 bytes), optionally followed by
 one error byte per sector. Images whose header sector at track 18 sector 0 holds a DOS type such as `2A` and whose
@@ -142,20 +143,20 @@ sectors with error codes, and the disk name, ID, and DOS type.
 
 - **Detect Support**: Yes
 - **Read Support**: Yes
-- **Write Support**: No
+- **Write Support**: Yes
 - **Filesystem Access**: No
 - **Verified Against Real Dumps**: No
 - **Detection**: X64 header and file size
 - **File Extensions**: `.x64`
 - **Format ID**: `commodore-8bit-x64`
-- **Converts From**: None
+- **Converts From**: `commodore-8bit-d64`
 
 A 64-byte header holding the `C\x15Ad` magic (`43 15 41 64`), the header version, the drive type, the track count, the
 number of sides, an error data flag, and a description precedes the sector data of a disk, optionally followed by one
 error byte per sector. The drive type, track count, and number of sides select a 1541 (35, 40, or 42 tracks), 1571,
 1581, 8050, or 8250 layout, and the size of the data must match it. A track count of 0, written before version 1.02 of
 the header, is resolved from the size. FRIT reports the header, the track count, and the number of sectors with error
-codes.
+codes. Conversion from D64 writes a version 1.02 header for a 1541 drive with an empty description.
 
 ### Commodore program file in PRG format
 
