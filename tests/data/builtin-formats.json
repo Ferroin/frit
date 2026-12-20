@@ -2863,6 +2863,7 @@
         "atari-st-mfm",
         "atari-st-ipf",
         "atari-st-ctr",
+        "atari-st-hdd",
         "atari-st-st"
       ],
       "atari-st-cart": [
@@ -3661,6 +3662,9 @@
       ".h3": [
         "fujitsu-fm-towns-hdd"
       ],
+      ".hd": [
+        "atari-st-hdd"
+      ],
       ".hdf": [
         "sinclair-zx-spectrum-hdf"
       ],
@@ -3688,6 +3692,7 @@
       ],
       ".img": [
         "atari-st-cart-raw",
+        "atari-st-hdd",
         "atari-st-tos",
         "sinclair-zx-spectrum-img",
         "sony-playstation-1-raw",
@@ -4536,6 +4541,7 @@
       "atari-st-ctr",
       "atari-st-dim",
       "atari-st-gemdos",
+      "atari-st-hdd",
       "atari-st-ipf",
       "atari-st-mfm",
       "atari-st-msa",

@@ -40,6 +40,12 @@ STX_VERSION: Final = 3
 STX_TRACK_FLAG_SECTORS: Final = 0x01
 STX_SECTOR_FLAG_RNF: Final = 0x10
 
+AHDI_PART_STRUCT: Final = struct.Struct('>B3sII')
+MBR_PART_STRUCT: Final = struct.Struct('<B3sB3sII')
+AHDI_PARTITION_IDS: Final = frozenset({
+    b'GEM', b'BGM', b'XGM', b'RAW', b'F32', b'LNX', b'MIX', b'SWP', b'U' b'NX',
+})
+
 # Standard Atari ST raw .st image sizes mapped to (sides, sectors_per_track).
 _STANDARD_ST_GEOMETRIES: Final = frozendict({
     80 * 1 * 9 * ST_SECTOR_SIZE: (1, 9),
@@ -327,3 +333,60 @@ def extract_stx_sectors(source: ROBinary, output: BinaryIO | WRBinary) -> bool:
             for sec_id in range(1, spt + 1):
                 output.write(sec_map.get(sec_id, zero_sec))
     return True
+
+
+def _byteswap_words(data: bytes) -> bytes:
+    '''Swap adjacent bytes in every 16-bit word of *data*.'''
+    out = bytearray(len(data))
+    out[0::2] = data[1::2]
+    out[1::2] = data[0::2]
+    return bytes(out)
+
+
+def _parse_ahdi_entries(root: bytes, offset: int, count: int, total_sectors: int) -> list[tuple[str, int, int]]:
+    '''Parse *count* 12-byte AHDI/ICD partition entries starting at *offset*.'''
+    parts: list[tuple[str, int, int]] = []
+    for idx in range(count):
+        flag, pid, start, length = AHDI_PART_STRUCT.unpack_from(root, offset + idx * 12)
+        if not (flag & 1):
+            continue
+        if pid not in AHDI_PARTITION_IDS or start == 0 or length == 0 or start + length > total_sectors:
+            return []
+        parts.append((pid.decode('ascii'), start * ST_SECTOR_SIZE, length * ST_SECTOR_SIZE))
+    return parts
+
+
+def parse_st_hdd_partitions(root: bytes, image_size: int) -> tuple[str, bool, tuple[tuple[str, int, int], ...]]:
+    '''Parse an Atari ST AHDI, ICD, or DOS MBR partition table from a 512-byte root sector.
+
+       Returns `(scheme, byte_swapped, partitions)` where each partition is `(kind, byte_offset, byte_size)`.
+       Raises ValueError if no valid partition table is found.'''
+    if len(root) < ST_SECTOR_SIZE or image_size < ST_SECTOR_SIZE * 2 or image_size % ST_SECTOR_SIZE != 0:
+        raise ValueError('Invalid Atari ST hard disk image size')
+    total_sectors = image_size // ST_SECTOR_SIZE
+
+    for swapped, sector in ((False, root), (True, _byteswap_words(root))):
+        hd_size = int.from_bytes(sector[0x1c2:0x1c6], 'big')
+        if 1 <= hd_size <= total_sectors:
+            primary = _parse_ahdi_entries(sector, 0x1c6, 4, total_sectors)
+            if primary:
+                icd = _parse_ahdi_entries(sector, 0x156, 8, total_sectors)
+                scheme = 'ICD' if icd else 'AHDI'
+                return scheme, swapped, tuple(primary + icd)
+        if sector[0x1fe:0x200] == b'\x55\xaa':
+            mbr_parts: list[tuple[str, int, int]] = []
+            valid = True
+            for idx in range(4):
+                status, _chs0, ptype, _chs1, lba_start, lba_count = MBR_PART_STRUCT.unpack_from(sector, 0x1be + idx * 16)
+                if status not in (0x00, 0x80):
+                    valid = False
+                    break
+                if ptype == 0:
+                    continue
+                if lba_start == 0 or lba_count == 0 or lba_start + lba_count > total_sectors:
+                    valid = False
+                    break
+                mbr_parts.append((f'MBR-0x{ptype:02x}', lba_start * ST_SECTOR_SIZE, lba_count * ST_SECTOR_SIZE))
+            if valid and mbr_parts:
+                return 'MBR', swapped, tuple(mbr_parts)
+    raise ValueError('No valid AHDI, ICD, or MBR partition table found')

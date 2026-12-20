@@ -26,6 +26,7 @@ from frit.core.formats.atari import (
     AtariSTDIM,
     AtariSTDisk,
     AtariSTGEMDOS,
+    AtariSTHDD,
     AtariSTIPF,
     AtariSTMFM,
     AtariSTMSA,
@@ -33,7 +34,9 @@ from frit.core.formats.atari import (
     AtariSTTOS,
 )
 from frit.core.formats.atari._st_disk import (
+    AHDI_PART_STRUCT,
     DIM_HEADER_STRUCT,
+    MBR_PART_STRUCT,
     STX_HEADER_STRUCT,
     STX_SECTOR_BLOCK_STRUCT,
     STX_TRACK_HEADER_STRUCT,
@@ -42,6 +45,7 @@ from frit.core.formats.atari._st_disk import (
     encode_st_to_msa,
     extract_stx_sectors,
     infer_st_geometry,
+    parse_st_hdd_partitions,
     validate_stx,
 )
 from frit.core.rom.base import ROMFSFile, ROMMedia
@@ -993,3 +997,90 @@ def test_st_ctraw_valid_and_invalid(tmp_path: Path) -> None:
     bpath = tmp_path / 'not_ctr.ctr'
     bpath.write_bytes(ipf_no_trck)
     assert AtariSTCTRaw.file_match(bpath) is FormatMatch.BAD_STRUCTURE
+
+
+def _byteswap16(data: bytes) -> bytes:
+    out = bytearray(len(data))
+    out[0::2] = data[1::2]
+    out[1::2] = data[0::2]
+    return bytes(out)
+
+
+def test_st_hdd_ahdi_icd_mbr_and_swapped(tmp_path: Path) -> None:
+    '''AHDI, ICD, DOS MBR, and 16-bit byte-swapped IDE hard disk images match and parse.'''
+    part_img = _make_st_fat_disk(tracks=2, sides=1, spt=9, files=(('HD.TXT', b'AHDI DISK'),))
+    part_sectors = len(part_img) // 512
+    total_sectors = 1 + part_sectors * 2
+
+    # AHDI image
+    root = bytearray(512)
+    root[0x1c2:0x1c6] = total_sectors.to_bytes(4, 'big')
+    AHDI_PART_STRUCT.pack_into(root, 0x1c6, 0x01, b'GEM', 1, part_sectors)
+    ahdi_blob = bytes(root) + part_img + bytes(part_sectors * 512)
+    p_ahdi = tmp_path / 'disk.hd'
+    p_ahdi.write_bytes(ahdi_blob)
+    assert AtariSTHDD.file_match(p_ahdi) is FormatMatch.FULL_MATCH
+    assert ATARI_ST.file_match(p_ahdi) is FormatMatch.FULL_MATCH
+    rom = AtariSTHDD(p_ahdi)
+    assert rom.media == MagneticMedia.HARD_DISK
+    hdr = rom.headers['Atari ST Hard Disk Partition Table']
+    assert hdr['Partition Scheme'].value == 'AHDI'
+    assert hdr['Byte Swapped'].value is False
+    assert hdr['Partitions'].value == 1
+    check_ids(rom, ahdi_blob)
+
+    # ICD image (adds ICD entry at 0x156)
+    icd_root = bytearray(root)
+    AHDI_PART_STRUCT.pack_into(icd_root, 0x156, 0x01, b'BGM', 1 + part_sectors, part_sectors)
+    p_icd = tmp_path / 'icd.img'
+    p_icd.write_bytes(bytes(icd_root) + part_img + bytes(part_sectors * 512))
+    assert AtariSTHDD.file_match(p_icd) is FormatMatch.FULL_MATCH
+    irom = AtariSTHDD(p_icd)
+    assert irom.headers['Atari ST Hard Disk Partition Table']['Partition Scheme'].value == 'ICD'
+    assert irom.headers['Atari ST Hard Disk Partition Table']['Partitions'].value == 2
+
+    # 16-bit byte-swapped IDE AHDI image
+    p_swap = tmp_path / 'ide.img'
+    p_swap.write_bytes(_byteswap16(ahdi_blob))
+    assert AtariSTHDD.file_match(p_swap) is FormatMatch.FULL_MATCH
+    assert AtariSTHDD(p_swap).headers['Atari ST Hard Disk Partition Table']['Byte Swapped'].value is True
+
+    # Standard DOS MBR image
+    mbr_root = bytearray(512)
+    MBR_PART_STRUCT.pack_into(mbr_root, 0x1be, 0x80, b'\x00\x00\x00', 0x01, b'\x00\x00\x00', 1, part_sectors)
+    mbr_root[0x1fe:0x200] = b'\x55\xaa'
+    p_mbr = tmp_path / 'mbr.hd'
+    p_mbr.write_bytes(bytes(mbr_root) + part_img + bytes(part_sectors * 512))
+    assert AtariSTHDD.file_match(p_mbr) is FormatMatch.FULL_MATCH
+    assert AtariSTHDD(p_mbr).headers['Atari ST Hard Disk Partition Table']['Partition Scheme'].value == 'MBR'
+
+
+def test_st_hdd_rejects_invalid(tmp_path: Path) -> None:
+    '''Blank sectors, invalid AHDI/MBR tables, and bad sizes are rejected.'''
+    p_blank = tmp_path / 'blank.hd'
+    p_blank.write_bytes(bytes(1024))
+    assert AtariSTHDD.file_match(p_blank) is FormatMatch.BAD_STRUCTURE
+
+    bad_ahdi = bytearray(512)
+    bad_ahdi[0x1c2:0x1c6] = (2).to_bytes(4, 'big')
+    AHDI_PART_STRUCT.pack_into(bad_ahdi, 0x1c6, 0x01, b'BAD', 1, 1)
+    p_bad_ahdi = tmp_path / 'bad_ahdi.hd'
+    p_bad_ahdi.write_bytes(bytes(bad_ahdi) + bytes(512))
+    assert AtariSTHDD.file_match(p_bad_ahdi) is FormatMatch.BAD_STRUCTURE
+
+    bad_mbr_status = bytearray(512)
+    MBR_PART_STRUCT.pack_into(bad_mbr_status, 0x1be, 0x42, b'\x00\x00\x00', 0x01, b'\x00\x00\x00', 1, 1)
+    bad_mbr_status[0x1fe:0x200] = b'\x55\xaa'
+    p_bad_mbr1 = tmp_path / 'bad_mbr1.hd'
+    p_bad_mbr1.write_bytes(bytes(bad_mbr_status) + bytes(512))
+    assert AtariSTHDD.file_match(p_bad_mbr1) is FormatMatch.BAD_STRUCTURE
+
+    bad_mbr_bounds = bytearray(512)
+    MBR_PART_STRUCT.pack_into(bad_mbr_bounds, 0x1be, 0x00, b'\x00\x00\x00', 0x01, b'\x00\x00\x00', 1, 99)
+    bad_mbr_bounds[0x1fe:0x200] = b'\x55\xaa'
+    p_bad_mbr2 = tmp_path / 'bad_mbr2.hd'
+    p_bad_mbr2.write_bytes(bytes(bad_mbr_bounds) + bytes(512))
+    assert AtariSTHDD.file_match(p_bad_mbr2) is FormatMatch.BAD_STRUCTURE
+
+    with pytest.raises(ValueError, match='Invalid Atari ST hard disk image size'):
+        parse_st_hdd_partitions(b'\x00' * 100, 100)
