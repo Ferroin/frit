@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from frit.core.formats import REGISTRY
-from frit.core.formats.ibm.pc import RawHardDisk
+from frit.core.formats.ibm.pc import QCOW2, RawHardDisk
 from frit.core.rom.base import ROMFSFile, ROMFSImage
 from frit.core.rom.header.exceptions import BadHeader
 from frit.core.types.format import FormatMatch
@@ -97,3 +97,21 @@ def test_raw_hard_disk_fat_filesystem(tmp_path: Path, layout: str) -> None:
     member = fs.children['TEST.TXT']
     assert isinstance(member, ROMFSFile)
     assert member.read() == b'TEST'
+
+
+def test_qcow2_exposes_guest_filesystem(tmp_path: Path) -> None:
+    volume = _fat12_volume()
+    disk = _raw_disk(count=len(volume) // 512)[:512] + volume
+    source = tmp_path / 'disk.img'
+    target = tmp_path / 'disk.qcow2'
+    source.write_bytes(disk)
+    assert QCOW2.convert(RawHardDisk(source), target) is None
+    rom = QCOW2(target)
+    fs = rom['fs0']
+    assert isinstance(fs, ROMFSImage)
+    assert rom['partition01'] is fs
+    member = fs.children['TEST.TXT']
+    assert isinstance(member, ROMFSFile)
+    assert member.read() == b'TEST'
+    rom['disk'].seek(0)
+    assert rom['disk'].read() == disk

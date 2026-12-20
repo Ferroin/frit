@@ -30,15 +30,17 @@ explicitly to open an unpartitioned disk.
 - **Detect Support**: Yes
 - **Read Support**: Conditional
 - **Write Support**: Yes
-- **Filesystem Access**: No
+- **Filesystem Access**: Yes
 - **Conditions**: Guest disk access requires an unencrypted image, supported features, and any referenced files.
+- **Supported Filesystems**: [FAT12 and FAT16](../filesystem.md#fat12-and-fat16)
 - **Verified Against Real Dumps**: No
 - **Detection**: QCOW header magic and version 2 or 3, including images declaring encryption
 - **File Extensions**: `.qcow2` image, backing image and external data file with variable or no extensions
 - **Format ID**: `ibm-pc-qcow2`
 - **Converts From**: `ibm-pc-hd-raw`
 
-Select the QCOW2 image to read its active guest sectors as `disk`. Relative backing and external data names are resolved
+Select the QCOW2 image to read its active guest sectors as `disk` and recognized FAT volumes as `fs0`, `fs1`, and so on.
+Relative backing and external data names are resolved
 from the image directory. Supported backing formats are raw and QCOW2. The active disk supports sparse, zero, deflate,
 Zstandard, extended L2, and external data clusters. Internal snapshots are reported by count. Output uses the standalone v3 layout with 64 KiB clusters.
 
