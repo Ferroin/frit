@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from frit.core.formats.atari import ATARI_ST, ATARI_ST_CART, AtariSTCartRaw, AtariSTCartSTC, AtariSTTOS
+from frit.core.formats.atari import ATARI_ST, ATARI_ST_CART, AtariSTCartRaw, AtariSTCartSTC, AtariSTGEMDOS, AtariSTTOS
 from frit.core.rom.base import ROMMedia
 from frit.core.types.format import FormatMatch, InvalidFormat
 from tests.upstream_ids import check_ids
@@ -225,3 +225,75 @@ def test_st_tos_rejects_invalid(tmp_path: Path, data: bytes, expected: FormatMat
     path = tmp_path / 'bad.tos'
     path.write_bytes(data)
     assert AtariSTTOS.file_match(path) is expected
+
+
+def _make_gemdos(
+    *,
+    text: bytes = b'\x4e\x75',
+    data: bytes = b'',
+    bss: int = 0,
+    sym: bytes = b'',
+    flags: int = 0x0000_0007,
+    absflag: int = 0,
+    reloc: bytes = b'\x00\x00\x00\x00',
+) -> bytes:
+    '''Build a synthetic Atari ST GEMDOS executable.'''
+    hdr = (
+        b'\x60\x1a'
+        + len(text).to_bytes(4, 'big')
+        + len(data).to_bytes(4, 'big')
+        + bss.to_bytes(4, 'big')
+        + len(sym).to_bytes(4, 'big')
+        + b'\x00\x00\x00\x00'
+        + flags.to_bytes(4, 'big')
+        + absflag.to_bytes(2, 'big')
+    )
+    assert len(hdr) == 28
+    return hdr + text + data + sym + reloc
+
+
+@pytest.mark.parametrize('ext', ('.prg', '.tos', '.ttp', '.app'))
+def test_st_gemdos_valid(tmp_path: Path, ext: str) -> None:
+    '''Valid GEMDOS executables match across all extensions and expose PH header metadata.'''
+    blob = _make_gemdos(text=b'\x4e\x71' * 16, data=b'HELLO\x00', bss=256, sym=b'\x00' * 14, flags=0x07, absflag=0)
+    path = tmp_path / f'demo{ext}'
+    path.write_bytes(blob)
+
+    assert AtariSTGEMDOS.file_match(path) is FormatMatch.FULL_MATCH
+    assert ATARI_ST.file_match(path) is FormatMatch.FULL_MATCH
+
+    rom = AtariSTGEMDOS(path)
+    assert rom.media == ROMMedia.DIGITAL_FILE
+    hdr = rom.headers['Atari ST GEMDOS Header']
+    assert hdr['Text Size'].value == 32
+    assert hdr['Data Size'].value == 6
+    assert hdr['BSS Size'].value == 256
+    assert hdr['Symbol Table Size'].value == 14
+    assert hdr['Program Flags'].value == 0x07
+    assert hdr['Relocatable'].value is True
+    assert hdr['Payload Size'].value == 28 + 32 + 6 + 14
+    check_ids(rom, blob)
+
+
+def test_st_gemdos_non_relocatable_minimal(tmp_path: Path) -> None:
+    '''Minimal 28-byte non-relocatable GEMDOS header without trailing bytes is accepted.'''
+    blob = _make_gemdos(text=b'', data=b'', absflag=1, reloc=b'')
+    path = tmp_path / 'empty.prg'
+    path.write_bytes(blob)
+
+    assert AtariSTGEMDOS.file_match(path) is FormatMatch.FULL_MATCH
+    rom = AtariSTGEMDOS(path)
+    assert rom.headers['Atari ST GEMDOS Header']['Relocatable'].value is False
+
+
+@pytest.mark.parametrize(('blob', 'expected'), (
+    (_make_gemdos(text=b'\x00' * 100, reloc=b'')[:-10], FormatMatch.PARTIAL_STRUCTURE_MATCH),
+    (b'\x60\x1a' + b'\x00' * 26 + b'JAGR' + b'\x00' * 16, FormatMatch.PARTIAL_STRUCTURE_MATCH),
+    (b'\x60\x1b' + b'\x00' * 40, FormatMatch.BAD_STRUCTURE),
+    (b'\x60\x1a' + b'\x00' * 10, FormatMatch.INVALID),
+))
+def test_st_gemdos_rejects_invalid(tmp_path: Path, blob: bytes, expected: FormatMatch) -> None:
+    '''Truncated GEMDOS files, Jaguar Server JAGR files, wrong magic, and short files are rejected.'''
+    path = tmp_path / 'bad.prg'
+    path.write_bytes(blob)
+    assert AtariSTGEMDOS.file_match(path) is expected

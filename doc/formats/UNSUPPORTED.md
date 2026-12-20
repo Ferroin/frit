@@ -405,21 +405,6 @@ Raw ACSI, SCSI, and IDE images hold an AHDI or ICD partition table in the root s
 
 [Hatari hard disk emulation](https://github.com/hatari/hatari/blob/96c722839fa4cf6dad87cb90d8b377deec28f0fa/src/hdc.c)
 
-#### Atari ST executable in GEMDOS format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.prg`, `.tos`, `.ttp`, `.app`
-
-Executables start with a 28-byte header beginning with the `0x601A` signature followed by big-endian text, data, BSS, and
-symbol table sizes and relocation flags.
-
-[Hatari GEMDOS implementation](https://github.com/hatari/hatari/blob/96c722839fa4cf6dad87cb90d8b377deec28f0fa/src/gemdos.c)
-
-Freely licensed samples: [xbiostst.prg][xbiostst-prg]
-(`GPL-2.0-or-later`, [license](https://github.com/hatari/hatari/blob/96c722839fa4cf6dad87cb90d8b377deec28f0fa/gpl.txt)),
-[gmdostst.tos](https://raw.githubusercontent.com/hatari/hatari/96c722839fa4cf6dad87cb90d8b377deec28f0fa/tests/gemdos/gmdostst.tos)
-(`GPL-2.0-or-later`, [license](https://github.com/hatari/hatari/blob/96c722839fa4cf6dad87cb90d8b377deec28f0fa/gpl.txt))
-
 #### Atari ST raw floppy capture in CTRaw format
 
 - **Support Planned**: Yes
@@ -3209,8 +3194,6 @@ Implode members. PocketHLE reads this archive as `data.z` inside desktop install
 Freely licensed samples: [unshield demo archive](https://github.com/agrif/unshield/blob/118bc362b576f68ac4fad59237585aa8cc541bc9/src/examples/demo.z)
 (`MIT`, [license](https://github.com/agrif/unshield/blob/118bc362b576f68ac4fad59237585aa8cc541bc9/LICENSE))
 
-[xbiostst-prg]:
-  https://raw.githubusercontent.com/hatari/hatari/96c722839fa4cf6dad87cb90d8b377deec28f0fa/tests/xbios/xbiostst.prg
 [xenia-disc-image-reader]:
   https://github.com/xenia-project/xenia/blob/95a5c3ee250f80c3b9d139658649d9ffb6db3eec/src/xenia/vfs/devices/disc_image_file.cc
 [xenia-xex2-header-definitions]:

@@ -15,7 +15,7 @@ from ...rom.hash import LibRetroCRC, RANotSupported
 from ...rom.header.core import BaseHeader, FixedHeader
 from ...rom.header.data import HeaderDataMeta, ValidationStatus
 from ...rom.header.fields import FieldType, HeaderFieldMeta
-lazy from ...util import file_size
+lazy from ...util import file_size, stream_lock
 
 if TYPE_CHECKING:
     from typing import Final
@@ -37,6 +37,10 @@ _TOS_MAX_SIZE: Final = 1024 * 1024
 _TOS_HEADER_REGEX: Final = re.compile(rb'\x60.{47}', re.DOTALL)
 _TOS_BASE_FC: Final = 0x00fc_0000
 _TOS_BASE_E0: Final = 0x00e0_0000
+
+_GEMDOS_HEADER_SIZE: Final = 28
+_GEMDOS_HEADER_REGEX: Final = re.compile(rb'\x60\x1a.{26}', re.DOTALL)
+_JAGR_MAGIC: Final = b'JAGR'
 
 _TOS_COUNTRIES: Final = frozendict({
     0: 'USA',
@@ -128,6 +132,34 @@ def _parse_tos_video(header: BaseHeader) -> str:
 def _parse_tos_emutos(header: BaseHeader) -> bool:
     '''Return True if the TOS header carries the ETOS signature at offset 0x2C.'''
     return header.fields.get_value(bytes, 'Extended Signature') == b'ETOS'
+
+
+def _parse_gemdos_payload_size(header: BaseHeader) -> int:
+    '''Compute the minimum file size implied by a GEMDOS PH header.'''
+    return (
+        _GEMDOS_HEADER_SIZE
+        + header.fields.get_value(int, 'Text Size')
+        + header.fields.get_value(int, 'Data Size')
+        + header.fields.get_value(int, 'Symbol Table Size')
+    )
+
+
+def _validate_gemdos_payload(sz: int, _header: BaseHeader, file: ROBinary) -> ValidationStatus:
+    '''Validate GEMDOS file size and reject Atari Jaguar Server JAGR binaries.'''
+    with stream_lock(file):
+        actual = file_size(file)
+        if actual >= _GEMDOS_HEADER_SIZE + len(_JAGR_MAGIC):
+            file.seek(_GEMDOS_HEADER_SIZE)
+            if file.read(len(_JAGR_MAGIC)) == _JAGR_MAGIC:
+                return (False, 'File carries an Atari Jaguar Server JAGR header')
+    if sz > actual:
+        return (False, f'Header indicates at least {sz} bytes, but file is only {actual} bytes')
+    return (True, '')
+
+
+def _parse_gemdos_relocatable(header: BaseHeader) -> bool:
+    '''Return True if ph_absflag is zero (relocation table present).'''
+    return header.fields.get_value(int, 'Relocation Flag') == 0
 
 
 class AtariSTCartHeader(
@@ -308,6 +340,58 @@ class AtariSTTOS(
     __slots__ = ()
 
 
+class AtariSTGEMDOSHeader(
+    FixedHeader,
+    name='Atari ST GEMDOS Header',
+    regex=_GEMDOS_HEADER_REGEX,
+    required=True,
+    fields=(
+        HeaderFieldMeta(name='Magic', type=FieldType.INTEGER, size=2, little_endian=False),
+        HeaderFieldMeta(name='Text Size', type=FieldType.INTEGER, size=4, little_endian=False),
+        HeaderFieldMeta(name='Data Size', type=FieldType.INTEGER, size=4, little_endian=False),
+        HeaderFieldMeta(name='BSS Size', type=FieldType.INTEGER, size=4, little_endian=False),
+        HeaderFieldMeta(name='Symbol Table Size', type=FieldType.INTEGER, size=4, little_endian=False),
+        HeaderFieldMeta(name='Reserved', type=FieldType.INTEGER, size=4, little_endian=False),
+        HeaderFieldMeta(name='Program Flags', type=FieldType.INTEGER, size=4, little_endian=False),
+        HeaderFieldMeta(name='Relocation Flag', type=FieldType.INTEGER, size=2, little_endian=False),
+    ),
+    data=(
+        HeaderDataMeta(name='Text Size', type=int),
+        HeaderDataMeta(name='Data Size', type=int),
+        HeaderDataMeta(name='BSS Size', type=int),
+        HeaderDataMeta(name='Symbol Table Size', type=int),
+        HeaderDataMeta(name='Program Flags', type=int),
+        HeaderDataMeta(name='Relocatable', parser=_parse_gemdos_relocatable),
+        HeaderDataMeta(name='Payload Size', parser=_parse_gemdos_payload_size, validator=_validate_gemdos_payload),
+    ),
+):
+    '''28-byte GEMDOS executable (PH) header starting with 0x601A.'''
+    __slots__ = ()
+
+
+class AtariSTGEMDOS(
+    FlatROM,
+    name='Atari ST GEMDOS Executable',
+    id='atari-st-gemdos',
+    file_extensions=frozenset({
+        '.app',
+        '.prg',
+        '.tos',
+        '.ttp',
+    }),
+    platform=PLATFORM,
+    media_types=(ROMMedia.DIGITAL_FILE,),
+    headers=(AtariSTGEMDOSHeader,),
+    file_size=FileSizeConstraint(
+        minimum=_GEMDOS_HEADER_SIZE,
+    ),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroCRC,
+):
+    '''Class for Atari ST GEMDOS executables (.prg, .tos, .ttp, .app).'''
+    __slots__ = ()
+
+
 ATARI_ST_CART: Final = CompoundROMFormat(
     name='Atari ST Cartridge Dump',
     id='atari-st-cart',
@@ -328,6 +412,7 @@ ATARI_ST: Final = CompoundROMFormat(
         AtariSTCartSTC,
         AtariSTCartRaw,
         AtariSTTOS,
+        AtariSTGEMDOS,
     ),
 )
 
@@ -337,5 +422,6 @@ FORMATS: Final = (
     ATARI_ST_CART,
     AtariSTCartRaw,
     AtariSTCartSTC,
+    AtariSTGEMDOS,
     AtariSTTOS,
 )
