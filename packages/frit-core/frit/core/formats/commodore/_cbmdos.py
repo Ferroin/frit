@@ -1,0 +1,187 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''Layout of Commodore DOS sector images.
+
+   This follows the D64, D71, D81, D80, and D82 chapters of the VICE file
+   formats specification. A disk is a sequence of 256-byte sectors grouped
+   into tracks numbered from 1, whose sector counts depend on the drive. The
+   header sector holds the disk name, ID, and DOS type, and the directory is a
+   chain of sectors holding eight 32-byte entries each. Files are chains of
+   sectors whose first two bytes link to the next sector, or for the last
+   sector hold 0 and the index of its last used byte.'''
+
+import re
+
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+    from typing import Final, Self
+
+    from ...types.file import ROBinary
+
+SECTOR_SIZE: Final = 0x100
+
+_ENTRY_SIZE: Final = 0x20
+_NAME_SIZE: Final = 0x10
+_PAD: Final = 0xa0
+_DOS_TYPE: Final = re.compile(rb'[0-9][A-Z]')
+
+
+def _zones(*zones: tuple[int, int]) -> tuple[int, ...]:
+    '''Expand (track count, sectors per track) zones into the sector counts of each track.'''
+    return tuple(sectors for count, sectors in zones for _ in range(count))
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Geometry:
+    '''Layout of a Commodore DOS disk.
+
+       `tracks` holds the number of sectors of each track starting with
+       track 1. `header` is the track and sector holding the disk name, ID,
+       and DOS type at the given offsets, and `directory` the first sector of
+       the directory.'''
+    drive: str
+    tracks: tuple[int, ...]
+    header: tuple[int, int]
+    name_offset: int
+    id_offset: int
+    dos_type_offset: int
+    directory: tuple[int, int]
+    _starts: tuple[int, ...] = field(init=False, repr=False, compare=False)
+
+    def __post_init__(self: Self) -> None:
+        starts = [0]
+        for sectors in self.tracks:
+            starts.append(starts[-1] + sectors)
+        object.__setattr__(self, '_starts', tuple(starts))
+
+    @property
+    def sectors(self: Self) -> int:
+        '''Total number of sectors on the disk.'''
+        return self._starts[-1]
+
+    @property
+    def size(self: Self) -> int:
+        '''Size of the sector data of the disk in bytes.'''
+        return self.sectors * SECTOR_SIZE
+
+    def valid(self: Self, track: int, sector: int) -> bool:
+        '''Return whether the track and sector exist on the disk.'''
+        return 1 <= track <= len(self.tracks) and 0 <= sector < self.tracks[track - 1]
+
+    def index(self: Self, track: int, sector: int) -> int:
+        '''Return the linear index of a sector, raising ValueError for sectors not on the disk.'''
+        if not self.valid(track, sector):
+            raise ValueError(f'Track {track} sector {sector} is not on a {self.drive} disk')
+        return self._starts[track - 1] + sector
+
+    def offset(self: Self, track: int, sector: int) -> int:
+        '''Return the byte offset of a sector in the sector data.'''
+        return self.index(track, sector) * SECTOR_SIZE
+
+
+_D64_ZONES: Final = ((17, 21), (7, 19), (6, 18), (5, 17))
+_D80_ZONES: Final = ((39, 29), (14, 27), (11, 25), (13, 23))
+
+
+def _1541(tracks: int) -> Geometry:
+    return Geometry(
+        drive='1541', tracks=_zones(*_D64_ZONES, (tracks - 35, 17)), header=(18, 0),
+        name_offset=0x90, id_offset=0xa2, dos_type_offset=0xa5, directory=(18, 1),
+    )
+
+
+#: Geometry of 35, 40, and 42 track 1541 disks.
+D64_35: Final = _1541(35)
+D64_40: Final = _1541(40)
+D64_42: Final = _1541(42)
+
+#: Geometry of double-sided 1571 disks.
+D71: Final = Geometry(
+    drive='1571', tracks=_zones(*_D64_ZONES, *_D64_ZONES), header=(18, 0),
+    name_offset=0x90, id_offset=0xa2, dos_type_offset=0xa5, directory=(18, 1),
+)
+
+#: Geometry of 1581 disks.
+D81: Final = Geometry(
+    drive='1581', tracks=_zones((80, 40)), header=(40, 0),
+    name_offset=0x04, id_offset=0x16, dos_type_offset=0x19, directory=(40, 3),
+)
+
+#: Geometry of single-sided 8050 disks.
+D80: Final = Geometry(
+    drive='8050', tracks=_zones(*_D80_ZONES), header=(39, 0),
+    name_offset=0x06, id_offset=0x18, dos_type_offset=0x1b, directory=(39, 1),
+)
+
+#: Geometry of double-sided 8250 and SFD-1001 disks.
+D82: Final = Geometry(
+    drive='8250', tracks=_zones(*_D80_ZONES, *_D80_ZONES), header=(39, 0),
+    name_offset=0x06, id_offset=0x18, dos_type_offset=0x1b, directory=(39, 1),
+)
+
+
+def name(raw: bytes) -> str:
+    '''Turn a PETSCII name padded with $A0 into a path component, escaping bytes that cannot be used literally.'''
+    raw = raw.split(bytes((_PAD,)), 1)[0]
+    text = ''.join(chr(byte) if 32 <= byte < 127 and byte not in (37, 47, 92) else f'%{byte:02X}' for byte in raw)
+    return text.replace('.', '%2E') if text in ('.', '..') else text
+
+
+def _read(source: ROBinary, offset: int, size: int) -> bytes:
+    source.seek(offset)
+    data = source.read(size)
+    if len(data) != size:
+        raise ValueError('Truncated Commodore DOS image')
+    return data
+
+
+def _chain(source: ROBinary, base: int, geometry: Geometry, track: int, sector: int) -> Iterator[tuple[int, bytes]]:
+    '''Follow a sector chain, yielding the offset and contents of each sector.
+
+       Raises ValueError for links to sectors not on the disk and for loops.'''
+    seen: set[int] = set()
+    while True:
+        index = geometry.index(track, sector)
+        if index in seen:
+            raise ValueError(f'Sector chain loops back to track {track} sector {sector}')
+        seen.add(index)
+        offset = base + index * SECTOR_SIZE
+        data = _read(source, offset, SECTOR_SIZE)
+        yield offset, data
+        if not data[0]:
+            return
+        track, sector = data[0], data[1]
+
+
+def _directory(source: ROBinary, base: int, geometry: Geometry) -> Iterator[bytes]:
+    '''Yield the 32-byte entries of the directory, raising ValueError if its chain is broken.'''
+    for _offset, data in _chain(source, base, geometry, *geometry.directory):
+        for start in range(0, SECTOR_SIZE, _ENTRY_SIZE):
+            yield data[start:start + _ENTRY_SIZE]
+
+
+def probe(source: ROBinary, geometry: Geometry, base: int = 0) -> bool:
+    '''Return whether the image holds a Commodore DOS header with a plausible DOS type and a complete directory chain.'''
+    try:
+        header = _read(source, base + geometry.offset(*geometry.header), SECTOR_SIZE)
+        if not _DOS_TYPE.fullmatch(header[geometry.dos_type_offset:geometry.dos_type_offset + 2]):
+            return False
+        for _entry in _directory(source, base, geometry):
+            pass
+    except ValueError:
+        return False
+    return True
+
+
+def header_info(source: ROBinary, geometry: Geometry, base: int = 0) -> dict[str, str]:
+    '''Return the disk name, ID, and DOS type from the header sector.'''
+    header = _read(source, base + geometry.offset(*geometry.header), SECTOR_SIZE)
+    return {
+        'disk_name': name(header[geometry.name_offset:geometry.name_offset + _NAME_SIZE]),
+        'disk_id': header[geometry.id_offset:geometry.id_offset + 2].decode('latin-1'),
+        'dos_type': header[geometry.dos_type_offset:geometry.dos_type_offset + 2].decode('latin-1'),
+    }

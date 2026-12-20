@@ -3519,6 +3519,7 @@
         "sinclair-zx-spectrum-d40"
       ],
       ".d64": [
+        "commodore-8bit-d64",
         "nintendo-64-64dd"
       ],
       ".d80": [
@@ -4606,6 +4607,7 @@
       "chailove-chailove",
       "chip8-bytecode",
       "coleco-colecovision",
+      "commodore-8bit-d64",
       "commodore-8bit-prg",
       "commodore-amiga-hunk",
       "commodore-c128-crt",

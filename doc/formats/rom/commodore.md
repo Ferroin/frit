@@ -120,6 +120,23 @@ must exactly fill the rest of the image; FRIT reports the chip type, bank, load 
 
 ## `commodore_cbm8bit` plugin
 
+### Commodore 1541 / 2031 / 3040 / 4040 disk image in D64 format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: No
+- **Verified Against Real Dumps**: No
+- **Detection**: File size and heuristic (filesystem structures)
+- **File Extensions**: `.d64`
+- **Format ID**: `commodore-8bit-d64`
+- **Converts From**: None
+
+Headerless sector images of 35, 40, or 42 track 1541 disks (174,848, 196,608, or 205,312 bytes), optionally followed by
+one error byte per sector. Images whose header sector at track 18 sector 0 holds a DOS type such as `2A` and whose
+directory chain from track 18 sector 1 is complete are heuristic matches. FRIT reports the track count, the number of
+sectors with error codes, and the disk name, ID, and DOS type.
+
 ### Commodore program file in PRG format
 
 - **Detect Support**: Conditional
