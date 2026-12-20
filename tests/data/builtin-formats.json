@@ -3963,6 +3963,9 @@
         "nintendo-64-little-endian",
         "nintendo-64-native"
       ],
+      ".nbz": [
+        "commodore-8bit-nbz"
+      ],
       ".ncsf": [
         "unknown-portable-sound-format"
       ],
@@ -4646,6 +4649,7 @@
       "commodore-8bit-d82",
       "commodore-8bit-g64",
       "commodore-8bit-g71",
+      "commodore-8bit-nbz",
       "commodore-8bit-nib",
       "commodore-8bit-prg",
       "commodore-8bit-x64",

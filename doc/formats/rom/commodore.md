@@ -161,6 +161,23 @@ tracks, including those that are not byte aligned or wrap around the end of a tr
 and reports the track count, the number of sectors that could not be decoded, and the disk name, ID, and DOS type.
 Half-tracks, speed zones, and sectors with bad checksums or headers naming another track are ignored.
 
+### Commodore 1541 GCR disk image in NBZ format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: No
+- **Verified Against Real Dumps**: No
+- **Detection**: Heuristic (decompresses to a NIB header signature)
+- **File Extensions**: `.nbz`
+- **Format ID**: `commodore-8bit-nbz`
+- **Converts From**: None
+
+[NIB](#commodore-1541-gcr-disk-image-in-nib-format) images compressed by nibtools with the LZ77 coding of the Basic
+Compression Library, which has no header of its own. Files whose start decompresses to the `MNIB-1541-RAW` signature
+are heuristic matches. FRIT decompresses the whole image, reports its decompressed size, and reads it as a NIB image.
+Files that do not decompress to a valid NIB image cannot be loaded.
+
 ### Commodore 1541 GCR disk image in NIB format
 
 - **Detect Support**: Yes

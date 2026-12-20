@@ -8,7 +8,7 @@ import re
 from functools import partial
 from typing import TYPE_CHECKING
 
-from . import _cmdfd, _gcr
+from . import _cmdfd, _gcr, _lz77
 from ._cbmdos import D64_35, D64_40, D64_42, D71, D80, D81, D81_81, D81_82, D81_83, D82, SECTOR_SIZE, CBMDOSImage, Geometry, header_info, probe
 from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
@@ -880,9 +880,13 @@ class _GCRDisk(
         last = max(tracks, default=0)
         return D64_42 if last > 40 else D64_40 if last > 35 else D64_35
 
+    def _gcr_source(self: Self) -> ROBinary:
+        '''Return the stream holding the track tables and GCR data, which is the image itself by default.'''
+        return self._parts['patched']
+
     def __init__(self: Self, path: Path, /, **kwargs: Any) -> None:
         super().__init__(path, **kwargs)
-        source = self._parts['patched']
+        source = self._gcr_source()
         with stream_lock(source), preserve_stream_position(source):
             self._tracks = self._read_tracks(source, file_size(source))
             data: dict[int, bytes] = {}
@@ -1030,6 +1034,72 @@ class CBMNIB(
         return _gcr.read_nib(source, size)
 
 
+class CBMNBZ(
+    _GCRDisk,
+    meta=_MagneticROMMeta,
+    name='Commodore 1541 GCR Disk Image in NBZ Format',
+    id='commodore-8bit-nbz',
+    priority=PRIORITY_HEURISTIC,
+    file_extensions=frozenset({
+        '.nbz',
+    }),
+    platform=PLATFORM,
+    media_types=(MagneticMedia.FLOPPY_525,),
+    file_size=FileSizeConstraint(
+        minimum=2,
+    ),
+    ra_hash=RAFullMD5,
+    lr_crc=LibRetroCRC,
+    multi_image=True,
+):
+    '''Class for NIB images compressed by nibtools with the LZ77 coding of the Basic Compression Library.
+
+       Nothing but the extension marks the format, so files match
+       heuristically when they decompress to the signature of a NIB header.'''
+    __slots__ = ('_nib',)
+
+    _circular = False
+    _exposes_filesystem = False
+
+    #: Number of bytes read to check whether a file decompresses to a NIB header.
+    _PROBE_SIZE: ClassVar[int] = 0x1000
+
+    @classmethod
+    def _heuristic_match(cls: type[CBMNBZ], file: ROBinary, size: int) -> bool:
+        with stream_lock(file):
+            try:
+                header = _lz77.decompress(file.read(cls._PROBE_SIZE), len(_gcr.NIB_MAGIC))
+            except ValueError:
+                return False
+        return header.startswith(_gcr.NIB_MAGIC)
+
+    @classmethod
+    def _read_tracks(cls: type[CBMNBZ], source: ROBinary, size: int) -> tuple[_gcr.GCRTrack, ...]:
+        source.seek(0)
+        if source.read(len(_gcr.NIB_MAGIC)) != _gcr.NIB_MAGIC:
+            raise ValueError('NBZ image does not decompress to a NIB image')
+        return _gcr.read_nib(source, size)
+
+    def _gcr_source(self: Self) -> ROBinary:
+        source = self._parts['patched']
+        with stream_lock(source), preserve_stream_position(source):
+            source.seek(0)
+            data = _lz77.decompress(source.read())
+        self._nib = SpooledCompressedTempFile()
+        self._nib.write(data)
+        return self._nib
+
+    def read_nib(self: Self) -> bytes:
+        '''Read the decompressed NIB image.'''
+        with stream_lock(self._nib), preserve_stream_position(self._nib):
+            self._nib.seek(0)
+            return self._nib.read()
+
+    @property
+    def info(self: Self) -> InfoDict:
+        return super().info | {'decompressed_size': file_size(self._nib)}
+
+
 #: The formats provided by this module.
 FORMATS: Final = (
     CBMProgram,
@@ -1043,6 +1113,7 @@ FORMATS: Final = (
     CBMD4M,
     CBMG64,
     CBMG71,
+    CBMNBZ,
     CBMNIB,
     CBMX64,
 )

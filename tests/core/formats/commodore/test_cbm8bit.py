@@ -22,7 +22,7 @@ from frit.core.rom.fs.access import list_entries, resolve_path, stat_entry
 from frit.core.types.format import FormatMatch
 from tests.core.formats.commodore.helpers import DiskFile, FDPartition, cbm_disk, cmd_fd, g64, gcr_sector, gcr_tracks, nib, rotate_bits
 from tests.upstream_ids import check_ids
-lazy from frit.core.formats.commodore import _cbmdos, _cmdfd, _gcr, cbm8bit
+lazy from frit.core.formats.commodore import _cbmdos, _cmdfd, _gcr, _lz77, cbm8bit
 lazy from frit.core.formats.commodore._cbmdos import CBMDOSImage
 lazy from frit.core.formats.commodore.cbm8bit import (
     CBMD1M,
@@ -35,6 +35,7 @@ lazy from frit.core.formats.commodore.cbm8bit import (
     CBMD82,
     CBMG64,
     CBMG71,
+    CBMNBZ,
     CBMNIB,
     CBMX64,
     CBMProgram,
@@ -1155,3 +1156,87 @@ def test_nib_full_track_table(tmp_path: Path) -> None:
     path = tmp_path / 'disk.nib'
     path.write_bytes(nib(entries))
     assert len(CBMNIB(path).gcr_tracks) == 120
+
+
+
+def test_lz77_decompress() -> None:
+    '''LZ77 streams MUST decode literals, escaped markers, and copies that overlap their own output.'''
+    stream = b'\xab' + b'ABC' + b'\xab\x00' + b'\xab\x04\x03' + b'\xab\x81\x00\x01'
+    expected = b'ABC\xabBC\xabB' + b'B' * 128
+    assert _lz77.decompress(stream) == expected
+    assert _lz77.decompress(stream, 6) == expected[:8]
+    assert _lz77.decompress(b'\xab') == b''
+
+
+@pytest.mark.parametrize('stream, message', (
+    (b'', 'Empty LZ77 stream'),
+    (b'\xabA\xab', 'Truncated LZ77 stream'),
+    (b'\xabA\xab\x84', 'Truncated LZ77 stream'),
+    (b'\xabA\xab\x04', 'Truncated LZ77 stream'),
+    (b'\xabA\xab\x04\x00', 'starts before'),
+    (b'\xabA\xab\x04\x02', 'starts before'),
+))
+def test_lz77_rejected(stream: bytes, message: str) -> None:
+    '''Empty and truncated LZ77 streams, and copies from before the start of the output, MUST be rejected.'''
+    with pytest.raises(ValueError, match=message):
+        _lz77.decompress(stream)
+
+
+@pytest.mark.parametrize('data', (
+    b'',
+    b'A',
+    bytes(range(0x100)) * 3,
+    b'\x55' * 5000 + bytes(range(0x100)) + b'\x55' * 5000,
+    bytes((i * 37 + (i >> 5)) & 0xff for i in range(20000)),
+    b'ABCDxxABCDyy' + bytes(0x80) + b'ABCDE' + bytes(0x4000) + b'ABCDEF' + bytes(0x10) + b'ABCDEFGHIJ',
+))
+def test_lz77_round_trip(data: bytes) -> None:
+    '''Compressed data MUST start with its least common byte as the marker and decompress to the original data.'''
+    stream = _lz77.compress(data)
+    if not data:
+        assert stream == b''
+        return
+    counts = [data.count(byte) for byte in range(0x100)]
+    assert stream[0] == counts.index(min(counts))
+    assert _lz77.decompress(stream) == data
+
+
+def test_lz77_compresses_runs() -> None:
+    '''Repeated data MUST be coded as copies.'''
+    assert len(_lz77.compress(b'\x55' * 10000)) < 10
+
+
+def test_nbz_valid(tmp_path: Path) -> None:
+    '''NBZ images MUST match heuristically when they decompress to a NIB header, and have their sectors decoded.'''
+    image = bytes(cbm_disk(_cbmdos.D64_35, _FILES))
+    nib_data = _nib_disk(image)
+    data = _lz77.compress(nib_data)
+    path = tmp_path / 'disk.nbz'
+    path.write_bytes(data)
+
+    assert CBMNBZ.file_match(path) == FormatMatch.HEURISTIC_MATCH
+    assert FORMAT_REGISTRY.detect_format(path)[0] == (CBMNBZ, FormatMatch.HEURISTIC_MATCH)
+    rom = CBMNBZ(path)
+    assert rom.read_nib() == nib_data
+    assert rom.info['decompressed_size'] == len(nib_data)
+    assert rom.info['stored_tracks'] == 35
+    assert rom.read_disk() == image
+    assert rom.info['undecoded_sectors'] == 0
+    assert rom.info['disk_name'] == 'TEST DISK'
+    check_ids(rom, data, ra_data=data)
+
+
+@pytest.mark.parametrize('data, message', (
+    (b'\x00' + bytes(range(1, 0x100)) * 2, 'does not decompress to a NIB image'),
+    (b'\xab\xab', 'Truncated LZ77 stream'),
+    (b'\x00MNIB-1541-RAW', 'Truncated NIB header'),
+    (b'\x00MNIB-1541-RAW' + bytes(range(1, 0x100)), 'Half-track 86 is not'),
+))
+def test_nbz_rejected(data: bytes, message: str, tmp_path: Path) -> None:
+    '''NBZ images that do not decompress to a valid NIB image MUST NOT match heuristically or load.'''
+    path = tmp_path / 'disk.nbz'
+    path.write_bytes(data)
+    expected = FormatMatch.HEURISTIC_MATCH if b'MNIB' in data else FormatMatch.EXTENSION_MATCH
+    assert CBMNBZ.file_match(path) == expected
+    with pytest.raises(ValueError, match=message):
+        CBMNBZ(path)
