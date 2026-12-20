@@ -28,6 +28,7 @@ from ...util import file_size, preserve_stream_position, stream_lock
 lazy from . import _msx_media
 lazy from ._cas import CASImage
 lazy from ..amstrad._dsk import is_dsk_container
+lazy from ...file.tempfile import SpooledCompressedTempFile
 lazy from ...rom.fs.fat import FATImage
 
 if TYPE_CHECKING:
@@ -846,6 +847,33 @@ class MSXDiskMFMHeader(
         raise BadHeader('HxC MFM image does not identify as an MSX floppy disk')
 
 
+def _open_msx_fat_from_sectors(
+    track_sectors: Mapping[tuple[int, int], Mapping[int, bytes]], tracks: int, sides: int,
+) -> tuple[SpooledCompressedTempFile, FATImage] | None:
+    track0 = track_sectors.get((0, 0))
+    if not track0 or 1 not in track0 or len(track0[1]) != _SECTOR:
+        return None
+    boot = track0[1]
+    bpb_spt = int.from_bytes(boot[0x18:0x1a], 'little')
+    bpb_sides = int.from_bytes(boot[0x1a:0x1c], 'little')
+    spt = bpb_spt if 1 <= bpb_spt <= 18 else max(len(secs) for secs in track_sectors.values())
+    use_sides = bpb_sides if bpb_sides in (1, 2) else sides
+    buf = SpooledCompressedTempFile()
+    zero = bytes(_SECTOR)
+    for cyl in range(tracks):
+        for side in range(use_sides):
+            secs = track_sectors.get((cyl, side))
+            for sec_id in range(1, spt + 1):
+                payload = secs.get(sec_id) if secs is not None else None
+                buf.write(payload if payload is not None and len(payload) == _SECTOR else zero)
+    buf.seek(0)
+    fs = _fat(buf, media_fallback=True)
+    if fs is None:
+        buf.close()
+        return None
+    return buf, fs
+
+
 class MSXDiskMFM(
     MagneticROM,
     meta=_MagneticROMMeta,
@@ -861,7 +889,32 @@ class MSXDiskMFM(
     lr_crc=LibRetroCRC,
 ):
     '''An MSX floppy disk image in HxC MFM bitstream format.'''
-    __slots__ = ()
+    __slots__ = ('_decoded', '_filesystem')
+
+    def __init__(self: Self, path: Path, /, **kwargs: Any) -> None:
+        super().__init__(path, **kwargs)
+        self._decoded: SpooledCompressedTempFile | None = None
+        self._filesystem: FATImage | None = None
+        hdr = cast(MSXDiskMFMHeader, self.headers[MSXDiskMFMHeader.META.name])
+        src = self._parts['patched']
+        track_sectors = {
+            key: read_mfm_track_sectors(src, offset, size)
+            for key, (offset, size) in hdr.track_table.items()
+        }
+        opened = _open_msx_fat_from_sectors(track_sectors, hdr.tracks, hdr.sides)
+        if opened is not None:
+            self._decoded, self._filesystem = opened
+            self._parts['data'] = self._filesystem
+            self._parts['fs0'] = self._filesystem
+
+    @property
+    def filesystem(self: Self) -> FATImage | None:
+        '''The FAT filesystem decoded from the MFM tracks, or None if none was recognized.'''
+        return self._filesystem
+
+    @property
+    def info(self: Self) -> InfoDict:
+        return super().info | _fat_info(self._filesystem)
 
 
 #: The formats provided by this module.

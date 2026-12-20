@@ -15,6 +15,7 @@ from frit.core.formats._helpers.mfm import MFM_HEADER_SIZE, MFM_HEADER_STRUCT, M
 from frit.core.formats.microsoft.msx import MSXCassetteCSW, MSXDiskMFM, MSXDiskMFMHeader
 from frit.core.rom.base import ROMFSFile
 from frit.core.types.format import FormatMatch
+from tests.core.formats.microsoft.helpers import Volume, dir_entry
 from tests.upstream_ids import check_ids
 lazy from frit.core.formats.fallback import GenericCSW, GenericMFM
 lazy from frit.core.registry import FORMAT_REGISTRY
@@ -164,3 +165,24 @@ def test_msx_mfm_rejects_non_msx(tmp_path: Path) -> None:
     path.write_bytes(data)
     assert MSXDiskMFM.file_match(path) is FormatMatch.BAD_STRUCTURE
     assert FORMAT_REGISTRY.detect_format(path) == [(GenericMFM, FormatMatch.FULL_MATCH)]
+
+
+def test_msx_mfm_fat_filesystem(tmp_path: Path) -> None:
+    payload = b'HELLO MSX MFM!'
+    volume = Volume(total=720, per_cluster=2, per_fat=2, root=112, media=0xf8, bpb=True)
+    volume.add_root(0, dir_entry('HELLO', 'TXT', cluster=volume.allocate(payload), size=len(payload)))
+    image = bytearray(volume.image)
+    image[0:11] = b'\xeb\xfe\x90MSX-DOS '
+    tracks: list[tuple[int, int, bytes]] = []
+    for cyl in range(80):
+        secs = [(s + 1, bytes(image[(cyl * 9 + s) * 0x200:(cyl * 9 + s + 1) * 0x200])) for s in range(9)]
+        tracks.append((cyl, 0, _mfm_track(cyl, 0, secs)))
+    path = tmp_path / 'fat.mfm'
+    path.write_bytes(_mfm_image(tracks, iftype=0x09, sides=1))
+    rom = MSXDiskMFM(path)
+    assert rom.filesystem is not None
+    assert rom.info['filesystem'] == 'FAT12'
+    assert rom['fs0'] is rom.filesystem
+    node = rom.filesystem.children['HELLO.TXT']
+    assert isinstance(node, ROMFSFile)
+    assert node.read() == payload
