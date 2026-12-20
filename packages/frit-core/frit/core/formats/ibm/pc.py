@@ -6,10 +6,12 @@
 from typing import TYPE_CHECKING
 
 from .._platform import Platform
-from ...rom.base import FileSizeConstraint
+from ...rom.base import FileSizeConstraint, ROMFile
 from ...rom.hash import RANotSupported
 from ...rom.magnetic import MagneticMedia, MagneticROM, _MagneticROMMeta
 from ...types.format import PRIORITY_HEURISTIC, FormatMatch
+lazy from ..microsoft.msx import partitions as mbr_partitions
+lazy from ...rom.fs.fat import FATImage
 lazy from ...rom.header.exceptions import BadHeader
 lazy from ...util import preserve_stream_position
 
@@ -17,6 +19,7 @@ if TYPE_CHECKING:
     from pathlib import Path
     from typing import Any, Final, Self
 
+    from ...rom.base import ROMPart
     from ...types.file import ROBinary
     from ...types.info import InfoDict
 
@@ -50,13 +53,53 @@ def _primary_partitions(source: ROBinary, size: int) -> tuple[Partition, ...]:
     return tuple(partitions)
 
 
-def _partition_info(partition: Partition) -> InfoDict:
-    kind, offset, size = partition
-    return {'type': kind, 'offset': offset, 'size': size}
+def _read_fat(source: ROBinary) -> FATImage | None:
+    try:
+        with preserve_stream_position(source):
+            return FATImage(source)
+    except ValueError:
+        return None
+
+
+class _PCHardDisk(MagneticROM, meta=_MagneticROMMeta, base=True):
+    '''Common partition and filesystem views over the logical disk sectors.'''
+    __slots__ = ('_partition_info',)
+
+    def _set_disk(self: Self, disk: ROMPart) -> None:
+        self._parts['disk'] = self._parts['data'] = disk
+        partition_info: list[InfoDict] = []
+        filesystems: list[FATImage] = []
+
+        with preserve_stream_position(disk):
+            if _primary_partitions(disk, disk.size):
+                table = mbr_partitions(disk) or ()
+                for kind, offset, size in table:
+                    if not offset or not size or offset + size > disk.size:
+                        continue
+                    index = len(partition_info) + 1
+                    part = ROMFile(file=disk, name=f'Partition {index}', start=offset, size=size)
+                    fs = _read_fat(part)
+                    self._parts[f'partition{index:02}'] = fs or part
+                    partition_info.append({'type': kind, 'offset': offset, 'size': size})
+                    if fs is not None:
+                        filesystems.append(fs)
+            else:
+                fs = _read_fat(disk)
+                if fs is not None:
+                    filesystems.append(fs)
+
+        self._partition_info = tuple(frozendict(partition) for partition in partition_info)
+        self._parts.update((f'fs{index}', fs) for index, fs in enumerate(filesystems))
+        if filesystems:
+            self._parts['data'] = filesystems[0]
+
+    @property
+    def info(self: Self) -> InfoDict:
+        return super().info | {'partitions': self._partition_info}
 
 
 class RawHardDisk(
-    MagneticROM,
+    _PCHardDisk,
     meta=_MagneticROMMeta,
     name='IBM PC Raw Hard Disk Image',
     id='ibm-pc-hd-raw',
@@ -70,27 +113,19 @@ class RawHardDisk(
     lr_crc=RANotSupported,
 ):
     '''An image containing the disk's logical sectors in order.'''
-    __slots__ = ('_partitions',)
+    __slots__ = ()
 
     def __init__(self: Self, path: Path, /, **kwargs: Any) -> None:
         super().__init__(path, **kwargs)
         disk = self._parts['data']
         if disk.size not in _RAW_SIZE:
             raise BadHeader('Raw hard disk size must be a positive multiple of 512 bytes')
-        self._parts['disk'] = disk
-        self._partitions = _primary_partitions(disk, disk.size)
+        self._set_disk(disk)
 
     @classmethod
     def _match_headerless(cls: type[RawHardDisk], file: ROBinary, size: int, extension: FormatMatch) -> FormatMatch:
         if extension == FormatMatch.EXTENSION_MATCH and _primary_partitions(file, size):
             return FormatMatch.HEURISTIC_MATCH
         return FormatMatch.NO_MATCH
-
-    @property
-    def info(self: Self) -> InfoDict:
-        return super().info | {
-            'partitions': tuple(frozendict(_partition_info(partition)) for partition in self._partitions),
-        }
-
 
 FORMATS: Final = (RawHardDisk,)
