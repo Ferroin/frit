@@ -14,7 +14,7 @@ from .._platform import Platform
 from ...rom.base import FileSizeConstraint
 from ...rom.hash import LibRetroCRC, RANotSupported
 from ...rom.header.exceptions import BadHeader
-from ...rom.magnetic import MagneticMedia
+from ...rom.magnetic.base import MagneticMedia
 from ...types.format import PRIORITY_DEFAULT, PRIORITY_HEURISTIC, PRIORITY_STEP
 
 if TYPE_CHECKING:

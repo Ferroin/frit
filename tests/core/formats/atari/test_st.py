@@ -49,7 +49,7 @@ from frit.core.formats.atari._st_disk import (
     validate_stx,
 )
 from frit.core.rom.base import ROMFSFile, ROMMedia
-from frit.core.rom.magnetic import MagneticMedia
+from frit.core.rom.magnetic.base import MagneticMedia
 from frit.core.types.format import FormatMatch, InvalidFormat
 from tests.upstream_ids import check_ids
 

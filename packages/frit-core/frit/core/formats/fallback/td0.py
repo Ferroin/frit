@@ -10,7 +10,7 @@ from ..sinclair._disks import td0
 from ..sinclair._validated import ValidatedImage
 from ...rom.base import FileSizeConstraint, ROMMedia
 from ...rom.hash import RANotSupported
-from ...rom.magnetic import MagneticMedia
+from ...rom.magnetic.base import MagneticMedia
 from ...types.format import PRIORITY_FALLBACK
 
 if TYPE_CHECKING:

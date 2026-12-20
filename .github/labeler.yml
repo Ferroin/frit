@@ -160,6 +160,13 @@ component/rom/fs:
               - packages/frit-core/frit/core/rom/fs/**
               - tests/core/rom/fs/**
 
+component/rom/magnetic:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - packages/frit-core/frit/core/rom/magnetic/**
+              - tests/core/rom/magnetic/**
+
 component/rom/optical:
   - any:
       - changed-files:

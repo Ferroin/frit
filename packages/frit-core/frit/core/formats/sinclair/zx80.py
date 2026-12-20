@@ -10,7 +10,7 @@ from ._validated import ValidatedImage
 from .._platform import Platform
 from ...rom.base import FileSizeConstraint
 from ...rom.hash import LibRetroCRC, RANotSupported
-from ...rom.magnetic import MagneticMedia
+from ...rom.magnetic.base import MagneticMedia
 from ...types.format import PRIORITY_HEURISTIC
 
 if TYPE_CHECKING:

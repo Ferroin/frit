@@ -22,7 +22,7 @@ from frit.core.formats.nintendo.fds import FDS, FDSFWNES, FDSQD, FDSQDTNES
 lazy from frit.core.formats import REGISTRY
 lazy from frit.core.formats.nintendo.fds import FDSFile, FDSImage, FDSSideDirectory, kermit_crc
 lazy from frit.core.rom.fs.access import stat_entry
-lazy from frit.core.rom.magnetic import MagneticMedia
+lazy from frit.core.rom.magnetic.base import MagneticMedia
 lazy from frit.core.types.format import FormatMatch
 
 if TYPE_CHECKING:

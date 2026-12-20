@@ -38,7 +38,7 @@ from ...rom.hash import LibRetroCRC, RAFullMD5, RANotSupported
 from ...rom.header.core import FixedHeader, VariableHeader
 from ...rom.header.data import HeaderDataMeta, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
-from ...rom.magnetic import MagneticMedia, MagneticROM, _MagneticROMMeta
+from ...rom.magnetic.base import MagneticMedia, MagneticROM, _MagneticROMMeta
 from ...types.format import PRIORITY_HEURISTIC, PRIORITY_STEP, FormatMatch
 from ...util import preserve_stream_position
 lazy from ._gcr import _LOGICAL, bits_to_nibbles, decode_disk
