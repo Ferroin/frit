@@ -144,7 +144,8 @@ sectors with error codes, and the disk name, ID, and DOS type.
 - **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: No
-- **Filesystem Access**: No
+- **Filesystem Access**: Yes
+- **Supported Filesystems**: [Commodore DOS](../filesystem.md#commodore-dos)
 - **Verified Against Real Dumps**: No
 - **Detection**: Header signature (`GCR-1541`) and track tables
 - **File Extensions**: `.g64`
@@ -155,7 +156,10 @@ GCR-encoded track images of 1541 disks. A 12-byte header holding the signature, 
 entries (up to 84), and the maximum stored track size is followed by tables of the file offsets and speed zones of the
 half-tracks. FRIT parses the header and reports the number of stored tracks and half-tracks. Images with an unknown
 version or entry count match partially, and images whose stored half-tracks or speed zone data run past the end of the
-file or exceed the maximum track size cannot be loaded.
+file or exceed the maximum track size cannot be loaded. FRIT decodes the standard 1541 sectors of the stored whole
+tracks, including those that are not byte aligned or wrap around the end of a track, into a 35, 40, or 42 track disk,
+and reports the track count, the number of sectors that could not be decoded, and the disk name, ID, and DOS type.
+Half-tracks, speed zones, and sectors with bad checksums or headers naming another track are ignored.
 
 ### Commodore 1571 disk image in D71 format
 

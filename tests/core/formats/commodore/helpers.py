@@ -12,7 +12,14 @@
    specification: 256-byte sectors in track order, a header sector holding
    the disk name, ID, and DOS type, a directory chain of 32-byte entries, and
    files stored as sector chains. CMD FD images follow the D1M, D2M, and D4M
-   handling of VICE, and G64 images the G64 chapter of the specification.'''
+   handling of VICE, and G64 images the G64 chapter of the specification.
+
+   GCR tracks follow the 1541 track layout: each nibble is written as a 5-bit
+   GCR code, and each sector is written as a sync mark of 40 1 bits, a header
+   block holding $08, the checksum, the sector, the track, the second and
+   first disk ID bytes, and two $0F bytes, a gap of 9 $55 bytes, another sync
+   mark, a data block holding $07, the 256 bytes of the sector, their
+   exclusive or, and two $00 bytes, and a gap of 8 $55 bytes.'''
 
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
@@ -202,3 +209,56 @@ def g64(
         + b''.join(zone.to_bytes(4, 'little') for zone in zones)
         + bytes(data)
     )
+
+
+_GCR_CODES = (0x0a, 0x0b, 0x12, 0x13, 0x0e, 0x0f, 0x16, 0x17, 0x09, 0x19, 0x1a, 0x1b, 0x0d, 0x1d, 0x1e, 0x15)
+
+
+def gcr_encode(data: bytes) -> bytes:
+    '''GCR-encode `data`, whose length MUST be a multiple of 4.'''
+    bits = ''.join(f'{_GCR_CODES[byte >> 4]:05b}{_GCR_CODES[byte & 0x0f]:05b}' for byte in data)
+    return int(bits, 2).to_bytes(len(bits) // 8, 'big')
+
+
+def _xor(data: bytes) -> int:
+    result = 0
+    for byte in data:
+        result ^= byte
+    return result
+
+
+def gcr_sector(
+    track: int,
+    sector: int,
+    data: bytes,
+    *,
+    disk_id: bytes = b'01',
+    header_checksum: int | None = None,
+    data_checksum: int | None = None,
+    header_track: int | None = None,
+) -> bytes:
+    '''Build the sync marks, blocks, and gaps of one GCR sector, optionally with bad checksums or a wrong track.'''
+    header_track = track if header_track is None else header_track
+    fields = bytes((sector, header_track, disk_id[1], disk_id[0]))
+    header = bytes((0x08, _xor(fields) if header_checksum is None else header_checksum)) + fields + b'\x0f\x0f'
+    block = b'\x07' + data + bytes((_xor(data) if data_checksum is None else data_checksum, 0, 0))
+    return b'\xff' * 5 + gcr_encode(header) + b'\x55' * 9 + b'\xff' * 5 + gcr_encode(block) + b'\x55' * 8
+
+
+def gcr_tracks(geometry: Geometry, image: bytes, *, first: int = 1) -> dict[int, bytes]:
+    '''GCR-encode the tracks of a disk from its sector data, keyed by track number counting from `first`.'''
+    return {
+        track: b''.join(
+            gcr_sector(track, sector, image[geometry.offset(track, sector):geometry.offset(track, sector) + 0x100])
+            for sector in range(count)
+        )
+        for track, count in enumerate(geometry.tracks, first)
+    }
+
+
+def rotate_bits(data: bytes, shift: int) -> bytes:
+    '''Rotate `data` left by `shift` bits, as if a circular track had been captured starting at another bit.'''
+    size = len(data) * 8
+    value = int.from_bytes(data, 'big')
+    shift %= size
+    return (((value << shift) | (value >> (size - shift))) & ((1 << size) - 1)).to_bytes(len(data), 'big')

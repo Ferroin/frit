@@ -20,6 +20,7 @@ from ...rom.header.data import HeaderDataMeta
 from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...rom.magnetic import MagneticMedia, MagneticROM, _MagneticROMMeta
 from ...types.format import PRIORITY_HEURISTIC
+lazy from ...file.tempfile import SpooledCompressedTempFile
 lazy from ...types.format import FormatMatch
 lazy from ...util import file_size, new_output, preserve_stream_position, stream_lock
 
@@ -802,19 +803,53 @@ class _GCRDisk(
     meta=_MagneticROMMeta,
     base=True,
 ):
-    '''Base class for GCR-encoded Commodore disk images, reporting the stored tracks and half-tracks.'''
-    __slots__ = ('_tracks',)
+    '''Base class for GCR-encoded Commodore disk images, reporting the stored tracks and half-tracks.
+
+       The sectors of the stored whole tracks are decoded into the sector data
+       of a 1541 disk with as many tracks as needed to hold every decoded
+       track, and the Commodore DOS filesystem on it, if usable, is exposed as
+       the `data` and `fs0` parts. Tracks of the second side of a disk count
+       on from track 35 of the first side. `_circular` tells whether each
+       stored half-track holds exactly one revolution, so that blocks may wrap
+       around from its end to its start.'''
+    __slots__ = ('_decoded', '_disk_info', '_errors', '_filesystem', '_geometry', '_tracks')
+
+    _circular: ClassVar[bool] = True
+    _exposes_filesystem: ClassVar[bool] = True
 
     @classmethod
     def _read_tracks(cls: type[_GCRDisk], source: ROBinary, size: int) -> tuple[_gcr.GCRTrack, ...]:
         '''Return the stored half-tracks of an image of `size` bytes, which are G64 track tables by default.'''
         return _gcr.read_g64(source, size)
 
+    @classmethod
+    def _geometry_for(cls: type[_GCRDisk], tracks: Mapping[int, Mapping[int, bytes]]) -> Geometry:
+        '''Return the geometry of a disk whose decoded sectors are keyed by track number.'''
+        last = max(tracks, default=0)
+        return D64_42 if last > 40 else D64_40 if last > 35 else D64_35
+
     def __init__(self: Self, path: Path, /, **kwargs: Any) -> None:
         super().__init__(path, **kwargs)
         source = self._parts['patched']
         with stream_lock(source), preserve_stream_position(source):
             self._tracks = self._read_tracks(source, file_size(source))
+            data: dict[int, bytes] = {}
+            for track in self._tracks:
+                number = track.half_track // 2
+                if not track.half_track % 2 and (not track.side or number <= len(D64_35.tracks)):
+                    source.seek(track.offset)
+                    data[number + track.side * len(D64_35.tracks)] = source.read(track.size)
+        sectors = _gcr.decode_tracks(data, circular=self._circular)
+        self._geometry = self._geometry_for(sectors)
+        image, self._errors = _gcr.build_image(sectors, self._geometry)
+        self._decoded = SpooledCompressedTempFile()
+        self._decoded.write(image)
+        self._disk_info = header_info(self._decoded, self._geometry) if probe(self._decoded, self._geometry) else None
+        usable = self._disk_info is not None and self._exposes_filesystem
+        self._filesystem = CBMDOSImage(self._decoded, self._geometry) if usable else None
+        if self._filesystem is not None:
+            self._parts['data'] = self._filesystem
+            self._parts['fs0'] = self._filesystem
 
     @property
     def gcr_tracks(self: Self) -> tuple[_gcr.GCRTrack, ...]:
@@ -822,12 +857,35 @@ class _GCRDisk(
         return self._tracks
 
     @property
+    def geometry(self: Self) -> Geometry:
+        '''The layout of the decoded disk.'''
+        return self._geometry
+
+    @property
+    def filesystem(self: Self) -> CBMDOSImage | None:
+        '''The Commodore DOS filesystem on the decoded disk, or None if its header or directory is unusable.'''
+        return self._filesystem
+
+    def read_disk(self: Self) -> bytes:
+        '''Read the decoded sector data of the disk, in which sectors that could not be decoded hold zeros.'''
+        with stream_lock(self._decoded), preserve_stream_position(self._decoded):
+            self._decoded.seek(0)
+            return self._decoded.read()
+
+    @property
     def info(self: Self) -> InfoDict:
         whole = sum(1 for track in self._tracks if not track.half_track % 2)
-        return super().info | {
+        info: InfoDict = {
             'stored_tracks': whole,
             'stored_half_tracks': len(self._tracks) - whole,
+            'tracks': len(self._geometry.tracks),
+            'undecoded_sectors': self._errors,
         }
+        if self._disk_info is not None:
+            info.update(self._disk_info.items())
+        if self._filesystem is not None:
+            info['filesystem'] = self._filesystem.disk_info['filesystem']
+        return super().info | info
 
 
 class CBMG64(

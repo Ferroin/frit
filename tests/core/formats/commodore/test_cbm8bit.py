@@ -20,7 +20,7 @@ from frit.core.formats._platform import Platform
 from frit.core.rom.base import ROMFSFile
 from frit.core.rom.fs.access import list_entries, resolve_path, stat_entry
 from frit.core.types.format import FormatMatch
-from tests.core.formats.commodore.helpers import DiskFile, FDPartition, cbm_disk, cmd_fd, g64
+from tests.core.formats.commodore.helpers import DiskFile, FDPartition, cbm_disk, cmd_fd, g64, gcr_sector, gcr_tracks, rotate_bits
 from tests.upstream_ids import check_ids
 lazy from frit.core.formats.commodore import _cbmdos, _cmdfd, _gcr, cbm8bit
 lazy from frit.core.formats.commodore._cbmdos import CBMDOSImage
@@ -30,7 +30,8 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
     from pathlib import Path
 
-    from frit.core.formats.commodore.cbm8bit import _CBMDisk
+    from frit.core.formats.commodore._cbmdos import Geometry
+    from frit.core.formats.commodore.cbm8bit import _CBMDisk, _GCRDisk
 
 
 @pytest.mark.parametrize('load, kind', (
@@ -100,12 +101,12 @@ _FILES: tuple[DiskFile, ...] = (
 )
 
 
-def _fs(rom: _CBMDisk) -> CBMDOSImage:
+def _fs(rom: _CBMDisk | _GCRDisk) -> CBMDOSImage:
     assert rom.filesystem is not None
     return rom.filesystem
 
 
-def _files(rom: _CBMDisk) -> dict[str, bytes]:
+def _files(rom: _CBMDisk | _GCRDisk) -> dict[str, bytes]:
     files = {}
     for filename, child in _fs(rom).children.items():
         assert isinstance(child, ROMFSFile)
@@ -897,3 +898,125 @@ def test_g64_truncated_header() -> None:
     '''Reading the track tables of a G64 image MUST fail when its header is truncated.'''
     with pytest.raises(ValueError, match='Truncated G64 header'):
         _gcr.read_g64(io.BytesIO(b'GCR-1541\x00'), 9)
+
+
+
+def _g64_disk(geometry: Geometry, image: bytes, **changes: bytes) -> bytes:
+    '''Build a G64 image of a 1541 disk, replacing the GCR data of the tracks named `track<N>` in `changes`.'''
+    tracks = gcr_tracks(geometry, image)
+    tracks.update((int(name[5:]), data) for name, data in changes.items())
+    return g64({(track - 1) * 2: data for track, data in tracks.items()}, maximum=8192)
+
+
+@pytest.mark.parametrize('geometry', ('D64_35', 'D64_40', 'D64_42'))
+def test_g64_filesystem(geometry: str, tmp_path: Path) -> None:
+    '''The sectors of G64 images MUST be decoded, and the filesystem on them exposed.'''
+    layout = getattr(_cbmdos, geometry)
+    image = bytes(cbm_disk(layout, _FILES))
+    path = tmp_path / 'disk.g64'
+    path.write_bytes(_g64_disk(layout, image))
+    rom = CBMG64(path)
+
+    assert rom.geometry == layout
+    assert rom.read_disk() == image
+    assert rom.info['tracks'] == len(layout.tracks)
+    assert rom.info['undecoded_sectors'] == 0
+    assert rom.info['disk_name'] == 'TEST DISK'
+    assert rom.info['disk_id'] == '01'
+    assert rom.info['filesystem'] == 'CBM DOS (1541)'
+    assert _files(rom) == {'GAME.prg': _PROGRAM, 'NOTES.seq': b'HELLO', 'EMPTY.usr': b''}
+    assert rom['data'] is rom.filesystem
+
+
+def test_g64_damaged_sectors(tmp_path: Path) -> None:
+    '''Sectors with bad checksums, wrong tracks, or invalid GCR data, and sectors of missing tracks, MUST be left undecoded.'''
+    layout = _cbmdos.D64_35
+    image = bytes(cbm_disk(layout, _FILES, reserved=(1,)))
+    image = bytes(range(0x100)) * 21 + image[21 * 0x100:]
+    sector = partial(gcr_sector, 1)
+    track1 = b''.join((
+        sector(0, image[0:0x100], data_checksum=0x55),
+        sector(1, image[0x100:0x200], header_checksum=0x55),
+        sector(2, image[0x200:0x300], header_track=2),
+        sector(3, image[0x300:0x400])[:20] + bytes(400),
+        b'\xff' * 5 + gcr_sector(1, 4, image[0x400:0x500])[5:16] + bytes(400),
+        b''.join(sector(index, image[index * 0x100:(index + 1) * 0x100]) for index in range(5, 21)),
+        sector(5, b'\x01' * 0x100),
+    ))
+    path = tmp_path / 'disk.g64'
+    path.write_bytes(_g64_disk(layout, image, track1=track1, track35=b''))
+    rom = CBMG64(path)
+
+    assert rom.info['undecoded_sectors'] == 5 + 17
+    decoded = rom.read_disk()
+    assert decoded[0:0x500] == bytes(0x500)
+    assert decoded[0x500:0x1500] == image[0x500:0x1500]
+    assert decoded[layout.offset(35, 0):] == bytes(17 * 0x100)
+    assert _files(rom) == {'GAME.prg': _PROGRAM, 'NOTES.seq': b'HELLO', 'EMPTY.usr': b''}
+
+
+def test_g64_unaligned_and_wrapped_tracks(tmp_path: Path) -> None:
+    '''Sectors MUST be decoded from tracks whose sync marks are not byte aligned and whose blocks wrap around their end.'''
+    layout = _cbmdos.D64_35
+    image = bytes(cbm_disk(layout, _FILES))
+    tracks = gcr_tracks(layout, image)
+    rotated = {f'track{track}': rotate_bits(data, len(data) * 8 - 300 * 8 - 3) for track, data in tracks.items()}
+    path = tmp_path / 'disk.g64'
+    path.write_bytes(_g64_disk(layout, image, **rotated))
+    rom = CBMG64(path)
+    assert rom.info['undecoded_sectors'] == 0
+    assert rom.read_disk() == image
+
+
+def test_g64_half_tracks_ignored(tmp_path: Path) -> None:
+    '''Stored half-tracks MUST NOT be decoded as tracks.'''
+    layout = _cbmdos.D64_35
+    image = bytes(cbm_disk(layout, _FILES))
+    tracks = gcr_tracks(layout, image)
+    entries = {(track - 1) * 2: data for track, data in tracks.items()}
+    entries[1] = gcr_sector(1, 0, b'\x99' * 0x100)
+    path = tmp_path / 'disk.g64'
+    path.write_bytes(g64(entries, maximum=8192))
+    rom = CBMG64(path)
+    assert rom.info['stored_half_tracks'] == 1
+    assert rom.read_disk() == image
+
+
+def test_g64_without_filesystem(tmp_path: Path) -> None:
+    '''G64 images without decodable sectors MUST load without a filesystem.'''
+    path = tmp_path / 'disk.g64'
+    path.write_bytes(g64({0: b'\x55' * 100}))
+    rom = CBMG64(path)
+    assert rom.info['undecoded_sectors'] == 683
+    assert 'disk_name' not in rom.info
+    assert 'filesystem' not in rom.info
+    assert rom.filesystem is None
+    assert 'fs0' not in rom
+
+
+def test_g64_filesystem_access(tmp_path: Path) -> None:
+    '''Files in G64 images MUST be reachable through the virtual root, with the raw image left intact.'''
+    layout = _cbmdos.D64_35
+    data = _g64_disk(layout, bytes(cbm_disk(layout, _FILES)))
+    path = tmp_path / 'disk.g64'
+    path.write_bytes(data)
+    rom = CBMG64(path)
+
+    _, root = resolve_path(rom, 'fs0')
+    assert [entry['name'] for entry in list_entries('fs0', root)] == ['GAME.prg', 'NOTES.seq', 'EMPTY.usr']
+    _, node = resolve_path(rom, 'fs0/GAME.prg')
+    assert isinstance(node, ROMFSFile)
+    assert node.seek(300) == 300
+    assert node.read(4) == _PROGRAM[300:304]
+    assert stat_entry('GAME.prg', node)['size'] == len(_PROGRAM)
+    assert rom['raw'].read() == data
+
+
+
+def test_gcr_linear_tracks() -> None:
+    '''Blocks wrapping around the end of a track MUST only be decoded from circular tracks.'''
+    data = gcr_sector(1, 0, bytes(range(0x100)))
+    wrapped = rotate_bits(data, len(data) * 8 - 100 * 8)
+    assert _gcr.decode_track(wrapped, 1, circular=True) == {0: bytes(range(0x100))}
+    assert _gcr.decode_track(wrapped, 1, circular=False) == {}
+    assert _gcr.decode_track(data, 1, circular=False) == {0: bytes(range(0x100))}
