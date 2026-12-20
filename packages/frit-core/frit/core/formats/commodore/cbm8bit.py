@@ -329,6 +329,9 @@ class CBMD81(
     ra_hash=RAFullMD5,
     lr_crc=LibRetroCRC,
     multi_image=True,
+    converter=ROMConverter({
+        'commodore-8bit-x64': partial(_strip_x64, geometries=(D81,)),
+    }),
 ):
     '''Class for sector images of 1581 disks in D81 format.
 
