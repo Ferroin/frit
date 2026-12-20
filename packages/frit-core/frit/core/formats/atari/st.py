@@ -20,6 +20,7 @@ from ._st_disk import (
     extract_stx_sectors,
     validate_stx,
 )
+from .._helpers.mfm import MFM_HEADER_SIZE, MFMHeader
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia
 from ...rom.convert import ROMConverter
@@ -27,9 +28,11 @@ from ...rom.flat import FlatROM, HeaderROM, convert_strip_header
 from ...rom.hash import LibRetroCRC, RANotSupported
 from ...rom.header.core import BaseHeader, FixedHeader
 from ...rom.header.data import HeaderDataMeta, ValidationStatus
+from ...rom.header.exceptions import BadHeader
 from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...rom.magnetic import MagneticMedia, MagneticROM, _MagneticROMMeta
 from ...types.format import PRIORITY_HEURISTIC
+lazy from .._helpers.mfm import read_mfm_track_sectors
 lazy from ...file.tempfile import SpooledCompressedTempFile
 lazy from ...rom.fs.fat import FATImage
 lazy from ...util import file_size, new_output, stream_lock
@@ -73,6 +76,8 @@ _STX_TOOLS: Final = frozendict({
     0x01: 'Atari Tool',
     0xcc: 'Discovery Cartridge',
 })
+
+_MFM_ATARI_ST_INTERFACES: Final = frozenset({0x04, 0x05})
 
 _TOS_COUNTRIES: Final = frozendict({
     0: 'USA',
@@ -812,6 +817,52 @@ class AtariSTSTX(
         }
 
 
+class AtariSTMFMHeader(
+    MFMHeader,
+    name='HxC MFM floppy header',
+    regex=MFMHeader.META.regex,
+    fields=MFMHeader.META.fields,
+    data=MFMHeader.META.data,
+):
+    '''19-byte HxC MFM floppy image header for Atari ST disks.'''
+    __slots__ = ()
+
+    def _init_header(self: Self, file: ROBinary) -> None:
+        super()._init_header(file)
+        iftype = cast(bytes, self.fields['MFM header'])[14]
+        if iftype in _MFM_ATARI_ST_INTERFACES:
+            return
+        track0 = self.track_table.get((0, 0))
+        if track0 is not None:
+            boot = read_mfm_track_sectors(file, track0[0], track0[1]).get(1)
+            if boot is not None and len(boot) == ST_SECTOR_SIZE and not boot.startswith(b'IPL4'):
+                if _has_st_boot_checksum(boot) or (boot[0] == 0x60 and int.from_bytes(boot[0x0b:0x0d], 'little') == ST_SECTOR_SIZE):
+                    return
+        raise BadHeader('HxC MFM image does not identify as an Atari ST floppy disk')
+
+
+class AtariSTMFM(
+    MagneticROM,
+    meta=_MagneticROMMeta,
+    name='Atari ST Floppy Disk Image (HxC MFM)',
+    id='atari-st-mfm',
+    file_extensions=frozenset({
+        '.mfm',
+    }),
+    platform=PLATFORM,
+    media_types=(MagneticMedia.FLOPPY_35,),
+    headers=(AtariSTMFMHeader,),
+    file_size=FileSizeConstraint(
+        minimum=MFM_HEADER_SIZE,
+    ),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroCRC,
+    multi_image=True,
+):
+    '''Class for Atari ST floppy disk images in HxC MFM format.'''
+    __slots__ = ()
+
+
 ATARI_ST_CART: Final = CompoundROMFormat(
     name='Atari ST Cartridge Dump',
     id='atari-st-cart',
@@ -836,6 +887,7 @@ ATARI_ST: Final = CompoundROMFormat(
         AtariSTMSA,
         AtariSTDIM,
         AtariSTSTX,
+        AtariSTMFM,
         AtariSTDisk,
     ),
 )
@@ -849,6 +901,7 @@ FORMATS: Final = (
     AtariSTDIM,
     AtariSTDisk,
     AtariSTGEMDOS,
+    AtariSTMFM,
     AtariSTMSA,
     AtariSTSTX,
     AtariSTTOS,

@@ -2860,6 +2860,7 @@
         "atari-st-msa",
         "atari-st-dim",
         "atari-st-stx",
+        "atari-st-mfm",
         "atari-st-st"
       ],
       "atari-st-cart": [
@@ -3815,6 +3816,7 @@
         "sega-pico"
       ],
       ".mfm": [
+        "atari-st-mfm",
         "fujitsu-fm-towns-mfm",
         "unknown-mfm"
       ],
@@ -4525,6 +4527,7 @@
       "atari-st-cart-stc",
       "atari-st-dim",
       "atari-st-gemdos",
+      "atari-st-mfm",
       "atari-st-msa",
       "atari-st-st",
       "atari-st-stx",

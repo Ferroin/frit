@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from frit.core.formats._helpers.mfm import MFM_HEADER_SIZE, MFM_HEADER_STRUCT, MFM_TRACK_ENTRY_SIZE, MFM_TRACK_ENTRY_STRUCT
 from frit.core.formats.atari import (
     ATARI_ST,
     ATARI_ST_CART,
@@ -16,6 +17,7 @@ from frit.core.formats.atari import (
     AtariSTDIM,
     AtariSTDisk,
     AtariSTGEMDOS,
+    AtariSTMFM,
     AtariSTMSA,
     AtariSTSTX,
     AtariSTTOS,
@@ -794,3 +796,83 @@ def test_st_stx_rejects_invalid(tmp_path: Path) -> None:
     assert extract_stx_sectors(BytesIO(rnf_stx), BytesIO()) is False
     bad_bpb_stx = STX_HEADER_STRUCT.pack(b'RSY\x00', 3, 1, 0, 1, 0, 0) + STX_TRACK_HEADER_STRUCT.pack(16 + 512, 0, 1, 0, 0, 0, 0) + bytes(512)
     assert extract_stx_sectors(BytesIO(bad_bpb_stx), BytesIO()) is False
+
+
+def _encode_mfm_bytes(data: bytes) -> bytes:
+    '''Encode data bytes into simple MFM bytes matching _helpers.mfm.decode_mfm_bytes.'''
+    out = bytearray()
+    for byte in data:
+        hi = byte >> 4
+        lo = byte & 0x0f
+        for nib in (hi, lo):
+            encoded = (
+                ((nib & 0x08) << 3)
+                | ((nib & 0x04) << 2)
+                | ((nib & 0x02) << 1)
+                | (nib & 0x01)
+            )
+            out.append(encoded)
+    return bytes(out)
+
+
+def _make_mfm_image(tracks: dict[tuple[int, int], dict[int, bytes]], *, iftype: int = 0x04, sides: int = 1) -> bytes:
+    '''Build a synthetic HxC MFM floppy disk image.'''
+    sync = b'\x44\x89\x44\x89\x44\x89'
+    track_count = max(t for t, _ in tracks) + 1
+    entries: list[tuple[int, int, bytes]] = []
+    for (cyl, side), sectors in sorted(tracks.items()):
+        buf = bytearray()
+        for sec_id, payload in sorted(sectors.items()):
+            buf.extend(sync)
+            buf.extend(_encode_mfm_bytes(bytes((0xfe, cyl, side, sec_id, 2, 0, 0))))
+            buf.extend(sync)
+            buf.extend(_encode_mfm_bytes(bytes((0xfb,)) + payload))
+        entries.append((cyl, side, bytes(buf)))
+    table_offset = MFM_HEADER_SIZE
+    data_offset = table_offset + len(entries) * MFM_TRACK_ENTRY_SIZE
+    hdr = MFM_HEADER_STRUCT.pack(b'HXCMFM\x00', track_count, sides, 300, 250, iftype, table_offset)
+    table = bytearray()
+    body = bytearray()
+    cur = data_offset
+    for cyl, side, blob in entries:
+        table.extend(MFM_TRACK_ENTRY_STRUCT.pack(cyl, side, len(blob), cur))
+        body.extend(blob)
+        cur += len(blob)
+    return hdr + bytes(table) + bytes(body)
+
+
+def test_st_mfm_interface_and_boot_detection(tmp_path: Path) -> None:
+    '''Atari ST MFM images match via interface mode 0x04/0x05 or Atari ST boot sector.'''
+    raw = _make_st_fat_disk(tracks=1, sides=1, spt=9)
+    boot = raw[:512]
+    # Interface mode 0x04 (Atari ST DD)
+    mfm_if = _make_mfm_image({(0, 0): {1: bytes(512)}}, iftype=0x04, sides=1)
+    p1 = tmp_path / 'iftype.mfm'
+    p1.write_bytes(mfm_if)
+    assert AtariSTMFM.file_match(p1) is FormatMatch.FULL_MATCH
+    assert ATARI_ST.file_match(p1) is FormatMatch.FULL_MATCH
+    rom = AtariSTMFM(p1)
+    assert rom.media == MagneticMedia.FLOPPY_35
+    assert rom.headers['HxC MFM floppy header']['Tracks'].value == 1
+    check_ids(rom, mfm_if)
+
+    # Generic interface mode with Atari ST 0x60 FAT boot sector
+    mfm_boot = _make_mfm_image({(0, 0): {1: boot}}, iftype=0x07, sides=1)
+    p2 = tmp_path / 'boot.mfm'
+    p2.write_bytes(mfm_boot)
+    assert AtariSTMFM.file_match(p2) is FormatMatch.FULL_MATCH
+
+    # Generic interface mode with non-ST (FM Towns IPL4) or blank boot sector is rejected
+    ipl4 = b'IPL4' + bytes(508)
+    p3 = tmp_path / 'fmtowns.mfm'
+    p3.write_bytes(_make_mfm_image({(0, 0): {1: ipl4}}, iftype=0x07, sides=1))
+    assert AtariSTMFM.file_match(p3) is FormatMatch.BAD_STRUCTURE
+
+    p4 = tmp_path / 'generic.mfm'
+    p4.write_bytes(_make_mfm_image({(0, 0): {1: bytes(512)}}, iftype=0x07, sides=1))
+    assert AtariSTMFM.file_match(p4) is FormatMatch.BAD_STRUCTURE
+
+    # Missing track (0, 0) with generic interface mode is rejected
+    p5 = tmp_path / 'notrack0.mfm'
+    p5.write_bytes(_make_mfm_image({(1, 0): {1: boot}}, iftype=0x07, sides=1))
+    assert AtariSTMFM.file_match(p5) is FormatMatch.BAD_STRUCTURE
