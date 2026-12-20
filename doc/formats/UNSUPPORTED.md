@@ -515,16 +515,6 @@ No freely licensed disk image was found.
 
 ### Commodore 128
 
-#### Commodore 128 cartridge image in CRT format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.crt`
-
-VICE cartridge container starting with the 16-byte `C128 CARTRIDGE` signature (space-padded), 64-byte header recording
-hardware type, version, and cartridge name, followed by `CHIP` bank packets.
-
-[VICE file formats specification](https://vice-emu.sourceforge.io/vice_17.html)
-
 #### Commodore 128 raw function ROM dump
 
 - **Support Planned**: Yes

@@ -137,6 +137,7 @@ _BUILTIN_PLUGINS: Final = {
         'chip8_chip8',
         'coleco_colecovision',
         'commodore_amiga',
+        'commodore_c128',
         'commodore_c64',
         'doom_doom',
         'elektor_tvgc',

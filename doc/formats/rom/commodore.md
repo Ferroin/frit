@@ -21,6 +21,26 @@ FRIT validates the `HUNK_HEADER` resident library list, hunk table range, hunk s
 flags), and initial executable hunk block type (`HUNK_CODE`, `HUNK_DATA`, `HUNK_BSS`, or `HUNK_OVERLAY`). Standard hashes cover the
 complete file.
 
+## `commodore_c128` plugin
+
+### Commodore 128 cartridge image in CRT format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: CRT header and CHIP packet structure
+- **File Extensions**: `.crt`
+- **Format ID**: `commodore-c128-crt`
+- **Converts From**: None
+
+Images start with a header of at least 64 bytes holding the space-padded `C128 CARTRIDGE` signature, the header length,
+the CRT version, a C128 hardware type from the VICE list, a subtype, and a 32-byte name. The CHIP packets that follow
+must exactly fill the rest of the image; FRIT reports the chip type, bank, load address, and size of each. Generic
+cartridges hold external function ROMs mapped from `$8000` and `$C000`. Images recording the incorrect header length
+`0x20` are read with their CHIP packets at offset `0x40`.
+
 ## `commodore_c64` plugin
 
 ### Commodore 64 cartridge image in CRT format
