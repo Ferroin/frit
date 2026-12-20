@@ -14,6 +14,7 @@ from ...rom.header.core import FixedHeader
 from ...rom.header.data import HeaderDataMeta, parse_decode, validate_via_header_regex
 from ...rom.header.fields import FieldType, HeaderFieldMeta
 from ...rom.magnetic import MagneticROM, _MagneticROMMeta
+lazy from ...file.tempfile import SpooledCompressedTempFile
 lazy from ...rom.fs.fat import FATImage
 lazy from ...types.format import FormatMatch, InvalidFormat
 lazy from ...util import preserve_stream_position
@@ -44,6 +45,30 @@ _PCW_DEFAULT: Final = CPMGeometry(name='PCW/+3', tracks=40, sectors=9, reserved=
 _IBM: Final = CPMGeometry(name='IBM', tracks=40, sectors=8, reserved=1)
 
 
+def _cpm_geometry_from_spec(
+    first: int, spec: bytes, track_sector_count: int, sides: int,
+) -> tuple[CPMGeometry, int, int] | None:
+    if first in _FIXED_FORMATS:
+        return _FIXED_FORMATS[first], 0, first
+    if first != 1:
+        return None
+    if spec[:0x10] == b'\xe5' * 0x10:
+        return _PCW_DEFAULT, 0, 1
+    if len(spec) >= 0x10 and spec[0] in (0, 3) and spec[1] & 3 < 3 and spec[2] and spec[3] and spec[4] <= 3 \
+            and 3 <= spec[6] <= 7 and spec[7]:
+        sidedness = spec[1] & 3
+        if sidedness and sides < 2:
+            return None
+        geometry = CPMGeometry(
+            name='PCW/+3', tracks=spec[2] * (2 if sidedness else 1), sectors=spec[3], sector_size=0x80 << spec[4], reserved=spec[5],
+            block_size=0x80 << spec[6], directory_blocks=spec[7],
+        )
+        return geometry, sidedness, 1
+    if track_sector_count == _IBM.sectors:
+        return _IBM, 0, 1
+    return None
+
+
 def cpm_geometry(dsk: DSKImage, source: ROBinary) -> tuple[CPMGeometry, int, int] | None:
     '''Choose the CP/M format of a disk, returning its geometry, sidedness, and first sector record number.
 
@@ -62,25 +87,43 @@ def cpm_geometry(dsk: DSKImage, source: ROBinary) -> tuple[CPMGeometry, int, int
     first = min(track, key=lambda s: s.record)
     if first.record in _FIXED_FORMATS:
         return _FIXED_FORMATS[first.record], 0, first.record
-    if first.record != 1:
-        return None
     source.seek(first.offset)
     spec = source.read(first.size)
-    if spec[:0x10] == b'\xe5' * 0x10:
-        return _PCW_DEFAULT, 0, 1
-    if len(spec) >= 0x10 and spec[0] in (0, 3) and spec[1] & 3 < 3 and spec[2] and spec[3] and spec[4] <= 3 \
-            and 3 <= spec[6] <= 7 and spec[7]:
-        sidedness = spec[1] & 3
-        if sidedness and dsk.sides < 2:
-            return None
-        geometry = CPMGeometry(
-            name='PCW/+3', tracks=spec[2] * (2 if sidedness else 1), sectors=spec[3], sector_size=0x80 << spec[4], reserved=spec[5],
-            block_size=0x80 << spec[6], directory_blocks=spec[7],
-        )
-        return geometry, sidedness, 1
-    if len(track) == _IBM.sectors:
-        return _IBM, 0, 1
-    return None
+    return _cpm_geometry_from_spec(first.record, spec, len(track), dsk.sides)
+
+
+def open_cpm_from_sectors(
+    track_sectors: Mapping[tuple[int, int], Mapping[int, bytes]], sides: int,
+) -> tuple[SpooledCompressedTempFile, CPMImage] | None:
+    '''Open a CP/M filesystem from decoded (track, side) -> {sector_id: data} sectors.'''
+    track0 = track_sectors.get((0, 0))
+    if not track0:
+        return None
+    first = min(track0)
+    found = _cpm_geometry_from_spec(first, track0[first], len(track0), sides)
+    if found is None:
+        return None
+    geometry, sidedness, first_id = found
+    cylinders = geometry.tracks // (2 if sidedness else 1)
+    if sidedness == 0:
+        order = [(cyl, 0) for cyl in range(cylinders)]
+    elif sidedness == 1:
+        order = [(cyl, head) for cyl in range(cylinders) for head in (0, 1)]
+    else:
+        order = [(cyl, 0) for cyl in range(cylinders)] + [(cyl, 1) for cyl in reversed(range(cylinders))]
+    buf = SpooledCompressedTempFile()
+    zero = bytes(geometry.sector_size)
+    for key in order:
+        secs = track_sectors.get(key)
+        for sec_id in range(first_id, first_id + geometry.sectors):
+            payload = secs.get(sec_id) if secs is not None else None
+            buf.write(payload if payload is not None and len(payload) == geometry.sector_size else zero)
+    buf.seek(0)
+    try:
+        return buf, CPMImage(buf, geometry)
+    except ValueError:
+        buf.close()
+        return None
 
 
 _FIELDS: Final = (

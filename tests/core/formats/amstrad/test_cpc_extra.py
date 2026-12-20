@@ -28,6 +28,7 @@ from frit.core.formats.amstrad.cpc import (
     CPCSNAHeader,
     CPCVOCHeader,
 )
+from frit.core.rom.base import ROMFSFile
 from frit.core.types.format import FormatMatch
 from tests.upstream_ids import check_ids
 lazy from frit.core.formats.fallback import GenericCSW, GenericMFM, GenericVOC
@@ -299,3 +300,35 @@ def test_cpc_mfm_rejects_non_cpc(tmp_path: Path) -> None:
     path.write_bytes(data)
     assert CPCMFM.file_match(path) is FormatMatch.BAD_STRUCTURE
     assert FORMAT_REGISTRY.detect_format(path) == [(GenericMFM, FormatMatch.FULL_MATCH)]
+
+
+def test_cpc_mfm_cpm_filesystem(tmp_path: Path) -> None:
+    payload = b'HELLO FROM MFM!'
+    # AMSDOS Data format: track 0 sectors 0xC1-0xC9, directory in blocks 0-1, data in block 2 (sectors 0xC5-0xC6).
+    dir_entry = (
+        bytes((0,)) + b'HELLO   TXT' + bytes((0, 0, 0, 1, 2)) + bytes(15)
+    ).ljust(0x400, b'\xe5')
+    block2 = payload.ljust(0x400, b'\0')
+    sectors: list[tuple[int, bytes]] = [
+        (0xc1, dir_entry[:0x200]),
+        (0xc2, dir_entry[0x200:0x400]),
+        (0xc3, b'\xe5' * 0x200),
+        (0xc4, b'\xe5' * 0x200),
+        (0xc5, block2[:0x200]),
+        (0xc6, block2[0x200:0x400]),
+        (0xc7, bytes(0x200)),
+        (0xc8, bytes(0x200)),
+        (0xc9, bytes(0x200)),
+    ]
+    data = _mfm_image([(0, 0, _mfm_track(0, 0, sectors))], iftype=0x06)
+    path = tmp_path / 'cpm.mfm'
+    path.write_bytes(data)
+    rom = CPCMFM(path)
+    assert rom.filesystem is not None
+    assert rom.info['filesystem'] == 'CP/M (Data format)'
+    assert rom.info['files'] == ('HELLO.TXT',)
+    assert rom['fs0'] is rom.filesystem
+    assert rom['data'] is rom.filesystem
+    node = rom.filesystem.children['HELLO.TXT']
+    assert isinstance(node, ROMFSFile)
+    assert node.read()[:len(payload)] == payload

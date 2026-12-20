@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, cast
 lazy import zipfile
 
 from ._cpm import CPMImage
-from ._dsk_rom import DSKROM, CPCDSKHeader, CPCExtendedDSKHeader, cpm_geometry as _cpm_geometry, open_cpm
+from ._dsk_rom import DSKROM, CPCDSKHeader, CPCExtendedDSKHeader, cpm_geometry as _cpm_geometry, open_cpm, open_cpm_from_sectors
 from .._helpers.csw import CSW_HEADER_MIN_SIZE, CSWHeader, read_csw_pulses
 from .._helpers.mfm import MFM_HEADER_SIZE, MFMHeader, read_mfm_track_sectors
 from .._helpers.voc import VOC_HEADER_SIZE, VOCHeader as CPCVOCHeader
@@ -30,12 +30,15 @@ lazy from ...util import file_size, stream_lock
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
-    from typing import Final, Self
+    from pathlib import Path
+    from typing import Any, Final, Self
 
     from ._dsk import DSKImage
     from ...file import FileObjectInfo
+    from ...file.tempfile import SpooledCompressedTempFile
     from ...rom.header.core import BaseHeader, VariableHeader
     from ...types.file import ROBinary
+    from ...types.info import InfoDict
 
 PLATFORM: Final = Platform.AMSTRAD_CPC
 cpm_geometry: Final = _cpm_geometry
@@ -393,7 +396,36 @@ class CPCMFM(
     multi_image=True,
 ):
     '''An Amstrad CPC floppy disk image in HxC MFM bitstream format.'''
-    __slots__ = ()
+    __slots__ = ('_decoded', '_filesystem')
+
+    def __init__(self: Self, path: Path, /, **kwargs: Any) -> None:
+        super().__init__(path, **kwargs)
+        self._decoded: SpooledCompressedTempFile | None = None
+        self._filesystem: CPMImage | None = None
+        hdr = cast(CPCMFMHeader, self.headers[CPCMFMHeader.META.name])
+        src = self._parts['patched']
+        track_sectors = {
+            key: read_mfm_track_sectors(src, offset, size)
+            for key, (offset, size) in hdr.track_table.items()
+        }
+        opened = open_cpm_from_sectors(track_sectors, hdr.sides)
+        if opened is not None:
+            self._decoded, self._filesystem = opened
+            self._parts['data'] = self._filesystem
+            self._parts['fs0'] = self._filesystem
+
+    @property
+    def filesystem(self: Self) -> CPMImage | None:
+        '''The CP/M filesystem decoded from the MFM tracks, or None if none was recognized.'''
+        return self._filesystem
+
+    @property
+    def info(self: Self) -> InfoDict:
+        filesystem = self._filesystem
+        return super().info | {
+            'filesystem': None if filesystem is None else f'CP/M ({filesystem.geometry.name} format)',
+            'files': () if filesystem is None else tuple(filesystem.children),
+        }
 
 
 #: The formats provided by this module.
