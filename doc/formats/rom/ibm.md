@@ -25,6 +25,25 @@ explicitly to open an unpartitioned disk.
 [QEMU disk image documentation](https://www.qemu.org/docs/master/system/images.html#raw),
 [UEFI legacy MBR layout](https://uefi.org/specs/UEFI/2.9_A/05_GUID_Partition_Table_Format.html#legacy-master-boot-record-mbr)
 
+### IBM PC virtual hard disk image in QCOW2 format
+
+- **Detect Support**: Yes
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: No
+- **Conditions**: Guest disk access requires an unencrypted image, supported features, and any referenced files.
+- **Verified Against Real Dumps**: No
+- **Detection**: QCOW header magic and version 2 or 3, including images declaring encryption
+- **File Extensions**: `.qcow2` image, backing image and external data file with variable or no extensions
+- **Format ID**: `ibm-pc-qcow2`
+- **Converts From**: None
+
+Select the QCOW2 image to read its active guest sectors as `disk`. Relative backing and external data names are resolved
+from the image directory. Supported backing formats are raw and QCOW2. The active disk supports sparse, zero, deflate,
+Zstandard, extended L2, and external data clusters. Internal snapshots are reported by count.
+
+[QEMU QCOW2 specification](https://www.qemu.org/docs/master/interop/qcow2.html)
+
 ## `ibm_pcjr` plugin
 
 ### IBM PCjr cartridge dump in JrRipCart JRC format

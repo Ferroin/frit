@@ -1214,22 +1214,6 @@ FRIT has no selection path for this format.
 [libqcow format specification](https://github.com/libyal/libqcow/blob/main/documentation/QEMU%20Copy-On-Write%20file%20format.asciidoc),
 [QEMU disk image utility](https://www.qemu.org/docs/master/tools/qemu-img.html)
 
-#### IBM PC virtual hard disk image in QCOW2 format
-
-- **Support Planned**: Yes
-- **File Extensions**: Image `.qcow2`, backing image varies by format or has no extension,
-  external data file has a variable extension or none
-
-The `QFI\xfb` magic at byte 0 and big-endian version 2 or 3 at byte 4 identify QCOW2. The header describes
-virtual size, allocation tables, reference counts, and snapshot metadata. A differencing image records its
-backing path. A version 3 image with external data stores the guest data in a separate file, which the image
-can name through a header extension or QEMU can receive as a separate option. Relative paths in the image
-are resolved from its directory. FRIT has no selection path for this format.
-
-[Libretro QEMU core](https://docs.libretro.com/library/qemu/),
-[QEMU QCOW2 specification](https://www.qemu.org/docs/master/interop/qcow2.html),
-[QEMU disk image utility](https://www.qemu.org/docs/master/tools/qemu-img.html)
-
 #### IBM PC virtual hard disk image in VHD format
 
 - **Support Planned**: Yes

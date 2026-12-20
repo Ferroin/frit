@@ -3,13 +3,21 @@
 
 '''Disk images for IBM PC compatibles.'''
 
-from typing import TYPE_CHECKING
+import re
+
+from typing import TYPE_CHECKING, cast
 
 from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMFile
 from ...rom.hash import RANotSupported
+from ...rom.header.core import FixedHeader
+from ...rom.header.data import HeaderDataMeta
+from ...rom.header.fields import HeaderFieldMeta
 from ...rom.magnetic import MagneticMedia, MagneticROM, _MagneticROMMeta
-from ...types.format import PRIORITY_HEURISTIC, FormatMatch
+from ...struct import FieldType
+from ...types.exceptions import InvalidPath
+from ...types.format import PRIORITY_DEFAULT, PRIORITY_HEURISTIC, FormatMatch
+lazy from ._qcow2 import QCOW_MAGIC, open_disk as open_qcow2, read_layout as read_qcow2
 lazy from ..microsoft.msx import partitions as mbr_partitions
 lazy from ...rom.fs.fat import FATImage
 lazy from ...rom.header.exceptions import BadHeader
@@ -19,6 +27,7 @@ if TYPE_CHECKING:
     from pathlib import Path
     from typing import Any, Final, Self
 
+    from ._qcow2 import QCOW2Layout
     from ...rom.base import ROMPart
     from ...types.file import ROBinary
     from ...types.info import InfoDict
@@ -128,4 +137,69 @@ class RawHardDisk(
             return FormatMatch.HEURISTIC_MATCH
         return FormatMatch.NO_MATCH
 
-FORMATS: Final = (RawHardDisk,)
+class QCOW2Header(
+    FixedHeader,
+    name='QCOW2 header',
+    regex=re.compile(rb'QFI\xfb\x00\x00\x00[\x02\x03]'),
+    fields=(
+        HeaderFieldMeta(name='Signature', type=FieldType.FIXED_STRING, size=4),
+        HeaderFieldMeta(name='Version', type=FieldType.INTEGER, size=4),
+    ),
+    data=(HeaderDataMeta(name='Version', type=int),),
+):
+    '''QCOW2 version and active guest disk allocation metadata.'''
+    __slots__ = ('layout',)
+    layout: QCOW2Layout
+
+    def _init_header(self: Self, file: ROBinary) -> None:
+        super()._init_header(file)
+        try:
+            self.layout = read_qcow2(file)
+        except ValueError as error:
+            raise BadHeader(str(error)) from error
+
+
+class QCOW2(
+    MagneticROM,
+    meta=_MagneticROMMeta,
+    name='IBM PC Virtual Hard Disk Image (QCOW2)',
+    id='ibm-pc-qcow2',
+    priority=PRIORITY_DEFAULT,
+    file_extensions=frozenset({'.qcow2'}),
+    platform=Platform.IBM_PC,
+    media_types=(MagneticMedia.HARD_DISK,),
+    headers=(QCOW2Header,),
+    file_size=FileSizeConstraint(minimum=72),
+    supports_softpatching=False,
+    ra_hash=RANotSupported,
+    lr_crc=RANotSupported,
+):
+    '''A QCOW2 disk exposing the active unencrypted guest disk.'''
+    __slots__ = ('_layout',)
+
+    def __init__(self: Self, path: Path, /, *, data_file: Path | None = None, **kwargs: Any) -> None:
+        super().__init__(path, **kwargs)
+        self._layout = cast('QCOW2Header', self.headers['QCOW2 header']).layout
+        try:
+            disk = open_qcow2(self._parts['data'], self._layout, path, data_file=data_file)
+        except (InvalidPath, OSError, ValueError) as error:
+            raise BadHeader(str(error) or 'Cannot open a QCOW2 companion file') from error
+        self._parts['disk'] = self._parts['data'] = disk
+
+    @classmethod
+    def _probe_structure(cls: type[QCOW2], file: ROBinary, size: int) -> bool:
+        signature = file.read(8)
+        return signature[:4] == QCOW_MAGIC and signature[4:] in (b'\0\0\0\x02', b'\0\0\0\x03')
+
+    @property
+    def info(self: Self) -> InfoDict:
+        return super().info | {
+            'virtual_size': self._layout.guest_size,
+            'cluster_size': self._layout.cluster_size,
+            'snapshot_count': self._layout.snapshots,
+            'backing_file': self._layout.backing_name,
+            'external_data_file': self._layout.data_name,
+        }
+
+
+FORMATS: Final = (QCOW2, RawHardDisk)
