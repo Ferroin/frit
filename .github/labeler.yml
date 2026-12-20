@@ -309,6 +309,13 @@ component/formats/doom:
               - packages/frit-core/frit/core/formats/doom/**
               - tests/core/formats/doom/**
 
+component/formats/dosbox:
+  - any:
+      - changed-files:
+          - any-glob-to-any-file:
+              - packages/frit-core/frit/core/formats/dosbox/**
+              - tests/core/formats/dosbox/**
+
 component/formats/fairchild:
   - any:
       - changed-files:

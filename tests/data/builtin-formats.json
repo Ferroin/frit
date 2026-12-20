@@ -3588,6 +3588,9 @@
       ".dol": [
         "nintendo-gamecube-dol"
       ],
+      ".dosz": [
+        "dosbox-pure-dosz"
+      ],
       ".drv": [
         "microsoft-windows-ne"
       ],
@@ -4685,6 +4688,7 @@
       "doom-deh",
       "doom-pk3",
       "doom-wad",
+      "dosbox-pure-dosz",
       "elektor-tv-games-computer",
       "emerson-arcadia2001",
       "fairchild-channel-f-chf",

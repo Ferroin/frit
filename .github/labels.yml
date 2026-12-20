@@ -182,6 +182,9 @@
 - name: component/formats/doom
   description: Issues and PRs involving support for DOOM engine formats.
   color: *component
+- name: component/formats/dosbox
+  description: Issues and PRs involving support for DOSBox ROM formats.
+  color: *component
 - name: component/formats/fairchild
   description: Issues and PRs involving support for Fairchild ROM formats.
   color: *component

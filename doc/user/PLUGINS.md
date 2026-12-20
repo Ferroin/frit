@@ -83,6 +83,7 @@ The plugins of `frit.core.formats` are:
 | Coleco | `coleco_colecovision` |
 | Commodore | `commodore_amiga`, `commodore_c128`, `commodore_c64`, `commodore_cbm2`, `commodore_cbm8bit`, `commodore_plus4`, `commodore_vic20` |
 | DOOM | `doom_doom` |
+| DOSBox | `dosbox_pure` |
 | Elektor | `elektor_tvgc` |
 | Emerson | `emerson_arcadia2001` |
 | Fairchild | `fairchild_channel_f` |

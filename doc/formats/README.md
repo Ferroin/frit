@@ -666,7 +666,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Dingoo A320 application in CCDL format](./UNSUPPORTED.md#dingoo-a320-application-in-ccdl-format) | ❌ | ❌ | ❌ | — | — |
 | [DOOM engine mod archive in PK3 format](./rom/doom.md#doom-engine-mod-archive-in-pk3-format) | ✅ | ✅ | ❌ | — | ✅ |
 | [DOOM engine WAD archive](./rom/doom.md#doom-engine-wad-archive) | ✅ | ✅ | ❌ | — | ✅ |
-| [DOSBox Pure game package in DOSZ format](./UNSUPPORTED.md#dosbox-pure-game-package-in-dosz-format) | ❌ | ❌ | ❌ | — | — |
+| [DOSBox Pure game package in DOSZ format](./rom/dosbox.md#dosbox-pure-game-package-in-dosz-format) | ⚠️ | ✅ | ❌ | ❌ | ❌ |
 | [Elektor TV Games Computer program in PGM format](./UNSUPPORTED.md#elektor-tv-games-computer-program-in-pgm-format) | ❌ | ❌ | ❌ | — | — |
 | [Elektor TV Games Computer program in TVC format](./rom/elektor.md#elektor-tv-games-computer-program-in-tvc-format) | ⚠️ | ✅ | ❌ | — | ✅ |
 | [Enterprise 64 / 128 program in EXOS module format](./UNSUPPORTED.md#enterprise-64--128-program-in-exos-module-format) | ❌ | ❌ | ❌ | — | — |

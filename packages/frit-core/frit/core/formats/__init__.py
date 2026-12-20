@@ -37,6 +37,7 @@ lazy from . import (
     coleco,
     commodore,
     doom,
+    dosbox,
     elektor,
     emerson,
     fairchild,
@@ -108,6 +109,7 @@ _MODULES: Final = (
     ('commodore', 'plus4'),
     ('commodore', 'vic20'),
     ('doom', 'doom'),
+    ('dosbox', 'pure'),
     ('elektor', 'tvgc'),
     ('emerson', 'arcadia2001'),
     ('fairchild', 'channel_f'),
@@ -403,6 +405,17 @@ class _PlatformDetectionPlugin(FormatPlugin):
         return super().rom_info_cache_action(format_id, previous_version, current_version)
 
 
+class _DOSBoxPurePlugin(
+    _PlatformDetectionPlugin,
+    name='Built-in dosbox pure ROM formats',
+    kind=PluginKind.ROM,
+    registry=lambda: REGISTRY,
+    modules=('frit.core.formats.dosbox.pure',),
+):
+    __slots__ = ()
+    _CHANGED_FORMATS = ('dosbox-pure-dosz',)
+
+
 class _FMTownsPlugin(
     _PlatformDetectionPlugin,
     name='Built-in fujitsu fmtowns ROM formats',
@@ -472,6 +485,7 @@ class _SpectrumPlugin(
 
 
 _CONFIGURED_PLUGINS: Final = frozendict({
+    ('dosbox', 'pure'): _DOSBoxPurePlugin,
     ('amstrad', 'cpc'): _CPCPlugin,
     ('apple', 'apple2'): _AppleIIPlugin,
     ('fujitsu', 'fmtowns'): _FMTownsPlugin,
@@ -533,6 +547,7 @@ __all__: Final = (
     'coleco',
     'commodore',
     'doom',
+    'dosbox',
     'elektor',
     'emerson',
     'fairchild',
