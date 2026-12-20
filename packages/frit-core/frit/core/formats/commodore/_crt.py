@@ -253,16 +253,16 @@ def read_patched(rom: ROM) -> bytes:
 def write_crt(
     target: Path,
     signature: bytes,
-    chips: Sequence[tuple[int, bytes]],
+    chips: Sequence[tuple[int, int, bytes]],
     *,
     version: int,
     exrom: int = 0,
     game: int = 0,
 ) -> None:
-    '''Write a CRT image of a generic cartridge with an empty name and one ROM CHIP packet in bank 0 per item of `chips`.
+    '''Write a CRT image of a generic cartridge with an empty name and one ROM CHIP packet per item of `chips`.
 
-       Each item of `chips` holds the load address and the ROM data of a
-       chip.'''
+       Each item of `chips` holds the bank, the load address, and the ROM data
+       of a chip.'''
     header = (
         signature
         + HEADER_SIZE.to_bytes(4, 'big')
@@ -272,11 +272,12 @@ def write_crt(
     )
     with new_output(target) as out:
         out.write(header)
-        for address, data in chips:
+        for bank, address, data in chips:
             out.write(
                 _CHIP_MAGIC
                 + (CHIP_HEADER_SIZE + len(data)).to_bytes(4, 'big')
-                + bytes(4)
+                + bytes(2)
+                + bank.to_bytes(2, 'big')
                 + address.to_bytes(2, 'big')
                 + len(data).to_bytes(2, 'big')
                 + data

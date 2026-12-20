@@ -59,7 +59,7 @@ _RAW_SIZES: Final = frozenset(range(_ROM_UNIT, 2 * _BLOCK_SIZE + 1, _ROM_UNIT))
 def _convert_raw_to_crt(source: ROM, target: Path) -> None:
     '''Wrap a raw function ROM dump in a generic C128 CRT image with chips for the ROML and ROMH blocks it fills.'''
     data = read_patched(source)
-    chips = ((0x8000, data[:_BLOCK_SIZE]),) + (((0xc000, data[_BLOCK_SIZE:]),) if len(data) > _BLOCK_SIZE else ())
+    chips = ((0, 0x8000, data[:_BLOCK_SIZE]),) + (((0, 0xc000, data[_BLOCK_SIZE:]),) if len(data) > _BLOCK_SIZE else ())
     write_crt(target, C128_SIGNATURE, chips, version=0x0200)
 
 

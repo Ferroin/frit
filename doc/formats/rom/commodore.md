@@ -124,13 +124,14 @@ must exactly fill the rest of the image; FRIT reports the chip type, bank, load 
 
 - **Detect Support**: Yes
 - **Read Support**: Yes
-- **Write Support**: No
+- **Write Support**: Conditional
 - **Filesystem Access**: Not Applicable
+- **Conditions**: Only generic cartridges are written, with one CHIP packet per filled socket.
 - **Verified Against Real Dumps**: No
 - **Detection**: CRT header and CHIP packet structure
 - **File Extensions**: `.crt`
 - **Format ID**: `commodore-plus4-crt`
-- **Converts From**: None
+- **Converts From**: `commodore-plus4-raw`
 
 Images start with a header of at least 64 bytes holding the space-padded `PLUS4 CARTRIDGE` signature, the header length,
 the CRT version, a Plus/4 hardware type from the VICE list, a subtype, and a 32-byte name. The CHIP packets that follow
@@ -142,13 +143,15 @@ cartridges place the C1 sockets in bank 0 and the C2 sockets in bank 1, with the
 
 - **Detect Support**: Yes
 - **Read Support**: Yes
-- **Write Support**: No
+- **Write Support**: Conditional
 - **Filesystem Access**: Not Applicable
+- **Conditions**: Conversion requires a generic cartridge whose chips fill the sockets in order from c1lo, each holding
+  16 KiB except the last, which may hold 8 KiB, with the `CBM` module signature in c1lo.
 - **Verified Against Real Dumps**: No
 - **Detection**: `CBM` module signature
 - **File Extensions**: `.bin`, `.rom`
 - **Format ID**: `commodore-plus4-raw`
-- **Converts From**: None
+- **Converts From**: `commodore-plus4-crt`
 
 Headerless dumps of 8 KiB to 64 KiB in 8 KiB steps, holding the c1lo, c1hi, c2lo, and c2hi sockets in that order as
 used by VICE, up to 16 KiB each. The ROM must start with the cold and warm start entries and a module ID byte, followed

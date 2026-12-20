@@ -155,7 +155,7 @@ CBM80: Final = b'\xc3\xc2\xcd80'
 def _convert_raw_to_crt(source: ROM, target: Path) -> None:
     '''Wrap a raw 8 KiB or 16 KiB cartridge dump in a generic C64 CRT image starting in 8K or 16K game mode.'''
     data = read_patched(source)
-    write_crt(target, C64_SIGNATURE, ((0x8000, data),), version=0x0100, game=int(len(data) == _BANK_SIZE))
+    write_crt(target, C64_SIGNATURE, ((0, 0x8000, data),), version=0x0100, game=int(len(data) == _BANK_SIZE))
 
 
 def _convert_crt_to_raw(source: ROM, target: Path) -> None:
