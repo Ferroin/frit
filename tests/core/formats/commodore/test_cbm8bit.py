@@ -1223,6 +1223,13 @@ def test_nbz_valid(tmp_path: Path) -> None:
     assert rom.read_disk() == image
     assert rom.info['undecoded_sectors'] == 0
     assert rom.info['disk_name'] == 'TEST DISK'
+    assert rom.info['filesystem'] == 'CBM DOS (1541)'
+    assert _files(rom) == {'GAME.prg': _PROGRAM, 'NOTES.seq': b'HELLO', 'EMPTY.usr': b''}
+    _, node = resolve_path(rom, 'fs0/GAME.prg')
+    assert isinstance(node, ROMFSFile)
+    assert node.seek(-4, 2) == len(_PROGRAM) - 4
+    assert node.read() == _PROGRAM[-4:]
+    assert rom['raw'].read() == data
     check_ids(rom, data, ra_data=data)
 
 

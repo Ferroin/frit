@@ -166,7 +166,8 @@ Half-tracks, speed zones, and sectors with bad checksums or headers naming anoth
 - **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: Yes
-- **Filesystem Access**: No
+- **Filesystem Access**: Yes
+- **Supported Filesystems**: [Commodore DOS](../filesystem.md#commodore-dos)
 - **Verified Against Real Dumps**: No
 - **Detection**: Heuristic (decompresses to a NIB header signature)
 - **File Extensions**: `.nbz`

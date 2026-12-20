@@ -1085,7 +1085,6 @@ class CBMNBZ(
     __slots__ = ('_nib',)
 
     _circular = False
-    _exposes_filesystem = False
 
     #: Number of bytes read to check whether a file decompresses to a NIB header.
     _PROBE_SIZE: ClassVar[int] = 0x1000
