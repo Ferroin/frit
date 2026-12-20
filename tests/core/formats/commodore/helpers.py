@@ -6,12 +6,88 @@
    CRT images follow the CRT chapter of the VICE file formats specification: a
    64-byte header (16-byte signature, big-endian header length, version, and
    hardware type, the EXROM and GAME lines, a subtype, 5 reserved bytes, and a
-   32-byte name), followed by CHIP packets with 16-byte big-endian headers.'''
+   32-byte name), followed by CHIP packets with 16-byte big-endian headers.
 
+   Disk images follow the D64, D71, D81, D80, and D82 chapters of the same
+   specification: 256-byte sectors in track order, a header sector holding
+   the disk name, ID, and DOS type, a directory chain of 32-byte entries, and
+   files stored as sector chains.'''
+
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
+
+    from frit.core.formats.commodore._cbmdos import Geometry
+
+
+@dataclass(frozen=True, slots=True)
+class DiskFile:
+    '''A file to store on a synthetic Commodore DOS disk.'''
+    name: bytes
+    data: bytes
+    kind: int = 0x82
+
+
+def _pad(text: bytes, size: int) -> bytes:
+    return text + bytes((0xa0,)) * (size - len(text))
+
+
+def cbm_disk(
+    geometry: Geometry,
+    files: Sequence[DiskFile] = (),
+    *,
+    disk_name: bytes = b'TEST DISK',
+    disk_id: bytes = b'01',
+    dos_type: bytes | None = None,
+    reserved: Sequence[int] = (),
+) -> bytearray:
+    '''Build the sector data of a Commodore DOS disk holding `files`.
+
+       File data is allocated sector by sector in track order, skipping the
+       header and directory tracks and any `reserved` tracks.'''
+    image = bytearray(geometry.size)
+    header_track, header_sector = geometry.header
+    dir_track, dir_sector = geometry.directory
+    header = geometry.offset(header_track, header_sector)
+    image[header:header + 2] = bytes((dir_track, dir_sector))
+    image[header + geometry.name_offset:header + geometry.name_offset + 16] = _pad(disk_name, 16)
+    image[header + geometry.id_offset:header + geometry.id_offset + 2] = disk_id
+    if dos_type is None:
+        dos_type = {'1541': b'2A', '1571': b'2A', '1581': b'3D'}.get(geometry.drive, b'2C')
+    image[header + geometry.dos_type_offset:header + geometry.dos_type_offset + 2] = dos_type
+
+    skip = {header_track, dir_track, *reserved}
+    free = (
+        (track, sector)
+        for track, count in enumerate(geometry.tracks, 1)
+        if track not in skip
+        for sector in range(count)
+    )
+    entries = []
+    for file in files:
+        chunks = [file.data[i:i + 254] for i in range(0, len(file.data), 254)] or [b'']
+        chain = [next(free) for _ in chunks]
+        for index, (chunk, (track, sector)) in enumerate(zip(chunks, chain, strict=True)):
+            offset = geometry.offset(track, sector)
+            link = chain[index + 1] if index + 1 < len(chain) else (0, len(chunk) + 1)
+            image[offset:offset + 2] = bytes(link)
+            image[offset + 2:offset + 2 + len(chunk)] = chunk
+        entry = bytearray(32)
+        entry[2] = file.kind
+        entry[3:5] = bytes(chain[0])
+        entry[5:21] = _pad(file.name, 16)
+        entry[0x1e:0x20] = len(chunks).to_bytes(2, 'little')
+        entries.append(bytes(entry))
+
+    sectors = max(1, (len(entries) + 7) // 8)
+    for index in range(sectors):
+        offset = geometry.offset(dir_track, dir_sector + index)
+        for slot, record in enumerate(entries[index * 8:(index + 1) * 8]):
+            image[offset + slot * 32:offset + (slot + 1) * 32] = record
+        image[offset:offset + 2] = bytes((dir_track, dir_sector + index + 1)) if index + 1 < sectors else b'\x00\xff'
+    return image
 
 
 def chip(data: bytes, *, address: int = 0x8000, bank: int = 0, chip_type: int = 0, length: int | None = None) -> bytes:

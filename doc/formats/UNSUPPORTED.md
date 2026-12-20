@@ -535,16 +535,6 @@ pulse durations.
 
 [MAME CSW cassette reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/csw_cas.cpp)
 
-#### Commodore 1541 / 2031 / 3040 / 4040 disk image in D64 format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.d64`
-
-Headerless sector dump of a 35-track (174,848 bytes) or 40-track (196,608 bytes) single-sided 1541 disk, optionally
-with trailing per-sector error bytes; the BAM and directory on track 18 provide the disk name, ID, and DOS version.
-
-[VICE file formats specification](https://vice-emu.sourceforge.io/vice_17.html)
-
 #### Commodore 1541 GCR disk image in G64 format
 
 - **Support Planned**: Yes
