@@ -16,6 +16,7 @@ lazy import hashlib
 
 from .._helpers.d88 import D88ROM, MEDIA_2HD, open_d88_fat, open_fat
 from .._helpers.mfm import MFM_HEADER_SIZE, MFMHeader
+from .._helpers.td0 import TD0_MIN_SIZE, TD0Header, read_td0_sectors
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMFile
 from ...rom.hash import DeferredHash, LibRetroCRC, RANotSupported
@@ -542,6 +543,45 @@ class FMTownsMFM(
     __slots__ = ()
 
 
+class FMTownsTD0Header(
+    TD0Header,
+    name='TeleDisk floppy header',
+    regex=TD0Header.META.regex,
+    fields=TD0Header.META.fields,
+    data=TD0Header.META.data,
+):
+    '''12-byte Sydex TeleDisk (TD0) floppy image header with an FM Towns IPL4 boot sector.'''
+    __slots__ = ()
+
+    def _init_header(self: Self, file: ROBinary) -> None:
+        super()._init_header(file)
+        tracks = read_td0_sectors(file)
+        if tracks is None:
+            raise BadHeader('TeleDisk image cannot be decoded for FM Towns detection')
+        track0 = tracks.get((0, 0))
+        boot_sector = track0.get(1) if track0 is not None else None
+        if boot_sector is None or not boot_sector.startswith(_IPL4_MAGIC):
+            raise BadHeader('TeleDisk image does not contain an FM Towns IPL4 boot sector')
+
+
+class FMTownsTD0(
+    MagneticROM,
+    meta=_MagneticROMMeta,
+    name='Fujitsu FM Towns Floppy Disk Image (TeleDisk)',
+    id='fujitsu-fm-towns-td0',
+    file_extensions=frozenset({'.td0'}),
+    platform=PLATFORM,
+    media_types=(MagneticMedia.FLOPPY_35,),
+    headers=(FMTownsTD0Header,),
+    file_size=FileSizeConstraint(minimum=TD0_MIN_SIZE),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroCRC,
+    multi_image=True,
+):
+    '''A Fujitsu FM Towns floppy disk image in Sydex TeleDisk (TD0) format.'''
+    __slots__ = ()
+
+
 FUJITSU_FM_TOWNS: Final = CompoundROMFormat(
     name='Fujitsu FM Towns Disc Image',
     id='fujitsu-fm-towns',
@@ -574,5 +614,6 @@ FORMATS: Final = (
     FMTownsMDS,
     FMTownsMFM,
     FMTownsNRG,
+    FMTownsTD0,
     FMTownsTOC,
 )

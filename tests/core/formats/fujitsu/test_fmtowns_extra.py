@@ -8,6 +8,7 @@ lazy from struct import pack
 
 import pytest
 
+from frit.core.formats._helpers.td0 import td0_crc
 from frit.core.formats.fujitsu.fmtowns import (
     FMTownsCHD,
     FMTownsCUE,
@@ -17,10 +18,13 @@ from frit.core.formats.fujitsu.fmtowns import (
     FMTownsISO,
     FMTownsMFM,
     FMTownsMFMHeader,
+    FMTownsTD0,
+    FMTownsTD0Header,
 )
 from frit.core.types.format import FormatMatch, InvalidFormat
 from tests.upstream_ids import check_ids
 lazy from frit.core.file import open_file
+lazy from frit.core.formats.fallback import GenericTD0
 lazy from frit.core.registry import FORMAT_REGISTRY
 
 if TYPE_CHECKING:
@@ -163,3 +167,46 @@ def test_fmtowns_edge_cases(tmp_path: Path) -> None:
     bad_mfm = tmp_path / 'bad.mfm'
     bad_mfm.write_bytes(pack('<7sHBHHBI', b'HXCMFM\x00', 0, 2, 360, 500, 0, 20) + bytes(64))
     assert FMTownsMFM.file_match(bad_mfm) is FormatMatch.BAD_STRUCTURE
+
+
+def _fmtowns_td0(boot_sector: bytes, *, sig: bytes = b'TD') -> bytes:
+    body = pack('<2sBBBBBBBB', sig, 0, 0, 21, 0, 4, 0, 0, 2)
+    out = bytearray(body + pack('<H', td0_crc(body)))
+    if sig == b'td':
+        out.extend(b'\x01\x02\x03')
+        return bytes(out)
+    size_code = (len(boot_sector) >> 7).bit_length() - 1
+    out.extend(bytes((1, 0, 0, 0)))
+    out.extend(bytes((0, 0, 1, size_code, 0, 0)))
+    block = b'\x00' + boot_sector
+    out.extend(pack('<H', len(block)) + block)
+    out.append(0xff)
+    return bytes(out)
+
+
+def test_fmtowns_td0(tmp_path: Path) -> None:
+    data = _fmtowns_td0(b'IPL4' + bytes(1020))
+    path = tmp_path / 'floppy.td0'
+    path.write_bytes(data)
+    assert GenericTD0.file_match(path) is FormatMatch.FULL_MATCH
+    assert FORMAT_REGISTRY.detect_format(path) == [(FMTownsTD0, FormatMatch.FULL_MATCH)]
+    rom = FMTownsTD0(path)
+    check_ids(rom, data)
+    header = rom.headers[FMTownsTD0Header.META.name]
+    assert header['Version'].value == '2.1'
+    assert header['Sides'].value == 2
+    assert header['Advanced Compression'].value is False
+
+    renamed = tmp_path / 'floppy.dump'
+    renamed.write_bytes(data)
+    assert FMTownsTD0.file_match(renamed) is FormatMatch.STRUCTURE_MATCH
+
+    non_towns = tmp_path / 'other.td0'
+    non_towns.write_bytes(_fmtowns_td0(bytes(512)))
+    assert FMTownsTD0.file_match(non_towns) is FormatMatch.BAD_STRUCTURE
+    assert FORMAT_REGISTRY.detect_format(non_towns) == [(GenericTD0, FormatMatch.FULL_MATCH)]
+
+    adv = tmp_path / 'adv.td0'
+    adv.write_bytes(_fmtowns_td0(b'', sig=b'td'))
+    assert FMTownsTD0.file_match(adv) is FormatMatch.BAD_STRUCTURE
+    assert FORMAT_REGISTRY.detect_format(adv) == [(GenericTD0, FormatMatch.FULL_MATCH)]

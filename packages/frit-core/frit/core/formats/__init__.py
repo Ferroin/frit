@@ -384,7 +384,7 @@ class _FMTownsPlugin(
     modules=('frit.core.formats.fujitsu.fmtowns',),
 ):
     __slots__ = ()
-    _CHANGED_FORMATS = ('fujitsu-fm-towns-d88', 'fujitsu-fm-towns-mfm')
+    _CHANGED_FORMATS = ('fujitsu-fm-towns-d88', 'fujitsu-fm-towns-mfm', 'fujitsu-fm-towns-td0')
 
 
 class _PC88Plugin(
