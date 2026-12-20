@@ -13,6 +13,8 @@ lazy from .a8bit import (
     Atari8BitATXHeader,
     Atari8BitCAR,
     Atari8BitCARHeader,
+    Atari8BitCAS,
+    Atari8BitCASHeader,
     Atari8BitDCM,
     Atari8BitDCMHeader,
 )
@@ -50,6 +52,8 @@ __all__: Final = (
     'Atari8BitATXHeader',
     'Atari8BitCAR',
     'Atari8BitCARHeader',
+    'Atari8BitCAS',
+    'Atari8BitCASHeader',
     'Atari8BitDCM',
     'Atari8BitDCMHeader',
     'A78Header',

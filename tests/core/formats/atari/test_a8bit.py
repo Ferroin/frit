@@ -14,7 +14,7 @@ import pytest
 
 from frit.core.types.format import FormatMatch
 from tests.upstream_ids import check_ids
-lazy from frit.core.formats.atari.a8bit import ATARI_8BIT, Atari8BitATR, Atari8BitATX, Atari8BitCAR, Atari8BitCARHeader, Atari8BitDCM
+lazy from frit.core.formats.atari.a8bit import ATARI_8BIT, Atari8BitATR, Atari8BitATX, Atari8BitCAR, Atari8BitCARHeader, Atari8BitCAS, Atari8BitDCM
 lazy from frit.core.rom.magnetic import MagneticMedia
 
 if TYPE_CHECKING:
@@ -319,3 +319,42 @@ def test_dcm_to_atr_conversion(tmp_path: Path) -> None:
     assert atr_bytes[16 + 384:16 + 512] == sec4
     assert atr_bytes[16 + 512:16 + 640] == sec5
     assert atr_bytes[16 + 640:16 + 768] == bytes(sec6)
+
+
+def _cas_chunk(chunk_type: bytes, data: bytes = b'', aux: int = 0) -> bytes:
+    '''Build a single A8CAS chunk.'''
+    return chunk_type + len(data).to_bytes(2, 'little') + aux.to_bytes(2, 'little') + data
+
+
+def test_cas_valid(tmp_path: Path) -> None:
+    '''Valid CAS cassette images MUST match and expose parsed header metadata.'''
+    desc = b'Test Tape'
+    data = (
+        _cas_chunk(b'FUJI', desc)
+        + _cas_chunk(b'baud', b'', aux=600)
+        + _cas_chunk(b'data', b'\x55\x55\xfc' + b'\x00' * 128 + b'\x00', aux=100)
+    )
+    path = tmp_path / 'tape.cas'
+    path.write_bytes(data)
+
+    assert Atari8BitCAS.file_match(path) == FormatMatch.FULL_MATCH
+    assert ATARI_8BIT.file_match(path) == FormatMatch.FULL_MATCH
+
+    rom = Atari8BitCAS(path)
+    assert rom.media == MagneticMedia.COMPACT_CASSETTE
+    assert rom.headers['CAS Header']['Description Length'].value == len(desc)
+    check_ids(rom, data)
+
+
+@pytest.mark.parametrize('data, expected', (
+    (_cas_chunk(b'NOPE', b''), FormatMatch.BAD_STRUCTURE),                              # wrong magic
+    (b'FUJI\xff\x00\x00\x00', FormatMatch.PARTIAL_STRUCTURE_MATCH),                     # FUJI length exceeds EOF
+    (_cas_chunk(b'FUJI', b'') + b'XXXX\x00\x00\x00\x00', FormatMatch.PARTIAL_STRUCTURE_MATCH),  # unknown chunk
+    (_cas_chunk(b'FUJI', b'') + b'data\x10\x00\x00\x00\x01', FormatMatch.PARTIAL_STRUCTURE_MATCH),  # truncated chunk
+    (_cas_chunk(b'FUJI', b'') + b'baud', FormatMatch.PARTIAL_STRUCTURE_MATCH),          # trailing partial chunk header
+))
+def test_cas_rejected(data: bytes, expected: FormatMatch, tmp_path: Path) -> None:
+    '''Malformed CAS files MUST NOT match.'''
+    path = tmp_path / 'bad.cas'
+    path.write_bytes(data)
+    assert Atari8BitCAS.file_match(path) == expected
