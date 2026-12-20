@@ -341,17 +341,6 @@ track count, side count, RPM, bitrate, interface type, a track list offset, and 
 
 [MAME HxC MFM disk image reader](https://github.com/mamedev/mame/blob/ea0662dec1316990a89ded890d4f6a11bb24797e/src/lib/formats/hxcmfm_dsk.cpp)
 
-#### Atari ST disk image in ST format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.st`
-
-Headerless raw sector images stored in track-interleaved side order holding a FAT12 volume described by the boot sector
-BIOS parameter block.
-
-[Atari ST FD Software](https://info-coach.fr/atari/software/FD-Soft.php), [Hatari ST floppy
-reader](https://github.com/hatari/hatari/blob/96c722839fa4cf6dad87cb90d8b377deec28f0fa/src/floppies/st.c)
-
 #### Atari ST disk image in MSA format
 
 - **Support Planned**: Yes

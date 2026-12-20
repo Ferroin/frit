@@ -2856,7 +2856,8 @@
         "atari-st-cart-stc",
         "atari-st-cart-raw",
         "atari-st-tos",
-        "atari-st-gemdos"
+        "atari-st-gemdos",
+        "atari-st-st"
       ],
       "atari-st-cart": [
         "atari-st-cart-stc",
@@ -4205,6 +4206,7 @@
         "unknown-portable-sound-format"
       ],
       ".st": [
+        "atari-st-st",
         "bandai-sufami-turbo-copier",
         "bandai-sufami-turbo-raw"
       ],
@@ -4510,6 +4512,7 @@
       "atari-st-cart-raw",
       "atari-st-cart-stc",
       "atari-st-gemdos",
+      "atari-st-st",
       "atari-st-tos",
       "bandai-sufami-turbo-copier",
       "bandai-sufami-turbo-raw",

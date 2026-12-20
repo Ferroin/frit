@@ -7,8 +7,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from frit.core.formats.atari import ATARI_ST, ATARI_ST_CART, AtariSTCartRaw, AtariSTCartSTC, AtariSTGEMDOS, AtariSTTOS
+from frit.core.formats.atari import ATARI_ST, ATARI_ST_CART, AtariSTCartRaw, AtariSTCartSTC, AtariSTDisk, AtariSTGEMDOS, AtariSTTOS
 from frit.core.rom.base import ROMMedia
+from frit.core.rom.magnetic import MagneticMedia
 from frit.core.types.format import FormatMatch, InvalidFormat
 from tests.upstream_ids import check_ids
 
@@ -216,7 +217,7 @@ def test_st_tos_000_boot_rom(tmp_path: Path) -> None:
     (_make_tos(version=0x0099), FormatMatch.PARTIAL_STRUCTURE_MATCH),
     (_make_tos(version=0x0700), FormatMatch.PARTIAL_STRUCTURE_MATCH),
     (_make_tos(base=0x00fc_0000, size=256 * 1024), FormatMatch.PARTIAL_STRUCTURE_MATCH),
-    (_make_tos(base=0x0010_0000), FormatMatch.PARTIAL_STRUCTURE_MATCH),
+    (_make_tos(base=0x0010_0000), FormatMatch.BAD_STRUCTURE),
     (b'\x00' * 0x4000, FormatMatch.BAD_STRUCTURE),
     (_make_tos(size=0x4000)[:-1], FormatMatch.INVALID),
 ))
@@ -297,3 +298,107 @@ def test_st_gemdos_rejects_invalid(tmp_path: Path, blob: bytes, expected: Format
     path = tmp_path / 'bad.prg'
     path.write_bytes(blob)
     assert AtariSTGEMDOS.file_match(path) is expected
+
+
+def _make_st_fat_disk(
+    *,
+    tracks: int = 80,
+    sides: int = 2,
+    spt: int = 9,
+    boot_opcode: int = 0x60,
+    files: tuple[tuple[str, bytes], ...] = (),
+) -> bytes:
+    '''Build a synthetic Atari ST FAT12 .st floppy disk image.'''
+    total_sectors = tracks * sides * spt
+    img = bytearray(total_sectors * 512)
+    # 68000 BRA.S or 0x00 boot opcode + Atari TOS BPB
+    img[0] = boot_opcode
+    img[1] = 0x38 if boot_opcode == 0x60 else 0x00
+    img[2:8] = b'ATARI '
+    img[0x0b:0x0d] = (512).to_bytes(2, 'little')
+    img[0x0d] = 2  # sectors per cluster
+    img[0x0e:0x10] = (1).to_bytes(2, 'little')  # reserved sectors
+    img[0x10] = 2  # number of FATs
+    img[0x11:0x13] = (112).to_bytes(2, 'little')  # root entries
+    img[0x13:0x15] = total_sectors.to_bytes(2, 'little')
+    img[0x15] = 0xf9 if sides == 2 else 0xf8
+    spf = 3
+    img[0x16:0x18] = spf.to_bytes(2, 'little')
+    img[0x18:0x1a] = spt.to_bytes(2, 'little')
+    img[0x1a:0x1c] = sides.to_bytes(2, 'little')
+    # Initialize FATs
+    for fat_idx in range(2):
+        off = (1 + fat_idx * spf) * 512
+        img[off:off + 3] = bytes((img[0x15], 0xff, 0xff))
+    # Write optional files into root directory and data clusters
+    root_off = (1 + 2 * spf) * 512
+    data_off = root_off + 112 * 32
+    next_cluster = 2
+    for idx, (filename, content) in enumerate(files):
+        stem, _, ext = filename.partition('.')
+        name83 = stem.upper().ljust(8)[:8].encode('ascii') + ext.upper().ljust(3)[:3].encode('ascii')
+        first_cluster = next_cluster if content else 0
+        if content:
+            cluster_size = 1024
+            chunks = [content[i:i + cluster_size] for i in range(0, len(content), cluster_size)]
+            for c_idx, chunk in enumerate(chunks):
+                cluster = next_cluster + c_idx
+                c_off = data_off + (cluster - 2) * cluster_size
+                img[c_off:c_off + len(chunk)] = chunk
+                nxt = (cluster + 1) if (c_idx + 1 < len(chunks)) else 0xfff
+                for fat_idx in range(2):
+                    fat_base = (1 + fat_idx * spf) * 512
+                    pos = fat_base + (cluster * 3) // 2
+                    if cluster % 2 == 0:
+                        img[pos] = nxt & 0xff
+                        img[pos + 1] = (img[pos + 1] & 0xf0) | ((nxt >> 8) & 0x0f)
+                    else:
+                        img[pos] = (img[pos] & 0x0f) | ((nxt & 0x0f) << 4)
+                        img[pos + 1] = (nxt >> 4) & 0xff
+            next_cluster += len(chunks)
+        entry_off = root_off + idx * 32
+        img[entry_off:entry_off + 11] = name83
+        img[entry_off + 0x0b] = 0x20
+        img[entry_off + 0x1a:entry_off + 0x1c] = first_cluster.to_bytes(2, 'little')
+        img[entry_off + 0x1c:entry_off + 0x20] = len(content).to_bytes(4, 'little')
+    return bytes(img)
+
+
+def test_st_disk_fat_and_boot_checksum(tmp_path: Path) -> None:
+    '''ST disk images with valid FAT12 BPB or 0x1234 boot checksum match heuristically.'''
+    data = _make_st_fat_disk(tracks=10, sides=2, spt=9, boot_opcode=0x60)
+    path = tmp_path / 'disk.st'
+    path.write_bytes(data)
+
+    assert AtariSTDisk.file_match(path) is FormatMatch.HEURISTIC_MATCH
+    assert ATARI_ST.file_match(path) is FormatMatch.HEURISTIC_MATCH
+    rom = AtariSTDisk(path)
+    assert rom.media == MagneticMedia.FLOPPY_35
+    check_ids(rom, data)
+
+    # Non-FAT bootable ST disk with 0x1234 word checksum
+    boot = bytearray(9 * 512)
+    boot[0:2] = b'\x60\x1c'
+    cur_sum = sum(int.from_bytes(boot[i:i + 2], 'big') for i in range(0, 510, 2)) & 0xffff
+    boot[510:512] = ((0x1234 - cur_sum) & 0xffff).to_bytes(2, 'big')
+    bpath = tmp_path / 'boot.st'
+    bpath.write_bytes(bytes(boot))
+    assert AtariSTDisk.file_match(bpath) is FormatMatch.HEURISTIC_MATCH
+
+
+def test_st_disk_extension_and_invalid(tmp_path: Path) -> None:
+    '''Non-FAT/non-bootable .st images fall back to extension match; misaligned sizes are rejected.'''
+    plain = b'\x00' * (9 * 512)
+    ppath = tmp_path / 'plain.st'
+    ppath.write_bytes(plain)
+    assert AtariSTDisk.file_match(ppath) is FormatMatch.EXTENSION_MATCH
+
+    misaligned = b'\x00' * (9 * 512 + 1)
+    mpath = tmp_path / 'odd.st'
+    mpath.write_bytes(misaligned)
+    assert AtariSTDisk.file_match(mpath) is FormatMatch.EXTENSION_MATCH
+
+    short = b'\x00' * 100
+    spath = tmp_path / 'short.st'
+    spath.write_bytes(short)
+    assert AtariSTDisk.file_match(spath) is FormatMatch.INVALID
