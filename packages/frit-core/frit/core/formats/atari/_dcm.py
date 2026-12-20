@@ -138,8 +138,8 @@ def decode_dcm_to_atr(source: ROBinary, output: BinaryIO | None = None) -> tuple
         output.write(_build_atr_header(sector_count, sector_size))
 
     pass_flags = archive_flags
+    sector_buf = bytearray(256)
     while True:
-        sector_buf = bytearray(256)
         while True:
             sector_no = int.from_bytes(_read_exact(source, 2), 'little')
             sector_type = _read_byte(source)
