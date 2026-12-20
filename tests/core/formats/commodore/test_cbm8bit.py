@@ -98,12 +98,12 @@ _FILES: tuple[DiskFile, ...] = (
 )
 
 
-def _fs(rom: CBMD64 | CBMD71 | CBMD81 | CBMX64) -> CBMDOSImage:
+def _fs(rom: CBMD64 | CBMD71 | CBMD80 | CBMD81 | CBMX64) -> CBMDOSImage:
     assert rom.filesystem is not None
     return rom.filesystem
 
 
-def _files(rom: CBMD64 | CBMD71 | CBMD81 | CBMX64) -> dict[str, bytes]:
+def _files(rom: CBMD64 | CBMD71 | CBMD80 | CBMD81 | CBMX64) -> dict[str, bytes]:
     files = {}
     for filename, child in _fs(rom).children.items():
         assert isinstance(child, ROMFSFile)
@@ -558,6 +558,8 @@ def test_d80_valid(tmp_path: Path) -> None:
     assert rom.has_error_bytes is False
     assert rom.info['disk_name'] == 'TEST DISK'
     assert rom.info['dos_type'] == '2C'
+    assert rom.info['filesystem'] == 'CBM DOS (8050)'
+    assert _files(rom) == {'GAME.prg': _PROGRAM, 'NOTES.seq': b'HELLO', 'EMPTY.usr': b''}
     check_ids(rom, data, ra_data=data)
 
 

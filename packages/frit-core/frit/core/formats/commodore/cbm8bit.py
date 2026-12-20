@@ -373,7 +373,6 @@ class CBMD80(
     __slots__ = ()
 
     _layouts = frozendict({D80.size: (D80, 0)})
-    _exposes_filesystem = False
 
 
 _X64_MAGIC: Final = b'C\x15Ad'
