@@ -88,7 +88,7 @@ _STX_TOOLS: Final = frozendict({
     0xcc: 'Discovery Cartridge',
 })
 
-_MFM_ATARI_ST_INTERFACES: Final = frozenset({0x04, 0x05})
+_MFM_ATARI_ST_INTERFACES: Final = frozenset({0x02, 0x03})
 _CAPS_HEADER_REGEX: Final = re.compile(re.escape(CAPS_MAGIC_RECORD), re.DOTALL)
 _HDD_ROOT_REGEX: Final = re.compile(rb'.{512}', re.DOTALL)
 

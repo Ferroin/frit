@@ -616,6 +616,12 @@ def test_st_dim_full_and_used_only(tmp_path: Path) -> None:
     assert decode_dim(BytesIO(full_dim), len(full_dim), out) == (9, 2, 0, 3, False)
     assert out.getvalue() == raw
 
+    # User-specified geometry (disk_conf=0) ignores used_only=1 per Hatari dim.c
+    user_geom_dim = _make_dim_header(disk_conf=0, used_only=1, sides=2, spt=9, start_track=0, end_track=3) + raw
+    out_ug = BytesIO()
+    assert decode_dim(BytesIO(user_geom_dim), len(user_geom_dim), out_ug) == (9, 2, 0, 3, False)
+    assert out_ug.getvalue() == raw
+
     # Used-sectors-only FAT12 DIM (cluster 2 is used, rest are free)
     datrec = 14
     header_area = raw[:datrec * 512]
@@ -866,11 +872,11 @@ def _make_mfm_image(tracks: dict[tuple[int, int], dict[int, bytes]], *, iftype: 
 
 
 def test_st_mfm_interface_and_boot_detection(tmp_path: Path) -> None:
-    '''Atari ST MFM images match via interface mode 0x04/0x05 or Atari ST boot sector.'''
+    '''Atari ST MFM images match via interface mode 0x02/0x03 or Atari ST boot sector.'''
     raw = _make_st_fat_disk(tracks=1, sides=1, spt=9)
     boot = raw[:512]
-    # Interface mode 0x04 (Atari ST DD)
-    mfm_if = _make_mfm_image({(0, 0): {1: bytes(512)}}, iftype=0x04, sides=1)
+    # Interface mode 0x02 (Atari ST DD) and 0x03 (Atari ST HD)
+    mfm_if = _make_mfm_image({(0, 0): {1: bytes(512)}}, iftype=0x02, sides=1)
     p1 = tmp_path / 'iftype.mfm'
     p1.write_bytes(mfm_if)
     assert AtariSTMFM.file_match(p1) is FormatMatch.FULL_MATCH
@@ -879,6 +885,16 @@ def test_st_mfm_interface_and_boot_detection(tmp_path: Path) -> None:
     assert rom.media == MagneticMedia.FLOPPY_35
     assert rom.headers['HxC MFM floppy header']['Tracks'].value == 1
     check_ids(rom, mfm_if)
+
+    p_hd = tmp_path / 'iftype_hd.mfm'
+    p_hd.write_bytes(_make_mfm_image({(0, 0): {1: bytes(512)}}, iftype=0x03, sides=1))
+    assert AtariSTMFM.file_match(p_hd) is FormatMatch.FULL_MATCH
+
+    # Amiga DD/HD interface modes (0x04/0x05) without an Atari ST boot sector MUST be rejected
+    for amiga_if in (0x04, 0x05):
+        p_amiga = tmp_path / f'amiga_{amiga_if:02x}.mfm'
+        p_amiga.write_bytes(_make_mfm_image({(0, 0): {1: bytes(512)}}, iftype=amiga_if, sides=1))
+        assert AtariSTMFM.file_match(p_amiga) is FormatMatch.BAD_STRUCTURE
 
     # Generic interface mode with Atari ST 0x60 FAT boot sector and readable FAT12 filesystem
     raw_full = _make_st_fat_disk(tracks=2, sides=1, spt=9, files=(('MFM.TXT', b'HXC MFM'),))
@@ -899,24 +915,24 @@ def test_st_mfm_interface_and_boot_detection(tmp_path: Path) -> None:
     mfm_file.seek(0)
     assert mfm_file.read() == b'HXC MFM'
 
-    # Interface mode 0x04 with non-FAT / missing track 0 / missing sector 1 / bad FAT BPB
+    # Interface mode 0x02 with non-FAT / missing track 0 / missing sector 1 / bad FAT BPB
     assert rom.filesystem is None
     assert rom.info['filesystem'] is None
     p_not0 = tmp_path / 'if_not0.mfm'
-    p_not0.write_bytes(_make_mfm_image({(1, 0): {1: bytes(512)}, (2, 0): {1: bytes(512)}}, iftype=0x04, sides=1))
+    p_not0.write_bytes(_make_mfm_image({(1, 0): {1: bytes(512)}, (2, 0): {1: bytes(512)}}, iftype=0x02, sides=1))
     # Ensure table has 1 entry for track 1 (no track 0) by setting track_count=1
-    not0_raw = bytearray(_make_mfm_image({(1, 0): {1: bytes(512)}}, iftype=0x04, sides=1))
+    not0_raw = bytearray(_make_mfm_image({(1, 0): {1: bytes(512)}}, iftype=0x02, sides=1))
     not0_raw[7:9] = (1).to_bytes(2, 'little')
     p_not0.write_bytes(bytes(not0_raw))
     assert AtariSTMFM(p_not0).filesystem is None
     p_nosec1 = tmp_path / 'if_nosec1.mfm'
-    p_nosec1.write_bytes(_make_mfm_image({(0, 0): {2: bytes(512)}}, iftype=0x04, sides=1))
+    p_nosec1.write_bytes(_make_mfm_image({(0, 0): {2: bytes(512)}}, iftype=0x02, sides=1))
     assert AtariSTMFM(p_nosec1).filesystem is None
     bad_fat = bytearray(512)
     bad_fat[0x18:0x1a] = (9).to_bytes(2, 'little')
     bad_fat[0x1a:0x1c] = (1).to_bytes(2, 'little')
     p_badfat = tmp_path / 'if_badfat.mfm'
-    p_badfat.write_bytes(_make_mfm_image({(0, 0): {1: bytes(bad_fat)}}, iftype=0x04, sides=1))
+    p_badfat.write_bytes(_make_mfm_image({(0, 0): {1: bytes(bad_fat)}}, iftype=0x02, sides=1))
     assert AtariSTMFM(p_badfat).filesystem is None
 
     # Generic interface mode with non-ST (FM Towns IPL4) or blank boot sector is rejected
