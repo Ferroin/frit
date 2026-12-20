@@ -232,3 +232,24 @@ def test_msx_td0(tmp_path: Path) -> None:
     adv.write_bytes(_msx_td0([], sig=b'td'))
     assert MSXDiskTD0.file_match(adv) is FormatMatch.BAD_STRUCTURE
     assert FORMAT_REGISTRY.detect_format(adv) == [(GenericTD0, FormatMatch.FULL_MATCH)]
+
+
+def test_msx_td0_fat_filesystem(tmp_path: Path) -> None:
+    payload = b'HELLO MSX TD0!'
+    volume = Volume(total=720, per_cluster=2, per_fat=2, root=112, media=0xf8, bpb=True)
+    volume.add_root(0, dir_entry('HELLO', 'TXT', cluster=volume.allocate(payload), size=len(payload)))
+    image = bytearray(volume.image)
+    image[0:11] = b'\xeb\xfe\x90MSX-DOS '
+    tracks: list[tuple[int, int, list[tuple[int, bytes]]]] = []
+    for cyl in range(80):
+        secs = [(s + 1, bytes(image[(cyl * 9 + s) * 0x200:(cyl * 9 + s + 1) * 0x200])) for s in range(9)]
+        tracks.append((cyl, 0, secs))
+    path = tmp_path / 'fat.td0'
+    path.write_bytes(_msx_td0(tracks, sides=1))
+    rom = MSXDiskTD0(path)
+    assert rom.filesystem is not None
+    assert rom.info['filesystem'] == 'FAT12'
+    assert rom['fs0'] is rom.filesystem
+    node = rom.filesystem.children['HELLO.TXT']
+    assert isinstance(node, ROMFSFile)
+    assert node.read() == payload
