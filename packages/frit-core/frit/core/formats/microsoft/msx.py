@@ -10,12 +10,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, cast
 lazy from io import BytesIO
 
+from .._helpers.csw import CSW_HEADER_MIN_SIZE, CSWHeader, read_csw_pulses
 from .._platform import Platform
 from ...file import open_file
 from ...file.patch import DEFAULT_LIMITS
 from ...rom.base import FileSizeConstraint, ROMFile, ROMMedia
 from ...rom.flat import FlatROM
-from ...rom.hash import LibRetroCRC, RAFullMD5
+from ...rom.hash import LibRetroCRC, RAFullMD5, RANotSupported
 from ...rom.header.core import FixedHeader
 from ...rom.header.data import HeaderDataMeta, validate_via_header_regex
 from ...rom.header.exceptions import BadHeader
@@ -29,13 +30,13 @@ lazy from ..amstrad._dsk import is_dsk_container
 lazy from ...rom.fs.fat import FATImage
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Sequence
+    from collections.abc import Collection, Mapping, Sequence
     from typing import Any, ClassVar, Final, Self
 
     from ...file import FileObjectInfo
     from ...file.patch import Patch, PatchLimits
     from ...rom.base import ROMFSImage
-    from ...rom.header.core import BaseHeader
+    from ...rom.header.core import BaseHeader, VariableHeader
     from ...rom.header.data import ValidationStatus
     from ...types.file import ROBinary
     from ...types.info import InfoDict
@@ -744,10 +745,43 @@ class MSXDiskDMK(
     __slots__ = ()
 
 
+class MSXCassetteCSW(
+    MagneticROM,
+    meta=_MagneticROMMeta,
+    name='MSX Cassette Image (CSW)',
+    id='microsoft-msx-csw',
+    file_extensions=frozenset({'.csw'}),
+    platform=PLATFORM,
+    media_types=(MagneticMedia.COMPACT_CASSETTE,),
+    headers=(CSWHeader,),
+    file_size=FileSizeConstraint(minimum=CSW_HEADER_MIN_SIZE),
+    multi_image=True,
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroCRC,
+):
+    '''An MSX cassette image in Compressed Square Wave (CSW) format.'''
+    __slots__ = ()
+
+    @classmethod
+    def _extra_match_checks(
+        cls: type[MSXCassetteCSW], headers: Mapping[str, FixedHeader | VariableHeader], file: FileObjectInfo, result: FormatMatch,
+    ) -> FormatMatch:
+        header = cast(CSWHeader, headers[CSWHeader.META.name])
+        pulses = read_csw_pulses(file.file, header.data_offset, header.encoded_bytes, header.compression)
+        if pulses is None:
+            return FormatMatch.BAD_STRUCTURE
+        try:
+            _msx_media.cassette_from_pulses(pulses, header.sample_rate)
+        except ValueError:
+            return FormatMatch.NO_MATCH
+        return result
+
+
 #: The formats provided by this module.
 FORMATS: Final = (
     MSXCartridge,
     MSXCassette,
+    MSXCassetteCSW,
     MSXDisk,
     MSXHardDisk,
     MSXDiskDMK,

@@ -3444,6 +3444,7 @@
       ],
       ".csw": [
         "amstrad-cpc-csw",
+        "microsoft-msx-csw",
         "sinclair-zx-spectrum-csw",
         "unknown-csw"
       ],
@@ -4679,6 +4680,7 @@
       "microsoft-dos-mz",
       "microsoft-msx-cartridge",
       "microsoft-msx-cas",
+      "microsoft-msx-csw",
       "microsoft-msx-disk",
       "microsoft-msx-dmk",
       "microsoft-msx-fdi",

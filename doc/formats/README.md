@@ -600,7 +600,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Jupiter Cantab Jupiter Ace cassette image in TZX format](./UNSUPPORTED.md#jupiter-cantab-jupiter-ace-cassette-image-in-tzx-format) | ❌ | ❌ | ❌ | — | — |
 | [Jupiter Cantab Jupiter Ace cassette recording in WAV format](./UNSUPPORTED.md#jupiter-cantab-jupiter-ace-cassette-recording-in-wav-format) | ❌ | ❌ | ❌ | — | — |
 | [MSX cassette image in CAS format](./rom/microsoft.md#msx-cassette-image-in-cas-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
-| [MSX cassette image in CSW format](./UNSUPPORTED.md#msx-cassette-image-in-csw-format) | ❌ | ❌ | ❌ | — | — |
+| [MSX cassette image in CSW format](./rom/microsoft.md#msx-cassette-image-in-csw-format) | ⚠️ | ✅ | ❌ | — | ❌ |
 | [MSX cassette recording in WAV format](./rom/microsoft.md#msx-cassette-recording-in-wav-format) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Oric cassette image in CSW format](./UNSUPPORTED.md#oric-cassette-image-in-csw-format) | ❌ | ❌ | ❌ | — | — |
 | [Oric cassette image in TAP format](./UNSUPPORTED.md#oric-cassette-image-in-tap-format) | ❌ | ❌ | ❌ | — | — |

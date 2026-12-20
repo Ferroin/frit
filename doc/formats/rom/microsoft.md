@@ -62,6 +62,25 @@ addresses must be set. ROMs must be between 16 bytes and 8 MiB in size. Header f
 Images must start with the CAS block header. Binary, tokenized BASIC, and ASCII files are parsed and exposed as a
 filesystem; blocks of custom loaders are exposed individually.
 
+### MSX cassette image in CSW format
+
+- **Detect Support**: Conditional
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Conditions**: Detection requires a sample rate of 16 kHz or higher and at least one standard 1,200- or 2,400-baud
+  MSX BIOS cassette block. Custom modulation is unsupported.
+- **Verified Against Real Dumps**: No
+- **Detection**: CSW v1/v2 header and MSX cassette signal
+- **File Extensions**: `.csw`
+- **Format ID**: `microsoft-msx-csw`
+- **Converts From**: None
+
+Validates the CSW v1 RLE or v2 RLE/Z-RLE header, reporting the format version, sample rate, compression mode, and
+initial polarity. Scans decoded pulse streams at 16 kHz or higher for standard 1,200- and 2,400-baud BIOS blocks.
+
+[MSX Technical Data Book](https://map.grauw.nl/resources/system/msxtech.pdf#page=175)
+
 ### MSX cassette recording in WAV format
 
 - **Detect Support**: Yes
