@@ -342,7 +342,6 @@ class CBMD81(
     __slots__ = ()
 
     _layouts = _with_errors(D81, D81_81, D81_82, D81_83)
-    _exposes_filesystem = False
 
 
 _X64_MAGIC: Final = b'C\x15Ad'
