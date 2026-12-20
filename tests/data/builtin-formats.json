@@ -2853,9 +2853,11 @@
         "atari-lynx-raw"
       ],
       "atari-st": [
+        "atari-st-cart-stc",
         "atari-st-cart-raw"
       ],
       "atari-st-cart": [
+        "atari-st-cart-stc",
         "atari-st-cart-raw"
       ],
       "bandai-sufami-turbo": [
@@ -4201,6 +4203,9 @@
       ".sta": [
         "sinclair-zx-spectrum-sta"
       ],
+      ".stc": [
+        "atari-st-cart-stc"
+      ],
       ".sv": [
         "watara-supervision"
       ],
@@ -4488,6 +4493,7 @@
       "atari-lynx-lnx2",
       "atari-lynx-raw",
       "atari-st-cart-raw",
+      "atari-st-cart-stc",
       "bandai-sufami-turbo-copier",
       "bandai-sufami-turbo-raw",
       "bandai-wonderswan",
