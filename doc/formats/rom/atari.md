@@ -508,7 +508,8 @@ Filename structure and cartridge type are parsed.
 - **Detect Support**: Yes
 - **Read Support**: Yes
 - **Write Support**: No
-- **Filesystem Access**: Not Applicable
+- **Filesystem Access**: Yes
+- **Supported Filesystems**: [FAT12 and FAT16](../filesystem.md#fat12-and-fat16)
 - **Verified Against Real Dumps**: No
 - **Detection**: 32-byte `0x4242` (`BB`) FastCopy Pro header and validated sector/cluster payload
 - **File Extensions**: `.dim`
