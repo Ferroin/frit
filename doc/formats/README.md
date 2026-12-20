@@ -639,7 +639,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Arduboy FX program in Intel HEX format](./rom/arduboy.md#arduboy-fx-program-in-intel-hex-format) | ✅ | ✅ | ❌ | — | ✅ |
 | [Arduboy game package](./rom/arduboy.md#arduboy-game-package) | ✅ | ✅ | ❌ | — | ❌ |
 | [Arduboy program in Intel HEX format](./rom/arduboy.md#arduboy-program-in-intel-hex-format) | ✅ | ✅ | ❌ | — | ✅ |
-| [Atari 8-bit computer executable in XEX format](./UNSUPPORTED.md#atari-8-bit-computer-executable-in-xex-format) | ❌ | ❌ | ❌ | — | — |
+| [Atari 8-bit computer executable in XEX format](./rom/atari.md#atari-8-bit-computer-executable-in-xex-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Atari 8-bit computer tokenized BASIC program](./UNSUPPORTED.md#atari-8-bit-computer-tokenized-basic-program) | ❌ | ❌ | ❌ | — | — |
 | [Atari Jaguar executable in COFF format](./rom/atari.md#atari-jaguar-executable-in-coff-format) | ✅ | ✅ | ❌ | — | ❌ |
 | [Atari Jaguar executable in DRI absolute format](./rom/atari.md#atari-jaguar-executable-in-dri-absolute-format) | ✅ | ✅ | ❌ | — | ❌ |

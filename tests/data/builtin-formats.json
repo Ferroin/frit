@@ -2826,7 +2826,8 @@
         "atari-8bit-atr",
         "atari-8bit-atx",
         "atari-8bit-dcm",
-        "atari-8bit-cas"
+        "atari-8bit-cas",
+        "atari-8bit-xex"
       ],
       "atari-jaguar": [
         "atari-jaguar-j64",
@@ -3404,6 +3405,7 @@
         "coleco-colecovision"
       ],
       ".com": [
+        "atari-8bit-xex",
         "atari-lynx-bll"
       ],
       ".cpl": [
@@ -3545,6 +3547,7 @@
         "unknown-elf"
       ],
       ".exe": [
+        "atari-8bit-xex",
         "commodore-amiga-hunk",
         "microsoft-dos-mz",
         "microsoft-windows-le",
@@ -4362,6 +4365,9 @@
       ".xcoff": [
         "unknown-coff"
       ],
+      ".xex": [
+        "atari-8bit-xex"
+      ],
       ".xiso": [
         "microsoft-xbox-xiso"
       ],
@@ -4451,6 +4457,7 @@
       "atari-8bit-car",
       "atari-8bit-cas",
       "atari-8bit-dcm",
+      "atari-8bit-xex",
       "atari-jaguar-cd-ccd",
       "atari-jaguar-cd-cdi",
       "atari-jaguar-cd-chd",
