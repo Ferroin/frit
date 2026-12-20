@@ -30,6 +30,7 @@ class Platform(StrEnum):
     ATARI_2600 = 'Atari 2600'
     ATARI_5200 = 'Atari 5200'
     ATARI_7800 = 'Atari 7800'
+    ATARI_8BIT = 'Atari 8-bit'
     ATARI_JAGUAR = 'Atari Jaguar'
     ATARI_JAGUAR_CD = 'Atari Jaguar CD'
     ATARI_LYNX = 'Atari Lynx'

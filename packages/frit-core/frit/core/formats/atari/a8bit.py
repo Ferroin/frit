@@ -1,0 +1,276 @@
+# Copyright (c) 2026 Austin S. Hemmelgarn
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+'''ROM format classes for Atari 8-bit computer (400/800/XL/XE) ROMs.'''
+
+import re
+
+from typing import TYPE_CHECKING
+
+from .._platform import Platform
+from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia
+from ...rom.flat import HeaderROM
+from ...rom.hash import LibRetroCRC, RANotSupported
+from ...rom.header.core import BaseHeader, FixedHeader
+from ...rom.header.data import HeaderDataMeta, ValidationStatus
+from ...rom.header.fields import FieldType, HeaderFieldMeta
+lazy from ...util import file_size
+
+if TYPE_CHECKING:
+    from typing import Final
+
+    from ...types.file import ROBinary
+
+PLATFORM: Final = Platform.ATARI_8BIT
+
+CAR_HEADER_REGEX: Final = re.compile(rb'''
+CART   # Magic text
+.{12}  # Cartridge type, checksum, and reserved bytes
+''', re.VERBOSE | re.DOTALL)
+
+_KB: Final = 1024
+_MB: Final = 1024 * 1024
+
+# Atari 8-bit (400/800/XL/XE) cartridge type IDs from the Atari800 CART
+# specification (DOC/cart.txt), mapped to (description, expected raw ROM size
+# in bytes). Atari 5200 types (4, 6, 7, 16, 19, 20, 71-74, 159) are excluded.
+_CAR_8BIT_TYPES: Final = frozendict({
+    1: ('Standard 8 KB cartridge', 8 * _KB),
+    2: ('Standard 16 KB cartridge', 16 * _KB),
+    3: ('OSS two chip 16 KB cartridge (034M)', 16 * _KB),
+    5: ('DB 32 KB cartridge', 32 * _KB),
+    8: ('64 KB Williams cartridge', 64 * _KB),
+    9: ('Express 64 KB cartridge', 64 * _KB),
+    10: ('Diamond 64 KB cartridge', 64 * _KB),
+    11: ('SpartaDOS X 64 KB cartridge', 64 * _KB),
+    12: ('XEGS 32 KB cartridge', 32 * _KB),
+    13: ('XEGS 64 KB cartridge (banks 0-7)', 64 * _KB),
+    14: ('XEGS 128 KB cartridge', 128 * _KB),
+    15: ('OSS one chip 16 KB cartridge', 16 * _KB),
+    17: ('Decoded Atrax 128 KB cartridge', 128 * _KB),
+    18: ('Bounty Bob Strikes Back 40 KB cartridge', 40 * _KB),
+    21: ('Right slot 8 KB cartridge', 8 * _KB),
+    22: ('32 KB Williams cartridge', 32 * _KB),
+    23: ('XEGS 256 KB cartridge', 256 * _KB),
+    24: ('XEGS 512 KB cartridge', 512 * _KB),
+    25: ('XEGS 1 MB cartridge', 1 * _MB),
+    26: ('MegaCart 16 KB cartridge', 16 * _KB),
+    27: ('MegaCart 32 KB cartridge', 32 * _KB),
+    28: ('MegaCart 64 KB cartridge', 64 * _KB),
+    29: ('MegaCart 128 KB cartridge', 128 * _KB),
+    30: ('MegaCart 256 KB cartridge', 256 * _KB),
+    31: ('MegaCart 512 KB cartridge', 512 * _KB),
+    32: ('MegaCart 1 MB cartridge', 1 * _MB),
+    33: ('Switchable XEGS 32 KB cartridge', 32 * _KB),
+    34: ('Switchable XEGS 64 KB cartridge', 64 * _KB),
+    35: ('Switchable XEGS 128 KB cartridge', 128 * _KB),
+    36: ('Switchable XEGS 256 KB cartridge', 256 * _KB),
+    37: ('Switchable XEGS 512 KB cartridge', 512 * _KB),
+    38: ('Switchable XEGS 1 MB cartridge', 1 * _MB),
+    39: ('Phoenix 8 KB cartridge', 8 * _KB),
+    40: ('Blizzard 16 KB cartridge', 16 * _KB),
+    41: ('Atarimax 128 KB Flash cartridge', 128 * _KB),
+    42: ('Atarimax 1 MB Flash cartridge (old)', 1 * _MB),
+    43: ('SpartaDOS X 128 KB cartridge', 128 * _KB),
+    44: ('OSS 8 KB cartridge', 8 * _KB),
+    45: ('OSS two chip 16 KB cartridge (043M)', 16 * _KB),
+    46: ('Blizzard 4 KB cartridge', 4 * _KB),
+    47: ('AST 32 KB cartridge', 32 * _KB),
+    48: ('Atrax SDX 64 KB cartridge', 64 * _KB),
+    49: ('Atrax SDX 128 KB cartridge', 128 * _KB),
+    50: ('Turbosoft 64 KB cartridge', 64 * _KB),
+    51: ('Turbosoft 128 KB cartridge', 128 * _KB),
+    52: ('Ultracart 32 KB cartridge', 32 * _KB),
+    53: ('Low bank 8 KB cartridge', 8 * _KB),
+    54: ('SIC! 128 KB cartridge', 128 * _KB),
+    55: ('SIC! 256 KB cartridge', 256 * _KB),
+    56: ('SIC! 512 KB cartridge', 512 * _KB),
+    57: ('Standard 2 KB cartridge', 2 * _KB),
+    58: ('Standard 4 KB cartridge', 4 * _KB),
+    59: ('Right slot 4 KB cartridge', 4 * _KB),
+    60: ('Blizzard 32 KB cartridge', 32 * _KB),
+    61: ('MegaMax 2 MB cartridge', 2 * _MB),
+    62: ('The!Cart 128 MB cartridge', 128 * _MB),
+    63: ('Flash MegaCart 4 MB cartridge', 4 * _MB),
+    64: ('MegaCart 2 MB cartridge', 2 * _MB),
+    65: ('The!Cart 32 MB cartridge', 32 * _MB),
+    66: ('The!Cart 64 MB cartridge', 64 * _MB),
+    67: ('XEGS 64 KB cartridge (banks 8-15)', 64 * _KB),
+    68: ('Atrax 128 KB cartridge', 128 * _KB),
+    69: ('aDawliah 32 KB cartridge', 32 * _KB),
+    70: ('aDawliah 64 KB cartridge', 64 * _KB),
+    75: ('Atarimax 1 MB Flash cartridge (new)', 1 * _MB),
+    76: ('16 KB Williams cartridge', 16 * _KB),
+    77: ('MIO diagnostics 8 KB cartridge', 8 * _KB),
+    78: ('Telelink II cartridge', 8 * _KB),
+    79: ('Pronto cartridge', 16 * _KB),
+    80: ('JRC64 cartridge (linear)', 64 * _KB),
+    81: ('MDDOS cartridge', 64 * _KB),
+    82: ('COS32 cartridge', 32 * _KB),
+    83: ('SIC+ 1024 KB cartridge', 1 * _MB),
+    84: ('Corina 1M+8K EEPROM', 1032 * _KB),
+    85: ('Corina 512K + 512K SRAM + 8K EEPROM', 520 * _KB),
+    86: ('XE Multicart (8KB)', 8 * _KB),
+    87: ('XE Multicart (16KB)', 16 * _KB),
+    88: ('XE Multicart (32KB)', 32 * _KB),
+    89: ('XE Multicart (64KB)', 64 * _KB),
+    90: ('XE Multicart (128KB)', 128 * _KB),
+    91: ('XE Multicart (256KB)', 256 * _KB),
+    92: ('XE Multicart (512KB)', 512 * _KB),
+    93: ('XE Multicart (1024KB)', 1 * _MB),
+    94: ('Ram-Cart 64 KB cartridge', 64 * _KB),
+    95: ('Ram-Cart 128 KB cartridge', 128 * _KB),
+    96: ('Double Ram-Cart 2x128/256 KB cartridge', 256 * _KB),
+    97: ('Ram-Cart 1 MB cartridge', 1 * _MB),
+    98: ('Ram-Cart 2 MB cartridge', 2 * _MB),
+    99: ('Ram-Cart 4 MB cartridge', 4 * _MB),
+    100: ('Ram-Cart 8 MB cartridge', 8 * _MB),
+    101: ('Ram-Cart 16 MB cartridge', 16 * _MB),
+    102: ('Ram-Cart 32 MB cartridge', 32 * _MB),
+    103: ('SiDiCar 32 KB cartridge', 32 * _KB),
+    104: ('J(atari)Cart8(kB)', 8 * _KB),
+    105: ('J(atari)Cart16(kB)', 16 * _KB),
+    106: ('J(atari)Cart32(kB)', 32 * _KB),
+    107: ('J(atari)Cart64(kB)', 64 * _KB),
+    108: ('J(atari)Cart128(kB)', 128 * _KB),
+    109: ('J(atari)Cart256(kB)', 256 * _KB),
+    110: ('J(atari)Cart512(kB)', 512 * _KB),
+    111: ('J(atari)Cart1024(kB)', 1 * _MB),
+    112: ('DCart 512 KB', 512 * _KB),
+    160: ('JRC64 cartridge (interleaved)', 64 * _KB),
+})
+
+
+def _validate_car_type(cart_type: int) -> ValidationStatus:
+    '''Validate that the CAR type ID is an Atari 8-bit cartridge type.'''
+    if cart_type in _CAR_8BIT_TYPES:
+        return (True, '')
+
+    return (False, f'{cart_type} is not a recognized Atari 8-bit CAR cartridge type')
+
+
+def _parse_car_type_name(header: BaseHeader) -> str:
+    '''Return the human-readable name for the CAR cartridge type.'''
+    cart_type = header.fields.get_value(int, 'Cartridge Type ID')
+    entry = _CAR_8BIT_TYPES.get(cart_type)
+    return entry[0] if entry is not None else f'Unknown ({cart_type})'
+
+
+def _parse_car_rom_size(header: BaseHeader) -> int:
+    '''Return the expected ROM size in bytes for the CAR cartridge type.'''
+    cart_type = header.fields.get_value(int, 'Cartridge Type ID')
+    entry = _CAR_8BIT_TYPES.get(cart_type)
+    return entry[1] if entry is not None else 0
+
+
+def _validate_car_rom_size(sz: int, _header: BaseHeader, file: ROBinary) -> ValidationStatus:
+    '''Validate that the file payload matches the size implied by the CAR type.'''
+    actual = file_size(file) - 16
+
+    if sz == 0:
+        return (False, 'Unrecognized Atari 8-bit CAR cartridge type')
+
+    if actual == sz:
+        return (True, '')
+
+    return (False, f'Header indicates {sz} bytes of ROM data, but file has {actual} bytes')
+
+
+class Atari8BitCARHeader(
+    FixedHeader,
+    name='CAR Header',
+    regex=CAR_HEADER_REGEX,
+    offset=0,
+    required=True,
+    fields=(
+        HeaderFieldMeta(
+            name='Magic',
+            type=FieldType.INTEGER,
+            size=4,
+            little_endian=False,
+        ),
+        HeaderFieldMeta(
+            name='Cartridge Type ID',
+            type=FieldType.INTEGER,
+            size=4,
+            little_endian=False,
+        ),
+        HeaderFieldMeta(
+            name='Checksum',
+            type=FieldType.INTEGER,
+            size=4,
+            little_endian=False,
+        ),
+        HeaderFieldMeta(
+            name='Reserved',
+            type=FieldType.INTEGER,
+            size=4,
+            little_endian=False,
+        ),
+    ),
+    data=(
+        HeaderDataMeta(
+            name='Cartridge Type ID',
+            type=int,
+            validator=_validate_car_type,
+        ),
+        HeaderDataMeta(
+            name='Cartridge Type',
+            parser=_parse_car_type_name,
+        ),
+        HeaderDataMeta(
+            name='ROM Size',
+            parser=_parse_car_rom_size,
+            validator=_validate_car_rom_size,
+        ),
+        HeaderDataMeta(
+            name='Checksum',
+            type=int,
+        ),
+    ),
+):
+    '''Class for Atari 8-bit CAR cartridge headers.'''
+    __slots__ = ()
+
+
+class Atari8BitCAR(
+    HeaderROM,
+    name='Atari 8-bit Computer Cartridge Image in CAR Format',
+    id='atari-8bit-car',
+    file_extensions=frozenset({
+        '.car',
+    }),
+    platform=PLATFORM,
+    media_types=(ROMMedia.CARTRIDGE,),
+    copier_header=Atari8BitCARHeader,
+    file_size=FileSizeConstraint(
+        minimum=16 + 2 * _KB,
+        maximum=16 + 128 * _MB,
+    ),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroCRC,
+):
+    '''Class for Atari 8-bit computer cartridge dumps in CAR format.
+
+       CAR images start with a 16-byte header containing the ASCII
+       `CART` signature, a big-endian 32-bit Atari 8-bit cartridge type
+       ID, a 32-bit ROM checksum, and 4 reserved bytes, followed by the
+       raw cartridge ROM data.'''
+    __slots__ = ()
+
+
+ATARI_8BIT: Final = CompoundROMFormat(
+    name='Atari 8-bit Computer ROM',
+    id='atari-8bit',
+    aliases=frozenset(),
+    platform=PLATFORM,
+    formats=(
+        Atari8BitCAR,
+    ),
+)
+
+#: The formats provided by this module.
+FORMATS: Final = (
+    ATARI_8BIT,
+    Atari8BitCAR,
+)

@@ -87,6 +87,7 @@ _MODULES: Final = (
     ('atari', 'a2600'),
     ('atari', 'a5200'),
     ('atari', 'a7800'),
+    ('atari', 'a8bit'),
     ('atari', 'jaguar'),
     ('atari', 'jaguarcd'),
     ('atari', 'lynx'),
