@@ -18,6 +18,7 @@ from ._st_disk import (
     decode_msa,
     encode_st_to_msa,
     extract_stx_sectors,
+    parse_st_hdd_partitions,
     validate_stx,
 )
 from .._helpers.caps import (
@@ -88,6 +89,7 @@ _STX_TOOLS: Final = frozendict({
 
 _MFM_ATARI_ST_INTERFACES: Final = frozenset({0x04, 0x05})
 _CAPS_HEADER_REGEX: Final = re.compile(re.escape(CAPS_MAGIC_RECORD), re.DOTALL)
+_HDD_ROOT_REGEX: Final = re.compile(rb'.{512}', re.DOTALL)
 
 _TOS_COUNTRIES: Final = frozendict({
     0: 'USA',
@@ -957,6 +959,18 @@ def _ctraw_tracks(header: BaseHeader) -> int:
     return cast('AtariSTCTRawHeader', header).caps_info.track_count
 
 
+def _hdd_scheme(header: BaseHeader) -> str:
+    return cast('AtariSTHDDHeader', header).scheme
+
+
+def _hdd_byte_swapped(header: BaseHeader) -> bool:
+    return cast('AtariSTHDDHeader', header).byte_swapped
+
+
+def _hdd_partition_count(header: BaseHeader) -> int:
+    return len(cast('AtariSTHDDHeader', header).partitions)
+
+
 class _AtariSTCAPSHeader(
     FixedHeader,
     base=True,
@@ -1083,6 +1097,70 @@ class AtariSTCTRaw(
     __slots__ = ()
 
 
+class AtariSTHDDHeader(
+    FixedHeader,
+    name='Atari ST Hard Disk Partition Table',
+    regex=_HDD_ROOT_REGEX,
+    required=True,
+    fields=(
+        HeaderFieldMeta(name='Root Sector', type=FieldType.FIXED_STRING, size=ST_SECTOR_SIZE),
+    ),
+    data=(
+        HeaderDataMeta(name='Partition Scheme', parser=_hdd_scheme),
+        HeaderDataMeta(name='Byte Swapped', parser=_hdd_byte_swapped),
+        HeaderDataMeta(name='Partitions', parser=_hdd_partition_count),
+    ),
+):
+    '''512-byte root sector holding an AHDI, ICD, or MBR partition table.'''
+    __slots__ = ('_scheme', '_byte_swapped', '_partitions')
+
+    @property
+    def scheme(self: Self) -> str:
+        '''Detected partition table scheme (AHDI, ICD, or MBR).'''
+        return self._scheme
+
+    @property
+    def byte_swapped(self: Self) -> bool:
+        '''True if the image uses 16-bit byte-swapped IDE sector ordering.'''
+        return self._byte_swapped
+
+    @property
+    def partitions(self: Self) -> tuple[tuple[str, int, int], ...]:
+        '''Tuple of (kind, byte_offset, byte_size) for each partition.'''
+        return self._partitions
+
+    def _init_header(self: Self, file: ROBinary) -> None:
+        super()._init_header(file)
+        root = cast(bytes, self.fields['Root Sector'])
+        try:
+            self._scheme, self._byte_swapped, self._partitions = parse_st_hdd_partitions(root, file_size(file))
+        except ValueError as exc:
+            raise BadHeader(str(exc)) from exc
+
+
+class AtariSTHDD(
+    MagneticROM,
+    meta=_MagneticROMMeta,
+    name='Atari ST / TT / Falcon Hard Disk Image',
+    id='atari-st-hdd',
+    file_extensions=frozenset({
+        '.hd',
+        '.img',
+    }),
+    platform=PLATFORM,
+    media_types=(MagneticMedia.HARD_DISK,),
+    headers=(AtariSTHDDHeader,),
+    file_size=FileSizeConstraint(
+        minimum=ST_SECTOR_SIZE * 2,
+        alignment=ST_SECTOR_SIZE,
+    ),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroCRC,
+):
+    '''Class for raw Atari ST / TT / Falcon ACSI, SCSI, and IDE hard disk images.'''
+    __slots__ = ()
+
+
 ATARI_ST_CART: Final = CompoundROMFormat(
     name='Atari ST Cartridge Dump',
     id='atari-st-cart',
@@ -1110,6 +1188,7 @@ ATARI_ST: Final = CompoundROMFormat(
         AtariSTMFM,
         AtariSTIPF,
         AtariSTCTRaw,
+        AtariSTHDD,
         AtariSTDisk,
     ),
 )
@@ -1124,6 +1203,7 @@ FORMATS: Final = (
     AtariSTDIM,
     AtariSTDisk,
     AtariSTGEMDOS,
+    AtariSTHDD,
     AtariSTIPF,
     AtariSTMFM,
     AtariSTMSA,

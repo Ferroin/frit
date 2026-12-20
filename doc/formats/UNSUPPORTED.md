@@ -329,17 +329,6 @@ from standard DRI and Jaguar Server headers.
 [Libretro core documentation](https://docs.libretro.com/library/virtual_jaguar/),
 [Format documentation](https://github.com/libretro/virtualjaguar-libretro/blob/cf21e71681b244439e17762811c52b12cd534c64/src/core/file.c)
 
-### Atari ST
-
-#### Atari ST / TT / Falcon hard disk image
-
-- **Support Planned**: Yes
-- **File Extensions**: `.img`, `.hd`
-
-Raw ACSI, SCSI, and IDE images hold an AHDI or ICD partition table in the root sector, or a standard MBR.
-
-[Hatari hard disk emulation](https://github.com/hatari/hatari/blob/96c722839fa4cf6dad87cb90d8b377deec28f0fa/src/hdc.c)
-
 ### Bandai / Benesse Pocket Challenge V2
 
 #### Bandai / Benesse Pocket Challenge V2 cartridge dump
