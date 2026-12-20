@@ -14,7 +14,16 @@ import pytest
 
 from frit.core.types.format import FormatMatch
 from tests.upstream_ids import check_ids
-lazy from frit.core.formats.atari.a8bit import ATARI_8BIT, Atari8BitATR, Atari8BitATX, Atari8BitCAR, Atari8BitCARHeader, Atari8BitCAS, Atari8BitDCM
+lazy from frit.core.formats.atari.a8bit import (
+    ATARI_8BIT,
+    Atari8BitATR,
+    Atari8BitATX,
+    Atari8BitCAR,
+    Atari8BitCARHeader,
+    Atari8BitCAS,
+    Atari8BitDCM,
+    Atari8BitXEX,
+)
 lazy from frit.core.rom.magnetic import MagneticMedia
 
 if TYPE_CHECKING:
@@ -358,3 +367,45 @@ def test_cas_rejected(data: bytes, expected: FormatMatch, tmp_path: Path) -> Non
     path = tmp_path / 'bad.cas'
     path.write_bytes(data)
     assert Atari8BitCAS.file_match(path) == expected
+
+
+def _xex_segment(start: int, payload: bytes, *, prefix: bool = False) -> bytes:
+    '''Build a single XEX load segment.'''
+    end = start + len(payload) - 1
+    return (b'\xff\xff' if prefix else b'') + start.to_bytes(2, 'little') + end.to_bytes(2, 'little') + payload
+
+
+@pytest.mark.parametrize('name', ('prog.xex', 'prog.com', 'prog.exe'))
+def test_xex_valid(name: str, tmp_path: Path) -> None:
+    '''Valid XEX executables with multiple segments and run vector MUST match.'''
+    data = (
+        b'\xff\xff'
+        + _xex_segment(0x2000, b'\xa9\x00\x60')
+        + _xex_segment(0x02e0, (0x2000).to_bytes(2, 'little'), prefix=True)
+    )
+    path = tmp_path / name
+    path.write_bytes(data)
+
+    assert Atari8BitXEX.file_match(path) == FormatMatch.FULL_MATCH
+    assert ATARI_8BIT.file_match(path) == FormatMatch.FULL_MATCH
+
+    rom = Atari8BitXEX(path)
+    header = rom.headers['XEX Header']
+    assert header['First Segment Start'].value == 0x2000
+    assert header['First Segment End'].value == 0x2002
+    check_ids(rom, data)
+
+
+@pytest.mark.parametrize('data, expected', (
+    (b'\x00\x00\x00\x20\x02\x20\xa9\x00\x60', FormatMatch.BAD_STRUCTURE),               # wrong magic
+    (b'\xff\xff\xff\xff\x02\x20\x00', FormatMatch.PARTIAL_STRUCTURE_MATCH),             # first start == 0xFFFF
+    (b'\xff\xff\x10\x20\x00\x20\x00', FormatMatch.PARTIAL_STRUCTURE_MATCH),             # end < start
+    (b'\xff\xff\x00\x20\x10\x20\x00\x00', FormatMatch.PARTIAL_STRUCTURE_MATCH),         # truncated payload
+    (b'\xff\xff\x00\x20\x00\x20\x60\x00', FormatMatch.PARTIAL_STRUCTURE_MATCH),         # trailing 1 byte
+    (b'\xff\xff\x00\x20\x00\x20\x60\x00\x20', FormatMatch.PARTIAL_STRUCTURE_MATCH),     # trailing 2 bytes (no end)
+))
+def test_xex_rejected(data: bytes, expected: FormatMatch, tmp_path: Path) -> None:
+    '''Malformed XEX files MUST NOT match.'''
+    path = tmp_path / 'bad.xex'
+    path.write_bytes(data)
+    assert Atari8BitXEX.file_match(path) == expected

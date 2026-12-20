@@ -11,7 +11,7 @@ from ._dcm import DCM_DENSITIES, decode_dcm_to_atr
 from .._platform import Platform
 from ...rom.base import CompoundROMFormat, FileSizeConstraint, ROMMedia
 from ...rom.convert import ROMConverter
-from ...rom.flat import HeaderROM
+from ...rom.flat import FlatROM, HeaderROM
 from ...rom.hash import LibRetroCRC, RANotSupported
 from ...rom.header.core import BaseHeader, FixedHeader
 from ...rom.header.data import HeaderDataMeta, ValidationStatus
@@ -743,6 +743,107 @@ class Atari8BitCAS(
         return MagneticMedia.COMPACT_CASSETTE
 
 
+XEX_HEADER_REGEX: Final = re.compile(rb'\xff\xff.{4}', re.DOTALL)
+
+
+def _validate_xex_first_end(end: int, header: BaseHeader, _file: ROBinary) -> ValidationStatus:
+    '''Validate that the first XEX segment start/end range is well-formed.'''
+    start = header.fields.get_value(int, 'First Segment Start')
+
+    if start == 0xffff:
+        return (False, 'First XEX segment start address cannot be 0xFFFF')
+
+    if start <= end:
+        return (True, '')
+
+    return (False, f'First XEX segment end 0x{end:04x} precedes start 0x{start:04x}')
+
+
+def _validate_xex_segments(rom: ROBinary) -> bool:
+    '''Validate that an XEX file consists of one or more complete load segments to EOF.'''
+    size = file_size(rom)
+    if size < 7:
+        return False
+
+    rom.seek(0)
+    if rom.read(2) != b'\xff\xff':
+        return False
+
+    offset = 2
+    segments = 0
+    while offset < size:
+        if size - offset < 2:
+            return False
+        word = int.from_bytes(rom.read(2), 'little')
+        offset += 2
+        if word == 0xffff:
+            continue
+        if size - offset < 2:
+            return False
+        end = int.from_bytes(rom.read(2), 'little')
+        offset += 2
+        if end < word:
+            return False
+        seg_len = end - word + 1
+        offset += seg_len
+        if offset > size:
+            return False
+        rom.seek(offset)
+        segments += 1
+
+    return segments > 0 and offset == size
+
+
+class Atari8BitXEXHeader(
+    FixedHeader,
+    name='XEX Header',
+    regex=XEX_HEADER_REGEX,
+    offset=0,
+    required=True,
+    fields=(
+        HeaderFieldMeta(name='Magic', type=FieldType.INTEGER, size=2, little_endian=True),
+        HeaderFieldMeta(name='First Segment Start', type=FieldType.INTEGER, size=2, little_endian=True),
+        HeaderFieldMeta(name='First Segment End', type=FieldType.INTEGER, size=2, little_endian=True),
+    ),
+    data=(
+        HeaderDataMeta(name='First Segment Start', type=int),
+        HeaderDataMeta(name='First Segment End', type=int, validator=_validate_xex_first_end),
+    ),
+):
+    '''Class for Atari 8-bit XEX binary load executable headers.'''
+    __slots__ = ()
+
+
+class Atari8BitXEX(
+    FlatROM,
+    name='Atari 8-bit Computer Executable in XEX Format',
+    id='atari-8bit-xex',
+    file_extensions=frozenset({
+        '.com',
+        '.exe',
+        '.xex',
+    }),
+    platform=PLATFORM,
+    media_types=(ROMMedia.DIGITAL_FILE,),
+    headers=(Atari8BitXEXHeader,),
+    file_size=FileSizeConstraint(
+        minimum=7,
+    ),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroCRC,
+):
+    '''Class for Atari 8-bit computer binary load executables in XEX format.
+
+       XEX files start with the `0xFFFF` header word followed by one or
+       more load segments with 16-bit little-endian start and end
+       addresses and optional run (`0x02E0`) / init (`0x02E2`) vectors.'''
+    __slots__ = ()
+
+    @classmethod
+    def _header_valid(cls: type[Atari8BitXEX], header: FixedHeader | VariableHeader, rom: ROBinary) -> bool:
+        return _validate_xex_segments(rom)
+
+
 ATARI_8BIT: Final = CompoundROMFormat(
     name='Atari 8-bit Computer ROM',
     id='atari-8bit',
@@ -754,6 +855,7 @@ ATARI_8BIT: Final = CompoundROMFormat(
         Atari8BitATX,
         Atari8BitDCM,
         Atari8BitCAS,
+        Atari8BitXEX,
     ),
 )
 
@@ -765,4 +867,5 @@ FORMATS: Final = (
     Atari8BitATX,
     Atari8BitDCM,
     Atari8BitCAS,
+    Atari8BitXEX,
 )

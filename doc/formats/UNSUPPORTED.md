@@ -297,21 +297,6 @@ and duplicate sector records. Real `.pro` dumps are needed to verify detection a
 
 [Atari800 SIO disk reader](https://github.com/atari800/atari800/blob/98cc2dc749867c9c7317a0271ba062a6c797f886/src/sio.c)
 
-#### Atari 8-bit computer executable in XEX format
-
-- **Support Planned**: Yes
-- **File Extensions**: `.xex`, `.com`, `.exe`
-
-Binary load executables start with the `0xFFFF` header word followed by one or more load segments with 16-bit start and
-end addresses and optional run/init vectors (`0x02E0` / `0x02E2`).
-
-[Atari800 binary loader](https://github.com/atari800/atari800/blob/98cc2dc749867c9c7317a0271ba062a6c797f886/src/binload.c)
-
-Freely licensed samples: [colors.xex](https://raw.githubusercontent.com/atari800/atari800/98cc2dc749867c9c7317a0271ba062a6c797f886/util/colors.xex)
-(`GPL-2.0-or-later`, [license](https://github.com/atari800/atari800/blob/98cc2dc749867c9c7317a0271ba062a6c797f886/COPYING)),
-[colormix.xex](https://raw.githubusercontent.com/atari800/atari800/98cc2dc749867c9c7317a0271ba062a6c797f886/util/colormix.xex)
-(`GPL-2.0-or-later`, [license](https://github.com/atari800/atari800/blob/98cc2dc749867c9c7317a0271ba062a6c797f886/COPYING))
-
 #### Atari 8-bit computer tokenized BASIC program
 
 - **Support Planned**: Yes

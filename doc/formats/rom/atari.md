@@ -181,6 +181,21 @@ pass and density flags and compressed sector records.
 Chunk-based tape images starting with a `FUJI` header chunk (containing an optional UTF-8 description) followed by
 `baud`, `data`, and A8CAS signal chunks (`fsk `, `pwms`, `pwmc`, `pwmd`, `pwml`).
 
+### Atari 8-bit computer executable in XEX format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: XEX `0xFFFF` header and load segment framing
+- **File Extensions**: `.com`, `.exe`, `.xex`
+- **Format ID**: `atari-8bit-xex`
+- **Converts From**: None
+
+Binary load executables start with the `0xFFFF` header word followed by one or more load segments with 16-bit
+little-endian start and end addresses and optional run (`0x02E0`) and init (`0x02E2`) vectors.
+
 ## `atari_jaguar` plugin
 
 ### Atari Jaguar cartridge dumps in J64 format
