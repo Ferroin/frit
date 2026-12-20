@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, cast
 
 from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMFile
+from ...rom.convert import ROMConverter
 from ...rom.hash import RANotSupported
 from ...rom.header.core import FixedHeader
 from ...rom.header.data import HeaderDataMeta
@@ -17,18 +18,18 @@ from ...rom.magnetic import MagneticMedia, MagneticROM, _MagneticROMMeta
 from ...struct import FieldType
 from ...types.exceptions import InvalidPath
 from ...types.format import PRIORITY_DEFAULT, PRIORITY_HEURISTIC, FormatMatch
-lazy from ._qcow2 import QCOW_MAGIC, open_disk as open_qcow2, read_layout as read_qcow2
+lazy from ._qcow2 import QCOW_MAGIC, open_disk as open_qcow2, read_layout as read_qcow2, write_disk as write_qcow2
 lazy from ..microsoft.msx import partitions as mbr_partitions
 lazy from ...rom.fs.fat import FATImage
 lazy from ...rom.header.exceptions import BadHeader
-lazy from ...util import preserve_stream_position
+lazy from ...util import copy_file_data, new_output, preserve_stream_position
 
 if TYPE_CHECKING:
     from pathlib import Path
     from typing import Any, Final, Self
 
     from ._qcow2 import QCOW2Layout
-    from ...rom.base import ROMPart
+    from ...rom.base import ROM, ROMPart
     from ...types.file import ROBinary
     from ...types.info import InfoDict
 
@@ -107,11 +108,25 @@ class _PCHardDisk(MagneticROM, meta=_MagneticROMMeta, base=True):
         return super().info | {'partitions': self._partition_info}
 
 
+def _convert_to_raw(rom: ROM, target: Path) -> None:
+    disk = rom['disk']
+    if disk.size not in _RAW_SIZE:
+        raise ValueError('Raw hard disk output requires a positive multiple of 512 bytes')
+    with new_output(target) as output:
+        copy_file_data(disk, output)
+
+
+def _convert_to_qcow2(rom: ROM, target: Path) -> None:
+    with new_output(target) as output:
+        write_qcow2(rom['disk'], output)
+
+
 class RawHardDisk(
     _PCHardDisk,
     meta=_MagneticROMMeta,
     name='IBM PC Raw Hard Disk Image',
     id='ibm-pc-hd-raw',
+    converter=ROMConverter({'ibm-pc-qcow2': _convert_to_raw}),
     priority=PRIORITY_HEURISTIC,
     file_extensions=frozenset({'.hdd', '.img', '.raw'}),
     platform=Platform.IBM_PC,
@@ -164,6 +179,7 @@ class QCOW2(
     meta=_MagneticROMMeta,
     name='IBM PC Virtual Hard Disk Image (QCOW2)',
     id='ibm-pc-qcow2',
+    converter=ROMConverter({'ibm-pc-hd-raw': _convert_to_qcow2}),
     priority=PRIORITY_DEFAULT,
     file_extensions=frozenset({'.qcow2'}),
     platform=Platform.IBM_PC,
