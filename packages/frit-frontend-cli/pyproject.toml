@@ -22,7 +22,7 @@ dependencies = [
     "frit-core==0.2.0",
     "frit-frontend-common==0.2.0",
     "osc7501 ~=1.0.2",
-    "pyyaml ~=6.0.3",
+    "pyyaml~=6.0.5",
     "rich ~=15.0",
     "rich-click ~=1.9.9",
     "tomli-w ~=1.2.0",
