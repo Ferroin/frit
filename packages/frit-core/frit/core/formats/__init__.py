@@ -258,7 +258,7 @@ class _MSXPlugin(
             and _crossed_release(previous_version, current_version, (0, 1, 0))
         ):
             return ROMInfoCacheAction.REFRESH_ALL
-        if format_id in ('microsoft-msx-disk',) and _crossed_release(previous_version, current_version, (0, 2, 0)):
+        if format_id in ('microsoft-msx-csw', 'microsoft-msx-disk') and _crossed_release(previous_version, current_version, (0, 2, 0)):
             return ROMInfoCacheAction.REFRESH_ALL
         return super().rom_info_cache_action(format_id, previous_version, current_version)
 

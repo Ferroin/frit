@@ -11,7 +11,7 @@ lazy from struct import iter_unpack
 from ._cas import BLOCK_HEADER
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Iterable, Iterator
     from typing import BinaryIO, Final, Self
 
     from ...types.file import ROBinary
@@ -216,9 +216,7 @@ def _bit(first: int, pulses: Iterator[int], short: float) -> int:
     return int(high)
 
 
-def _cassette_blocks(audio: wave.Wave_read, channel: int) -> Iterator[tuple[int, bytes]]:
-    rate = audio.getframerate()
-    pulses = _pulses(audio, channel)
+def _cassette_blocks_from_pulses(pulses: Iterator[int], rate: int) -> Iterator[tuple[int, bytes]]:
     leader_count = leader_total = baud = 0
     block = bytearray()
     for pulse in pulses:
@@ -255,6 +253,26 @@ def _cassette_blocks(audio: wave.Wave_read, channel: int) -> Iterator[tuple[int,
             block.append(value)
     if block:
         yield baud, bytes(block)
+
+
+def _cassette_blocks(audio: wave.Wave_read, channel: int) -> Iterator[tuple[int, bytes]]:
+    return _cassette_blocks_from_pulses(_pulses(audio, channel), audio.getframerate())
+
+
+def cassette_from_pulses(pulses: Iterable[int], rate: int) -> tuple[bytes, tuple[int, ...]]:
+    '''Decode standard 1200- and 2400-baud MSX BIOS cassette blocks from half-wave pulse lengths.'''
+    if rate < 16000:
+        raise ValueError('CSW sample rate is too low for MSX cassette detection')
+    output = bytearray()
+    rates: set[int] = set()
+    for baud, block in _cassette_blocks_from_pulses(iter(pulses), rate):
+        output.extend(bytes(-len(output) % 8))
+        output.extend(BLOCK_HEADER)
+        output.extend(block)
+        rates.add(baud)
+    if not output:
+        raise ValueError('No MSX cassette blocks found')
+    return bytes(output), tuple(sorted(rates))
 
 
 def cassette(source: ROBinary) -> tuple[bytes, InfoDict]:
