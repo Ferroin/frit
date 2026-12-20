@@ -139,6 +139,23 @@ one error byte per sector. Images whose header sector at track 18 sector 0 holds
 directory chain from track 18 sector 1 is complete are heuristic matches. FRIT reports the track count, the number of
 sectors with error codes, and the disk name, ID, and DOS type.
 
+### Commodore 1571 disk image in D71 format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: No
+- **Verified Against Real Dumps**: No
+- **Detection**: File size and heuristic (filesystem structures)
+- **File Extensions**: `.d71`
+- **Format ID**: `commodore-8bit-d71`
+- **Converts From**: None
+
+Headerless sector images of double-sided 1571 disks (349,696 bytes), storing both sides in sequence as 70 tracks and
+optionally followed by one error byte per sector. Images whose header sector at track 18 sector 0 holds a DOS type such
+as `2A` and whose directory chain from track 18 sector 1 is complete are heuristic matches. FRIT reports the track count,
+the number of sectors with error codes, and the disk name, ID, and DOS type.
+
 ### Commodore disk image in X64 format
 
 - **Detect Support**: Yes
