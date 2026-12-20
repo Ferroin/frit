@@ -362,6 +362,9 @@ class CBMD80(
     ra_hash=RAFullMD5,
     lr_crc=LibRetroCRC,
     multi_image=True,
+    converter=ROMConverter({
+        'commodore-8bit-x64': partial(_strip_x64, geometries=(D80,)),
+    }),
 ):
     '''Class for sector images of single-sided 8050 disks in D80 format.
 
