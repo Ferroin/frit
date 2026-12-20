@@ -4,13 +4,15 @@
 '''Tests for NEC PC-8000 / PC-8800 HxC MFM and TeleDisk (TD0) formats.'''
 
 from typing import TYPE_CHECKING
+lazy from struct import pack
 
 from frit.core.formats._helpers.mfm import MFM_HEADER_SIZE, MFM_HEADER_STRUCT, MFM_TRACK_ENTRY_STRUCT
-from frit.core.formats.nec.pc88 import PC88MFM, PC88MFMHeader
+from frit.core.formats._helpers.td0 import td0_crc
+from frit.core.formats.nec.pc88 import PC88MFM, PC88TD0, PC88MFMHeader, PC88TD0Header
 from frit.core.rom.base import ROMFSFile
 from frit.core.types.format import FormatMatch
 from tests.upstream_ids import check_ids
-lazy from frit.core.formats.fallback import GenericMFM
+lazy from frit.core.formats.fallback import GenericMFM, GenericTD0
 lazy from frit.core.registry import FORMAT_REGISTRY
 
 if TYPE_CHECKING:
@@ -94,3 +96,47 @@ def test_pc88_mfm(tmp_path: Path) -> None:
     other.write_bytes(_mfm_image(40, 2, {(0, 0): [(1, bytes(0x200))]}))
     assert PC88MFM.file_match(other) is FormatMatch.BAD_STRUCTURE
     assert FORMAT_REGISTRY.detect_format(other) == [(GenericMFM, FormatMatch.FULL_MATCH)]
+
+
+def _td0_image(track_map: dict[tuple[int, int], list[tuple[int, bytes]]], *, sig: bytes = b'TD', sides: int = 2) -> bytes:
+    body = pack('<2sBBBBBBBB', sig, 0, 0, 21, 0, 3, 0, 0, sides)
+    out = bytearray(body + pack('<H', td0_crc(body)))
+    if sig == b'td':
+        out.extend(b'\x01\x02\x03')
+        return bytes(out)
+    for (cyl, head), sectors in sorted(track_map.items()):
+        out.extend(bytes((len(sectors), cyl, head, 0)))
+        for sec_id, sec_data in sectors:
+            size_code = (len(sec_data) >> 7).bit_length() - 1
+            out.extend(bytes((cyl, head, sec_id, size_code, 0, 0)))
+            block = b'\x00' + sec_data
+            out.extend(pack('<H', len(block)) + block)
+    out.append(0xff)
+    return bytes(out)
+
+
+def test_pc88_td0(tmp_path: Path) -> None:
+    data = _td0_image(_n88_2d_tracks(b'HELLO PC88 TD0'))
+    path = tmp_path / 'disk.td0'
+    path.write_bytes(data)
+    assert GenericTD0.file_match(path) is FormatMatch.FULL_MATCH
+    assert FORMAT_REGISTRY.detect_format(path) == [(PC88TD0, FormatMatch.FULL_MATCH)]
+    rom = PC88TD0(path)
+    check_ids(rom, data)
+    header = rom.headers[PC88TD0Header.META.name]
+    assert header['Version'].value == '2.1'
+    assert header['Sides'].value == 2
+
+    renamed = tmp_path / 'disk.dump'
+    renamed.write_bytes(data)
+    assert PC88TD0.file_match(renamed) is FormatMatch.STRUCTURE_MATCH
+
+    other = tmp_path / 'other.td0'
+    other.write_bytes(_td0_image({(0, 0): [(1, bytes(0x200))]}))
+    assert PC88TD0.file_match(other) is FormatMatch.BAD_STRUCTURE
+    assert FORMAT_REGISTRY.detect_format(other) == [(GenericTD0, FormatMatch.FULL_MATCH)]
+
+    adv = tmp_path / 'adv.td0'
+    adv.write_bytes(_td0_image({}, sig=b'td'))
+    assert PC88TD0.file_match(adv) is FormatMatch.BAD_STRUCTURE
+    assert FORMAT_REGISTRY.detect_format(adv) == [(GenericTD0, FormatMatch.FULL_MATCH)]

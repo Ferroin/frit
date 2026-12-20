@@ -528,7 +528,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [MSX hard disk image](./rom/microsoft.md#msx-hard-disk-image) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [NEC PC-8000 / PC-8800 disk image in D88 format](./rom/nec.md#nec-pc-8000--pc-8800-disk-image-in-d88-format) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
 | [NEC PC-8000 / PC-8800 floppy disk image in HxC MFM format](./rom/nec.md#nec-pc-8000--pc-8800-floppy-disk-image-in-hxc-mfm-format) | ⚠️ | ✅ | ❌ | ⚠️ | ❌ |
-| [NEC PC-8000 / PC-8800 floppy disk image in TeleDisk (TD0) format](./UNSUPPORTED.md#nec-pc-8000--pc-8800-floppy-disk-image-in-teledisk-td0-format) | ❌ | ❌ | ❌ | — | — |
+| [NEC PC-8000 / PC-8800 floppy disk image in TeleDisk (TD0) format](./rom/nec.md#nec-pc-8000--pc-8800-floppy-disk-image-in-teledisk-td0-format) | ⚠️ | ⚠️ | ❌ | — | ❌ |
 | [NEC PC-9800 / PC-9801 floppy disk image in D88 format](./UNSUPPORTED.md#nec-pc-9800--pc-9801-floppy-disk-image-in-d88-format) | ❌ | ❌ | ❌ | — | — |
 | [NEC PC-9800 / PC-9801 floppy disk image in FDD format](./UNSUPPORTED.md#nec-pc-9800--pc-9801-floppy-disk-image-in-fdd-format) | ❌ | ❌ | ❌ | — | — |
 | [NEC PC-9800 / PC-9801 floppy disk image in FDI format](./UNSUPPORTED.md#nec-pc-9800--pc-9801-floppy-disk-image-in-fdi-format) | ❌ | ❌ | ❌ | — | — |

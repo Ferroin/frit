@@ -45,6 +45,22 @@ N88-BASIC filesystems on 1DD and 2DD disks are not parsed.
 Validates the 19-byte HxC MFM header and track offset table, reporting the track count, side count, and RPM. Decoded
 MFM sectors expose N88-BASIC filesystems on 1D, 2D, and 2HD disks.
 
+### NEC PC-8000 / PC-8800 floppy disk image in TeleDisk (TD0) format
+
+- **Detect Support**: Conditional
+- **Read Support**: Conditional
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Conditions**: Detection and full sector reading require an ordinary single-volume (`TD`) image with a recognized
+  1D, 2D, or 2HD N88-BASIC FAT track. Advanced LZSS-compressed (`td`) images fall back to the generic TeleDisk format.
+- **Verified Against Real Dumps**: No
+- **Detection**: 12-byte `TD` header with valid CRC-16 and N88-BASIC FAT track
+- **File Extensions**: `.td0`
+- **Format ID**: `nec-pc-88-td0`
+- **Converts From**: None
+
+Validates the 12-byte Sydex TeleDisk header and CRC-16, reporting the version, side count, and compression flag.
+
 ## `nec_pce` plugin
 
 ### NEC PC Engine / TurboGrafx-16 raw card dump
