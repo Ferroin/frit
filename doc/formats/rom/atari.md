@@ -121,6 +121,21 @@ parsed.
 Images start with a 16-byte `CART` header carrying a big-endian Atari 8-bit cartridge type ID and 32-bit ROM checksum,
 followed by the raw cartridge ROM data whose size must match the declared cartridge type.
 
+### Atari 8-bit computer disk image in ATR format
+
+- **Detect Support**: Yes
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Not Applicable
+- **Verified Against Real Dumps**: No
+- **Detection**: ATR header structure
+- **File Extensions**: `.atr`
+- **Format ID**: `atari-8bit-atr`
+- **Converts From**: None
+
+Images start with a 16-byte header beginning with the little-endian `0x0296` signature, followed by the image size in
+16-byte paragraphs, sector size (128, 256, or 512 bytes), and flags. The payload size must match the paragraph count.
+
 ## `atari_jaguar` plugin
 
 ### Atari Jaguar cartridge dumps in J64 format

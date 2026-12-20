@@ -14,7 +14,8 @@ import pytest
 
 from frit.core.types.format import FormatMatch
 from tests.upstream_ids import check_ids
-lazy from frit.core.formats.atari.a8bit import ATARI_8BIT, Atari8BitCAR, Atari8BitCARHeader
+lazy from frit.core.formats.atari.a8bit import ATARI_8BIT, Atari8BitATR, Atari8BitCAR, Atari8BitCARHeader
+lazy from frit.core.rom.magnetic import MagneticMedia
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -80,3 +81,66 @@ def test_car_header_unknown_type_direct(tmp_path: Path) -> None:
         assert header['Cartridge Type'].value == 'Unknown (999)'
         assert header['ROM Size'].value == 0
         assert not header['ROM Size'].valid
+
+
+def _atr(payload: bytes, *, sector_size: int = 128, flags: int = 0, magic: bytes = b'\x96\x02', pars: int | None = None) -> bytes:
+    '''Build a synthetic Atari 8-bit ATR disk image.'''
+    if pars is None:
+        pars = len(payload) // 16
+    pars_low = pars & 0xffff
+    pars_high = (pars >> 16) & 0xff
+    header = (
+        magic
+        + pars_low.to_bytes(2, 'little')
+        + sector_size.to_bytes(2, 'little')
+        + bytes([pars_high])
+        + b'\x00\x00\x00\x00'
+        + b'\x00\x00\x00\x00'
+        + bytes([flags])
+    )
+    return header + payload
+
+
+@pytest.mark.parametrize('sector_size, payload_size, flags', (
+    (128, 720 * 128, 0),            # standard single-density (90 KiB)
+    (128, 1040 * 128, 1),           # enhanced-density (130 KiB), write-protected
+    (256, 3 * 128 + 717 * 256, 0),  # double-density (180 KiB)
+    (512, 16 * 512, 0),             # 512-byte sectors
+))
+def test_atr_valid(sector_size: int, payload_size: int, flags: int, tmp_path: Path) -> None:
+    '''Valid ATR disk images MUST match and expose parsed header metadata.'''
+    payload = bytes(range(256)) * (payload_size // 256) + b'\x00' * (payload_size % 256)
+    data = _atr(payload, sector_size=sector_size, flags=flags)
+    path = tmp_path / 'disk.atr'
+    path.write_bytes(data)
+
+    assert Atari8BitATR.file_match(path) == FormatMatch.FULL_MATCH
+    assert ATARI_8BIT.file_match(path) == FormatMatch.FULL_MATCH
+
+    rom = Atari8BitATR(path)
+    assert rom.media == MagneticMedia.FLOPPY_525
+    header = rom.headers['ATR Header']
+    assert header['Sector Size'].value == sector_size
+    assert header['Data Size'].value == payload_size
+    assert header['Write Protected'].value is bool(flags & 0x01)
+    check_ids(rom, data)
+
+
+@pytest.mark.parametrize('sector_size, payload_size, pars, magic, expected', (
+    (64, 720 * 128, None, b'\x96\x02', FormatMatch.PARTIAL_STRUCTURE_MATCH),      # invalid sector size
+    (128, 720 * 128, 0, b'\x96\x02', FormatMatch.PARTIAL_STRUCTURE_MATCH),        # zero paragraphs (< 128 bytes)
+    (128, 720 * 128, 100, b'\x96\x02', FormatMatch.PARTIAL_STRUCTURE_MATCH),      # paragraph count mismatch
+    (128, 720 * 128, None, b'\x00\x00', FormatMatch.BAD_STRUCTURE),               # wrong magic
+))
+def test_atr_rejected(
+    sector_size: int,
+    payload_size: int,
+    pars: int | None,
+    magic: bytes,
+    expected: FormatMatch,
+    tmp_path: Path,
+) -> None:
+    '''ATR images with invalid magic, sector size, or paragraph count MUST NOT match.'''
+    path = tmp_path / 'bad.atr'
+    path.write_bytes(_atr(b'\x00' * payload_size, sector_size=sector_size, pars=pars, magic=magic))
+    assert Atari8BitATR.file_match(path) == expected

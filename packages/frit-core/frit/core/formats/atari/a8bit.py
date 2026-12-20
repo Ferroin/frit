@@ -14,10 +14,11 @@ from ...rom.hash import LibRetroCRC, RANotSupported
 from ...rom.header.core import BaseHeader, FixedHeader
 from ...rom.header.data import HeaderDataMeta, ValidationStatus
 from ...rom.header.fields import FieldType, HeaderFieldMeta
+from ...rom.magnetic import MagneticMedia, MagneticROM, _MagneticROMMeta
 lazy from ...util import file_size
 
 if TYPE_CHECKING:
-    from typing import Final
+    from typing import Final, Self
 
     from ...types.file import ROBinary
 
@@ -259,6 +260,146 @@ class Atari8BitCAR(
     __slots__ = ()
 
 
+ATR_HEADER_REGEX: Final = re.compile(rb'\x96\x02.{14}', re.DOTALL)
+_ATR_SECTOR_SIZES: Final = frozenset({128, 256, 512})
+
+
+def _validate_atr_sector_size(secsize: int) -> ValidationStatus:
+    '''Validate that the ATR sector size is 128, 256, or 512 bytes.'''
+    if secsize in _ATR_SECTOR_SIZES:
+        return (True, '')
+
+    return (False, f'{secsize} is not a valid ATR sector size')
+
+
+def _parse_atr_data_size(header: BaseHeader) -> int:
+    '''Return the declared disk image data size in bytes from the ATR header.'''
+    pars_low = header.fields.get_value(int, 'Paragraphs Low')
+    pars_high = header.fields.get_value(int, 'Paragraphs High')
+    return (pars_low | (pars_high << 16)) * 16
+
+
+def _validate_atr_data_size(sz: int, _header: BaseHeader, file: ROBinary) -> ValidationStatus:
+    '''Validate that the file payload matches the ATR header paragraph count.'''
+    actual = file_size(file) - 16
+
+    if sz < 128:
+        return (False, f'ATR data size {sz} is smaller than one sector')
+
+    if actual == sz:
+        return (True, '')
+
+    return (False, f'Header indicates {sz} bytes of disk data, but file has {actual} bytes')
+
+
+def _parse_atr_write_protected(header: BaseHeader) -> bool:
+    '''Return whether the ATR write-protect flag (bit 0) is set.'''
+    return bool(header.fields.get_value(int, 'Flags') & 0x01)
+
+
+class Atari8BitATRHeader(
+    FixedHeader,
+    name='ATR Header',
+    regex=ATR_HEADER_REGEX,
+    offset=0,
+    required=True,
+    fields=(
+        HeaderFieldMeta(
+            name='Magic',
+            type=FieldType.INTEGER,
+            size=2,
+            little_endian=True,
+        ),
+        HeaderFieldMeta(
+            name='Paragraphs Low',
+            type=FieldType.INTEGER,
+            size=2,
+            little_endian=True,
+        ),
+        HeaderFieldMeta(
+            name='Sector Size',
+            type=FieldType.INTEGER,
+            size=2,
+            little_endian=True,
+        ),
+        HeaderFieldMeta(
+            name='Paragraphs High',
+            type=FieldType.INTEGER,
+            size=1,
+            little_endian=True,
+        ),
+        HeaderFieldMeta(
+            name='CRC',
+            type=FieldType.INTEGER,
+            size=4,
+            little_endian=True,
+        ),
+        HeaderFieldMeta(
+            name='Unused',
+            type=FieldType.INTEGER,
+            size=4,
+            little_endian=True,
+        ),
+        HeaderFieldMeta(
+            name='Flags',
+            type=FieldType.INTEGER,
+            size=1,
+            little_endian=True,
+        ),
+    ),
+    data=(
+        HeaderDataMeta(
+            name='Sector Size',
+            type=int,
+            validator=_validate_atr_sector_size,
+        ),
+        HeaderDataMeta(
+            name='Data Size',
+            parser=_parse_atr_data_size,
+            validator=_validate_atr_data_size,
+        ),
+        HeaderDataMeta(
+            name='Write Protected',
+            parser=_parse_atr_write_protected,
+        ),
+    ),
+):
+    '''Class for Atari 8-bit ATR disk image headers.'''
+    __slots__ = ()
+
+
+class Atari8BitATR(
+    MagneticROM,
+    meta=_MagneticROMMeta,
+    name='Atari 8-bit Computer Disk Image in ATR Format',
+    id='atari-8bit-atr',
+    file_extensions=frozenset({
+        '.atr',
+    }),
+    platform=PLATFORM,
+    media_types=(MagneticMedia.FLOPPY_525,),
+    multi_image=True,
+    headers=(Atari8BitATRHeader,),
+    file_size=FileSizeConstraint(
+        minimum=16 + 128,
+    ),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroCRC,
+):
+    '''Class for Atari 8-bit computer disk images in ATR format.
+
+       ATR images start with a 16-byte header beginning with the
+       little-endian `0x0296` signature, followed by the image size in
+       16-byte paragraphs, sector size (128, 256, or 512 bytes),
+       optional CRC, and flags.'''
+    __slots__ = ()
+
+    @property
+    def media(self: Self) -> str:
+        '''Return the physical media type for this disk image.'''
+        return MagneticMedia.FLOPPY_525
+
+
 ATARI_8BIT: Final = CompoundROMFormat(
     name='Atari 8-bit Computer ROM',
     id='atari-8bit',
@@ -266,6 +407,7 @@ ATARI_8BIT: Final = CompoundROMFormat(
     platform=PLATFORM,
     formats=(
         Atari8BitCAR,
+        Atari8BitATR,
     ),
 )
 
@@ -273,4 +415,5 @@ ATARI_8BIT: Final = CompoundROMFormat(
 FORMATS: Final = (
     ATARI_8BIT,
     Atari8BitCAR,
+    Atari8BitATR,
 )
