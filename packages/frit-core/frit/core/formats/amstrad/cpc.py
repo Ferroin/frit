@@ -13,6 +13,7 @@ from ._cpm import CPMImage
 from ._dsk_rom import DSKROM, CPCDSKHeader, CPCExtendedDSKHeader, cpm_geometry as _cpm_geometry, open_cpm, open_cpm_from_sectors
 from .._helpers.csw import CSW_HEADER_MIN_SIZE, CSWHeader, read_csw_pulses
 from .._helpers.mfm import MFM_HEADER_SIZE, MFMHeader, read_mfm_track_sectors
+from .._helpers.td0 import TD0_MIN_SIZE, TD0Header, read_td0_sectors
 from .._helpers.voc import VOC_HEADER_SIZE, VOCHeader as CPCVOCHeader
 from .._platform import Platform
 from ...rom.base import FileSizeConstraint, ROMMedia
@@ -428,6 +429,45 @@ class CPCMFM(
         }
 
 
+class CPCTD0Header(
+    TD0Header,
+    name='TeleDisk floppy header',
+    regex=TD0Header.META.regex,
+    fields=TD0Header.META.fields,
+    data=TD0Header.META.data,
+):
+    '''12-byte Sydex TeleDisk (TD0) floppy image header for Amstrad CPC disks.'''
+    __slots__ = ()
+
+    def _init_header(self: Self, file: ROBinary) -> None:
+        super()._init_header(file)
+        tracks = read_td0_sectors(file)
+        if tracks is not None:
+            for sectors in tracks.values():
+                records = frozenset(sec_id for sec_id, data in sectors.items() if len(data) == 0x200)
+                if any(expected <= records for expected in _AMSDOS_SECTORS):
+                    return
+        raise BadHeader('TeleDisk image does not identify as an Amstrad CPC floppy disk')
+
+
+class CPCTD0(
+    MagneticROM,
+    meta=_MagneticROMMeta,
+    name='Amstrad CPC Floppy Disk Image (TeleDisk)',
+    id='amstrad-cpc-td0',
+    file_extensions=frozenset({'.td0'}),
+    platform=PLATFORM,
+    media_types=(MagneticMedia.FLOPPY_3,),
+    headers=(CPCTD0Header,),
+    file_size=FileSizeConstraint(minimum=TD0_MIN_SIZE),
+    ra_hash=RANotSupported,
+    lr_crc=LibRetroCRC,
+    multi_image=True,
+):
+    '''An Amstrad CPC floppy disk image in Sydex TeleDisk (TD0) format.'''
+    __slots__ = ()
+
+
 #: The formats provided by this module.
 FORMATS: Final = (
     CPCCDT,
@@ -437,5 +477,6 @@ FORMATS: Final = (
     CPCKCR,
     CPCMFM,
     CPCSNA,
+    CPCTD0,
     CPCVOC,
 )

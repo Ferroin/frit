@@ -456,7 +456,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Amstrad CPC disk image in DSK format](./rom/amstrad.md#amstrad-cpc-disk-image-in-dsk-format) | ⚠️ | ✅ | ❌ | ✅ | ❌ |
 | [Amstrad CPC disk image in extended DSK format](./rom/amstrad.md#amstrad-cpc-disk-image-in-extended-dsk-format) | ⚠️ | ✅ | ❌ | ✅ | ❌ |
 | [Amstrad CPC floppy disk image in HxC MFM format](./rom/amstrad.md#amstrad-cpc-floppy-disk-image-in-hxc-mfm-format) | ⚠️ | ✅ | ❌ | ✅ | ❌ |
-| [Amstrad CPC floppy disk image in TeleDisk (TD0) format](./UNSUPPORTED.md#amstrad-cpc-floppy-disk-image-in-teledisk-td0-format) | ❌ | ❌ | ❌ | — | — |
+| [Amstrad CPC floppy disk image in TeleDisk (TD0) format](./rom/amstrad.md#amstrad-cpc-floppy-disk-image-in-teledisk-td0-format) | ⚠️ | ⚠️ | ❌ | — | ❌ |
 | [Apple II 13-sector DOS disk image](./rom/apple.md#apple-ii-13-sector-dos-disk-image) | ✅ | ✅ | ❌ | ✅ | ✅ |
 | [Apple II disk image in DOS order](./rom/apple.md#apple-ii-disk-image-in-dos-order) | ✅ | ✅ | ❌ | ✅ | ❌ |
 | [Apple II disk image in NIB format](./rom/apple.md#apple-ii-disk-image-in-nib-format) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
