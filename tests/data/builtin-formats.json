@@ -2164,6 +2164,10 @@
         "sinclair-zx-spectrum-mdr"
       ],
       [
+        "spectrum-mfm",
+        "sinclair-zx-spectrum-mfm"
+      ],
+      [
         "spectrum-mgt",
         "sinclair-zx-spectrum-mgt"
       ],
@@ -2702,6 +2706,10 @@
       [
         "zx-spectrum-mdr",
         "sinclair-zx-spectrum-mdr"
+      ],
+      [
+        "zx-spectrum-mfm",
+        "sinclair-zx-spectrum-mfm"
       ],
       [
         "zx-spectrum-mgt",
@@ -3836,6 +3844,7 @@
         "fujitsu-fm-towns-mfm",
         "microsoft-msx-mfm",
         "nec-pc-88-mfm",
+        "sinclair-zx-spectrum-mfm",
         "unknown-mfm"
       ],
       ".mgd": [
@@ -4839,6 +4848,7 @@
       "sinclair-zx-spectrum-img",
       "sinclair-zx-spectrum-ltp",
       "sinclair-zx-spectrum-mdr",
+      "sinclair-zx-spectrum-mfm",
       "sinclair-zx-spectrum-mgt",
       "sinclair-zx-spectrum-opd",
       "sinclair-zx-spectrum-pzx",

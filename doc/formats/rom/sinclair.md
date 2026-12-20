@@ -446,6 +446,24 @@ The `TD` or `td` header is validated using its CRC. Normal compression supports 
 
 TR-DOS, MGT, MDOS, and Opus Discovery filesystems are exposed under `fs0` when recognized.
 
+### Sinclair ZX Spectrum floppy disk image in HxC MFM format
+
+- **Detect Support**: Conditional
+- **Read Support**: Yes
+- **Write Support**: No
+- **Filesystem Access**: Conditional
+- **Conditions**: Detection and filesystem access require standard MFM sectors holding a recognized TR-DOS, MGT, MDOS,
+  or Opus Discovery filesystem; other HxC MFM images fall back to the generic HxC MFM format.
+- **Verified Against Real Dumps**: No
+- **Detection**: 19-byte `HXCMFM\0` header, validated track table, and recognized ZX Spectrum filesystem
+- **File Extensions**: `.mfm`
+- **Format ID**: `sinclair-zx-spectrum-mfm`
+- **Converts From**: None
+
+Validates the 19-byte HxC MFM header and track offset table, reporting the track count, side count, and RPM.
+
+TR-DOS, MGT, MDOS, and Opus Discovery filesystems are exposed under `fs0` when recognized.
+
 ### Sinclair ZX Spectrum disk image in UDI format
 
 - **Detect Support**: Yes

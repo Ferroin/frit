@@ -421,7 +421,7 @@ class _SpectrumPlugin(
     modules=('frit.core.formats.sinclair.zx_spectrum',),
 ):
     __slots__ = ()
-    _CHANGED_FORMATS = ('sinclair-zx-spectrum-csw', 'sinclair-zx-spectrum-td0', 'sinclair-zx-spectrum-tzx')
+    _CHANGED_FORMATS = ('sinclair-zx-spectrum-csw', 'sinclair-zx-spectrum-mfm', 'sinclair-zx-spectrum-td0', 'sinclair-zx-spectrum-tzx')
 
 
 _CONFIGURED_PLUGINS: Final = frozendict({

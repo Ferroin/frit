@@ -8,7 +8,9 @@ from zlib import decompressobj, error as ZlibError
 
 from . import _filesystems as fs
 from ._image import le, read
+from .._helpers.mfm import MFMHeader, read_mfm_track_sectors
 from ...rom.fs._filesystem import _Extent, _Stream
+from ...rom.header.exceptions import BadHeader
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -192,4 +194,17 @@ def udi(source: ROBinary) -> ROMFSImage:
                 extent = (_Extent(start=None, size=size, data=track[start:start + size]) if compressed
                           else _Extent(start=offset + start, size=size))
                 sectors.setdefault((cylinder, side, sector), extent)
+    return _mount(source, sectors)
+
+
+def mfm(source: ROBinary) -> ROMFSImage:
+    '''Mount a ZX Spectrum filesystem from an HxC MFM bitstream image.'''
+    try:
+        header = MFMHeader(source)
+    except BadHeader as exc:
+        raise ValueError(str(exc)) from exc
+    sectors: _SectorMap = {}
+    for (cylinder, side), (offset, length) in header.track_table.items():
+        for sec_id, data in read_mfm_track_sectors(source, offset, length).items():
+            sectors.setdefault((cylinder, side, sec_id), _Extent(start=None, size=len(data), data=data))
     return _mount(source, sectors)

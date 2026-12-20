@@ -568,7 +568,7 @@ FRIT writes only standalone CHDs. The `Write` column for CHD formats describes s
 | [Sinclair ZX Spectrum disk image in SAD format](./rom/sinclair.md#sinclair-zx-spectrum-disk-image-in-sad-format) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
 | [Sinclair ZX Spectrum disk image in TeleDisk (TD0) format](./rom/sinclair.md#sinclair-zx-spectrum-disk-image-in-teledisk-td0-format) | ⚠️ | ⚠️ | ❌ | ⚠️ | ❌ |
 | [Sinclair ZX Spectrum disk image in UDI format](./rom/sinclair.md#sinclair-zx-spectrum-disk-image-in-udi-format) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
-| [Sinclair ZX Spectrum floppy disk image in HxC MFM format](./UNSUPPORTED.md#sinclair-zx-spectrum-floppy-disk-image-in-hxc-mfm-format) | ❌ | ❌ | ❌ | — | — |
+| [Sinclair ZX Spectrum floppy disk image in HxC MFM format](./rom/sinclair.md#sinclair-zx-spectrum-floppy-disk-image-in-hxc-mfm-format) | ⚠️ | ✅ | ❌ | ⚠️ | ❌ |
 | [Sinclair ZX Spectrum IDE hard disk image in HDF format](./rom/sinclair.md#sinclair-zx-spectrum-ide-hard-disk-image-in-hdf-format) | ✅ | ✅ | ❌ | ⚠️ | ❌ |
 | [Sinclair ZX Spectrum Opus Discovery disk image in OPD format](./rom/sinclair.md#sinclair-zx-spectrum-opus-discovery-disk-image-in-opd-format) | ⚠️ | ✅ | ❌ | ⚠️ | ❌ |
 | [Spectravideo SVI-328 disk image](./UNSUPPORTED.md#spectravideo-svi-328-disk-image) | ❌ | ❌ | ❌ | — | — |
